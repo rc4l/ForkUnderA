@@ -160,6 +160,9 @@ namespace zx { namespace netsnapshot {
 bool CatchUpHoldsSound(AActor *pActor, int channel, int soundId);
 // True when the server is sending this entity's sounds and the client must not play its own.
 bool GhostSoundHandled(AActor *pActor);
+// [Kaori-Chani] Whether the server also plays this actor's sounds, as it does from level 2 in a
+// joined stream: a client path that starts one of its own leaves it to the server then.
+bool ServerPlaysActorSound(const AActor *pActor);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
 void SendPlayerStopSound(AActor *pActor, int channel);
@@ -171,6 +174,9 @@ void SoundTableHash(unsigned int count, unsigned int& lo, unsigned int& hi);
 void TakeSoundTable();
 // After SnapJoin: that size and hash, to one client.
 void SendSoundTable(unsigned int client);
+// The level: a server's own, and on a client the server's, which SendLegacyLevel sends it at join.
+int LegacyLevel();
+void SendLegacyLevel(unsigned int client);
 // The client's answer from CLC_SNAPSHOTACK (SNAP_SOUNDIDS_* bits).
 void ClientSoundIds(unsigned int client, BYTE answer);
 

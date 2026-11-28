@@ -4130,9 +4130,23 @@ void zx::netsnapshot::NoteUnreliablePacket(unsigned int payloadBytes, unsigned i
 		g_wirePeak = wireBytes;
 }
 
-// CVAR_SERVERINFO, but it syncs to RCON admins only, not to gameplay
-// clients, so client-side code must not gate on it.
-CVAR(Int, fua_snap_nolegacy, 2, CVAR_NOSETBYACS | CVAR_SERVERINFO)	// [Doruk-Aksoy] 2 until the snapshot carries what 3 drops
+// [Kaori-Chani] No gameplay client gets serverinfo without CVAR_MOD, so the server sends this.
+// [Doruk-Aksoy] 2 until the snapshot carries what 3 drops
+CUSTOM_CVAR(Int, fua_snap_nolegacy, 2, CVAR_NOSETBYACS | CVAR_SERVERINFO)
+{
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		SERVERCOMMANDS_SetCVar(self);
+}
+
+int zx::netsnapshot::LegacyLevel()
+{
+	return fua_snap_nolegacy;
+}
+
+void zx::netsnapshot::SendLegacyLevel(unsigned int client)
+{
+	SERVERCOMMANDS_SetCVar(fua_snap_nolegacy, client, SVCF_ONLYTHISCLIENT);
+}
 
 
 
@@ -4445,8 +4459,8 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 			return true;			// stock tells no client
 		++g_soundRoutedPoint;
 	}
-	// Only for entities the client cannot hear about any other way.
-	else if (SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) == false)
+	// From level 2, where SetThingState and KillThing stop and no client copy plays a state sound.
+	else if (SuppressesLegacy(pActor, SNAPLEGACY_ANIM) == false)
 		return false;
 
 	const char *pszName = S_GetName(FSoundID(soundId));

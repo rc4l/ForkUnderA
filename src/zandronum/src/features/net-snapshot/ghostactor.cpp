@@ -741,6 +741,13 @@ bool zx::netsnapshot::GhostSoundHandled(AActor* pActor)
 	return true;
 }
 
+bool zx::netsnapshot::ServerPlaysActorSound(const AActor* pActor)
+{
+	BYTE stamp = 0;
+	return NETWORK_InClientMode() && (pActor != NULL) && (pActor->NetID != 0)
+		&& (pActor->player == NULL) && JoinedStamp(stamp) && (LegacyLevel() >= SNAPLEGACY_ANIM);
+}
+
 bool zx::netsnapshot::CatchUpHoldsSound(AActor* pActor, int channel, int soundId)
 {
 	// Only while an actor is being run forward by its age, and only its CHAN_AUTO sound: the
@@ -3146,6 +3153,16 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 
 	if ( actor != NULL )
 	{
+		// [Kaori-Chani] From level 2 the guard in S_Sound silences a sound on the hidden copy,
+		// so a sound command, a stop included, takes the mirror, whose net id of 0 lets it play.
+		AActor *pMirror = (( bBlood == false ) && ( bConv == false ) && ( actor->player == NULL )
+			&& ( LegacyLevel( ) >= SNAPLEGACY_ANIM )) ? MirrorForNetID( netID, false ) : NULL;
+		if (( pMirror != NULL ) && pMirror->IsKindOf( subclass ))
+		{
+			actor = pMirror;
+			++g_ghostSndMirror;
+			return;
+		}
 		if ( bBlood )
 			++g_ghostBloodLegacy;
 		else if ( bConv )

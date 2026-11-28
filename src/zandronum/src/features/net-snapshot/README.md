@@ -663,11 +663,25 @@ Each hook is one call from a stock file into the module, listed here as it lands
   since no state record carries a stop and a mirror runs no states. Beside them `S_SoundStarts( )`,
   the channels `S_StartSound` has handed out, which a point sound's pending record reads to know
   whether its own sound started.
-  - `GhostSoundHandled` is the one that must know the gate's level. Stock's own `SoundActor`
-    resolves to the hidden legacy copy and plays it through this same path, so below level 3 --
-    where the server still sends those commands -- muting it would silence every monster. It
-    therefore reads `ServerGatesLegacy( )`, the latch `SnapMoverGate` sets, which the server
-    sends at level 3 alone.
+  - `GhostSoundHandled` is the one that must know the gate's level. It suppresses every
+    sound on an actor with a mirror, so it stays at level 3, the latch `SnapMoverGate` sets:
+    below it a client-side script's sound on a monster resolves to the hidden copy, which
+    has a mirror, and the server never played it.
+  - The server routes an actor's sounds from level 2, where `SetThingState` and `KillThing`
+    stop and no client copy plays a state sound. What a client still starts itself there,
+    and the server now routes too, is suppressed at its own site through
+    `ServerPlaysActorSound( )`: a missile's launch sound in `CLIENT_SpawnMissile`, whether or
+    not its mirror has arrived, and the arch-vile fire's crackle in `A_FireCrackle` -- the two
+    sites a level-2 run of every suppressed sound named. `fua_snap_nolegacy` is serverinfo
+    without `CVAR_MOD`, which the engine syncs to no gameplay client, so the server sends it
+    itself, at join beside `SnapJoin` and from its callback when it changes; a client reads
+    it through `LegacyLevel( )`.
+  - From level 2 a hidden legacy copy holds the entity's net id, and the guard would silence
+    a sound resolved to it. So the mirror redirect, which otherwise keeps the legacy actor
+    whenever one exists, gives `SoundActor`, `SoundActorIfNotPlaying` and `StopSound` the
+    mirror there instead, whose net id of 0 the guard passes. That covers all three routes a
+    server-sent sound takes -- `OnSnapSound`, the by-name fallback and the stop -- and level 3
+    cannot change, having no legacy actor to prefer the mirror over.
   - `BroadcastActorSound`'s by-name fallback forwards `noStop` and `pitch`, which stock's own
     call carries; the index route has no field for either, and the merge plan already holds
     pitch for after the port.
