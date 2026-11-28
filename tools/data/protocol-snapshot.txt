@@ -214,6 +214,8 @@
  53 SVC2_SNAPJOIN                          [Extended] : Byte Byte Long Long Long Byte Byte Byte Byte
  54 SVC2_SNAPSPECIALSTATE                  [Extended] : Short Array<Byte>{Struct<SnapScrollerState>{Byte Long Fixed Fixed Fixed}} Short Array<Byte>{Struct<SnapPusherState>{Byte Long Long Long Long NetID}}
  55 SVC2_SNAPMAPRESET                      [Extended] : Byte
+ 56 SVC2_SETPLAYERSOUNDCLASS               [Extended] : Player Name
+ 57 SVC2_SETSECTORTERRAIN                  [Extended] : Sector<Long> Name Name
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -265,9 +267,7 @@ SVC_CHANGEFLOORDESTDIST                : Short Long
 SVC_CHANGEFLOORDIRECTION               : Short Byte
 SVC_CHANGEFLOORTYPE                    : Short Byte
 SVC_CHANGEPLATSTATUS                   : Short Byte
-SVC_CREATETRANSLATION                  : Short Bit ShortByte<7> Byte Byte Byte Byte
-SVC_CREATETRANSLATION                  : Short Bit ShortByte<7> Byte Byte Byte Byte Byte Byte Byte Byte
-SVC_CREATETRANSLATION                  : Short Bit ShortByte<7> Byte Byte Float Float Float Float Float Float
+SVC_CREATETRANSLATION                  : Short Bit
 SVC_DESTROYALLINVENTORY                : Byte
 SVC_DESTROYCEILING                     : Short
 SVC_DESTROYDOOR                        : Short
@@ -668,7 +668,9 @@ SVC_VOTEENDED                          : Byte
  90 SVC2_SNAPMAPRESET
  91 SVC2_FLOORSOUND
  92 SVC2_MOVERSOUND
- 93 NUM_SVC2_COMMANDS
+ 93 SVC2_SETPLAYERSOUNDCLASS
+ 94 SVC2_SETSECTORTERRAIN
+ 95 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

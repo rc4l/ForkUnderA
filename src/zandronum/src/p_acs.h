@@ -439,6 +439,10 @@ enum
 	APROP_MaxDropOffHeight = 45,
 	APROP_DamageType	= 46,
 	// [ZandroX] 47-49 stay UZDoom's (SoundClass, FriendlySeeBlocks, WaterDepth), so fork-specific properties start at 50.
+	// [Doruk-Aksoy] features/acs-parity: SoundClass, FriendlySeeBlocks and WaterDepth at UZDoom's numbers.
+	APROP_SoundClass	= 47,
+	APROP_FriendlySeeBlocks = 48,
+	APROP_WaterDepth	= 49,
 	APROP_HitRadius		= 50,	// [ZandroX] projectilepassradius (attack half-width)
 	APROP_HitHeight		= 51,	// [ZandroX] projectilepassheight (attack height)
 	APROP_MvType		= 52,	// [rc4l] Player.MvType (features/quake-movement)
@@ -988,7 +992,10 @@ public:
 		// [CW] Begin team additions.
 		PCD_GETTEAMPLAYERCOUNT,
 		// [CW] End team additions.
-/*381*/	PCODE_COMMAND_COUNT
+		// [Doruk-Aksoy] features/acs-parity: UZDoom's colourise and tint ranges at UZDoom's numbers, past its LSPEC5EX pair at 381 and 382.
+/*383*/	PCD_TRANSLATIONRANGE4 = 383,
+		PCD_TRANSLATIONRANGE5,
+/*385*/	PCODE_COMMAND_COUNT
 	};
 
 	// Some constants used by ACS scripts
@@ -1054,6 +1061,7 @@ public:
 		PLAYERINFO_PLAYERCLASS,
 		PLAYERINFO_FOV,
 		PLAYERINFO_DESIREDFOV,
+		PLAYERINFO_FVIEWBOB,	// [Doruk-Aksoy] features/acs-parity: UZDoom's 10.
 	};
 
 	enum EScriptState

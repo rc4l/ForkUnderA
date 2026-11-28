@@ -669,3 +669,10 @@ xx(RedPlasmaScorch)
 // namedef indices are sent over the network (see the decal names above), so renumbering an
 // existing entry would break protocol compatibility.
 xx(Rip)
+
+// [Doruk-Aksoy] features/acs-parity: UZDoom's fviewbob userinfo, appended for the same reason.
+xx(FViewBob)
+
+// [Doruk-Aksoy] features/acs-parity: UZDoom's UDMF sector terrain keys, appended for the same reason.
+xx(floorterrain)
+xx(ceilingterrain)

@@ -536,6 +536,11 @@ struct userinfo_t : TMap<FName,FBaseCVar *>
 	{
 		return FLOAT2FIXED(*static_cast<FFloatCVar *>(*CheckKey(NAME_StillBob)));
 	}
+	// [Doruk-Aksoy] features/acs-parity: whether a flying player bobs, UZDoom's fviewbob.
+	bool GetFViewBob() const
+	{
+		return *static_cast<FBoolCVar *>(*CheckKey(NAME_FViewBob));
+	}
 	int GetPlayerClassNum() const
 	{
 		return *static_cast<FIntCVar *>(*CheckKey(NAME_PlayerClass));
@@ -957,6 +962,9 @@ public:
 
 	// [geNia] Should the skin set from ACS also override a weapon's preferred skin?
 	bool		ACSSkinOverridesWeaponSkin;
+
+	// [Doruk-Aksoy] features/acs-parity: UZDoom's APROP_SoundClass, a sound class a script gave the player over its skin's and class's, None for none.
+	FName		SoundClass;
 
 	// [Spleen] Store old information about the player for unlagged support
 	// [AK] Converted the position members into TVector3 objects.

@@ -1748,6 +1748,7 @@ add_executable( zdoom WIN32
 	features/acsvec/acsvec.cpp
 	features/acs-funcrefs/acsfuncrefs.cpp
 	features/acs-parity/acsparity.cpp
+	features/actor-flags/actorflags.cpp
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp
 	features/acs-handles/acshandles.cpp
@@ -1926,6 +1927,7 @@ add_executable( zdoom WIN32
 	features/net-replication/actorstate.cpp
 	features/net-replication/playerstate.cpp
 	features/net-replication/rotation.cpp
+	features/net-replication/translations.cpp
 	features/net-client/netclient.cpp
 	features/net-client/rejoin.cpp
 	features/dev-mode/devmode.cpp

@@ -8,10 +8,16 @@
 #include "actorptrselect.h"
 #include "d_player.h"
 #include "g_shared/a_pickups.h"
+#include "features/net-session/netrole.h"
+#include "p_3dfloors.h"
 #include "p_local.h"
 #include "p_tags.h"
 #include "p_terrain.h"
 #include "r_state.h"
+#include "features/actor-flags/actorflags.h"
+#include "features/net-replication/mapstate.h"
+#include "features/net-replication/playerstate.h"
+#include "features/trnslate/trnslate.h"
 
 namespace zx { namespace acsparity {
 
@@ -154,10 +160,118 @@ void SetSectorDamage(int tag, int32_t amount, const char* type)
 	}
 }
 
+void SetSectorTerrain(int tag, int plane, const char* name)
+{
+	if (!ComputeTerrainPlane(plane))
+		return;
+	const int terrain = name != nullptr ? P_FindTerrain(name) : -1;
+	FSectorTagIterator it(tag);
+	int s;
+	while ((s = it.Next()) >= 0)
+	{
+		sectors[s].terrainnum[plane] = terrain;
+		// [Doruk-Aksoy] A client's own clientside script changes only its own map.
+		if (zx::net::IsServer())
+			netreplication::TouchSector(s);
+	}
+}
+
 bool IsActorClass(const char* name)
 {
 	const PClass* cls = name != nullptr ? PClass::FindClass(name) : nullptr;
 	return cls != nullptr && cls->IsDescendantOf(RUNTIME_CLASS(AActor));
+}
+
+int SetActorFlag(AActor* activator, int tid, const char* name, bool on)
+{
+	// [Doruk-Aksoy] On a client only a clientside script runs, and its changes stay on its machine.
+	const bool local = zx::net::InClientMode();
+	if (tid == 0)
+		return actorflags::ChangeActorFlag(activator, name, on, true, local) ? 1 : 0;
+	// [Doruk-Aksoy] Actors sharing a tid needn't share the flag, so none of them reports a miss, as UZDoom's doesn't.
+	int count = 0;
+	FActorIterator it(tid);
+	while (AActor* actor = it.Next())
+		count += actorflags::ChangeActorFlag(actor, name, on, false, local) ? 1 : 0;
+	return count;
+}
+
+void SetTranslation(AActor* activator, int tid, const char* name)
+{
+	const bool reset = name == nullptr || *name == 0;
+	const int tnum = reset ? INVALID_TRANSLATION : R_FindCustomTranslation(FName(name));
+	// [Doruk-Aksoy] On a client only a clientside script runs, and its changes stay on its machine.
+	const bool local = zx::net::InClientMode();
+	if (tid == 0)
+	{
+		trnslate::SetActorTranslation(activator, reset, tnum, local);
+		return;
+	}
+	FActorIterator it(tid);
+	while (AActor* actor = it.Next())
+		trnslate::SetActorTranslation(actor, reset, tnum, local);
+}
+
+int FriendlySeeBlocks(AActor* actor)
+{
+	return ComputeSeeBlocksRead(actor->fua_seeBlocks, actor->GetClass()->Meta.GetMetaInt(AMETA_FriendlySeeBlocks, 10));
+}
+
+void SetFriendlySeeBlocks(AActor* actor, int32_t blocks)
+{
+	actor->fua_seeBlocks = ComputeSeeBlocksStore(blocks);
+}
+
+const char* SoundClassOf(AActor* actor)
+{
+	if (actor == nullptr || !actor->IsKindOf(RUNTIME_CLASS(APlayerPawn)))
+		return "player";
+	return static_cast<APlayerPawn*>(actor)->GetSoundClass();
+}
+
+void SetSoundClass(AActor* actor, const char* name)
+{
+	if (actor == nullptr || actor->player == nullptr || !actor->IsKindOf(RUNTIME_CLASS(APlayerPawn)))
+		return;
+	actor->player->SoundClass = (name == nullptr || *name == 0) ? FName(NAME_None) : FName(name);
+	netreplication::SendPlayerSoundClass(int(actor->player - players));
+}
+
+int WaterDepth(AActor* actor)
+{
+	const sector_t* sec = actor->Sector;
+	if (sec == nullptr)
+		return 0;
+	WaterDepthIn in = {};
+	in.z = actor->z.Raw();
+	in.height = actor->height.Raw();
+	in.underwater = (sec->MoreFlags & SECF_UNDERWATER) != 0;
+	const sector_t* hsec = sec->GetHeightSec();
+	if (hsec != nullptr)
+	{
+		in.heightSec = true;
+		in.heightSecWater = (hsec->MoreFlags & SECF_UNDERWATERMASK) != 0;
+		in.fakeFloorOnly = (hsec->MoreFlags & SECF_FAKEFLOORONLY) != 0;
+		in.heightSecFloor = hsec->floorplane.ZatPoint(actor->x, actor->y).Raw();
+		in.heightSecCeiling = hsec->ceilingplane.ZatPoint(actor->x, actor->y).Raw();
+	}
+	else
+	{
+		// [Doruk-Aksoy] The first swimmable, non-solid 3D floor above the actor's feet whose bottom is at or below its middle, as UpdateWaterLevel finds it.
+		for (unsigned i = 0; i < sec->e->XFloor.ffloors.Size(); i++)
+		{
+			const F3DFloor* rover = sec->e->XFloor.ffloors[i];
+			if (!(rover->flags & FF_EXISTS) || !(rover->flags & FF_SWIMMABLE) || (rover->flags & FF_SOLID))
+				continue;
+			const fixed_t top = rover->top.plane->ZatPoint(actor->x, actor->y);
+			if (top <= actor->z || rover->bottom.plane->ZatPoint(actor->x, actor->y) > actor->z + (actor->height >> 1))
+				continue;
+			in.swimFloor = true;
+			in.swimTop = top.Raw();
+			break;
+		}
+	}
+	return (int)fixed_t::FromRaw(ComputeWaterDepth(in));
 }
 
 }} // namespace zx::acsparity

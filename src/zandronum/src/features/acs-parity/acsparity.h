@@ -37,8 +37,29 @@ const char* FloorTerrainName(AActor* actor);
 // [Doruk-Aksoy] SetSectorDamage: `amount` of damage of `type` to players in sectors with `tag`, as Sector_SetDamage gives it; a type sectors can't hold is normal damage, warned once, and a negative amount none.
 void SetSectorDamage(int tag, int32_t amount, const char* type);
 
+// [Doruk-Aksoy] SetSectorTerrain: the named TERRAIN on the floor (0) or ceiling (1) of the sectors with `tag`, a name no TERRAIN lump defines giving back the flat's.
+void SetSectorTerrain(int tag, int plane, const char* name);
+
 // [Doruk-Aksoy] Whether `name` is an actor class.
 bool IsActorClass(const char* name);
+
+// [Doruk-Aksoy] SetActorFlag: the flag set or cleared on the actors with `tid`, the activator for 0 (which alone reports an unknown flag), and how many have it.
+int SetActorFlag(AActor* activator, int tid, const char* name, bool on);
+
+// [Doruk-Aksoy] SetTranslation: the named translation on the actors with `tid`, the activator for 0, "" giving back each one's class's and an unknown name changing nothing.
+void SetTranslation(AActor* activator, int tid, const char* name);
+
+// [Doruk-Aksoy] APROP_FriendlySeeBlocks: the actor's own value, set by a script, else its class's (10 by default).
+int FriendlySeeBlocks(AActor* actor);
+void SetFriendlySeeBlocks(AActor* actor, int32_t blocks);
+
+// [Doruk-Aksoy] APROP_SoundClass: the sound class a player's sounds come from, a script's over its skin's and class's, "player" for an actor no player holds.
+const char* SoundClassOf(AActor* actor);
+// [Doruk-Aksoy] A script's sound class for the player whose pawn `actor` is, "" giving it back; a server tells every client, a clientside script changes its own copy.
+void SetSoundClass(AActor* actor, const char* name);
+
+// [Doruk-Aksoy] APROP_WaterDepth: how deep in water the actor stands, as GetActorProperty gives fixed values, worked out when asked.
+int WaterDepth(AActor* actor);
 
 }} // namespace zx::acsparity
 

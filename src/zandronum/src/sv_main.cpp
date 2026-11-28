@@ -2739,7 +2739,7 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 				SERVERCOMMANDS_GivePowerup( ulIdx, static_cast<APowerup *>( pInventory ), ulClient, SVCF_ONLYTHISCLIENT );
 
 				// [BB] If it's a rune, we need to explicitly set its icon since it was set by the RuneGiver.
-				if ( pInventory == pInventory->Owner->Rune )
+				if ( pInventory == pInventory->Owner->Ext().Rune )
 				{
 					SERVERCOMMANDS_SetInventoryIcon( ulIdx, pInventory, ulClient, SVCF_ONLYTHISCLIENT );
 				}
@@ -2792,6 +2792,10 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 		// [geNia] Clients need to know player's current skin in ACS.
 		SERVERCOMMANDS_SetPlayerACSSkin( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [Doruk-Aksoy] features/acs-parity: and any sound class a script gave the player.
+		if ( players[ulIdx].SoundClass != NAME_None )
+			SERVERCOMMANDS_SetPlayerSoundClass( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
 
 		// [BB] It's possible that the MaxHealth property was changed dynamically with ACS, so send it.
 		SERVERCOMMANDS_SetPlayerMaxHealth( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
@@ -3107,14 +3111,7 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// Send out any translations that have been edited since the start of the level.
 	for ( ulIdx = 0; ulIdx < g_EditedTranslationList.Size( ); ulIdx++ )
-	{
-		if ( g_EditedTranslationList[ulIdx].ulType == DLevelScript::PCD_TRANSLATIONRANGE1 )
-			SERVERCOMMANDS_CreateTranslation( g_EditedTranslationList[ulIdx].ulIdx, g_EditedTranslationList[ulIdx].ulStart, g_EditedTranslationList[ulIdx].ulEnd, g_EditedTranslationList[ulIdx].ulPal1, g_EditedTranslationList[ulIdx].ulPal2, ulClient, SVCF_ONLYTHISCLIENT );
-		else if ( g_EditedTranslationList[ulIdx].ulType == DLevelScript::PCD_TRANSLATIONRANGE2 )
-			SERVERCOMMANDS_CreateTranslation( g_EditedTranslationList[ulIdx].ulIdx, g_EditedTranslationList[ulIdx].ulStart, g_EditedTranslationList[ulIdx].ulEnd, g_EditedTranslationList[ulIdx].ulR1, g_EditedTranslationList[ulIdx].ulG1, g_EditedTranslationList[ulIdx].ulB1, g_EditedTranslationList[ulIdx].ulR2, g_EditedTranslationList[ulIdx].ulG2, g_EditedTranslationList[ulIdx].ulB2, ulClient, SVCF_ONLYTHISCLIENT );
-		else
-			SERVERCOMMANDS_CreateDesaturatedTranslation( g_EditedTranslationList[ulIdx].ulIdx, g_EditedTranslationList[ulIdx].ulStart, g_EditedTranslationList[ulIdx].ulEnd, g_EditedTranslationList[ulIdx].fR1, g_EditedTranslationList[ulIdx].fG1, g_EditedTranslationList[ulIdx].fB1, g_EditedTranslationList[ulIdx].fR2, g_EditedTranslationList[ulIdx].fG2, g_EditedTranslationList[ulIdx].fB2, ulClient, SVCF_ONLYTHISCLIENT );
-	}
+		SERVERCOMMANDS_CreateTranslation( g_EditedTranslationList[ulIdx].ulIdx, g_EditedTranslationList[ulIdx].range, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Send out any looping sounds that might be playing on an actor's sound channels.
 	for ( const ZxLoopingSound &loop : g_LoopingSounds )
@@ -3913,7 +3910,7 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 
 	// [rc4l] Ported from zandronum@8f38a7d08abf6811238ba864526668a31de1559f: a joining client gets each actor's stencil colour.
 	// [AK] Update the actor's stencil color if it's changed.
-	if ( pActor->fillcolor != pActor->GetDefault( )->fillcolor )
+	if ( pActor->Ext().fillcolor != pActor->GetDefault( )->Ext().fillcolor )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_StencilColor, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [Doruk-Aksoy] features/acs-parity: a joining client steps and drops off as the server's actor does.
@@ -3927,7 +3924,7 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingStringProperty( pActor, APROP_Species, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's name tag if it's changed.
-	if (( pActor->Tag != NULL ) && (( pActor->GetDefault()->Tag == NULL ) || ( pActor->Tag->Compare( *pActor->GetDefault()->Tag ) != 0 )))
+	if (( pActor->Ext().Tag != NULL ) && (( pActor->GetDefault()->Ext().Tag == NULL ) || ( pActor->Ext().Tag->Compare( *pActor->GetDefault()->Ext().Tag ) != 0 )))
 		SERVERCOMMANDS_SetThingStringProperty( pActor, APROP_NameTag, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [BB] Update the actor's gravity if it's changed.
@@ -4439,7 +4436,7 @@ void SERVER_ResetInventory( ULONG ulClient, const bool bChangeClientWeapon, bool
 				SERVERCOMMANDS_GivePowerup( ulClient, static_cast<APowerup *>( pInventory ), ulClient, SVCF_ONLYTHISCLIENT );
 
 			// [BB] If it's a rune, we need to explicitly set its icon since it was set by the RuneGiver.
-			if ( pInventory == pInventory->Owner->Rune )
+			if ( pInventory == pInventory->Owner->Ext().Rune )
 				SERVERCOMMANDS_SetInventoryIcon( ulClient, pInventory, ulClient, SVCF_ONLYTHISCLIENT );
 		}
 		else
@@ -4494,57 +4491,12 @@ void SERVER_ResetInventory( ULONG ulClient, const bool bChangeClientWeapon, bool
 
 //*****************************************************************************
 //
-void SERVER_AddEditedTranslation( ULONG ulTranslation, ULONG ulStart, ULONG ulEnd, ULONG ulPal1, ULONG ulPal2 )
+void SERVER_AddEditedTranslation( ULONG ulTranslation, const zx::trnslate::TranslationRange &range )
 {
 	EDITEDTRANSLATION_s	Translation;
 
 	Translation.ulIdx = ulTranslation;
-	Translation.ulStart = ulStart;
-	Translation.ulEnd = ulEnd;
-	Translation.ulPal1 = ulPal1;
-	Translation.ulPal2 = ulPal2;
-	Translation.ulType = DLevelScript::PCD_TRANSLATIONRANGE1;
-
-	g_EditedTranslationList.Push( Translation );
-}
-
-//*****************************************************************************
-//
-void SERVER_AddEditedTranslation( ULONG ulTranslation, ULONG ulStart, ULONG ulEnd, ULONG ulR1, ULONG ulG1, ULONG ulB1, ULONG ulR2, ULONG ulG2, ULONG ulB2 )
-{
-	EDITEDTRANSLATION_s	Translation;
-
-	Translation.ulIdx = ulTranslation;
-	Translation.ulStart = ulStart;
-	Translation.ulEnd = ulEnd;
-	Translation.ulR1 = ulR1;
-	Translation.ulG1 = ulG1;
-	Translation.ulB1 = ulB1;
-	Translation.ulR2 = ulR2;
-	Translation.ulG2 = ulG2;
-	Translation.ulB2 = ulB2;
-	Translation.ulType = DLevelScript::PCD_TRANSLATIONRANGE2;
-
-	g_EditedTranslationList.Push( Translation );
-}
-
-//*****************************************************************************
-//
-void SERVER_AddEditedDesaturatedTranslation( ULONG ulTranslation, ULONG ulStart, ULONG ulEnd, float fR1, float fG1, float fB1, float fR2, float fG2, float fB2 )
-{
-	EDITEDTRANSLATION_s	Translation;
-
-	Translation.ulIdx = ulTranslation;
-	Translation.ulStart = ulStart;
-	Translation.ulEnd = ulEnd;
-	Translation.fR1 = fR1;
-	Translation.fG1 = fG1;
-	Translation.fB1 = fB1;
-	Translation.fR2 = fR2;
-	Translation.fG2 = fG2;
-	Translation.fB2 = fB2;
-	Translation.ulType = DLevelScript::PCD_TRANSLATIONRANGE3;
-
+	Translation.range = range;
 	g_EditedTranslationList.Push( Translation );
 }
 
@@ -5558,9 +5510,9 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			const int selection = pByteStream->ReadLong( );
 
 			auto npc = players[g_lCurrentClient].ConversationNPC;
-			if ( npc != nullptr && npc->Conversation != nullptr )
+			if ( npc != nullptr && npc->Ext().Conversation != nullptr )
 			{
-				P_ConversationReply( g_lCurrentClient, npc->Conversation->ThisNodeNum, selection );
+				P_ConversationReply( g_lCurrentClient, npc->Ext().Conversation->ThisNodeNum, selection );
 			}
 
 			break;

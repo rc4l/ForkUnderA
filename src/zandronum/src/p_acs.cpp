@@ -115,6 +115,9 @@
 #include "computation/checkscript_compute.h"   // [rc4l] ComputeCheckScriptByName, ComputeCheckScriptNumber
 #include "computation/acsautomap_compute.h"   // [rc4l] ComputeAutomapStatus
 #include "features/net-replication/rotation.h"   // [rc4l] SendMapUsedStatus
+#include "features/net-replication/translations.h"   // [Doruk-Aksoy] SendTranslationRange
+#include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] TranslationRange
+#include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
@@ -1609,12 +1612,67 @@ static int CheckInventory (AActor *activator, const char *type)
 // [Dusk] Moved this out of ACSF_GetTeamScore
 //
 //============================================================================
+// [Doruk-Aksoy] features/acs-parity: the score GetTeamScore reads and SetTeamScore writes in this game mode, as a SCORE_ kind.
+static int TeamScoreNow( )
+{
+	const DWORD flags = GAMEMODE_GetCurrentFlags( );
+	switch ( zx::acsparity::ComputeTeamScoreKind( ( flags & GMF_PLAYERSEARNFRAGS ) != 0, ( flags & GMF_PLAYERSEARNWINS ) != 0 ))
+	{
+	case zx::acsparity::kTeamScoreFrags: return SCORE_FRAGS;
+	case zx::acsparity::kTeamScoreWins: return SCORE_WINS;
+	default: return SCORE_POINTS;
+	}
+}
+
 static LONG GetTeamScore (ULONG team) {
-	if ( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSEARNFRAGS )
-		return TEAM_GetFragCount( team );
-	else if ( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSEARNWINS )
-		return TEAM_GetWinCount( team );
-	return TEAM_GetPointCount( team );
+	switch ( TeamScoreNow( ))
+	{
+	case SCORE_FRAGS: return TEAM_GetFragCount( team );
+	case SCORE_WINS: return TEAM_GetWinCount( team );
+	default: return TEAM_GetPointCount( team );
+	}
+}
+
+// [Doruk-Aksoy] ChangeTeamScore's work, which SetTeamScore shares: the team's `which` score set to `score`, 1 when it changed.
+static int SetTeamScoreOf( ULONG ulTeam, int which, LONG score, bool bAnnounce )
+{
+	// [AK] With the exception of frags, the new score must not be a negative value.
+	const LONG lScore = ( which == SCORE_FRAGS || score >= 0 ) ? score : 0;
+
+	if ( TEAM_CheckIfValid( ulTeam ) == false )
+		return 0;
+
+	switch ( which )
+	{
+		case SCORE_FRAGS:
+			// [AK] Don't do anything if the frag count won't change.
+			if ( teams[ulTeam].lFragCount == lScore )
+				return 0;
+			TEAM_SetFragCount( ulTeam, lScore, bAnnounce );
+			return 1;
+
+		case SCORE_POINTS:
+			// [AK] Don't do anything if the point count won't change.
+			if ( teams[ulTeam].lPointCount == lScore )
+				return 0;
+			TEAM_SetPointCount( ulTeam, lScore, bAnnounce );
+			return 1;
+
+		case SCORE_WINS:
+			// [AK] Don't do anything if the win count won't change.
+			if ( teams[ulTeam].lWinCount == lScore )
+				return 0;
+			TEAM_SetWinCount( ulTeam, lScore, bAnnounce );
+			return 1;
+
+		case SCORE_DEATHS:
+			// [AK] Don't do anything if the death count won't change.
+			if ( teams[ulTeam].lDeathCount == lScore )
+				return 0;
+			TEAM_SetDeathCount( ulTeam, lScore );
+			return 1;
+	}
+	return 0;
 }
 
 //============================================================================
@@ -5011,7 +5069,7 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 
 	case APROP_Score:
-		actor->Score = value;
+		actor->SetExt(&ZxActorExt::Score, value);
 		break;
 
 	case APROP_NameTag:
@@ -5065,11 +5123,11 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 
 	case APROP_Accuracy:
-		actor->accuracy = value;
+		actor->SetExt(&ZxActorExt::accuracy, value);
 		break;
 
 	case APROP_Stamina:
-		actor->stamina = value;
+		actor->SetExt(&ZxActorExt::stamina, value);
 		break;
 
 	// [ZandroX] Radius/height can now be changed at runtime. Route through
@@ -5142,13 +5200,13 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 
 	case APROP_StencilColor:
 		// [AK] Save the original value.
-		oldValue = actor->fillcolor;
+		oldValue = actor->Ext().fillcolor;
 
 		actor->SetShade(value);
 	
 		// [AK] If we're the server, tell clients to update this actor property.
 		// Only bother the clients if the stencil color has actually changed.
-		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( static_cast<DWORD>( oldValue ) != actor->fillcolor ) )
+		if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( static_cast<DWORD>( oldValue ) != actor->Ext().fillcolor ) )
 			SERVERCOMMANDS_SetThingProperty( actor, APROP_StencilColor );
 		break;
 
@@ -5187,6 +5245,16 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 	// [Doruk-Aksoy] uzdoom@d09ec5a930, kept on the server since only it deals damage.
 	case APROP_DamageType:
 		actor->DamageType = FBehavior::StaticLookupString(value);
+		break;
+
+	// [Doruk-Aksoy] features/acs-parity: how far a friendly monster looks, the actor's own over its class's; only a server's monsters look.
+	case APROP_FriendlySeeBlocks:
+		zx::acsparity::SetFriendlySeeBlocks( actor, value );
+		break;
+
+	// [Doruk-Aksoy] features/acs-parity: a player's sound class over its skin's and class's, which every client is told of.
+	case APROP_SoundClass:
+		zx::acsparity::SetSoundClass( actor, FBehavior::StaticLookupString(value) );
 		break;
 
 	default:
@@ -5247,7 +5315,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 							{
 								return 0;
 							}
-	case APROP_Score:		return actor->Score;
+	case APROP_Score:		return actor->Ext().Score;
 	case APROP_MasterTID:	return DoGetMasterTID (actor);
 	case APROP_TargetTID:	return (actor->target != NULL)? actor->target->tid : 0;
 	case APROP_TracerTID:	return (actor->tracer != NULL)? actor->tracer->tid : 0;
@@ -5255,8 +5323,8 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_ScaleX: 		return (int)(actor->scaleX);
 	case APROP_ScaleY: 		return (int)(actor->scaleY);
 	case APROP_Mass: 		return actor->Mass;
-	case APROP_Accuracy:    return actor->accuracy;
-	case APROP_Stamina:     return actor->stamina;
+	case APROP_Accuracy:    return actor->Ext().accuracy;
+	case APROP_Stamina:     return actor->Ext().stamina;
 	case APROP_Height:		return (int)(actor->height);
 	case APROP_Radius:		return (int)(actor->radius);
 	// [ZandroX] Raw attack-extent fields (0 = unset, falls back to the physical extent).
@@ -5305,11 +5373,14 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_Species:		return GlobalACSStrings.AddString(actor->GetSpecies());
 	case APROP_NameTag:		return GlobalACSStrings.AddString(actor->GetTag());
 	case APROP_DamageMultiplier: return actor->DamageMultiply.Raw();	// [rc4l] uzdoom@99b2cfa14
-	case APROP_StencilColor:return actor->fillcolor;
+	case APROP_StencilColor:return actor->Ext().fillcolor;
 	case APROP_Friction:	return (int)(actor->Friction);
 	case APROP_MaxStepHeight:	return (int)(actor->MaxStepHeight);
 	case APROP_MaxDropOffHeight:	return (int)(actor->MaxDropOffHeight);
 	case APROP_DamageType:	return GlobalACSStrings.AddString(actor->DamageType.GetChars());
+	case APROP_SoundClass:	return GlobalACSStrings.AddString(zx::acsparity::SoundClassOf(actor));
+	case APROP_FriendlySeeBlocks:	return zx::acsparity::FriendlySeeBlocks(actor);
+	case APROP_WaterDepth:	return zx::acsparity::WaterDepth(actor);
 
 	default:				return 0;
 	}
@@ -5360,6 +5431,8 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_AttackZOffset:
 		case APROP_MaxStepHeight:
 		case APROP_MaxDropOffHeight:
+		case APROP_FriendlySeeBlocks:
+		case APROP_WaterDepth:
 		case APROP_StencilColor:
 		case APROP_MvType:
 		case APROP_IsCrouchSliding:
@@ -5390,6 +5463,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_Species:		string = actor->GetSpecies(); break;
 		case APROP_NameTag:		string = actor->GetTag(); break;
 		case APROP_DamageType:	string = actor->DamageType.GetChars(); break;
+		case APROP_SoundClass:	string = zx::acsparity::SoundClassOf(actor); break;
 	}
 	if (string == NULL) string = "";
 	return (!stricmp(string, FBehavior::StaticLookupString(value)));
@@ -5778,6 +5852,7 @@ enum EACSFunctions
 	// [Doruk-Aksoy] features/acs-parity: UZDoom's functions at UZDoom's numbers, uzdoom@c51abb0161.
 	ACSF_GetMaxInventory = 93,
 	ACSF_SetSectorDamage,		// [Doruk-Aksoy] 94, uzdoom@d0c372692b: (int tag, int amount [, str type [, int interval [, int leakiness]]]), the last two ignored
+	ACSF_SetSectorTerrain,		// [Doruk-Aksoy] 95, uzdoom@7f454358b9: (int tag, int plane, str terrain)
 
 	// [Doruk-Aksoy] uzdoom@a1e8d83724: out of order, at upstream's number, which ACC compiles SetMusicVolume to (-97).
 	ACSF_SetMusicVolume = 97,
@@ -5797,6 +5872,10 @@ enum EACSFunctions
 	// [Doruk-Aksoy] features/acs-parity: uzdoom@3299a29c44 (CheckClass), d7b5bdc0f7 (DamageActor).
 	ACSF_CheckClass = 200,
 	ACSF_DamageActor = 201,
+	// [Doruk-Aksoy] features/acs-parity: SetActorFlag, through A_ChangeFlag's code (features/actor-flags).
+	ACSF_SetActorFlag = 202,
+	// [Doruk-Aksoy] features/acs-parity: SetTranslation, by the names TRNSLATE and the built-in ones give.
+	ACSF_SetTranslation = 203,
 	// [BB] Out of order ZDoom backport.
 	ACSF_GetActorFloorTexture = 204,
 	// [Doruk-Aksoy] uzdoom@85488f2f30 (GetActorFloorTerrain), f82ab889b2 (StrArg), 1ff4016498 (Floor, Round, Ceil).
@@ -5983,9 +6062,12 @@ static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
 	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
 static_assert(ACSF_fua_Random == zx::acsrandom::kRandom && ACSF_fua_FRandom == zx::acsrandom::kFRandom && ACSF_fua_SetRandomSeed == zx::acsrandom::kSetRandomSeed, "the fua_ random stream functions keep their numbers");
-static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
+static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
-	&& ACSF_GetLineY == zx::acsparity::kGetLineY, "UZDoom's functions keep UZDoom's numbers");
+	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore
+	&& APROP_SoundClass == zx::acsparity::kAPropSoundClass && APROP_FriendlySeeBlocks == zx::acsparity::kAPropFriendlySeeBlocks && APROP_WaterDepth == zx::acsparity::kAPropWaterDepth, "UZDoom's functions keep UZDoom's numbers");
+// [Doruk-Aksoy] features/acs-parity: UZDoom's PLAYERINFO_FVIEWBOB, which compiled mods hold.
+static_assert(DLevelScript::PLAYERINFO_FVIEWBOB == 10, "GetPlayerInfo keeps UZDoom's numbers");
 static_assert(ACSF_fua_SetActorMaterial == zx::actormaterials::kSetActorMaterial && ACSF_fua_SetActorUniform1i == zx::actormaterials::kSetActorUniform1i, "the fua_ actor material functions keep their numbers");
 
 int DLevelScript::SideFromID(int id, int side)
@@ -8646,61 +8728,11 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			}
 
 		case ACSF_ChangeTeamScore:
-			{
-				const ULONG ulTeam = static_cast<ULONG>( args[0] );
-				const bool bAnnounce = argCount > 3 ? !!args[3] : true;
+			return SetTeamScoreOf( static_cast<ULONG>( args[0] ), args[1], args[2], argCount > 3 ? !!args[3] : true );
 
-				// [AK] With the exception of frags, the new score must not be a negative value.
-				const LONG lScore = ( args[1] == SCORE_FRAGS || args[2] >= 0 ) ? args[2] : 0;
-
-				if ( TEAM_CheckIfValid( ulTeam ) )
-				{
-					switch ( args[1] )
-					{
-						case SCORE_FRAGS:
-						{
-							// [AK] Don't do anything if the frag count won't change.
-							if ( teams[ulTeam].lFragCount == lScore )
-								return 0;
-
-							TEAM_SetFragCount( ulTeam, lScore, bAnnounce );
-							return 1;
-						}
-
-						case SCORE_POINTS:
-						{
-							// [AK] Don't do anything if the point count won't change.
-							if ( teams[ulTeam].lPointCount == lScore )
-								return 0;
-
-							TEAM_SetPointCount( ulTeam, lScore, bAnnounce );
-							return 1;
-						}
-
-						case SCORE_WINS:
-						{
-							// [AK] Don't do anything if the win count won't change.
-							if ( teams[ulTeam].lWinCount == lScore )
-								return 0;
-
-							TEAM_SetWinCount( ulTeam, lScore, bAnnounce );
-							return 1;
-						}
-
-						case SCORE_DEATHS:
-						{
-							// [AK] Don't do anything if the death count won't change.
-							if ( teams[ulTeam].lDeathCount == lScore )
-								return 0;
-
-							TEAM_SetDeathCount( ulTeam, lScore );
-							return 1;
-						}
-					}
-				}
-
-				return 0;
-			}
+		// [Doruk-Aksoy] features/acs-parity: ZDaemon's SetTeamScore, which our list declared without code: the score GetTeamScore reads, announced as ChangeTeamScore does.
+		case ACSF_SetTeamScore:
+			return SetTeamScoreOf( static_cast<ULONG>( args[0] ), TeamScoreNow( ), args[1], true );
 
 		case ACSF_SetGameplaySetting:
 			{
@@ -9709,6 +9741,13 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			return P_DamageMobj(target, inflictor, inflictor, args[4], FName(FBehavior::StaticLookupString(args[5])));
 		}
 
+		case ACSF_SetActorFlag:
+			return zx::acsparity::SetActorFlag(activator, args[0], FBehavior::StaticLookupString(args[1]), !!args[2]);
+
+		case ACSF_SetTranslation:
+			zx::acsparity::SetTranslation(activator, args[0], FBehavior::StaticLookupString(args[1]));
+			return 1;
+
 		case ACSF_GetActorFloorTerrain:
 			actor = SingleActorFromTID(args[0], activator);
 			return GlobalACSStrings.AddString(actor != NULL ? zx::acsparity::FloorTerrainName(actor) : "");
@@ -9725,6 +9764,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		// [Doruk-Aksoy] features/acs-parity: our sectors damage on a fixed 32-tic beat with leaks set by the amount, so UZDoom's interval and leakiness are left for later.
 		case ACSF_SetSectorDamage:
 			zx::acsparity::SetSectorDamage( args[0], args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL );
+			break;
+
+		case ACSF_SetSectorTerrain:
+			zx::acsparity::SetSectorTerrain( args[0], args[1], FBehavior::StaticLookupString( args[2] ));
 			break;
 
 		case ACSF_Ceil:
@@ -9808,6 +9851,17 @@ static bool CharArrayParms(int &capacity, int &offset, int &a, FACSStackMemory& 
 	offset += STACK(2);
 	sp -= 2;
 	return true;
+}
+
+// [Doruk-Aksoy] A TRANSLATIONRANGE opcode's range on the translation StartTranslation opened, which a server sends its clients and keeps for joiners.
+static void AddScriptTranslationRange( FRemapTable *translation, const zx::trnslate::TranslationRange &range )
+{
+	if ( translation == NULL )
+		return;
+	zx::trnslate::AddTranslationRange( translation, range );
+	// [Doruk-Aksoy] A range the table refused changed nothing, and its indices would wrap to valid ones in the send's bytes.
+	if ( zx::trnslate::ComputeTranslationRangeFits( range ))
+		zx::netreplication::SendTranslationRange( ACS_GetTranslationIndex( translation ), range );
 }
 
 int DLevelScript::RunScript ()
@@ -12875,99 +12929,89 @@ scriptwait:
 
 		case PCD_TRANSLATIONRANGE1:
 			{ // translation using palette shifting
-				int start = STACK(4);
-				int end = STACK(3);
-				int pal1 = STACK(2);
-				int pal2 = STACK(1);
+				zx::trnslate::TranslationRange range;
+				range.kind = zx::trnslate::kRangePalette;
+				range.start = STACK(4);
+				range.end = STACK(3);
+				range.pal1 = STACK(2);
+				range.pal2 = STACK(1);
 				sp -= 4;
-
-				if (translation != NULL)
-					translation->AddIndexRange(start, end, pal1, pal2);
-
-				// [BC] If we're the server, send the new translation off to clients, and
-				// store it in our list so we can tell new clients who connect about the
-				// translation.
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				{
-					// [BB] Obtain the index of the translation.
-					const int translationindex = ACS_GetTranslationIndex( translation );
-					SERVERCOMMANDS_CreateTranslation(translationindex, start, end, pal1, pal2 );
-					SERVER_AddEditedTranslation(translationindex, start, end, pal1, pal2 );
-				}
+				AddScriptTranslationRange( translation, range );
 			}
 			break;
 
 		case PCD_TRANSLATIONRANGE2:
 			{ // translation using RGB values
 			  // (would HSV be a good idea too?)
-				int start = STACK(8);
-				int end = STACK(7);
-				int r1 = STACK(6);
-				int g1 = STACK(5);
-				int b1 = STACK(4);
-				int r2 = STACK(3);
-				int g2 = STACK(2);
-				int b2 = STACK(1);
+				zx::trnslate::TranslationRange range;
+				range.kind = zx::trnslate::kRangeRgb;
+				range.start = STACK(8);
+				range.end = STACK(7);
+				range.r1 = STACK(6);
+				range.g1 = STACK(5);
+				range.b1 = STACK(4);
+				range.r2 = STACK(3);
+				range.g2 = STACK(2);
+				range.b2 = STACK(1);
 				sp -= 8;
-
-				if (translation != NULL)
-					translation->AddColorRange(start, end, r1, g1, b1, r2, g2, b2);
-
-				// [BC] If we're the server, send the new translation off to clients, and
-				// store it in our list so we can tell new clients who connect about the
-				// translation.
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				{
-					// [BB] Obtain the index of the translation.
-					const int translationindex = ACS_GetTranslationIndex( translation );
-					SERVERCOMMANDS_CreateTranslation( translationindex, start, end, r1, g1, b1, r2, g2, b2 );
-					SERVER_AddEditedTranslation( translationindex, start, end, r1, g1, b1, r2, g2, b2 );
-				}
+				AddScriptTranslationRange( translation, range );
 			}
 			break;
 
 		case PCD_TRANSLATIONRANGE3:
 			{ // translation using desaturation
-				int start = STACK(8);
-				int end = STACK(7);
-				fixed_t r1 = STACK(6);
-				fixed_t g1 = STACK(5);
-				fixed_t b1 = STACK(4);
-				fixed_t r2 = STACK(3);
-				fixed_t g2 = STACK(2);
-				fixed_t b2 = STACK(1);
+				// [Doruk-Aksoy] In float, as the clients get it, which holds every fixed-point value the range keeps (0 to 2) exactly.
+				zx::trnslate::TranslationRange range;
+				range.kind = zx::trnslate::kRangeDesaturated;
+				range.start = STACK(8);
+				range.end = STACK(7);
+				range.fr1 = FIXED2FLOAT( fixed_t( STACK(6) ));
+				range.fg1 = FIXED2FLOAT( fixed_t( STACK(5) ));
+				range.fb1 = FIXED2FLOAT( fixed_t( STACK(4) ));
+				range.fr2 = FIXED2FLOAT( fixed_t( STACK(3) ));
+				range.fg2 = FIXED2FLOAT( fixed_t( STACK(2) ));
+				range.fb2 = FIXED2FLOAT( fixed_t( STACK(1) ));
 				sp -= 8;
+				AddScriptTranslationRange( translation, range );
+			}
+			break;
 
-				if (translation != NULL)
-					translation->AddDesaturation(start, end,
-						FIXED2DBL(r1), FIXED2DBL(g1), FIXED2DBL(b1),
-						FIXED2DBL(r2), FIXED2DBL(g2), FIXED2DBL(b2));
+		case PCD_TRANSLATIONRANGE4:
+			{ // [Doruk-Aksoy] Ported from UZDoom: colourise translation.
+				zx::trnslate::TranslationRange range;
+				range.kind = zx::trnslate::kRangeColourise;
+				range.start = STACK(5);
+				range.end = STACK(4);
+				range.r1 = STACK(3);
+				range.g1 = STACK(2);
+				range.b1 = STACK(1);
+				sp -= 5;
+				AddScriptTranslationRange( translation, range );
+			}
+			break;
 
-				// [AK] If we're the server, send the new translation off to clients, and
-				// store it in our list so we can tell new clients who connect about the
-				// translation.
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				{
-					// [AK] Obtain the index of the translation.
-					const int translationindex = ACS_GetTranslationIndex( translation );
-					float fR1 = FIXED2FLOAT( r1 );
-					float fG1 = FIXED2FLOAT( g1 );
-					float fB1 = FIXED2FLOAT( b1 );
-					float fR2 = FIXED2FLOAT( r2 );
-					float fG2 = FIXED2FLOAT( g2 );
-					float fB2 = FIXED2FLOAT( b2 );
-
-					SERVERCOMMANDS_CreateDesaturatedTranslation( translationindex, start, end, fR1, fG1, fB1, fR2, fG2, fB2 );
-					SERVER_AddEditedDesaturatedTranslation( translationindex, start, end, fR1, fG1, fB1, fR2, fG2, fB2 );
-				}
+		case PCD_TRANSLATIONRANGE5:
+			{ // [Doruk-Aksoy] Ported from UZDoom: tint translation.
+				zx::trnslate::TranslationRange range;
+				range.kind = zx::trnslate::kRangeTint;
+				range.start = STACK(6);
+				range.end = STACK(5);
+				range.amount = STACK(4);
+				range.r1 = STACK(3);
+				range.g1 = STACK(2);
+				range.b1 = STACK(1);
+				sp -= 6;
+				AddScriptTranslationRange( translation, range );
 			}
 			break;
 
 		case PCD_ENDTRANSLATION:
 			if (translation != NULL)
 			{
+				const int translationindex = ACS_GetTranslationIndex(translation);
+				zx::netreplication::SendTranslationEnd(translationindex);
 				// [Doruk-Aksoy] features/handoff: from a tic on its own thread the palette is remade in the handoff, since a frame beside it reads the palettes.
-				R_UpdateTranslationNative(TRANSLATION(TRANSLATION_LevelScripted, ACS_GetTranslationIndex(translation) - 1));
+				R_UpdateTranslationNative(TRANSLATION(TRANSLATION_LevelScripted, translationindex - 1));
 				translation = NULL;
 			}
 			break;
@@ -13425,6 +13469,7 @@ scriptwait:
 				case PLAYERINFO_PLAYERCLASS:	STACK(2) = userinfo->GetPlayerClassNum(); break;
 				case PLAYERINFO_DESIREDFOV:		STACK(2) = (int)pl->DesiredFOV; break;
 				case PLAYERINFO_FOV:			STACK(2) = (int)pl->FOV; break;
+				case PLAYERINFO_FVIEWBOB:		STACK(2) = userinfo->GetFViewBob(); break;
 				default:						STACK(2) = 0; break;
 				}
 			}

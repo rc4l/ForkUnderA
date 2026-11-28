@@ -10,10 +10,13 @@
 |---|---|---|
 | `GetMaxInventory(tid, item)` | 93 | the most of `item` the actor can carry; `"Health"` gives its maximum health |
 | `SetSectorDamage(tag, amount [, damagetype [, interval [, leakiness]]])` | 94 | nothing; players in the tagged sectors take `amount` of `damagetype` damage |
+| `SetSectorTerrain(tag, plane, terrain)` | 95 | nothing; the tagged sectors' floor (0) or ceiling (1) takes the named TERRAIN, a name no TERRAIN defines giving back the flat's |
 | `CheckProximity(tid, class, distance [, count [, flags [, ptr]]])` | 98 | whether `count` actors of `class` stand within `distance`, by `CPXF_` flags |
 | `CheckActorState(tid, state [, exact])` | 99 | whether the actor's class has the state |
 | `CheckClass(class)` | 200 | whether an actor class of that name exists |
 | `DamageActor(tid, ptr, inflictor, ptr, amount, damagetype)` | 201 | the damage dealt, or -1 when none was |
+| `SetActorFlag(tid, flag, on)` | 202 | how many actors have the flag (`"SHOOTABLE"`, `"Inventory.UNDROPPABLE"`), set or cleared as `A_ChangeFlag` does |
+| `SetTranslation(tid, name)` | 203 | 1; the actors take the named translation (TRNSLATE, `Ice`, `Player1`..), `""` their class's own |
 | `GetActorFloorTerrain(tid)` | 205 | the name of the TERRAIN under the actor |
 | `StrArg(string)` | 206 | a name an action special takes, such as a named script for `ACS_Execute` |
 | `Floor(x)`, `Round(x)`, `Ceil(x)` | 207-209 | a fixed-point value made whole |
@@ -26,6 +29,45 @@
 | `APROP_MaxStepHeight` | 44 | fixed; how high the actor steps up |
 | `APROP_MaxDropOffHeight` | 45 | fixed; how far a monster walks down |
 | `APROP_DamageType` | 46 | string; the damage type the actor deals |
+| `APROP_SoundClass` | 47 | string; the sound class a player's sounds come from, a script's own over its skin's and class's, `""` giving them back |
+| `APROP_FriendlySeeBlocks` | 48 | how many blockmap blocks a friendly monster looks for enemies across; its class's (10) until set |
+| `APROP_WaterDepth` | 49 | fixed, read only; how deep in water the actor stands |
+
+A sector's terrain sets its friction, splashes, footclip and floor damage, and what `GetActorFloorTerrain`
+reads, as the flat's TERRAIN does. A UDMF map gives a sector its own with UZDoom's `floorterrain` and
+`ceilingterrain` keys, which a map restart (`ResetMap`) gives back after a script's change.
+
+`CreateTranslation` takes UZDoom's two newer range forms, which zt-bcc and ACC compile to p-codes 383 and 384, and TRNSLATE
+and DECORATE's `Translation` take them too:
+
+```bcs
+#library "fuaembr"
+#import "zcommon.bcs"
+
+script "Embers" ( void ) {
+   // Colourise: each entry's brightness times the colour.
+   CreateTranslation( 1, 16:48 = #[ 255, 128, 0 ] );
+   // Tint: each entry 40% of the way to the colour.
+   CreateTranslation( 2, 16:48 = @40[ 0, 64, 255 ] );
+   Thing_SetTranslation( 0, 1 );
+   Log( s: "embers lit" );
+}
+```
+
+<!-- example
+pukename Embers => /embers lit/
+-->
+
+Unlike the other range forms, these two leave the last index (48 here) unchanged, as UZDoom does. A range naming an index
+outside 0 to 255 changes nothing and prints a warning. In a netgame the server sends each range to its clients, and to
+a player who joins later.
+
+`GetPlayerInfo(player, PLAYERINFO_FVIEWBOB)` (10) reads the player's `fviewbob`, UZDoom's userinfo setting: with it
+off a flying player neither bobs up and down nor sways its view, as in UZDoom.
+
+ZDaemon's `SetTeamScore(team, score)` (19621), which earlier builds declared without code, sets the score
+`GetTeamScore` reads: frags in team deathmatch, wins in team LMS, points otherwise, announced as
+`ChangeTeamScore` does. It returns 1 when the score changed, 0 when it didn't or the team doesn't exist.
 
 ## Usage
 
@@ -48,7 +90,19 @@ SetActorProperty(0, APROP_MaxStepHeight, 40.0);
 In a netgame:
 - A step or drop-off height a server script sets reaches every client, and players who join later,
   since a client moves its own player and walking monsters itself.
-- A damage type stays on the server, which deals all damage.
+- A damage type stays on the server, which deals all damage, and so does `APROP_FriendlySeeBlocks`,
+  since only the server's monsters look for enemies.
+- A translation a server script sets reaches every client and players who join later; a clientside
+  script's `SetTranslation` changes that client's copy alone.
+- Team scores a server script sets reach every client.
+- A sound class a server script gives a player reaches every client, which pick that player's sounds
+  themselves, and players who join later; it stays through death and respawn, as UZDoom's does, and beats a
+  player's `cl_skins` choice, since the mod asked for it.
+- A flag a server script sets reaches every client, as `A_ChangeFlag`'s do, with the map's kill, item and secret
+  totals; a clientside script's `SetActorFlag` changes that client's copy alone and leaves the totals.
+- A player's `fviewbob` reaches the server with its other userinfo, so the server moves a flying player's pawn
+  as that player's own setting says, and the player's client predicts it the same.
+- Every machine works out `APROP_WaterDepth` from its own world.
 - A net id names the same actor on the server and on each client, so a script can pass one to a
   clientside script.
 
@@ -140,12 +194,19 @@ pukename FlashActor 31 => /flashing a DoomImp/
 - `Ceil` of a whole number returns it unchanged. UZDoom's adds one, so `Ceil(2.0)` is 3.0 there.
 - `DamageActor` on a tid no actor holds returns -1. UZDoom crashes.
 - The default terrain's name is `Solid`; UZDoom spells it `SOLID`.
+- `SetSectorTerrain` reaches an actor at once. UZDoom's actors keep the terrain they last moved onto, so one
+  standing still there reads, takes floor damage and steps by the old terrain until it moves.
 - `SetSectorDamage` sets what `Sector_SetDamage` does: the damage lands once every 32 tics, and a radiation
   suit lets it through by the amount (none under 20, now and then under 50, always from 50). The
   `interval` and `leakiness` arguments are accepted and ignored for now. The damage type is one of the
   built-in ones (`Fire`, `Slime`, `Ice`, `Poison`, `Electric`, `Drowning`, `Crush` and the rest of
   `Sector_SetDamage`'s); another name does normal damage and warns once. A negative amount, which heals
   in UZDoom, sets no damage.
+- A friendly monster's search covers 128 blockmap blocks at most, whatever `APROP_FriendlySeeBlocks` or
+  its class says, so a script can't make every look scan a whole map; the property reads back what was set.
+- `SetTranslation` knows no `RainPillar1`..`8`, which need tables this engine doesn't have.
+- A floor or ceiling mark (a decal) refuses liquid by the plane's terrain, but the renderer's screen-space
+  marks still go by the flat's.
 
 ## Implementation notes
 
