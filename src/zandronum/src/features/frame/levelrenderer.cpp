@@ -45,6 +45,9 @@ void FLevelRenderer::StartSerialize(FArchive &) { gl_DeleteAllAttachedLights(); 
 
 void FLevelRenderer::EndSerialize(FArchive &arc)
 {
+	// [Doruk-Aksoy] Before the lights attach again, so an older save's map lights tick after their carriers too.
+	if (arc.IsLoading())
+		gl_MoveSavedLights();
 	gl_RecreateAllAttachedLights();
 	if (arc.IsLoading())
 	{

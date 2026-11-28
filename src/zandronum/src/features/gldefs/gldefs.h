@@ -21,4 +21,17 @@ void gl_SetActorLights(AActor *actor);
 void gl_DeleteAllAttachedLights();
 void gl_RecreateAllAttachedLights();
 
+// [Doruk-Aksoy] Moves a loaded save's map lights from STAT_DLIGHT_BEFORE, where lights ticked before they ticked after their carriers.
+void gl_MoveSavedLights();
+
+namespace zx { namespace gldefs {
+
+// [Doruk-Aksoy] The generation of the settings a light's apply reads (r_lights_intensity), which a light holds to tell a reapply is due.
+unsigned int LightSettingsGeneration();
+
+// [Doruk-Aksoy] Starts a new generation, so every attached light applies its definition again at its next state change.
+void NewLightSettings();
+
+} }
+
 #endif // ZX_GLDEFS_H

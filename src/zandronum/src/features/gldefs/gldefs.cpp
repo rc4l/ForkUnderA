@@ -890,7 +890,13 @@ void gl_AttachLight(AActor *actor, unsigned int count, const FLightDefaults *lig
 		actor->GetClass()->ActorInfo->FuaLightsAttached = true;	// [Doruk-Aksoy] so gl_SetActorLights reads this class's actors' lights from now on
 	}
 	light->flags2&=~MF2_DORMANT;
-	lightdef->ApplyProperties(light);
+	// [Doruk-Aksoy] A state change naming the definition the light already holds leaves it be: its own tic, after its carrier's, places it.
+	if (zx::gldefs::ComputeReappliesLight(light->appliedDef == lightdef, light->appliedSettings == zx::gldefs::LightSettingsGeneration()))
+	{
+		lightdef->ApplyProperties(light);
+		light->appliedDef = lightdef;
+		light->appliedSettings = zx::gldefs::LightSettingsGeneration();
+	}
 }
 
 //==========================================================================
@@ -951,6 +957,8 @@ void gl_SetActorLights(AActor *actor)
 	for(;count<actor->Ext().dynamiclights.Size();count++)
 	{
 		actor->Ext().dynamiclights[count]->flags2|=MF2_DORMANT;
+		// [Doruk-Aksoy] Its args cleared below, so whatever wakes it again applies its definition anew.
+		barrier_cast<ADynamicLight*>(actor->Ext().dynamiclights[count])->appliedDef = NULL;
 		memset(actor->Ext().dynamiclights[count]->args, 0, sizeof(actor->args));
 	}
 }
@@ -990,6 +998,22 @@ void gl_DeleteAllAttachedLights()
 //
 //
 //==========================================================================
+
+static unsigned int g_lightSettings = 1;
+
+unsigned int zx::gldefs::LightSettingsGeneration() { return g_lightSettings; }
+
+void zx::gldefs::NewLightSettings() { ++g_lightSettings; }
+
+void gl_MoveSavedLights()
+{
+	TArray<ADynamicLight *> saved;
+	TThinkerIterator<ADynamicLight> it(STAT_DLIGHT_BEFORE);
+	for (ADynamicLight *light; (light = it.Next()) != NULL; )
+		saved.Push(light);
+	for (unsigned int i = 0; i < saved.Size(); ++i)
+		saved[i]->ChangeStatNum(STAT_DLIGHT);
+}
 
 void gl_RecreateAllAttachedLights()
 {
