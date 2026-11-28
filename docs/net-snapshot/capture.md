@@ -112,7 +112,10 @@ The pump and the client lifecycle:
   from the map's vertices, the sector heights at each line's ends, the polyobjects' start spots and
   every actor (`ComputeExtentTake`, [entities.md](entities.md)), since the teardown hook runs before
   the next map exists. Clamps into it are counted, and the `[snap] frame` line reports the frame and
-  the window's clamps when the origin is off 0, an axis is wide or something clamped.
+  the window's clamps when the origin is off 0, an axis is wide or something clamped. The frame
+  also carries the mover record's sector index width, `SNAPMV_INDEX_NARROW` up to 65,535
+  sectors and `SNAPMV_INDEX_WIDE` above, taken from `numsectors` with the extent and carried the
+  same three ways: `SnapJoin`, the `.zsnap` header and the `.csnap` map record.
 - `GateOn`: whether the capture is running, which the legacy commands test before anything else.
 - `ReportCvars`: every snapshot cvar not at its default, printed at the server's first snapshot tick
   and by the client when snapshot traffic starts.
@@ -264,14 +267,21 @@ Snapshot sounds (see [Sounds and the derivation
 contract](design.md#61-sounds-and-the-derivation-contract)):
 - `BroadcastActorSound`: asked by `S_Sound` about every actor sound, flagged for the clients or not,
   since a mirror runs no actions; false when the caller should fall back to the legacy broadcast.
-  For an entity whose legacy replication is suppressed it sends per client, culled by rolloff. A
-  sound id goes reliable, so it cannot arrive before the entity it names: attached once the client
-  has believed the entity for `fua_snap_sound_entergrace` frames, and before that positional as
-  `SVC2_SNAPSOUND` through the shared codec (`computation/sound_compute.h`), carrying the NetID for
-  a client matched on the sound table, which moves it onto the mirror once one exists.
+  For an entity whose legacy animation is suppressed, level 2 up, it sends per client, culled by
+  rolloff. A sound id goes reliable, so it cannot arrive before the entity it names: attached once
+  the client has believed the entity for `fua_snap_sound_entergrace` frames, and before that
+  positional as `SVC2_SNAPSOUND` through the shared codec (`computation/sound_compute.h`),
+  carrying the NetID for a client matched on the sound table, which moves it onto the mirror once
+  one exists.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendPlayerStopSound`: whether a mirror's own copy has taken a sound, and a
   player's channel stop for the gated client.
+- `ServerPlaysActorSound`: whether the server also plays an actor's sounds -- from level 2, in a
+  joined stream, for a non-player with a net id -- which a client path that starts one of its own
+  then leaves to it: `CLIENT_SpawnMissile`'s launch sound and `A_FireCrackle`.
+- `LegacyLevel`, `SendLegacyLevel`: the level, read through one helper -- a server's own, and on a
+  client the server's, which a serverinfo cvar without `CVAR_MOD` would never reach on its own --
+  and its send to one client at join; the cvar's callback sends a change to all.
 - `SoundTableHash`, `TakeSoundTable`, `SendSoundTable`, `ClientSoundIds`: the sound table check: the
   hash of the first N names, taken once per map, sent after `SnapJoin`, and each client's answer
   from its ack.
@@ -425,6 +435,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.
 - `s_sound.cpp`: `BroadcastActorSound`, `SoundUnplayable`, `GhostSoundHandled`,
   `SendPlayerStopSound`, and on the client `CatchUpHoldsSound`.
+- `g_doom/a_archvile.cpp`: `ServerPlaysActorSound` in `A_FireCrackle`, so a client running the
+  fire leaves its crackle to the server from level 2.
 - `g_game.cpp`: `ResetEnd` at the end of a map reset.
 - `p_plats.cpp`, `p_ceiling.cpp`, `p_floor.cpp`, `p_doors.cpp`, `p_pillar.cpp`: `MoverServerStops`
   in the legacy mover commands and the sound sender each one's own sound moved to;
