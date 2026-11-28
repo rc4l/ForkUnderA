@@ -2218,7 +2218,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	// Ahead of the ranked drain, which would leave it unreachable, with a
 	// ceiling that only stops the pass (5.2).
 	{
-		const unsigned int slots = MoverSlotCount();
+		// [Kaori-Chani] Below the gate a client refuses every one, so none goes: the capture keeps
+		// the slots current, and the gate-on's ForgetMovers re-sends each live one from them.
+		const unsigned int slots = MoverGate() ? MoverSlotCount() : 0;
 		unsigned int emitted = 0;
 		unsigned int examined = 0;
 		for (unsigned int k = 0; k < slots; ++k)

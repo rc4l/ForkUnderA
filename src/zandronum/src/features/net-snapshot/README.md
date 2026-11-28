@@ -212,11 +212,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - The two holds test the client role alone, not the gate; the sink tests the gate for them.
     `snapmv_ApplyRecord` turns a record away wherever `MoverSuppressesLegacy` is false, as
     `PolyApplyRecord` always has, and keeps the newest refused record per plane and sector for
-    the gate turning on. Below the gate no record reaches a plane and the hold has nothing to
-    hold: three `movermap.wad` connections at `fua_snap_nolegacy 2` read 0 applied, 0 blocked
-    records, 0 tics held and 0 planes set in all 99 of their windows, with 1,732 records
-    refused with legacy live and the newest of them kept. Above the gate the hold is what
-    keeps a record and the legacy tick from fighting over the same plane.
+    the gate turning on. Below the gate the server sends none -- the per-client pass runs only
+    while `MoverGate( )` is on -- so the refusal and the keep are left for what can still
+    arrive gated off: a gate-on's re-send that beats `SnapMoverGate( true )`. Above
+    the gate the hold is what keeps a record and the legacy tick from fighting over a plane.
   - The keep mirrors `snappo_Keep` because the two channels race: `ForgetMovers` re-sends every
     live mover at a gate change on the unreliable datagram while `SnapMoverGate( true )` goes
     reliably, so a re-send can arrive first, be refused, and never come again. The gate floor
