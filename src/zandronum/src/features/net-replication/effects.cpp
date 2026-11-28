@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "features/net-replication/effects.h"
+#include "features/net-session/netrole.h"
+#include "features/acs-parity/computation/acsparity_compute.h"
+#include "features/telemetry/telemetry.h"
+
+#include "d_player.h"
+#include "doomstat.h"
+#include "sv_commands.h"
+#include "sv_main.h"
+
+namespace zx { namespace netreplication {
+
+namespace {
+
+// [Doruk-Aksoy] How many particles each client got in the tic gametic was then.
+int g_sent[MAXPLAYERS];
+int g_sentTic = -1;
+
+} // namespace
+
+void SendParticle(const acsparity::ParticleSpawn &particle)
+{
+	if (!zx::net::IsServer())
+		return;
+	if (g_sentTic != gametic)
+	{
+		g_sentTic = gametic;
+		for (int &n : g_sent) n = 0;
+	}
+	const double px = particle.pos[0] / 65536.0, py = particle.pos[1] / 65536.0, pz = particle.pos[2] / 65536.0;
+	for (unsigned player = 0; player < MAXPLAYERS; player++)
+	{
+		if (!SERVER_IsValidClient(player)) continue;
+		const AActor *view = players[player].camera != NULL ? players[player].camera : players[player].mo;
+		if (view == NULL) continue;
+		const double dx = view->x.Raw() / 65536.0 - px, dy = view->y.Raw() / 65536.0 - py, dz = view->z.Raw() / 65536.0 - pz;
+		if (!acsparity::ComputeSendsParticle(dx, dy, dz, g_sent[player]))
+		{
+			ZX_COUNT("net/particles_unsent", "particles", 1);
+			continue;
+		}
+		g_sent[player]++;
+		SERVERCOMMANDS_SpawnParticle(particle, player, SVCF_ONLYTHISCLIENT);
+	}
+}
+
+}} // namespace zx::netreplication

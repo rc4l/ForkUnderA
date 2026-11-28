@@ -430,6 +430,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_MOVERSOUND ),		// a ceiling's or plat's, keyed on the sector
 	ENUM_ELEMENT ( SVC2_SETPLAYERSOUNDCLASS ),	// [Doruk-Aksoy] a script's APROP_SoundClass for a player
 	ENUM_ELEMENT ( SVC2_SETSECTORTERRAIN ),	// [Doruk-Aksoy] a sector's own floor and ceiling terrain
+	ENUM_ELEMENT ( SVC2_SPAWNPARTICLE ),	// [Doruk-Aksoy] a server script's ACS SpawnParticle
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

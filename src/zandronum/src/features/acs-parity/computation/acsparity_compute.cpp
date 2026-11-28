@@ -3,7 +3,9 @@
 
 #include "features/acs-parity/computation/acsparity_compute.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 
 namespace zx { namespace acsparity {
@@ -221,6 +223,52 @@ bool ComputeTerrainPlane(int plane)
 int ComputeThingFloorTerrain(bool onSectorFloor, int sectorTerrain, int floorPicTerrain)
 {
 	return onSectorFloor ? sectorTerrain : floorPicTerrain;
+}
+
+float ComputeFadeFromTtl(int ttl)
+{
+	return 1.f / ttl;
+}
+
+ParticleSpawn ComputeAcsParticle(const int32_t *args, int count)
+{
+	const auto arg = [args, count](int i, int32_t fallback) { return count > i ? args[i] : fallback; };
+	ParticleSpawn p;
+	p.color = arg(0, 0) & 0xFFFFFF;
+	p.bright = arg(1, 0) != 0;
+	const int lifetime = std::max(0, std::min(255, int(arg(2, 35))));
+	const double size = std::fabs(double(arg(3, 1)));
+	for (int k = 0; k < 3; k++)
+	{
+		p.pos[k] = arg(4 + k, 0);
+		p.vel[k] = arg(7 + k, 0);
+		p.acc[k] = arg(10 + k, 0);
+	}
+	const int startalpha = std::max(0, std::min(255, int(arg(13, 255))));
+	const int fadestep = std::max(-1, std::min(255, int(arg(14, -1))));
+	const double endsize = arg(15, -1);
+	p.spawn = lifetime != 0;
+	p.ttl = lifetime;
+	p.alpha = float(startalpha / 255.);
+	// [Doruk-Aksoy] UZDoom passes the end size where P_SpawnParticle takes the fade step, and the fade step / 255 where it takes the size step.
+	p.fadestep = endsize < 0 ? (lifetime != 0 ? ComputeFadeFromTtl(lifetime) : 0.f) : float(endsize);
+	p.size = float(size);
+	p.sizestep = float(fadestep / 255.);
+	return p;
+}
+
+bool ComputeParticleTic(ParticleLife &life)
+{
+	life.alpha -= life.fadestep;
+	if (life.alpha > 1.0f)
+		life.alpha = 1.0f;
+	life.size += life.sizestep;
+	return life.alpha <= 0 || --life.ttl <= 0 || life.size <= 0;
+}
+
+bool ComputeSendsParticle(double dx, double dy, double dz, int sentThisTic)
+{
+	return sentThisTic < kParticlesPerTic && dx * dx + dy * dy + dz * dz <= kParticleSendRange * kParticleSendRange;
 }
 
 }} // namespace zx::acsparity

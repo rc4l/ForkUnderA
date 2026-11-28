@@ -94,6 +94,14 @@ std::string ComputeLineStateJson(const LineStateRow &row)
 	return "{\"i\":" + std::to_string(row.index) + ",\"alpha\":" + Num(row.alpha) + ",\"flags\":" + std::to_string(row.flags) + "}";
 }
 
+std::string ComputeParticleRowJson(const ParticleRow &row)
+{
+	char fine[160];
+	snprintf(fine, sizeof(fine), "\"alpha\":%.6f,\"fadestep\":%.6f,\"size\":%.6f,\"sizestep\":%.6f", row.alpha, row.fadestep, row.size, row.sizestep);
+	return "{\"x\":" + Num(row.x) + ",\"y\":" + Num(row.y) + ",\"z\":" + Num(row.z) + "," + fine + ",\"ttl\":" + std::to_string(row.ttl)
+		+ ",\"color\":" + std::to_string(row.color) + ",\"bright\":" + (row.bright ? "1" : "0") + "}";
+}
+
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count)
 {
 	std::string out = Quoted(key) + ":[";

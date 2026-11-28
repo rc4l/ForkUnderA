@@ -64,6 +64,7 @@
 #include "p_spec.h"
 #include "p_terrain.h"
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] ComputeWriteTranslationRange
+#include "features/acs-parity/computation/acsparity_compute.h"   // [Doruk-Aksoy] ParticleSpawn
 #include "r_state.h"
 #include "sbar.h"
 #include "sv_commands.h"
@@ -3640,6 +3641,30 @@ void SERVERCOMMANDS_SetSectorGravity( ULONG ulSector, ULONG ulPlayerExtra, Serve
 	ServerCommands::SetSectorGravity command;
 	command.SetSector( &sectors[ulSector] );
 	command.SetGravity( sectors[ulSector].gravity );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/acs-parity: a server script's particle, which the client makes itself.
+void SERVERCOMMANDS_SpawnParticle( const zx::acsparity::ParticleSpawn &particle, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	ServerCommands::SpawnParticle command;
+	command.SetColor( particle.color );
+	command.SetBright( particle.bright ? 1 : 0 );
+	command.SetTtl( particle.ttl );
+	command.SetAlpha( particle.alpha );
+	command.SetFadestep( particle.fadestep );
+	command.SetSize( particle.size );
+	command.SetSizestep( particle.sizestep );
+	command.SetX( particle.pos[0] );
+	command.SetY( particle.pos[1] );
+	command.SetZ( particle.pos[2] );
+	command.SetVelX( particle.vel[0] );
+	command.SetVelY( particle.vel[1] );
+	command.SetVelZ( particle.vel[2] );
+	command.SetAccX( particle.acc[0] );
+	command.SetAccY( particle.acc[1] );
+	command.SetAccZ( particle.acc[2] );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

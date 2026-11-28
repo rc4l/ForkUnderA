@@ -53,7 +53,7 @@ TEST(SectorTerrainWire, IsAppendedAfterTheLastExistingCommand) {
 	// [Doruk-Aksoy] The ids shipped before it keep their values, and it fits the SVC2 byte.
 	EXPECT_EQ(93, SVC2_SETPLAYERSOUNDCLASS);
 	EXPECT_EQ(94, SVC2_SETSECTORTERRAIN);
-	EXPECT_EQ(SVC2_SETSECTORTERRAIN + 1, NUM_SVC2_COMMANDS);
+	EXPECT_LT(SVC2_SETSECTORTERRAIN, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 

@@ -15,6 +15,7 @@ enum Function
 	kGetMaxInventory = 93,
 	kSetSectorDamage = 94,
 	kSetSectorTerrain = 95,
+	kSpawnParticle = 96,
 	kCheckProximity = 98,
 	kCheckActorState = 99,
 	kCheckClass = 200,
@@ -235,6 +236,42 @@ enum TeamScoreKind
 };
 
 TeamScoreKind ComputeTeamScoreKind(bool earnsFrags, bool earnsWins);
+
+// [Doruk-Aksoy] One particle as ACS SpawnParticle makes it: its place, velocity and acceleration in ACS fixed point, its alpha from 0 to 1 and its size in map units.
+struct ParticleSpawn
+{
+	bool spawn = false;			// [Doruk-Aksoy] False for a lifetime of 0, which UZDoom spawns nothing for.
+	int color = 0;				// [Doruk-Aksoy] 0xRRGGBB.
+	bool bright = false;
+	int ttl = 0;				// [Doruk-Aksoy] Tics, 1 to 255.
+	float alpha = 1, fadestep = 0, size = 1, sizestep = 0;
+	int32_t pos[3] = {}, vel[3] = {}, acc[3] = {};
+};
+
+// [Doruk-Aksoy] UZDoom's ACS SpawnParticle for its `count` arguments, clamped as UZDoom's are, which hands its end size to the particle as the fade step and its
+// fade step / 255 as the size step: an end size under 0 fades over the lifetime, 0 never fades, and more ends the particle at its first tic.
+ParticleSpawn ComputeAcsParticle(const int32_t *args, int count);
+
+// [Doruk-Aksoy] UZDoom's alpha a particle loses each tic to fade out over `ttl` tics.
+float ComputeFadeFromTtl(int ttl);
+
+// [Doruk-Aksoy] What a particle has left, which each tic changes.
+struct ParticleLife
+{
+	float alpha, fadestep, size, sizestep;
+	int ttl;
+};
+
+// [Doruk-Aksoy] One tic of a particle as UZDoom's P_ThinkParticles runs it, true when it ends: it fades and grows, and ends when it is gone from sight, its time is
+// up or it has no size left.
+bool ComputeParticleTic(ParticleLife &life);
+
+// [Doruk-Aksoy] How far from a client's view a server script's particle still goes to it, and how many go to one client a tic.
+constexpr double kParticleSendRange = 4096.0;
+constexpr int kParticlesPerTic = 64;
+
+// [Doruk-Aksoy] Whether a server script's particle (dx, dy, dz) from a client's view goes to it, `sentThisTic` having gone already this tic.
+bool ComputeSendsParticle(double dx, double dy, double dz, int sentThisTic);
 
 // [Doruk-Aksoy] A sector plane's terrain: the one a script or the map gave it, else (-1) its flat's.
 int ComputeSectorTerrain(int own, int flat);

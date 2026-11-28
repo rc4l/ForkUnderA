@@ -9,6 +9,7 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
 | 93 | `GetMaxInventory` | uzdoom@c51abb0161 |
 | 94 | `SetSectorDamage`, its amount and damage type only | uzdoom@d0c372692b |
 | 95 | `SetSectorTerrain` | uzdoom@7f454358b9 |
+| 96 | `SpawnParticle` | uzdoom@c099cd4581 |
 | 98 | `CheckProximity` | uzdoom@6633e41cca |
 | 99 | `CheckActorState` | uzdoom@df4a8e38c5 |
 | 200 | `CheckClass` | uzdoom@3299a29c44 |
@@ -69,6 +70,13 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
   `floorterrain` and `ceilingterrain` set it at load (names appended to `namedef.h`), a map reset restores it from
   `SavedTerrainnum`, and it is saved by name from SAVEVER 4546. A server sends it as the net-replication family
   `kSectorTerrain` (`SVC2_SETSECTORTERRAIN`), to a joiner too; a clientside script changes its own map.
+- `SpawnParticle` makes one particle as UZDoom's does (`ComputeAcsParticle`), its end size handed over as the fade step
+  and its fade step / 255 as the size step, UZDoom's swap. Every particle now holds UZDoom's float alpha, fade, size
+  and size step, and thinks as UZDoom's do (`ComputeParticleTic`), so the engine's own effects fade by UZDoom's
+  `1/ttl` too. A server draws nothing, so its script's particle goes only to the clients whose view is within
+  `kParticleSendRange` of it, `kParticlesPerTic` a tic each (`netreplication::SendParticle`, `SVC2_SPAWNPARTICLE`,
+  unreliable; the rest count in `net/particles_unsent`); a joiner gets none, as a particle lives seconds at most.
+  A clientside script spawns its own.
 - `SetTeamScore` sets the score `GetTeamScore` reads (`ComputeTeamScoreKind`: frags, wins or points by the game
   mode) through `ChangeTeamScore`'s code, `SetTeamScoreOf`, announced.
 
@@ -99,6 +107,10 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
   `p_spec.cpp`, `g_game.cpp`: its baseline and reset; `p_saveg.cpp`, `version.h`: its save, SAVEVER 4546;
   `features/net-replication/mapstate`, `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.cpp`,
   `cl_main.cpp`: `kSectorTerrain` and its command.
+- `p_effect.{h,cpp}`: `particle_t`'s float alpha, fade, size and size step, `P_ThinkParticles` through
+  `ComputeParticleTic`, `P_SpawnAcsParticle`; `gl/scene/gl_sprite.cpp`, `features/sprites/spritebuild.cpp`: the alpha
+  they draw by; `features/net-replication/effects`: `SendParticle`; `protocolspec/spec.misc.txt`, `network_enums.h`,
+  `sv_commands.cpp`, `cl_main.cpp`: `SVC2_SPAWNPARTICLE`; `mcp_rpc.cpp`: `world.particles`.
 
 ## Tests
 
@@ -118,7 +130,10 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
   (`fua_debug_netdrop=64`, `SVC_SETTHINGTRANSLATION` unsent, and `232/94`, `SVC2_SETSECTORTERRAIN` unsent, fail
   the clients and the late joiner).
 - `soundclass_wire_nettest.cpp`: `SVC2_SETPLAYERSOUNDCLASS`'s bytes, both name forms and a cut packet;
-  `sectorterrain_wire_nettest.cpp`: `SVC2_SETSECTORTERRAIN`'s.
+  `sectorterrain_wire_nettest.cpp`: `SVC2_SETSECTORTERRAIN`'s; `particle_wire_nettest.cpp`: `SVC2_SPAWNPARTICLE`'s.
+- `fuactl scenarios acsparticles`: each particle's state through `world.particles` against UZDoom's (the swap included),
+  a burst of 100, and the picture; `--uzdoom` checks UZDoom's picture the same way. `netacsparticles`: the server holds
+  none, each client every near one and not a far one, 64 of the burst; `fua_debug_netdrop=232/95` fails it.
 - `fuactl scenarios acsviewbob`: a hovering player's height and view bob with `fviewbob 1` and stay still with
   0; `netacsviewbob`: the server moves the pawn by the client's own setting and the client predicts the same. Both
   fail on a build without the gates.

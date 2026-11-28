@@ -10,6 +10,7 @@
 |---|---|---|
 | `GetMaxInventory(tid, item)` | 93 | the most of `item` the actor can carry; `"Health"` gives its maximum health |
 | `SetSectorDamage(tag, amount [, damagetype [, interval [, leakiness]]])` | 94 | nothing; players in the tagged sectors take `amount` of `damagetype` damage |
+| `SpawnParticle(color [, fullbright [, lifetime [, size [, x, y, z [, xvel, yvel, zvel [, accelx, accely, accelz [, startalpha [, fadestep [, endsize]]]]]]]]])` | 96 | nothing; one particle, as UZDoom's (see below) |
 | `SetSectorTerrain(tag, plane, terrain)` | 95 | nothing; the tagged sectors' floor (0) or ceiling (1) takes the named TERRAIN, a name no TERRAIN defines giving back the flat's |
 | `CheckProximity(tid, class, distance [, count [, flags [, ptr]]])` | 98 | whether `count` actors of `class` stand within `distance`, by `CPXF_` flags |
 | `CheckActorState(tid, state [, exact])` | 99 | whether the actor's class has the state |
@@ -61,6 +62,28 @@ pukename Embers => /embers lit/
 Unlike the other range forms, these two leave the last index (48 here) unchanged, as UZDoom does. A range naming an index
 outside 0 to 255 changes nothing and prints a warning. In a netgame the server sends each range to its clients, and to
 a player who joins later.
+
+`SpawnParticle` takes its arguments as UZDoom's does, swap included: `fadestep` sets how fast the particle *grows*
+(`fadestep`/255 units a tic; the default, -1, shrinks it slowly) and `endsize` how fast it *fades*: below 0 it fades over
+its lifetime, 0 never, and anything above ends it at once. `size` is in whole units, not fixed point. In a netgame a
+server's script sends each particle to the players near it (up to 64 a tic each); a CLIENTSIDE script's particles
+stay on its machine.
+
+```bcs
+#library "fuaspark"
+#import "zcommon.bcs"
+
+script "Spark" ( void ) {
+   // A fullbright orange spark 32 units above the activator, rising, that never fades and grows a unit a tic.
+   SpawnParticle( 0xFF8000, true, 70, 4, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ) + 32.0,
+      0, 0, 1.0, 0, 0, 0, 255, 255, 0 );
+   Log( s: "spark" );
+}
+```
+
+<!-- example
+pukename Spark => /spark/
+-->
 
 `GetPlayerInfo(player, PLAYERINFO_FVIEWBOB)` (10) reads the player's `fviewbob`, UZDoom's userinfo setting: with it
 off a flying player neither bobs up and down nor sways its view, as in UZDoom.

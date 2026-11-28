@@ -40,6 +40,9 @@ void SetSectorDamage(int tag, int32_t amount, const char* type);
 // [Doruk-Aksoy] SetSectorTerrain: the named TERRAIN on the floor (0) or ceiling (1) of the sectors with `tag`, a name no TERRAIN lump defines giving back the flat's.
 void SetSectorTerrain(int tag, int plane, const char* name);
 
+// [Doruk-Aksoy] SpawnParticle: one particle from `count` arguments, as UZDoom's makes it; a server sends it to the clients near it, and spawns none itself.
+void SpawnParticle(const int32_t* args, int count);
+
 // [Doruk-Aksoy] Whether `name` is an actor class.
 bool IsActorClass(const char* name);
 

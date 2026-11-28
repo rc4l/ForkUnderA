@@ -213,6 +213,7 @@
  55 SVC2_SNAPMAPRESET                      [Extended] : Byte
  56 SVC2_SETPLAYERSOUNDCLASS               [Extended] : Player Name
  57 SVC2_SETSECTORTERRAIN                  [Extended] : Sector Name Name
+ 58 SVC2_SPAWNPARTICLE                     [Extended,Unreliable] : Long Byte Byte Float Float Float Float Long Long Long Long Long Long Long Long Long
 ## wire ids (network_enums.h)
 # ServerConnectionCommand
   0 SVCC_AUTHENTICATE
@@ -547,7 +548,8 @@
  92 SVC2_MOVERSOUND
  93 SVC2_SETPLAYERSOUNDCLASS
  94 SVC2_SETSECTORTERRAIN
- 95 NUM_SVC2_COMMANDS
+ 95 SVC2_SPAWNPARTICLE
+ 96 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

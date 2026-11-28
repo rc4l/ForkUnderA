@@ -198,3 +198,15 @@ TEST(ComputeIntListJson, AKeyAndItsNumbers)
 	EXPECT_EQ("\"remap\":[0,-3,16777215,4294967296]", ComputeIntListJson("remap", values, 4));
 	EXPECT_EQ("\"none\":[]", ComputeIntListJson("none", values, 0));
 }
+
+TEST(ComputeParticleRowJson, PlaceToAThousandthAndStepsToAMillionth)
+{
+	ParticleRow row;
+	row.x = 1.5; row.y = -2; row.z = 40.25;
+	row.alpha = 0.5f; row.fadestep = 1.f / 35; row.size = 64; row.sizestep = -1.f / 255;
+	row.ttl = 35; row.color = 0xFF8000; row.bright = true;
+	EXPECT_EQ("{\"x\":1.500,\"y\":-2.000,\"z\":40.250,\"alpha\":0.500000,\"fadestep\":0.028571,\"size\":64.000000,\"sizestep\":-0.003922,"
+		"\"ttl\":35,\"color\":16744448,\"bright\":1}", ComputeParticleRowJson(row));
+	row.bright = false;
+	EXPECT_NE(std::string::npos, ComputeParticleRowJson(row).find("\"bright\":0"));
+}

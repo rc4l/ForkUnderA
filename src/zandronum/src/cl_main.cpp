@@ -58,6 +58,7 @@
 #undef OPAQUE
 #endif // _WIN32 && OPAQUE
 
+#include <cstdint>
 #include <memory>
 #include "a_action.h"
 #include "a_sharedglobal.h"
@@ -66,6 +67,7 @@
 #include "features/server-browser/browser.h"
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] ComputeReadTranslationRange
+#include "features/acs-parity/computation/acsparity_compute.h"   // [Doruk-Aksoy] ParticleSpawn
 #include "features/server-hosting/zx_punchclient.h"
 #include "features/continue/zx_continue.h"
 #include "features/server-browser/computation/reconnect_compute.h"
@@ -7554,6 +7556,29 @@ void ServerCommands::SetSectorAngleYOffset::Execute()
 void ServerCommands::SetSectorGravity::Execute()
 {
 	sector->gravity = gravity;
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/acs-parity: a particle a server script spawned near this client.
+void ServerCommands::SpawnParticle::Execute()
+{
+	zx::acsparity::ParticleSpawn particle;
+	particle.spawn = true;
+	particle.color = color & 0xFFFFFF;
+	particle.bright = bright != 0;
+	particle.ttl = ttl;
+	particle.alpha = alpha;
+	particle.fadestep = fadestep;
+	particle.size = size;
+	particle.sizestep = sizestep;
+	const int32_t fields[9] = { x, y, z, velX, velY, velZ, accX, accY, accZ };
+	for ( int k = 0; k < 3; k++ )
+	{
+		particle.pos[k] = fields[k];
+		particle.vel[k] = fields[3 + k];
+		particle.acc[k] = fields[6 + k];
+	}
+	P_SpawnAcsParticle( particle );
 }
 
 //*****************************************************************************
