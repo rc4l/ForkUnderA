@@ -14,7 +14,11 @@ CUSTOM_CVAR (Bool, r_lights, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINI
 
 CVAR (Bool, r_attachedlights, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
 CVAR (Bool, r_lights_checkside, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
-CVAR (Float, r_lights_intensity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
+// [Doruk-Aksoy] A change applies every attached light's definition again at its next state change, as each state change did before (features/gldefs).
+CUSTOM_CVAR (Float, r_lights_intensity, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL)
+{
+	zx::gldefs::NewLightSettings();
+}
 CVAR (Float, r_lights_size, 1.0f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
 CVAR (Bool, r_light_sprites, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);
 CVAR (Bool, r_light_particles, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG);

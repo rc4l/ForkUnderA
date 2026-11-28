@@ -23,6 +23,24 @@ so every module that lit a sprite or a wall included GL's headers to see a light
   and flats, the backend's light links), and a few units of movement change them at most at the faint edge of its
   reach: recorded on both renderers in an open room and through a doorway, no visible difference even at 64.
   On Complex Doom's crowd, 27% fewer relinks, `lights/link` 1.98 -> 1.57 ms a tic; `lights/relinks_kept` counts them.
+- Lights tick after their carriers: `STAT_DLIGHT` is 110, after actors (`STAT_DEFAULT`), their movers and scripts,
+  where it was 64, before them.
+  - **Before:** a light sat where its carrier began the tic, a tic behind it, except on tics where the carrier
+    changed state. Then `ApplyProperties` moved it through `SetOffset` and often relinked it, and the light's own
+    tic could relink it again.
+  - **Now:** a light is placed once, where its carrier ended the tic. `SetOffset` only sets the offset.
+  - **Reapplying:** a state change naming the definition the light already holds leaves it be
+    (`ComputeReappliesLight` in `features/gldefs`). That was 85-90% of the reapplies on Complex Doom and DnD.
+  - **What forces a reapply:** a new light settings generation (`r_lights_intensity`), or the light having been
+    put to sleep with its args cleared.
+  - **Old saves:** a save from before holds its map lights at `STAT_DLIGHT_BEFORE`, which `gl_MoveSavedLights`
+    moves on load. Attached lights are made again after every load.
+- A shrinking light keeps its linked radius until it falls below 75% of it (`computation/linkradius_compute`), with
+  `r_lights_size` 1 or more. There, a surface past the drawn radius takes none of the light, so a size that
+  changes with its carrier's frames draws as before without walking again.
+- Together on the Complex Doom and DnD laps, three and two interleaved rounds: thinkers -2.7% and -3.9%,
+  `lights/link` -19% and -20%. The game world traces alike. The light line and `randLight` differ, since a light
+  whose carrier went earlier in the tic no longer draws its flicker first.
 - `computation/shouldlight_compute`: UZDoom's `ShouldLightActor`, which of a light's GLDEFS flags (`dontlightself`,
   `dontlightothers`, `dontlightactors`) let it light a given actor or particle; `features/levelmesh/pointlight` asks it
   for sprites, models and particles, never for decals, which UZDoom lights as their wall.
@@ -64,5 +82,10 @@ links itself (`features/hwrender/diligent/dglights.cpp`, `features/sprites/sprit
 - `gl/dynlights/gl_dynlight.h`: includes `dynlight.h` in place of the declarations it held.
 - `gl/shaders/gl_texshader.h`: includes `cycler.h`.
 - `g_game.cpp`, `p_setup.cpp`: the light actors, through `dynlight.h`.
+- `features/frame/levelrenderer.cpp`, `EndSerialize`: `gl_MoveSavedLights` on load, before the lights attach again.
+- `features/gldefs/lightsettings.cpp`: `r_lights_intensity` starts a new light settings generation.
+
+Tests: `computation/*_test.cpp`; `fuactl scenarios lightfollow`, an attached light on a carrier gliding in one
+state, which sat 8 units (one tic) behind it before lights ticked after their carriers.
 - `CMakeLists.txt`: `a_dynlight.cpp` uses `IMPLEMENT_CLASS`, so it is listed in `add_executable` before
   `zzautozend.cpp`.

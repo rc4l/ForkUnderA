@@ -23,6 +23,7 @@ EXTERN_CVAR(Bool, r_lights_additive)
 
 class ADynamicLight;
 class FArchive;
+class FLightDefaults;
 
 
 
@@ -149,6 +150,8 @@ public:
 	bool dontLightActors = false;	// [Doruk-Aksoy] GLDEFS dontlightactors: lights walls and flats but no sprite, model or particle.
 	bool dontLightOthers = false;	// [Doruk-Aksoy] GLDEFS dontlightothers: of actors and particles, lights only the actor carrying it.
 	float spotInner = 0.f, spotOuter = 0.f;	// [Doruk-Aksoy] a spot's cone in degrees, full light inside the inner and none past the outer.
+	const FLightDefaults *appliedDef = nullptr;	// [Doruk-Aksoy] the GLDEFS definition last applied to this attached light, which a state change naming it again leaves alone.
+	unsigned int appliedSettings = 0;	// [Doruk-Aksoy] the generation of the light settings it was applied under (zx::gldefs::LightSettingsGeneration).
 
 };
 
@@ -176,7 +179,10 @@ public:
 
 enum
 {
-	STAT_DLIGHT=64
+	// [Doruk-Aksoy] After actors (STAT_DEFAULT), their movers and scripts, so a light is placed where its carrier ended the tic.
+	STAT_DLIGHT=110,
+	// [Doruk-Aksoy] Where lights ticked before, which a save made then holds its map lights in.
+	STAT_DLIGHT_BEFORE=64
 };
 
 // [AK] Override r_lights_size in the same way as r_fogmode.
