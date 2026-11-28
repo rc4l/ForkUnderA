@@ -57,6 +57,7 @@
 #include "features/dynlights/computation/lightheight_compute.h"   // [Doruk-Aksoy] a light kept off its floor and ceiling
 #include "features/dynlights/computation/sectorlight_compute.h"   // [Doruk-Aksoy] a sector light's radius, as UZDoom gives it
 #include "features/net-session/netrole.h"
+#include "features/dynlights/computation/linkradius_compute.h"   // [Doruk-Aksoy] ComputeLinkRadius
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how many relinks a tic, how many changed nothing, and what the walk costs of them
 
 EXTERN_CVAR (Float, r_lights_size);
@@ -403,7 +404,10 @@ void ADynamicLight::UpdateLocation()
 		// [AK] Take care of r_lights_size and ZADF_FORCE_VIDEO_DEFAULTS.
 		OVERRIDE_LIGHTS_SIZE_IF_NECESSARY
 
-		radius = FLOAT2FIXED(intensity * 2.0f * r_lights_size);
+		// [Doruk-Aksoy] Kept while the light shrinks a little, at r_lights_size 1 or more, where a surface past the drawn radius takes none of it.
+		const float size = r_lights_size;
+		const fixed_t wanted = FLOAT2FIXED(intensity * 2.0f * size);
+		radius = fixed_t::FromRaw(zx::dynlights::ComputeLinkRadius(wanted.Raw(), oldradius.Raw(), size >= 1.f, zx::dynlights::kLinkShrinkPercent));
 
 		// [Doruk-Aksoy] A light that moved less than fua_light_relink_slack units from its last relink keeps the surfaces that relink found, which differ at most at the faint edge of its reach.
 		const bool moved = x!=oldx || y!=oldy;
@@ -443,7 +447,7 @@ void ADynamicLight::SetOffset(fixed_t x, fixed_t y, fixed_t z)
 	m_offX = x;
 	m_offY = y;
 	m_offZ = z;
-	UpdateLocation();
+	// [Doruk-Aksoy] No UpdateLocation here: a light ticks after its carrier (STAT_DLIGHT), which places it once where the carrier ended the tic.
 }
 
 

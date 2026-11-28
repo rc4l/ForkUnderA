@@ -20,3 +20,12 @@ TEST(ComputeActorLightsIdle, AnyLightSourceIsWork)
 	EXPECT_FALSE(ComputeActorLightsIdle(false, 0, true));
 	EXPECT_FALSE(ComputeActorLightsIdle(true, 3, true));
 }
+
+// [Doruk-Aksoy] Measured 2026-11-28: 85-90% of state changes reapplied the definition a light already held, and a skipped reapply is exact only while the settings it reads stay.
+TEST(ComputeReappliesLight, OnlyANewDefinitionOrSettingReapplies)
+{
+	EXPECT_FALSE(ComputeReappliesLight(true, true));
+	EXPECT_TRUE(ComputeReappliesLight(false, true));
+	EXPECT_TRUE(ComputeReappliesLight(true, false));
+	EXPECT_TRUE(ComputeReappliesLight(false, false));
+}
