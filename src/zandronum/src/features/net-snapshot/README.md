@@ -193,9 +193,13 @@ Each hook is one call from a stock file into the module, listed here as it lands
   them running, and the records adopt or evict each as it lands rather than both owning the
   plane, so a plane whose record is late or lost keeps moving meanwhile; whatever is still
   legacy-made once 70 frames of the stream and 70 of the client's own tics have passed is
-  dropped, for a mover the server ended with no record to say so. The flag lives on `DMover`
-  and is read only from a gate-on to that deadline, so with the gate off the mark is never
-  consulted.
+  dropped. That is a backstop. The gate-on re-sends every live slot, a gone slot is held with
+  its GONE until each started client has acked it, and a lost datagram's mover records go
+  again, so a record reaches every legacy mover the server's table speaks for, one the server
+  ended before the flip included; the deadline is for one no slot speaks for. With every record
+  of `movermap.wad`'s door withheld from a client, it dropped that door alone. The flag lives on
+  `DMover` and is read only from a gate-on to that deadline, so with the gate off the mark is
+  never consulted.
   - The timed-door spawners are deliberately not marked: records adopt a client's own spawned
     door, and marking it would have the join's gate word drop that door at the deadline if
     no record had taken it. Waggles are not marked either — they are not a record class, so
