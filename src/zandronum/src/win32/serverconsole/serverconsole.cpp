@@ -227,7 +227,8 @@ BOOL CALLBACK SERVERCONSOLE_ServerDialogBoxCallback( HWND hDlg, UINT Message, WP
 			SetDlgItemText( hDlg, IDC_MAPMODE, "Please wait..." );
 
 			// Set the text limits for the console and input boxes.
-			SendDlgItemMessage( hDlg, IDC_CONSOLEBOX, EM_SETLIMITTEXT, 4096, 0 );
+			SendDlgItemMessage( hDlg, IDC_CONSOLEBOX, EM_SETLIMITTEXT,
+				SERVERCONSOLE_TEXTLENGTH, 0 );
 			SendDlgItemMessage( hDlg, IDC_INPUTBOX, EM_SETLIMITTEXT, 256, 0 );
 
 			// [AK] Allow the entire player row on the scoreboard to be selectable.
@@ -2315,6 +2316,24 @@ void serverconsole_InsertTimestamp( char *pszBuffer )
 
 //*****************************************************************************
 //
+// [Kaori-Chani] The first character after the first hard line break at or past iChar, or the
+// text's length if none: the box word-wraps, so a display line need not end a message line.
+static LONG serverconsole_LineBreakAfter( HWND hBox, LONG iChar, LONG lLength )
+{
+	const LONG lLines = (LONG)SendMessage( hBox, EM_GETLINECOUNT, 0, 0 );
+	for ( LONG l = (LONG)SendMessage( hBox, EM_LINEFROMCHAR, iChar, 0 ); l + 1 < lLines; ++l )
+	{
+		const LONG lStart = (LONG)SendMessage( hBox, EM_LINEINDEX, l, 0 );
+		const LONG lNext = (LONG)SendMessage( hBox, EM_LINEINDEX, l + 1, 0 );
+		const LONG lLen = (LONG)SendMessage( hBox, EM_LINELENGTH, lStart, 0 );
+		if (( lNext - ( lStart + lLen ) >= 2 ) && ( lNext > iChar ))
+			return lNext;
+	}
+	return lLength;
+}
+
+//*****************************************************************************
+//
 void SERVERCONSOLE_Print( char *pszString )
 {
 	// [rc4l] Headless: no dialog was ever created, so there is nothing here to update. One
@@ -2325,92 +2344,89 @@ void SERVERCONSOLE_Print( char *pszString )
 	V_StripColors( pszString );
 	bool bAppendChatMessage = ( strstr( pszString, "Unknown command" ) == pszString );
 
-	// Start with a timestamp.
-	char	szInputString[SERVERCONSOLE_TEXTLENGTH];	
-	serverconsole_InsertTimestamp( szInputString );
-
-	// Copy the input string, and convert the line endings to Windows format.
-	char	c;	
-	char	*psz = szInputString + strlen( szInputString );
-	while ( 1 )
+	// [Kaori-Chani] Built in an FString, which no length of message can overrun: the timestamp,
+	// the line endings in Windows' form, and the chat hint.
+	char	szTimeStamp[64];
+	serverconsole_InsertTimestamp( szTimeStamp );
+	FString	text = szTimeStamp;
+	for ( const char *p = pszString; *p != '\0'; ++p )
 	{
-		c = *pszString++;
-		if ( c == '\0' )
+		if ( *p == '\n' )
 		{
-			*psz = c;
-			break;
-		}
-		else if ( c == '\n' )
-		{
-			*psz++ = '\r';
+			text += '\r';
 			g_ulNumLines++;
 		}
-
-		*psz++ = c;
+		text += *p;
 	}
-
 	if ( bAppendChatMessage )
 	{
-		szInputString[ strlen( szInputString ) - 2] = 0;
-		strcat( szInputString, ". To chat, start your message with a :\r\n" );
+		if ( text.Len( ) >= 2 )
+			text.Truncate( (long)text.Len( ) - 2 );
+		text += ". To chat, start your message with a :\r\n";
+	}
+
+	HWND		hBox = GetDlgItem( g_hDlg, IDC_CONSOLEBOX );
+	const LONG	lCap = SERVERCONSOLE_TEXTLENGTH;
+	const LONG	lKeep = lCap;
+
+	// [Kaori-Chani] A message longer than the box keeps its end, from a line start if it has one.
+	if ( (LONG)text.Len( ) > lKeep )
+	{
+		const char *pszTail = text.GetChars( ) + text.Len( ) - lKeep;
+		const char *pszLine = strchr( pszTail, '\n' );
+		const bool bAtLine = ( pszLine != NULL ) && ( pszLine[1] != '\0' );
+		text = bAtLine ? FString( pszLine + 1 ) : FString( pszTail );
 	}
 
 	// Check where the scrollbars are, currently.
-	LONG	lVisibleLine = SendDlgItemMessage( g_hDlg, IDC_CONSOLEBOX, EM_GETFIRSTVISIBLELINE, 0, 0 );
-	LONG	lTotalLines = SendDlgItemMessage( g_hDlg, IDC_CONSOLEBOX, EM_GETLINECOUNT, 0, 0 );
-	LONG	lLineDiff = lTotalLines - lVisibleLine;
-	bool	bScroll = ( lLineDiff <= 12 );
-	bool	bRecycled = false;
+	const LONG	lVisibleLine = (LONG)SendMessage( hBox, EM_GETFIRSTVISIBLELINE, 0, 0 );
+	const LONG	lTotalLines = (LONG)SendMessage( hBox, EM_GETLINECOUNT, 0, 0 );
+	const bool	bScroll = (( lTotalLines - lVisibleLine ) <= 12 );
+	const LONG	lTopChar = (LONG)SendMessage( hBox, EM_LINEINDEX, lVisibleLine, 0 );
+	DWORD		dwSelStart = 0, dwSelEnd = 0;
+	SendMessage( hBox, EM_GETSEL, (WPARAM)&dwSelStart, (LPARAM)&dwSelEnd );
+	SendMessage( hBox, WM_SETREDRAW, FALSE, 0 );
 
-	// Append the new message to the text already in the log box.
-	char	szBuffer[SERVERCONSOLE_TEXTLENGTH];
-	GetDlgItemText( g_hDlg, IDC_CONSOLEBOX, szBuffer, sizeof( szBuffer ));
-
-	// But first -- if the log box is already full, trim the older entries. (yuck)
-	LONG	lDifference;
-	psz = szBuffer;
-	if (( lDifference = ( (LONG)strlen( szBuffer ) + (LONG)strlen( szInputString ) - SERVERCONSOLE_TEXTLENGTH )) >= 0 )
+	// [Kaori-Chani] Whole lines go from the front when the box would pass its cap, rather than
+	// the box being read and written back whole.
+	LONG		lRemoved = 0;
+	const LONG	lLength = GetWindowTextLength( hBox );
+	if ( lLength + (LONG)text.Len( ) > lCap )
 	{
-		bRecycled = true;		
-		while ( 1 )
-		{
-			psz++;
-			lDifference--;
-			if ( *psz == 0 )
-				break;
-			if ( lDifference < 0 )
-			{
-				while ( 1 )
-				{
-					if ( *psz == 0 )
-					{
-						psz++;
-						break;
-					}
-					else if ( *psz == '\r' )
-					{
-						psz += 2;
-						break;
-					}
-					psz++;
-				}
-				break;
-			}
-		}
+		const LONG lExcess = lLength + (LONG)text.Len( ) - lKeep;
+		lRemoved = ( lExcess >= lLength ) ? lLength
+			: serverconsole_LineBreakAfter( hBox, lExcess - 1, lLength );
+		SendMessage( hBox, EM_SETSEL, 0, lRemoved );
+		SendMessage( hBox, EM_REPLACESEL, FALSE, (LPARAM)"" );
 	}
 
-	// Append the text.
-	char	szConsoleBuffer[SERVERCONSOLE_TEXTLENGTH];
-	sprintf( szConsoleBuffer, "%s%s", psz, szInputString );
-	SetDlgItemText( g_hDlg, IDC_CONSOLEBOX, szConsoleBuffer );
+	// [Kaori-Chani] Appended at the end, with no undo, which would keep a copy of it all.
+	const LONG	lEnd = GetWindowTextLength( hBox );
+	SendMessage( hBox, EM_SETSEL, lEnd, lEnd );
+	SendMessage( hBox, EM_REPLACESEL, FALSE, (LPARAM)text.GetChars( ));
 
-	// Finally, make sure the scrollbars are in the right place.
-	if ( bScroll ) // If the user had scrolled all the way down, autoscroll.
-		SendDlgItemMessage( g_hDlg, IDC_CONSOLEBOX, EM_LINESCROLL, 0, lTotalLines );		
-	else if ( bRecycled && ( lVisibleLine > 0 )) // If they'd scrolled up, but we've trimmed the text, don't autoscroll and compensate. 
-		SendDlgItemMessage( g_hDlg, IDC_CONSOLEBOX, EM_LINESCROLL, 0, lVisibleLine - 1 );		
-	else // If they've scrolled up, don't autoscroll.
-		SendDlgItemMessage( g_hDlg, IDC_CONSOLEBOX, EM_LINESCROLL, 0, lVisibleLine );	
+	// [Kaori-Chani] The user's selection where it was, shifted past the trim, or gone with it.
+	if ( (LONG)dwSelEnd > lRemoved )
+	{
+		const LONG lFrom = ( (LONG)dwSelStart > lRemoved ) ? (LONG)dwSelStart - lRemoved : 0;
+		SendMessage( hBox, EM_SETSEL, lFrom, (LONG)dwSelEnd - lRemoved );
+	}
+	else
+		SendMessage( hBox, EM_SETSEL, 0, 0 );
+
+	// Finally, make sure the scrollbars are in the right place: at the bottom if the user was,
+	// or on the line that was at the top, wherever trimming moved it.
+	if ( bScroll )
+		SendMessage( hBox, EM_LINESCROLL, 0, SendMessage( hBox, EM_GETLINECOUNT, 0, 0 ));
+	else
+	{
+		const LONG lTop = ( lTopChar > lRemoved ) ? lTopChar - lRemoved : 0;
+		const LONG lWant = (LONG)SendMessage( hBox, EM_LINEFROMCHAR, lTop, 0 );
+		const LONG lNow = (LONG)SendMessage( hBox, EM_GETFIRSTVISIBLELINE, 0, 0 );
+		SendMessage( hBox, EM_LINESCROLL, 0, lWant - lNow );
+	}
+	SendMessage( hBox, WM_SETREDRAW, TRUE, 0 );
+	InvalidateRect( hBox, NULL, TRUE );
 }
 
 #endif	// GUI_SERVER_CONSOLE
