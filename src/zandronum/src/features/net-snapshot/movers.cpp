@@ -205,9 +205,12 @@ void zx::netsnapshot::MoverBeginDatagram( BYTE resetCount )
 	g_inDatagram = true;
 }
 
-void zx::netsnapshot::MoverEndDatagram()
+static void snapmv_LeftDue( int frame );
+
+void zx::netsnapshot::MoverEndDatagram( int frame )
 {
 	g_inDatagram = false;
+	snapmv_LeftDue( frame );
 }
 
 void zx::netsnapshot::MoverForgetResetCount()
@@ -296,6 +299,15 @@ static unsigned int g_moverFloorEpoch = 0;
 static unsigned int g_gateDropped[2][SNAPMV_COUNT];	// [legacy-made, record-made]
 static unsigned int g_gateBelowFloor = 0;
 static unsigned int g_gateKeptApplied = 0;
+// Legacy movers a gate-on left running, and the deadline that drops those no record took:
+// SNAPMV_LEFT_FRAMES both of the stream since the notice's first datagram and of the client's tics.
+static const int SNAPMV_LEFT_FRAMES = 2 * TICRATE;
+static unsigned int g_gateLeft = 0;
+static bool g_gateLeftPending = false;
+static bool g_gateLeftStarted = false;
+static int g_gateLeftFrame = 0;
+static int g_gateLeftTic = 0;
+static unsigned int g_gateLeftEpoch = 0;
 
 // The newest record refused as legacy-live, per plane and sector, kept for a gate-on: the
 // server's re-send can reach the client before SnapMoverGate(true) and would never come again.
@@ -338,9 +350,8 @@ static bool snapmv_BelowFloor( int frame )
 	return ( frame - g_moverFloor ) < 0;
 }
 
-// A gate-on drops what legacy made and a gate-off what records made, a
-// CLIENTSIDE script's mover staying.
-static void snapmv_GateDrop( bool bLegacyMade )
+// Destroys the legacy-made or the record-made sector movers, a CLIENTSIDE script's staying.
+static void snapmv_DropMovers( bool bLegacyMade )
 {
 	TThinkerIterator<DMover> it;
 	DMover * p;
@@ -357,6 +368,28 @@ static void snapmv_GateDrop( bool bLegacyMade )
 		p->Destroy( );
 		++g_gateDropped[bLegacyMade ? 0 : 1][cls];
 	}
+}
+
+// A gate-off drops what records made. A gate-on leaves what legacy made running, as the records
+// adopt or evict an occupant, so a plane whose record is late or lost keeps moving meanwhile.
+static void snapmv_GateDrop( bool bLegacyMade )
+{
+	g_gateLeftPending = bLegacyMade;
+	if ( bLegacyMade )
+	{
+		g_gateLeftStarted = false;
+		g_gateLeftEpoch = StreamEpoch( );
+		g_gateLeftTic = gametic;
+		TThinkerIterator<DMover> it;
+		DMover * p;
+		while (( p = it.Next( )) != NULL )
+		{
+			if ( p->m_SnapLegacy && ( snapmv_RecordClassOf( p ) >= 0 ))
+				++g_gateLeft;
+		}
+	}
+	else
+		snapmv_DropMovers( false );
 	g_gateDropped[bLegacyMade ? 0 : 1][SNAPMV_POLY] += bLegacyMade
 		? PolyGateOn( g_gateKeptApplied ) : PolyGateOff( );
 	// The sector keeps go the same way as the polyobject ones above.
@@ -364,6 +397,30 @@ static void snapmv_GateDrop( bool bLegacyMade )
 		snapmv_KeptGateOn( );
 	else
 		snapmv_KeptClear( );
+}
+
+// The deadline needs as many frames of the stream as tics of the client's own, so neither a
+// stall nor a catch-up after one brings it before the records could land.
+static void snapmv_LeftDue( int frame )
+{
+	if ( g_gateLeftPending == false )
+		return;
+	if (( g_gateLeftEpoch != StreamEpoch( )) || ( g_serverGatesMovers == false ))
+	{
+		g_gateLeftPending = false;
+		return;
+	}
+	if ( g_gateLeftStarted == false )
+	{
+		g_gateLeftStarted = true;
+		g_gateLeftFrame = frame;
+	}
+	else if ((( frame - g_gateLeftFrame ) >= SNAPMV_LEFT_FRAMES )
+		&& (( gametic - g_gateLeftTic ) >= SNAPMV_LEFT_FRAMES ))
+	{
+		g_gateLeftPending = false;
+		snapmv_DropMovers( true );
+	}
 }
 
 void zx::netsnapshot::MoverMadeByLegacy( DMover * pMover )
@@ -395,6 +452,7 @@ void zx::netsnapshot::MoverForgetServerGate( )
 {
 	g_serverGatesMovers = false;
 	g_moverFloor = 0;
+	g_gateLeftPending = false;
 	snapmv_KeptClear( );
 }
 
@@ -408,12 +466,13 @@ void zx::netsnapshot::ClientMoverGateStats( SnapMoverGateStats & st, bool bReset
 			st.dropped[k][c] = g_gateDropped[k][c];
 	st.belowFloor = g_gateBelowFloor;
 	st.keptApplied = g_gateKeptApplied;
+	st.left = g_gateLeft;
 	st.ungated = g_moverUngated;
 	st.ungatedKept = g_moverUngatedKept;
 	if ( bReset )
 	{
 		memset( g_gateDropped, 0, sizeof( g_gateDropped ));
-		g_gateBelowFloor = g_gateKeptApplied = 0;
+		g_gateBelowFloor = g_gateKeptApplied = g_gateLeft = 0;
 		g_moverUngated = g_moverUngatedKept = 0;
 	}
 }

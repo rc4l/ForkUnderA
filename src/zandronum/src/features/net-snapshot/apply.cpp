@@ -246,7 +246,7 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	MoverBeginDatagram( resetCount );
 	const unsigned int errors = ApplyDelta(&s_payload[0], static_cast<unsigned int>(size),
 	frame, gameTic, arrivalMS, err, sizeof(err), &stats);
-	MoverEndDatagram( );
+	MoverEndDatagram( frame );
 
 	// Recorded with the buffer and arrival time the decoder was given.
 	if ( RecorderActive( ))

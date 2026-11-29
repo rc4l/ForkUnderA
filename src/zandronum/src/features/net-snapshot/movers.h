@@ -79,6 +79,7 @@ struct SnapMoverGateStats
 	unsigned int	dropped[2][SNAPMV_STATCLASSES];	// [legacy-made, record-made] by class
 	unsigned int	belowFloor;		// records refused below the floor
 	unsigned int	keptApplied;	// records kept and applied at a gate-on, sector and poly
+	unsigned int	left;			// legacy sector movers a gate-on left running
 	unsigned int	ungated;		// sector records refused with the legacy handlers live
 	unsigned int	ungatedKept;	// of those, the newest per plane now held for a gate-on
 };
@@ -103,7 +104,7 @@ bool MoverInReset();
 // (replaying the hold) or a datagram's around its records.
 void MoverSetResetCount( BYTE count );
 void MoverBeginDatagram( BYTE resetCount );
-void MoverEndDatagram();
+void MoverEndDatagram( int frame );
 void MoverForgetResetCount();
 // Records dropped as counted before the client's reset count, this window.
 unsigned int MoverBeforeResetRecords( bool bReset );

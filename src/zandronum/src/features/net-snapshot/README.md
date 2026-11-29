@@ -189,14 +189,17 @@ Each hook is one call from a stock file into the module, listed here as it lands
   record applied the id is zero and the module returns at its first test.
 - `cl_main.cpp`, the seven legacy mover handlers — `client_DoPlat`, `client_DoFloor`,
   `client_BuildStair`, `client_DoCeiling`, `client_DoDoor`, `client_DoElevator`,
-  `client_DoPillar`: `MoverMadeByLegacy( pMover )` on what each builds, so a mover gate-on
-  drops them and the records rebuild them rather than both owning the plane. The flag lives on
-  `DMover` and only `snapmv_GateDrop` reads it, which runs only when the gate changes, so with
-  the gate off the mark is never consulted.
+  `client_DoPillar`: `MoverMadeByLegacy( pMover )` on what each builds. A mover gate-on leaves
+  them running, and the records adopt or evict each as it lands rather than both owning the
+  plane, so a plane whose record is late or lost keeps moving meanwhile; whatever is still
+  legacy-made once 70 frames of the stream and 70 of the client's own tics have passed is
+  dropped, for a mover the server ended with no record to say so. The flag lives on `DMover`
+  and is read only from a gate-on to that deadline, so with the gate off the mark is never
+  consulted.
   - The timed-door spawners are deliberately not marked: records adopt a client's own spawned
-    door, and marking it would have the join's gate word destroy that door moments after it
-    was built. Waggles are not marked either — they are not a record class, so `GateDrop`
-    skips them and nothing would rebuild one.
+    door, and marking it would have the join's gate word drop that door at the deadline if
+    no record had taken it. Waggles are not marked either — they are not a record class, so
+    `snapmv_DropMovers` skips them and nothing would rebuild one.
 - `g_game.cpp`, `G_ResetMap`'s client branch: `MoverResetBegin( )`, ahead of the server's reset
   writes, so planes the module owns take them; the test for whether it owns any is inside.
 - `p_plats.cpp`, `p_pillar.cpp`, `p_floor.cpp`, `p_ceiling.cpp` and `p_doors.cpp`, each
@@ -222,9 +225,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     judges a keep as it would a fresh record, which is what leaves the keep for that race: a
     gate-on carries frame 0, so a keep taken below the gate is above the floor and replays,
     while one from before a gate-off is below it and is dropped. On a connection flipped from
-    `nolegacy 2` to 3 with no map change, the flip window read `dropped at the gate:
-    legacy-made plat 1 ceiling 1 door 1` and `3 kept records applied`, one per mover, and the
-    refusals stopped there: 282 of them before the flip and none after, over 33 windows.
+    `nolegacy 2` to 3 with no map change, the flip window read `3 kept records applied`, one
+    per mover, and the refusals stopped there: 282 of them before the flip and none after,
+    over 33 windows.
   - The reference wrote the role tests into these files —
     `NETWORK_InClientMode( ) && m_SnapBlocked`, and a server test around the stall write. This
     port keeps them inside the module, as `SpecialResolveSource` does, so the stock sites stay
