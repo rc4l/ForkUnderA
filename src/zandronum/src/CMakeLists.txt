@@ -384,7 +384,13 @@ if( NOT NO_GL )
 	else( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
 		message( SEND_ERROR "GLEW is required for the client build (include=${GLEW_INCLUDE_DIR} lib=${GLEW_LIBRARY})" )
 	endif( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
-	set( ZDOOM_LIBS ${ZDOOM_LIBS} "${GLEW_LIBRARY}" )
+	if( FUA_GLEW_BUNDLED )
+		# [Doruk-Aksoy] One GLEW in the binary: Diligent's static copy, its header and GLEW_STATIC with it, where the DLL's would leave Diligent's half unresolved.
+		set( GLEW_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/ThirdParty/glew/include" )
+		set( ZDOOM_LIBS ${ZDOOM_LIBS} glew-static )
+	else()
+		set( ZDOOM_LIBS ${ZDOOM_LIBS} "${GLEW_LIBRARY}" )
+	endif()
 endif( NOT NO_GL )
 
 # Decide on SSE setup

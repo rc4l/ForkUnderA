@@ -3,7 +3,6 @@
 // usage:  node scenarios/netmapchange.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { THING } from "../src/doomnums.mjs";
 import { clientPlaying, fireUntilDead, joinGame } from "../src/netplay.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
@@ -15,8 +14,54 @@ export const MAPS = [{ name: "MAP01", light: 160 }, { name: "MAP02", light: 176 
 // [rc4l] Three closed rooms, one per start since a reconnect can hand the player any of them, so a shot wakes only its own room: two zombiemen ahead of the start for the step that arrives, and two behind it, past two sound-blocking lines so they sleep until the step that stays on the map turns round to them.
 export const ROWS = [512, 160, 864];
 
+// [Doruk-Aksoy] A zombieman with no Melee or Missile, standing where it woke, since a stock one's strays woke the pair behind the player and its chase walked off the line of fire.
+export const STANDING_ZOMBIE = 30601;
+export const DECORATE = `actor ZXStandingZombie ${STANDING_ZOMBIE}
+{
+  Health 20
+  Radius 20
+  Height 56
+  Speed 8
+  PainChance 200
+  Monster
+  +FLOORCLIP
+  SeeSound "grunt/sight"
+  PainSound "grunt/pain"
+  DeathSound "grunt/death"
+  ActiveSound "grunt/active"
+  DropItem "Clip"
+  States
+  {
+  Spawn:
+    POSS AB 10 A_Look
+    Loop
+  See:
+    POSS A -1
+    Stop
+  Pain:
+    POSS G 3
+    POSS G 3 A_Pain
+    Goto See
+  Death:
+    POSS H 5
+    POSS I 5 A_Scream
+    POSS J 5 A_NoBlocking
+    POSS K 5
+    POSS L -1
+    Stop
+  XDeath:
+    POSS M 5
+    POSS N 5 A_XScream
+    POSS O 5 A_NoBlocking
+    POSS PQRST 5
+    POSS U -1
+    Stop
+  }
+}
+`;
+
 export function buildNetMapChangeWad() {
-  return wad(MAPS.flatMap(({ name, light }) => {
+  return wad([{ name: "DECORATE", data: DECORATE }, ...MAPS.flatMap(({ name, light }) => {
     const m = new UdmfMap();
     const floor = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: light };
     const quiet = () => ({ blocksound: true });
@@ -25,11 +70,11 @@ export function buildNetMapChangeWad() {
       const nook = m.block(8, y - 152, 304, y + 152, floor, room, () => ({}), () => ({}), quiet);
       m.block(16, y - 144, 288, y + 144, floor, nook, () => ({}), () => ({}), quiet);
       m.thing({ x: 512, y, angle: 0, type: i + 1 });
-      for (const x of [832, 960]) m.thing({ x, y, angle: 0, type: THING.Zombieman, ambush: true });
-      for (const x of [208, 96]) m.thing({ x, y, angle: 180, type: THING.Zombieman, ambush: true });
+      for (const x of [832, 960]) m.thing({ x, y, angle: 0, type: STANDING_ZOMBIE, ambush: true });
+      for (const x of [208, 96]) m.thing({ x, y, angle: 180, type: STANDING_ZOMBIE, ambush: true });
     });
     return mapLumps(name, m);
-  }));
+  })]);
 }
 
 // [rc4l] Whether an actor is in the same room as a pawn and ahead of where it faces.
