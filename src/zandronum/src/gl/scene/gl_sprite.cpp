@@ -267,6 +267,10 @@ void GLSprite::Draw(int pass)
 			Matrix3x4 mat;
 			mat.MakeIdentity();
 			mat.Translate(xcenter, zcenter, ycenter);
+			// [Doruk-Aksoy] uzdoom@cc8d84cd: a roll turns about the actor's origin, the XY tilt with it, unless +ROLLCENTER keeps it about the middle.
+			const bool useOffsets = drawRollSpriteActor && !(actor->renderflags & RF_ROLLCENTER);
+			const float xx = -xcenter + x, yy = -zcenter + z, zz = -ycenter + y;
+			if (useOffsets) mat.Translate(xx, yy, zz);
 			if (drawWithXYBillboard)
 			{
 				mat.Rotate(-sin(angleRad), 0, cos(angleRad), -viewPitch);
@@ -278,6 +282,7 @@ void GLSprite::Draw(int pass)
 						// [rc4l] strong fixed_t -> the unit takes the raw 16.16 bits.
 						( C_ShouldForceInterpolation() ? FRACUNIT : r_TicFrac ).Raw() ));
 			}
+			if (useOffsets) mat.Translate(-xx, -yy, -zz);
 			mat.Translate(-xcenter, -zcenter, -ycenter);
 			v1 = mat * Vector(x1, z1, y1);
 			v2 = mat * Vector(x2, z1, y2);

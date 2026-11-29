@@ -119,3 +119,10 @@ drops the player's own small reflection.
 | MAP01, mirror | RB | RB | RYB |
 | MAP02, direct | RY | RY | RYB |
 | MAP03, light | lit unlit | lit unlit | lit lit |
+
+# Roll pivot
+
+`node uzdoom/rollparity.mjs [--port P] [--api vulkan|opengl|both]` floats three copies of flipparity's four-colour sprite
+80 units up: unrolled, ROLLSPRITE rolled a quarter turn by `A_SetRoll(90)`, and the same with ROLLCENTER. Each rolled
+one reads by its quarters and by how far its middle drops below the unrolled one's, in the unrolled one's heights.
+UZDoom rolls about the actor's origin unless ROLLCENTER (uzdoom@cc8d84cd), so the origin roll drops half a height.
