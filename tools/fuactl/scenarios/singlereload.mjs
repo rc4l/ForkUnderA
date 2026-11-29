@@ -4,7 +4,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runScenarioIfMain, FREEDOOM2 } from "../src/template.mjs";
+import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi } from "../src/template.mjs";
+import { apiArgs, launchMode } from "../src/play.mjs";
 import { buildNetOneTimeWad, oneTimeFaults, actOnce, lookAtActions, worstBlock, LOOK_ANGLES, PICTURE_CEILING } from "./netonetime.mjs";
 
 export const CVARS = { vid_maxfps: 0, vid_vsync: 0, i_pauseinbackground: 0, fua_render_in_background: 1, snd_sfxvolume: 0, snd_musicvolume: 0, show_messages: 0 };
@@ -23,14 +24,14 @@ export function judgeStage(stage, reference, pictures, decode) {
   return { lines, failed };
 }
 
-export async function runSingleReload({ port, engine, outDir }) {
+export async function runSingleReload({ port, engine, outDir, api = "vulkan" }) {
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
   const cap = await import("../src/capture.mjs");
   const { decodePNG } = await import("../src/pngcore.mjs");
   const wadPath = path.join(outDir, "singlereload.wad");
   fs.writeFileSync(wadPath, buildNetOneTimeWad());
-  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: ["-file", wadPath] });
+  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: [...apiArgs(api), "-file", wadPath] });
   const c = await attach(inst);
   const me = { c };
   const lines = [];
@@ -38,6 +39,9 @@ export async function runSingleReload({ port, engine, outDir }) {
   // [Doruk-Aksoy] The map's start again, its player at its start facing the switch.
   const restart = async () => { await cap.exec(c, "map MAP01", cap.SLOW_COMMAND); await cap.waitInLevel(c); await cap.waitTics(c, 35); await cap.exec(c, "god", { quietMs: 100 }); };
   try {
+    // [Doruk-Aksoy] On the API its pass asked for, or it fails rather than passing on another.
+    await cap.waitInLevel(c);
+    await assertLaunchMode(c, api, launchMode({ api }));
     await cap.waitInLevel(c);
     await cap.exec(c, "god", { quietMs: 100 });
     await cap.waitTics(c, 35);
@@ -65,9 +69,10 @@ export async function runSingleReload({ port, engine, outDir }) {
 }
 
 // [Doruk-Aksoy] Run by `fuactl scenarios singlereload` or directly, each run's frames kept in a temp folder named in its last line.
-export async function compareSingleReload({ port = 7796 } = {}) {
+export async function compareSingleReload(opts = {}) {
+  const port = opts.port ?? 7796;
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "singlereload-"));
-  const r = await runSingleReload({ port, engine: process.env.FUACTL_ENGINE, outDir });
+  const r = await runSingleReload({ port, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts) });
   return { lines: [...r.lines, `frames in ${outDir}`], failed: r.failed };
 }
 

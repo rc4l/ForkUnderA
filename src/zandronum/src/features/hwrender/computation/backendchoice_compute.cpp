@@ -5,30 +5,49 @@
 
 namespace zx { namespace hwrender {
 
-bool ComputeWantsBackendOnly(int vidBackend, bool argVulkan, bool argGL, bool built)
+int ComputeArgBackendApi(bool argVulkan, bool argOpenGL, bool argWebGPU)
+{
+	if (argVulkan) return kBackendApiVulkan;
+	if (argOpenGL) return kBackendApiOpenGL;
+	if (argWebGPU) return kBackendApiWebGPU;
+	return -1;
+}
+
+BackendApi ComputeApiForVidBackend(int vidBackend)
+{
+	if (vidBackend == kVidBackendWebGPU) return kBackendApiWebGPU;
+	if (vidBackend == kVidBackendOpenGL) return kBackendApiOpenGL;
+	return kBackendApiVulkan;
+}
+
+bool ComputeWantsBackendOnly(int vidBackend, bool argBackend, bool argGL, bool built)
 {
 	if (!built || argGL) return false;
-	return argVulkan || vidBackend != kVidBackendGL;
+	return argBackend || vidBackend != kVidBackendGL;
 }
 
-BackendApi ComputeBackendApi(int vidBackend, bool argVulkan, bool argWebGPU, bool vulkanBuilt, bool webgpuBuilt)
+BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built)
 {
-	if (!webgpuBuilt) return kBackendApiVulkan;
-	if (!vulkanBuilt) return kBackendApiWebGPU;
-	if (argVulkan) return kBackendApiVulkan;
-	return (argWebGPU || vidBackend == kVidBackendWebGPU) ? kBackendApiWebGPU : kBackendApiVulkan;
+	if (argApi >= 0 && argApi < kBackendApiCount && built.has[argApi]) return (BackendApi)argApi;
+	const BackendApi asked = ComputeApiForVidBackend(vidBackend);
+	if (built.has[asked]) return asked;
+	// [Doruk-Aksoy] The first the build has, in the order a player is best served by.
+	static const BackendApi kOrder[] = { kBackendApiVulkan, kBackendApiOpenGL, kBackendApiWebGPU };
+	for (const BackendApi api : kOrder)
+		if (built.has[api]) return api;
+	return kBackendApiVulkan;
 }
 
-int ComputeVidBackendFor(int wanted, bool vulkanBuilt, bool webgpuBuilt)
+int ComputeVidBackendFor(int wanted, const BuiltApis &built)
 {
-	if (!ComputeVidBackendChoosable(vulkanBuilt, webgpuBuilt)) return kVidBackendWebGPU;
-	if (wanted == kVidBackendWebGPU && !webgpuBuilt) return kVidBackendVulkan;
-	return wanted;
+	if (!ComputeVidBackendChoosable(built)) return kVidBackendWebGPU;
+	if (wanted == kVidBackendGL || built.has[ComputeApiForVidBackend(wanted)]) return wanted;
+	return kVidBackendVulkan;
 }
 
-bool ComputeVidBackendChoosable(bool vulkanBuilt, bool webgpuBuilt)
+bool ComputeVidBackendChoosable(const BuiltApis &built)
 {
-	return vulkanBuilt || !webgpuBuilt;
+	return built.has[kBackendApiVulkan] || built.has[kBackendApiOpenGL] || !built.has[kBackendApiWebGPU];
 }
 
 }} // namespace zx::hwrender

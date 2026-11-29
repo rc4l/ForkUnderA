@@ -125,6 +125,9 @@ test("an allocation report is read by stack, and the stacks that grew are ranked
   const last = parseAllocReport(report(["  832 (46 KB)  C_CreateCVar (c_cvars.cpp:1737) <- userinfo_t::Reset", "  9 (2.7 MB)  NETBUFFER_s::Init <- CLIENT_Construct", "  3 (40 B)  HUFFMAN_Construct <- NETWORK_Construct"]));
   assert.deepEqual(allocGrowth(first, last).map((g) => `${g.grew} ${g.count} ${g.stack}`), ["4 9 NETBUFFER_s::Init <- CLIENT_Construct", "3 3 HUFFMAN_Construct <- NETWORK_Construct"]);
   assert.equal(allocGrowth(first, last, 1).length, 1);
+  // [Doruk-Aksoy] Two stacks the six printed frames cannot tell apart count as one, as both grow when either leaks.
+  const alike = parseAllocReport(report(["  4 (1 KB)  Leak <- Init", "  3 (2 KB)  Leak <- Init"]));
+  assert.deepEqual(alike.get("Leak <- Init"), { count: 7, bytes: 3072 });
 });
 
 // [rc4l] With sites, allocations are recorded from the first judged cycle, reported after it and at the end, and the growth between returned.

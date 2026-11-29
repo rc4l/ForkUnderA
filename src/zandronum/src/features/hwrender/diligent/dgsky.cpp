@@ -853,21 +853,28 @@ void DrawSkySurfaces(Diligent::IDeviceContext *ctx)
 	if (DrawSkyPortalSurfaces(ctx)) g_skyDraws++;
 }
 
-// [rc4l] The sky's pipelines and bindings, released with the scene's when a level or a filter change rebuilds them.
-void ReleaseSkyPipelines()
+// [Doruk-Aksoy] The level's domes, sky pictures and box faces with their bindings, the pipelines kept for the next level.
+void ReleaseSkyLevel()
 {
 	for (int i = 0; i < kSkyDomes; i++) g_domes[i] = SkyDome();
 	g_defaultDome = g_secondDome = NULL;
 	ReleaseSkyLookPictures();
-	g_skyPSO.Release();
 	// The face bindings are keyed on this level's materials, so they go with everything else that is.
 	g_skyBoxFaces.Clear();
 	g_skyBoxVB.Release();
-	g_skyBoxPSO.Release();
 	g_skyIsBox = false;
+	g_boxMaterial = NULL;
+}
+
+// [rc4l] The sky's pipelines and bindings, released with the scene's when a filter change rebuilds them.
+void ReleaseSkyPipelines()
+{
+	ReleaseSkyLevel();
+	ReleaseSkyLookPipeline();
+	g_skyPSO.Release();
+	g_skyBoxPSO.Release();
 	ReleaseSkyPortal();
 	g_skyFadePSO.Release();
-	g_boxMaterial = NULL;
 }
 
 // [rc4l] A new level's sky is built again from its own textures.

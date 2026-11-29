@@ -25,6 +25,8 @@ test("compareEachSetting runs the comparison under every setting and names its l
   assert.deepEqual(r.lines, SETTINGS.map((s) => `${s.name}: PASS view`));
   assert.equal(r.failed, 3);
   assert.equal(r.refused, true);
+  // [Doruk-Aksoy] It judges GL and the backend in one frame, so an API pass without GL skips it.
+  assert.equal(compareEachSetting.oneFrame, true);
 });
 
 test("light changes the table carries pass, and no tic, no change or records sent again fail", () => {

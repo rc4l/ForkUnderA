@@ -38,8 +38,16 @@ export function aheadOf(pawn, a) {
   return Math.abs(a.y - pawn.y) < 160 && (a.x - pawn.x) * Math.cos(r) + (a.y - pawn.y) * Math.sin(r) > 0;
 }
 
+// [Doruk-Aksoy] Where the server held the pawn and each zombieman when no shot killed one, so a failure says whether none was ahead or one lived through the fire.
+export function noKillScene(pawn, actors) {
+  const zombies = (actors || []).filter((a) => /zombie/i.test(a.c));
+  const where = pawn ? `the pawn at (${Math.round(pawn.x)}, ${Math.round(pawn.y)}) facing ${Math.round(pawn.angle)}` : "no pawn for the player";
+  const each = zombies.map((a) => `(${Math.round(a.x)}, ${Math.round(a.y)}) health ${a.health}${pawn && aheadOf(pawn, a) ? " ahead" : ""}`);
+  return `${where}; zombiemen ${each.length ? each.join(", ") : "none"}`;
+}
+
 // [rc4l] The faults of one step from what was seen: per client whether it passed the intermission, reached the map, came back playing and as which account and holds the zombieman dead, then whether the server's died.
-export function judgeChange(step, { clients, zombieDied, agreed }) {
+export function judgeChange(step, { clients, zombieDied, agreed, missed = "" }) {
   const faults = [];
   for (const c of clients) {
     if (step.intermission && !c.sawIntermission) faults.push(`${c.who} never showed the intermission`);
@@ -51,7 +59,7 @@ export function judgeChange(step, { clients, zombieDied, agreed }) {
     if (c.account && c.account !== c.serverAccount) faults.push(`the server holds ${c.who} as ${c.serverAccount}, the client says ${c.account}`);
     if (zombieDied && !(c.zombieHealth <= 0)) faults.push(`${c.who} holds the zombieman at ${c.zombieHealth}`);
   }
-  if (!zombieDied) faults.push("the player's shots never killed a zombieman on the server");
+  if (!zombieDied) faults.push(`the player's shots never killed a zombieman on the server${missed ? ` (${missed})` : ""}`);
   // [rc4l] Each client that differed and what it held otherwise, the first eight lines.
   return faults.concat(agreed.failed ? agreed.lines.filter((l) => !l.startsWith("PASS")).slice(0, 8).map((l) => l.trim()) : []);
 }
@@ -118,6 +126,7 @@ async function change(set, label, step, before) {
   // [rc4l] Both ahead shot dead (a stray shot wakes the one behind), so the world compared has stopped moving.
   const kills = [];
   for (let id; kills.length < 4 && (id = await fireUntilDead(shooter.c, sc, ahead)) !== null;) kills.push(id);
+  const missed = kills.length ? "" : noKillScene(await pawnOf(), (await sc.rpc("world.actors", {}))?.actors);
   await cap.waitTics(sc, 35);
   const clients = [];
   for (let i = 0; i < set.clients.length; i++) {
@@ -128,7 +137,7 @@ async function change(set, label, step, before) {
       zombieHealth: kills.reduce((most, id) => (held.has(id) && most !== undefined ? Math.max(most, held.get(id)) : undefined), -Infinity) });
   }
   const agreed = await clientAgreement(sc, set.clients, `${label} ${step.map}`);
-  const faults = judgeChange(step, { clients, zombieDied: kills.length > 0, agreed });
+  const faults = judgeChange(step, { clients, zombieDied: kills.length > 0, agreed, missed });
   return faults.length ? { line: `FAIL ${label} ${step.command}: ${faults.join("; ")}`, failed: 1 }
     : { line: `PASS ${label} ${step.command}: ${clients.length} clients ${PASSED[step.intermission ? "intermission" : step.by](step)}, playing as the same accounts, the world agreed and the zombiemen shot died on all`, failed: 0 };
 }

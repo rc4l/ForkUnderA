@@ -9,6 +9,9 @@
 #include "features/hwrender/computation/layoutvars_compute.h"
 #include "features/hwrender/computation/shadercache_compute.h"   // [Doruk-Aksoy] ComputeCachedShader
 #include "features/hwrender/computation/spirvoptimize_compute.h"   // [Doruk-Aksoy] ComputeOptimizeSpirv
+#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiShaderDefines, ComputeGLSLVersion
+#include "features/hwrender/diligent/dgglsl.h"   // [Doruk-Aksoy] TranslateShaderForGL
+#include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_ORANGE
 #include "features/mainloop/mainloop.h"   // [rc4l] Stepped, a browser pacing the frames
 #include "features/wipe/wipetrace.h"   // [rc4l] fua_wipe_trace
 #include "cmdlib.h"   // [rc4l] CreatePath
@@ -28,6 +31,7 @@
 #include "features/viewsetup/viewsetup.h"   // [MobiusU9B] the view's lens
 #include "features/frame-limit/framelimit.h"   // [rc4l] WaitBeforePresent
 #include "features/draw2d/record.h"   // [Doruk-Aksoy] ViewQuads, the 2D a post-process scene shader runs over
+#include <string>
 
 // [rc4l] Declared outside the namespace: EXTERN_CVAR builds a name from the identifier, so a
 // namespace-qualified one resolves to a symbol the engine never defines and fails only at link time.
@@ -270,8 +274,11 @@ std::string ShaderText(const char *source, int userShader)
 {
 	// [rc4l] Every shader learns the material array's size on this device, and whether it has the array at all.
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
+	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
 	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity()) +
-		(userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
+		zx::hwrender::ComputeApiShaderDefines(OnOpenGL()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
+	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
+	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
 	// [rc4l] A scene shader takes GLDEFS' hardware shaders at its marker; nothing else has one.
 	// [Doruk-Aksoy] ...nor the 2D layer's, at its own.
 	for (const zx::hwshaders::ProgramKind kind : { zx::hwshaders::kSceneProgram, zx::hwshaders::k2DProgram })
@@ -298,6 +305,20 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TY
 	if (!zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, dev->GetDeviceInfo().Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU))
 		ci.ShaderOptimizationLevel = Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
 	ZX_ZONE("gpu/make_shader");   // [rc4l] a shader compiled
+	// [Doruk-Aksoy] GL takes GL's GLSL, made from the same SPIR-V the Vulkan device compiles, at the same optimization.
+	std::string glText;
+	if (OnOpenGL())
+	{
+		const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
+		std::string error;
+		if (!TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ci.ShaderOptimizationLevel, glText, error))
+		{
+			Printf(TEXTCOLOR_ORANGE "OpenGL: shader '%s' did not translate: %s\n", name, error.c_str());
+			return shader;
+		}
+		ci.Source = glText.c_str();
+		DumpShader(type, (std::string(name) + " gl").c_str(), glText);
+	}
 	dev->CreateShader(ci, &shader);
 	s_shadersMade += 1.0;
 	NoteMadeInPlay("shader", name);
@@ -354,6 +375,9 @@ void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Dilige
 	Diligent::GraphicsPipelineStateCreateInfo flagged = pci;
 	flagged.PSODesc.ResourceLayout.Variables = descs.empty() ? nullptr : descs.data();
 	flagged.PSODesc.ResourceLayout.NumVariables = (Diligent::Uint32)descs.size();
+	// [Doruk-Aksoy] GL's vertex stage flips y (dgglsl.cpp), turning every triangle's winding over, so every pipeline's front face, and gl_FrontFacing with it, is turned back.
+	flagged.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise =
+		zx::hwrender::ComputeApiFrontCounterClockwise(pci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise, OnOpenGL());
 	ZX_ZONE("gpu/make_pipeline");   // [rc4l] a pipeline made, which the driver may compile then
 	GetDevice()->CreateGraphicsPipelineState(flagged, pso);
 	s_pipelinesMade += 1.0;
@@ -694,7 +718,7 @@ void ApplyPassViewport(Diligent::IDeviceContext *ctx)
 	vp.TopLeftX = 0.f; vp.TopLeftY = 0.f;
 	vp.Width = (float)g_pass.targets.w; vp.Height = (float)g_pass.targets.h;
 	vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
-	ctx->SetViewports(1, &vp, td.Width, td.Height);
+	SetViewport(ctx, vp, td.Width, td.Height);
 }
 
 void BeginPassTargets(Diligent::IDeviceContext *ctx, const PassTargets &targets, const float clear[4])

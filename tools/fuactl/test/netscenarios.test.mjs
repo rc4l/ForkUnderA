@@ -157,6 +157,18 @@ test("netmapchange judges each change by what each client saw, its account and t
   assert.deepEqual(judgeChange(STEPS[2], { clients: [{ ...good, sawIntermission: false, map: "MAP03" }], zombieDied: true, agreed }), []);
 });
 
+// [Doruk-Aksoy] A loopback reconnect once killed nothing with no word of why, so a step with no kill says where the pawn and each zombieman stood.
+test("netmapchange's no-kill failure says where the pawn faced and which zombiemen were ahead", async () => {
+  const { noKillScene, judgeChange, STEPS } = await import("../scenarios/netmapchange.mjs");
+  const pawn = { x: 512.4, y: 512, angle: 0 };
+  const actors = [{ c: "ZombieMan", x: 832, y: 512, health: -5 }, { c: "ZombieMan", x: 96, y: 512, health: 20 }, { c: "DoomPlayer", x: 512, y: 512, health: 100 }];
+  assert.equal(noKillScene(pawn, actors), "the pawn at (512, 512) facing 0; zombiemen (832, 512) health -5 ahead, (96, 512) health 20");
+  assert.equal(noKillScene(null, []), "no pawn for the player; zombiemen none");
+  assert.equal(noKillScene(pawn, undefined), "the pawn at (512, 512) facing 0; zombiemen none");
+  const faults = judgeChange(STEPS[1], { clients: [], zombieDied: false, agreed: { failed: 0, lines: [] }, missed: "the pawn at (1, 2) facing 0; zombiemen none" });
+  assert.deepEqual(faults, ["the player's shots never killed a zombieman on the server (the pawn at (1, 2) facing 0; zombiemen none)"]);
+});
+
 test("netmusic builds its wad and deflated pk3, reads what a client hears and holds, and names each client that hears or holds otherwise", async () => {
   const { buildNetMusicWad, buildNetMusicPk3, silentWav, parseHeard, parseMusicCache, cacheFaults, judgeNetMusic, STEPS, SONGS, CONFIGS, QUIET } = await import("../scenarios/netmusic.mjs");
   assert.deepEqual(lumpNames(buildNetMusicWad()), ["MAPINFO", ...SONGS, "MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);

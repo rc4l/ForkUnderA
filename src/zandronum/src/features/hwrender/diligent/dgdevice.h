@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The backend's device and swapchain made on one graphics API: Vulkan (dgdevice_vk.cpp) or WebGPU (dgdevice_wgpu.cpp), each NULL in a build without it.
+// [rc4l] The backend's device and swapchain made on one graphics API: Vulkan (dgdevice_vk.cpp), WebGPU (dgdevice_wgpu.cpp) or OpenGL (dgdevice_gl.cpp), each NULL in a build without it.
 
 #ifndef ZX_DGDEVICE_H
 #define ZX_DGDEVICE_H
@@ -35,12 +35,19 @@ struct DeviceApi
 	void (*keep)(Diligent::IDeviceObject *object);
 	// [rc4l] Frees each kept object nothing holds any more, once a present has submitted the frame that last drew with it.
 	void (*freeReleased)();
+	// [Doruk-Aksoy] For an API whose device is made on the backend's window (OpenGL): whether it will start, asked at launch before that window exists, createDevice being called once it does; NULL where the launch makes the device at once.
+	bool (*probe)(FString &report);
+	// [Doruk-Aksoy] Whether createDevice made the swapchain too, which createSwapChain then hands over once and a vsync change never remakes (OpenGL's).
+	bool swapChainWithDevice;
 };
 
 const DeviceApi *VulkanDeviceApi();
 const DeviceApi *WebGPUDeviceApi();
+const DeviceApi *OpenGLDeviceApi();
 
-// [rc4l] The API this launch's device is made on (ComputeBackendApi over vid_backend, -vulkan and -webgpu), from those the build has.
+// [Doruk-Aksoy] The backend's window, made now if it is not yet, and the swapchain's description for it; false with the reason (dgwindow.cpp).
+bool BackendSwapChainTarget(Diligent::SwapChainDesc &desc, Diligent::NativeWindow &window, FString &report);
+// [rc4l] The API this launch's device is made on (ComputeBackendApi over vid_backend, -vulkan, -opengl and -webgpu), from those the build has.
 const DeviceApi *ChosenDeviceApi();
 
 // [rc4l] ChosenDeviceApi's canWaitForGPU, for the readbacks and idle waits that need it.
@@ -51,6 +58,13 @@ bool AsyncPipelines();
 
 // [rc4l] ChosenDeviceApi's pagePaced, for the present interval.
 bool PagePaced();
+
+// [Doruk-Aksoy] Whether the device is OpenGL's, whose shaders are translated and whose viewports, scissors and window rows count from the bottom.
+bool OnOpenGL();
+
+// [Doruk-Aksoy] A viewport or scissor set on the context with its rows mirrored on OpenGL (ComputeApiRows), so it covers the rows Vulkan's would; a whole target's needs neither.
+void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
+void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
 
 // [rc4l] A texture or buffer made on the device and kept by its API (DeviceApi::keep); NULL in out when it could not be made.
 // [rc4l] madeName names it in fua_dg_made where desc.Name is a tag many share, as every material's is.

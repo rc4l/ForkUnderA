@@ -6,6 +6,8 @@
 #ifndef ZX_DGPLATFORM_H
 #define ZX_DGPLATFORM_H
 
+#include <string>
+
 namespace zx { namespace hwrender {
 
 // [rc4l] What a swapchain is made on: an HWND on Windows; an X11 window and display, or a Wayland surface and display, on Linux; a Metal-layered NSView on macOS; a canvas's CSS selector in a browser.
@@ -46,6 +48,9 @@ void Fua_PrepareVulkanLoader();
 
 // [rc4l] Whether the backend draws inside the engine's window (fua_dg_embed), from dgframe.cpp.
 bool Fua_WantEmbeddedWindow();
+
+// [Doruk-Aksoy] A throwaway GL context's GL_VERSION, GL_RENDERER and GL_EXTENSIONS, read before the backend's window exists; false where none could be made (Windows only, beside the OpenGL device).
+bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions);
 
 }} // namespace zx::hwrender
 

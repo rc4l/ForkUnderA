@@ -6,7 +6,7 @@ import * as cap from "./capture.mjs";
 import { scaled } from "./timeouts.mjs";
 import { parseSeamReport } from "./seams.mjs";
 import { parsePrescanReport } from "./copycheck.mjs";
-import { crashedError } from "./play.mjs";
+import { crashedError, apiArgs } from "./play.mjs";
 
 export const NETPLAY_BRIDGE_PORT = 7820;
 export const NETPLAY_GAME_PORT = 10820;
@@ -36,8 +36,8 @@ export function serverArgs({ files = [], gamePort = NETPLAY_GAME_PORT, broadcast
 }
 
 // [rc4l] A client's arguments: its wads, loopback only, and the WebGPU backend when asked.
-export function clientArgs({ files = [], webgpu = false } = {}) {
-  return [...(files.length ? ["-file", ...files] : []), "-useip", "127.0.0.1", ...(webgpu ? ["-webgpu"] : [])];
+export function clientArgs({ files = [], api = "vulkan" } = {}) {
+  return [...(files.length ? ["-file", ...files] : []), "-useip", "127.0.0.1", ...apiArgs(api)];
 }
 
 // [rc4l] A client's cvars: presenting without the focus, no public server registry to ask, its fake ping, loss and jitter when set, then the caller's.
@@ -232,10 +232,11 @@ export async function closeNetplay(set, stop = stopInstance) {
 export async function launchNetplay(opts = {}, deps = {}) {
   const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, timeoutMs = scaled(60000) } = deps;
   const { iwad, map, files = [], players = 1, observers = 0, lag = "", loss = "", jitter = "", basePort = NETPLAY_BRIDGE_PORT, gamePort = NETPLAY_GAME_PORT,
-    forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true } = opts;
+    forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan" } = opts;
   const roles = clientRoles({ players, observers });
   const lags = perClient(lag, roles.length), losses = perClient(loss, roles.length), jitters = perClient(jitter, roles.length);
-  const set = { iwad, map, files, basePort, gamePort, clientCvars: perClientCvars, server: null, clients: [] };
+  // [Doruk-Aksoy] The set keeps its clients' API, so a client added later runs on it too.
+  const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [] };
   try {
     // [rc4l] Announcing through its cvar, so a caller's sv_broadcast 0 still turns it off.
     const inst = await launch({ port: basePort, iwad, map, extraArgs: serverArgs({ files, gamePort, broadcast, cheats }), cvars: { ...(broadcast ? { sv_broadcast: 1 } : {}), ...cvars } });

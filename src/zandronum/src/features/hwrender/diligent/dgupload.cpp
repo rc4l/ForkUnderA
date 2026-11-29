@@ -320,8 +320,8 @@ void EnsureDynamicRecords()
 	// [Doruk-Aksoy] ...and the model geometry, when this frame's new models pass it.
 	if (EnsureModelGeometry(ctx)) remade = true;
 	if (!remade) return;
-	// [rc4l] A new buffer object, so the pipelines binding it statically are made again, as a level's upload does.
-	ReleaseScenePipelines();
+	// [Doruk-Aksoy] A new buffer object, so the bindings holding the old one go and the next ones take it; the pipelines stay.
+	LevelBuffersReplaced();
 	FString err;
 	EnsureScenePipeline(err);
 }
@@ -525,9 +525,9 @@ static bool BuildSceneBuffer(FString &err)
 
 	// [rc4l] The per-piece records, sized for this level with the same slack the vertices get.
 	//
-	// Appending a piece must not have to resize this: a bigger buffer is a different object, and a
-	// static shader variable cannot be re-pointed once its pipeline has handed out a binding. So the
-	// slack is the budget, AppendPiece refuses when it runs out, and a rebuild sizes it again.
+	// Appending a piece must not have to resize this: a bigger buffer is a different object, and
+	// every binding holding the old one is made again (LevelBuffersReplaced). So the slack is the
+	// budget, AppendPiece refuses when it runs out, and a rebuild sizes it again.
 	const bool pieceBufferKept = g_scene.pieceBuf && g_scene.pieces.Size() <= g_scene.pieceCapacity;
 	if (!pieceBufferKept)
 	{
@@ -536,11 +536,11 @@ static bool BuildSceneBuffer(FString &err)
 	}
 	else if (auto *ctx3 = GetContext())
 	{
-		// [rc4l] Same buffer, new contents, and no new pipelines.
+		// [rc4l] Same buffer, new contents, and no new bindings.
 		//
 		// Rebuilding the scene is not rare: a level with moving sectors does it a couple of hundred
-		// times a minute, and making thirteen pipelines again each time is a stutter you can feel with
-		// the mouse. A buffer that still fits is kept, and only a bigger one costs a rebuild.
+		// times a minute, and making every binding again each time is a cost the frame pays. A buffer
+		// that still fits is kept, and only a bigger one costs new bindings.
 		if (g_scene.pieces.Size() > 0)
 			UpdateBufferInPages(ctx3, g_scene.pieceBuf, 0, g_scene.pieces.Size() * sizeof(ScenePieceData), &g_scene.pieces[0]);
 	}
@@ -554,11 +554,10 @@ static bool BuildSceneBuffer(FString &err)
 		{ err = "stacked view buffer creation failed"; return false; }
 		g_scene.stackVisCapacity = want;
 	}
-	// A NEW buffer object means the pipelines have to be made again to bind it -- the same
-	// static-resource rule that governs the material array.
+	// [Doruk-Aksoy] A new buffer object means the bindings holding the old one go; the pipelines stay.
 	if (!pieceBufferKept || !stackVisKept)
 	{
-		ReleaseScenePipelines();
+		LevelBuffersReplaced();
 		FString perr;
 		if (!EnsureScenePipeline(perr)) { err = perr; return false; }
 	}

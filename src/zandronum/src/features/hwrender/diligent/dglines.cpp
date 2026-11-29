@@ -163,7 +163,7 @@ void DrawHitboxes(Diligent::IDeviceContext *ctx)
 		Diligent::Viewport vp;
 		vp.Width = (float)SceneWidth(); vp.Height = (float)SceneHeight();
 		vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
-		ctx->SetViewports(1, &vp, (Diligent::Uint32)FrameWidth(), (Diligent::Uint32)FrameHeight());
+		SetViewport(ctx, vp, (Diligent::Uint32)FrameWidth(), (Diligent::Uint32)FrameHeight());
 	}
 	Diligent::IBuffer *vbs[] = { g_lineVB };
 	const Diligent::Uint64 offsets[] = { 0 };

@@ -101,6 +101,7 @@ const REPORT = (renderer, api, vulkan, standalone) =>
 test("a launch's mode is read from dumprenderer and fua_vulkan: no GL is Vulkan or WebGPU alone, GL with the backend on is GL beside", () => {
   assert.equal(launchModeOf(REPORT("vulkan", "Vulkan", "true", "true")), "vulkan");
   assert.equal(launchModeOf(REPORT("vulkan", "WebGPU", "true", "true")), "webgpu");
+  assert.equal(launchModeOf(REPORT("vulkan", "OpenGL", "true", "true")), "opengl");
   assert.equal(launchModeOf(REPORT("opengl", "Vulkan", "true", "false")), "beside");
   assert.equal(launchModeOf(REPORT("opengl", "Vulkan", "false", "true")), "gl");
   assert.equal(launchModeOf("Unknown command"), null);

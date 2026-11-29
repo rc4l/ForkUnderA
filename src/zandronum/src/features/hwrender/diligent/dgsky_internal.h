@@ -34,7 +34,9 @@ void ReleaseSkyPortal();
 
 // [rc4l] A pass's sky surfaces that show another sky than the level's; false when none drew.
 bool DrawSkyLookSurfaces(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The level's sky pictures, and the pipeline painting them, which outlives the level.
 void ReleaseSkyLookPictures();
+void ReleaseSkyLookPipeline();
 
 }} // namespace zx::hwrender
 
