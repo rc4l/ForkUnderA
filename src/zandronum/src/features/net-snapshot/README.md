@@ -799,8 +799,8 @@ constant cannot be independent of the engine without duplicating the decode, so 
 once the platforms agree: the block prints `decode hash <16 hex digits>` on every run, and CI
 prints it from each native build (`_build.yml`). All three agreed at `e56e24e793833a3e`, which
 `SNAP_DECODE_HASH` now holds: Linux's dedicated server, macOS on arm64 and Windows, one figure
-across two architectures, so a build whose hash differs is broken. Web is not pinned, having no
-online play yet; the browser smoke test is where its figure joins these when online play arrives
+across two architectures, so a build whose hash differs is broken. The browser build reads the
+same figure, checked in the page mid-game by `tools/web/check.mjs`, which the Linux web job runs
 (`docs/web-port-snapshot.md`, section 5). A change to what a record decodes to changes the hash,
 and the constant with it.
 
