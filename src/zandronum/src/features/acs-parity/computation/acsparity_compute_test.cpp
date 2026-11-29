@@ -68,6 +68,7 @@ TEST(AcsParity, FunctionNumbersAreUZDooms)
 	EXPECT_EQ(kGetMaxInventory, 93);
 	EXPECT_EQ(kSetSectorDamage, 94);
 	EXPECT_EQ(kSetSectorTerrain, 95);
+	EXPECT_EQ(kSpawnParticle, 96);
 	EXPECT_EQ(kCheckProximity, 98);
 	EXPECT_EQ(kCheckActorState, 99);
 	EXPECT_EQ(kCheckClass, 200);
@@ -422,4 +423,99 @@ TEST(AcsParity, AnActorOnItsSectorsFloorWalksTheSectorsTerrain)
 	// [Doruk-Aksoy] On a 3D floor of another flat, the base sector's script terrain is not the one underfoot.
 	EXPECT_EQ(ComputeThingFloorTerrain(true, 5, 2), 5);
 	EXPECT_EQ(ComputeThingFloorTerrain(false, -1, 2), 2);
+}
+
+// [Doruk-Aksoy] UZDoom's ACSF_SpawnParticle given only a colour: not bright, TICRATE tics, size 1, opaque, fading over its life, shrinking by 1/255.
+TEST(AcsParticle, OneArgumentTakesUZDoomsDefaults)
+{
+	const int32_t args[] = { 0x7FFF8000 };
+	const ParticleSpawn p = ComputeAcsParticle(args, 1);
+	EXPECT_TRUE(p.spawn);
+	EXPECT_EQ(0xFF8000, p.color);   // [Doruk-Aksoy] The alpha byte of a PalEntry is not the particle's.
+	EXPECT_FALSE(p.bright);
+	EXPECT_EQ(35, p.ttl);
+	EXPECT_EQ(1.f, p.alpha);
+	EXPECT_EQ(1.f / 35, p.fadestep);
+	EXPECT_EQ(1.f, p.size);
+	EXPECT_EQ(float(-1 / 255.), p.sizestep);
+	for (int k = 0; k < 3; k++) { EXPECT_EQ(0, p.pos[k]); EXPECT_EQ(0, p.vel[k]); EXPECT_EQ(0, p.acc[k]); }
+}
+
+TEST(AcsParticle, EveryArgumentLandsWhereUZDoomPutsIt)
+{
+	const int32_t args[16] = { 0x123456, 1, 70, -8, 1 << 16, 2 << 16, 3 << 16, 4, 5, 6, 7, 8, 9, 128, 51, 0 };
+	const ParticleSpawn p = ComputeAcsParticle(args, 16);
+	EXPECT_EQ(0x123456, p.color);
+	EXPECT_TRUE(p.bright);
+	EXPECT_EQ(70, p.ttl);
+	EXPECT_EQ(8.f, p.size);   // [Doruk-Aksoy] Its absolute value, a whole number of units, not fixed point.
+	EXPECT_EQ(1 << 16, p.pos[0]); EXPECT_EQ(2 << 16, p.pos[1]); EXPECT_EQ(3 << 16, p.pos[2]);
+	EXPECT_EQ(4, p.vel[0]); EXPECT_EQ(5, p.vel[1]); EXPECT_EQ(6, p.vel[2]);
+	EXPECT_EQ(7, p.acc[0]); EXPECT_EQ(8, p.acc[1]); EXPECT_EQ(9, p.acc[2]);
+	EXPECT_EQ(float(128 / 255.), p.alpha);
+	// [Doruk-Aksoy] UZDoom's swap: the fade step argument becomes the size step, /255, and an end size of 0 the fade step, so it never fades.
+	EXPECT_EQ(float(51 / 255.), p.sizestep);
+	EXPECT_EQ(0.f, p.fadestep);
+}
+
+TEST(AcsParticle, AnEndSizeOverZeroIsAFadeThatEndsItAtOnce)
+{
+	int32_t args[16] = { 0xFFFFFF, 0, 35, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, -1, 3 };
+	EXPECT_EQ(3.f, ComputeAcsParticle(args, 16).fadestep);
+	args[15] = -7;
+	EXPECT_EQ(1.f / 35, ComputeAcsParticle(args, 16).fadestep);
+	ParticleSpawn p = ComputeAcsParticle(args, 16);
+	args[15] = 3;
+	p = ComputeAcsParticle(args, 16);
+	ParticleLife life = { p.alpha, p.fadestep, p.size, p.sizestep, p.ttl };
+	EXPECT_TRUE(ComputeParticleTic(life));
+}
+
+TEST(AcsParticle, ArgumentsAreClampedAsUZDoomClampsThem)
+{
+	int32_t args[16] = { 0, 0, 300, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 999, 999, -1 };
+	ParticleSpawn p = ComputeAcsParticle(args, 16);
+	EXPECT_EQ(255, p.ttl);
+	EXPECT_EQ(1.f, p.alpha);
+	EXPECT_EQ(1.f, p.sizestep);
+	args[2] = -5; args[13] = -5; args[14] = -9;
+	p = ComputeAcsParticle(args, 16);
+	EXPECT_FALSE(p.spawn);   // [Doruk-Aksoy] A lifetime of 0 (here clamped up from -5) spawns nothing.
+	EXPECT_EQ(0.f, p.alpha);
+	EXPECT_EQ(float(-1 / 255.), p.sizestep);
+	EXPECT_EQ(0.f, p.fadestep);
+	args[2] = 0;
+	EXPECT_FALSE(ComputeAcsParticle(args, 16).spawn);
+}
+
+// [Doruk-Aksoy] UZDoom's P_ThinkParticles: the fade and growth land before the checks, and the tic count only counts down while it still shows.
+TEST(AcsParticle, ATicFadesGrowsAndEnds)
+{
+	ParticleLife life = { 1.f, 0.25f, 2.f, 0.5f, 10 };
+	EXPECT_FALSE(ComputeParticleTic(life));
+	EXPECT_EQ(0.75f, life.alpha);
+	EXPECT_EQ(2.5f, life.size);
+	EXPECT_EQ(9, life.ttl);
+	for (int i = 0; i < 2; i++) EXPECT_FALSE(ComputeParticleTic(life));
+	EXPECT_TRUE(ComputeParticleTic(life));   // [Doruk-Aksoy] Its alpha reaches 0.
+	ParticleLife timed = { 1.f, 0.f, 1.f, 0.f, 2 };
+	EXPECT_FALSE(ComputeParticleTic(timed));
+	EXPECT_TRUE(ComputeParticleTic(timed));
+	ParticleLife shrinking = { 1.f, 0.f, 1.f, -0.5f, 100 };
+	EXPECT_FALSE(ComputeParticleTic(shrinking));
+	EXPECT_TRUE(ComputeParticleTic(shrinking));
+	ParticleLife brightening = { 0.9f, -0.5f, 1.f, 0.f, 100 };
+	EXPECT_FALSE(ComputeParticleTic(brightening));
+	EXPECT_EQ(1.f, brightening.alpha);   // [Doruk-Aksoy] Held at opaque, never past it.
+	EXPECT_EQ(1.f / 4, ComputeFadeFromTtl(4));
+}
+
+TEST(AcsParticle, ASendGoesOnlyNearAndUnderTheTicsCap)
+{
+	EXPECT_TRUE(ComputeSendsParticle(0, 0, 0, 0));
+	EXPECT_TRUE(ComputeSendsParticle(kParticleSendRange, 0, 0, 0));
+	EXPECT_FALSE(ComputeSendsParticle(kParticleSendRange, 1, 0, 0));
+	EXPECT_FALSE(ComputeSendsParticle(0, 0, -kParticleSendRange - 1, 0));
+	EXPECT_TRUE(ComputeSendsParticle(10, 10, 10, kParticlesPerTic - 1));
+	EXPECT_FALSE(ComputeSendsParticle(10, 10, 10, kParticlesPerTic));
 }

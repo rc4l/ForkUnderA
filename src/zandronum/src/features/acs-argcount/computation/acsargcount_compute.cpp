@@ -100,6 +100,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 93, 2, "GetMaxInventory" },
 	{ 94, 2, "SetSectorDamage" },
 	{ 95, 3, "SetSectorTerrain" },
+	{ 96, 1, "SpawnParticle" },
 	{ 97, 1, "SetMusicVolume" },
 	{ 98, 3, "CheckProximity" },
 	{ 99, 2, "CheckActorState" },

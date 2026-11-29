@@ -667,7 +667,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 {
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
 	if (view.PortalRejectsPoint(particle->x, particle->y)) return false;
-	if (particle->trans == 0) return false;
+	if (particle->alpha <= 0) return false;
 	const void *material = look.material;
 
 	int lightlevel = gl_ClampLight(sector->rc.GetTexture(sector_t::ceiling) == skyflatnum ? sector->rc.GetCeilingLight() : sector->rc.GetFloorLight());
@@ -696,7 +696,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 		cm = sector->rc.ColorMap;
 		cm.ClearColor();
 	}
-	const float trans = particle->trans / 255.0f;
+	const float trans = particle->alpha;
 	PalEntry color = particle->color;
 	color.a = 255;
 	const float ul = look.ul, vt = look.vt, ur = look.ur, vb = look.vb;

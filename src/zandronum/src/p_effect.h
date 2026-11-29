@@ -62,12 +62,12 @@ struct particle_t
 	fixed_t	x,y,z;
 	fixed_t velx,vely,velz;
 	fixed_t accx,accy,accz;
-	BYTE	ttl;
-	BYTE	trans;
-	BYTE	size:7;
-	BYTE	bright:1;
-	BYTE	fade;
+	// [Doruk-Aksoy] UZDoom's alpha, fade, size and size step, as floats, so ACS SpawnParticle's particles fade, grow and shrink as UZDoom's do.
+	float	alpha, fadestep;
+	float	size, sizestep;
 	int		color;
+	BYTE	ttl;
+	BYTE	bright;
 	WORD	tnext;
 	WORD	snext;
 	subsector_t * subsector;
@@ -87,6 +87,10 @@ class AActor;
 
 particle_t *JitterParticle (int ttl);
 particle_t *JitterParticle (int ttl, float drift);
+
+namespace zx { namespace acsparity { struct ParticleSpawn; } }
+// [Doruk-Aksoy] Ported from UZDoom's P_SpawnParticle: one particle as ACS SpawnParticle makes it, NULL when every particle is in use.
+particle_t *P_SpawnAcsParticle (const zx::acsparity::ParticleSpawn &spawn);
 
 void P_ThinkParticles (void);
 void P_InitEffects (void);
