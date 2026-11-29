@@ -126,6 +126,9 @@
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] actor handles, fua_ 24020-24023
+#include "features/acs-position/acsposition.h"   // [Doruk-Aksoy] place and size by handle, fua_ 24036-24037
+#include "features/acs-position/computation/acsposition_compute.h"
+#include "features/actorresize/resize.h"   // [Doruk-Aksoy] ResizeActor
 #include "features/acs-fields/acsfields.h"   // [Doruk-Aksoy] field access by name, fua_ 24030-24031
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] actor queries, fua_ 24040-24048
 #include "features/acs-traces/acstraces.h"   // [Doruk-Aksoy] line traces, fua_ 24050-24061
@@ -5133,22 +5136,13 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 	// [ZandroX] Radius/height can now be changed at runtime. Route through
 	// AActor::SetSize so the actor is relinked to the world (and, for players,
 	// FullHeight is updated), then tell the clients about the new size.
+	// [Doruk-Aksoy] Resized as A_SetSize and fua_SetActorSize resize, which sends what changed.
 	case APROP_Radius:
-		if ( actor->radius != value )
-		{
-			actor->SetSize( value, actor->height );
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_SetThingSize( actor, ACTORSIZE_RADIUS );
-		}
+		zx::actorresize::ResizeActor( actor, value, actor->height, false );
 		break;
 
 	case APROP_Height:
-		if ( actor->height != value )
-		{
-			actor->SetSize( actor->radius, value );
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_SetThingSize( actor, ACTORSIZE_HEIGHT );
-		}
+		zx::actorresize::ResizeActor( actor, actor->radius, value, false );
 		break;
 
 	// [ZandroX] Attack extent (HitRadius/HitHeight). Routed through SetHitSize so the
@@ -6024,6 +6018,8 @@ enum EACSFunctions
 	ACSF_fua_GetActorData,				// (int h, str key [, int default])
 	ACSF_fua_HasActorData,				// (int h, str key)
 	ACSF_fua_ClearActorData,			// (int h [, str key])
+	ACSF_fua_SetActorOrigin,			// [Doruk-Aksoy] 24036, (int h, fixed x, fixed y, fixed z [, int flags])
+	ACSF_fua_SetActorSize,				// [Doruk-Aksoy] 24037, (int h, fixed radius, fixed height [, bool testpos])
 	// [Doruk-Aksoy] features/acs-queries: actors found by range or class, kept as handles.
 	ACSF_fua_QueryCreate = 24040,		// ()
 	ACSF_fua_QueryFree,					// (int q)
@@ -6058,6 +6054,7 @@ static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its numbe
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_SetActorData == zx::acshandles::kSetActorData && ACSF_fua_ClearActorData == zx::acshandles::kClearActorData, "the fua_ actor data functions keep their numbers");
+static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACSF_fua_SetActorSize == zx::acsposition::kSetActorSize, "the fua_ position functions keep their numbers");
 static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount, "the fua_ query functions keep their numbers");
 static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_TraceRule == zx::acstraces::kTraceRule && ACSF_fua_LineTrace == zx::acstraces::kLineTrace
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
@@ -7663,6 +7660,12 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			return zx::acsfields::GetField( zx::acshandles::ActorOf( args[0] ), FBehavior::StaticLookupString( args[1] ), argCount > 2 ? args[2] : 0 );
 
 		// [Doruk-Aksoy] features/acs-handles: an actor's own named values, never sent anywhere.
+		case ACSF_fua_SetActorOrigin:
+			return zx::acsposition::SetActorOrigin( zx::acshandles::ActorOf( args[0] ), args[1], args[2], args[3], argCount > 4 ? args[4] : 0 );
+
+		case ACSF_fua_SetActorSize:
+			return zx::acsposition::SetActorSize( zx::acshandles::ActorOf( args[0] ), args[1], args[2], argCount > 3 && args[3] != 0 );
+
 		case ACSF_fua_SetActorData:
 			return zx::acshandles::SetActorData( zx::acshandles::ActorOf( args[0] ), FBehavior::StaticLookupString( args[1] ), args[2] );
 

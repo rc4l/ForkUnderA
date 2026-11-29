@@ -148,7 +148,7 @@
   "menu/multiplayermenu.cpp": 1,
   "menu/optionmenu.cpp": 1,
   "menu/readthis.cpp": 1,
-  "p_acs.cpp": 129,
+  "p_acs.cpp": 127,
   "p_ceiling.cpp": 17,
   "p_conversation.cpp": 7,
   "p_doors.cpp": 29,
@@ -190,7 +190,7 @@
   "team.cpp": 16,
   "textures/texturemanager.cpp": 1,
   "thingdef/olddecorations.cpp": 1,
-  "thingdef/thingdef_codeptr.cpp": 120,
+  "thingdef/thingdef_codeptr.cpp": 119,
   "thingdef/thingdef_expression.cpp": 2,
   "v_font.cpp": 1,
   "v_video.cpp": 1,
@@ -292,7 +292,7 @@
   "m_cheat.cpp": 15,
   "maprotation.cpp": 5,
   "medal.cpp": 1,
-  "p_acs.cpp": 95,
+  "p_acs.cpp": 93,
   "p_ceiling.cpp": 20,
   "p_conversation.cpp": 3,
   "p_doors.cpp": 26,
@@ -319,7 +319,7 @@
   "scoreboard.cpp": 2,
   "survival.cpp": 3,
   "team.cpp": 11,
-  "thingdef/thingdef_codeptr.cpp": 78
+  "thingdef/thingdef_codeptr.cpp": 77
  },
  "net-sockets-through-transport": {
   "callvote.cpp": 3,

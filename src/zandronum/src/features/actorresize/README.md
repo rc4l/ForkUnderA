@@ -39,6 +39,10 @@ written against UZDoom's constants stays valid. `APROP_Height`/`APROP_Radius` (3
 match UZDoom. (These fork-specific constants aren't in stock `acc`; use the numeric id or a
 local `#define` in ACS.)
 
+`resize.h`/`actorresize.cpp` hold `zx::actorresize::ResizeActor`, the resize and its broadcast that `A_SetSize`,
+`APROP_Radius`/`APROP_Height` and `fua_SetActorSize` (`features/acs-position`) share; the send goes through
+`features/net-replication`'s `SendThingSize`.
+
 ## In-engine hooks (edits to existing files, not part of this folder)
 
 - `p_map.cpp` — `AActor::SetSize` (relink-safe resize + player `FullHeight`) and

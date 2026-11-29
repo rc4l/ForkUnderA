@@ -199,6 +199,8 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24033, 2, "fua_GetActorData" },
 	{ 24034, 2, "fua_HasActorData" },
 	{ 24035, 1, "fua_ClearActorData" },
+	{ 24036, 4, "fua_SetActorOrigin" },
+	{ 24037, 3, "fua_SetActorSize" },
 	{ 24041, 1, "fua_QueryFree" },
 	{ 24042, 1, "fua_QueryClear" },
 	{ 24043, 2, "fua_QueryFilter" },
