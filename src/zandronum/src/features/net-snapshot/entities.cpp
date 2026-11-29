@@ -2837,8 +2837,47 @@ static QWORD snap_DecodePoseHash( bool bDump )
 	return h;
 }
 
+// The game's hooks and view point, at their startup values for a whole run and restored after:
+// GhostFrame sets them on its first fill, and the pins were taken without them.
+struct SelfTestStartup
+{
+	const ClentAnimatesFn animates;
+	const ClentLawGravityFn lawGravity;
+	const ClentPSpriteFn psprSink;
+	const ClentPropsFn propsSink;
+	const unsigned int localPlayerId;
+	const bool viewValid;
+	const fixed_t viewX, viewY;
+
+	SelfTestStartup( ) : animates( g_animates ), lawGravity( g_lawGravity ), psprSink( g_psprSink ),
+		propsSink( g_propsSink ), localPlayerId( g_localPlayerId ), viewValid( g_viewValid ),
+		viewX( g_viewX ), viewY( g_viewY )
+	{
+		g_animates = NULL;
+		g_lawGravity = NULL;
+		g_psprSink = NULL;
+		g_propsSink = NULL;
+		g_localPlayerId = 0;
+		g_viewValid = false;
+		g_viewX = g_viewY = 0;
+	}
+
+	~SelfTestStartup( )
+	{
+		g_animates = animates;
+		g_lawGravity = lawGravity;
+		g_psprSink = psprSink;
+		g_propsSink = propsSink;
+		g_localPlayerId = localPlayerId;
+		g_viewValid = viewValid;
+		g_viewX = viewX;
+		g_viewY = viewY;
+	}
+};
+
 unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 {
+	const SelfTestStartup startup;
 	unsigned int failures = 0;
 	clent_Init();
 
@@ -3264,9 +3303,6 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 		{
 			const int savedCap = fua_csnap_missile_extrap;
 			fua_csnap_missile_extrap = CLENT_MISSILE_EXTRAP_MAX_MS;
-			const ClentAnimatesFn savedAnimates = g_animates;
-			g_animates = NULL;		// no mirrors here to ask
-
 			ClientReset();
 			SetStreamVersion(ZSNAP_VERSION);
 			const unsigned int mid = MAXPLAYERS + 7;
@@ -3314,7 +3350,6 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			if (!SampleGhost(mid, 1510, pose) || (pose.eventSeq != seqBefore))
 				{ Printf("selftest: duplicate event copy applied\n"); ++failures; }
 
-			g_animates = savedAnimates;
 			fua_csnap_missile_extrap = savedCap;
 		}
 

@@ -324,7 +324,10 @@ counted apart and a newer one applies, and a table cleared after a high frame ta
 low one), the property event, and **the decode check**: a payload fixed in the source, wide on every
 axis at a nonzero origin, through `ApplyDelta`, hashed over the poses it leaves and held to
 `SNAP_DECODE_HASH`, the figure the three native platforms agreed on. The ghost-table blocks refuse a
-live table and say so, so the selftest is run before connecting.
+live table and say so, so the selftest is run before connecting. The whole run holds the game's
+hooks and view point at their startup values and restores them after: `GhostFrame` installs
+the animates lookup on its first fill, which with no mirror table answers false for every id, so a
+selftest run mid-game dropped the decode check's branch event and hashed `49b8000fd911d147`.
 
 The computation units are GoogleTest files under the 100% line gate:
 - `computation/clock_compute_test.cpp`: the clock date, the model's convergence through noise,
