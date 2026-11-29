@@ -25,6 +25,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../../../../../../tools/fuactl/src/udmf.mjs";
 
 const SECTOR_SETLINK = 51;      // p_lnspec.cpp: Sector_SetLink (controltag, linktag, floor, movetype)
@@ -76,6 +77,6 @@ m.opening(-240, -64, -240, 64, west, west, OPEN, OPEN,
 
 m.thing({ x: -320, y: 0, angle: 0, type: 1 });
 
-const out = path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), "linkmap.wad");
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), "linkmap.wad");
 fs.writeFileSync(out, wad(mapLumps("MAP33", m)));
 console.log(`wrote ${out}: west ${west}, linked ${linked}, control ${control}`);
