@@ -113,7 +113,7 @@ struct M34
 static void Corner(float out[3], float a, float b, float c) { out[0] = a; out[1] = b; out[2] = c; }
 
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, float out[4][3])
+	float rollDegrees, const float *rollOrigin, float out[4][3])
 {
 	if (!xyBillboard && !roll)
 	{
@@ -131,9 +131,14 @@ void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, flo
 	M34 mat;
 	mat.Identity();
 	mat.Translate(xc, zc, yc);
+	// [Doruk-Aksoy] UZDoom's useOffsets: over to the origin, as its xx, zz, yy, and back after the turns.
+	const bool aboutOrigin = roll && rollOrigin != nullptr;
+	const float xx = aboutOrigin ? -xc + rollOrigin[0] : 0.f, yy = aboutOrigin ? -yc + rollOrigin[1] : 0.f, zz = aboutOrigin ? -zc + rollOrigin[2] : 0.f;
+	if (aboutOrigin) mat.Translate(xx, zz, yy);
 	// [rc4l] The float sin and cos, which is what GLSprite::Draw's call on a float resolves to; the double ones differ in the last bit.
 	if (xyBillboard) mat.Rotate(-sinf(angleRad), 0, cosf(angleRad), -viewPitch);
 	if (roll) mat.Rotate(cosf(angleRad), 0, sinf(angleRad), rollDegrees);
+	if (aboutOrigin) mat.Translate(-xx, -zz, -yy);
 	mat.Translate(-xc, -zc, -yc);
 	mat.Apply(e.x1, e.z1, e.y1, out[0]);
 	mat.Apply(e.x2, e.z1, e.y2, out[1]);

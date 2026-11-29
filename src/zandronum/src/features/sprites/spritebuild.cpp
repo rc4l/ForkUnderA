@@ -579,7 +579,9 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		float c[4][3];
 		// [Doruk-Aksoy] A tic-stream sprite is turned, slid and XY-billboarded by the shader, so its corners stay unrotated here.
 		const bool gpuMove = g_ticDerive;
-		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, c);
+		// [Doruk-Aksoy] A roll turns about the actor's origin, as UZDoom's, unless +ROLLCENTER keeps it about the sprite's middle.
+		const float rollOrigin[3] = { x, y, z };
+		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, c);
 
 		SpritePiece &p = out[drawn++];
 		// [rc4l] A fresh record per piece, and only for the pieces drawn.
@@ -711,7 +713,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	float viewYaw = 0.f, viewPitch = 0.f;
 	if (r_billboard_particles) view.ViewAngles(viewYaw, viewPitch);
 	float c[4][3];
-	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, c);
+	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, c);
 
 	p.piece = MeshPiece();
 	p.quad[0].Set(c[0][0], c[0][1], c[0][2], ul, vt);
