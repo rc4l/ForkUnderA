@@ -2776,7 +2776,7 @@ void dc_FoldRaw(QWORD& h, fixed_t v)
 
 // Every present ghost, in id order, by the fields a record decides: the arrival stamps are
 // wall-clock and left out, as is spriteframe, which never crosses the wire.
-static QWORD snap_DecodePoseHash()
+static QWORD snap_DecodePoseHash( bool bDump )
 {
 	QWORD h = 14695981039346656037ull;
 	unsigned int count = 0;
@@ -2817,11 +2817,27 @@ static QWORD snap_DecodePoseHash()
 		dc_FoldRaw(h, g.velX);
 		dc_FoldRaw(h, g.velY);
 		dc_FoldRaw(h, g.velZ);
+		// Each value as folded, the positions as their raw 64 bits, to set beside another build's.
+		if ( bDump )
+		{
+			const fixed_t* pv[9] = { &g.x, &g.y, &g.z, &g.posX, &g.posY, &g.posZ,
+				&g.velX, &g.velY, &g.velZ };
+			FString raws;
+			for ( int k = 0; k < 9; ++k )
+				raws.AppendFormat( " %016llx", (unsigned long long)pv[k]->Raw( ));
+			Printf( "fua_snap_selftest: decode ghost %u: class %u qstate %u prevTic %d"
+				" nextTic %d posTic %d effects %u misc %u |"
+				" x y z posX posY posZ velX velY velZ%s\n",
+				want, g.classId, g.qstate, g.prevTic, g.nextTic, g.posTic, g.effects, g.misc,
+				raws.GetChars( ));
+		}
 	}
+	if ( bDump )
+		Printf( "fua_snap_selftest: decode ghosts %u\n", count );
 	return h;
 }
 
-unsigned int zx::netsnapshot::RunSelfTests()
+unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 {
 	unsigned int failures = 0;
 	clent_Init();
@@ -2962,7 +2978,7 @@ unsigned int zx::netsnapshot::RunSelfTests()
 			if (ApplyDelta(payload, n, 201, 201, 2100, NULL, 0, NULL) != 0)
 				{ Printf("selftest: decode check: the update payload was rejected\n"); ++failures; }
 
-			const QWORD hash = snap_DecodePoseHash();
+			const QWORD hash = snap_DecodePoseHash( bDumpDecode );
 			// Printed on every run, pinned or not: this is the figure the four
 			// platforms are compared on.
 			Printf("fua_snap_selftest: decode hash %016llx\n", (unsigned long long)hash);
