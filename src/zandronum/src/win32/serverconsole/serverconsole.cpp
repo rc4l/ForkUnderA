@@ -2367,7 +2367,9 @@ void SERVERCONSOLE_Print( char *pszString )
 
 	HWND		hBox = GetDlgItem( g_hDlg, IDC_CONSOLEBOX );
 	const LONG	lCap = SERVERCONSOLE_TEXTLENGTH;
-	const LONG	lKeep = lCap;
+	// [Kaori-Chani] A trim takes the box to three quarters, so one comes every 64 Ki characters
+	// of output, not on every print once the box is full.
+	const LONG	lKeep = lCap / 4 * 3;
 
 	// [Kaori-Chani] A message longer than the box keeps its end, from a line start if it has one.
 	if ( (LONG)text.Len( ) > lKeep )
