@@ -525,7 +525,8 @@ static void seed_Frame(SnapFuzzSeed& s, unsigned int bits, bool bIndexByte)
 static SnapFuzzSeed seed_Csnap()
 {
 	SnapFuzzSeed s;
-	s.bytes.insert(s.bytes.end(), (const BYTE*)CSNAP_MAGIC, (const BYTE*)CSNAP_MAGIC + 4);
+	const BYTE* pMagic = (const BYTE*)CSNAP_MAGIC;
+	s.bytes.insert(s.bytes.end(), pMagic, pMagic + 4);
 	s.hot.push_back(4);
 	const BYTE version = (BYTE)(CSNAP_VERSION_MIN
 		+ fuzz_Rand() % (CSNAP_VERSION - CSNAP_VERSION_MIN + 1));
@@ -673,7 +674,9 @@ static bool wide_Reference(const char* pszPath)
 {
 	g_rng.s = WIDE_REFERENCE_SEED;
 	Bytes b;
-	b.insert(b.end(), (const BYTE*)CSNAP_MAGIC, (const BYTE*)CSNAP_MAGIC + 4);
+	// One literal: CSNAP_MAGIC twice is two, which only a pooling build puts at one address.
+	const BYTE* pMagic = (const BYTE*)CSNAP_MAGIC;
+	b.insert(b.end(), pMagic, pMagic + 4);
 	b.push_back((BYTE)CSNAP_VERSION);
 	b.push_back((BYTE)(CSNAP_VERSION >> 8));
 	b.push_back(35);
