@@ -29,7 +29,8 @@ void WriteName(Wire &wire, const SentName &name) {
 void WriteTerrain(Wire &wire, int sector, const SentName &floor, const SentName &ceiling) {
 	wire.w.WriteByte(SVC_EXTENDEDCOMMAND);
 	wire.w.WriteByte(SVC2_SETSECTORTERRAIN);
-	wire.w.WriteShort(sector);
+	// [Doruk-Aksoy] A sector index is a Long since Kaori-Chani's widening, so maps past 32,767 sectors keep it.
+	wire.w.WriteLong(sector);
 	WriteName(wire, floor);
 	WriteName(wire, ceiling);
 }
@@ -41,7 +42,7 @@ void ReadName(BYTESTREAM_s &r, SentName &name) {
 
 // [Doruk-Aksoy] What the generated parser reads after the two header bytes; false when it ran past the packet.
 bool ReadTerrain(BYTESTREAM_s &r, int &sector, SentName &floor, SentName &ceiling) {
-	sector = static_cast<short>(r.ReadShort());
+	sector = r.ReadLong();
 	ReadName(r, floor);
 	ReadName(r, ceiling);
 	return !(r.pbStream > r.pbStreamEnd);
@@ -62,7 +63,7 @@ TEST(SectorTerrainWire, GoldenAFloorTerrainAndTheCeilingsFlat) {
 	WriteTerrain(wire, 0x0102, { -1, "ZxIce" }, { 0, "" });
 	const BYTE expected[] = {
 		232, 94,                       // SVC_EXTENDEDCOMMAND, SVC2_SETSECTORTERRAIN
-		0x02, 0x01,                    // the sector
+		0x02, 0x01, 0x00, 0x00,        // the sector
 		0xFF, 0xFF,                    // the floor's: no predefined name...
 		'Z', 'x', 'I', 'c', 'e', 0,    // ...its text
 		0x00, 0x00,                    // the ceiling's: None, its flat's own
@@ -71,18 +72,18 @@ TEST(SectorTerrainWire, GoldenAFloorTerrainAndTheCeilingsFlat) {
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
 }
 
-TEST(SectorTerrainWire, GoldenBothFlatsBackInEightBytes) {
+TEST(SectorTerrainWire, GoldenBothFlatsBackInTenBytes) {
 	// [Doruk-Aksoy] NAME_None is predefined name 0, so giving a sector its flats back costs no text.
 	Wire wire;
 	WriteTerrain(wire, 7, { 0, "" }, { 0, "" });
-	const BYTE expected[] = { 232, 94, 7, 0, 0x00, 0x00, 0x00, 0x00 };
+	const BYTE expected[] = { 232, 94, 7, 0, 0, 0, 0x00, 0x00, 0x00, 0x00 };
 	ASSERT_EQ(sizeof(expected), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
 }
 
 TEST(SectorTerrainWire, RoundTripsEverySectorAndBothNameForms) {
 	const SentName names[] = { { -1, "a" }, { -1, std::string(200, 'q') }, { 0, "" }, { 1234, "" } };
-	for (int sector : { 0, 1, 255, 256, 32767 })
+	for (int sector : { 0, 1, 255, 256, 32767, 32768, 70000 })
 		for (const SentName &floor : names)
 			for (const SentName &ceiling : names) {
 				Wire wire;

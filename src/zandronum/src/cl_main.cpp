@@ -3314,9 +3314,13 @@ void CLIENT_SpawnMissile( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z, 
 
 	// Play the seesound if this missile has one.
 	// [RK] Play the sound at the target if the missile has MF_SPAWNSOUNDSOURCE.
-	if ( pActor->SeeSound )
+	// [Kaori-Chani] features/net-snapshot: not when the server plays it too, which the mirror
+	// guard caught only once the missile's first record had beaten this command.
+	const bool bAtSource = ( pActor->flags & MF_SPAWNSOUNDSOURCE ) && pActor->target;
+	AActor *pSoundOn = bAtSource ? static_cast<AActor *>( pActor->target ) : pActor;
+	if ( pActor->SeeSound && ( zx::netsnapshot::ServerPlaysActorSound( pSoundOn ) == false ))
 	{
-		if ( pActor->flags & MF_SPAWNSOUNDSOURCE && pActor->target )
+		if ( bAtSource )
 			S_Sound( pActor->target, CHAN_WEAPON, pActor->SeeSound, 1, ATTN_NORM );
 		else
 			S_Sound( pActor, CHAN_VOICE, pActor->SeeSound, 1, ATTN_NORM );
@@ -7837,7 +7841,8 @@ void ServerCommands::ACSScriptExecute::Execute()
 	}
 
 	line_t* line;
-	if (( lineid <= 0 ) || ( lineid >= numlines ))
+	// [Kaori-Chani] Below 0 is no line, as the senders write it; line 0 is a line.
+	if (( lineid < 0 ) || ( lineid >= numlines ))
 		line = NULL;
 	else
 		line = &lines[lineid];
@@ -8663,7 +8668,7 @@ static void client_DoDoor( BYTESTREAM_s *pByteStream )
 	DDoor			*pDoor;
 
 	// Read in the sector ID.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the door type.
 	type = pByteStream->ReadByte();
@@ -8796,7 +8801,7 @@ static void client_DoFloor( BYTESTREAM_s *pByteStream )
 	lType = pByteStream->ReadByte();
 
 	// Read in the sector ID.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the direction of the floor.
 	lDirection = pByteStream->ReadByte();
@@ -8994,7 +8999,7 @@ static void client_BuildStair( BYTESTREAM_s *pByteStream )
 	int Type = pByteStream->ReadByte();
 
 	// Read in the sector ID.
-	int SectorID = pByteStream->ReadShort();
+	int SectorID = pByteStream->ReadLong();
 
 	// Read in the direction of the floor.
 	int Direction = static_cast<SBYTE>( pByteStream->ReadByte() );
@@ -9082,7 +9087,7 @@ static void client_DoCeiling( BYTESTREAM_s *pByteStream )
 	lType = pByteStream->ReadByte();
 
 	// Read in the sector this ceiling is attached to.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the direction this ceiling is moving in.
 	lDirection = pByteStream->ReadByte();
@@ -9265,7 +9270,7 @@ static void client_DoPlat( BYTESTREAM_s *pByteStream )
 	lType = pByteStream->ReadByte();
 
 	// Read in the sector ID.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the plat status (moving up, down, etc.).
 	lStatus = pByteStream->ReadByte();
@@ -9425,7 +9430,7 @@ static void client_DoElevator( BYTESTREAM_s *pByteStream )
 	lType = pByteStream->ReadByte();
 
 	// Read in the sector ID.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the speed.
 	lSpeed = pByteStream->ReadLong();
@@ -9544,7 +9549,7 @@ static void client_DoPillar( BYTESTREAM_s *pByteStream )
 	lType = pByteStream->ReadByte();
 
 	// Read in the sector ID.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the speeds.
 	lFloorSpeed = pByteStream->ReadLong();
@@ -9639,7 +9644,7 @@ static void client_DoWaggle( BYTESTREAM_s *pByteStream )
 	bCeiling = !!pByteStream->ReadByte();
 
 	// Read in the sector ID.
-	lSectorID = pByteStream->ReadShort();
+	lSectorID = pByteStream->ReadLong();
 
 	// Read in the waggle's attributes.
 	lOriginalDistance = pByteStream->ReadLong();
@@ -10453,13 +10458,20 @@ static void client_CreateTranslation( BYTESTREAM_s *pByteStream )
 static void client_DoPusher( BYTESTREAM_s *pByteStream )
 {
 	const ULONG ulType = pByteStream->ReadByte();
-	const int iLineNum = pByteStream->ReadShort();
+	const int iLineNum = pByteStream->ReadLong();
 	const int iMagnitude = pByteStream->ReadLong();
 	const int iAngle = pByteStream->ReadLong();
 	const unsigned short sourceNetID = pByteStream->ReadShort();
-	const int iAffectee = pByteStream->ReadShort();
+	const int iAffectee = pByteStream->ReadLong();
 
 	line_t *pLine = ( iLineNum >= 0 && iLineNum < numlines ) ? &lines[iLineNum] : NULL;
+	// [Kaori-Chani] features/net-snapshot: DPusher::Tick reads sectors + m_Affectee, so an
+	// index this client cannot hold is refused here rather than dereferenced there.
+	if (( iAffectee < 0 ) || ( iAffectee >= numsectors ))
+	{
+		CLIENT_PrintWarning( "client_DoPusher: couldn't find sector: %d\n", iAffectee );
+		return;
+	}
 	new DPusher ( static_cast<DPusher::EPusher> ( ulType ), pLine, iMagnitude, iAngle, CLIENT_FindThingByNetID( sourceNetID ), iAffectee );
 
 	// [Kaori-Chani] features/net-snapshot: one point pusher the join built, counted whether
@@ -10637,7 +10649,8 @@ void ServerCommands::SetDominationPointState::Execute()
 // the frame goes first, so a recording's map record carries it.
 void ServerCommands::SnapJoin::Execute()
 {
-	zx::netsnapshot::SetMapFrame( originX, originY, originZ, widthX, widthY, widthZ );
+	zx::netsnapshot::SetMapFrame( originX, originY, originZ, widthX, widthY, widthZ,
+		widthSector );
 	zx::netsnapshot::AnchorMapStamp( static_cast<BYTE>( mapStamp ));
 	zx::netsnapshot::MoverSetResetCount( static_cast<BYTE>( resetCount ));
 }

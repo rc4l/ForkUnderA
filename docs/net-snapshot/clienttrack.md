@@ -62,7 +62,9 @@ that never arrived.
 1. A client whose oldest pending frame is `SNAPCL_MAX_PENDING` frames old is reset to a baseline.
 2. **Departures**: leaves for ids gone from the world, and for ids whose enter may have arrived
    unconfirmed (`maybe`). Ahead of everything, so a dead projectile never lingers.
-3. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`.
+3. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`,
+   and only while `MoverGate( )` is on: below it a client refuses every record, so none goes,
+   while the capture keeps the table current for the gate-on's `ForgetMovers` to re-send.
 4. **Property sets**, which only a script's change makes: each slot whose generation this client has
    not been sent, as a whole `SNAPEV_PROPS` payload rather than a diff, since a client that missed
    one must not hold half a set. The slot's generation is the dirty test, folded on the ack that

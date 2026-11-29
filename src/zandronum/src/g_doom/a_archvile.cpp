@@ -4,6 +4,7 @@
 #include "p_local.h"
 #include "s_sound.h"
 #include "p_enemy.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] ServerPlaysActorSound
 #include "gstrings.h"
 #include "a_action.h"
 #include "thingdef/thingdef.h"
@@ -37,7 +38,10 @@ DEFINE_ACTION_FUNCTION(AActor, A_StartFire)
 
 DEFINE_ACTION_FUNCTION(AActor, A_FireCrackle)
 {
-	S_Sound (self, CHAN_BODY, "vile/firecrkl", 1, ATTN_NORM);
+	// [Kaori-Chani] features/net-snapshot: from level 2 the server routes the crackle, so a
+	// client running the fire leaves it to the server rather than play it twice.
+	if ( zx::netsnapshot::ServerPlaysActorSound( self ) == false )
+		S_Sound (self, CHAN_BODY, "vile/firecrkl", 1, ATTN_NORM);
 	A_Fire (self, 0);
 }
 

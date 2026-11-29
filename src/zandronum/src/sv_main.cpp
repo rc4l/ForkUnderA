@@ -3184,9 +3184,10 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	zx::acsshaders::SendShaderStateTo( ulClient );
 
 	// [Kaori-Chani] features/net-snapshot: here and at each level authentication, so a spawned
-	// client has both before the first record reaches it.
+	// client has all three before the first record reaches it.
 	SERVERCOMMANDS_SnapJoin( ulClient, SVCF_ONLYTHISCLIENT );
 	zx::netsnapshot::SendSoundTable( ulClient );
+	zx::netsnapshot::SendLegacyLevel( ulClient );
 }
 
 //*****************************************************************************

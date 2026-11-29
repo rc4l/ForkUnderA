@@ -132,7 +132,14 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   around a map reset is worth. Two counts, the two sides of one comparison: the datagram's,
   stamped on every snapshot (`MoverBeginDatagram`), says which generation the records describe,
   and the client's own, set by `MoverSetResetCount`, says which reset it has carried out. The
-  sink subtracts them as a signed byte: behind is dropped, ahead is held, equal applies.
+  sink subtracts them as a signed byte (`ResetAhead` in `format.h`, shared with the hold's
+  replay): behind is dropped, ahead is held, equal applies. The count is a byte, so that
+  difference holds while the two are under 128 apart; 128 or more behind and a client
+  reads the sign backwards, dropping newer records and holding older ones. It cannot get
+  there -- every reset sends its count on the reliable channel, and a client that misses
+  128 of them has timed out and rejoined with a fresh count -- so the width stands and
+  the limit is written down instead. The map stamp has the same shape and the same 127:
+  a byte in `SnapJoin`, compared as a signed byte in `join_compute.cpp`.
   - The client's side needs a count at the moment its reset window closes, and the legacy
     `DestroyAllSectorMovers` carries no fields. The reference added one to it; this port sends
     `SnapMapReset` instead, gate-on only, from `snap_SendResetEnd()` straight after that command
@@ -205,11 +212,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - The two holds test the client role alone, not the gate; the sink tests the gate for them.
     `snapmv_ApplyRecord` turns a record away wherever `MoverSuppressesLegacy` is false, as
     `PolyApplyRecord` always has, and keeps the newest refused record per plane and sector for
-    the gate turning on. Below the gate no record reaches a plane and the hold has nothing to
-    hold: three `movermap.wad` connections at `fua_snap_nolegacy 2` read 0 applied, 0 blocked
-    records, 0 tics held and 0 planes set in all 99 of their windows, with 1,732 records
-    refused with legacy live and the newest of them kept. Above the gate the hold is what
-    keeps a record and the legacy tick from fighting over the same plane.
+    the gate turning on. Below the gate the server sends none -- the per-client pass runs only
+    while `MoverGate( )` is on -- so the refusal and the keep are left for what can still
+    arrive gated off: a gate-on's re-send that beats `SnapMoverGate( true )`. Above
+    the gate the hold is what keeps a record and the legacy tick from fighting over a plane.
   - The keep mirrors `snappo_Keep` because the two channels race: `ForgetMovers` re-sends every
     live mover at a gate change on the unreliable datagram while `SnapMoverGate( true )` goes
     reliably, so a re-send can arrive first, be refused, and never come again. The gate floor
@@ -331,7 +337,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     server with the legacy mover gate on, so a `nolegacy 0` server sends nothing for
     `OnDoorSound` to discard. The module holds the send, leaving `p_doors.cpp` no replication
     crossing to allow, and the sender is written against `OnDoorSound`'s own hand parse, so
-    there is no protocolspec entry and the golden does not move.
+    it has no protocolspec entry. It does have a golden line: the snapshot reads the fields
+    a hand-framed sender writes as well as the spec's, so this one reads `SVC2_DOORSOUND :
+    Short Byte` and a width change in it moves `tools/data/protocol-snapshot.txt`.
 - `cl_main.cpp`, `client_DoFloor`, `client_DestroyFloor`, `client_ChangeFloorDirection`,
   `client_ChangeFloorType`, `client_ChangeFloorDestDist`, `client_BuildStair`:
   `MoverLegacyStandsAside( SNAPMV_FLOOR )`, each after that handler's last read. `client_DoFloor`
@@ -654,11 +662,25 @@ Each hook is one call from a stock file into the module, listed here as it lands
   since no state record carries a stop and a mirror runs no states. Beside them `S_SoundStarts( )`,
   the channels `S_StartSound` has handed out, which a point sound's pending record reads to know
   whether its own sound started.
-  - `GhostSoundHandled` is the one that must know the gate's level. Stock's own `SoundActor`
-    resolves to the hidden legacy copy and plays it through this same path, so below level 3 --
-    where the server still sends those commands -- muting it would silence every monster. It
-    therefore reads `ServerGatesLegacy( )`, the latch `SnapMoverGate` sets, which the server
-    sends at level 3 alone.
+  - `GhostSoundHandled` is the one that must know the gate's level. It suppresses every
+    sound on an actor with a mirror, so it stays at level 3, the latch `SnapMoverGate` sets:
+    below it a client-side script's sound on a monster resolves to the hidden copy, which
+    has a mirror, and the server never played it.
+  - The server routes an actor's sounds from level 2, where `SetThingState` and `KillThing`
+    stop and no client copy plays a state sound. What a client still starts itself there,
+    and the server now routes too, is suppressed at its own site through
+    `ServerPlaysActorSound( )`: a missile's launch sound in `CLIENT_SpawnMissile`, whether or
+    not its mirror has arrived, and the arch-vile fire's crackle in `A_FireCrackle` -- the two
+    sites a level-2 run of every suppressed sound named. `fua_snap_nolegacy` is serverinfo
+    without `CVAR_MOD`, which the engine syncs to no gameplay client, so the server sends it
+    itself, at join beside `SnapJoin` and from its callback when it changes; a client reads
+    it through `LegacyLevel( )`.
+  - From level 2 a hidden legacy copy holds the entity's net id, and the guard would silence
+    a sound resolved to it. So the mirror redirect, which otherwise keeps the legacy actor
+    whenever one exists, gives `SoundActor`, `SoundActorIfNotPlaying` and `StopSound` the
+    mirror there instead, whose net id of 0 the guard passes. That covers all three routes a
+    server-sent sound takes -- `OnSnapSound`, the by-name fallback and the stop -- and level 3
+    cannot change, having no legacy actor to prefer the mirror over.
   - `BroadcastActorSound`'s by-name fallback forwards `noStop` and `pitch`, which stock's own
     call carries; the index route has no field for either, and the merge plan already holds
     pitch for after the port.
@@ -883,11 +905,13 @@ result; one CTest case runs the tool for each of the three.
 
 `snap_fuzz` lives at `tests/snapfuzz/fuzz.cpp` rather than here: a non-engine program with its own
 `main`, whose sanitizers are build flags that must not reach the rest of the test binary. It is
-built behind `ZANDROX_SNAP_FUZZ` on GCC and Clang, with `ZANDROX_SNAP_FUZZ_LIBFUZZER` for the
-libFuzzer mode, and CTest runs 20,000 inputs at its fixed seed plus the wide-reference mode on every
-build. The long runs on both widths are a gate someone runs by hand.
+built behind `ZANDROX_SNAP_FUZZ` on every toolchain, MSVC included, with
+`ZANDROX_SNAP_FUZZ_LIBFUZZER` for the libFuzzer mode. CTest runs the wide-reference mode and its
+compare everywhere, and the 20,000-input seeded run off MSVC, where a temp file an input through a
+virus scanner takes 83 s against 1.4 s sanitized. The long runs on both widths are a gate someone
+runs by hand.
 
-`--wide-reference` writes a fresh wide reference and reads it back. It is not compared with the
-committed `ref-wide.csnap` and cannot be: the generator fills its structs a byte at a time from one
-deterministic stream, and `SnapMoverPlat` is 48 bytes here where a 32-bit `fixed_t` made it 32, so
-every draw from the first mover record on differs. The committed copy stays the reference.
+`--wide-reference` writes a fresh wide reference and reads it back, and
+`snap_fuzz_wide_reference_matches` holds those bytes to the committed `ref-wide.csnap`, so the
+generator and the shipped file cannot drift apart. Reshipping it is a deliberate act: the two
+digests in `refdump_test.cpp` move with it.
