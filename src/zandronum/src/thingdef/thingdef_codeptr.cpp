@@ -96,6 +96,7 @@
 // [MGOOOOOO] Pure decision logic for A_JumpIfInput.
 #include "features/jumpifinput/computation/jumpifinput_compute.h"
 #include "features/actorresize/actorresize.h"
+#include "features/actorresize/resize.h"   // [Doruk-Aksoy] ResizeActor
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
@@ -3719,25 +3720,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSize)
 	newradius = ActorResize::ComputeResolvedDimension( newradius, self->radius );
 	newheight = ActorResize::ComputeResolvedDimension( newheight, self->height );
 
-	fixed_t oldradius = self->radius;
-	fixed_t oldheight = self->height;
-
-	bool bFit = self->SetSize( newradius, newheight, testpos );
-	ACTION_SET_RESULT( bFit );
-
-	// [ZandroX] Tell the clients about the new size if anything actually changed.
-	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( self ) == false ))
-	{
-		const ActorResize::SizeDelta delta =
-			ActorResize::ComputeSizeDelta( oldradius, self->radius, oldheight, self->height );
-		if ( delta.Any( ) )
-		{
-			unsigned int sizeFlags = 0;
-			if ( delta.radiusChanged )	sizeFlags |= ACTORSIZE_RADIUS;
-			if ( delta.heightChanged )	sizeFlags |= ACTORSIZE_HEIGHT;
-			SERVERCOMMANDS_SetThingSize( self, sizeFlags );
-		}
-	}
+	// [Doruk-Aksoy] Through ResizeActor, which tells the clients what changed, as fua_SetActorSize and APROP_Radius/Height do.
+	ACTION_SET_RESULT( zx::actorresize::ResizeActor( self, newradius, newheight, testpos ));
 }
 
 //===========================================================================
