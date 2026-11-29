@@ -22,8 +22,9 @@ SpriteRect ComputeSpriteRect(const SpriteRect &frame, float ul, float ur, bool m
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY);
 
 // [rc4l] The four corners GLSprite::Draw hands GL as (x, height, y), top left to bottom right, an XY billboard tilted by the camera's pitch and a rolled sprite turned about the sight line, both about the quad's centre.
+// [Doruk-Aksoy] With rollOrigin (map x, map y, height: the actor's origin) a roll turns, and an XY billboard's tilt with it, about that point instead, as UZDoom does unless +ROLLCENTER.
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, float out[4][3]);
+	float rollDegrees, const float *rollOrigin, float out[4][3]);
 
 }} // namespace zx::sprites
 

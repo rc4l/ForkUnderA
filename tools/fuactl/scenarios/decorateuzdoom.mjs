@@ -40,6 +40,9 @@ const verdictFrom = (kind, id) => [`TNT1 A 0 A_Log("zxcheck ${id} ${kind}")`, sp
 const FLIP_FLAGS = ["XFLIP", "YFLIP", "SPRITEFLIP", "DONTFLIP"];
 // [Doruk-Aksoy] The mirror and light flags of UZDoom's second render word (renderflags2).
 const RENDER2_FLAGS = ["INVISIBLEINMIRRORS", "ONLYVISIBLEINMIRRORS", "NODYNAMICLIGHTING"];
+// [Doruk-Aksoy] A check that render flags set from DECORATE read as set, `changed` first cleared and set again by A_ChangeFlag.
+const renderFlagCheck = (id, what, flags, changed) => ({ id, what: `${what}, set from DECORATE and by A_ChangeFlag`, props: flags.map((f) => `+${f}`),
+  states: [`TNT1 A 0 A_ChangeFlag("${changed}", false)`, `TNT1 A 0 A_CheckFlag("${changed}", "Failed")`, `TNT1 A 0 A_ChangeFlag("${changed}", true)`, ...allFlagsSet(flags)] });
 const allFlagsSet = (flags) => flags.flatMap((f, i) => [`TNT1 A 0 A_CheckFlag("${f}", "Flag${i}")`, "Goto Failed", `Flag${i}:`]).concat(["Goto Passed"]);
 // [Doruk-Aksoy] UZDoom's gameplay flags now at its bits (features/decorate-uzdoom).
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
@@ -114,10 +117,9 @@ export const CHECKS = [
     props: ["InfightingGroup 1", "ProjectileGroup -1", "SplashGroup 2", "MissileChanceMult 0.5", "StealthAlpha 0.25", "FriendlySeeBlocks 4", "MinRespawnTics -2",
       "RespawnDice 8", "DefThreshold 50"], states: ["Goto Passed"] },
   { id: "newflags", what: "UZDoom's gameplay flags set from DECORATE", props: NEW_FLAGS.map((f) => `+${f}`), states: allFlagsSet(NEW_FLAGS) },
-  { id: "renderflips", what: "UZDoom's sprite flip render flags, set from DECORATE and by A_ChangeFlag", props: FLIP_FLAGS.map((f) => `+${f}`),
-    states: ['TNT1 A 0 A_ChangeFlag("SPRITEFLIP", false)', 'TNT1 A 0 A_CheckFlag("SPRITEFLIP", "Failed")', 'TNT1 A 0 A_ChangeFlag("SPRITEFLIP", true)', ...allFlagsSet(FLIP_FLAGS)] },
-  { id: "render2flags", what: "UZDoom's mirror and light render flags, set from DECORATE and by A_ChangeFlag", props: RENDER2_FLAGS.map((f) => `+${f}`),
-    states: ['TNT1 A 0 A_ChangeFlag("NODYNAMICLIGHTING", false)', 'TNT1 A 0 A_CheckFlag("NODYNAMICLIGHTING", "Failed")', 'TNT1 A 0 A_ChangeFlag("NODYNAMICLIGHTING", true)', ...allFlagsSet(RENDER2_FLAGS)] },
+  renderFlagCheck("renderflips", "UZDoom's sprite flip render flags", FLIP_FLAGS, "SPRITEFLIP"),
+  renderFlagCheck("render2flags", "UZDoom's mirror and light render flags", RENDER2_FLAGS, "NODYNAMICLIGHTING"),
+  renderFlagCheck("rollcenter", "UZDoom's ROLLCENTER", ["ROLLSPRITE", "ROLLCENTER"], "ROLLCENTER"),
   { id: "laxtelefrag", what: "+LAXTELEFRAGDMG lets DamageFactor cut telefrag damage", props: ["Health 1500000", "+SHOOTABLE", "PainChance 0", "DamageFactor 0.5", "+LAXTELEFRAGDMG"],
     states: ['TNT1 A 0 A_DamageSelf(1000000, "None", 0, "None", "None", AAPTR_DEFAULT, AAPTR_DEFAULT)', jumpIf("health == 1000000")] },
   { id: "forcezero", what: "+FORCEZERORADIUSDMG passes a zero-damage blast on (here as a forced pain)", verdictBy: "ZxZeroTarget", props: ["+FORCEZERORADIUSDMG", "+FORCEPAIN"],

@@ -4275,9 +4275,9 @@ bdeb2338498840918cb581e8d1ab47235af3ca5c	2016-07-12T17:50:37Z	Fixed: conditional
 79264cb8cd5a08d852a45b57f016cd672fd3f174	2016-07-12T17:57:32Z	- fixed missing QuakeEx parameter conversion.	pending		/
 522b2f4706a8a67b40ebc2f1e4332b3257faf7ae	2016-07-12T21:50:45Z	- updated xlat/eternity.txt for reference.	pending		/
 1cf51791de7aec5d0555a65a01c4051164ef3646	2016-07-12T21:52:04Z	Adds //%Title property to all locks to make parsing LOCKDEFS by map editors more feasible. Fixes: Strife Base key Message now uses LANGUAGE string.	pending		/
-7ded355d5dde1c3f396a9562e8d7356c40fb7cda	2016-07-13T07:29:36Z	Added rollcenter compatibility.	pending		/
+7ded355d5dde1c3f396a9562e8d7356c40fb7cda	2016-07-13T07:29:36Z	Added rollcenter compatibility.	ported	RF_ROLLCENTER at UZDoom's bit (#466) and its DECORATE row	23f85b1d3
 2a42c20c8c9fc7c12c83ee4f6faf47e886c1aeda	2016-07-13T07:30:16Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-cc8d84cd5dcf05a64ebf603afa1c51fe60619ab0	2016-07-13T07:31:22Z	Fixed sprites defaulting to rotate around the center instead of the offsets. Seeing how it's still useful however, ROLLCENTER can still be used to center upon actors that are offsetted like monsters.	pending		/
+cc8d84cd5dcf05a64ebf603afa1c51fe60619ab0	2016-07-13T07:31:22Z	Fixed sprites defaulting to rotate around the center instead of the offsets. Seeing how it's still useful however, ROLLCENTER can still be used to center upon actors that are offsetted like monsters.	adapted	the roll's origin pivot in ComputeSpriteCorners and GLSprite::Draw; its flat-sprite pitch sign is not ours (no flat sprites)	23f85b1d3
 e56196eb1ad0ce0569c29bb86b9ad012ffe99a2d	2016-07-13T07:31:22Z	Disable facing camera rotations if the actor is a flat/wall sprite.	pending		/
 75cb8c00a67dc97720903c11e3bd7db037fef83b	2016-07-13T11:01:32Z	Fixed: the flags weren't properly reset if a mod used the old layers before the code used them	pending		/
 da6e12d5bc736ed5a8a0097e396c4fd462e2875b	2016-07-13T11:01:32Z	Fixed: the weapon layer offsets were interpolated even after the player switched his weapon	pending		/
