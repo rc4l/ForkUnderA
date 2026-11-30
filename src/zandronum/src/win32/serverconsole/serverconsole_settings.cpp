@@ -132,8 +132,9 @@ value_t ModifierVals[3] = {
 
 // Logging.
 extern	FILE			*Logfile;
-extern	char			g_szDesiredLogFilename[MAX_PATH];
-extern	char			g_szActualLogFilename[MAX_PATH];
+// [Kaori-Chani] The sizes c_console.cpp defines them with.
+extern	char			g_szDesiredLogFilename[256];
+extern	char			g_szActualLogFilename[512];
 extern	GAMEMODE_e		g_CurrentGameMode;
 void					StartLogging( const char *szFileName );
 void					StopLogging( void );

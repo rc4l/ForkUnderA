@@ -423,9 +423,8 @@ void DequeueConsoleText ()
 
 void C_InitConback()
 {
-	// [BC] Initialize the name of the logfile.
-	g_szDesiredLogFilename[0] = 0;
-	g_szActualLogFilename[0] = 0;
+	// [Kaori-Chani] The log's names are not cleared here, as a +logfile on the command line has
+	// opened the log by now; both start empty, and StopLogging clears the one in use.
 
 	// [BC] The server has no use for a console.
 	if ( Args->CheckParm( "-host" ))
