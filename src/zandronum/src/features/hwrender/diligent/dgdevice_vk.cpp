@@ -154,7 +154,7 @@ static void CreateSwapChain(Diligent::IRenderDevice *device, Diligent::IDeviceCo
 const DeviceApi *VulkanDeviceApi()
 {
 	// [rc4l] Diligent frees a released Vulkan object once the GPU is done with it, so nothing is kept.
-	static const DeviceApi api = { "Vulkan", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr };
+	static const DeviceApi api = { "Vulkan", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, nullptr, false, true };
 	return &api;
 }
 

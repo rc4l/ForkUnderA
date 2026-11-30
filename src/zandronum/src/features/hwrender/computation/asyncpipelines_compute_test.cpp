@@ -19,3 +19,12 @@ TEST(AsyncPipelines, ABrowsersDeviceNeverDoesSinceItCannotWaitForThem)
 	EXPECT_FALSE(ComputeAsyncPipelines(true, false));
 	EXPECT_FALSE(ComputeAsyncPipelines(false, false));
 }
+
+// [Doruk-Aksoy] Queued only where they are made in the background and their start is free.
+TEST(AsyncPipelines, OnlyAFreeBackgroundStartIsQueued)
+{
+	EXPECT_TRUE(ComputeQueuePipelines(true, true));
+	EXPECT_FALSE(ComputeQueuePipelines(true, false));
+	EXPECT_FALSE(ComputeQueuePipelines(false, true));
+	EXPECT_FALSE(ComputeQueuePipelines(false, false));
+}
