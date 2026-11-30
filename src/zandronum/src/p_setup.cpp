@@ -3876,6 +3876,8 @@ extern msecnode_t *headsecnode;
 
 void P_FreeExtraLevelData()
 {
+	// [Doruk-Aksoy] The light nodes relinks kept for reuse (features/dynlights), as the block nodes below.
+	zx::dynlights::FreeLightNodePool();
 	// Free all blocknodes and msecnodes.
 	// *NEVER* call this function without calling
 	// P_FreeLevelData() first, or they might not all be freed.
