@@ -39,6 +39,8 @@ struct DeviceApi
 	bool (*probe)(FString &report);
 	// [Doruk-Aksoy] Whether createDevice made the swapchain too, which createSwapChain then hands over once and a vsync change never remakes (OpenGL's).
 	bool swapChainWithDevice;
+	// [Doruk-Aksoy] Whether starting a pipeline on the device's pool costs the frame that starts it nothing (Vulkan's), so ones wanted later are started from the frames (QueuePipelines).
+	bool startsPipelinesFree;
 };
 
 const DeviceApi *VulkanDeviceApi();
@@ -56,6 +58,9 @@ bool CanWaitForGPU();
 // [rc4l] Whether pipelines are made in the background (ComputeAsyncPipelines over fua_dg_async_pipelines and CanWaitForGPU).
 bool AsyncPipelines();
 
+// [Doruk-Aksoy] ComputeQueuePipelines over AsyncPipelines and ChosenDeviceApi's startsPipelinesFree.
+bool QueuePipelines();
+
 // [rc4l] ChosenDeviceApi's pagePaced, for the present interval.
 bool PagePaced();
 
@@ -72,6 +77,8 @@ void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::Text
 void CreateDeviceBuffer(const Diligent::BufferDesc &desc, const Diligent::BufferData *data, Diligent::IBuffer **out);
 // [rc4l] A GPU object made under kind and name, counted when the level is being played rather than loaded (dgframe.cpp, fua_dg_made).
 void NoteMadeInPlay(const char *kind, const char *name);
+// [Doruk-Aksoy] While on, what is made is made ahead on the device's pool, which no frame waits on, so NoteMadeInPlay counts none of it.
+void NoteMadeAhead(bool on);
 
 // [rc4l] After a present: keeps the swapchain's own textures, which a resize makes again, and frees every kept object nothing holds any more.
 void FreeReleasedObjects(Diligent::ISwapChain *swap);

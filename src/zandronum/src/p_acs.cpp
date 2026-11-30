@@ -9588,13 +9588,21 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		// [rc4l] uzdoom@b6ca1947f, with the fixed->double conversion from uzdoom@e29b8b209.
 		// The three wave-speed arguments arrive from ACS as fixed point and P_StartQuakeXYZ
 		// takes doubles, so they go through FIXED2DBL rather than being passed raw.
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9's 12 to 18 (features/quake): the falloff and high point and the damage as whole numbers, the roll and multipliers as fixed point.
 		case ACSF_QuakeEx:
 		{
 			return P_StartQuakeXYZ(activator, args[0], args[1], args[2], args[3], args[4], args[5], args[6], FBehavior::StaticLookupString(args[7]),
 				argCount > 8 ? args[8] : 0,
 				argCount > 9 ? FIXED2DBL(args[9]) : 1.0,
 				argCount > 10 ? FIXED2DBL(args[10]) : 1.0,
-				argCount > 11 ? FIXED2DBL(args[11]) : 1.0 );
+				argCount > 11 ? FIXED2DBL(args[11]) : 1.0,
+				argCount > 12 ? args[12] : 0,
+				argCount > 13 ? args[13] : 0,
+				argCount > 14 ? FIXED2DBL(args[14]) : 0,
+				argCount > 15 ? FIXED2DBL(args[15]) : 0,
+				argCount > 16 ? FIXED2DBL(args[16]) : 1.0,
+				argCount > 17 ? FIXED2DBL(args[17]) : 0.5,
+				argCount > 18 ? args[18] : 0 );
 		}
 
 		// [rc4l] Adapted from zandronum@57fe0dc1ae24dc4352a3ab04ec232f6ff985062b: a wad's name, lumps, parent and flags, the range and parent rules in computation/wadinfo_compute.

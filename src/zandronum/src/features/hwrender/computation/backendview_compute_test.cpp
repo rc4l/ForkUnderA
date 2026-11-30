@@ -108,6 +108,52 @@ TEST(BackendViewCompute, TheViewPutsTheEyeAtTheOriginFacingDownZ)
 	EXPECT_FLOAT_EQ(1.f, v[15]);
 }
 
+// [Doruk-Aksoy] Seen 2026-11-30: GL turned the view by the camera's roll and the backend never did, its camera having no roll.
+TEST(BackendViewCompute, ARollTurnsTheViewAboutWhereItLooks)
+{
+	BackendCamera c = Corner(0.f, 1.2f);
+	c.x = 0.f; c.y = 0.f; c.z = 0.f;
+	c.yaw = 90.f * kDeg;   // [Doruk-Aksoy] facing north, east on the right
+	c.roll = 90.f * kDeg;
+	float ndc[3];
+	Project(c, 0.f, 300.f, 0.f, ndc);   // [Doruk-Aksoy] dead ahead stays in the middle
+	EXPECT_NEAR(0.f, ndc[0], 1e-4f);
+	EXPECT_NEAR(0.f, ndc[1], 1e-4f);
+	Project(c, 50.f, 300.f, 0.f, ndc);   // [Doruk-Aksoy] what was on the right is above, as GL's rotate(90, 0, 0, 1) puts it
+	EXPECT_NEAR(0.f, ndc[0], 1e-4f);
+	EXPECT_GT(ndc[1], 0.f);
+	Project(c, 0.f, 300.f, 50.f, ndc);   // [Doruk-Aksoy] and what was above is on the left
+	EXPECT_LT(ndc[0], 0.f);
+	EXPECT_NEAR(0.f, ndc[1], 1e-4f);
+}
+
+// [Doruk-Aksoy] A level line far ahead leans on the screen by the roll itself, once its x is in the picture's own units.
+TEST(BackendViewCompute, ALevelLineLeansByTheRoll)
+{
+	for (float rollDeg : { -30.f, 15.f, 45.f })
+	{
+		BackendCamera c = Corner(0.f, 1.2f);
+		c.x = 0.f; c.y = 0.f; c.z = 0.f;
+		c.yaw = 90.f * kDeg;
+		c.roll = rollDeg * kDeg;
+		float a[3], b[3];
+		Project(c, -100.f, 1000.f, 0.f, a);
+		Project(c, 100.f, 1000.f, 0.f, b);
+		EXPECT_NEAR(rollDeg, atan2f(b[1] - a[1], (b[0] - a[0]) * c.aspect) / kDeg, 0.01f) << rollDeg;
+	}
+}
+
+// [Doruk-Aksoy] No roll, and a whole turn, leave the view as it was.
+TEST(BackendViewCompute, NoRollAndAWholeTurnAreTheSame)
+{
+	BackendCamera c = Corner(-20.f, 1.2f);
+	float none[16], whole[16];
+	ComputeBackendView(c, none);
+	c.roll = 360.f * kDeg;
+	ComputeBackendView(c, whole);
+	for (int i = 0; i < 16; i++) EXPECT_NEAR(none[i], whole[i], 1e-3f) << i;
+}
+
 namespace {
 
 TEST(ComputeViewWindowViewport, AFullScreenViewIsTheWholeScreen)

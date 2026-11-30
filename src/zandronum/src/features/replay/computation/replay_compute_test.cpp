@@ -16,6 +16,19 @@ TEST(ReplaySwitch, IsSavedWhereTheBuildRecordsAndFixedWhereItCannot)
 	EXPECT_EQ(8, zx::ComputeReplaySwitchFlags(false, 3, 8));
 }
 
+// [Doruk-Aksoy] A driven launch's clips stay in its own user folder, never the player's videos.
+TEST(ClipsFolder, ADrivenLaunchSavesInItsUserFolderAndAPlayerInTheirVideos)
+{
+	const ClipsFolder player = ComputeClipsFolder(nullptr, "C:\\Users\\p\\Videos", '\\');
+	EXPECT_EQ("C:\\Users\\p\\Videos", player.parent);
+	EXPECT_EQ("C:\\Users\\p\\Videos\\ZandroX", player.dir);
+	EXPECT_EQ("/home/p/Videos/ZandroX", ComputeClipsFolder("", "/home/p/Videos", '/').dir);
+	const ClipsFolder driven = ComputeClipsFolder("C:/tmp/run/profile\\/", "C:\\Users\\p\\Videos", '\\');
+	EXPECT_EQ("C:/tmp/run/profile", driven.parent);
+	EXPECT_EQ("C:/tmp/run/profile\\clips", driven.dir);
+	EXPECT_EQ("/\\clips", ComputeClipsFolder("/", "/home/p/Videos", '\\').dir);
+}
+
 TEST(ReplayPixels, GLReadbacksAreThreeBytesAndSwapchainImagesFour)
 {
 	EXPECT_EQ(3, zx::ComputeReplayPixelBytes(zx::kReplayRGB24));

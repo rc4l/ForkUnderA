@@ -26,6 +26,11 @@ bool ComputeWantsBackendOnly(int vidBackend, bool argBackend, bool argGL, bool b
 	return argBackend || vidBackend != kVidBackendGL;
 }
 
+bool ComputeFellBack(bool wantedBackendOnly, bool backendStarted)
+{
+	return wantedBackendOnly && !backendStarted;
+}
+
 BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built)
 {
 	if (argApi >= 0 && argApi < kBackendApiCount && built.has[argApi]) return (BackendApi)argApi;

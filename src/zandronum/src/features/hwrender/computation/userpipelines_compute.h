@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] GLDEFS shaders' pipelines of one kind (the world's or the 2D layer's) by (pipeline, shader), each made on the device's pool and finished, its statics bound and its bindings checked, once it is ready, so no frame waits on the driver for one.
+// [Doruk-Aksoy] GLDEFS shaders' pipelines of one kind (the world's or the 2D layer's) by (pipeline, shader), each made on the device's pool and finished, its statics bound and its bindings checked, once it is ready, most started before any frame asks for one.
 
 #ifndef ZX_HWRENDER_USERPIPELINES_COMPUTE_H
 #define ZX_HWRENDER_USERPIPELINES_COMPUTE_H
 
+#include <deque>
 #include <map>
 #include <memory>
 #include <utility>
@@ -64,6 +65,26 @@ template <class Pso, class Status, class Finish>
 void ComputeLandAllUserPipelines(UserPipelines<Pso> &table, Status status, Finish finish)
 {
 	for (auto &m : table.made) ComputeLandUserPipeline<Pso>(m.first, m.second, true, status, finish);
+}
+
+// [Doruk-Aksoy] One frame's share of the pipelines queued ahead of their first draw: each finished one landed without a wait, then the oldest queued started by `start` (which adds it to the table) while fewer than `inFlight` compile, any the table holds already skipped; returns how many it started.
+template <class Pso, class Start, class Status, class Finish>
+int ComputeStepQueuedPipelines(UserPipelines<Pso> &table, std::deque<std::pair<int, int>> &queue, int inFlight, Start start, Status status, Finish finish)
+{
+	int compiling = 0;
+	for (auto &m : table.made)
+		if (!ComputeLandUserPipeline<Pso>(m.first, m.second, false, status, finish)) compiling++;
+	int started = 0;
+	while (!queue.empty() && compiling < inFlight)
+	{
+		const std::pair<int, int> key = queue.front();
+		queue.pop_front();
+		if (table.made.count(key) != 0) continue;
+		start(key);
+		compiling++;
+		started++;
+	}
+	return started;
 }
 
 }} // namespace zx::hwrender
