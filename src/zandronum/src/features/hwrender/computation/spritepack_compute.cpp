@@ -52,13 +52,13 @@ bool TwoValues(const float v[4], float &a, float &b)
 
 } // namespace
 
-void ComputeSpriteMotionCorners(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float pitchDeg, SpriteCorner out[4])
+void ComputeSpriteMotionCorners(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float pitchDeg, float stretch, SpriteCorner out[4])
 {
 	const float ang = -pitchDeg * 3.14159265358979323846f / 180.f;
-	ComputeSpriteMotionCornersCS(in, m, frac, perpX, perpY, std::cos(ang), std::sin(ang), out);
+	ComputeSpriteMotionCornersCS(in, m, frac, perpX, perpY, std::cos(ang), std::sin(ang), stretch, out);
 }
 
-void ComputeSpriteMotionCornersCS(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float cs, float sn, SpriteCorner out[4])
+void ComputeSpriteMotionCornersCS(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float cs, float sn, float stretch, SpriteCorner out[4])
 {
 	const float back = 1.f - frac;
 	const float sx = m.dx * back, sh = m.dh * back, sy = m.dy * back;
@@ -82,10 +82,11 @@ void ComputeSpriteMotionCornersCS(const SpriteCorner in[4], const SpriteMotion &
 	const float ax = perpX, az = perpY;
 	for (int k = 0; k < 4; k++)
 	{
-		const float vx = out[k].x - mid.x, vy = out[k].y - mid.y, vz = out[k].z - mid.z;
+		// [Doruk-Aksoy] Height stretched before the turn and unstretched after, UZDoom's Scale pair about it.
+		const float vx = out[k].x - mid.x, vy = (out[k].y - mid.y) * stretch, vz = out[k].z - mid.z;
 		const float d = ax * vx + az * vz;
 		out[k].x = mid.x + vx * cs + (-az * vy) * sn + ax * d * (1.f - cs);
-		out[k].y = mid.y + vy * cs + (az * vx - ax * vz) * sn;
+		out[k].y = mid.y + (vy * cs + (az * vx - ax * vz) * sn) / stretch;
 		out[k].z = mid.z + vz * cs + (ax * vy) * sn + az * d * (1.f - cs);
 	}
 }

@@ -85,6 +85,30 @@ script "Spark" ( void ) {
 pukename Spark => /spark/
 -->
 
+`QuakeEx` takes UZDoom's arguments past the wave speeds: `falloff` (12, whole units: past it the shake fades to none at the
+tremor radius), `highpoint` (13, the tic a scaled quake peaks at), `rollIntensity` and `rollWave` (14 and 15, fixed: a roll
+of the view in degrees, and its waves a second under `QF_WAVE`), `damageMultiplier` (16, default 1.0), `thrustMultiplier`
+(17, default 0.5) and `damage` (18, each hit's damage; 0 rolls the dice as before). Its flags gain `QF_3D`,
+`QF_GROUNDONLY`, `QF_AFFECTACTORS` (hit every actor in the damage radius, not only players), `QF_SHAKEONLY` and
+`QF_DAMAGEFALLOFF`, and DECORATE's `A_QuakeEx` takes the same. A quake's push is now half its intensity, as in Hexen and
+UZDoom; earlier builds threw a player in the damage radius across the room. In a netgame each client's view shakes and
+rolls as the server's.
+
+```bcs
+#library "fuaquake"
+#import "zcommon.bcs"
+
+script "Tremor" ( void ) {
+   // Two seconds of waves on the activator, fading past 128 units of a 640-unit tremor, rolling the view, hurting nothing.
+   QuakeEx( 0, 2, 2, 0, 70, 0, 640, "", QF_WAVE | QF_SHAKEONLY, 1.0, 1.0, 1.0, 128, 0, 3.0, 1.5 );
+   Log( s: "tremor" );
+}
+```
+
+<!-- example
+pukename Tremor => /tremor/
+-->
+
 `GetPlayerInfo(player, PLAYERINFO_FVIEWBOB)` (10) reads the player's `fviewbob`, UZDoom's userinfo setting: with it
 off a flying player neither bobs up and down nor sways its view, as in UZDoom.
 

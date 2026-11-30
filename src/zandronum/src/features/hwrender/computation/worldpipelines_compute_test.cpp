@@ -46,6 +46,25 @@ TEST(WorldPipelines, AllButRedAlphaTakeAUserShader)
 	EXPECT_FALSE(ComputeWorldPipelineTakesUserShader(kWorldPipelines));
 }
 
+// [Doruk-Aksoy] Only the sprite and model pipelines are made ahead for every GLDEFS shader, each one taking user shaders.
+TEST(WorldPipelines, OnlyDynamicSpritePipelinesArePrewarmed)
+{
+	int prewarmed = 0;
+	for (int p = -1; p <= kWorldPipelines; p++)
+	{
+		if (!ComputeDynamicUserPrewarm(p)) continue;
+		prewarmed++;
+		EXPECT_TRUE(ComputeWorldPipelineTakesUserShader(p)) << p;
+		EXPECT_FALSE(ComputeWorldPipelineDesc(p).level) << p;
+	}
+	EXPECT_EQ(3, prewarmed);
+	EXPECT_TRUE(ComputeDynamicUserPrewarm(ComputeDynamicPipeline(0, false, false, false)));
+	EXPECT_TRUE(ComputeDynamicUserPrewarm(ComputeDynamicPipeline(2, false, false, false)));
+	EXPECT_TRUE(ComputeDynamicUserPrewarm(kWpMaskedNoCull));
+	EXPECT_FALSE(ComputeDynamicUserPrewarm(ComputeDynamicPipeline(0, false, false, true)));
+	EXPECT_FALSE(ComputeDynamicUserPrewarm(kWpMasked));
+}
+
 TEST(WorldPipelines, ABatchIsMaskedAdditiveOrTranslucent)
 {
 	EXPECT_EQ(kWpMasked, ComputeBatchPipeline(0));

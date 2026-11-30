@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deque>
 #include <memory>
 
 #include "features/hwrender/computation/userpipelines_compute.h"
@@ -118,4 +119,37 @@ TEST(UserPipelines, AStaleVersionIsMadeAgain)
 	EXPECT_EQ(2, n.finishes);
 	EXPECT_EQ(2u, table.made[key].version);
 	EXPECT_EQ(1u, table.made.size());
+}
+
+// [Doruk-Aksoy] A queue starts no more than its in-flight share a frame, and more once those land.
+TEST(UserPipelines, AQueueStartsAFewAtATime)
+{
+	UserPipelines<Pso> table;
+	std::deque<std::pair<int, int>> queue = { { 0, 0 }, { 0, 1 }, { 0, 2 } };
+	int finishes = 0;
+	auto start = [&](const std::pair<int, int> &key) { table.made[key].pso = std::make_shared<int>(kUserPipelineCompiling); table.made[key].pending = true; };
+	auto finish = [&](const std::pair<int, int> &, Pso &) { finishes++; return true; };
+	EXPECT_EQ(2, ComputeStepQueuedPipelines(table, queue, 2, start, StatusOf, finish));
+	EXPECT_EQ(1u, queue.size());
+	EXPECT_EQ(0, ComputeStepQueuedPipelines(table, queue, 2, start, StatusOf, finish));
+	*table.made[std::make_pair(0, 0)].pso = kUserPipelineReady;
+	EXPECT_EQ(1, ComputeStepQueuedPipelines(table, queue, 2, start, StatusOf, finish));
+	EXPECT_EQ(1, finishes);
+	EXPECT_TRUE(queue.empty());
+	EXPECT_FALSE(table.made[std::make_pair(0, 0)].pending);
+	EXPECT_EQ(0, ComputeStepQueuedPipelines(table, queue, 2, start, StatusOf, finish));
+}
+
+// [Doruk-Aksoy] A key a draw already started is not started again from the queue.
+TEST(UserPipelines, AQueuedKeyAlreadyMadeIsSkipped)
+{
+	UserPipelines<Pso> table;
+	table.made[std::make_pair(3, 4)].pso = std::make_shared<int>(kUserPipelineReady);
+	std::deque<std::pair<int, int>> queue = { { 3, 4 }, { 3, 5 } };
+	int starts = 0;
+	auto start = [&](const std::pair<int, int> &key) { starts++; table.made[key].pso = std::make_shared<int>(kUserPipelineReady); };
+	auto finish = [](const std::pair<int, int> &, Pso &) { return true; };
+	EXPECT_EQ(1, ComputeStepQueuedPipelines(table, queue, 4, start, StatusOf, finish));
+	EXPECT_EQ(1, starts);
+	EXPECT_TRUE(queue.empty());
 }

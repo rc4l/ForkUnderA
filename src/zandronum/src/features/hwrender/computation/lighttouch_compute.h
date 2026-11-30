@@ -40,15 +40,14 @@ struct LightsStamp
 // [rc4l] Whether the lights must be collected again, once per tic or on a new level or switch setting; `newLevel` says the kept links belong to another level.
 bool ComputeLightsDue(LightsStamp &kept, int tic, int generation, int flags, bool &newLevel);
 
-// [rc4l] What a light's links were collected for: the light, where it stood and how far it reached.
+// [rc4l] What a light's links were collected for: the light and its link generation.
 struct LightLinkKey
 {
 	unsigned int light;   // [rc4l] the light's render copy id, which no later light reuses
-	long long x, y, z;
-	float radius;
+	unsigned int generation;   // [Doruk-Aksoy] ADynamicLight::rcLinkGeneration, which every relink that changes its links bumps
 };
 
-// [rc4l] Whether a light's kept links must be collected again, ADynamicLight relinking only when one of these changes.
+// [rc4l] Whether a light's kept links must be collected again, for another light or a relink that changed them.
 bool ComputeLightLinksStale(const LightLinkKey &kept, const LightLinkKey &now);
 
 // [rc4l] Every light's sorted ids appended to ids, with its range; a light whose ids would pass capacity touches everything.

@@ -53,6 +53,7 @@
 #include "features/modelreach/modelreach.h"   // [Doruk-Aksoy] FootprintReached
 #include "features/dynlights/dynlight.h"   // [rc4l] ADynamicLight, FLightNode
 #include "features/levelmesh/pointlight.h"
+#include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeModelPerPixelLight
 
 #include <string.h>
 #include <map>
@@ -371,6 +372,11 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 		SpriteDrawLookAt(l.so.style, l.so.trans, cm, s.x, s.y, true),
 		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
 	look.inverse = l.inverse;
+	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
+	const FModel *const first = s.model->models[0];
+	zx::levelmesh::ModelPixelLight(*thing, zx::levelmesh::ComputeModelPerPixelLight(zx::levelmesh::ModelLightsPerPixel(), first != NULL && first->IsVoxel(),
+		(s.model->flags & MDL_NOPERPIXELLIGHTING) != 0, l.so.style.blendOp == kOpShadow, zx::viewsetup::SpritesTakeDynamicLight(), l.fullbright,
+		(thing->renderflags2 & RF2_NODYNAMICLIGHTING) != 0), look);
 	look.cullFace = ActorModelCull(thing->RenderStyle, false, s.model->flags);
 	look.flatSurface = (s.model->flags & MDL_FUA_FLATSURFACE) != 0;
 
@@ -430,7 +436,14 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	float ul, ur;
 	const SpriteRect frame = { fi.left, fi.top, fi.width, fi.height };
-	const SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), ul, ur);
+	SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), ul, ur);
+	// [Doruk-Aksoy] uzdoom@7ef6fa97, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, with the map's pixel stretch undone.
+	float squareX, squareY;
+	if (ComputeSpriteSquarePixels((thing->renderflags & RF_ROLLSPRITE) != 0, (thing->renderflags2 & RF2_SQUAREPIXELS) != 0, (thing->renderflags2 & RF2_STRETCHPIXELS) != 0, glset.pixelstretch, squareX, squareY))
+	{
+		r.left *= squareX; r.width *= squareX;
+		r.top *= squareY; r.height *= squareY;
+	}
 	float dirX, dirY;
 	if (type == RF_FACESPRITE) view.ViewVector(dirX, dirY);
 	else
@@ -581,7 +594,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const bool gpuMove = g_ticDerive;
 		// [Doruk-Aksoy] A roll turns about the actor's origin, as UZDoom's, unless +ROLLCENTER keeps it about the sprite's middle.
 		const float rollOrigin[3] = { x, y, z };
-		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, c);
+		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch, c);
 
 		SpritePiece &p = out[drawn++];
 		// [rc4l] A fresh record per piece, and only for the pieces drawn.
@@ -713,7 +726,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	float viewYaw = 0.f, viewPitch = 0.f;
 	if (r_billboard_particles) view.ViewAngles(viewYaw, viewPitch);
 	float c[4][3];
-	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, c);
+	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, glset.pixelstretch, c);
 
 	p.piece = MeshPiece();
 	p.quad[0].Set(c[0][0], c[0][1], c[0][2], ul, vt);

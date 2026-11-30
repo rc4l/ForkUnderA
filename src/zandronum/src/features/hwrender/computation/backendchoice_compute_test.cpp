@@ -37,6 +37,15 @@ TEST(BackendChoice, TheSettingChoosesVulkanByDefault)
 	EXPECT_EQ(kBackendApiVulkan, ComputeApiForVidBackend(7));
 }
 
+// [Doruk-Aksoy] A -opengl launch on a too-old GL drew GL with the backend beside it, which tried a device again.
+TEST(BackendChoice, OnlyABackendThatWasAskedForAndFailedFallsBack)
+{
+	EXPECT_TRUE(ComputeFellBack(true, false));
+	EXPECT_FALSE(ComputeFellBack(true, true));
+	EXPECT_FALSE(ComputeFellBack(false, false));
+	EXPECT_FALSE(ComputeFellBack(false, true));
+}
+
 // [rc4l] The command line overrides the setting, -gl winning when both are given, as the harness's GL launches need.
 TEST(BackendChoice, TheCommandLineOverridesTheSetting)
 {

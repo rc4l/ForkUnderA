@@ -12,11 +12,15 @@
 #include "RefCntAutoPtr.hpp"
 #include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_ProbeOpenGL
 #include "features/hwrender/computation/glapi_compute.h"
+#include "features/levelmesh/modelmesh.h"   // [Doruk-Aksoy] SetGpuModelStorage
 
 #include <string>
 #include "c_cvars.h"
 
 EXTERN_CVAR(Bool, fua_dg_validation)
+
+// [Doruk-Aksoy] A GL_VERSION the probe judges in place of the driver's, read from the ini before video starts, to try the fallback on a machine whose GL runs the backend.
+CVAR(String, fua_dev_opengl_version, "", CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace hwrender {
 
@@ -32,6 +36,7 @@ static bool Probe(FString &report)
 		report = "no OpenGL context could be made";
 		return false;
 	}
+	version = ComputeProbeVersion(version, (const char *)fua_dev_opengl_version);
 	int major = 0, minor = 0;
 	if (!ComputeParseGLVersion(version, major, minor))
 	{
@@ -86,6 +91,8 @@ static bool CreateDevice(Diligent::IRenderDevice **device, Diligent::IDeviceCont
 	}
 	// [Doruk-Aksoy] No material array: GL has no descriptor indexing, so each material draws with a binding of its own, as on WebGPU.
 	limits = DescriptorLimits{ 0, 0, 0, 0, 0 };
+	// [Doruk-Aksoy] Model surfaces are blended and placed by the vertex shader as on Vulkan, from resident geometry held to the block size GL 4.3 promises.
+	zx::levelmesh::SetGpuModelStorage(kGLMinStorageBlockBytes);
 	return true;
 }
 
@@ -99,7 +106,7 @@ static void CreateSwapChain(Diligent::IRenderDevice *, Diligent::IDeviceContext 
 const DeviceApi *OpenGLDeviceApi()
 {
 	// [Doruk-Aksoy] Diligent frees a released GL object at once, so nothing is kept; vsync is each present's interval, so the swapchain is never remade.
-	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true };
+	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true, false };
 	return &api;
 }
 

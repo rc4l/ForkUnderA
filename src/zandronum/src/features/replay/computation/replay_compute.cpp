@@ -137,4 +137,12 @@ int ComputeEncodableFramesAcrossSaves(const int *ops, int count, bool terminalFl
 	return encoded;
 }
 
+ClipsFolder ComputeClipsFolder(const char *givenUserDir, const std::string &videos, char sep)
+{
+	std::string given(givenUserDir != nullptr ? givenUserDir : "");
+	while (given.size() > 1 && (given.back() == '/' || given.back() == '\\')) given.pop_back();
+	if (!given.empty()) return { given, given + sep + "clips" };
+	return { videos, videos + sep + "ZandroX" };
+}
+
 } // namespace zx

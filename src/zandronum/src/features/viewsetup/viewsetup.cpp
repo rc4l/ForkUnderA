@@ -61,7 +61,8 @@ void SetupView(const zx::gamecopy::ActorRecord *camera, const FViewLens &lens, l
 	g_view.dynamicLights = lights > 0;
 	// [rc4l] The playsim treats pitch as 1:1, so it is scaled for the pixel stretch the view is drawn with.
 	g_view.pitch = ComputeStretchedPitch(viewpitch, glset.pixelstretch);
-	g_view.roll = (float)(camera->roll >> ANGLETOFINESHIFT) * 360.0f / FINEANGLES;
+	// [Doruk-Aksoy] The camera's roll and its quakes' (features/quake), as UZDoom's AngleOffsets.Roll adds them.
+	g_view.roll = (float)(camera->roll >> ANGLETOFINESHIFT) * 360.0f / FINEANGLES + viewquakeroll;
 	const FrustumIn frustum = { g_view.pitch, g_view.roll, fov, lens.ratio, lens.fovRatio, AspectMultiplier(WidescreenRatio) };
 	g_view.frustumAngle = ComputeFrustumAngle(frustum);
 	// [rc4l] The chase camera (consoleplayer only, never in free spectate) and a dead player's death camera see the player's own body.
@@ -156,6 +157,8 @@ void ViewCameraFromEngine(zx::hwrender::BackendCamera &c)
 	if (radPitch < -PI / 2) radPitch = -PI / 2;
 	if (radPitch >  PI / 2) radPitch =  PI / 2;
 	c.pitch = (float)radPitch;
+	// [Doruk-Aksoy] The view's roll in degrees, as GL turns by it.
+	c.roll = g_view.roll * (float)(PI / 180.0);
 	// [rc4l] GL draws the world 1.2 times taller than square at every pitch, and the camera must too, or every wall above or below the eye sits off GL's by a fifth.
 	c.pixelStretch = glset.pixelstretch;
 }

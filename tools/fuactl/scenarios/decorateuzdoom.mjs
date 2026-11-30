@@ -120,6 +120,7 @@ export const CHECKS = [
   renderFlagCheck("renderflips", "UZDoom's sprite flip render flags", FLIP_FLAGS, "SPRITEFLIP"),
   renderFlagCheck("render2flags", "UZDoom's mirror and light render flags", RENDER2_FLAGS, "NODYNAMICLIGHTING"),
   renderFlagCheck("rollcenter", "UZDoom's ROLLCENTER", ["ROLLSPRITE", "ROLLCENTER"], "ROLLCENTER"),
+  renderFlagCheck("squarepixels", "UZDoom's square pixel flags", ["SQUAREPIXELS", "STRETCHPIXELS"], "STRETCHPIXELS"),
   { id: "laxtelefrag", what: "+LAXTELEFRAGDMG lets DamageFactor cut telefrag damage", props: ["Health 1500000", "+SHOOTABLE", "PainChance 0", "DamageFactor 0.5", "+LAXTELEFRAGDMG"],
     states: ['TNT1 A 0 A_DamageSelf(1000000, "None", 0, "None", "None", AAPTR_DEFAULT, AAPTR_DEFAULT)', jumpIf("health == 1000000")] },
   { id: "forcezero", what: "+FORCEZERORADIUSDMG passes a zero-damage blast on (here as a forced pain)", verdictBy: "ZxZeroTarget", props: ["+FORCEZERORADIUSDMG", "+FORCEPAIN"],

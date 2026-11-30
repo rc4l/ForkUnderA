@@ -22,6 +22,7 @@
 #include "features/dynlights/dynlight.h"
 #include "features/gamecopy/lights.h"   // [rc4l] the light records
 #include "features/gamecopy/actors.h"   // [rc4l] CopyTic
+#include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeLightActorFlags
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "p_local.h"
 #include "doomstat.h"
@@ -261,8 +262,9 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 			g_lightData.Push(light.spot ? light.spotDirection[1] : 0.f);
 			g_lightData.Push(light.spot ? light.spotCosInner : 0.f);
 			g_lightData.Push(light.spot ? light.spotCosOuter : 0.f);
-			g_lightData.Push(0.f);
-			g_lightData.Push(0.f);
+			// [Doruk-Aksoy] Its carrier's record index plus one (0 for none) and its actor flags, which a per-pixel model's loop tests as ShouldLightActor does (ComputeModelTakesLight).
+			g_lightData.Push((float)(light.targetRecord + 1));
+			g_lightData.Push((float)zx::levelmesh::ComputeLightActorFlags(light.dontLightSelf, light.dontLightOthers, light.dontLightActors));
 			g_lightData.Push(0.f);
 			touched.push_back(&light.links);
 			g_lightCount++;

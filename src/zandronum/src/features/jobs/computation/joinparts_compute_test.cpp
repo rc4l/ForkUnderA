@@ -42,6 +42,20 @@ TEST(JoinParts, APaddedValueTakesAPartsRoom)
 	EXPECT_EQ(2, lanes[1].value.count);
 }
 
+// [Doruk-Aksoy] Padding is a line or more and rounds the value to whole lines, so MSVC Debug's larger vectors no longer fail to build.
+TEST(JoinParts, PaddingIsALineOrMoreRoundingToWholeLines)
+{
+	EXPECT_EQ((size_t)127, zx::jobs::ComputePadBytes(1));
+	EXPECT_EQ((size_t)72, zx::jobs::ComputePadBytes(56));
+	EXPECT_EQ((size_t)64, zx::jobs::ComputePadBytes(64));
+	EXPECT_EQ((size_t)112, zx::jobs::ComputePadBytes(80));
+	EXPECT_EQ((size_t)64, zx::jobs::ComputePadBytes(128));
+	struct DebugChunk { char bytes[80]; };
+	static_assert(sizeof(Padded<DebugChunk>) == 192, "an 80-byte value takes three lines");
+	std::vector<Padded<DebugChunk>> lanes(2);
+	EXPECT_EQ((size_t)192, (size_t)((const char *)&lanes[1].value - (const char *)&lanes[0].value));
+}
+
 // [Doruk-Aksoy] Parts join in their order whatever their sizes, empty ones included, and each start is where its part landed.
 TEST(JoinParts, PartsJoinInOrderWithTheirStarts)
 {

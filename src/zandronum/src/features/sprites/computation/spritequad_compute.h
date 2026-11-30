@@ -18,13 +18,17 @@ struct SpriteEdges { float x1, y1, x2, y2, z1, z2; };
 SpriteRect ComputeSpriteRect(const SpriteRect &frame, float ul, float ur, bool mirror, float scaleX, float scaleY,
 	float &uLeft, float &uRight);
 
+// [Doruk-Aksoy] UZDoom's square pixels: whether a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, is drawn with the map's pixel stretch undone, and the scale its rectangle takes for it.
+bool ComputeSpriteSquarePixels(bool roll, bool squarePixels, bool stretchPixels, float pixelStretch, float &scaleX, float &scaleY);
+
 // [rc4l] Edges for a sprite facing along (dirX, dirY): the view vector for a face sprite, the actor's angle for a wall sprite.
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY);
 
 // [rc4l] The four corners GLSprite::Draw hands GL as (x, height, y), top left to bottom right, an XY billboard tilted by the camera's pitch and a rolled sprite turned about the sight line, both about the quad's centre.
 // [Doruk-Aksoy] With rollOrigin (map x, map y, height: the actor's origin) a roll turns, and an XY billboard's tilt with it, about that point instead, as UZDoom does unless +ROLLCENTER.
+// [Doruk-Aksoy] Both turn with the map's pixel stretch undone, as UZDoom's do, the tilt inside the origin's offset and a roll alone outside it.
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, const float *rollOrigin, float out[4][3]);
+	float rollDegrees, const float *rollOrigin, float pixelStretch, float out[4][3]);
 
 }} // namespace zx::sprites
 

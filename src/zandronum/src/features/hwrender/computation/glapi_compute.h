@@ -10,8 +10,14 @@
 
 namespace zx { namespace hwrender {
 
+// [Doruk-Aksoy] GL 4.3's least GL_MAX_SHADER_STORAGE_BLOCK_SIZE, 128 MB, which every context ComputeOpenGLUsable passes binds and Diligent gives no way to ask for more of.
+const unsigned long long kGLMinStorageBlockBytes = 1ull << 27;
+
 // [Doruk-Aksoy] Whether a GL context can run the backend: storage buffers (4.3) and a [0,1] depth range (glClipControl); else false with the reason.
 bool ComputeOpenGLUsable(int major, int minor, bool zeroToOneDepth, std::string &reason);
+
+// [Doruk-Aksoy] The GL_VERSION the probe judges: the driver's, unless fua_dev_opengl_version pretends another, so the fallback can be tried on any machine.
+std::string ComputeProbeVersion(const std::string &reported, const std::string &pretended);
 
 // [Doruk-Aksoy] The major and minor version a GL_VERSION string starts with ("4.6.0 NVIDIA 560.94"); false when it starts with none.
 bool ComputeParseGLVersion(const std::string &version, int &major, int &minor);
