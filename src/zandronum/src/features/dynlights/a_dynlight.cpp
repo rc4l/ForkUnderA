@@ -487,21 +487,52 @@ std::vector<ReachedTarget> g_reached;
 const void *TargetOf(const ReachedTarget &t) { return t.linkto; }
 }
 
-FLightNode * AddLightNode(FLightNode ** thread, void * linkto, ADynamicLight * light, FLightNode *& nextnode)
+// [Doruk-Aksoy] Nodes relinks dropped, which the next relinks take before the heap: a relink on Complex Doom's crowd made and freed some 2,400 a tic.
+static FLightNode *g_freeLightNodes = NULL;
+
+static FLightNode *NewLightNode()
+{
+	FLightNode *node = g_freeLightNodes;
+	if (node == NULL)
+		return new FLightNode;
+	g_freeLightNodes = node->nextTarget;
+	return node;
+}
+
+static void FreeLightNode(FLightNode *node)
+{
+	node->nextTarget = g_freeLightNodes;
+	g_freeLightNodes = node;
+}
+
+void zx::dynlights::FreeLightNodePool()
+{
+	while (g_freeLightNodes != NULL)
+	{
+		FLightNode *next = g_freeLightNodes->nextTarget;
+		delete g_freeLightNodes;
+		g_freeLightNodes = next;
+	}
+}
+
+// [Doruk-Aksoy] reached is the node for linkto the first time this relink reaches it, NULL for a second reach of the same target.
+FLightNode * AddLightNode(FLightNode ** thread, void * linkto, ADynamicLight * light, FLightNode *& nextnode, FLightNode *& reached)
 {
 	FLightNode * node;
 
 	node = (FLightNode *)zx::dynlights::ComputePointerIndexFind(g_linkIndex, linkto);
 	if (node != NULL)   // Already have a node for this sector?
 	{
+		reached = (node->lightsource == light) ? NULL : node;
 		node->lightsource = light; // Yes. Setting m_thing says 'keep it'.
 		return(nextnode);
 	}
 
 	// Couldn't find an existing node for this sector. Add one at the head
 	// of the list.
-	
-	node = new FLightNode;
+
+	node = NewLightNode();
+	reached = node;
 	
 	node->targ = linkto;
 	node->lightsource = light; 
@@ -546,7 +577,7 @@ static FLightNode * DeleteLightNode(FLightNode * node)
 		
 		// Return this node to the freelist
 		tn=node->nextTarget;
-		delete node;
+		FreeLightNode(node);
 		return(tn);
     }
 	return(NULL);
@@ -664,76 +695,39 @@ void ADynamicLight::LinkLight()
 		return;
 	}
 	// mark the old light nodes
-	FLightNode * node;
 	// [rc4l] ...and index them by target for AddLightNode; a side, a subsector and a sector are never the same object, so one index serves all three lists.
+	// [Doruk-Aksoy] Read from rcNodes, which holds every node of the three lists, rather than chasing each list.
 	zx::dynlights::ComputePointerIndexReset(g_linkIndex, 64);
-	
-	node = touching_sides;
-	while (node)
-    {
-		node->lightsource = NULL;
-		zx::dynlights::ComputePointerIndexPut(g_linkIndex, node->targ, node);
-		node = node->nextTarget;
-    }
-	node = touching_subsectors;
-	while (node)
-    {
-		node->lightsource = NULL;
-		zx::dynlights::ComputePointerIndexPut(g_linkIndex, node->targ, node);
-		node = node->nextTarget;
-    }
-	node = touching_sector;
-	while (node)
+	for (FLightNode *node : rcNodes)
 	{
 		node->lightsource = NULL;
 		zx::dynlights::ComputePointerIndexPut(g_linkIndex, node->targ, node);
-		node = node->nextTarget;
 	}
 
-	// [Doruk-Aksoy] Linked in walk order, as the walk itself linked them before.
+	// [Doruk-Aksoy] Linked in walk order, as the walk itself linked them before, each node kept or made listed once for the next relink.
+	static std::vector<FLightNode *> s_nodesNow;
+	s_nodesNow.clear();
 	for (const ReachedTarget &t : g_reached)
 	{
-		if (t.kind == kLinkSubsector) touching_subsectors = AddLightNode(t.thread, t.linkto, this, touching_subsectors);
-		else if (t.kind == kLinkSector) touching_sector = AddLightNode(t.thread, t.linkto, this, touching_sector);
-		else touching_sides = AddLightNode(t.thread, t.linkto, this, touching_sides);
+		FLightNode *reached = NULL;
+		if (t.kind == kLinkSubsector) touching_subsectors = AddLightNode(t.thread, t.linkto, this, touching_subsectors, reached);
+		else if (t.kind == kLinkSector) touching_sector = AddLightNode(t.thread, t.linkto, this, touching_sector, reached);
+		else touching_sides = AddLightNode(t.thread, t.linkto, this, touching_sides, reached);
+		if (reached != NULL)
+			s_nodesNow.push_back(reached);
 	}
 	zx::dynlights::ComputeKeepLinks(g_reached, TargetOf, rcLinked);
-		
+	rcLinkGeneration++;
+
 	// Now delete any nodes that won't be used. These are the ones where
 	// m_thing is still NULL.
-	
-	node = touching_sides;
-	while (node)
+	// [Doruk-Aksoy] Of the last relink's nodes, which unlinking one at a time leaves the rest of each list in its order.
+	for (FLightNode *node : rcNodes)
 	{
 		if (node->lightsource == NULL)
-		{
-			node = DeleteLightNode(node);
-		}
-		else
-			node = node->nextTarget;
+			DeleteLightNode(node);
 	}
-
-	node = touching_subsectors;
-	while (node)
-	{
-		if (node->lightsource == NULL)
-		{
-			node = DeleteLightNode(node);
-		}
-		else
-			node = node->nextTarget;
-	}
-
-	node = touching_sector;
-	while (node)
-	{
-		if (node->lightsource == NULL)
-		{
-			node = DeleteLightNode(node);
-		}
-		else
-			node = node->nextTarget;
-	}
+	rcNodes.swap(s_nodesNow);
 }
 
 
@@ -760,6 +754,8 @@ void ADynamicLight::UnlinkLight ()
 	while (touching_subsectors) touching_subsectors = DeleteLightNode(touching_subsectors);
 	while (touching_sector) touching_sector = DeleteLightNode(touching_sector);
 	rcLinked.clear();
+	rcNodes.clear();
+	rcLinkGeneration++;
 }
 
 void ADynamicLight::Destroy()

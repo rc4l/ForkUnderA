@@ -78,7 +78,6 @@
 #include "features/dev-mode/computation/devmode_compute.h"   // [rc4l] ComputeDevModeArchivedValue
 
 #include <atomic>
-#include <memory>
 
 // [rc4l] Name-keyed cache in front of FindCVar's linked-list walk. ACS GetCVar resolves a
 // cvar by name on every script call, and mods poll cvars every tic, so the O(cvars) stricmp
@@ -94,7 +93,8 @@ static TMap<FName, FBaseCVar *> &CVarCache()
 
 // [Doruk-Aksoy] features/name-memo: each thread's lookups by the name's pointer, ahead of the name cache, whose string hash and name-table lock cost ~150 ns each for a script polling cvars; a changed name cache or a destroyed cvar starts a new generation.
 static std::atomic<unsigned> CVarMemoGeneration{ 1 };
-static thread_local std::unique_ptr<ZxNameMemo> t_cvarMemo;
+// [Doruk-Aksoy] A plain pointer, which a thread's exit leaves readable; ComputeNameMemoFor frees it as the thread ends.
+static thread_local ZxNameMemo *t_cvarMemo = nullptr;
 
 static void CVarMemoForget()
 {
