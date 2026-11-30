@@ -45,6 +45,7 @@ void ComputeSceneConstants(const SceneConstantInputs &in, float *out)
 	out[60] = (float)(in.shading.outsideFogColor & 0xffffff);
 	out[61] = (float)(in.shading.outsideFogColor >> 24);
 	out[62] = in.spritePerpX; out[63] = in.spritePerpY;
+	out[64] = in.globVis; out[65] = 0.f; out[66] = 0.f; out[67] = 0.f;
 }
 
 }} // namespace zx::hwrender

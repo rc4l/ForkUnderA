@@ -19,6 +19,7 @@
 #include "features/levelmesh/modelmesh.h"
 #include "features/levelmesh/staticmesh.h"
 #include "features/levelmesh/captureshading.h"
+#include "features/levelmesh/computation/shading_compute.h"   // [Doruk-Aksoy] ComputeDoomNearLight, the code GL's near light is told in
 #include "features/visibility/viswalk.h"
 #include "features/sprites/pspritebuild.h"
 #include "features/sprites/spritebuild.h"
@@ -113,6 +114,14 @@ void GLShading(int lightlevel, int foglevel, int rellight, const FColormap &cm, 
 	out.desaturation = gl_RenderState.GetDesaturation();
 	if (!gl_RenderState.IsFogEnabled()) out.fogMode = 0;
 	else out.fogMode = (out.fogColor == 0) ? (int)r_fogmode : -(int)r_fogmode;
+	// [Doruk-Aksoy] Where GL took Doom mode's near light (gl_SetShaderLight), its level in the model's code, spoilt when the code decodes to other parms than GL set.
+	if (glset.lightmode == 2 && gl_RenderState.IsFogEnabled() && out.fogColor == 0)
+	{
+		out.softLight = zx::levelmesh::ComputeDoomNearLight(gl_CalcLightLevel(lightlevel, rellight, false), lightlevel);
+		float factor, dist;
+		zx::levelmesh::ComputeDoomNearParms(out.softLight, factor, dist);
+		if (factor != lp[1] || dist != lp[0]) out.softLight = -1.5f;
+	}
 	gl_RenderState.RestoreShading(before);
 }
 

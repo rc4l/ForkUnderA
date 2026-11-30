@@ -9,6 +9,10 @@
 #include "features/viewsetup/viewsetup.h"   // [rc4l] FixedColormapShadeFor
 #include "features/viewsetup/spriteview.h"   // [Doruk-Aksoy] the sprites' view vector
 #include "r_utility.h"   // [Doruk-Aksoy] r_ActorFrac
+#include "r_main.h"      // [Doruk-Aksoy] R_GetVisibility
+#include "r_state.h"     // [Doruk-Aksoy] viewwidth
+#include "v_video.h"     // [Doruk-Aksoy] screen and the aspect helpers ComputeGlobVis takes
+#include "features/hwrender/computation/globvis_compute.h"
 #include "features/hwrender/computation/linemirror_compute.h"   // [rc4l] the reflected eye and how deep mirrors nest
 #include "features/hwrender/computation/growbuffer_compute.h"   // [rc4l] ComputeGrownCapacity
 #include "features/telemetry/telemetry.h"
@@ -420,7 +424,7 @@ void CollectMirrors()
 	"    if (uFixedColormap.w > 0.5) return fuaFixedColormap(texel.rgb) * (texel.a * uSheenColor.a);\n" \
 	"    vec4 clip = uMVP * vec4(vWorld, 1.0);\n" \
 	"    float fogfactor = fuaFogFactor(uSheenLight.y, uSheenLight.z, vec4(vWorld, clip.w), uCameraPos.xyz);\n" \
-	"    vec3 light = fuaSectorLight(uSheenColor.rgb, uSheenLight.x, uSheenLight.y, fogfactor, gl_FragCoord.z);\n" \
+	"    vec3 light = fuaSectorLight(uSheenColor.rgb, uSheenLight.x, uSheenLight.y, fogfactor, vec4(vWorld, clip.w), uCameraPos.xyz);\n" \
 	"    return texel.rgb * light * (texel.a * uSheenColor.a);\n" \
 	"}\n"
 
@@ -529,7 +533,7 @@ static const char *kMirrorPS =
 	"    PieceData pd = fuaPiece(p);\n"
 	"    float fogMode = pd.fogAlphaMat.z;\n"
 	"    float fogfactor = fuaFogFactor(fogMode, pd.fogAlphaMat.x, vec4(seen, clip.w), uCameraPos.xyz);\n"
-	"    vec3 light = fuaSectorLight(color, pd.colorLight.w, fogMode, fogfactor, clip.z / clip.w);\n"
+	"    vec3 light = fuaSectorLight(color, pd.colorLight.w, fogMode, fogfactor, vec4(seen, clip.w), uCameraPos.xyz);\n"
 	"    return fuaColouredFog(texel * light, pd.fogColor.rgb, fogMode, fogfactor);\n"
 	"}\n"
 	"void main() {\n"
@@ -984,6 +988,10 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	in.walkSlots = zx::levelmesh::WalkSlots();
 	in.shading = RenderShadingEnv(false);
 	in.extraLight = getExtraLight();
+	// [Doruk-Aksoy] UZDoom's uGlobVis from the view window and r_visibility, which the ZDoom software light mode (8) dims by distance with.
+	const zx::hwrender::GlobVisView vis = { (double)screen->GetWidth(), (double)screen->GetHeight(), (double)viewwidth, (double)centerx, FIXED2DBL(FocalTangent),
+		AspectTallerThanWide(WidescreenRatio), AspectMultiplier(WidescreenRatio), AspectBaseHeight(WidescreenRatio) };
+	in.globVis = (float)zx::hwrender::ComputeGlobVis(vis, R_GetVisibility());
 	zx::hwrender::ComputeSceneConstants(in, cb);
 	WriteTextureUniforms(cb + zx::hwrender::kSceneConstantFloats);
 }
