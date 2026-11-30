@@ -1126,7 +1126,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		for ( DEarthquake *q = InLevel() ? quakes.Next() : NULL; q != NULL; q = quakes.Next() )
 		{
 			zx::mcp::QuakeRow row;
-			row.netId = q->m_Spot != NULL ? q->m_Spot->NetID : 0;
+			row.netId = zx::netsnapshot::NetIDOf( q->m_Spot ); // [Kaori-Chani] a mirror's own id
 			row.countdown = q->m_Countdown; row.countdownStart = q->m_CountdownStart; row.flags = q->m_Flags;
 			row.highpoint = q->m_Highpoint; row.miniCount = q->m_MiniCount; row.damage = q->m_Damage;
 			for ( int k = 0; k < 3; k++ ) { row.intensity[k] = q->m_Intensity[k]; row.waveSpeed[k] = q->m_WaveSpeed[k]; }

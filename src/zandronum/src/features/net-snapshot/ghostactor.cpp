@@ -3195,8 +3195,8 @@ extern char g_ghostSndLegacyClass[64];
 // figures stay comparable with what was measured for it.
 unsigned int g_ghostBloodLegacy = 0, g_ghostBloodMirror = 0, g_ghostBloodLost = 0;
 unsigned int g_ghostConvLegacy = 0, g_ghostConvMirror = 0, g_ghostConvLost = 0;
-// [Kaori-Chani] Scripts' net ids, the activator of a CLIENTSIDE script the server runs and ACS's
-// net-id lookups, with a miss's cause as the sound's are told apart.
+// [Kaori-Chani] The net ids a standing mirror may answer, scripts', a monster's rail and a quake's
+// centre, with a miss's cause as the sound's are told apart.
 static unsigned int g_netidLegacy = 0, g_netidMirror = 0, g_netidLost = 0;
 static unsigned int g_netidLostLeft = 0, g_netidLostNoMirror = 0, g_netidLostNoGhost = 0;
 
@@ -3279,17 +3279,18 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 		++g_ghostSndMirror;
 }
 
-// [Kaori-Chani] The commands whose activator a script runs with, which a mirror that stands in
-// may be; the actor stays NULL below level 3, where the hidden legacy copy holds the id.
-static bool ghost_ScriptCommand( const char *commandName )
+// [Kaori-Chani] The commands whose actor a mirror that stands in may be: a script's activator and
+// a monster's rail; below level 3 the hidden legacy copy holds the id and stays the actor.
+static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
-		|| ( stricmp( commandName, "ACSSendString" ) == 0 ));
+		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 ));
 }
 
-// [Kaori-Chani] A script's net id: the legacy actor holding it, else a mirror that stands in,
-// each counted, and a miss by its cause; net id 0 names no actor and is not counted.
-static AActor* ghost_ResolveScript( unsigned int netID, AActor *pLegacy )
+// [Kaori-Chani] A net id a standing mirror may answer: the legacy actor holding it, else that
+// mirror, each counted and a miss by its cause; net id 0 names no actor and is not counted.
+static AActor* ghost_ResolveStandIn( unsigned int netID, AActor *pLegacy )
 {
 	if ( netID == 0 )
 		return NULL;
@@ -3319,7 +3320,7 @@ AActor* zx::netsnapshot::ActorForNetID( unsigned int netID )
 	AActor *pLegacy = ( netID < 65536 )
 		? g_ActorNetIDList.findPointerByID( (unsigned short)netID ) : NULL;
 	// [Kaori-Chani] Only a client holds mirrors; a server or single player keeps the legacy lookup.
-	return NETWORK_InClientMode( ) ? ghost_ResolveScript( netID, pLegacy ) : pLegacy;
+	return NETWORK_InClientMode( ) ? ghost_ResolveStandIn( netID, pLegacy ) : pLegacy;
 }
 
 // The commands whose actor may be a mirror, every other
@@ -3343,9 +3344,9 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 {
 	if ( ghost_CommandAcceptsGhost( commandName ))
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
-	else if ( ghost_ScriptCommand( commandName ))
+	else if ( ghost_StandInCommand( commandName ))
 	{
-		AActor *pFound = ghost_ResolveScript( netID, actor );
+		AActor *pFound = ghost_ResolveStandIn( netID, actor );
 		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
 	}
 }

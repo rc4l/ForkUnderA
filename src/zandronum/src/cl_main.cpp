@@ -10186,7 +10186,7 @@ static void client_EarthQuake( BYTESTREAM_s *pByteStream )
 
 	// Find the actor that represents the center of the quake based on the network
 	// ID sent. If we can't find the actor, then the quake has no center.
-	AActor *pCenter = CLIENT_FindThingByNetID( netID );
+	AActor *pCenter = zx::netsnapshot::ActorForNetID( netID ); // [Kaori-Chani] or its mirror
 	if ( pCenter == NULL )
 		return;
 

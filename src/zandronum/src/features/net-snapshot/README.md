@@ -460,7 +460,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MirrorForNetID`, for the seven commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `SpawnBlood`, `SpawnBloodSplatter`,
   `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
-  and `ACSSendString` (`ghost_ScriptCommand`), to a mirror that stands in for its actor. Of the 54
+  and `ACSSendString` and a monster's `WeaponRailgun` (`ghost_StandInCommand`), to a mirror that
+  stands in for its actor. `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54
   commands that resolve an actor by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still
   arrive at nolegacy 3 and must resolve an id whose actor the snapshot owns and `SpawnThing` never
   made. Sound, blood, conversation and scripts keep separate counters, so one window's figures
@@ -476,8 +477,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     0), and an ACS handle (`features/acs-handles`). Each mirror's id is kept beside `g_mirror`
     the other way (`g_mirrorIdOf`), so `NetIDOf` and `ActorBehindMirror` take one read. A
     mirror never enters `g_ActorNetIDList`, where every hand-written resolver would find it,
-    some to destroy or replace what holds the id. The `[snap] netid` line counts scripts' net
-    ids: to a mirror, legacy, and lost by the three causes.
+    some to destroy or replace what holds the id. The `[snap] netid` line counts the net ids a
+    standing mirror may answer, scripts', a monster's rail and a quake's centre: to a mirror,
+    legacy, and lost by the three causes. The bridge's `world.quakes` lists a quake on a mirror
+    under its snapshot id (`NetIDOf`).
   - Senders now suppressed at level 3, of those this section once listed: `SetThingFrame` and
     `SetThingFrameNF` (the record's `qstate` and `qtics` decide the frame), and the five
     properties no record field carries yet -- `SetThingSize`, `SetThingScale`,
@@ -487,10 +490,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `ThingActivate` and `ThingDeactivate` on the actor (activation moves the server's actor, and
     the record carries the state and position that follow). `DamagePlayer`,
     `DamagePlayerWithType`, `KillPlayer` and `SetPlayerCamera` pass `allowNull`, so only the
-    attacker or camera is lost, not the command; Phase 6 step 3's sweep decides each. A monster's
-    `WeaponRailgun` names the monster, which is lost for now (`netraildecal`); `SecretFound` and
-    `SetWeaponAmmoGive` name a player or an inventory item, and a player id is excluded from
-    mirroring.
+    attacker or camera is lost, not the command; Phase 6 step 3's sweep decides each.
+    `SecretFound` and `SetWeaponAmmoGive` name a player or an inventory item, and a player id
+    is excluded from mirroring.
 - `po_man.cpp`, `cl_main.cpp` and `sv_commands.cpp`, the polyobject unit. `DPolyAction::Tick`
   becomes a wrapper -- `SnapCapture`, the class's `TickPoly`, then `SnapCapture` unless
   euthanized -- and each of the four classes' `Tick` is now `TickPoly`, which is the whole of
