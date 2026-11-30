@@ -289,6 +289,8 @@ async function launchChecked(opts, port) {
     width: opts.width, height: opts.height,
     extraArgs: playArgs(files, launchMode(opts), { offline: opts.offline }),
     cvars: playCvars(opts),
+    // [Doruk-Aksoy] Settings the engine must hold before video starts, seeded into its ini.
+    startCvars: opts.startCvars,
     engine: opts.engine,
   });
 
