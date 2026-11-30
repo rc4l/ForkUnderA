@@ -146,9 +146,9 @@ test("a parity shot keeps its crosshair and weapon off, then pins the caller's c
   // [Doruk-Aksoy] And framed alike: UZDoom drew its full status bar over a shorter view while ours drew the fullscreen HUD.
   assert.deepEqual(MATCHED_FRAMING, { screenblocks: 12, show_messages: 0 });
   // [Doruk-Aksoy] And filtered alike: our unfiltered floor against UZDoom's mode 6 read as 5% more light in lightparity.
-  assert.deepEqual(MATCHED_FILTERING, { ours: { r_texture_filter: 4, r_texture_filter_anisotropic: 16 }, uzdoom: { gl_texture_filter: 4, gl_texture_filter_anisotropic: 16 } });
-  assert.deepEqual(matchedCvars("ours"), { screenblocks: 12, show_messages: 0, r_lightmode: 8, r_fogmode: 2, r_texture_filter: 4, r_texture_filter_anisotropic: 16 });
-  assert.deepEqual(matchedCvars("uzdoom", { lighting: false }), { screenblocks: 12, show_messages: 0, gl_texture_filter: 4, gl_texture_filter_anisotropic: 16 });
+  assert.deepEqual(MATCHED_FILTERING, { ours: { r_texture_filter: 0, r_texture_filter_anisotropic: 1 }, uzdoom: { gl_texture_filter: 0, gl_texture_filter_anisotropic: 1 } });
+  assert.deepEqual(matchedCvars("ours"), { screenblocks: 12, show_messages: 0, r_lightmode: 8, r_fogmode: 2, r_texture_filter: 0, r_texture_filter_anisotropic: 1 });
+  assert.deepEqual(matchedCvars("uzdoom", { lighting: false }), { screenblocks: 12, show_messages: 0, gl_texture_filter: 0, gl_texture_filter_anisotropic: 1 });
   assert.throws(() => matchedCvars("gzdoom"), /no parity side gzdoom/);
   assert.deepEqual(uzdoomExtra(),["+crosshair", 0, "+r_drawplayersprites", 0]);
   assert.deepEqual(uzdoomExtra({ gl_lightmode: 1 }), ["+crosshair", 0, "+r_drawplayersprites", 0, "+gl_lightmode", 1]);

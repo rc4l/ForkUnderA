@@ -46,8 +46,8 @@ export const PARITY_SIZE = Object.freeze({ width: 1024, height: 640 });
 export const MATCHED_LIGHTING = Object.freeze({ ours: Object.freeze({ r_lightmode: 8, r_fogmode: 2 }), uzdoom: Object.freeze({ gl_lightmode: 1, gl_fogmode: 2 }) });
 // [Doruk-Aksoy] The screen both engines are framed the same on: no status bar or HUD (UZDoom's full status bar shortened its view against our fullscreen HUD) and no console messages over the picture.
 export const MATCHED_FRAMING = Object.freeze({ screenblocks: 12, show_messages: 0 });
-// [Doruk-Aksoy] The texture filtering both engines are pinned to, trilinear at anisotropy 16, which both draw alike; ours unfiltered against UZDoom's mode 6 read as 5% more light on grainy floors.
-export const MATCHED_FILTERING = Object.freeze({ ours: Object.freeze({ r_texture_filter: 4, r_texture_filter_anisotropic: 16 }), uzdoom: Object.freeze({ gl_texture_filter: 4, gl_texture_filter_anisotropic: 16 }) });
+// [Doruk-Aksoy] The texture filtering both engines are pinned to, ours by default (nearest, no mips), which UZDoom draws alike; its own default (mode 6, anisotropy 16) read as 5% less light on grainy floors.
+export const MATCHED_FILTERING = Object.freeze({ ours: Object.freeze({ r_texture_filter: 0, r_texture_filter_anisotropic: 1 }), uzdoom: Object.freeze({ gl_texture_filter: 0, gl_texture_filter_anisotropic: 1 }) });
 // [Doruk-Aksoy] Every setting one side (`ours` or `uzdoom`) is pinned to for a parity picture; a harness that sweeps light modes itself leaves `lighting` out.
 export function matchedCvars(side, { lighting = true } = {}) {
   if (!(side in MATCHED_FILTERING)) throw new Error(`no parity side ${side} (ours, uzdoom)`);
