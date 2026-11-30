@@ -19,6 +19,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../../../../../../tools/fuactl/src/udmf.mjs";
 
 const SCROLL_FLOOR = 223;         // actionspecials.h: Scroll_Floor (tag, bits, type, x, y)
@@ -208,6 +209,6 @@ m.opening(-256, -64, -256, 64, room, room, OPEN, OPEN,
 
 m.thing({ x: -360, y: 0, angle: 0, type: 1 });
 
-const out = path.join(path.dirname(new URL(import.meta.url).pathname.slice(1)), "scrollmap.wad");
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), "scrollmap.wad");
 fs.writeFileSync(out, wad(mapLumps("MAP34", m)));
 console.log(`wrote ${out}: room ${room}, scrolled ${scrolled}, control ${control}`);

@@ -58,7 +58,8 @@
 //	DEFINES
 
 #define	GUI_SERVER_CONSOLE
-#define	SERVERCONSOLE_TEXTLENGTH	4096
+// [Kaori-Chani] What the server console's log box holds, in characters; a trim takes it to 3/4.
+#define	SERVERCONSOLE_TEXTLENGTH	( 256 * 1024 )
 
 #define	MAX_SKULLTAG_SERVER_INSTANCES	128
 

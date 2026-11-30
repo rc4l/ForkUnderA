@@ -166,6 +166,16 @@ export function browserOptions({ tint, replay, replayAvailable, updates }) {
   return '';
 }
 
+// [Kaori-Chani] Why the snapshot selftest failed in the page, or '': no verdict, or its FAIL
+// line with the decode hash lines before it.
+export function selftestPassed(said) {
+  if (!/fua_snap_selftest: (PASS|FAIL)/.test(said)) return 'the selftest printed no verdict';
+  if (/fua_snap_selftest: PASS/.test(said)) return '';
+  const named = said.split('\n')
+    .filter((l) => /selftest: decode hash|fua_snap_selftest: FAIL/.test(l));
+  return named.map((l) => l.trim()).join('; ');
+}
+
 export function storedQuietly({ stored, said }) {
   if (stored !== true) return 'the store failed';
   return /Config saved/.test(said) ? 'the console printed "Config saved."' : '';
@@ -262,6 +272,22 @@ export const CHECKS = [
     until: DOWNLOADED,
     download: true,
     expectShot: blankGame,
+  },
+  // [Kaori-Chani] Mid-game, as a player runs it: the game's hooks are in by then, which a selftest
+  // at startup never meets, so a run that stopped holding them aside fails here.
+  {
+    name: 'the snapshot selftest passes mid-game with the pinned decode hash',
+    evaluate: inPage(`${pause(3000)}
+      const log = document.getElementById('console'), before = log.textContent.length;
+      Module.fuaCommand('fua_snap_selftest');
+      let said = '';
+      for (let i = 0; i < 50 && !/fua_snap_selftest: (PASS|FAIL)/.test(said); i++) {
+        ${pause(200)}
+        said = log.textContent.slice(before);
+      }
+      return said;`),
+    until: EVAL,
+    expect: selftestPassed,
   },
   // [rc4l] Firefox reconfigures its WebGPU context at every size the canvas takes, and refuses a zero one.
   {

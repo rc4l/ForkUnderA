@@ -70,3 +70,12 @@ jobs:
           name: ForkUnderA-web
           path: dist-web/
           retention-days: 7
+
+      # [Kaori-Chani] The snapshot selftest in the page, mid-game, in the runner's Google Chrome on
+      # SwiftShader; after the upload, so a failing build's page can still be fetched and tried.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Snapshot selftest, in the page
+        run: node tools/web/check.mjs dist-web --software --only "the snapshot selftest"

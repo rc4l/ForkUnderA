@@ -74,12 +74,15 @@ unsigned int zx::netsnapshot::AckResets( bool reset )
 	return n;
 }
 
-// One presence dump when due: the newest frame applied, this player and the
-// ids it holds.
-static void client_PresenceLog( unsigned int nowMS )
+// One presence dump when due, on the raw counter as the server's is: the newest frame applied,
+// this player and the ids it holds.
+static void client_PresenceLog( )
 {
-	static unsigned int s_dueMS = 0;
-	if (( fua_csnap_debug_presencelog <= 0 ) || ( static_cast<int>( nowMS - s_dueMS ) < 0 ))
+	static tictime_raw_t s_dueRaw = 0;
+	if ( fua_csnap_debug_presencelog <= 0 )
+		return;
+	const tictime_raw_t nowRaw = TIC_GetRawCounter( );
+	if ( nowRaw < s_dueRaw )
 		return;
 
 	const unsigned int* ids = NULL;
@@ -87,7 +90,8 @@ static void client_PresenceLog( unsigned int nowMS )
 	int frame = 0;
 	if ( PresentIds( ids, count, frame ) == false )
 		return;
-	s_dueMS = nowMS + static_cast<unsigned int>( fua_csnap_debug_presencelog ) * 1000u;
+	s_dueRaw = nowRaw
+		+ static_cast<tictime_raw_t>( fua_csnap_debug_presencelog ) * tictime_rawFrequency;
 
 	char name[40];
 	mysnprintf( name, sizeof( name ), "snappresence-cl%d.txt", consoleplayer );
@@ -242,14 +246,14 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	MoverBeginDatagram( resetCount );
 	const unsigned int errors = ApplyDelta(&s_payload[0], static_cast<unsigned int>(size),
 	frame, gameTic, arrivalMS, err, sizeof(err), &stats);
-	MoverEndDatagram( );
+	MoverEndDatagram( frame );
 
 	// Recorded with the buffer and arrival time the decoder was given.
 	if ( RecorderActive( ))
 		RecorderDelta( &s_payload[0], static_cast< unsigned int>(size), frame, gameTic, arrivalMS );
 
 	g_applyDeltaRaw += static_cast<unsigned long long>( TIC_GetRawCounter( ) - _ad0 );
-	client_PresenceLog( arrivalMS );
+	client_PresenceLog( );
 
 	// The client's own copies of what just entered are hidden on the packet
 	// clock, so a low frame rate cannot slow it.

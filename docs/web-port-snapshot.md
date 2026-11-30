@@ -63,11 +63,12 @@ relative to `src/zandronum/src/` unless noted. Written 2026-11-22, when the snap
 ## 5. The decode check on wasm
 
 - `fua_snap_selftest`'s decode check hashes one fixed decode and compares it with
-  `SNAP_DECODE_HASH`, pinned on Linux, macOS and Windows. Web isn't pinned yet. wasm32 is the only
-  32-bit target, so it's the one platform that could differ in ways the others can't show.
-- The check needs no network, so it runs in the offline build too. Add `+fua_snap_selftest` to the
-  browser smoke test (`web-port-design.md`, 13d) and require `fua_snap_selftest: PASS` in its
-  output; with the constant pinned, a PASS means the hash matched.
+  `SNAP_DECODE_HASH`, pinned on Linux, macOS, Windows and the browser build alike.
+- The check needs no network, so it runs in the offline build too. `tools/web/check.mjs` runs it in
+  the page mid-game and requires `fua_snap_selftest: PASS`, and the web job in CI runs that check
+  in Google Chrome on SwiftShader (`--software`); with the constant pinned, a PASS means the hash
+  matched. Mid-game is deliberate: a run at startup can't see the game's hooks, which a selftest
+  that stopped holding them aside would decode through.
 
 ## 6. Smaller points
 

@@ -37,6 +37,11 @@ FetchContent_Declare(
 # Not caught locally because an already-configured build-tests/ reuses its cached GoogleTest; only a
 # clean configure trips it, which is what CI does every run.
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+# [Kaori-Chani] From MSVC 17.10 std::mutex is built constexpr, which an older msvcp140d.dll faults
+# on locking, as GoogleTest does to record a skip or a failure, so this keeps the old constructor.
+if(MSVC)
+  add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
+endif()
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()

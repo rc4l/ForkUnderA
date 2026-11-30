@@ -2749,8 +2749,8 @@ void zx::netsnapshot::ClockDescribe(const SnapClockStats& ck, char* pszOut, size
 #define SNAP_DECODE_ORIGIN_Y	(-8000000)
 #define SNAP_DECODE_ORIGIN_Z	40000
 
-// The hash the three native platforms agreed on: Linux's dedicated server, macOS on arm64 and
-// Windows. Web is unmeasured, having no online play yet (docs/web-port-snapshot.md).
+// The hash the platforms agree on: Linux's dedicated server, macOS on arm64, Windows and the
+// browser build (docs/web-port-snapshot.md).
 #define SNAP_DECODE_HASH	0xe56e24e793833a3eull
 
 namespace {
@@ -2776,7 +2776,7 @@ void dc_FoldRaw(QWORD& h, fixed_t v)
 
 // Every present ghost, in id order, by the fields a record decides: the arrival stamps are
 // wall-clock and left out, as is spriteframe, which never crosses the wire.
-static QWORD snap_DecodePoseHash()
+static QWORD snap_DecodePoseHash( bool bDump )
 {
 	QWORD h = 14695981039346656037ull;
 	unsigned int count = 0;
@@ -2817,12 +2817,67 @@ static QWORD snap_DecodePoseHash()
 		dc_FoldRaw(h, g.velX);
 		dc_FoldRaw(h, g.velY);
 		dc_FoldRaw(h, g.velZ);
+		// Each value as folded, the positions as their raw 64 bits, to set beside another build's.
+		if ( bDump )
+		{
+			const fixed_t* pv[9] = { &g.x, &g.y, &g.z, &g.posX, &g.posY, &g.posZ,
+				&g.velX, &g.velY, &g.velZ };
+			FString raws;
+			for ( int k = 0; k < 9; ++k )
+				raws.AppendFormat( " %016llx", (unsigned long long)pv[k]->Raw( ));
+			Printf( "fua_snap_selftest: decode ghost %u: class %u qstate %u prevTic %d"
+				" nextTic %d posTic %d effects %u misc %u |"
+				" x y z posX posY posZ velX velY velZ%s\n",
+				want, g.classId, g.qstate, g.prevTic, g.nextTic, g.posTic, g.effects, g.misc,
+				raws.GetChars( ));
+		}
 	}
+	if ( bDump )
+		Printf( "fua_snap_selftest: decode ghosts %u\n", count );
 	return h;
 }
 
-unsigned int zx::netsnapshot::RunSelfTests()
+// The game's hooks and view point, at their startup values for a whole run and restored after:
+// GhostFrame sets them on its first fill, and the pins were taken without them.
+struct SelfTestStartup
 {
+	const ClentAnimatesFn animates;
+	const ClentLawGravityFn lawGravity;
+	const ClentPSpriteFn psprSink;
+	const ClentPropsFn propsSink;
+	const unsigned int localPlayerId;
+	const bool viewValid;
+	const fixed_t viewX, viewY;
+
+	SelfTestStartup( ) : animates( g_animates ), lawGravity( g_lawGravity ), psprSink( g_psprSink ),
+		propsSink( g_propsSink ), localPlayerId( g_localPlayerId ), viewValid( g_viewValid ),
+		viewX( g_viewX ), viewY( g_viewY )
+	{
+		g_animates = NULL;
+		g_lawGravity = NULL;
+		g_psprSink = NULL;
+		g_propsSink = NULL;
+		g_localPlayerId = 0;
+		g_viewValid = false;
+		g_viewX = g_viewY = 0;
+	}
+
+	~SelfTestStartup( )
+	{
+		g_animates = animates;
+		g_lawGravity = lawGravity;
+		g_psprSink = psprSink;
+		g_propsSink = propsSink;
+		g_localPlayerId = localPlayerId;
+		g_viewValid = viewValid;
+		g_viewX = viewX;
+		g_viewY = viewY;
+	}
+};
+
+unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
+{
+	const SelfTestStartup startup;
 	unsigned int failures = 0;
 	clent_Init();
 
@@ -2962,7 +3017,7 @@ unsigned int zx::netsnapshot::RunSelfTests()
 			if (ApplyDelta(payload, n, 201, 201, 2100, NULL, 0, NULL) != 0)
 				{ Printf("selftest: decode check: the update payload was rejected\n"); ++failures; }
 
-			const QWORD hash = snap_DecodePoseHash();
+			const QWORD hash = snap_DecodePoseHash( bDumpDecode );
 			// Printed on every run, pinned or not: this is the figure the four
 			// platforms are compared on.
 			Printf("fua_snap_selftest: decode hash %016llx\n", (unsigned long long)hash);
@@ -3248,9 +3303,6 @@ unsigned int zx::netsnapshot::RunSelfTests()
 		{
 			const int savedCap = fua_csnap_missile_extrap;
 			fua_csnap_missile_extrap = CLENT_MISSILE_EXTRAP_MAX_MS;
-			const ClentAnimatesFn savedAnimates = g_animates;
-			g_animates = NULL;		// no mirrors here to ask
-
 			ClientReset();
 			SetStreamVersion(ZSNAP_VERSION);
 			const unsigned int mid = MAXPLAYERS + 7;
@@ -3298,7 +3350,6 @@ unsigned int zx::netsnapshot::RunSelfTests()
 			if (!SampleGhost(mid, 1510, pose) || (pose.eventSeq != seqBefore))
 				{ Printf("selftest: duplicate event copy applied\n"); ++failures; }
 
-			g_animates = savedAnimates;
 			fua_csnap_missile_extrap = savedCap;
 		}
 
