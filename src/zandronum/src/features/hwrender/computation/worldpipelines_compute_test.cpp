@@ -65,6 +65,18 @@ TEST(WorldPipelines, OnlyDynamicSpritePipelinesArePrewarmed)
 	EXPECT_FALSE(ComputeDynamicUserPrewarm(kWpMasked));
 }
 
+// [Doruk-Aksoy] Only the alpha-blended and additive 2D twins are made ahead, in the scene's format only while the scene is 16-bit.
+TEST(WorldPipelines, Only2DAlphaAndAdditiveTwinsArePrewarmed)
+{
+	EXPECT_TRUE(ComputeUser2DPrewarm(0, 0, false));
+	EXPECT_FALSE(ComputeUser2DPrewarm(0, 1, false));
+	EXPECT_TRUE(ComputeUser2DPrewarm(0, 1, true));
+	EXPECT_TRUE(ComputeUser2DPrewarm(1, 0, false));
+	EXPECT_FALSE(ComputeUser2DPrewarm(2, 0, true));
+	EXPECT_FALSE(ComputeUser2DPrewarm(3, 0, true));
+	EXPECT_FALSE(ComputeUser2DPrewarm(0, 2, true));
+}
+
 TEST(WorldPipelines, ABatchIsMaskedAdditiveOrTranslucent)
 {
 	EXPECT_EQ(kWpMasked, ComputeBatchPipeline(0));

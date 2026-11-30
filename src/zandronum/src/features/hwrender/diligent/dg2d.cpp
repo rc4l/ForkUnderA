@@ -16,7 +16,12 @@
 #include "features/materials/materials.h"   // [Doruk-Aksoy] a quad's GLDEFS shader and its speed
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] the texture shaders' fua_Uniform values
 #include "features/hwshaders/computation/hwshader_compute.h"   // [Doruk-Aksoy] kTextureUniformSlots
+#include <cstddef>
+#include <deque>
+#include "stats.h"   // [Doruk-Aksoy] cycle_t, the 2D prewarm's clock
 #include <map>
+#include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] UserShaderCount
+#include "features/hwrender/computation/worldpipelines_compute.h"   // [Doruk-Aksoy] ComputeUser2DPrewarm
 #include "v_video.h"
 #include "tarray.h"
 #include "c_cvars.h"
@@ -55,6 +60,8 @@ static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pso2D[2][3];
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pso2DWrap[2];
 // [Doruk-Aksoy] Each GLDEFS shader's twin of a 2D pipeline (0 to 2 by blend, 3 the polygons'), started the first time a quad draws with it, empty for one that could not be made.
 static UserPipelineTable g_user2D[2];
+// [Doruk-Aksoy] The twins Queue2DUserPipelines queued, by slot, started a few at a time by Step2DPrewarm.
+static std::deque<std::pair<int, int>> g_user2DQueued[2];
 static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_vb2D;
 static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_cb2D;
 static unsigned int g_vb2DCapacity = 0;
@@ -330,8 +337,15 @@ static Diligent::IPipelineState *Plain2D(int mode, int slot)
 	return mode == 3 ? g_pso2DWrap[slot].RawPtr() : g_pso2D[slot][mode].RawPtr();
 }
 
-// [Doruk-Aksoy] 2D pipeline `mode` of format `slot` running GLDEFS shader `shader`'s own program, started the first time a quad asks and committed with the plain one's bindings; the plain one for -1, while it is made, and for a shader left out.
-static Diligent::IPipelineState *Pso2D(int mode, int shader, int slot)
+// [Doruk-Aksoy] A 2D twin of `slot` once ready: its constants bound and kept only if it takes the plain one's bindings.
+static bool Finish2D(int slot, const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso)
+{
+	if (pso) BindScreen2D(pso);
+	return KeepUserPipeline(key.second, Plain2D(key.first, slot), pso);
+}
+
+// [Doruk-Aksoy] 2D pipeline `mode` of format `slot` running GLDEFS shader `shader`'s own program, started the first time it is asked for and committed with the plain one's bindings, a quad waiting for it while it is made (`wait`) rather than drawing the plain one; the plain one for -1 and for a shader left out.
+static Diligent::IPipelineState *Pso2D(int mode, int shader, int slot, bool wait = true)
 {
 	Diligent::IPipelineState *plain = Plain2D(mode, slot);
 	if (plain == NULL || !UserShaderUsable(shader)) return plain;
@@ -344,14 +358,51 @@ static Diligent::IPipelineState *Pso2D(int mode, int shader, int slot)
 		if (vs && ps) Make2DPipeline(mode, vs, ps, name.GetChars(), made, slot, true);
 		return made;
 	};
-	// [Doruk-Aksoy] Once ready, its constants bound and kept only if it takes the plain one's bindings.
-	auto finish = [slot](const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso) {
-		if (pso) BindScreen2D(pso);
-		return KeepUserPipeline(key.second, Plain2D(key.first, slot), pso);
-	};
+	auto finish = [slot](const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso) { return Finish2D(slot, key, pso); };
 	Diligent::RefCntAutoPtr<Diligent::IPipelineState> *made =
-		ComputeUserPipeline(g_user2D[slot], std::make_pair(mode, shader), !AsyncPipelines(), start, UserPipelineStatus, finish, UserShaderVersion(shader));
+		ComputeUserPipeline(g_user2D[slot], std::make_pair(mode, shader), wait, start, UserPipelineStatus, finish, UserShaderVersion(shader));
 	return made != NULL ? made->RawPtr() : plain;
+}
+
+void Queue2DUserPipelines()
+{
+	if (!Ensure2DPipeline()) return;
+	cycle_t clock;
+	clock.Reset();
+	clock.Clock();
+	size_t before = 0, queued = 0;
+	for (int slot = 0; slot < 2; slot++) before += g_user2D[slot].made.size();
+	for (int slot = 0; slot < 2; slot++)
+	{
+		g_user2DQueued[slot].clear();
+		for (int shader = 0; shader < zx::hwshaders::UserShaderCount(); shader++)
+			for (int mode = 0; mode < 4; mode++)
+			{
+				if (!UserShaderUsable(shader) || !ComputeUser2DPrewarm(mode, slot, Scene16())) continue;
+				if (QueuePipelines()) g_user2DQueued[slot].emplace_back(mode, shader);
+				else Pso2D(mode, shader, slot, false);
+			}
+		// [Doruk-Aksoy] Those made now (no pool to start them on) are waited for here, at launch, rather than by a frame.
+		ComputeLandAllUserPipelines(g_user2D[slot], UserPipelineStatus,
+			[slot](const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso) { return Finish2D(slot, key, pso); });
+		queued += g_user2DQueued[slot].size();
+	}
+	clock.Unclock();
+	size_t after = 0;
+	for (int slot = 0; slot < 2; slot++) after += g_user2D[slot].made.size();
+	if (after > before || queued > 0)
+		Printf("vulkan: %d GLDEFS shader 2D pipelines made ahead in %.0f ms, %d queued\n", (int)(after - before), clock.TimeMS(), (int)queued);
+}
+
+void Step2DPrewarm()
+{
+	for (int slot = 0; slot < 2; slot++)
+	{
+		if (g_user2DQueued[slot].empty()) continue;
+		ComputeStepQueuedPipelines(g_user2D[slot], g_user2DQueued[slot], kUserPrewarmInFlight,
+			[slot](const std::pair<int, int> &key) { Pso2D(key.first, key.second, slot, false); }, UserPipelineStatus,
+			[slot](const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso) { return Finish2D(slot, key, pso); });
+	}
 }
 
 const char *Ps2DSource() { return k2DPS; }

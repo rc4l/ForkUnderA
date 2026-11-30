@@ -1031,7 +1031,6 @@ static UserPipelineTable g_userPSOs;
 static std::set<std::pair<int, int>> g_userWanted;
 // [Doruk-Aksoy] The sprite and model twins a level's set-up queued, started a few at a time by StepUserPrewarm so the device's pool holds no backlog a draw would wait behind.
 static std::deque<std::pair<int, int>> g_userQueued;
-static const int kUserPrewarmInFlight = 4;
 
 // [Doruk-Aksoy] The level's buffers as they are now, by LevelBuffer, null for one not made yet.
 static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::kLevelBuffers])
@@ -1442,11 +1441,12 @@ void PrewarmUserPipelines()
 
 void StepUserPrewarm()
 {
-	if (g_userQueued.empty()) return;
 	// [Doruk-Aksoy] Made on the pool while frames go on, so none is one a frame waited on.
 	NoteMadeAhead(true);
-	ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight,
-		[](const std::pair<int, int> &key) { UserScenePSO(key.first, key.second, false); }, UserPipelineStatus, FinishUserScenePSO);
+	if (!g_userQueued.empty())
+		ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight,
+			[](const std::pair<int, int> &key) { UserScenePSO(key.first, key.second, false); }, UserPipelineStatus, FinishUserScenePSO);
+	Step2DPrewarm();
 	NoteMadeAhead(false);
 }
 
@@ -1508,6 +1508,8 @@ void PrecompileUserShaders()
 	}
 	clock.Unclock();
 	Printf("%s", zx::hwshaders::ComputePrecompileNote(count, programs, leftOut, clock.TimeMS()).c_str());
+	// [Doruk-Aksoy] Their 2D pipelines then, so a HUD graphic's first frame draws shaded.
+	Queue2DUserPipelines();
 }
 
 // [Doruk-Aksoy] The level-sized buffers the pipelines' shaders read from each binding, made where missing or outgrown; `replaced` says one was made.

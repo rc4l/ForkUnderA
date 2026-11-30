@@ -147,6 +147,8 @@ export function printString(i) {
 
 // [Doruk-Aksoy] HUDMSG_ALPHA, the type flag that takes the message's alpha as its last optional argument.
 export const HUDMSG_ALPHA = 0x10000000;
+// [Doruk-Aksoy] HudMessage drawn added to the screen rather than blended over it.
+export const HUDMSG_ADDBLEND = 0x20000000;
 
 // [rc4l] The words of `HudMessage(s:strings[i]; type, id, color, x, y, holdTime)`, the last three in map units as 16.16 fixed point, and with `fade` a fade-out of that many seconds.
 // [Doruk-Aksoy] With `alpha`, drawn at that alpha (HUDMSG_ALPHA), after the fade when there is one.
