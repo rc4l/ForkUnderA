@@ -40,9 +40,10 @@ test("a binary without the counters fails rather than passing on nothing", () =>
 // [Doruk-Aksoy] The shaded steps spawn what the map's GLDEFS shades and judge it by the shader's green.
 test("the shaded steps name shaded actors and a weapon the pk3 declares", () => {
   const text = buildMadeInPlayPk3().toString("latin1");
-  for (const t of ["Sprite \"MEDIA0\"", "Texture \"BROWN1\"", "Sprite \"SHTGA0\""]) assert.ok(text.includes(`HardwareShader ${t}`), t);
+  for (const t of ["Sprite \"MEDIA0\"", "Texture \"BROWN1\"", "Sprite \"SHTGA0\"", "ZXHUDG"]) assert.ok(text.includes(`HardwareShader ${t}`), t);
+  assert.ok(text.includes("graphics/ZXHUDG.png"));
   const shaded = STEPS.filter((s) => s.shaded);
-  assert.equal(shaded.length, 3);
+  assert.equal(shaded.length, 4);
   for (const s of shaded) for (const cmd of s.commands.filter((x) => x.startsWith("summon "))) assert.ok(text.includes(`Actor ${cmd.slice(7)}\n`), cmd);
 });
 
