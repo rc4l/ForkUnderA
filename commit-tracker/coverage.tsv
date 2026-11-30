@@ -17461,7 +17461,7 @@ bcd6c6170e3821280f2099abf95298f6f3ab851b	2024-04-20T05:15:46Z	Reapply "Improveme
 06eee55671e86c67fcf52e22d93f50ea135e2fca	2024-04-20T05:15:47Z	Fix for Morph virtual	pending		/
 c03b27206208f7cd97973a3c7e887bb82083abee	2024-04-20T07:47:05Z	Fix some minor KEYCONV and VOC memory issues	pending		/
 f2d3275db55fe759665c9ed77941a1b4ff6df01c	2024-04-20T08:38:58Z	convert leftover file to UTF-8	pending		/
-111fd4834807dc55821be1444b0e62066b318d20	2024-04-20T21:53:08Z	- stretch billboarding sprites properly according to the level's aspect ratio	pending		/
+111fd4834807dc55821be1444b0e62066b318d20	2024-04-20T21:53:08Z	- stretch billboarding sprites properly according to the level's aspect ratio	ported	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; XY billboard tilt unstretched, both renderers and the tic stream shader	a3220a237
 8d0d130dc92980e726cf18033b35db7e4923e727	2024-04-20T23:14:29Z	New API for assigning unique network ids to objects	pending		/
 38f14ccd560142fcfe2d968ef5926a0c9812da64	2024-04-20T23:14:29Z	Tweaked net ID file management	pending		/
 d63d720d4cc574cfb5e33ee752a4b9c4a3bbc6a9	2024-04-21T06:59:39Z	- version g4.13pre	pending		/
@@ -17480,7 +17480,7 @@ a938e9c66ce38ab30234534a496c14252ec577d1	2024-04-21T16:30:19Z	moved the NetworkE
 d45a4f18d46f482847f8d54300c87d9dafd7cadc	2024-04-22T05:14:04Z	fix lifetime of skyinfo variable in HWWall::SkyPlane.	pending		/
 29e103363e960d6bc9af6bedf2c90153b808f541	2024-04-22T14:17:07Z	ZDRay specs fix	pending		/
 a3e61ce33ba454cdc0e41def2ef3fa969c6f5793	2024-04-22T21:26:36Z	- `-norun` now implies `-stdout` on Windows as it's useless without it	pending		/
-586e89954a6d706efd184adb04079b998de12535	2024-04-24T00:31:05Z	- fixed: rollsprites now 'unstretch' properly in regular y-billboarding	pending		/
+586e89954a6d706efd184adb04079b998de12535	2024-04-24T00:31:05Z	- fixed: rollsprites now 'unstretch' properly in regular y-billboarding	ported	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; roll unstretched in Y billboarding	a3220a237
 83d751af72b51223ccee97c32fda3b363ccbcd10	2024-04-24T10:56:49Z	- demote SDL_Wait errors to console printouts	pending		/
 eba90361646fba61a0f0b809df3e58c77ff5d97c	2024-04-24T11:17:09Z	- shorten sdl_waitevent error message	pending		/
 d9f03863bfd80157c9d67c0c4b05d4d7e98cd90c	2024-04-25T06:37:51Z	- make gcc14 happy	pending		/
@@ -17511,9 +17511,9 @@ f2d582f680b72eb50480e7c704f90b9bd38c7529	2024-05-01T07:50:19Z	fixed: The savegam
 3a5838c8f5a24bbe198faa41574736694848992e	2024-05-01T10:20:06Z	don't abort when parsing the Steam config fails.	pending		/
 370bec6c559ec3b3be2552ae4cf829750599f915	2024-05-01T15:57:11Z	fixed GL nodes loader for maps loaded from mounted folders.	pending		/
 a6e1114d3cea82cf9aeaa74f36eea7f94a544e67	2024-05-02T05:46:34Z	add mbf21 and mbf21 (strict) compatibility presets	pending		/
-4bf2fb0ef89582f54d87613253b48440b7e86b37	2024-05-03T06:04:29Z	- make particles square	pending		/
+4bf2fb0ef89582f54d87613253b48440b7e86b37	2024-05-03T06:04:29Z	- make particles square	pending	waits for a particle pass: our particles keep Zandronum's size/4, and UZDoom's squaring stretches map y only, so a particle's width turns with the view	/
 bcad040fd341e78f1f32c83d0ad8b0143dd4aa51	2024-05-03T14:14:29Z	- always show iwad picker, offer option for forks to hide picker by default. this commit was intentionally done in a way to cause merge conflicts so as to force fork maintainers to pay attention to the new option in version.h	pending		/
-7ef6fa97a776c0285334cd16daa9186524a92cb0	2024-05-03T18:32:53Z	- make roll and flat sprites square	pending		/
+7ef6fa97a776c0285334cd16daa9186524a92cb0	2024-05-03T18:32:53Z	- make roll and flat sprites square	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; roll sprites squared; flat sprites are not drawn here and VisualThinkers do not exist	a3220a237
 35f5e0498eda6871f30386d977953fe5d2e25abd	2024-05-03T18:45:41Z	- fix always show iwad box - don't show if queryiwad is false, or if -iwad parameter is used	pending		/
 75c9b584ee89ea2c4dc35b7ae43404be1271121e	2024-05-04T07:17:16Z	Revert "- hide the additional parameters for now, this needs to be added in later"	pending		/
 c3ac4c9c38b1208e724fee1a0d4b2f794c11c535	2024-05-04T07:17:16Z	Handle Extra Args	pending		/
@@ -17523,7 +17523,7 @@ da4752d7ec74534c4de3618894447f9fbcd58d06	2024-05-11T10:37:37Z	Fixed unmorphed Ac
 6d8bee9316223dee577239975168a7308afc454c	2024-05-16T06:12:39Z	don't show secret-flagged linedefs with special color on am_cheat 4 and above	pending		/
 1dedcee7391370f919b38ce2a5c95728ba1a9d4e	2024-05-18T11:48:20Z	Provide a diagnostic message for the two 32-bit related static_asserts	pending		/
 ffbbe0a4c6b155db91c0160ce47a63588b43a4ed	2024-05-20T19:08:13Z	partial fix for `FString::IsInt()`	pending		/
-cf8a04c457988b4cf01626802fe6e6490931b7a6	2024-05-21T07:09:47Z	- simplify squishing to square pixels for particles and rollsprites	pending		/
+cf8a04c457988b4cf01626802fe6e6490931b7a6	2024-05-21T07:09:47Z	- simplify squishing to square pixels for particles and rollsprites	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; 1/sqrt(ps) for roll sprites; the particle part waits with 4bf2fb0e, our particles keep Zandronum's size	a3220a237
 3bc54d3757dc866d1509f29dd4bc3e4614441d53	2024-05-22T20:25:18Z	Fix invisibility affect on enemies	pending		/
 d02f79d4be457667000756496742b16f57625648	2024-05-26T23:29:01Z	Added subclassing for use commands	pending		/
 4c191f4bf525cf8b0a36d5644266df57466bad5d	2024-05-26T23:29:14Z	Inventory item spawn fixes	pending		/
@@ -17587,7 +17587,7 @@ f5c86819abb67534fe80706b8ed2e5ed824ec8f8	2024-08-15T22:54:13Z	Added GOG path for
 f0ff2736203506b4a0c1502ddbf95ba1766d28ef	2024-08-23T05:14:28Z	Stop grabbing mouse when game window doesn't have the focus	pending		/
 b2976444c95455e11bfedbb08e94361034a35e74	2024-08-25T15:18:05Z	Smaller aspect ratio screens were getting clipped a bit too much. This is a brute-force if-else solution. Larger aspect ratios (wider screens) were always good.	pending		/
 76c8b6da5742562a8eece3037f90ab71de4b1d77	2024-08-25T15:18:52Z	fix A_PlaySound not working for DSDHACKED-defined sounds	pending		/
-5895f9b1b134445ad78949d544a96ab5828a12bf	2024-09-08T03:09:36Z	- implement +SQUAREPIXELS flag	pending		/
+5895f9b1b134445ad78949d544a96ab5828a12bf	2024-09-08T03:09:36Z	- implement +SQUAREPIXELS flag	ported	SQUAREPIXELS	a3220a237
 afcd38907c07848a0ab3b7e710d91bea833a5305	2024-09-08T20:10:33Z	add SpawnMultiCoopOnly mapinfo flag to spawn **only** coop spawns in single-player	pending		/
 aacc4d7278a62ad226a4aa3556df84ee42d59fc6	2024-09-10T14:58:36Z	PointToPseudoPitch() was being called even when viewpoint was not allowed out of bounds. And its sqrt was slow even when it was necessary (thanks dpjudas for the speedup code).	pending		/
 77519332e8ed232619417ebbf6eb01e4b58236f5	2024-09-11T11:18:07Z	- deactivate appimage for now, don't have enough interest looking into what's causing it to fail	pending		/
@@ -17610,7 +17610,7 @@ de87493c41394afb45b648d702b2422aa8df3cd0	2024-09-20T12:38:45Z	Fix incorrect bool
 8c10ac6f381cba2d5f56493beccaab923a4e737d	2024-09-25T03:38:43Z	Added GetDecalName()	pending		/
 326480cb3143dd80a25005e36348220f9a5f4486	2024-09-25T21:57:05Z	Fix typo	pending		/
 2c25cc1d9b380c5d03787165cfa62aace90b349d	2024-09-28T19:56:42Z	- well ... this was a lil redundant	pending		/
-85ae8f81941c668d0374be1af5f7c774d381e6f2	2024-09-29T14:05:43Z	- flat sprites are already square, no need to adjust them	pending		/
+85ae8f81941c668d0374be1af5f7c774d381e6f2	2024-09-29T14:05:43Z	- flat sprites are already square, no need to adjust them	ported	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; flat sprites not squared	a3220a237
 ca9ab7bd5b5e89ed2efff148a25382c3789e9d31	2024-09-29T20:04:00Z	- rename 'restart' ccmd to 'debug_restart' since it is in a broken state right now	pending		/
 89ce70fd0ba83a7aca214acb7c9c160505a8934c	2024-09-29T20:06:36Z	- implement `SPAC_Walking`, mostly useful for teleports or for line crossings that should not happen when the player is falling or flying - update UDMF spec entry	pending		/
 994078feaef07b57bdcc431b0dcb64dc4be3919e	2024-09-29T20:08:02Z	Added FloatBobFactor	pending		/
@@ -17671,7 +17671,7 @@ de64ffbf117e0c0e342398088a4bdb71adb7ca7a	2024-10-12T08:22:45Z	- define dither sh
 c60349405772f311f3b416ebb5430732e076d803	2024-10-14T07:47:41Z	Interpolate non-Burn screen wipes	pending		/
 9df656a9cf32c8ed746367ceb12ced255cf3b7a7	2024-10-14T07:47:53Z	Added LookForEnemiesEx() for returning all enemies in an area. (#2753)	pending		/
 3e33e31d1961f366229d5b4848fa29d2d797b8c3	2024-10-14T07:48:02Z	- simplify and deconstruct logic for applying sector damage - also fixes voodoo doll sector damage in TNT MAP30	pending		/
-fa467073ebea5702d97ed60abaa7e3fd7c3b51e5	2024-10-14T20:14:25Z	Added (SPF_)STRETCHPIXELS.	pending		/
+fa467073ebea5702d97ed60abaa7e3fd7c3b51e5	2024-10-14T20:14:25Z	Added (SPF_)STRETCHPIXELS.	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; RF2_STRETCHPIXELS; SPF_STRETCHPIXELS has no VisualThinkers here	a3220a237
 ee5442c06b200163811ad23287ac98330201ecf0	2024-10-14T21:31:18Z	- Actor.GetSpecies() is a non-destructive function	pending		/
 70eb4b974dfc7381d1b72e7c66acdd83f69f7359	2024-10-15T14:50:24Z	- enable console subsystem processing for Windows, enable runtime detection	pending		/
 9d725276ac979b93fe55b97de2dce1a86bc80bba	2024-10-16T03:39:32Z	Add manual config saving to CVar struct	pending		/
@@ -17712,7 +17712,7 @@ d9fa7c38946d18a9573ae5d1658d220e83db7cf3	2024-10-26T03:21:16Z	Re-move bounds che
 8b733323660d1fad4125fdcea031087498ef7cd7	2024-10-26T03:21:16Z	Proper static function use	pending		/
 2ba57b50680da2331975cedbe366d687eb16922a	2024-10-26T22:36:45Z	Reduce number of multiply ops per frame and increase x-axis clipper range for orthographic projection.	pending		/
 7b95977e2afdb0e8eff514d0406d609a2856b973	2024-10-27T01:59:33Z	Allow using `Self` as the class name in the default block to refer to the current class	pending		/
-9ca5bef4ea2dd0442a1db889ad7d9ed89280262d	2024-10-30T21:54:23Z	Fixed STRETCHPIXELS flag not being exposed.	pending		/
+9ca5bef4ea2dd0442a1db889ad7d9ed89280262d	2024-10-30T21:54:23Z	Fixed STRETCHPIXELS flag not being exposed.	ported	STRETCHPIXELS row	a3220a237
 f5ceaafbbc1eea3d5c85389d68ed8c6d50fba9d4	2024-10-31T17:52:34Z	Added net id functions for ACS	adapted	ACSF 215/216 as upstream, on Zandronum's NetID (features/acs-parity)	e42e4a7ee605ded1f0c33eb4034f615a75bcf49f
 de8d839885da1f792535a9a4ece9c20e9e18707b	2024-10-31T17:52:34Z	Moved Actor TID selector out of header	pending		/
 6fc256709c01fc7f08031b1ff14d86ccc24c1695	2024-11-01T07:46:02Z	fixed the particle replacement code.	pending		/

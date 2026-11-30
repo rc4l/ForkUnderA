@@ -14,7 +14,7 @@ namespace zx { namespace hwrender {
 // [rc4l] mat4 uMVP, then uCameraPos, uLightParams, uClipPlane, uScreen, uSkyColor, uFrame, uFixedColormap, uFixedRange, uOptions, uShadeEnv, uShadeEnv2 and uShadeFog, a vec4 each.
 enum { kSceneConstantFloats = 64 };
 
-// [rc4l] uFixedColormap (the start colour, the mode in w) and uFixedRange (the ramp, w 0) from a view's shade; only a ramp or a tint is ever a view's, so anything else reads as none.
+// [rc4l] uFixedColormap (the start colour, the mode in w) and uFixedRange (the ramp, w 0, which ComputeSceneConstants then fills with the sprites' pixel stretch) from a view's shade; only a ramp or a tint is ever a view's, so anything else reads as none.
 void ComputeFixedColormapConstants(const zx::viewsetup::FixedColormapShade &shade, float out[8]);
 
 // [rc4l] What a pass knows about its frame; everything else in the block follows from these.
@@ -35,6 +35,7 @@ struct SceneConstantInputs
 	bool playerPass;                  // [rc4l] the player's own pass, the main view outside any line mirror, the only one whose walk the holes and walk bits are
 	int skyHoles;                     // [rc4l] the player's sky holes this frame, which uFrame.z carries to the player's pass alone
 	float spriteFrac = 0.f, spritePerpX = 0.f, spritePerpY = 0.f, spritePitch = 0.f;   // [Doruk-Aksoy] the actor fraction and the view's perpendicular a moving sprite takes; uOptions.z, uShadeFog.zw
+	float spriteStretch = 1.f;        // [Doruk-Aksoy] the map's pixel stretch, which an XY billboard's tilt undoes; uFixedRange.w, which the ramp leaves unused
 	float spriteAlphaCut;             // [rc4l] the texel alpha at or below which an alpha-tested sprite is dropped, GL's uAlphaThreshold for r_mask_sprite_threshold; uFrame.w
 	zx::viewsetup::FixedColormapShade fixedColormap;   // [rc4l] what the view's fixed colormap does to every texel, uFixedColormap and uFixedRange
 	bool lightsCheckSide;             // [rc4l] r_lights_checkside: a light behind a surface's plane does not reach it; uOptions.x

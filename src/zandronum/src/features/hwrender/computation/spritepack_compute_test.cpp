@@ -156,7 +156,7 @@ TEST(SpriteMotionCorners, AtTheTicsEndFromTheTicsViewTheyStandAsStored)
 {
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
-	ComputeSpriteMotionCorners(in, Moving(false), 1.f, 1.f, 0.f, 30.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), 1.f, 1.f, 0.f, 30.f, 1.f, out);
 	for (int k = 0; k < 4; k++)
 	{
 		EXPECT_FLOAT_EQ(in[k].x, out[k].x);
@@ -171,14 +171,14 @@ TEST(SpriteMotionCorners, AtTheTicsStartTheWholeMoveIsTakenBack)
 {
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
-	ComputeSpriteMotionCorners(in, Moving(false), 0.f, 1.f, 0.f, 0.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), 0.f, 1.f, 0.f, 0.f, 1.f, out);
 	EXPECT_FLOAT_EQ(76.f, out[0].x);
 	EXPECT_FLOAT_EQ(52.f, out[0].y);
 	EXPECT_FLOAT_EQ(216.f, out[0].z);
 	EXPECT_FLOAT_EQ(108.f, out[3].x);
 	EXPECT_FLOAT_EQ(-4.f, out[3].y);
 	// [Doruk-Aksoy] Half way, half of it.
-	ComputeSpriteMotionCorners(in, Moving(false), 0.5f, 1.f, 0.f, 0.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), 0.5f, 1.f, 0.f, 0.f, 1.f, out);
 	EXPECT_FLOAT_EQ(80.f, out[0].x);
 	EXPECT_FLOAT_EQ(208.f, out[0].z);
 }
@@ -188,7 +188,7 @@ TEST(SpriteMotionCorners, AViewTurnedAQuarterTurnsTheQuadAboutItsCentre)
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
 	// [Doruk-Aksoy] The view now looks down -x, so the perpendicular is +y on the map (scene z).
-	ComputeSpriteMotionCorners(in, Moving(false), 1.f, 0.f, 1.f, 0.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), 1.f, 0.f, 1.f, 0.f, 1.f, out);
 	EXPECT_FLOAT_EQ(100.f, out[0].x);
 	EXPECT_FLOAT_EQ(184.f, out[0].z);
 	EXPECT_FLOAT_EQ(100.f, out[1].x);
@@ -201,15 +201,20 @@ TEST(SpriteMotionCorners, AnXYBillboardLeansBackByThePitchAboutItsMiddle)
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
 	// [Doruk-Aksoy] Level, nothing turns.
-	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 0.f, out);
+	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 0.f, 1.f, out);
 	for (int k = 0; k < 4; k++) { EXPECT_NEAR(in[k].x, out[k].x, 1e-4f); EXPECT_NEAR(in[k].y, out[k].y, 1e-4f); EXPECT_NEAR(in[k].z, out[k].z, 1e-4f); }
 	// [Doruk-Aksoy] Pitched 90 degrees the quad lies flat: its top edge swings onto the map about the middle (100, 28, 200), keeping its x.
-	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 90.f, out);
+	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 90.f, 1.f, out);
 	EXPECT_NEAR(84.f, out[0].x, 1e-4f);
 	EXPECT_NEAR(28.f, out[0].y, 1e-4f);
 	EXPECT_NEAR(172.f, out[0].z, 1e-4f);
 	EXPECT_NEAR(28.f, out[2].y, 1e-4f);
 	EXPECT_NEAR(228.f, out[2].z, 1e-4f);
+	// [Doruk-Aksoy] uzdoom@111fd483: with the pixel stretch undone for the turn, the 28 units above the middle lie 28 * 1.2 across.
+	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 90.f, 1.2f, out);
+	EXPECT_NEAR(28.f, out[0].y, 1e-4f);
+	EXPECT_NEAR(200.f - 28.f * 1.2f, out[0].z, 1e-4f);
+	EXPECT_NEAR(200.f + 28.f * 1.2f, out[2].z, 1e-4f);
 }
 
 TEST(SpriteMotionCorners, TheCosineFormMatchesThePitchForm)
@@ -217,8 +222,8 @@ TEST(SpriteMotionCorners, TheCosineFormMatchesThePitchForm)
 	SpriteCorner in[4], a[4], b[4];
 	TicQuad(in);
 	const float pitch = 23.5f, ang = -pitch * 3.14159265358979323846f / 180.f;
-	ComputeSpriteMotionCorners(in, Moving(true), 0.25f, 0.6f, 0.8f, pitch, a);
-	ComputeSpriteMotionCornersCS(in, Moving(true), 0.25f, 0.6f, 0.8f, std::cos(ang), std::sin(ang), b);
+	ComputeSpriteMotionCorners(in, Moving(true), 0.25f, 0.6f, 0.8f, pitch, 1.2f, a);
+	ComputeSpriteMotionCornersCS(in, Moving(true), 0.25f, 0.6f, 0.8f, std::cos(ang), std::sin(ang), 1.2f, b);
 	for (int k = 0; k < 4; k++) { EXPECT_EQ(a[k].x, b[k].x); EXPECT_EQ(a[k].y, b[k].y); EXPECT_EQ(a[k].z, b[k].z); }
 }
 

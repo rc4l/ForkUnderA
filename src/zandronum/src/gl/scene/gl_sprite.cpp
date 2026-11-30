@@ -72,6 +72,7 @@ const zx::viewsetup::SpriteViewProvider &gl_SpriteView();   // [rc4l] gl/scene/g
 #include "features/sprite-roll/computation/spriteroll_compute.h"	// [rc4l]
 #include "features/sprites/computation/spriteframe_compute.h"	// [Doruk-Aksoy] ComputeSpriteVFlip, ComputeMirrorHidesSprite
 #include "features/sprites/computation/spritestyle_compute.h"	// [rc4l] kHw*, which hw_styleflags must match
+#include "features/sprites/computation/spritequad_compute.h"	// [Doruk-Aksoy] ComputeSpriteSquarePixels
 #include "features/damage-tint/damagetint.h"	// [rc4l] damaging-floor sprite glow
 #include "features/gamecopy/tintsubject.h"	// [rc4l] TintSubjectOf
 
@@ -270,7 +271,11 @@ void GLSprite::Draw(int pass)
 			// [Doruk-Aksoy] uzdoom@cc8d84cd: a roll turns about the actor's origin, the XY tilt with it, unless +ROLLCENTER keeps it about the middle.
 			const bool useOffsets = drawRollSpriteActor && !(actor->renderflags & RF_ROLLCENTER);
 			const float xx = -xcenter + x, yy = -zcenter + z, zz = -ycenter + y;
+			// [Doruk-Aksoy] uzdoom@111fd483, 586e8995: the turns with the map's pixel stretch undone, an XY billboard's outside the origin's offset and a roll's alone inside it.
+			const float unstretch = (float)(1.0 / glset.pixelstretch);
+			if (drawWithXYBillboard) mat.Scale(1.f, unstretch, 1.f);
 			if (useOffsets) mat.Translate(xx, yy, zz);
+			if (!drawWithXYBillboard) mat.Scale(1.f, unstretch, 1.f);
 			if (drawWithXYBillboard)
 			{
 				mat.Rotate(-sin(angleRad), 0, cos(angleRad), -viewPitch);
@@ -282,7 +287,9 @@ void GLSprite::Draw(int pass)
 						// [rc4l] strong fixed_t -> the unit takes the raw 16.16 bits.
 						( C_ShouldForceInterpolation() ? FRACUNIT : r_TicFrac ).Raw() ));
 			}
+			if (!drawWithXYBillboard) mat.Scale(1.f, glset.pixelstretch, 1.f);
 			if (useOffsets) mat.Translate(-xx, -yy, -zz);
+			if (drawWithXYBillboard) mat.Scale(1.f, glset.pixelstretch, 1.f);
 			mat.Translate(-xcenter, -zcenter, -ycenter);
 			v1 = mat * Vector(x1, z1, y1);
 			v2 = mat * Vector(x2, z1, y2);
@@ -725,6 +732,11 @@ void GLSprite::Process(AActor* thing,sector_t * sector, bool footprint)
 
 		zx::sprites::ComputeSpriteVFlip((thing->renderflags & RF_YFLIP) != 0, vt, vb);
 		r.Scale(FIXED2FLOAT(spritescaleX),FIXED2FLOAT(spritescaleY));
+		// [Doruk-Aksoy] uzdoom@7ef6fa97, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, with the map's pixel stretch undone.
+		float squareX, squareY;
+		if (zx::sprites::ComputeSpriteSquarePixels((thing->renderflags & RF_ROLLSPRITE) != 0, (thing->renderflags2 & RF2_SQUAREPIXELS) != 0,
+			(thing->renderflags2 & RF2_STRETCHPIXELS) != 0, glset.pixelstretch, squareX, squareY))
+			r.Scale(squareX, squareY);
 
 		float rightfac=-r.left;
 		float leftfac=rightfac-r.width;
