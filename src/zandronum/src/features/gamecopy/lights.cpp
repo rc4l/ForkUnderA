@@ -4,7 +4,8 @@
 #include "features/gamecopy/lights.h"
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/gamecopy/computation/lightlists_compute.h"   // [Doruk-Aksoy] the subsector runs made from the lit subsectors
-#include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] ComputeLightLinksStale, ComputeSortedTouches
+#include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] ComputeLightLinksStale
+#include "features/dynlights/computation/linkids_compute.h"   // [Doruk-Aksoy] a light's links as ids
 #include "features/dynlights/dynlight.h"
 #include "features/dynlights/computation/spotlight_compute.h"   // [Doruk-Aksoy] a spot's direction for the renderer
 #include "features/dynlights/computation/lightintensity_compute.h"   // [Doruk-Aksoy] a carrier's +LIGHTMULTALPHA
@@ -80,28 +81,19 @@ void ListSubsectorLights(std::vector<int> &first, std::vector<int> &count, std::
 	if (parts.size() > 1) ComputeShiftRuns(starts, chunk, first);
 }
 
-// [rc4l] The ids a light is linked to, as PieceStackId names surfaces.
-void CollectLinks(ADynamicLight *light, std::vector<unsigned> &out)
-{
-	out.clear();
-	for (FLightNode *n = light->touching_subsectors; n != NULL; n = n->nextTarget)
-		if (n->targSubsector != NULL) out.push_back((unsigned)(n->targSubsector - subsectors));
-	for (FLightNode *n = light->touching_sides; n != NULL; n = n->nextTarget)
-		if (n->targLine != NULL) out.push_back((unsigned)(numsubsectors + (n->targLine - sides)));
-	zx::hwrender::ComputeSortedTouches(out);
-}
-
-// [Doruk-Aksoy] A light's record, its links collected again only when it moved or another light took its place.
+// [Doruk-Aksoy] A light's record, its links collected again only when a relink changed them or another light took its place.
 void TakeLight(ADynamicLight *light, LightRecord &r)
 {
 	// [rc4l] A light's id is its actor's, given by the actor fill before this one.
-	const zx::hwrender::LightLinkKey kept = { r.id, r.x.Raw(), r.y.Raw(), r.z.Raw(), FIXED2FLOAT(r.linkRadius) };
-	const zx::hwrender::LightLinkKey now = { light->rcSerial, light->x.Raw(), light->y.Raw(), light->z.Raw(), FIXED2FLOAT(light->radius) };
-	if (kept.light == kNoId || zx::hwrender::ComputeLightLinksStale(kept, now)) CollectLinks(light, r.links);
+	const zx::hwrender::LightLinkKey kept = { r.id, r.linkGeneration };
+	const zx::hwrender::LightLinkKey now = { light->rcSerial, light->rcLinkGeneration };
+	// [Doruk-Aksoy] The ids as PieceStackId names surfaces, read from what the last relink linked.
+	if (kept.light == kNoId || zx::hwrender::ComputeLightLinksStale(kept, now))
+		zx::dynlights::ComputeLinkedIds(light->rcLinked, subsectors, unsigned(numsubsectors), sides, unsigned(numsides), r.links);
 	r.id = light->rcSerial;
+	r.linkGeneration = light->rcLinkGeneration;
 	r.target = light->target;
 	r.x = light->x; r.y = light->y; r.z = light->z;
-	r.linkRadius = light->radius;
 	r.radius = light->GetRadius();
 	r.red = light->GetRed(); r.green = light->GetGreen(); r.blue = light->GetBlue();
 	// [Doruk-Aksoy] What carries the light: an attached light's actor, or a map light itself, as UZDoom's target is.
