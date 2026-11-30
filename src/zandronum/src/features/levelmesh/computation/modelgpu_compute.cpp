@@ -3,7 +3,9 @@
 //
 // [Doruk-Aksoy] A model surface drawn from geometry resident on the GPU.
 #include "features/levelmesh/computation/modelgpu_compute.h"
+#include "features/models/computation/modelnormal_compute.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 
@@ -69,27 +71,73 @@ static float HeldF(const unsigned *words, unsigned n, unsigned i)
 	return f;
 }
 
-bool ComputeModelCorner(const unsigned *dynWords, unsigned ndyn, const unsigned *geoWords, unsigned ngeo, unsigned ref, unsigned vertexIndex, float out[5])
+// [Doruk-Aksoy] The geometry words a corner reads from both keyframes, its record's lerp and its matrix's first word, as ComputeModelCorner and the shader find them.
+struct CornerWords { unsigned a, b, matrixWord; float inter; };
+
+static bool CornerOf(const unsigned *dynWords, unsigned ndyn, const unsigned *geoWords, unsigned ngeo, unsigned ref, unsigned vertexIndex, CornerWords &out)
 {
 	if ((ref & 0xC0000000u) != kModelRefFlag) return false;
 	const unsigned r = ref & (kModelRefFlag - 1);
 	const unsigned i = vertexIndex - Held(dynWords, ndyn, r);
 	const unsigned idx = Held(dynWords, ndyn, r + 5);
 	const unsigned vi = (idx & kModelSequential) != 0 ? (idx & ~kModelSequential) + i : Held(geoWords, ngeo, idx + i);
-	const unsigned a = Held(dynWords, ndyn, r + 2) + vi * kModelVertexWords, b = Held(dynWords, ndyn, r + 3) + vi * kModelVertexWords;
-	const float inter = HeldF(dynWords, ndyn, r + 4);
+	out.a = Held(dynWords, ndyn, r + 2) + vi * kModelVertexWords;
+	out.b = Held(dynWords, ndyn, r + 3) + vi * kModelVertexWords;
+	out.inter = HeldF(dynWords, ndyn, r + 4);
+	out.matrixWord = Held(dynWords, ndyn, r + 6);
+	return true;
+}
+
+bool ComputeModelCorner(const unsigned *dynWords, unsigned ndyn, const unsigned *geoWords, unsigned ngeo, unsigned ref, unsigned vertexIndex, float out[5])
+{
+	CornerWords w;
+	if (!CornerOf(dynWords, ndyn, geoWords, ngeo, ref, vertexIndex, w)) return false;
+	const unsigned a = w.a, b = w.b;
+	const float inter = w.inter;
 	float p[3];
 	for (unsigned c = 0; c < 3; c++)
 	{
 		const float pa = HeldF(geoWords, ngeo, a + c);
 		p[c] = pa + (HeldF(geoWords, ngeo, b + c) - pa) * inter;
 	}
-	const unsigned mw = Held(dynWords, ndyn, r + 6);
+	const unsigned mw = w.matrixWord;
 	float m[16];
 	for (unsigned k = 0; k < 16; k++) m[k] = HeldF(dynWords, ndyn, mw + k);
 	for (unsigned c = 0; c < 3; c++) out[c] = m[c] * p[0] + m[4 + c] * p[1] + m[8 + c] * p[2] + m[12 + c];
 	out[3] = HeldF(geoWords, ngeo, a + 3);
 	out[4] = HeldF(geoWords, ngeo, a + 4);
+	return true;
+}
+
+bool ComputeModelCornerNormal(const unsigned *dynWords, unsigned ndyn, const unsigned *geoWords, unsigned ngeo, unsigned ref, unsigned vertexIndex, float out[3])
+{
+	CornerWords w;
+	if (!CornerOf(dynWords, ndyn, geoWords, ngeo, ref, vertexIndex, w)) return false;
+	out[0] = out[1] = out[2] = 0.f;
+	float na[3], nb[3], n[3];
+	zx::models::ComputeUnpackNormal(Held(geoWords, ngeo, w.a + 5), na);
+	zx::models::ComputeUnpackNormal(Held(geoWords, ngeo, w.b + 5), nb);
+	for (unsigned c = 0; c < 3; c++) n[c] = na[c] + (nb[c] - na[c]) * w.inter;
+	if (n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1e-12f) return true;
+	// [Doruk-Aksoy] The 3x3's columns a, b and c; the inverse transpose's are b x c, c x a and a x b over the determinant, of which only the sign survives the normalize, keeping a mirrored model's normals facing out.
+	float col[3][3];
+	for (unsigned k = 0; k < 3; k++)
+		for (unsigned r = 0; r < 3; r++) col[k][r] = HeldF(dynWords, ndyn, w.matrixWord + k * 4 + r);
+	float cross[3][3];
+	for (unsigned k = 0; k < 3; k++)
+	{
+		const float *p = col[(k + 1) % 3], *q = col[(k + 2) % 3];
+		cross[k][0] = p[1] * q[2] - p[2] * q[1];
+		cross[k][1] = p[2] * q[0] - p[0] * q[2];
+		cross[k][2] = p[0] * q[1] - p[1] * q[0];
+	}
+	const float det = col[0][0] * cross[0][0] + col[0][1] * cross[0][1] + col[0][2] * cross[0][2];
+	if (std::fabs(det) < 1e-12f) return true;
+	const float sign = det < 0.f ? -1.f : 1.f;
+	float t[3];
+	for (unsigned r = 0; r < 3; r++) t[r] = sign * (n[0] * cross[0][r] + n[1] * cross[1][r] + n[2] * cross[2][r]);
+	const float tl = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+	for (unsigned c = 0; c < 3; c++) out[c] = t[c] / tl;
 	return true;
 }
 

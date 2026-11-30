@@ -10,6 +10,9 @@
 
 namespace zx { namespace hwrender {
 
+// [Doruk-Aksoy] GL 4.3's least GL_MAX_SHADER_STORAGE_BLOCK_SIZE, 128 MB, which every context ComputeOpenGLUsable passes binds and Diligent gives no way to ask for more of.
+const unsigned long long kGLMinStorageBlockBytes = 1ull << 27;
+
 // [Doruk-Aksoy] Whether a GL context can run the backend: storage buffers (4.3) and a [0,1] depth range (glClipControl); else false with the reason.
 bool ComputeOpenGLUsable(int major, int minor, bool zeroToOneDepth, std::string &reason);
 

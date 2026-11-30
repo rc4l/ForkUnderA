@@ -8,6 +8,8 @@
 #include "features/gamecopy/lights.h"   // [rc4l] the light records and each subsector's light list
 #include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] ComputeDynLightColor
 #include "features/sprites/computation/spritelight_compute.h"   // [rc4l] ComputeSpriteLightTerm
+#include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeModelLightLink
+#include "features/levelmesh/staticmesh.h"   // [Doruk-Aksoy] MeshPiece
 
 #include "r_defs.h"
 #include "r_state.h"
@@ -58,6 +60,14 @@ void ActorLight(const zx::gamecopy::ActorRecord &self, float out[3])
 	// [Doruk-Aksoy] UZDoom's NODYNAMICLIGHTING leaves an actor, and a player's weapon, to the sector's light alone.
 	if (self.renderflags2 & RF2_NODYNAMICLIGHTING) return;
 	PointLight(self.x, self.y, self.z + (self.height >> 1), self.subsector, self.who, true, out);
+}
+
+void ModelPixelLight(const zx::gamecopy::ActorRecord &self, bool perPixel, MeshPiece &mp)
+{
+	mp.perPixelLight = perPixel;
+	mp.lightActor = zx::gamecopy::IndexOf(&self);
+	mp.lightLink = ComputeModelLightLink(ComputeActorRenderRadius(FIXED2FLOAT(self.radius), self.renderradius),
+		self.subsector != NULL ? int(self.subsector - subsectors) : -1);
 }
 
 void PointDynamicLight(fixed_t x, fixed_t y, fixed_t z, subsector_t *subsec, float out[3])

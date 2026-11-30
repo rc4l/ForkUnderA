@@ -112,6 +112,7 @@ never reads what that tic is changing.
   and light levels pointed at the copy's (`computation/memberindex_compute`), the colormaps their `GetColormap` gave
   kept beside them, and blended with their models' planes; `GetPlaneLight` and `HeightSecOf` read them.
 - `lights.cpp`: every dynamic light and each subsector's light list, its links kept until a relink changes them
+  (each record holds its carrier's record index, `targetRecord`, for the backend's per-pixel model lights),
   (`rcLinkGeneration`); the records are taken across `features/jobs`' pool, each lane writing only its own, as the
   actors are. The subsector lists walk only the subsectors the lights touch (`computation/lightlists_compute`), not
   every subsector. A light's links are read from `rcLinked`, what its last relink linked, by
@@ -138,7 +139,7 @@ Generated from the field tables and the `ZX_SEAM` declarations; do not edit by h
 
 Copied by `features/gamecopy/fields.h`:
 
-- actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
+- actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `renderradius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
 - actor, worked out by the fill: `who`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobTic`, `fillcolor`, `attackRadius`, `attackHeight`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`
 - decal: `LeftDistance`, `Z`, `ScaleX`, `ScaleY`, `Alpha`, `AlphaColor`, `Translation`, `PicNum`, `RenderFlags`, `RenderStyle`, `Sector`
 - flatdecal: `ContactX`, `ContactY`, `ContactZ`, `Normal`, `Travel`, `AnchorSector`, `AnchorPlane`, `AnchorOffset`

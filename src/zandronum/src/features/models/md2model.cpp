@@ -43,6 +43,7 @@
 #include "sc_man.h"
 #include "m_crc32.h"
 #include "features/models/computation/modelskin_compute.h"   // [Doruk-Aksoy] the skin a surface draws with
+#include "features/models/computation/modelnormal_compute.h"   // [Doruk-Aksoy] ComputeMd2Normal
 
 
 static float   avertexnormals[NUMVERTEXNORMALS][3] = {
@@ -512,8 +513,8 @@ void FMD2Model::LoadGeometry()
 		// Translate each vertex.
 		for(k = 0, pVtx = pfr->vertices; k < info.numVertices; k++, pVtx++)
 		{
-			memcpy(framev->normals[k].xyz,
-				avertexnormals[pVtx->lightNormalIndex], sizeof(float) * 3);
+			// [Doruk-Aksoy] On the positions' axes, where UZDoom copies them raw and swaps y and z against the positions (decided: corrected).
+			zx::models::ComputeMd2Normal(avertexnormals[pVtx->lightNormalIndex], framev->normals[k].xyz);
 
 			for(c = 0; c < 3; c++)
 			{
