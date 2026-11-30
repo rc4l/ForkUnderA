@@ -111,9 +111,12 @@ never reads what that tic is changing.
 - `xfloors.cpp`: each sector's 3D floors and light list copied into `extsector_t::rcXFloor`, their planes, textures
   and light levels pointed at the copy's (`computation/memberindex_compute`), the colormaps their `GetColormap` gave
   kept beside them, and blended with their models' planes; `GetPlaneLight` and `HeightSecOf` read them.
-- `lights.cpp`: every dynamic light and each subsector's light list, its links kept while it stands still; the
-  records are taken across `features/jobs`' pool, each lane writing only its own, as the actors are. The subsector
-  lists walk only the subsectors the lights touch (`computation/lightlists_compute`), not every subsector.
+- `lights.cpp`: every dynamic light and each subsector's light list, its links kept until a relink changes them
+  (`rcLinkGeneration`); the records are taken across `features/jobs`' pool, each lane writing only its own, as the
+  actors are. The subsector lists walk only the subsectors the lights touch (`computation/lightlists_compute`), not
+  every subsector. A light's links are read from `rcLinked`, what its last relink linked, by
+  `features/dynlights/computation/linkids_compute`, not by chasing its nodes; the lists still chase them, since
+  that walk is what brings the nodes into cache for the lists' own.
 - `particles.cpp`, `decals.cpp`: the particles with their subsector lists, and each side's wall decals.
 - `tintsubject.cpp`: features/damage-tint's game half, read into each actor record: the sector damage table and
   whether an actor's floor hurts it unprotected (`TintSubjectOf`).

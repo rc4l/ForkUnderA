@@ -122,6 +122,8 @@ public:
 	int rcPlace;	// [Doruk-Aksoy] features/gamecopy: its place in thinker order when the subsector light lists were last made
 	unsigned int rcPlaceStamp;	// [Doruk-Aksoy] which making of those lists rcPlace belongs to, so a light not listed in it is told apart
 	std::vector<const void *> rcLinked;	// [Doruk-Aksoy] what the last relink linked, in walk order, so one that would link the same is skipped
+	unsigned int rcLinkGeneration;	// [Doruk-Aksoy] bumped by every relink or unlink that changes its links, so the render copy collects them again only then
+	std::vector<FLightNode *> rcNodes;	// [Doruk-Aksoy] every node of the three lists, in walk order, which the next relink marks and sweeps without chasing the lists
 
 private:
 	float DistToSeg(seg_t *seg);
@@ -184,6 +186,13 @@ enum
 	// [Doruk-Aksoy] Where lights ticked before, which a save made then holds its map lights in.
 	STAT_DLIGHT_BEFORE=64
 };
+
+namespace zx { namespace dynlights {
+
+// [Doruk-Aksoy] Frees the light nodes relinks kept for reuse, once the level is gone and no light holds one.
+void FreeLightNodePool();
+
+} }
 
 // [AK] Override r_lights_size in the same way as r_fogmode.
 #define OVERRIDE_LIGHTS_SIZE_IF_NECESSARY \
