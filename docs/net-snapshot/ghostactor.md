@@ -251,6 +251,13 @@ Lookups:
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the
   bridge's `world.actors`, which lists them under that id: a mirror sits in `STAT_INFO`, below where a
   default `TThinkerIterator` starts.
+- `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
+  search adds after its thinker walk: ACS `ThingCount` with tid 0 (`CountStandingMirrors`, which
+  counts only living ones), `CheckProximity`, the class query, `fua_actormaterials`' listing, and
+  the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no other walk and
+  no thinker run visits them.
+- `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
+  which the mirror's class health can't say until mirror health is carried.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
   reserved id), or NULL when it holds none or the actor is no mirror. ACS handles use it so no handle
   names a mirror that has a legacy copy behind it.
@@ -417,16 +424,23 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Ten files call
-this header:
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Thirteen files
+call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
-  `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id.
+  `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
+  `StandingMirrorAt` in `state.actors` and `perf.counters`.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
   the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself.
 - `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
-  `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`.
+  `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`; `StandingMirrorAt` and
+  `MirrorIsDead` in `Proximity`, after its thinker walk.
+- `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
+  `StandingMirrorAt` in `FindActorsOfClass`.
+- `features/actormaterials/actormaterials.cpp`: `MirrorCount` and `StandingMirrorAt` in
+  `fua_actormaterials`' listing.
+- `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;

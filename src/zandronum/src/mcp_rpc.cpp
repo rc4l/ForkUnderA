@@ -749,6 +749,15 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				body += ActorJson( mo );
 				++n;
 			}
+			// [Kaori-Chani] A snapshot client's mirrors standing in for actors, never walked.
+			unsigned int snapId = 0;
+			for ( unsigned int k = 0; k < zx::netsnapshot::MirrorCount() && n < limit; ++k )
+			{
+				if ( ( mo = zx::netsnapshot::StandingMirrorAt( k, snapId ) ) == NULL ) continue;
+				if ( n ) body += ",";
+				body += ActorJson( mo );
+				++n;
+			}
 		}
 		body += "],\"count\":" + I( n ) + "}";
 		SendOk( id, body );
@@ -1090,6 +1099,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		{
 			TThinkerIterator<AActor> it;
 			while ( it.Next() != NULL ) ++actors;
+			// [Kaori-Chani] And a snapshot client's mirrors standing in for actors.
+			unsigned int snapId = 0;
+			for ( unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k )
+				actors += ( zx::netsnapshot::StandingMirrorAt( k, snapId ) != NULL ) ? 1 : 0;
 		}
 		std::string body = "{\"actors\":" + I( actors );
 		body += ",\"numsegs\":" + I( numsegs );

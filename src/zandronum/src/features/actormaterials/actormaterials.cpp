@@ -3,6 +3,7 @@
 
 #include "features/actormaterials/actormaterials.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the listing's standing mirrors
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] ForEachDefsPart, the GLDEFS lumps a dedicated server reads
 
 #include "actor.h"
@@ -298,16 +299,22 @@ DEV_MODE_CCMD(fua_actormaterials)
 {
 	using namespace zx::actormaterials;
 	const std::vector<MaterialDefaults> defaults = Defaults();
-	TThinkerIterator<AActor> it;
-	for (AActor *a; (a = it.Next()) != NULL;)
-	{
+	const auto list = [&](AActor *a) {
 		const int material = a->fua_material - 1, slot = a->fua_materialSlot - 1;
-		if (a->tid == 0 || material < 0) continue;
+		if (a->tid == 0 || material < 0) return;
 		const ActorInstance *own = slot >= 0 && slot < (int)level.fua_actorMaterials.instances.size() ? &level.fua_actorMaterials.instances[slot] : NULL;
 		std::vector<std::string> names;
 		for (const UniformDecl &u : Uniforms(material)) names.push_back(u.name);
 		Printf("fua_actormaterials: %s\n", ComputeActorUniformLine(a->tid, MaterialName(material), names, defaults[material], own).c_str());
-	}
+	};
+	TThinkerIterator<AActor> it;
+	for (AActor *a; (a = it.Next()) != NULL;)
+		list(a);
+	// [Kaori-Chani] A client's mirrors standing in for actors, in STAT_INFO, never walked above.
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+		if (AActor *mirror = zx::netsnapshot::StandingMirrorAt(k, id))
+			list(mirror);
 }
 
 // [Doruk-Aksoy] Reads GLDEFS's fua_Material declarations again as a dedicated server's null renderer does, so a netgame test checks that path on any build.

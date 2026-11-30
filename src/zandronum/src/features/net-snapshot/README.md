@@ -481,6 +481,13 @@ Each hook is one call from a stock file into the module, listed here as it lands
     standing mirror may answer, scripts', a monster's rail and a quake's centre: to a mirror,
     legacy, and lost by the three causes. The bridge's `world.quakes` lists a quake on a mirror
     under its snapshot id (`NetIDOf`).
+  - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
+    `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
+    (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit since a mirror's
+    health is its class's: `MirrorIsDead`), `CheckProximity`, the class query,
+    `fua_actormaterials`' listing and the bridge's `state.actors` and `perf.counters`. Moving
+    mirrors to a thinking statnum was weighed and left: every default walk on a client would then
+    see them, some acting on what they find, and the thinker loop would visit each every tic.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not

@@ -14,8 +14,11 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
 - A run looks up its filters' classes and handles once, then tests each actor in
   `ComputeQueryFilterOrder`'s order; `FQ_FLAG` looks its flag up once per class it meets. Results are
   sorted by `ComputeQuerySort` (stable, capped at 1024) before any actor is given a handle.
-- On a snapshot-netcode client, no query finds a mirror (`NETFL_MIRROR`), the render shim drawn for an
-  actor whose hidden copy is the one scripts read.
+- On a snapshot-netcode client, no query finds a mirror (`NETFL_MIRROR`) whose actor has a hidden
+  legacy copy, the one scripts read (below level 3). A mirror that stands in for its actor
+  (`netsnapshot::MirrorStandsIn`, no legacy copy, as at level 3) is the actor: the class query adds
+  the standing mirrors after its thinker walk (`netsnapshot::StandingMirrorAt`), and an area query
+  finds one once it is in the blockmap.
 - Scripts save their queries from SAVEVER 4540, as one run of ints (`ComputeFlattenQueries`) with class
   and flag names saved as names; a damaged run loads as no queries.
 

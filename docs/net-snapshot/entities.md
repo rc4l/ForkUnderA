@@ -212,6 +212,8 @@ The map stamp, frame and sound table:
 
 Ghost lookups:
 - `PresentCount`, `ListPresent`, `PresentIds`, `GhostPresent`, `EnteredIds`.
+- `GhostCorpse`: whether a present ghost's newest record carries the corpse bit, which
+  `MirrorIsDead` reads for the searches.
 - `LeftWithin`, `DepartedOrigin`: whether an id left recently by arrival time, and where it was, for
   a sound addressed to it.
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the

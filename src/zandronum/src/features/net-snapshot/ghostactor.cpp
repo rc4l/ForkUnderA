@@ -1561,6 +1561,33 @@ AActor* zx::netsnapshot::MirrorAt(unsigned int k, unsigned int& id)
 	return g_mirror[id];
 }
 
+AActor* zx::netsnapshot::StandingMirrorAt(unsigned int k, unsigned int& id)
+{
+	AActor* const pMirror = MirrorAt(k, id);
+	return MirrorStandsIn(pMirror) ? pMirror : NULL;
+}
+
+bool zx::netsnapshot::MirrorIsDead(const AActor* pActor)
+{
+	if ((pActor == NULL) || ((pActor->NetworkFlags & NETFL_MIRROR) == 0))
+		return false;
+	const unsigned int id = NetIDOf(pActor);
+	return (id != 0) && GhostCorpse(id);
+}
+
+int zx::netsnapshot::CountStandingMirrors(const std::function<bool(AActor*)>& counts)
+{
+	int n = 0;
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < MirrorCount(); ++k)
+	{
+		AActor* const pMirror = StandingMirrorAt(k, id);
+		if ((pMirror != NULL) && (MirrorIsDead(pMirror) == false) && counts(pMirror))
+			++n;
+	}
+	return n;
+}
+
 AActor* zx::netsnapshot::MirrorForNetID(unsigned int id, bool bCount)
 {
 	if (g_mirror == NULL)

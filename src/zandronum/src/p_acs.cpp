@@ -119,6 +119,7 @@
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] TranslationRange
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ThingCount's mirror pass
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
@@ -4153,8 +4154,8 @@ do_count:
 	}
 	else
 	{
-		TThinkerIterator<AActor> iterator;
-		while ( (actor = iterator.Next ()) )
+		// [Kaori-Chani] The walk's test, which features/net-snapshot's mirror pass below shares.
+		const auto counts = [&]( AActor *actor ) -> bool
 		{
 			if (actor->health > 0 &&
 				(kind == NULL || actor->IsA (kind)) &&
@@ -4163,7 +4164,7 @@ do_count:
 			{
 				// [RK] Don't count players who left the game by spectating or dead spectators.
 				if ( actor->player && (actor->player->bSpectating || actor->player->bDeadSpectator) )
-					continue;
+					return false;
 
 				// Zero-tagged sectors must be handled differently, as they have no actual tags.
 				if (tag == -1 || (tag == 0 && !tagManager.SectorHasTags(actor->Sector)) || tagManager.SectorHasTag(actor->Sector, tag))
@@ -4172,11 +4173,21 @@ do_count:
 					if (!actor->IsKindOf (RUNTIME_CLASS(AInventory)) ||
 						static_cast<AInventory *>(actor)->Owner == NULL)
 					{
-						count++;
+						return true;
 					}
 				}
 			}
+			return false;
+		};
+		TThinkerIterator<AActor> iterator;
+		while ( (actor = iterator.Next ()) )
+		{
+			if ( counts( actor ))
+				count++;
 		}
+		// [Kaori-Chani] features/net-snapshot: a client's mirrors standing in for actors, in
+		// STAT_INFO where the walk above never looks.
+		count += zx::netsnapshot::CountStandingMirrors( counts );
 	}
 	if (!replacemented && kind != NULL)
 	{
