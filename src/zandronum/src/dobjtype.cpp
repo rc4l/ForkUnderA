@@ -41,7 +41,6 @@
 #include "features/name-memo/computation/namememo_compute.h"   // [Doruk-Aksoy] class lookups remembered by the name's pointer
 
 #include <atomic>
-#include <memory>
 
 TArray<PClass *> PClass::m_RuntimeActors;
 TArray<PClass *> PClass::m_Types;
@@ -50,7 +49,8 @@ bool PClass::bShutdown;
 
 // [Doruk-Aksoy] features/name-memo: each thread's class lookups by the name's pointer, ahead of the name table's hash and lock; a class registered or the table torn down starts a new generation.
 static std::atomic<unsigned> ClassMemoGeneration{ 1 };
-static thread_local std::unique_ptr<ZxNameMemo> t_classMemo;
+// [Doruk-Aksoy] A plain pointer, which a thread's exit leaves readable; ComputeNameMemoFor frees it as the thread ends.
+static thread_local ZxNameMemo *t_classMemo = nullptr;
 
 static void ClassMemoForget()
 {
