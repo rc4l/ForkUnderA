@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace zx::handoff;
 
@@ -154,6 +155,24 @@ TEST(SeamRegistry, EntriesAndViolationsAreCounted)
 	EXPECT_NE(std::string::npos, table.find("a/b"));
 	EXPECT_NE(std::string::npos, table.find("game data"));
 	EXPECT_NE(std::string::npos, table.find("1 violations"));
+}
+
+// [Kaori-Chani] A full registry refuses a new name as it does a clash, and finds one it holds.
+TEST(SeamRegistry, AFullRegistryRefusesANewName)
+{
+	SeamRegistry r;
+	std::vector<std::string> names;
+	for (int i = 0; i < SeamRegistry::kCapacity; i++)
+		names.push_back("seam/" + std::to_string(i));
+	for (int i = 0; i < SeamRegistry::kCapacity; i++)
+		EXPECT_EQ(i, r.Declare(names[i].c_str(), Owner::Main));
+	EXPECT_EQ(-1, r.Declare("seam/one-too-many", Owner::Main));
+	EXPECT_EQ(SeamRegistry::kCapacity, r.Size());
+	EXPECT_EQ(5, r.Declare(names[5].c_str(), Owner::Main));
+	EXPECT_EQ(names.back(), r.At(SeamRegistry::kCapacity - 1).name);
+	const std::string table = ComputeSeamTable(r);
+	EXPECT_EQ(SeamRegistry::kCapacity, (int)std::count(table.begin(), table.end(), '\n'));
+	EXPECT_EQ(std::string::npos, table.find("one-too-many"));
 }
 
 TEST(SeamRegistry, AnEmptyRegistryListsNothing)
