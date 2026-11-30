@@ -48,6 +48,7 @@
 #include "r_data/r_translate.h" // [Doruk-Aksoy] TranslationToTable, for world.translation
 #include "v_palette.h" // [Doruk-Aksoy] GPalette, for world.translation
 #include "features/trnslate/trnslate.h" // [Doruk-Aksoy] R_FindCustomTranslation, for world.translation
+#include "p_effect.h" // [Doruk-Aksoy] Particles, for world.particles
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
@@ -404,7 +405,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\",\"gl.timers\",\"renderer.info\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"net.state\",\"view.angle\""
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"net.state\",\"view.angle\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"glperf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -772,6 +773,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.cls = ( mo->GetClass() != NULL ) ? mo->GetClass()->TypeName.GetChars() : "?";
 				r.x = FIXED2DBL( mo->x ); r.y = FIXED2DBL( mo->y ); r.z = FIXED2DBL( mo->z );
 				r.prevX = FIXED2DBL( mo->PrevX ); r.prevY = FIXED2DBL( mo->PrevY ); r.prevZ = FIXED2DBL( mo->PrevZ );
+				r.radius = FIXED2DBL( mo->radius ); r.height = FIXED2DBL( mo->height );
 				r.floorZ = FIXED2DBL( mo->floorz ); r.floorClip = FIXED2DBL( mo->floorclip );
 				r.velX = FIXED2DBL( mo->velx ); r.velY = FIXED2DBL( mo->vely ); r.velZ = FIXED2DBL( mo->velz );
 				r.angle = (double)mo->angle * ( 360.0 / 4294967296.0 );
@@ -1093,6 +1095,25 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		// [rc4l] Every features/telemetry counter as fua_stats json gives it, so a driver reads the same numbers a player's console does.
 		body += ",\"telemetry\":" + zx::telemetry::StatsJson( "" ) + "}";
 		SendOk( id, body );
+	}
+	else if ( cmd == "world.particles" )
+	{
+		// [Doruk-Aksoy] Every live particle, newest first, so a scenario can check what a script spawned (particles are no actors).
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"particles\":[";
+		bool first = true;
+		for ( WORD i = InLevel() ? ActiveParticles : NO_PARTICLE; i != NO_PARTICLE; i = Particles[i].tnext )
+		{
+			const particle_t &p = Particles[i];
+			zx::mcp::ParticleRow row;
+			row.x = FIXED2DBL( p.x ); row.y = FIXED2DBL( p.y ); row.z = FIXED2DBL( p.z );
+			row.alpha = p.alpha; row.fadestep = p.fadestep; row.size = p.size; row.sizestep = p.sizestep;
+			row.ttl = p.ttl;
+			row.color = (unsigned)p.color & 0xFFFFFF;
+			row.bright = p.bright != 0;
+			body += ( first ? "" : "," ) + zx::mcp::ComputeParticleRowJson( row );
+			first = false;
+		}
+		SendOk( id, body + "]}" );
 	}
 	else if ( cmd == "world.translation" )
 	{

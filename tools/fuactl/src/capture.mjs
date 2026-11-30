@@ -86,10 +86,10 @@ const on = (v) => v === "true" || v === "1";
 // [rc4l] The console line whose answer RENDERER_REPORT reads: the renderer, the backend's API, and the two cvars that say whether GL draws beside it.
 export const RENDERER_PROBE = "dumprenderer; fua_vulkan; fua_dg_standalone";
 
-// [rc4l] The mode play.mjs names that a launch reports running, from RENDERER_PROBE's answer: no GL is Vulkan or WebGPU alone, GL with the backend on is GL beside it, else GL alone; null when it said nothing.
+// [rc4l] The mode play.mjs names that a launch reports running, from RENDERER_PROBE's answer: no GL is the backend alone on its API, GL with the backend on is GL beside it, else GL alone; null when it said nothing.
 export function launchModeOf(text) {
   const renderer = launchRenderer(text);
-  if (renderer === "vulkan") return launchBackendApi(text) === "WebGPU" ? "webgpu" : "vulkan";
+  if (renderer === "vulkan") return { WebGPU: "webgpu", OpenGL: "opengl" }[launchBackendApi(text)] || "vulkan";
   if (renderer === "opengl") return on(echoedCvar(text, "fua_vulkan")) ? "beside" : "gl";
   return null;
 }

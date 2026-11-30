@@ -67,6 +67,8 @@ class DLevelScript;
 namespace zx { namespace damagetaken { struct Report; } }
 // [Doruk-Aksoy] See features/trnslate/computation/trnslate_compute.h.
 namespace zx { namespace trnslate { struct TranslationRange; } }
+// [Doruk-Aksoy] See features/acs-parity/computation/acsparity_compute.h.
+namespace zx { namespace acsparity { struct ParticleSpawn; } }
 
 //*****************************************************************************
 //	DEFINES
@@ -303,6 +305,7 @@ void	SERVERCOMMANDS_SetSectorFriction( ULONG ulSector, ULONG ulPlayerExtra = MAX
 void	SERVERCOMMANDS_SetSectorAngleYOffset( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetSectorGravity( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetSectorTerrain( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
+void	SERVERCOMMANDS_SpawnParticle( const zx::acsparity::ParticleSpawn &particle, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetSectorReflection( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_StopSectorLightEffect( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_DestroyAllSectorMovers( ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );

@@ -72,7 +72,7 @@ void DrawGpuLoad(Diligent::IDeviceContext *ctx)
 	Diligent::Viewport vp;
 	vp.Width = (float)SceneWidth(); vp.Height = (float)SceneHeight();
 	vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
-	ctx->SetViewports(1, &vp, (Diligent::Uint32)FrameWidth(), (Diligent::Uint32)FrameHeight());
+	SetViewport(ctx, vp, (Diligent::Uint32)FrameWidth(), (Diligent::Uint32)FrameHeight());
 	ctx->SetPipelineState(g_loadPSO);
 	ctx->CommitShaderResources(g_loadSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	Diligent::DrawAttribs draw;

@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { THING } from "../src/doomnums.mjs";
-import { runScenarioIfMain, FREEDOOM2 } from "../src/template.mjs";
+import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi } from "../src/template.mjs";
+import { apiArgs, launchMode } from "../src/play.mjs";
 
 export const RING = 64;
 export const RADIUS = 1024;
@@ -57,7 +58,7 @@ export function judgeSweep(still, spinning) {
   return { lines: [`${bad ? "FAIL" : "PASS"} spinning a quarter a frame: ${got} of the still view's ${want} columns drawn`], failed: bad ? 1 : 0 };
 }
 
-export async function runSweepCull({ port, engine, outDir }) {
+export async function runSweepCull({ port, engine, outDir, api = "vulkan" }) {
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
   const cap = await import("../src/capture.mjs");
@@ -65,9 +66,12 @@ export async function runSweepCull({ port, engine, outDir }) {
   const { decodePNG } = await import("../src/pngcore.mjs");
   const wadPath = path.join(outDir, "sweepcull.wad");
   fs.writeFileSync(wadPath, buildSweepCullWad());
-  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: ["-file", wadPath] });
+  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: [...apiArgs(api), "-file", wadPath] });
   const c = await attach(inst);
   try {
+    // [Doruk-Aksoy] On the API its pass asked for, or it fails rather than passing on another.
+    await cap.waitInLevel(c);
+    await assertLaunchMode(c, api, launchMode({ api }));
     await cap.waitInLevel(c);
     await cap.waitTics(c, 35);
     const still = await captureVulkan(c, path.join(outDir, "still.png"));
@@ -85,9 +89,10 @@ export async function runSweepCull({ port, engine, outDir }) {
 }
 
 // [Doruk-Aksoy] Run by `fuactl scenarios sweepcull` or directly, its pictures kept in a temp folder named in its last line.
-export async function compareSweepCull({ port = 7797 } = {}) {
+export async function compareSweepCull(opts = {}) {
+  const port = opts.port ?? 7797;
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "sweepcull-"));
-  const r = await runSweepCull({ port, engine: process.env.FUACTL_ENGINE, outDir });
+  const r = await runSweepCull({ port, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts) });
   return { lines: [...r.lines, `pictures in ${outDir}`], failed: r.failed };
 }
 

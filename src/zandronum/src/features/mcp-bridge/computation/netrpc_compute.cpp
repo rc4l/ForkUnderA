@@ -59,7 +59,7 @@ std::string ComputeNetClientJson(const NetClientRow &row)
 
 std::string ComputeWorldActorJson(const WorldActorRow &row)
 {
-	return "{\"netid\":" + std::to_string(row.netId) + ",\"c\":" + Quoted(row.cls) + ",\"x\":" + Num(row.x) + ",\"y\":" + Num(row.y) + ",\"z\":" + Num(row.z) + ",\"px\":" + Num(row.prevX) + ",\"py\":" + Num(row.prevY) + ",\"pz\":" + Num(row.prevZ) + ",\"fz\":" + Num(row.floorZ) + ",\"clip\":" + Num(row.floorClip) +
+	return "{\"netid\":" + std::to_string(row.netId) + ",\"c\":" + Quoted(row.cls) + ",\"x\":" + Num(row.x) + ",\"y\":" + Num(row.y) + ",\"z\":" + Num(row.z) + ",\"px\":" + Num(row.prevX) + ",\"py\":" + Num(row.prevY) + ",\"pz\":" + Num(row.prevZ) + ",\"rad\":" + Num(row.radius) + ",\"hgt\":" + Num(row.height) + ",\"fz\":" + Num(row.floorZ) + ",\"clip\":" + Num(row.floorClip) +
 		",\"vx\":" + Num(row.velX) + ",\"vy\":" + Num(row.velY) + ",\"vz\":" + Num(row.velZ) + ",\"angle\":" + Num(row.angle) +
 		",\"health\":" + std::to_string(row.health) + ",\"player\":" + std::to_string(row.player) + ",\"sx\":" + Num(row.scaleX) + ",\"sy\":" + Num(row.scaleY) +
 		",\"dsx\":" + Num(row.drawnScaleX) + ",\"dsy\":" + Num(row.drawnScaleY) + ",\"sprite\":" + Quoted(row.sprite) + ",\"tr\":" + std::to_string(row.translation) +
@@ -92,6 +92,14 @@ std::string ComputeSideStateJson(const SideStateRow &row)
 std::string ComputeLineStateJson(const LineStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"alpha\":" + Num(row.alpha) + ",\"flags\":" + std::to_string(row.flags) + "}";
+}
+
+std::string ComputeParticleRowJson(const ParticleRow &row)
+{
+	char fine[160];
+	snprintf(fine, sizeof(fine), "\"alpha\":%.6f,\"fadestep\":%.6f,\"size\":%.6f,\"sizestep\":%.6f", row.alpha, row.fadestep, row.size, row.sizestep);
+	return "{\"x\":" + Num(row.x) + ",\"y\":" + Num(row.y) + ",\"z\":" + Num(row.z) + "," + fine + ",\"ttl\":" + std::to_string(row.ttl)
+		+ ",\"color\":" + std::to_string(row.color) + ",\"bright\":" + (row.bright ? "1" : "0") + "}";
 }
 
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count)

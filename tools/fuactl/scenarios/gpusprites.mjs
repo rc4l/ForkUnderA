@@ -337,4 +337,5 @@ export async function compareGpuSprites({ port = 7874, sides } = {}) {
   return { lines: [...lines, `frames in ${outDir}`], failed };
 }
 
-runScenarioIfMain(import.meta.url, () => ({ name: "gpusprites" }), compareGpuSprites);
+// [Doruk-Aksoy] The tic stream draws through the material array, so an API without a bindless table has no shader path to judge.
+runScenarioIfMain(import.meta.url, () => ({ name: "gpusprites", needs: ["bindless"] }), compareGpuSprites);

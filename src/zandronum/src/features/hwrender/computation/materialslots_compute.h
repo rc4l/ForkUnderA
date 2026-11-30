@@ -56,6 +56,24 @@ unsigned ComputeSlotRemapWords();
 // [Doruk-Aksoy] The row for a material's layer slots, its spare entry carrying `spare` (features/hwshaders ComputeSpecularWord) in place of a slot.
 void ComputeLayerRow(const int (&slots)[kLayerRowEntries], unsigned spare, unsigned (&row)[kLayerRowWords]);
 
+// [Doruk-Aksoy] Where there is no array the row says only which layers a material has, 1 for each, since its layers are bound one by one.
+void ComputeLayerPresenceRow(const bool (&present)[kLayerRowEntries], unsigned spare, unsigned (&row)[kLayerRowWords]);
+
+// [Doruk-Aksoy] The line in the scene shaders that ShaderText replaces with ComputeLayerBindingsGlsl, or with nothing where the array carries the layers.
+#define FUA_LAYER_BINDINGS_MARKER "//FUA_LAYER_BINDINGS\n"
+
+// [Doruk-Aksoy] The first binding the scene stages leave free, where the row block goes and the layers' textures follow.
+enum { kLayerBindingsFirst = 16 };
+
+// [Doruk-Aksoy] The uniform block holding a material's row where its layers are bound one by one.
+static const char kLayerRowBlock[] = "MaterialLayers";
+
+// [Doruk-Aksoy] A layer's texture where layers are bound one by one ("uLayer3"); every row entry but the spare has one.
+std::string ComputeLayerBindingName(int layer);
+
+// [Doruk-Aksoy] The GLSL for layers bound one by one from firstBinding: the row block, a texture per entry but the spare, sampling, size and fetch by layer, and fuaLayerKeep, which reads them all so a compiler keeps every binding the plain pipeline shares with GLDEFS ones.
+std::string ComputeLayerBindingsGlsl(int firstBinding);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_MATERIALSLOTS_COMPUTE_H

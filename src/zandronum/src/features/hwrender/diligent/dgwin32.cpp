@@ -20,6 +20,7 @@
 #define _WIN32_WINNT 0x0500
 #define _WIN32_IE 0x0500
 #include <windows.h>
+#include <GL/gl.h>   // [Doruk-Aksoy] glGetString for Fua_ProbeOpenGL
 #include "win32/resource.h"   // [rc4l] IDI_ICONST, the application icon
 
 // [rc4l] The engine's own window, declared at GLOBAL scope. Inside the namespace this names
@@ -28,6 +29,7 @@ extern HWND Window;
 
 #include "features/hwrender/diligent/dgplatform.h"   // [rc4l] Diligent-free, so this TU still never sees a Diligent header
 #include "mcp_bridge.h"   // [Doruk-Aksoy] MCP_NoFocus
+#include <string>
 using zx::hwrender::Fua_WantEmbeddedWindow;
 
 namespace zx { namespace hwrender {
@@ -72,6 +74,8 @@ void *Fua_CreateBackendWindow(const char *title, int w, int h)
 		WNDCLASSEXA wc;
 		memset(&wc, 0, sizeof(wc));
 		wc.cbSize = sizeof(wc);
+		// [Doruk-Aksoy] A DC of its own, which a GL context made on the window keeps for its life.
+		wc.style = CS_OWNDC;
 		wc.lpfnWndProc = DgWndProc;
 		wc.hInstance = GetModuleHandle(NULL);
 		wc.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -212,6 +216,54 @@ bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out)
 
 // [rc4l] The Vulkan loader is a system DLL here, found without help.
 void Fua_PrepareVulkanLoader() {}
+
+bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions)
+{
+	static bool registered = false;
+	if (!registered)
+	{
+		WNDCLASSA wc;
+		memset(&wc, 0, sizeof(wc));
+		wc.style = CS_OWNDC;
+		wc.lpfnWndProc = DefWindowProcA;
+		wc.hInstance = GetModuleHandle(NULL);
+		wc.lpszClassName = "FuaGLProbe";
+		if (!RegisterClassA(&wc)) return false;
+		registered = true;
+	}
+	HWND w = CreateWindowExA(0, "FuaGLProbe", "", WS_POPUP, 0, 0, 1, 1, NULL, NULL, GetModuleHandle(NULL), NULL);
+	if (w == NULL) return false;
+	HDC dc = GetDC(w);
+	PIXELFORMATDESCRIPTOR pfd;
+	memset(&pfd, 0, sizeof(pfd));
+	pfd.nSize = sizeof(pfd);
+	pfd.nVersion = 1;
+	pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+	pfd.iPixelType = PFD_TYPE_RGBA;
+	pfd.cColorBits = 32;
+	pfd.cDepthBits = 24;
+	pfd.iLayerType = PFD_MAIN_PLANE;
+	bool ok = false;
+	const int format = ChoosePixelFormat(dc, &pfd);
+	if (format != 0 && SetPixelFormat(dc, format, &pfd))
+	{
+		// [Doruk-Aksoy] A compatibility context, which on Windows reports the driver's highest version and its whole extension string.
+		HGLRC rc = wglCreateContext(dc);
+		if (rc != NULL && wglMakeCurrent(dc, rc))
+		{
+			auto read = [](GLenum e) { const char *s = (const char *)glGetString(e); return std::string(s != NULL ? s : ""); };
+			version = read(GL_VERSION);
+			renderer = read(GL_RENDERER);
+			extensions = read(GL_EXTENSIONS);
+			ok = !version.empty();
+			wglMakeCurrent(NULL, NULL);
+		}
+		if (rc != NULL) wglDeleteContext(rc);
+	}
+	ReleaseDC(w, dc);
+	DestroyWindow(w);
+	return ok;
+}
 
 // [rc4l] Un-minimizes the engine's own window without taking focus, since GL reads nothing back from a minimized one; true if it was minimized.
 bool Fua_RestoreEngineWindow()

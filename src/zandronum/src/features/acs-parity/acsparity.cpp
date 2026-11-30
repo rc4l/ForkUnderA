@@ -10,11 +10,13 @@
 #include "g_shared/a_pickups.h"
 #include "features/net-session/netrole.h"
 #include "p_3dfloors.h"
+#include "p_effect.h"
 #include "p_local.h"
 #include "p_tags.h"
 #include "p_terrain.h"
 #include "r_state.h"
 #include "features/actor-flags/actorflags.h"
+#include "features/net-replication/effects.h"
 #include "features/net-replication/mapstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/trnslate/trnslate.h"
@@ -174,6 +176,20 @@ void SetSectorTerrain(int tag, int plane, const char* name)
 		if (zx::net::IsServer())
 			netreplication::TouchSector(s);
 	}
+}
+
+void SpawnParticle(const int32_t* args, int count)
+{
+	const ParticleSpawn particle = ComputeAcsParticle(args, count);
+	if (!particle.spawn)
+		return;
+	// [Doruk-Aksoy] A server draws nothing, so its script's particle exists only on the clients it goes to.
+	if (zx::net::IsServer())
+	{
+		netreplication::SendParticle(particle);
+		return;
+	}
+	P_SpawnAcsParticle(particle);
 }
 
 bool IsActorClass(const char* name)

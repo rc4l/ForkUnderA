@@ -1,30 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] Which renderer a launch draws with: the Vulkan backend unless the player chose GL or the backend cannot start.
+// [rc4l] Which renderer a launch draws with: the backend unless the player chose GL (Legacy) or the backend cannot start, and on which graphics API.
 
 #ifndef ZX_BACKENDCHOICE_COMPUTE_H
 #define ZX_BACKENDCHOICE_COMPUTE_H
 
 namespace zx { namespace hwrender {
 
-// [rc4l] vid_backend's values: GL (Legacy), the Vulkan backend (Recommended), the default, and the same backend on WebGPU.
-enum { kVidBackendGL = 0, kVidBackendVulkan = 1, kVidBackendWebGPU = 2 };
+// [rc4l] vid_backend's values: GL (Legacy), the backend on Vulkan (Recommended, the default), on WebGPU, and on OpenGL.
+enum { kVidBackendGL = 0, kVidBackendVulkan = 1, kVidBackendWebGPU = 2, kVidBackendOpenGL = 3 };
 
 // [rc4l] The graphics API the backend's device is made on.
-enum BackendApi { kBackendApiVulkan = 0, kBackendApiWebGPU = 1 };
+enum BackendApi { kBackendApiVulkan = 0, kBackendApiWebGPU = 1, kBackendApiOpenGL = 2, kBackendApiCount = 3 };
 
-// [rc4l] Whether a launch asks for the backend alone: -gl and -vulkan override vid_backend, -gl winning, and a build without the backend never does.
-bool ComputeWantsBackendOnly(int vidBackend, bool argVulkan, bool argGL, bool built);
+// [Doruk-Aksoy] Which of the backend's APIs this build has, indexed by BackendApi.
+struct BuiltApis
+{
+	bool has[kBackendApiCount];
+};
 
-// [rc4l] WebGPU where the build has nothing else, or has both and -webgpu or the setting asks for it without -vulkan; Vulkan otherwise.
-BackendApi ComputeBackendApi(int vidBackend, bool argVulkan, bool argWebGPU, bool vulkanBuilt, bool webgpuBuilt);
+// [Doruk-Aksoy] The API a command line asks for (-vulkan, -opengl, -webgpu, in that order of precedence), or -1 for none.
+int ComputeArgBackendApi(bool argVulkan, bool argOpenGL, bool argWebGPU);
 
-// [rc4l] vid_backend as this build can honour it: WebGPU in a build whose only renderer it is (a browser's), Vulkan for WebGPU where WebGPU is not built, else as asked.
-int ComputeVidBackendFor(int wanted, bool vulkanBuilt, bool webgpuBuilt);
+// [Doruk-Aksoy] The API a vid_backend value names: WebGPU and OpenGL by their own values, Vulkan for any other.
+BackendApi ComputeApiForVidBackend(int vidBackend);
+
+// [rc4l] Whether a launch asks for the backend alone: -gl and a backend argument override vid_backend, -gl winning, and a build without the backend never does.
+bool ComputeWantsBackendOnly(int vidBackend, bool argBackend, bool argGL, bool built);
+
+// [rc4l] The command line's API, else the setting's, when built; else the first the build has of Vulkan, OpenGL and WebGPU.
+BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built);
+
+// [rc4l] vid_backend as this build can honour it: WebGPU in a build whose only renderer it is (a browser's), Vulkan for an API not built, else as asked.
+int ComputeVidBackendFor(int wanted, const BuiltApis &built);
 
 // [rc4l] Whether the player has a renderer to choose, which a build whose only renderer is WebGPU does not.
-bool ComputeVidBackendChoosable(bool vulkanBuilt, bool webgpuBuilt);
+bool ComputeVidBackendChoosable(const BuiltApis &built);
 
 }} // namespace zx::hwrender
 

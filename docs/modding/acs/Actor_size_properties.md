@@ -58,10 +58,9 @@ before doing any work, so polling a script that writes an unchanged size costs n
 
 **There is no position test.** This is the one real difference from
 [`A_SetSize`](../decorate/A_SetSize.md), which offers a `testpos` argument that reverts a resize
-the actor no longer fits into. ACS has no equivalent: enlarging an actor that is standing in a
-doorway will leave it **stuck inside the geometry**, and ordinary movement will not free it.
-Check the space yourself before growing something, or do the resize from DECORATE where
-`testpos` is available.
+the actor no longer fits into. Enlarging an actor that is standing in a doorway will leave it
+**stuck inside the geometry**, and ordinary movement will not free it. Use
+[`fua_SetActorSize`](#size-and-place-by-handle) with `testpos` when that matters.
 
 **Physical size is replicated; the attack hitbox is not.** `APROP_Radius` and `APROP_Height`
 changes are broadcast to clients, and late joiners get the current values. `APROP_HitRadius` and
@@ -69,6 +68,52 @@ changes are broadcast to clients, and late joiners get the current values. `APRO
 default — damage stays correct because the server decides hits, but anything a client draws from
 the attack box (notably crosshair target identification) will disagree. See
 [`A_SetHitSize`](../decorate/A_SetHitSize.md#netplay) for the full picture.
+
+## Size and place by handle
+
+Two functions take an [actor handle](Actor_handles.md) and set the size or the place directly:
+
+| Function | Number | Returns |
+|---|---|---|
+| `fua_SetActorSize(h, radius, height [, testpos])` | 24037 | true; false for no actor, or with `testpos` where the actor wouldn't fit, which undoes the change |
+| `fua_SetActorOrigin(h, x, y, z [, flags])` | 24036 | true; false for no actor, or with `FUA_ORIGIN_TESTFIT` where the actor doesn't fit |
+
+`fua_SetActorSize` is `A_SetSize` for ACS: both dimensions at once, a negative one kept as it is.
+
+`fua_SetActorOrigin` differs from `SetActorPosition` in what it is for:
+
+| | `SetActorPosition(tid, x, y, z, fog)` | `fua_SetActorOrigin(h, x, y, z [, flags])` |
+|---|---|---|
+| Where the actor doesn't fit | moves it back, returns false | moves it anyway; `FUA_ORIGIN_TESTFIT` (1) returns false |
+| Drawing | jumps to the new place | slides there over the tic, so a script moving it every tic moves it smoothly; `FUA_ORIGIN_NOINTERP` (2) jumps |
+| Teleport fog | optional | none |
+| In a netgame | whole map units | the exact place |
+
+Use `SetActorPosition` to teleport something that has to land somewhere free, and `fua_SetActorOrigin`
+for scripted motion: a camera on a rail, a platform's passengers, an object carried along.
+
+In a netgame the server's changes reach every client and players who join later. A CLIENTSIDE
+script's changes stay on its own machine.
+
+```bcs
+#library "fuacarry"
+#import "zcommon.bcs"
+
+// The activator carries the barrel with tid 40 a little ahead of it for a second.
+script "Carry" ( void ) {
+   int barrel = fua_GetActorHandle( 40 );
+   fua_SetActorSize( barrel, 8.0, 24.0 );
+   Log( s: "carrying" );
+   for ( int i = 0; i < 35; i++ ) {
+      fua_SetActorOrigin( barrel, GetActorX( 0 ) + 48.0, GetActorY( 0 ), GetActorZ( 0 ) + 16.0 );
+      Delay( 1 );
+   }
+}
+```
+
+<!-- example
+pukename Carry => /carrying/
+-->
 
 ## Examples
 
@@ -119,6 +164,7 @@ Reading a size back and halving it — note the fixed-point arithmetic:
 ## See also
 
 - [A_SetSize](../decorate/A_SetSize.md) — the DECORATE equivalent, with a fit test
+- [Actor handles](Actor_handles.md) — what `fua_SetActorSize` and `fua_SetActorOrigin` take
 - [A_SetHitSize](../decorate/A_SetHitSize.md) — the DECORATE attack-hitbox setter
 - [HitRadius](../decorate/HitRadius.md), [HitHeight](../decorate/HitHeight.md) — the
   class-default properties

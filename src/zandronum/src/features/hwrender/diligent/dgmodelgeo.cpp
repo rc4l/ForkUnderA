@@ -109,7 +109,7 @@ bool EnsureModelGeometry(Diligent::IDeviceContext *ctx)
 		g_fill += words;
 	}
 	if (g_held.size() == heldBefore) return false;
-	// [Doruk-Aksoy] Past the buffer, it is made again at the new size with everything held, by EnsureScenePipeline, and the pipelines binding it with it.
+	// [Doruk-Aksoy] Past the buffer, it is made again at the new size with everything held, by EnsureScenePipeline, and the bindings holding it with it.
 	if (!g_scene.modelGeoBuf || g_fill > g_scene.modelGeoCapacity)
 	{
 		g_scene.modelGeoBuf.Release();

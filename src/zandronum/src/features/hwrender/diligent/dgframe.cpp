@@ -86,8 +86,8 @@ void ReleaseLevelResources()
 	ResetMaterialSlots();
 	g_stats.dynSlotUnfilledTotal = 0;
 	ReleaseWorldSRBs();
-	// [rc4l] The pipelines too, since uMaterials is a static variable Diligent copies into every binding, and refilling it on a pipeline that has handed out bindings keeps the old level's textures.
-	ReleaseScenePipelines();
+	// [Doruk-Aksoy] The level's bindings and view targets, while the pipelines stay, since none holds the level's textures or buffers (uMaterials and the level buffers are on the bindings).
+	ReleaseLevelViews();
 	ReleaseMaterials();
 	// [rc4l] Camera targets are keyed on FMaterial* too and go stale the same way.
 	ReleaseCameraTargets();

@@ -97,12 +97,15 @@ export function parseConsoleJson(text) {
 }
 
 // [rc4l] A fua_allocsites report's stacks, each with its live count and bytes.
+// [Doruk-Aksoy] The engine prints six frames of each, so stacks that differ deeper print alike and are summed, not overwritten.
 export function parseAllocReport(text) {
   const units = { B: 1, KB: 1024, MB: 1048576, GB: 1073741824 };
   const stacks = new Map();
   for (const line of String(text).split("\n")) {
     const m = /^\s+(\d+) \(([\d.]+) (B|KB|MB|GB)\)\s+(.+)$/.exec(line);
-    if (m) stacks.set(m[4].trim(), { count: Number(m[1]), bytes: Number(m[2]) * units[m[3]] });
+    if (!m) continue;
+    const was = stacks.get(m[4].trim()) ?? { count: 0, bytes: 0 };
+    stacks.set(m[4].trim(), { count: was.count + Number(m[1]), bytes: was.bytes + Number(m[2]) * units[m[3]] });
   }
   return stacks;
 }

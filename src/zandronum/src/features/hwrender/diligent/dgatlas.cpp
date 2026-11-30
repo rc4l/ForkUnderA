@@ -177,6 +177,7 @@ Diligent::IShaderResourceBinding *AtlasSRB(Diligent::IPipelineState *pso, int pa
 	PageSRB s = { pso, page, NULL };
 	pso->CreateShaderResourceBinding(&s.srb, true);
 	if (s.srb == NULL) return NULL;
+	BindLevelBuffers(s.srb);
 	if (auto *v = s.srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, "uTex"))
 		v->Set(g_pages[page].color->GetDefaultView(Diligent::TEXTURE_VIEW_SHADER_RESOURCE));
 	if (auto *v = s.srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, "uBrightmap"))

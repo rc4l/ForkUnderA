@@ -2172,6 +2172,13 @@ OptionValue Backends
 	1, "Vulkan (Recommended)"
 	0, "GL (Legacy)"
 }
+// [Doruk-Aksoy] Windows builds the same renderer on OpenGL too (vid_backend 3).
+OptionValue BackendsWindows
+{
+	1, "Vulkan (Recommended)"
+	3, "OpenGL"
+	0, "GL (Legacy)"
+}
 OptionValue BackendsMac
 {
 	1, "Vulkan on Metal (Recommended)"
@@ -2280,7 +2287,7 @@ OptionMenu VideoModeMenu
 	}
 	IfOption(Windows)
 	{
-		RestartOption "Renderer",		"vid_backend", "Backends", "vid_backend_launched"
+		RestartOption "Renderer",		"vid_backend", "BackendsWindows", "vid_backend_launched"
 	}
 	IfOption(Unix)
 	{

@@ -26,7 +26,7 @@ import { png } from "./png.mjs";
 import { actorsNear } from "./actors.mjs";
 import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
-import { scenarioOptions, scenarioRun, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, webgpuOptions, launchRenderer } from "./template.mjs";
+import { scenarioOptions, scenarioRun, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, apiOptions, scenarioApiPasses, launchRenderer } from "./template.mjs";
 import { describeValidation, takeValidationReports } from "./validation.mjs";
 import { abPerf } from "./abperf.mjs";
 import { measureCosts, formatCosts } from "./costs.mjs";
@@ -210,7 +210,7 @@ const USAGE = `fuactl <command>
   trace --port P [--token T] [--seconds N] [--out FILE.csv]   every frame of a running instance for N seconds (fua_viewtrace): frame lengths apart from tic waits, what the slow frames spent more on, where it sat paused or unfocused, and the mouse input it got, gaps included
   walkcheck --port P [--runs N] [--seconds S] [--spot S | --at x,y,z --face yaw,pitch]   the W key held as a player holds it from the spot, N runs of S seconds each traced (fua_viewtrace): exit 1 when any frame stepped back or lurched ahead of the steady speed, a view that rubber-bands
   present [--seconds N] [--process NAME.exe] [--port P [--token T]] [--out FILE.csv]   what Windows put on screen, from PresentMon run as administrator (a UAC prompt): each app's frames handed over and shown a second and the compositor's own updates; with --port the instance's frames are recorded alongside and lined up second by second
-  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--gl | --gl-beside | --side-by-side | --webgpu] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, Vulkan alone as players run it unless --gl (GL alone), --gl-beside (the backend beside GL, to compare the two; --side-by-side gives it its own window) or --webgpu asks otherwise, or the mode a --spot or --unpark was recorded in; --no-gl is the default spelled out; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C
+  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--gl | --gl-beside | --side-by-side | --webgpu | --opengl] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, Vulkan alone as players run it unless --gl (GL alone), --gl-beside (the backend beside GL, to compare the two; --side-by-side gives it its own window), --webgpu or --opengl (the backend on that API) asks otherwise, or the mode a --spot or --unpark was recorded in; --no-gl is the default spelled out; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C
   build [--root DIR] [--no-stage] [--tests]   compile the engine (with --tests the unit tests too, and run them) and stage it unless --no-stage, failing loudly instead of staging a stale binary
   crashes [--hours N]   the crash files fuactl's launches left in the last N hours (default 24), newest first, each with why it stopped and its first frames
   comments [--since REF]   the [rc4l] comments a change adds since REF (default HEAD, untracked files included) that run past one line or one sentence, as AGENTS.md has them; exit 1 on any
@@ -220,7 +220,7 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P]   run every template scenario (or the named ones, each passing box printed with what it measured) in turn and summarise; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; --webgpu runs each one's Vulkan side on WebGPU against Vulkan, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own, and a netgame's server on game port P+3000
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P]   run every template scenario (or the named ones, each passing box printed with what it measured) in turn and summarise; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; each scenario then runs again with its Vulkan side on OpenGL against Vulkan, every box at OPENGL_CEILING (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
   motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, Vulkan and GL, sim running
@@ -424,14 +424,19 @@ async function main() {
       const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scenarios");
       const files = templateScenarioFiles(dir, rest);
       // [rc4l] --side S --cvar k=v runs a scenario with one side changed, to show a regression test fails under the behaviour it guards against.
-      const adjust = flags.webgpu ? webgpuOptions
-        : flags.side ? sideAdjust(String(flags.side), shot.parseCvarFlag(flags.cvar) || {}) : undefined;
+      const sideAdj = flags.side ? sideAdjust(String(flags.side), shot.parseCvarFlag(flags.cvar) || {}) : undefined;
+      // [Doruk-Aksoy] Each scenario as written and then its Vulkan side on OpenGL against Vulkan, unless one API or one side is asked for.
+      const passes = scenarioApiPasses({ webgpu: !!flags.webgpu, opengl: !!flags.opengl, noOpengl: !!flags["no-opengl"] || !!flags.side });
       console.log(`engine ${resolveEngine()}`);
       let failed = 0, skipped = 0;
       // [rc4l] --matrix k=a,b runs the suite once per value with the cvar on every side, the label naming which run a line came from.
-      const ported = flags.port ? portAdjust(Number(flags.port), adjust) : adjust;
-      const runs = flags.matrix ? matrixSets(flags.matrix).map((set) => ({ label: Object.entries(set).map(([k, v]) => `${k}=${v}`).join(" "), adjust: matrixAdjust(set, ported) }))
-        : [{ label: "", adjust: ported }];
+      const sets = flags.matrix ? matrixSets(flags.matrix) : [null];
+      const runs = sets.flatMap((set) => passes.map((api) => {
+        const adjust = api ? apiOptions(api) : sideAdj;
+        const ported = flags.port ? portAdjust(Number(flags.port), adjust) : adjust;
+        const label = [set ? Object.entries(set).map(([k, v]) => `${k}=${v}`).join(" ") : "", api || ""].filter(Boolean).join(" ");
+        return { label, adjust: set ? matrixAdjust(set, ported) : ported };
+      }));
       for (const r of runs) {
         if (r.label) console.log(`-- ${r.label}`);
         for (const f of files) {
@@ -1369,7 +1374,7 @@ async function main() {
         spotAt = pl.at;
       }
       // [rc4l] The renderers: a flag's, else the spot's or the parked launch's, else Vulkan alone as players run it.
-      const asked = flags.gl ? MODES.gl : flags.webgpu ? MODES.webgpu
+      const asked = flags.gl ? MODES.gl : flags.webgpu ? MODES.webgpu : flags.opengl ? MODES.opengl
         : flags["gl-beside"] || flags["side-by-side"] ? MODES.beside : flags["no-gl"] ? MODES.vulkan : null;
       const mode = asked || spotMode || MODES.vulkan;
       const sideBySide = !!flags["side-by-side"] || (!asked && spotSideBySide);
@@ -1381,7 +1386,7 @@ async function main() {
         ...presetDirs(flags),
         // [rc4l] --res WxH, so a capture can be framed exactly like the window a report came from.
         ...resFlag(flags.res),
-        gl: mode === MODES.gl, glBeside: mode === MODES.beside, webgpu: mode === MODES.webgpu, sideBySide, rt: !!flags.rt,
+        gl: mode === MODES.gl, glBeside: mode === MODES.beside, api: mode === MODES.webgpu || mode === MODES.opengl ? mode : "vulkan", sideBySide, rt: !!flags.rt,
         monsters: !!flags.monsters, targetable: !!flags.targetable, lock: !!flags.lock, focus: focusFlag(flags),
         extra: shot.parseCvarFlag(flags.cvar) || {},
         at: spotAt, view: spotView,

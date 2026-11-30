@@ -63,8 +63,11 @@ export const cameraOf = (c) => async () => {
 
 export const SIDES = [{ name: "on", launchCvars: { fviewbob: 1 } }, { name: "off", launchCvars: { fviewbob: 0 } }];
 
-export async function judgeLaunch(c, inst, label) {
-  const bobs = label.endsWith(" on");
+// [Doruk-Aksoy] Whether a side's launch bobs, from its own fviewbob (1 when unset), since an API pass renames its sides.
+export const sideBobs = (side) => Number(side?.launchCvars?.fviewbob ?? 1) !== 0;
+
+export async function judgeLaunch(c, inst, label, { side } = {}) {
+  const bobs = sideBobs(side);
   await cap.waitTics(c, 10);
   await riseAndHover(c, c);
   const faults = judgeHover(await sampleHover(cameraOf(c), c), bobs);

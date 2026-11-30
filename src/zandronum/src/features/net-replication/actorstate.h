@@ -41,6 +41,12 @@ void SendThingFrame(AActor *actor, FState *state);
 // [Doruk-Aksoy] A mover P_XYMovement stopped dead against a block, on a server: its place and velocity exactly to every client when it was moving (ComputeSendsBlockedStop).
 void SendBlockedStop(AActor *actor, bool wasMoving);
 
+// [Doruk-Aksoy] An actor a script put somewhere (fua_SetActorOrigin), on a server: its exact place to every client.
+void SendThingOrigin(AActor *actor);
+
+// [Doruk-Aksoy] An actor a script or a state resized, on a server: the dimensions that changed to every client (SVC2_SETTHINGSIZE), unless only its own client handles it.
+void SendThingSize(AActor *actor, bool radius, bool height);
+
 // [rc4l] A puff a server spawned, to its clients in state (STATE_SPAWN or the one it jumped to) as ComputePuffSend says, flags its P_SpawnPuff flags.
 void SendPuff(AActor *puff, AActor *source, unsigned state, int flags);
 

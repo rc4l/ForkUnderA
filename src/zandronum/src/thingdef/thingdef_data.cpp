@@ -361,6 +361,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF, FORCEYBILLBOARD, AActor, renderflags),
 	DEFINE_FLAG(RF, FORCEXYBILLBOARD, AActor, renderflags),
 	DEFINE_FLAG(RF, ROLLSPRITE, AActor, renderflags),	// [rc4l] uzdoom
+	DEFINE_FLAG(RF, ROLLCENTER, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@7ded355d, a roll about the sprite's middle (uzdoom@cc8d84cd turns it about the origin)
 	DEFINE_FLAG(RF, DONTFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@53837de1, read by no hardware renderer there either
 	DEFINE_FLAG(RF, XFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d
 	DEFINE_FLAG(RF, YFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d

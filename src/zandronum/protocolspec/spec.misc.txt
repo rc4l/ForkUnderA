@@ -293,3 +293,26 @@ Command SetSectorTerrain
 	Name floorTerrain
 	Name ceilingTerrain
 EndCommand
+
+# [Doruk-Aksoy] features/acs-parity: a particle a server script's ACS SpawnParticle made, which each client in range makes itself; unreliable, as a lost
+# particle is only a missed effect; its id is appended last so no existing one moves.
+Command SpawnParticle
+	ExtendedCommand
+	UnreliableCommand
+	Long color
+	Byte bright
+	Byte ttl
+	Float alpha
+	Float fadestep
+	Float size
+	Float sizestep
+	Long x
+	Long y
+	Long z
+	Long velX
+	Long velY
+	Long velZ
+	Long accX
+	Long accY
+	Long accZ
+EndCommand

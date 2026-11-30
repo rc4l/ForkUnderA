@@ -302,7 +302,7 @@ void DrawCopy(Diligent::IDeviceContext *ctx, Diligent::ITexture *from, Diligent:
 	Diligent::Viewport vp;
 	vp.Width = (float)w;
 	vp.Height = (float)h;
-	ctx->SetViewports(1, &vp, to->GetDesc().Width, to->GetDesc().Height);
+	SetViewport(ctx, vp, to->GetDesc().Width, to->GetDesc().Height);
 	ctx->SetPipelineState(g_copyPSO[into]);
 	ctx->CommitShaderResources(b.srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	Diligent::DrawAttribs draw;
@@ -342,7 +342,7 @@ void RunPass(Diligent::IDeviceContext *ctx, int i, int slot, Diligent::ITexture 
 	Diligent::Viewport vp;
 	vp.Width = (float)outW;
 	vp.Height = (float)outH;
-	ctx->SetViewports(1, &vp, td.Width, td.Height);
+	SetViewport(ctx, vp, td.Width, td.Height);
 	ctx->SetPipelineState(p.pso);
 	if (srb != nullptr) ctx->CommitShaderResources(srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	Diligent::DrawAttribs draw;

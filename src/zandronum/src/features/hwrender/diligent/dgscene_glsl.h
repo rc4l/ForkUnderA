@@ -8,6 +8,8 @@
 
 #include <string>
 
+#include "features/hwrender/computation/materialslots_compute.h"   // [Doruk-Aksoy] FUA_LAYER_BINDINGS_MARKER
+
 // [rc4l] kMainWalkSlot spelled for the scene shader, which reads one bit per walk for every subsector and sidedef, the level's WalkSlots of them an id (uOptions.y).
 #define FUA_MAIN_WALK_SLOT_STR "0"
 static_assert(zx::levelmesh::kMainWalkSlot == 0, "FUA_MAIN_WALK_SLOT_STR spells kMainWalkSlot");
@@ -309,7 +311,11 @@ static const std::string kDynamicVS = std::string(
 // [Doruk-Aksoy] A layer's slot out of the row the vertex stage passed (two a word, low half first), and UZDoom's glossiness and specular level from the row's spare half (ComputeSpecularWord), its defaults where unset.
 #define FUA_LAYER_SLOT_GLSL \
 	"int fuaLayerSlot(int layer) {\n" \
+	"#ifdef FUA_LAYER_BINDINGS\n" \
+	"    uvec4 v = layer < 8 ? uLayerRow0 : uLayerRow1;\n" \
+	"#else\n" \
 	"    uvec4 v = layer < 8 ? vLayers0 : vLayers1;\n" \
+	"#endif\n" \
 	"    uint w = v[(layer & 7) >> 1];\n" \
 	"    return int((layer & 1) == 0 ? (w & 65535u) : (w >> 16));\n" \
 	"}\n" \
@@ -319,7 +325,7 @@ static const std::string kDynamicVS = std::string(
 	"    return vec2(g > 0 ? float(g - 1) : 10.0, l > 0 ? float(l - 1) / 100.0 : 0.1);\n" \
 	"}\n"
 
-// [Doruk-Aksoy] What a GLDEFS program reads beside its texel, after fuaTexel: UZDoom's Material, a material's layers (black where it has none or the device has no array), its brightmap, its specular settings, UZDoom's normal map, and the light hook its program defines.
+// [Doruk-Aksoy] What a GLDEFS program reads beside its texel, after fuaTexel: UZDoom's Material, a material's layers (black where it has none), its brightmap, its specular settings, UZDoom's normal map, and the light hook its program defines.
 #define FUA_MATERIAL_GLSL \
 	"#ifdef FUA_USER_SHADER\n" \
 	"layout(location = 27) flat in uvec4 vLayers0;\n" \
@@ -331,6 +337,8 @@ static const std::string kDynamicVS = std::string(
 	"#ifdef FUA_BINDLESS\n" \
 	"    int slot = fuaLayerSlot(layer);\n" \
 	"    if (uSkyColor.w > 0.5 && slot > 0) return texture(sampler2D(uMaterials[nonuniformEXT(slot)], uMaterials_sampler), fuaFloodUV(uv));\n" \
+	"#elif defined(FUA_LAYER_BINDINGS)\n" \
+	"    if (fuaLayerSlot(layer) > 0) return fuaLayerSample(layer, fuaFloodUV(uv));\n" \
 	"#endif\n" \
 	"    return vec4(0.0);\n" \
 	"}\n" \
@@ -346,6 +354,8 @@ static const std::string kDynamicVS = std::string(
 	"    int slot = fuaBindlessSlot(layer);\n" \
 	"    if (slot > 0) return textureSize(sampler2D(uMaterials[nonuniformEXT(slot)], uMaterials_sampler), lod);\n" \
 	"    if (slot == 0) return ivec2(1);\n" \
+	"#elif defined(FUA_LAYER_BINDINGS)\n" \
+	"    if (layer >= 0) return fuaLayerSlot(layer) > 0 ? fuaLayerSizeOf(layer, lod) : ivec2(1);\n" \
 	"#endif\n" \
 	"    if (layer == -3) return textureSize(sampler2D(uTex, uTex_sampler), lod);\n" \
 	"    if (layer == -1) return textureSize(sampler2D(uBrightmap, uBrightmap_sampler), lod);\n" \
@@ -356,15 +366,19 @@ static const std::string kDynamicVS = std::string(
 	"    int slot = fuaBindlessSlot(layer);\n" \
 	"    if (slot > 0) return texelFetch(sampler2D(uMaterials[nonuniformEXT(slot)], uMaterials_sampler), p, lod);\n" \
 	"    if (slot == 0) return vec4(0.0);\n" \
+	"#elif defined(FUA_LAYER_BINDINGS)\n" \
+	"    if (layer >= 0) return fuaLayerSlot(layer) > 0 ? fuaLayerFetchOf(layer, p, lod) : vec4(0.0);\n" \
 	"#endif\n" \
 	"    if (layer == -3) return texelFetch(sampler2D(uTex, uTex_sampler), p, lod);\n" \
 	"    if (layer == -1) return texelFetch(sampler2D(uBrightmap, uBrightmap_sampler), p, lod);\n" \
 	"    return vec4(0.0);\n" \
 	"}\n" \
-	/* [Doruk-Aksoy] Whether a layer is bound, which needs the material array. */ \
+	/* [Doruk-Aksoy] Whether a layer is bound, through the material array or bound with the material. */ \
 	"bool fuaHasLayer(int layer) {\n" \
 	"#ifdef FUA_BINDLESS\n" \
 	"    return uSkyColor.w > 0.5 && fuaLayerSlot(layer) > 0;\n" \
+	"#elif defined(FUA_LAYER_BINDINGS)\n" \
+	"    return fuaLayerSlot(layer) > 0;\n" \
 	"#else\n" \
 	"    return false;\n" \
 	"#endif\n" \
@@ -553,6 +567,8 @@ static const std::string kDynamicVS = std::string(
 	"#ifdef FUA_BINDLESS\n" \
 	"layout(binding = 8) uniform texture2D uMaterials[FUA_MAT_SLOTS]; uniform sampler uMaterials_sampler;\n" \
 	"#endif\n" \
+	/* [Doruk-Aksoy] Without the array a material's layers and row are bound with it instead (ComputeLayerBindingsGlsl, FUA_LAYER_BINDINGS). */ \
+	FUA_LAYER_BINDINGS_MARKER \
 	/* [rc4l] GL's func_warp1.fp and func_warp2.fp, line for line -- see warp_compute for the tested copy. */ \
 	"vec2 fuaWarp(vec2 uv) {\n" \
 	"    if (vWarp.x < 0.5 || vWarp.x > 2.5) return uv;\n" \
@@ -586,6 +602,10 @@ static const std::string kDynamicVS = std::string(
 	"}\n" \
 	"vec4 fuaTexel(vec2 uvIn) {\n" \
 	"    vec2 uv = fuaWarp(fuaFloodUV(uvIn));\n" \
+	/* [Doruk-Aksoy] Never taken (the slot count is never negative), but it keeps every layer binding in every stage, so a GLDEFS pipeline takes the plain one's bindings. */ \
+	"#ifdef FUA_LAYER_BINDINGS\n" \
+	"    if (uSkyColor.w < -0.5) return fuaLayerKeep(uv);\n" \
+	"#endif\n" \
 	"#ifdef FUA_BINDLESS\n" \
 	"    if (uSkyColor.w > 0.5 && vLightIndex > 0)\n" \
 	"        return texture(sampler2D(uMaterials[nonuniformEXT(vLightIndex)], uMaterials_sampler), uv);\n" \

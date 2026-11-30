@@ -72,6 +72,8 @@ TEST(ComputeWorldActorJson, PositionsToAThousandthAndEveryField)
 	r.prevX = 1;
 	r.prevY = -2;
 	r.prevZ = 0;
+	r.radius = 20;
+	r.height = 56.5;
 	r.floorZ = -64;
 	r.floorClip = 10;
 	r.velX = 3;
@@ -81,7 +83,7 @@ TEST(ComputeWorldActorJson, PositionsToAThousandthAndEveryField)
 	r.translation = (9u << 16) | 2;
 	r.renderFlags = 0x8000;
 	r.renderFlags2 = 3;
-	EXPECT_EQ("{\"netid\":12,\"c\":\"DoomImp\",\"x\":1.500,\"y\":-2.250,\"z\":0.001,\"px\":1.000,\"py\":-2.000,\"pz\":0.000,\"fz\":-64.000,\"clip\":10.000,\"vx\":3.000,\"vy\":0.000,\"vz\":0.000,\"angle\":90.000,\"health\":60,\"player\":-1,\"sx\":1.000,\"sy\":1.000,\"dsx\":1.000,\"dsy\":1.000,\"sprite\":\"TROOA\",\"tr\":589826,\"rf\":32768,\"rf2\":3}",
+	EXPECT_EQ("{\"netid\":12,\"c\":\"DoomImp\",\"x\":1.500,\"y\":-2.250,\"z\":0.001,\"px\":1.000,\"py\":-2.000,\"pz\":0.000,\"rad\":20.000,\"hgt\":56.500,\"fz\":-64.000,\"clip\":10.000,\"vx\":3.000,\"vy\":0.000,\"vz\":0.000,\"angle\":90.000,\"health\":60,\"player\":-1,\"sx\":1.000,\"sy\":1.000,\"dsx\":1.000,\"dsy\":1.000,\"sprite\":\"TROOA\",\"tr\":589826,\"rf\":32768,\"rf2\":3}",
 		ComputeWorldActorJson(r));
 }
 
@@ -197,4 +199,16 @@ TEST(ComputeIntListJson, AKeyAndItsNumbers)
 	const int64_t values[] = { 0, -3, 16777215, 4294967296LL };
 	EXPECT_EQ("\"remap\":[0,-3,16777215,4294967296]", ComputeIntListJson("remap", values, 4));
 	EXPECT_EQ("\"none\":[]", ComputeIntListJson("none", values, 0));
+}
+
+TEST(ComputeParticleRowJson, PlaceToAThousandthAndStepsToAMillionth)
+{
+	ParticleRow row;
+	row.x = 1.5; row.y = -2; row.z = 40.25;
+	row.alpha = 0.5f; row.fadestep = 1.f / 35; row.size = 64; row.sizestep = -1.f / 255;
+	row.ttl = 35; row.color = 0xFF8000; row.bright = true;
+	EXPECT_EQ("{\"x\":1.500,\"y\":-2.000,\"z\":40.250,\"alpha\":0.500000,\"fadestep\":0.028571,\"size\":64.000000,\"sizestep\":-0.003922,"
+		"\"ttl\":35,\"color\":16744448,\"bright\":1}", ComputeParticleRowJson(row));
+	row.bright = false;
+	EXPECT_NE(std::string::npos, ComputeParticleRowJson(row).find("\"bright\":0"));
 }

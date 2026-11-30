@@ -67,13 +67,24 @@ ACS's `SetMapUsedStatus` changes an entry's used status on a server and sends it
 (`rotation.h`), which sends only on a server, so the script asks the network nothing itself; clients read it as
 `UPDATE_MAPROTATION_SETUSEDSTATUS` (`netmaprotation`).
 
+## Script translations and effects
+
+A server script's ACS translation range goes to every client and is kept for a joiner (`SendTranslationRange`,
+`translations.h`), one record for every range kind (`features/trnslate`); a translation started again with no range
+goes out as the identity (`SendTranslationEnd`), and a range the table refused goes nowhere.
+
+A server script's particle (ACS `SpawnParticle`, `features/acs-parity`) is a one-shot effect each client makes
+itself: `SendParticle` (`effects.h`) sends it unreliably to each client whose view is within `kParticleSendRange` of it,
+at most `kParticlesPerTic` a tic each, counting the rest in `net/particles_unsent`; a joiner gets none.
+
 ## Owns
 
 `sv_commands.cpp`, `sv_commands.h`, `network/packetarchive.cpp` and `network/packetarchive.h`.
 
 ## Public header
 
-`mapstate.h` for the map state above, `actorstate.h` and `playerstate.h` for actors and players, and `sv_commands.h` for the rest. Calls to `sv_commands.h` from game
+`mapstate.h` for the map state above, `actorstate.h` and `playerstate.h` for actors and players, `translations.h` and
+`effects.h` for scripts' translations and particles, and `sv_commands.h` for the rest. Calls to `sv_commands.h` from game
 code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`), which may only shrink.
 
 ## Files
@@ -84,6 +95,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingProperty`, `SendThingTranslation`, `SendThingFrame`, `SendPuff`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
+- `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`).
 
 ## In-engine hooks
 
@@ -93,6 +105,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `p_acs.cpp` `SetUserCVar`: `SendUserCVar` when a server script changed the cvar's value.
 - `p_acs.cpp` `SetMapUsedStatus`: `SendMapUsedStatus` when a script changed an entry's used status.
 - `p_acs.cpp` `SetSelectedInventory`: `SendSelectedInventory` once a script selected a held inventory-bar item.
+- `p_acs.cpp` `TRANSLATIONRANGE1` to `5` and `ENDTRANSLATION`: `SendTranslationRange` and `SendTranslationEnd`.
+- `features/acs-parity` `SpawnParticle`: `SendParticle` in place of spawning on a server.
 - `p_mobj.cpp` `P_HitWater`: `SendFloorClip` when a small splash's SmallClip changed the splash's clip.
 - `p_mobj.cpp` `P_XYMovement`: `SendBlockedStop` where a blocked mover that cannot slide stops dead.
 - `p_acs.cpp` `SetActorProperty`: `SendThingProperty` when a script changed a pawn's `APROP_RejumpDelay`.

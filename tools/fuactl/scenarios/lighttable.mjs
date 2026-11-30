@@ -88,6 +88,7 @@ export async function compareEachSetting(opts, compare = compareSameFrame) {
   }
   return { lines, failed, refused };
 }
+compareEachSetting.oneFrame = true;
 
 runScenarioIfMain(import.meta.url, () => ({ name: "lighttable", wad: buildLightTableWad(), maps: ["MAP01"], vantages: VANTAGES, boxes: BOXES }),
   compareEachSetting);

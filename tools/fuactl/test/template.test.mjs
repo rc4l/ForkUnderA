@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, GL_VS_VULKAN } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode } from "../src/template.mjs";
 import { pathToFileURL } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
@@ -216,6 +216,8 @@ test("the backend's API is read from dumprenderer", () => {
   assert.equal(launchBackendApi(undefined), null);
 });
 
+const PINNED = { fua_debug_frameclock: TWIN_FRAME_CLOCK };
+
 test("a WebGPU run launches the Vulkan side on each API without GL, every box at one ceiling", () => {
   const opts = {
     name: "s",
@@ -224,21 +226,97 @@ test("a WebGPU run launches the Vulkan side on each API without GL, every box at
   };
   const w = webgpuOptions(opts);
   assert.deepEqual(w.sides, [
-    { name: "vk", gl: false, cvars: { r_x: 1 }, noGl: true },
-    { name: "wgpu", gl: false, cvars: { r_x: 1 }, noGl: true, webgpu: true },
+    { name: "vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED },
+    { name: "wgpu_vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED, api: "webgpu" },
   ]);
-  assert.deepEqual(w.boxes.MAP01.wall, { box: [0, 0, 8, 8], block: 8, vantage: "a", ceiling: WEBGPU_CEILING });
+  assert.deepEqual(w.boxes.MAP01.wall, { box: [0, 0, 8, 8], block: 8, vantage: "a", pair: ["vk", "wgpu_vk"], ceiling: WEBGPU_CEILING });
   assert.equal(webgpuOptions({ name: "glonly", sides: [{ name: "gl", gl: true }, { name: "vk2", frame: "gl" }], boxes: {} }), null);
   assert.equal(webgpuOptions({ name: "pair", boxes: {} }).sides[0].name, "vk");
 });
 
+// [Doruk-Aksoy] OpenGL is judged against Vulkan as WebGPU is, at its own ceiling and under its own side's name.
+test("an OpenGL run launches the Vulkan side on each API without GL, every box at OpenGL's ceiling", () => {
+  const opts = {
+    name: "s",
+    sides: [{ name: "gl", gl: true }, { name: "vk", gl: false, glDraws: true, cvars: { r_x: 1 } }],
+    boxes: { MAP01: { wall: { box: [0, 0, 8, 8], ceiling: 9, floor: 3, block: 8, vantage: "a" } } },
+  };
+  const o = openglOptions(opts);
+  assert.deepEqual(o.sides, [
+    { name: "vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED },
+    { name: "ogl_vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED, api: "opengl" },
+  ]);
+  assert.deepEqual(o.boxes.MAP01.wall, { box: [0, 0, 8, 8], block: 8, vantage: "a", pair: ["vk", "ogl_vk"], ceiling: OPENGL_CEILING });
+  assert.ok(OPENGL_CEILING < WEBGPU_CEILING, "OpenGL lays a picture out row for row as Vulkan does, so it is held closer than WebGPU");
+  const alone = openglOptions({ name: "quitclean", sides: [{ name: "vk", noGl: true }] }, compareQuit);
+  assert.deepEqual(alone.sides, [{ name: "ogl", noGl: true, api: "opengl" }]);
+  // [Doruk-Aksoy] A scenario of its own checks and no boxes (dbedge) runs on OpenGL alone rather than throwing.
+  const own = openglOptions({ name: "dbedge", sides: [{ name: "vk", launchCvars: { m: 1 } }] }, async () => ({ lines: [], failed: 0 }));
+  assert.deepEqual(own.sides, [{ name: "ogl", launchCvars: { m: 1 }, noGl: true, api: "opengl" }]);
+});
+
+// [Doruk-Aksoy] A scenario judging pairs of its own Vulkan sides (hwmaterials) runs every side on both APIs: its checks again on OpenGL, and each side held to its twin.
+test("an OpenGL run of a scenario of side pairs twins every side and keeps its checks", () => {
+  const o = openglOptions({
+    name: "pairs",
+    sides: [{ name: "vk1", launchCvars: { a: 0 } }, { name: "vk2", launchCvars: { a: 1 } }, { name: "vk3" }],
+    boxes: { MAP01: {
+      lit: { vantage: "n", box: [0, 0, 1, 1], pair: ["vk2", "vk1"], floor: 8 },
+      same: { vantage: "n", box: [0, 0, 1, 1], pair: ["vk3", "vk1"], ceiling: 1 },
+    } },
+  });
+  assert.deepEqual(o.sides.map((s) => [s.name, s.api || "vulkan"]), [
+    ["vk1", "vulkan"], ["vk2", "vulkan"], ["vk3", "vulkan"], ["ogl_vk1", "opengl"], ["ogl_vk2", "opengl"], ["ogl_vk3", "opengl"],
+  ]);
+  assert.deepEqual(o.sides[4].launchCvars, { ...PINNED, a: 1 }, "a twin keeps its side's settings");
+  // [Doruk-Aksoy] Both launches of a pair hold animations at one clock, which a side's own pin overrides.
+  assert.deepEqual(o.sides[1].launchCvars, o.sides[4].launchCvars);
+  const own = openglOptions({ name: "clock", sides: [{ name: "vk", launchCvars: { fua_debug_frameclock: 5 } }], boxes: { MAP01: {} } });
+  assert.deepEqual(own.sides.map((sd) => sd.launchCvars.fua_debug_frameclock), [5, 5]);
+  const b = o.boxes.MAP01;
+  assert.deepEqual(b.ogl_lit, { vantage: "n", box: [0, 0, 1, 1], pair: ["ogl_vk2", "ogl_vk1"], floor: 8 });
+  assert.deepEqual(b.ogl_same, { vantage: "n", box: [0, 0, 1, 1], pair: ["ogl_vk3", "ogl_vk1"], ceiling: 1 });
+  assert.deepEqual(b["lit~vk2"], { box: [0, 0, 1, 1], block: undefined, vantage: "n", pair: ["vk2", "ogl_vk2"], ceiling: OPENGL_CEILING });
+  assert.deepEqual(Object.keys(b).sort(), ["lit~vk1", "lit~vk2", "ogl_lit", "ogl_same", "same~vk1", "same~vk3"]);
+  // [Doruk-Aksoy] A pair holding a GL side keeps no check of its own on OpenGL, only its Vulkan side against its twin.
+  const g = openglOptions({ name: "glpair", sides: [{ name: "gl", gl: true }, { name: "vk" }], boxes: { MAP01: { x: { box: [0, 0, 1, 1], pair: ["gl", "vk"], ceiling: 2 } } } });
+  assert.deepEqual(Object.keys(g.boxes.MAP01), ["x~vk"]);
+});
+
+// [Doruk-Aksoy] OpenGL reads a frame back at once, so only what it lacks (GL beside it, ray tracing, a netgame) is skipped.
+test("an OpenGL run skips only what OpenGL cannot do", () => {
+  assert.match(openglOptions({ name: "sameframe", boxes: {} }, compareSameFrame).skip, /an OpenGL launch has no GL/);
+  // [Doruk-Aksoy] A scenario's own wrapper of the one-frame compare (lighttable's per setting) is skipped too, by its flag.
+  const wrapper = async () => ({ lines: [], failed: 0 });
+  wrapper.oneFrame = true;
+  assert.match(openglOptions({ name: "lighttable", boxes: {} }, wrapper).skip, /an OpenGL launch has no GL/);
+  assert.match(openglOptions({ name: "rt", boxes: {}, needs: ["raytracing"] }).skip, /ray tracing, which OpenGL lacks/);
+  // [Doruk-Aksoy] OpenGL has no bindless table, so a scenario judging its slots (slotrecycle) is skipped there and kept on WebGPU.
+  assert.match(openglOptions({ name: "slots", boxes: {}, needs: ["bindless"] }, compareEachLaunch).skip, /a bindless texture table, which OpenGL lacks/);
+  assert.equal(webgpuOptions({ name: "slots", boxes: {}, needs: ["bindless"], sides: [{ name: "vk", noGl: true }] }, compareEachLaunch).skip, undefined);
+  assert.equal(openglOptions({ name: "wipe", boxes: {}, needs: ["readback"], sides: [{ name: "vk", noGl: true }] }, compareEachLaunch).skip, undefined);
+  // [Doruk-Aksoy] A netgame runs again with its clients on OpenGL, unless it needs what OpenGL lacks.
+  assert.deepEqual(openglOptions({ name: "net", configs: [{ name: "lan" }, { name: "ping", lag: "100" }] }, compareNetplay).configs, [{ name: "lan", api: "opengl" }, { name: "ping", lag: "100", api: "opengl" }]);
+  assert.deepEqual(openglOptions({ name: "net" }, compareNetplay).configs, []);
+  assert.match(openglOptions({ name: "net", configs: [], needs: ["raytracing"] }, compareNetplay).skip, /ray tracing/);
+  assert.throws(() => apiOptions("metal"), /no backend API metal/);
+});
+
+// [Doruk-Aksoy] A suite runs every scenario as written and again on OpenGL, unless it asks for one API, or for as written alone.
+test("a suite runs each scenario as written and on OpenGL by default", () => {
+  assert.deepEqual(scenarioApiPasses(), [null, "opengl"]);
+  assert.deepEqual(scenarioApiPasses({ opengl: true }), ["opengl"]);
+  assert.deepEqual(scenarioApiPasses({ webgpu: true, opengl: true }), ["webgpu"]);
+  assert.deepEqual(scenarioApiPasses({ noOpengl: true }), [null]);
+});
+
 test("a WebGPU run of a scenario judged against itself runs on WebGPU alone with its own limits", () => {
   const w = webgpuOptions({ name: "particles", counter: { command: "c" }, sides: [{ name: "standalone", cvars: { s: 1 } }] }, compareCounter);
-  assert.deepEqual(w.sides, [{ name: "wgpu", cvars: { s: 1 }, noGl: true, webgpu: true }]);
+  assert.deepEqual(w.sides, [{ name: "wgpu", cvars: { s: 1 }, noGl: true, api: "webgpu" }]);
   assert.equal(w.boxes, undefined);
   const boxes = { MAP01: { moving: { box: [0, 0, 1, 1], floor: 1 } } };
   const t = webgpuOptions({ name: "scroll", boxes }, compareOverTime);
-  assert.deepEqual(t.sides, [{ name: "wgpu", gl: false, noGl: true, webgpu: true }]);
+  assert.deepEqual(t.sides, [{ name: "wgpu", gl: false, noGl: true, api: "webgpu" }]);
   assert.equal(t.boxes, boxes);
 });
 
@@ -303,7 +381,7 @@ test("only the comparisons that judge a launch against itself are marked so", ()
 
 test("a WebGPU run of a quit runs on WebGPU alone", () => {
   const w = webgpuOptions({ name: "quitclean", sides: [{ name: "vk", noGl: true, launchCvars: { v: 1 } }] }, compareQuit);
-  assert.deepEqual(w.sides, [{ name: "wgpu", noGl: true, webgpu: true, launchCvars: { v: 1 } }]);
+  assert.deepEqual(w.sides, [{ name: "wgpu", noGl: true, api: "webgpu", launchCvars: { v: 1 } }]);
 });
 
 test("a WebGPU run skips what WebGPU cannot do: GL beside it in one frame, or ray tracing", () => {
@@ -331,7 +409,7 @@ test("a box naming a pair of captures is judged between those two", () => {
 test("a WebGPU run of a capture sequence runs on WebGPU alone with its boxes as they are", () => {
   const boxes = { MAP01: { kept: { box: [0, 0, 1, 1], pair: ["a", "b"], ceiling: 1 } } };
   const w = webgpuOptions({ name: "sequence", boxes }, compareSequence);
-  assert.deepEqual(w.sides, [{ name: "wgpu", gl: false, noGl: true, webgpu: true }]);
+  assert.deepEqual(w.sides, [{ name: "wgpu", gl: false, noGl: true, api: "webgpu" }]);
   assert.equal(w.boxes, boxes);
 });
 
@@ -371,7 +449,7 @@ test("a side runs the backend beside GL only when GL's frame or both renderers' 
   assert.equal(sideBesideGl({ name: "pair", glDraws: true }), true);
   assert.equal(sideBesideGl({ name: "x", glBeside: true }), true);
   assert.equal(sideBesideGl({ name: "gl", gl: true, frame: "gl" }), false, "GL alone has no backend to sit beside");
-  assert.equal(sideBesideGl({ name: "wgpu", webgpu: true, glDraws: true }), false, "a WebGPU launch has no GL");
+  assert.equal(sideBesideGl({ name: "wgpu", api: "webgpu", glDraws: true }), false, "a WebGPU launch has no GL");
   assert.equal(sideBesideGl(), false);
 });
 
@@ -402,6 +480,21 @@ test("a netplay scenario hosts each configuration on each map, judges the set an
   assert.deepEqual([launched.at(-1).basePort, launched.at(-1).gamePort], [7870, 10870], "a set's game port follows its bridge port");
   assert.equal(compareNetplay.judgedAlone, true);
   assert.match(webgpuOptions({}, compareNetplay).skip, /netgame/);
+});
+
+// [Doruk-Aksoy] A config on OpenGL launches its clients there and fails when one reports another renderer.
+test("a netplay config on another API launches its clients on it and checks each one does", async () => {
+  const launched = [], checked = [];
+  const deps = { launch: async (o) => { launched.push(o); return { clients: [{ c: "c1", role: "player" }, { c: "c2", role: "observer" }] }; }, close: async () => {}, seams: async () => [], fills: async () => [], replication: async () => "",
+    mode: async (c, name, want, who) => { checked.push([c, name, want, who]); if (c === "c2" && launched.length > 1) throw new Error(`side ${name} asked for OpenGL and the client reports Vulkan`); } };
+  const judgeNetplay = async (set, label) => ({ lines: [`PASS ${label}`], failed: 0 });
+  const ok = await compareNetplay({ name: "ntapi", wad: Buffer.from("PWAD"), maps: ["MAP01"], configs: [{ name: "lan", api: "opengl" }, { name: "vk" }], judgeNetplay }, deps);
+  assert.deepEqual([launched[0].api, "api" in launched[1]], ["opengl", false]);
+  assert.deepEqual(checked, [["c1", "MAP01 lan player", "opengl", "client"], ["c2", "MAP01 lan observer", "opengl", "client"]]);
+  assert.equal(ok.failed, 0);
+  const bad = await compareNetplay({ name: "ntapi", wad: Buffer.from("PWAD"), maps: ["MAP01"], configs: [{ name: "lan", api: "opengl" }], judgeNetplay }, deps);
+  assert.equal(bad.failed, 1);
+  assert.match(bad.lines.join(" | "), /MAP01 lan observer asked for OpenGL and the client reports Vulkan/);
 });
 
 test("a netplay instance that crashed under the judge fails with its crash, whether the judge returned or threw", async () => {
@@ -463,4 +556,18 @@ test("othersAfterClosing waits for engines that are closing", async () => {
 test("a counter's hold is waited out for twice its game time, never under 30 s", () => {
   assert.equal(holdWaitMs(35), 30000);
   assert.equal(holdWaitMs(35 * 34), 68000);
+});
+
+// [Doruk-Aksoy] A scenario launching its own engine runs on the API its pass gives its side, and fails on a launch that runs another.
+test("a scenario of its own launch takes its side's API and refuses a launch on another", async () => {
+  assert.equal(sideApi({}), "vulkan");
+  assert.equal(sideApi({ sides: [{ name: "vk" }] }), "vulkan");
+  const pass = openglOptions({ name: "own" }, async () => ({ lines: [], failed: 0 }));
+  assert.equal(sideApi(pass), "opengl");
+  assert.deepEqual(sideApiArgs(pass), ["-opengl"]);
+  assert.deepEqual(sideApiArgs({}), []);
+  const said = (text) => ({ exec: async () => text });
+  await assertLaunchMode(null, "ogl", "opengl", "launch", said("renderer=vulkan backend_api=OpenGL"));
+  await assert.rejects(assertLaunchMode(null, "ogl", "opengl", "launch", said("renderer=vulkan backend_api=Vulkan")), /side ogl asked for .* and the launch reports/);
+  await assert.rejects(assertLaunchMode(null, "vk", "vulkan", "client", said("")), /the client reports no renderer/);
 });

@@ -51,6 +51,7 @@
 #include "gi.h"
 #include "v_palette.h"
 #include "colormatcher.h"
+#include "features/acs-parity/computation/acsparity_compute.h"
 // [BB] New #includes.
 #include "deathmatch.h"
 #include "network.h"
@@ -71,7 +72,8 @@ CVAR (Bool, r_particles, true, 0);
 
 FRandom pr_railtrail("RailTrail");
 
-#define FADEFROMTTL(a)	(255/(a))
+// [Doruk-Aksoy] UZDoom's, a float alpha step.
+#define FADEFROMTTL(a)	zx::acsparity::ComputeFadeFromTtl(a)
 
 // [RH] particle globals
 WORD			NumParticles;
@@ -298,13 +300,15 @@ void P_ThinkParticles ()
 	prev = NULL;
 	while (i != NO_PARTICLE)
 	{
-		BYTE oldtrans;
-
 		particle = Particles + i;
 		i = particle->tnext;
-		oldtrans = particle->trans;
-		particle->trans -= particle->fade;
-		if (oldtrans < particle->trans || --particle->ttl == 0)
+		// [Doruk-Aksoy] Faded, grown or shrunk as UZDoom's are, ending when gone from sight, out of time or out of size.
+		zx::acsparity::ParticleLife life = { particle->alpha, particle->fadestep, particle->size, particle->sizestep, particle->ttl };
+		const bool expired = zx::acsparity::ComputeParticleTic(life);
+		particle->alpha = life.alpha;
+		particle->size = life.size;
+		particle->ttl = (BYTE)life.ttl;
+		if (expired)
 		{ // The particle has expired, so free it
 			memset (particle, 0, sizeof(particle_t));
 			if (prev)
@@ -426,6 +430,30 @@ void P_RunEffects ()
 	}
 }
 
+particle_t *P_SpawnAcsParticle (const zx::acsparity::ParticleSpawn &spawn)
+{
+	particle_t *particle = NewParticle ();
+	if (particle == NULL)
+		return NULL;
+	particle->x = fixed_t::FromRaw (spawn.pos[0]);
+	particle->y = fixed_t::FromRaw (spawn.pos[1]);
+	particle->z = fixed_t::FromRaw (spawn.pos[2]);
+	particle->velx = fixed_t::FromRaw (spawn.vel[0]);
+	particle->vely = fixed_t::FromRaw (spawn.vel[1]);
+	particle->velz = fixed_t::FromRaw (spawn.vel[2]);
+	particle->accx = fixed_t::FromRaw (spawn.acc[0]);
+	particle->accy = fixed_t::FromRaw (spawn.acc[1]);
+	particle->accz = fixed_t::FromRaw (spawn.acc[2]);
+	particle->color = ParticleColor (spawn.color);
+	particle->alpha = spawn.alpha;
+	particle->fadestep = spawn.fadestep;
+	particle->ttl = (BYTE)spawn.ttl;
+	particle->size = spawn.size;
+	particle->sizestep = spawn.sizestep;
+	particle->bright = spawn.bright;
+	return particle;
+}
+
 //
 // JitterParticle
 //
@@ -451,9 +479,9 @@ particle_t *JitterParticle (int ttl, float drift)
 		for (i = 3; i; i--, val++)
 			*val = (int)(double((FRACUNIT/16384) * (M_Random () - 128)) * double(drift));
 
-		particle->trans = 255;	// fully opaque
+		particle->alpha = 1.f;	// fully opaque
 		particle->ttl = ttl;
-		particle->fade = FADEFROMTTL(ttl);
+		particle->fadestep = FADEFROMTTL(ttl);
 	}
 	return particle;
 }
@@ -692,8 +720,8 @@ void P_DrawSplash2 (int count, fixed_t x, fixed_t y, fixed_t z, angle_t angle, i
 			break;
 
 		p->ttl = 12;
-		p->fade = FADEFROMTTL(12);
-		p->trans = 255;
+		p->fadestep = FADEFROMTTL(12);
+		p->alpha = 1.f;
 		p->size = 4;
 		p->color = M_Random() & 0x80 ? color1 : color2;
 		p->velz = M_Random () * zvel;
@@ -835,9 +863,9 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 
 			int spiralduration = (duration == 0) ? 35 : duration;
 
-			p->trans = 255;
+			p->alpha = 1.f;
 			p->ttl = duration;
-			p->fade = FADEFROMTTL(spiralduration);
+			p->fadestep = FADEFROMTTL(spiralduration);
 			p->size = 3;
 			p->bright = fullbright;
 

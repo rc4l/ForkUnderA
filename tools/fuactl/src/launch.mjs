@@ -6,6 +6,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { validationMode, validationLaunch, noteValidation } from "./validation.mjs";
+import { prunePeriodically, writeLogDirOwner } from "./logdirs.mjs";
 
 // Where each platform's compile script leaves a staged binary, relative to the repo root. The
 // folder is the data dir too: it holds the pk3s and iwads/, so a launched engine finds its game
@@ -303,6 +304,8 @@ export async function launchInstance(opts = {}) {
   if (missing) throw new Error(missing);
   const port = opts.port || (await freePort());
   const token = opts.token || crypto.randomBytes(12).toString("hex");
+  // [Doruk-Aksoy] A folder of fuactl's own goes once its job is done, the launches clearing finished ones as they go.
+  if (!opts.logDir) prunePeriodically();
   const logDir = opts.logDir || fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-"));
   const log = path.join(logDir, `engine-${port}.log`);
   const iniPath = path.join(logDir, "fua-bridge.ini");
@@ -337,6 +340,9 @@ export async function launchInstance(opts = {}) {
       ZANDRONUM_BRIDGE_NO_FOCUS: launchesWithoutFocus(opts) ? "1" : "",
     },
   });
+  if (!opts.logDir && proc.pid) {
+    try { writeLogDirOwner(logDir, { enginePid: proc.pid }); } catch { /* [Doruk-Aksoy] Without it the folder is kept a day, as an older launch's is. */ }
+  }
   return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate };
 }
 

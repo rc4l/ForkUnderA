@@ -3,7 +3,6 @@
 // usage:  node scenarios/netmapchange.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { THING } from "../src/doomnums.mjs";
 import { clientPlaying, fireUntilDead, joinGame } from "../src/netplay.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
@@ -15,8 +14,54 @@ export const MAPS = [{ name: "MAP01", light: 160 }, { name: "MAP02", light: 176 
 // [rc4l] Three closed rooms, one per start since a reconnect can hand the player any of them, so a shot wakes only its own room: two zombiemen ahead of the start for the step that arrives, and two behind it, past two sound-blocking lines so they sleep until the step that stays on the map turns round to them.
 export const ROWS = [512, 160, 864];
 
+// [Doruk-Aksoy] A zombieman with no Melee or Missile, standing where it woke, since a stock one's strays woke the pair behind the player and its chase walked off the line of fire.
+export const STANDING_ZOMBIE = 30601;
+export const DECORATE = `actor ZXStandingZombie ${STANDING_ZOMBIE}
+{
+  Health 20
+  Radius 20
+  Height 56
+  Speed 8
+  PainChance 200
+  Monster
+  +FLOORCLIP
+  SeeSound "grunt/sight"
+  PainSound "grunt/pain"
+  DeathSound "grunt/death"
+  ActiveSound "grunt/active"
+  DropItem "Clip"
+  States
+  {
+  Spawn:
+    POSS AB 10 A_Look
+    Loop
+  See:
+    POSS A -1
+    Stop
+  Pain:
+    POSS G 3
+    POSS G 3 A_Pain
+    Goto See
+  Death:
+    POSS H 5
+    POSS I 5 A_Scream
+    POSS J 5 A_NoBlocking
+    POSS K 5
+    POSS L -1
+    Stop
+  XDeath:
+    POSS M 5
+    POSS N 5 A_XScream
+    POSS O 5 A_NoBlocking
+    POSS PQRST 5
+    POSS U -1
+    Stop
+  }
+}
+`;
+
 export function buildNetMapChangeWad() {
-  return wad(MAPS.flatMap(({ name, light }) => {
+  return wad([{ name: "DECORATE", data: DECORATE }, ...MAPS.flatMap(({ name, light }) => {
     const m = new UdmfMap();
     const floor = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: light };
     const quiet = () => ({ blocksound: true });
@@ -25,11 +70,11 @@ export function buildNetMapChangeWad() {
       const nook = m.block(8, y - 152, 304, y + 152, floor, room, () => ({}), () => ({}), quiet);
       m.block(16, y - 144, 288, y + 144, floor, nook, () => ({}), () => ({}), quiet);
       m.thing({ x: 512, y, angle: 0, type: i + 1 });
-      for (const x of [832, 960]) m.thing({ x, y, angle: 0, type: THING.Zombieman, ambush: true });
-      for (const x of [208, 96]) m.thing({ x, y, angle: 180, type: THING.Zombieman, ambush: true });
+      for (const x of [832, 960]) m.thing({ x, y, angle: 0, type: STANDING_ZOMBIE, ambush: true });
+      for (const x of [208, 96]) m.thing({ x, y, angle: 180, type: STANDING_ZOMBIE, ambush: true });
     });
     return mapLumps(name, m);
-  }));
+  })]);
 }
 
 // [rc4l] Whether an actor is in the same room as a pawn and ahead of where it faces.
@@ -38,8 +83,16 @@ export function aheadOf(pawn, a) {
   return Math.abs(a.y - pawn.y) < 160 && (a.x - pawn.x) * Math.cos(r) + (a.y - pawn.y) * Math.sin(r) > 0;
 }
 
+// [Doruk-Aksoy] Where the server held the pawn and each zombieman when no shot killed one, so a failure says whether none was ahead or one lived through the fire.
+export function noKillScene(pawn, actors) {
+  const zombies = (actors || []).filter((a) => /zombie/i.test(a.c));
+  const where = pawn ? `the pawn at (${Math.round(pawn.x)}, ${Math.round(pawn.y)}) facing ${Math.round(pawn.angle)}` : "no pawn for the player";
+  const each = zombies.map((a) => `(${Math.round(a.x)}, ${Math.round(a.y)}) health ${a.health}${pawn && aheadOf(pawn, a) ? " ahead" : ""}`);
+  return `${where}; zombiemen ${each.length ? each.join(", ") : "none"}`;
+}
+
 // [rc4l] The faults of one step from what was seen: per client whether it passed the intermission, reached the map, came back playing and as which account and holds the zombieman dead, then whether the server's died.
-export function judgeChange(step, { clients, zombieDied, agreed }) {
+export function judgeChange(step, { clients, zombieDied, agreed, missed = "" }) {
   const faults = [];
   for (const c of clients) {
     if (step.intermission && !c.sawIntermission) faults.push(`${c.who} never showed the intermission`);
@@ -51,7 +104,7 @@ export function judgeChange(step, { clients, zombieDied, agreed }) {
     if (c.account && c.account !== c.serverAccount) faults.push(`the server holds ${c.who} as ${c.serverAccount}, the client says ${c.account}`);
     if (zombieDied && !(c.zombieHealth <= 0)) faults.push(`${c.who} holds the zombieman at ${c.zombieHealth}`);
   }
-  if (!zombieDied) faults.push("the player's shots never killed a zombieman on the server");
+  if (!zombieDied) faults.push(`the player's shots never killed a zombieman on the server${missed ? ` (${missed})` : ""}`);
   // [rc4l] Each client that differed and what it held otherwise, the first eight lines.
   return faults.concat(agreed.failed ? agreed.lines.filter((l) => !l.startsWith("PASS")).slice(0, 8).map((l) => l.trim()) : []);
 }
@@ -118,6 +171,7 @@ async function change(set, label, step, before) {
   // [rc4l] Both ahead shot dead (a stray shot wakes the one behind), so the world compared has stopped moving.
   const kills = [];
   for (let id; kills.length < 4 && (id = await fireUntilDead(shooter.c, sc, ahead)) !== null;) kills.push(id);
+  const missed = kills.length ? "" : noKillScene(await pawnOf(), (await sc.rpc("world.actors", {}))?.actors);
   await cap.waitTics(sc, 35);
   const clients = [];
   for (let i = 0; i < set.clients.length; i++) {
@@ -128,7 +182,7 @@ async function change(set, label, step, before) {
       zombieHealth: kills.reduce((most, id) => (held.has(id) && most !== undefined ? Math.max(most, held.get(id)) : undefined), -Infinity) });
   }
   const agreed = await clientAgreement(sc, set.clients, `${label} ${step.map}`);
-  const faults = judgeChange(step, { clients, zombieDied: kills.length > 0, agreed });
+  const faults = judgeChange(step, { clients, zombieDied: kills.length > 0, agreed, missed });
   return faults.length ? { line: `FAIL ${label} ${step.command}: ${faults.join("; ")}`, failed: 1 }
     : { line: `PASS ${label} ${step.command}: ${clients.length} clients ${PASSED[step.intermission ? "intermission" : step.by](step)}, playing as the same accounts, the world agreed and the zombiemen shot died on all`, failed: 0 };
 }

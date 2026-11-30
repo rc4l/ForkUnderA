@@ -44,6 +44,7 @@ struct WorldActorRow
 	std::string cls;
 	double x = 0, y = 0, z = 0;
 	double prevX = 0, prevY = 0, prevZ = 0;   // [rc4l] where it was when its last tic began, the start of what the renderer interpolates
+	double radius = 0, height = 0;   // [Doruk-Aksoy] its collision box, which a script can resize
 	double floorZ = 0;   // [Doruk-Aksoy] the floor it stands on as this instance worked it out, which a client can hold lower than its server
 	double floorClip = 0; // [rc4l] how far it sinks into a TERRAIN floor, which a server sends for a small splash
 	double velX = 0, velY = 0, velZ = 0;
@@ -107,6 +108,19 @@ struct LineStateRow
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);
+
+// [Doruk-Aksoy] One live particle: where it is in map units, its alpha, fade, size and size step, the tics it has left, its 0xRRGGBB and whether it is fullbright.
+struct ParticleRow
+{
+	double x = 0, y = 0, z = 0;
+	double alpha = 0, fadestep = 0, size = 0, sizestep = 0;
+	int ttl = 0;
+	unsigned color = 0;
+	bool bright = false;
+};
+
+// [Doruk-Aksoy] A particle's world.particles row; the alpha and steps to a millionth, which a float holds.
+std::string ComputeParticleRowJson(const ParticleRow &row);
 
 // [Doruk-Aksoy] `"key":[v0,v1,...]`, a JSON member of `count` whole numbers.
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count);

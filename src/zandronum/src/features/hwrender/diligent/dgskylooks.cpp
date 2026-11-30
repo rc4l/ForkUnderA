@@ -45,6 +45,10 @@ void ReleaseSkyLookPictures()
 	g_mainLooks = SkyLookSet();
 	g_viewLooks.clear();
 	g_activeViewLooks = NULL;
+}
+
+void ReleaseSkyLookPipeline()
+{
 	g_lookSurfPSO.Release();
 }
 
@@ -106,7 +110,7 @@ static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const 
 		Diligent::Viewport vp;
 		vp.Width = (float)viewW; vp.Height = (float)viewH;
 		vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
-		ctx->SetViewports(1, &vp, (Diligent::Uint32)w, (Diligent::Uint32)h);
+		SetViewport(ctx, vp, (Diligent::Uint32)w, (Diligent::Uint32)h);
 		const float clearCol[4] = { 0.f, 0.f, 0.f, 1.f };
 		ctx->ClearRenderTarget(prtv, clearCol, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 		const zx::hwrender::SkyLook &look = set.looks[p];
