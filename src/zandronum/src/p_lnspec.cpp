@@ -81,6 +81,10 @@
 #define OCTICS(a)		(((a)*TICRATE)/8)
 #define	BYTEANGLE(a)	((angle_t)((a)<<24))
 #define CRUSHTYPE(a)	((a)==1? false : (a)==2? true : gameinfo.gametype == GAME_Hexen)
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's, for the specials past 255: a crush of 0 is none, and a texture/special change by its 0-7 code.
+static const BYTE ChangeMap[8] = { 0, 1, 5, 3, 7, 2, 6, 0 };
+#define CRUSH(a)		((a) > 0? (a) : -1)
+#define CHANGE(a)		(((a) >= 0 && (a)<=7)? ChangeMap[a]:0)
 
 static FRandom pr_glass ("GlassBreak");
 
@@ -3615,8 +3619,102 @@ FUNC(LS_Sector_SetPlaneReflection)
 	return true;
 }
 
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's specials 256 to 270 (features/line-specials), heights in whole units and the gap a mover stops short by.
+// UZDoom passes 262, 265, 266 and 268's change as their silent flag; these pass it as the change their argument names.
+FUNC(LS_Floor_LowerToHighestEE)
+// Floor_LowerToHighestEE (tag, speed, change)
+{
+	return EV_DoFloor (DFloor::floorLowerToHighest, ln, arg0, SPEED(arg1), 0, -1, CHANGE(arg2), false);
+}
 
-lnSpecFunc LineSpecials[256] =
+FUNC(LS_Floor_RaiseToLowest)
+// Floor_RaiseToLowest (tag, change, crush)
+{
+	return EV_DoFloor (DFloor::floorRaiseToLowest, ln, arg0, 2*FRACUNIT, 0, CRUSH(arg3), CHANGE(arg2), true);
+}
+
+FUNC(LS_Floor_LowerToLowestCeiling)
+// Floor_LowerToLowestCeiling (tag, speed, change, crush, gap)
+{
+	return EV_DoFloor (DFloor::floorLowerToLowestCeiling, ln, arg0, SPEED(arg1), arg4*FRACUNIT, -1, CHANGE(arg2), true);
+}
+
+FUNC(LS_Floor_RaiseToCeiling)
+// Floor_RaiseToCeiling (tag, speed, change, crush, gap)
+{
+	return EV_DoFloor (DFloor::floorRaiseToCeiling, ln, arg0, SPEED(arg1), arg4*FRACUNIT, CRUSH(arg3), CHANGE(arg2), true);
+}
+
+FUNC(LS_Floor_ToCeilingInstant)
+// Floor_ToCeilingInstant (tag, change, crush, gap)
+{
+	return EV_DoFloor (DFloor::floorLowerToCeiling, ln, arg0, 0, arg3*FRACUNIT, CRUSH(arg2), CHANGE(arg1), true);
+}
+
+FUNC(LS_Floor_LowerByTexture)
+// Floor_LowerByTexture (tag, speed, change)
+{
+	return EV_DoFloor (DFloor::floorLowerByTexture, ln, arg0, SPEED(arg1), 0, -1, CHANGE(arg2), true);
+}
+
+FUNC(LS_Ceiling_RaiseToHighest)
+// Ceiling_RaiseToHighest (tag, speed, change)
+{
+	return EV_DoCeiling (DCeiling::ceilRaiseToHighest, ln, arg0, SPEED(arg1), 0, 0, -1, 0, CHANGE(arg2), false);
+}
+
+FUNC(LS_Ceiling_ToHighestInstant)
+// Ceiling_ToHighestInstant (tag, change, crush)
+{
+	return EV_DoCeiling (DCeiling::ceilLowerToHighest, ln, arg0, 2*FRACUNIT, 0, 0, CRUSH(arg2), 0, CHANGE(arg1), false);
+}
+
+FUNC(LS_Ceiling_LowerToNearest)
+// Ceiling_LowerToNearest (tag, speed, change, crush)
+{
+	return EV_DoCeiling (DCeiling::ceilLowerToNearest, ln, arg0, SPEED(arg1), 0, 0, CRUSH(arg3), 0, CHANGE(arg2), false);
+}
+
+FUNC(LS_Ceiling_RaiseToLowest)
+// Ceiling_RaiseToLowest (tag, speed, change)
+{
+	return EV_DoCeiling (DCeiling::ceilRaiseToLowest, ln, arg0, SPEED(arg1), 0, 0, -1, 0, CHANGE(arg2), false);
+}
+
+FUNC(LS_Ceiling_RaiseToHighestFloor)
+// Ceiling_RaiseToHighestFloor (tag, speed, change)
+{
+	return EV_DoCeiling (DCeiling::ceilRaiseToHighestFloor, ln, arg0, SPEED(arg1), 0, 0, -1, 0, CHANGE(arg2), false);
+}
+
+FUNC(LS_Ceiling_ToFloorInstant)
+// Ceiling_ToFloorInstant (tag, change, crush, gap)
+{
+	return EV_DoCeiling (DCeiling::ceilRaiseToFloor, ln, arg0, 2*FRACUNIT, 0, arg3*FRACUNIT, CRUSH(arg2), 0, CHANGE(arg1), false);
+}
+
+FUNC(LS_Ceiling_RaiseByTexture)
+// Ceiling_RaiseByTexture (tag, speed, change)
+{
+	return EV_DoCeiling (DCeiling::ceilRaiseByTexture, ln, arg0, SPEED(arg1), 0, 0, -1, 0, CHANGE(arg2), false);
+}
+
+FUNC(LS_Ceiling_LowerByTexture)
+// Ceiling_LowerByTexture (tag, speed, change, crush)
+{
+	return EV_DoCeiling (DCeiling::ceilLowerByTexture, ln, arg0, SPEED(arg1), 0, 0, CRUSH(arg3), 0, CHANGE(arg2), false);
+}
+
+FUNC(LS_Stairs_BuildDownDoom)
+// Stairs_BuildDownDoom (tag, speed, height, delay, reset)
+{
+	return EV_BuildStairs (arg0, DFloor::buildDown, ln,
+						   arg2 * FRACUNIT, SPEED(arg1), TICS(arg3), arg4, 0, 0);
+}
+
+
+// [Doruk-Aksoy] Sized by its entries, so a missing one fails the static_assert below rather than leaving a null slot.
+lnSpecFunc LineSpecials[] =
 {
 	/*   0 */ LS_NOP,
 	/*   1 */ LS_NOP,		// Polyobj_StartLine,
@@ -3873,14 +3971,35 @@ lnSpecFunc LineSpecials[256] =
 	/* 252 */ LS_Ceiling_RaiseToNearest,
 	/* 253 */ LS_Ceiling_LowerToLowest,
 	/* 254 */ LS_Ceiling_LowerToFloor,
-	/* 255 */ LS_Ceiling_CrushRaiseAndStaySilA
+	/* 255 */ LS_Ceiling_CrushRaiseAndStaySilA,
+	// [Doruk-Aksoy] UZDoom's past 255 (features/line-specials); a slot still LS_NOP is a later tier's.
+	/* 256 */ LS_Floor_LowerToHighestEE,
+	/* 257 */ LS_Floor_RaiseToLowest,
+	/* 258 */ LS_Floor_LowerToLowestCeiling,
+	/* 259 */ LS_Floor_RaiseToCeiling,
+	/* 260 */ LS_Floor_ToCeilingInstant,
+	/* 261 */ LS_Floor_LowerByTexture,
+	/* 262 */ LS_Ceiling_RaiseToHighest,
+	/* 263 */ LS_Ceiling_ToHighestInstant,
+	/* 264 */ LS_Ceiling_LowerToNearest,
+	/* 265 */ LS_Ceiling_RaiseToLowest,
+	/* 266 */ LS_Ceiling_RaiseToHighestFloor,
+	/* 267 */ LS_Ceiling_ToFloorInstant,
+	/* 268 */ LS_Ceiling_RaiseByTexture,
+	/* 269 */ LS_Ceiling_LowerByTexture,
+	/* 270 */ LS_Stairs_BuildDownDoom,
+	/* 271 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,
+	/* 281 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,
+	/* 291 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,
+	/* 301 */ LS_NOP
 };
+static_assert(countof(LineSpecials) == zx::linespecials::kLineSpecialCount, "one LineSpecials slot a special, 0 to 301");
 
 #define DEFINE_SPECIAL(name, num, min, max, mmax) {#name, num, min, max, mmax},
 static FLineSpecial LineSpecialNames[] = {
 #include "actionspecials.h"
 };
-const FLineSpecial *LineSpecialsInfo[256];
+const FLineSpecial *LineSpecialsInfo[zx::linespecials::kLineSpecialCount];
 
 static int STACK_ARGS lscmp (const void * a, const void * b)
 {
@@ -3951,7 +4070,8 @@ int P_ExecuteSpecial(int			num,
 					 int			arg4,
 					 int			arg5)
 {
-	if (num >= 0 && num <= 255)
+	// [Doruk-Aksoy] Every slot through UZDoom's 301 (features/line-specials).
+	if (zx::linespecials::ComputeSpecialKnown(num))
 	{
 		return LineSpecials[num](line, activator, backSide, arg1, arg2, arg3, arg4, arg5);
 	}

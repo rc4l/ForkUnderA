@@ -216,7 +216,7 @@ bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno)
 //
 //==========================================================================
 
-bool P_ChangeSwitchTexture (side_t *side, int useAgain, BYTE special, bool *quest)
+bool P_ChangeSwitchTexture (side_t *side, int useAgain, int special, bool *quest)
 {
 	int texture;
 	int sound;

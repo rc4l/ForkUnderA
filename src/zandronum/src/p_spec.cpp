@@ -275,7 +275,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	int lineActivation;
 	INTBOOL repeat;
 	INTBOOL buttonSuccess;
-	BYTE special;
+	int special;	// [Doruk-Aksoy] a byte wrapped a special past 255 into another
 
 	// Special Zandronum checks
 	if ( GAMEMODE_IsHandledSpecial (mo, line->special) == false )
@@ -2128,13 +2128,15 @@ static void P_SpawnScrollers(void)
 		// We don't report for specials we don't understand.
 		if (special != 0)
 		{
-			int max = LineSpecialsInfo[special] != NULL ? LineSpecialsInfo[special]->map_args : countof(l->args);
+			// [Doruk-Aksoy] Through P_LineSpecialInfo, so a number past the table reads as one we don't understand.
+			const FLineSpecial *info = P_LineSpecialInfo(special);
+			int max = info != NULL ? info->map_args : countof(l->args);
 			for (unsigned arg = max; arg < countof(l->args); ++arg)
 			{
 				if (l->args[arg] != 0)
 				{
 					Printf("Line %d (type %d:%s), arg %u is %d (should be 0)\n",
-						i, special, LineSpecialsInfo[special]->name, arg+1, l->args[arg]);
+						i, special, info->name, arg+1, l->args[arg]);
 				}
 			}
 		}

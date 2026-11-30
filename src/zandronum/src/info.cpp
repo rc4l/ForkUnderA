@@ -55,6 +55,7 @@
 #include "cl_main.h"
 #include "network.h"
 #include "computation/doomednum_compute.h"
+#include "features/line-specials/computation/linespecials_compute.h"   // [Doruk-Aksoy] ComputeSpecialFitsByte
 
 extern void LoadActors ();
 extern void InitBotStuff();
@@ -434,6 +435,12 @@ static void SummonActor (int command, int command2, FCommandLine argv)
 		if (type == NULL)
 		{
 			Printf ("Unknown class '%s'\n", argv[1]);
+			return;
+		}
+		// [Doruk-Aksoy] The special goes out as a byte, so one past 255 is refused rather than wrapped into another.
+		if (argv.argc () > 4 && !zx::linespecials::ComputeSpecialFitsByte (atoi (argv[4])))
+		{
+			Printf ("Special %s can't be given from the console\n", argv[4]);
 			return;
 		}
 
