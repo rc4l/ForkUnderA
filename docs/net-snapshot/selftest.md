@@ -45,8 +45,10 @@ so an overflowed list never reads as complete.
 - `fua_snap_verify <file.zsnap> [skew]`: the file name may hold no path separator and is resolved in
   the module's own folder; skew is in (0.01, 100] and stretches the recording's wall-time intervals
   by that factor, to test the clock model against a server running slower or faster than 35 Hz.
-- `fua_snap_selftest`: prints `fua_snap_selftest: PASS (N blocks: ...)` or the failure count, and
-  the decode hash on every run.
+- `fua_snap_selftest [dump]`: prints `fua_snap_selftest: PASS (N blocks: ...)` or the failure
+  count, and the decode hash on every run. `dump` also prints, for each ghost the decode check
+  hashes, every value it folds in the order it folds them, the positions and velocities as their
+  raw 64 bits, so two builds whose hashes differ can be set side by side to the first field.
 
 ## Rules that must hold
 

@@ -606,3 +606,4 @@ test("watchFatal calls back once the log holds a fatal error, and not before", a
   assert.deepEqual(seen, ["broken"]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+

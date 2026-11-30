@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as cap from "./capture.mjs";
 import * as shot from "./shot.mjs";
 import * as ui from "./ui.mjs";
-import { withLockedInstance, launchMode, describeMode } from "./play.mjs";
+import { withLockedInstance, launchMode, describeMode, apiArgs } from "./play.mjs";
 import { resolveEngine, engineProcessCount, exited, slashed, launchInstance, stopInstance } from "./launch.mjs";
 import { attach } from "./session.mjs";
 import { scaled } from "./timeouts.mjs";
@@ -75,17 +75,32 @@ export { launchRenderer, launchBackendApi } from "./capture.mjs";
 // [rc4l] One locked launch of the wad with the side's settings applied, handed to `body` and always torn down; its launchCvars go on the command line, for what must hold from the level's upload, where its cvars are set once the level is up.
 // [rc4l] Whether a side runs the backend beside GL in one process: one judged by GL's frame beside the backend's wall mesh (frame "gl"), by both renderers from one frame (glDraws), or one that asks (glBeside); every other Vulkan side runs as players do, without GL.
 export function sideBesideGl(side = {}) {
-  return !side.gl && !side.webgpu && (side.frame === "gl" || !!side.glDraws || !!side.glBeside);
+  return !side.gl && (side.api || "vulkan") === "vulkan" && (side.frame === "gl" || !!side.glDraws || !!side.glBeside);
+}
+
+// [rc4l] A side really runs the renderers it asked for: a binary that ignored -vulkan would pass as GL beside the backend, and a WebGPU device that failed falls back to Vulkan.
+// [Doruk-Aksoy] Shared by every launch a scenario judges, its own or a netgame's client, and a build without the OpenGL device fails here rather than passing on Vulkan.
+export async function assertLaunchMode(c, name, want, who = "launch", { exec = cap.exec } = {}) {
+  const got = cap.launchModeOf(await exec(c, cap.RENDERER_PROBE, { quietMs: 300 }));
+  if (got !== want) throw new Error(`side ${name} asked for ${describeMode(want)} and the ${who} reports ${got ? describeMode(got) : "no renderer"}`);
+}
+
+// [Doruk-Aksoy] The API a scenario that launches its own engine runs on: its first side's, as an API pass (apiOptions) gives it, else Vulkan.
+export function sideApi(opts = {}) {
+  return ((opts.sides || [])[0] || {}).api || "vulkan";
+}
+
+// [Doruk-Aksoy] Such a scenario's engine arguments for that API, ahead of its own.
+export function sideApiArgs(opts = {}) {
+  return apiArgs(sideApi(opts));
 }
 
 function withEngine({ port, map, iwad, wadPath, gl, side = {}, size }, body) {
   const glBeside = sideBesideGl(side);
-  const want = launchMode({ gl, glBeside, webgpu: !!side.webgpu });
+  const want = launchMode({ gl, glBeside, api: side.api });
   // [Doruk-Aksoy] Muted unless the side's own launchCvars say otherwise, so a scenario on the default sides plays nothing aloud.
-  return withLockedInstance({ port, map, iwad, file: wadPath, gl, glBeside, webgpu: !!side.webgpu, offline: !!side.offline, extra: { ...MUTE, ...side.launchCvars }, width: size[0], height: size[1] }, async (c, inst) => {
-    // [rc4l] A side really runs the renderers it asked for: a binary that ignored -vulkan would pass as GL beside the backend, and a WebGPU device that failed falls back to Vulkan.
-    const got = cap.launchModeOf(await cap.exec(c, cap.RENDERER_PROBE, { quietMs: 300 }));
-    if (got !== want) throw new Error(`side ${side.name} asked for ${describeMode(want)} and the launch reports ${got ? describeMode(got) : "no renderer"}`);
+  return withLockedInstance({ port, map, iwad, file: wadPath, gl, glBeside, api: side.api, offline: !!side.offline, extra: { ...MUTE, ...side.launchCvars }, width: size[0], height: size[1] }, async (c, inst) => {
+    await assertLaunchMode(c, side.name, want);
     await cap.exec(c, "r_drawplayersprites 0");
     // [rc4l] Beside GL the backend derives its own scene, as players run it, unless the side is judged by GL's frame or by both renderers' from one frame (glDraws), which keeps GL drawing.
     if (glBeside) await cap.exec(c, `fua_dg_standalone ${side.frame === "gl" || side.glDraws ? 0 : 1}`);
@@ -205,19 +220,76 @@ export function withConfigCvars(opts, configName, cvars) {
 // [rc4l] The mean |d| every box is held to when WebGPU is judged against Vulkan: the same backend over two APIs, so near the same picture.
 export const WEBGPU_CEILING = 1.5;
 
-// [rc4l] A scenario on WebGPU, by how it judges: two launches compare its first Vulkan side on each without GL, each box at WEBGPU_CEILING with no floor; one launch judged against itself (a counter, a picture over time) runs on WebGPU alone with its own limits; skipped, with the reason, when it judges GL and the backend in one frame or needs ray tracing; null with no Vulkan side of its own.
-export function webgpuOptions(opts, compare = compareTemplate) {
-  if (compare.netgame) return { skip: "it judges a netgame of locked Vulkan clients, which --webgpu does not change" };
-  if (compare === compareSameFrame) return { skip: "it judges GL and the backend in one frame, and a WebGPU launch has no GL" };
-  if ((opts.needs || []).includes("raytracing")) return { skip: "it needs ray tracing, which WebGPU lacks" };
-  if ((opts.needs || []).includes("readback")) return { skip: "it reads each presented frame back at once, which WebGPU does only later" };
-  const vk = (opts.sides || GL_VS_VULKAN).find((s) => !s.gl && s.frame !== "gl");
-  if (!vk) return null;
-  const { frame, glDraws, ...rest } = vk;
-  if (compare.judgedAlone) return { ...opts, sides: [{ ...rest, name: "wgpu", noGl: true, webgpu: true }] };
-  const boxes = Object.fromEntries(Object.entries(opts.boxes).map(([map, bs]) => [map, Object.fromEntries(Object.entries(bs).map(
-    ([n, b]) => [n, { box: b.box, block: b.block, vantage: b.vantage, ceiling: WEBGPU_CEILING }]))]));
-  return { ...opts, sides: [{ ...rest, name: "vk", noGl: true }, { ...rest, name: "wgpu", noGl: true, webgpu: true }], boxes };
+// [Doruk-Aksoy] The mean |d| every box is held to when OpenGL is judged against Vulkan: the same backend laid out row for row as Vulkan's, so all but exact.
+export const OPENGL_CEILING = 0.5;
+
+// [Doruk-Aksoy] Each backend API a scenario's Vulkan side is run on against Vulkan: its side's name, how a skip names it, its ceiling, and whether it reads a frame back at once.
+export const API_RUNS = Object.freeze({
+  webgpu: { side: "wgpu", label: "WebGPU", aLaunch: "a WebGPU launch", ceiling: WEBGPU_CEILING, readsBackAtOnce: false, netgames: false, lacks: ["raytracing"] },
+  opengl: { side: "ogl", label: "OpenGL", aLaunch: "an OpenGL launch", ceiling: OPENGL_CEILING, readsBackAtOnce: true, netgames: true, lacks: ["raytracing", "bindless"] },
+});
+
+// [Doruk-Aksoy] What a scenario's `needs` names, as its skip on an API lacking it says.
+export const API_NEEDS = Object.freeze({ raytracing: "ray tracing", bindless: "a bindless texture table" });
+
+// [Doruk-Aksoy] A side's own launch as the backend alone, without what ties it to GL's frame.
+function backendAlone({ frame, glDraws, ...rest }) {
+  return { ...rest, noGl: true };
+}
+
+// [Doruk-Aksoy] The clock animated textures and warps read, pinned from a twin pair's launch on, since two launches otherwise catch them at different times of day.
+export const TWIN_FRAME_CLOCK = 4321;
+function clockPinned(side) {
+  return { ...side, launchCvars: { fua_debug_frameclock: TWIN_FRAME_CLOCK, ...side.launchCvars } };
+}
+
+// [Doruk-Aksoy] A scenario's boxes for an API run: each box between two Vulkan sides judged again between their twins at the scenario's own limits, and each Vulkan side a box reads held to its twin at the API's ceiling.
+export function apiBoxes(boxes, sides, vkNames, twinOf, ceiling) {
+  // [Doruk-Aksoy] A box without a pair judges the first two sides, of which only the Vulkan ones have twins.
+  const firstTwo = sides.slice(0, 2).map((s) => s.name).filter((n) => vkNames.has(n));
+  return Object.fromEntries(Object.entries(boxes).map(([map, bs]) => {
+    const out = {};
+    for (const [n, b] of Object.entries(bs)) {
+      const members = b.pair ? b.pair.filter((p) => vkNames.has(p)) : firstTwo;
+      if (b.pair && members.length === b.pair.length) out[twinOf(n)] = { ...b, pair: b.pair.map(twinOf) };
+      for (const m of members) {
+        out[members.length > 1 || b.pair ? `${n}~${m}` : n] = { box: b.box, block: b.block, vantage: b.vantage, pair: [m, twinOf(m)], ceiling };
+      }
+    }
+    return [map, out];
+  }));
+}
+
+// [rc4l] A scenario on another API, by how it judges: every Vulkan side launched again on the API without GL and judged against its Vulkan launch at the API's ceiling, and the scenario's own checks between Vulkan sides judged again between their twins; one launch judged against itself (a counter, a picture over time, or no boxes at all) runs on that API alone with its own limits; skipped, with the reason, when it judges GL and the backend in one frame or needs what the API lacks; null with no Vulkan side of its own.
+export function apiOptions(api) {
+  const run = API_RUNS[api];
+  if (!run) throw new Error(`no backend API ${api} (${Object.keys(API_RUNS).join(", ")})`);
+  return (opts, compare = compareTemplate) => {
+    if (compare.oneFrame) return { skip: `it judges GL and the backend in one frame, and ${run.aLaunch} has no GL` };
+    const lacking = (opts.needs || []).find((n) => run.lacks.includes(n));
+    if (lacking) return { skip: `it needs ${API_NEEDS[lacking]}, which ${run.label} lacks` };
+    // [Doruk-Aksoy] A netgame runs again with every client on the API, where the API can play one.
+    if (compare.netgame) return run.netgames ? { ...opts, configs: (opts.configs || []).map((c) => ({ ...c, api })) } : { skip: `it judges a netgame of locked Vulkan clients, which --${api} does not change` };
+    if (!run.readsBackAtOnce && (opts.needs || []).includes("readback")) return { skip: `it reads each presented frame back at once, which ${run.label} does only later` };
+    const sides = opts.sides || GL_VS_VULKAN;
+    const vks = sides.filter((s) => !s.gl && s.frame !== "gl");
+    if (!vks.length) return null;
+    // [Doruk-Aksoy] A scenario with no boxes judges its launches by its own checks, so it runs on the API alone too.
+    if (compare.judgedAlone || !opts.boxes) return { ...opts, sides: [{ ...backendAlone(vks[0]), name: run.side, api }] };
+    const twinOf = (name) => `${run.side}_${name}`;
+    const boxes = apiBoxes(opts.boxes, sides, new Set(vks.map((s) => s.name)), twinOf, run.ceiling);
+    const pinned = vks.map((s) => clockPinned(backendAlone(s)));
+    return { ...opts, sides: [...pinned, ...pinned.map((s) => ({ ...s, name: twinOf(s.name), api }))], boxes };
+  };
+}
+export const webgpuOptions = apiOptions("webgpu");
+export const openglOptions = apiOptions("opengl");
+
+// [Doruk-Aksoy] The passes a suite runs, null being each scenario as written: that and OpenGL against Vulkan by default, one API alone when asked, or as written alone.
+export function scenarioApiPasses({ webgpu = false, opengl = false, noOpengl = false } = {}) {
+  if (webgpu) return ["webgpu"];
+  if (opengl) return ["opengl"];
+  return noOpengl ? [null] : [null, "opengl"];
 }
 
 // [rc4l] A quit judged by how the engine ended (launch.mjs's exited, null while it runs): a crash file beside its log, an engine still running, or an exit other than 0 fails it.
@@ -228,7 +300,7 @@ export function judgeQuit(label, { gone, crashed }) {
   return { line: `PASS ${label}: quit cleanly`, failed: 0 };
 }
 
-// [rc4l] Runs judgeLaunch(c, inst, label, { wadPath, iwad }) in a launch of each side on each map, collecting each { line, failed } verdict, and a launch that throws as a failure.
+// [rc4l] Runs judgeLaunch(c, inst, label, { wadPath, iwad, side }) in a launch of each side on each map, collecting each { line, failed } verdict, and a launch that throws as a failure.
 async function eachLaunch({ name, wad, maps, sides, iwad = FREEDOOM2, port = 7796, size = [1280, 720] }, judgeLaunch) {
   const wadPath = writeTemplateFile(name, wad);
   const lines = [];
@@ -237,7 +309,7 @@ async function eachLaunch({ name, wad, maps, sides, iwad = FREEDOOM2, port = 779
     for (const side of sides) {
       const label = `${map} ${side.name}`;
       try {
-        const r = await withEngine({ port, map, iwad, wadPath, gl: !!side.gl, side, size }, (c, inst) => judgeLaunch(c, inst, label, { wadPath, iwad }));
+        const r = await withEngine({ port, map, iwad, wadPath, gl: !!side.gl, side, size }, (c, inst) => judgeLaunch(c, inst, label, { wadPath, iwad, side }));
         lines.push(r.line);
         failed += r.failed;
       } catch (e) {
@@ -260,7 +332,7 @@ export function compareQuit(opts) {
   });
 }
 
-// [rc4l] Each side launched on each map and judged by the scenario's own judgeLaunch(c, inst, label, { wadPath, iwad }), for a check one bridge answer settles.
+// [rc4l] Each side launched on each map and judged by the scenario's own judgeLaunch(c, inst, label, { wadPath, iwad, side }), for a check one bridge answer settles.
 export function compareEachLaunch(opts) {
   return eachLaunch(opts, (c, inst, label, files) => opts.judgeLaunch(c, inst, label, files));
 }
@@ -281,14 +353,12 @@ export async function compareHosted({ name, wad, maps, sides = [{ name: "vk" }],
       conns.push(sc);
       await cap.waitInLevel(sc, scaled(60000));
       assertGamePort(readEngineLog(server), gamePort);
-      const client = await launchInstance({ port: port + 1, iwad, extraArgs: ["-file", wadPath, ...(side.webgpu ? ["-webgpu"] : [])], connect: `127.0.0.1:${gamePort}`, cvars: { fua_render_in_background: 1 } });
+      const client = await launchInstance({ port: port + 1, iwad, extraArgs: ["-file", wadPath, ...apiArgs(side.api)], connect: `127.0.0.1:${gamePort}`, cvars: { fua_render_in_background: 1 } });
       insts.push(client);
       const cc = await attach(client);
       conns.push(cc);
       await cap.waitInLevel(cc, scaled(60000));
-      const want = launchMode({ webgpu: !!side.webgpu });
-      const got = cap.launchModeOf(await cap.exec(cc, cap.RENDERER_PROBE, { quietMs: 300 }));
-      if (got !== want) throw new Error(`side ${side.name} asked for ${describeMode(want)} and the client reports ${got ? describeMode(got) : "no renderer"}`);
+      await assertLaunchMode(cc, side.name, launchMode({ api: side.api }), "client");
       // [rc4l] A client arrives a spectator, which neither moves nor fires.
       await cap.exec(cc, "join");
       await cap.waitTics(cc, 35);
@@ -547,14 +617,14 @@ export async function compareOverTime({ name, wad, maps, vantages, boxes, interv
   });
 }
 
-// [rc4l] The comparisons that judge a launch against itself rather than GL, which a WebGPU run runs on WebGPU alone (webgpuOptions).
+// [rc4l] The comparisons that judge a launch against itself rather than GL, which a run on another API runs on that API alone (apiOptions).
 // [Doruk-Aksoy] Every netplay client holds each fill to the whole-map compare, late joiners included, which fillMisses reads back.
 export const FILL_CHECK = { fua_copy_prescan_check: 1 };
 
 // [rc4l] Each netplay configuration (a name and its players, observers, per-client lag and loss, client cvars) hosted on each map and judged by judgeNetplay(set, label, { wadPath, iwad, map, config }) with the whole set: for what a netgame splits between a server, the players and those watching them.
 // [Doruk-Aksoy] The game port follows the bridge port (7840 hosts on 10840), so two sessions' sets on bridge ports of their own never share a game port.
 export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM2, port = 7840, gamePort = gamePortFor(port), judgeNetplay }, deps = {}) {
-  const { launch = launchNetplay, close = closeNetplay, seams = seamViolations, fills = fillMisses, crash = setCrash,
+  const { launch = launchNetplay, close = closeNetplay, seams = seamViolations, fills = fillMisses, crash = setCrash, mode = assertLaunchMode,
     replication = async (set) => replicationMisses(await cap.exec(set.server.c, "fua_net_replication")) } = deps;
   const wadPath = writeTemplateFile(name, wad);
   const lines = [];
@@ -568,7 +638,9 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
     let set = null;
     try {
       set = await launch({ iwad, map, files: [filePath], players: config.players ?? 1, observers: config.observers ?? 0, lag: config.lag ?? "", loss: config.loss ?? "", jitter: config.jitter ?? "",
-        basePort: port, gamePort, cvars: config.serverCvars || {}, clientCvars: { ...FILL_CHECK, ...(config.clientCvars || {}) }, clientExtraArgs: config.clientExtraArgs || [], broadcast: !!config.broadcast, cheats: config.cheats ?? true });
+        basePort: port, gamePort, cvars: config.serverCvars || {}, clientCvars: { ...FILL_CHECK, ...(config.clientCvars || {}) }, clientExtraArgs: config.clientExtraArgs || [], broadcast: !!config.broadcast, cheats: config.cheats ?? true, ...(config.api ? { api: config.api } : {}) });
+      // [Doruk-Aksoy] A config on another API fails unless each of its clients runs on it.
+      if (config.api) for (const cl of set.clients) await mode(cl.c, `${label} ${cl.role}`, config.api, "client");
       const r = await judgeNetplay(set, label, { wadPath: filePath, iwad, map, config });
       lines.push(...(r.lines || [r.line]));
       failed += r.failed;
@@ -596,3 +668,5 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
 compareNetplay.netgame = true;
 
 for (const compare of [compareCounter, compareOverTime, compareSequence, compareQuit, compareSoak, compareEachLaunch, compareHosted, compareNetplay]) compare.judgedAlone = true;
+// [Doruk-Aksoy] A compare that judges GL and the backend in one frame, which an API without GL skips; a scenario's wrapper of one sets it too.
+compareSameFrame.oneFrame = true;

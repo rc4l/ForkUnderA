@@ -725,6 +725,8 @@ static bool BindMirrorPicture(Diligent::ITexture *color, Diligent::RefCntAutoPtr
 	// Static resources are copied in explicitly, so a failure here is reported rather than being a
 	// silent crash inside CreateShaderResourceBinding.
 	g_mirrorPSO->InitializeStaticSRBResources(srb);
+	// [rc4l] The traced path reads the same per-piece records the raster path does, so a reflection never disagrees with the surface it reflects.
+	BindLevelBuffers(srb);
 	if (auto *v = srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, "uTex"))
 		v->Set(color->GetDefaultView(Diligent::TEXTURE_VIEW_SHADER_RESOURCE));
 	// [rc4l] glstuff/mirror.png, or the white placeholder so the binding is whole when GL has none and draws no sheen.
@@ -775,6 +777,9 @@ bool EnsureMirrorResources()
 			{ Diligent::SHADER_TYPE_PIXEL, "MirrorPlanes", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE },
 			// [rc4l] Dynamic, since its buffer is replaced when the sprites outgrow it, and Diligent keeps a mutable binding's first resource.
 			{ Diligent::SHADER_TYPE_PIXEL, "TracedSprites", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_DYNAMIC },
+			// [Doruk-Aksoy] The level's buffers on each binding (BindLevelBuffers), so the planar pipeline outlives the level.
+			{ Diligent::SHADER_TYPE_PIXEL, "Pieces", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE },
+			{ Diligent::SHADER_TYPE_PIXEL, "SectorLight", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE },
 		};
 		Diligent::SamplerDesc samp;
 		samp.MinFilter = Diligent::FILTER_TYPE_LINEAR;
@@ -837,14 +842,6 @@ bool EnsureMirrorResources()
 		pci.pVS = vs; pci.pPS = ps;
 		CreatePipeline(pci, &g_mirrorPSO);
 		if (!g_mirrorPSO) { Printf("mirror: PSO failed\n"); return false; }
-		// The traced path reads the same per-piece records the raster path does, so a reflection can
-		// never disagree with the surface it reflects about what colour or texture that surface is.
-		if (g_scene.pieceBuf)
-			if (auto *v = g_mirrorPSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "Pieces"))
-				v->Set(g_scene.pieceBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
-		if (g_scene.sectorLightBuf)
-			if (auto *v = g_mirrorPSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "SectorLight"))
-				v->Set(g_scene.sectorLightBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
 		BindSceneConstants(g_mirrorPSO);
 		// [rc4l] The sheen block, made once like the scene constants, since a replaced buffer would leave this pipeline reading the old one.
 		if (!g_sheenCB)
@@ -935,6 +932,8 @@ bool EnsureMirrorResources()
 }
 
 void ReleaseMirrorBinding() { ReleaseMirrorLevels(); g_mirrorSRB.Release(); g_mirrorTraced = false; }
+// [Doruk-Aksoy] The traced pipeline holds the level's materials as a static array for its rays, so it alone is made again for each level.
+void ReleaseTracedMirrorPipeline() { if (g_mirrorPSOTraced) ReleaseLineMirrorPipeline(); }
 
 int PassWalkSlot()
 {
@@ -1035,6 +1034,7 @@ static void DrawMirrorSurface(Diligent::IDeviceContext *ctx, unsigned index, con
 	ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
 		Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
 	ctx->SetPipelineState(g_mirrorPSO);
+	CheckLevelBindings(srb);
 	ctx->CommitShaderResources(srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	Diligent::DrawAttribs d;
 	d.NumVertices = 6;

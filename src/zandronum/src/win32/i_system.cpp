@@ -89,6 +89,7 @@
 #include "features/crashreport/zx_crashreport.h" // [rc4l] report graceful fatals to GlitchTip
 #include "features/updater/computation/openurl_compute.h" // [rc4l] scheme allowlist for I_OpenURL
 #include "features/hwrender/computation/backendchoice_compute.h" // [rc4l] vid_backend's values, for the welcome dialog
+#include "features/hwrender/backendonly.h" // [Doruk-Aksoy] BuiltBackendApis, whether OpenGL's radio shows
 #include "features/wad-folders/zx_folderpicker.h" // [rc4l] the welcome dialog's Add WAD folder
 #include "features/wad-folders/zx_wadfolders.h"
 #include "features/iwad-startup/computation/iwadstartup_compute.h" // [rc4l] kIwadPickRescan
@@ -1112,6 +1113,25 @@ static void WelcomeAddWadFolder(HWND hDlg)
 	EndDialog( hDlg, zx::kIwadPickRescan );
 }
 
+// [Doruk-Aksoy] The welcome dialog's renderer radios and the vid_backend value each stands for, Vulkan's first as the default.
+static const struct { int radio, backend; } kWelcomeRadios[] = {
+	{ IDC_WELCOME_VULKAN, zx::hwrender::kVidBackendVulkan },
+	{ IDC_WELCOME_OPENGL, zx::hwrender::kVidBackendOpenGL },
+	{ IDC_WELCOME_GL, zx::hwrender::kVidBackendGL },
+};
+
+static int WelcomeRadioFor( int backend )
+{
+	for ( const auto &r : kWelcomeRadios ) if ( r.backend == backend ) return r.radio;
+	return kWelcomeRadios[0].radio;
+}
+
+static int WelcomeRadioBackend( HWND hDlg )
+{
+	for ( const auto &r : kWelcomeRadios ) if ( SendDlgItemMessage( hDlg, r.radio, BM_GETCHECK, 0, 0 ) == BST_CHECKED ) return r.backend;
+	return kWelcomeRadios[0].backend;
+}
+
 //==========================================================================
 //
 // IWADBoxCallback
@@ -1151,7 +1171,9 @@ BOOL CALLBACK IWADBoxCallback(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 
 		// Check the current video settings.
 		// [rc4l] The renderer is vid_backend's choice now; the old OpenGL/Software pair named a vid_renderer that only has one value.
-		SendDlgItemMessage( hDlg, ( vid_backend == zx::hwrender::kVidBackendGL ) ? IDC_WELCOME_GL : IDC_WELCOME_VULKAN, BM_SETCHECK, BST_CHECKED, 0 );
+		// [Doruk-Aksoy] Vulkan's radio for any value without one of its own, and OpenGL's hidden in a build without it.
+		SendDlgItemMessage( hDlg, WelcomeRadioFor( vid_backend ), BM_SETCHECK, BST_CHECKED, 0 );
+		if ( !zx::hwrender::BuiltBackendApis( ).has[zx::hwrender::kBackendApiOpenGL] ) ShowWindow( GetDlgItem( hDlg, IDC_WELCOME_OPENGL ), SW_HIDE );
 		SendDlgItemMessage( hDlg, IDC_WELCOME_FULLSCREEN, BM_SETCHECK, fullscreen ? BST_CHECKED : BST_UNCHECKED, 0 );
 
 		// Set the state of the "Don't ask me again" checkbox.
@@ -1221,7 +1243,7 @@ BOOL CALLBACK IWADBoxCallback(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 			/* [RC] No longer the primary control. > || (LOWORD(wParam) == IDC_IWADLIST && HIWORD(wParam) == LBN_DBLCLK)<*/)
 		{
 			SetQueryIWad(hDlg);
-			vid_backend = ( SendDlgItemMessage( hDlg, IDC_WELCOME_GL, BM_GETCHECK, 0, 0 ) == BST_CHECKED ) ? zx::hwrender::kVidBackendGL : zx::hwrender::kVidBackendVulkan;
+			vid_backend = WelcomeRadioBackend( hDlg );
 			fullscreen = SendDlgItemMessage( hDlg, IDC_WELCOME_FULLSCREEN, BM_GETCHECK, 0, 0 ) == BST_CHECKED;
 			ctrl = GetDlgItem (hDlg, IDC_IWADLIST);
 			EndDialog(hDlg, SendMessage (ctrl, LB_GETCURSEL, 0, 0));

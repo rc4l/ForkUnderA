@@ -126,6 +126,9 @@ counts, the ack-state resets at each join, and the reliable tail requests. `fua_
 
 `fua_csnap_debug_presencelog`, a number of seconds, appends at that interval the newest frame
 applied and the ids this client holds to `snappresence-cl<N>.txt` in the module's folder, N its
-player number. Beside the server's log, `tools/snapshot/presence_diff.py` counts the mirrors a
-client holds that the server holds absent, which the checksum cannot see: a ghost the server holds
-absent is sent no records ([tools.md](tools.md)).
+player number. A dump fires on the first snapshot applied after it is due, so on a client slow
+enough to apply its snapshots in bursts, one burst a drawn frame, it follows the frame rate: at a
+setting of 2, a client drawing every 6 s dumps every 6 s. Beside the server's log,
+`tools/snapshot/presence_diff.py` counts the mirrors a client holds that the server holds absent,
+which the checksum cannot see: a ghost the server holds absent is sent no records
+([tools.md](tools.md)).

@@ -100,13 +100,19 @@ static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pmPSO;
 // [rc4l] Reflections rendered this frame.
 static int g_pmUsed = 0;
 
-void ReleasePlaneMirrors()
+// [Doruk-Aksoy] The level's reflection targets and their bindings, the pipeline kept for the next level.
+void ReleasePlaneMirrorTargets()
 {
 	g_pm.Clear();
-	g_pmPSO.Release();
 	g_viewDepth.Release();
 	g_viewNormal.Release();
 	g_pmUsed = 0;
+}
+
+void ReleasePlaneMirrors()
+{
+	ReleasePlaneMirrorTargets();
+	g_pmPSO.Release();
 }
 
 // [rc4l] The plane-mirror pipeline, and a target for each of the level's `planes` reflective planes.
@@ -265,14 +271,20 @@ void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx)
 static TArray<ViewTarget> g_stack;
 static int g_stackDrawn = 0;   // [rc4l] Views rendered this frame.
 
-void ReleaseStackPortals()
+// [Doruk-Aksoy] The level's stacked view targets and their bindings, the pipeline kept for the next level.
+void ReleaseStackPortalTargets()
 {
 	g_stack.Clear();
 	g_viewDepth.Release();
 	g_viewNormal.Release();
-	g_stackSurfPSO.Release();
 	g_stackDrawn = 0;
 	g_scene.stackVisReady = false;
+}
+
+void ReleaseStackPortals()
+{
+	ReleaseStackPortalTargets();
+	g_stackSurfPSO.Release();
 }
 
 // [rc4l] What GL's walks drew this frame and the player's sky holes, uploaded before any pass, outside the frame's render pass, since the stacked views and the main pass both read them.

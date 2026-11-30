@@ -205,6 +205,7 @@
 #define IDC_WELCOME_RENDERER			4026
 #define IDC_WELCOME_WADFOLDER			4027 // [rc4l] adds a WAD folder (features/wad-folders)
 #define IDC_WELCOME_WADFOLDERNOTE		4028
+#define IDC_WELCOME_OPENGL				4029 // [Doruk-Aksoy] the renderer radio for vid_backend's OpenGL
 #define IDC_SPIN2                       4043
 #define IDC_SPIN3                       4044
 #define G15_ICON_ORION					4045 // [RC] G15 LCD console.

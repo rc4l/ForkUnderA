@@ -3579,6 +3579,9 @@ void SERVER_VPrintf( int printlevel, const char* format, va_list argptr, int pla
 #else
 	vsnprintf( buffer, sizeof buffer - 1, format, argptr );
 #endif
+	// [Kaori-Chani] MSVC's _vsnprintf leaves a truncated string unterminated, and the buffer starts
+	// uninitialised, so a print past 1,023 bytes was sent with the stack after it.
+	buffer[sizeof buffer - 1] = 0;
 
 	ServerCommandFlags flags = 0;
 

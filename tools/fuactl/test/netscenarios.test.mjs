@@ -143,7 +143,7 @@ test("netmapchange judges each change by what each client saw, its account and t
   const { buildNetMapChangeWad, judgeChange, STEPS, aheadOf } = await import("../scenarios/netmapchange.mjs");
   const east = { x: 512, y: 512, angle: 0 }, west = { ...east, angle: 180 };
   assert.deepEqual([aheadOf(east, { x: 832, y: 512 }), aheadOf(east, { x: 96, y: 512 }), aheadOf(west, { x: 96, y: 512 }), aheadOf(east, { x: 832, y: 864 })], [true, false, true, false]);
-  assert.deepEqual(lumpNames(buildNetMapChangeWad()), ["MAP01", "TEXTMAP", "ENDMAP", "MAP02", "TEXTMAP", "ENDMAP", "MAP03", "TEXTMAP", "ENDMAP"]);
+  assert.deepEqual(lumpNames(buildNetMapChangeWad()), ["DECORATE", "MAP01", "TEXTMAP", "ENDMAP", "MAP02", "TEXTMAP", "ENDMAP", "MAP03", "TEXTMAP", "ENDMAP"]);
   assert.deepEqual(STEPS.map((s) => [s.map, s.intermission, s.by]), [["MAP02", true, "server"], ["MAP02", false, "clients"], ["MAP03", false, "server"]]);
   const good = { who: "player player 0", role: "player", sawIntermission: true, map: "MAP02", connection: "active", playing: true, account: "a1", accountBefore: "a1", serverAccount: "a1", zombieHealth: -3 };
   const agreed = { failed: 0, lines: [] };
@@ -155,6 +155,30 @@ test("netmapchange judges each change by what each client saw, its account and t
   assert.deepEqual(judgeChange(STEPS[1], { clients: [{ ...good, sawIntermission: false, zombieHealth: 20 }], zombieDied: true, agreed }), ["player player 0 holds the zombieman at 20"]);
   assert.deepEqual(judgeChange(STEPS[1], { clients: [{ ...good, account: "", playing: false }], zombieDied: true, agreed }), ["player player 0 came back not in the game", "player player 0 has no account"]);
   assert.deepEqual(judgeChange(STEPS[2], { clients: [{ ...good, sawIntermission: false, map: "MAP03" }], zombieDied: true, agreed }), []);
+});
+
+// [Doruk-Aksoy] A woken zombieman's strays woke the pair behind the player, which then stood off the line of fire past the shooter's 8 s.
+test("netmapchange's zombiemen stand where they wake and never fire, and still read as zombiemen", async () => {
+  const { DECORATE, STANDING_ZOMBIE, buildNetMapChangeWad } = await import("../scenarios/netmapchange.mjs");
+  assert.match(DECORATE, new RegExp(`^actor ZXStandingZombie ${STANDING_ZOMBIE}\\n\\{`), "a zombieman of its own, inheriting nothing");
+  assert.match(DECORATE, /See:\s+POSS A -1\s+Stop/);
+  assert.doesNotMatch(DECORATE, /A_Chase|Melee|Missile|A_PosAttack|replaces|: ZombieMan/);
+  assert.match(DECORATE, /Health 20/);
+  assert.match("ZXStandingZombie", /zombie/i);
+  const things = buildNetMapChangeWad().toString("latin1").match(/type = (\d+);/g).map((t) => Number(t.match(/\d+/)[0]));
+  assert.equal(things.filter((t) => t === STANDING_ZOMBIE).length, 36, "four in each of three rooms on three maps");
+});
+
+// [Doruk-Aksoy] A loopback reconnect once killed nothing with no word of why, so a step with no kill says where the pawn and each zombieman stood.
+test("netmapchange's no-kill failure says where the pawn faced and which zombiemen were ahead", async () => {
+  const { noKillScene, judgeChange, STEPS } = await import("../scenarios/netmapchange.mjs");
+  const pawn = { x: 512.4, y: 512, angle: 0 };
+  const actors = [{ c: "ZombieMan", x: 832, y: 512, health: -5 }, { c: "ZombieMan", x: 96, y: 512, health: 20 }, { c: "DoomPlayer", x: 512, y: 512, health: 100 }];
+  assert.equal(noKillScene(pawn, actors), "the pawn at (512, 512) facing 0; zombiemen (832, 512) health -5 ahead, (96, 512) health 20");
+  assert.equal(noKillScene(null, []), "no pawn for the player; zombiemen none");
+  assert.equal(noKillScene(pawn, undefined), "the pawn at (512, 512) facing 0; zombiemen none");
+  const faults = judgeChange(STEPS[1], { clients: [], zombieDied: false, agreed: { failed: 0, lines: [] }, missed: "the pawn at (1, 2) facing 0; zombiemen none" });
+  assert.deepEqual(faults, ["the player's shots never killed a zombieman on the server (the pawn at (1, 2) facing 0; zombiemen none)"]);
 });
 
 test("netmusic builds its wad and deflated pk3, reads what a client hears and holds, and names each client that hears or holds otherwise", async () => {

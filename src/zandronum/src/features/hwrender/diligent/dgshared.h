@@ -262,6 +262,8 @@ Diligent::Uint64 FrameBeingBuilt();
 Diligent::Uint64 FrameFinishedOnGpu();
 // [rc4l] Everything a level owned on the GPU (dgframe.cpp), for a level change and for shutdown's report of what is still held.
 void ReleaseLevelResources();
+// [Doruk-Aksoy] Every pipeline, for a setting that shapes them (filter, cull, formats, SPIR-V optimize, slot count) or shutdown; a level keeps them (ReleaseLevelViews).
+void ReleaseScenePipelines();
 // [rc4l] The sprite atlas's pages and images dropped (dgatlas.cpp), which outlive a level and go only when the engine's pixels change or the backend stops.
 void ResetAtlas();
 
@@ -285,6 +287,8 @@ const char *Ps2DSource();
 // [Doruk-Aksoy] Whether GLDEFS shader `shader` may have programs made: its lump read and none of them failed; and its lump's name (dgpipelines.cpp).
 bool UserShaderUsable(int shader);
 const char *UserShaderName(int shader);
+// [Doruk-Aksoy] The read of shader's source a pipeline is made from, so one kept past a source read again is made again.
+unsigned UserShaderVersion(int shader);
 // [Doruk-Aksoy] Whether `made`, GLDEFS shader `shader`'s twin of `plain`, is kept: made, and taking plain's bindings, else released and the shader left out with its console note.
 bool KeepUserPipeline(int shader, Diligent::IPipelineState *plain, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &made);
 // [Doruk-Aksoy] GLDEFS shaders' twins of one kind of pipeline, made on the device's pool (userpipelines_compute.h), and a pipeline's status as that reads it, waited for with `wait`.
@@ -336,6 +340,7 @@ void FillSamplerFromEngine(Diligent::SamplerDesc &samp);
 // [rc4l] Drop the horizon and decal passes' pipelines, so the next draw builds them with the engine's current filter.
 void ReleaseHorizonPipeline();
 void ReleaseDecalPipelines();
+void ReleaseDecalBindings();
 
 // [rc4l] While the sky portal pass is drawing: where its camera stands and how far it may reach.
 bool SkyPortalReach(float &camX, float &camY, float &reach);

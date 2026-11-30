@@ -363,9 +363,15 @@ DEV_MODE_CCMD(fua_projdecals_stats)
 	zx::levelmesh::PrintProjectedDecals(12);
 }
 
-void ReleaseDecalPipelines()
+// [Doruk-Aksoy] Keyed on the level's textures and view targets, so they go with the level while the pipelines stay.
+void ReleaseDecalBindings()
 {
 	g_ddBindings.clear();
+}
+
+void ReleaseDecalPipelines()
+{
+	ReleaseDecalBindings();
 	for (int p = 0; p < kDecalPasses; p++) g_ddPSO[p].Release();
 }
 

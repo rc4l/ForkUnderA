@@ -32,26 +32,47 @@ typedef Win32GLFrameBuffer BackendFrameBufferBase;
 #endif
 #endif
 
+namespace zx { namespace hwrender {
+
+const BuiltApis &BuiltBackendApis()
+{
+	// [Doruk-Aksoy] A function's own static, since the cvars below read it while statics are still being made.
+	static const BuiltApis built = { {
 #ifdef FUA_DILIGENT_VULKAN
-static const bool kVulkanBuilt = true;
+		true,
 #else
-static const bool kVulkanBuilt = false;
+		false,
 #endif
 #ifdef FUA_WEBGPU
-static const bool kWebGPUBuilt = true;
+		true,
 #else
-static const bool kWebGPUBuilt = false;
+		false,
 #endif
+#ifdef FUA_DILIGENT_OPENGL
+		true,
+#else
+		false,
+#endif
+	} };
+	return built;
+}
 
-// [rc4l] The renderer a launch draws with (ComputeWantsBackendOnly): 1 Vulkan (Recommended), 0 GL (Legacy), 2 the backend on WebGPU where built; -vulkan, -webgpu and -gl override it for one launch, and ComputeVidBackendFor keeps it to what the build can honour.
-CUSTOM_CVAR(Int, vid_backend, zx::hwrender::ComputeVidBackendFor(zx::hwrender::kVidBackendVulkan, kVulkanBuilt, kWebGPUBuilt), CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+int ArgBackendApi()
 {
-	const int honoured = zx::hwrender::ComputeVidBackendFor(self, kVulkanBuilt, kWebGPUBuilt);
+	return ComputeArgBackendApi(Args->CheckParm("-vulkan") != 0, Args->CheckParm("-opengl") != 0, Args->CheckParm("-webgpu") != 0);
+}
+
+}} // namespace zx::hwrender
+
+// [rc4l] The renderer a launch draws with (ComputeWantsBackendOnly): 1 Vulkan (Recommended), 0 GL (Legacy), 2 the backend on WebGPU and 3 on OpenGL where built; -vulkan, -opengl, -webgpu and -gl override it for one launch, and ComputeVidBackendFor keeps it to what the build can honour.
+CUSTOM_CVAR(Int, vid_backend, zx::hwrender::ComputeVidBackendFor(zx::hwrender::kVidBackendVulkan, zx::hwrender::BuiltBackendApis()), CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+{
+	const int honoured = zx::hwrender::ComputeVidBackendFor(self, zx::hwrender::BuiltBackendApis());
 	if (honoured != self) self = honoured;
 }
 
 // [rc4l] Whether the video menu's renderer can be changed, which a browser's build, drawing only with WebGPU, greys out.
-CVAR(Bool, vid_backend_choosable, zx::hwrender::ComputeVidBackendChoosable(kVulkanBuilt, kWebGPUBuilt), CVAR_NOSET)
+CVAR(Bool, vid_backend_choosable, zx::hwrender::ComputeVidBackendChoosable(zx::hwrender::BuiltBackendApis()), CVAR_NOSET)
 
 // [rc4l] The vid_backend this launch's renderer was chosen from, which the video menu compares against to say a change waits for a restart.
 CVAR(Int, vid_backend_launched, -1, CVAR_NOSET)
@@ -88,8 +109,7 @@ bool BackendOnly()
 #else
 		const bool built = false;
 #endif
-		const bool argBackend = Args->CheckParm("-vulkan") != 0 || Args->CheckParm("-webgpu") != 0;
-		const bool wants = ComputeWantsBackendOnly(vid_backend, argBackend, Args->CheckParm("-gl") != 0, built);
+		const bool wants = ComputeWantsBackendOnly(vid_backend, ArgBackendApi() >= 0, Args->CheckParm("-gl") != 0, built);
 		g_backendOnly = (wants && BackendDeviceStarts()) ? 1 : 0;
 		UCVarValue chosen;
 		chosen.Int = vid_backend;

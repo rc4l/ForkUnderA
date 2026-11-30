@@ -233,4 +233,7 @@ show in the first report only. On the gate line, `refused` needs a reordered fra
 gate turned off, `refused with legacy live` counts the sector records the sink turned away below the
 gate, and `kept for a gate-on` the newest of those per plane. A keep from before a gate-off is below
 the floor and is dropped at the next gate-on rather than applied, which leaves the keep for what it
-is there for: a re-send that beat the reliable `SnapMoverGate(true)`.
+is there for: a re-send that beat the reliable `SnapMoverGate(true)`. `left running` counts the
+legacy-made sector movers a gate-on left for the records to adopt or evict, and `dropped:
+legacy-made` those still legacy-made at the deadline, 70 frames of the stream and 70 tics of
+the client's after the notice; it reads none when a record reached every one in time.

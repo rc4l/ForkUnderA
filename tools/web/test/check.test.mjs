@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTrimmed, splashReady, CHECKS, LIGHT_VANTAGES, LIT_FLOOR, blankGame, browserOptions, lightTableSends, checkUrl, configuredOnce, crashOffered, crosshairCentred, destroyedAsReleased, dynresFollows, everyFormatPlayed, frameLimited, gpuError, gridMatches, heardAtDistance, heldOnce, judge, marked, notIn, playedOnce, reportSent, saveLoads, savePicture, selectChecks, soakHeld, soundStarts, stoppedOffered, storedQuietly, threadedWithSound } from '../check.mjs';
+import { selftestPassed } from '../check.mjs';
 import { encodePNG } from '../../fuactl/src/pngcore.mjs';
 import { BOXES as POINTLIGHT_BOXES } from '../../fuactl/scenarios/pointlight.mjs';
 
@@ -291,6 +292,19 @@ test('leaving the page stores the config and prints nothing', () => {
   assert.equal(storedQuietly({ stored: true, said: '' }), '');
   assert.equal(storedQuietly({ stored: false, said: '' }), 'the store failed');
   assert.equal(storedQuietly({ stored: true, said: 'Config saved.\n' }), 'the console printed "Config saved."');
+});
+
+test('the snapshot selftest passes on its PASS line and fails naming the decode hash', () => {
+  const pass = 'fua_snap_selftest: decode hash e56e24e793833a3e\n'
+    + 'fua_snap_selftest: PASS (5 blocks: x)\n';
+  assert.equal(selftestPassed(pass), '');
+  assert.equal(selftestPassed('fua_snap_selftest: decode hash e56e24e793833a3e\n'),
+    'the selftest printed no verdict');
+  const fail = ['fua_snap_selftest: decode hash 49b8000fd911d147',
+    'selftest: decode hash 49b8000fd911d147, wanted e56e24e793833a3e: this build',
+    'fua_snap_selftest: FAIL (1) over 5 blocks: x', ''].join('\n');
+  assert.equal(selftestPassed(fail), fail.trim().split('\n').join('; '));
+  assert.ok(CHECKS.find((c) => c.name.startsWith('the snapshot selftest')));
 });
 
 test('lightTableSends names a table never sent and surfaces sent again', () => {

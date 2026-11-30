@@ -23,7 +23,7 @@ int VerifyFixture(const char* pszFilename, double skew);
 
 // Self-test entry points, run together by the fua_snap_selftest command.
 unsigned int RunFormatSelfTests();	// formattest.cpp
-unsigned int RunSelfTests();			// entities.cpp
+unsigned int RunSelfTests( bool bDumpDecode );	// entities.cpp
 // [Kaori-Chani] The units' self-tests became GoogleTest files in step 1; what only a game
 // binary can answer is whether its own build decodes correctly, which is formattest.cpp's.
 

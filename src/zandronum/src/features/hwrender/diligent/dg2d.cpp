@@ -350,7 +350,7 @@ static Diligent::IPipelineState *Pso2D(int mode, int shader, int slot)
 		return KeepUserPipeline(key.second, Plain2D(key.first, slot), pso);
 	};
 	Diligent::RefCntAutoPtr<Diligent::IPipelineState> *made =
-		ComputeUserPipeline(g_user2D[slot], std::make_pair(mode, shader), !AsyncPipelines(), start, UserPipelineStatus, finish);
+		ComputeUserPipeline(g_user2D[slot], std::make_pair(mode, shader), !AsyncPipelines(), start, UserPipelineStatus, finish, UserShaderVersion(shader));
 	return made != NULL ? made->RawPtr() : plain;
 }
 
@@ -470,7 +470,7 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 		Diligent::Viewport vp;
 		vp.Width = (float)fw;
 		vp.Height = (float)fh;
-		ctx->SetViewports(1, &vp, (Diligent::Uint32)rtW, (Diligent::Uint32)rtH);
+		SetViewport(ctx, vp, (Diligent::Uint32)rtW, (Diligent::Uint32)rtH);
 	}
 
 	{
@@ -538,7 +538,7 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 			sc.bottom = (Diligent::Int32)(cb2 * sy);
 			if (sc.right <= sc.left || sc.bottom <= sc.top)
 			{ sc.left = 0; sc.top = 0; sc.right = (Diligent::Int32)fw; sc.bottom = (Diligent::Int32)fh; }
-			ctx->SetScissorRects(1, &sc, rtW, rtH);
+			SetScissor(ctx, sc, rtW, rtH);
 		}
 
 		// [rc4l] One draw per quad, and that is fine.

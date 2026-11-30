@@ -71,6 +71,8 @@ static void ShutdownBackend()
 {
 	// [rc4l] What is still held once the level's resources are gone is the backend's own (targets, pipelines, constants) or a leak, which the console log keeps.
 	ReleaseLevelResources();
+	// [Doruk-Aksoy] The pipelines too, which a level no longer releases, so what the report names is a leak rather than a kept pipeline.
+	ReleaseScenePipelines();
 	ResetAtlas();
 	ReleasePostProcess();
 	ReleaseShaderCache();
@@ -87,9 +89,10 @@ static int WantedSwapchainImages()
 	return ComputeSwapchainImages(vid_vsync, PagePaced(), fua_debug_swapchain_images);
 }
 
-static bool CreateSwapChain(int images, FString &report)
+bool BackendSwapChainTarget(Diligent::SwapChainDesc &scd, Diligent::NativeWindow &win, FString &report)
 {
-	Diligent::SwapChainDesc scd;
+	if (!EnsureWindow(report)) return false;
+	const int images = WantedSwapchainImages();
 	// [rc4l] Match the engine's own framebuffer: plain UNORM, not Diligent's default sRGB.
 	//
 	// With an sRGB target the hardware encodes the shader's output on write, so the stored bytes
@@ -103,7 +106,7 @@ static bool CreateSwapChain(int images, FString &report)
 	// [rc4l] The window as this platform's Vulkan surface takes it: an HWND, an X11 window or a Wayland surface, or a Metal-layered view.
 	BackendWindowHandles handles;
 	if (!Fua_BackendWindowHandles(g_hwnd, handles)) { report = "the backend window is on a window system Vulkan cannot draw to here"; return false; }
-	Diligent::NativeWindow win;
+	win = Diligent::NativeWindow();
 #if PLATFORM_WIN32
 	win.hWnd = handles.hwnd;
 #elif PLATFORM_LINUX
@@ -115,6 +118,16 @@ static bool CreateSwapChain(int images, FString &report)
 #elif PLATFORM_WEB
 	win.pCanvasId = handles.canvasId;
 #endif
+	return true;
+}
+
+static bool CreateSwapChain(int images, FString &report)
+{
+	Diligent::SwapChainDesc scd;
+	Diligent::NativeWindow win;
+	if (!BackendSwapChainTarget(scd, win, report)) return false;
+	// [Doruk-Aksoy] A remade swapchain's count, where the target's is the one vid_vsync wants.
+	scd.BufferCount = (Diligent::Uint32)images;
 	ChosenDeviceApi()->createSwapChain(GetDevice(), GetContext(), scd, win, &g_swap);
 	if (!g_swap) { report = "swapchain creation failed"; return false; }
 	g_swapImages = images;
@@ -132,8 +145,9 @@ static bool CreateSwapChain(int images, FString &report)
 bool DiligentShowWindow(FString &report)
 {
 	FString err;
-	if (!ProbeVulkan(err)) { report = err; return false; }
+	// [Doruk-Aksoy] The window first, since a GL device is made on it.
 	if (!EnsureWindow(err)) { report = err; return false; }
+	if (!ProbeVulkan(err)) { report = err; return false; }
 	if (!g_swap && !CreateSwapChain(WantedSwapchainImages(), report)) return false;
 
 	report.Format("Diligent swapchain %dx%d",
@@ -157,7 +171,7 @@ Diligent::ISwapChain *GetSwapChain() { return g_swap; }
 static void FollowBackendVsync()
 {
 	const int images = WantedSwapchainImages();
-	if (!g_swap || images == g_swapImages) return;
+	if (!g_swap || images == g_swapImages || ChosenDeviceApi()->swapChainWithDevice) return;
 	const int had = g_swapImages;
 	g_swap.Release();
 	FString report;

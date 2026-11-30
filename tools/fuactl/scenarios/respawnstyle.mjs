@@ -53,10 +53,10 @@ export function judgeStyles({ during, after, dead }, killed) {
   return faults;
 }
 
-export async function judgeLaunch(c, inst, label) {
+export async function judgeLaunch(c, inst, label, { side }) {
   await cap.waitTics(c, AFTER_TICS + 20);
   const read = async (name) => Number(cvarValueFrom(await cap.exec(c, name)));
-  const killed = label.endsWith("killed");
+  const killed = !!side.launchCvars.zx_style_kill;
   const faults = judgeStyles({ during: await read(STRINGS[DURING]), after: await read(STRINGS[AFTER]), dead: await read(STRINGS[DEAD]) }, killed);
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: translucent while flickering, additive ${killed ? "as a corpse" : "after"}`, failed: faults.length ? 1 : 0 };
 }

@@ -79,10 +79,9 @@ export function judgeHitboxOneTic(label, { on, off }) {
   return { line: `PASS ${label}: the one-tic box drawn (${on} magenta pixels), and hidden with the option off (${off})`, failed: 0 };
 }
 
-export async function judgeLaunch(c, inst, label) {
+export async function judgeLaunch(c, inst, label, { side } = {}) {
   const exe = slashed(resolveEngine());
   const tag = `hitboxonetic_${label.replace(/\W+/g, "_")}`;
-  const side = SIDES.find((s) => label.endsWith(s.name));
   await c.rpc("sim.resume", {}).catch(() => {});
   for (const line of [...OVERLAY, "give ZXBoxGun", "use ZXBoxGun"]) await cap.exec(c, line);
   await cap.waitTics(c, 35);

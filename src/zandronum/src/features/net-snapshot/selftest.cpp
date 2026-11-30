@@ -313,11 +313,14 @@ void zx::netsnapshot::SelfTestPrint(const char* pszFormat, ...)
 	va_end(args);
 }
 
+// `fua_snap_selftest dump` also prints every value the decode hash folds, to find the field
+// where two builds' hashes part.
 DEV_MODE_CCMD(fua_snap_selftest)
 {
+	const bool bDump = (argv.argc() > 1) && (stricmp(argv[1], "dump") == 0);
 	SelfTestBlocksReset();
 	unsigned int failures = RunFormatSelfTests();
-	failures += RunSelfTests();
+	failures += RunSelfTests(bDump);
 
 	// Blocks name themselves as they run, so one skipped at runtime (the
 	// ghost-table tests refuse a live table) is simply absent from the list.
