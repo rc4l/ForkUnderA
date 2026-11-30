@@ -17,6 +17,10 @@ A script passes the same string each call, so each thread now remembers what a n
   - cvars: an entry added to the name cache, a cvar destroyed, `C_ClearCVarCache`;
   - classes: a class registered (`PClass::InsertIntoHash`), `PClass::StaticInit`, `PClass::StaticShutdown`.
 - A class not found is not remembered.
+- Each thread's memo is a plain `thread_local` pointer, freed and emptied when the thread ends. `exit()` ends the calling
+  thread's `thread_local`s before its handlers run, and a server's map teardown then looks a class up, so a lookup after
+  that gets a fresh memo kept to the end of the process. The `unique_ptr` the memos once were left a freed one behind,
+  which made `-host +quit` crash.
 - `computation/namememo_compute.*`: the slots and generations.
 - Hooks: `c_cvars.cpp` `FindCVar`, `~FBaseCVar`, `C_ClearCVarCache`; `dobjtype.cpp` `PClass::FindClass (const char *)`,
   `InsertIntoHash`, `StaticInit`, `StaticShutdown`.

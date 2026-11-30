@@ -29,6 +29,9 @@ BackendApi ComputeApiForVidBackend(int vidBackend);
 // [rc4l] Whether a launch asks for the backend alone: -gl and a backend argument override vid_backend, -gl winning, and a build without the backend never does.
 bool ComputeWantsBackendOnly(int vidBackend, bool argBackend, bool argGL, bool built);
 
+// [Doruk-Aksoy] Whether a launch fell back: it asked for the backend alone and the backend could not start, so GL (Legacy) draws alone, never with the backend beside it.
+bool ComputeFellBack(bool wantedBackendOnly, bool backendStarted);
+
 // [rc4l] The command line's API, else the setting's, when built; else the first the build has of Vulkan, OpenGL and WebGPU.
 BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built);
 

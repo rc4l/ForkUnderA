@@ -7,6 +7,7 @@
 #define ZX_REPLAY_COMPUTE_H
 
 #include <cstdint>
+#include <string>
 
 namespace zx {
 
@@ -89,6 +90,13 @@ BottomUpView ComputeBottomUpView(int reqW, int reqH);
 // number of frames that reach the packet ring (are encodable). The invariant a correct SaveClip must
 // keep: saving is non-destructive -- every added frame stays encodable regardless of intervening saves.
 int ComputeEncodableFramesAcrossSaves(const int *ops, int count, bool terminalFlushOnSave);
+
+// [Doruk-Aksoy] Where clips are saved and the folder made first: a clips folder in the -fua_userdir a driven launch gives, so a test never writes the player's own videos, else ZandroX in the platform's video folder.
+struct ClipsFolder
+{
+	std::string parent, dir;
+};
+ClipsFolder ComputeClipsFolder(const char *givenUserDir, const std::string &videos, char sep);
 
 } // namespace zx
 
