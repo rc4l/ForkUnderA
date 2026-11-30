@@ -12,6 +12,7 @@
 #include "features/hwrender/computation/slotrecycle_compute.h"   // [Doruk-Aksoy] which slot gives way, which a fill writes
 #include "features/hwrender/computation/retiredbindings_compute.h"   // [Doruk-Aksoy] RetiredBindings
 #include "features/hwrender/computation/resourcestate_compute.h"   // [Doruk-Aksoy] ComputeBufferReadState
+#include "features/hwrender/computation/levelbindings_compute.h"   // [Doruk-Aksoy] the level's buffers on each binding
 #include "features/hwrender/diligent/dgscene_internal.h"
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynWordsCapacity
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLightCapacity
@@ -78,6 +79,77 @@ static int SlotKey(int translation)
 	return zx::hwrender::ComputeSlotTranslation(translation, zx::materials::MaterialTranslation(translation));
 }
 
+bool LayersBoundWithMaterial()
+{
+	return OnOpenGL();
+}
+
+// [Doruk-Aksoy] The layer textures' names where they are bound with the material (ComputeLayerBindingName), made once so a pipeline's layout can point at them.
+static const std::vector<std::string> &LayerBindingNames()
+{
+	static const std::vector<std::string> names = [] {
+		std::vector<std::string> n;
+		for (int l = 0; l < zx::hwrender::kLayerRowEntries; l++)
+			if (l != zx::hwrender::kLayerSpareEntry) n.push_back(zx::hwrender::ComputeLayerBindingName(l));
+		return n;
+	}();
+	return names;
+}
+
+// [Doruk-Aksoy] Each layer a GLDEFS material reads by row entry, NULL where it has none; false, with none, for a material without a GLDEFS shader.
+static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrender::kLayerRowEntries])
+{
+	for (const void *&l : layers) l = NULL;
+	int warp = 0, userShader = -1;
+	float speed = 0;
+	if (!zx::materials::MaterialShading(material, warp, userShader, speed) || userShader < 0) return false;
+	if (zx::materials::MaterialHasLayers(material))
+		for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
+			if (k != zx::hwrender::kLayerSpareEntry) layers[k] = zx::materials::MaterialLayer(material, k);
+	return true;
+}
+
+// [Doruk-Aksoy] Each material's row where its layers are bound with it (ComputeLayerPresenceRow), made once a level.
+static std::unordered_map<const void *, Diligent::RefCntAutoPtr<Diligent::IBuffer>> g_layerRowBufs;
+
+static Diligent::IBuffer *LayerRowBuffer(const void *material)
+{
+	Diligent::RefCntAutoPtr<Diligent::IBuffer> &buf = g_layerRowBufs[material];
+	if (buf) return buf;
+	const void *layers[zx::hwrender::kLayerRowEntries];
+	const bool gldefs = GldefsLayers(material, layers);
+	bool present[zx::hwrender::kLayerRowEntries];
+	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++) present[k] = layers[k] != NULL;
+	unsigned row[zx::hwrender::kLayerRowWords];
+	zx::hwrender::ComputeLayerPresenceRow(present, gldefs ? zx::materials::MaterialSpecularWord(material) : 0u, row);
+	Diligent::BufferDesc d;
+	d.Name = "fua material layer row";
+	d.Size = sizeof(row);
+	d.Usage = Diligent::USAGE_IMMUTABLE;
+	d.BindFlags = Diligent::BIND_UNIFORM_BUFFER;
+	Diligent::BufferData data(row, sizeof(row));
+	CreateDeviceBuffer(d, &data, &buf);
+	return buf;
+}
+
+// [Doruk-Aksoy] Where GL has no array, a GLDEFS material's layers and row are bound with it, black and absent where it has none.
+static void BindLayersWithMaterial(Diligent::IShaderResourceBinding *srb, const void *material)
+{
+	auto *rv = srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, zx::hwrender::kLayerRowBlock);
+	if (rv == NULL) return;
+	if (Diligent::IBuffer *row = LayerRowBuffer(material)) rv->Set(row);
+	const void *layers[zx::hwrender::kLayerRowEntries];
+	GldefsLayers(material, layers);
+	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
+	{
+		if (k == zx::hwrender::kLayerSpareEntry) continue;
+		auto *v = srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, zx::hwrender::ComputeLayerBindingName(k).c_str());
+		if (v == NULL) continue;
+		Diligent::ITextureView *view = layers[k] != NULL ? GetMaterialSRV(layers[k], 0) : GetBrightmapSRV(NULL);
+		if (view) v->Set(view);
+	}
+}
+
 Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 	const void *material, int translation)
 {
@@ -91,6 +163,7 @@ Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 	pso->CreateShaderResourceBinding(&srb, true);
 	if (srb)
 	{
+		BindLevelBuffers(srb);
 		if (auto *v = srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, "uTex"))
 			v->Set(GetMaterialSRV(material, translation));
 		// [rc4l] Every material gets a brightmap, black when it has none, so the shader needs no
@@ -124,6 +197,7 @@ Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 			Diligent::ITextureView *view = layer != NULL ? GetMaterialSRV(layer, 0) : GetBrightmapSRV(NULL);
 			if (view) v->Set(view);
 		}
+		BindLayersWithMaterial(srb, material);
 	}
 	g_matSRBs.emplace(key, srb);
 	return srb;
@@ -503,20 +577,16 @@ int MaterialSlotFor(const void *material, int translation, bool inMesh)
 void FillLayerRow(int slot, const void *material, bool inMesh)
 {
 	if (slot <= 0 || slot >= (int)zx::hwrender::kMaxMaterialSlots || MaterialSlotCapacity() == 0) return;
-	int warp = 0, userShader = -1;
-	float speed = 0;
-	if (!zx::materials::MaterialShading(material, warp, userShader, speed) || userShader < 0) return;
+	const void *layers[zx::hwrender::kLayerRowEntries];
+	if (!GldefsLayers(material, layers)) return;
 	if (g_layerRows.empty()) g_layerRows.assign((size_t)zx::hwrender::kMaxMaterialSlots * zx::hwrender::kLayerRowWords, 0u);
 	int slots[zx::hwrender::kLayerRowEntries] = { 0 };
-	if (zx::materials::MaterialHasLayers(material))
-		for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
-		{
-			if (k == zx::hwrender::kLayerSpareEntry) continue;
-			const void *layer = zx::materials::MaterialLayer(material, k);
-			if (layer == NULL) continue;
-			slots[k] = MaterialSlotFor(layer, 0, inMesh);
-			if (!inMesh) NoteDynamicSlotUse(slots[k], layer, 0);
-		}
+	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++)
+	{
+		if (layers[k] == NULL) continue;
+		slots[k] = MaterialSlotFor(layers[k], 0, inMesh);
+		if (!inMesh) NoteDynamicSlotUse(slots[k], layers[k], 0);
+	}
 	unsigned row[zx::hwrender::kLayerRowWords];
 	zx::hwrender::ComputeLayerRow(slots, zx::materials::MaterialSpecularWord(material), row);
 	const unsigned at = (unsigned)slot * zx::hwrender::kLayerRowWords;
@@ -748,6 +818,7 @@ void RefreshBindless()
 		{
 			g_pso.world[i]->CreateShaderResourceBinding(&g_worldSRBs[i], true);
 			if (!g_worldSRBs[i]) { ReleaseBindings(reused); ReleaseWorldSRBs(); return; }
+			BindLevelBuffers(g_worldSRBs[i]);
 			g_stats.fillState[i] = 'b';
 		}
 		// uTex and uBrightmap are still declared and still mutable. The shader does not read them
@@ -877,6 +948,7 @@ void CommitInLoop(Diligent::IDeviceContext *ctx, zx::hwrender::LoopCommits &loop
 {
 	const bool world = IsWorldSRB(srb);
 	if (world) ReadyWrittenResources(ctx);
+	CheckLevelBindings(srb);
 	const bool transition = world ? zx::hwrender::ComputeNoteOnce(g_worldChecked, srb)
 		: !fua_dg_loopcommits || zx::hwrender::ComputeCommitTransitions(loop, srb);
 	ctx->CommitShaderResources(srb, transition ? Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION
@@ -929,6 +1001,7 @@ void ForgetMaterialSRBs(const void *material)
 			it = g_matSRBs.erase(it);
 		}
 		else ++it;
+	g_layerRowBufs.erase(material);
 	for (unsigned b = 0; b < g_scene.batches.Size(); b++)
 		if (g_scene.batches[b].resolved == material) g_scene.batches[b].srb = NULL;
 }
@@ -940,9 +1013,9 @@ void ReleaseMaterialSRBs()
 	for (auto &e : g_matSRBs)
 		if (e.second) e.second->Release();
 	g_matSRBs.clear();
+	g_layerRowBufs.clear();
 }
 
-static bool g_pieceBindFailed = false;
 // [rc4l] Drop the pipelines and everything bound to them, so the next upload rebuilds with current
 // settings. SRBs are created from a PSO and cannot outlive it.
 static int g_builtCull = -1;
@@ -957,25 +1030,92 @@ static int g_builtFilter = -1;
 static UserPipelineTable g_userPSOs;
 static std::set<std::pair<int, int>> g_userWanted;
 
-void ReleaseScenePipelines()
+// [Doruk-Aksoy] The level's buffers as they are now, by LevelBuffer, null for one not made yet.
+static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::kLevelBuffers])
+{
+	Diligent::IBuffer *const bufs[zx::hwrender::kLevelBuffers] = { g_scene.pieceBuf, g_scene.stackVisBuf, g_scene.dynDataBuf, g_scene.modelGeoBuf, g_scene.sectorLightBuf };
+	for (int b = 0; b < zx::hwrender::kLevelBuffers; b++) views[b] = bufs[b] ? bufs[b]->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE) : NULL;
+}
+
+static const Diligent::SHADER_TYPE kLevelBufferStages[] = { Diligent::SHADER_TYPE_VERTEX, Diligent::SHADER_TYPE_PIXEL };
+
+void BindLevelBuffers(Diligent::IShaderResourceBinding *srb)
+{
+	if (srb == NULL) return;
+	Diligent::IDeviceObject *views[zx::hwrender::kLevelBuffers];
+	CurrentLevelBuffers(views);
+	for (const Diligent::SHADER_TYPE stage : kLevelBufferStages)
+		for (int b = 0; b < zx::hwrender::kLevelBuffers; b++)
+			if (views[b] != NULL)
+				if (auto *v = srb->GetVariableByName(stage, zx::hwrender::ComputeLevelBufferName(b))) v->Set(views[b]);
+}
+
+// [Doruk-Aksoy] On, each binding committed has its level buffers compared with the current ones, the stale counted in gpu/stale_level_bindings, for the scenarios that require none.
+CVAR(Bool, fua_dg_check_level_bindings, false, CVAR_FUA_DEV_MODE)
+static double s_staleLevelBindings = 0.0, s_levelBuffersReplaced = 0.0;
+static double StaleLevelBindings() { return s_staleLevelBindings; }
+static double LevelBuffersReplacedCount() { return s_levelBuffersReplaced; }
+static const bool s_levelBindingsCounted = (
+	zx::telemetry::Register(zx::telemetry::CounterSpec{ "gpu/stale_level_bindings", "bindings", zx::telemetry::CounterKind::Gauge, 0 }, StaleLevelBindings),
+	zx::telemetry::Register(zx::telemetry::CounterSpec{ "gpu/level_buffers_replaced", "times", zx::telemetry::CounterKind::Gauge, 0 }, LevelBuffersReplacedCount),
+	true);
+
+void CheckLevelBindings(Diligent::IShaderResourceBinding *srb)
+{
+	if (!fua_dg_check_level_bindings || srb == NULL) return;
+	Diligent::IDeviceObject *views[zx::hwrender::kLevelBuffers];
+	CurrentLevelBuffers(views);
+	const void *held[2 * zx::hwrender::kLevelBuffers], *current[2 * zx::hwrender::kLevelBuffers];
+	int n = 0;
+	for (const Diligent::SHADER_TYPE stage : kLevelBufferStages)
+		for (int b = 0; b < zx::hwrender::kLevelBuffers; b++)
+			if (auto *v = srb->GetVariableByName(stage, zx::hwrender::ComputeLevelBufferName(b)))
+			{
+				held[n] = v->Get(0);
+				current[n++] = views[b];
+			}
+	s_staleLevelBindings += zx::hwrender::ComputeStaleLevelBuffers(held, current, n);
+}
+
+void ReleaseLevelBindings()
 {
 	// [rc4l] The world bindings go first, and forgetting them is a use-after-free.
-	//
-	// A shader resource binding is created FROM a pipeline and does not outlive it. Releasing the
-	// pipelines while g_worldSRBs still held theirs took the process down on the first re-upload
-	// after this function started being called for reasons other than a filter change -- and it did
-	// it inside CommitShaderResources, which reads as a driver fault.
 	ReleaseWorldSRBs();
+	g_bindlessReady = false;
+	// [Doruk-Aksoy] The array is filled again on the bindings made next, which a kept pipeline no longer asks for itself.
+	g_matSlotsDirty = true;
+	ReleaseBatchSRBs();
+	ReleaseMaterialSRBs();
+	for (unsigned i = 0; i < g_scene.batches.Size(); i++) g_scene.batches[i].srb = NULL;
+	ReleaseMirrorBinding();
+}
+
+void LevelBuffersReplaced()
+{
+	s_levelBuffersReplaced += 1.0;
+	ReleaseLevelBindings();
+}
+
+void ReleaseLevelViews()
+{
+	ReleaseLevelBindings();
+	ReleasePlaneMirrorTargets();
+	ReleaseStackPortalTargets();
+	ReleaseDecalBindings();
+	ReleaseSkyLevel();
+	ReleaseTracedMirrorPipeline();
+}
+
+void ReleaseScenePipelines()
+{
+	// [rc4l] A shader resource binding is created FROM a pipeline and does not outlive it, so the level's bindings go first; releasing pipelines under them crashed in CommitShaderResources.
+	ReleaseLevelViews();
 	ReleasePlaneMirrors();
 	ReleaseLineMirrorPipeline();
 	ReleaseStackPortals();
-	g_bindlessReady = false;
-	ReleaseBatchSRBs();
-	ReleaseMaterialSRBs();
 	// [rc4l] Their samplers come from the engine's filter too, so they are made again with the rest.
 	ReleaseHorizonPipeline();
 	ReleaseDecalPipelines();
-	for (unsigned i = 0; i < g_scene.batches.Size(); i++) g_scene.batches[i].srb = NULL;
 	ReleaseSkyPipelines();
 	g_userPSOs.made.clear();
 	for (auto &p : g_pso.world) p.Release();
@@ -1025,8 +1165,11 @@ struct UserShaderSource
 	bool broken = false;
 	bool made = false;
 	std::string name;
+	// [Doruk-Aksoy] Raised each time the source is read again, so a pipeline kept from before is made again (ComputeUserPipeline).
+	unsigned version = 0;
 };
 static std::vector<UserShaderSource> g_userSources;
+static unsigned g_userSourceReads = 0;
 
 // [Doruk-Aksoy] Leave a shader out for good, with the console note GL prints for one of its own.
 static void BreakUserShader(UserShaderSource &s, const char *why)
@@ -1045,6 +1188,7 @@ static UserShaderSource &UserSource(int shader)
 	if (key == NULL) key = &kNone;
 	if (s.made && zx::hwshaders::ComputeSameUserShader(s.key, *key)) return s;
 	s = UserShaderSource();
+	s.version = ++g_userSourceReads;
 	s.key = *key;
 	s.made = key != &kNone;
 	s.name = zx::hwshaders::ComputeUserShaderName(s.key);
@@ -1095,6 +1239,11 @@ bool KeepUserPipeline(int shader, Diligent::IPipelineState *plain, Diligent::Ref
 	return true;
 }
 
+unsigned UserShaderVersion(int shader)
+{
+	return UserSource(shader).version;
+}
+
 const char *UserShaderName(int shader)
 {
 	return UserSource(shader).name.c_str();
@@ -1135,32 +1284,13 @@ static const char *const kStageSources[] = { kScenePSOpaque, kScenePS, kScenePST
 static const char *const kStageNames[] = { "fua scene PS opaque", "fua scene PS masked", "fua scene PS translucent", "fua scene PS red alpha", "fua scene PS masked + gbuffer" };
 
 // [rc4l] Every one has its statics bound, sprites' and decals' included: a pipeline created with none bound died on launch with "No resource is assigned to static shader variable 'Constants'".
+// [Doruk-Aksoy] Only buffers made once stay static; the level's are on each binding (BindLevelBuffers), so a pipeline outlives the level.
 static void BindWorldStatics(Diligent::IPipelineState *pso)
 {
 	BindSceneConstants(pso);
 	BindLightBuffers(pso);
-
-	// [rc4l] The per-piece records, read by the VERTEX stage. Shared by every world pass, so it is
-	// static like the others -- and it is why a new piece buffer means new pipelines: a static
-	// variable cannot be re-pointed once its pipeline has handed out a binding.
-	if (g_scene.pieceBuf)
-	{
-		auto *pv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "Pieces");
-		if (pv) pv->Set(g_scene.pieceBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
-		else g_pieceBindFailed = true;
-	}
-	if (g_scene.stackVisBuf)
-		if (auto *sv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "StackVis"))
-			sv->Set(g_scene.stackVisBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
 	if (auto *rv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "SlotRemap"))
 		rv->Set(g_slotRemapBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
-	if (auto *dv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "DynData"))
-		dv->Set(g_scene.dynDataBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
-	if (g_scene.modelGeoBuf)
-		if (auto *gv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "ModelGeo"))
-			gv->Set(g_scene.modelGeoBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
-	if (auto *lv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_VERTEX, "SectorLight"))
-		lv->Set(g_scene.sectorLightBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
 	if (auto *hv = pso->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "SkyHoles"))
 		hv->Set(g_scene.skyHoleBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
 }
@@ -1186,8 +1316,7 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 	pci.GraphicsPipeline.PrimitiveTopology = Diligent::PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 	pci.GraphicsPipeline.RasterizerDesc.CullMode = !d.level ? Diligent::CULL_MODE_NONE :
 		(fua_dg_cull == 1) ? Diligent::CULL_MODE_BACK :
-		(fua_dg_cull == 2) ? Diligent::CULL_MODE_FRONT : Diligent::CULL_MODE_NONE;
-	pci.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
+		(fua_dg_cull == 2) ? Diligent::CULL_MODE_FRONT : Diligent::CULL_MODE_NONE;	pci.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
 	pci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = !blended || d.depthWrite;
 	ClampDepthLikeGL(pci.GraphicsPipeline);
 	if (d.depthBias)
@@ -1209,11 +1338,26 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 		{ Diligent::SHADER_TYPE_PIXEL, "uMaterials", g_sceneSampler },
 	};
 	// [rc4l] The material array is the last of each, left out where the shaders have none (FUA_BINDLESS).
-	const Diligent::Uint32 noArray = MaterialSlotCapacity() > 0 ? 0 : 1;
-	pci.PSODesc.ResourceLayout.Variables = kSceneVars;
-	pci.PSODesc.ResourceLayout.NumVariables = (Diligent::Uint32)(sizeof(kSceneVars) / sizeof(kSceneVars[0])) - noArray;
-	pci.PSODesc.ResourceLayout.ImmutableSamplers = samplers;
-	pci.PSODesc.ResourceLayout.NumImmutableSamplers = (Diligent::Uint32)(sizeof(samplers) / sizeof(samplers[0])) - noArray;
+	const size_t noArray = MaterialSlotCapacity() > 0 ? 0 : 1;
+	std::vector<Diligent::ShaderResourceVariableDesc> vars(kSceneVars, kSceneVars + sizeof(kSceneVars) / sizeof(kSceneVars[0]) - noArray);
+	std::vector<Diligent::ImmutableSamplerDesc> samps(samplers, samplers + sizeof(samplers) / sizeof(samplers[0]) - noArray);
+	// [Doruk-Aksoy] The level's buffers on the binding, so the next level, or a buffer outgrown mid-level, makes bindings rather than pipelines.
+	for (int b = 0; b < zx::hwrender::kLevelBuffers; b++)
+		vars.push_back({ Diligent::SHADER_TYPE_VERTEX, zx::hwrender::ComputeLevelBufferName(b), Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE });
+	// [Doruk-Aksoy] Where GL binds each material's layers and row with it, they live on the binding as uTex does.
+	if (LayersBoundWithMaterial())
+	{
+		vars.push_back({ Diligent::SHADER_TYPE_PIXEL, zx::hwrender::kLayerRowBlock, Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE });
+		for (const std::string &n : LayerBindingNames())
+		{
+			vars.push_back({ Diligent::SHADER_TYPE_PIXEL, n.c_str(), Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE });
+			samps.push_back({ Diligent::SHADER_TYPE_PIXEL, n.c_str(), g_sceneSampler });
+		}
+	}
+	pci.PSODesc.ResourceLayout.Variables = vars.data();
+	pci.PSODesc.ResourceLayout.NumVariables = (Diligent::Uint32)vars.size();
+	pci.PSODesc.ResourceLayout.ImmutableSamplers = samps.data();
+	pci.PSODesc.ResourceLayout.NumImmutableSamplers = (Diligent::Uint32)samps.size();
 	pci.pVS = vs;
 	pci.pPS = ps;
 	if (AsyncPipelines()) pci.Flags |= Diligent::PSO_CREATE_FLAG_ASYNCHRONOUS;
@@ -1253,7 +1397,7 @@ static Diligent::IPipelineState *UserScenePSO(int pipeline, int userShader, bool
 		if (vs && ps) MakeWorldPipeline(pipeline, vs, ps, name.GetChars(), made);
 		return made;
 	};
-	Diligent::RefCntAutoPtr<Diligent::IPipelineState> *made = ComputeUserPipeline(g_userPSOs, key, wait, start, UserPipelineStatus, FinishUserScenePSO);
+	Diligent::RefCntAutoPtr<Diligent::IPipelineState> *made = ComputeUserPipeline(g_userPSOs, key, wait, start, UserPipelineStatus, FinishUserScenePSO, UserShaderVersion(userShader));
 	return made != NULL ? made->RawPtr() : plain;
 }
 
@@ -1343,6 +1487,37 @@ void PrecompileUserShaders()
 	Printf("%s", zx::hwshaders::ComputePrecompileNote(count, programs, leftOut, clock.TimeMS()).c_str());
 }
 
+// [Doruk-Aksoy] The level-sized buffers the pipelines' shaders read from each binding, made where missing or outgrown; `replaced` says one was made.
+static bool EnsureLevelBuffers(FString &err, bool &replaced)
+{
+	// [rc4l] A level with more sectors than the sector light table holds makes it again.
+	if (!g_scene.sectorLightBuf || (unsigned)numsectors > g_scene.sectorLightCapacity)
+	{
+		const unsigned sectorsHeld = zx::hwrender::ComputeSectorLightCapacity(numsectors);
+		g_scene.sectorLightBuf.Release();
+		g_scene.sectorLightWords.Clear();
+		if (!CreateStructuredBuffer("fua sector light", 4, sectorsHeld * zx::levelmesh::kSectorLightWords, NULL, g_scene.sectorLightBuf))
+		{ err = "sector light buffer creation failed"; return false; }
+		g_scene.sectorLightCapacity = sectorsHeld;
+		replaced = true;
+	}
+	// [rc4l] The dynamic stream's words at the most a frame has wanted, which EnsureDynamicRecords grows.
+	if (!g_scene.dynDataBuf)
+	{
+		const unsigned words = zx::hwrender::ComputeDynWordsCapacity(g_scene.dynWordsPeak);
+		if (!CreateStructuredBuffer("fua dynamic data", 4, words, NULL, g_scene.dynDataBuf)) { err = "dynamic data buffer creation failed"; return false; }
+		g_scene.dynDataCapacity = words;
+		replaced = true;
+	}
+	// [Doruk-Aksoy] The model geometry at the size held, every model's words sent again.
+	if (!g_scene.modelGeoBuf)
+	{
+		if (!MakeModelGeoBuffer(err)) return false;
+		replaced = true;
+	}
+	return true;
+}
+
 bool EnsureScenePipeline(FString &err)
 {
 	// The sampler is immutable in the PSO, so a filter change means a new PSO. Cheap and rare.
@@ -1366,9 +1541,11 @@ bool EnsureScenePipeline(FString &err)
 		ReleaseScenePipelines();
 		if (g_matSlotTable.Size() > MaterialSlotCapacity()) g_matSlotOverflow = true;
 	}
-	// [rc4l] A level with more sectors than the sector light table holds makes it again, and the pipelines binding it.
-	if (g_pso.world[kWpOpaque] && (unsigned)numsectors > g_scene.sectorLightCapacity) ReleaseScenePipelines();
 	g_builtSlots = MaterialSlotCapacity();
+	// [Doruk-Aksoy] The level's buffers made or grown whether or not the pipelines are, since a binding holds them and a kept pipeline does not.
+	bool replaced = false;
+	if (!EnsureLevelBuffers(err, replaced)) return false;
+	if (replaced) LevelBuffersReplaced();
 	if (g_pso.world[kWpOpaque]) return true;
 	auto *dev = GetDevice();
 	auto *swap = GetSwapChain();
@@ -1442,24 +1619,6 @@ bool EnsureScenePipeline(FString &err)
 		{ err = "sky hole buffer creation failed"; return false; }
 		g_scene.actorUniformsTable = g_scene.actorUniformsDecls = ~0u;
 	}
-	if (!g_scene.sectorLightBuf || (unsigned)numsectors > g_scene.sectorLightCapacity)
-	{
-		const unsigned sectorsHeld = zx::hwrender::ComputeSectorLightCapacity(numsectors);
-		g_scene.sectorLightBuf.Release();
-		g_scene.sectorLightWords.Clear();
-		if (!CreateStructuredBuffer("fua sector light", 4, sectorsHeld * zx::levelmesh::kSectorLightWords, NULL, g_scene.sectorLightBuf))
-		{ err = "sector light buffer creation failed"; return false; }
-		g_scene.sectorLightCapacity = sectorsHeld;
-	}
-	// [rc4l] The dynamic stream's words at the most a frame has wanted, which EnsureDynamicRecords grows with the pipelines.
-	if (!g_scene.dynDataBuf)
-	{
-		const unsigned words = zx::hwrender::ComputeDynWordsCapacity(g_scene.dynWordsPeak);
-		if (!CreateStructuredBuffer("fua dynamic data", 4, words, NULL, g_scene.dynDataBuf)) { err = "dynamic data buffer creation failed"; return false; }
-		g_scene.dynDataCapacity = words;
-	}
-	// [Doruk-Aksoy] The model geometry at the size held, every model's words sent again.
-	if (!g_scene.modelGeoBuf && !MakeModelGeoBuffer(err)) return false;
 
 	// [rc4l] Per call, never static: the filter is the engine's at this rebuild, and a static array would keep the first one forever.
 	g_sceneSampler = Diligent::SamplerDesc();

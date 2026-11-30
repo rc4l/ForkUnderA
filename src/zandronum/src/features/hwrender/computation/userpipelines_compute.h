@@ -18,7 +18,8 @@ enum { kUserPipelineCompiling, kUserPipelineReady, kUserPipelineFailed };
 // [Doruk-Aksoy] The pipelines started, each pending until it is finished; an empty one is left out, for its plain one to draw.
 template <class Pso> struct UserPipelines
 {
-	struct Entry { Pso pso; bool pending = false; };
+	// [Doruk-Aksoy] `version` is its shader source's as it was made, so a kept one made from a source since read again is made again.
+	struct Entry { Pso pso; bool pending = false; unsigned version = 0; };
 	std::map<std::pair<int, int>, Entry> made;
 };
 
@@ -35,16 +36,22 @@ bool ComputeLandUserPipeline(const std::pair<int, int> &key, typename UserPipeli
 	return true;
 }
 
-// [Doruk-Aksoy] The pipeline for `key`, started by `start` the first time it is asked for and landed as above; null while it compiles and once left out, for the caller to draw with its plain one.
+// [Doruk-Aksoy] The pipeline for `key`, started by `start` the first time it is asked for at its source's `version` and landed as above; null while it compiles and once left out, for the caller to draw with its plain one.
 template <class Pso, class Start, class Status, class Finish>
-Pso *ComputeUserPipeline(UserPipelines<Pso> &table, const std::pair<int, int> &key, bool wait, Start start, Status status, Finish finish)
+Pso *ComputeUserPipeline(UserPipelines<Pso> &table, const std::pair<int, int> &key, bool wait, Start start, Status status, Finish finish, unsigned version = 0)
 {
 	auto found = table.made.find(key);
+	if (found != table.made.end() && found->second.version != version)
+	{
+		table.made.erase(found);
+		found = table.made.end();
+	}
 	if (found == table.made.end())
 	{
 		typename UserPipelines<Pso>::Entry started;
 		started.pso = start();
 		started.pending = true;
+		started.version = version;
 		found = table.made.emplace(key, started).first;
 	}
 	typename UserPipelines<Pso>::Entry &e = found->second;

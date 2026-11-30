@@ -59,6 +59,21 @@ const char *kBlitPS =
 	"layout(location = 0) out vec4 outColor;\n"
 	"void main() { outColor = vec4(texture(sampler2D(uTex, uTex_sampler), vUV).rgb, 1.0); }\n";
 
+// [Doruk-Aksoy] The frame onto the window: a GL window shows its row 0 at the bottom, so there the frame, laid out as Vulkan's, is read upside down.
+const char *kPresentPS =
+	"#version 450\n"
+	"layout(location = 0) in vec2 vUV;\n"
+	"layout(binding = 1) uniform texture2D uTex; uniform sampler uTex_sampler;\n"
+	"layout(location = 0) out vec4 outColor;\n"
+	"void main() {\n"
+	"#ifdef FUA_API_GL\n"
+	"    vec2 uv = vec2(vUV.x, 1.0 - vUV.y);\n"
+	"#else\n"
+	"    vec2 uv = vUV;\n"
+	"#endif\n"
+	"    outColor = vec4(texture(sampler2D(uTex, uTex_sampler), uv).rgb, 1.0);\n"
+	"}\n";
+
 // [rc4l] The size a frame is drawn at: the screen's in a launch without GL, else the window's.
 void WantedSize(int &w, int &h)
 {
@@ -127,7 +142,7 @@ void FinishFrame(Diligent::IDeviceContext *ctx)
 	if (!FrameOffscreen()) return;
 	// [rc4l] Linear, as GL's scale blit is.
 	const auto &sd = GetSwapChain()->GetDesc();
-	if (!g_blitPSO && !CreatePicturePSO("fua frame blit", kBlitPS, Diligent::FILTER_TYPE_LINEAR, Diligent::TEX_FORMAT_UNKNOWN, g_blitPSO)) return;
+	if (!g_blitPSO && !CreatePicturePSO("fua frame blit", kPresentPS, Diligent::FILTER_TYPE_LINEAR, Diligent::TEX_FORMAT_UNKNOWN, g_blitPSO)) return;
 	if (!g_blitSRB && !CreatePictureBinding(g_blitPSO, "uTex", g_frameColor, g_blitSRB)) return;
 	Diligent::ITextureView *rtv = GetSwapChain()->GetCurrentBackBufferRTV();
 	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);

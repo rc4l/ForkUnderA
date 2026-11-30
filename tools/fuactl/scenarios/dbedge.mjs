@@ -12,7 +12,7 @@ import { pk3 } from "../src/udmf.mjs";
 import { launchInstance, stopInstance } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import * as cap from "../src/capture.mjs";
-import { runScenarioIfMain, FREEDOOM2, MUTE } from "../src/template.mjs";
+import { runScenarioIfMain, FREEDOOM2, MUTE, sideApiArgs } from "../src/template.mjs";
 
 const FIXTURE = fileURLToPath(new URL("../fixtures/dbedge/dbedge.o", import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -73,7 +73,7 @@ const lineOf = (text, prefix) => (text.match(new RegExp(`^.*${prefix}.*$`, "m"))
 
 // [Doruk-Aksoy] One engine on the case's file; "clean" ends it with the console's quit (shutdown handlers run), "kill" terminates it.
 async function withEngine(opts, file, check, steps, quit = "clean") {
-  const inst = await launchInstance({ port: opts.port, iwad: FREEDOOM2, map: "MAP01", extraArgs: ["-file", opts.pk3Path], cvars: { ...MUTE, ...(opts.cvars || {}), databasefile: file } });
+  const inst = await launchInstance({ port: opts.port, iwad: FREEDOOM2, map: "MAP01", extraArgs: [...sideApiArgs(opts), "-file", opts.pk3Path], cvars: { ...MUTE, ...(opts.cvars || {}), databasefile: file } });
   const c = await attach(inst);
   const log = () => { try { return fs.readFileSync(inst.log, "utf8"); } catch { return ""; } };
   try {

@@ -25,17 +25,20 @@ import { sleep } from "./capture.mjs";
 // freelook OFF. It is `2` that enables it. sv_nofreeaim decides whether a projectile follows the
 // crosshair or is auto-aimed at whatever is nearest -- the difference between hitting a wall/floor
 // join on purpose and hitting it by luck.
-// [rc4l] A launch's renderers, as players run it unless it asks otherwise: Vulkan alone, GL alone (gl), the backend beside GL in one process for comparing the two (glBeside, which side by side implies), or WebGPU.
-export const MODES = Object.freeze({ vulkan: "vulkan", gl: "gl", beside: "beside", webgpu: "webgpu" });
-export function launchMode({ gl = false, glBeside = false, sideBySide = false, webgpu = false } = {}) {
-  if (webgpu) return MODES.webgpu;
+// [rc4l] A launch's renderers, as players run it unless it asks otherwise: Vulkan alone, GL (Legacy) alone (gl), the backend beside GL in one process for comparing the two (glBeside, which side by side implies), or the backend on OpenGL or WebGPU.
+export const MODES = Object.freeze({ vulkan: "vulkan", gl: "gl", beside: "beside", webgpu: "webgpu", opengl: "opengl" });
+// [Doruk-Aksoy] The backend's graphics APIs a launch can ask for, Vulkan the default as players run it.
+export const BACKEND_APIS = Object.freeze(["vulkan", "opengl", "webgpu"]);
+export function launchMode({ gl = false, glBeside = false, sideBySide = false, api = "vulkan" } = {}) {
+  if (api === MODES.webgpu || api === MODES.opengl) return MODES[api];
   if (gl) return MODES.gl;
   return glBeside || sideBySide ? MODES.beside : MODES.vulkan;
 }
 
 // [rc4l] How a mode is said at launch, so a session never leaves which renderers it runs to be guessed.
 export function describeMode(mode, sideBySide = false) {
-  if (mode === MODES.gl) return "GL alone";
+  if (mode === MODES.gl) return "GL (Legacy) alone";
+  if (mode === MODES.opengl) return "the backend on OpenGL alone (no GL Legacy)";
   if (mode === MODES.webgpu) return "WebGPU alone (no GL), as the browser runs it";
   if (mode === MODES.beside) return `GL with the Vulkan backend beside it${sideBySide ? " in its own window" : ""}, for comparing the two`;
   return "Vulkan alone (no GL), as players run it";
@@ -231,9 +234,14 @@ export async function fitView(c, view, cap, { tries = 20, now = null } = {}) {
 }
 
 // [rc4l] The engine arguments past the cvars: each wad as -file, then the mode's own, so the launch never rests on the engine's default or the config's vid_backend.
+// [Doruk-Aksoy] The word that asks for a backend API other than Vulkan, none for Vulkan, which a launch reaches by the config's default.
+export function apiArgs(api = "vulkan") {
+  return api === MODES.webgpu || api === MODES.opengl ? [`-${api}`] : [];
+}
+
 // [Doruk-Aksoy] With offline, -offline too, so a launch that never needs the network sends no registry query or update check whose late console line lands in what it reads.
 export function playArgs(files, mode = MODES.vulkan, { offline = false } = {}) {
-  const own = { [MODES.vulkan]: "-vulkan", [MODES.webgpu]: "-webgpu", [MODES.gl]: "-gl", [MODES.beside]: "-gl" }[mode];
+  const own = { [MODES.vulkan]: "-vulkan", [MODES.webgpu]: "-webgpu", [MODES.opengl]: "-opengl", [MODES.gl]: "-gl", [MODES.beside]: "-gl" }[mode];
   return [...files.flatMap((f) => ["-file", f]), own, ...(offline ? ["-offline"] : [])];
 }
 

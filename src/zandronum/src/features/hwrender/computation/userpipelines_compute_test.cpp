@@ -100,3 +100,22 @@ TEST(UserPipelines, LandingAllWaitsForEachPendingOne)
 	ComputeLandAllUserPipelines(table, StatusOf, finish);
 	EXPECT_EQ(3, n.finishes);
 }
+
+// [Doruk-Aksoy] A kept pipeline made from a source since read again is started again, failed or not, and the new one kept at its version.
+TEST(UserPipelines, AStaleVersionIsMadeAgain)
+{
+	UserPipelines<Pso> table;
+	Counts n;
+	auto start = [&]() { n.starts++; return std::make_shared<int>(kUserPipelineReady); };
+	auto fails = [&]() { n.starts++; return std::make_shared<int>(kUserPipelineFailed); };
+	auto finish = [&](const std::pair<int, int> &, Pso &p) { n.finishes++; return p != nullptr; };
+	const std::pair<int, int> key(3, 1);
+	EXPECT_EQ(nullptr, ComputeUserPipeline(table, key, false, fails, StatusOf, finish, 1));
+	EXPECT_EQ(nullptr, ComputeUserPipeline(table, key, false, fails, StatusOf, finish, 1));
+	EXPECT_NE(nullptr, ComputeUserPipeline(table, key, false, start, StatusOf, finish, 2));
+	EXPECT_NE(nullptr, ComputeUserPipeline(table, key, false, start, StatusOf, finish, 2));
+	EXPECT_EQ(2, n.starts);
+	EXPECT_EQ(2, n.finishes);
+	EXPECT_EQ(2u, table.made[key].version);
+	EXPECT_EQ(1u, table.made.size());
+}

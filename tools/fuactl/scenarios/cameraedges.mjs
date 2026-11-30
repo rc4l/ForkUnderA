@@ -7,7 +7,8 @@ import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { acs0, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
-import { runScenarioIfMain, FREEDOOM2 } from "../src/template.mjs";
+import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi } from "../src/template.mjs";
+import { apiArgs, launchMode } from "../src/play.mjs";
 
 // [Doruk-Aksoy] Each screen's texture fitted to its wall, so the picture shows once across and once down.
 const ANIMDEFS = ["CAMA", "CAMB", "CAMC"].map((t) => `cameratexture ${t} 256 128 fit 512 128\n`).join("");
@@ -85,7 +86,7 @@ export function judgeScreens(p, boxes = SCREEN_BOXES) {
   return { lines, failed: lines.filter((l) => l.startsWith("FAIL")).length };
 }
 
-export async function runCameraEdges({ port, engine, outDir }) {
+export async function runCameraEdges({ port, engine, outDir, api = "vulkan" }) {
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
   const cap = await import("../src/capture.mjs");
@@ -93,9 +94,12 @@ export async function runCameraEdges({ port, engine, outDir }) {
   const { decodePNG } = await import("../src/pngcore.mjs");
   const wadPath = path.join(outDir, "cameraedges.wad");
   fs.writeFileSync(wadPath, buildCameraEdgesWad());
-  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: ["-file", wadPath] });
+  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: [...apiArgs(api), "-file", wadPath] });
   const c = await attach(inst);
   try {
+    // [Doruk-Aksoy] On the API its pass asked for, or it fails rather than passing on another.
+    await cap.waitInLevel(c);
+    await assertLaunchMode(c, api, launchMode({ api }));
     await cap.waitInLevel(c);
     await cap.waitTics(c, 35);
     const shot = await captureVulkan(c, path.join(outDir, "screens.png"));
@@ -108,9 +112,10 @@ export async function runCameraEdges({ port, engine, outDir }) {
 }
 
 // [Doruk-Aksoy] Run by `fuactl scenarios cameraedges` or directly, its picture kept in a temp folder named in its last line.
-export async function compareCameraEdges({ port = 7799 } = {}) {
+export async function compareCameraEdges(opts = {}) {
+  const port = opts.port ?? 7799;
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "cameraedges-"));
-  const r = await runCameraEdges({ port, engine: process.env.FUACTL_ENGINE, outDir });
+  const r = await runCameraEdges({ port, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts) });
   return { lines: [...r.lines, `picture in ${outDir}`], failed: r.failed };
 }
 

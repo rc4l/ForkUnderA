@@ -29,6 +29,7 @@
 #include "m_argv.h"
 #include "features/hwrender/computation/asyncpipelines_compute.h"
 #include "features/hwrender/computation/backendchoice_compute.h"
+#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiRows, ComputeApiViewportTop
 #include "features/hwrender/backendonly.h"   // [rc4l] PrintDiligentMessages
 #include "features/handoff/seam.h"   // [rc4l] OnMainThread
 #include "features/handoff/computation/queue_compute.h"
@@ -68,10 +69,9 @@ unsigned MaterialSlotCapacity() { return g_slotCapacity; }
 
 const DeviceApi *ChosenDeviceApi()
 {
-	const DeviceApi *vulkan = VulkanDeviceApi(), *webgpu = WebGPUDeviceApi();
-	const BackendApi api = ComputeBackendApi(vid_backend, Args->CheckParm("-vulkan") != 0, Args->CheckParm("-webgpu") != 0,
-		vulkan != nullptr, webgpu != nullptr);
-	return api == kBackendApiWebGPU ? webgpu : vulkan;
+	// [Doruk-Aksoy] Indexed by BackendApi, each NULL in a build without it.
+	static const DeviceApi *const apis[kBackendApiCount] = { VulkanDeviceApi(), WebGPUDeviceApi(), OpenGLDeviceApi() };
+	return apis[ComputeBackendApi(vid_backend, ArgBackendApi(), BuiltBackendApis())];
 }
 
 // [rc4l] Route Diligent's own diagnostics to the engine console. Without this a shader that fails to
@@ -219,6 +219,22 @@ bool AsyncPipelines() { return zx::hwrender::ComputeAsyncPipelines(fua_dg_async_
 
 bool PagePaced() { return ChosenDeviceApi()->pagePaced; }
 
+bool OnOpenGL() { return g_device && g_device->GetDeviceInfo().IsGLDevice(); }
+
+void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH)
+{
+	Diligent::Viewport api = vp;
+	api.TopLeftY = ComputeApiViewportTop(vp.TopLeftY, vp.Height, (float)targetH, OnOpenGL());
+	ctx->SetViewports(1, &api, targetW, targetH);
+}
+
+void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH)
+{
+	const RowSpan rows = ComputeApiRows(rect.top, rect.bottom, (int)targetH, OnOpenGL());
+	const Diligent::Rect api(rect.left, rows.top, rect.right, rows.bottom);
+	ctx->SetScissorRects(1, &api, targetW, targetH);
+}
+
 void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::TextureData *data, Diligent::ITexture **out, const char *madeName)
 {
 	ZX_ZONE("gpu/make_texture");   // [rc4l] a texture made, and its pixels uploaded when it has them
@@ -252,7 +268,9 @@ void FreeReleasedObjects(Diligent::ISwapChain *swap)
 bool BackendDeviceStarts()
 {
 	FString report;
-	if (ProbeVulkan(report)) return true;
+	// [Doruk-Aksoy] A device made on the backend's window is only asked now, and made with that window.
+	const DeviceApi *api = ChosenDeviceApi();
+	if (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report)) return true;
 	Printf(TEXTCOLOR_ORANGE "%s could not start (%s); drawing with GL (Legacy) instead.\n", ChosenDeviceApi()->name, report.GetChars());
 	return false;
 }

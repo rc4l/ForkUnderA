@@ -74,8 +74,7 @@ export const SIDES = [
   { name: "ctf", launchCvars: { ctf: 1 }, commands: ["changeteam Blue"], want: TEAM_WIN },
 ];
 
-export async function judgeLaunch(c, inst, label) {
-  const side = SIDES.find((s) => label.endsWith(` ${s.name}`));
+export async function judgeLaunch(c, inst, label, { side }) {
   await cap.waitTics(c, 10);
   for (const command of side.commands || []) await cap.exec(c, command);
   await cap.waitTics(c, 5);

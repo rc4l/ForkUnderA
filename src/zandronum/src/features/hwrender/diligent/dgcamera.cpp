@@ -163,7 +163,7 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 	vp.TopLeftX = 0; vp.TopLeftY = 0;
 	vp.Width = (float)w; vp.Height = (float)h;
 	vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
-	ctx->SetViewports(1, &vp, (Diligent::Uint32)w, (Diligent::Uint32)h);
+	SetViewport(ctx, vp, (Diligent::Uint32)w, (Diligent::Uint32)h);
 
 	// [rc4l] GL renders a camera texture during its own frame, before the backend's, so the frame-wide jobs run for it as they always have.
 	g_frame.serial++;

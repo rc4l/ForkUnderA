@@ -38,10 +38,9 @@ export function judgeFrustumCorner(label, corner, patch) {
   return off.length ? { line: `FAIL ${label}: the walk cut the corner, ${text}`, failed: 1 } : { line: `PASS ${label}: ${text}`, failed: 0 };
 }
 
-export async function judgeLaunch(c, inst, label) {
+export async function judgeLaunch(c, inst, label, { side }) {
   const exe = slashed(resolveEngine());
   const tag = `frustumcorner_${label.replace(/\W+/g, "_")}`;
-  const side = SIDES.find((s) => label.endsWith(s.name));
   const facing = await grab(c, exe, `${tag}_facing`, FACING, side);
   const corner = await grab(c, exe, `${tag}_corner`, CORNER, side);
   if (!facing || !corner) return { line: `FAIL ${label}: a capture came back empty`, failed: 1 };

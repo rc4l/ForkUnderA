@@ -46,9 +46,10 @@ test("a server hosts on its game port on loopback with no announcing and cheats 
   assert.deepEqual(serverArgs({ cheats: false }).slice(-6, -4), ["+sv_cheats", "0"], "a server without cheats closes its clients' dev-mode tools");
 });
 
-test("a client joins on loopback, with WebGPU when asked", () => {
+test("a client joins on loopback, on another backend API when asked", () => {
   assert.deepEqual(clientArgs({ files: ["a.wad"] }), ["-file", "a.wad", "-useip", "127.0.0.1"]);
-  assert.deepEqual(clientArgs({ webgpu: true }), ["-useip", "127.0.0.1", "-webgpu"]);
+  assert.deepEqual(clientArgs({ api: "webgpu" }), ["-useip", "127.0.0.1", "-webgpu"]);
+  assert.deepEqual(clientArgs({ api: "opengl" }), ["-useip", "127.0.0.1", "-opengl"]);
 });
 
 test("a client presents unfocused, asks no public registry and takes its fake ping and loss only when set", () => {
@@ -141,6 +142,20 @@ test("a client's own extra arguments reach only its launch", async () => {
   assert.deepEqual(f.launched[2].opts.extraArgs.slice(-2), ["-record", "x.cld"]);
   assert.deepEqual([f.launched[2].opts.connect, f.launched[2].opts.connectArg], ["127.0.0.1:10950", true], "a recording client connects on its command line, as -record needs");
   await closeNetplay(set, f.deps.stop);
+});
+
+// [Doruk-Aksoy] The OpenGL pass plays each netgame with its clients on OpenGL, a late joiner included; the server stays as it was.
+test("a set on another API launches every client on it, and only Vulkan without a word", async () => {
+  const f = fakes();
+  const set = await launchNetplay({ players: 1, basePort: 7900, gamePort: 10950, api: "opengl" }, f.deps);
+  assert.equal(set.api, "opengl");
+  assert.ok(!f.launched[0].opts.extraArgs.includes("-opengl"), "the server launch is unchanged");
+  assert.ok(f.launched[1].opts.extraArgs.includes("-opengl"));
+  await addClient(set, { role: "latejoin" }, f.deps);
+  assert.ok(f.launched.at(-1).opts.extraArgs.includes("-opengl"), "a client added later runs on the set's API too");
+  await closeNetplay(set, f.deps.stop);
+  const vk = await launchNetplay({ players: 1, basePort: 7900, gamePort: 10950 }, fakes().deps);
+  assert.equal(vk.api, "vulkan");
 });
 
 test("a late joiner joins a running set, and a set that fails to launch is torn down", async () => {

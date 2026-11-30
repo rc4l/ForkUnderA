@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SAMPLE_TICS, BOB_SPAN, STILL_SPAN, SIDES, span, judgeHover, riseAndHover, sampleHover, cameraOf, buildViewBobWad } from "../scenarios/acsviewbob.mjs";
+import { SAMPLE_TICS, BOB_SPAN, STILL_SPAN, SIDES, sideBobs, span, judgeHover, riseAndHover, sampleHover, cameraOf, buildViewBobWad } from "../scenarios/acsviewbob.mjs";
 import { CONFIGS, serverPawnOf, judgeServer, judgeNetplay } from "../scenarios/netacsviewbob.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
@@ -53,4 +53,12 @@ test("the netgame judges the server and the client by the client's own fviewbob"
   for (const c of CONFIGS) assert.deepEqual(c.serverCvars, SNAP_SERVER_CVARS);
   assert.deepEqual(SIDES.map((s) => s.launchCvars.fviewbob), [1, 0]);
   assert.ok(buildViewBobWad().length > 0);
+});
+
+// [Doruk-Aksoy] The OpenGL pass ran the "on" side as "ogl", and a judge reading the label held it to the "off" limits.
+test("a side bobs by its own fviewbob, whatever an API pass renames it", () => {
+  assert.deepEqual(SIDES.map(sideBobs), [true, false]);
+  assert.equal(sideBobs({ ...SIDES[0], name: "ogl" }), true);
+  assert.equal(sideBobs({ name: "ogl", launchCvars: { fviewbob: "0" } }), false);
+  assert.equal(sideBobs(undefined), true);
 });

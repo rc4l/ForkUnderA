@@ -44,6 +44,40 @@ With `fua_wipe_trace 1`, `PresentFrame` also reads each frame back for `features
 `fua_wipe_report` turns into each wipe's frames and how far each sits from the pictures before and after
 (scenario `wipe`).
 
+## The backend on OpenGL
+
+On Windows the same backend also runs on OpenGL. The player picks it as the menu's "OpenGL" or the welcome
+dialog's radio (`vid_backend 3`), or one launch picks it with `-opengl`. `fuactl play --opengl` starts one.
+`ComputeBackendApi` chooses the API, and `dgdevice_gl.cpp` makes the device. It is not GL (Legacy): every
+feature of the backend draws on it.
+
+- **Starting.** A GL context belongs to one window, so the device and its swapchain are made together on
+  the backend's window once that window exists. Before that, at launch, `Fua_ProbeOpenGL` opens a
+  throwaway context. `ComputeOpenGLUsable` needs GL 4.3, for storage buffers, and glClipControl, for
+  Vulkan's [0,1] depth. A machine without them falls back to GL (Legacy), as a failed Vulkan start does.
+  The swapchain is never remade: vsync is set as each frame's present interval.
+- **Shaders.** The backend's shaders are written in Vulkan's GLSL. `dgglsl.cpp` compiles each one to
+  SPIR-V with glslang, as the Vulkan device does, then writes it back out as GL's GLSL with SPIRV-Cross.
+  Each texture's sampler is combined under the texture's own name (`ComputeCombinedSamplerName`), so
+  every binding keeps the name it is set by. Every shader gets `ComputeApiShaderDefines`, so the rare
+  line that only one API needs is kept in the one source (`#ifdef FUA_API_GL`).
+- **Rows.** A picture lands in memory exactly as it does on Vulkan: row 0 is the top.
+  - Diligent's Vulkan device flips every viewport so that NDC +1 is row 0. Its GL device does not, so
+    each translated vertex stage flips y itself (`flip_vert_y`).
+  - `gl_FragCoord`, texture rows, readbacks, screenshots and the instant replay therefore all match
+    Vulkan pixel for pixel.
+  - Diligent's GL device counts viewport and scissor rows from the bottom, so `SetViewport` and
+    `SetScissor` mirror each rect first (`ComputeApiRows`).
+  - A GL window shows its row 0 at the bottom, so only the frame's blit onto the window (`kPresentPS`)
+    reads the frame upside down.
+  - The vertex flip turns every triangle's winding over, so `CreatePipeline` turns every pipeline's
+    front face back on GL (`ComputeApiFrontCounterClockwise`). That keeps `gl_FrontFacing`, and the
+    normal mapping that reads it, as on Vulkan.
+- **Gating.** GL has no descriptor indexing, so materials draw with a binding each, as on WebGPU. It has
+  no ray queries, so mirrors use the raster path.
+- **Platforms.** Linux needs its SDL window made with a GL context first. A Mac's GL 4.1 has no storage
+  buffers, so it is not built there.
+
 ## The backend beside GL (for comparing the two)
 
 A GL launch with `fua_vulkan` on (`fuactl play --gl-beside`, or `--side-by-side` for its own window) draws the
@@ -192,12 +226,12 @@ level's use). A plain sprite is packed with its four corners into 112 bytes (`co
 and its six references name its corners; anything the packed form cannot carry bit for bit (a warp, a glow, a
 tint, a colour off an 8-bit step, a sprite a traced mirror reads) keeps its whole record behind the level's and
 its vertices among the stream's words. A Complex Doom fight's 6,500 sprites a frame went from about 384 bytes
-each to 136, and its uploads from 3.5 to 1.8 MB a frame in Firefox. The words buffer (`fua dynamic data`) is bound statically, so it grows with the piece buffer in
-`EnsureDynamicRecords` (`ComputeDynWordsBound`) and the pipelines are made again with it.
+each to 136, and its uploads from 3.5 to 1.8 MB a frame in Firefox. The words buffer (`fua dynamic data`) is bound on each binding, so it grows with the piece buffer in
+`EnsureDynamicRecords` (`ComputeDynWordsBound`) and the bindings are made again with it (`LevelBuffersReplaced`).
 
 A model surface is blended and placed by the vertex shader, as GL's `main.vp` does, rather than on the CPU
 (`features/levelmesh/computation/modelgpu_compute`). Each model's keyframes and indices are sent once, the first frame
-a surface of it is drawn, into a buffer bound statically beside the words (`fua model geometry`, `diligent/dgmodelgeo.cpp`),
+a surface of it is drawn, into a buffer bound on each binding beside the words (`fua model geometry`, `diligent/dgmodelgeo.cpp`),
 which grows as `fua dynamic data` does, up to what one storage buffer binds, and is dropped when the models are
 (`ModelsGeneration`); a model past it draws from the CPU. A surface takes an 8-word record after the model matrices (its
 run's first vertex, its piece, both keyframes, the blend, its indices, its matrix) and every one of its corners the
@@ -248,3 +282,16 @@ ones. A build without the backend (`FUA_DILIGENT` off, a dedicated server) takes
 | `g_game.cpp` `G_DoSaveGame`, `r_renderer.h` `FRenderer::SaveWritten`, `features/frame/framedriver.cpp` | `RenderSavePictureLater` | in a browser the save is written with the placeholder picture, and the picture goes into it once it is read back |
 | `gl/data/gl_vertexbuffer.cpp`, `gl/models/gl_models.cpp`, `gl/system/gl_interface.h` | `gl_HasContext` | vertex buffers keep only their CPU copy without GL |
 | `features/materials/textureinfo.cpp`, `material.cpp`, `hqresize.cpp`, `features/levelprep/levelprep.cpp` | `FMaterial::TextureBuffer`, `FMaterial::FlushAll` | texture reads and flushes that do not go through `GLRenderer` |
+
+## Pipeline and binding lifetimes
+
+A pipeline holds nothing of a level, so it outlives every level, hub returns included, and is made again only when a
+setting that shapes it changes (the filter, `fua_dg_cull`, `fua_dg_premulblend`, `fua_dg_spirv_optimize`, the scene's
+format, the slot count) or at shutdown (`ReleaseScenePipelines`). The level-sized buffers (`Pieces`, `StackVis`,
+`DynData`, `ModelGeo`, `SectorLight`, `computation/levelbindings_compute`) are on each binding (`BindLevelBuffers`),
+so a level change, or a buffer outgrown mid-level, releases the bindings (`ReleaseLevelViews`, `LevelBuffersReplaced`)
+and the next ones take the current buffers. A GLDEFS shader's pipeline carries the read of its source it was made from,
+and is made again once that source is read again (`ComputeUserPipeline`). The traced mirror's pipeline alone holds the
+level's materials for its rays and is made again each level. `fua_dg_check_level_bindings` (dev mode) counts a committed
+binding holding a stale buffer in `gpu/stale_level_bindings`, and `scenarios hubreturn` requires none, and no pipeline
+made on a return.

@@ -31,6 +31,7 @@
 
 #include "features/levelmesh/staticmesh.h"
 #include "features/hwrender/diligent/dgplatform.h"   // [rc4l] the backend window on this platform
+#include "features/hwrender/diligent/dgdevice.h"   // [Doruk-Aksoy] SetViewport, SetScissor, OnOpenGL
 #include "features/hwrender/computation/stereo_compute.h"   // [rc4l] StereoMode
 #include "features/hwrender/computation/backendview_compute.h"   // [rc4l] BackendCamera
 #include "features/surfaces/surfacebuild.h"
@@ -242,6 +243,9 @@ struct DynRun
 // [rc4l] The array's size on this device (ComputeMaterialSlotCapacity), which CompileShader hands every shader as FUA_MAT_SLOTS; 0 means a binding per material.
 unsigned MaterialSlotCapacity();
 
+// [Doruk-Aksoy] Whether the scene stages bind each GLDEFS material's layers and row with it (FUA_LAYER_BINDINGS), which GL does as it has no array.
+bool LayersBoundWithMaterial();
+
 // [rc4l] The walk slot the pass being drawn draws alone (ComputePassWalkSlot), which the scene shader culls by, or -1 for one that draws everything.
 int PassWalkSlot();
 
@@ -431,7 +435,16 @@ void UnpinMaterialSlots();
 void RefreshBindless();
 void ReleaseBatchSRBs();
 void ReleaseMaterialSRBs();
-void ReleaseScenePipelines();
+// [Doruk-Aksoy] What a level owns of the views (bindings, mirror and portal targets, decal bindings, sky pictures), the pipelines kept.
+void ReleaseLevelViews();
+// [Doruk-Aksoy] Every binding holding the level's buffers, released so the next ones hold the current buffers.
+void ReleaseLevelBindings();
+// [Doruk-Aksoy] Called once a level buffer was made anew: the bindings holding the old one go.
+void LevelBuffersReplaced();
+// [Doruk-Aksoy] The current level buffers on a binding just made, on whichever of its stages declares them.
+void BindLevelBuffers(Diligent::IShaderResourceBinding *srb);
+// [Doruk-Aksoy] Under fua_dg_check_level_bindings, counts a binding about to be committed holding another level buffer than the current one.
+void CheckLevelBindings(Diligent::IShaderResourceBinding *srb);
 void ReleaseWorldSRBs();
 void ResetMaterialSlots();
 void SlotReport(int n, FString &out);
@@ -511,8 +524,11 @@ bool RayTracingAvailable();
 void ReleaseAccelerationStructures();
 void ReleaseLineMirrorPipeline();
 void ReleaseMirrorBinding();
+void ReleaseTracedMirrorPipeline();
 void ReleasePlaneMirrors();
+void ReleasePlaneMirrorTargets();
 void ReleaseStackPortals();
+void ReleaseStackPortalTargets();
 // [rc4l] Every line mirror the player sees, and the mirrors in their reflections to r_mirror_recursions, drawn into pictures before the frame; DrawLineMirrorSurfaces paints each pass's own before its translucent pass.
 void RenderMirrors(Diligent::IDeviceContext *ctx);
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx);
@@ -578,6 +594,7 @@ bool RenderSkyPortal(Diligent::IDeviceContext *ctx);
 void DrawSkyBackground(Diligent::IDeviceContext *ctx);
 void DrawSkySurfaces(Diligent::IDeviceContext *ctx);
 void ReleaseSkyPipelines();
+void ReleaseSkyLevel();
 void ResetSkyForLevel();
 void GetSkyConstants(float &angle, float &xScale, float &vScale, unsigned char &capR, unsigned char &capG, unsigned char &capB);
 int SkyDraws();

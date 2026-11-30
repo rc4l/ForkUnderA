@@ -32,6 +32,50 @@ void ComputeLayerRow(const int (&slots)[kLayerRowEntries], unsigned spare, unsig
 	}
 }
 
+void ComputeLayerPresenceRow(const bool (&present)[kLayerRowEntries], unsigned spare, unsigned (&row)[kLayerRowWords])
+{
+	int slots[kLayerRowEntries];
+	for (int k = 0; k < kLayerRowEntries; k++) slots[k] = present[k] ? 1 : 0;
+	ComputeLayerRow(slots, spare, row);
+}
+
+std::string ComputeLayerBindingName(int layer)
+{
+	return "uLayer" + std::to_string(layer);
+}
+
+static std::string LayerSampler(int layer)
+{
+	const std::string n = ComputeLayerBindingName(layer);
+	return "sampler2D(" + n + ", " + n + "_sampler)";
+}
+
+// [Doruk-Aksoy] A GLSL function switching on `layer`, each bound layer's case returning `call` on its sampler and `args`, `fallback` past them.
+static std::string LayerSwitch(const std::string &head, const std::string &call, const std::string &args, const std::string &fallback)
+{
+	std::string s = head + " {\n    switch (layer) {\n";
+	for (int l = 0; l < kLayerRowEntries; l++)
+		if (l != kLayerSpareEntry) s += "    case " + std::to_string(l) + ": return " + call + "(" + LayerSampler(l) + args + ");\n";
+	return s + "    }\n    return " + fallback + ";\n}\n";
+}
+
+std::string ComputeLayerBindingsGlsl(int firstBinding)
+{
+	std::string s = "layout(std140, binding = " + std::to_string(firstBinding) + ") uniform " + kLayerRowBlock + " { uvec4 uLayerRow0; uvec4 uLayerRow1; };\n";
+	std::string keep = "vec4 fuaLayerKeep(vec2 uv) {\n    vec4 k = vec4(uLayerRow0 + uLayerRow1);\n";
+	int binding = firstBinding + 1;
+	for (int l = 0; l < kLayerRowEntries; l++)
+	{
+		if (l == kLayerSpareEntry) continue;
+		const std::string n = ComputeLayerBindingName(l);
+		s += "layout(binding = " + std::to_string(binding++) + ") uniform texture2D " + n + "; uniform sampler " + n + "_sampler;\n";
+		keep += "    k += texture(" + LayerSampler(l) + ", uv);\n";
+	}
+	return s + LayerSwitch("vec4 fuaLayerSample(int layer, vec2 uv)", "texture", ", uv", "vec4(0.0)") +
+		LayerSwitch("ivec2 fuaLayerSizeOf(int layer, int lod)", "textureSize", ", lod", "ivec2(1)") +
+		LayerSwitch("vec4 fuaLayerFetchOf(int layer, ivec2 p, int lod)", "texelFetch", ", p, lod", "vec4(0.0)") + keep + "    return k;\n}\n";
+}
+
 unsigned ComputeMaterialSlotCapacity(const DescriptorLimits &limits)
 {
 	const unsigned counted[] = { limits.perStageSampledImages, limits.perStageSamplers, limits.perStageResources,

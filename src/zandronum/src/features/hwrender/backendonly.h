@@ -13,11 +13,18 @@ struct FRenderer;   // [rc4l] a struct, as r_renderer.h defines it, or MSVC link
 
 #include "basictypes.h"   // [rc4l] fixed_t
 #include "features/frame/computation/frameroute_compute.h"
+#include "features/hwrender/computation/backendchoice_compute.h"   // [Doruk-Aksoy] BuiltApis
 #include <functional>
 
 namespace zx { namespace hwrender {
 
-// [rc4l] Whether this launch runs without GL, decided once on first ask from vid_backend, -vulkan and -gl (ComputeWantsBackendOnly) and whether a Vulkan device starts; always false in a build without the backend.
+// [Doruk-Aksoy] The backend's graphics APIs this build has (Vulkan, WebGPU, OpenGL).
+const BuiltApis &BuiltBackendApis();
+
+// [Doruk-Aksoy] The API -vulkan, -opengl or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
+int ArgBackendApi();
+
+// [rc4l] Whether this launch runs without GL (Legacy), decided once on first ask from vid_backend, a backend argument and -gl (ComputeWantsBackendOnly) and whether the device starts; always false in a build without the backend.
 bool BackendOnly();
 
 // [rc4l] Whether the backend's device comes up, saying why on the console when it does not, so the launch falls back to GL (Legacy).
@@ -47,7 +54,7 @@ void PrecompileUserShaders();
 
 // [rc4l] The largest 2D texture the device takes, which camera textures are sized against; 0 before the device is up.
 int BackendMaxTextureSize();
-// [rc4l] The graphics API the backend's device is made on ("Vulkan" or "WebGPU"); "" in a build without the backend.
+// [rc4l] The graphics API the backend's device is made on ("Vulkan", "OpenGL" or "WebGPU"); "" in a build without the backend.
 const char *BackendApiName();
 
 // [rc4l] The engine drew a view of the world this frame, which the present draws under the 2D layer.

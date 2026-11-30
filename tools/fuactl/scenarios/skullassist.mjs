@@ -52,8 +52,7 @@ export const SIDES = [
   { name: "toggled", launchCvars: { ...SKULLTAG, sv_requireskulltoscore: 1 }, turnOff: true, want: -1 },
 ];
 
-export async function judgeLaunch(c, inst, label) {
-  const side = SIDES.find((s) => label.endsWith(` ${s.name}`));
+export async function judgeLaunch(c, inst, label, { side }) {
   await cap.waitTics(c, 10);
   await cap.exec(c, "changeteam Blue");
   // [rc4l] A bot joins the team with fewer players, Red, so Red's skull can be taken.

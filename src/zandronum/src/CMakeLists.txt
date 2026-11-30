@@ -384,7 +384,13 @@ if( NOT NO_GL )
 	else( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
 		message( SEND_ERROR "GLEW is required for the client build (include=${GLEW_INCLUDE_DIR} lib=${GLEW_LIBRARY})" )
 	endif( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
-	set( ZDOOM_LIBS ${ZDOOM_LIBS} "${GLEW_LIBRARY}" )
+	if( FUA_GLEW_BUNDLED )
+		# [Doruk-Aksoy] One GLEW in the binary: Diligent's static copy, its header and GLEW_STATIC with it, where the DLL's would leave Diligent's half unresolved.
+		set( GLEW_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/ThirdParty/glew/include" )
+		set( ZDOOM_LIBS ${ZDOOM_LIBS} glew-static )
+	else()
+		set( ZDOOM_LIBS ${ZDOOM_LIBS} "${GLEW_LIBRARY}" )
+	endif()
 endif( NOT NO_GL )
 
 # Decide on SSE setup
@@ -2202,7 +2208,7 @@ endif()
 # The probe is the only consumer today; it proves the library links and a device creates in-process.
 if( FUA_DILIGENT )
 	# [rc4l] The sources that include Diligent's headers, listed once for the build and the C++17 flag below.
-	set( FUA_DILIGENT_SOURCES features/hwrender/diligent/dgprobe.cpp features/hwrender/diligent/dgmemory.cpp features/hwrender/diligent/dggputimer.cpp features/hwrender/diligent/dggpuload.cpp features/hwrender/diligent/dgdevice_vk.cpp features/hwrender/diligent/dgdevice_wgpu.cpp features/hwrender/diligent/dgwindow.cpp features/hwrender/diligent/dgscene.cpp features/hwrender/diligent/dg2d.cpp features/hwrender/diligent/dglights.cpp features/hwrender/diligent/dgsky.cpp features/hwrender/diligent/dgskyportal.cpp features/hwrender/diligent/dgskylooks.cpp features/hwrender/diligent/dgpipelines.cpp features/hwrender/diligent/dgdynamic.cpp features/hwrender/diligent/dgmodelgeo.cpp features/hwrender/diligent/dgatlas.cpp features/hwrender/diligent/dgupload.cpp features/hwrender/diligent/dgviews.cpp features/hwrender/diligent/dgviewtargets.cpp features/hwrender/diligent/dgcamera.cpp features/hwrender/diligent/dgframe.cpp features/hwrender/diligent/dgdiag.cpp features/hwrender/diligent/dgdecals.cpp features/hwrender/diligent/dghorizon.cpp features/hwrender/diligent/dgtexture.cpp features/hwrender/diligent/dgtarget.cpp features/hwrender/diligent/dgwipe.cpp features/hwrender/diligent/dglines.cpp features/hwrender/diligent/dgstereo.cpp features/hwrender/diligent/dgpostprocess.cpp )
+	set( FUA_DILIGENT_SOURCES features/hwrender/diligent/dgprobe.cpp features/hwrender/diligent/dgmemory.cpp features/hwrender/diligent/dggputimer.cpp features/hwrender/diligent/dggpuload.cpp features/hwrender/diligent/dgdevice_vk.cpp features/hwrender/diligent/dgdevice_wgpu.cpp features/hwrender/diligent/dgdevice_gl.cpp features/hwrender/diligent/dgglsl.cpp features/hwrender/diligent/dgwindow.cpp features/hwrender/diligent/dgscene.cpp features/hwrender/diligent/dg2d.cpp features/hwrender/diligent/dglights.cpp features/hwrender/diligent/dgsky.cpp features/hwrender/diligent/dgskyportal.cpp features/hwrender/diligent/dgskylooks.cpp features/hwrender/diligent/dgpipelines.cpp features/hwrender/diligent/dgdynamic.cpp features/hwrender/diligent/dgmodelgeo.cpp features/hwrender/diligent/dgatlas.cpp features/hwrender/diligent/dgupload.cpp features/hwrender/diligent/dgviews.cpp features/hwrender/diligent/dgviewtargets.cpp features/hwrender/diligent/dgcamera.cpp features/hwrender/diligent/dgframe.cpp features/hwrender/diligent/dgdiag.cpp features/hwrender/diligent/dgdecals.cpp features/hwrender/diligent/dghorizon.cpp features/hwrender/diligent/dgtexture.cpp features/hwrender/diligent/dgtarget.cpp features/hwrender/diligent/dgwipe.cpp features/hwrender/diligent/dglines.cpp features/hwrender/diligent/dgstereo.cpp features/hwrender/diligent/dgpostprocess.cpp )
 	# [rc4l] Each platform's window for it: Win32, Cocoa with a Metal layer through MoltenVK, or SDL2 on X11 and Wayland.
 	if( EMSCRIPTEN )
 		# [rc4l] The browser's canvas, drawn on through WebGPU alone.
@@ -2251,6 +2257,12 @@ if( FUA_DILIGENT )
 		if( NOT EMSCRIPTEN )
 			target_link_libraries( zdoom dawn_headers )
 		endif()
+	endif()
+	# [Doruk-Aksoy] OpenGL beside Vulkan, with glslang and SPIRV-Cross for dgglsl.cpp's translation of the backend's Vulkan GLSL into GL's.
+	if( FUA_OPENGL )
+		target_compile_definitions( zdoom PRIVATE FUA_DILIGENT_OPENGL )
+		target_link_libraries( zdoom Diligent-GraphicsEngineOpenGL-static Diligent-ShaderTools spirv-cross-glsl )
+		target_include_directories( zdoom PRIVATE "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineOpenGL/interface" )
 	endif()
 	target_include_directories( zdoom PRIVATE
 		"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineVulkan/interface"

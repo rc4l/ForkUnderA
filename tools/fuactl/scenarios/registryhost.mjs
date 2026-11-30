@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { FREEDOOM2, writeTemplateFile, runScenarioIfMain } from "../src/template.mjs";
+import { FREEDOOM2, writeTemplateFile, runScenarioIfMain, sideApiArgs } from "../src/template.mjs";
 import { resolveEngine, launchInstance, stopInstance } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { scaled } from "../src/timeouts.mjs";
@@ -49,7 +49,8 @@ async function waitListed(c, logOf, gamePort, timeoutMs) {
 }
 
 // [rc4l] The registry run in a scratch folder, one server hosted against it, judged from the registry's log and the host's diagnosis.
-export async function compareRegistryHost({ wad, port = 7880, gamePort = 10880, engine = resolveEngine(), registry = process.env.FUACTL_REGISTRY || registryBesideEngine(engine) }) {
+export async function compareRegistryHost(opts) {
+  const { wad, port = 7880, gamePort = 10880, engine = resolveEngine(), registry = process.env.FUACTL_REGISTRY || registryBesideEngine(engine) } = opts;
   if (!fs.existsSync(registry)) return { lines: [`FAIL registry: none at ${registry}`], failed: 1 };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-registry-"));
   let log = "";
@@ -61,7 +62,7 @@ export async function compareRegistryHost({ wad, port = 7880, gamePort = 10880, 
   let inst = null, c = null;
   try {
     inst = await launchInstance({ engine, port, iwad: FREEDOOM2, map: "MAP01",
-      extraArgs: ["-file", writeTemplateFile("registryhost", wad), "-host", "-port", String(gamePort), "+sv_broadcast", "0", "+fua_serverregistry_host", "127.0.0.1", "+sv_fua_serverregistry_announce", "1"] });
+      extraArgs: [...sideApiArgs(opts), "-file", writeTemplateFile("registryhost", wad), "-host", "-port", String(gamePort), "+sv_broadcast", "0", "+fua_serverregistry_host", "127.0.0.1", "+sv_fua_serverregistry_announce", "1"] });
     c = await attach(inst);
     await cap.waitInLevel(c, scaled(60000));
     const faults = judgeRegistryHost(log, gamePort, await waitListed(c, () => log, gamePort, scaled(45000)));
