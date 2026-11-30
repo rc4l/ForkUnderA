@@ -5,8 +5,6 @@
 #ifndef ZX_NAMEMEMO_COMPUTE_H
 #define ZX_NAMEMEMO_COMPUTE_H
 
-#include <memory>
-
 constexpr int kZxNameMemoSlots = 4096;
 
 // [Doruk-Aksoy] One slot per pointer hash, holding the last name pointer stored there and what it found, all under one generation.
@@ -17,8 +15,12 @@ struct ZxNameMemo
 	unsigned generation = 0;
 };
 
-// [Doruk-Aksoy] The memo a thread keeps in holder, made on its first lookup, so only threads that look names up pay its 64 KB.
-ZxNameMemo &ComputeNameMemoFor(std::unique_ptr<ZxNameMemo> &holder);
+// [Doruk-Aksoy] The memo a thread keeps in holder, its own thread_local, made on its first lookup so only threads that look names up pay its 64 KB.
+// [Doruk-Aksoy] Freed and holder emptied when the thread ends; a lookup after that, as exit()'s handlers make once it has ended the calling thread's thread_locals, gets a memo kept to the end of the process.
+ZxNameMemo &ComputeNameMemoFor(ZxNameMemo *&holder);
+
+// [Doruk-Aksoy] Frees the calling thread's memos and empties their holders, as its end does; later lookups on it get memos kept to the end of the process.
+void ComputeNameMemoReleaseThread();
 
 // [Doruk-Aksoy] The slot a name pointer goes in.
 int ComputeNameMemoSlot(const void *key);
