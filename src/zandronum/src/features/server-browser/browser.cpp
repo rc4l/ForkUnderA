@@ -55,6 +55,7 @@
 #include "features/server-browser/computation/launcherfields_compute.h"
 #include "features/server-browser/computation/registrystatus_compute.h"
 #include "features/server-browser/computation/querypunch_compute.h"   // [rc4l] punch-on-query schedule
+#include "features/server-browser/computation/refreshgate_compute.h"   // [Doruk-Aksoy] the registry's repeat window
 #include "features/server-browser/computation/rowlifetime_compute.h"  // [rc4l] what keeps a row mortal
 #include "features/server-browser/computation/rowstep_compute.h"      // [rc4l] what to do with a row
 #include "features/net/zx_resolve.h"                            // [rc4l] the registry's AAAA
@@ -144,6 +145,10 @@ static	std::vector<SERVERREGISTRYSTATE_s>	g_ServerRegistryStates;
 // current" is asking when we last looked, not when somebody last answered.
 static	ULONG			g_ulLastRefreshMS = 0;
 
+// [Doruk-Aksoy] When a list request last went to the registries, and whether one ever did.
+static	ULONG			g_ulLastRegistryQueryMS = 0;
+static	bool			g_bRegistryQueried = false;
+
 // Message buffer for sending messages to the server registry.
 static	NETBUFFER_s		g_ServerRegistryBuffer;
 
@@ -228,6 +233,9 @@ static void browser_ForgetUnreachable( const NETADDRESS_s &Address )
 // Retrying faster than the thing you are retrying against is willing to answer is not persistence,
 // it is a self-inflicted denial of service.
 static const ULONG		SERVERREGISTRY_QUERY_TIMEOUT_MS = 4000;
+
+// [Doruk-Aksoy] The registry's repeat window: a list request from the same address inside it is answered REQUESTIGNORED and starts a 3-second flood block that drops every packet from that address.
+static const int		SERVERREGISTRY_REPEAT_FLOOR_MS = 10000;
 
 // [rc4l] How long a re-check of an already-listed row may go unanswered. Generous on purpose: this
 // is "will never answer", not a quality bar.
@@ -2110,6 +2118,16 @@ void BROWSER_QueryServerRegistry( void )
 
 	if ( g_ServerRegistryAddresses.Size( ) == 0 )
 		return;
+
+	// [Doruk-Aksoy] A second list request inside the registry's repeat window is not sent, as the registry would put us on its flood queue and drop the punch requests of the sweep the first one started.
+	const ULONG ulSinceQuery = I_MSTime( ) - g_ulLastRegistryQueryMS;
+	zx::RefreshGateIn gate;
+	gate.msSinceLastRefresh = g_bRegistryQueried ? static_cast<int>( MIN<ULONG>( ulSinceQuery, SERVERREGISTRY_REPEAT_FLOOR_MS )) : -1;
+	gate.minIntervalMs = SERVERREGISTRY_REPEAT_FLOOR_MS;
+	if ( zx::GateRefresh( gate ).allowed == false )
+		return;
+	g_bRegistryQueried = true;
+	g_ulLastRegistryQueryMS = I_MSTime( );
 
 	// [rc4l] Stamped here as well as in BROWSER_RefreshListedServers, because a sweep can start with
 	// either. The menu does both together, but the background query at startup asks the registry on
