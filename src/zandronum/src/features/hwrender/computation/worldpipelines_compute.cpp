@@ -39,6 +39,11 @@ bool ComputeWorldPipelineTakesUserShader(int pipeline)
 	return pipeline >= 0 && pipeline < kWorldPipelines && ComputeWorldPipelineDesc(pipeline).stage != kWpStageRedAlpha;
 }
 
+bool ComputeDynamicUserPrewarm(int pipeline)
+{
+	return pipeline == kWpMaskedNoCull || pipeline == kWpTransNoCull || pipeline == kWpAddNoCull;
+}
+
 int ComputeBatchPipeline(int blendMode)
 {
 	if (blendMode == 0) return kWpMasked;

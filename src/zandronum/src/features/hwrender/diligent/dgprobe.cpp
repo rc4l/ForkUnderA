@@ -217,6 +217,8 @@ bool CanWaitForGPU() { return ChosenDeviceApi()->canWaitForGPU; }
 
 bool AsyncPipelines() { return zx::hwrender::ComputeAsyncPipelines(fua_dg_async_pipelines, CanWaitForGPU()); }
 
+bool QueuePipelines() { return zx::hwrender::ComputeQueuePipelines(AsyncPipelines(), ChosenDeviceApi()->startsPipelinesFree); }
+
 bool PagePaced() { return ChosenDeviceApi()->pagePaced; }
 
 bool OnOpenGL() { return g_device && g_device->GetDeviceInfo().IsGLDevice(); }

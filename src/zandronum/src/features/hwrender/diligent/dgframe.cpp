@@ -35,8 +35,13 @@ static double MadeInPlayTotal() { std::lock_guard<std::mutex> guard(g_madeLock);
 static const bool s_madeInPlayCounted = (zx::telemetry::Register(
 	zx::telemetry::CounterSpec{ "gpu/made/in_play", "objects", zx::telemetry::CounterKind::Gauge, 500, false }, MadeInPlayTotal), true);
 
+static bool g_madeAhead = false;
+
+void NoteMadeAhead(bool on) { g_madeAhead = on; }
+
 void NoteMadeInPlay(const char *kind, const char *name)
 {
+	if (g_madeAhead) return;
 	bool inPlay;
 	{
 		std::lock_guard<std::mutex> guard(g_madeLock);
@@ -47,6 +52,7 @@ void NoteMadeInPlay(const char *kind, const char *name)
 }
 #else
 void NoteMadeInPlay(const char *, const char *) {}
+void NoteMadeAhead(bool) {}
 #endif
 
 // [rc4l] A frame drawn, which arms the count a few frames after the level is ready and ends gpu/upload/'s frame.
@@ -357,6 +363,7 @@ void LiveFrame()
 	// The camera is rebuilt every frame -- that is the entire point of this path. Everything else
 	// (geometry, materials, per-vertex light) is already resident, so a live frame is a matrix
 	// upload and the batch loop.
+	StepUserPrewarm();
 	BuildMVP(g_mvp);
 	DrawSceneOnce(true, true);
 	MadeInPlayFrame(autoReady);
@@ -462,6 +469,7 @@ void PresentBackendOnly(bool present)
 	zx::hwrender::GLFrameDone();
 	g_lastFrameWorld = world;
 	FollowBackendSurface();
+	StepUserPrewarm();
 	DrawBackendFrame(true);
 	MadeInPlayFrame(ready);
 	zx::hwrender::BackendFrameDone();

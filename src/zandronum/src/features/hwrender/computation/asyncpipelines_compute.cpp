@@ -10,4 +10,9 @@ bool ComputeAsyncPipelines(bool wanted, bool canWaitForGPU)
 	return wanted && canWaitForGPU;
 }
 
+bool ComputeQueuePipelines(bool asyncPipelines, bool startsFree)
+{
+	return asyncPipelines && startsFree;
+}
+
 }} // namespace zx::hwrender

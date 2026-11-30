@@ -1029,6 +1029,9 @@ static int g_builtFilter = -1;
 // [Doruk-Aksoy] Each GLDEFS shader's world pipelines, by (pipeline, shader), empty for one that could not be made; and every pair ever asked for, which EnsureScenePipeline makes again with the plain ones.
 static UserPipelineTable g_userPSOs;
 static std::set<std::pair<int, int>> g_userWanted;
+// [Doruk-Aksoy] The sprite and model twins a level's set-up queued, started a few at a time by StepUserPrewarm so the device's pool holds no backlog a draw would wait behind.
+static std::deque<std::pair<int, int>> g_userQueued;
+static const int kUserPrewarmInFlight = 4;
 
 // [Doruk-Aksoy] The level's buffers as they are now, by LevelBuffer, null for one not made yet.
 static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::kLevelBuffers])
@@ -1401,9 +1404,10 @@ static Diligent::IPipelineState *UserScenePSO(int pipeline, int userShader, bool
 	return made != NULL ? made->RawPtr() : plain;
 }
 
+// [Doruk-Aksoy] A draw waits for a twin still being made rather than drawing the plain one, whose unshaded frame shows.
 Diligent::IPipelineState *ScenePSO(int pipeline, int userShader)
 {
-	return UserScenePSO(pipeline, userShader, !AsyncPipelines());
+	return UserScenePSO(pipeline, userShader, true);
 }
 
 void PrewarmUserPipelines()
@@ -1421,10 +1425,29 @@ void PrewarmUserPipelines()
 		UserScenePSO(kWpMasked, b.userShader, false);
 		UserScenePSO(kWpMaskedGBuffer, b.userShader, false);
 	}
+	// [Doruk-Aksoy] Every GLDEFS shader's sprite and model twins too, as a spawned actor's is not known before it draws: queued for the frames to start where that is free (QueuePipelines), or made now, as GL links its programs before play.
+	g_userQueued.clear();
+	for (int s = 0; s < zx::hwshaders::UserShaderCount(); s++)
+		for (int p = 0; p < kWorldPipelines; p++)
+		{
+			if (!ComputeDynamicUserPrewarm(p) || !UserShaderUsable(s)) continue;
+			if (QueuePipelines()) g_userQueued.emplace_back(p, s);
+			else UserScenePSO(p, s, false);
+		}
 	LandUserScenePSOs();
 	clock.Unclock();
-	if (g_userPSOs.made.size() > before)
-		Printf("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS());
+	if (g_userPSOs.made.size() > before || !g_userQueued.empty())
+		Printf("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms, %d queued\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS(), (int)g_userQueued.size());
+}
+
+void StepUserPrewarm()
+{
+	if (g_userQueued.empty()) return;
+	// [Doruk-Aksoy] Made on the pool while frames go on, so none is one a frame waited on.
+	NoteMadeAhead(true);
+	ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight,
+		[](const std::pair<int, int> &key) { UserScenePSO(key.first, key.second, false); }, UserPipelineStatus, FinishUserScenePSO);
+	NoteMadeAhead(false);
 }
 
 // [Doruk-Aksoy] Off leaves each GLDEFS shader's programs to the frame that first draws with one, as before, for timing a launch against.
