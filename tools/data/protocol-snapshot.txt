@@ -298,7 +298,7 @@ SVC_DOPOSSESSIONARTIFACTPICKEDUP       : Byte Short
 SVC_DOPUSHER                           : Byte Long Long Long Short Long
 SVC_DOROTATEPOLY                       : Long Short
 SVC_DOWAGGLE                           : Byte Long Long Long Long Long Long Long Long Byte Short
-SVC_EARTHQUAKE                         : Short Byte Byte Byte Short Short String Long
+SVC_EARTHQUAKE                         : Short String
 SVC_GENERICCHEAT                       : Byte Byte
 SVC_GIVEPOWERUP                        : Byte Short Short Byte Short?
 SVC_NOTHING                            [Unreliable] : (no fields)

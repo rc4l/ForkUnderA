@@ -212,3 +212,15 @@ TEST(ComputeParticleRowJson, PlaceToAThousandthAndStepsToAMillionth)
 	row.bright = false;
 	EXPECT_NE(std::string::npos, ComputeParticleRowJson(row).find("\"bright\":0"));
 }
+
+TEST(ComputeQuakeRowJson, EveryFieldWithFractionsToAThousandth)
+{
+	QuakeRow row;
+	row.netId = 9; row.countdown = 30; row.countdownStart = 70; row.flags = 0x241; row.highpoint = 20; row.miniCount = 0; row.damage = 5;
+	row.intensity[0] = 2; row.intensity[1] = 1.5; row.waveSpeed[2] = 0.25;
+	row.falloff = 128; row.rollIntensity = 3; row.rollWave = 1.5;
+	row.damageRadius = 256; row.tremorRadius = 640; row.damageMultiplier = 1; row.thrustMultiplier = 0.5;
+	EXPECT_EQ("{\"netid\":9,\"countdown\":30,\"start\":70,\"flags\":577,\"intensity\":[2.000,1.500,0.000],\"wave\":[0.000,0.000,0.250],"
+		"\"falloff\":128.000,\"highpoint\":20,\"minicount\":0,\"roll\":3.000,\"rollwave\":1.500,\"damrad\":256.000,\"tremrad\":640.000,"
+		"\"damagemul\":1.000,\"thrustmul\":0.500,\"damage\":5}", ComputeQuakeRowJson(row));
+}

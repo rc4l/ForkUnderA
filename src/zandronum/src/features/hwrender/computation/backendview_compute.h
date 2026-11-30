@@ -15,6 +15,7 @@ struct BackendCamera
 	float yaw, pitch;
 	float pixelStretch;   // [rc4l] glset.pixelstretch: Doom's pixels are this much taller than wide
 	float fovY, aspect;   // [rc4l] the vertical field of view in radians, of the stretched world, and width over height
+	float roll = 0.f;     // [Doruk-Aksoy] radians the view turns about its forward axis, GL's mAngles.Roll
 };
 
 // [MobiusU9B] A camera's fovY and aspect: a camera texture's or the save picture's override when set, else the view's lens (fov degrees across, its ratio, and the fovRatio GL derives the height's field with), the shape GL projects and the walks are seeded for.

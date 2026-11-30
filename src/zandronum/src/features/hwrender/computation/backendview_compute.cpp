@@ -38,6 +38,17 @@ void ComputeBackendView(const BackendCamera &c, float v[16])
 	v[12] = -(v[0] * px + v[4] * py + v[8] * pz);
 	v[13] = -(v[1] * px + v[5] * py + v[9] * pz);
 	v[14] = -(v[2] * px + v[6] * py + v[10] * pz);
+	// [Doruk-Aksoy] The roll turns eye space last, as SetViewMatrix's first rotate(Roll, 0, 0, 1) does: the right and up rows mixed by it.
+	if (c.roll != 0.f)
+	{
+		const float cr = cosf(c.roll), sr = sinf(c.roll);
+		for (int k = 0; k < 16; k += 4)
+		{
+			const float right = v[k], up = v[k + 1];
+			v[k] = cr * right - sr * up;
+			v[k + 1] = sr * right + cr * up;
+		}
+	}
 }
 
 ScreenRect ComputeViewWindowViewport(int screenH, int screenblocks, int windowX, int windowY, int viewW, int viewH)

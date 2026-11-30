@@ -10167,41 +10167,32 @@ static void client_SetPolyobjRotation( BYTESTREAM_s *pByteStream )
 //
 static void client_EarthQuake( BYTESTREAM_s *pByteStream )
 {
-	AActor	*pCenter;
-	LONG	lIntensityX, lIntensityY, lIntensityZ;	// [rc4l] per-axis now
-	LONG	lDuration;
-	LONG	lTremorRadius;
-
 	// Read in the center's network ID.
 	unsigned short netID = pByteStream->ReadShort();
-
-	// Read in the intensity of the quake, one value per axis.
-	lIntensityX = pByteStream->ReadByte();
-	lIntensityY = pByteStream->ReadByte();
-	lIntensityZ = pByteStream->ReadByte();
-
-	// Read in the duration of the quake.
-	lDuration = pByteStream->ReadShort();
-
-	// Read in the tremor radius of the quake.
-	lTremorRadius = pByteStream->ReadShort();
 
 	// [BB] Read in the quake sound.
 	FSoundID quakesound = pByteStream->ReadString();
 
-	// [rc4l] Read in the QF_ scaling flags.
-	LONG lQuakeFlags = pByteStream->ReadLong();
+	// [Doruk-Aksoy] The rest in features/quake's one layout: intensities in 256ths, the clock, radius, flags, waves, falloff, high point and roll.
+	struct Source
+	{
+		BYTESTREAM_s &r;
+		int shortValue( ) { return r.ReadShort( ); }
+		int longValue( ) { return r.ReadLong( ); }
+		float floatValue( ) { return r.ReadFloat( ); }
+	} source = { *pByteStream };
+	zx::quake::QuakeWire q;
+	zx::quake::ComputeReadQuake( source, q );
 
 	// Find the actor that represents the center of the quake based on the network
 	// ID sent. If we can't find the actor, then the quake has no center.
-	pCenter = CLIENT_FindThingByNetID( netID );
+	AActor *pCenter = CLIENT_FindThingByNetID( netID );
 	if ( pCenter == NULL )
 		return;
 
 	// Create the earthquake. Since this is client-side, damage is always 0.
-	// [rc4l] Wave speeds are not on the wire (see the note in DEarthquake's constructor), so a
-	// client reconstructs the quake without wave motion. Zero is the "no wave" value.
-	new DEarthquake( pCenter, lIntensityX, lIntensityY, lIntensityZ, lDuration, 0, lTremorRadius, quakesound, lQuakeFlags, 0, 0, 0 );
+	new DEarthquake( pCenter, q.intensity[0] / 256.0, q.intensity[1] / 256.0, q.intensity[2] / 256.0, q.duration, 0, q.tremorRadius, quakesound, q.flags,
+		q.waveSpeed[0], q.waveSpeed[1], q.waveSpeed[2], q.falloff, q.highpoint, q.rollIntensity, q.rollWave, 0, 0, 0 );
 }
 
 //*****************************************************************************

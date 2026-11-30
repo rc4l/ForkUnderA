@@ -102,6 +102,17 @@ std::string ComputeParticleRowJson(const ParticleRow &row)
 		+ ",\"color\":" + std::to_string(row.color) + ",\"bright\":" + (row.bright ? "1" : "0") + "}";
 }
 
+std::string ComputeQuakeRowJson(const QuakeRow &row)
+{
+	const auto three = [](const double *v) { return "[" + Num(v[0]) + "," + Num(v[1]) + "," + Num(v[2]) + "]"; };
+	return "{\"netid\":" + std::to_string(row.netId) + ",\"countdown\":" + std::to_string(row.countdown) + ",\"start\":" + std::to_string(row.countdownStart)
+		+ ",\"flags\":" + std::to_string(row.flags) + ",\"intensity\":" + three(row.intensity) + ",\"wave\":" + three(row.waveSpeed)
+		+ ",\"falloff\":" + Num(row.falloff) + ",\"highpoint\":" + std::to_string(row.highpoint) + ",\"minicount\":" + std::to_string(row.miniCount)
+		+ ",\"roll\":" + Num(row.rollIntensity) + ",\"rollwave\":" + Num(row.rollWave) + ",\"damrad\":" + Num(row.damageRadius)
+		+ ",\"tremrad\":" + Num(row.tremorRadius) + ",\"damagemul\":" + Num(row.damageMultiplier) + ",\"thrustmul\":" + Num(row.thrustMultiplier)
+		+ ",\"damage\":" + std::to_string(row.damage) + "}";
+}
+
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count)
 {
 	std::string out = Quoted(key) + ":[";
