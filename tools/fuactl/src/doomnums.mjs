@@ -33,6 +33,7 @@ export const SPECIAL = Object.freeze({
   Thing_Destroy: 133,
   Sector_SetPlaneReflection: 159,
   NoiseAlert: 173,
+  SendToCommunicator: 174,
   Thing_ChangeTID: 176,
   Thing_SetTranslation: 180,
   Sector_SetFloorScale2: 171,
