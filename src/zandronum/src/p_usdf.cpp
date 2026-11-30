@@ -191,7 +191,8 @@ class USDFParser : public UDMFParserBase
 
 				case NAME_Special:
 					reply->ActionSpecial = CheckInt(key);
-					if (reply->ActionSpecial < 0 || reply->ActionSpecial > 255)
+					// [Doruk-Aksoy] Any special the table holds, UZDoom's past 255 too.
+					if (!zx::linespecials::ComputeSpecialKnown(reply->ActionSpecial))
 						reply->ActionSpecial = 0;
 					break;
 
