@@ -49,6 +49,8 @@
 #include "v_palette.h" // [Doruk-Aksoy] GPalette, for world.translation
 #include "features/trnslate/trnslate.h" // [Doruk-Aksoy] R_FindCustomTranslation, for world.translation
 #include "p_effect.h" // [Doruk-Aksoy] Particles, for world.particles
+#include "g_shared/a_sharedglobal.h" // [Doruk-Aksoy] DEarthquake, for world.quakes
+#include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
@@ -405,7 +407,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\",\"gl.timers\",\"renderer.info\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"net.state\",\"view.angle\""
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"glperf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -1111,6 +1113,27 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			row.color = (unsigned)p.color & 0xFFFFFF;
 			row.bright = p.bright != 0;
 			body += ( first ? "" : "," ) + zx::mcp::ComputeParticleRowJson( row );
+			first = false;
+		}
+		SendOk( id, body + "]}" );
+	}
+	else if ( cmd == "world.quakes" )
+	{
+		// [Doruk-Aksoy] Every running earthquake (features/quake), and the roll the last view took from its quakes, so a scenario can hold a client's to the server's.
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"viewroll\":" + std::to_string( viewquakeroll ) + ",\"quakes\":[";
+		bool first = true;
+		TThinkerIterator<DEarthquake> quakes( STAT_EARTHQUAKE );
+		for ( DEarthquake *q = InLevel() ? quakes.Next() : NULL; q != NULL; q = quakes.Next() )
+		{
+			zx::mcp::QuakeRow row;
+			row.netId = q->m_Spot != NULL ? q->m_Spot->NetID : 0;
+			row.countdown = q->m_Countdown; row.countdownStart = q->m_CountdownStart; row.flags = q->m_Flags;
+			row.highpoint = q->m_Highpoint; row.miniCount = q->m_MiniCount; row.damage = q->m_Damage;
+			for ( int k = 0; k < 3; k++ ) { row.intensity[k] = q->m_Intensity[k]; row.waveSpeed[k] = q->m_WaveSpeed[k]; }
+			row.falloff = q->m_Falloff; row.rollIntensity = q->m_RollIntensity; row.rollWave = q->m_RollWave;
+			row.damageRadius = q->m_DamageRadius; row.tremorRadius = q->m_TremorRadius;
+			row.damageMultiplier = q->m_DamageMultiplier; row.thrustMultiplier = q->m_ThrustMultiplier;
+			body += ( first ? "" : "," ) + zx::mcp::ComputeQuakeRowJson( row );
 			first = false;
 		}
 		SendOk( id, body + "]}" );

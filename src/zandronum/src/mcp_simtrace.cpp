@@ -193,9 +193,9 @@ namespace
 		while ( ( quake = quakes.Next() ) != NULL )
 		{
 			h = zx::mcp::FnvMixU64( h, (uint64_t)(int64_t)quake->m_Countdown );
-			h = zx::mcp::FnvMixU64( h, (uint64_t)quake->m_IntensityX );
-			h = zx::mcp::FnvMixU64( h, (uint64_t)quake->m_IntensityY );
-			h = zx::mcp::FnvMixU64( h, (uint64_t)quake->m_IntensityZ );
+			// [Doruk-Aksoy] The intensities as the wire's 256ths, whole numbers a trace compares exactly.
+			for ( int k = 0; k < 3; k++ )
+				h = zx::mcp::FnvMixU64( h, (uint64_t)(int64_t)zx::quake::ComputeWireIntensity( quake->m_Intensity[k] ));
 		}
 		return h;
 	}

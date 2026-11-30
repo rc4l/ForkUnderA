@@ -15,6 +15,7 @@ extern fixed_t			viewx;
 extern fixed_t			viewy;
 extern fixed_t			viewz;
 extern int				viewpitch;
+extern float			viewquakeroll;   // [Doruk-Aksoy] degrees the view's quakes roll it by (features/quake)
 
 extern "C" int			centerx, centerxwide;
 extern "C" int			centery;

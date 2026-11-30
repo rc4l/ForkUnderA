@@ -122,6 +122,20 @@ struct ParticleRow
 // [Doruk-Aksoy] A particle's world.particles row; the alpha and steps to a millionth, which a float holds.
 std::string ComputeParticleRowJson(const ParticleRow &row);
 
+// [Doruk-Aksoy] One running earthquake (features/quake): its centre's net id, clock, flags, intensities, wave speeds, falloff, high point,
+// roll, radii, multipliers and damage.
+struct QuakeRow
+{
+	unsigned netId = 0;
+	int countdown = 0, countdownStart = 0, flags = 0, highpoint = 0, miniCount = 0, damage = 0;
+	double intensity[3] = { 0, 0, 0 }, waveSpeed[3] = { 0, 0, 0 };
+	double falloff = 0, rollIntensity = 0, rollWave = 0;
+	double damageRadius = 0, tremorRadius = 0, damageMultiplier = 0, thrustMultiplier = 0;
+};
+
+// [Doruk-Aksoy] A quake's world.quakes row, its fractions to a thousandth.
+std::string ComputeQuakeRowJson(const QuakeRow &row);
+
 // [Doruk-Aksoy] `"key":[v0,v1,...]`, a JSON member of `count` whole numbers.
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count);
 
