@@ -34,6 +34,7 @@ SceneConstantInputs Inputs(const float *mvp, const float *clip)
 	in.shading.fixedColormap = false; in.shading.fadeTable = true; in.shading.inSkybox = false; in.shading.brightFog = true;
 	in.shading.fogDensity = 30; in.shading.outsideFogDensity = 45; in.shading.outsideFogColor = 0x80102030;
 	in.extraLight = 16;
+	in.globVis = 40.f;
 	return in;
 }
 
@@ -65,6 +66,8 @@ TEST(SceneConstants, EveryFieldLandsWhereTheShaderReadsIt)
 	EXPECT_EQ(8.f, out[52]); EXPECT_EQ(12.f, out[53]); EXPECT_EQ(2.f, out[54]); EXPECT_EQ(70.f, out[55]);
 	EXPECT_EQ(3.f, out[56]); EXPECT_EQ(30.f, out[57]); EXPECT_EQ(45.f, out[58]); EXPECT_EQ(16.f, out[59]);
 	EXPECT_EQ((float)0x102030, out[60]); EXPECT_EQ(128.f, out[61]); EXPECT_EQ(0.f, out[62]); EXPECT_EQ(0.f, out[63]);
+	// [Doruk-Aksoy] uShadeVis: the software light mode's visibility, the rest zero.
+	EXPECT_EQ(40.f, out[64]); EXPECT_EQ(0.f, out[65]); EXPECT_EQ(0.f, out[66]); EXPECT_EQ(0.f, out[67]);
 	SceneConstantInputs off = Inputs(mvp, clip);
 	off.lightsCheckSide = false;
 	ComputeSceneConstants(off, out);

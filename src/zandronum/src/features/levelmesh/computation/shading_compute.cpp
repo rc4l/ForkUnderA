@@ -24,6 +24,31 @@ int ComputeLightLevel(int lightLevel, int relLight, bool weapon, const ShadingEn
 	return Clamp(light + relLight, 0, 255);
 }
 
+float ComputeDoomNearLight(int level, int olight)
+{
+	if (level <= 0) return -1.f;
+	return -(2.f + (float)Clamp(olight, 0, 255) + 256.f * (float)Clamp(level, 0, 255));
+}
+
+void ComputeDoomNearParms(float code, float &factor, float &dist)
+{
+	factor = 1.f;
+	dist = 0.f;
+	if (code > -2.f) return;
+	const int packed = (int)(-code - 2.f);
+	float olight = (float)(packed % 256);
+	const float level = (float)(packed / 256);
+	const float kMaxDist = 256.f, kThreshold = 96.f, kFactor = 0.75f;
+	if (olight < kThreshold)
+	{
+		dist = (kMaxDist / 2) + (olight * kMaxDist / kThreshold / 2);
+		olight = kThreshold;
+	}
+	else dist = kMaxDist;
+	factor = 1.f + ((olight / level) - 1.f) * kFactor;
+	if (factor == 1.f) dist = 0.f;
+}
+
 void ComputeLightColor(int light, unsigned color, int blendFactor, int lightMode, int &r, int &g, int &b)
 {
 	const int cr = (color >> 16) & 0xff, cg = (color >> 8) & 0xff, cb = color & 0xff;
@@ -113,6 +138,9 @@ Shading ComputeShading(const ShadingInput &in, const ShadingEnv &env)
 		s.fogMode = 0;
 		return s;
 	}
+	// [Doruk-Aksoy] UZDoom's SetFog: Doom mode with black fog brightens near the eye, decided before an added-on surface's fog turns black.
+	if (env.lightMode == 2 && color == 0 && !env.fixedColormap)
+		s.softLight = ComputeDoomNearLight(ComputeLightLevel(in.lightLevel, in.relLight, false, env), in.lightLevel);
 	if (in.additive) color = 0;
 	s.fogColor = color;
 	s.fogDensity = density * kScale;

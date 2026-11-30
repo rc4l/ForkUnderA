@@ -117,6 +117,50 @@ TEST(Shading, AnOrdinarySurfaceIsLitAndFoggedToBlack)
 	EXPECT_EQ(s.fogMode, 1);
 }
 
+// [Doruk-Aksoy] Mode 2 drew exactly as mode 3 against UZDoom's, whose near floor at light 128 read 49 to our 33.
+TEST(Shading, DoomModeWithBlackFogCarriesItsNearLightCode)
+{
+	EXPECT_EQ(ComputeDoomNearLight(0, 128), -1.f);
+	EXPECT_EQ(ComputeDoomNearLight(-5, 128), -1.f);
+	EXPECT_EQ(ComputeDoomNearLight(33, 128), -(2.f + 128.f + 256.f * 33.f));
+	EXPECT_EQ(ComputeDoomNearLight(300, -9), -(2.f + 0.f + 256.f * 255.f));
+	ShadingEnv doom = Env(); doom.lightMode = 2;
+	const ShadingInput in = Surface(128);
+	Shading s = ComputeShading(in, doom);
+	EXPECT_EQ(s.softLight, ComputeDoomNearLight(ComputeLightLevel(128, 0, false, doom), 128));
+	EXPECT_EQ(s.fogMode, 1);
+	// [Doruk-Aksoy] An added-on surface brightens too, as UZDoom decides before turning its fog black.
+	ShadingInput added = in; added.additive = true;
+	EXPECT_EQ(ComputeShading(added, doom).softLight, s.softLight);
+	// [Doruk-Aksoy] Not with coloured fog, without fog, under a fixed colormap, or in mode 3.
+	ShadingInput coloured = in; coloured.fadeColor = 0x102030;
+	EXPECT_EQ(ComputeShading(coloured, doom).softLight, -1.f);
+	ShadingEnv noFog = doom; noFog.fogMode = 0;
+	EXPECT_EQ(ComputeShading(in, noFog).softLight, -1.f);
+	ShadingEnv fixed = doom; fixed.fixedColormap = true;
+	EXPECT_EQ(ComputeShading(in, fixed).softLight, -1.f);
+	EXPECT_EQ(ComputeShading(in, Env()).softLight, -1.f);
+	EXPECT_EQ(ComputeShading(Surface(0), doom).softLight, -1.f);
+}
+
+// [Doruk-Aksoy] The code decodes to gl_SetShaderLight's own factor and distance, which fua_shading_check holds GL's to.
+TEST(Shading, ANearLightCodeDecodesToGLsFactorAndDistance)
+{
+	float f = 0.f, d = 0.f;
+	ComputeDoomNearParms(-1.f, f, d);
+	EXPECT_EQ(f, 1.f); EXPECT_EQ(d, 0.f);
+	// [Doruk-Aksoy] Sector 64 curved to 33: below the 96 threshold, so a shorter reach and the threshold over the level.
+	ComputeDoomNearParms(ComputeDoomNearLight(33, 64), f, d);
+	EXPECT_EQ(d, 128.f + 64.f * 256.f / 96.f / 2.f);
+	EXPECT_EQ(f, 1.f + ((96.f / 33.f) - 1.f) * 0.75f);
+	ComputeDoomNearParms(ComputeDoomNearLight(150, 200), f, d);
+	EXPECT_EQ(d, 256.f);
+	EXPECT_EQ(f, 1.f + ((200.f / 150.f) - 1.f) * 0.75f);
+	// [Doruk-Aksoy] A level equal to its sector light brightens nothing, so its distance is 0.
+	ComputeDoomNearParms(ComputeDoomNearLight(200, 200), f, d);
+	EXPECT_EQ(f, 1.f); EXPECT_EQ(d, 0.f);
+}
+
 TEST(Shading, ColouredFogIsNegativeAndAdditiveFogsToBlack)
 {
 	ShadingInput in = Surface(128);

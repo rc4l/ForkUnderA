@@ -122,3 +122,42 @@ test("our launch counts only on the API it asked for", () => {
   assert.match(ourApiFault("vulkan", "renderer=opengl"), /runs opengl/);
   assert.match(ourApiFault("vulkan", ""), /runs no renderer/);
 });
+
+// [Doruk-Aksoy] Our r_lightmode defaults to 3 and UZDoom's gl_lightmode to 1, so a parity run pins each engine's own.
+test("a parity shot keeps its crosshair and weapon off, then pins the caller's cvars on each engine", async () => {
+  const { uzdoomExtra, oursCvarList } = await import("../uzdoom/shots.mjs");
+  assert.deepEqual(uzdoomExtra(), ["+crosshair", 0, "+r_drawplayersprites", 0]);
+  assert.deepEqual(uzdoomExtra({ gl_lightmode: 1 }), ["+crosshair", 0, "+r_drawplayersprites", 0, "+gl_lightmode", 1]);
+  assert.equal(oursCvarList(), "crosshair=0,r_drawplayersprites=0,fua_render_in_background=1");
+  assert.equal(oursCvarList({ r_lightmode: 8 }), "crosshair=0,r_drawplayersprites=0,fua_render_in_background=1,r_lightmode=8");
+});
+
+// [Doruk-Aksoy] Each light mode is compared at the same number in both engines, switched live in one launch of each.
+test("UZDoom is put in each shared light mode from its console, and its run screenshots every mode on every map in order", async () => {
+  const { uzdoomModeCommands, uzdoomChain, SHARED_MODES, UZDOOM_ONLY_MODES, SETTLE_TICS, FOG_MODES, settingsOf, settingName } = await import("../uzdoom/sectorlightparity.mjs");
+  assert.deepEqual(SHARED_MODES, [0, 1, 2, 3, 4, 8]);
+  assert.deepEqual(UZDOOM_ONLY_MODES, [5, 16]);
+  assert.deepEqual(uzdoomModeCommands(3), ["gl_maplightmode 3"]);
+  assert.deepEqual(uzdoomModeCommands(8), ["resetcvar gl_maplightmode", "gl_lightmode 1"]);
+  assert.deepEqual(uzdoomModeCommands(16), ["resetcvar gl_maplightmode", "gl_lightmode 2"]);
+  assert.throws(() => uzdoomModeCommands(5), /no light mode 5/);
+  assert.deepEqual(FOG_MODES, [1, 2]);
+  const settings = settingsOf([0, 8], [2]);
+  assert.deepEqual(settings, [{ fog: 2, mode: 0 }, { fog: 2, mode: 8 }]);
+  assert.deepEqual(settingsOf([3], [1, 2]).map(settingName), ["fog 1 mode 3", "fog 2 mode 3"]);
+  assert.equal(uzdoomChain(["MAP01", "MAP02"], settings, { settle: 70 }),
+    `wait 70;gl_fogmode 2;gl_maplightmode 0;wait ${SETTLE_TICS};screenshot;gl_fogmode 2;resetcvar gl_maplightmode;gl_lightmode 1;wait ${SETTLE_TICS};screenshot;`
+    + `map MAP02;wait 70;gl_fogmode 2;gl_maplightmode 0;wait ${SETTLE_TICS};screenshot;gl_fogmode 2;resetcvar gl_maplightmode;gl_lightmode 1;wait ${SETTLE_TICS};screenshot;wait 35;quit`);
+});
+
+test("a frame's regions read their mean brightness, and readings agree within the tolerance or a share of UZDoom's", async () => {
+  const { readRegions, judgeReadings, REGIONS, TOLERANCE } = await import("../uzdoom/sectorlightparity.mjs");
+  const data = Buffer.alloc(10 * 10 * 3);
+  for (let y = 5; y < 10; y++) for (let x = 0; x < 10; x++) data.fill(90, (y * 10 + x) * 3, (y * 10 + x) * 3 + 3);
+  assert.deepEqual(readRegions({ w: 10, h: 10, channels: 3, colorType: 2, data }, { top: [0, 1, 0, 0.5], bottom: [0, 1, 0.5, 1], none: [0, 1, 0.5, 0.5] }), { top: 0, bottom: 90, none: NaN });
+  const same = Object.fromEntries(Object.keys(REGIONS).map((r) => [r, 100]));
+  assert.deepEqual(judgeReadings(same, { ...same, wall: 100 + TOLERANCE + 5 }), []);
+  assert.deepEqual(judgeReadings(same, { ...same, wall: 115, near: 0 }), ["wall 115 against UZDoom's 100", "near 0 against UZDoom's 100"]);
+  assert.deepEqual(judgeReadings({ ...same, far: 4 }, { ...same, far: 0 }), []);
+  assert.deepEqual(judgeReadings({ ...same, far: 9 }, { ...same, far: 16 }), ["far 16 against UZDoom's 9"]);
+});

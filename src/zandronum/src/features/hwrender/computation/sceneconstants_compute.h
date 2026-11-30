@@ -11,8 +11,8 @@
 
 namespace zx { namespace hwrender {
 
-// [rc4l] mat4 uMVP, then uCameraPos, uLightParams, uClipPlane, uScreen, uSkyColor, uFrame, uFixedColormap, uFixedRange, uOptions, uShadeEnv, uShadeEnv2 and uShadeFog, a vec4 each.
-enum { kSceneConstantFloats = 64 };
+// [rc4l] mat4 uMVP, then uCameraPos, uLightParams, uClipPlane, uScreen, uSkyColor, uFrame, uFixedColormap, uFixedRange, uOptions, uShadeEnv, uShadeEnv2, uShadeFog and uShadeVis, a vec4 each.
+enum { kSceneConstantFloats = 68 };
 
 // [rc4l] uFixedColormap (the start colour, the mode in w) and uFixedRange (the ramp, w 0) from a view's shade; only a ramp or a tint is ever a view's, so anything else reads as none.
 void ComputeFixedColormapConstants(const zx::viewsetup::FixedColormapShade &shade, float out[8]);
@@ -41,6 +41,7 @@ struct SceneConstantInputs
 	int walkSlots;                    // [rc4l] the walk slots each id has this level (ComputeWalkSlots), the stride the walk bits are read by; uOptions.y
 	zx::levelmesh::ShadingEnv shading;   // [rc4l] the level's light settings, which a surface lit from the sector light table is shaded under (uShadeEnv, uShadeEnv2, uShadeFog)
 	int extraLight;                   // [rc4l] the player's weapon light, getExtraLight(); uShadeEnv2.w
+	float globVis = 0.f;              // [Doruk-Aksoy] the ZDoom software light mode's visibility constant (ComputeGlobVis); uShadeVis.x
 };
 
 // [rc4l] Fill `out` (kSceneConstantFloats floats) from `in`.

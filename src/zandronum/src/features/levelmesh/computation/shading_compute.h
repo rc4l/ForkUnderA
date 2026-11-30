@@ -42,7 +42,7 @@ struct ShadingInput
 struct Shading
 {
 	float    r, g, b;
-	float    softLight;      // [rc4l] 0..1 in software lighting (light mode 8), else -1
+	float    softLight;      // [rc4l] 0..1 in software lighting (light mode 8), else -1; [Doruk-Aksoy] in Doom mode (2) with black fog, ComputeDoomNearLight's code
 	float    fogDensity;     // [rc4l] scaled by -log2(e)/64000, ready for exp2()
 	unsigned fogColor;       // [rc4l] packed rgb
 	int      fogMode;        // [rc4l] 0 off, the fog mode for black fog, its negative for coloured fog
@@ -51,6 +51,12 @@ struct Shading
 
 // [rc4l] gl_CalcLightLevel: a sector light after the light mode's curve, the ambient floor and the relative light.
 int ComputeLightLevel(int lightLevel, int relLight, bool weapon, const ShadingEnv &env);
+
+// [Doruk-Aksoy] Doom mode's brightening near the eye (UZDoom's SetShaderLight) as the shader decodes it: -(2 + olight + 256 * level) from the light after the mode's curve and the sector's own, -1 (none) for a level of 0 or less.
+float ComputeDoomNearLight(int level, int olight);
+
+// [Doruk-Aksoy] A near-light code's light factor and distance as gl_SetShaderLight sets them and the shader's fuaDoomNear derives them; 1 and 0 (none) for a code that is not one.
+void ComputeDoomNearParms(float code, float &factor, float &dist);
 
 // [rc4l] gl_CalcLightColor: the light colour scaled by the light level, or mixed by the blend factor, as bytes.
 void ComputeLightColor(int light, unsigned color, int blendFactor, int lightMode, int &r, int &g, int &b);

@@ -16,7 +16,7 @@
 
 // [rc4l] The scene constant block every pass binds, declared once; uFrame.x is the warp clock in seconds.
 #define FUA_CONSTANT_FIELDS \
-	"mat4 uMVP; vec4 uCameraPos; vec4 uLightParams; vec4 uClipPlane; vec4 uScreen; vec4 uSkyColor; vec4 uFrame; vec4 uFixedColormap; vec4 uFixedRange; vec4 uOptions; vec4 uShadeEnv; vec4 uShadeEnv2; vec4 uShadeFog;"
+	"mat4 uMVP; vec4 uCameraPos; vec4 uLightParams; vec4 uClipPlane; vec4 uScreen; vec4 uSkyColor; vec4 uFrame; vec4 uFixedColormap; vec4 uFixedRange; vec4 uOptions; vec4 uShadeEnv; vec4 uShadeEnv2; vec4 uShadeFog; vec4 uShadeVis;"
 #define FUA_CONSTANTS_GLSL "layout(binding = 0) uniform Constants { " FUA_CONSTANT_FIELDS " };\n"
 
 // [Doruk-Aksoy] The texture shaders' fua_Uniform values (kTextureUniformSlots vec4s), after the scene's and the 2D layer's own constants.
@@ -188,6 +188,8 @@
 	"    else {\n" \
 	"        pd.fogAlphaMat.x = density * scale;\n" \
 	"        pd.fogAlphaMat.z = float(color == 0u ? fogMode : -fogMode);\n" \
+	/* [Doruk-Aksoy] ComputeDoomNearLight: Doom mode with black fog brightens near the eye. */ \
+	"        if (mode == 2 && color == 0u) { int level = fuaShadeLightLevel(lightLevel, relLight, mode); soft = level > 0 ? -(2.0 + float(clamp(lightLevel, 0, 255)) + 256.0 * float(level)) : -1.0; }\n" \
 	"        if (mode == 8 && brightFog && color != 0u) soft = 1.0;\n" \
 	"    }\n" \
 	"    pd.colorLight = vec4(vec3(c) / 255.0, soft);\n" \
