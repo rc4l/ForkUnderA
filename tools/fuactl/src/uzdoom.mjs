@@ -44,6 +44,8 @@ export function uzdoomCommandLine({ exe, iwad = FREEDOOM2, pk3, map, chain, dir,
 export const PARITY_SIZE = Object.freeze({ width: 1024, height: 640 });
 // [Doruk-Aksoy] The light and fog modes both engines are pinned to for a parity shot, UZDoom's own defaults (mode 8, radial fog), as the engines default differently.
 export const MATCHED_LIGHTING = Object.freeze({ ours: Object.freeze({ r_lightmode: 8, r_fogmode: 2 }), uzdoom: Object.freeze({ gl_lightmode: 1, gl_fogmode: 2 }) });
+// [Doruk-Aksoy] The screen both engines are framed the same on: no status bar or HUD (UZDoom's full status bar shortened its view against our fullscreen HUD) and no console messages over the picture.
+export const MATCHED_FRAMING = Object.freeze({ screenblocks: 12, show_messages: 0 });
 // [Doruk-Aksoy] Why a parity picture is not PARITY_SIZE (`who` names whose), or null; two pictures of different sizes measure different things.
 export function pictureSizeFault(file, who, size = PARITY_SIZE, read = (f) => pngSize(fs.readFileSync(f).subarray(0, 32))) {
   const got = read(file);

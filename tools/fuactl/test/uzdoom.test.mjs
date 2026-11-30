@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
+import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
 
 test("the UZDoom to run is FUACTL_UZDOOM, else the Release build beside the repository", () => {
   assert.equal(uzdoomExe({ FUACTL_UZDOOM: "X:/u/uzdoom.exe" }), "X:/u/uzdoom.exe");
@@ -143,6 +143,8 @@ test("a parity shot keeps its crosshair and weapon off, then pins the caller's c
   const { uzdoomExtra, oursCvarList } = await import("../uzdoom/shots.mjs");
   // [Doruk-Aksoy] Both engines are pinned to UZDoom's own light and fog modes unless a harness asks for others.
   assert.deepEqual(MATCHED_LIGHTING, { ours: { r_lightmode: 8, r_fogmode: 2 }, uzdoom: { gl_lightmode: 1, gl_fogmode: 2 } });
+  // [Doruk-Aksoy] And framed alike: UZDoom drew its full status bar over a shorter view while ours drew the fullscreen HUD.
+  assert.deepEqual(MATCHED_FRAMING, { screenblocks: 12, show_messages: 0 });
   assert.deepEqual(uzdoomExtra(), ["+crosshair", 0, "+r_drawplayersprites", 0]);
   assert.deepEqual(uzdoomExtra({ gl_lightmode: 1 }), ["+crosshair", 0, "+r_drawplayersprites", 0, "+gl_lightmode", 1]);
   assert.equal(oursCvarList(), "crosshair=0,r_drawplayersprites=0,fua_render_in_background=1");
@@ -187,4 +189,17 @@ test("a parity picture of any size but PARITY_SIZE fails, saying whose and what 
   assert.equal(pictureSizeFault("a.png", "our vulkan", PARITY_SIZE, () => null), "our vulkan picture a.png is no PNG");
   const wide = fake(1, true, true, { width: 1520, height: 825 });
   assert.throws(() => uzdoomScreenshot({ exe: wide.exe, map: "MAP01", dir: wide.dir, run: wide.run, tries: 1, blank: () => false }), /UZDoom's picture is 1520x825, not 1024x640/);
+});
+
+// [Doruk-Aksoy] objparity was judged by eye, and a run whose first argument was a flag took no pictures and still exited 0.
+test("objparity holds our picture to UZDoom's by its mean and worst block", async () => {
+  const { judgeObjPictures, MAX_MEAN, MAX_BLOCK } = await import("../uzdoom/objparity.mjs");
+  const img = (fill) => { const data = Buffer.alloc(64 * 64 * 3, 100); fill(data); return { w: 64, h: 64, channels: 3, colorType: 2, data }; };
+  const same = img(() => {});
+  assert.deepEqual(judgeObjPictures(same, img(() => {})), []);
+  // [Doruk-Aksoy] One 16x16 block 60 brighter: a model out of place, which the mean of the whole frame would hide.
+  const moved = img((d) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) d.fill(160, (y * 64 + x) * 3, (y * 64 + x) * 3 + 3); });
+  assert.deepEqual(judgeObjPictures(same, moved), [`it differs from UZDoom's by 3.75 on average, past ${MAX_MEAN}`, `a block differs by 60.00, past ${MAX_BLOCK}`]);
+  const dim = img((d) => d.fill(98));
+  assert.deepEqual(judgeObjPictures(same, dim), [`it differs from UZDoom's by 2.00 on average, past ${MAX_MEAN}`]);
 });

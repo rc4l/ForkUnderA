@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runUzdoom, uzdoomEntered, parityApis, parityUzdoomBackend, pictureSizeFault, PARITY_SIZE } from "../src/uzdoom.mjs";
+import { runUzdoom, uzdoomEntered, parityApis, parityUzdoomBackend, pictureSizeFault, PARITY_SIZE, MATCHED_FRAMING } from "../src/uzdoom.mjs";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG, decodePNG, px } from "../src/pngcore.mjs";
 import { withLockedInstance } from "../src/play.mjs";
@@ -92,7 +92,7 @@ export function buildPk3(file) {
 function uzdoomReadings(pk3File, maps, settings, backend, out) {
   const dir = path.join(out, `uzdoom-${backend}`);
   const log = runUzdoom({ pk3: pk3File, map: maps[0], chain: uzdoomChain(maps, settings), dir, backend, tries: 1, timeoutMs: 180000,
-    extra: ["+crosshair", 0, "+r_drawplayersprites", 0, "+screenblocks", 12, "+sv_cheats", 1] });
+    extra: ["+crosshair", 0, "+r_drawplayersprites", 0, ...Object.entries(MATCHED_FRAMING).flatMap(([k, v]) => [`+${k}`, v]), "+sv_cheats", 1] });
   for (const m of maps) if (!uzdoomEntered(log, m)) throw new Error(`UZDoom never entered ${m}:\n${log.split("\n").slice(-8).join("\n")}`);
   const pngs = fs.readdirSync(dir).filter((f) => f.endsWith(".png")).sort().map((f) => path.join(dir, f));
   if (pngs.length !== maps.length * settings.length) throw new Error(`UZDoom took ${pngs.length} pictures, not ${maps.length * settings.length}, in ${dir}`);
@@ -105,7 +105,7 @@ function uzdoomReadings(pk3File, maps, settings, backend, out) {
 // [Doruk-Aksoy] Our readings by setting and level on one API from one launch, the map changed and r_fogmode and r_lightmode set live.
 async function oursReadings(pk3File, maps, settings, api, port, cvars = {}) {
   const exe = slashed(resolveEngine());
-  return withLockedInstance({ port, map: maps[0], iwad: FREEDOOM2, file: pk3File, api, width: PARITY_SIZE.width, height: PARITY_SIZE.height, extra: { ...MUTE, crosshair: 0, screenblocks: 12, ...cvars } }, async (c) => {
+  return withLockedInstance({ port, map: maps[0], iwad: FREEDOOM2, file: pk3File, api, width: PARITY_SIZE.width, height: PARITY_SIZE.height, extra: { ...MUTE, crosshair: 0, ...MATCHED_FRAMING, ...cvars } }, async (c) => {
     await cap.exec(c, "r_drawplayersprites 0");
     const read = {};
     for (const m of maps) {
