@@ -123,16 +123,13 @@ TEST(ComputeSubtractiveLightColor, EachChannelFromTheColoursLength)
 	EXPECT_NEAR(0.4f, orange[0], 1e-6f); EXPECT_NEAR(0.2f, orange[1], 1e-6f); EXPECT_NEAR(1.f, orange[2], 1e-6f);
 }
 
-TEST(ComputeLightLinksStale, AnyChangeOfLightPlaceOrReach)
+TEST(ComputeLightLinksStale, AnotherLightOrAnotherLinkGeneration)
 {
-	const zx::hwrender::LightLinkKey kept = { 7u, 1, 2, 3, 64.f };
+	const zx::hwrender::LightLinkKey kept = { 7u, 3u };
 	zx::hwrender::LightLinkKey now = kept;
 	EXPECT_FALSE(zx::hwrender::ComputeLightLinksStale(kept, now));
 	now.light = 8u; EXPECT_TRUE(zx::hwrender::ComputeLightLinksStale(kept, now)); now = kept;
-	now.x = 9; EXPECT_TRUE(zx::hwrender::ComputeLightLinksStale(kept, now)); now = kept;
-	now.y = 9; EXPECT_TRUE(zx::hwrender::ComputeLightLinksStale(kept, now)); now = kept;
-	now.z = 9; EXPECT_TRUE(zx::hwrender::ComputeLightLinksStale(kept, now)); now = kept;
-	now.radius = 65.f; EXPECT_TRUE(zx::hwrender::ComputeLightLinksStale(kept, now));
+	now.generation = 4u; EXPECT_TRUE(zx::hwrender::ComputeLightLinksStale(kept, now));
 }
 
 TEST(ComputeLightsDue, OncePerTicAndAgainOnANewLevelOrSwitch)

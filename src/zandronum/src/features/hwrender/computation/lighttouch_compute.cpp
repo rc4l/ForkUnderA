@@ -39,7 +39,7 @@ bool ComputeLightsDue(LightsStamp &kept, int tic, int generation, int flags, boo
 
 bool ComputeLightLinksStale(const LightLinkKey &kept, const LightLinkKey &now)
 {
-	return kept.light != now.light || kept.x != now.x || kept.y != now.y || kept.z != now.z || kept.radius != now.radius;
+	return kept.light != now.light || kept.generation != now.generation;
 }
 
 void ComputeSortedTouches(std::vector<unsigned> &touched)
