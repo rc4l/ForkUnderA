@@ -66,7 +66,7 @@ export function buildObjPk3(file) {
   { name: "decorate.txt", data: decorate },
   { name: "modeldef.txt", data: modeldef },
   { name: "models/axes.obj", data: axesObj() },
-  { name: "models/prism.obj", data: prismObj() },
+  { name: "models/prism.obj", data: prismObj(32, 96, { uzdoomSafe: true }) },
 ]));
 }
 
