@@ -32,28 +32,41 @@ const float kScale = -1.442692f / 64000.f;
 TEST(Shading, LightZeroStaysDarkWhateverTheAmbient)
 {
 	EXPECT_EQ(ComputeLightLevel(0, 16, false, Env()), 0);
+	EXPECT_EQ(ComputeLightLevel(-4, 16, false, Env()), 0);
 }
 
-TEST(Shading, TheDarkCurveRoundsTiesToEvenAsXsDoes)
+// [Doruk-Aksoy] Mode 3 read 9 against UZDoom's 5 near the eye at light 64 and 33 against 36 at light 128, from GZDoom's curve before ad2993950a.
+TEST(Shading, TheDarkCurveIsUZDoomsCalcLightLevel)
 {
-	// [rc4l] 192 - 10 * 1.95 is exactly 172.5, which xs_CRoundToInt takes to 172.
-	EXPECT_EQ(ComputeLightLevel(182, 0, false, Env()), 172);
-	ShadingEnv low = Env(); low.ambient = 1;   // [rc4l] so the floor does not hide the curve
-	EXPECT_EQ(ComputeLightLevel(100, 0, false, low), 13);
-	EXPECT_EQ(ComputeLightLevel(100, 0, false, Env()), 20);   // [rc4l] and with it, 13 is lifted to the ambient 20
+	EXPECT_EQ(ComputeLightLevel(182, 0, false, Env()), 173);   // [Doruk-Aksoy] 192 - 10 * 1.87
+	EXPECT_EQ(ComputeLightLevel(128, 0, false, Env()), 72);
+	EXPECT_EQ(ComputeLightLevel(101, 0, false, Env()), 22);
+	EXPECT_EQ(ComputeLightLevel(101, -5, false, Env()), 20);   // [Doruk-Aksoy] below 20 only a fifth of the rest: 20 + (17 - 20) / 5
+	EXPECT_EQ(ComputeLightLevel(101, -10, false, Env()), 19);
+	EXPECT_EQ(ComputeLightLevel(100, 0, false, Env()), 20);    // [Doruk-Aksoy] a fifth at 100 and under
+	EXPECT_EQ(ComputeLightLevel(64, 0, false, Env()), 12);
+	EXPECT_EQ(ComputeLightLevel(64, -16, false, Env()), 9);
+	EXPECT_EQ(ComputeLightLevel(3, 0, false, Env()), 1);       // [Doruk-Aksoy] never 0 for a lit sector
 	EXPECT_EQ(ComputeLightLevel(200, 0, false, Env()), 200);   // [rc4l] at or above 192 the curve leaves it alone
 	EXPECT_EQ(ComputeLightLevel(100, 0, true, Env()), 100);    // [rc4l] and a weapon is never curved
+	ShadingEnv doom = Env(); doom.lightMode = 2;
+	EXPECT_EQ(ComputeLightLevel(64, 0, false, doom), 12);
 	ShadingEnv flat = Env(); flat.lightMode = 0;
 	EXPECT_EQ(ComputeLightLevel(100, 0, false, flat), 100);
+	// [Doruk-Aksoy] Software lighting takes the curve only under a blend factor, as UZDoom's darklightmode.
+	ShadingEnv soft = Env(); soft.lightMode = 8;
+	EXPECT_EQ(ComputeLightLevel(64, 0, false, soft), 64);
+	EXPECT_EQ(ComputeLightLevel(64, 0, false, soft, 10), 12);
 }
 
-TEST(Shading, AmbientLiftsDarkLightAndHalvesANegativeRelativeLight)
+// [Doruk-Aksoy] UZDoom has had no ambient floor since GZDoom 36f87b7135, so a dark light stays dark and only clamps at 1.
+TEST(Shading, NoAmbientFloorOnlyAClampAtOne)
 {
 	ShadingEnv e = Env(); e.lightMode = 0; e.ambient = 40;
-	EXPECT_EQ(ComputeLightLevel(10, -16, false, e), 32);
-	EXPECT_EQ(ComputeLightLevel(10, 16, false, e), 56);
-	e.lightMode = 8;   // [rc4l] software lighting clips nothing
-	EXPECT_EQ(ComputeLightLevel(10, -16, false, e), 0);
+	EXPECT_EQ(ComputeLightLevel(10, -16, false, e), 1);
+	EXPECT_EQ(ComputeLightLevel(10, 16, false, e), 26);
+	e.lightMode = 8;
+	EXPECT_EQ(ComputeLightLevel(10, -16, false, e), 1);
 	EXPECT_EQ(ComputeLightLevel(250, 16, false, e), 255);
 }
 

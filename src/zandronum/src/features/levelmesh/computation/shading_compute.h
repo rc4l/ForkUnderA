@@ -50,7 +50,8 @@ struct Shading
 };
 
 // [rc4l] gl_CalcLightLevel: a sector light after the light mode's curve, the ambient floor and the relative light.
-int ComputeLightLevel(int lightLevel, int relLight, bool weapon, const ShadingEnv &env);
+// [Doruk-Aksoy] As UZDoom's CalcLightLevel (GZDoom ad2993950a, 36f87b7135): the dark curve for modes 2 and 3 (and 8 with a blend factor), no ambient floor, at least 1.
+int ComputeLightLevel(int lightLevel, int relLight, bool weapon, const ShadingEnv &env, int blendFactor = 0);
 
 // [Doruk-Aksoy] Doom mode's brightening near the eye (UZDoom's SetShaderLight) as the shader decodes it: -(2 + olight + 256 * level) from the light after the mode's curve and the sector's own, -1 (none) for a level of 0 or less.
 float ComputeDoomNearLight(int level, int olight);

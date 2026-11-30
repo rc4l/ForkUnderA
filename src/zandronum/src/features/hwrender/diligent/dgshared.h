@@ -111,17 +111,20 @@
 // [rc4l] A level surface lit from the sector light table, after FUA_CONSTANTS_GLSL and FUA_PIECEDATA_GLSL: fuaSectorLit gives a record kTexFlagSectorLit marks the shading ComputeSectorLitShade gives it, ComputeSectorLitInput then ComputeShading line for line, and leaves any other record as it is.
 #define FUA_SECTORLIT_GLSL \
 	"layout(std430, binding = 13) readonly buffer SectorLight { uint sectorLight[]; } SectorLightIn;\n" \
-	/* [rc4l] ComputeLightLevel, its 1.95 the float the CPU multiplies by and precise so no fused multiply rounds it otherwise. */ \
-	"int fuaShadeLightLevel(int lightLevel, int relLight, int mode) {\n" \
-	"    if (lightLevel == 0) return 0;\n" \
-	"    int light = lightLevel;\n" \
-	"    if ((mode & 2) != 0 && lightLevel < 192) {\n" \
-	"        precise float f = 192.0 - float(192 - lightLevel) * uintBitsToFloat(0x3ff9999au);\n" \
-	"        light = int(roundEven(f));\n" \
-	"    }\n" \
-	"    int ambient = int(uShadeEnv.y);\n" \
-	"    if (light < ambient && mode != 8) { light = ambient; if (relLight < 0) relLight >>= 1; }\n" \
-	"    return clamp(light + relLight, 0, 255);\n" \
+	/* [rc4l] ComputeLightLevel, its 1.87 the float the CPU multiplies by and precise so no fused multiply rounds it otherwise. */ \
+	"int fuaShadeLightLevel(int lightLevel, int relLight, int mode, int blendFactor) {\n" \
+	"    if (lightLevel <= 0) return 0;\n" \
+	"    int light;\n" \
+	"    bool dark = mode == 2 || mode == 3 || (mode == 8 && blendFactor > 0);\n" \
+	"    if (dark && lightLevel < 192) {\n" \
+	"        if (lightLevel > 100) {\n" \
+	"            precise float f = 192.0 - float(192 - lightLevel) * uintBitsToFloat(0x3fef5c29u);\n" \
+	"            light = int(roundEven(f));\n" \
+	"            if (light + relLight < 20) light = 20 + (light + relLight - 20) / 5;\n" \
+	"            else light += relLight;\n" \
+	"        } else light = (lightLevel + relLight) / 5;\n" \
+	"    } else light = lightLevel + relLight;\n" \
+	"    return clamp(light, 1, 255);\n" \
 	"}\n" \
 	/* [rc4l] ComputeLightColor, as bytes. */ \
 	"ivec3 fuaShadeLightColor(int light, uint color, int blendFactor, int mode) {\n" \
@@ -177,7 +180,7 @@
 	"    }\n" \
 	/* [rc4l] ComputeShading with the player's extra light, outside the fixed colormap and any skybox, as a level surface is baked. */ \
 	"    relLight += int(uShadeEnv2.w);\n" \
-	"    ivec3 c = fuaShadeLightColor(fuaShadeLightLevel(lightLevel, relLight, mode), lightColor, blendFactor, mode);\n" \
+	"    ivec3 c = fuaShadeLightColor(fuaShadeLightLevel(lightLevel, relLight, mode, blendFactor), lightColor, blendFactor, mode);\n" \
 	"    float soft = mode == 8 ? float(clamp(lightLevel + relLight, 0, 255)) / 255.0 : -1.0;\n" \
 	"    float density = 0.0;\n" \
 	"    uint color = 0u;\n" \
@@ -189,7 +192,7 @@
 	"        pd.fogAlphaMat.x = density * scale;\n" \
 	"        pd.fogAlphaMat.z = float(color == 0u ? fogMode : -fogMode);\n" \
 	/* [Doruk-Aksoy] ComputeDoomNearLight: Doom mode with black fog brightens near the eye. */ \
-	"        if (mode == 2 && color == 0u) { int level = fuaShadeLightLevel(lightLevel, relLight, mode); soft = level > 0 ? -(2.0 + float(clamp(lightLevel, 0, 255)) + 256.0 * float(level)) : -1.0; }\n" \
+	"        if (mode == 2 && color == 0u) { int level = fuaShadeLightLevel(lightLevel, relLight, mode, blendFactor); soft = level > 0 ? -(2.0 + float(clamp(lightLevel, 0, 255)) + 256.0 * float(level)) : -1.0; }\n" \
 	"        if (mode == 8 && brightFog && color != 0u) soft = 1.0;\n" \
 	"    }\n" \
 	"    pd.colorLight = vec4(vec3(c) / 255.0, soft);\n" \

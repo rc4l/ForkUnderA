@@ -3,7 +3,7 @@
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { uzdoomScreenshot, ourApiFault } from "../src/uzdoom.mjs";
+import { uzdoomScreenshot, ourApiFault, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING } from "../src/uzdoom.mjs";
 import { BridgeClient } from "../src/client.mjs";
 import { FREEDOOM2 } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
@@ -13,7 +13,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 // [Doruk-Aksoy] UZDoom's screenshot of `map` with `pk3File` loaded, 70 tics in, on `backend`, with `cvars` set at launch, written under `out`; its path.
 export function uzdoomShot(pk3File, map, out, backend = "vulkan", cvars = {}) {
-  return uzdoomScreenshot({ pk3: pk3File, map, dir: path.join(out, `uzdoom-${backend}-${map}`), backend, extra: uzdoomExtra(cvars) });
+  return uzdoomScreenshot({ pk3: pk3File, map, dir: path.join(out, `uzdoom-${backend}-${map}`), backend, extra: uzdoomExtra({ ...MATCHED_LIGHTING.uzdoom, ...cvars }) });
 }
 
 // [Doruk-Aksoy] UZDoom's launch settings: no crosshair or weapon in the picture, then the caller's cvars, each as +name value.
@@ -36,7 +36,7 @@ async function ourProbe(port, token) {
 export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity", api = "vulkan", cvars = {} }) {
   // [Doruk-Aksoy] The IWAD UZDoom runs, named, since a build folder without freedoom2.wad beside it would pick another.
   const launcher = spawn("node", [CLI, "launch", "--port", String(port), "--map", map, "--no-focus", "--iwad", FREEDOOM2, "--file", pk3File,
-    "--cvar", oursCvarList(cvars), "--arg", `-${api}`], { cwd: ROOT, env: { ...process.env, FUACTL_NO_FOCUS: "1" } });
+    "--res", `${PARITY_SIZE.width}x${PARITY_SIZE.height}`, "--cvar", oursCvarList({ ...MATCHED_LIGHTING.ours, ...cvars }), "--arg", `-${api}`], { cwd: ROOT, env: { ...process.env, FUACTL_NO_FOCUS: "1" } });
   launcher.stderr.on("data", (d) => process.stderr.write(d));
   const token = await new Promise((resolve, reject) => {
     let said = "";
@@ -58,6 +58,8 @@ export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity"
     const said = spawnSync("node", [CLI, "shot", `${tag}_${api}_${map}`, ...auth], { encoding: "utf8", cwd: ROOT }).stdout;
     const shot = JSON.parse(said.slice(said.indexOf("{")));
     if (!shot.vk) throw new Error(`no ${api} picture: ${JSON.stringify(shot)}`);
+    const wrong = pictureSizeFault(shot.vk, `our ${api}`);
+    if (wrong) throw new Error(wrong);
     return shot.vk;
   } finally {
     spawnSync("node", [CLI, "quit", ...auth], { encoding: "utf8", cwd: ROOT });

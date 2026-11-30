@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { uzdoomExe, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
+import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
 
 test("the UZDoom to run is FUACTL_UZDOOM, else the Release build beside the repository", () => {
   assert.equal(uzdoomExe({ FUACTL_UZDOOM: "X:/u/uzdoom.exe" }), "X:/u/uzdoom.exe");
@@ -23,10 +23,21 @@ test("the log is a bare name, since UZDoom writes log-<name>.txt in its working 
   assert.match(line, / \+i_pauseinbackground 0 \+vid_activeinbackground 1 /);
   assert.match(line, / \+vid_preferbackend 1 /, "Vulkan by default");
   assert.doesNotMatch(uzdoomCommandLine({ exe: "u.exe", map: "MAP01", chain: "quit", dir: "D" }), /-file/);
+  // [Doruk-Aksoy] UZDoom ignores -width and -height; vid_setsize sets its client area, which its ini's win_w/win_h (the frame included) do not.
+  assert.doesNotMatch(line, /-width|-height/);
+  assert.match(line, / \+vid_setsize 1024 640 /);
 });
 
+// [Doruk-Aksoy] A PNG's signature and IHDR, all pngSize reads.
+function pngHeader(w, h) {
+  const b = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+  b.writeUInt32BE(13, 8); b.write("IHDR", 12, "latin1"); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20);
+  return b;
+}
+
 // [Doruk-Aksoy] A fake UZDoom: a folder with an exe and a launcher that logs, and screenshots, only on the run `on`.
-function fake(on, png = true, entered = true) {
+function fake(on, png = true, entered = true, size = PARITY_SIZE) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uzdoom-test-"));
   const exe = path.join(dir, "uzdoom.exe");
   fs.writeFileSync(exe, "");
@@ -36,7 +47,7 @@ function fake(on, png = true, entered = true) {
     const at = args[args.indexOf("-Dir") + 1];
     if (calls.length === on) {
       fs.writeFileSync(logFileIn(at), `${entered ? (/;map (\S+?);/.exec(opts.env.FUACTL_LAUNCH_CMDLINE) || [])[1] + " - Test\n" : ""}parity 1\n`);
-      if (png) fs.writeFileSync(path.join(at, "shot.png"), "");
+      if (png) fs.writeFileSync(path.join(at, "shot.png"), pngHeader(size.width, size.height));
     }
   };
   return { dir, exe, calls, run };
@@ -46,6 +57,10 @@ test("a run reads the log UZDoom wrote, tries again when it wrote none, and need
   const f = fake(2);
   assert.equal(runUzdoom({ exe: f.exe, map: "MAP01", chain: "quit", dir: f.dir, run: f.run }), "MAP01 - Test\nparity 1\n");
   assert.equal(f.calls.length, 2);
+  // [Doruk-Aksoy] UZDoom ignores -width and -height, so its ini gives it our window size: it shot 1520x825 against our 1024x640, and a light's reach summed over pixel columns read 22% more.
+  assert.equal(fs.readFileSync(path.join(f.dir, "try2", "uzdoom.ini"), "utf8"), uzdoomIni());
+  assert.equal(uzdoomIni(), "[GlobalSettings]\nwin_w=1024\nwin_h=640\nvid_fullscreen=false\n");
+  assert.match(uzdoomIni({ width: 800, height: 500 }), /win_w=800\nwin_h=500/);
   assert.match(f.calls[1], /-config "[^"]*try2[\\/]uzdoom\.ini"/);
   assert.equal(runUzdoom({ exe: f.exe, map: "MAP01", chain: "quit", dir: path.join(f.dir, "none"), run: () => {}, tries: 1 }), "");
   assert.throws(() => runUzdoom({ exe: path.join(f.dir, "missing.exe"), map: "MAP01", chain: "quit", dir: f.dir }), /no UZDoom at .*FUACTL_UZDOOM/);
@@ -126,6 +141,8 @@ test("our launch counts only on the API it asked for", () => {
 // [Doruk-Aksoy] Our r_lightmode defaults to 3 and UZDoom's gl_lightmode to 1, so a parity run pins each engine's own.
 test("a parity shot keeps its crosshair and weapon off, then pins the caller's cvars on each engine", async () => {
   const { uzdoomExtra, oursCvarList } = await import("../uzdoom/shots.mjs");
+  // [Doruk-Aksoy] Both engines are pinned to UZDoom's own light and fog modes unless a harness asks for others.
+  assert.deepEqual(MATCHED_LIGHTING, { ours: { r_lightmode: 8, r_fogmode: 2 }, uzdoom: { gl_lightmode: 1, gl_fogmode: 2 } });
   assert.deepEqual(uzdoomExtra(), ["+crosshair", 0, "+r_drawplayersprites", 0]);
   assert.deepEqual(uzdoomExtra({ gl_lightmode: 1 }), ["+crosshair", 0, "+r_drawplayersprites", 0, "+gl_lightmode", 1]);
   assert.equal(oursCvarList(), "crosshair=0,r_drawplayersprites=0,fua_render_in_background=1");
@@ -160,4 +177,14 @@ test("a frame's regions read their mean brightness, and readings agree within th
   assert.deepEqual(judgeReadings(same, { ...same, wall: 115, near: 0 }), ["wall 115 against UZDoom's 100", "near 0 against UZDoom's 100"]);
   assert.deepEqual(judgeReadings({ ...same, far: 4 }, { ...same, far: 0 }), []);
   assert.deepEqual(judgeReadings({ ...same, far: 9 }, { ...same, far: 16 }), ["far 16 against UZDoom's 9"]);
+});
+
+// [Doruk-Aksoy] UZDoom shot 1520x825 against our 1024x640 for every parity harness until the size was checked, so a picture of any other size fails.
+test("a parity picture of any size but PARITY_SIZE fails, saying whose and what size", () => {
+  assert.deepEqual(PARITY_SIZE, { width: 1024, height: 640 });
+  assert.equal(pictureSizeFault("a.png", "UZDoom's", PARITY_SIZE, () => ({ width: 1024, height: 640 })), null);
+  assert.equal(pictureSizeFault("a.png", "UZDoom's", PARITY_SIZE, () => ({ width: 1520, height: 825 })), "UZDoom's picture is 1520x825, not 1024x640 (a.png)");
+  assert.equal(pictureSizeFault("a.png", "our vulkan", PARITY_SIZE, () => null), "our vulkan picture a.png is no PNG");
+  const wide = fake(1, true, true, { width: 1520, height: 825 });
+  assert.throws(() => uzdoomScreenshot({ exe: wide.exe, map: "MAP01", dir: wide.dir, run: wide.run, tries: 1, blank: () => false }), /UZDoom's picture is 1520x825, not 1024x640/);
 });

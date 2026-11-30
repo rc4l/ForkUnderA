@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { FREEDOOM2 } from "./template.mjs";
-import { decodePNG, isBlankImage } from "./pngcore.mjs";
+import { decodePNG, isBlankImage, pngSize } from "./pngcore.mjs";
 import { launchRenderer, launchBackendApi } from "./capture.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -30,21 +30,41 @@ export const UZDOOM_BACKENDS = Object.freeze({ gl: 0, vulkan: 1 });
 // never active (i_pauseinbackground stops the game otherwise, and vid_activeinbackground stops the drawing), then the map and one command chain.
 // The chain is one string: UZDoom's `wait` only delays the rest of its own string, so "+wait 70 +quit" quits at once.
 // The map is loaded a tic in, by that string, since a leading +map is a startup warp, after which UZDoom's OpenGL draws black, and takes the whole string as the map's name.
-export function uzdoomCommandLine({ exe, iwad = FREEDOOM2, pk3, map, chain, dir, width = 1024, height = 640, backend = "vulkan", extra = [] }) {
+// [Doruk-Aksoy] No -width or -height, which UZDoom ignores: vid_setsize sets its client area to PARITY_SIZE (win_w/win_h in the ini are the whole window, frame included, which drew 1008x601).
+export function uzdoomCommandLine({ exe, iwad = FREEDOOM2, pk3, map, chain, dir, backend = "vulkan", extra = [] }) {
   if (!(backend in UZDOOM_BACKENDS)) throw new Error(`no UZDoom backend ${backend} (${Object.keys(UZDOOM_BACKENDS).join(", ")})`);
   const q = (s) => `"${s}"`;
   return [q(exe), "-iwad", q(iwad), ...(pk3 ? ["-file", q(pk3)] : []), "-config", q(path.join(dir, "uzdoom.ini")), "-nosound", "-nomusic",
-    "-width", width, "-height", height, "+vid_fullscreen", 0, "+vid_preferbackend", UZDOOM_BACKENDS[backend], "+queryiwad", 0, "+i_pauseinbackground", 0,
-    "+vid_activeinbackground", 1,
+    "+vid_fullscreen", 0, "+vid_preferbackend", UZDOOM_BACKENDS[backend], "+queryiwad", 0, "+i_pauseinbackground", 0,
+    "+vid_activeinbackground", 1, "+vid_setsize", PARITY_SIZE.width, PARITY_SIZE.height,
     "+screenshot_dir", q(dir), "+screenshot_type", "png", "+logfile", LOG_NAME, ...extra, `+wait 1;map ${map};${chain}`].join(" ");
 }
 
+// [Doruk-Aksoy] The picture size every parity shot is taken at on both engines; UZDoom shot 1520x825 against our 1024x640 before its ini gave it this.
+export const PARITY_SIZE = Object.freeze({ width: 1024, height: 640 });
+// [Doruk-Aksoy] The light and fog modes both engines are pinned to for a parity shot, UZDoom's own defaults (mode 8, radial fog), as the engines default differently.
+export const MATCHED_LIGHTING = Object.freeze({ ours: Object.freeze({ r_lightmode: 8, r_fogmode: 2 }), uzdoom: Object.freeze({ gl_lightmode: 1, gl_fogmode: 2 }) });
+// [Doruk-Aksoy] Why a parity picture is not PARITY_SIZE (`who` names whose), or null; two pictures of different sizes measure different things.
+export function pictureSizeFault(file, who, size = PARITY_SIZE, read = (f) => pngSize(fs.readFileSync(f).subarray(0, 32))) {
+  const got = read(file);
+  if (!got) return `${who} picture ${file} is no PNG`;
+  return got.width === size.width && got.height === size.height ? null : `${who} picture is ${got.width}x${got.height}, not ${size.width}x${size.height} (${file})`;
+}
+// [Doruk-Aksoy] UZDoom's ini, seeded before it starts: win_w and win_h start its window near PARITY_SIZE before vid_setsize sets the client area exactly.
+export function uzdoomIni({ width = PARITY_SIZE.width, height = PARITY_SIZE.height } = {}) {
+  return `[GlobalSettings]
+win_w=${width}
+win_h=${height}
+vid_fullscreen=false
+`;
+}
 // [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` with `chain`, in `dir`, and returns its log ("" when none), trying again when no log came, as UZDoom now and then stalls at start.
 export function runUzdoom({ exe = uzdoomExe(), pk3, map = "MAP01", chain, dir, backend = "vulkan", extra = [], tries = 2, timeoutMs = 60000, run = spawnSync }) {
   if (!fs.existsSync(exe)) throw new Error(`no UZDoom at ${exe}; build it or set FUACTL_UZDOOM`);
   for (let attempt = 0; attempt < tries; attempt++) {
     const at = tries > 1 ? path.join(dir, `try${attempt + 1}`) : dir;
     fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni());
     run("powershell", ["-NoProfile", "-File", path.join(HERE, "uzdoom-launch.ps1"), "-Exe", exe, "-Dir", at, "-TimeoutMs", String(timeoutMs)],
       { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, pk3, map, chain, dir: at, backend, extra }) } });
     const log = logFileIn(at);
@@ -71,13 +91,15 @@ export function uzdoomEntered(log, map) {
 }
 
 // [Doruk-Aksoy] UZDoom's screenshot of `map` with `pk3` loaded, `wait` tics in, without the crosshair or weapon; its path, or an error saying what UZDoom logged, that it never entered the map, or that the picture is blank.
-export function uzdoomScreenshot({ pk3, map, dir, wait = 70, extra = ["+crosshair", 0, "+r_drawplayersprites", 0], blank = (file) => isBlankImage(decodePNG(file)), ...rest }) {
+export function uzdoomScreenshot({ pk3, map, dir, wait = 70, extra = ["+crosshair", 0, "+r_drawplayersprites", 0], blank = (file) => isBlankImage(decodePNG(file)), sizeFault = pictureSizeFault, ...rest }) {
   const log = runUzdoom({ pk3, map, dir, chain: `wait ${wait};screenshot;wait 35;quit`, extra, ...rest });
   const png = newestPng(dir);
   const tail = log.split("\n").slice(-8).join("\n");
   if (!png) throw new Error(`UZDoom gave no screenshot of ${map} in ${dir}:\n${tail}`);
   if (!uzdoomEntered(log, map)) throw new Error(`UZDoom never entered ${map}, so ${png} is not of it:\n${tail}`);
   if (blank(png)) throw new Error(`UZDoom's ${rest.backend || "vulkan"} picture of ${map} is blank (${png})`);
+  const wrong = sizeFault(png, "UZDoom's");
+  if (wrong) throw new Error(wrong);
   return png;
 }
 
