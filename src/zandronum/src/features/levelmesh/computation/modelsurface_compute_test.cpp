@@ -7,10 +7,10 @@ using namespace zx::levelmesh;
 
 namespace {
 const float kIdentity[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
-// [Doruk-Aksoy] Two keyframes of one triangle, the second 10 units up the first's x.
+// [Doruk-Aksoy] Two keyframes of one triangle, the second 10 units up the first's x, each vertex's last word its packed normal.
 const float kVerts[] = {
-	0, 0, 0, 0.f, 0.f,   1, 0, 0, 1.f, 0.f,   0, 1, 0, 0.f, 1.f,
-	10, 0, 0, 0.5f, 0.5f,   11, 0, 0, 0.5f, 0.5f,   10, 1, 0, 0.5f, 0.5f,
+	0, 0, 0, 0.f, 0.f, 0,   1, 0, 0, 1.f, 0.f, 0,   0, 1, 0, 0.f, 1.f, 0,
+	10, 0, 0, 0.5f, 0.5f, 0,   11, 0, 0, 0.5f, 0.5f, 0,   10, 1, 0, 0.5f, 0.5f, 0,
 };
 }
 
@@ -55,7 +55,7 @@ TEST(ModelSurface, KeyframesLerp)
 TEST(ModelSurface, TheMatrixPlacesTheCorners)
 {
 	const float m[16] = { 0, 2, 0, 0,  -1, 0, 0, 0,  0, 0, 3, 0,  5, 6, 7, 1 };
-	const float v[] = { 1, 2, 3, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0, 0, 0 };
+	const float v[] = { 1, 2, 3, 0, 0, 0,  0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0 };
 	float out[15];
 	ASSERT_TRUE(ComputeModelSurfaceCorners(v, 3, nullptr, 0, { 0, 0, 0.f, 0, 3 }, m, out));
 	EXPECT_FLOAT_EQ(3.f, out[0]);

@@ -4,11 +4,13 @@
 #define ZX_MODELGEOMETRY_H
 
 #include "tarray.h"
+#include "features/models/computation/modelnormal_compute.h"
 
 struct FModelVertex
 {
 	float x, y, z;	// world position
 	float u, v;		// texture coordinates
+	unsigned packedNormal;   // [Doruk-Aksoy] UZDoom's 10:10:10 normal (ComputePackNormal), 0 for none
 
 	void Set(float xx, float yy, float zz, float uu, float vv)
 	{
@@ -17,11 +19,12 @@ struct FModelVertex
 		z = zz;
 		u = uu;
 		v = vv;
+		packedNormal = 0;
 	}
 
 	void SetNormal(float nx, float ny, float nz)
 	{
-		// GZDoom currently doesn't use normals. This function is so that the high level code can pretend it does.
+		packedNormal = zx::models::ComputePackNormal(nx, ny, nz);
 	}
 };
 
