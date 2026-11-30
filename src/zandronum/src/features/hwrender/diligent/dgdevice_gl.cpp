@@ -12,6 +12,7 @@
 #include "RefCntAutoPtr.hpp"
 #include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_ProbeOpenGL
 #include "features/hwrender/computation/glapi_compute.h"
+#include "features/levelmesh/modelmesh.h"   // [Doruk-Aksoy] SetGpuModelStorage
 
 #include <string>
 #include "c_cvars.h"
@@ -90,6 +91,8 @@ static bool CreateDevice(Diligent::IRenderDevice **device, Diligent::IDeviceCont
 	}
 	// [Doruk-Aksoy] No material array: GL has no descriptor indexing, so each material draws with a binding of its own, as on WebGPU.
 	limits = DescriptorLimits{ 0, 0, 0, 0, 0 };
+	// [Doruk-Aksoy] Model surfaces are blended and placed by the vertex shader as on Vulkan, from resident geometry held to the block size GL 4.3 promises.
+	zx::levelmesh::SetGpuModelStorage(kGLMinStorageBlockBytes);
 	return true;
 }
 

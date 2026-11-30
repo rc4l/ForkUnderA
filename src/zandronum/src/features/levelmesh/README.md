@@ -75,7 +75,8 @@ them would have given. A model's surfaces resolved elsewhere (`computation/model
 by `EmitModelSurface`, or placed by their caller with `ModelSurfacePiece` and counted by `ModelPlaced`. One the
 backend draws from resident geometry (`GpuModelWanted`, `computation/modelgpu_compute`) carries its span instead
 of corners (`MeshPiece::gpuGeometry`) and none of the stream's vertices (`EmitGpuModelSurface`, `DynAppendGpuModel`,
-`DynPlaceGpuModel`). Decals on a 3D
+`DynPlaceGpuModel`); its vertices are six words, the last the packed normal the vertex shader blends and turns with
+the pose (`ComputeModelCornerNormal`). Decals on a 3D
 floor's face, on a mirror's sheen and on a mid texture GL draws through a sky (`GLWF_SKYHACK`) are not built
 yet. Scenario `walldecal`.
 
@@ -97,7 +98,13 @@ is counted in `levelmesh/dyn_dropped`, and `dumprenderer` prints it as `dyn_vert
   stacked-view targets, all made at level start so no view waits on a slot or a target mid-game.
 - `pointlight.h`/`.cpp`: the dynamic light on a point or an actor as GL's `gl_SetDynSpriteLight` sums it
   (`PointLight`, `ActorLight`, `PointDynamicLight`), from the render copy's lights, for sprites, particles, the
-  weapon and decals.
+  weapon and decals; and a model lit per pixel (`ModelPixelLight`), as `spritebuild.cpp` and `pspritebuild.cpp` mark one.
+- `computation/modellight_compute`: per-pixel model lights as UZDoom's `PutSprite` and `hw_GetDynModelLight` choose
+  them (`ComputeModelPerPixelLight`; `fua_mesh_modellights 0` gives every model its actor's single CPU light again):
+  a model up to 16 wide takes its subsector's lights through that light link, a wider one every light that reaches
+  it (`ComputeModelLightLink`), and each light by `ShouldLightActor` (`ComputeModelTakesLight`), attenuated by the
+  angle it arrives at. Only a surface drawn from resident geometry has normals, so a CPU-path surface keeps the CPU
+  light (`ComputeActorLightWords`). Scenario `modellights`, against UZDoom (`--uzdoom`).
 - `features/sidebyside/glchecks.cpp`: what GL reports to its observer (`gl/scene/gl_observer.h`), for the
   checks against GL only, read off GL's types there and handed over through the same calls the walks use.
   That is GL's scenes (`EnterScene`/`LeaveScene`), walks (`BeginSkyWalk`, `NoteWalkedSubsector`/`NoteWalkedSide`,

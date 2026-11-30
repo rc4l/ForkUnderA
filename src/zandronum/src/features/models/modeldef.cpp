@@ -577,6 +577,11 @@ void gl_InitModels()
 					{
 						smf.flags |= MDL_FORCECULLBACKFACES;
 					}
+					// [Doruk-Aksoy] uzdoom@62afe5f0 models.cpp: NOPERPIXELLIGHTING keeps a model on its actor's single light, as voxel-converted models want.
+					else if (sc.Compare("noperpixellighting"))
+					{
+						smf.flags |= MDL_NOPERPIXELLIGHTING;
+					}
 					else if (sc.Compare("skin"))
 					{
 						sc.MustGetNumber();
