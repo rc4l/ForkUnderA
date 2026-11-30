@@ -805,22 +805,15 @@ void R_ClearPastViewerId (unsigned int id)
 EXTERN_CVAR(Float, chase_height)
 
 // [rc4l] uzdoom@e29b8b209 -- takes an offset as well, for QF_WAVE
-static fixed_t QuakePower(fixed_t factor, fixed_t intensity, fixed_t offset)
-{ 
-	fixed_t randumb;
-
-	if (intensity == 0)
-	{
-		randumb = 0;
-	}
-	else
-	{
-		// [rc4l] strong fixed_t: the RNG takes a raw int modulus and returns raw bits, where
-		// upstream's plain int did both implicitly.
-		randumb = fixed_t::FromRaw(rr_torchflicker(intensity.Raw() * 2)) - intensity;
-	}
-	return FixedMul(factor, randumb + offset);
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's, in map units or degrees: a random spread of twice the intensity about the offset.
+static double QuakePower(double factor, double intensity, double offset)
+{
+	const double randumb = (intensity == 0) ? 0.0 : rr_torchflicker.GenRand_Real2() * (intensity * 2) - intensity;
+	return factor * (offset + randumb);
 }
+
+// [Doruk-Aksoy] The roll in degrees the last view's quakes turned it by (features/quake), which features/viewsetup adds to the camera's.
+float viewquakeroll;
 
 // [rc4l] features/gamecopy: GL names the actor it views from, whose record a view asked for before this level's first fill takes then.
 void R_SetupFrame (AActor *actor)
@@ -1002,46 +995,50 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 
 	// [AK] Don't apply earthquake effects to free-roaming spectators.
+	viewquakeroll = 0;
 	if (!paused && ((camPlayer == nullptr) || (camPlayer->bSpectating == false)))
 	{
 		// [rc4l] uzdoom@e29b8b209's per-axis quakes with QF_WAVE, found between tics and summed at the frame's point through the tic, under our [AK] spectator guard.
-		FQuakeJiggers jiggers = { 0, };
+		// [Doruk-Aksoy] Summed in features/quake as uzdoom@62afe5f0a9 does, with its falloff and roll; the offsets still move the eye as before.
+		FQuakeJiggers jiggers = {};
 
 		if (source != NULL && DEarthquake::StaticQuakeIntensities(source->quakes, jiggers) > 0)
 		{
-			fixed_t quakefactor = FLOAT2FIXED(r_quakeintensity);
+			const double quakefactor = r_quakeintensity;
+			if (jiggers.rollIntensity != 0 || jiggers.rollWave != 0)
+				viewquakeroll = (float)QuakePower(quakefactor, jiggers.rollIntensity, jiggers.rollWave);
 
-			if ((jiggers.RelIntensityX | jiggers.RelOffsetX) != 0)
+			if (jiggers.relIntensity[0] != 0 || jiggers.relOffset[0] != 0)
 			{
 				int ang = (cam->angle) >> ANGLETOFINESHIFT;
-				fixed_t power = QuakePower(quakefactor, jiggers.RelIntensityX, jiggers.RelOffsetX);
+				fixed_t power = FLOAT2FIXED(QuakePower(quakefactor, jiggers.relIntensity[0], jiggers.relOffset[0]));
 				viewx += FixedMul(finecosine[ang], power);
 				viewy += FixedMul(finesine[ang], power);
 			}
-			if ((jiggers.RelIntensityY | jiggers.RelOffsetY) != 0)
+			if (jiggers.relIntensity[1] != 0 || jiggers.relOffset[1] != 0)
 			{
 				int ang = (cam->angle + ANG90) >> ANGLETOFINESHIFT;
-				fixed_t power = QuakePower(quakefactor, jiggers.RelIntensityY, jiggers.RelOffsetY);
+				fixed_t power = FLOAT2FIXED(QuakePower(quakefactor, jiggers.relIntensity[1], jiggers.relOffset[1]));
 				viewx += FixedMul(finecosine[ang], power);
 				viewy += FixedMul(finesine[ang], power);
 			}
 			// FIXME: Relative Z is not relative
 			// [MC]On it! Will be introducing pitch after QF_WAVE.
-			if ((jiggers.RelIntensityZ | jiggers.RelOffsetZ) != 0)
+			if (jiggers.relIntensity[2] != 0 || jiggers.relOffset[2] != 0)
 			{
-				viewz += QuakePower(quakefactor, jiggers.RelIntensityZ, jiggers.RelOffsetZ);
+				viewz += FLOAT2FIXED(QuakePower(quakefactor, jiggers.relIntensity[2], jiggers.relOffset[2]));
 			}
-			if ((jiggers.IntensityX | jiggers.OffsetX) != 0)
+			if (jiggers.intensity[0] != 0 || jiggers.offset[0] != 0)
 			{
-				viewx += QuakePower(quakefactor, jiggers.IntensityX, jiggers.OffsetX);
+				viewx += FLOAT2FIXED(QuakePower(quakefactor, jiggers.intensity[0], jiggers.offset[0]));
 			}
-			if ((jiggers.IntensityY | jiggers.OffsetY) != 0)
+			if (jiggers.intensity[1] != 0 || jiggers.offset[1] != 0)
 			{
-				viewy += QuakePower(quakefactor, jiggers.IntensityY, jiggers.OffsetY);
+				viewy += FLOAT2FIXED(QuakePower(quakefactor, jiggers.intensity[1], jiggers.offset[1]));
 			}
-			if ((jiggers.IntensityZ | jiggers.OffsetZ) != 0)
+			if (jiggers.intensity[2] != 0 || jiggers.offset[2] != 0)
 			{
-				viewz += QuakePower(quakefactor, jiggers.IntensityZ, jiggers.OffsetZ);
+				viewz += FLOAT2FIXED(QuakePower(quakefactor, jiggers.intensity[2], jiggers.offset[2]));
 			}
 		}
 	}

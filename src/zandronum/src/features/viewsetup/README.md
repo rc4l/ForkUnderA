@@ -19,7 +19,7 @@ out for itself, and the walks read them back from `GLRenderer`; now both read `C
 `spriteview.h`/`.cpp` is the view state sprite derivation asks without naming a renderer
 (`SpriteViewProvider`, `SpriteView()`), moved from `features/hwrender`: GL's sprites ask GL's own view
 (`gl_SpriteView`), and `InstallSpriteView` installs one answered from this view, for a frame GL does not draw. `ViewCameraFromEngine` fills
-the backend's camera from the engine's view, `CameraChanged` says the player's camera switched (so the frame
+the backend's camera from the engine's view, the roll included, which the backend's view turns by as GL's does, `CameraChanged` says the player's camera switched (so the frame
 starts uninterpolated) and `ForgetCamera` forgets it on a new frame buffer or a game restart.
 `SpritesTakeDynamicLight` says whether sprites, the weapon and decals take dynamic light this frame.
 

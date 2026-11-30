@@ -676,3 +676,6 @@ xx(FViewBob)
 // [Doruk-Aksoy] features/acs-parity: UZDoom's UDMF sector terrain keys, appended for the same reason.
 xx(floorterrain)
 xx(ceilingterrain)
+
+// [Doruk-Aksoy] features/quake: UZDoom's damage type for a quake's hits, appended for the same reason.
+xx(Quake)

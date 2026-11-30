@@ -228,7 +228,7 @@ static const std::string kDynamicVS = std::string(
 	"        vec3 slide = vec3(fuaWordF(base + 32u), fuaWordF(base + 33u), fuaWordF(base + 34u)) * (1.0 - uOptions.z);\n"
 	"        pos.xz = c + uShadeFog.zw * dot(pos.xz - c, perpTic);\n"
 	"        pos -= slide;\n"
-	// [Doruk-Aksoy] An XY billboard turned about its middle by -pitch round the view's perpendicular, as ComputeSpriteCorners turns it (Rodrigues, the same matrix).
+	// [Doruk-Aksoy] An XY billboard turned about its middle by -pitch round the view's perpendicular, as ComputeSpriteCorners turns it (Rodrigues, the same matrix), its height stretched by uFixedRange.w for the turn and back after.
 	"        if ((motionFlags & 2u) != 0u) {\n"
 	"            vec3 mid = vec3(0.0);\n"
 	"            for (uint k = 0u; k < 4u; k++) mid += vec3(fuaWordF(base + k * 4u), fuaWordF(base + k * 4u + 1u), fuaWordF(base + k * 4u + 2u));\n"
@@ -238,7 +238,10 @@ static const std::string kDynamicVS = std::string(
 	"            vec3 axis = vec3(uShadeFog.z, 0.0, uShadeFog.w);\n"
 	"            float ang = radians(-uOptions.w), cs = cos(ang), sn = sin(ang);\n"
 	"            vec3 v = pos - mid;\n"
-	"            pos = mid + v * cs + cross(axis, v) * sn + axis * dot(axis, v) * (1.0 - cs);\n"
+	"            v.y *= uFixedRange.w;\n"
+	"            vec3 tv = v * cs + cross(axis, v) * sn + axis * dot(axis, v) * (1.0 - cs);\n"
+	"            tv.y /= uFixedRange.w;\n"
+	"            pos = mid + tv;\n"
 	"        }\n"
 	"    }\n"
 	"    vec2 uv = vec2(fuaWordF(base + ((sel & 1u) != 0u ? 7u : 3u)), fuaWordF(base + ((sel & 2u) != 0u ? 15u : 11u)));\n"

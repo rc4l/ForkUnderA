@@ -1368,8 +1368,11 @@ void P_DoDeferedScripts (void);
 // [RH] p_quake.c
 //
 // [rc4l] uzdoom@7050d0322
-bool P_StartQuakeXYZ(AActor *activator, int tid, int intensityX, int intensityY, int intensityZ, int duration, int damrad, int tremrad, FSoundID quakesfx, int flags, double waveSpeedX = 0, double waveSpeedY = 0, double waveSpeedZ = 0);
-bool P_StartQuake (AActor *activator, int tid, int intensity, int duration, int damrad, int tremrad, FSoundID quakesfx);
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's arguments past the wave speeds, at its defaults (features/quake).
+bool P_StartQuakeXYZ(AActor *activator, int tid, double intensityX, double intensityY, double intensityZ, int duration, double damrad, double tremrad, FSoundID quakesfx, int flags,
+	double waveSpeedX = 0, double waveSpeedY = 0, double waveSpeedZ = 0, double falloff = 0, int highpoint = 0, double rollIntensity = 0, double rollWave = 0,
+	double damageMultiplier = 1.0, double thrustMultiplier = 0.5, int damage = 0);
+bool P_StartQuake (AActor *activator, int tid, double intensity, int duration, double damrad, double tremrad, FSoundID quakesfx);
 
 // [BC] Prototypes dealing with network IDs for movers.
 DDoor		*P_GetDoorByID( LONG lID );
