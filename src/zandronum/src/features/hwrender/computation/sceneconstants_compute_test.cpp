@@ -61,7 +61,7 @@ TEST(SceneConstants, EveryFieldLandsWhereTheShaderReadsIt)
 	EXPECT_FLOAT_EQ(2.5f, out[36]);
 	EXPECT_EQ(2.f, out[37]); EXPECT_EQ(3.f, out[38]); EXPECT_EQ(0.499f, out[39]);
 	EXPECT_EQ(1.f, out[40]); EXPECT_EQ(0.5f, out[41]); EXPECT_EQ(0.25f, out[42]); EXPECT_EQ(1.f, out[43]);
-	EXPECT_EQ(-1.f, out[44]); EXPECT_EQ(-0.5f, out[45]); EXPECT_EQ(0.125f, out[46]); EXPECT_EQ(0.f, out[47]);
+	EXPECT_EQ(-1.f, out[44]); EXPECT_EQ(-0.5f, out[45]); EXPECT_EQ(0.125f, out[46]); EXPECT_EQ(1.f, out[47]);
 	EXPECT_EQ(1.f, out[48]); EXPECT_EQ(35.f, out[49]); EXPECT_EQ(0.f, out[50]); EXPECT_EQ(0.f, out[51]);
 	EXPECT_EQ(8.f, out[52]); EXPECT_EQ(12.f, out[53]); EXPECT_EQ(2.f, out[54]); EXPECT_EQ(70.f, out[55]);
 	EXPECT_EQ(3.f, out[56]); EXPECT_EQ(30.f, out[57]); EXPECT_EQ(45.f, out[58]); EXPECT_EQ(16.f, out[59]);

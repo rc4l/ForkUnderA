@@ -44,6 +44,11 @@ bool ComputeDynamicUserPrewarm(int pipeline)
 	return pipeline == kWpMaskedNoCull || pipeline == kWpTransNoCull || pipeline == kWpAddNoCull;
 }
 
+bool ComputeUser2DPrewarm(int mode, int slot, bool scene16)
+{
+	return (mode == 0 || mode == 1) && (slot == 0 || (slot == 1 && scene16));
+}
+
 int ComputeBatchPipeline(int blendMode)
 {
 	if (blendMode == 0) return kWpMasked;

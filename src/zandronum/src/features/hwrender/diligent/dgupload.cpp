@@ -11,6 +11,7 @@
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLitRecord
 #include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] ComputeChangedRuns
 #include "features/levelmesh/captureshading.h"   // [rc4l] SectorLightEntryOf
+#include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeActorLightWords
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] DrainTakenSectors, the sectors whose light table entries are read again
 #include "features/hwrender/diligent/dgscene_internal.h"
 #include "features/decals/decals.h"   // [rc4l] SurfaceRefusesMarks, the G-buffer's no-marks bit
@@ -173,7 +174,11 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	pd.warpSpeed = shaderSpeed;
 	pd.floodUx = p.floodUV[0]; pd.floodUy = p.floodUV[1]; pd.floodU0 = p.floodUV[2]; pd.floodZ = p.floodZ;
 	pd.floodVx = p.floodUV[3]; pd.floodVy = p.floodUV[4]; pd.floodV0 = p.floodUV[5]; pd.flood = p.flood ? 1.f : 0.f;
-	pd.actorR = p.dynR; pd.actorG = p.dynG; pd.actorB = p.dynB; pd.cpuLight = p.cpuLight ? 1.f : 0.f;
+	// [Doruk-Aksoy] A per-pixel model's surface drawn from resident geometry carries its actor and light link for the shader's own loop instead (ComputeActorLightWords).
+	const float cpuDyn[3] = { p.dynR, p.dynG, p.dynB };
+	float actorLight[4];
+	zx::levelmesh::ComputeActorLightWords(p.perPixelLight, p.gpuGeometry != NULL, p.lightActor, p.lightLink, cpuDyn, p.cpuLight, actorLight);
+	pd.actorR = actorLight[0]; pd.actorG = actorLight[1]; pd.actorB = actorLight[2]; pd.cpuLight = actorLight[3];
 	pd.stackId = inMesh ? (float)(zx::levelmesh::PieceStackId(p) + 1) : 0.f;
 	pd.animates = slots.animates ? 1.f : 0.f;
 	pd.plain = p.plain ? 1.f : 0.f;

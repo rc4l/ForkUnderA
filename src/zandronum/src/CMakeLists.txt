@@ -644,7 +644,8 @@ if( NOT NO_REPLAY )
 		message( STATUS "FUA replay: FFmpeg found (${FFMPEG_INCLUDE_DIRS}) -- video capture enabled" )
 		add_definitions( -DZX_ENABLE_REPLAY )
 		include_directories( ${FFMPEG_INCLUDE_DIRS} )
-		link_directories( ${FFMPEG_LIBRARY_DIRS} )
+		fua_debug_twins( FFMPEG_LINK_DIRS ${FFMPEG_LIBRARY_DIRS} )
+		link_directories( ${FFMPEG_LINK_DIRS} )
 		set( ZDOOM_LIBS ${ZDOOM_LIBS} ${FFMPEG_LIBRARIES} )
 	else()
 		message( STATUS "FUA replay: FFmpeg not found -- instant replay builds as a no-capture stub" )
@@ -1973,7 +1974,9 @@ if(${CMAKE_SYSTEM_NAME} STREQUAL "SunOS")
 endif(${CMAKE_SYSTEM_NAME} STREQUAL "SunOS")
 
 # [BB] Added GeoIP, huffman & sqlite
-target_link_libraries( zdoom ${ZDOOM_LIBS} gdtoa dumb lzma GeoIP sqlite3 )
+# [Doruk-Aksoy] A Debug build links the Debug copies of vcpkg's libraries, as the Release ones need the Release runtime.
+fua_debug_twins( ZDOOM_LINK_LIBS ${ZDOOM_LIBS} )
+target_link_libraries( zdoom ${ZDOOM_LINK_LIBS} gdtoa dumb lzma GeoIP sqlite3 )
 
 # [rc4l] A browser reports its crashes from the page (features/web/webcrash.cpp, web/crashreport.js) to the same tracker, whose DSN only an official build hands it.
 if( EMSCRIPTEN )

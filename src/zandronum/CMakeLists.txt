@@ -123,6 +123,8 @@ endfunction( add_pk3 )
 
 # [rc4l] make_release_only, shared with tools/web/hosttools.
 include( "${CMAKE_CURRENT_SOURCE_DIR}/ReleaseOnly.cmake" )
+# [Doruk-Aksoy] fua_debug_twins, which hands a Debug build the Debug copies of vcpkg's libraries.
+include( "${CMAKE_CURRENT_SOURCE_DIR}/FuaDebugTwins.cmake" )
 
 IF( NOT CMAKE_BUILD_TYPE )
 	SET( CMAKE_BUILD_TYPE Debug CACHE STRING
@@ -207,6 +209,8 @@ if( FUA_DILIGENT )
 	set( DILIGENT_NO_DIRECT3D12    ON  CACHE BOOL "" FORCE )
 	if( FUA_OPENGL )
 		set( DILIGENT_NO_OPENGL OFF CACHE BOOL "" FORCE )
+		# [Doruk-Aksoy] dgglsl.cpp's spirv-cross-glsl, forced since DiligentCore caches its own choice and a build folder configured without OpenGL keeps it off.
+		set( SPIRV_CROSS_ENABLE_GLSL ON CACHE BOOL "" FORCE )
 		# [Doruk-Aksoy] Diligent's GL device links the engine's own GLEW through a GLEW::glew target, where its bundled copy would define every GLEW symbol a second time.
 		find_path( GLEW_INCLUDE_DIR GL/glew.h PATHS "/usr/include" "/usr/local/include" "/opt/homebrew/include" )
 		find_library( GLEW_LIBRARY NAMES GLEW glew32 PATHS "/usr/lib" "/usr/local/lib" "/opt/homebrew/lib" )
@@ -223,6 +227,10 @@ if( FUA_DILIGENT )
 		if( NOT FUA_GLEW_BUNDLED AND NOT TARGET GLEW::glew )
 			add_library( GLEW::glew UNKNOWN IMPORTED )
 			set_target_properties( GLEW::glew PROPERTIES IMPORTED_LOCATION "${GLEW_LIBRARY}" INTERFACE_INCLUDE_DIRECTORIES "${GLEW_INCLUDE_DIR}" )
+			fua_debug_twin_path( FUA_GLEW_DEBUG "${GLEW_LIBRARY}" )
+			if( FUA_GLEW_DEBUG )
+				set_target_properties( GLEW::glew PROPERTIES IMPORTED_LOCATION_DEBUG "${FUA_GLEW_DEBUG}" )
+			endif()
 		endif()
 	else()
 		set( DILIGENT_NO_OPENGL ON CACHE BOOL "" FORCE )

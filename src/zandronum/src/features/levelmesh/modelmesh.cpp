@@ -19,11 +19,13 @@
 CVAR(Bool, fua_mesh_models, true, CVAR_ARCHIVE)
 // [Doruk-Aksoy] Off: every model surface is blended and placed on the CPU again, to compare against the GPU's.
 CVAR(Bool, fua_mesh_gpumodels, true, CVAR_FUA_DEV_MODE)
+// [Doruk-Aksoy] Off: every model takes its actor's single light from the CPU again, as Zandronum 3.3 lights it, for an A/B against per-pixel lights.
+CVAR(Bool, fua_mesh_modellights, true, CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace levelmesh {
 
-// [Doruk-Aksoy] ComputeModelSurfaceCorners reads and writes both as five floats a vertex.
-static_assert(sizeof(FModelVertex) == 5 * sizeof(float) && sizeof(MeshVertex) == 5 * sizeof(float), "five floats a vertex");
+// [Doruk-Aksoy] ComputeModelSurfaceCorners reads kModelVertexWords words a model vertex and writes five floats a mesh vertex.
+static_assert(sizeof(FModelVertex) == kModelVertexWords * sizeof(float) && sizeof(MeshVertex) == 5 * sizeof(float), "a model vertex's words and a mesh vertex's five floats");
 
 // [rc4l] Who hears the captured pieces (SetModelPieceListener).
 static ModelPieceListener g_pieceListener = NULL;
@@ -34,6 +36,8 @@ void SetModelPieceListener(ModelPieceListener listener) { g_pieceListener = list
 static unsigned long long g_gpuModelStorage = 0;
 void SetGpuModelStorage(unsigned long long maxStorageBytes) { g_gpuModelStorage = maxStorageBytes; }
 unsigned long long GpuModelStorage() { return g_gpuModelStorage; }
+
+bool ModelLightsPerPixel() { return fua_mesh_modellights; }
 
 bool GpuModelWanted(const FModelGeometry *geometry, ModelCaptureKind kind, bool flatSurface)
 {
@@ -97,11 +101,8 @@ void ModelPieceLook(int lightLevel, int fogLevel, int extraLight, const FColorma
 	// DONTLIGHTSELF. A shader loop over the level's lights knows neither.
 	if (!fullbright) { mp.dynR = dyn[0]; mp.dynG = dyn[1]; mp.dynB = dyn[2]; }
 	mp.cpuLight = true;   // [rc4l] its dynamic light is the CPU's, as a sprite's is
-	// [rc4l] No normal, and this one is a real limitation rather than a shortcut for its own sake.
-	// FModelVertex::SetNormal is a no-op in this tree -- the loaders read normals and throw them
-	// away, because GL's model shader never wanted them -- so there is nothing to capture. Zero
-	// means "no side" and the backend skips its dynamic-light facing test, which is the same
-	// treatment a billboard gets. A model lit from behind is therefore lit all over.
+	// [rc4l] No plane normal, so the backend skips its surface facing test, as for a billboard.
+	// [Doruk-Aksoy] A per-pixel model's normals come per vertex from its resident geometry instead (ModelPixelLight, the dynamic vertex shader's fuaModelNormal).
 	mp.normX = mp.normY = mp.normZ = 0.f;
 	mp.blendMode = blendMode;
 	// The actor's own position, so the back-to-front sort puts a translucent model where the actor

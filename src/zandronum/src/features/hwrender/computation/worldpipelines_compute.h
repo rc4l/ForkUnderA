@@ -48,6 +48,9 @@ bool ComputeWorldPipelineTakesUserShader(int pipeline);
 // [Doruk-Aksoy] Whether a level's set-up makes every GLDEFS shader's twin of `pipeline` ahead, for the sprites, models and weapons it may spawn: the dynamic masked, translucent and additive ones, which all but decals, subtract styles and HUD models take.
 bool ComputeDynamicUserPrewarm(int pipeline);
 
+// [Doruk-Aksoy] The 2D layer's counterpart: every GLDEFS shader's alpha-blended and additive 2D twins (modes 0 and 1, the blends a HudMessage draws with) are made ahead, in the frame's format (slot 0) and, under the 16-bit scene, the scene's (slot 1).
+bool ComputeUser2DPrewarm(int mode, int slot, bool scene16);
+
 // [rc4l] A level batch's pipeline from its blend mode (MeshPiece::blendMode): 0 masked, 2 additive, anything else translucent.
 int ComputeBatchPipeline(int blendMode);
 

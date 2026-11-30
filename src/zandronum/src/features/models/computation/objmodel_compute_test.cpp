@@ -4,6 +4,7 @@
 #include "features/models/computation/objmodel_compute.h"
 
 #include <cstring>
+#include <string>
 #include <gtest/gtest.h>
 
 using namespace zx::models;
@@ -244,4 +245,57 @@ TEST(ObjTriangles, NoSurfacesNoTriangles)
 	EXPECT_TRUE(t.empty());
 	EXPECT_TRUE(first.empty());
 	EXPECT_TRUE(count.empty());
+}
+
+// [Doruk-Aksoy] `vn` lines are read, each corner names its normal by any index form, `s` sets the group of the faces after it, and a normal past the file's is none.
+TEST(ObjParse, NormalsAndSmoothingGroups)
+{
+	const Parsed p = Parse("v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nvn 1 0 0\n"
+		"f 1//1 2//-1 3\ns 2\nf 1/0/2 2 3\ns off\nf 1//9 2 3\ns x\nvn 1\n");
+	ASSERT_TRUE(p.ok);
+	EXPECT_EQ(9u, p.data.normals.size());
+	EXPECT_EQ(2, p.problems.badLines);
+	ASSERT_EQ(9u, p.data.corners.size());
+	EXPECT_EQ(0, p.data.corners[0].normal);
+	EXPECT_EQ(1, p.data.corners[1].normal);
+	EXPECT_EQ(-1, p.data.corners[2].normal);
+	EXPECT_EQ(1, p.data.corners[3].normal);
+	EXPECT_EQ(-1, p.data.corners[6].normal);
+	EXPECT_EQ((std::vector<unsigned>{ 0, 2, 0 }), p.data.faceSmooth);
+	EXPECT_FALSE(Parse("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1//x 2 3\n").ok);
+}
+
+// [Doruk-Aksoy] A corner's own normal is taken with z negated; without one, group 0 takes the triangle's unnormalized cross product.
+TEST(ObjTriangles, NormalsFromTheFileOrTheTriangle)
+{
+	const Parsed p = Parse("v 0 0 0\nv 2 0 0\nv 0 3 0\nvn 0 0 1\nf 1//1 2 3\n");
+	std::vector<unsigned> first, count;
+	const std::vector<ObjDrawVertex> t = Triangles(p.data, first, count);
+	ASSERT_EQ(3u, t.size());
+	EXPECT_FLOAT_EQ(-1.f, t[2].nz);
+	EXPECT_FLOAT_EQ(0.f, t[0].nx);
+	EXPECT_FLOAT_EQ(0.f, t[0].ny);
+	EXPECT_FLOAT_EQ(-6.f, t[0].nz);
+	EXPECT_FLOAT_EQ(-6.f, t[1].nz);
+}
+
+// [Doruk-Aksoy] In a smoothing group a corner takes the plain average of the cross products of every triangle sharing its position there; `s off` keeps each triangle's own.
+TEST(ObjTriangles, SmoothingGroupsAverageSharedPositions)
+{
+	const char *const shape = "v 0 0 0\nv 2 0 0\nv 0 3 0\nv 0 0 5\n";
+	std::vector<unsigned> first, count;
+	const Parsed smooth = Parse((std::string(shape) + "s 1\nf 1 2 3\nf 1 4 2\n").c_str());
+	const std::vector<ObjDrawVertex> t = Triangles(smooth.data, first, count);
+	ASSERT_EQ(6u, t.size());
+	EXPECT_FLOAT_EQ(0.f, t[0].ny);
+	EXPECT_FLOAT_EQ(-6.f, t[0].nz);
+	EXPECT_FLOAT_EQ(5.f, t[1].ny);
+	EXPECT_FLOAT_EQ(-3.f, t[1].nz);
+	EXPECT_FLOAT_EQ(5.f, t[2].ny);
+	EXPECT_FLOAT_EQ(-3.f, t[2].nz);
+	const Parsed flat = Parse((std::string(shape) + "s off\nf 1 2 3\nf 1 4 2\n").c_str());
+	const std::vector<ObjDrawVertex> f = Triangles(flat.data, first, count);
+	ASSERT_EQ(6u, f.size());
+	EXPECT_FLOAT_EQ(-6.f, f[2].nz);
+	EXPECT_FLOAT_EQ(10.f, f[5].ny);
 }

@@ -35,7 +35,7 @@ export function buildRollPk3() {
 }
 
 // [Doruk-Aksoy] The rows a sprite over columns x0..x1 covers between the top eighth (our PAUSE banner) and the status bar, its top and bottom.
-function rows(img, [x0, x1]) {
+export function rows(img, [x0, x1]) {
   let top = Infinity, bottom = -Infinity;
   for (let y = Math.floor(img.h * 0.125); y < img.h * 0.8; y++) for (let x = x0; x < x1; x++) if (colourOf(px(img, x, y)) !== null) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
   return { top, bottom, mid: (top + bottom) / 2, h: bottom - top + 1 };

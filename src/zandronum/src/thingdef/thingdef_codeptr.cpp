@@ -3773,19 +3773,28 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetHitSize)
 // [rc4l] uzdoom@7050d0322, settled by uzdoom@2827c13d0
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_QuakeEx)
 {
-	ACTION_PARAM_START(11);	// [rc4l] uzdoom@dca5f0e90..e29b8b209 -- QF_WAVE wave speeds
-	ACTION_PARAM_INT(intensityX, 0);
-	ACTION_PARAM_INT(intensityY, 1);
-	ACTION_PARAM_INT(intensityZ, 2);
+	ACTION_PARAM_START(18);	// [rc4l] uzdoom@dca5f0e90..e29b8b209 -- QF_WAVE wave speeds
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9's double intensities and radii, and the falloff, high point, roll, multipliers and damage (features/quake).
+	ACTION_PARAM_DOUBLE(intensityX, 0);
+	ACTION_PARAM_DOUBLE(intensityY, 1);
+	ACTION_PARAM_DOUBLE(intensityZ, 2);
 	ACTION_PARAM_INT(duration, 3);
-	ACTION_PARAM_INT(damrad, 4);
-	ACTION_PARAM_INT(tremrad, 5);
+	ACTION_PARAM_DOUBLE(damrad, 4);
+	ACTION_PARAM_DOUBLE(tremrad, 5);
 	ACTION_PARAM_SOUND(sound, 6);
 	ACTION_PARAM_INT(flags, 7);
 	ACTION_PARAM_DOUBLE(mulWaveX, 8);
 	ACTION_PARAM_DOUBLE(mulWaveY, 9);
 	ACTION_PARAM_DOUBLE(mulWaveZ, 10);
-	P_StartQuakeXYZ(self, 0, intensityX, intensityY, intensityZ, duration, damrad, tremrad, sound, flags, mulWaveX, mulWaveY, mulWaveZ);
+	ACTION_PARAM_DOUBLE(falloff, 11);
+	ACTION_PARAM_INT(highpoint, 12);
+	ACTION_PARAM_DOUBLE(rollIntensity, 13);
+	ACTION_PARAM_DOUBLE(rollWave, 14);
+	ACTION_PARAM_DOUBLE(damageMultiplier, 15);
+	ACTION_PARAM_DOUBLE(thrustMultiplier, 16);
+	ACTION_PARAM_INT(damage, 17);
+	P_StartQuakeXYZ(self, 0, intensityX, intensityY, intensityZ, duration, damrad, tremrad, sound, flags, mulWaveX, mulWaveY, mulWaveZ,
+		falloff, highpoint, rollIntensity, rollWave, damageMultiplier, thrustMultiplier, damage);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetFloatBobPhase)
@@ -6567,10 +6576,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Turn)
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Quake)
 {
 	ACTION_PARAM_START(5);
-	ACTION_PARAM_INT(intensity, 0);
+	// [Doruk-Aksoy] UZDoom's double intensity and radii (features/quake).
+	ACTION_PARAM_DOUBLE(intensity, 0);
 	ACTION_PARAM_INT(duration, 1);
-	ACTION_PARAM_INT(damrad, 2);
-	ACTION_PARAM_INT(tremrad, 3);
+	ACTION_PARAM_DOUBLE(damrad, 2);
+	ACTION_PARAM_DOUBLE(tremrad, 3);
 	ACTION_PARAM_SOUND(sound, 4);
 	P_StartQuake(self, 0, intensity, duration, damrad, tremrad, sound);
 }

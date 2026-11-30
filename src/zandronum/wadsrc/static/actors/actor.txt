@@ -382,7 +382,7 @@ ACTOR Actor native //: Thinker
 	action native A_SetPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetFloatBobPhase(int bob);
-	action native A_QuakeEx(int intensityX, int intensityY, int intensityZ, int duration, int damrad, int tremrad, sound sfx = "world/quake", int flags = 0, float mulWaveX = 1, float mulWaveY = 1, float mulWaveZ = 1);
+	action native A_QuakeEx(float intensityX, float intensityY, float intensityZ, int duration, float damrad, float tremrad, sound sfx = "world/quake", int flags = 0, float mulWaveX = 1, float mulWaveY = 1, float mulWaveZ = 1, float falloff = 0, int highpoint = 0, float rollIntensity = 0, float rollWave = 0, float damageMultiplier = 1, float thrustMultiplier = 0.5, int damage = 0);
 	action native A_SetHealth(int health, int ptr = AAPTR_DEFAULT);
 	action native A_ResetHealth(int ptr = AAPTR_DEFAULT);
 	action native A_ScaleVelocity(float scale, int ptr = AAPTR_DEFAULT);
@@ -393,7 +393,7 @@ ACTOR Actor native //: Thinker
 	action native A_SetUserVarFloat(name varname, float value);
 	action native A_SetUserArrayFloat(name varname, int index, float value);
 	action native A_SetSpecial(int spec, int arg0 = 0, int arg1 = 0, int arg2 = 0, int arg3 = 0, int arg4 = 0);
-	action native A_Quake(int intensity, int duration, int damrad, int tremrad, sound sfx = "world/quake");
+	action native A_Quake(float intensity, int duration, float damrad, float tremrad, sound sfx = "world/quake");
 	action native A_SetSpeed(float speed, int ptr = AAPTR_DEFAULT);
 	action native A_SetTics(int tics);
 	action native A_SetDamageType(name damagetype);

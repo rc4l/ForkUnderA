@@ -164,6 +164,18 @@ static const std::string kDynamicVS = std::string(
 	"uint fuaGeoHeld(uint i) { return ModelGeoIn.words[min(i, uint(ModelGeoIn.words.length()) - 1u)]; }\n"
 	"float fuaDynHeldF(uint i) { return uintBitsToFloat(fuaDynHeld(i)); }\n"
 	"float fuaGeoHeldF(uint i) { return uintBitsToFloat(fuaGeoHeld(i)); }\n"
+	// [Doruk-Aksoy] ComputeUnpackNormal: a packed 10:10:10 normal read as signed normalized, each component held to -1.
+	"vec3 fuaUnpackNormal(uint p) {\n"
+	"    return max(vec3(float(int(p << 22) >> 22), float(int(p << 12) >> 22), float(int(p << 2) >> 22)) / 511.0, vec3(-1.0));\n"
+	"}\n"
+	// [Doruk-Aksoy] ComputeModelCornerNormal: the blended normal turned by the inverse transpose of the model's 3x3, whose columns are the cross products of the 3x3's over its determinant (no inverse(), which WGSL lacks), none where either is degenerate.
+	"vec3 fuaModelNormal(mat4 mm, vec3 n) {\n"
+	"    vec3 a = mm[0].xyz, b = mm[1].xyz, c = mm[2].xyz;\n"
+	"    vec3 bc = cross(b, c);\n"
+	"    float det = dot(a, bc);\n"
+	"    if (dot(n, n) < 1e-12 || abs(det) < 1e-12) return vec3(0.0);\n"
+	"    return normalize(sign(det) * (n.x * bc + n.y * cross(c, a) + n.z * cross(a, b)));\n"
+	"}\n"
 	"void main() {\n"
 	// [Doruk-Aksoy] ComputeModelCorner, word for word: a model surface's corner gl_VertexIndex less its run's first, its two keyframes blended and placed by its matrix.
 	"    if ((aRef & 0xC0000000u) == 0x40000000u) {\n"
@@ -171,7 +183,7 @@ static const std::string kDynamicVS = std::string(
 	"        uint i = uint(gl_VertexIndex) - fuaDynHeld(r);\n"
 	"        uint idx = fuaDynHeld(r + 5u);\n"
 	"        uint vi = (idx & 0x80000000u) != 0u ? (idx & 0x7fffffffu) + i : fuaGeoHeld(idx + i);\n"
-	"        uint a = fuaDynHeld(r + 2u) + vi * 5u, b = fuaDynHeld(r + 3u) + vi * 5u;\n"
+	"        uint a = fuaDynHeld(r + 2u) + vi * 6u, b = fuaDynHeld(r + 3u) + vi * 6u;\n"
 	"        float t = fuaDynHeldF(r + 4u);\n"
 	"        vec3 pa = vec3(fuaGeoHeldF(a), fuaGeoHeldF(a + 1u), fuaGeoHeldF(a + 2u));\n"
 	"        vec3 p = pa + (vec3(fuaGeoHeldF(b), fuaGeoHeldF(b + 1u), fuaGeoHeldF(b + 2u)) - pa) * t;\n"
@@ -180,6 +192,9 @@ static const std::string kDynamicVS = std::string(
 	"                       fuaDynHeldF(mw + 8u), fuaDynHeldF(mw + 9u), fuaDynHeldF(mw + 10u), fuaDynHeldF(mw + 11u), fuaDynHeldF(mw + 12u), fuaDynHeldF(mw + 13u), fuaDynHeldF(mw + 14u), fuaDynHeldF(mw + 15u));\n"
 	"        PieceData mpd = PiecesIn.pieces[int(fuaDynHeld(r + 1u))];\n"
 	"        fuaSceneVertex(mpd, (mm * vec4(p, 1.0)).xyz, vec2(fuaGeoHeldF(a + 3u), fuaGeoHeldF(a + 4u)));\n"
+	// [Doruk-Aksoy] uzdoom@62afe5f0 main.vp's vWorldNormal, smooth across the triangle, which a per-pixel model's lights and a GLDEFS shader read.
+	"        vec3 na = fuaUnpackNormal(fuaGeoHeld(a + 5u));\n"
+	"        vNormal = fuaModelNormal(mm, na + (fuaUnpackNormal(fuaGeoHeld(b + 5u)) - na) * t);\n"
 	"#ifdef FUA_USER_SHADER\n"
 	"        if (mpd.tintRange.w > 0.5) fuaModelOut(mm);\n"
 	"#endif\n"
@@ -213,7 +228,7 @@ static const std::string kDynamicVS = std::string(
 	"        vec3 slide = vec3(fuaWordF(base + 32u), fuaWordF(base + 33u), fuaWordF(base + 34u)) * (1.0 - uOptions.z);\n"
 	"        pos.xz = c + uShadeFog.zw * dot(pos.xz - c, perpTic);\n"
 	"        pos -= slide;\n"
-	// [Doruk-Aksoy] An XY billboard turned about its middle by -pitch round the view's perpendicular, as ComputeSpriteCorners turns it (Rodrigues, the same matrix).
+	// [Doruk-Aksoy] An XY billboard turned about its middle by -pitch round the view's perpendicular, as ComputeSpriteCorners turns it (Rodrigues, the same matrix), its height stretched by uFixedRange.w for the turn and back after.
 	"        if ((motionFlags & 2u) != 0u) {\n"
 	"            vec3 mid = vec3(0.0);\n"
 	"            for (uint k = 0u; k < 4u; k++) mid += vec3(fuaWordF(base + k * 4u), fuaWordF(base + k * 4u + 1u), fuaWordF(base + k * 4u + 2u));\n"
@@ -223,7 +238,10 @@ static const std::string kDynamicVS = std::string(
 	"            vec3 axis = vec3(uShadeFog.z, 0.0, uShadeFog.w);\n"
 	"            float ang = radians(-uOptions.w), cs = cos(ang), sn = sin(ang);\n"
 	"            vec3 v = pos - mid;\n"
-	"            pos = mid + v * cs + cross(axis, v) * sn + axis * dot(axis, v) * (1.0 - cs);\n"
+	"            v.y *= uFixedRange.w;\n"
+	"            vec3 tv = v * cs + cross(axis, v) * sn + axis * dot(axis, v) * (1.0 - cs);\n"
+	"            tv.y /= uFixedRange.w;\n"
+	"            pos = mid + tv;\n"
 	"        }\n"
 	"    }\n"
 	"    vec2 uv = vec2(fuaWordF(base + ((sel & 1u) != 0u ? 7u : 3u)), fuaWordF(base + ((sel & 2u) != 0u ? 15u : 11u)));\n"
@@ -305,7 +323,8 @@ static const std::string kDynamicVS = std::string(
 	   GL never has this problem: it applies the decal's colour as an OBJECT COLOUR that multiplies
 	   the finished fragment, and zero times anything is still zero. */ \
 	/* [rc4l] A sprite or model takes the light GL worked out for its actor, added after the sector light as main.fp adds uDynLightColor, and never the per-light loop. */ \
-	"    if (vActorLight.w > 0.5) { if (wantDynLight) color = clamp(color + vActorLight.rgb, 0.0, 1.4); }\n" \
+	/* [Doruk-Aksoy] ...but a per-pixel model (marker 2, ComputeActorLightWords) takes fuaDynLight's loop over its own lights. */ \
+	"    if (vActorLight.w > 0.5 && vActorLight.w < 1.5) { if (wantDynLight) color = clamp(color + vActorLight.rgb, 0.0, 1.4); }\n" \
 	"    else if (wantDynLight) color = fuaDynLight(color);\n"
 
 // [Doruk-Aksoy] A layer's slot out of the row the vertex stage passed (two a word, low half first), and UZDoom's glossiness and specular level from the row's spare half (ComputeSpecularWord), its defaults where unset.
@@ -450,6 +469,8 @@ static const std::string kDynamicVS = std::string(
 	"        li = clamp(li, 0, max(n - 1, 0));\n" \
 	/* [rc4l] GL's flood stops at solid walls, so a light whose links do not name this surface does not light it. */ \
 	"        if (vLinkId >= 0 && !fuaLightTouches(li, uint(vLinkId))) continue;\n" \
+	/* [Doruk-Aksoy] A per-pixel model takes only the lights ShouldLightActor and its light link let reach it. */ \
+	"        if (vActorLight.w > 1.5 && !fuaModelTakes(li)) continue;\n" \
 	"        vec4 lp = LightBufferIn.lights[li*4];\n" \
 	"        vec4 lc = LightBufferIn.lights[li*4+1];\n" \
 	"        vec3 d = lp.xyz - vPixelPos.xyz;\n" \
@@ -496,7 +517,8 @@ static const std::string kDynamicVS = std::string(
 	"            a *= spot.w > cosOuter ? smoothstep(cosOuter, spot.w, cosDir) : step(cosOuter, cosDir);\n" \
 	"            if (a <= 0.0) continue;\n" \
 	"        }\n" \
-	"        if ((kind & 2) != 0) {\n" \
+	/* [Doruk-Aksoy] uzdoom@62afe5f0 hw_GetDynModelLight adds every light to a model with forceAttenuate, so a per-pixel model takes each by its angle. */ \
+	"        if ((kind & 2) != 0 || vActorLight.w > 1.5) {\n" \
 	"            a *= clamp(dot(" N ", normalize(d)), 0.0, 1.0);\n" \
 	"            if (a <= 0.0) continue;\n" \
 	"        }\n" \
@@ -659,6 +681,21 @@ static const std::string kDynamicVS = std::string(
 	"    }\n" \
 	"    return false;\n" \
 	"}\n" \
+	/* [Doruk-Aksoy] ComputeModelTakesLight, line for line, with the light's carrier and actor flags from its fourth vector's y and z; then the model's light link (vActorLight.y, plus one), hw_GetDynModelLight's section list. */ \
+	"bool fuaModelTakes(int li) {\n" \
+	"    vec4 own = LightBufferIn.lights[li*4+3];\n" \
+	"    int flags = int(own.z + 0.5);\n" \
+	"    bool carriesIt = own.y > 0.5 && abs(own.y - vActorLight.x) < 0.5;\n" \
+	"    if ((flags & 4) != 0) return false;\n" \
+	"    if ((flags & 1) != 0 && carriesIt) return false;\n" \
+	"    if ((flags & 2) != 0 && !carriesIt) return false;\n" \
+	"    return vActorLight.y < 0.5 || fuaLightTouches(li, uint(vActorLight.y + 0.5) - 1u);\n" \
+	"}\n" \
+	/* [Doruk-Aksoy] The normal a fragment is lit by: a per-pixel model's own (main.vp's vWorldNormal), else its surface's plane. */ \
+	"vec3 fuaLitNormal() {\n" \
+	"    if (vActorLight.w > 1.5) return dot(vNormal, vNormal) > 0.0 ? normalize(vNormal) : vec3(0.0);\n" \
+	"    return vPlane.xyz;\n" \
+	"}\n" \
 	"layout(location = 0) out vec4 outColor;\n" \
 	/* [rc4l] Every light, tested per fragment -- no per-surface light list at all.
 
@@ -699,10 +736,11 @@ static const std::string kDynamicVS = std::string(
 	   GL's 15.4 in the green channel, with the floor beneath it agreeing in both.
 
 	   So the marker now carries its full meaning -- no side, and no light from here. */ \
-	"    if (dot(vPlane.xyz, vPlane.xyz) <= 0.0001) return base;\n" \
+	"    if (vActorLight.w < 1.5 && dot(vPlane.xyz, vPlane.xyz) <= 0.0001) return base;\n" \
 	"    vec3 dyn = vec3(0.0);\n" \
+	"    vec3 litN = fuaLitNormal();\n" \
 	FUA_LIGHT_LOOP_GLSL \
-	FUA_LIGHT_SHAPE_GLSL("vPlane.xyz") \
+	FUA_LIGHT_SHAPE_GLSL("litN") \
 	"        if (additive) { fuaAddLight += lc.rgb * a; fuaAddLit = true; }\n" \
 	"        else if (subtractive) dyn -= lc.rgb * a;\n" \
 	"        else            dyn += lc.rgb * a;\n" \
@@ -783,12 +821,12 @@ static const std::string kDynamicVS = std::string(
 	"#ifdef FUA_USER_SHADER\n" \
 	/* [Doruk-Aksoy] uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad material_specular.fp: Blinn-Phong highlights over the dynamic lights, the light and the highlight each desaturated and held to 1.4, an actor's own light taken without one. */ \
 	"vec3 fuaSpecularLit(Material m, vec3 texel, vec3 color, bool wantDynLight) {\n" \
-	"    vec3 dyn = wantDynLight && vActorLight.w > 0.5 ? vActorLight.rgb : vec3(0.0);\n" \
+	"    vec3 dyn = wantDynLight && vActorLight.w > 0.5 && vActorLight.w < 1.5 ? vActorLight.rgb : vec3(0.0);\n" \
 	"    vec3 spec = vec3(0.0);\n" \
 	"    vec3 add = vec3(0.0);\n" \
 	"    bool addLit = false;\n" \
 	"    int n = int(uLightParams.x);\n" \
-	"    if (wantDynLight && vActorLight.w <= 0.5 && n > 0 && dot(vPlane.xyz, vPlane.xyz) > 0.0001) {\n" \
+	"    if (wantDynLight && (vActorLight.w <= 0.5 || vActorLight.w > 1.5) && n > 0 && (vActorLight.w > 1.5 || dot(vPlane.xyz, vPlane.xyz) > 0.0001)) {\n" \
 	"    vec3 viewdir = normalize(uCameraPos.xyz - vPixelPos.xyz);\n" \
 	FUA_LIGHT_LOOP_GLSL \
 	FUA_LIGHT_SHAPE_GLSL("m.Normal") \
@@ -821,9 +859,9 @@ static const std::string kDynamicVS = std::string(
 	"    vec3 N = m.Normal;\n" \
 	"    vec3 V = normalize(uCameraPos.xyz - vPixelPos.xyz);\n" \
 	"    vec3 F0 = mix(vec3(0.04), albedo, m.Metallic);\n" \
-	"    vec3 Lo = wantDynLight && vActorLight.w > 0.5 ? vActorLight.rgb : vec3(0.0);\n" \
+	"    vec3 Lo = wantDynLight && vActorLight.w > 0.5 && vActorLight.w < 1.5 ? vActorLight.rgb : vec3(0.0);\n" \
 	"    int n = int(uLightParams.x);\n" \
-	"    if (wantDynLight && vActorLight.w <= 0.5 && n > 0 && dot(vPlane.xyz, vPlane.xyz) > 0.0001) {\n" \
+	"    if (wantDynLight && (vActorLight.w <= 0.5 || vActorLight.w > 1.5) && n > 0 && (vActorLight.w > 1.5 || dot(vPlane.xyz, vPlane.xyz) > 0.0001)) {\n" \
 	FUA_LIGHT_LOOP_GLSL \
 	FUA_LIGHT_SHAPE_GLSL("N") \
 	/* [Doruk-Aksoy] uzdoom@62afe5f0 material_pbr.fp loops over the modulated and subtractive lists only, so a PBR surface takes no additive light. */ \

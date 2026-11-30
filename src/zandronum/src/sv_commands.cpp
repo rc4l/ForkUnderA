@@ -5630,22 +5630,24 @@ void SERVERCOMMANDS_SetPolyobjRotation( LONG lPolyNum, ULONG ulPlayerExtra, Serv
 // [rc4l] uzdoom@7050d0322..2827c13d0 -- quakes are per-axis now, so a single intensity byte can no
 // longer describe one. The three axes and the QF_ flag word are appended; NETGAMEVERSION derives from
 // the git revision, so a client built before this cannot connect to a server built after it.
-void SERVERCOMMANDS_Earthquake( AActor *pCenter, LONG lIntensityX, LONG lIntensityY, LONG lIntensityZ, LONG lDuration, LONG lTemorRadius, FSoundID Quakesound, LONG lQuakeFlags, ULONG ulPlayerExtra, ServerCommandFlags flags )
+// [Doruk-Aksoy] The sound now follows the net id, and the rest is features/quake's layout, so a client's view gets the wave speeds, falloff,
+// high point and roll the old command left out.
+void SERVERCOMMANDS_Earthquake( AActor *pCenter, const zx::quake::QuakeWire &quake, FSoundID Quakesound, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if ( !EnsureActorHasNetID (pCenter) )
 		return;
 
-	const char *pszQuakeSound = S_GetName( Quakesound );
-
 	NetCommand command ( SVC_EARTHQUAKE );
 	command.addShort ( pCenter->NetID );
-	command.addByte ( lIntensityX );
-	command.addByte ( lIntensityY );
-	command.addByte ( lIntensityZ );
-	command.addShort ( lDuration );
-	command.addShort ( lTemorRadius );
-	command.addString ( pszQuakeSound );
-	command.addLong ( lQuakeFlags );
+	command.addString ( S_GetName( Quakesound ));
+	struct Sink
+	{
+		NetCommand &c;
+		void shortValue( int v ) { c.addShort( v ); }
+		void longValue( int v ) { c.addLong( v ); }
+		void floatValue( float v ) { c.addFloat( v ); }
+	} sink = { command };
+	zx::quake::ComputeWriteQuake( sink, quake );
 	command.sendCommandToClients ( ulPlayerExtra, flags );
 }
 

@@ -5,6 +5,7 @@
 #include "actor.h"
 // [AK] New #includes.
 #include "a_pickups.h"
+#include "features/quake/computation/quake_compute.h"   // [Doruk-Aksoy] a viewer's shake as UZDoom sums it
 
 class FDecalTemplate;
 struct vertex_t;
@@ -144,63 +145,61 @@ enum
 	QF_MAX =			1 << 3,
 	QF_FULLINTENSITY =	1 << 4,
 	QF_WAVE =			1 << 5,
+	// [Doruk-Aksoy] UZDoom's, for QuakeEx's and A_QuakeEx's arguments past the wave speeds (features/quake).
+	QF_3D =				1 << 6,
+	QF_GROUNDONLY =		1 << 7,
+	QF_AFFECTACTORS =	1 << 8,
+	QF_SHAKEONLY =		1 << 9,
+	QF_DAMAGEFALLOFF =	1 << 10,
 };
+static_assert(QF_WAVE == zx::quake::kWave && QF_DAMAGEFALLOFF == zx::quake::kDamageFalloff, "QF_ flags are features/quake's");
 
-struct FQuakeJiggers
-{
-	int IntensityX, IntensityY, IntensityZ;
-	int RelIntensityX, RelIntensityY, RelIntensityZ;
-	int OffsetX, OffsetY, OffsetZ;
-	int RelOffsetX, RelOffsetY, RelOffsetZ;
-};
-
-// [rc4l] What a quake's shake is worked out from, taken between tics by features/gamecopy so a frame shakes the view at its own point through the tic.
-struct FQuakeState
-{
-	int Countdown, CountdownStart, Flags;
-	int IntensityX, IntensityY, IntensityZ;	// [rc4l] raw integer intensities
-	float WaveSpeedX, WaveSpeedY, WaveSpeedZ;
-
-	int GetModIntensity(int intensity) const;
-	// [rc4l] Reads r_TicFrac, the frame's point through the tic.
-	int GetModWave(double waveMultiplier) const;
-};
+// [Doruk-Aksoy] A viewer's summed shake, and one quake as features/gamecopy takes it between tics so a frame shakes the view at its own point through the tic.
+typedef zx::quake::Jiggers FQuakeJiggers;
+typedef zx::quake::Shake FQuakeState;
 
 class DEarthquake : public DThinker
 {
 	DECLARE_CLASS (DEarthquake, DThinker)
 	HAS_OBJECT_POINTERS
 public:
-	DEarthquake(AActor *center, int intensityX, int intensityY, int intensityZ, int duration,
-		int damrad, int tremrad, FSoundID quakesfx, int flags, 
-		double waveSpeedX, double waveSpeedY, double waveSpeedZ);
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9's: intensities, radii and multipliers in map units, the falloff, high point, roll, and the damage.
+	DEarthquake(AActor *center, double intensityX, double intensityY, double intensityZ, int duration,
+		double damrad, double tremrad, FSoundID quakesfx, int flags,
+		double waveSpeedX, double waveSpeedY, double waveSpeedZ, double falloff, int highpoint,
+		double rollIntensity, double rollWave, double damageMultiplier, double thrustMultiplier, int damage);
 
 	void Serialize (FArchive &arc);
 	void Tick ();
 	TObjPtr<AActor> m_Spot;
-	fixed_t m_TremorRadius, m_DamageRadius;
+	double m_TremorRadius, m_DamageRadius;
 	int m_Countdown;
 	int m_CountdownStart;
 	FSoundID m_QuakeSFX;
 	int m_Flags;
-	fixed_t m_IntensityX, m_IntensityY, m_IntensityZ;
-	float m_WaveSpeedX, m_WaveSpeedY, m_WaveSpeedZ;
+	double m_Intensity[3];
+	double m_WaveSpeed[3];
+	double m_Falloff;
+	int m_Highpoint, m_MiniCount;
+	double m_RollIntensity, m_RollWave;
+	double m_DamageMultiplier, m_ThrustMultiplier;
+	int m_Damage;
 
-	// [rc4l] upstream declares these fixed_t and defines them int-valued, which only compiles because
-	// its fixed_t IS int. Ours is the strong zx::Fixed, so they are int here -- matching FQuakeJiggers,
-	// which stores ints -- and the conversion happens once, at the QuakePower call in r_utility.
-	FQuakeState State() const;
-	int GetModIntensity(int intensity) const { return State().GetModIntensity(intensity); }
-	int GetModWave(double waveMultiplier) const { return State().GetModWave(waveMultiplier); }
+	// [Doruk-Aksoy] Its clock, as features/quake scales it.
+	zx::quake::Clock Clock() const;
+	// [Doruk-Aksoy] What SVC_EARTHQUAKE sends of it.
+	zx::quake::QuakeWire Wire() const;
 
 	// [rc4l] The quakes shaking a viewer, in thinker order, none for a noclipping player.
 	static void StaticGetQuakes(AActor *viewer, TArray<FQuakeState> &quakes);
-	// [rc4l] Their combined shake into the pre-zeroed jiggers, and how many there are.
+	// [rc4l] Their combined shake into the pre-zeroed jiggers, and how many there are; reads r_TicFrac, the frame's point through the tic.
 	static int StaticQuakeIntensities(const TArray<FQuakeState> &quakes, FQuakeJiggers &jiggers);
 	static int StaticGetQuakeIntensities(AActor *viewer, FQuakeJiggers &jiggers);
 
 private:
 	DEarthquake ();
+	// [Doruk-Aksoy] One victim's damage and push, with or without the falloff.
+	void DoQuakeDamage(AActor *victim, bool falloff);
 };
 
 class AMorphProjectile : public AActor

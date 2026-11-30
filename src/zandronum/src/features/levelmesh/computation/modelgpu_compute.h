@@ -10,8 +10,8 @@ namespace zx { namespace levelmesh {
 // [Doruk-Aksoy] Whether a model surface goes to the GPU: the switch is on, the device takes it, the surface is only drawn (not compared, which needs its corners), it is no flat surface (whose corners the backend reads) and its geometry was not refused (state 2, kModelGpuRefused).
 bool ComputeGpuModelWanted(bool enabled, bool supported, bool drawnOnly, bool flatSurface, int gpuState);
 
-// [Doruk-Aksoy] Words a resident vertex takes, FModelVertex's x, y, z, u, v.
-const unsigned kModelVertexWords = 5;
+// [Doruk-Aksoy] Words a resident vertex takes, FModelVertex's x, y, z, u, v and packed normal.
+const unsigned kModelVertexWords = 6;
 
 // [Doruk-Aksoy] Words a model surface's record takes in the dynamic stream.
 const unsigned kModelRecordWords = 8;
@@ -34,7 +34,7 @@ struct ModelGeoPlace
 // [Doruk-Aksoy] Words a geometry of `nverts` vertices and `nindices` indices takes resident.
 unsigned ComputeModelGeoWords(unsigned nverts, unsigned nindices);
 
-// [Doruk-Aksoy] A geometry's words written to out, its vertices (FModelVertex, five floats each) then its indices, for a buffer where out is word `at`; where each begins.
+// [Doruk-Aksoy] A geometry's words written to out, its vertices (FModelVertex, kModelVertexWords words each) then its indices, for a buffer where out is word `at`; where each begins.
 ModelGeoPlace ComputeModelGeoPack(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned at, unsigned *out);
 
 // [Doruk-Aksoy] What a model surface's record holds: its run's first vertex in the stream, its piece record, its geometry's place, its span (ModelSurfaceSpan) and its matrix's first word.
@@ -56,6 +56,9 @@ unsigned ComputeModelRef(unsigned recordWord);
 
 // [Doruk-Aksoy] The dynamic vertex shader's model branch, word for word: the corner `vertexIndex` (gl_VertexIndex) of reference `ref` as MeshVertex holds it (x, height, y, u, v), every read held inside its buffer as the shader holds it; false when ref is no model's.
 bool ComputeModelCorner(const unsigned *dynWords, unsigned ndyn, const unsigned *geoWords, unsigned ngeo, unsigned ref, unsigned vertexIndex, float out[5]);
+
+// [Doruk-Aksoy] The dynamic vertex shader's model normal, word for word: corner `vertexIndex` of reference `ref`'s packed normals decoded (ComputeUnpackNormal), blended by the record's lerp and normalized, then turned by the inverse transpose of the record's matrix and normalized again, as uzdoom@62afe5f0 main.vp makes vWorldNormal, in MeshVertex's (x, height, y); zero where the blend or the matrix is degenerate; false when ref is no model's.
+bool ComputeModelCornerNormal(const unsigned *dynWords, unsigned ndyn, const unsigned *geoWords, unsigned ngeo, unsigned ref, unsigned vertexIndex, float out[3]);
 
 // [Doruk-Aksoy] The box (min x, y, z, then max) of a span's corners in model space, read as ComputeModelSurfaceCorners reads them from keyframe `base`; false when the span reads outside or has no corner.
 bool ComputeModelSpanBox(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count, float box[6]);

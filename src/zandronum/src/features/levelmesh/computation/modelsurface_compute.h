@@ -15,7 +15,7 @@ struct ModelSurfaceSpan
 	unsigned firstIndex, count;
 };
 
-// [Doruk-Aksoy] Writes span.count corners to out, five floats each as MeshVertex holds them (x, height, y, u, v), from verts (FModelVertex's x, y, z, u, v) under the column-major matrix m; indices NULL draws the vertices in order; false, with out partly written, when the span is under a triangle or reads past verts or indices.
+// [Doruk-Aksoy] Writes span.count corners to out, five floats each as MeshVertex holds them (x, height, y, u, v), from verts (FModelVertex's x, y, z, u, v and packed normal, kModelVertexWords words each) under the column-major matrix m; indices NULL draws the vertices in order; false, with out partly written, when the span is under a triangle or reads past verts or indices.
 bool ComputeModelSurfaceCorners(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices,
 	const ModelSurfaceSpan &span, const float *m, float *out);
 

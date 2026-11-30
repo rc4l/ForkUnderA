@@ -301,6 +301,11 @@ typedef UserPipelines<Diligent::RefCntAutoPtr<Diligent::IPipelineState>> UserPip
 int UserPipelineStatus(Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso, bool wait);
 // [Doruk-Aksoy] GLDEFS shader `shader`'s 2D fragment program (dg2d.cpp), compiled once and kept by CompileShader, in the background with `async`; null when it does not compile.
 Diligent::RefCntAutoPtr<Diligent::IShader> Compile2DUserShader(int shader, bool async = false);
+// [Doruk-Aksoy] GLDEFS twins a frame lets compile on the pool at once from a prewarm queue, so a draw never waits behind a backlog.
+const int kUserPrewarmInFlight = 4;
+// [Doruk-Aksoy] Every usable GLDEFS shader's 2D twins ComputeUser2DPrewarm names, queued where starting one is free (QueuePipelines) or made now, and a frame's share of the queued ones started (dg2d.cpp).
+void Queue2DUserPipelines();
+void Step2DPrewarm();
 // [rc4l] Every backend pipeline is made here, its shaders' storage buffers marked as never bound with a dynamic offset (none is), since WebGPU allows a pipeline only 8 that are.
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso);
 

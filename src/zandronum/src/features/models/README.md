@@ -4,7 +4,9 @@ Models as game data, which both renderers read and each draws its own way. This 
 so the backend's model path read GL's vertex buffer class to find a model's vertices.
 
 - `modelgeometry.h`: `FModelVertex`, and `FModelGeometry`, a model's every keyframe of vertices back to back
-  and, for an indexed format, the indices its surfaces are drawn by. It lives on the CPU.
+  and, for an indexed format, the indices its surfaces are drawn by. It lives on the CPU. A vertex keeps its normal
+  packed 10:10:10 as UZDoom's `SetNormal` packs it (`computation/modelnormal_compute`, `ComputePackNormal`; 0 for
+  none, a voxel's), which per-pixel model lights read (features/levelmesh `modellight_compute`).
 - `models.h`, `md2model.cpp`, `md3model.cpp`, `voxelmodel.cpp`: the MD2/DMD, MD3 and voxel formats, moved
   from `gl/models/`. Each loads its file, fills its geometry once (`BuildGeometry`), and says which surfaces
   a pair of frames draws (`FrameSurfaces`), whether its frames blend (`Interpolates`, not a voxel's) and
@@ -14,7 +16,10 @@ so the backend's model path read GL's vertex buffer class to find a model's vert
   (`ModelCount`, `ModelAt`), and the cvars both renderers read (`r_use_models`,
   `r_interpolate_model_frames`). The names are GL's, kept so GL's callers read them unchanged. Its flags are
   Zandronum's, plus UZDoom's `DONTCULLBACKFACES` and `FORCECULLBACKFACES` (`MDL_DONTCULLBACKFACES` 1024 and
-  `MDL_FORCECULLBACKFACES` 2048, renumbered past ours), which both renderers' culling reads through `ActorModelCull`.
+  `MDL_FORCECULLBACKFACES` 2048, renumbered past ours), which both renderers' culling reads through `ActorModelCull`,
+  and `NOPERPIXELLIGHTING` (`MDL_NOPERPIXELLIGHTING` 8192), which keeps a model on its actor's single CPU light.
+- Plain MD2 normals (`tab_anorms.h`) are put on their positions' axes (`ComputeMd2Normal`), so MD2 lights as MD3
+  does; UZDoom copies them raw, swapping y and z against the positions. This is the one deliberate divergence.
 - `computation/modelskin_compute`: the skin a surface draws with, MODELDEF's `Skin`, then `SurfaceSkin`, then the
   file's own; a MODELDEF voxel with no `Skin` takes its palette, as a VOXELDEF one does, where GL crashed on it.
 - `objmodel.cpp`, `computation/objmodel_compute`: Wavefront OBJ, ported from UZDoom's `FOBJModel` (MODELDEF names a
@@ -22,8 +27,9 @@ so the backend's model path read GL's vertex buffer class to find a model's vert
   (`LoadSkin` now looks a name up as a texture when no graphic file has it, as UZDoom's does). Laid out as UZDoom does
   (z negated, v flipped, each triangle wound back to front, a quad split 0-1-3 and 1-2-3); where UZDoom read a bad
   corner past its arrays, took only four corners of a larger face and lost faces before the first `usemtl`, the parse
-  drops the bad face, fans the larger one and keeps the rest, and the load names what it left out. Normals and
-  smoothing groups are not read, since `FModelVertex` has none. At most `MD3_MAX_SURFACES` (32) surfaces are drawn,
+  drops the bad face, fans the larger one and keeps the rest, and the load names what it left out. Normals are
+  UZDoom's: a corner's `vn` (z negated), else its triangle's unnormalized cross product, or in a smoothing group (`s`)
+  the plain average of those of every triangle sharing its position there. At most `MD3_MAX_SURFACES` (32) surfaces are drawn,
   as UZDoom allows `SurfaceSkin` for; past that the load says so. Scenario `objmodel`.
 - `SpriteModelReach`: how far each sprite's models reach, built at the end of `gl_InitModels` for features/modelreach.
 - `computation/fuamodel_compute`: FUAMODEL, our own lump read after every MODELDEF, which other engines never open, so

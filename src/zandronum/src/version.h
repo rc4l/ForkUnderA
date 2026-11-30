@@ -192,7 +192,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4544: AActor serializes its own APROP_FriendlySeeBlocks (features/acs-parity, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4545: player_t serializes a script's APROP_SoundClass (features/acs-parity, guarded in player_t::Serialize).
 // [Doruk-Aksoy] 4546: each sector saves its planes' terrain by name (features/acs-parity, ACS SetSectorTerrain and the UDMF terrain keys, guarded in P_SerializeWorld).
-#define SAVEVER 4546
+// [Doruk-Aksoy] 4547: DEarthquake saves UZDoom's double fields, falloff, high point, roll, multipliers and damage (features/quake, older saves converted in DEarthquake::Serialize).
+#define SAVEVER 4547
 
 
 #define SAVEVERSTRINGIFY2(x) #x

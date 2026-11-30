@@ -7,6 +7,7 @@
 #include "features/levelmesh/computation/modelgpu_compute.h"
 #include "features/levelmesh/computation/modelsurface_compute.h"
 #include "features/hwrender/computation/spritepack_compute.h"
+#include "features/models/computation/modelnormal_compute.h"
 
 using namespace zx::levelmesh;
 
@@ -14,10 +15,10 @@ namespace {
 const float kIdentity[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
 // [Doruk-Aksoy] A yaw, a stretch and a move, as a model's pose gives one.
 const float kPose[16] = { 0, 2, 0, 0,  -1, 0, 0, 0,  0, 0, 3, 0,  5, 6, 7, 1 };
-// [Doruk-Aksoy] Two keyframes of a quad's four vertices, the second moved and turned.
+// [Doruk-Aksoy] Two keyframes of a quad's four vertices, the second moved and turned, each vertex's last word its packed normal.
 const float kVerts[] = {
-	0, 0, 0, 0.f, 0.f,   1, 0, 0, 1.f, 0.f,   0, 1, 0, 0.f, 1.f,   1, 1, 0, 1.f, 1.f,
-	10, 0, 2, 0.5f, 0.5f,   11, 0, 2, 0.5f, 0.5f,   10, 1, 3, 0.5f, 0.5f,   11, 1, 3, 0.5f, 0.5f,
+	0, 0, 0, 0.f, 0.f, 0,   1, 0, 0, 1.f, 0.f, 0,   0, 1, 0, 0.f, 1.f, 0,   1, 1, 0, 1.f, 1.f, 0,
+	10, 0, 2, 0.5f, 0.5f, 0,   11, 0, 2, 0.5f, 0.5f, 0,   10, 1, 3, 0.5f, 0.5f, 0,   11, 1, 3, 0.5f, 0.5f, 0,
 };
 const unsigned kIndices[] = { 7, 0, 1, 2, 2, 1, 3 };
 
@@ -28,12 +29,12 @@ struct Frame
 	unsigned ref;
 };
 
-Frame Lay(bool indexed, unsigned base1, unsigned base2, float inter, unsigned firstIndex, const float *m, unsigned firstRef)
+Frame Lay(bool indexed, unsigned base1, unsigned base2, float inter, unsigned firstIndex, const float *m, unsigned firstRef, const float *verts = kVerts)
 {
 	Frame f;
 	const unsigned at = 13;
 	f.geo.assign(at + ComputeModelGeoWords(8, 7), 0xDEADu);
-	const ModelGeoPlace place = ComputeModelGeoPack(kVerts, 8, kIndices, 7, at, &f.geo[at]);
+	const ModelGeoPlace place = ComputeModelGeoPack(verts, 8, kIndices, 7, at, &f.geo[at]);
 	const unsigned matrixWord = 40, recordWord = 21;
 	f.dyn.assign(matrixWord + 16, 0xBEEFu);
 	memcpy(&f.dyn[matrixWord], m, 16 * sizeof(float));
@@ -62,17 +63,17 @@ void ExpectSameCorners(bool indexed, unsigned base1, unsigned base2, float inter
 // [Doruk-Aksoy] A geometry's vertices go first, its indices straight after, from the word it is placed at.
 TEST(ModelGpu, GeometryPacksVerticesThenIndices)
 {
-	EXPECT_EQ(8u * 5 + 7, ComputeModelGeoWords(8, 7));
+	EXPECT_EQ(8u * 6 + 7, ComputeModelGeoWords(8, 7));
 	EXPECT_EQ(0u, ComputeModelGeoWords(0, 0));
 	std::vector<unsigned> out(ComputeModelGeoWords(8, 7));
 	const ModelGeoPlace place = ComputeModelGeoPack(kVerts, 8, kIndices, 7, 100, out.data());
 	EXPECT_EQ(100u, place.vertWord);
-	EXPECT_EQ(140u, place.indexWord);
+	EXPECT_EQ(148u, place.indexWord);
 	float x;
-	memcpy(&x, &out[5 * 4], sizeof(x));
+	memcpy(&x, &out[6 * 4], sizeof(x));
 	EXPECT_FLOAT_EQ(10.f, x);
-	EXPECT_EQ(7u, out[40]);
-	EXPECT_EQ(3u, out[46]);
+	EXPECT_EQ(7u, out[48]);
+	EXPECT_EQ(3u, out[54]);
 	const ModelGeoPlace none = ComputeModelGeoPack(nullptr, 0, nullptr, 0, 5, nullptr);
 	EXPECT_EQ(5u, none.vertWord);
 	EXPECT_EQ(5u, none.indexWord);
@@ -85,7 +86,7 @@ TEST(ModelGpu, TheRecordHoldsTheSpan)
 	ComputeModelRecord({ 7, 3, { 100, 140 }, true, 4, 0, 1, 0.25f, 60 }, w);
 	EXPECT_EQ(7u, w[0]);
 	EXPECT_EQ(3u, w[1]);
-	EXPECT_EQ(120u, w[2]);
+	EXPECT_EQ(124u, w[2]);
 	EXPECT_EQ(100u, w[3]);
 	float inter;
 	memcpy(&inter, &w[4], sizeof(inter));
@@ -217,4 +218,72 @@ TEST(ModelGpu, TheResidentBufferGrowsWithinTheDevice)
 	EXPECT_EQ(1000u, ComputeModelGeoCapacity(1000, 1000));
 	EXPECT_EQ(0u, ComputeModelGeoCapacity(1001, 1000));
 	EXPECT_EQ(0xFFFFFFFFu, ComputeModelGeoCapacity(0xF0000000ull, 1ull << 40));
+}
+
+namespace {
+// [Doruk-Aksoy] kVerts with every vertex's normal word set: `first` in the first keyframe, `second` in the second.
+std::vector<float> WithNormals(unsigned first, unsigned second)
+{
+	std::vector<float> v(kVerts, kVerts + 8 * kModelVertexWords);
+	for (unsigned i = 0; i < 8; i++) memcpy(&v[i * kModelVertexWords + 5], i < 4 ? &first : &second, sizeof(unsigned));
+	return v;
+}
+
+void NormalOf(const Frame &f, unsigned corner, float out[3])
+{
+	ASSERT_TRUE(ComputeModelCornerNormal(f.dyn.data(), (unsigned)f.dyn.size(), f.geo.data(), (unsigned)f.geo.size(), f.ref, 1000 + corner, out));
+}
+}
+
+// [Doruk-Aksoy] Both keyframes' normals blended by the lerp and normalized, as main.vp mixes aNormal and aNormal2.
+TEST(ModelGpu, ACornersNormalBlendsItsKeyframes)
+{
+	const std::vector<float> v = WithNormals(zx::models::ComputePackNormal(0.f, 0.f, 1.f), zx::models::ComputePackNormal(1.f, 0.f, 0.f));
+	float n[3];
+	NormalOf(Lay(false, 0, 4, 0.5f, 0, kIdentity, 1000, v.data()), 0, n);
+	EXPECT_NEAR(0.70710678f, n[0], 1e-6f);
+	EXPECT_NEAR(0.f, n[1], 1e-6f);
+	EXPECT_NEAR(0.70710678f, n[2], 1e-6f);
+	NormalOf(Lay(false, 0, 4, 0.f, 0, kIdentity, 1000, v.data()), 2, n);
+	EXPECT_FLOAT_EQ(1.f, n[2]);
+}
+
+// [Doruk-Aksoy] The pose's inverse transpose turns a normal with the surface, whatever the pose stretches.
+TEST(ModelGpu, ACornersNormalTurnsWithThePose)
+{
+	const std::vector<float> v = WithNormals(zx::models::ComputePackNormal(1.f, 0.f, 0.f), zx::models::ComputePackNormal(0.f, 0.f, 1.f));
+	float n[3];
+	NormalOf(Lay(true, 0, 0, 0.f, 1, kPose, 1000, v.data()), 1, n);
+	EXPECT_NEAR(0.f, n[0], 1e-6f);
+	EXPECT_NEAR(1.f, n[1], 1e-6f);
+	EXPECT_NEAR(0.f, n[2], 1e-6f);
+	NormalOf(Lay(true, 4, 4, 0.f, 1, kPose, 1000, v.data()), 0, n);
+	EXPECT_NEAR(1.f, n[2], 1e-6f);
+}
+
+// [Doruk-Aksoy] A mirrored pose flips the normal with the surface, so it still faces out.
+TEST(ModelGpu, AMirroredPoseKeepsNormalsFacingOut)
+{
+	const float mirror[16] = { -1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
+	const std::vector<float> v = WithNormals(zx::models::ComputePackNormal(1.f, 0.f, 0.f), 0);
+	float n[3];
+	NormalOf(Lay(false, 0, 0, 0.f, 0, mirror, 1000, v.data()), 0, n);
+	EXPECT_NEAR(-1.f, n[0], 1e-6f);
+}
+
+// [Doruk-Aksoy] No normal, a blend that cancels, or a flattened pose gives none rather than a NaN; a reference to no model is refused.
+TEST(ModelGpu, ADegenerateNormalIsZero)
+{
+	const float flat[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 0, 0,  0, 0, 0, 1 };
+	float n[3] = { 9.f, 9.f, 9.f };
+	NormalOf(Lay(false, 0, 0, 0.f, 0, kIdentity, 1000), 0, n);
+	EXPECT_EQ(0.f, n[0] + n[1] + n[2]);
+	const std::vector<float> opposed = WithNormals(zx::models::ComputePackNormal(1.f, 0.f, 0.f), zx::models::ComputePackNormal(-1.f, 0.f, 0.f));
+	NormalOf(Lay(false, 0, 4, 0.5f, 0, kIdentity, 1000, opposed.data()), 0, n);
+	EXPECT_EQ(0.f, n[0] + n[1] + n[2]);
+	const std::vector<float> v = WithNormals(zx::models::ComputePackNormal(0.f, 0.f, 1.f), 0);
+	NormalOf(Lay(false, 0, 0, 0.f, 0, flat, 1000, v.data()), 0, n);
+	EXPECT_EQ(0.f, n[0] + n[1] + n[2]);
+	const Frame f = Lay(false, 0, 0, 0.f, 0, kIdentity, 1000);
+	EXPECT_FALSE(ComputeModelCornerNormal(f.dyn.data(), (unsigned)f.dyn.size(), f.geo.data(), (unsigned)f.geo.size(), 5u, 1000, n));
 }

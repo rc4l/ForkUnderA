@@ -480,26 +480,19 @@ void BYTESTREAM_s::WriteFloat( float Float )
 //
 void BYTESTREAM_s::WriteString( const char *pszString )
 {
-	if (( pszString ) && ( strlen( pszString ) > MAX_NETWORK_STRING ))
+	// [Kaori-Chani] Cut to what ReadString keeps rather than dropped whole, which sent nothing,
+	// not even the terminator, so the fields after it were read from the wrong place.
+	size_t len = ( pszString != NULL ) ? strlen( pszString ) : 0;
+	if ( len > MAX_NETWORK_STRING - 1 )
 	{
-		Printf( "BYTESTREAM_s::WriteString: String exceeds %d characters!\n", MAX_NETWORK_STRING );
-		return;
+		Printf( "BYTESTREAM_s::WriteString: a string of %u characters was cut to %d.\n",
+			static_cast<unsigned int>( len ), MAX_NETWORK_STRING - 1 );
+		len = MAX_NETWORK_STRING - 1;
 	}
 
-#ifdef	WIN32
-	if ( pszString == NULL )
-		this->WriteBuffer( "", 1 );
-	else
-		this->WriteBuffer( pszString, (int)( strlen( pszString )) + 1 );
-#else
-	if ( pszString == NULL )
-		this->WriteByte( 0 );
-	else
-	{
-		this->WriteBuffer( pszString, strlen( pszString ));
-		this->WriteByte( 0 );
-	}
-#endif
+	if ( len > 0 )
+		this->WriteBuffer( pszString, static_cast<int>( len ));
+	this->WriteByte( 0 );
 }
 
 //*****************************************************************************
