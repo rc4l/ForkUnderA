@@ -202,6 +202,18 @@ test("the OBJ template ships the prism and every broken file under MODELDEF", as
   for (const a of ACTORS) assert.ok(modeldef.includes(`Model ${a.name}\n{\n  Path "models/"\n  Model 0 "${a.file}"\n`), a.name);
 });
 
+// [Doruk-Aksoy] UZDoom drew the last side in BROWN1 while a face came before the first usemtl, so the prism it is judged by has none, and no face past four corners.
+test("the UZDoom-safe prism has no face before usemtl and fans its caps into the triangles ours would", async () => {
+  const { prismObj, capFaces } = await import("../scenarios/objmodel.mjs");
+  const faces = prismObj(32, 96, { uzdoomSafe: true }).split("\r\n").filter((l) => /^(f|usemtl) /.test(l));
+  assert.equal(faces[0], "usemtl STARTAN2", "no face before the first usemtl");
+  assert.ok(faces.filter((l) => l.startsWith("f ")).every((l) => l.split(" ").length <= 5), "no face past four corners");
+  assert.equal(faces.filter((l) => l.startsWith("f ")).length, 6 + 8 + 6, "each cap six triangles beside the eight sides");
+  assert.deepEqual(capFaces([1, 2, 3, 4], true), ["f 1 2 3", "f 1 3 4"]);
+  assert.deepEqual(capFaces([1, 2, 3, 4], false), ["f 1 2 3 4"]);
+  assert.equal(prismObj(), prismObj(32, 96, { uzdoomSafe: false }), "the default keeps the edge cases the objmodel scenario loads");
+});
+
 // [Doruk-Aksoy] One model past 300k vertices on its own and six that pass it only together, each voxel meshing twelve triangles a column.
 test("the high-poly template places one model over the old ceiling and six that pass it together", async () => {
   const { buildModelHighPolyPk3, MODELS, MID_AT } = await import("../scenarios/modelhighpoly.mjs");
