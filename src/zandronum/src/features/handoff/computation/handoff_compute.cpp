@@ -54,10 +54,14 @@ uint32_t ComputeStressDelayUs(uint64_t seed, uint32_t seam, uint64_t count, uint
 int SeamRegistry::Declare(const char *name, Owner owner)
 {
 	std::lock_guard<std::mutex> hold(m_mutex);
-	for (size_t i = 0; i < m_seams.size(); i++)
-		if (m_seams[i].name == name) return m_seams[i].owner == owner ? (int)i : -1;
-	m_seams.emplace_back(name, owner);
-	return (int)m_seams.size() - 1;
+	const int count = m_count.load(std::memory_order_relaxed);
+	for (int i = 0; i < count; i++)
+		if (m_seams[i].name == name) return m_seams[i].owner == owner ? i : -1;
+	if (count >= kCapacity) return -1;
+	m_seams[count].name = name;
+	m_seams[count].owner = owner;
+	m_count.store(count + 1, std::memory_order_release);
+	return count;
 }
 
 void SeamRegistry::Enter(int seam, bool allowed)
@@ -67,23 +71,22 @@ void SeamRegistry::Enter(int seam, bool allowed)
 	if (!allowed) info.violations.fetch_add(1, std::memory_order_relaxed);
 }
 
+// [Kaori-Chani] A seam below the published count was written whole before it was counted.
 int SeamRegistry::Size() const
 {
-	std::lock_guard<std::mutex> hold(m_mutex);
-	return (int)m_seams.size();
+	return m_count.load(std::memory_order_acquire);
 }
 
 const SeamInfo &SeamRegistry::At(int seam) const
 {
-	std::lock_guard<std::mutex> hold(m_mutex);
 	return m_seams[seam];
 }
 
 uint64_t SeamRegistry::Violations() const
 {
-	std::lock_guard<std::mutex> hold(m_mutex);
+	const int count = m_count.load(std::memory_order_acquire);
 	uint64_t total = 0;
-	for (const SeamInfo &info : m_seams) total += info.violations.load(std::memory_order_relaxed);
+	for (int i = 0; i < count; i++) total += m_seams[i].violations.load(std::memory_order_relaxed);
 	return total;
 }
 

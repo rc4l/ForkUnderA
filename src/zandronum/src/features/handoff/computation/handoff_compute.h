@@ -6,6 +6,7 @@
 #ifndef ZX_HANDOFF_COMPUTE_H
 #define ZX_HANDOFF_COMPUTE_H
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <deque>
@@ -35,7 +36,7 @@ uint32_t ComputeStressDelayUs(uint64_t seed, uint32_t seam, uint64_t count, uint
 // [rc4l] A declared seam: its name, owner, how often it was entered and how often by a thread its owner does not allow.
 struct SeamInfo
 {
-	SeamInfo(const char *n, Owner o) : name(n), owner(o), entries(0), violations(0) {}
+	SeamInfo() : owner(Owner::Any), entries(0), violations(0) {}
 	std::string name;
 	Owner owner;
 	std::atomic<uint64_t> entries;
@@ -46,7 +47,12 @@ struct SeamInfo
 class SeamRegistry
 {
 public:
+	// [Kaori-Chani] Room for this many seams, and the storage never moves, so Enter needs no lock;
+	// 14 are declared today.
+	static constexpr int kCapacity = 128;
+
 	// [rc4l] The seam's index, or -1 when name was declared before with another owner.
+	// [Kaori-Chani] Or -1 when the registry is full.
 	int Declare(const char *name, Owner owner);
 	// [rc4l] Counts an entry, and a violation when allowed is false.
 	void Enter(int seam, bool allowed);
@@ -57,7 +63,9 @@ public:
 
 private:
 	mutable std::mutex m_mutex;
-	std::deque<SeamInfo> m_seams;
+	// [Kaori-Chani] Declare writes a seam whole under the mutex, then publishes it in m_count.
+	std::array<SeamInfo, kCapacity> m_seams;
+	std::atomic<int> m_count{ 0 };
 };
 
 // [rc4l] The seams as a listing prints them, one per line: name, owner, entries and violations.
