@@ -257,13 +257,13 @@ static TicRegion g_tic;
 static unsigned g_cameraTicDraws = 0;
 
 // [Doruk-Aksoy] The view the scene shader turns tic sprites to, as dgviews hands it the same frame.
-struct TicView { float frac, perpX, perpY, pitch; };
+struct TicView { float frac, perpX, perpY, pitch, stretch; };
 static TicView TicViewNow()
 {
 	float dirX = 0.f, dirY = 0.f, yaw = 0.f, pitch = 0.f;
 	zx::viewsetup::SpriteView().ViewVector(dirX, dirY);
 	zx::viewsetup::SpriteView().ViewAngles(yaw, pitch);
-	return TicView{ FIXED2FLOAT(r_ActorFrac), -dirY, dirX, pitch };
+	return TicView{ FIXED2FLOAT(r_ActorFrac), -dirY, dirX, pitch, glset.pixelstretch };
 }
 
 // [Doruk-Aksoy] A tic piece's stored corners and motion, as its packed sprite holds them.
@@ -372,7 +372,7 @@ static void MovedCopy(const zx::levelmesh::MeshVertex *src, const zx::levelmesh:
 	zx::hwrender::SpriteCorner in[4], out[4];
 	zx::hwrender::SpriteMotion m;
 	TicPieceCorners(src, p, in, m);
-	zx::hwrender::ComputeSpriteMotionCorners(in, m, view.frac, view.perpX, view.perpY, view.pitch, out);
+	zx::hwrender::ComputeSpriteMotionCorners(in, m, view.frac, view.perpX, view.perpY, view.pitch, view.stretch, out);
 	zx::levelmesh::MeshPiece copy = p;
 	copy.gpuMove = false;
 	const float back = 1.f - view.frac;
@@ -412,7 +412,7 @@ static void ApplyTicFrame(const std::vector<char> &forced)
 		if (r.hidden) continue;
 		zx::hwrender::SpriteCorner out[4];
 		const zx::hwrender::SpriteMotion &m = g_tic.motion[i];
-		zx::hwrender::ComputeSpriteMotionCornersCS(g_tic.corners[i].data(), m, view.frac, view.perpX, view.perpY, cs, sn, out);
+		zx::hwrender::ComputeSpriteMotionCornersCS(g_tic.corners[i].data(), m, view.frac, view.perpX, view.perpY, cs, sn, view.stretch, out);
 		r.lo = r.minX = r.minZ = 1e30f;
 		r.hi = r.maxX = r.maxZ = -1e30f;
 		for (int c = 0; c < 4; c++)

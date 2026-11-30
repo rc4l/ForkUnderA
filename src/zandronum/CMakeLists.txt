@@ -207,6 +207,8 @@ if( FUA_DILIGENT )
 	set( DILIGENT_NO_DIRECT3D12    ON  CACHE BOOL "" FORCE )
 	if( FUA_OPENGL )
 		set( DILIGENT_NO_OPENGL OFF CACHE BOOL "" FORCE )
+		# [Doruk-Aksoy] dgglsl.cpp's spirv-cross-glsl, forced since DiligentCore caches its own choice and a build folder configured without OpenGL keeps it off.
+		set( SPIRV_CROSS_ENABLE_GLSL ON CACHE BOOL "" FORCE )
 		# [Doruk-Aksoy] Diligent's GL device links the engine's own GLEW through a GLEW::glew target, where its bundled copy would define every GLEW symbol a second time.
 		find_path( GLEW_INCLUDE_DIR GL/glew.h PATHS "/usr/include" "/usr/local/include" "/opt/homebrew/include" )
 		find_library( GLEW_LIBRARY NAMES GLEW glew32 PATHS "/usr/lib" "/usr/local/lib" "/opt/homebrew/lib" )

@@ -977,6 +977,7 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 		float yaw = 0.f;
 		zx::viewsetup::SpriteView().ViewAngles(yaw, in.spritePitch);
 	}
+	in.spriteStretch = glset.pixelstretch;
 	// [rc4l] GL draws a camera texture with no fixed colormap (RenderTextureView), and every other view under the player's.
 	in.fixedColormap = zx::viewsetup::FixedColormapShadeFor(g_pass.inCameraPass ? CM_DEFAULT : (int)gl_fixedcolormap);
 	in.lightsCheckSide = r_lights_checkside;
