@@ -22,4 +22,9 @@ double ComputeQueryMs(unsigned long long ticks, unsigned long long frequency)
 	return frequency == 0 ? -1.0 : 1000.0 * (double)ticks / (double)frequency;
 }
 
+unsigned long long ComputeStampTicks(unsigned long long begin, unsigned long long end)
+{
+	return end > begin ? end - begin : 0;
+}
+
 }} // namespace zx::hwrender

@@ -41,6 +41,14 @@ TEST(GLApi, AVersionStringGivesItsMajorAndMinor)
 	EXPECT_FALSE(ComputeParseGLVersion("4.x", major, minor));
 }
 
+// [Doruk-Aksoy] A pretended version replaces the driver's only when one is given, so a 4.1 can be tried on a 4.6 machine.
+TEST(GLApi, APretendedVersionReplacesTheDriversOnlyWhenGiven)
+{
+	EXPECT_EQ("4.6.0 NVIDIA 560.94", ComputeProbeVersion("4.6.0 NVIDIA 560.94", ""));
+	EXPECT_EQ("4.1", ComputeProbeVersion("4.6.0 NVIDIA 560.94", "4.1"));
+	EXPECT_EQ("4.1", ComputeProbeVersion("", "4.1"));
+}
+
 // [Doruk-Aksoy] An extension counts only when named whole, so GL_ARB_clip_control_extra is not GL_ARB_clip_control.
 TEST(GLApi, AnExtensionIsFoundOnlyWhole)
 {
