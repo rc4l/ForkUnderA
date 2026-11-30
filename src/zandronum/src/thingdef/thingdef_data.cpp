@@ -370,6 +370,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF2, INVISIBLEINMIRRORS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@593627f0
 	DEFINE_FLAG(RF2, ONLYVISIBLEINMIRRORS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@593627f0
 	DEFINE_FLAG(RF2, NODYNAMICLIGHTING, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@f4b1532f
+	DEFINE_FLAG(RF2, SQUAREPIXELS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@5895f9b1
+	DEFINE_FLAG(RF2, STRETCHPIXELS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@fa467073, exposed by uzdoom@9ca5bef4
 
 	// Bounce flags
 	DEFINE_FLAG2(BOUNCE_Walls, BOUNCEONWALLS, AActor, BounceFlags),

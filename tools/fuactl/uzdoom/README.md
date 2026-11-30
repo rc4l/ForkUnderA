@@ -126,3 +126,12 @@ drops the player's own small reflection.
 80 units up: unrolled, ROLLSPRITE rolled a quarter turn by `A_SetRoll(90)`, and the same with ROLLCENTER. Each rolled
 one reads by its quarters and by how far its middle drops below the unrolled one's, in the unrolled one's heights.
 UZDoom rolls about the actor's origin unless ROLLCENTER (uzdoom@cc8d84cd), so the origin roll drops half a height.
+
+# Square pixels
+
+`node uzdoom/squareparity.mjs [--port P] [--api vulkan|opengl|both]` floats six copies of flipparity's four-colour
+sprite: plain, SQUAREPIXELS, SQUAREPIXELS with STRETCHPIXELS, ROLLSPRITE level, the same with STRETCHPIXELS, and
+ROLLSPRITE a quarter turn, the rolls about their middles. Each after the plain one reads by its quarters and by its
+width and height over the plain one's. UZDoom draws a rolled or SQUAREPIXELS sprite with the map's 1.2 pixel stretch
+undone (uzdoom@7ef6fa97, 586e8995, 5895f9b1), about 1.095 wide and 0.913 tall, and the quarter turn about 1.46 by 0.69;
+STRETCHPIXELS keeps the plain shape (uzdoom@fa467073).

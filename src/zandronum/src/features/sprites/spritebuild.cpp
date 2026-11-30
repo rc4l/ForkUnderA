@@ -430,7 +430,14 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	float ul, ur;
 	const SpriteRect frame = { fi.left, fi.top, fi.width, fi.height };
-	const SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), ul, ur);
+	SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), ul, ur);
+	// [Doruk-Aksoy] uzdoom@7ef6fa97, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, with the map's pixel stretch undone.
+	float squareX, squareY;
+	if (ComputeSpriteSquarePixels((thing->renderflags & RF_ROLLSPRITE) != 0, (thing->renderflags2 & RF2_SQUAREPIXELS) != 0, (thing->renderflags2 & RF2_STRETCHPIXELS) != 0, glset.pixelstretch, squareX, squareY))
+	{
+		r.left *= squareX; r.width *= squareX;
+		r.top *= squareY; r.height *= squareY;
+	}
 	float dirX, dirY;
 	if (type == RF_FACESPRITE) view.ViewVector(dirX, dirY);
 	else
@@ -581,7 +588,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const bool gpuMove = g_ticDerive;
 		// [Doruk-Aksoy] A roll turns about the actor's origin, as UZDoom's, unless +ROLLCENTER keeps it about the sprite's middle.
 		const float rollOrigin[3] = { x, y, z };
-		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, c);
+		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch, c);
 
 		SpritePiece &p = out[drawn++];
 		// [rc4l] A fresh record per piece, and only for the pieces drawn.
@@ -713,7 +720,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	float viewYaw = 0.f, viewPitch = 0.f;
 	if (r_billboard_particles) view.ViewAngles(viewYaw, viewPitch);
 	float c[4][3];
-	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, c);
+	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, glset.pixelstretch, c);
 
 	p.piece = MeshPiece();
 	p.quad[0].Set(c[0][0], c[0][1], c[0][2], ul, vt);

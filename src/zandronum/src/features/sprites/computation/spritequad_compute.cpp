@@ -102,6 +102,11 @@ struct M34
 		*this = (*this) * m1;
 	}
 
+	void Scale(float x, float y, float z)
+	{
+		for (int i = 0; i < 3; i++) { m[i][0] *= x; m[i][1] *= y; m[i][2] *= z; }
+	}
+
 	void Apply(float x, float y, float z, float out[3]) const
 	{
 		out[0] = x*m[0][0] + y*m[0][1] + z*m[0][2] + m[0][3];
@@ -112,8 +117,20 @@ struct M34
 
 static void Corner(float out[3], float a, float b, float c) { out[0] = a; out[1] = b; out[2] = c; }
 
+bool ComputeSpriteSquarePixels(bool roll, bool squarePixels, bool stretchPixels, float pixelStretch, float &scaleX, float &scaleY)
+{
+	scaleX = scaleY = 1.f;
+	if (!(roll || squarePixels) || stretchPixels) return false;
+	// [Doruk-Aksoy] UZDoom's doubles, handed to FloatRect::Scale as floats.
+	const double ps = pixelStretch;
+	const double mult = 1.0 / sqrt(ps);
+	scaleX = (float)(mult * ps);
+	scaleY = (float)mult;
+	return true;
+}
+
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, const float *rollOrigin, float out[4][3])
+	float rollDegrees, const float *rollOrigin, float pixelStretch, float out[4][3])
 {
 	if (!xyBillboard && !roll)
 	{
@@ -131,14 +148,20 @@ void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, flo
 	M34 mat;
 	mat.Identity();
 	mat.Translate(xc, zc, yc);
+	// [Doruk-Aksoy] UZDoom's 1.0/pixelstretch, a double handed to Scale as a float.
+	const float unstretch = (float)(1.0 / pixelStretch);
+	if (xyBillboard) mat.Scale(1.f, unstretch, 1.f);
 	// [Doruk-Aksoy] UZDoom's useOffsets: over to the origin, as its xx, zz, yy, and back after the turns.
 	const bool aboutOrigin = roll && rollOrigin != nullptr;
 	const float xx = aboutOrigin ? -xc + rollOrigin[0] : 0.f, yy = aboutOrigin ? -yc + rollOrigin[1] : 0.f, zz = aboutOrigin ? -zc + rollOrigin[2] : 0.f;
 	if (aboutOrigin) mat.Translate(xx, zz, yy);
+	if (!xyBillboard) mat.Scale(1.f, unstretch, 1.f);
 	// [rc4l] The float sin and cos, which is what GLSprite::Draw's call on a float resolves to; the double ones differ in the last bit.
 	if (xyBillboard) mat.Rotate(-sinf(angleRad), 0, cosf(angleRad), -viewPitch);
 	if (roll) mat.Rotate(cosf(angleRad), 0, sinf(angleRad), rollDegrees);
+	if (!xyBillboard) mat.Scale(1.f, pixelStretch, 1.f);
 	if (aboutOrigin) mat.Translate(-xx, -zz, -yy);
+	if (xyBillboard) mat.Scale(1.f, pixelStretch, 1.f);
 	mat.Translate(-xc, -zc, -yc);
 	mat.Apply(e.x1, e.z1, e.y1, out[0]);
 	mat.Apply(e.x2, e.z1, e.y2, out[1]);
