@@ -18,7 +18,7 @@ struct LightRecord
 	unsigned int id;              // [rc4l] its render copy id
 	const void *target;           // [rc4l] who carries it, compared and never read
 	fixed_t x, y, z;
-	fixed_t linkRadius;           // [rc4l] how far it is linked, which a pulse leaves alone
+	unsigned int linkGeneration;  // [Doruk-Aksoy] the light's link generation its links were collected at
 	float radius;                 // [rc4l] GetRadius, how far it lights before r_lights_size
 	int red, green, blue;
 	float intensity;              // [Doruk-Aksoy] its GLDEFS intensity, multiplying the colour
@@ -37,7 +37,7 @@ const LightRecord *Lights(int &count);
 // [rc4l] The lights linked to a subsector, as indices into Lights in its light list's order, NULL when none.
 const int *SubsectorLights(int subsector, int &count);
 
-// [rc4l] Takes every light and each subsector's light list, a light's links kept while it stands where it was linked; part of the fill.
+// [rc4l] Takes every light and each subsector's light list, a light's links kept until a relink changes them; part of the fill.
 void FillLights(bool listed);
 // [rc4l] As a tic ends: each subsector's lights listed, for a fill to take when no light came or went since.
 void ScanLights();

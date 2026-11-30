@@ -38,6 +38,10 @@ so every module that lit a sprite or a wall included GL's headers to see a light
 - A shrinking light keeps its linked radius until it falls below 75% of it (`computation/linkradius_compute`), with
   `r_lights_size` 1 or more. There, a surface past the drawn radius takes none of the light, so a size that
   changes with its carrier's frames draws as before without walking again.
+- A relink marks and sweeps the light's old nodes from `rcNodes`, a list of them in walk order, instead of chasing
+  its three lists, and nodes come from a free list emptied when the level's data is freed (`FreeLightNodePool`),
+  not from `new` and `delete`. Every node is made and deleted in `a_dynlight.cpp`, which keeps `rcNodes`,
+  `rcLinked` and `rcLinkGeneration` in step with the lists.
 - Together on the Complex Doom and DnD laps, three and two interleaved rounds: thinkers -2.7% and -3.9%,
   `lights/link` -19% and -20%. The game world traces alike. The light line and `randLight` differ, since a light
   whose carrier went earlier in the tic no longer draws its flicker first.

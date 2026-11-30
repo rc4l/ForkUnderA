@@ -4,10 +4,44 @@
 #include "features/name-memo/computation/namememo_compute.h"
 
 #include <cstdint>
+#include <vector>
 
-ZxNameMemo &ComputeNameMemoFor(std::unique_ptr<ZxNameMemo> &holder)
+namespace
 {
-	if (!holder) holder.reset(new ZxNameMemo());
+
+// [Doruk-Aksoy] Set when the thread's memos were freed, and trivially destroyed itself, so it still reads true for the rest of the thread.
+thread_local bool t_memosFreed = false;
+
+// [Doruk-Aksoy] The holders of the thread's memos, freed and emptied when the thread ends.
+struct MemoRelease
+{
+	std::vector<ZxNameMemo **> holders;
+	~MemoRelease() { ComputeNameMemoReleaseThread(); }
+};
+
+thread_local MemoRelease t_memoRelease;
+
+} // namespace
+
+void ComputeNameMemoReleaseThread()
+{
+	t_memosFreed = true;
+	for (ZxNameMemo **holder : t_memoRelease.holders)
+	{
+		delete *holder;
+		*holder = nullptr;
+	}
+	t_memoRelease.holders.clear();
+}
+
+ZxNameMemo &ComputeNameMemoFor(ZxNameMemo *&holder)
+{
+	if (holder == nullptr)
+	{
+		holder = new ZxNameMemo();
+		// [Doruk-Aksoy] Once the thread's memos were freed its release list is gone too, so a later one stays.
+		if (!t_memosFreed) t_memoRelease.holders.push_back(&holder);
+	}
 	return *holder;
 }
 

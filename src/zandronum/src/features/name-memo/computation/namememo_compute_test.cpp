@@ -6,7 +6,7 @@
 #include "features/name-memo/computation/namememo_compute.h"
 
 #include <cstdint>
-#include <memory>
+#include <thread>
 
 namespace
 {
@@ -14,22 +14,57 @@ int g_cvarA, g_cvarB;
 const char kNameA[] = "cd_effectsthrottle";
 const char kNameB[] = "isusingzandronum";
 
-// [Doruk-Aksoy] A thread's memo is made empty on its first use and the same one comes back after.
-TEST(ComputeNameMemo, MadeOnFirstUseThenKept)
+// [Doruk-Aksoy] Holders each test's own thread keeps its memos in, outliving the thread so the test can see them emptied.
+ZxNameMemo *g_firstHolder = nullptr;
+ZxNameMemo *g_earlyHolder = nullptr;
+ZxNameMemo *g_lateHolder = nullptr;
+
+// [Doruk-Aksoy] A thread's memo is made empty on its first use, the same one comes back after, and the thread's end frees it.
+TEST(ComputeNameMemo, MadeOnFirstUseKeptThenFreedWithTheThread)
 {
-	std::unique_ptr<ZxNameMemo> holder;
-	ZxNameMemo &first = ComputeNameMemoFor(holder);
-	ASSERT_TRUE(holder != nullptr);
-	EXPECT_EQ(first.generation, 0u);
-	for (int i = 0; i < kZxNameMemoSlots; i++)
+	bool empty = true, same = false, found = false;
+	std::thread([&]
 	{
-		EXPECT_EQ(first.key[i], nullptr);
-		EXPECT_EQ(first.value[i], nullptr);
-	}
-	ComputeNameMemoStore(first, kNameA, &g_cvarA, 1);
-	ZxNameMemo &again = ComputeNameMemoFor(holder);
-	EXPECT_EQ(&again, &first);
-	EXPECT_EQ(ComputeNameMemoFind(again, kNameA, 1), &g_cvarA);
+		ZxNameMemo &first = ComputeNameMemoFor(g_firstHolder);
+		empty = first.generation == 0u;
+		for (int i = 0; i < kZxNameMemoSlots; i++)
+			if (first.key[i] != nullptr || first.value[i] != nullptr) empty = false;
+		ComputeNameMemoStore(first, kNameA, &g_cvarA, 1);
+		ZxNameMemo &again = ComputeNameMemoFor(g_firstHolder);
+		same = &again == &first;
+		found = ComputeNameMemoFind(again, kNameA, 1) == &g_cvarA;
+	}).join();
+	EXPECT_TRUE(empty);
+	EXPECT_TRUE(same);
+	EXPECT_TRUE(found);
+	EXPECT_EQ(g_firstHolder, nullptr);
+}
+
+// [Doruk-Aksoy] A lookup after the thread's memos were freed, as a -host +quit made from the exit handlers, gets a new memo rather than the freed one.
+TEST(ComputeNameMemo, ALookupAfterTheThreadsMemosWereFreedGetsANewOne)
+{
+	bool earlyEmptied = false, lateMade = false, lateSame = false;
+	ZxNameMemo *kept = nullptr;
+	std::thread([&]
+	{
+		ComputeNameMemoStore(ComputeNameMemoFor(g_earlyHolder), kNameB, &g_cvarB, 1);
+		// [Doruk-Aksoy] As exit() ends the calling thread's thread_locals before its handlers run.
+		ComputeNameMemoReleaseThread();
+		earlyEmptied = g_earlyHolder == nullptr;
+		ZxNameMemo &late = ComputeNameMemoFor(g_lateHolder);
+		ComputeNameMemoStore(late, kNameA, &g_cvarA, 1);
+		lateMade = g_lateHolder == &late;
+		lateSame = &ComputeNameMemoFor(g_lateHolder) == &late && ComputeNameMemoFind(late, kNameA, 1) == &g_cvarA;
+	}).join();
+	EXPECT_TRUE(earlyEmptied);
+	EXPECT_TRUE(lateMade);
+	EXPECT_TRUE(lateSame);
+	// [Doruk-Aksoy] The thread's end left the late memo alone, as the process's end would take it; the test frees it so the leak checker stays quiet.
+	kept = g_lateHolder;
+	EXPECT_NE(kept, nullptr);
+	delete kept;
+	g_lateHolder = nullptr;
+	EXPECT_EQ(g_earlyHolder, nullptr);
 }
 
 // [Doruk-Aksoy] A stored pointer is found, another pointer is not, and an empty memo finds nothing.
