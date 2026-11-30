@@ -347,18 +347,28 @@ TEST(WireAdversarial, MultiByteWritePastEndIsAllOrNothing) {
     EXPECT_EQ(wr.buf[0], 0xAA);
 }
 
-TEST(WireAdversarial, OverlongStringIsRejectedOnWrite) {
+// [Kaori-Chani] Cut to the MAX_NETWORK_STRING - 1 characters ReadString keeps, not dropped: a
+// dropped string took its terminator with it, so the field after it read from the wrong place.
+TEST(WireAdversarial, OverlongStringIsCutOnWrite) {
     Wire wr(MAX_NETWORK_STRING + 64);
-    std::string tooLong(MAX_NETWORK_STRING + 1, 'x');   // one over the limit
+    std::string tooLong(MAX_NETWORK_STRING + 1, 'x');   // over the limit
     wr.w.WriteString(tooLong.c_str());
-    EXPECT_EQ(wr.written(), 0u);             // nothing written -- refused
+    wr.w.WriteLong(0x12345678);              // the field after it
+    EXPECT_EQ(wr.written(), (size_t)(MAX_NETWORK_STRING - 1) + 1 + 4);
+    wr.openReader();
+    EXPECT_EQ(strlen(wr.r.ReadString()), (size_t)(MAX_NETWORK_STRING - 1));
+    EXPECT_EQ(wr.r.ReadLong(), 0x12345678);  // intact
 }
 
-TEST(WireAdversarial, MaxLengthStringIsAccepted) {
+TEST(WireAdversarial, LongestKeptStringIsWrittenWhole) {
     Wire wr(MAX_NETWORK_STRING + 64);
-    std::string atLimit(MAX_NETWORK_STRING, 'x');
-    wr.w.WriteString(atLimit.c_str());
-    EXPECT_EQ(wr.written(), MAX_NETWORK_STRING + 1);     // bytes + NUL
+    std::string longest(MAX_NETWORK_STRING - 1, 'x');
+    wr.w.WriteString(longest.c_str());
+    EXPECT_EQ(wr.written(), (size_t)MAX_NETWORK_STRING);     // bytes + NUL
+    Wire one(MAX_NETWORK_STRING + 64);
+    std::string atLimit(MAX_NETWORK_STRING, 'x');           // one past what is kept
+    one.w.WriteString(atLimit.c_str());
+    EXPECT_EQ(one.written(), (size_t)MAX_NETWORK_STRING);    // cut by one
 }
 
 TEST(WireAdversarial, UnterminatedStringStopsAtEndOfStream) {

@@ -223,12 +223,15 @@ void NetCommand::addShortByte ( int value, int bits )
 //
 void NetCommand::addString ( const char *pszString )
 {
-	const int len = ( pszString != NULL ) ? strlen( pszString ) : 0;
+	int len = ( pszString != NULL ) ? static_cast<int>( strlen( pszString )) : 0;
 
-	if ( len > MAX_NETWORK_STRING )
+	// [Kaori-Chani] Cut to what ReadString keeps rather than dropped whole, which sent nothing,
+	// not even the terminator, so the fields after it were read from the wrong place.
+	if ( len > MAX_NETWORK_STRING - 1 )
 	{
-		Printf( "NETWORK_WriteString: String exceeds %d characters! Header: %s\n", MAX_NETWORK_STRING , getHeaderAsString() );
-		return;
+		Printf( "NETWORK_WriteString: a string of %d characters was cut to %d. Header: %s\n",
+			len, MAX_NETWORK_STRING - 1, getHeaderAsString() );
+		len = MAX_NETWORK_STRING - 1;
 	}
 
 	for ( int i = 0; i < len; ++i )
