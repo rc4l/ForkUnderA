@@ -6,7 +6,8 @@
 import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, pk3, mapLumps } from "../src/udmf.mjs";
-import { acs0, callSpecial, PCD } from "../src/acs.mjs";
+import { acsScripts, callSpecial, hudMessage, HUDMSG_ADDBLEND, PCD } from "../src/acs.mjs";
+import { encodePNG } from "../src/pngcore.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import * as cap from "../src/capture.mjs";
@@ -25,9 +26,14 @@ const POST_LUMPS = [
   { name: "PPINVERT", data: "void main()\n{\n\tFragColor = vec4(1.0 - texture(InputTexture, TexCoord).rgb, 1.0);\n}\n" },
 ];
 // [Doruk-Aksoy] One shader painting every texel green, on a sprite, a model's skin and a weapon, none of which the level draws.
+const GREEN_FP = "vec4 ProcessTexel()\n{\n\treturn vec4(0.0, 1.0, 0.0, getTexel(vTexCoord.st).a);\n}\n";
 const SHADED_LUMPS = [
-  { name: "gldefs.txt", data: ["Sprite \"MEDIA0\"", "Texture \"BROWN1\"", "Sprite \"SHTGA0\""].map((t) => `HardwareShader ${t}\n{\n\tShader "shaders/zxgreen.fp"\n}\n`).join("") },
-  { name: "shaders/zxgreen.fp", data: "vec4 ProcessTexel()\n{\n\treturn vec4(0.0, 1.0, 0.0, getTexel(vTexCoord.st).a);\n}\n" },
+  // [Doruk-Aksoy] A white HUD graphic a closed script shows, through a copy of the shader of its own, since the fullscreen HUD draws MEDIA0 through zxgreen's 2D pipeline from the first frame.
+  { name: "graphics/ZXHUDG.png", data: encodePNG(128, 128, Buffer.alloc(128 * 128 * 3, 255)) },
+  { name: "gldefs.txt", data: [["Sprite \"MEDIA0\"", "zxgreen"], ["Texture \"BROWN1\"", "zxgreen"], ["Sprite \"SHTGA0\"", "zxgreen"], ["ZXHUDG", "zxhud"]]
+    .map(([t, s]) => `HardwareShader ${t}\n{\n\tShader "shaders/${s}.fp"\n}\n`).join("") },
+  { name: "shaders/zxgreen.fp", data: GREEN_FP },
+  { name: "shaders/zxhud.fp", data: GREEN_FP },
   { name: "models/zxgreen.obj", data: prismObj(8, 24).replaceAll("usemtl STARTAN2", "usemtl BROWN1") },
   { name: "decorate.txt", data: [["ZXShadedSprite", "MEDI", "Normal"], ["ZXShadedSpriteAdd", "MEDI", "Add"], ["ZXShadedModel", "ELEC", "Normal"], ["ZXShadedModelAdd", "ELEC", "Add"]]
     .map(([name, sprite, style]) => `Actor ${name}\n{\n  Radius 16\n  Height 64\n  RenderStyle ${style}\n  +NOGRAVITY\n  +NOINTERACTION\n  States\n  {\n  Spawn:\n    ${sprite} A -1\n    Stop\n  }\n}\n`).join("") },
@@ -51,6 +57,9 @@ export function greenPixels(p, box = SHADED_BOX) {
 
 const postSteps = (v) => POST_STAGES.flatMap((s) => [`shaderenable mip_${s} ${v}`, "wait:300"]);
 
+// [Doruk-Aksoy] The closed script that shows the shaded HUD graphic for a second, once as it is and once added to the screen (HUDMSG_ADDBLEND), the two blends a HudMessage draws with.
+export const HUD_SCRIPT = 2;
+
 // [rc4l] A long room whose north end, behind the player at the start, holds a reflective floor and a horizon line.
 // [Doruk-Aksoy] A pk3, since GL finds a shader by its full path and a wad's lumps have none.
 export function buildMadeInPlayPk3() {
@@ -59,7 +68,11 @@ export function buildMadeInPlayPk3() {
     (edge) => (edge === "north" ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Line_Horizon } } : { side: { texturemiddle: "STARTAN2" } }));
   m.block(128, 1200, 896, 1900, { heightfloor: 0, heightceiling: 256, texturefloor: "FLAT1", textureceiling: "CEIL3_5", lightlevel: 192, id: FLOOR_TAG }, room);
   m.thing({ x: 512, y: 200, angle: 270, type: 1 });
-  const script = acs0([...callSpecial(SPECIAL.Sector_SetPlaneReflection, [FLOOR_TAG, 160, 0]), PCD.TERMINATE]);
+  const script = acsScripts([
+    { code: [...callSpecial(SPECIAL.Sector_SetPlaneReflection, [FLOOR_TAG, 160, 0]), PCD.TERMINATE], open: true, number: 1 },
+    { code: [PCD.PUSHNUMBER, 0, PCD.SETFONT, ...hudMessage(1, { id: 1, hold: 1 }), ...hudMessage(1, { id: 2, hold: 1, y: 0.3, type: HUDMSG_ADDBLEND }), PCD.TERMINATE],
+      open: false, number: HUD_SCRIPT },
+  ], ["ZXHUDG", "A"]);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: script })) }, ...POST_LUMPS, ...SHADED_LUMPS]);
 }
 
@@ -74,6 +87,8 @@ export const STEPS = [
   { action: "shaded weapon raised", at: { x: 512, y: 200, z: 0, yaw: 270, pitch: 0 }, commands: ["r_drawplayersprites 1", "give Shotgun", "use Shotgun", "wait:1000"], shaded: true },
   { action: "shaded sprite and model", at: { x: 512, y: 200, z: 0, yaw: 0, pitch: 0 }, commands: ["r_drawplayersprites 0", "summon ZXShadedSprite", "summon ZXShadedModel", "wait:500"], shaded: true },
   { action: "additive shaded sprite and model", at: { x: 512, y: 200, z: 0, yaw: 180, pitch: 0 }, commands: ["summon ZXShadedSpriteAdd", "summon ZXShadedModelAdd", "wait:500"], shaded: true },
+  // [Doruk-Aksoy] Facing the bare south wall, so its green is the HUD graphic's alone.
+  { action: "shaded HUD graphic", at: { x: 512, y: 200, z: 0, yaw: 270, pitch: 0 }, commands: ["r_drawplayersprites 0", `puke ${HUD_SCRIPT}`, "wait:300"], shaded: true },
   { action: "status bar", commands: ["give all", "wait:500"] },
   // [Doruk-Aksoy] `ran` names the counter that must show the step drew at all, so a shader left out cannot pass it.
   { action: "post-process shaders on and off", commands: [...postSteps(1), ...postSteps(0)], ran: "gpu/post/passes" },

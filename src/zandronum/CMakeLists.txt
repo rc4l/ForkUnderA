@@ -123,6 +123,8 @@ endfunction( add_pk3 )
 
 # [rc4l] make_release_only, shared with tools/web/hosttools.
 include( "${CMAKE_CURRENT_SOURCE_DIR}/ReleaseOnly.cmake" )
+# [Doruk-Aksoy] fua_debug_twins, which hands a Debug build the Debug copies of vcpkg's libraries.
+include( "${CMAKE_CURRENT_SOURCE_DIR}/FuaDebugTwins.cmake" )
 
 IF( NOT CMAKE_BUILD_TYPE )
 	SET( CMAKE_BUILD_TYPE Debug CACHE STRING
@@ -225,6 +227,10 @@ if( FUA_DILIGENT )
 		if( NOT FUA_GLEW_BUNDLED AND NOT TARGET GLEW::glew )
 			add_library( GLEW::glew UNKNOWN IMPORTED )
 			set_target_properties( GLEW::glew PROPERTIES IMPORTED_LOCATION "${GLEW_LIBRARY}" INTERFACE_INCLUDE_DIRECTORIES "${GLEW_INCLUDE_DIR}" )
+			fua_debug_twin_path( FUA_GLEW_DEBUG "${GLEW_LIBRARY}" )
+			if( FUA_GLEW_DEBUG )
+				set_target_properties( GLEW::glew PROPERTIES IMPORTED_LOCATION_DEBUG "${FUA_GLEW_DEBUG}" )
+			endif()
 		endif()
 	else()
 		set( DILIGENT_NO_OPENGL ON CACHE BOOL "" FORCE )
