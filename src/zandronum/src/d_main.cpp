@@ -44,6 +44,7 @@
 #endif
 #include <float.h>
 #include "mcp_bridge.h"
+#include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] ComputeDrawPauseSign
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <unistd.h>
@@ -1301,7 +1302,8 @@ drawfullconsole:
 	}
 
 	// draw pause pic
-	if (paused && menuactive == MENU_Off)
+	// [Doruk-Aksoy] Not for a pause the bridge holds to take a picture, which the sign would land in.
+	if (zx::mcp::ComputeDrawPauseSign(paused != 0, menuactive != MENU_Off, MCP_HoldsPause()))
 	{
 		FTexture *tex;
 		int x;

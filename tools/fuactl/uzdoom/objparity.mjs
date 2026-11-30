@@ -1,7 +1,9 @@
-// [Doruk-Aksoy] OBJ parity with UZDoom, by eye: an OBJ "axes" model (an arm along +X, +Y and +Z, each its own texture) and the octagonal prism,
-// seen from a player start south of them (MAP01) and east of them (MAP02); writes the pk3 and, with --shots, each engine's picture of each map.
-// usage: node uzdoom/objparity.mjs <out.pk3> [--shots [--port 7874] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]]   (CULL=1 adds FORCECULLBACKFACES, which shows whether the engines wind triangles alike)
+// [Doruk-Aksoy] OBJ parity with UZDoom: an OBJ "axes" model (an arm along +X, +Y and +Z, each its own texture) and the octagonal prism,
+// seen from a player start south of them (MAP01) and east of them (MAP02); exit 0 when each of our pictures matches UZDoom's within MAX_MEAN and MAX_BLOCK.
+// usage: node uzdoom/objparity.mjs [--out file.pk3] [--port 7874] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]   (CULL=1 adds FORCECULLBACKFACES, which shows whether the engines wind triangles alike)
 import fs, { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { decodePNG, boxDiff, boxDiffMax } from "../src/pngcore.mjs";
 import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -47,7 +49,18 @@ function room(start) {
   return m;
 }
 
-writeFileSync(process.argv[2], pk3([
+// [Doruk-Aksoy] How far our picture may sit from UZDoom's, in 16-pixel blocks' mean |d|: 0.28 and 3.21 when they match, tens where a model is missing, turned or misplaced.
+export const MAX_MEAN = 1.5, MAX_BLOCK = 12;
+
+// [Doruk-Aksoy] What is wrong with our picture against UZDoom's (decoded, the same size): its whole-frame mean or its worst block.
+export function judgeObjPictures(uz, ours) {
+  const mean = boxDiff(uz, ours, [0, 0, 1, 1]), worst = boxDiffMax(uz, ours, [0, 0, 1, 1]);
+  return [...(mean > MAX_MEAN ? [`it differs from UZDoom's by ${mean.toFixed(2)} on average, past ${MAX_MEAN}`] : []),
+    ...(worst > MAX_BLOCK ? [`a block differs by ${worst.toFixed(2)}, past ${MAX_BLOCK}`] : [])];
+}
+
+export function buildObjPk3(file) {
+  writeFileSync(file, pk3([
   { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", room({ x: 560, y: 300, angle: 90 }))) },
   { name: "maps/MAP02.wad", data: wad(mapLumps("MAP02", room({ x: 800, y: 760, angle: 221 }))) },
   { name: "decorate.txt", data: decorate },
@@ -55,14 +68,25 @@ writeFileSync(process.argv[2], pk3([
   { name: "models/axes.obj", data: axesObj() },
   { name: "models/prism.obj", data: prismObj() },
 ]));
-console.log("wrote", process.argv[2]);
-
-if (process.argv.includes("--shots")) {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), "objparity-"));
-  const port = Number(process.argv[process.argv.indexOf("--port") + 1]) || 7874;
-  const args = process.argv.slice(2), uzBackend = parityUzdoomBackend(args);
-  for (const map of ["MAP01", "MAP02"]) {
-    console.log(`${map} UZDoom ${uzBackend}: ${uzdoomShot(process.argv[2], map, out, uzBackend)}`);
-    for (const api of parityApis(args)) console.log(`${map} ours ${api}: ${await oursShot(process.argv[2], map, { port, tag: "objparity", api })}`);
-  }
 }
+
+async function main(args) {
+  const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "objparity-"));
+  const file = flag("--out") || path.join(out, "objparity.pk3");
+  buildObjPk3(file);
+  const port = Number(flag("--port")) || 7874, uzBackend = parityUzdoomBackend(args);
+  let failed = 0;
+  for (const map of ["MAP01", "MAP02"]) {
+    const uz = decodePNG(uzdoomShot(file, map, out, uzBackend));
+    for (const api of parityApis(args)) {
+      const faults = judgeObjPictures(uz, decodePNG(await oursShot(file, map, { port, tag: "objparity", api })));
+      failed += faults.length ? 1 : 0;
+      console.log(`${faults.length ? "FAIL" : "PASS"} ${map} ${api}: ${faults.length ? faults.join("; ") : `as UZDoom ${uzBackend} draws it`}`);
+    }
+  }
+  console.log(`shots in ${out}`);
+  return failed ? 1 : 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(await main(process.argv.slice(2)));

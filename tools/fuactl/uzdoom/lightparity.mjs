@@ -1,11 +1,12 @@
 // [Doruk-Aksoy] GLDEFS light parity with UZDoom: one small black map per light property, screenshotted in UZDoom and in ours,
 // each lit spot's added brightness taken as a ratio of its map's reference spot; exit 0 when ours match UZDoom's.
-// usage: node uzdoom/lightparity.mjs [--port 7875] [--only MAP02] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]   (ours is the build FUACTL_ENGINE or the staged one, on each API; UZDoom is FUACTL_UZDOOM or UZDoom-build beside the repo)
+// usage: node uzdoom/lightparity.mjs [--port 7875] [--only MAP02] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan] [--ours-cvar k=v,...] [--uzdoom-cvar k=v,...]   (ours is the build FUACTL_ENGINE or the staged one, on each API; UZDoom is FUACTL_UZDOOM or UZDoom-build beside the repo)
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { uzdoomShot, oursShot } from "./shots.mjs";
 import { parityApis, parityUzdoomBackend } from "../src/uzdoom.mjs";
+import { parseCvarFlag } from "../src/shot.mjs";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG, decodePNG, px } from "../src/pngcore.mjs";
 
@@ -13,6 +14,8 @@ const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
 const port = Number(flag("--port")) || 7875;
 const apis = parityApis(args), uzBackend = parityUzdoomBackend(args);
+// [Doruk-Aksoy] Settings pinned on each engine, such as each one's light mode, which the two engines default differently.
+const oursCvars = parseCvarFlag(flag("--ours-cvar")) || {}, uzCvars = parseCvarFlag(flag("--uzdoom-cvar")) || {};
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "lightparity-"));
 
 // [Doruk-Aksoy] A black room (lightlevel 0), so an unlit pixel is near zero in both engines.
@@ -357,10 +360,10 @@ const cases = flag("--only") ? CASES.filter((c) => c.map === flag("--only")) : C
 const pk3File = buildPk3(cases);
 let ok = true;
 for (const c of cases) {
-  const uz = ratios(c, uzdoomShot(pk3File, c.map, out, uzBackend));
+  const uz = ratios(c, uzdoomShot(pk3File, c.map, out, uzBackend, uzCvars));
   // [Doruk-Aksoy] Ours on each API, each held to UZDoom on its own.
   const ours = [];
-  for (const api of apis) ours.push({ api, r: ratios(c, await oursShot(pk3File, c.map, { port, tag: "lightparity", api })) });
+  for (const api of apis) ours.push({ api, r: ratios(c, await oursShot(pk3File, c.map, { port, tag: "lightparity", api, cvars: oursCvars })) });
   console.log(`\n${c.map} ${c.title}  (added brightness over "${c.labels[c.reference]}")`);
   console.log(`${"".padEnd(20)}  ${`UZDoom ${uzBackend}`.padStart(13)}${ours.map((o) => o.api.padStart(8)).join("")}`);
   c.labels.forEach((label, i) => {

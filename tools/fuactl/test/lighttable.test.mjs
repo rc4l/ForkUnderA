@@ -20,10 +20,10 @@ test("compareEachSetting runs the comparison under every setting and names its l
     asked.push([o.name, o.commands]);
     return { lines: ["PASS view"], failed: o.commands.length ? 1 : 0, refused: o.name === "lt_radialfog" };
   });
-  assert.deepEqual(asked.map((a) => a[0]), ["lt_lightmode3", "lt_lightmode0", "lt_lightmode8", "lt_radialfog"]);
+  assert.deepEqual(asked.map((a) => a[0]), ["lt_lightmode3", "lt_lightmode0", "lt_radialfog"]);
   assert.deepEqual(asked.map((a) => a[1]), SETTINGS.map((s) => s.commands));
   assert.deepEqual(r.lines, SETTINGS.map((s) => `${s.name}: PASS view`));
-  assert.equal(r.failed, 3);
+  assert.equal(r.failed, 2);
   assert.equal(r.refused, true);
   // [Doruk-Aksoy] It judges GL and the backend in one frame, so an API pass without GL skips it.
   assert.equal(compareEachSetting.oneFrame, true);

@@ -239,6 +239,11 @@ TiccmdSource ComputeTiccmdSource(bool demoPlayback, int paused, bool bridgeHolds
 	return (bridgeHoldsPause && paused != 0) ? TiccmdSource::Held : TiccmdSource::Demo;
 }
 
+bool ComputeDrawPauseSign(bool paused, bool menuUp, bool bridgeHoldsPause)
+{
+	return paused && !menuUp && !bridgeHoldsPause;
+}
+
 long StepTarget(long currentLevelTime, int tics)
 {
 	if (tics < 1) tics = 1;

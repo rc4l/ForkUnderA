@@ -287,3 +287,12 @@ TEST(McpHeldCommands, CommandsRunInTheOrderSent)
 	EXPECT_EQ((std::vector<std::string>{ "first", "second" }), ComputeReleaseCommands(held, false));
 	EXPECT_FALSE(ComputeHoldCommand(held, "third", false));
 }
+
+// [Doruk-Aksoy] Every parity shot of ours carried the PAUSE sign the bridge's own pause drew, where UZDoom's had none.
+TEST(PauseSign, DrawnForAPlayersPauseNotTheBridgesOrUnderAMenu)
+{
+	EXPECT_TRUE(zx::mcp::ComputeDrawPauseSign(true, false, false));
+	EXPECT_FALSE(zx::mcp::ComputeDrawPauseSign(true, false, true));
+	EXPECT_FALSE(zx::mcp::ComputeDrawPauseSign(true, true, false));
+	EXPECT_FALSE(zx::mcp::ComputeDrawPauseSign(false, false, false));
+}
