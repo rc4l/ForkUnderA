@@ -116,6 +116,11 @@ ZDaemon's `SetTeamScore(team, score)` (19621), which earlier builds declared wit
 `GetTeamScore` reads: frags in team deathmatch, wins in team LMS, points otherwise, announced as
 `ChangeTeamScore` does. It returns 1 when the score changed, 0 when it didn't or the team doesn't exist.
 
+An action special numbered 256 or more is called by a p-code that carries its whole number. UZDoom numbers it
+381, which here is Zandronum's `GetTeamPlayerCount`, so ForkUnderA runs it as 385: build a library calling such
+a special with zt-bcc's `-target fua`. A special used for its value is 382 everywhere. Specials past 255 this
+build doesn't have yet do nothing and return 0.
+
 ## Usage
 
 zt-bcc's `zcommon.bcs` declares all of them, naming the rounding functions `ZDoom_Floor`, `ZDoom_Round`

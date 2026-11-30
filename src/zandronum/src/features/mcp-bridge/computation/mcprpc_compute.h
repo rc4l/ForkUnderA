@@ -94,6 +94,9 @@ const std::vector<std::string> &ComputeFrameRandomStreams();
 enum class TiccmdSource { Demo, Local, Held };
 TiccmdSource ComputeTiccmdSource(bool demoPlayback, int paused, bool bridgeHoldsPause);
 
+// [Doruk-Aksoy] Whether the pause sign is drawn: paused with no menu up, unless the bridge holds the pause, which it does to take a picture the sign would land in.
+bool ComputeDrawPauseSign(bool paused, bool menuUp, bool bridgeHoldsPause);
+
 // Advancing the world by `tics` means unpausing until level.time reaches this target, then refreezing.
 // tics <= 0 is clamped to 1 (a step always advances at least one tic).
 long StepTarget(long currentLevelTime, int tics);

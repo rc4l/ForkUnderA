@@ -163,28 +163,26 @@ void gl_GetRenderStyle(FRenderStyle style, bool drawopaque, bool allowcolorblend
 
 int gl_CalcLightLevel(int lightlevel, int rellight, bool weapon)
 {
-	// [BB/EP] Take care of r_light_ambient and ZADF_FORCE_VIDEO_DEFAULTS.
-	OVERRIDE_INT_GL_CVAR_IF_NECESSARY( r_light_ambient );
-
 	int light;
 
-	if (lightlevel == 0) return 0;
+	if (lightlevel <= 0) return 0;
 
-	if ((glset.lightmode & 2) && lightlevel < 192 && !weapon) 
+	// [Doruk-Aksoy] UZDoom's CalcLightLevel (GZDoom ad2993950a, 36f87b7135, 33f8b697ce): a gentler dark curve, a fifth below 101, no ambient floor, never 0; zx::levelmesh::ComputeLightLevel is its twin.
+	if ((glset.lightmode & 2) && lightlevel < 192 && !weapon)
 	{
-		light = xs_CRoundToInt(192.f - (192-lightlevel)* 1.95f);
+		if (lightlevel > 100)
+		{
+			light = xs_CRoundToInt(192.f - (192-lightlevel)* 1.87f);
+			if (light + rellight < 20) light = 20 + (light + rellight - 20) / 5;
+			else light += rellight;
+		}
+		else light = (lightlevel + rellight) / 5;
 	}
 	else
 	{
-		light=lightlevel;
+		light = lightlevel + rellight;
 	}
-
-	if (light<r_light_ambient && glset.lightmode != 8)		// ambient clipping only if not using software lighting model.
-	{
-		light = r_light_ambient;
-		if (rellight<0) rellight>>=1;
-	}
-	return clamp(light+rellight, 0, 255);
+	return clamp(light, 1, 255);
 }
 
 //==========================================================================

@@ -72,8 +72,9 @@ static const char *kHorizonVS =
 // [rc4l] The ray is ComputeHorizonRayHit, line for line; the light is the world's own.
 static const char *kHorizonPS =
 	"#version 450\n"
-	FUA_SECTOR_LIGHT_GLSL
 	FUA_CONSTANTS_GLSL
+	// [Doruk-Aksoy] After the constants, which the software light reads (uShadeVis, uShadeEnv).
+	FUA_SECTOR_LIGHT_GLSL
 	FUA_FIXED_COLORMAP_GLSL
 	"layout(binding = 1) uniform texture2D uTex; uniform sampler uTex_sampler;\n"
 	"layout(binding = 5) uniform texture2D uBrightmap; uniform sampler uBrightmap_sampler;\n"
@@ -110,7 +111,7 @@ static const char *kHorizonPS =
 	"    if (uCameraPos.w == 0.0) { outColor = vec4(texel * vColorLight.rgb, 1.0); return; }\n"
 	"    vec4 clip = uMVP * vec4(hit, 1.0);\n"
 	"    float fogfactor = fuaFogFactor(vFog.a, vUVu.w, vec4(hit, clip.w), vEye);\n"
-	"    vec3 color = fuaSectorLight(vColorLight.rgb, vColorLight.a, vFog.a, fogfactor, clip.z / clip.w);\n"
+	"    vec3 color = fuaSectorLight(vColorLight.rgb, vColorLight.a, vFog.a, fogfactor, vec4(hit, clip.w), vEye);\n"
 	"    color = min(color + bright, vec3(1.0));\n"
 	"    outColor = vec4(fuaColouredFog(texel * color, vFog.rgb, vFog.a, fogfactor), 1.0);\n"
 	"}\n";

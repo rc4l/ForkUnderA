@@ -289,7 +289,7 @@ static const std::string kDynamicVS = std::string(
 
 // [Doruk-Aksoy] The sector's light at the surface with its glow, into `color`.
 #define FUA_SECTOR_LIGHT_UP_GLSL \
-	"    vec3 color = fuaSectorLight(vColor, vLightParm.x, fogMode, fogfactor, surfDepth);\n" \
+	"    vec3 color = fuaSectorLight(vColor, vLightParm.x, fogMode, fogfactor, surfPos, uCameraPos.xyz);\n" \
 	/* [rc4l] main.fp's glowing walls (wallglow_compute): a glowing flat's colour added to the light, fading over its height from the plane. */ \
 	"    if (vGlowTop.w > 0.0 && vGlowDist.x < vGlowTop.w) color += fuaDesaturate(vGlowTop.rgb * (1.0 - vGlowDist.x / vGlowTop.w));\n" \
 	"    if (vGlowBottom.w > 0.0 && vGlowDist.y < vGlowBottom.w) color += fuaDesaturate(vGlowBottom.rgb * (1.0 - vGlowDist.y / vGlowBottom.w));\n" \

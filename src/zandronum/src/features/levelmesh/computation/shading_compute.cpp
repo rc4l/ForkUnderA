@@ -9,19 +9,50 @@ namespace zx { namespace levelmesh {
 
 static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-int ComputeLightLevel(int lightLevel, int relLight, bool weapon, const ShadingEnv &env)
+int ComputeLightLevel(int lightLevel, int relLight, bool weapon, const ShadingEnv &env, int blendFactor)
 {
-	if (lightLevel == 0) return 0;
-	int light = lightLevel;
-	// [rc4l] xs_CRoundToInt rounds ties to even, as nearbyint does under the default rounding mode.
-	if ((env.lightMode & 2) && lightLevel < 192 && !weapon)
-		light = (int)std::nearbyint((double)(192.f - (192 - lightLevel) * 1.95f));
-	if (light < env.ambient && env.lightMode != 8)
+	if (lightLevel <= 0) return 0;
+	const bool dark = env.lightMode == 2 || env.lightMode == 3 || (env.lightMode == 8 && blendFactor > 0);
+	int light;
+	if (dark && lightLevel < 192 && !weapon)
 	{
-		light = env.ambient;
-		if (relLight < 0) relLight >>= 1;
+		if (lightLevel > 100)
+		{
+			// [rc4l] RoundHalfEven rounds ties to even, as nearbyint does under the default rounding mode.
+			light = (int)std::nearbyint((double)(192.f - (192 - lightLevel) * 1.87f));
+			if (light + relLight < 20) light = 20 + (light + relLight - 20) / 5;
+			else light += relLight;
+		}
+		else light = (lightLevel + relLight) / 5;
 	}
-	return Clamp(light + relLight, 0, 255);
+	else light = lightLevel + relLight;
+	// [Doruk-Aksoy] Fake contrast never turns a lit sector to 0.
+	return Clamp(light, 1, 255);
+}
+
+float ComputeDoomNearLight(int level, int olight)
+{
+	if (level <= 0) return -1.f;
+	return -(2.f + (float)Clamp(olight, 0, 255) + 256.f * (float)Clamp(level, 0, 255));
+}
+
+void ComputeDoomNearParms(float code, float &factor, float &dist)
+{
+	factor = 1.f;
+	dist = 0.f;
+	if (code > -2.f) return;
+	const int packed = (int)(-code - 2.f);
+	float olight = (float)(packed % 256);
+	const float level = (float)(packed / 256);
+	const float kMaxDist = 256.f, kThreshold = 96.f, kFactor = 0.75f;
+	if (olight < kThreshold)
+	{
+		dist = (kMaxDist / 2) + (olight * kMaxDist / kThreshold / 2);
+		olight = kThreshold;
+	}
+	else dist = kMaxDist;
+	factor = 1.f + ((olight / level) - 1.f) * kFactor;
+	if (factor == 1.f) dist = 0.f;
 }
 
 void ComputeLightColor(int light, unsigned color, int blendFactor, int lightMode, int &r, int &g, int &b)
@@ -85,7 +116,7 @@ Shading ComputeShading(const ShadingInput &in, const ShadingEnv &env)
 	else
 	{
 		int r, g, b;
-		ComputeLightColor(ComputeLightLevel(in.lightLevel, in.relLight, false, env), in.lightColor, in.blendFactor,
+		ComputeLightColor(ComputeLightLevel(in.lightLevel, in.relLight, false, env, in.blendFactor), in.lightColor, in.blendFactor,
 			env.lightMode, r, g, b);
 		s.r = r / 255.f; s.g = g / 255.f; s.b = b / 255.f;
 		s.desaturation = in.desaturation;
@@ -113,6 +144,9 @@ Shading ComputeShading(const ShadingInput &in, const ShadingEnv &env)
 		s.fogMode = 0;
 		return s;
 	}
+	// [Doruk-Aksoy] UZDoom's SetFog: Doom mode with black fog brightens near the eye, decided before an added-on surface's fog turns black.
+	if (env.lightMode == 2 && color == 0 && !env.fixedColormap)
+		s.softLight = ComputeDoomNearLight(ComputeLightLevel(in.lightLevel, in.relLight, false, env, in.blendFactor), in.lightLevel);
 	if (in.additive) color = 0;
 	s.fogColor = color;
 	s.fogDensity = density * kScale;

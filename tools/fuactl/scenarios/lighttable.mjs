@@ -1,4 +1,4 @@
-// [rc4l] Rooms whose light changes every tic in each way the sector light table carries (a flicker, a glow, a script, a colour and fade, a desaturation, plane lights, side lights in and out of fog) and one a 3D floor lights, GL against Vulkan from one frame under the default light mode, light modes 0 and 8 and radial fog: exit 0 when Vulkan lights every room as GL does.
+// [rc4l] Rooms whose light changes every tic in each way the sector light table carries (a flicker, a glow, a script, a colour and fade, a desaturation, plane lights, side lights in and out of fog) and one a 3D floor lights, GL against Vulkan from one frame under the default light mode, light mode 0 and radial fog: exit 0 when Vulkan lights every room as GL does.
 //
 // usage:  node scenarios/lighttable.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -72,7 +72,7 @@ export const BOXES = { MAP01: { view: { box: [0, 0.02, 1, 0.82], ceiling: 2 } } 
 export const SETTINGS = [
   { name: "lightmode 3", commands: [] },
   { name: "lightmode 0", commands: ["r_lightmode 0"] },
-  { name: "lightmode 8", commands: ["r_lightmode 8"] },
+  // [Doruk-Aksoy] Not light mode 8: the backend takes UZDoom's ZDoom software ramp there, which GL (Legacy) does not, and uzdoom/sectorlightparity.mjs holds it to UZDoom at each fog mode.
   { name: "radial fog", commands: ["r_fogmode 2"] },
 ];
 
