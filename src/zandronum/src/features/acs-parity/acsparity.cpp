@@ -19,6 +19,7 @@
 #include "features/net-replication/effects.h"
 #include "features/net-replication/mapstate.h"
 #include "features/net-replication/playerstate.h"
+#include "features/net-snapshot/ghostactor.h"
 #include "features/trnslate/trnslate.h"
 
 namespace zx { namespace acsparity {
@@ -129,7 +130,12 @@ AActor* NthActorFromTID(int tid, int index, AActor* defactor)
 
 AActor* ActorFromNetID(int32_t id)
 {
-	return ComputeNetIdValid(id) ? g_ActorNetIDList.findPointerByID(static_cast<unsigned short>(id)) : nullptr;
+	return ComputeNetIdValid(id) ? netsnapshot::ActorForNetID(static_cast<unsigned>(id)) : nullptr;
+}
+
+int ScriptNetID(const AActor* actor)
+{
+	return static_cast<int>(netsnapshot::NetIDOf(actor));
 }
 
 const char* FloorTerrainName(AActor* actor)

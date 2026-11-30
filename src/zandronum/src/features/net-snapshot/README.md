@@ -457,31 +457,40 @@ Each hook is one call from a stock file into the module, listed here as it lands
     must mask the kind: counting every `SVC2_MOVERSOUND` counts the ceiling's too, which made
     four plat sends read as eighteen.
 - `cl_main.cpp`, `CLIENT_ReadActorFromNetID`: an id with no legacy actor falls back to
-  `MirrorForNetID`, for the seven commands `CLIENT_CommandAcceptsGhost` admits -- `SoundActor`,
+  `MirrorForNetID`, for the seven commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `SpawnBlood`, `SpawnBloodSplatter`,
-  `SpawnBloodSplatter2` and `StartConversation`. Of the 54 commands that resolve an actor by
-  NetID, 31 have senders `SuppressesLegacy` already stops, so 23 still arrive at nolegacy 3 and
-  must resolve an id whose actor the snapshot owns and `SpawnThing` never made. Sound, blood and
-  conversation keep separate counters, so one window's figures stay comparable across them, and
-  a miss records which of three causes it was: `LeftWithin` (the client dropped the entity and
-  the server's ack has not caught up), else `GhostPresent` (the ghost is here without a mirror),
-  else never known -- in that order, a departed ghost being absent too.
+  `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
+  and `ACSSendString` (`ghost_ScriptCommand`), to a mirror that stands in for its actor. Of the 54
+  commands that resolve an actor by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still
+  arrive at nolegacy 3 and must resolve an id whose actor the snapshot owns and `SpawnThing` never
+  made. Sound, blood, conversation and scripts keep separate counters, so one window's figures
+  stay comparable across them, and a miss records which of three causes it was: `LeftWithin`
+  (the client dropped the entity and the server's ack has not caught up), else `GhostPresent`
+  (the ghost is here without a mirror), else never known -- in that order, a departed ghost
+  being absent too.
+  - **A mirror stands in for its actor** (`MirrorStandsIn`) when no legacy actor holds its id on
+    this client, `ComputeMirrorMayCollide`'s rule: at level 3, and never where a hidden legacy
+    copy holds the id, which stays the actor below it. Such a mirror is what scripts' net ids
+    name: the activator of a CLIENTSIDE script the server runs, ACS's `SetActivatorByNetID`
+    (`ActorForNetID`) and `GetNetID` (`NetIDOf`, the snapshot id, since a mirror's own NetID is
+    0), and an ACS handle (`features/acs-handles`). Each mirror's id is kept beside `g_mirror`
+    the other way (`g_mirrorIdOf`), so `NetIDOf` and `ActorBehindMirror` take one read. A
+    mirror never enters `g_ActorNetIDList`, where every hand-written resolver would find it,
+    some to destroy or replace what holds the id. The `[snap] netid` line counts scripts' net
+    ids: to a mirror, legacy, and lost by the three causes.
+  - Senders now suppressed at level 3, of those this section once listed: `SetThingFrame` and
+    `SetThingFrameNF` (the record's `qstate` and `qtics` decide the frame), and the five
+    properties no record field carries yet -- `SetThingSize`, `SetThingScale`,
+    `SetThingSpriteOrientation`, `FuaSetActorMaterial` and `FuaSetActorUniform` -- which a gated
+    client loses until the props event carries them (Phase 6 step 3).
   - The other misses are **deliberate**, because the snapshot already carries the effect:
-    `SetThingFrameNF` (the record's `qstate` and `qtics` decide the frame), `ThingActivate` and
-    `ThingDeactivate` on the actor (activation moves the server's actor, and the record carries
-    the state and position that follow). `DamagePlayer`, `DamagePlayerWithType`, `KillPlayer`,
-    `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera` pass `allowNull`, so only the
-    attacker, activator or camera is lost, not the command. `SecretFound`, `WeaponRailgun` and
-    `SetWeaponAmmoGive` are not at risk: their actor is a player or an inventory item, and a
-    player id is excluded from mirroring.
-  - Five are **queued**, not admitted: `SetThingSize`, `SetThingScale`,
-    `SetThingSpriteOrientation`, `FuaSetActorMaterial` and `FuaSetActorUniform` set properties no
-    record field carries -- `renderstate` is translation, style and alpha, `misc` is flags -- so
-    on a gated client they are lost today. `SetThingScale`'s sender is already suppressed, so
-    that one is lost now rather than later. The mirror is not the fix for them: a property set on
-    a mirror dies when the mirror is recreated, and a reliable command arrives before the
-    unreliable snapshot that makes the mirror at all, so the write would land on nothing. They
-    belong in a small entities unit that carries them as record state.
+    `ThingActivate` and `ThingDeactivate` on the actor (activation moves the server's actor, and
+    the record carries the state and position that follow). `DamagePlayer`,
+    `DamagePlayerWithType`, `KillPlayer` and `SetPlayerCamera` pass `allowNull`, so only the
+    attacker or camera is lost, not the command; Phase 6 step 3's sweep decides each. A monster's
+    `WeaponRailgun` names the monster, which is lost for now (`netraildecal`); `SecretFound` and
+    `SetWeaponAmmoGive` name a player or an inventory item, and a player id is excluded from
+    mirroring.
 - `po_man.cpp`, `cl_main.cpp` and `sv_commands.cpp`, the polyobject unit. `DPolyAction::Tick`
   becomes a wrapper -- `SnapCapture`, the class's `TickPoly`, then `SnapCapture` unless
   euthanized -- and each of the four classes' `Tick` is now `TickPoly`, which is the whole of

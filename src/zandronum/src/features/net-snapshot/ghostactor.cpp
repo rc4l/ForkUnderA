@@ -185,6 +185,8 @@ static BYTE* g_hadMirror = NULL;		// diag: id had a live mirror last frame
 
 // The ids with a mirror, so the sweep and the teardown cost the population.
 static TArray<unsigned int> g_mirrorIds;
+// [Kaori-Chani] Each mirror's snapshot id, g_mirror read backwards, since a mirror's NetID is 0.
+static TMap<const AActor*, unsigned int> g_mirrorIdOf;
 
 // The wire state index each mirror was last synced to, so a resync waits for
 // the server's animation to change.
@@ -630,6 +632,7 @@ static unsigned short ghost_MirrorClassId(unsigned int id)
 // [Doruk-Aksoy] Destroys id's mirror and takes it off the mirror list, leaving its legacy copy and the props the server sent as they are.
 static void ghost_DropMirror(unsigned int id)
 {
+	g_mirrorIdOf.Remove(g_mirror[id]);
 	g_mirror[id]->ObjectFlags &= ~OF_Fixed;
 	g_mirror[id]->Destroy();
 	g_mirror[id] = NULL;
@@ -732,16 +735,33 @@ AActor* zx::netsnapshot::ActorBehindMirror(const AActor* pMirror)
 {
 	if ((g_mirror == NULL) || (pMirror == NULL) || ((pMirror->NetworkFlags & NETFL_MIRROR) == 0))
 		return NULL;
-	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
-	{
-		const unsigned int id = g_mirrorIds[k];
-		if (g_mirror[id] != pMirror)
-			continue;
-		// [Doruk-Aksoy] A player's mirror sits at the player's reserved id, which its pawn holds too.
-		AActor* const pReal = g_ActorNetIDList.findPointerByID((unsigned short)id);
-		return ((pReal != NULL) && ((pReal->NetworkFlags & NETFL_MIRROR) == 0)) ? pReal : NULL;
-	}
-	return NULL;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pMirror);
+	if (pId == NULL)
+		return NULL;
+	// [Doruk-Aksoy] A player's mirror sits at the player's reserved id, which its pawn holds too.
+	AActor* const pReal = g_ActorNetIDList.findPointerByID((unsigned short)*pId);
+	return ((pReal != NULL) && ((pReal->NetworkFlags & NETFL_MIRROR) == 0)) ? pReal : NULL;
+}
+
+unsigned int zx::netsnapshot::NetIDOf(const AActor* pActor)
+{
+	if (pActor == NULL)
+		return 0;
+	if ((pActor->NetworkFlags & NETFL_MIRROR) == 0)
+		return pActor->NetID;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	return (pId != NULL) ? *pId : 0;
+}
+
+bool zx::netsnapshot::MirrorStandsIn(const AActor* pActor)
+{
+	if ((pActor == NULL) || ((pActor->NetworkFlags & NETFL_MIRROR) == 0))
+		return false;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	if (pId == NULL)
+		return false;
+	AActor* const pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)*pId);
+	return ComputeMirrorMayCollide((pLegacy != NULL) && (pLegacy != pActor));
 }
 
 // The server sends this entity's sounds, so a client playing them itself would double them.
@@ -983,6 +1003,7 @@ void zx::netsnapshot::LevelUnloaded()
 			*(&g_mirror[g_mirrorIds[k]]) = NULL;
 	}
 	g_mirrorIds.Clear();
+	g_mirrorIdOf.Clear();
 	g_mirrorCount = 0;
 	g_cullRotor = 0;
 
@@ -1133,6 +1154,7 @@ void zx::netsnapshot::GhostClearAll()
 		}
 	}
 	g_mirrorIds.Clear();
+	g_mirrorIdOf.Clear();
 	g_mirrorCount = 0;
 }
 
@@ -1242,6 +1264,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	g_mirror[id] = pActor;
 	g_mirrorIds.Push(id);
+	g_mirrorIdOf[pActor] = id;
 	ms_Forget(id);
 
 	// Fresh mirror, fresh tier: a recycled id must not inherit FAR and be
@@ -3072,6 +3095,7 @@ void zx::netsnapshot::GhostFrame()
 			// An id is handed out again, so a set left here would dress whatever
 			// takes it next.
 			g_ghostProps.Remove(id);
+			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.
 			g_mirror[id]->ObjectFlags &= ~OF_Fixed;
@@ -3171,6 +3195,10 @@ extern char g_ghostSndLegacyClass[64];
 // figures stay comparable with what was measured for it.
 unsigned int g_ghostBloodLegacy = 0, g_ghostBloodMirror = 0, g_ghostBloodLost = 0;
 unsigned int g_ghostConvLegacy = 0, g_ghostConvMirror = 0, g_ghostConvLost = 0;
+// [Kaori-Chani] Scripts' net ids, the activator of a CLIENTSIDE script the server runs and ACS's
+// net-id lookups, with a miss's cause as the sound's are told apart.
+static unsigned int g_netidLegacy = 0, g_netidMirror = 0, g_netidLost = 0;
+static unsigned int g_netidLostLeft = 0, g_netidLostNoMirror = 0, g_netidLostNoGhost = 0;
 
 // How recently an entity may have left and still have its sound counted against that
 // departure rather than against never having been known.
@@ -3251,6 +3279,49 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 		++g_ghostSndMirror;
 }
 
+// [Kaori-Chani] The commands whose activator a script runs with, which a mirror that stands in
+// may be; the actor stays NULL below level 3, where the hidden legacy copy holds the id.
+static bool ghost_ScriptCommand( const char *commandName )
+{
+	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
+		|| ( stricmp( commandName, "ACSSendString" ) == 0 ));
+}
+
+// [Kaori-Chani] A script's net id: the legacy actor holding it, else a mirror that stands in,
+// each counted, and a miss by its cause; net id 0 names no actor and is not counted.
+static AActor* ghost_ResolveScript( unsigned int netID, AActor *pLegacy )
+{
+	if ( netID == 0 )
+		return NULL;
+	if ( pLegacy != NULL )
+	{
+		++g_netidLegacy;
+		return pLegacy;
+	}
+	AActor *pMirror = zx::netsnapshot::MirrorForNetID( netID, false );
+	if ( zx::netsnapshot::MirrorStandsIn( pMirror ))
+	{
+		++g_netidMirror;
+		return pMirror;
+	}
+	++g_netidLost;
+	if ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ))
+		++g_netidLostLeft;
+	else if ( GhostPresent( netID ))
+		++g_netidLostNoMirror;
+	else
+		++g_netidLostNoGhost;
+	return NULL;
+}
+
+AActor* zx::netsnapshot::ActorForNetID( unsigned int netID )
+{
+	AActor *pLegacy = ( netID < 65536 )
+		? g_ActorNetIDList.findPointerByID( (unsigned short)netID ) : NULL;
+	// [Kaori-Chani] Only a client holds mirrors; a server or single player keeps the legacy lookup.
+	return NETWORK_InClientMode( ) ? ghost_ResolveScript( netID, pLegacy ) : pLegacy;
+}
+
 // The commands whose actor may be a mirror, every other
 // one naming a snapshot-owned actor being dropped deliberately; see the module's README.
 static bool ghost_CommandAcceptsGhost( const char *commandName )
@@ -3272,6 +3343,11 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 {
 	if ( ghost_CommandAcceptsGhost( commandName ))
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
+	else if ( ghost_ScriptCommand( commandName ))
+	{
+		AActor *pFound = ghost_ResolveScript( netID, actor );
+		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
+	}
 }
 
 // The [snap] report, which clears the counts behind each line it prints.
@@ -3650,6 +3726,12 @@ static void ghost_Report()
 			if (( g_ghostConvLegacy | g_ghostConvMirror | g_ghostConvLost ) != 0 )
 				ghost_Print("[snap] conversation: %u to mirror, %u legacy, %u LOST\n",
 					g_ghostConvMirror, g_ghostConvLegacy, g_ghostConvLost);
+			if (( g_netidLegacy | g_netidMirror | g_netidLost ) != 0 )
+				ghost_Print("[snap] netid: %u to mirror, %u legacy, %u LOST (%u left recently,"
+					" %u ghost but no mirror, %u never known)\n", g_netidMirror, g_netidLegacy,
+					g_netidLost, g_netidLostLeft, g_netidLostNoMirror, g_netidLostNoGhost);
+			g_netidLegacy = g_netidMirror = g_netidLost = 0;
+			g_netidLostLeft = g_netidLostNoMirror = g_netidLostNoGhost = 0;
 			g_ghostBloodLegacy = g_ghostBloodMirror = g_ghostBloodLost = 0;
 			g_ghostConvLegacy = g_ghostConvMirror = g_ghostConvLost = 0;
 			g_sndLocalGhost = g_sndLocalOther = g_sndLocalUngated = 0;

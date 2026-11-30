@@ -85,6 +85,14 @@ bool RespawnBehindMirror(AActor *pActor, bool bFog);
 
 // [Doruk-Aksoy] The client's own actor a snapshot mirror draws, which scripts read, or NULL when it holds none or pMirror is no mirror.
 AActor* ActorBehindMirror(const AActor *pMirror);
+// [Kaori-Chani] The net id scripts and tools see: a mirror's snapshot id, else the actor's NetID.
+unsigned int NetIDOf(const AActor *pActor);
+// [Kaori-Chani] Whether pActor is a mirror that stands in for its actor, no legacy actor holding
+// its id on this client (level 3), so scripts take the mirror for the actor.
+bool MirrorStandsIn(const AActor *pActor);
+// [Kaori-Chani] The actor a script's net id names, the legacy actor holding it, else a mirror that
+// stands in, each counted on the [snap] netid line.
+AActor* ActorForNetID(unsigned int netID);
 
 // A snapshot point sound for an entity with no mirror yet, moved onto the
 // mirror when it appears, if the S_Sound just made started it (bStarted).

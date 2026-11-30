@@ -74,7 +74,9 @@ void ForgetSlots()
 int32_t HandleFor(AActor *actor)
 {
 	// [Doruk-Aksoy] A client's snapshot mirror only draws an actor, so no handle names one: it goes to the actor it draws, if the client holds it.
-	if (actor != NULL && (actor->NetworkFlags & NETFL_MIRROR))
+	// [Kaori-Chani] A mirror standing in for its actor, no legacy copy behind it, is named itself.
+	const bool behind = actor != NULL && (actor->NetworkFlags & NETFL_MIRROR);
+	if (behind && !netsnapshot::MirrorStandsIn(actor))
 		actor = netsnapshot::ActorBehindMirror(actor);
 	if (actor == NULL)
 		return 0;

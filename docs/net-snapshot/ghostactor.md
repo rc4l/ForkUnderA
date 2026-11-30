@@ -201,6 +201,9 @@ an event a window total.
   the records carrying position, so a stationary entity has `recs` and no `pos`.
 - If the frame rate slides while the near and mid counts climb, the render set is the cost; if they
   are flat, it is elsewhere, and the frame phases (sim, render, the ghost frame) say where.
+- `[snap] netid` counts scripts' net ids, the activator of a CLIENTSIDE script the server runs and
+  `SetActivatorByNetID`: to a mirror, legacy, and lost by the sound line's three causes. Below
+  level 3 every resolved one reads legacy.
 - `fua_csnap_ghostinfo`'s `age` is milliseconds since the newest state arrived: small means any
   staleness is this client's, thousands that the entity is not reaching it, and small while a
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
@@ -209,7 +212,8 @@ an event a window total.
 ## Data structures
 
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
-compact list of ids that have one (`g_mirrorIds`), the tier, the last synced state, the hard-resync
+compact list of ids that have one (`g_mirrorIds`) and each mirror's id read back from its pointer
+(`g_mirrorIdOf`), the tier, the last synced state, the hard-resync
 frame, the event sequence seen, the animation tic, the smoothing state (`SnapSmooth`), the cached
 wall trace (`GhostWallTrace`), the hidden legacy copy and the flags added to it, the property set
 held for the id (`g_ghostProps`), and the loop census's shadow (`GhostShadow`). Beside them: the
@@ -244,7 +248,15 @@ Lookups:
   default `TThinkerIterator` starts.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
   reserved id), or NULL when it holds none or the actor is no mirror. ACS handles use it so no handle
-  names a mirror.
+  names a mirror that has a legacy copy behind it.
+- `MirrorStandsIn`: whether a mirror stands in for its actor, no legacy actor holding its id on
+  this client (`ComputeMirrorMayCollide`'s rule), as at level 3. Where it holds, scripts take the
+  mirror for the actor: an ACS handle names the mirror itself.
+- `NetIDOf`: the net id scripts and tools see, a mirror's snapshot id (the server's NetID), else the
+  actor's own; ACS's `GetNetID` answers with it.
+- `ActorForNetID`: the actor a script's net id names, the legacy actor holding it, else a mirror
+  that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID` resolves through
+  it, and a server or single player keeps the legacy lookup alone.
 - `SpeedForClass`: a class's default speed in units per tic, for the replay's glide census.
 
 Sounds, spawns and respawns:
@@ -394,12 +406,15 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Nine files call this header:
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Ten files call
+this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a `[Doruk-Aksoy]` line.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
-  the handle instead (a `[Doruk-Aksoy]` line).
+  the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself.
+- `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
+  `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup; and

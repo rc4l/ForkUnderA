@@ -9793,7 +9793,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			actor = zx::acsparity::NthActorFromTID(args[0], args[1], activator);
 			if (argCount > 2)
 				actor = COPY_AAPTR(actor, args[2]);
-			return actor != NULL ? actor->NetID : 0;
+			// [Kaori-Chani] features/acs-parity: a mirror answers with its snapshot id, not 0.
+			return zx::acsparity::ScriptNetID(actor);
 
 		case ACSF_SetActivatorByNetID:
 			actor = zx::acsparity::ActorFromNetID(args[0]);
