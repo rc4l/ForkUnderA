@@ -157,6 +157,8 @@ void ViewCameraFromEngine(zx::hwrender::BackendCamera &c)
 	if (radPitch < -PI / 2) radPitch = -PI / 2;
 	if (radPitch >  PI / 2) radPitch =  PI / 2;
 	c.pitch = (float)radPitch;
+	// [Doruk-Aksoy] The view's roll in degrees, as GL turns by it.
+	c.roll = g_view.roll * (float)(PI / 180.0);
 	// [rc4l] GL draws the world 1.2 times taller than square at every pitch, and the camera must too, or every wall above or below the eye sits off GL's by a fifth.
 	c.pixelStretch = glset.pixelstretch;
 }
