@@ -21,12 +21,20 @@ template <class T> struct Part
 	char pad[kPartBytes - sizeof(std::vector<T>)];
 };
 
-// [Doruk-Aksoy] A chunk's own state of at most one line, padded as a part is, so lanes working on neighbouring chunks never write one line.
+// [Doruk-Aksoy] A cache line's bytes.
+const size_t kLineBytes = kPartBytes / 2;
+
+// [Doruk-Aksoy] Bytes a padded value of size bytes is followed by: at least a whole line, the two together whole lines, so a value of at most a line takes a part's room.
+constexpr size_t ComputePadBytes(size_t size)
+{
+	return kLineBytes + (kLineBytes - size % kLineBytes) % kLineBytes;
+}
+
+// [Doruk-Aksoy] A chunk's own state followed by a line or more of padding, so lanes working on neighbouring chunks never write one line whatever its size or the array's alignment.
 template <class T> struct Padded
 {
-	static_assert(sizeof(T) <= kPartBytes / 2, "a padded value fits one line");
 	T value;
-	char pad[kPartBytes - sizeof(T)];
+	char pad[ComputePadBytes(sizeof(T))];
 };
 
 // [Doruk-Aksoy] parts sized to chunks, each emptied, so a job's chunks can gather into them.
