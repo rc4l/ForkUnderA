@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
+import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, MATCHED_FILTERING, matchedCvars, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
 
 test("the UZDoom to run is FUACTL_UZDOOM, else the Release build beside the repository", () => {
   assert.equal(uzdoomExe({ FUACTL_UZDOOM: "X:/u/uzdoom.exe" }), "X:/u/uzdoom.exe");
@@ -145,7 +145,12 @@ test("a parity shot keeps its crosshair and weapon off, then pins the caller's c
   assert.deepEqual(MATCHED_LIGHTING, { ours: { r_lightmode: 8, r_fogmode: 2 }, uzdoom: { gl_lightmode: 1, gl_fogmode: 2 } });
   // [Doruk-Aksoy] And framed alike: UZDoom drew its full status bar over a shorter view while ours drew the fullscreen HUD.
   assert.deepEqual(MATCHED_FRAMING, { screenblocks: 12, show_messages: 0 });
-  assert.deepEqual(uzdoomExtra(), ["+crosshair", 0, "+r_drawplayersprites", 0]);
+  // [Doruk-Aksoy] And filtered alike: our unfiltered floor against UZDoom's mode 6 read as 5% more light in lightparity.
+  assert.deepEqual(MATCHED_FILTERING, { ours: { r_texture_filter: 4, r_texture_filter_anisotropic: 16 }, uzdoom: { gl_texture_filter: 4, gl_texture_filter_anisotropic: 16 } });
+  assert.deepEqual(matchedCvars("ours"), { screenblocks: 12, show_messages: 0, r_lightmode: 8, r_fogmode: 2, r_texture_filter: 4, r_texture_filter_anisotropic: 16 });
+  assert.deepEqual(matchedCvars("uzdoom", { lighting: false }), { screenblocks: 12, show_messages: 0, gl_texture_filter: 4, gl_texture_filter_anisotropic: 16 });
+  assert.throws(() => matchedCvars("gzdoom"), /no parity side gzdoom/);
+  assert.deepEqual(uzdoomExtra(),["+crosshair", 0, "+r_drawplayersprites", 0]);
   assert.deepEqual(uzdoomExtra({ gl_lightmode: 1 }), ["+crosshair", 0, "+r_drawplayersprites", 0, "+gl_lightmode", 1]);
   assert.equal(oursCvarList(), "crosshair=0,r_drawplayersprites=0,fua_render_in_background=1");
   assert.equal(oursCvarList({ r_lightmode: 8 }), "crosshair=0,r_drawplayersprites=0,fua_render_in_background=1,r_lightmode=8");

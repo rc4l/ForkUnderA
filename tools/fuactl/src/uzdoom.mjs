@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] UZDoom side by side: run a pk3 in a UZDoom build, its window never activated on either backend, muted, on a config of its own, and read what it logged,
+// [Doruk-Aksoy] UZDoom side by side: run a pk3 in a UZDoom build, on a hidden desktop of its own so no window of it ever shows, muted, on a config of its own, and read what it logged,
 // so a port can be checked against upstream's behaviour as well as its code.
 import fs from "node:fs";
 import path from "node:path";
@@ -46,6 +46,13 @@ export const PARITY_SIZE = Object.freeze({ width: 1024, height: 640 });
 export const MATCHED_LIGHTING = Object.freeze({ ours: Object.freeze({ r_lightmode: 8, r_fogmode: 2 }), uzdoom: Object.freeze({ gl_lightmode: 1, gl_fogmode: 2 }) });
 // [Doruk-Aksoy] The screen both engines are framed the same on: no status bar or HUD (UZDoom's full status bar shortened its view against our fullscreen HUD) and no console messages over the picture.
 export const MATCHED_FRAMING = Object.freeze({ screenblocks: 12, show_messages: 0 });
+// [Doruk-Aksoy] The texture filtering both engines are pinned to, trilinear at anisotropy 16, which both draw alike; ours unfiltered against UZDoom's mode 6 read as 5% more light on grainy floors.
+export const MATCHED_FILTERING = Object.freeze({ ours: Object.freeze({ r_texture_filter: 4, r_texture_filter_anisotropic: 16 }), uzdoom: Object.freeze({ gl_texture_filter: 4, gl_texture_filter_anisotropic: 16 }) });
+// [Doruk-Aksoy] Every setting one side (`ours` or `uzdoom`) is pinned to for a parity picture; a harness that sweeps light modes itself leaves `lighting` out.
+export function matchedCvars(side, { lighting = true } = {}) {
+  if (!(side in MATCHED_FILTERING)) throw new Error(`no parity side ${side} (ours, uzdoom)`);
+  return { ...MATCHED_FRAMING, ...(lighting ? MATCHED_LIGHTING[side] : {}), ...MATCHED_FILTERING[side] };
+}
 // [Doruk-Aksoy] Why a parity picture is not PARITY_SIZE (`who` names whose), or null; two pictures of different sizes measure different things.
 export function pictureSizeFault(file, who, size = PARITY_SIZE, read = (f) => pngSize(fs.readFileSync(f).subarray(0, 32))) {
   const got = read(file);
