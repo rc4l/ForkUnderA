@@ -992,10 +992,13 @@ public:
 		// [CW] Begin team additions.
 		PCD_GETTEAMPLAYERCOUNT,
 		// [CW] End team additions.
-		// [Doruk-Aksoy] features/acs-parity: UZDoom's colourise and tint ranges at UZDoom's numbers, past its LSPEC5EX pair at 381 and 382.
+		// [Doruk-Aksoy] UZDoom's LSPEC5EXRESULT at its 382; its LSPEC5EX, 381 there, is ours at 385, since 381 is Zandronum's GetTeamPlayerCount.
+/*382*/	PCD_LSPEC5EXRESULT,
+		// [Doruk-Aksoy] features/acs-parity: UZDoom's colourise and tint ranges at UZDoom's numbers.
 /*383*/	PCD_TRANSLATIONRANGE4 = 383,
 		PCD_TRANSLATIONRANGE5,
-/*385*/	PCODE_COMMAND_COUNT
+/*385*/	PCD_FUA_LSPEC5EX,
+/*386*/	PCODE_COMMAND_COUNT
 	};
 
 	// Some constants used by ACS scripts
