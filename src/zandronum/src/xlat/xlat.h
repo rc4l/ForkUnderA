@@ -78,7 +78,7 @@ struct FBoomTranslator
 {
 	WORD FirstLinetype;
 	WORD LastLinetype;
-	BYTE NewSpecial;
+	int NewSpecial;	// [Doruk-Aksoy] an int, as UZDoom's specials run past 255
 	TArray<FBoomArg> Args;
 } ;
 

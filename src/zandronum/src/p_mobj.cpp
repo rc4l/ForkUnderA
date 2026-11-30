@@ -8783,7 +8783,8 @@ void PrintMiscActorInfo(AActor *query)
 		/*for (flagi = 0; flagi < 31; flagi++)
 			if (query->renderflags & 1<<flagi) Printf(" %s", flagnamesr[flagi]);*/
 		Printf("\nSpecial+args: %s(%i, %i, %i, %i, %i)\nspecial1: %i, special2: %i.",
-			(query->special ? LineSpecialsInfo[query->special]->name : "None"),
+			// [Doruk-Aksoy] A number with no name, below 256 or past the table, read past it before.
+			(query->special ? (P_LineSpecialInfo(query->special) != NULL ? P_LineSpecialInfo(query->special)->name : "Unknown") : "None"),
 			query->args[0], query->args[1], query->args[2], query->args[3], 
 			query->args[4],	query->special1, query->special2);
 		Printf("\nTID: %d", query->tid);

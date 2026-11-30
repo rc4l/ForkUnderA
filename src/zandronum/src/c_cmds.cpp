@@ -962,6 +962,12 @@ CCMD (special)
 				Printf("Unknown special\n");
 				return;
 			}
+			// [Doruk-Aksoy] The special goes out as a byte, so one past 255 is refused rather than run as another.
+			if (!zx::linespecials::ComputeSpecialFitsByte(specnum))
+			{
+				Printf("%s can't be run from the console\n", argv[1]);
+				return;
+			}
 			if (argc < 2 + min_args)
 			{
 				Printf("%s needs at least %d argument%s\n", argv[1], min_args, min_args == 1 ? "" : "s");

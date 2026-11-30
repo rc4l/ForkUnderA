@@ -1677,7 +1677,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			}
 		}
 
-		LineSpecials[thing->special]( NULL, tm.thing, false, thing->args[0],
+		// [Doruk-Aksoy] Through P_ExecuteSpecial, whose range check a special past the table needs.
+		P_ExecuteSpecial( thing->special, NULL, tm.thing, false, thing->args[0],
 			thing->args[1], thing->args[2], thing->args[3], thing->args[4] );
 	}
 
@@ -6099,7 +6100,8 @@ void P_UseItems( player_t *pPlayer )
 			( linetarget->special ) &&
 			( linetarget->STFlags & STFL_USESPECIAL ))
 		{
-			LineSpecials[linetarget->special]( NULL, usething, false, linetarget->args[0],
+			// [Doruk-Aksoy] Through P_ExecuteSpecial, whose range check a special past the table needs.
+			P_ExecuteSpecial( linetarget->special, NULL, usething, false, linetarget->args[0],
 									   linetarget->args[1], linetarget->args[2],
 									   linetarget->args[3], linetarget->args[4] );
 		}

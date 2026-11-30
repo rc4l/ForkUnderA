@@ -625,13 +625,15 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 		break;
 
 	case ceilLowerToFloor:
-		targheight = sec->FindHighestFloorPoint (&spot);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9's gap: the height it stops above the floor (Generic_Ceiling target 5).
+		targheight = sec->FindHighestFloorPoint (&spot) + height;
 		ceiling->m_BottomHeight = sec->ceilingplane.PointToDist (spot, targheight);
 		ceiling->m_Direction = -1;
 		break;
 
 	case ceilRaiseToFloor:	// [RH] What's this for?
-		targheight = sec->FindHighestFloorPoint (&spot);
+		// [Doruk-Aksoy] Plus uzdoom@62afe5f0a9's gap (Ceiling_ToFloorInstant, Generic_Ceiling target 5 going up).
+		targheight = sec->FindHighestFloorPoint (&spot) + height;
 		ceiling->m_TopHeight = sec->ceilingplane.PointToDist (spot, targheight);
 		ceiling->m_Direction = 1;
 		break;

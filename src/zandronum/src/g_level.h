@@ -261,7 +261,7 @@ struct acsdefered_t;
 struct FSpecialAction
 {
 	FName Type;					// this is initialized before the actors...
-	BYTE Action;
+	int Action;					// [Doruk-Aksoy] an int, as UZDoom's specials run past 255
 	int Args[5];				// must allow 16 bit tags for 666 & 667!
 };
 

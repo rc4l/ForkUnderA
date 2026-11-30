@@ -684,7 +684,8 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 
 		case DFloor::floorRaiseToCeiling:
 			floor->m_Direction = 1;
-			newheight = sec->FindLowestCeilingPoint (&spot);
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9's gap: the height it stops short of the ceiling (Floor_RaiseToCeiling, Generic_Floor target 5).
+			newheight = sec->FindLowestCeilingPoint (&spot) - height;
 			floor->m_FloorDestDist = sec->floorplane.PointToDist (spot, newheight);
 			break;
 
@@ -703,7 +704,8 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		case DFloor::floorLowerToCeiling:
 			// [RH] Essentially instantly raises the floor to the ceiling
 			floor->m_Direction = -1;
-			newheight = sec->FindLowestCeilingPoint (&spot);
+			// [Doruk-Aksoy] Less uzdoom@62afe5f0a9's gap (Floor_ToCeilingInstant, Generic_Floor target 5 going down).
+			newheight = sec->FindLowestCeilingPoint (&spot) - height;
 			floor->m_FloorDestDist = sec->floorplane.PointToDist (spot, newheight);
 			break;
 
