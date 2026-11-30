@@ -11,3 +11,4 @@ By default it sits beside the node cache (`%LOCALAPPDATA%/ForkUnderA` on Windows
 ## In-engine hooks
 
 - `m_specialpaths.cpp` `M_GetFuaUserPath`: reads `-fua_userdir` and calls `ComputeFuaUserPath`.
+- `features/replay/zx_replay.cpp` `ClipsDir`: with `-fua_userdir`, instant-replay clips go to its `clips` folder instead of the player's videos (`ComputeClipsFolder`).

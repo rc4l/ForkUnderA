@@ -22,6 +22,11 @@ bool ComputeOpenGLUsable(int major, int minor, bool zeroToOneDepth, std::string 
 	return true;
 }
 
+std::string ComputeProbeVersion(const std::string &reported, const std::string &pretended)
+{
+	return pretended.empty() ? reported : pretended;
+}
+
 bool ComputeParseGLVersion(const std::string &version, int &major, int &minor)
 {
 	size_t i = 0;

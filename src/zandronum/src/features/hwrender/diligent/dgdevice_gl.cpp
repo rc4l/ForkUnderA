@@ -18,6 +18,9 @@
 
 EXTERN_CVAR(Bool, fua_dg_validation)
 
+// [Doruk-Aksoy] A GL_VERSION the probe judges in place of the driver's, read from the ini before video starts, to try the fallback on a machine whose GL runs the backend.
+CVAR(String, fua_dev_opengl_version, "", CVAR_FUA_DEV_MODE)
+
 namespace zx { namespace hwrender {
 
 // [Doruk-Aksoy] The swapchain made with the device until CreateSwapChain hands it over, since GL draws to the window its context was made on.
@@ -32,6 +35,7 @@ static bool Probe(FString &report)
 		report = "no OpenGL context could be made";
 		return false;
 	}
+	version = ComputeProbeVersion(version, (const char *)fua_dev_opengl_version);
 	int major = 0, minor = 0;
 	if (!ComputeParseGLVersion(version, major, minor))
 	{
@@ -99,7 +103,7 @@ static void CreateSwapChain(Diligent::IRenderDevice *, Diligent::IDeviceContext 
 const DeviceApi *OpenGLDeviceApi()
 {
 	// [Doruk-Aksoy] Diligent frees a released GL object at once, so nothing is kept; vsync is each present's interval, so the swapchain is never remade.
-	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true };
+	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true, false };
 	return &api;
 }
 

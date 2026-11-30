@@ -17,6 +17,7 @@
 #include "c_cvars.h"
 #include "c_console.h"    // Printf
 #include "c_dispatch.h"   // CCMD
+#include "m_argv.h"       // [Doruk-Aksoy] -fua_userdir
 #include "features/replay/computation/replay_compute.h"
 
 // [Doruk-Aksoy] Master on/off, default off since clients crashed joining servers with it on; features/config-migrate turns configs that saved it on back off once.
@@ -162,25 +163,25 @@ std::vector<const char *> EncoderCandidates()
 // Clips land in the platform's standard video folder, under a ZandroX subfolder.
 std::string ClipsDir()
 {
+	// [Doruk-Aksoy] A -fua_userdir launch (fuactl's) keeps them in that folder instead (ComputeClipsFolder).
+	const char *given = ( Args != NULL ) ? Args->CheckValue( "-fua_userdir" ) : NULL;
 #ifdef _WIN32
 	const char *base = getenv("USERPROFILE");
-	std::string parent = (base ? std::string(base) : std::string(".")) + "\\Videos";
-	std::string dir = parent + "\\ZandroX";
-	_mkdir(parent.c_str());   // ensure the video folder exists (no-op if it already does)
-	_mkdir(dir.c_str());
+	const zx::ClipsFolder f = zx::ComputeClipsFolder(given, (base ? std::string(base) : std::string(".")) + "\\Videos", '\\');
+	_mkdir(f.parent.c_str());   // ensure the video folder exists (no-op if it already does)
+	_mkdir(f.dir.c_str());
 #else
 	const char *home = getenv("HOME");
 	std::string base = home ? std::string(home) : std::string(".");
 #ifdef __APPLE__
-	std::string parent = base + "/Movies";   // standard macOS video location
+	const zx::ClipsFolder f = zx::ComputeClipsFolder(given, base + "/Movies", '/');   // standard macOS video location
 #else
-	std::string parent = base + "/Videos";   // XDG-style video location on Linux
+	const zx::ClipsFolder f = zx::ComputeClipsFolder(given, base + "/Videos", '/');   // XDG-style video location on Linux
 #endif
-	std::string dir = parent + "/ZandroX";
-	mkdir(parent.c_str(), 0755);   // ensure the video folder exists (no-op if it already does)
-	mkdir(dir.c_str(), 0755);
+	mkdir(f.parent.c_str(), 0755);   // ensure the video folder exists (no-op if it already does)
+	mkdir(f.dir.c_str(), 0755);
 #endif
-	return dir;
+	return f.dir;
 }
 
 // [rc4l] An exception that escapes a thread function is std::terminate, and std::terminate takes the

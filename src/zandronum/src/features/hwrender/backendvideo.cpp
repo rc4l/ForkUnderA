@@ -96,6 +96,16 @@ void RestoreSavedSwitches()
 	fua_dg_standalone = g_savedStandalone;
 	fua_dg_embed = g_savedEmbed;
 }
+
+// [Doruk-Aksoy] After a backend that could not start, GL (Legacy) draws alone this launch, the config's switches put back before it is written.
+void DrawGLAlone()
+{
+	g_savedVulkan = fua_vulkan;
+	g_savedStandalone = fua_dg_standalone;
+	g_savedEmbed = fua_dg_embed;
+	atterm(RestoreSavedSwitches);
+	fua_vulkan = false;
+}
 #endif
 }
 
@@ -110,7 +120,11 @@ bool BackendOnly()
 		const bool built = false;
 #endif
 		const bool wants = ComputeWantsBackendOnly(vid_backend, ArgBackendApi() >= 0, Args->CheckParm("-gl") != 0, built);
-		g_backendOnly = (wants && BackendDeviceStarts()) ? 1 : 0;
+		const bool started = wants && BackendDeviceStarts();
+		g_backendOnly = started ? 1 : 0;
+#if defined(FUA_DILIGENT)
+		if (ComputeFellBack(wants, started)) DrawGLAlone();
+#endif
 		UCVarValue chosen;
 		chosen.Int = vid_backend;
 		vid_backend_launched.ForceSet(chosen, CVAR_Int);

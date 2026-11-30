@@ -23,6 +23,9 @@ struct PassTimer
 	zx::telemetry::Counter counter = -1;
 	QueryRing ring;
 	Diligent::RefCntAutoPtr<Diligent::IQuery> queries[QueryRing::kSlots];
+	// [Doruk-Aksoy] On GL each slot is a timestamp at each end (queries the begin, ends the end), as its duration queries cannot nest inside the frame's.
+	Diligent::RefCntAutoPtr<Diligent::IQuery> ends[QueryRing::kSlots];
+	bool byStamps = false;
 	int open = -1;
 	bool unsupported = false;
 	// [Doruk-Aksoy] Whether the pass was timed since the last collect, as the post-process passes run only on frames with a shader on.
@@ -40,7 +43,10 @@ bool Ready(PassTimer &t)
 	if (t.unsupported) return false;
 	if (t.queries[0]) return true;
 	Diligent::IRenderDevice *device = GetDevice();
-	if (device == nullptr || device->GetDeviceInfo().Features.DurationQueries == Diligent::DEVICE_FEATURE_STATE_DISABLED)
+	t.byStamps = OnOpenGL();
+	const Diligent::DEVICE_FEATURE_STATE has = device == nullptr ? Diligent::DEVICE_FEATURE_STATE_DISABLED
+		: (t.byStamps ? device->GetDeviceInfo().Features.TimestampQueries : device->GetDeviceInfo().Features.DurationQueries);
+	if (has == Diligent::DEVICE_FEATURE_STATE_DISABLED)
 	{
 		t.unsupported = true;
 		zx::telemetry::Set(t.counter, -1.0);
@@ -48,8 +54,12 @@ bool Ready(PassTimer &t)
 	}
 	Diligent::QueryDesc qd;
 	qd.Name = t.name;
-	qd.Type = Diligent::QUERY_TYPE_DURATION;
-	for (int i = 0; i < QueryRing::kSlots; i++) device->CreateQuery(qd, &t.queries[i]);
+	qd.Type = t.byStamps ? Diligent::QUERY_TYPE_TIMESTAMP : Diligent::QUERY_TYPE_DURATION;
+	for (int i = 0; i < QueryRing::kSlots; i++)
+	{
+		device->CreateQuery(qd, &t.queries[i]);
+		if (t.byStamps) device->CreateQuery(qd, &t.ends[i]);
+	}
 	return true;
 }
 
@@ -63,14 +73,18 @@ void BeginGpuPass(Diligent::IDeviceContext *ctx, GpuPass pass)
 	if (!wanted || t.open >= 0 || !Ready(t)) return;
 	t.open = t.ring.Begin();
 	t.timed = true;
-	if (t.open >= 0 && t.queries[t.open]) ctx->BeginQuery(t.queries[t.open]);
+	if (t.open < 0 || !t.queries[t.open]) return;
+	// [Doruk-Aksoy] A timestamp is taken by EndQuery alone.
+	if (t.byStamps) ctx->EndQuery(t.queries[t.open]);
+	else ctx->BeginQuery(t.queries[t.open]);
 }
 
 void EndGpuPass(Diligent::IDeviceContext *ctx, GpuPass pass)
 {
 	PassTimer &t = g_passes[pass];
 	if (t.open < 0) return;
-	if (t.queries[t.open]) ctx->EndQuery(t.queries[t.open]);
+	Diligent::IQuery *end = t.byStamps ? t.ends[t.open] : t.queries[t.open];
+	if (end != nullptr) ctx->EndQuery(end);
 	t.open = -1;
 }
 
@@ -80,10 +94,19 @@ void CollectGpuPasses()
 	{
 		t.ring.Collect([&](int slot)
 		{
-			Diligent::QueryDataDuration d;
 			if (!t.queries[slot]) return true;
-			if (!t.queries[slot]->GetData(&d, sizeof(d))) return false;
-			t.lastMs = ComputeQueryMs(d.Duration, d.Frequency);
+			if (t.byStamps)
+			{
+				Diligent::QueryDataTimestamp b, e;
+				if (!t.ends[slot] || !t.queries[slot]->GetData(&b, sizeof(b)) || !t.ends[slot]->GetData(&e, sizeof(e))) return false;
+				t.lastMs = ComputeQueryMs(ComputeStampTicks(b.Counter, e.Counter), e.Frequency);
+			}
+			else
+			{
+				Diligent::QueryDataDuration d;
+				if (!t.queries[slot]->GetData(&d, sizeof(d))) return false;
+				t.lastMs = ComputeQueryMs(d.Duration, d.Frequency);
+			}
 			zx::telemetry::Set(t.counter, t.lastMs);
 			return true;
 		});
@@ -98,6 +121,7 @@ void ReleaseGpuPasses()
 	for (PassTimer &t : g_passes)
 	{
 		for (Diligent::RefCntAutoPtr<Diligent::IQuery> &q : t.queries) q.Release();
+		for (Diligent::RefCntAutoPtr<Diligent::IQuery> &q : t.ends) q.Release();
 		t.ring = QueryRing();
 		t.open = -1;
 		t.lastMs = -1.0;

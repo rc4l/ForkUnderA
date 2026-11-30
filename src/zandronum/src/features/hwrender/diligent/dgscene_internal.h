@@ -453,10 +453,12 @@ void NoteDynamicSlotUse(int slot, const void *material, int translation);
 // [Doruk-Aksoy] The last frame's working set and each window's counted, their peaks kept and the gpu/slots/ counters sent.
 void MeasureSlotWorkingSet();
 Diligent::IShaderResourceBinding *WorldSRB(Diligent::IPipelineState *pso);
-// [Doruk-Aksoy] World pipeline `pipeline` running GLDEFS shader userShader's own program, made the first time it is asked for and committed with the plain one's bindings; the plain one for -1, for a shader that does not compile, or where none runs (ComputeWorldPipelineTakesUserShader).
+// [Doruk-Aksoy] World pipeline `pipeline` running GLDEFS shader userShader's own program, made the first time it is asked for, waited for while it is made, and committed with the plain one's bindings; the plain one for -1, for a shader that does not compile, or where none runs (ComputeWorldPipelineTakesUserShader).
 Diligent::IPipelineState *ScenePSO(int pipeline, int userShader);
-// [Doruk-Aksoy] The programs the level's own batches draw with, made at upload rather than on the frame that first shows one.
+// [Doruk-Aksoy] The programs the level's own batches draw with made at upload rather than on the frame that first shows one, and every GLDEFS shader's sprite and model ones (ComputeDynamicUserPrewarm) made then too, or queued where starting one is free (QueuePipelines).
 void PrewarmUserPipelines();
+// [Doruk-Aksoy] Starts a few more of the sprite and model ones PrewarmUserPipelines queued, landing those done, once a frame.
+void StepUserPrewarm();
 const TArray<MatSlot> &MaterialSlots();
 // [Doruk-Aksoy] How many of a piece's slots changed after the current fill, and so sample what they held before.
 int MaterialSlotsUnfilled(int matSlot, int brightSlot);
