@@ -53,6 +53,7 @@
 #include "features/modelreach/modelreach.h"   // [Doruk-Aksoy] FootprintReached
 #include "features/dynlights/dynlight.h"   // [rc4l] ADynamicLight, FLightNode
 #include "features/levelmesh/pointlight.h"
+#include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeModelPerPixelLight
 
 #include <string.h>
 #include <map>
@@ -371,6 +372,11 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 		SpriteDrawLookAt(l.so.style, l.so.trans, cm, s.x, s.y, true),
 		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
 	look.inverse = l.inverse;
+	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
+	const FModel *const first = s.model->models[0];
+	zx::levelmesh::ModelPixelLight(*thing, zx::levelmesh::ComputeModelPerPixelLight(zx::levelmesh::ModelLightsPerPixel(), first != NULL && first->IsVoxel(),
+		(s.model->flags & MDL_NOPERPIXELLIGHTING) != 0, l.so.style.blendOp == kOpShadow, zx::viewsetup::SpritesTakeDynamicLight(), l.fullbright,
+		(thing->renderflags2 & RF2_NODYNAMICLIGHTING) != 0), look);
 	look.cullFace = ActorModelCull(thing->RenderStyle, false, s.model->flags);
 	look.flatSurface = (s.model->flags & MDL_FUA_FLATSURFACE) != 0;
 

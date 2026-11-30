@@ -7,6 +7,7 @@
 
 #include "features/sprites/spritebuild.h"
 #include "features/levelmesh/pointlight.h"   // [rc4l] ActorDynamicLight
+#include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeModelPerPixelLight
 #include "features/sprites/computation/pspritequad_compute.h"
 #include "features/sprites/computation/spritelight_compute.h"
 #include "features/sprites/computation/spritestyle_compute.h"   // [rc4l] ComputeWeaponStyle
@@ -171,6 +172,11 @@ void HUDModelLayer(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, 
 	look.fogDensity = 0.f;
 	look.fogMode = 0;
 	look.hud = true;
+	// [Doruk-Aksoy] uzdoom@62afe5f0 hw_weapon.cpp: a weapon model lit per pixel by the lights at its player, as the world's models are.
+	const FModel *const first = smf->models[0];
+	zx::levelmesh::ModelPixelLight(*mo, zx::levelmesh::ComputeModelPerPixelLight(zx::levelmesh::ModelLightsPerPixel(), first != NULL && first->IsVoxel(),
+		(smf->flags & MDL_NOPERPIXELLIGHTING) != 0, style.BlendOp == STYLEOP_Shadow, zx::viewsetup::SpritesTakeDynamicLight(), false,
+		(mo->renderflags2 & RF2_NODYNAMICLIGHTING) != 0), look);
 	look.cullFace = ActorModelCull(mo->RenderStyle, true, smf->flags);
 	zx::levelmesh::ModelCaptureBegin(look, toMesh, mo->who, zx::levelmesh::kModelDraw);
 	CaptureModelFrames(smf, psp->state, psp->tics, weapon, 0);

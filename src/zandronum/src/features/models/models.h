@@ -55,6 +55,8 @@ public:
 	// [rc4l] Whether two keyframes blend (a voxel has one), and whether its skin is sampled unfiltered (a voxel's palette).
 	virtual bool Interpolates() const { return true; }
 	virtual bool NoFilter() const { return false; }
+	// [Doruk-Aksoy] A voxel's, which has no normals and is never lit per pixel (UZDoom's isVoxel).
+	virtual bool IsVoxel() const { return false; }
 
 	// [rc4l] The geometry, on the CPU, which each renderer draws from its own way.
 	FModelGeometry mGeometry;
@@ -334,6 +336,7 @@ public:
 	float getAspectFactor();
 	bool Interpolates() const { return false; }
 	bool NoFilter() const { return true; }
+	bool IsVoxel() const { return true; }
 };
 
 
@@ -375,6 +378,7 @@ enum
 	MDL_DONTCULLBACKFACES			= 1024,	// [Doruk-Aksoy] UZDoom's 1<<8, renumbered past Zandronum's flags.
 	MDL_FORCECULLBACKFACES			= 2048,	// [Doruk-Aksoy] UZDoom's 1<<14, renumbered likewise.
 	MDL_FUA_FLATSURFACE				= 4096,	// [Doruk-Aksoy] FUAMODEL's FlatSurface: the backend orders it as a floor or ceiling over its footprint.
+	MDL_NOPERPIXELLIGHTING			= 8192,	// [Doruk-Aksoy] UZDoom's 1<<10, renumbered: lit by the CPU's light for the whole actor rather than per pixel.
 };
 
 struct FSpriteModelFrame

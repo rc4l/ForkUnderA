@@ -25,8 +25,8 @@ GLDEFS for every renderer, moved from GL's `gl/dynlights/gl_dynlight.cpp` and `g
   9830 to 9834 (`PointLightAttenuated` and the rest, `+DYNAMICLIGHT.ATTENUATE` in `decorate.z`) always are. The
   flag reaches the scene shader in the light's kind (`ComputeDynLightKind`), where a wall or flat takes an attenuated
   light by the cosine of the angle it arrives at, as UZDoom's `material_normal.fp` does; sprites and particles take
-  it as before, as UZDoom's do. Models, which UZDoom always lights this way per pixel, still take every light on
-  the CPU as sprites do. The top-level `lightsizefactor` scales `size` and `secondarySize` of the definitions after
+  it as before, as UZDoom's do. Models are lit per pixel with every light attenuated, as UZDoom's are
+  (features/levelmesh `modellight_compute`, scenario `modellights`). The top-level `lightsizefactor` scales `size` and `secondarySize` of the definitions after
   it in its lump and what that lump includes, except those with `attenuate 0`: UZDoom reads its unset tag (-1)
   through an unsigned getter, so lights without the tag are scaled too.
 - Additive lights (`additive 1`, or every light under `r_lights_additive`) carry kind bit 8 unless subtractive, and

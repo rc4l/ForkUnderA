@@ -3,6 +3,7 @@
 //
 // [Doruk-Aksoy] A model surface's frame resolved on the CPU.
 #include "features/levelmesh/computation/modelsurface_compute.h"
+#include "features/levelmesh/computation/modelgpu_compute.h"   // [Doruk-Aksoy] kModelVertexWords
 
 namespace zx { namespace levelmesh {
 
@@ -17,12 +18,12 @@ bool ComputeModelSurfaceCorners(const float *verts, unsigned nverts, const unsig
 	{
 		const unsigned vi = indices != nullptr ? indices[span.firstIndex + i] : span.firstIndex + i;
 		if (span.base1 + vi >= nverts || span.base2 + vi >= nverts) return false;
-		const float *a = verts + 5 * (span.base1 + vi);
+		const float *a = verts + kModelVertexWords * (span.base1 + vi);
 		float x = a[0], y = a[1], z = a[2];
 		if (lerp)
 		{
 			// [rc4l] The lerp GL's vertex shader does, on the same pairs of keyframe vertices.
-			const float *b = verts + 5 * (span.base2 + vi);
+			const float *b = verts + kModelVertexWords * (span.base2 + vi);
 			x += (b[0] - x) * span.inter;
 			y += (b[1] - y) * span.inter;
 			z += (b[2] - z) * span.inter;

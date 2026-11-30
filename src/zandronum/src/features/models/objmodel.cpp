@@ -61,7 +61,11 @@ void FOBJModel::BuildGeometry()
 	std::vector<unsigned> first, count;
 	zx::models::ComputeObjTriangles(mData, verts, first, count);
 	mGeometry.verts.Resize((unsigned)verts.size());
-	for (size_t i = 0; i < verts.size(); i++) mGeometry.verts[(unsigned)i].Set(verts[i].x, verts[i].y, verts[i].z, verts[i].u, verts[i].v);
+	for (size_t i = 0; i < verts.size(); i++)
+	{
+		mGeometry.verts[(unsigned)i].Set(verts[i].x, verts[i].y, verts[i].z, verts[i].u, verts[i].v);
+		mGeometry.verts[(unsigned)i].SetNormal(verts[i].nx, verts[i].ny, verts[i].nz);
+	}
 	mSurfaceFirst.Clear();
 	mSurfaceCount.Clear();
 	for (size_t i = 0; i < first.size(); i++)

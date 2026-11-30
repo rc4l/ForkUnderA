@@ -48,6 +48,9 @@ void EmitGpuModelSurface(const FModelGeometry *geometry, unsigned base1, unsigne
 	const void *material, int translation);
 // [Doruk-Aksoy] Whether a surface of `geometry` captured as `kind` from a model whose look is a flat surface or not goes to the GPU (ComputeGpuModelWanted), from any thread.
 bool GpuModelWanted(const FModelGeometry *geometry, ModelCaptureKind kind, bool flatSurface);
+
+// [Doruk-Aksoy] fua_mesh_modellights: whether models may be lit per pixel (ComputeModelPerPixelLight's enabled).
+bool ModelLightsPerPixel();
 // [Doruk-Aksoy] The span a GPU model surface's piece carries in place of corners.
 void GpuModelSurfacePiece(const FModelGeometry *geometry, unsigned base1, unsigned base2, float inter, unsigned firstIndex, MeshPiece &mp);
 // [Doruk-Aksoy] What one storage buffer of a backend's device binds, set by a backend that draws model surfaces from resident geometry (a Vulkan device), 0 until then.

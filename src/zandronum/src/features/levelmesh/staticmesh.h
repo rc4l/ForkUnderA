@@ -207,6 +207,9 @@ struct MeshPiece
 	const FModelGeometry *gpuGeometry;
 	unsigned      gpuBase1, gpuBase2, gpuFirstIndex;
 	float         gpuInter;
+	// [Doruk-Aksoy] A model lit per pixel (ComputeModelPerPixelLight) where its surface is drawn from resident geometry: its actor's record index and its light link plus one (ComputeModelLightLink).
+	bool          perPixelLight;
+	int           lightActor, lightLink;
 
 	// [rc4l] Zero-initialise. Every site fills the fields it cares about and leaves the rest, so a
 	// field added later is garbage at the sites that predate it -- which is how SegCache::pieces
@@ -240,6 +243,7 @@ struct MeshPiece
 		modelMatrix = -1;
 		actorShader = -1; actorRow = 0;
 		gpuGeometry = NULL; gpuBase1 = gpuBase2 = gpuFirstIndex = 0; gpuInter = 0.f;
+		perPixelLight = false; lightActor = -1; lightLink = 0;
 		for (int i = 0; i < 6; i++) floodUV[i] = 0.f;
 	}
 };

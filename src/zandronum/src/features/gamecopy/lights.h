@@ -17,6 +17,7 @@ struct LightRecord
 {
 	unsigned int id;              // [rc4l] its render copy id
 	const void *target;           // [rc4l] who carries it, compared and never read
+	int targetRecord;             // [Doruk-Aksoy] its target's record index in the same fill, -1 for none, which the backend reads where it may not follow target
 	fixed_t x, y, z;
 	unsigned int linkGeneration;  // [Doruk-Aksoy] the light's link generation its links were collected at
 	float radius;                 // [rc4l] GetRadius, how far it lights before r_lights_size

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/gamecopy/lights.h"
+#include "features/gamecopy/actors.h"   // [Doruk-Aksoy] a light target's record (RecordOf, IndexOf)
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/gamecopy/computation/lightlists_compute.h"   // [Doruk-Aksoy] the subsector runs made from the lit subsectors
 #include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] ComputeLightLinksStale
@@ -93,6 +94,8 @@ void TakeLight(ADynamicLight *light, LightRecord &r)
 	r.id = light->rcSerial;
 	r.linkGeneration = light->rcLinkGeneration;
 	r.target = light->target;
+	// [Doruk-Aksoy] Looked up here, where the actor fill before this one holds every record and the target is alive.
+	r.targetRecord = IndexOf(RecordOf(static_cast<const AActor *>(light->target)));
 	r.x = light->x; r.y = light->y; r.z = light->z;
 	r.radius = light->GetRadius();
 	r.red = light->GetRed(); r.green = light->GetGreen(); r.blue = light->GetBlue();
