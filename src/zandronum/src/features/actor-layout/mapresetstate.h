@@ -15,7 +15,7 @@ class PSymbolVariable;
 // [Doruk-Aksoy] Zeros, as every actor's saved fields read before they left the actor, for one P_SpawnMapThing never set.
 struct ZxMapResetState
 {
-	BYTE SavedSpecial = 0;	// [Doruk-Aksoy] A byte, as it always was: a special past 255 resets truncated.
+	int SavedSpecial = 0;	// [Doruk-Aksoy] An int, so a special past 255 resets whole; the int after it padded the byte to four anyway.
 	int SavedArgs[5] = {};
 	int SavedTID = 0;
 	TMap<PSymbolVariable *, int> savedUserVars;

@@ -36,6 +36,7 @@
 #define __P_LNSPEC_H__
 
 #include "doomtype.h"
+#include "features/line-specials/computation/linespecials_compute.h"   // [Doruk-Aksoy] kLineSpecialCount, UZDoom's 302
 
 #define DEFINE_SPECIAL(name, num, min, max, map) name = num,
 
@@ -52,13 +53,19 @@ typedef enum {
 struct FLineSpecial
 {
 	const char *name;
-	BYTE number;
+	int number;	// [Doruk-Aksoy] UZDoom's int, its specials running past 255
 	SBYTE min_args;
 	SBYTE max_args;
 	BYTE map_args;
 };
 
-extern const FLineSpecial *LineSpecialsInfo[256];
+extern const FLineSpecial *LineSpecialsInfo[zx::linespecials::kLineSpecialCount];
+
+// [Doruk-Aksoy] A special's name and argument counts, or NULL for a number past the table or one with no name.
+inline const FLineSpecial *P_LineSpecialInfo(int num)
+{
+	return zx::linespecials::ComputeSpecialKnown(num) ? LineSpecialsInfo[num] : NULL;
+}
 
 typedef enum {
 	Init_Gravity = 0,
@@ -206,7 +213,7 @@ typedef int (*lnSpecFunc)(struct line_t	*line,
 						  int			arg4,
 						  int			arg5);
 
-extern lnSpecFunc LineSpecials[256];
+extern lnSpecFunc LineSpecials[zx::linespecials::kLineSpecialCount];
 
 extern BYTE NamedACSToNormalACS[7];
 static inline bool P_IsACSSpecial(int specnum)
