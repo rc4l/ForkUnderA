@@ -85,7 +85,7 @@ TEST(ObjParse, CommentsBlankLinesCrlfAndOtherStatementsAreSkipped)
 	EXPECT_EQ(0, p.problems.badLines);
 }
 
-// [Doruk-Aksoy] Each usemtl starts a surface once the last has faces, and a name with spaces keeps them.
+// [Doruk-Aksoy] Each usemtl starts a surface once the last has faces, a name with spaces keeps them, and a later surface never takes an early face as UZDoom's did.
 TEST(ObjParse, UsemtlSplitsSurfacesAndRenamesAnEmptyOne)
 {
 	const Parsed p = Parse("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nusemtl first\nusemtl textures/my wall.png\nf 1 2 3\nf 1 2 3\nusemtl STARTAN2\nf 3 2 1\n");
