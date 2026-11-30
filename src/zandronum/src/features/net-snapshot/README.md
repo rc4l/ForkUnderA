@@ -481,6 +481,31 @@ Each hook is one call from a stock file into the module, listed here as it lands
     standing mirror may answer, scripts', a monster's rail and a quake's centre: to a mirror,
     legacy, and lost by the three causes. The bridge's `world.quakes` lists a quake on a mirror
     under its snapshot id (`NetIDOf`).
+  - **A script call can arrive before its activator's mirror.** The call is reliable, and the
+    mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
+    late joiner, can find no actor. Where the parse found nothing for a named id that has not
+    just left, at level 3 with snapshot traffic flowing (`fua_csnap_ghosts`), so a mirror may
+    still enter for it, `ACSScriptExecute` and `ACSSendString` hand `DeferUntilMirror` a copy of
+    themselves and return, and the copy runs later with the actor as activator. Anywhere else
+    a call runs at once, as before.
+    - **Where the waiting calls run:** `RunEarlyCalls`, at the start of the client's tic in
+      `P_Ticker`, before `DThinker::RunThinkers`. A mirror made at a fill is there by the next
+      tic, and a script started before the thinkers starts in that tic, as one taken in the
+      packet read does. Not in `GhostFrame`: it runs inside `FillNow` at the handoff seam, after
+      the tic's end scan, so a script that changed a sector or spawned something there would
+      land after the scan the copy is taken from.
+    - **Bounds** (`earlycall_compute`): 64 calls waiting; a call runs with no activator, as
+      before, once its id left (`LeftWithin`), once snapshot traffic stops (`fua_csnap_ghosts`
+      off, when no mirror can enter and no frame counts), or once 35 client tics **and** 35
+      applied stream frames have passed, both, so neither a stalled renderer nor a burst of tics
+      expires it.
+      Past 64 a call runs at once with none. A map change drops what waits (`LevelUnloaded`).
+    - **Order:** a call that waited can run after a later one whose actor was there; holding
+      every script behind the oldest wait would delay scripts that name nothing.
+    - The `[snap] early calls` line counts calls queued, waiting, found (with the longest wait
+      in tics and frames), left, expired, refused and dropped, and the remade mirrors whose old
+      actor held an ACS handle (and with it any actor data), which a remake does not carry: a
+      class change under an id is another actor, or a player's body behind its pawn.
   - Senders now suppressed at level 3, of those this section once listed: `SetThingFrame` and
     `SetThingFrameNF` (the record's `qstate` and `qtics` decide the frame), and the five
     properties no record field carries yet -- `SetThingSize`, `SetThingScale`,

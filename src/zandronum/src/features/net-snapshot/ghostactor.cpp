@@ -15,6 +15,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <functional>
+#include <utility>
+#include <vector>
 
 
 #include "doomdef.h"
@@ -54,6 +57,7 @@
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
+#include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -187,6 +191,28 @@ static BYTE* g_hadMirror = NULL;		// diag: id had a live mirror last frame
 static TArray<unsigned int> g_mirrorIds;
 // [Kaori-Chani] Each mirror's snapshot id, g_mirror read backwards, since a mirror's NetID is 0.
 static TMap<const AActor*, unsigned int> g_mirrorIdOf;
+
+// [Kaori-Chani] A script call whose activator's mirror hadn't entered when it arrived, with the
+// client tic and applied payload it arrived at, run again from RunEarlyCalls.
+struct GhostEarlyCall
+{
+	unsigned int netID;
+	int tic;
+	unsigned int frame;
+	std::function<void(AActor*)> run;
+};
+static std::vector<GhostEarlyCall> g_earlyCalls;
+// [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
+// and whether a waiting call is running now, when nothing may queue.
+static unsigned int g_earlyPendingID = 0;
+static bool g_earlyReplaying = false;
+// [Kaori-Chani] Payloads applied on this client, the stream frames a waiting call's bound counts.
+static unsigned int g_payloadsApplied = 0;
+static unsigned int g_earlyQueued = 0, g_earlyFound = 0, g_earlyLeft = 0, g_earlyExpired = 0;
+static unsigned int g_earlyRefused = 0, g_earlyDropped = 0;
+static unsigned int g_earlyWaitTics = 0, g_earlyWaitFrames = 0;
+// [Kaori-Chani] Remade mirrors whose old actor held an ACS handle, and with it any actor data.
+static unsigned int g_recreateHandles = 0;
 
 // The wire state index each mirror was last synced to, so a resync waits for
 // the server's animation to change.
@@ -1006,6 +1032,11 @@ void zx::netsnapshot::LevelUnloaded()
 	g_mirrorIdOf.Clear();
 	g_mirrorCount = 0;
 	g_cullRotor = 0;
+
+	// [Kaori-Chani] The waiting calls belong to the map going away.
+	g_earlyDropped += (unsigned int)g_earlyCalls.size();
+	g_earlyCalls.clear();
+	g_earlyPendingID = 0;
 
 	// Anything keyed on entity id has a map lifetime (9.2).
 	if (g_mirrorHardFrame != NULL)
@@ -2036,6 +2067,7 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 // tic's end, and the frame draws where the newest one left the mirror.
 void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 {
+	++g_payloadsApplied;
 	if (g_smooth == NULL)
 		return;
 
@@ -2511,7 +2543,11 @@ void zx::netsnapshot::GhostFrame()
 		{
 			const bool bKnown = (NETWORK_GetClassFromIdentification(wantClass) != NULL);
 			if (ComputeRemakesMirror(bKnown, g_mirror[id]->GetClass()->getActorNetworkIndex(), wantClass))
+			{
+				if (g_mirror[id]->fua_handleSlot != 0)
+					++g_recreateHandles;
 				ghost_DropMirror(id);
+			}
 		}
 
 		AActor* pActor = g_mirror[id];
@@ -3348,6 +3384,73 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 	{
 		AActor *pFound = ghost_ResolveStandIn( netID, actor );
 		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
+		// [Kaori-Chani] A script command's id naming an actor not here yet, nor just gone, is
+		// noted for its Execute where a mirror may still enter for it; other parses clear it.
+		const bool bScript = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
+		const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
+		g_earlyPendingID = ( bScript && bMirrors && ( pFound == NULL ) && ( netID != 0 )
+			&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+	}
+}
+
+bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run )
+{
+	const unsigned int netID = g_earlyReplaying ? 0 : g_earlyPendingID;
+	g_earlyPendingID = 0;
+	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
+	{
+	case kSnapEarlyWait:
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run } );
+		++g_earlyQueued;
+		return true;
+	case kSnapEarlyRefused:
+		++g_earlyRefused;
+		return false;
+	default:
+		return false;
+	}
+}
+
+void zx::netsnapshot::RunEarlyCalls( )
+{
+	if (( NETWORK_InClientMode( ) == false ) || g_earlyCalls.empty( ))
+		return;
+
+	// Taken out first, so the walk holds its own list whatever a running call does.
+	std::vector<GhostEarlyCall> calls;
+	calls.swap( g_earlyCalls );
+	for ( size_t k = 0; k < calls.size( ); ++k )
+	{
+		GhostEarlyCall &call = calls[k];
+		AActor *pActor = g_ActorNetIDList.findPointerByID( (unsigned short)call.netID );
+		if ( pActor == NULL )
+		{
+			AActor *pMirror = MirrorForNetID( call.netID, false );
+			pActor = MirrorStandsIn( pMirror ) ? pMirror : NULL;
+		}
+		const unsigned int tics = (unsigned int)( gametic - call.tic );
+		const unsigned int frames = g_payloadsApplied - call.frame;
+		const bool bLeft = LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
+		const SnapEarlyCallFate fate = ComputeEarlyCallFate( pActor != NULL, bLeft, fua_csnap_ghosts,
+			tics, frames );
+		if ( fate == kSnapEarlyKeep )
+		{
+			g_earlyCalls.push_back( std::move( call ));
+			continue;
+		}
+		if ( fate == kSnapEarlyFound )
+		{
+			++g_earlyFound;
+			g_earlyWaitTics = ( tics > g_earlyWaitTics ) ? tics : g_earlyWaitTics;
+			g_earlyWaitFrames = ( frames > g_earlyWaitFrames ) ? frames : g_earlyWaitFrames;
+		}
+		else if ( fate == kSnapEarlyLeft )
+			++g_earlyLeft;
+		else
+			++g_earlyExpired;
+		g_earlyReplaying = true;
+		call.run( pActor );
+		g_earlyReplaying = false;
 	}
 }
 
@@ -3733,6 +3836,16 @@ static void ghost_Report()
 					g_netidLost, g_netidLostLeft, g_netidLostNoMirror, g_netidLostNoGhost);
 			g_netidLegacy = g_netidMirror = g_netidLost = 0;
 			g_netidLostLeft = g_netidLostNoMirror = g_netidLostNoGhost = 0;
+			if (( g_earlyQueued | g_earlyFound | g_earlyLeft | g_earlyExpired | g_earlyRefused
+				| g_earlyDropped | g_recreateHandles ) != 0 )
+				ghost_Print("[snap] early calls: %u queued, %u waiting, %u found (longest %u tics,"
+					" %u frames), %u left, %u expired, %u refused, %u dropped | %u recreates held a"
+					" handle\n", g_earlyQueued, (unsigned int)g_earlyCalls.size(), g_earlyFound,
+					g_earlyWaitTics, g_earlyWaitFrames, g_earlyLeft, g_earlyExpired, g_earlyRefused,
+					g_earlyDropped, g_recreateHandles);
+			g_earlyQueued = g_earlyFound = g_earlyLeft = g_earlyExpired = 0;
+			g_earlyRefused = g_earlyDropped = g_earlyWaitTics = g_earlyWaitFrames = 0;
+			g_recreateHandles = 0;
 			g_ghostBloodLegacy = g_ghostBloodMirror = g_ghostBloodLost = 0;
 			g_ghostConvLegacy = g_ghostConvMirror = g_ghostConvLost = 0;
 			g_sndLocalGhost = g_sndLocalOther = g_sndLocalUngated = 0;

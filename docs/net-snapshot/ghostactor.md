@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp
 
 ## Responsibility
 
@@ -205,6 +205,9 @@ an event a window total.
   script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun` and the centre
   `client_EarthQuake` finds, to a mirror, legacy, and lost by the sound line's three causes.
   Below level 3 every resolved one reads legacy.
+- `[snap] early calls` counts the script calls that waited for their activator's mirror: queued,
+  still waiting, found (the longest wait in tics and stream frames), left, expired, refused at the
+  cap and dropped at a map change, and the remade mirrors whose old actor held an ACS handle.
 - `fua_csnap_ghostinfo`'s `age` is milliseconds since the newest state arrived: small means any
   staleness is this client's, thousands that the entity is not reaching it, and small while a
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
@@ -219,7 +222,8 @@ frame, the event sequence seen, the animation tic, the smoothing state (`SnapSmo
 wall trace (`GhostWallTrace`), the hidden legacy copy and the flags added to it, the property set
 held for the id (`g_ghostProps`), and the loop census's shadow (`GhostShadow`). Beside them: the
 mirror-spawn rings (`MsRing`, by id, for spawner classes only), the pending point sounds
-(`GhostPointSound`), and the actors owed a catch-up.
+(`GhostPointSound`), the actors owed a catch-up, and the script calls waiting for their
+activator's mirror (`g_earlyCalls`, at most `kSnapEarlyCallMax`).
 
 ## Public functions
 
@@ -255,6 +259,11 @@ Lookups:
   mirror for the actor: an ACS handle names the mirror itself.
 - `NetIDOf`: the net id scripts and tools see, a mirror's snapshot id (the server's NetID), else the
   actor's own; ACS's `GetNetID` answers with it.
+- `DeferUntilMirror`: a script command's `Execute` hands it a copy of the command when the parse
+  found nothing for a named id; the call waits and runs later with the actor (README).
+- `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
+  runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
+  bounds passed (`ComputeEarlyCallFate`).
 - `ActorForNetID`: the actor a script's net id names, the legacy actor holding it, else a mirror
   that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID` and
   `client_EarthQuake`'s centre resolve through it, and a server or single player keeps the
@@ -421,14 +430,16 @@ this header:
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
-  `ActorForNetID` for `client_EarthQuake`'s centre; and `RespawnBehindMirror` for an item respawn
-  behind a mirror.
+  `ActorForNetID` for `client_EarthQuake`'s centre; `DeferUntilMirror` in the `Execute` of
+  `ACSScriptExecute` and `ACSSendString`; and `RespawnBehindMirror` for an item respawn behind a
+  mirror.
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
   `AActor::Tick`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`
   in `client_predict_DoPrediction`.
-- `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`.
+- `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`, and
+  `RunEarlyCalls` before the thinkers run.
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
 
 The mirror guards elsewhere -- no damage in `p_interaction.cpp`, no removal in `p_things.cpp`, no
@@ -441,8 +452,12 @@ cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which 
 
 ## Tests
 
-No self-test block for the mirrors: they need a level. The three units are GoogleTest files under
+No self-test block for the mirrors: they need a level. The four units are GoogleTest files under
 the 100% line gate:
+- `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
+  up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
+  departed id or stopped traffic running with none, and neither bound alone expiring it
+  (`ComputeEarlyCallFate`).
 - `computation/wall_compute_test.cpp`: the wall sweep (a long wall, a jamb passed, a segment's edge
   and miss, a reversed, slanted or zero-length segment), the path and contact, and the line and
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only
