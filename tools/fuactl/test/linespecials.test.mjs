@@ -1,51 +1,79 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASES, TAG, BARREL_TID, UZDOOM_HEIGHTS, UZDOOM_CHAIN, buildScript, buildSpecialsWad, parseHeights, judgeHeights } from "../scenarios/linespecials.mjs";
+import { CASES, READS, TAG, BARREL_TID, STOPPER_TID, PROBE, UZDOOM_HEIGHTS, UZDOOM_HEALTH, UZDOOM_CHAIN, buildScript, buildFreezeScript, buildSpecialsWad,
+  buildSpecialsMap, parseHeights, judgeHeights, parseHealth, judgeHealth } from "../scenarios/linespecials.mjs";
 import { PCD } from "../src/acs.mjs";
 
-test("each special 256 to 270 has its case, and the script reads every tagged sector's two heights", () => {
+test("each special 256 to 280 and 284 has its case, and the script reads every sector's two heights and the probe's health", () => {
   const specials = CASES.map((c) => c.special);
-  for (let n = 256; n <= 270; n++) assert.ok(specials.includes(n), `${n}`);
-  assert.equal(UZDOOM_HEIGHTS.length, CASES.length);
+  for (const n of [...Array.from({ length: 15 }, (_, k) => 256 + k), 271, 272, 273, 275, 276, 279, 280, 284]) assert.ok(specials.includes(n), `${n}`);
+  assert.equal(UZDOOM_HEIGHTS.length, READS.length);
+  assert.equal(READS.length, CASES.length + 6);
   const script = buildScript();
-  assert.ok(script.includes(BARREL_TID) && script.includes(119));
-  assert.equal(script.filter((w) => w === PCD.GETSECTORFLOORZ).length, CASES.length);
-  assert.equal(script.filter((w) => w === PCD.GETSECTORCEILINGZ).length, CASES.length);
+  assert.ok(script.includes(BARREL_TID) && script.includes(STOPPER_TID) && script.includes(119) && script.includes(PROBE.tid));
+  assert.ok(script.includes(PCD.TIMER) && script.includes(PCD.MODULUS));
+  assert.equal(script.filter((w) => w === PCD.GETSECTORFLOORZ).length, READS.length);
+  assert.equal(script.filter((w) => w === PCD.GETSECTORCEILINGZ).length, READS.length);
   assert.equal(TAG(0), 1);
+  assert.equal(TAG(CASES.findIndex((c) => c.special === 272)), TAG(CASES.findIndex((c) => c.special === 271)) + 3);
   assert.ok(buildSpecialsWad().length > 0 && UZDOOM_CHAIN.includes("puke 1"));
 });
 
-test("the heights are read back and held to UZDoom's", () => {
+test("a stair's steps face it and the next step, a stop case has a stopper barrel, and only crushers are frozen", () => {
+  const m = buildSpecialsMap();
+  const sync = TAG(CASES.findIndex((c) => c.special === 271));
+  assert.ok(m.lines.some((l) => m.sides[l.sidefront].sector === sync && m.sides[l.sideback].sector === sync + 1));
+  const stops = CASES.filter((c) => c.start).length;
+  assert.equal(m.things.filter((t) => t.id === STOPPER_TID).length, stops);
+  assert.equal(m.things.filter((t) => t.id === PROBE.tid).length, 1);
+  const freeze = buildFreezeScript();
+  assert.equal(freeze.filter((w) => w === 44).length, CASES.filter((c) => c.cycles).length);
+  assert.equal(freeze.at(-1), PCD.TERMINATE);
+});
+
+test("the heights and the probe's health are read back and held to UZDoom's", () => {
   const fx = (v) => v * 65536;
-  const log = `heights ${UZDOOM_HEIGHTS.flat().map(fx).join(" ")}`;
+  const log = `heights ${UZDOOM_HEIGHTS.flat().map(fx).join(" ")} health ${UZDOOM_HEALTH}`;
   assert.deepEqual(parseHeights(log), UZDOOM_HEIGHTS);
   assert.deepEqual(judgeHeights(parseHeights(log)), []);
+  assert.equal(parseHealth(log), UZDOOM_HEALTH);
+  assert.deepEqual(judgeHealth(parseHealth(log)), []);
   assert.equal(parseHeights("nothing"), null);
+  assert.equal(parseHealth("nothing"), null);
+  assert.match(judgeHealth(null).join(), /has no health, not UZDoom's 480/);
+  assert.match(judgeHealth(1000).join(), /has 1000 health/);
   assert.match(judgeHeights(null).join(), /logged no heights/);
   assert.match(judgeHeights([[1, 2]], null).join(), /no UZDoom reference/);
   const moved = UZDOOM_HEIGHTS.map((h) => h.slice());
   moved[3] = [128, 128];
-  assert.match(judgeHeights(moved).join(), /Floor_RaiseToCeiling \(259\) left floor 128 ceiling 128, not UZDoom's 112 128/);
+  moved[17] = [0, 128];
+  const faults = judgeHeights(moved).join();
+  assert.match(faults, /Floor_RaiseToCeiling \(259\) left floor 128 ceiling 128, not UZDoom's 112 128/);
+  assert.match(faults, /Stairs_BuildUpDoomSync \(271\) step 2 left floor 0 ceiling 128, not UZDoom's 26.5 128/);
 });
 
-test("the netgame: each machine's sectors by tag, held to the reference case by case, a late joiner included", async () => {
-  const { STARTS, heightsOf, judgeMachine, judgeNetplay, buildNetSpecialsWad } = await import("../scenarios/netlinespecials.mjs");
+test("the netgame: the server's logged heights held to UZDoom's, then each machine's sectors at rest against the server's, a late joiner included", async () => {
+  const { STARTS, REST_TICS, heightsOf, judgeMachine, judgeNetplay, buildNetSpecialsWad } = await import("../scenarios/netlinespecials.mjs");
   assert.equal(STARTS.length, 3);
-  assert.ok(buildNetSpecialsWad().length > 0);
-  const rows = (heights) => [{ i: 0, floor: 0, ceiling: 256 }, ...heights.map(([floor, ceiling], k) => ({ i: TAG(k), floor, ceiling }))];
+  assert.ok(REST_TICS > 150);
+  assert.ok(buildNetSpecialsWad().length > buildSpecialsWad().length);
+  const rows = (heights) => [{ i: 0, floor: 0, ceiling: 256 }, ...heights.map(([floor, ceiling], k) => ({ i: k + 1, floor, ceiling }))];
   assert.deepEqual(heightsOf(rows(UZDOOM_HEIGHTS)), UZDOOM_HEIGHTS);
-  assert.deepEqual(heightsOf(null), CASES.map(() => null));
+  assert.deepEqual(heightsOf(null), READS.map(() => null));
   assert.deepEqual(judgeMachine(UZDOOM_HEIGHTS, UZDOOM_HEIGHTS), []);
-  assert.match(judgeMachine(CASES.map(() => null), UZDOOM_HEIGHTS).join(), /Floor_LowerToHighestEE \(256\) holds nothing, not 0 224/);
+  assert.match(judgeMachine(READS.map(() => null), UZDOOM_HEIGHTS).join(), /Floor_LowerToHighestEE \(256\) holds nothing, not 0 224/);
   const member = (role, heights) => ({ role, c: { rpc: async () => ({ sectors: rows(heights) }) } });
+  const goodLog = `heights ${UZDOOM_HEIGHTS.flat().map((v) => v * 65536).join(" ")} health ${UZDOOM_HEALTH}`;
   const sent = [];
-  const deps = { exec: async (c, t) => { sent.push(t); return ""; }, waitTics: async () => {}, join: async () => member("latejoin", UZDOOM_HEIGHTS) };
-  const good = await judgeNetplay({ server: member("server", UZDOOM_HEIGHTS), clients: [member("player", UZDOOM_HEIGHTS)] }, "MAP01 lan", {}, deps);
+  const deps = (log) => ({ exec: async (c, t) => { sent.push(t); return t === "puke 1" ? log : ""; }, waitTics: async () => {}, join: async () => member("latejoin", UZDOOM_HEIGHTS) });
+  const good = await judgeNetplay({ server: member("server", UZDOOM_HEIGHTS), clients: [member("player", UZDOOM_HEIGHTS)] }, "MAP01 lan", {}, deps(goodLog));
   assert.equal(good.failed, 0, good.line);
-  assert.deepEqual(sent, ["puke 1"]);
+  assert.deepEqual(sent, ["puke 1", "puke 2"]);
   const stale = UZDOOM_HEIGHTS.map((h) => h.slice());
   stale[0] = [96, 224];
   const bad = await judgeNetplay({ server: member("server", UZDOOM_HEIGHTS), clients: [member("player", UZDOOM_HEIGHTS)] }, "MAP01 lan", {},
-    { ...deps, join: async () => member("latejoin", stale) });
+    { ...deps(goodLog), join: async () => member("latejoin", stale) });
   assert.match(bad.line, /the late joiner: Floor_LowerToHighestEE \(256\) holds 96 224, not 0 224/);
+  const unlogged = await judgeNetplay({ server: member("server", UZDOOM_HEIGHTS), clients: [] }, "MAP01 lan", {}, deps(""));
+  assert.match(unlogged.line, /the server: script 1 logged no heights/);
 });

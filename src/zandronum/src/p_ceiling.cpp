@@ -39,6 +39,7 @@
 #include "cl_demo.h"
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] the capture and its holds
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] MoverServerStops
+#include "features/line-specials/computation/movers_compute.h"	// [Doruk-Aksoy] crush modes
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
@@ -94,6 +95,11 @@ void DCeiling::Serialize (FArchive &arc)
 		<< m_Hexencrush
 		// [BC]
 		<< m_CeilingID;
+	// [Doruk-Aksoy] features/line-specials: older saves slowed only at one unit a tic both ways.
+	if (SaveVersion >= 4548)
+		arc << m_CrushSlowdown;
+	else
+		m_CrushSlowdown = zx::linespecials::ComputeCrushSlowdown(zx::linespecials::kCrushDoom, m_Speed1 == FRACUNIT && m_Speed2 == FRACUNIT);
 }
 
 //============================================================================
@@ -350,7 +356,7 @@ void DCeiling::Tick ()
 				case ceilCrushAndRaise:
 				case ceilLowerAndCrush:
 				case ceilLowerAndCrushDist:
-					if (m_Speed1 == FRACUNIT && m_Speed2 == FRACUNIT)
+					if (m_CrushSlowdown)
 					{
 						m_Speed = FRACUNIT / 8;
 
@@ -500,7 +506,7 @@ void DCeiling::SetHexencrush( bool Hexencrush )
 
 DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line, int tag, 
 				   fixed_t speed, fixed_t speed2, fixed_t height,
-				   int crush, int silent, int change, bool hexencrush)
+				   int crush, int silent, int change, int crushmode)
 {
 	fixed_t		targheight = 0;	// Silence, GCC
 
@@ -663,7 +669,9 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 	ceiling->m_Tag = tag;
 	ceiling->m_Type = type;
 	ceiling->m_Crush = crush;
-	ceiling->m_Hexencrush = hexencrush;
+	ceiling->m_Hexencrush = ( crushmode == zx::linespecials::kCrushHexen );
+	// [Doruk-Aksoy] features/line-specials: UZDoom's slowdown mode, or Zandronum's one-unit rule.
+	ceiling->m_CrushSlowdown = zx::linespecials::ComputeCrushSlowdown( crushmode, speed == FRACUNIT && speed2 == FRACUNIT );
 
 	// Do not interpolate instant movement ceilings.
 	// Note for ZDoomGL: Check to make sure that you update the sector
@@ -762,7 +770,7 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 
 bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 				   int tag, fixed_t speed, fixed_t speed2, fixed_t height,
-				   int crush, int silent, int change, bool hexencrush)
+				   int crush, int silent, int change, int crushmode)
 {
 	int 		secnum;
 	bool 		rtn;
@@ -779,7 +787,7 @@ bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 		// [RH] Hack to let manual crushers be retriggerable, too
 		tag ^= secnum | 0x1000000;
 		P_ActivateInStasisCeiling (tag);
-		return !!DCeiling::Create(sec, type, line, tag, speed, speed2, height, crush, silent, change, hexencrush);
+		return !!DCeiling::Create(sec, type, line, tag, speed, speed2, height, crush, silent, change, crushmode);
 	}
 	
 	//	Reactivate in-stasis ceilings...for certain types.
@@ -793,7 +801,7 @@ bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 	FSectorTagIterator it(tag);
 	while ((secnum = it.Next()) >= 0)
 	{
-		rtn |= !!DCeiling::Create(&sectors[secnum], type, line, tag, speed, speed2, height, crush, silent, change, hexencrush);
+		rtn |= !!DCeiling::Create(&sectors[secnum], type, line, tag, speed, speed2, height, crush, silent, change, crushmode);
 	}
 	return rtn;
 }

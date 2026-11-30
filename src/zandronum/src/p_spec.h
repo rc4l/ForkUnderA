@@ -930,9 +930,10 @@ public:
 	void Serialize (FArchive &arc);
 	void Tick ();
 
+	// [Doruk-Aksoy] crushmode is features/line-specials' CrushMode, where false and true still pick Doom's and Hexen's.
 	static DCeiling *Create(sector_t *sec, DCeiling::ECeiling type, line_t *line, int tag,
 						fixed_t speed, fixed_t speed2, fixed_t height,
-						int crush, int silent, int change, bool hexencrush);
+						int crush, int silent, int change, int crushmode);
 
 	// [BC] Create this object for this new client entering the game.
 	void UpdateToClient( ULONG ulClient );
@@ -974,6 +975,7 @@ protected:
 	fixed_t		m_Speed2;		// [RH] upspeed of crushers
 	int 		m_Crush;
 	bool		m_Hexencrush;
+	bool		m_CrushSlowdown = false;	// [Doruk-Aksoy] slows to an eighth of a unit once it crushes; the server's alone
 	int			m_Silent;
 	int 		m_Direction;	// 1 = up, 0 = waiting, -1 = down
 
@@ -1011,7 +1013,7 @@ private:
 
 bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 	int tag, fixed_t speed, fixed_t speed2, fixed_t height,
-	int crush, int silent, int change, bool hexencrush);
+	int crush, int silent, int change, int crushmode);
 bool EV_CeilingCrushStop (int tag);
 void P_ActivateInStasisCeiling (int tag);
 
@@ -1176,6 +1178,10 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 	fixed_t speed, fixed_t height, int crush, int change, bool hexencrush, bool hereticlower=false);
 bool EV_FloorCrushStop (int tag);
+// [Doruk-Aksoy] features/line-specials: stop any mover on a sector's floor or ceiling, and UZDoom's Floor_Stop and Ceiling_Stop.
+void P_StopSectorMover (sector_t *sec, bool ceiling);
+bool EV_StopFloor (int tag, line_t *line);
+bool EV_StopCeiling (int tag, line_t *line);
 bool EV_DoDonut (int tag, line_t *line, fixed_t pillarspeed, fixed_t slimespeed);
 
 class DElevator : public DMover
