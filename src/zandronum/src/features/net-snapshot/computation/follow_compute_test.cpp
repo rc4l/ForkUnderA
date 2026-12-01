@@ -18,6 +18,33 @@ TEST(SnapshotFollow, AMirrorWithNoLegacyCopyMayCollide)
 	EXPECT_TRUE(ComputeMirrorMayCollide(false));
 }
 
+// [Kaori-Chani] At level 3 a mirror is the actor, so it is in the blockmap as its class is, where
+// traces find it, and blocks only in the band; the old rule links it only in the band.
+TEST(SnapshotFollow, AStandingMirrorIsLinkedAsItsClassIsUnderTheLinkRule)
+{
+	EXPECT_TRUE(ComputeMirrorLinked(true, true, true, false));
+	EXPECT_FALSE(ComputeMirrorLinked(true, true, false, false));
+	EXPECT_FALSE(ComputeMirrorLinked(false, true, true, false));
+	EXPECT_TRUE(ComputeMirrorLinked(false, true, true, true));
+}
+
+// [Kaori-Chani] Below level 3 the hidden legacy copy is the one in the blockmap, whatever the rule.
+TEST(SnapshotFollow, AMirrorBesideALegacyCopyIsLinkedOnlyWhileSolid)
+{
+	EXPECT_FALSE(ComputeMirrorLinked(true, false, true, false));
+	EXPECT_TRUE(ComputeMirrorLinked(true, false, true, true));
+}
+
+// [Kaori-Chani] A corpse on the wire is neither shootable nor solid, so a hitscan passes it as the
+// server's does; alive again, it takes its class's bits back.
+TEST(SnapshotFollow, ACorpseMirrorLosesItsLifeBitsAndARaisedOneTakesThemBack)
+{
+	const uint32_t shootable = 0x4, solid = 0x2, other = 0x8000, life = shootable | solid;
+	EXPECT_EQ(other, ComputeMirrorLifeFlags(other | life, life, life, true));
+	EXPECT_EQ(other | life, ComputeMirrorLifeFlags(other, life, life, false));
+	EXPECT_EQ(other | shootable, ComputeMirrorLifeFlags(other | solid, shootable, life, false));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-28 by morphskin: an observer's mirror of a morphed player kept the class it was made with, so a new class on the wire makes it again.
 TEST(SnapshotFollow, AMirrorIsMadeAgainOnlyWhenTheWiresKnownClassDiffers)
 {

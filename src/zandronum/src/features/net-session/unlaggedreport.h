@@ -17,7 +17,8 @@ void NoteServerShot(AActor *shooter, AActor *hit);
 void NoteClientShot(AActor *shooter);
 
 // [rc4l] A client's own trace of the shot NoteClientShot logged, which it runs only to predict puffs (cl_clientsidepuffs), and the actor it hit.
-void NoteClientTrace(AActor *shooter, AActor *hit);
+// [Kaori-Chani] The hit by the id the caller resolved, a mirror's snapshot id, -1 for no actor.
+void NoteClientTrace(AActor *shooter, int hitNetId);
 
 }} // namespace zx::netsession
 

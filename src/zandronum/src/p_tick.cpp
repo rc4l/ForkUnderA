@@ -431,6 +431,9 @@ void P_Ticker (void)
 	if(( NETWORK_GetState( ) != NETSTATE_CLIENT ) || (CLIENT_GetConnectionState() == CTS_ACTIVE))
 	{
 		P_ClearEffectRegistry ();	// [rc4l] actors re-register during their Tick below
+		// [Kaori-Chani] features/net-snapshot: scripts that waited for their activator's mirror
+		// start here, before the thinkers run and ahead of the tic's end scan.
+		zx::netsnapshot::RunEarlyCalls( );
 		{
 			ZX_ZONE ("sim/thinkers"); // [rc4l] actors, scripts and lights in features/telemetry, which perf.ticprof reads too
 			// [Kaori-Chani] features/net-snapshot: the thinkers' share of a tic, for the client's

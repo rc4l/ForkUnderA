@@ -30,6 +30,8 @@ AActor* NthActorFromTID(int tid, int index, AActor* defactor);
 
 // [Doruk-Aksoy] The actor with net id `id`, or null.
 AActor* ActorFromNetID(int32_t id);
+// [Kaori-Chani] GetNetID's answer: a snapshot mirror's is its snapshot id, the server's NetID.
+int ScriptNetID(const AActor* actor);
 
 // [Doruk-Aksoy] The name of the terrain under `actor`'s feet.
 const char* FloorTerrainName(AActor* actor);

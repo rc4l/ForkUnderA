@@ -54,10 +54,10 @@ void NoteServerShot(AActor *shooter, AActor *hit)
 	ComputeLogShot(g_log, s);
 }
 
-void NoteClientTrace(AActor *shooter, AActor *hit)
+void NoteClientTrace(AActor *shooter, int hitNetId)
 {
 	if (!zx::net::IsClient() || shooter == NULL || shooter->player == NULL || shooter->player != &players[consoleplayer]) return;
-	ComputeNoteTrace(g_log, hit != NULL ? (int)hit->NetID : -1);
+	ComputeNoteTrace(g_log, hitNetId);
 }
 
 void NoteClientShot(AActor *shooter)

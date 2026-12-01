@@ -293,21 +293,36 @@ void ResetRound()
 
 }} // namespace zx::actormaterials
 
+// [Kaori-Chani] Who adds actors outside the thinker statnums to the listing (SetExtraActorWalk).
+static zx::actormaterials::ExtraActorWalk g_extraActors = NULL;
+
+void zx::actormaterials::SetExtraActorWalk(ExtraActorWalk walk)
+{
+	g_extraActors = walk;
+}
+
 // [Doruk-Aksoy] Every actor with a tid and a material, its material and each uniform's values as it draws them (ComputeActorUniformLine), for netgame tests.
 DEV_MODE_CCMD(fua_actormaterials)
 {
 	using namespace zx::actormaterials;
 	const std::vector<MaterialDefaults> defaults = Defaults();
-	TThinkerIterator<AActor> it;
-	for (AActor *a; (a = it.Next()) != NULL;)
-	{
+	const auto list = [&](AActor *a) {
 		const int material = a->fua_material - 1, slot = a->fua_materialSlot - 1;
-		if (a->tid == 0 || material < 0) continue;
+		if (a->tid == 0 || material < 0) return;
 		const ActorInstance *own = slot >= 0 && slot < (int)level.fua_actorMaterials.instances.size() ? &level.fua_actorMaterials.instances[slot] : NULL;
 		std::vector<std::string> names;
 		for (const UniformDecl &u : Uniforms(material)) names.push_back(u.name);
 		Printf("fua_actormaterials: %s\n", ComputeActorUniformLine(a->tid, MaterialName(material), names, defaults[material], own).c_str());
-	}
+	};
+	TThinkerIterator<AActor> it;
+	for (AActor *a; (a = it.Next()) != NULL;)
+		list(a);
+	// [Kaori-Chani] Then what a higher feature holds outside the thinker statnums (mirrors).
+	std::vector<AActor *> extra;
+	if (g_extraActors != NULL)
+		g_extraActors(extra);
+	for (AActor *a : extra)
+		list(a);
 }
 
 // [Doruk-Aksoy] Reads GLDEFS's fua_Material declarations again as a dedicated server's null renderer does, so a netgame test checks that path on any build.
