@@ -19,8 +19,8 @@ bool EnsureSkyPipeline();
 SkyLook LookOfSky(int sectorSky);
 // [rc4l] The dome showing texture index texture, or NULL when it cannot be drawn.
 SkyDome *DomeFor(int texture);
-// [rc4l] A sky look as GLSkyPortal::DrawContents draws it: the main layer, a double sky's second over it, and the fade.
-void DrawLook(Diligent::IDeviceContext *ctx, const SkyLook &look, const SkyDome *main, const SkyDome *second);
+// [rc4l] A sky look as UZDoom's HWSkyPortal::DrawContents draws it: a skybox's cube, or the main layer with a double sky's second over it, then the fade.
+void DrawLook(Diligent::IDeviceContext *ctx, const SkyLook &look);
 
 // [rc4l] Whether this frame's sky is the skybox portal's picture.
 bool SkyPortalActive();
@@ -32,6 +32,10 @@ bool DrawSkyPortalSurfaces(Diligent::IDeviceContext *ctx);
 // [rc4l] The portal's pictures, pipelines and bindings, released with the sky's.
 void ReleaseSkyPortal();
 
+// [rc4l] Whether this pass is the player's own view, the one whose sky surfaces pick its background.
+bool SkyPlayerPass();
+// [rc4l] The sky key most of the player's view's sky surfaces carry (ComputeBackgroundSkyKey), which it paints full-screen.
+int BackgroundSkyKey();
 // [rc4l] A pass's sky surfaces that show another sky than the level's; false when none drew.
 bool DrawSkyLookSurfaces(Diligent::IDeviceContext *ctx);
 // [Doruk-Aksoy] The level's sky pictures, and the pipeline painting them, which outlives the level.
