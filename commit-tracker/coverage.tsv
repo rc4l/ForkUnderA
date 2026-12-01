@@ -15443,14 +15443,14 @@ ff497996a36c0856d19600b3dfb9e0b22333a7eb	2021-08-21T08:55:22Z	- added a per-leve
 b1de11dce82520847b0f08a75caced80f5075f3c	2021-08-21T09:37:57Z	- added a map flag to disable MF6_JUMPDOWN.	pending		/
 8bdd4befbf1977f0a0c1ad521a487adf8b6d4173	2021-08-21T10:22:15Z	- replaced deprecated throw() with noexcept in TObjPtr	pending		/
 5382e7c17b0d71329bfca686e0c2e9214756b22d	2021-08-21T10:22:53Z	- fixed compilation	pending		/
-d15f450fef3038e56a144fcc799bb1571d6d612d	2021-08-21T10:29:24Z	- implemented MBF's monsters_avoid_hazards feature.	pending		/
+d15f450fef3038e56a144fcc799bb1571d6d612d	2021-08-21T10:29:24Z	- implemented MBF's monsters_avoid_hazards feature.	ported		06f54c86b
 ac48518abcc8ac2024b3a32f0cd7d5638d44328f	2021-08-21T10:37:23Z	- merged SuggestMissileAttack back into P_CheckMissileRange.	pending		/
 854e11a9de37a1cddf9662ca49f3a068995d19e5	2021-08-21T10:44:36Z	- made CheckMeleeRange a normal function again.	pending		/
 dfd51ec6d523fc8e7d15a3cc9dc59f121cb6c592	2021-08-22T14:36:10Z	- added missing MBF21 Dehacked keys "blood color" and "dropped item".	pending		/
 03c8fd995669f1c9d881acbd9446e6a81164ab05	2021-08-24T08:24:23Z	- block user overrides for the logic module of core fragment shaders.	ported	proc_prog_lump tries file 0 first, then falls back, so GLDEFS HardwareShader mods still resolve.	33d176b2
 4bd617187bbde59e8b796723969c90f63f78d20f	2021-08-24T08:34:28Z	- fixed crash on getting location description without a level	pending		/
-196a4c0b3691c4481539772e23c818399d6cc597	2021-08-24T09:48:07Z	- added a modified version of MBF's stay-on-lift feature.	pending		/
-c2a2e08f051528f3efcdb9fed894b7fe5287f589	2021-08-24T13:50:30Z	- exported STAYONLIFT flag.	pending		/
+196a4c0b3691c4481539772e23c818399d6cc597	2021-08-24T09:48:07Z	- added a modified version of MBF's stay-on-lift feature.	ported		06f54c86b
+c2a2e08f051528f3efcdb9fed894b7fe5287f589	2021-08-24T13:50:30Z	- exported STAYONLIFT flag.	ported		06f54c86b
 78fd7aa09045ad3b3b171791e61ebcdeb33a2788	2021-08-24T14:03:53Z	- fixed bad file in last commit.	pending		/
 fe1514ce0440b19e398372e3ddb95142a87f775c	2021-08-25T07:04:44Z	- updated continuous integration workflow	pending		/
 b5294e9e90320c7a5c7aac53a65a5eb9be63587c	2021-08-31T05:59:37Z	- backend update from Raze.	pending		/
@@ -17620,7 +17620,7 @@ a4c98d8dd939d9e98cebfc7aef560a0e1ec1ae10	2024-09-29T21:56:41Z	Add RADF_CIRCULART
 5cc718ec7728acb3093f91992023935ba4c73594	2024-09-29T22:06:49Z	Search more paths in SHARE_DIR (#2610)	pending		/
 bbeaea1ea75ef466b2f0e08b433af43bb8d89f45	2024-09-29T22:09:07Z	- implement anamorphesis proof-of-concept (#2431)	pending		/
 391f4965128f2f5e2c07d764d42f363c67d9ed1c	2024-09-29T22:12:30Z	Added SECMF_HURTMONSTERS, SECMF_HARMINAIR and NOSECTORDAMAGE.	pending		/
-9b8c79d1823e96102cb3be146259642a592daa90	2024-09-29T22:12:30Z	Added check for hurt floors in P_IsUnderDamage().	pending		/
+9b8c79d1823e96102cb3be146259642a592daa90	2024-09-29T22:12:30Z	Added check for hurt floors in P_IsUnderDamage().	skip	reverted by c5da81763; its re-add 34dc20451's P_IsUnderDamage hunk taken	/
 4c27b55eb940a94e7de3c624c3bcc68e0b3dda30	2024-09-29T22:14:52Z	SetSkin and GetSkinCount added to PlayerInfo class	pending		/
 41c69736b1544158816c9254a5837afd79b06209	2024-09-30T05:52:51Z	- fix some issues with ClearInventory() that sometimes caused script errors	pending		/
 0b3ee04025d62de65c3a8337f5ee595e7fa9881c	2024-09-30T06:09:52Z	- bail out if `shape` is null in `F2DDrawer::AddShape`	pending		/
@@ -17693,7 +17693,7 @@ dd740b59e0d6af236ab087d507c8750ac5a95cb9	2024-10-19T14:17:22Z	Revert "- simplify
 4ba53e34e4ed1540f174d3c6ca33d17f5819b518	2024-10-19T14:25:03Z	Revert "Added SECMF_HURTMONSTERS, SECMF_HARMINAIR and NOSECTORDAMAGE."	pending		/
 c5da81763d41222dc91ea561f58b5a33851748bf	2024-10-19T14:31:50Z	Fully revert #2479	pending		/
 12c6d1361adc6594f356ee5c99e0502574302240	2024-10-19T22:35:54Z	Move no-mipmapping from actor renderflag/particle flag, to a material property in GLDEFS, where it makes more sense. The feature was introduced in the short-lived engine version of 4.13 which was deemed too broken and needed to be replaced with a newer version anyway, so might as well perform an API-breaking change at this point in time. Note that this currently only works for sprites (its primary targeted use case) -- walls, flats and models can be patched in later.	pending		/
-34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	pending		/
+34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	pending	P_IsUnderDamage hunk taken in 06f54c86b (features/mbf21); monster sector damage partly in features/sector-damage	/
 40546420b0d93f2e4c72c59d4efd865d7ecc0838	2024-10-21T15:22:20Z	fixed UMAPINFO's label field to allow 'clear' as argument.	pending		/
 3a88281c10e9f81b70c33e704a4689d021643b6b	2024-10-21T17:53:53Z	time footsteps with duration of movement, not with actor age	pending		/
 7b59642844080da8eb3a77ab63b16e5fa69b3644	2024-10-21T17:53:53Z	make sure WalkStepTics and RunStepTics read ints, not floats	pending		/
