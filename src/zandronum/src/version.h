@@ -198,7 +198,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4550: sectors save UZDoom's damage fields and players their hazard type and interval (features/sector-damage, older saves converted in P_SerializeWorld and player_t::Serialize).
 // [Doruk-Aksoy] 4551: each sector plane saves its own glow colour and height (features/sector-glow, guarded in operator<< for sector_t::splane).
 // [Doruk-Aksoy] 4552: sectors save their own fog density (features/fog-density, guarded in P_SerializeWorld).
-#define SAVEVER 4552
+// [Doruk-Aksoy] 4554: lines and sectors save their health and the level its health groups' (features/destructible, guarded in P_SerializeWorld); 4553 is the movers'.
+#define SAVEVER 4554
 
 
 #define SAVEVERSTRINGIFY2(x) #x

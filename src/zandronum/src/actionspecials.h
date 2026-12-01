@@ -137,6 +137,8 @@ DEFINE_SPECIAL(Floor_Waggle, 138, 5, 5, 5)
 DEFINE_SPECIAL(Thing_SpawnFacing, 139, 2, 4, 4)
 DEFINE_SPECIAL(Sector_ChangeSound, 140, 2, 2, 2)
 
+DEFINE_SPECIAL(Line_SetHealth, 150, 2, 2, 2)		// [Doruk-Aksoy] features/destructible
+DEFINE_SPECIAL(Sector_SetHealth, 151, 3, 3, 3)
 DEFINE_SPECIAL(Teleport_NoStop, 154, 2, 3, 3)
 // GZDoom/Vavoom specials 
 // Although ZDoom doesn't support them it's better to have them defined so that

@@ -141,7 +141,7 @@ TEST(ComputeSectorStateJson, HeightsLightColoursWithoutAlphaAndFlats)
 	r.fogDensity = 96;
 	EXPECT_EQ("{\"i\":3,\"floor\":8.000,\"ceiling\":128.250,\"light\":160,\"color\":1122867,\"fade\":4214880,\"desat\":12,\"floorTex\":\"FLOOR4_8\",\"ceilingTex\":\"CEIL3_5\","
 		"\"gravity\":0.500,\"friction\":0.906,\"special\":1024,\"reflect\":[0.250,0.000],\"scale\":[2.000,0.000,0.000,0.500],\"rotation\":[90.000,0.000],"
-		"\"damage\":[-2,8,5,128],\"damageType\":\"Fire\",\"glow\":[16711680,48.000,4294967295,0.000],\"fogDensity\":96,\"lights\":[]}",
+		"\"damage\":[-2,8,5,128],\"damageType\":\"Fire\",\"glow\":[16711680,48.000,4294967295,0.000],\"fogDensity\":96,\"health\":[0,0,0],\"lights\":[]}",
 		ComputeSectorStateJson(r));
 }
 
@@ -172,10 +172,10 @@ TEST(ComputeLineStateJson, AlphaAndFlags)
 	r.index = 31;
 	r.alpha = 0.75;
 	r.flags = 0x01000002;
-	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":0,\"mapped\":0}", ComputeLineStateJson(r));
+	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":0,\"mapped\":0,\"health\":0}", ComputeLineStateJson(r));
 	r.automapStyle = 7;
 	r.mapped = true;
-	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":7,\"mapped\":1}", ComputeLineStateJson(r));
+	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":7,\"mapped\":1,\"health\":0}", ComputeLineStateJson(r));
 }
 
 TEST(ComputePageRange, ClampedToWhatExists)

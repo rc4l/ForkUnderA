@@ -74,6 +74,7 @@
 #include "gamemode.h"
 #include "features/acs-parity/computation/acsparity_compute.h"   // [Doruk-Aksoy] the means-of-death table
 #include "features/line-specials/computation/movers_compute.h"   // [Doruk-Aksoy] crush modes and stair flags
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] Line_SetHealth, Sector_SetHealth
 #include "features/line-specials/computation/automap_compute.h"   // [Doruk-Aksoy] automap flags and styles
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the glow specials
 
@@ -3853,6 +3854,21 @@ FUNC(LS_Sector_SetCeilingGlow)
 }
 
 // [Doruk-Aksoy] Sized by its entries, so a missing one fails the static_assert below rather than leaving a null slot.
+FUNC(LS_Line_SetHealth)
+// Line_SetHealth (id, health)
+{
+	// [Doruk-Aksoy] features/destructible: UZDoom's, a group's members with it.
+	zx::destructible::SetLineHealth (arg0, arg1);
+	return true;
+}
+
+FUNC(LS_Sector_SetHealth)
+// Sector_SetHealth (tag, part, health)
+{
+	zx::destructible::SetSectorHealth (arg0, arg1, arg2);
+	return true;
+}
+
 lnSpecFunc LineSpecials[] =
 {
 	/*   0 */ LS_NOP,
@@ -4005,8 +4021,8 @@ lnSpecFunc LineSpecials[] =
 	/* 147 */ LS_NOP,
 	/* 148 */ LS_NOP,
 	/* 149 */ LS_NOP,
-	/* 150 */ LS_NOP,
-	/* 151 */ LS_NOP,
+	/* 150 */ LS_Line_SetHealth,
+	/* 151 */ LS_Sector_SetHealth,
 	/* 152 */ LS_Team_Score,
 	/* 153 */ LS_Team_GivePoints,
 	/* 154 */ LS_Teleport_NoStop,

@@ -50,6 +50,7 @@
 
 #include "networkheaders.h"
 #include "mcp_bridge.h" // [rc4l] MCP_NetProf_Recv (no-op when the bridge is off)
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] ApplySectorHealth, ApplyLineHealth
 #include "features/line-specials/computation/automap_compute.h"	// [Doruk-Aksoy] automap styles
 
 // [AK] Including "networkheaders.h" in Windows also includes <wingdi.h> which
@@ -7613,6 +7614,20 @@ void ServerCommands::SetSectorGlow::Execute()
 void ServerCommands::SetSectorFogDensity::Execute()
 {
 	sector->FogDensity = density;
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/destructible: a sector's health from the server, its groups following.
+void ServerCommands::SetSectorHealth::Execute()
+{
+	zx::destructible::ApplySectorHealth( sector, floor, ceiling, part3d );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/destructible: a line's health from the server, its group following.
+void ServerCommands::SetLineHealth::Execute()
+{
+	zx::destructible::ApplyLineHealth( line, health );
 }
 
 //*****************************************************************************
