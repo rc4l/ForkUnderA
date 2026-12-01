@@ -4,7 +4,9 @@
 // [rc4l] Skies other than the level's that a pass's sky surfaces show (a line's, sky2), each drawn into a picture before its view and painted onto its surfaces by screen position.
 
 #include "features/hwrender/diligent/dgsky_internal.h"
+#include <cstdint>  // [rc4l] int64_t, the preparation's clock
 #include <memory>   // [rc4l] unique_ptr, the views' sky look sets
+#include "features/telemetry/telemetry.h"   // [rc4l] ZX_ZONE, the level set-up's time on its skies
 #include <vector>
 
 
@@ -50,6 +52,30 @@ void ReleaseSkyLookPictures()
 void ReleaseSkyLookPipeline()
 {
 	g_lookSurfPSO.Release();
+}
+
+// [rc4l] The pipeline painting sky surfaces from their pictures, made once; false when it cannot be.
+static bool EnsureLookSurfPipeline()
+{
+	if (!g_lookSurfPSO) g_lookSurfPSO = CreateScreenSurfacePSO("fua sky look surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE);
+	return g_lookSurfPSO.RawPtr() != nullptr;
+}
+
+// [rc4l] A set's depth buffer at w by h, made again only when its size changed.
+static bool EnsureLookDepth(SkyLookSet &set, int w, int h)
+{
+	const bool fits = set.depth && (int)set.depth->GetDesc().Width == w && (int)set.depth->GetDesc().Height == h;
+	return fits || CreateDepthTarget(w, h, "fua sky look", set.depth);
+}
+
+// [rc4l] A picture at w by h with its binding, made again only when its size changed.
+static bool EnsureLookPicture(SkyLookPicture &pic, int w, int h)
+{
+	if (pic.color && pic.w == w && pic.h == h) return true;
+	if (!CreateColorTarget(w, h, "fua sky look", pic.color, SceneColorFormat()) ||
+		!CreatePictureBinding(g_lookSurfPSO, "uSky", pic.color, pic.srb)) { pic = SkyLookPicture(); return false; }
+	pic.w = w; pic.h = h;
+	return true;
 }
 
 // [rc4l] Where key stands in a set, or -1 when none of its surfaces carries it.
@@ -100,25 +126,18 @@ static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const 
 		}
 	}
 	if (set.count == 0) return false;
-	if (!g_lookSurfPSO) g_lookSurfPSO = CreateScreenSurfacePSO("fua sky look surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE);
-	if (!g_lookSurfPSO) { set.count = 0; return false; }
+	if (!EnsureLookSurfPipeline()) { set.count = 0; return false; }
 
 	// [rc4l] The pass's matrix and the frame's colormap, which the dome shaders read from the scene block.
 	{
 		Diligent::MapHelper<float> cb(ctx, g_cb, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
 		WriteSceneConstants(&cb[0], nullptr, (float)viewW, (float)viewH, BindlessActive() ? (float)MaterialSlotCount() : 0.f);
 	}
-	const bool depthFits = set.depth && (int)set.depth->GetDesc().Width == w && (int)set.depth->GetDesc().Height == h;
-	if (!depthFits && !CreateDepthTarget(w, h, "fua sky look", set.depth)) { set.count = 0; return false; }
+	if (!EnsureLookDepth(set, w, h)) { set.count = 0; return false; }
 	for (int p = 0; p < set.count; p++)
 	{
 		SkyLookPicture &pic = set.pictures[p];
-		if (!pic.color || pic.w != w || pic.h != h)
-		{
-			if (!CreateColorTarget(w, h, "fua sky look", pic.color, SceneColorFormat()) ||
-				!CreatePictureBinding(g_lookSurfPSO, "uSky", pic.color, pic.srb)) { set.count = p; break; }
-			pic.w = w; pic.h = h;
-		}
+		if (!EnsureLookPicture(pic, w, h)) { set.count = p; break; }
 		auto *prtv = pic.color->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
 		auto *pdsv = set.depth->GetDefaultView(Diligent::TEXTURE_VIEW_DEPTH_STENCIL);
 		ctx->SetRenderTargets(1, &prtv, pdsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
@@ -147,6 +166,7 @@ static void HandOverLookSet(Diligent::IDeviceContext *ctx, const SkyLookSet &set
 
 void RenderSkyLooks(Diligent::IDeviceContext *ctx)
 {
+	ZX_ZONE("draw/sky_looks");   // [rc4l] other skies' pictures for the player's view, and anything they make the first time
 	const int lists[1] = { zx::levelmesh::kSkyCaptureMain };
 	// [rc4l] The player's view paints its most common sky full-screen, as UZDoom's first sky portal, so another sky's surfaces never leave holes onto one it does not show.
 	if (!RenderLookSet(ctx, g_mainLooks, lists, 1, FrameWidth(), FrameHeight(), true, BackgroundSkyKey())) return;
@@ -155,6 +175,30 @@ void RenderSkyLooks(Diligent::IDeviceContext *ctx)
 	if (!bdsv) bdsv = FrameDSV();
 	ctx->SetRenderTargets(1, &brtv, bdsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	HandOverLookSet(ctx, g_mainLooks);
+}
+
+void PrepareSkyLooks()
+{
+	ZX_ZONE("load/sky_looks");   // [rc4l] the level's skies and the player's view's pictures of them, made ahead
+	if (!EnsureSkyPipeline()) return;
+	const int64_t started = zx::telemetry::NowNs();
+	static TArray<int> skies, keys;
+	static TArray<zx::hwrender::SkyLook> looks;
+	skies.Resize(numsectors);
+	for (int i = 0; i < numsectors; i++) skies[i] = sectors[i].sky;
+	keys.Resize(numsectors + 1);
+	keys.Resize(zx::hwrender::ComputeLevelSkyKeys(numsectors > 0 ? &skies[0] : NULL, numsectors, &keys[0], (int)keys.Size()));
+	looks.Clear();
+	for (unsigned i = 0; i < keys.Size(); i++)
+	{
+		looks.Push(LookOfSky(zx::hwrender::ComputeSkyFromQuadKey(keys[i])));
+		PrepareLook(looks.Last());
+	}
+	const int pictures = zx::hwrender::ComputeSkyLookPicturesAhead(&looks[0], (int)looks.Size(), kSkyLookPictures);
+	if (pictures == 0 || !EnsureLookSurfPipeline() || !EnsureLookDepth(g_mainLooks, FrameWidth(), FrameHeight())) return;
+	int made = 0;
+	while (made < pictures && EnsureLookPicture(g_mainLooks.pictures[made], FrameWidth(), FrameHeight())) made++;
+	Printf("vulkan: skies of %u sky keys and %d pictures for them made ahead in %.1f ms\n", looks.Size(), made, (zx::telemetry::NowNs() - started) / 1e6);
 }
 
 void RenderViewSkyLooks(Diligent::IDeviceContext *ctx, bool cameraPass, int stackSlot, bool mirrorPass, int w, int h)

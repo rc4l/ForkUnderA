@@ -137,6 +137,7 @@ static bool AutoSetupForLevel()
 			ZX_ZONE("load/upload");   // [rc4l] the baked level uploaded to the GPU
 			ComputeLevelSetupUploaded(g_setup, SceneUpload(report));
 			if (g_setup.state == kSetupReady) PrecacheQueuedMaterials();
+			if (g_setup.state == kSetupReady) PrepareSkyLooks();
 			if (g_setup.state == kSetupReady) Printf("vulkan: %s\n", report.GetChars());
 			else if (g_setup.state == kSetupGaveUp) Printf("vulkan: setup failed after %d attempts -- %s\n", g_setup.tries, report.GetChars());
 			if (zx::hwrender::ComputeLevelSetupFatal(g_setup, zx::hwrender::BackendOnly()))

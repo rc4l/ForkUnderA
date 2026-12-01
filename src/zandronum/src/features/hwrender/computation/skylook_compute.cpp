@@ -51,6 +51,34 @@ int ComputeSkyLookPicture(SkyLook *looks, int &count, int room, const SkyLook &l
 	return count++;
 }
 
+int ComputeLevelSkyKeys(const int *sectorSkies, int count, int *keys, int room)
+{
+	if (room <= 0) return 0;
+	int n = 0;
+	keys[n++] = 0;
+	for (int i = 0; i < count && n < room; i++)
+	{
+		const int key = ComputeSkyQuadKey(sectorSkies[i]);
+		bool seen = false;
+		for (int k = 0; k < n && !seen; k++) seen = keys[k] == key;
+		if (!seen) keys[n++] = key;
+	}
+	return n;
+}
+
+int ComputeSkyLookPicturesAhead(const SkyLook *looks, int count, int room)
+{
+	int different = 0;
+	for (int i = 0; i < count; i++)
+	{
+		bool earlier = false;
+		for (int j = 0; j < i && !earlier; j++) earlier = ComputeSameSkyLook(looks[i], looks[j]);
+		if (!earlier) different++;
+	}
+	const int pictures = different > 0 ? different - 1 : 0;
+	return pictures < room ? pictures : room;
+}
+
 int ComputeSkyQuadKey(int sectorSky)
 {
 	if (!(sectorSky & kSkyFlatFlag)) return 0;
