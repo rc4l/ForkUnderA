@@ -86,7 +86,9 @@ lump from an engine file (the core pk3 and `skulltag_actors.pk3`, `IsEngineOwned
 from a pk3 loaded after the IWAD; UZDoom takes its first lump's. DEHACKED's translucency clears the flag, and MBF21's
 `TRANSLUCENT` and `SHADOW` bits clear it too, `SHADOW` setting the fuzzy style (uzdoom@a9cba906) and `A_JumpIfFlagsSet`
 reading `TRANSLUCENT` by the alpha. `A_AddFlags` and `A_RemoveFlags` now send a client the style, alpha, render flags,
-flags8 and bounce flags they change, which only their flag words reached before.
+flags8 and bounce flags they change, which only their flag words reached before. The Lost Soul is opaque by default, as
+UZDoom's since uzdoom@a245e4fa, and its translucency slider has left the display options; `transsouls` still sets the
+alpha of whatever keeps `RenderStyle SoulTrans`.
 
 ## Gameplay flags
 
@@ -165,7 +167,8 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
 - Classic transparency: `thingdef/thingdef.cpp` (`LoadActors`), `d_dehacked.cpp` (`PatchThing`, `DEH_ChangeVanillaFlags`,
   `DEH_CheckVanillaFlags`), `thingdef/thingdef_codeptr.cpp` (`MBF21_ChangeFlags`' sends),
   `features/sprites/computation/spritestyle_compute` (`vanillaSolid`), `features/sprites/spritebuild.cpp`,
-  `gl/scene/gl_sprite.cpp` (`Process`), `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors`, the
+  `gl/scene/gl_sprite.cpp` (`Process`), `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
+  Lost Soul's style among them), the
   `ZDOOMTRANS` row in `thingdef/thingdef_data.cpp`, and `mcp_rpc.cpp` with `features/mcp-bridge`'s `WorldActorRow`
   (alpha, style, flags, flags8, bounce flags).
 - Mirror and light flags: `actor.h` (`renderflags2` and `fillcolor` swap places), `features/gamecopy/fields.h` and
@@ -208,8 +211,8 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
 - `node uzdoom/faceparity.mjs`: five sprites in a row, BILLBOARDFACECAMERA, BILLBOARDNOFACECAMERA and plain, read by
   their widths with the setting off, on, and on with the flags ignored, against UZDoom's picture; `fuactl scenarios
   gpusprites --matrix r_billboard_faces_camera=1` holds the tic stream's turn to the CPU's.
-- `node uzdoom/transparity.mjs`: a mod's ZDOOMTRANS actor, a PlasmaBall at rest and a plain translucent one, read by
-  their alpha under each `r_vanillatrans` mode, with a DEHACKED patch for mode 2 and without the mod's flag for mode 3,
+- `node uzdoom/transparity.mjs`: a mod's ZDOOMTRANS actor, a PlasmaBall at rest, a plain translucent one and a Lost
+  Soul's own style, read by their alpha under each `r_vanillatrans` mode, with a DEHACKED patch for mode 2 and without the mod's flag for mode 3,
   against UZDoom's picture.
 - `fuactl scenarios netdehflags`: `A_AddFlags` with SHADOW, TRANSLUCENT, BOUNCES and MAP07BOSS1 on the server, each
   client's and a late joiner's style, alpha, render flags, flags8 and bounce flags against the server's.

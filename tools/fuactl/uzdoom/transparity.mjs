@@ -1,6 +1,6 @@
-// [Doruk-Aksoy] Classic transparency parity with UZDoom: a mod's ZDOOMTRANS actor, a stock PlasmaBall at rest and a plain translucent actor, each drawn with
-// the four-colour picture and read by its opacity over the grey room, under each r_vanillatrans mode and with and without what its auto modes detect
-// (uzdoom@01f88cfb, 89b372cb, 68b6f922, 1b452194, 72791b33).
+// [Doruk-Aksoy] Classic transparency parity with UZDoom: a mod's ZDOOMTRANS actor, a stock PlasmaBall at rest, a plain translucent actor and a Lost Soul, each drawn
+// with the four-colour picture and read by its opacity over the grey room, under each r_vanillatrans mode and with and without what its auto modes detect
+// (uzdoom@01f88cfb, 89b372cb, 68b6f922, 1b452194, 72791b33, a245e4fa).
 // usage: node uzdoom/transparity.mjs [--port 7873] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan] [--ours-cvar k=v,...] [--no-flags]   (FUACTL_ENGINE picks our binary; --no-flags for a build without ZDOOMTRANS)
 import fs from "node:fs";
 import os from "node:os";
@@ -10,12 +10,12 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG, decodePNG, px } from "../src/pngcore.mjs";
 import { quadPicture, spriteSpans, colourOf } from "./flipparity.mjs";
 
-// [Doruk-Aksoy] Left to right: the mod's flagged actor, the engine's own additive PlasmaBall, and a control without the flag.
-// [Doruk-Aksoy] Not a LostSoul, which UZDoom made opaque by default (uzdoom@a245e4fa) while ours keeps Zandronum's translucent one.
+// [Doruk-Aksoy] Left to right: the mod's flagged actor, the engine's own additive PlasmaBall, a control without the flag, and the style a Lost Soul inherits (opaque since uzdoom@a245e4fa).
 export const ACTORS = [
   { name: "ZxTransMod", x: 400 },
   { name: "PlasmaBall", x: 576 },
   { name: "ZxTransPlain", x: 752 },
+  { name: "ZxStillSoul", x: 928 },
 ];
 
 // [Doruk-Aksoy] Each run's r_vanillatrans and the pk3 it loads: `deh` patches the Lost Soul without translucency, `modFlag: false` leaves the mod's actor unflagged.
@@ -38,11 +38,14 @@ export function buildTransPk3({ modFlag = true, deh = false } = {}) {
   // [Doruk-Aksoy] Spawns a PlasmaBall at rest on its second state, since a map thing's first state runs no action.
   const spawner = ["actor ZxPlasmaSpot 20322", "{", "\t+NOGRAVITY", "\t+NOINTERACTION", "\tStates", "\t{", "\tSpawn:", "\t\tTNT1 A 1",
     '\t\tTNT1 A -1 A_SpawnItemEx("PlasmaBall", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)', "\t\tStop", "\t}", "}"].join("\n");
-  const decorate = [actor("ZxTransMod", 20320, modFlag), actor("ZxTransPlain", 20321, false), spawner].join("\n") + "\n";
+  // [Doruk-Aksoy] A Lost Soul held still and unflagged, so the auto modes see no mod actor in it.
+  const soul = ["actor ZxStillSoul : LostSoul 20323", "{", "\t-COUNTKILL", "\t-ISMONSTER", "\t-SOLID", "\t-ZDOOMTRANS", "\t+NOINTERACTION", "\tStates", "\t{", "\tSpawn:",
+    "\t\tZXQD A -1", "\t\tStop", "\t}", "}"].join("\n");
+  const decorate = [actor("ZxTransMod", 20320, modFlag), actor("ZxTransPlain", 20321, false), spawner, soul].join("\n") + "\n";
   const m = new UdmfMap();
   m.room(0, 0, 1152, 1024, { heightfloor: 0, heightceiling: 256, texturefloor: "ZXGRAY", textureceiling: "ZXGRAY", lightlevel: 255 },
     () => ({ side: { texturemiddle: "ZXGRAY" } }));
-  const types = { ZxTransMod: 20320, PlasmaBall: 20322, ZxTransPlain: 20321 };
+  const types = { ZxTransMod: 20320, PlasmaBall: 20322, ZxTransPlain: 20321, ZxStillSoul: 20323 };
   ACTORS.forEach((a) => m.thing({ x: a.x, y: 640, angle: 270, type: types[a.name], height: 80 }));
   m.thing({ x: 576, y: 128, angle: 90, type: 1 });
   return pk3([

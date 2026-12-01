@@ -4,8 +4,8 @@ import { ACTORS, RUNS, buildTransPk3, readAlphas, judgeAlphas, modeConfig } from
 import { decodePNGBytes, encodePNG } from "../src/pngcore.mjs";
 
 test("judgeAlphas names each sprite whose alpha is more than the tolerance from UZDoom's", () => {
-  assert.deepEqual(judgeAlphas([0.5, 1, 0.5], [0.52, 0.97, 0.45]), []);
-  assert.deepEqual(judgeAlphas([0.5, 1, 0.5], [0.5, 0.5, 0.5]), [`${ACTORS[1].name} 0.50, UZDoom 1.00`]);
+  assert.deepEqual(judgeAlphas([0.5, 1, 0.5, 1], [0.52, 0.97, 0.45, 1]), []);
+  assert.deepEqual(judgeAlphas([0.5, 1, 0.5, 1], [0.5, 0.5, 0.5, 0.75]), [`${ACTORS[1].name} 0.50, UZDoom 1.00`, `${ACTORS[3].name} 0.75, UZDoom 1.00`]);
 });
 
 test("readAlphas reads each sprite's red quarter against the room beside it, and refuses a picture with the wrong count", () => {
@@ -15,16 +15,16 @@ test("readAlphas reads each sprite's red quarter against the room beside it, and
     for (let y = 30; y < 60; y++) for (let x = x0; x < x1; x++)
       rgb.set(y < 45 ? [Math.round(128 + a * 127), Math.round(128 * (1 - a)), Math.round(128 * (1 - a))] : [Math.round(128 * (1 - a)), Math.round(128 * (1 - a)), Math.round(128 + a * 127)], (y * w + x) * 3);
   };
-  paint(20, 40, 0.5); paint(80, 100, 1); paint(140, 160, 0.5);
+  paint(20, 40, 0.5); paint(70, 90, 1); paint(120, 140, 0.5); paint(165, 180, 0.75);
   const r = readAlphas(decodePNGBytes(encodePNG(w, h, rgb)));
-  assert.deepEqual(r.alphas.map((a) => Math.round(a * 100) / 100), [0.5, 1, 0.5]);
-  paint(180, 195, 1);
-  assert.match(readAlphas(decodePNGBytes(encodePNG(w, h, rgb))).fault, /^4 sprites, not 3/);
+  assert.deepEqual(r.alphas.map((a) => Math.round(a * 100) / 100), [0.5, 1, 0.5, 0.75]);
+  paint(188, 196, 1);
+  assert.match(readAlphas(decodePNGBytes(encodePNG(w, h, rgb))).fault, /^5 sprites, not 4/);
 });
 
 test("the pk3 flags the mod's actor unless told not to, patches the Lost Soul when asked, and the runs cover every mode", () => {
   const text = buildTransPk3().toString("latin1");
-  for (const s of ["maps/MAP01.wad", "sprites/PLSSA0.png", "A_SpawnItemEx(\"PlasmaBall\"", "+ZDOOMTRANS", "actor ZxTransPlain"]) assert.ok(text.includes(s), s);
+  for (const s of ["maps/MAP01.wad", "sprites/PLSSA0.png", "A_SpawnItemEx(\"PlasmaBall\"", "+ZDOOMTRANS", "actor ZxTransPlain", "actor ZxStillSoul : LostSoul"]) assert.ok(text.includes(s), s);
   assert.ok(!text.includes("dehacked.txt"));
   assert.ok(!buildTransPk3({ modFlag: false }).toString("latin1").includes("+ZDOOMTRANS"));
   assert.ok(buildTransPk3({ deh: true }).toString("latin1").includes("dehacked.txt"));
