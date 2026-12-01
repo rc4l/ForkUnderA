@@ -91,6 +91,7 @@
 #include "computation/playerskin_compute.h"
 #include "computation/startitem_compute.h"   // [rc4l] whether a start item morphed its player
 #include "computation/rejumpdelay_compute.h"   // [rc4l] ComputeTakeoffJumpTics
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the hazard's interval
 
 static FRandom pr_skullpop ("SkullPop");
 
@@ -344,6 +345,8 @@ player_t::player_t()
   damagecount(0),
   bonuscount(0),
   hazardcount(0),
+  hazardtype(NAME_Slime),
+  hazardinterval(32),
   poisoncount(0),
   poisoner(0),
   attacker(0),
@@ -467,6 +470,8 @@ player_t &player_t::operator=(const player_t &p)
 	damagecount = p.damagecount;
 	bonuscount = p.bonuscount;
 	hazardcount = p.hazardcount;
+	hazardtype = p.hazardtype;
+	hazardinterval = p.hazardinterval;
 	poisoncount = p.poisoncount;
 	poisontype = p.poisontype;
 	poisonpaintype = p.poisonpaintype;
@@ -4294,7 +4299,7 @@ void P_PlayerThink (player_t *player)
 	if ( CLIENT_PREDICT_IsPredicting( ) == false )
 	{
 		P_PlayerOnSpecial3DFloor (player);
-		if (player->mo->Sector->special || player->mo->Sector->damage)
+		if (player->mo->Sector->special || player->mo->Sector->damage.amount)
 		{
 			P_PlayerInSpecialSector (player);
 		}
@@ -4354,8 +4359,9 @@ void P_PlayerThink (player_t *player)
 			// [BB] The clients only tick down, the server handles the damage.
 			if ( NETWORK_InClientMode() == false )
 			{
-				if (!(level.time & 31) && player->hazardcount > 16*TICRATE)
-					P_DamageMobj (player->mo, NULL, NULL, 5, NAME_Slime);
+				// [Doruk-Aksoy] features/sector-damage: the hazard's own type and interval, Strife's slime every 32 tics unless a sector gave others.
+				if (zx::sectordamage::ComputeDamageTic(level.time, player->hazardinterval) && player->hazardcount > 16*TICRATE)
+					P_DamageMobj (player->mo, NULL, NULL, 5, player->hazardtype);
 			}
 		}
 
@@ -4701,6 +4707,14 @@ void player_t::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] features/acs-parity: a script's sound class, from 4545 on.
 	if (SaveVersion >= 4545)
 		arc << SoundClass;
+	// [Doruk-Aksoy] features/sector-damage: the hazard's type and interval, from 4550 on; older ones were Strife's slime every 32 tics.
+	if (SaveVersion >= 4550)
+		arc << hazardtype << hazardinterval;
+	else if (arc.IsLoading())
+	{
+		hazardtype = NAME_Slime;
+		hazardinterval = 32;
+	}
 	arc << WeaponState;
 	arc << LogText
 		<< ConversationNPC

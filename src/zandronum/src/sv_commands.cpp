@@ -3685,6 +3685,24 @@ void SERVERCOMMANDS_SetSectorTerrain( ULONG ulSector, ULONG ulPlayerExtra, Serve
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/sector-damage: a sector's own damage fields, which a client's damage tint reads.
+void SERVERCOMMANDS_SetSectorDamage( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	const sectordamage_t &d = sectors[ulSector].damage;
+	ServerCommands::SetSectorDamage command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetAmount( d.amount );
+	command.SetType( d.type );
+	command.SetInterval( d.interval );
+	command.SetLeak( d.leak );
+	command.SetFlags( (int)d.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
 //
 void SERVERCOMMANDS_SetSectorReflection( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

@@ -104,7 +104,7 @@ BYTE NamedACSToNormalACS[7] =
 	ACS_ExecuteAlways,
 };
 
-// [Doruk-Aksoy] features/acs-parity holds the table, so SetSectorDamage turns a damage type back into its number by the same one.
+// [Doruk-Aksoy] features/acs-parity holds the table of the old means-of-death numbers Sector_SetDamage and Damage_Thing name types by.
 FName MODtoDamageType (int mod)
 {
 	const char *name = zx::acsparity::ComputeModDamageType (mod);
@@ -2492,21 +2492,14 @@ FUNC(LS_PointPush_SetForce)
 	return false;
 }
 
+// [Doruk-Aksoy] features/sector-damage: UZDoom's five arguments, an interval of 0 or less taking the old buckets by amount.
 FUNC(LS_Sector_SetDamage)
-// Sector_SetDamage (tag, amount, mod)
+// Sector_SetDamage (tag, amount, mod, interval, leaky)
 {
-	// The sector still stores the mod in its old format because
-	// adding an FName to the sector_t structure might cause
-	// problems by adding an unwanted constructor.
-	// Since it doesn't really matter whether the type is translated
-	// here or in P_PlayerInSpecialSector I think it's the best solution.
 	FSectorTagIterator itr(arg0);
 	int secnum;
 	while ((secnum = itr.Next()) >= 0)
-	{
-		sectors[secnum].damage = arg1;
-		sectors[secnum].mod = arg2;
-	}
+		P_SetSectorDamage (&sectors[secnum], arg1, MODtoDamageType (arg2), arg3, arg4);
 	return true;
 }
 

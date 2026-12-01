@@ -97,6 +97,8 @@
 #include "network_enums.h"
 #include "st_hud.h"
 #include "features/net-replication/mapstate.h"
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the sector damage model
+#include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
@@ -482,239 +484,174 @@ bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
 // Called every tic frame
 //	that the player origin is in a special sector
 //
-void P_PlayerInSpecialSector (player_t *player, sector_t * sector)
+// [Doruk-Aksoy] features/sector-damage: a sector's own damage set as Sector_SetDamage gives it, an interval of 0 or less taking the old buckets by amount.
+void P_SetSectorDamage (sector_t *sec, int amount, FName type, int interval, int leak)
 {
-	// [BB] Some restructuring compared to the ZDoom code to handle the client case.
-	bool bSectorWasNull = false;
-	if (sector == NULL)
+	if (interval <= 0)
 	{
-		sector = player->mo->Sector;
-		bSectorWasNull = true;
+		const zx::sectordamage::Buckets buckets = zx::sectordamage::ComputeLegacyBuckets (amount);
+		interval = buckets.interval;
+		leak = buckets.leak;
 	}
-	int special = sector->special & ~SECRET_MASK;
+	sec->damage.amount = amount;
+	sec->damage.type = type;
+	sec->damage.interval = (short)interval;
+	sec->damage.leak = (short)leak;
+	zx::netreplication::TouchSector (int(sec - sectors));
+}
 
+bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b)
+{
+	return a.amount == b.amount && a.type == b.type && a.interval == b.interval && a.leak == b.leak && a.flags == b.flags;
+}
+
+// [Doruk-Aksoy] features/sector-damage's table names the specials by number; these keep it in step with p_lnspec.h.
+static_assert(zx::sectordamage::kStrobeHurt == dLight_Strobe_Hurt && zx::sectordamage::kHellslime == dDamage_Hellslime
+	&& zx::sectordamage::kNukage == dDamage_Nukage && zx::sectordamage::kEnd == dDamage_End && zx::sectordamage::kSuperHellslime == dDamage_SuperHellslime
+	&& zx::sectordamage::kLavaWimpy == dDamage_LavaWimpy && zx::sectordamage::kLavaHefty == dDamage_LavaHefty
+	&& zx::sectordamage::kEastLavaDamage == dScroll_EastLavaDamage && zx::sectordamage::kSludge == hDamage_Sludge
+	&& zx::sectordamage::kStrifeStrobeHurt == sLight_Strobe_Hurt && zx::sectordamage::kStrifeHellslime == sDamage_Hellslime
+	&& zx::sectordamage::kInstantDeath == Damage_InstantDeath && zx::sectordamage::kStrifeSuperHellslime == sDamage_SuperHellslime
+	&& zx::sectordamage::kHeal == Sector_Heal && zx::sectordamage::kFirstNamed == dLight_Flicker, "the sector damage table's specials");
+static_assert(zx::sectordamage::kDamageMask == DAMAGE_MASK && zx::sectordamage::kSecretMask == SECRET_MASK && zx::sectordamage::kDeathMask == DEATH_MASK
+	&& zx::sectordamage::kTelefragDamage == TELEFRAG_DAMAGE, "the sector damage table's masks");
+
+namespace
+{
+	// [Doruk-Aksoy] The damage types the specials name, by features/sector-damage's numbers.
+	FName SpecialDamageType (int type)
+	{
+		switch (type)
+		{
+		case zx::sectordamage::kTypeFire:			return NAME_Fire;
+		case zx::sectordamage::kTypeSlime:			return NAME_Slime;
+		case zx::sectordamage::kTypeInstantDeath:	return NAME_InstantDeath;
+		default:									return NAME_None;
+		}
+	}
+
+	// [Doruk-Aksoy] How a radiation suit guards the victim, UZDoom's Mode Full stopping even what leaks.
+	int SuitProtection (AActor *victim)
+	{
+		int protection = zx::sectordamage::kUnprotected;
+		for (AInventory *item = victim->Inventory; item != NULL; item = item->Inventory)
+		{
+			if (!item->IsKindOf (RUNTIME_CLASS(APowerIronFeet)))
+				continue;
+			if (static_cast<APowerup *>(item)->Mode == NAME_Full)
+				return zx::sectordamage::kFullSuit;
+			protection = zx::sectordamage::kNormalSuit;
+		}
+		return protection;
+	}
+
+	// [Doruk-Aksoy] MBF21's death exit: everyone in the game killed, then the exit if the rules allow it (CheckIfExitIsGood kills the activator otherwise).
+	void DeathExit (player_t *player, bool secret)
+	{
+		const bool bExitIsGood = CheckIfExitIsGood (player->mo, NULL);
+		for (int i = 0; i < MAXPLAYERS; ++i)
+		{
+			if (playeringame[i] && players[i].mo != NULL && players[i].bSpectating == false)
+				P_DamageMobj (players[i].mo, NULL, NULL, TELEFRAG_DAMAGE, NAME_InstantDeath);
+		}
+		if (bExitIsGood)
+		{
+			if (secret)
+				G_SecretExitLevel (0);
+			else
+				G_ExitLevel (0, false);
+		}
+	}
+
+	// [Doruk-Aksoy] One layer of a sector's damage on a victim, UZDoom's P_ActorInSpecialSector with our special's numbers.
+	void ApplySectorDamage (AActor *victim, const zx::sectordamage::SectorDamage &d, FName type, int protection)
+	{
+		using namespace zx::sectordamage;
+		player_t *player = victim->player;
+		if (d.flags & (kExitNormal | kExitSecret))
+		{
+			if (player != NULL)
+				DeathExit (player, (d.flags & kExitSecret) != 0);
+			return;
+		}
+		if (d.amount > 0)
+		{
+			if (player != NULL && (d.flags & kEndGodMode))
+				player->cheats &= ~CF_GODMODE;
+			const int roll = ComputeLeakRolls (protection, d.leak) ? pr_playerinspecialsector () : 0;
+			if (ComputeDamagePasses (protection, d.leak, roll))
+			{
+				if (d.flags & kHazard)
+				{
+					if (player != NULL)
+					{
+						player->hazardcount += d.amount;
+						player->hazardtype = type;
+						player->hazardinterval = d.interval;
+						// [Dusk] Update the hazard count
+						if ( zx::net::IsServer( ))
+							SERVERCOMMANDS_SetPlayerHazardCount ( static_cast<ULONG>(player - players) );
+					}
+				}
+				else if (ComputeDamageTic (level.time, d.interval))
+				{
+					P_DamageMobj (victim, NULL, NULL, d.amount, type);
+					if (d.flags & kTerrainFx)
+						P_HitFloor (victim);
+				}
+			}
+			// [BB] Checked every tic, CheckIfExitIsGood killing the player where exiting is forbidden (E1M8's floor).
+			if (player != NULL && (d.flags & kEndLevel) && player->health <= 10 && CheckIfExitIsGood (victim, NULL))
+				G_ExitLevel (0, false);
+		}
+		else if (d.amount < 0 && ComputeDamageTic (level.time, d.interval))
+		{
+			P_GiveBody (victim, -d.amount, (d.flags & kHealUncapped) ? 0 : 100);
+		}
+	}
+} // namespace
+
+// [Doruk-Aksoy] features/sector-damage: what a sector does to an actor standing in it, its special's damage and then its own, as
+// P_PlayerInSpecialSector always applied them; `sector` NULL is the actor's own, whose floor it must stand on unless the sector harms in air.
+void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
+{
 	// [BC] Sector specials are server-side.
 	if ( NETWORK_InClientMode() )
-	{
 		return;
-	}
 
-	// [BB] Replaced check.
-	if ( bSectorWasNull )
+	if (sector == NULL)
 	{
+		sector = victim->Sector;
 		// Falling, not all the way down yet?
-		if (player->mo->z != sector->floorplane.ZatPoint (player->mo->x, player->mo->y)
-			&& !player->mo->waterlevel)
+		if (!(sector->damage.flags & zx::sectordamage::kHarmInAir)
+			&& victim->z != sector->floorplane.ZatPoint (victim->x, victim->y) && !victim->waterlevel)
 		{
 			return;
 		}
 	}
 
-	// Has hit ground.
-	AInventory *ironfeet;
-
-	// Allow subclasses. Better would be to implement it as armor and let that reduce
-	// the damage as part of the normal damage procedure. Unfortunately, I don't have
-	// different damage types yet, so that's not happening for now.
-	for (ironfeet = player->mo->Inventory; ironfeet != NULL; ironfeet = ironfeet->Inventory)
+	const int protection = SuitProtection (victim);
+	if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))
 	{
-		if (ironfeet->IsKindOf (RUNTIME_CLASS(APowerIronFeet)))
-			break;
+		const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special);
+		ApplySectorDamage (victim, special, SpecialDamageType (special.type), protection);
+	}
+	if (sector->damage.amount != 0)
+	{
+		const zx::sectordamage::SectorDamage own = { sector->damage.amount, sector->damage.interval, sector->damage.leak, 0, sector->damage.flags };
+		ApplySectorDamage (victim, own, sector->damage.type, protection);
 	}
 
-	// [RH] Normal DOOM special or BOOM specialized?
-	if (special >= dLight_Flicker && special <= 255)
-	{
-		switch (special)
-		{
-		case Sector_Heal:
-			// CoD's healing sector
-			if (!(level.time & 0x1f))
-				P_GiveBody (player->mo, 1);
-			break;
-
-		case Damage_InstantDeath:
-			// Strife's instant death sector
-			P_DamageMobj (player->mo, NULL, NULL, 999, NAME_InstantDeath);
-			break;
-
-		case dDamage_Hellslime:
-			// HELLSLIME DAMAGE
-			if (ironfeet == NULL && !(level.time&0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, 10, NAME_Slime);
-			break;
-
-		case dDamage_Nukage:
-			// NUKAGE DAMAGE
-		case sLight_Strobe_Hurt:
-			if (ironfeet == NULL && !(level.time&0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, 5, NAME_Slime);
-			break;
-
-		case hDamage_Sludge:
-			if (ironfeet == NULL && !(level.time&0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, 4, NAME_Slime);
-			break;
-
-		case dDamage_SuperHellslime:
-			// SUPER HELLSLIME DAMAGE
-		case dLight_Strobe_Hurt:
-			// STROBE HURT
-			if (ironfeet == NULL || pr_playerinspecialsector() < 5)
-			{
-				if (!(level.time&0x1f))
-					P_DamageMobj (player->mo, NULL, NULL, 20, NAME_Slime);
-			}
-			break;
-
-		case sDamage_Hellslime:
-			// [Dusk] Don't touch the hazard count as the client
-			if (ironfeet == NULL && ( NETWORK_InClientMode() == false ))
-			{
-				player->hazardcount += 2;
-
-				// [Dusk] Update the hazard count
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					SERVERCOMMANDS_SetPlayerHazardCount ( static_cast<ULONG>(player - players) );
-			}
-			break;
-
-		case sDamage_SuperHellslime:
-			// [Dusk] Don't touch the hazard count as the client
-			if (ironfeet == NULL && ( NETWORK_InClientMode() == false ))
-			{
-				player->hazardcount += 4;
-
-				// [Dusk] Update the hazard count
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					SERVERCOMMANDS_SetPlayerHazardCount ( static_cast<ULONG>(player - players) );
-			}
-			break;
-
-		case dDamage_End:
-			// EXIT SUPER DAMAGE! (for E1M8 finale)
-			player->cheats &= ~CF_GODMODE;
-
-			if (!(level.time & 0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, 20, NAME_None);
-
-			// [BB] Also do a CheckIfExitIsGood good check to properly handle DF_NO_EXIT.
-			// This check kills the player in case exiting is forbidden.
-			if (player->health <= 10 && CheckIfExitIsGood ( player->mo, NULL ) )
-				G_ExitLevel(0, false);
-			break;
-
-		case dDamage_LavaWimpy:
-		case dScroll_EastLavaDamage:
-			if (!(level.time & 15))
-			{
-				P_DamageMobj(player->mo, NULL, NULL, 5, NAME_Fire);
-				P_HitFloor(player->mo);
-			}
-			break;
-
-		case dDamage_LavaHefty:
-			if(!(level.time & 15))
-			{
-				P_DamageMobj(player->mo, NULL, NULL, 8, NAME_Fire);
-				P_HitFloor(player->mo);
-			}
-			break;
-
-		default:
-			// [RH] Ignore unknown specials
-			break;
-		}
-	}
-	else if (special & DEATH_MASK)
-	{
-		// [rc4l] MBF21: the death bit reinterprets the damage bits as instant-death effects.
-		switch (special & DAMAGE_MASK)
-		{
-		case 0x000: // kills the player unless they have a radiation suit or are invulnerable
-			if (ironfeet == NULL)
-				P_DamageMobj (player->mo, NULL, NULL, TELEFRAG_DAMAGE - 1, NAME_InstantDeath);
-			break;
-		case 0x100: // kills the player
-			P_DamageMobj (player->mo, NULL, NULL, TELEFRAG_DAMAGE, NAME_InstantDeath);
-			break;
-		case 0x200: // kills all players and exits the map (normal exit)
-		case 0x300: // kills all players and exits the map (secret exit)
-			{
-				// Check DF_NO_EXIT etc. before killing everyone; if exiting isn't allowed,
-				// CheckIfExitIsGood already kills the activating player.
-				const bool bExitIsGood = CheckIfExitIsGood (player->mo, NULL);
-
-				for (int i = 0; i < MAXPLAYERS; ++i)
-				{
-					if (playeringame[i] && players[i].mo != NULL && players[i].bSpectating == false)
-						P_DamageMobj (players[i].mo, NULL, NULL, TELEFRAG_DAMAGE, NAME_InstantDeath);
-				}
-
-				if (bExitIsGood)
-				{
-					if ((special & DAMAGE_MASK) == 0x200)
-						G_ExitLevel (0, false);
-					else
-						G_SecretExitLevel (0);
-				}
-			}
-			break;
-		}
-	}
-	else
-	{
-		//jff 3/14/98 handle extended sector types for secrets and damage
-		switch (special & DAMAGE_MASK)
-		{
-		case 0x000: // no damage
-			break;
-		case 0x100: // 2/5 damage per 31 ticks
-			if (ironfeet == NULL && !(level.time&0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, 5, NAME_Fire);
-			break;
-		case 0x200: // 5/10 damage per 31 ticks
-			if (ironfeet == NULL && !(level.time&0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, 10, NAME_Slime);
-			break;
-		case 0x300: // 10/20 damage per 31 ticks
-			if (ironfeet == NULL
-				|| pr_playerinspecialsector() < 5)	// take damage even with suit
-			{
-				if (!(level.time&0x1f))
-					P_DamageMobj (player->mo, NULL, NULL, 20, NAME_Slime);
-			}
-			break;
-		}
-	}
-
-	// [RH] Apply any customizable damage
-	if (sector->damage)
-	{
-		if (sector->damage < 20)
-		{
-			if (ironfeet == NULL && !(level.time&0x1f))
-				P_DamageMobj (player->mo, NULL, NULL, sector->damage, MODtoDamageType (sector->mod));
-		}
-		else if (sector->damage < 50)
-		{
-			if ((ironfeet == NULL || (pr_playerinspecialsector()<5))
-				 && !(level.time&0x1f))
-			{
-				P_DamageMobj (player->mo, NULL, NULL, sector->damage, MODtoDamageType (sector->mod));
-			}
-		}
-		else
-		{
-			P_DamageMobj (player->mo, NULL, NULL, sector->damage, MODtoDamageType (sector->mod));
-		}
-	}
-
-	if (sector->special & SECRET_MASK)
+	if (victim->player != NULL && (sector->special & SECRET_MASK))
 	{
 		sector->special &= ~SECRET_MASK;
-		P_GiveSecret(player->mo, true, true, false, int(sector - sectors));
+		P_GiveSecret(victim, true, true, false, int(sector - sectors));
 	}
+}
+
+void P_PlayerInSpecialSector (player_t *player, sector_t * sector)
+{
+	P_ActorInSpecialSector (player->mo, sector);
 }
 
 //============================================================================
@@ -1739,20 +1676,12 @@ void P_SpawnSpecials (void)
 
 			case Init_Damage:
 
-				// [BC] Damage is server-side.
-				if ( NETWORK_InClientMode() )
-				{
-					break;
-				}
-
+				// [Doruk-Aksoy] features/sector-damage: clients set it too, as the map they load, so the damage family's baseline is theirs; damage itself stays server-side.
 				{
 					int damage = (int)(P_AproxDistance (lines[i].dx, lines[i].dy) >> FRACBITS);
 					FSectorTagIterator itr(lines[i].args[0]);
 					while ((s = itr.Next()) >= 0)
-					{
-						sectors[s].damage = damage;
-						sectors[s].mod = 0;//MOD_UNKNOWN;
-					}
+						P_SetSectorDamage (&sectors[s], damage, NAME_None, 0, 0);
 				}
 				break;
 
@@ -1815,7 +1744,6 @@ void P_SpawnSpecials (void)
 		sectors[i].SavedTerrainnum[sector_t::ceiling] = sectors[i].terrainnum[sector_t::ceiling];
 		sectors[i].SavedSpecial = sectors[i].special;
 		sectors[i].SavedDamage = sectors[i].damage;
-		sectors[i].SavedMOD = sectors[i].mod;
 		sectors[i].SavedCeilingReflect = sectors[i].reflect[sector_t::ceiling];
 		sectors[i].SavedFloorReflect = sectors[i].reflect[sector_t::floor];
 	}

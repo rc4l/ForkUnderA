@@ -20,6 +20,8 @@ unsigned ComputeSectorChanges(const SectorLook &was, const SectorLook &now)
 	if (was.angleFloor != now.angleFloor || was.angleCeiling != now.angleCeiling) bits |= kSectorRotation;
 	if (was.special != now.special) bits |= kSectorSpecial;
 	if (was.terrainFloor != now.terrainFloor || was.terrainCeiling != now.terrainCeiling) bits |= kSectorTerrain;
+	if (was.damageAmount != now.damageAmount || was.damageType != now.damageType || was.damageInterval != now.damageInterval
+		|| was.damageLeak != now.damageLeak || was.damageFlags != now.damageFlags) bits |= kSectorDamage;
 	return bits;
 }
 
@@ -40,6 +42,11 @@ SectorLook ComputeTakeFamilies(const SectorLook &sent, const SectorLook &now, un
 	if (families & kSectorRotation) { out.angleFloor = now.angleFloor; out.angleCeiling = now.angleCeiling; }
 	if (families & kSectorSpecial) out.special = now.special;
 	if (families & kSectorTerrain) { out.terrainFloor = now.terrainFloor; out.terrainCeiling = now.terrainCeiling; }
+	if (families & kSectorDamage)
+	{
+		out.damageAmount = now.damageAmount; out.damageType = now.damageType; out.damageInterval = now.damageInterval;
+		out.damageLeak = now.damageLeak; out.damageFlags = now.damageFlags;
+	}
 	return out;
 }
 

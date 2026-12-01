@@ -31,6 +31,7 @@
 // [BB] network.h has to be included before stats.h under Linux.
 // The reason should be investigated.
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
@@ -5015,6 +5016,10 @@ void AActor::Tick ()
 			// could be added to with ADDITIVEPOISONDAMAGE.
 			if (!PoisonDurationReceived) SetExt(&ZxActorExt::PoisonDamageReceived, 0);
 		}
+
+		// [Doruk-Aksoy] features/sector-damage: UZDoom's hurtmonsters sectors hurt shootable monsters as they hurt players (who go through P_PlayerThink).
+		if (player == NULL && (flags & MF_SHOOTABLE) && Sector != NULL && (Sector->damage.flags & zx::sectordamage::kHurtMonsters))
+			P_ActorInSpecialSector (this);
 	}
 	// [BC] Don't tick states while predicting.
 	if ( CLIENT_PREDICT_IsPredicting( ))

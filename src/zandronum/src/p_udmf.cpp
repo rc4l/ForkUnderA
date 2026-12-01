@@ -52,6 +52,7 @@
 #include "g_game.h"
 #include "p_terrain.h"
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
 
 //===========================================================================
 //
@@ -1519,6 +1520,41 @@ public:
 
 				case NAME_Nofallingdamage:
 					Flag(sec->Flags, SECF_NOFALLINGDAMAGE, key);
+					continue;
+
+				// [Doruk-Aksoy] features/sector-damage: UZDoom's damage keys, which take over from the sector's special (kOverridesSpecial).
+				case NAME_Damageamount:
+					sec->damage.amount = CheckInt(key);
+					if (sec->damage.amount != 0)
+						sec->damage.flags |= zx::sectordamage::kOverridesSpecial;
+					continue;
+
+				case NAME_Damagetype:
+					sec->damage.type = CheckString(key);
+					continue;
+
+				case NAME_Damageinterval:
+					sec->damage.interval = (short)MAX(1, CheckInt(key));
+					continue;
+
+				case NAME_Leakiness:
+					sec->damage.leak = (short)clamp(CheckInt(key), 0, 256);
+					continue;
+
+				case NAME_Damageterraineffect:
+					Flag(sec->damage.flags, zx::sectordamage::kTerrainFx, key);
+					continue;
+
+				case NAME_Damagehazard:
+					Flag(sec->damage.flags, zx::sectordamage::kHazard, key);
+					continue;
+
+				case NAME_Hurtmonsters:
+					Flag(sec->damage.flags, zx::sectordamage::kHurtMonsters, key);
+					continue;
+
+				case NAME_Harminair:
+					Flag(sec->damage.flags, zx::sectordamage::kHarmInAir, key);
 					continue;
 
 				case NAME_Dropactors:
