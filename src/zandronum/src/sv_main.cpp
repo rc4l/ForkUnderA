@@ -81,6 +81,7 @@
 #include "p_local.h"
 #include "sv_main.h"
 #include "features/identity/computation/connectchallenge_compute.h"
+#include "features/federated-server-registry/computation/launcherquery_compute.h"   // [Kaori-Chani] ComputeLauncherQuery
 #include "features/tic-pacing/pacing.h"   // [Kaori-Chani] fua_tictime_report
 #include "features/identity/zx_identity.h"
 #include "features/identity/zx_identitynet.h"
@@ -1891,13 +1892,37 @@ void SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream )
 
 //*****************************************************************************
 //
+// [Kaori-Chani] A launcher query after its first byte, from a stranger or a connected client's own
+// browser, answered under one flood limit.
+static void server_AnswerLauncherQuery( BYTESTREAM_s *pByteStream )
+{
+	static_assert( zx::kLauncherQueryExtendedInfo == SQF_EXTENDED_INFO,
+		"launcherquery_compute.h mirrors SQF_EXTENDED_INFO" );
+
+	// If either this IP is in our flood protection queue, or the queue is full (DOS), ignore the
+	// request.
+	if ( g_floodProtectionIPQueue.isFull( )
+		|| g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
+		return;
+
+	const ptrdiff_t left = pByteStream->pbStreamEnd - pByteStream->pbStream;
+	const zx::LauncherQuery query = zx::ComputeLauncherQuery( pByteStream->pbStream,
+		left > 0 ? static_cast<size_t>( left ) : 0 );
+	pByteStream->pbStream += query.consumed;
+
+	// Received launcher query!
+	if ( sv_showlauncherqueries )
+		Printf( "Launcher challenge from: %s\n", NETWORK_GetFromAddress().ToString() );
+
+	SERVER_SERVERREGISTRY_SendServerInfo( NETWORK_GetFromAddress( ), query.flags, query.time,
+		query.flags2, false, query.segmented );
+}
+
+//*****************************************************************************
+//
 void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 {
-	ULONG	ulFlags;
-	ULONG	ulTime;
 	LONG	lCommand;
-	ULONG   ulFlags2 = 0; // [SB] extended flags
-	bool	bSendSegmentedResponse = false; // [SB]
 
 	// If either this IP is in our flood protection queue, or the queue is full (DOS), ignore the request.
 	if ( g_floodProtectionIPQueue.isFull( ) || g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
@@ -1943,32 +1968,7 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 		// Launcher is querying this server.
 		case LAUNCHER_SERVER_CHALLENGE:
 
-			// Read in three more bytes, because it was a long that was sent to us.
-			pByteStream->ReadByte();
-			pByteStream->ReadByte();
-			pByteStream->ReadByte();
-
-			// Read in what the query wants to know.
-			ulFlags = pByteStream->ReadLong();
-
-			// Read in the time the launcher sent us.
-			ulTime = pByteStream->ReadLong();
-
-			// [SB] read extended flags
-			if ( ulFlags & SQF_EXTENDED_INFO )
-				ulFlags2 = pByteStream->ReadLong();
-
-			// [SB] Handle a special '2' byte as a request for a segmented response.
-			if ( pByteStream->pbStream + 1 <= pByteStream->pbStreamEnd )
-			{
-				bSendSegmentedResponse = pByteStream->ReadByte() == 2;
-			}
-
-			// Received launcher query!
-			if ( sv_showlauncherqueries )
-				Printf( "Launcher challenge from: %s\n", NETWORK_GetFromAddress().ToString() );
-
-			SERVER_SERVERREGISTRY_SendServerInfo( NETWORK_GetFromAddress( ), ulFlags, ulTime, ulFlags2, false, bSendSegmentedResponse );
+			server_AnswerLauncherQuery( pByteStream );
 			return;
 		// [rc4l] The registry telling us somebody wants in, and where they are.
 		//
@@ -5034,6 +5034,12 @@ void SERVER_ParsePacket( BYTESTREAM_s *pByteStream )
 			// Client has gotten a connection from the server, and is sending userinfo.
 			SERVER_ConnectNewPlayer( pByteStream );
 			break;
+		case LAUNCHER_SERVER_CHALLENGE:
+
+			// [Kaori-Chani] A connected client's browser asks from its game address, so its query
+			// arrives here as its whole datagram.
+			server_AnswerLauncherQuery( pByteStream );
+			return;
 		default:
 
 			// [BB] Only authenticated clients are allowed to send the commands handled in
