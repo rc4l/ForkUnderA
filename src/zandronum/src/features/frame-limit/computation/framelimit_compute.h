@@ -11,6 +11,9 @@ namespace zx { namespace framelimit {
 // [rc4l] The frames a second the limit holds to, 0 for none: cl_capfps's tic rate over vid_maxfps, since a frame beside a game-thread tic never waits for the tic as TryRunTics does.
 int ComputeFrameLimitFps(int maxfps, bool capfps, int ticrate);
 
+// [rc4l] The limit a desktop present waits for: none for vid_maxfps under vsync, which already paces the presents, as UZDoom's Vulkan backend skips FPSLimit there, so a sleep never pushes a ready frame past its refresh; cl_capfps's tic rate still holds.
+int ComputePresentLimitFps(int maxfps, bool capfps, int ticrate, bool vsync);
+
 // [rc4l] When the frame after one due at previousUs may be shown, a period later, or nowUs with no previous frame, more than a period behind, or a clock that went back.
 long long ComputeFrameDeadline(long long previousUs, long long nowUs, int fps);
 
