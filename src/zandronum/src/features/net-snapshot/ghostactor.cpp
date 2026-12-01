@@ -1212,6 +1212,27 @@ static bool ghost_ClassCollides(unsigned int classId)
 		&& ((pDef->flags & (MF_NOBLOCKMAP | MF_NOCLIP)) == 0);
 }
 
+// [Kaori-Chani] Box scans ghost_SettleFloor ran, a window total for the ghostframe line.
+static QWORD g_ghostFloorScans = 0;
+
+// [Kaori-Chani] A mirror's floor and ceiling where it now stands, which no relink sets: the centre
+// sector's planes, and the box's for a walker standing above that floor (ComputeMirrorFloorScan).
+static void ghost_SettleFloor(AActor* pActor)
+{
+	sector_t* const pSec = pActor->Sector;
+	pActor->floorz = pActor->dropoffz = pSec->floorplane.ZatPoint(pActor->x, pActor->y);
+	pActor->ceilingz = pSec->ceilingplane.ZatPoint(pActor->x, pActor->y);
+	pActor->floorsector = pActor->ceilingsector = pSec;
+	pActor->floorpic = pSec->GetTexture(sector_t::floor);
+	pActor->ceilingpic = pSec->GetTexture(sector_t::ceiling);
+	const bool walker = (pActor->GetDefault()->flags & (MF_NOGRAVITY | MF_FLOAT)) == 0;
+	if (ComputeMirrorFloorScan(walker, pActor->z.Raw(), pActor->floorz.Raw(), (int64_t)FRACUNIT))
+	{
+		P_FindFloorCeiling(pActor, 0);
+		++g_ghostFloorScans;
+	}
+}
+
 static unsigned int ghost_SpeedForClass(unsigned int classId)
 {
 	if (classId >= g_classSpeedCache.Size())
@@ -1276,6 +1297,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	pActor->flags |= MF_NOBLOCKMAP | MF_NOGRAVITY | MF_NOCLIP;
 	pActor->flags5 |= MF5_NOINTERACTION;
 	pActor->LinkToWorld();
+	ghost_SettleFloor(pActor);
 
 	// The gameplay guards' mark, apart from the flags collision clears.
 	pActor->NetworkFlags |= NETFL_MIRROR;
@@ -2926,6 +2948,7 @@ void zx::netsnapshot::GhostFrame()
 			pActor->y = pos[1];
 			pActor->z = pos[2];
 			pActor->LinkToWorld();
+			ghost_SettleFloor(pActor);
 #ifdef FUA_DIAGNOSTICS
 			relinkRaw += (QWORD)(TIC_GetRawCounter() - relinkStart);
 #endif
@@ -3612,14 +3635,15 @@ static void ghost_Report()
 		mysnprintf(szRelinkMS, sizeof(szRelinkMS), "untimed");
 #endif
 		ghost_Print("[snap] ghostframe: %u mirrors | near %.0f (max %u) mid %.0f far %.0f | "
-			"relink %.0f (max %u, %s) linked %.0f create %.1f (recreate %.1f) | gc %.0f-%.0fMB | "
+			"relink %.0f (max %u, %s) linked %.0f box floors %.2f create %.1f (recreate %.1f) | "
+			"gc %.0f-%.0fMB | "
 			"ghostMS %.1f (%.2f/f) | sim %.2f/f render %.2f/f | tics %.2f/f | "
 			"think %.2f/f fx %.2f/f parse %.2f/f gtick %.2f/f netupd %.2f/f | %u fills/5s\n",
 			g_mirrorCount,
 			(double)g_ghostNearAccum * inv, g_ghostNearMax,
 			(double)g_ghostMidAccum * inv, (double)g_ghostFarAccum * inv,
 			(double)g_ghostRelinkAccum * inv, g_ghostRelinkMax, szRelinkMS,
-			(double)g_ghostLinkedAccum * inv,
+			(double)g_ghostLinkedAccum * inv, (double)g_ghostFloorScans * inv,
 			(double)g_ghostCreateAccum * inv,
 			(double)g_ghostRecreateAccum * inv,
 			(double)g_gcAllocMin / (1024.0 * 1024.0),
@@ -4550,7 +4574,7 @@ static void ghost_Report()
 	g_ghostNearAccum = g_ghostMidAccum = g_ghostFarAccum = 0;
 	g_ghostRelinkAccum = g_ghostCreateAccum = g_ghostRecreateAccum = 0;
 	g_ghostSolidAccum = g_ghostSolidChangeAccum = g_ghostSolidCorpseAccum = 0;
-	g_ghostLinkedAccum = g_ghostLinkChangeAccum = g_ghostRelinkRaw = 0;
+	g_ghostLinkedAccum = g_ghostLinkChangeAccum = g_ghostRelinkRaw = g_ghostFloorScans = 0;
 	g_ghostSolidMax = 0;
 	g_gcAllocSeen = false;
 	g_mirrorLookupOk = g_mirrorLookupEmpty = 0;

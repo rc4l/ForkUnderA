@@ -45,6 +45,17 @@ TEST(SnapshotFollow, ACorpseMirrorLosesItsLifeBitsAndARaisedOneTakesThemBack)
 	EXPECT_EQ(other | shootable, ComputeMirrorLifeFlags(other | solid, shootable, life, false));
 }
 
+// [Kaori-Chani] netmonsterstairs: a walker wider than a step stands on the step its box covers,
+// above the floor under its centre, and only that one takes the box scan; a flier never does.
+TEST(SnapshotFollow, OnlyAWalkerAboveItsCentreFloorScansItsBox)
+{
+	const int64_t unit = 65536, floor = 64 * unit;
+	EXPECT_TRUE(ComputeMirrorFloorScan(true, floor + 16 * unit, floor, unit));
+	EXPECT_FALSE(ComputeMirrorFloorScan(true, floor, floor, unit));
+	EXPECT_FALSE(ComputeMirrorFloorScan(true, floor + unit, floor, unit));
+	EXPECT_FALSE(ComputeMirrorFloorScan(false, floor + 16 * unit, floor, unit));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-28 by morphskin: an observer's mirror of a morphed player kept the class it was made with, so a new class on the wire makes it again.
 TEST(SnapshotFollow, AMirrorIsMadeAgainOnlyWhenTheWiresKnownClassDiffers)
 {

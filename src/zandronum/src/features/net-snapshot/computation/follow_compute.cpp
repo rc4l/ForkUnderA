@@ -27,6 +27,11 @@ uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t li
 	return (flags & ~life) | (cleared ? 0 : (classFlags & life));
 }
 
+bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit)
+{
+	return walker && (z > centreFloor + unit);
+}
+
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass) { return wantKnown && (mirrorClass != wantClass); }
 
 uint32_t ComputeLegacyDeathFlags(uint32_t flags, uint32_t corpse, uint32_t cleared) { return (flags | corpse) & ~cleared; }

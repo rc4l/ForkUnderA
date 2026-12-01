@@ -506,6 +506,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
       ghostframe line times the relinks in a diagnostics build and counts `linked`, and the
       dev-mode `fua_csnap_mirror_link 0` puts back the band-only link, so `abperf` can compare
       the two in one session.
+  - **A mirror's floor is settled where it stands** at its creation and each relink
+    (`ghost_SettleFloor`), since a relink sets none and a mirror otherwise kept its spawn floor
+    for life (`netmonsterstairs`): the centre sector's planes, and for a walker standing above
+    that floor the box scan `P_FindFloorCeiling` (`ComputeMirrorFloorScan`), which gives a wide
+    walker on narrow stairs the step its box covers, as `sv_fua_monsterstairs` stands it there.
+    The scan tests no things and runs inside the timed relink (`box floors` on the ghostframe
+    line). A stationary mirror keeps its `ceilingz` under a moving ceiling, which only an
+    attached light's clamp reads.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not

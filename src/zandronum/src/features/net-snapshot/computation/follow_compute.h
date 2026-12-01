@@ -44,6 +44,10 @@ bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool sol
 // `cleared`, as a server's death clears a corpse's.
 uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared);
 
+// [Kaori-Chani] Whether a mirror's floor needs the box scan: a walker standing more than `unit`
+// above its centre's floor, as on a step its box covers, a bridge or a 3D floor.
+bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit);
+
 // [Doruk-Aksoy] Whether a mirror is made again: when the class its entity should have is known and is not the mirror's, as when a morphed player's new body takes the player's id.
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass);
 

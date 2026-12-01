@@ -103,9 +103,13 @@ rather than the previous frame's:
    its rise to the ceiling. A ghost the smoothing leaves alone (held, outside the smoothed
    population) moves only on its first frame of each tic and the engine's tic interpolation slides
    it over the tic from where it stood, as stock slides an actor its tic moved; on every other ghost
-   that interpolation is neutralised. The relink is skipped when nothing moved. Since a mirror never
-   ticks, the ghost frame ends every mirror's slide at each tic's start, as the engine's tic does
-   for an actor that ticks.
+   that interpolation is neutralised. The relink is skipped when nothing moved, and a relink, like
+   a creation, settles the floor (`ghost_SettleFloor`): `floorz`, `ceilingz`, `dropoffz`, the
+   pics and the sectors from the sector under the centre, then for a walker standing above that
+   floor (`ComputeMirrorFloorScan`) `P_FindFloorCeiling`, the highest floor under its box, as the
+   server's `P_CheckPosition` holds it; nothing else ever set a mirror's floor after its spawn.
+   Since a mirror never ticks, the ghost frame ends every mirror's slide at each tic's start, as
+   the engine's tic does for an actor that ticks.
 
    The wall clamp's arithmetic and the smoothing are pure units. `wall_compute` gives the path
    (`ComputeWallPath`), where it first touches each line the trace returns (`ComputeWallContact`, on
@@ -226,8 +230,9 @@ an event a window total.
   level 3 as `SpawnPuff`, and at level 3, where that command is suppressed, as the snapshot's
   mirror of the puff (`ghost_CreateMirror`).
 - The ghostframe line's `relink` adds the relinks' time a fill, taken in a diagnostics build only
-  (`untimed` otherwise), and `linked`, the mirrors in the blockmap; the collide line names the link
-  rule (`class` or `band`) and counts link changes, the read-back an A/B of the two wants.
+  (`untimed` otherwise), `linked`, the mirrors in the blockmap, and `box floors`, the box scans a
+  fill, inside that time; the collide line names the link rule (`class` or `band`) and counts link
+  changes, the read-back an A/B of the two wants.
 - `fua_csnap_ghostinfo`'s `age` is milliseconds since the newest state arrived: small means any
   staleness is this client's, thousands that the entity is not reaching it, and small while a
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
@@ -501,8 +506,9 @@ the 100% line gate:
   oldest first (`ComputeShotPuffPair`).
 - `computation/follow_compute_test.cpp`, the parts this page owns: a standing mirror linked as its
   class is under the link rule and only while solid otherwise or beside a legacy copy
-  (`ComputeMirrorLinked`), and a corpse's life bits cleared and a raised one's put back
-  (`ComputeMirrorLifeFlags`).
+  (`ComputeMirrorLinked`), a corpse's life bits cleared and a raised one's put back
+  (`ComputeMirrorLifeFlags`), and the box scan only for a walker above its centre's floor
+  (`ComputeMirrorFloorScan`).
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it
