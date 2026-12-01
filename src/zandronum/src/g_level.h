@@ -116,6 +116,9 @@ struct FMapInfoParser
 	void ParseSpawnNums();
 	void ParseConversationIDs();
 	void ParseAMColors(bool);
+	void ParseExitText(FName formap, level_info_t *info);	// [rc4l] uzdoom@49b77f3a1: keyed exit texts
+	void ParseExitMusic(FName formap, level_info_t *info);
+	void ParseExitBackdrop(FName formap, level_info_t *info, bool ispic);
 	FName CheckEndSequence();
 	FName ParseEndGame();
 };
@@ -243,8 +246,8 @@ enum ELevelFlags : unsigned int
 	LEVEL3_E3M8SPECIAL			= 0x00000800,	// uzdoom@e2e8ec8b3: vanilla E3M8 boss action
 	LEVEL3_E4M6SPECIAL			= 0x00001000,	// uzdoom@e2e8ec8b3: vanilla E4M6 boss action
 	LEVEL3_E4M8SPECIAL			= 0x00002000,	// uzdoom@e2e8ec8b3: vanilla E4M8 boss action
-	LEVEL3_LOOKUPEXITTEXT		= 0x00004000,	// uzdoom@49b77f3a1: per-map exittext is a $lookup
-	LEVEL3_FINALEPIC			= 0x00008000,	// uzdoom@49b77f3a1: per-map finale backdrop is a pic (textpic)
+	LEVEL3_EXITNORMALUSED		= 0x00004000,	// [rc4l] uzdoom@49b77f3a1: this level was left by its normal exit
+	LEVEL3_EXITSECRETUSED		= 0x00008000,	// [rc4l] uzdoom@49b77f3a1: this level was left by its secret exit
 
 	// [BB] Zandronum flags
 	LEVEL_ZA_NOBOTNODES			= 0x00000001,	// [BC] Level does not use bot nodes.
@@ -263,6 +266,29 @@ struct FSpecialAction
 	FName Type;					// this is initialized before the actors...
 	int Action;					// [Doruk-Aksoy] an int, as UZDoom's specials run past 255
 	int Args[5];				// must allow 16 bit tags for 666 & 667!
+};
+
+// [rc4l] uzdoom@49b77f3a1: one per-level exit text, with which of its parts the map defined.
+struct FExitText
+{
+	enum EDefined
+	{
+		DEF_TEXT = 1,
+		DEF_MUSIC = 2,
+		DEF_BACKDROP = 4,
+		DEF_LOOKUP = 8,
+		DEF_PIC = 16
+	};
+	SWORD mDefined;
+	SWORD mOrder;
+	FString mText;
+	FString mMusic;
+	FString mBackdrop;
+
+	FExitText(int def = 0, int order = -1, const FString &text = "", const FString &backdrop = "", const FString &music = "")
+		: mDefined(SWORD(def)), mOrder(SWORD(order)), mText(text), mMusic(music), mBackdrop(backdrop)
+	{
+	}
 };
 
 class FCompressedMemFile;
@@ -389,12 +415,9 @@ struct level_info_t
 	int			HazardColor;	// [ZandroX] uzdoom@b4079b991: Strife hazard gradual blend color (-1 = engine default)
 	int			HazardFlash;	// [ZandroX] uzdoom@b4079b991: Strife hazard flash blend color (-1 = engine default)
 
-	// [ZandroX] Per-level finale (independent of the cluster). Ported from
-	// uzdoom@49b77f3a1: exittext / textflat / textpic / textmusic.
-	FString		FinaleText;		// exittext
-	FString		FinaleFlat;		// textflat (or textpic backdrop, see LEVEL3_FINALEPIC)
-	FString		FinaleMusic;	// textmusic
-	int			finalemusicorder;
+	// [rc4l] uzdoom@49b77f3a1: per-level exit texts keyed by "normal", "secret" or the next map's name.
+	TMap<FName, FExitText> ExitMapTexts;
+	FString		MapLabel;	// [rc4l] uzdoom@6389b6b91: text before the level name ("*" for none)
 
 	float		teamdamage;
 

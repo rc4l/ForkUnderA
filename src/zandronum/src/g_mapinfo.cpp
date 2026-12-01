@@ -58,6 +58,8 @@
 #include "features/monster-stairs/monsterstairs.h"	// [Doruk-Aksoy] ResetGameInfo
 #include "computation/musicspec_compute.h"	// [rc4l] ComputeMusicSpec
 #include "features/acs-handles/acshandles.h"	// [Doruk-Aksoy] ReleaseParked
+#include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
+#include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
 
 TArray<cluster_info_t> wadclusterinfos;
 TArray<level_info_t> wadlevelinfos;
@@ -312,10 +314,8 @@ void level_info_t::Reset()
 	LightningSound = "";
 	HazardColor = -1;
 	HazardFlash = -1;
-	FinaleText = "";
-	FinaleFlat = "";
-	FinaleMusic = "";
-	finalemusicorder = 0;
+	ExitMapTexts.Clear();
+	MapLabel = "";
 	BorderTexture = "";
 	teamdamage = 0.f;
 	specialactions.Clear();
@@ -707,6 +707,55 @@ void FMapInfoParser::ParseLumpOrTextureName(FString &name)
 {
 	sc.MustGetString();
 	name = sc.String;
+}
+
+//==========================================================================
+//
+// [rc4l] uzdoom@49b77f3a1: the parts of a keyed exit text, each added to the entry for its key.
+//
+//==========================================================================
+
+void FMapInfoParser::ParseExitText(FName formap, level_info_t *info)
+{
+	FString nexttext;
+	bool nextlookup = ParseLookupName(nexttext);
+
+	FExitText *def = info->ExitMapTexts.CheckKey(formap);
+	if (def == NULL) def = &info->ExitMapTexts.Insert(formap, FExitText());
+	def->mText = nexttext;
+	if (nextlookup) def->mDefined |= FExitText::DEF_LOOKUP;
+	else def->mDefined &= ~FExitText::DEF_LOOKUP;
+	def->mDefined |= FExitText::DEF_TEXT;
+}
+
+void FMapInfoParser::ParseExitMusic(FName formap, level_info_t *info)
+{
+	FString music;
+	int order;
+	ParseMusic(music, order);
+
+	FExitText *def = info->ExitMapTexts.CheckKey(formap);
+	if (def == NULL) def = &info->ExitMapTexts.Insert(formap, FExitText());
+	def->mMusic = music;
+	def->mOrder = SWORD(order);
+	def->mDefined |= FExitText::DEF_MUSIC;
+}
+
+void FMapInfoParser::ParseExitBackdrop(FName formap, level_info_t *info, bool ispic)
+{
+	FString drop;
+	ParseLumpOrTextureName(drop);
+
+	FExitText *def = info->ExitMapTexts.CheckKey(formap);
+	if (def == NULL)
+	{
+		// [rc4l] A new entry made by its backdrop also counts its (empty) music as given, as UZDoom has it.
+		def = &info->ExitMapTexts.Insert(formap, FExitText(FExitText::DEF_MUSIC));
+	}
+	def->mBackdrop = drop;
+	def->mDefined |= FExitText::DEF_BACKDROP;
+	if (ispic) def->mDefined |= FExitText::DEF_PIC;
+	else def->mDefined &= ~FExitText::DEF_PIC;
 }
 
 
@@ -1235,35 +1284,42 @@ DEFINE_MAP_OPTION(loadacs, true)
 	} while (parse.sc.CheckString(","));
 }
 
-// [ZandroX] Per-level finale (independent of the cluster).
-// Ported from uzdoom@49b77f3a1.
-DEFINE_MAP_OPTION(exittext, true)
+// [rc4l] uzdoom@49b77f3a1: reads an exit-text option's key ("normal", "secret" or the map it leads to) and its comma.
+static FName ParseExitKey(FMapInfoParser &parse)
 {
 	parse.ParseAssign();
-	if (parse.ParseLookupName(info->FinaleText))
-		info->flags3 |= LEVEL3_LOOKUPEXITTEXT;
-	else
-		info->flags3 &= ~LEVEL3_LOOKUPEXITTEXT;
+	parse.sc.MustGetString();
+	FName key = parse.sc.String;
+	parse.ParseComma();
+	return key;
 }
 
-DEFINE_MAP_OPTION(textflat, true)
+DEFINE_MAP_OPTION(exittext, false)
 {
-	parse.ParseAssign();
-	parse.ParseLumpOrTextureName(info->FinaleFlat);
-	info->flags3 &= ~LEVEL3_FINALEPIC;
+	parse.ParseExitText(ParseExitKey(parse), info);
 }
 
-DEFINE_MAP_OPTION(textpic, true)
+DEFINE_MAP_OPTION(textmusic, false)
 {
-	parse.ParseAssign();
-	parse.ParseLumpOrTextureName(info->FinaleFlat);
-	info->flags3 |= LEVEL3_FINALEPIC;
+	parse.ParseExitMusic(ParseExitKey(parse), info);
 }
 
-DEFINE_MAP_OPTION(textmusic, true)
+DEFINE_MAP_OPTION(textflat, false)
+{
+	parse.ParseExitBackdrop(ParseExitKey(parse), info, false);
+}
+
+DEFINE_MAP_OPTION(textpic, false)
+{
+	parse.ParseExitBackdrop(ParseExitKey(parse), info, true);
+}
+
+// [rc4l] uzdoom@6389b6b91: the text shown before the level name, "*" (UMAPINFO's 'clear') for none.
+DEFINE_MAP_OPTION(label, true)
 {
 	parse.ParseAssign();
-	parse.ParseMusic(info->FinaleMusic, info->finalemusicorder);
+	parse.sc.MustGetString();
+	info->MapLabel = parse.sc.String;
 }
 
 // [ZandroX] hazardcolor / hazardflash: Strife hazard screen-blend colors.
@@ -1727,7 +1783,6 @@ static const ZXUnhandledMapInfoKey ZXUnhandledMapKeys[] =
 	{ "thickfogdistance",		ZXUH_PARSEONLY,   "c6a6ae23a" },
 	{ "thickfogmultiplier",		ZXUH_PARSEONLY,   "c6a6ae23a" },
 	// --- map value-options: no display consumer in this base (parse-only) ---
-	{ "label",					ZXUH_PARSEONLY,   "2decf1086" },	// UMAPINFO short level-label override shown before the name; this base composes/draws only LevelName, so there is no separate label slot to render into
 	{ "colormap",				ZXUH_PARSEONLY,   "e12f2ce0f" },	// Boom whole-level fixed colormap; the GL renderer applies per-sector Colormap fades, not a global Boom COLORMAP index
 	{ "pixelratio",				ZXUH_PARSEONLY,   "d86bd470e" },	// per-level pixel aspect override; this base has no pixelstretch/aspect-override plumbing to feed
 	{ "fs_nocheckposition",		ZXUH_PARSEONLY,   "6ae417725" },	// FraggleScript compat flag; FraggleScript is not implemented in this base
@@ -2528,26 +2583,37 @@ void G_ParseMapInfo (FString basemapinfo)
 		parse.ParseMapInfo(baselump, gamedefaults, defaultinfo);
 	}
 
-	static const char *mapinfonames[] = { "MAPINFO", "ZMAPINFO", NULL };
+	// [rc4l] uzdoom@6389b6b91: UMAPINFO is read beside the other two (features/umapinfo).
+	static const char *mapinfonames[] = { "MAPINFO", "ZMAPINFO", "UMAPINFO", NULL };
 	int nindex;
 
 	// Parse any extra MAPINFOs.
 	while ((lump = Wads.FindLumpMulti (mapinfonames, &lastlump, false, &nindex)) != -1)
 	{
+		int wad = Wads.GetLumpFile(lump);
 		if (nindex == 0)
 		{
 			// If this lump is named MAPINFO we need to check if the same WAD contains a ZMAPINFO lump.
 			// If that exists we need to skip this one.
 
-			int wad = Wads.GetLumpFile(lump);
 			int altlump = Wads.CheckNumForName("ZMAPINFO", ns_global, wad, true);
 
 			if (altlump >= 0) continue;
 		}
+		else if (nindex == 2)
+		{
+			if (!zx::umapinfo::ComputeUMapLumpUsed(Wads.CheckNumForName("MAPINFO", ns_global, wad, true) >= 0,
+				Wads.CheckNumForName("ZMAPINFO", ns_global, wad, true) >= 0)) continue;
+			zx::umapinfo::ParseUMapInfo(lump);
+			continue;
+		}
+		// [rc4l] UMAPINFO blocks wait for the next MAPINFO so they build on the base settings, as UZDoom has it.
+		zx::umapinfo::CommitUMapInfo(&gamedefaults);
 		FMapInfoParser parse(nindex == 1? FMapInfoParser::FMT_New : FMapInfoParser::FMT_Unknown);
 		level_info_t defaultinfo;
 		parse.ParseMapInfo(lump, gamedefaults, defaultinfo);
 	}
+	zx::umapinfo::CommitUMapInfo(&gamedefaults);
 
 	if (AllEpisodes.Size() == 0)
 	{

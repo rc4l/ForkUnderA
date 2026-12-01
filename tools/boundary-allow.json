@@ -87,7 +87,7 @@
   "g_hexen/a_teleportother.cpp": 1,
   "g_hexen/a_wraith.cpp": 5,
   "g_hub.cpp": 1,
-  "g_level.cpp": 45,
+  "g_level.cpp": 43,
   "g_mapinfo.cpp": 1,
   "g_raven/a_artitele.cpp": 1,
   "g_raven/a_minotaur.cpp": 29,
