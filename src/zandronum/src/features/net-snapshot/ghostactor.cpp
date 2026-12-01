@@ -58,6 +58,7 @@
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
+#include "features/net-snapshot/computation/shot_compute.h"	// [Kaori-Chani] the [snap] shots line
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -284,6 +285,10 @@ CVAR(Bool, fua_csnap_collide, true, CVAR_NOSETBYACS|CVAR_ARCHIVE)
 // The collision radius in map units, covering the local player's reach within
 // a prediction replay.
 CVAR(Int, fua_csnap_collide_dist, 512, CVAR_NOSETBYACS| CVAR_ARCHIVE)
+
+// [Kaori-Chani] A standing mirror in the blockmap as its class is, 0 the old band-only link: a
+// dev-mode switch for the relink A/B.
+CVAR(Bool, fua_csnap_mirror_link, true, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
 CVAR(Bool, fua_csnap_rendercull, true, CVAR_ARCHIVE)
 CVAR(Int, fua_csnap_cull_near, 3000, CVAR_ARCHIVE)	// full work within this radius
@@ -944,6 +949,7 @@ void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 			}
 			++g_cosCopies;
 			ghost_CountClass(g_cosByClass, pType);
+			NoteServerPuff(pCopy);
 			cos_Owe(pCopy, age);
 		}
 		else
@@ -1297,6 +1303,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	g_mirrorIds.Push(id);
 	g_mirrorIdOf[pActor] = id;
 	ms_Forget(id);
+	// [Kaori-Chani] At level 3 a puff with a net id reaches the shooter as a mirror, not SpawnPuff.
+	NoteServerPuff(pActor);
 
 	// Fresh mirror, fresh tier: a recycled id must not inherit FAR and be
 	// skipped by the rotor on its first frame.
@@ -1598,6 +1606,67 @@ int zx::netsnapshot::CountStandingMirrors(const std::function<bool(AActor*)>& co
 			++n;
 	}
 	return n;
+}
+
+// [Kaori-Chani] The [snap] shots line: this client's own traces and predicted puffs against the
+// server's puffs, copies and new mirrors, [0] on legacy actors and [1] on mirrors.
+static SnapShotPuff g_shotPuffs[kSnapShotPuffs];
+static unsigned int g_shotPuffNext = 0, g_shotPuffCount = 0;
+static unsigned int g_shotTraces = 0, g_shotHits[2] = { 0, 0 }, g_shotPredicted[2] = { 0, 0 };
+static unsigned int g_shotServer = 0, g_shotDoubles[2] = { 0, 0 };
+
+// [Kaori-Chani] Whether `pShooter` is this client's own player, whose shots the line follows.
+static bool shot_Local(const AActor* pShooter)
+{
+	return (NETWORK_GetState() == NETSTATE_CLIENT) && (pShooter != NULL)
+		&& (consoleplayer >= 0) && (consoleplayer < MAXPLAYERS)
+		&& (pShooter == players[consoleplayer].mo);
+}
+
+int zx::netsnapshot::ClientShotHit(const AActor* pShooter, const AActor* pHit)
+{
+	if (shot_Local(pShooter))
+	{
+		++g_shotTraces;
+		if (pHit != NULL)
+			++g_shotHits[((pHit->NetworkFlags & NETFL_MIRROR) != 0) ? 1 : 0];
+	}
+	return (pHit != NULL) ? (int)NetIDOf(pHit) : -1;
+}
+
+void zx::netsnapshot::NotePredictedPuff(const AActor* pPuff, const AActor* pSource,
+	const AActor* pVictim)
+{
+	if ((pPuff == NULL) || (pVictim == NULL) || (shot_Local(pSource) == false))
+		return;
+	SnapShotPuff& p = g_shotPuffs[g_shotPuffNext];
+	g_shotPuffNext = (g_shotPuffNext + 1) % kSnapShotPuffs;
+	if (g_shotPuffCount < kSnapShotPuffs)
+		++g_shotPuffCount;
+	p.classId = pPuff->GetClass()->getActorNetworkIndex();
+	p.x = FIXED2DBL(pPuff->x);
+	p.y = FIXED2DBL(pPuff->y);
+	p.z = FIXED2DBL(pPuff->z);
+	p.tic = gametic;
+	p.onMirror = ((pVictim->NetworkFlags & NETFL_MIRROR) != 0);
+	p.paired = false;
+	++g_shotPredicted[p.onMirror ? 1 : 0];
+}
+
+void zx::netsnapshot::NoteServerPuff(const AActor* pPuff)
+{
+	if ((pPuff == NULL) || (NETWORK_GetState() != NETSTATE_CLIENT))
+		return;
+	const unsigned int classId = pPuff->GetClass()->getActorNetworkIndex();
+	if (ComputeShotPuffCandidate(g_shotPuffs, g_shotPuffCount, classId, gametic) == false)
+		return;
+	++g_shotServer;
+	const int k = ComputeShotPuffPair(g_shotPuffs, g_shotPuffCount, classId,
+		FIXED2DBL(pPuff->x), FIXED2DBL(pPuff->y), FIXED2DBL(pPuff->z), gametic);
+	if (k < 0)
+		return;
+	g_shotPuffs[k].paired = true;
+	++g_shotDoubles[g_shotPuffs[k].onMirror ? 1 : 0];
 }
 
 AActor* zx::netsnapshot::MirrorForNetID(unsigned int id, bool bCount)
@@ -2402,6 +2471,8 @@ static QWORD g_ghostSolidAccum = 0;
 static QWORD g_ghostSolidChangeAccum = 0;
 static unsigned int g_ghostSolidMax = 0;
 static QWORD g_ghostSolidCorpseAccum = 0;
+// [Kaori-Chani] Mirrors in the blockmap, their link changes, and the relinks' raw time.
+static QWORD g_ghostLinkedAccum = 0, g_ghostLinkChangeAccum = 0, g_ghostRelinkRaw = 0;
 // [Kaori-Chani] Fills, not drawn frames: GhostFrame runs from gamecopy's FillNow, so every
 // `/f` on the lines below is per fill and a frame rate comes from `vid_fps`.
 static unsigned int g_ghostCensusFills = 0;
@@ -2513,6 +2584,8 @@ void zx::netsnapshot::GhostFrame()
 	// boundary relinks twice a frame forever.
 	const long long collideOut = (collideIn * 25) / 16;
 	unsigned int nSolid = 0, nSolidChange = 0, nSolidCorpse = 0;
+	unsigned int nLinked = 0, nLinkChange = 0;
+	QWORD relinkRaw = 0;
 
 	// Camera for the missile census, which splits capped samples by distance.
 		if (pCam != NULL)
@@ -2637,42 +2710,57 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		// Solidity before the tier logic, both directions unlinking first.
-		if (collideActive)
 		{
-			const bool isSolid = ((pActor->flags & MF_NOBLOCKMAP) == 0);
-			const long long sdx = (long long)(pose.x - pSelf->x) >> FRACBITS;
-			const long long sdy = (long long)(pose.y - pSelf->y) >> FRACBITS;
-			const long long sdsq = sdx * sdx + sdy * sdy;
-			// A corpse, by the wire bit, is never solid.
-			const bool corpse = ((pose.misc & SNAPMISC_CORPSE) != 0);
 			// [Doruk-Aksoy] Below level 3 the hidden legacy copy, which follows this mirror, is the one in the blockmap.
 			const bool mayCollide = ComputeMirrorMayCollide((g_hidLegacy != NULL) && g_hidLegacy[id]);
-			const bool want = (corpse == false) && mayCollide
-				&& (isSolid ? (sdsq <= collideOut)
-					: ((sdsq <= collideIn) && ghost_ClassCollides(GhostClassId(id))));
-			if (corpse && isSolid)
-				++nSolidCorpse;
+			// A corpse, by the wire bit, is never solid.
+			const bool corpse = ((pose.misc & SNAPMISC_CORPSE) != 0);
+			// [Kaori-Chani] Solid is MF_NOCLIP clear, the band's switch, apart from the link.
+			const bool isSolid = ((pActor->flags & MF_NOCLIP) == 0);
+			bool want = false;
+			if (collideActive)
+			{
+				const long long sdx = (long long)(pose.x - pSelf->x) >> FRACBITS;
+				const long long sdy = (long long)(pose.y - pSelf->y) >> FRACBITS;
+				const long long sdsq = sdx * sdx + sdy * sdy;
+				want = (corpse == false) && mayCollide
+					&& (isSolid ? (sdsq <= collideOut)
+						: ((sdsq <= collideIn) && ghost_ClassCollides(GhostClassId(id))));
+				if (corpse && isSolid)
+					++nSolidCorpse;
+			}
 
-			if (want != isSolid)
+			// [Kaori-Chani] Unlinked before MF_NOBLOCKMAP changes and relinked after, since the
+			// flag gates the unlink, and a flip of fua_csnap_mirror_link takes this way too.
+			const AActor* const pDef = pActor->GetDefault();
+			const bool linked = ComputeMirrorLinked(fua_csnap_mirror_link, mayCollide,
+				(pDef->flags & MF_NOBLOCKMAP) == 0, want);
+			if (linked != ((pActor->flags & MF_NOBLOCKMAP) == 0))
 			{
 				pActor->UnlinkFromWorld();
-				if (want)
-					pActor->flags &= ~(MF_NOBLOCKMAP | MF_NOCLIP);
+				if (linked)
+					pActor->flags &= ~MF_NOBLOCKMAP;
 				else
-					pActor->flags |= MF_NOBLOCKMAP | MF_NOCLIP;
+					pActor->flags |= MF_NOBLOCKMAP;
 				pActor->LinkToWorld();
+				++nLinkChange;
+			}
+			if (want != isSolid)
+			{
+				if (want)
+					pActor->flags &= ~MF_NOCLIP;
+				else
+					pActor->flags |= MF_NOCLIP;
 				++nSolidChange;
 			}
+			// [Kaori-Chani] A linked standing mirror's corpse is neither shootable nor solid, as
+			// the server's is, so a trace passes it.
+			pActor->flags = ActorFlags::FromInt(ComputeMirrorLifeFlags(pActor->flags, pDef->flags,
+				MF_SHOOTABLE | MF_SOLID, fua_csnap_mirror_link && mayCollide && corpse));
 			if (want)
 				++nSolid;
-		}
-		else if ((pActor->flags & MF_NOBLOCKMAP) == 0)
-		{
-			// Turned off mid-session: put back what we cleared.
-			pActor->UnlinkFromWorld();
-			pActor->flags |= MF_NOBLOCKMAP | MF_NOCLIP;
-			pActor->LinkToWorld();
-			++nSolidChange;
+			if (linked)
+				++nLinked;
 		}
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
@@ -2829,11 +2917,18 @@ void zx::netsnapshot::GhostFrame()
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
+#ifdef FUA_DIAGNOSTICS
+			// [Kaori-Chani] The relink's own time, in a diagnostics build only, for the link A/B.
+			const tictime_raw_t relinkStart = TIC_GetRawCounter();
+#endif
 			pActor->UnlinkFromWorld();
 			pActor->x = pos[0];
 			pActor->y = pos[1];
 			pActor->z = pos[2];
 			pActor->LinkToWorld();
+#ifdef FUA_DIAGNOSTICS
+			relinkRaw += (QWORD)(TIC_GetRawCounter() - relinkStart);
+#endif
 			++nRelink;
 		}
 		pActor->PrevX = prev[0];
@@ -3230,6 +3325,9 @@ void zx::netsnapshot::GhostFrame()
 	g_ghostSolidAccum += nSolid;
 	g_ghostSolidCorpseAccum += nSolidCorpse;
 	g_ghostSolidChangeAccum += nSolidChange;
+	g_ghostLinkedAccum += nLinked;
+	g_ghostLinkChangeAccum += nLinkChange;
+	g_ghostRelinkRaw += relinkRaw;
 	if (nSolid > g_ghostSolidMax)
 		g_ghostSolidMax = nSolid;
 	g_ghostCreateAccum += nCreate;
@@ -3505,14 +3603,23 @@ static void ghost_Report()
 	if (g_ghostCensusFills > 0)
 	{
 		const double inv = 1.0 / (double)g_ghostCensusFills;
+		// [Kaori-Chani] A public build takes no relink time, so the line says so instead.
+		char szRelinkMS[32];
+#ifdef FUA_DIAGNOSTICS
+		mysnprintf(szRelinkMS, sizeof(szRelinkMS), "%.3f ms/f",
+			ghost_RawToMS(g_ghostRelinkRaw) * inv);
+#else
+		mysnprintf(szRelinkMS, sizeof(szRelinkMS), "untimed");
+#endif
 		ghost_Print("[snap] ghostframe: %u mirrors | near %.0f (max %u) mid %.0f far %.0f | "
-			"relink %.0f (max %u) create %.1f (recreate %.1f) | gc %.0f-%.0fMB | "
+			"relink %.0f (max %u, %s) linked %.0f create %.1f (recreate %.1f) | gc %.0f-%.0fMB | "
 			"ghostMS %.1f (%.2f/f) | sim %.2f/f render %.2f/f | tics %.2f/f | "
 			"think %.2f/f fx %.2f/f parse %.2f/f gtick %.2f/f netupd %.2f/f | %u fills/5s\n",
 			g_mirrorCount,
 			(double)g_ghostNearAccum * inv, g_ghostNearMax,
 			(double)g_ghostMidAccum * inv, (double)g_ghostFarAccum * inv,
-			(double)g_ghostRelinkAccum * inv, g_ghostRelinkMax,
+			(double)g_ghostRelinkAccum * inv, g_ghostRelinkMax, szRelinkMS,
+			(double)g_ghostLinkedAccum * inv,
 			(double)g_ghostCreateAccum * inv,
 			(double)g_ghostRecreateAccum * inv,
 			(double)g_gcAllocMin / (1024.0 * 1024.0),
@@ -3882,6 +3989,17 @@ static void ghost_Report()
 					" handle\n", g_earlyQueued, (unsigned int)g_earlyCalls.size(), g_earlyFound,
 					g_earlyWaitTics, g_earlyWaitFrames, g_earlyLeft, g_earlyExpired, g_earlyRefused,
 					g_earlyDropped, g_recreateHandles);
+			if (( g_shotTraces | g_shotPredicted[0] | g_shotPredicted[1] | g_shotDoubles[0]
+				| g_shotDoubles[1] ) != 0 )
+				ghost_Print("[snap] shots: %u traced, %u hit an actor (%u a mirror)"
+					" | %u puffs predicted on actors (%u on mirrors) | %u server puffs"
+					" | %u doubles (%u on mirrors)\n",
+					g_shotTraces, g_shotHits[0] + g_shotHits[1], g_shotHits[1],
+					g_shotPredicted[0] + g_shotPredicted[1], g_shotPredicted[1], g_shotServer,
+					g_shotDoubles[0] + g_shotDoubles[1], g_shotDoubles[1]);
+			g_shotTraces = g_shotServer = 0;
+			g_shotHits[0] = g_shotHits[1] = g_shotPredicted[0] = g_shotPredicted[1] = 0;
+			g_shotDoubles[0] = g_shotDoubles[1] = 0;
 			g_earlyQueued = g_earlyFound = g_earlyLeft = g_earlyExpired = 0;
 			g_earlyRefused = g_earlyDropped = g_earlyWaitTics = g_earlyWaitFrames = 0;
 			g_recreateHandles = 0;
@@ -4258,13 +4376,16 @@ static void ghost_Report()
 		// `solid` a per-fill mean, the other two window totals.
 		const double cinv = 1.0 / (double)g_ghostCensusFills;
 		ghost_Print("[snap] collide: %s | %.1f solid/fill (max %u)"
-			" | %llu transitions, %llu corpse-released over %u fills | dist %d\n",
+			" | %llu transitions, %llu corpse-released over %u fills | dist %d"
+			" | link %s, %llu link changes\n",
 			fua_csnap_collide ? "on" : "off",
 			(double)(QWORD)g_ghostSolidAccum * cinv, g_ghostSolidMax,
 			(unsigned long long)g_ghostSolidChangeAccum,
 			(unsigned long long)g_ghostSolidCorpseAccum,
 			g_ghostCensusFills,
-			(int)fua_csnap_collide_dist);
+			(int)fua_csnap_collide_dist,
+			fua_csnap_mirror_link ? "class" : "band",
+			(unsigned long long)g_ghostLinkChangeAccum);
 	}
 
 	// Phase 5 movers every window, read as movers.md says.
@@ -4429,6 +4550,7 @@ static void ghost_Report()
 	g_ghostNearAccum = g_ghostMidAccum = g_ghostFarAccum = 0;
 	g_ghostRelinkAccum = g_ghostCreateAccum = g_ghostRecreateAccum = 0;
 	g_ghostSolidAccum = g_ghostSolidChangeAccum = g_ghostSolidCorpseAccum = 0;
+	g_ghostLinkedAccum = g_ghostLinkChangeAccum = g_ghostRelinkRaw = 0;
 	g_ghostSolidMax = 0;
 	g_gcAllocSeen = false;
 	g_mirrorLookupOk = g_mirrorLookupEmpty = 0;

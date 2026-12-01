@@ -488,6 +488,24 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `fua_actormaterials`' listing and the bridge's `state.actors` and `perf.counters`. Moving
     mirrors to a thinking statnum was weighed and left: every default walk on a client would then
     see them, some acting on what they find, and the thinker loop would visit each every tic.
+  - **Traces see a standing mirror, which is in the blockmap as its class is** and blocks only
+    in the collide band, `MF_NOCLIP` its switch (`ComputeMirrorLinked`); its corpse, by the wire's
+    bit, is neither shootable nor solid (`ComputeMirrorLifeFlags`). A client's hitscan, autoaim,
+    rails, `fua_LineTrace` and area queries then find it, and the shot log records its snapshot
+    id (`ClientShotHit`). `p_map.cpp` keeps it out of what it mustn't touch: teleports and
+    telefrags, use, a mover's intersectors and standing on things. Walking mirrors in each of
+    the seven client trace paths was weighed and left for this one link.
+    - **Nothing doubles.** On an actor hit a client spawns only its predicted puff, never blood,
+      and its trace-bleed decals the server never sends. The server skips the shooter for a plain
+      puff, but gives one with a hit or attack sound a net id for every client, so that one
+      doubles the prediction: below level 3 as `SpawnPuff`, on a legacy actor, and at level 3,
+      where the command is suppressed, as the snapshot's mirror of the puff beside the predicted
+      one. The mirrors didn't make it, and the `[snap] shots` line counts both routes; the fix
+      changes legacy traffic and the puff's net id, so it waits for step 3's command sweep.
+    - **The relink cost:** a linked mirror pays a blockmap unlink and link on each move. The
+      ghostframe line times the relinks in a diagnostics build and counts `linked`, and the
+      dev-mode `fua_csnap_mirror_link 0` puts back the band-only link, so `abperf` can compare
+      the two in one session.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
@@ -591,8 +609,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   reverse a record-driven mover while the server's carried on. Both answer false with the mover
   gate off, where a client's legacy movers still need stock's veto.
   - `P_ChangeSector`'s two touching-list walks skip `NETFL_MIRROR`, which is not redundant here:
-    a mirror is relinked holding only its sector link, and the collide switch clears its
-    `MF_NOBLOCKMAP` (`GhostFrame`'s solidity step) with `fua_csnap_collide` on by default, so
+    a mirror that stands in for its actor is in the blockmap, and the collide switch clears its
+    `MF_NOCLIP` (`GhostFrame`'s solidity step) with `fua_csnap_collide` on by default, so
     without the skip a plane moving under a mirror can crush or push it.
   - Not measured here. Six windows failed their own preconditions rather than the code: one
     player start had two clients spawning inside each other, a crusher kills the obstacle

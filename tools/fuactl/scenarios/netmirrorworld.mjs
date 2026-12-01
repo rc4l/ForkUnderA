@@ -6,7 +6,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { withNetCopies, addPlayerStarts, runSteps, who, result } from "../src/netacs.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import { matchShots } from "./farhitscan.mjs";
@@ -14,7 +14,8 @@ import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
   textureceiling: "CEIL3_5", lightlevel: 192 };
-export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel"];
+export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
+  "MwSoundPistol", "MwLanePost", "MwPlainPistol"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
@@ -39,16 +40,29 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
   PCD.TERMINATE];
 
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
-export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20 };
+export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21 };
 export const BARRELS = [[1000, 300, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
   [900, 600, TID.removed]];
 export const ZOMBIES = [1628, 1700, 1772];
 export const SHOOTER_Y = 512, SHOTS = 8;
+// [Kaori-Chani] Part D's lane post, 592 units from the shooter, outside the collide band: a
+// barrel that can't die, so a burst of shots never leaves the sound pistol nothing to hit.
+export const LANE_BARREL = [720, SHOOTER_Y];
+// [Kaori-Chani] One accurate shot a press, however long a busy client holds the button, and no
+// alert, which would wake the zombiemen off their lane: a plain puff, and one with a hit sound.
+const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\n`
+  + "  +WEAPON.NOALERT\n  States\n"
+  + `  {\n  Fire:\n    PISG A 4\n    PISG B 6 A_FireBullets(0, 0, 1, 5, "${puff}")\n`
+  + "    PISG C 4\n    PISG B 5\n    Goto Ready\n  }\n}\n";
+export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons/pistol\"\n}\n"
+  + "actor MwLanePost : ExplosiveBarrel\n{\n  Health 1000000\n}\n"
+  + pistol("MwPlainPistol", "BulletPuff") + pistol("MwSoundPistol", "MwSoundPuff");
 const AREA = [1000, 600, 0, 450], LANE = { x: 600, y: 700, z: 16 };
 // [Kaori-Chani] Ten seconds, since the shooter's client, busy with its shots, can print late.
 const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
-export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8,
+export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LANE: 9,
+  LANE_REMOVE: 10, GIVE: 11,
   CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108 };
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
@@ -69,6 +83,13 @@ const clientC = () => logScript("mwc", [
 // [Kaori-Chani] Part D: fua_LineTrace east from a map point, along a lane with one barrel in it.
 const clientD = () => logScript("mwd", [fn("LineTrace", sv(0), 0, 0, fx(2048), 0,
   TRF_ABSPOSITION, fx(LANE.z), fx(LANE.x), fx(LANE.y))], setSv(0, fn("TracerCreate")));
+// [Kaori-Chani] Part D's lane barrel, spawned and removed by the server, and the sound pistol,
+// given by a NET script the shooter pukes.
+const serverLane = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost,
+  ...LANE_BARREL.map(fx), 0, TID.lane, 0]), PCD.DROP, PCD.TERMINATE];
+const serverLaneRemove = () => [...num(TID.lane), PCD.LSPEC1, SPECIAL.Thing_Remove, PCD.TERMINATE];
+const giveLanePistols = () => [...num(S.MwPlainPistol), ...num(1), PCD.GIVEINVENTORY,
+  ...num(S.MwSoundPistol), ...num(1), PCD.GIVEINVENTORY, PCD.TERMINATE];
 // [Kaori-Chani] Part E: a handle kept to the barrel the server then removes, read again after.
 const serverEKeep = () => [...activator(TID.removed),
   ...executeAlways(N.CL_E_KEEP, netOf(TID.removed), num(0)), PCD.TERMINATE];
@@ -100,9 +121,12 @@ export function buildNetMirrorWorldPk3() {
     closed(N.D, clientD()), closed(N.E_KEEP, serverEKeep()), closed(N.E_REMOVE, serverERemove()),
     closed(N.E_READ, serverERead()), closed(N.B, serverB()), clientside(N.CL_A, clientA()),
     clientside(N.CL_E_KEEP, clientEKeep()), clientside(N.CL_E_READ, clientERead()),
-    clientside(N.CL_B, clientB())], [N.C, N.D]);
+    clientside(N.CL_B, clientB()), closed(N.LANE, serverLane()),
+    closed(N.LANE_REMOVE, serverLaneRemove()),
+    { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
-  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) }]);
+  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
+    { name: "decorate.txt", data: DECORATE }]);
 }
 
 // [Kaori-Chani] Every "<tag> n n ..." line in a machine's output, as arrays of numbers.
@@ -174,6 +198,51 @@ export function judgeShots(shots, bar) {
   return faults;
 }
 
+// [Kaori-Chani] The shooter's [snap] shots and blood lines, each figure summed over the part.
+export function shotTotals(log) {
+  const t = { traced: 0, hit: 0, hitMirror: 0, predicted: 0, predictedMirror: 0, serverPuffs: 0,
+    doubles: 0, doublesMirror: 0, bloodMirror: 0, bloodLegacy: 0, lines: 0 };
+  const shots = new RegExp("\\[snap\\] shots: (\\d+) traced, (\\d+) hit an actor"
+    + " \\((\\d+) a mirror\\)"
+    + " \\| (\\d+) puffs predicted on actors \\((\\d+) on mirrors\\) \\| (\\d+) server puffs"
+    + " \\| (\\d+) doubles \\((\\d+) on mirrors\\)", "g");
+  const keys = ["traced", "hit", "hitMirror", "predicted", "predictedMirror", "serverPuffs",
+    "doubles", "doublesMirror"];
+  for (const m of String(log).matchAll(shots)) {
+    keys.forEach((k, i) => { t[k] += Number(m[i + 1]); });
+    t.lines++;
+  }
+  for (const m of String(log).matchAll(/\[snap\] blood: (\d+) to mirror, (\d+) legacy/g)) {
+    t.bloodMirror += Number(m[1]);
+    t.bloodLegacy += Number(m[2]);
+  }
+  return t;
+}
+
+// [Kaori-Chani] The lane's plain puffs never doubled and its sound puffs each did, by SpawnPuff
+// below level 3 and as a mirror at level 3, where the barrel and the zombiemen are mirrors too.
+export function judgePuffs({ plain, sound, zombies }, level) {
+  if (!plain.lines && !sound.lines) return ["D: the shooter printed no [snap] shots line"];
+  const mirrors = level >= 3;
+  const faults = [];
+  for (const [t, what] of [[plain, "plain"], [sound, "sound"]]) {
+    if (t.predicted < 1) faults.push(`D: the ${what} pistol predicted no puff on the post`);
+    const on = mirrors ? t.predicted : 0;
+    if (t.predictedMirror !== on)
+      faults.push(`D: ${t.predictedMirror} of the ${what} puffs were on mirrors, not ${on}`);
+  }
+  if (plain.doubles) faults.push(`D: the plain puff doubled ${plain.doubles} times, not 0`);
+  if (sound.doubles !== sound.predicted)
+    faults.push(`D: the sound puff doubled ${sound.doubles} of ${sound.predicted} times`);
+  const onMirrors = mirrors ? sound.doubles : 0, got = sound.doublesMirror;
+  if (got !== onMirrors)
+    faults.push(`D: ${got} of the sound doubles were on mirrors, not ${onMirrors}`);
+  const blood = mirrors ? zombies.bloodMirror : zombies.bloodLegacy;
+  const body = mirrors ? "mirror" : "copy";
+  if (!blood) faults.push(`D: no server blood reached a zombieman's ${body}`);
+  return faults;
+}
+
 // [Kaori-Chani] Each member's output after `command` on the server's console and `tics` more tics,
 // and up to MORE beyond while a member has printed no `tag` line, as a busy client prints late.
 async function heardAfter(set, members, command, tics, tag) {
@@ -190,8 +259,45 @@ const report = async (c) => {
   return j && Array.isArray(j.shots) ? j : { shots: [] };
 };
 
+// [Kaori-Chani] The lane post shot once with each pistol and removed, all while the zombiemen,
+// deaf and facing away, sleep; returns where in the shooter's log each pistol's window lies.
+async function fireLane(set, shooter, log) {
+  const sc = set.server.c;
+  const logged = () => log().length;
+  // [Kaori-Chani] Until a shots line past `from` satisfies `seen`, then `tics` more, as a busy
+  // client prints late and a double is counted only once the server's puff arrives.
+  const settle = async (from, seen, tics) => {
+    for (let t = 0; t < MORE && !seen(shotTotals(log().slice(from))); t += 5)
+      await cap.waitTics(sc, 5);
+    await cap.waitTics(sc, tics);
+  };
+  const shoot = async () => {
+    await cap.exec(shooter.c, "+attack", { quietMs: 30 });
+    await cap.sleep(60);
+    await cap.exec(shooter.c, "-attack", { quietMs: 30 });
+  };
+  // [Kaori-Chani] Five seconds a switch, since a busy client takes the use late, and a shot from
+  // the pistol it still holds would spread and wake the zombiemen.
+  const wield = async (weapon) => {
+    await cap.exec(shooter.c, `use ${weapon}`, { quietMs: 120 });
+    await cap.waitTics(sc, 175);
+  };
+  await cap.exec(sc, `puke ${N.LANE}`, { quietMs: 300 });
+  await wield("MwPlainPistol");
+  const plainFrom = logged();
+  await shoot();
+  await settle(plainFrom, (t) => t.predicted > 0, 105);
+  await wield("MwSoundPistol");
+  const soundFrom = logged();
+  await shoot();
+  await settle(soundFrom, (t) => t.doubles > 0, 105);
+  const soundTo = logged();
+  await cap.exec(sc, `puke ${N.LANE_REMOVE}`, { quietMs: 300 });
+  await wield("Pistol");
+  return { plainFrom, soundFrom, soundTo };
+}
+
 async function fireShots(set, shooter) {
-  await cap.exec(shooter.c, "god", { quietMs: 120 });
   for (const c of [set.server.c, shooter.c])
     await cap.exec(c, "fua_unlagged_report reset", { quietMs: 120 });
   for (let i = 0; i < SHOTS; i++) {
@@ -219,7 +325,19 @@ export async function judgeNetplay(set, label, { config }) {
     { script: N.D, tags: ["d"], server: false, tics: 70 }];
   for (const [m, logs] of await runSteps(set, steps, { server: false }))
     add(m, [...judgeC(rowsOf(logs.c, "mwc"), BARRELS.length), ...judgeD(rowsOf(logs.d, "mwd"))]);
-  add(set.clients[0], judgeShots(await fireShots(set, set.clients[0]), config.agree));
+  // [Kaori-Chani] God first, as a stray shot that wakes the zombiemen can't then kill the shooter.
+  const shooter = set.clients[0];
+  const log = () => readEngineLog(shooter.inst);
+  await cap.exec(shooter.c, "god", { quietMs: 120 });
+  await cap.exec(shooter.c, "fua_snap_stats 1", { quietMs: 120 });
+  const lane = await fireLane(set, shooter, log);
+  add(shooter, judgeShots(await fireShots(set, shooter), config.agree));
+  await cap.waitTics(sc, 70);
+  const text = log();
+  add(shooter, judgePuffs({ plain: shotTotals(text.slice(lane.plainFrom, lane.soundFrom)),
+    sound: shotTotals(text.slice(lane.soundFrom, lane.soundTo)),
+    zombies: shotTotals(text.slice(lane.soundTo)) }, config.level));
+  await cap.exec(shooter.c, "fua_snap_stats 0", { quietMs: 120 });
   const keep = await all(`puke ${N.E_KEEP}`, 70, "mwe1");
   await cap.exec(sc, `puke ${N.E_REMOVE}`, { quietMs: 300 });
   await cap.waitTics(sc, 105);

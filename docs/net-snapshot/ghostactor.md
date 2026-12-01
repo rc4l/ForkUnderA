@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp
 
 ## Responsibility
 
@@ -61,7 +61,12 @@ client read a placed barrel's angle as 0, a walker's position as where it spawne
 monster as alive. A remote player's own actor takes its angle the same tic even when it has not moved.
 A mirror with a hidden legacy copy never turns solid either (`ComputeMirrorMayCollide`): the copy,
 following it, already blocks the player, and both in the blockmap made a client's searches find the actor
-twice (netacsqueries). At level 3 the mirror is all there is, and it collides as before.
+twice (netacsqueries). At level 3 the mirror is all there is: it is in the blockmap as its class
+is, where a client's traces and area searches find it, and blocks only inside the collide band,
+`MF_NOCLIP` keeping a far one from blocking or being stood on (`ComputeMirrorLinked`). The wire's
+corpse bit clears its `MF_SHOOTABLE` and `MF_SOLID`, as a server's death does, so a hitscan passes
+a corpse (`ComputeMirrorLifeFlags`). `fua_csnap_mirror_link` 0 keeps the old rule, linked only in
+the band, for the relink A/B.
 When a ghost leaves, the server having removed its actor, the legacy copy goes with it
 (`ComputeLeaveDestroysLegacy`): kept hidden, an exploded rocket outlived the server's for good, since a
 client never explodes a server's missile itself. Inventory is the exception, since a pickup also leaves
@@ -84,7 +89,10 @@ rather than the previous frame's:
    mirror's `target` (the shooter's mirror first) until one succeeds.
 5. Decides solidity against the local player's pawn, before the cull: a mirror whose class is solid
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
-   and never while the wire says corpse.
+   and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
+   from it: a standing mirror is linked as its class is, any other only while solid, and a link
+   change unlinks before `MF_NOBLOCKMAP` changes and relinks after, which a flip of
+   `fua_csnap_mirror_link` takes too.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -208,6 +216,18 @@ an event a window total.
 - `[snap] early calls` counts the script calls that waited for their activator's mirror: queued,
   still waiting, found (the longest wait in tics and stream frames), left, expired, refused at the
   cap and dropped at a map change, and the remade mirrors whose old actor held an ACS handle.
+- `[snap] shots` follows this client's own hitscans: its traces, those that hit an actor and a
+  mirror, the puffs it predicted on an actor (`cl_clientsidepuffs`) and on a mirror, the server's
+  puffs: a puff, cosmetic copy or new mirror of a kept predicted puff's class within its window
+  (`ComputeShotPuffCandidate`), and the doubles: a server puff landing within 8 units across and
+  16 up or down of a predicted one, at most 70 tics later, each predicted puff paired once, oldest
+  first (`ComputeShotPuffPair`). A plain puff never doubles, since the server skips its shooter;
+  one with a hit or attack sound does, since the server gives it a net id for every client: below
+  level 3 as `SpawnPuff`, and at level 3, where that command is suppressed, as the snapshot's
+  mirror of the puff (`ghost_CreateMirror`).
+- The ghostframe line's `relink` adds the relinks' time a fill, taken in a diagnostics build only
+  (`untimed` otherwise), and `linked`, the mirrors in the blockmap; the collide line names the link
+  rule (`class` or `band`) and counts link changes, the read-back an A/B of the two wants.
 - `fua_csnap_ghostinfo`'s `age` is milliseconds since the newest state arrived: small means any
   staleness is this client's, thousands that the entity is not reaching it, and small while a
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
@@ -390,8 +410,10 @@ Unarchived: `fua_csnap_ghosts` (the master switch, set by the network path), `fu
 off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still counts at 0),
 `fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides over
 its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client recording;
-0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines). Of these only
-`fua_csnap_recmirror` and `fua_csnap_loopcensus` are dev-mode tools; the rest set how the game
+0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
+`fua_csnap_mirror_link` (on: a standing mirror is in the blockmap as its class is; 0 the band-only
+link, for the relink A/B). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus` and
+`fua_csnap_mirror_link` are dev-mode tools; the rest set how the game
 looks, which is a player's choice on any server. Stock's
 `nomonsterinterpolation` draws a walking monster's steps as they land, and `cl_capfps` draws every
 actor at its tic's end; the recorder logs both.
@@ -425,7 +447,7 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Twelve files
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Fourteen files
 call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
@@ -440,15 +462,19 @@ call this header:
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
+  tracer's, which pass only a mirror with a legacy copy.
+- `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
+  `fua_unlagged_report` the hit's snapshot id.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
   `ActorForNetID` for `client_EarthQuake`'s centre; `DeferUntilMirror` in the `Execute` of
-  `ACSScriptExecute` and `ACSSendString`; and `RespawnBehindMirror` for an item respawn behind a
-  mirror.
+  `ACSScriptExecute` and `ACSSendString`; `RespawnBehindMirror` for an item respawn behind a
+  mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and `SpawnPuffNoNetID`.
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
-  `AActor::Tick`.
+  `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`
   in `client_predict_DoPrediction`.
 - `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`, and
@@ -456,8 +482,10 @@ call this header:
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
 
 The mirror guards elsewhere -- no damage in `p_interaction.cpp`, no removal in `p_things.cpp`, no
-crushing in `p_map.cpp`, the collision in `PIT_CheckThing` -- are tests of `NETFL_MIRROR` and
-`STFL_SNAPGHOSTHIDDEN`, not calls here.
+crushing in `p_map.cpp`, the collision in `PIT_CheckThing`, and in `p_map.cpp` no teleport block or
+telefrag (`P_TeleportMove`, `P_PlayerStartStomp`), no use (`P_UseTraverse`), no push by a mover
+(`P_FindAboveIntersectors`, `P_FindBelowIntersectors`) and no standing on a thing (`P_TestMobjZ`)
+-- are tests of `NETFL_MIRROR` and `STFL_SNAPGHOSTHIDDEN`, not calls here.
 
 Inside the module: `apply.cpp` calls `HideEnteredLegacy` and the fold; `capture.cpp` forwards the
 cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which is defined here;
@@ -465,8 +493,16 @@ cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which 
 
 ## Tests
 
-No self-test block for the mirrors: they need a level. The four units are GoogleTest files under
+No self-test block for the mirrors: they need a level. The six units are GoogleTest files under
 the 100% line gate:
+- `computation/shot_compute_test.cpp`: a server spawn counted only when its class was predicted in
+  the window (`ComputeShotPuffCandidate`), a server puff doubling the predicted one it lands on,
+  class, place and time each refusing a pair at its edge, and each predicted puff pairing once,
+  oldest first (`ComputeShotPuffPair`).
+- `computation/follow_compute_test.cpp`, the parts this page owns: a standing mirror linked as its
+  class is under the link rule and only while solid otherwise or beside a legacy copy
+  (`ComputeMirrorLinked`), and a corpse's life bits cleared and a raised one's put back
+  (`ComputeMirrorLifeFlags`).
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it
@@ -493,6 +529,7 @@ the 100% line gate:
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
-properties`, `[snap] smoothing` and `[snap] smoothing by kind` lines report what the mirrors did,
+properties`, `[snap] smoothing`, `[snap] smoothing by kind` and `[snap] shots` lines report what the
+mirrors did,
 and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
 drawing.

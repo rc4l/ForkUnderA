@@ -155,6 +155,13 @@ bool MirrorIsDead(const AActor* pActor);
 // [Kaori-Chani] How many living mirrors that stand in for their actors `counts` keeps, for ACS
 // ThingCount's walk with tid 0.
 int CountStandingMirrors(const std::function<bool(AActor*)>& counts);
+// [Kaori-Chani] A client's own trace and its hit, counted for the [snap] shots line, and the id
+// its shot log records: a mirror's snapshot id, else the NetID, -1 for no actor.
+int ClientShotHit(const AActor* pShooter, const AActor* pHit);
+// [Kaori-Chani] A puff this client's player predicted on `pVictim`, kept for a server's to pair.
+void NotePredictedPuff(const AActor* pPuff, const AActor* pSource, const AActor* pVictim);
+// [Kaori-Chani] A puff, copy or new mirror from the server: a double of a predicted puff it pairs.
+void NoteServerPuff(const AActor* pPuff);
 
 // Destroys every mirror actor, in a live level only; a level going away
 // calls LevelUnloaded instead.

@@ -6556,7 +6556,8 @@ void ServerCommands::SpawnBloodSplatter2::Execute()
 //
 void ServerCommands::SpawnPuff::Execute()
 {
-	CLIENT_SpawnThing( pufftype, x, y, z, id, SPAWNFLAG_PUFF );
+	// [Kaori-Chani] features/net-snapshot: paired with the shooter's predicted puff it doubles.
+	zx::netsnapshot::NoteServerPuff( CLIENT_SpawnThing( pufftype, x, y, z, id, SPAWNFLAG_PUFF ));
 }
 
 //*****************************************************************************
@@ -6567,6 +6568,8 @@ void ServerCommands::SpawnPuffNoNetID::Execute()
 
 	if ( puff == NULL )
 		return;
+	// [Kaori-Chani] features/net-snapshot: paired with the shooter's predicted puff it doubles.
+	zx::netsnapshot::NoteServerPuff( puff );
 
 	// [BB] If we are supposed to set the translation, set it, if we sucessfully spawned the actor.
 	if ( ContainsTranslation() )

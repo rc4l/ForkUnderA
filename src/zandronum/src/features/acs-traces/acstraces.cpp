@@ -27,6 +27,7 @@
 #include "features/acs-fields/computation/fields_compute.h"
 #include "features/acs-handles/acshandles.h"
 #include "features/acs-queries/acsqueries.h"
+#include "features/net-snapshot/ghostactor.h"
 
 // [Doruk-Aksoy] The SAVEVER from which scripts save their tracers, and from which tracers save their rules.
 static const int kTracerSaveVersion = 4541;
@@ -101,7 +102,9 @@ ETraceStatus CheckLineTrace(FTraceResults &res, void *userdata)
 {
 	const LineTraceData *data = static_cast<const LineTraceData *>(userdata);
 	const bool sameSpecies = data->thruSpecies && res.HitType == TRACE_HitActor && res.Actor->GetSpecies() == data->caller->GetSpecies();
-	const bool mirror = res.HitType == TRACE_HitActor && (res.Actor->NetworkFlags & NETFL_MIRROR) != 0;
+	// [Kaori-Chani] Passed by only a mirror with a legacy copy: one that stands in is the actor.
+	const bool mirror = res.HitType == TRACE_HitActor
+		&& (res.Actor->NetworkFlags & NETFL_MIRROR) != 0 && !netsnapshot::MirrorStandsIn(res.Actor);
 	return ETraceStatus(ComputeLineTraceDecision(res.HitType, mirror, data->thruActors, data->thruSpecies, sameSpecies));
 }
 
@@ -206,7 +209,11 @@ struct RuleTrace
 	ETraceStatus Decide(const FTraceResults &res)
 	{
 		// [Doruk-Aksoy] A client's snapshot mirror only draws the actor scripts read, so no rule ever sees one; an actor a callback removed is passed by.
-		if (res.HitType == TRACE_HitActor && res.Actor != NULL && ((res.Actor->NetworkFlags & NETFL_MIRROR) || (res.Actor->ObjectFlags & OF_EuthanizeMe)))
+		// [Kaori-Chani] A mirror that stands in for its actor, as at level 3, is seen.
+		const AActor *hit = (res.HitType == TRACE_HitActor) ? res.Actor : NULL;
+		const bool hidden = (hit != NULL) && (hit->NetworkFlags & NETFL_MIRROR)
+			&& !netsnapshot::MirrorStandsIn(hit);
+		if (hidden || ((hit != NULL) && (hit->ObjectFlags & OF_EuthanizeMe)))
 			return TRACE_Skip;
 		decided = true;
 		lastType = res.HitType;
