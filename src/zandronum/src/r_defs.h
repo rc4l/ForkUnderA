@@ -688,7 +688,7 @@ struct sector_t : SectorReads<sector_t>
 	sector_t *FindModelFloorSector (fixed_t floordestheight) const;		// jff 2/04/98
 	sector_t *FindModelCeilingSector (fixed_t floordestheight) const;	// jff 2/04/98
 	int FindMinSurroundingLight (int max) const;
-	sector_t *NextSpecialSector (int type, sector_t *prev) const;		// [RH]
+	sector_t *NextSpecialSector (int type, sector_t *prev, bool skipVisited = false) const;		// [RH] [Doruk-Aksoy] skipVisited passes sectors marked with this validcount, as UZDoom's P_NextSpecialSectorVC
 	fixed_t FindLowestCeilingPoint (vertex_t **v) const;
 	fixed_t FindHighestFloorPoint (vertex_t **v) const;
 	void AdjustFloorClip () const;
