@@ -162,7 +162,10 @@ TEST(ComputeLineStateJson, AlphaAndFlags)
 	r.index = 31;
 	r.alpha = 0.75;
 	r.flags = 0x01000002;
-	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218}", ComputeLineStateJson(r));
+	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":0,\"mapped\":0}", ComputeLineStateJson(r));
+	r.automapStyle = 7;
+	r.mapped = true;
+	EXPECT_EQ("{\"i\":31,\"alpha\":0.750,\"flags\":16777218,\"automapStyle\":7,\"mapped\":1}", ComputeLineStateJson(r));
 }
 
 TEST(ComputePageRange, ClampedToWhatExists)

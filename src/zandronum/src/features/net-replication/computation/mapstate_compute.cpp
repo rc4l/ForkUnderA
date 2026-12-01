@@ -50,6 +50,7 @@ LineLook ComputeTakeFamilies(const LineLook &sent, const LineLook &now, unsigned
 	if (families & kLineFlags) out.clientFlags = now.clientFlags;
 	for (int i = 0; i < 6; i++)
 		if (families & (kLineTexture << i)) out.textures[i] = now.textures[i];
+	if (families & kLineAutomapStyle) out.automapStyle = now.automapStyle;
 	return out;
 }
 
@@ -60,6 +61,7 @@ unsigned ComputeLineChanges(const LineLook &was, const LineLook &now)
 	if (was.clientFlags != now.clientFlags) bits |= kLineFlags;
 	for (int i = 0; i < 6; i++)
 		if (was.textures[i] != now.textures[i]) bits |= kLineTexture << i;
+	if (was.automapStyle != now.automapStyle) bits |= kLineAutomapStyle;
 	return bits;
 }
 

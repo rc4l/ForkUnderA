@@ -746,13 +746,14 @@ public:
 		doorClose,
 		doorOpen,
 		doorRaise,
-		doorRaiseIn5Mins,
+		doorRaiseIn5Mins,	// [Doruk-Aksoy] UZDoom's doorWaitRaise: waits topcountdown tics and then raises
 		doorCloseWaitOpen,
+		doorWaitClose,		// [Doruk-Aksoy] features/line-specials: UZDoom's open door waiting topcountdown tics and then closing as doorRaise
 	};
 
 	DDoor (sector_t *sector);
 	// [BC] Added option to create doors soundlessly.
-	DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTag, bool bNoSound = false);
+	DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTag, bool bNoSound = false, int topcountdown = 0);
 
 	void Serialize (FArchive &arc);
 	void Tick ();
@@ -809,7 +810,7 @@ protected:
 
 	friend bool	EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 						   int tag, int speed, int delay, int lock,
-						   int lightTag, bool boomgen);
+						   int lightTag, bool boomgen, int topcountdown);
 	friend void P_SpawnDoorCloseIn30 (sector_t *sec);
 	friend void P_SpawnDoorRaiseIn5Mins (sector_t *sec);
 private:
@@ -831,9 +832,10 @@ private:
 	friend bool zx::netsnapshot::MoverDoorOwnsPlane (sector_t *sec);
 };
 
+// [Doruk-Aksoy] topcountdown: the tics doorRaiseIn5Mins and doorWaitClose wait first (features/line-specials).
 bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 				int tag, int speed, int delay, int lock,
-				int lightTag, bool boomgen = false);
+				int lightTag, bool boomgen = false, int topcountdown = 0);
 void P_SpawnDoorCloseIn30 (sector_t *sec);
 void P_SpawnDoorRaiseIn5Mins (sector_t *sec);
 // [Kaori-Chani] features/net-snapshot: client_PlayPlatSound's switch by sector, for a client
@@ -852,6 +854,13 @@ class DAnimatedDoor : public DMovingCeiling
 {
 	DECLARE_CLASS (DAnimatedDoor, DMovingCeiling)
 public:
+	// [Doruk-Aksoy] features/line-specials: UZDoom's, Door_Animated opening a door and Door_AnimatedClose only closing a waiting one.
+	enum EADType
+	{
+		adOpenClose,
+		adClose
+	};
+
 	DAnimatedDoor (sector_t *sector);
 	DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay, FDoorAnimation *anim);
 
@@ -877,12 +886,12 @@ protected:
 	int m_Delay;
 	bool m_SetBlocking1, m_SetBlocking2;
 
-	friend bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay);
+	friend bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay, EADType type);
 private:
 	DAnimatedDoor ();
 };
 
-bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay);
+bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay, DAnimatedDoor::EADType type = DAnimatedDoor::adOpenClose);
 
 //
 // P_CEILNG

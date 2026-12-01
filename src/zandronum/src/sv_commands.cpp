@@ -3823,6 +3823,33 @@ void SERVERCOMMANDS_DoSectorLightPhased( ULONG ulSector, LONG lBaseLevel, LONG l
 //*****************************************************************************
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/line-specials: the colour a line's automap draws it in, Line_SetAutomapStyle's.
+void SERVERCOMMANDS_SetLineAutomapStyle( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	ServerCommands::SetLineAutomapStyle command;
+	command.SetLine( &lines[ulLine] );
+	command.SetStyle( lines[ulLine].automapstyle );
+	command.sendCommandToClients ( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, as one change each client makes to its own.
+void SERVERCOMMANDS_SetLineMapped( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	ServerCommands::SetLineMapped command;
+	command.SetLine( &lines[ulLine] );
+	command.SetMapped( ( lines[ulLine].flags & ML_MAPPED ) ? 1 : 0 );
+	command.sendCommandToClients ( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_SetLineAlpha( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if ( ulLine >= (ULONG)numlines )

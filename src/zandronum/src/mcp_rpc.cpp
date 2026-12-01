@@ -875,6 +875,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.index = i;
 				r.alpha = FIXED2DBL( lines[i].Alpha );
 				r.flags = lines[i].flags & zx::netprotocol::kClientLineFlags;
+				r.automapStyle = lines[i].automapstyle;
+				r.mapped = ( lines[i].flags & ML_MAPPED ) != 0;
 				body += zx::mcp::ComputeLineStateJson( r );
 			}
 			else

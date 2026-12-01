@@ -50,6 +50,7 @@
 
 #include "networkheaders.h"
 #include "mcp_bridge.h" // [rc4l] MCP_NetProf_Recv (no-op when the bridge is off)
+#include "features/line-specials/computation/automap_compute.h"	// [Doruk-Aksoy] automap styles
 
 // [AK] Including "networkheaders.h" in Windows also includes <wingdi.h> which
 // already defines OPAQUE. We need this constant for SVC2_FLASHSTEALTHMONSTER,
@@ -7695,6 +7696,23 @@ void ServerCommands::DoSectorLightPhased::Execute()
 void ServerCommands::SetLineAlpha::Execute()
 {
 	line->Alpha = alpha;
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/line-specials: a line's automap style from its server, one past UZDoom's styles drawing the line's kind.
+void ServerCommands::SetLineAutomapStyle::Execute()
+{
+	line->automapstyle = zx::linespecials::ComputeAutomapStyleKnown( style ) ? (BYTE)style : 0;
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/line-specials: the server's Line_SetAutomapFlags marking a line mapped or not, after which this client maps it as it sees it.
+void ServerCommands::SetLineMapped::Execute()
+{
+	if ( mapped )
+		line->flags |= ML_MAPPED;
+	else
+		line->flags &= ~ML_MAPPED;
 }
 
 //*****************************************************************************

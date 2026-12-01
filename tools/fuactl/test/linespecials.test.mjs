@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASES, READS, TAG, BARREL_TID, STOPPER_TID, PROBE, UZDOOM_HEIGHTS, UZDOOM_HEALTH, UZDOOM_CHAIN, buildScript, buildFreezeScript, buildSpecialsWad,
+import { CASES, READS, TAG, BARREL_TID, STOPPER_TID, PROBE, ANIMDEFS, UZDOOM_HEIGHTS, UZDOOM_HEALTH, UZDOOM_CHAIN, buildScript, buildFreezeScript, buildSpecialsWad,
   buildSpecialsMap, parseHeights, judgeHeights, parseHealth, judgeHealth } from "../scenarios/linespecials.mjs";
 import { PCD } from "../src/acs.mjs";
 
-test("each special 256 to 280 and 284 has its case, and the script reads every sector's two heights and the probe's health", () => {
+test("each special 105, 106, 256 to 280 and 284 has its case, and the script reads every sector's two heights and the probe's health", () => {
   const specials = CASES.map((c) => c.special);
-  for (const n of [...Array.from({ length: 15 }, (_, k) => 256 + k), 271, 272, 273, 275, 276, 279, 280, 284]) assert.ok(specials.includes(n), `${n}`);
+  for (const n of [105, 106, ...Array.from({ length: 15 }, (_, k) => 256 + k), 271, 272, 273, 274, 275, 276, 279, 280, 284]) assert.ok(specials.includes(n), `${n}`);
   assert.equal(UZDOOM_HEIGHTS.length, READS.length);
   assert.equal(READS.length, CASES.length + 6);
   const script = buildScript();
@@ -17,6 +17,7 @@ test("each special 256 to 280 and 284 has its case, and the script reads every s
   assert.equal(TAG(0), 1);
   assert.equal(TAG(CASES.findIndex((c) => c.special === 272)), TAG(CASES.findIndex((c) => c.special === 271)) + 3);
   assert.ok(buildSpecialsWad().length > 0 && UZDOOM_CHAIN.includes("puke 1"));
+  assert.ok(buildSpecialsWad().includes(Buffer.from("animateddoor SPCDOOR1")) && /pic SPCDOOR4/.test(ANIMDEFS));
 });
 
 test("a stair's steps face it and the next step, a stop case has a stopper barrel, and only crushers are frozen", () => {
@@ -26,6 +27,9 @@ test("a stair's steps face it and the next step, a stop case has a stopper barre
   const stops = CASES.filter((c) => c.start).length;
   assert.equal(m.things.filter((t) => t.id === STOPPER_TID).length, stops);
   assert.equal(m.things.filter((t) => t.id === PROBE.tid).length, 1);
+  // [Doruk-Aksoy] The animated door's own sides carry its texture on top, where Door_Animated looks for it.
+  const door = TAG(CASES.findIndex((c) => c.special === 274));
+  assert.ok(m.lines.some((l) => m.sides[l.sidefront].sector === door && m.sides[l.sidefront].texturetop === "SPCDOOR1"));
   const freeze = buildFreezeScript();
   assert.equal(freeze.filter((w) => w === 44).length, CASES.filter((c) => c.cycles).length);
   assert.equal(freeze.at(-1), PCD.TERMINATE);
@@ -62,6 +66,19 @@ test("the netgame: the server's logged heights held to UZDoom's, then each machi
   assert.deepEqual(heightsOf(null), READS.map(() => null));
   assert.deepEqual(judgeMachine(UZDOOM_HEIGHTS, UZDOOM_HEIGHTS), []);
   assert.match(judgeMachine(READS.map(() => null), UZDOOM_HEIGHTS).join(), /Floor_LowerToHighestEE \(256\) holds nothing, not 0 224/);
+  // [Doruk-Aksoy] Only the crusher stopped between units may sit on the whole unit below; any other read must match exactly.
+  const slow = READS.findIndex((r) => r.c.clientsWhole);
+  const fractional = UZDOOM_HEIGHTS.map((h) => h.slice());
+  fractional[slow] = [0, 94.875];
+  const whole = fractional.map((h) => h.slice());
+  whole[slow] = [0, 94];
+  assert.deepEqual(judgeMachine(whole, fractional), []);
+  whole[slow] = [0, 93];
+  assert.match(judgeMachine(whole, fractional).join(), /slow, on a pillar \(284\) holds 0 93, not 0 94.875/);
+  const sync = READS.findIndex((r) => r.c.special === 271);
+  const off = fractional.map((h) => h.slice());
+  off[sync] = [Math.floor(fractional[sync][0]), fractional[sync][1]];
+  assert.match(judgeMachine(off, fractional).join(), /Stairs_BuildUpDoomSync \(271\) step 1 holds 13 128, not 13.25 128/);
   const member = (role, heights) => ({ role, c: { rpc: async () => ({ sectors: rows(heights) }) } });
   const goodLog = `heights ${UZDOOM_HEIGHTS.flat().map((v) => v * 65536).join(" ")} health ${UZDOOM_HEALTH}`;
   const sent = [];

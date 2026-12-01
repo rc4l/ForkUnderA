@@ -13,6 +13,12 @@ namespace zx { namespace netreplication {
 // [Doruk-Aksoy] A particle a server script spawned: sent to each client whose view is within kParticleSendRange of it, at most kParticlesPerTic a tic each.
 void SendParticle(const acsparity::ParticleSpawn &particle);
 
+// [Doruk-Aksoy] features/line-specials: Polyobj_StopSound silencing a polyobject, which every client's own sequence follows.
+void SendPolyobjSoundStop(int polyNum);
+
+// [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, one change each client makes to its own mapped lines.
+void SendLineMapped(int line);
+
 }} // namespace zx::netreplication
 
 #endif // ZX_NETREPLICATION_EFFECTS_H

@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] UZDoom's action specials 256 to 284 (features/line-specials), the gap a floor or ceiling mover stops short by, every floor type's
+// [Doruk-Aksoy] UZDoom's action specials 105, 106 and 256 to 284 (features/line-specials), the gap a floor or ceiling mover stops short by, every floor type's
 // crush and the crusher's slowdown: exit 0 when each special, run as a barrel's death special (a stop's mover started by a barrel 35 tics before),
 // leaves its tagged sectors' floors and ceilings where UZDoom's leaves them. The build before ran none of them, ignored the gap and slowed no crusher.
 //
@@ -16,6 +16,9 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 
 const SPEED = 64;
+// [Doruk-Aksoy] Freedoom's SPCDOOR1, an animated door by this wad's ANIMDEFS, opening and closing through SPCDOOR2 to 4.
+const ANIMATED_DOOR = "SPCDOOR1";
+export const ANIMDEFS = `animateddoor ${ANIMATED_DOOR}\n  pic SPCDOOR2\n  pic SPCDOOR3\n  pic SPCDOOR4\n`;
 // [Doruk-Aksoy] A pillar a mover crushes but does not kill in the time: shootable, so it does not fit, its health showing the crush's damage.
 export const PROBE = { ednum: 20502, height: 128, health: 1000, tid: 60 };
 export const DECORATE = `actor ZxCrushProbe ${PROBE.ednum}
@@ -68,10 +71,16 @@ export const CASES = [
   { name: "Ceiling_MoveToValueAndCrush", special: 280, args: [SPEED, 96, 10, 0], floor: 0, ceil: 256 },
   { name: "Generic_CrusherDist, fast", special: 284, args: [64, 64, 0, 10], floor: 0, ceil: 128, cycles: true },
   // [Doruk-Aksoy] Both speeds 24 or under: slowdown, the ceiling crawling once it presses the pillar.
-  { name: "Generic_CrusherDist, slow, on a pillar", special: 284, args: [16, 16, 0, 10], floor: 0, ceil: 160, thing: PROBE.ednum, cycles: true },
+  // [Doruk-Aksoy] Stopped between units, its clients take Ceiling_CrushStop's legacy plane, a whole unit until movers ride records (fua_snap_nolegacy 3).
+  { name: "Generic_CrusherDist, slow, on a pillar", special: 284, args: [16, 16, 0, 10], floor: 0, ceil: 160, thing: PROBE.ednum, cycles: true, clientsWhole: true },
   // [Doruk-Aksoy] Doom's crush moves on through the pillar where no crush stops at it; Generic_Floor's crush flag (16) reaches every target.
   { name: "Generic_Floor to the ceiling crushing a pillar", special: 200, args: [SPEED, 0, 5, 24], floor: 0, ceil: 160, thing: PROBE.ednum, thingTid: PROBE.tid },
   { name: "Floor_MoveToValueAndCrush crushing a pillar, Doom's way", special: 279, args: [8, 150, 10, 1], floor: 0, ceil: 160, thing: PROBE.ednum },
+  // [Doruk-Aksoy] Tier 3: a closed door raising after a wait of 70 tics (then waiting open past a netgame's checks), an open one closing after 70, read while each moves.
+  { name: "Door_WaitRaise", special: 105, args: [16, 2000, 70, 0], floor: 0, ceil: 0 },
+  { name: "Door_WaitClose", special: 106, args: [16, 70, 0], floor: 0, ceil: 128 },
+  // [Doruk-Aksoy] Door_Animated opens the door to wait 200 tics; Door_AnimatedClose 35 tics in closes it (the door's top texture is ANIMDEFS' door).
+  { name: "Door_AnimatedClose on an open door", special: 274, args: [1], start: { special: 14, args: [1, 200, 0] }, floor: 0, ceil: 0, top: ANIMATED_DOOR },
 ];
 // [Doruk-Aksoy] Each sector read back, a case's steps in a row; read k is tagged k + 1 and is the map's sector k + 1, the room being sector 0.
 export const READS = CASES.flatMap((c, i) => Array.from({ length: c.steps || 1 }, (_, step) => ({ c, i, step })));
@@ -100,12 +109,13 @@ export function buildSpecialsMap() {
     const props = { heightfloor: c.floor, heightceiling: c.ceil, texturefloor: c.flat || "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
     const steps = Array.from({ length: n }, (_, k) => m.sector({ ...props, id: TAG(i) + k }));
     // [Doruk-Aksoy] Each step's lines face it, the next step behind its east edge, so a stair finds them in order.
+    const inner = c.top ? { ...edge, texturetop: c.top } : edge;
     steps.forEach((s, k) => {
       const xa = x + k * w, xb = xa + w;
-      if (k === 0) m.opening(xa, 200, xa, 296, s, room, edge, edge);
-      m.opening(xa, 296, xb, 296, s, room, edge, edge);
-      m.opening(xb, 296, xb, 200, s, k + 1 < n ? steps[k + 1] : room, edge, edge);
-      m.opening(xb, 200, xa, 200, s, room, edge, edge);
+      if (k === 0) m.opening(xa, 200, xa, 296, s, room, inner, edge);
+      m.opening(xa, 296, xb, 296, s, room, inner, edge);
+      m.opening(xb, 296, xb, 200, s, k + 1 < n ? steps[k + 1] : room, inner, edge);
+      m.opening(xb, 200, xa, 200, s, room, inner, edge);
     });
     if (c.thing) m.thing({ x: x + 48, y: 248, angle: 0, type: c.thing, id: c.thingTid || 0 });
     if (c.start) {
@@ -142,7 +152,8 @@ export function buildFreezeScript() {
 // [Doruk-Aksoy] The probe's DECORATE and `map`, script 1 its behavior, and script 2 too where `freeze` asks.
 export function specialsWad(map, { freeze = false } = {}) {
   const scripts = [{ code: buildScript(), type: SCRIPT.CLOSED, number: 1 }, ...(freeze ? [{ code: buildFreezeScript(), type: SCRIPT.CLOSED, number: 2 }] : [])];
-  return wad([{ name: "DECORATE", data: Buffer.from(DECORATE, "latin1") }, ...mapLumps("MAP01", map, { behavior: acsScripts(scripts, STRINGS) })]);
+  return wad([{ name: "DECORATE", data: Buffer.from(DECORATE, "latin1") }, { name: "ANIMDEFS", data: Buffer.from(ANIMDEFS, "latin1") },
+    ...mapLumps("MAP01", map, { behavior: acsScripts(scripts, STRINGS) })]);
 }
 
 export function buildSpecialsWad() {
@@ -161,7 +172,7 @@ export function parseHeights(log) {
 export const UZDOOM_HEIGHTS = [[0, 224], [-64, 128], [256, 400], [112, 128], [104, 128], [-32, 224], [0, 256], [0, 256], [0, 256],
   [0, 256], [-128, 0], [0, 32], [0, 288], [0, 192], [-16, 128], [108, 128], [13.25, 128], [26.5, 128], [39.75, 128], [50.75, 192],
   [37.5, 192], [24.25, 192], [16, 128], [32, 128], [48, 128], [-36, 256], [-36, 256], [0, 220], [0, 92], [36, 128], [48, 128], [-32, 128],
-  [0, 96], [0, 16], [0, 114.875], [32, 160], [106, 160]];
+  [0, 96], [0, 16], [0, 114.875], [32, 160], [106, 160], [0, 72], [0, 56], [0, 0]];
 // [Doruk-Aksoy] The crushed Generic_Floor probe's health in UZDoom (`--uzdoom`, 2026-11-30): twenty a fourth tic, Hexen's crush holding it.
 export const UZDOOM_HEALTH = 480;
 

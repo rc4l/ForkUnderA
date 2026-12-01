@@ -71,6 +71,11 @@ TEST(ComputeLineChanges, AlphaFlagsAndEachTexture)
 		EXPECT_EQ(kLineTexture << i, ComputeLineChanges(was, now));
 		EXPECT_EQ(1u << i, ComputeLineTextureParts(ComputeLineChanges(was, now)));
 	}
+	// [Doruk-Aksoy] The automap style is a family of its own, past the textures.
+	now = was;
+	now.automapStyle = 7;
+	EXPECT_EQ(kLineAutomapStyle, ComputeLineChanges(was, now));
+	EXPECT_EQ(0u, ComputeLineTextureParts(kLineAutomapStyle));
 }
 
 TEST(ComputeLineTextureParts, OnlyTheTextureBits)
@@ -108,4 +113,7 @@ TEST(ComputeTakeFamilies, ALinesNamedTexturesAlphaAndFlags)
 		ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineTexture << 1), now));
 	EXPECT_EQ(kLineFlags | (0x3Fu * kLineTexture), ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineAlpha), now));
 	EXPECT_EQ(kLineAlpha | (0x3Fu * kLineTexture), ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineFlags), now));
+	now.automapStyle = 3;
+	EXPECT_EQ(kLineAlpha | kLineFlags | (0x3Fu * kLineTexture), ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineAutomapStyle), now));
+	EXPECT_EQ(kLineAutomapStyle, ComputeLineChanges(ComputeTakeFamilies(sent, now, ~kLineAutomapStyle), now));
 }

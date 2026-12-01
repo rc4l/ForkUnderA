@@ -414,6 +414,8 @@ xx(Secret)
 xx(Blocksound)
 xx(Dontdraw)
 xx(Mapped)
+xx(Revealed)		// [Doruk-Aksoy] UDMF's, features/line-specials
+xx(AutomapStyle)
 xx(Monsteractivate)
 xx(Blockplayers)
 xx(Blockeverything)

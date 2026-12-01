@@ -91,7 +91,8 @@ std::string ComputeSideStateJson(const SideStateRow &row)
 
 std::string ComputeLineStateJson(const LineStateRow &row)
 {
-	return "{\"i\":" + std::to_string(row.index) + ",\"alpha\":" + Num(row.alpha) + ",\"flags\":" + std::to_string(row.flags) + "}";
+	return "{\"i\":" + std::to_string(row.index) + ",\"alpha\":" + Num(row.alpha) + ",\"flags\":" + std::to_string(row.flags)
+		+ ",\"automapStyle\":" + std::to_string(row.automapStyle) + ",\"mapped\":" + (row.mapped ? "1" : "0") + "}";
 }
 
 std::string ComputeParticleRowJson(const ParticleRow &row)

@@ -194,7 +194,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4546: each sector saves its planes' terrain by name (features/acs-parity, ACS SetSectorTerrain and the UDMF terrain keys, guarded in P_SerializeWorld).
 // [Doruk-Aksoy] 4547: DEarthquake saves UZDoom's double fields, falloff, high point, roll, multipliers and damage (features/quake, older saves converted in DEarthquake::Serialize).
 // [Doruk-Aksoy] 4548: DCeiling saves whether it slows when it crushes (features/line-specials, older saves take Zandronum's one-unit rule in DCeiling::Serialize).
-#define SAVEVER 4548
+// [Doruk-Aksoy] 4549: lines save their automap style (features/line-specials, Line_SetAutomapStyle and UDMF automapstyle, guarded in P_SerializeWorld).
+#define SAVEVER 4549
 
 
 #define SAVEVERSTRINGIFY2(x) #x

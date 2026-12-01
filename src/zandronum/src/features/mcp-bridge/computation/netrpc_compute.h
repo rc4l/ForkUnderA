@@ -105,6 +105,8 @@ struct LineStateRow
 	int index = 0;
 	double alpha = 0;
 	unsigned flags = 0;
+	int automapStyle = 0;	// [Doruk-Aksoy] Line_SetAutomapStyle's
+	bool mapped = false;	// [Doruk-Aksoy] this instance's own ML_MAPPED, which no other machine shares
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);
