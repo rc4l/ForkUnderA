@@ -21,8 +21,8 @@ extern const int kFunctionArgsCount;
 // [Doruk-Aksoy] The function's entry, or nullptr when it checks every argument it reads.
 const FunctionArgs *ComputeFunctionArgs(int funcIndex);
 
-// [Doruk-Aksoy] The entry of a function called with fewer arguments than it reads, or nullptr when the call passes enough.
-const FunctionArgs *ComputeShortCall(int funcIndex, int argCount);
+// [Doruk-Aksoy] The entry of a function called with fewer arguments than it reads, or nullptr when the call passes enough or compat_noacsargcheck is on.
+const FunctionArgs *ComputeShortCall(int funcIndex, int argCount, bool checkOff = false);
 
 }} // namespace zx::acsargcount
 

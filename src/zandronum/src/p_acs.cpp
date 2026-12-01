@@ -107,6 +107,7 @@
 #include "features/acs-lineattack/computation/lineattack_compute.h"   // [Doruk-Aksoy] LineAttack's shooter
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] CallShaderFunction
 #include "features/acs-argcount/computation/acsargcount_compute.h"   // [Doruk-Aksoy] ComputeShortCall
+#include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] UZDoom's maths for the older functions and p-codes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how often the string pool is collected and what that frees
 #include "features/acs-strings/computation/stringpool_compute.h"   // [Doruk-Aksoy] ComputeStringPoolGrowth
 #include "features/save-settings/computation/cvarsave_compute.h"   // [MobiusU9B] ComputeSendsUserCVarChange
@@ -6438,7 +6439,7 @@ static void SetActorPitch(AActor *activator, int tid, int angle, bool interpolat
 int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct ACSLocals *locals)
 {
 	// [Doruk-Aksoy] Ported from uzdoom@258f4b6786d2da1306615582e5fb583d80f82ef3: a function called with fewer arguments than it reads does nothing and returns 0, rather than read the stack past them.
-	if (const zx::acsargcount::FunctionArgs *shortCall = zx::acsargcount::ComputeShortCall(funcIndex, argCount))
+	if (const zx::acsargcount::FunctionArgs *shortCall = zx::acsargcount::ComputeShortCall(funcIndex, argCount, (i_compatflags2 & COMPATF2_NOACSARGCHECK) != 0))
 	{
 		Printf("Called ACS function %s (index %d) with too few args: %d (need %d)\n", shortCall->name, funcIndex, argCount, shortCall->needed);
 		return 0;
@@ -6822,7 +6823,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					return (int)(poly->StartSpot.x);
 				}
 			}
-			return (int)(FIXED_MAX);
+			return zx::acsparity::kAcsNoPolyobj;
 
 		case ACSF_GetPolyobjY:
 			{
@@ -6832,7 +6833,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					return (int)(poly->StartSpot.y);
 				}
 			}
-			return (int)(FIXED_MAX);
+			return zx::acsparity::kAcsNoPolyobj;
         
         case ACSF_CheckSight:
         {
@@ -7341,9 +7342,12 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			{
 				int line;
 				FLineIdIterator itr(args[0]);
+				// [Doruk-Aksoy] UZDoom's optional third argument turns the line's repeat on (above 0) or off (0).
+				const int repeat = argCount > 2 ? args[2] : -1;
 				while ((line = itr.Next()) >= 0)
 				{
 					lines[line].activation = args[1];
+					lines[line].flags = zx::acsparity::ComputeLineRepeatFlags(lines[line].flags, repeat, ML_REPEAT_SPECIAL);
 				}
 			}
 			break;
@@ -9582,16 +9586,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			return SwapActorTeleFog(activator, args[0]);
 
 		// [Nash] Actor roll functions. Let's roll!	// [rc4l] uzdoom@2b12db153
+		// [Doruk-Aksoy] Every actor with the tid, as UZDoom, not only the first.
 		case ACSF_SetActorRoll:
-			actor = SingleActorFromTID(args[0], activator);
-			if (actor != NULL)
-			{
-				actor->SetRoll(args[1] << 16, false);
-
-				// [rc4l] Tell the clients about the changed roll.
-				if ( NETWORK_GetState() == NETSTATE_SERVER )
-					SERVERCOMMANDS_SetThingSpriteOrientation( actor, SPRITEORIENT_ROLL );
-			}
+			SetActorRoll(activator, args[0], args[1], false);
 			return 0;
 
 		case ACSF_ChangeActorRoll:
@@ -9790,7 +9787,6 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_Round:
 			return zx::acsparity::ComputeFixedRound(args[0]);
 
-		// [Doruk-Aksoy] features/acs-parity: our sectors damage on a fixed 32-tic beat with leaks set by the amount, so UZDoom's interval and leakiness are left for later.
 		case ACSF_SetSectorDamage:
 			zx::acsparity::SetSectorDamage( args[0], args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL, argCount,
 				argCount > 3 ? args[3] : 0, argCount > 4 ? args[4] : 0 );
@@ -11516,6 +11512,13 @@ scriptwait:
 		case PCD_SCRIPTWAITDIRECT:
 			statedata = uallong(pc[0]);
 			pc++;
+			// [Doruk-Aksoy] UZDoom's compat_scriptwait (Daedalus MAP19) waits on a script that never started instead of waiting for it to start.
+			if (i_compatflags2 & COMPATF2_SCRIPTWAIT)
+			{
+				state = SCRIPT_ScriptWait;
+				PutLast ();
+				break;
+			}
 			goto scriptwait;
 
 		case PCD_SCRIPTWAITNAMED:
@@ -12452,7 +12455,7 @@ scriptwait:
 			break;
 
 		case PCD_FIXEDDIV:
-			STACK(2) = (int)(FixedDiv (STACK(2), STACK(1)));
+			STACK(2) = zx::acsparity::ComputeAcsFixedDiv (STACK(2), STACK(1));
 			sp--;
 			break;
 
@@ -12902,7 +12905,7 @@ scriptwait:
 		case PCD_GETLINEROWOFFSET:
 			if (activationline != NULL)
 			{
-				PushToStack ((int)(activationline->sidedef[0]->GetTextureYOffset(side_t::mid) >> FRACBITS));
+				PushToStack (zx::acsparity::ComputeAcsWholeUnits(activationline->sidedef[0]->GetTextureYOffset(side_t::mid).Raw()));
 			}
 			else
 			{
@@ -13081,16 +13084,17 @@ scriptwait:
 			}
 			break;
 
+		// [Doruk-Aksoy] UZDoom's exact double maths rather than the fine tables.
 		case PCD_SIN:
-			STACK(1) = (int)(finesine[angle_t(STACK(1)<<16)>>ANGLETOFINESHIFT]);
+			STACK(1) = zx::acsparity::ComputeAcsSin(STACK(1));
 			break;
 
 		case PCD_COS:
-			STACK(1) = (int)(finecosine[angle_t(STACK(1)<<16)>>ANGLETOFINESHIFT]);
+			STACK(1) = zx::acsparity::ComputeAcsCos(STACK(1));
 			break;
 
 		case PCD_VECTORANGLE:
-			STACK(2) = R_PointToAngle2 (0, 0, STACK(2), STACK(1)) >> 16;
+			STACK(2) = zx::acsparity::ComputeAcsVectorAngle(STACK(2), STACK(1));
 			sp--;
 			break;
 
@@ -13528,7 +13532,8 @@ scriptwait:
 				case PLAYERINFO_AIMDIST:		STACK(2) = userinfo->GetAimDist(); break;
 				case PLAYERINFO_COLOR:			STACK(2) = userinfo->GetColor(); break;
 				case PLAYERINFO_GENDER:			STACK(2) = userinfo->GetGender(); break;
-				case PLAYERINFO_NEVERSWITCH:	STACK(2) = userinfo->GetSwitchOnPickup(); break;
+				// [Doruk-Aksoy] UZDoom's yes or no: our switchonpickup 0 never switches.
+				case PLAYERINFO_NEVERSWITCH:	STACK(2) = userinfo->GetSwitchOnPickup() == 0; break;
 				case PLAYERINFO_MOVEBOB:		STACK(2) = (int)(userinfo->GetMoveBob()); break;
 				case PLAYERINFO_STILLBOB:		STACK(2) = (int)(userinfo->GetStillBob()); break;
 				case PLAYERINFO_PLAYERCLASS:	STACK(2) = userinfo->GetPlayerClassNum(); break;

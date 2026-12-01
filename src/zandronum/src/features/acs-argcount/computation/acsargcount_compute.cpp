@@ -263,8 +263,10 @@ const FunctionArgs *ComputeFunctionArgs(int funcIndex)
 	return it != end && it->index == funcIndex ? it : nullptr;
 }
 
-const FunctionArgs *ComputeShortCall(int funcIndex, int argCount)
+const FunctionArgs *ComputeShortCall(int funcIndex, int argCount, bool checkOff)
 {
+	if (checkOff)
+		return nullptr;
 	const FunctionArgs *entry = ComputeFunctionArgs(funcIndex);
 	return entry != nullptr && argCount < entry->needed ? entry : nullptr;
 }

@@ -333,8 +333,6 @@ static bool IndexOutOfRange(int start, int end)
 
 void FRemapTable::AddIndexRange(int start, int end, int pal1, int pal2)
 {
-	fixed_t palcol, palstep;
-
 	const bool endsOutOfRange = IndexOutOfRange(start, end);
 	if (IndexOutOfRange(pal1, pal2) || endsOutOfRange)
 		return;
@@ -352,11 +350,12 @@ void FRemapTable::AddIndexRange(int start, int end, int pal1, int pal2)
 		Palette[start].a = start == 0 ? 0 : 255;
 		return;
 	}
-	palcol = pal1 << FRACBITS;
-	palstep = ((pal2 << FRACBITS) - palcol) / (end - start);
-	for (int i = start; i <= end; palcol += palstep, ++i)
+	// [Doruk-Aksoy] UZDoom's double steps rounded, not a fixed-point walk truncated.
+	int sources[256];
+	zx::trnslate::ComputeIndexRangeSources(end - start + 1, pal1, pal2, sources);
+	for (int i = start; i <= end; ++i)
 	{
-		int j = GPalette.Remap[i], k = GPalette.Remap[(int)(palcol >> FRACBITS)];
+		int j = GPalette.Remap[i], k = GPalette.Remap[sources[i - start]];
 		Remap[j] = k;
 		Palette[j] = GPalette.BaseColors[k];
 		Palette[j].a = j == 0 ? 0 : 255;
