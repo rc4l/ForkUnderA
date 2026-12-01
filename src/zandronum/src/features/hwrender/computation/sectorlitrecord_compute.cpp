@@ -41,6 +41,7 @@ void ComputeSectorLitShade(ScenePieceData &pd, const zx::levelmesh::SectorLightE
 	in.fadeColor = lit.fadeColor;
 	in.blendFactor = lit.blendFactor;
 	in.desaturation = lit.desaturation;
+	in.fogDensity = lit.fogDensity;
 	in.noFog = pd.fogB > 0.5f;
 	in.additive = false;
 	// [rc4l] A level surface is lit outside the fixed colormap, which the shader applies itself (CaptureLevelShading).

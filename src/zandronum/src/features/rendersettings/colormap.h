@@ -33,6 +33,7 @@ struct FColormap
 	PalEntry		FadeColor;		// a is fadedensity>>1
 	int				desaturation;
 	int				blendfactor;
+	int				fogDensity;		// [Doruk-Aksoy] the sector's own fog density as UZDoom's, 0 for the level's rules
 
 	void Clear()
 	{
@@ -40,6 +41,7 @@ struct FColormap
 		FadeColor=0;
 		desaturation = 0;
 		blendfactor=0;
+		fogDensity = 0;
 	}
 
 	void ClearColor()
@@ -56,7 +58,15 @@ struct FColormap
 		desaturation = from->Desaturate;
 		FadeColor = from->Fade;
 		blendfactor = from->Color.a;
+		fogDensity = 0;
 		return * this;
+	}
+
+	// [Doruk-Aksoy] A sector's colormap with its own fog density, from the sector or its render copy.
+	template <class S> void FromSector(const S &sec)
+	{
+		*this = sec.ColorMap;
+		fogDensity = sec.FogDensity;
 	}
 
 	void CopyLightColor(FDynamicColormap * from)

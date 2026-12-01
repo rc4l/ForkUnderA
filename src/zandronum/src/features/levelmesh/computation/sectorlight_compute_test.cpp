@@ -9,11 +9,11 @@ using namespace zx::levelmesh;
 
 namespace {
 
-SectorLightEntry Room(int light, unsigned fade = 0)
+SectorLightEntry Room(int light, unsigned fade = 0, int density = 0)
 {
 	SectorLightEntry e;
 	e.lightLevel = light; e.floorLight = light + 16; e.ceilingLight = light - 16;
-	e.lightColor = 0xffffffff; e.fadeColor = fade; e.blendFactor = 3; e.desaturation = 40;
+	e.lightColor = 0xffffffff; e.fadeColor = fade; e.blendFactor = 3; e.desaturation = 40; e.fogDensity = density;
 	return e;
 }
 
@@ -83,7 +83,7 @@ TEST(ComputeSectorLitInput, TheRelativeLightIsBoundedAsGLWallBoundsIt)
 TEST(ComputeSectorLightWords, OneWordAField)
 {
 	unsigned w[kSectorLightWords];
-	ComputeSectorLightWords(Room(144, 0x00102030), w);
+	ComputeSectorLightWords(Room(144, 0x00102030, 96), w);
 	EXPECT_EQ(144u, w[0]);
 	EXPECT_EQ(160u, w[1]);
 	EXPECT_EQ(128u, w[2]);
@@ -91,18 +91,20 @@ TEST(ComputeSectorLightWords, OneWordAField)
 	EXPECT_EQ(0x00102030u, w[4]);
 	EXPECT_EQ(3u, w[5]);
 	EXPECT_EQ(40u, w[6]);
-	EXPECT_EQ(0u, w[7]);
+	EXPECT_EQ(96u, w[7]);
 }
 
 // [rc4l] A surface is lit from the table only when its sector gives back every input it was shaded from.
 TEST(ComputeSectorLitReproduces, EveryInputMustMatch)
 {
 	const SectorLitInput in = ComputeSectorLitInput(Room(144), Wall(16, -16), false);
-	EXPECT_TRUE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 3, 40));
-	EXPECT_FALSE(ComputeSectorLitReproduces(in, 161, -16, 0xffffffffu, 0, 3, 40));
-	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -8, 0xffffffffu, 0, 3, 40));
-	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xff8080ffu, 0, 3, 40));
-	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0x00101010u, 3, 40));
-	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 0, 40));
-	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 3, 0));
+	EXPECT_TRUE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 3, 40, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 161, -16, 0xffffffffu, 0, 3, 40, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -8, 0xffffffffu, 0, 3, 40, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xff8080ffu, 0, 3, 40, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0x00101010u, 3, 40, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 0, 40, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 3, 0, 0));
+	EXPECT_FALSE(ComputeSectorLitReproduces(in, 160, -16, 0xffffffffu, 0, 3, 40, 64));   // [Doruk-Aksoy] the sector's fog density counts too
+	EXPECT_EQ(64, ComputeSectorLitInput(Room(144, 0, 64), Wall(16, -16), false).fogDensity);
 }

@@ -481,6 +481,11 @@ void P_SerializeWorld (FArchive &arc)
 				<< desaturate;
 			sec->ColorMap = GetSpecialLights (color, fade, desaturate);
 		}
+		// [Doruk-Aksoy] features/fog-density: the sector's own fog density from 4552 on, none before.
+		if (SaveVersion >= 4552)
+			arc << sec->FogDensity;
+		else
+			sec->FogDensity = 0;
 		// begin of GZDoom additions
 		arc << sec->reflect[sector_t::ceiling] << sec->reflect[sector_t::floor];
 		// end of GZDoom additions

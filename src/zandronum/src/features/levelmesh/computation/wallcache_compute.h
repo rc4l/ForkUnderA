@@ -79,6 +79,7 @@ struct SectorLook
 	long long floorD, ceilD;
 	int floorPic, ceilPic;
 	const void *colormap;
+	int fogDensity;   // [Doruk-Aksoy] the sector's own fog density
 };
 
 // [rc4l] What a dirty sector's bake needs, mildest first: nothing, a relight for a new light or colour, a re-bake for new flat textures, a re-bake for a moved plane.

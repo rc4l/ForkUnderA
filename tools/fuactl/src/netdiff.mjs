@@ -72,7 +72,7 @@ export function diffMap(server, client, { tolerance = DEFAULT_TOLERANCE } = {}) 
     const fields = [];
     if (!near(a.floor, b.floor, tolerance.height)) fields.push(`floor ${a.floor}/${b.floor}`);
     if (!near(a.ceiling, b.ceiling, tolerance.height)) fields.push(`ceiling ${a.ceiling}/${b.ceiling}`);
-    for (const f of ["light", "color", "fade", "desat", "floorTex", "ceilingTex", "gravity", "friction", "special"]) if (a[f] !== b[f]) fields.push(`${f} ${a[f]}/${b[f]}`);
+    for (const f of ["light", "color", "fade", "desat", "floorTex", "ceilingTex", "gravity", "friction", "special", "fogDensity"]) if (a[f] !== b[f]) fields.push(`${f} ${a[f]}/${b[f]}`);
     for (const f of ["reflect", "scale", "rotation", "damage", "glow"]) if (String(a[f]) !== String(b[f])) fields.push(`${f} ${a[f]}/${b[f]}`);
     // [Doruk-Aksoy] features/sector-damage: the damage type by name, none from an engine older than it.
     if ((a.damageType ?? "") !== (b.damageType ?? "")) fields.push(`damageType ${a.damageType}/${b.damageType}`);

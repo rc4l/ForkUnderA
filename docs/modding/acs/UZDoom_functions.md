@@ -25,6 +25,7 @@
 | `SetActivatorByNetID(netid [, ptr])` | 216 | 1 after making that actor the activator, else 0 |
 | `GetLineX(lineid, along, offset)`, `GetLineY(...)` | 300, 301 | a point `along` the line (0 to 1.0), moved `offset` units off its front side |
 | `SetSectorGlow(tag, plane, r, g, b, height)` | 400 | nothing; the tagged sectors' floor (0) or ceiling (1) glows that colour up to `height` units off it, an `r` of -1 turning the glow off and black (0, 0, 0) giving back the flat's GLDEFS glow |
+| `SetFogDensity(tag, density)` | 401 | nothing; the tagged sectors fog at half `density` (held to 0 to 255) whatever their fog's colour, black included, beating the level's and the outside fog's densities; 0 gives back the level's rules, and DoomLegacy light mode (4) ignores it, as in UZDoom |
 
 | Actor property | Number | |
 |---|---|---|

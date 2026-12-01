@@ -7609,6 +7609,13 @@ void ServerCommands::SetSectorGlow::Execute()
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/fog-density: a sector's own fog density from the server.
+void ServerCommands::SetSectorFogDensity::Execute()
+{
+	sector->FogDensity = density;
+}
+
+//*****************************************************************************
 // [Doruk-Aksoy] features/sector-damage: a sector's own damage from its server, for this client's damage tint.
 void ServerCommands::SetSectorDamage::Execute()
 {

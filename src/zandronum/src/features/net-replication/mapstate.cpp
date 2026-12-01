@@ -66,6 +66,7 @@ SectorLook ReadSector(int i)
 	look.glowCeilingColor = s.planes[sector_t::ceiling].GlowColor;
 	look.glowFloorHeight = s.planes[sector_t::floor].GlowHeight;
 	look.glowCeilingHeight = s.planes[sector_t::ceiling].GlowHeight;
+	look.fogDensity = s.FogDensity;
 	return look;
 }
 
@@ -102,6 +103,7 @@ void SendSector(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 	if (bits & kSectorTerrain) SERVERCOMMANDS_SetSectorTerrain(i, extra, flags);
 	if (bits & kSectorDamage) SERVERCOMMANDS_SetSectorDamage(i, extra, flags);
 	if (bits & kSectorGlow) SERVERCOMMANDS_SetSectorGlow(i, extra, flags);
+	if (bits & kSectorFogDensity) SERVERCOMMANDS_SetSectorFogDensity(i, extra, flags);
 }
 
 void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
