@@ -5,7 +5,13 @@ These harnesses run the same generated pk3 in a UZDoom build and in ours and com
 checkout with Visual Studio's cmake (`cmake --build <UZDoom-build> --config Release --parallel 8`). Ours is
 `FUACTL_ENGINE`, else the staged build. Run them from `tools/fuactl`.
 
-- `src/uzdoom.mjs` runs UZDoom without activating its window, muted, windowed, on a fresh config in the run's folder:
+`fuactl parity [--only a,b] [--port P] [--api …] [--uzdoom-backend …]` runs every harness one at a time, each in a
+process of its own that is killed with everything it started after `--limit-min` minutes (20 by default), and prints
+a verdict line each, with every harness's output in a log of its own. Use it for an unattended run: sectorlightparity
+once printed its results and then never exited, stalling a plain loop for two hours (not reproduced in five reruns),
+and a hung harness's line says whether it had reached `process.exit`.
+
+- `src/uzdoom.mjs` runs UZDoom on a hidden desktop, muted, windowed, on a fresh config in the run's folder:
   `runUzdoom` returns its log, `uzdoomScreenshot` its picture of a map. `fuactl uzdoom --file a.pk3 --map MAP01 --chain "..."`
   does the same from the command line.
 - `shots.mjs` takes each engine's picture of a map; ours through `fuactl launch` on a port of its own, quit by port.
@@ -48,7 +54,7 @@ Results with the OpenGL device (branch opengl-device, 2026-11-25), against UZDoo
 | objparity MAP01 and MAP02 | same orientation, v flip and winding | pixel-identical to ours on OpenGL | pixel-identical to ours on Vulkan |
 
 Never puke a script that crashes UZDoom (acsparity's script 2, `DamageActor` on a missing tid): its crash dialog
-lands on the user's screen.
+opens on the hidden desktop, where no one can close it, so the run waits out its whole timeout and logs nothing.
 
 # OBJ models
 
