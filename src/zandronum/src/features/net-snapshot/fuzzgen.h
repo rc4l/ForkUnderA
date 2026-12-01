@@ -178,7 +178,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 		{
 			SnapEntityState e;
 			FuzzFill(r, &e, sizeof(e));
-			const BYTE groups = (BYTE)((FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS);
+			const WORD groups = (WORD)((FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS);
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
 			const WORD mask = (WORD)(groups | (bEnter ? SNAPGRP_ENTER : 0));
@@ -194,6 +194,9 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			if (groups & SNAPGRP_APPEAR)
 				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
 					+ GroupBytesBeforeAppear(f, groups));
+			if (groups & SNAPGRP_HEALTH)
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
+					+ GroupBytesFor(f, (WORD)(groups & ~SNAPGRP_HEALTH), e));
 		}
 		else if (kind == 4)
 		{

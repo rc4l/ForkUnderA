@@ -363,7 +363,7 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			return dump_Error((extBytes == SNAPMASK_TRUNCATED) ? "mask" : "maskbits", off);
 		}
 		off += (unsigned int)extBytes;
-		const BYTE mask = (BYTE)(fullMask & SNAPGRP_GROUPMASK);
+		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
 		if (mask == 0)
 		{
 			fprintf(g_out, " kind=leave mask=%u\n", (unsigned int)rawMask);
@@ -434,6 +434,8 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		}
 		if (mask & SNAPGRP_RENDER)
 			fprintf(g_out, " render=%u", (unsigned int)st.renderstate);
+		if (mask & SNAPGRP_HEALTH)
+			fprintf(g_out, " health=%d", (int)st.health);
 		fprintf(g_out, "\n");
 		off += need;
 	}

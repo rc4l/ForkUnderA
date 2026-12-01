@@ -25,7 +25,10 @@ In order:
    which sweeps gone mover slots before any thinker can capture into one.
 4. The capture pass: every actor with a NetID, apart from spectators' pawns and owned inventory, is
    quantized into a `SnapEntityState` and diffed against the previous capture; enters, dirty records
-   and leaves are written to the world diff with `WriteRecord`. Branch detection, the straightness
+   and leaves are written to the world diff with `WriteRecord`. Health is captured as its
+   difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
+   `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero.
+   Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
 5. The recorder, if `fua_snap_record` is running, and then the transmission: for each client in the
@@ -209,6 +212,9 @@ Mirror spawns (the client reads these too):
 - `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the four spawner actions, a class with a
   spawner state anywhere up its chain (cached by class index), and a class whose parameter
   expression runs a special.
+- `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
+  class and the skill alone, so the client's mirror, whose flags and start health may differ from
+  the server's actor, computes the same one.
 - `CustomMissileNeedsTarget`, `EnterTarget`: whether a state's `A_CustomMissile` needs a target, and
   the shooter NetID the capture holds for a missile's enter.
 

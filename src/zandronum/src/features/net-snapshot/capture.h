@@ -215,6 +215,9 @@ bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
+// [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as
+// an unfriendly monster's, which the client computes from the class alone as the server does.
+int HealthBase(const PClass *pType);
 // Would this state's A_CustomMissile spawn on pSelf if it had a target:
 // 0 no (not A_CustomMissile, refused by the client gate, or aim mode 2),
 // 1 yes, 2 unknown (a computed class or flags parameter).

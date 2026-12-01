@@ -40,6 +40,7 @@
 #include "network.h"
 #include "i_system.h"
 #include "s_sound.h"
+#include "g_level.h"		// [Kaori-Chani] G_SkillProperty, for HealthBase
 // [Kaori-Chani] The time base: declarations here, bodies in posix/sdl/ and win32/, since the
 // counter is platform-specific and these declarations are not.
 #include "i_tictime.h"
@@ -415,6 +416,11 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// AActor::effects, since what PostBeginPlay sets never reaches a mirror.
 	out.effects = PackEffects((DWORD)pActor->effects);
 
+	// [Kaori-Chani] Health only where the legacy SetThingHealth is suppressed, never for a player,
+	// as a difference from the class base so an unhurt actor's is 0 and sends nothing.
+	out.health = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE)
+		? QuantHealth(pActor->health, HealthBase(pActor->GetClass())) : 0;
+
 	// A spawner missile's shooter, for its enter.
 	if (g_targetAtId != NULL)
 	{
@@ -697,6 +703,20 @@ bool zx::netsnapshot::ClassSpawns(const PClass* pType)
 	if (idx != 0)
 		g_classSpawns[idx] = bSpawns ? 2 : 1;
 	return bSpawns;
+}
+
+int zx::netsnapshot::HealthBase(const PClass* pType)
+{
+	const AActor* const pDef = (pType != NULL) ? GetDefaultByType(pType) : NULL;
+	if (pDef == NULL)
+		return 0;
+	const int defhealth = pDef->health;
+	if (((pDef->flags3 & MF3_ISMONSTER) == 0) || (defhealth == 0))
+		return defhealth;
+	// [Kaori-Chani] SpawnHealth's unfriendly branch, without the actor's own start health or flags.
+	const int adj = FixedMul(FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth)),
+		G_SkillProperty(SKILLP_HealthFactor));
+	return (adj <= 0) ? 1 : adj;
 }
 
 WORD zx::netsnapshot::EnterTarget(unsigned int id)
@@ -2807,9 +2827,10 @@ SnapStats g_stats;
 // Attributes a dirty record's mask to its groups (not an enter's: all).
 static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 {
-	static const BYTE bits[SNAP_GROUP_COUNT] =
+	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
-		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER
+		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
+		SNAPGRP_HEALTH
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -3582,7 +3603,7 @@ static void snap_CaptureAndMeasure()
 			else if (MissileFlagged(cur.misc)
 				&& ClassSpawns(NETWORK_GetClassFromIdentification(cur.classId)))
 				++g_targetNoneEnters;
-			snap_AppendRecord(cur.id, SNAPGRP_ALL | SNAPGRP_ENTER, cur.classId, cur, target);
+			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target);
 			g_idleTics[cur.id] = 0;
 		}
 		else

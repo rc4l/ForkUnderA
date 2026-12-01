@@ -2785,6 +2785,11 @@ void zx::netsnapshot::GhostFrame()
 				++nLinked;
 		}
 
+		// [Kaori-Chani] Health is the class base plus the wire's difference, 0 wherever the server
+		// sends SetThingHealth instead, so there the mirror keeps its base; a player's is its own.
+		if (id > MAXPLAYERS)
+			pActor->health = HealthBase(pActor->GetClass()) + pose.health;
+
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;
 		bool promotedToNear = false;

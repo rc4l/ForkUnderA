@@ -92,7 +92,9 @@ rather than the previous frame's:
    and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
    from it: a standing mirror is linked as its class is, any other only while solid, and a link
    change unlinks before `MF_NOBLOCKMAP` changes and relinks after, which a flip of
-   `fua_csnap_mirror_link` takes too.
+   `fua_csnap_mirror_link` takes too. Health is set too, but for a player's: `HealthBase` plus the
+   wire's HEALTH, which is 0 wherever the server still sends `SERVERCOMMANDS_SetThingHealth`, so
+   there a mirror keeps its class base.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -283,7 +285,7 @@ Lookups:
   module), and the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no
   other walk and no thinker run visits them.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
-  which the mirror's class health can't say until mirror health is carried.
+  the server's `MF_CORPSE`, whose record also carries the health that agrees with it.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
   reserved id), or NULL when it holds none or the actor is no mirror. ACS handles use it so no handle
   names a mirror that has a legacy copy behind it.

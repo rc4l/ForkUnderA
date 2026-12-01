@@ -483,8 +483,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     under its snapshot id (`NetIDOf`).
   - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
     `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
-    (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit since a mirror's
-    health is its class's: `MirrorIsDead`), `CheckProximity`, the class query,
+    (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
+    its health: `MirrorIsDead`), `CheckProximity`, the class query,
     `fua_actormaterials`' listing and the bridge's `state.actors` and `perf.counters`. Moving
     mirrors to a thinking statnum was weighed and left: every default walk on a client would then
     see them, some acting on what they find, and the thinker loop would visit each every tic.
@@ -514,6 +514,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     The scan tests no things and runs inside the timed relink (`box floors` on the ghostframe
     line). A stationary mirror keeps its `ceilingz` under a moving ceiling, which only an
     attached light's clamp reads.
+  - **A mirror's health is the server's** where the legacy `SERVERCOMMANDS_SetThingHealth` is
+    suppressed (level 3), so ACS, `ClassifyActor`, the queries and the bridge read it as they
+    read an actor's: the
+    record's HEALTH group carries health less the class base (`HealthBase`), a late joiner gets
+    it on each wounded or dead actor's enter, and players are left to their own commands
+    (`netmirrorworld` part F).
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not

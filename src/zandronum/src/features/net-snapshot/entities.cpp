@@ -41,12 +41,13 @@ using namespace zx::netsnapshot;
 typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 
 // The data groups that carry a frame stamp, one stamp each.
-#define CLENT_GROUPS 6
-static const BYTE g_stampGroups[CLENT_GROUPS] = {
+#define CLENT_GROUPS 7
+static const WORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
-	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER };
+	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
-	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER) == SNAPGRP_ALL) ? 1 : -1];
+	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH) == SNAPGRP_ALL)
+	? 1 : -1];
 
 struct SnapGhost
 {
@@ -101,7 +102,7 @@ struct SnapGhost
 	bool			targetChanged;	// one-shot: the mirror drops its old target
 
 	// The frame that last wrote each group, which an older record leaves
-	// alone; a leave sets all six.
+	// alone; a leave sets all seven.
 	int				groupFrame[CLENT_GROUPS];
 	// Whether any record has stamped the groups, a leave for an id not held
 	// included, and whether the newest stamp is such a leave's.
@@ -119,16 +120,16 @@ static inline bool clent_FrameAtOrAfter(int frame, int stamp)
 }
 
 // The groups in `mask` whose stamp is after `frame`.
-static BYTE clent_LateGroups(const SnapGhost& g, BYTE mask, int frame)
+static WORD clent_LateGroups(const SnapGhost& g, WORD mask, int frame)
 {
-	BYTE late = 0;
+	WORD late = 0;
 	for (unsigned int i = 0; i < CLENT_GROUPS; ++i)
 		if (((mask & g_stampGroups[i]) != 0) && !clent_FrameAtOrAfter(frame, g.groupFrame[i]))
 			late |= g_stampGroups[i];
 	return late;
 }
 
-static void clent_StampGroups(SnapGhost& g, BYTE mask, int frame)
+static void clent_StampGroups(SnapGhost& g, WORD mask, int frame)
 {
 	g.stamped = true;
 	g.leftUnheld = false;
@@ -137,7 +138,7 @@ static void clent_StampGroups(SnapGhost& g, BYTE mask, int frame)
 			g.groupFrame[i] = frame;
 }
 
-static unsigned int clent_GroupCount(BYTE mask)
+static unsigned int clent_GroupCount(WORD mask)
 {
 	unsigned int n = 0;
 	for (unsigned int i = 0; i < CLENT_GROUPS; ++i)
@@ -902,7 +903,7 @@ unsigned int zx::netsnapshot::ExportBaseline(BYTE * pOut, unsigned int maxBytes,
 			
 			const SnapGhostSample & newest = g.hist[g.head];
 			written += WriteRecord(pOut + written, g_mapFrame, (WORD)id, ids,
-			(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), newest.state.classId, newest.state,
+			EnterMask(newest.state), newest.state.classId, newest.state,
 			NULL, g.targetNetID);
 			// The newest server tic seen, so the replay's first record carries a
 			// plausible frame number rather than zero.
@@ -1615,7 +1616,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			return errors;
 		}
 		off += (unsigned int)extBytes;
-		const BYTE mask = (BYTE)(fullMask & SNAPGRP_GROUPMASK);
+		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
 		// Whether a record carries a classId has ONE rule, shared with the
 		// writer, or the parse misaligns: the SNAPGRP_ENTER flag.
 		const bool entering = (fullMask & SNAPGRP_ENTER) != 0;
@@ -1750,9 +1751,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				++errors;
 				return errors;
 			}
-			memset(&st, 0, sizeof(st));
-			st.id = id;
-			st.classId = Read16(pData + off);
+			StartEnter(st, id, Read16(pData + off));
 			off += 2;
 			if (st.classId & SNAP_CLASS_TARGET)
 			{
@@ -1798,8 +1797,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		{
 			if (pStats != NULL)
 				pStats->late++;
-			const BYTE taken = (BYTE)(mask & ~clent_LateGroups(g, mask, serverTic));
-			g_stampKept += clent_GroupCount((BYTE)(mask & ~taken));
+			const WORD taken = (WORD)(mask & ~clent_LateGroups(g, mask, serverTic));
+			g_stampKept += clent_GroupCount((WORD)(mask & ~taken));
 			if (haveSum)
 				++g_sumLate;
 			if (taken != 0)
@@ -1808,12 +1807,12 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				clent_StampGroups(g, taken, serverTic);
 
 				SnapGhostSample& h = g.hist[g.head];
-				BYTE shown = taken;
+				WORD shown = taken;
 				if (gameTic < h.posTic)
-					shown &= (BYTE)~(SNAPGRP_POS | SNAPGRP_POSZ);
+					shown &= (WORD)~(SNAPGRP_POS | SNAPGRP_POSZ);
 				if (gameTic < h.appearTic)
-					shown &= (BYTE)~SNAPGRP_APPEAR;
-				g_stampHeldBack += clent_GroupCount((BYTE)(taken & ~shown));
+					shown &= (WORD)~SNAPGRP_APPEAR;
+				g_stampHeldBack += clent_GroupCount((WORD)(taken & ~shown));
 				if (shown != 0)
 					MergeGroups(h.state, g_mapFrame, st, shown);
 				// Applied, so the law and the measurement run from it.
@@ -1839,7 +1838,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 		// Not late: every carried group is taken, an enter defining all.
-		clent_StampGroups(g, g.present ? mask : (BYTE)SNAPGRP_ALL, serverTic);
+		clent_StampGroups(g, g.present ? mask : (WORD)SNAPGRP_ALL, serverTic);
 
 		// The previous occupant's render history clears on `entering`, which
 		// a lost leave would skip inside the branch below.
