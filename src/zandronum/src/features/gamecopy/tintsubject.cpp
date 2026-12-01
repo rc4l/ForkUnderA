@@ -17,6 +17,7 @@
 #include "c_dispatch.h"
 
 #include "features/gamecopy/tintsubject.h"
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the special damage table
 
 // ---------------------------------------------------------------------------------------------
 // Sim-side (compiled everywhere, including dedicated servers): the sector damage table, exported
@@ -25,59 +26,16 @@
 
 namespace
 {
-	// How much a sector's special/damage config hurts. Mirrors P_PlayerInSpecialSector completely:
-	// the generic damage field, every translated named special (65..255) that damages or feeds the
-	// Strife hazard counter, MBF21 death bits, and Boom's generalized damage bits.
+	// [Doruk-Aksoy] How much a sector hurts: its own damage, else its special's by features/sector-damage's table, as the damage code applies them.
 	int SectorSpecialDamage( const sector_t *sec )
 	{
 		if ( sec == NULL )
 			return 0;
-		if ( sec->damage > 0 )
-			return sec->damage;
-
-		int special = sec->special & ~SECRET_MASK;
-		if ( special == 0 )
+		if ( sec->damage.amount > 0 )
+			return sec->damage.amount;
+		if ( sec->damage.flags & zx::sectordamage::kOverridesSpecial )
 			return 0;
-
-		if ( special >= dLight_Flicker && special <= 255 )
-		{
-			switch ( special )
-			{
-			case dDamage_Nukage:
-			case dDamage_LavaWimpy:
-			case dScroll_EastLavaDamage:
-			case sLight_Strobe_Hurt:
-				return 5;
-			case hDamage_Sludge:
-				return 4;
-			case dDamage_Hellslime:
-				return 10;
-			case dDamage_LavaHefty:
-				return 8;
-			case dDamage_SuperHellslime:
-			case dLight_Strobe_Hurt:
-			case dDamage_End:
-				return 20;
-			case sDamage_Hellslime:
-				return 2;  // Strife hazard buildup
-			case sDamage_SuperHellslime:
-				return 4;  // Strife hazard buildup
-			case Damage_InstantDeath:
-				return 999;
-			}
-			return 0;
-		}
-
-		if ( special & DEATH_MASK )
-			return 999; // MBF21 death bits: every variant is lethal
-
-		switch ( special & DAMAGE_MASK )
-		{
-		case 0x0100: return 5;
-		case 0x0200: return 10;
-		case 0x0300: return 20;
-		}
-		return 0;
+		return zx::sectordamage::ComputeTintDamage( zx::sectordamage::ComputeSpecialDamage( sec->special ));
 	}
 } // namespace
 

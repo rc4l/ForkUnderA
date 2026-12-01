@@ -857,6 +857,11 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.gravity = s.gravity;
 				r.friction = FIXED2DBL( s.friction );
 				r.special = s.special;
+				r.damageAmount = s.damage.amount;
+				r.damageInterval = s.damage.interval;
+				r.damageLeak = s.damage.leak;
+				r.damageFlags = s.damage.flags;
+				r.damageType = s.damage.type.GetChars( );
 				r.reflectFloor = s.reflect[sector_t::floor];
 				r.reflectCeiling = s.reflect[sector_t::ceiling];
 				r.xScaleFloor = FIXED2DBL( s.GetXScale( sector_t::floor ));
@@ -1191,7 +1196,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		for ( int i = 0; i < numsectors && n < limit; ++i )
 		{
 			int dmg = DamageTint_SectorDamage( &sectors[i] );
-			if ( damaging ? dmg <= 0 : ( sectors[i].special == 0 && sectors[i].damage == 0 ))
+			if ( damaging ? dmg <= 0 : ( sectors[i].special == 0 && sectors[i].damage.amount == 0 ))
 				continue;
 
 			double cx = 0, cy = 0;
@@ -1212,7 +1217,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 
 			if ( n ) arr += ",";
 			arr += "{\"i\":" + I( i ) + ",\"special\":" + I( sectors[i].special )
-				+ ",\"damage\":" + I( sectors[i].damage ) + ",\"dmg\":" + I( dmg )
+				+ ",\"damage\":" + I( sectors[i].damage.amount ) + ",\"dmg\":" + I( dmg )
 				+ ",\"tex\":\"" + tn + "\",\"x\":" + I( (long long)cx ) + ",\"y\":" + I( (long long)cy ) + "}";
 			++n;
 		}

@@ -242,6 +242,10 @@ bool	P_ActivateLine (line_t *ld, AActor *mo, int side, int activationType);
 bool	P_TestActivateLine (line_t *ld, AActor *mo, int side, int activationType);
 
 void 	P_PlayerInSpecialSector (player_t *player, sector_t * sector=NULL);
+// [Doruk-Aksoy] features/sector-damage: any actor in a damaging sector, a sector's own damage as Sector_SetDamage sets it, and whether two are the same.
+void P_ActorInSpecialSector (AActor *victim, sector_t *sector = NULL);
+void P_SetSectorDamage (sector_t *sec, int amount, FName type, int interval, int leak);
+bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b);
 void	P_PlayerOnSpecialFlat (player_t *player, int floorType);
 void	P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass, int flags);
 void	P_SetSectorFriction (int tag, int amount, bool alterFlag);

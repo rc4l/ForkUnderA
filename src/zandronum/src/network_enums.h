@@ -433,6 +433,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_SPAWNPARTICLE ),	// [Doruk-Aksoy] a server script's ACS SpawnParticle
 	ENUM_ELEMENT ( SVC2_SETLINEAUTOMAPSTYLE ),	// [Doruk-Aksoy] a line's automap style (Line_SetAutomapStyle)
 	ENUM_ELEMENT ( SVC2_SETLINEMAPPED ),	// [Doruk-Aksoy] a line marked mapped or not (Line_SetAutomapFlags)
+	ENUM_ELEMENT ( SVC2_SETSECTORDAMAGE ),	// [Doruk-Aksoy] a sector's own damage fields (features/sector-damage)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }
