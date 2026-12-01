@@ -7598,6 +7598,17 @@ void ServerCommands::SetSectorTerrain::Execute()
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/sector-glow: each plane's own glow from the server.
+void ServerCommands::SetSectorGlow::Execute()
+{
+	sector->planes[sector_t::floor].GlowColor = (DWORD)floorColor;
+	sector->planes[sector_t::floor].GlowHeight = floorHeight;
+	sector->planes[sector_t::ceiling].GlowColor = (DWORD)ceilingColor;
+	sector->planes[sector_t::ceiling].GlowHeight = ceilingHeight;
+	sector->fua_dirty++;	// [Doruk-Aksoy] the wall caches re-bake its walls' glow
+}
+
+//*****************************************************************************
 // [Doruk-Aksoy] features/sector-damage: a sector's own damage from its server, for this client's damage tint.
 void ServerCommands::SetSectorDamage::Execute()
 {

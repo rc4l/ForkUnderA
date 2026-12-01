@@ -150,3 +150,10 @@ ahead, a plain one and BILLBOARDFACECAMERA again. Each reads by its width over t
 the camera at bearing b is 1 / cos b wider, about 1.25 and 1.175 here. It runs with UZDoom's gl_billboard_faces_camera
 off, on, and on with hw_force_cambbpref, ours with r_billboard_faces_camera and r_force_cambbpref. `--no-flags` leaves the
 flags out for a build without them, and `--ours-cvar fua_dg_gpusprites=0` draws ours on the CPU path.
+
+# Sector glow
+
+`node uzdoom/glowparity.mjs [--port P] [--api vulkan|opengl|both]` stands in a dim grey room per case and reads its far wall and a
+grey post in bands of colour: a floor's and a ceiling's own glow from UDMF keys, a GLDEFS-glowing flat alone and turned off by
+`floorglowcolor -1`, and an OPEN script's `SetSectorGlow` colour, its black (the flat's glow) and its off. A build without
+features/sector-glow fails all but the two flat-glow cases.
