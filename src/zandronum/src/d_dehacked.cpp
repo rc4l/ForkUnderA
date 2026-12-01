@@ -80,6 +80,8 @@
 #include "features/mbf21/computation/dehacked_pool_compute.h"
 #include "features/mbf21/computation/mbf21_flags_compute.h"
 #include "features/mbf21/computation/dehflags_compute.h"
+#include "features/mbf21/computation/dehweapons_compute.h"
+#include "features/mbf21/computation/dehthing_compute.h"
 #include "features/decorate-uzdoom/vanillatrans.h"
 
 // [SO] Just the way Randy said to do it :)
@@ -209,6 +211,7 @@ DECLARE_ACTION(A_FirePlasma)
 DECLARE_ACTION(A_FireBFG)
 DECLARE_ACTION(A_FireOldBFG)
 DECLARE_ACTION_PARAMS(A_FireRailgun) // [TP/BB] Added params
+DECLARE_ACTION_PARAMS(A_ConsumeAmmo)	// [Doruk-Aksoy] MBF21, recognised in a patched weapon's Fire chain
 
 // Default ammo use of the various weapon attacks
 static AmmoPerAttack AmmoPerAttacks[] = {
@@ -689,7 +692,7 @@ enum MBFCodePointers
 {
 	// Die and Detonate are not in this list because these codepointers have
 	// no dehacked arguments and therefore do not need special handling.
-	// NailBomb has no argument but is implemented as new parameters for A_Explode.
+	// [Doruk-Aksoy] NailBomb is a function of its own since uzdoom@3c961a2aa, so no A_Explode is taken for it.
 	MBF_Mushroom,	// misc1 = vrange (arg +3), misc2 = hrange (arg+4)
 	MBF_Spawn,		// misc1 = type (arg +0), misc2 = Z-pos (arg +2)
 	MBF_Turn,		// misc1 = angle (in degrees) (arg +0 but factor in current actor angle too)
@@ -698,13 +701,19 @@ enum MBFCodePointers
 	MBF_PlaySound,	// misc1 = sound, misc2 = attenuation none (true) or normal (false)
 	MBF_RandomJump,	// misc1 = state, misc2 = probability
 	MBF_LineEffect,	// misc1 = Boom linedef type, misc2 = sector tag
-	SMMU_NailBomb,	// No misc, but it's basically A_Explode with an added effect
 };
 
 int PrepareStateParameters(FState * state, int numparams, const PClass *cls);// Should probably be in a .h file.
 
-// Hacks the parameter list for the given state so as to convert MBF-args (misc1 and misc2) into real args.
+static const PClass *LookupThingType(int value);
 
+// [Doruk-Aksoy] uzdoom@24d57b58c: a DeHackEd sound number, 1-based, as no sound outside the table where SoundMap[n-1] read out of bounds.
+static FSoundID DehSoundNumber(int number)
+{
+	return (number >= 1 && (unsigned)number <= SoundMap.Size()) ? SoundMap[number - 1] : FSoundID(0);
+}
+
+// Hacks the parameter list for the given state so as to convert MBF-args (misc1 and misc2) into real args.
 void SetDehParams(FState * state, int codepointer)
 {
 	int value1 = state->GetMisc1();
@@ -758,14 +767,18 @@ void SetDehParams(FState * state, int codepointer)
 		if (value2) StateParams.Set(ParamIndex+4, new FxConstant(value2/65536., *pos)); // hrange
 		break;
 	case MBF_Spawn:
-		if (InfoNames[value1-1] == NULL)
+	{
+		// [Doruk-Aksoy] uzdoom@24d57b58c: looked up in range and among DSDHacked's things, where InfoNames[value1-1] read out of bounds.
+		const PClass *spawntype = LookupThingType(value1);
+		if (spawntype == NULL)
 		{
 			I_Error("No class found for dehackednum %d!\n", value1+1);
 			return;
 		}
-		StateParams.Set(ParamIndex+0, new FxConstant(InfoNames[value1-1], *pos));	// type
+		StateParams.Set(ParamIndex+0, new FxConstant(spawntype, *pos));	// type
 		StateParams.Set(ParamIndex+2, new FxConstant(value2, *pos));				// height
 		break;
+	}
 	case MBF_Turn:
 		// Intentional fall through. I tried something more complicated by creating an
 		// FxExpression that corresponded to "variable angle + angle" so as to use A_SetAngle
@@ -776,10 +789,10 @@ void SetDehParams(FState * state, int codepointer)
 		break;
 	case MBF_Scratch:	// misc1 = damage, misc 2 = sound
 		StateParams.Set(ParamIndex+0, new FxConstant(value1, *pos));							// damage
-		if (value2) StateParams.Set(ParamIndex+1, new FxConstant(SoundMap[value2-1], *pos));	// hit sound
+		if (value2) StateParams.Set(ParamIndex+1, new FxConstant(DehSoundNumber(value2), *pos));	// hit sound
 		break;
 	case MBF_PlaySound:
-		StateParams.Set(ParamIndex+0, new FxConstant(SoundMap[value1-1], *pos));				// soundid
+		StateParams.Set(ParamIndex+0, new FxConstant(DehSoundNumber(value1), *pos));				// soundid
 		StateParams.Set(ParamIndex+1, new FxConstant(CHAN_BODY, *pos));							// channel
 		StateParams.Set(ParamIndex+2, new FxConstant(1.0, *pos));								// volume
 		StateParams.Set(ParamIndex+3, new FxConstant(false, *pos));								// looping
@@ -798,12 +811,6 @@ void SetDehParams(FState * state, int codepointer)
 		// arrays are initialized so this didn't work.
 		StateParams.Set(ParamIndex+0, new FxConstant(value1, *pos));	// special
 		StateParams.Set(ParamIndex+1, new FxConstant(value2, *pos));	// tag
-		break;
-	case SMMU_NailBomb:
-		// That one does not actually have MBF-style parameters. But since
-		// we're aliasing it to an extension of A_Explode...
-		StateParams.Set(ParamIndex+5, new FxConstant(30, *pos));	// nails
-		StateParams.Set(ParamIndex+6, new FxConstant(10, *pos));	// naildamage
 		break;
 	default:
 		// This simply should not happen.
@@ -849,18 +856,16 @@ void DEH_ChangeMBF21Flags (AActor *actor, DWORD bits, bool set)
 	if (bits & DEH21F_DMGIGNORED)		Deh21SetFlag(actor->flags3, MF3_NOTARGET, set);
 	if (bits & DEH21F_NORADIUSDMG)		Deh21SetFlag(actor->flags3, MF3_NORADIUSDMG, set);
 	if (bits & DEH21F_FORCERADIUSDMG)	Deh21SetFlag(actor->flags4, MF4_FORCERADIUSDMG, set);
-	if (bits & DEH21F_HIGHERMPROB)		Deh21SetFlag(actor->flags4, MF4_MISSILEEVENMORE, set);
+	// [Doruk-Aksoy] uzdoom@e2e8ec8b3: a higher missile chance is MinMissileChance 160 (200 cleared), not a distance flag.
+	if (bits & DEH21F_HIGHERMPROB)		actor->MinMissileChance = set ? 160 : 200;
 	if (bits & DEH21F_RANGEHALF)		Deh21SetFlag(actor->flags4, MF4_MISSILEMORE, set);
 	if (bits & DEH21F_NOTHRESHOLD)		Deh21SetFlag(actor->flags4, MF4_QUICKTORETALIATE, set);
 	if (bits & DEH21F_LONGMELEE)		actor->meleethreshold = set ? 196*FRACUNIT : fixed_t(0);
 	if (bits & DEH21F_BOSS)
 	{
+		// [Doruk-Aksoy] uzdoom@0980b5388: BOSS brings splash immunity with it and takes it away again, as UZDoom's SetBoss/ClearBoss.
 		Deh21SetFlag(actor->flags2, MF2_BOSS, set);
-		// BOSS also implies splash immunity, but don't undo an explicitly requested NORADIUSDMG.
-		if (!(bits & DEH21F_NORADIUSDMG))
-		{
-			Deh21SetFlag(actor->flags3, MF3_NORADIUSDMG, set);
-		}
+		Deh21SetFlag(actor->flags3, MF3_NORADIUSDMG, set);
 	}
 	if (bits & DEH21F_MAP07BOSS1)		Deh21SetFlag(actor->flags8, MF8_MAP07BOSS1, set);
 	if (bits & DEH21F_MAP07BOSS2)		Deh21SetFlag(actor->flags8, MF8_MAP07BOSS2, set);
@@ -882,7 +887,7 @@ bool DEH_CheckMBF21Flags (AActor *actor, DWORD bits)
 	if ((bits & DEH21F_DMGIGNORED) && !(actor->flags3 & MF3_NOTARGET)) return false;
 	if ((bits & DEH21F_NORADIUSDMG) && !(actor->flags3 & MF3_NORADIUSDMG)) return false;
 	if ((bits & DEH21F_FORCERADIUSDMG) && !(actor->flags4 & MF4_FORCERADIUSDMG)) return false;
-	if ((bits & DEH21F_HIGHERMPROB) && !(actor->flags4 & MF4_MISSILEEVENMORE)) return false;
+	if ((bits & DEH21F_HIGHERMPROB) && actor->MinMissileChance > 160) return false;
 	if ((bits & DEH21F_RANGEHALF) && !(actor->flags4 & MF4_MISSILEMORE)) return false;
 	if ((bits & DEH21F_NOTHRESHOLD) && !(actor->flags4 & MF4_QUICKTORETALIATE)) return false;
 	if ((bits & DEH21F_LONGMELEE) && actor->meleethreshold != 196*FRACUNIT) return false;
@@ -933,6 +938,7 @@ static const PClass *FindOrCreateDsdActor(int thingnum)
 	def->height = 0;
 	def->Mass = 0;
 	def->reactiontime = 0;
+	def->flags8 |= MF8_RETARGETAFTERSLAM;	// [Doruk-Aksoy] uzdoom@24d57b58c: not a ZDoom default, but a DeHackEd one.
 
 	DsdActors.Insert(thingnum, cls);
 	return cls;
@@ -1001,18 +1007,18 @@ static const MBF21CodePointerInfo MBF21CodePointers[] =
 		{ { M21ARG_INT, 0, 3 }, { M21ARG_INT, 1, 8 }, { M21ARG_SOUND, 2, 0 }, { M21ARG_FIXED, 3, 0 },
 		  M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_RadiusDamage", "A_Explode", 2, 8,
+	{ "A_RadiusDamage", "A_RadiusDamage", 2, 2,	// [Doruk-Aksoy] uzdoom@3c961a2aa: its own function, where aliasing A_Explode queued it as a nail bomb
 		{ { M21ARG_INT, 0, 0 }, { M21ARG_INT, 1, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_JumpIfHealthBelow", "A_JumpIfHealthLower", 2, 2,
+	{ "A_JumpIfHealthBelow", "A_JumpIfHealthLower", 2, 3,	// [Doruk-Aksoy] with its ptr_selector
 		{ { M21ARG_STATE, 1, 0 }, { M21ARG_INT, 0, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
 	{ "A_JumpIfTargetInSight", "A_JumpIfTargetInLOS", 2, 5,
 		{ { M21ARG_STATE, 0, 0 }, { M21ARG_FIXED, 1, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_JumpIfTargetCloser", "A_JumpIfCloser", 2, 2,
+	{ "A_JumpIfTargetCloser", "A_JumpIfCloser", 2, 3,	// [Doruk-Aksoy] noz on: MBF21 measures across the ground (UZDoom's Distance2D)
 		{ { M21ARG_STATE, 1, 0 }, { M21ARG_FIXED, 0, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
-		{ M21_NOCONST, M21_NOCONST } },
+		{ { 2, 1 }, M21_NOCONST } },
 	{ "A_JumpIfFlagsSet", "A_JumpIfFlagsSet", 3, 3,
 		{ { M21ARG_STATE, 0, 0 }, { M21ARG_INT, 1, 0 }, { M21ARG_INT, 2, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
@@ -1047,9 +1053,9 @@ static const MBF21CodePointerInfo MBF21CodePointers[] =
 	{ "A_JumpIfTracerInSight", "A_JumpIfTracerInSight", 2, 2,
 		{ { M21ARG_STATE, 0, 0 }, { M21ARG_FIXED, 1, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_JumpIfTracerCloser", "A_JumpIfTracerCloser", 2, 2,
+	{ "A_JumpIfTracerCloser", "A_JumpIfTracerCloser", 2, 3,	// [Doruk-Aksoy] noz on: MBF21 measures across the ground (UZDoom's Distance2D)
 		{ { M21ARG_STATE, 1, 0 }, { M21ARG_FIXED, 0, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
-		{ M21_NOCONST, M21_NOCONST } },
+		{ { 2, 1 }, M21_NOCONST } },
 	{ "A_WeaponProjectile", "A_WeaponProjectile", 5, 5,
 		{ { M21ARG_CLASS, 0, 0 }, { M21ARG_FIXED, 1, 0 }, { M21ARG_FIXED, 2, 0 }, { M21ARG_FIXED, 3, 0 },
 		  { M21ARG_FIXED, 4, 0 }, M21_NOARG, M21_NOARG, M21_NOARG },
@@ -1190,7 +1196,11 @@ void DEH_ChangeVanillaFlags (AActor *actor, DWORD bits, bool set)
 	}
 	// [Doruk-Aksoy] uzdoom@9082ef7d: a DeHackEd bounce follows MISSILE, a missile bouncing classic and a grenade off walls too.
 	if (bits & MF_MISSILE)
+	{
+		// [Doruk-Aksoy] uzdoom@04815f9db: MISSILE brings and takes away the flags a missile has implicitly.
+		Deh21SetFlag (actor->flags2, MF2_NOTELEPORT | MF2_PCROSS | MF2_IMPACT, set);
 		actor->BounceFlags = zx::mbf21::ComputeDehMissileBounce (actor->BounceFlags, set, BOUNCE_Classic, BOUNCE_Grenade, BOUNCE_DEH);
+	}
 	// [Doruk-Aksoy] uzdoom@9082ef7d: Boom's colour bits combine into the standard translation they name.
 	for (int b = 0; b < 2; b++)
 	{
@@ -1374,6 +1384,17 @@ static int PatchThing (int thingy)
 		{
 			info->SplashGroup = zx::mbf21::ComputeSplashGroupStored((int)val);
 		}
+		// [Doruk-Aksoy] uzdoom@dfd51ec6d: MBF21's "Blood color", one of nine, stored as DECORATE's BloodColor stores it.
+		else if (linelen == 11 && stricmp (Line1, "Blood color") == 0)
+		{
+			if (type != NULL)
+			{
+				PalEntry pe = zx::mbf21::ComputeDehBloodColor ((long)val);
+				if (pe.d != 0)
+					pe.a = CreateBloodTranslation (pe);
+				const_cast<PClass *>(type)->Meta.SetMetaInt (AMETA_BloodColor, pe);
+			}
+		}
 		// [rc4l] DEHEXTRA "Dropped item": a thing number (0 = none) dropped on death, stored as the
 		// class's drop-item chain like DECORATE's DropItem.
 		else if (linelen == 12 && stricmp (Line1, "Dropped item") == 0)
@@ -1389,6 +1410,11 @@ static int PatchThing (int thingy)
 					di->amount = -1;
 					di->Next = NULL;
 					const_cast<PClass *>(type)->Meta.SetMetaInt (ACMETA_DropItems, StoreDropItemChain (di));
+				}
+				// [Doruk-Aksoy] uzdoom@bdab9c2d9: 0 takes the class's drops away (a zombieman's clip).
+				else if (val == 0)
+				{
+					const_cast<PClass *>(type)->Meta.SetMetaInt (ACMETA_DropItems, 0);
 				}
 			}
 		}
@@ -1413,9 +1439,10 @@ static int PatchThing (int thingy)
 					else DPrintf("Unknown MBF21 bit mnemonic %s\n", strval);
 				}
 			}
-			// The field replaces all MBF21 flags at once: set the named bits, clear the rest.
+			// The field replaces all MBF21 flags at once.
+			// [Doruk-Aksoy] Cleared first and then set, as UZDoom's ClearBits2Stuff, so what a named bit implies (BOSS's NORADIUSDMG) survives the clearing.
+			DEH_ChangeMBF21Flags(info, zx::mbf21::DEH21F_ALLFLAGS, false);
 			DEH_ChangeMBF21Flags(info, value & zx::mbf21::DEH21F_ALLFLAGS, true);
-			DEH_ChangeMBF21Flags(info, ~value & zx::mbf21::DEH21F_ALLFLAGS, false);
 		}
 		// [rc4l] MBF21 "Fast speed": the actor's speed while fast-monsters is on. Stored as a class
 		// meta value, and given the same small-integer <<FRACBITS treatment the Speed field gets.
@@ -1536,7 +1563,8 @@ static int PatchThing (int thingy)
 			{
 				FSoundID snd;
 				
-				if (val == 0 || val >= SoundMap.Size())
+				// [Doruk-Aksoy] 1-based, so the last sound is SoundMap.Size() itself, as UZDoom's DehFindSound(val - 1) reads it.
+				if (val == 0 || val > SoundMap.Size())
 				{
 					if (endptr == Line2)
 					{ // Sound was not a (valid) number,
@@ -1697,6 +1725,11 @@ static int PatchThing (int thingy)
 						// TRANSLUCENT (which occupies in Boom the MF_ICECORPSE slot)
 						value[0] &= ~MF_TRANSLUCENT; // clean the slot
 						vchanged[2] = true; value[2] |= 2; // let the TRANSLUCxx code below handle it
+					}
+					// [Doruk-Aksoy] uzdoom@04815f9db: all missiles in Doom are NOTELEPORT, the other flags are for consistency.
+					if (value[0] & MF_MISSILE)
+					{
+						info->flags2 |= MF2_IMPACT | MF2_PCROSS | MF2_NOTELEPORT;
 					}
 					if ((info->flags & MF_MISSILE) && (info->flags2 & MF2_NOTELEPORT)
 						&& !(value[0] & MF_MISSILE))
@@ -2227,7 +2260,7 @@ static int PatchWeapon (int weapNum)
 				Deh21SetFlag(info->WeaponFlags, WIF_NOAUTOFIRE, !!(value & DEH21WF_NOAUTOFIRE));
 				Deh21SetFlag(info->WeaponFlags, WIF_MELEEWEAPON, !!(value & DEH21WF_FLEEMELEE));
 				Deh21SetFlag(info->WeaponFlags, WIF_WIMPY_WEAPON, !!(value & DEH21WF_AUTOSWITCHFROM));
-				Deh21SetFlag(info->WeaponFlags, WIF_NO_AUTO_SWITCH, !!(value & DEH21WF_NOAUTOSWITCHTO));
+				Deh21SetFlag(info->WeaponFlags, WIF_NOAUTOSWITCHTO, !!(value & DEH21WF_NOAUTOSWITCHTO));	// [Doruk-Aksoy] uzdoom@1a0398ae5: the ammo-pickup switch, not the weapon pickup's
 			}
 			// [rc4l] "Ammo per shot" is MBF21's name for "Ammo use"; at 13 chars it only reaches this
 			// >=9 branch, so it must be handled here too (the <9 branch below never sees it).
@@ -2692,6 +2725,8 @@ static int PatchCodePtrs (int dummy)
 
 				// This skips the action table and goes directly to the internal symbol table
 				// DEH compatible functions are easy to recognize.
+				// [Doruk-Aksoy] uzdoom@f72da434a: A_CPosAttack runs the variant with vanilla's fixed sound.
+				if (!symname.CompareNoCase("A_CPosAttack")) symname = "A_CPosAttackDehacked";
 				PSymbol *sym = RUNTIME_CLASS(AInventory)->Symbols.FindSymbol(symname, true);
 				if (sym == NULL || sym->SymbolType != SYM_ActionFunction)
 				{
@@ -3500,7 +3535,9 @@ static bool LoadDehSupp ()
 						// all relevant code pointers are either defined in AInventory 
 						// or AActor so this will find all of them.
 						FString name = "A_";
-						name << sc.String;
+						// [Doruk-Aksoy] uzdoom@f72da434a: CPosAttack runs the variant with vanilla's fixed sound.
+						if (sc.Compare("CPosAttack")) name << "CPosAttackDehacked";
+						else name << sc.String;
 						PSymbol *sym = RUNTIME_CLASS(AInventory)->Symbols.FindSymbol(name, true);
 						if (sym == NULL || sym->SymbolType != SYM_ActionFunction)
 						{
@@ -3636,6 +3673,8 @@ static bool LoadDehSupp ()
 						sc.ScriptError("Unknown actor type '%s'", sc.String);
 					}
 					InfoNames.Push(cls);
+					// [Doruk-Aksoy] uzdoom@cf74118d5: with a patch loaded, every DeHackEd thing slams back to idle as vanilla's did (only chargers read it).
+					GetDefaultByType (cls)->flags8 |= MF8_RETARGETAFTERSLAM;
 					if (sc.CheckString("}")) break;
 					sc.MustGetStringName(",");
 				}
@@ -3845,9 +3884,10 @@ void FinishDehPatch ()
 		else
 		{
 			weap->WeaponFlags |= WIF_DEHAMMO;
-			weap->AmmoUse1 = 0;
 			// to allow proper checks in CheckAmmo we have to find the first attack pointer in the Fire sequence
 			// and set its default ammo use as the weapon's AmmoUse1.
+			// [Doruk-Aksoy] uzdoom@1c4d48f5f: MBF21's A_ConsumeAmmo keeps the class's own, which zeroing first lost (free fire).
+			int kind = zx::mbf21::kFireNone, attackUse = 0;
 
 			TMap<FState*, bool> StateVisited;
 
@@ -3860,20 +3900,25 @@ void FinishDehPatch ()
 					break;	// State has already been checked so we reached a loop
 				}
 				StateVisited[state] = true;
+				if (state->ActionFunc == AFP_A_ConsumeAmmo)
+				{
+					kind = zx::mbf21::kFireConsumeAmmo;
+					break;
+				}
 				for(unsigned j = 0; AmmoPerAttacks[j].func != NULL; j++)
 				{
 					if (state->ActionFunc == AmmoPerAttacks[j].func)
 					{
 						found = true;
-						int use = AmmoPerAttacks[j].ammocount;
-						if (use < 0) use = deh.BFGCells;
-						weap->AmmoUse1 = use;
+						kind = zx::mbf21::kFireAttack;
+						attackUse = AmmoPerAttacks[j].ammocount;
 						break;
 					}
 				}
 				if (found) break;
 				state = state->GetNextState();
 			}
+			weap->AmmoUse1 = zx::mbf21::ComputeDehAmmoUse (kind, weap->AmmoUse1, attackUse, deh.BFGCells);
 		}
 	}
 	WeaponNames.Clear();

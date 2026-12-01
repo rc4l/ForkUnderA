@@ -29,6 +29,33 @@ NOBLOCKMONST, FORCERADIUSDMG, DONTHARMCLASS, no rocket trail), and `A_RemoveFlag
 translation they name. A server sends the changed translation; the dropped rocket trail is not sent, since no
 command carries an actor's effects.
 
+## DeHackEd fixes from UZDoom
+
+- **MBF21 bits:**
+  - "MBF21 Bits" clears every MBF21 bit before setting the named ones, so BOSS keeps the splash immunity it implies.
+  - BOSS brings NORADIUSDMG with it and takes it away again.
+  - HIGHERMPROB is `MinMissileChance` 160 (200 cleared), which the chase code now reads from the actor, so a runtime
+    change counts.
+- **Codepointer parameters:** `A_JumpIfHealthBelow`, `A_JumpIfTargetCloser` and `A_JumpIfTracerCloser` take their
+  functions' full parameter counts, the two distance checks measuring across the ground.
+- **Own functions:** `A_RadiusDamage` and `A_NailBomb` are functions of their own. Before, every DeHackEd `A_Explode`
+  was queued as a nail bomb, which only the zero misc fields kept from firing nails.
+- **Ammo:** a patched weapon whose Fire chain reaches `A_ConsumeAmmo` first keeps its class's ammo use, where zeroing it
+  made `A_ConsumeAmmo(0)` fire for free.
+- **NOAUTOSWITCHTO:** a weapon flag of its own, never switched to on an ammo pickup. The fist and the chainsaw carry it
+  as UZDoom's do.
+- **Thing fields:**
+  - "Dropped item = 0" takes a class's drops away.
+  - "Blood color" picks one of MBF21's nine colours.
+  - A thing's sound fields reach the last sound.
+- **Out-of-bounds lookups:** MBF's `A_Spawn`, `A_PlaySound` and `A_Scratch` look their things and sounds up in range.
+- **A_CPosAttack:** a patch's `A_CPosAttack` plays vanilla's fixed chaingunner sound.
+- **Missiles:** a patched missile gets NOTELEPORT, ACTIVATEIMPACT and ACTIVATEPCROSS, as `A_AddFlags` MISSILE does.
+- **Slams:** with a patch loaded every DeHackEd thing, DSDHacked's too, slams back to idle (RETARGETAFTERSLAM). The
+  Lost Soul does so always, as vanilla's did.
+- **A_GunFlashTo:** the flash ticks on the tic it starts.
+- **COUNTITEM:** `A_AddFlags` and `A_RemoveFlags` with COUNTITEM move the map's item total.
+
 ## Files
 
 - `computation/smartmove_compute` — the smart move's rules: which sectors endanger a walker, which lines mark lifts, the
@@ -36,6 +63,8 @@ command carries an actor's effects.
 - `computation/dehflags_compute` — MBF's bounce factors and jumping from the current flags, the bounce type MISSILE
   picks, and the colour bits' levels.
 - `dehflags.h` — `GetMBFBounceFactor`, `GetWallBounceFactor` and `CanJump` over an actor.
+- `computation/dehweapons_compute` — the ammo use a patched weapon's first attack implies.
+- `computation/dehthing_compute` — MBF21's "Blood color" table.
 - `computation/mbf21_flags_compute` — the "MBF21 Bits" mnemonics and bits.
 - `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
 - `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
@@ -64,6 +93,30 @@ command carries an actor's effects.
 - `p_enemy.cpp`: `P_Move`'s four jump checks take `CanJump`.
 - `thingdef/thingdef_codeptr.cpp`: `MBF21_ChangeFlags` sends a changed translation.
 
+## In-engine hooks (DeHackEd fixes)
+
+- `d_dehacked.cpp`:
+  - `DEH_ChangeMBF21Flags` and `DEH_CheckMBF21Flags` (BOSS, HIGHERMPROB).
+  - `PatchThing` ("MBF21 Bits", "Dropped item", "Blood color", sound fields, missile flags).
+  - The MBF21 codepointer table.
+  - `SetDehParams` (`DehSoundNumber`, `A_Spawn`).
+  - `PatchCodePtrs` and `LoadDehSupp` (`A_CPosAttackDehacked`, and RETARGETAFTERSLAM as InfoNames is read).
+  - `FindOrCreateDsdActor`.
+  - `FinishDehPatch` (`A_ConsumeAmmo`).
+  - `DEH_ChangeVanillaFlags` (MISSILE).
+- `thingdef/thingdef_codeptr.cpp`:
+  - `DoExplode` with `A_Explode`, `A_NailBomb` and `A_RadiusDamage`.
+  - `A_GunFlashTo`.
+  - `MBF21_ChangeFlags` (COUNTITEM).
+- `g_doom/a_possessed.cpp`: `A_CPosAttackDehacked`.
+- `p_enemy.cpp`: `SuggestMissileAttack` reads the actor's `MinMissileChance`.
+- `p_user.cpp`: `CheckWeaponSwitch` skips NOAUTOSWITCHTO.
+- `g_shared/a_pickups.h` and `thingdef/thingdef_data.cpp`: `WIF_NOAUTOSWITCHTO`.
+- `wadsrc/static/actors/actor.txt`: `A_NailBomb`, `A_RadiusDamage`, `A_CPosAttackDehacked`.
+- `wadsrc/static/dehsupp.txt`: the NailBomb alias removed.
+- `wadsrc/static/actors/doom/doomweapons.txt`: the fist's and chainsaw's NOAUTOSWITCHTO.
+- `wadsrc/static/actors/doom/lostsoul.txt`: RETARGETAFTERSLAM.
+
 ## Tests
 
 - `computation/*_compute_test.cpp`.
@@ -75,3 +128,14 @@ command carries an actor's effects.
   `BOUNCES` by `A_AddFlags`, must rebound to MBF's factor squared of their drop (plain and FLOAT with DROPOFF). The
   colour bits must give the standard translation and read back, and MISSILE added after BOUNCES must make the bounce
   classic. Checked offline and on a server and its clients, the legacy netcode and snapshots.
+- `fuactl scenarios mbfdehpatch` (`tools/fuactl/scenarios/mbfdehpatch.mjs`): a patch and ACS checks, on the game's own
+  side, offline and on a server:
+  - BOSS's splash immunity, and HIGHERMPROB not setting MISSILEEVENMORE;
+  - a DeHackEd thing's RETARGETAFTERSLAM;
+  - a patched missile's three flags;
+  - no clip from a zombieman with "Dropped item = 0";
+  - a nail bomb's nails hitting a target past its explosion;
+  - A_AddFlags COUNTITEM's item total;
+  - offline, the player's shells spent by a patched shotgun firing `A_ConsumeAmmo`.
+
+  This branch's tree before the fixes fails every check.

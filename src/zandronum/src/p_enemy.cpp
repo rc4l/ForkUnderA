@@ -412,7 +412,7 @@ bool P_CheckMissileRange (AActor *actor)
 	dist = P_AproxDistance (actor->x-actor->target->x,
 							actor->y-actor->target->y) - 64*FRACUNIT;
 	
-	// [Doruk-Aksoy] MeleeState, MissileState and MinMissileChance are the class's (only p_states.cpp and DECORATE set them, on defaults), so chase code reads them from the defaults instead of a cold actor line.
+	// [Doruk-Aksoy] MeleeState and MissileState are the class's (only p_states.cpp and DECORATE set them, on defaults), so chase code reads them from the defaults instead of a cold actor line.
 	if (actor->GetDefault()->MeleeState == NULL)
 		dist -= 128*FRACUNIT;	// no melee attack, so fire more
 
@@ -436,7 +436,8 @@ bool AActor::SuggestMissileAttack (fixed_t dist)
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: MissileChanceMult scales the distance too (features/decorate-uzdoom).
 	dist = FixedMul(dist, zx::decorateuzdoom::MissileChanceMult(this));
 	
-	int mmc = FixedMul(GetDefault()->MinMissileChance, G_SkillProperty(SKILLP_Aggressiveness));
+	// [Doruk-Aksoy] The actor's own, as MBF21's A_AddFlags HIGHERMPROB changes it on one actor (uzdoom@e2e8ec8b3).
+	int mmc = FixedMul(MinMissileChance, G_SkillProperty(SKILLP_Aggressiveness));
 	return pr_checkmissilerange() >= MIN<int> ((const int)(dist >> FRACBITS), mmc);
 }
 

@@ -951,5 +951,4 @@ Aliases
 	A_PlaySound,	A_PlaySound,			5,	// A function name any longer and the definition
 	A_RandomJump,	A_Jump,					3,	// for CodePointerAlias would need to be updated.
 	A_LineEffect,	A_LineEffect,			2,
-	A_NailBomb,		A_Explode,				7,
 };

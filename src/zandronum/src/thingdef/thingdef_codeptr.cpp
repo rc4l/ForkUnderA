@@ -1158,25 +1158,15 @@ enum
 	XF_NOTMISSILE = 4,
 };
 
-DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
+// [Doruk-Aksoy] A_Explode's explosion, which DeHackEd's A_NailBomb and MBF21's A_RadiusDamage share as uzdoom@3c961a2aa's own functions.
+static void DoExplode(AActor *self, int damage, int distance, int flags, bool alert, int fulldmgdistance, int nails, int naildamage,
+	const PClass *pufftype, FName damagetype, fixed_t nailrange)
 {
 	// [BB] This is server side.
 	if ( NETWORK_InClientMode() )
 	{
 		return;
 	}
-
-	ACTION_PARAM_START(10);
-	ACTION_PARAM_INT(damage, 0);
-	ACTION_PARAM_INT(distance, 1);
-	ACTION_PARAM_INT(flags, 2);
-	ACTION_PARAM_BOOL(alert, 3);
-	ACTION_PARAM_INT(fulldmgdistance, 4);
-	ACTION_PARAM_INT(nails, 5);
-	ACTION_PARAM_INT(naildamage, 6);
-	ACTION_PARAM_CLASS(pufftype, 7);
-	ACTION_PARAM_NAME(damagetype, 8);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: damagetype and nailrange
-	ACTION_PARAM_FIXED(nailrange, 9);
 
 	if (damage < 0)	// get parameters from metadata
 	{
@@ -1215,6 +1205,38 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
 	{
 		P_NoiseAlert(self->target, self);
 	}
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
+{
+	ACTION_PARAM_START(10);
+	ACTION_PARAM_INT(damage, 0);
+	ACTION_PARAM_INT(distance, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_BOOL(alert, 3);
+	ACTION_PARAM_INT(fulldmgdistance, 4);
+	ACTION_PARAM_INT(nails, 5);
+	ACTION_PARAM_INT(naildamage, 6);
+	ACTION_PARAM_CLASS(pufftype, 7);
+	ACTION_PARAM_NAME(damagetype, 8);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: damagetype and nailrange
+	ACTION_PARAM_FIXED(nailrange, 9);
+
+	DoExplode(self, damage, distance, flags, alert, fulldmgdistance, nails, naildamage, pufftype, damagetype, nailrange);
+}
+
+// [Doruk-Aksoy] uzdoom@3c961a2aa: DeHackEd's A_NailBomb, an explosion with 30 nails, a function of its own so no other A_Explode is taken for it.
+DEFINE_ACTION_FUNCTION(AActor, A_NailBomb)
+{
+	DoExplode(self, -1, -1, zx::decorateuzdoom::kXfHurtSource, false, 0, 30, 10, PClass::FindClass(NAME_BulletPuff), NAME_None, MISSILERANGE);
+}
+
+// [Doruk-Aksoy] uzdoom@3c961a2aa: MBF21's A_RadiusDamage, A_Explode with its damage and distance alone.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusDamage)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(damage, 0);
+	ACTION_PARAM_INT(distance, 1);
+	DoExplode(self, damage, distance, zx::decorateuzdoom::kXfHurtSource, false, 0, 0, 10, PClass::FindClass(NAME_BulletPuff), NAME_None, MISSILERANGE);
 }
 
 //==========================================================================
@@ -7654,6 +7676,7 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 		return;
 
 	const bool kill_before = self->CountsAsKill();
+	const bool item_before = !!(self->flags & MF_COUNTITEM);
 	// [Doruk-Aksoy] Every word the two helpers change: flags8 (MBF21), the bounce flags, and the render flags SHADOW and TRANSLUCENT clear ZDOOMTRANS in.
 	const DWORD oldflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6, self->flags8, self->BounceFlags, self->renderflags };
 	const fixed_t oldgravity = self->gravity;
@@ -7704,6 +7727,13 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetMapNumTotalMonsters( );
+	}
+	// [Doruk-Aksoy] uzdoom@2b2e85005: COUNTITEM moves the map's item total as COUNTKILL moves its kills.
+	const bool item_after = !!(self->flags & MF_COUNTITEM);
+	if (item_before != item_after)
+	{
+		level.total_items += item_after ? 1 : -1;
+		zx::netreplication::SendMapTotals( false, true, false );
 	}
 }
 
@@ -8137,4 +8167,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_GunFlashTo)
 		return;
 
 	A_GunFlash(self, flash, nothirdperson ? 1 /*GFF_NOEXTCHANGE*/ : 0);
+	// [Doruk-Aksoy] uzdoom@d3f965e86: DeHackEd's flash ticks this same tic as vanilla's did, not one tic late.
+	self->player->psprites[ps_flash].processPending = true;
 }

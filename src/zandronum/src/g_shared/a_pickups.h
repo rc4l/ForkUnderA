@@ -393,6 +393,7 @@ enum
 	// [BC] New weapon info definitions.
 	WIF_ALLOW_WITH_RESPAWN_INVUL	= 0x00020000,	// The player can continue to wield this weapon even with respawn invulnerability active.
 	WIF_NOLMS						= 0x00040000,	// Don't give this weapon in LMS games.
+	WIF_NOAUTOSWITCHTO				= 0x00080000,	// [Doruk-Aksoy] uzdoom@1a0398ae5: never switched to on an ammo pickup (MBF21's NOAUTOSWITCHTO)
 
 	WIF_CHEATNOTWEAPON	=	0x08000000,	// Give cheat considers this not a weapon (used by Sigil)
 
