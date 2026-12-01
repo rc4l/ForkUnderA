@@ -47,6 +47,7 @@
 #include "c_bind.h"
 #include "gameconfigfile.h"
 #include "menu/menu.h"
+#include "menu/optionindent_compute.h"   // [rc4l] where the values start
 #include "features/global-header/computation/globalheader_compute.h" // [rc4l] where the top row is
 #include "features/global-header/zx_globalheader.h"                  // [rc4l] how far the bar pushes menus down
 // [TP] New #includes
@@ -448,22 +449,8 @@ void DOptionMenu::Drawer ()
 	int fontheight = OptionSettings.mLinespacing * CleanYfac_1;
 	y *= CleanYfac_1;
 
-	int indent = mDesc->mIndent;
-	if (indent > 280)
-	{ // kludge for the compatibility options with their extremely long labels
-		if (indent + 40 <= CleanWidth_1)
-		{
-			indent = (screen->GetWidth() - ((indent + 40) * CleanXfac_1)) / 2 + indent * CleanXfac_1;
-		}
-		else
-		{
-			indent = screen->GetWidth() - 40 * CleanXfac_1;
-		}
-	}
-	else
-	{
-		indent = (indent - 160) * CleanXfac_1 + screen->GetWidth() / 2;
-	}
+	// [rc4l] UZDoom's rule: values start at the middle, moved right only as far as the labels need, so a mod's wider SMALLFNT no longer pushes them off the screen.
+	const int indent = zx::ComputeOptionMenuIndent(mDesc->mIndent, screen->GetWidth(), CleanWidth_1, CleanXfac_1);
 
 	int ytop = y + mDesc->mScrollTop * 8 * CleanYfac_1;
 	int lastrow = screen->GetHeight() - SmallFont->GetHeight() * CleanYfac_1;

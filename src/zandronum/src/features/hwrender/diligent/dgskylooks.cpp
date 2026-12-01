@@ -59,8 +59,23 @@ static int FindSkyKey(const SkyLookSet &set, int key)
 	return -1;
 }
 
-// [rc4l] The looks other than the level's that `lists` show, drawn into `set`'s pictures at w by h from the eye in g_mvp; false when there are none.
-static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const int *lists, int listCount, int w, int h, bool screenView)
+bool SkyPlayerPass()
+{
+	return !g_pass.inSkyPortal && g_pass.mainView && g_pass.lineMirror < 0 && g_pass.stackSlot < 0 && !g_pass.inCameraPass;
+}
+
+int BackgroundSkyKey()
+{
+	static TArray<int> keys;
+	keys.Clear();
+	int nverts = 0;
+	const zx::levelmesh::MeshVertex *q = zx::levelmesh::SkyQuadVertices(nverts, zx::levelmesh::kSkyCaptureMain);
+	for (int i = 0; q != NULL && i + 5 < nverts; i += 6) keys.Push((int)q[i].u);
+	return zx::hwrender::ComputeBackgroundSkyKey(keys.Size() > 0 ? &keys[0] : NULL, (int)keys.Size());
+}
+
+// [rc4l] The looks other than the background's (key backgroundKey) that `lists` show, drawn into `set`'s pictures at w by h from the eye in g_mvp; false when there are none.
+static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const int *lists, int listCount, int w, int h, bool screenView, int backgroundKey)
 {
 	// [rc4l] A look of the screen draws in the scene's pixels at the top left of its w by h picture, as the pass that paints it reads it.
 	const bool scaled = screenView && w == FrameWidth() && h == FrameHeight();
@@ -70,7 +85,7 @@ static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const 
 	set.listCount = listCount;
 	for (int l = 0; l < listCount; l++) set.lists[l] = lists[l];
 	if (SkyPortalActive() || !EnsureSkyPipeline()) return false;
-	const zx::hwrender::SkyLook level = LookOfSky(0);
+	const zx::hwrender::SkyLook level = LookOfSky(zx::hwrender::ComputeSkyFromQuadKey(backgroundKey));
 	for (int l = 0; l < listCount; l++)
 	{
 		int nverts = 0;
@@ -78,7 +93,7 @@ static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const 
 		for (int i = 0; q != NULL && i + 5 < nverts; i += 6)
 		{
 			const int key = (int)q[i].u;
-			if (key == 0 || FindSkyKey(set, key) >= 0) continue;
+			if (key == backgroundKey || FindSkyKey(set, key) >= 0) continue;
 			const zx::hwrender::SkyLook look = LookOfSky(zx::hwrender::ComputeSkyFromQuadKey(key));
 			const SkyKeyPicture kp = { key, zx::hwrender::ComputeSkyLookPicture(set.looks, set.count, kSkyLookPictures, look, level) };
 			set.keys.Push(kp);
@@ -114,7 +129,7 @@ static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const 
 		const float clearCol[4] = { 0.f, 0.f, 0.f, 1.f };
 		ctx->ClearRenderTarget(prtv, clearCol, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 		const zx::hwrender::SkyLook &look = set.looks[p];
-		DrawLook(ctx, look, DomeFor(look.texture), look.secondTexture >= 0 ? DomeFor(look.secondTexture) : NULL);
+		DrawLook(ctx, look);
 	}
 	return set.count > 0;
 }
@@ -133,7 +148,8 @@ static void HandOverLookSet(Diligent::IDeviceContext *ctx, const SkyLookSet &set
 void RenderSkyLooks(Diligent::IDeviceContext *ctx)
 {
 	const int lists[1] = { zx::levelmesh::kSkyCaptureMain };
-	if (!RenderLookSet(ctx, g_mainLooks, lists, 1, FrameWidth(), FrameHeight(), true)) return;
+	// [rc4l] The player's view paints its most common sky full-screen, as UZDoom's first sky portal, so another sky's surfaces never leave holes onto one it does not show.
+	if (!RenderLookSet(ctx, g_mainLooks, lists, 1, FrameWidth(), FrameHeight(), true, BackgroundSkyKey())) return;
 	auto *brtv = FrameRTV();
 	Diligent::ITextureView *bdsv = EnsureSceneDepth();
 	if (!bdsv) bdsv = FrameDSV();
@@ -155,7 +171,7 @@ void RenderViewSkyLooks(Diligent::IDeviceContext *ctx, bool cameraPass, int stac
 	}
 	int lists[2];
 	const int n = zx::levelmesh::ComputeSkyLookLists(cameraPass, stackSlot, mirrorPass, lists);
-	if (!RenderLookSet(ctx, *set, lists, n, w, h, !cameraPass)) return;
+	if (!RenderLookSet(ctx, *set, lists, n, w, h, !cameraPass, 0)) return;
 	ctx->SetRenderTargets(0, nullptr, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	HandOverLookSet(ctx, *set);
 	g_activeViewLooks = set;
@@ -170,7 +186,7 @@ void ForgetViewSkyLooks()
 bool DrawSkyLookSurfaces(Diligent::IDeviceContext *ctx)
 {
 	if (g_pass.inSkyPortal || !g_lookSurfPSO) return false;
-	const bool playerPass = g_pass.mainView && g_pass.lineMirror < 0 && g_pass.stackSlot < 0 && !g_pass.inCameraPass;
+	const bool playerPass = SkyPlayerPass();
 	const SkyLookSet *set = playerPass ? &g_mainLooks : g_activeViewLooks;
 	if (set == NULL || set->count == 0) return false;
 	static TArray<SceneVertex> sv;

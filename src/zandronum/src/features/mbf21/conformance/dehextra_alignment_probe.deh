@@ -1,12 +1,11 @@
 Patch File for DeHackEd v3.0
-# [rc4l] DEHEXTRA thing-index alignment regression probe. Load on doom2, then
-# verify at runtime that BOTH ends map correctly:
-#   summon Fatso          -> health MUST be 4242  (vanilla Thing 9 still edits Fatso;
-#                            proves the DEHEXTRA insert did NOT disturb vanilla indices)
-#   summon Deh_Actor_151  -> health MUST be 55555 (Thing 151 edits Deh_Actor_151, index==name)
-#   summon Deh_Actor_150  -> must EXIST            (was missing -> `replaces Deh_Actor_150` failed)
-# Before the fix, the InfoNames list was missing Deh_Actor_145..150, so Thing 151
-# edited Deh_Actor_157 (off by 6) and Deh_Actor_150 didn't exist.
+# [rc4l] DEHEXTRA thing-index alignment probe; load on doom2, then check:
+#   summon Fatso          -> health MUST be 4242  (vanilla Thing 9 still edits Fatso)
+#   summon Deh_Actor_150  -> health MUST be 55555 (Thing 151 edits Deh_Actor_150, its 0-based mobj index, as in UZDoom)
+#   summon Deh_Actor_499  -> must EXIST            (Thing 500, the static pool's last slot)
+#   summon Deh_Actor_500  -> health MUST be 50001 (Thing 501, created lazily past the pool)
+#   the log has no "Sprite 245 out of range" (Frame 1100 names a sprite the later [SPRITES] block adds)
+# tools/fuactl/test/dehextra.test.mjs checks the DEHSUPP layout itself.
 Doom version = 21
 Patch format = 6
 
@@ -16,3 +15,12 @@ Hit points = 4242
 Thing 151 (AlignProbe)
 Hit points = 55555
 ID # = 31300
+
+Thing 501 (LazyProbe)
+Hit points = 50001
+
+Frame 1100
+Sprite number = 245
+
+[SPRITES]
+245 = PRB0

@@ -78,4 +78,40 @@ bool ComputeSameSkyLook(const SkyLook &a, const SkyLook &b)
 		a.secondTexture == b.secondTexture && (a.secondTexture < 0 || a.secondXOffset == b.secondXOffset);
 }
 
+SkyLook ComputeSkyBoxLook(const SkyLook &look)
+{
+	// [rc4l] UZDoom's RenderBox takes only the texture and the turn.
+	SkyLook s = look;
+	s.mirrored = false;
+	s.yOffset = 0.f;
+	s.secondTexture = -1;
+	s.secondXOffset = 0.f;
+	return s;
+}
+
+int ComputeBackgroundSkyKey(const int *keys, int count)
+{
+	// [rc4l] A view shows few skies, so their counts sit in a small table; keys past it are left out of the vote.
+	const int kRoom = 32;
+	int seen[kRoom], tally[kRoom], distinct = 0;
+	for (int i = 0; i < count; i++)
+	{
+		int at = 0;
+		while (at < distinct && seen[at] != keys[i]) at++;
+		if (at == distinct)
+		{
+			if (distinct == kRoom) continue;
+			seen[distinct] = keys[i]; tally[distinct] = 0; distinct++;
+		}
+		tally[at]++;
+	}
+	int best = 0, bestCount = 0;
+	for (int i = 0; i < distinct; i++)
+	{
+		const int key = seen[i], n = tally[i];
+		if (n > bestCount || (n == bestCount && best != 0 && (key == 0 || key < best))) { best = key; bestCount = n; }
+	}
+	return best;
+}
+
 }} // namespace zx::hwrender
