@@ -272,6 +272,7 @@ static void BuildLayers(sector_t *viewsector, int viewArea, fixed_t bobX, fixed_
 				if (zx::levelmesh::LightListBottom(viewsector, i, viewx, viewy) < player->viewz)
 				{
 					cm = lightlist[i].extra_colormap;
+					cm.fogDensity = viewsector->rc.FogDensity;   // [Doruk-Aksoy] a band keeps its sector's fog density, as UZDoom's
 					lightlevel = *lightlist[i].p_lightlevel;
 					break;
 				}
@@ -279,7 +280,7 @@ static void BuildLayers(sector_t *viewsector, int viewArea, fixed_t bobX, fixed_
 		}
 		else
 		{
-			cm = fakesec->rc.ColorMap;
+			cm.FromSector(fakesec->rc);
 			if (glset.nocoloredspritelighting) cm.ClearColor();
 		}
 	}

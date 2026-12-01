@@ -250,6 +250,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		now.fadeColor = flat.Colormap.FadeColor.d;
 		now.desaturation = flat.Colormap.desaturation;
 		now.blendFactor = flat.Colormap.blendfactor;
+		now.fogDensity = flat.Colormap.fogDensity;
 		now.alpha = FLOAT2FIXED(flat.alpha);
 		now.renderStyle = (int)flat.renderstyle;
 		now.shadeGeneration = LevelShadeGeneration();
@@ -467,7 +468,7 @@ static void Bake3DFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool t
 	int lightlevel = *light->p_lightlevel;
 
 	FColormap cm;
-	cm = real->rc.ColorMap;
+	cm.FromSector(real->rc);
 	if (rover->flags & FF_FOG) cm.LightColor = (light->extra_colormap)->Fade;
 	else cm.CopyLightColor(light->extra_colormap);
 	// ProcessSector overrides the fade with the sector's own for every 3D floor face it puts.
@@ -482,6 +483,7 @@ static void Bake3DFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool t
 	{
 		lightlevel = gl_ClampLight(rover->model->rc.lightlevel);
 		cm = zx::gamecopy::XFloorColormap(rover);
+		cm.fogDensity = real->rc.FogDensity;   // [Doruk-Aksoy] a 3D floor's colormap keeps the fog density of the sector it is in, as UZDoom's
 	}
 
 	BakeOnePlane(sub, pr.model, pr.isceiling, ceiling, lightlevel, cm, alpha, style);
@@ -496,7 +498,7 @@ static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool 
 	sector_t *src = fake ? real : zx::fakeflat::TransferSector(real, &transfer, false);
 	int ll = gl_ClampLight(ceiling ? src->rc.GetCeilingLight() : src->rc.GetFloorLight());
 	FColormap cm;
-	cm = src->rc.ColorMap;
+	cm.FromSector(src->rc);
 	const float alpha = ComputePlaneAlpha(src->portals[which] != NULL, FIXED2FLOAT(src->rc.GetAlpha(which)), src->rc.GetReflect(which));
 	// [rc4l] GL reflects a plane with no portal stack on it, and a fully reflective one still needs the surface the reflection is painted on.
 	const bool reflects = src->rc.GetReflect(which) > 0 && src->portals[which] == NULL;

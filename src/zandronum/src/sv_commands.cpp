@@ -3702,6 +3702,19 @@ void SERVERCOMMANDS_SetSectorGlow( ULONG ulSector, ULONG ulPlayerExtra, ServerCo
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/fog-density: a sector's own fog density.
+void SERVERCOMMANDS_SetSectorFogDensity( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	ServerCommands::SetSectorFogDensity command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetDensity( sectors[ulSector].FogDensity );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
 // [Doruk-Aksoy] features/sector-damage: a sector's own damage fields, which a client's damage tint reads.
 void SERVERCOMMANDS_SetSectorDamage( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

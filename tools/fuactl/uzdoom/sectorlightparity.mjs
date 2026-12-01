@@ -89,26 +89,26 @@ export function buildPk3(file) {
   ]));
 }
 
-// [Doruk-Aksoy] UZDoom's readings by setting and level from one launch, its pictures taken in the chain's order.
-function uzdoomReadings(pk3File, maps, settings, backend, out) {
+// [Doruk-Aksoy] UZDoom's readings by setting and map from one launch, its pictures taken in the chain's order and each read by `read(img, map)`, with `cvars` pinned besides.
+export function uzdoomReadings(pk3File, maps, settings, backend, out, { read = (img) => readRegions(img), cvars = {} } = {}) {
   const dir = path.join(out, `uzdoom-${backend}`);
-  const log = runUzdoom({ pk3: pk3File, map: maps[0], chain: uzdoomChain(maps, settings), dir, backend, tries: 1, timeoutMs: 180000,
-    extra: [...uzdoomExtra(matchedCvars("uzdoom", { lighting: false })), "+sv_cheats", 1] });
+  const log = runUzdoom({ pk3: pk3File, map: maps[0], chain: uzdoomChain(maps, settings), dir, backend, tries: 1, timeoutMs: 60000 + maps.length * settings.length * 1500,
+    extra: [...uzdoomExtra({ ...matchedCvars("uzdoom", { lighting: false }), ...cvars }), "+sv_cheats", 1] });
   for (const m of maps) if (!uzdoomEntered(log, m)) throw new Error(`UZDoom never entered ${m}:\n${log.split("\n").slice(-8).join("\n")}`);
   const pngs = fs.readdirSync(dir).filter((f) => f.endsWith(".png")).sort().map((f) => path.join(dir, f));
   if (pngs.length !== maps.length * settings.length) throw new Error(`UZDoom took ${pngs.length} pictures, not ${maps.length * settings.length}, in ${dir}`);
   for (const png of pngs) { const wrong = pictureSizeFault(png, "UZDoom's"); if (wrong) throw new Error(wrong); }
-  const read = {};
-  maps.forEach((m, i) => settings.forEach((s, j) => { (read[settingName(s)] ||= {})[m] = readRegions(decodePNG(pngs[i * settings.length + j])); }));
-  return read;
+  const got = {};
+  maps.forEach((m, i) => settings.forEach((s, j) => { (got[settingName(s)] ||= {})[m] = read(decodePNG(pngs[i * settings.length + j]), m); }));
+  return got;
 }
 
-// [Doruk-Aksoy] Our readings by setting and level on one API from one launch, the map changed and r_fogmode and r_lightmode set live.
-async function oursReadings(pk3File, maps, settings, api, port, cvars = {}) {
+// [Doruk-Aksoy] Our readings by setting and map on one API from one launch, the map changed and r_fogmode and r_lightmode set live, each read by `read(img, map)`.
+export async function oursReadings(pk3File, maps, settings, api, port, cvars = {}, { read = (img) => readRegions(img), tag = "sectorlight" } = {}) {
   const exe = slashed(resolveEngine());
   return withLockedInstance({ port, map: maps[0], iwad: FREEDOOM2, file: pk3File, api, width: PARITY_SIZE.width, height: PARITY_SIZE.height, extra: { ...MUTE, crosshair: 0, ...matchedCvars("ours", { lighting: false }), ...cvars } }, async (c) => {
     await cap.exec(c, "r_drawplayersprites 0");
-    const read = {};
+    const got = {};
     for (const m of maps) {
       if (m !== maps[0]) await cap.exec(c, `map ${m}`, cap.SLOW_COMMAND);
       for (let i = 0; i < 300; i++) { const t = (await c.rpc("sim.tic").catch(() => ({}))) || {}; const r = t.result || t; if (r.inlevel && r.map === m && r.leveltime >= 35) break; await cap.sleep(100); }
@@ -117,13 +117,13 @@ async function oursReadings(pk3File, maps, settings, api, port, cvars = {}) {
         await cap.exec(c, `r_fogmode ${s.fog}`);
         await cap.exec(c, `r_lightmode ${s.mode}`);
         await cap.waitTics(c, SETTLE_TICS);
-        const pair = await shot.shotPair(c, `sectorlight_${api}_${m}_f${s.fog}_${s.mode}`, { engineBin: exe });
+        const pair = await shot.shotPair(c, `${tag}_${api}_${m}_f${s.fog}_${s.mode}`, { engineBin: exe });
         const wrong = pictureSizeFault(pair.vk, `our ${api}`);
         if (wrong) throw new Error(wrong);
-        (read[settingName(s)] ||= {})[m] = readRegions(decodePNG(pair.vk));
+        (got[settingName(s)] ||= {})[m] = read(decodePNG(pair.vk), m);
       }
     }
-    return read;
+    return got;
   });
 }
 

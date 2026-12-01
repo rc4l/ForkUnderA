@@ -318,6 +318,7 @@ struct FlatStamp
 	int lightLevel, extraLight;
 	unsigned int lightColor, fadeColor;
 	int desaturation, blendFactor;
+	int fogDensity;                 // [Doruk-Aksoy] the sector's own fog density
 	long long alpha;
 	int renderStyle;
 	unsigned int shadeGeneration;   // [rc4l] LevelShadeGeneration(), which a light setting's change bumps

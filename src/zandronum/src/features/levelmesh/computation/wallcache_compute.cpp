@@ -10,7 +10,7 @@ int ComputeSectorRebake(const SectorLook &before, const SectorLook &now)
 {
 	if (now.floorD != before.floorD || now.ceilD != before.ceilD) return kSectorMoved;
 	if (now.floorPic != before.floorPic || now.ceilPic != before.ceilPic) return kSectorRetextured;
-	if (now.light != before.light || now.colormap != before.colormap) return kSectorRelit;
+	if (now.light != before.light || now.colormap != before.colormap || now.fogDensity != before.fogDensity) return kSectorRelit;
 	return kSectorSame;
 }
 

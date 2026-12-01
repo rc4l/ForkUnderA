@@ -474,6 +474,7 @@ xx(Nofallingdamage)
 // [Doruk-Aksoy] features/sector-glow: UZDoom's UDMF glow keys.
 xx(Floorglowcolor)
 xx(Floorglowheight)
+xx(Fogdensity)
 xx(Ceilingglowcolor)
 xx(Ceilingglowheight)
 // [Doruk-Aksoy] features/sector-damage: UZDoom's UDMF sector damage keys, and PowerIronFeet's Mode Full.

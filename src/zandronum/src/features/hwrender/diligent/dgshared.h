@@ -145,9 +145,10 @@
 	"    return 0.0;\n" \
 	"}\n" \
 	/* [rc4l] ComputeFogDensity, the outside fog's colour a 24-bit whole number in uShadeFog.x and its alpha in .y. */ \
-	"float fuaShadeFogDensity(int lightLevel, uint fogColor, int mode) {\n" \
+	"float fuaShadeFogDensity(int lightLevel, uint fogColor, int sectorDensity, int mode) {\n" \
 	"    int levelDensity = int(uShadeEnv2.y);\n" \
 	"    if ((mode & 4) != 0) return float(levelDensity != 0 ? levelDensity : 18);\n" \
+	"    if (sectorDensity != 0) return float(sectorDensity);\n" \
 	"    if ((fogColor & 0xffffffu) == 0u) return mode != 8 ? fuaShadeDistFog(int(uShadeEnv.w), mode != 0, clamp(lightLevel, 0, 255)) : 0.0;\n" \
 	"    int outsideDensity = int(uShadeEnv2.z);\n" \
 	"    if (outsideDensity != 0 && int(uShadeFog.y) != 255 && (fogColor & 0xffffffu) == uint(uShadeFog.x)) return float(outsideDensity);\n" \
@@ -165,6 +166,7 @@
 	"    bool fadeTable = (flags & 1) != 0, brightFog = (flags & 2) != 0;\n" \
 	"    uint lightColor = SectorLightIn.sectorLight[b + 3u], fadeColor = SectorLightIn.sectorLight[b + 4u];\n" \
 	"    int blendFactor = int(SectorLightIn.sectorLight[b + 5u]), desaturation = int(SectorLightIn.sectorLight[b + 6u]);\n" \
+	"    int sectorDensity = int(SectorLightIn.sectorLight[b + 7u]);\n" \
 	/* [rc4l] ComputeSectorLitInput. */ \
 	"    int lightLevel = 0, relLight = 0;\n" \
 	"    if (kind == 0) lightLevel = int(SectorLightIn.sectorLight[b + 1u]);\n" \
@@ -185,7 +187,7 @@
 	"    float density = 0.0;\n" \
 	"    uint color = 0u;\n" \
 	"    if (fadeTable) { density = 70.0; color = 0x808080u; }\n" \
-	"    else if (!noFog) { density = fuaShadeFogDensity(lightLevel, fadeColor, mode); color = fadeColor & 0xffffffu; }\n" \
+	"    else if (!noFog) { density = fuaShadeFogDensity(lightLevel, fadeColor, sectorDensity, mode); color = fadeColor & 0xffffffu; }\n" \
 	"    float scale = uintBitsToFloat(0xb7bd18b6u);\n" \
 	"    if (density == 0.0 || fogMode == 0) { color = 0u; pd.fogAlphaMat.x = 0.0 * scale; pd.fogAlphaMat.z = 0.0; }\n" \
 	"    else {\n" \

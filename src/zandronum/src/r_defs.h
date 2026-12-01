@@ -647,6 +647,7 @@ struct SectorState : SectorReads<SectorState>
 	sector_splane_t planes[2];
 	secplane_core_t floorplane, ceilingplane;
 	FDynamicColormap *ColorMap;
+	int FogDensity;	// [Doruk-Aksoy] features/fog-density: UZDoom's sector fog density, 0 for the level's rules
 	short special;
 	short lightlevel;
 	WORD MoreFlags;
@@ -849,6 +850,7 @@ struct sector_t : SectorReads<sector_t>
 
 	// [RH] give floor and ceiling even more properties
 	FDynamicColormap *ColorMap;	// [RH] Per-sector colormap
+	int FogDensity;	// [Doruk-Aksoy] features/fog-density: UZDoom's sector fog density, halved, 0 for the level's rules
 
 
 	TObjPtr<AActor> SoundTarget;

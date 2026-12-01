@@ -135,10 +135,8 @@ void BuildWallDecals(const int *sideList, int count)
 		const int onMirror = mirror ? int(seg->linedef - lines) : -1;
 		// [rc4l] Lit as the bake lit the wall, which bakes none it cannot light.
 		zx::surfaces::DerivedWallLight dl;
-		FDynamicColormap *cmFrom = NULL;
-		if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom) || cmFrom == NULL) continue;
 		FColormap partColormap;
-		partColormap = cmFrom;
+		if (!zx::surfaces::BuildDerivedWallLight(seg, dl, partColormap)) continue;
 		for (int part = 0; part < kWallParts; part++)
 		{
 			zx::surfaces::DerivedWallSpan d;

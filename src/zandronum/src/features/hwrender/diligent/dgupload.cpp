@@ -654,7 +654,7 @@ bool SceneUpload(FString &report)
 		Printf("  mesh light: level %d..%d (mean %.1f), lightColor %08x, fadeColor %08x, "
 			"fogdensity(first) %.2f\n",
 			lmin, lmax, npieces ? lsum / npieces : 0.0, lc, fc,
-			zx::levelmesh::ComputeFogDensity(lmin, fc, RenderShadingEnv(false)));
+			zx::levelmesh::ComputeFogDensity(lmin, fc, 0, RenderShadingEnv(false)));
 	}
 
 	// [rc4l] Which lighting path is live decides how the picture should be read: lightmode 8 takes

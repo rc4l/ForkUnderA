@@ -45,7 +45,7 @@ TEST(SectorGlowWire, IsAppendedAfterTheLastExistingCommand) {
 	// [Doruk-Aksoy] The ids shipped before it keep their values, and it fits the SVC2 byte.
 	EXPECT_EQ(98, SVC2_SETSECTORDAMAGE);
 	EXPECT_EQ(99, SVC2_SETSECTORGLOW);
-	EXPECT_EQ(SVC2_SETSECTORGLOW + 1, NUM_SVC2_COMMANDS);
+	EXPECT_LT(SVC2_SETSECTORGLOW, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 
