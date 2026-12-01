@@ -141,3 +141,12 @@ ROLLSPRITE a quarter turn, the rolls about their middles. Each after the plain o
 width and height over the plain one's. UZDoom draws a rolled or SQUAREPIXELS sprite with the map's 1.2 pixel stretch
 undone (uzdoom@7ef6fa97, 586e8995, 5895f9b1), about 1.095 wide and 0.913 tall, and the quarter turn about 1.46 by 0.69;
 STRETCHPIXELS keeps the plain shape (uzdoom@fa467073).
+
+# Face camera
+
+`node uzdoom/faceparity.mjs [--port P] [--api vulkan|opengl|both] [--ours-cvar k=v,...] [--no-flags]` floats five copies
+of flipparity's four-colour sprite in a row 512 ahead: BILLBOARDFACECAMERA, BILLBOARDNOFACECAMERA, a plain one dead
+ahead, a plain one and BILLBOARDFACECAMERA again. Each reads by its width over the middle one's: a sprite turned to face
+the camera at bearing b is 1 / cos b wider, about 1.25 and 1.175 here. It runs with UZDoom's gl_billboard_faces_camera
+off, on, and on with hw_force_cambbpref, ours with r_billboard_faces_camera and r_force_cambbpref. `--no-flags` leaves the
+flags out for a build without them, and `--ours-cvar fua_dg_gpusprites=0` draws ours on the CPU path.

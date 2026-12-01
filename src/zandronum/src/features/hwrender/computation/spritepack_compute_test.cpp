@@ -148,7 +148,7 @@ void TicQuad(SpriteCorner c[4])
 	c[3] = { 116.f, 0.f, 200.f, 1.f, 1.f };
 }
 
-SpriteMotion Moving(bool xy) { return SpriteMotion{ 100.f, 200.f, 1.f, 0.f, 8.f, 4.f, -16.f, xy }; }
+SpriteMotion Moving(bool xy, bool face = false) { return SpriteMotion{ 100.f, 200.f, 1.f, 0.f, 8.f, 4.f, -16.f, xy, face }; }
 
 } // namespace
 
@@ -156,7 +156,7 @@ TEST(SpriteMotionCorners, AtTheTicsEndFromTheTicsViewTheyStandAsStored)
 {
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
-	ComputeSpriteMotionCorners(in, Moving(false), 1.f, 1.f, 0.f, 30.f, 1.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), ComputeSpriteFrameView(1.f, 1.f, 0.f, 30.f, 1.f, 0.f, 0.f), out);
 	for (int k = 0; k < 4; k++)
 	{
 		EXPECT_FLOAT_EQ(in[k].x, out[k].x);
@@ -171,14 +171,14 @@ TEST(SpriteMotionCorners, AtTheTicsStartTheWholeMoveIsTakenBack)
 {
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
-	ComputeSpriteMotionCorners(in, Moving(false), 0.f, 1.f, 0.f, 0.f, 1.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), ComputeSpriteFrameView(0.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f), out);
 	EXPECT_FLOAT_EQ(76.f, out[0].x);
 	EXPECT_FLOAT_EQ(52.f, out[0].y);
 	EXPECT_FLOAT_EQ(216.f, out[0].z);
 	EXPECT_FLOAT_EQ(108.f, out[3].x);
 	EXPECT_FLOAT_EQ(-4.f, out[3].y);
 	// [Doruk-Aksoy] Half way, half of it.
-	ComputeSpriteMotionCorners(in, Moving(false), 0.5f, 1.f, 0.f, 0.f, 1.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), ComputeSpriteFrameView(0.5f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f), out);
 	EXPECT_FLOAT_EQ(80.f, out[0].x);
 	EXPECT_FLOAT_EQ(208.f, out[0].z);
 }
@@ -188,7 +188,7 @@ TEST(SpriteMotionCorners, AViewTurnedAQuarterTurnsTheQuadAboutItsCentre)
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
 	// [Doruk-Aksoy] The view now looks down -x, so the perpendicular is +y on the map (scene z).
-	ComputeSpriteMotionCorners(in, Moving(false), 1.f, 0.f, 1.f, 0.f, 1.f, out);
+	ComputeSpriteMotionCorners(in, Moving(false), ComputeSpriteFrameView(1.f, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f), out);
 	EXPECT_FLOAT_EQ(100.f, out[0].x);
 	EXPECT_FLOAT_EQ(184.f, out[0].z);
 	EXPECT_FLOAT_EQ(100.f, out[1].x);
@@ -201,30 +201,79 @@ TEST(SpriteMotionCorners, AnXYBillboardLeansBackByThePitchAboutItsMiddle)
 	SpriteCorner in[4], out[4];
 	TicQuad(in);
 	// [Doruk-Aksoy] Level, nothing turns.
-	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 0.f, 1.f, out);
+	ComputeSpriteMotionCorners(in, Moving(true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f), out);
 	for (int k = 0; k < 4; k++) { EXPECT_NEAR(in[k].x, out[k].x, 1e-4f); EXPECT_NEAR(in[k].y, out[k].y, 1e-4f); EXPECT_NEAR(in[k].z, out[k].z, 1e-4f); }
 	// [Doruk-Aksoy] Pitched 90 degrees the quad lies flat: its top edge swings onto the map about the middle (100, 28, 200), keeping its x.
-	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 90.f, 1.f, out);
+	ComputeSpriteMotionCorners(in, Moving(true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 90.f, 1.f, 0.f, 0.f), out);
 	EXPECT_NEAR(84.f, out[0].x, 1e-4f);
 	EXPECT_NEAR(28.f, out[0].y, 1e-4f);
 	EXPECT_NEAR(172.f, out[0].z, 1e-4f);
 	EXPECT_NEAR(28.f, out[2].y, 1e-4f);
 	EXPECT_NEAR(228.f, out[2].z, 1e-4f);
 	// [Doruk-Aksoy] uzdoom@111fd483: with the pixel stretch undone for the turn, the 28 units above the middle lie 28 * 1.2 across.
-	ComputeSpriteMotionCorners(in, Moving(true), 1.f, 1.f, 0.f, 90.f, 1.2f, out);
+	ComputeSpriteMotionCorners(in, Moving(true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 90.f, 1.2f, 0.f, 0.f), out);
 	EXPECT_NEAR(28.f, out[0].y, 1e-4f);
 	EXPECT_NEAR(200.f - 28.f * 1.2f, out[0].z, 1e-4f);
 	EXPECT_NEAR(200.f + 28.f * 1.2f, out[2].z, 1e-4f);
 }
 
-TEST(SpriteMotionCorners, TheCosineFormMatchesThePitchForm)
+// [Doruk-Aksoy] Word 27 tells the shader a sprite moves (1), tilts as an XY billboard (2) and faces the camera (4); a still one holds none.
+TEST(SpriteMotionCorners, TheMotionWordCarriesTheXYAndFaceCameraBits)
 {
-	SpriteCorner in[4], a[4], b[4];
-	TicQuad(in);
+	SpriteCorner c[4];
+	Quad(c);
+	unsigned words[kSpriteWords];
+	const struct { bool moving, xy, face; unsigned want; } cases[] = {
+		{ false, false, false, 0u }, { true, false, false, 1u }, { true, true, false, 3u }, { true, false, true, 5u }, { true, true, true, 7u } };
+	for (const auto &k : cases)
+	{
+		const SpriteMotion m = Moving(k.xy, k.face);
+		ASSERT_TRUE(ComputeSpritePack(Monster(), c, words, k.moving ? &m : nullptr));
+		EXPECT_EQ(k.want, words[27]);
+	}
+}
+
+TEST(SpriteMotionCorners, AFramesViewTakesTheCosineAndSineOfMinusThePitch)
+{
 	const float pitch = 23.5f, ang = -pitch * 3.14159265358979323846f / 180.f;
-	ComputeSpriteMotionCorners(in, Moving(true), 0.25f, 0.6f, 0.8f, pitch, 1.2f, a);
-	ComputeSpriteMotionCornersCS(in, Moving(true), 0.25f, 0.6f, 0.8f, std::cos(ang), std::sin(ang), 1.2f, b);
-	for (int k = 0; k < 4; k++) { EXPECT_EQ(a[k].x, b[k].x); EXPECT_EQ(a[k].y, b[k].y); EXPECT_EQ(a[k].z, b[k].z); }
+	const SpriteFrameView v = ComputeSpriteFrameView(0.25f, 0.6f, 0.8f, pitch, 1.2f, 3.f, 4.f);
+	EXPECT_EQ(v.cs, std::cos(ang)); EXPECT_EQ(v.sn, std::sin(ang));
+	EXPECT_EQ(v.frac, 0.25f); EXPECT_EQ(v.perpX, 0.6f); EXPECT_EQ(v.perpY, 0.8f); EXPECT_EQ(v.stretch, 1.2f); EXPECT_EQ(v.camX, 3.f); EXPECT_EQ(v.camY, 4.f);
+}
+
+// [Doruk-Aksoy] uzdoom@b3207871: a face-camera sprite's width turns about its middle square to the bearing from the camera, which a sprite dead ahead already is.
+TEST(SpriteMotionCorners, AFaceCameraSpriteTurnsItsWidthSquareToTheCamerasBearing)
+{
+	SpriteCorner in[4], out[4], plain[4];
+	TicQuad(in);
+	// [Doruk-Aksoy] The perpendicular +x is a view down -y (perp = (-dirY, dirX)): seen from (100, 400) the quad's middle is dead ahead, the same as without.
+	ComputeSpriteMotionCorners(in, Moving(false, true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, 100.f, 400.f), out);
+	ComputeSpriteMotionCorners(in, Moving(false), ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, 100.f, 400.f), plain);
+	for (int k = 0; k < 4; k++) { EXPECT_NEAR(plain[k].x, out[k].x, 1e-4f); EXPECT_NEAR(plain[k].z, out[k].z, 1e-4f); }
+	// [Doruk-Aksoy] From (-100, 400) the bearing is (1, -1): the width runs along (1, 1) about the middle (100, 200), its heights kept.
+	ComputeSpriteMotionCorners(in, Moving(false, true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, -100.f, 400.f), out);
+	const float h = 16.f / std::sqrt(2.f);
+	EXPECT_NEAR(100.f - h, out[0].x, 1e-3f); EXPECT_NEAR(200.f - h, out[0].z, 1e-3f);
+	EXPECT_NEAR(100.f + h, out[1].x, 1e-3f); EXPECT_NEAR(200.f + h, out[1].z, 1e-3f);
+	EXPECT_FLOAT_EQ(56.f, out[0].y);
+	// [Doruk-Aksoy] Slid half back, the bearing is taken from where the middle is drawn, (96, 208) from (96, 408): straight ahead again.
+	ComputeSpriteMotionCorners(in, Moving(false, true), ComputeSpriteFrameView(0.5f, 1.f, 0.f, 0.f, 1.f, 96.f, 408.f), out);
+	EXPECT_NEAR(80.f, out[0].x, 1e-3f); EXPECT_NEAR(208.f, out[0].z, 1e-3f);
+	// [Doruk-Aksoy] A camera on the middle takes the bearing (1, 0), as UZDoom's atan2(0, 0) does: the width along +y.
+	ComputeSpriteMotionCorners(in, Moving(false, true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, 100.f, 200.f), out);
+	EXPECT_NEAR(100.f, out[0].x, 1e-3f); EXPECT_NEAR(184.f, out[0].z, 1e-3f);
+}
+
+// [Doruk-Aksoy] Facing the camera and XY-billboarded, the tilt turns about the faced width: the top edge stays level and leans along the bearing.
+TEST(SpriteMotionCorners, AFaceCameraXYBillboardTiltsAlongTheBearing)
+{
+	SpriteCorner in[4], out[4];
+	TicQuad(in);
+	ComputeSpriteMotionCorners(in, Moving(true, true), ComputeSpriteFrameView(1.f, 1.f, 0.f, 30.f, 1.f, 0.f, 100.f), out);
+	EXPECT_NEAR(out[0].y, out[1].y, 1e-3f);
+	const float lx = out[0].x - out[2].x, lz = out[0].z - out[2].z;
+	EXPECT_GT(std::fabs(lx), 1.f);
+	EXPECT_NEAR(lx, lz, 1e-3f);
 }
 
 // [Doruk-Aksoy] The player's pass draws every run; a camera's pass only the runs behind the tic stream's.

@@ -47,7 +47,7 @@ TEST(SpriteQuad, APlainBillboardKeepsItsEdges)
 {
 	const SpriteEdges e = { 1.f, 2.f, 3.f, 4.f, 10.f, 5.f };
 	float c[4][3];
-	ComputeSpriteCorners(e, false, false, 0.f, 0.f, 0.f, nullptr, 1.f, c);
+	ComputeSpriteCorners(e, false, false, 0.f, 0.f, 0.f, nullptr, 1.f, nullptr, c);
 	EXPECT_EQ(c[0][0], 1.f); EXPECT_EQ(c[0][1], 10.f); EXPECT_EQ(c[0][2], 2.f);
 	EXPECT_EQ(c[1][0], 3.f); EXPECT_EQ(c[1][1], 10.f); EXPECT_EQ(c[1][2], 4.f);
 	EXPECT_EQ(c[2][0], 1.f); EXPECT_EQ(c[2][1], 5.f);  EXPECT_EQ(c[2][2], 2.f);
@@ -58,11 +58,11 @@ TEST(SpriteQuad, AnXYBillboardTiltsWithThePitchAboutItsCentre)
 {
 	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 20.f, 0.f };
 	float c[4][3];
-	ComputeSpriteCorners(e, true, false, 90.f, 0.f, 0.f, nullptr, 1.f, c);
+	ComputeSpriteCorners(e, true, false, 90.f, 0.f, 0.f, nullptr, 1.f, nullptr, c);
 	// [rc4l] No pitch: nothing moves.
 	EXPECT_NEAR(c[0][1], 20.f, 1e-4f);
 	EXPECT_NEAR(c[3][1], 0.f, 1e-4f);
-	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, c);
+	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, nullptr, c);
 	// [rc4l] Pitched, the top and bottom swing towards and away from the eye, and the centre stays.
 	EXPECT_NEAR((c[0][1] + c[3][1]) * 0.5f, 10.f, 1e-4f);
 	EXPECT_GT(fabsf(c[0][2] - c[2][2]), 1.f);
@@ -72,7 +72,7 @@ TEST(SpriteQuad, ARolledSpriteTurnsAboutTheSightLine)
 {
 	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 8.f, -8.f };
 	float c[4][3];
-	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, nullptr, 1.f, c);
+	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, nullptr, 1.f, nullptr, c);
 	// [rc4l] A quarter turn takes the top-left corner to where a side was.
 	EXPECT_NEAR(fabsf(c[0][0]) + fabsf(c[0][1]), 16.f, 1e-3f);
 	EXPECT_NEAR(c[0][2], 0.f, 1e-3f);
@@ -84,18 +84,18 @@ TEST(SpriteQuad, ARollTurnsAboutTheOriginUnlessAboutTheMiddle)
 	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 32.f, 0.f };
 	const float origin[3] = { 0.f, 0.f, 0.f };
 	float c[4][3];
-	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, origin, 1.f, c);
+	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, origin, 1.f, nullptr, c);
 	float zMid = 0.f;
 	for (int i = 0; i < 4; i++) zMid += c[i][1] * 0.25f;
 	EXPECT_NEAR(zMid, 0.f, 1e-3f);
-	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, nullptr, 1.f, c);
+	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, nullptr, 1.f, nullptr, c);
 	zMid = 0.f;
 	for (int i = 0; i < 4; i++) zMid += c[i][1] * 0.25f;
 	EXPECT_NEAR(zMid, 16.f, 1e-3f);
 	// [Doruk-Aksoy] No roll: the origin moves nothing, the XY tilt staying about the middle.
 	float d[4][3];
-	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, origin, 1.f, c);
-	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, d);
+	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, origin, 1.f, nullptr, c);
+	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, nullptr, d);
 	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
 }
 
@@ -120,14 +120,14 @@ TEST(SpriteQuad, ARollTurnsWithThePixelStretchUndone)
 {
 	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 32.f, 0.f };
 	float c[4][3];
-	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, nullptr, 1.2f, c);
+	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, nullptr, 1.2f, nullptr, c);
 	float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
 	for (int i = 0; i < 4; i++) for (int k = 0; k < 2; k++) { lo[k] = fminf(lo[k], c[i][k]); hi[k] = fmaxf(hi[k], c[i][k]); }
 	EXPECT_NEAR(hi[0] - lo[0], 32.f * 1.2f, 1e-3f);
 	EXPECT_NEAR(hi[1] - lo[1], 16.f / 1.2f, 1e-3f);
 	// [Doruk-Aksoy] Its origin stays the pivot, the offset taken outside the stretch.
 	const float origin[3] = { 0.f, 0.f, 0.f };
-	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, origin, 1.2f, c);
+	ComputeSpriteCorners(e, false, true, 180.f, 0.f, 90.f, origin, 1.2f, nullptr, c);
 	float zMid = 0.f;
 	for (int i = 0; i < 4; i++) zMid += c[i][1] * 0.25f;
 	EXPECT_NEAR(zMid, 0.f, 1e-3f);
@@ -138,15 +138,73 @@ TEST(SpriteQuad, AnXYBillboardTiltsWithThePixelStretchUndone)
 {
 	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 20.f, 0.f };
 	float c[4][3], d[4][3];
-	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, c);
-	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.2f, d);
+	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, nullptr, c);
+	ComputeSpriteCorners(e, true, false, 180.f, 30.f, 0.f, nullptr, 1.2f, nullptr, d);
 	EXPECT_NEAR(c[0][1] - c[2][1], d[0][1] - d[2][1], 1e-3f);
 	EXPECT_NEAR(fabsf(d[0][0] - d[2][0]) + fabsf(d[0][2] - d[2][2]), 1.2f * (fabsf(c[0][0] - c[2][0]) + fabsf(c[0][2] - c[2][2])), 1e-3f);
 	// [Doruk-Aksoy] Rolled as well, its offset to the origin sits inside the stretch, so the middle of a sprite standing on its origin, turned a quarter, lands 32/2 - 16/1.2 up, as UZDoom's.
 	const SpriteEdges s = { -8.f, 0.f, 8.f, 0.f, 32.f, 0.f };
 	const float origin[3] = { 0.f, 0.f, 0.f };
-	ComputeSpriteCorners(s, true, true, 180.f, 0.f, 90.f, origin, 1.2f, c);
+	ComputeSpriteCorners(s, true, true, 180.f, 0.f, 90.f, origin, 1.2f, nullptr, c);
 	float zMid = 0.f;
 	for (int i = 0; i < 4; i++) zMid += c[i][1] * 0.25f;
 	EXPECT_NEAR(zMid, 16.f - 16.f / 1.2f, 1e-3f);
+}
+
+// [Doruk-Aksoy] uzdoom@2b56800d: unless forced, +BILLBOARDNOFACECAMERA turns the setting off, else +BILLBOARDFACECAMERA on; forced, the setting alone.
+TEST(SpriteQuad, AnActorsFaceCameraFlagsOverrideTheSettingUnlessForced)
+{
+	EXPECT_FALSE(ComputeSpriteFacesCamera(false, false, false, false));
+	EXPECT_TRUE(ComputeSpriteFacesCamera(true, false, false, false));
+	EXPECT_TRUE(ComputeSpriteFacesCamera(false, false, true, false));
+	EXPECT_FALSE(ComputeSpriteFacesCamera(true, false, false, true));
+	EXPECT_FALSE(ComputeSpriteFacesCamera(true, false, true, true));
+	EXPECT_FALSE(ComputeSpriteFacesCamera(false, true, true, false));
+	EXPECT_TRUE(ComputeSpriteFacesCamera(true, true, false, true));
+}
+
+// [Doruk-Aksoy] Corner k's horizontal offset from the quad's middle, and the middle itself.
+static void Middle(const float c[4][3], float &mx, float &mz, float &my)
+{
+	mx = mz = my = 0.f;
+	for (int k = 0; k < 4; k++) { mx += c[k][0] * 0.25f; mz += c[k][1] * 0.25f; my += c[k][2] * 0.25f; }
+}
+
+// [Doruk-Aksoy] uzdoom@b3207871: facing the camera, a sprite off to the side turns about its middle until its width lies square to the camera's bearing; one straight ahead stays put.
+TEST(SpriteQuad, AFaceCameraSpriteTurnsSquareToTheCamerasBearing)
+{
+	// [rc4l] Looking north (map angle 90, so GL's yaw 180) from the origin.
+	const SpriteRect r = { -16.f, 56.f, 32.f, 56.f };
+	const float camera[2] = { 0.f, 0.f };
+	float plain[4][3], faced[4][3];
+	const SpriteEdges ahead = ComputeSpriteEdges(0.f, 100.f, 0.f, r, false, 0.f, 1.f);
+	ComputeSpriteCorners(ahead, false, false, 180.f, 0.f, 0.f, nullptr, 1.2f, nullptr, plain);
+	ComputeSpriteCorners(ahead, false, false, 180.f, 0.f, 0.f, nullptr, 1.2f, camera, faced);
+	for (int k = 0; k < 4; k++) for (int a = 0; a < 3; a++) EXPECT_NEAR(faced[k][a], plain[k][a], 1e-3f);
+
+	const SpriteEdges side = ComputeSpriteEdges(100.f, 100.f, 0.f, r, false, 0.f, 1.f);
+	ComputeSpriteCorners(side, false, false, 180.f, 0.f, 0.f, nullptr, 1.2f, camera, faced);
+	float mx, mz, my;
+	Middle(faced, mx, mz, my);
+	EXPECT_NEAR(mx, 100.f, 1e-3f); EXPECT_NEAR(my, 100.f, 1e-3f);
+	// [Doruk-Aksoy] The width's direction is square to the bearing (1, 1), the right edge ending south-east of the middle, and the heights are untouched by the stretch.
+	const float wx = faced[1][0] - faced[0][0], wy = faced[1][2] - faced[0][2];
+	EXPECT_NEAR(wx * 1.f + wy * 1.f, 0.f, 1e-3f);
+	EXPECT_NEAR(sqrtf(wx * wx + wy * wy), 32.f, 1e-3f);
+	EXPECT_NEAR(faced[1][0] - mx, plain[1][0] > plain[0][0] ? 16.f / sqrtf(2.f) : -16.f / sqrtf(2.f), 1e-3f);
+	for (int k = 0; k < 4; k++) EXPECT_NEAR(faced[k][1], plain[k][1], 1e-3f);
+}
+
+// [Doruk-Aksoy] Facing the camera and XY-billboarded, the tilt turns about the faced width, so the top edge stays level and the quad leans along the camera's bearing.
+TEST(SpriteQuad, AFaceCameraXYBillboardTiltsAlongTheCamerasBearing)
+{
+	const SpriteRect r = { -16.f, 56.f, 32.f, 56.f };
+	const float camera[2] = { 0.f, 0.f };
+	const SpriteEdges side = ComputeSpriteEdges(100.f, 100.f, 0.f, r, false, 0.f, 1.f);
+	float c[4][3];
+	ComputeSpriteCorners(side, true, false, 180.f, 30.f, 0.f, nullptr, 1.f, camera, c);
+	EXPECT_NEAR(c[0][1], c[1][1], 1e-3f);
+	const float lx = c[0][0] - c[2][0], ly = c[0][2] - c[2][2];
+	EXPECT_GT(fabsf(lx), 1.f);
+	EXPECT_NEAR(lx, ly, 1e-3f);
 }

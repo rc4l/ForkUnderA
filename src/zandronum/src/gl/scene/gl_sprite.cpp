@@ -85,6 +85,8 @@ EXTERN_CVAR(Float, r_sclipfactor)
 EXTERN_CVAR(Int, r_particles_style)
 EXTERN_CVAR(Int, r_billboard_mode)
 EXTERN_CVAR(Bool, r_billboard_particles)
+EXTERN_CVAR(Bool, r_billboard_faces_camera)
+EXTERN_CVAR(Bool, r_force_cambbpref)
 EXTERN_CVAR(Int, r_enhanced_nv_stealth)
 EXTERN_CVAR(Int, r_fuzztype)
 
@@ -122,6 +124,13 @@ CVAR(Bool, gl_nolayer, false, 0)
 // 
 //
 //==========================================================================
+// [Doruk-Aksoy] uzdoom@2b56800d, the choice the backend's sprites make too.
+bool GLSprite_FacesCamera(const AActor *actor)
+{
+	return zx::sprites::ComputeSpriteFacesCamera(r_billboard_faces_camera, r_force_cambbpref, (actor->renderflags2 & RF2_BILLBOARDFACECAMERA) != 0,
+		(actor->renderflags2 & RF2_BILLBOARDNOFACECAMERA) != 0);
+}
+
 void GLSprite::Draw(int pass)
 {
 	if (pass == GLPASS_DECALS || pass == GLPASS_LIGHTSONLY) return;
@@ -245,6 +254,9 @@ void GLSprite::Draw(int pass)
 		// fixed-point angle_t instead. Interpolated against PrevRoll so the sprite turns smoothly
 		// between tics rather than stepping.
 		const bool drawRollSpriteActor = ( actor != NULL && ( actor->renderflags & RF_ROLLSPRITE ) );
+		// [Doruk-Aksoy] uzdoom@b3207871: a face sprite turned to the camera's bearing, an untextured particle by the setting alone.
+		const bool drawBillboardFacingCamera = particle != NULL ? (bool)r_billboard_faces_camera :
+			actor != NULL && (actor->renderflags & RF_SPRITETYPEMASK) == RF_FACESPRITE && GLSprite_FacesCamera(actor);
 
 		gl_RenderState.Apply();
 
@@ -253,7 +265,7 @@ void GLSprite::Draw(int pass)
 		Vector v3;
 		Vector v4;
 
-		if (drawWithXYBillboard || drawRollSpriteActor)
+		if (drawWithXYBillboard || drawRollSpriteActor || drawBillboardFacingCamera)
 		{
 			// Rotate the sprite about the vector starting at the center of the sprite
 			// triangle strip and with direction orthogonal to where the player is looking
@@ -273,9 +285,17 @@ void GLSprite::Draw(int pass)
 			const float xx = -xcenter + x, yy = -zcenter + z, zz = -ycenter + y;
 			// [Doruk-Aksoy] uzdoom@111fd483, 586e8995: the turns with the map's pixel stretch undone, an XY billboard's outside the origin's offset and a roll's alone inside it.
 			const float unstretch = (float)(1.0 / glset.pixelstretch);
-			if (drawWithXYBillboard) mat.Scale(1.f, unstretch, 1.f);
+			// [Doruk-Aksoy] Facing the camera takes the XY billboard's order, the turn to the camera's bearing first.
+			const bool xyOrder = drawWithXYBillboard || drawBillboardFacingCamera;
+			if (xyOrder) mat.Scale(1.f, unstretch, 1.f);
+			if (drawBillboardFacingCamera)
+			{
+				const float xrel = xcenter - FIXED2FLOAT(viewx), yrel = ycenter - FIXED2FLOAT(viewy);
+				const float absAngleDeg = (float)(atan2f(-yrel, xrel) * (180 / 3.14159265358979323846));
+				mat.Rotate(0, 1, 0, (float)(270. - viewYaw) + absAngleDeg);
+			}
 			if (useOffsets) mat.Translate(xx, yy, zz);
-			if (!drawWithXYBillboard) mat.Scale(1.f, unstretch, 1.f);
+			if (!xyOrder) mat.Scale(1.f, unstretch, 1.f);
 			if (drawWithXYBillboard)
 			{
 				mat.Rotate(-sin(angleRad), 0, cos(angleRad), -viewPitch);
@@ -287,9 +307,9 @@ void GLSprite::Draw(int pass)
 						// [rc4l] strong fixed_t -> the unit takes the raw 16.16 bits.
 						( C_ShouldForceInterpolation() ? FRACUNIT : r_TicFrac ).Raw() ));
 			}
-			if (!drawWithXYBillboard) mat.Scale(1.f, glset.pixelstretch, 1.f);
+			if (!xyOrder) mat.Scale(1.f, glset.pixelstretch, 1.f);
 			if (useOffsets) mat.Translate(-xx, -yy, -zz);
-			if (drawWithXYBillboard) mat.Scale(1.f, glset.pixelstretch, 1.f);
+			if (xyOrder) mat.Scale(1.f, glset.pixelstretch, 1.f);
 			mat.Translate(-xcenter, -zcenter, -ycenter);
 			v1 = mat * Vector(x1, z1, y1);
 			v2 = mat * Vector(x2, z1, y2);
@@ -903,7 +923,8 @@ void GLSprite::Process(AActor* thing,sector_t * sector, bool footprint)
 		trans=1.f;
 		
 
-		if (!r_sprite_blend || modelframe)
+		// [Doruk-Aksoy] uzdoom@ceaa0407: a sprite turned to face the camera is never blended either.
+		if (!r_sprite_blend || modelframe || GLSprite_FacesCamera(thing))
 		{
 			RenderStyle.SrcAlpha = STYLEALPHA_One;
 			RenderStyle.DestAlpha = STYLEALPHA_Zero;

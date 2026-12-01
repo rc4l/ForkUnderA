@@ -53,7 +53,7 @@ SpriteStyleOut ComputeSpriteStyle(const SpriteStyleIn &in)
 	{
 		// [rc4l] A non-translucent sprite, STYLE_Normal or its equivalent.
 		out.trans = 1.f;
-		if (!in.spriteBlend || in.model)
+		if (!in.spriteBlend || in.model || in.faceCamera)
 		{
 			out.style.srcAlpha = kAlphaOne;
 			out.style.destAlpha = kAlphaZero;

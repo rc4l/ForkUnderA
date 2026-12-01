@@ -70,8 +70,13 @@ to the sector's light. A `ROLLSPRITE` roll turns about the actor's origin, as UZ
 billboard's tilt turn with the map's pixel stretch undone, and a rolled or `SQUAREPIXELS` sprite is drawn with square
 pixels, widened and shortened by the stretch's square root (`ComputeSpriteSquarePixels`), unless `STRETCHPIXELS`. The
 tic stream's shader tilts with the stretch from `uFixedRange.w`. Particles keep their own size, which is still
-Zandronum's, so UZDoom's square particles wait for a particle pass. The other `RF_`/`RF2_` names are declared but
-not yet settable: each comes with its renderer work.
+Zandronum's, so UZDoom's square particles wait for a particle pass. `BILLBOARDFACECAMERA` turns a sprite about its
+middle to face the camera's position rather than lie square to the view, and `BILLBOARDNOFACECAMERA` keeps it square
+when `r_billboard_faces_camera` (UZDoom's `gl_billboard_faces_camera`) turns every sprite and untextured particle;
+`r_force_cambbpref` (`hw_force_cambbpref`) ignores both flags (`ComputeSpriteFacesCamera`). The turn takes the XY
+billboard's matrix order, the tic stream's shader turns a sprite to `uCameraPos` itself, a sprite facing the camera is
+never blended, and legacy GL puts such a sprite, an XY billboard and a rolled, wall or floor sprite wholly on one side
+of a wall it would split. The other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
 
 ## Gameplay flags
 
@@ -137,6 +142,13 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   `features/hwrender/computation/spritepack_compute` and `sceneconstants_compute` (`spriteStretch` in `uFixedRange.w`),
   `features/hwrender/diligent/dgscene_glsl.h` (`kDynamicVS`), `dgdynamic.cpp`, `dgviews.cpp`, and the `SQUAREPIXELS` and
   `STRETCHPIXELS` rows in `thingdef/thingdef_data.cpp`.
+- Face camera: `features/sprites/computation/spritequad_compute` (`ComputeSpriteFacesCamera`, the turn in
+  `ComputeSpriteCorners`) and `spritestyle_compute` (`faceCamera`), `features/sprites/spritebuild.cpp`,
+  `features/hwrender/computation/spritepack_compute` (`SpriteFrameView`, the face bit in word 27),
+  `features/hwrender/diligent/dgscene_glsl.h` (`kDynamicVS`), `dgdynamic.cpp`, `features/levelmesh/staticmesh.h` (`gpuFace`),
+  `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `gl/scene/gl_sprite.cpp`
+  (`Draw`, `Process`), `gl/scene/gl_drawinfo.cpp` (`SortSpriteIntoWall`), `wadsrc/static/menudef.z`, and the two rows in
+  `thingdef/thingdef_data.cpp`.
 - Mirror and light flags: `actor.h` (`renderflags2` and `fillcolor` swap places), `features/gamecopy/fields.h` and
   `gamecopy.cpp` (`renderflags2`, and `fillcolor` read only for a stencil style), `features/sprites/spritebuild.cpp` (`ViewRejects`),
   `features/levelmesh/pointlight.cpp` (`ActorLight`), `gl/scene/gl_sprite.cpp`, `gl/scene/gl_spritelight.cpp`, and their rows
@@ -157,12 +169,12 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 52 of 52 pass there.
+  log, so each expectation is UZDoom's own: 53 of 53 pass there.
 - `fuactl scenarios decorateflags` (`tools/fuactl/scenarios/decorateflags.mjs`): the moved flags read back at map start,
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (52 of 52 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (53 of 53 pass there); each
   behaviour check fails with its flag taken out.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
@@ -174,3 +186,6 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   ROLLCENTER, read by its quarters and how far its middle drops, against UZDoom's picture.
 - `node uzdoom/squareparity.mjs`: a four-colour sprite plain, SQUAREPIXELS, rolled level and a quarter turn, with and
   without STRETCHPIXELS, read by its quarters and its width and height over the plain one's, against UZDoom's picture.
+- `node uzdoom/faceparity.mjs`: five sprites in a row, BILLBOARDFACECAMERA, BILLBOARDNOFACECAMERA and plain, read by
+  their widths with the setting off, on, and on with the flags ignored, against UZDoom's picture; `fuactl scenarios
+  gpusprites --matrix r_billboard_faces_camera=1` holds the tic stream's turn to the CPU's.

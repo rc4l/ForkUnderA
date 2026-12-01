@@ -39,6 +39,10 @@ TEST(SpriteStyle, AnOpaqueSpriteIsDrawnSolidUnlessSpriteBlendIsOn)
 	EXPECT_EQ(o.style.srcAlpha, kAlphaSrc);
 	in.model = true;   // [rc4l] a model is always solid
 	EXPECT_EQ(ComputeSpriteStyle(in).hw, kHwSolid);
+	// [Doruk-Aksoy] uzdoom@ceaa0407: as is a sprite turned to face the camera.
+	in.model = false;
+	in.faceCamera = true;
+	EXPECT_EQ(ComputeSpriteStyle(in).hw, kHwSolid);
 	const SpriteStyle oneZero = { kOpAdd, kAlphaOne, kAlphaZero, 0 };
 	EXPECT_EQ(ComputeSpriteStyle(In(oneZero)).hw, kHwSolid);
 }

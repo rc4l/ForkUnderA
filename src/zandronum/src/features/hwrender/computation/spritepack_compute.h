@@ -36,13 +36,17 @@ struct SpriteCorner { float x, y, z, u, v; };
 // [rc4l] The 32-bit words a packed sprite takes, a multiple of four so each starts on a word offset whose low two bits can carry a corner.
 enum { kSpriteWords = 36 };
 
-// [Doruk-Aksoy] A face sprite the shader turns to the view and interpolates, its tic centre and perpendicular (scene x, map y) and the tic's move (x, height, map y), in words 27-34.
-struct SpriteMotion { float cx, cy, px, py, dx, dh, dy; bool xy; };
+// [Doruk-Aksoy] A face sprite the shader turns to the view and interpolates, its tic centre and perpendicular (scene x, map y) and the tic's move (x, height, map y), in words 27-34; xy when it is XY-billboarded, face when it faces the camera.
+struct SpriteMotion { float cx, cy, px, py, dx, dh, dy; bool xy, face; };
 
-// [Doruk-Aksoy] The corners the dynamic scene shader draws a moving packed sprite's stored corners at (kDynamicVS, step for step): turned from the tic's perpendicular to (perpX, perpY), slid back by 1 - frac of the move, and an XY billboard turned by -pitchDeg about its middle with the map's pixel stretch undone, as ComputeSpriteCorners turns it.
-void ComputeSpriteMotionCorners(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float pitchDeg, float stretch, SpriteCorner out[4]);
-// [Doruk-Aksoy] The same with the turn's cosine and sine of -pitchDeg already worked out, for a frame turning thousands of sprites by one pitch.
-void ComputeSpriteMotionCornersCS(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float cs, float sn, float stretch, SpriteCorner out[4]);
+// [Doruk-Aksoy] What one frame turns every moving sprite by: the actor fraction, the view's perpendicular, the cosine and sine of an XY billboard's -pitch, the map's pixel stretch, and the camera's map x and y a face-camera sprite turns to.
+struct SpriteFrameView { float frac, perpX, perpY, cs, sn, stretch, camX, camY; };
+
+// [Doruk-Aksoy] A frame's view, its tilt worked out once from the pitch in degrees.
+SpriteFrameView ComputeSpriteFrameView(float frac, float perpX, float perpY, float pitchDeg, float stretch, float camX, float camY);
+
+// [Doruk-Aksoy] The corners the dynamic scene shader draws a moving packed sprite's stored corners at (kDynamicVS, step for step): turned from the tic's perpendicular to the view's, or a face-camera one's width about its middle square to the camera's bearing, slid back by 1 - frac of the move, and an XY billboard tilted about its middle round that width with the map's pixel stretch undone, as ComputeSpriteCorners turns it.
+void ComputeSpriteMotionCorners(const SpriteCorner in[4], const SpriteMotion &m, const SpriteFrameView &v, SpriteCorner out[4]);
 
 // [rc4l] Packs a quad's record and corners into out, false when the record holds anything the packed form cannot carry bit for bit: a warp, a normal, a flood, a glow, a tint, a scroll, a stacked view, an animated slot, a plain draw, a colour off an 8-bit step, texture coordinates that are no rectangle, or a slot or texture flag past 16 bits.
 bool ComputeSpritePack(const ScenePieceData &pd, const SpriteCorner corners[4], unsigned out[kSpriteWords], const SpriteMotion *motion = nullptr);

@@ -82,6 +82,8 @@ EXTERN_CVAR(Bool, r_light_sprites)
 EXTERN_CVAR(Bool, r_light_particles)
 EXTERN_CVAR(Int, r_particles_style)
 EXTERN_CVAR(Bool, r_billboard_particles)
+EXTERN_CVAR(Bool, r_billboard_faces_camera)
+EXTERN_CVAR(Bool, r_force_cambbpref)
 EXTERN_CVAR(Float, transsouls)
 
 // [rc4l] Derive every sprite beside GL's and compare them bit for bit, counting what differs for fua_sprite_report.
@@ -255,6 +257,13 @@ struct Look
 	bool colorBlend;   // [rc4l] blended by its own colour (ComputeColorBlending)
 };
 
+// [Doruk-Aksoy] Whether an actor's sprite faces the camera: the setting, overridden by its +BILLBOARD[NO]FACECAMERA unless r_force_cambbpref.
+static bool FacesCamera(const ActorRecord *thing)
+{
+	return ComputeSpriteFacesCamera(r_billboard_faces_camera, r_force_cambbpref, (thing->renderflags2 & RF2_BILLBOARDFACECAMERA) != 0,
+		(thing->renderflags2 & RF2_BILLBOARDNOFACECAMERA) != 0);
+}
+
 static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullbright, bool textureTransparent, Look &l)
 {
 	// [rc4l] Fullbright unless GLDEFS turns it off for this frame, the sky-aware sector light, and a glowing floor.
@@ -302,6 +311,7 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	si.fuzzType = r_fuzztype;
 	si.spriteBlend = r_sprite_blend;
 	si.model = s.model != NULL;
+	si.faceCamera = FacesCamera(thing);
 	si.textureTransparent = textureTransparent;
 	si.enhancedVision = enhancedvision && r_enhanced_nightvision;
 	si.stealth = !!(thing->flags & MF_STEALTH);
@@ -573,8 +583,11 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	DrawLight(thing, look, dyn);
 	const bool xyDraw = !(thing->renderflags & RF_FORCEYBILLBOARD) && (r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
 	const bool roll = (thing->renderflags & RF_ROLLSPRITE) != 0;
+	// [Doruk-Aksoy] uzdoom@b3207871: a face sprite turned to the camera's bearing, a wall sprite never.
+	const bool face = type == RF_FACESPRITE && FacesCamera(thing);
+	const float camera[2] = { FIXED2FLOAT(viewx), FIXED2FLOAT(viewy) };
 	float viewYaw = 0.f, viewPitch = 0.f;
-	if (xyDraw || roll) view.ViewAngles(viewYaw, viewPitch);
+	if (xyDraw || roll || face) view.ViewAngles(viewYaw, viewPitch);
 	const float rollDegrees = roll ? zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()) : 0.f;
 	const int rel = fullbright ? 0 : getExtraLight();
 	const zx::gamecopy::TintSubject tint = { thing->id, thing->playerBody, thing->tintActive, thing->tintTexture };
@@ -590,11 +603,12 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		SpriteEdges be = e;
 		be.z1 = b.z1; be.z2 = b.z2;
 		float c[4][3];
-		// [Doruk-Aksoy] A tic-stream sprite is turned, slid and XY-billboarded by the shader, so its corners stay unrotated here.
+		// [Doruk-Aksoy] A tic-stream sprite is turned, slid, faced and XY-billboarded by the shader, so its corners stay unrotated here.
 		const bool gpuMove = g_ticDerive;
 		// [Doruk-Aksoy] A roll turns about the actor's origin, as UZDoom's, unless +ROLLCENTER keeps it about the sprite's middle.
 		const float rollOrigin[3] = { x, y, z };
-		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch, c);
+		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
+			face && !gpuMove ? camera : nullptr, c);
 
 		SpritePiece &p = out[drawn++];
 		// [rc4l] A fresh record per piece, and only for the pieces drawn.
@@ -638,6 +652,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		{
 			mp.gpuMove = true;
 			mp.gpuXY = xyDraw;
+			mp.gpuFace = face;
 			mp.gpuCx = x; mp.gpuCy = y;
 			mp.gpuWho = zx::gamecopy::IndexOf(thing);
 			mp.gpuPatch = patch.GetIndex() * 2 + (mirror ? 1 : 0);
@@ -724,9 +739,11 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	view.ViewVector(vx, vy);
 	const SpriteEdges e = { x + vy * scalefac, y - vx * scalefac, x - vy * scalefac, y + vx * scalefac, z - scalefac, z + scalefac };
 	float viewYaw = 0.f, viewPitch = 0.f;
-	if (r_billboard_particles) view.ViewAngles(viewYaw, viewPitch);
+	if (r_billboard_particles || r_billboard_faces_camera) view.ViewAngles(viewYaw, viewPitch);
+	// [Doruk-Aksoy] An untextured particle faces the camera by the setting alone, as UZDoom's.
+	const float camera[2] = { FIXED2FLOAT(viewx), FIXED2FLOAT(viewy) };
 	float c[4][3];
-	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, glset.pixelstretch, c);
+	ComputeSpriteCorners(e, r_billboard_particles, false, viewYaw, viewPitch, 0.f, nullptr, glset.pixelstretch, r_billboard_faces_camera ? camera : nullptr, c);
 
 	p.piece = MeshPiece();
 	p.quad[0].Set(c[0][0], c[0][1], c[0][2], ul, vt);
