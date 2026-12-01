@@ -15352,12 +15352,12 @@ a9ad3d1fc3c97a0dbf8cbe55bf8b3f9d329c98ea	2021-06-30T07:19:08Z	- prevent appearan
 b043a5a5de1565d140603d6b757d741024f9e0be	2021-06-30T12:48:13Z	- add melee range support to A_Saw and A_Punch.	pending		/
 1a0398ae59b263d6b592c043d787ec1d334d11e5	2021-06-30T15:19:38Z	- MBF21: new weapon flags.	adapted		bb36cfe34
 f701ef5c685da1980a20240301be18a2c4747bf4	2021-06-30T15:44:08Z	- MBF21: Added parser for the state's 'fast' flag.	pending		/
-c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	pending		/
+c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	adapted	MBF21 codepointers as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs (sight, closer, spawn, melee, projectile pitch)	86da3ea6c
 29f6dd23b9d7f9d6ab2f14b94b984a75f5b78553	2021-07-01T06:24:33Z	- fixed compilation with GCC and Clang	pending		/
 7ade3b829be240c3ce5e7cbd39425f64c98aa21f	2021-07-01T06:55:01Z	- moved MF_INCHASE to flags7.	pending		/
 c8557b8ab4764e2b8fe0a3f9856697ddf8fac1cc	2021-07-01T06:55:01Z	- let the DEH parser handle 64 bit values.	pending		/
 e63f3e394c9dd4e38d693b25d7b972dd8f517a7c	2021-07-01T10:19:18Z	- fixed format specifier compilation warnings	pending		/
-483c1f6dcf053149d2dd6f7ddca69412f1e3d2c9	2021-07-01T15:42:24Z	- MBF21: added the weapon functions.	pending		/
+483c1f6dcf053149d2dd6f7ddca69412f1e3d2c9	2021-07-01T15:42:24Z	- MBF21: added the weapon functions.	adapted	MBF21 weapon functions as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs	86da3ea6c
 ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the code generator for the new functions.	pending		/
 2d63974d3a656e13517f1538d614fc9bd3cd58e9	2021-07-02T06:16:29Z	- fixed: splashes need the MOVEWITHSECTOR flag.	pending		/
 8547a55677be0d418bd2ec6f63ac4de763b47509	2021-07-02T06:47:58Z	- better sprite shadow control	pending		/
@@ -15366,7 +15366,7 @@ e82fd43313e18cac624414a4a18541bc423b9af3	2021-07-02T07:12:26Z	- tweaked shadow c
 9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	ported		7a34fe219
 92a92b13038b0ff12953340dcfebab34a9738a75	2021-07-04T09:33:34Z	- fixed: MBF21' scrollers need to divide the offsets by 8.	pending		/
 21164cf0c6b11663b4c3888786a9265998d0ff62	2021-07-06T08:35:09Z	- fixed brightmap definitions for the SpiderMastermind.	pending		/
-fbf5b9f2d79d4c83392bee22573165cb2c6d4a68	2021-07-06T08:35:44Z	- MBF21: fix for missile flag checks.	pending		/
+fbf5b9f2d79d4c83392bee22573165cb2c6d4a68	2021-07-06T08:35:44Z	- MBF21: fix for missile flag checks.	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SpawnObject reads the spawner's missile flag (or MBF bouncer) from its class defaults	86da3ea6c
 15a0baadd6ed122279ebbcb70a80a7be86332b93	2021-07-08T08:04:47Z	- fixed ZScript compilation.	pending		/
 ddd69705498cb940a1fb0aea473dd4cedaf5d605	2021-07-09T09:45:58Z	- fixed dehacked codepointer aliases	pending		/
 250fac5b7ec8acefd630e3357444deb6a93433b9	2021-07-09T11:50:26Z	- add player setup to simple options menu	pending		/
@@ -15482,7 +15482,7 @@ fdf879167cd8ff38c505b8529618df3666b0c1df	2021-09-16T05:45:09Z	- fixed bad parame
 918e9e9b0d1e6d5162ef885d408a319b0c793ebd	2021-09-16T22:25:28Z	- fixed texture clamping for elements that are partially behind a slope.	pending		/
 c9d9982b68a6d467f312f04b17375c6912bd1307	2021-09-16T22:48:12Z	- fixed: Decal things did not spawn their lower decals.	pending		/
 67958833b7794dbcd9c168ad96864cf443eace3f	2021-09-17T19:22:41Z	Merge branch 'gles2_merge'	pending		/
-08baad6e21f3e926d3a4b8b552c96fc0f6fba6ae	2021-09-17T20:59:30Z	- fixed melee attack disance being off after adding MBF21 support.	pending		/
+08baad6e21f3e926d3a4b8b552c96fc0f6fba6ae	2021-09-17T20:59:30Z	- fixed melee attack disance being off after adding MBF21 support.	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_WeaponMeleeAttack aims at range + 20 with ALF_CHECK3D; default hit range meleerange + 20	86da3ea6c
 2350780db0e5b3e3206bb91e5c15379726454c34	2021-09-17T21:04:13Z	- fixed: "Dialogue" in MAPINFO must clear all "AddDialogues" that came before.	pending		/
 914b54ffd5e2c917e9b5691ebcc3806587bd3211	2021-09-17T21:35:03Z	- fix compatibility handler for KDiZD's Z1M3.	pending		/
 a6819bfe621ef5d85da4fffb942fdad74b89f425	2021-09-18T07:19:34Z	- use explicit virtual screen sizes for the scripted intermission backgrounds to better cope with background replacements.	pending		/
@@ -15672,7 +15672,7 @@ e6403197eb1861e602ca0dd30688cc17f7c9e5f4	2022-01-05T17:17:28Z	- drop yet another
 63fa01205f9b111c8e6b27b54fe736f834b6b807	2022-01-06T23:09:59Z	- fixed potential infinite loop in Hexen-style stair builder.	pending		/
 64ef03428d72eb204f5195c0b9c714db1123fdb0	2022-01-06T23:16:30Z	- added proper range check to the main sound playing function.	pending		/
 49ab6612cb41e586d79caeab50f359fd4b31ce95	2022-01-06T23:31:57Z	- fixed Dehacked parsing issues with weapon properties.	pending		/
-32de663210f9725971dfbe28449866e22500007c	2022-01-06T23:33:56Z	- fixed MBF21's A_SeekTracer.	pending		/
+32de663210f9725971dfbe28449866e22500007c	2022-01-06T23:33:56Z	- fixed MBF21's A_SeekTracer.	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SeekTracer calls P_SeekerMissile with its own defaults; S_AddSound already refused slot 0	86da3ea6c
 be103bd9dc02e6d327414bb4b3d580a82827a5ad	2022-01-06T23:39:22Z	- fixed: the powerup item for respawn invulnerability was never given to the player.	pending		/
 597856c1d469718f34a40f331f07600e0d356a36	2022-01-06T23:40:40Z	- use an enum for the FX_* flags.	pending		/
 31549997b4d7898c1c24257bef2c781024eb46f2	2022-01-11T12:01:31Z	Fix GC so collection rate is proportional to alloc rate	pending		/
@@ -15685,13 +15685,13 @@ c3fc4e347e95c6ccb06da01d26c5f112228dfae9	2022-01-15T15:01:19Z	- added Visual Stu
 84458ddb9f011505bf8135e34553ad4ebb38757d	2022-01-16T23:07:43Z	- redid postprocessing shader interface to be free of the player dependency.	pending		/
 e6c6471e2f3a7e68051f3be3915c23f049f5ad2f	2022-01-16T23:32:54Z	- fixed logic error with depth bias state in hardware renderer.	pending		/
 97859fd60872324609e32316c54bcc451d22d484	2022-01-18T07:06:29Z	fix MBF21 GetSoundArg off-by-one: sound indices are 1-indexed in args because Killough	pending		/
-cf04ebb774802e9c466093526d7bae184b5bfef3	2022-01-18T07:06:29Z	fix MBF21 A_WeaponProjectile spawn position	pending		/
+cf04ebb774802e9c466093526d7bae184b5bfef3	2022-01-18T07:06:29Z	fix MBF21 A_WeaponProjectile spawn position	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_WeaponProjectile spawns at its sideways offset; A_MonsterProjectile keeps ours, which UZDoom never fixed	86da3ea6c
 00d4442fc826fca536d8c0bc759926caa595bb61	2022-01-18T07:06:29Z	fix MBF21 A_WeaponMeleeAttack function name typo & args	pending		/
 25f28c4b5098531473ceac6eb4be8193877abd63	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo taking 0 ammo instead of 1 if ammopershot field not set (need to amend the spec for this, argh)	skip	superseded by 1c4d48f5f, which UZDoom took its table entry back out for (taken in bb36cfe34)	/
 a4b124bff8e25f8badea6607591804089ba3dd2e	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo ignoring explicit amount arg if weapon's ammopershot field set	pending		/
-40a5c4c1c5ce0e9966d137c25283dc7af04cfb0f	2022-01-18T07:06:29Z	fix mbf21 A_SeekTracer not working (arg type shenanigans)	pending		/
-efbb31fa39abf8e363c1330fac151d9792b4bd32	2022-01-18T07:06:29Z	add SMF_PRECISE flag to mbf21 A_SeekTracer, for accuracy	pending		/
-0d8d4a2ad72e474df01744966a4ee7f8b904d690	2022-01-18T07:06:29Z	fix mbf21 A_FindTracer fov cone being twice as big as intended	pending		/
+40a5c4c1c5ce0e9966d137c25283dc7af04cfb0f	2022-01-18T07:06:29Z	fix mbf21 A_SeekTracer not working (arg type shenanigans)	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SeekTracer's angles truncated to whole degrees (Mbf21WholeDegrees)	86da3ea6c
+efbb31fa39abf8e363c1330fac151d9792b4bd32	2022-01-18T07:06:29Z	add SMF_PRECISE flag to mbf21 A_SeekTracer, for accuracy	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SeekTracer passes precise to P_SeekerMissile	86da3ea6c
+0d8d4a2ad72e474df01744966a4ee7f8b904d690	2022-01-18T07:06:29Z	fix mbf21 A_FindTracer fov cone being twice as big as intended	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_FindTracer halves MBF21's whole-cone fov	86da3ea6c
 851d058a4be1ee13efe1e2d2dcd9be16d28e6790	2022-01-19T23:14:08Z	- split up namedef.h into a shared and game specific part and cleaned out many unused names.	pending		/
 f79bbed13012dde0f2cb9e6704ac43a4835a41b0	2022-01-20T06:19:45Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
 8ea47fdcc3812d96a9f7c7d9d0b504feb180a7ff	2022-01-20T17:39:37Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
