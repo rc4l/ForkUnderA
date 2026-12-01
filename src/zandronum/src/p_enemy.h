@@ -53,6 +53,7 @@ void P_NoiseAlert (AActor *target, AActor *emmiter, bool splash=false, fixed_t m
 void P_ForgetNoiseAlerts ();
 bool P_CheckMeleeRange2 (AActor *actor);
 bool P_Move (AActor *actor);
+bool P_SmartMove (AActor *actor);	// [Doruk-Aksoy] uzdoom@d15f450fe
 bool P_TryWalk (AActor *actor);
 void P_NewChaseDir (AActor *actor);
 AInventory *P_DropItem (AActor *source, const PClass *type, int special, int chance);

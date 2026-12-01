@@ -99,8 +99,8 @@ UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHI
 server's world: what they change reaches clients as any damage, state or movement does.
 
 Left for later: `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` need monsters to take sector damage (and UDMF's
-`hurtmonsters`); `AVOIDHAZARDS` and `STAYONLIFT` need MBF's `P_SmartMove`; `MASTERNOSEE` is a render flag;
-Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
+`hurtmonsters`); `MASTERNOSEE` is a render flag; Dehacked does not yet give its classes `RETARGETAFTERSLAM` as
+UZDoom does. `AVOIDHAZARDS` and `STAYONLIFT` live with MBF's smart move in `features/mbf21`.
 
 ## Files
 

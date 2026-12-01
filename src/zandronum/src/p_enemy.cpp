@@ -66,6 +66,11 @@
 #include "features/telemetry/telemetry.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/chase-trim/chasetrim.h"
+#include "features/mbf21/computation/smartmove_compute.h"
+#include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendWalkerTurned
+#include "c_dispatch.h"	// [Doruk-Aksoy] DEV_MODE_CCMD
+#include <cstring>
+#include "features/sector-damage/computation/sectordamage_compute.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
@@ -84,6 +89,8 @@ static FRandom pr_look3 ("IGotHooky");
 static FRandom pr_slook ("SlooK");
 static FRandom pr_dropoff ("Dropoff");
 static FRandom pr_defect ("Defect");
+static FRandom pr_avoidcrush ("AvoidCrush");	// [Doruk-Aksoy] uzdoom@d15f450fe
+static FRandom pr_stayonlift ("StayOnLift");	// [Doruk-Aksoy] uzdoom@196a4c0b3
 
 static FRandom pr_skiptarget("SkipTarget");
 static FRandom pr_enemystrafe("EnemyStrafe");
@@ -460,6 +467,50 @@ bool P_HitFriend(AActor * self)
 	return false;
 }
 
+// [Doruk-Aksoy] killough 9/9/98 via uzdoom@196a4c0b3: on an active plat, or on a sector a repeatable lift line marks.
+static bool P_IsOnLift (const AActor *actor)
+{
+	sector_t *sec = actor->Sector;
+	DSectorEffect *e = sec->floordata;
+	if (e != NULL && e->IsKindOf (RUNTIME_CLASS(DPlat)))
+		return true;
+	return !!(sec->MoreFlags & SECF_LIFT);
+}
+
+// [Doruk-Aksoy] killough 9/9/98 via uzdoom@d15f450fe and 34dc20451: the touched sectors' ceiling movers and hurting floors, as the compute unit reads them.
+static int P_IsUnderDamage (AActor *actor)
+{
+	static TArray<zx::mbf21::HazardSector> hazards;	// [Doruk-Aksoy] Kept between calls so a walk allocates nothing.
+	hazards.Clear ();
+	for (msecnode_t *node = actor->touching_sectorlist; node != NULL; node = node->m_tnext)
+	{
+		sector_t *sec = node->m_sector;
+		zx::mbf21::HazardSector h = { false, 0, false, false, false };
+		DSectorEffect *e = sec->ceilingdata;
+		if (e != NULL && e->IsKindOf (RUNTIME_CLASS(DCeiling)))
+		{
+			DCeiling *ceiling = static_cast<DCeiling *>(e);
+			h.crushingCeiling = ceiling->GetCrush () > 0;
+			h.ceilingDirection = ceiling->GetDirection ();
+		}
+		const bool specialHurts = !(sec->damage.flags & zx::sectordamage::kOverridesSpecial)
+			&& zx::sectordamage::ComputeSpecialDamage (sec->special).amount > 0;
+		h.damaging = !(actor->flags9 & MF9_NOSECTORDAMAGE) && (sec->damage.amount > 0 || specialHurts);
+		h.reachesActor = (sec->damage.flags & zx::sectordamage::kHarmInAir) || actor->waterlevel
+			|| actor->z == sec->floorplane.ZatPoint (actor->x, actor->y);
+		h.hurtsActor = actor->player != NULL || (sec->damage.flags & zx::sectordamage::kHurtMonsters);
+		hazards.Push (h);
+	}
+	return zx::mbf21::ComputeUnderDamage (hazards.Size () ? &hazards[0] : NULL, int(hazards.Size ()));
+}
+
+// [Doruk-Aksoy] uzdoom@196a4c0b3: whether two sectors share their first activation tag.
+static bool P_CheckTags (const sector_t *sec1, const sector_t *sec2)
+{
+	return zx::mbf21::ComputeSameLiftTag (tagManager.SectorHasTags (sec1), tagManager.SectorHasTags (sec2), sec1 == sec2,
+		tagManager.GetFirstSectorTag (sec1), tagManager.GetFirstSectorTag (sec2));
+}
+
 //
 // P_Move
 // Move in the current direction,
@@ -723,9 +774,50 @@ bool P_Move (AActor *actor)
 	{
 		actor->flags &= ~MF_INFLOAT;
 	}
-	return true; 
+	return true;
 }
 
+// [Doruk-Aksoy] How many times P_SmartMove turned a walker for each SmartTurn since the last reset, for fua_dev_smartmove.
+static int g_SmartMoveTurns[3];
+
+DEV_MODE_CCMD (fua_dev_smartmove)
+{
+	if (argv.argc () > 1 && stricmp (argv[1], "reset") == 0)
+		memset (g_SmartMoveTurns, 0, sizeof(g_SmartMoveTurns));
+	Printf ("fua_dev_smartmove: lift %d hazard %d\n", g_SmartMoveTurns[zx::mbf21::kTurnLift], g_SmartMoveTurns[zx::mbf21::kTurnHazard]);
+}
+
+//
+// P_SmartMove
+//
+// killough 9/12/98: Same as P_Move, except smarter
+// [Doruk-Aksoy] uzdoom@d15f450fe and 196a4c0b3: the server's move, staying on a lift the target shares and stepping away from hazards.
+//
+
+bool P_SmartMove (AActor *actor)
+{
+	const bool stayEnabled = zx::mbf21::ComputeSmartMoveEnabled (!!(actor->flags8 & MF8_STAYONLIFT), !!(i_compatflags2 & COMPATF2_STAYONLIFT));
+	const bool avoidsHazards = zx::mbf21::ComputeSmartMoveEnabled (!!(actor->flags8 & MF8_AVOIDHAZARDS), !!(i_compatflags2 & COMPATF2_AVOIDHAZARDS));
+	AActor *target = actor->target;
+	// [Doruk-Aksoy] The sector checks run only for a walker that uses them, as most never do.
+	const bool staysOnLift = stayEnabled && zx::mbf21::ComputeStaysOnLift (stayEnabled, target != NULL && target->health > 0,
+		P_IsOnLift (actor), target != NULL && P_CheckTags (target->Sector, actor->Sector));
+	const int underBefore = avoidsHazards ? P_IsUnderDamage (actor) : 0;
+
+	if (!P_Move (actor))
+		return false;
+
+	const zx::mbf21::SmartTurn turn = zx::mbf21::ComputeSmartMoveTurns (staysOnLift, avoidsHazards, underBefore,
+		[] { return int(pr_stayonlift ()); }, [actor] { return P_IsOnLift (actor); },
+		[actor] { return P_IsUnderDamage (actor); }, [] { return int(pr_avoidcrush ()); });
+	if (turn != zx::mbf21::kTurnNone)
+	{
+		g_SmartMoveTurns[turn]++;
+		actor->movedir = DI_NODIR;	// avoid the area (most of the time anyway)
+		zx::netreplication::SendWalkerTurned (actor);	// [Doruk-Aksoy] Clients keep walking until told.
+	}
+	return true;
+}
 
 //=============================================================================
 //
@@ -743,7 +835,7 @@ bool P_Move (AActor *actor)
 
 bool P_TryWalk (AActor *actor)
 {
-	if (!P_Move (actor))
+	if (!P_SmartMove (actor))	// [Doruk-Aksoy] uzdoom@d15f450fe
 	{
 		return false;
 	}
@@ -2423,7 +2515,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Wander)
 		return;
 	}
 
-	if (--self->movecount < 0 || !P_Move (self))
+	if (--self->movecount < 0 || !P_SmartMove (self))	// [Doruk-Aksoy] uzdoom@d15f450fe
 	{
 		P_RandomChaseDir (self);
 		self->movecount += 5;
@@ -2920,7 +3012,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// [Doruk-Aksoy] features/chase-trim: a far monster's skipped call or a jammed walker's wait leaves movement out, and a known-failed re-plan is skipped.
 			const zx::chasetrim::FarStep step = zx::chasetrim::ChaseStep(actor);
 			zx::chasetrim::ChaseMove chaseMove(actor, step.scale);
-			if (!step.skip && !zx::chasetrim::JamWaits(actor) && (--actor->movecount < 0 || !P_Move (actor)))
+			if (!step.skip && !zx::chasetrim::JamWaits(actor) && (--actor->movecount < 0 || !P_SmartMove (actor)))	// [Doruk-Aksoy] uzdoom@d15f450fe
 			{
 				if (!zx::chasetrim::SkipJammedReplan(actor))
 					P_NewChaseDir (actor);

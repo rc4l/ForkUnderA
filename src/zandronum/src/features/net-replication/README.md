@@ -110,6 +110,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `features/acs-parity` `SpawnParticle`: `SendParticle` in place of spawning on a server.
 - `p_mobj.cpp` `P_HitWater`: `SendFloorClip` when a small splash's SmallClip changed the splash's clip.
 - `p_mobj.cpp` `P_XYMovement`: `SendBlockedStop` where a blocked mover that cannot slide stops dead.
+- `p_enemy.cpp` `P_SmartMove`: `SendWalkerTurned` when MBF's AI drops a walker's direction (`features/mbf21`).
 - `p_acs.cpp` `SetActorProperty`: `SendThingProperty` when a script changed a pawn's `APROP_RejumpDelay`.
 - `thingdef/thingdef_codeptr.cpp` `A_SetTranslation`: `SendThingTranslation` once a state changed the actor's translation (`features/trnslate`).
 - `p_mobj.cpp` `AActor::Slam`: `SendThingFrame` when a charger enters its class's own `Slam` state (`features/decorate-uzdoom`).

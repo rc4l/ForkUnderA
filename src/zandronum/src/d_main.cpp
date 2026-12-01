@@ -832,6 +832,7 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 	case 5: // MBF compat mode
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_MUSHROOM|
 			COMPATF_MBFMONSTERMOVE|COMPATF_NOBLOCKFRIENDS;
+		w = COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG;	// [Doruk-Aksoy] uzdoom@196a4c0b3, and e38d46f3d's reserved line flag
 		break;
 
 	case 6:	// Boom with some added settings to reenable some 'broken' behavior
@@ -887,6 +888,8 @@ CVAR (Flag, compat_floormove,			compatflags2, COMPATF2_FLOORMOVE);
 // [BB] Out of order ZDoom backport.
 CVAR (Flag, compat_pushwindow,			compatflags2, COMPATF2_PUSHWINDOW);
 CVAR (Flag, compat_soundcutoff,			compatflags2, COMPATF2_SOUNDCUTOFF);	// [rc4l] uzdoom@ef5707d73
+CVAR (Flag, compat_avoidhazard,			compatflags2, COMPATF2_AVOIDHAZARDS);	// [Doruk-Aksoy] uzdoom@196a4c0b3
+CVAR (Flag, compat_stayonlift,			compatflags2, COMPATF2_STAYONLIFT);	// [Doruk-Aksoy] uzdoom@196a4c0b3
 // [BB] Skulltag compat flags.
 CVAR (Flag, compat_limited_airmovement, zacompatflags, ZACOMPATF_LIMITED_AIRMOVEMENT);
 CVAR (Flag, compat_plasmabump,	zacompatflags, ZACOMPATF_PLASMA_BUMP_BUG);

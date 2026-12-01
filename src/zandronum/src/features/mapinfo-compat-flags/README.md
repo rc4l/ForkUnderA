@@ -21,8 +21,8 @@ not a cop-out).
 | compat_reservedlineflag | e38d46f3d | no-op (only `ML_RESERVED_ETERNITY` exists here; the MBF21 reserved-line-flag clear it reverts is not present) |
 | compat_railing | 0341a3d75 | no-op (Strife railing render post-dates fork) |
 | compat_pointonline | ee7eb3253 | no-op (P_PointOnLineSide variant post-dates fork) |
-| compat_avoidhazards | d15f450fe | no-op (MBF stay-off-hazard AI absent) |
-| compat_stayonlift | 196a4c0b3 | no-op (MBF stay-on-lift AI absent) |
+| compat_avoidhazards | d15f450fe | **GATED** — turns on MBF's hazard avoidance in `P_SmartMove` (features/mbf21) |
+| compat_stayonlift | 196a4c0b3 | **GATED** — turns on MBF's stay-on-lift in `P_SmartMove` (features/mbf21) |
 | compat_voodoozombies | 1589afb46 | no-op (voodoo-zombie behaviour absent) |
 | compat_vileghosts | c83344f5c | no-op (archvile ghost behaviour absent) |
 

@@ -418,6 +418,7 @@ enum
 	SECF_NOFLOORSKYBOX	= 512,	// force use of regular sky 
 	SECF_NOCEILINGSKYBOX	= 1024,	// force use of regular sky 
 	SECF_RETURNZONE		= 2048,	// [BC] Flags should be immediately returned if they're dropped within this sector (lava sectors, unreachable sectors, etc.).
+	SECF_LIFT			= 4096,	// [Doruk-Aksoy] uzdoom@196a4c0b3: a repeatable lift line tags this sector, for MBF monster AI
 };
 
 enum

@@ -1,0 +1,49 @@
+# mbf21
+
+MBF21 and DSDHacked support: the DeHackEd extensions, the MBF21 codepointers and MBF's monster AI. Most of the port
+lives in place in `d_dehacked.cpp` and `thingdef/thingdef_codeptr.cpp`. This folder holds the pure rules those files
+call, and the conformance patch.
+
+## Smart monster move
+
+MBF's `P_SmartMove` (killough 9/98), as UZDoom has it (uzdoom@d15f450fe, 196a4c0b3, c2a2e08f0, with 34dc20451's
+hurting floors). A walker with `AVOIDHAZARDS`, or on a level with `compat_avoidhazards`, gives up its direction when a
+step puts it under a moving crusher or on a floor that hurts it: always for a serious hazard, 200 times in 256 for a
+moderate one. A walker with `STAYONLIFT`, or on a level with `compat_stayonlift`, gives up its direction 230 times in 256
+when a step takes it off a lift whose first tag its live target's sector shares. A lift is an active plat, or a sector a
+repeatable `Plat_DownWaitUpStay`, `Plat_DownWaitUpStayLip`, `Plat_UpWaitDownStay`, `Plat_UpNearestWaitDownStay` or
+type 1 `Generic_Lift` line tags. Like UZDoom, it cannot see lifts that scripts run.
+
+The MBF compatibility preset (`compatmode 5`) sets both bits; `compat_avoidhazard` and `compat_stayonlift` set them alone.
+Only the server decides: clients keep walking until the server's `MoveThing` gives the new direction.
+
+## Files
+
+- `computation/smartmove_compute` — the smart move's rules: which sectors endanger a walker, which lines mark lifts, the
+  tag match, and when a walker turns, each roll taken only where MBF's short circuit reaches it.
+- `computation/mbf21_flags_compute` — the "MBF21 Bits" mnemonics and bits.
+- `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
+- `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
+- `computation/damage_groups_compute` — infighting, projectile and splash groups.
+- `computation/fov_compute` — the codepointers' field-of-view cone.
+- `computation/hitscan_spread_compute` — the parameterized bullet attacks' spread.
+- `conformance/` — a patch that exercises the whole MBF21 and DSDHacked parse surface.
+
+## In-engine hooks (smart move)
+
+- `p_enemy.cpp`: `P_IsOnLift`, `P_IsUnderDamage`, `P_CheckTags`, `P_SmartMove` and `fua_dev_smartmove` (a dev-mode
+  count of its turns); `P_TryWalk`, `A_Wander` and `A_DoChase` move through `P_SmartMove` on the server.
+- `p_enemy.h`: `P_SmartMove`.
+- `p_spec.cpp`: `P_SpawnSpecials` marks lift sectors.
+- `r_defs.h`: `SECF_LIFT`.
+- `doomdef.h`: the comments of `COMPATF2_AVOIDHAZARDS` and `COMPATF2_STAYONLIFT`.
+- `d_main.cpp`: `compat_avoidhazard`, `compat_stayonlift`, and both bits in `compatmode 5`.
+- `thingdef/thingdef_data.cpp`: the `AVOIDHAZARDS` and `STAYONLIFT` rows.
+
+## Tests
+
+- `computation/*_compute_test.cpp`.
+- `fuactl scenarios mbfsmartmove` (`tools/fuactl/scenarios/mbfsmartmove.mjs`): a walker chases the player down a corridor
+  of hurting strips or of tagged lifts, flagged, plain, and plain on a level with the compat flag. `fua_dev_smartmove`
+  must count turns for the flagged and compat walkers, none for the plain ones, offline and on a server (the legacy
+  netcode and snapshots), whose clients must then hold the dead walker where the server does.

@@ -474,8 +474,8 @@ enum : unsigned int
 	COMPATF2_EXPLODE2			= 1 << 9,	// uzdoom@dc67355e9: original explosion code throughout
 	COMPATF2_RAILING			= 1 << 10,	// uzdoom@0341a3d75: bugged Strife railings
 	COMPATF2_SCRIPTWAIT			= 1 << 11,	// uzdoom@cbd447962: old ScriptWait behaviour
-	COMPATF2_AVOIDHAZARDS		= 1 << 12,	// uzdoom@d15f450fe: disable MBF stay-off-hazard mover
-	COMPATF2_STAYONLIFT			= 1 << 13,	// uzdoom@196a4c0b3: disable MBF stay-on-lift AI
+	COMPATF2_AVOIDHAZARDS		= 1 << 12,	// uzdoom@d15f450fe: MBF monsters step away from crushers and hurting floors
+	COMPATF2_STAYONLIFT			= 1 << 13,	// uzdoom@196a4c0b3: MBF monsters stay on a lift their target shares
 	COMPATF2_VOODOOZOMBIES		= 1 << 15,	// uzdoom@1589afb46: voodoo-zombie behaviour
 	COMPATF2_VILEGHOSTS			= 1 << 16,	// uzdoom@c83344f5c: archvile ghost behaviour
 	COMPATF2_NOACSARGCHECK		= 1 << 17,	// uzdoom@35f66c5cc: disable ACS arg-count check

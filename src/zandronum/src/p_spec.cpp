@@ -98,6 +98,12 @@
 #include "st_hud.h"
 #include "features/net-replication/mapstate.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the sector damage model
+#include "features/mbf21/computation/smartmove_compute.h"	// [Doruk-Aksoy] lift sectors for MBF's AI
+
+// [Doruk-Aksoy] The compute unit's lift specials are p_lnspec.h's.
+static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21::kPlatUpWaitDownStay == Plat_UpWaitDownStay
+	&& zx::mbf21::kPlatUpNearestWaitDownStay == Plat_UpNearestWaitDownStay && zx::mbf21::kGenericLift == Generic_Lift
+	&& zx::mbf21::kPlatDownWaitUpStayLip == Plat_DownWaitUpStayLip, "lift specials");
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
 
@@ -1648,6 +1654,21 @@ void P_SpawnSpecials (void)
 			if (lines[i].args[1] == 0 && lines[i].args[3] == 0)
 			{
 				P_SpawnPortal(&lines[i], lines[i].args[0], lines[i].args[2], lines[i].args[4]);
+			}
+			break;
+
+		// [Doruk-Aksoy] uzdoom@196a4c0b3: repeatable lifts mark their sectors for MBF's stay-on-lift AI, which cannot see script-run lifts.
+		case Generic_Lift:
+		case Plat_DownWaitUpStay:
+		case Plat_DownWaitUpStayLip:
+		case Plat_UpWaitDownStay:
+		case Plat_UpNearestWaitDownStay:
+			if (zx::mbf21::ComputeMarksLift (lines[i].special, lines[i].args[3], !!(lines[i].flags & ML_REPEAT_SPECIAL)))
+			{
+				FSectorTagIterator itr (lines[i].args[0], &lines[i]);
+				int s;
+				while ((s = itr.Next ()) >= 0)
+					sectors[s].MoreFlags |= SECF_LIFT;
 			}
 			break;
 
