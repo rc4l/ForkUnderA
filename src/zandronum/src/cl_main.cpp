@@ -7595,6 +7595,17 @@ void ServerCommands::SetSectorTerrain::Execute()
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/sector-damage: a sector's own damage from its server, for this client's damage tint.
+void ServerCommands::SetSectorDamage::Execute()
+{
+	sector->damage.amount = amount;
+	sector->damage.type = type;
+	sector->damage.interval = (short)interval;
+	sector->damage.leak = (short)leak;
+	sector->damage.flags = (unsigned)flags;
+}
+
+//*****************************************************************************
 //
 void ServerCommands::SetSectorReflection::Execute()
 {

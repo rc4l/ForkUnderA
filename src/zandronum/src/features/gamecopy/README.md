@@ -119,8 +119,8 @@ never reads what that tic is changing.
   `features/dynlights/computation/linkids_compute`, not by chasing its nodes; the lists still chase them, since
   that walk is what brings the nodes into cache for the lists' own.
 - `particles.cpp`, `decals.cpp`: the particles with their subsector lists, and each side's wall decals.
-- `tintsubject.cpp`: features/damage-tint's game half, read into each actor record: the sector damage table and
-  whether an actor's floor hurts it unprotected (`TintSubjectOf`).
+- `tintsubject.cpp`: features/damage-tint's game half, read into each actor record: how much a sector hurts (features/sector-damage)
+  and whether an actor's floor hurts it unprotected (`TintSubjectOf`).
 - `level.h`: the level's clocks, flags, sky scroll, fog and skies (`ZX_LEVEL_FIELD` lines in `fields.h`).
 - `seen.cpp`: the seen bits the walks mark, kept by the renderer and merged into the live map before each tic
   (`ApplySeen`) and at each fill (`MergeSeen`), which also takes back what a load or reset changed. The tic's end

@@ -332,3 +332,15 @@ Command SetLineMapped
 	Line line
 	Byte mapped
 EndCommand
+
+# [Doruk-Aksoy] features/sector-damage: a sector's own damage (UZDoom's amount, type, interval, leak and flags), which a client's damage tint
+# reads; its id is appended last so no existing one moves.
+Command SetSectorDamage
+	ExtendedCommand
+	Sector sector
+	Long amount
+	Name type
+	Short interval
+	Short leak
+	Short flags
+EndCommand

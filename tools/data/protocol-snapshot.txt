@@ -219,6 +219,7 @@
  58 SVC2_SPAWNPARTICLE                     [Extended,Unreliable] : Long Byte Byte Float Float Float Float Long Long Long Long Long Long Long Long Long
  59 SVC2_SETLINEAUTOMAPSTYLE               [Extended] : Line<Long> Byte
  60 SVC2_SETLINEMAPPED                     [Extended] : Line<Long> Byte
+ 61 SVC2_SETSECTORDAMAGE                   [Extended] : Sector<Long> Long Name Short Short Short
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -676,7 +677,8 @@ SVC_VOTEENDED                          : Byte
  95 SVC2_SPAWNPARTICLE
  96 SVC2_SETLINEAUTOMAPSTYLE
  97 SVC2_SETLINEMAPPED
- 98 NUM_SVC2_COMMANDS
+ 98 SVC2_SETSECTORDAMAGE
+ 99 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION
