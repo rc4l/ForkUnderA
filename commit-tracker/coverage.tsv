@@ -8681,24 +8681,24 @@ c30010370e28cf20b4788928d30903e0be49b80b	2017-05-31T22:26:25Z	- Fix voxels not b
 b78cb6c6937f23e4b9c2d97694d7f373d9ca3a16	2017-06-01T05:02:17Z	Merge https://github.com/coelckers/gzdoom	pending		/
 d2f4dd41f89e5d2fbcf1079171e778b73d41b279	2017-06-01T05:02:46Z	Add a comment	pending		/
 5502421901c6e25d186ae5dc4a81b5d3554c1a84	2017-06-01T20:21:15Z	- fixed: Using pure software drawers (vid_hw2d==false) drawing stencils on the screen resulted in black stencils - this fixes crosshairs being drawn black	pending		/
-813b321c45b5d52680bbe91e5e7fa796745da240	2017-06-02T05:10:45Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	pending		/
-45d7401885cd0f46d7309ee46c9a66ad4c343005	2017-06-02T05:10:46Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	pending		/
-aa93990d3b221ce6798259c2c8a144ffc6a89a57	2017-06-02T05:10:46Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	pending		/
+813b321c45b5d52680bbe91e5e7fa796745da240	2017-06-02T05:10:45Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	ported	ZDOOMTRANS on the stock actors and the opaque draw, under HEAD's r_vanillatrans name (features/decorate-uzdoom)	a02a40ea3
+45d7401885cd0f46d7309ee46c9a66ad4c343005	2017-06-02T05:10:46Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	ported	+ZDOOMTRANS on Rocket; no-file-overlap: our Rocket is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
+aa93990d3b221ce6798259c2c8a144ffc6a89a57	2017-06-02T05:10:46Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	ported	RF_ZDOOMTRANS row and r_vanillatrans; RF_ZDOOMADD removed by bf12d38a	a02a40ea3
 b4dea12a4f611052d2f5305f22be4082635b09de	2017-06-02T05:10:46Z	- Added +ZDOOMADD to all Heretic, Hexen, and Strife actors that needed it (that I know of...) - this developer's insanity level increased another 21%	pending		/
-bf12d38afdd8902459ce8e5a08d62c0592a0d223	2017-06-02T05:10:46Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	pending		/
-7d7b1b3b97fadaf24603e6d47180bad8e4880fd7	2017-06-02T05:10:46Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	pending		/
+bf12d38afdd8902459ce8e5a08d62c0592a0d223	2017-06-02T05:10:46Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	ported	ZDOOMADD actors carry ZDOOMTRANS	a02a40ea3
+7d7b1b3b97fadaf24603e6d47180bad8e4880fd7	2017-06-02T05:10:46Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	ported	+ZDOOMTRANS on GoldWandPuff1; no-file-overlap: ours is DECORATE in wadsrc/static/actors/heretic/hereticweaps.txt	a02a40ea3
 723319cc6b56f7a117e1575b14080a1b91c7cd79	2017-06-02T05:10:47Z	Merge https://github.com/coelckers/gzdoom	pending		/
 2a8ebc6c2703febc56a96befe65984b00e9d2098	2017-06-02T07:10:38Z	Fixed broken Interleaved 3D output when GL Sampler objects are used	pending		/
-daad76547d990be11dae200434055c1608054645	2017-06-02T16:24:03Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	pending		/
-eeaf6214f7655bf6a832c1a5888c295167b62f40	2017-06-02T16:24:03Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	pending		/
-00bfee8b1e1f2c4de26f8da5889dd9e244885f4a	2017-06-02T16:24:03Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	pending		/
+daad76547d990be11dae200434055c1608054645	2017-06-02T16:24:03Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	ported	ZDOOMTRANS on the stock actors and the opaque draw, under HEAD's r_vanillatrans name (features/decorate-uzdoom)	a02a40ea3
+eeaf6214f7655bf6a832c1a5888c295167b62f40	2017-06-02T16:24:03Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	ported	+ZDOOMTRANS on Rocket; no-file-overlap: our Rocket is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
+00bfee8b1e1f2c4de26f8da5889dd9e244885f4a	2017-06-02T16:24:03Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	ported	RF_ZDOOMTRANS row and r_vanillatrans; RF_ZDOOMADD removed by bf12d38a	a02a40ea3
 91e3b1926459f62a02fdbdb90c9f198cdd015fda	2017-06-02T16:24:03Z	- Added +ZDOOMADD to all Heretic, Hexen, and Strife actors that needed it (that I know of...) - this developer's insanity level increased another 21%	pending		/
-b240ad081487873a1d4f7892e2db2bd42af5d6aa	2017-06-02T16:24:03Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	pending		/
-ede15da98c6100ebd0cdcf7cb0912295883cc299	2017-06-02T16:24:03Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	pending		/
-579febb6f85307db838eb77ddd81482fc2dffe60	2017-06-02T16:36:29Z	- added menu option for r_vanillatrans	pending		/
-9abf866241411c3320eaae938842d53c5e5d4018	2017-06-02T16:37:54Z	- added menu option for r_vanillatrans	pending		/
-9871117f56a4b6afb2eef0601f696598d5c660df	2017-06-02T16:41:03Z	- fixed: missed the teleport fog	pending		/
-9b3d11ae19fe45e5edd5a20f839fdb56a75f0e3d	2017-06-02T16:41:25Z	- fixed: missed the teleport fog	pending		/
+b240ad081487873a1d4f7892e2db2bd42af5d6aa	2017-06-02T16:24:03Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	ported	ZDOOMADD actors carry ZDOOMTRANS	a02a40ea3
+ede15da98c6100ebd0cdcf7cb0912295883cc299	2017-06-02T16:24:03Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	ported	+ZDOOMTRANS on GoldWandPuff1; no-file-overlap: ours is DECORATE in wadsrc/static/actors/heretic/hereticweaps.txt	a02a40ea3
+579febb6f85307db838eb77ddd81482fc2dffe60	2017-06-02T16:36:29Z	- added menu option for r_vanillatrans	ported	Classic Transparency in the display options, with 72791b33's values	a02a40ea3
+9abf866241411c3320eaae938842d53c5e5d4018	2017-06-02T16:37:54Z	- added menu option for r_vanillatrans	ported	Classic Transparency in the display options, with 72791b33's values	a02a40ea3
+9871117f56a4b6afb2eef0601f696598d5c660df	2017-06-02T16:41:03Z	- fixed: missed the teleport fog	ported	+ZDOOMTRANS on TeleportFog	a02a40ea3
+9b3d11ae19fe45e5edd5a20f839fdb56a75f0e3d	2017-06-02T16:41:25Z	- fixed: missed the teleport fog	ported	+ZDOOMTRANS on TeleportFog	a02a40ea3
 6605bd70df6fc2e49f970344b0e9ec3a35f9d965	2017-06-02T18:23:30Z	Merge https://github.com/coelckers/gzdoom	pending		/
 28821e5eca718e3e1c9f632adbf93b335f897965	2017-06-02T20:57:37Z	- condense all of unloved/2.pk3's compatibility entries together since they are all the same	pending		/
 cdc0bf1cd501e88733fd7f7dd4f644a0a0e4c1d2	2017-06-02T20:58:22Z	- condense all of unloved/2.pk3's compatibility entries together since they are all the same	pending		/
@@ -8710,26 +8710,26 @@ d38dae5de8ba7a98cc50e73d6c9d9bea5a04a86a	2017-06-03T16:14:24Z	- Add gpu stat tha
 1df7dc81e6aa857cd0275abfcbd05913f5d9afa6	2017-06-03T17:44:22Z	- fixed: The statusbar's MustDrawLog method was called with an incorrect number of parameters.	pending		/
 265df4b79702fa655aac4abc28578f98d30fcdc3	2017-06-03T19:19:34Z	- Change shadowmap resolution from 1024 to 128	pending		/
 7acb492852a91b6861c66906158cf91a240fde43	2017-06-03T22:44:49Z	- Add gl_shadowmap_quality cvar that controls the resolution of the 1D shadow map texture	pending		/
-9af370f51ec04f9c780dc79e5339b7ee5b43eade	2017-06-04T00:00:53Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	pending		/
+9af370f51ec04f9c780dc79e5339b7ee5b43eade	2017-06-04T00:00:53Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	adapted	superseded upstream by 72791b33's detection, which is what we take	a02a40ea3
 deb62ee15663764d7d09bdb234de38ea2c658902	2017-06-04T00:06:28Z	Merge commit 'refs/pull/340/head' of https://github.com/coelckers/gzdoom	pending		/
-c3808bbc2d142d2350db231f34c8127995d15ff9	2017-06-04T00:17:44Z	- Add licenses to r_vanillatrans files	pending		/
+c3808bbc2d142d2350db231f34c8127995d15ff9	2017-06-04T00:17:44Z	- Add licenses to r_vanillatrans files	skip	license headers on upstream's own files; ours carry our own	/
 64b22f6cb378f2b5fcfe368c2b27fa7dd45dbf77	2017-06-04T02:34:13Z	Merge https://github.com/coelckers/gzdoom	pending		/
 e5eb173165ff85e993298be88bef77f17ab2498e	2017-06-04T09:33:37Z	- fixed minor menudef mistake	pending		/
-01f88cfb16eb151e72fa6ab40da57c3585831971	2017-06-04T10:30:35Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	pending		/
-c252b5d753e5d3fa5ab8012987007cf6ee826e46	2017-06-04T10:30:35Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	pending		/
-89b372cb0151fbcdca76bad604ef29c78c8d700f	2017-06-04T10:30:35Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	pending	SPRITEFLIP done in 109e79cfe (rotation picked the other way round, mirror turned); left: RF_ZDOOMTRANS, RF_ZDOOMADD, r_vanillatrans	/
+01f88cfb16eb151e72fa6ab40da57c3585831971	2017-06-04T10:30:35Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	ported	ZDOOMTRANS on the stock actors and the opaque draw, under HEAD's r_vanillatrans name (features/decorate-uzdoom)	a02a40ea3
+c252b5d753e5d3fa5ab8012987007cf6ee826e46	2017-06-04T10:30:35Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	ported	+ZDOOMTRANS on Rocket; no-file-overlap: our Rocket is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
+89b372cb0151fbcdca76bad604ef29c78c8d700f	2017-06-04T10:30:35Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	ported	RF_ZDOOMTRANS row and r_vanillatrans; RF_ZDOOMADD removed by bf12d38a	a02a40ea3
 a937f709aab0d9c16e4d0b47606022c4bfe0c963	2017-06-04T10:30:35Z	- Added +ZDOOMADD to all Heretic, Hexen, and Strife actors that needed it (that I know of...) - this developer's insanity level increased another 21%	pending		/
-2997f31f9f6616a6ee32763306a61c5e17a9f02e	2017-06-04T10:30:35Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	pending		/
-10a9d087f1cc36794f97688962f0b68111dfc6e1	2017-06-04T10:30:35Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	pending		/
-e1bb44a9ed16c2ea335db52c07ee07cb86c324f1	2017-06-04T10:30:35Z	- added menu option for r_vanillatrans	pending		/
-11741846c6e9f333f44bb388019762f6a622c3bc	2017-06-04T10:30:35Z	- fixed: missed the teleport fog	pending		/
-68b6f922f7a825c742510e8366b86c83e1a94684	2017-06-04T10:30:35Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	pending		/
-4686ba78a0b9142fd4ebdac2bb54bc92dfea17b1	2017-06-04T10:30:35Z	- Add licenses to r_vanillatrans files	pending		/
+2997f31f9f6616a6ee32763306a61c5e17a9f02e	2017-06-04T10:30:35Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	ported	ZDOOMADD actors carry ZDOOMTRANS	a02a40ea3
+10a9d087f1cc36794f97688962f0b68111dfc6e1	2017-06-04T10:30:35Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	ported	+ZDOOMTRANS on GoldWandPuff1; no-file-overlap: ours is DECORATE in wadsrc/static/actors/heretic/hereticweaps.txt	a02a40ea3
+e1bb44a9ed16c2ea335db52c07ee07cb86c324f1	2017-06-04T10:30:35Z	- added menu option for r_vanillatrans	ported	Classic Transparency in the display options, with 72791b33's values	a02a40ea3
+11741846c6e9f333f44bb388019762f6a622c3bc	2017-06-04T10:30:35Z	- fixed: missed the teleport fog	ported	+ZDOOMTRANS on TeleportFog	a02a40ea3
+68b6f922f7a825c742510e8366b86c83e1a94684	2017-06-04T10:30:35Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	adapted	superseded upstream by 72791b33's detection, which is what we take	a02a40ea3
+4686ba78a0b9142fd4ebdac2bb54bc92dfea17b1	2017-06-04T10:30:35Z	- Add licenses to r_vanillatrans files	skip	license headers on upstream's own files; ours carry our own	/
 5eaf085d5826a0e6174cab1ee360c56d2cc695b1	2017-06-04T10:30:35Z	- fixed minor menudef mistake	pending		/
 c18134dbd3d032073ae973e1b2d4a4a89ec50971	2017-06-04T10:30:35Z	- r_vanillatrans: Cache the cache! Transform the function into a global variable and recheck at the start of D_Display	pending		/
 1cb3514b051ed2ff04d72d3ac60822f8a0e742d0	2017-06-04T10:39:39Z	- use 0 as the default for r_vanillatrans.	pending		/
 c340a6f794a95e785bc667201dafa347612f8e6b	2017-06-04T11:24:35Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
-291b36f7b52bdd3152fea44b628042c4150dc5b8	2017-06-04T12:01:02Z	- Fix startup errors	pending		/
+291b36f7b52bdd3152fea44b628042c4150dc5b8	2017-06-04T12:01:02Z	- Fix startup errors	skip	drops a duplicate r_vanillatrans and bumps UZDoom's version; neither exists here	/
 a797db74dad1551db39c10a2d2b3c8100dd7e73b	2017-06-04T13:21:10Z	Silenced scripting warning from main .pk3	pending		/
 564e24be280d5f108dff0ec402b6a6ad6e2c3207	2017-06-04T16:00:15Z	- Added truecolor support to truecolor stencil drawers	pending		/
 211783c110f38e5bf463f50713a0cb1fea697317	2017-06-04T16:03:43Z	- added the UDMF sector scroll fields from Eternity.	pending		/
@@ -13334,7 +13334,7 @@ f42a1dedf1ee3485ea27469726f0a6c86d880205	2019-07-16T17:50:02Z	- Harmony BigFont 
 56d03c8223780d7e03f303a1fc32035c5515c056	2019-07-16T19:53:53Z	- remove test code.	pending		/
 17ce621e1fa221df13d4996d9b7ddd2dc354cf92	2019-07-16T20:21:32Z	- setup Harmony localization.	pending		/
 9de462ee07793745a993a80dea75d461d1337851	2019-07-16T20:24:43Z	- renamed zd_extra.pk3 to game_support.pk3	pending		/
-f7c110698fcd474d9ea169ece3eefe81be9f4e98	2019-07-16T20:52:30Z	- add +ZDOOMTRANS to BFGExtra in order to force classic transparency per user setting.	pending		/
+f7c110698fcd474d9ea169ece3eefe81be9f4e98	2019-07-16T20:52:30Z	- add +ZDOOMTRANS to BFGExtra in order to force classic transparency per user setting.	ported	+ZDOOMTRANS on BFGExtra; no-file-overlap: our BFGExtra is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
 30646e6c2068ae97377b9d36c4cb58f77511da40	2019-07-16T21:12:38Z	- Harmony quit message.	pending		/
 8dbad9b530fefc639beaebeaa504ca66a569eb7f	2019-07-16T21:59:14Z	- text update for quit message.	pending		/
 c64aedb262f87a8379a9d7930409a710b0d19aa8	2019-07-16T22:36:38Z	- reimplemented the Harmony status bar in ZScript	pending		/
@@ -15363,7 +15363,7 @@ ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the
 8547a55677be0d418bd2ec6f63ac4de763b47509	2021-07-02T06:47:58Z	- better sprite shadow control	pending		/
 5273ef360e2148023f02a4221050092d2d4c4b6f	2021-07-02T06:54:15Z	- fixed: shadow alpha for translucent objects was not correct in the hardware renderer.	pending		/
 e82fd43313e18cac624414a4a18541bc423b9af3	2021-07-02T07:12:26Z	- tweaked shadow code a bit.	pending		/
-9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	pending		/
+9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	pending	TRANSLUCENT handlers' ZDOOMTRANS clear and alpha check ported in a02a40ea3; rest of the MBF21 flag handlers left	/
 92a92b13038b0ff12953340dcfebab34a9738a75	2021-07-04T09:33:34Z	- fixed: MBF21' scrollers need to divide the offsets by 8.	pending		/
 21164cf0c6b11663b4c3888786a9265998d0ff62	2021-07-06T08:35:09Z	- fixed brightmap definitions for the SpiderMastermind.	pending		/
 fbf5b9f2d79d4c83392bee22573165cb2c6d4a68	2021-07-06T08:35:44Z	- MBF21: fix for missile flag checks.	pending		/
@@ -15926,7 +15926,7 @@ c6092ef07ebf8eb19d9f99fc0c2b3d510d5507b6	2022-05-20T07:12:27Z	- don't play empty
 2aa79bd538b7d3fc149a1685521f87acf47d2f70	2022-05-20T11:00:17Z	Allow SendNetworkEvent during title level.	pending		/
 dce6456994cddf1ab656758cf12f43a4eaef3f0a	2022-05-22T22:01:49Z	- fix dynamic light setup.	pending		/
 77a4bc16cfe2f185b85c63b3d0363a97a6bd1a99	2022-05-22T22:08:33Z	- fixed handling of automap sprites with negative scale.	pending		/
-a9cba90647d645dad312a557d8f9a9f5b4a99597	2022-05-22T22:10:59Z	- fixed MF_SHADOW handling for MBF21	pending		/
+a9cba90647d645dad312a557d8f9a9f5b4a99597	2022-05-22T22:10:59Z	- fixed MF_SHADOW handling for MBF21	ported	SHADOW sets the fuzzy style and clears ZDOOMTRANS in DEH_ChangeVanillaFlags; clients get the style	a02a40ea3
 b218b8de6a71d14d7a17733bf193d519436cc18c	2022-05-23T13:52:30Z	- removed the unused SCREENPITCH #define	pending		/
 7ba25854904a9fcc92696b3377bfd91e3b39c063	2022-05-23T22:01:51Z	- exclude keys from ‚artifact‘ cheats	pending		/
 0a6cd28af95f1342c562bd9141b5013b29576e8a	2022-05-23T22:05:44Z	- removed leftover debug message	pending		/
@@ -18524,7 +18524,7 @@ dd38edbbaafc048975c1b56eb51c187774f672e8	2025-10-29T08:12:18Z	fix typo in CheckG
 f17196a3a4d0eb729121b7ed2b1b79cc2bfa438b	2025-11-01T23:36:25Z	Added format file	pending		/
 8a7bd0be0581f6121bf08cf56b9de3b5080f3ea3	2025-11-01T23:36:25Z	Added editor config	pending		/
 2cdd931082e82f5b7e56cde3252e52a75fcbdf3d	2025-11-03T01:25:04Z	Strongly typed compat flags	pending		/
-1b452194d99fb47734f7edc621f020f2068a583f	2025-11-03T01:30:58Z	Updated vanilla transparency handling	pending		/
+1b452194d99fb47734f7edc621f020f2068a583f	2025-11-03T01:30:58Z	Updated vanilla transparency handling	adapted	engine classes from engine files' DECORATE lumps (claims), not the first ZScript lump	a02a40ea3
 c45dab23e1ac380640d17dacde35f7adfa931d4e	2025-11-03T01:39:39Z	Update v_video assumed cache line size from 32 -> 64 bytes	pending		/
 24e6e41a1cdacdf217d9bea91448f108774684d2	2025-11-03T01:39:39Z	Applied 64 byte cache line default to more places	pending		/
 7b57651c34986f8f8b45755287c3cf2e32f370ae	2025-11-03T01:39:39Z	Use std::hardware_destructive_interference_size as the fallback if available	pending		/
@@ -19195,7 +19195,7 @@ aff98a65b631106152cad01bcc5d2d735c350ec4	2026-06-08T15:31:38Z	overhaul pathing	p
 38032fff26b0e03419718acc4b1df5f41b6c7d89	2026-06-08T15:55:24Z	Fix STL type traits for TMapIterator	pending		/
 5bf01ebb6bca2fe5d767f275af9b99dd2ee401fb	2026-06-13T13:55:55Z	Move Earthquake Intensity slider to Accessibility settings (from Display)	pending		/
 09b1905098cd1dd6f65622b03fe322f88eff30bb	2026-06-13T13:55:55Z	Add self to CONTRIBUTORS	pending		/
-72791b330afe99f390e36580949ce7f05853c4f4	2026-06-13T15:44:58Z	Improved auto transparency handling	pending		/
+72791b330afe99f390e36580949ce7f05853c4f4	2026-06-13T15:44:58Z	Improved auto transparency handling	adapted	modes -1..3 as HEAD; core classes include skulltag_actors.pk3's (ComputeTransClaim)	a02a40ea3
 e6c96ea887884cf34149e23fad13f6bf608d290d	2026-06-13T15:54:19Z	Colorpicker slider VM Abort fix	pending		/
 2a489e7753e592f2314ecdbb4b7a56ee891fbe6a	2026-06-13T18:18:03Z	Change minimum sound channels from 64 back to 8.	ported	snd_channels never goes under 8	70a0a8c2
 05220ec7556c156013e09abaa6ceb96114ba1b84	2026-06-13T18:18:03Z	Sound channels minimum is 64 in the options.	pending		/
