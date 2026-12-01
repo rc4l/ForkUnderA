@@ -701,9 +701,10 @@ ACTOR DehExtraSprites
 	}
 }
 
-// Blank actors for the DEHEXTRA things 145-250, extended up to 500 for
+// Blank actors for DEHEXTRA things 146-251 (Deh_Actor_145-250, named by
+// their 0-based mobj index as in UZDoom), extended to Thing 500 for
 // DSDHacked. DEHACKED patches are expected to define everything about them.
-// [rc4l] 145-150 were missing; without them the InfoNames list was misaligned by 6 (see dehsupp.txt).
+// [rc4l] Unlike UZDoom's pool (to Thing 251), these load before a wad's DECORATE, so its editor numbers win over its DEHACKED ones and mods can replace them.
 ACTOR Deh_Actor_145
 {
 	States
@@ -3891,15 +3892,6 @@ ACTOR Deh_Actor_498
 }
 
 ACTOR Deh_Actor_499
-{
-	States
-	{
-	Spawn:
-		TNT1 A -1
-	}
-}
-
-ACTOR Deh_Actor_500
 {
 	States
 	{

@@ -351,7 +351,7 @@ void P_PlayerOnSpecial3DFloor(player_t* player)
 				continue;
 		}
 		
-		if (rover->model->special || rover->model->damage) P_PlayerInSpecialSector(player, rover->model);
+		if (rover->model->special || rover->model->damage.amount) P_PlayerInSpecialSector(player, rover->model);
 		break;
 	}
 }

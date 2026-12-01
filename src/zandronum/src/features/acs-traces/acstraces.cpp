@@ -439,7 +439,7 @@ int32_t SectorInfo(int sector, int prop)
 	const sector_t &s = sectors[sector];
 	const int32_t values[kSiPropCount] = {
 		ToAcs(s.GetPlaneTexZ(sector_t::floor)), ToAcs(s.GetPlaneTexZ(sector_t::ceiling)), s.lightlevel, s.special,
-		tagManager.GetFirstSectorTag(&s), int32_t(s.Flags), s.damage,
+		tagManager.GetFirstSectorTag(&s), int32_t(s.Flags), s.damage.amount,
 	};
 	return ComputeInfoProp(values, kSiPropCount, prop);
 }

@@ -57,6 +57,11 @@ SectorLook ReadSector(int i)
 	look.special = s.special;
 	look.terrainFloor = s.terrainnum[sector_t::floor];
 	look.terrainCeiling = s.terrainnum[sector_t::ceiling];
+	look.damageAmount = s.damage.amount;
+	look.damageType = int(s.damage.type);
+	look.damageInterval = s.damage.interval;
+	look.damageLeak = s.damage.leak;
+	look.damageFlags = s.damage.flags;
 	return look;
 }
 
@@ -91,6 +96,7 @@ void SendSector(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 	if (bits & kSectorRotation) SERVERCOMMANDS_SetSectorRotation(i, extra, flags);
 	if (bits & kSectorSpecial) SERVERCOMMANDS_SetSectorSpecial(i, extra, flags);
 	if (bits & kSectorTerrain) SERVERCOMMANDS_SetSectorTerrain(i, extra, flags);
+	if (bits & kSectorDamage) SERVERCOMMANDS_SetSectorDamage(i, extra, flags);
 }
 
 void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)

@@ -137,29 +137,16 @@ const char* FloorTerrainName(AActor* actor)
 	return Terrains[P_GetThingFloorType(actor)].Name.GetChars();
 }
 
-void SetSectorDamage(int tag, int32_t amount, const char* type)
+void SetSectorDamage(int tag, int32_t amount, const char* type, int argCount, int interval, int leak)
 {
-	int mod = ComputeDamageTypeMod(type);
-	if (mod < 0)
-	{
-		// [Doruk-Aksoy] Each name warns once, so a script setting it every tic doesn't flood the console.
-		static TArray<FName> warned;
-		const FName name(type);
-		if (warned.Find(name) == warned.Size())
-		{
-			warned.Push(name);
-			Printf(TEXTCOLOR_ORANGE "SetSectorDamage: sectors here hold only the built-in damage types, so '%s' does normal damage.\n", type);
-		}
-		mod = 0;
-	}
-	const short damage = ComputeSectorDamageAmount(amount);
+	// [Doruk-Aksoy] uzdoom@d0c372692b's: any damage type by name, an interval of at least 1 (32 unless given) and no leak unless given.
+	const FName name = (argCount >= 3 && type != nullptr) ? FName(type) : FName(NAME_None);
+	const int every = argCount >= 4 ? (interval < 1 ? 1 : interval) : 32;
+	const int leaks = argCount >= 5 ? leak : 0;
 	FSectorTagIterator it(tag);
 	int s;
 	while ((s = it.Next()) >= 0)
-	{
-		sectors[s].damage = damage;
-		sectors[s].mod = short(mod);
-	}
+		P_SetSectorDamage(&sectors[s], amount, name, every, leaks);
 }
 
 void SetSectorTerrain(int tag, int plane, const char* name)

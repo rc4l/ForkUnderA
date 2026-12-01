@@ -248,12 +248,9 @@ pukename FlashActor 31 => /flashing a DoomImp/
 - The default terrain's name is `Solid`; UZDoom spells it `SOLID`.
 - `SetSectorTerrain` reaches an actor at once. UZDoom's actors keep the terrain they last moved onto, so one
   standing still there reads, takes floor damage and steps by the old terrain until it moves.
-- `SetSectorDamage` sets what `Sector_SetDamage` does: the damage lands once every 32 tics, and a radiation
-  suit lets it through by the amount (none under 20, now and then under 50, always from 50). The
-  `interval` and `leakiness` arguments are accepted and ignored for now. The damage type is one of the
-  built-in ones (`Fire`, `Slime`, `Ice`, `Poison`, `Electric`, `Drowning`, `Crush` and the rest of
-  `Sector_SetDamage`'s); another name does normal damage and warns once. A negative amount, which heals
-  in UZDoom, sets no damage.
+- `SetSectorDamage` sets a sector's own damage beside what its special does, so a nukage floor given 5 more
+  hurts by both; UZDoom's replaces the special's. Only the UDMF `damageamount` key takes the special's place,
+  as in UZDoom.
 - A friendly monster's search covers 128 blockmap blocks at most, whatever `APROP_FriendlySeeBlocks` or
   its class says, so a script can't make every look scan a whole map; the property reads back what was set.
 - `SetTranslation` knows no `RainPillar1`..`8`, which need tables this engine doesn't have.

@@ -146,3 +146,44 @@ TEST(SkyLook, TwoSkiesAreTheSameOnlyWhenEverythingDrawnMatches)
 	e.secondXOffset = 1.f;
 	EXPECT_TRUE(ComputeSameSkyLook(c, e));
 }
+
+TEST(SkyLook, ABoxKeepsOnlyItsTextureAndTurnSoATransferOfTheLevelsBoxSharesItsPicture)
+{
+	// [rc4l] A 271 line mirrors (args[2] 0) and may raise, neither of which a cube draws.
+	const SkyLook level = { 10, 0.f, 0.f, false, -1, 0.f };
+	const SkyLook line = { 10, 0.f, 8.f, true, 4, 12.f };
+	EXPECT_FALSE(ComputeSameSkyLook(level, line));
+	const SkyLook box = ComputeSkyBoxLook(line);
+	EXPECT_TRUE(ComputeSameSkyLook(ComputeSkyBoxLook(level), box));
+	EXPECT_EQ(10, box.texture);
+	EXPECT_EQ(-1, box.secondTexture);
+	EXPECT_FLOAT_EQ(0.f, box.secondXOffset);
+	SkyLook turned = line; turned.xOffset = 90.f;
+	EXPECT_FALSE(ComputeSameSkyLook(box, ComputeSkyBoxLook(turned)));
+}
+
+TEST(SkyLook, TheBackgroundIsTheSkyMostSurfacesCarryWithTiesToTheLevelsThenTheLowerKey)
+{
+	EXPECT_EQ(0, ComputeBackgroundSkyKey(nullptr, 0));
+	const int transferRoom[] = { 7, 7, 7, 0 };
+	EXPECT_EQ(7, ComputeBackgroundSkyKey(transferRoom, 4));
+	const int mostlyLevel[] = { 7, 0, 0, 9 };
+	EXPECT_EQ(0, ComputeBackgroundSkyKey(mostlyLevel, 4));
+	const int tiedWithLevel[] = { 7, 7, 0, 0 };
+	EXPECT_EQ(0, ComputeBackgroundSkyKey(tiedWithLevel, 4));
+	const int tiedLevelFirst[] = { 0, 0, 7, 7 };
+	EXPECT_EQ(0, ComputeBackgroundSkyKey(tiedLevelFirst, 4));
+	const int tiedLines[] = { 9, 9, 7, 7 };
+	EXPECT_EQ(7, ComputeBackgroundSkyKey(tiedLines, 4));
+	const int tiedLinesLowFirst[] = { 7, 7, 9, 9 };
+	EXPECT_EQ(7, ComputeBackgroundSkyKey(tiedLinesLowFirst, 4));
+}
+
+TEST(SkyLook, KeysPastTheBackgroundTablesRoomAreLeftOutOfTheVote)
+{
+	// [rc4l] 32 single keys fill the table, so 40 surfaces of key 99 after them never count and the lowest single key wins its tie.
+	int keys[72];
+	for (int i = 0; i < 32; i++) keys[i] = 100 + i;
+	for (int i = 32; i < 72; i++) keys[i] = 99;
+	EXPECT_EQ(100, ComputeBackgroundSkyKey(keys, 72));
+}
