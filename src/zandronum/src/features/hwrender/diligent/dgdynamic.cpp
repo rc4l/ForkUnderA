@@ -241,8 +241,8 @@ static TArray<unsigned> g_dynWords, g_dynRefs;
 // [Doruk-Aksoy] The tic stream's region at the front of the words, refs and runs, made again only when the tic's stream, its slots or its buffers change.
 struct TicRegion
 {
-	unsigned int gen = 0, table = 0;
-	bool premul = false, built = false;
+	unsigned int gen = 0, table = 0, atlasGen = 0;
+	bool premul = false, built = false, atlas = false;   // [Doruk-Aksoy] atlas: whether its sprites were packed with atlas page coordinates
 	unsigned int words = 0, refs = 0;   // [Doruk-Aksoy] its packed sprites' words and refs
 	TArray<DynRun> runs;                // [Doruk-Aksoy] one a packed sprite, ticPiece naming its piece
 	std::vector<char> unpacked;         // [Doruk-Aksoy] a tic piece no packed sprite could carry, drawn each frame from a moved copy
@@ -277,6 +277,27 @@ static void TicPieceCorners(const zx::levelmesh::MeshVertex *src, const zx::leve
 	m = { p.gpuCx, p.gpuCy, p.gpuPx, p.gpuPy, p.gpuDx, p.gpuDh, p.gpuDy, p.gpuXY, p.gpuFace };
 }
 
+// [Doruk-Aksoy] A packed sprite's corners moved onto its atlas page's coordinates, when it has an entry there.
+static void AtlasCorners(const AtlasEntry *ae, zx::hwrender::SpriteCorner corners[4])
+{
+	if (ae == NULL) return;
+	for (int c = 0; c < 4; c++) zx::hwrender::ComputeAtlasUV(ae->x, ae->y, ae->w, ae->h, AtlasPageSize(), AtlasPageSize(), corners[c].u, corners[c].v);
+}
+
+// [Doruk-Aksoy] Each tic piece's slots and, with the atlas on, its atlas entry (NULL where it has none), looked up in turn as the frame's are, since without a reservation (no bindless) a slot lookup writes the material index and a first atlas lookup places and uploads the image.
+static void TicLookups(const zx::levelmesh::MeshPiece *pieces, int count, std::vector<PieceSlotSet> &slots, std::vector<const AtlasEntry *> &atlased)
+{
+	slots.resize(count);
+	atlased.assign(count, NULL);
+	const bool atlas = AtlasActive();
+	for (int k = 0; k < count; k++)
+	{
+		const zx::levelmesh::MeshPiece &p = pieces[k];
+		slots[k] = DynamicPieceSlots(k, p);
+		if (atlas) atlased[k] = AtlasFor(p.material, p.translation, zx::hwrender::ComputeAtlasPieceEligible({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz }));
+	}
+}
+
 // [Doruk-Aksoy] Whether a reservation now gives any packed tic piece other slots than it was packed with.
 static bool TicSlotsMoved(const zx::levelmesh::MeshPiece *pieces, int count)
 {
@@ -299,10 +320,12 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 	static std::vector<char> ok;
 	static std::vector<ScenePieceData> filled;
 	static std::vector<int> unfilled;
+	static std::vector<const AtlasEntry *> atlased;
 	packed.resize((size_t)count * zx::hwrender::kSpriteWords);
 	ok.assign(count, 0);
 	filled.resize(count);
-	g_tic.slots.resize(count);
+	TicLookups(pieces, count, g_tic.slots, atlased);
+	const bool bindless = BindlessActive();
 	const int chunks = (count + kDynChunk - 1) / kDynChunk;
 	unfilled.assign(chunks, 0);
 	auto pack = [&](int chunk, int)
@@ -311,12 +334,12 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 		for (int k = chunk * kDynChunk; k < count && k < (chunk + 1) * kDynChunk; k++)
 		{
 			const zx::levelmesh::MeshPiece &p = pieces[k];
-			g_tic.slots[k] = DynamicPieceSlots(k, p);
 			FillPieceDataWith(p, g_tic.slots[k], filled[k], false);
-			missed += MaterialSlotsUnfilled((int)filled[k].matSlot, (int)filled[k].brightSlot);
+			if (bindless) missed += MaterialSlotsUnfilled((int)filled[k].matSlot, (int)filled[k].brightSlot);
 			zx::hwrender::SpriteCorner corners[4];
 			zx::hwrender::SpriteMotion m;
 			TicPieceCorners(src, p, corners, m);
+			AtlasCorners(atlased[k], corners);
 			ok[k] = p.quad && p.range.count == 4 && zx::hwrender::ComputeSpritePack(filled[k], corners, &packed[(size_t)k * zx::hwrender::kSpriteWords], &m) ? 1 : 0;
 		}
 		unfilled[chunk] = missed;
@@ -353,7 +376,7 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 		r.flatPlane = false; r.hud = p.hud; r.mirrorView = p.mirrorView; r.stackSlot = p.stackSlot; r.onMirror = p.onMirror;
 		r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
 		r.lo = r.hi = 0.f; r.minX = r.maxX = r.minZ = r.maxZ = 0.f;
-		r.atlasPage = -1; r.general = -1;
+		r.atlasPage = atlased[k] != NULL ? atlased[k]->page : -1; r.general = -1;
 		r.userShader = zx::hwshaders::ComputeUserShaderOf((int)(filled[k].warpStyle + 0.5f));
 		r.ticPiece = k; r.hidden = false; r.eligible = true; r.sortWho = p.sortWho;
 		TicPieceCorners(src, p, g_tic.corners[j].data(), g_tic.motion[j]);
@@ -489,9 +512,10 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 	static bool builtPremul = false;
 	const unsigned int gen = zx::levelmesh::DynGeneration();
 	const bool premul = fua_dg_premulblend;
-	// [Doruk-Aksoy] The tic region again when its stream, the blend setting, its slots or a buffer it lives in changed.
+	// [Doruk-Aksoy] The tic region again when its stream, the blend setting, its slots, the atlas its page coordinates came from or a buffer it lives in changed.
 	bool ticRebuild = !g_tic.built || zx::levelmesh::DynTicGeneration() != g_tic.gen || premul != g_tic.premul || MaterialSlotTableId() != g_tic.table ||
-		g_scene.dynDataBuf.RawPtr() != g_tic.wordsBuf || g_dynVB.RawPtr() != g_tic.refsBuf;
+		g_scene.dynDataBuf.RawPtr() != g_tic.wordsBuf || g_dynVB.RawPtr() != g_tic.refsBuf ||
+		zx::hwrender::ComputeTicAtlasChanged(g_tic.atlasGen, g_tic.atlas, AtlasGeneration(), AtlasActive());
 	if (!ticRebuild) { ZX_ZONE("scene/tic_slotcheck"); ticRebuild = TicSlotsMoved(ticPieces, nTic); }   // [Doruk-Aksoy] every frame the tic stream stands
 	if (gen != builtGen || builtPremul != premul || ticRebuild)
 	{
@@ -503,6 +527,8 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 			g_tic.gen = zx::levelmesh::DynTicGeneration();
 			g_tic.premul = premul;
 			g_tic.table = MaterialSlotTableId();
+			g_tic.atlasGen = AtlasGeneration();
+			g_tic.atlas = AtlasActive();
 			g_tic.built = true;
 		}
 		const int framePieces = npieces;   // [Doruk-Aksoy] the frame's own pieces, whose slots the reservation found behind the tic's
@@ -655,14 +681,13 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 				if (!p.quad || p.range.count != 4) continue;
 				if (tracing && zx::hwrender::ComputeTracesRun(6, p.solid, p.depthBias, p.hud, p.stackSlot, p.onMirror, p.mirrorView, p.blendMode)) continue;
 				zx::hwrender::SpriteCorner corners[4];
-				const AtlasEntry *ae = atlased[k];
 				for (int c = 0; c < 4; c++)
 				{
 					const zx::levelmesh::MeshVertex &mv = src[p.range.offset + kQuadOrder[c]];
 					const SceneVertex dv = ToSceneVertex(mv, 0);
 					corners[c] = { dv.x, dv.y, dv.z, dv.u, dv.v };
-					if (ae != NULL) zx::hwrender::ComputeAtlasUV(ae->x, ae->y, ae->w, ae->h, AtlasPageSize(), AtlasPageSize(), corners[c].u, corners[c].v);
 				}
+				AtlasCorners(atlased[k], corners);
 				packedFlag[k] = zx::hwrender::ComputeSpritePack(pd, corners, &packedWords[(size_t)k * zx::hwrender::kSpriteWords]) ? 1 : 0;
 			}
 			unfilled[chunk] = missed;

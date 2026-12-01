@@ -477,6 +477,8 @@ int AtlasPageSize();
 // [rc4l] Where a material's image sits on a page, placing it the first time, NULL when it may not or does not fit; sprite says the piece is a flat sprite.
 const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite);
 Diligent::IShaderResourceBinding *AtlasSRB(Diligent::IPipelineState *pso, int page);
+// [Doruk-Aksoy] Counts the atlas's resets, so sprites packed with its page coordinates (the tic stream) know to pack again.
+unsigned AtlasGeneration();
 // [rc4l] How many images the pages hold, and how many pages.
 int AtlasEntries(int &pages);
 void ReleaseAtlasSRBs();

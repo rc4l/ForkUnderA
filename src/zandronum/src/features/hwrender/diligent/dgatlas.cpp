@@ -45,6 +45,7 @@ struct PageSRB { const void *pso; int page; Diligent::IShaderResourceBinding *sr
 std::unordered_map<int, AtlasEntry> g_entries;   // [rc4l] page -1 for one refused
 std::vector<AtlasPage> g_pack;
 std::vector<Page> g_pages;
+unsigned g_generation = 0;   // [Doruk-Aksoy] one more each reset
 std::vector<PageSRB> g_srbs;
 
 void ReleaseSRBsOf(int page)
@@ -205,7 +206,10 @@ void ResetAtlas()
 	g_entries.clear();
 	g_pack.clear();
 	g_pages.clear();
+	g_generation++;
 }
+
+unsigned AtlasGeneration() { return g_generation; }
 
 }} // namespace zx::hwrender
 
