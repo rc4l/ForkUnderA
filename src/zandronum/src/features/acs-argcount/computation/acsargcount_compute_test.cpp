@@ -87,6 +87,8 @@ TEST(AcsArgCount, UZDoomParityFunctionsNeedUZDoomsMinimum)
 	EXPECT_EQ(Needed(201), 6);   // [Doruk-Aksoy] DamageActor
 	EXPECT_EQ(Needed(202), 3);   // [Doruk-Aksoy] SetActorFlag
 	EXPECT_EQ(Needed(203), 2);   // [Doruk-Aksoy] SetTranslation
+	EXPECT_EQ(Needed(212), 2);   // [Doruk-Aksoy] GetSectorHealth
+	EXPECT_EQ(Needed(213), 1);   // [Doruk-Aksoy] GetLineHealth
 	EXPECT_EQ(Needed(215), 2);   // [Doruk-Aksoy] GetNetID
 	EXPECT_EQ(Needed(300), 3);   // [Doruk-Aksoy] GetLineX
 	EXPECT_EQ(Needed(301), 3);   // [Doruk-Aksoy] GetLineY

@@ -28,6 +28,7 @@ struct SectorLook
 	uint32_t glowFloorColor = 0, glowCeilingColor = 0;	// [Doruk-Aksoy] features/sector-glow: each plane's own glow
 	float glowFloorHeight = 0, glowCeilingHeight = 0;
 	int fogDensity = 0;	// [Doruk-Aksoy] features/fog-density: the sector's own
+	int healthFloor = 0, healthCeiling = 0, health3d = 0;	// [Doruk-Aksoy] features/destructible: each part's health
 };
 
 // [rc4l] One bit per family a server sends of a sector, each with its own command.
@@ -46,6 +47,7 @@ enum SectorFamily : unsigned
 	kSectorDamage = 1 << 10,	// [Doruk-Aksoy] features/sector-damage: what the damage tint reads on clients
 	kSectorGlow = 1 << 11,	// [Doruk-Aksoy] features/sector-glow: each plane's own glow
 	kSectorFogDensity = 1 << 12,	// [Doruk-Aksoy] features/fog-density: the sector's own fog density
+	kSectorHealth = 1 << 13,	// [Doruk-Aksoy] features/destructible: each part's health
 };
 
 // [rc4l] The families of a sector that differ between what was sent and what it is now.
@@ -61,6 +63,7 @@ struct LineLook
 	uint32_t clientFlags = 0;
 	int textures[6] = {0, 0, 0, 0, 0, 0};
 	int automapStyle = 0;	// [Doruk-Aksoy] features/line-specials: Line_SetAutomapStyle's
+	int health = 0;	// [Doruk-Aksoy] features/destructible
 };
 
 // [rc4l] A line's families: alpha, flags, and one bit per texture from kLineTexture up, in LineLook::textures' order (TEXCHANGE_*'s order too).
@@ -70,6 +73,7 @@ enum LineFamily : unsigned
 	kLineFlags = 1 << 1,
 	kLineTexture = 1 << 2,
 	kLineAutomapStyle = kLineTexture << 6,	// [Doruk-Aksoy] past the six texture bits
+	kLineHealth = kLineAutomapStyle << 1,	// [Doruk-Aksoy] features/destructible
 };
 
 unsigned ComputeLineChanges(const LineLook &was, const LineLook &now);

@@ -1085,6 +1085,23 @@ public:
 				ld->locknumber = CheckInt(key);
 				continue;
 
+			// [Doruk-Aksoy] features/destructible: UZDoom's line health, its group and the damage and death activations.
+			case NAME_Health:
+				ld->health = CheckInt(key);
+				continue;
+
+			case NAME_HealthGroup:
+				ld->healthgroup = CheckInt(key);
+				continue;
+
+			case NAME_DamageSpecial:
+				Flag(ld->activation, SPAC_Damage, key);
+				continue;
+
+			case NAME_DeathSpecial:
+				Flag(ld->activation, SPAC_Death, key);
+				continue;
+
 			// [TP] Causes a 3d midtex to behave like an impassible line
 			case NAME_Midtex3dimpassible:
 				Flag(ld->flags, ML_3DMIDTEX_IMPASS, key);
@@ -1538,6 +1555,31 @@ public:
 
 				case NAME_Ceilingglowheight:
 					sec->planes[sector_t::ceiling].GlowHeight = (float)CheckFloat(key);
+					continue;
+
+				// [Doruk-Aksoy] features/destructible: UZDoom's health of each part and its group.
+				case NAME_HealthFloor:
+					sec->healthfloor = CheckInt(key);
+					continue;
+
+				case NAME_HealthCeiling:
+					sec->healthceiling = CheckInt(key);
+					continue;
+
+				case NAME_Health3D:
+					sec->health3d = CheckInt(key);
+					continue;
+
+				case NAME_HealthFloorGroup:
+					sec->healthfloorgroup = CheckInt(key);
+					continue;
+
+				case NAME_HealthCeilingGroup:
+					sec->healthceilinggroup = CheckInt(key);
+					continue;
+
+				case NAME_Health3DGroup:
+					sec->health3dgroup = CheckInt(key);
 					continue;
 
 				// [Doruk-Aksoy] features/fog-density: UZDoom's, held to 0..512 and halved.

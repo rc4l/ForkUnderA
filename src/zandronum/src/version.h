@@ -199,7 +199,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4551: each sector plane saves its own glow colour and height (features/sector-glow, guarded in operator<< for sector_t::splane).
 // [Doruk-Aksoy] 4552: sectors save their own fog density (features/fog-density, guarded in P_SerializeWorld).
 // [Doruk-Aksoy] 4553: DFloor saves its reset height whole, where an int wrapped past 32768 units (features/line-specials, guarded in DFloor::Serialize).
-#define SAVEVER 4553
+// [Doruk-Aksoy] 4554: lines and sectors save their health and the level its health groups' (features/destructible, guarded in P_SerializeWorld).
+#define SAVEVER 4554
 
 
 #define SAVEVERSTRINGIFY2(x) #x

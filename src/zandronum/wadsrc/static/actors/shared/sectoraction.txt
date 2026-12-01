@@ -73,6 +73,32 @@ ACTOR SecActHitFakeFloor : SectorAction native
 {
 }
 
+// [Doruk-Aksoy] features/destructible: UZDoom's, when a floor, ceiling or controlled 3D floor is damaged or reaches 0 health ---
+
+ACTOR SecActDamageFloor : SectorAction native
+{
+}
+
+ACTOR SecActDamageCeiling : SectorAction native
+{
+}
+
+ACTOR SecActDeathFloor : SectorAction native
+{
+}
+
+ACTOR SecActDeathCeiling : SectorAction native
+{
+}
+
+ACTOR SecActDamage3D : SectorAction native
+{
+}
+
+ACTOR SecActDeath3D : SectorAction native
+{
+}
+
 // Music changer ----------------------------------
 
 ACTOR MusicChanger : SectorAction native

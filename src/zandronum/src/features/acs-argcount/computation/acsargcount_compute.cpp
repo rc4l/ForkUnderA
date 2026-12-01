@@ -183,6 +183,8 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 207, 1, "Floor" },
 	{ 208, 1, "Round" },
 	{ 209, 1, "Ceil" },
+	{ 212, 2, "GetSectorHealth" },
+	{ 213, 1, "GetLineHealth" },
 	{ 215, 2, "GetNetID" },
 	{ 216, 1, "SetActivatorByNetID" },
 	{ 300, 3, "GetLineX" },
