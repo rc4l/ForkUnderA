@@ -30,6 +30,11 @@ simply repopulating within a minute.
 - A launcher query is answered up to `sv_fua_queriesperaddress` (4) times per address within
   `sv_queryignoretime`, then ignored (`computation/querylimit_compute`). It was once, so the second of two
   players behind one address never saw the server listed (`waddownload`'s two clients at once).
+- `sv_main.cpp`'s `server_AnswerLauncherQuery` reads a query (`computation/launcherquery_compute`)
+  and answers it under the flood limit, for `SERVER_DetermineConnectionType` and for
+  `SERVER_ParsePacket`, where a connected client's own browser query lands because it comes from
+  the game address. Before, that query was printed as `Unknown client message: 199` and never
+  answered.
 
 ## "It shows up on LAN but not in the public list"
 

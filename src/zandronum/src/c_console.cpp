@@ -717,6 +717,10 @@ static int PrintLevelColor (int printlevel)
 
 void AddToConsole (int printlevel, const char *text)
 {
+	// [Doruk-Aksoy] A dedicated server never runs C_InitConsole, so it has no buffer for Strife's log and the other direct callers to write to.
+	if (conbuffer == NULL)
+		return;
+
 	// [rc4l] uzdoom@9d846395b -- the ring buffer, its hand-rolled word wrap and the parallel
 	// TimeStamps[]/LineJoins[] arrays are all gone; FConsoleBuffer stores whole lines and
 	// re-wraps them in FormatText(). What stays here is the Zandronum-specific text massaging

@@ -30,7 +30,7 @@ Each harness runs ours on both of the backend's APIs by default, and holds each 
 build without the OpenGL device, which runs Vulkan on `-opengl`, fails rather than passing as OpenGL.
 
 UZDoom runs on OpenGL, the reference parity is judged against first, unless `--uzdoom-backend vulkan` asks
-otherwise. Its window is never activated on either backend. The command chain loads the map a tic in (`+wait 1;map MAP01;…`):
+otherwise. It runs on a hidden desktop of its own (`src/uzdoom-launch.ps1`), so none of its windows ever shows. The command chain loads the map a tic in (`+wait 1;map MAP01;…`):
 a `+map` of its own is a startup warp, after which UZDoom's OpenGL (and GZDoom's) draws only black, and a chain that
 starts with `+map` is taken whole as the map's name. A picture counts only when UZDoom logged entering its map (a title
 screen is not blank), and a blank one is an error rather than a match.
