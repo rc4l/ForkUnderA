@@ -427,6 +427,17 @@ test("a matrix names one cvar set per value, each laid on every side over the ru
   assert.deepEqual(matrixAdjust({ y: "1" })(opts).sides[0].cvars, { y: "1" });
 });
 
+test("a matrix reaches every netplay config's server and clients, over each one's own cvars, and adds no sides", () => {
+  const net = { name: "n", configs: [{ name: "lan", serverCvars: { fua_snap: 1, fua_snap_nolegacy: 2 } }, { name: "ping100", clientCvars: { q: "1" } }] };
+  const run = matrixAdjust({ fua_snap_nolegacy: "3" })(net);
+  assert.deepEqual(run.configs.map((c) => [c.serverCvars, c.clientCvars]), [
+    [{ fua_snap: 1, fua_snap_nolegacy: "3" }, { fua_snap_nolegacy: "3" }],
+    [{ fua_snap_nolegacy: "3" }, { q: "1", fua_snap_nolegacy: "3" }],
+  ]);
+  assert.equal(run.sides, undefined);
+  assert.deepEqual(net.configs[0].serverCvars, { fua_snap: 1, fua_snap_nolegacy: 2 });
+});
+
 test("a suite's port goes on every scenario over the run's own adjustment, a skipped or absent one left as it is", () => {
   const opts = { name: "t", port: 7796, sides: [{ name: "vk", gl: false }] };
   assert.equal(portAdjust(7872)(opts).port, 7872);
