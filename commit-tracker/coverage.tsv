@@ -15363,7 +15363,7 @@ ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the
 8547a55677be0d418bd2ec6f63ac4de763b47509	2021-07-02T06:47:58Z	- better sprite shadow control	pending		/
 5273ef360e2148023f02a4221050092d2d4c4b6f	2021-07-02T06:54:15Z	- fixed: shadow alpha for translucent objects was not correct in the hardware renderer.	pending		/
 e82fd43313e18cac624414a4a18541bc423b9af3	2021-07-02T07:12:26Z	- tweaked shadow code a bit.	pending		/
-9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	pending	TRANSLUCENT handlers' ZDOOMTRANS clear and alpha check ported in a02a40ea3; rest of the MBF21 flag handlers left	/
+9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	ported		7a34fe219
 92a92b13038b0ff12953340dcfebab34a9738a75	2021-07-04T09:33:34Z	- fixed: MBF21' scrollers need to divide the offsets by 8.	pending		/
 21164cf0c6b11663b4c3888786a9265998d0ff62	2021-07-06T08:35:09Z	- fixed brightmap definitions for the SpiderMastermind.	pending		/
 fbf5b9f2d79d4c83392bee22573165cb2c6d4a68	2021-07-06T08:35:44Z	- MBF21: fix for missile flag checks.	pending		/
