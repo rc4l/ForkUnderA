@@ -16,7 +16,7 @@ test("the harnesses are the parity scripts in the folder, sorted, and --only pic
 
 test("the repository's harness folder holds every harness the runner knows", () => {
   const names = parityHarnesses(PARITY_DIR);
-  for (const n of ["lightparity", "sectorlightparity", "mirrorlightparity", "modelparity", "objparity", "flipparity", "rollparity", "squareparity"]) assert.ok(names.includes(n), n);
+  for (const n of ["lightparity", "sectorlightparity", "mirrorlightparity", "modelparity", "objparity", "flipparity", "rollparity", "squareparity", "faceparity"]) assert.ok(names.includes(n), n);
   assert.ok(!names.includes("shots"));
 });
 

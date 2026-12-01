@@ -3863,9 +3863,9 @@ d84e0792829566a9ecdf946090cb370d0149cb64	2016-04-30T14:57:53Z	- render partial s
 8011958ebeed95b5d0407ed9af2c58f7f58e2bff	2016-04-30T15:09:57Z	Merge branch 'gz2x' of https://github.com/alexey-lysiuk/gzdoom	pending		/
 ca95371a2791ed0b6212c6e6460be36003ada6cc	2016-04-30T15:16:16Z	- fixed: gl_load.c did not handle the GL 2.x fallback for the lack of glGetStringi correctly, if that function was missing it just crashed.	pending		/
 51991ef22d3a510a2faf13687ae79ed1b1621535	2016-04-30T21:18:37Z	* - render partial sprites on the front side of a portal for actors behind it.	pending		/
-b320787102ab0ef6502517f595a6fdeccf851366	2016-04-30T22:15:27Z	Implement new CVAR gl_billboard_faces_camera, which orients sprites toward camera, rather than along view direction.	pending		/
+b320787102ab0ef6502517f595a6fdeccf851366	2016-04-30T22:15:27Z	Implement new CVAR gl_billboard_faces_camera, which orients sprites toward camera, rather than along view direction.	adapted	ComputeSpriteCorners and GLSprite::Draw turn the quad to the camera, the tic stream's kDynamicVS to uCameraPos; r_billboard_faces_camera, gl_ name aliased	603930912
 5a3300530334766a98f5c70cff1e5fa8c46df44c	2016-04-30T22:15:27Z	Reorder two billboard rotations, so they work together correctly. Fixes #126	pending		/
-ed6cf6cf1e8ab11d2d0ed2ba133fc614c0e492ac	2016-04-30T22:15:28Z	Add menu option for new "sprites face camera" mode.	pending		/
+ed6cf6cf1e8ab11d2d0ed2ba133fc614c0e492ac	2016-04-30T22:15:28Z	Add menu option for new "sprites face camera" mode.	adapted	no-file-overlap: menudef.z GLPrefOptions has Sprites face camera on r_billboard_faces_camera	603930912
 c4590a2615a1ec96c7981b7f7629b56fd49ff34d	2016-04-30T22:15:28Z	Fix locale string for "sprite billboard faces camera" menu option.	pending		/
 6d95c9d54468d69584a516e965f278571ab4ea35	2016-04-30T22:15:29Z	Fix floating point update for camera facing billboard mode.	pending		/
 265783e1f602824e36ba184965136e4b6cfdaec9	2016-05-01T02:28:41Z	Use doubles for intermediates in the nodebuilder's FindMapBounds()	pending		/
@@ -4748,7 +4748,7 @@ e47e6d1d6efbbe3850119cbc380d708ff1afe2b6	2016-09-18T00:06:22Z	Merge http://githu
 8dd12c821685b7c49520a17655f2face427f6276	2016-09-18T14:01:21Z	Merge remote-tracking branch 'gzdoom_upstream/master' into lightmath	pending		/
 38be2333d00cc19c8137d1761ba4d71709246267	2016-09-18T14:22:44Z	Merge branch 'exposure_pass' into lightmath	pending		/
 a5628518c16b27b36fd8def20d4dfc39477bba19	2016-09-18T14:41:34Z	- cut down on data size by not saving trivial defaults.	pending		/
-ceaa040750dc481c67e679e6469aa4c69464b4db	2016-09-18T15:45:02Z	- added a workaround to avoid sprite splitting when it may cause glitches for sprites that get rotated in the draw pass.	pending		/
+ceaa040750dc481c67e679e6469aa4c69464b4db	2016-09-18T15:45:02Z	- added a workaround to avoid sprite splitting when it may cause glitches for sprites that get rotated in the draw pass.	adapted	legacy GL's SortSpriteIntoWall keeps XY, face-camera, rolled, wall and floor sprites whole; a face-camera sprite is solid (spritestyle_compute), wall and floor sprites' blending left as it was	603930912
 210dd6d26a3e3041092d5aba14b1d140a8f377b6	2016-09-18T17:31:09Z	Make bloom/exposure less aggressive	pending		/
 b1871b272bfbe62f4ed40693e43a473af15a0d7b	2016-09-18T17:31:36Z	Merge branch 'exposure_pass' into lightmath	pending		/
 718614a8209b5e7a6aa7fc7385b60a4dde6cfcb5	2016-09-18T23:07:51Z	- cleanup	pending		/
@@ -17079,10 +17079,10 @@ a3e0ef4c51c453bdbbb7d894d257c6223a481c04	2023-11-22T22:01:24Z	Renamed zsprite.zs
 74ace89d6eb74cb2ce3fa66dee0b44d74ac5fc54	2023-11-26T02:06:39Z	properly serialize int-backed keys for maps	pending		/
 aed85a25a2e5d0757edada72b39a97a7cc32cdd0	2023-11-26T02:06:39Z	serialize cvars	pending		/
 43c70cdf9dee5adf59be6b2bf0e59b57abc50206	2023-12-06T22:44:51Z	JIT-Compile all functions during startup	pending		/
-3caa6247be40bcb678e727561f9fa90ec07e1f7b	2023-12-08T15:12:58Z	- add flag +BILLBOARDFACECAMERA - renders actor billboard to always face the camera	pending		/
+3caa6247be40bcb678e727561f9fa90ec07e1f7b	2023-12-08T15:12:58Z	- add flag +BILLBOARDFACECAMERA - renders actor billboard to always face the camera	ported	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; RF2 bit 0x4 as UZDoom's	603930912
 97336cf7c2d490e738620ee4e6d8eaf45b2031d0	2023-12-08T21:22:22Z	- add missing nullptr check	pending		/
-b4d5c7d669d697ffcbba8ccb4b51ceb1ac51c11e	2023-12-09T10:57:51Z	- add actor flag +BILLBOARDNOFACECAMERA which forces sprite aimed at camera heading instead of camera position when gl_billboard_faces_camera is true ``` class ZombieManNoFaceCamera : Zombieman replaces Zombieman {  default  {  +BILLBOARDNOFACECAMERA;  } } ```	pending		/
-102c467de59aefe2c0eca46153400a572386ca6c	2023-12-09T23:18:28Z	- add option to override renderflags +BILLBOARD[NO]FACECAMERA	pending		/
+b4d5c7d669d697ffcbba8ccb4b51ceb1ac51c11e	2023-12-09T10:57:51Z	- add actor flag +BILLBOARDNOFACECAMERA which forces sprite aimed at camera heading instead of camera position when gl_billboard_faces_camera is true ``` class ZombieManNoFaceCamera : Zombieman replaces Zombieman {  default  {  +BILLBOARDNOFACECAMERA;  } } ```	ported	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; RF2 bit 0x8 as UZDoom's	603930912
+102c467de59aefe2c0eca46153400a572386ca6c	2023-12-09T23:18:28Z	- add option to override renderflags +BILLBOARD[NO]FACECAMERA	ported	no-file-overlap: hw_ cvars are r_force_cambbpref here, hw_force_cambbpref aliased; menudef.z option	603930912
 429d402dc493a8d83e06e785f51b73c303eb598d	2023-12-10T06:18:28Z	Fixed console rendering crash on wide consoles	pending		/
 52c878c0d7ea3fa649663c324f429fbc27a2edb5	2023-12-10T06:19:21Z	Fix vanilla weapon functions passing ammo count to DepleteAmmo	pending		/
 41573df58f7a73655c23505e1b976f76c141e6ee	2023-12-10T08:07:48Z	added STL compatible access functions to TArray.	pending		/
@@ -18624,7 +18624,7 @@ ac69566a560bb2799b8547a59a3b597efe7d77bf	2025-11-25T22:07:47Z	Fix tags	pending		
 20e0a06e22b578d83abb90aad1db56a627334ffb	2025-11-26T22:01:39Z	Improvements to SNDINFO parser: Better $include and some code cleanups	pending		/
 b01b9ed6cd13b20f4af737b7ca483e0a3e008d5a	2025-11-28T01:54:48Z	Gaurd against array oob	pending		/
 aea06bbe6aac25a05d1b316d6c8eab9c5d9936e5	2025-11-28T21:55:18Z	Resolve ZScript Floor(x) call ambiguity by determining if 'x' resolves to an object	pending		/
-2b56800de6cf6a835aacdf73717d1e0c1cf4496b	2025-11-28T22:11:27Z	Fixed some cases where `Billboard Facing Camera` override flags didn't work.	pending		/
+2b56800de6cf6a835aacdf73717d1e0c1cf4496b	2025-11-28T22:11:27Z	Fixed some cases where `Billboard Facing Camera` override flags didn't work.	ported	no-file-overlap: ComputeSpriteFacesCamera is the fixed choice; particles have no SPF_ flags here, so an untextured particle takes the setting as UZDoom's	603930912
 8a534dd072751723ce322c5202af48583d4980d3	2025-11-28T22:45:38Z	Added missing scale and alpha interpolations	pending		/
 b4eeea220389f8ae026e6b9537f165f2a0b7c99f	2025-11-29T00:03:51Z	Fix r_extralight double-applied to walls in HW	pending		/
 55a313bc8247f919dd423b1982fee9b1e55c115e	2025-11-29T18:56:01Z	Update haptics compat	pending		/

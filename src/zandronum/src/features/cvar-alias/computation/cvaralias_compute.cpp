@@ -14,6 +14,7 @@ const Alias kAliases[] = {
 	{ "fua_vid_fps", "vid_fps" },
 	// [rc4l] The settings both renderers read, renamed from GL's gl_ to r_, which old configs, binds, menus and mods still name.
 	{ "gl_attachedlights", "r_attachedlights" },
+	{ "gl_billboard_faces_camera", "r_billboard_faces_camera" },
 	{ "gl_billboard_mode", "r_billboard_mode" },
 	{ "gl_billboard_particles", "r_billboard_particles" },
 	{ "gl_brightfog", "r_brightfog" },
@@ -56,6 +57,8 @@ const Alias kAliases[] = {
 	{ "gl_use_models", "r_use_models" },
 	{ "gl_usecolorblending", "r_usecolorblending" },
 	{ "gl_weaponlight", "r_weaponlight" },
+	// [Doruk-Aksoy] UZDoom's hw_ name for a setting both renderers read.
+	{ "hw_force_cambbpref", "r_force_cambbpref" },
 };
 
 char Lower(char c) { return (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c; }

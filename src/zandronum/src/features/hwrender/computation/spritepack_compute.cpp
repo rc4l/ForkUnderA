@@ -52,22 +52,42 @@ bool TwoValues(const float v[4], float &a, float &b)
 
 } // namespace
 
-void ComputeSpriteMotionCorners(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float pitchDeg, float stretch, SpriteCorner out[4])
+SpriteFrameView ComputeSpriteFrameView(float frac, float perpX, float perpY, float pitchDeg, float stretch, float camX, float camY)
 {
 	const float ang = -pitchDeg * 3.14159265358979323846f / 180.f;
-	ComputeSpriteMotionCornersCS(in, m, frac, perpX, perpY, std::cos(ang), std::sin(ang), stretch, out);
+	return SpriteFrameView{ frac, perpX, perpY, std::cos(ang), std::sin(ang), stretch, camX, camY };
 }
 
-void ComputeSpriteMotionCornersCS(const SpriteCorner in[4], const SpriteMotion &m, float frac, float perpX, float perpY, float cs, float sn, float stretch, SpriteCorner out[4])
+void ComputeSpriteMotionCorners(const SpriteCorner in[4], const SpriteMotion &m, const SpriteFrameView &v, SpriteCorner out[4])
 {
-	const float back = 1.f - frac;
+	const float back = 1.f - v.frac;
 	const float sx = m.dx * back, sh = m.dh * back, sy = m.dy * back;
-	// [Doruk-Aksoy] One point turned about the tic centre and slid, as the shader does a corner and the middle.
+	const float midX = (in[0].x + in[1].x + in[2].x + in[3].x) * 0.25f, midY = (in[0].y + in[1].y + in[2].y + in[3].y) * 0.25f;
+	const float midZ = (in[0].z + in[1].z + in[2].z + in[3].z) * 0.25f;
+	// [Doruk-Aksoy] The width's direction: the view's perpendicular, or square to the bearing from the camera to the slid middle, (0, 1) where they meet as UZDoom's atan2(0, 0) gives.
+	float fx = v.perpX, fy = v.perpY;
+	const float tm = (midX - m.cx) * m.px + (midZ - m.cy) * m.py;
+	if (m.face)
+	{
+		const float rx = m.cx + v.perpX * tm - sx - v.camX, ry = m.cy + v.perpY * tm - sy - v.camY;
+		const float l = std::sqrt(rx * rx + ry * ry);
+		fx = l > 0.f ? -ry / l : 0.f;
+		fy = l > 0.f ? rx / l : 1.f;
+	}
+	// [Doruk-Aksoy] One point turned about the tic centre, a face-camera width about the middle instead, and slid, as the shader does a corner and the middle.
 	auto turn = [&](float x, float y, float z, SpriteCorner &o) {
 		const float t = (x - m.cx) * m.px + (z - m.cy) * m.py;
-		o.x = m.cx + perpX * t - sx;
+		if (m.face)
+		{
+			o.x = m.cx + v.perpX * tm + fx * (t - tm) - sx;
+			o.z = m.cy + v.perpY * tm + fy * (t - tm) - sy;
+		}
+		else
+		{
+			o.x = m.cx + v.perpX * t - sx;
+			o.z = m.cy + v.perpY * t - sy;
+		}
 		o.y = y - sh;
-		o.z = m.cy + perpY * t - sy;
 	};
 	for (int k = 0; k < 4; k++)
 	{
@@ -77,9 +97,8 @@ void ComputeSpriteMotionCornersCS(const SpriteCorner in[4], const SpriteMotion &
 	}
 	if (!m.xy) return;
 	SpriteCorner mid = {};
-	turn((in[0].x + in[1].x + in[2].x + in[3].x) * 0.25f, (in[0].y + in[1].y + in[2].y + in[3].y) * 0.25f,
-		(in[0].z + in[1].z + in[2].z + in[3].z) * 0.25f, mid);
-	const float ax = perpX, az = perpY;
+	turn(midX, midY, midZ, mid);
+	const float ax = fx, az = fy, cs = v.cs, sn = v.sn, stretch = v.stretch;
 	for (int k = 0; k < 4; k++)
 	{
 		// [Doruk-Aksoy] Height stretched before the turn and unstretched after, UZDoom's Scale pair about it.
@@ -131,7 +150,7 @@ bool ComputeSpritePack(const ScenePieceData &pd, const SpriteCorner corners[4], 
 	out[24] = Bits(pd.actorR);
 	out[25] = Bits(pd.actorG);
 	out[26] = Bits(pd.actorB);
-	out[27] = motion == nullptr ? 0u : motion->xy ? 3u : 1u;
+	out[27] = motion == nullptr ? 0u : 1u | (motion->xy ? 2u : 0u) | (motion->face ? 4u : 0u);
 	const float m[7] = { motion ? motion->cx : 0.f, motion ? motion->cy : 0.f, motion ? motion->px : 0.f, motion ? motion->py : 0.f,
 		motion ? motion->dx : 0.f, motion ? motion->dh : 0.f, motion ? motion->dy : 0.f };
 	for (int i = 0; i < 7; i++) out[28 + i] = Bits(m[i]);

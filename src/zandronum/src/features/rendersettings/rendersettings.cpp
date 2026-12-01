@@ -74,6 +74,9 @@ CVAR(Float, r_sclipfactor, 1.8, CVAR_ARCHIVE)
 CVAR(Int, r_particles_style, 2, CVAR_ARCHIVE | CVAR_GLOBALCONFIG) // 0 = square, 1 = round, 2 = smooth
 CVAR(Int, r_billboard_mode, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Bool, r_billboard_particles, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+// [Doruk-Aksoy] uzdoom@b3207871 sprites turned to the camera's position, and uzdoom@102c467d's choice to ignore actors' +BILLBOARD[NO]FACECAMERA.
+CVAR(Bool, r_billboard_faces_camera, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
+CVAR(Bool, r_force_cambbpref, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CVAR(Int, r_enhanced_nv_stealth, 3, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 CUSTOM_CVAR(Int, r_fuzztype, 0, CVAR_ARCHIVE)
 {

@@ -129,10 +129,17 @@ bool ComputeSpriteSquarePixels(bool roll, bool squarePixels, bool stretchPixels,
 	return true;
 }
 
-void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, const float *rollOrigin, float pixelStretch, float out[4][3])
+bool ComputeSpriteFacesCamera(bool facesCamera, bool forcePreference, bool flagFace, bool flagNoFace)
 {
-	if (!xyBillboard && !roll)
+	if (forcePreference) return facesCamera;
+	if (flagNoFace) return false;
+	return flagFace || facesCamera;
+}
+
+void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
+	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3])
+{
+	if (!xyBillboard && !roll && faceFrom == nullptr)
 	{
 		Corner(out[0], e.x1, e.z1, e.y1);
 		Corner(out[1], e.x2, e.z1, e.y2);
@@ -150,18 +157,27 @@ void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, flo
 	mat.Translate(xc, zc, yc);
 	// [Doruk-Aksoy] UZDoom's 1.0/pixelstretch, a double handed to Scale as a float.
 	const float unstretch = (float)(1.0 / pixelStretch);
-	if (xyBillboard) mat.Scale(1.f, unstretch, 1.f);
+	// [Doruk-Aksoy] A face-camera quad takes UZDoom's XY branch, the stretch undone outside the origin's offset.
+	const bool xyOrder = xyBillboard || faceFrom != nullptr;
+	if (xyOrder) mat.Scale(1.f, unstretch, 1.f);
+	if (faceFrom != nullptr)
+	{
+		// [Doruk-Aksoy] UZDoom's turn from the view's heading to the camera's bearing, about the vertical through the middle.
+		const float xrel = xc - faceFrom[0], yrel = yc - faceFrom[1];
+		const float absAngleDeg = (float)(atan2f(-yrel, xrel) * (180 / 3.14159265358979323846));
+		mat.Rotate(0, 1, 0, (float)(270. - viewYaw) + absAngleDeg);
+	}
 	// [Doruk-Aksoy] UZDoom's useOffsets: over to the origin, as its xx, zz, yy, and back after the turns.
 	const bool aboutOrigin = roll && rollOrigin != nullptr;
 	const float xx = aboutOrigin ? -xc + rollOrigin[0] : 0.f, yy = aboutOrigin ? -yc + rollOrigin[1] : 0.f, zz = aboutOrigin ? -zc + rollOrigin[2] : 0.f;
 	if (aboutOrigin) mat.Translate(xx, zz, yy);
-	if (!xyBillboard) mat.Scale(1.f, unstretch, 1.f);
+	if (!xyOrder) mat.Scale(1.f, unstretch, 1.f);
 	// [rc4l] The float sin and cos, which is what GLSprite::Draw's call on a float resolves to; the double ones differ in the last bit.
 	if (xyBillboard) mat.Rotate(-sinf(angleRad), 0, cosf(angleRad), -viewPitch);
 	if (roll) mat.Rotate(cosf(angleRad), 0, sinf(angleRad), rollDegrees);
-	if (!xyBillboard) mat.Scale(1.f, pixelStretch, 1.f);
+	if (!xyOrder) mat.Scale(1.f, pixelStretch, 1.f);
 	if (aboutOrigin) mat.Translate(-xx, -zz, -yy);
-	if (xyBillboard) mat.Scale(1.f, pixelStretch, 1.f);
+	if (xyOrder) mat.Scale(1.f, pixelStretch, 1.f);
 	mat.Translate(-xc, -zc, -yc);
 	mat.Apply(e.x1, e.z1, e.y1, out[0]);
 	mat.Apply(e.x2, e.z1, e.y2, out[1]);
