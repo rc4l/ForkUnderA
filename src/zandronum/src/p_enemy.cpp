@@ -67,6 +67,7 @@
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/chase-trim/chasetrim.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -3851,8 +3852,22 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 			}
 			checked = true;
 
-			P_ExecuteSpecial(sa->Action, NULL, self, false, 
-				sa->Args[0], sa->Args[1], sa->Args[2], sa->Args[3], sa->Args[4]);
+			if (sa->Action & 0x40000000)
+			{
+				// [rc4l] uzdoom@c8cd11422: a UMAPINFO boss action is a Doom-format special, translated now that the level's translator is loaded.
+				maplinedef_t ml = {};
+				ml.special = short(sa->Action & 0x3fffffff);
+				ml.tag = short(sa->Args[0]);
+				line_t line;
+				P_TranslateLineDef(&line, &ml);
+				P_ExecuteSpecial(line.special, NULL, self, false,
+					line.args[0], line.args[1], line.args[2], line.args[3], line.args[4]);
+			}
+			else
+			{
+				P_ExecuteSpecial(sa->Action, NULL, self, false,
+					sa->Args[0], sa->Args[1], sa->Args[2], sa->Args[3], sa->Args[4]);
+			}
 		}
 	}
 

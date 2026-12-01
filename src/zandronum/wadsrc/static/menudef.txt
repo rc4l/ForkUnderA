@@ -1851,6 +1851,9 @@ OptionValue CompatModes
 	3, "Boom"
 	6, "Boom (strict)"
 	5, "MBF"
+	7, "MBF (strict)"
+	8, "MBF21"
+	9, "MBF21 (strict)"
 	4, "ZDoom 2.0.63"
 }
 

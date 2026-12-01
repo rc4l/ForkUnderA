@@ -1952,6 +1952,7 @@ add_executable( zdoom WIN32
 	features/dev-mode/devmode.cpp
 	features/latency/latency.cpp
 	features/dtoa-lock/dtoalock.cpp
+	features/umapinfo/umapinfo.cpp
 	zzautozend.cpp
 )
 
