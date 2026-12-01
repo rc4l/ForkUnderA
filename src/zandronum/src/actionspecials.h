@@ -251,5 +251,13 @@ DEFINE_SPECIAL(Ceiling_ToFloorInstant, 267, 1, 3, 4)
 DEFINE_SPECIAL(Ceiling_RaiseByTexture, 268, 2, 3, 3)
 DEFINE_SPECIAL(Ceiling_LowerByTexture, 269, 2, 4, 4)
 DEFINE_SPECIAL(Stairs_BuildDownDoom, 270, 5, 5, 5)
+DEFINE_SPECIAL(Stairs_BuildUpDoomSync, 271, 4, 4, 4)
+DEFINE_SPECIAL(Stairs_BuildDownDoomSync, 272, 4, 4, 4)
+DEFINE_SPECIAL(Stairs_BuildUpDoomCrush, 273, 5, 5, 5)
+DEFINE_SPECIAL(Floor_Stop, 275, 1, 1, 1)
+DEFINE_SPECIAL(Ceiling_Stop, 276, 1, 1, 1)
+DEFINE_SPECIAL(Floor_MoveToValueAndCrush, 279, 4, 5, 5)
+DEFINE_SPECIAL(Ceiling_MoveToValueAndCrush, 280, 4, 5, 5)
+DEFINE_SPECIAL(Generic_CrusherDist, 284, 5, 5, 5)
 
 #undef DEFINE_SPECIAL

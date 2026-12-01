@@ -3910,7 +3910,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 
 		if (type == NAME_Arachnotron || (self->flags8 & MF8_MAP07BOSS2))
 		{
-			EV_DoFloor (DFloor::floorRaiseByTexture, NULL, 667, FRACUNIT, 0, 0, 0, false);
+			EV_DoFloor (DFloor::floorRaiseByTexture, NULL, 667, FRACUNIT, 0, -1, 0, false);
 			return;
 		}
 	}
