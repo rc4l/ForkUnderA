@@ -67,6 +67,7 @@
 #include "d_event.h"
 #include "computation/intermissiontheme_compute.h"	// [rc4l] ComputePlaysIntermissionTheme
 #include "computation/intermissionstopwatch_compute.h"	// [rc4l] ComputeClientStopWatch
+#include "computation/intermissionscreen_compute.h"	// [Doruk-Aksoy] ComputeIntermissionScreen
 
 // States for the intermission
 typedef enum
@@ -215,6 +216,8 @@ static bool bTakeIntermissionScreenshot = false; // [CK] If we want to get a scr
 static int				acceleratestage;	// used to accelerate or skip a stage
 static int				me;					// wbs->pnum
 static stateenum_t		state;				// specifies current state
+// [Doruk-Aksoy] The screen WI_Drawer drew last, which it keeps drawing while the intermission leaves.
+static stateenum_t		lastDrawnState = LeavingIntermission;
 static wbstartstruct_t *wbs;				// contains information passed into intermission
 static wbplayerstruct_t*plrs;				// wbs->plyr[]
 static int				cnt;				// used for general timing
@@ -2751,7 +2754,9 @@ void WI_unloadData ()
 
 void WI_Drawer (void)
 {
-	switch (state)
+	// [Doruk-Aksoy] The tic between WI_End and the next map's load still draws the last screen, as a frame drawn there was black and the next map's wipe melted in from it.
+	lastDrawnState = static_cast<stateenum_t>( zx::ComputeIntermissionScreen( state, lastDrawnState, LeavingIntermission ));
+	switch (lastDrawnState)
 	{
 	case StatCount:
 		// [BC] In campaign mode, draw campaign stats.
@@ -2795,6 +2800,7 @@ void WI_initVariables (wbstartstruct_t *wbstartstruct)
 	wbs = wbstartstruct;
 	acceleratestage = 0;
 	cnt = bcnt = 0;
+	lastDrawnState = LeavingIntermission;	// [Doruk-Aksoy] a new intermission draws none of the last one's screens
 	me = wbs->pnum;
 	plrs = wbs->plyr;
 
