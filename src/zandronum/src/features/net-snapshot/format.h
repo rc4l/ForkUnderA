@@ -349,14 +349,22 @@ enum
 		| SNAPGRP_APPEAR | SNAPGRP_RENDER,
 	SNAPGRP_GROUPMASK = SNAPGRP_ALL,
 
-	// A classId follows: enter is declared rather than inferred from presence,
-	// so a disagreement about presence is reported where it happens.
-	SNAPGRP_ENTER = 1 << 5,
+	// [Kaori-Chani] From v36 a second mask byte follows, its bits the record mask's 8 to 15; before
+	// v36 this bit was SNAPGRP_ENTER itself (ReadRecordMask).
+	SNAPGRP_EXT = 1 << 5,
 
 	// An event rather than state, tested FIRST, since the type's bits overlap
 	// the group flags.
 	SNAPGRP_EVENT = 1 << 6,
 	SNAPEV_TYPEMASK = 0x1F,		// low 5 bits carry the type when EVENT is set
+
+	// A classId follows: enter is declared rather than inferred from presence,
+	// so a disagreement about presence is reported where it happens.
+	SNAPGRP_ENTER = 1 << 8,
+
+	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
+	// unknown.
+	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER,
 
 };
 
@@ -539,7 +547,7 @@ namespace zx { namespace netsnapshot {
 
 // Bytes before APPEAR, which a reader needs before it can see APPEAR: a
 // function of the mask and the map's frame, whatever APPEAR costs.
-inline unsigned int GroupBytesBeforeAppear(const SnapFrame& f, BYTE mask)
+inline unsigned int GroupBytesBeforeAppear(const SnapFrame& f, WORD mask)
 {
 	unsigned int n = 0;
 	mask &= SNAPGRP_GROUPMASK;
@@ -553,7 +561,7 @@ inline unsigned int GroupBytesBeforeAppear(const SnapFrame& f, BYTE mask)
 }
 
 // The widest a mask can be in frame `f`, the only length that sizes a buffer.
-inline unsigned int GroupBytes(const SnapFrame& f, BYTE mask)
+inline unsigned int GroupBytes(const SnapFrame& f, WORD mask)
 {
 	unsigned int n = GroupBytesBeforeAppear(f, mask);
 	mask &= SNAPGRP_GROUPMASK;
@@ -774,9 +782,9 @@ inline int CrouchFromWire(WORD q, int fracUnit)
 
 // The one definition of what changed, against the previous capture or
 // `believed`, covering exactly the fields StateChecksum hashes.
-inline BYTE DiffMask(const SnapEntityState& a, const SnapEntityState& b)
+inline WORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 {
-	BYTE mask = 0;
+	WORD mask = 0;
 	if (a.qx != b.qx || a.qy != b.qy)							mask |= SNAPGRP_POS;
 	// Z apart: it is unchanged on most position records.
 	if (a.qz != b.qz)											mask |= SNAPGRP_POSZ;
@@ -800,11 +808,11 @@ inline BYTE DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 // One implementation of the record layout for every producer and consumer:
 // the server's capture pass, the client's decoder and the offline drivers.
 
-// The worst narrow-frame record: id 3, mask 1, classId 2, target 2, and the
-// groups 26 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4).
-#define SNAP_MAX_RECORD_BYTES_NARROW	34
+// The worst narrow-frame record: id 3, mask 2 (an enter's second byte), classId 2,
+// target 2, and the groups 26 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4).
+#define SNAP_MAX_RECORD_BYTES_NARROW	35
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 1 + 2 + 2 + 26)) ? 1 : -1];
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 26)) ? 1 : -1];
 
 // What sizes a record buffer: the narrow worst case with every axis wide, so
 // it bounds every record in every frame.
@@ -1049,7 +1057,7 @@ inline unsigned int AppearBytes(const SnapEntityState& e)
 }
 
 // What the writer will emit for this state, which is what a census adds up.
-inline unsigned int GroupBytesFor(const SnapFrame& f, BYTE mask,
+inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
 	const SnapEntityState& e)
 {
 	unsigned int n = GroupBytesBeforeAppear(f, mask);
@@ -1062,7 +1070,7 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, BYTE mask,
 
 // What a reader must consume, from the bytes in hand, or false for a record
 // truncated within `avail`.
-inline bool GroupBytesRead(const SnapFrame& f, BYTE mask, const BYTE* p,
+inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 	unsigned int avail, unsigned int& n)
 {
 	const unsigned int pre = GroupBytesBeforeAppear(f, mask);
@@ -1086,7 +1094,7 @@ inline bool GroupBytesRead(const SnapFrame& f, BYTE mask, const BYTE* p,
 // returning the bytes written; `pHeld`, the state the receiver will hold, feeds
 // only the checksum (NULL: `e` itself).
 inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
-	const SnapEntityState& e, BYTE mask, const SnapEntityState* pHeld = NULL)
+	const SnapEntityState& e, WORD mask, const SnapEntityState* pHeld = NULL)
 {
 	unsigned int n = 0;
 	if (mask & SNAPGRP_POS)
@@ -1139,7 +1147,7 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 // Reads the groups in mask onto st, the caller having checked the bounds with
 // GroupBytesRead, never GroupBytes.
 inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
-	BYTE mask)
+	WORD mask)
 {
 	if (mask & SNAPGRP_POS)
 	{
@@ -1187,7 +1195,7 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 // Overlays the groups in `mask` from src onto dst through the codec rather than
 // a fourth field list, leaving dst's pitch as the client will hold it.
 inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
-	const SnapEntityState& src, BYTE mask)
+	const SnapEntityState& src, WORD mask)
 {
 	BYTE buf[SNAP_MAX_RECORD_BYTES];
 	const unsigned int n = WriteGroups(buf, f, src, mask);
@@ -1511,18 +1519,63 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 
 // The mask byte; the census counts the variable-width id separately.
 #define SNAP_REC_MASK_BYTES	1
+// [Kaori-Chani] The stream version whose record mask may take the second byte SNAPGRP_EXT
+// announces.
+#define ZSNAP_VERSION_MASKEXT	36
+// [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
+#define SNAPMASK_TRUNCATED	(-1)
+#define SNAPMASK_UNKNOWN	(-2)
 
 namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] A record's mask bytes, the second only for a bit past the first, as WriteRecordMask
+// writes them.
+inline unsigned int RecordMaskBytes(WORD mask)
+{
+	return ((mask & 0xFF00) != 0) ? 2u : 1u;
+}
+
+// [Kaori-Chani] Writes a record's mask, with SNAPGRP_EXT and the second byte only when a bit past
+// the first is set, so a record that sets none is byte for byte a v35 one.
+inline unsigned int WriteRecordMask(BYTE* p, WORD mask)
+{
+	const bool ext = (mask & 0xFF00) != 0;
+	p[0] = (BYTE)((mask & 0xFF) | (ext ? SNAPGRP_EXT : 0));
+	if (ext == false)
+		return 1;
+	p[1] = (BYTE)(mask >> 8);
+	return 2;
+}
+
+// [Kaori-Chani] A state record's mask from its first byte, returning the bytes it took past that
+// byte or a SNAPMASK_ value: from v36 SNAPGRP_EXT announces a second byte at `p`, before v36 ENTER.
+inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigned int version,
+	WORD& mask)
+{
+	mask = (WORD)(first & SNAPGRP_GROUPMASK);
+	if ((first & SNAPGRP_EXT) == 0)
+		return 0;
+	if (version < ZSNAP_VERSION_MASKEXT)
+	{
+		mask |= SNAPGRP_ENTER;
+		return 0;
+	}
+	if (avail < 1)
+		return SNAPMASK_TRUNCATED;
+	if ((p[0] & ~(SNAPGRP_EXTKNOWN >> 8)) != 0)
+		return SNAPMASK_UNKNOWN;
+	mask |= (WORD)(p[0] << 8);
+	return 1;
+}
 
 // Writes a record body, mask, classId on an enter, then the groups: SNAPGRP_ALL
 // with the classId enters, mask 0 is a leave, and a nonzero `targetId` on an
 // enter follows the class.
-inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, BYTE mask,
+inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 	WORD classId, const SnapEntityState& e, const SnapEntityState* pHeld = NULL,
 	WORD targetId = 0)
 {
-	unsigned int n = 0;
-	p[n++] = mask;
+	unsigned int n = WriteRecordMask(p, mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;					// leave tombstone
 	if (mask & SNAPGRP_ENTER)
@@ -1541,7 +1594,7 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, BYTE mask,
 // A whole record, id included, for the producers that write a payload in one
 // pass, unlike the per-client emitter, which writes ids at layout.
 inline unsigned int WriteRecord(BYTE* p, const SnapFrame& f, WORD id,
-	SnapIdCursor& c, BYTE mask, WORD classId, const SnapEntityState& e,
+	SnapIdCursor& c, WORD mask, WORD classId, const SnapEntityState& e,
 	const SnapEntityState* pHeld = NULL, WORD targetId = 0)
 {
 	unsigned int n = WriteRecordId(p, id, c);
@@ -2259,7 +2312,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		35
+#define ZSNAP_VERSION		36
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

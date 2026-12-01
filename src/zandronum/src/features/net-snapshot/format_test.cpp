@@ -13,6 +13,7 @@
 //-----------------------------------------------------------------------------
 
 #include "format.h"
+#include "record.h"		// CsnapStreamVersion
 #include <gtest/gtest.h>
 
 #include <string.h>
@@ -854,7 +855,8 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 {
 	for (unsigned int fi = 0; fi < 2; ++fi)
 	{
-		const unsigned int worst = SNAP_IDGAP_MAXBYTES + 1 + 2 + 2
+		const unsigned int worst = SNAP_IDGAP_MAXBYTES
+			+ RecordMaskBytes((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
 			+ GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
@@ -872,14 +874,58 @@ TEST(SnapshotFormat, AnEnterCarriesItsTargetInTwoMoreBytes)
 	memset(&z, 0, sizeof(z));
 	BYTE eb[SNAP_MAX_RECORD_BYTES];
 	const unsigned int plain = WriteRecordBody(eb, FORMATTEST_NARROW,
-		(BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z);
+		(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z);
 	const unsigned int withT = WriteRecordBody(eb, FORMATTEST_NARROW,
-		(BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z, NULL, 77);
-	const WORD cls = Read16(eb + 1);
+		(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1234, z, NULL, 77);
+	const WORD cls = Read16(eb + 2);
 	EXPECT_EQ(plain + 2, withT);
 	EXPECT_NE(0, cls & SNAP_CLASS_TARGET);
 	EXPECT_EQ(1234, cls & SNAP_CLASS_MASK);
-	EXPECT_EQ(77, Read16(eb + 3));
+	EXPECT_EQ(77, Read16(eb + 4));
+}
+
+// [Kaori-Chani] The mask's second byte: an enter takes it and nothing else does, it reads back from
+// v36, a v35 stream's bit 5 is ENTER, and a short or unknown second byte is refused.
+TEST(SnapshotFormat, OnlyAnEnterTakesTheSecondMaskByte)
+{
+	BYTE b[2] = { 0xAB, 0xAB };
+	const WORD update = (WORD)(SNAPGRP_POS | SNAPGRP_APPEAR | SNAPGRP_RENDER);
+	EXPECT_EQ(1u, WriteRecordMask(b, update));
+	EXPECT_EQ(1u, RecordMaskBytes(update));
+	EXPECT_EQ((BYTE)update, b[0]) << "a record with no second byte is byte for byte a v35 one";
+	EXPECT_EQ(0xAB, b[1]) << "nothing is written past a one-byte mask";
+
+	const WORD enter = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
+	EXPECT_EQ(2u, WriteRecordMask(b, enter));
+	EXPECT_EQ(2u, RecordMaskBytes(enter));
+	EXPECT_EQ((BYTE)(SNAPGRP_ALL | SNAPGRP_EXT), b[0]);
+	EXPECT_EQ(1, b[1]);
+
+	WORD got = 0;
+	EXPECT_EQ(1, ReadRecordMask(b[0], b + 1, 1, ZSNAP_VERSION, got));
+	EXPECT_EQ(enter, got);
+	EXPECT_EQ(0, ReadRecordMask((BYTE)update, b + 1, 1, ZSNAP_VERSION, got));
+	EXPECT_EQ(update, got);
+
+	const BYTE old = (BYTE)(SNAPGRP_ALL | SNAPGRP_EXT);
+	EXPECT_EQ(0, ReadRecordMask(old, NULL, 0, ZSNAP_VERSION_MASKEXT - 1, got))
+		<< "a v35 enter has no second byte to read";
+	EXPECT_EQ(enter, got);
+
+	EXPECT_EQ(SNAPMASK_TRUNCATED, ReadRecordMask(b[0], b + 1, 0, ZSNAP_VERSION, got));
+	const BYTE unknown = 0x02;
+	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(b[0], &unknown, 1, ZSNAP_VERSION, got));
+}
+
+// [Kaori-Chani] A .csnap's payloads are read at the wire its version recorded them in, the current
+// one for a file of the current version.
+TEST(SnapshotFormat, ACsnapsPayloadsAreReadAtTheWireItsVersionRecorded)
+{
+	EXPECT_EQ((unsigned int)ZSNAP_VERSION, CsnapStreamVersion(CSNAP_VERSION));
+	EXPECT_EQ(36u, CsnapStreamVersion(20));
+	EXPECT_EQ(35u, CsnapStreamVersion(19));
+	EXPECT_EQ(35u, CsnapStreamVersion(15));
+	EXPECT_EQ(28u, CsnapStreamVersion(14));
 }
 
 // [Kaori-Chani] The event codec end to end: byte counts, what the writer touched against what it
@@ -1409,10 +1455,10 @@ TEST(SnapshotFormat, ARecordIsItsIdThenItsBody)
 	// [Kaori-Chani] The held state and the target id reach the body the same way.
 	IdCursorReset(cw);
 	IdCursorReset(cp);
-	const unsigned int nh = WriteRecord(whole, f, 7, cw, (BYTE)(mask | SNAPGRP_ENTER), 1234, e,
+	const unsigned int nh = WriteRecord(whole, f, 7, cw, (WORD)(mask | SNAPGRP_ENTER), 1234, e,
 		&held, 55);
 	unsigned int mh = WriteRecordId(parts, 7, cp);
-	mh += WriteRecordBody(parts + mh, f, (BYTE)(mask | SNAPGRP_ENTER), 1234, e, &held, 55);
+	mh += WriteRecordBody(parts + mh, f, (WORD)(mask | SNAPGRP_ENTER), 1234, e, &held, 55);
 	EXPECT_EQ(mh, nh);
 	EXPECT_EQ(0, memcmp(whole, parts, nh));
 }

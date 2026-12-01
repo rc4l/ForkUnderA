@@ -353,16 +353,28 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			continue;
 		}
 
-		const BYTE mask = (BYTE)(rawMask & SNAPGRP_GROUPMASK);
+		// [Kaori-Chani] The second mask byte from v36, printed as `ext` only where one was sent,
+		// so an older file's dump reads as it always has.
+		WORD fullMask = 0;
+		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, version, fullMask);
+		if (extBytes < 0)
+		{
+			fprintf(g_out, "\n");
+			return dump_Error((extBytes == SNAPMASK_TRUNCATED) ? "mask" : "maskbits", off);
+		}
+		off += (unsigned int)extBytes;
+		const BYTE mask = (BYTE)(fullMask & SNAPGRP_GROUPMASK);
 		if (mask == 0)
 		{
 			fprintf(g_out, " kind=leave mask=%u\n", (unsigned int)rawMask);
 			++g_totals.leaves;
 			continue;
 		}
-		const bool bEnter = (rawMask & SNAPGRP_ENTER) != 0;
+		const bool bEnter = (fullMask & SNAPGRP_ENTER) != 0;
 		fprintf(g_out, " kind=%s mask=%u", bEnter ? "enter" : "update",
 			(unsigned int)rawMask);
+		if (extBytes > 0)
+			fprintf(g_out, " ext=%u", (unsigned int)(fullMask >> 8));
 		if (bEnter)
 		{
 			if (off + 2 > size)
@@ -485,9 +497,8 @@ static bool dump_Csnap(const char* pszPath)
 	dump_Cvars(reader);
 
 	// The payload's wire version, as the replay and the fuzzer take it: the
-	// mover envelope gained its generation byte in v28.
-	const unsigned int version = (reader.version >= 15)
-		? (unsigned int)ZSNAP_VERSION : 28u;
+	// mover envelope gained its generation byte in v28, the mask its second in v36.
+	const unsigned int version = CsnapStreamVersion(reader.version);
 
 	ESnapReadResult res;
 	while ((res = CsnapReadRecord(reader)) == SNAPREAD_OK)

@@ -106,7 +106,8 @@ on the records carrying it, which for VELMISC is 5-6% of them; this is how `effe
 new record shape needed RARELY becomes a self-describing event type** (§9 item 2), which is how a
 second id space or a looping-sound record arrives. What would actually need a wider entity mask is a
 new per-entity state field, present on most records, that fits in no existing group - and that has not
-appeared in four phases.
+appeared in four phases. Health, at the port's phase 6, is the first: v36 made bit 5 announce a second
+mask byte, which only a record setting one of its bits pays for ([format.md](format.md)).
 
 **The id is a varint gap from the previous record in the same payload**, the first record of a
 payload carrying a raw 16 bits. Three properties are load-bearing. The gap is **mod 2^16**, so one
@@ -3011,7 +3012,8 @@ payload: sequence of entity records:
          mask 0 = leave tombstone
          groups: POS=1 (4 B: x,y; a byte more an axis on a wide one) | ANG=2 (3 B)
          | POSZ=4 (2 B; 3 wide) | APPEAR=8 (2 or 4 B)
-         | VELMISC=16 (9 B: vel, misc u16, effects) | ENTER=32 | EVENT=64 | RENDER=128 (4 B)
+         | VELMISC=16 (9 B: vel, misc u16, effects) | EXT=32 | EVENT=64 | RENDER=128 (4 B)
+         EXT (v36): a u8 second mask byte follows, ENTER its bit 0; before v36 bit 5 was ENTER
 ```
 
 Properties the decoder relies on: `storedSize == rawSize` means the payload is stored raw, smaller
@@ -3051,7 +3053,7 @@ carried. `SVC2_SNAPSHOT`'s header grew the game tic, the sequence, the map stamp
 the ack lag and the newest reliable sequence (§4), and has no version handshake, so server and
 client must be built together.
 
-`.csnap` is the client-side counterpart (§9.4), currently `CSNAP_VERSION` 18, and carries payloads
+`.csnap` is the client-side counterpart (§9.4), currently `CSNAP_VERSION` 20, and carries payloads
 with arrival times, a per-frame marker with the render clock and player pose (64-bit from v17), the
 sampler cvar block, and map records carrying the map's frame (from v17, wide from v18).
 

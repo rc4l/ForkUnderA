@@ -31,7 +31,7 @@ static const long long g_tierDistSq[SNAPCL_DIST_RINGS] =
 	8192LL * 8192LL,
 };
 
-unsigned int zx::netsnapshot::ComputeRefreshBand(BYTE mask)
+unsigned int zx::netsnapshot::ComputeRefreshBand(WORD mask)
 {
 	return ((mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0) ? SNAPCL_TIER_REFRESH : SNAPCL_TIER_ANIMREFRESH;
 }

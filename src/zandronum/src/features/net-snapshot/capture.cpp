@@ -2805,7 +2805,7 @@ SnapStats g_stats;
 }} // namespace zx::netsnapshot
 
 // Attributes a dirty record's mask to its groups (not an enter's: all).
-static void snap_TallyGroups(BYTE mask, const SnapEntityState& st)
+static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 {
 	static const BYTE bits[SNAP_GROUP_COUNT] =
 	{
@@ -3013,7 +3013,7 @@ static SnapIdCursor g_deltaIds;
 
 // Append one record to the delta buffer using the shared codec (format.h),
 // writing straight into the buffer with no intermediate copy.
-static void snap_AppendRecord(WORD id, BYTE mask, WORD classId, const SnapEntityState& st,
+static void snap_AppendRecord(WORD id, WORD mask, WORD classId, const SnapEntityState& st,
 	WORD targetId = 0)
 {
 	const unsigned int base = g_deltaBuf.Size();
@@ -3587,7 +3587,7 @@ static void snap_CaptureAndMeasure()
 		}
 		else
 		{
-			const BYTE mask = DiffMask(g_prevState[cur.id], cur);
+			const WORD mask = DiffMask(g_prevState[cur.id], cur);
 			if (mask != 0)
 			{
 				++awake;

@@ -31,9 +31,11 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
   missile bits, the 4-bit checksum (bits 8-11) and the crouch value (bits 12-15).
 - The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
-  `SNAPGRP_RENDER`, plus `SNAPGRP_ENTER` (a `classId` follows) and `SNAPGRP_EVENT` (the low five
-  bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every per-group
-  report.
+  `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
+  five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
+  per-group report. The second byte's bits are the record mask's 8 to 15, held in a 16-bit mask:
+  `SNAPGRP_ENTER` (a `classId` follows) is bit 8 and the only one so far (`SNAPGRP_EXTKNOWN`), so
+  an enter is the one record that pays the byte.
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -65,12 +67,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   each event's flags byte and body. Generic: class, x y z, an angle byte, velocity, then the state
   and extras by flag. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
   z, the originator.
-- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (34 narrow, as
+- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (35 narrow, as
   `SNAP_MAX_RECORD_BYTES_NARROW`; `RecordBytesMax` for a frame), `SNAP_MAX_EVENT_BYTES`,
   `SNAP_MAX_EMIT_BYTES`, `SNAPMV_BODY_MAX`, `ZSNAP_MAX_RAWSIZE`. A compile-time assertion holds
   `SNAP_EVBYTES_MAX` above every type's payload, so a new one cannot undersize an event buffer.
 - Versions: `ZSNAP_VERSION` and `ZSNAP_VERSION_MIN` (22, where APPEAR took two widths). What each
-  version below the current one changed, and how this reader handles it:
+  version since v22 changed, and how this reader handles it:
   - v23: event types 16-31 reserved as self-describing.
   - v24: `SNAPEV_MOVER`.
   - v25-27: mover classes CEILING, FLOOR (two body shapes) and DOOR.
@@ -89,6 +91,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     (`SNAPMV_INDEX_WIDE`), and the width that says which rides in the `.zsnap` header
     (`ZSNAP_HEADER_FRAME35`), in `SnapJoin` and in the `.csnap` map record; a map within the
     narrow width is v34's, byte for byte.
+  - v36: bit 5 is `SNAPGRP_EXT`, announcing a second mask byte, and `SNAPGRP_ENTER` is that byte's
+    bit 0, so an enter is a byte longer and every other record is v35's, byte for byte. A v35 or
+    older stream's bit 5 is read as `ENTER` with no second byte (`ZSNAP_VERSION_MASKEXT`).
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -137,6 +142,10 @@ Entity records:
 - `AppearIsNarrow`, `AppearBytes`: the 2- or 4-byte APPEAR form.
 - `WriteGroups`, `ReadGroups`, `MergeGroups`: write, read and overlay groups through the codec.
   `WriteGroups` takes the state the receiver will hold, for the checksum.
+- `RecordMaskBytes`, `WriteRecordMask`, `ReadRecordMask`: the mask's one or two bytes.
+  `ReadRecordMask` takes the first byte, the event bit already tested, and the stream's version,
+  and returns the bytes it took past it, or `SNAPMASK_TRUNCATED`, or `SNAPMASK_UNKNOWN` for a
+  second-byte bit this reader does not know, whose length it cannot know either.
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, groups), or a whole record with its id for one-pass producers.
 - `IdGapBytes`, `PutIdGap`, `ReadIdGap`, `IdCursorReset`, `RecordIdBytes`, `WriteRecordId`,
@@ -242,6 +251,10 @@ Cosmetic events:
   payload. Writers and readers advance the cursor themselves.
 - **Enter is declared, never inferred.** `SNAPGRP_ENTER` says a `classId` follows; mask 0 is a
   leave. Every reader masks `SNAP_CLASS_TARGET` off the `classId`.
+- **A second-byte bit is the one way to grow the mask.** The writer adds the byte only for a bit
+  past the first, so a record that sets none costs nothing; every reader takes the mask through
+  `ReadRecordMask` with the stream's version, and refuses a bit it does not know rather than
+  guess its length.
 - **A mover reader dispatches on class and flags**, never on the length byte, which is for skipping.
   Mover class values and the spare flag bits are append-only; 0x08 is retired and stays unused.
 - **Version by meaning.** A change that moves no byte but changes what a field means is a version

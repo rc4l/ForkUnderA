@@ -41,7 +41,8 @@ and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApp
 1. Notes the payload's frame and game tic (`ApplyingServerTic`), counts an older or repeated frame
    number, advances the newest frame and game tic only forward, and feeds the clock model.
 2. Restarts the id cursor (`IdCursorReset`): one payload is one datagram, decodable alone.
-3. For each record, reads the id and the mask byte, then:
+3. For each record, reads the id and the mask (its second byte from v36, through `ReadRecordMask`
+   at the stream's version; a short one or a bit it does not know abandons the payload), then:
    - **an event** (the event bit is tested first): its length comes from `EventRecordBytes`. A
      self-describing type this build does not know is skipped; an unknown fixed type or a truncated
      one abandons the rest of the payload. The rest go to the event applier below.
