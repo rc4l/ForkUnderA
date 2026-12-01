@@ -39,6 +39,9 @@ fua_SetActorUniform1i(int tid, str uniform, int x)            24011
   (`SendActorMaterialTo`). A dedicated server reads the `fua_Material` blocks alone
   (`ReadDeclarations`, `ComputePostProcessDeclarations`), so it refuses the names a client would;
   `fua_actormaterials_reread` does that on any build.
+- `fua_actormaterials` (dev mode) lists every actor with a tid and a material for netgame tests:
+  the thinkers, then what a higher feature holds outside the thinker statnums through
+  `SetExtraActorWalk`, which features/net-snapshot installs for its standing mirrors.
 
 ## Drawing
 

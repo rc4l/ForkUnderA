@@ -14,6 +14,8 @@
 #ifndef ZX_NETSNAPSHOT_GHOSTACTOR_H
 #define ZX_NETSNAPSHOT_GHOSTACTOR_H
 
+#include <functional>
+
 class AActor;	// declared here so an includer needs no particular header order
 
 // Each present ghost is drawn by a client-side actor of its class that never
@@ -74,6 +76,12 @@ AActor* MirrorForNetID(unsigned int id, bool bCount = true);
 // few commands that may use one, each resolution counted; a no-op for any other command.
 void ResolveThroughMirror(unsigned short netID, const PClass *subclass, AActor *&actor,
 	const char *commandName);
+// [Kaori-Chani] For a script command's Execute: true when its parse found nothing yet for a named
+// id, so the call waits and `run` is called with the actor once found (RunEarlyCalls).
+bool DeferUntilMirror(const std::function<void(AActor*)> &run);
+// [Kaori-Chani] The client tic's drain, before the thinkers: a waiting call runs on its actor once
+// found, else with none once its id left, traffic stopped, or 35 tics and 35 frames passed.
+void RunEarlyCalls();
 
 // The property sets this client is holding, and where they have gone.
 unsigned int PropsKept();
@@ -85,6 +93,14 @@ bool RespawnBehindMirror(AActor *pActor, bool bFog);
 
 // [Doruk-Aksoy] The client's own actor a snapshot mirror draws, which scripts read, or NULL when it holds none or pMirror is no mirror.
 AActor* ActorBehindMirror(const AActor *pMirror);
+// [Kaori-Chani] The net id scripts and tools see: a mirror's snapshot id, else the actor's NetID.
+unsigned int NetIDOf(const AActor *pActor);
+// [Kaori-Chani] Whether pActor is a mirror that stands in for its actor, no legacy actor holding
+// its id on this client (level 3), so scripts take the mirror for the actor.
+bool MirrorStandsIn(const AActor *pActor);
+// [Kaori-Chani] The actor a script's net id names, the legacy actor holding it, else a mirror that
+// stands in, each counted on the [snap] netid line.
+AActor* ActorForNetID(unsigned int netID);
 
 // A snapshot point sound for an entity with no mirror yet, moved onto the
 // mirror when it appears, if the S_Sound just made started it (bStarted).
@@ -130,6 +146,22 @@ int MirrorPlayerNum(const AActor* pActor);
 // [Doruk-Aksoy] How many mirrors this client holds, and the k-th with its snapshot id, for the bridge's world.actors; NULL past the count or for a slot already dropped.
 unsigned int MirrorCount();
 AActor* MirrorAt(unsigned int k, unsigned int& id);
+// [Kaori-Chani] The k-th mirror if it stands in for its actor, else NULL: with MirrorCount, the
+// walk a search adds after its thinker walk, which never reaches STAT_INFO.
+AActor* StandingMirrorAt(unsigned int k, unsigned int& id);
+// [Kaori-Chani] Whether a mirror's actor is dead on the server, by the wire's corpse bit, which
+// its class health can't say until mirror health is carried.
+bool MirrorIsDead(const AActor* pActor);
+// [Kaori-Chani] How many living mirrors that stand in for their actors `counts` keeps, for ACS
+// ThingCount's walk with tid 0.
+int CountStandingMirrors(const std::function<bool(AActor*)>& counts);
+// [Kaori-Chani] A client's own trace and its hit, counted for the [snap] shots line, and the id
+// its shot log records: a mirror's snapshot id, else the NetID, -1 for no actor.
+int ClientShotHit(const AActor* pShooter, const AActor* pHit);
+// [Kaori-Chani] A puff this client's player predicted on `pVictim`, kept for a server's to pair.
+void NotePredictedPuff(const AActor* pPuff, const AActor* pSource, const AActor* pVictim);
+// [Kaori-Chani] A puff, copy or new mirror from the server: a double of a predicted puff it pairs.
+void NoteServerPuff(const AActor* pPuff);
 
 // Destroys every mirror actor, in a live level only; a level going away
 // calls LevelUnloaded instead.

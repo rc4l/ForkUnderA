@@ -36,6 +36,14 @@ bool ComputeLeaveDestroysLegacy(bool isInventory);
 // [Doruk-Aksoy] Whether a mirror may turn solid and enter the blockmap: only where no hidden legacy copy holds its id (level 3), since that copy follows it, blocks the player already, and the blockmap searches would find the actor twice.
 bool ComputeMirrorMayCollide(bool legacyHidden);
 
+// [Kaori-Chani] Whether a mirror is in the blockmap: as its class is when it stands in for its
+// actor and the link rule is on, else only while it is solid in the collide band.
+bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool solid);
+
+// [Kaori-Chani] A mirror's flag word with the `life` bits its class has, or none of them once
+// `cleared`, as a server's death clears a corpse's.
+uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared);
+
 // [Doruk-Aksoy] Whether a mirror is made again: when the class its entity should have is known and is not the mirror's, as when a morphed player's new body takes the player's id.
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass);
 

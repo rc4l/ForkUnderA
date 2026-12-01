@@ -19,6 +19,7 @@
 #include "features/net-replication/effects.h"
 #include "features/net-replication/mapstate.h"
 #include "features/net-replication/playerstate.h"
+#include "features/net-snapshot/ghostactor.h"
 #include "features/trnslate/trnslate.h"
 
 namespace zx { namespace acsparity {
@@ -76,22 +77,39 @@ int Proximity(AActor* self, const PClass* cls, double distance, int count, int f
 	if (ref == nullptr || cls == nullptr)
 		return 0;
 	TThinkerIterator<AActor> it;
+	const auto keeps = [&](AActor* mo) {
+		if (mo == ref || (mo->flags & MF_UNMORPHED))
+			return false;
+		if ((flags & kCpxAncestor) ? !mo->IsKindOf(cls) : mo->GetClass() != cls)
+			return false;
+		// [Doruk-Aksoy] A carried item keeps the spot it was picked up from, so UZDoom skips it.
+		const bool carried = mo->IsKindOf(RUNTIME_CLASS(AInventory))
+			&& static_cast<AInventory*>(mo)->Owner != nullptr;
+		return !carried;
+	};
+	// [Kaori-Chani] After the walk, a client's mirrors standing in for actors, which it never
+	// reaches; the walk is not asked again once done, as a finished iterator starts over.
+	bool walked = false;
+	unsigned int mirror = 0;
 	const auto next = [&](AActor*& handle, ProximityPoint& point, bool& killed) {
-		for (AActor* mo = it.Next(); mo != nullptr; mo = it.Next())
+		AActor* found = nullptr;
+		while (found == nullptr && !walked)
 		{
-			if (mo == ref || (mo->flags & MF_UNMORPHED))
-				continue;
-			if ((flags & kCpxAncestor) ? !mo->IsKindOf(cls) : mo->GetClass() != cls)
-				continue;
-			// [Doruk-Aksoy] A carried item keeps the spot it was picked up from, so UZDoom skips it.
-			if (mo->IsKindOf(RUNTIME_CLASS(AInventory)) && static_cast<AInventory*>(mo)->Owner != nullptr)
-				continue;
-			handle = mo;
-			point = PointOf(mo);
-			killed = (mo->flags6 & MF6_KILLED) != 0;
-			return true;
+			AActor* const mo = it.Next();
+			walked = (mo == nullptr);
+			found = (mo != nullptr && keeps(mo)) ? mo : nullptr;
 		}
-		return false;
+		for (unsigned int id = 0; found == nullptr && mirror < netsnapshot::MirrorCount();)
+		{
+			AActor* const mo = netsnapshot::StandingMirrorAt(mirror++, id);
+			found = (mo != nullptr && keeps(mo)) ? mo : nullptr;
+		}
+		if (found == nullptr)
+			return false;
+		handle = found;
+		point = PointOf(found);
+		killed = (found->flags6 & MF6_KILLED) != 0 || netsnapshot::MirrorIsDead(found);
+		return true;
 	};
 	const auto sight = [ref](AActor* mo) { return P_CheckSight(mo, ref, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY); };
 	const ProximityScan<AActor*> scan = ComputeProximityScan<AActor*>(next, sight, PointOf(ref), distance, count, flags, counting);
@@ -129,7 +147,12 @@ AActor* NthActorFromTID(int tid, int index, AActor* defactor)
 
 AActor* ActorFromNetID(int32_t id)
 {
-	return ComputeNetIdValid(id) ? g_ActorNetIDList.findPointerByID(static_cast<unsigned short>(id)) : nullptr;
+	return ComputeNetIdValid(id) ? netsnapshot::ActorForNetID(static_cast<unsigned>(id)) : nullptr;
+}
+
+int ScriptNetID(const AActor* actor)
+{
+	return static_cast<int>(netsnapshot::NetIDOf(actor));
 }
 
 const char* FloorTerrainName(AActor* actor)
