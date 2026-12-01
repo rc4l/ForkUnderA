@@ -69,6 +69,7 @@ LineLook ReadLine(int i)
 	for (int side = 0; side < 2; side++)
 		for (int part = side_t::top; part <= side_t::bottom; part++)
 			look.textures[side * 3 + part] = l.sidedef[side] != NULL ? l.sidedef[side]->GetTexture(part).GetIndex() : -1;
+	look.automapStyle = l.automapstyle;
 	return look;
 }
 
@@ -97,6 +98,7 @@ void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 	if (bits & kLineAlpha) SERVERCOMMANDS_SetLineAlpha(i, extra, flags);
 	if (bits & kLineFlags) SERVERCOMMANDS_SetSomeLineFlags(i, extra, flags);
 	if (const unsigned parts = ComputeLineTextureParts(bits)) SERVERCOMMANDS_SetLineTextureParts(i, parts, extra, flags);
+	if (bits & kLineAutomapStyle) SERVERCOMMANDS_SetLineAutomapStyle(i, extra, flags);
 }
 
 void SendSide(int i, unsigned, ULONG extra, ServerCommandFlags flags) { SERVERCOMMANDS_SetSideFlags(i, extra, flags); }

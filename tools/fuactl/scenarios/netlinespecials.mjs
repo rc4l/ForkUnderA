@@ -25,8 +25,10 @@ export function heightsOf(rows) {
 }
 
 // [Doruk-Aksoy] What is wrong with one machine's heights against the reference's, read by read.
+// [Doruk-Aksoy] A case marked clientsWhole may hold each plane at the whole unit below the server's, all the legacy plane command carries.
 export function judgeMachine(got, want) {
-  return READS.flatMap((r, k) => (got[k] && got[k][0] === want[k][0] && got[k][1] === want[k][1]) ? []
+  const holds = (r, g, w) => g === w || (r.c.clientsWhole === true && g === Math.floor(w));
+  return READS.flatMap((r, k) => (got[k] && holds(r, got[k][0], want[k][0]) && holds(r, got[k][1], want[k][1])) ? []
     : [`${LABEL(r)} holds ${got[k] ? got[k].join(" ") : "nothing"}, not ${want[k].join(" ")}`]);
 }
 

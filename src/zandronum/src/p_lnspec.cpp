@@ -65,6 +65,7 @@
 #include "announcer.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
+#include "features/net-replication/effects.h"	// [Doruk-Aksoy] one-shot sends of the automap and polyobject specials
 #include "network.h"
 #include "invasion.h"
 #include "cl_demo.h"
@@ -73,6 +74,7 @@
 #include "gamemode.h"
 #include "features/acs-parity/computation/acsparity_compute.h"   // [Doruk-Aksoy] the means-of-death table
 #include "features/line-specials/computation/movers_compute.h"   // [Doruk-Aksoy] crush modes and stair flags
+#include "features/line-specials/computation/automap_compute.h"   // [Doruk-Aksoy] automap flags and styles
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
 	int arg0, int arg1, int arg2, int arg3, int arg4)
@@ -112,6 +114,19 @@ FName MODtoDamageType (int mod)
 FUNC(LS_NOP)
 {
 	return false;
+}
+
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's (features/line-specials): silences a polyobject's sound sequence, on every client as stock's own stops do.
+FUNC(LS_Polyobj_StopSound)
+// Polyobj_StopSound (po)
+{
+	FPolyObj *poly = PO_GetPolyobj (arg0);
+	if (poly != NULL)
+	{
+		SN_StopSequence (poly);
+		zx::netreplication::SendPolyobjSoundStop (arg0);
+	}
+	return true;
 }
 
 FUNC(LS_Polyobj_RotateLeft)
@@ -228,6 +243,19 @@ FUNC(LS_Door_Raise)
 	return EV_DoDoor (DDoor::doorRaise, ln, it, arg0,(int)( SPEED(arg1)), TICS(arg2), 0, arg3);
 }
 
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's door waits (features/line-specials), the server sending the type asked for so a client's door waits open as its own.
+FUNC(LS_Door_WaitRaise)
+// Door_WaitRaise (tag, speed, delay, wait, lighttag)
+{
+	return EV_DoDoor (DDoor::doorRaiseIn5Mins, ln, it, arg0,(int)( SPEED(arg1)), TICS(arg2), 0, arg4, false, TICS(arg3));
+}
+
+FUNC(LS_Door_WaitClose)
+// Door_WaitClose (tag, speed, wait, lighttag)
+{
+	return EV_DoDoor (DDoor::doorWaitClose, ln, it, arg0,(int)( SPEED(arg1)), 0, 0, arg3, false, TICS(arg2));
+}
+
 FUNC(LS_Door_LockedRaise)
 // Door_LockedRaise (tag, speed, delay, lock, lighttag)
 {
@@ -247,7 +275,14 @@ FUNC(LS_Door_Animated)
 	if (arg3 != 0 && !P_CheckKeys (it, arg3, arg0 != 0))
 		return false;
 
-	return EV_SlidingDoor (ln, it, arg0, arg1, arg2);
+	return EV_SlidingDoor (ln, it, arg0, arg1, arg2, DAnimatedDoor::adOpenClose);
+}
+
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's (features/line-specials): closes an animated door that stands open waiting, and opens none.
+FUNC(LS_Door_AnimatedClose)
+// Door_AnimatedClose (tag, speed)
+{
+	return EV_SlidingDoor (ln, it, arg0, arg1, -1, DAnimatedDoor::adClose);
 }
 
 FUNC(LS_Generic_Door)
@@ -3770,6 +3805,44 @@ FUNC(LS_Generic_CrusherDist)
 }
 
 
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's automap specials (features/line-specials). Secret, don't draw and revealed reach clients with the line's
+// other flags; mapped is each client's own, so it goes out as one change to it.
+FUNC(LS_Line_SetAutomapFlags)
+// Line_SetAutomapFlags (id, setflags, clearflags)
+{
+	static const unsigned flagtrans[4] = { ML_SECRET, ML_DONTDRAW, ML_MAPPED, ML_REVEALED };
+
+	if (arg0 == 0) return false;
+
+	const zx::linespecials::AutomapFlagChange change = zx::linespecials::ComputeAutomapFlagChange(arg1, arg2, flagtrans);
+	FLineIdIterator itr(arg0);
+	int line;
+	while ((line = itr.Next()) >= 0)
+	{
+		lines[line].flags = (lines[line].flags & ~change.clear) | change.set;
+		zx::netreplication::TouchLine(line);
+		if ((change.set | change.clear) & ML_MAPPED)
+			zx::netreplication::SendLineMapped(line);
+	}
+	return true;
+}
+
+FUNC(LS_Line_SetAutomapStyle)
+// Line_SetAutomapStyle (id, style)
+{
+	if (!zx::linespecials::ComputeAutomapStyleKnown(arg1))
+		return false;
+
+	FLineIdIterator itr(arg0);
+	int line;
+	while ((line = itr.Next()) >= 0)
+	{
+		lines[line].automapstyle = (BYTE)arg1;
+		zx::netreplication::TouchLine(line);
+	}
+	return true;
+}
+
 // [Doruk-Aksoy] Sized by its entries, so a missing one fails the static_assert below rather than leaving a null slot.
 lnSpecFunc LineSpecials[] =
 {
@@ -3878,8 +3951,8 @@ lnSpecFunc LineSpecials[] =
 	/* 102 */ LS_NOP,		// Scroll_Texture_Up
 	/* 103 */ LS_NOP,		// Scroll_Texture_Down
 	/* 104 */ LS_Ceiling_CrushAndRaiseSilentDist,
-	/* 105 */ LS_NOP,
-	/* 106 */ LS_NOP,
+	/* 105 */ LS_Door_WaitRaise,
+	/* 106 */ LS_Door_WaitClose,
 	/* 107 */ LS_NOP,
 	/* 108 */ LS_NOP,
 	/* 109 */ LS_Light_ForceLightning,
@@ -4048,14 +4121,16 @@ lnSpecFunc LineSpecials[] =
 	/* 271 */ LS_Stairs_BuildUpDoomSync,
 	/* 272 */ LS_Stairs_BuildDownDoomSync,
 	/* 273 */ LS_Stairs_BuildUpDoomCrush,
-	/* 274 */ LS_NOP,		// Door_AnimatedClose
+	/* 274 */ LS_Door_AnimatedClose,
 	/* 275 */ LS_Floor_Stop,
 	/* 276 */ LS_Ceiling_Stop,
 	/* 277 */ LS_NOP,		// Sector_SetFloorGlow
 	/* 278 */ LS_NOP,		// Sector_SetCeilingGlow
 	/* 279 */ LS_Floor_MoveToValueAndCrush,
 	/* 280 */ LS_Ceiling_MoveToValueAndCrush,
-	/* 281 */ LS_NOP, LS_NOP, LS_NOP,
+	/* 281 */ LS_Line_SetAutomapFlags,
+	/* 282 */ LS_Line_SetAutomapStyle,
+	/* 283 */ LS_Polyobj_StopSound,
 	/* 284 */ LS_Generic_CrusherDist,
 	/* 285 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,
 	/* 291 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,

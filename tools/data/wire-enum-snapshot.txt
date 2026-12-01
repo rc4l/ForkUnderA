@@ -33,6 +33,7 @@ DDoor::EVlDoor  (src/zandronum/src/p_spec.h)
     doorRaise                                2
     doorRaiseIn5Mins                         3
     doorCloseWaitOpen                        4
+    doorWaitClose                            5
 DElevator::EElevator  (src/zandronum/src/p_spec.h)
     elevateUp                                0
     elevateDown                              1

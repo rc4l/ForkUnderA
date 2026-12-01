@@ -560,6 +560,12 @@ void P_SerializeWorld (FArchive &arc)
 			<< li->SavedFlags
 			<< li->SavedAlpha;
 
+		// [Doruk-Aksoy] features/line-specials: a line's automap style, none before.
+		if (SaveVersion >= 4549)
+			arc << li->automapstyle;
+		else
+			li->automapstyle = 0;
+
 		for (j = 0; j < 2; j++)
 		{
 			if (li->sidedef[j] == NULL)

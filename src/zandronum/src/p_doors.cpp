@@ -522,7 +522,7 @@ DDoor::DDoor (sector_t *sector)
 //============================================================================
 
 // [BC] Added bNoSound. When creating doors when connecting to a server, we don't want a sound to be played.
-DDoor::DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTag, bool bNoSound)
+DDoor::DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTag, bool bNoSound, int topcountdown)
 	: DMovingCeiling (sec),
   	  m_Type (type), m_Speed (speed), m_TopWait (delay), m_LightTag (lightTag)
 {
@@ -567,7 +567,15 @@ DDoor::DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTa
 		m_Direction = 2;
 		height = sec->FindLowestCeilingSurrounding (&spot);
 		m_TopDist = sec->ceilingplane.PointToDist (spot, height - 4*FRACUNIT);
-		m_TopCountdown = 5 * 60 * TICRATE;
+		m_TopCountdown = topcountdown;
+		break;
+
+	// [Doruk-Aksoy] features/line-specials: UZDoom's, waiting open where it stands, then a raise door going down.
+	case doorWaitClose:
+		m_Direction = 0;
+		m_Type = doorRaise;
+		m_TopDist = sec->ceilingplane.d;
+		m_TopCountdown = topcountdown;
 		break;
 	}
 
@@ -651,7 +659,7 @@ int DDoor::GetTopWait( void )
 //============================================================================
 
 bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
-				int tag, int speed, int delay, int lock, int lightTag, bool boomgen)
+				int tag, int speed, int delay, int lock, int lightTag, bool boomgen, int topcountdown)
 {
 	bool		rtn = false;
 	int 		secnum;
@@ -739,7 +747,7 @@ bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 			}
 			return false;
 		}
-		if ( (pDoor = new DDoor (sec, type, speed, delay, lightTag)))
+		if ( (pDoor = new DDoor (sec, type, speed, delay, lightTag, false, topcountdown)))
 		{
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_DoDoor( sec, type, speed, pDoor->GetDirection( ), lightTag, pDoor->GetID( ));
@@ -758,7 +766,7 @@ bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 			if (sec->PlaneMoving(sector_t::ceiling))
 				continue;
 
-			if ( (pDoor = new DDoor (sec, type, speed, delay, lightTag)))
+			if ( (pDoor = new DDoor (sec, type, speed, delay, lightTag, false, topcountdown)))
 			{
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_DoDoor( sec, type, speed, pDoor->GetDirection( ), lightTag, pDoor->GetID( ));
@@ -821,7 +829,7 @@ void P_SpawnDoorRaiseIn5Mins (sector_t *sec)
 	// [Kaori-Chani] features/net-snapshot: as P_SpawnDoorCloseIn30.
 	if ( zx::net::InClientMode( ) && zx::netsnapshot::MoverSuppressesLegacy( SNAPMV_DOOR ))
 		return;
-	DDoor *door = new DDoor (sec, DDoor::doorRaiseIn5Mins, 2*FRACUNIT, TICRATE*30/7, 0);
+	DDoor *door = new DDoor (sec, DDoor::doorRaiseIn5Mins, 2*FRACUNIT, TICRATE*30/7, 0, false, 5 * 60 * TICRATE);
 	zx::netsnapshot::MoverMadeByLegacy( door );
 }
 
@@ -1039,6 +1047,9 @@ void DAnimatedDoor::Tick ()
 				{
 					m_Line2->flags &= ~ML_BLOCKING;
 				}
+				// [Doruk-Aksoy] features/line-specials: the lines' blocking goes back too, which the change set sent only a tic late as a miss.
+				zx::netreplication::TouchLine( ULONG( m_Line1 - lines ));
+				zx::netreplication::TouchLine( ULONG( m_Line2 - lines ));
 				break;
 			}
 			else
@@ -1164,7 +1175,7 @@ DAnimatedDoor::DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay,
 //
 //============================================================================
 
-bool EV_SlidingDoor (line_t *line, AActor *actor, int tag, int speed, int delay)
+bool EV_SlidingDoor (line_t *line, AActor *actor, int tag, int speed, int delay, DAnimatedDoor::EADType type)
 {
 	sector_t *sec;
 	int secnum;
@@ -1181,7 +1192,8 @@ bool EV_SlidingDoor (line_t *line, AActor *actor, int tag, int speed, int delay)
 		// Make sure door isn't already being animated
 		if (sec->ceilingdata != NULL)
 		{
-			if (actor->player == NULL)
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a script's manual door has no activator.
+			if (actor == NULL || actor->player == NULL)
 				return false;
 
 			if (sec->ceilingdata->IsA (RUNTIME_CLASS(DAnimatedDoor)))
@@ -1194,6 +1206,9 @@ bool EV_SlidingDoor (line_t *line, AActor *actor, int tag, int speed, int delay)
 			}
 			return false;
 		}
+		// [Doruk-Aksoy] features/line-specials: a closed door is not closed again, as UZDoom.
+		else if (type == DAnimatedDoor::adClose)
+			return false;
 		FDoorAnimation *anim = TexMan.FindAnimatedDoor (line->sidedef[0]->GetTexture(side_t::top));
 		if (anim != NULL)
 		{
@@ -1209,8 +1224,17 @@ bool EV_SlidingDoor (line_t *line, AActor *actor, int tag, int speed, int delay)
 		sec = &sectors[secnum];
 		if (sec->ceilingdata != NULL)
 		{
+			// [Doruk-Aksoy] features/line-specials: an open door waiting closes, as UZDoom's tagged doors.
+			if (sec->ceilingdata->IsA (RUNTIME_CLASS(DAnimatedDoor)))
+			{
+				DAnimatedDoor *door = barrier_cast<DAnimatedDoor *>(sec->ceilingdata);
+				if (door->m_Status == DAnimatedDoor::Waiting)
+					door->StartClosing();
+			}
 			continue;
 		}
+		else if (type == DAnimatedDoor::adClose)
+			continue;
 
 		for (int i = 0; tag != 0 && i < sec->linecount; ++i)
 		{

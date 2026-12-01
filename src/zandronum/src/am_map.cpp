@@ -25,6 +25,7 @@
 //-----------------------------------------------------------------------------
 
 #include <stdio.h>
+#include "features/line-specials/computation/automap_compute.h"	// [Doruk-Aksoy] automap styles
 #include "features/handoff/effects.h"   // [rc4l] QueuedForHandoff
 
 #include "doomdef.h"
@@ -2263,6 +2264,26 @@ bool AM_Check3DFloors(line_t *line)
 // Determines visible lines, draws them.
 // This is LineDef based, not LineSeg based.
 //
+
+// [Doruk-Aksoy] features/line-specials: each automap style's colour, UZDoom's AUTOMAP_LINE_COLORS; -1 where we have no such colour yet.
+static const int AutomapStyleColors[zx::linespecials::AMLS_COUNT] =
+{
+	-1,									// AMLS_Default
+	AMColorset::WallColor,				// AMLS_OneSided
+	AMColorset::TSWallColor,			// AMLS_TwoSided
+	AMColorset::FDWallColor,			// AMLS_FloorDiff
+	AMColorset::CDWallColor,			// AMLS_CeilingDiff
+	AMColorset::EFWallColor,			// AMLS_ExtraFloor
+	AMColorset::SpecialWallColor,		// AMLS_Special
+	AMColorset::SecretWallColor,		// AMLS_Secret
+	AMColorset::NotSeenColor,			// AMLS_NotSeen
+	AMColorset::LockedColor,			// AMLS_Locked
+	AMColorset::IntraTeleportColor,		// AMLS_IntraTeleport
+	AMColorset::InterTeleportColor,		// AMLS_InterTeleport
+	-1,									// AMLS_UnexploredSecret
+	-1,									// AMLS_Portal
+};
+
 //=============================================================================
 
 void AM_drawWalls (bool allmap)
@@ -2292,6 +2313,13 @@ void AM_drawWalls (bool allmap)
 				{
 					continue;
 				}
+			}
+
+			// [Doruk-Aksoy] features/line-specials: a line's own style draws its colour, as UZDoom's Line_SetAutomapStyle.
+			if (zx::linespecials::ComputeAutomapStyleDrawn(lines[i].automapstyle, am_cheat))
+			{
+				AM_drawMline(&l, AutomapStyleColors[lines[i].automapstyle]);
+				continue;
 			}
 
 			if (AM_CheckSecret(&lines[i]))
@@ -2398,7 +2426,8 @@ void AM_drawWalls (bool allmap)
 				AM_drawMline(&l, AMColors.TSWallColor);
 			}
 		}
-		else if (allmap)
+		// [Doruk-Aksoy] features/line-specials: a revealed line is drawn as the computer map draws it, as UZDoom.
+		else if (allmap || (lines[i].flags & ML_REVEALED))
 		{
 			if ((lines[i].flags & ML_DONTDRAW) && (am_cheat == 0 || am_cheat >= 4))
 			{

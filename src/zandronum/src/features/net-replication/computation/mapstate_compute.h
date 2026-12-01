@@ -52,6 +52,7 @@ struct LineLook
 	int64_t alpha = 0;
 	uint32_t clientFlags = 0;
 	int textures[6] = {0, 0, 0, 0, 0, 0};
+	int automapStyle = 0;	// [Doruk-Aksoy] features/line-specials: Line_SetAutomapStyle's
 };
 
 // [rc4l] A line's families: alpha, flags, and one bit per texture from kLineTexture up, in LineLook::textures' order (TEXCHANGE_*'s order too).
@@ -60,6 +61,7 @@ enum LineFamily : unsigned
 	kLineAlpha = 1 << 0,
 	kLineFlags = 1 << 1,
 	kLineTexture = 1 << 2,
+	kLineAutomapStyle = kLineTexture << 6,	// [Doruk-Aksoy] past the six texture bits
 };
 
 unsigned ComputeLineChanges(const LineLook &was, const LineLook &now);

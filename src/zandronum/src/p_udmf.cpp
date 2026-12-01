@@ -43,6 +43,7 @@
 #include "g_level.h"
 #include "v_palette.h"
 #include "p_udmf.h"
+#include "features/line-specials/computation/automap_compute.h"	// [Doruk-Aksoy] automap styles
 #include "r_state.h"
 #include "r_data/colormaps.h"
 #include "w_wad.h"
@@ -911,6 +912,18 @@ public:
 			case NAME_Mapped:
 				Flag(ld->flags, ML_MAPPED, key); 
 				continue;
+
+			// [Doruk-Aksoy] features/line-specials: UZDoom's automap keys, a style past its range drawing the line's kind.
+			case NAME_Revealed:
+				Flag(ld->flags, ML_REVEALED, key);
+				continue;
+
+			case NAME_AutomapStyle:
+			{
+				const int style = CheckInt(key);
+				ld->automapstyle = zx::linespecials::ComputeAutomapStyleKnown(style) ? (BYTE)style : 0;
+				continue;
+			}
 
 			case NAME_Jumpover:
 				CHECK_N(St | Zd | Zdt | Va)

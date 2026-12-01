@@ -21,6 +21,18 @@ int g_sentTic = -1;
 
 } // namespace
 
+void SendPolyobjSoundStop(int polyNum)
+{
+	if (zx::net::IsServer())
+		SERVERCOMMANDS_StopPolyobjSound(polyNum);
+}
+
+void SendLineMapped(int line)
+{
+	if (zx::net::IsServer())
+		SERVERCOMMANDS_SetLineMapped(line);
+}
+
 void SendParticle(const acsparity::ParticleSpawn &particle)
 {
 	if (!zx::net::IsServer())

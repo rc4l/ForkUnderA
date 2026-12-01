@@ -55,6 +55,7 @@
 #include "doomstat.h"
 #include "p_lnspec.h"
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the map things and the sound table
+#include "features/net-replication/mapstate.h"	// [Doruk-Aksoy] BeginLevel after the polyobjects
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the mirrors let go at unload
 #include "v_palette.h"
 #include "features/hitboxviz/hitboxviz.h"
@@ -4523,6 +4524,8 @@ void P_SetupLevel (const char *lumpname, int position)
 	if (reloop) P_LoopSidedefs (false);
 	PO_Init ();	// Initialize the polyobjs
 	times[16].Unclock();
+	// [Doruk-Aksoy] features/net-replication: the baseline again, once polyobjects marked their sides (WALLF_POLYOBJ), as every client's own load does.
+	zx::netreplication::BeginLevel ();
 	zx::cells::BuildStaticLines ();	// [Doruk-Aksoy] features/blockmap-filter: before play, so the crosshair's sight checks never build them
 
 	// [Kaori-Chani] features/net-snapshot: the map's position frame taken here, once the

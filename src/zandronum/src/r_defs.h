@@ -1259,6 +1259,7 @@ struct line_t
 	sector_t	*frontsector, *backsector;
 	int 		validcount;	// if == validcount, already checked
 	int			locknumber;	// [Dusk] lock number for special
+	BYTE		automapstyle;	// [Doruk-Aksoy] features/line-specials: UZDoom's AutomapLineStyle, 0 its kind's colour
 	// [BC] Have any of this line's textures been changed during the course of the level?
 	unsigned int TexChangeFlags;
 
