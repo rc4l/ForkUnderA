@@ -3,7 +3,6 @@
 
 #include "features/actormaterials/actormaterials.h"
 #include "features/net-session/netrole.h"
-#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the listing's standing mirrors
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] ForEachDefsPart, the GLDEFS lumps a dedicated server reads
 
 #include "actor.h"
@@ -294,6 +293,14 @@ void ResetRound()
 
 }} // namespace zx::actormaterials
 
+// [Kaori-Chani] Who adds actors outside the thinker statnums to the listing (SetExtraActorWalk).
+static zx::actormaterials::ExtraActorWalk g_extraActors = NULL;
+
+void zx::actormaterials::SetExtraActorWalk(ExtraActorWalk walk)
+{
+	g_extraActors = walk;
+}
+
 // [Doruk-Aksoy] Every actor with a tid and a material, its material and each uniform's values as it draws them (ComputeActorUniformLine), for netgame tests.
 DEV_MODE_CCMD(fua_actormaterials)
 {
@@ -310,11 +317,12 @@ DEV_MODE_CCMD(fua_actormaterials)
 	TThinkerIterator<AActor> it;
 	for (AActor *a; (a = it.Next()) != NULL;)
 		list(a);
-	// [Kaori-Chani] A client's mirrors standing in for actors, in STAT_INFO, never walked above.
-	unsigned int id = 0;
-	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
-		if (AActor *mirror = zx::netsnapshot::StandingMirrorAt(k, id))
-			list(mirror);
+	// [Kaori-Chani] Then what a higher feature holds outside the thinker statnums (mirrors).
+	std::vector<AActor *> extra;
+	if (g_extraActors != NULL)
+		g_extraActors(extra);
+	for (AActor *a : extra)
+		list(a);
 }
 
 // [Doruk-Aksoy] Reads GLDEFS's fua_Material declarations again as a dedicated server's null renderer does, so a netgame test checks that path on any build.

@@ -253,9 +253,10 @@ Lookups:
   default `TThinkerIterator` starts.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
   search adds after its thinker walk: ACS `ThingCount` with tid 0 (`CountStandingMirrors`, which
-  counts only living ones), `CheckProximity`, the class query, `fua_actormaterials`' listing, and
-  the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no other walk and
-  no thinker run visits them.
+  counts only living ones), `CheckProximity`, the class query, `fua_actormaterials`' listing
+  (installed through `actormaterials::SetExtraActorWalk`, actormaterials sitting below this
+  module), and the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no
+  other walk and no thinker run visits them.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
   which the mirror's class health can't say until mirror health is carried.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
@@ -424,7 +425,7 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Thirteen files
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Twelve files
 call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
@@ -438,8 +439,6 @@ call this header:
   `MirrorIsDead` in `Proximity`, after its thinker walk.
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
-- `features/actormaterials/actormaterials.cpp`: `MirrorCount` and `StandingMirrorAt` in
-  `fua_actormaterials`' listing.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;

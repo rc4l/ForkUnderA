@@ -1567,6 +1567,18 @@ AActor* zx::netsnapshot::StandingMirrorAt(unsigned int k, unsigned int& id)
 	return MirrorStandsIn(pMirror) ? pMirror : NULL;
 }
 
+// [Kaori-Chani] The standing mirrors fua_actormaterials' listing adds after its thinker walk,
+// installed from here since actormaterials sits below this module.
+static void ghost_ListStandingMirrors(std::vector<AActor*>& out)
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+		if (AActor* const pMirror = zx::netsnapshot::StandingMirrorAt(k, id))
+			out.push_back(pMirror);
+}
+static const bool s_listsMirrors =
+	(zx::actormaterials::SetExtraActorWalk(&ghost_ListStandingMirrors), true);
+
 bool zx::netsnapshot::MirrorIsDead(const AActor* pActor)
 {
 	if ((pActor == NULL) || ((pActor->NetworkFlags & NETFL_MIRROR) == 0))
