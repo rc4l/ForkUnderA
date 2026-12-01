@@ -105,9 +105,17 @@ void DFloor::Serialize (FArchive &arc)
 		<< m_Texture
 		<< m_FloorDestDist
 		<< m_Speed
-		<< m_ResetCount
-		<< m_OrgDist
-		<< m_Delay
+		<< m_ResetCount;
+	// [Doruk-Aksoy] Whole from 4553 on; before, an int's raw low 32 bits.
+	if (SaveVersion >= 4553)
+		arc << m_OrgDist;
+	else
+	{
+		int orgDist = 0;
+		arc << orgDist;
+		m_OrgDist = fixed_t::FromRaw(orgDist);
+	}
+	arc << m_Delay
 		<< m_PauseTime
 		<< m_StepTime
 		<< m_PerStepTime
@@ -485,7 +493,7 @@ fixed_t DFloor::GetOrgDist( void )
 
 void DFloor::SetOrgDist( fixed_t OrgDist )
 {
-	m_OrgDist = (int)(OrgDist);
+	m_OrgDist = OrgDist;
 }
 
 LONG DFloor::GetDirection( void )
@@ -590,13 +598,11 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		floor->m_Hexencrush = hexencrush;
 		floor->m_Speed = speed;
 		floor->m_ResetCount = 0;				// [RH]
-		floor->m_OrgDist = (int)(sec->floorplane.d);	// [RH]
+		floor->m_OrgDist = sec->floorplane.d;	// [RH]
 
 		// [BC] Assign the floor's network ID. However, don't do this on the client end.
 		if ( NETWORK_GetState() == NETSTATE_SERVER )
 			floor->m_FloorID = P_GetFirstFreeFloorID( );
-
-		floor->StartFloorSound ();
 
 		switch (floortype)
 		{
@@ -646,16 +652,16 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 			break;
 
 		case DFloor::floorRaiseAndCrushDoom:
+			height = 8*FRACUNIT;
+			// fall through
 		case DFloor::floorRaiseToLowestCeiling:
+			// [Doruk-Aksoy] uzdoom@9229146eeb: stops its height below the lowest ceiling, which Generic_Floor's target 4 passes.
 			floor->m_Direction = 1;
-			newheight = sec->FindLowestCeilingSurrounding (&spot);
-			if (floortype == DFloor::floorRaiseAndCrushDoom)
-				newheight -= 8 * FRACUNIT;
+			newheight = sec->FindLowestCeilingSurrounding (&spot) - height;
 			ceilingheight = sec->FindLowestCeilingPoint (&spot2);
 			floor->m_FloorDestDist = sec->floorplane.PointToDist (spot, newheight);
 			if (sec->floorplane.ZatPointDist (spot2, floor->m_FloorDestDist) > ceilingheight)
-				floor->m_FloorDestDist = sec->floorplane.PointToDist (spot2,
-					floortype == DFloor::floorRaiseAndCrushDoom ? ceilingheight - 8*FRACUNIT : ceilingheight);
+				floor->m_FloorDestDist = sec->floorplane.PointToDist (spot2, ceilingheight - height);
 			break;
 
 		case DFloor::floorRaiseToHighest:
@@ -778,7 +784,6 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		{
 			SERVERCOMMANDS_DoFloor( floortype, &sectors[secnum], floor->m_Direction,(LONG)( floor->m_Speed),(LONG)( floor->m_FloorDestDist), floor->m_Crush, floor->m_Hexencrush, floor->m_FloorID );
-			zx::netsnapshot::MoverSendFloorSound( floor->m_Sector, floor->m_FloorID );
 		}
 
 		// Do not interpolate instant movement floors.
@@ -799,7 +804,12 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 					silent = true;
 			}
 		}
-		if (!silent) floor->StartFloorSound ();
+		// [Doruk-Aksoy] As UZDoom, the sound starts here alone, so an instant floor stays silent where Zandronum started it on every floor.
+		if (!silent)
+		{
+			floor->StartFloorSound ();
+			zx::netsnapshot::MoverSendFloorSound( floor->m_Sector, floor->m_FloorID );
+		}
 
 		if (change & 3)
 		{
@@ -920,10 +930,11 @@ void P_StopSectorMover( sector_t *sec, bool ceiling )
 //
 //==========================================================================
 
-bool EV_FloorCrushStop (int tag)
+bool EV_FloorCrushStop (int tag, line_t *line)
 {
 	int secnum;
-	FSectorTagIterator it(tag);
+	// [Doruk-Aksoy] uzdoom@069e4e9b0b: tag 0 stops the line's back sector.
+	FSectorTagIterator it(tag, line);
 	while ((secnum = it.Next()) >= 0)
 	{
 		sector_t *sec = sectors + secnum;
@@ -971,7 +982,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 {
 	int 				secnum = -1;
 	int					osecnum;	//jff 3/4/98 save old loop index
-	int 				height;
+	fixed_t				height;	// [Doruk-Aksoy] whole, where an int wrapped past 32768 units
 	fixed_t				stairstep;
 	int 				i;
 	int 				newsecnum = -1;
@@ -1015,7 +1026,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 		stairstep = stairsize * floor->m_Direction;
 		floor->m_Type = DFloor::buildStair;	//jff 3/31/98 do not leave uninited
 		floor->m_ResetCount = reset;	// [RH] Tics until reset (0 if never)
-		floor->m_OrgDist = (int)(sec->floorplane.d);	// [RH] Height to reset to
+		floor->m_OrgDist = sec->floorplane.d;	// [RH] Height to reset to
 		// [RH] Set up delay values
 		floor->m_Delay = delay;
 		floor->m_PauseTime = 0;
@@ -1027,7 +1038,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 		floor->m_Hexencrush = firstCrush.hexen;
 
 		floor->m_Speed = speed;
-		height = (int)(sec->floorplane.ZatPoint(fixed_t(0), fixed_t(0)) + stairstep);
+		height = sec->floorplane.ZatPoint(fixed_t(0), fixed_t(0)) + stairstep;
 		floor->m_FloorDestDist = sec->floorplane.PointToDist (0, 0, height);
 
 		texture = sec->GetTexture(sector_t::floor);
@@ -1045,6 +1056,9 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 		// 1. Find 2-sided line with same sector side[0] (lowest numbered)
 		// 2. Other side is the next sector to raise
 		// 3. Unless already moving, or different texture, then stop building
+		// [Doruk-Aksoy] uzdoom@63fa01205f: each step is marked, so special-driven stairs never walk back onto one and loop.
+		validcount++;
+		sec->validcount = validcount;
 		do
 		{
 			ok = 0;
@@ -1054,11 +1068,12 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 				// [RH] Find the next sector by scanning for Stairs_Special?
 				tsec = sec->NextSpecialSector (
 						(sec->special & 0xff) == Stairs_Special1 ?
-							Stairs_Special2 : Stairs_Special1, prev);
+							Stairs_Special2 : Stairs_Special1, NULL, true);
 
 				if ( (ok = (tsec != NULL)) )
 				{
-					height += (int)(stairstep);
+					tsec->validcount = validcount;
+					height += stairstep;
 
 					// if sector's floor already moving, look for another
 					//jff 2/26/98 special lockout condition for retriggering
@@ -1094,14 +1109,14 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 
 					// Doom bug: Height was changed before discarding the sector as part of the stairs.
 					// Needs to be compatibility optioned because some maps (Eternall MAP25) depend on it.
-					if (i_compatflags & COMPATF_STAIRINDEX) height += (int)(stairstep);
+					if (i_compatflags & COMPATF_STAIRINDEX) height += stairstep;
 
 					// if sector's floor already moving, look for another
 					//jff 2/26/98 special lockout condition for retriggering
 					if (tsec->PlaneMoving(sector_t::floor) || tsec->stairlock)
 						continue;
 
-					if (!(i_compatflags & COMPATF_STAIRINDEX)) height += (int)(stairstep);
+					if (!(i_compatflags & COMPATF_STAIRINDEX)) height += stairstep;
 
 					ok = true;
 					break;
@@ -1148,7 +1163,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 				floor->m_Crush = stepCrush.crush;
 				floor->m_Hexencrush = stepCrush.hexen;
 				floor->m_ResetCount = reset;	// [RH] Tics until reset (0 if never)
-				floor->m_OrgDist = (int)(sec->floorplane.d);	// [RH] Height to reset to
+				floor->m_OrgDist = sec->floorplane.d;	// [RH] Height to reset to
 
 				// [BC] Assign the floor's network ID. However, don't do this on the client end.
 				if ( NETWORK_GetState() == NETSTATE_SERVER )
@@ -1203,12 +1218,13 @@ bool EV_DoDonut (int tag, line_t *line, fixed_t pillarspeed, fixed_t slimespeed)
 		if (!s2)								// note lowest numbered line around
 			continue;							// pillar must be two-sided
 
-		if (s2->PlaneMoving(sector_t::floor))
+		// [Doruk-Aksoy] uzdoom@54e0201204: vanilla's donut starts over a moving pool under compat_floormove, and takes any line with a back sector.
+		if (!(i_compatflags2 & COMPATF2_FLOORMOVE) && s2->PlaneMoving(sector_t::floor))
 			continue;
 
 		for (i = 0; i < s2->linecount; i++)
 		{
-			if (!(s2->lines[i]->flags & ML_TWOSIDED) ||
+			if (s2->lines[i]->backsector == NULL ||
 				(s2->lines[i]->backsector == s1))
 				continue;
 			s3 = s2->lines[i]->backsector;
@@ -1621,7 +1637,7 @@ bool EV_DoChange (line_t *line, EChange changetype, int tag)
 			if (secm)
 			{ // if no model, no change
 				sec->SetTexture(sector_t::floor, secm->GetTexture(sector_t::floor));
-				sec->special = secm->special;
+				sec->special = (sec->special & SECRET_MASK) | (secm->special & ~SECRET_MASK);	// [Doruk-Aksoy] a secret stays one, as UZDoom's
 
 				// [BC] Update clients about this flat change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )

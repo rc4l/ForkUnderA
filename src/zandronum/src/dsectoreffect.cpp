@@ -33,6 +33,7 @@
 #include "statnums.h"
 #include "farchive.h"
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverCountAttachedVeto
+#include "features/line-specials/computation/movers_compute.h"   // [Doruk-Aksoy] ComputeCrushStopsMove
 
 IMPLEMENT_CLASS (DSectorEffect)
 
@@ -136,21 +137,30 @@ DMovingCeiling::DMovingCeiling (sector_t *sector)
 	interpolation = sector->SetInterpolation(sector_t::CeilingMove, true);
 }
 
-bool DMover::MoveAttached(int crush, fixed_t move, int floorOrCeiling, bool resetfailed)
+// [Doruk-Aksoy] uzdoom@4f02fc2837: crushed says whether a linked sector or 3D midtexture was blocked, unless a client discarded that veto.
+bool DMover::MoveAttached(int crush, fixed_t move, int floorOrCeiling, bool resetfailed, bool *crushed)
 {
+	if (crushed != NULL)
+		*crushed = false;
 	// [Kaori-Chani] features/net-snapshot: a client discards this veto as it discards
 	// P_ChangeSector's, so a rollback here cannot hold its mover back.
-	if (!P_Scroll3dMidtex(m_Sector, crush, move, !!floorOrCeiling) && resetfailed)
+	if (!P_Scroll3dMidtex(m_Sector, crush, move, !!floorOrCeiling))
 	{
-		if ( zx::netsnapshot::MoverDiscardsAttachedVeto( ) == false )
+		const bool discarded = resetfailed && zx::netsnapshot::MoverDiscardsAttachedVeto( );
+		if (crushed != NULL && !discarded)
+			*crushed = true;
+		if (resetfailed && !discarded)
 		{
 			P_Scroll3dMidtex(m_Sector, crush, -move, !!floorOrCeiling);
 			return false;
 		}
 	}
-	if (!P_MoveLinkedSectors(m_Sector, crush, move, !!floorOrCeiling, "mover") && resetfailed)
+	if (!P_MoveLinkedSectors(m_Sector, crush, move, !!floorOrCeiling, "mover"))
 	{
-		if ( zx::netsnapshot::MoverDiscardsAttachedVeto( ) == false )
+		const bool discarded = resetfailed && zx::netsnapshot::MoverDiscardsAttachedVeto( );
+		if (crushed != NULL && !discarded)
+			*crushed = true;
+		if (resetfailed && !discarded)
 		{
 			P_MoveLinkedSectors(m_Sector, crush, -move, !!floorOrCeiling, "revert");
 			P_Scroll3dMidtex(m_Sector, crush, -move, !!floorOrCeiling);
@@ -165,6 +175,7 @@ bool DMover::MoveAttached(int crush, fixed_t move, int floorOrCeiling, bool rese
 // [RH] Crush specifies the actual amount of crushing damage inflictable.
 //		(Use -1 to prevent it from trying to crush)
 //		dest is the desired d value for the plane
+// [Doruk-Aksoy] uzdoom@4f02fc2837: a Doom crusher's linked sectors and 3D midtextures crush as it does instead of stopping it, and its last step keeps a move that lands on its destination.
 //
 DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 								   int floorOrCeiling, int direction, bool hexencrush)
@@ -173,6 +184,8 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 	fixed_t 	lastpos;
 	fixed_t		movedest;
 	fixed_t		move;
+	bool		blocked = false;
+	bool		stopMoving;
 	//fixed_t		destheight;	//jff 02/04/98 used to keep floors/ceilings
 							// from moving thru each other
 
@@ -198,7 +211,7 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			{
 				move = m_Sector->floorplane.HeightDiff (lastpos, dest);
 
-				if (!MoveAttached(crush, move, 0, true)) return crushed;
+				if (!MoveAttached(crush, move, 0, true)) return pastdest;
 
 				m_Sector->floorplane.d = dest;
 				flag = P_ChangeSector (m_Sector, crush,(int)( move), 0, false);
@@ -217,7 +230,7 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			}
 			else
 			{
-				if (!MoveAttached(crush, -speed, 0, true)) return crushed;
+				if (!MoveAttached(crush, -speed, 0, true, &blocked)) return crushed;
 
 				m_Sector->floorplane.d = movedest;
 
@@ -233,10 +246,12 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 				{
 					m_Sector->ChangePlaneTexZ(sector_t::floor, m_Sector->floorplane.HeightDiff (lastpos));
 					m_Sector->AdjustFloorClip ();
+					if (blocked)
+						return crushed;
 				}
 			}
 			break;
-												
+
 		case 1:
 			// UP
 			// jff 02/04/98 keep floor from moving thru ceilings
@@ -253,14 +268,15 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 
 			if (movedest <= dest)
 			{
+				stopMoving = zx::linespecials::ComputeCrushStopsMove(crush, hexencrush, true, movedest == dest);
 				move = m_Sector->floorplane.HeightDiff (lastpos, dest);
 
-				if (!MoveAttached(crush, move, 0, true)) return crushed;
+				if (!MoveAttached(crush, move, 0, stopMoving)) return pastdest;
 
 				m_Sector->floorplane.d = dest;
 
 				flag = P_ChangeSector (m_Sector, crush,(int)( move), 0, false);
-				if (flag)
+				if (flag && stopMoving)
 				{
 					m_Sector->floorplane.d = lastpos;
 					P_ChangeSector (m_Sector, crush,(int)( -move), 0, true);
@@ -275,7 +291,8 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			}
 			else
 			{
-				if (!MoveAttached(crush, speed, 0, true)) return crushed;
+				stopMoving = zx::linespecials::ComputeCrushStopsMove(crush, hexencrush, false, false);
+				if (!MoveAttached(crush, speed, 0, stopMoving, &blocked)) return crushed;
 
 				m_Sector->floorplane.d = movedest;
 
@@ -283,7 +300,7 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 				flag = P_ChangeSector (m_Sector, crush,(int)( speed), 0, false);
 				if (flag)
 				{
-					if (crush >= 0 && !hexencrush)
+					if (!stopMoving)
 					{
 						m_Sector->ChangePlaneTexZ(sector_t::floor, m_Sector->floorplane.HeightDiff (lastpos));
 						m_Sector->AdjustFloorClip ();
@@ -296,11 +313,13 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 				}
 				m_Sector->ChangePlaneTexZ(sector_t::floor, m_Sector->floorplane.HeightDiff (lastpos));
 				m_Sector->AdjustFloorClip ();
+				if (blocked)
+					return crushed;
 			}
 			break;
 		}
 		break;
-																		
+
 	  case 1:
 		// CEILING
 		lastpos = m_Sector->ceilingplane.d;
@@ -320,14 +339,15 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			movedest = m_Sector->ceilingplane.GetChangedHeight (-speed);
 			if (movedest <= dest)
 			{
+				stopMoving = zx::linespecials::ComputeCrushStopsMove(crush, hexencrush, true, movedest == dest);
 				move = m_Sector->ceilingplane.HeightDiff (lastpos, dest);
 
-				if (!MoveAttached(crush, move, 1, true)) return crushed;
+				if (!MoveAttached(crush, move, 1, stopMoving)) return pastdest;
 
 				m_Sector->ceilingplane.d = dest;
 				flag = P_ChangeSector (m_Sector, crush,(int)( move), 1, false);
 
-				if (flag)
+				if (flag && stopMoving)
 				{
 					m_Sector->ceilingplane.d = lastpos;
 					P_ChangeSector (m_Sector, crush,(int)( -move), 1, true);
@@ -341,7 +361,8 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			}
 			else
 			{
-				if (!MoveAttached(crush, -speed, 1, true)) return crushed;
+				stopMoving = zx::linespecials::ComputeCrushStopsMove(crush, hexencrush, false, false);
+				if (!MoveAttached(crush, -speed, 1, stopMoving, &blocked)) return crushed;
 
 				m_Sector->ceilingplane.d = movedest;
 
@@ -349,7 +370,7 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 				flag = P_ChangeSector (m_Sector, crush,(int)( -speed), 1, false);
 				if (flag)
 				{
-					if (crush >= 0 && !hexencrush)
+					if (!stopMoving)
 					{
 						m_Sector->ChangePlaneTexZ(sector_t::ceiling, m_Sector->ceilingplane.HeightDiff (lastpos));
 						return crushed;
@@ -360,9 +381,11 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 					return crushed;
 				}
 				m_Sector->ChangePlaneTexZ(sector_t::ceiling, m_Sector->ceilingplane.HeightDiff (lastpos));
+				if (blocked)
+					return crushed;
 			}
 			break;
-												
+
 		case 1:
 			// UP
 			movedest = m_Sector->ceilingplane.GetChangedHeight (speed);
@@ -370,16 +393,17 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			{
 				move = m_Sector->ceilingplane.HeightDiff (lastpos, dest);
 
-				if (!MoveAttached(crush, move, 1, true)) return crushed;
+				if (!MoveAttached(crush, move, 1, true)) return pastdest;
 
 				m_Sector->ceilingplane.d = dest;
 
 				flag = P_ChangeSector (m_Sector, crush,(int)( move), 1, false);
 				if (flag)
 				{
+					// [Doruk-Aksoy] uzdoom@4f02fc2837: put back by the move's opposite, where this put it back by the move again.
 					m_Sector->ceilingplane.d = lastpos;
-					P_ChangeSector (m_Sector, crush,(int)( move), 1, true);
-					MoveAttached(crush, move, 1, false);
+					P_ChangeSector (m_Sector, crush,(int)( -move), 1, true);
+					MoveAttached(crush, -move, 1, false);
 				}
 				else
 				{
@@ -389,7 +413,7 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 			}
 			else
 			{
-				if (!MoveAttached(crush, speed, 1, true)) return crushed;
+				if (!MoveAttached(crush, speed, 1, true, &blocked)) return crushed;
 
 				m_Sector->ceilingplane.d = movedest;
 
@@ -402,11 +426,13 @@ DMover::EResult DMover::MovePlane (fixed_t speed, fixed_t dest, int crush,
 					return crushed;
 				}
 				m_Sector->ChangePlaneTexZ(sector_t::ceiling, m_Sector->ceilingplane.HeightDiff (lastpos));
+				if (blocked)
+					return crushed;
 			}
 			break;
 		}
 		break;
-				
+
 	}
 	return ok;
 }
