@@ -1373,22 +1373,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 				// [Doruk-Aksoy] uzdoom: a +FORCEINFIGHTING victim takes the species rule even with infighting off.
 				if (infight < 0 && (thing->flags7 & MF7_FORCEINFIGHTING)) infight = 0;
 
-				// [rc4l] MBF21 projectile groups: an explicitly set group overrides the default
-				// species-immunity rules below. Actors in the same positive group don't take
-				// projectile damage from each other; a groupless (negative) actor is immune to
-				// nothing. Semantics live in features/mbf21/computation/damage_groups_compute.
-				if (thing->ProjectileGroup != zx::mbf21::PG_DEFAULT || tm.thing->target->ProjectileGroup != zx::mbf21::PG_DEFAULT)
-				{
-					if (zx::mbf21::ComputeProjectileImmune(
-							thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
-							thing->GetClass() == tm.thing->target->GetClass(),
-							thing == tm.thing->target))
-					{
-						return false;	// Explode, but do no damage.
-					}
-				}
 				// [BC] No infighting during invasion mode.
-				else if (infight < 0 || invasion)
+				if (infight < 0 || invasion)
 				{
 					// -1: Monsters cannot hurt each other, but make exceptions for
 					//     friendliness and hate status.
@@ -1430,7 +1416,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							// [RH] Don't hurt monsters that hate the same thing as you do
 							return false;
 						}
-						if (thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES))
+						// [Doruk-Aksoy] UZDoom's P_ProjectileImmune: the victim's MBF21 projectile group stands in for the species test, which holds without one.
+						if (zx::mbf21::ComputeProjectileImmune(thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
+								thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES),
+								thing == tm.thing->target))
 						{
 							// Don't hurt same species or any relative -
 							// but only if the target isn't one's hostile.

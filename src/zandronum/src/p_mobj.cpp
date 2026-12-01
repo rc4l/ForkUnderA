@@ -126,6 +126,7 @@
 #include "version.h"
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
+#include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -643,6 +644,13 @@ void AActor::Serialize (FArchive &arc)
 			<< ProjectileGroup
 			<< SplashGroup
 			<< RipSound;
+		// [Doruk-Aksoy] Saves before 4553 stored the groups offset past the sentinels, DSDA's way.
+		if (arc.IsLoading() && SaveVersion < 4553)
+		{
+			InfightingGroup = zx::mbf21::ComputeGroupFromOldSave(InfightingGroup, false);
+			ProjectileGroup = zx::mbf21::ComputeGroupFromOldSave(ProjectileGroup, true);
+			SplashGroup = zx::mbf21::ComputeGroupFromOldSave(SplashGroup, false);
+		}
 	}
 
 	// [MGOOOOOO] ZandroX's own flag word (fua_flags, held in flags9 before 4538) and the ripper controls (features/ripper). Version-guarded

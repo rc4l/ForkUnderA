@@ -43,51 +43,51 @@ TEST(Mbf21Infighting, SharedGroupMonstersDoNotRetaliate)
 TEST(Mbf21Projectile, DefaultSameTypeImmune)
 {
 	// Vanilla rule: a monster is immune to its own species' projectiles.
-	EXPECT_TRUE(ComputeProjectileImmune(PG_DEFAULT, PG_DEFAULT, /*sameType=*/true, /*sameActor=*/false));
+	EXPECT_TRUE(ComputeProjectileImmune(PG_DEFAULT, PG_DEFAULT, /*sameSpecies=*/true, /*sameActor=*/false));
 }
 
 TEST(Mbf21Projectile, DefaultDifferentTypeNotImmune)
 {
-	EXPECT_FALSE(ComputeProjectileImmune(PG_DEFAULT, PG_DEFAULT, /*sameType=*/false, false));
+	EXPECT_FALSE(ComputeProjectileImmune(PG_DEFAULT, PG_DEFAULT, /*sameSpecies=*/false, false));
 }
 
 TEST(Mbf21Projectile, SameNonDefaultGroupImmuneEvenAcrossTypes)
 {
 	// Two different monster types sharing projectile group 3 don't hurt each other.
-	EXPECT_TRUE(ComputeProjectileImmune(3, 3, /*sameType=*/false, false));
+	EXPECT_TRUE(ComputeProjectileImmune(3, 3, /*sameSpecies=*/false, false));
 }
 
 TEST(Mbf21Projectile, DifferentGroupsNotImmune)
 {
-	EXPECT_FALSE(ComputeProjectileImmune(3, 4, /*sameType=*/false, false));
-	EXPECT_FALSE(ComputeProjectileImmune(3, 4, /*sameType=*/true, false));
+	EXPECT_FALSE(ComputeProjectileImmune(3, 4, /*sameSpecies=*/false, false));
+	EXPECT_FALSE(ComputeProjectileImmune(3, 4, /*sameSpecies=*/true, false));
 }
 
 TEST(Mbf21Projectile, GrouplessDisablesEvenSameSpeciesImmunity)
 {
 	// PG_GROUPLESS (-1): a groupless monster CAN be hurt by its own species.
-	EXPECT_FALSE(ComputeProjectileImmune(PG_GROUPLESS, PG_GROUPLESS, /*sameType=*/true, /*sameActor=*/false));
-	EXPECT_FALSE(ComputeProjectileImmune(PG_GROUPLESS, PG_DEFAULT, /*sameType=*/true, false));
+	EXPECT_FALSE(ComputeProjectileImmune(PG_GROUPLESS, PG_GROUPLESS, /*sameSpecies=*/true, /*sameActor=*/false));
+	EXPECT_FALSE(ComputeProjectileImmune(PG_GROUPLESS, PG_DEFAULT, /*sameSpecies=*/true, false));
 }
 
 TEST(Mbf21Projectile, GrouplessButSelfStillImmune)
 {
 	// Even groupless, a thing is never vulnerable to *itself* (target == source).
-	EXPECT_TRUE(ComputeProjectileImmune(PG_GROUPLESS, PG_GROUPLESS, /*sameType=*/false, /*sameActor=*/true));
+	EXPECT_TRUE(ComputeProjectileImmune(PG_GROUPLESS, PG_GROUPLESS, /*sameSpecies=*/false, /*sameActor=*/true));
 }
 
 TEST(Mbf21Projectile, DefaultTargetVsGroupedSourceKeysOnTargetAndType)
 {
 	// Immunity is decided by the TARGET's group: default target + same type -> immune,
 	// regardless of the source's group value.
-	EXPECT_TRUE(ComputeProjectileImmune(PG_DEFAULT, 9, /*sameType=*/true, false));
-	EXPECT_FALSE(ComputeProjectileImmune(PG_DEFAULT, 9, /*sameType=*/false, false));
+	EXPECT_TRUE(ComputeProjectileImmune(PG_DEFAULT, 9, /*sameSpecies=*/true, false));
+	EXPECT_FALSE(ComputeProjectileImmune(PG_DEFAULT, 9, /*sameSpecies=*/false, false));
 }
 
 TEST(Mbf21Projectile, NonDefaultTargetVsDefaultSourceNotImmune)
 {
 	// target in group 5, source default(0): groups differ -> not immune.
-	EXPECT_FALSE(ComputeProjectileImmune(5, PG_DEFAULT, /*sameType=*/true, false));
+	EXPECT_FALSE(ComputeProjectileImmune(5, PG_DEFAULT, /*sameSpecies=*/true, false));
 }
 
 // ---- splash immunity (mirrors infighting) ----------------------------------
@@ -115,4 +115,23 @@ TEST(Mbf21Splash, GroupedBarrelsAreSplashImmuneToEachOther)
 {
 	const int barrelGroup = 1;
 	EXPECT_TRUE(ComputeSplashImmune(barrelGroup, barrelGroup));
+}
+
+// ---- [Doruk-Aksoy] saves before 4553, which stored DeHackEd's value offset past the sentinels ----
+
+TEST(Mbf21OldSave, InfightingAndSplashDropTheirOffset)
+{
+	EXPECT_EQ(ComputeGroupFromOldSave(0, false), 0);   // unset stays no group
+	EXPECT_EQ(ComputeGroupFromOldSave(1, false), 0);   // DEH group 0, no group in UZDoom
+	EXPECT_EQ(ComputeGroupFromOldSave(6, false), 5);
+	EXPECT_EQ(ComputeGroupFromOldSave(-3, false), 0);
+}
+
+TEST(Mbf21OldSave, ProjectileDropsItsOffsetAndKeepsGroupless)
+{
+	EXPECT_EQ(ComputeGroupFromOldSave(PG_GROUPLESS, true), PG_GROUPLESS);
+	EXPECT_EQ(ComputeGroupFromOldSave(0, true), PG_DEFAULT);
+	EXPECT_EQ(ComputeGroupFromOldSave(1, true), PG_DEFAULT);   // the old PG_BARON, never assigned
+	EXPECT_EQ(ComputeGroupFromOldSave(2, true), PG_DEFAULT);   // DEH group 0
+	EXPECT_EQ(ComputeGroupFromOldSave(5, true), 3);
 }

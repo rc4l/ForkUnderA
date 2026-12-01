@@ -1256,6 +1256,14 @@ bool DEH_CheckVanillaFlags (AActor *actor, DWORD bits)
 	return true;
 }
 
+// [Doruk-Aksoy] A thing's group as UZDoom stores it, warning as UZDoom does of a negative infighting or splash group.
+static int DehGroup (int val, bool projectile, const char *what)
+{
+	if (val < 0 && !projectile)
+		Printf ("%s groups must be >= 0 (check your dehacked)\n", what);
+	return zx::mbf21::ComputeDehGroupStored (val, projectile);
+}
+
 static int PatchThing (int thingy)
 {
 	enum
@@ -1377,18 +1385,18 @@ static int PatchThing (int thingy)
 			info->Damage = val;
 		}
 		// [rc4l] MBF21 damage groups. (int)val recovers the signed value (projectile group -1 =
-		// groupless). Stored offset past the sentinels; semantics in features/mbf21/computation.
+		// groupless). [Doruk-Aksoy] Stored as written, as UZDoom stores them; semantics in features/mbf21/computation.
 		else if (linelen == 16 && stricmp (Line1, "Infighting group") == 0)
 		{
-			info->InfightingGroup = zx::mbf21::ComputeInfightingGroupStored((int)val);
+			info->InfightingGroup = DehGroup((int)val, false, "Infighting");
 		}
 		else if (linelen == 16 && stricmp (Line1, "Projectile group") == 0)
 		{
-			info->ProjectileGroup = zx::mbf21::ComputeProjectileGroupStored((int)val);
+			info->ProjectileGroup = DehGroup((int)val, true, "Projectile");
 		}
 		else if (linelen == 12 && stricmp (Line1, "Splash group") == 0)
 		{
-			info->SplashGroup = zx::mbf21::ComputeSplashGroupStored((int)val);
+			info->SplashGroup = DehGroup((int)val, false, "Splash");
 		}
 		// [Doruk-Aksoy] uzdoom@8354c4a5c: Crispy Doom's missile and melee fields, 16.16 like the vanilla ones.
 		else if (stricmp (Line1, "Melee threshold") == 0)

@@ -100,6 +100,11 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 - COUNTKILL leaves a dead monster's total alone.
 - DSDHacked things keep `AActor`'s defaults.
 
+**Groups:** infighting, projectile and splash groups are stored as written, as UZDoom stores them, so group 0 is no
+group; DSDA offset them so that DeHackEd's 0 was a group of its own. A projectile group counts only under normal
+infighting, after the friend and TIDtoHate tests, where it stands in for the species test. Before, it overrode every
+infighting setting. Saves before 4553 are converted when loaded.
+
 **Kept, as UZDoom's are plainly wrong:**
 - `A_MonsterProjectile`'s offset is sideways (UZDoom fixed only the weapon one, cf04ebb774).
 - The default weapon melee hits at meleerange plus 20, as UZDoom's own `A_Punch` does.
@@ -118,7 +123,7 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 - `computation/mbf21_flags_compute` — the "MBF21 Bits" mnemonics and bits.
 - `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
 - `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
-- `computation/damage_groups_compute` — infighting, projectile and splash groups.
+- `computation/damage_groups_compute` — infighting, projectile and splash groups, and an old save's groups converted.
 - `computation/codeptr_compute` — UZDoom's codepointer maths: a missile's velocity turned by a pitch with its speed kept,
   and the exact distance across the ground.
 - `computation/hitscan_spread_compute` — the parameterized bullet attacks' spread.
@@ -180,6 +185,12 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 - `actor.h` and `p_enemy.cpp`: `CheckMeleeRange(range)`.
 - `g_shared/a_pickups.h` and `g_shared/a_weapons.cpp`: `DepleteAmmo`'s `forceammouse`.
 - `wadsrc/static/actors/actor.txt`: `A_JumpIfTargetInSight`.
+- Groups:
+  - `d_dehacked.cpp` `DehGroup`;
+  - `p_map.cpp` `PIT_CheckThing` (the projectile group in the infighting-0 branch);
+  - `p_mobj.cpp` `AActor::Serialize` (saves before 4553);
+  - `version.h` (SAVEVER 4553);
+  - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
 
 ## Tests
 
@@ -214,3 +225,9 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 
   Each check fails on the tree before its fix: the bolt, the closer and frame 0 on the stashed tree, and the massacre and
   NoiseAlert each on a build with that one change undone.
+- `fuactl scenarios mbfgroups` (`tools/fuactl/scenarios/mbfgroups.mjs`), offline and on a server: DSDHacked things fire a
+  patched missile through `SpawnObject` at a victim of another kind.
+  - With "Projectile group = 0" on both, the shot must hurt, group 0 being no group.
+  - With a shared group 3, the shot must be spared under normal infighting and must hurt on a `totalinfighting` map.
+
+  The two hurting checks fail on the tree before the change, and the spared one passes on both.
