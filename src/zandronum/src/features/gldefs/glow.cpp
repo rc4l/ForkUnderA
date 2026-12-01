@@ -45,6 +45,7 @@
 #include "textures/textures.h"
 
 #include "features/gldefs/glow.h"
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
 
 //===========================================================================
 // 
@@ -121,15 +122,16 @@ void gl_InitGlow(FScanner &sc)
 //==========================================================================
 int gl_CheckSpriteGlow(sector_t *sec, int lightlevel, fixed_t x, fixed_t y, fixed_t z)
 {
-	FTextureID floorpic = sec->GetTexture(sector_t::floor);
-	FTexture *tex = TexMan[floorpic];
-	if (tex != NULL && tex->isGlowing())
+	// [Doruk-Aksoy] features/sector-glow: the floor's own glow over its flat's.
+	const zx::sectorglow::Glow glow = zx::sectorglow::PlaneGlowOf(*sec, sector_t::floor);
+	const int glowHeight = (int)glow.height;
+	if (glow.on)
 	{
 		fixed_t floordiff = z - sec->floorplane.ZatPoint(x, y);
-		if (floordiff < tex->gl_info.GlowHeight*FRACUNIT && tex->gl_info.GlowHeight != 0)
+		if (floordiff < glowHeight*FRACUNIT && glowHeight != 0)
 		{
 			int maxlight = (255+lightlevel)>>1;
-			fixed_t lightfrac = floordiff / tex->gl_info.GlowHeight;
+			fixed_t lightfrac = floordiff / glowHeight;
 			if (lightfrac<0) lightfrac=0;
 			lightlevel= (int)((lightfrac*lightlevel + maxlight*(FRACUNIT-lightfrac))>>FRACBITS);
 		}

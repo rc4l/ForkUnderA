@@ -656,6 +656,14 @@ FArchive &operator<< (FArchive &arc, sector_t::splane &p)
 	arc << p.xform.xoffs << p.xform.yoffs << p.xform.xscale << p.xform.yscale 
 		<< p.xform.angle << p.xform.base_yoffs << p.xform.base_angle
 		<< p.Flags << p.Light << p.Texture << p.TexZ << p.alpha;
+	// [Doruk-Aksoy] features/sector-glow: a plane's own glow from 4551 on, none before.
+	if (SaveVersion >= 4551)
+		arc << p.GlowColor << p.GlowHeight;
+	else
+	{
+		p.GlowColor = 0;
+		p.GlowHeight = 0;
+	}
 	return arc;
 }
 

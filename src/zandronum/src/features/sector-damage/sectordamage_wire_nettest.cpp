@@ -51,7 +51,7 @@ TEST(SectorDamageWire, IsAppendedAfterTheLastExistingCommand) {
 	// [Doruk-Aksoy] The ids shipped before it keep their values, and it fits the SVC2 byte.
 	EXPECT_EQ(97, SVC2_SETLINEMAPPED);
 	EXPECT_EQ(98, SVC2_SETSECTORDAMAGE);
-	EXPECT_EQ(SVC2_SETSECTORDAMAGE + 1, NUM_SVC2_COMMANDS);
+	EXPECT_LT(SVC2_SETSECTORDAMAGE, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 

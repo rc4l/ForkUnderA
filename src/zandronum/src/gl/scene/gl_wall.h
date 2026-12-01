@@ -45,6 +45,7 @@ struct texcoord
 //==========================================================================
 
 #include "features/surfaces/sectorplane.h"   // [rc4l] GLSectorPlane, which the bake reads planes by too
+#include "features/sector-glow/computation/sectorglow_compute.h"	// [Doruk-Aksoy] Glow
 
 
 
@@ -111,6 +112,7 @@ public:
 
 
 	FTextureID topflat,bottomflat;
+	zx::sectorglow::Glow topglow, bottomglow;	// [Doruk-Aksoy] features/sector-glow: saved with the flats, the sector being maybe a copy
 	secplane_t topplane, bottomplane;	// we need to save these to pass them to the shader for calculating glows.
 
 	// these are not the same as ytop and ybottom!!!

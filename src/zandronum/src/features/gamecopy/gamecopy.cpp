@@ -153,7 +153,9 @@ int ChangePlane(const sector_splane_t (&rc)[2], const sector_splane_t (&live)[2]
 	{
 		if (!Same(rc[i].xform, live[i].xform)) change |= kPlacement;
 		if (!Same(rc[i].Flags, live[i].Flags) || !Same(rc[i].Light, live[i].Light) || !Same(rc[i].alpha, live[i].alpha) ||
-			!Same(rc[i].Texture, live[i].Texture) || !Same(rc[i].TexZ, live[i].TexZ)) change |= kShape;
+			!Same(rc[i].Texture, live[i].Texture) || !Same(rc[i].TexZ, live[i].TexZ) ||
+			// [Doruk-Aksoy] features/sector-glow: a plane's own glow lights the walls round it.
+			!Same(rc[i].GlowColor, live[i].GlowColor) || !Same(rc[i].GlowHeight, live[i].GlowHeight)) change |= kShape;
 	}
 	return change;
 }

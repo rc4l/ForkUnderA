@@ -62,6 +62,7 @@
 #include "gl/shaders/gl_shader.h"
 #include "gl/scene/gl_wallcache.h"
 #include "gl/scene/gl_observer.h"
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
 
 
 //==========================================================================
@@ -74,20 +75,18 @@ void GLWall::CheckGlowing()
 	bottomglowcolor[3] = topglowcolor[3] = 0;
 	if (!gl_isFullbright(Colormap.LightColor, lightlevel))
 	{
-		FTexture *tex = TexMan[topflat];
-		if (tex != NULL && tex->isGlowing())
+		// [Doruk-Aksoy] features/sector-glow: each plane's own glow over its flat's, worked out where the flats were saved.
+		if (topglow.on)
 		{
 			flags |= GLWall::GLWF_GLOW;
-			tex->GetGlowColor(topglowcolor);
-			topglowcolor[3] = tex->gl_info.GlowHeight;
+			topglowcolor[0] = topglow.r; topglowcolor[1] = topglow.g; topglowcolor[2] = topglow.b;
+			topglowcolor[3] = topglow.height;
 		}
-
-		tex = TexMan[bottomflat];
-		if (tex != NULL && tex->isGlowing())
+		if (bottomglow.on)
 		{
 			flags |= GLWall::GLWF_GLOW;
-			tex->GetGlowColor(bottomglowcolor);
-			bottomglowcolor[3] = tex->gl_info.GlowHeight;
+			bottomglowcolor[0] = bottomglow.r; bottomglowcolor[1] = bottomglow.g; bottomglowcolor[2] = bottomglow.b;
+			bottomglowcolor[3] = bottomglow.height;
 		}
 	}
 }
@@ -1539,6 +1538,8 @@ void GLWall::Process(seg_t *seg, sector_t * frontsector, sector_t * backsector)
 
 	topflat = frontsector->GetTexture(sector_t::ceiling);	// for glowing textures. These must be saved because
 	bottomflat = frontsector->GetTexture(sector_t::floor);	// the sector passed here might be a temporary copy.
+	topglow = zx::sectorglow::PlaneGlowOf(*frontsector, sector_t::ceiling);
+	bottomglow = zx::sectorglow::PlaneGlowOf(*frontsector, sector_t::floor);
 	topplane = frontsector->ceilingplane;
 	bottomplane = frontsector->floorplane;
 
@@ -1793,6 +1794,8 @@ void GLWall::ProcessLowerMiniseg(seg_t *seg, sector_t * frontsector, sector_t * 
 
 		topflat = frontsector->GetTexture(sector_t::ceiling);	// for glowing textures
 		bottomflat = frontsector->GetTexture(sector_t::floor);
+		topglow = zx::sectorglow::PlaneGlowOf(*frontsector, sector_t::ceiling);
+		bottomglow = zx::sectorglow::PlaneGlowOf(*frontsector, sector_t::floor);
 		topplane = frontsector->ceilingplane;
 		bottomplane = frontsector->floorplane;
 		dynlightindex = UINT_MAX;

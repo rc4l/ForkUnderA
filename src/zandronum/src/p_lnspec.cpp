@@ -75,6 +75,7 @@
 #include "features/acs-parity/computation/acsparity_compute.h"   // [Doruk-Aksoy] the means-of-death table
 #include "features/line-specials/computation/movers_compute.h"   // [Doruk-Aksoy] crush modes and stair flags
 #include "features/line-specials/computation/automap_compute.h"   // [Doruk-Aksoy] automap flags and styles
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the glow specials
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
 	int arg0, int arg1, int arg2, int arg3, int arg4)
@@ -3836,6 +3837,21 @@ FUNC(LS_Line_SetAutomapStyle)
 	return true;
 }
 
+// [Doruk-Aksoy] uzdoom@62afe5f0a9's (features/sector-glow): a plane's own glow, a negative height turning it off.
+FUNC(LS_Sector_SetFloorGlow)
+// Sector_SetFloorGlow (tag, height, r, g, b)
+{
+	zx::sectorglow::SetSectorGlow (arg0, sector_t::floor, zx::sectorglow::ComputeSpecialGlowColor (arg1, arg2, arg3, arg4), float(arg1));
+	return true;
+}
+
+FUNC(LS_Sector_SetCeilingGlow)
+// Sector_SetCeilingGlow (tag, height, r, g, b)
+{
+	zx::sectorglow::SetSectorGlow (arg0, sector_t::ceiling, zx::sectorglow::ComputeSpecialGlowColor (arg1, arg2, arg3, arg4), float(arg1));
+	return true;
+}
+
 // [Doruk-Aksoy] Sized by its entries, so a missing one fails the static_assert below rather than leaving a null slot.
 lnSpecFunc LineSpecials[] =
 {
@@ -4117,8 +4133,8 @@ lnSpecFunc LineSpecials[] =
 	/* 274 */ LS_Door_AnimatedClose,
 	/* 275 */ LS_Floor_Stop,
 	/* 276 */ LS_Ceiling_Stop,
-	/* 277 */ LS_NOP,		// Sector_SetFloorGlow
-	/* 278 */ LS_NOP,		// Sector_SetCeilingGlow
+	/* 277 */ LS_Sector_SetFloorGlow,
+	/* 278 */ LS_Sector_SetCeilingGlow,
 	/* 279 */ LS_Floor_MoveToValueAndCrush,
 	/* 280 */ LS_Ceiling_MoveToValueAndCrush,
 	/* 281 */ LS_Line_SetAutomapFlags,

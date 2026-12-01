@@ -125,6 +125,7 @@
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] SetSectorGlow
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] actor handles, fua_ 24020-24023
 #include "features/acs-position/acsposition.h"   // [Doruk-Aksoy] place and size by handle, fua_ 24036-24037
 #include "features/acs-position/computation/acsposition_compute.h"
@@ -5885,6 +5886,8 @@ enum EACSFunctions
 	// [Doruk-Aksoy] Eternity's, uzdoom@3a569f176d.
 	ACSF_GetLineX = 300,
 	ACSF_GetLineY = 301,
+	// [Doruk-Aksoy] features/sector-glow: UZDoom's, (int tag, int plane, int r, int g, int b, int height).
+	ACSF_SetSectorGlow = 400,
 
 	// [BB] Skulltag functions
 	ACSF_ResetMap = 100,
@@ -9808,6 +9811,11 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_GetLineX:
 		case ACSF_GetLineY:
 			return zx::acsparity::LineCoord(args[0], funcIndex - ACSF_GetLineX, args[1], args[2]);
+
+		case ACSF_SetSectorGlow:
+			zx::sectorglow::SetSectorGlow(args[0], args[1] ? sector_t::ceiling : sector_t::floor,
+				zx::sectorglow::ComputeAcsGlowColor(args[2], args[3], args[4]), float(args[5]));
+			break;
 
 		default:
 			break;
