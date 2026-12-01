@@ -953,6 +953,13 @@ bool zx::netsnapshot::GhostPresent(unsigned int id)
 	return (id < SNAP_MAXID) && (g_ghosts[id].present != false);
 }
 
+bool zx::netsnapshot::GhostCorpse(unsigned int id)
+{
+	clent_Init();
+	return (id < SNAP_MAXID) && g_ghosts[id].present
+		&& ((g_ghosts[id].nextState.misc & SNAPMISC_CORPSE) != 0);
+}
+
 bool zx::netsnapshot::GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z)
 {
 	clent_Init();

@@ -174,6 +174,9 @@ bool PresentIds(const unsigned int*& ids, unsigned int& count, int& newestFrame)
 // Cheap single-id presence test, for consumers that hold their own id list and
 // need to know which entries have gone away.
 bool GhostPresent(unsigned int id);
+// [Kaori-Chani] Whether a present ghost's newest record carries the corpse bit, its actor dead
+// on the server.
+bool GhostCorpse(unsigned int id);
 
 // Whether this id left within the last `withinMS` of arrival time, telling a
 // dropped entity from one never held.

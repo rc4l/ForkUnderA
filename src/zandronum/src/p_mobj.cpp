@@ -7072,7 +7072,11 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 	// [rc4l] Ported from qzandronum@4d7b8870...: moved BELOW the target/master/tracer setting above --
 	// it used to return here first, so client-predicted puffs never got their target set.
 	if ( NETWORK_InClientMode() )
+	{
+		// [Kaori-Chani] features/net-snapshot: the shooter's prediction, for the [snap] shots line.
+		zx::netsnapshot::NotePredictedPuff( puff, source, vict );
 		return NULL;
+	}
 
 
 	if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);

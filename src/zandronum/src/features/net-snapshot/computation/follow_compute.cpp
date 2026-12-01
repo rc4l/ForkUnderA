@@ -17,6 +17,16 @@ bool ComputeLeaveDestroysLegacy(bool isInventory) { return !isInventory; }
 
 bool ComputeMirrorMayCollide(bool legacyHidden) { return !legacyHidden; }
 
+bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool solid)
+{
+	return (linkRule && standsIn) ? classLinks : solid;
+}
+
+uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared)
+{
+	return (flags & ~life) | (cleared ? 0 : (classFlags & life));
+}
+
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass) { return wantKnown && (mirrorClass != wantClass); }
 
 uint32_t ComputeLegacyDeathFlags(uint32_t flags, uint32_t corpse, uint32_t cleared) { return (flags | corpse) & ~cleared; }

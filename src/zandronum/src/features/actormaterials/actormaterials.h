@@ -83,6 +83,11 @@ void ResetLevelInstances();
 // [Doruk-Aksoy] Every actor back on its DECORATE material with no values of its own, as a round reset starts the level afresh on the server and each client.
 void ResetRound();
 
+// [Kaori-Chani] Adds the actors a higher feature holds outside the thinker statnums, which the
+// fua_actormaterials listing walks after the thinkers; features/net-snapshot installs its mirrors.
+typedef void (*ExtraActorWalk)(std::vector<AActor *> &out);
+void SetExtraActorWalk(ExtraActorWalk walk);
+
 }} // namespace zx::actormaterials
 
 #endif // ZX_ACTORMATERIALS_H

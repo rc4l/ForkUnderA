@@ -39,7 +39,13 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
   synced one, whose health the server holds; a client's `P_DamageMobj` would take the health off locally
   and keep it (`ComputeClientMayDamage`).
 - Net ids are Zandronum's `NetID`, the same on a server and its clients; 0 names no actor, as UZDoom's
-  world id does.
+  world id does. On a snapshot client a mirror that stands in for its actor answers both
+  functions with its snapshot id, the server's `NetID` (`netsnapshot::ActorForNetID`, `NetIDOf`),
+  as at level 3.
+- `CheckProximity` and `CountProximity` walk a client's standing mirrors after the thinkers
+  (`netsnapshot::StandingMirrorAt`), a mirror counting as killed by the wire's corpse bit
+  (`MirrorIsDead`); the thinker walk is not asked again once done, since a finished iterator
+  starts over.
 - A step or drop-off height a script changes goes to clients through `SetThingProperty`, and to a
   joining client when it differs from the default, since clients move their own pawn and walking
   monsters through `P_TryMove`. A damage type stays on the server.
@@ -93,6 +99,8 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
 - `d_netinfo.cpp`, `d_player.h`, `namedef.h`: the `fviewbob` cvar, `userinfo_t::GetFViewBob` and its name;
   `p_mobj.cpp` `P_ZMovement` and `p_user.cpp` `P_CalcHeight`: its two gates; `p_acs.h`: `PLAYERINFO_FVIEWBOB`.
 - `features/actor-flags`: `ChangeActorFlag`, for `SetActorFlag`.
+- `features/net-snapshot`: `ActorForNetID` and `NetIDOf`, for `SetActivatorByNetID` and `GetNetID`;
+  `MirrorCount`, `StandingMirrorAt` and `MirrorIsDead` for the proximity walk.
 - `d_player.h`, `p_user.cpp`, `g_game.cpp`: `player_t::SoundClass`, its copy, save and respawn, and `GetSoundClass`;
   `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.cpp`, `cl_main.cpp`, `sv_main.cpp`: its command and
   the joiner's copy; `features/net-replication/playerstate`: `SendPlayerSoundClass`; `version.h`: SAVEVER 4545.

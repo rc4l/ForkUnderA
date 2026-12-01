@@ -8,8 +8,9 @@ reference: [`docs/modding/acs/Line_traces.md`](../../../../../docs/modding/acs/L
   the `TRF_` flags, `ComputeLineTraceStart` its start, and `ComputeLineTraceDecision` is its
   `CheckLineTrace`. `TRF_BLOCKSELF` leaves out `MF8_BLOCKASPLAYER`, which we don't have; portal counting is
   dropped. Actors are hit at their attack extents unless `TRF_FUA_PHYSICALSIZE` asks for `TRACE_NoPassWidth`.
-- A trace passes through a client's snapshot mirror (`NETFL_MIRROR`), which only draws the actor scripts
-  read, so no hit is ever a mirror.
+- A trace passes through a client's snapshot mirror (`NETFL_MIRROR`) that only draws the actor
+  scripts read, its hidden legacy copy, below level 3. A mirror that stands in for its actor
+  (`netsnapshot::MirrorStandsIn`, as at level 3) is the actor, and a trace hits it.
 - A server's trace from a player is unlagged, as its hitscans are (`RewindScope`): `UNLAGGED_Reconcile` puts the other
   players and the planes back where its client saw them, a reconciliation blocker keeps a callback's own attack
   from rewinding again, and `UNLAGGED_Restore` ends it. `ComputeTraceRewinds` decides (a player's trace,
@@ -45,6 +46,7 @@ reference: [`docs/modding/acs/Line_traces.md`](../../../../../docs/modding/acs/L
 - `g_level.cpp`: `EnterLevel`, so the full-script warning shows once a map.
 - `version.h`: SAVEVER 4541, 4542 and 4543.
 - `features/acs-argcount`: each function's minimum argument count.
+- `features/net-snapshot`: `MirrorStandsIn`, in `fua_LineTrace`'s decision and a rule tracer's.
 - `unlagged.cpp`: `UNLAGGED_Reconcile`, `UNLAGGED_Restore`, `UNLAGGED_IsReconciled` and the reconciliation
   blocker, around each trace.
 
