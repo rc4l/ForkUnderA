@@ -124,3 +124,15 @@ TEST(GLApi, OnlyGLShadersAreToldTheirApi)
 	EXPECT_EQ("#define FUA_API_GL 1\n#define FUA_LAYER_BINDINGS 1\n", ComputeApiShaderDefines(true));
 	EXPECT_EQ("", ComputeApiShaderDefines(false));
 }
+
+TEST(GLApi, OnlyX11PresentsTheLinuxGLDevice)
+{
+	std::string why = "stale";
+	EXPECT_TRUE(ComputeGLWindowSystemUsable("x11", why));
+	EXPECT_EQ("", why);
+	EXPECT_FALSE(ComputeGLWindowSystemUsable("wayland", why));
+	EXPECT_NE(std::string::npos, why.find("SDL runs on wayland"));
+	EXPECT_NE(std::string::npos, why.find("SDL_VIDEODRIVER=x11"));
+	EXPECT_FALSE(ComputeGLWindowSystemUsable("", why));
+	EXPECT_NE(std::string::npos, why.find("no video driver"));
+}

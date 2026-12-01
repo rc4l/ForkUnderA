@@ -28,6 +28,9 @@ bool ComputeHasGLExtension(const std::string &list, const std::string &name);
 // [Doruk-Aksoy] Whether a context's extensions name glClipControl's, which is all Diligent's GL device looks at before turning [0,1] depth on.
 bool ComputeHasClipControl(const std::string &extensions);
 
+// [Doruk-Aksoy] Whether SDL's video driver lets Diligent's Linux GL device present, which it does through GLX on an X11 window; else false with the reason.
+bool ComputeGLWindowSystemUsable(const std::string &sdlDriver, std::string &reason);
+
 // [Doruk-Aksoy] The GLSL version the translated shaders declare for a context: 450 from GL 4.5, else the context's own (430, 440).
 int ComputeGLSLVersion(int major, int minor);
 

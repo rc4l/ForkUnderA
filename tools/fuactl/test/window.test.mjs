@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { windowKind, parseWindowLines, shotScript, resizeScript, gameWindowOf, activateScript } from "../src/window.mjs";
+import { windowKind, parseWindowLines, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine } from "../src/window.mjs";
 
 // [rc4l] Queue #41 was read off a hung GL window and a minimized backend one, with PowerShell written beside the tool each time.
 test("a window is GL's or the backend's by its title", () => {
@@ -43,4 +43,14 @@ test("a resize keeps the window where it stands and sizes the instance's game wi
   assert.equal(gameWindowOf([w(1, "vk"), w(2, "gl"), w(1, "gl"), w(1, null)], 1).hwnd, "1gl");
   assert.equal(gameWindowOf([w(1, null), w(1, "vk")], 1).hwnd, "1vk");
   assert.equal(gameWindowOf([w(2, "gl")], 1), null);
+});
+
+test("a shot line gives whether the window was captured and its client size", () => {
+  assert.deepEqual(parseShotLine("noise\r\nSHOT|1|1100|700\r\n"), { ok: true, width: 1100, height: 700 });
+  assert.deepEqual(parseShotLine("SHOT|0|1|1"), { ok: false, width: 1, height: 1 });
+});
+
+test("no shot line is a failed capture of no size", () => {
+  assert.deepEqual(parseShotLine(""), { ok: false, width: 0, height: 0 });
+  assert.deepEqual(parseShotLine(undefined), { ok: false, width: 0, height: 0 });
 });

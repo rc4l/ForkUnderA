@@ -106,10 +106,25 @@ function runPowerShell(script) {
   return r.stdout || "";
 }
 
+// [Doruk-Aksoy] What shotScript printed: whether the window was captured and its client area's size.
+export function parseShotLine(text) {
+  const line = String(text || "").split(/\r?\n/).find((l) => l.startsWith("SHOT|")) || "";
+  const [, ok, width, height] = line.split("|");
+  return { ok: ok === "1", width: Number(width) || 0, height: Number(height) || 0 };
+}
+
 // [rc4l] Sizes process pid's game window to width by height, false when it has none.
 export function resizeEngineWindow(pid, width, height) {
   const target = gameWindowOf(engineWindows().windows, pid);
   return !!target && runPowerShell(resizeScript(target.hwnd, width, height)).includes("SIZED|1");
+}
+
+// [Doruk-Aksoy] Process pid's game window as the compositor shows it, saved to out, so a test sees what was presented rather than what the engine drew offscreen; null when it has none.
+export function shotEngineWindow(pid, out) {
+  const target = gameWindowOf(engineWindows().windows, pid);
+  if (!target) return null;
+  const shot = parseShotLine(runPowerShell(shotScript(target.hwnd, out)));
+  return { ...shot, ok: shot.ok && !target.minimized, out };
 }
 
 // [rc4l] Tells every window of process pid its application was switched to or away from, as alt-tab does; the windows told.
@@ -127,7 +142,6 @@ export function engineWindows({ shot = null, out = null } = {}) {
   if (!shot) return { windows };
   const target = windows.find((w) => w.kind === shot);
   if (!target) return { windows, shot: null };
-  const line = runPowerShell(shotScript(target.hwnd, out)).split(/\r?\n/).find((l) => l.startsWith("SHOT|")) || "";
-  const [, ok, width, height] = line.split("|");
-  return { windows, shot: { hwnd: target.hwnd, out, ok: ok === "1" && !target.minimized, width: Number(width), height: Number(height) } };
+  const taken = parseShotLine(runPowerShell(shotScript(target.hwnd, out)));
+  return { windows, shot: { hwnd: target.hwnd, out, ...taken, ok: taken.ok && !target.minimized } };
 }
