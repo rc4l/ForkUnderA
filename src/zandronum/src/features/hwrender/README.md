@@ -189,7 +189,9 @@ browser's refresh holds, never what the frame time would allow.
 
 The sky is three files: the level's dome or box and the fade (`diligent/dgsky.cpp`), the skybox portal and
 the surfaces painted from it by screen position (`dgskyportal.cpp`), and other skies' pictures
-(`dgskylooks.cpp`), sharing `dgsky_internal.h`. Line mirrors are `dgviews.cpp`; reflective planes and
+(`dgskylooks.cpp`), sharing `dgsky_internal.h`. A level's set-up makes every sky its sectors can show
+(`PrepareSkyLooks`, `ComputeLevelSkyKeys`) with the player's view's pictures of them (`ComputeSkyLookPicturesAhead`),
+so a transfer line's sky first seen in play costs no pipeline, texture or target. Line mirrors are `dgviews.cpp`; reflective planes and
 stacked views, drawn into pooled targets, are `dgviewtargets.cpp`.
 
 Every pass `DrawWorld` draws binds its own targets through `BeginPassTargets` (`dgscene.cpp`): its colour,
