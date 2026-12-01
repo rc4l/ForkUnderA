@@ -586,10 +586,10 @@ static int ReshadeSegFromMap(int segIndex)
 	if (sc.hasOwnLitPiece) { g_reshadeFF++; return -1; }   // [rc4l] its light is not in bandLight
 
 	zx::surfaces::DerivedWallLight dl;
-	FDynamicColormap *cmFrom = NULL;
+	FColormap cmFrom;
 	// [rc4l] Owner first, since it is a table lookup and the light is not, and about 140 segs a tic on AOW03 are not owners.
 	if (!SegOwnsItsSide(segIndex)) { g_reshadeNotOwner++; return -1; }
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom) || cmFrom == NULL) { g_reshadeNoLight++; return -1; }
+	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) { g_reshadeNoLight++; return -1; }
 
 	const TArray<lightlist_t> *lights;
 	const int nLights = BandLights(seg, lights);
@@ -652,7 +652,7 @@ static bool BakeFloodPiece(MeshRange &range, const zx::surfaces::DerivedWallSpan
 	const sector_t *sec = d.floodSector;
 	const void *mat = d.material;
 	FColormap cm;
-	cm = sec->rc.ColorMap;
+	cm.FromSector(sec->rc);
 	int lightLevel = d.floodCeiling ? sec->rc.GetCeilingLight() : sec->rc.GetFloorLight();
 	if (lightLevel < 0) lightLevel = -lightLevel;   // [rc4l] DrawFloodedPlane takes abs() of it
 	ApplyFullbright(mat, cm, lightLevel);
@@ -769,7 +769,7 @@ static bool PartMissing(const side_t *side, int part)
 }
 
 // [rc4l] GL's fog boundary sheet on a line from a fogged sector into a clear one (gl_CheckFog), over the opening DoMidTexture gives it: one translucent piece the shader paints in the fog's colour at its density.
-static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces::DerivedWallLight &dl, FDynamicColormap *cmFrom)
+static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces::DerivedWallLight &dl, const FColormap &cmFrom)
 {
 	sector_t *front = seg->frontsector, *back = seg->backsector;
 	if (back == NULL || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
@@ -832,12 +832,12 @@ int BakeSegFromMap(int segIndex)
 	SegCache &sc = g_cache[segIndex];
 
 	zx::surfaces::DerivedWallLight dl;
-	FDynamicColormap *cmFrom = NULL;
+	FColormap cmFrom;
 	// One quad per sidedef -- see SegOwnsItsSide. Every other seg on it would build the same four
 	// corners again, in the same plane, and the two would stipple against each other.
 	if (!SegOwnsItsSide(segIndex)) return -1;
 	// [rc4l] A seg whose light cannot be derived keeps its ranges as they are; squashing them here is what put a hole in dbab01.
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom) || cmFrom == NULL) return -1;
+	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) return -1;
 	sc.mapBaked = true;
 	RecordSideBaked(int(seg->sidedef - sides));
 
@@ -1309,6 +1309,7 @@ static SectorLook LookOf(const sector_t &s)
 	l.floorPic = s.rc.GetTexture(sector_t::floor).GetIndex();
 	l.ceilPic = s.rc.GetTexture(sector_t::ceiling).GetIndex();
 	l.colormap = s.rc.ColorMap;
+	l.fogDensity = s.rc.FogDensity;
 	return l;
 }
 

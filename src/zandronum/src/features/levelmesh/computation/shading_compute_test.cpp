@@ -96,24 +96,43 @@ TEST(Shading, FogDensityFollowsTheLevelsRules)
 {
 	ShadingEnv e = Env();
 	e.lightMode = 4;
-	EXPECT_EQ(ComputeFogDensity(100, 0, e), 18.f);   // [rc4l] Legacy's default when the level sets none
+	EXPECT_EQ(ComputeFogDensity(100, 0, 0, e), 18.f);   // [rc4l] Legacy's default when the level sets none
 	e.fogDensity = 40;
-	EXPECT_EQ(ComputeFogDensity(100, 0, e), 40.f);
+	EXPECT_EQ(ComputeFogDensity(100, 0, 0, e), 40.f);
 	e = Env();
-	EXPECT_EQ(ComputeFogDensity(300, 0, e), ComputeDistFog(70, true, 255));   // [rc4l] black fog, light clamped into the table
+	EXPECT_EQ(ComputeFogDensity(300, 0, 0, e), ComputeDistFog(70, true, 255));   // [rc4l] black fog, light clamped into the table
 	e.lightMode = 0;
-	EXPECT_EQ(ComputeFogDensity(100, 0, e), ComputeDistFog(70, false, 100));
+	EXPECT_EQ(ComputeFogDensity(100, 0, 0, e), ComputeDistFog(70, false, 100));
 	e.lightMode = 8;
-	EXPECT_EQ(ComputeFogDensity(100, 0, e), 0.f);
+	EXPECT_EQ(ComputeFogDensity(100, 0, 0, e), 0.f);
 	e = Env(); e.outsideFogDensity = 50; e.outsideFogColor = 0x00102030;
-	EXPECT_EQ(ComputeFogDensity(100, 0xff102030, e), 50.f);   // [rc4l] the fade's alpha does not count
+	EXPECT_EQ(ComputeFogDensity(100, 0xff102030, 0, e), 50.f);   // [rc4l] the fade's alpha does not count
 	e.outsideFogColor = 0xff102030;                           // [rc4l] an outside fog marked unset does not apply
-	EXPECT_EQ(ComputeFogDensity(100, 0x102030, e), 155.f);
+	EXPECT_EQ(ComputeFogDensity(100, 0x102030, 0, e), 155.f);
 	e.fogDensity = 24;
-	EXPECT_EQ(ComputeFogDensity(100, 0x102030, e), 24.f);
+	EXPECT_EQ(ComputeFogDensity(100, 0x102030, 0, e), 24.f);
 	e.fogDensity = 0;
-	EXPECT_EQ(ComputeFogDensity(240, 0x102030, e), 30.f);
-	EXPECT_EQ(ComputeFogDensity(250, 0x102030, e), 0.f);
+	EXPECT_EQ(ComputeFogDensity(240, 0x102030, 0, e), 30.f);
+	EXPECT_EQ(ComputeFogDensity(250, 0x102030, 0, e), 0.f);
+}
+
+TEST(Shading, ASectorsOwnFogDensityBeatsEveryRuleButLegacyLightMode)
+{
+	ShadingEnv e = Env();
+	e.fogDensity = 24; e.outsideFogDensity = 50; e.outsideFogColor = 0x00102030;
+	EXPECT_EQ(ComputeFogDensity(100, 0x102030, 64, e), 64.f);   // [Doruk-Aksoy] over the outside fog and the level's density
+	EXPECT_EQ(ComputeFogDensity(250, 0x405060, 64, e), 64.f);   // [Doruk-Aksoy] a bright sector's coloured fog is no longer clear
+	EXPECT_EQ(ComputeFogDensity(100, 0, 64, e), 64.f);          // [Doruk-Aksoy] black fog too, in place of the distance table
+	e.lightMode = 8;
+	EXPECT_EQ(ComputeFogDensity(100, 0, 64, e), 64.f);
+	e.lightMode = 4;
+	EXPECT_EQ(ComputeFogDensity(100, 0x102030, 64, e), 24.f);   // [Doruk-Aksoy] DoomLegacy light mode keeps the level's
+	ShadingInput in = Surface(128);
+	in.fadeColor = 0x102030; in.fogDensity = 100;
+	e = Env();
+	EXPECT_FLOAT_EQ(ComputeShading(in, e).fogDensity, 100.f * kScale);
+	e.inSkybox = true;
+	EXPECT_FLOAT_EQ(ComputeShading(in, e).fogDensity, 150.f * kScale);   // [Doruk-Aksoy] half as dense again in a skybox, as UZDoom's SetFog
 }
 
 TEST(Shading, AnOrdinarySurfaceIsLitAndFoggedToBlack)
@@ -295,7 +314,7 @@ TEST(ComputeSameLevelShading, EverySettingButTheFixedColormapAndSkybox)
 TEST(ComputeSameShadingInput, EveryFieldCounts)
 {
 	ShadingInput a;
-	a.lightLevel = 160; a.fogLevel = 160; a.relLight = 16; a.lightColor = 0xffffff; a.fadeColor = 0; a.blendFactor = 0; a.desaturation = 0;
+	a.lightLevel = 160; a.fogLevel = 160; a.relLight = 16; a.lightColor = 0xffffff; a.fadeColor = 0; a.blendFactor = 0; a.desaturation = 0; a.fogDensity = 0;
 	a.noFog = false; a.additive = false;
 	EXPECT_TRUE(ComputeSameShadingInput(a, a));
 	const auto differs = [&](void (*edit)(ShadingInput &)) { ShadingInput c = a; edit(c); return !ComputeSameShadingInput(a, c); };
@@ -306,6 +325,7 @@ TEST(ComputeSameShadingInput, EveryFieldCounts)
 	EXPECT_TRUE(differs([](ShadingInput &i) { i.fadeColor = 0x202020; }));
 	EXPECT_TRUE(differs([](ShadingInput &i) { i.blendFactor = 1; }));
 	EXPECT_TRUE(differs([](ShadingInput &i) { i.desaturation = 31; }));
+	EXPECT_TRUE(differs([](ShadingInput &i) { i.fogDensity = 40; }));
 	EXPECT_TRUE(differs([](ShadingInput &i) { i.noFog = true; }));
 	EXPECT_TRUE(differs([](ShadingInput &i) { i.additive = true; }));
 }

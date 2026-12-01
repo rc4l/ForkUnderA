@@ -37,6 +37,7 @@ static ShadingInput InputOf(int lightlevel, int foglevel, int rellight, const FC
 	in.fadeColor = cm.FadeColor.d;
 	in.blendFactor = cm.blendfactor;
 	in.desaturation = cm.desaturation;
+	in.fogDensity = cm.fogDensity;
 	in.noFog = noFog;
 	in.additive = additive;
 	return in;
@@ -146,7 +147,7 @@ SectorLightEntry SectorLightEntryOf(int sector)
 	if (sector < 0 || sector >= numsectors) return e;
 	const sector_t &s = sectors[sector];
 	FColormap cm;
-	cm = s.rc.ColorMap;
+	cm.FromSector(s.rc);
 	e.lightLevel = s.rc.lightlevel;
 	e.floorLight = gl_ClampLight(s.rc.GetFloorLight());
 	e.ceilingLight = gl_ClampLight(s.rc.GetCeilingLight());
@@ -154,6 +155,7 @@ SectorLightEntry SectorLightEntryOf(int sector)
 	e.fadeColor = cm.FadeColor.d;
 	e.blendFactor = cm.blendfactor;
 	e.desaturation = cm.desaturation;
+	e.fogDensity = cm.fogDensity;
 	return e;
 }
 
@@ -162,7 +164,7 @@ void CaptureLevelShadingFrom(int lightlevel, int rellight, const FColormap &cm, 
 	Capture(lightlevel, lightlevel, rellight, cm, out, noFog, false, true);
 	if (guess.sector < 0) return;
 	const SectorLitInput in = ComputeSectorLitInput(SectorLightEntryOf(guess.sector), guess, RenderShadingEnv(false).fadeTable);
-	if (!ComputeSectorLitReproduces(in, lightlevel, rellight - getExtraLight(), cm.LightColor.d, cm.FadeColor.d, cm.blendfactor, cm.desaturation)) return;
+	if (!ComputeSectorLitReproduces(in, lightlevel, rellight - getExtraLight(), cm.LightColor.d, cm.FadeColor.d, cm.blendfactor, cm.desaturation, cm.fogDensity)) return;
 	out.sectorLight = guess;
 	out.sectorLitNoFog = noFog;
 }

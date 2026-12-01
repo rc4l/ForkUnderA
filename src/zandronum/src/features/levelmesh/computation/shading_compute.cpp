@@ -84,9 +84,10 @@ float ComputeDistFog(int distFog, bool softTable, int i)
 	return 0.f;
 }
 
-float ComputeFogDensity(int lightLevel, unsigned fogColor, const ShadingEnv &env)
+float ComputeFogDensity(int lightLevel, unsigned fogColor, int sectorDensity, const ShadingEnv &env)
 {
 	if (env.lightMode & 4) return (float)(env.fogDensity ? env.fogDensity : 18);
+	if (sectorDensity != 0) return (float)sectorDensity;
 	if ((fogColor & 0xffffff) == 0)
 		return env.lightMode != 8 ? ComputeDistFog(env.distFog, env.lightMode != 0, Clamp(lightLevel, 0, 255)) : 0.f;
 	if (env.outsideFogDensity != 0 && (env.outsideFogColor >> 24) != 0xff &&
@@ -129,7 +130,7 @@ Shading ComputeShading(const ShadingInput &in, const ShadingEnv &env)
 	if (env.fadeTable) { density = 70; color = 0x808080; }
 	else if (!in.noFog && !env.fixedColormap)
 	{
-		density = ComputeFogDensity(in.fogLevel, in.fadeColor, env);
+		density = ComputeFogDensity(in.fogLevel, in.fadeColor, in.fogDensity, env);
 		color = in.fadeColor & 0xffffff;
 	}
 	else { density = 0; color = 0; }
@@ -158,7 +159,7 @@ Shading ComputeShading(const ShadingInput &in, const ShadingEnv &env)
 bool ComputeSameShadingInput(const ShadingInput &a, const ShadingInput &b)
 {
 	return a.lightLevel == b.lightLevel && a.fogLevel == b.fogLevel && a.relLight == b.relLight && a.lightColor == b.lightColor && a.fadeColor == b.fadeColor &&
-		a.blendFactor == b.blendFactor && a.desaturation == b.desaturation && a.noFog == b.noFog && a.additive == b.additive;
+		a.blendFactor == b.blendFactor && a.desaturation == b.desaturation && a.fogDensity == b.fogDensity && a.noFog == b.noFog && a.additive == b.additive;
 }
 
 bool ComputeSameLevelShading(const ShadingEnv &a, const ShadingEnv &b)

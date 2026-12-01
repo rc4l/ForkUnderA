@@ -355,3 +355,11 @@ Command SetSectorGlow
 	Long ceilingColor
 	Float ceilingHeight
 EndCommand
+
+# [Doruk-Aksoy] features/fog-density: a sector's own fog density (UZDoom's SetFogDensity and UDMF fogdensity), halved, 0 for the level's
+# rules and up to 256 from a map; its id is appended last so no existing one moves.
+Command SetSectorFogDensity
+	ExtendedCommand
+	Sector sector
+	Short density
+EndCommand

@@ -107,7 +107,7 @@ static void BuildPlane(sector_t *sec, int which, HorizonPlane &out)
 	const bool ceiling = (which == sector_t::ceiling);
 	int lightlevel = gl_ClampLight(ceiling ? sec->rc.GetCeilingLight() : sec->rc.GetFloorLight());
 	FColormap cm;
-	cm = sec->rc.ColorMap;
+	cm.FromSector(sec->rc);
 	if (sec->e != NULL && sec->e->rcXFloor.ffloors.Size())
 	{
 		lightlist_t *light = zx::gamecopy::GetPlaneLight(sec, ceiling ? sec->rc.ceilingplane : sec->rc.floorplane, ceiling);

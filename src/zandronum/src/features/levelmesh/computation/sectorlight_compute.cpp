@@ -18,6 +18,7 @@ SectorLitInput ComputeSectorLitInput(const SectorLightEntry &e, const SectorLigh
 	in.fadeColor = e.fadeColor;
 	in.blendFactor = e.blendFactor;
 	in.desaturation = e.desaturation;
+	in.fogDensity = e.fogDensity;
 	if (r.kind == kSectorLitFloor) { in.lightLevel = e.floorLight; return in; }
 	if (r.kind == kSectorLitCeiling) { in.lightLevel = e.ceilingLight; return in; }
 	const int org = Clamp255(e.lightLevel);
@@ -32,10 +33,11 @@ SectorLitInput ComputeSectorLitInput(const SectorLightEntry &e, const SectorLigh
 	return in;
 }
 
-bool ComputeSectorLitReproduces(const SectorLitInput &in, int lightLevel, int relLight, unsigned lightColor, unsigned fadeColor, int blendFactor, int desaturation)
+bool ComputeSectorLitReproduces(const SectorLitInput &in, int lightLevel, int relLight, unsigned lightColor, unsigned fadeColor, int blendFactor, int desaturation,
+                                int fogDensity)
 {
 	return in.lightLevel == lightLevel && in.relLight == relLight && in.lightColor == lightColor && in.fadeColor == fadeColor &&
-		in.blendFactor == blendFactor && in.desaturation == desaturation;
+		in.blendFactor == blendFactor && in.desaturation == desaturation && in.fogDensity == fogDensity;
 }
 
 void ComputeSectorLightWords(const SectorLightEntry &e, unsigned out[kSectorLightWords])
@@ -47,7 +49,7 @@ void ComputeSectorLightWords(const SectorLightEntry &e, unsigned out[kSectorLigh
 	out[4] = e.fadeColor;
 	out[5] = (unsigned)e.blendFactor;
 	out[6] = (unsigned)e.desaturation;
-	out[7] = 0;
+	out[7] = (unsigned)e.fogDensity;
 }
 
 }} // namespace zx::levelmesh

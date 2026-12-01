@@ -126,6 +126,7 @@
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] SetSectorGlow
+#include "features/fog-density/fogdensity.h"	// [Doruk-Aksoy] SetFogDensity
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] actor handles, fua_ 24020-24023
 #include "features/acs-position/acsposition.h"   // [Doruk-Aksoy] place and size by handle, fua_ 24036-24037
 #include "features/acs-position/computation/acsposition_compute.h"
@@ -5888,6 +5889,8 @@ enum EACSFunctions
 	ACSF_GetLineY = 301,
 	// [Doruk-Aksoy] features/sector-glow: UZDoom's, (int tag, int plane, int r, int g, int b, int height).
 	ACSF_SetSectorGlow = 400,
+	// [Doruk-Aksoy] features/fog-density: UZDoom's, (int tag, int density).
+	ACSF_SetFogDensity = 401,
 
 	// [BB] Skulltag functions
 	ACSF_ResetMap = 100,
@@ -9815,6 +9818,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_SetSectorGlow:
 			zx::sectorglow::SetSectorGlow(args[0], args[1] ? sector_t::ceiling : sector_t::floor,
 				zx::sectorglow::ComputeAcsGlowColor(args[2], args[3], args[4]), float(args[5]));
+			break;
+
+		case ACSF_SetFogDensity:
+			zx::fogdensity::SetFogDensity(args[0], zx::fogdensity::ComputeAcsFogDensity(args[1]));
 			break;
 
 		default:
