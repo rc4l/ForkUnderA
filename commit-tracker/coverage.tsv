@@ -15987,7 +15987,7 @@ ea007f56f22af7847e56c04d432ff0ea83878b03	2022-06-02T17:49:39Z	fix scrolling when
 df74288f7bcac0163663e18eb63816a3e4d00089	2022-06-02T22:30:34Z	- use the same rules for cutscenes as for old intermissions when travelling in a hub	pending		/
 b91f87e4eda489c5a504eeffe2d3370c8dd47a1f	2022-06-03T17:43:50Z	- Rebuild nodes for 1024.wad MAP02 to fix invisible obstacle near the exit area	pending		/
 e619e40f9272d326e08d33efe8d75cf497a418c5	2022-06-03T21:56:08Z	- text update.	pending		/
-26a377c009ab99425beeeb05052399d54aa8509c	2022-06-04T07:23:46Z	- fixed undefined behavior with Dehacked's value parser.	pending		/
+26a377c009ab99425beeeb05052399d54aa8509c	2022-06-04T07:23:46Z	- fixed undefined behavior with Dehacked's value parser.	ported		caaf9c85b
 ab856e4f6aa078ea3cff931baf3c8e5918d4a65c	2022-06-04T16:49:31Z	- consider "fonts" and "models" reserved folder names.	pending		/
 c597ba2fefdab40749d36e60fde070355d507f4a	2022-06-04T19:31:19Z	- made cutscenes at engine startup work.	pending		/
 3c96f7e21cc22ae217d26cbf990cc8e4f0c874f5	2022-06-04T19:58:46Z	- added handling for start-of-episode cutscenes.	pending		/
@@ -16029,7 +16029,7 @@ be2fe0f3043b8ddbbcf873ec15c8a30be1825ce6	2022-06-12T22:08:34Z	- check point push
 ac5e9697598bc6aba86e9d9578925725069d3e03	2022-06-15T09:30:21Z	Update ZDRay keywords	pending		/
 004a962ed55a546b266671baa1782d4e9eb6ac3d	2022-06-15T11:48:57Z	Actually parse the new ZDRayInfo keys	pending		/
 972e9cba09286e1e551f5a5913962be003119ba9	2022-06-15T18:20:16Z	Standardize and finalize the naming conventions for the new UDMF keys to everything lightmap-related to use an "lm_" prefix.	pending		/
-431c47c95793ff81b0079f764f5ba75bcd6b71c3	2022-06-15T20:04:01Z	- fixed setup of ready state with Dehacked.	pending		/
+431c47c95793ff81b0079f764f5ba75bcd6b71c3	2022-06-15T20:04:01Z	- fixed setup of ready state with Dehacked.	ported		caaf9c85b
 355219d614c99bcdb586acb37b6b7b8b716839ce	2022-06-15T20:15:36Z	- fixed several scale related floating point conversion warnings.	pending		/
 e62fe65d00fda3c5db28ce86fa34e9b7cbc4618d	2022-06-16T06:21:27Z	- silenced a few more float conversion warnings.	pending		/
 2397b9c117638d161ae1c76f0c0ae0f8784b3faf	2022-06-16T06:23:09Z	- missed a ZScript declaration.	pending		/
@@ -17155,7 +17155,7 @@ efef4bdfd1923a8db0da6c92e534408e423d2cde	2023-12-17T12:32:44Z	addressed a few wa
 273f7c55bca00e567a4473c163cd2543845eb0e7	2023-12-17T16:15:14Z	fixed some filesystem issues with directories and compression.	pending		/
 d11bf52831079d78c87ef7baac44d009b6abf7e6	2023-12-19T18:09:35Z	fixed crash with files from directories.	pending		/
 a31cfa97e4a092122c77a7ab926bb092ffe3ba10	2023-12-19T23:06:49Z	fixed typo in FZipFile::GetRawData.	pending		/
-3f05f38a600307e443e9396ece8bcadd0d420cf1	2023-12-19T23:11:09Z	fix max health for Doom's health bonus with Dehacked modifications present.	pending		/
+3f05f38a600307e443e9396ece8bcadd0d420cf1	2023-12-19T23:11:09Z	fix max health for Doom's health bonus with Dehacked modifications present.	adapted		caaf9c85b
 e572bb8db32dad31653dd59252c7126e5637facb	2023-12-20T22:26:52Z	Fix Zip file modification timestamps	pending		/
 751ee7390b7afbeecdcf2979db0c6e96b898ab0f	2023-12-20T22:50:36Z	Fixed incorrect offsetting for SpriteOffset.	pending		/
 d2c395757cf5e25357ba85e501799465024ffbcd	2023-12-21T16:14:56Z	fixed bad setup in FileData constructor.	pending		/
@@ -17640,7 +17640,7 @@ f8b68a692768a3eb91b9a4c49fef473aa6255d0f	2024-10-01T14:53:11Z	Serialize damageso
 d455f57346a681938ce59240eb3fc2f38c57118e	2024-10-01T15:28:42Z	remove test code.	pending		/
 2decf10863d6a44b69b747a431babb20885df0c1	2024-10-01T16:23:27Z	add missing 'author' and 'label' UMAPINFO fields.	pending		/
 ad4eef3b6c7806680032b95d95f199b5febb7e64	2024-10-01T21:38:58Z	- SPAC_Walking should check for SPAC_MCross not SPAC_PCross	pending		/
-8354c4a5c360460cbcc53e141da32ec2684601e4	2024-10-03T10:24:16Z	Replaced MISSILE(EVEN)MORE with a real property and added related Dehacked options from Crispy Doom.	pending		/
+8354c4a5c360460cbcc53e141da32ec2684601e4	2024-10-03T10:24:16Z	Replaced MISSILE(EVEN)MORE with a real property and added related Dehacked options from Crispy Doom.	adapted		caaf9c85b
 3798fd815f7f1c227ec6b9ca522e08fe4f4d0b32	2024-10-03T10:32:09Z	the MISSILE(EVEN)MORE flags still need to be accessible by ZScript for backwards compatibility.	pending		/
 b667b930a3247b3f5240148dfab15a37ef8902da	2024-10-03T20:30:09Z	fixed logic bug with HitFriend and Refire functions.	pending		/
 6aa71184f790be7b9bf02ed5f3a2da2fc4dd5d0e	2024-10-03T21:01:09Z	fixed: MBF21's flag functions did not call the special wrappers for MF_FRIENDLY.	pending		/
@@ -17999,7 +17999,7 @@ d56b84d09484b1a33ad09a75340c6fedfeba481b	2025-04-23T21:49:23Z	hook up includes f
 880ebfd94cdd0ed8536fe9a50bbae87a45bfa6a8	2025-04-23T21:49:23Z	fix up header comment	pending		/
 b7d6f0b1a45fc6fd93344f795d113f30efe81c35	2025-04-27T04:31:13Z	Added am_showlevelname CVar	pending		/
 a393a6ac56b94517988fb96d60be1d6bf04b134a	2025-04-29T10:53:02Z	fix dsdhacked actors not spawning when placed in a map	pending		/
-80c36d4069db5ed92c100d4d26c3add3576b2d41	2025-04-29T11:05:38Z	add a few commonly-used gzdoom-specific properties to the dehacked parser	pending		/
+80c36d4069db5ed92c100d4d26c3add3576b2d41	2025-04-29T11:05:38Z	add a few commonly-used gzdoom-specific properties to the dehacked parser	ported		caaf9c85b
 c0d17bbda34015b214d5c96cb141ad02d8b0ddb1	2025-04-29T18:47:28Z	limit light alpha mult to renderflag	ported	RF2_LIGHTMULTALPHA (renderflags2 0x400, as UZDoom, since #466); the server already sends alpha changes	7d9be643
 3780c5910ae378fb2759e60554943cdcc024ce37	2025-05-01T13:15:46Z	Bone Manip part 1 - bone setters	pending		/
 0d612553a42178be8578cd642c4383a7e8673c3b	2025-05-02T13:36:05Z	- do not allow sv_gravity to be INF	pending		/
