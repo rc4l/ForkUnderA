@@ -25,6 +25,9 @@ struct SectorLook
 	int terrainFloor = 0, terrainCeiling = 0;   // [Doruk-Aksoy] each plane's own terrain, -1 for its flat's
 	int damageAmount = 0, damageType = 0, damageInterval = 0, damageLeak = 0;	// [Doruk-Aksoy] features/sector-damage: the sector's own, its type a name index
 	unsigned damageFlags = 0;
+	uint32_t glowFloorColor = 0, glowCeilingColor = 0;	// [Doruk-Aksoy] features/sector-glow: each plane's own glow
+	float glowFloorHeight = 0, glowCeilingHeight = 0;
+	int fogDensity = 0;	// [Doruk-Aksoy] features/fog-density: the sector's own
 };
 
 // [rc4l] One bit per family a server sends of a sector, each with its own command.
@@ -41,6 +44,8 @@ enum SectorFamily : unsigned
 	kSectorSpecial = 1 << 8,
 	kSectorTerrain = 1 << 9,
 	kSectorDamage = 1 << 10,	// [Doruk-Aksoy] features/sector-damage: what the damage tint reads on clients
+	kSectorGlow = 1 << 11,	// [Doruk-Aksoy] features/sector-glow: each plane's own glow
+	kSectorFogDensity = 1 << 12,	// [Doruk-Aksoy] features/fog-density: the sector's own fog density
 };
 
 // [rc4l] The families of a sector that differ between what was sent and what it is now.

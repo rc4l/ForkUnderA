@@ -46,6 +46,7 @@ CVAR(Bool, fua_mesh_rescroll, true, CVAR_FUA_DEV_MODE)
 #include "features/surfaces/computation/wallbands_compute.h"
 #include "features/surfaces/computation/ffblocks_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
 
 namespace zx { namespace levelmesh {
 
@@ -546,10 +547,11 @@ static void BakeWallGlow(MeshPiece &mp, sector_t *sec, int lightLevel, unsigned 
 {
 	for (int i = 0; i < 4; i++) mp.glowTop[i] = mp.glowBottom[i] = 0.f;
 	if (sec == NULL || !zx::levelmesh::ComputeWallTakesGlow(lightColor, lightLevel)) return;
-	FTexture *top = TexMan[sec->rc.GetTexture(sector_t::ceiling)];
-	FTexture *bottom = TexMan[sec->rc.GetTexture(sector_t::floor)];
-	if (top != NULL && top->isGlowing()) { top->GetGlowColor(mp.glowTop); mp.glowTop[3] = (float)top->gl_info.GlowHeight; }
-	if (bottom != NULL && bottom->isGlowing()) { bottom->GetGlowColor(mp.glowBottom); mp.glowBottom[3] = (float)bottom->gl_info.GlowHeight; }
+	// [Doruk-Aksoy] features/sector-glow: each plane's own glow over its flat's.
+	const zx::sectorglow::Glow top = zx::sectorglow::PlaneGlowOf(sec->rc, sector_t::ceiling);
+	const zx::sectorglow::Glow bottom = zx::sectorglow::PlaneGlowOf(sec->rc, sector_t::floor);
+	if (top.on) { mp.glowTop[0] = top.r; mp.glowTop[1] = top.g; mp.glowTop[2] = top.b; mp.glowTop[3] = top.height; }
+	if (bottom.on) { mp.glowBottom[0] = bottom.r; mp.glowBottom[1] = bottom.g; mp.glowBottom[2] = bottom.b; mp.glowBottom[3] = bottom.height; }
 	GlowPlaneOf(sec->rc.ceilingplane, mp.glowTopPlane);
 	GlowPlaneOf(sec->rc.floorplane, mp.glowBottomPlane);
 }
@@ -584,10 +586,10 @@ static int ReshadeSegFromMap(int segIndex)
 	if (sc.hasOwnLitPiece) { g_reshadeFF++; return -1; }   // [rc4l] its light is not in bandLight
 
 	zx::surfaces::DerivedWallLight dl;
-	FDynamicColormap *cmFrom = NULL;
+	FColormap cmFrom;
 	// [rc4l] Owner first, since it is a table lookup and the light is not, and about 140 segs a tic on AOW03 are not owners.
 	if (!SegOwnsItsSide(segIndex)) { g_reshadeNotOwner++; return -1; }
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom) || cmFrom == NULL) { g_reshadeNoLight++; return -1; }
+	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) { g_reshadeNoLight++; return -1; }
 
 	const TArray<lightlist_t> *lights;
 	const int nLights = BandLights(seg, lights);
@@ -650,7 +652,7 @@ static bool BakeFloodPiece(MeshRange &range, const zx::surfaces::DerivedWallSpan
 	const sector_t *sec = d.floodSector;
 	const void *mat = d.material;
 	FColormap cm;
-	cm = sec->rc.ColorMap;
+	cm.FromSector(sec->rc);
 	int lightLevel = d.floodCeiling ? sec->rc.GetCeilingLight() : sec->rc.GetFloorLight();
 	if (lightLevel < 0) lightLevel = -lightLevel;   // [rc4l] DrawFloodedPlane takes abs() of it
 	ApplyFullbright(mat, cm, lightLevel);
@@ -767,7 +769,7 @@ static bool PartMissing(const side_t *side, int part)
 }
 
 // [rc4l] GL's fog boundary sheet on a line from a fogged sector into a clear one (gl_CheckFog), over the opening DoMidTexture gives it: one translucent piece the shader paints in the fog's colour at its density.
-static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces::DerivedWallLight &dl, FDynamicColormap *cmFrom)
+static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces::DerivedWallLight &dl, const FColormap &cmFrom)
 {
 	sector_t *front = seg->frontsector, *back = seg->backsector;
 	if (back == NULL || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
@@ -830,12 +832,12 @@ int BakeSegFromMap(int segIndex)
 	SegCache &sc = g_cache[segIndex];
 
 	zx::surfaces::DerivedWallLight dl;
-	FDynamicColormap *cmFrom = NULL;
+	FColormap cmFrom;
 	// One quad per sidedef -- see SegOwnsItsSide. Every other seg on it would build the same four
 	// corners again, in the same plane, and the two would stipple against each other.
 	if (!SegOwnsItsSide(segIndex)) return -1;
 	// [rc4l] A seg whose light cannot be derived keeps its ranges as they are; squashing them here is what put a hole in dbab01.
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom) || cmFrom == NULL) return -1;
+	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) return -1;
 	sc.mapBaked = true;
 	RecordSideBaked(int(seg->sidedef - sides));
 
@@ -1307,6 +1309,7 @@ static SectorLook LookOf(const sector_t &s)
 	l.floorPic = s.rc.GetTexture(sector_t::floor).GetIndex();
 	l.ceilPic = s.rc.GetTexture(sector_t::ceiling).GetIndex();
 	l.colormap = s.rc.ColorMap;
+	l.fogDensity = s.rc.FogDensity;
 	return l;
 }
 

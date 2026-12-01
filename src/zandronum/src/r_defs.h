@@ -518,6 +518,8 @@ struct sector_splane_t
 	fixed_t alpha;
 	FTextureID Texture;
 	fixed_t TexZ;
+	DWORD GlowColor;	// [Doruk-Aksoy] features/sector-glow: UZDoom's, 0 the flat's GLDEFS glow, 0xffffffff none, else its rgb
+	float GlowHeight;
 };
 
 // [rc4l] features/gamecopy: a sector's reads, written once for the live sector and its render copy alike.
@@ -646,6 +648,7 @@ struct SectorState : SectorReads<SectorState>
 	sector_splane_t planes[2];
 	secplane_core_t floorplane, ceilingplane;
 	FDynamicColormap *ColorMap;
+	int FogDensity;	// [Doruk-Aksoy] features/fog-density: UZDoom's sector fog density, 0 for the level's rules
 	short special;
 	short lightlevel;
 	WORD MoreFlags;
@@ -848,6 +851,7 @@ struct sector_t : SectorReads<sector_t>
 
 	// [RH] give floor and ceiling even more properties
 	FDynamicColormap *ColorMap;	// [RH] Per-sector colormap
+	int FogDensity;	// [Doruk-Aksoy] features/fog-density: UZDoom's sector fog density, halved, 0 for the level's rules
 
 
 	TObjPtr<AActor> SoundTarget;

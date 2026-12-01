@@ -93,8 +93,9 @@ SpriteDrawLook ComputePlainDrawLook(float alpha);
 // [rc4l] The grey GL draws a shadow in.
 const float kShadowColor = 0.2f;
 
-// [rc4l] GLSprite::Draw's translucent setup for `style` at alpha `trans`: a shadow is 0.44 alpha, thinned in coloured fog by its fade alpha over its distance from the eye; a model is never given the fog layer.
-SpriteDrawLook ComputeSpriteDrawLook(const SpriteStyle &style, float trans, bool blackFog, int fadeAlpha, float dist, bool model);
+// [rc4l] GLSprite::Draw's translucent setup for `style` at alpha `trans`: a shadow is 0.44 alpha, thinned in coloured fog by the fog's density over its distance from the eye; a model is never given the fog layer.
+// [Doruk-Aksoy] fogDensity is UZDoom's GetFogDensity for the sprite's light and colormap, as a whole number as UZDoom keeps it.
+SpriteDrawLook ComputeSpriteDrawLook(const SpriteStyle &style, float trans, bool blackFog, int fogDensity, float dist, bool model);
 
 // [rc4l] What GLSprite::Draw's allowcolorblending reads of an actor besides its style.
 struct ColorBlendIn

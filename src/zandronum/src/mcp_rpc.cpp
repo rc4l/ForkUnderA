@@ -749,6 +749,15 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				body += ActorJson( mo );
 				++n;
 			}
+			// [Kaori-Chani] A snapshot client's mirrors standing in for actors, never walked.
+			unsigned int snapId = 0;
+			for ( unsigned int k = 0; k < zx::netsnapshot::MirrorCount() && n < limit; ++k )
+			{
+				if ( ( mo = zx::netsnapshot::StandingMirrorAt( k, snapId ) ) == NULL ) continue;
+				if ( n ) body += ",";
+				body += ActorJson( mo );
+				++n;
+			}
 		}
 		body += "],\"count\":" + I( n ) + "}";
 		SendOk( id, body );
@@ -865,6 +874,11 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.damageLeak = s.damage.leak;
 				r.damageFlags = s.damage.flags;
 				r.damageType = s.damage.type.GetChars( );
+				r.glowFloorColor = s.planes[sector_t::floor].GlowColor;
+				r.glowFloorHeight = s.planes[sector_t::floor].GlowHeight;
+				r.glowCeilingColor = s.planes[sector_t::ceiling].GlowColor;
+				r.glowCeilingHeight = s.planes[sector_t::ceiling].GlowHeight;
+				r.fogDensity = s.FogDensity;
 				r.reflectFloor = s.reflect[sector_t::floor];
 				r.reflectCeiling = s.reflect[sector_t::ceiling];
 				r.xScaleFloor = FIXED2DBL( s.GetXScale( sector_t::floor ));
@@ -1100,6 +1114,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		{
 			TThinkerIterator<AActor> it;
 			while ( it.Next() != NULL ) ++actors;
+			// [Kaori-Chani] And a snapshot client's mirrors standing in for actors.
+			unsigned int snapId = 0;
+			for ( unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k )
+				actors += ( zx::netsnapshot::StandingMirrorAt( k, snapId ) != NULL ) ? 1 : 0;
 		}
 		std::string body = "{\"actors\":" + I( actors );
 		body += ",\"numsegs\":" + I( numsegs );
@@ -1136,7 +1154,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		for ( DEarthquake *q = InLevel() ? quakes.Next() : NULL; q != NULL; q = quakes.Next() )
 		{
 			zx::mcp::QuakeRow row;
-			row.netId = q->m_Spot != NULL ? q->m_Spot->NetID : 0;
+			row.netId = zx::netsnapshot::NetIDOf( q->m_Spot ); // [Kaori-Chani] a mirror's own id
 			row.countdown = q->m_Countdown; row.countdownStart = q->m_CountdownStart; row.flags = q->m_Flags;
 			row.highpoint = q->m_Highpoint; row.miniCount = q->m_MiniCount; row.damage = q->m_Damage;
 			for ( int k = 0; k < 3; k++ ) { row.intensity[k] = q->m_Intensity[k]; row.waveSpeed[k] = q->m_WaveSpeed[k]; }

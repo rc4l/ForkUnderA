@@ -179,6 +179,8 @@ export function withSideCvars(opts, sideName, cvars) {
 
 // [rc4l] A scenario's options with cvars added to every side, for one setting of a matrix run.
 export function withEverySideCvars(opts, cvars) {
+  // [Kaori-Chani] A netplay scenario runs its configs, not sides, so the cvars go on each config's server and clients.
+  if (opts.configs) return { ...opts, configs: opts.configs.map((c) => configWithCvars(c, cvars)) };
   return { ...opts, sides: (opts.sides || GL_VS_VULKAN).map((s) => ({ ...s, cvars: { ...(s.cvars || {}), ...cvars } })) };
 }
 
@@ -213,8 +215,12 @@ export function sideAdjust(sideName, cvars) {
 // [rc4l] A netplay scenario's options with cvars added to one named configuration, on its server and its clients alike (a fault knob does nothing on the side it does not apply to).
 export function withConfigCvars(opts, configName, cvars) {
   if (!opts.configs.some((c) => c.name === configName)) throw new Error(`${opts.name} has no configuration ${configName} (${opts.configs.map((c) => c.name).join(", ")})`);
-  return { ...opts, configs: opts.configs.map((c) => (c.name === configName
-    ? { ...c, serverCvars: { ...(c.serverCvars || {}), ...cvars }, clientCvars: { ...(c.clientCvars || {}), ...cvars } } : c)) };
+  return { ...opts, configs: opts.configs.map((c) => (c.name === configName ? configWithCvars(c, cvars) : c)) };
+}
+
+// [Kaori-Chani] One netplay configuration with cvars laid over its server's and its clients' own.
+function configWithCvars(c, cvars) {
+  return { ...c, serverCvars: { ...(c.serverCvars || {}), ...cvars }, clientCvars: { ...(c.clientCvars || {}), ...cvars } };
 }
 
 // [rc4l] The mean |d| every box is held to when WebGPU is judged against Vulkan: the same backend over two APIs, so near the same picture.

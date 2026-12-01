@@ -160,3 +160,19 @@ since uzdoom@a245e4fa), each read by its opacity from its red quarter's green ag
 0 additive). It runs r_vanillatrans 0, 1, -1, 2 and 3, mode 2 again with a DEHACKED patch to the Lost Soul and mode 3 again
 without the mod's flag, each engine exec'ing a file with the mode, since a command line reads "-1" as the next parameter.
 `--no-flags` leaves our pk3's flag out for a build without it.
+
+# Sector glow
+
+`node uzdoom/glowparity.mjs [--port P] [--api vulkan|opengl|both]` stands in a dim grey room per case and reads its far wall and a
+grey post in bands of colour: a floor's and a ceiling's own glow from UDMF keys, a GLDEFS-glowing flat alone and turned off by
+`floorglowcolor -1`, and an OPEN script's `SetSectorGlow` colour, its black (the flat's glow) and its off. A build without
+features/sector-glow fails all but the two flat-glow cases.
+
+# Sector fog density
+
+`node uzdoom/fogdensityparity.mjs [--port P] [--api vulkan|opengl|both] [--modes 0,1,2,3,4,8] [--fogs 1,2] [--only MAP03]` stands in a
+long grey room per case and reads its far wall and three floor distances in colour, in every (fog mode, light mode) pair both
+engines have, as sectorlightparity does: coloured fog at the level's density and at UDMF `fogdensity` 40, 400 and 200 in a bright
+room, black fog at 300, an OPEN script's `SetFogDensity` 40 and its 0 over a map's 400, a fuzzy sprite (`gl_fuzztype 0`, the
+shadow) in density 40, read at the sprite, and a skybox room's density 100 under a sky ceiling, read in the sky. A build without
+features/fog-density fails every case but the level's density, the script's 0 and the ones its light mode ignores.

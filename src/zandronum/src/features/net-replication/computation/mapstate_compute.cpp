@@ -22,6 +22,9 @@ unsigned ComputeSectorChanges(const SectorLook &was, const SectorLook &now)
 	if (was.terrainFloor != now.terrainFloor || was.terrainCeiling != now.terrainCeiling) bits |= kSectorTerrain;
 	if (was.damageAmount != now.damageAmount || was.damageType != now.damageType || was.damageInterval != now.damageInterval
 		|| was.damageLeak != now.damageLeak || was.damageFlags != now.damageFlags) bits |= kSectorDamage;
+	if (was.glowFloorColor != now.glowFloorColor || was.glowCeilingColor != now.glowCeilingColor || was.glowFloorHeight != now.glowFloorHeight
+		|| was.glowCeilingHeight != now.glowCeilingHeight) bits |= kSectorGlow;
+	if (was.fogDensity != now.fogDensity) bits |= kSectorFogDensity;
 	return bits;
 }
 
@@ -47,6 +50,12 @@ SectorLook ComputeTakeFamilies(const SectorLook &sent, const SectorLook &now, un
 		out.damageAmount = now.damageAmount; out.damageType = now.damageType; out.damageInterval = now.damageInterval;
 		out.damageLeak = now.damageLeak; out.damageFlags = now.damageFlags;
 	}
+	if (families & kSectorGlow)
+	{
+		out.glowFloorColor = now.glowFloorColor; out.glowCeilingColor = now.glowCeilingColor;
+		out.glowFloorHeight = now.glowFloorHeight; out.glowCeilingHeight = now.glowCeilingHeight;
+	}
+	if (families & kSectorFogDensity) out.fogDensity = now.fogDensity;
 	return out;
 }
 

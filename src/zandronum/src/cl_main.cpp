@@ -6557,7 +6557,8 @@ void ServerCommands::SpawnBloodSplatter2::Execute()
 //
 void ServerCommands::SpawnPuff::Execute()
 {
-	CLIENT_SpawnThing( pufftype, x, y, z, id, SPAWNFLAG_PUFF );
+	// [Kaori-Chani] features/net-snapshot: paired with the shooter's predicted puff it doubles.
+	zx::netsnapshot::NoteServerPuff( CLIENT_SpawnThing( pufftype, x, y, z, id, SPAWNFLAG_PUFF ));
 }
 
 //*****************************************************************************
@@ -6568,6 +6569,8 @@ void ServerCommands::SpawnPuffNoNetID::Execute()
 
 	if ( puff == NULL )
 		return;
+	// [Kaori-Chani] features/net-snapshot: paired with the shooter's predicted puff it doubles.
+	zx::netsnapshot::NoteServerPuff( puff );
 
 	// [BB] If we are supposed to set the translation, set it, if we sucessfully spawned the actor.
 	if ( ContainsTranslation() )
@@ -7595,6 +7598,24 @@ void ServerCommands::SetSectorTerrain::Execute()
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/sector-glow: each plane's own glow from the server.
+void ServerCommands::SetSectorGlow::Execute()
+{
+	sector->planes[sector_t::floor].GlowColor = (DWORD)floorColor;
+	sector->planes[sector_t::floor].GlowHeight = floorHeight;
+	sector->planes[sector_t::ceiling].GlowColor = (DWORD)ceilingColor;
+	sector->planes[sector_t::ceiling].GlowHeight = ceilingHeight;
+	sector->fua_dirty++;	// [Doruk-Aksoy] the wall caches re-bake its walls' glow
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/fog-density: a sector's own fog density from the server.
+void ServerCommands::SetSectorFogDensity::Execute()
+{
+	sector->FogDensity = density;
+}
+
+//*****************************************************************************
 // [Doruk-Aksoy] features/sector-damage: a sector's own damage from its server, for this client's damage tint.
 void ServerCommands::SetSectorDamage::Execute()
 {
@@ -7849,6 +7870,12 @@ void ServerCommands::SetSideFlags::Execute()
 //
 void ServerCommands::ACSScriptExecute::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
+	// for, and this runs again with it.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
 	// [TP] Resolve the script netid into a script number
 	int scriptNum = NETWORK_ACSScriptFromNetID( netid );
 
@@ -7884,6 +7911,12 @@ void ServerCommands::ACSScriptExecute::Execute()
 //
 void ServerCommands::ACSSendString::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
+	// for, and this runs again with it.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
 	// [AK] Resolve the script netid into a script number
 	int scriptNum = NETWORK_ACSScriptFromNetID( netid );
 
@@ -10215,7 +10248,7 @@ static void client_EarthQuake( BYTESTREAM_s *pByteStream )
 
 	// Find the actor that represents the center of the quake based on the network
 	// ID sent. If we can't find the actor, then the quake has no center.
-	AActor *pCenter = CLIENT_FindThingByNetID( netID );
+	AActor *pCenter = zx::netsnapshot::ActorForNetID( netID ); // [Kaori-Chani] or its mirror
 	if ( pCenter == NULL )
 		return;
 

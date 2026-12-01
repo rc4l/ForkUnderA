@@ -3685,6 +3685,36 @@ void SERVERCOMMANDS_SetSectorTerrain( ULONG ulSector, ULONG ulPlayerExtra, Serve
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/sector-glow: each plane's own glow colour and height.
+void SERVERCOMMANDS_SetSectorGlow( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	const sector_t &sec = sectors[ulSector];
+	ServerCommands::SetSectorGlow command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetFloorColor( (int)sec.planes[sector_t::floor].GlowColor );
+	command.SetFloorHeight( sec.planes[sector_t::floor].GlowHeight );
+	command.SetCeilingColor( (int)sec.planes[sector_t::ceiling].GlowColor );
+	command.SetCeilingHeight( sec.planes[sector_t::ceiling].GlowHeight );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/fog-density: a sector's own fog density.
+void SERVERCOMMANDS_SetSectorFogDensity( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	ServerCommands::SetSectorFogDensity command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetDensity( sectors[ulSector].FogDensity );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
 // [Doruk-Aksoy] features/sector-damage: a sector's own damage fields, which a client's damage tint reads.
 void SERVERCOMMANDS_SetSectorDamage( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

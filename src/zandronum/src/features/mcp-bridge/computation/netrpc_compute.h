@@ -88,6 +88,10 @@ struct SectorStateRow
 	int damageAmount = 0, damageInterval = 0, damageLeak = 0;
 	unsigned damageFlags = 0;
 	std::string damageType;
+	// [Doruk-Aksoy] features/sector-glow: each plane's own glow, floor colour and height then the ceiling's.
+	unsigned glowFloorColor = 0, glowCeilingColor = 0;
+	double glowFloorHeight = 0, glowCeilingHeight = 0;
+	int fogDensity = 0;	// [Doruk-Aksoy] features/fog-density: the sector's own, halved
 	// [rc4l] Each light list entry's plane height at the sector's centre, which the list copies and only a recalculation renews.
 	std::vector<double> lightTops;
 };

@@ -481,6 +481,11 @@ void P_SerializeWorld (FArchive &arc)
 				<< desaturate;
 			sec->ColorMap = GetSpecialLights (color, fade, desaturate);
 		}
+		// [Doruk-Aksoy] features/fog-density: the sector's own fog density from 4552 on, none before.
+		if (SaveVersion >= 4552)
+			arc << sec->FogDensity;
+		else
+			sec->FogDensity = 0;
 		// begin of GZDoom additions
 		arc << sec->reflect[sector_t::ceiling] << sec->reflect[sector_t::floor];
 		// end of GZDoom additions
@@ -656,6 +661,14 @@ FArchive &operator<< (FArchive &arc, sector_t::splane &p)
 	arc << p.xform.xoffs << p.xform.yoffs << p.xform.xscale << p.xform.yscale 
 		<< p.xform.angle << p.xform.base_yoffs << p.xform.base_angle
 		<< p.Flags << p.Light << p.Texture << p.TexZ << p.alpha;
+	// [Doruk-Aksoy] features/sector-glow: a plane's own glow from 4551 on, none before.
+	if (SaveVersion >= 4551)
+		arc << p.GlowColor << p.GlowHeight;
+	else
+	{
+		p.GlowColor = 0;
+		p.GlowHeight = 0;
+	}
 	return arc;
 }
 

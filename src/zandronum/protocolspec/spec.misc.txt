@@ -344,3 +344,22 @@ Command SetSectorDamage
 	Short leak
 	Short flags
 EndCommand
+
+# [Doruk-Aksoy] features/sector-glow: each plane's own glow (UZDoom's SetSectorGlow, specials 277/278 and UDMF keys), a colour of 0 the
+# flat's GLDEFS glow and -1 none; its id is appended last so no existing one moves.
+Command SetSectorGlow
+	ExtendedCommand
+	Sector sector
+	Long floorColor
+	Float floorHeight
+	Long ceilingColor
+	Float ceilingHeight
+EndCommand
+
+# [Doruk-Aksoy] features/fog-density: a sector's own fog density (UZDoom's SetFogDensity and UDMF fogdensity), halved, 0 for the level's
+# rules and up to 256 from a map; its id is appended last so no existing one moves.
+Command SetSectorFogDensity
+	ExtendedCommand
+	Sector sector
+	Short density
+EndCommand

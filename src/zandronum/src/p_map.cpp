@@ -44,6 +44,7 @@
 #include "features/decals/decals.h"   // [rc4l] every mark, made and judged in one place
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverCountNoBlock
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ClientShotHit
 #include "features/net-replication/actorstate.h"   // [rc4l] SendPuff, a rail's puff once it survived the sky
 #include "features/net-session/netrole.h"
 #include "p_lnspec.h"
@@ -542,6 +543,10 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 		if (!(th->flags & MF_SHOOTABLE))
 			continue;
 
+		// [Kaori-Chani] features/net-snapshot: a mirror neither blocks a teleport nor is fragged.
+		if (th->NetworkFlags & NETFL_MIRROR)
+			continue;
+
 		// don't clip against self
 		if (th == thing)
 			continue;
@@ -638,6 +643,10 @@ void P_PlayerStartStomp(AActor *actor)
 	while ((th = it.Next()))
 	{
 		if (!(th->flags & MF_SHOOTABLE))
+			continue;
+
+		// [Kaori-Chani] features/net-snapshot: a mirror is never stomped, its actor the server's.
+		if (th->NetworkFlags & NETFL_MIRROR)
 			continue;
 
 		// don't clip against self, and don't kill your own voodoo dolls
@@ -2105,7 +2114,8 @@ AActor *P_CheckOnmobj(AActor *thing)
 bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 {
 	AActor *onmobj = NULL;
-	if (actor->flags & MF_NOCLIP)
+	// [Kaori-Chani] features/net-snapshot: a mirror stands where the snapshot puts it, on no thing.
+	if ((actor->flags & MF_NOCLIP) || (actor->NetworkFlags & NETFL_MIRROR))
 	{
 		if (pOnmobj) *pOnmobj = NULL;
 		return true;
@@ -4795,7 +4805,9 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 
 	// [rc4l] features/net-session: fua_unlagged_report's record of the trace, the others still where unlagged put them.
 	zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
-	zx::netsession::NoteClientTrace( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
+	// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
+	zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
+		( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
 
 	// [Spleen]
 	UNLAGGED_Restore( t1 );
@@ -5866,6 +5878,9 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 		{
 			if (usething == in->d.thing)
 				continue;
+			// [Kaori-Chani] features/net-snapshot: a mirror's special is the server actor's to run.
+			if (in->d.thing->NetworkFlags & NETFL_MIRROR)
+				continue;
 			// Check thing
 
 			// Check for puzzle item use or USESPECIAL flag
@@ -6611,6 +6626,9 @@ void P_FindAboveIntersectors(AActor *actor)
 	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
 	while ((thing = it.Next()))
 	{
+		// [Kaori-Chani] features/net-snapshot: a mirror is placed by the snapshot, never pushed.
+		if (thing->NetworkFlags & NETFL_MIRROR)
+			continue;
 		if (!thing->intersects(actor))
 		{
 			continue;
@@ -6665,6 +6683,9 @@ void P_FindBelowIntersectors(AActor *actor)
 	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
 	while ((thing = it.Next()))
 	{
+		// [Kaori-Chani] features/net-snapshot: a mirror is placed by the snapshot, never pushed.
+		if (thing->NetworkFlags & NETFL_MIRROR)
+			continue;
 		if (!thing->intersects(actor))
 		{
 			continue;

@@ -64,6 +64,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] an actor's fua_Material row
 #include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorMaterialShader
 #include "features/decorate-uzdoom/vanillatrans.h"   // [Doruk-Aksoy] r_vanillatrans
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
 CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE)
@@ -274,10 +275,11 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 		rendersector->rc.GetCeilingLight() : rendersector->rc.GetFloorLight());
 	l.sectorLight = rendersector->rc.lightlevel;
 	{
-		FTexture *floortex = TexMan[rendersector->rc.GetTexture(sector_t::floor)];
-		if (floortex != NULL && floortex->isGlowing())
+		// [Doruk-Aksoy] features/sector-glow: the floor's own glow over its flat's.
+		const zx::sectorglow::Glow floorGlow = zx::sectorglow::PlaneGlowOf(rendersector->rc, sector_t::floor);
+		if (floorGlow.on)
 			l.light = ComputeSpriteGlow(l.light, (s.thingz - rendersector->rc.floorplane.ZatPoint(s.thingx, s.thingy)).Raw(),
-				floortex->gl_info.GlowHeight);
+				(int)floorGlow.height);
 		l.light = (BYTE)l.light;
 	}
 
@@ -294,7 +296,7 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	}
 	else
 	{
-		l.cm = rendersector->rc.ColorMap;
+		l.cm.FromSector(rendersector->rc);
 		if (l.fullbright)
 		{
 			int cr = l.cm.LightColor.r, cg = l.cm.LightColor.g, cb = l.cm.LightColor.b;
@@ -325,18 +327,19 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	return l.so.trans != 0.0f;
 }
 
-// [rc4l] Draw's touches to a piece's colormap before it is drawn: a fuzzy shadow's fade, and a style that fades to black.
-static void DrawFade(const SpriteStyleOut &so, int lightlevel, FColormap &cm)
+// [rc4l] Draw's touch to a piece's colormap before it is drawn: a style that fades to black.
+static void DrawFade(const SpriteStyleOut &so, FColormap &cm)
 {
-	if (cm.FadeColor.a == 0 && so.style.blendOp == kOpShadow && !gl_isBlack(cm.FadeColor))
-		cm.FadeColor.a = ::clamp<int>(255 - lightlevel, 60, 255);
 	if (so.style.flags & STYLEF_FadeToBlack) cm.FadeColor = 0;
 }
 
-SpriteDrawLook SpriteDrawLookAt(const SpriteStyle &style, float trans, const FColormap &cm, float x, float y, bool model)
+SpriteDrawLook SpriteDrawLookAt(const SpriteStyle &style, float trans, const FColormap &cm, int lightlevel, float x, float y, bool model)
 {
 	const float dx = x - FIXED2FLOAT(viewx), dy = y - FIXED2FLOAT(viewy);
-	return ComputeSpriteDrawLook(style, trans, gl_isBlack(cm.FadeColor), cm.FadeColor.a, sqrtf(dx * dx + dy * dy), model);
+	const bool black = gl_isBlack(cm.FadeColor);
+	// [Doruk-Aksoy] UZDoom thins a shadow by GetFogDensity, the sector's own density included, where GL kept a made-up fade alpha.
+	const int density = black ? 0 : (int)zx::levelmesh::ComputeFogDensity(lightlevel, cm.FadeColor.d, cm.fogDensity, RenderShadingEnv(false));
+	return ComputeSpriteDrawLook(style, trans, black, density, sqrtf(dx * dx + dy * dy), model);
 }
 
 // [rc4l] GLSprite::Draw's dynamic light for an actor: its lights, unless it is a shadow, fullbright or under a fixed colormap.
@@ -377,11 +380,11 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 	}
 	// [Doruk-Aksoy] Draw picks its fog level before a fade to black clears the fog's colour.
 	const int foglevel = zx::levelmesh::ComputeSpriteFogLevel(l.sectorLight, lightlevel, cm.FadeColor.d);
-	DrawFade(l.so, lightlevel, cm);
+	DrawFade(l.so, cm);
 	float dyn[3];
 	DrawLight(thing, l, dyn);
 	zx::levelmesh::ModelPieceLook(lightlevel, foglevel, l.fullbright ? 0 : getExtraLight(), cm, l.fullbright, dyn, ThingColorOf(thing).d,
-		SpriteDrawLookAt(l.so.style, l.so.trans, cm, s.x, s.y, true),
+		SpriteDrawLookAt(l.so.style, l.so.trans, cm, lightlevel, s.x, s.y, true),
 		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
 	look.inverse = l.inverse;
 	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
@@ -537,9 +540,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	// [Doruk-Aksoy] Nor a glowing floor's light by height, a shadow's alpha by distance, or a fog layer (judged before Draw's fade, which only ever clears one).
 	if (eligible)
 	{
-		FTexture *floorTex = TexMan[thing->Sector->rc.GetTexture(sector_t::floor)];
-		const SpriteDrawLook drawn0 = SpriteDrawLookAt(so.style, so.trans, cm, x, y, false);
-		const bool glow = floorTex != NULL && floorTex->isGlowing() && !steady;
+		const SpriteDrawLook drawn0 = SpriteDrawLookAt(so.style, so.trans, cm, lightlevel, x, y, false);
+		const bool glow = zx::sectorglow::PlaneGlowOf(thing->Sector->rc, sector_t::floor).on && !steady;
 		eligible = !glow && !drawn0.shadow && !drawn0.fogLayer;
 		if (!eligible) NoteTicWhy(glow ? kWhyGlow : kWhyShadowOrFog);
 	}
@@ -600,7 +602,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		Band &b = bands[i];
 		// [Doruk-Aksoy] Each band is a split copy keeping Process's foglevel, which Draw takes back for black fog before a fade to black clears the colour.
 		const int foglevel = zx::levelmesh::ComputeSpriteFogLevel(look.sectorLight, b.light, b.cm.FadeColor.d);
-		DrawFade(so, b.light, b.cm);
+		DrawFade(so, b.cm);
 
 		SpriteEdges be = e;
 		be.z1 = b.z1; be.z2 = b.z2;
@@ -631,7 +633,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.lightLevel = b.light;
 		mp.lightColor = b.cm.LightColor.d;
 		mp.fadeColor = b.cm.FadeColor.d;
-		const SpriteDrawLook drawLook = SpriteDrawLookAt(so.style, so.trans, b.cm, x, y, false);
+		const SpriteDrawLook drawLook = SpriteDrawLookAt(so.style, so.trans, b.cm, b.light, x, y, false);
 		zx::levelmesh::CaptureSpriteShading(b.light, foglevel, rel, b.cm, drawLook, ThingColorOf(thing).d, mp);
 		mp.stencil = (so.style.flags & STYLEF_ColorIsFixed) != 0;
 		// [rc4l] Under a fog layer GL lets every texel with any alpha through, both passes.
@@ -708,7 +710,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	else if (!particle->bright)
 	{
 		const TArray<lightlist_t> &lightlist = sector->e->rcXFloor.lightlist;
-		cm = sector->rc.ColorMap;
+		cm.FromSector(sector->rc);
 		for (unsigned i = 0; i < lightlist.Size(); i++)
 		{
 			const int lightbottom = i < lightlist.Size() - 1 ? (int)(lightlist[i + 1].plane.ZatPoint(particle->x, particle->y))
@@ -725,7 +727,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	else
 	{
 		lightlevel = 255;
-		cm = sector->rc.ColorMap;
+		cm.FromSector(sector->rc);
 		cm.ClearColor();
 	}
 	const float trans = particle->alpha;

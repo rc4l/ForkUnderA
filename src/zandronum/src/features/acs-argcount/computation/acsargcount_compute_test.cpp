@@ -90,6 +90,8 @@ TEST(AcsArgCount, UZDoomParityFunctionsNeedUZDoomsMinimum)
 	EXPECT_EQ(Needed(215), 2);   // [Doruk-Aksoy] GetNetID
 	EXPECT_EQ(Needed(300), 3);   // [Doruk-Aksoy] GetLineX
 	EXPECT_EQ(Needed(301), 3);   // [Doruk-Aksoy] GetLineY
+	EXPECT_EQ(Needed(400), 6);   // [Doruk-Aksoy] SetSectorGlow
+	EXPECT_EQ(Needed(401), 2);   // [Doruk-Aksoy] SetFogDensity
 }
 
 // [Doruk-Aksoy] features/acs-handles: each handle function reads its handle, and fua_HandlePointer its pointer too.

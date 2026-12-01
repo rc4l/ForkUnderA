@@ -68,7 +68,7 @@ void GLSpritePiece(const GLSprite &spr, const float *c1, const float *c2, const 
 	mp.lightColor = spr.Colormap.LightColor.d;
 	mp.fadeColor = spr.Colormap.FadeColor.d;
 	// [rc4l] GLSprite::Draw's own rel, none for fullbright, and ThingColor over it: a particle's own colour, a stencil actor's fill.
-	const zx::sprites::SpriteDrawLook look = zx::sprites::SpriteDrawLookAt(zx::sprites::StyleOf(spr.RenderStyle), spr.trans, spr.Colormap, spr.x, spr.y, false);
+	const zx::sprites::SpriteDrawLook look = zx::sprites::SpriteDrawLookAt(zx::sprites::StyleOf(spr.RenderStyle), spr.trans, spr.Colormap, spr.lightlevel, spr.x, spr.y, false);
 	CaptureSpriteShading(spr.lightlevel, spr.foglevel, spr.fullbright ? 0 : getExtraLight(), spr.Colormap, look, spr.ThingColor.d, mp);
 	// [rc4l] A fixed-colour style draws in TM_MASK, the texture only the shape.
 	mp.stencil = (spr.RenderStyle.Flags & STYLEF_ColorIsFixed) != 0;
@@ -187,7 +187,7 @@ struct FGLChecks : public FGLObserver
 		blend.BlendOp = (BYTE)zx::sprites::ComputeModelBlendOp(blend.BlendOp, spr->actor->RenderStyle.BlendOp, STYLEOP_Fuzz);
 		zx::levelmesh::MeshPiece look;
 		zx::levelmesh::ModelPieceLook(spr->lightlevel, spr->foglevel, spr->fullbright ? 0 : getExtraLight(), spr->Colormap, spr->fullbright, dyn,
-			spr->ThingColor.d, zx::sprites::SpriteDrawLookAt(zx::sprites::StyleOf(spr->RenderStyle), spr->trans, spr->Colormap, spr->x, spr->y, true),
+			spr->ThingColor.d, zx::sprites::SpriteDrawLookAt(zx::sprites::StyleOf(spr->RenderStyle), spr->trans, spr->Colormap, spr->lightlevel, spr->x, spr->y, true),
 			zx::sprites::StyleBlendMode(blend, spr->trans), spr->x, spr->y, spr->z, look);
 		look.cullFace = zx::sprites::ActorModelCull(spr->actor->RenderStyle, false, spr->modelframe->flags);
 		zx::levelmesh::ModelCaptureBegin(look, model.get(), spr->actor, zx::levelmesh::kModelFromGL);

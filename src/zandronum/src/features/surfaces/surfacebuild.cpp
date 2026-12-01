@@ -133,7 +133,7 @@ void ResetDeriveStats()
 }
 void NoteDeriveFallback() { g_fellBack++; }
 
-bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FDynamicColormap *&colormap)
+bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &colormap)
 {
 	if (seg == NULL || seg->sidedef == NULL || seg->frontsector == NULL) return false;
 	// [rc4l] A height transfer's front lights its walls as gl_FakeFlat gives it for the view area: under a lake, the control sector's light and colour.
@@ -151,7 +151,8 @@ bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FDynamicColo
 	// What comes back here is the wall's OWN light -- band zero, which SplitWall also leaves alone.
 	// The bands below it are the caller's to apply, from wallbands_compute.
 
-	colormap = front->rc.ColorMap;
+	if (front->rc.ColorMap == NULL) return false;
+	colormap.FromSector(front->rc);
 	// Transcribed from GLWall::Process, which is the only place this is written down. gl_ClampLight
 	// and GetLightLevel are the engine's; the shape of the rellight clamp is not obvious and is not
 	// re-derived here on purpose.

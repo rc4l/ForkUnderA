@@ -53,6 +53,7 @@
 #include "p_terrain.h"
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
+#include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
 
 //===========================================================================
 //
@@ -1520,6 +1521,28 @@ public:
 
 				case NAME_Nofallingdamage:
 					Flag(sec->Flags, SECF_NOFALLINGDAMAGE, key);
+					continue;
+
+				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.
+				case NAME_Floorglowcolor:
+					sec->planes[sector_t::floor].GlowColor = (DWORD)CheckInt(key);
+					continue;
+
+				case NAME_Floorglowheight:
+					sec->planes[sector_t::floor].GlowHeight = (float)CheckFloat(key);
+					continue;
+
+				case NAME_Ceilingglowcolor:
+					sec->planes[sector_t::ceiling].GlowColor = (DWORD)CheckInt(key);
+					continue;
+
+				case NAME_Ceilingglowheight:
+					sec->planes[sector_t::ceiling].GlowHeight = (float)CheckFloat(key);
+					continue;
+
+				// [Doruk-Aksoy] features/fog-density: UZDoom's, held to 0..512 and halved.
+				case NAME_Fogdensity:
+					sec->FogDensity = zx::fogdensity::ComputeUdmfFogDensity(CheckInt(key));
 					continue;
 
 				// [Doruk-Aksoy] features/sector-damage: UZDoom's damage keys, which take over from the sector's special (kOverridesSpecial).

@@ -57,7 +57,9 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   `setsoftcore` does) asks the client again instead of refusing it for level authentication
   (`tools/fuactl/scenarios/netjoinmapchange.mjs`).
 - `p_map.cpp` `P_LineAttack`: `NoteClientShot` before a client returns, `NoteServerShot` and `NoteClientTrace` after
-  `Trace` and before `UNLAGGED_Restore`.
+  `Trace` and before `UNLAGGED_Restore`. `NoteClientTrace` takes the hit's id as
+  `features/net-snapshot`'s `ClientShotHit` resolves it, a mirror's snapshot id, so the shooter's
+  log names what the server's does.
 - `sv_main.cpp` `SERVER_SendFullUpdate` sends a joiner each hurt or dead actor's health, which it held at
   spawn health, and the exact place of each thing resting between whole units, where its spawn had rounded
   it (`netsync`'s late joiner and a dropped clip).

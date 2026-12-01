@@ -187,3 +187,34 @@ TEST(SkyLook, KeysPastTheBackgroundTablesRoomAreLeftOutOfTheVote)
 	for (int i = 32; i < 72; i++) keys[i] = 99;
 	EXPECT_EQ(100, ComputeBackgroundSkyKey(keys, 72));
 }
+
+// [rc4l] A level's sky keys start with its own and list each transfer line's and sky2's once, in the order its sectors carry them.
+TEST(SkyLook, ALevelsSkyKeysAreItsOwnThenEachOtherOnce)
+{
+	const int skies[6] = { 0, kSkyFlatFlag | 4, kSkyFlatFlag, kSkyFlatFlag | 4, 0, kSkyFlatFlag | 7 };
+	int keys[8];
+	ASSERT_EQ(4, ComputeLevelSkyKeys(skies, 6, keys, 8));
+	EXPECT_EQ(0, keys[0]); EXPECT_EQ(5, keys[1]); EXPECT_EQ(1, keys[2]); EXPECT_EQ(8, keys[3]);
+	EXPECT_EQ(1, ComputeLevelSkyKeys(skies, 0, keys, 8));
+	EXPECT_EQ(0, keys[0]);
+}
+
+TEST(SkyLook, ALevelsSkyKeysStopAtTheRoom)
+{
+	const int skies[3] = { kSkyFlatFlag | 4, kSkyFlatFlag | 5, kSkyFlatFlag | 6 };
+	int keys[2] = { -1, -1 };
+	ASSERT_EQ(2, ComputeLevelSkyKeys(skies, 3, keys, 2));
+	EXPECT_EQ(0, keys[0]); EXPECT_EQ(5, keys[1]);
+	EXPECT_EQ(0, ComputeLevelSkyKeys(skies, 3, keys, 0));
+}
+
+// [rc4l] Every different look but one may need a picture, since the view's background can be any of them, and looks drawn alike share one.
+TEST(SkyLook, PicturesAheadAreTheDifferentLooksLessTheBackgroundAtMostTheRoom)
+{
+	const SkyLook level = { 10, 0.f, 0.f, false, -1, 0.f }, a = { 11, 0.f, 0.f, false, -1, 0.f }, b = { 12, 0.f, 0.f, false, -1, 0.f };
+	const SkyLook looks[4] = { level, a, a, b };
+	EXPECT_EQ(2, ComputeSkyLookPicturesAhead(looks, 4, 4));
+	EXPECT_EQ(1, ComputeSkyLookPicturesAhead(looks, 4, 1));
+	EXPECT_EQ(0, ComputeSkyLookPicturesAhead(looks, 1, 4));
+	EXPECT_EQ(0, ComputeSkyLookPicturesAhead(looks, 0, 4));
+}

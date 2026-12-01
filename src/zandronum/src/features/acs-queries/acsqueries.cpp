@@ -22,6 +22,7 @@
 #include "c_console.h"
 #include "thingdef/thingdef.h"
 #include "features/acs-handles/acshandles.h"
+#include "features/net-snapshot/ghostactor.h"
 
 // [Doruk-Aksoy] The SAVEVER from which scripts save their queries.
 static const int kQuerySaveVersion = 4540;
@@ -115,9 +116,14 @@ bool ActorFilters::Resolve()
 }
 
 // [Doruk-Aksoy] A client's snapshot mirror only draws the hidden copy scripts read, so no filter keeps it.
+// [Kaori-Chani] A mirror standing in for its actor, no hidden copy behind it, is the actor kept.
 bool ActorFilters::Matches(AActor *actor)
 {
-	return (actor->NetworkFlags & NETFL_MIRROR) == 0 && ComputeQueryMatch(filters, order, [&](const Filter &f) { return Test(size_t(&f - filters.data()), actor); });
+	const bool mirror = (actor->NetworkFlags & NETFL_MIRROR) != 0;
+	if (mirror && !netsnapshot::MirrorStandsIn(actor))
+		return false;
+	return ComputeQueryMatch(filters, order,
+		[&](const Filter &f) { return Test(size_t(&f - filters.data()), actor); });
 }
 
 bool ActorFilters::Test(size_t i, AActor *actor)
@@ -247,14 +253,20 @@ int FindActorsOfClass(ScriptQueries &queries, int32_t id, const char *cls, bool 
 	const double from[3] = { centre ? centre[0] / 65536.0 : 0, centre ? centre[1] / 65536.0 : 0, centre ? centre[2] / 65536.0 : 0 };
 	TThinkerIterator<AActor> it(type);
 	std::vector<Candidate> found;
-	while (AActor *actor = it.Next())
-	{
+	const auto consider = [&](AActor *actor) {
 		// [Doruk-Aksoy] Carried inventory isn't on the map.
 		if ((actor->ObjectFlags & OF_EuthanizeMe) || !OfClass(actor, type, subclasses) ||
 			(actor->IsKindOf(RUNTIME_CLASS(AInventory)) && static_cast<AInventory *>(actor)->Owner != NULL) || !run.Matches(actor))
-			continue;
+			return;
 		found.push_back(Candidate{ actor, centre ? DistanceOf(actor, from, run.Shape()) : 0.0, found.size() });
-	}
+	};
+	while (AActor *actor = it.Next())
+		consider(actor);
+	// [Kaori-Chani] A client's mirrors standing in for actors, in STAT_INFO, never walked above.
+	unsigned int snapId = 0;
+	for (unsigned int k = 0; k < netsnapshot::MirrorCount(); ++k)
+		if (AActor *mirror = netsnapshot::StandingMirrorAt(k, snapId))
+			consider(mirror);
 	return Keep(*q, found);
 }
 

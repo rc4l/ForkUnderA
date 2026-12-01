@@ -21,6 +21,8 @@ SkyLook LookOfSky(int sectorSky);
 SkyDome *DomeFor(int texture);
 // [rc4l] A sky look as UZDoom's HWSkyPortal::DrawContents draws it: a skybox's cube, or the main layer with a double sky's second over it, then the fade.
 void DrawLook(Diligent::IDeviceContext *ctx, const SkyLook &look);
+// [rc4l] What DrawLook will draw look with, made now: its cube or domes with their textures, and the fade's pipeline.
+void PrepareLook(const SkyLook &look);
 
 // [rc4l] Whether this frame's sky is the skybox portal's picture.
 bool SkyPortalActive();

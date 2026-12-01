@@ -598,6 +598,8 @@ void DrawSkySurfaces(Diligent::IDeviceContext *ctx);
 void ReleaseSkyPipelines();
 void ReleaseSkyLevel();
 void ResetSkyForLevel();
+// [rc4l] Every sky the level's sectors can show made at its set-up, with the player's view's pictures of them, so a transfer line's sky first seen in play costs no pipeline, texture or target.
+void PrepareSkyLooks();
 void GetSkyConstants(float &angle, float &xScale, float &vScale, unsigned char &capR, unsigned char &capG, unsigned char &capB);
 int SkyDraws();
 // [Doruk-Aksoy] Drawing into `rtvFormat`, or the swapchain's when TEX_FORMAT_UNKNOWN.

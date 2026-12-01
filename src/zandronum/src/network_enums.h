@@ -434,6 +434,8 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_SETLINEAUTOMAPSTYLE ),	// [Doruk-Aksoy] a line's automap style (Line_SetAutomapStyle)
 	ENUM_ELEMENT ( SVC2_SETLINEMAPPED ),	// [Doruk-Aksoy] a line marked mapped or not (Line_SetAutomapFlags)
 	ENUM_ELEMENT ( SVC2_SETSECTORDAMAGE ),	// [Doruk-Aksoy] a sector's own damage fields (features/sector-damage)
+	ENUM_ELEMENT ( SVC2_SETSECTORGLOW ),	// [Doruk-Aksoy] each plane's own glow (features/sector-glow)
+	ENUM_ELEMENT ( SVC2_SETSECTORFOGDENSITY ),	// [Doruk-Aksoy] a sector's own fog density (features/fog-density)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

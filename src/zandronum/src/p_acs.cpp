@@ -119,12 +119,15 @@
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] TranslationRange
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ThingCount's mirror pass
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] SetSectorGlow
+#include "features/fog-density/fogdensity.h"	// [Doruk-Aksoy] SetFogDensity
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] actor handles, fua_ 24020-24023
 #include "features/acs-position/acsposition.h"   // [Doruk-Aksoy] place and size by handle, fua_ 24036-24037
 #include "features/acs-position/computation/acsposition_compute.h"
@@ -4153,8 +4156,8 @@ do_count:
 	}
 	else
 	{
-		TThinkerIterator<AActor> iterator;
-		while ( (actor = iterator.Next ()) )
+		// [Kaori-Chani] The walk's test, which features/net-snapshot's mirror pass below shares.
+		const auto counts = [&]( AActor *actor ) -> bool
 		{
 			if (actor->health > 0 &&
 				(kind == NULL || actor->IsA (kind)) &&
@@ -4163,7 +4166,7 @@ do_count:
 			{
 				// [RK] Don't count players who left the game by spectating or dead spectators.
 				if ( actor->player && (actor->player->bSpectating || actor->player->bDeadSpectator) )
-					continue;
+					return false;
 
 				// Zero-tagged sectors must be handled differently, as they have no actual tags.
 				if (tag == -1 || (tag == 0 && !tagManager.SectorHasTags(actor->Sector)) || tagManager.SectorHasTag(actor->Sector, tag))
@@ -4172,11 +4175,21 @@ do_count:
 					if (!actor->IsKindOf (RUNTIME_CLASS(AInventory)) ||
 						static_cast<AInventory *>(actor)->Owner == NULL)
 					{
-						count++;
+						return true;
 					}
 				}
 			}
+			return false;
+		};
+		TThinkerIterator<AActor> iterator;
+		while ( (actor = iterator.Next ()) )
+		{
+			if ( counts( actor ))
+				count++;
 		}
+		// [Kaori-Chani] features/net-snapshot: a client's mirrors standing in for actors, in
+		// STAT_INFO where the walk above never looks.
+		count += zx::netsnapshot::CountStandingMirrors( counts );
 	}
 	if (!replacemented && kind != NULL)
 	{
@@ -5885,6 +5898,10 @@ enum EACSFunctions
 	// [Doruk-Aksoy] Eternity's, uzdoom@3a569f176d.
 	ACSF_GetLineX = 300,
 	ACSF_GetLineY = 301,
+	// [Doruk-Aksoy] features/sector-glow: UZDoom's, (int tag, int plane, int r, int g, int b, int height).
+	ACSF_SetSectorGlow = 400,
+	// [Doruk-Aksoy] features/fog-density: UZDoom's, (int tag, int density).
+	ACSF_SetFogDensity = 401,
 
 	// [BB] Skulltag functions
 	ACSF_ResetMap = 100,
@@ -9794,7 +9811,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			actor = zx::acsparity::NthActorFromTID(args[0], args[1], activator);
 			if (argCount > 2)
 				actor = COPY_AAPTR(actor, args[2]);
-			return actor != NULL ? actor->NetID : 0;
+			// [Kaori-Chani] features/acs-parity: a mirror answers with its snapshot id, not 0.
+			return zx::acsparity::ScriptNetID(actor);
 
 		case ACSF_SetActivatorByNetID:
 			actor = zx::acsparity::ActorFromNetID(args[0]);
@@ -9808,6 +9826,15 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_GetLineX:
 		case ACSF_GetLineY:
 			return zx::acsparity::LineCoord(args[0], funcIndex - ACSF_GetLineX, args[1], args[2]);
+
+		case ACSF_SetSectorGlow:
+			zx::sectorglow::SetSectorGlow(args[0], args[1] ? sector_t::ceiling : sector_t::floor,
+				zx::sectorglow::ComputeAcsGlowColor(args[2], args[3], args[4]), float(args[5]));
+			break;
+
+		case ACSF_SetFogDensity:
+			zx::fogdensity::SetFogDensity(args[0], zx::fogdensity::ComputeAcsFogDensity(args[1]));
+			break;
 
 		default:
 			break;

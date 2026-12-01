@@ -715,6 +715,12 @@ static bool EnsureSkyFadePipeline()
 	return g_skyFadePSO.RawPtr() != nullptr;
 }
 
+void PrepareLook(const zx::hwrender::SkyLook &look)
+{
+	if (BoxFor(look.texture) == NULL) { DomeFor(look.texture); DomeFor(look.secondTexture); }
+	EnsureSkyFadePipeline();
+}
+
 static void DrawSkyFade(Diligent::IDeviceContext *ctx)
 {
 	float fr, fg, fb, fa;

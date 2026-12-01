@@ -100,7 +100,9 @@ TEST(ComputeTakeFamilies, OnlyTheNamedFamiliesBecomeSent)
 	every.xScaleFloor = 11; every.yScaleFloor = 12; every.xScaleCeiling = 13; every.yScaleCeiling = 14;
 	every.angleFloor = 15; every.angleCeiling = 16; every.special = 17; every.terrainFloor = 18; every.terrainCeiling = 19;
 	every.damageAmount = 20; every.damageType = 21; every.damageInterval = 22; every.damageLeak = 23; every.damageFlags = 24;
-	for (unsigned family = kSectorFlat; family <= kSectorDamage; family <<= 1)
+	every.glowFloorColor = 25; every.glowCeilingColor = 26; every.glowFloorHeight = 27; every.glowCeilingHeight = 28;
+	every.fogDensity = 29;
+	for (unsigned family = kSectorFlat; family <= kSectorFogDensity; family <<= 1)
 		EXPECT_EQ(family, ComputeSectorChanges(SectorLook(), every) & ~ComputeSectorChanges(ComputeTakeFamilies(SectorLook(), every, family), every));
 }
 

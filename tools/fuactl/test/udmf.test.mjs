@@ -692,7 +692,12 @@ test("the wipe scenario reads fua_wipe_report and fails a wipe never presented, 
   assert.match(judgeWipes("x", null).line, /no fua_wipe_report answer/);
   assert.match(judgeWipes("x", { started: 2, presented: 0, wipes: [] }).line, /2 of 2 wipes never reached the screen/);
   assert.match(judgeWipes("x", { started: 1, presented: 1, wipes: [melt(100)] }).line, /1 wipes began/);
-  assert.match(judgeWipes("x", { ...good, wipes: [melt(100), { ...melt(80), sinceLast: 70 }] }).line, /the old map showed through/);
+  assert.match(judgeWipes("x", { ...good, wipes: [melt(100), { ...melt(80), sinceLast: 70 }] }).line, /the intermission was gone before it began/);
+});
+
+test("the wipe scenario's window is small enough that its traced frames outnumber tics, so the intermission's last tic is drawn every run", async () => {
+  const { SIZE } = await import("../scenarios/wipe.mjs");
+  assert.ok(SIZE[0] * SIZE[1] <= 640 * 400, `${SIZE.join("x")} reads back too slowly to draw each tic`);
 });
 
 test("the command-safety template ships a script and both menu kinds trying atexit, and its verdict wants every route refused and writeini beside the config", async () => {
