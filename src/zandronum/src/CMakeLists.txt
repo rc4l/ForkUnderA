@@ -1762,6 +1762,7 @@ add_executable( zdoom WIN32
 	features/acs-funcrefs/acsfuncrefs.cpp
 	features/acs-parity/acsparity.cpp
 	features/sector-glow/sectorglow.cpp
+	features/fog-density/fogdensity.cpp
 	features/acs-position/acsposition.cpp
 	features/actorresize/actorresize.cpp
 	features/actor-flags/actorflags.cpp

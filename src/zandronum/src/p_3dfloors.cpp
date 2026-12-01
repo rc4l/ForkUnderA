@@ -264,6 +264,8 @@ static int P_Set3DFloor(line_t * line, int param, int param2, int alpha)
 							GetSpecialLights (l->frontsector->ColorMap->Color, 
 											  vavoomcolors[l->args[0]], 
 											  l->frontsector->ColorMap->Desaturate);
+						// [Doruk-Aksoy] uzdoom@62afe5f0 (maploader/specials.cpp): the vavoom colour clears the sector's own fog density.
+						l->frontsector->FogDensity = 0;
 					}
 					alpha=(alpha*255)/100;
 					break;

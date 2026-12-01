@@ -141,12 +141,14 @@ TEST(WallCache, ACounterReadsChangedOnceEachTimeItMoves)
 TEST(WallCache, ASectorsRecolourIsARelightAndItsMoveIsARebake)
 {
 	int mapA = 0, mapB = 0;
-	const SectorLook was = { 160, 100, 200, 7, 8, &mapA };
+	const SectorLook was = { 160, 100, 200, 7, 8, &mapA, 0 };
 	SectorLook now = was;
 	EXPECT_EQ(kSectorSame, ComputeSectorRebake(was, now));
 	now.colormap = &mapB;
 	EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
 	now = was; now.light = 96;
+	EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
+	now = was; now.fogDensity = 64;   // [Doruk-Aksoy] a script's SetFogDensity
 	EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
 	now = was; now.ceilPic = 9;
 	EXPECT_EQ(kSectorRetextured, ComputeSectorRebake(was, now));

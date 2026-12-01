@@ -450,7 +450,7 @@ FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStam
 	if (scrolled || baked.xoffs != now.xoffs || baked.yoffs != now.yoffs) return kFlatRescroll;
 	const bool sameShade = baked.lightLevel == now.lightLevel && baked.extraLight == now.extraLight
 		&& baked.lightColor == now.lightColor && baked.fadeColor == now.fadeColor
-		&& baked.desaturation == now.desaturation && baked.blendFactor == now.blendFactor
+		&& baked.desaturation == now.desaturation && baked.blendFactor == now.blendFactor && baked.fogDensity == now.fogDensity
 		&& baked.alpha == now.alpha && baked.renderStyle == now.renderStyle && baked.shadeGeneration == now.shadeGeneration;
 	return sameShade ? kFlatSame : kFlatReshade;
 }

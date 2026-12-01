@@ -34,6 +34,7 @@ struct ShadingInput
 	unsigned fadeColor;      // [rc4l] FColormap::FadeColor
 	int      blendFactor;
 	int      desaturation;
+	int      fogDensity;     // [Doruk-Aksoy] the sector's own fog density (FColormap::fogDensity), 0 for the level's rules
 	bool     noFog;          // [rc4l] gl_SetFog given no colormap, as a mirror surface is
 	bool     additive;       // [rc4l] fogged to black, as gl_SetFog fogs an added-on surface
 };
@@ -66,7 +67,8 @@ void ComputeLightColor(int light, unsigned color, int blendFactor, int lightMode
 float ComputeDistFog(int distFog, bool softTable, int light);
 
 // [rc4l] gl_GetFogDensity: the fog density a light level and fog colour get under the level's fog rules.
-float ComputeFogDensity(int lightLevel, unsigned fogColor, const ShadingEnv &env);
+// [Doruk-Aksoy] As UZDoom's GetFogDensity, a sector's own density beats every rule but DoomLegacy light mode's.
+float ComputeFogDensity(int lightLevel, unsigned fogColor, int sectorDensity, const ShadingEnv &env);
 
 // [Doruk-Aksoy] GLSprite::Draw's foglevel: the sector's light clamped to a byte, so a Bright sprite fogs as its room does, or the sprite's own light level under black fog.
 int ComputeSpriteFogLevel(int sectorLight, int lightLevel, unsigned fadeColor);

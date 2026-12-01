@@ -64,7 +64,7 @@ ShadingInput InputFor(const SectorLitInput &lit, int extra, bool noFog)
 	ShadingInput in;
 	in.lightLevel = lit.lightLevel; in.fogLevel = lit.lightLevel; in.relLight = lit.relLight + extra;
 	in.lightColor = lit.lightColor; in.fadeColor = lit.fadeColor;
-	in.blendFactor = lit.blendFactor; in.desaturation = lit.desaturation;
+	in.blendFactor = lit.blendFactor; in.desaturation = lit.desaturation; in.fogDensity = lit.fogDensity;
 	in.noFog = noFog; in.additive = false;
 	return in;
 }
@@ -86,13 +86,15 @@ TEST(ComputeSectorLitShade, EverySurfaceComesBackAsBaked)
 	for (const SectorLightRef &r : refs)
 		for (int mode : modes)
 			for (unsigned fade : fades)
+				for (int density : { 0, 96 })
 				for (int extra : { 0, 16 })
 					for (bool noFog : { false, true })
 					{
 						const ShadingEnv env = Env(mode, 1);
-						const SectorLightEntry e = Room(fade);
+						SectorLightEntry e = Room(fade);
+						e.fogDensity = density;
 						const ShadingInput in = InputFor(ComputeSectorLitInput(e, r, env.fadeTable), extra, noFog);
-						SCOPED_TRACE(testing::Message() << "kind " << r.kind << " mode " << mode << " fade " << fade << " extra " << extra << " noFog " << noFog);
+						SCOPED_TRACE(testing::Message() << "kind " << r.kind << " mode " << mode << " fade " << fade << " density " << density << " extra " << extra << " noFog " << noFog);
 						ExpectShadedAsBaked(Baked(in, env), r, noFog, e, env, extra);
 					}
 }

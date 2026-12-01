@@ -83,7 +83,7 @@ std::string ComputeSectorStateJson(const SectorStateRow &row)
 		Num(row.yScaleCeiling) + "],\"rotation\":[" + Num(row.angleFloor) + "," + Num(row.angleCeiling) + "],\"damage\":[" + std::to_string(row.damageAmount) + "," +
 		std::to_string(row.damageInterval) + "," + std::to_string(row.damageLeak) + "," + std::to_string(row.damageFlags) + "],\"damageType\":" + Quoted(row.damageType) +
 		",\"glow\":[" + std::to_string(row.glowFloorColor) + "," + Num(row.glowFloorHeight) + "," + std::to_string(row.glowCeilingColor) + "," + Num(row.glowCeilingHeight) +
-		"],\"lights\":[" + NumList(row.lightTops) + "]}";
+		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"lights\":[" + NumList(row.lightTops) + "]}";
 }
 
 std::string ComputeSideStateJson(const SideStateRow &row)

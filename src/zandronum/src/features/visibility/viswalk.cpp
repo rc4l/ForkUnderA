@@ -359,7 +359,7 @@ void NoteMirror(seg_t *seg, sector_t *fs, subsector_t *sub, float x1, float y1, 
 {
 	// [rc4l] GLWall::Process's light for the wall, before any light band.
 	FColormap cm;
-	cm = fs->rc.ColorMap;
+	cm.FromSector(fs->rc);
 	const int baseLight = gl_ClampLight(fs->rc.lightlevel);
 	const bool foggy = !gl_isBlack(cm.FadeColor) || (zx::gamecopy::Level().flags & LEVEL_HASFADETABLE);
 	int rel = 0;
@@ -1342,7 +1342,7 @@ bool SameVisplane(sector_t *me, sector_t *anchor, int plane)
 	return me->rc.GetTexture(plane) == anchor->rc.GetTexture(plane) &&
 		!(ceiling ? me->rc.ceilingplane != anchor->rc.ceilingplane : me->rc.floorplane != anchor->rc.floorplane) &&
 		(ceiling ? me->rc.GetCeilingLight() == anchor->rc.GetCeilingLight() : me->rc.GetFloorLight() == anchor->rc.GetFloorLight()) &&
-		me->rc.ColorMap == anchor->rc.ColorMap &&
+		me->rc.ColorMap == anchor->rc.ColorMap && me->rc.FogDensity == anchor->rc.FogDensity &&
 		me->rc.GetXOffset(plane) == anchor->rc.GetXOffset(plane) && me->rc.GetYOffset(plane) == anchor->rc.GetYOffset(plane) &&
 		me->rc.GetXScale(plane) == anchor->rc.GetXScale(plane) && me->rc.GetYScale(plane) == anchor->rc.GetYScale(plane) &&
 		me->rc.GetAngle(plane) == anchor->rc.GetAngle(plane);

@@ -53,6 +53,7 @@
 #include "p_terrain.h"
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
+#include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
 
 //===========================================================================
 //
@@ -1537,6 +1538,11 @@ public:
 
 				case NAME_Ceilingglowheight:
 					sec->planes[sector_t::ceiling].GlowHeight = (float)CheckFloat(key);
+					continue;
+
+				// [Doruk-Aksoy] features/fog-density: UZDoom's, held to 0..512 and halved.
+				case NAME_Fogdensity:
+					sec->FogDensity = zx::fogdensity::ComputeUdmfFogDensity(CheckInt(key));
 					continue;
 
 				// [Doruk-Aksoy] features/sector-damage: UZDoom's damage keys, which take over from the sector's special (kOverridesSpecial).

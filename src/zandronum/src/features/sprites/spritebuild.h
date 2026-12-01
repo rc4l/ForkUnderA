@@ -65,7 +65,8 @@ int ActorModelCull(const FRenderStyle &style, bool hud, unsigned int modelFlags)
 int StyleBlendMode(const FRenderStyle &s, float alpha);
 
 // [rc4l] GLSprite::Draw's translucent setup for a sprite or model piece of `style` at (x, y), under the colormap Draw has already touched, measured from the eye as GL measures a shadow.
-SpriteDrawLook SpriteDrawLookAt(const SpriteStyle &style, float trans, const FColormap &cm, float x, float y, bool model);
+// [Doruk-Aksoy] lightlevel is the light UZDoom gives GetFogDensity for a shadow.
+SpriteDrawLook SpriteDrawLookAt(const SpriteStyle &style, float trans, const FColormap &cm, int lightlevel, float x, float y, bool model);
 
 
 }} // namespace zx::sprites
