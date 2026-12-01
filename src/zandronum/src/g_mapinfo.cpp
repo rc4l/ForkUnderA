@@ -34,6 +34,7 @@
 */
 
 #include <assert.h>
+#include <cstddef>	// [rc4l] size_t for the COMPLVL lump length
 #include "templates.h"
 #include "g_level.h"
 #include "sc_man.h"
@@ -60,6 +61,7 @@
 #include "features/acs-handles/acshandles.h"	// [Doruk-Aksoy] ReleaseParked
 #include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
 #include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
+#include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeComplevel
 
 TArray<cluster_info_t> wadclusterinfos;
 TArray<level_info_t> wadlevelinfos;
@@ -2554,6 +2556,52 @@ static void ClearMapinfo()
 
 //==========================================================================
 //
+// [rc4l] uzdoom@fb6e4beca: COMPLVL's compat flags join the defaults after the base MAPINFO, so only maps a later MAPINFO defines take them, as in UZDoom.
+//
+//==========================================================================
+
+static void G_ApplyComplevel(level_info_t &gamedefaults)
+{
+	if (gameinfo.gametype != GAME_Doom) return;
+	const int lump = Wads.CheckNumForName("COMPLVL");
+	if (lump < 0) return;
+
+	FMemLump data = Wads.ReadLump(lump);
+	DWORD flags1 = 0, flags2 = 0;
+	switch (zx::mbf21::ComputeComplevel((const char *)data.GetMem(), size_t(Wads.LumpLength(lump))))
+	{
+	case zx::mbf21::Complevel::Vanilla:
+		flags1 = COMPATF_SHORTTEX | COMPATF_STAIRINDEX | COMPATF_USEBLOCKING | COMPATF_NODOORLIGHT | COMPATF_SPRITESORT |
+			COMPATF_TRACE | COMPATF_MISSILECLIP | COMPATF_SOUNDTARGET | COMPATF_DEHHEALTH | COMPATF_CROSSDROPOFF |
+			COMPATF_LIGHT | COMPATF_MASKEDMIDTEX | COMPATF_LIMITPAIN | COMPATF_INVISIBILITY;
+		flags2 = COMPATF2_VILEGHOSTS | COMPATF2_FLOORMOVE | COMPATF2_EXPLODE1 | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG;
+		break;
+	case zx::mbf21::Complevel::Boom:
+		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MASKEDMIDTEX |
+			COMPATF_INVISIBILITY;
+		flags2 = COMPATF2_EXPLODE1 | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG;
+		break;
+	case zx::mbf21::Complevel::Mbf:
+		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
+			COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
+		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG;
+		break;
+	case zx::mbf21::Complevel::Mbf21:
+		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
+			COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
+		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG;
+		break;
+	default:
+		return;
+	}
+	gamedefaults.compatflags |= flags1;
+	gamedefaults.compatmask |= flags1;
+	gamedefaults.compatflags2 |= flags2;
+	gamedefaults.compatmask2 |= flags2;
+}
+
+//==========================================================================
+//
 // G_ParseMapInfo
 // Parses the MAPINFO lumps of all loaded WADs and generates
 // data for wadlevelinfos and wadclusterinfos.
@@ -2582,6 +2630,7 @@ void G_ParseMapInfo (FString basemapinfo)
 		}
 		parse.ParseMapInfo(baselump, gamedefaults, defaultinfo);
 	}
+	G_ApplyComplevel(gamedefaults);
 
 	// [rc4l] uzdoom@6389b6b91: UMAPINFO is read beside the other two (features/umapinfo).
 	static const char *mapinfonames[] = { "MAPINFO", "ZMAPINFO", "UMAPINFO", NULL };
