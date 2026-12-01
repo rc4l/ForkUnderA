@@ -86,6 +86,7 @@
 #include "deathmatch.h"
 #include "features/trnslate/trnslate.h"
 #include "features/actor-flags/actorflags.h"
+#include "features/net-replication/actorstate.h"
 #include "cl_main.h"
 #include "cl_demo.h"
 #include "invasion.h"
@@ -7653,8 +7654,11 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 		return;
 
 	const bool kill_before = self->CountsAsKill();
-	const DWORD oldflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6 };
+	// [Doruk-Aksoy] Every word the two helpers change: flags8 (MBF21), the bounce flags, and the render flags SHADOW and TRANSLUCENT clear ZDOOMTRANS in.
+	const DWORD oldflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6, self->flags8, self->BounceFlags, self->renderflags };
 	const fixed_t oldgravity = self->gravity;
+	const DWORD oldstyle = self->RenderStyle.AsDWORD;
+	const fixed_t oldalpha = self->alpha;
 
 	// Changing these two requires relinking the actor into the world.
 	const bool linkchange = (flags & (MF_NOBLOCKMAP | MF_NOSECTOR)) != 0;
@@ -7667,15 +7671,21 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
-		static const FlagSet flagsets[] = { FLAGSET_FLAGS, FLAGSET_FLAGS2, FLAGSET_FLAGS3, FLAGSET_FLAGS4, FLAGSET_FLAGS6 };
-		const DWORD newflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6 };
+		static const FlagSet flagsets[] = { FLAGSET_FLAGS, FLAGSET_FLAGS2, FLAGSET_FLAGS3, FLAGSET_FLAGS4, FLAGSET_FLAGS6, FLAGSET_FLAGS8,
+			FLAGSET_BOUNCEFLAGS, FLAGSET_RENDERFLAGS };
+		const DWORD newflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6, self->flags8, self->BounceFlags, self->renderflags };
 		for (unsigned int i = 0; i < countof(oldflags); i++)
 		{
 			if (oldflags[i] != newflags[i])
-				SERVERCOMMANDS_SetThingFlags( self, flagsets[i] );
+				zx::netreplication::SendThingFlags( self, flagsets[i] );
 		}
 		if (oldgravity != self->gravity)
 			SERVERCOMMANDS_SetThingGravity( self );
+		// [Doruk-Aksoy] SHADOW and TRANSLUCENT change the style and alpha too, which the flag words do not carry.
+		if (oldstyle != self->RenderStyle.AsDWORD)
+			zx::netreplication::SendThingProperty( self, APROP_RenderStyle );
+		if (oldalpha != self->alpha)
+			zx::netreplication::SendThingProperty( self, APROP_Alpha );
 	}
 
 	const bool kill_after = self->CountsAsKill();

@@ -20,6 +20,7 @@ ACTOR LostSoul
 	ActiveSound "skull/active"
 	RenderStyle SoulTrans
 	Obituary "$OB_SKULL"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

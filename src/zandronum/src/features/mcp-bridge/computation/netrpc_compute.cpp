@@ -63,7 +63,8 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"vx\":" + Num(row.velX) + ",\"vy\":" + Num(row.velY) + ",\"vz\":" + Num(row.velZ) + ",\"angle\":" + Num(row.angle) +
 		",\"health\":" + std::to_string(row.health) + ",\"player\":" + std::to_string(row.player) + ",\"sx\":" + Num(row.scaleX) + ",\"sy\":" + Num(row.scaleY) +
 		",\"dsx\":" + Num(row.drawnScaleX) + ",\"dsy\":" + Num(row.drawnScaleY) + ",\"sprite\":" + Quoted(row.sprite) + ",\"tr\":" + std::to_string(row.translation) +
-		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + (row.mirror ? ",\"mirror\":1" : "") + "}";
+		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + ",\"alpha\":" + Num(row.alpha) + ",\"style\":" + std::to_string(row.style) +
+		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }

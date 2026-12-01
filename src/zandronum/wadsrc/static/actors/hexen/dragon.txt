@@ -73,6 +73,7 @@ ACTOR DragonFireball
 
 	action native A_DragonFX2();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -98,6 +99,7 @@ ACTOR DragonExplosion
 	+INVISIBLE
 	RenderStyle Add
 	DeathSound "DragonFireballExplode"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

@@ -63,6 +63,7 @@
 #include "thingdef.h"
 #include "thingdef_exp.h"
 #include "a_sharedglobal.h"
+#include "features/decorate-uzdoom/vanillatrans.h"
 
 // EXTERNAL FUNCTION PROTOTYPES --------------------------------------------
 void InitThingdef();
@@ -348,16 +349,20 @@ void LoadActors ()
 	DropItemList.Clear();
 	FScriptPosition::ResetErrorCounter();
 	InitThingdef();
+	zx::decorateuzdoom::VanillaTransReset();
 	lastlump = 0;
 	while ((lump = Wads.FindLump ("DECORATE", &lastlump)) != -1)
 	{
 		FScanner sc(lump);
 		ParseDecorate (sc);
+		// [Doruk-Aksoy] uzdoom@1b452194, 72791b33: which ZDOOMTRANS classes are the engine's own, for r_vanillatrans's auto modes.
+		zx::decorateuzdoom::VanillaTransClaimLump(lump);
 	}
 	if (FScriptPosition::ErrorCounter > 0)
 	{
 		I_Error("%d errors while parsing DECORATE scripts", FScriptPosition::ErrorCounter);
 	}
+	zx::decorateuzdoom::VanillaTransFinishActors();
 	FinishThingdef();
 }
 

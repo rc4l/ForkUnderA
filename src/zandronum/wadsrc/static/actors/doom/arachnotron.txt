@@ -71,6 +71,7 @@ ACTOR ArachnotronPlasma
 	Alpha 0.75
 	SeeSound "baby/attack"
 	DeathSound "baby/shotx"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

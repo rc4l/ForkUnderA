@@ -30,6 +30,7 @@ struct SpriteStyleIn
 	bool  spriteBlend;         // [rc4l] r_sprite_blend
 	bool  model;               // [rc4l] drawn as a model
 	bool  faceCamera = false;  // [Doruk-Aksoy] turned to face the camera, which UZDoom never blends (uzdoom@ceaa0407)
+	bool  vanillaSolid = false; // [Doruk-Aksoy] a ZDOOMTRANS actor r_vanillatrans draws opaque (uzdoom@01f88cfb)
 	bool  textureTransparent;  // [rc4l] the frame's texture has translucent texels
 	bool  enhancedVision;      // [rc4l] r_enhanced_nightvision with a fixed colormap that reveals this
 	bool  stealth;             // [rc4l] MF_STEALTH

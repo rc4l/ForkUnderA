@@ -83,7 +83,12 @@ TEST(ComputeWorldActorJson, PositionsToAThousandthAndEveryField)
 	r.translation = (9u << 16) | 2;
 	r.renderFlags = 0x8000;
 	r.renderFlags2 = 3;
-	EXPECT_EQ("{\"netid\":12,\"c\":\"DoomImp\",\"x\":1.500,\"y\":-2.250,\"z\":0.001,\"px\":1.000,\"py\":-2.000,\"pz\":0.000,\"rad\":20.000,\"hgt\":56.500,\"fz\":-64.000,\"clip\":10.000,\"vx\":3.000,\"vy\":0.000,\"vz\":0.000,\"angle\":90.000,\"health\":60,\"player\":-1,\"sx\":1.000,\"sy\":1.000,\"dsx\":1.000,\"dsy\":1.000,\"sprite\":\"TROOA\",\"tr\":589826,\"rf\":32768,\"rf2\":3}",
+	r.alpha = 0.5;
+	r.style = 0x01020301;
+	r.flags = 0x40000;
+	r.flags8 = 4;
+	r.bounceFlags = 0x1000;
+	EXPECT_EQ("{\"netid\":12,\"c\":\"DoomImp\",\"x\":1.500,\"y\":-2.250,\"z\":0.001,\"px\":1.000,\"py\":-2.000,\"pz\":0.000,\"rad\":20.000,\"hgt\":56.500,\"fz\":-64.000,\"clip\":10.000,\"vx\":3.000,\"vy\":0.000,\"vz\":0.000,\"angle\":90.000,\"health\":60,\"player\":-1,\"sx\":1.000,\"sy\":1.000,\"dsx\":1.000,\"dsy\":1.000,\"sprite\":\"TROOA\",\"tr\":589826,\"rf\":32768,\"rf2\":3,\"alpha\":0.500,\"style\":16909057,\"fl\":262144,\"fl8\":4,\"bounce\":4096}",
 		ComputeWorldActorJson(r));
 }
 

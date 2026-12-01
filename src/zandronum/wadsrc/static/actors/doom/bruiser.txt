@@ -118,6 +118,7 @@ ACTOR BaronBall
 	SeeSound "baron/attack"
 	DeathSound "baron/shotx"
 	Decal "BaronScorch"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

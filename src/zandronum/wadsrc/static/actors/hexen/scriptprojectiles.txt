@@ -11,6 +11,7 @@ ACTOR FireBall
 	+NOTELEPORT
 	RenderStyle Add
 	DeathSound "Fireball"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

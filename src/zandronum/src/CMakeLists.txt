@@ -1766,6 +1766,7 @@ add_executable( zdoom WIN32
 	features/actor-flags/actorflags.cpp
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp
+	features/decorate-uzdoom/vanillatrans.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-queries/acsqueries.cpp

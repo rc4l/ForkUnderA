@@ -68,6 +68,7 @@ ACTOR ArchvileFire
 	+NOBLOCKMAP +NOGRAVITY
 	RenderStyle Add
 	Alpha 1
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

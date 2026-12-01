@@ -789,6 +789,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.translation = mo->Translation;
 				r.renderFlags = mo->renderflags;
 				r.renderFlags2 = mo->renderflags2;
+				r.alpha = FIXED2DBL( mo->alpha );
+				r.style = mo->RenderStyle.AsDWORD;
+				r.flags = mo->flags; r.flags8 = mo->flags8; r.bounceFlags = mo->BounceFlags;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				rows.push_back( r );
 		};

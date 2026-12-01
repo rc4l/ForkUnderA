@@ -366,6 +366,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF, XFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d
 	DEFINE_FLAG(RF, YFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d
 	DEFINE_FLAG(RF, SPRITEFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@89b372cb
+	DEFINE_FLAG(RF, ZDOOMTRANS, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@01f88cfb, a renderflag since uzdoom@89b372cb
 	DEFINE_FLAG(RF2, LIGHTMULTALPHA, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@c0d17bbd, in renderflags2 as UZDoom
 	DEFINE_FLAG(RF2, INVISIBLEINMIRRORS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@593627f0
 	DEFINE_FLAG(RF2, ONLYVISIBLEINMIRRORS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@593627f0

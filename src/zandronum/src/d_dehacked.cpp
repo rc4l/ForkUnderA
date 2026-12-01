@@ -79,6 +79,7 @@
 #include "features/mbf21/computation/dehacked_fields_compute.h"
 #include "features/mbf21/computation/dehacked_pool_compute.h"
 #include "features/mbf21/computation/mbf21_flags_compute.h"
+#include "features/decorate-uzdoom/vanillatrans.h"
 
 // [SO] Just the way Randy said to do it :)
 // [RH] Made this CVAR_SERVERINFO
@@ -1177,6 +1178,13 @@ void DEH_ChangeVanillaFlags (AActor *actor, DWORD bits, bool set)
 		if (set) actor->flags |= ActorFlags::FromInt (bits & directmask);
 		else actor->flags &= ActorFlags::FromInt (~(bits & directmask));
 	}
+	if (bits & MF_SHADOW)
+	{
+		// [Doruk-Aksoy] uzdoom@a9cba906: the SHADOW bit sets the render style too, and drops ZDoom's translucency.
+		static const ERenderStyle styles[] = { STYLE_Normal, STYLE_Translucent, STYLE_OptFuzzy };
+		actor->RenderStyle = styles[zx::decorateuzdoom::ComputeDehShadowStyle(set, FIXED2DBL(actor->alpha))];
+		actor->renderflags &= ~RF_ZDOOMTRANS;
+	}
 	if (bits & 0x10000000)	// MBF TOUCHY
 		Deh21SetFlag(actor->flags6, MF6_TOUCHY, set);
 	if (bits & 0x20000000)	// MBF BOUNCES
@@ -1193,6 +1201,7 @@ void DEH_ChangeVanillaFlags (AActor *actor, DWORD bits, bool set)
 	{
 		actor->RenderStyle = set ? STYLE_Translucent : STYLE_Normal;
 		actor->alpha = set ? TRANSLUC50 : OPAQUE;
+		actor->renderflags &= ~RF_ZDOOMTRANS;	// [Doruk-Aksoy] uzdoom@9082ef7d
 	}
 }
 
@@ -1203,7 +1212,8 @@ bool DEH_CheckVanillaFlags (AActor *actor, DWORD bits)
 	if ((bits & 0x10000000) && !(actor->flags6 & MF6_TOUCHY)) return false;
 	if ((bits & 0x20000000) && actor->BounceFlags == BOUNCE_None) return false;
 	if ((bits & 0x40000000) && !(actor->flags & MF_FRIENDLY)) return false;
-	if ((bits & 0x80000000) && actor->RenderStyle == LegacyRenderStyles[STYLE_Normal]) return false;
+	// [Doruk-Aksoy] uzdoom@9082ef7d: translucent by its alpha, a ZDOOMTRANS actor counting as opaque.
+	if ((bits & 0x80000000) && !zx::decorateuzdoom::ComputeDehTranslucentSet((actor->renderflags & RF_ZDOOMTRANS) != 0, FIXED2DBL(actor->alpha))) return false;
 	return true;
 }
 
@@ -1303,6 +1313,7 @@ static int PatchThing (int thingy)
 		{
 			info->alpha = fixed_t(val);
 			info->RenderStyle = STYLE_Translucent;
+			info->renderflags &= ~RF_ZDOOMTRANS;	// [Doruk-Aksoy] uzdoom@01f88cfb: a patch's own translucency is never dropped
 			hadTranslucency = true;
 			hadStyle = true;
 		}
@@ -1718,6 +1729,7 @@ static int PatchThing (int thingy)
 						else if (value[2] & 4)
 							info->alpha = TRANSLUC75;
 						info->RenderStyle = STYLE_Translucent;
+						info->renderflags &= ~RF_ZDOOMTRANS;	// [Doruk-Aksoy] uzdoom@01f88cfb
 					}
 					if (value[2] & 8)
 						info->renderflags |= RF_INVISIBLE;
@@ -1737,6 +1749,8 @@ static int PatchThing (int thingy)
 
 	if (info != (AActor *)&dummy)
 	{
+		// [Doruk-Aksoy] uzdoom@72791b33: what r_vanillatrans's auto modes learn from the patch.
+		zx::decorateuzdoom::VanillaTransPatchedThing(type, (info->renderflags & RF_ZDOOMTRANS) != 0, hadTranslucency);
 		// Reset heights for things hanging from the ceiling that
 		// don't specify a new height.
 		if (info->flags & MF_SPAWNCEILING &&

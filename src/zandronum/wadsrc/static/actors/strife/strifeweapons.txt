@@ -33,6 +33,7 @@ ACTOR StrifePuff
 ACTOR StrifeSpark : StrifePuff
 {
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Crash:
@@ -446,6 +447,7 @@ ACTOR FlameMissile
 
 	action native A_FlameDie ();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -553,6 +555,7 @@ ACTOR MaulerPuff
 	+PUFFONACTORS
 	RenderStyle Add
 	DamageType Disintegrate
+	+ZDOOMTRANS
 	states
 	{
 	Spawn:
@@ -581,6 +584,7 @@ ACTOR MaulerTorpedo
 
 	action native A_MaulerTorpedoWave ();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -609,6 +613,7 @@ ACTOR MaulerTorpedoWave
 	MaxStepHeight 4
 	RenderStyle Add
 	Obituary "$OB_MPMAULER"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -706,6 +711,7 @@ ACTOR PhosphorousFire native
 	action native A_Burnarea ();
 	action native A_Burnination ();
 
+	+ZDOOMTRANS
 	states
 	{
 	Spawn:

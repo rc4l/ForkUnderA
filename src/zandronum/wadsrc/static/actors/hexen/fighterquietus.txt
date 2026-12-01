@@ -130,6 +130,7 @@ ACTOR FSwordMissile native
 
 	action native A_FSwordFlames();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

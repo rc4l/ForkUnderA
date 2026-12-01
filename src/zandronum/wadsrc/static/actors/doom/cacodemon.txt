@@ -71,6 +71,7 @@ ACTOR CacodemonBall
 	Alpha 1
 	SeeSound "caco/attack"
 	DeathSound "caco/shotx"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

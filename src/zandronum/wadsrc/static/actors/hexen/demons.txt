@@ -194,6 +194,7 @@ ACTOR Demon1FX1
 	RenderStyle Add
 	SeeSound "DemonMissileFire"
 	DeathSound "DemonMissileExplode"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -371,6 +372,7 @@ ACTOR Demon2FX1
 	RenderStyle Add
 	SeeSound "DemonMissileFire"
 	DeathSound "DemonMissileExplode"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

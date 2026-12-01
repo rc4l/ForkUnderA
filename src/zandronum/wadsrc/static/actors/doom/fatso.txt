@@ -73,6 +73,7 @@ ACTOR FatShot
 	Alpha 1
 	SeeSound "fatso/attack"
 	DeathSound "fatso/shotx"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

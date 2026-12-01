@@ -121,6 +121,7 @@ ACTOR BishopFX
 	+STRIFEDAMAGE
 	RenderStyle Add
 	DeathSound "BishopMissileExplode"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
