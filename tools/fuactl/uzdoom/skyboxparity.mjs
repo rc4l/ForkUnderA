@@ -128,7 +128,7 @@ async function uzdoomViews(file, map, dir, backend) {
 // [rc4l] Our picture of every view of `map` on `api`: the sim paused and stepped to each view's tic, then the backend's own capture.
 async function ourViews(file, map, dir, { port, api }) {
   const { FREEDOOM2 } = await import("../src/template.mjs");
-  const { BridgeClient } = await import("../src/client.mjs");
+  const { attach } = await import("../src/session.mjs");
   const { PARITY_SIZE, MATCHED_FRAMING, MATCHED_LIGHTING } = await import("../src/uzdoom.mjs");
   const { oursCvarList } = await import("./shots.mjs");
   fs.mkdirSync(dir, { recursive: true });
@@ -141,10 +141,11 @@ async function ourViews(file, map, dir, { port, api }) {
     launcher.stdout.on("data", (d) => { said += d; const m = /token=([0-9a-f]+)/.exec(said); if (m) { clearTimeout(timer); resolve(m[1]); } });
     launcher.on("exit", () => { clearTimeout(timer); reject(new Error(`our launch ended:\n${said}`)); });
   });
-  const c = new BridgeClient();
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let c = null;
   try {
-    await c.connect(port, { token });
+    // [rc4l] The launch says its token before the engine's bridge listens, so this retries until it does.
+    c = await attach({ port, token });
     let tic;
     for (let i = 0; i < 600; i++) { tic = await c.rpc("sim.tic", {}); if (tic.inlevel && tic.map === map) break; await sleep(50); }
     await c.rpc("sim.pause", { on: true });
@@ -164,7 +165,7 @@ async function ourViews(file, map, dir, { port, api }) {
     }
     return shots;
   } finally {
-    c.close();
+    if (c) c.close();
     spawnSync("node", [CLI, "quit", "--port", String(port), "--token", token], { encoding: "utf8", cwd: ROOT });
     launcher.kill();
   }

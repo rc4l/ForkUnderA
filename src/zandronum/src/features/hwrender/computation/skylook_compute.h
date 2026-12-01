@@ -50,6 +50,12 @@ SkyLook ComputeSkyBoxLook(const SkyLook &look);
 // [rc4l] The picture of `count` in `looks` (at most `room`) that a pass's sky `look` paints from: -1 for the level's own sky, else an equal look's, else a new one appended while there is room, else -1.
 int ComputeSkyLookPicture(SkyLook *looks, int &count, int room, const SkyLook &look, const SkyLook &level);
 
+// [rc4l] The sky keys a level's sectors carry (their sector_t::sky through ComputeSkyQuadKey), the level's own (0) first and each other once in the order met, at most room; returns how many.
+int ComputeLevelSkyKeys(const int *sectorSkies, int count, int *keys, int room);
+
+// [rc4l] How many pictures the player's view can ever ask for among a level's count looks: one for each different look but its background, which may be any of them, at most room.
+int ComputeSkyLookPicturesAhead(const SkyLook *looks, int count, int room);
+
 // [rc4l] A sector's sky as the small number its sky quads carry in their texture u: 0 the level's, 1 sky2, a line's that line plus 2; and back.
 int ComputeSkyQuadKey(int sectorSky);
 int ComputeSkyFromQuadKey(int key);
