@@ -928,18 +928,8 @@ static const PClass *FindOrCreateDsdActor(int thingnum)
 	name.Format("Deh_Actor_%d", zx::mbf21::ComputeDehActorClassNumber(thingnum));
 	PClass *cls = RUNTIME_CLASS(AActor)->CreateDerivedClass(name, sizeof(AActor));
 
-	// [rc4l] dsda-doom zero-initializes a new mobjinfo (dsda/mobjinfo.c), so a DSDHacked patch that
-	// leaves a field unset sees 0 -- not AActor's Doom defaults (health 1000, radius 20, height 16,
-	// mass 100, reactiontime 8). Zero those so an unset field matches dsda. Fields that already match
-	// are left alone: Speed/PainChance are 0 on our base Actor too; meleerange 44 + the 20-unit target
-	// radius == dsda's MELEERANGE(64); fast-speed-unset already falls back like dsda's NO_ALTSPEED; and
-	// ZDoom-model fields (gravity, minmissilechance) have no dsda equivalent.
+	// [Doruk-Aksoy] UZDoom's FindInfoName: a new thing keeps AActor's own defaults (health 1000, radius 20, height 16, mass 100, reactiontime 8), where dsda zeroes them.
 	AActor *def = GetDefaultByType (cls);
-	def->health = 0;
-	def->radius = 0;
-	def->height = 0;
-	def->Mass = 0;
-	def->reactiontime = 0;
 	def->flags8 |= MF8_RETARGETAFTERSLAM;	// [Doruk-Aksoy] uzdoom@24d57b58c: not a ZDoom default, but a DeHackEd one.
 
 	DsdActors.Insert(thingnum, cls);
@@ -1015,7 +1005,7 @@ static const MBF21CodePointerInfo MBF21CodePointers[] =
 	{ "A_JumpIfHealthBelow", "A_JumpIfHealthLower", 2, 3,	// [Doruk-Aksoy] with its ptr_selector
 		{ { M21ARG_STATE, 1, 0 }, { M21ARG_INT, 0, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_JumpIfTargetInSight", "A_JumpIfTargetInLOS", 2, 5,
+	{ "A_JumpIfTargetInSight", "A_JumpIfTargetInSight", 2, 2,	// [Doruk-Aksoy] its own function, as UZDoom's
 		{ { M21ARG_STATE, 0, 0 }, { M21ARG_FIXED, 1, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
 	{ "A_JumpIfTargetCloser", "A_JumpIfCloser", 2, 3,	// [Doruk-Aksoy] noz on: MBF21 measures across the ground (UZDoom's Distance2D)
@@ -1037,9 +1027,10 @@ static const MBF21CodePointerInfo MBF21CodePointers[] =
 		{ { M21ARG_FIXED, 0, 0 }, { M21ARG_FIXED, 1, 0 }, { M21ARG_INT, 2, 1 }, { M21ARG_INT, 3, 3 },
 		  { M21ARG_INT, 4, 5 }, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_NoiseAlert", "A_AlertMonsters", 0, 2,
+	// [Doruk-Aksoy] UZDoom's A_NoiseAlert, which alerts to the caller's target alone, a player's included.
+	{ "A_NoiseAlert", "A_NoiseAlert", 0, 0,
 		{ M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
-		{ { 1, 2 /*AMF_TARGETNONPLAYER*/ }, M21_NOCONST } },
+		{ M21_NOCONST, M21_NOCONST } },
 	{ "A_HealChase", "A_HealChase", 2, 2,
 		{ { M21ARG_STATE, 0, 0 }, { M21ARG_SOUND, 1, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
@@ -1143,8 +1134,11 @@ static void SetMBF21Params(FState *state, int codepointer)
 			StateParams.Set(ParamIndex + m.param, new FxConstant(val ? 0. /*ATTN_NONE*/ : 1. /*ATTN_NORM*/, *pos));
 			break;
 		case M21ARG_STATE:
-			if (provided)
+			// [Doruk-Aksoy] UZDoom's GetStateArg: frame 0 or none is S_NULL, which removes the actor or clears the layer (Actor's Null state, a tic later), but A_HealChase falls back to its Heal state.
+			if (provided && val != 0)
 				StateParams.Set(ParamIndex + m.param, new FxConstant(FindState(val), *pos));
+			else if (stricmp(cp.name, "A_HealChase") != 0)
+				StateParams.Set(ParamIndex + m.param, new FxConstant(RUNTIME_CLASS(AActor)->ActorInfo->FindState(NAME_Null), *pos));
 			break;
 		case M21ARG_SOUND:
 			if (provided && val != 0)
@@ -1303,7 +1297,7 @@ static int PatchThing (int thingy)
 	{
 		// [rc4l] DSDHacked: things past the static DEHEXTRA/DEHSUPP pool are allocated on demand --
 		// dsda-doom grows mobjinfo[] for ANY index (dsda/mobjinfo.c). Route the block to a lazily-
-		// created class (with dsda-matching zeroed defaults, see FindOrCreateDsdActor) instead of
+		// created class (with AActor's own defaults as UZDoom's, see FindOrCreateDsdActor) instead of
 		// discarding it into a throwaway dummy, so e.g. "Thing 70000 { ... }" actually defines a thing.
 		if (DsdHackedEnabled)
 		{

@@ -4,7 +4,7 @@
 //
 // usage:  node scenarios/mbfdehpatch.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callFunc, checksScript, failedChecks, ACSF, PCD } from "../src/acs.mjs";
+import { acsScripts, callFunc, checksScript, counterValue, judgeChecksCounter, ACSF, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
@@ -113,17 +113,6 @@ export function buildDehPatchPk3() {
   ]);
 }
 
-const cvarValue = (text) => {
-  const m = new RegExp(`"${COUNTER_CVAR}" is "(-?\\d+)"`).exec(String(text));
-  return m ? Number(m[1]) : null;
-};
-
-// [Doruk-Aksoy] The failures one run's counter shows.
-export function judgeCounter(checks, value) {
-  if (value === null || value < 1) return ["the checks never ran"];
-  return failedChecks(checks, value);
-}
-
 // [Doruk-Aksoy] Kills the two monsters (the sergeant's death fires the nail bomb), runs the checks a few tics on, and reads the counter.
 async function killAndCheck(c, script, checks, deps) {
   const { waitTics = cap.waitTics, exec = (cc, text) => cap.exec(cc, text, { quietMs: 400 }) } = deps;
@@ -131,7 +120,7 @@ async function killAndCheck(c, script, checks, deps) {
   await waitTics(c, 3);
   await exec(c, `puke ${script}`);
   await waitTics(c, 5);
-  return judgeCounter(checks, cvarValue(await exec(c, COUNTER_CVAR)));
+  return judgeChecksCounter(checks, counterValue(await exec(c, COUNTER_CVAR), COUNTER_CVAR));
 }
 
 export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {

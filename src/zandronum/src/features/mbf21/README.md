@@ -69,6 +69,43 @@ command carries an actor's effects.
 - **Chainsaw idle sound:** a weapon whose bobbing frame becomes the chainsaw's ready frame (67) gets the idle sound,
   and any other loses it.
 
+## UZDoom over DSDA
+
+Where UZDoom and DSDA-Doom differ, ours follows UZDoom (the user's rule) unless UZDoom's behaviour is plainly wrong.
+
+**Codepointers:**
+- `A_MonsterProjectile` and `A_WeaponProjectile` turn the aimed velocity by their pitch with its speed kept. Before, a
+  missile at a target above or below climbed at sin instead of tan and flew up to 1.2x its Speed.
+- `A_WeaponProjectile` spawns at its sideways offset and autoaims along its angle.
+- `A_WeaponBulletAttack` reaches `PLAYERMISSILERANGE`, as the pistol does.
+- `A_SpawnObject` skips monsters when massacred and spawns from the drawn feet (floorclip and bob). It reads the
+  spawner's missile flag from its class, so a missile's death frames still pass on its shooter.
+- `A_MonsterMeleeAttack` uses `CheckMeleeRange(range)`.
+- `A_JumpIfTargetInSight` is its own function, the target's visibility counting.
+- `A_JumpIfCloser` measures the exact distance across the ground, DECORATE's too.
+- `A_FindTracer` takes anything `IsOkayToAttack` passes.
+- `A_SeekTracer` turns by whole degrees clamped to 0..90.
+- `A_WeaponJump` always rolls.
+- A negative spread keeps its sign.
+
+**Ammo:** `A_ConsumeAmmo`, `A_CheckAmmo` and `A_RefireTo` go through the weapon's own `DepleteAmmo` and `CheckAmmo`
+for its fire mode. A negative or zero count is the ammo use, never a gift.
+
+**Patches:**
+- A DeHackEd jump to frame 0 or to no frame removes its actor or clears its layer (Actor's `Null` state, a tic later);
+  `A_HealChase` keeps its fallback to Heal.
+- `A_GunFlashTo` to frame 0 clears the flash.
+- `NoiseAlert` alerts monsters to the caller's target alone, as UZDoom's `A_NoiseAlert` does, so a player calling it
+  wakes nobody. It used to run `A_AlertMonsters`, which alerts to a calling player.
+- COUNTKILL leaves a dead monster's total alone.
+- DSDHacked things keep `AActor`'s defaults.
+
+**Kept, as UZDoom's are plainly wrong:**
+- `A_MonsterProjectile`'s offset is sideways (UZDoom fixed only the weapon one, cf04ebb774).
+- The default weapon melee hits at meleerange plus 20, as UZDoom's own `A_Punch` does.
+- The in-sight checks read the fov as the whole cone; UZDoom's own `A_FindTracer` comment says so.
+- DSDHacked also switches on for `Patch format = 6`, without which Judgment's sprites go missing.
+
 ## Files
 
 - `computation/smartmove_compute` — the smart move's rules: which sectors endanger a walker, which lines mark lifts, the
@@ -82,7 +119,8 @@ command carries an actor's effects.
 - `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
 - `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
 - `computation/damage_groups_compute` — infighting, projectile and splash groups.
-- `computation/fov_compute` — the codepointers' field-of-view cone.
+- `computation/codeptr_compute` — UZDoom's codepointer maths: a missile's velocity turned by a pitch with its speed kept,
+  and the exact distance across the ground.
 - `computation/hitscan_spread_compute` — the parameterized bullet attacks' spread.
 - `conformance/` — a patch that exercises the whole MBF21 and DSDHacked parse surface.
 
@@ -130,6 +168,19 @@ command carries an actor's effects.
 - `wadsrc/static/actors/doom/doomweapons.txt`: the fist's and chainsaw's NOAUTOSWITCHTO.
 - `wadsrc/static/actors/doom/lostsoul.txt`: RETARGETAFTERSLAM.
 
+## In-engine hooks (UZDoom over DSDA)
+
+- `thingdef/thingdef_codeptr.cpp`:
+  - the MBF21 codepointers named above;
+  - `Mbf21InSight`, `Mbf21WholeDegrees` and `A_JumpIfTargetInSight`;
+  - `DoJumpIfCloser` (exact distance).
+- `d_dehacked.cpp`: `SetMBF21Params` (frame 0 to `Null`), the table's `A_JumpIfTargetInSight` and `A_NoiseAlert`, and
+  `FindOrCreateDsdActor`.
+- `features/net-replication/playerstate.cpp`: `SendWeaponAmmo`, which sends `A_ConsumeAmmo`'s spent ammo.
+- `actor.h` and `p_enemy.cpp`: `CheckMeleeRange(range)`.
+- `g_shared/a_pickups.h` and `g_shared/a_weapons.cpp`: `DepleteAmmo`'s `forceammouse`.
+- `wadsrc/static/actors/actor.txt`: `A_JumpIfTargetInSight`.
+
 ## Tests
 
 - `computation/*_compute_test.cpp`.
@@ -152,3 +203,14 @@ command carries an actor's effects.
   - offline, the player's shells spent by a patched shotgun firing `A_ConsumeAmmo`.
 
   This branch's tree before the fixes fails every check.
+- `fuactl scenarios mbfuzalign` (`tools/fuactl/scenarios/mbfuzalign.mjs`), offline and on a server and its clients:
+  - a monster's `A_MonsterProjectile` at the player on a ledge must fly at its Speed;
+  - `A_JumpIfCloser` must pass at an exact distance its approximation exceeds;
+  - a massacred actor's `A_SpawnObject` must spawn no monster;
+  - a DeHackEd jump to frame 0 must remove its actor;
+  - the pistol's ready frame patched to NoiseAlert must not wake a listener hidden behind a pillar, the player having no
+    target;
+  - each client's copy of the server's bolt must match the server's within the wire's quarter units.
+
+  Each check fails on the tree before its fix: the bolt, the closer and frame 0 on the stashed tree, and the massacre and
+  NoiseAlert each on a build with that one change undone.

@@ -283,7 +283,8 @@ void P_NoiseAlert (AActor *target, AActor *emitter, bool splash, fixed_t maxdist
 //
 //----------------------------------------------------------------------------
 
-bool AActor::CheckMeleeRange ()
+// [Doruk-Aksoy] uzdoom: a range of its own for MBF21's A_MonsterMeleeAttack, the actor's meleerange otherwise.
+bool AActor::CheckMeleeRange (fixed_t range)
 {
 	AActor *pl = target;
 
@@ -294,7 +295,7 @@ bool AActor::CheckMeleeRange ()
 				
 	dist = P_AproxDistance (pl->x - x, pl->y - y);
 
-	if (dist >= meleerange + pl->radius)
+	if (dist >= (range < 0 ? meleerange : range) + pl->radius)
 		return false;
 
 	// [RH] If moving toward goal, then we've reached it.

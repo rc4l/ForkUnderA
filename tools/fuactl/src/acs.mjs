@@ -220,6 +220,17 @@ export function failedChecks(checks, value) {
   return checks.filter((_, k) => (value >> (k + 1)) & 1).map(([what]) => what);
 }
 
+// [Doruk-Aksoy] A checksScript counter cvar's value out of the console's answer to it, or null when it printed none.
+export function counterValue(text, cvar) {
+  const m = new RegExp(`"${cvar}" is "(-?\\d+)"`).exec(String(text));
+  return m ? Number(m[1]) : null;
+}
+
+// [Doruk-Aksoy] The failures a checksScript counter's value shows: that none ran, or each failed check by name.
+export function judgeChecksCounter(checks, value) {
+  return value === null || value < 1 ? ["the checks never ran"] : failedChecks(checks, value);
+}
+
 // [rc4l] The scenario counter for a checksScript puke leaving its count in cvar, checksFor(map) giving each map's checks so a failure names them.
 export function checksCounter(cvar, checksFor) {
   return { command: cvar, label: "1 for the puke, plus 2^(k+1) for each failing check k", pattern: `"${cvar}" is "(-?\\d+)"`, ceiling: 1, floor: 1,

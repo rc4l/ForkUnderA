@@ -239,6 +239,7 @@ ACTOR Actor native //: Thinker
 	action native A_FindTracer(float fov = 0, int rangeblocks = 10);
 	action native A_ClearTracer();
 	action native A_JumpIfTracerInSight(state label = "", float fov = 0);
+	action native A_JumpIfTargetInSight(state label = "", float fov = 0);	// [Doruk-Aksoy] MBF21, seen without ignoring visibility
 	action native A_JumpIfFlagsSet(state label = "", int flags = 0, int flags2 = 0);
 	action native A_AddFlags(int flags = 0, int flags2 = 0);
 	action native A_RemoveFlags(int flags = 0, int flags2 = 0);

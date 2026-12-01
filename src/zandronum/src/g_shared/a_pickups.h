@@ -350,7 +350,7 @@ public:
 		EitherFire
 	};
 	bool CheckAmmo (int fireMode, bool autoSwitch, bool requireAmmo=false, int ammocount = -1);
-	bool DepleteAmmo (bool altFire, bool checkEnough=true, int ammouse = -1);
+	bool DepleteAmmo (bool altFire, bool checkEnough=true, int ammouse = -1, bool forceammouse = false);	// [Doruk-Aksoy] forceammouse: uzdoom, for MBF21's A_ConsumeAmmo
 
 	enum
 	{
