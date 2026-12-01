@@ -8,7 +8,7 @@ UZDoom numbers its action specials up to 301; ours stopped at 255, with byte-siz
 |---|---|---|
 | 1 | 256-270: floor and ceiling variants, `Stairs_BuildDownDoom` | merged (#515) |
 | 2 | 271-273 stairs sync/crush, 275/276 `Floor_Stop`/`Ceiling_Stop`, 279/280 `MoveToValueAndCrush`, 284 `Generic_CrusherDist` | merged (#520) |
-| 3 | 105/106 door waits, 274 `Door_AnimatedClose`, 281/282 automap flags and style, 283 `Polyobj_StopSound` | here |
+| 3 | 105/106 door waits, 274 `Door_AnimatedClose`, 281/282 automap flags and style, 283 `Polyobj_StopSound` | merged (#525) |
 
 Specials 256-270 are UZDoom's (uzdoom@62afe5f0a9), but 262, 265, 266 and 268 pass their `change` argument as the change it names,
 where UZDoom passes it as the mover's silent flag. A floor raised or lowered to the ceiling and a ceiling lowered or raised to the floor
@@ -23,9 +23,15 @@ Tier 2 is UZDoom's too, with these choices:
 - Every floor type takes its crush, as uzdoom@6f7b83faa1, so the callers that crush nothing pass -1; a crushing `Generic_Floor` crushes
   Hexen's way, as uzdoom@30e71c7c16.
 - Ceilings take a crush mode, `false`/`true` still Doom's and Hexen's, slowdown UZDoom's third. A crusher slows when crushing in slowdown
-  mode or, as before, at one unit a tic both ways; the choice is saved (SAVEVER 4548) and stays on the server, which sends the speed.
+  mode alone, which each ceiling crusher special picks as UZDoom's `CRUSHTYPE(arg, withslowdown)` does (`CeilingCrush`) and
+  `Generic_Crusher` by both speeds 24 or under; Zandronum's rule of one unit a tic both ways is gone but for saves from before SAVEVER
+  4548. The choice is saved and stays on the server, which sends the speed.
 - `Floor_MoveToValueAndCrush` passes the crush its argument names, where UZDoom passes one less.
-- Not ported: uzdoom@4f02fc2837's mover rework, where a Doom-crushing floor's last step keeps its move instead of stopping one step short.
+
+Movers follow uzdoom@4f02fc2837 (`DMover::MovePlane`, `MoveAttached`): a Doom crusher's linked sectors and 3D midtextures crush as
+it does instead of stopping it (`ComputeCrushStopsMove`), its last step keeps a move that lands on its destination where it stopped
+one step short, a blocked attached sector reports the crush after the plane moves, and a ceiling's last step up is put back by the
+move's opposite. A client that discards an attached sector's veto (features/net-snapshot) reports no crush from it either.
 
 Tier 3, UZDoom's again:
 
@@ -55,6 +61,7 @@ Tier 3, UZDoom's again:
   `P_ExecuteSpecial`'s range, the specials 105, 106 and 256-284, the stair flags and the -1 crushes; `actionspecials.h` declares them.
 - `p_floor.cpp`: the gap, every type's crush, `EV_BuildStairs`' flags, `P_StopSectorMover`, `EV_StopFloor`, `EV_StopCeiling`; `p_enemy.cpp`: a -1 crush.
 - `p_ceiling.cpp`, `p_spec.h`: the gap, the crush mode and `m_CrushSlowdown`.
+- `dsectoreffect.cpp`/`.h`: `MovePlane` and `MoveAttached` as uzdoom@4f02fc2837.
 - `p_doors.cpp`, `p_spec.h`: the door waits, `EV_SlidingDoor`'s `EADType`, and the animated door's closing lines touched for the change set.
 - `doomdata.h` (`ML_REVEALED`), `r_defs.h` (`automapstyle`), `p_udmf.cpp`, `namedef.h`, `p_saveg.cpp`, `am_map.cpp` (the style's colour,
   revealed lines); `features/net-protocol/lineflags.h`, `features/net-replication` (`kLineAutomapStyle`), `sv_commands.*`, `cl_main.cpp`,
@@ -69,7 +76,9 @@ Tier 3, UZDoom's again:
 - `fuactl scenarios linespecials`: each special, run as a barrel's death special (a stop's mover started 35 tics before), leaves its
   sectors where UZDoom's do, sync stairs read mid-climb, a slowdown crusher crawling on a shootable pillar, the pillar `Generic_Floor`
   crushes losing UZDoom's health, the door waits read mid-move and an animated door closed (`--uzdoom` gives UZDoom's numbers). The
-  build before ran none of tiers 2 and 3 and crushed nothing with `Generic_Floor`.
+  build before ran none of tiers 2 and 3 and crushed nothing with `Generic_Floor`. Three cases hold the mover rework: a Doom crush's
+  last step to 96 through a pillar, a crusher whose linked sector's ceiling meets that sector's higher floor, and `Generic_Crusher`
+  16/16 slowing on a pillar, which the build before left at 88, 48 and 54.
 - `fuactl scenarios netlinespecials`: the server's logged heights are UZDoom's, and once its crushers stop each client and a late joiner
   holds the server's sectors. Until movers ride records (`fua_snap_nolegacy` 3), `Ceiling_CrushStop` gives clients a stopped crusher's
   plane by the legacy command, in whole units, which the slow crusher's case allows.

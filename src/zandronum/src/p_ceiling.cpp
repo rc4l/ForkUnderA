@@ -670,8 +670,8 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 	ceiling->m_Type = type;
 	ceiling->m_Crush = crush;
 	ceiling->m_Hexencrush = ( crushmode == zx::linespecials::kCrushHexen );
-	// [Doruk-Aksoy] features/line-specials: UZDoom's slowdown mode, or Zandronum's one-unit rule.
-	ceiling->m_CrushSlowdown = zx::linespecials::ComputeCrushSlowdown( crushmode, speed == FRACUNIT && speed2 == FRACUNIT );
+	// [Doruk-Aksoy] features/line-specials: UZDoom's slowdown mode, which each crusher special picks by its speeds as UZDoom's do.
+	ceiling->m_CrushSlowdown = ( crushmode == zx::linespecials::kCrushSlowdown );
 
 	// Do not interpolate instant movement ceilings.
 	// Note for ZDoomGL: Check to make sure that you update the sector

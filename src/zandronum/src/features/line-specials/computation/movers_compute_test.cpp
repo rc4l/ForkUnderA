@@ -36,6 +36,19 @@ TEST(LineSpecialsMovers, GenericCrushersSlowWhenBothSpeedsAreTwentyFourOrUnder)
 	EXPECT_FALSE(ComputeCrusherSpeedsSlow(8, 25));
 }
 
+// [Doruk-Aksoy] uzdoom@4f02fc2837: a Doom crusher keeps crushing through what blocks it, and keeps a last step that lands exactly on its destination.
+TEST(LineSpecialsMovers, ADoomCrusherKeepsItsMoveUnlessALastStepFallsShort)
+{
+	EXPECT_FALSE(ComputeCrushStopsMove(10, false, false, false));
+	EXPECT_FALSE(ComputeCrushStopsMove(10, false, true, true));
+	EXPECT_TRUE(ComputeCrushStopsMove(10, false, true, false));
+	EXPECT_TRUE(ComputeCrushStopsMove(-1, false, false, false));   // [Doruk-Aksoy] a mover that does not crush
+	EXPECT_TRUE(ComputeCrushStopsMove(-1, false, true, true));
+	EXPECT_TRUE(ComputeCrushStopsMove(10, true, false, false));    // [Doruk-Aksoy] Hexen's way stops every time
+	EXPECT_TRUE(ComputeCrushStopsMove(10, true, true, true));
+	EXPECT_FALSE(ComputeCrushStopsMove(0, false, false, false));   // [Doruk-Aksoy] crush 0 still crushes, without damage
+}
+
 TEST(LineSpecialsMovers, StairsCrushOnACrushFlagsFirstStepTheHexenWay)
 {
 	const StairCrush first = ComputeStairCrush(kStairCrush, true, false);

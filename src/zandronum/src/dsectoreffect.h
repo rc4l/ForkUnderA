@@ -30,7 +30,7 @@ protected:
 	enum EResult { ok, crushed, pastdest };
 	TObjPtr<DInterpolation> interpolation;
 private:
-	bool MoveAttached(int crush, fixed_t move, int floorOrCeiling, bool resetfailed);
+	bool MoveAttached(int crush, fixed_t move, int floorOrCeiling, bool resetfailed, bool *crushed = NULL);
 	EResult MovePlane (fixed_t speed, fixed_t dest, int crush, int floorOrCeiling, int direction, bool hexencrush);
 protected:
 	DMover ();

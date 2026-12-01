@@ -20,6 +20,9 @@ bool ComputeCrushSlowdown(int crushmode, bool bothSpeedsOneUnit);
 // [Doruk-Aksoy] Generic_Crusher's and Generic_CrusherDist's choice in UZDoom: slowdown when both speed arguments are 24 or under.
 bool ComputeCrusherSpeedsSlow(int dnspeed, int upspeed);
 
+// [Doruk-Aksoy] uzdoom@4f02fc2837: whether a floor rising or a ceiling lowering goes back when blocked, its linked sectors and 3D midtextures with it: always without crushing or crushing Hexen's way, and a Doom crusher only on a last step that falls short of its destination.
+bool ComputeCrushStopsMove(int crush, bool hexencrush, bool lastStep, bool landsOnDest);
+
 // [Doruk-Aksoy] EV_BuildStairs' flags, UZDoom's: steps found by sector special, kept in sync, and a crushing first step.
 enum { kStairUseSpecials = 1, kStairSync = 2, kStairCrush = 4 };
 

@@ -81,7 +81,17 @@ export const CASES = [
   { name: "Door_WaitClose", special: 106, args: [16, 70, 0], floor: 0, ceil: 128 },
   // [Doruk-Aksoy] Door_Animated opens the door to wait 200 tics; Door_AnimatedClose 35 tics in closes it (the door's top texture is ANIMDEFS' door).
   { name: "Door_AnimatedClose on an open door", special: 274, args: [1], start: { special: 14, args: [1, 200, 0] }, floor: 0, ceil: 0, top: ANIMATED_DOOR },
+  // [Doruk-Aksoy] uzdoom@4f02fc2837: Doom's crush keeps a last step that lands on its destination through the pillar, where the build before stopped a step short.
+  { name: "Floor_MoveToValueAndCrush to 96 through a pillar", special: 279, args: [SPEED, 96, 10, 1], floor: 0, ceil: 160, thing: PROBE.ednum },
+  // [Doruk-Aksoy] uzdoom@4f02fc2837: a Doom crusher goes on when its linked sector's ceiling meets that sector's higher floor, where the build before stopped it there.
+  { name: "Ceiling_LowerAndCrush past its linked sector's floor", special: 43, args: [16, 10, 1], floor: 0, ceil: 160, linkedFloor: 48 },
+  // [Doruk-Aksoy] UZDoom's Generic_Crusher slows with both speeds 24 or under, where Zandronum slowed only one unit both ways.
+  { name: "Generic_Crusher 16/16 on a pillar", special: 205, args: [16, 16, 0, 10], floor: 0, ceil: 160, thing: PROBE.ednum, cycles: true },
 ];
+// [Doruk-Aksoy] The tag of a case's linked sector, which an OPEN script ties to its ceiling by Sector_SetLink.
+export const LINKED_TAG = (i) => 1000 + i;
+const SECTOR_SETLINK = 51;
+const LINK_CEILING = 2;
 // [Doruk-Aksoy] Each sector read back, a case's steps in a row; read k is tagged k + 1 and is the map's sector k + 1, the room being sector 0.
 export const READS = CASES.flatMap((c, i) => Array.from({ length: c.steps || 1 }, (_, step) => ({ c, i, step })));
 // [Doruk-Aksoy] A case's first sector's tag.
@@ -118,6 +128,14 @@ export function buildSpecialsMap() {
       m.opening(xb, 200, xa, 200, s, room, inner, edge);
     });
     if (c.thing) m.thing({ x: x + 48, y: 248, angle: 0, type: c.thing, id: c.thingTid || 0 });
+    if (c.linkedFloor !== undefined) {
+      // [Doruk-Aksoy] The linked sector, apart between the barrels, its floor the case's own.
+      const linked = m.sector({ ...props, heightfloor: c.linkedFloor, id: LINKED_TAG(i) });
+      m.opening(x, 600, x, 696, linked, room, edge, edge);
+      m.opening(x, 696, x + 96, 696, linked, room, edge, edge);
+      m.opening(x + 96, 696, x + 96, 600, linked, room, edge, edge);
+      m.opening(x + 96, 600, x, 600, linked, room, edge, edge);
+    }
     if (c.start) {
       barrel(x + 48, 480, BARREL_TID, c.start.special, [TAG(i), ...c.start.args]);
       barrel(x + 48, 900, STOPPER_TID, c.special, [TAG(i), ...c.args]);
@@ -149,9 +167,16 @@ export function buildFreezeScript() {
   return [...CASES.flatMap((c, i) => c.cycles ? [PCD.PUSHNUMBER, TAG(i), PCD.LSPEC1, CEILING_CRUSHSTOP] : []), PCD.TERMINATE];
 }
 
-// [Doruk-Aksoy] The probe's DECORATE and `map`, script 1 its behavior, and script 2 too where `freeze` asks.
+// [Doruk-Aksoy] Script 3, OPEN: Sector_SetLink ties each linked sector's ceiling to its case's.
+export function buildLinkScript() {
+  return [...CASES.flatMap((c, i) => c.linkedFloor !== undefined ? [PCD.PUSHNUMBER, TAG(i), PCD.PUSHNUMBER, LINKED_TAG(i), PCD.PUSHNUMBER, 1, PCD.PUSHNUMBER, LINK_CEILING,
+    PCD.LSPEC1 + 3, SECTOR_SETLINK] : []), PCD.TERMINATE];
+}
+
+// [Doruk-Aksoy] The probe's DECORATE and `map`, script 1 its behavior, script 3 its links, and script 2 too where `freeze` asks.
 export function specialsWad(map, { freeze = false } = {}) {
-  const scripts = [{ code: buildScript(), type: SCRIPT.CLOSED, number: 1 }, ...(freeze ? [{ code: buildFreezeScript(), type: SCRIPT.CLOSED, number: 2 }] : [])];
+  const scripts = [{ code: buildScript(), type: SCRIPT.CLOSED, number: 1 }, { code: buildLinkScript(), type: SCRIPT.OPEN, number: 3 },
+    ...(freeze ? [{ code: buildFreezeScript(), type: SCRIPT.CLOSED, number: 2 }] : [])];
   return wad([{ name: "DECORATE", data: Buffer.from(DECORATE, "latin1") }, { name: "ANIMDEFS", data: Buffer.from(ANIMDEFS, "latin1") },
     ...mapLumps("MAP01", map, { behavior: acsScripts(scripts, STRINGS) })]);
 }
@@ -168,11 +193,11 @@ export function parseHeights(log) {
   return READS.map((_, k) => [n[2 * k], n[2 * k + 1]]);
 }
 
-// [Doruk-Aksoy] Where UZDoom's GL leaves each read's sector, [floor, ceiling] (`--uzdoom`, 2026-11-30).
+// [Doruk-Aksoy] Where UZDoom's GL leaves each read's sector, [floor, ceiling] (`--uzdoom`, 2026-11-30; the last three 2026-12-01).
 export const UZDOOM_HEIGHTS = [[0, 224], [-64, 128], [256, 400], [112, 128], [104, 128], [-32, 224], [0, 256], [0, 256], [0, 256],
   [0, 256], [-128, 0], [0, 32], [0, 288], [0, 192], [-16, 128], [108, 128], [13.25, 128], [26.5, 128], [39.75, 128], [50.75, 192],
   [37.5, 192], [24.25, 192], [16, 128], [32, 128], [48, 128], [-36, 256], [-36, 256], [0, 220], [0, 92], [36, 128], [48, 128], [-32, 128],
-  [0, 96], [0, 16], [0, 114.875], [32, 160], [106, 160], [0, 72], [0, 56], [0, 0]];
+  [0, 96], [0, 16], [0, 114.875], [32, 160], [106, 160], [0, 72], [0, 56], [0, 0], [96, 160], [0, 8], [0, 114.875]];
 // [Doruk-Aksoy] The crushed Generic_Floor probe's health in UZDoom (`--uzdoom`, 2026-11-30): twenty a fourth tic, Hexen's crush holding it.
 export const UZDOOM_HEALTH = 480;
 

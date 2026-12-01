@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CASES, READS, TAG, BARREL_TID, STOPPER_TID, PROBE, ANIMDEFS, UZDOOM_HEIGHTS, UZDOOM_HEALTH, UZDOOM_CHAIN, buildScript, buildFreezeScript, buildSpecialsWad,
-  buildSpecialsMap, parseHeights, judgeHeights, parseHealth, judgeHealth } from "../scenarios/linespecials.mjs";
+  buildSpecialsMap, parseHeights, judgeHeights, parseHealth, judgeHealth, buildLinkScript, LINKED_TAG } from "../scenarios/linespecials.mjs";
 import { PCD } from "../src/acs.mjs";
 
 test("each special 105, 106, 256 to 280 and 284 has its case, and the script reads every sector's two heights and the probe's health", () => {
@@ -93,4 +93,18 @@ test("the netgame: the server's logged heights held to UZDoom's, then each machi
   assert.match(bad.line, /the late joiner: Floor_LowerToHighestEE \(256\) holds 96 224, not 0 224/);
   const unlogged = await judgeNetplay({ server: member("server", UZDOOM_HEIGHTS), clients: [] }, "MAP01 lan", {}, deps(""));
   assert.match(unlogged.line, /the server: script 1 logged no heights/);
+});
+
+test("a linked case's sector stands on its own floor and the OPEN script links its ceiling to the case's", () => {
+  const i = CASES.findIndex((c) => c.linkedFloor !== undefined);
+  assert.ok(i >= 0);
+  const m = buildSpecialsMap();
+  const linked = m.sectors.findIndex((sec) => sec.id === LINKED_TAG(i));
+  assert.ok(linked > 0);
+  assert.ok(m.lines.some((l) => m.sides[l.sidefront].sector === linked));
+  assert.equal(m.sectors[linked].heightfloor, CASES[i].linkedFloor);
+  const link = buildLinkScript();
+  assert.deepEqual(link.slice(0, 10), [PCD.PUSHNUMBER, TAG(i), PCD.PUSHNUMBER, LINKED_TAG(i), PCD.PUSHNUMBER, 1, PCD.PUSHNUMBER, 2, PCD.LSPEC1 + 3, 51]);
+  assert.ok(link.every(Number.isInteger));
+  assert.equal(link.at(-1), PCD.TERMINATE);
 });

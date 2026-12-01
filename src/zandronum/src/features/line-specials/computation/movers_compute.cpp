@@ -25,6 +25,11 @@ bool ComputeCrusherSpeedsSlow(int dnspeed, int upspeed)
 	return dnspeed <= 24 && upspeed <= 24;
 }
 
+bool ComputeCrushStopsMove(int crush, bool hexencrush, bool lastStep, bool landsOnDest)
+{
+	return crush < 0 || hexencrush || (lastStep && !landsOnDest);
+}
+
 StairCrush ComputeStairCrush(int flags, bool firstStep, bool speedFourUnits)
 {
 	if (firstStep && (flags & kStairCrush))
