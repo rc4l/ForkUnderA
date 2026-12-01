@@ -166,13 +166,13 @@ void DPlat::Tick ()
 		{
 			m_Count = m_Wait;
 			m_Status = down;
-			PlayPlatSound ("Platform");
+			PlayPlatSound (GetSoundByType ());
 
 			// [BC] Tell clients that this plat is changing directions.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
 				SERVERCOMMANDS_ChangePlatStatus( m_PlatID, m_Status );
-				zx::netsnapshot::MoverSendPlatSound( m_Sector, m_PlatID, 1 );
+				zx::netsnapshot::MoverSendPlatSound( m_Sector, m_PlatID, GetSoundNetType( ));
 			}
 		}
 		else if (res == pastdest)
@@ -317,7 +317,7 @@ void DPlat::Tick ()
 		{
 			m_Status = up;
 			m_Count = m_Wait;
-			PlayPlatSound ("Platform");
+			PlayPlatSound (GetSoundByType ());
 		}
 
 		//jff 1/26/98 remove the plat if it bounced so it can be tried again
@@ -382,11 +382,11 @@ void DPlat::Tick ()
 			{
 				// [Kaori-Chani] features/net-snapshot: as above.
 				if ( zx::netsnapshot::MoverPlaysWaitSound( ))
-					PlayPlatSound ("Platform");
+					PlayPlatSound (GetSoundByType ());
 
 				// [BC] If we're the server, tell clients to play the plat sound.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					zx::netsnapshot::MoverSendPlatSound( m_Sector, m_PlatID, 1 );
+					zx::netsnapshot::MoverSendPlatSound( m_Sector, m_PlatID, GetSoundNetType( ));
 			}
 		}
 		break;
@@ -807,7 +807,7 @@ void DPlat::Stop ()
 	m_Status = in_stasis;
 }
 
-void EV_StopPlat (int tag)
+void EV_StopPlat (int tag, bool remove)
 {
 	DPlat *scan;
 	TThinkerIterator<DPlat> iterator;
@@ -816,6 +816,12 @@ void EV_StopPlat (int tag)
 	{
 		if (scan->m_Status != DPlat::in_stasis && scan->m_Tag == tag)
 		{
+			// [Doruk-Aksoy] uzdoom@7104b01193: a removed plat is gone from clients too, so a later trigger starts a new one.
+			if (remove)
+			{
+				P_StopSectorMover (scan->m_Sector, false);
+				continue;
+			}
 			scan->Stop ();
 
 			// [BC] If we're the server, tell clients that that status is changing.

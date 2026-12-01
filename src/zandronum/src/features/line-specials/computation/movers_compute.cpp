@@ -30,6 +30,32 @@ bool ComputeCrushStopsMove(int crush, bool hexencrush, bool lastStep, bool lands
 	return crush < 0 || hexencrush || (lastStep && !landsOnDest);
 }
 
+PartLook ComputeInheritPart(const PartLook &to, const PartLook &from)
+{
+	const long long kUnit = 65536;
+	PartLook out = to;
+	if (out.texture == 0) out.texture = from.texture;
+	if (out.xoffset == 0) out.xoffset = from.xoffset;
+	if (out.yoffset == 0) out.yoffset = from.yoffset;
+	if (out.xscale == kUnit && from.xscale != 0) out.xscale = from.xscale;
+	if (out.yscale == kUnit && from.yscale != 0) out.yscale = from.yscale;
+	return out;
+}
+
+bool ComputeSelfLinkAllowed(bool ceilingControl, bool linksFloor, bool linksCeiling)
+{
+	return ceilingControl ? !linksCeiling : !linksFloor;
+}
+
+bool ComputeStopRemoves(int arg, bool hexenGame)
+{
+	if (arg == 1)
+		return false;
+	if (arg == 2)
+		return true;
+	return hexenGame;
+}
+
 StairCrush ComputeStairCrush(int flags, bool firstStep, bool speedFourUnits)
 {
 	if (firstStep && (flags & kStairCrush))

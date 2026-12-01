@@ -49,6 +49,47 @@ TEST(LineSpecialsMovers, ADoomCrusherKeepsItsMoveUnlessALastStepFallsShort)
 	EXPECT_FALSE(ComputeCrushStopsMove(0, false, false, false));   // [Doruk-Aksoy] crush 0 still crushes, without damage
 }
 
+TEST(LineSpecialsMovers, AStopHoldsOrRemovesByItsArgumentAndElseByTheGame)
+{
+	EXPECT_FALSE(ComputeStopRemoves(1, true));
+	EXPECT_TRUE(ComputeStopRemoves(2, false));
+	EXPECT_FALSE(ComputeStopRemoves(0, false));
+	EXPECT_TRUE(ComputeStopRemoves(0, true));    // [Doruk-Aksoy] Hexen's stops remove, so a later trigger starts a new mover
+	EXPECT_FALSE(ComputeStopRemoves(7, false));
+}
+
+// [Doruk-Aksoy] An animated door's middle takes its top's look where it has none of its own.
+TEST(LineSpecialsMovers, ADoorsMiddleInheritsItsTopsPictureOffsetsAndScaleWhereUnset)
+{
+	const long long u = 65536;
+	const PartLook top = { 7, 16 * u, -8 * u, 2 * u, u / 2 };
+	const PartLook empty = { 0, 0, 0, u, u };
+	const PartLook got = ComputeInheritPart(empty, top);
+	EXPECT_EQ(7, got.texture);
+	EXPECT_EQ(16 * u, got.xoffset);
+	EXPECT_EQ(-8 * u, got.yoffset);
+	EXPECT_EQ(2 * u, got.xscale);
+	EXPECT_EQ(u / 2, got.yscale);
+	const PartLook own = { 3, 4 * u, 5 * u, 3 * u, 3 * u };
+	const PartLook kept = ComputeInheritPart(own, top);
+	EXPECT_EQ(3, kept.texture);
+	EXPECT_EQ(4 * u, kept.xoffset);
+	EXPECT_EQ(5 * u, kept.yoffset);
+	EXPECT_EQ(3 * u, kept.xscale);
+	EXPECT_EQ(3 * u, kept.yscale);
+	const PartLook unscaled = { 7, 0, 0, 0, 0 };
+	EXPECT_EQ(u, ComputeInheritPart(empty, unscaled).xscale);   // [Doruk-Aksoy] a scale of 0 is not taken
+}
+
+TEST(LineSpecialsMovers, ASectorLinksToItsOwnOppositePlaneOnly)
+{
+	EXPECT_TRUE(ComputeSelfLinkAllowed(false, false, true));    // [Doruk-Aksoy] its floor moves its own ceiling
+	EXPECT_TRUE(ComputeSelfLinkAllowed(true, true, false));     // [Doruk-Aksoy] its ceiling moves its own floor
+	EXPECT_FALSE(ComputeSelfLinkAllowed(false, true, false));
+	EXPECT_FALSE(ComputeSelfLinkAllowed(true, false, true));
+	EXPECT_FALSE(ComputeSelfLinkAllowed(false, true, true));
+}
+
 TEST(LineSpecialsMovers, StairsCrushOnACrushFlagsFirstStepTheHexenWay)
 {
 	const StairCrush first = ComputeStairCrush(kStairCrush, true, false);

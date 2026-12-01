@@ -23,6 +23,22 @@ bool ComputeCrusherSpeedsSlow(int dnspeed, int upspeed);
 // [Doruk-Aksoy] uzdoom@4f02fc2837: whether a floor rising or a ceiling lowering goes back when blocked, its linked sectors and 3D midtextures with it: always without crushing or crushing Hexen's way, and a Doom crusher only on a last step that falls short of its destination.
 bool ComputeCrushStopsMove(int crush, bool hexencrush, bool lastStep, bool landsOnDest);
 
+// [Doruk-Aksoy] uzdoom@7104b01193: whether Plat_Stop or Ceiling_CrushStop removes its mover rather than holding it for a restart: 1 holds, 2 removes, anything else removes in Hexen alone.
+bool ComputeStopRemoves(int arg, bool hexenGame);
+
+// [Doruk-Aksoy] A wall part's picture (0 none) and its offsets and scales as raw 16.16 values.
+struct PartLook
+{
+	int texture;
+	long long xoffset, yoffset, xscale, yscale;
+};
+
+// [Doruk-Aksoy] uzdoom@a670e79b8a, side_t::part::InitFrom: a part takes another's picture where it has none, its offsets where they are 0 and its scales where they are 1 and the other's are set.
+PartLook ComputeInheritPart(const PartLook &to, const PartLook &from);
+
+// [Doruk-Aksoy] uzdoom@9aff224891: whether Sector_SetLink may tie a sector to itself, its floor moving its own ceiling or the reverse, never a plane to itself.
+bool ComputeSelfLinkAllowed(bool ceilingControl, bool linksFloor, bool linksCeiling);
+
 // [Doruk-Aksoy] EV_BuildStairs' flags, UZDoom's: steps found by sector special, kept in sync, and a crushing first step.
 enum { kStairUseSpecials = 1, kStairSync = 2, kStairCrush = 4 };
 

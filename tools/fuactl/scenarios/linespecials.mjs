@@ -86,7 +86,18 @@ export const CASES = [
   // [Doruk-Aksoy] uzdoom@4f02fc2837: a Doom crusher goes on when its linked sector's ceiling meets that sector's higher floor, where the build before stopped it there.
   { name: "Ceiling_LowerAndCrush past its linked sector's floor", special: 43, args: [16, 10, 1], floor: 0, ceil: 160, linkedFloor: 48 },
   // [Doruk-Aksoy] UZDoom's Generic_Crusher slows with both speeds 24 or under, where Zandronum slowed only one unit both ways.
-  { name: "Generic_Crusher 16/16 on a pillar", special: 205, args: [16, 16, 0, 10], floor: 0, ceil: 160, thing: PROBE.ednum, cycles: true },
+  { name: "Generic_Crusher 16/16 on a pillar", special: 205, args: [16, 16, 0, 10], floor: 0, ceil: 160, thing: PROBE.ednum, cycles: true, clientsWhole: true },
+  // [Doruk-Aksoy] The mover sweep: Eternity's gap arguments, UZDoom's crusher bottom, Generic_Floor's height under the ceiling, a move past 32768 units and a floor tied to its own ceiling.
+  { name: "Ceiling_LowerToFloor, gap 24", special: 254, args: [SPEED, 0, 0, 24], floor: 0, ceil: 160 },
+  { name: "Ceiling_LowerToHighestFloor, gap 16", special: 192, args: [SPEED, 0, 0, 16], floor: 0, ceil: 160 },
+  { name: "Ceiling_CrushAndRaise stopping 8 above the floor", special: 42, args: [8, 10, 0], floor: 0, ceil: 64, cycles: true, clientsWhole: true },
+  { name: "Generic_Floor to the lowest ceiling, 24 under", special: 200, args: [SPEED, 24, 4, 8], floor: 0, ceil: 128 },
+  // [Doruk-Aksoy] Past 32768 units the legacy mover commands' 32-bit heights wrap on clients, so a netgame holds only the server to it until movers ride records (fua_snap_nolegacy 3).
+  { name: "Ceiling_MoveToValue to 40000, up", special: 47, args: [SPEED, 40000, 0, 0], floor: 0, ceil: 256, localOnly: true },
+  { name: "Floor_RaiseByValue with its floor linked to its own ceiling", special: 23, args: [SPEED, 32], floor: 0, ceil: 128, selfLink: true },
+  // [Doruk-Aksoy] uzdoom@7104b01193: Plat_Stop's remove frees the floor for a later raise; remove sits in arg1, which ours reads, and in arg3, which UZDoom reads.
+  { name: "Plat_Stop removing a lift, then a raise", special: 61, args: [2, 0, 2], start: { special: 60, args: [16, 35] }, after: { special: 23, args: [SPEED, 64] },
+    floor: 0, ceil: 256 },
 ];
 // [Doruk-Aksoy] The tag of a case's linked sector, which an OPEN script ties to its ceiling by Sector_SetLink.
 export const LINKED_TAG = (i) => 1000 + i;
@@ -98,7 +109,10 @@ export const READS = CASES.flatMap((c, i) => Array.from({ length: c.steps || 1 }
 export const TAG = (i) => READS.findIndex((r) => r.i === i) + 1;
 export const BARREL_TID = 50;
 export const STOPPER_TID = 51;
+// [Doruk-Aksoy] A third barrel, a case's `after` special, run AFTER_STOP tics after the stoppers.
+export const AFTER_TID = 52;
 const STOP_AFTER = 35;
+const AFTER_STOP = 10;
 const RADIUS = { x0: 0, y0: 0, x1: 128 * CASES.length + 128, y1: 1000 };
 // [Doruk-Aksoy] How a read is named in a fault.
 export const LABEL = (r) => `${r.c.name} (${r.c.special})${r.c.steps ? ` step ${r.step + 1}` : ""}`;
@@ -128,18 +142,22 @@ export function buildSpecialsMap() {
       m.opening(xb, 200, xa, 200, s, room, inner, edge);
     });
     if (c.thing) m.thing({ x: x + 48, y: 248, angle: 0, type: c.thing, id: c.thingTid || 0 });
-    if (c.linkedFloor !== undefined) {
-      // [Doruk-Aksoy] The linked sector, apart between the barrels, its floor the case's own.
-      const linked = m.sector({ ...props, heightfloor: c.linkedFloor, id: LINKED_TAG(i) });
-      m.opening(x, 600, x, 696, linked, room, edge, edge);
-      m.opening(x, 696, x + 96, 696, linked, room, edge, edge);
-      m.opening(x + 96, 696, x + 96, 600, linked, room, edge, edge);
-      m.opening(x + 96, 600, x, 600, linked, room, edge, edge);
-    }
     if (c.start) {
       barrel(x + 48, 480, BARREL_TID, c.start.special, [TAG(i), ...c.start.args]);
       barrel(x + 48, 900, STOPPER_TID, c.special, [TAG(i), ...c.args]);
+      // [Doruk-Aksoy] Out of the other barrels' blast radius, so it dies only when the script damages it.
+      if (c.after) barrel(x + 48, 690, AFTER_TID, c.after.special, [TAG(i), ...c.after.args]);
     } else barrel(x + 48, 480, BARREL_TID, c.special, [TAG(i), ...c.args]);
+  });
+  // [Doruk-Aksoy] Each linked case's other sector, apart between the barrels, its floor the case's own; made after every case's, so read k stays sector k + 1.
+  CASES.forEach((c, i) => {
+    if (c.linkedFloor === undefined) return;
+    const x = 96 + i * 128;
+    const linked = m.sector({ heightfloor: c.linkedFloor, heightceiling: c.ceil, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192, id: LINKED_TAG(i) });
+    m.opening(x, 600, x, 696, linked, room, edge, edge);
+    m.opening(x, 696, x + 96, 696, linked, room, edge, edge);
+    m.opening(x + 96, 696, x + 96, 600, linked, room, edge, edge);
+    m.opening(x + 96, 600, x, 600, linked, room, edge, edge);
   });
   m.thing({ x: 48, y: 96, angle: 90, type: 1 });
   return m;
@@ -153,7 +171,7 @@ export function buildScript() {
   const damage = (tid) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, 1000, PCD.PUSHNUMBER, 0, PCD.LSPEC1 + 2, THING_DAMAGE];
   const s = new AcsScript().label("align").emit(PCD.TIMER, PCD.PUSHNUMBER, 4, PCD.MODULUS).jump(PCD.IFNOTGOTO, "go")
     .emit(PCD.DELAYDIRECT, 1).jump(PCD.GOTO, "align").label("go");
-  return s.emit(...damage(BARREL_TID), PCD.DELAYDIRECT, STOP_AFTER, ...damage(STOPPER_TID), PCD.DELAYDIRECT, 105 - STOP_AFTER,
+  return s.emit(...damage(BARREL_TID), PCD.DELAYDIRECT, STOP_AFTER, ...damage(STOPPER_TID), PCD.DELAYDIRECT, AFTER_STOP, ...damage(AFTER_TID), PCD.DELAYDIRECT, 105 - STOP_AFTER - AFTER_STOP,
     PCD.BEGINPRINT, PCD.PUSHNUMBER, 0, PCD.PRINTSTRING,
     ...READS.flatMap((_, k) => [PCD.GETSECTORFLOORZ, PCD.GETSECTORCEILINGZ].flatMap((op) => [PCD.PUSHNUMBER, 1, PCD.PRINTSTRING,
       PCD.PUSHNUMBER, k + 1, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0, op, PCD.PRINTNUMBER])),
@@ -167,10 +185,11 @@ export function buildFreezeScript() {
   return [...CASES.flatMap((c, i) => c.cycles ? [PCD.PUSHNUMBER, TAG(i), PCD.LSPEC1, CEILING_CRUSHSTOP] : []), PCD.TERMINATE];
 }
 
-// [Doruk-Aksoy] Script 3, OPEN: Sector_SetLink ties each linked sector's ceiling to its case's.
+// [Doruk-Aksoy] Script 3, OPEN: Sector_SetLink ties each linked sector's ceiling to its case's, and a self-linked case's ceiling to its own floor.
 export function buildLinkScript() {
-  return [...CASES.flatMap((c, i) => c.linkedFloor !== undefined ? [PCD.PUSHNUMBER, TAG(i), PCD.PUSHNUMBER, LINKED_TAG(i), PCD.PUSHNUMBER, 1, PCD.PUSHNUMBER, LINK_CEILING,
-    PCD.LSPEC1 + 3, SECTOR_SETLINK] : []), PCD.TERMINATE];
+  const link = (control, tag, ceiling) => [PCD.PUSHNUMBER, control, PCD.PUSHNUMBER, tag, PCD.PUSHNUMBER, ceiling, PCD.PUSHNUMBER, LINK_CEILING, PCD.LSPEC1 + 3, SECTOR_SETLINK];
+  // [Doruk-Aksoy] A linked case's other sector follows its ceiling; a self-linked case's own ceiling follows its floor.
+  return [...CASES.flatMap((c, i) => c.linkedFloor !== undefined ? link(TAG(i), LINKED_TAG(i), 1) : c.selfLink ? link(TAG(i), TAG(i), 0) : []), PCD.TERMINATE];
 }
 
 // [Doruk-Aksoy] The probe's DECORATE and `map`, script 1 its behavior, script 3 its links, and script 2 too where `freeze` asks.
@@ -193,11 +212,11 @@ export function parseHeights(log) {
   return READS.map((_, k) => [n[2 * k], n[2 * k + 1]]);
 }
 
-// [Doruk-Aksoy] Where UZDoom's GL leaves each read's sector, [floor, ceiling] (`--uzdoom`, 2026-11-30; the last three 2026-12-01).
+// [Doruk-Aksoy] Where UZDoom's GL leaves each read's sector, [floor, ceiling] (`--uzdoom`, 2026-11-30; the last ten 2026-12-01).
 export const UZDOOM_HEIGHTS = [[0, 224], [-64, 128], [256, 400], [112, 128], [104, 128], [-32, 224], [0, 256], [0, 256], [0, 256],
   [0, 256], [-128, 0], [0, 32], [0, 288], [0, 192], [-16, 128], [108, 128], [13.25, 128], [26.5, 128], [39.75, 128], [50.75, 192],
   [37.5, 192], [24.25, 192], [16, 128], [32, 128], [48, 128], [-36, 256], [-36, 256], [0, 220], [0, 92], [36, 128], [48, 128], [-32, 128],
-  [0, 96], [0, 16], [0, 114.875], [32, 160], [106, 160], [0, 72], [0, 56], [0, 0], [96, 160], [0, 8], [0, 114.875]];
+  [0, 96], [0, 16], [0, 114.875], [32, 160], [106, 160], [0, 72], [0, 56], [0, 0], [96, 160], [0, 8], [0, 114.875], [0, 24], [0, 16], [0, 33], [104, 128], [0, 1104], [32, 160], [64, 256]];
 // [Doruk-Aksoy] The crushed Generic_Floor probe's health in UZDoom (`--uzdoom`, 2026-11-30): twenty a fourth tic, Hexen's crush holding it.
 export const UZDOOM_HEALTH = 480;
 

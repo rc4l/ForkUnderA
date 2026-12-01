@@ -33,6 +33,32 @@ it does instead of stopping it (`ComputeCrushStopsMove`), its last step keeps a 
 one step short, a blocked attached sector reports the crush after the plane moves, and a ceiling's last step up is put back by the
 move's opposite. A client that discards an attached sector's veto (features/net-snapshot) reports no crush from it either.
 
+The rest of the movers follow UZDoom too:
+
+- The floor and ceiling specials take Eternity's extra arguments as UZDoom (uzdoom@7b5a77a8d8): a texture change, a crush (a rising floor
+  crushing Hexen's way) and, for `Ceiling_LowerToFloor` and `Ceiling_LowerToHighestFloor`, a gap; `actionspecials.h` takes UZDoom's
+  argument counts. `Ceiling_RaiseToNearest`'s change is the change it names, where UZDoom passes it as the silent flag.
+- Every ceiling crusher stops its height above the floor (uzdoom@e277fbe81d): 8 for `Ceiling_CrushAndRaise`, `Ceiling_LowerAndCrush`
+  and `Ceiling_CrushRaiseAndStay`, the argument for the `Dist` ones, which ours ignored for `Ceiling_LowerAndCrushDist`.
+- `Plat_Stop` and `Ceiling_CrushStop` take a remove argument (uzdoom@7104b01193, `ComputeStopRemoves`): 1 holds the mover for a restart,
+  2 removes it from server and clients, anything else removes it in Hexen alone. `Plat_Stop` reads it from `arg1`, the argument it
+  declares, where UZDoom reads `arg3`, which a two-argument special never sets.
+- `Floor_CrushStop` with tag 0 stops the line's back sector (uzdoom@069e4e9b0b); a restarted crusher counts as the line working, so
+  its switch flips (uzdoom@0f0abfcc18).
+- `Generic_Floor` target 4 going up stops its height under the lowest ceiling, and `Ceiling_LowerToHighestFloor` its gap over the
+  highest floor (uzdoom@9229146eeb, uzdoom@c1a4dd74c4).
+- Instant floors are silent but for a switch moving its own back sector, as `compat_silent_instant_floors` intends: the floor's sound
+  starts once, after that test, where Zandronum started it on every floor.
+- Special-driven stairs mark each step and never walk back onto one (uzdoom@63fa01205f); stair and reset heights are whole fixed_t,
+  where an int wrapped past 32768 units (`m_OrgDist` saved whole since SAVEVER 4553), and so is `Ceiling_MoveToValue`'s direction.
+- The donut starts over a moving pool under `compat_floormove` and takes any line with a back sector (uzdoom@54e0201204).
+- Ceiling changes and `Floor_TransferNumeric` keep a sector's secret, as floor changes did.
+- A stone lift (`Plat_DownWaitUpStayLip`'s floor sound) keeps the floor's sound as it bounces and waits (uzdoom@c58e98cc7f).
+- An animated door's middles take each line's own top's picture, offsets and scale where they have none (uzdoom@a670e79b8a,
+  `ComputeInheritPart`).
+- `Sector_SetLink` may tie a sector's floor to its own ceiling or the reverse (uzdoom@9aff224891, `ComputeSelfLinkAllowed`).
+- Kept as Zandronum's: `Plat_DownByValue` starts with the platform's sound, and bots may close manual doors.
+
 Tier 3, UZDoom's again:
 
 - `Door_WaitRaise` is Zandronum's `doorRaiseIn5Mins` (UZDoom's `doorWaitRaise`) with its wait from the special; `Door_WaitClose` is
@@ -62,6 +88,9 @@ Tier 3, UZDoom's again:
 - `p_floor.cpp`: the gap, every type's crush, `EV_BuildStairs`' flags, `P_StopSectorMover`, `EV_StopFloor`, `EV_StopCeiling`; `p_enemy.cpp`: a -1 crush.
 - `p_ceiling.cpp`, `p_spec.h`: the gap, the crush mode and `m_CrushSlowdown`.
 - `dsectoreffect.cpp`/`.h`: `MovePlane` and `MoveAttached` as uzdoom@4f02fc2837.
+- `p_plats.cpp` (`EV_StopPlat`'s remove, the stone lift's sound), `p_linkedsectors.cpp` (self links), `p_sectors.cpp`/`r_defs.h`
+  (`NextSpecialSector`'s `skipVisited`), `p_floor.cpp` (stairs, donut, the instant floor's sound, `m_OrgDist`), `p_doors.cpp` (the door's
+  middles), `actionspecials.h` (argument counts), `version.h` (SAVEVER 4553).
 - `p_doors.cpp`, `p_spec.h`: the door waits, `EV_SlidingDoor`'s `EADType`, and the animated door's closing lines touched for the change set.
 - `doomdata.h` (`ML_REVEALED`), `r_defs.h` (`automapstyle`), `p_udmf.cpp`, `namedef.h`, `p_saveg.cpp`, `am_map.cpp` (the style's colour,
   revealed lines); `features/net-protocol/lineflags.h`, `features/net-replication` (`kLineAutomapStyle`), `sv_commands.*`, `cl_main.cpp`,
@@ -78,7 +107,10 @@ Tier 3, UZDoom's again:
   crushes losing UZDoom's health, the door waits read mid-move and an animated door closed (`--uzdoom` gives UZDoom's numbers). The
   build before ran none of tiers 2 and 3 and crushed nothing with `Generic_Floor`. Three cases hold the mover rework: a Doom crush's
   last step to 96 through a pillar, a crusher whose linked sector's ceiling meets that sector's higher floor, and `Generic_Crusher`
-  16/16 slowing on a pillar, which the build before left at 88, 48 and 54.
+  16/16 slowing on a pillar, which the build before left at 88, 48 and 54. Seven more hold the sweep: the gaps of `Ceiling_LowerToFloor` and
+  `Ceiling_LowerToHighestFloor`, `Ceiling_CrushAndRaise`'s 8-unit bottom, `Generic_Floor`'s 24 under the ceiling, `Ceiling_MoveToValue`
+  to 40000 (the server's alone in a netgame: the legacy mover commands' 32-bit heights wrap on clients until movers ride records), a
+  floor linked to its own ceiling and `Plat_Stop`'s remove letting a later raise start (a third barrel, `after`).
 - `fuactl scenarios netlinespecials`: the server's logged heights are UZDoom's, and once its crushers stop each client and a late joiner
   holds the server's sectors. Until movers ride records (`fua_snap_nolegacy` 3), `Ceiling_CrushStop` gives clients a stopped crusher's
   plane by the legacy command, in whole units, which the slow crusher's case allows.

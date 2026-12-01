@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CASES, READS, TAG, BARREL_TID, STOPPER_TID, PROBE, ANIMDEFS, UZDOOM_HEIGHTS, UZDOOM_HEALTH, UZDOOM_CHAIN, buildScript, buildFreezeScript, buildSpecialsWad,
-  buildSpecialsMap, parseHeights, judgeHeights, parseHealth, judgeHealth, buildLinkScript, LINKED_TAG } from "../scenarios/linespecials.mjs";
+  buildSpecialsMap, parseHeights, judgeHeights, parseHealth, judgeHealth, buildLinkScript, LINKED_TAG, AFTER_TID } from "../scenarios/linespecials.mjs";
 import { PCD } from "../src/acs.mjs";
 
 test("each special 105, 106, 256 to 280 and 284 has its case, and the script reads every sector's two heights and the probe's health", () => {
@@ -26,6 +26,8 @@ test("a stair's steps face it and the next step, a stop case has a stopper barre
   assert.ok(m.lines.some((l) => m.sides[l.sidefront].sector === sync && m.sides[l.sideback].sector === sync + 1));
   const stops = CASES.filter((c) => c.start).length;
   assert.equal(m.things.filter((t) => t.id === STOPPER_TID).length, stops);
+  assert.equal(m.things.filter((t) => t.id === AFTER_TID).length, CASES.filter((c) => c.after).length);
+  assert.ok(buildScript().includes(AFTER_TID));
   assert.equal(m.things.filter((t) => t.id === PROBE.tid).length, 1);
   // [Doruk-Aksoy] The animated door's own sides carry its texture on top, where Door_Animated looks for it.
   const door = TAG(CASES.findIndex((c) => c.special === 274));
@@ -67,12 +69,19 @@ test("the netgame: the server's logged heights held to UZDoom's, then each machi
   assert.deepEqual(judgeMachine(UZDOOM_HEIGHTS, UZDOOM_HEIGHTS), []);
   assert.match(judgeMachine(READS.map(() => null), UZDOOM_HEIGHTS).join(), /Floor_LowerToHighestEE \(256\) holds nothing, not 0 224/);
   // [Doruk-Aksoy] Only the crusher stopped between units may sit on the whole unit below; any other read must match exactly.
-  const slow = READS.findIndex((r) => r.c.clientsWhole);
+  const slow = READS.findIndex((r) => r.c.clientsWhole);   // [Doruk-Aksoy] the first of the crushers stopped between units
   const fractional = UZDOOM_HEIGHTS.map((h) => h.slice());
   fractional[slow] = [0, 94.875];
   const whole = fractional.map((h) => h.slice());
   whole[slow] = [0, 94];
   assert.deepEqual(judgeMachine(whole, fractional), []);
+  // [Doruk-Aksoy] A local-only read (past the legacy wire's 32-bit heights) is the server's alone; the case's own sector is still read k + 1.
+  const far = READS.findIndex((r) => r.c.localOnly);
+  const wrapped = UZDOOM_HEIGHTS.map((h) => h.slice());
+  wrapped[far] = [0, -25536];
+  assert.deepEqual(judgeMachine(wrapped, UZDOOM_HEIGHTS), []);
+  const m = buildSpecialsMap();
+  assert.equal(m.sectors[far + 1].id, TAG(READS[far].i));
   whole[slow] = [0, 93];
   assert.match(judgeMachine(whole, fractional).join(), /slow, on a pillar \(284\) holds 0 93, not 0 94.875/);
   const sync = READS.findIndex((r) => r.c.special === 271);

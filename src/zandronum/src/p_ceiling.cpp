@@ -29,6 +29,7 @@
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_lnspec.h"	// [Doruk-Aksoy] SECRET_MASK
 #include "s_sound.h"
 #include "s_sndseq.h"
 #include "doomstat.h"
@@ -219,7 +220,7 @@ void DCeiling::Tick ()
 			// movers with texture change, change the texture then get removed
 			case genCeilingChgT:
 			case genCeilingChg0:
-				m_Sector->special = m_NewSpecial;
+				m_Sector->special = (m_Sector->special & SECRET_MASK) | m_NewSpecial;	// [Doruk-Aksoy] a secret stays one, as UZDoom's
 				// fall through
 			case genCeilingChg:
 				m_Sector->SetTexture(sector_t::ceiling, m_Texture);
@@ -320,7 +321,7 @@ void DCeiling::Tick ()
 			// then remove the active ceiling
 			case genCeilingChgT:
 			case genCeilingChg0:
-				m_Sector->special = m_NewSpecial;
+				m_Sector->special = (m_Sector->special & SECRET_MASK) | m_NewSpecial;	// [Doruk-Aksoy] a secret stays one, as UZDoom's
 				// fall through
 			case genCeilingChg:
 				m_Sector->SetTexture(sector_t::ceiling, m_Texture);
@@ -531,15 +532,8 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 		ceiling->m_TopHeight = sec->ceilingplane.d;
 	case ceilLowerAndCrush:
 	case ceilLowerAndCrushDist:
-		targheight = sec->FindHighestFloorPoint (&spot);
-		if (type == ceilLowerAndCrush)
-		{
-			targheight += 8*FRACUNIT;
-		}
-		else if (type == ceilCrushAndRaise)
-		{
-			targheight += height;
-		}
+		// [Doruk-Aksoy] uzdoom@e277fbe81d: every crusher stops its height above the floor, which each special passes (8 for the plain ones).
+		targheight = sec->FindHighestFloorPoint (&spot) + height;
 		ceiling->m_BottomHeight = sec->ceilingplane.PointToDist (spot, targheight);
 		ceiling->m_Direction = -1;
 		break;
@@ -564,10 +558,11 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 
 	case ceilMoveToValue:
 		{
-			int diff = (int)(height - sec->ceilingplane.ZatPoint (spot));
+			// [Doruk-Aksoy] Compared whole, where a cast to int wrapped a move of 32768 units or more the other way.
+			const bool down = height < sec->ceilingplane.ZatPoint (spot);
 
 			targheight = height;
-			if (diff < 0)
+			if (down)
 			{
 				ceiling->m_BottomHeight = sec->ceilingplane.PointToDist (spot, height);
 				ceiling->m_Direction = -1;
@@ -581,7 +576,8 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 		break;
 
 	case ceilLowerToHighestFloor:
-		targheight = sec->FindHighestFloorSurrounding (&spot);
+		// [Doruk-Aksoy] uzdoom@c1a4dd74c4: stops its gap above the highest floor around.
+		targheight = sec->FindHighestFloorSurrounding (&spot) + height;
 		ceiling->m_BottomHeight = sec->ceilingplane.PointToDist (spot, targheight);
 		ceiling->m_Direction = -1;
 		break;
@@ -720,7 +716,7 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 						ceiling->m_Type = genCeilingChg0;
 						break;
 					case 2:		// type is copied
-						ceiling->m_NewSpecial = sec->special;
+						ceiling->m_NewSpecial = sec->special & ~SECRET_MASK;
 						ceiling->m_Type = genCeilingChgT;
 						break;
 					case 3:		// type is left alone
@@ -739,7 +735,7 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 					ceiling->m_Type = genCeilingChg0;
 					break;
 				case 2:		// type is copied
-					ceiling->m_NewSpecial = line->frontsector->special;
+					ceiling->m_NewSpecial = line->frontsector->special & ~SECRET_MASK;
 					ceiling->m_Type = genCeilingChgT;
 					break;
 				case 3:		// type is left alone
@@ -794,7 +790,8 @@ bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 	// This restarts a crusher after it has been stopped
 	if (type == DCeiling::ceilCrushAndRaise)
 	{
-		P_ActivateInStasisCeiling (tag);
+		// [Doruk-Aksoy] uzdoom@0f0abfcc18: a restarted crusher counts as the line working, so its switch flips.
+		rtn |= P_ActivateInStasisCeiling (tag);
 	}
 
 	// affects all sectors with the same tag as the linedef
@@ -814,9 +811,10 @@ bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 //
 //============================================================================
 
-void P_ActivateInStasisCeiling (int tag)
+bool P_ActivateInStasisCeiling (int tag)
 {
 	DCeiling *scan;
+	bool rtn = false;
 	TThinkerIterator<DCeiling> iterator;
 
 	while ( (scan = iterator.Next ()) )
@@ -824,6 +822,7 @@ void P_ActivateInStasisCeiling (int tag)
 		if (scan->m_Tag == tag && scan->m_Direction == 0)
 		{
 			scan->m_Direction = scan->m_OldDirection;
+			rtn = true;
 			scan->PlayCeilingSound ();
 
 			// [BC] If we're the server, tell clients to change the ceiling direction, and
@@ -836,6 +835,7 @@ void P_ActivateInStasisCeiling (int tag)
 			}
 		}
 	}
+	return rtn;
 }
 
 //============================================================================
@@ -846,7 +846,7 @@ void P_ActivateInStasisCeiling (int tag)
 //
 //============================================================================
 
-bool EV_CeilingCrushStop (int tag)
+bool EV_CeilingCrushStop (int tag, bool remove)
 {
 	bool rtn = false;
 	DCeiling *scan;
@@ -856,6 +856,13 @@ bool EV_CeilingCrushStop (int tag)
 	{
 		if (scan->m_Tag == tag && scan->m_Direction != 0)
 		{
+			// [Doruk-Aksoy] uzdoom@7104b01193: a removed crusher is gone from clients too, and its ceiling free for a new mover.
+			if (remove)
+			{
+				P_StopSectorMover (scan->m_Sector, true);
+				rtn = true;
+				continue;
+			}
 			// [BC] If we're stopping, this is probably a good time to verify all the clients
 			// have the correct floor/ceiling height for this sector.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
