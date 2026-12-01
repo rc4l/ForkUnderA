@@ -190,7 +190,7 @@ const USAGE = `fuactl <command>
   sector-of --pixel x,y [--side gl|vk] [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
-  uzdoom --map M --chain "wait 35;puke 1;wait 35;quit" [--file a.pk3] [--out DIR]   run a UZDoom build (FUACTL_UZDOOM, else UZDoom-build/Release beside the repo) on a map, its window never activated, muted, on a config of its own, and print where its log and screenshots went; exit 1 when it logged nothing
+  uzdoom --map M --chain "wait 35;puke 1;wait 35;quit" [--file a.pk3] [--out DIR]   run a UZDoom build (FUACTL_UZDOOM, else UZDoom-build/Release beside the repo) on a map, on a hidden desktop so no window shows, muted, on a config of its own, and print where its log and screenshots went; exit 1 when it logged nothing
   session [--instances N] [--seed S] [--map M] [--tics T]   run the determinism + desync check
   perf-ab [--seed S] [--map M] [--spawn CLS] [--count N] [--frames F]   deterministic perf ablation (baseline vs perturbation, causal ms delta + sim/render verdict)
   gl-timers --port P [--token T] [--frames N] [--warmup M]   GPU render profiling: per-pass GPU ms (scene/translucent/hud2d) of a running instance
