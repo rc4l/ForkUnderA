@@ -15757,7 +15757,7 @@ bb862098ea4ae72b21f9ea0c2a8d8c7a83aa2357	2022-02-23T10:20:09Z	Added CanCrossLine
 254da4b7699cc4d3abd964c9f4f0e2bf31f8bb20	2022-02-24T22:20:39Z	- fix function pointer for player landing sound	pending		/
 ab27d1dd3333475aa099f10b71ad9bb62a9deea4	2022-03-07T13:46:45Z	- don't modify `gl_customshader` cvar in GLES backend; the backend will not show custom shaders anyhow	pending		/
 1785788bdcb75dd072b3b56ff384b1838faa9c33	2022-03-08T06:43:39Z	- Added 'ScaleWeaponFOV' flag to MODELDEF. Affects weapon models only; will scale the model along with the user's FOV to reduce distortion. - Additionally, a 'cl_scaleweaponfov' CVar has been added to allow users to further fine-tune the weapon model scale with higher FOVs	pending		/
-a245e4faadd4384a81ca54d084f534891cfa669f	2022-03-08T15:57:48Z	- remove default lost soul translucency	pending		/
+a245e4faadd4384a81ca54d084f534891cfa669f	2022-03-08T15:57:48Z	- remove default lost soul translucency	ported		1e76380f1
 eb6aa9f5d3f214c0e040f09f40c7bcb7117f8c2b	2022-03-08T22:17:09Z	- correct the processor fall-through on `stats.h`	pending		/
 a20d519488b342c440b00d11ab2e05ac411453fc	2022-03-09T21:16:53Z	- text update.	pending		/
 550e1212af6c686f4af4c1856d0fad75f30665fd	2022-03-09T22:31:06Z	- add $ORIGIN to rpath in Linux	pending		/
