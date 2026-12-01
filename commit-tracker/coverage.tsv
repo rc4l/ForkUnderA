@@ -13427,7 +13427,7 @@ afe4a45a76cdff68bd4ddec735e146f9333ca3ce	2019-08-09T08:39:09Z	- fixed: The froze
 07a2331ca30c44aefc7b43bf2cf658396ce7c89d	2019-08-10T13:37:40Z	- exposed Append() method to ZScript dynamic array	pending		/
 1e1ec2d59b6143ea9f4c644af264a2fa779d9e07	2019-08-10T16:40:48Z	Merge pull request #903 from alexey-lysiuk/array_append	pending		/
 5953f492c1d6ac3c4ff2e5471bf2c6b1807b92d8	2019-08-10T18:09:04Z	- fixed: The OriginalSmallFont must always be created, even when the actual SmallFont is not the IWAD default.	pending		/
-cf74118d5346aaee1e7bb9163d098339e60f29dc	2019-08-11T07:00:29Z	- fixed the extremely long standing bug that Lost Souls didn't reacquire their target when slamming into something.	pending		/
+cf74118d5346aaee1e7bb9163d098339e60f29dc	2019-08-11T07:00:29Z	- fixed the extremely long standing bug that Lost Souls didn't reacquire their target when slamming into something.	ported		bb36cfe34
 9c3cdd146206768398e0b20822a412120a71944e	2019-08-11T07:22:00Z	- fix a couple issues with sigil.wad: - e5m2: floating skulls disappear on lower skill levels - e5m4: the platform with the baron of hell that led to the invulnerability secret had a missing texture	pending		/
 c029f02b90b17f9b80cea6208bbe45c13308c21d	2019-08-11T07:23:50Z	- add missing break statements	pending		/
 a53861e27edbd763966cc3f88fe7d5087035fa05	2019-08-11T16:28:50Z	- text update.	pending		/
@@ -15346,11 +15346,11 @@ c4ed0cefde60e0dbf872085cbca7c91519c43633	2021-06-28T18:17:08Z	- MBF21: implement
 bca8d01ab3e5a4a64bbfa24af9bfbfd4b169993d	2021-06-28T23:34:14Z	- MBF21: infighting groups.	pending		/
 cc801a7efac8fc5d38d9efd87af7c228c55c5794	2021-06-29T15:33:16Z	- MBF21: added projectile group.	pending		/
 0bb5ec0d220ab9f14a2d527f5cb751b05f6f6804	2021-06-29T15:47:52Z	- MBF21: splash group.	pending		/
-e2e8ec8b3e0a31798da9c36d893235a09edd5ea0	2021-06-29T19:08:58Z	- MBF21: implemented thing flags.	pending		/
+e2e8ec8b3e0a31798da9c36d893235a09edd5ea0	2021-06-29T19:08:58Z	- MBF21: implemented thing flags.	pending	MBF21 thing flags came from lz/mbf21; HIGHERMPROB's MinMissileChance fixed in bb36cfe34; stock Doom actors' E*BOSS/MAP07BOSS* flags left	/
 9b3782ea0f1bcf1e13c88870d5255865bdc8f8ea	2021-06-29T20:32:38Z	- MBF21: remaining actor properties.	pending		/
 a9ad3d1fc3c97a0dbf8cbe55bf8b3f9d329c98ea	2021-06-30T07:19:08Z	- prevent appearance of dangling pointers in corpse queue	pending		/
 b043a5a5de1565d140603d6b757d741024f9e0be	2021-06-30T12:48:13Z	- add melee range support to A_Saw and A_Punch.	pending		/
-1a0398ae59b263d6b592c043d787ec1d334d11e5	2021-06-30T15:19:38Z	- MBF21: new weapon flags.	pending		/
+1a0398ae59b263d6b592c043d787ec1d334d11e5	2021-06-30T15:19:38Z	- MBF21: new weapon flags.	adapted		bb36cfe34
 f701ef5c685da1980a20240301be18a2c4747bf4	2021-06-30T15:44:08Z	- MBF21: Added parser for the state's 'fast' flag.	pending		/
 c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	pending		/
 29f6dd23b9d7f9d6ab2f14b94b984a75f5b78553	2021-07-01T06:24:33Z	- fixed compilation with GCC and Clang	pending		/
@@ -15446,7 +15446,7 @@ b1de11dce82520847b0f08a75caced80f5075f3c	2021-08-21T09:37:57Z	- added a map flag
 d15f450fef3038e56a144fcc799bb1571d6d612d	2021-08-21T10:29:24Z	- implemented MBF's monsters_avoid_hazards feature.	ported		06f54c86b
 ac48518abcc8ac2024b3a32f0cd7d5638d44328f	2021-08-21T10:37:23Z	- merged SuggestMissileAttack back into P_CheckMissileRange.	pending		/
 854e11a9de37a1cddf9662ca49f3a068995d19e5	2021-08-21T10:44:36Z	- made CheckMeleeRange a normal function again.	pending		/
-dfd51ec6d523fc8e7d15a3cc9dc59f121cb6c592	2021-08-22T14:36:10Z	- added missing MBF21 Dehacked keys "blood color" and "dropped item".	pending		/
+dfd51ec6d523fc8e7d15a3cc9dc59f121cb6c592	2021-08-22T14:36:10Z	- added missing MBF21 Dehacked keys "blood color" and "dropped item".	adapted		bb36cfe34
 03c8fd995669f1c9d881acbd9446e6a81164ab05	2021-08-24T08:24:23Z	- block user overrides for the logic module of core fragment shaders.	ported	proc_prog_lump tries file 0 first, then falls back, so GLDEFS HardwareShader mods still resolve.	33d176b2
 4bd617187bbde59e8b796723969c90f63f78d20f	2021-08-24T08:34:28Z	- fixed crash on getting location description without a level	pending		/
 196a4c0b3691c4481539772e23c818399d6cc597	2021-08-24T09:48:07Z	- added a modified version of MBF's stay-on-lift feature.	ported		06f54c86b
@@ -15551,7 +15551,7 @@ b48e99637eb276c38543018f62cdd4866245241c	2021-10-01T18:15:26Z	change version inp
 b4d03501aff8b7ff8318f562a00a6ef89adb9eb1	2021-10-03T12:01:27Z	- be a bit more aggressive with the GC when not running the game loop.	pending		/
 6bf487dac356e55803ec2eba784a7cc3501a4940	2021-10-03T13:44:42Z	- fixed wrong state being checked for dynamic light updating.	pending		/
 6e9e75c02ccc76883eb5ed5b29f0537ff615d652	2021-10-03T13:54:08Z	- disallow changing the line spacing for option menus.	pending		/
-3c961a2aa26ec8548b15b066d74fc8d89a09bdca	2021-10-03T16:16:37Z	- avoid multiple Dehacked mappings to the same function.	pending		/
+3c961a2aa26ec8548b15b066d74fc8d89a09bdca	2021-10-03T16:16:37Z	- avoid multiple Dehacked mappings to the same function.	ported		bb36cfe34
 d35cd9549f3188d8e772c0a10bab8bd3429daff1	2021-10-05T04:53:05Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
 52004f36b4d54d1c2d295a9981485ae87bbaea79	2021-10-05T10:09:00Z	Add sunlight actor for ZDRay	pending		/
 82a303642947fca3128d300820fe84b7940b5aff	2021-10-05T10:17:28Z	Set the ZDRay-specific things to not spawn in the MAPINFO	pending		/
@@ -15687,7 +15687,7 @@ e6c6471e2f3a7e68051f3be3915c23f049f5ad2f	2022-01-16T23:32:54Z	- fixed logic erro
 97859fd60872324609e32316c54bcc451d22d484	2022-01-18T07:06:29Z	fix MBF21 GetSoundArg off-by-one: sound indices are 1-indexed in args because Killough	pending		/
 cf04ebb774802e9c466093526d7bae184b5bfef3	2022-01-18T07:06:29Z	fix MBF21 A_WeaponProjectile spawn position	pending		/
 00d4442fc826fca536d8c0bc759926caa595bb61	2022-01-18T07:06:29Z	fix MBF21 A_WeaponMeleeAttack function name typo & args	pending		/
-25f28c4b5098531473ceac6eb4be8193877abd63	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo taking 0 ammo instead of 1 if ammopershot field not set (need to amend the spec for this, argh)	pending		/
+25f28c4b5098531473ceac6eb4be8193877abd63	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo taking 0 ammo instead of 1 if ammopershot field not set (need to amend the spec for this, argh)	skip	superseded by 1c4d48f5f, which UZDoom took its table entry back out for (taken in bb36cfe34)	/
 a4b124bff8e25f8badea6607591804089ba3dd2e	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo ignoring explicit amount arg if weapon's ammopershot field set	pending		/
 40a5c4c1c5ce0e9966d137c25283dc7af04cfb0f	2022-01-18T07:06:29Z	fix mbf21 A_SeekTracer not working (arg type shenanigans)	pending		/
 efbb31fa39abf8e363c1330fac151d9792b4bd32	2022-01-18T07:06:29Z	add SMF_PRECISE flag to mbf21 A_SeekTracer, for accuracy	pending		/
@@ -15807,7 +15807,7 @@ c4408d8536cf58a77a02409ee612694c240caaa0	2022-04-11T22:31:31Z	- added a bit of h
 29d1739371343edc8552f1f0a003857db7440fa0	2022-04-11T22:52:11Z	- let A_SpawnParticle respect the float bob offset	pending		/
 8b20c69a76f92c7a409e48d53eabf160619fcfcb	2022-04-11T23:11:04Z	- removed duplicate light definition	pending		/
 8b1d671f6b0a24d7af3f7b87acd877bb4230e32f	2022-04-13T06:10:20Z	- fixed y-offsets of bal7scr* decal images.	pending		/
-d0e1aea273caae5c58500f2df699c444e3ecd218	2022-04-14T10:21:24Z	- fixed Dehacked check for A_ConsumeAmmo.	pending		/
+d0e1aea273caae5c58500f2df699c444e3ecd218	2022-04-14T10:21:24Z	- fixed Dehacked check for A_ConsumeAmmo.	skip	a name-lookup fix of the table entry 1c4d48f5f removed; ours compares function pointers (1c4d48f5f taken in bb36cfe34)	/
 9c5b284d724b991461ac9bbb2114853d32f6279c	2022-04-14T12:04:26Z	- fixed bad color range check in ACS HudMessage code.	pending		/
 3724f8a67c79c1a40c47eb5d2b82934e7f42ec6f	2022-04-15T19:06:27Z	GLES: Fix blend flags	pending		/
 e7f78ce9110728933787cef6ead329db87ff5385	2022-04-15T20:25:04Z	- handle cases of empty state labels in ZScript.	pending		/
@@ -15817,14 +15817,14 @@ a25ba16755a538e21ca36851f448ed13c910c731	2022-04-15T20:41:55Z	- don't move bad p
 a40b1f193458e782c65545b8a94b08d1a7547fc7	2022-04-15T20:49:23Z	- fixed: group teleporters must always preserve orientation.	pending		/
 3fa7fb7158c79a006aa15dd622eddc4360340e7a	2022-04-15T20:54:26Z	- fixed: The alt HUD's draw call did not use the virtual interface.	pending		/
 446a24d0951ed1243b912c3b19e36f784302621c	2022-04-15T21:01:58Z	- added nombf21 compat setting for Heroes Tales MAP31	pending		/
-bdab9c2d9d09233f7df415cae1714e2542f8bb28	2022-04-15T21:10:53Z	- fixed Dehacked drop items.	pending		/
+bdab9c2d9d09233f7df415cae1714e2542f8bb28	2022-04-15T21:10:53Z	- fixed Dehacked drop items.	adapted		bb36cfe34
 d24f41a595a167b66cd21e8c6c97817ca5ff4e4f	2022-04-15T21:20:37Z	- Remain 3, MAP11 also needs compat_nombf21.	pending		/
 1ba4dfbfa842759c075384dcb38e44017203fddb	2022-04-15T21:59:43Z	- fixed setup of PolyBSPs when the software renderer is active.	pending		/
 43a419b318dc03c9951b19dcf590f1eeee6ab12b	2022-04-16T16:12:40Z	- lock cvar shader uniforms behind a command line parameter for now	pending		/
 05260d8e8a8cdcf0dfadbc642462172bcae07824	2022-04-16T20:19:38Z	- don't let "give weapons" hand out abstract weapons.	pending		/
 2f90f49931c7a8c990ac0a5999e601c5c1a017c1	2022-04-16T20:27:59Z	- validate the index argument for GetSavegame and abort if out of range.	pending		/
 525351c695978fa37d4b5dfdbcee397a28301680	2022-04-16T20:49:13Z	- fixed: decal things failed to spawn their decals on 3D floors.	pending		/
-1c4d48f5f2183317ed89e14c928c2b0f0f809e99	2022-04-17T06:53:52Z	- added some fudging so that the Dehacked parser can properly deal with ConsumeAmmo.	pending		/
+1c4d48f5f2183317ed89e14c928c2b0f0f809e99	2022-04-17T06:53:52Z	- added some fudging so that the Dehacked parser can properly deal with ConsumeAmmo.	adapted		bb36cfe34
 346cae04be51bee49633fd6827efbf06f054e70a	2022-04-17T11:25:07Z	- disabled deletion of previous event handlers when using 'eventhandler' keyword in MAPINFO.	pending		/
 201652bb361cf168ff7e7805d4ba91c636e39b42	2022-04-17T13:52:00Z	- removed useless linker flags set by Discord RPC for macOS	pending		/
 760bffbf06781f23e51177b898a2db5b30b24f8d	2022-04-17T21:41:20Z	- do not clamp warped textures.	pending		/
@@ -16860,17 +16860,17 @@ a44f7a72cabd503e530957de3e24610f674da4f9	2023-09-10T19:31:53Z	- fixed voxel load
 0243efd85198f9c69499730e5a6ee90d331098f1	2023-09-11T08:41:00Z	Fix pointer math in FileSystem to stop debug assertions in std::vector	pending		/
 99983b37cad75d365679cf2546f5bf0ab55f261e	2023-09-11T18:09:16Z	Update ZDRay UDMF specs and remove deleted features.	pending		/
 b44741b8aaf1f8804ad3c98a515ed2a32c26ee4a	2023-09-11T21:22:23Z	- dsdehacked: allow dynamic creation of new states.	pending		/
-24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	pending		/
-bdd02d9b2cb282470f61b8efec494ac6b359170d	2023-09-11T21:22:24Z	- implemented the remaining dynamic structures of dsdhacked	pending		/
+24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	pending	RETARGETAFTERSLAM on DSDHacked classes and MBF A_Spawn's range-checked lookup taken in bb36cfe34; classes come from our own DSDHacked pool	/
+bdd02d9b2cb282470f61b8efec494ac6b359170d	2023-09-11T21:22:24Z	- implemented the remaining dynamic structures of dsdhacked	pending	thing sound fields reaching the last sound taken in bb36cfe34; [SOUNDS] placeholder/lump swap left	/
 7f612666215bb41bcdb742aa8d0b476a762fe506	2023-09-11T21:22:24Z	- fixed memory leaks in file system management	pending		/
 99f17f2dcee7802bb5e3dc850d747d4197561cd3	2023-09-11T21:22:24Z	- fixed several issues with parsing DSDhacked	pending		/
 b75a8ed8ff2408e1fa0d3897b3d5520bfdc1bcf8	2023-09-11T21:22:24Z	- removed pointless heap allocation that never was freed.	pending		/
 76734201e61ea6db5bb00f2ba7417c5026982874	2023-09-13T09:50:42Z	- updated zlib to 1.3	pending		/
 5cfdd82e0f9a58a5f358b742edfd9ece3a60daf6	2023-09-13T10:57:27Z	- ci: update to clang 10	pending		/
 8b31e0d3b65017d6afa1f6274f8bd4c2b73c4000	2023-09-13T14:42:22Z	- fix bad stringpool setup in filesystem.	pending		/
-f72da434a8980d3872014ca8e3d4ac16899a0f97	2023-09-13T15:50:47Z	- fixed: For Dehacked, A_CPosAttack needs to use a hard coded attack sound.	pending		/
+f72da434a8980d3872014ca8e3d4ac16899a0f97	2023-09-13T15:50:47Z	- fixed: For Dehacked, A_CPosAttack needs to use a hard coded attack sound.	ported		bb36cfe34
 2fe0a7c60d9b297bb7ba9f5a2475a735208ae6fb	2023-09-13T16:44:14Z	- fixed sound issues with DSDHacked.	pending		/
-0980b538817aea609397ebc53bdba6d04b305ae0	2023-09-13T18:48:57Z	- fixed: MBF21's BOSS flag implies NORADIUSDMG.	pending		/
+0980b538817aea609397ebc53bdba6d04b305ae0	2023-09-13T18:48:57Z	- fixed: MBF21's BOSS flag implies NORADIUSDMG.	ported		bb36cfe34
 52ec2b2a5b859534b68d3ec70112b63d9f6244aa	2023-09-13T19:10:08Z	- listsounds CCMD	pending		/
 fbf7d1025a6f48d5dd739344b61bff9d28b76129	2023-09-14T09:11:02Z	- fixed bad clamp in software renderer	pending		/
 e4bf6c229a3c375c9d5ffda2173863365bdb0f65	2023-09-14T12:36:48Z	- update vcpkg base to address vulnerability [CVE-2023-4863](https://nvd.nist.gov/vuln/detail/CVE-2023-4863)	pending		/
@@ -16889,7 +16889,7 @@ ffa78917198f9522f023263b4abf7b3a4c7dc78b	2023-09-14T14:39:21Z	- remove pointless
 4fd5f00c4b21d4b15e13ab6731f02c50da1e6c45	2023-09-14T19:45:38Z	- made all FileReader implementations 64 bit capable.	pending		/
 727c57583bc19f525643c0f31be9e7252695b6d4	2023-09-14T20:31:49Z	- add unexplored secret color for overlay automap to the menu	pending		/
 79ef78e2b5b049914e94a4d5527468413ae69706	2023-09-14T20:32:20Z	- fix ammo consumption of powered up Phoenix Rod.	pending		/
-04815f9db48d090fd5ff8afe52c20cf4348571e5	2023-09-14T21:08:59Z	- let Dehacked set the implicit missile flags.	pending		/
+04815f9db48d090fd5ff8afe52c20cf4348571e5	2023-09-14T21:08:59Z	- let Dehacked set the implicit missile flags.	ported		bb36cfe34
 44d134298ac493410bd84f93516eef312cf4587c	2023-09-14T21:24:42Z	- add support for not localizing some text functions, and modify menu text fields to use this	pending		/
 23b489960e7c71811d6e2da854d0e7389a41b79f	2023-09-14T21:24:42Z	- put DTA_Localize at the end of the enum for backwards compat with integer usage	pending		/
 15521e5181145e75a336e8b91168240d789ff48d	2023-09-14T22:13:22Z	Fix a very rare crash with complex Polyobjects	pending		/
@@ -17646,7 +17646,7 @@ b667b930a3247b3f5240148dfab15a37ef8902da	2024-10-03T20:30:09Z	fixed logic bug wi
 6aa71184f790be7b9bf02ed5f3a2da2fc4dd5d0e	2024-10-03T21:01:09Z	fixed: MBF21's flag functions did not call the special wrappers for MF_FRIENDLY.	pending		/
 5b1f0fdc86a8b91e41938c8c8ece680b053bfa36	2024-10-04T16:32:06Z	bFriendly should not be set from scripts because this omits needed bookkeeping.	pending		/
 ccbebfcf34b761b94cb504a50b6dd39b922c33eb	2024-10-04T16:33:53Z	fix kill count management in CopyFriendliness when used on corpses.	pending		/
-2b2e85005c8299ac8736f07056b645375bd83f9a	2024-10-04T16:34:32Z	fix MBF21 ClearCountItem	pending		/
+2b2e85005c8299ac8736f07056b645375bd83f9a	2024-10-04T16:34:32Z	fix MBF21 ClearCountItem	adapted		bb36cfe34
 f0676cdf019f65f17ea917acb3f65be08718a00f	2024-10-05T08:22:05Z	fixed a few memory leaks	pending		/
 6b5be653dce78e1ab5bf7a7bb37c3fefc14c05a6	2024-10-05T09:43:44Z	- set a default value of 1.0 for `MissileChanceMult` property	pending		/
 413aefb0abce28f7123ac33291fe28d736ae1302	2024-10-05T10:37:55Z	added CVAR to select the preferred MOD player and SNDINFO option to set it per song.	pending		/
@@ -18034,7 +18034,7 @@ b44f8f0cc985320c6760af503fa575fb9678dd5b	2025-05-17T03:42:01Z	- Add "Intensity" 
 706d1b6978cb579ff73410cf2181a32c5018dc7f	2025-05-21T13:50:34Z	Scriptified scoreboard drawing	pending		/
 b952e2d6fdc13fd1b52b74d6ce523c991ff90ba4	2025-05-21T13:50:34Z	remove commented out debug code	pending		/
 51a069a1a553857ea1dfca067d0ed1baa5939e67	2025-05-22T00:45:40Z	Delete invalid polyobjects from level array in PO_Init	pending		/
-d3f965e862a0c64cba8a01b583c630339308a092	2025-05-22T14:43:23Z	Fixed MBF21_GunFlashTo	pending		/
+d3f965e862a0c64cba8a01b583c630339308a092	2025-05-22T14:43:23Z	Fixed MBF21_GunFlashTo	adapted	no-file-overlap: UZDoom's fix is in zscript mbf21.zs, ours in thingdef_codeptr.cpp's A_GunFlashTo	bb36cfe34
 d357b7956f18f45aeb1a1dce064aaeafa4ab3aa8	2025-05-23T18:44:54Z	- fix ironlich whirlwind blaming the victim for its damage	pending		/
 95164cce5152b9eb0a60312e7cf923fc1e9c87ad	2025-05-26T03:27:30Z	Exposed some skymist variables to zscript. Created zscript levellocals functions ChangeSkyMist(TextureID skymist, bool usemist = true), SetSkyFog(int density), and SetThickFog(float distance, float multiplier), so people aren't tied to MAPINFO for such things.	pending		/
 d7d18c7cc0cc12b57d5fa398e5a430c7e56ccc2c	2025-05-26T06:06:25Z	- whoops, missed renaming one of the variables in whirlwind.DoSpecialDamage() virtual	pending		/
