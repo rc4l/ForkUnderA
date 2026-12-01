@@ -63,6 +63,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] an actor's fua_Material row
 #include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorMaterialShader
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
 CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE)
@@ -273,10 +274,11 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 		rendersector->rc.GetCeilingLight() : rendersector->rc.GetFloorLight());
 	l.sectorLight = rendersector->rc.lightlevel;
 	{
-		FTexture *floortex = TexMan[rendersector->rc.GetTexture(sector_t::floor)];
-		if (floortex != NULL && floortex->isGlowing())
+		// [Doruk-Aksoy] features/sector-glow: the floor's own glow over its flat's.
+		const zx::sectorglow::Glow floorGlow = zx::sectorglow::PlaneGlowOf(rendersector->rc, sector_t::floor);
+		if (floorGlow.on)
 			l.light = ComputeSpriteGlow(l.light, (s.thingz - rendersector->rc.floorplane.ZatPoint(s.thingx, s.thingy)).Raw(),
-				floortex->gl_info.GlowHeight);
+				(int)floorGlow.height);
 		l.light = (BYTE)l.light;
 	}
 
@@ -535,9 +537,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	// [Doruk-Aksoy] Nor a glowing floor's light by height, a shadow's alpha by distance, or a fog layer (judged before Draw's fade, which only ever clears one).
 	if (eligible)
 	{
-		FTexture *floorTex = TexMan[thing->Sector->rc.GetTexture(sector_t::floor)];
 		const SpriteDrawLook drawn0 = SpriteDrawLookAt(so.style, so.trans, cm, x, y, false);
-		const bool glow = floorTex != NULL && floorTex->isGlowing() && !steady;
+		const bool glow = zx::sectorglow::PlaneGlowOf(thing->Sector->rc, sector_t::floor).on && !steady;
 		eligible = !glow && !drawn0.shadow && !drawn0.fogLayer;
 		if (!eligible) NoteTicWhy(glow ? kWhyGlow : kWhyShadowOrFog);
 	}

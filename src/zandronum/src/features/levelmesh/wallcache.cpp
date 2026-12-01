@@ -46,6 +46,7 @@ CVAR(Bool, fua_mesh_rescroll, true, CVAR_FUA_DEV_MODE)
 #include "features/surfaces/computation/wallbands_compute.h"
 #include "features/surfaces/computation/ffblocks_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
 
 namespace zx { namespace levelmesh {
 
@@ -546,10 +547,11 @@ static void BakeWallGlow(MeshPiece &mp, sector_t *sec, int lightLevel, unsigned 
 {
 	for (int i = 0; i < 4; i++) mp.glowTop[i] = mp.glowBottom[i] = 0.f;
 	if (sec == NULL || !zx::levelmesh::ComputeWallTakesGlow(lightColor, lightLevel)) return;
-	FTexture *top = TexMan[sec->rc.GetTexture(sector_t::ceiling)];
-	FTexture *bottom = TexMan[sec->rc.GetTexture(sector_t::floor)];
-	if (top != NULL && top->isGlowing()) { top->GetGlowColor(mp.glowTop); mp.glowTop[3] = (float)top->gl_info.GlowHeight; }
-	if (bottom != NULL && bottom->isGlowing()) { bottom->GetGlowColor(mp.glowBottom); mp.glowBottom[3] = (float)bottom->gl_info.GlowHeight; }
+	// [Doruk-Aksoy] features/sector-glow: each plane's own glow over its flat's.
+	const zx::sectorglow::Glow top = zx::sectorglow::PlaneGlowOf(sec->rc, sector_t::ceiling);
+	const zx::sectorglow::Glow bottom = zx::sectorglow::PlaneGlowOf(sec->rc, sector_t::floor);
+	if (top.on) { mp.glowTop[0] = top.r; mp.glowTop[1] = top.g; mp.glowTop[2] = top.b; mp.glowTop[3] = top.height; }
+	if (bottom.on) { mp.glowBottom[0] = bottom.r; mp.glowBottom[1] = bottom.g; mp.glowBottom[2] = bottom.b; mp.glowBottom[3] = bottom.height; }
 	GlowPlaneOf(sec->rc.ceilingplane, mp.glowTopPlane);
 	GlowPlaneOf(sec->rc.floorplane, mp.glowBottomPlane);
 }

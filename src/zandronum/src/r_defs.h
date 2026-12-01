@@ -517,6 +517,8 @@ struct sector_splane_t
 	fixed_t alpha;
 	FTextureID Texture;
 	fixed_t TexZ;
+	DWORD GlowColor;	// [Doruk-Aksoy] features/sector-glow: UZDoom's, 0 the flat's GLDEFS glow, 0xffffffff none, else its rgb
+	float GlowHeight;
 };
 
 // [rc4l] features/gamecopy: a sector's reads, written once for the live sector and its render copy alike.

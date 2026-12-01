@@ -187,6 +187,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 216, 1, "SetActivatorByNetID" },
 	{ 300, 3, "GetLineX" },
 	{ 301, 3, "GetLineY" },
+	{ 400, 6, "SetSectorGlow" },
 	{ 19620, 1, "GetTeamScore" },
 	{ 19621, 2, "SetTeamScore" },
 	{ 24020, 1, "fua_GetActorHandle" },

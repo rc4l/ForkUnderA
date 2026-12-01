@@ -862,6 +862,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.damageLeak = s.damage.leak;
 				r.damageFlags = s.damage.flags;
 				r.damageType = s.damage.type.GetChars( );
+				r.glowFloorColor = s.planes[sector_t::floor].GlowColor;
+				r.glowFloorHeight = s.planes[sector_t::floor].GlowHeight;
+				r.glowCeilingColor = s.planes[sector_t::ceiling].GlowColor;
+				r.glowCeilingHeight = s.planes[sector_t::ceiling].GlowHeight;
 				r.reflectFloor = s.reflect[sector_t::floor];
 				r.reflectCeiling = s.reflect[sector_t::ceiling];
 				r.xScaleFloor = FIXED2DBL( s.GetXScale( sector_t::floor ));

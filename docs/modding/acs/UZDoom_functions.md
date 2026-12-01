@@ -24,6 +24,7 @@
 | `GetNetID(tid, index [, ptr])` | 215 | the actor's net id, the same on a server and its clients, or 0 |
 | `SetActivatorByNetID(netid [, ptr])` | 216 | 1 after making that actor the activator, else 0 |
 | `GetLineX(lineid, along, offset)`, `GetLineY(...)` | 300, 301 | a point `along` the line (0 to 1.0), moved `offset` units off its front side |
+| `SetSectorGlow(tag, plane, r, g, b, height)` | 400 | nothing; the tagged sectors' floor (0) or ceiling (1) glows that colour up to `height` units off it, an `r` of -1 turning the glow off and black (0, 0, 0) giving back the flat's GLDEFS glow |
 
 | Actor property | Number | |
 |---|---|---|

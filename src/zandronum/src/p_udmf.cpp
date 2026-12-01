@@ -1522,6 +1522,23 @@ public:
 					Flag(sec->Flags, SECF_NOFALLINGDAMAGE, key);
 					continue;
 
+				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.
+				case NAME_Floorglowcolor:
+					sec->planes[sector_t::floor].GlowColor = (DWORD)CheckInt(key);
+					continue;
+
+				case NAME_Floorglowheight:
+					sec->planes[sector_t::floor].GlowHeight = (float)CheckFloat(key);
+					continue;
+
+				case NAME_Ceilingglowcolor:
+					sec->planes[sector_t::ceiling].GlowColor = (DWORD)CheckInt(key);
+					continue;
+
+				case NAME_Ceilingglowheight:
+					sec->planes[sector_t::ceiling].GlowHeight = (float)CheckFloat(key);
+					continue;
+
 				// [Doruk-Aksoy] features/sector-damage: UZDoom's damage keys, which take over from the sector's special (kOverridesSpecial).
 				case NAME_Damageamount:
 					sec->damage.amount = CheckInt(key);

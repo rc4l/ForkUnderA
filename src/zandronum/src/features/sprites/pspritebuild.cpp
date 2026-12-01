@@ -53,6 +53,7 @@ EXTERN_CVAR(Int, screenblocks)
 
 #include <string.h>
 #include <vector>
+#include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 
 EXTERN_CVAR(Bool, r_drawplayersprites)
 EXTERN_CVAR(Bool, r_deathcamera)
@@ -257,10 +258,11 @@ static void BuildLayers(sector_t *viewsector, int viewArea, fixed_t bobX, fixed_
 		fakesec = zx::fakeflat::RcFakeFlat(viewsector, &fs, false);
 		lightlevel = gl_ClampLight(fakesec->rc.lightlevel);
 		if (glset.lightmode == 8) lightlevel = ComputeSoftWeaponLight(zx::levelmesh::ComputeLightLevel(lightlevel, getExtraLight(), true, env));
-		FTexture *floortex = TexMan[viewsector->rc.GetTexture(sector_t::floor)];
-		if (floortex != NULL && floortex->isGlowing())
+		// [Doruk-Aksoy] features/sector-glow: the floor's own glow over its flat's.
+		const zx::sectorglow::Glow floorGlow = zx::sectorglow::PlaneGlowOf(viewsector->rc, sector_t::floor);
+		if (floorGlow.on)
 			lightlevel = ComputeSpriteGlow(lightlevel, (int)(playermo->z - viewsector->rc.floorplane.ZatPoint(playermo->x, playermo->y)).Raw(),
-				floortex->gl_info.GlowHeight);
+				(int)floorGlow.height);
 		if (viewsector->e->rcXFloor.ffloors.Size() && !glset.nocoloredspritelighting)
 		{
 			// [rc4l] The 3D floor band the eye is in lights and colours the weapon.
