@@ -96,3 +96,17 @@ TEST(ComputePresentDeadline, ABrowsersPresentLeavesItsFramesDeadline)
 	EXPECT_GE(drawn, 99);
 	EXPECT_LE(drawn, 101);
 }
+
+// [rc4l] PresentMon on a 144 Hz screen: under vsync, vid_maxfps 200 still slept up to 4 ms before presents vsync already paced, eating the one refresh an independently flipped frame has.
+TEST(ComputePresentLimitFps, VsyncPacesPresentsSoMaxfpsAddsNoWait)
+{
+	EXPECT_EQ(0, ComputePresentLimitFps(200, false, 35, true));
+	EXPECT_EQ(0, ComputePresentLimitFps(60, false, 35, true));
+	EXPECT_EQ(200, ComputePresentLimitFps(200, false, 35, false));
+}
+
+TEST(ComputePresentLimitFps, CapfpsKeepsTheTicRateUnderVsync)
+{
+	EXPECT_EQ(35, ComputePresentLimitFps(200, true, 35, true));
+	EXPECT_EQ(35, ComputePresentLimitFps(0, true, 35, false));
+}

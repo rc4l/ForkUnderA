@@ -51,9 +51,11 @@ class JobPool
 {
 public:
 	typedef void (*IndexFn)(void *user, int index, int lane);
+	// [rc4l] What each worker runs on its own thread before its first job, given its lane.
+	typedef void (*ThreadStartFn)(int lane);
 
-	// [rc4l] `spinMicros` is how long an idle worker polls for the next job before it sleeps.
-	explicit JobPool(int workers = 0, int spinMicros = 200);
+	// [rc4l] `spinMicros` is how long an idle worker polls for the next job before it sleeps, and `threadStart` (NULL for none) runs on each worker's thread as it starts.
+	explicit JobPool(int workers = 0, int spinMicros = 200, ThreadStartFn threadStart = NULL);
 	~JobPool();
 
 	// [rc4l] Stop the workers and start `workers` new ones; never call it from inside a job.
@@ -120,6 +122,7 @@ private:
 	std::atomic<int> m_sleeping;
 	std::atomic<bool> m_stop;
 	std::atomic<const JobObserver *> m_observer;
+	ThreadStartFn m_threadStart;
 	// [Doruk-Aksoy] When each worker began the job in flight, -1 until it runs an item, read by the caller once every worker has left it.
 	std::vector<int64_t> m_laneStart;
 };

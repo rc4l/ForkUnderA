@@ -77,6 +77,7 @@ void NoteMainView()
 	s.angle = (unsigned)viewangle;
 	s.x = FIXED2FLOAT(viewx);
 	s.y = FIXED2FLOAT(viewy);
+	s.z = FIXED2FLOAT(viewz);
 	s.frac = FIXED2FLOAT(r_TicFrac);
 	s.clock = I_GetTime (false);
 	s.ticNext = r_FrameTime;

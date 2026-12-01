@@ -114,7 +114,7 @@ void ThreeSamples(ViewTraceSample *s)
 	s[0].us = 1000; s[0].gametic = 5;
 	s[1].us = 3000; s[1].gametic = 6; s[1].angle = 2 * kDeg; s[1].localAngle = 7;
 	s[1].mouse.messages = 2; s[1].mouse.dx = 3; s[1].mouse.dy = -1; s[1].mouse.toView = 2; s[1].grabbed = true; s[1].active = true;
-	s[1].x = 12.5f; s[1].y = -4.f; s[1].frac = 0.25f; s[1].clock = 9; s[1].ticNext = 120;
+	s[1].x = 12.5f; s[1].y = -4.f; s[1].frac = 0.25f; s[1].clock = 9; s[1].ticNext = 120; s[1].z = 41.5f;
 	s[2].us = 4500; s[2].gametic = 6; s[2].angle = 2 * kDeg; s[2].presentAt = 3900; s[2].frameUs = 1600;
 	s[2].phases[zx::framephase::kPhaseSim] = 120.f; s[2].phases[zx::framephase::kPhaseWalk] = 800.f;
 }
@@ -136,8 +136,8 @@ TEST(ViewTraceCsv, TheHeaderNamesEveryColumn)
 	EXPECT_EQ((int)strlen(h), len);
 	EXPECT_EQ(0, strncmp(h, "us,deg,tic,local,view_at,present_at,frame_us,sim,walk,", 54));
 	EXPECT_NE(nullptr, strstr(h, ",flip,mouse_msgs,"));
-	EXPECT_EQ(std::string(",menu,console,x,y,frac,clock,tic_next"), std::string(h + len - 37));
-	EXPECT_EQ(6 + zx::framephase::kPhaseCount + 16, Commas(h));
+	EXPECT_EQ(std::string(",menu,console,x,y,frac,clock,tic_next,z"), std::string(h + len - 39));
+	EXPECT_EQ(6 + zx::framephase::kPhaseCount + 17, Commas(h));
 }
 
 // [rc4l] A row is its own frame's view and mouse with the next sample's length, phases and present, which closed it.
@@ -150,7 +150,7 @@ TEST(ViewTraceCsv, ARowTakesItsPhasesFromTheSampleThatClosedIt)
 	ComputeViewTraceCsvRow(r, sizeof(r), s, 3, 1);
 	EXPECT_EQ(Commas(h), Commas(r));
 	EXPECT_EQ(0, strncmp(r, "2000,2.0000,1,7,3000,3900,1600,120,800,0,", 41)) << r;
-	EXPECT_EQ(std::string(",2,0,3,-1,2,0,1,1,0,0,0,12.500,-4.000,0.250,9,120"), std::string(r + strlen(r) - 49)) << r;
+	EXPECT_EQ(std::string(",2,0,3,-1,2,0,1,1,0,0,0,12.500,-4.000,0.250,9,120,41.500"), std::string(r + strlen(r) - 56)) << r;
 }
 
 // [rc4l] The last sample has nothing after it, so its frame's length, phases and present are zero.
