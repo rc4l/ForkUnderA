@@ -55,7 +55,7 @@ export function judgeWipes(label, report) {
   report.wipes.forEach((w, i) => { const f = wipeFault(w); if (f) faults.push(`wipe ${i + 1}: ${f}`); });
   const [first, second] = report.wipes;
   if (first && second && !(second.sinceLast <= 0.5 * first.span)) {
-    faults.push(`before the second wipe the screen was ${second.sinceLast} from the intermission, of ${first.span}: the old map showed through`);
+    faults.push(`before the second wipe the screen was ${second.sinceLast} from the intermission, of ${first.span}: the intermission was gone before it began, as when a black frame or the old map came between`);
   }
   if (faults.length) return { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 };
   return { line: `PASS ${label}: ${report.wipes.map((w, i) => `wipe ${i + 1} ${w.frames} frames`).join(", ")}`, failed: 0 };
@@ -84,5 +84,8 @@ export async function judgeLaunch(c, inst, label) {
   return judgeWipes(label, parseWipeReport(await cap.exec(c, "fua_wipe_report", { quietMs: 400 })));
 }
 
-runScenarioIfMain(import.meta.url, () => ({ name: "wipe", wad: buildWipeWad(), maps: ["MAP01"], sides: SIDES, judgeLaunch, needs: ["readback"] }),
+// [Doruk-Aksoy] A small window, so the trace's readback still draws a frame each tic, as play does: at 1280 by 720 two tics passed a frame and the intermission's last tic was drawn one run in three.
+export const SIZE = [640, 400];
+
+runScenarioIfMain(import.meta.url, () => ({ name: "wipe", wad: buildWipeWad(), maps: ["MAP01"], sides: SIDES, size: SIZE, judgeLaunch, needs: ["readback"] }),
   compareEachLaunch);
