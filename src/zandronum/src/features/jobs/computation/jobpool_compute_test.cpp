@@ -338,3 +338,31 @@ TEST(JobPool, ChunksCoverEveryItemOnce)
 	for (int i = 0; i < 2049; i++) EXPECT_EQ(seen[i].load(), 1) << i;
 	pool.ParallelChunks(0, 100, mark);
 }
+
+namespace {
+// [rc4l] The lanes whose thread-start ran, and on which threads, for the thread-start tests.
+std::atomic<int> g_startedLanes(0);
+std::atomic<int> g_startedOnCaller(0);
+std::thread::id g_callerId;
+void NoteThreadStart(int lane)
+{
+	g_startedLanes.fetch_or(1 << lane);
+	if (std::this_thread::get_id() == g_callerId) g_startedOnCaller.fetch_add(1);
+}
+void Nothing(void *, int, int) {}
+} // namespace
+
+// [rc4l] features/jobs raises each worker's priority this way, so it must run on every worker's own thread, before its first job.
+TEST(JobPool, EachWorkerRunsTheThreadStartOnItsOwnThread)
+{
+	g_startedLanes = 0; g_startedOnCaller = 0; g_callerId = std::this_thread::get_id();
+	JobPool pool(3, 0, NoteThreadStart);
+	pool.ParallelFor(64, Nothing, nullptr);
+	for (int i = 0; i < 200 && g_startedLanes.load() != 0xE; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	EXPECT_EQ(0xE, g_startedLanes.load());   // [rc4l] lanes 1-3; the caller is lane 0 and never starts as a worker
+	EXPECT_EQ(0, g_startedOnCaller.load());
+	g_startedLanes = 0;
+	pool.Resize(2);
+	for (int i = 0; i < 200 && g_startedLanes.load() != 0x6; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	EXPECT_EQ(0x6, g_startedLanes.load());
+}

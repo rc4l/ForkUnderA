@@ -10,12 +10,15 @@
 #include <cstdio>
 #include <thread>
 #include "features/telemetry/telemetry.h"
+#include "features/jobs/threadpriority.h"
 
 // [rc4l] Workers beside the main thread for a frame's parallel work: -1 picks by the machine, 0 runs everything on the main thread.
 CVAR(Int, fua_jobs_threads, -1, CVAR_FUA_DEV_MODE)
 EXTERN_CVAR(Bool, fua_gamethread)   // [rc4l] features/handoff: the game thread runs beside the pool's workers
-// [rc4l] Microseconds an idle worker polls for the next job before it sleeps; a sleeping worker wakes late to a frame's next job.
-CVAR(Int, fua_jobs_spin_us, 200, CVAR_FUA_DEV_MODE)
+// [rc4l] Microseconds an idle worker polls for the next job before it sleeps; none by default, as the poll cost ~0.4 of a core and, on a busy machine, the frame's own threads their cores, with no frame-time gain (README).
+CVAR(Int, fua_jobs_spin_us, 0, CVAR_FUA_DEV_MODE)
+// [rc4l] Runs the frame's and the tic's threads and their workers above normal priority where the platform allows it, so other programs cannot preempt a job's slice (README).
+CVAR(Bool, fua_jobs_raise_priority, true, CVAR_FUA_DEV_MODE)
 // [Doruk-Aksoy] Workers beside the game thread for the reads a tic splits across threads, as the render copy's scan at its end: -1 picks by the machine, 0 runs them on the game thread alone.
 CVAR(Int, fua_jobs_tic_threads, -1, CVAR_FUA_DEV_MODE)
 
@@ -78,13 +81,29 @@ const JobObserver *const kTicObserver = &kTelemetry[1];
 const JobObserver *const kTicObserver = nullptr;
 #endif
 
+// [rc4l] Each worker's thread raised as it starts, unless fua_jobs_raise_priority is off.
+void WorkerThreadStart(int)
+{
+	if (fua_jobs_raise_priority) RaiseThisThread();
+}
+
+// [rc4l] The thread asking for a pool raised once, the frame's for Pool() and the game thread for TicPool(), after start-up's clock calibration has put it back to normal.
+void RaiseCaller()
+{
+	static thread_local bool raised = false;
+	if (raised || !fua_jobs_raise_priority) return;
+	RaiseThisThread();
+	raised = true;
+}
+
 // [Doruk-Aksoy] pool made with want workers, or resized to them unless its caller may not block, its own observer set and its spin kept to fua_jobs_spin_us.
 JobPool &Sized(JobPool *&pool, int want, const JobObserver *observer)
 {
+	RaiseCaller();
 	if (want > kMaxWorkers) want = kMaxWorkers;
 	if (pool == NULL)
 	{
-		pool = new JobPool(want);
+		pool = new JobPool(want, fua_jobs_spin_us, WorkerThreadStart);
 		pool->SetObserver(observer);
 	}
 	else
