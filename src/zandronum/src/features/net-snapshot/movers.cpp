@@ -1832,9 +1832,7 @@ void DFloor::SnapApply( const SnapMoverFloor & s, BYTE flags )
 	m_Direction		= s.direction;
 	if ( flags & SNAPMVF_STAIR )
 	{
-		// [Kaori-Chani] m_OrgDist is an int holding a 16.16 value -- this tree's own choice,
-		// not ours -- and s.orgDist is a fixed_t off the wire, so the raw is what it wants.
-		m_OrgDist		= (int)s.orgDist;
+		m_OrgDist		= s.orgDist;	// [Doruk-Aksoy] both fixed_t now, where m_OrgDist was an int
 		m_ResetCount	= s.resetCount;
 		m_Delay			= s.delay;
 		m_PauseTime		= s.pauseTime;

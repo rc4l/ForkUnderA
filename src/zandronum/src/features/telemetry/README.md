@@ -60,6 +60,7 @@ The `soak`, `wadsoak` and `wadsoaktitle` scenarios, the browser checks on reload
 - `features/levelmesh/staticmesh.cpp` `MeshRegisterPiece`: `levelmesh/repaint_material`, `_alpha`, `_shading`, `_normal` and `_scroll`, the surfaces repainted each frame by what changed (`ComputeRepaintCauses`).
 - `features/hwrender/diligent/dgscene.cpp` `SendToBuffer`, the backend's one buffer write: `gpu/upload_bytes` and the breakdown `gpu/upload/`, each buffer's bytes per frame since it was last read; `dgupload.cpp`'s repaint drain counts `gpu/repaint_sent` (records sent, gaps bridged) and `gpu/repaint_same` (records that came out as the GPU holds them and were not sent); `dgupload.cpp` times `scene/sectorlight`, the sector light table read and its changes sent; `dgdynamic.cpp` counts `gpu/sprites_packed` and `gpu/sprites_whole` each frame, and `gpu/dyn_words_short` for a frame whose dynamic words did not fit.
 - `dthinker.cpp` `TickThinkers`: with `fua_telemetry_thinkers 1`, each thinker's tick by class, as the breakdown `sim/thinker/`.
+- `features/destructible/destructible.cpp` `GeometryRadiusAttack`: `sim/destructible_radius`, an explosion's geometry pass, entered only on a level with a destructible part.
 - `features/visibility/viswalk.cpp`: the `vis/` zones.
 - `features/gamecopy/`: the fill's `copy/` zones and counts (seen bits, sectors, sides and their scan and take,
   3D floors, polyobjects, actors with their list, take and links, lights with their records and subsector lists,

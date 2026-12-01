@@ -47,6 +47,7 @@
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
+#include "features/line-specials/computation/movers_compute.h"	// [Doruk-Aksoy] ComputeInheritPart
 
 //============================================================================
 //
@@ -1085,6 +1086,22 @@ void DAnimatedDoor::Tick ()
 //
 //============================================================================
 
+// [Doruk-Aksoy] uzdoom@a670e79b8a, side_t::part::InitFrom: a side's middle takes its top's picture, offsets and scales where it has none (ComputeInheritPart).
+static void P_InheritDoorMiddle (side_t *side)
+{
+	const zx::linespecials::PartLook mid = { side->GetTexture(side_t::mid).GetIndex(), side->GetTextureXOffset(side_t::mid).Raw(),
+		side->GetTextureYOffset(side_t::mid).Raw(), side->GetTextureXScale(side_t::mid).Raw(), side->GetTextureYScale(side_t::mid).Raw() };
+	const zx::linespecials::PartLook top = { side->GetTexture(side_t::top).GetIndex(), side->GetTextureXOffset(side_t::top).Raw(),
+		side->GetTextureYOffset(side_t::top).Raw(), side->GetTextureXScale(side_t::top).Raw(), side->GetTextureYScale(side_t::top).Raw() };
+	const zx::linespecials::PartLook out = zx::linespecials::ComputeInheritPart(mid, top);
+	if (out.texture != mid.texture)
+		side->SetTexture(side_t::mid, side->GetTexture(side_t::top));
+	side->SetTextureXOffset(side_t::mid, fixed_t::FromRaw(out.xoffset));
+	side->SetTextureYOffset(side_t::mid, fixed_t::FromRaw(out.yoffset));
+	side->SetTextureXScale(side_t::mid, fixed_t::FromRaw(out.xscale));
+	side->SetTextureYScale(side_t::mid, fixed_t::FromRaw(out.yscale));
+}
+
 DAnimatedDoor::DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay, FDoorAnimation *anim)
 	: DMovingCeiling (sec)
 {
@@ -1112,9 +1129,11 @@ DAnimatedDoor::DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay,
 	}
 
 
+	// [Doruk-Aksoy] uzdoom@a670e79b8a: each line's middle takes its own top's picture, offsets and scale where it has none of its own.
+	P_InheritDoorMiddle (m_Line1->sidedef[0]);
+	if (m_Line2 != m_Line1)
+		P_InheritDoorMiddle (m_Line2->sidedef[0]);
 	picnum = m_Line1->sidedef[0]->GetTexture(side_t::top);
-	m_Line1->sidedef[0]->SetTexture(side_t::mid, picnum);
-	m_Line2->sidedef[0]->SetTexture(side_t::mid, picnum);
 
 	// [BC] Mark this line's textures as having been changed.
 	m_Line1->TexChangeFlags |= TEXCHANGE_FRONTMEDIUM|TEXCHANGE_BACKMEDIUM;
@@ -1126,6 +1145,9 @@ DAnimatedDoor::DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay,
 	{
 		zx::netreplication::TouchLine( ULONG( m_Line1 - lines ));
 		zx::netreplication::TouchLine( ULONG( m_Line2 - lines ));
+		// [Doruk-Aksoy] and the middles' offsets and scales, a side's own state.
+		zx::netreplication::TouchSide( int( m_Line1->sidedef[0] - sides ));
+		zx::netreplication::TouchSide( int( m_Line2->sidedef[0] - sides ));
 	}
 
 	// don't forget texture scaling here!

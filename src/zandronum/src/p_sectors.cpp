@@ -48,7 +48,7 @@
 //
 // Returns the next special sector attached to this sector
 // with a certain special.
-sector_t *sector_t::NextSpecialSector (int type, sector_t *nogood) const
+sector_t *sector_t::NextSpecialSector (int type, sector_t *nogood, bool skipVisited) const
 {
 	sector_t *tsec;
 	int i;
@@ -59,6 +59,7 @@ sector_t *sector_t::NextSpecialSector (int type, sector_t *nogood) const
 
 		if (NULL != (tsec = getNextSector (ln, this)) &&
 			tsec != nogood &&
+			(!skipVisited || tsec->validcount != ::validcount) &&
 			(tsec->special & 0x00ff) == type)
 		{
 			return tsec;
