@@ -4,8 +4,12 @@
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, MUTE } from "../src/template.mjs";
 
+// [Doruk-Aksoy] A cap's corners as one face, or with `fan` as the triangles our parse fans it into, which UZDoom (four corners a face at most) reads alike.
+export const capFaces = (corners, fan) => (fan ? corners.slice(1, -1).map((c, k) => `f ${corners[0]} ${c} ${corners[k + 2]}`) : [`f ${corners.join(" ")}`]);
+
 // [Doruk-Aksoy] An octagonal prism `radius` wide and `height` tall, Y up as OBJ has it: the bottom before any usemtl, eight quad sides in STARTAN2 and the top one eight-cornered face in BROWN1 by negative indices, with comments and CRLF.
-export function prismObj(radius = 32, height = 96) {
+// [Doruk-Aksoy] `uzdoomSafe` leaves out what UZDoom's loader misreads, a face before the first usemtl (it shifts every later surface a face) and caps past four corners, for pictures judged against UZDoom.
+export function prismObj(radius = 32, height = 96, { uzdoomSafe = false } = {}) {
   const lines = ["# octagonal prism", "o prism"];
   const ring = (y) => { for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; lines.push(`v ${(radius * Math.cos(a)).toFixed(4)} ${y} ${(radius * Math.sin(a)).toFixed(4)}`); } };
   ring(0);
@@ -13,14 +17,16 @@ export function prismObj(radius = 32, height = 96) {
   for (let i = 0; i < 8; i++) lines.push(`vt ${i / 8} 0`, `vt ${i / 8} 1`);
   lines.push("vt 1 0", "vt 1 1", "vt 0.5 0.5");
   // [Doruk-Aksoy] Every face counter-clockwise seen from outside, as OBJ fronts are, so it draws the same with back faces culled (checked against UZDoom).
-  lines.push(`f ${[1, 2, 3, 4, 5, 6, 7, 8].join(" ")}`);
+  const bottom = capFaces([1, 2, 3, 4, 5, 6, 7, 8], uzdoomSafe);
+  if (!uzdoomSafe) lines.push(...bottom);
   lines.push("usemtl STARTAN2");
+  if (uzdoomSafe) lines.push(...bottom);
   for (let i = 0; i < 8; i++) {
     const j = (i + 1) % 8, ti = i * 2 + 1, tj = i === 7 ? 17 : (i + 1) * 2 + 1;
     lines.push(`f ${i + 1}/${ti} ${i + 9}/${ti + 1} ${j + 9}/${tj + 1} ${j + 1}/${tj}`);
   }
   lines.push("usemtl BROWN1", "s off");
-  lines.push(`f ${[-1, -2, -3, -4, -5, -6, -7, -8].map((v) => `${v}/-1`).join(" ")}`);
+  lines.push(...capFaces([-1, -2, -3, -4, -5, -6, -7, -8].map((v) => `${v}/-1`), uzdoomSafe));
   return lines.join("\r\n") + "\r\n";
 }
 

@@ -51,6 +51,34 @@ int ComputeSkyLookPicture(SkyLook *looks, int &count, int room, const SkyLook &l
 	return count++;
 }
 
+int ComputeLevelSkyKeys(const int *sectorSkies, int count, int *keys, int room)
+{
+	if (room <= 0) return 0;
+	int n = 0;
+	keys[n++] = 0;
+	for (int i = 0; i < count && n < room; i++)
+	{
+		const int key = ComputeSkyQuadKey(sectorSkies[i]);
+		bool seen = false;
+		for (int k = 0; k < n && !seen; k++) seen = keys[k] == key;
+		if (!seen) keys[n++] = key;
+	}
+	return n;
+}
+
+int ComputeSkyLookPicturesAhead(const SkyLook *looks, int count, int room)
+{
+	int different = 0;
+	for (int i = 0; i < count; i++)
+	{
+		bool earlier = false;
+		for (int j = 0; j < i && !earlier; j++) earlier = ComputeSameSkyLook(looks[i], looks[j]);
+		if (!earlier) different++;
+	}
+	const int pictures = different > 0 ? different - 1 : 0;
+	return pictures < room ? pictures : room;
+}
+
 int ComputeSkyQuadKey(int sectorSky)
 {
 	if (!(sectorSky & kSkyFlatFlag)) return 0;
@@ -76,6 +104,42 @@ bool ComputeSameSkyLook(const SkyLook &a, const SkyLook &b)
 {
 	return a.texture == b.texture && a.xOffset == b.xOffset && a.yOffset == b.yOffset && a.mirrored == b.mirrored &&
 		a.secondTexture == b.secondTexture && (a.secondTexture < 0 || a.secondXOffset == b.secondXOffset);
+}
+
+SkyLook ComputeSkyBoxLook(const SkyLook &look)
+{
+	// [rc4l] UZDoom's RenderBox takes only the texture and the turn.
+	SkyLook s = look;
+	s.mirrored = false;
+	s.yOffset = 0.f;
+	s.secondTexture = -1;
+	s.secondXOffset = 0.f;
+	return s;
+}
+
+int ComputeBackgroundSkyKey(const int *keys, int count)
+{
+	// [rc4l] A view shows few skies, so their counts sit in a small table; keys past it are left out of the vote.
+	const int kRoom = 32;
+	int seen[kRoom], tally[kRoom], distinct = 0;
+	for (int i = 0; i < count; i++)
+	{
+		int at = 0;
+		while (at < distinct && seen[at] != keys[i]) at++;
+		if (at == distinct)
+		{
+			if (distinct == kRoom) continue;
+			seen[distinct] = keys[i]; tally[distinct] = 0; distinct++;
+		}
+		tally[at]++;
+	}
+	int best = 0, bestCount = 0;
+	for (int i = 0; i < distinct; i++)
+	{
+		const int key = seen[i], n = tally[i];
+		if (n > bestCount || (n == bestCount && best != 0 && (key == 0 || key < best))) { best = key; bestCount = n; }
+	}
+	return best;
 }
 
 }} // namespace zx::hwrender

@@ -26,8 +26,10 @@ so the backend's model path read GL's vertex buffer class to find a model's vert
   `.obj`, known by its extension). One frame, a surface per `usemtl`, each the texture or graphic its material names
   (`LoadSkin` now looks a name up as a texture when no graphic file has it, as UZDoom's does). Laid out as UZDoom does
   (z negated, v flipped, each triangle wound back to front, a quad split 0-1-3 and 1-2-3); where UZDoom read a bad
-  corner past its arrays, took only four corners of a larger face and lost faces before the first `usemtl`, the parse
-  drops the bad face, fans the larger one and keeps the rest, and the load names what it left out. Normals are
+  corner past its arrays, took only four corners of a larger face and counted faces before the first `usemtl` into the
+  first named surface (each later face then draws with the material before its own, and the last ones not at all), the
+  parse drops the bad face, fans the larger one and gives the early faces a surface of their own, and the load names
+  what it left out. `uzdoom/objparity.mjs` judges a prism without those two (`prismObj`'s `uzdoomSafe`). Normals are
   UZDoom's: a corner's `vn` (z negated), else its triangle's unnormalized cross product, or in a smoothing group (`s`)
   the plain average of those of every triangle sharing its position there. At most `MD3_MAX_SURFACES` (32) surfaces are drawn,
   as UZDoom allows `SurfaceSkin` for; past that the load says so. Scenario `objmodel`.

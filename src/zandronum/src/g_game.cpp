@@ -3982,13 +3982,11 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				zx::netreplication::TouchSector( ulIdx );
 		}
 
-		if (( sectors[ulIdx].SavedDamage != sectors[ulIdx].damage ) ||
-			( sectors[ulIdx].SavedMOD != sectors[ulIdx].mod ))
+		// [Doruk-Aksoy] features/sector-damage: the damage fields back as the map began, which clients take for the damage tint.
+		if ( P_SameSectorDamage( sectors[ulIdx].SavedDamage, sectors[ulIdx].damage ) == false )
 		{
 			sectors[ulIdx].damage = sectors[ulIdx].SavedDamage;
-			sectors[ulIdx].mod = sectors[ulIdx].SavedMOD;
-
-			// No client update necessary here.
+			zx::netreplication::TouchSector( ulIdx );
 		}
 
 		if (( sectors[ulIdx].SavedCeilingReflect != sectors[ulIdx].reflect[sector_t::ceiling] ) ||

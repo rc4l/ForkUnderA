@@ -20,6 +20,7 @@ CUSTOM_CVAR(Int, vid_maxfps, 500, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 }
 
 EXTERN_CVAR(Bool, cl_capfps)
+EXTERN_CVAR(Bool, vid_vsync)
 
 namespace zx { namespace framelimit {
 
@@ -44,7 +45,7 @@ int LimitFps()
 
 void WaitBeforePresent()
 {
-	const long long deadline = ComputePresentDeadline(g_limiter, NowUs(), LimitFps(), zx::mainloop::Stepped());
+	const long long deadline = ComputePresentDeadline(g_limiter, NowUs(), ComputePresentLimitFps(vid_maxfps, cl_capfps, TICRATE, vid_vsync), zx::mainloop::Stepped());
 	if (deadline <= 0) return;
 	ZX_ZONE("frame/limit_wait");
 	for (long long sleep = ComputeFrameLimitSleepUs(deadline, NowUs()); sleep >= 0; sleep = ComputeFrameLimitSleepUs(deadline, NowUs()))

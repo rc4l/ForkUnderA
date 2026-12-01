@@ -31,6 +31,14 @@ The engine's one pool of worker threads, for work a frame splits across cores.
   A pool can report to an observer of its own (`SetObserver`): this one times `jobs/tic_run` and `jobs/tic_wait` (a public build sets none),
   files the same counters by zone with a `tic` prefix (`ticjobwait/`, `ticjobstart/`, and so on), and names its
   workers "tic job N".
+- Spin and priority (2026-12-01): `fua_jobs_spin_us` is 0 by default, so an idle worker sleeps at once, and
+  `fua_jobs_raise_priority` (on) runs every worker, the frame's thread and the game thread above normal priority
+  (`threadpriority.h`: Windows only; Linux and macOS allow no unprivileged raise). Each worker raises itself
+  through the pool's thread-start callback, and a thread asking for a pool raises itself once, after start-up's
+  clock calibration has set it back to normal. Measured on Eviternity II MAP02's stairs at 144 fps with 12
+  other threads busy: frames over 8.5 ms in 20 s went from 262 (normal priority, 200 µs spin) to 1, and a
+  quiet run used 0.9-1.1 cores instead of 1.2-1.6 at the same frame times. The spin held cores for a next job
+  that never came sooner, and a worker preempted mid-slice held up the whole frame.
 
 ## In-engine hooks
 

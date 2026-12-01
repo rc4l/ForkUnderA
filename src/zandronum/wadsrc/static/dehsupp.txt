@@ -738,13 +738,9 @@ InfoNames
 	PlasmaBall2,
 	EvilSceptre,
 	UnholyBible,
-	// [rc4l] DEHEXTRA filler things 145-150. These were MISSING from InfoNames, which shifted the
-	// whole Deh_Actor_N range down by 6 -- DEH "Thing 151" actually edited Deh_Actor_157, and DECORATE
-	// "replaces Deh_Actor_150" failed because index 150 had no class. With them in place, Deh_Actor_N
-	// sits at index N (matching GZDoom/DEHEXTRA). (MusicChanger is a SectorAction here, not a mobj DEH
-	// thing, so it is not an InfoNames slot -- that is why the shift was 6, not GZDoom's 7.)
+	// [rc4l] Thing 145 is the music changer and Thing N past it is Deh_Actor_<N-1>, as in UZDoom, so GZDoom-era `replaces Deh_Actor_N` hits the intended thing.
+	MusicChanger,
 	Deh_Actor_145, Deh_Actor_146, Deh_Actor_147, Deh_Actor_148, Deh_Actor_149, Deh_Actor_150,
-	// [LZ] DEHEXTRA things 151-250
 	Deh_Actor_151, Deh_Actor_152, Deh_Actor_153, Deh_Actor_154, Deh_Actor_155,
 	Deh_Actor_156, Deh_Actor_157, Deh_Actor_158, Deh_Actor_159, Deh_Actor_160,
 	Deh_Actor_161, Deh_Actor_162, Deh_Actor_163, Deh_Actor_164, Deh_Actor_165,
@@ -815,7 +811,7 @@ InfoNames
 	Deh_Actor_481, Deh_Actor_482, Deh_Actor_483, Deh_Actor_484, Deh_Actor_485,
 	Deh_Actor_486, Deh_Actor_487, Deh_Actor_488, Deh_Actor_489, Deh_Actor_490,
 	Deh_Actor_491, Deh_Actor_492, Deh_Actor_493, Deh_Actor_494, Deh_Actor_495,
-	Deh_Actor_496, Deh_Actor_497, Deh_Actor_498, Deh_Actor_499, Deh_Actor_500
+	Deh_Actor_496, Deh_Actor_497, Deh_Actor_498, Deh_Actor_499
 };
 
 ThingBits

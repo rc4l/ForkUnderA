@@ -464,6 +464,10 @@ void GLDrawList::SortWallIntoWall(SortNode * head,SortNode * sort)
 // 
 //
 //==========================================================================
+EXTERN_CVAR(Int, r_billboard_mode)
+EXTERN_CVAR(Bool, r_billboard_particles)
+EXTERN_CVAR(Bool, r_billboard_faces_camera)
+
 void GLDrawList::SortSpriteIntoWall(SortNode * head,SortNode * sort)
 {
 	GLWall * wh=&walls[drawitems[head->itemindex].index];
@@ -494,6 +498,17 @@ void GLDrawList::SortSpriteIntoWall(SortNode * head,SortNode * sort)
 	}
 	else
 	{
+		// [Doruk-Aksoy] uzdoom@ceaa0407, 102c467d: a sprite Draw turns is put wholly on its origin's side, since splitting it needs more than its edges.
+		const bool drawWithXYBillboard = ((ss->particle && r_billboard_particles) || (!(ss->actor && ss->actor->renderflags & RF_FORCEYBILLBOARD)
+			&& (r_billboard_mode == 1 || (ss->actor && ss->actor->renderflags & RF_FORCEXYBILLBOARD))));
+		const bool drawBillboardFacingCamera = ss->particle ? (bool)r_billboard_faces_camera : ss->actor != NULL && GLSprite_FacesCamera(ss->actor);
+		const bool rotated = ss->actor != NULL && (ss->actor->renderflags & (RF_ROLLSPRITE | RF_WALLSPRITE | RF_FLOORSPRITE));
+		if (drawWithXYBillboard || drawBillboardFacingCamera || rotated)
+		{
+			if (wh->PointOnSide(ss->x, ss->y) < 0) head->AddToLeft(sort);
+			else head->AddToRight(sort);
+			return;
+		}
 		double r=ss->CalcIntersectionVertex(wh);
 
 		float ix=(float)(ss->x1 + r * (ss->x2-ss->x1));

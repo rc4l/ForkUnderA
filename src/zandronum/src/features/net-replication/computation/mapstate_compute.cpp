@@ -20,6 +20,8 @@ unsigned ComputeSectorChanges(const SectorLook &was, const SectorLook &now)
 	if (was.angleFloor != now.angleFloor || was.angleCeiling != now.angleCeiling) bits |= kSectorRotation;
 	if (was.special != now.special) bits |= kSectorSpecial;
 	if (was.terrainFloor != now.terrainFloor || was.terrainCeiling != now.terrainCeiling) bits |= kSectorTerrain;
+	if (was.damageAmount != now.damageAmount || was.damageType != now.damageType || was.damageInterval != now.damageInterval
+		|| was.damageLeak != now.damageLeak || was.damageFlags != now.damageFlags) bits |= kSectorDamage;
 	return bits;
 }
 
@@ -40,6 +42,11 @@ SectorLook ComputeTakeFamilies(const SectorLook &sent, const SectorLook &now, un
 	if (families & kSectorRotation) { out.angleFloor = now.angleFloor; out.angleCeiling = now.angleCeiling; }
 	if (families & kSectorSpecial) out.special = now.special;
 	if (families & kSectorTerrain) { out.terrainFloor = now.terrainFloor; out.terrainCeiling = now.terrainCeiling; }
+	if (families & kSectorDamage)
+	{
+		out.damageAmount = now.damageAmount; out.damageType = now.damageType; out.damageInterval = now.damageInterval;
+		out.damageLeak = now.damageLeak; out.damageFlags = now.damageFlags;
+	}
 	return out;
 }
 
@@ -50,6 +57,7 @@ LineLook ComputeTakeFamilies(const LineLook &sent, const LineLook &now, unsigned
 	if (families & kLineFlags) out.clientFlags = now.clientFlags;
 	for (int i = 0; i < 6; i++)
 		if (families & (kLineTexture << i)) out.textures[i] = now.textures[i];
+	if (families & kLineAutomapStyle) out.automapStyle = now.automapStyle;
 	return out;
 }
 
@@ -60,6 +68,7 @@ unsigned ComputeLineChanges(const LineLook &was, const LineLook &now)
 	if (was.clientFlags != now.clientFlags) bits |= kLineFlags;
 	for (int i = 0; i < 6; i++)
 		if (was.textures[i] != now.textures[i]) bits |= kLineTexture << i;
+	if (was.automapStyle != now.automapStyle) bits |= kLineAutomapStyle;
 	return bits;
 }
 

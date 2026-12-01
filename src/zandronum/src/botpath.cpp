@@ -686,7 +686,7 @@ ULONG BOTPATH_TryWalk( AActor *pActor, fixed_t StartX, fixed_t StartY, fixed_t S
 					break;
 				}
 
-				if ( pBackSector->damage > 0 )
+				if ( pBackSector->damage.amount > 0 )
 					ulFlags |= BOTPATH_DAMAGINGSECTOR;
 
 				switch ( pLine->special )

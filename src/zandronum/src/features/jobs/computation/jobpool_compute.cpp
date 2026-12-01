@@ -39,9 +39,9 @@ void SetJobObserver(const JobObserver *observer)
 	g_observer.store(observer, std::memory_order_release);
 }
 
-JobPool::JobPool(int workers, int spinMicros)
+JobPool::JobPool(int workers, int spinMicros, ThreadStartFn threadStart)
 	: m_spinMicros(spinMicros), m_fn(NULL), m_user(NULL), m_count(0), m_next(0), m_done(0), m_open(false),
-	  m_generation(0), m_active(0), m_sleeping(0), m_stop(false), m_observer(nullptr)
+	  m_generation(0), m_active(0), m_sleeping(0), m_stop(false), m_observer(nullptr), m_threadStart(threadStart)
 {
 	Resize(workers);
 }
@@ -98,6 +98,7 @@ void JobPool::Sleep(unsigned seen)
 
 void JobPool::WorkerMain(int lane)
 {
+	if (m_threadStart != NULL) m_threadStart(lane);
 	unsigned seen = m_generation.load();
 	bool announced = false;
 	for (;;)

@@ -21,14 +21,18 @@ SpriteRect ComputeSpriteRect(const SpriteRect &frame, float ul, float ur, bool m
 // [Doruk-Aksoy] UZDoom's square pixels: whether a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, is drawn with the map's pixel stretch undone, and the scale its rectangle takes for it.
 bool ComputeSpriteSquarePixels(bool roll, bool squarePixels, bool stretchPixels, float pixelStretch, float &scaleX, float &scaleY);
 
+// [Doruk-Aksoy] UZDoom's face-camera choice (uzdoom@2b56800d): the setting, which unless forcePreference an actor's +BILLBOARDNOFACECAMERA turns off, else its +BILLBOARDFACECAMERA on.
+bool ComputeSpriteFacesCamera(bool facesCamera, bool forcePreference, bool flagFace, bool flagNoFace);
+
 // [rc4l] Edges for a sprite facing along (dirX, dirY): the view vector for a face sprite, the actor's angle for a wall sprite.
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY);
 
 // [rc4l] The four corners GLSprite::Draw hands GL as (x, height, y), top left to bottom right, an XY billboard tilted by the camera's pitch and a rolled sprite turned about the sight line, both about the quad's centre.
 // [Doruk-Aksoy] With rollOrigin (map x, map y, height: the actor's origin) a roll turns, and an XY billboard's tilt with it, about that point instead, as UZDoom does unless +ROLLCENTER.
 // [Doruk-Aksoy] Both turn with the map's pixel stretch undone, as UZDoom's do, the tilt inside the origin's offset and a roll alone outside it.
+// [Doruk-Aksoy] With faceFrom (the camera's map x, y) the quad also turns about its middle to face that point, as UZDoom's gl_billboard_faces_camera, in the XY billboard's order.
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, const float *rollOrigin, float pixelStretch, float out[4][3]);
+	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3]);
 
 }} // namespace zx::sprites
 

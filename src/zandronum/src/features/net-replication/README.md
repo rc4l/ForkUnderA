@@ -6,8 +6,8 @@ when it changes, and the `SERVERCOMMANDS_*` calls game code still makes for ever
 ## The change set
 
 The families are the ones clients never compute for themselves: a sector's flats, colour, fade, gravity,
-friction, reflection, scale, rotation, special and each plane's own terrain (ACS `SetSectorTerrain`); a line's alpha, the flags clients move and draw by
-(`features/net-protocol/lineflags.h`) and its six textures; a side's flags. Movers, lights, scrollers and
+friction, reflection, scale, rotation, special, each plane's own terrain (ACS `SetSectorTerrain`) and its own damage (features/sector-damage); a line's alpha, the flags clients move and draw by
+(`features/net-protocol/lineflags.h`), its six textures and its automap style (`Line_SetAutomapStyle`, features/line-specials); a side's flags. Movers, lights, scrollers and
 polyobjects run on clients too and keep their own sends.
 
 - Game code marks the row it changed (`TouchSector`, `TouchLine`, `TouchSide`) where it used to send a
@@ -21,7 +21,8 @@ polyobjects run on clients too and keep their own sends.
   `Sector_SetRotation`, ACS `SetLineTexture`), it keeps that compact form and notes the family as sent
   (`NoteSentSector`, `NoteSentLine`, `ComputeTakeFamilies`), leaving the row's other families to the change set.
 - A joiner gets every family that differs from the level's start (`SendToJoiner`), taken where the old
-  `Saved*` baselines are, before any open script runs. That replaced the join path's own comparisons, which
+  `Saved*` baselines are, before any open script runs, and again once the polyobjects marked their sides (`WALLF_POLYOBJ`, after
+  `PO_Init`), which every client's own load does too and the change set had counted as a miss. That replaced the join path's own comparisons, which
   sent a sector's gravity, reflection and plane angle to every client on each join, and never sent a sector's
   special or a line's monster, projectile or hitscan blocking at all.
 

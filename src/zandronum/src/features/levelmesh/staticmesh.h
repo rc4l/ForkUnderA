@@ -87,6 +87,7 @@ struct MeshPiece
 	// [Doruk-Aksoy] A face sprite the vertex shader turns to the view and interpolates: its centre and the view's perpendicular at the tic (scene x, map y), and the tic's move (x, height, map y).
 	bool          gpuMove = false;
 	bool          gpuXY = false;   // [Doruk-Aksoy] and XY-billboarded by the shader, its corners left unrotated
+	bool          gpuFace = false;   // [Doruk-Aksoy] and turned by the shader to face the camera, its corners left facing the view
 	float         gpuCx = 0.f, gpuCy = 0.f, gpuPx = 0.f, gpuPy = 0.f, gpuDx = 0.f, gpuDh = 0.f, gpuDy = 0.f;
 	int           sortWho = -1;   // [Doruk-Aksoy] the actor whose record order breaks a tie between blended draws at one distance, -1 for none
 	int           gpuWho = -1, gpuPatch = -1;   // [Doruk-Aksoy] the actor's record in the copy, and the rotation's patch index twice plus its mirror, checked again each frame

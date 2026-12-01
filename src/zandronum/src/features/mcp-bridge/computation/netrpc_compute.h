@@ -82,6 +82,10 @@ struct SectorStateRow
 	double reflectFloor = 0, reflectCeiling = 0;
 	double xScaleFloor = 0, yScaleFloor = 0, xScaleCeiling = 0, yScaleCeiling = 0;
 	double angleFloor = 0, angleCeiling = 0;   // [rc4l] degrees
+	// [Doruk-Aksoy] features/sector-damage: the sector's own damage, amount, interval, leak and flags, and its type's name.
+	int damageAmount = 0, damageInterval = 0, damageLeak = 0;
+	unsigned damageFlags = 0;
+	std::string damageType;
 	// [rc4l] Each light list entry's plane height at the sector's centre, which the list copies and only a recalculation renews.
 	std::vector<double> lightTops;
 };
@@ -105,6 +109,8 @@ struct LineStateRow
 	int index = 0;
 	double alpha = 0;
 	unsigned flags = 0;
+	int automapStyle = 0;	// [Doruk-Aksoy] Line_SetAutomapStyle's
+	bool mapped = false;	// [Doruk-Aksoy] this instance's own ML_MAPPED, which no other machine shares
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);

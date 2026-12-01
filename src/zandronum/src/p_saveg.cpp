@@ -60,6 +60,7 @@
 #include "p_terrain.h"
 #include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsServer
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] NoteMapLoaded
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the old buckets
 
 // [rc4l] fixed_t has no dedicated FArchive overload, so `arc << <fixed_t>` binds to the QWORD
 // operator and writes 8 bytes now that fixed_t is 64-bit -- level snapshots serialize every
@@ -384,6 +385,24 @@ static void SerializeTerrain (FArchive &arc, int &terrain)
 //
 // P_ArchiveWorld
 //
+// [Doruk-Aksoy] features/sector-damage: UZDoom's fields from 4550 on; before, a damage and a means of death, read in Sector_SetDamage's old buckets.
+static void SerializeSectorDamage (FArchive &arc, sectordamage_t &d)
+{
+	if (SaveVersion >= 4550)
+	{
+		arc << d.amount << d.type << d.interval << d.leak << d.flags;
+		return;
+	}
+	short damage, mod;
+	arc << damage << mod;
+	const zx::sectordamage::Buckets buckets = zx::sectordamage::ComputeLegacyBuckets (damage);
+	d.amount = damage;
+	d.type = MODtoDamageType (mod);
+	d.interval = (short)buckets.interval;
+	d.leak = (short)buckets.leak;
+	d.flags = 0;
+}
+
 void P_SerializeWorld (FArchive &arc)
 {
 	int i, j;
@@ -430,10 +449,9 @@ void P_SerializeWorld (FArchive &arc)
 			<< sec->planes[sector_t::ceiling]
 			<< sec->heightsec
 			<< sec->bottommap << sec->midmap << sec->topmap
-			<< sec->gravity
-			<< sec->damage
-			<< sec->mod
-			<< sec->SoundTarget
+			<< sec->gravity;
+		SerializeSectorDamage (arc, sec->damage);
+		arc << sec->SoundTarget
 			<< sec->SecActTarget
 			<< sec->sky
 			<< sec->MoreFlags
@@ -512,10 +530,9 @@ void P_SerializeWorld (FArchive &arc)
 			<< sec->SavedBaseCeilingYOffset
 			<< sec->SavedFriction
 			<< sec->SavedMoveFactor
-			<< sec->SavedSpecial
-			<< sec->SavedDamage
-			<< sec->SavedMOD
-			<< sec->SavedCeilingReflect
+			<< sec->SavedSpecial;
+		SerializeSectorDamage (arc, sec->SavedDamage);
+		arc << sec->SavedCeilingReflect
 			<< sec->SavedFloorReflect;
 		// [Doruk-Aksoy] features/acs-parity: each plane's own terrain and the map's, by name from 4546 on, as UZDoom saves them.
 		for (int pos = sector_t::floor; pos <= sector_t::ceiling; pos++)
@@ -559,6 +576,12 @@ void P_SerializeWorld (FArchive &arc)
 			<< li->SavedArgs[0] << li->SavedArgs[1] << li->SavedArgs[2] << li->SavedArgs[3] << li->SavedArgs[4]
 			<< li->SavedFlags
 			<< li->SavedAlpha;
+
+		// [Doruk-Aksoy] features/line-specials: a line's automap style, none before.
+		if (SaveVersion >= 4549)
+			arc << li->automapstyle;
+		else
+			li->automapstyle = 0;
 
 		for (j = 0; j < 2; j++)
 		{

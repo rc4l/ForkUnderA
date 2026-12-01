@@ -256,14 +256,14 @@ static TicRegion g_tic;
 // [Doruk-Aksoy] Tic stream runs a camera texture's pass drew since fua_dg_ticstats last printed, which must stay 0.
 static unsigned g_cameraTicDraws = 0;
 
-// [Doruk-Aksoy] The view the scene shader turns tic sprites to, as dgviews hands it the same frame.
-struct TicView { float frac, perpX, perpY, pitch, stretch; };
+// [Doruk-Aksoy] The view the scene shader turns tic sprites to, as dgviews hands it the same frame, uCameraPos's x and y among it.
+typedef zx::hwrender::SpriteFrameView TicView;
 static TicView TicViewNow()
 {
 	float dirX = 0.f, dirY = 0.f, yaw = 0.f, pitch = 0.f;
 	zx::viewsetup::SpriteView().ViewVector(dirX, dirY);
 	zx::viewsetup::SpriteView().ViewAngles(yaw, pitch);
-	return TicView{ FIXED2FLOAT(r_ActorFrac), -dirY, dirX, pitch, glset.pixelstretch };
+	return zx::hwrender::ComputeSpriteFrameView(FIXED2FLOAT(r_ActorFrac), -dirY, dirX, pitch, glset.pixelstretch, FIXED2FLOAT(viewx), FIXED2FLOAT(viewy));
 }
 
 // [Doruk-Aksoy] A tic piece's stored corners and motion, as its packed sprite holds them.
@@ -274,7 +274,7 @@ static void TicPieceCorners(const zx::levelmesh::MeshVertex *src, const zx::leve
 		const SceneVertex dv = ToSceneVertex(src[p.range.offset + c], 0);
 		corners[c] = { dv.x, dv.y, dv.z, dv.u, dv.v };
 	}
-	m = { p.gpuCx, p.gpuCy, p.gpuPx, p.gpuPy, p.gpuDx, p.gpuDh, p.gpuDy, p.gpuXY };
+	m = { p.gpuCx, p.gpuCy, p.gpuPx, p.gpuPy, p.gpuDx, p.gpuDh, p.gpuDy, p.gpuXY, p.gpuFace };
 }
 
 // [Doruk-Aksoy] Whether a reservation now gives any packed tic piece other slots than it was packed with.
@@ -372,7 +372,7 @@ static void MovedCopy(const zx::levelmesh::MeshVertex *src, const zx::levelmesh:
 	zx::hwrender::SpriteCorner in[4], out[4];
 	zx::hwrender::SpriteMotion m;
 	TicPieceCorners(src, p, in, m);
-	zx::hwrender::ComputeSpriteMotionCorners(in, m, view.frac, view.perpX, view.perpY, view.pitch, view.stretch, out);
+	zx::hwrender::ComputeSpriteMotionCorners(in, m, view, out);
 	zx::levelmesh::MeshPiece copy = p;
 	copy.gpuMove = false;
 	const float back = 1.f - view.frac;
@@ -400,8 +400,6 @@ static void ApplyTicFrame(const std::vector<char> &forced)
 	TArray<DynRun> &runs = g_scene.dynRuns;
 	const unsigned ticRuns = g_tic.runs.Size() <= runs.Size() ? g_tic.runs.Size() : 0;
 	for (unsigned i = ticRuns; i < runs.Size(); i++) runs[i].hidden = (pick == 1 && !runs[i].eligible) || (pick == 2 && runs[i].eligible);
-	// [Doruk-Aksoy] One turn for every XY billboard of the frame, worked out once.
-	const float ang = -view.pitch * 3.14159265358979323846f / 180.f, cs = cosf(ang), sn = sinf(ang);
 	// [Doruk-Aksoy] Each tic run on its own lane's chunk, since they write only themselves.
 	auto apply = [&](int lo, int hi, int) { for (int i = lo; i < hi; i++)
 	{
@@ -412,7 +410,7 @@ static void ApplyTicFrame(const std::vector<char> &forced)
 		if (r.hidden) continue;
 		zx::hwrender::SpriteCorner out[4];
 		const zx::hwrender::SpriteMotion &m = g_tic.motion[i];
-		zx::hwrender::ComputeSpriteMotionCornersCS(g_tic.corners[i].data(), m, view.frac, view.perpX, view.perpY, cs, sn, view.stretch, out);
+		zx::hwrender::ComputeSpriteMotionCorners(g_tic.corners[i].data(), m, view, out);
 		r.lo = r.minX = r.minZ = 1e30f;
 		r.hi = r.maxX = r.maxZ = -1e30f;
 		for (int c = 0; c < 4; c++)

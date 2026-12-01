@@ -242,6 +242,10 @@ bool	P_ActivateLine (line_t *ld, AActor *mo, int side, int activationType);
 bool	P_TestActivateLine (line_t *ld, AActor *mo, int side, int activationType);
 
 void 	P_PlayerInSpecialSector (player_t *player, sector_t * sector=NULL);
+// [Doruk-Aksoy] features/sector-damage: any actor in a damaging sector, a sector's own damage as Sector_SetDamage sets it, and whether two are the same.
+void P_ActorInSpecialSector (AActor *victim, sector_t *sector = NULL);
+void P_SetSectorDamage (sector_t *sec, int amount, FName type, int interval, int leak);
+bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b);
 void	P_PlayerOnSpecialFlat (player_t *player, int floorType);
 void	P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass, int flags);
 void	P_SetSectorFriction (int tag, int amount, bool alterFlag);
@@ -515,7 +519,7 @@ void	EV_StartLightFading (int tag, int value, int tics);
 
 #define BUTTONTIME TICRATE		// 1 second, in ticks. 
 
-bool	P_ChangeSwitchTexture (side_t *side, int useAgain, BYTE special, bool *quest=NULL);
+bool	P_ChangeSwitchTexture (side_t *side, int useAgain, int special, bool *quest=NULL);	// [Doruk-Aksoy] int special, past 255
 bool	P_CheckSwitchRange(AActor *user, line_t *line, int sideno);
 
 //
@@ -746,13 +750,14 @@ public:
 		doorClose,
 		doorOpen,
 		doorRaise,
-		doorRaiseIn5Mins,
+		doorRaiseIn5Mins,	// [Doruk-Aksoy] UZDoom's doorWaitRaise: waits topcountdown tics and then raises
 		doorCloseWaitOpen,
+		doorWaitClose,		// [Doruk-Aksoy] features/line-specials: UZDoom's open door waiting topcountdown tics and then closing as doorRaise
 	};
 
 	DDoor (sector_t *sector);
 	// [BC] Added option to create doors soundlessly.
-	DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTag, bool bNoSound = false);
+	DDoor (sector_t *sec, EVlDoor type, fixed_t speed, int delay, int lightTag, bool bNoSound = false, int topcountdown = 0);
 
 	void Serialize (FArchive &arc);
 	void Tick ();
@@ -809,7 +814,7 @@ protected:
 
 	friend bool	EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 						   int tag, int speed, int delay, int lock,
-						   int lightTag, bool boomgen);
+						   int lightTag, bool boomgen, int topcountdown);
 	friend void P_SpawnDoorCloseIn30 (sector_t *sec);
 	friend void P_SpawnDoorRaiseIn5Mins (sector_t *sec);
 private:
@@ -831,9 +836,10 @@ private:
 	friend bool zx::netsnapshot::MoverDoorOwnsPlane (sector_t *sec);
 };
 
+// [Doruk-Aksoy] topcountdown: the tics doorRaiseIn5Mins and doorWaitClose wait first (features/line-specials).
 bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 				int tag, int speed, int delay, int lock,
-				int lightTag, bool boomgen = false);
+				int lightTag, bool boomgen = false, int topcountdown = 0);
 void P_SpawnDoorCloseIn30 (sector_t *sec);
 void P_SpawnDoorRaiseIn5Mins (sector_t *sec);
 // [Kaori-Chani] features/net-snapshot: client_PlayPlatSound's switch by sector, for a client
@@ -852,6 +858,13 @@ class DAnimatedDoor : public DMovingCeiling
 {
 	DECLARE_CLASS (DAnimatedDoor, DMovingCeiling)
 public:
+	// [Doruk-Aksoy] features/line-specials: UZDoom's, Door_Animated opening a door and Door_AnimatedClose only closing a waiting one.
+	enum EADType
+	{
+		adOpenClose,
+		adClose
+	};
+
 	DAnimatedDoor (sector_t *sector);
 	DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay, FDoorAnimation *anim);
 
@@ -877,12 +890,12 @@ protected:
 	int m_Delay;
 	bool m_SetBlocking1, m_SetBlocking2;
 
-	friend bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay);
+	friend bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay, EADType type);
 private:
 	DAnimatedDoor ();
 };
 
-bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay);
+bool EV_SlidingDoor (line_t *line, AActor *thing, int tag, int speed, int delay, DAnimatedDoor::EADType type = DAnimatedDoor::adOpenClose);
 
 //
 // P_CEILNG
@@ -930,9 +943,10 @@ public:
 	void Serialize (FArchive &arc);
 	void Tick ();
 
+	// [Doruk-Aksoy] crushmode is features/line-specials' CrushMode, where false and true still pick Doom's and Hexen's.
 	static DCeiling *Create(sector_t *sec, DCeiling::ECeiling type, line_t *line, int tag,
 						fixed_t speed, fixed_t speed2, fixed_t height,
-						int crush, int silent, int change, bool hexencrush);
+						int crush, int silent, int change, int crushmode);
 
 	// [BC] Create this object for this new client entering the game.
 	void UpdateToClient( ULONG ulClient );
@@ -974,6 +988,7 @@ protected:
 	fixed_t		m_Speed2;		// [RH] upspeed of crushers
 	int 		m_Crush;
 	bool		m_Hexencrush;
+	bool		m_CrushSlowdown = false;	// [Doruk-Aksoy] slows to an eighth of a unit once it crushes; the server's alone
 	int			m_Silent;
 	int 		m_Direction;	// 1 = up, 0 = waiting, -1 = down
 
@@ -1011,7 +1026,7 @@ private:
 
 bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 	int tag, fixed_t speed, fixed_t speed2, fixed_t height,
-	int crush, int silent, int change, bool hexencrush);
+	int crush, int silent, int change, int crushmode);
 bool EV_CeilingCrushStop (int tag);
 void P_ActivateInStasisCeiling (int tag);
 
@@ -1176,6 +1191,10 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 	fixed_t speed, fixed_t height, int crush, int change, bool hexencrush, bool hereticlower=false);
 bool EV_FloorCrushStop (int tag);
+// [Doruk-Aksoy] features/line-specials: stop any mover on a sector's floor or ceiling, and UZDoom's Floor_Stop and Ceiling_Stop.
+void P_StopSectorMover (sector_t *sec, bool ceiling);
+bool EV_StopFloor (int tag, line_t *line);
+bool EV_StopCeiling (int tag, line_t *line);
 bool EV_DoDonut (int tag, line_t *line, fixed_t pillarspeed, fixed_t slimespeed);
 
 class DElevator : public DMover

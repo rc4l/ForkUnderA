@@ -9,6 +9,8 @@
 #include "g_level.h"   // [rc4l] level.flags, the double and swapped skies
 #include "r_sky.h"     // [rc4l] sky1texture and sky2texture
 #include "features/telemetry/telemetry.h"
+#include "features/rendersettings/rendersettings.h"   // [rc4l] glset.pixelstretch, which a skybox undoes
+#include "features/hwrender/computation/skybox_compute.h"   // [rc4l] the skybox's cube
 
 namespace zx { namespace hwrender {
 
@@ -69,8 +71,6 @@ static SkyDome g_domes[kSkyDomes];
 // [rc4l] The level's own sky this frame (a sector with no sky of its own), which the background draws, and its two layers' domes.
 static zx::hwrender::SkyLook g_defaultLook = { -1, 0.f, 0.f, false, -1, 0.f };
 static SkyDome *g_defaultDome = NULL, *g_secondDome = NULL;
-// [rc4l] The skybox's material the faces were built for, so an animation frame rebinds them only when it changes.
-static const void *g_boxMaterial = NULL;
 
 // [rc4l] A skybox is six textures on a cube, not one on a dome.
 //
@@ -86,10 +86,17 @@ struct SkyBoxFace
 	int first, count;
 	Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> srb;
 };
-static TArray<SkyBoxFace> g_skyBoxFaces;
-static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_skyBoxVB;
+// [rc4l] One skybox's cube, built for its material and the map's pixel stretch, any sky showing it (the level's, a transfer line's) drawing from it.
+struct SkyBox
+{
+	const void *material = nullptr;
+	float stretch = 0.f;
+	Diligent::RefCntAutoPtr<Diligent::IBuffer> vb;
+	TArray<SkyBoxFace> faces;
+};
+static const int kSkyBoxes = 4;
+static SkyBox g_boxes[kSkyBoxes];
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skyBoxPSO;
-static bool g_skyIsBox = false;
 
 static int g_skyDraws = 0;
 
@@ -436,7 +443,10 @@ zx::hwrender::SkyLook LookOfSky(int sectorSky)
 	in.sky2 = zx::gamecopy::Level().sky2.GetIndex();
 	in.sky1Pos = zx::viewsetup::CurrentView().sky1Pos;
 	in.sky2Pos = zx::viewsetup::CurrentView().sky2Pos;
-	return zx::hwrender::ComputeSkyLook(in);
+	const zx::hwrender::SkyLook look = zx::hwrender::ComputeSkyLook(in);
+	FTexture *raw = look.texture >= 0 ? TexMan.ByIndexTranslated(look.texture) : NULL;
+	zx::materials::SkyBoxFaces faces;
+	return raw != NULL && zx::materials::SkyBoxFacesOf(raw, faces) ? zx::hwrender::ComputeSkyBoxLook(look) : look;
 }
 
 // [rc4l] Fills d for texture index `texture` as it shows now (an animated sky's frame), rebuilding the dome only when its size or sky offset changed and the binding when its frame did; false when it has no material.
@@ -498,153 +508,122 @@ static void DrawDome(Diligent::IDeviceContext *ctx, const SkyDome &d, float xOff
 
 static void DrawSkyFade(Diligent::IDeviceContext *ctx);
 
-void DrawLook(Diligent::IDeviceContext *ctx, const zx::hwrender::SkyLook &look, const SkyDome *main, const SkyDome *second)
-{
-	if (main != NULL) DrawDome(ctx, *main, look.xOffset, look.mirrored, look.yOffset, false);
-	if (second != NULL) DrawDome(ctx, *second, look.secondXOffset, false, look.yOffset, true);
-	DrawSkyFade(ctx);
-}
-
 // The box gets its own pipeline for the sampler, and a binding PER FACE rather than one shared.
-// [rc4l] The cube, transcribed from GL's RenderBox.
-//
-// Coordinates are GL's own: +/-128 with Y up, which is the space the sky vertex shader already works
-// in -- it adds uCameraPos and rotates (x, z) about Y by the same (-180 + scroll) angle GL puts on
-// its model matrix. So the box needs no new transform and no shader change; useTex 1 makes the pixel
-// shader take the texture, which is what a face is.
-//
-// GL draws each face as a four-vertex strip and this pipeline is a triangle list, so each becomes
-// (0,1,2) and (2,1,3). Winding does not matter: the sky pipeline culls nothing.
-static void PushSkyQuad(TArray<SkyVertexData> &v,
-	const float px[4], const float py[4], const float pz[4], const float uu[4], const float vv[4])
+// [rc4l] The cube is ComputeSkyBoxGeometry's, in the space the sky vertex shader already works in, which turns (x, z) about Y by RenderBox's (-180 + scroll); useTex 1 makes the pixel shader take the face.
+static void BuildSkyBox(SkyBox &out, const zx::materials::SkyBoxFaces &sb, float stretch)
 {
-	static const int order[6] = { 0, 1, 2, 2, 1, 3 };
-	for (int i = 0; i < 6; i++)
+	out.faces.Clear();
+	out.vb.Release();
+	zx::hwrender::SkyBoxCorner corners[zx::hwrender::kSkyBoxMaxCorners];
+	zx::hwrender::SkyBoxRun runs[zx::hwrender::kSkyBoxMaxRuns];
+	int cornerCount = 0;
+	// [rc4l] Six faces give each wall its own texture, three wrap faces[0] around all four, told apart as RenderBox tells them.
+	const int runCount = zx::hwrender::ComputeSkyBoxGeometry(sb.faces[5] != NULL, sb.flipTop, stretch, corners, &cornerCount, runs);
+	SkyVertexData verts[zx::hwrender::kSkyBoxMaxCorners];
+	for (int i = 0; i < cornerCount; i++)
 	{
-		const int k = order[i];
-		SkyVertexData d;
-		d.x = px[k]; d.y = py[k]; d.z = pz[k];
-		d.u = uu[k]; d.v = vv[k];
+		SkyVertexData &d = verts[i];
+		d.x = corners[i].x; d.y = corners[i].y; d.z = corners[i].z;
+		d.u = corners[i].u; d.v = corners[i].v;
 		d.r = d.g = d.b = 1.f;
 		d.useTex = 1.f;    // textured and opaque -- see kSkyPS
 		d.alpha  = 1.f;
-		v.Push(d);
 	}
-}
-
-static void BuildSkyBox(const zx::materials::SkyBoxFaces &box)
-{
-	g_skyBoxFaces.Clear();
-	g_skyBoxVB.Release();
-	const zx::materials::SkyBoxFaces *sb = &box;
-
-	TArray<SkyVertexData> verts;
-	struct Pending { int first, count; FTexture *tex; };
-	TArray<Pending> pending;
-
-	// [rc4l] Two forms, told apart exactly as RenderBox tells them apart.
-	//
-	// With six faces each wall is its own texture. With three, faces[0] is ONE texture wrapped right
-	// around the four walls -- its U runs 0, .25, .5, .75, 1 -- and the top and bottom move down to
-	// faces[1] and faces[2]. Getting this wrong shows up as three of the four walls being the same
-	// picture, which looks plausible enough to miss.
-	const bool sixFace = (sb->faces[5] != NULL);
-	const int  topIdx  = sixFace ? 4 : 1;
-	const int  botIdx  = sixFace ? 5 : 2;
-
-	const float T = 128.f;
-	if (sixFace)
-	{
-		//                      north              east               south              west
-		const float qx[4][4] = {{ T,-T, T,-T}, {-T,-T,-T,-T}, {-T, T,-T, T}, { T, T, T, T}};
-		const float qy[4][4] = {{ T, T,-T,-T}, { T, T,-T,-T}, { T, T,-T,-T}, { T, T,-T,-T}};
-		const float qz[4][4] = {{-T,-T,-T,-T}, {-T, T,-T, T}, { T, T, T, T}, { T,-T, T,-T}};
-		const float qu[4]    = { 0.f, 1.f, 0.f, 1.f };
-		const float qv[4]    = { 0.f, 0.f, 1.f, 1.f };
-		for (int f = 0; f < 4; f++)
-		{
-			const int first = (int)verts.Size();
-			PushSkyQuad(verts, qx[f], qy[f], qz[f], qu, qv);
-			Pending pd; pd.first = first; pd.count = (int)verts.Size() - first; pd.tex = sb->faces[f];
-			pending.Push(pd);
-		}
-	}
-	else
-	{
-		// One texture around all four walls: four quads sharing a material, so ONE draw.
-		const float wx[4][4] = {{ T,-T, T,-T}, {-T,-T,-T,-T}, {-T, T,-T, T}, { T, T, T, T}};
-		const float wy[4]    = { T, T,-T,-T };
-		const float wz[4][4] = {{-T,-T,-T,-T}, {-T, T,-T, T}, { T, T, T, T}, { T,-T, T,-T}};
-		const int first = (int)verts.Size();
-		for (int f = 0; f < 4; f++)
-		{
-			const float u0 = f * 0.25f, u1 = u0 + 0.25f;
-			const float uu[4] = { u0, u1, u0, u1 };
-			const float vv[4] = { 0.f, 0.f, 1.f, 1.f };
-			PushSkyQuad(verts, wx[f], wy, wz[f], uu, vv);
-		}
-		Pending pd; pd.first = first; pd.count = (int)verts.Size() - first; pd.tex = sb->faces[0];
-		pending.Push(pd);
-	}
-
-	// Top. fliptop swaps its V, which is how a skybox author turns the ceiling the right way up.
-	{
-		const float tx[4] = { T, -T,  T, -T };
-		const float ty[4] = { T,  T,  T,  T };
-		const float tz[4] = { -T, -T, T,  T };
-		const float ftop  = sb->flipTop ? 1.f : 0.f;
-		const float tu[4] = { 0.f, 1.f, 0.f, 1.f };
-		const float tv[4] = { ftop, ftop, 1.f - ftop, 1.f - ftop };
-		const int first = (int)verts.Size();
-		PushSkyQuad(verts, tx, ty, tz, tu, tv);
-		Pending pd; pd.first = first; pd.count = (int)verts.Size() - first; pd.tex = sb->faces[topIdx];
-		pending.Push(pd);
-	}
-	// Bottom.
-	{
-		const float bx[4] = { T, -T,  T, -T };
-		const float by[4] = { -T, -T, -T, -T };
-		const float bz[4] = { -T, -T,  T,  T };
-		const float bu[4] = { 0.f, 1.f, 0.f, 1.f };
-		const float bv[4] = { 0.f, 0.f, 1.f, 1.f };
-		const int first = (int)verts.Size();
-		PushSkyQuad(verts, bx, by, bz, bu, bv);
-		Pending pd; pd.first = first; pd.count = (int)verts.Size() - first; pd.tex = sb->faces[botIdx];
-		pending.Push(pd);
-	}
-
-	if (verts.Size() == 0) return;
 
 	Diligent::BufferDesc bd;
 	bd.Name = "fua skybox VB";
-	bd.Size = (Diligent::Uint64)verts.Size() * sizeof(SkyVertexData);
+	bd.Size = (Diligent::Uint64)cornerCount * sizeof(SkyVertexData);
 	bd.Usage = Diligent::USAGE_IMMUTABLE;
 	bd.BindFlags = Diligent::BIND_VERTEX_BUFFER;
 	Diligent::BufferData bdata;
-	bdata.pData = &verts[0];
+	bdata.pData = verts;
 	bdata.DataSize = bd.Size;
-	CreateDeviceBuffer(bd, &bdata, &g_skyBoxVB);
-	if (!g_skyBoxVB) return;
+	CreateDeviceBuffer(bd, &bdata, &out.vb);
+	if (!out.vb) return;
 
 	// A binding per face, from the same material path the world uses -- a face that cannot be
 	// resolved falls back to white rather than dropping the face and leaving a hole.
-	for (unsigned i = 0; i < pending.Size(); i++)
+	for (int i = 0; i < runCount; i++)
 	{
 		SkyBoxFace face;
-		face.first = pending[i].first;
-		face.count = pending[i].count;
+		face.first = runs[i].first;
+		face.count = runs[i].count;
 		g_skyBoxPSO->CreateShaderResourceBinding(&face.srb, true);
 		if (!face.srb) continue;
-		const void *fm = zx::materials::MaterialForTexture(pending[i].tex);
+		const void *fm = zx::materials::MaterialForTexture(sb.faces[runs[i].face]);
 		if (auto *v = face.srb->GetVariableByName(Diligent::SHADER_TYPE_PIXEL, "uTex"))
 			v->Set(GetMaterialSRV(fm, 0));
-		g_skyBoxFaces.Push(face);
+		out.faces.Push(face);
 	}
 }
 
 static bool EnsureSkyBoxPipeline()
 {
 	return CreateSkyPipeline(Diligent::TEXTURE_ADDRESS_CLAMP, "fua skybox PSO", g_skyBoxPSO);
+}
+
+// [rc4l] The cube for texture index `texture` when it is a GLDEFS skybox, built again only when its material (an animation frame) or the map's pixel stretch changed; NULL for a sky drawn as a dome.
+static SkyBox *BoxFor(int texture)
+{
+	// [rc4l] Translated, not as authored: GvH's skies are animated sequences, and the subscript pinned frame one forever while GL cycled.
+	FTexture *raw = texture >= 0 ? TexMan.ByIndexTranslated(texture) : NULL;
+	zx::materials::SkyBoxFaces faces;
+	if (raw == NULL || !zx::materials::SkyBoxFacesOf(raw, faces) || !EnsureSkyBoxPipeline()) return NULL;
+	const void *mat = zx::materials::MaterialForTexture(raw);
+	const float stretch = glset.pixelstretch;
+	SkyBox *slot = NULL;
+	for (int i = 0; i < kSkyBoxes && slot == NULL; i++) if (g_boxes[i].material == mat) slot = &g_boxes[i];
+	for (int i = 0; i < kSkyBoxes && slot == NULL; i++) if (g_boxes[i].material == nullptr) slot = &g_boxes[i];
+	if (slot == NULL) slot = &g_boxes[kSkyBoxes - 1];
+	if (slot->material == mat && slot->stretch == stretch && slot->faces.Size() > 0) return slot;
+	if (slot->material != mat)
+	{
+		// [rc4l] Said once per box rather than per animation frame, which is how a sky drawn as the wrong thing was found before.
+		zx::materials::MaterialInfo info;
+		auto face = [&faces](int i) { return faces.faces[i] != NULL ? faces.faces[i]->Name.GetChars() : "-"; };
+		Printf("vulkan sky: %s  [SKYBOX, %s: %s %s %s %s %s %s]\n", zx::materials::DescribeMaterial(mat, info) ? info.name : "?",
+			(faces.faces[5] != NULL) ? "six faces" : "wrapped", face(0), face(1), face(2), face(3), face(4), face(5));
+	}
+	BuildSkyBox(*slot, faces, stretch);
+	slot->material = slot->faces.Size() > 0 ? mat : nullptr;
+	slot->stretch = stretch;
+	return slot->material != nullptr ? slot : NULL;
+}
+
+// [rc4l] The cube turned by the sky's scroll, as RenderBox turns it.
+static void DrawBox(Diligent::IDeviceContext *ctx, const SkyBox &box, float xOffset)
+{
+	SetSkyDraw(ctx, xOffset, false, 0.f, NULL, false);
+	Diligent::IBuffer *bvbs[] = { box.vb };
+	const Diligent::Uint64 boffsets[] = { 0 };
+	ctx->SetVertexBuffers(0, 1, bvbs, boffsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
+		Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
+	ctx->SetPipelineState(g_skyBoxPSO);
+	// [rc4l] A draw per face, because each face is its own material, the same shape as a world batch.
+	for (unsigned i = 0; i < box.faces.Size(); i++)
+	{
+		const SkyBoxFace &f = box.faces[i];
+		if (!f.srb || f.count == 0) continue;
+		ctx->CommitShaderResources(f.srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+		Diligent::DrawAttribs d;
+		d.NumVertices = (Diligent::Uint32)f.count;
+		d.StartVertexLocation = (Diligent::Uint32)f.first;
+		d.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
+		ctx->Draw(d);
+	}
+}
+
+void DrawLook(Diligent::IDeviceContext *ctx, const zx::hwrender::SkyLook &look)
+{
+	// [rc4l] A skybox is drawn as its cube whichever sky shows it, with no second layer, as UZDoom's HWSkyPortal::DrawContents does; a transfer line's box was a dome of one face before.
+	if (SkyBox *box = BoxFor(look.texture)) DrawBox(ctx, *box, look.xOffset);
+	else
+	{
+		if (const SkyDome *main = DomeFor(look.texture)) DrawDome(ctx, *main, look.xOffset, look.mirrored, look.yOffset, false);
+		if (const SkyDome *second = DomeFor(look.secondTexture)) DrawDome(ctx, *second, look.secondXOffset, false, look.yOffset, true);
+	}
+	// [rc4l] UZDoom fades a box as it fades a dome (Eviternity II's fogged maps have box skies).
+	DrawSkyFade(ctx);
 }
 
 // Rebuild the dome and its binding when the level's sky texture changes.
@@ -654,47 +633,10 @@ void EnsureSky()
 	// [rc4l] The level's sky for a sector with none of its own: sky1, or sky2 for a double or swapped sky, under sky1 as a double sky's second layer.
 	g_defaultLook = LookOfSky(0);
 	g_defaultDome = g_secondDome = NULL;
-	// [rc4l] Translated, not as authored: GvH's skies are animated sequences, and the subscript pinned frame one forever while GL cycled.
-	FTexture *raw = g_defaultLook.texture >= 0 ? TexMan.ByIndexTranslated(g_defaultLook.texture) : NULL;
-	const void *mat = zx::materials::MaterialForTexture(raw);
-	zx::materials::MaterialInfo info;
-	if (raw == NULL || !zx::materials::DescribeMaterial(mat, info)) { g_skyIsBox = false; return; }
-	// [rc4l] Say what the sky actually IS, once per genuinely new texture rather than per animation
-	// frame. Comparing this line against the engine's own is what identified both the skybox that is
-	// unimplemented and the animation that was frozen.
-	// [rc4l] A skybox is a CUBE, and until now this drew it as a dome anyway.
-	//
-	// GLDEFS resolves the map's sky to an FSkyBox, which is six textures and no pixels of its own --
-	// so the dome sampled one face and wrapped it around a cylinder. The marker that used to print
-	// here said as much on every such sky.
-	zx::materials::SkyBoxFaces box;
-	const bool isBox = zx::materials::SkyBoxFacesOf(raw, box);
-	if (isBox)
-	{
-		const zx::materials::SkyBoxFaces *sb = &box;
-		if (g_skyIsBox && g_boxMaterial == mat && g_skyBoxFaces.Size() > 0) return;
-		const bool sameBox = g_skyIsBox && g_boxMaterial == mat;
-		if (!EnsureSkyBoxPipeline()) { g_skyIsBox = false; return; }
-		BuildSkyBox(box);
-		if (g_skyBoxFaces.Size() == 0) { g_skyIsBox = false; return; }
-		if (!sameBox)
-		{
-			// [rc4l] A face's name as the C string Printf takes, or "-" for a face the box lacks.
-			auto face = [sb](int i) { return sb->faces[i] != NULL ? sb->faces[i]->Name.GetChars() : "-"; };
-			Printf("vulkan sky: %s  [SKYBOX, %s: %s %s %s %s %s %s]\n",
-				info.name,
-				(sb->faces[5] != NULL) ? "six faces" : "wrapped",
-				face(0), face(1), face(2), face(3), face(4), face(5));
-		}
-		g_skyIsBox = true;
-		g_boxMaterial = mat;
-		return;
-	}
-
-	g_skyIsBox = false;
-	g_boxMaterial = NULL;
+	// [rc4l] A box has no dome, so the scene constants keep their defaults under one.
+	if (BoxFor(g_defaultLook.texture) != NULL) return;
 	g_defaultDome = DomeFor(g_defaultLook.texture);
-	g_secondDome = g_defaultLook.secondTexture >= 0 ? DomeFor(g_defaultLook.secondTexture) : NULL;
+	g_secondDome = DomeFor(g_defaultLook.secondTexture);
 }
 
 // [rc4l] The sky's fade layer: a translucent sheet in the sector's fade colour, over the sky and
@@ -773,6 +715,12 @@ static bool EnsureSkyFadePipeline()
 	return g_skyFadePSO.RawPtr() != nullptr;
 }
 
+void PrepareLook(const zx::hwrender::SkyLook &look)
+{
+	if (BoxFor(look.texture) == NULL) { DomeFor(look.texture); DomeFor(look.secondTexture); }
+	EnsureSkyFadePipeline();
+}
+
 static void DrawSkyFade(Diligent::IDeviceContext *ctx)
 {
 	float fr, fg, fb, fa;
@@ -815,38 +763,6 @@ static void DrawSkyFade(Diligent::IDeviceContext *ctx)
 	ctx->Draw(d);
 }
 
-static void DrawSky(Diligent::IDeviceContext *ctx)
-{
-	// [rc4l] The box is one buffer and a draw per face, because each face is its own material -- the
-	// same shape as a world batch, which is one draw per binding.
-	if (g_skyIsBox)
-	{
-		if (!g_skyBoxVB || !g_skyBoxPSO || g_skyBoxFaces.Size() == 0) return;
-		// [rc4l] RenderBox turns the box by the sky's scroll as RenderDome turns the dome.
-		SetSkyDraw(ctx, g_defaultLook.xOffset, false, 0.f, NULL, false);
-		Diligent::IBuffer *bvbs[] = { g_skyBoxVB };
-		const Diligent::Uint64 boffsets[] = { 0 };
-		ctx->SetVertexBuffers(0, 1, bvbs, boffsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
-			Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
-		ctx->SetPipelineState(g_skyBoxPSO);
-		for (unsigned i = 0; i < g_skyBoxFaces.Size(); i++)
-		{
-			const SkyBoxFace &f = g_skyBoxFaces[i];
-			if (!f.srb || f.count == 0) continue;
-			ctx->CommitShaderResources(f.srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
-			Diligent::DrawAttribs d;
-			d.NumVertices = (Diligent::Uint32)f.count;
-			d.StartVertexLocation = (Diligent::Uint32)f.first;
-			d.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
-			ctx->Draw(d);
-		}
-		// [rc4l] No fade over a sky box, as GL's RenderBox draws none.
-		return;
-	}
-
-	DrawLook(ctx, g_defaultLook, g_defaultDome, g_secondDome);
-}
-
 void DrawSkySurfaces(Diligent::IDeviceContext *ctx)
 {
 	if (DrawSkyLookSurfaces(ctx)) g_skyDraws++;
@@ -860,10 +776,7 @@ void ReleaseSkyLevel()
 	g_defaultDome = g_secondDome = NULL;
 	ReleaseSkyLookPictures();
 	// The face bindings are keyed on this level's materials, so they go with everything else that is.
-	g_skyBoxFaces.Clear();
-	g_skyBoxVB.Release();
-	g_skyIsBox = false;
-	g_boxMaterial = NULL;
+	for (int i = 0; i < kSkyBoxes; i++) g_boxes[i] = SkyBox();
 }
 
 // [rc4l] The sky's pipelines and bindings, released with the scene's when a filter change rebuilds them.
@@ -882,7 +795,7 @@ void ResetSkyForLevel()
 {
 	for (int i = 0; i < kSkyDomes; i++) { g_domes[i].valid = false; g_domes[i].texture = -1; g_domes[i].material = nullptr; }
 	g_defaultDome = g_secondDome = NULL;
-	g_boxMaterial = NULL;
+	for (int i = 0; i < kSkyBoxes; i++) g_boxes[i] = SkyBox();
 }
 
 // [rc4l] The sky behind the world, painted first with depth off: the skybox's picture, or the dome and its occluders.
@@ -901,7 +814,8 @@ void DrawSkyBackground(Diligent::IDeviceContext *ctx)
 	if (!BlitSkyPortal(ctx))
 	{
 		EnsureSky();
-		DrawSky(ctx);
+		// [rc4l] The player's view paints the sky most of its surfaces show, which is the level's unless a transfer line's covers more.
+		DrawLook(ctx, SkyPlayerPass() ? LookOfSky(zx::hwrender::ComputeSkyFromQuadKey(BackgroundSkyKey())) : g_defaultLook);
 		DrawSkyOccluders(ctx);
 	}
 }

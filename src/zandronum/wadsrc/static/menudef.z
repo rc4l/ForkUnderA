@@ -181,6 +181,8 @@ OptionMenu "GLPrefOptions"
 	Option "Smooth sprite edges",		r_sprite_blend,				"OnOff"
 	Option "Fuzz Style",				r_fuzztype,					"FuzzStyle"
 	Option "Sprite billboard",			r_billboard_mode,				"BillboardModes"
+	Option "Sprites face camera",		r_billboard_faces_camera,		"OnOff"
+	Option "Ignore actor face flags",	r_force_cambbpref,				"OnOff"
 	Option "Particle style",			r_particles_style,				"Particles"
 	Slider "Ambient light level",		r_light_ambient,				1.0, 255.0, 5.0
 	Option "Rendering quality",			gl_render_precise,				"Precision"

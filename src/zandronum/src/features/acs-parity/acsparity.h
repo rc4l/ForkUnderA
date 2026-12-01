@@ -36,8 +36,8 @@ int ScriptNetID(const AActor* actor);
 // [Doruk-Aksoy] The name of the terrain under `actor`'s feet.
 const char* FloorTerrainName(AActor* actor);
 
-// [Doruk-Aksoy] SetSectorDamage: `amount` of damage of `type` to players in sectors with `tag`, as Sector_SetDamage gives it; a type sectors can't hold is normal damage, warned once, and a negative amount none.
-void SetSectorDamage(int tag, int32_t amount, const char* type);
+// [Doruk-Aksoy] SetSectorDamage: UZDoom's, `amount` of damage of `type` every `interval` tics to players in sectors with `tag`, leaking `leak` in 256 through a suit; a negative amount heals.
+void SetSectorDamage(int tag, int32_t amount, const char* type, int argCount, int interval, int leak);
 
 // [Doruk-Aksoy] SetSectorTerrain: the named TERRAIN on the floor (0) or ceiling (1) of the sectors with `tag`, a name no TERRAIN lump defines giving back the flat's.
 void SetSectorTerrain(int tag, int plane, const char* name);

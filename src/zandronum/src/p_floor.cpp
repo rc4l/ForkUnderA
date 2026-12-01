@@ -41,6 +41,7 @@
 #include "cl_demo.h"
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] the capture and its holds
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] MoverServerStops
+#include "features/line-specials/computation/movers_compute.h"	// [Doruk-Aksoy] stair flags and crush
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
@@ -584,7 +585,8 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		rtn = true;
 		floor = new DFloor (sec);
 		floor->m_Type = floortype;
-		floor->m_Crush = -1;
+		// [Doruk-Aksoy] features/line-specials: every type takes the crush, as uzdoom@6f7b83faa1.
+		floor->m_Crush = crush;
 		floor->m_Hexencrush = hexencrush;
 		floor->m_Speed = speed;
 		floor->m_ResetCount = 0;				// [RH]
@@ -644,7 +646,6 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 			break;
 
 		case DFloor::floorRaiseAndCrushDoom:
-			floor->m_Crush = crush;
 		case DFloor::floorRaiseToLowestCeiling:
 			floor->m_Direction = 1;
 			newheight = sec->FindLowestCeilingSurrounding (&spot);
@@ -676,7 +677,6 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 			break;
 
 		case DFloor::floorRaiseAndCrush:
-			floor->m_Crush = crush;
 			floor->m_Direction = 1;
 			newheight = sec->FindLowestCeilingPoint (&spot) - 8*FRACUNIT;
 			floor->m_FloorDestDist = sec->floorplane.PointToDist (spot, newheight);
@@ -684,7 +684,8 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 
 		case DFloor::floorRaiseToCeiling:
 			floor->m_Direction = 1;
-			newheight = sec->FindLowestCeilingPoint (&spot);
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9's gap: the height it stops short of the ceiling (Floor_RaiseToCeiling, Generic_Floor target 5).
+			newheight = sec->FindLowestCeilingPoint (&spot) - height;
 			floor->m_FloorDestDist = sec->floorplane.PointToDist (spot, newheight);
 			break;
 
@@ -703,7 +704,8 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		case DFloor::floorLowerToCeiling:
 			// [RH] Essentially instantly raises the floor to the ceiling
 			floor->m_Direction = -1;
-			newheight = sec->FindLowestCeilingPoint (&spot);
+			// [Doruk-Aksoy] Less uzdoom@62afe5f0a9's gap (Floor_ToCeilingInstant, Generic_Floor target 5 going down).
+			newheight = sec->FindLowestCeilingPoint (&spot) - height;
 			floor->m_FloorDestDist = sec->floorplane.PointToDist (spot, newheight);
 			break;
 
@@ -839,6 +841,79 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 
 //==========================================================================
 //
+// [Doruk-Aksoy] features/line-specials: P_StopSectorMover
+// Stop whatever mover holds a sector's floor or ceiling, as UZDoom's
+// Floor_Stop and Ceiling_Stop do, and tell clients to drop it.
+//
+//==========================================================================
+
+// [Doruk-Aksoy] Each mover class's snapshot record and the legacy command that drops it on a client, an animated door having none.
+template<class T> static void P_SendDestroyMover( DSectorEffect *mover, void (*send)( LONG, ULONG, ServerCommandFlags ))
+{
+	send( static_cast<T *>( mover )->GetID( ), MAXPLAYERS, 0 );
+}
+
+static void P_DestroyMoverOnClients( DSectorEffect *mover, BYTE &snapClass )
+{
+	struct MoverKind { const PClass *cls; BYTE snap; void (*destroy)( DSectorEffect * ); };
+	static const MoverKind kinds[] =
+	{
+		{ RUNTIME_CLASS( DPlat ), SNAPMV_PLAT, []( DSectorEffect *m ) { P_SendDestroyMover<DPlat>( m, SERVERCOMMANDS_DestroyPlat ); } },
+		{ RUNTIME_CLASS( DFloor ), SNAPMV_FLOOR, []( DSectorEffect *m ) { P_SendDestroyMover<DFloor>( m, SERVERCOMMANDS_DestroyFloor ); } },
+		{ RUNTIME_CLASS( DElevator ), SNAPMV_ELEVATOR, []( DSectorEffect *m ) { P_SendDestroyMover<DElevator>( m, SERVERCOMMANDS_DestroyElevator ); } },
+		{ RUNTIME_CLASS( DPillar ), SNAPMV_PILLAR, []( DSectorEffect *m ) { P_SendDestroyMover<DPillar>( m, SERVERCOMMANDS_DestroyPillar ); } },
+		{ RUNTIME_CLASS( DCeiling ), SNAPMV_CEILING, []( DSectorEffect *m ) { P_SendDestroyMover<DCeiling>( m, SERVERCOMMANDS_DestroyCeiling ); } },
+		{ RUNTIME_CLASS( DDoor ), SNAPMV_DOOR, []( DSectorEffect *m ) { P_SendDestroyMover<DDoor>( m, SERVERCOMMANDS_DestroyDoor ); } },
+		{ RUNTIME_CLASS( DAnimatedDoor ), SNAPMV_ANIMDOOR, NULL },
+		{ RUNTIME_CLASS( DWaggleBase ), SNAPMV_COUNT, []( DSectorEffect *m ) { P_SendDestroyMover<DWaggleBase>( m, SERVERCOMMANDS_DestroyWaggle ); } },
+	};
+	snapClass = SNAPMV_COUNT;
+	for ( const MoverKind &kind : kinds )
+	{
+		if ( mover->IsKindOf( kind.cls ) == false )
+			continue;
+		snapClass = kind.snap;
+		if ( kind.destroy != NULL )
+			kind.destroy( mover );
+		return;
+	}
+}
+
+void P_StopSectorMover( sector_t *sec, bool ceiling )
+{
+	DSectorEffect *mover = ceiling ? sec->ceilingdata : sec->floordata;
+	if ( mover == NULL )
+		return;
+
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+	{
+		// [BC] If we're stopping, this is probably a good time to verify all the clients
+		// have the correct floor/ceiling height for this sector.
+		BYTE snapClass;
+		const bool floorPlane = ( sec->floordata == mover );
+		const bool ceilingPlane = ( sec->ceilingdata == mover );
+		P_DestroyMoverOnClients( mover, snapClass );
+		// [Kaori-Chani] features/net-snapshot: a record writes this plane.
+		if ( zx::netsnapshot::MoverServerStops( snapClass, true ) == false )
+		{
+			if ( floorPlane )
+				SERVERCOMMANDS_SetSectorFloorPlane( ULONG( sec - sectors ));
+			if ( ceilingPlane )
+				SERVERCOMMANDS_SetSectorCeilingPlane( ULONG( sec - sectors ));
+		}
+		SERVERCOMMANDS_StopSectorSequence( sec );
+	}
+
+	SN_StopSequence( sec, ceiling ? CHAN_CEILING : CHAN_FLOOR );
+	mover->Destroy( );
+	if ( ceiling )
+		sec->ceilingdata = NULL;
+	else
+		sec->floordata = NULL;
+}
+
+//==========================================================================
+//
 // [RH]
 // EV_FloorCrushStop
 // Stop a floor from crushing!
@@ -856,34 +931,28 @@ bool EV_FloorCrushStop (int tag)
 		if (sec->floordata && sec->floordata->IsKindOf (RUNTIME_CLASS(DFloor)) &&
 			barrier_cast<DFloor *>(sec->floordata)->m_Type == DFloor::floorRaiseAndCrush)
 		{
-			// [BC] If we're stopping, this is probably a good time to verify all the clients
-			// have the correct floor/ceiling height for this sector.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-			{
-				// [Kaori-Chani] features/net-snapshot: a record writes this plane.
-				if ( zx::netsnapshot::MoverServerStops( SNAPMV_FLOOR, true ) == false )
-				{
-					if ( sec->floorOrCeiling == 0 )
-						SERVERCOMMANDS_SetSectorFloorPlane( ULONG( sec - sectors ));
-					else
-						SERVERCOMMANDS_SetSectorCeilingPlane( ULONG( sec - sectors ));
-				}
-			}
-
-			// [BC] If we're the server, tell clients to stop the floor's sound sequence.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_StopSectorSequence( sec );
-
-			SN_StopSequence (sec, CHAN_FLOOR);
-
-			// [BC] If we're the server, tell clients to destroy the floor.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_DestroyFloor( barrier_cast<DFloor *>( sec->floordata )->m_FloorID );
-
-			sec->floordata->Destroy ();
-			sec->floordata = NULL;
+			P_StopSectorMover (sec, false);
 		}
 	}
+	return true;
+}
+
+// [Doruk-Aksoy] features/line-specials: UZDoom's Floor_Stop (275) and Ceiling_Stop (276), any mover on the tagged sectors' plane.
+bool EV_StopFloor (int tag, line_t *line)
+{
+	int secnum;
+	FSectorTagIterator it(tag, line);
+	while ((secnum = it.Next()) >= 0)
+		P_StopSectorMover (&sectors[secnum], false);
+	return true;
+}
+
+bool EV_StopCeiling (int tag, line_t *line)
+{
+	int secnum;
+	FSectorTagIterator it(tag, line);
+	while ((secnum = it.Next()) >= 0)
+		P_StopSectorMover (&sectors[secnum], true);
 	return true;
 }
 
@@ -891,9 +960,8 @@ bool EV_FloorCrushStop (int tag)
 //
 // BUILD A STAIRCASE!
 // [RH] Added stairsize, srcspeed, delay, reset, igntxt, usespecials parameters
-//		If usespecials is non-zero, then each sector in a stair is determined
-//		by its special. If usespecials is 2, each sector stays in "sync" with
-//		the others.
+//		usespecials holds UZDoom's stair flags (features/line-specials): steps
+//		found by their special, kept in "sync", and a crushing first step.
 //
 //==========================================================================
 
@@ -953,8 +1021,10 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 		floor->m_PauseTime = 0;
 		floor->m_StepTime = floor->m_PerStepTime = persteptime;
 
-		floor->m_Crush = (!usespecials && speed == 4*FRACUNIT) ? 10 : -1; //jff 2/27/98 fix uninitialized crush field
-		floor->m_Hexencrush = false;
+		// [Doruk-Aksoy] features/line-specials: a crush flag's first step as UZDoom, else Doom's turbo stairs.
+		const zx::linespecials::StairCrush firstCrush = zx::linespecials::ComputeStairCrush( usespecials, true, speed == 4*FRACUNIT );
+		floor->m_Crush = firstCrush.crush; //jff 2/27/98 fix uninitialized crush field
+		floor->m_Hexencrush = firstCrush.hexen;
 
 		floor->m_Speed = speed;
 		height = (int)(sec->floorplane.ZatPoint(fixed_t(0), fixed_t(0)) + stairstep);
@@ -979,7 +1049,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 		{
 			ok = 0;
 
-			if (usespecials)
+			if (usespecials & zx::linespecials::kStairUseSpecials)
 			{
 				// [RH] Find the next sector by scanning for Stairs_Special?
 				tsec = sec->NextSpecialSector (
@@ -1062,7 +1132,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 				floor->m_PauseTime = 0;
 				floor->m_StepTime = floor->m_PerStepTime = persteptime;
 
-				if (usespecials == 2)
+				if (usespecials & zx::linespecials::kStairSync)
 				{
 					// [RH]
 					fixed_t rise = height - sec->CenterFloor();
@@ -1074,8 +1144,9 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 				}
 				floor->m_Type = DFloor::buildStair;	//jff 3/31/98 do not leave uninited
 				//jff 2/27/98 fix uninitialized crush field
-				floor->m_Crush = (!usespecials && speed == 4*FRACUNIT) ? 10 : -1;
-				floor->m_Hexencrush = false;
+				const zx::linespecials::StairCrush stepCrush = zx::linespecials::ComputeStairCrush( usespecials, false, speed == 4*FRACUNIT );
+				floor->m_Crush = stepCrush.crush;
+				floor->m_Hexencrush = stepCrush.hexen;
 				floor->m_ResetCount = reset;	// [RH] Tics until reset (0 if never)
 				floor->m_OrgDist = (int)(sec->floorplane.d);	// [RH] Height to reset to
 

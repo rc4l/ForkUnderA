@@ -77,6 +77,7 @@
 #include "network.h"
 #include "sv_commands.h"
 #include "features/mbf21/computation/dehacked_fields_compute.h"
+#include "features/mbf21/computation/dehacked_pool_compute.h"
 #include "features/mbf21/computation/mbf21_flags_compute.h"
 
 // [SO] Just the way Randy said to do it :)
@@ -114,6 +115,14 @@ struct DEHSprName
 	char c[5];
 };
 static TArray<DEHSprName> OrgSprNames;
+
+// [rc4l] A frame's "Sprite number", resolved when the patch ends because its [SPRITES] names may come after the frame (Eviternity II's do).
+struct DehFrameSprite
+{
+	int frameNum;
+	int dehSprite;
+};
+static TMap<FState *, DehFrameSprite> DehFrameSprites;
 
 struct StateMapper
 {
@@ -906,10 +915,8 @@ static const PClass *FindOrCreateDsdActor(int thingnum)
 		return *cached;
 
 	FString name;
-	// [rc4l] Name lazy DSDHacked things "Deh_Actor_<N>" to match the static pool and GZDoom, so DECORATE
-	// can reference them (e.g. `replaces Deh_Actor_<N>`). Safe: the static pool ends at Deh_Actor_500
-	// and the lazy path only fires for indices > InfoNames.Size() (== 501+), so no name collision.
-	name.Format("Deh_Actor_%d", thingnum);
+	// [rc4l] Named like the static pool, whose last class is Deh_Actor_499, so DECORATE can replace them.
+	name.Format("Deh_Actor_%d", zx::mbf21::ComputeDehActorClassNumber(thingnum));
 	PClass *cls = RUNTIME_CLASS(AActor)->CreateDerivedClass(name, sizeof(AActor));
 
 	// [rc4l] dsda-doom zero-initializes a new mobjinfo (dsda/mobjinfo.c), so a DSDHacked patch that
@@ -1902,27 +1909,10 @@ static int PatchFrame (int frameNum)
 		}
 		else if (keylen == 13 && stricmp (Line1, "Sprite number") == 0)
 		{
-			unsigned int i;
-
-			if (val < (int)OrgSprNames.Size())
+			if (info != &dummy)
 			{
-				for (i = 0; i < sprites.Size(); i++)
-				{
-					if (memcmp (OrgSprNames[val].c, sprites[i].name, 4) == 0)
-					{
-						info->sprite = (int)i;
-						break;
-					}
-				}
-				if (i == sprites.Size ())
-				{
-					Printf ("Frame %d: Sprite %d (%s) is undefined\n",
-						frameNum, val, OrgSprNames[val].c);
-				}
-			}
-			else
-			{
-				Printf ("Frame %d: Sprite %d out of range\n", frameNum, val);
+				DehFrameSprite entry = { frameNum, val };
+				DehFrameSprites.Insert (info, entry);
 			}
 		}
 		else if (keylen == 10 && stricmp (Line1, "Next frame") == 0)
@@ -3323,10 +3313,40 @@ static short *GetWordSpace (void *in, size_t size)
 
 static int DehUseCount;
 
+// [rc4l] Points every frame a patch gave a "Sprite number" at that sprite, now that all its [SPRITES] names are known.
+static void RemapDehFrameSprites ()
+{
+	TMap<FState *, DehFrameSprite>::Iterator it(DehFrameSprites);
+	TMap<FState *, DehFrameSprite>::Pair *pair;
+	const zx::mbf21::DehNameAt patchName = [](unsigned i) { return (const char *)OrgSprNames[i].c; };
+	const zx::mbf21::DehNameAt spriteName = [](unsigned i) { return (const char *)sprites[i].name; };
+
+	while (it.NextPair(pair))
+	{
+		const DehFrameSprite &entry = pair->Value;
+		int sprite = 0;
+		switch (zx::mbf21::ComputeDehSpriteLookup(entry.dehSprite, OrgSprNames.Size(), patchName,
+			sprites.Size(), spriteName, &sprite))
+		{
+		case zx::mbf21::DEHSPRITE_Found:
+			pair->Key->sprite = (WORD)sprite;
+			break;
+		case zx::mbf21::DEHSPRITE_Undefined:
+			Printf ("Frame %d: Sprite %d (%s) is undefined\n", entry.frameNum, entry.dehSprite, OrgSprNames[entry.dehSprite].c);
+			break;
+		case zx::mbf21::DEHSPRITE_OutOfRange:
+			Printf ("Frame %d: Sprite %d out of range\n", entry.frameNum, entry.dehSprite);
+			break;
+		}
+	}
+	DehFrameSprites.Clear();
+}
+
 static void UnloadDehSupp ()
 {
 	if (--DehUseCount <= 0)
 	{
+		RemapDehFrameSprites ();
 		// Handle MBF params here, before the required arrays are cleared
 		for (unsigned int i=0; i < MBFParamStates.Size(); i++)
 		{

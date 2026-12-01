@@ -327,6 +327,9 @@ public:
 	double CalcIntersectionVertex(GLWall * w2);
 };
 
+// [Doruk-Aksoy] Whether an actor's sprite faces the camera, its +BILLBOARD[NO]FACECAMERA overriding r_billboard_faces_camera unless r_force_cambbpref.
+bool GLSprite_FacesCamera(const AActor *actor);
+
 inline float Dist2(float x1,float y1,float x2,float y2)
 {
 	return sqrtf((x1-x2)*(x1-x2)+(y1-y2)*(y1-y2));

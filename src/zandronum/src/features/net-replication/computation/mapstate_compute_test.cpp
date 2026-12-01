@@ -71,6 +71,11 @@ TEST(ComputeLineChanges, AlphaFlagsAndEachTexture)
 		EXPECT_EQ(kLineTexture << i, ComputeLineChanges(was, now));
 		EXPECT_EQ(1u << i, ComputeLineTextureParts(ComputeLineChanges(was, now)));
 	}
+	// [Doruk-Aksoy] The automap style is a family of its own, past the textures.
+	now = was;
+	now.automapStyle = 7;
+	EXPECT_EQ(kLineAutomapStyle, ComputeLineChanges(was, now));
+	EXPECT_EQ(0u, ComputeLineTextureParts(kLineAutomapStyle));
 }
 
 TEST(ComputeLineTextureParts, OnlyTheTextureBits)
@@ -94,7 +99,8 @@ TEST(ComputeTakeFamilies, OnlyTheNamedFamiliesBecomeSent)
 	every.friction = 7; every.moveFactor = 8; every.reflectFloor = 9; every.reflectCeiling = 10;
 	every.xScaleFloor = 11; every.yScaleFloor = 12; every.xScaleCeiling = 13; every.yScaleCeiling = 14;
 	every.angleFloor = 15; every.angleCeiling = 16; every.special = 17; every.terrainFloor = 18; every.terrainCeiling = 19;
-	for (unsigned family = kSectorFlat; family <= kSectorTerrain; family <<= 1)
+	every.damageAmount = 20; every.damageType = 21; every.damageInterval = 22; every.damageLeak = 23; every.damageFlags = 24;
+	for (unsigned family = kSectorFlat; family <= kSectorDamage; family <<= 1)
 		EXPECT_EQ(family, ComputeSectorChanges(SectorLook(), every) & ~ComputeSectorChanges(ComputeTakeFamilies(SectorLook(), every, family), every));
 }
 
@@ -108,4 +114,7 @@ TEST(ComputeTakeFamilies, ALinesNamedTexturesAlphaAndFlags)
 		ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineTexture << 1), now));
 	EXPECT_EQ(kLineFlags | (0x3Fu * kLineTexture), ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineAlpha), now));
 	EXPECT_EQ(kLineAlpha | (0x3Fu * kLineTexture), ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineFlags), now));
+	now.automapStyle = 3;
+	EXPECT_EQ(kLineAlpha | kLineFlags | (0x3Fu * kLineTexture), ComputeLineChanges(ComputeTakeFamilies(sent, now, kLineAutomapStyle), now));
+	EXPECT_EQ(kLineAutomapStyle, ComputeLineChanges(ComputeTakeFamilies(sent, now, ~kLineAutomapStyle), now));
 }

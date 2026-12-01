@@ -316,3 +316,31 @@ Command SpawnParticle
 	Long accY
 	Long accZ
 EndCommand
+
+# [Doruk-Aksoy] features/line-specials: UZDoom's Line_SetAutomapStyle and UDMF automapstyle, the colour a line's automap draws it in; its id is
+# appended last so no existing one moves.
+Command SetLineAutomapStyle
+	ExtendedCommand
+	Line line
+	Byte style
+EndCommand
+
+# [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, a change each client makes to its own mapped lines;
+# appended last so no existing id moves.
+Command SetLineMapped
+	ExtendedCommand
+	Line line
+	Byte mapped
+EndCommand
+
+# [Doruk-Aksoy] features/sector-damage: a sector's own damage (UZDoom's amount, type, interval, leak and flags), which a client's damage tint
+# reads; its id is appended last so no existing one moves.
+Command SetSectorDamage
+	ExtendedCommand
+	Sector sector
+	Long amount
+	Name type
+	Short interval
+	Short leak
+	Short flags
+EndCommand

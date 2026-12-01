@@ -18,6 +18,12 @@ int ComputeFrameLimitFps(int maxfps, bool capfps, int ticrate)
 	return maxfps > 0 ? maxfps : 0;
 }
 
+int ComputePresentLimitFps(int maxfps, bool capfps, int ticrate, bool vsync)
+{
+	if (vsync && !capfps) return 0;
+	return ComputeFrameLimitFps(maxfps, capfps, ticrate);
+}
+
 long long ComputeFrameDeadline(long long previousUs, long long nowUs, int fps)
 {
 	if (fps <= 0 || previousUs <= 0) return nowUs;

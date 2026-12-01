@@ -21,6 +21,10 @@ adapted rather than ported:
 - `vid_maxfps` is clamped as upstream's is (`framelimit.cpp` owns the range), so a value below it reads as its lowest.
 - `cl_capfps` limits to `TICRATE` here, where upstream skips the limit for it, because upstream's
   tic wait applies to every frame and ours does not.
+- Under vsync a desktop present skips `vid_maxfps`, as upstream's Vulkan backend calls `FPSLimit`
+  only with vsync off (`ComputePresentLimitFps`); `cl_capfps` still holds. Measured on a 144 Hz
+  screen with PresentMon (2026-12-01): `vid_maxfps 200` under vsync slept up to 4 ms before
+  presents vsync already paced, and an independently flipped frame has one refresh to be ready.
 - A stepped loop (a browser, `features/mainloop`) cannot wait, so it skips an animation frame
   that is not due yet, counting one within 2 ms of its deadline as due. Its frames keep the
   deadline alone and its present waits for nothing; a present that reset the deadline once made

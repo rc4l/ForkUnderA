@@ -41,8 +41,20 @@ SkyLook ComputeSkyLook(const SkyLookIn &in);
 // [rc4l] Whether two skies draw the same picture, so one picture serves both.
 bool ComputeSameSkyLook(const SkyLook &a, const SkyLook &b);
 
+// [rc4l] The sky key most of a view's count sky surfaces carry, which UZDoom paints full-screen as its first sky portal (the one with the most lines), ties going to the level's own sky (key 0) and then the lower key.
+int ComputeBackgroundSkyKey(const int *keys, int count);
+
+// [rc4l] A skybox's look with what its cube never draws cleared (mirror, raise, a second layer), so a transfer line naming the level's box shares the level's picture.
+SkyLook ComputeSkyBoxLook(const SkyLook &look);
+
 // [rc4l] The picture of `count` in `looks` (at most `room`) that a pass's sky `look` paints from: -1 for the level's own sky, else an equal look's, else a new one appended while there is room, else -1.
 int ComputeSkyLookPicture(SkyLook *looks, int &count, int room, const SkyLook &look, const SkyLook &level);
+
+// [rc4l] The sky keys a level's sectors carry (their sector_t::sky through ComputeSkyQuadKey), the level's own (0) first and each other once in the order met, at most room; returns how many.
+int ComputeLevelSkyKeys(const int *sectorSkies, int count, int *keys, int room);
+
+// [rc4l] How many pictures the player's view can ever ask for among a level's count looks: one for each different look but its background, which may be any of them, at most room.
+int ComputeSkyLookPicturesAhead(const SkyLook *looks, int count, int room);
 
 // [rc4l] A sector's sky as the small number its sky quads carry in their texture u: 0 the level's, 1 sky2, a line's that line plus 2; and back.
 int ComputeSkyQuadKey(int sectorSky);

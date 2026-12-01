@@ -5856,7 +5856,7 @@ enum EACSFunctions
 	ACSF_Warp = 92,
 	// [Doruk-Aksoy] features/acs-parity: UZDoom's functions at UZDoom's numbers, uzdoom@c51abb0161.
 	ACSF_GetMaxInventory = 93,
-	ACSF_SetSectorDamage,		// [Doruk-Aksoy] 94, uzdoom@d0c372692b: (int tag, int amount [, str type [, int interval [, int leakiness]]]), the last two ignored
+	ACSF_SetSectorDamage,		// [Doruk-Aksoy] 94, uzdoom@d0c372692b: (int tag, int amount [, str type [, int interval [, int leakiness]]])
 	ACSF_SetSectorTerrain,		// [Doruk-Aksoy] 95, uzdoom@7f454358b9: (int tag, int plane, str terrain)
 	ACSF_SpawnParticle,			// [Doruk-Aksoy] 96, uzdoom@c099cd4581: (int color [, bool fullbright [, int lifetime [, int size [, fixed x, y, z, ...]]]])
 
@@ -9786,7 +9786,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		// [Doruk-Aksoy] features/acs-parity: our sectors damage on a fixed 32-tic beat with leaks set by the amount, so UZDoom's interval and leakiness are left for later.
 		case ACSF_SetSectorDamage:
-			zx::acsparity::SetSectorDamage( args[0], args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL );
+			zx::acsparity::SetSectorDamage( args[0], args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL, argCount,
+				argCount > 3 ? args[3] : 0, argCount > 4 ? args[4] : 0 );
 			break;
 
 		case ACSF_SetSectorTerrain:

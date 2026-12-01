@@ -40,3 +40,10 @@ TEST(CVarAlias, GlsSharedSettingsFindTheirRendererNames)
 	EXPECT_EQ(NULL, ComputeCVarAliasTarget("gl_vid_multisample", strlen("gl_vid_multisample")));
 	EXPECT_EQ(NULL, ComputeCVarAliasTarget("gl_texture_format", strlen("gl_texture_format")));
 }
+
+// [Doruk-Aksoy] UZDoom's face-camera settings, its gl_ name and its hw_ one, find ours.
+TEST(CVarAlias, UZDoomsFaceCameraSettingsFindTheirRendererNames)
+{
+	EXPECT_STREQ("r_billboard_faces_camera", ComputeCVarAliasTarget("gl_billboard_faces_camera", strlen("gl_billboard_faces_camera")));
+	EXPECT_STREQ("r_force_cambbpref", ComputeCVarAliasTarget("hw_force_cambbpref", strlen("hw_force_cambbpref")));
+}

@@ -652,6 +652,16 @@ struct SectorState : SectorReads<SectorState>
 	float reflect[2];
 };
 
+// [Doruk-Aksoy] features/sector-damage: UZDoom's damage fields, the sector's own beside what its special does; a negative amount heals.
+struct sectordamage_t
+{
+	int			amount;
+	FNameNoInit	type;
+	short		interval;	// tics between hurts, 0 or less read as 32
+	short		leak;		// out of 256, the chance a hurt leaks through a normal radiation suit
+	unsigned	flags;		// zx::sectordamage::Flag
+};
+
 struct sector_t : SectorReads<sector_t>
 {
 	// Member functions
@@ -894,8 +904,7 @@ struct sector_t : SectorReads<sector_t>
 	float gravity;		// [RH] Sector gravity (1.0 is normal)
 	// [Doruk-Aksoy] A script's terrain for the floor and ceiling (ACS SetSectorTerrain, UDMF floorterrain/ceilingterrain), -1 for the flat's own.
 	int terrainnum[2];
-	short damage;		// [RH] Damage to do while standing on floor
-	short mod;			// [RH] Means-of-death for applied damage
+	sectordamage_t damage;	// [Doruk-Aksoy] features/sector-damage: what was [RH]'s damage and means-of-death
 
 	WORD ZoneNumber;	// [RH] Zone this sector belongs to
 	WORD MoreFlags;		// [RH] Internal sector flags
@@ -988,8 +997,7 @@ struct sector_t : SectorReads<sector_t>
 	// [Kaori-Chani] features/net-snapshot: the timed door P_SpawnSpecials cleared, which
 	// SavedSpecial cannot hold because the spawner zeroes special as it builds the door.
 	short				SavedTimedDoor;
-	short				SavedDamage;
-	short				SavedMOD;
+	sectordamage_t		SavedDamage;	// [Doruk-Aksoy] features/sector-damage: the map reset's
 	float				SavedCeilingReflect;
 	float				SavedFloorReflect;
 
@@ -1259,6 +1267,7 @@ struct line_t
 	sector_t	*frontsector, *backsector;
 	int 		validcount;	// if == validcount, already checked
 	int			locknumber;	// [Dusk] lock number for special
+	BYTE		automapstyle;	// [Doruk-Aksoy] features/line-specials: UZDoom's AutomapLineStyle, 0 its kind's colour
 	// [BC] Have any of this line's textures been changed during the course of the level?
 	unsigned int TexChangeFlags;
 

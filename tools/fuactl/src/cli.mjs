@@ -42,6 +42,7 @@ import * as netplay from "./netplay.mjs";
 import * as netdiffMod from "./netdiff.mjs";
 import * as netcap from "./netcap.mjs";
 import { runUzdoom, logFileIn } from "./uzdoom.mjs";
+import { parityHarnesses, harnessArgs, runHarness, harnessOutcome, summaryLine, HARNESS_LIMIT_MS } from "./parity.mjs";
 import { changeSince, commentIssues } from "./comments.mjs";
 import { machinePatterns, patternsPath, privacyIssues } from "./privacy.mjs";
 import { runTracker } from "./tracker.mjs";
@@ -190,7 +191,8 @@ const USAGE = `fuactl <command>
   sector-of --pixel x,y [--side gl|vk] [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
-  uzdoom --map M --chain "wait 35;puke 1;wait 35;quit" [--file a.pk3] [--out DIR]   run a UZDoom build (FUACTL_UZDOOM, else UZDoom-build/Release beside the repo) on a map, its window never activated, muted, on a config of its own, and print where its log and screenshots went; exit 1 when it logged nothing
+  parity [--only lightparity,objparity] [--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan] [--limit-min N] [--out DIR]   every UZDoom parity harness (uzdoom/*parity.mjs) one at a time, each in a process of its own killed with everything it started after N minutes (20 by default), its output in DIR/<name>.log; a summary line each, exit 1 unless all passed
+  uzdoom --map M --chain "wait 35;puke 1;wait 35;quit" [--file a.pk3] [--out DIR]   run a UZDoom build (FUACTL_UZDOOM, else UZDoom-build/Release beside the repo) on a map, on a hidden desktop so no window shows, muted, on a config of its own, and print where its log and screenshots went; exit 1 when it logged nothing
   session [--instances N] [--seed S] [--map M] [--tics T]   run the determinism + desync check
   perf-ab [--seed S] [--map M] [--spawn CLS] [--count N] [--frames F]   deterministic perf ablation (baseline vs perturbation, causal ms delta + sim/render verdict)
   gl-timers --port P [--token T] [--frames N] [--warmup M]   GPU render profiling: per-pass GPU ms (scene/translucent/hud2d) of a running instance
@@ -601,6 +603,22 @@ async function main() {
         chain: String(flags.chain || "wait 70;screenshot;wait 35;quit"), dir, tries: 1 });
       console.log(log ? `logged ${log.split("\n").length} lines: ${logFileIn(dir)}` : `UZDoom logged nothing in ${dir}`);
       process.exitCode = log ? 0 : 1;
+      break;
+    }
+    case "parity": {
+      const names = parityHarnesses(undefined, flags.only ? String(flags.only).split(",") : []);
+      const dir = flags.out ? path.resolve(String(flags.out)) : fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-parity-"));
+      fs.mkdirSync(dir, { recursive: true });
+      const limitMs = flags["limit-min"] ? Number(flags["limit-min"]) * 60000 : HARNESS_LIMIT_MS;
+      let passed = 0;
+      for (const name of names) {
+        const from = Date.now();
+        const outcome = harnessOutcome(await runHarness(name, harnessArgs(flags), { log: path.join(dir, `${name}.log`), limitMs }));
+        if (outcome.verdict === "pass") passed++;
+        console.log(summaryLine(name, outcome, Date.now() - from));
+      }
+      console.log(`${passed} of ${names.length} passed; logs in ${dir}`);
+      process.exitCode = passed === names.length ? 0 : 1;
       break;
     }
     // [rc4l] `fuactl quit` -- stop an instance by its token and wait for its port to close, where a bare console quit left no way to tell it had gone.

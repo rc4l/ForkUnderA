@@ -3685,6 +3685,24 @@ void SERVERCOMMANDS_SetSectorTerrain( ULONG ulSector, ULONG ulPlayerExtra, Serve
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/sector-damage: a sector's own damage fields, which a client's damage tint reads.
+void SERVERCOMMANDS_SetSectorDamage( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	const sectordamage_t &d = sectors[ulSector].damage;
+	ServerCommands::SetSectorDamage command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetAmount( d.amount );
+	command.SetType( d.type );
+	command.SetInterval( d.interval );
+	command.SetLeak( d.leak );
+	command.SetFlags( (int)d.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
 //
 void SERVERCOMMANDS_SetSectorReflection( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
@@ -3821,6 +3839,33 @@ void SERVERCOMMANDS_DoSectorLightPhased( ULONG ulSector, LONG lBaseLevel, LONG l
 }
 
 //*****************************************************************************
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/line-specials: the colour a line's automap draws it in, Line_SetAutomapStyle's.
+void SERVERCOMMANDS_SetLineAutomapStyle( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	ServerCommands::SetLineAutomapStyle command;
+	command.SetLine( &lines[ulLine] );
+	command.SetStyle( lines[ulLine].automapstyle );
+	command.sendCommandToClients ( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, as one change each client makes to its own.
+void SERVERCOMMANDS_SetLineMapped( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	ServerCommands::SetLineMapped command;
+	command.SetLine( &lines[ulLine] );
+	command.SetMapped( ( lines[ulLine].flags & ML_MAPPED ) ? 1 : 0 );
+	command.sendCommandToClients ( ulPlayerExtra, flags );
+}
+
 //*****************************************************************************
 //
 void SERVERCOMMANDS_SetLineAlpha( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )

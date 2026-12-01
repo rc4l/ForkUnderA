@@ -31,6 +31,7 @@
 // [BB] network.h has to be included before stats.h under Linux.
 // The reason should be investigated.
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
@@ -5015,6 +5016,10 @@ void AActor::Tick ()
 			// could be added to with ADDITIVEPOISONDAMAGE.
 			if (!PoisonDurationReceived) SetExt(&ZxActorExt::PoisonDamageReceived, 0);
 		}
+
+		// [Doruk-Aksoy] features/sector-damage: UZDoom's hurtmonsters sectors hurt shootable monsters as they hurt players (who go through P_PlayerThink).
+		if (player == NULL && (flags & MF_SHOOTABLE) && Sector != NULL && (Sector->damage.flags & zx::sectordamage::kHurtMonsters))
+			P_ActorInSpecialSector (this);
 	}
 	// [BC] Don't tick states while predicting.
 	if ( CLIENT_PREDICT_IsPredicting( ))
@@ -8436,10 +8441,7 @@ int AActor::TakeSpecialDamage (AActor *inflictor, AActor *source, int damage, FN
 {
 	FState *death;
 
-	if (flags5 & MF5_NODAMAGE)
-	{
-		return 0;
-	}
+	// [MGOOOOOO] uzdoom@d940c6a2e moved the NODAMAGE check from here into P_DamageMobj after its reduced-to-zero test; keeping it here too sent every NODAMAGE hit out at that test, before pain.
 
 	// If the actor does not have a corresponding death state, then it does not take damage.
 	// Note that DeathState matches every kind of damagetype, so an actor has that, it can
@@ -8787,7 +8789,8 @@ void PrintMiscActorInfo(AActor *query)
 		/*for (flagi = 0; flagi < 31; flagi++)
 			if (query->renderflags & 1<<flagi) Printf(" %s", flagnamesr[flagi]);*/
 		Printf("\nSpecial+args: %s(%i, %i, %i, %i, %i)\nspecial1: %i, special2: %i.",
-			(query->special ? LineSpecialsInfo[query->special]->name : "None"),
+			// [Doruk-Aksoy] A number with no name, below 256 or past the table, read past it before.
+			(query->special ? (P_LineSpecialInfo(query->special) != NULL ? P_LineSpecialInfo(query->special)->name : "Unknown") : "None"),
 			query->args[0], query->args[1], query->args[2], query->args[3], 
 			query->args[4],	query->special1, query->special2);
 		Printf("\nTID: %d", query->tid);
