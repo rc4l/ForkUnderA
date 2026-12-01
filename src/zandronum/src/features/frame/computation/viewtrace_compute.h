@@ -46,6 +46,7 @@ struct ViewTraceSample
 	bool menu;             // [rc4l] a menu was up
 	bool console;          // [rc4l] the console was down or coming down
 	float x, y;            // [rc4l] the view's position in map units
+	float z;               // [rc4l] the view's height in map units, which stairs move
 	float frac;            // [rc4l] the fraction of a tic the view was blended to
 	int clock;             // [rc4l] the clock tic the frame was drawn in
 	unsigned ticNext;      // [rc4l] when the tic the blend is anchored to ends, in the clock's milliseconds
