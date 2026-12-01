@@ -55,6 +55,19 @@ command carries an actor's effects.
   Lost Soul does so always, as vanilla's did.
 - **A_GunFlashTo:** the flash ticks on the tic it starts.
 - **COUNTITEM:** `A_AddFlags` and `A_RemoveFlags` with COUNTITEM move the map's item total.
+- **Values:** a thing's values are read as signed 64-bit, so "-1" is -1 on every platform where Windows' 32-bit
+  `strtoul` wrapped it. A value outside every signed and unsigned int is refused.
+- **Crispy Doom's keys:** "Melee threshold", "Max target range" and "Missile chance multiplier" are 16.16.
+  "Min missile chance" is a whole number, as Crispy reads it. UZDoom divides it by 65536, so 160 becomes 0 and the
+  monster always fires; that is a bug, not ported.
+- **GZDoom's keys:**
+  - "Projectile pass height" and "Physical height", which must come together.
+  - "Tag" and the three obituaries.
+  - "Min respawn tics" and "Respawn dice".
+- **Health bonus:** a `Misc 0` patch leaves the health bonus's cap to pickup time: DeHackEd's max health, doubled
+  unless `compat_dehhealth`.
+- **Chainsaw idle sound:** a weapon whose bobbing frame becomes the chainsaw's ready frame (67) gets the idle sound,
+  and any other loses it.
 
 ## Files
 

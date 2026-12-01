@@ -42,6 +42,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
+#include <climits>
+#include <cstdint>
 
 #include "doomtype.h"
 #include "templates.h"
@@ -1281,6 +1283,7 @@ static int PatchThing (int thingy)
 	AActor *info;
 	BYTE dummy[sizeof(AActor)];
 	bool hadHeight = false;
+	bool hadPhysHeight = false, hadProjHeight = false;	// [Doruk-Aksoy] uzdoom@80c36d406
 	bool hadTranslucency = false;
 	bool hadStyle = false;
 	FStateDefinitions statedef;
@@ -1337,10 +1340,16 @@ static int PatchThing (int thingy)
 	while ((result = GetLine ()) == 1)
 	{
 		char *endptr;
-		unsigned long val = strtoul (Line2, &endptr, 10);
+		// [Doruk-Aksoy] uzdoom@26a377c00: signed 64-bit, so a negative value is the same on every platform (Windows' 32-bit strtoul wrapped it).
+		int64_t val;
+		const bool inRange = zx::mbf21::ComputeDehNumber (Line2, val, &endptr);
 		size_t linelen = strlen (Line1);
 
-		if (linelen == 10 && stricmp (Line1, "Hit points") == 0)
+		if (!inRange)
+		{
+			Printf ("Bad numeric constant %s for %s\n", Line2, Line1);
+		}
+		else if (linelen == 10 && stricmp (Line1, "Hit points") == 0)
 		{
 			info->health = val;
 		}
@@ -1362,8 +1371,11 @@ static int PatchThing (int thingy)
 		}
 		else if (linelen == 6 && stricmp (Line1, "Height") == 0)
 		{
-			info->height = fixed_t(val);
-			info->projectilepassheight = 0;	// needs to be disabled
+			// [Doruk-Aksoy] uzdoom@80c36d406: a "Physical height" or "Projectile pass height" the patch gave wins over this.
+			if (!hadPhysHeight)
+				info->height = fixed_t(val);
+			if (!hadProjHeight)
+				info->projectilepassheight = 0;	// needs to be disabled
 			hadHeight = true;
 		}
 		else if (linelen == 14 && stricmp (Line1, "Missile damage") == 0)
@@ -1383,6 +1395,58 @@ static int PatchThing (int thingy)
 		else if (linelen == 12 && stricmp (Line1, "Splash group") == 0)
 		{
 			info->SplashGroup = zx::mbf21::ComputeSplashGroupStored((int)val);
+		}
+		// [Doruk-Aksoy] uzdoom@8354c4a5c: Crispy Doom's missile and melee fields, 16.16 like the vanilla ones.
+		else if (stricmp (Line1, "Melee threshold") == 0)
+		{
+			info->meleethreshold = fixed_t(val);
+		}
+		else if (stricmp (Line1, "Max target range") == 0)
+		{
+			info->maxtargetrange = fixed_t(val);
+		}
+		// [Doruk-Aksoy] A whole number as Crispy Doom reads it, where UZDoom's DEHToDouble turns 160 into 0 and the monster always fires.
+		else if (stricmp (Line1, "Min missile chance") == 0)
+		{
+			info->MinMissileChance = (BYTE)clamp<int64_t>(val, 0, 255);
+		}
+		else if (stricmp (Line1, "Missile chance multiplier") == 0)
+		{
+			if (type != NULL)
+				const_cast<PClass *>(type)->Meta.SetMetaFixed (AMETA_MissileChanceMult, fixed_t(val));
+		}
+		// [Doruk-Aksoy] uzdoom@80c36d406: GZDoom's own fields a cross-port patch may set.
+		else if (stricmp (Line1, "Projectile pass height") == 0)
+		{
+			info->projectilepassheight = fixed_t(val);
+			hadProjHeight = true;
+		}
+		else if (stricmp (Line1, "Physical height") == 0)
+		{
+			info->height = fixed_t(val);
+			hadPhysHeight = true;
+		}
+		else if (stricmp (Line1, "Tag") == 0)
+		{
+			stripwhite (Line2);
+			info->SetTag (Line2);
+		}
+		else if (stricmp (Line1, "Obituary") == 0 || stricmp (Line1, "Melee obituary") == 0 || stricmp (Line1, "Self obituary") == 0)
+		{
+			stripwhite (Line2);
+			if (type != NULL)
+				const_cast<PClass *>(type)->Meta.SetMetaString (toupper (Line1[0]) == 'O' ? AMETA_Obituary : toupper (Line1[0]) == 'M' ? AMETA_HitObituary : AMETA_SelfObituary, Line2);
+		}
+		// [Doruk-Aksoy] uzdoom@49ae1482a: the respawn timing DECORATE's MinRespawnTics and RespawnDice set.
+		else if (stricmp (Line1, "Min respawn tics") == 0)
+		{
+			if (type != NULL)
+				const_cast<PClass *>(type)->Meta.SetMetaInt (AMETA_MinRespawnTics, (int)val);
+		}
+		else if (stricmp (Line1, "Respawn dice") == 0)
+		{
+			if (type != NULL)
+				const_cast<PClass *>(type)->Meta.SetMetaInt (AMETA_RespawnDice, (int)clamp<int64_t>(val, 0, 255));
 		}
 		// [Doruk-Aksoy] uzdoom@dfd51ec6d: MBF21's "Blood color", one of nine, stored as DECORATE's BloodColor stores it.
 		else if (linelen == 11 && stricmp (Line1, "Blood color") == 0)
@@ -1564,7 +1628,7 @@ static int PatchThing (int thingy)
 				FSoundID snd;
 				
 				// [Doruk-Aksoy] 1-based, so the last sound is SoundMap.Size() itself, as UZDoom's DehFindSound(val - 1) reads it.
-				if (val == 0 || val > SoundMap.Size())
+				if (val <= 0 || val > (int64_t)SoundMap.Size())
 				{
 					if (endptr == Line2)
 					{ // Sound was not a (valid) number,
@@ -1797,6 +1861,12 @@ static int PatchThing (int thingy)
 		else Printf (unknown_str, Line1, "Thing", thingy);
 	}
 
+	// [Doruk-Aksoy] uzdoom@80c36d406: the two heights come together, so no port reads half of them.
+	if (hadPhysHeight != hadProjHeight)
+	{
+		I_Error ("Thing %d: DEHACKED actors that set '%s' must also set '%s'\n", thingy, hadPhysHeight ? "Physical height" : "Projectile pass height", hadPhysHeight ? "Projectile pass height" : "Physical height");
+	}
+
 	if (info != (AActor *)&dummy)
 	{
 		// [Doruk-Aksoy] uzdoom@72791b33: what r_vanillatrans's auto modes learn from the patch.
@@ -1804,7 +1874,7 @@ static int PatchThing (int thingy)
 		// Reset heights for things hanging from the ceiling that
 		// don't specify a new height.
 		if (info->flags & MF_SPAWNCEILING &&
-			!hadHeight &&
+			!hadHeight && !hadPhysHeight &&
 			thingy <= (int)OrgHeights.Size() && thingy > 0)
 		{
 			info->height = OrgHeights[thingy - 1] * FRACUNIT;
@@ -2191,6 +2261,7 @@ static int PatchWeapon (int weapNum)
 		Printf ("Weapon %d out of range.\n", weapNum);
 	}
 
+	FState *readyState = NULL;	// [Doruk-Aksoy] uzdoom@431c47c95
 	while ((result = GetLine ()) == 1)
 	{
 		int val = atoi (Line2);
@@ -2212,7 +2283,10 @@ static int PatchWeapon (int weapNum)
 				else if (strnicmp (Line1, "Select", 6) == 0)
 					statedef.SetStateLabel("Deselect", state);
 				else if (strnicmp (Line1, "Bobbing", 7) == 0)
+				{
+					readyState = state;
 					statedef.SetStateLabel("Ready", state);
+				}
 				else if (strnicmp (Line1, "Shooting", 8) == 0)
 					statedef.SetStateLabel("Fire", state);
 				else if (strnicmp (Line1, "Firing", 6) == 0)
@@ -2305,6 +2379,12 @@ static int PatchWeapon (int weapNum)
 	if (info->AmmoType1 == NULL)
 	{
 		info->AmmoUse1 = 0;
+	}
+
+	// [Doruk-Aksoy] uzdoom@431c47c95: vanilla's idle sound belongs to the chainsaw's ready frame (S_SAW, 67), wherever a patch puts it.
+	if (readyState != NULL)
+	{
+		info->ReadySound = (readyState == FindState (67)) ? FSoundID ("weapons/sawidle") : FSoundID (0);
 	}
 
 	if (patchedStates)
@@ -2564,7 +2644,7 @@ static int PatchMisc (int dummy)
 	health = static_cast<AHealth *> (GetDefaultByName ("HealthBonus"));
 	if (health!=NULL) 
 	{
-		health->MaxAmount = 2 * deh.MaxHealth;
+		health->MaxAmount = -1;	// [Doruk-Aksoy] uzdoom@3f05f38a6: worked out at pickup, as compat_dehhealth decides it.
 	}
 
 	health = static_cast<AHealth *> (GetDefaultByName ("Soulsphere"));

@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The DeHackEd fixes scenario: its patch, map and checks, and its judges.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEHACKED, CHECKS, AMMO_CHECK, TID, checksFor, buildDehPatchPk3, buildDehPatchMap, judgeCounter, judgeLaunch, judgeNetplay } from "../scenarios/mbfdehpatch.mjs";
+import { DEHACKED, CHECKS, AMMO_CHECK, HEALTH_CHECK, TID, checksFor, buildDehPatchPk3, buildDehPatchMap, judgeCounter, judgeLaunch, judgeNetplay } from "../scenarios/mbfdehpatch.mjs";
 
 test("the patch drops nothing for the zombieman, gives the sergeant a nail bomb death and the shotgun a ConsumeAmmo fire frame", () => {
   for (const line of ["Dropped item = 0", "Death frame = 1100", "FRAME 1100 = NailBomb", "Shooting frame = 1102", "FRAME 1102 = ConsumeAmmo", "MBF21 Bits = BOSS", "MBF21 Bits = HIGHERMPROB"])
@@ -12,9 +12,9 @@ test("the patch drops nothing for the zombieman, gives the sergeant a nail bomb 
   for (const tid of Object.values(TID)) assert.equal(things.filter((t) => t.id === tid).length, 1, `tid ${tid}`);
 });
 
-test("the ammo check runs offline alone", () => {
+test("the ammo and health checks run offline alone", () => {
   assert.deepEqual(checksFor(false), CHECKS);
-  assert.deepEqual(checksFor(true), [...CHECKS, AMMO_CHECK]);
+  assert.deepEqual(checksFor(true), [...CHECKS, AMMO_CHECK, HEALTH_CHECK]);
 });
 
 test("judgeCounter names each failed check from the counter's bits", () => {

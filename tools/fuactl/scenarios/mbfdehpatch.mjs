@@ -11,12 +11,14 @@ import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const COUNTER_CVAR = "zx_dehpatch";
-export const STRINGS = [COUNTER_CVAR, "NORADIUSDMG", "BOSS", "MISSILEEVENMORE", "RETARGETAFTERSLAM", "NOTELEPORT", "ACTIVATEIMPACT", "ACTIVATEPCROSS", "Clip", "Shell"];
+export const STRINGS = [COUNTER_CVAR, "NORADIUSDMG", "BOSS", "MISSILEEVENMORE", "RETARGETAFTERSLAM", "NOTELEPORT", "ACTIVATEIMPACT", "ACTIVATEPCROSS", "Clip", "Shell", "HealthBonus"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 export const TID = { zombie: 10, sergeant: 11, missile: 12, boss: 13, higher: 14, item: 15, target: 16 };
 const LEVELINFO_TOTAL_ITEMS = 5;
 // [Doruk-Aksoy] ZDoom's TakeInventory and CheckInventory p-codes, which act on the activator (the puking player).
-const TAKEINVENTORY = 145, CHECKINVENTORY = 147, APROP_HEALTH = 0, TARGET_HEALTH = 1000;
+const TAKEINVENTORY = 145, CHECKINVENTORY = 147, APROP_HEALTH = 0, APROP_HEIGHT = 35, TARGET_HEALTH = 1000;
+// [Doruk-Aksoy] The player's health before a health bonus under compat_dehhealth, at the patch's max health 150 already past it.
+export const PLAYER_HEALTH = 200;
 // [Doruk-Aksoy] The shells the player holds before firing, set exactly so no pickup amount (Freedoom's own patch) decides it.
 export const SHELLS = 20;
 
@@ -31,11 +33,12 @@ export const DEHACKED = [
   "Frame 1101", "Duration = -1", "Next frame = 1101", "",
   "Thing 151", "ID # = 20360", "Bits = MISSILE+NOGRAVITY", `Width = ${FIX(8)}`, `Height = ${FIX(8)}`, "",
   "Thing 152", "ID # = 20361", "Bits = SOLID", "MBF21 Bits = BOSS", "",
-  "Thing 153", "ID # = 20362", "Bits = SOLID", "MBF21 Bits = HIGHERMPROB", "",
+  "Thing 153", "ID # = 20362", "Bits = SOLID", "MBF21 Bits = HIGHERMPROB", `Physical height = ${FIX(40)}`, `Projectile pass height = ${FIX(64)}`, "",
   "Thing 154", "ID # = 20364", "Bits = SOLID+SHOOTABLE", `Hit points = ${TARGET_HEALTH}`, `Width = ${FIX(48)}`, `Height = ${FIX(56)}`, "",
   "Weapon 2 (Shotgun)", "Bobbing frame = 1103", "Shooting frame = 1102", "",
   "Frame 1102", "Duration = 7", "Next frame = 1103", "",
   "Frame 1103", "Duration = 1", "Next frame = 1103", "",
+  "Misc 0", "Max Health = 150", "",
   "[CODEPTR]", "FRAME 1100 = NailBomb", "FRAME 1102 = ConsumeAmmo", "FRAME 1103 = WeaponReady", "",
 ].join("\n");
 
@@ -48,6 +51,7 @@ export const READ = {
   count: (name) => [PCD.PUSHNUMBER, S[name], PCD.PUSHNUMBER, 0, PCD.THINGCOUNTNAME],
   hurt: (tid) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, APROP_HEALTH, PCD.GETACTORPROPERTY, PCD.PUSHNUMBER, TARGET_HEALTH, PCD.LT],
   items: () => [PCD.PUSHNUMBER, LEVELINFO_TOTAL_ITEMS, PCD.GETLEVELINFO],
+  prop: ([tid, prop]) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, prop, PCD.GETACTORPROPERTY],
   shellsSpent: () => [PCD.PUSHNUMBER, S.Shell, CHECKINVENTORY, PCD.PUSHNUMBER, SHELLS, PCD.LT],
 };
 
@@ -63,9 +67,11 @@ export const CHECKS = [
   ["Dropped item = 0 drops no clip", "count", "Clip", 0],
   ["NailBomb's nails hit a target past its explosion", "hurt", TID.target, 1],
   ["A_AddFlags COUNTITEM counts the item", "items", null, 1],
+  ["Physical height sets the height", "prop", [TID.higher, APROP_HEIGHT], FIX(40)],
 ];
 // [Doruk-Aksoy] Offline only, where the puking player is the one who fired.
 export const AMMO_CHECK = ["A_ConsumeAmmo takes the patched shotgun's shells", "shellsSpent", null, 1];
+export const HEALTH_CHECK = ["a health bonus stops at the patch's max health under compat_dehhealth", "prop", [0, APROP_HEALTH], PLAYER_HEALTH];
 
 export function buildDehPatchMap() {
   const m = new UdmfMap();
@@ -83,10 +89,14 @@ export function buildDehPatchMap() {
   return m;
 }
 
-// [Doruk-Aksoy] Script 3: the puking player's shells set to SHELLS.
-export const SET_SHELLS = [PCD.PUSHNUMBER, S.Shell, PCD.PUSHNUMBER, 999, TAKEINVENTORY, PCD.PUSHNUMBER, S.Shell, PCD.PUSHNUMBER, SHELLS, PCD.GIVEINVENTORY, PCD.TERMINATE];
+// [Doruk-Aksoy] Script 3: the puking player's shells set to SHELLS, and its health to PLAYER_HEALTH before a health bonus.
+export const SET_SHELLS = [PCD.PUSHNUMBER, S.Shell, PCD.PUSHNUMBER, 999, TAKEINVENTORY, PCD.PUSHNUMBER, S.Shell, PCD.PUSHNUMBER, SHELLS, PCD.GIVEINVENTORY,
+  PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, APROP_HEALTH, PCD.PUSHNUMBER, PLAYER_HEALTH, PCD.SETACTORPROPERTY, PCD.PUSHNUMBER, S.HealthBonus, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE];
 
-export const checksFor = (offline) => (offline ? [...CHECKS, AMMO_CHECK] : CHECKS);
+// [Doruk-Aksoy] compat_dehhealth, under which the health bonus stops at DeHackEd's max health.
+export const MAPINFO = "map MAP01 \"MAP01\"\n{\n  compat_dehhealth = 1\n}\n";
+
+export const checksFor = (offline) => (offline ? [...CHECKS, AMMO_CHECK, HEALTH_CHECK] : CHECKS);
 
 export function buildDehPatchPk3() {
   const behavior = acsScripts([
@@ -99,6 +109,7 @@ export function buildDehPatchPk3() {
     { name: "dehacked.txt", data: DEHACKED },
     { name: "decorate.txt", data: DECORATE },
     { name: "cvarinfo.txt", data: `server int ${COUNTER_CVAR} = 0;\n` },
+    { name: "mapinfo.txt", data: MAPINFO },
   ]);
 }
 

@@ -3,7 +3,16 @@
 
 #include "features/mbf21/computation/dehthing_compute.h"
 
+#include <climits>
+#include <cstdlib>
+
 namespace zx { namespace mbf21 {
+
+bool ComputeDehNumber(const char *text, int64_t &value, char **end)
+{
+	value = (int64_t)strtoll(text, end, 10);
+	return value >= INT_MIN && value <= (int64_t)UINT_MAX;
+}
 
 unsigned ComputeDehBloodColor(long value)
 {
@@ -19,6 +28,13 @@ unsigned ComputeDehBloodColor(long value)
 		0xffff8000,	// 8 - orange
 	};
 	return (value < 0 || value > 8) ? 0u : kColors[value];
+}
+
+int ComputeHealthBonusMax(int maxAmount, int dehMaxHealth, bool dehHealthCompat)
+{
+	if (maxAmount >= 0)
+		return maxAmount;
+	return dehHealthCompat ? dehMaxHealth : dehMaxHealth * 2;
 }
 
 }} // namespace zx::mbf21
