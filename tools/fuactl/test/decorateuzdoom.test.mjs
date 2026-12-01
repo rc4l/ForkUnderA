@@ -1,7 +1,8 @@
 // [Doruk-Aksoy] The DECORATE-gap scenario: one check actor and two markers per check, and the judge's reading of a world.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, actorDef, compareOfflineAndOnline, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE } from "../scenarios/decorateuzdoom.mjs";
+import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE } from "../scenarios/decorateuzdoom.mjs";
+import { compareOfflineAndOnline } from "../src/template.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
   const decorate = buildDecorate();

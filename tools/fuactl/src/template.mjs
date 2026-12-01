@@ -667,6 +667,13 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
 }
 compareNetplay.netgame = true;
 
-for (const compare of [compareCounter, compareOverTime, compareSequence, compareQuit, compareSoak, compareEachLaunch, compareHosted, compareNetplay]) compare.judgedAlone = true;
+// [Doruk-Aksoy] Offline first, each side by judgeLaunch, then hosted, each config by judgeNetplay.
+export async function compareOfflineAndOnline(opts, { offline = compareEachLaunch, online = compareNetplay } = {}) {
+  const a = await offline(opts);
+  const b = await online(opts);
+  return { lines: [...a.lines, ...b.lines], failed: a.failed + b.failed };
+}
+
+for (const compare of [compareCounter, compareOverTime, compareSequence, compareQuit, compareSoak, compareEachLaunch, compareHosted, compareNetplay, compareOfflineAndOnline]) compare.judgedAlone = true;
 // [Doruk-Aksoy] A compare that judges GL and the backend in one frame, which an API without GL skips; a scenario's wrapper of one sets it too.
 compareSameFrame.oneFrame = true;
