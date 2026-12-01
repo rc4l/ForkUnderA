@@ -8432,10 +8432,7 @@ int AActor::TakeSpecialDamage (AActor *inflictor, AActor *source, int damage, FN
 {
 	FState *death;
 
-	if (flags5 & MF5_NODAMAGE)
-	{
-		return 0;
-	}
+	// [MGOOOOOO] uzdoom@d940c6a2e moved the NODAMAGE check from here into P_DamageMobj after its reduced-to-zero test; keeping it here too sent every NODAMAGE hit out at that test, before pain.
 
 	// If the actor does not have a corresponding death state, then it does not take damage.
 	// Note that DeathState matches every kind of damagetype, so an actor has that, it can
