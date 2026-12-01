@@ -7659,6 +7659,7 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 	const fixed_t oldgravity = self->gravity;
 	const DWORD oldstyle = self->RenderStyle.AsDWORD;
 	const fixed_t oldalpha = self->alpha;
+	const DWORD oldtranslation = self->Translation;
 
 	// Changing these two requires relinking the actor into the world.
 	const bool linkchange = (flags & (MF_NOBLOCKMAP | MF_NOSECTOR)) != 0;
@@ -7686,6 +7687,9 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 			zx::netreplication::SendThingProperty( self, APROP_RenderStyle );
 		if (oldalpha != self->alpha)
 			zx::netreplication::SendThingProperty( self, APROP_Alpha );
+		// [Doruk-Aksoy] uzdoom@9082ef7d: Boom's colour bits change the translation.
+		if (oldtranslation != self->Translation)
+			zx::netreplication::SendThingTranslation( self );
 	}
 
 	const bool kill_after = self->CountsAsKill();

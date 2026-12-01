@@ -97,6 +97,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
 	zx::bounce::ZX_BOUNCE_Ceilings == BOUNCE_Ceilings, "features/bounce mirrors the BOUNCE_ plane flags");
@@ -3972,7 +3973,7 @@ bool FSlide::BounceWall(AActor *mo)
 	deltaangle >>= ANGLETOFINESHIFT;
 
 	movelen = fixed_t(sqrt((double)(double(mo->velx)*double(mo->velx) + double(mo->vely)*double(mo->vely))));
-	movelen = FixedMul(movelen, mo->wallbouncefactor);
+	movelen = FixedMul(movelen, zx::mbf21::GetWallBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
 
 	FBoundingBox box(mo->x, mo->y, mo->radius);
 	if (box.BoxOnLineSide(line) == -1)
@@ -4065,7 +4066,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			angle_t angle = R_PointToAngle2(BlockingMobj->x,
 				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
 			speed = P_AproxDistance(mo->velx, mo->vely);
-			speed = FixedMul(speed, mo->wallbouncefactor); // [GZ] was 0.75, using wallbouncefactor seems more consistent
+			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
 				mo->angle = angle;
 			angle >>= ANGLETOFINESHIFT;
@@ -4106,7 +4107,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 				}
 				else
 				{
-					mo->velz = FixedMul(mo->velz, mo->bouncefactor);
+					mo->velz = FixedMul(mo->velz, zx::mbf21::GetMBFBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
 				}
 			}
 			else // Don't run through this for MBF-style bounces

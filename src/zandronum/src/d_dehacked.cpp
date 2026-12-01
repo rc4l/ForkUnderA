@@ -79,6 +79,7 @@
 #include "features/mbf21/computation/dehacked_fields_compute.h"
 #include "features/mbf21/computation/dehacked_pool_compute.h"
 #include "features/mbf21/computation/mbf21_flags_compute.h"
+#include "features/mbf21/computation/dehflags_compute.h"
 #include "features/decorate-uzdoom/vanillatrans.h"
 
 // [SO] Just the way Randy said to do it :)
@@ -1168,6 +1169,15 @@ static void SetMBF21Params(FState *state, int codepointer)
 // Applies (or clears) a set of vanilla Doom thing-flag bits on an actor. Shared by the
 // A_AddFlags/A_RemoveFlags/A_JumpIfFlagsSet codepointers (their first flag word is vanilla bits;
 // the second is the MBF21 word handled by DEH_ChangeMBF21Flags). Ported from lz/mbf21.
+// [Doruk-Aksoy] uzdoom@9082ef7d: Boom's two colour bits as a level of the standard translations, 0 for none or any other.
+static int DehTranslationLevel (DWORD translation)
+{
+	for (int i = 0; i < 3; i++)
+		if (translation == TRANSLATION (TRANSLATION_Standard, i))
+			return i + 1;
+	return 0;
+}
+
 void DEH_ChangeVanillaFlags (AActor *actor, DWORD bits, bool set)
 {
 	// Bits that map directly onto ZDoom's own flags word. Excludes the SLIDE/translation slots and
@@ -1177,6 +1187,17 @@ void DEH_ChangeVanillaFlags (AActor *actor, DWORD bits, bool set)
 	{
 		if (set) actor->flags |= ActorFlags::FromInt (bits & directmask);
 		else actor->flags &= ActorFlags::FromInt (~(bits & directmask));
+	}
+	// [Doruk-Aksoy] uzdoom@9082ef7d: a DeHackEd bounce follows MISSILE, a missile bouncing classic and a grenade off walls too.
+	if (bits & MF_MISSILE)
+		actor->BounceFlags = zx::mbf21::ComputeDehMissileBounce (actor->BounceFlags, set, BOUNCE_Classic, BOUNCE_Grenade, BOUNCE_DEH);
+	// [Doruk-Aksoy] uzdoom@9082ef7d: Boom's colour bits combine into the standard translation they name.
+	for (int b = 0; b < 2; b++)
+	{
+		if (!(bits & (0x04000000u << b)))
+			continue;
+		const int level = zx::mbf21::ComputeDehTranslationLevel (DehTranslationLevel (actor->Translation), 1 << b, set);
+		actor->Translation = level ? TRANSLATION (TRANSLATION_Standard, level - 1) : 0;
 	}
 	if (bits & MF_SHADOW)
 	{
@@ -1189,7 +1210,15 @@ void DEH_ChangeVanillaFlags (AActor *actor, DWORD bits, bool set)
 		Deh21SetFlag(actor->flags6, MF6_TOUCHY, set);
 	if (bits & 0x20000000)	// MBF BOUNCES
 	{
-		if (set) actor->BounceFlags = (actor->flags & MF_MISSILE) ? BOUNCE_Classic : BOUNCE_Grenade;
+		// [Doruk-Aksoy] uzdoom@9082ef7d: what PatchThing's BOUNCES gives, a rocket's trail dropped, all taken away again on clearing.
+		Deh21SetFlag (actor->flags6, MF6_VULNERABLE, set);
+		Deh21SetFlag (actor->flags3, MF3_NOBLOCKMONST, set);
+		Deh21SetFlag (actor->flags4, MF4_FORCERADIUSDMG | MF4_DONTHARMCLASS, set);
+		if (set)
+		{
+			actor->effects &= ~FX_ROCKET;
+			actor->BounceFlags = zx::mbf21::ComputeDehBounceFlags (!!(actor->flags & MF_MISSILE), BOUNCE_Classic, BOUNCE_Grenade, BOUNCE_DEH);
+		}
 		else actor->BounceFlags = BOUNCE_None;
 	}
 	if (bits & 0x40000000)	// MBF FRIEND
@@ -1210,7 +1239,11 @@ bool DEH_CheckVanillaFlags (AActor *actor, DWORD bits)
 	const DWORD directmask = 0x03ffdfff;
 	if ((actor->flags & (bits & directmask)) != (bits & directmask)) return false;
 	if ((bits & 0x10000000) && !(actor->flags6 & MF6_TOUCHY)) return false;
-	if ((bits & 0x20000000) && actor->BounceFlags == BOUNCE_None) return false;
+	// [Doruk-Aksoy] uzdoom@9082ef7d: BOUNCES is a DeHackEd bounce, the colour bits the standard translation's.
+	if ((bits & 0x20000000) && !(actor->BounceFlags & BOUNCE_DEH)) return false;
+	const int level = DehTranslationLevel (actor->Translation);
+	if ((bits & 0x04000000) && !(level & 1)) return false;
+	if ((bits & 0x08000000) && !(level & 2)) return false;
 	if ((bits & 0x40000000) && !(actor->flags & MF_FRIENDLY)) return false;
 	// [Doruk-Aksoy] uzdoom@9082ef7d: translucent by its alpha, a ZDOOMTRANS actor counting as opaque.
 	if ((bits & 0x80000000) && !zx::decorateuzdoom::ComputeDehTranslucentSet((actor->renderflags & RF_ZDOOMTRANS) != 0, FIXED2DBL(actor->alpha))) return false;
@@ -1624,10 +1657,10 @@ static int PatchThing (int thingy)
 						// This is different from BOUNCE_Heretic behavior as in Heretic the missiles
 						// die when they bounce, while in MBF they will continue to bounce until they
 						// collide with a wall or a solid actor.
-						if (value[0] & MF_MISSILE) info->BounceFlags = BOUNCE_Classic;
 						// MBF bouncing actors that do not have the missile flag will also rebound on
 						// walls, and this does correspond roughly to the ZDoom bounce style.
-						else info->BounceFlags = BOUNCE_Grenade;
+						// [Doruk-Aksoy] uzdoom@9082ef7d: marked DeHackEd's, so the factors and the type follow the flags later.
+						info->BounceFlags = zx::mbf21::ComputeDehBounceFlags (!!(value[0] & MF_MISSILE), BOUNCE_Classic, BOUNCE_Grenade, BOUNCE_DEH);
 
 						// MBF grenades are dehacked rockets that gain the BOUNCES flag but
 						// lose the MISSILE flag, so they can be identified here easily.
@@ -1637,28 +1670,12 @@ static int PatchThing (int thingy)
 							info->effects |= FX_GRENADE;	// by grenade trail
 						}
 
-						// MBF bounce factors depend on flag combos:
-						enum
-						{
-							MBF_BOUNCE_NOGRAVITY	= (1<<FRACBITS),				// With NOGRAVITY: full momentum
-							MBF_BOUNCE_FLOATDROPOFF	= ((1<<FRACBITS) * 85) / 100,// With FLOAT and DROPOFF: 85%
-							MBF_BOUNCE_FLOAT		= ((1<<FRACBITS) * 70) / 100,// With FLOAT alone: 70%
-							MBF_BOUNCE_DEFAULT		= ((1<<FRACBITS) * 45) / 100,// Without the above flags: 45%
-							MBF_BOUNCE_WALL			= ((1<<FRACBITS) * 50) / 100,// Bouncing off walls: 50%
-						};
-						info->bouncefactor = ((value[0] & MF_NOGRAVITY) ? MBF_BOUNCE_NOGRAVITY
-							: (value[0] & MF_FLOAT) ? (value[0] & MF_DROPOFF) ? MBF_BOUNCE_FLOATDROPOFF
-							: MBF_BOUNCE_FLOAT : MBF_BOUNCE_DEFAULT);
+						// [Doruk-Aksoy] uzdoom@9082ef7d: MBF's factors and jumping are read from the flags as it bounces (features/mbf21/dehflags.h); these are defaults.
+						info->bouncefactor = fixed_t::FromRaw (zx::mbf21::kDehBounceFactor);
+						info->wallbouncefactor = fixed_t::FromRaw (zx::mbf21::kDehWallBounceFactor);
 
-						info->wallbouncefactor = ((value[0] & MF_NOGRAVITY) ? MBF_BOUNCE_NOGRAVITY : MBF_BOUNCE_WALL);
-
-						// MBF sentient actors with BOUNCE and FLOAT are able to "jump" by floating up.
-						if (info->IsSentient())
-						{
-							if (value[0] & MF_FLOAT) info->flags6 |= MF6_CANJUMP;
-						}
 						// Non sentient actors can be damaged but they shouldn't bleed.
-						else
+						if (!info->IsSentient())
 						{
 							value[0] |= MF_NOBLOOD;
 						}

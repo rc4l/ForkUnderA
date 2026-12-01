@@ -125,6 +125,7 @@
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] an actor's handle slot
 #include "version.h"
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -2111,7 +2112,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 			flags &= ~MF_INBOUNCE;
 			return false;
 		}
-		else velz = FixedMul(velz, bouncefactor);
+		else velz = FixedMul(velz, zx::mbf21::GetMBFBounceFactor(this));	// [Doruk-Aksoy] uzdoom@9082ef7d
 	}
 	else // Don't run through this for MBF-style bounces
 	{

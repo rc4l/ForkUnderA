@@ -72,6 +72,7 @@
 #include <cstring>
 #include "features/sector-damage/computation/sectordamage_compute.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -541,7 +542,7 @@ bool P_Move (AActor *actor)
 	// want to yank them to the ground here as Doom did, since that makes
 	// it difficult to thrust them vertically in a reasonable manner.
 	// [GZ] Let jumping actors jump.
-	if (!((actor->flags & MF_NOGRAVITY) || (actor->flags6 & MF6_CANJUMP))
+	if (!((actor->flags & MF_NOGRAVITY) || zx::mbf21::CanJump(actor))
 		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ))
 	{
 		return false;
@@ -639,7 +640,7 @@ bool P_Move (AActor *actor)
 	// [Doruk-Aksoy] features/chase-trim: a wall is a refusal with no thing, no special line and no jump or float over it.
 	zx::chasetrim::AfterMove(actor, speed, try_ok, tm.hardblocker,
 		!try_ok && tm.hardblocker == NULL && actor->BlockingMobj == NULL && spechit.Size() == 0 &&
-			!(tm.floatok && ((actor->flags6 & MF6_CANJUMP) || (actor->flags & MF_FLOAT))),
+			!(tm.floatok && (zx::mbf21::CanJump(actor) || (actor->flags & MF_FLOAT))),
 		actor->x == origx && actor->y == origy && actor->z == startZ);
 
 	// [GrafZahl] Interpolating monster movement as it is done here just looks bad
@@ -665,7 +666,7 @@ bool P_Move (AActor *actor)
 	// to the floor if it is within MaxStepHeight, presuming that it is
 	// actually walking down a step.
 	if (try_ok &&
-		!((actor->flags & MF_NOGRAVITY) || (actor->flags6 & MF6_CANJUMP))
+		!((actor->flags & MF_NOGRAVITY) || zx::mbf21::CanJump(actor))
 		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ))
 	{
 		if (actor->z <= actor->floorz + actor->MaxStepHeight)
@@ -697,7 +698,7 @@ bool P_Move (AActor *actor)
 	if (!try_ok)
 	{
 		// [BC] Don't float in client mode.
-		if (((actor->flags6 & MF6_CANJUMP)||(actor->flags & MF_FLOAT)) && tm.floatok &&
+		if ((zx::mbf21::CanJump(actor)||(actor->flags & MF_FLOAT)) && tm.floatok &&
 			( NETWORK_InClientMode() == false ))
 		{ // must adjust height
 			fixed_t savedz = actor->z;

@@ -17,10 +17,25 @@ type 1 `Generic_Lift` line tags. Like UZDoom, it cannot see lifts that scripts r
 The MBF compatibility preset (`compatmode 5`) sets both bits; `compat_avoidhazard` and `compat_stayonlift` set them alone.
 Only the server decides: clients keep walking until the server's `MoveThing` gives the new direction.
 
+## DeHackEd flags that follow the actor
+
+uzdoom@9082ef7d. A bounce DeHackEd gives (a patch's `BOUNCES` bit, or MBF21's `A_AddFlags`) is marked `BOUNCE_DEH`. Its
+factors are MBF's, read from the actor's flags when it bounces: 100% with NOGRAVITY, 85% with FLOAT and DROPOFF, 70%
+with FLOAT, 45% otherwise, and 50% off walls. Adding or removing MISSILE switches it between Doom's classic flat
+bounce and the grenade one. A thinking MBF bouncer that floats may rise to ledges, as `CANJUMP` lets an actor, for as
+long as it has those flags. `A_AddFlags` with `BOUNCES` also gives what a patch's `BOUNCES` gives (VULNERABLE,
+NOBLOCKMONST, FORCERADIUSDMG, DONTHARMCLASS, no rocket trail), and `A_RemoveFlags` takes it away again.
+`A_JumpIfFlagsSet` reads `BOUNCES` as a DeHackEd bounce. Boom's two colour bits set, clear and read the standard
+translation they name. A server sends the changed translation; the dropped rocket trail is not sent, since no
+command carries an actor's effects.
+
 ## Files
 
 - `computation/smartmove_compute` — the smart move's rules: which sectors endanger a walker, which lines mark lifts, the
   tag match, and when a walker turns, each roll taken only where MBF's short circuit reaches it.
+- `computation/dehflags_compute` — MBF's bounce factors and jumping from the current flags, the bounce type MISSILE
+  picks, and the colour bits' levels.
+- `dehflags.h` — `GetMBFBounceFactor`, `GetWallBounceFactor` and `CanJump` over an actor.
 - `computation/mbf21_flags_compute` — the "MBF21 Bits" mnemonics and bits.
 - `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
 - `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
@@ -40,6 +55,15 @@ Only the server decides: clients keep walking until the server's `MoveThing` giv
 - `d_main.cpp`: `compat_avoidhazard`, `compat_stayonlift`, and both bits in `compatmode 5`.
 - `thingdef/thingdef_data.cpp`: the `AVOIDHAZARDS` and `STAYONLIFT` rows.
 
+## In-engine hooks (DeHackEd flags)
+
+- `d_dehacked.cpp`: `PatchThing`'s `BOUNCES`, `DEH_ChangeVanillaFlags` and `DEH_CheckVanillaFlags`.
+- `p_map.cpp`: `FSlide::BounceWall` and `P_BounceActor` take `GetWallBounceFactor`, `P_BounceActor`'s MBF branch
+  `GetMBFBounceFactor`.
+- `p_mobj.cpp`: `AActor::FloorBounceMissile`'s MBF branch takes `GetMBFBounceFactor`.
+- `p_enemy.cpp`: `P_Move`'s four jump checks take `CanJump`.
+- `thingdef/thingdef_codeptr.cpp`: `MBF21_ChangeFlags` sends a changed translation.
+
 ## Tests
 
 - `computation/*_compute_test.cpp`.
@@ -47,3 +71,7 @@ Only the server decides: clients keep walking until the server's `MoveThing` giv
   of hurting strips or of tagged lifts, flagged, plain, and plain on a level with the compat flag. `fua_dev_smartmove`
   must count turns for the flagged and compat walkers, none for the plain ones, offline and on a server (the legacy
   netcode and snapshots), whose clients must then hold the dead walker where the server does.
+- `fuactl scenarios mbfdehflags` (`tools/fuactl/scenarios/mbfdehflags.mjs`): two missiles a script drops, given
+  `BOUNCES` by `A_AddFlags`, must rebound to MBF's factor squared of their drop (plain and FLOAT with DROPOFF). The
+  colour bits must give the standard translation and read back, and MISSILE added after BOUNCES must make the bounce
+  classic. Checked offline and on a server and its clients, the legacy netcode and snapshots.
