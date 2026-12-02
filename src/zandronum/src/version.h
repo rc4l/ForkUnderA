@@ -201,7 +201,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4553: DFloor saves its reset height whole, where an int wrapped past 32768 units (features/line-specials, guarded in DFloor::Serialize).
 // [Doruk-Aksoy] 4554: lines and sectors save their health and the level its health groups' (features/destructible, guarded in P_SerializeWorld).
 // [Doruk-Aksoy] 4555: actors save their MBF21 groups as UZDoom stores them, 0 no group (features/mbf21, older saves converted in AActor::Serialize).
-#define SAVEVER 4555
+// [Doruk-Aksoy] 4556: a DSDHacked frame no class owns saves as AActor plus its DeHackEd number past 1<<20, where nothing was written (features/mbf21, p_states.cpp).
+#define SAVEVER 4556
 
 
 #define SAVEVERSTRINGIFY2(x) #x

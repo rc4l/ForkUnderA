@@ -157,6 +157,9 @@ static TArray<const PClass *> InfoNames;
 static bool DsdHackedEnabled = false;
 static TMap<int, PClass *> DsdActors;
 static TMap<int, FState *> DsdStates;
+// [Doruk-Aksoy] Every frame a patch can number and its number, kept past FinishDehPatch for saves, the netcode and P_SetSafeFlash.
+static TMap<int, FState *> DehFrames;
+static TMap<const FState *, int> DehFrameNumbers;
 
 // bit flags for PatchThing (a .bex extension):
 struct BitName
@@ -3961,6 +3964,33 @@ void FinishDehPatch ()
 		DPrintf ("%s replaces %s\n", subclass->TypeName.GetChars(), type->TypeName.GetChars());
 	}
 
+	// [Doruk-Aksoy] The frames by number, from StateMap's spans and DSDHacked's own, before StateMap goes.
+	DehFrames.Clear();
+	DehFrameNumbers.Clear();
+	if (StateMap.Size() > 0)
+	{
+		int number = 1;
+		for (unsigned int i = 0; i < StateMap.Size(); ++i)
+		{
+			for (int k = 0; k < StateMap[i].StateSpan; ++k, ++number)
+			{
+				if (StateMap[i].State == NULL)
+					continue;
+				DehFrames[number] = StateMap[i].State + k;
+				DehFrameNumbers[StateMap[i].State + k] = number;
+			}
+		}
+	}
+	{
+		TMap<int, FState *>::Iterator it(DsdStates);
+		TMap<int, FState *>::Pair *pair;
+		while (it.NextPair(pair))
+		{
+			DehFrames[pair->Key] = pair->Value;
+			DehFrameNumbers[pair->Value] = pair->Key;
+		}
+	}
+
 	// Now that all Dehacked patches have been processed, it's okay to free StateMap.
 	StateMap.Clear();
 	StateMap.ShrinkToFit();
@@ -4158,4 +4188,33 @@ void ADehackedPickup::Serialize(FArchive &arc)
 AInventory* ADehackedPickup::GetRealPickup() // [RK] Returns the real pickup of the DEHACKED item.
 {
 		return RealPickup;
+}
+int DEH_FrameNumber (const FState *state)
+{
+	const int *number = DehFrameNumbers.CheckKey (state);
+	return number != NULL ? *number : -1;
+}
+
+FState *DEH_FrameByNumber (int number)
+{
+	FState **state = DehFrames.CheckKey (number);
+	return state != NULL ? *state : NULL;
+}
+
+// [Doruk-Aksoy] Dev tool: the console player's weapon and flash layers by DeHackEd frame number (-1 for one no patch numbers, none for an empty layer).
+DEV_MODE_CCMD (fua_dev_dehframes)
+{
+	if (consoleplayer < 0 || consoleplayer >= MAXPLAYERS || players[consoleplayer].mo == NULL)
+		return;
+	player_t &player = players[consoleplayer];
+	const FState *layers[2] = { player.psprites[ps_weapon].state, player.psprites[ps_flash].state };
+	FString shown[2];
+	for (int i = 0; i < 2; ++i)
+	{
+		if (layers[i] != NULL)
+			shown[i].Format ("%d", DEH_FrameNumber (layers[i]));
+		else
+			shown[i] = "none";
+	}
+	Printf ("dehframes weapon %s flash %s\n", shown[0].GetChars (), shown[1].GetChars ());
 }

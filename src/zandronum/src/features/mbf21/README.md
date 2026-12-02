@@ -103,6 +103,10 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   UZDoom's `DehFindSound` does, so a thing or frame may name it before the `[SOUNDS]` block. A `[SOUNDS]` line gives the
   number's sound record its `DS` lump, a vanilla number's too, so every user of that sound plays the new lump. Before, it
   made a new sound that only the patch's numbers reached.
+- A DSDHacked frame past our DEHEXTRA pool (DEHSUPP numbers frames to 15999), which no class owns, keeps its DeHackEd
+  number once the patches are applied (`DEH_FrameNumber`, UZDoom's `DehIndex`). A save records it as AActor plus that
+  number past 1<<20 (SAVEVER 4556); before, nothing was written and the save could not be read. `P_SetSafeFlash` reaches
+  a flash `index` frames past such a frame by number, as UZDoom does; before, it fell back to the first flash frame.
 
 **Groups:** infighting, projectile and splash groups are stored as written, as UZDoom stores them, so group 0 is no
 group; DSDA offset them so that DeHackEd's 0 was a group of its own. A projectile group counts only under normal
@@ -124,6 +128,7 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `dehflags.h` — `GetMBFBounceFactor`, `GetWallBounceFactor` and `CanJump` over an actor.
 - `computation/dehweapons_compute` — the ammo use a patched weapon's first attack implies.
 - `computation/dehthing_compute` — MBF21's "Blood color" table.
+- `computation/dehframes_compute` — how a save records an unowned DeHackEd frame, and `P_SetSafeFlash`'s choice.
 - `computation/dehsound_compute` — where a DeHackEd sound number leads (the table, a placeholder, or nowhere) and the
   placeholder's name.
 - `computation/mbf21_flags_compute` — the "MBF21 Bits" mnemonics and bits.
@@ -197,6 +202,12 @@ infighting setting. Saves before 4555 are converted when loaded.
   - `p_mobj.cpp` `AActor::Serialize` (saves before 4555);
   - `version.h` (SAVEVER 4555);
   - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
+- Frames:
+  - `d_dehacked.cpp` `DEH_FrameNumber`, `DEH_FrameByNumber`, their maps built in `FinishDehPatch`, and the dev tool
+    `fua_dev_dehframes` (the console player's weapon and flash frames by number);
+  - `p_states.cpp` (the save);
+  - `g_doom/a_doomweaps.cpp` `P_SetSafeFlash`;
+  - `version.h` (SAVEVER 4556).
 - Sounds: `d_dehacked.cpp` `DehFindSound`, `ReplaceSoundName` and `PatchSoundNames`, and `s_sound.h`'s
   `S_FindSoundTentative` declaration.
 
@@ -245,3 +256,9 @@ infighting setting. Saves before 4555 are converted when loaded.
   - `soundlist` must show the placeholder with its new lump, and `weapons/pistol` with sound 1's.
 
   All three checks fail on the tree before the change.
+- `fuactl scenarios mbfdehframes` (`tools/fuactl/scenarios/mbfdehframes.mjs`), offline and on a server: a thing stands on
+  frame 20000, and the plasma rifle's flash is patched to frames 20010 and 20011.
+  - The thing must still draw that frame after a save and a reload (offline).
+  - The flash, read by `fua_dev_dehframes` while the player fires, must reach both frames.
+
+  On a build with the save and the flash changes undone, the reload never reaches the level, and no flash reaches 20011.

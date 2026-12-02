@@ -14,6 +14,9 @@
 #include "thingdef/thingdef.h"
 #include "doomstat.h"
 */
+// [Doruk-Aksoy] Outside the comment, as a_doommisc.cpp includes this file whole: DEH_FrameNumber and the flash pick, for P_SetSafeFlash.
+#include "d_dehacked.h"
+#include "features/mbf21/computation/dehframes_compute.h"
 
 static FRandom pr_punch ("Punch");
 static FRandom pr_saw ("Saw");
@@ -601,7 +604,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_CloseShotgun2)
 
 void P_SetSafeFlash(AWeapon *weapon, player_t *player, FState *flashstate, int index)
 {
-
+	// [Doruk-Aksoy] uzdoom@bdd02d9b2: a flash past its class, or a DSDHacked one no class owns, is found by its DeHackEd number plus the index.
+	bool classOwnsFlash = false, classOwnsWanted = false;
 	const PClass * cls = weapon->GetClass();
 	while (cls != RUNTIME_CLASS(AWeapon))
 	{
@@ -609,35 +613,24 @@ void P_SetSafeFlash(AWeapon *weapon, player_t *player, FState *flashstate, int i
 		if (flashstate >= info->OwnedStates && flashstate < info->OwnedStates + info->NumOwnedStates)
 		{
 			// The flash state belongs to this class.
-			// Now let's check if the actually wanted state does also
-			if (flashstate+index < info->OwnedStates + info->NumOwnedStates)
-			{
-				// we're ok so set the state
-				P_SetPsprite (player, ps_flash, flashstate + index);
-				player->psprites[ps_flash].processPending = true;
-				return;
-			}
-			else
-			{
-				// oh, no! The state is beyond the end of the state table so use the original flash state.
-				P_SetPsprite (player, ps_flash, flashstate);
-				player->psprites[ps_flash].processPending = true;
-				return;
-			}
+			classOwnsFlash = true;
+			classOwnsWanted = (flashstate + index < info->OwnedStates + info->NumOwnedStates);
+			break;
 		}
 		// try again with parent class
 		cls = cls->ParentClass;
 	}
-	// if we get here the state doesn't seem to belong to any class in the inheritance chain
-	// This can happen with Dehacked if the flash states are remapped. 
-	// The only way to check this would be to go through all Dehacked modifiable actors, convert
-	// their states into a single flat array and find the correct one.
-	// Rather than that, just check to make sure it belongs to something.
-	if (FState::StaticFindStateOwner(flashstate + index) == NULL)
-	{ // Invalid state. With no index offset, it should at least be valid.
-		index = 0;
+
+	const int number = DEH_FrameNumber(flashstate);
+	FState *numbered = number >= 0 ? DEH_FrameByNumber(number + index) : NULL;
+	FState *set = flashstate;
+	switch (zx::mbf21::ComputeSafeFlashPick(classOwnsFlash, classOwnsWanted, number >= 0, numbered != NULL))
+	{
+	case zx::mbf21::kFlashWanted:		set = flashstate + index; break;
+	case zx::mbf21::kFlashDehNumbered:	set = numbered; break;
+	default:							break;
 	}
-	P_SetPsprite (player, ps_flash, flashstate + index);
+	P_SetPsprite (player, ps_flash, set);
 	player->psprites[ps_flash].processPending = true;
 }
 

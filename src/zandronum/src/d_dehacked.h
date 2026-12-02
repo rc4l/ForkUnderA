@@ -74,6 +74,11 @@ bool D_LoadDehLump(int lumpnum);
 bool D_LoadDehFile(const char *filename);
 void FinishDehPatch ();
 
+// [Doruk-Aksoy] A frame's DeHackEd number once the patches are applied, or -1 where none reaches it (UZDoom's FState::DehIndex).
+int DEH_FrameNumber (const FState *state);
+// [Doruk-Aksoy] The frame a DeHackEd number names once the patches are applied, or NULL (UZDoom's dehExtStates).
+FState *DEH_FrameByNumber (int number);
+
 // [TP] & [Zalewa]
 TArray<FString> D_GetDehFileNames();
 const TArray<FString>& D_GetDehFiles( );
