@@ -395,6 +395,9 @@ export async function judgeNetplay(set, label, { config }) {
   await cap.waitTics(sc, 70);
   const all = (command, tics, tag) => heardAfter(set, set.clients, command, tics, tag);
   each(await all(`puke ${N.A}`, 105, "mwa"), (t) => judgeA(rowsOf(t, "mwa")));
+  // [Kaori-Chani] Part G's sparker placed now, out of every later part's way, so a client that
+  // draws seldom, its mirror advancing once a frame, has the whole run to spawn before G's read.
+  await cap.exec(sc, `puke ${N.G}`, { quietMs: 300 });
   const steps = [{ script: N.C, tags: ["c"], server: false, tics: 70 },
     { script: N.D, tags: ["d"], server: false, tics: 70 }];
   for (const [m, logs] of await runSteps(set, steps, { server: false }))
@@ -421,7 +424,6 @@ export async function judgeNetplay(set, label, { config }) {
   each(await all(`puke ${N.B}`, 105, "mwb"), (t) => judgeB(rowsOf(t, "mwb")));
   // [Kaori-Chani] Five seconds before the read, since a health-only record out of view waits for
   // the two-second cosmetic clock and a busy client applies it late.
-  await cap.exec(sc, `puke ${N.G}`, { quietMs: 300 });
   await cap.exec(sc, `puke ${N.F}`, { quietMs: 300 });
   await cap.waitTics(sc, 175);
   each(await all(`puke ${N.F_READ}`, 70, "mwf"), (t) => judgeF(rowsOf(t, "mwf")));

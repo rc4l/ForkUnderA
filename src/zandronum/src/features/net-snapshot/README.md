@@ -525,7 +525,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     whose class has one of their states now sends its shooter on its enter, and a class that
     makes only client-side or inert things with them may be routed as a cosmetic. An aim at a
     master, tracer or friend player is never carried, so that spawn is counted as `never held` on
-    the `[snap] missile target` line instead of made (`MissileNeedsAim`).
+    the `[snap] missile target` line instead of made (`MissileNeedsAim`). Below level 3 a mirror's
+    missile passes its shooter's hidden legacy copy, as it passes the shooter
+    (`MissilePassesOwnCopy`), or it spawned inside that copy and exploded at once.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not

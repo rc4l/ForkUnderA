@@ -782,6 +782,17 @@ AActor* zx::netsnapshot::ActorBehindMirror(const AActor* pMirror)
 	return ((pReal != NULL) && ((pReal->NetworkFlags & NETFL_MIRROR) == 0)) ? pReal : NULL;
 }
 
+bool zx::netsnapshot::MissilePassesOwnCopy(AActor* pMissile, const AActor* pThing)
+{
+	if ((pMissile == NULL) || (pThing == NULL))
+		return false;
+	const AActor* const pTarget = pMissile->target;
+	const bool targetIsMirror = (pTarget != NULL) && ((pTarget->NetworkFlags & NETFL_MIRROR) != 0);
+	return ComputeMissilePassesCopy(targetIsMirror, (pThing->STFlags & STFL_SNAPGHOSTHIDDEN) != 0,
+		targetIsMirror && (ActorBehindMirror(pTarget) == pThing),
+		(pMissile->flags8 & MF8_HITOWNER) != 0);
+}
+
 unsigned int zx::netsnapshot::NetIDOf(const AActor* pActor)
 {
 	if (pActor == NULL)

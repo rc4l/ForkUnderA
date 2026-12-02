@@ -65,6 +65,11 @@ enum { SNAP_AIM_NONE, SNAP_AIM_TARGET, SNAP_AIM_NEVER, SNAP_AIM_UNKNOWN };
 // aim mode and pointer, a computed or combined pointer being unknown.
 int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr);
 
+// [Kaori-Chani] Whether a missile passes `thing` as it passes its shooter: a mirror's missile and
+// the shooter's own hidden legacy copy, unless the missile hits its owner (+HITOWNER).
+bool ComputeMissilePassesCopy(bool targetIsMirror, bool thingHidden, bool thingIsTargetsCopy,
+	bool hitsOwner);
+
 // [Doruk-Aksoy] Whether a mirror is made again: when the class its entity should have is known and is not the mirror's, as when a morphed player's new body takes the player's id.
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass);
 

@@ -54,6 +54,12 @@ int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr)
 	return SNAP_AIM_UNKNOWN;
 }
 
+bool ComputeMissilePassesCopy(bool targetIsMirror, bool thingHidden, bool thingIsTargetsCopy,
+	bool hitsOwner)
+{
+	return targetIsMirror && thingHidden && thingIsTargetsCopy && (hitsOwner == false);
+}
+
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass) { return wantKnown && (mirrorClass != wantClass); }
 
 uint32_t ComputeLegacyDeathFlags(uint32_t flags, uint32_t corpse, uint32_t cleared) { return (flags | corpse) & ~cleared; }

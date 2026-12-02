@@ -78,6 +78,17 @@ TEST(SnapshotFollow, AMirrorsMissileAimNeedsItsTargetOrWhatIsNeverCarried)
 	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, SNAP_AAPTR_NULL | 0x40));
 }
 
+// [Kaori-Chani] netmirrorworld part G at level 2: a mirror's missile spawned inside its shooter's
+// hidden legacy copy passes it, and no other: another's copy, a shown one, or with +HITOWNER.
+TEST(SnapshotFollow, AMirrorsMissilePassesOnlyItsShootersHiddenCopy)
+{
+	EXPECT_TRUE(ComputeMissilePassesCopy(true, true, true, false));
+	EXPECT_FALSE(ComputeMissilePassesCopy(false, true, true, false)) << "a legacy missile";
+	EXPECT_FALSE(ComputeMissilePassesCopy(true, false, true, false)) << "a copy that is shown";
+	EXPECT_FALSE(ComputeMissilePassesCopy(true, true, false, false)) << "another actor's copy";
+	EXPECT_FALSE(ComputeMissilePassesCopy(true, true, true, true)) << "+HITOWNER hits its owner";
+}
+
 // [Doruk-Aksoy] Seen 2026-11-28 by morphskin: an observer's mirror of a morphed player kept the class it was made with, so a new class on the wire makes it again.
 TEST(SnapshotFollow, AMirrorIsMadeAgainOnlyWhenTheWiresKnownClassDiffers)
 {

@@ -292,6 +292,9 @@ Lookups:
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
   reserved id), or NULL when it holds none or the actor is no mirror. ACS handles use it so no handle
   names a mirror that has a legacy copy behind it.
+- `MissilePassesOwnCopy`: whether a missile a mirror fired passes the shooter's hidden legacy copy,
+  which below level 3 stands where the mirror does and would explode the missile on its spawn
+  (`ComputeMissilePassesCopy`; a `+HITOWNER` missile does not pass).
 - `MirrorStandsIn`: whether a mirror stands in for its actor, no legacy actor holding its id on
   this client (`ComputeMirrorMayCollide`'s rule), as at level 3. Where it holds, scripts take the
   mirror for the actor: an ACS handle names the mirror itself.
@@ -475,7 +478,8 @@ call this header:
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
-  `fua_unlagged_report` the hit's snapshot id.
+  `fua_unlagged_report` the hit's snapshot id; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
+  shooter test, only for a hidden copy.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
