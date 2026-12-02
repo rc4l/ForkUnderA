@@ -1,5 +1,6 @@
 // [Doruk-Aksoy] The Khronos validation layer under driven launches: FUACTL_VALIDATE turns fua_dg_validation on at every launch, and each stopped instance's log is read for the layer's messages, which `scenarios --validate` holds to none.
 import fs from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 // [Doruk-Aksoy] What FUACTL_VALIDATE asks for: "" when unset or 0, "sync" for the synchronization checks too, "gpu" for the checks instrumented into shaders (every descriptor index a draw reads), else "core".
 export function validationMode(env = process.env) {
@@ -41,19 +42,28 @@ export function missingLayer(text) {
 }
 
 const reports = [];
+// [Doruk-Aksoy] The list of the withValidationReports call a stop runs under, so scenarios run side by side each keep their own launches' reports.
+const scope = new AsyncLocalStorage();
 
-// [Doruk-Aksoy] Reads a stopped instance's log for the layer's messages when it ran under validation, keeping them for takeValidationReports.
+// [Doruk-Aksoy] Reads a stopped instance's log for the layer's messages when it ran under validation, keeping them for withValidationReports, or takeValidationReports outside one.
 export function noteValidation(inst, read = (file) => fs.readFileSync(file, "utf8")) {
   if (!inst || !inst.validate || !inst.log) return;
   let text;
   try { text = read(inst.log); } catch { return; }
   const messages = [...missingLayer(text), ...parseValidationMessages(text)];
-  if (messages.length) reports.push({ log: inst.log, messages });
+  if (messages.length) (scope.getStore() || reports).push({ log: inst.log, messages });
 }
 
-// [Doruk-Aksoy] The reports kept since the last call, which this empties.
+// [Doruk-Aksoy] The reports kept outside any withValidationReports since the last call, which this empties.
 export function takeValidationReports() {
   return reports.splice(0, reports.length);
+}
+
+// [Doruk-Aksoy] fn's value with the reports of the instances stopped while it ran, and none of another call's beside it.
+export async function withValidationReports(fn) {
+  const mine = [];
+  const value = await scope.run(mine, fn);
+  return { value, reports: mine };
 }
 
 // [Doruk-Aksoy] One line for a run's reports, each id's count summed over its launches, errors first, and the logs to read them in; empty when there are none.
