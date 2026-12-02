@@ -13,7 +13,8 @@ or down passes what it would pass moving sideways:
 A non-solid MBF bouncer is held to the same rules, and no actor stands on a `+TOUCHY` thing.
 
 Only an actor that can pass over others (`+CANPASS`) asks `P_TestMobjZ`, so most missiles never reach it.
-UZDoom's `CanCollideWith` check is left out: this engine has no such virtual. Strife's `+SPECTRAL` check is
+UZDoom's `CanCollideWith` check is left out: it calls a ZScript virtual that returns true unless a ZScript
+class overrides it, and no mod this engine loads can, so leaving it out changes nothing. Strife's `+SPECTRAL` check is
 left out too, as our `PIT_CheckThing` has none.
 
 ## Computation
