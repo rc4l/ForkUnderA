@@ -105,7 +105,7 @@
 #include "m_random.h"
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
-#include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood, [Doruk-Aksoy] ComputeIsLoopbackAddress
+#include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
 #include "computation/acsuserinfo_compute.h"   // [rc4l] ComputeSendsUserinfoCvar, ComputeUserinfoMayKick
 #include "computation/statuschange_compute.h"   // [rc4l] ComputeMoveClearsStatuses
 #include "computation/settingtext_compute.h"   // [rc4l] ComputeFloatSettingText
