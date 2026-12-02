@@ -17,6 +17,7 @@
 #include "p_local.h"
 #include "p_enemy.h"
 #include "features/monster-stairs/monsterstairs.h"
+#include "features/thru-bits/thrubits.h"
 
 // [Doruk-Aksoy] Monsters this far (map units) from every player move every other chase call with double steps; 0 (default) turns it off.
 CVAR(Int, sv_fua_farchase, 0, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
@@ -159,7 +160,7 @@ bool Solid(const AActor *blocker, const AActor *walker)
 {
 	return blocker != walker && (blocker->flags & MF_SOLID) && !(blocker->flags & MF_NOCLIP) &&
 		((walker->flags & MF_SOLID) || (walker->flags6 & MF6_BLOCKEDBYSOLIDACTORS)) &&
-		!((blocker->flags2 | walker->flags2) & MF2_THRUACTORS);
+		!((blocker->flags2 | walker->flags2) & MF2_THRUACTORS) && !zx::thrubits::ActorsPass(walker, blocker);
 }
 
 Box BoxOf(const AActor *a)

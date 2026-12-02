@@ -3928,6 +3928,9 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_MaxStepHeight, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( pActor->MaxDropOffHeight != pActor->GetDefault( )->MaxDropOffHeight )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_MaxDropOffHeight, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
+	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's species if it's changed.
 	if ( strcmp( pActor->Species, pActor->GetDefault()->Species ) != 0 )
