@@ -38,6 +38,10 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   steady arrivals by) with its `_test.cpp`.
 - `computation/floodcheck_compute.{h,cpp}` (`ComputeTimeInstancesFlood`, the chat and userinfo flood rule
   `SERVER_CheckTimeInstancesBufferForFlood` asks) with its `_test.cpp`.
+- `computation/reliablekeepalive_compute.{h,cpp}` (`ComputeReliableKeepalive`: `SERVER_WriteCommands` sends a
+  reliable `SERVERCOMMANDS_Nothing` to a client that got no reliable packet for a second, whose sequence reveals a
+  lost last one that a quiet map would never follow; `tools/fuactl/scenarios/nettailloss.mjs`'s legacy configs)
+  with its `_test.cpp`.
 - `unlaggedreport.{h,cpp}` (`NoteServerShot`, `NoteClientShot`, the command).
 - `netrole.h` (the role queries, inline).
 - `syncedcvars.{h,cpp}` (`SyncedCVar`, `SendSyncedCVar`, `SendSyncedCVarsTo`): a server cvar a client's own simulation
