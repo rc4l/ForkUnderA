@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+//
+// [Doruk-Aksoy] Shaders asked for together (a launch's GLDEFS programs): which of them to make, and all of them settled side by side rather than in turn.
+
+#ifndef ZX_HWRENDER_SHADERBATCH_COMPUTE_H
+#define ZX_HWRENDER_SHADERBATCH_COMPUTE_H
+
+#include <cstddef>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "features/hwrender/computation/shadercache_compute.h"
+
+namespace zx { namespace hwrender {
+
+// [Doruk-Aksoy] The places in a batch of `stages` and `texts` whose shader is neither kept in `cache` nor asked for earlier in the batch, each one to make once.
+template <class Shader>
+std::vector<int> ComputeShadersToMake(const ShaderCache<Shader> &cache, const std::vector<int> &stages, const std::vector<std::string> &texts)
+{
+	std::vector<int> out;
+	std::set<std::string> asked;
+	for (size_t i = 0; i < texts.size() && i < stages.size(); i++)
+	{
+		const std::string key = ComputeShaderCacheKey(stages[i], texts[i]);
+		if (cache.kept.count(key) || !asked.insert(key).second) continue;
+		out.push_back((int)i);
+	}
+	return out;
+}
+
+// [Doruk-Aksoy] `settled(i)` asked without waiting of each of `count` items not yet settled, round after round with `idle()` between, until all have, so each goes on to its next step (a GL shader's compile to its link) as soon as it can; returns the rounds taken.
+template <class Settled, class Idle>
+int ComputeSettleAll(int count, Settled settled, Idle idle)
+{
+	std::vector<char> done(count > 0 ? (size_t)count : 0, 0);
+	int left = count > 0 ? count : 0, rounds = 0;
+	while (left > 0)
+	{
+		rounds++;
+		for (int i = 0; i < count; i++)
+			if (!done[i] && settled(i)) { done[i] = 1; left--; }
+		if (left > 0) idle();
+	}
+	return rounds;
+}
+
+}} // namespace zx::hwrender
+
+#endif // ZX_HWRENDER_SHADERBATCH_COMPUTE_H
