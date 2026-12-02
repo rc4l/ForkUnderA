@@ -49,7 +49,7 @@ debugging the wrong layer.
   `MCP_InputLocked` in `win32/i_main.cpp`, `i_input.cpp`, `i_mouse.cpp` and `dgwin32.cpp`.
 - **in a test suite, never shows at all** (Windows). `fuactl scenarios` sets `FUACTL_HIDDEN=1`, so each
   engine starts through `native/hiddenrun` on a desktop that is never switched to (the one UZDoom's
-  parity runs use); `--visible` turns it off. `play` and `launch` stay on the user's desktop.
+  parity runs use); `--visible` turns it off. `FUACTL_HIDDEN=1` hides any other launch the same way, except one asking for focus (`--play --focus`, MCP `focus: true`), which is watched.
 
 `--iwad`, `--file a.pk3,b.pk3`, `--seed` and `--arg` (raw engine arguments) pass through.
 

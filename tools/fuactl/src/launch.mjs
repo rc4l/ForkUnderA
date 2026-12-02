@@ -299,10 +299,11 @@ export function launchesWithoutFocus(opts = {}, env = process.env) {
   return v != null && v !== "" && v !== "0";
 }
 
-// [rc4l] Whether an instance runs on the hidden desktop: `hidden` decides for this launch, else FUACTL_HIDDEN (set, and not 0), which `scenarios` sets; Windows only.
+// [rc4l] Whether an instance runs on the hidden desktop: `hidden` decides for this launch, a launch asking for focus is watched and stays visible, else FUACTL_HIDDEN (set, and not 0) decides; Windows only.
 export function launchesHidden(opts = {}, env = process.env, platform = process.platform) {
   if (platform !== "win32") return false;
   if (opts.hidden != null) return !!opts.hidden;
+  if (opts.focus === true) return false;
   const v = env.FUACTL_HIDDEN;
   return v != null && v !== "" && v !== "0";
 }

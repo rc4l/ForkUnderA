@@ -114,6 +114,8 @@ test("a launch runs on the hidden desktop when asked to or when FUACTL_HIDDEN sa
   assert.equal(launchesHidden({ hidden: false }, { FUACTL_HIDDEN: "1" }, "win32"), false);
   assert.equal(launchesHidden({ hidden: true }, {}, "win32"), true);
   assert.equal(launchesHidden({ hidden: true }, { FUACTL_HIDDEN: "1" }, "linux"), false);
+  assert.equal(launchesHidden({ focus: true }, { FUACTL_HIDDEN: "1" }, "win32"), false);
+  assert.equal(launchesHidden({ focus: false }, { FUACTL_HIDDEN: "1" }, "win32"), true);
 });
 
 test("a hidden engine's pid is read from hiddenrun's line in the stdio log", () => {
