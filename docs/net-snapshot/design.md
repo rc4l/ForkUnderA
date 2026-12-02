@@ -2646,7 +2646,7 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 #### Known limits
 
 **Mirror spawns (§6.3).**
-- Only the four spawner actions run on a mirror: client-side ACS a state starts, native `Tick`
+- Only the six spawner actions run on a mirror: client-side ACS a state starts, native `Tick`
   effects and remote players' weapon states still have no producer.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
   from a record's jump, late, and random tail variants lean to the default branch.

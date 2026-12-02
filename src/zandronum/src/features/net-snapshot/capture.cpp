@@ -41,6 +41,7 @@
 #include "i_system.h"
 #include "s_sound.h"
 #include "g_level.h"		// [Kaori-Chani] G_SkillProperty, for HealthBase
+#include "actorptrselect.h"	// [Kaori-Chani] AAPTR_, asserted against ComputeAimNeed's
 // [Kaori-Chani] The time base: declarations here, bodies in posix/sdl/ and win32/, since the
 // counter is platform-specific and these declarations are not.
 #include "i_tictime.h"
@@ -55,6 +56,7 @@
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
+#include "features/net-snapshot/computation/follow_compute.h"
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -571,9 +573,18 @@ static SnapCosSpawner g_cosSpawners[] =
 	{ "A_SpawnItemEx",		0, 8, 1 << 7, 1 << 6, 10,		NULL },	// SIXF_CLIENTSIDE, SIXF_TELEFRAG
 	{ "A_CustomMissile",	0, -1, 0, 0, -1,				NULL },
 	{ "A_SpawnDebris",		0, -1, 0, 0, -1,				NULL },
+	{ "A_SpawnProjectile",	0, -1, 0, 0, -1,				NULL },
+	{ "A_SpawnObject",		0, -1, 0, 0, -1,				NULL },
 };
+typedef char snap_assert_aaptr[((SNAP_AAPTR_NULL == AAPTR_NULL)
+	&& (SNAP_AAPTR_TARGET == AAPTR_TARGET) && (SNAP_AAPTR_MASTER == AAPTR_MASTER)
+	&& (SNAP_AAPTR_TRACER == AAPTR_TRACER)
+	&& (SNAP_AAPTR_FRIENDPLAYER == AAPTR_FRIENDPLAYER) && (SNAP_AAPTR_PLAYERS == (AAPTR_PLAYER1
+	| AAPTR_PLAYER2 | AAPTR_PLAYER3 | AAPTR_PLAYER4 | AAPTR_PLAYER5 | AAPTR_PLAYER6
+	| AAPTR_PLAYER7 | AAPTR_PLAYER8))) ? 1 : -1];
 static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
+static actionf_p g_cosSpawnProjectile = NULL;
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -604,6 +615,8 @@ static void snap_CosFindFuncs()
 		g_cosSpawners[i].func = (pDesc != NULL) ? pDesc->Function : NULL;
 		if (strcmp(g_cosSpawners[i].name, "A_CustomMissile") == 0)
 			g_cosCustomMissile = g_cosSpawners[i].func;
+		else if (strcmp(g_cosSpawners[i].name, "A_SpawnProjectile") == 0)
+			g_cosSpawnProjectile = g_cosSpawners[i].func;
 	}
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
@@ -661,23 +674,28 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
 
-// The action's own tests, in its order (thingdef_codeptr.cpp A_CustomMissile):
-// the client gate on the raw class parameter, then the target unless aim mode 2.
-int zx::netsnapshot::CustomMissileNeedsTarget(const AActor* pSelf, const FState* pState)
+// The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
+// gate on the raw class parameter, then the aim pointer (parameter 6) unless aim mode 2.
+int zx::netsnapshot::MissileNeedsAim(const AActor* pSelf, const FState* pState)
 {
 	if ((pSelf == NULL) || (pState == NULL) || (pState->ActionFunc == NULL))
-		return 0;
+		return SNAP_AIM_NONE;
 	snap_CosFindFuncs();
-	if ((g_cosCustomMissile == NULL) || (pState->ActionFunc != g_cosCustomMissile))
-		return 0;
+	const actionf_p func = pState->ActionFunc;
+	if (((g_cosCustomMissile == NULL) || (func != g_cosCustomMissile))
+		&& ((g_cosSpawnProjectile == NULL) || (func != g_cosSpawnProjectile)))
+		return SNAP_AIM_NONE;
 	FxExpression* pClass = snap_CosConstParam(pState, 0);
-	FxExpression* pFlags = snap_CosConstParam(pState, 4);
-	if ((pClass == NULL) || (pFlags == NULL))
-		return 2;
+	if (pClass == NULL)
+		return SNAP_AIM_UNKNOWN;
 	const PClass* pSpawn = pClass->EvalExpression(NULL).GetClass();
 	if (NETWORK_ShouldActorNotBeSpawned(pSelf, pSpawn))
-		return 0;
-	return ((pFlags->EvalExpression(NULL).GetInt() & 3) == 2) ? 0 : 1;	// CMF_AIMMODE
+		return SNAP_AIM_NONE;
+	FxExpression* pFlags = snap_CosConstParam(pState, 4);
+	FxExpression* pPtr = snap_CosConstParam(pState, 6);
+	const int aimMode = (pFlags != NULL) ? (pFlags->EvalExpression(NULL).GetInt() & 3) : 0;
+	const int ptr = (pPtr != NULL) ? pPtr->EvalExpression(NULL).GetInt() : 0;
+	return ComputeAimNeed(pFlags != NULL, aimMode, pPtr != NULL, ptr);
 }
 
 bool zx::netsnapshot::ClassSpawns(const PClass* pType)

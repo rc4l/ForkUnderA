@@ -32,6 +32,28 @@ bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t
 	return walker && (z > centreFloor + unit);
 }
 
+int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr)
+{
+	if (flagsKnown == false)
+		return SNAP_AIM_UNKNOWN;
+	if (aimMode == 2)
+		return SNAP_AIM_NONE;
+	if (ptrKnown == false)
+		return SNAP_AIM_UNKNOWN;
+	const unsigned int p = (unsigned int)ptr;
+	if (p == 0)
+		return SNAP_AIM_NONE;
+	if ((p & (p - 1)) != 0)
+		return SNAP_AIM_UNKNOWN;
+	if ((p == SNAP_AAPTR_NULL) || ((p & SNAP_AAPTR_PLAYERS) != 0))
+		return SNAP_AIM_NONE;
+	if (p == SNAP_AAPTR_TARGET)
+		return SNAP_AIM_TARGET;
+	if ((p == SNAP_AAPTR_MASTER) || (p == SNAP_AAPTR_TRACER) || (p == SNAP_AAPTR_FRIENDPLAYER))
+		return SNAP_AIM_NEVER;
+	return SNAP_AIM_UNKNOWN;
+}
+
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass) { return wantKnown && (mirrorClass != wantClass); }
 
 uint32_t ComputeLegacyDeathFlags(uint32_t flags, uint32_t corpse, uint32_t cleared) { return (flags | corpse) & ~cleared; }

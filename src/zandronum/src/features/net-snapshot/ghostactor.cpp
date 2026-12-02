@@ -522,6 +522,8 @@ static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed
 static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
 static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
+// [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
+static unsigned int g_tgtNeverHeld = 0;
 static TMap<const PClass*, unsigned int>	g_tgtNoneByClass;
 
 enum { MS_SEED, MS_RESYNC, MS_BEHIND, MS_UNDECIDED, MS_JUMP };
@@ -538,11 +540,12 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 	if (bOk)
 	{
 		++g_msActions;
-		// Counted only where the action would have spawned with a target.
-		if ((g_msSelf != NULL) && (g_msSelf->target == NULL))
+		// Counted only where the action would have spawned with what it aims at.
+		if (g_msSelf != NULL)
 		{
-			const int need = CustomMissileNeedsTarget(g_msSelf, pState);
-			if (need == 1)
+			const int need = MissileNeedsAim(g_msSelf, pState);
+			const bool bNoTarget = (g_msSelf->target == NULL);
+			if ((need == SNAP_AIM_TARGET) && bNoTarget)
 			{
 				if (g_msSelf->flags & MF_MISSILE)
 					++g_tgtNoneMissile;
@@ -550,7 +553,12 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 					++g_tgtNoneOther;
 				ghost_CountClass(g_tgtNoneByClass, g_msSelf->GetClass());
 			}
-			else if (need == 2)
+			else if (need == SNAP_AIM_NEVER)
+			{
+				++g_tgtNeverHeld;
+				ghost_CountClass(g_tgtNoneByClass, g_msSelf->GetClass());
+			}
+			else if ((need == SNAP_AIM_UNKNOWN) && bNoTarget)
 				++g_tgtNoneUnknown;
 		}
 	}
@@ -4109,13 +4117,17 @@ static void ghost_Report()
 			g_msActions = g_msSpawned = g_msOwedTics = 0;
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;
 		}
-		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther + g_tgtNoneUnknown > 0)
+		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther
+			+ g_tgtNoneUnknown + g_tgtNeverHeld > 0)
 		{
 			const FString top = ghost_TopClasses(g_tgtNoneByClass);
 			ghost_Print("[snap] missile target: resolved at enter %u, late %u, never %u"
-				" | A_CustomMissile with no target that would spawn: missile caster %u, other %u, unknown %u | top:%s\n",
-				g_tgtAtEnter, g_tgtLate, g_tgtNever, g_tgtNoneMissile, g_tgtNoneOther, g_tgtNoneUnknown, top.GetChars());
+				" | a missile action with nothing to aim at that would spawn: missile caster %u,"
+				" other %u, never held %u, unknown %u | top:%s\n", g_tgtAtEnter, g_tgtLate,
+				g_tgtNever, g_tgtNoneMissile, g_tgtNoneOther, g_tgtNeverHeld, g_tgtNoneUnknown,
+				top.GetChars());
 			g_tgtAtEnter = g_tgtLate = g_tgtNever = g_tgtNoneMissile = g_tgtNoneOther = g_tgtNoneUnknown = 0;
+			g_tgtNeverHeld = 0;
 			g_tgtNoneByClass.Clear();
 		}
 

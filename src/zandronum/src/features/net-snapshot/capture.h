@@ -209,7 +209,7 @@ void ReportCvars();
 // is off, and at most fua_snap_maxcatchuptics while it is on (computation/catchup_compute.h).
 unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 
-// Mirror spawns: the four spawner actions, and a class owning a parameter
+// Mirror spawns: the six spawner actions, and a class owning a parameter
 // expression that runs a special.
 bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
@@ -218,10 +218,9 @@ bool ClassSpawns(const PClass *pType);
 // [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as
 // an unfriendly monster's, which the client computes from the class alone as the server does.
 int HealthBase(const PClass *pType);
-// Would this state's A_CustomMissile spawn on pSelf if it had a target:
-// 0 no (not A_CustomMissile, refused by the client gate, or aim mode 2),
-// 1 yes, 2 unknown (a computed class or flags parameter).
-int CustomMissileNeedsTarget(const AActor *pSelf, const FState *pState);
+// [Kaori-Chani] What this state's A_CustomMissile or A_SpawnProjectile needs pSelf to hold to
+// spawn, a SNAP_AIM_ value (ComputeAimNeed), SNAP_AIM_NONE for any other state or a refused class.
+int MissileNeedsAim(const AActor *pSelf, const FState *pState);
 // The shooter NetID the capture holds for a spawner missile, 0 for none.
 WORD EnterTarget(unsigned int id);
 

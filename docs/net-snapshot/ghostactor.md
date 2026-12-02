@@ -155,7 +155,10 @@ jump. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state 
 special expression. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump; of these only a jump runs the new state's spawners, owed the record's
-age up to 8 tics, with the mirror placed where it was then.
+age up to 8 tics, with the mirror placed where it was then. A missile action that would spawn on
+the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
+(`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
+snapshot never carries.
 
 ## Cosmetic events
 

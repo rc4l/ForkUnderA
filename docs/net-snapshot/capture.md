@@ -209,14 +209,17 @@ The property slots:
   its reset so the report's window is left alone.
 
 Mirror spawns (the client reads these too):
-- `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the four spawner actions, a class with a
-  spawner state anywhere up its chain (cached by class index), and a class whose parameter
-  expression runs a special.
+- `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the six spawner actions (`A_SpawnItem`,
+  `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`), a
+  class with a spawner state anywhere up its chain (cached by class index), and a class whose
+  parameter expression runs a special. A missile of such a class sends its shooter on its enter.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
-- `CustomMissileNeedsTarget`, `EnterTarget`: whether a state's `A_CustomMissile` needs a target, and
-  the shooter NetID the capture holds for a missile's enter.
+- `MissileNeedsAim`, `EnterTarget`: what a state's `A_CustomMissile` or `A_SpawnProjectile` needs a
+  mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
+  pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a
+  missile's enter.
 
 The module's own files:
 - `SnapFilePath`, `SnapFileFind`, `SnapFileNameBad`: a name resolved inside

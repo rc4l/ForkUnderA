@@ -15,7 +15,8 @@ import * as cap from "../src/capture.mjs";
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
   textureceiling: "CEIL3_5", lightlevel: 192 };
 export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
-  "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim"];
+  "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
+  "MwSpark", "MwShot", "MwExSpark"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
@@ -51,6 +52,15 @@ export const SHOOTER_Y = 512, SHOTS = 8;
 export const LANE_BARREL = [720, SHOOTER_Y];
 // [Kaori-Chani] One accurate shot a press, however long a busy client holds the button, and no
 // alert, which would wake the zombiemen off their lane: a plain puff, and one with a hit sound.
+// [Kaori-Chani] Part G: a lasting client-side thing, and a monster whose 8-tic idle loop, one
+// mirror advance however rarely a client draws, spawns three: two new spawners and the control.
+const lasting = (name, extra) => `actor ${name}\n{\n  +CLIENTSIDEONLY\n  +NOINTERACTION\n${extra}`
+  + "  States\n  {\n  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";
+const SPARKER_DECORATE = "actor MwSparker : Zombieman\n{\n  States\n  {\n  Spawn:\n"
+  + "    POSS A 2 A_SpawnObject(\"MwSpark\")\n"
+  + "    POSS A 2 A_SpawnProjectile(\"MwShot\", 32, 0, 0, 2)\n"
+  + "    POSS B 2 A_SpawnItemEx(\"MwExSpark\", 0, 0, 0, 0, 0, 0, 0, 128)\n"
+  + "    POSS B 2 A_SpawnProjectile(\"MwShot\", 32, 0, 0, 0, 0, 8)\n    Loop\n  }\n}\n";
 const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\n`
   + "  +WEAPON.NOALERT\n  States\n"
   + `  {\n  Fire:\n    PISG A 4\n    PISG B 6 A_FireBullets(0, 0, 1, 5, "${puff}")\n`
@@ -58,17 +68,22 @@ const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\
 export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons/pistol\"\n}\n"
   + "actor MwLanePost : ExplosiveBarrel\n{\n  Health 1000000\n}\n"
   + "actor MwVictim : Zombieman\n{\n}\n"
+  + lasting("MwSpark", "") + lasting("MwShot", "  +MISSILE\n  Speed 0\n")
+  + lasting("MwExSpark", "") + SPARKER_DECORATE
   + pistol("MwPlainPistol", "BulletPuff") + pistol("MwSoundPistol", "MwSoundPuff");
 const AREA = [1000, 600, 0, 450], LANE = { x: 600, y: 700, z: 16 };
 // [Kaori-Chani] Ten seconds, since the shooter's client, busy with its shots, can print late.
 const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
 export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LANE: 9,
-  LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13,
-  CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112 };
+  LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13, G: 14, G_READ: 15,
+  CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
 export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10;
+// [Kaori-Chani] Part G's spawner, near every start and out of the lane, as a mirror spawns only
+// within its work tiers.
+export const SPARKER = [300, 300];
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -125,6 +140,13 @@ const deadQuery = () => [...fn("QueryClear", sv(2)), PCD.DROP,
 const clientF = () => logScript("mwf", [callFunc(ACSF.SetActivatorByNetID, [sv(0)]), health,
   callFunc(ACSF.SetActivatorByNetID, [sv(1)]), health, [...num(0), PCD.CLASSIFYACTOR],
   deadQuery()], setSv(2, fn("QueryCreate")));
+// [Kaori-Chani] Part G: the spawner placed by the server, and each client's count of what its
+// mirror's spawner states made, which only the client can make.
+const serverG = () => [...callFunc(ACSF.SpawnForced, [S.MwSparker, ...SPARKER.map(fx), 0, 0, 0]),
+  PCD.DROP, PCD.TERMINATE];
+const serverGRead = () => [...executeAlways(N.CL_G, num(0), num(0)), PCD.TERMINATE];
+const counted = (name) => [PCD.PUSHNUMBER, S[name], PCD.PUSHNUMBER, 0, PCD.THINGCOUNTNAME];
+const clientG = () => logScript("mwg", ["MwSpark", "MwShot", "MwExSpark"].map(counted));
 
 export function buildNetMirrorWorldPk3() {
   const m = new UdmfMap();
@@ -142,7 +164,8 @@ export function buildNetMirrorWorldPk3() {
     clientside(N.CL_E_KEEP, clientEKeep()), clientside(N.CL_E_READ, clientERead()),
     clientside(N.CL_B, clientB()), closed(N.LANE, serverLane()),
     closed(N.LANE_REMOVE, serverLaneRemove()), closed(N.F, serverF()),
-    closed(N.F_READ, serverFRead()), clientside(N.CL_F, clientF()),
+    closed(N.F_READ, serverFRead()), clientside(N.CL_F, clientF()), closed(N.G, serverG()),
+    closed(N.G_READ, serverGRead()), clientside(N.CL_G, clientG()),
     { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
@@ -216,6 +239,19 @@ export function judgeF(rows) {
   if ((vClass & (ACTOR_MONSTER | ACTOR_DEAD)) !== (ACTOR_MONSTER | ACTOR_DEAD))
     faults.push(`F: ClassifyActor read the victim as ${vClass}, not a dead monster`);
   if (dead !== 1) faults.push(`F: the query for a dead victim found ${dead}, not 1`);
+  return faults;
+}
+
+// [Kaori-Chani] Part G's faults: what the sparker's mirror spawned by A_SpawnObject and
+// A_SpawnProjectile, and by A_SpawnItemEx, the control, without which mirror spawns ran at all.
+export function judgeG(rows) {
+  const r = rows[0];
+  if (!r) return ["G: logged nothing"];
+  const [spark, shot, ex] = r;
+  const faults = [];
+  if (!(ex > 0)) faults.push("G: the A_SpawnItemEx control spawned no MwExSpark");
+  if (!(spark > 0)) faults.push("G: A_SpawnObject spawned no MwSpark");
+  if (!(shot > 0)) faults.push("G: A_SpawnProjectile spawned no MwShot");
   return faults;
 }
 
@@ -349,7 +385,7 @@ async function fireShots(set, shooter) {
 
 const PASSED = "every client found the server's barrels by net id, counted and traced them, its"
   + " shots agreed, a removed barrel's handle went stale, a fresh barrel was its activator, and"
-  + " a wounded barrel and a dead monster read the server's health";
+  + " a wounded barrel and a dead monster read the server's health, and a mirror ran its spawners";
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
@@ -385,14 +421,18 @@ export async function judgeNetplay(set, label, { config }) {
   each(await all(`puke ${N.B}`, 105, "mwb"), (t) => judgeB(rowsOf(t, "mwb")));
   // [Kaori-Chani] Five seconds before the read, since a health-only record out of view waits for
   // the two-second cosmetic clock and a busy client applies it late.
+  await cap.exec(sc, `puke ${N.G}`, { quietMs: 300 });
   await cap.exec(sc, `puke ${N.F}`, { quietMs: 300 });
   await cap.waitTics(sc, 175);
   each(await all(`puke ${N.F_READ}`, 70, "mwf"), (t) => judgeF(rowsOf(t, "mwf")));
+  each(await all(`puke ${N.G_READ}`, 70, "mwg"), (t) => judgeG(rowsOf(t, "mwg")));
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, 70);
   each(await heardAfter(set, [late], `puke ${N.A}`, 105, "mwa"), (t) => judgeA(rowsOf(t, "mwa")));
   each(await heardAfter(set, [late], `puke ${N.F_READ}`, 70, "mwf"),
     (t) => judgeF(rowsOf(t, "mwf")));
+  each(await heardAfter(set, [late], `puke ${N.G_READ}`, 70, "mwg"),
+    (t) => judgeG(rowsOf(t, "mwg")));
   return result(label, faults, PASSED);
 }
 

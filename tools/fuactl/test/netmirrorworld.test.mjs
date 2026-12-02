@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
-import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF,
+import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
   judgeShots, shotTotals, judgePuffs, CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH }
   from "../scenarios/netmirrorworld.mjs";
 
@@ -14,6 +14,11 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data), /A_FireBullets\(0, 0, 1, 5, "MwSoundPuff"\)/);
   assert.match(String(files[1].data), /actor MwLanePost : ExplosiveBarrel\n\{\n  Health 1000000/);
   assert.match(String(files[1].data), /actor MwVictim : Zombieman\n/);
+  assert.match(String(files[1].data),
+    /actor MwShot\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
+  assert.match(String(files[1].data), /A_SpawnObject\("MwSpark"\)/);
+  assert.match(String(files[1].data), /A_SpawnProjectile\("MwShot", 32, 0, 0, 0, 0, 8\)/);
+  assert.match(String(files[1].data), /A_SpawnItemEx\("MwExSpark", 0, 0, 0, 0, 0, 0, 0, 128\)/);
   const lumps = readWad(files[0].data).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   const levels = CONFIGS.map((c) => [c.level, c.serverCvars.fua_snap_nolegacy]);
@@ -62,6 +67,14 @@ test("netmirrorworld's part F wants the server's health by net id, a dead monste
   assert.match(level3Today[2], /read the victim as 48, not a dead monster/);
   assert.match(level3Today[3], /found 0, not 1/);
   assert.match(judgeF([[0, A_HEALTH, 1, dead, 0x50, 1]])[0], /gave 0 and 1/);
+});
+
+test("netmirrorworld's part G wants all three spawns, the A_SpawnItemEx one the control", () => {
+  assert.deepEqual(judgeG([[3, 2, 4]]), []);
+  assert.deepEqual(judgeG([]), ["G: logged nothing"]);
+  assert.deepEqual(judgeG([[0, 0, 4]]), ["G: A_SpawnObject spawned no MwSpark",
+    "G: A_SpawnProjectile spawned no MwShot"]);
+  assert.match(judgeG([[0, 0, 0]])[0], /control spawned no MwExSpark/);
 });
 
 test("netmirrorworld's pistol part wants every shot traced and the same monster hit", () => {
