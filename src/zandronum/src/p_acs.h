@@ -453,6 +453,7 @@ enum
 	APROP_IsCrouchSliding	= 53,
 	APROP_IsWallClimbing	= 54,
 	APROP_IsAirWallRunning	= 55,
+	APROP_FUA_ThruBits	= 56,	// [Doruk-Aksoy] features/thru-bits: UZDoom's ThruBits, which UZDoom's ACS can't reach
 
 	// [rc4l] Ported from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: Zandronum's own actor properties, numbered as theirs.
 	APROP_RejumpDelay	= 150,
