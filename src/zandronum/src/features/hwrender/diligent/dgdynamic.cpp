@@ -288,11 +288,19 @@ static void AtlasCorners(const AtlasEntry *ae, zx::hwrender::SpriteCorner corner
 	for (int c = 0; c < 4; c++) zx::hwrender::ComputeAtlasUV(ae->x, ae->y, ae->w, ae->h, AtlasPageSize(), AtlasPageSize(), corners[c].u, corners[c].v);
 }
 
-// [Doruk-Aksoy] A piece's atlas entry, NULL where it has none, each miss counted by why: no flat sprite (ComputeAtlasMissReason) or an image the atlas refused.
-static const AtlasEntry *AtlasLookup(const zx::levelmesh::MeshPiece &p, bool gpuModel)
+// [Doruk-Aksoy] Whether a piece's texture coordinates all stay inside 0..1: a model surface's from its resident span, another non-quad's (a decal clipped to its wall) from its vertices in src; a quad asks nothing.
+static bool PieceUVInside(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece &p, bool gpuModel)
 {
-	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz,
-		gpuModel, gpuModel && ModelSurfaceUVInside(p) });
+	if (gpuModel) return ModelSurfaceUVInside(p);
+	if (p.quad || src == NULL) return false;
+	return zx::hwrender::ComputeAtlasUVInside(&src[p.range.offset].u, (int)p.range.count, sizeof(zx::levelmesh::MeshVertex) / sizeof(float));
+}
+
+// [Doruk-Aksoy] A piece's atlas entry, NULL where it has none, each miss counted by why (ComputeAtlasMissReason) or as an image the atlas refused; src holds the frame's vertices, NULL where every piece is a quad.
+static const AtlasEntry *AtlasLookup(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece &p, bool gpuModel)
+{
+	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz,
+		gpuModel, PieceUVInside(src, p, gpuModel) });
 	const AtlasEntry *e = AtlasFor(p.material, p.translation, why == zx::hwrender::kAtlasTakes);
 	if (e == NULL) g_stats.atlasMisses[why]++;
 	return e;
@@ -308,7 +316,7 @@ static void TicLookups(const zx::levelmesh::MeshPiece *pieces, int count, std::v
 	{
 		const zx::levelmesh::MeshPiece &p = pieces[k];
 		slots[k] = DynamicPieceSlots(k, p);
-		if (atlas) atlased[k] = AtlasLookup(p, false);
+		if (atlas) atlased[k] = AtlasLookup(NULL, p, false);
 	}
 }
 
@@ -670,7 +678,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 			const zx::levelmesh::MeshPiece &p = pieces[k];
 			// [Doruk-Aksoy] The reservation numbers the tic's pieces first, then the frame's own; a copy or a cut half has no number and is looked up.
 			slots[k] = DynamicPieceSlots(k < framePieces ? nTic + k : -1, p);
-			if (atlas) atlased[k] = AtlasLookup(p, gpuModel[k] != 0);
+			if (atlas) atlased[k] = AtlasLookup(src, p, gpuModel[k] != 0);
 			if (p.mirrorView >= 0) g_stats.dynMirrorRuns++;
 		}
 		// [rc4l] Every record filled on the pool, and each plain quad packed with its corners (ComputeSpritePack) unless a traced mirror reads its record.

@@ -40,15 +40,25 @@ void ComputeAtlasUV(int x, int y, int w, int h, int pageW, int pageH, float &u, 
 
 AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f)
 {
-	// [Doruk-Aksoy] A model surface is never a quad and always solid, so those two ask nothing of it.
-	if (f.gpuModel && !f.modelUVInside) return kAtlasMissModel;
-	if (!f.gpuModel && !f.quad) return kAtlasMissShape;
-	if (f.depthBias) return kAtlasMissDecal;
+	// [Doruk-Aksoy] A model surface is never a quad and always solid, so those two ask nothing of it; a non-quad's UVs must stay inside, as a quad's sprite UVs do.
+	if (f.gpuModel && !f.uvInside) return kAtlasMissModel;
+	if (!f.gpuModel && !f.quad && !f.uvInside) return kAtlasMissShape;
 	if (!f.gpuModel && f.solid) return kAtlasMissSolid;
 	if (f.hud) return kAtlasMissHud;
 	if (f.mirrorView >= 0 || f.onMirror >= 0) return kAtlasMissMirror;
 	if (f.fuzz != 0) return kAtlasMissFuzz;
 	return kAtlasTakes;
+}
+
+bool ComputeAtlasUVInside(const float *uv, int count, int stride)
+{
+	if (uv == nullptr || count <= 0) return false;
+	for (int i = 0; i < count; i++)
+	{
+		const float u = uv[(size_t)i * stride], v = uv[(size_t)i * stride + 1];
+		if (!(u >= 0.f && u <= 1.f && v >= 0.f && v <= 1.f)) return false;
+	}
+	return true;
 }
 
 bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f)

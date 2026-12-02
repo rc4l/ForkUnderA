@@ -87,12 +87,10 @@ TEST(SpriteAtlasCompute, OnlyPlainPointSampledSpritesOnThePerMaterialPathDrawFro
 // [Doruk-Aksoy] Only a plain flat sprite counts, and each fact that makes a piece something else refuses it alone.
 TEST(SpriteAtlasCompute, OnlyAPlainFlatSpriteCountsAsOne)
 {
-	const AtlasPieceFacts yes = { true, false, false, false, -1, -1, 0 };
+	const AtlasPieceFacts yes = { true, false, false, -1, -1, 0 };
 	EXPECT_TRUE(ComputeAtlasPieceEligible(yes));
 	AtlasPieceFacts f = yes; f.quad = false;
-	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
-	f = yes; f.depthBias = true;
-	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
+	EXPECT_FALSE(ComputeAtlasPieceEligible(f)) << "a non-quad whose UVs are not known to stay inside";
 	f = yes; f.solid = true;
 	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
 	f = yes; f.hud = true;
@@ -140,14 +138,12 @@ TEST(SpriteAtlasCompute, AnImageIsKeyedByItsTextureAndTranslation)
 
 TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
 {
-	const AtlasPieceFacts yes = { true, false, false, false, -1, -1, 0 };
+	const AtlasPieceFacts yes = { true, false, false, -1, -1, 0 };
 	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(yes));
 	AtlasPieceFacts f = yes; f.gpuModel = true; f.quad = false;
 	EXPECT_EQ(kAtlasMissModel, ComputeAtlasMissReason(f));
-	f = yes; f.quad = false; f.depthBias = true;
+	f = yes; f.quad = false; f.hud = true;
 	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f));
-	f = yes; f.depthBias = true; f.hud = true;
-	EXPECT_EQ(kAtlasMissDecal, ComputeAtlasMissReason(f));
 	f = yes; f.solid = true;
 	EXPECT_EQ(kAtlasMissSolid, ComputeAtlasMissReason(f));
 	f = yes; f.hud = true;
@@ -162,18 +158,40 @@ TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
 
 TEST(SpriteAtlasCompute, AModelSurfaceWhoseUVsStayInsideDrawsFromThePage)
 {
-	AtlasPieceFacts model = { false, false, true, false, -1, -1, 0, true, true };
+	AtlasPieceFacts model = { false, true, false, -1, -1, 0, true, true };
 	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(model));
-	AtlasPieceFacts f = model; f.modelUVInside = false;
+	AtlasPieceFacts f = model; f.uvInside = false;
 	EXPECT_EQ(kAtlasMissModel, ComputeAtlasMissReason(f));
 	f = model; f.hud = true;
 	EXPECT_EQ(kAtlasMissHud, ComputeAtlasMissReason(f));
 	f = model; f.fuzz = 1;
 	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
-	f = model; f.depthBias = true;
-	EXPECT_EQ(kAtlasMissDecal, ComputeAtlasMissReason(f));
 	f = model; f.gpuModel = false;
-	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f)) << "a solid non-quad that no shader places stays off the page";
+	EXPECT_EQ(kAtlasMissSolid, ComputeAtlasMissReason(f)) << "a solid non-quad that no shader places stays off the page";
+}
+
+TEST(SpriteAtlasCompute, ANonQuadWhoseUVsStayInsideDrawsFromThePage)
+{
+	const AtlasPieceFacts decal = { false, false, false, -1, -1, 0, false, true };
+	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(decal)) << "a decal clipped to its wall";
+	AtlasPieceFacts f = decal; f.uvInside = false;
+	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f));
+	f = decal; f.mirrorView = 1;
+	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
+}
+
+TEST(SpriteAtlasCompute, UVsAreInsideOnlyWhenEveryPairIs)
+{
+	// x, y, z, u, v per vertex, as MeshVertex holds them.
+	const float verts[] = { 0, 0, 0, 0.f, 0.f,   5, 5, 5, 1.f, 1.f,   9, 9, 9, 0.5f, 0.25f };
+	EXPECT_TRUE(ComputeAtlasUVInside(verts + 3, 3, 5));
+	EXPECT_TRUE(ComputeAtlasUVInside(verts + 3, 1, 5));
+	const float wrap[] = { 0, 0, 0, 0.f, 0.f,   5, 5, 5, 1.5f, 0.f };
+	EXPECT_FALSE(ComputeAtlasUVInside(wrap + 3, 2, 5));
+	const float below[] = { 0, 0, 0, 0.5f, -0.01f };
+	EXPECT_FALSE(ComputeAtlasUVInside(below + 3, 1, 5));
+	EXPECT_FALSE(ComputeAtlasUVInside(nullptr, 3, 5));
+	EXPECT_FALSE(ComputeAtlasUVInside(verts + 3, 0, 5));
 }
 
 TEST(SpriteAtlasCompute, AModelsRecordWordsMoveItsUVsAsTheSpriteCornersAre)

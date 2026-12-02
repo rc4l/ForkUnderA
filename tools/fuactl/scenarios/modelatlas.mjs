@@ -2,18 +2,15 @@
 // (its UVs moved onto the page by the vertex shader) and the atlas changed the frame no more than repeating it does, as Complex Doom's tracer models among its sprites need.
 //
 // usage:  node scenarios/modelatlas.mjs [port], or fuactl scenarios modelatlas [--opengl]
-import os from "node:os";
-import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
-import { decodePNG, abDiff } from "../src/pngcore.mjs";
-import { frozenAB } from "../src/shot.mjs";
 import { THING } from "../src/doomnums.mjs";
 import * as cap from "../src/capture.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import { statOf } from "./ticoverload.mjs";
 import { prismObj } from "./objmodel.mjs";
 import { SIDES } from "./spriteatlas.mjs";
+import { judgeAtlasLaunch } from "./atlastaken.mjs";
 
 // [Doruk-Aksoy] A see-through prism as a tracer is drawn, and a plain one, each an actor of its own.
 export const PRISMS = { translucent: 15020, opaque: 15021 };
@@ -38,29 +35,10 @@ export function buildModelAtlasPk3() {
 }
 
 const AT = { x: 256, y: 48, z: 0, angle: 90, pitch: 0 };
-const MISSES = /missed: (\d+) refused, (\d+) model/;
-const ATLAS_DRAWS = /sprite atlas on: (\d+) draws from it/;
 
-// [Doruk-Aksoy] The verdict: model surfaces drawn, none of them off the atlas, sprites on it, and the atlas changing the frame no more than repeating it does.
-export function judgeModelAtlas(label, { surfaces, modelMisses, atlasDraws, changed, noise }) {
-  if (!(surfaces > 0)) return { line: `FAIL ${label}: no model surface drew`, failed: 1 };
-  if (!(atlasDraws > 0)) return { line: `FAIL ${label}: nothing drew from the atlas`, failed: 1 };
-  if (modelMisses !== 0) return { line: `FAIL ${label}: ${modelMisses} model surfaces kept bindings of their own`, failed: 1 };
-  if (!(changed <= Math.max(noise, 0.01))) return { line: `FAIL ${label}: the atlas changed the frame by ${changed.toFixed(4)} against a noise of ${noise.toFixed(4)}`, failed: 1 };
-  return { line: `PASS ${label}: ${surfaces} model surfaces among ${atlasDraws} draws from the atlas, the frame ${changed.toFixed(4)} apart against ${noise.toFixed(4)} of noise`, failed: 0 };
-}
-
-export async function judgeLaunch(c, inst, label) {
-  await cap.exec(c, "fua_dg_spriteatlas 1");
-  await c.rpc("player.setpos", { ...AT });
-  await cap.waitTics(c, 35);
-  const stats = await cap.exec(c, "fua_dg_dynstats", { quietMs: 400 });
-  const misses = MISSES.exec(stats), draws = ATLAS_DRAWS.exec(stats);
-  const surfaces = statOf(parseConsoleJson(await cap.exec(c, "fua_stats json gpu/model_surfaces")), "gpu/model_surfaces", "max");
-  const files = await frozenAB(c, { cvar: "fua_dg_spriteatlas", values: ["0", "1"], at: AT, outDir: path.join(os.tmpdir(), "fuactl-modelatlas"), tag: `modelatlas_${label.replace(/\W+/g, "_")}` });
-  if (files.some((f) => !f)) return { line: `FAIL ${label}: a capture came back empty`, failed: 1 };
-  const [A, B, A2] = files.map((f) => decodePNG(f));
-  return judgeModelAtlas(label, { surfaces, modelMisses: misses ? Number(misses[2]) : NaN, atlasDraws: draws ? Number(draws[1]) : 0, ...abDiff(A, B, A2, [0, 0.05, 1, 0.75]) });
+export function judgeLaunch(c, inst, label) {
+  return judgeAtlasLaunch(c, label, { at: AT, tag: "modelatlas", what: "model surfaces", missKey: "model",
+    drawn: async (cc) => statOf(parseConsoleJson(await cap.exec(cc, "fua_stats json gpu/model_surfaces")), "gpu/model_surfaces", "max") });
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "modelatlas", wad: buildModelAtlasPk3(), maps: ["MAP01"], sides: SIDES, judgeLaunch }),

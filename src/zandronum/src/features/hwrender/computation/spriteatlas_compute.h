@@ -37,16 +37,19 @@ struct AtlasCandidate
 // [Doruk-Aksoy] What a dynamic piece is, for whether it counts as a flat sprite the atlas may take.
 struct AtlasPieceFacts
 {
-	bool quad, depthBias, solid, hud;
+	bool quad, solid, hud;
 	int mirrorView, onMirror;   // [Doruk-Aksoy] -1 when the piece is in no mirror's view and on no mirror
 	int fuzz;                   // [Doruk-Aksoy] its fuzz shader, 0 for none, whose noise and splat read the sprite's own texture coordinates
 	bool gpuModel;              // [Doruk-Aksoy] a model surface the vertex shader places from resident geometry
-	bool modelUVInside;         // [Doruk-Aksoy] such a surface's texture coordinates all inside 0..1 (ComputeModelSpanUVInside), which the shader can move onto a page
+	bool uvInside;              // [Doruk-Aksoy] a model surface's or other non-quad's texture coordinates all inside 0..1 (ComputeModelSpanUVInside, ComputeAtlasUVInside), so moving them onto a page wraps nothing
 };
 
-// [Doruk-Aksoy] Why the atlas would not take a piece, the first that holds, or kAtlasTakes for a plain flat sprite or a GPU model surface whose UVs stay inside 0..1.
-enum AtlasMiss { kAtlasTakes, kAtlasMissModel, kAtlasMissShape, kAtlasMissDecal, kAtlasMissSolid, kAtlasMissHud, kAtlasMissMirror, kAtlasMissFuzz, kAtlasMissKinds };
+// [Doruk-Aksoy] Why the atlas would not take a piece, the first that holds, or kAtlasTakes for a flat sprite, or a model surface or other non-quad (a decal) whose UVs stay inside 0..1.
+enum AtlasMiss { kAtlasTakes, kAtlasMissModel, kAtlasMissShape, kAtlasMissSolid, kAtlasMissHud, kAtlasMissMirror, kAtlasMissFuzz, kAtlasMissKinds };
 AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f);
+
+// [Doruk-Aksoy] Whether every one of count texture coordinates, u then v each stride floats apart from the last, is inside 0..1; false for none.
+bool ComputeAtlasUVInside(const float *uv, int count, int stride);
 
 // [Doruk-Aksoy] Whether the atlas may take a piece (ComputeAtlasMissReason gives kAtlasTakes).
 bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f);
