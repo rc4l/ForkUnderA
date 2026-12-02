@@ -15339,14 +15339,14 @@ ff784fc905bbc8d7d9afaf6059edc9070316a243	2021-06-13T07:42:34Z	- fixed parsing of
 cf4c72d4a7403baf0cfda9daa422919c6b05f783	2021-06-14T06:30:51Z	- fixed potential crash when sound sequence is destroyed	pending		/
 256451115b31a03dc1719f279107049afd7c8255	2021-06-15T07:35:33Z	- report correct macOS version with older SDKs	pending		/
 057cc0678b50c178a39a430c6a88f1190c116fe6	2021-06-28T14:20:35Z	- MBF21: handling of new flags in sector special.	pending		/
-c4ed0cefde60e0dbf872085cbca7c91519c43633	2021-06-28T18:17:08Z	- MBF21: implemented new line flags.	pending		/
+c4ed0cefde60e0dbf872085cbca7c91519c43633	2021-06-28T18:17:08Z	- MBF21: implemented new line flags.	adapted	line flag parsing was rc4l's; P_IsBlockedByLine (ComputeLineBlocks) for move, slide and polyobject push; BLOCKASPLAYER added to DECORATE and traces	f494ccbfe
 5b1b6f1db4f8a4bf1353fb783ecbcd298b5b26d9	2021-06-28T18:18:52Z	Add Windows 11 detection	pending		/
 3bef08b1aad9f5a0e8ed570ed47a8c79a91a99f8	2021-06-28T20:06:07Z	- MBF21: implemented the new line scroller types.	pending		/
 9b4a4157b958843250591c68e548532f5cb8d19e	2021-06-28T20:21:27Z	- added an OnDestroy method to Shape2D so that its users can explicitly free the data it holds.	pending		/
 bca8d01ab3e5a4a64bbfa24af9bfbfd4b169993d	2021-06-28T23:34:14Z	- MBF21: infighting groups.	adapted	infighting groups stored as written (0 none), as UZDoom; ours per actor from defaults	d48f69838
 cc801a7efac8fc5d38d9efd87af7c228c55c5794	2021-06-29T15:33:16Z	- MBF21: added projectile group.	adapted	projectile group in the infighting-0 branch as UZDoom's P_ProjectileImmune; stored as written, negative groupless	d48f69838
 0bb5ec0d220ab9f14a2d527f5cb751b05f6f6804	2021-06-29T15:47:52Z	- MBF21: splash group.	adapted	splash groups stored as written (0 none)	d48f69838
-e2e8ec8b3e0a31798da9c36d893235a09edd5ea0	2021-06-29T19:08:58Z	- MBF21: implemented thing flags.	pending	MBF21 thing flags came from lz/mbf21; HIGHERMPROB's MinMissileChance fixed in bb36cfe34; stock Doom actors' E*BOSS/MAP07BOSS* flags left	/
+e2e8ec8b3e0a31798da9c36d893235a09edd5ea0	2021-06-29T19:08:58Z	- MBF21: implemented thing flags.	adapted	thing flags and DEH parsing were rc4l's MBF21 port; A_BossDeath now answers MAP07/e#m8 by flag only, replacee flags, both-floor replacement; stock bosses flagged; doom1 mapinfo keys	f494ccbfe
 9b3782ea0f1bcf1e13c88870d5255865bdc8f8ea	2021-06-29T20:32:38Z	- MBF21: remaining actor properties.	pending		/
 a9ad3d1fc3c97a0dbf8cbe55bf8b3f9d329c98ea	2021-06-30T07:19:08Z	- prevent appearance of dangling pointers in corpse queue	pending		/
 b043a5a5de1565d140603d6b757d741024f9e0be	2021-06-30T12:48:13Z	- add melee range support to A_Saw and A_Punch.	pending		/
