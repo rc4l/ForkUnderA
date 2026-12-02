@@ -18,9 +18,15 @@ on:
         required: false
         type: boolean
         default: false
+      macos:
+        description: 'Build the macOS app (releases do; PR and main CI do not)'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   build-macos:
+    if: inputs.macos
     runs-on: macos-latest
     env:
       # [rc4l] CMake takes these as its compiler launcher, so every compile goes through the cache restored below.
