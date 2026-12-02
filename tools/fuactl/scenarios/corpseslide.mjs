@@ -10,8 +10,8 @@ import { RADIUS, WAVE_ON_STEPS, WAVE_WAIT_MS, stairWalkers } from "./netmonsters
 
 export const MAPS = ["MAP05"];
 
-// [Doruk-Aksoy] How long the corpses get to slide off the steps and settle.
-export const SETTLE_TICS = 35 * 4;
+// [Doruk-Aksoy] How long the corpses get to slide off the steps: MBF's push from a long step line is halved down to a fraction of a unit a tic and comes only while the corpse rests, so it creeps off.
+export const SLIDE_MS = 30000;
 
 // [Doruk-Aksoy] The dead enemies resting more than a unit above the floor under their centre, held up across steps by the highest one under their box.
 export function hoveringCorpses(actors, floors) {
@@ -20,10 +20,10 @@ export function hoveringCorpses(actors, floors) {
 }
 
 // [Doruk-Aksoy] The server's verdict: enough enemies stood on the steps to prove anything, and none of their corpses hovers.
-export function slideVerdict(label, onSteps, hovering) {
+export function slideVerdict(label, onSteps, hovering, ms) {
   if (onSteps < WAVE_ON_STEPS) return { line: `FAIL ${label}: only ${onSteps} enemies stood on the steps before they died, so nothing could slide`, failed: 1 };
-  if (hovering.length) return { line: `FAIL ${label}: ${hovering.length} corpse(s) rest above the floor under them: ${hovering.join("; ")}`, failed: 1 };
-  return { line: `PASS ${label}: ${onSteps} enemies died on the steps and every corpse slid down to the floor under it`, failed: 0 };
+  if (hovering.length) return { line: `FAIL ${label}: after ${SLIDE_MS / 1000} s ${hovering.length} corpse(s) still rest above the floor under them: ${hovering.join("; ")}`, failed: 1 };
+  return { line: `PASS ${label}: ${onSteps} enemies died on the steps and every corpse slid down to the floor under it within ${(ms / 1000).toFixed(1)} s`, failed: 0 };
 }
 
 const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
@@ -37,8 +37,13 @@ export async function judgeNetplay(set, label, { map }) {
   for (const until = Date.now() + WAVE_WAIT_MS; Date.now() < until && onSteps < WAVE_ON_STEPS; await cap.waitTics(sc, 2))
     onSteps = stairWalkers(await actorsOf(sc), floors).length;
   await cap.exec(sc, "kill monsters");
-  await cap.waitTics(sc, SETTLE_TICS);
-  const lines = [], verdict = slideVerdict(`${label} on the server`, onSteps, hoveringCorpses(await actorsOf(sc), floors));
+  const killed = Date.now();
+  let hovering = [];
+  do {
+    await cap.waitTics(sc, 35);
+    hovering = hoveringCorpses(await actorsOf(sc), floors);
+  } while (hovering.length && Date.now() - killed < SLIDE_MS);
+  const lines = [], verdict = slideVerdict(`${label} on the server`, onSteps, hovering, Date.now() - killed);
   lines.push(verdict.line);
   let failed = verdict.failed;
   // [Doruk-Aksoy] A joiner after the slide gets each corpse where it came to rest.

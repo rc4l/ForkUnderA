@@ -7,15 +7,16 @@
 
 using namespace zx::corpseslide;
 
-// [Doruk-Aksoy] Only a falling corpse hanging over a lower floor, with the setting on and off a client.
+// [Doruk-Aksoy] Only a falling corpse at rest and hanging over a lower floor, with the setting on and off a client.
 TEST(CorpseSlide, OnlyAHangingCorpseIsTipped)
 {
-	EXPECT_TRUE(ComputeTorqueApplies(true, false, true, false, 16, 0));
-	EXPECT_FALSE(ComputeTorqueApplies(false, false, true, false, 16, 0));
-	EXPECT_FALSE(ComputeTorqueApplies(true, true, true, false, 16, 0));
-	EXPECT_FALSE(ComputeTorqueApplies(true, false, false, false, 16, 0));
-	EXPECT_FALSE(ComputeTorqueApplies(true, false, true, true, 16, 0));
-	EXPECT_FALSE(ComputeTorqueApplies(true, false, true, false, 16, 16));
+	EXPECT_TRUE(ComputeTorqueApplies(true, false, true, false, true, 16, 0));
+	EXPECT_FALSE(ComputeTorqueApplies(false, false, true, false, true, 16, 0));
+	EXPECT_FALSE(ComputeTorqueApplies(true, true, true, false, true, 16, 0));
+	EXPECT_FALSE(ComputeTorqueApplies(true, false, false, false, true, 16, 0));
+	EXPECT_FALSE(ComputeTorqueApplies(true, false, true, true, true, 16, 0));
+	EXPECT_FALSE(ComputeTorqueApplies(true, false, true, false, false, 16, 0));
+	EXPECT_FALSE(ComputeTorqueApplies(true, false, true, false, true, 16, 16));
 }
 
 // [Doruk-Aksoy] A line running north: a centre east of it is on its front (negative), west on its back, each coordinate in whole units rounded down.

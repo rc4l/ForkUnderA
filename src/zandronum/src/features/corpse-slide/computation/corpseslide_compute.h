@@ -12,8 +12,8 @@ namespace zx { namespace corpseslide {
 const int kOverdrive = 6;
 const int kMaxGear = kOverdrive + 16;
 
-// [Doruk-Aksoy] Whether a thing is tipped this tic: the setting on, decided by the server or a game of one, never a client's guess, and a corpse that falls and hangs above the lowest floor under it.
-bool ComputeTorqueApplies(bool enabled, bool clientMode, bool corpse, bool noGravity, double z, double dropoffz);
+// [Doruk-Aksoy] Whether a thing is tipped this tic: the setting on, decided by the server or a game of one, never a client's guess, and a corpse that falls, at rest on its floor (MBF's P_MobjThinker), and hangs above the lowest floor under it.
+bool ComputeTorqueApplies(bool enabled, bool clientMode, bool corpse, bool noGravity, bool atRest, double z, double dropoffz);
 
 // [Doruk-Aksoy] PIT_ApplyTorque's lever: the line's (dx, dy) crossed with the thing's centre from the line's first vertex, each coordinate in whole map units as MBF takes them, negative on the line's front side.
 double ComputeTorqueLever(double lineX, double lineY, double dx, double dy, double x, double y);

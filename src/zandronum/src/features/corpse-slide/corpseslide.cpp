@@ -53,15 +53,17 @@ static void ApplyTorque(AActor *mo)
 
 void Tick(AActor *mo)
 {
+	// [Doruk-Aksoy] MBF's P_MobjThinker tips only a thing at rest on its floor, leaving one still moving to slide on its last push.
+	const bool atRest = mo->z == mo->floorz && mo->velz == 0 && (mo->velx | mo->vely) == 0;
 	const bool applies = ComputeTorqueApplies(sv_fua_corpseslide, zx::net::InClientMode(), (mo->flags & MF_CORPSE) != 0,
-		(mo->flags & MF_NOGRAVITY) != 0, FIXED2DBL(mo->z), FIXED2DBL(mo->dropoffz));
+		(mo->flags & MF_NOGRAVITY) != 0, atRest, FIXED2DBL(mo->z), FIXED2DBL(mo->dropoffz));
 	if (applies)
 	{
 		ApplyTorque(mo);
 		return;
 	}
-	// [Doruk-Aksoy] A corpse that stopped hanging lets its torque go, its resting place sent whole; nothing else is touched, as only corpses are ever pushed.
-	if (!(mo->flags & MF_CORPSE) || !(mo->flags6 & MF6_FALLING) || zx::net::InClientMode())
+	// [Doruk-Aksoy] A corpse come to rest past the ledge lets its torque go, its resting place sent whole; nothing else is touched, as only corpses are ever pushed.
+	if (!atRest || !(mo->flags & MF_CORPSE) || !(mo->flags6 & MF6_FALLING) || zx::net::InClientMode())
 		return;
 	mo->flags6 &= ~MF6_FALLING;
 	if (mo->Ext().TorqueGear != 0) mo->SetExt(&ZxActorExt::TorqueGear, 0);

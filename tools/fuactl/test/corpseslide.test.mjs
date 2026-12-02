@@ -19,7 +19,8 @@ test("a dead enemy above the floor under its centre hovers, one on it or alive d
 test("too few enemies on the steps fails, a hovering corpse fails, none passes", () => {
   assert.match(slideVerdict("x", 1, []).line, /^FAIL x: only 1 enemies stood on the steps/);
   assert.equal(slideVerdict("x", 2, ["Fatso 1"]).failed, 1);
-  assert.deepEqual(slideVerdict("x", 2, []), { line: "PASS x: 2 enemies died on the steps and every corpse slid down to the floor under it", failed: 0 });
+  assert.deepEqual(slideVerdict("x", 2, [], 4200), { line: "PASS x: 2 enemies died on the steps and every corpse slid down to the floor under it within 4.2 s", failed: 0 });
+  assert.match(slideVerdict("x", 2, ["Fatso 1"], 30000).line, /after 30 s 1 corpse\(s\) still rest/);
 });
 
 test("the slide and monster stairs are on from launch, on loopback and at 100 ms, on the map whose enemies walk up the flight", () => {

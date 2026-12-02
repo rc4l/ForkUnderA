@@ -7,9 +7,9 @@
 
 namespace zx { namespace corpseslide {
 
-bool ComputeTorqueApplies(bool enabled, bool clientMode, bool corpse, bool noGravity, double z, double dropoffz)
+bool ComputeTorqueApplies(bool enabled, bool clientMode, bool corpse, bool noGravity, bool atRest, double z, double dropoffz)
 {
-	return enabled && !clientMode && corpse && !noGravity && z > dropoffz;
+	return enabled && !clientMode && corpse && !noGravity && atRest && z > dropoffz;
 }
 
 double ComputeTorqueLever(double lineX, double lineY, double dx, double dy, double x, double y)
