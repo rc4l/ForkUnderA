@@ -1861,6 +1861,7 @@ OptionMenu "CompatibilityOptions"
 {
 	Title "COMPATIBILITY OPTIONS"
 	Option "Compatibility mode",						"compatmode", "CompatModes", "", 1
+	Option "Auto compatibility for Doom maps",		"sv_autocompat", "OnOff"	// [rc4l] uzdoom@83789d1cf
 
 	// [JDM] Separated ZDoom and Zandronum compatibility options
 	StaticText " "
@@ -1901,6 +1902,8 @@ OptionMenu "CompatibilityOptions"
 	Option "Use Doom's floor motion behavior",			"compat_floormove", "YesNo"
 	// [BB] Out of order ZDoom backport.
 	Option "Non-blocking lines can be pushed",			"compat_pushwindow", "YesNo"
+	Option "Emulate mikoportals",						"compat_emulatemikoportals", "YesNo"	// [rc4l] uzdoom@70ec7b64a
+	Option "Transfer specials carry secrets",			"compat_transfersecret", "YesNo"	// [rc4l] uzdoom@c2200d678
 
 	// [TP] Zandronum compatibility settings
 	StaticText " "
