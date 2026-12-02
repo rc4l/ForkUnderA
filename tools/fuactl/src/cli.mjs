@@ -26,8 +26,8 @@ import { png } from "./png.mjs";
 import { actorsNear } from "./actors.mjs";
 import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
-import { scenarioOptions, scenarioRun, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, apiOptions, scenarioApiPasses, launchRenderer } from "./template.mjs";
-import { describeValidation, takeValidationReports } from "./validation.mjs";
+import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, scenarioApiPasses, launchRenderer } from "./template.mjs";
+import { describeValidation, withValidationReports } from "./validation.mjs";
 import { abPerf } from "./abperf.mjs";
 import { measureCosts, formatCosts } from "./costs.mjs";
 import { runFps, fpsModes } from "./fps.mjs";
@@ -222,7 +222,7 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P]   run every template scenario (or the named ones, each passing box printed with what it measured) in turn and summarise; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; each scenario then runs again with its Vulkan side on OpenGL against Vulkan, every box at OPENGL_CEILING (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N runs up to N netgame scenarios side by side, worker k on --port P + 20k (--port needed), then the rest one at a time; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; each scenario then runs again with its Vulkan side on OpenGL against Vulkan, every box at OPENGL_CEILING (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
   motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, Vulkan and GL, sim running
@@ -423,6 +423,10 @@ async function main() {
         if (!["core", "sync", "gpu"].includes(String(flags.validate))) { console.error("--validate takes core, sync or gpu"); process.exit(2); }
         process.env.FUACTL_VALIDATE = String(flags.validate);
       }
+      // [Doruk-Aksoy] --jobs N runs up to N netgame scenarios side by side, worker k on --port P + WORKER_PORT_SPAN*k, and every other scenario after them one at a time.
+      const jobs = flags.jobs === undefined ? 1 : Number(flags.jobs);
+      if (!Number.isInteger(jobs) || jobs < 1) { console.error(`--jobs wants a whole number of 1 or more, not ${flags.jobs}`); process.exit(2); }
+      if (jobs > 1 && !flags.port) { console.error(`--jobs needs --port P, worker k running on P + ${WORKER_PORT_SPAN}k`); process.exit(2); }
       const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scenarios");
       const files = templateScenarioFiles(dir, rest);
       // [rc4l] --side S --cvar k=v runs a scenario with one side changed, to show a regression test fails under the behaviour it guards against.
@@ -431,34 +435,41 @@ async function main() {
       const passes = scenarioApiPasses({ webgpu: !!flags.webgpu, opengl: !!flags.opengl, noOpengl: !!flags["no-opengl"] || !!flags.side });
       console.log(`engine ${resolveEngine()}`);
       let failed = 0, skipped = 0;
+      const started = Date.now();
       // [rc4l] --matrix k=a,b runs the suite once per value with the cvar on every side and netgame config, the label naming which run a line came from.
       const sets = flags.matrix ? matrixSets(flags.matrix) : [null];
       const runs = sets.flatMap((set) => passes.map((api) => {
-        const adjust = api ? apiOptions(api) : sideAdj;
-        const ported = flags.port ? portAdjust(Number(flags.port), adjust) : adjust;
+        // [Doruk-Aksoy] --quick runs each netgame on the first config each of its maps runs.
+        const adjust = flags.quick ? quickAdjust(api ? apiOptions(api) : sideAdj) : api ? apiOptions(api) : sideAdj;
         const label = [set ? Object.entries(set).map(([k, v]) => `${k}=${v}`).join(" ") : "", api || ""].filter(Boolean).join(" ");
-        return { label, adjust: set ? matrixAdjust(set, ported) : ported };
+        const adjustFor = (worker) => {
+          const ported = flags.port ? portAdjust(workerPort(Number(flags.port), worker), adjust) : adjust;
+          return set ? matrixAdjust(set, ported) : ported;
+        };
+        return { label, adjustFor };
       }));
+      // [rc4l] Named scenarios print their passing boxes too, each with what it measured, which is what a new scenario's ceiling is set from.
+      const showPasses = rest.length > 0 && !rest.some((n) => String(n).includes("*"));
+      const urls = files.map((f) => pathToFileURL(path.join(dir, f)).href);
+      for (const url of urls) await import(url);
       for (const r of runs) {
         if (r.label) console.log(`-- ${r.label}`);
-        for (const f of files) {
-          const url = pathToFileURL(path.join(dir, f)).href;
-          await import(url);
-          const run = scenarioRun(url, r.adjust);
-          if (!run) continue;
-          let out;
-          takeValidationReports();
+        await runPool(files.map((f, i) => ({ f, url: urls[i] })), jobs, async ({ f, url }, worker) => {
+          const run = scenarioRun(url, r.adjustFor(worker));
+          if (!run) return;
+          const t0 = Date.now();
           // [rc4l] A scenario that throws is one failure, not the end of the run.
-          try { out = await run(); } catch (e) { out = { lines: [`error: ${e.message}`], code: 1 }; }
-          const validation = describeValidation(takeValidationReports());
+          let { value: out, reports } = await withValidationReports(async () => { try { return await run(); } catch (e) { return { lines: [`error: ${e.message}`], code: 1 }; } });
+          const validation = describeValidation(reports);
           if (validation.length) out = { ...out, lines: [...out.lines, ...validation], code: 1 };
-          // [rc4l] Named scenarios print their passing boxes too, each with what it measured, which is what a new scenario's ceiling is set from.
-          for (const l of out.lines.filter((x) => rest.length > 0 || !x.startsWith("PASS"))) console.log(`${(r.label ? `${r.label} ` : "") + f.slice(0, -4).padEnd(18)} ${l}`);
+          // [Doruk-Aksoy] Each scenario's time on its last line, which is what --jobs and --quick are judged by.
+          const lines = out.skipped ? out.lines : [...out.lines.slice(0, -1), `${out.lines.at(-1)} (${((Date.now() - t0) / 1000).toFixed(1)}s)`];
+          for (const l of lines.filter((x) => showPasses || !x.startsWith("PASS"))) console.log(`${(r.label ? `${r.label} ` : "") + f.slice(0, -4).padEnd(18)} ${l}`);
           if (out.skipped) skipped++;
           if (out.code !== 0) failed++;
-        }
+        }, ({ url }) => scenarioBeside(url));
       }
-      const ran = skipped ? ` (${skipped} skipped)` : "";
+      const ran = `${skipped ? ` (${skipped} skipped)` : ""} in ${((Date.now() - started) / 60000).toFixed(1)} min`;
       console.log(failed ? `${failed} scenario(s) failed${ran}` : `every scenario within its limits${ran}`);
       process.exitCode = failed ? 1 : 0;
       break;

@@ -1,5 +1,6 @@
 // [rc4l] A netgame for tests on loopback: a locked server hosting a map and clients that join it as players or as observers (players another player is judged by), each with its own simulated ping and loss, torn down together.
 import fs from "node:fs";
+import dgram from "node:dgram";
 import { launchInstance, stopInstance } from "./launch.mjs";
 import { attach } from "./session.mjs";
 import * as cap from "./capture.mjs";
@@ -100,7 +101,16 @@ export async function joinThroughBrowser(c, address, deps = {}, { lan = false } 
 
 // [rc4l] Launches one client into a set, joins it to the game and waits until the server holds it playing; via "browser" joins from the browser by address and "lan" from its LAN listing, and files replaces the set's wads, empty for a client that has to fetch them.
 // [Doruk-Aksoy] userDir names the client's user folder (features/userdir), for a client that has to find what an earlier launch left there.
-export async function addClient(set, { role = "player", lag = 0, loss = 0, jitter = 0, cvars = set.clientCvars || {}, forUser = false, files = set.files, via = "connect", args = [], userDir } = {}, deps = {}) {
+// [Doruk-Aksoy] The launch of the set's client in slot index, connecting on its command line unless it joins from the browser.
+export function clientLaunch(set, index, { lag = 0, loss = 0, jitter = 0, cvars = set.clientCvars || {}, forUser = false, files = set.files, via = "connect", args = [], userDir } = {}) {
+  // [rc4l] -record starts a clientside demo only beside -connect on the command line, so a recording client connects that way.
+  const reach = via === "browser" || via === "lan" ? {} : { connect: `127.0.0.1:${set.gamePort}`, connectArg: via === "launch" || args.includes("-record") };
+  return { port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}), ...reach };
+}
+
+// [Doruk-Aksoy] booted is the slot's instance when it was launched already (clientLaunch), as a set's first client is beside its server.
+export async function addClient(set, spec = {}, deps = {}) {
+  const { role = "player", lag = 0, loss = 0, jitter = 0, via = "connect", booted = null } = spec;
   const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, exec = cap.exec, sleep = cap.sleep, timeoutMs = scaled(60000) } = deps;
   const index = set.clients.length;
   // [rc4l] The slot is taken before the launch, so clients added at once each get their own port.
@@ -108,10 +118,7 @@ export async function addClient(set, { role = "player", lag = 0, loss = 0, jitte
   set.clients.push(client);
   const address = `127.0.0.1:${set.gamePort}`;
   const fromBrowser = via === "browser" || via === "lan";
-  // [rc4l] -record starts a clientside demo only beside -connect on the command line, so a recording client connects that way.
-  const connectArg = via === "launch" || args.includes("-record");
-  const inst = client.inst = await launch({ port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], ...(fromBrowser ? {} : { connect: address, connectArg }),
-    cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}) });
+  const inst = client.inst = booted || await launch(clientLaunch(set, index, spec));
   const readLog = deps.readLog || readEngineLog;
   try {
     client.c = await connect(inst);
@@ -230,28 +237,42 @@ export async function closeNetplay(set, stop = stopInstance) {
 
 // [rc4l] The set: a server in the map, then each client of clientRoles joined in turn (the late joiner left to the caller's addClient).
 export async function launchNetplay(opts = {}, deps = {}) {
-  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, timeoutMs = scaled(60000) } = deps;
+  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, timeoutMs = scaled(60000) } = deps;
   const { iwad, map, files = [], players = 1, observers = 0, lag = "", loss = "", jitter = "", basePort = NETPLAY_BRIDGE_PORT, gamePort = NETPLAY_GAME_PORT,
     forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan" } = opts;
   const roles = clientRoles({ players, observers });
   const lags = perClient(lag, roles.length), losses = perClient(loss, roles.length), jitters = perClient(jitter, roles.length);
   // [Doruk-Aksoy] The set keeps its clients' API, so a client added later runs on it too.
   const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [] };
+  const specs = roles.map((role, i) => ({ role, lag: lags[i], loss: losses[i], jitter: jitters[i], cvars: perClientCvars, forUser: forUser && i === 0, args: clientExtraArgs[i] || [] }));
+  // [Doruk-Aksoy] Checked before any launch, since the first client connects while its server boots and would join another engine holding the port.
+  if (!(await portFree(gamePort))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);
+  let first = null;
   try {
     // [rc4l] Announcing through its cvar, so a caller's sv_broadcast 0 still turns it off.
     const inst = await launch({ port: basePort, iwad, map, extraArgs: serverArgs({ files, gamePort, broadcast, cheats }), cvars: { ...(broadcast ? { sv_broadcast: 1 } : {}), ...cvars } });
     set.server = { inst, c: null, role: "server" };
+    // [Doruk-Aksoy] The first client boots beside the server, where it waited for the server to be up; the rest still wait for the one before, so each keeps its player number.
+    if (specs.length) first = await launch(clientLaunch(set, 0, specs[0]));
     set.server.c = await connect(inst);
     await waitInLevel(set.server.c, timeoutMs);
     assertGamePort(readLog(inst), gamePort);
-    for (let i = 0; i < roles.length; i++) {
-      await addClient(set, { role: roles[i], lag: lags[i], loss: losses[i], jitter: jitters[i], cvars: perClientCvars, forUser: forUser && i === 0, args: clientExtraArgs[i] || [] }, deps);
-    }
+    for (let i = 0; i < specs.length; i++) await addClient(set, { ...specs[i], booted: i === 0 ? first : null }, deps);
     return set;
   } catch (e) {
     await closeNetplay(set, stop);
+    if (first && !set.clients.length) await stop(first);
     throw e;
   }
+}
+
+// [Doruk-Aksoy] Whether nothing holds UDP port on loopback, which a server's -host binds.
+export function udpPortFree(port, host = "127.0.0.1") {
+  return new Promise((resolve) => {
+    const s = dgram.createSocket("udp4");
+    s.once("error", () => { s.close(); resolve(false); });
+    s.bind(port, host, () => s.close(() => resolve(true)));
+  });
 }
 
 // [rc4l] The set as the session file records it, so later commands reach each instance by port and token.

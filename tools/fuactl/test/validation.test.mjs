@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validationMode, validationLaunch, parseValidationMessages, noteValidation, takeValidationReports, describeValidation, missingLayer } from "../src/validation.mjs";
+import { validationMode, validationLaunch, parseValidationMessages, noteValidation, takeValidationReports, describeValidation, missingLayer, withValidationReports } from "../src/validation.mjs";
 
 // [Doruk-Aksoy] Two layer messages as the engine console prints them, with a plain Diligent warning that is no layer message between them.
 const LOG = [
@@ -59,6 +59,17 @@ test("a stopped validated instance's messages are kept until taken, and an insta
   const taken = takeValidationReports();
   assert.equal(taken.length, 1);
   assert.equal(taken[0].log, "a.log");
+  assert.deepEqual(takeValidationReports(), []);
+});
+
+// [Doruk-Aksoy] Scenarios run side by side (scenarios --jobs) each stop their own launches while the others' stop too.
+test("each call keeps the reports of the instances stopped under it, interleaved or not, and none leak outside", async () => {
+  takeValidationReports();
+  const tick = () => new Promise((r) => setImmediate(r));
+  const stopping = (logs) => async () => { for (const log of logs) { await tick(); noteValidation({ validate: "core", log }, () => LOG); } return logs.length; };
+  const [a, b] = await Promise.all([withValidationReports(stopping(["a1.log", "a2.log"])), withValidationReports(stopping(["b1.log"]))]);
+  assert.deepEqual([a.value, a.reports.map((r) => r.log)], [2, ["a1.log", "a2.log"]]);
+  assert.deepEqual([b.value, b.reports.map((r) => r.log)], [1, ["b1.log"]]);
   assert.deepEqual(takeValidationReports(), []);
 });
 
