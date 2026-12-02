@@ -414,6 +414,8 @@ void FlushTextureCache();
 // [rc4l] Drop one material's per-material bindings and the batches' copies, so its next draw binds what it shows now.
 void ForgetMaterialSRBs(const void *material);
 void MaterialSRBCounts(int &cached, int &batch);
+// [Doruk-Aksoy] How many layer-row buffers the materials' bindings share between them (OpenGL's, LayerRowBuffer).
+int LayerRowCount();
 int MaterialSlotCount();
 // [Doruk-Aksoy] `inMesh` for a baked piece's key, whose slot is pinned with its ANIMDEFS frames, since the bake froze the number into its record.
 int MaterialSlotFor(const void *material, int translation, bool inMesh);
@@ -439,10 +441,10 @@ void ReleaseMaterialSRBs();
 void ReleaseLevelViews();
 // [Doruk-Aksoy] Every binding holding the level's buffers, released so the next ones hold the current buffers.
 void ReleaseLevelBindings();
-// [Doruk-Aksoy] Called once a level buffer was made anew: the bindings holding the old one go.
+// [Doruk-Aksoy] Called once a level buffer was made anew: the bindings holding the old one go, or on OpenGL the materials' take the new one in place.
 void LevelBuffersReplaced();
-// [Doruk-Aksoy] The current level buffers on a binding just made, on whichever of its stages declares them.
-void BindLevelBuffers(Diligent::IShaderResourceBinding *srb);
+// [Doruk-Aksoy] The current level buffers on a binding, on whichever of its stages declares them; ALLOW_OVERWRITE in flags replaces those it holds.
+void BindLevelBuffers(Diligent::IShaderResourceBinding *srb, Diligent::SET_SHADER_RESOURCE_FLAGS flags = Diligent::SET_SHADER_RESOURCE_FLAG_NONE);
 // [Doruk-Aksoy] Under fua_dg_check_level_bindings, counts a binding about to be committed holding another level buffer than the current one.
 void CheckLevelBindings(Diligent::IShaderResourceBinding *srb);
 void ReleaseWorldSRBs();

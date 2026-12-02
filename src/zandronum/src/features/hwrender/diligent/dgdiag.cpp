@@ -585,6 +585,7 @@ DEV_MODE_CCMD( fua_dg_srbcost )
 	const int srbs = cached + batch;
 	Printf( "material SRBs live: %d cached + %d batch = %d" "\n",
 		cached, batch, srbs );
+	Printf( "material layer rows live: %d\n", zx::hwrender::LayerRowCount( ) );
 	Printf( "a %d-slot STATIC sampler array would add %lld combined-image-sampler descriptors" "\n",
 		slots, (long long)slots * (long long)srbs );
 	Printf( "one SRB per pipeline instead -- which is what bindless is FOR -- would add %d" "\n",
