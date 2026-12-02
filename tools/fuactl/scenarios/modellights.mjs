@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Per-pixel model lights (uzdoom@62afe5f0 hw_GetDynModelLight): a grey OBJ cube with a red light off its east face, seen from the west in MAP01 and the east in MAP02, on Vulkan and OpenGL: exit 0 when the lit face is red and the far face takes none of it, as UZDoom draws it, where one light for the whole actor reddened every face.
+// [Doruk-Aksoy] Per-pixel model lights (uzdoom@62afe5f0 hw_GetDynModelLight): a grey OBJ cube with a red light off its east face, seen from the west in MAP01 and the east in MAP02, and a wide cube (radius 32) facing a light past a solid wall in MAP03 and the same light on its side in MAP04, on Vulkan and OpenGL: exit 0 when lit faces are red and the far face and the walled-off one take none of it, as UZDoom draws them.
 //
 // usage:  node scenarios/modellights.mjs              ours (fuactl scenarios runs it on Vulkan, then OpenGL)
 //         node scenarios/modellights.mjs --uzdoom     UZDoom (FUACTL_UZDOOM, --uzdoom-backend gl or vulkan): the same pk3's pictures
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG, decodePNG } from "../src/pngcore.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
-import { runUzdoom, newestPng, parityUzdoomBackend } from "../src/uzdoom.mjs";
+import { runUzdoom, newestPng, parityUzdoomBackend, matchedCvars, PARITY_SIZE } from "../src/uzdoom.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { captureVulkan } from "../src/shot.mjs";
 import * as cap from "../src/capture.mjs";
@@ -68,12 +68,30 @@ function room(map, eastView) {
   return wad(mapLumps(map, m));
 }
 
+// [Doruk-Aksoy] A wide cube (radius 32, which UZDoom lights from the subsectors its circle walks) 80 units west of a solid wall, the player between them looking at its east face; the red light 128 from that face, past the wall in a sealed room (MAP03), or on this side (MAP04).
+export const WIDE = { x: 400, y: 256 };
+function wideRoom(map, behindWall) {
+  const m = new UdmfMap();
+  const floor = { heightfloor: 0, heightceiling: 192, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 128 };
+  m.room(0, 0, 512, 512, floor, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.room(528, 0, 1040, 512, floor, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ ...WIDE, angle: 0, type: 20301 });
+  m.thing({ x: behindWall ? 560 : 472, y: WIDE.y, height: HEIGHT / 2, type: THING.PointLight, arg0: 255, arg1: 0, arg2: 0, arg3: 160 });
+  m.thing({ x: 490, y: WIDE.y, angle: 180, type: 1 });
+  return wad(mapLumps(map, m));
+}
+
+const cubeActor = (name, num, radius) => `Actor ${name} ${num}\n{\n  Radius ${radius}\n  Height 64\n  +NOGRAVITY\n  +NOINTERACTION\n  States\n  {\n  Spawn:\n    ELEC A -1\n    Stop\n  }\n}\n`;
+const cubeModel = (name) => `Model ${name}\n{\n  Path "models/"\n  Model 0 "zxcube.obj"\n  Scale 1.0 1.0 1.0\n  FrameIndex ELEC A 0 0\n}\n`;
+
 export function buildModelLightsPk3() {
   return pk3([
     { name: "maps/MAP01.wad", data: room("MAP01", false) },
     { name: "maps/MAP02.wad", data: room("MAP02", true) },
-    { name: "decorate.txt", data: "Actor ZXLitCube 20300\n{\n  Radius 16\n  Height 64\n  +NOGRAVITY\n  +NOINTERACTION\n  States\n  {\n  Spawn:\n    ELEC A -1\n    Stop\n  }\n}\n" },
-    { name: "modeldef.txt", data: 'Model ZXLitCube\n{\n  Path "models/"\n  Model 0 "zxcube.obj"\n  Scale 1.0 1.0 1.0\n  FrameIndex ELEC A 0 0\n}\n' },
+    { name: "maps/MAP03.wad", data: wideRoom("MAP03", true) },
+    { name: "maps/MAP04.wad", data: wideRoom("MAP04", false) },
+    { name: "decorate.txt", data: cubeActor("ZXLitCube", 20300, 16) + cubeActor("ZXWideCube", 20301, 32) },
+    { name: "modeldef.txt", data: cubeModel("ZXLitCube") + cubeModel("ZXWideCube") },
     { name: "models/zxcube.obj", data: cubeObj() },
     { name: "textures/ZXGREY.png", data: grey() },
   ]);
@@ -94,19 +112,25 @@ export function redExcess(p, box = FACE_BOX) {
   return n ? sum / n : 0;
 }
 
-// [Doruk-Aksoy] MAP01 sees the far face, which must take none of the light; MAP02 the near one, which must be red, or nothing was lit at all.
+// [Doruk-Aksoy] What each map's face must show: MAP01 the far face and MAP03 the face toward a light past a wall take none of it; MAP02 and MAP04 are lit, or nothing was lit at all.
+export const DARK_MAPS = { MAP01: "far face", MAP03: "face toward the light past the wall" };
+export const MAPS = ["MAP01", "MAP02", "MAP03", "MAP04"];
+
 export function judgeFace(label, map, excess) {
-  const far = map === "MAP01";
-  const ok = far ? excess < DARK_RED : excess > LIT_RED;
-  const what = far ? `far face ${excess.toFixed(1)} redder than green, under ${DARK_RED} wanted` : `lit face ${excess.toFixed(1)} redder than green, over ${LIT_RED} wanted`;
+  const dark = DARK_MAPS[map];
+  const ok = dark ? excess < DARK_RED : excess > LIT_RED;
+  const what = dark ? `${dark} ${excess.toFixed(1)} redder than green, under ${DARK_RED} wanted` : `lit face ${excess.toFixed(1)} redder than green, over ${LIT_RED} wanted`;
   return { line: `${ok ? "PASS" : "FAIL"} ${label}: ${what}`, failed: ok ? 0 : 1 };
 }
 
 export const VIEW = ["r_drawplayersprites 0", "crosshair 0"];
 
+// [Doruk-Aksoy] Each side's settings as cvar lines, both engines pinned to the same light and fog modes, filtering and framing (matchedCvars), so a lit face reads alike.
+export const matchedLines = (side) => Object.entries(matchedCvars(side)).map(([k, v]) => `${k} ${v}`);
+
 export async function judgeLaunch(c, inst, label) {
   const map = String(label).split(" ")[0];
-  for (const line of VIEW) await cap.exec(c, line);
+  for (const line of [...VIEW, ...matchedLines("ours")]) await cap.exec(c, line);
   await cap.waitTics(c, 35);
   const shot = await captureVulkan(c, path.join(os.tmpdir(), `fua-modellights-${String(label).replace(/\s+/g, "-")}.png`));
   if (!shot) return { line: `FAIL ${label}: no picture was taken`, failed: 1 };
@@ -121,10 +145,10 @@ if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process
   fs.writeFileSync(pk3File, buildModelLightsPk3());
   const backend = parityUzdoomBackend(process.argv);
   let failed = 0;
-  for (const map of ["MAP01", "MAP02"]) {
+  for (const map of MAPS) {
     const at = path.join(dir, map);
     fs.mkdirSync(at);
-    runUzdoom({ pk3: pk3File, map, chain: `wait 35;${VIEW.join(";")};wait 5;screenshot;wait 35;quit`, dir: at, backend });
+    runUzdoom({ pk3: pk3File, map, chain: `wait 35;${[...VIEW, ...matchedLines("uzdoom")].join(";")};wait 5;screenshot;wait 35;quit`, dir: at, backend });
     const png = newestPng(at);
     const r = png ? judgeFace(`${map} UZDoom ${backend}`, map, redExcess(decodePNG(png))) : { line: `FAIL ${map} UZDoom ${backend}: no picture`, failed: 1 };
     console.log(r.line);
@@ -133,5 +157,6 @@ if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process
   console.log(dir);
   process.exit(failed ? 1 : 0);
 } else {
-  runScenarioIfMain(import.meta.url, () => ({ name: "modellights", wad: buildModelLightsPk3(), maps: ["MAP01", "MAP02"], sides: SIDES, judgeLaunch }), compareEachLaunch);
+  runScenarioIfMain(import.meta.url, () => ({ name: "modellights", wad: buildModelLightsPk3(), maps: MAPS, sides: SIDES, judgeLaunch,
+    size: [PARITY_SIZE.width, PARITY_SIZE.height] }), compareEachLaunch);
 }
