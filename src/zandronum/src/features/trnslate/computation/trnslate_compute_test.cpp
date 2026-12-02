@@ -484,3 +484,19 @@ TEST(TrnslateRanges, AnUnknownKindWritesOnlyItsKindAndIsNotRead)
 		EXPECT_EQ(2u, ops.next);
 	}
 }
+
+TEST(Trnslate, IndexRangeRoundsEachStep)
+{
+	// [Doruk-Aksoy] Half steps round away from zero where the fixed-point walk truncated them (0, 0, 1, 1, 2).
+	int halves[5];
+	ComputeIndexRangeSources(5, 0, 2, halves);
+	EXPECT_EQ((std::vector<int>{ 0, 1, 1, 2, 2 }), std::vector<int>(halves, halves + 5));
+
+	int thirds[4];
+	ComputeIndexRangeSources(4, 0, 1, thirds);
+	EXPECT_EQ((std::vector<int>{ 0, 0, 1, 1 }), std::vector<int>(thirds, thirds + 4));
+
+	int down[3];
+	ComputeIndexRangeSources(3, 10, 0, down);
+	EXPECT_EQ((std::vector<int>{ 10, 5, 0 }), std::vector<int>(down, down + 3));
+}

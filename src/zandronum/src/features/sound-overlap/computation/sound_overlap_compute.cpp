@@ -59,7 +59,21 @@ void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, 
 
 void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *actor, int slot)
 {
-	EraseIf(list, [&](const ZxLoopingSound &s) { return s.actor == actor && s.channel == slot; });
+	EraseIf(list, [&](const ZxLoopingSound &s) { return s.actor == actor && (slot < 0 || s.channel == slot); });
+}
+
+int ComputeStopSlot(int channel)
+{
+	return channel < 0 ? -1 : channel & 7;
+}
+
+void ComputeLoopingSoundVolume(std::vector<ZxLoopingSound> &list, const void *actor, int slot, float volume)
+{
+	for (ZxLoopingSound &s : list)
+	{
+		if (s.actor == actor && (slot < 0 || s.channel == slot))
+			s.volume = volume;
+	}
 }
 
 bool ComputeIsLooping(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId)

@@ -482,6 +482,20 @@ void SERVERCOMMANDS_FuaDamageTaken( ULONG ulPlayer, const zx::damagetaken::Repor
 //*****************************************************************************
 //
 // [Doruk-Aksoy] ACS SetMusicVolume's factor, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSoundVolume command;
+	command.SetActor( pActor );
+	command.SetChannel( channel );
+	command.SetVolume( ComputeSoundVolumeToWire( volume ));
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	ServerCommands::FuaSetMusicVolume command;
@@ -2803,6 +2817,7 @@ void SERVERCOMMANDS_PrintHUDMessage( const char *pszString, float fX, float fY, 
 	command.SetClipRectTop( 0 );
 	command.SetClipRectWidth( 0 );
 	command.SetClipRectHeight( 0 );
+	command.SetClipRectHandleAspect( true );
 	command.SetWrapWidth( 0 );
 	command.SetAlpha( 0 );
 
@@ -2842,6 +2857,7 @@ void SERVERCOMMANDS_PrintACSHUDMessage( DLevelScript *pScript, const char *pszSt
 	command.SetClipRectTop( pScript->ClipRectTop );
 	command.SetClipRectWidth( pScript->ClipRectWidth );
 	command.SetClipRectHeight( pScript->ClipRectHeight );
+	command.SetClipRectHandleAspect( pScript->HandleAspect );
 
 	// [AK] Send the wrap width if it's non-zero.
 	if ( pScript->WrapWidth != 0 )
@@ -4249,6 +4265,14 @@ void SERVERCOMMANDS_StopSound( AActor *pActor, LONG lChannel, ULONG ulPlayerExtr
 	// [AK] The actor must have a NetID so we can tell clients to stop the sound on their channel.
 	if ( EnsureActorHasNetID( pActor ) == false )
 		return;
+
+	// [Doruk-Aksoy] A negative channel stops every channel (UZDoom's StopSound), which the byte on the wire cannot say, so each goes out.
+	if ( lChannel < 0 )
+	{
+		for ( LONG lSlot = 0; lSlot < 8; lSlot++ )
+			SERVERCOMMANDS_StopSound( pActor, lSlot, ulPlayerExtra, flags );
+		return;
+	}
 
 	ServerCommands::StopSound command;
 	command.SetActor( pActor );

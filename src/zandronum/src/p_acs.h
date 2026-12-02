@@ -1126,6 +1126,7 @@ protected:
 	int				hudwidth, hudheight;
 	int				ClipRectLeft, ClipRectTop, ClipRectWidth, ClipRectHeight;
 	int				WrapWidth;
+	bool			HandleAspect;	// [Doruk-Aksoy] UZDoom's: the clip rectangle follows the screen's aspect (SetHUDClipRect's sixth argument).
 	FBehavior	    *activeBehavior;
 	int				InModuleScriptNumber;
 	zx::acsqueries::ScriptQueries fua_queries;	// [Doruk-Aksoy] features/acs-queries: this script's queries, freed with it
@@ -1155,7 +1156,7 @@ protected:
 	static void ReplaceTextures (int fromname, int toname, int flags);
 	// [BB]
 	static void ReplaceTextures (const char *fromname, const char *toname, int flags);
-	static int DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, int angle, bool force);
+	static int DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, angle_t angle, bool force);
 	static bool DoCheckActorTexture(int tid, AActor *activator, int string, bool floor);
 	int DoSpawnSpot (int type, int spot, int tid, int angle, bool forced);
 	int DoSpawnSpotFacing (int type, int spot, int tid, bool forced);

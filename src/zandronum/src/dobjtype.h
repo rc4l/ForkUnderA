@@ -181,6 +181,8 @@ struct PClass
 	static const PClass *FindClass (const FString &name) { return FindClass (FName (name, true)); }
 	static const PClass *FindClass (ENamedName name) { return FindClass (FName (name)); }
 	static const PClass *FindClass (FName name);
+	// [Doruk-Aksoy] UZDoom's FindActor: the named class only when it is an actor's.
+	static const PClass *FindActor (const char *name) { const PClass *cls = FindClass (name); return cls != NULL && cls->ActorInfo != NULL ? cls : NULL; }
 	const PClass *FindClassTentative (FName name);	// not static!
 	PClass *GetReplacement() const;
 

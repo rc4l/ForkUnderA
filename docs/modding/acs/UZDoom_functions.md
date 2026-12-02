@@ -234,6 +234,43 @@ script "FlashOnClients" ( int netid ) clientside {
 pukename FlashActor 31 => /flashing a DoomImp/
 -->
 
+## The older functions
+
+> **ZandroX behaviour.** The functions and p-codes Zandronum already had answer as UZDoom's too. Zandronum 3.3
+> answers the old way: the rows below say what changed.
+
+| Call | As UZDoom |
+|---|---|
+| `FixedDiv(a, b)` | a quotient past 32 bits, or a zero divisor, gives `0x7FFFFFFF` or `-0x80000000` by sign, not a wrapped value |
+| `Sin`, `Cos`, `VectorAngle` | exact maths: `Sin(1)` is 6, not the table's 25 |
+| `GetPolyobjX/Y` of a missing polyobject | `0x7FFFFFFF` |
+| `GetLineRowOffset()` | the mid offset truncated toward zero (-1.5 gives -1) |
+| `SetLineActivation(lineid, activation [, repeat])` | `repeat` above 0 makes the line repeatable, 0 one-shot |
+| `SetActorRoll(tid, angle)` | every actor with the tid |
+| `GetPlayerInfo(p, PLAYERINFO_NEVERSWITCH)` | 1 only for `switchonpickup 0` |
+| `Spawn`, `SpawnSpot`, `SpawnForced`, ... | 0 for a monster while `sv_nomonsters` (or the level) has none, and for a class that is no actor's; `SpawnSpotFacing` faces the spot's exact angle |
+| `DropItem`, `SetActorTeleFog`, `MorphActor` | only actor classes; `MorphActor`/`UnmorphActor` with a tid change every actor holding it |
+| `TakeInventory(item, n)` | `"armor"` in any case is the basic armour; taking the last of an item that keeps when out (ammo, armour) leaves it at 0, and Hexen armour loses its slots |
+| `ClearInventory()` | leaves undroppable items and those with `+INVENTORY.UNCLEARABLE` whole; ammo and armour stay at 0 |
+| `GetArmorInfo(ARMORINFO_ACTUALSAVEAMOUNT)` (5) | the save amount of the armour last put on |
+| `PlayerArmorPoints`, `GetArmorInfo` | a `BasicArmor` subclass counts |
+| `GetActorProperty(tid, APROP_SpawnHealth)` | a player class without its own `Player.MaxHealth` gives Dehacked's maximum |
+| `GetActorProperty(tid, APROP_Damage)` | a damage expression evaluated, as `Damage (7)` gives 7 |
+| `GetActorProperty(tid, APROP_ViewHeight)` | the player's own pawn's; a pawn with no player gives 0 |
+| `GetUserVariable(tid, name)` | any field by name, `"health"` among them |
+| `PrintName(PRINTNAME_NEXTLEVEL)` (-4), `PrintName(PRINTNAME_NEXTSECRET)` (-5) | the next and secret maps; map names come upper-cased |
+| `PrintBold` | the bold colour with GAMEINFO's `correctprintbold` or a Hexen-style MAPINFO |
+| `HudMessage` with `HUDMSG_LOG` | logged in any text colour; `CR_ICE` (22), `CR_FIRE`, `CR_SAPPHIRE`, `CR_TEAL` (25) exist |
+| `SetHUDClipRect(x, y, w, h [, wrap [, aspect]])` | `aspect` 0 keeps the rectangle at 4:3 |
+| `SpawnDecal(tid, decal, flags, ...)` | `SDF_FIXED_ZOFF` (4) and `SDF_FIXED_DISTANCE` (8) read the offset and distance as fixed point |
+| `PlaySound(tid, sound, channel, volume, loop, atten, local)` | `local` plays it unplaced for whoever views from the actor alone |
+| `StopSound(tid, channel)`, `SoundVolume(tid, channel, v)` | a channel of -1 means every channel |
+| `SectorDamage(tag, amount, type, protection, flags)` | `DAMAGE_NO_ARMOR` (16) skips armour |
+| `Warp(tid, x, y, z, angle, flags [, state [, exact [, heightoffset [, radiusoffset [, pitch]]]]])` | the angle is an ACS angle that turns the offset; `WARPF_TOFLOOR` takes the floor under the new spot; `WARPF_INTERPOLATE` keeps the move interpolated (without it the actor snaps); `WARPF_COPYVELOCITY`, `WARPF_COPYPITCH`, `WARPF_BOB` work; a named state is entered without `exact` |
+| `GetActorFloorTerrain`, `GetActorLightLevel`, `CheckActorFloorTexture` | on a 3D floor: its model sector's terrain, its light layer, the floor within a step of the feet |
+
+`compat_scriptwait` and `compat_noacsargcheck` (MAPINFO, compatibility.txt) work as in UZDoom.
+
 ## Best practices
 
 - **Deal damage from server scripts.** In a clientside script `DamageActor` only hurts actors that exist
@@ -260,6 +297,11 @@ pukename FlashActor 31 => /flashing a DoomImp/
 - `SetTranslation` knows no `RainPillar1`..`8`, which need tables this engine doesn't have.
 - A floor or ceiling mark (a decal) refuses liquid by the plane's terrain, but the renderer's screen-space
   marks still go by the flat's.
+- `SetSkyScrollSpeed(3, ...)` does nothing: this engine draws no mist sky.
+- `APROP_SoundClass` on an actor that is no player reads `"player"`; UZDoom stops the game.
+- `PlayMovie` plays the movie; UZDoom's always returns -1.
+- Hexen's own maps print their English text; UZDoom can show its translations of them.
+- `PlayActorSound(tid, SOUND_Push)` plays nothing yet: actors have no `PushSound` property here.
 
 ## Implementation notes
 

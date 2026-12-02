@@ -48,7 +48,7 @@ bool ChangeActorFlag(AActor *actor, const char *name, bool on, bool printError, 
 	if (fd == NULL)
 	{
 		if (printError)
-			Printf("Unknown flag '%s' in '%s'\n", name, cls->TypeName.GetChars());
+			DPrintf("ACS/DECORATE: '%s' is not a flag in '%s'\n", name, cls->TypeName.GetChars());	// [Doruk-Aksoy] UZDoom's developer-only message.
 		return false;
 	}
 

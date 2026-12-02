@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] UZDoom's ACS functions and actor properties at UZDoom's numbers (features/acs-parity): exit 0 when script 1 logs UZDoom's answer to every check, DamageActor on a missing tid gives -1,
-// [Doruk-Aksoy] and SetSectorDamage hurts the player once a 32-tic beat and stops when cleared (script 3, as UZDoom does), with an unknown type doing normal damage and one warning (script 4, ours).
+// [Doruk-Aksoy] and SetSectorDamage hurts the player once a 32-tic beat and stops when cleared (script 3), an unknown type doing normal damage (script 4), both as UZDoom does.
 //
 // usage:  node scenarios/acsparity.mjs              ours, against the answers below
 //         node scenarios/acsparity.mjs --uzdoom     UZDoom (FUACTL_UZDOOM), against its own: scripts 1 and 3, as script 2 crashes it
@@ -176,9 +176,9 @@ export function sectorDamageScript(steps) {
     ...steps.flatMap((_, i) => [PCD.PUSHNUMBER, S[" "], PCD.PRINTSTRING, PCD.PUSHSCRIPTVAR, i, PCD.PRINTNUMBER]));
   return s.emit(PCD.ENDLOG, PCD.TERMINATE);
 }
-// [Doruk-Aksoy] 10 fire damage, then none; then an unknown type twice, given UZDoom's interval and leakiness, which ours leaves out, then none.
+// [Doruk-Aksoy] 10 fire damage, then none; then a damage type no actor names twice, at the 32-tic interval and no leak spelled out, then none.
 export const SHARED_STEPS = [[ROOM_TAG, 10, S.Fire], [ROOM_TAG, 0]];
-export const OURS_STEPS = [[ROOM_TAG, 10, S.ZxPlasma, 1, 256], [ROOM_TAG, 10, S.ZxPlasma, 1, 256], [ROOM_TAG, 0]];
+export const OURS_STEPS = [[ROOM_TAG, 10, S.ZxPlasma, 32, 0], [ROOM_TAG, 10, S.ZxPlasma, 32, 0], [ROOM_TAG, 0]];
 
 // [Doruk-Aksoy] `withScripts` changes the script list and `withMap` the map, as netacsparity's CLIENTSIDE copies and player starts do.
 export function buildAcsParityPk3({ withScripts = (s) => s, withMap = () => {} } = {}) {
@@ -233,22 +233,22 @@ export function judgeNullDamage(log) {
   return Number(m[1]) === -1 ? [] : [`DamageActor on a missing tid gave ${m[1]}, not -1`];
 }
 
-export const UNKNOWN_TYPE_WARNING = /SetSectorDamage: sectors here hold only the built-in damage types, so 'ZxPlasma' does normal damage/g;
-
-// [Doruk-Aksoy] The healths a sector damage script logged, or null.
-export function sectorHealths(log) {
-  const m = /sectordamage((?: -?\d+)+)/.exec(String(log));
-  return m ? m[1].trim().split(" ").map(Number) : null;
+// [Doruk-Aksoy] The healths each sector damage script logged, in order.
+export function sectorHealthLines(log) {
+  return [...String(log).matchAll(/sectordamage((?: -?\d+)+)/g)].map((m) => m[1].trim().split(" ").map(Number));
 }
 
-// [Doruk-Aksoy] What is wrong with scripts 3 and 4: one hurt tic of 10 a beat while set, none once cleared, and the unknown type's one warning.
+// [Doruk-Aksoy] The healths the first sector damage script logged, or null.
+export function sectorHealths(log) {
+  return sectorHealthLines(log)[0] || null;
+}
+
+// [Doruk-Aksoy] What is wrong with scripts 3 and 4: one hurt tic of 10 a beat while set and none once cleared, an unknown type doing normal damage.
 export function judgeSectorDamage(shared, ours) {
   const faults = [];
   const a = sectorHealths(shared), b = sectorHealths(ours);
   if (!a || a.join() !== "90,90") faults.push(`script 3 logged healths ${a}, not 90,90`);
   if (!b || b.join() !== "80,70,70") faults.push(`script 4 logged healths ${b}, not 80,70,70`);
-  const warnings = (String(ours).match(UNKNOWN_TYPE_WARNING) || []).length;
-  if (warnings !== 1) faults.push(`an unknown damage type warned ${warnings} times, not once`);
   return faults;
 }
 
@@ -273,14 +273,14 @@ export async function judgeLaunch(c, inst, label) {
 
 export const SIDES = [{ name: "vk" }];
 
-// [Doruk-Aksoy] What is wrong with UZDoom's log: script 1 against UZDoom's answers, and script 3 hurting as ours does.
+// [Doruk-Aksoy] What is wrong with UZDoom's log: script 1 against UZDoom's answers, and scripts 3 and 4 hurting as ours do.
 export function judgeUzdoom(log) {
-  const healths = sectorHealths(log);
-  return judgeParity(log, "uzdoom").concat(healths && healths.join() === "90,90" ? [] : [`SetSectorDamage logged healths ${healths}, not 90,90`]);
+  const [three, four] = sectorHealthLines(log);
+  return judgeParity(log, "uzdoom").concat(judgeSectorDamage(three ? `sectordamage ${three.join(" ")}` : "", four ? `sectordamage ${four.join(" ")}` : ""));
 }
 
-// [Doruk-Aksoy] The UZDoom side: the same pk3, scripts 1 and 3 puked, never script 2 (UZDoom's P_DamageMobj reads a null target's class and crashes).
-export const UZDOOM_CHAIN = "wait 35;puke 1;wait 35;puke 3;wait 210;quit";
+// [Doruk-Aksoy] The UZDoom side: the same pk3, scripts 1, 3 and 4 puked, never script 2 (UZDoom's P_DamageMobj reads a null target's class and crashes).
+export const UZDOOM_CHAIN = "wait 35;puke 1;wait 35;puke 3;wait 210;puke 4;wait 250;quit";
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acsparity-uzdoom-"));
