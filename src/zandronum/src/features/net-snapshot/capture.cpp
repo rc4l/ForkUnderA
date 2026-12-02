@@ -57,6 +57,7 @@
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"
+#include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -1442,6 +1443,22 @@ static bool snap_CosCopyActs(const SnapCosMark* pMark)
 	return (pMark->flags & SNAPCOSM_FLUSHED) || (bGeneric == false) || (snap_CosHeldRow(pMark->row) == false);
 }
 
+// [Kaori-Chani] Whether a client makes this spawn alone: the running action, its actor's state's
+// own in CallAction, is a fixed row's, and the actor has a NetID, so a client copy runs it too.
+static bool snap_CosClientMakes(const AActor* pActor)
+{
+	const AActor* const pSpawner = g_pSnapActionSelf;
+	if ((pSpawner == NULL) || (pSpawner == pActor) || (pSpawner->state == NULL))
+		return false;
+	snap_CosFindFuncs();
+	bool bFixed = false;
+	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
+		if ((g_cosSpawners[i].fixedClass != NULL) && (g_cosSpawners[i].func != NULL)
+			&& (g_cosSpawners[i].func == pSpawner->state->ActionFunc))
+			bFixed = true;
+	return ComputeCosClientMakes(bFixed, pSpawner->NetID != 0);
+}
+
 bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 {
 	if (pActor == NULL)
@@ -1451,6 +1468,10 @@ bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 		CosmeticSpawn(pActor);
 		return false;
 	}
+	// [Kaori-Chani] Whatever its class's flags and the events setting, the server's copy of what a
+	// client makes alone takes neither a NetID nor an event.
+	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_CosClientMakes(pActor))
+		return true;
 	if (snap_CosActive() == false)
 		return false;
 	snap_CosAlloc();

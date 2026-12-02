@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeH, judgeI, judgeIServer, judgeShots, shotTotals, judgePuffs, judgeFServer, CONFIGS,
-  BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
+  judgeH, judgeI, judgeIServer, judgeShots, shotTotals, judgePuffs, judgeRouted, judgeFServer,
+  CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_Y } from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -25,7 +25,10 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   const lumps = readWad(files[0].data).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   const levels = CONFIGS.map((c) => [c.level, c.serverCvars.fua_snap_nolegacy]);
-  assert.deepEqual(levels, [[3, 3], [3, 3], [2, 2]]);
+  assert.deepEqual(levels, [[3, 3], [3, 3], [2, 2], [3, 3]]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_cosmetic_events),
+    [undefined, undefined, undefined, 2]);
+  assert.deepEqual(CONFIGS.map((c) => c.events), [0, 0, 0, 2]);
   assert.ok(CONFIGS.every((c) => c.clientCvars.cl_clientsidepuffs === 1));
 });
 
@@ -96,9 +99,13 @@ test("netmirrorworld's part H wants a wound out of view read within its tics", (
 });
 
 test("netmirrorworld's part I wants tracer smoke on a client once tracers flew", () => {
-  assert.deepEqual(judgeI([[12]], [[30, 2]]), []);
+  assert.deepEqual(judgeI([[30]], [[30, 2]]), []);
+  assert.deepEqual(judgeI([[15]], [[30, 2]]), []);
+  assert.deepEqual(judgeI([[45]], [[30, 2]]), []);
   assert.match(judgeI([[0]], [[30, 2]])[0],
-    /no RevenantTracerSmoke on this client, 30 on the server/);
+    /0 RevenantTracerSmoke on this client against 30 on the server, not 0.5 to 1.5 times/);
+  assert.match(judgeI([[54]], [[30, 2]])[0], /54 RevenantTracerSmoke .* against 30/);
+  assert.match(judgeI([[14]], [[30, 2]])[0], /14 RevenantTracerSmoke .* against 30/);
   assert.deepEqual(judgeI([[0]], [[0, 2]]), [], "the server's own fault, judged there");
   assert.deepEqual(judgeI([[0]], []), []);
   assert.deepEqual(judgeI([], [[30, 2]]), ["I: logged nothing"]);
@@ -168,4 +175,21 @@ test("netmirrorworld's lane wants plain puffs never doubled and every sound puff
   silent.plain.lines = silent.sound.lines = 0;
   assert.deepEqual(judgePuffs(silent, 3), ["D: the shooter printed no [snap] shots line"]);
   assert.match(judgePuffs({ ...at3, zombies: { bloodMirror: 0 } }, 3).join(), /zombieman's mirror/);
+});
+
+test("netmirrorworld's lane with events on wants no sound double and blood only as events", () => {
+  const shot = (p, pm, d, dm) => ({ lines: 1, predicted: p, predictedMirror: pm, doubles: d,
+    doublesMirror: dm });
+  const routed = { plain: shot(1, 1, 0, 0), sound: shot(1, 1, 0, 0),
+    zombies: { bloodMirror: 0, bloodLegacy: 0, events: 6 } };
+  assert.deepEqual(judgePuffs(routed, 3, 2), []);
+  assert.match(judgePuffs({ ...routed, sound: shot(1, 1, 1, 1) }, 3, 2).join(),
+    /sound puff doubled 1 of 1 times, not 0/);
+  assert.match(judgePuffs({ ...routed, plain: shot(1, 1, 1, 1) }, 3, 2).join(),
+    /plain puff doubled 1/);
+  assert.deepEqual(judgeRouted(routed.sound, { bloodMirror: 2, bloodLegacy: 1, events: 6 }),
+    ["D: 3 server blood came the old way, not as events"]);
+  assert.deepEqual(judgeRouted(routed.sound, { bloodMirror: 0, bloodLegacy: 0, events: 0 }),
+    ["D: no cosmetic event reached the shooter at the zombiemen"]);
+  assert.match(judgePuffs(routed, 3, 0).join(), /doubled 0 of 1 times/);
 });

@@ -99,6 +99,8 @@ export const ZOMBIE_HEALTH = 20;
 // [Kaori-Chani] Part I's tracers, clear of what earlier parts leave, which a still missile explodes
 // on, and the tics each machine counts the smoke a client makes itself (fua_snap_nonetid_classes).
 export const TRACER_SPOT = [700, 150, 32], SMOKE_TICS = 140;
+// [Kaori-Chani] A client's smoke against the server's, its mirrors making their own and no second.
+export const SMOKE_RATIO = [0.5, 1.5];
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -346,7 +348,9 @@ export function judgeI(rows, server) {
   if (!(s > 0)) return [];
   const r = rows[0];
   if (!r) return ["I: logged nothing"];
-  if (!(r[0] > 0)) return [`I: no RevenantTracerSmoke on this client, ${s} on the server`];
+  if ((r[0] < s * SMOKE_RATIO[0]) || (r[0] > s * SMOKE_RATIO[1]))
+    return [`I: ${r[0]} RevenantTracerSmoke on this client against ${s} on the server, not `
+      + `${SMOKE_RATIO[0]} to ${SMOKE_RATIO[1]} times`];
   return [];
 }
 
@@ -369,7 +373,7 @@ export function judgeShots(shots, bar) {
 // [Kaori-Chani] The shooter's [snap] shots and blood lines, each figure summed over the part.
 export function shotTotals(log) {
   const t = { traced: 0, hit: 0, hitMirror: 0, predicted: 0, predictedMirror: 0, serverPuffs: 0,
-    doubles: 0, doublesMirror: 0, bloodMirror: 0, bloodLegacy: 0, lines: 0 };
+    doubles: 0, doublesMirror: 0, bloodMirror: 0, bloodLegacy: 0, events: 0, lines: 0 };
   const shots = new RegExp("\\[snap\\] shots: (\\d+) traced, (\\d+) hit an actor"
     + " \\((\\d+) a mirror\\)"
     + " \\| (\\d+) puffs predicted on actors \\((\\d+) on mirrors\\) \\| (\\d+) server puffs"
@@ -384,12 +388,13 @@ export function shotTotals(log) {
     t.bloodMirror += Number(m[1]);
     t.bloodLegacy += Number(m[2]);
   }
+  for (const m of String(log).matchAll(/\[snap\] events: (\d+) applied/g)) t.events += Number(m[1]);
   return t;
 }
 
-// [Kaori-Chani] The lane's plain puffs never doubled and its sound puffs each did, by SpawnPuff
-// below level 3 and as a mirror at level 3, where the barrel and the zombiemen are mirrors too.
-export function judgePuffs({ plain, sound, zombies }, level) {
+// [Kaori-Chani] The lane's plain puffs never doubled, its sound puffs each did with events off, by
+// SpawnPuff or on a mirror at level 3, and none did with them on (judgeRouted's part).
+export function judgePuffs({ plain, sound, zombies }, level, events = 0) {
   if (!plain.lines && !sound.lines) return ["D: the shooter printed no [snap] shots line"];
   const mirrors = level >= 3;
   const faults = [];
@@ -400,6 +405,7 @@ export function judgePuffs({ plain, sound, zombies }, level) {
       faults.push(`D: ${t.predictedMirror} of the ${what} puffs were on mirrors, not ${on}`);
   }
   if (plain.doubles) faults.push(`D: the plain puff doubled ${plain.doubles} times, not 0`);
+  if (events >= 2) return [...faults, ...judgeRouted(sound, zombies)];
   if (sound.doubles !== sound.predicted)
     faults.push(`D: the sound puff doubled ${sound.doubles} of ${sound.predicted} times`);
   const onMirrors = mirrors ? sound.doubles : 0, got = sound.doublesMirror;
@@ -408,6 +414,18 @@ export function judgePuffs({ plain, sound, zombies }, level) {
   const blood = mirrors ? zombies.bloodMirror : zombies.bloodLegacy;
   const body = mirrors ? "mirror" : "copy";
   if (!blood) faults.push(`D: no server blood reached a zombieman's ${body}`);
+  return faults;
+}
+
+// [Kaori-Chani] With events on, the sound puff and blood travel as events: the shooter's client
+// predicted its puff and is sent no second, and blood comes by no legacy command.
+export function judgeRouted(sound, zombies) {
+  const faults = [];
+  if (sound.doubles)
+    faults.push(`D: the sound puff doubled ${sound.doubles} of ${sound.predicted} times, not 0`);
+  const old = zombies.bloodMirror + zombies.bloodLegacy;
+  if (old) faults.push(`D: ${old} server blood came the old way, not as events`);
+  if (!zombies.events) faults.push("D: no cosmetic event reached the shooter at the zombiemen");
   return faults;
 }
 
@@ -509,7 +527,7 @@ export async function judgeNetplay(set, label, { config }) {
   const text = log();
   add(shooter, judgePuffs({ plain: shotTotals(text.slice(lane.plainFrom, lane.soundFrom)),
     sound: shotTotals(text.slice(lane.soundFrom, lane.soundTo)),
-    zombies: shotTotals(text.slice(lane.soundTo)) }, config.level));
+    zombies: shotTotals(text.slice(lane.soundTo)) }, config.level, config.events));
   await cap.exec(shooter.c, "fua_snap_stats 0", { quietMs: 120 });
   const keep = await all(`puke ${N.E_KEEP}`, 70, "mwe1");
   await cap.exec(sc, `puke ${N.E_REMOVE}`, { quietMs: 300 });
@@ -545,12 +563,15 @@ export async function judgeNetplay(set, label, { config }) {
 }
 
 const SHOOTER = { cl_clientsidepuffs: 1 };
-const AT = (level) => ({ ...SNAP_SERVER_CVARS, fua_snap_nolegacy: level });
-const config = (name, level, extra) => ({ name, players: 1, observers: 1, level,
-  serverCvars: AT(level), clientCvars: SHOOTER, agree: 0.9, ...extra });
-// [Kaori-Chani] Level 3, where the barrels are mirrors, and level 2, where legacy copies hold ids.
+const AT = (level, events) => ({ ...SNAP_SERVER_CVARS, fua_snap_nolegacy: level,
+  ...(events === undefined ? {} : { fua_snap_cosmetic_events: events }) });
+const config = (name, level, extra = {}) => ({ name, players: 1, observers: 1, level, events: 0,
+  serverCvars: AT(level, extra.events), clientCvars: SHOOTER, agree: 0.9, ...extra });
+// [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, and
+// level 3 with cosmetic events sent, where a mirror's own tracer smoke must not be doubled.
 export const CONFIGS = [config("level3-lan", 3),
-  config("level3-ping100", 3, { lag: "100", agree: 0.75 }), config("level2-lan", 2)];
+  config("level3-ping100", 3, { lag: "100", agree: 0.75 }), config("level2-lan", 2),
+  config("level3-events2", 3, { events: 2 })];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirrorworld", wad: buildNetMirrorWorldPk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

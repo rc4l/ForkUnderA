@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp
 
 ## Responsibility
 
@@ -259,8 +259,13 @@ The motion laws (`computation/law_compute.h`):
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.
-- `NoteCosmetic*` (3): a spawn before its NetID (true when it gets none, at mode 2), the NetID after
-  it, and each entity record the snapshot emitted for it.
+- `NoteCosmetic*` (3): a spawn before its NetID (true when it gets none, at mode 2, or at any mode
+  when a client makes it alone), the NetID after it, and each entity record the snapshot emitted
+  for it.
+- `ComputeCosClientMakes` (`computation/cosmetic_compute.h`): a client makes a spawn alone when a
+  fixed row's action (`A_Tracer`, `A_BrainScream`, `A_BrainExplode`) spawned it and the actor
+  running that action has a NetID, so its client copy or mirror runs the action too. Which action
+  is running is the spawner's state's own, as `CallAction` runs it.
 - `NoteFirstTick*` (2): the copy's first tick, where its event is flushed or its hold starts, and
   the end of that tick.
 - `NoteScript*` (3): a server script started with the copy as activator, stopped, or changing the
@@ -385,6 +390,9 @@ client's references after every ack and prints `[snap] reference check`.
   leak.
 - **Suppress only what a snapshot record replaces.** No NetID, a player, or capture without sending
   means the legacy command still goes out.
+- **What a client makes alone travels no way.** A spawn inside a fixed row's action that a networked
+  actor runs takes neither a NetID nor an event, whatever its class's flags or the events setting:
+  the client copy makes its own, and either would double it.
 - **An effect actor the clients draw themselves keeps no NetID.** `ClientEffect` frees it before the
   capture pass can see it, since the pass takes every actor with a NetID and a three-tic fog would
   enter and leave in one breath.
@@ -461,7 +469,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 
 ## Tests
 
-The three units are GoogleTest files under the 100% line gate, and each takes all of its unit's
+The four units are GoogleTest files under the 100% line gate, and each takes all of its unit's
 lines and branches. `computation/law_compute_test.cpp` takes the gravity law at `GetGravity`'s
 values, truncation included, and the run step through a stop, a first moving tic, held headings,
 turns either way, velz changing, constant acceleration, each ended run's bucket, the caps, the wrap
@@ -471,7 +479,8 @@ overflow, and the chunk cut over fixed and random frames with the events command
 `computation/catchup_compute_test.cpp` takes the clamp inside the cap, past it and uncapped, the
 run's start, its break on a clean pump and its dilation, and the warning's three conditions -- the
 run's length, a level load's grace and the rate limit -- with the millisecond counter wrapping under
-it.
+it. `computation/cosmetic_compute_test.cpp` takes a fixed action run by a networked actor, which a
+client makes alone, and each other case, which stays the server's.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;
