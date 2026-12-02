@@ -17,9 +17,9 @@ MBF21 and DSDHacked support, matched to UZDoom and, where UZDoom is silent, to D
 
 - A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, exactly, in any case) adds that level's
   compat flags to the game defaults after the base MAPINFO. As in UZDoom, only maps a later MAPINFO (or UMAPINFO)
-  defines take them; the base game's own maps keep theirs. UZDoom's `TRANSFERSECRET` and `EMULATEMIKOPORTALS`
-  bits have no counterpart here and are left out.
-- `compatmode` 7 (MBF strict), 8 (MBF21) and 9 (MBF21 strict) are UZDoom's presets, less the same two bits.
+  defines take them; the base game's own maps keep theirs. The sets include `compat_emulatemikoportals` and
+  `compat_transfersecret` as UZDoom's do (features/autocompat).
+- `compatmode` 7 (MBF strict), 8 (MBF21) and 9 (MBF21 strict) are UZDoom's presets.
   Every preset but Default sets `compat_reservedlineflag`.
 - A Doom-format line with bit 11 (0x800) set keeps only its vanilla flags under `compat_reservedlineflag`, so a
   map from an editor that sets that bit loses MBF21's block-land-monsters (0x1000) and block-players (0x2000)

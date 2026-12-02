@@ -45,6 +45,7 @@
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
+#include "features/autocompat/autocompat.h"	// [rc4l] TransferredSpecial
 
 //==========================================================================
 //
@@ -741,7 +742,7 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 				// [BC] Also, mark this sector as having its flat changed.
 				sec->bFlatChange = true;
 
-				sec->special = (sec->special & SECRET_MASK) | (line->frontsector->special & ~SECRET_MASK);
+				sec->special = zx::autocompat::TransferredSpecial(sec->special, line->frontsector->special);	// [rc4l] uzdoom@c2200d678
 			}
 			else
 			{
@@ -1622,7 +1623,7 @@ bool EV_DoChange (line_t *line, EChange changetype, int tag)
 			if (line)
 			{ // [RH] if no line, no change
 				sec->SetTexture(sector_t::floor, line->frontsector->GetTexture(sector_t::floor));
-				sec->special = (sec->special & SECRET_MASK) | (line->frontsector->special & ~SECRET_MASK);
+				sec->special = zx::autocompat::TransferredSpecial(sec->special, line->frontsector->special);	// [rc4l] uzdoom@c2200d678
 
 				// [BC] Update clients about this flat change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -1637,7 +1638,7 @@ bool EV_DoChange (line_t *line, EChange changetype, int tag)
 			if (secm)
 			{ // if no model, no change
 				sec->SetTexture(sector_t::floor, secm->GetTexture(sector_t::floor));
-				sec->special = (sec->special & SECRET_MASK) | (secm->special & ~SECRET_MASK);	// [Doruk-Aksoy] a secret stays one, as UZDoom's
+				sec->special = zx::autocompat::TransferredSpecial(sec->special, secm->special);	// [rc4l] uzdoom@c2200d678: a secret stays one, and the model's may join it
 
 				// [BC] Update clients about this flat change.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )

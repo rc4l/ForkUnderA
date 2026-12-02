@@ -109,14 +109,14 @@ export function cvarVerdict(label, answers) {
 }
 
 const who = (c) => `${c.role} player ${c.player}`;
-const readCvar = async (set) => Promise.all(set.clients.map(async (c) => ({ who: who(c), text: await cap.exec(c.c, "sv_fua_monsterstairs", { quietMs: 200 }) })));
+const readCvar = async (set, name) => Promise.all(set.clients.map(async (c) => ({ who: who(c), text: await cap.exec(c.c, name, { quietMs: 200 }) })));
 
-// [Doruk-Aksoy] The answers once every client holds the cvar on, or after `ms`: a reliable command lost on a lossy link arrives only when the client asks for it again, which a single read 20 tics after the change beat.
-export async function readCvarSettled(set, ms = 5000, { read = readCvar, sleep = cap.sleep, now = () => Date.now() } = {}) {
+// [Doruk-Aksoy] The answers once every client holds the cvar on (or, with want false, off), or after `ms`: a reliable command lost on a lossy link arrives only when the client asks for it again, which a single read 20 tics after the change beat.
+export async function readCvarSettled(set, ms = 5000, { read = readCvar, sleep = cap.sleep, now = () => Date.now(), name = "sv_fua_monsterstairs", want = true } = {}) {
   const until = now() + ms;
   for (;;) {
-    const answers = await read(set);
-    if (answers.every((a) => cvarOn(a.text)) || now() >= until) return answers;
+    const answers = await read(set, name);
+    if (answers.every((a) => cvarOn(a.text, name) === want) || now() >= until) return answers;
     await sleep(100);
   }
 }

@@ -125,6 +125,7 @@
 #include "features/actor-layout/computation/waterlevel_compute.h" // [Doruk-Aksoy] water levels stored only on change
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] an actor's handle slot
 #include "version.h"
+#include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 
@@ -3297,6 +3298,13 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 	// [W] Added old ZDoom physics compatibility
 	if (!(zacompatflags & ZACOMPATF_OLD_ZDOOM_ZMOVEMENT))
 		mo->z += mo->velz;
+
+	// [rc4l] uzdoom@70ec7b64a: vanilla's Z wrapped below -32768, which a mikoportal uses to drop an actor back in from its ceiling.
+	if (zx::autocompat::MikoportalWraps(mo->z))
+	{
+		mo->z = mo->ceilingz;
+		mo->PrevZ = mo->z;
+	}
 
 //
 // apply gravity
