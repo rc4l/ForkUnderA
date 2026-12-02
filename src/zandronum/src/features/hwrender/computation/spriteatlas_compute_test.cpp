@@ -116,3 +116,44 @@ TEST(SpriteAtlasCompute, AnImageIsFramedInTransparentTexels)
 	EXPECT_EQ(0, out[28]) << "the right border";
 	for (int i = 32; i < 48; i++) EXPECT_EQ(0, out[i]) << "the bottom row is border";
 }
+
+TEST(SpriteAtlasCompute, OpenGLDrawsFromOneLargePageAndTheRestFromTwo)
+{
+	const AtlasLayout gl = ComputeAtlasLayout(true), other = ComputeAtlasLayout(false);
+	EXPECT_EQ(4096, gl.pageSize);
+	EXPECT_EQ(1, gl.maxPages);
+	EXPECT_EQ(2048, other.pageSize);
+	EXPECT_EQ(2, other.maxPages);
+}
+
+TEST(SpriteAtlasCompute, AnImageIsKeyedByItsTextureAndTranslation)
+{
+	EXPECT_EQ(ComputeAtlasKey(7, 0), ComputeAtlasKey(7, 0));
+	EXPECT_NE(ComputeAtlasKey(7, 0), ComputeAtlasKey(7, 3));
+	EXPECT_NE(ComputeAtlasKey(7, 3), ComputeAtlasKey(8, 3));
+	EXPECT_NE(ComputeAtlasKey(1, 0), ComputeAtlasKey(0, 1));
+	EXPECT_EQ(0x0000000700000003ull, ComputeAtlasKey(7, 3));
+	EXPECT_EQ(0xFFFFFFFFFFFFFFFFull, ComputeAtlasKey(-1, -1));
+}
+
+TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
+{
+	const AtlasPieceFacts yes = { true, false, false, false, -1, -1, 0 };
+	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(yes));
+	AtlasPieceFacts f = yes; f.gpuModel = true; f.quad = false;
+	EXPECT_EQ(kAtlasMissModel, ComputeAtlasMissReason(f));
+	f = yes; f.quad = false; f.depthBias = true;
+	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f));
+	f = yes; f.depthBias = true; f.hud = true;
+	EXPECT_EQ(kAtlasMissDecal, ComputeAtlasMissReason(f));
+	f = yes; f.solid = true;
+	EXPECT_EQ(kAtlasMissSolid, ComputeAtlasMissReason(f));
+	f = yes; f.hud = true;
+	EXPECT_EQ(kAtlasMissHud, ComputeAtlasMissReason(f));
+	f = yes; f.mirrorView = 2;
+	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
+	f = yes; f.onMirror = 0;
+	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
+	f = yes; f.fuzz = 3;
+	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
+}

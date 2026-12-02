@@ -135,6 +135,9 @@ void DynStats(FString &report)
 		int pages = 0;
 		const int placed = AtlasEntries(pages);
 		cull.AppendFormat(", sprite atlas %s: %d draws from it, %d images on %d pages", AtlasActive() ? "on" : "off", g_stats.dynAtlas, placed, pages);
+		const int *m = g_stats.atlasMisses;
+		cull.AppendFormat(" (missed: %d refused, %d model, %d shape, %d decal, %d solid, %d hud, %d mirror, %d fuzz)", m[kAtlasTakes], m[kAtlasMissModel], m[kAtlasMissShape],
+			m[kAtlasMissDecal], m[kAtlasMissSolid], m[kAtlasMissHud], m[kAtlasMissMirror], m[kAtlasMissFuzz]);
 	}
 	cull.AppendFormat(", sky surfaces: %d draws since load", SkyDraws());
 	cull.AppendFormat(", runs from mirror walks: %d", g_stats.dynMirrorRuns);

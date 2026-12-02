@@ -30,9 +30,13 @@ namespace zx { namespace hwrender {
 
 namespace {
 
-const int kPageSize = 2048;   // [rc4l] 16 MB a page, and as much again for its brightmaps once one has any
-const int kMaxPages = 2;
 const int kMaxSide = 512;     // [rc4l] a larger sprite (a boss, a HUD weapon) keeps its own binding
+
+// [Doruk-Aksoy] The device's pages (ComputeAtlasLayout): a 2048 page is 16 MB and as much again for its brightmaps once one has any, a 4096 one four times that.
+AtlasLayout Layout()
+{
+	return ComputeAtlasLayout(OnOpenGL());
+}
 
 struct Page
 {
@@ -42,7 +46,8 @@ struct Page
 struct PageSRB { const void *pso; int page; Diligent::IShaderResourceBinding *srb; };
 
 // [rc4l] Keyed on the texture manager's index, which outlives a level where an FMaterial's address does not, so the pages keep their images from one level to the next; uploading them again each level grew the browser's JS heap by 0.86 MB a level change.
-std::unordered_map<int, AtlasEntry> g_entries;   // [rc4l] page -1 for one refused
+// [Doruk-Aksoy] ...with the translation as the slot table files it (ComputeAtlasKey), whose key changes with the translation's colours.
+std::unordered_map<unsigned long long, AtlasEntry> g_entries;   // [rc4l] page -1 for one refused
 std::vector<AtlasPage> g_pack;
 std::vector<Page> g_pages;
 unsigned g_generation = 0;   // [Doruk-Aksoy] one more each reset
@@ -64,7 +69,7 @@ void MakePage(Diligent::RefCntAutoPtr<Diligent::ITexture> &tex, const char *name
 	Diligent::TextureDesc td;
 	td.Name = name;
 	td.Type = Diligent::RESOURCE_DIM_TEX_2D;
-	td.Width = td.Height = (Diligent::Uint32)kPageSize;
+	td.Width = td.Height = (Diligent::Uint32)Layout().pageSize;
 	td.Format = Diligent::TEX_FORMAT_RGBA8_UNORM;
 	td.BindFlags = Diligent::BIND_SHADER_RESOURCE;
 	td.Usage = Diligent::USAGE_DEFAULT;
@@ -135,24 +140,27 @@ bool AtlasActive()
 	return fua_dg_spriteatlas && !BindlessActive() && !f.minLinear && !f.magLinear && !f.mipmapped;
 }
 
-int AtlasPageSize() { return kPageSize; }
+int AtlasPageSize() { return Layout().pageSize; }
 
 const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
 {
-	// [rc4l] A translated sprite keeps its own binding, since a translation's colours can change between levels while its number stays.
+	// [Doruk-Aksoy] A translated sprite too, its image kept under its translation's slot key, which new colours change, and its pixels drawn in that translation.
 	zx::materials::MaterialInfo info;
-	if (material == NULL || translation != 0 || !sprite || !zx::materials::DescribeMaterial(material, info)) return NULL;
-	const auto found = g_entries.find(info.textureIndex);
+	if (material == NULL || !sprite || !zx::materials::DescribeMaterial(material, info)) return NULL;
+	const unsigned long long key = ComputeAtlasKey(info.textureIndex, TranslationSlotKey(translation));
+	const auto found = g_entries.find(key);
 	if (found != g_entries.end()) return found->second.page >= 0 ? &found->second : NULL;
 
 	AtlasEntry e = { -1, 0, 0, 0, 0 };
 	AtlasCandidate c = { true, true, sprite, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height };
 	int w = 0, h = 0;
-	unsigned char *px = ComputeAtlasEligible(c, kMaxSide) ? zx::materials::MaterialPixels(material, 0, w, h) : NULL;
+	// [Doruk-Aksoy] A game translation turned into the palette index the pixels are made in, as GetMaterialSRV does.
+	unsigned char *px = ComputeAtlasEligible(c, kMaxSide) ? zx::materials::MaterialPixels(material, zx::materials::MaterialTranslation(translation), w, h) : NULL;
 	c.width = w;
 	c.height = h;
 	AtlasPlace at;
-	if (px != NULL && ComputeAtlasEligible(c, kMaxSide) && ComputeAtlasPlace(g_pack, kMaxPages, kPageSize, kPageSize, w + 2, h + 2, at))
+	const AtlasLayout layout = Layout();
+	if (px != NULL && ComputeAtlasEligible(c, kMaxSide) && ComputeAtlasPlace(g_pack, layout.maxPages, layout.pageSize, layout.pageSize, w + 2, h + 2, at))
 	{
 		if (at.page >= (int)g_pages.size()) g_pages.resize(at.page + 1);
 		Page &pg = g_pages[at.page];
@@ -167,7 +175,7 @@ const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
 		}
 	}
 	delete[] px;
-	const AtlasEntry &kept = g_entries.emplace(info.textureIndex, e).first->second;
+	const AtlasEntry &kept = g_entries.emplace(key, e).first->second;
 	return kept.page >= 0 ? &kept : NULL;
 }
 

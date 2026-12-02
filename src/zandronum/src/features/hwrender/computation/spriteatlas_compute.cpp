@@ -37,9 +37,21 @@ void ComputeAtlasUV(int x, int y, int w, int h, int pageW, int pageH, float &u, 
 	v = (y + v * h) / (float)pageH;
 }
 
+AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f)
+{
+	if (f.gpuModel) return kAtlasMissModel;
+	if (!f.quad) return kAtlasMissShape;
+	if (f.depthBias) return kAtlasMissDecal;
+	if (f.solid) return kAtlasMissSolid;
+	if (f.hud) return kAtlasMissHud;
+	if (f.mirrorView >= 0 || f.onMirror >= 0) return kAtlasMissMirror;
+	if (f.fuzz != 0) return kAtlasMissFuzz;
+	return kAtlasTakes;
+}
+
 bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f)
 {
-	return f.quad && !f.depthBias && !f.solid && !f.hud && f.mirrorView < 0 && f.onMirror < 0 && f.fuzz == 0;
+	return ComputeAtlasMissReason(f) == kAtlasTakes;
 }
 
 bool ComputeAtlasEligible(const AtlasCandidate &c, int maxSide)
@@ -52,6 +64,16 @@ void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<uns
 	const int fw = w + 2;
 	out.assign((size_t)fw * (h + 2) * 4, 0);
 	for (int y = 0; y < h; y++) memcpy(&out[((size_t)(y + 1) * fw + 1) * 4], rgba + (size_t)y * w * 4, (size_t)w * 4);
+}
+
+AtlasLayout ComputeAtlasLayout(bool openGL)
+{
+	return openGL ? AtlasLayout{ 4096, 1 } : AtlasLayout{ 2048, 2 };
+}
+
+unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation)
+{
+	return ((unsigned long long)(unsigned)textureIndex << 32) | (unsigned)slotTranslation;
 }
 
 }} // namespace zx::hwrender

@@ -1,5 +1,6 @@
 // [rc4l] Sprites close up on the path with a binding per material, the sprite atlas against each sprite's own binding in one paused frame: exit 0 when the two frames match and the sprites really drew from the atlas (queue #59).
 // [Doruk-Aksoy] MAP03 stands a fuzzy pillar among them, whose fuzz reads the sprite's own texture coordinates.
+// [Doruk-Aksoy] MAP04 holds only translated sprites, which the atlas keeps under their translations.
 //
 // usage:  node scenarios/spriteatlas.mjs [port]
 import os from "node:os";
@@ -18,25 +19,33 @@ const GLDEFS = `brightmap sprite COLUA0 { map BMWHITE }
 `;
 
 // [rc4l] A dim room with sprites of several sizes overlapping in depth in front of the player, so the sorted pass interleaves them; MAP02 keeps some and brings others, since the atlas keeps its images from one level to the next.
-function spriteRoom(row, extra = []) {
+// [Doruk-Aksoy] sphere false leaves out the untranslated sphere, so a room of translated sprites draws from the atlas only if they do.
+function spriteRoom(row, extra = [], sphere = true) {
   const m = new UdmfMap();
   m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 160, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5",
     lightlevel: 96 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 256, y: 48, angle: 90, type: 1 });
   row.forEach((type, i) => m.thing({ x: 150 + i * 36, y: 150 + (i % 3) * 30, angle: 270, type }));
-  m.thing({ x: 240, y: 120, angle: 270, type: THING.InvulnerabilitySphere });
+  if (sphere) m.thing({ x: 240, y: 120, angle: 270, type: THING.InvulnerabilitySphere });
   for (const t of extra) m.thing(t);
   return m;
 }
+
+// [Doruk-Aksoy] Sprites drawn in translations whose colours last: a DECORATE range to reds and one to greens, and the standard green-to-red, so an image placed untranslated shows in the wrong colours.
+export const TRANSLATED = { red: 15010, armor: 15011, green: 15012 };
+const TRANSLATED_DECORATE = `actor ZXRedColumn : Column ${TRANSLATED.red}\n{\n  Translation "0:255=176:191"\n}\n`
+  + `actor ZXRedArmor : GreenArmor ${TRANSLATED.armor}\n{\n  Translation 2\n}\n`
+  + `actor ZXGreenBarrel : BurningBarrel ${TRANSLATED.green}\n{\n  Translation "0:255=112:127"\n}\n`;
 
 export function buildSpriteAtlasWad() {
   const first = spriteRoom([THING.Column, THING.BurningBarrel, THING.TechLamp, THING.HeartColumn, THING.Medikit, THING.RocketBox, THING.TechPillar]);
   const second = spriteRoom([THING.Berserk, THING.Column, THING.RadSuit, THING.EvilEye, THING.Infrared, THING.RocketLauncher, THING.BurningBarrel]);
   // [Doruk-Aksoy] The fuzzy pillar close in front of the player, so its fuzz covers enough of the frame to judge.
   const fuzzy = spriteRoom([THING.Column, THING.Medikit, THING.RocketBox], [{ x: 290, y: 110, angle: 270, type: FUZZY_PILLAR }]);
+  const translated = spriteRoom([TRANSLATED.red, TRANSLATED.armor, TRANSLATED.green, TRANSLATED.red, TRANSLATED.armor, TRANSLATED.green], [], false);
   return wad([{ name: "TX_START", data: "" }, { name: "BMWHITE", data: WHITE }, { name: "TX_END", data: "" },
-    { name: "GLDEFS", data: GLDEFS }, FUZZY_DECORATE, ...mapLumps("MAP01", first), ...mapLumps("MAP02", second),
-    ...mapLumps("MAP03", fuzzy)]);
+    { name: "GLDEFS", data: GLDEFS }, { name: "DECORATE", data: FUZZY_DECORATE.data + TRANSLATED_DECORATE }, ...mapLumps("MAP01", first),
+    ...mapLumps("MAP02", second), ...mapLumps("MAP03", fuzzy), ...mapLumps("MAP04", translated)]);
 }
 
 const AT = { x: 256, y: 48, z: 0, angle: 90, pitch: 0 };
@@ -73,7 +82,12 @@ export async function judgeLaunch(c, inst, label) {
   await cap.exec(c, "map MAP03", { quietMs: 400 });
   await cap.waitInLevel(c);
   const third = await pairOn(c, `${label} then MAP03's fuzz`);
-  return { line: [first, second, third].map((r) => r.line).join("\n"), failed: first.failed + second.failed + third.failed };
+  // [Doruk-Aksoy] Translated sprites alone, which draw from the atlas in their own colours.
+  await cap.exec(c, "map MAP04", { quietMs: 400 });
+  await cap.waitInLevel(c);
+  const fourth = await pairOn(c, `${label} then MAP04's translated sprites`);
+  const all = [first, second, third, fourth];
+  return { line: all.map((r) => r.line).join("\n"), failed: all.reduce((n, r) => n + r.failed, 0) };
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "spriteatlas", wad: buildSpriteAtlasWad(), maps: ["MAP01"], sides: SIDES, judgeLaunch }),

@@ -284,6 +284,15 @@ static void AtlasCorners(const AtlasEntry *ae, zx::hwrender::SpriteCorner corner
 	for (int c = 0; c < 4; c++) zx::hwrender::ComputeAtlasUV(ae->x, ae->y, ae->w, ae->h, AtlasPageSize(), AtlasPageSize(), corners[c].u, corners[c].v);
 }
 
+// [Doruk-Aksoy] A piece's atlas entry, NULL where it has none, each miss counted by why: no flat sprite (ComputeAtlasMissReason) or an image the atlas refused.
+static const AtlasEntry *AtlasLookup(const zx::levelmesh::MeshPiece &p, bool gpuModel)
+{
+	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz, gpuModel });
+	const AtlasEntry *e = AtlasFor(p.material, p.translation, why == zx::hwrender::kAtlasTakes);
+	if (e == NULL) g_stats.atlasMisses[why]++;
+	return e;
+}
+
 // [Doruk-Aksoy] Each tic piece's slots and, with the atlas on, its atlas entry (NULL where it has none), looked up in turn as the frame's are, since without a reservation (no bindless) a slot lookup writes the material index and a first atlas lookup places and uploads the image.
 static void TicLookups(const zx::levelmesh::MeshPiece *pieces, int count, std::vector<PieceSlotSet> &slots, std::vector<const AtlasEntry *> &atlased)
 {
@@ -294,7 +303,7 @@ static void TicLookups(const zx::levelmesh::MeshPiece *pieces, int count, std::v
 	{
 		const zx::levelmesh::MeshPiece &p = pieces[k];
 		slots[k] = DynamicPieceSlots(k, p);
-		if (atlas) atlased[k] = AtlasFor(p.material, p.translation, zx::hwrender::ComputeAtlasPieceEligible({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz }));
+		if (atlas) atlased[k] = AtlasLookup(p, false);
 	}
 }
 
@@ -481,6 +490,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 	g_stats.dynSlotRefused = g_stats.dynSlotNoMaterial = g_stats.dynSlotSeen = g_stats.dynSlotMax = 0;
 	g_stats.dynSlotUnfilled = 0;
 	g_stats.dynBindless = g_stats.dynPerMaterial = g_stats.dynAtlas = 0;
+	for (int &n : g_stats.atlasMisses) n = 0;
 	g_stats.dynByBlend[0] = g_stats.dynByBlend[1] = g_stats.dynByBlend[2] = g_stats.dynByBlend[3] = 0;
 	g_scene.dynReady = false;
 
@@ -651,8 +661,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 			const zx::levelmesh::MeshPiece &p = pieces[k];
 			// [Doruk-Aksoy] The reservation numbers the tic's pieces first, then the frame's own; a copy or a cut half has no number and is looked up.
 			slots[k] = DynamicPieceSlots(k < framePieces ? nTic + k : -1, p);
-			if (atlas) atlased[k] = AtlasFor(p.material, p.translation,
-				!gpuModel[k] && zx::hwrender::ComputeAtlasPieceEligible({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz }));
+			if (atlas) atlased[k] = AtlasLookup(p, gpuModel[k] != 0);
 			if (p.mirrorView >= 0) g_stats.dynMirrorRuns++;
 		}
 		// [rc4l] Every record filled on the pool, and each plain quad packed with its corners (ComputeSpritePack) unless a traced mirror reads its record.

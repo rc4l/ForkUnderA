@@ -8,6 +8,7 @@
 
 #include "features/hwrender/computation/tracedsprite_compute.h"   // [rc4l] TracedSprite
 #include "features/hwrender/computation/texflags_compute.h"   // [rc4l] ComputePieceTexFlags, the bits the scene shaders test
+#include "features/hwrender/computation/spriteatlas_compute.h"   // [Doruk-Aksoy] kAtlasMissKinds, the atlas misses counted by reason
 #include "features/hwshaders/computation/hwshader_compute.h"   // [Doruk-Aksoy] ProgramKind
 #include "c_dispatch.h"
 #include "c_console.h"
@@ -342,6 +343,7 @@ struct SceneStats
 	double  dynBuildMs = 0.0;                       // [rc4l] the dynamic stream's cost, which no other clock covers
 	int     animSwaps = 0;                          // [rc4l] animation frame swaps since load
 	int     dynBindless = 0, dynPerMaterial = 0, dynMirrorRuns = 0, dynAtlas = 0;
+	int     atlasMisses[kAtlasMissKinds] = {};   // [Doruk-Aksoy] atlas misses since the frame's reset by ComputeAtlasMissReason, kAtlasTakes counting images the atlas refused
 	int     dynSlotRefused = 0, dynSlotNoMaterial = 0, dynSlotSeen = 0, dynSlotMax = 0;
 	int     dynSlotUnfilled = 0, dynSlotUnfilledTotal = 0;   // [rc4l] dynamic slots past the array's fill this frame and since load
 	// [rc4l] Per pipeline: '-' untouched, 'x' the array is not there, 'f' filled, 'b' filled and bound.
@@ -479,6 +481,8 @@ int AtlasPageSize();
 // [rc4l] Where a material's image sits on a page, placing it the first time, NULL when it may not or does not fit; sprite says the piece is a flat sprite.
 const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite);
 Diligent::IShaderResourceBinding *AtlasSRB(Diligent::IPipelineState *pso, int page);
+// [Doruk-Aksoy] The key the slot table and the bindings file a translation under (ComputeSlotTranslation), which redefined colours change.
+int TranslationSlotKey(int translation);
 // [Doruk-Aksoy] Counts the atlas's resets, so sprites packed with its page coordinates (the tic stream) know to pack again.
 unsigned AtlasGeneration();
 // [rc4l] How many images the pages hold, and how many pages.

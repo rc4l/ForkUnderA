@@ -39,7 +39,12 @@ struct AtlasPieceFacts
 	bool quad, depthBias, solid, hud;
 	int mirrorView, onMirror;   // [Doruk-Aksoy] -1 when the piece is in no mirror's view and on no mirror
 	int fuzz;                   // [Doruk-Aksoy] its fuzz shader, 0 for none, whose noise and splat read the sprite's own texture coordinates
+	bool gpuModel;              // [Doruk-Aksoy] a model surface the vertex shader places, never a sprite
 };
+
+// [Doruk-Aksoy] Why the atlas would not take a piece, the first that holds, or kAtlasTakes for a plain flat sprite.
+enum AtlasMiss { kAtlasTakes, kAtlasMissModel, kAtlasMissShape, kAtlasMissDecal, kAtlasMissSolid, kAtlasMissHud, kAtlasMissMirror, kAtlasMissFuzz, kAtlasMissKinds };
+AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f);
 
 // [Doruk-Aksoy] Whether a piece is a plain flat sprite the atlas may take: a quad without depth bias, not solid, not on the HUD, outside every mirror and not fuzzy.
 bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f);
@@ -49,6 +54,15 @@ bool ComputeAtlasEligible(const AtlasCandidate &c, int maxSide);
 
 // [rc4l] A w by h RGBA image inside a one-texel transparent border, (w + 2) by (h + 2), so a point sample at its very edge never reads a neighbour.
 void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<unsigned char> &out);
+
+// [Doruk-Aksoy] The atlas's page size and most pages on a device.
+struct AtlasLayout { int pageSize, maxPages; };
+
+// [Doruk-Aksoy] One large page on OpenGL, whose sorted sprites merge into one draw only while neighbours share a page, else two smaller ones.
+AtlasLayout ComputeAtlasLayout(bool openGL);
+
+// [Doruk-Aksoy] An image's key: its texture with its translation as the slot table files it (ComputeSlotTranslation), so a translation's changed colours make a new image.
+unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation);
 
 }} // namespace zx::hwrender
 

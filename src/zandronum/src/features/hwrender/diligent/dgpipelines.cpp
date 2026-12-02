@@ -80,6 +80,8 @@ static int SlotKey(int translation)
 	return zx::hwrender::ComputeSlotTranslation(translation, zx::materials::MaterialTranslation(translation));
 }
 
+int TranslationSlotKey(int translation) { return SlotKey(translation); }
+
 bool LayersBoundWithMaterial()
 {
 	return OnOpenGL();
