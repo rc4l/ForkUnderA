@@ -43,7 +43,8 @@ import snap_payload
 ZSNAP_EXPECT = snap_payload.WIRE_READABLE
 
 
-def payload_walk(buf, present, entered, dirtied, left, frame=snap_payload.NARROW):
+def payload_walk(buf, present, entered, dirtied, left, frame=snap_payload.NARROW,
+                 wire=snap_payload.WIRE_VERSION):
     """Decode one payload, mutating the presence set, and return error strings;
     record lengths come from snap_payload."""
     errors = []
@@ -69,7 +70,7 @@ def payload_walk(buf, present, entered, dirtied, left, frame=snap_payload.NARROW
                           "(mask %d)" % (rec.id, rec.mask))
         dirtied.append(rec.id)
 
-    snap_payload.walk(buf, onrec, errors.append, frame)
+    snap_payload.walk(buf, onrec, errors.append, frame, wire)
     return errors
 
 
@@ -218,7 +219,7 @@ def main():
                 else:
                     applied_tic = tic
                 ent, dirt, left = [], [], []
-                errs = payload_walk(data, present, ent, dirt, left, frame)
+                errs = payload_walk(data, present, ent, dirt, left, frame, version)
                 if baseline_rec is None:
                     # The baseline is the first NON-EMPTY record, wherever it
                     # falls - report its true number, never a hardcoded #1.

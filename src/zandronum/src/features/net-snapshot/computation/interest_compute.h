@@ -97,7 +97,7 @@ struct SnapTierIn
 {
 	SDWORD			qx, qy;			// the record's position, whole units
 	BYTE			pri;			// SNAPPRI_*
-	BYTE			mask;			// the FULL record mask, SNAPGRP_ENTER included
+	WORD			mask;			// the FULL record mask, SNAPGRP_ENTER included
 	bool			bView;			// the client has a viewpoint
 	fixed_t			viewX, viewY;
 	double			viewCos, viewSin;
@@ -136,7 +136,7 @@ namespace zx { namespace netsnapshot {
 
 // The held band for a record on the refresh clock: REFRESH when it owes
 // position, ANIMREFRESH when only appearance.
-unsigned int ComputeRefreshBand(BYTE mask);
+unsigned int ComputeRefreshBand(WORD mask);
 
 // The band a dirty record goes in.
 unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);

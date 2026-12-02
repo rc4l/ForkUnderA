@@ -60,6 +60,9 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v19: wire v35 payloads, whose mover envelope carries a four-byte sector index on a map of
   more than 65,535 sectors, and the width that says which, in `CSNAP_MAP`. A map within the
   narrow width is v18's, byte for byte.
+- v20: wire v36 payloads, whose enter carries a second mask byte. Every reader takes a file's
+  wire from its version (`CsnapStreamVersion`, `csnap_wire` in `snap_payload.py`): v15 to v19 as
+  v35, older as v28. A build check fails when either version moves, so the mapping is revisited.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).
