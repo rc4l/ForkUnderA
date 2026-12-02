@@ -34,19 +34,14 @@ jobs:
       matrix:
         include:
           # [Kaori-Chani] Linux takes the dedicated server binary, the only headless one built
-          # here; the other two legs are the client binary told to be a server by -host.
+          # here; the Windows leg is the client binary told to be a server by -host.
           - os: ubuntu-22.04
             name: linux (dedicated server)
             artifact: ForkUnderA-linux-server
             unpack: tar -xzf *-server.tar.gz
             engine: forkundera-server
             args: "--no-host"
-          - os: macos-latest
-            name: macos (server via -host)
-            artifact: ForkUnderA-macos
-            unpack: unzip -q -o *.zip
-            engine: ForkUnderA.app/Contents/MacOS/forkundera
-            args: ""
+          # [Doruk-Aksoy] No macOS leg: PR and main CI build no macOS app, and releases do not run pacing.
           # [Kaori-Chani] 7-Zip rather than unzip, which the Windows image does not carry.
           - os: windows-2022
             name: windows (server via -host)

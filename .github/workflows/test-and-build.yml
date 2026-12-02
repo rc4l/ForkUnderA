@@ -20,8 +20,11 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # [Doruk-Aksoy] macOS jobs run for releases only (release.yml), not on PRs or main.
   test:
     uses: ./.github/workflows/_test.yml
+    with:
+      macos: false
 
   # [rc4l] Deliberately NOT `needs: test`. It builds its own engine and shares nothing with the other
   # jobs, so making it wait would add its runtime to the pipeline instead of hiding it behind the
@@ -48,10 +51,11 @@ jobs:
     uses: ./.github/workflows/_build.yml
     with:
       version: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('main-{0}', github.run_number) }}
+      macos: false
 
   # [Kaori-Chani] The tic time base paces every player, and nothing else here watches the
-  # clock a real machine keeps -- least of all macOS, which nobody can run by hand. It needs
-  # the builds, since it runs what they produced rather than building a fourth time.
+  # clock a real machine keeps. It needs the builds, since it runs what they produced rather
+  # than building again.
   pacing:
     needs: build
     uses: ./.github/workflows/_pacing.yml
