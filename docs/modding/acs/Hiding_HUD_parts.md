@@ -30,7 +30,8 @@ fua_SetHudHidden( was );                                                // the m
 - **The call sets the whole list.** Each call hides the parts it names and shows every other one; `0` shows
   them all again.
 - **It returns what was hidden before,** so a menu that opens over another hands that one's parts back when it
-  closes.
+  closes. That holds only while menus close in the reverse order they opened; see
+  [Best practices](#best-practices) for menus that overlap.
 - **Only the machine running the script changes.** Nothing is sent over the network, and other players keep
   their HUD as it was.
 - **It never sticks.** A map change, a new game, a loaded savegame or a connect to a server shows every part
@@ -106,8 +107,54 @@ pukename HideForMe => /co-op info hidden for player 0/
 
 - **Hide only while the menu is up,** and give the parts back on every way out: the close key, the player
   dying, the menu's own timeout.
-- **Hand back the returned value** rather than `0`, so two menus or two mods don't show each other's hidden
-  parts.
+- **Hand back the returned value** rather than `0` when one menu opens over another and always closes first,
+  so the menu under it keeps its parts hidden.
+- **Keep one owner when menus overlap.** If a menu can close while one it opened is still up (a shop whose
+  loop ends after it opens the main menu), its hand-back shows the co-op info again under the other menu.
+  Give each menu a bit, keep the open ones in one variable, and call `fua_SetHudHidden` from that one place
+  each time the set changes, so the parts stay hidden while any menu is open:
+
+```bcs
+#library "fuahudow"
+#import "zcommon.bcs"
+
+#define MENU_MAIN 1
+#define MENU_SHOP 2
+
+int openMenus;
+
+// The one place that calls fua_SetHudHidden: hidden while any menu is open.
+void MenusChanged( void ) {
+   fua_SetHudHidden( openMenus ? FUA_HUD_COOPINFO | FUA_HUD_TARGETNAME : 0 );
+}
+
+void MenuOpened( int menu ) {
+   openMenus |= menu;
+   MenusChanged();
+}
+
+void MenuClosed( int menu ) {
+   openMenus &= ~menu;
+   MenusChanged();
+}
+
+script "ShopThenMenu" ( void ) clientside {
+   MenuOpened( MENU_SHOP );
+   MenuOpened( MENU_MAIN );   // the main menu opens from the shop
+   MenuClosed( MENU_SHOP );   // and the shop's loop ends first
+   // Asking for the same parts again changes nothing and returns what is hidden now.
+   Log( s: "main menu open, hidden: ", d: fua_SetHudHidden( FUA_HUD_COOPINFO | FUA_HUD_TARGETNAME ) );
+   MenuClosed( MENU_MAIN );
+   Log( s: "every menu closed, hidden: ", d: fua_SetHudHidden( 0 ) );
+}
+```
+
+<!-- example
+pukename ShopThenMenu => /main menu open, hidden: 3[\s\S]*every menu closed, hidden: 0/
+-->
+
+- **Two mods share one list.** Each machine has a single set of hidden parts, so two mods' menus open at once
+  can show each other's parts on close; a mod and its add-ons should route their menus through one owner.
 - **Use it for screens that need the space,** such as menus, shops and cutscenes; the co-op info is how
   teammates find each other, so a mod should not hide it for good.
 
