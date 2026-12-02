@@ -1775,6 +1775,7 @@ add_executable( zdoom WIN32
 	features/acs-queries/acsqueries.cpp
 	features/acs-traces/acstraces.cpp
 	features/acs-random/acsrandom.cpp
+	features/hud-hidden/hudhidden.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp

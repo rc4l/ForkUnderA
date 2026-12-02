@@ -17,7 +17,12 @@ special
 	-24012:fua_Vec(1,8),
 	-24070:fua_Random(3),
 	-24071:fua_FRandom(3),
-	-24072:fua_SetRandomSeed(2);
+	-24072:fua_SetRandomSeed(2),
+	-24080:fua_SetHudHidden(1);
 
 // [Doruk-Aksoy] HudMessage's layer drawn over the co-op info and the target's name, and under the scoreboard, menus and console.
 #define HUDMSG_LAYER_FUA_TOP 0x00003000
+
+// [Doruk-Aksoy] The engine's HUD parts fua_SetHudHidden hides: the co-op info, and the name of what is under the crosshair.
+#define FUA_HUD_COOPINFO 1
+#define FUA_HUD_TARGETNAME 2

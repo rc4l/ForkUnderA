@@ -133,6 +133,8 @@ than only at class-definition time.
   sequences of their own that never move `Random()`'s, kept in savegames and demos.
 - [HudMessage layers](acs/HudMessage_layers.md) — `HUDMSG_LAYER_FUA_TOP`: HudMessages drawn over the co-op info,
   so a menu built from them covers it.
+- [Hiding HUD parts](acs/Hiding_HUD_parts.md) — `fua_SetHudHidden`: the co-op info and the target's name hidden
+  on the player's own screen while a script's menu is open.
 
 ### GLDEFS
 

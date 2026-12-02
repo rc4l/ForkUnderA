@@ -143,6 +143,7 @@
 #include "features/acs-random/acsrandom.h"   // [Doruk-Aksoy] named random streams, fua_ 24070-24072
 #include "features/acs-random/computation/random_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
+#include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] fua_SetHudHidden, 24080
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -6058,6 +6059,8 @@ enum EACSFunctions
 	ACSF_fua_Random = 24070,			// (str stream, int min, int max)
 	ACSF_fua_FRandom,					// (str stream, fixed min, fixed max)
 	ACSF_fua_SetRandomSeed,				// (str stream, int seed)
+	// [Doruk-Aksoy] features/hud-hidden: the engine's own HUD parts a script hides on its machine.
+	ACSF_fua_SetHudHidden = 24080,		// (int parts)
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6071,6 +6074,7 @@ static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_
 	&& ACSF_fua_Trace == zx::acstraces::kTrace && ACSF_fua_TraceCallback == zx::acstraces::kTraceCallback
 	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
 static_assert(ACSF_fua_Random == zx::acsrandom::kRandom && ACSF_fua_FRandom == zx::acsrandom::kFRandom && ACSF_fua_SetRandomSeed == zx::acsrandom::kSetRandomSeed, "the fua_ random stream functions keep their numbers");
+static_assert(ACSF_fua_SetHudHidden == zx::hudhidden::kSetHudHidden, "fua_SetHudHidden keeps its number");
 static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_SpawnParticle == zx::acsparity::kSpawnParticle && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
 	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore
@@ -7581,6 +7585,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_SetRandomSeed:
 			return zx::acsrandom::SetSeed( FBehavior::StaticLookupString( args[0] ), fua_clientside, args[1] );
+
+		// [Doruk-Aksoy] features/hud-hidden: on the machine running the script, so a menu's clientside script hides its own player's HUD parts.
+		case ACSF_fua_SetHudHidden:
+			return zx::hudhidden::SetHidden( args[0] );
 
 		// [Doruk-Aksoy] features/acs-queries: read-only, so each machine's scripts query their own world.
 		case ACSF_fua_QueryCreate:
