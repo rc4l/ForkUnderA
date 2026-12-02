@@ -10,8 +10,11 @@ import { RADIUS, WAVE_ON_STEPS, WAVE_WAIT_MS, stairWalkers } from "./netmonsters
 
 export const MAPS = ["MAP05"];
 
+// [Doruk-Aksoy] Each step's edge cut into lines this long, as a map's steps usually are: MBF's push grows with the line's length and its overdrive then halves it, so a corpse on one 512-unit line only creeps.
+export const SEGMENT = 128;
+
 // [Doruk-Aksoy] How long the corpses get to slide off the steps: MBF's push from a long step line is halved down to a fraction of a unit a tic and comes only while the corpse rests, so it creeps off.
-export const SLIDE_MS = 30000;
+export const SLIDE_MS = 20000;
 
 // [Doruk-Aksoy] The dead enemies resting more than a unit above the floor under their centre, held up across steps by the highest one under their box.
 export function hoveringCorpses(actors, floors) {
@@ -60,4 +63,4 @@ export const CONFIGS = [
   { name: "ping100", players: 1, observers: 1, lag: "100", serverCvars: SERVER },
 ];
 
-runScenarioIfMain(import.meta.url, () => ({ name: "corpseslide", wad: buildMonsterStairsPk3(MAPS), maps: MAPS, configs: CONFIGS, judgeNetplay }), compareNetplay);
+runScenarioIfMain(import.meta.url, () => ({ name: "corpseslide", wad: buildMonsterStairsPk3(MAPS, [], { segment: SEGMENT }), maps: MAPS, configs: CONFIGS, judgeNetplay }), compareNetplay);
