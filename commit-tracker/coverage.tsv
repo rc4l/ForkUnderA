@@ -16863,13 +16863,13 @@ b44741b8aaf1f8804ad3c98a515ed2a32c26ee4a	2023-09-11T21:22:23Z	- dsdehacked: allo
 24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	pending	RETARGETAFTERSLAM on DSDHacked classes and MBF A_Spawn's range-checked lookup taken in bb36cfe34; classes come from our own DSDHacked pool	/
 bdd02d9b2cb282470f61b8efec494ac6b359170d	2023-09-11T21:22:24Z	- implemented the remaining dynamic structures of dsdhacked	adapted	thing sound fields reaching the last sound taken in bb36cfe34; [SOUNDS] placeholders and the record lump swap here; frame sprites already deferred to the patch's end (rc4l)	6ae4ad828
 7f612666215bb41bcdb742aa8d0b476a762fe506	2023-09-11T21:22:24Z	- fixed memory leaks in file system management	pending		/
-99f17f2dcee7802bb5e3dc850d747d4197561cd3	2023-09-11T21:22:24Z	- fixed several issues with parsing DSDhacked	pending		/
+99f17f2dcee7802bb5e3dc850d747d4197561cd3	2023-09-11T21:22:24Z	- fixed several issues with parsing DSDhacked	adapted	thing class and sprite/sound stripwhite already ours; sprite names now kept across patches by the one table load (f1017ef36's port)	bcf49571f
 b75a8ed8ff2408e1fa0d3897b3d5520bfdc1bcf8	2023-09-11T21:22:24Z	- removed pointless heap allocation that never was freed.	pending		/
 76734201e61ea6db5bb00f2ba7417c5026982874	2023-09-13T09:50:42Z	- updated zlib to 1.3	pending		/
 5cfdd82e0f9a58a5f358b742edfd9ece3a60daf6	2023-09-13T10:57:27Z	- ci: update to clang 10	pending		/
 8b31e0d3b65017d6afa1f6274f8bd4c2b73c4000	2023-09-13T14:42:22Z	- fix bad stringpool setup in filesystem.	pending		/
 f72da434a8980d3872014ca8e3d4ac16899a0f97	2023-09-13T15:50:47Z	- fixed: For Dehacked, A_CPosAttack needs to use a hard coded attack sound.	ported		bb36cfe34
-2fe0a7c60d9b297bb7ba9f5a2475a735208ae6fb	2023-09-13T16:44:14Z	- fixed sound issues with DSDHacked.	pending		/
+2fe0a7c60d9b297bb7ba9f5a2475a735208ae6fb	2023-09-13T16:44:14Z	- fixed sound issues with DSDHacked.	adapted	S_LockLocalSndinfo locks a map-local SNDINFO once patches add sounds; mbfdehsounds MAP02	bcf49571f
 0980b538817aea609397ebc53bdba6d04b305ae0	2023-09-13T18:48:57Z	- fixed: MBF21's BOSS flag implies NORADIUSDMG.	ported		bb36cfe34
 52ec2b2a5b859534b68d3ec70112b63d9f6244aa	2023-09-13T19:10:08Z	- listsounds CCMD	pending		/
 fbf7d1025a6f48d5dd739344b61bff9d28b76129	2023-09-14T09:11:02Z	- fixed bad clamp in software renderer	pending		/
@@ -17027,7 +17027,7 @@ e12f2ce0fe9e073f871f42768f70b52f3d0d8922	2023-10-29T06:40:56Z	Allow setting the 
 bdee1f3d3427667ae3c4607ab21ee4d3dbd75595	2023-10-29T16:49:59Z	added per-sector sky UDMF properties.	pending		/
 ad778b0bcce8f4bbcdc7cb6da0b252e067bc1ba3	2023-10-29T22:18:06Z	added DSDA's thrust properties for UDMF	pending		/
 61c2f5f8c022220c3e728d9a8eca8dc6737e9cd8	2023-10-31T07:05:36Z	Revert "When compat_floormove is enabled prevent sector floor from lowering if a thing is stuck in the ceiling (vanilla behavior)"	pending		/
-f1017ef362831db87b5b4b1cf7f202063e119ec5	2023-10-31T12:05:56Z	fixed DEHSUPP multiple load prevention.	pending		/
+f1017ef362831db87b5b4b1cf7f202063e119ec5	2023-10-31T12:05:56Z	fixed DEHSUPP multiple load prevention.	adapted	DEH tables load once for every patch, unload in FinishDehPatch; DsdHackedEnabled sticky until restart; mbfdehpatches	bcf49571f
 e26f9fb13df62b4232e063ee382b06bc6f8c2d26	2023-11-01T15:51:26Z	fix int assign optimization constants generating broken code because they weren't expected	pending		/
 5d125984097b23be21daa0383007498cd331a05e	2023-11-02T09:45:40Z	- bumped minimum OS version to 10.13 in .plist file	pending		/
 677e1c888b97cf91a6d3070fc4c6e6274d636f66	2023-11-02T15:27:43Z	fixed: Skewing to front and back floor was swapped.	pending		/
@@ -17820,7 +17820,7 @@ c87dc5ccadf0e84b8845dd6079cb512a2f4332b1	2025-01-14T00:26:05Z	Updated VisualThin
 f5bf1d049717db315cd2e5c78631566e81b63c5c	2025-01-14T07:21:50Z	Exported thing activation function	pending		/
 dad8e4719c4035dd26f0f1aefe0f41b7a6db3c7d	2025-01-14T20:10:15Z	Don't create thing iterator if THRUACTORS is set when moving	pending		/
 a1460e88af6aa8bf59c19c766f4063088c101d72	2025-01-18T11:47:00Z	Added S_StartSoundAt	pending		/
-7b30f9350cfe8b0c15ca35cc080983eafdc7c8e6	2025-01-19T12:19:26Z	fix automap display for keys that were altered by Dehacked.	pending		/
+7b30f9350cfe8b0c15ca35cc080983eafdc7c8e6	2025-01-19T12:19:26Z	fix automap display for keys that were altered by Dehacked.	adapted	ComputeAutomapDrawsKey: a DehackedPickup is drawn by the key it replaces; locks open for it; mbfdehkeys	bcf49571f
 92dbdd3f39090b23a9d6ba41aba36f2f30b068fb	2025-01-22T16:18:45Z	Exported conversation behaviors	pending		/
 9e3db4f147b4029fea6e35302c090b9ecaa6978d	2025-01-22T16:18:45Z	Added HasConversation	pending		/
 59ad4ebc55e40259cf22ba63e2bcf6235c56ff4b	2025-01-22T16:37:58Z	fix typos/bring udmf in sync with vkdoom	pending		/
@@ -18378,7 +18378,7 @@ f4cba8e3a23584743b988b1ed6fc6cea53c9575d	2025-09-29T04:07:14Z	Update text	pendin
 7d2f1e6a52b4d111d67ae6d5573e6625a029bd03	2025-10-06T11:26:41Z	Squashed 'libraries/ZMusic/' changes from ac3e232b00..2509ebb684	pending		/
 24e7bee0f008250faa99079d5c8cdce3566a7717	2025-10-06T11:26:42Z	Merge commit '7d2f1e6a52b4d111d67ae6d5573e6625a029bd03'	pending		/
 7f4f8c539bd6d2c720b6847f14ba41b37037c922	2025-10-11T07:16:52Z	support skull keys in Chex Quest.	pending		/
-1489a8d8552a4369f03ed67b22e9be6223790897	2025-10-11T08:03:25Z	added a Chex Quest specific DEHSUPP lump that addresses the actor replacements that were made.	pending		/
+1489a8d8552a4369f03ed67b22e9be6223790897	2025-10-11T08:03:25Z	added a Chex Quest specific DEHSUPP lump that addresses the actor replacements that were made.	adapted	filter/game-chex/dehsupp.txt: our DEHSUPP with UZDoom's Chex diff, checked against our Chex DECORATE; no Chex IWAD run	bcf49571f
 0f0abfcc18f137e7818ae10aff3df7e203acf99a	2025-10-11T12:28:41Z	- fixed: activating a stopped crusher was not considered a successful event for flipping a switch.	pending		/
 82976bd58ac631aba165d9a4aea9406bcfcab9a1	2025-10-11T12:40:54Z	Fixed interpolation during netgame lag	pending		/
 21001bac922607bed3755911300b71afe515e02f	2025-10-11T13:06:10Z	Cleaned up and standardized client-side API	pending		/
