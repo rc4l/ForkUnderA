@@ -102,6 +102,12 @@ no Touch marked it (`fua_net_replication`; `fua_net_replication_misses 1` prints
   `via: "lan"` waits for the server's LAN announce instead (`broadcast: true` in the config). Clients ask
   no public server registry.
 
+- **Running many at once.** `scenarios 'net*' --jobs 3 --port P` runs the netgame scenarios three side by side,
+  worker k on P + 20k (`WORKER_PORT_SPAN`), and any scenario that is no netgame after them one at a time; each
+  line ends with the scenario's time. `--quick` keeps each netgame's first config per map (its plain LAN one),
+  for a small change's check before the full run before a PR. A set's first client boots beside its server;
+  later ones wait for the one before, so each keeps its player number.
+
 - **Make it fail first.** `scenarios NAME --side CONFIG --cvar fua_debug_netdrop=ID` leaves a server command
   unsent (`ID` or `ID/EXT`, named by `netcap`), and `--cvar fua_debug_unlagged_ticoffset=3` makes a client
   report a server tic three behind; a list of ids is one value (`fua_debug_netdrop=151,135`), and
