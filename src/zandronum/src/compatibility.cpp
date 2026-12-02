@@ -144,6 +144,8 @@ static FCompatOption Options[] =
 	{ "badangles",				COMPATF2_BADANGLES, SLOT_COMPAT2 },
 	{ "floormove",				COMPATF2_FLOORMOVE, SLOT_COMPAT2 },
 	{ "disablepushwindowcheck",	COMPATF2_PUSHWINDOW, SLOT_COMPAT2 },
+	{ "scriptwait",				COMPATF2_SCRIPTWAIT, SLOT_COMPAT2 },	// [Doruk-Aksoy] UZDoom's, for Daedalus MAP19.
+	{ "noacsargcheck",			COMPATF2_NOACSARGCHECK, SLOT_COMPAT2 },	// [Doruk-Aksoy] UZDoom's, for maps that call ACS functions short.
 
 	{ NULL, 0, 0 }
 };

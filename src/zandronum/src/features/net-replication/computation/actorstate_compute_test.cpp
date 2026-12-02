@@ -118,3 +118,13 @@ TEST(ComputeJoinSendsTranslation, WhateverDiffersFromTheClass)
 	EXPECT_FALSE(ComputeJoinSendsTranslation(0x30007, 0x30007));
 	EXPECT_FALSE(ComputeJoinSendsTranslation(0, 0));
 }
+
+// [Doruk-Aksoy] A byte angle fits the approximate command's 16 bits; a spot's exact facing does not.
+TEST(ComputeAngleNeedsExact, OnlyBelowTheTopSixteenBits)
+{
+	EXPECT_FALSE(ComputeAngleNeedsExact(0));
+	EXPECT_FALSE(ComputeAngleNeedsExact(0x40000000u));
+	EXPECT_FALSE(ComputeAngleNeedsExact(0x12340000u));
+	EXPECT_TRUE(ComputeAngleNeedsExact(0x12345678u));
+	EXPECT_TRUE(ComputeAngleNeedsExact(1));
+}

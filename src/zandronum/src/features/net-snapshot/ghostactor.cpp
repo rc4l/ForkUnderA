@@ -3506,6 +3506,7 @@ static bool ghost_CommandAcceptsGhost( const char *commandName )
 	return ( stricmp( commandName, "SoundActor" ) == 0 )
 		|| ( stricmp( commandName, "SoundActorIfNotPlaying" ) == 0 )
 		|| ( stricmp( commandName, "StopSound" ) == 0 )
+		|| ( stricmp( commandName, "FuaSoundVolume" ) == 0 )	// [Doruk-Aksoy] ACS SoundVolume, a channel change as StopSound is
 		|| ( stricmp( commandName, "SpawnBlood" ) == 0 )
 		|| ( stricmp( commandName, "SpawnBloodSplatter" ) == 0 )
 		|| ( stricmp( commandName, "SpawnBloodSplatter2" ) == 0 )

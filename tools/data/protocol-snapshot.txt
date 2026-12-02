@@ -83,7 +83,7 @@
  55 SVC_PRINT                              : Byte String
  56 SVC_PRINTMID                           : String Bool
  57 SVC_PRINTMOTD                          : String
- 58 SVC_PRINTHUDMESSAGE                    : String Float Float Short Short Float Long Float?{(type & HUDMESSAGETYPE_MASK) == HUDMESSAGETYPE_TYPEONFADEOUT || (type & HUDMESSAGETYPE_MASK) == HUDMESSAGETYPE_FADEINOUT} Float?{(type & HUDMESSAGETYPE_MASK) != HUDMESSAGETYPE_NORMAL} Short?{type & HUDMESSAGE_SEND_HUDSIZE} Short?{type & HUDMESSAGE_SEND_HUDSIZE} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_WRAPWIDTH)} String?{type & HUDMESSAGE_SEND_FONT} Fixed?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_NET_ALPHA)}
+ 58 SVC_PRINTHUDMESSAGE                    : String Float Float Short Short Float Long Float?{(type & HUDMESSAGETYPE_MASK) == HUDMESSAGETYPE_TYPEONFADEOUT || (type & HUDMESSAGETYPE_MASK) == HUDMESSAGETYPE_FADEINOUT} Float?{(type & HUDMESSAGETYPE_MASK) != HUDMESSAGETYPE_NORMAL} Short?{type & HUDMESSAGE_SEND_HUDSIZE} Short?{type & HUDMESSAGE_SEND_HUDSIZE} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Bool?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_CLIPRECT)} Short?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_SEND_WRAPWIDTH)} String?{type & HUDMESSAGE_SEND_FONT} Fixed?{(type & HUDMESSAGE_ACS) && (type & HUDMESSAGE_NET_ALPHA)}
  17 SVC2_PRINTTEAMSCORESMESSAGE            [Extended] : Byte Byte Byte Byte
  59 SVC_SPAWNTHING                         : AproxFixed AproxFixed AproxFixed Class NetID
  60 SVC_SPAWNTHINGNONETID                  : AproxFixed AproxFixed AproxFixed Class
@@ -224,6 +224,7 @@
  63 SVC2_SETSECTORFOGDENSITY               [Extended] : Sector<Long> Short
  64 SVC2_SETSECTORHEALTH                   [Extended] : Sector<Long> Long Long Long
  65 SVC2_SETLINEHEALTH                     [Extended] : Line<Long> Long
+ 66 SVC2_FUASOUNDVOLUME                    [Extended] : Actor Short Byte
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -686,7 +687,8 @@ SVC_VOTEENDED                          : Byte
 100 SVC2_SETSECTORFOGDENSITY
 101 SVC2_SETSECTORHEALTH
 102 SVC2_SETLINEHEALTH
-103 NUM_SVC2_COMMANDS
+103 SVC2_FUASOUNDVOLUME
+104 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

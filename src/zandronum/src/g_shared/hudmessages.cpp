@@ -140,6 +140,7 @@ DHUDMessage::DHUDMessage (FFont *font, const char *text, float x, float y, int h
 	NoWrap = false;
 	ClipX = ClipY = ClipWidth = ClipHeight = 0;
 	WrapWidth = 0;
+	HandleAspect = true;
 	Top = y;
 	Next = NULL;
 	Lines = NULL;
@@ -194,6 +195,10 @@ void DHUDMessage::Serialize (FArchive &arc)
 	 arc << NoWrap;
 	 arc << ClipX << ClipY << ClipWidth << ClipHeight;
 	 arc << WrapWidth;
+	if (SaveVersion >= 4555)
+		arc << HandleAspect;
+	else if (arc.IsLoading())
+		HandleAspect = true;
 	if (arc.IsLoading ())
 	{
 		Lines = NULL;
@@ -240,7 +245,7 @@ void DHUDMessage::CalcClipCoords(int hudheight)
 	else
 	{
 		screen->VirtualToRealCoordsInt(x, y, w, h,
-			HUDWidth, hudheight, false, true);
+			HUDWidth, hudheight, false, HandleAspect);
 		ClipLeft = x;
 		ClipTop = y;
 		ClipRight = x + w;

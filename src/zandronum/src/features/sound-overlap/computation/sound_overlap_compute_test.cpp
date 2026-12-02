@@ -147,6 +147,43 @@ TEST(ComputeLoopingSoundStopped, ClearsTheWholeSlot)
 	EXPECT_EQ(list[1].actor, kActorB);
 }
 
+// [Doruk-Aksoy] A negative slot drops every loop of that actor alone, as UZDoom's StopSound on a negative channel.
+TEST(ComputeLoopingSoundStopped, NegativeSlotClearsEverySlot)
+{
+	std::vector<ZxLoopingSound> list;
+	Loop(list, kActorA, kBody, kSoundA);
+	Loop(list, kActorA, kWeapon, kSoundA);
+	Loop(list, kActorB, kBody, kSoundA);
+	ComputeLoopingSoundStopped(list, kActorA, -1);
+	ASSERT_EQ(list.size(), 1u);
+	EXPECT_EQ(list[0].actor, kActorB);
+}
+
+// [Doruk-Aksoy] SoundVolume changes the loops a joiner is sent: on its slot, or every slot for -1, and that actor's alone.
+TEST(ComputeLoopingSoundVolume, SetsTheSlotOrEverySlot)
+{
+	std::vector<ZxLoopingSound> list;
+	Loop(list, kActorA, kBody, kSoundA);
+	Loop(list, kActorA, kWeapon, kSoundB);
+	Loop(list, kActorB, kBody, kSoundA);
+	ComputeLoopingSoundVolume(list, kActorA, kBody, 0.25f);
+	EXPECT_FLOAT_EQ(list[0].volume, 0.25f);
+	EXPECT_FLOAT_EQ(list[1].volume, 1.f);
+	EXPECT_FLOAT_EQ(list[2].volume, 1.f);
+	ComputeLoopingSoundVolume(list, kActorA, -1, 0.5f);
+	EXPECT_FLOAT_EQ(list[0].volume, 0.5f);
+	EXPECT_FLOAT_EQ(list[1].volume, 0.5f);
+	EXPECT_FLOAT_EQ(list[2].volume, 1.f);
+}
+
+TEST(ComputeStopSlot, LowBitsOrEverySlot)
+{
+	EXPECT_EQ(ComputeStopSlot(kWeapon), kWeapon);
+	EXPECT_EQ(ComputeStopSlot(kBody | 8), kBody);
+	EXPECT_EQ(ComputeStopSlot(-1), -1);
+	EXPECT_EQ(ComputeStopSlot(-5), -1);
+}
+
 // [Doruk-Aksoy] A loop is found by actor, slot and sound together.
 TEST(ComputeIsLooping, MatchesAllThree)
 {

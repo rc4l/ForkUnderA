@@ -238,7 +238,8 @@ export const COUNTER = { command: COUNTER_CVAR, label: "bouncers that did not bo
 // [Doruk-Aksoy] Five seconds, several times the longest any case takes to settle.
 export const HOLD_TICS = 175;
 
-export const SIDES = [{ name: "bounce", launchCvars: { ...MUTE }, commands: ["puke 1"] }];
+// [Doruk-Aksoy] Offline launches set sv_nomonsters 1, which refuses MAP03's monster to ACS as UZDoom does.
+export const SIDES = [{ name: "bounce", launchCvars: { ...MUTE, sv_nomonsters: 0 }, commands: ["puke 1"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "bounce", wad: buildBouncePk3(), maps: Object.keys(MAPS),
   vantages: VANTAGES, counter: COUNTER, sides: SIDES, holdTics: HOLD_TICS }), compareCounter);
