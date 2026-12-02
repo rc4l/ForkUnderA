@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeH, judgeShots, shotTotals, judgePuffs, CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL,
+  judgeH, judgeI, judgeShots, shotTotals, judgePuffs, CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH,
+  OVERKILL,
   A_HEALTH } from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -82,6 +83,14 @@ test("netmirrorworld's part H wants a wound out of view read within its tics", (
   assert.deepEqual(judgeH([]), ["H: logged nothing"]);
   assert.deepEqual(judgeH([[0, 20]]), ["H: SetActivatorByNetID gave 0"]);
   assert.match(judgeH([[1, 20]])[0], /read 20 after 15 tics, not 15/);
+});
+
+test("netmirrorworld's part I wants tracer smoke on a client once tracers flew", () => {
+  assert.deepEqual(judgeI([[12]], [[30]]), []);
+  assert.match(judgeI([[0]], [[30]])[0], /no RevenantTracerSmoke on this client, 30 on the server/);
+  assert.match(judgeI([[12]], [[0]])[0], /made no smoke on the server \(0\)/);
+  assert.match(judgeI([[12]], [])[0], /no count/);
+  assert.deepEqual(judgeI([], [[30]]), ["I: logged nothing"]);
 });
 
 test("netmirrorworld's pistol part wants every shot traced and the same monster hit", () => {
