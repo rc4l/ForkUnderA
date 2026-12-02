@@ -224,6 +224,7 @@ bool PIT_PushThing (AActor *thing);
 #define DAMAGE_NONPLAYERS			2
 #define DAMAGE_IN_AIR				4
 #define DAMAGE_SUBCLASSES_PROTECT	8
+#define DAMAGE_NO_ARMOR				16	// [Doruk-Aksoy] UZDoom's: the damage skips armour.
 
 
 // [RH] If a deathmatch game, checks to see if noexit is enabled.

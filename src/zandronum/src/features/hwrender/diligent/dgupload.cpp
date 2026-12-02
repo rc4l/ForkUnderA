@@ -177,7 +177,10 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	// [Doruk-Aksoy] A per-pixel model's surface drawn from resident geometry carries its actor and light link for the shader's own loop instead (ComputeActorLightWords).
 	const float cpuDyn[3] = { p.dynR, p.dynG, p.dynB };
 	float actorLight[4];
-	zx::levelmesh::ComputeActorLightWords(p.perPixelLight, p.gpuGeometry != NULL, p.lightActor, p.lightLink, cpuDyn, p.cpuLight, actorLight);
+	// [Doruk-Aksoy] A wide one reads its own light list, gathered as UZDoom gathers it (ComputeWideModelLights).
+	int listFirst = -1, listCount = 0;
+	if (p.perPixelLight && p.lightLink == 0 && !ModelLightList(p.lightActor, listFirst, listCount)) listFirst = -1;
+	zx::levelmesh::ComputeActorLightWords(p.perPixelLight, p.gpuGeometry != NULL, p.lightActor, p.lightLink, listFirst, listCount, cpuDyn, p.cpuLight, actorLight);
 	pd.actorR = actorLight[0]; pd.actorG = actorLight[1]; pd.actorB = actorLight[2]; pd.cpuLight = actorLight[3];
 	pd.stackId = inMesh ? (float)(zx::levelmesh::PieceStackId(p) + 1) : 0.f;
 	pd.animates = slots.animates ? 1.f : 0.f;

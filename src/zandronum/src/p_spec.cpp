@@ -680,7 +680,7 @@ static void DoSectorDamage(AActor *actor, sector_t *sec, int amount, FName type,
 			return;
 	}
 
-	P_DamageMobj (actor, NULL, NULL, amount, type);
+	P_DamageMobj (actor, NULL, NULL, amount, type, (flags & DAMAGE_NO_ARMOR) ? DMG_NO_ARMOR : 0);
 }
 
 void P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass, int flags)

@@ -273,8 +273,8 @@ int ComputeSectorTerrain(int own, int flat);
 // [Doruk-Aksoy] Whether SetSectorTerrain's plane names one, the floor (0) or the ceiling (1), as UZDoom's does; any other changes nothing.
 bool ComputeTerrainPlane(int plane);
 
-// [Doruk-Aksoy] The terrain an actor stands on: its sector's (a script's or the flat's) when it stands on that sector's own floor, else its floor flat's.
-int ComputeThingFloorTerrain(bool onSectorFloor, int sectorTerrain, int floorPicTerrain);
+// [Doruk-Aksoy] The terrain an actor stands on, as UZDoom: its sector's (a script's or the flat's) on that sector's own floor, a 3D floor's model terrain (-1 if none found), else its floor flat's.
+int ComputeThingFloorTerrain(bool onSectorFloor, int sectorTerrain, int modelTerrain, int floorPicTerrain);
 
 }} // namespace zx::acsparity
 

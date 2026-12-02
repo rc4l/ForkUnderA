@@ -121,6 +121,9 @@ RangeColor ComputeTint(int baseR, int baseG, int baseB, int r, int g, int b, int
 // [Doruk-Aksoy] Whether a palette index names one of the 256 entries, as UZDoom's IndexOutOfRange checks each range's ends.
 bool ComputePaletteIndexFits(int index);
 
+// [Doruk-Aksoy] The palette index each of a palette range's `count` entries (two or more) maps to, stepped from pal1 to pal2 in doubles and rounded as UZDoom's AddIndexRange.
+void ComputeIndexRangeSources(int count, int pal1, int pal2, int *out);
+
 // [Doruk-Aksoy] Whether a range names only palette entries, its ends and a palette range's targets, so a table takes it rather than refusing it.
 bool ComputeTranslationRangeFits(const TranslationRange &range);
 

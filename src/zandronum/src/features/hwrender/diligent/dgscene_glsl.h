@@ -450,7 +450,13 @@ static const std::string kDynamicVS = std::string(
 	/* [rc4l] The fragment's light grid cell (tiles of kClusterTilesX by kClusterTilesY, kClusterSlices depth slices over uLightParams.zw, zero z meaning every light), which must light exactly as no grid does. */ \
 	"    int first = 0;\n" \
 	"    int count = n;\n" \
-	"    bool clustered = uLightParams.z > 0.0 && uLightParams.w > uLightParams.z;\n" \
+	/* [Doruk-Aksoy] A wide per-pixel model (marker 3) loops its own light list instead, the light buffer's words from vActorLight.y, vActorLight.z of them, held inside the buffer (ComputeWideModelLights). */ \
+	"    bool listed = vActorLight.w > 2.5;\n" \
+	"    if (listed) {\n" \
+	"        first = max(int(vActorLight.y + 0.5), 0);\n" \
+	"        count = clamp(int(vActorLight.z + 0.5), 0, max(int(LightBufferIn.lights.length()) * 4 - first, 0));\n" \
+	"    }\n" \
+	"    bool clustered = !listed && uLightParams.z > 0.0 && uLightParams.w > uLightParams.z;\n" \
 	"    if (clustered) {\n" \
 	"        int tileW = max((int(uScreen.x) + 31) / 32, 1);\n" \
 	"        int tileH = max((int(uScreen.y) + 17) / 18, 1);\n" \
@@ -478,7 +484,8 @@ static const std::string kDynamicVS = std::string(
 	"    for (int i = 0; i < count; i++) {\n" \
 	/* ...and the index it reads: lights[] has n entries and a stale grid can name anything. An\
 	   out-of-range read is undefined, not merely wrong. */ \
-	"        int li = clustered ? int(ClusterLightIndicesIn.clusterLights[first + i]) : i;\n" \
+	"        int li = listed ? int(LightBufferIn.lights[(first + i) >> 2][(first + i) & 3] + 0.5)\n" \
+	"               : clustered ? int(ClusterLightIndicesIn.clusterLights[first + i]) : i;\n" \
 	"        li = clamp(li, 0, max(n - 1, 0));\n" \
 	/* [rc4l] GL's flood stops at solid walls, so a light whose links do not name this surface does not light it. */ \
 	"        if (vLinkId >= 0 && !fuaLightTouches(li, uint(vLinkId))) continue;\n" \
@@ -695,7 +702,9 @@ static const std::string kDynamicVS = std::string(
 	"    return false;\n" \
 	"}\n" \
 	/* [Doruk-Aksoy] ComputeModelTakesLight, line for line, with the light's carrier and actor flags from its fourth vector's y and z; then the model's light link (vActorLight.y, plus one), hw_GetDynModelLight's section list. */ \
+	/* [Doruk-Aksoy] A wide model's list (marker 3) was gathered on the CPU with both tests already. */ \
 	"bool fuaModelTakes(int li) {\n" \
+	"    if (vActorLight.w > 2.5) return true;\n" \
 	"    vec4 own = LightBufferIn.lights[li*4+3];\n" \
 	"    int flags = int(own.z + 0.5);\n" \
 	"    bool carriesIt = own.y > 0.5 && abs(own.y - vActorLight.x) < 0.5;\n" \

@@ -47,4 +47,9 @@ bool ComputeJoinSendsTranslation(uint32_t translation, uint32_t classTranslation
 	return translation != classTranslation;
 }
 
+bool ComputeAngleNeedsExact(uint32_t angle)
+{
+	return (angle & 0xFFFF) != 0;
+}
+
 }} // namespace zx::netreplication
