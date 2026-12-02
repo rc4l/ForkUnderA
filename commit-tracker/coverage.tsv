@@ -18787,7 +18787,7 @@ c34025d88b8cfa19c6140a00cd0c8919ce7cd4d7	2026-01-29T14:10:56Z	- clean up vid_fsd
 f74f7990dda27ee5aeb47a053f23a1445661d5ba	2026-02-03T05:07:24Z	Squashed 'libraries/Translation/' changes from 9646a23e03..0afe1355d2 (#969)	pending		/
 31029eabc2b7d6edb23b4f7da2d805fbed30c115	2026-02-03T15:44:56Z	Decoupled fullbright mode from powerups	pending		/
 fb2a74cdc685c27ddaedec8d5fec16cf2c49f293	2026-02-03T15:44:56Z	Added option to force fullbright	pending		/
-83789d1cf3d7ef456606bda63948831f8b9c05ea	2026-02-03T16:08:28Z	Added auto compatibility option	pending		/
+83789d1cf3d7ef456606bda63948831f8b9c05ea	2026-02-03T16:08:28Z	Added auto compatibility option	adapted	features/autocompat sv_autocompat, off by default here (UZDoom's is on); synced to clients; the P_TestMobjZ site waits on 878c5f0857	76c8ce0eb
 526c84cb81c71c8613b875887db4adebf3a22b04	2026-02-03T20:58:36Z	Move theme colors to their own class	pending		/
 35cd412b69da9beddef902b5a366fffe37f2dda4	2026-02-03T20:58:36Z	Update banner	pending		/
 4dc2ce996b60ff4ba7b08996ff100829882734b7	2026-02-03T20:58:36Z	Update theme	pending		/
@@ -19040,7 +19040,7 @@ f17665dbce9b14dea7c485b44339d5b0c446b294	2026-04-06T02:24:40Z	patch old savegame
 b84eca29b1fa81004eef182151f47cca2bb3edee	2026-04-06T02:24:40Z	revert changes to auto-apply WALLF_BLOCKRENDERING to 1-sided lines; just do two checks instead	pending		/
 61b7e911409dd18642332c0ecf316a9eaae55f0a	2026-04-07T10:54:40Z	SetMaxDisplayItems from 2 to 4 for LoadList in Launcher	pending		/
 6b7625d3ccb5305fc27916a30d99b13bd834d1a3	2026-04-07T12:33:06Z	Fix missing geometry update of LauncherWindow when language changed	pending		/
-70ec7b64a223e66d4412fce61516b35586ef667e	2026-04-08T00:51:37Z	Emulate Mikoportals Compatibility flag	pending		/
+70ec7b64a223e66d4412fce61516b35586ef667e	2026-04-08T00:51:37Z	Emulate Mikoportals Compatibility flag	ported	COMPATF2_EMULATEMIKOPORTALS (1 << 19) in P_ZMovement via ComputeMikoportalWraps; cvar, MAPINFO key, compatibility table, menu	76c8ce0eb
 0dd21ea9cb94a7404ce58379bf12399a79c9b97c	2026-04-08T00:51:37Z	Add Compat Flag to Doom (Strict), Boom (Strict), MBF21 (Strict) compatmodes	pending		/
 8e93072421cfe2ccc0e56171c71e80b89bfa6d34	2026-04-08T01:24:13Z	Fix oversights in stringtable refactor	pending		/
 c81ce1187e0d7ff91fd19c4c8e56888b4da727ed	2026-04-08T01:24:13Z	Use FName directly, instead of storing pointers	pending		/
@@ -19301,9 +19301,9 @@ e8576c3c1d4414daf893e1d145b9fcd4b234a5e2	2026-07-04T18:42:57Z	make sure mDefFile
 8eb1a393112932d9323043109cda7854522cef3d	2026-07-05T13:39:07Z	Fix incorrect behavior of UMAPINFO's intermusic	ported	intermusic	57a06aa9b
 eacac520d1ac334ecee68011fe67ae02f5ae7e3f	2026-07-06T04:04:56Z	clean up TArray/TDeletingArray	pending		/
 ffcf2459dff270a4548edf2e1a1d6ecbaacb47d6	2026-07-06T04:04:56Z	add reverse-delete mode to TDeletingArray, move StaticModules to that instead of manual deleting code	pending		/
-c2200d678bbd8e786fb04ec15f47ffef3b0e62b4	2026-07-06T04:30:52Z	Transfer Secret Compat Flag	pending		/
-cedc14d1dc9b082510908fd0a412c2e3848bab3d	2026-07-06T04:30:52Z	Add Transfer Secrets Compat to CompatModes + Emulate Mikoportals in COMPLVL	pending		/
-f67bc284806659f4b26eed5f442844eb3a9ec256	2026-07-06T04:30:52Z	Change to check only if gametype is Doom	pending		/
+c2200d678bbd8e786fb04ec15f47ffef3b0e62b4	2026-07-06T04:30:52Z	Transfer Secret Compat Flag	ported	COMPATF2_TRANSFERSECRET (1 << 21) via ComputeTransferredSpecial at the three floor-changer transfers	76c8ce0eb
+cedc14d1dc9b082510908fd0a412c2e3848bab3d	2026-07-06T04:30:52Z	Add Transfer Secrets Compat to CompatModes + Emulate Mikoportals in COMPLVL	ported	the two bits in compatmode presets 2-4 and 6-9 and COMPLVL's sets	76c8ce0eb
+f67bc284806659f4b26eed5f442844eb3a9ec256	2026-07-06T04:30:52Z	Change to check only if gametype is Doom	ported	no-file-overlap: secrets transfer in Doom only, in features/autocompat ComputeTransfersSecret (UZDoom checks it in p_sectors.cpp TransferSpecial)	76c8ce0eb
 c4f42498db71e924ce02f5b17041ed0243e680d1	2026-07-06T04:30:52Z	Add compat_transfersecret to menudef	pending		/
 c0b4a5e08bd1b02461d4ac9ab894f098006968ef	2026-07-06T13:44:57Z	fix crash	pending		/
 5a0928a526fc1180c45f96b8c3c9e149f9cd1311	2026-07-06T15:38:59Z	Launcher is resizable again	pending		/

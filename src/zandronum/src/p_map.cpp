@@ -100,6 +100,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
+#include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -1311,7 +1312,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			// with hitscan/splash, which already resolve through GetAttackHeight().
 			clipheight = thing->GetAttackHeight();
 		}
-		else if (thing->projectilepassheight < 0 && (i_compatflags & COMPATF_MISSILECLIP))
+		else if (thing->projectilepassheight < 0 && zx::autocompat::MissileShouldClip())	// [rc4l] uzdoom@83789d1cf
 		{
 			clipheight = -thing->projectilepassheight;
 		}

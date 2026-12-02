@@ -146,6 +146,8 @@ static FCompatOption Options[] =
 	{ "disablepushwindowcheck",	COMPATF2_PUSHWINDOW, SLOT_COMPAT2 },
 	{ "scriptwait",				COMPATF2_SCRIPTWAIT, SLOT_COMPAT2 },	// [Doruk-Aksoy] UZDoom's, for Daedalus MAP19.
 	{ "noacsargcheck",			COMPATF2_NOACSARGCHECK, SLOT_COMPAT2 },	// [Doruk-Aksoy] UZDoom's, for maps that call ACS functions short.
+	{ "emulatemikoportals",		COMPATF2_EMULATEMIKOPORTALS, SLOT_COMPAT2 },	// [rc4l] uzdoom@70ec7b64a
+	{ "transfersecret",			COMPATF2_TRANSFERSECRET, SLOT_COMPAT2 },	// [rc4l] uzdoom@cedc14d1d
 
 	{ NULL, 0, 0 }
 };
