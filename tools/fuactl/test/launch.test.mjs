@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, sameFrameCommand, stageCompanions } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
@@ -103,6 +103,39 @@ test("a launch leaves the user's foreground alone when asked to, or when FUACTL_
   assert.equal(launchesWithoutFocus({}, { FUACTL_NO_FOCUS: "" }), false);
   assert.equal(launchesWithoutFocus({ focus: false }, {}), true);
   assert.equal(launchesWithoutFocus({ focus: true }, { FUACTL_NO_FOCUS: "1" }), false);
+});
+
+// [rc4l] hidden decides for one launch, else FUACTL_HIDDEN, and only on Windows.
+test("a launch runs on the hidden desktop when asked to or when FUACTL_HIDDEN says so, on Windows only", () => {
+  assert.equal(launchesHidden({}, {}, "win32"), false);
+  assert.equal(launchesHidden({}, { FUACTL_HIDDEN: "1" }, "win32"), true);
+  assert.equal(launchesHidden({}, { FUACTL_HIDDEN: "0" }, "win32"), false);
+  assert.equal(launchesHidden({}, { FUACTL_HIDDEN: "" }, "win32"), false);
+  assert.equal(launchesHidden({ hidden: false }, { FUACTL_HIDDEN: "1" }, "win32"), false);
+  assert.equal(launchesHidden({ hidden: true }, {}, "win32"), true);
+  assert.equal(launchesHidden({ hidden: true }, { FUACTL_HIDDEN: "1" }, "linux"), false);
+});
+
+test("a hidden engine's pid is read from hiddenrun's line in the stdio log", () => {
+  assert.equal(hiddenEnginePid("hiddenrun: pid 4312 on desktop fuactl-hidden\nfatal: x\n"), 4312);
+  assert.equal(hiddenEnginePid("no relay here\n"), null);
+  assert.equal(hiddenEnginePid(undefined), null);
+});
+
+test("pidGone waits while the pid lives, up to its limit, and not at all for no pid", async () => {
+  let checks = 0;
+  await pidGone(7, 1000, () => ++checks < 3, async () => {});
+  assert.equal(checks, 3);
+  let waits = 0;
+  await pidGone(7, 120, () => true, async () => { waits++; });
+  assert.equal(waits, 3);
+  await pidGone(null, 1000, () => { throw new Error("asked"); });
+});
+
+test("a hidden launch starts the engine through hiddenrun, its arguments after the engine's path", () => {
+  const helper = () => "C:/h/hiddenrun.exe";
+  assert.deepEqual(launchCommand("C:/e/forkundera.exe", ["-iwad", "x.wad"], true, helper), { exe: "C:/h/hiddenrun.exe", args: ["C:/e/forkundera.exe", "-iwad", "x.wad"] });
+  assert.deepEqual(launchCommand("C:/e/forkundera.exe", ["-iwad", "x.wad"], false, () => { throw new Error("built"); }), { exe: "C:/e/forkundera.exe", args: ["-iwad", "x.wad"] });
 });
 
 // [Doruk-Aksoy] A launch naming no IWAD gets the Freedoom 2 that ships beside the binary, since one the engine cannot find opens its modal IWAD picker and hangs the launch.
