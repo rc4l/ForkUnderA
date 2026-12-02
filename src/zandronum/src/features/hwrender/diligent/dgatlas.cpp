@@ -19,6 +19,8 @@
 #include "features/hwrender/computation/imageresize_compute.h"
 #include "features/materials/materials.h"
 
+#include <cstddef>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -52,6 +54,12 @@ std::vector<AtlasPage> g_pack;
 std::vector<Page> g_pages;
 unsigned g_generation = 0;   // [Doruk-Aksoy] one more each reset
 std::vector<PageSRB> g_srbs;
+
+// [Doruk-Aksoy] Each (material, translation) an eligible piece asked for, with its translation's slot key then and its entry (NULL refused), so the next ask skips describing the material; dropped with the bindings, since a level's materials go with them.
+struct LookupKey { const void *material; int translation; bool operator==(const LookupKey &o) const { return material == o.material && translation == o.translation; } };
+struct LookupKeyHash { size_t operator()(const LookupKey &k) const { return std::hash<const void *>()(k.material) ^ ((size_t)(unsigned)k.translation * 0x9E3779B97F4A7C15ull); } };
+struct LookupMemo { int slotKey; const AtlasEntry *entry; bool known; };
+std::unordered_map<LookupKey, LookupMemo, LookupKeyHash> g_lookups;
 
 void ReleaseSRBsOf(int page)
 {
@@ -142,17 +150,18 @@ bool AtlasActive()
 
 int AtlasPageSize() { return Layout().pageSize; }
 
-const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
+// [Doruk-Aksoy] AtlasFor's work the first time a material in its translation (slot key slotKey) is asked for: its image found on a page, or placed there.
+static const AtlasEntry *FindOrPlace(const void *material, int translation, int slotKey)
 {
 	// [Doruk-Aksoy] A translated sprite too, its image kept under its translation's slot key, which new colours change, and its pixels drawn in that translation.
 	zx::materials::MaterialInfo info;
-	if (material == NULL || !sprite || !zx::materials::DescribeMaterial(material, info)) return NULL;
-	const unsigned long long key = ComputeAtlasKey(info.textureIndex, TranslationSlotKey(translation));
+	if (!zx::materials::DescribeMaterial(material, info)) return NULL;
+	const unsigned long long key = ComputeAtlasKey(info.textureIndex, slotKey);
 	const auto found = g_entries.find(key);
 	if (found != g_entries.end()) return found->second.page >= 0 ? &found->second : NULL;
 
 	AtlasEntry e = { -1, 0, 0, 0, 0 };
-	AtlasCandidate c = { true, true, sprite, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height, info.registered };
+	AtlasCandidate c = { true, true, true, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height, info.registered };
 	int w = 0, h = 0;
 	// [Doruk-Aksoy] A game translation turned into the palette index the pixels are made in, as GetMaterialSRV does.
 	unsigned char *px = ComputeAtlasEligible(c, kMaxSide) ? zx::materials::MaterialPixels(material, zx::materials::MaterialTranslation(translation), w, h) : NULL;
@@ -177,6 +186,19 @@ const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
 	delete[] px;
 	const AtlasEntry &kept = g_entries.emplace(key, e).first->second;
 	return kept.page >= 0 ? &kept : NULL;
+}
+
+const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
+{
+	if (material == NULL || !sprite) return NULL;
+	// [Doruk-Aksoy] Asked again with the same colours, the answer stands; new colours (another slot key) look it up again.
+	const int slotKey = TranslationSlotKey(translation);
+	LookupMemo &memo = g_lookups.try_emplace(LookupKey{ material, translation }, LookupMemo{ slotKey, NULL, false }).first->second;
+	if (memo.known && memo.slotKey == slotKey) return memo.entry;
+	memo.slotKey = slotKey;
+	memo.entry = FindOrPlace(material, translation, slotKey);
+	memo.known = true;
+	return memo.entry;
 }
 
 Diligent::IShaderResourceBinding *AtlasSRB(Diligent::IPipelineState *pso, int page)
@@ -206,6 +228,8 @@ int AtlasEntries(int &pages)
 void ReleaseAtlasSRBs()
 {
 	ReleaseSRBsOf(-1);
+	// [Doruk-Aksoy] With the bindings at a level's end goes the memo, whose materials' addresses the next level may reuse.
+	g_lookups.clear();
 }
 
 void ResetAtlas()

@@ -316,6 +316,8 @@ static void TicLookups(const zx::levelmesh::MeshPiece *pieces, int count, std::v
 static bool TicSlotsMoved(const zx::levelmesh::MeshPiece *pieces, int count)
 {
 	if ((int)g_tic.slots.size() != count || (int)g_tic.unpacked.size() != count) return true;
+	// [Doruk-Aksoy] Without the material array every slot is 0 (DynamicPieceSlots), so none can have moved.
+	if (!BindlessWanted()) return false;
 	for (int k = 0; k < count; k++)
 	{
 		if (g_tic.unpacked[k]) continue;
@@ -1032,7 +1034,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 {
 	// [rc4l] `pipeline` is its world pipeline's index, chosen once where the draw is made and the key a run of draws merges on.
 	// [Doruk-Aksoy] `user` is the GLDEFS shader whose program it draws with (ScenePSO), which a run merges on too.
-	struct BlendDraw { bool dyn; unsigned first, count; int who, blend, translation, pipeline, user; const void *material;
+	struct BlendDraw { bool dyn, atlas; unsigned first, count; int who, blend, translation, pipeline, user; const void *material;
 	                   Diligent::IShaderResourceBinding *srb; float dist; bool bias, red, hud;
 	                   float cx, cy, cz;      // [rc4l] the centre too: distance alone cannot tell two
 	                                          // marks on ONE spot from two marks on two walls
@@ -1062,7 +1064,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		if (b.count == 0 || BatchSRB(b) == NULL) continue;
 		const float dx = b.sortX - cx, dy = b.sortY - cy, dz = b.sortZ - cz;
 		BlendDraw d;
-		d.dyn = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
+		d.dyn = false; d.atlas = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
 		d.translation = 0; d.pipeline = ComputeBatchPipeline(b.blend); d.user = b.userShader; d.material = b.material; d.srb = b.srb;
 		d.bias = false; d.red = false; d.hud = false;
 		d.cx = b.sortX; d.cy = b.sortY; d.cz = b.sortZ;
@@ -1105,7 +1107,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 			if (r.atlasPage >= 0) g_stats.dynAtlas++;
 			if (!srb) continue;
 			BlendDraw d;
-			d.dyn = true; d.first = r.first; d.count = r.count; d.who = r.sortWho; d.blend = r.blend;
+			d.dyn = true; d.atlas = r.atlasPage >= 0; d.first = r.first; d.count = r.count; d.who = r.sortWho; d.blend = r.blend;
 			d.translation = r.translation; d.pipeline = pipeline; d.user = r.userShader; d.material = r.material; d.srb = srb;
 			d.bias = r.depthBias;
 			d.red = r.redAlpha;
@@ -1230,13 +1232,13 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 				d.lo, d.hi, d.count, d.first );
 		}
 		Printf( "  %u draws total\n", sorted.Size() );
-		// [Doruk-Aksoy] The dynamic draws by material, blend and translation, most first, so the bindings that break the runs can be named.
+		// [Doruk-Aksoy] The dynamic draws off the atlas by material, blend and translation, most first, so the bindings that break the runs can be named.
 		{
 			std::map<std::string, int> tally;
 			for (unsigned i = 0; i < sorted.Size(); i++)
 			{
 				const BlendDraw &d = *sorted[i];
-				if (!d.dyn) continue;
+				if (!d.dyn || d.atlas) continue;
 				const char *name = d.material != NULL ? zx::materials::MaterialName(d.material) : NULL;
 				char key[96];
 				snprintf(key, sizeof(key), "%s blend %d trans %d", name != NULL ? name : "-", d.blend, d.translation);

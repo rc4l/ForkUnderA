@@ -133,6 +133,8 @@ void ReserveDynamicSlots()
 
 PieceSlotSet DynamicPieceSlots(int index, const zx::levelmesh::MeshPiece &p)
 {
+	// [Doruk-Aksoy] Without the material array (OpenGL, or bindless off) only it reads a dynamic piece's slots, so none is looked up: a binding per material draws it.
+	if (!BindlessWanted()) return PieceSlotSet{ 0.f, 0.f, false };
 	if (g_keptGen == zx::levelmesh::DynGeneration() && g_keptTable == MaterialSlotTableId() && index >= 0 && index < (int)g_keptSlots.size())
 		return g_keptSlots[index];
 	return PieceSlots(p, p.translation, false);
