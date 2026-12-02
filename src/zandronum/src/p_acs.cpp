@@ -131,6 +131,7 @@
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] SetSectorGlow
 #include "features/fog-density/fogdensity.h"	// [Doruk-Aksoy] SetFogDensity
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] GetSectorHealth, GetLineHealth
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] actor handles, fua_ 24020-24023
 #include "features/acs-position/acsposition.h"   // [Doruk-Aksoy] place and size by handle, fua_ 24036-24037
 #include "features/acs-position/computation/acsposition_compute.h"
@@ -5900,6 +5901,9 @@ enum EACSFunctions
 	ACSF_Floor = 207,
 	ACSF_Round = 208,
 	ACSF_Ceil = 209,
+	// [Doruk-Aksoy] features/destructible: UZDoom's, (int tag, int part) and (int lineid).
+	ACSF_GetSectorHealth = 212,
+	ACSF_GetLineHealth = 213,
 	// [Doruk-Aksoy] uzdoom@f5ceaafbbc.
 	ACSF_GetNetID = 215,
 	ACSF_SetActivatorByNetID = 216,
@@ -9846,6 +9850,12 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			zx::sectorglow::SetSectorGlow(args[0], args[1] ? sector_t::ceiling : sector_t::floor,
 				zx::sectorglow::ComputeAcsGlowColor(args[2], args[3], args[4]), float(args[5]));
 			break;
+
+		case ACSF_GetSectorHealth:
+			return zx::destructible::GetSectorHealth(args[0], args[1]);
+
+		case ACSF_GetLineHealth:
+			return zx::destructible::GetLineHealth(args[0]);
 
 		case ACSF_SetFogDensity:
 			zx::fogdensity::SetFogDensity(args[0], zx::fogdensity::ComputeAcsFogDensity(args[1]));

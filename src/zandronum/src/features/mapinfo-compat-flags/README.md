@@ -18,7 +18,7 @@ not a cop-out).
 | compat_teleport | ab837b608 | no-op (indirect teleport sector-action change post-dates fork) |
 | compat_noacsargcheck | 35f66c5cc | no-op (the ACS script arg-count check it disables post-dates fork; base has no such check) |
 | compat_novdolllockmsg | 7d2d874af | no-op (voodoo-doll lock-message change post-dates fork) |
-| compat_reservedlineflag | e38d46f3d | no-op (only `ML_RESERVED_ETERNITY` exists here; the MBF21 reserved-line-flag clear it reverts is not present) |
+| compat_reservedlineflag | e38d46f3d | **GATED** — a Doom-format line with bit 11 keeps only its vanilla flags (`P_TranslateLineDef`, features/mbf21) |
 | compat_railing | 0341a3d75 | no-op (Strife railing render post-dates fork) |
 | compat_pointonline | ee7eb3253 | no-op (P_PointOnLineSide variant post-dates fork) |
 | compat_avoidhazards | d15f450fe | no-op (MBF stay-off-hazard AI absent) |

@@ -75,6 +75,11 @@ TEST(ComputeLineChanges, AlphaFlagsAndEachTexture)
 	now = was;
 	now.automapStyle = 7;
 	EXPECT_EQ(kLineAutomapStyle, ComputeLineChanges(was, now));
+	LineLook hurt = was;
+	hurt.health = 40;	// [Doruk-Aksoy] features/destructible
+	EXPECT_EQ(kLineHealth, ComputeLineChanges(was, hurt));
+	EXPECT_EQ(40, ComputeTakeFamilies(was, hurt, kLineHealth).health);
+	EXPECT_EQ(0, ComputeTakeFamilies(was, hurt, kLineAutomapStyle).health);
 	EXPECT_EQ(0u, ComputeLineTextureParts(kLineAutomapStyle));
 }
 
@@ -102,7 +107,8 @@ TEST(ComputeTakeFamilies, OnlyTheNamedFamiliesBecomeSent)
 	every.damageAmount = 20; every.damageType = 21; every.damageInterval = 22; every.damageLeak = 23; every.damageFlags = 24;
 	every.glowFloorColor = 25; every.glowCeilingColor = 26; every.glowFloorHeight = 27; every.glowCeilingHeight = 28;
 	every.fogDensity = 29;
-	for (unsigned family = kSectorFlat; family <= kSectorFogDensity; family <<= 1)
+	every.healthFloor = 30; every.healthCeiling = 31; every.health3d = 32;
+	for (unsigned family = kSectorFlat; family <= kSectorHealth; family <<= 1)
 		EXPECT_EQ(family, ComputeSectorChanges(SectorLook(), every) & ~ComputeSectorChanges(ComputeTakeFamilies(SectorLook(), every, family), every));
 }
 

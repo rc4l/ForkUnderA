@@ -67,6 +67,9 @@ SectorLook ReadSector(int i)
 	look.glowFloorHeight = s.planes[sector_t::floor].GlowHeight;
 	look.glowCeilingHeight = s.planes[sector_t::ceiling].GlowHeight;
 	look.fogDensity = s.FogDensity;
+	look.healthFloor = s.healthfloor;
+	look.healthCeiling = s.healthceiling;
+	look.health3d = s.health3d;
 	return look;
 }
 
@@ -80,6 +83,7 @@ LineLook ReadLine(int i)
 		for (int part = side_t::top; part <= side_t::bottom; part++)
 			look.textures[side * 3 + part] = l.sidedef[side] != NULL ? l.sidedef[side]->GetTexture(part).GetIndex() : -1;
 	look.automapStyle = l.automapstyle;
+	look.health = l.health;
 	return look;
 }
 
@@ -104,6 +108,7 @@ void SendSector(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 	if (bits & kSectorDamage) SERVERCOMMANDS_SetSectorDamage(i, extra, flags);
 	if (bits & kSectorGlow) SERVERCOMMANDS_SetSectorGlow(i, extra, flags);
 	if (bits & kSectorFogDensity) SERVERCOMMANDS_SetSectorFogDensity(i, extra, flags);
+	if (bits & kSectorHealth) SERVERCOMMANDS_SetSectorHealth(i, extra, flags);
 }
 
 void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
@@ -112,6 +117,7 @@ void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 	if (bits & kLineFlags) SERVERCOMMANDS_SetSomeLineFlags(i, extra, flags);
 	if (const unsigned parts = ComputeLineTextureParts(bits)) SERVERCOMMANDS_SetLineTextureParts(i, parts, extra, flags);
 	if (bits & kLineAutomapStyle) SERVERCOMMANDS_SetLineAutomapStyle(i, extra, flags);
+	if (bits & kLineHealth) SERVERCOMMANDS_SetLineHealth(i, extra, flags);
 }
 
 void SendSide(int i, unsigned, ULONG extra, ServerCommandFlags flags) { SERVERCOMMANDS_SetSideFlags(i, extra, flags); }

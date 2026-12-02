@@ -598,6 +598,9 @@ public:
 
 	// [BC] Make this public so clients can use it.
 	void PlayPlatSound (const char *sound);
+	// [Doruk-Aksoy] uzdoom@c58e98cc7f: a stone lift moves with the floor's sound, any other the platform's; and P_PlatSoundSector's number for it.
+	const char *GetSoundByType () const { return m_Type == platDownWaitUpStayStone ? "Floor" : "Platform"; }
+	int GetSoundNetType () const { return m_Type == platDownWaitUpStayStone ? 3 : 1; }
 
 protected:
 
@@ -623,7 +626,7 @@ private:
 
 	friend bool	EV_DoPlat (int tag, line_t *line, EPlatType type,
 						   int height, int speed, int delay, int lip, int change);
-	friend void EV_StopPlat (int tag);
+	friend void EV_StopPlat (int tag, bool remove);
 	friend void P_ActivateInStasis (int tag);
 
 	// [Kaori-Chani] features/net-snapshot: into the capture table from Tick and Destroy,
@@ -643,7 +646,7 @@ private:
 
 bool EV_DoPlat (int tag, line_t *line, DPlat::EPlatType type,
 				int height, int speed, int delay, int lip, int change);
-void EV_StopPlat (int tag);
+void EV_StopPlat (int tag, bool remove);
 void P_ActivateInStasis (int tag);
 
 //
@@ -1007,8 +1010,8 @@ protected:
 private:
 	DCeiling ();
 
-	friend bool EV_CeilingCrushStop (int tag);
-	friend void P_ActivateInStasisCeiling (int tag);
+	friend bool EV_CeilingCrushStop (int tag, bool remove);
+	friend bool P_ActivateInStasisCeiling (int tag);
 
 	// [Kaori-Chani] features/net-snapshot: into the capture table from Tick and Destroy,
 	// and back out of one record -- a ceiling; m_Direction 0 is at rest.
@@ -1028,8 +1031,8 @@ private:
 bool EV_DoCeiling (DCeiling::ECeiling type, line_t *line,
 	int tag, fixed_t speed, fixed_t speed2, fixed_t height,
 	int crush, int silent, int change, int crushmode);
-bool EV_CeilingCrushStop (int tag);
-void P_ActivateInStasisCeiling (int tag);
+bool EV_CeilingCrushStop (int tag, bool remove);
+bool P_ActivateInStasisCeiling (int tag);
 
 
 
@@ -1151,7 +1154,7 @@ protected:
 
 	// [RH] New parameters used to reset and delay stairs
 	int			m_ResetCount;
-	int			m_OrgDist;
+	fixed_t		m_OrgDist;	// [Doruk-Aksoy] whole since SAVEVER 4553, where an int wrapped past 32768 units
 	int			m_Delay;
 	int			m_PauseTime;
 	int			m_StepTime;
@@ -1165,7 +1168,7 @@ protected:
 		int usespecials);
 	friend bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		fixed_t speed, fixed_t height, int crush, int change, bool hexencrush, bool hereticlower);
-	friend bool EV_FloorCrushStop (int tag);
+	friend bool EV_FloorCrushStop (int tag, line_t *line);
 	friend bool EV_DoDonut (int tag, line_t *line, fixed_t pillarspeed, fixed_t slimespeed);
 private:
 	DFloor ();
@@ -1191,7 +1194,7 @@ bool EV_BuildStairs (int tag, DFloor::EStair type, line_t *line,
 	int usespecials);
 bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 	fixed_t speed, fixed_t height, int crush, int change, bool hexencrush, bool hereticlower=false);
-bool EV_FloorCrushStop (int tag);
+bool EV_FloorCrushStop (int tag, line_t *line);
 // [Doruk-Aksoy] features/line-specials: stop any mover on a sector's floor or ceiling, and UZDoom's Floor_Stop and Ceiling_Stop.
 void P_StopSectorMover (sector_t *sec, bool ceiling);
 bool EV_StopFloor (int tag, line_t *line);

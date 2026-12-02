@@ -39,7 +39,7 @@ TEST(FogDensityWire, IsAppendedAfterTheLastExistingCommand) {
 	// [Doruk-Aksoy] The ids shipped before it keep their values, and it fits the SVC2 byte.
 	EXPECT_EQ(99, SVC2_SETSECTORGLOW);
 	EXPECT_EQ(100, SVC2_SETSECTORFOGDENSITY);
-	EXPECT_EQ(SVC2_SETSECTORFOGDENSITY + 1, NUM_SVC2_COMMANDS);
+	EXPECT_LT(SVC2_SETSECTORFOGDENSITY, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 

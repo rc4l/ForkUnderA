@@ -3717,6 +3717,34 @@ void SERVERCOMMANDS_SetSectorFogDensity( ULONG ulSector, ULONG ulPlayerExtra, Se
 }
 
 //*****************************************************************************
+// [Doruk-Aksoy] features/destructible: each part of a sector's health.
+void SERVERCOMMANDS_SetSectorHealth( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	ServerCommands::SetSectorHealth command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetFloor( sectors[ulSector].healthfloor );
+	command.SetCeiling( sectors[ulSector].healthceiling );
+	command.SetPart3d( sectors[ulSector].health3d );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/destructible: a line's health.
+void SERVERCOMMANDS_SetLineHealth( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	ServerCommands::SetLineHealth command;
+	command.SetLine( &lines[ulLine] );
+	command.SetHealth( lines[ulLine].health );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
 // [Doruk-Aksoy] features/sector-damage: a sector's own damage fields, which a client's damage tint reads.
 void SERVERCOMMANDS_SetSectorDamage( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

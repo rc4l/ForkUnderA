@@ -30,6 +30,7 @@
 
 // [BB] network.h has to be included before stats.h under Linux.
 // The reason should be investigated.
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
@@ -1875,8 +1876,12 @@ bool AActor::Massacre ()
 //
 //----------------------------------------------------------------------------
 
-void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOnClient ) // [RK] Added bExplodeOnClient
+void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOnClient, bool damageGeometry ) // [RK] Added bExplodeOnClient
 {
+	// [Doruk-Aksoy] features/destructible: the line it struck takes its damage first, as UZDoom's, unless a bounce did already.
+	if (line != NULL && damageGeometry)
+		zx::destructible::ProjectileHitLinedef(mo, line);
+
 	if (mo->flags3 & MF3_EXPLOCOUNT)
 	{
 		if (++mo->special2 < mo->special1)
@@ -2034,6 +2039,18 @@ void AActor::PlayBounceSound(bool onfloor)
 
 bool AActor::FloorBounceMissile (secplane_t &plane)
 {
+	// [Doruk-Aksoy] features/destructible: a bouncer that damages the plane dies on it, as UZDoom's.
+	if (zx::destructible::ProjectileHitPlane(this, plane.c < 0 ? zx::destructible::kPartCeiling : zx::destructible::kPartFloor) && bouncecount > 0)
+	{
+		velx = vely = velz = 0;
+		Speed = 0;
+		bouncecount = 0;
+		if (flags & MF_MISSILE)
+			P_ExplodeMissile(this, NULL, NULL);
+		else
+			Die(NULL, NULL);
+		return true;
+	}
 	// [Doruk-Aksoy] uzdoom: +DONTBOUNCEONSKY vanishes on a sky floor or ceiling it would bounce off (features/decorate-uzdoom).
 	const bool skyStop = (BounceFlags & BOUNCE_NotOnSky) && zx::bounce::ComputeBouncesOffPlane(BounceFlags, plane.c < 0) &&
 		(plane.c < 0 ? ceilingpic : floorpic) == skyflatnum;
@@ -2792,6 +2809,15 @@ explode:
 					}
 				}
 
+				// [Doruk-Aksoy] features/destructible: stopped by a floor or ceiling with no line or actor, as UZDoom's BlockingFloor and BlockingCeiling.
+				if (zx::destructible::Active() && mo->BlockingLine == NULL && BlockingMobj == NULL)
+				{
+					if (tm.ceilingsector != NULL && mo->z + mo->height > tm.ceilingsector->ceilingplane.ZatPoint(ptryx, ptryy))
+						zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartCeiling);
+					if (tm.floorsector != NULL && mo->z < tm.floorsector->floorplane.ZatPoint(ptryx, ptryy))
+						zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartFloor);
+				}
+
 				// [BB] Clients may not explode server handled bouncing missiles on their own if they hit another actor.
 				if ( ( NETWORK_InClientMode() == false ) || ( !mo->BounceFlags ) || NETWORK_IsActorClientHandled ( mo ) || ( mo->BlockingLine != NULL ) )
 					P_ExplodeMissile (mo, mo->BlockingLine, BlockingMobj);
@@ -3494,6 +3520,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 						return;
 					}
 					P_HitFloor (mo);
+					// [Doruk-Aksoy] features/destructible: the floor it hit takes its damage, as UZDoom's.
+					zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartFloor);
 
 					// [BC] Potentially reward the player who shot this missile with an accuracy/precision medal.
 					if (( mo->STFlags & STFL_EXPLODEONDEATH ) == false )
@@ -3652,6 +3680,9 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 					mo->Destroy ();
 					return;
 				}
+
+				// [Doruk-Aksoy] features/destructible: the ceiling it hit takes its damage, as UZDoom's.
+				zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartCeiling);
 
 				// [BC] Potentially reward the player who shot this missile with an accuracy/precision medal.
 				if (( mo->STFlags & STFL_EXPLODEONDEATH ) == false )

@@ -42,7 +42,7 @@ lineflag 7 = ML_DONTDRAW;
 lineflag 8 = ML_MAPPED;
 lineflag 9 = ML_PASSTHROUGH;
 lineflag 10 = ML_3DMIDTEX;
-lineflag 11 & (ML_BLOCKING|ML_BLOCKMONSTERS|ML_TWOSIDED|ML_DONTPEGTOP|ML_DONTPEGBOTTOM|ML_SECRET|ML_SOUNDBLOCK|ML_DONTDRAW|ML_MAPPED);
+lineflag 11 = ML_RESERVEDLINEFLAG;	// [rc4l] uzdoom@e38d46f3d: keeps only the vanilla flags under comp_reservedlineflag
 lineflag 12 = ML_BLOCKLANDMONSTERS;	// [rc4l] MBF21
 lineflag 13 = ML_BLOCK_PLAYERS;		// [rc4l] MBF21
 

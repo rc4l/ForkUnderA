@@ -45,6 +45,12 @@
 #include "sc_man.h"
 #include "cmdlib.h"
 #include "xlat/xlat.h"
+#include "doomstat.h"	// [rc4l] i_compatflags2
+#include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeReservedLineFlags
+
+// [rc4l] The pure rule names the engine's line bits by value, so they must stay these.
+static_assert(zx::mbf21::kVanillaLineFlags == (ML_BLOCKING|ML_BLOCKMONSTERS|ML_TWOSIDED|ML_DONTPEGTOP|ML_DONTPEGBOTTOM|ML_SECRET|ML_SOUNDBLOCK|ML_DONTDRAW|ML_MAPPED), "vanilla line flags");
+static_assert(zx::mbf21::kReservedLineFlag == ML_RESERVED_ETERNITY, "MBF21 reserved line flag");
 // define names for the TriggerType field of the general linedefs
 
 typedef enum
@@ -96,7 +102,8 @@ void P_TranslateLineDef (line_t *ld, maplinedef_t *mld, int lineindexforid)
 			}
 		}
 	}
-	flags = newflags;
+	// [rc4l] uzdoom@e38d46f3d: MBF21's reserved bit leaves a line only its vanilla flags under comp_reservedlineflag.
+	flags = zx::mbf21::ComputeReservedLineFlags(newflags, ( i_compatflags2 & COMPATF2_RESERVEDLINEFLAG ) != 0);
 
 	if (lineindexforid >= 0)
 	{

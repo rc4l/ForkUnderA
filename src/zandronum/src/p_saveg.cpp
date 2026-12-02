@@ -58,6 +58,7 @@
 #include "network.h"
 #include "version.h"
 #include "p_terrain.h"
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] SerializeGroups
 #include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsServer
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] NoteMapLoaded
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the old buckets
@@ -486,6 +487,9 @@ void P_SerializeWorld (FArchive &arc)
 			arc << sec->FogDensity;
 		else
 			sec->FogDensity = 0;
+		// [Doruk-Aksoy] features/destructible: each part's health from 4554 on; before, the map's, kept from its load.
+		if (SaveVersion >= 4554)
+			arc << sec->healthfloor << sec->healthceiling << sec->health3d;
 		// begin of GZDoom additions
 		arc << sec->reflect[sector_t::ceiling] << sec->reflect[sector_t::floor];
 		// end of GZDoom additions
@@ -587,6 +591,9 @@ void P_SerializeWorld (FArchive &arc)
 			arc << li->automapstyle;
 		else
 			li->automapstyle = 0;
+		// [Doruk-Aksoy] features/destructible: the line's health from 4554 on; before, the map's.
+		if (SaveVersion >= 4554)
+			arc << li->health;
 
 		for (j = 0; j < 2; j++)
 		{
@@ -624,6 +631,10 @@ void P_SerializeWorld (FArchive &arc)
 	{
 		arc << zn->Environment;
 	}
+
+	// [Doruk-Aksoy] features/destructible: each health group's own health, from 4554 on.
+	if (SaveVersion >= 4554)
+		zx::destructible::SerializeGroups (arc);
 
 	// [Doruk-Aksoy] A save or a hub return wrote the sides and their decals directly, so the render copy's next scan compares them all.
 	if (arc.IsLoading())

@@ -164,7 +164,7 @@ AActor	*P_BloodSplatter (fixed_t x, fixed_t y, fixed_t z, AActor *originator);
 AActor	*P_BloodSplatter2 (fixed_t x, fixed_t y, fixed_t z, AActor *originator);
 void	P_RipperBlood (AActor *mo, AActor *bleeder);
 int		P_GetThingFloorType (AActor *thing);
-void	P_ExplodeMissile (AActor *missile, line_t *explodeline, AActor *target, bool bExplodeOnClient = true); // [RK] Added bExplodeOnClient.
+void	P_ExplodeMissile (AActor *missile, line_t *explodeline, AActor *target, bool bExplodeOnClient = true, bool damageGeometry = true); // [RK] Added bExplodeOnClient. [Doruk-Aksoy] damageGeometry false where a bounce damaged the line already.
 
 AActor *P_SpawnMissile (AActor* source, AActor* dest, const PClass *type, AActor* owner = NULL, const bool bSpawnOnClient = false ); // [BB] Added bSpawnOnClient.
 AActor *P_SpawnMissileZ (AActor* source, fixed_t z, AActor* dest, const PClass *type, const bool bSpawnOnClient = false); // [BB] Added bSpawnOnClient.
@@ -316,6 +316,8 @@ struct FLineOpening
 	FTextureID		floorpic;
 	bool			touchmidtex;
 	bool			abovemidtex;
+	struct F3DFloor	*topffloor;		// [Doruk-Aksoy] features/destructible: the 3D floor bounding the opening, as UZDoom's
+	struct F3DFloor	*bottomffloor;
 };
 
 void	P_LineOpening (FLineOpening &open, AActor *thing, const line_t *linedef, fixed_t x, fixed_t y, fixed_t refx=FIXED_MIN, fixed_t refy=0, int flags=0);
