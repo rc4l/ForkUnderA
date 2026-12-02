@@ -26,6 +26,7 @@ struct MaterialInfo
 	const char *name;
 	int   use;            // [Doruk-Aksoy] a MaterialUse
 	int   textureIndex;   // [rc4l] its index in the texture manager, which ANIMDEFS frames are numbered by
+	bool  registered;     // [Doruk-Aksoy] the manager holds this texture at textureIndex, which a texture made apart from it (a voxel's palette) does not
 	int   width, height;
 	int   renderWidth, renderHeight;   // [rc4l] the size GL draws it at, after scaling and trimming
 	int   materialWidth;               // [rc4l] its width in texels as a u is measured, border included

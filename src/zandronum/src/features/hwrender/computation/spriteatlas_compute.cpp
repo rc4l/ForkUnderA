@@ -4,6 +4,7 @@
 #include "features/hwrender/computation/spriteatlas_compute.h"
 
 #include <cstddef>
+#include <cmath>
 #include <cstring>
 
 namespace zx { namespace hwrender {
@@ -39,10 +40,11 @@ void ComputeAtlasUV(int x, int y, int w, int h, int pageW, int pageH, float &u, 
 
 AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f)
 {
-	if (f.gpuModel) return kAtlasMissModel;
-	if (!f.quad) return kAtlasMissShape;
+	// [Doruk-Aksoy] A model surface is never a quad and always solid, so those two ask nothing of it.
+	if (f.gpuModel && !f.modelUVInside) return kAtlasMissModel;
+	if (!f.gpuModel && !f.quad) return kAtlasMissShape;
 	if (f.depthBias) return kAtlasMissDecal;
-	if (f.solid) return kAtlasMissSolid;
+	if (!f.gpuModel && f.solid) return kAtlasMissSolid;
 	if (f.hud) return kAtlasMissHud;
 	if (f.mirrorView >= 0 || f.onMirror >= 0) return kAtlasMissMirror;
 	if (f.fuzz != 0) return kAtlasMissFuzz;
@@ -54,9 +56,25 @@ bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f)
 	return ComputeAtlasMissReason(f) == kAtlasTakes;
 }
 
+void ComputeAtlasModelWords(int pageSize, int x, int y, int w, int h, float out[3])
+{
+	out[0] = (float)pageSize;
+	out[1] = (float)(x * 4096 + y);
+	out[2] = (float)(w * 4096 + h);
+}
+
+void ComputeAtlasModelUV(const float words[3], float &u, float &v)
+{
+	if (words[0] < 0.5f) return;
+	const float x = std::floor(words[1] / 4096.f), y = words[1] - x * 4096.f;
+	const float w = std::floor(words[2] / 4096.f), h = words[2] - w * 4096.f;
+	const int page = (int)(words[0] + 0.5f);
+	ComputeAtlasUV((int)x, (int)y, (int)w, (int)h, page, page, u, v);
+}
+
 bool ComputeAtlasEligible(const AtlasCandidate &c, int maxSide)
 {
-	return c.perMaterial && c.pointSampled && c.sprite && c.plainTexture && c.width > 0 && c.height > 0 && c.width <= maxSide && c.height <= maxSide;
+	return c.perMaterial && c.pointSampled && c.sprite && c.plainTexture && c.registered && c.width > 0 && c.height > 0 && c.width <= maxSide && c.height <= maxSide;
 }
 
 void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<unsigned char> &out)

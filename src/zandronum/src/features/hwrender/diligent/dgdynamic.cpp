@@ -23,6 +23,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <utility>
 #include <vector>
 
 // [rc4l] Dump the ORDER the translucent pass actually draws in, for one frame.
@@ -287,7 +291,8 @@ static void AtlasCorners(const AtlasEntry *ae, zx::hwrender::SpriteCorner corner
 // [Doruk-Aksoy] A piece's atlas entry, NULL where it has none, each miss counted by why: no flat sprite (ComputeAtlasMissReason) or an image the atlas refused.
 static const AtlasEntry *AtlasLookup(const zx::levelmesh::MeshPiece &p, bool gpuModel)
 {
-	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz, gpuModel });
+	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz,
+		gpuModel, gpuModel && ModelSurfaceUVInside(p) });
 	const AtlasEntry *e = AtlasFor(p.material, p.translation, why == zx::hwrender::kAtlasTakes);
 	if (e == NULL) g_stats.atlasMisses[why]++;
 	return e;
@@ -491,6 +496,8 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 	g_stats.dynSlotUnfilled = 0;
 	g_stats.dynBindless = g_stats.dynPerMaterial = g_stats.dynAtlas = 0;
 	for (int &n : g_stats.atlasMisses) n = 0;
+	g_stats.solidDynDraws = g_stats.solidDynCommits = 0;
+	for (int &n : g_stats.blendBreaks) n = 0;
 	g_stats.dynByBlend[0] = g_stats.dynByBlend[1] = g_stats.dynByBlend[2] = g_stats.dynByBlend[3] = 0;
 	g_scene.dynReady = false;
 
@@ -687,6 +694,14 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 				ScenePieceData &pd = filled[k];
 				FillPieceDataWith(p, slots[k], pd, false);
 				if (bindless) missed += MaterialSlotsUnfilled((int)pd.matSlot, (int)pd.brightSlot);
+				// [Doruk-Aksoy] A model surface on the atlas tells the vertex shader its rectangle, which moves its UVs there (fuaAtlasUV); every other piece is told none, since the records are kept from frame to frame.
+				{
+					const AtlasEntry *ae = gpuModel[k] ? atlased[k] : NULL;
+					float words[3];
+					if (ae != NULL) zx::hwrender::ComputeAtlasModelWords(AtlasPageSize(), ae->x, ae->y, ae->w, ae->h, words);
+					else zx::hwrender::ComputeAtlasModelWords(0, 0, 0, 0, 0, words);
+					pd.user1 = words[0]; pd.user2 = words[1]; pd.user3 = words[2];
+				}
 				if (!p.quad || p.range.count != 4) continue;
 				if (tracing && zx::hwrender::ComputeTracesRun(6, p.solid, p.depthBias, p.hud, p.stackSlot, p.onMirror, p.mirrorView, p.blendMode)) continue;
 				zx::hwrender::SpriteCorner corners[4];
@@ -955,13 +970,14 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 		// [Doruk-Aksoy] A run's own program, committed with the plain pipeline's binding (ScenePSO).
 		Diligent::IPipelineState *run = ScenePSO(kWpMaskedNoCull, r.userShader);
 		if (SwitchPipeline(ctx, bound, run)) committed = NULL;
-		if (srb != committed) { CommitInLoop(ctx, commits, srb); committed = srb; }
+		if (srb != committed) { CommitInLoop(ctx, commits, srb); committed = srb; g_stats.solidDynCommits++; }
 		Diligent::DrawAttribs dr;
 		dr.NumVertices = r.count;
 		dr.StartVertexLocation = r.first;
 		dr.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
 		ctx->Draw(dr);
 		g_stats.dynDraws++;
+		g_stats.solidDynDraws++;
 		g_stats.dynTris += r.count / 3;
 	}
 }
@@ -1214,6 +1230,23 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 				d.lo, d.hi, d.count, d.first );
 		}
 		Printf( "  %u draws total\n", sorted.Size() );
+		// [Doruk-Aksoy] The dynamic draws by material, blend and translation, most first, so the bindings that break the runs can be named.
+		{
+			std::map<std::string, int> tally;
+			for (unsigned i = 0; i < sorted.Size(); i++)
+			{
+				const BlendDraw &d = *sorted[i];
+				if (!d.dyn) continue;
+				const char *name = d.material != NULL ? zx::materials::MaterialName(d.material) : NULL;
+				char key[96];
+				snprintf(key, sizeof(key), "%s blend %d trans %d", name != NULL ? name : "-", d.blend, d.translation);
+				tally[key]++;
+			}
+			std::vector<std::pair<int, std::string>> most;
+			for (const auto &t : tally) most.emplace_back(t.second, t.first);
+			std::sort(most.begin(), most.end(), [](const std::pair<int, std::string> &a, const std::pair<int, std::string> &b) { return a.first > b.first; });
+			for (size_t i = 0; i < most.size() && i < 25; i++) Printf( "  %5d  %s\n", most[i].first, most[i].second.c_str() );
+		}
 		// [Doruk-Aksoy] The pipeline switches the loop below makes over this order, by pair, the cost a merge of two pipelines would save.
 		std::vector<zx::hwrender::PipelineKey> keys;
 		for (unsigned i = 0; i < sorted.Size(); i++) keys.push_back({ sorted[i]->pipeline, sorted[i]->user });
@@ -1304,10 +1337,10 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		while (i + 1 < sorted.Size())
 		{
 			const BlendDraw &n = *sorted[i + 1];
-			if ((n.dyn ? 1 : 0) != want) break;
-			if (n.pipeline != d.pipeline || n.user != d.user) break;
+			if ((n.dyn ? 1 : 0) != want) { g_stats.blendBreaks[0]++; break; }
+			if (n.pipeline != d.pipeline || n.user != d.user) { g_stats.blendBreaks[1]++; break; }
 			// Without bindless the binding IS the material, so it has to match too.
-			if (worldSrb == NULL && n.srb != srb) break;
+			if (worldSrb == NULL && n.srb != srb) { g_stats.blendBreaks[2]++; break; }
 			idxCount += n.count;
 			idxCursor += n.count;
 			i++;

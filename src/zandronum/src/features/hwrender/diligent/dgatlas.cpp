@@ -152,7 +152,7 @@ const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
 	if (found != g_entries.end()) return found->second.page >= 0 ? &found->second : NULL;
 
 	AtlasEntry e = { -1, 0, 0, 0, 0 };
-	AtlasCandidate c = { true, true, sprite, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height };
+	AtlasCandidate c = { true, true, sprite, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height, info.registered };
 	int w = 0, h = 0;
 	// [Doruk-Aksoy] A game translation turned into the palette index the pixels are made in, as GetMaterialSRV does.
 	unsigned char *px = ComputeAtlasEligible(c, kMaxSide) ? zx::materials::MaterialPixels(material, zx::materials::MaterialTranslation(translation), w, h) : NULL;

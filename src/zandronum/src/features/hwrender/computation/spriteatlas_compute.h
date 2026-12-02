@@ -31,6 +31,7 @@ struct AtlasCandidate
 	bool sprite;         // [rc4l] a flat quad, not a decal, model or HUD surface
 	bool plainTexture;   // [rc4l] not a camera texture, a warp or a hardware shader, which read their own coordinates
 	int width, height;
+	bool registered;     // [Doruk-Aksoy] the texture manager's own texture at its index, which keys the image (MaterialInfo::registered)
 };
 
 // [Doruk-Aksoy] What a dynamic piece is, for whether it counts as a flat sprite the atlas may take.
@@ -39,15 +40,22 @@ struct AtlasPieceFacts
 	bool quad, depthBias, solid, hud;
 	int mirrorView, onMirror;   // [Doruk-Aksoy] -1 when the piece is in no mirror's view and on no mirror
 	int fuzz;                   // [Doruk-Aksoy] its fuzz shader, 0 for none, whose noise and splat read the sprite's own texture coordinates
-	bool gpuModel;              // [Doruk-Aksoy] a model surface the vertex shader places, never a sprite
+	bool gpuModel;              // [Doruk-Aksoy] a model surface the vertex shader places from resident geometry
+	bool modelUVInside;         // [Doruk-Aksoy] such a surface's texture coordinates all inside 0..1 (ComputeModelSpanUVInside), which the shader can move onto a page
 };
 
-// [Doruk-Aksoy] Why the atlas would not take a piece, the first that holds, or kAtlasTakes for a plain flat sprite.
+// [Doruk-Aksoy] Why the atlas would not take a piece, the first that holds, or kAtlasTakes for a plain flat sprite or a GPU model surface whose UVs stay inside 0..1.
 enum AtlasMiss { kAtlasTakes, kAtlasMissModel, kAtlasMissShape, kAtlasMissDecal, kAtlasMissSolid, kAtlasMissHud, kAtlasMissMirror, kAtlasMissFuzz, kAtlasMissKinds };
 AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f);
 
-// [Doruk-Aksoy] Whether a piece is a plain flat sprite the atlas may take: a quad without depth bias, not solid, not on the HUD, outside every mirror and not fuzzy.
+// [Doruk-Aksoy] Whether the atlas may take a piece (ComputeAtlasMissReason gives kAtlasTakes).
 bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f);
+
+// [Doruk-Aksoy] The three piece-record words (ScenePieceData user1..user3) that move a GPU model surface's UVs onto its atlas rectangle: the page size, then x and y, then w and h, each pair as a * 4096 + b, exact in a float; all 0 for no atlas.
+void ComputeAtlasModelWords(int pageSize, int x, int y, int w, int h, float out[3]);
+
+// [Doruk-Aksoy] The dynamic vertex shader's fuaAtlasUV, step for step: u, v as the record's words move them (ComputeAtlasUV), unchanged where the page size is 0.
+void ComputeAtlasModelUV(const float words[3], float &u, float &v);
 
 // [rc4l] Whether a piece draws from the atlas: all of the above and no side over maxSide texels.
 bool ComputeAtlasEligible(const AtlasCandidate &c, int maxSide);

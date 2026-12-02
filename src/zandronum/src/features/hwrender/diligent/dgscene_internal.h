@@ -343,6 +343,8 @@ struct SceneStats
 	double  dynBuildMs = 0.0;                       // [rc4l] the dynamic stream's cost, which no other clock covers
 	int     animSwaps = 0;                          // [rc4l] animation frame swaps since load
 	int     dynBindless = 0, dynPerMaterial = 0, dynMirrorRuns = 0, dynAtlas = 0;
+	int     solidDynDraws = 0, solidDynCommits = 0;   // [Doruk-Aksoy] the solid dynamic pass's draws, and the bindings it committed
+	int     blendBreaks[3] = {};   // [Doruk-Aksoy] sorted runs ended by a change of vertex stream, of pipeline, and of binding
 	int     atlasMisses[kAtlasMissKinds] = {};   // [Doruk-Aksoy] atlas misses since the frame's reset by ComputeAtlasMissReason, kAtlasTakes counting images the atlas refused
 	int     dynSlotRefused = 0, dynSlotNoMaterial = 0, dynSlotSeen = 0, dynSlotMax = 0;
 	int     dynSlotUnfilled = 0, dynSlotUnfilledTotal = 0;   // [rc4l] dynamic slots past the array's fill this frame and since load
@@ -522,6 +524,8 @@ void EnsureDynamicRecords();
 bool EnsureModelGeometry(Diligent::IDeviceContext *ctx);
 bool MakeModelGeoBuffer(FString &err);
 bool ModelSurfaceWorldBox(const zx::levelmesh::MeshPiece &p, const float *matrix, float out[6]);
+// [Doruk-Aksoy] Whether a resident model surface's texture coordinates stay inside 0..1 in both its keyframes, so its skin can sit in the sprite atlas.
+bool ModelSurfaceUVInside(const zx::levelmesh::MeshPiece &p);
 bool SceneUpload(FString &report);
 
 // [rc4l] Mirrors (dgviews.cpp), and reflective planes and stacked views (dgviewtargets.cpp).

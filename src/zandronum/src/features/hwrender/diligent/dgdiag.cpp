@@ -139,6 +139,8 @@ void DynStats(FString &report)
 		cull.AppendFormat(" (missed: %d refused, %d model, %d shape, %d decal, %d solid, %d hud, %d mirror, %d fuzz)", m[kAtlasTakes], m[kAtlasMissModel], m[kAtlasMissShape],
 			m[kAtlasMissDecal], m[kAtlasMissSolid], m[kAtlasMissHud], m[kAtlasMissMirror], m[kAtlasMissFuzz]);
 	}
+	cull.AppendFormat(", solid dynamic: %d draws, %d commits, sorted runs ended by stream %d, pipeline %d, binding %d", g_stats.solidDynDraws, g_stats.solidDynCommits,
+		g_stats.blendBreaks[0], g_stats.blendBreaks[1], g_stats.blendBreaks[2]);
 	cull.AppendFormat(", sky surfaces: %d draws since load", SkyDraws());
 	cull.AppendFormat(", runs from mirror walks: %d", g_stats.dynMirrorRuns);
 	cull.AppendFormat(", dyn build %.3f ms", g_stats.dynBuildMs);

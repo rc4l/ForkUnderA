@@ -44,7 +44,8 @@ struct SpanKeyHash
 		return h * 31 + k.count;
 	}
 };
-struct SpanBox { bool ok; float box[6]; };
+// [Doruk-Aksoy] uvInside: every corner's texture coordinates inside 0..1 (ComputeModelSpanUVInside).
+struct SpanBox { bool ok; float box[6]; bool uvInside; };
 std::unordered_map<SpanKey, SpanBox, SpanKeyHash> g_boxes;
 
 // [Doruk-Aksoy] Everything held is dropped when the models are, since their geometry went with them.
@@ -75,7 +76,9 @@ const SpanBox &BoxOf(const FModelGeometry *g, unsigned base, unsigned firstIndex
 	if (it != g_boxes.end()) return it->second;
 	SpanBox b;
 	const unsigned *idx = g->indexed && g->indices.Size() ? &g->indices[0] : NULL;
-	b.ok = zx::levelmesh::ComputeModelSpanBox(g->verts.Size() ? &g->verts[0].x : NULL, g->verts.Size(), idx, g->indices.Size(), base, firstIndex, count, b.box);
+	const float *verts = g->verts.Size() ? &g->verts[0].x : NULL;
+	b.ok = zx::levelmesh::ComputeModelSpanBox(verts, g->verts.Size(), idx, g->indices.Size(), base, firstIndex, count, b.box);
+	b.uvInside = zx::levelmesh::ComputeModelSpanUVInside(verts, g->verts.Size(), idx, g->indices.Size(), base, firstIndex, count);
 	return g_boxes.emplace(key, b).first->second;
 }
 
@@ -153,6 +156,16 @@ bool ModelSurfaceWorldBox(const zx::levelmesh::MeshPiece &p, const float *matrix
 	if (!a.ok || !b.ok) return false;
 	zx::levelmesh::ComputeModelBoxUnder(a.box, b.box, matrix, out);
 	return true;
+}
+
+bool ModelSurfaceUVInside(const zx::levelmesh::MeshPiece &p)
+{
+	const FModelGeometry *g = p.gpuGeometry;
+	if (g == NULL || g->gpuState != kModelGpuResident) return false;
+	// [Doruk-Aksoy] Both keyframes, since the shader reads its UVs from the first and the next frame may be the other.
+	const SpanBox &a = BoxOf(g, p.gpuBase1, p.gpuFirstIndex, p.range.count);
+	const SpanBox &b = BoxOf(g, p.gpuBase2, p.gpuFirstIndex, p.range.count);
+	return a.ok && b.ok && a.uvInside && b.uvInside;
 }
 
 }} // namespace zx::hwrender

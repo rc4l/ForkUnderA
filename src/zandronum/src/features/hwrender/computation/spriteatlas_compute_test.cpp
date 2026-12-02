@@ -62,7 +62,7 @@ TEST(SpriteAtlasCompute, CoordinatesLandInTheImagesRectangle)
 
 TEST(SpriteAtlasCompute, OnlyPlainPointSampledSpritesOnThePerMaterialPathDrawFromIt)
 {
-	const AtlasCandidate yes = { true, true, true, true, 64, 128 };
+	const AtlasCandidate yes = { true, true, true, true, 64, 128, true };
 	EXPECT_TRUE(ComputeAtlasEligible(yes, 512));
 	AtlasCandidate c = yes; c.perMaterial = false;
 	EXPECT_FALSE(ComputeAtlasEligible(c, 512)) << "the material array already carries every texture";
@@ -80,6 +80,8 @@ TEST(SpriteAtlasCompute, OnlyPlainPointSampledSpritesOnThePerMaterialPathDrawFro
 	EXPECT_FALSE(ComputeAtlasEligible(c, 512));
 	c = yes; c.height = 0;
 	EXPECT_FALSE(ComputeAtlasEligible(c, 512));
+	c = yes; c.registered = false;
+	EXPECT_FALSE(ComputeAtlasEligible(c, 512)) << "a texture the manager does not hold at its index (a voxel's palette) would share another's key";
 }
 
 // [Doruk-Aksoy] Only a plain flat sprite counts, and each fact that makes a piece something else refuses it alone.
@@ -156,4 +158,43 @@ TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
 	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
 	f = yes; f.fuzz = 3;
 	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
+}
+
+TEST(SpriteAtlasCompute, AModelSurfaceWhoseUVsStayInsideDrawsFromThePage)
+{
+	AtlasPieceFacts model = { false, false, true, false, -1, -1, 0, true, true };
+	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(model));
+	AtlasPieceFacts f = model; f.modelUVInside = false;
+	EXPECT_EQ(kAtlasMissModel, ComputeAtlasMissReason(f));
+	f = model; f.hud = true;
+	EXPECT_EQ(kAtlasMissHud, ComputeAtlasMissReason(f));
+	f = model; f.fuzz = 1;
+	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
+	f = model; f.depthBias = true;
+	EXPECT_EQ(kAtlasMissDecal, ComputeAtlasMissReason(f));
+	f = model; f.gpuModel = false;
+	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f)) << "a solid non-quad that no shader places stays off the page";
+}
+
+TEST(SpriteAtlasCompute, AModelsRecordWordsMoveItsUVsAsTheSpriteCornersAre)
+{
+	float words[3];
+	ComputeAtlasModelWords(4096, 4095, 17, 512, 3, words);
+	EXPECT_EQ(4096.f, words[0]);
+	EXPECT_EQ(4095.f * 4096.f + 17.f, words[1]) << "exact in a float";
+	EXPECT_EQ(512.f * 4096.f + 3.f, words[2]);
+	for (float u : { 0.f, 0.25f, 1.f })
+		for (float v : { 0.f, 0.5f, 1.f })
+		{
+			float mu = u, mv = v, su = u, sv = v;
+			ComputeAtlasModelUV(words, mu, mv);
+			ComputeAtlasUV(4095, 17, 512, 3, 4096, 4096, su, sv);
+			EXPECT_FLOAT_EQ(su, mu);
+			EXPECT_FLOAT_EQ(sv, mv);
+		}
+	ComputeAtlasModelWords(0, 0, 0, 0, 0, words);
+	float u = 0.3f, v = 0.7f;
+	ComputeAtlasModelUV(words, u, v);
+	EXPECT_EQ(0.3f, u) << "no page leaves the UVs as they are";
+	EXPECT_EQ(0.7f, v);
 }
