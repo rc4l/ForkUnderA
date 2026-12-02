@@ -1,6 +1,6 @@
 # The bit of every flag DECORATE can set, by the field that holds it. DERIVED -- do not hand-edit.
 # Regenerate with: tools/flag_bits_snapshot.py --write
-savever 4548
+savever 4555
 AActor.BounceFlags ALLOWBOUNCEONACTORS 0x00000008
 AActor.BounceFlags BOUNCEONACTORS 0x00000010
 AActor.BounceFlags BOUNCEAUTOOFF 0x00000020
@@ -313,6 +313,7 @@ AInventory.ItemFlags QUIET 0x00000008
 AInventory.ItemFlags RESTRICTABSOLUTELY 0x00080000
 AInventory.ItemFlags TOSSED 0x00400000
 AInventory.ItemFlags TRANSFER 0x02000000
+AInventory.ItemFlags UNCLEARABLE 0x04000000
 AInventory.ItemFlags UNDROPPABLE 0x00000020
 AInventory.ItemFlags UNTOSSABLE 0x00000100
 APlayerPawn.PlayerFlags CANSUPERMORPH 0x00000002

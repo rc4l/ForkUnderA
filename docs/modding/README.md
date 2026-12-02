@@ -162,6 +162,11 @@ than only at class-definition time.
 - [TRNSLATE](lumps/TRNSLATE.md) — named translations, used by DECORATE's `Translation "Name"` and
   `A_SetTranslation`.
 
+### Mapsets
+
+- [Boom and MBF mapsets](boom-mapsets.md) — `UMAPINFO`, `COMPLVL`, the compatmode presets, and
+  `sv_autocompat`, which Boom-compatible mapsets should be hosted with.
+
 ### Not yet written
 
 Merged features whose reference pages are still to be written, roughly in the order they are

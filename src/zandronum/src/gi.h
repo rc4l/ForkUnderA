@@ -119,6 +119,7 @@ struct gameinfo_t
 	zx::monsterstairs::Setting fua_monsterStairs;	// [Doruk-Aksoy] fua_monsterstairs, Unset unless GAMEINFO chose (features/monster-stairs)
 	bool nightmarefast;
 	bool swapmenu;
+	bool correctprintbold;	// [Doruk-Aksoy] UZDoom's: PrintBold shows in the bold colour.
 	TArray<FName> creditPages;
 	TArray<FName> finalePages;
 	TArray<FName> infoPages;

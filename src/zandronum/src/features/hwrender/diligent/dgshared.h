@@ -412,6 +412,8 @@ void BindLightBuffers(Diligent::IPipelineState *pso);
 void CollectDynamicLights(Diligent::IDeviceContext *ctx);
 void BuildLightClusters(Diligent::IDeviceContext *ctx);
 int LightCount();
+// [Doruk-Aksoy] A wide model's light list in the light buffer, its first word and count, false for a record with none (dglights.cpp).
+bool ModelLightList(int record, int &first, int &count);
 int ClusterCells();
 void AppendLightStats(FString &report);
 

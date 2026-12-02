@@ -405,8 +405,15 @@ TEST(AcsParity, SetSectorTerrainTakesOnlyTheFloorOrTheCeiling)
 TEST(AcsParity, AnActorOnItsSectorsFloorWalksTheSectorsTerrain)
 {
 	// [Doruk-Aksoy] On a 3D floor of another flat, the base sector's script terrain is not the one underfoot.
-	EXPECT_EQ(ComputeThingFloorTerrain(true, 5, 2), 5);
-	EXPECT_EQ(ComputeThingFloorTerrain(false, -1, 2), 2);
+	EXPECT_EQ(ComputeThingFloorTerrain(true, 5, -1, 2), 5);
+	EXPECT_EQ(ComputeThingFloorTerrain(false, -1, -1, 2), 2);
+}
+
+// [Doruk-Aksoy] On a 3D floor the model sector's terrain for that plane counts, as UZDoom's floorterrain, a script's SetSectorTerrain on it included.
+TEST(AcsParity, AnActorOnA3DFloorWalksItsModelsTerrain)
+{
+	EXPECT_EQ(ComputeThingFloorTerrain(false, -1, 7, 2), 7);
+	EXPECT_EQ(ComputeThingFloorTerrain(true, 5, 7, 2), 5);
 }
 
 // [Doruk-Aksoy] UZDoom's ACSF_SpawnParticle given only a colour: not bright, TICRATE tics, size 1, opaque, fading over its life, shrinking by 1/255.

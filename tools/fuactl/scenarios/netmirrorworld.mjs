@@ -16,7 +16,8 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
   textureceiling: "CEIL3_5", lightlevel: 192 };
 export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
-  "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke"];
+  "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
+  "mwfs"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
@@ -57,7 +58,10 @@ export const LANE_BARREL = [720, SHOOTER_Y];
 // mirror advance however rarely a client draws, spawns three: two new spawners and the control.
 const lasting = (name, extra) => `actor ${name}\n{\n  +CLIENTSIDEONLY\n  +NOINTERACTION\n${extra}`
   + "  States\n  {\n  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";
-const SPARKER_DECORATE = "actor MwSparker : Zombieman\n{\n  States\n  {\n  Spawn:\n"
+// [Kaori-Chani] Part G's sparker is never shot or targeted, as a lane zombieman's stray bullet
+// would wake it into the fight, where it stops spawning and its own shots can kill barrel a.
+const SPARKER_DECORATE = "actor MwSparker : Zombieman\n{\n  -SHOOTABLE\n  +NEVERTARGET\n"
+  + "  States\n  {\n  Spawn:\n"
   + "    POSS A 2 A_SpawnObject(\"MwSpark\")\n"
   + "    POSS A 2 A_SpawnProjectile(\"MwShot\", 32, 0, 0, 2)\n"
   + "    POSS B 2 A_SpawnItemEx(\"MwExSpark\", 0, 0, 0, 0, 0, 0, 0, 128)\n"
@@ -83,7 +87,8 @@ export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LA
   CL_I: 120 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
-export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10;
+export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10,
+  BARREL_HEALTH = 20;
 // [Kaori-Chani] Part G's spawner, near every start and out of the lane, as a mirror spawns only
 // within its work tiers.
 export const SPARKER = [300, 300];
@@ -136,10 +141,15 @@ const spawnB = () => [...callFunc(ACSF.SpawnForced, [S.ExplosiveBarrel, fx(700),
 const serverB = () => [...spawnB(), ...activator(TID.spawned),
   ...executeAlways(N.CL_B, netOf(TID.spawned), num(0)), PCD.TERMINATE];
 const clientB = () => logScript("mwb", [sv(0), isBarrel, callFunc(ACSF.GetNetID, [0, 0])]);
+// [Kaori-Chani] Part F's server line: barrel a's presence and health before the server wounds it,
+// so anything that hurt it earlier in the run fails part F by name.
+const serverFBefore = () => logWords("mwfs", [[...num(0), ...num(TID.a), PCD.THINGCOUNT],
+  [...num(TID.a), ...num(APROP_HEALTH), PCD.GETACTORPROPERTY]]);
 // [Kaori-Chani] Part F: health by net id, as GetActorProperty, ClassifyActor and an FQ_DEAD query
 // read it, a wounded barrel's and a dead monster's, with no TID read on the client.
-const serverF = () => [...callFunc(ACSF.SpawnForced, [S.MwVictim, ...VICTIM.map(fx), 0,
-  TID.victim, 0]), PCD.DROP, ...callSpecial(SPECIAL.Thing_Damage, [TID.a, 20 - A_HEALTH, 0]),
+const serverF = () => [...serverFBefore(), ...callFunc(ACSF.SpawnForced, [S.MwVictim,
+  ...VICTIM.map(fx), 0, TID.victim, 0]), PCD.DROP,
+  ...callSpecial(SPECIAL.Thing_Damage, [TID.a, BARREL_HEALTH - A_HEALTH, 0]),
   ...callSpecial(SPECIAL.Thing_Damage, [TID.victim, OVERKILL, 0]), PCD.TERMINATE];
 const serverFRead = () => [...executeAlways(N.CL_F, netOf(TID.a), netOf(TID.victim)),
   PCD.TERMINATE];
@@ -274,6 +284,17 @@ export function judgeF(rows) {
     faults.push(`F: ClassifyActor read the victim as ${vClass}, not a dead monster`);
   if (dead !== 1) faults.push(`F: the query for a dead victim found ${dead}, not 1`);
   return faults;
+}
+
+// [Kaori-Chani] Part F's server faults: barrel a present and unhurt before the server wounds it.
+export function judgeFServer(rows) {
+  const r = rows[0];
+  if (!r) return ["F: logged nothing before barrel a's wound"];
+  const [present, hp] = r;
+  if (present !== 1) return ["F: barrel a was gone before the server wounded it"];
+  if (hp !== BARREL_HEALTH)
+    return [`F: barrel a's health was ${hp} before the server wounded it, not ${BARREL_HEALTH}`];
+  return [];
 }
 
 // [Kaori-Chani] Part G's faults: what the sparker's mirror spawned by A_SpawnObject and
@@ -483,8 +504,8 @@ export async function judgeNetplay(set, label, { config }) {
   each(await all(`puke ${N.B}`, 105, "mwb"), (t) => judgeB(rowsOf(t, "mwb")));
   // [Kaori-Chani] Five seconds before the read, since a health-only record out of view waits for
   // the two-second cosmetic clock and a busy client applies it late.
-  await cap.exec(sc, `puke ${N.F}`, { quietMs: 300 });
-  await cap.waitTics(sc, 175);
+  each(await heardAfter(set, [set.server], `puke ${N.F}`, 175, "mwfs"),
+    (t) => judgeFServer(rowsOf(t, "mwfs")));
   each(await all(`puke ${N.F_READ}`, 70, "mwf"), (t) => judgeF(rowsOf(t, "mwf")));
   each(await all(`puke ${N.G_READ}`, 70, "mwg"), (t) => judgeG(rowsOf(t, "mwg")));
   each(await all(`puke ${N.H}`, 70, "mwh"), (t) => judgeH(rowsOf(t, "mwh")));

@@ -196,9 +196,11 @@ bool ComputeTerrainPlane(int plane)
 	return plane == 0 || plane == 1;
 }
 
-int ComputeThingFloorTerrain(bool onSectorFloor, int sectorTerrain, int floorPicTerrain)
+int ComputeThingFloorTerrain(bool onSectorFloor, int sectorTerrain, int modelTerrain, int floorPicTerrain)
 {
-	return onSectorFloor ? sectorTerrain : floorPicTerrain;
+	if (onSectorFloor)
+		return sectorTerrain;
+	return modelTerrain >= 0 ? modelTerrain : floorPicTerrain;
 }
 
 float ComputeFadeFromTtl(int ttl)

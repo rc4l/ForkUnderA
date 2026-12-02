@@ -41,6 +41,9 @@ bool ComputeJoinSendsTranslation(uint32_t translation, uint32_t classTranslation
 // [Doruk-Aksoy] A flag word a client takes from its server: the server's bits, but those in clientOwned the client keeps its own (a player body's RF_INVISIBLE).
 uint32_t ComputeClientAppliedFlags(uint32_t current, uint32_t incoming, uint32_t clientOwned);
 
+// [Doruk-Aksoy] Whether an angle needs SVC_SETTHINGANGLEEXACT: the approximate command keeps only its top 16 bits.
+bool ComputeAngleNeedsExact(uint32_t angle);
+
 }} // namespace zx::netreplication
 
 #endif // ZX_ACTORSTATE_COMPUTE_H

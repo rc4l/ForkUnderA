@@ -2,9 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeH, judgeI, judgeShots, shotTotals, judgePuffs, CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH,
-  OVERKILL,
-  A_HEALTH } from "../scenarios/netmirrorworld.mjs";
+  judgeH, judgeI, judgeShots, shotTotals, judgePuffs, judgeFServer, CONFIGS, BARRELS, SHOTS,
+  VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH } from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
@@ -17,6 +16,8 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data), /actor MwVictim : Zombieman\n/);
   assert.match(String(files[1].data),
     /actor MwShot\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
+  assert.match(String(files[1].data),
+    /actor MwSparker : Zombieman\n\{\n  -SHOOTABLE\n  \+NEVERTARGET\n  States/);
   assert.match(String(files[1].data), /A_SpawnObject\("MwSpark"\)/);
   assert.match(String(files[1].data), /A_SpawnProjectile\("MwShot", 32, 0, 0, 0, 0, 8\)/);
   assert.match(String(files[1].data), /A_SpawnItemEx\("MwExSpark", 0, 0, 0, 0, 0, 0, 0, 128\)/);
@@ -68,6 +69,14 @@ test("netmirrorworld's part F wants the server's health by net id, a dead monste
   assert.match(level3Today[2], /read the victim as 48, not a dead monster/);
   assert.match(level3Today[3], /found 0, not 1/);
   assert.match(judgeF([[0, A_HEALTH, 1, dead, 0x50, 1]])[0], /gave 0 and 1/);
+});
+
+test("netmirrorworld's part F fails by name when barrel a was hurt before its wound", () => {
+  assert.deepEqual(judgeFServer([[1, BARREL_HEALTH]]), []);
+  assert.deepEqual(judgeFServer([]), ["F: logged nothing before barrel a's wound"]);
+  assert.deepEqual(judgeFServer([[0, 0]]), ["F: barrel a was gone before the server wounded it"]);
+  assert.deepEqual(judgeFServer([[1, 17]]),
+    ["F: barrel a's health was 17 before the server wounded it, not 20"]);
 });
 
 test("netmirrorworld's part G wants all three spawns, the A_SpawnItemEx one the control", () => {
