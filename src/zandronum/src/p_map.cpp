@@ -95,12 +95,14 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "v_video.h"
 #include "features/ripper/computation/ripper_compute.h"	// [MGOOOOOO] rip budget decisions
 #include "features/thing-walks/computation/thingwalk_compute.h"
+#include "features/thru-bits/thrubits.h"	// [Doruk-Aksoy] UZDoom's ThruBits
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] the cells' arrays the position check walks
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
+using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
 	zx::bounce::ZX_BOUNCE_Ceilings == BOUNCE_Ceilings, "features/bounce mirrors the BOUNCE_ plane flags");
 
@@ -557,6 +559,9 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 			continue;
 
 		if ((th->flags2 | tmf.thing->flags2) & MF2_THRUACTORS)
+			continue;
+
+		if (ActorsPass(tmf.thing, th))
 			continue;
 
 		if (tmf.thing->flags6 & MF6_THRUSPECIES && tmf.thing->GetSpecies() == th->GetSpecies())
@@ -1093,6 +1098,9 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 		return true;
 
 	if ((thing->flags2 | tm.thing->flags2) & MF2_THRUACTORS)
+		return true;
+
+	if (ActorsPass(tm.thing, thing))
 		return true;
 
 	// [BB] Adapted this for ZADF_UNBLOCK_PLAYERS.
@@ -2152,6 +2160,10 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 			continue;
 		}
 		if ((actor->flags2 | thing->flags2) & MF2_THRUACTORS)
+		{
+			continue;
+		}
+		if (ActorsPass(actor, thing))
 		{
 			continue;
 		}
@@ -4681,6 +4693,9 @@ struct Origin
 	AActor *Caller;
 	bool hitGhosts;
 	bool hitSameSpecies;
+	// [Doruk-Aksoy] features/thru-bits: what an ALLOWTHRUFLAGS puff lets the shot pass, and the puff's species.
+	zx::thrubits::PuffThru puffThru;
+	FName puffSpecies;
 
 	// [AK] Added hitscan puff and check for P_LinePickActor.
 	AActor *pPuff;
@@ -4707,6 +4722,13 @@ static ETraceStatus CheckForActor(FTraceResults &res, void *userdata)
 		return TRACE_Skip;
 	}
 	if (data->hitGhosts && res.Actor->flags3 & MF3_GHOST)
+	{
+		return TRACE_Skip;
+	}
+
+	// [Doruk-Aksoy] features/thru-bits: a ghost here is already passed above by any THRUGHOST puff.
+	if (zx::thrubits::ComputePuffPasses(data->puffThru, res.Actor->ThruBits, (res.Actor->flags3 & MF3_GHOST) != 0,
+		[&] { return res.Actor->GetSpecies() == data->puffSpecies; }))
 	{
 		return TRACE_Skip;
 	}
@@ -4804,6 +4826,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		(puffDefaults && (puffDefaults->flags2 & MF2_THRUGHOST));
 
 	TData.hitSameSpecies = (puffDefaults && (puffDefaults->flags6 & MF6_MTHRUSPECIES));
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9 spawns the puff for these and destroys it; its class's defaults say the same without the spawn.
+	TData.puffThru = zx::thrubits::ComputePuffThru(puffDefaults->flags2.GetValue(), puffDefaults->flags6.GetValue(), puffDefaults->flags7.GetValue(),
+		puffDefaults->flags8.GetValue(), puffDefaults->ThruBits);
+	TData.puffSpecies = TData.puffThru.thruSpecies ? AActor::SpeciesOfType(pufftype->GetReplacement()) : FName(NAME_None);
 
 	// if the puff uses a non-standard damage type, this will override default, hitscan and melee damage type.
 	// All other explicitly passed damage types (currenty only MDK) will be preserved.
@@ -5173,6 +5199,8 @@ AActor *P_LinePickActor(AActor *t1, angle_t angle, fixed_t distance, int pitch,
 	// same species, but this isn't always the case if called by the server.
 	// This doesn't spawn a puff actor, but indicate that this is a line pick hitscan.
 	TData.hitSameSpecies = false;
+	TData.puffThru = zx::thrubits::PuffThru{ false, false, false, false, 0 };
+	TData.puffSpecies = NAME_None;
 	TData.pPuff = NULL;
 	TData.bIsLinePick = true;
 
@@ -5346,6 +5374,9 @@ struct RailData
 	bool StopAtOne;
 	bool StopAtInvul;
 	bool ThruSpecies;
+	// [Doruk-Aksoy] features/thru-bits: what an ALLOWTHRUFLAGS puff lets the rail pass, and the puff's species.
+	zx::thrubits::PuffThru puffThru;
+	FName puffSpecies;
 
 	// [AK] Added caller and hitscan puff actor pointers.
 	AActor *pCaller;
@@ -5362,6 +5393,13 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 
 	// [AK] Check if this player can shoot through their teammates if ZADF_SHOOT_THROUGH_ALLIES is enabled.
 	if ( PLAYER_CannotAffectAllyWith( data->pCaller, res.Actor, data->pPuff, ZADF_SHOOT_THROUGH_ALLIES ))
+	{
+		return TRACE_Skip;
+	}
+
+	// [Doruk-Aksoy] features/thru-bits: before the invulnerable stop, as in UZDoom's ProcessRailHit.
+	if (zx::thrubits::ComputePuffPasses(data->puffThru, res.Actor->ThruBits, (res.Actor->flags3 & MF3_GHOST) != 0,
+		[&] { return res.Actor->GetSpecies() == data->puffSpecies; }))
 	{
 		return TRACE_Skip;
 	}
@@ -5450,6 +5488,9 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 	flags = (puffDefaults->flags6 & MF6_NOTRIGGER) ? 0 : TRACE_PCross | TRACE_Impact;
 	rail_data.StopAtInvul = (puffDefaults->flags3 & MF3_FOILINVUL) ? false : true;
 	rail_data.ThruSpecies = (puffDefaults->flags6 & MF6_MTHRUSPECIES) ? true : false;
+	rail_data.puffThru = zx::thrubits::ComputePuffThru(puffDefaults->flags2.GetValue(), puffDefaults->flags6.GetValue(), puffDefaults->flags7.GetValue(),
+		puffDefaults->flags8.GetValue(), puffDefaults->ThruBits);
+	rail_data.puffSpecies = rail_data.puffThru.thruSpecies ? AActor::SpeciesOfType(puffclass->GetReplacement()) : FName(NAME_None);
 
 	// [AK] Remember the actor who fired the rail and the puff actor that is supposed to spawn.
 	rail_data.pCaller = source;

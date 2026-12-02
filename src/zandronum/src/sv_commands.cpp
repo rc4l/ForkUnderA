@@ -2236,6 +2236,11 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 		value = (int)(pActor->MaxDropOffHeight);
 		break;
 
+	// [Doruk-Aksoy] features/thru-bits.
+	case APROP_FUA_ThruBits:
+		value = static_cast<int>( pActor->ThruBits );
+		break;
+
 	// [rc4l] features/quake-movement.
 	case APROP_MvType:
 		if ( pActor->IsKindOf( RUNTIME_CLASS( APlayerPawn )))

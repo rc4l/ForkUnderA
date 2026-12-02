@@ -22,7 +22,8 @@ wall or ledge (no thing, no special line). A walker that ends the call where it 
 
 Each later try is checked against what is remembered before the full check runs:
 
-- A remembered actor still blocks if it exists, is still solid and its box still overlaps the step's first move.
+- A remembered actor still blocks if it exists, is still solid, shares no `ThruBits` group the walker passes
+  (`features/thru-bits`) and its box still overlaps the step's first move.
   This is `PIT_CheckThing`'s own test: overlapping boxes, overlapping heights, too tall to step onto, and the step
   does not take the walker away from it. It holds while the blocker shuffles around, as long as it stays in the way.
 - A remembered wall still blocks while the walker stands where it was refused and nothing in the world changed:

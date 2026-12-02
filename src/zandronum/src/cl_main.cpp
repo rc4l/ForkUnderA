@@ -6145,6 +6145,11 @@ void ServerCommands::SetThingProperty::Execute()
 		actor->MaxDropOffHeight = value;
 		break;
 
+	// [Doruk-Aksoy] features/thru-bits: the client collides its own pawn and missiles with the server's groups.
+	case APROP_FUA_ThruBits:
+		actor->ThruBits = static_cast<DWORD>( value );
+		break;
+
 	// [rc4l] features/quake-movement. Range-checked on receipt too: the server is trusted, but a
 	// value outside the enum would put local prediction on a movement model that doesn't exist.
 	case APROP_MvType:
