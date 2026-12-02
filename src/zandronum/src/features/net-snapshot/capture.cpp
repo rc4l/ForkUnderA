@@ -40,6 +40,8 @@
 #include "network.h"
 #include "i_system.h"
 #include "s_sound.h"
+#include "g_level.h"		// [Kaori-Chani] G_SkillProperty, for HealthBase
+#include "actorptrselect.h"	// [Kaori-Chani] AAPTR_, asserted against ComputeAimNeed's
 // [Kaori-Chani] The time base: declarations here, bodies in posix/sdl/ and win32/, since the
 // counter is platform-specific and these declarations are not.
 #include "i_tictime.h"
@@ -54,6 +56,7 @@
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
+#include "features/net-snapshot/computation/follow_compute.h"
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -415,6 +418,11 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// AActor::effects, since what PostBeginPlay sets never reaches a mirror.
 	out.effects = PackEffects((DWORD)pActor->effects);
 
+	// [Kaori-Chani] Health only where the legacy SetThingHealth is suppressed, never for a player,
+	// as a difference from the class base so an unhurt actor's is 0 and sends nothing.
+	out.health = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE)
+		? QuantHealth(pActor->health, HealthBase(pActor->GetClass())) : 0;
+
 	// A spawner missile's shooter, for its enter.
 	if (g_targetAtId != NULL)
 	{
@@ -565,9 +573,18 @@ static SnapCosSpawner g_cosSpawners[] =
 	{ "A_SpawnItemEx",		0, 8, 1 << 7, 1 << 6, 10,		NULL },	// SIXF_CLIENTSIDE, SIXF_TELEFRAG
 	{ "A_CustomMissile",	0, -1, 0, 0, -1,				NULL },
 	{ "A_SpawnDebris",		0, -1, 0, 0, -1,				NULL },
+	{ "A_SpawnProjectile",	0, -1, 0, 0, -1,				NULL },
+	{ "A_SpawnObject",		0, -1, 0, 0, -1,				NULL },
 };
+typedef char snap_assert_aaptr[((SNAP_AAPTR_NULL == AAPTR_NULL)
+	&& (SNAP_AAPTR_TARGET == AAPTR_TARGET) && (SNAP_AAPTR_MASTER == AAPTR_MASTER)
+	&& (SNAP_AAPTR_TRACER == AAPTR_TRACER)
+	&& (SNAP_AAPTR_FRIENDPLAYER == AAPTR_FRIENDPLAYER) && (SNAP_AAPTR_PLAYERS == (AAPTR_PLAYER1
+	| AAPTR_PLAYER2 | AAPTR_PLAYER3 | AAPTR_PLAYER4 | AAPTR_PLAYER5 | AAPTR_PLAYER6
+	| AAPTR_PLAYER7 | AAPTR_PLAYER8))) ? 1 : -1];
 static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
+static actionf_p g_cosSpawnProjectile = NULL;
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -598,6 +615,8 @@ static void snap_CosFindFuncs()
 		g_cosSpawners[i].func = (pDesc != NULL) ? pDesc->Function : NULL;
 		if (strcmp(g_cosSpawners[i].name, "A_CustomMissile") == 0)
 			g_cosCustomMissile = g_cosSpawners[i].func;
+		else if (strcmp(g_cosSpawners[i].name, "A_SpawnProjectile") == 0)
+			g_cosSpawnProjectile = g_cosSpawners[i].func;
 	}
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
@@ -655,23 +674,28 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
 
-// The action's own tests, in its order (thingdef_codeptr.cpp A_CustomMissile):
-// the client gate on the raw class parameter, then the target unless aim mode 2.
-int zx::netsnapshot::CustomMissileNeedsTarget(const AActor* pSelf, const FState* pState)
+// The action's own tests, in its order (thingdef_codeptr.cpp ZX_SpawnProjectile): the client
+// gate on the raw class parameter, then the aim pointer (parameter 6) unless aim mode 2.
+int zx::netsnapshot::MissileNeedsAim(const AActor* pSelf, const FState* pState)
 {
 	if ((pSelf == NULL) || (pState == NULL) || (pState->ActionFunc == NULL))
-		return 0;
+		return SNAP_AIM_NONE;
 	snap_CosFindFuncs();
-	if ((g_cosCustomMissile == NULL) || (pState->ActionFunc != g_cosCustomMissile))
-		return 0;
+	const actionf_p func = pState->ActionFunc;
+	if (((g_cosCustomMissile == NULL) || (func != g_cosCustomMissile))
+		&& ((g_cosSpawnProjectile == NULL) || (func != g_cosSpawnProjectile)))
+		return SNAP_AIM_NONE;
 	FxExpression* pClass = snap_CosConstParam(pState, 0);
-	FxExpression* pFlags = snap_CosConstParam(pState, 4);
-	if ((pClass == NULL) || (pFlags == NULL))
-		return 2;
+	if (pClass == NULL)
+		return SNAP_AIM_UNKNOWN;
 	const PClass* pSpawn = pClass->EvalExpression(NULL).GetClass();
 	if (NETWORK_ShouldActorNotBeSpawned(pSelf, pSpawn))
-		return 0;
-	return ((pFlags->EvalExpression(NULL).GetInt() & 3) == 2) ? 0 : 1;	// CMF_AIMMODE
+		return SNAP_AIM_NONE;
+	FxExpression* pFlags = snap_CosConstParam(pState, 4);
+	FxExpression* pPtr = snap_CosConstParam(pState, 6);
+	const int aimMode = (pFlags != NULL) ? (pFlags->EvalExpression(NULL).GetInt() & 3) : 0;
+	const int ptr = (pPtr != NULL) ? pPtr->EvalExpression(NULL).GetInt() : 0;
+	return ComputeAimNeed(pFlags != NULL, aimMode, pPtr != NULL, ptr);
 }
 
 bool zx::netsnapshot::ClassSpawns(const PClass* pType)
@@ -697,6 +721,20 @@ bool zx::netsnapshot::ClassSpawns(const PClass* pType)
 	if (idx != 0)
 		g_classSpawns[idx] = bSpawns ? 2 : 1;
 	return bSpawns;
+}
+
+int zx::netsnapshot::HealthBase(const PClass* pType)
+{
+	const AActor* const pDef = (pType != NULL) ? GetDefaultByType(pType) : NULL;
+	if (pDef == NULL)
+		return 0;
+	const int defhealth = pDef->health;
+	if (((pDef->flags3 & MF3_ISMONSTER) == 0) || (defhealth == 0))
+		return defhealth;
+	// [Kaori-Chani] SpawnHealth's unfriendly branch, without the actor's own start health or flags.
+	const int adj = FixedMul(FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth)),
+		G_SkillProperty(SKILLP_HealthFactor));
+	return (adj <= 0) ? 1 : adj;
 }
 
 WORD zx::netsnapshot::EnterTarget(unsigned int id)
@@ -2805,11 +2843,12 @@ SnapStats g_stats;
 }} // namespace zx::netsnapshot
 
 // Attributes a dirty record's mask to its groups (not an enter's: all).
-static void snap_TallyGroups(BYTE mask, const SnapEntityState& st)
+static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 {
-	static const BYTE bits[SNAP_GROUP_COUNT] =
+	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
-		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER
+		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
+		SNAPGRP_HEALTH
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -3013,7 +3052,7 @@ static SnapIdCursor g_deltaIds;
 
 // Append one record to the delta buffer using the shared codec (format.h),
 // writing straight into the buffer with no intermediate copy.
-static void snap_AppendRecord(WORD id, BYTE mask, WORD classId, const SnapEntityState& st,
+static void snap_AppendRecord(WORD id, WORD mask, WORD classId, const SnapEntityState& st,
 	WORD targetId = 0)
 {
 	const unsigned int base = g_deltaBuf.Size();
@@ -3582,12 +3621,12 @@ static void snap_CaptureAndMeasure()
 			else if (MissileFlagged(cur.misc)
 				&& ClassSpawns(NETWORK_GetClassFromIdentification(cur.classId)))
 				++g_targetNoneEnters;
-			snap_AppendRecord(cur.id, SNAPGRP_ALL | SNAPGRP_ENTER, cur.classId, cur, target);
+			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target);
 			g_idleTics[cur.id] = 0;
 		}
 		else
 		{
-			const BYTE mask = DiffMask(g_prevState[cur.id], cur);
+			const WORD mask = DiffMask(g_prevState[cur.id], cur);
 			if (mask != 0)
 			{
 				++awake;

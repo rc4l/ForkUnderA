@@ -100,6 +100,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.renderstate = newest.renderstate;
 	out.misc = newest.misc;
 	out.effects = newest.effects;
+	out.health = newest.health;
 	out.tics = newest.qtics;
 	out.stateIdx = newest.qstate;
 	out.eventSeq = g.eventSeq;

@@ -25,7 +25,7 @@ import snap_payload
 from snap_payload import (G_POS, G_POSZ, DELTA, FRAME, RESET, MIRROR, MAP, EV_MOVER,
                           EV_BRANCH, EV_LOCAL)
 
-CSNAP_EXPECT = (14, 15, 16, 17, 18, 19)
+CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20)
 
 
 def count(path):
@@ -94,7 +94,8 @@ def count(path):
                 if m & G_POSZ:
                     f[3] += 1
                     f[8] += nz
-            errors += snap_payload.walk(buf, onrec, lambda msg: None, frame)
+            errors += snap_payload.walk(buf, onrec, lambda msg: None, frame,
+                                        snap_payload.csnap_wire(ver))
         elif k == MIRROR:
             o += 8
         elif k == RESET:

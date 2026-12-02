@@ -483,8 +483,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     under its snapshot id (`NetIDOf`).
   - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
     `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
-    (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit since a mirror's
-    health is its class's: `MirrorIsDead`), `CheckProximity`, the class query,
+    (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
+    its health: `MirrorIsDead`), `CheckProximity`, the class query,
     `fua_actormaterials`' listing and the bridge's `state.actors` and `perf.counters`. Moving
     mirrors to a thinking statnum was weighed and left: every default walk on a client would then
     see them, some acting on what they find, and the thinker loop would visit each every tic.
@@ -506,6 +506,28 @@ Each hook is one call from a stock file into the module, listed here as it lands
       ghostframe line times the relinks in a diagnostics build and counts `linked`, and the
       dev-mode `fua_csnap_mirror_link 0` puts back the band-only link, so `abperf` can compare
       the two in one session.
+  - **A mirror's floor is settled where it stands** at its creation and each relink
+    (`ghost_SettleFloor`), since a relink sets none and a mirror otherwise kept its spawn floor
+    for life (`netmonsterstairs`): the centre sector's planes, and for a walker standing above
+    that floor the box scan `P_FindFloorCeiling` (`ComputeMirrorFloorScan`), which gives a wide
+    walker on narrow stairs the step its box covers, as `sv_fua_monsterstairs` stands it there.
+    The scan tests no things and runs inside the timed relink (`box floors` on the ghostframe
+    line). A stationary mirror keeps its `ceilingz` under a moving ceiling, which only an
+    attached light's clamp reads.
+  - **A mirror's health is the server's** where the legacy `SERVERCOMMANDS_SetThingHealth` is
+    suppressed (level 3), so ACS, `ClassifyActor`, the queries and the bridge read it as they
+    read an actor's: the
+    record's HEALTH group carries health less the class base (`HealthBase`), a late joiner gets
+    it on each wounded or dead actor's enter, and players are left to their own commands
+    (`netmirrorworld` part F).
+  - **A mirror runs `A_SpawnProjectile` and `A_SpawnObject`** as it runs the other spawner
+    actions, so their client-side spawns appear on clients (`netmirrorworld` part G). A missile
+    whose class has one of their states now sends its shooter on its enter, and a class that
+    makes only client-side or inert things with them may be routed as a cosmetic. An aim at a
+    master, tracer or friend player is never carried, so that spawn is counted as `never held` on
+    the `[snap] missile target` line instead of made (`MissileNeedsAim`). Below level 3 a mirror's
+    missile passes its shooter's hidden legacy copy, as it passes the shooter
+    (`MissilePassesOwnCopy`), or it spawned inside that copy and exploded at once.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
