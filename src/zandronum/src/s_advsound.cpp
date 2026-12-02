@@ -909,9 +909,21 @@ static void S_ClearSoundData()
 // Also registers Blood SFX files and Strife's voices.
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@2fe0a7c60: set once DeHackEd patches added sounds (DSDHacked), which a reparse of SNDINFO for a map's own would lose.
+static bool sndinfo_locked;
+
+void S_LockLocalSndinfo ()
+{
+	sndinfo_locked = true;
+}
+
 void S_ParseSndInfo (bool redefine)
 {
 	int lump;
+
+	// [Doruk-Aksoy] A locked table keeps the patches' sounds; the initial parse (a restart's too) starts unlocked.
+	if (redefine && sndinfo_locked) return;
+	if (!redefine) sndinfo_locked = false;
 
 	if (!redefine) SavedPlayerSounds.Clear();	// clear skin sounds only for initial parsing.
 	atterm (S_ClearSoundData);
@@ -962,6 +974,11 @@ void S_ParseSndInfo (bool redefine)
 
 void S_AddLocalSndInfo(int lump)
 {
+	if (sndinfo_locked)
+	{
+		Printf ("Local SNDINFO cannot be combined with DSDHacked sounds!\n");
+		return;
+	}
 	S_AddSNDINFO(lump);
 	S_HashSounds ();
 	S_sfx.ShrinkToFit ();

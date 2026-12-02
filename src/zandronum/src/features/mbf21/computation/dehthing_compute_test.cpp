@@ -51,3 +51,12 @@ TEST(DehThing, BloodColorOutsideTheTableIsDoomsRed)
 	EXPECT_EQ(0u, ComputeDehBloodColor(9));
 	EXPECT_EQ(0u, ComputeDehBloodColor(-1));
 }
+
+// [Doruk-Aksoy] A patched key becomes a DehackedPickup, which the automap skipped as no key.
+TEST(DehThing, TheAutomapDrawsAPatchedKeyByWhatItReplaces)
+{
+	EXPECT_TRUE(ComputeAutomapDrawsKey(true, false, false));
+	EXPECT_FALSE(ComputeAutomapDrawsKey(false, false, false));
+	EXPECT_TRUE(ComputeAutomapDrawsKey(false, true, true));
+	EXPECT_FALSE(ComputeAutomapDrawsKey(false, true, false));
+}

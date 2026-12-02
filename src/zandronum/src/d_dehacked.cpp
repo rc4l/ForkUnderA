@@ -3403,7 +3403,8 @@ static bool DoDehPatch()
 	// version 21, format 6) don't always set it, and dsda-doom grows its tables on demand for any
 	// format-6 patch. Compute from the ORIGINAL version/format, before the remap below. See
 	// zx::mbf21::ComputeDsdHackedEnabled.
-	DsdHackedEnabled = zx::mbf21::ComputeDsdHackedEnabled(dversion, pversion);
+	// [Doruk-Aksoy] Sticky across patches as UZDoom's dsdhacked, since every patch's MBF21 arguments now resolve together in FinishDehPatch; a restart clears it.
+	DsdHackedEnabled = DsdHackedEnabled || zx::mbf21::ComputeDsdHackedEnabled(dversion, pversion);
 
 	if (dversion == 16)
 		dversion = 0;
@@ -3425,7 +3426,8 @@ static bool DoDehPatch()
 		dversion = 3;
 	}
 
-	if (!LoadDehSupp ())
+	// [Doruk-Aksoy] uzdoom@f1017ef36: the tables load once for every patch and unload in FinishDehPatch, so a later patch keeps an earlier one's [SPRITES] and other changes.
+	if (StateMap.Size() == 0 && !LoadDehSupp ())
 	{
 		Printf ("Could not load DEH support data\n");
 		UnloadDehSupp ();
@@ -3447,7 +3449,6 @@ static bool DoDehPatch()
 		}
 	} while (cont);
 
-	UnloadDehSupp ();
 	delete[] PatchName;
 	delete[] PatchFile;
 	Printf ("Patch installed\n");
@@ -3477,8 +3478,6 @@ static short *GetWordSpace (void *in, size_t size)
 	}
 	return ptr;
 }
-
-static int DehUseCount;
 
 // [rc4l] Points every frame a patch gave a "Sprite number" at that sprite, now that all its [SPRITES] names are known.
 static void RemapDehFrameSprites ()
@@ -3511,7 +3510,7 @@ static void RemapDehFrameSprites ()
 
 static void UnloadDehSupp ()
 {
-	if (--DehUseCount <= 0)
+	// [Doruk-Aksoy] uzdoom@f1017ef36: once, from FinishDehPatch or a failed load, rather than after every patch.
 	{
 		RemapDehFrameSprites ();
 		// Handle MBF params here, before the required arrays are cleared
@@ -3537,7 +3536,6 @@ static void UnloadDehSupp ()
 		// in the first patch, it won't see the state information
 		// that was altered by the first. So we need to keep the
 		// StateMap around until all patches have been applied.
-		DehUseCount = 0;
 		Actions.Clear();
 		Actions.ShrinkToFit();
 		OrgHeights.Clear();
@@ -3593,10 +3591,6 @@ static bool LoadDehSupp ()
 		int i;
 
 
-		if (++DehUseCount > 1)
-		{
-			return true;
-		}
 
 		if (EnglishStrings == NULL)
 		{
@@ -3964,6 +3958,9 @@ void FinishDehPatch ()
 		DPrintf ("%s replaces %s\n", subclass->TypeName.GetChars(), type->TypeName.GetChars());
 	}
 
+	// [Doruk-Aksoy] uzdoom@f1017ef36: every patch's MBF parameters and sprite names resolved, and the tables freed, once all patches are in.
+	UnloadDehSupp ();
+
 	// [Doruk-Aksoy] The frames by number, from StateMap's spans and DSDHacked's own, before StateMap goes.
 	DehFrames.Clear();
 	DehFrameNumbers.Clear();
@@ -4228,6 +4225,7 @@ void DEH_ClearDsdTables ()
 		delete pair->Value;
 	DsdStates.Clear ();
 	DsdActors.Clear ();
+	DsdHackedEnabled = false;
 	DehFrames.Clear ();
 	DehFrameNumbers.Clear ();
 }

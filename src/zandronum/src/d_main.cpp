@@ -3559,6 +3559,9 @@ void D_DoomMain (void)
 		Printf ("DecalLibrary: Load decals.\n");
 		DecalLibrary.ReadAllDecals ();
 
+		// [Doruk-Aksoy] uzdoom@2fe0a7c60: the sound table before any DeHackEd patch, to tell whether the patches added sounds.
+		const unsigned numBaseSounds = S_sfx.Size ();
+
 		// [RH] Add any .deh and .bex files on the command line.
 		// If there are none, try adding any in the config file.
 		// Note that the command line overrides defaults from the config.
@@ -3584,6 +3587,10 @@ void D_DoomMain (void)
 
 		// Create replacements for dehacked pickups
 		FinishDehPatch();
+
+		// [Doruk-Aksoy] DSDHacked sounds would be lost to a map-local SNDINFO's reparse, so that is locked out.
+		if (S_sfx.Size () > numBaseSounds)
+			S_LockLocalSndinfo ();
 
 		// [rc4l] uzdoom@15dbbc913 -- seed the map from MAPINFO first, then let DECORATE's numbers
 		// overwrite it. That order is what makes a DECORATE doomed number win.

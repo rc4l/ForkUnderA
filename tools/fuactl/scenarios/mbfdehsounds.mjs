@@ -1,6 +1,6 @@
 // [Doruk-Aksoy] DSDHacked sounds the UZDoom way: exit 0 when a DeHackEd thing's sound number past the table, named before the patch's [SOUNDS]
 // block, reaches a placeholder sound that block then gives its lump, and a [SOUNDS] line for a vanilla number swaps that sound's own lump,
-// read by ACS and the sound list offline and on a server and its clients.
+// read by ACS and the sound list offline and on a server and its clients; MAP02 names a SNDINFO of its own, which must not wipe them.
 //
 // usage:  node scenarios/mbfdehsounds.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -48,10 +48,18 @@ export function buildDehSoundsMap() {
   return m;
 }
 
+// [Doruk-Aksoy] MAP02 names a SNDINFO of its own, whose reparse on entry would lose the patch's sounds (uzdoom@2fe0a7c60 locks it out).
+export const MAPS = ["MAP01", "MAP02"];
+export const MAPINFO = 'map MAP01 "MAP01"\n{\n}\n\nmap MAP02 "MAP02"\n{\n  soundinfo = "zxlocal.txt"\n}\n';
+export const LOCAL_SNDINFO = "zx/localsound dspistol\n";
+
 export function buildDehSoundsPk3() {
   return pk3([
-    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDehSoundsMap(), { behavior: acsScripts([{ code: checksScript(CHECKS, READ), open: false, number: 1 }], STRINGS) })) },
+    ...MAPS.map((name) => ({ name: `maps/${name}.wad`,
+      data: wad(mapLumps(name, buildDehSoundsMap(), { behavior: acsScripts([{ code: checksScript(CHECKS, READ), open: false, number: 1 }], STRINGS) })) })),
     { name: "dehacked.txt", data: DEHACKED },
+    { name: "mapinfo.txt", data: MAPINFO },
+    { name: "zxlocal.txt", data: LOCAL_SNDINFO },
     { name: "sounds/dszxsnd.lmp", data: dmxSound() },
     { name: "sounds/dszxpis.lmp", data: dmxSound() },
     { name: "cvarinfo.txt", data: `server int ${COUNTER_CVAR} = 0;\n` },
@@ -87,5 +95,5 @@ export async function judgeNetplay(set, label, deps = {}) {
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
 export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
-runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehsounds", wad: buildDehSoundsPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
+runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehsounds", wad: buildDehSoundsPk3(), maps: MAPS, sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

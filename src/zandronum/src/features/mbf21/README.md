@@ -117,6 +117,16 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   the flags alone, with a replacement taking its replacee's, and the older `baronspecial`-style keys the vanilla type. The
   stock bosses carry the flags, and Doom 1's MAPINFO uses the `e#m8special` keys. A level with only those keys now
   reaches the check, where it returned early before. One class replacing both MAP07 bosses runs both floors.
+- A key a patch touched, which becomes a `DehackedPickup`, is still an automap key with its lock's colour (uzdoom@7b30f9350,
+  `ComputeAutomapDrawsKey`). Before, the automap skipped it.
+- Once DeHackEd patches add sounds (DSDHacked's placeholders), a map's own SNDINFO is refused, as its reparse of the
+  sound table would lose them (uzdoom@2fe0a7c60, `S_LockLocalSndinfo`); the initial parse, a restart's too, unlocks it.
+- The DeHackEd tables load once for every patch and unload in `FinishDehPatch` (uzdoom@f1017ef36), so a later patch keeps
+  an earlier one's `[SPRITES]` names, and DSDHacked mode stays on once a patch turns it on (until a restart). Before,
+  each patch reloaded fresh tables.
+- Chex Quest has its own DeHackEd tables (`wadsrc/static/filter/game-chex/dehsupp.txt`, uzdoom@1489a8d85): ours with
+  UZDoom's Chex changes applied, the classes Chex replaces Doom's with and the state spans its weapons and monsters split.
+  Each changed span was checked against our Chex DECORATE; no Chex IWAD was at hand to run it.
 - DECORATE's `+HIGHERMPROB`, a deprecated flag in UZDoom, sets `MinMissileChance` to 160 (200 when cleared), and a
   thing reads back as HIGHERMPROB while its chance is 160 or lower, a DeHackEd one too.
 - One rule decides whether a line blocks an actor, UZDoom's `P_IsBlockedByLine` (`ComputeLineBlocks`), for moving,
@@ -225,6 +235,11 @@ infighting setting. Saves before 4555 are converted when loaded.
   - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
 - Boss deaths: `p_enemy.cpp` `A_BossDeath`; the stock bosses' flags in `wadsrc/static/actors/doom/` (fatso, arachnotron,
   bruiser, cyberdemon, spidermaster); `wadsrc/static/mapinfo/doom1.txt`.
+- Patched keys: `am_map.cpp` `AM_IsDrawnKey`, `AM_drawKeys` and the dev tool `fua_dev_automapkeys`; `g_shared/a_keys.cpp`
+  `OneKey::check`.
+- Map-local SNDINFO lock: `s_advsound.cpp` `S_LockLocalSndinfo`, `S_ParseSndInfo` and `S_AddLocalSndInfo`; `s_sound.h`;
+  `d_main.cpp`, which counts the sound table around the patches.
+- Tables per load: `d_dehacked.cpp` `DoDehPatch`, `LoadDehSupp`, `UnloadDehSupp` and `FinishDehPatch`.
 - `+HIGHERMPROB`: `thingdef/thingdef.h` `DEPF_HIGHERMPROB`, `thingdef/thingdef_data.cpp` and
   `thingdef/thingdef_properties.cpp`'s deprecated-flag handlers.
 - Line blocking: `p_map.cpp` `P_IsBlockedByLine` (declared in `p_local.h`), `PIT_CheckLine` and `P_SlideMove`'s
@@ -286,7 +301,8 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `fuactl scenarios mbfdehsounds` (`tools/fuactl/scenarios/mbfdehsounds.mjs`), offline and on a server and its clients: a
   DSDHacked thing's "Alert sound = 1000" comes before the `[SOUNDS]` block that names 1000 and 1.
   - The thing's sound must be the placeholder `~dsdhacked/#999`.
-  - `soundlist` must show the placeholder with its new lump, and `weapons/pistol` with sound 1's.
+  - `soundlist` must show the placeholder with its new lump, and `weapons/pistol` with sound 1's, on MAP01 and on MAP02,
+    whose MAPINFO names a SNDINFO of its own.
 
   All three checks fail on the tree before the change.
 - `fuactl scenarios mbfdehframes` (`tools/fuactl/scenarios/mbfdehframes.mjs`), offline and on a server: a thing stands on
@@ -306,3 +322,7 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `fuactl scenarios mbflineblock` (`tools/fuactl/scenarios/mbflineblock.mjs`), offline and on a server and its clients:
   two walkers chase the player out of a zone ringed by player-blocking lines; the plain one must leave and the
   `+BLOCKASPLAYER` one must stay in.
+- `fuactl scenarios mbfdehkeys` (`tools/fuactl/scenarios/mbfdehkeys.mjs`), offline and on a server and its clients: a
+  patched blue keycard beside an unpatched red one; `fua_dev_automapkeys` must list both, the patched one with a colour.
+- `fuactl scenarios mbfdehpatches` (`tools/fuactl/scenarios/mbfdehpatches.mjs`), offline and on a server and its clients:
+  one DEHACKED lump renames sprite 145 and another gives a thing a frame on it, which must draw the renamed sprite.

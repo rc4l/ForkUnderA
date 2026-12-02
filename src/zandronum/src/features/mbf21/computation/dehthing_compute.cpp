@@ -37,4 +37,9 @@ int ComputeHealthBonusMax(int maxAmount, int dehMaxHealth, bool dehHealthCompat)
 	return dehHealthCompat ? dehMaxHealth : dehMaxHealth * 2;
 }
 
+bool ComputeAutomapDrawsKey(bool isKey, bool isDehackedPickup, bool replaceeIsKey)
+{
+	return isDehackedPickup ? replaceeIsKey : isKey;
+}
+
 }} // namespace zx::mbf21
