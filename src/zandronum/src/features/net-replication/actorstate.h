@@ -8,6 +8,7 @@
 
 class AActor;
 struct FState;
+struct MoveThingData;
 
 namespace zx { namespace netreplication {
 
@@ -46,6 +47,9 @@ void SendBlockedStop(AActor *actor, bool wasMoving);
 
 // [Doruk-Aksoy] An actor a script put somewhere (fua_SetActorOrigin), on a server: its exact place to every client.
 void SendThingOrigin(AActor *actor);
+
+// [Doruk-Aksoy] features/warp: an actor a warp moved, on a server: whatever of its place, angle, pitch and velocity changed, to every client.
+void SendMovedThing(AActor *actor, const MoveThingData &before);
 
 // [Doruk-Aksoy] An actor a script or a state resized, on a server: the dimensions that changed to every client (SVC2_SETTHINGSIZE), unless only its own client handles it.
 void SendThingSize(AActor *actor, bool radius, bool height);

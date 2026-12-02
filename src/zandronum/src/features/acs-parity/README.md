@@ -86,6 +86,23 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
 - `SetTeamScore` sets the score `GetTeamScore` reads (`ComputeTeamScoreKind`: frags, wins or points by the game
   mode) through `ChangeTeamScore`'s code, `SetTeamScoreOf`, announced.
 
+### The older functions and p-codes
+
+Every older function and p-code that answered otherwise than UZDoom's now answers as UZDoom's, each kept difference with
+its reason in `.claude/notes/acs-older-parity.md`. The maths sits in `computation/acsolder_compute`:
+
+- `FixedDiv` clamps past 32 bits; `Sin`, `Cos` and `VectorAngle` are exact double maths; `GetLineRowOffset` truncates;
+  a missing polyobject is 32-bit `FIXED_MAX`; `SetLineActivation`'s third argument sets or clears the repeat flag.
+- `Spawn*` refuse a monster (after replacement) under `sv_nomonsters` and a class that is no actor's; `SpawnSpotFacing`
+  keeps the spot's exact angle, sent exactly (net-replication's `SendThingAngle`).
+- `TakeInventory` and `ClearInventory` run items out through `AInventory::DepleteOrDestroy` (HexenArmor empties its
+  slots), `ClearInventory` skipping `UNDROPPABLE` and `INVENTORY.UNCLEARABLE` items (`ComputeClearsItem`, `ComputeDepletes`).
+- A logged HUD message takes any text colour (`ComputeHudLogColour`); the floor and ceiling texture checks pick the plane as
+  UZDoom's `NextLowestFloorAt` and `NextHighestCeilingAt` (`ComputeFloorUnder`, `ComputeCeilingOver`); `GetActorLightLevel`
+  reads the 3D floor light layer the actor is in (`ComputeLightLayer`).
+- A local `PlaySound` goes to the clients viewing from the actor alone (net-replication's `SendLocalSound`);
+  `SetHUDClipRect`'s aspect flag rides `SVC_PRINTHUDMESSAGE`'s clip rectangle block.
+
 ## Hooks
 
 - `p_acs.cpp`: the numbers in `EACSFunctions`, their cases in `CallFunction`, `CheckInventory` through
@@ -115,6 +132,14 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
   `p_spec.cpp`, `g_game.cpp`: its baseline and reset; `p_saveg.cpp`, `version.h`: its save, SAVEVER 4546;
   `features/net-replication/mapstate`, `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.cpp`,
   `cl_main.cpp`: `kSectorTerrain` and its command.
+- For the older functions: `p_acs.cpp` (the cases), `p_spec.{h,cpp}` (`DAMAGE_NO_ARMOR`), `p_mobj.cpp` (`ClearInventory`,
+  `P_GetThingFloorType`), `g_shared/a_pickups.{h,cpp}`, `a_armor.cpp` (`DepleteOrDestroy`, `IF_UNCLEARABLE`,
+  `ActualSaveAmount`), `p_user.cpp` (a kept BasicArmor reused), `thingdef/thingdef_data.cpp`, `compatibility.cpp` and
+  `wadsrc/static/compatibility.txt` (`scriptwait`, `noacsargcheck`), `r_data/r_translate.cpp` (`ComputeIndexRangeSources`),
+  `s_sound.cpp` and `sv_commands.cpp` (a negative channel), `gi.{h,cpp}` (`correctprintbold`), `v_font.h`, `v_text.h` and
+  `wadsrc/static/textcolors.txt` (the four colours), `g_shared/sbar.h`, `hudmessages.cpp`, `cl_main.cpp` and
+  `protocolspec/spec.print.txt` (the clip aspect), `dobjtype.h` (`PClass::FindActor`), `features/warp` (`Warp`);
+  `version.h`: SAVEVER 4555.
 - `p_effect.{h,cpp}`: `particle_t`'s float alpha, fade, size and size step, `P_ThinkParticles` through
   `ComputeParticleTic`, `P_SpawnAcsParticle`; `gl/scene/gl_sprite.cpp`, `features/sprites/spritebuild.cpp`: the alpha
   they draw by; `features/net-replication/effects`: `SendParticle`; `protocolspec/spec.misc.txt`, `network_enums.h`,
@@ -137,6 +162,11 @@ reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/
   reads the sound class and the mud floor's terrain server-only scripts gave
   (`fua_debug_netdrop=64`, `SVC_SETTHINGTRANSLATION` unsent, and `232/94`, `SVC2_SETSECTORTERRAIN` unsent, fail
   the clients and the late joiner).
+- `computation/acsolder_compute_test.cpp`: each older function's maths; `cliprect_wire_nettest.cpp`: the clip rectangle
+  block's bytes with its aspect bit.
+- `fuactl scenarios acsolder`: the older functions against UZDoom's numbers (`--uzdoom` runs UZDoom on the same pk3):
+  the maths, line activation and offsets, the compat flags, spawning, the inventory, `PrintName`, `Warp` and non-actor
+  classes; a build with `p_acs.cpp` and `p_mobj.cpp` taken back fails every check but two guards.
 - `soundclass_wire_nettest.cpp`: `SVC2_SETPLAYERSOUNDCLASS`'s bytes, both name forms and a cut packet;
   `sectorterrain_wire_nettest.cpp`: `SVC2_SETSECTORTERRAIN`'s; `particle_wire_nettest.cpp`: `SVC2_SPAWNPARTICLE`'s.
 - `fuactl scenarios acsparticles`: each particle's state through `world.particles` against UZDoom's (the swap included),

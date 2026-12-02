@@ -104,6 +104,12 @@ void SendThingOrigin(AActor *actor)
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z);
 }
 
+void SendMovedThing(AActor *actor, const MoveThingData &before)
+{
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingIfChanged(actor, before);
+}
+
 void SendThingSize(AActor *actor, bool radius, bool height)
 {
 	if (actor == NULL || !zx::net::IsServer() || NETWORK_IsActorClientHandled(actor) || !(radius || height))

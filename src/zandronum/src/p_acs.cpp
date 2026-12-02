@@ -124,6 +124,7 @@
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ThingCount's mirror pass
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendLocalSound
+#include "features/warp/warp.h"   // [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
@@ -272,27 +273,7 @@ enum
 	PICKAF_RETURNTID = 2,
 };
 
-// [ZK] Warp
-enum
-{
-	WARPF_ABSOLUTEOFFSET = 0x1,
-	WARPF_ABSOLUTEANGLE  = 0x2,
-	WARPF_USECALLERANGLE = 0x4,
-
-	WARPF_NOCHECKPOSITION = 0x8,
-
-	WARPF_INTERPOLATE       = 0x10,
-	WARPF_WARPINTERPOLATION = 0x20,
-	WARPF_COPYINTERPOLATION = 0x40,
-
-	WARPF_STOP             = 0x80,
-	WARPF_TOFLOOR          = 0x100,
-	WARPF_TESTONLY         = 0x200,
-	WARPF_ABSOLUTEPOSITION = 0x400,
-	WARPF_BOB              = 0x800,
-	WARPF_MOVEPTR          = 0x1000,
-	WARPF_USEPTR           = 0x2000,
-};
+// [Doruk-Aksoy] Warp's flags are features/warp's (zx::warp::Flags), UZDoom's numbers.
 
 // [AK] SetPlayerScore and GetPlayerScore
 enum
@@ -7493,168 +7474,30 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			break;
 		
 		// [ZK] A_Warp in ACS
+		// [Doruk-Aksoy] UZDoom's (features/warp): a missing activator fails first, the angle and pitch are ACS angles, args 8 to 10 the height, radius and pitch offsets, and a state is entered after.
 		case ACSF_Warp:
 		{
-			int tid_dest = args[0];
-			fixed_t xofs = args[1];
-			fixed_t yofs = args[2];
-			fixed_t zofs = args[3];
-			angle_t angle = args[4];
-			int flags = args[5];
-			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : "";
-			bool exact = argCount > 7 ? !!args[7] : false;
-
-			FState *state = argCount > 6 ? activator->GetClass()->ActorInfo->FindStateByString(statename, exact) : 0;
-
-			AActor *reference;
-			if((flags & WARPF_USEPTR) && tid_dest != AAPTR_DEFAULT)
-			{
-				reference = COPY_AAPTR(activator, tid_dest);
-			}
-			else
-			{
-				reference = SingleActorFromTID(tid_dest, activator);
-			}
-
-			// If there is no activator or actor to warp to, fail.
-			if (activator == NULL || !reference)
+			if (activator == NULL)
 				return false;
-
-			AActor *caller = activator;
-
-			if (flags & WARPF_MOVEPTR)
+			const int dest = args[0];
+			const int flags = args[5];
+			AActor *reference = ((flags & zx::warp::kUsePtr) && dest != AAPTR_DEFAULT) ? COPY_AAPTR(activator, dest) : SingleActorFromTID(dest, activator);
+			if (reference == NULL)
+				return false;
+			const fixed_t xofs = args[1], yofs = args[2], zofs = args[3];
+			const angle_t angle = static_cast<angle_t>(args[4]) << 16;
+			const angle_t pitch = argCount > 10 ? static_cast<angle_t>(args[10]) << 16 : 0;
+			if (!zx::warp::ThingWarp(activator, reference, xofs, yofs, zofs, angle, flags,
+				argCount > 8 ? FIXED2DBL(args[8]) : 0.0, argCount > 9 ? FIXED2DBL(args[9]) : 0.0, pitch))
+				return false;
+			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : NULL;
+			if (statename != NULL)
 			{
-				AActor *temp = reference;
-				reference = caller;
-				caller = temp;
-			}
-
-			fixed_t	oldx = caller->x;
-			fixed_t	oldy = caller->y;
-			fixed_t	oldz = caller->z;
-			const MoveThingData oldPositionData(caller); // [TP]
-
-			if (!(flags & WARPF_ABSOLUTEANGLE))
-			{
-				angle += (flags & WARPF_USECALLERANGLE) ? caller->angle : reference->angle;
-			}
-			if (!(flags & WARPF_ABSOLUTEPOSITION))
-			{
-				if (!(flags & WARPF_ABSOLUTEOFFSET))
-				{
-					angle_t fineangle = angle >> ANGLETOFINESHIFT;
-					fixed_t xofs1 = xofs;
-
-					// (borrowed from A_SpawnItemEx, assumed workable)
-					// in relative mode negative y values mean 'left' and positive ones mean 'right'
-					// This is the inverse orientation of the absolute mode!
-
-					xofs = FixedMul(xofs1, finecosine[fineangle]) + FixedMul(yofs, finesine[fineangle]);
-					yofs = FixedMul(xofs1, finesine[fineangle]) - FixedMul(yofs, finecosine[fineangle]);
-				}
-
-				if (flags & WARPF_TOFLOOR)
-				{
-					// set correct xy
-
-					caller->SetOrigin(
-						reference->x + xofs,
-						reference->y + yofs,
-						reference->z);
-
-					// now the caller's floorz should be appropriate for the assigned xy-position
-					// assigning position again with
-
-					if (zofs)
-					{
-						// extra unlink, link and environment calculation
-						caller->SetOrigin(
-							caller->x,
-							caller->y,
-							caller->floorz + zofs);
-					}
-					else
-					{
-						// if there is no offset, there should be no ill effect from moving down to the already defined floor
-
-						// A_Teleport does the same thing anyway
-						caller->z = caller->floorz;
-					}
-				}
-				else
-				{
-					caller->SetOrigin(
-						reference->x + xofs,
-						reference->y + yofs,
-						reference->z + zofs);
-				}
-			}
-			else // [MC] The idea behind "absolute" is meant to be "absolute". Override everything, just like A_SpawnItemEx's.
-			{
-				if (flags & WARPF_TOFLOOR)
-				{
-					caller->SetOrigin(xofs, yofs, caller->floorz + zofs);
-				}
-				else
-				{
-					caller->SetOrigin(xofs, yofs, zofs);
-				}
-			}
-
-			if ((flags & WARPF_NOCHECKPOSITION) || P_TestMobjLocation(caller))
-			{
-				if (flags & WARPF_TESTONLY)
-				{
-					caller->SetOrigin(oldx, oldy, oldz);
-				}
-				else
-				{
-					caller->angle = angle;
-
-					if (flags & WARPF_STOP)
-					{
-						caller->velx = 0;
-						caller->vely = 0;
-						caller->velz = 0;
-					}
-
-					if (flags & WARPF_WARPINTERPOLATION)
-					{
-						caller->PrevX += caller->x - oldx;
-						caller->PrevY += caller->y - oldy;
-						caller->PrevZ += caller->z - oldz;
-					}
-					else if (flags & WARPF_COPYINTERPOLATION)
-					{
-						caller->PrevX = caller->x + reference->PrevX - reference->x;
-						caller->PrevY = caller->y + reference->PrevY - reference->y;
-						caller->PrevZ = caller->z + reference->PrevZ - reference->z;
-					}
-					else if (flags & WARPF_INTERPOLATE)
-					{
-						caller->PrevX = caller->x;
-						caller->PrevY = caller->y;
-						caller->PrevZ = caller->z;
-					}
-				}
-
-				if (state && argCount > 7)
-				{
+				FState *state = activator->GetClass()->ActorInfo->FindStateByString(statename, argCount > 7 && !!args[7]);
+				if (state != NULL)
 					activator->SetState(state);
-				}
-
-				// [BB] Inform the clients.
-				if ( NETWORK_GetState() == NETSTATE_SERVER )
-					SERVERCOMMANDS_MoveThingIfChanged( caller, oldPositionData );
-
-				return true;
 			}
-			else
-			{
-				caller->SetOrigin(oldx, oldy, oldz);
-				return false;
-			}
-			break;
+			return true;
 		}
 
 		// [Doruk-Aksoy] features/acs-shaders: GLDEFS post-process shaders, as UZDoom's ZScript PPShader sets them.
