@@ -36,7 +36,7 @@ struct SnapSentEntity
 {
 	WORD				id;
 	bool				left;		// this record was a leave tombstone
-	BYTE				sentMask;	// groups actually carried
+	WORD				sentMask;	// groups actually carried
 	bool				entered;	// an enter: SNAPGRP_ENTER is not in sentMask
 	unsigned int		offset;		// where its record starts in the payload
 	SnapEntityState		state;
@@ -147,7 +147,7 @@ struct SnapClientState
 
 	// Groups emitted since the newest ack, re-sent even when the value matches
 	// once the pending depth plus a frame has passed.
-	BYTE* unackedMask;
+	WORD* unackedMask;
 
 	// Psprite state per player slot, the sent and believed pair as for
 	// entities, never suppressed.
@@ -244,7 +244,7 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 		cl.present = new BYTE[SNAP_MAXID];
 		cl.leaving = new BYTE[SNAP_MAXID];
 		cl.leaveFrame = new unsigned int[SNAP_MAXID];
-		cl.unackedMask = new BYTE[SNAP_MAXID];
+		cl.unackedMask = new WORD[SNAP_MAXID];
 		cl.listed = new BYTE[SNAP_MAXID];
 		cl.maybe = new BYTE[SNAP_MAXID];
 		cl.lastSentFrame = new WORD[SNAP_MAXID];
@@ -261,7 +261,7 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 		memset(cl.present, 0, SNAP_MAXID);
 		memset(cl.leaving, 0, SNAP_MAXID);
 		memset(cl.leaveFrame, 0, SNAP_MAXID * sizeof(unsigned int));
-		memset(cl.unackedMask, 0, SNAP_MAXID);
+		memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(WORD));
 		memset(cl.listed, 0, SNAP_MAXID);
 		memset(cl.maybe, 0, SNAP_MAXID);
 		memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
@@ -284,7 +284,7 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 {
 	memset(cl.present, 0, SNAP_MAXID);
 	memset(cl.leaving, 0, SNAP_MAXID);
-	memset(cl.unackedMask, 0, SNAP_MAXID);
+	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(WORD));
 	memset(cl.listed, 0, SNAP_MAXID);
 	memset(cl.maybe, 0, SNAP_MAXID);
 	cl.maybeIds.Clear();
@@ -465,6 +465,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			}
 			// Only the groups written, or withheld ones would read as held.
 			SnapEntityState & bel = cl.believed[rec.id];
+			if (rec.entered)
+				StartEnter(bel, rec.state.id, rec.state.classId);
 			if ((rec.sentMask & SNAPGRP_POS) != 0)
 			{
 				bel.qx = rec.state.qx;
@@ -492,6 +494,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			}
 			if ((rec.sentMask & SNAPGRP_RENDER) != 0)
 				bel.renderstate = rec.state.renderstate;
+			if ((rec.sentMask & SNAPGRP_HEALTH) != 0)
+				bel.health = rec.state.health;
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}
@@ -974,7 +978,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		snapcl_RebuildRepaired(cl, resolved);
 
 	// Cleared, not rebuilt, since `sent` describes what is in flight.
-	memset(cl.unackedMask, 0, SNAP_MAXID);
+	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(WORD));
 
 	if (resolved > 0)
 	{
@@ -1150,7 +1154,7 @@ static unsigned int g_bandPos[SNAPCL_TIERS_REPORT] = { 0 };
 
 // One record's band from interest_compute, with the settings in force,
 // and the terminal counts it returns.
-static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, BYTE mask,
+static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, WORD mask,
 	const SnapViewpoint& view, double viewCos, double viewSin, unsigned int age,
 	unsigned int refreshAge, bool& forced, bool& cosmetic, bool& culled,
 	unsigned int& distBucket, bool& inFront, bool fillMode, bool transition)
@@ -1595,7 +1599,7 @@ struct SnapEmitRec
 	// The census needs the record's final payload offset to know which chunk
 	// it landed in, so that is taken at layout too.
 	unsigned int	censusTier;
-	BYTE			censusMask;
+	WORD			censusMask;
 	SnapEntityState	censusState;
 };
 
@@ -1629,7 +1633,7 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 
 // `idBytes` is what the encoder actually spent on this record's id; the
 // width varies per record.
-static void snapcl_CensusRecord(unsigned int tier, WORD id, BYTE mask,
+static void snapcl_CensusRecord(unsigned int tier, WORD id, WORD mask,
 	unsigned int bytes, unsigned int idBytes, unsigned int offset,
 	const SnapEntityState & st)
 {
@@ -1637,14 +1641,14 @@ static void snapcl_CensusRecord(unsigned int tier, WORD id, BYTE mask,
 		return;
 	++g_census.recs[tier];
 	g_census.bytes[tier] += bytes;
-	g_census.headerBytes += idBytes + SNAP_REC_MASK_BYTES;
+	g_census.headerBytes += idBytes + RecordMaskBytes(mask);
 	if (mask & SNAPGRP_ENTER)
 		++g_census.enters;
 
-	static const BYTE bits[SNAP_GROUP_COUNT] =
+	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-		SNAPGRP_APPEAR, SNAPGRP_RENDER
+		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -2460,10 +2464,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	//
 	// Each dirty entity's band, then the bands drained, in two linear passes.
 	static TArray<unsigned int> s_tier[SNAPCL_TIERS];
-	static TArray<BYTE> s_mask;
+	static TArray<WORD> s_mask;
 	static TArray<BYTE> s_forced;
 	// The change mask before unackedMask widens it, for the fresh metric.
-	static TArray<BYTE> s_changed;
+	static TArray<WORD> s_changed;
 	unsigned int cosmeticCount = 0;
 	unsigned int cosmeticPosCount = 0;
 	unsigned int culledCount = 0;		// demoted by the interest cull
@@ -2532,14 +2536,14 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			}
 		}
 
-		BYTE mask;
-		BYTE changed;
+		WORD mask;
+		WORD changed;
 		bool transition = false;
 		// Leaving too: back in the world before its leave folded, so the client
 		// may already have dropped it (see `leaving`).
 		if ((cl.present[cur.id] == 0) || cl.leaving[cur.id])
 		{
-			mask = SNAPGRP_ALL | SNAPGRP_ENTER;
+			mask = EnterMask(cur);
 			changed = mask;			// an enter is entirely new information
 		}
 		else
@@ -2574,7 +2578,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 					if (err <= (double)(int)fua_snap_missile_predict)
 					{
-						mask &= (BYTE)~(SNAPGRP_POS | SNAPGRP_POSZ);
+						mask &= (WORD)~(SNAPGRP_POS | SNAPGRP_POSZ);
 						++g_predHeld;
 						if ((unsigned int)err > g_predWorst)
 							g_predWorst = (unsigned int)err;
@@ -2624,7 +2628,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 						++g_lawSentVel;
 					else
 					{
-						mask &= (BYTE)~lawGroups;
+						mask &= (WORD)~lawGroups;
 						++g_lawHeld;
 						if ((unsigned int)err > g_lawWorst)
 							g_lawWorst = (unsigned int)err;
@@ -2645,7 +2649,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{
-					mask &= (BYTE)~SNAPGRP_APPEAR;
+					mask &= (WORD)~SNAPGRP_APPEAR;
 					++g_apHeld[apop];
 				}
 				else if (r == SNAP_APPEAR_DIVERGED)
@@ -2699,10 +2703,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		s_mask[i] = mask;
 		s_changed[i] = changed;
 
-		static const BYTE owedBits[SNAP_GROUP_COUNT] =
+		static const WORD owedBits[SNAP_GROUP_COUNT] =
 		{
 			SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-			SNAPGRP_APPEAR, SNAPGRP_RENDER
+			SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH
 		};
 		++g_owedTotal;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
@@ -2946,7 +2950,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				const unsigned int i = s_tier[t][k];
 				++walked;
 				const SnapEntityState& cur = world[i];
-				BYTE mask = s_mask[i];
+				WORD mask = s_mask[i];
 
 				// Served already, s_mask being cleared on emit.
 				if (mask == 0)
@@ -3010,8 +3014,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 				// What the client will hold once this lands, which the checksum
 				// is stamped from, so a withheld group is no desync.
-				const BYTE sentMask = (BYTE)(mask & SNAPGRP_GROUPMASK);
+				const WORD sentMask = (WORD)(mask & SNAPGRP_GROUPMASK);
 				SnapEntityState willHold = cl.sent[cur.id];
+				if (mask & SNAPGRP_ENTER)
+					StartEnter(willHold, cur.id, cur.classId);
 				MergeGroups(willHold, ServerMapFrame(), cur, sentMask);
 
 				// Encoded now, laid out later: the payload offset is not known
@@ -3044,7 +3050,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				cl.sent[cur.id] = willHold;
 
 				// Fresh unless its change mask before widening was empty.
-				const BYTE chg = s_changed[i];
+				const WORD chg = s_changed[i];
 				if ((chg & SNAPGRP_GROUPMASK) != 0)
 					++freshEmitted;
 				else
@@ -3053,7 +3059,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// The bytes of groups present only because unacked, sized from
 				// the state written.
 				{
-					const BYTE widened = (BYTE)(mask & SNAPGRP_GROUPMASK
+					const WORD widened = (WORD)(mask & SNAPGRP_GROUPMASK
 						& ~(chg & SNAPGRP_GROUPMASK));
 					if (widened != 0)
 						resendBytes += GroupBytesFor(ServerMapFrame(), widened, cur);

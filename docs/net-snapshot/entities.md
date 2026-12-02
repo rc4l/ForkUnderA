@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all six groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all seven groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -41,7 +41,8 @@ and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApp
 1. Notes the payload's frame and game tic (`ApplyingServerTic`), counts an older or repeated frame
    number, advances the newest frame and game tic only forward, and feeds the clock model.
 2. Restarts the id cursor (`IdCursorReset`): one payload is one datagram, decodable alone.
-3. For each record, reads the id and the mask byte, then:
+3. For each record, reads the id and the mask (its second byte from v36, through `ReadRecordMask`
+   at the stream's version; a short one or a bit it does not know abandons the payload), then:
    - **an event** (the event bit is tested first): its length comes from `EventRecordBytes`. A
      self-describing type this build does not know is skipped; an unknown fixed type or a truncated
      one abandons the rest of the payload. The rest go to the event applier below.
