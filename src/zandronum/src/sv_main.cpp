@@ -105,7 +105,7 @@
 #include "m_random.h"
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
-#include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
+#include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood, [Doruk-Aksoy] ComputeIsLoopbackAddress
 #include "computation/acsuserinfo_compute.h"   // [rc4l] ComputeSendsUserinfoCvar, ComputeUserinfoMayKick
 #include "computation/statuschange_compute.h"   // [rc4l] ComputeMoveClearsStatuses
 #include "computation/settingtext_compute.h"   // [rc4l] ComputeFloatSettingText
@@ -5857,6 +5857,18 @@ static bool server_Ignore( BYTESTREAM_s *pByteStream )
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/net-session: a flooding client banned for ten minutes, or only kicked from this machine's own address, whose ban would lock every local client out of its own server.
+static void server_PunishCommandFlood( ULONG ulClient )
+{
+	const NETADDRESS_s &address = SERVER_GetClient( ulClient )->Address;
+	if ( zx::net::ComputeIsLoopbackAddress( address.bIsIPv6, address.abIP, address.abIP6 ))
+		SERVER_KickPlayer( ulClient, "Client command flood." );
+	else
+		SERVERBAN_BanPlayer( ulClient, "10min", "Client command flood.", 0 );
+}
+
+//*****************************************************************************
+//
 static bool server_CheckForClientCommandFlood( ULONG ulClient )
 {
 	// [TP] The client isn't flooding if we're not enforcing limits.
@@ -5870,7 +5882,7 @@ static bool server_CheckForClientCommandFlood( ULONG ulClient )
 	{
 		if ( ( gametic - g_aClients[ulClient].commandInstances.getOldestEntry() ) <= floodWindowLength * TICRATE )
 		{
-			SERVERBAN_BanPlayer( ulClient, "10min", "Client command flood.", 0 );
+			server_PunishCommandFlood( ulClient );
 			return ( true );
 		}
 	}
@@ -5901,7 +5913,7 @@ static bool server_CheckForClientMinorCommandFlood( ULONG ulClient )
 	{
 		if ( ( gametic - g_aClients[ulClient].minorCommandInstances.getOldestEntry() ) <= floodWindowLength * TICRATE )
 		{
-			SERVERBAN_BanPlayer( ulClient, "10min", "Client command flood.", 0 );
+			server_PunishCommandFlood( ulClient );
 			return ( true );
 		}
 	}
