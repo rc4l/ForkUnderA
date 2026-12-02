@@ -2641,7 +2641,8 @@ static int PatchCodePtrs (int dummy)
 					if (!symname.CompareNoCase(MBFCodePointers[i].alias))
 					{
 						symname = MBFCodePointers[i].name;
-						Printf("%s --> %s\n", MBFCodePointers[i].alias, MBFCodePointers[i].name);
+						// [rc4l] Developer output only, as UZDoom's DMSG_SPAMMY, since a patch printed one line per aliased frame (Eviternity II's 525).
+						DPrintf("%s --> %s\n", MBFCodePointers[i].alias, MBFCodePointers[i].name);
 					}
 				}
 
