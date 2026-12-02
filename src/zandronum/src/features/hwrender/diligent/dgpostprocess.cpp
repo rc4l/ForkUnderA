@@ -214,7 +214,10 @@ void EnsurePrograms()
 	g_madeFor = pp::PostShadersGeneration();
 	g_programs.resize((size_t)pp::PostShaderCount());
 	for (int i = 0; i < pp::PostShaderCount(); i++) MakeProgram(i, g_programs[i]);
-	// [Doruk-Aksoy] Each waited for in turn once all are compiling, as PrecompileUserShaders does, since its layout needs the compiled shader.
+	// [Doruk-Aksoy] All settled side by side once all are compiling, as PrecompileUserShaders does, then each made, since its layout needs the compiled shader.
+	std::vector<Diligent::IShader *> pending;
+	for (const Program &p : g_programs) pending.push_back(p.ps.RawPtr());
+	SettleShaders(pending);
 	for (int i = 0; i < pp::PostShaderCount(); i++) MakePipeline(i, g_programs[i]);
 	if (pp::PostShaderCount() > 0)
 	{

@@ -1190,6 +1190,8 @@ public:
 
 	// What species am I?
 	virtual FName GetSpecies();
+	// [Doruk-Aksoy] features/thru-bits: the species an actor of this class spawns with, leaving the class's defaults untouched.
+	static FName SpeciesOfType(const PClass *type);
 
 	fixed_t GetBobOffset(fixed_t ticfrac=0) const
 	{
@@ -1425,6 +1427,7 @@ public:
 	ActorFlags9		flags9;			// [Doruk-Aksoy] UZDoom's flags9 (see MF9_* above).
 	DWORD			fua_flags;		// [Doruk-Aksoy] ZandroX's own flags (see FUAF_* above).
 	DWORD			mvFlags;		// [rc4l] Movement-model flags (see MV_* above).
+	DWORD			ThruBits;		// [Doruk-Aksoy] features/thru-bits: UZDoom's pass-through groups, read only for a mover that has some.
 
 	fixed_t			SpawnPoint[3]; 	// For nightmare respawn
 	WORD			SpawnAngle;

@@ -5250,6 +5250,15 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 	}
 
+	// [Doruk-Aksoy] features/thru-bits: sent when it changed, since a client collides its own pawn and missiles too.
+	case APROP_FUA_ThruBits:
+		if ( actor->ThruBits != static_cast<DWORD>( value ))
+		{
+			actor->ThruBits = value;
+			zx::netreplication::SendThingProperty( actor, property );
+		}
+		break;
+
 	// [Doruk-Aksoy] uzdoom@d09ec5a930, kept on the server since only it deals damage.
 	case APROP_DamageType:
 		actor->DamageType = FBehavior::StaticLookupString(value);
@@ -5392,6 +5401,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_SoundClass:	return GlobalACSStrings.AddString(zx::acsparity::SoundClassOf(actor));
 	case APROP_FriendlySeeBlocks:	return zx::acsparity::FriendlySeeBlocks(actor);
 	case APROP_WaterDepth:	return zx::acsparity::WaterDepth(actor);
+	case APROP_FUA_ThruBits:	return static_cast<int>(actor->ThruBits);
 
 	default:				return 0;
 	}
@@ -5449,6 +5459,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_IsCrouchSliding:
 		case APROP_IsWallClimbing:
 		case APROP_IsAirWallRunning:
+		case APROP_FUA_ThruBits:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 

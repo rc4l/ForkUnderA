@@ -201,7 +201,9 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4553: DFloor saves its reset height whole, where an int wrapped past 32768 units (features/line-specials, guarded in DFloor::Serialize).
 // [Doruk-Aksoy] 4554: lines and sectors save their health and the level its health groups' (features/destructible, guarded in P_SerializeWorld).
 // [Doruk-Aksoy] 4555: BasicArmor saves ActualSaveAmount and HUD messages and scripts their clip rectangle's aspect flag (guarded in their Serialize), UZDoom's.
-// [Doruk-Aksoy] 4558: the status bar saves its top HudMessage layer (features/hudmsg-layers, guarded in DBaseStatusBar::Serialize); 4556-4557 are other branches'.
+// [Doruk-Aksoy] 4556 is held by the DECORATE branch decorate-zdoomtrans (DSDHacked frames); whichever merges second moves past the other.
+// [Doruk-Aksoy] 4557: actors save their ThruBits (features/thru-bits, guarded in AActor::Serialize).
+// [Doruk-Aksoy] 4558: the status bar saves its top HudMessage layer (features/hudmsg-layers, guarded in DBaseStatusBar::Serialize).
 #define SAVEVER 4558
 
 

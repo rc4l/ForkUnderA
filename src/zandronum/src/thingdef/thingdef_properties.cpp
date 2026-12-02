@@ -1568,6 +1568,15 @@ DEFINE_PROPERTY(species, S, Actor)
 }
 
 //==========================================================================
+// [Doruk-Aksoy] features/thru-bits: UZDoom's pass-through groups, one per bit.
+//==========================================================================
+DEFINE_PROPERTY(thrubits, I, Actor)
+{
+	PROP_INT_PARM(bits, 0);
+	defaults->ThruBits = bits;
+}
+
+//==========================================================================
 //
 //==========================================================================
 DEFINE_PROPERTY(clearflags, 0, Actor)

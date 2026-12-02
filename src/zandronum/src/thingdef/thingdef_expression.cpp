@@ -120,6 +120,7 @@ DEFINE_EXT_MEMBER_VARIABLE(PoisonDamage)
 DEFINE_EXT_MEMBER_VARIABLE(PoisonDuration)
 DEFINE_EXT_MEMBER_VARIABLE(PoisonPeriod)
 DEFINE_EXT_MEMBER_VARIABLE(skillrespawncount)
+DEFINE_MEMBER_VARIABLE(ThruBits, AActor)	// [Doruk-Aksoy] features/thru-bits
 // [MGOOOOOO] Ripper state, so DECORATE can branch on how much a ripper has spent
 // (features/ripper). RipperDamageDone only advances on the server; see the feature README.
 DEFINE_EXT_MEMBER_VARIABLE(RipperLevel)
