@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] features/corpse-slide: monsterstairs.mjs's wide enemies placed on a flight narrower than they are (MAP06) and killed there with sv_fua_corpseslide on, hosted with a player and an observer: exit 0 when no corpse on the server rests above the floor under its centre, MBF's torque having slid each off the steps, and every client, a late joiner too, holds them where the server does, on loopback and at 100 ms of ping.
+// [Doruk-Aksoy] features/corpse-slide: monsterstairs.mjs's wide enemies walking up a flight narrower than they are (MAP05), each standing on the highest step under its box, and killed there with sv_fua_corpseslide on, hosted with a player and an observer: exit 0 when no corpse on the server rests above the floor under its centre, MBF's torque having slid each off the steps, and every client, a late joiner too, holds them where the server does, on loopback and at 100 ms of ping.
 //
 // usage:  node scenarios/corpseslide.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
@@ -8,7 +8,7 @@ import * as cap from "../src/capture.mjs";
 import { buildMonsterStairsPk3, MAPS as STAIR_MAPS, WAVE_SCRIPT, floorUnder } from "./monsterstairs.mjs";
 import { RADIUS, WAVE_ON_STEPS, WAVE_WAIT_MS, stairWalkers } from "./netmonsterstairs.mjs";
 
-export const MAPS = ["MAP06"];
+export const MAPS = ["MAP05"];
 
 // [Doruk-Aksoy] How long the corpses get to slide off the steps and settle.
 export const SETTLE_TICS = 35 * 4;
