@@ -21,6 +21,17 @@ int g_sentTic = -1;
 
 } // namespace
 
+void SendLocalSound(AActor *viewed, int channel, const char *sound, float volume, float attenuation)
+{
+	if (viewed == NULL || !zx::net::IsServer())
+		return;
+	for (ULONG ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++)
+	{
+		if (SERVER_IsValidClient(ulIdx) && viewed->CheckLocalView(ulIdx))
+			SERVERCOMMANDS_Sound(channel, sound, volume, attenuation, ulIdx, SVCF_ONLYTHISCLIENT);
+	}
+}
+
 void SendPolyobjSoundStop(int polyNum)
 {
 	if (zx::net::IsServer())

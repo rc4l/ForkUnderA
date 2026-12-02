@@ -45,6 +45,8 @@ Command PrintHUDMessage
 		Short clipRectTop
 		Short clipRectWidth
 		Short clipRectHeight
+		# [Doruk-Aksoy] UZDoom's SetHUDClipRect sixth argument.
+		Bool clipRectHandleAspect
 	EndIf
 
 	# [AK] Wrap width, for ACS only.

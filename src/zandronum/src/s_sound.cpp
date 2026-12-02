@@ -1791,7 +1791,8 @@ void S_StopSound (AActor *actor, int channel)
 	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [rc4l] features/handoff: the channels are game data, a tic's or the handoff's
 	ForActorChannels(actor, [channel](FSoundChan *chan)
 	{
-		if (chan->EntChannel == channel || (i_compatflags & COMPATF_MAGICSILENCE)) S_StopChannel(chan);
+		// [Doruk-Aksoy] A negative channel stops every channel, as UZDoom's.
+		if (chan->EntChannel == channel || channel < 0 || (i_compatflags & COMPATF_MAGICSILENCE)) S_StopChannel(chan);
 		return false;
 	});
 }
@@ -2054,7 +2055,7 @@ bool S_ChangeSoundVolume(AActor *actor, int channel, float volume)
 		// [Doruk-Aksoy] uzdoom@e82565373f: every sound on the channel, as overlapping ones share it.
 		if (chan->SourceType == SOURCE_Actor &&
 			chan->Actor == actor &&
-			(chan->EntChannel == channel || (i_compatflags & COMPATF_MAGICSILENCE)))
+			(chan->EntChannel == channel || channel == -1 || (i_compatflags & COMPATF_MAGICSILENCE)))
 		{
 			// [Doruk-Aksoy] The backend no longer caps a source at 1, so each sound's own limit applies here.
 			const float chanVolume = ComputeSoundVolume(volume, 1.f, S_sfx[chan->OrgID].bAllowAmplify);

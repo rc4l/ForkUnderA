@@ -125,6 +125,7 @@
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] an actor's handle slot
 #include "version.h"
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
+#include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -1476,35 +1477,13 @@ void AActor::ClearInventory()
 	while (*invp != NULL)
 	{
 		AInventory *inv = *invp;
-		if (!(inv->ItemFlags & IF_UNDROPPABLE))
+		// [Doruk-Aksoy] UZDoom's rules: an undroppable or unclearable item stays whole, any other depletes (ammo, the armours) or goes.
+		if (zx::acsparity::ComputeClearsItem(inv->ItemFlags, IF_UNDROPPABLE | IF_UNCLEARABLE))
 		{
-			// For the sake of undroppable weapons, never remove ammo once
-			// it has been acquired; just set its amount to 0.
-			if (inv->IsKindOf(RUNTIME_CLASS(AAmmo)))
-			{
-				AAmmo *ammo = static_cast<AAmmo*>(inv);
-				ammo->Amount = 0;
+			inv->DepleteOrDestroy ();
+			// [Doruk-Aksoy] A destroyed item left the chain, so invp already names the next one.
+			if (*invp == inv)
 				invp = &inv->Inventory;
-			}
-			// [BB] Don't delete BasicArmor, just clear it. Probably ZDoom should do it like this
-			// as well, but to be on the safe side only do this on the client for now.
-			else if ( NETWORK_InClientMode() && ( inv->GetClass() == RUNTIME_CLASS(ABasicArmor) ) )
-			{
-				ABasicArmor *barmor = static_cast<ABasicArmor *> (inv);
-				barmor->SavePercent = 0;
-				barmor->Amount = 0;
-				invp = &inv->Inventory;
-			}
-			else
-			{
-				inv->Destroy ();
-			}
-		}
-		else if (inv->GetClass() == RUNTIME_CLASS(AHexenArmor))
-		{
-			AHexenArmor *harmor = static_cast<AHexenArmor *> (inv);
-			harmor->Slots[3] = harmor->Slots[2] = harmor->Slots[1] = harmor->Slots[0] = 0;
-			invp = &inv->Inventory;
 		}
 		else
 		{
@@ -7448,7 +7427,19 @@ int P_GetThingFloorType (AActor *thing)
 	// [Doruk-Aksoy] A floor picked from a 3D floor keeps the base sector, so only a floor showing that sector's own flat takes its terrain.
 	const sector_t *sec = thing->floorsector;
 	const bool sectorFloor = sec != NULL && thing->floorpic == sec->GetTexture(sector_t::floor);
-	return zx::acsparity::ComputeThingFloorTerrain(sectorFloor, sectorFloor ? sec->GetTerrain(sector_t::floor) : -1, TerrainTypes[thing->floorpic]);
+	// [Doruk-Aksoy] UZDoom's floorterrain: the 3D floor stood on gives its model sector's terrain for that plane.
+	int modelTerrain = -1;
+	if (!sectorFloor && thing->Sector != NULL && thing->Sector->e != NULL)
+	{
+		const TArray<F3DFloor *> &ffloors = thing->Sector->e->XFloor.ffloors;
+		for (unsigned i = 0; i < ffloors.Size() && modelTerrain < 0; i++)
+		{
+			const F3DFloor *rover = ffloors[i];
+			if ((rover->flags & FF_EXISTS) && *rover->top.texture == thing->floorpic && rover->top.plane->ZatPoint(thing->x, thing->y) == thing->floorz)
+				modelTerrain = rover->model->GetTerrain(rover->top.isceiling);
+		}
+	}
+	return zx::acsparity::ComputeThingFloorTerrain(sectorFloor, sectorFloor ? sec->GetTerrain(sector_t::floor) : -1, modelTerrain, TerrainTypes[thing->floorpic]);
 }
 
 //---------------------------------------------------------------------------

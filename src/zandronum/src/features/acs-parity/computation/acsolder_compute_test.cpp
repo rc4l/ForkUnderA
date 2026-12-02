@@ -95,4 +95,99 @@ TEST(AcsOlderCompute, LineRepeatFlags)
 	EXPECT_EQ(0x1u, ComputeLineRepeatFlags(0x1, -1, bit));
 }
 
+TEST(AcsOlderCompute, SpawnRefusesNonActorsAndMonstersWithoutMonsters)
+{
+	EXPECT_TRUE(ComputeAcsSpawnAllowed(true, false, false));
+	EXPECT_TRUE(ComputeAcsSpawnAllowed(true, false, true));
+	EXPECT_TRUE(ComputeAcsSpawnAllowed(true, true, false));
+	EXPECT_FALSE(ComputeAcsSpawnAllowed(true, true, true));
+	EXPECT_FALSE(ComputeAcsSpawnAllowed(false, false, false));
+}
+
+TEST(AcsOlderCompute, ByteAngleWrapsAsDegrees)
+{
+	EXPECT_EQ(0u, ComputeAcsByteAngle(0));
+	EXPECT_EQ(0x40000000u, ComputeAcsByteAngle(64));
+	EXPECT_EQ(0xC0000000u, ComputeAcsByteAngle(-64));
+	EXPECT_EQ(0x2C000000u, ComputeAcsByteAngle(300));
+}
+
+TEST(AcsOlderCompute, ClearsItemWithoutAKeepFlag)
+{
+	const uint32_t undroppable = 1 << 5, unclearable = 1 << 26;
+	EXPECT_TRUE(ComputeClearsItem(0, undroppable | unclearable));
+	EXPECT_TRUE(ComputeClearsItem(1 << 13, undroppable | unclearable));
+	EXPECT_FALSE(ComputeClearsItem(undroppable, undroppable | unclearable));
+	EXPECT_FALSE(ComputeClearsItem(unclearable | 1, undroppable | unclearable));
+}
+
+TEST(AcsOlderCompute, DepletesAsDepleteBy)
+{
+	EXPECT_FALSE(ComputeDepletes(10, 3));
+	EXPECT_TRUE(ComputeDepletes(10, 10));
+	EXPECT_TRUE(ComputeDepletes(10, 11));
+	EXPECT_TRUE(ComputeDepletes(10, 0));
+	EXPECT_TRUE(ComputeDepletes(0, 1));
+	EXPECT_TRUE(ComputeDepletes(-2, 1));
+}
+
+TEST(AcsOlderCompute, HudLogColourTakesEveryTextColour)
+{
+	const int count = 26, untranslated = 11;
+	EXPECT_EQ('A', ComputeHudLogColour(0, count, untranslated));
+	EXPECT_EQ('K', ComputeHudLogColour(10, count, untranslated));
+	EXPECT_EQ('-', ComputeHudLogColour(untranslated, count, untranslated));
+	// [Doruk-Aksoy] Colours past yellow (cream, cyan, teal) logged in the normal colour before.
+	EXPECT_EQ('O', ComputeHudLogColour(14, count, untranslated));
+	EXPECT_EQ('Z', ComputeHudLogColour(25, count, untranslated));
+	EXPECT_EQ('-', ComputeHudLogColour(26, count, untranslated));
+	EXPECT_EQ('-', ComputeHudLogColour(-1, count, untranslated));
+}
+
+TEST(AcsOlderCompute, DecalUnitsWholeOrFixed)
+{
+	EXPECT_EQ(64 * kOne, ComputeDecalUnitsRaw(64, false));
+	EXPECT_EQ(kOne / 2, ComputeDecalUnitsRaw(kOne / 2, true));
+	EXPECT_EQ(-8 * kOne, ComputeDecalUnitsRaw(-8, false));
+	// [Doruk-Aksoy] Whole units past 32767 no longer overflow a 32-bit shift.
+	EXPECT_EQ(static_cast<int64_t>(40000) * kOne, ComputeDecalUnitsRaw(40000, false));
+}
+
+TEST(AcsOlderCompute, LightLayerAboveTheFirstPlaneBelow)
+{
+	// [Doruk-Aksoy] Layer 0 is the sector's own light above everything; planes 1 and 2 sit at 128 and 64.
+	const int64_t planes[] = { 0, 128, 64 };
+	const auto planeZ = [&](unsigned i) { return planes[i]; };
+	EXPECT_EQ(0u, ComputeLightLayer(3, planeZ, 200));
+	EXPECT_EQ(0u, ComputeLightLayer(3, planeZ, 128));
+	EXPECT_EQ(1u, ComputeLightLayer(3, planeZ, 100));
+	EXPECT_EQ(2u, ComputeLightLayer(3, planeZ, 10));
+	EXPECT_EQ(0u, ComputeLightLayer(1, planeZ, 10));
+}
+
+// [Doruk-Aksoy] A solid 3D floor from 64 to 96 over a sector floor at 0 and under a ceiling at 256, and a non-solid one from 160 to 200.
+const FloorSpan kSpans[] = { { false, 200, 160 }, { true, 96, 64 } };
+const auto kSpan = [](unsigned i) { return kSpans[i]; };
+
+TEST(AcsOlderCompute, FloorUnderTakesTheSolidFloorStoodOrSteppedOn)
+{
+	EXPECT_EQ(1, ComputeFloorUnder(2, kSpan, 0, 96, 24));
+	EXPECT_EQ(1, ComputeFloorUnder(2, kSpan, 0, 120, 24));
+	// [Doruk-Aksoy] Feet 20 below its top are within a 24-unit step, which UZDoom counts as standing on it.
+	EXPECT_EQ(1, ComputeFloorUnder(2, kSpan, 0, 76, 24));
+	EXPECT_EQ(-1, ComputeFloorUnder(2, kSpan, 0, 60, 24));
+	// [Doruk-Aksoy] Feet 26 below its top are past the step.
+	EXPECT_EQ(-1, ComputeFloorUnder(2, kSpan, 0, 70, 24));
+	EXPECT_EQ(-1, ComputeFloorUnder(2, kSpan, 100, 120, 24));
+	EXPECT_EQ(-1, ComputeFloorUnder(0, kSpan, 0, 120, 24));
+}
+
+TEST(AcsOlderCompute, CeilingOverTakesTheSolidFloorNearerTheHead)
+{
+	EXPECT_EQ(1, ComputeCeilingOver(2, kSpan, 256, 0, 56));
+	EXPECT_EQ(-1, ComputeCeilingOver(2, kSpan, 256, 96, 152));
+	EXPECT_EQ(-1, ComputeCeilingOver(2, kSpan, 60, 0, 56));
+	EXPECT_EQ(-1, ComputeCeilingOver(0, kSpan, 256, 0, 56));
+}
+
 } // namespace

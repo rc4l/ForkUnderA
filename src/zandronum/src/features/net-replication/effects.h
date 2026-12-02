@@ -6,6 +6,7 @@
 #ifndef ZX_NETREPLICATION_EFFECTS_H
 #define ZX_NETREPLICATION_EFFECTS_H
 
+class AActor;
 namespace zx { namespace acsparity { struct ParticleSpawn; } }
 
 namespace zx { namespace netreplication {
@@ -15,6 +16,9 @@ void SendParticle(const acsparity::ParticleSpawn &particle);
 
 // [Doruk-Aksoy] features/line-specials: Polyobj_StopSound silencing a polyobject, which every client's own sequence follows.
 void SendPolyobjSoundStop(int polyNum);
+
+// [Doruk-Aksoy] features/acs-parity: a local PlaySound, heard unplaced only by whoever views from `viewed`, so it goes to those clients alone.
+void SendLocalSound(AActor *viewed, int channel, const char *sound, float volume, float attenuation);
 
 // [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, one change each client makes to its own mapped lines.
 void SendLineMapped(int line);

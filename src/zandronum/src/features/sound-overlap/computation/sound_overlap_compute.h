@@ -55,8 +55,11 @@ struct ZxLoopingSound
 void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel, int soundId,
 	float volume, float attenuation, bool looping);
 
-// [Doruk-Aksoy] The record after actor's slot is stopped, which stops every sound on it.
+// [Doruk-Aksoy] The record after actor's slot is stopped, which stops every sound on it; a negative slot stops every slot, as UZDoom's StopSound.
 void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *actor, int slot);
+
+// [Doruk-Aksoy] The slot a stop names: a channel's low three bits, or -1 (every slot) for a negative channel.
+int ComputeStopSlot(int channel);
 
 // [Doruk-Aksoy] Whether actor already loops soundId on slot.
 bool ComputeIsLooping(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId);

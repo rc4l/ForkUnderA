@@ -4564,7 +4564,7 @@ void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid
 {
 	// [Doruk-Aksoy] Callers stop a channel with sound 0, and otherwise bRemove marks a one-shot sound rather than a loop.
 	if ( soundid == 0 )
-		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, channel & 7 );
+		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, ComputeStopSlot( channel ));
 	else
 		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false );
 }

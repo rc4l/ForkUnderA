@@ -66,4 +66,34 @@ uint32_t ComputeLineRepeatFlags(uint32_t flags, int repeat, uint32_t repeatBit)
 	return flags;
 }
 
+bool ComputeAcsSpawnAllowed(bool isActor, bool isMonster, bool noMonsters)
+{
+	return isActor && !(isMonster && noMonsters);
+}
+
+uint32_t ComputeAcsByteAngle(int angle)
+{
+	return static_cast<uint32_t>(angle) << 24;
+}
+
+bool ComputeClearsItem(uint32_t itemFlags, uint32_t keepMask)
+{
+	return (itemFlags & keepMask) == 0;
+}
+
+bool ComputeDepletes(int amount, int by)
+{
+	return by < 1 || amount < 1 || by >= amount;
+}
+
+char ComputeHudLogColour(int color, int colorCount, int untranslated)
+{
+	return color >= 0 && color < colorCount && color != untranslated ? static_cast<char>('A' + color) : '-';
+}
+
+int64_t ComputeDecalUnitsRaw(int32_t value, bool isFixed)
+{
+	return isFixed ? value : static_cast<int64_t>(value) * 65536;
+}
+
 }} // namespace zx::acsparity
