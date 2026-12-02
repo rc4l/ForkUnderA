@@ -2,6 +2,7 @@
 #include "features/trnslate/computation/trnslate_compute.h"
 
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -408,6 +409,14 @@ RangeColor ComputeTint(int baseR, int baseG, int baseB, int r, int g, int b, int
 bool ComputePaletteIndexFits(int index)
 {
 	return index >= 0 && index <= 255;
+}
+
+void ComputeIndexRangeSources(int count, int pal1, int pal2, int *out)
+{
+	double palcol = pal1;
+	const double palstep = (pal2 - palcol) / (count - 1);
+	for (int i = 0; i < count; palcol += palstep, ++i)
+		out[i] = int(std::round(palcol));
 }
 
 bool ComputeTranslationRangeFits(const TranslationRange &range)

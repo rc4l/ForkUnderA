@@ -304,6 +304,9 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF8, DONTFOLLOWPLAYERS, AActor, flags8),
 	DEFINE_FLAG(MF8, SEEFRIENDLYMONSTERS, AActor, flags8),
 	DEFINE_FLAG(MF8, ONLYSLAMSOLID, AActor, flags8),
+	// [Doruk-Aksoy] features/thru-bits: a hitscan puff's own THRU flags, and the ThruBits groups.
+	DEFINE_FLAG(MF7, ALLOWTHRUFLAGS, AActor, flags7),
+	DEFINE_FLAG(MF8, ALLOWTHRUBITS, AActor, flags8),
 	DEFINE_FLAG(MF9, NOAUTOOFFSKULLFLY, AActor, flags9),
 
 	// [MGOOOOOO] ZandroX's own fua_flags word. The ripper set -- see features/ripper/README.md.
@@ -453,6 +456,7 @@ static FFlagDef InventoryFlagDefs[] =
 	DEFINE_FLAG(IF, TOSSED, AInventory, ItemFlags),
 	DEFINE_FLAG(IF, ALWAYSRESPAWN, AInventory, ItemFlags),
 	DEFINE_FLAG(IF, TRANSFER, AInventory, ItemFlags),	// [rc4l] uzdoom@de4097cc7
+	DEFINE_FLAG(IF, UNCLEARABLE, AInventory, ItemFlags),	// [Doruk-Aksoy] UZDoom's, for ClearInventory.
 	// [BB] New ST flags.
 	DEFINE_FLAG(IF, FORCERESPAWNINSURVIVAL, AInventory, ItemFlags),
 

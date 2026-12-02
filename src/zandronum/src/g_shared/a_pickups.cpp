@@ -667,6 +667,22 @@ void AInventory::OwnerDied ()
 
 //===========================================================================
 //
+// AInventory :: DepleteOrDestroy
+//
+// [Doruk-Aksoy] UZDoom's: ammo and the internal armours keep depleted, as weapons need ammo's maximum and armour must stay last.
+//
+//===========================================================================
+
+void AInventory::DepleteOrDestroy ()
+{
+	if (ItemFlags & IF_KEEPDEPLETED)
+		Amount = 0;
+	else
+		Destroy ();
+}
+
+//===========================================================================
+//
 // AInventory :: HandlePickup
 //
 // Returns true if the pickup was handled (or should not happen at all),

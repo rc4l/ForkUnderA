@@ -3801,7 +3801,7 @@ f5afa30ee6193c9038722c31e282e2bb6e5adbec	2016-04-27T09:52:52Z	- added GetAngle(b
 934b1923d0b28640138d5aed2eb3132d3ab2a559	2016-04-27T10:37:38Z	- fixed: CheckForPushSpecial did not check blocking 3D midtextures.	pending		/
 ebca8cc5b0613a8a6a002ef12b137b6f3a3b30a4	2016-04-27T11:04:37Z	- added a portable config file option, for now only on Windows: If the engine finds a file named [GAMENAME]_portable.ini, it will use that instead of creating a user specific version, so that portable installs can carry their INI along.	pending		/
 262f3575aed8a101d96490cf350bf3a1b43cb82e	2016-04-27T11:16:35Z	- added a "custom" flag to drawmugshot so that the user-specified image can be forced to be used.	pending		/
-660aff562d2fbcc9c9e2a1ecaaa8f15c42e9cf22	2016-04-27T11:38:27Z	- Added support for THRU flags on bullets and rails. - ALLOWTHRUFLAGS must be used on the puffs, added for the sake of compatibility with older mods. This applies to the following: -- Bullets: THRUACTORS, THRUSPECIES -- Rails: Same as bullets, but includes THRUGHOST.	pending		/
+660aff562d2fbcc9c9e2a1ecaaa8f15c42e9cf22	2016-04-27T11:38:27Z	- Added support for THRU flags on bullets and rails. - ALLOWTHRUFLAGS must be used on the puffs, added for the sake of compatibility with older mods. This applies to the following: -- Bullets: THRUACTORS, THRUSPECIES -- Rails: Same as bullets, but includes THRUGHOST.	adapted	2b0ef65b4: features/thru-bits; puff rules read from the class defaults, not a spawned puff; a rail's MTHRUSPECIES stays Zandronum's, honoured without ALLOWTHRUFLAGS	2b0ef65b4
 c972caa9f3381d175c06af90cd70d00af83f9c46	2016-04-27T11:42:15Z	- Added rollIntensity and rollWave to A_QuakeEx. - Instead of moving the camera around, it rolls the camera. - This only has an effect in GZDoom.	pending		/
 be9b25e76057b092b6f9a633c81793cd612024dc	2016-04-27T11:42:15Z	Use ViewRoll instead of CamRoll, and removed CamRoll entirely. Begin work on interpolation.	pending		/
 762d186657b873a30b82b58200e5d76845b25e25	2016-04-27T11:42:16Z	Finished interpolation.	pending		/
@@ -8964,7 +8964,7 @@ e1dddf8c3eb2120c9fd96da565cb882a5fcb255f	2017-07-30T09:24:04Z	Removed obsolete m
 6a5bad0beb0adcd563f91242093edd999c48219d	2017-07-30T09:26:18Z	Added developer message about unknown GAMEINFO entry	pending		/
 d5733f515c52119e37e67d36e1d165f98263a38d	2017-07-30T11:59:25Z	- Support binding textures for custom PP shaders	adapted	no-file-overlap: ours lives in features/postprocess and the Diligent backend; Texture lines, uploaded once from the engine material pixels	9e9cf06a
 c07a4461a0afa0bc3c74b7aa34356a1e76d138de	2017-07-30T14:45:05Z	- fixed: GetCaps() did not account for r_drawvoxels cvar	pending		/
-49b77f3a170af58bf84703f70895f43674708ed9	2017-07-30T20:50:27Z	- added per-level exit texts independent of the current cluster.	pending		/
+49b77f3a170af58bf84703f70895f43674708ed9	2017-07-30T20:50:27Z	- added per-level exit texts independent of the current cluster.	ported	FExitText keyed by normal, secret or the next map; G_WorldDone picks by the exit taken	57a06aa9b
 233fce7ef6d92fd67b6eab57824a9e874d333070	2017-07-31T15:05:28Z	Initial attempt to make timidity work on Linux again	pending		/
 18e76c978c7058656b7cf873389466580a324ae1	2017-07-31T15:05:28Z	Fix code style, and make some minor changes	pending		/
 ff35620a09e7f5b4b1cea4e861a1aa2fea95fe55	2017-07-31T15:05:28Z	Fix freeze when timidity_exe is not set to timidity's absolute path	pending		/
@@ -9285,7 +9285,7 @@ f1405f68a7156cf81614d14b05249b7b4f184f12	2017-11-18T19:08:33Z	Merge remote-track
 de19efa79d64cf2a9f3cd06b829cce276e5b59e2	2017-11-19T09:48:30Z	- trying again: fix shader targets being case sensitive	pending		/
 f0dc619b5b3e45739858e83592a85dc0f0022160	2017-11-19T14:30:45Z	- fixed bad use of FScanner::GetNumber and GetFloat in code inherited from ZDoomGL.	pending		/
 cf9a364f719319666f2260ce6f1cc3236c0ad2db	2017-11-19T16:02:14Z	textures for models	ported	09a6f095: LoadSkin looks a name up as a texture when no graphic file has it; no-file-overlap: LoadSkin is features/models/modeldef.cpp here, gl_models.cpp upstream	09a6f095
-6389b6b9148947e9b856238e785c496376f17249	2017-11-19T22:04:15Z	- UMAPINFO parser, including some convenience additions to FScanner.	pending		/
+6389b6b9148947e9b856238e785c496376f17249	2017-11-19T22:04:15Z	- UMAPINFO parser, including some convenience additions to FScanner.	adapted	pure parser in features/umapinfo/computation (FScanner tokens, strbin escapes); no sc_man additions	57a06aa9b
 5532266b147858d2184f42dd42d59722c20f6d3d	2017-11-20T21:43:44Z	- Fix softpoly sprite positioning bug	pending		/
 2bc86b52c8e8cf2005e8ab3d894f7a62625d1caf	2017-11-21T09:06:24Z	- fixed a few of the more obvious logic errors	pending		/
 47e9975e9068e4c2f6020937122c9d2f83601994	2017-11-21T10:20:02Z	- fixed a couple of fixes from the previous commit	pending		/
@@ -9296,7 +9296,7 @@ cf9a364f719319666f2260ce6f1cc3236c0ad2db	2017-11-19T16:02:14Z	textures for model
 f04fca75f710a2e82027911f17f6df22a424d9d8	2017-11-22T17:46:45Z	- Add scaled fuzz to softpoly sse2 drawer	pending		/
 9052ee6bc80c4ab647d5ac8c1e1f2886872f848f	2017-11-22T17:54:49Z	- Added scaled fuzz to softpoly pal drawer	pending		/
 e7e9d1a94206dd8ee0edcebdc6bebffc46e2301f	2017-11-22T18:02:25Z	- Fixed bug introduced by removing a little bit too much from the rect drawers	pending		/
-978fdfb27337d5b4130ebc317f19243648beda15	2017-11-22T20:42:48Z	- tested and fixed UMAPINFO parser.	pending		/
+978fdfb27337d5b4130ebc317f19243648beda15	2017-11-22T20:42:48Z	- tested and fixed UMAPINFO parser.	adapted	features/umapinfo parser fixes folded in	57a06aa9b
 734f5104dd89842c7d23b0ae6de67dd7fe6dc9dc	2017-11-22T20:43:01Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 f1e7df542f7edbd8bb27d98ff62b55fb6a5abc19	2017-11-23T23:38:52Z	- Create model renderer abstraction to share more model drawing between renderers	pending		/
 00d7dd0c64c340e7b03c1908b8ba35bfa80c2e24	2017-11-23T23:39:10Z	- Implement model rendering in softpoly	pending		/
@@ -9441,8 +9441,8 @@ a670e79b8ac989235a77610422c7c65a3c5f8ac7	2017-12-29T09:47:30Z	Applied texture of
 19d25b00a392220a530637775ebf5cba40c7ec6b	2017-12-29T13:01:39Z	Localized 'Press Space...' in player setup menu	pending		/
 a3d1efc8d63988214c8eab19dbaf1af15a0fec67	2017-12-30T10:08:32Z	Better angle selection for rotated automap sprites	pending		/
 8f7ca00d1930bc9c1671fa36fd7f41ebaf3cee89	2017-12-30T10:10:39Z	Added optional angles to player's coordinates display	pending		/
-340f1fce30b633b07bf49e0ec65682c123ab2eef	2017-12-30T21:21:02Z	- load Doom translations when parsing UMAPINFO in order to activate the correct boss specials - one typo (only on a comment) change	pending		/
-a5ded11994210e66fdad5fd28c7002c43f91d9e5	2017-12-30T21:36:29Z	- load translator from gameinfo instead of Doom for UMAPINFO	pending		/
+340f1fce30b633b07bf49e0ec65682c123ab2eef	2017-12-30T21:21:02Z	- load Doom translations when parsing UMAPINFO in order to activate the correct boss specials - one typo (only on a comment) change	skip	superseded by c8cd11422 (specials translated when the boss dies)	/
+a5ded11994210e66fdad5fd28c7002c43f91d9e5	2017-12-30T21:36:29Z	- load translator from gameinfo instead of Doom for UMAPINFO	skip	superseded by c8cd11422 (specials translated when the boss dies)	/
 40fd816d544319d26146e931bf1d9f200a1e1a76	2017-12-31T09:34:12Z	Improved compatibility of blocking lines handling	pending		/
 de4fc97ac665114bdc4ed46e46c528be0b7191e1	2017-12-31T11:30:30Z	Fixed ammo limit for give cheat	pending		/
 294bf6ed53ee8971bd3491e5effb109f2f1be6e1	2017-12-31T13:23:54Z	Simplified base class checks in AActor::GiveInventory()	pending		/
@@ -12087,7 +12087,7 @@ e9954ee01825594bcdb623e5937745e14932771b	2019-01-27T13:08:23Z	Merge branch 'mast
 5aa379e50ef874145a4e7fba627e80f8350b4ab4	2019-01-27T13:53:08Z	- removed all remaining references to level and TThinkerIterator from p_enemy.cpp.	pending		/
 c94f0f47a26fb414777ddd6022282156b11a9419	2019-01-27T14:02:37Z	- removed all remaining references to level and TThinkerIterator from p_floor.cpp, p_lights.cpp, p_pusher.cpp and p_scroll.cpp.	pending		/
 73696e278139b40148179a161ca9d9403c657f4d	2019-01-27T15:08:22Z	- handled most level references in actorinlines.h and p_mobj.cpp.	pending		/
-c8cd11422a3384025fc0c2d23f66366703564e3d	2019-01-27T15:09:05Z	- translate UMAPINFO specials at execution time, not load time.	pending		/
+c8cd11422a3384025fc0c2d23f66366703564e3d	2019-01-27T15:09:05Z	- translate UMAPINFO specials at execution time, not load time.	ported	boss actions keep Doom-format specials, translated by P_TranslateLineDef in A_BossDeath	57a06aa9b
 ae544fa21f7ac21bb854d950b6c594d39a0749da	2019-01-27T15:15:32Z	- removed a few direct uses of TThinkerIterator.	pending		/
 95679c36b219cfca3caedaa2d461fa3dc949d4b7	2019-01-27T15:38:10Z	- added virtual destructor to FDelayedCommand	pending		/
 522cc855ad9d67d54636b4d3916e0cde5e23afbb	2019-01-27T15:59:50Z	- a few more.	pending		/
@@ -13237,11 +13237,11 @@ d5d509ea10026f839fde73fa471c95e27b477a2c	2019-06-16T13:05:36Z	- switched to unco
 459fe74a1f70b732a8bc2743c2aaa0690d29d982	2019-06-17T06:46:57Z	- made console cursor fill whole character box	pending		/
 44f896174a19af7944c396c0c8325236b95349cf	2019-06-17T07:32:13Z	- restored indication of console scrolling	pending		/
 3d603811075a27bf2c1ef0f844d7ece2d7d9ad33	2019-06-18T14:44:11Z	- updated Travis CI configuration	pending		/
-20b6395cf0ebddbe8785cca0889258e43b8626c5	2019-06-18T18:40:41Z	- give UMAPINFO the ability to disable cluster-based exit texts.	pending		/
-1f61b9d24f414c9e72d4517471e926eec8c4afb5	2019-06-19T10:10:47Z	- fixed: all UMAPINFO definitions were applied to default map slot	pending		/
-ceacda60294561be9be7d65c7e5370e5bb360fbc	2019-06-19T11:48:11Z	- fixed missing skill menu for episodes defined by UMAPINFO	pending		/
-ade60584cc3d0825c4ec00adad4b718610c31353	2019-06-19T12:54:24Z	- fixed incomplete parsing of UMAPINFO when map already exists	pending		/
-4722720f4b4dca7f9259773b945063cf67461338	2019-06-19T18:35:41Z	- fixed incorrect implementation of "episode = clear" in UMAPINFO.	pending		/
+20b6395cf0ebddbe8785cca0889258e43b8626c5	2019-06-18T18:40:41Z	- give UMAPINFO the ability to disable cluster-based exit texts.	ported	UMAPINFO's intertext = clear disables the cluster text	57a06aa9b
+1f61b9d24f414c9e72d4517471e926eec8c4afb5	2019-06-19T10:10:47Z	- fixed: all UMAPINFO definitions were applied to default map slot	ported	each block commits to its own map	57a06aa9b
+ceacda60294561be9be7d65c7e5370e5bb360fbc	2019-06-19T11:48:11Z	- fixed missing skill menu for episodes defined by UMAPINFO	ported	UMAPINFO episodes get the skill menu	57a06aa9b
+ade60584cc3d0825c4ec00adad4b718610c31353	2019-06-19T12:54:24Z	- fixed incomplete parsing of UMAPINFO when map already exists	adapted	a map that already exists is merged into, not reparsed	57a06aa9b
+4722720f4b4dca7f9259773b945063cf67461338	2019-06-19T18:35:41Z	- fixed incorrect implementation of "episode = clear" in UMAPINFO.	ported	episode = clear	57a06aa9b
 3d3f364874117a10afa4d737ca5b502a20fbf12a	2019-06-20T09:55:45Z	- consolidated postprocessing code a bit.	pending		/
 3030a6d389296f5a3b8a810c0c9fd907c4762201	2019-06-20T18:25:34Z	- set Visual C++ compiler to use /permissive- mode and fixed the one error this generated.	pending		/
 860edd490a14520b7d9c34f5d1157f44c9aa00fb	2019-06-21T05:52:25Z	- defaulted a few empty constructors.	pending		/
@@ -13324,7 +13324,7 @@ f25e5c738c9c5bc9159b8c37f2feb72011810bce	2019-07-14T19:29:38Z	- fixed compilatio
 9e25880aecc85be3663f7d9489a49dcd6c910410	2019-07-15T19:49:41Z	- Harmony SmallFont.	pending		/
 b935218dc2674189bfde1e74b42dde21cb35518a	2019-07-16T08:37:41Z	- fixed: subtitles background renains visible on new game	pending		/
 454fd288a088f7e26a646f2f4fcc24a0376cd715	2019-07-16T08:47:08Z	Improved Hacx fonts	pending		/
-36ed7e5182625148a4d27b2c5c1696623fd31378	2019-07-16T09:39:36Z	- fixed UMAPINFO episode parsing	pending		/
+36ed7e5182625148a4d27b2c5c1696623fd31378	2019-07-16T09:39:36Z	- fixed UMAPINFO episode parsing	ported	episode parsing	57a06aa9b
 8ea46320ce8d4e625459519766d81cc146d56c91	2019-07-16T09:48:51Z	Fix Hacx Ș and Ț	pending		/
 6290756b1ebd6241ee09d4b674b31c28dc456bbd	2019-07-16T15:32:53Z	- moved a few misplaced characters	pending		/
 982a98e254987a2c332d77b2176107fba04de2c5	2019-07-16T16:43:33Z	- added a few missing ts with diacritics.	pending		/
@@ -14200,7 +14200,7 @@ b2a17dfdc2e2e018d58c0aa27a717c6887c3cd8c	2020-04-02T09:35:51Z	- REQUIEM.WAD fixe
 5490ffcd77bab88c7574d93e4dc0e866c9cc15c2	2020-04-04T10:55:24Z	- removed the obsolete Doomsday 1.8-style texture pack support.	pending		/
 2c1a42ae55d74ce44629a5eb166ecb5e2d9e1c81	2020-04-05T12:22:32Z	remove gl_texture_usehires since it's unused now GLTEXMNU_ENABLEHIRES in language.csv is unused too	pending		/
 0d7eb9da58cbb087518861efc83f66a5a9c6e0b7	2020-04-08T14:21:16Z	Revert "- Fix legacy input state getting out of sync when raw mouse input grabs or releases the events"	pending		/
-52f1c8a0d17bb615fe3aae101fe92ae981cc837b	2020-04-08T16:51:38Z	Added $OPTVAL_MBFSTRICT to menudef.txt, and added corresponding case 7 to the compatmode cvar in d_main.cpp	pending		/
+52f1c8a0d17bb615fe3aae101fe92ae981cc837b	2020-04-08T16:51:38Z	Added $OPTVAL_MBFSTRICT to menudef.txt, and added corresponding case 7 to the compatmode cvar in d_main.cpp	adapted	compatmode 7 (MBF strict) less TRANSFERSECRET and EMULATEMIKOPORTALS, which have no bits here	623f87f20
 30577e8a500ef66cc27e358993b37e04404ff9bd	2020-04-11T12:00:07Z	- Text update.	pending		/
 6bfdf904b9881ba17265ea4d520311a091547e61	2020-04-11T12:00:07Z	- removed use of copystring in Dehacked code and cleaned up the list of includes in cmdlib.cpp	pending		/
 5865c4dcca50bd4182a6a444c7e25f54d4b41dfa	2020-04-11T12:00:07Z	- use FString to manage strings in bot code.	pending		/
@@ -14713,7 +14713,7 @@ a85ee5826e558b2a19965b999dbb788feb6724da	2020-07-24T06:05:44Z	Added $PitchSet <l
 86bac6bfcf38b0150e2d5965f0b59bf82aa1126a	2020-07-25T14:28:08Z	- sv_leveltally has been removed from the config file and is now session-only	pending		/
 7179eaacdaedb5b0f8f1e3116ab8f4d50d58951e	2020-07-28T10:25:35Z	- fixed: the minotaur spawned its floor flames regardless of the setting of compat_minotaur A_MinotaurAtk3 was checking against the CVAR instead of the compatibility flag constant.	pending		/
 bda49d0bf763ae07ef966be7a8b81091b5a9a8be	2020-08-01T10:01:29Z	- demote pwad defcvars error to a warning	pending		/
-5f8b313446ae70e46d684889804fe6fd156711fe	2020-08-03T09:45:20Z	- fixed: UMAPINFO partime was multiplied by ticrate	pending		/
+5f8b313446ae70e46d684889804fe6fd156711fe	2020-08-03T09:45:20Z	- fixed: UMAPINFO partime was multiplied by ticrate	ported	partime in seconds	57a06aa9b
 b6f0c4071dc3cde6b0dca86a26ce9093da133385	2020-08-08T05:26:59Z	Fix the health bar on Strife status bar (#1080)	pending		/
 86cf5c9e532a7415ac452d6aa7b8953527b51d24	2020-08-09T11:41:29Z	- added native fullscreen mode option to Cocoa backend (#1154)	pending		/
 b0e2c993f734719b2638013715b9c79447fdacc5	2020-08-09T12:06:11Z	- added macOS Big Sur and ARM64 detection (#1151)	pending		/
@@ -14920,8 +14920,8 @@ e636c8044d1adc71c096fd093e0af431e384e458	2020-10-16T21:25:28Z	- fixed menu sound
 19444194a5f41c8f950a74e7f7f76624cf36b042	2020-10-17T07:14:58Z	- added missing decal assignments to the medium macs spheres for Heretic.	pending		/
 adf306d5b2f1557e5bfa8083199d31c67413361c	2020-10-17T07:22:27Z	- added a new 'Translate' struct which wraps the native methods of 'Translation'.	pending		/
 69da5c23a328f3a605eb6a3a2f0f4e09078eeb2e	2020-10-17T07:23:39Z	- Fixed: Server CVars did not immediately revert to their saved values upon loading a save file.	pending		/
-60f0d354779c260ac09f6c9150884d7b6cfc44e3	2020-10-17T07:51:24Z	Added ThruBits.	pending		/
-4ac75884880412a166af955b49c3a55c04ae60ab	2020-10-17T07:54:31Z	- did a bit of AActor reshuffling so that the new thruBits can be placed into a previously existing alignment gap.	pending		/
+60f0d354779c260ac09f6c9150884d7b6cfc44e3	2020-10-17T07:51:24Z	Added ThruBits.	adapted	2b0ef65b4: features/thru-bits; plus APROP_FUA_ThruBits for ACS, sent to clients	2b0ef65b4
+4ac75884880412a166af955b49c3a55c04ae60ab	2020-10-17T07:54:31Z	- did a bit of AActor reshuffling so that the new thruBits can be placed into a previously existing alignment gap.	skip	AActor reshuffle for UZDoom's own layout; ours sits in the cold fields (features/actor-layout)	/
 a89afe61f24dedf364b5146d9f404a45826c339a	2020-10-17T08:18:37Z	- use a few static asserts instead of runtime asserts in the VM's type code.	pending		/
 d6e962c91e0ad95b94f9f427dfd1ca1860633a99	2020-10-17T09:39:59Z	- upgraded code base to C++17.	pending		/
 0526e0e04e26331840123b4c3f650b3e77cd7009	2020-10-17T09:40:51Z	- fixed: Array.Insert must zero all elements before the new one if something gets inserted outside the existing range.	pending		/
@@ -14964,8 +14964,8 @@ f912712f9d71d4b63b94cc22edc08e445b8b6bfb	2020-10-25T12:14:19Z	- cleaned up c_con
 964417947fb78ad8d08873369c5315b995a3d634	2020-10-25T13:37:29Z	- use the border flat as console fallback instead of the title pic.	pending		/
 25485e05bcf18e6a2a98f8e26eab1b456301fa6a	2020-10-25T13:44:14Z	- changed border flat for Chex Quest, because at least CQ3 does not have FLOOR7_1.	pending		/
 66abbf647c997d455b0b5790477c6f3598f0270b	2020-10-25T13:50:45Z	- this was in the wrong branch	pending		/
-85a121ad282225254987b67233d340a460c9aee3	2020-10-25T14:37:15Z	ThruBits is now opt-in for convenience with the +THRUBITS flag.	pending		/
-e3d21d09c9ac32320dd0dc1e21c95d11ba22f56e	2020-10-25T14:37:15Z	Renamed flag to ALLOWTHRUBITS and rearranged the checks so the flag comes after.	pending		/
+85a121ad282225254987b67233d340a460c9aee3	2020-10-25T14:37:15Z	ThruBits is now opt-in for convenience with the +THRUBITS flag.	ported	2b0ef65b4: features/thru-bits	2b0ef65b4
+e3d21d09c9ac32320dd0dc1e21c95d11ba22f56e	2020-10-25T14:37:15Z	Renamed flag to ALLOWTHRUBITS and rearranged the checks so the flag comes after.	ported	2b0ef65b4: features/thru-bits	2b0ef65b4
 14776aebb6f5ea345f93198eac795f7afc24f88c	2020-10-25T14:41:30Z	- some minor adjustments to the console init interface.	pending		/
 e5ca3caa6cc816b6e840dc57dbd459cf89ad02e1	2020-10-25T14:42:08Z	Setting everything up.	pending		/
 8f74cebd4481b9eddc32878a5ccbb71f2cdcd6e4	2020-10-25T14:42:09Z	Added code for rotating the PSprite, courtesy of IvanDobrovski.	pending		/
@@ -16707,7 +16707,7 @@ c6978c23ab70ed8b464f26f6dda5aab102aeb063	2023-06-26T04:36:36Z	Disable FName as a
 abcc0421e4b31f5ed81da0d6260a3534b537cc88	2023-06-26T21:28:26Z	Fix size miscalculation for surfaceSkinIDs	pending		/
 a8b8de94d60346d0c89f63758d9138c9d5b786d5	2023-06-26T21:28:26Z	misc cleanup/fixes	pending		/
 71d4eb66f2c16fb068eaabb1717544e8ad53c17a	2023-06-28T18:19:43Z	Clear Services Map during VM Shutdown	pending		/
-602c7c4e249b7d903b3becce919d48c8450941a4	2023-07-05T13:17:37Z	fix UMAPINFO boss action clearing.	pending		/
+602c7c4e249b7d903b3becce919d48c8450941a4	2023-07-05T13:17:37Z	fix UMAPINFO boss action clearing.	ported	bossaction = clear	57a06aa9b
 e23bb092b4d1b0b6ed4c5466d4dd14db5d2eac29	2023-07-05T13:20:16Z	Update README.md	pending		/
 7e8bb6ea30f90f6434a5e69bf0238cd88361c619	2023-07-06T01:28:42Z	fix steamapps folder case	pending		/
 7235058f0990540562551036160589736224a892	2023-07-06T01:28:42Z	scan secondary library folders on windows	pending		/
@@ -17008,7 +17008,7 @@ b48caddb96a9fbcde581d4ba31417afe001976bd	2023-10-20T16:14:20Z	reworked the skewi
 f3d44f8131c46bc0ec525f6736f2440799808ec7	2023-10-25T14:23:29Z	Exposed P_GetMidTexturePosition() to ZScript.	pending		/
 731cad7553d1116d991a69f69bdbd416ec249983	2023-10-25T14:23:44Z	do not print all GL extensions to the log for the GLES renderer.	pending		/
 82c492f3d7cdc028562d8df5776e264e85f7bb34	2023-10-25T14:24:21Z	widen the special field in FBoomArgs.	pending		/
-70e4dd17b7dcddba2235f51b1df96c3dc3674dd0	2023-10-25T14:25:24Z	fix UMAPINFO's intermusic being used at the summary screen.	pending		/
+70e4dd17b7dcddba2235f51b1df96c3dc3674dd0	2023-10-25T14:25:24Z	fix UMAPINFO's intermusic being used at the summary screen.	ported	intermusic only on the text screen	57a06aa9b
 6d1ebf5f2736cca2722aa09246f858b0acf5da3c	2023-10-25T14:57:48Z	- allow FORCEBACKCULLFACES to work with hud models	ported	FORCECULLBACKFACES on HUD models too, in gl_RenderHUDModel and the backend weapon alike; no-file-overlap: upstream culls HUD models in its FModelRenderer (hw_models.cpp, modelrenderer.h, models.cpp), which we do not have; ours is gl_RenderHUDModel in gl_models.cpp and ActorModelCull for the backend weapon (pspritebuild.cpp)	38457028
 28400a12f16d51558f89dcbbb273bccf1e40c836	2023-10-25T15:27:41Z	fixed savegame file name check.	pending		/
 1f5df23818314b21096909f2ccfa159e6da156f5	2023-10-25T19:19:58Z	took several functions out of HWDrawInfo.	pending		/
@@ -17034,7 +17034,7 @@ e26f9fb13df62b4232e063ee382b06bc6f8c2d26	2023-11-01T15:51:26Z	fix int assign opt
 299728d3d913a2c83e38cf4777aa020f33aae021	2023-11-02T20:40:08Z	fix copy/paste error in HWWallDispatcher	pending		/
 a11346cf660b9c5d568652dd2b0bafd387585868	2023-11-02T20:41:58Z	change which config to look for library folders in	pending		/
 06af5f2164d0fe3c09524cc58515cc46f12dacca	2023-11-02T20:41:58Z	add master levels to game list for steam	pending		/
-fb6e4becaadea0a6d64d711c6757e471ad22d62c	2023-11-04T11:36:26Z	added rudimentary support for DSDA's COMPLVL lumo.	pending		/
+fb6e4becaadea0a6d64d711c6757e471ad22d62c	2023-11-04T11:36:26Z	added rudimentary support for DSDA's COMPLVL lumo.	adapted	features/mbf21 ComputeComplevel; Doom games only, exact lump text; flags join gamedefaults after the base MAPINFO	623f87f20
 d5e9783324936b50eb4b7b8ed646894a30e226b2	2023-11-07T17:06:50Z	fixed bad parameter types in direct native functions.	pending		/
 3781c43aecbf17c0aa0513da5e6ef175789ece57	2023-11-09T12:17:16Z	allow defining zero gravity through MAPINFO	pending		/
 f0c9b1765e8473b801f3fd8605aa3068a5c39a9c	2023-11-09T22:04:10Z	gave translations a dedicated scripted type.	pending		/
@@ -17510,7 +17510,7 @@ f2d582f680b72eb50480e7c704f90b9bd38c7529	2024-05-01T07:50:19Z	fixed: The savegam
 6f2bc8379adbde57fbe38778e10e8c5ab4f97536	2024-05-01T09:58:30Z	strip spaces from language labels.	adapted	CSV labels trimmed	d3666c15
 3a5838c8f5a24bbe198faa41574736694848992e	2024-05-01T10:20:06Z	don't abort when parsing the Steam config fails.	pending		/
 370bec6c559ec3b3be2552ae4cf829750599f915	2024-05-01T15:57:11Z	fixed GL nodes loader for maps loaded from mounted folders.	pending		/
-a6e1114d3cea82cf9aeaa74f36eea7f94a544e67	2024-05-02T05:46:34Z	add mbf21 and mbf21 (strict) compatibility presets	pending		/
+a6e1114d3cea82cf9aeaa74f36eea7f94a544e67	2024-05-02T05:46:34Z	add mbf21 and mbf21 (strict) compatibility presets	adapted	compatmode 8 and 9 (MBF21, MBF21 strict) less the same two bits	623f87f20
 4bf2fb0ef89582f54d87613253b48440b7e86b37	2024-05-03T06:04:29Z	- make particles square	pending	waits for a particle pass: our particles keep Zandronum's size/4, and UZDoom's squaring stretches map y only, so a particle's width turns with the view	/
 bcad040fd341e78f1f32c83d0ad8b0143dd4aa51	2024-05-03T14:14:29Z	- always show iwad picker, offer option for forks to hide picker by default. this commit was intentionally done in a way to cause merge conflicts so as to force fork maintainers to pay attention to the new option in version.h	pending		/
 7ef6fa97a776c0285334cd16daa9186524a92cb0	2024-05-03T18:32:53Z	- make roll and flat sprites square	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; roll sprites squared; flat sprites are not drawn here and VisualThinkers do not exist	a3220a237
@@ -17638,7 +17638,7 @@ f8b68a692768a3eb91b9a4c49fef473aa6255d0f	2024-10-01T14:53:11Z	Serialize damageso
 9f7a8188c573ae415c017db9b564c152fa6442e7	2024-10-01T14:59:05Z	Fix broken if statement in ParseFireTexture	pending		/
 896c73b1e5aa968e679ba102a4b40b1abcbef7e3	2024-10-01T15:05:49Z	Fix compilation	pending		/
 d455f57346a681938ce59240eb3fc2f38c57118e	2024-10-01T15:28:42Z	remove test code.	pending		/
-2decf10863d6a44b69b747a431babb20885df0c1	2024-10-01T16:23:27Z	add missing 'author' and 'label' UMAPINFO fields.	pending		/
+2decf10863d6a44b69b747a431babb20885df0c1	2024-10-01T16:23:27Z	add missing 'author' and 'label' UMAPINFO fields.	ported	author and label read; label drawn before the level name (no ZScript side)	57a06aa9b
 ad4eef3b6c7806680032b95d95f199b5febb7e64	2024-10-01T21:38:58Z	- SPAC_Walking should check for SPAC_MCross not SPAC_PCross	pending		/
 8354c4a5c360460cbcc53e141da32ec2684601e4	2024-10-03T10:24:16Z	Replaced MISSILE(EVEN)MORE with a real property and added related Dehacked options from Crispy Doom.	adapted		caaf9c85b
 3798fd815f7f1c227ec6b9ca522e08fe4f4d0b32	2024-10-03T10:32:09Z	the MISSILE(EVEN)MORE flags still need to be accessible by ZScript for backwards compatibility.	pending		/
@@ -17694,7 +17694,7 @@ dd740b59e0d6af236ab087d507c8750ac5a95cb9	2024-10-19T14:17:22Z	Revert "- simplify
 c5da81763d41222dc91ea561f58b5a33851748bf	2024-10-19T14:31:50Z	Fully revert #2479	pending		/
 12c6d1361adc6594f356ee5c99e0502574302240	2024-10-19T22:35:54Z	Move no-mipmapping from actor renderflag/particle flag, to a material property in GLDEFS, where it makes more sense. The feature was introduced in the short-lived engine version of 4.13 which was deemed too broken and needed to be replaced with a newer version anyway, so might as well perform an API-breaking change at this point in time. Note that this currently only works for sprites (its primary targeted use case) -- walls, flats and models can be patched in later.	pending		/
 34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	pending	P_IsUnderDamage hunk taken in 06f54c86b (features/mbf21); monster sector damage partly in features/sector-damage	/
-40546420b0d93f2e4c72c59d4efd865d7ecc0838	2024-10-21T15:22:20Z	fixed UMAPINFO's label field to allow 'clear' as argument.	pending		/
+40546420b0d93f2e4c72c59d4efd865d7ecc0838	2024-10-21T15:22:20Z	fixed UMAPINFO's label field to allow 'clear' as argument.	ported	label = clear	57a06aa9b
 3a88281c10e9f81b70c33e704a4689d021643b6b	2024-10-21T17:53:53Z	time footsteps with duration of movement, not with actor age	pending		/
 7b59642844080da8eb3a77ab63b16e5fa69b3644	2024-10-21T17:53:53Z	make sure WalkStepTics and RunStepTics read ints, not floats	pending		/
 d07d08ce9f280954880cce0610a9728370931847	2024-10-21T17:53:53Z	Add velocity/distance based footsteps	pending		/
@@ -18465,7 +18465,7 @@ d44d6db73ff2a013d119676ca4724b214c1d95ab	2025-10-19T20:35:07Z	Added nailrange pa
 c0f2b35ee626f52274d07c4c0d20568914bfac70	2025-10-19T21:51:13Z	Added two OPN2-LLE emulators into list for libOPNMIDI	pending		/
 24c0029af0b9e9e2dff40f6c9a57b0f52b0dc1c4	2025-10-19T21:51:13Z	Fix drawing wide char for TXT_QUITENDOOM	pending		/
 6f136f50e8c1386b08886324b58a60ed33fd06f1	2025-10-19T21:51:13Z	Fix wide char input. KeyChar should be unsigned for full 16-bit unicode	pending		/
-8f8acb56bd2a2bc2aa807bab23692c9554e17b1d	2025-10-19T21:51:13Z	Added support for massacre special 515 used by Heretic+Hexen's UMAPINFO definitions.	pending		/
+8f8acb56bd2a2bc2aa807bab23692c9554e17b1d	2025-10-19T21:51:13Z	Added support for massacre special 515 used by Heretic+Hexen's UMAPINFO definitions.	ported	xlat/heretic.txt 515 = Thing_Destroy	57a06aa9b
 3ca5a550fa380e463907c067607c37ab0f337d90	2025-10-19T23:19:44Z	Add support for the "BUSY" script flag. This flag allows the script to skip the runaway limit.	ported	twin zandronum@b8fe8ef13: scenario acsbusy: a BUSY script runs 2.5 times the limit to its end, an unflagged one is still terminated	d38193a7
 d26d39ba729220f64d93a71790f2ccc8ec54e56c	2025-10-19T23:19:44Z	Fixed unnecessary runaway counter increase and uninitialized value.	adapted	twin zandronum@c34601595: ours-wins: ptr starts null as theirs, but every p-code still counts, so acsprofile lists BUSY scripts and a script not found stays held to the limit; acsbusy's profile check fails on theirs	40f561ee
 dd3fe06d3714ec3182dff599d8e7489fcddd7686	2025-10-20T05:47:23Z	Updated tooltip rendering	pending		/
@@ -18787,7 +18787,7 @@ c34025d88b8cfa19c6140a00cd0c8919ce7cd4d7	2026-01-29T14:10:56Z	- clean up vid_fsd
 f74f7990dda27ee5aeb47a053f23a1445661d5ba	2026-02-03T05:07:24Z	Squashed 'libraries/Translation/' changes from 9646a23e03..0afe1355d2 (#969)	pending		/
 31029eabc2b7d6edb23b4f7da2d805fbed30c115	2026-02-03T15:44:56Z	Decoupled fullbright mode from powerups	pending		/
 fb2a74cdc685c27ddaedec8d5fec16cf2c49f293	2026-02-03T15:44:56Z	Added option to force fullbright	pending		/
-83789d1cf3d7ef456606bda63948831f8b9c05ea	2026-02-03T16:08:28Z	Added auto compatibility option	pending		/
+83789d1cf3d7ef456606bda63948831f8b9c05ea	2026-02-03T16:08:28Z	Added auto compatibility option	adapted	features/autocompat sv_autocompat, off by default here (UZDoom's is on); synced to clients; the P_TestMobjZ site waits on 878c5f0857	76c8ce0eb
 526c84cb81c71c8613b875887db4adebf3a22b04	2026-02-03T20:58:36Z	Move theme colors to their own class	pending		/
 35cd412b69da9beddef902b5a366fffe37f2dda4	2026-02-03T20:58:36Z	Update banner	pending		/
 4dc2ce996b60ff4ba7b08996ff100829882734b7	2026-02-03T20:58:36Z	Update theme	pending		/
@@ -19040,7 +19040,7 @@ f17665dbce9b14dea7c485b44339d5b0c446b294	2026-04-06T02:24:40Z	patch old savegame
 b84eca29b1fa81004eef182151f47cca2bb3edee	2026-04-06T02:24:40Z	revert changes to auto-apply WALLF_BLOCKRENDERING to 1-sided lines; just do two checks instead	pending		/
 61b7e911409dd18642332c0ecf316a9eaae55f0a	2026-04-07T10:54:40Z	SetMaxDisplayItems from 2 to 4 for LoadList in Launcher	pending		/
 6b7625d3ccb5305fc27916a30d99b13bd834d1a3	2026-04-07T12:33:06Z	Fix missing geometry update of LauncherWindow when language changed	pending		/
-70ec7b64a223e66d4412fce61516b35586ef667e	2026-04-08T00:51:37Z	Emulate Mikoportals Compatibility flag	pending		/
+70ec7b64a223e66d4412fce61516b35586ef667e	2026-04-08T00:51:37Z	Emulate Mikoportals Compatibility flag	ported	COMPATF2_EMULATEMIKOPORTALS (1 << 19) in P_ZMovement via ComputeMikoportalWraps; cvar, MAPINFO key, compatibility table, menu	76c8ce0eb
 0dd21ea9cb94a7404ce58379bf12399a79c9b97c	2026-04-08T00:51:37Z	Add Compat Flag to Doom (Strict), Boom (Strict), MBF21 (Strict) compatmodes	pending		/
 8e93072421cfe2ccc0e56171c71e80b89bfa6d34	2026-04-08T01:24:13Z	Fix oversights in stringtable refactor	pending		/
 c81ce1187e0d7ff91fd19c4c8e56888b4da727ed	2026-04-08T01:24:13Z	Use FName directly, instead of storing pointers	pending		/
@@ -19256,7 +19256,7 @@ ad929e5c6b9f484cee34edd98e34a65525a67e94	2026-06-20T21:00:56Z	Map checksum now p
 c6e30ecc4a9fcb137ee3e20fcc5dfa3de81e7f9d	2026-06-20T21:24:34Z	remove unimplemented function (CheckTokenId), add PeekToken	pending		/
 f63ef5ccea056f1fc8a3541d3aaff7dda1dff260	2026-06-20T21:24:34Z	remove unused field from MaterialLayerInfo	pending		/
 fed62bd34745f293f71b85ba0e3070ef71571f71	2026-06-20T21:24:34Z	add better error checking to gldefs materials	pending		/
-e38d46f3d93c44d27c0e25519430b6400be2627c	2026-06-21T04:28:34Z	Fix "NoMBF21" behavior	pending		/
+e38d46f3d93c44d27c0e25519430b6400be2627c	2026-06-21T04:28:34Z	Fix "NoMBF21" behavior	adapted	Doom-format bit 11 becomes internal 0x800 and ComputeReservedLineFlags keeps the vanilla flags under COMPATF2_RESERVEDLINEFLAG	623f87f20
 26ec7d536ffc07c42d307b7f248be12ccbd92dd0	2026-06-22T00:55:49Z	fix missing changes in gldefs	pending		/
 160120bbd34e0b90c51f9fd1e61a9dcd500955d1	2026-06-22T02:22:54Z	Fix runaway counter not being incremented on BUSY scripts. Fixes the acsprofile CCMD not properly reporting the script's stats.	pending		/
 2f956359663438dee85333400bad66f92ef234b5	2026-06-24T00:12:57Z	only show updater settings if the updater is actually functional (due to curl)	pending		/
@@ -19298,12 +19298,12 @@ d4adf6ccbe3f447dbee4f19d8052c049d5fb75c8	2026-07-04T14:33:54Z	fix deprecated fla
 7c38ac243860a5d4e8eacca0df4785657c6f405d	2026-07-04T16:05:50Z	Force fogmode to be radial if lightmode is set to ZDoomSoftware when using orthographic projection.	pending		/
 e8576c3c1d4414daf893e1d145b9fcd4b234a5e2	2026-07-04T18:42:57Z	make sure mDefFileNo persists between field swaps	pending		/
 10d71e34cec5fbdf2781d195e42729b7837b5128	2026-07-05T13:27:24Z	Update i_mouse.cpp	pending		/
-8eb1a393112932d9323043109cda7854522cef3d	2026-07-05T13:39:07Z	Fix incorrect behavior of UMAPINFO's intermusic	pending		/
+8eb1a393112932d9323043109cda7854522cef3d	2026-07-05T13:39:07Z	Fix incorrect behavior of UMAPINFO's intermusic	ported	intermusic	57a06aa9b
 eacac520d1ac334ecee68011fe67ae02f5ae7e3f	2026-07-06T04:04:56Z	clean up TArray/TDeletingArray	pending		/
 ffcf2459dff270a4548edf2e1a1d6ecbaacb47d6	2026-07-06T04:04:56Z	add reverse-delete mode to TDeletingArray, move StaticModules to that instead of manual deleting code	pending		/
-c2200d678bbd8e786fb04ec15f47ffef3b0e62b4	2026-07-06T04:30:52Z	Transfer Secret Compat Flag	pending		/
-cedc14d1dc9b082510908fd0a412c2e3848bab3d	2026-07-06T04:30:52Z	Add Transfer Secrets Compat to CompatModes + Emulate Mikoportals in COMPLVL	pending		/
-f67bc284806659f4b26eed5f442844eb3a9ec256	2026-07-06T04:30:52Z	Change to check only if gametype is Doom	pending		/
+c2200d678bbd8e786fb04ec15f47ffef3b0e62b4	2026-07-06T04:30:52Z	Transfer Secret Compat Flag	ported	COMPATF2_TRANSFERSECRET (1 << 21) via ComputeTransferredSpecial at the three floor-changer transfers	76c8ce0eb
+cedc14d1dc9b082510908fd0a412c2e3848bab3d	2026-07-06T04:30:52Z	Add Transfer Secrets Compat to CompatModes + Emulate Mikoportals in COMPLVL	ported	the two bits in compatmode presets 2-4 and 6-9 and COMPLVL's sets	76c8ce0eb
+f67bc284806659f4b26eed5f442844eb3a9ec256	2026-07-06T04:30:52Z	Change to check only if gametype is Doom	ported	no-file-overlap: secrets transfer in Doom only, in features/autocompat ComputeTransfersSecret (UZDoom checks it in p_sectors.cpp TransferSpecial)	76c8ce0eb
 c4f42498db71e924ce02f5b17041ed0243e680d1	2026-07-06T04:30:52Z	Add compat_transfersecret to menudef	pending		/
 c0b4a5e08bd1b02461d4ac9ab894f098006968ef	2026-07-06T13:44:57Z	fix crash	pending		/
 5a0928a526fc1180c45f96b8c3c9e149f9cd1311	2026-07-06T15:38:59Z	Launcher is resizable again	pending		/

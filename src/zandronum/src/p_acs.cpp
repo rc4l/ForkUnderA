@@ -37,6 +37,7 @@
 
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include <assert.h>
+#include <vector>
 #include "features/handoff/snapshot.h"   // [rc4l] TicScreenWidth, TicScreenHeight
 #include "features/handoff/gamethread.h"   // [rc4l] AskMain
 
@@ -107,6 +108,7 @@
 #include "features/acs-lineattack/computation/lineattack_compute.h"   // [Doruk-Aksoy] LineAttack's shooter
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] CallShaderFunction
 #include "features/acs-argcount/computation/acsargcount_compute.h"   // [Doruk-Aksoy] ComputeShortCall
+#include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] UZDoom's maths for the older functions and p-codes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how often the string pool is collected and what that frees
 #include "features/acs-strings/computation/stringpool_compute.h"   // [Doruk-Aksoy] ComputeStringPoolGrowth
 #include "features/save-settings/computation/cvarsave_compute.h"   // [MobiusU9B] ComputeSendsUserCVarChange
@@ -121,6 +123,8 @@
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ThingCount's mirror pass
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
+#include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendLocalSound
+#include "features/warp/warp.h"   // [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
@@ -245,6 +249,8 @@ FRandom pr_acs ("ACS");
 // SpawnDecal flags
 #define SDF_ABSANGLE		1
 #define SDF_PERMANENT		2
+#define SDF_FIXED_ZOFF		4	// [Doruk-Aksoy] UZDoom's: the z offset is fixed point.
+#define SDF_FIXED_DISTANCE	8	// [Doruk-Aksoy] UZDoom's: the distance is fixed point.
 
 // GetArmorInfo
 enum
@@ -254,6 +260,7 @@ enum
 	ARMORINFO_SAVEPERCENT,
 	ARMORINFO_MAXABSORB,
 	ARMORINFO_MAXFULLABSORB,
+	ARMORINFO_ACTUALSAVEAMOUNT,	// [Doruk-Aksoy] UZDoom's.
 };
 
 // PickActor
@@ -266,27 +273,7 @@ enum
 	PICKAF_RETURNTID = 2,
 };
 
-// [ZK] Warp
-enum
-{
-	WARPF_ABSOLUTEOFFSET = 0x1,
-	WARPF_ABSOLUTEANGLE  = 0x2,
-	WARPF_USECALLERANGLE = 0x4,
-
-	WARPF_NOCHECKPOSITION = 0x8,
-
-	WARPF_INTERPOLATE       = 0x10,
-	WARPF_WARPINTERPOLATION = 0x20,
-	WARPF_COPYINTERPOLATION = 0x40,
-
-	WARPF_STOP             = 0x80,
-	WARPF_TOFLOOR          = 0x100,
-	WARPF_TESTONLY         = 0x200,
-	WARPF_ABSOLUTEPOSITION = 0x400,
-	WARPF_BOB              = 0x800,
-	WARPF_MOVEPTR          = 0x1000,
-	WARPF_USEPTR           = 0x2000,
-};
+// [Doruk-Aksoy] Warp's flags are features/warp's (zx::warp::Flags), UZDoom's numbers.
 
 // [AK] SetPlayerScore and GetPlayerScore
 enum
@@ -1457,29 +1444,16 @@ static void DoTakeInv (AActor *actor, const PClass *info, int amount)
 		// [BB] Save the original amount.
 		const int oldAmount = item->Amount;
 
-		item->Amount -= amount;
+		// [Doruk-Aksoy] UZDoom's DepleteBy: taking all of it (or from an item already out) runs it out, which empties HexenArmor's slots.
+		const bool depletes = zx::acsparity::ComputeDepletes(oldAmount, amount);
+		if (!depletes)
+			item->Amount -= amount;
 		// [BC] If we're the server, tell clients to take the item away.
-		// [BB] We may not pass a negative amount to SERVERCOMMANDS_TakeInventory.
 		// [BB] Also only inform the client if it had actually had something that could be taken.
-		if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( actor->player ) && ( ( oldAmount > 0 ) || ( amount < 0 ) ) )
-			SERVERCOMMANDS_TakeInventory( actor->player - players, item->GetClass(), MAX( 0, item->Amount ) );
-		if (item->Amount <= 0)
-		{
-			// If it's not ammo or an internal armor, destroy it.
-			// Ammo needs to stick around, even when it's zero for the benefit
-			// of the weapons that use it and to maintain the maximum ammo
-			// amounts a backpack might have given.
-			// Armor shouldn't be removed because they only work properly when
-			// they are the last items in the inventory.
-			if (item->ItemFlags & IF_KEEPDEPLETED)
-			{
-				item->Amount = 0;
-			}
-			else
-			{
-				item->Destroy ();
-			}
-		}
+		if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( actor->player ) && ( ( oldAmount > 0 ) || depletes ) )
+			SERVERCOMMANDS_TakeInventory( actor->player - players, item->GetClass(), depletes ? 0 : item->Amount );
+		if (depletes)
+			item->DepleteOrDestroy ();
 	}
 }
 
@@ -1499,7 +1473,8 @@ static void TakeInventory (AActor *activator, const char *type, int amount)
 	{
 		return;
 	}
-	if (strcmp (type, "Armor") == 0)
+	// [Doruk-Aksoy] UZDoom compares names, so any case of "armor" means the basic armour.
+	if (stricmp (type, "Armor") == 0)
 	{
 		type = "BasicArmor";
 	}
@@ -3818,9 +3793,9 @@ static void SetActorTeleFog(AActor *activator, int tid, FString telefogsrc, FStr
 		if (activator != NULL)
 		{
 			if (telefogsrc.IsNotEmpty())
-				activator->TeleFogSourceType = PClass::FindClass(telefogsrc);
+				activator->TeleFogSourceType = PClass::FindActor(telefogsrc);
 			if (telefogdest.IsNotEmpty())
-				activator->TeleFogDestType = PClass::FindClass(telefogdest);
+				activator->TeleFogDestType = PClass::FindActor(telefogdest);
 		}
 	}
 	else
@@ -3828,8 +3803,8 @@ static void SetActorTeleFog(AActor *activator, int tid, FString telefogsrc, FStr
 		FActorIterator iterator(tid);
 		AActor *actor;
 
-		const PClass * const src = telefogsrc.IsNotEmpty() ? PClass::FindClass(telefogsrc) : NULL;
-		const PClass * const dest = telefogdest.IsNotEmpty() ? PClass::FindClass(telefogdest) : NULL;
+		const PClass * const src = telefogsrc.IsNotEmpty() ? PClass::FindActor(telefogsrc) : NULL;
+		const PClass * const dest = telefogdest.IsNotEmpty() ? PClass::FindActor(telefogdest) : NULL;
 		while ((actor = iterator.Next()))
 		{
 			if (telefogsrc.IsNotEmpty())
@@ -3984,6 +3959,10 @@ void DLevelScript::Serialize (FArchive &arc)
 	arc << hudwidth << hudheight;
 	arc << ClipRectLeft << ClipRectTop << ClipRectWidth << ClipRectHeight
 		<< WrapWidth;
+	if (SaveVersion >= 4555)
+		arc << HandleAspect;
+	else if (arc.IsLoading())
+		HandleAspect = true;
 	arc << InModuleScriptNumber;
 	zx::acsqueries::SerializeScript( arc, fua_queries );	// [Doruk-Aksoy] features/acs-queries, from SAVEVER 4540
 	zx::acstraces::SerializeScript( arc, fua_tracers );	// [Doruk-Aksoy] features/acs-traces, from SAVEVER 4541
@@ -4390,11 +4369,30 @@ void DLevelScript::ReplaceTextures (const char *fromname, const char *toname, in
 	}
 }
 
-int DLevelScript::DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, int angle, bool force)
+// [Doruk-Aksoy] Every actor holding tid, gathered before any is changed, since a morph hands the tid to a new actor the hash walk would then meet.
+static std::vector<AActor *> ActorsWithTID (int tid)
+{
+	std::vector<AActor *> found;
+	FActorIterator iterator (tid);
+	while (AActor *actor = iterator.Next ())
+		found.push_back (actor);
+	return found;
+}
+
+int DLevelScript::DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, angle_t angle, bool force)
 {
 	const PClass *info = PClass::FindClass (FBehavior::StaticLookupString (type));
 	AActor *actor = NULL;
 	int spawncount = 0;
+
+	// [Doruk-Aksoy] As UZDoom: a class that is no actor spawns nothing, nor does a monster (after replacement) while the game or level has none.
+	if (info != NULL)
+	{
+		const PClass *replaced = info->ActorInfo != NULL ? info->GetReplacement() : info;
+		const bool monster = replaced->ActorInfo != NULL && (GetDefaultByType(replaced)->flags3 & MF3_ISMONSTER);
+		if (!zx::acsparity::ComputeAcsSpawnAllowed(info->ActorInfo != NULL, monster, (dmflags & DF_NO_MONSTERS) || (level.flags2 & LEVEL2_NOMONSTERS)))
+			info = NULL;
+	}
 
 	if (info != NULL)
 	{
@@ -4410,7 +4408,7 @@ int DLevelScript::DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, i
 			actor->flags2 |= MF2_PASSMOBJ;
 			if (force || P_TestMobjLocation (actor))
 			{
-				actor->angle = angle << 24;
+				actor->angle = angle;
 				actor->tid = tid;
 				actor->AddToHash ();
 				if (actor->flags & MF_SPECIAL)
@@ -4423,8 +4421,8 @@ int DLevelScript::DoSpawn (int type, fixed_t x, fixed_t y, fixed_t z, int tid, i
 				{
 					SERVERCOMMANDS_SpawnThing( actor );
 
-					if ( actor->angle != 0 )
-						SERVERCOMMANDS_SetThingAngle( actor );
+					// [Doruk-Aksoy] A spot's exact facing goes out exactly, a byte angle as before.
+					zx::netreplication::SendThingAngle( actor );
 
 					// [TP] If we're the server, sync the tid to clients (if this actor has one)
 					if ( actor->tid != 0 )
@@ -4468,12 +4466,12 @@ int DLevelScript::DoSpawnSpot (int type, int spot, int tid, int angle, bool forc
 		{
 			// [RK] Don't spawn things that are currently hidden.
 			if(!( aspot->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED ))
-				spawned += DoSpawn (type, aspot->x, aspot->y, aspot->z, tid, angle, force);
+				spawned += DoSpawn (type, aspot->x, aspot->y, aspot->z, tid, zx::acsparity::ComputeAcsByteAngle(angle), force);
 		}
 	}
 	else if (activator != NULL && !( activator->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED )) // [RK] Don't activate at hidden things.
 	{
-			spawned += DoSpawn (type, activator->x, activator->y, activator->z, tid, angle, force);
+			spawned += DoSpawn (type, activator->x, activator->y, activator->z, tid, zx::acsparity::ComputeAcsByteAngle(angle), force);
 	}
 	return spawned;
 }
@@ -4491,12 +4489,12 @@ int DLevelScript::DoSpawnSpotFacing (int type, int spot, int tid, bool force)
 		{
 			// [RK] Don't spawn things that are currently hidden.
 			if (!( aspot->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED ))
-				spawned += DoSpawn (type, aspot->x, aspot->y, aspot->z, tid, aspot->angle >> 24, force);
+				spawned += DoSpawn (type, aspot->x, aspot->y, aspot->z, tid, aspot->angle, force);
 		}
 	}
 	else if (activator != NULL && !(activator->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED )) // [RK] Don't activate at hidden things.
 	{
-			spawned += DoSpawn (type, activator->x, activator->y, activator->z, tid, activator->angle >> 24, force);
+			spawned += DoSpawn (type, activator->x, activator->y, activator->z, tid, activator->angle, force);
 	}
 	return spawned;
 }
@@ -5250,6 +5248,15 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 	}
 
+	// [Doruk-Aksoy] features/thru-bits: sent when it changed, since a client collides its own pawn and missiles too.
+	case APROP_FUA_ThruBits:
+		if ( actor->ThruBits != static_cast<DWORD>( value ))
+		{
+			actor->ThruBits = value;
+			zx::netreplication::SendThingProperty( actor, property );
+		}
+		break;
+
 	// [Doruk-Aksoy] uzdoom@d09ec5a930, kept on the server since only it deals damage.
 	case APROP_DamageType:
 		actor->DamageType = FBehavior::StaticLookupString(value);
@@ -5283,7 +5290,8 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	{
 	case APROP_Health:		return actor->health;
 	case APROP_Speed:		return (int)(actor->Speed);
-	case APROP_Damage:		return actor->Damage;	// Should this call GetMissileDamage() instead?
+	// [Doruk-Aksoy] UZDoom's: the missile damage as dealt, a damage expression evaluated.
+	case APROP_Damage:		return actor->GetMissileDamage(0, 1);
 	case APROP_DamageFactor:return (int)(actor->DamageFactor);
 	case APROP_Alpha:		return (int)(actor->alpha);
 	case APROP_RenderStyle:	for (int style = STYLE_None; style < STYLE_Count; ++style)
@@ -5306,9 +5314,10 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_Notarget:	return !!(actor->flags3 & MF3_NOTARGET);
 	case APROP_Notrigger:	return !!(actor->flags6 & MF6_NOTRIGGER);
 	case APROP_Dormant:		return !!(actor->flags2 & MF2_DORMANT);
+	// [Doruk-Aksoy] UZDoom's GetMaxHealth: a player class without its own maximum has Dehacked's.
 	case APROP_SpawnHealth: if (actor->IsKindOf (RUNTIME_CLASS (APlayerPawn)))
 							{
-								return static_cast<APlayerPawn *>(actor)->MaxHealth;
+								return static_cast<APlayerPawn *>(actor)->GetMaxHealth();
 							}
 							else
 							{
@@ -5355,9 +5364,10 @@ int DLevelScript::GetActorProperty (int tid, int property)
 								: 0;
 	case APROP_ReactionTime:return actor->reactiontime;
 	case APROP_MeleeRange:	return (int)(actor->meleerange);
-	case APROP_ViewHeight:	if (actor->IsKindOf (RUNTIME_CLASS (APlayerPawn)))
+	// [Doruk-Aksoy] UZDoom's: the player's own pawn's, so a voodoo doll answers for its player and a pawn without one answers 0.
+	case APROP_ViewHeight:	if (actor->player != NULL && actor->player->mo != NULL)
 							{
-								return (int)(static_cast<APlayerPawn *>(actor)->ViewHeight);
+								return (int)(actor->player->mo->ViewHeight);
 							}
 							else
 							{
@@ -5389,6 +5399,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_SoundClass:	return GlobalACSStrings.AddString(zx::acsparity::SoundClassOf(actor));
 	case APROP_FriendlySeeBlocks:	return zx::acsparity::FriendlySeeBlocks(actor);
 	case APROP_WaterDepth:	return zx::acsparity::WaterDepth(actor);
+	case APROP_FUA_ThruBits:	return static_cast<int>(actor->ThruBits);
 
 	default:				return 0;
 	}
@@ -5446,6 +5457,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_IsCrouchSliding:
 		case APROP_IsWallClimbing:
 		case APROP_IsAirWallRunning:
+		case APROP_FUA_ThruBits:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 
@@ -5495,49 +5507,27 @@ bool DLevelScript::DoCheckActorTexture(int tid, AActor *activator, int string, b
 	  // they're obviously not the same.
 		return 0;
 	}
-	int i, numff;
-	FTextureID secpic;
+	// [Doruk-Aksoy] UZDoom's NextLowestFloorAt and NextHighestCeilingAt pick the plane: a 3D floor within a step counts as underfoot, a ceiling by which end it is nearer.
 	sector_t *sec = actor->Sector;
-	numff = sec->e->XFloor.ffloors.Size();
-
+	const TArray<F3DFloor *> &ffloors = sec->e->XFloor.ffloors;
+	const auto span = [&](unsigned i)
+	{
+		const F3DFloor *ff = ffloors[i];
+		return zx::acsparity::FloorSpan{ (ff->flags & (FF_EXISTS | FF_SOLID)) == (FF_EXISTS | FF_SOLID),
+			FIXED2DBL(ff->top.plane->ZatPoint(actor->x, actor->y)), FIXED2DBL(ff->bottom.plane->ZatPoint(actor->x, actor->y)) };
+	};
+	FTextureID secpic;
 	if (floor)
 	{
-		// Looking through planes from top to bottom
-		for (i = 0; i < numff; ++i)
-		{
-			F3DFloor *ff = sec->e->XFloor.ffloors[i];
-
-			if ((ff->flags & (FF_EXISTS | FF_SOLID)) == (FF_EXISTS | FF_SOLID) &&
-				actor->z >= ff->top.plane->ZatPoint(actor->x, actor->y))
-			{ // This floor is beneath our feet.
-				secpic = *ff->top.texture;
-				break;
-			}
-		}
-		if (i == numff)
-		{ // Use sector's floor
-			secpic = sec->GetTexture(sector_t::floor);
-		}
+		const int under = zx::acsparity::ComputeFloorUnder(ffloors.Size(), span, FIXED2DBL(sec->floorplane.ZatPoint(actor->x, actor->y)),
+			FIXED2DBL(actor->z), FIXED2DBL(actor->MaxStepHeight));
+		secpic = under >= 0 ? *ffloors[under]->top.texture : sec->GetTexture(sector_t::floor);
 	}
 	else
 	{
-		fixed_t z = actor->z + actor->height;
-		// Looking through planes from bottom to top
-		for (i = numff-1; i >= 0; --i)
-		{
-			F3DFloor *ff = sec->e->XFloor.ffloors[i];
-
-			if ((ff->flags & (FF_EXISTS | FF_SOLID)) == (FF_EXISTS | FF_SOLID) &&
-				z <= ff->bottom.plane->ZatPoint(actor->x, actor->y))
-			{ // This floor is above our eyes.
-				secpic = *ff->bottom.texture;
-				break;
-			}
-		}
-		if (i < 0)
-		{ // Use sector's ceiling
-			secpic = sec->GetTexture(sector_t::ceiling);
-		}
+		const int over = zx::acsparity::ComputeCeilingOver(ffloors.Size(), span, FIXED2DBL(sec->ceilingplane.ZatPoint(actor->x, actor->y)),
+			FIXED2DBL(actor->z), FIXED2DBL(actor->z + actor->height));
+		secpic = over >= 0 ? *ffloors[over]->bottom.texture : sec->GetTexture(sector_t::ceiling);
 	}
 	return tex == TexMan[secpic];
 }
@@ -5748,6 +5738,16 @@ static FSoundID GetActorSound(const AActor *actor, int soundtype)
 	case SOUND_Howl:		return actor->GetClass()->Meta.GetMetaInt(AMETA_HowlSound);
 	default:				return 0;
 	}
+}
+
+// [Doruk-Aksoy] UZDoom's local PlaySound: heard unplaced, at no attenuation, only by whoever views from the actor, so a server sends it to those clients alone.
+static void PlayLocalSound (AActor *spot, int chan, FSoundID sid, float vol, bool looping)
+{
+	const int channel = looping ? (chan | CHAN_LOOP) : chan;
+	if (zx::net::IsServer())
+		zx::netreplication::SendLocalSound(spot, channel, S_sfx[sid].name, vol, ATTN_NONE);
+	else if (spot->CheckLocalView(consoleplayer))
+		S_Sound(channel, sid, vol, ATTN_NONE, false);
 }
 
 // [TDRR] Speeds up lump reading significantly (avoids having to reopen
@@ -6136,8 +6136,9 @@ static void SetUserVariable(AActor *self, FName varname, int index, int value)
 static int GetUserVariable(AActor *self, FName varname, int index)
 {
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname, zx::decorateuzdoom::kUserVarEither, index);
+	// [Doruk-Aksoy] As UZDoom, any field reads by name, a native one through the symbol table features/acs-fields walks.
 	if (slot.miss != zx::decorateuzdoom::kUserVarFound)
-		return 0;
+		return zx::acsfields::GetField(self, varname.GetChars(), index);
 	const double value = zx::decorateuzdoom::LoadUserVar(slot);
 	return slot.isFloat ? zx::decorateuzdoom::ComputeUserVarToAcs(value) : int(value);
 }
@@ -6442,7 +6443,7 @@ static void SetActorPitch(AActor *activator, int tid, int angle, bool interpolat
 int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct ACSLocals *locals)
 {
 	// [Doruk-Aksoy] Ported from uzdoom@258f4b6786d2da1306615582e5fb583d80f82ef3: a function called with fewer arguments than it reads does nothing and returns 0, rather than read the stack past them.
-	if (const zx::acsargcount::FunctionArgs *shortCall = zx::acsargcount::ComputeShortCall(funcIndex, argCount))
+	if (const zx::acsargcount::FunctionArgs *shortCall = zx::acsargcount::ComputeShortCall(funcIndex, argCount, (i_compatflags2 & COMPATF2_NOACSARGCHECK) != 0))
 	{
 		Printf("Called ACS function %s (index %d) with too few args: %d (need %d)\n", shortCall->name, funcIndex, argCount, shortCall->needed);
 		return 0;
@@ -6614,7 +6615,8 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 		{
 			if (activator == NULL || activator->player == NULL) return 0;
 
-			ABasicArmor * equippedarmor = (ABasicArmor *) activator->FindInventory(NAME_BasicArmor);
+			// [Doruk-Aksoy] As UZDoom, a BasicArmor subclass counts.
+			ABasicArmor * equippedarmor = static_cast<ABasicArmor *>(activator->FindInventory(RUNTIME_CLASS(ABasicArmor), true));
 
 			if (equippedarmor && equippedarmor->Amount != 0)
 			{
@@ -6634,6 +6636,9 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 
 					case ARMORINFO_MAXFULLABSORB:
 						return equippedarmor->MaxFullAbsorb;
+
+					case ARMORINFO_ACTUALSAVEAMOUNT:
+						return equippedarmor->ActualSaveAmount;
 
 					default:
 						return 0;
@@ -6826,7 +6831,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					return (int)(poly->StartSpot.x);
 				}
 			}
-			return (int)(FIXED_MAX);
+			return zx::acsparity::kAcsNoPolyobj;
 
 		case ACSF_GetPolyobjY:
 			{
@@ -6836,7 +6841,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					return (int)(poly->StartSpot.y);
 				}
 			}
-			return (int)(FIXED_MAX);
+			return zx::acsparity::kAcsNoPolyobj;
         
         case ACSF_CheckSight:
         {
@@ -6886,7 +6891,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 
 		// [Doruk-Aksoy] Ported from uzdoom@258f4b6786d2da1306615582e5fb583d80f82ef3: a TID and angle the script left out are 0.
 		case ACSF_SpawnForced:
-			return DoSpawn(args[0], args[1], args[2], args[3], argCount > 4 ? args[4] : 0, argCount > 5 ? args[5] : 0, true);
+			return DoSpawn(args[0], args[1], args[2], args[3], argCount > 4 ? args[4] : 0, zx::acsparity::ComputeAcsByteAngle(argCount > 5 ? args[5] : 0), true);
 
 		case ACSF_ACS_NamedExecute:
 		case ACSF_ACS_NamedSuspend:
@@ -6928,6 +6933,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 			ClipRectWidth = argCount > 2 ? args[2] : 0;
 			ClipRectHeight = argCount > 3 ? args[3] : 0;
 			WrapWidth = argCount > 4 ? args[4] : 0;
+			HandleAspect = argCount > 5 ? !!args[5] : true;
 			break;
 
 		case ACSF_SetHUDWrapWidth:
@@ -7009,7 +7015,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 
 		case ACSF_PlaySound:
 		case ACSF_PlayActorSound:
-			// PlaySound(tid, "SoundName", channel, volume, looping, attenuation)
+			// PlaySound(tid, "SoundName", channel, volume, looping, attenuation, local)
 			{
 				FSoundID sid;
 
@@ -7030,6 +7036,7 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 					float vol = argCount > 3 ? FIXED2FLOAT(args[3]) : 1.f;
 					INTBOOL looping = argCount > 4 ? args[4] : false;
 					float atten = argCount > 5 ? FIXED2FLOAT(args[5]) : ATTN_NORM;
+					INTBOOL local = argCount > 6 ? args[6] : false;
 
 					if (args[0] == 0)
 					{
@@ -7042,7 +7049,11 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 						{
 							sid = GetActorSound(spot, args[1]);
 						}
-						if (sid != 0)
+						if (sid != 0 && spot != NULL && local)
+						{
+							PlayLocalSound(spot, chan, sid, vol, !!looping);
+						}
+						else if (sid != 0)
 						{
 							if (!looping)
 							{
@@ -7129,9 +7140,11 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				int chan = args[1];
 				float volume = FIXED2FLOAT(args[2]);
 
+				// [Doruk-Aksoy] Clients play the sounds, so a server sends each actor's change (net-replication), which Zandronum never did.
 				if (args[0] == 0)
 				{
 					S_ChangeSoundVolume(activator, chan, volume);
+					zx::netreplication::SendSoundVolume(activator, chan, volume);
 				}
 				else
 				{
@@ -7141,6 +7154,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 					while ((spot = it.Next()) != NULL)
 					{
 						S_ChangeSoundVolume(spot, chan, volume);
+						zx::netreplication::SendSoundVolume(spot, chan, volume);
 					}
 				}
 			}
@@ -7233,8 +7247,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				{
 					int flags = (argCount > 2) ? args[2] : 0;
 					angle_t angle = (argCount > 3) ? (args[3] << FRACBITS) : 0;
-					fixed_t zoffset = (argCount > 4) ? (args[4] << FRACBITS) : 0;
-					fixed_t distance = (argCount > 5) ? (args[5] << FRACBITS) : 64*FRACUNIT;
+					fixed_t zoffset = fixed_t::FromRaw(zx::acsparity::ComputeDecalUnitsRaw((argCount > 4) ? args[4] : 0, (flags & SDF_FIXED_ZOFF) != 0));
+					fixed_t distance = fixed_t::FromRaw(zx::acsparity::ComputeDecalUnitsRaw((argCount > 5) ? args[5] : 64, argCount > 5 && (flags & SDF_FIXED_DISTANCE)));
 
 					if (args[0] == 0)
 					{
@@ -7267,7 +7281,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			const char *type = FBehavior::StaticLookupString(args[1]);
 			int amount = argCount >= 3? args[2] : -1;
 			int chance = argCount >= 4? args[3] : 256;
-			const PClass *cls = PClass::FindClass(type);
+			// [Doruk-Aksoy] As UZDoom, a class that is no actor drops nothing.
+			const PClass *cls = PClass::FindActor(type);
 			int cnt = 0;
 			if (cls != NULL)
 			{
@@ -7345,9 +7360,12 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			{
 				int line;
 				FLineIdIterator itr(args[0]);
+				// [Doruk-Aksoy] UZDoom's optional third argument turns the line's repeat on (above 0) or off (0).
+				const int repeat = argCount > 2 ? args[2] : -1;
 				while ((line = itr.Next()) >= 0)
 				{
 					lines[line].activation = args[1];
+					lines[line].flags = zx::acsparity::ComputeLineRepeatFlags(lines[line].flags, repeat, ML_REPEAT_SPECIAL);
 				}
 			}
 			break;
@@ -7470,168 +7488,30 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			break;
 		
 		// [ZK] A_Warp in ACS
+		// [Doruk-Aksoy] UZDoom's (features/warp): a missing activator fails first, the angle and pitch are ACS angles, args 8 to 10 the height, radius and pitch offsets, and a state is entered after.
 		case ACSF_Warp:
 		{
-			int tid_dest = args[0];
-			fixed_t xofs = args[1];
-			fixed_t yofs = args[2];
-			fixed_t zofs = args[3];
-			angle_t angle = args[4];
-			int flags = args[5];
-			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : "";
-			bool exact = argCount > 7 ? !!args[7] : false;
-
-			FState *state = argCount > 6 ? activator->GetClass()->ActorInfo->FindStateByString(statename, exact) : 0;
-
-			AActor *reference;
-			if((flags & WARPF_USEPTR) && tid_dest != AAPTR_DEFAULT)
-			{
-				reference = COPY_AAPTR(activator, tid_dest);
-			}
-			else
-			{
-				reference = SingleActorFromTID(tid_dest, activator);
-			}
-
-			// If there is no activator or actor to warp to, fail.
-			if (activator == NULL || !reference)
+			if (activator == NULL)
 				return false;
-
-			AActor *caller = activator;
-
-			if (flags & WARPF_MOVEPTR)
+			const int dest = args[0];
+			const int flags = args[5];
+			AActor *reference = ((flags & zx::warp::kUsePtr) && dest != AAPTR_DEFAULT) ? COPY_AAPTR(activator, dest) : SingleActorFromTID(dest, activator);
+			if (reference == NULL)
+				return false;
+			const fixed_t xofs = args[1], yofs = args[2], zofs = args[3];
+			const angle_t angle = static_cast<angle_t>(args[4]) << 16;
+			const angle_t pitch = argCount > 10 ? static_cast<angle_t>(args[10]) << 16 : 0;
+			if (!zx::warp::ThingWarp(activator, reference, xofs, yofs, zofs, angle, flags,
+				argCount > 8 ? FIXED2DBL(args[8]) : 0.0, argCount > 9 ? FIXED2DBL(args[9]) : 0.0, pitch))
+				return false;
+			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : NULL;
+			if (statename != NULL)
 			{
-				AActor *temp = reference;
-				reference = caller;
-				caller = temp;
-			}
-
-			fixed_t	oldx = caller->x;
-			fixed_t	oldy = caller->y;
-			fixed_t	oldz = caller->z;
-			const MoveThingData oldPositionData(caller); // [TP]
-
-			if (!(flags & WARPF_ABSOLUTEANGLE))
-			{
-				angle += (flags & WARPF_USECALLERANGLE) ? caller->angle : reference->angle;
-			}
-			if (!(flags & WARPF_ABSOLUTEPOSITION))
-			{
-				if (!(flags & WARPF_ABSOLUTEOFFSET))
-				{
-					angle_t fineangle = angle >> ANGLETOFINESHIFT;
-					fixed_t xofs1 = xofs;
-
-					// (borrowed from A_SpawnItemEx, assumed workable)
-					// in relative mode negative y values mean 'left' and positive ones mean 'right'
-					// This is the inverse orientation of the absolute mode!
-
-					xofs = FixedMul(xofs1, finecosine[fineangle]) + FixedMul(yofs, finesine[fineangle]);
-					yofs = FixedMul(xofs1, finesine[fineangle]) - FixedMul(yofs, finecosine[fineangle]);
-				}
-
-				if (flags & WARPF_TOFLOOR)
-				{
-					// set correct xy
-
-					caller->SetOrigin(
-						reference->x + xofs,
-						reference->y + yofs,
-						reference->z);
-
-					// now the caller's floorz should be appropriate for the assigned xy-position
-					// assigning position again with
-
-					if (zofs)
-					{
-						// extra unlink, link and environment calculation
-						caller->SetOrigin(
-							caller->x,
-							caller->y,
-							caller->floorz + zofs);
-					}
-					else
-					{
-						// if there is no offset, there should be no ill effect from moving down to the already defined floor
-
-						// A_Teleport does the same thing anyway
-						caller->z = caller->floorz;
-					}
-				}
-				else
-				{
-					caller->SetOrigin(
-						reference->x + xofs,
-						reference->y + yofs,
-						reference->z + zofs);
-				}
-			}
-			else // [MC] The idea behind "absolute" is meant to be "absolute". Override everything, just like A_SpawnItemEx's.
-			{
-				if (flags & WARPF_TOFLOOR)
-				{
-					caller->SetOrigin(xofs, yofs, caller->floorz + zofs);
-				}
-				else
-				{
-					caller->SetOrigin(xofs, yofs, zofs);
-				}
-			}
-
-			if ((flags & WARPF_NOCHECKPOSITION) || P_TestMobjLocation(caller))
-			{
-				if (flags & WARPF_TESTONLY)
-				{
-					caller->SetOrigin(oldx, oldy, oldz);
-				}
-				else
-				{
-					caller->angle = angle;
-
-					if (flags & WARPF_STOP)
-					{
-						caller->velx = 0;
-						caller->vely = 0;
-						caller->velz = 0;
-					}
-
-					if (flags & WARPF_WARPINTERPOLATION)
-					{
-						caller->PrevX += caller->x - oldx;
-						caller->PrevY += caller->y - oldy;
-						caller->PrevZ += caller->z - oldz;
-					}
-					else if (flags & WARPF_COPYINTERPOLATION)
-					{
-						caller->PrevX = caller->x + reference->PrevX - reference->x;
-						caller->PrevY = caller->y + reference->PrevY - reference->y;
-						caller->PrevZ = caller->z + reference->PrevZ - reference->z;
-					}
-					else if (flags & WARPF_INTERPOLATE)
-					{
-						caller->PrevX = caller->x;
-						caller->PrevY = caller->y;
-						caller->PrevZ = caller->z;
-					}
-				}
-
-				if (state && argCount > 7)
-				{
+				FState *state = activator->GetClass()->ActorInfo->FindStateByString(statename, argCount > 7 && !!args[7]);
+				if (state != NULL)
 					activator->SetState(state);
-				}
-
-				// [BB] Inform the clients.
-				if ( NETWORK_GetState() == NETSTATE_SERVER )
-					SERVERCOMMANDS_MoveThingIfChanged( caller, oldPositionData );
-
-				return true;
 			}
-			else
-			{
-				caller->SetOrigin(oldx, oldy, oldz);
-				return false;
-			}
-			break;
+			return true;
 		}
 
 		// [Doruk-Aksoy] features/acs-shaders: GLDEFS post-process shaders, as UZDoom's ZScript PPShader sets them.
@@ -9586,16 +9466,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			return SwapActorTeleFog(activator, args[0]);
 
 		// [Nash] Actor roll functions. Let's roll!	// [rc4l] uzdoom@2b12db153
+		// [Doruk-Aksoy] Every actor with the tid, as UZDoom, not only the first.
 		case ACSF_SetActorRoll:
-			actor = SingleActorFromTID(args[0], activator);
-			if (actor != NULL)
-			{
-				actor->SetRoll(args[1] << 16, false);
-
-				// [rc4l] Tell the clients about the changed roll.
-				if ( NETWORK_GetState() == NETSTATE_SERVER )
-					SERVERCOMMANDS_SetThingSpriteOrientation( actor, SPRITEORIENT_ROLL );
-			}
+			SetActorRoll(activator, args[0], args[1], false);
 			return 0;
 
 		case ACSF_ChangeActorRoll:
@@ -9794,7 +9667,6 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_Round:
 			return zx::acsparity::ComputeFixedRound(args[0]);
 
-		// [Doruk-Aksoy] features/acs-parity: our sectors damage on a fixed 32-tic beat with leaks set by the amount, so UZDoom's interval and leakiness are left for later.
 		case ACSF_SetSectorDamage:
 			zx::acsparity::SetSectorDamage( args[0], args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL, argCount,
 				argCount > 3 ? args[3] : 0, argCount > 4 ? args[4] : 0 );
@@ -9858,6 +9730,8 @@ enum
 	PRINTNAME_LEVELNAME		= -1,
 	PRINTNAME_LEVEL			= -2,
 	PRINTNAME_SKILL			= -3,
+	PRINTNAME_NEXTLEVEL		= -4,	// [Doruk-Aksoy] UZDoom's.
+	PRINTNAME_NEXTSECRET	= -5,	// [Doruk-Aksoy] UZDoom's.
 };
 
 
@@ -11526,6 +11400,13 @@ scriptwait:
 		case PCD_SCRIPTWAITDIRECT:
 			statedata = uallong(pc[0]);
 			pc++;
+			// [Doruk-Aksoy] UZDoom's compat_scriptwait (Daedalus MAP19) waits on a script that never started instead of waiting for it to start.
+			if (i_compatflags2 & COMPATF2_SCRIPTWAIT)
+			{
+				state = SCRIPT_ScriptWait;
+				PutLast ();
+				break;
+			}
 			goto scriptwait;
 
 		case PCD_SCRIPTWAITNAMED:
@@ -11660,9 +11541,16 @@ scriptwait:
 						work += level.LevelName;
 						break;
 
+					// [Doruk-Aksoy] UZDoom's: map names upper-cased, the next and secret maps among them.
 					case PRINTNAME_LEVEL:
-						work += level.MapName;
+					case PRINTNAME_NEXTLEVEL:
+					case PRINTNAME_NEXTSECRET:
+					{
+						FString uppername = STACK(1) == PRINTNAME_LEVEL ? level.MapName : STACK(1) == PRINTNAME_NEXTLEVEL ? level.NextMap : level.NextSecretMap;
+						uppername.ToUpper();
+						work += uppername;
 						break;
+					}
 
 					case PRINTNAME_SKILL:
 						work += G_SkillName();
@@ -11813,10 +11701,15 @@ scriptwait:
 				{
 					screen = screen->target;
 				}
+				// [Doruk-Aksoy] UZDoom's: PrintBold takes the bold colour with GAMEINFO's correctprintbold or a Hexen-style MAPINFO.
+				const bool bold = pcd == PCD_ENDPRINTBOLD && (gameinfo.correctprintbold || (level.flags2 & LEVEL2_HEXENHACK));
 				if (pcd == PCD_ENDPRINTBOLD || screen == NULL ||
 					screen->CheckLocalView (consoleplayer))
 				{
-					C_MidPrint (activefont, work);
+					if (bold)
+						C_MidPrintBold (activefont, work);
+					else
+						C_MidPrint (activefont, work);
 				}
 
 				// [BC] Potentially tell clients to print this message.
@@ -11824,7 +11717,7 @@ scriptwait:
 				{
 					// Printbold displays to everyone.
 					if (( pcd == PCD_ENDPRINTBOLD ) || ( screen == NULL ))
-						SERVERCOMMANDS_PrintMid( work.GetChars( ), false );
+						SERVERCOMMANDS_PrintMid( work.GetChars( ), bold );
 					// Otherwise, if a player is the activator, send him the message.
 					else if ( screen->player )
 						SERVERCOMMANDS_PrintMid( work.GetChars( ), false, screen->player - players, SVCF_ONLYTHISCLIENT );
@@ -11955,7 +11848,7 @@ scriptwait:
 					// Most of the things below will need extra network handling.
 					if ( NETWORK_GetState( ) != NETSTATE_SERVER )
 					{
-						msg->SetClipRect(ClipRectLeft, ClipRectTop, ClipRectWidth, ClipRectHeight);
+						msg->SetClipRect(ClipRectLeft, ClipRectTop, ClipRectWidth, ClipRectHeight, HandleAspect);
 						if (WrapWidth != 0)
 						{
 							msg->SetWrapWidth(WrapWidth);
@@ -11983,7 +11876,7 @@ scriptwait:
 						char consolecolor[3];
 
 						consolecolor[0] = '\x1c';
-						consolecolor[1] = color >= CR_BRICK && color <= CR_YELLOW ? color + 'A' : '-';
+						consolecolor[1] = zx::acsparity::ComputeHudLogColour(color, NUM_TEXT_COLORS, CR_UNTRANSLATED);
 						consolecolor[2] = '\0';
 						AddToConsole (-1, bar);
 						AddToConsole (-1, consolecolor);
@@ -12075,7 +11968,8 @@ scriptwait:
 		case PCD_PLAYERARMORPOINTS:
 			if (activator)
 			{
-				ABasicArmor *armor = activator->FindInventory<ABasicArmor>();
+				// [Doruk-Aksoy] As UZDoom, a BasicArmor subclass counts.
+				AInventory *armor = activator->FindInventory(RUNTIME_CLASS(ABasicArmor), true);
 				PushToStack (armor ? armor->Amount : 0);
 			}
 			else
@@ -12462,7 +12356,7 @@ scriptwait:
 			break;
 
 		case PCD_FIXEDDIV:
-			STACK(2) = (int)(FixedDiv (STACK(2), STACK(1)));
+			STACK(2) = zx::acsparity::ComputeAcsFixedDiv (STACK(2), STACK(1));
 			sp--;
 			break;
 
@@ -12509,12 +12403,12 @@ scriptwait:
 			break;
 
 		case PCD_SPAWN:
-			STACK(6) = DoSpawn (STACK(6), STACK(5), STACK(4), STACK(3), STACK(2), STACK(1), false);
+			STACK(6) = DoSpawn (STACK(6), STACK(5), STACK(4), STACK(3), STACK(2), zx::acsparity::ComputeAcsByteAngle(STACK(1)), false);
 			sp -= 5;
 			break;
 
 		case PCD_SPAWNDIRECT:
-			PushToStack (DoSpawn (TAGSTR(uallong(pc[0])), uallong(pc[1]), uallong(pc[2]), uallong(pc[3]), uallong(pc[4]), uallong(pc[5]), false));
+			PushToStack (DoSpawn (TAGSTR(uallong(pc[0])), uallong(pc[1]), uallong(pc[2]), uallong(pc[3]), uallong(pc[4]), zx::acsparity::ComputeAcsByteAngle(uallong(pc[5])), false));
 			pc += 6;
 			break;
 
@@ -12912,7 +12806,7 @@ scriptwait:
 		case PCD_GETLINEROWOFFSET:
 			if (activationline != NULL)
 			{
-				PushToStack ((int)(activationline->sidedef[0]->GetTextureYOffset(side_t::mid) >> FRACBITS));
+				PushToStack (zx::acsparity::ComputeAcsWholeUnits(activationline->sidedef[0]->GetTextureYOffset(side_t::mid).Raw()));
 			}
 			else
 			{
@@ -13091,16 +12985,17 @@ scriptwait:
 			}
 			break;
 
+		// [Doruk-Aksoy] UZDoom's exact double maths rather than the fine tables.
 		case PCD_SIN:
-			STACK(1) = (int)(finesine[angle_t(STACK(1)<<16)>>ANGLETOFINESHIFT]);
+			STACK(1) = zx::acsparity::ComputeAcsSin(STACK(1));
 			break;
 
 		case PCD_COS:
-			STACK(1) = (int)(finecosine[angle_t(STACK(1)<<16)>>ANGLETOFINESHIFT]);
+			STACK(1) = zx::acsparity::ComputeAcsCos(STACK(1));
 			break;
 
 		case PCD_VECTORANGLE:
-			STACK(2) = R_PointToAngle2 (0, 0, STACK(2), STACK(1)) >> 16;
+			STACK(2) = zx::acsparity::ComputeAcsVectorAngle(STACK(2), STACK(1));
 			sp--;
 			break;
 
@@ -13538,7 +13433,8 @@ scriptwait:
 				case PLAYERINFO_AIMDIST:		STACK(2) = userinfo->GetAimDist(); break;
 				case PLAYERINFO_COLOR:			STACK(2) = userinfo->GetColor(); break;
 				case PLAYERINFO_GENDER:			STACK(2) = userinfo->GetGender(); break;
-				case PLAYERINFO_NEVERSWITCH:	STACK(2) = userinfo->GetSwitchOnPickup(); break;
+				// [Doruk-Aksoy] UZDoom's yes or no: our switchonpickup 0 never switches.
+				case PLAYERINFO_NEVERSWITCH:	STACK(2) = userinfo->GetSwitchOnPickup() == 0; break;
 				case PLAYERINFO_MOVEBOB:		STACK(2) = (int)(userinfo->GetMoveBob()); break;
 				case PLAYERINFO_STILLBOB:		STACK(2) = (int)(userinfo->GetStillBob()); break;
 				case PLAYERINFO_PLAYERCLASS:	STACK(2) = userinfo->GetPlayerClassNum(); break;
@@ -13594,7 +13490,17 @@ scriptwait:
 			AActor *actor = SingleActorFromTID(STACK(1), activator);
 			if (actor != NULL)
 			{
-				STACK(1) = actor->Sector->lightlevel;
+				// [Doruk-Aksoy] UZDoom's: inside a 3D floor's light, the layer the actor stands in.
+				const TArray<lightlist_t> &lightlist = actor->Sector->e->XFloor.lightlist;
+				if (lightlist.Size())
+				{
+					const unsigned layer = zx::acsparity::ComputeLightLayer(lightlist.Size(), [&](unsigned i) { return lightlist[i].plane.ZatPoint(actor->x, actor->y).Raw(); }, actor->z.Raw());
+					STACK(1) = *lightlist[layer].p_lightlevel;
+				}
+				else
+				{
+					STACK(1) = actor->Sector->lightlevel;
+				}
 			}
 			else STACK(1) = 0;
 			break;
@@ -13632,16 +13538,13 @@ scriptwait:
 		case PCD_MORPHACTOR:
 			{
 				int tag = STACK(7);
-				FName playerclass_name = FBehavior::StaticLookupString(STACK(6));
-				const PClass *playerclass = PClass::FindClass (playerclass_name);
-				FName monsterclass_name = FBehavior::StaticLookupString(STACK(5));
-				const PClass *monsterclass = PClass::FindClass (monsterclass_name);
+				// [Doruk-Aksoy] As UZDoom, only actor classes.
+				const PClass *playerclass = PClass::FindActor (FBehavior::StaticLookupString(STACK(6)));
+				const PClass *monsterclass = PClass::FindActor (FBehavior::StaticLookupString(STACK(5)));
 				int duration = STACK(4);
 				int style = STACK(3);
-				FName morphflash_name = FBehavior::StaticLookupString(STACK(2));
-				const PClass *morphflash = PClass::FindClass (morphflash_name);
-				FName unmorphflash_name = FBehavior::StaticLookupString(STACK(1));
-				const PClass *unmorphflash = PClass::FindClass (unmorphflash_name);
+				const PClass *morphflash = PClass::FindActor (FBehavior::StaticLookupString(STACK(2)));
+				const PClass *unmorphflash = PClass::FindActor (FBehavior::StaticLookupString(STACK(1)));
 				int changes = 0;
 
 				if (tag == 0)
@@ -13657,10 +13560,8 @@ scriptwait:
 				}
 				else
 				{
-					FActorIterator iterator (tag);
-					AActor *actor;
-
-					while ( (actor = iterator.Next ()) )
+					// [Doruk-Aksoy] UZDoom's: every actor first, then each morphed.
+					for (AActor *actor : ActorsWithTID (tag))
 					{
 						if (actor->player)
 						{
@@ -13709,10 +13610,8 @@ scriptwait:
 				}
 				else
 				{
-					FActorIterator iterator (tag);
-					AActor *actor;
-
-					while ( (actor = iterator.Next ()) )
+					// [Doruk-Aksoy] UZDoom's: every actor first, then each unmorphed.
+					for (AActor *actor : ActorsWithTID (tag))
 					{
 						if (actor->player)
 						{
@@ -14030,6 +13929,7 @@ DLevelScript::DLevelScript (AActor *who, line_t *where, int num, const ScriptPtr
 
 	hudwidth = hudheight = 0;
 	ClipRectLeft = ClipRectTop = ClipRectWidth = ClipRectHeight = WrapWidth = 0;
+	HandleAspect = true;
 	state = SCRIPT_Running;
 
 	// Hexen waited one second before executing any open scripts. I didn't realize

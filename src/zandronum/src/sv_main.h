@@ -638,6 +638,7 @@ void		SERVER_ClearSectorLinks( void );
 void		SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove );
 bool		SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid );
 void		SERVER_ClearLoopingChannels( AActor *pActor );
+void		SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume );	// [Doruk-Aksoy] ACS SoundVolume, for joiners
 void		SERVER_ErrorCleanup( void );
 void		SERVER_ParsePacket( BYTESTREAM_s *pByteStream );
 bool		SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream );

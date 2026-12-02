@@ -4,32 +4,42 @@ Ports the per-level finale MAPINFO keywords from UZDoom.
 
 - **Keywords:** `exittext`, `textflat`, `textpic`, `textmusic`
 - **Class:** PORTABLE (real behavior)
-- **Upstream:** uzdoom@49b77f3a1
+- **Upstream:** uzdoom@49b77f3a1 (keyed form as in uzdoom@62afe5f0a9)
 
 ## Behavior
 
-The base engine only had cluster-level finale text (`ExitText`/`EnterText`
-on `cluster_info_t`). These keywords let an individual map define its own
-finale that plays when the map is exited, taking precedence over the
-cluster's exit/enter text:
+The base engine only had cluster-level finale text (`ExitText`/`EnterText` on `cluster_info_t`). These keywords
+give a map its own text screens, keyed by the exit they follow, and taking precedence over the clusters' texts:
 
-- `exittext` — the finale text (supports the standard `lookup`/`$`/multi-line
-  forms via `ParseLookupName`).
-- `textflat` — the finale backdrop flat.
-- `textpic` — the finale backdrop as a full-screen pic (sets `LEVEL3_FINALEPIC`).
-- `textmusic` — the finale music (with optional order).
+- `exittext = "<key>", "text"` (or `lookup, "NAME"`): the text.
+- `textflat = "<key>", "FLAT"` / `textpic = "<key>", "PIC"`: the backdrop, tiled or full screen.
+- `textmusic = "<key>", "MUSIC"[, order]`: the music.
 
-If the map sets none of these, the existing cluster finale logic is used
-unchanged. Only fires in single-player, matching the cluster path.
+`<key>` is `normal` (the normal exit), `secret` (the secret exit) or the name of the map the level leads to.
+Whatever a map leaves unset falls back to GAMEINFO's finale music and flat, as UZDoom has it. UMAPINFO's
+`intertext`, `intertextsecret`, `interbackdrop` and `intermusic` fill the `normal` and `secret` entries
+(features/umapinfo).
+
+A level's end looks up its exit's key (`secret` after `G_SecretExitLevel`, `normal` after `G_ExitLevel`), then
+the next map's name. An entry it finds decides alone: its text plays, or, when it has none (UMAPINFO's
+`intertext = clear`), no text plays. Otherwise the clusters' texts play as before, between clusters or with
+`needclustertext`, unless `noclustertext`. An ending (an end sequence next) looks up its exit's key only, and
+still plays its end sequence when its texts are turned off. Text screens between levels play in single player
+only, as the clusters' do.
+
+Before 2026-12-01 these keywords took the text alone (`exittext = "text"`) and applied to any exit; UZDoom's
+keyed form replaced that.
 
 ## Code hooks (in-place)
 
-- `src/zandronum/src/g_level.h`
-  - `level_info_t::FinaleText / FinaleFlat / FinaleMusic / finalemusicorder`.
-  - `LEVEL3_LOOKUPEXITTEXT`, `LEVEL3_FINALEPIC` flag bits.
-- `src/zandronum/src/g_mapinfo.cpp`
-  - `level_info_t::Reset()` — clear the four fields.
-  - `DEFINE_MAP_OPTION(exittext/textflat/textpic/textmusic)` parse handlers.
-- `src/zandronum/src/g_level.cpp` — `G_WorldDone()` starts the per-level
-  finale (falling back to cluster music/flat when unset) before the cluster
-  exit/enter-text logic and returns.
+- `src/zandronum/src/g_level.h`: `FExitText`, `level_info_t::ExitMapTexts`, the `FMapInfoParser::ParseExit*`
+  methods, and `LEVEL3_EXITNORMALUSED` / `LEVEL3_EXITSECRETUSED`.
+- `src/zandronum/src/g_mapinfo.cpp`: `level_info_t::Reset()` clears the texts; `ParseExitText`, `ParseExitMusic`,
+  `ParseExitBackdrop` and the four `DEFINE_MAP_OPTION` handlers.
+- `src/zandronum/src/g_level.cpp`: `G_ExitLevel` / `G_SecretExitLevel` mark the exit taken; `G_FindExitText`
+  and `G_WorldDone` choose the screen.
+
+## Computation
+
+`computation/exittext_compute`: `ComputeExitTextKeys` (the keys a level's end looks up, in order) and
+`ComputeFinaleSource` (map text, cluster enter text, cluster exit text or none), with tests beside them.

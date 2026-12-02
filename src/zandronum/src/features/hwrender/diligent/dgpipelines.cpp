@@ -1488,23 +1488,28 @@ void PrecompileUserShaders()
 	cycle_t clock;
 	clock.Reset();
 	clock.Clock();
-	auto compile = fua_dg_precompile_async ? CompileShaderAsync : CompileShader;
-	compile(Diligent::SHADER_TYPE_VERTEX, "fua scene VS user", kSceneVS.c_str(), 0);
-	compile(Diligent::SHADER_TYPE_VERTEX, "fua dynamic VS user", kDynamicVS.c_str(), 0);
-	// [Doruk-Aksoy] Every program asked for first, so the pool has them all at once, then each waited for in turn.
-	std::vector<std::pair<int, Diligent::RefCntAutoPtr<Diligent::IShader>>> made;
-	int leftOut = 0;
+	// [Doruk-Aksoy] Both vertex stages and every program asked for first, so the pool has them all at once, then all settled side by side.
+	std::vector<ShaderAsk> asks = {
+		{ Diligent::SHADER_TYPE_VERTEX, "fua scene VS user", kSceneVS.c_str(), 0 },
+		{ Diligent::SHADER_TYPE_VERTEX, "fua dynamic VS user", kDynamicVS.c_str(), 0 },
+	};
+	const size_t firstProgram = asks.size();
+	ForEachUserProgram([&](int shader, const char *name, const char *source) { asks.push_back({ Diligent::SHADER_TYPE_PIXEL, name, source, shader }); });
+	std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> made;
+	if (fua_dg_precompile_async) made = CompileShadersAsync(asks);
+	else for (const ShaderAsk &a : asks) made.push_back(CompileShader(a.type, a.name.c_str(), a.source, a.userShader));
+	std::vector<Diligent::IShader *> pending;
+	for (auto &m : made) pending.push_back(m.RawPtr());
+	SettleShaders(pending);
+	int leftOut = 0, programs = 0;
 	for (int i = 0; i < count; i++) leftOut += UserShaderUsable(i) ? 0 : 1;
-	ForEachUserProgram([&](int shader, const char *name, const char *source) {
-		made.emplace_back(shader, compile(Diligent::SHADER_TYPE_PIXEL, name, source, shader));
-	});
-	int programs = 0;
-	for (auto &m : made)
+	for (size_t i = firstProgram; i < made.size(); i++)
 	{
-		const bool ok = m.second && m.second->GetStatus(true) == Diligent::SHADER_STATUS_READY;
+		const bool ok = made[i] && made[i]->GetStatus(false) == Diligent::SHADER_STATUS_READY;
 		programs += ok ? 1 : 0;
 		// [Doruk-Aksoy] Noted now, at launch, as GL notes its own.
-		if (!ok && UserShaderUsable(m.first)) { BreakUserShader(UserSource(m.first), ""); leftOut++; }
+		const int shader = asks[i].userShader;
+		if (!ok && UserShaderUsable(shader)) { BreakUserShader(UserSource(shader), ""); leftOut++; }
 	}
 	clock.Unclock();
 	Printf("%s", zx::hwshaders::ComputePrecompileNote(count, programs, leftOut, clock.TimeMS()).c_str());

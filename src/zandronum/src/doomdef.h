@@ -480,7 +480,9 @@ enum : unsigned int
 	COMPATF2_VILEGHOSTS			= 1 << 16,	// uzdoom@c83344f5c: archvile ghost behaviour
 	COMPATF2_NOACSARGCHECK		= 1 << 17,	// uzdoom@35f66c5cc: disable ACS arg-count check
 	COMPATF2_NOVDOLLLOCKMSG		= 1 << 18,	// uzdoom@7d2d874af: voodoo dolls don't trigger lock messages
+	COMPATF2_EMULATEMIKOPORTALS	= 1 << 19,	// [rc4l] uzdoom@70ec7b64a: an actor below -32768 lands at its sector's ceiling, as vanilla's height wrap did
 	COMPATF2_RESERVEDLINEFLAG	= 1 << 20,	// uzdoom@e38d46f3d: disable reserved-line-flag features (NoMBF21 fix)
+	COMPATF2_TRANSFERSECRET		= 1 << 21,	// [rc4l] uzdoom@c2200d678: Boom's special transfers also carry the model sector's secret
 };
 
 // [BB] Zandronum compatibility flags.

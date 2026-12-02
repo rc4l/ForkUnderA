@@ -67,6 +67,7 @@
 #include "st_hud.h"
 #include "features/damage-tint/damagetint.h"	// [rc4l] mugshot damage tint
 #include "features/crosshair/crosshair.h"	// [MobiusU9B] Crosshair Options size and offsets
+#include "features/umapinfo/computation/maplabel_compute.h"	// [rc4l] ComputeMapNamePrefix
 
 #define XHAIRSHRINKSIZE		(FRACUNIT/18)
 #define XHAIRPICKUPSIZE		(FRACUNIT*2+XHAIRSHRINKSIZE)
@@ -140,10 +141,9 @@ void ST_FormatMapName(FString &mapname, const char *mapnamecolor)
 	cluster_info_t *cluster = FindClusterInfo (level.cluster);
 	bool ishub = (cluster != NULL && (cluster->flags & CLUSTER_HUB));
 
-	if (am_showmaplabel == 1 || (am_showmaplabel == 2 && !ishub))
-	{
-		mapname << level.MapName << ": ";
-	}
+	// [rc4l] uzdoom@6389b6b91: a MAPINFO or UMAPINFO label replaces the lump name, "*" showing none.
+	mapname << zx::umapinfo::ComputeMapNamePrefix(level.info != NULL ? level.info->MapLabel.GetChars() : "",
+		level.MapName.GetChars(), am_showmaplabel, ishub).c_str();
 	mapname << mapnamecolor << level.LevelName;
 }
 

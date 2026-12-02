@@ -237,6 +237,7 @@ enum
 	ML_BLOCKPROJECTILE			= 0x01000000,
 	ML_BLOCKUSE					= 0x02000000,
 	ML_BLOCKLANDMONSTERS		= 0x20000000,	// [rc4l] MBF21
+	ML_RESERVEDLINEFLAG			= 0x00000800,	// [rc4l] MBF21 bit 11, internal: P_TranslateLineDef applies comp_reservedlineflag and drops it
 
 	// 
 	ML_PASSTHROUGH				= -1,

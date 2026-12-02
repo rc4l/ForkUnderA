@@ -56,8 +56,9 @@ bool ReadPlayerFrame(BYTESTREAM_s &r, SentPlayerFrame &c) {
 TEST(Mbf21FrameWire, AreAppendedAfterTheLastExistingCommands) {
 	// [Doruk-Aksoy] The ids shipped before them keep their values, and they fit the SVC2 byte.
 	EXPECT_EQ(102, SVC2_SETLINEHEALTH);
-	EXPECT_EQ(103, SVC2_SETTHINGFRAMEDEH);
-	EXPECT_EQ(104, SVC2_SETPLAYERPSPRITEDEH);
+	EXPECT_EQ(103, SVC2_FUASOUNDVOLUME);
+	EXPECT_EQ(104, SVC2_SETTHINGFRAMEDEH);
+	EXPECT_EQ(105, SVC2_SETPLAYERPSPRITEDEH);
 	EXPECT_LT(SVC2_SETPLAYERPSPRITEDEH, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
@@ -66,7 +67,7 @@ TEST(Mbf21FrameWire, GoldenAThingsAndAPlayersFrame) {
 	Wire thing;
 	WriteThingFrame(thing, { 0x0203, 20001, true });
 	const BYTE thingBytes[] = {
-		232, 103,                      // SVC_EXTENDEDCOMMAND, SVC2_SETTHINGFRAMEDEH
+		232, 104,                      // SVC_EXTENDEDCOMMAND, SVC2_SETTHINGFRAMEDEH
 		0x03, 0x02,                    // the thing's net id
 		0x21, 0x4e, 0x00, 0x00,        // DeHackEd frame 20001, past a short's reach of frames
 		0x01,                          // the bit byte: call the state's function
@@ -76,7 +77,7 @@ TEST(Mbf21FrameWire, GoldenAThingsAndAPlayersFrame) {
 	Wire player;
 	WritePlayerFrame(player, { 3, 20011, 1 });
 	const BYTE playerBytes[] = {
-		232, 104,                      // SVC_EXTENDEDCOMMAND, SVC2_SETPLAYERPSPRITEDEH
+		232, 105,                      // SVC_EXTENDEDCOMMAND, SVC2_SETPLAYERPSPRITEDEH
 		3,                             // the player
 		0x2b, 0x4e, 0x00, 0x00,        // DeHackEd frame 20011
 		1,                             // the flash layer

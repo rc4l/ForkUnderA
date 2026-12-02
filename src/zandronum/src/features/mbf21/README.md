@@ -140,13 +140,26 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 **Groups:** infighting, projectile and splash groups are stored as written, as UZDoom stores them, so group 0 is no
 group; DSDA offset them so that DeHackEd's 0 was a group of its own. A projectile group counts only under normal
 infighting, after the friend and TIDtoHate tests, where it stands in for the species test. Before, it overrode every
-infighting setting. Saves before 4555 are converted when loaded.
+infighting setting. Saves before 4558 are converted when loaded.
 
 **Kept, as UZDoom's are plainly wrong:**
 - `A_MonsterProjectile`'s offset is sideways (UZDoom fixed only the weapon one, cf04ebb774).
 - The default weapon melee hits at meleerange plus 20, as UZDoom's own `A_Punch` does.
 - The in-sight checks read the fov as the whole cone; UZDoom's own `A_FindTracer` comment says so.
 - DSDHacked also switches on for `Patch format = 6`, without which Judgment's sprites go missing.
+
+## COMPLVL, compatibility modes and the reserved line flag
+
+- A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, exactly, in any case) adds that level's
+  compat flags to the game defaults after the base MAPINFO. As in UZDoom, only maps a later MAPINFO (or UMAPINFO)
+  defines take them; the base game's own maps keep theirs. The sets include `compat_emulatemikoportals` and
+  `compat_transfersecret` as UZDoom's do (features/autocompat).
+- `compatmode` 7 (MBF strict), 8 (MBF21) and 9 (MBF21 strict) are UZDoom's presets.
+  Every preset but Default sets `compat_reservedlineflag`.
+- A Doom-format line with bit 11 (0x800) set keeps only its vanilla flags under `compat_reservedlineflag`, so a
+  map from an editor that sets that bit loses MBF21's block-land-monsters (0x1000) and block-players (0x2000)
+  only when asked; without it the extended flags apply. The Doom translator passes bit 11 on as an internal
+  `ML_RESERVEDLINEFLAG` (0x800, inside the activation bits) that the rule always drops.
 
 ## Files
 
@@ -169,7 +182,17 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `computation/codeptr_compute` — UZDoom's codepointer maths: a missile's velocity turned by a pitch with its speed kept,
   and the exact distance across the ground.
 - `computation/hitscan_spread_compute` — the parameterized bullet attacks' spread.
+- `computation/complvl_compute` — the COMPLVL lump's level, and the reserved line flag's rule.
 - `conformance/` — a patch that exercises the whole MBF21 and DSDHacked parse surface.
+
+## In-engine hooks (COMPLVL and compatibility modes)
+
+- `g_mapinfo.cpp` `G_ApplyComplevel`, called from `G_ParseMapInfo` after the base MAPINFO.
+- `d_main.cpp` `compatmode`: presets 7-9 and the reserved flag in presets 1-4 and 6 (5 sets it beside the MBF
+  movement rules).
+- `p_xlat.cpp` `P_TranslateLineDef`: `ComputeReservedLineFlags` on the translated flags.
+- `wadsrc/static/xlat/doom.txt` and `defines.i`: `lineflag 11 = ML_RESERVEDLINEFLAG`.
+- `wadsrc/static/menudef.txt`: the three new compatibility modes.
 
 ## In-engine hooks (smart move)
 
@@ -230,8 +253,8 @@ infighting setting. Saves before 4555 are converted when loaded.
 - Groups:
   - `d_dehacked.cpp` `DehGroup`;
   - `p_map.cpp` `PIT_CheckThing` (the projectile group in the infighting-0 branch);
-  - `p_mobj.cpp` `AActor::Serialize` (saves before 4555);
-  - `version.h` (SAVEVER 4555);
+  - `p_mobj.cpp` `AActor::Serialize` (saves before 4558);
+  - `version.h` (SAVEVER 4558);
   - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
 - Boss deaths: `p_enemy.cpp` `A_BossDeath`; the stock bosses' flags in `wadsrc/static/actors/doom/` (fatso, arachnotron,
   bruiser, cyberdemon, spidermaster); `wadsrc/static/mapinfo/doom1.txt`.
@@ -261,6 +284,9 @@ infighting setting. Saves before 4555 are converted when loaded.
 ## Tests
 
 - `computation/*_compute_test.cpp`.
+- `fuactl scenarios mbfcompat` (`tools/fuactl/scenarios/mbfcompat.mjs`): a reserved-flag line's block-players flag with
+  no COMPLVL, with `compatmode 8`, and with COMPLVL `mbf21` on a map the wad's MAPINFO defines; `--uzdoom` runs the
+  same cases in UZDoom.
 - `fuactl scenarios mbfsmartmove` (`tools/fuactl/scenarios/mbfsmartmove.mjs`): a walker chases the player down a corridor
   of hurting strips or of tagged lifts, flagged, plain, and plain on a level with the compat flag. `fua_dev_smartmove`
   must count turns for the flagged and compat walkers, none for the plain ones, offline and on a server (the legacy

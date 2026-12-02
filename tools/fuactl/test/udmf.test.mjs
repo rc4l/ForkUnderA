@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, teamInfo, hexenMapLumps } from "../src/udmf.mjs";
+import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, teamInfo, hexenMapLumps, doomMapLumps } from "../src/udmf.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
 import { binaryMap } from "../src/mapdata.mjs";
@@ -815,4 +815,25 @@ test("the GPU models template animates an MD3 and an MD2 between two keyframes",
   assert.match(files["decorate.txt"].toString("latin1"), /BAR1 A 35\n    BAR1 B 35\n    Loop/);
   const types = [...lumpsOf(files["maps/MAP01.wad"])[1].text.matchAll(/type = (\d+);/g)].map((t) => Number(t[1]));
   for (const m of MODELS) assert.equal(types.filter((t) => t === m.num).length, 1);
+});
+
+// [rc4l] Doom format is how MBF21's line flag bits reach the engine, so they are written raw.
+test("a Doom-format map holds the UdmfMap's geometry, a line's raw flag bits, special and tag, and Doom's thing flags", () => {
+  const m = new UdmfMap();
+  m.room(0, 0, 256, 128, { heightceiling: 128, texturefloor: "FLOOR4_8", id: 7 }, (edge) => ({
+    side: { texturemiddle: "STARTAN2" }, line: edge === "east" ? { special: 23, tag: 7, doomflags: 0x800 | 0x2000 } : {} }));
+  m.thing({ x: 32, y: 64, angle: 90, type: 1, skill1: false, skill2: false, single: false, ambush: true });
+  const lumps = doomMapLumps("MAP01", m);
+  assert.deepEqual(lumps.map((l) => l.name), ["MAP01", "THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS", "SSECTORS", "NODES", "SECTORS", "REJECT", "BLOCKMAP"]);
+  const map = binaryMap(new Map(lumps.map((l) => [l.name, Buffer.isBuffer(l.data) ? l.data : Buffer.alloc(0)])));
+  assert.equal(map.namespace, "doom (binary)");
+  const east = m.lines.findIndex((l) => l.special === 23);
+  assert.deepEqual(map.linedef[east], { v1: m.lines[east].v1, v2: m.lines[east].v2, flags: 0x1 | 0x800 | 0x2000, special: 23, id: 7, sidefront: east, sideback: undefined });
+  assert.equal(map.sector[0].id, 7);
+  // [rc4l] Hard and nightmare, ambush, and not in single player.
+  assert.deepEqual(map.thing[0], { x: 32, y: 64, angle: 90, type: 1, flags: 0x2 | 0x4 | 0x8 | 0x10 });
+  m.thing({ x: 0, y: 0, type: 1 });
+  assert.equal(binaryMap(new Map([["THINGS", doomMapLumps("MAP01", m)[1].data]])).thing[1].flags, 0x7);
+  m.lines[0].arg0 = 3;
+  assert.throws(() => doomMapLumps("MAP01", m), /Doom format cannot hold arg0/);
 });

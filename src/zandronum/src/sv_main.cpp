@@ -3922,6 +3922,9 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_MaxStepHeight, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( pActor->MaxDropOffHeight != pActor->GetDefault( )->MaxDropOffHeight )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_MaxDropOffHeight, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
+	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's species if it's changed.
 	if ( strcmp( pActor->Species, pActor->GetDefault()->Species ) != 0 )
@@ -4565,7 +4568,7 @@ void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid
 {
 	// [Doruk-Aksoy] Callers stop a channel with sound 0, and otherwise bRemove marks a one-shot sound rather than a loop.
 	if ( soundid == 0 )
-		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, channel & 7 );
+		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, ComputeStopSlot( channel ));
 	else
 		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false );
 }
@@ -4575,6 +4578,13 @@ void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid
 bool SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid )
 {
 	return ComputeIsLooping( g_LoopingSounds, pActor, channel, soundid );
+}
+
+//*****************************************************************************
+//
+void SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume )
+{
+	ComputeLoopingSoundVolume( g_LoopingSounds, pActor, ComputeStopSlot( channel ), fVolume );
 }
 
 //*****************************************************************************

@@ -117,7 +117,7 @@ TEST(Mbf21Splash, GroupedBarrelsAreSplashImmuneToEachOther)
 	EXPECT_TRUE(ComputeSplashImmune(barrelGroup, barrelGroup));
 }
 
-// ---- [Doruk-Aksoy] saves before 4555, which stored DeHackEd's value offset past the sentinels ----
+// ---- [Doruk-Aksoy] saves before 4558, which stored DeHackEd's value offset past the sentinels ----
 
 TEST(Mbf21OldSave, InfightingAndSplashDropTheirOffset)
 {

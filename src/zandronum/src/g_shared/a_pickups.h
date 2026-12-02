@@ -153,6 +153,7 @@ enum
 	// IF_FORCERESPAWNINSURVIVAL, so it moves to the next free bit. ItemFlags is never serialised
 	// (it is read locally only), so no existing value shifts and nothing on the wire changes.
 	IF_TRANSFER			= 1<<25,	// All inventory items that the inventory item contains is also transfered to the pickuper
+	IF_UNCLEARABLE		= 1<<26,	// [Doruk-Aksoy] UZDoom's: ClearInventory leaves the item alone.
 
 };
 
@@ -218,6 +219,8 @@ public:
 	virtual bool Use (bool pickup);
 	virtual void Travelled ();
 	virtual void OwnerDied ();
+	// [Doruk-Aksoy] UZDoom's: a run-out item stays at 0 when it keeps depleted, else it goes.
+	virtual void DepleteOrDestroy ();
 
 	virtual void AbsorbDamage (int damage, FName damageType, int &newdamage);
 	virtual void ModifyDamage (int damage, FName damageType, int &newdamage, bool passive);
@@ -478,6 +481,7 @@ public:
 	int MaxFullAbsorb;
 	int BonusCount;
 	FNameNoInit ArmorType;
+	int ActualSaveAmount;	// [Doruk-Aksoy] UZDoom's: the save amount of the armour last put on, which GetArmorInfo reports.
 };
 
 // BasicArmorPickup replaces the armor you have.
@@ -524,6 +528,7 @@ public:
 	virtual AInventory *CreateTossable ();
 	virtual bool HandlePickup (AInventory *item);
 	virtual void AbsorbDamage (int damage, FName damageType, int &newdamage);
+	virtual void DepleteOrDestroy ();
 
 	fixed_t Slots[5];
 	fixed_t SlotsIncrement[4];

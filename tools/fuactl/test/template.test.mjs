@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
 import { pathToFileURL } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
@@ -125,6 +125,74 @@ test("only files that register a template scenario are run, all of them or those
     assert.deepEqual(templateScenarioFiles(dir).sort(), ["a.mjs", "b.mjs"]);
     assert.deepEqual(templateScenarioFiles(dir, ["b", "measure"]), ["b.mjs"]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// [Doruk-Aksoy] `scenarios net*` runs every netgame scenario named so, where each had to be named in full.
+test("a scenario name holding * matches any run of characters, and other characters only themselves", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-scen-"));
+  for (const f of ["netsync.mjs", "netskin.mjs", "decalnet.mjs", "net.x.mjs", "netAx.mjs"]) fs.writeFileSync(path.join(dir, f), "runScenarioIfMain(import.meta.url, () => ({}));");
+  try {
+    assert.deepEqual(templateScenarioFiles(dir, ["net*"]).sort(), ["net.x.mjs", "netAx.mjs", "netskin.mjs", "netsync.mjs"]);
+    assert.deepEqual(templateScenarioFiles(dir, ["*net"]), ["decalnet.mjs"]);
+    assert.deepEqual(templateScenarioFiles(dir, ["net.x"]), ["net.x.mjs"], "a dot is a dot, not any character");
+    assert.deepEqual(templateScenarioFiles(dir, ["skin", "net*k"]), [], "a pattern matches the whole name");
+    assert.deepEqual(templateScenarioFiles(dir, ["netsync", "*skin"]).sort(), ["netskin.mjs", "netsync.mjs"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// [Doruk-Aksoy] A quick run keeps each map's first netgame config, as a little change's check before a full run takes the rest.
+test("a quick run cuts each netgame to the first config each map runs, and leaves other scenarios and skips alone", () => {
+  const lan = { name: "lan" }, ping = { name: "ping100", lag: "100" }, two = { name: "only2", maps: ["MAP02"] }, three = { name: "only3", maps: ["MAP03"] };
+  assert.deepEqual(firstConfigs(["MAP01"], [lan, ping]), [lan]);
+  assert.deepEqual(firstConfigs(["MAP02", "MAP03"], [two, ping, three]), [two, ping], "MAP03's first is the config every map runs, ahead of its own");
+  assert.deepEqual(firstConfigs(["MAP03"], [two, three]), [three]);
+  assert.deepEqual(firstConfigs(["MAP09"], [two]), []);
+  const netgame = Object.assign(async () => {}, { netgame: true });
+  const opts = { name: "n", maps: ["MAP01"], configs: [lan, ping] };
+  assert.deepEqual(quickAdjust()(opts, netgame).configs, [lan]);
+  assert.equal(quickAdjust()(opts, async () => {}), opts, "a comparison that is no netgame keeps its configs");
+  assert.equal(quickAdjust()({ name: "t", sides: [] }, netgame).configs, undefined);
+  assert.equal(quickAdjust(() => null)(opts, netgame), null);
+  assert.deepEqual(quickAdjust(() => ({ skip: "why" }))(opts, netgame), { skip: "why" });
+  assert.deepEqual(quickAdjust((o) => ({ ...o, configs: [ping, lan] }))(opts, netgame).configs, [ping], "over what the run adjusted");
+});
+
+test("each worker's ports are a block of their own above the base", () => {
+  assert.deepEqual([0, 1, 2].map((w) => workerPort(7878, w)), [7878, 7878 + WORKER_PORT_SPAN, 7878 + 2 * WORKER_PORT_SPAN]);
+  assert.ok(WORKER_PORT_SPAN > 9, "continuedisconnect launches at its base + 9");
+});
+
+test("a pool runs up to its jobs at once of those allowed beside others, then the rest alone on worker 0, results in order", async () => {
+  const log = [];
+  let running = 0, most = 0;
+  const fn = async (item, worker) => {
+    running++; most = Math.max(most, running);
+    log.push(`start ${item.n}@${worker}`);
+    await new Promise((r) => setTimeout(r, item.ms));
+    running--;
+    log.push(`end ${item.n}`);
+    return item.n * 10;
+  };
+  const items = [{ n: 1, ms: 30 }, { n: 2, ms: 5, alone: true }, { n: 3, ms: 5 }, { n: 4, ms: 5 }, { n: 5, ms: 5, alone: true }];
+  const out = await runPool(items, 2, fn, (i) => !i.alone);
+  assert.deepEqual(out, [10, 20, 30, 40, 50]);
+  assert.equal(most, 2);
+  assert.deepEqual(log.slice(0, 2), ["start 1@0", "start 3@1"]);
+  assert.ok(log.indexOf("start 4@1") < log.indexOf("end 1"), "a free worker takes the next while another still runs");
+  assert.deepEqual(log.slice(-4), ["start 2@0", "end 2", "start 5@0", "end 5"], "the ones run alone wait for the rest, in their order");
+  log.length = 0; most = 0;
+  assert.deepEqual(await runPool(items, 1, fn, (i) => !i.alone), [10, 20, 30, 40, 50]);
+  assert.equal(most, 1);
+  assert.deepEqual(log.filter((l) => l.startsWith("start")), ["start 1@0", "start 2@0", "start 3@0", "start 4@0", "start 5@0"], "one job keeps the items' order");
+  assert.deepEqual(await runPool([], 3, fn), []);
+  assert.deepEqual(await runPool([{ n: 7, ms: 1 }], 4, fn), [70], "no more workers than items");
+});
+
+test("a netgame scenario runs beside others, any other comparison alone", () => {
+  runScenarioIfMain("file:///scenarios/besidenet.mjs", () => ({ name: "besidenet" }), compareNetplay);
+  runScenarioIfMain("file:///scenarios/besidehosted.mjs", () => ({ name: "besidehosted" }), compareHosted);
+  runScenarioIfMain("file:///scenarios/besidepixels.mjs", () => ({ name: "besidepixels" }), compareSameFrame);
+  assert.deepEqual(["besidenet", "besidehosted", "besidepixels", "never"].map((n) => scenarioBeside(`file:///scenarios/${n}.mjs`)), [true, true, false, false]);
 });
 
 test("a probe takes the named map, vantage and side, else the first map, vantage and Vulkan side", () => {
@@ -425,6 +493,10 @@ test("a matrix names one cvar set per value, each laid on every side over the ru
   assert.equal(matrixAdjust({ y: "1" }, () => null)(opts), null);
   assert.deepEqual(matrixAdjust({ y: "1" }, () => ({ skip: "why" }))(opts), { skip: "why" });
   assert.deepEqual(matrixAdjust({ y: "1" })(opts).sides[0].cvars, { y: "1" });
+  // [Doruk-Aksoy] Without the comparison the OpenGL pass ran a netgame again on Vulkan clients under --matrix.
+  const net = { name: "n", configs: [{ name: "lan" }] };
+  const netgame = Object.assign(async () => {}, { netgame: true });
+  assert.deepEqual(matrixAdjust({ y: "1" }, openglOptions)(net, netgame).configs.map((c) => c.api), ["opengl"]);
 });
 
 test("a matrix reaches every netplay config's server and clients, over each one's own cvars, and adds no sides", () => {

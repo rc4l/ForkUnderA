@@ -381,6 +381,14 @@ Command SetLineHealth
 	Long health
 EndCommand
 
+# [Doruk-Aksoy] ACS SoundVolume, UZDoom's: an actor's sounds on a channel (-1 every channel) at a new volume, which Zandronum never sent; appended last so no existing id moves.
+Command FuaSoundVolume
+	ExtendedCommand
+	Actor actor
+	Short channel
+	Byte volume
+EndCommand
+
 # [Doruk-Aksoy] features/mbf21: a thing's frame by its DeHackEd number, for one SetThingFrame cannot carry (a DSDHacked frame no class owns, or
 # one a patch gave from a class the thing does not descend from, which a client refuses); its id is appended last so no existing one moves.
 Command SetThingFrameDeh

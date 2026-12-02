@@ -30,6 +30,13 @@ TEST(AcsArgCount, SpawnForcedNeedsItsClassAndPositionButNotItsTidOrAngle)
 	EXPECT_EQ(ComputeShortCall(36, 6), nullptr);
 }
 
+TEST(AcsArgCount, CompatNoAcsArgCheckLetsAShortCallThrough)
+{
+	EXPECT_NE(ComputeShortCall(36, 3, false), nullptr);
+	EXPECT_EQ(ComputeShortCall(36, 3, true), nullptr);
+	EXPECT_EQ(ComputeShortCall(36, 0, true), nullptr);
+}
+
 TEST(AcsArgCount, SpawnSpotForcedTakesTheTwoArgumentsBccLetsAScriptPass)
 {
 	// [Doruk-Aksoy] Upstream needs 4 and 3, but BCC declares the TID and angle optional, as DnD is compiled.

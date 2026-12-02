@@ -125,9 +125,11 @@
 #include "features/actor-layout/computation/waterlevel_compute.h" // [Doruk-Aksoy] water levels stored only on change
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] an actor's handle slot
 #include "version.h"
+#include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
 #include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
+#include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -484,6 +486,11 @@ void AActor::Serialize (FArchive &arc)
 	{
 		arc << flags8;
 	}
+	// [Doruk-Aksoy] features/thru-bits: older saves load each actor with its class's groups.
+	if (SaveVersion >= 4557)
+		arc << ThruBits;
+	else if (arc.IsLoading())
+		ThruBits = GetDefault()->ThruBits;
 	// [Doruk-Aksoy] An older save's flags7 and flags8 are in the layout before UZDoom's bits; flags8 is only moved when the save held it.
 	if (arc.IsLoading() && SaveVersion < zx::decorateuzdoom::kFlagRehomeSaveVer)
 	{
@@ -645,8 +652,8 @@ void AActor::Serialize (FArchive &arc)
 			<< ProjectileGroup
 			<< SplashGroup
 			<< RipSound;
-		// [Doruk-Aksoy] Saves before 4555 stored the groups offset past the sentinels, DSDA's way.
-		if (arc.IsLoading() && SaveVersion < 4555)
+		// [Doruk-Aksoy] Saves before 4558 stored the groups offset past the sentinels, DSDA's way.
+		if (arc.IsLoading() && SaveVersion < 4558)
 		{
 			InfightingGroup = zx::mbf21::ComputeGroupFromOldSave(InfightingGroup, false);
 			ProjectileGroup = zx::mbf21::ComputeGroupFromOldSave(ProjectileGroup, true);
@@ -1486,35 +1493,13 @@ void AActor::ClearInventory()
 	while (*invp != NULL)
 	{
 		AInventory *inv = *invp;
-		if (!(inv->ItemFlags & IF_UNDROPPABLE))
+		// [Doruk-Aksoy] UZDoom's rules: an undroppable or unclearable item stays whole, any other depletes (ammo, the armours) or goes.
+		if (zx::acsparity::ComputeClearsItem(inv->ItemFlags, IF_UNDROPPABLE | IF_UNCLEARABLE))
 		{
-			// For the sake of undroppable weapons, never remove ammo once
-			// it has been acquired; just set its amount to 0.
-			if (inv->IsKindOf(RUNTIME_CLASS(AAmmo)))
-			{
-				AAmmo *ammo = static_cast<AAmmo*>(inv);
-				ammo->Amount = 0;
+			inv->DepleteOrDestroy ();
+			// [Doruk-Aksoy] A destroyed item left the chain, so invp already names the next one.
+			if (*invp == inv)
 				invp = &inv->Inventory;
-			}
-			// [BB] Don't delete BasicArmor, just clear it. Probably ZDoom should do it like this
-			// as well, but to be on the safe side only do this on the client for now.
-			else if ( NETWORK_InClientMode() && ( inv->GetClass() == RUNTIME_CLASS(ABasicArmor) ) )
-			{
-				ABasicArmor *barmor = static_cast<ABasicArmor *> (inv);
-				barmor->SavePercent = 0;
-				barmor->Amount = 0;
-				invp = &inv->Inventory;
-			}
-			else
-			{
-				inv->Destroy ();
-			}
-		}
-		else if (inv->GetClass() == RUNTIME_CLASS(AHexenArmor))
-		{
-			AHexenArmor *harmor = static_cast<AHexenArmor *> (inv);
-			harmor->Slots[3] = harmor->Slots[2] = harmor->Slots[1] = harmor->Slots[0] = 0;
-			invp = &inv->Inventory;
 		}
 		else
 		{
@@ -3327,6 +3312,13 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 	// [W] Added old ZDoom physics compatibility
 	if (!(zacompatflags & ZACOMPATF_OLD_ZDOOM_ZMOVEMENT))
 		mo->z += mo->velz;
+
+	// [rc4l] uzdoom@70ec7b64a: vanilla's Z wrapped below -32768, which a mikoportal uses to drop an actor back in from its ceiling.
+	if (zx::autocompat::MikoportalWraps(mo->z))
+	{
+		mo->z = mo->ceilingz;
+		mo->PrevZ = mo->z;
+	}
 
 //
 // apply gravity
@@ -7488,7 +7480,19 @@ int P_GetThingFloorType (AActor *thing)
 	// [Doruk-Aksoy] A floor picked from a 3D floor keeps the base sector, so only a floor showing that sector's own flat takes its terrain.
 	const sector_t *sec = thing->floorsector;
 	const bool sectorFloor = sec != NULL && thing->floorpic == sec->GetTexture(sector_t::floor);
-	return zx::acsparity::ComputeThingFloorTerrain(sectorFloor, sectorFloor ? sec->GetTerrain(sector_t::floor) : -1, TerrainTypes[thing->floorpic]);
+	// [Doruk-Aksoy] UZDoom's floorterrain: the 3D floor stood on gives its model sector's terrain for that plane.
+	int modelTerrain = -1;
+	if (!sectorFloor && thing->Sector != NULL && thing->Sector->e != NULL)
+	{
+		const TArray<F3DFloor *> &ffloors = thing->Sector->e->XFloor.ffloors;
+		for (unsigned i = 0; i < ffloors.Size() && modelTerrain < 0; i++)
+		{
+			const F3DFloor *rover = ffloors[i];
+			if ((rover->flags & FF_EXISTS) && *rover->top.texture == thing->floorpic && rover->top.plane->ZatPoint(thing->x, thing->y) == thing->floorz)
+				modelTerrain = rover->model->GetTerrain(rover->top.isceiling);
+		}
+	}
+	return zx::acsparity::ComputeThingFloorTerrain(sectorFloor, sectorFloor ? sec->GetTerrain(sector_t::floor) : -1, modelTerrain, TerrainTypes[thing->floorpic]);
 }
 
 //---------------------------------------------------------------------------
@@ -8373,26 +8377,35 @@ bool AActor::IsTeammate (AActor *other)
 //
 //==========================================================================
 
-FName AActor::GetSpecies()
+// [Doruk-Aksoy] The species a class gives an actor without one: a monster's topmost monster ancestor, else the class itself.
+static FName ClassSpecies(const PClass *thistype)
 {
-	if (Species != NAME_None)
-	{
-		return Species;
-	}
-
-	const PClass *thistype = GetClass();
-
 	if (GetDefaultByType(thistype)->flags3 & MF3_ISMONSTER)
 	{
 		while (thistype->ParentClass)
 		{
 			if (GetDefaultByType(thistype->ParentClass)->flags3 & MF3_ISMONSTER)
 				thistype = thistype->ParentClass;
-			else 
+			else
 				break;
 		}
 	}
-	return Species = thistype->TypeName; // [GZ] Speeds up future calls.
+	return thistype->TypeName;
+}
+
+FName AActor::GetSpecies()
+{
+	if (Species != NAME_None)
+	{
+		return Species;
+	}
+	return Species = ClassSpecies(GetClass()); // [GZ] Speeds up future calls.
+}
+
+FName AActor::SpeciesOfType(const PClass *type)
+{
+	const FName species = GetDefaultByType(type)->Species;
+	return species != NAME_None ? species : ClassSpecies(type);
 }
 
 //==========================================================================

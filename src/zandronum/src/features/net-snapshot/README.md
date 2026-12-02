@@ -462,8 +462,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     must mask the kind: counting every `SVC2_MOVERSOUND` counts the ceiling's too, which made
     four plat sends read as eighteen.
 - `cl_main.cpp`, `CLIENT_ReadActorFromNetID`: an id with no legacy actor falls back to
-  `MirrorForNetID`, for the seven commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
-  `SoundActorIfNotPlaying`, `StopSound`, `SpawnBlood`, `SpawnBloodSplatter`,
+  `MirrorForNetID`, for the eight commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
+  `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `SpawnBlood`, `SpawnBloodSplatter`,
   `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
   and `ACSSendString` and a monster's `WeaponRailgun` (`ghost_StandInCommand`), to a mirror that
   stands in for its actor. `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54

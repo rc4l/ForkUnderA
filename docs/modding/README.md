@@ -156,11 +156,18 @@ than only at class-definition time.
 - [UZDoom's DECORATE features](decorate/UZDoom_features.md) — UZDoom's math and actor queries, float user
   variables, new functions, parameters and properties, and gameplay flags such as `+HITOWNER`,
   `+STOPRAILS` and `+NOINFIGHTSPECIES`, under UZDoom's names.
+- [ThruBits](decorate/ThruBits.md) — pass-through groups: actors sharing one pass through each other, and
+  `+ALLOWTHRUFLAGS` puffs pass actors by their own flags; ACS reaches them as `APROP_FUA_ThruBits`.
 
 ### Lumps
 
 - [TRNSLATE](lumps/TRNSLATE.md) — named translations, used by DECORATE's `Translation "Name"` and
   `A_SetTranslation`.
+
+### Mapsets
+
+- [Boom and MBF mapsets](boom-mapsets.md) — `UMAPINFO`, `COMPLVL`, the compatmode presets, and
+  `sv_autocompat`, which Boom-compatible mapsets should be hosted with.
 
 ### Not yet written
 

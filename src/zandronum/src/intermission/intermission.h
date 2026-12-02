@@ -323,6 +323,9 @@ void F_StartFinale (const char *music, int musicorder, int cdtrack, unsigned int
 					const char *text, INTBOOL textInLump, INTBOOL finalePic, INTBOOL lookupText, 
 					bool ending, FName endsequence = NAME_None);
 
+// [rc4l] uzdoom@6389b6b91: registers an end sequence of one picture and returns its name.
+FName MakeEndPic(const char *string);
+
 
 
 #endif

@@ -45,6 +45,16 @@ void SendFloorClip(AActor *actor)
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFloorClip(actor);
 }
 
+void SendThingAngle(AActor *actor)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	if (ComputeAngleNeedsExact(actor->angle))
+		SERVERCOMMANDS_SetThingAngleExact(actor);
+	else if (actor->angle != 0)
+		SERVERCOMMANDS_SetThingAngle(actor);
+}
+
 void SendThingProperty(AActor *actor, int property)
 {
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingProperty(actor, property);
@@ -99,6 +109,12 @@ void SendThingOrigin(AActor *actor)
 	// [Doruk-Aksoy] Whole, as a script may put it where the last send already said.
 	if (actor != NULL && zx::net::IsServer())
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z);
+}
+
+void SendMovedThing(AActor *actor, const MoveThingData &before)
+{
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingIfChanged(actor, before);
 }
 
 void SendThingSize(AActor *actor, bool radius, bool height)

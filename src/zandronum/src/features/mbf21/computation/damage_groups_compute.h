@@ -31,7 +31,7 @@ bool ComputeProjectileImmune(int targetGroup, int sourceGroup, bool sameSpecies,
 // non-default splash group. (P_SplashImmune.)
 bool ComputeSplashImmune(int targetGroup, int sourceGroup);
 
-// [Doruk-Aksoy] A group from a save before 4555, which stored DeHackEd's value offset past the sentinels, as stored now.
+// [Doruk-Aksoy] A group from a save before 4558, which stored DeHackEd's value offset past the sentinels, as stored now.
 int ComputeGroupFromOldSave(int stored, bool projectile);
 
 }} // namespace zx::mbf21

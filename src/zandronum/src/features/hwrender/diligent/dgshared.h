@@ -215,6 +215,7 @@
 #include "RefCntAutoPtr.hpp"
 #include <cstddef>
 #include <string>
+#include <vector>
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CreateDeviceTexture, CreateDeviceBuffer
 #include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] UploadShadow
 #include "features/hwrender/computation/userpipelines_compute.h"   // [Doruk-Aksoy] UserPipelines
@@ -286,9 +287,27 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShader(Diligent::SHADER_TYPE t
 Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderAsync(Diligent::SHADER_TYPE type, const char *name, const char *source, int userShader = -1);
 // [Doruk-Aksoy] The compiled shaders let go, before the device is.
 void ReleaseShaderCache();
-// [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`.
+// [Doruk-Aksoy] A shader's GL text as translated ahead of its compile: whether it was, whether that worked, and the text or why not.
+struct GLTranslation
+{
+	bool done = false, ok = false;
+	std::string text, error;
+};
+// [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`, from `translated`'s GL text where it was translated ahead.
 std::string ShaderText(const char *source, int userShader);
-Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async);
+Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, GLTranslation *translated = nullptr);
+// [Doruk-Aksoy] One shader of a batch: its stage, name, source and GLDEFS shader (-1 for none).
+struct ShaderAsk
+{
+	Diligent::SHADER_TYPE type;
+	std::string name;
+	const char *source;
+	int userShader;
+};
+// [Doruk-Aksoy] CompileShaderAsync for each of a batch, GL's translations made side by side on the job pool first.
+std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(const std::vector<ShaderAsk> &asks);
+// [Doruk-Aksoy] Every shader given waited for until none still compiles, each moved on as soon as it can (SettleShaders in dgscene.cpp says why).
+void SettleShaders(const std::vector<Diligent::IShader *> &shaders);
 // [Doruk-Aksoy] The 2D layer's fragment source (dg2d.cpp), for compiling its GLDEFS programs outside it.
 const char *Ps2DSource();
 // [Doruk-Aksoy] Whether GLDEFS shader `shader` may have programs made: its lump read and none of them failed; and its lump's name (dgpipelines.cpp).
@@ -412,6 +431,8 @@ void BindLightBuffers(Diligent::IPipelineState *pso);
 void CollectDynamicLights(Diligent::IDeviceContext *ctx);
 void BuildLightClusters(Diligent::IDeviceContext *ctx);
 int LightCount();
+// [Doruk-Aksoy] A wide model's light list in the light buffer, its first word and count, false for a record with none (dglights.cpp).
+bool ModelLightList(int record, int &first, int &count);
 int ClusterCells();
 void AppendLightStats(FString &report);
 

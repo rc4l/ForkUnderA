@@ -1761,6 +1761,7 @@ add_executable( zdoom WIN32
 	features/acsvec/acsvec.cpp
 	features/acs-funcrefs/acsfuncrefs.cpp
 	features/acs-parity/acsparity.cpp
+	features/warp/warp.cpp
 	features/sector-glow/sectorglow.cpp
 	features/fog-density/fogdensity.cpp
 	features/destructible/destructible.cpp
@@ -1953,6 +1954,8 @@ add_executable( zdoom WIN32
 	features/dev-mode/devmode.cpp
 	features/latency/latency.cpp
 	features/dtoa-lock/dtoalock.cpp
+	features/umapinfo/umapinfo.cpp
+	features/autocompat/autocompat.cpp
 	zzautozend.cpp
 )
 

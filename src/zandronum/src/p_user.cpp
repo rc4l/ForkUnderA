@@ -1755,11 +1755,16 @@ void APlayerPawn::GiveDefaultInventory ()
 	// BasicArmor must come right after that. It should not affect any
 	// other protection item as well but needs to process the damage
 	// before the HexenArmor does.
-	ABasicArmor *barmor = Spawn<ABasicArmor> (0,0,0, NO_REPLACE);
-	barmor->BecomeItem ();
+	// [Doruk-Aksoy] ClearInventory keeps a depleted BasicArmor (UZDoom's rules), which is reused rather than doubled.
+	ABasicArmor *barmor = FindInventory<ABasicArmor> ();
+	if (barmor == NULL)
+	{
+		barmor = Spawn<ABasicArmor> (0,0,0, NO_REPLACE);
+		barmor->BecomeItem ();
+		AddInventory (barmor);
+	}
 	barmor->SavePercent = 0;
 	barmor->Amount = 0;
-	AddInventory (barmor);
 
 	// Now add the items from the DECORATE definition
 	FDropItem *di = GetDropItems();

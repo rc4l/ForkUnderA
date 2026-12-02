@@ -181,6 +181,7 @@
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] OwnsPoly, PolyCountSuppressed
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] zx::cells::Refresh
 #include "d_dehacked.h"   // [Doruk-Aksoy] DEH_FrameByNumber, for frames sent by DeHackEd number
+#include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeHudLogColour
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -3758,7 +3759,7 @@ void CLIENT_LogHUDMessage( const char *pszString, LONG lColor )
 	char				acLogColor[3];
 
 	acLogColor[0] = '\x1c';
-	acLogColor[1] = static_cast<char> ( (( lColor >= CR_BRICK ) && ( lColor <= CR_YELLOW )) ? ( lColor + 'A' ) : ( '-' ) );
+	acLogColor[1] = zx::acsparity::ComputeHudLogColour( lColor, NUM_TEXT_COLORS, CR_UNTRANSLATED );	// [Doruk-Aksoy] Every text colour, as UZDoom.
 	acLogColor[2] = '\0';
 
 	AddToConsole( -1, szBar );
@@ -6145,6 +6146,11 @@ void ServerCommands::SetThingProperty::Execute()
 		actor->MaxDropOffHeight = value;
 		break;
 
+	// [Doruk-Aksoy] features/thru-bits: the client collides its own pawn and missiles with the server's groups.
+	case APROP_FUA_ThruBits:
+		actor->ThruBits = static_cast<DWORD>( value );
+		break;
+
 	// [rc4l] features/quake-movement. Range-checked on receipt too: the server is trusted, but a
 	// value outside the enum would put local prediction on a movement model that doesn't exist.
 	case APROP_MvType:
@@ -6720,9 +6726,12 @@ void ServerCommands::PrintHUDMessage::Execute()
 	{
 		// [AK] Disable the clipping rectangle if it wasn't sent to us.
 		if (( type & HUDMESSAGE_SEND_CLIPRECT ) == false )
+		{
 			clipRectLeft = clipRectTop = clipRectWidth = clipRectHeight = 0;
+			clipRectHandleAspect = true;
+		}
 
-		hudMessage->SetClipRect( clipRectLeft, clipRectTop, clipRectWidth, clipRectHeight );
+		hudMessage->SetClipRect( clipRectLeft, clipRectTop, clipRectWidth, clipRectHeight, clipRectHandleAspect );
 
 		// [AK] Only set the wrap width if it was sent to us.
 		if (( type & HUDMESSAGE_SEND_WRAPWIDTH ) && ( wrapWidth != 0 ))
@@ -8319,6 +8328,14 @@ void ServerCommands::SetMapMusic::Execute()
 
 //*****************************************************************************
 //
+void ServerCommands::FuaSoundVolume::Execute()
+{
+	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
+	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
+}
+
+//*****************************************************************************
+//
 void ServerCommands::FuaSetMusicVolume::Execute()
 {
 	// [Doruk-Aksoy] ACS SetMusicVolume, run on the server, kept to a factor the music can play at.
@@ -8556,13 +8573,9 @@ static void client_TakeInventory( BYTESTREAM_s *pByteStream )
 	// [TP] If we're trying to set the item amount to 0, then destroy the item if the player has it.
 	if ( lAmount <= 0 )
 	{
+		// [Doruk-Aksoy] As the server's TakeInventory runs it out, so HexenArmor's slots empty here too.
 		if ( pInventory )
-		{
-			if ( pInventory->ItemFlags & IF_KEEPDEPLETED )
-				pInventory->Amount = 0;
-			else
-				pInventory->Destroy( );
-		}
+			pInventory->DepleteOrDestroy( );
 	}
 	else if ( lAmount > 0 )
 	{

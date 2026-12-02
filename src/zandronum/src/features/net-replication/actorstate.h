@@ -8,6 +8,7 @@
 
 class AActor;
 struct FState;
+struct MoveThingData;
 
 namespace zx { namespace netreplication {
 
@@ -22,6 +23,9 @@ void SendWoundedHealth();
 
 // [rc4l] An actor whose floorclip changed after its spawn went out, on a server: the clip to every client (SVC2_SETTHINGFLOORCLIP).
 void SendFloorClip(AActor *actor);
+
+// [Doruk-Aksoy] An actor a script spawned facing some angle, on a server: the angle to every client, exactly when the approximate command would round it.
+void SendThingAngle(AActor *actor);
 
 // [rc4l] An actor property a script changed, on a server: the new value to every client (SVC_SETTHINGPROPERTY).
 void SendThingProperty(AActor *actor, int property);
@@ -46,6 +50,9 @@ void SendWalkerTurned(AActor *actor);
 
 // [Doruk-Aksoy] An actor a script put somewhere (fua_SetActorOrigin), on a server: its exact place to every client.
 void SendThingOrigin(AActor *actor);
+
+// [Doruk-Aksoy] features/warp: an actor a warp moved, on a server: whatever of its place, angle, pitch and velocity changed, to every client.
+void SendMovedThing(AActor *actor, const MoveThingData &before);
 
 // [Doruk-Aksoy] An actor a script or a state resized, on a server: the dimensions that changed to every client (SVC2_SETTHINGSIZE), unless only its own client handles it.
 void SendThingSize(AActor *actor, bool radius, bool height);
