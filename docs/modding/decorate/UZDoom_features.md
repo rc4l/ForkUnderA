@@ -36,7 +36,7 @@ New parameters:
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
-`SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice`.
+`SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice`, [`ThruBits`](ThruBits.md).
 
 ## Flags
 
@@ -65,6 +65,8 @@ New parameters:
 | `+BOUNCEONUNRIPPABLES` | A bouncing ripper bounces off actors it cannot rip; otherwise a ripper rips through shootable actors rather than bouncing. |
 | `+DONTBOUNCEONSKY` | A bouncer vanishes into a sky floor, ceiling or wall. |
 | `+KEEPBOUNCEANGLE` | A bounce leaves the actor's angle as it was. |
+| `+ALLOWTHRUBITS` | Actors sharing a [`ThruBits`](ThruBits.md) group with this one pass through it. |
+| `+ALLOWTHRUFLAGS` | A hitscan's puff passes actors by its own `THRUACTORS`, `THRUSPECIES` and [`ThruBits`](ThruBits.md). |
 | `+BOUNCEMODIFIESPITCH` | A bounce points the actor's pitch along its new velocity. |
 
 `+FULLVOLDEATH` now also makes a monster's death scream full volume, as in UZDoom.
