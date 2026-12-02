@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { windowKind, parseWindowLines, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine } from "../src/window.mjs";
+import { windowKind, parseWindowLines, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine, parseXwd } from "../src/window.mjs";
 
 // [rc4l] Queue #41 was read off a hung GL window and a minimized backend one, with PowerShell written beside the tool each time.
 test("a window is GL's or the backend's by its title", () => {
@@ -53,4 +53,45 @@ test("a shot line gives whether the window was captured and its client size", ()
 test("no shot line is a failed capture of no size", () => {
   assert.deepEqual(parseShotLine(""), { ok: false, width: 0, height: 0 });
   assert.deepEqual(parseShotLine(undefined), { ok: false, width: 0, height: 0 });
+});
+
+// [Doruk-Aksoy] An xwd dump of width by height pixels (32 or 24 bits, LSB- or MSB-first) with the X server's usual red, green, blue masks.
+// [Doruk-Aksoy] colormap gives entry i's 8-bit red, green and blue, written 16 bits wide as xwd does.
+function xwdDump(w, h, pixels, { bpp = 32, byteOrder = 0, format = 2, visualClass = 4, name = "win\0", colors = 0, colormap = () => [0, 0, 0] } = {}) {
+  const header = Buffer.alloc(100 + name.length);
+  const fields = [100 + name.length, 7, format, 24, w, h, 0, byteOrder, 32, byteOrder, 32, bpp, w * (bpp / 8), visualClass,
+    0xff0000, 0x00ff00, 0x0000ff, 8, colors, colors, w, h, 0, 0, 0];
+  fields.forEach((v, i) => header.writeUInt32BE(v, i * 4));
+  header.write(name, 100, "latin1");
+  const bytes = bpp / 8, data = Buffer.alloc(w * h * bytes);
+  pixels.forEach((p, i) => { for (let b = 0; b < bytes; b++) data[i * bytes + b] = (p >>> (8 * (byteOrder === 1 ? bytes - 1 - b : b))) & 0xff; });
+  const map = Buffer.alloc(colors * 12);
+  for (let i = 0; i < colors; i++) {
+    map.writeUInt32BE(i, i * 12);
+    colormap(i).forEach((v, c) => map.writeUInt16BE(v * 257, i * 12 + 4 + c * 2));
+  }
+  return Buffer.concat([header, map, data]);
+}
+
+test("a DirectColor dump's channels go through its colormap, and a short colormap leaves them as stored", () => {
+  const inverted = (i) => [255 - i, i, 128];
+  assert.deepEqual([...parseXwd(xwdDump(1, 1, [0x10a0ff], { visualClass: 5, colors: 256, colormap: inverted })).rgb], [0xef, 0xa0, 128]);
+  assert.deepEqual([...parseXwd(xwdDump(1, 1, [0x10a0ff], { visualClass: 5, colors: 16, colormap: inverted })).rgb], [0x10, 0xa0, 0xff]);
+});
+
+test("an xwd dump decodes to RGB through its masks in either byte order", () => {
+  for (const byteOrder of [0, 1]) {
+    const img = parseXwd(xwdDump(2, 1, [0x112233, 0xa0b0c0], { byteOrder, colors: 2 }));
+    assert.deepEqual({ w: img.w, h: img.h, rgb: [...img.rgb] }, { w: 2, h: 1, rgb: [0x11, 0x22, 0x33, 0xa0, 0xb0, 0xc0] });
+  }
+  assert.deepEqual([...parseXwd(xwdDump(1, 1, [0x0a0b0c], { bpp: 24 })).rgb], [0x0a, 0x0b, 0x0c]);
+});
+
+test("an xwd dump of another format, visual or depth, or a short one, is not decoded", () => {
+  assert.equal(parseXwd(xwdDump(1, 1, [0], { format: 1 })), null);
+  assert.equal(parseXwd(xwdDump(1, 1, [0], { visualClass: 3 })), null);
+  assert.equal(parseXwd(xwdDump(1, 1, [0], { bpp: 16 })), null);
+  assert.equal(parseXwd(xwdDump(4, 4, [0]).subarray(0, 120)), null);
+  assert.equal(parseXwd(Buffer.alloc(10)), null);
+  assert.equal(parseXwd(null), null);
 });

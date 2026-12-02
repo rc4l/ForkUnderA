@@ -44,7 +44,7 @@ export function judgeStep(step, shot, window, frame, ceiling = CEILING) {
 }
 
 export async function compareWindowResize({ port = 7874, sides } = {}) {
-  if (process.platform !== "win32") return { lines: ["skipped: it captures the window through Windows' compositor"], failed: 0 };
+  if (process.platform !== "win32" && process.platform !== "linux") return { lines: ["skipped: it captures the window through Windows' compositor or an X server"], failed: 0 };
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
   const { exec, sleep, waitInLevel } = await import("../src/capture.mjs");

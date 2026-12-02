@@ -1,5 +1,6 @@
 // [rc4l] The engine's top-level windows as Windows sees them, and what one really shows on screen, through user32 from PowerShell (Windows only).
 import { spawnSync } from "node:child_process";
+import { writePNG } from "./pngcore.mjs";
 
 // [rc4l] Which renderer a window belongs to, by its title: GL's game window, the backend's, or neither.
 export function windowKind(title) {
@@ -113,14 +114,65 @@ export function parseShotLine(text) {
   return { ok: ok === "1", width: Number(width) || 0, height: Number(height) || 0 };
 }
 
+// [Doruk-Aksoy] An xwd dump's picture as {w, h, rgb}, each pixel read in the dump's byte order through its colour masks, and on DirectColor (Xvfb's default) through the dumped colormap; null for anything but a 24- or 32-bit TrueColor or DirectColor ZPixmap.
+export function parseXwd(buf) {
+  if (!buf || buf.length < 100) return null;
+  const field = (i) => buf.readUInt32BE(i * 4);
+  const [headerSize, format, w, h, byteOrder, bpp, stride, visualClass, ncolors] = [field(0), field(2), field(4), field(5), field(7), field(11), field(12), field(13), field(19)];
+  const masks = [field(14), field(15), field(16)];
+  if (format !== 2 || (visualClass !== 4 && visualClass !== 5) || (bpp !== 24 && bpp !== 32)) return null;
+  const start = headerSize + ncolors * 12;
+  if (buf.length < start + stride * h) return null;
+  // [Doruk-Aksoy] DirectColor's entry i holds each channel's colour for the value i, 16 bits each after the entry's pixel.
+  const lut = visualClass === 5 && ncolors >= 256
+    ? [0, 1, 2].map((c) => Array.from({ length: 256 }, (_, i) => buf[headerSize + i * 12 + 4 + c * 2])) : null;
+  const shiftOf = (mask) => 31 - Math.clz32(mask & -mask);
+  const bytes = bpp / 8, rgb = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const at = start + y * stride + x * bytes;
+      let p = 0;
+      for (let b = 0; b < bytes; b++) p += buf[at + b] * 2 ** (8 * (byteOrder === 1 ? bytes - 1 - b : b));
+      masks.forEach((m, c) => {
+        const v = Math.floor(p / 2 ** shiftOf(m)) & 0xff;
+        rgb[(y * w + x) * 3 + c] = lut ? lut[c][v] : v;
+      });
+    }
+  return { w, h, rgb };
+}
+
+// [Doruk-Aksoy] Process pid's visible X11 window (_NET_WM_PID, through xdotool), or null.
+function x11WindowOf(pid) {
+  const r = spawnSync("xdotool", ["search", "--onlyvisible", "--pid", String(pid)], { encoding: "utf8" });
+  const ids = String(r.stdout || "").split(/\s+/).filter(Boolean);
+  return ids.length ? ids[ids.length - 1] : null;
+}
+
+// [Doruk-Aksoy] The X11 halves of resizeEngineWindow and shotEngineWindow, where the X server holds what each window presented.
+function resizeX11Window(pid, width, height) {
+  const id = x11WindowOf(pid);
+  return !!id && spawnSync("xdotool", ["windowsize", "--sync", id, String(width), String(height)]).status === 0;
+}
+
+function shotX11Window(pid, out) {
+  const id = x11WindowOf(pid);
+  if (!id) return null;
+  const r = spawnSync("xwd", ["-silent", "-id", id], { maxBuffer: 1 << 28 });
+  const img = r.status === 0 ? parseXwd(r.stdout) : null;
+  if (img) writePNG(out, img.w, img.h, img.rgb);
+  return { ok: !!img, width: img ? img.w : 0, height: img ? img.h : 0, out };
+}
+
 // [rc4l] Sizes process pid's game window to width by height, false when it has none.
 export function resizeEngineWindow(pid, width, height) {
+  if (process.platform === "linux") return resizeX11Window(pid, width, height);
   const target = gameWindowOf(engineWindows().windows, pid);
   return !!target && runPowerShell(resizeScript(target.hwnd, width, height)).includes("SIZED|1");
 }
 
-// [Doruk-Aksoy] Process pid's game window as the compositor shows it, saved to out, so a test sees what was presented rather than what the engine drew offscreen; null when it has none.
+// [Doruk-Aksoy] Process pid's game window as the compositor (Windows) or the X server (Linux) shows it, saved to out, so a test sees what was presented rather than what the engine drew offscreen; null when it has none.
 export function shotEngineWindow(pid, out) {
+  if (process.platform === "linux") return shotX11Window(pid, out);
   const target = gameWindowOf(engineWindows().windows, pid);
   if (!target) return null;
   const shot = parseShotLine(runPowerShell(shotScript(target.hwnd, out)));
