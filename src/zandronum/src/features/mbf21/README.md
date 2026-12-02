@@ -103,7 +103,7 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
 **Groups:** infighting, projectile and splash groups are stored as written, as UZDoom stores them, so group 0 is no
 group; DSDA offset them so that DeHackEd's 0 was a group of its own. A projectile group counts only under normal
 infighting, after the friend and TIDtoHate tests, where it stands in for the species test. Before, it overrode every
-infighting setting. Saves before 4553 are converted when loaded.
+infighting setting. Saves before 4555 are converted when loaded.
 
 **Kept, as UZDoom's are plainly wrong:**
 - `A_MonsterProjectile`'s offset is sideways (UZDoom fixed only the weapon one, cf04ebb774).
@@ -188,8 +188,8 @@ infighting setting. Saves before 4553 are converted when loaded.
 - Groups:
   - `d_dehacked.cpp` `DehGroup`;
   - `p_map.cpp` `PIT_CheckThing` (the projectile group in the infighting-0 branch);
-  - `p_mobj.cpp` `AActor::Serialize` (saves before 4553);
-  - `version.h` (SAVEVER 4553);
+  - `p_mobj.cpp` `AActor::Serialize` (saves before 4555);
+  - `version.h` (SAVEVER 4555);
   - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
 
 ## Tests

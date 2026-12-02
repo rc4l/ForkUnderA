@@ -95,10 +95,10 @@ export function boltSpeed(rows) {
   return r ? { speed: Math.hypot(r.vx, r.vy, r.vz), climbs: r.vz > 0 } : null;
 }
 
-// [Doruk-Aksoy] A client's velocity for a bolt the server holds is kept to quarter units on the wire, so a client is held to the server's within that.
-export const CLIENT_VELOCITY_TOLERANCE = 0.26;
+// [Doruk-Aksoy] A client holds the exact velocity its missile spawn command carried, snapshot or not (netmissiles), so it is held to the server's within the rows' rounding.
+export const CLIENT_VELOCITY_TOLERANCE = 0.002;
 
-// [Doruk-Aksoy] Where a client's copy of one of the server's bolts differs from it by more than the wire's rounding, or the client has none of them.
+// [Doruk-Aksoy] Where a client's copy of one of the server's bolts differs from it, or the client has none of them.
 export function judgeClientBolts(serverRows, clientRows) {
   const server = new Map(serverRows.filter((r) => r.c === "ZxBolt").map((r) => [r.netid, r]));
   const shared = clientRows.filter((r) => r.c === "ZxBolt" && server.has(r.netid));

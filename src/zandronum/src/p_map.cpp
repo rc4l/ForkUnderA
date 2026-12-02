@@ -27,6 +27,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include <stdlib.h>
 #include <math.h>
@@ -3946,6 +3947,19 @@ bool FSlide::BounceWall(AActor *mo)
 		return true;
 	}
 
+	// [Doruk-Aksoy] features/destructible: a bouncer that damages the line dies on it, as UZDoom's, its explosion not damaging the line again.
+	if (zx::destructible::ProjectileHitLinedef(mo, line) && mo->bouncecount > 0)
+	{
+		mo->velx = mo->vely = mo->velz = 0;
+		mo->Speed = 0;
+		mo->bouncecount = 0;
+		if (mo->flags & MF_MISSILE)
+			P_ExplodeMissile(mo, line, NULL, true, false);
+		else
+			mo->Die(NULL, NULL);
+		return true;
+	}
+
 	// The amount of bounces is limited
 	if (zx::bounce::ComputeBounceSpent(mo->bouncecount))
 	{
@@ -4839,6 +4853,9 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 
 		if (trace.HitType != TRACE_HitActor)
 		{
+			// [Doruk-Aksoy] features/destructible: the geometry the shot ended on takes its damage, on the server.
+			zx::destructible::GeometryLineAttack(trace, t1, damage);
+
 			// [BB] The client only spawns decals, no puffs.
 			// [CK] Now there is an option for clientside puffs.
 			if ( ( NETWORK_InClientMode() == false ) || CLIENT_ShouldPredictPuffs( ) )
@@ -5519,6 +5536,9 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 			}
 		}
 	}
+
+	// [Doruk-Aksoy] features/destructible: the geometry the rail ended on takes its damage, on the server.
+	zx::destructible::GeometryLineAttack(trace, source, damage);
 
 	// Spawn a decal or puff at the point where the trace ended.
 	// [rc4l] Ported from uzdoom@7bfbf612d9d8197c36bb77ab171005bce521a514: the endpoint puff now spawns
@@ -6247,6 +6267,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 	{
 		zx::hitboxviz::PushBlast( bombspot->x, bombspot->y, bombspot->z, bombdistance, fulldamagedistance );
 	}
+
+	// [Doruk-Aksoy] features/destructible: the geometry around the blast first, as UZDoom's; one test on a level with none.
+	zx::destructible::GeometryRadiusAttack(bombspot, (flags & RADF_SOURCEISSPOT) ? bombspot : bombsource, bombdamage, bombdistance, fulldamagedistance);
 
 	double bombdistancefloat = 1.f / (double)(bombdistance - fulldamagedistance);
 	double bombdamagefloat = (double)bombdamage;

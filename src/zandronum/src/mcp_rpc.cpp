@@ -879,6 +879,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.glowCeilingColor = s.planes[sector_t::ceiling].GlowColor;
 				r.glowCeilingHeight = s.planes[sector_t::ceiling].GlowHeight;
 				r.fogDensity = s.FogDensity;
+				r.healthFloor = s.healthfloor;
+				r.healthCeiling = s.healthceiling;
+				r.health3d = s.health3d;
 				r.reflectFloor = s.reflect[sector_t::floor];
 				r.reflectCeiling = s.reflect[sector_t::ceiling];
 				r.xScaleFloor = FIXED2DBL( s.GetXScale( sector_t::floor ));
@@ -899,6 +902,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.flags = lines[i].flags & zx::netprotocol::kClientLineFlags;
 				r.automapStyle = lines[i].automapstyle;
 				r.mapped = ( lines[i].flags & ML_MAPPED ) != 0;
+				r.health = lines[i].health;
 				body += zx::mcp::ComputeLineStateJson( r );
 			}
 			else

@@ -191,6 +191,9 @@ bool ComputeFlightJoins(double dist, double speedA, double speedB, double spanTi
 // One definition: the blind-predict and interval censuses bucket the same gaps.
 int ComputeTicBucket(int tics);
 
+// [Doruk-Aksoy] The velocity a client keeps for one axis of a pose: its own exact one while that rounds to the wire's quarter-unit step, else the wire's.
+fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_SAMPLE_COMPUTE_H__

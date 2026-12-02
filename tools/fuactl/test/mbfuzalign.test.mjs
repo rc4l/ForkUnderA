@@ -44,9 +44,10 @@ test("judgeNetplay judges the server's counter and every member's bolt", async (
   assert.equal((await judgeNetplay(set, "MAP01 lan", fake(10, 1))).failed, 0);
 });
 
-test("judgeClientBolts holds a client's bolt to the server's within the wire's quarter units", () => {
+test("judgeClientBolts holds a client's bolt to the server's exact velocity, a snapshot's quarter units refused", () => {
   const server = [{ c: "ZxBolt", netid: 7, vx: 9.912, vy: 0, vz: 1.322 }];
-  assert.deepEqual(judgeClientBolts(server, [{ c: "ZxBolt", netid: 7, vx: 10, vy: 0, vz: 1.25 }]), []);
+  assert.deepEqual(judgeClientBolts(server, [{ c: "ZxBolt", netid: 7, vx: 9.912, vy: 0, vz: 1.322 }]), []);
+  assert.deepEqual(judgeClientBolts(server, [{ c: "ZxBolt", netid: 7, vx: 10, vy: 0, vz: 1.25 }]), ["bolt 7 at (10, 0, 1.25), the server's (9.912, 0, 1.322)"]);
   assert.deepEqual(judgeClientBolts(server, [{ c: "ZxBolt", netid: 7, vx: 10.5, vy: 0, vz: 1.322 }]), ["bolt 7 at (10.5, 0, 1.322), the server's (9.912, 0, 1.322)"]);
   assert.deepEqual(judgeClientBolts(server, [{ c: "ZxBolt", netid: 8, vx: 9.912, vy: 0, vz: 1.322 }]), ["holds none of the server's bolts"]);
 });

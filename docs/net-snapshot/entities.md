@@ -272,6 +272,9 @@ The sampler (`computation/sample_compute.h`):
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
+- `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
+  keeps its exact one, from the legacy spawn command, while that rounds to the record's
+  quarter-unit step, and otherwise takes the step's.
 
 Which map a stream belongs to (`computation/join_compute.h`):
 - `ComputeMapStampAhead`: how many map loads a stamp is past the joined map's, -128 to 127 through

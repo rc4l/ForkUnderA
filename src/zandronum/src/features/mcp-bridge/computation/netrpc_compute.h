@@ -92,6 +92,7 @@ struct SectorStateRow
 	unsigned glowFloorColor = 0, glowCeilingColor = 0;
 	double glowFloorHeight = 0, glowCeilingHeight = 0;
 	int fogDensity = 0;	// [Doruk-Aksoy] features/fog-density: the sector's own, halved
+	int healthFloor = 0, healthCeiling = 0, health3d = 0;	// [Doruk-Aksoy] features/destructible: each part's health
 	// [rc4l] Each light list entry's plane height at the sector's centre, which the list copies and only a recalculation renews.
 	std::vector<double> lightTops;
 };
@@ -117,6 +118,7 @@ struct LineStateRow
 	unsigned flags = 0;
 	int automapStyle = 0;	// [Doruk-Aksoy] Line_SetAutomapStyle's
 	bool mapped = false;	// [Doruk-Aksoy] this instance's own ML_MAPPED, which no other machine shares
+	int health = 0;	// [Doruk-Aksoy] features/destructible
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);

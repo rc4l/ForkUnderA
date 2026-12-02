@@ -391,6 +391,12 @@ DoomEdNums
   9983 = SecActEyesBelowC
   9988 = CustomSprite
   9989 = SecActHitFakeFloor
+  9600 = SecActDamageFloor
+  9601 = SecActDamageCeiling
+  9602 = SecActDeathFloor
+  9603 = SecActDeathCeiling
+  9604 = SecActDamage3D
+  9605 = SecActDeath3D
   9990 = InvisibleBridge
   9991 = CustomBridge
   9992 = SecActEyesSurface

@@ -25,6 +25,7 @@ unsigned ComputeSectorChanges(const SectorLook &was, const SectorLook &now)
 	if (was.glowFloorColor != now.glowFloorColor || was.glowCeilingColor != now.glowCeilingColor || was.glowFloorHeight != now.glowFloorHeight
 		|| was.glowCeilingHeight != now.glowCeilingHeight) bits |= kSectorGlow;
 	if (was.fogDensity != now.fogDensity) bits |= kSectorFogDensity;
+	if (was.healthFloor != now.healthFloor || was.healthCeiling != now.healthCeiling || was.health3d != now.health3d) bits |= kSectorHealth;
 	return bits;
 }
 
@@ -56,6 +57,10 @@ SectorLook ComputeTakeFamilies(const SectorLook &sent, const SectorLook &now, un
 		out.glowFloorHeight = now.glowFloorHeight; out.glowCeilingHeight = now.glowCeilingHeight;
 	}
 	if (families & kSectorFogDensity) out.fogDensity = now.fogDensity;
+	if (families & kSectorHealth)
+	{
+		out.healthFloor = now.healthFloor; out.healthCeiling = now.healthCeiling; out.health3d = now.health3d;
+	}
 	return out;
 }
 
@@ -67,6 +72,7 @@ LineLook ComputeTakeFamilies(const LineLook &sent, const LineLook &now, unsigned
 	for (int i = 0; i < 6; i++)
 		if (families & (kLineTexture << i)) out.textures[i] = now.textures[i];
 	if (families & kLineAutomapStyle) out.automapStyle = now.automapStyle;
+	if (families & kLineHealth) out.health = now.health;
 	return out;
 }
 
@@ -78,6 +84,7 @@ unsigned ComputeLineChanges(const LineLook &was, const LineLook &now)
 	for (int i = 0; i < 6; i++)
 		if (was.textures[i] != now.textures[i]) bits |= kLineTexture << i;
 	if (was.automapStyle != now.automapStyle) bits |= kLineAutomapStyle;
+	if (was.health != now.health) bits |= kLineHealth;
 	return bits;
 }
 

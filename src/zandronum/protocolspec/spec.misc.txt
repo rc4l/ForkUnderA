@@ -363,3 +363,20 @@ Command SetSectorFogDensity
 	Sector sector
 	Short density
 EndCommand
+
+# [Doruk-Aksoy] features/destructible: each part of a sector's health (UZDoom's destructible geometry), for a client's scripts and its
+# health groups; its id is appended last so no existing one moves.
+Command SetSectorHealth
+	ExtendedCommand
+	Sector sector
+	Long floor
+	Long ceiling
+	Long part3d
+EndCommand
+
+# [Doruk-Aksoy] features/destructible: a line's health, as above.
+Command SetLineHealth
+	ExtendedCommand
+	Line line
+	Long health
+EndCommand

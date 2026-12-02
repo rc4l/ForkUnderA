@@ -37,6 +37,7 @@
 #include "p_local.h"
 #include "p_lnspec.h"
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] TracePlaneWrite
+#include "features/line-specials/computation/movers_compute.h"	// [Doruk-Aksoy] ComputeSelfLinkAllowed
 
 enum
 {
@@ -344,7 +345,8 @@ bool P_AddSectorLinks(sector_t *control, int tag, INTBOOL ceiling, int movetype)
 		while ((sec = itr.Next()) >= 0)
 		{
 			// Don't attach to self!
-			if (control != &sectors[sec])
+			// [Doruk-Aksoy] uzdoom@9aff224891: but a sector's floor may move its own ceiling, or the reverse.
+			if (control != &sectors[sec] || zx::linespecials::ComputeSelfLinkAllowed(!!ceiling, (movetype & LINK_FLOOR) != 0, (movetype & LINK_CEILING) != 0))
 			{
 				AddSingleSector(scrollplane, &sectors[sec], movetype);
 			}

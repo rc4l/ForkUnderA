@@ -1904,6 +1904,17 @@ void SERVERCOMMANDS_MoveThingExactWhole( AActor *actor, ULONG bits )
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] A missile's spawn angle and velocity go wherever its SpawnThing goes, so below snapshot level 3 a client's legacy copy holds them exactly; anything else keeps the motion rule, as effects spawn by the hundred.
+void SERVERCOMMANDS_MoveThingExactAtSpawn( AActor *actor, ULONG bits )
+{
+	if ( zx::netsnapshot::SuppressesLegacy( actor, ( actor->flags & MF_MISSILE ) ? SNAPLEGACY_EXISTENCE : SNAPLEGACY_MOTION ))
+		return;
+
+	MoveThingExactCommand( actor, bits, MAXPLAYERS, 0, true );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_KillThing( AActor *pActor, AActor *pSource, AActor *pInflictor )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
@@ -3711,6 +3722,34 @@ void SERVERCOMMANDS_SetSectorFogDensity( ULONG ulSector, ULONG ulPlayerExtra, Se
 	ServerCommands::SetSectorFogDensity command;
 	command.SetSector( &sectors[ulSector] );
 	command.SetDensity( sectors[ulSector].FogDensity );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/destructible: each part of a sector's health.
+void SERVERCOMMANDS_SetSectorHealth( ULONG ulSector, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulSector >= (ULONG)numsectors )
+		return;
+
+	ServerCommands::SetSectorHealth command;
+	command.SetSector( &sectors[ulSector] );
+	command.SetFloor( sectors[ulSector].healthfloor );
+	command.SetCeiling( sectors[ulSector].healthceiling );
+	command.SetPart3d( sectors[ulSector].health3d );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/destructible: a line's health.
+void SERVERCOMMANDS_SetLineHealth( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	ServerCommands::SetLineHealth command;
+	command.SetLine( &lines[ulLine] );
+	command.SetHealth( lines[ulLine].health );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
