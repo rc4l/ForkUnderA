@@ -99,6 +99,10 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   wakes nobody. It used to run `A_AlertMonsters`, which alerts to a calling player.
 - COUNTKILL leaves a dead monster's total alone.
 - DSDHacked things keep `AActor`'s defaults.
+- A DeHackEd sound number past the table, in a DSDHacked patch, reaches a placeholder sound named `~dsdhacked/#N`, as
+  UZDoom's `DehFindSound` does, so a thing or frame may name it before the `[SOUNDS]` block. A `[SOUNDS]` line gives the
+  number's sound record its `DS` lump, a vanilla number's too, so every user of that sound plays the new lump. Before, it
+  made a new sound that only the patch's numbers reached.
 
 **Groups:** infighting, projectile and splash groups are stored as written, as UZDoom stores them, so group 0 is no
 group; DSDA offset them so that DeHackEd's 0 was a group of its own. A projectile group counts only under normal
@@ -120,6 +124,8 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `dehflags.h` — `GetMBFBounceFactor`, `GetWallBounceFactor` and `CanJump` over an actor.
 - `computation/dehweapons_compute` — the ammo use a patched weapon's first attack implies.
 - `computation/dehthing_compute` — MBF21's "Blood color" table.
+- `computation/dehsound_compute` — where a DeHackEd sound number leads (the table, a placeholder, or nowhere) and the
+  placeholder's name.
 - `computation/mbf21_flags_compute` — the "MBF21 Bits" mnemonics and bits.
 - `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
 - `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
@@ -191,6 +197,8 @@ infighting setting. Saves before 4555 are converted when loaded.
   - `p_mobj.cpp` `AActor::Serialize` (saves before 4555);
   - `version.h` (SAVEVER 4555);
   - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
+- Sounds: `d_dehacked.cpp` `DehFindSound`, `ReplaceSoundName` and `PatchSoundNames`, and `s_sound.h`'s
+  `S_FindSoundTentative` declaration.
 
 ## Tests
 
@@ -231,3 +239,9 @@ infighting setting. Saves before 4555 are converted when loaded.
   - With a shared group 3, the shot must be spared under normal infighting and must hurt on a `totalinfighting` map.
 
   The two hurting checks fail on the tree before the change, and the spared one passes on both.
+- `fuactl scenarios mbfdehsounds` (`tools/fuactl/scenarios/mbfdehsounds.mjs`), offline and on a server and its clients: a
+  DSDHacked thing's "Alert sound = 1000" comes before the `[SOUNDS]` block that names 1000 and 1.
+  - The thing's sound must be the placeholder `~dsdhacked/#999`.
+  - `soundlist` must show the placeholder with its new lump, and `weapons/pistol` with sound 1's.
+
+  All three checks fail on the tree before the change.

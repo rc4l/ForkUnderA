@@ -84,6 +84,7 @@
 #include "features/mbf21/computation/dehflags_compute.h"
 #include "features/mbf21/computation/dehweapons_compute.h"
 #include "features/mbf21/computation/dehthing_compute.h"
+#include "features/mbf21/computation/dehsound_compute.h"
 #include "features/decorate-uzdoom/vanillatrans.h"
 
 // [SO] Just the way Randy said to do it :)
@@ -709,10 +710,26 @@ int PrepareStateParameters(FState * state, int numparams, const PClass *cls);// 
 
 static const PClass *LookupThingType(int value);
 
-// [Doruk-Aksoy] uzdoom@24d57b58c: a DeHackEd sound number, 1-based, as no sound outside the table where SoundMap[n-1] read out of bounds.
-static FSoundID DehSoundNumber(int number)
+// [Doruk-Aksoy] UZDoom's DehFindSound: a 0-based DeHackEd sound index's table sound, else in a DSDHacked patch its placeholder, which a [SOUNDS] line may name before or after.
+static FSoundID DehFindSound(int index, bool mustexist = false)
 {
-	return (number >= 1 && (unsigned)number <= SoundMap.Size()) ? SoundMap[number - 1] : FSoundID(0);
+	const int mapped = (index >= 0 && (unsigned)index < SoundMap.Size()) ? int(SoundMap[index]) : 0;
+	switch (zx::mbf21::ComputeDehSoundSlot(index, SoundMap.Size(), mapped, DsdHackedEnabled, mustexist))
+	{
+	case zx::mbf21::kDehSoundMapped:
+		return SoundMap[index];
+	case zx::mbf21::kDehSoundTentative:
+	{
+		const unsigned before = S_sfx.Size();
+		const int id = S_FindSoundTentative(zx::mbf21::ComputeDehTentativeSoundName(index).c_str());
+		// [Doruk-Aksoy] A new sound changes the table's size, by which the name hash is keyed.
+		if (S_sfx.Size() != before)
+			S_HashSounds();
+		return FSoundID(id);
+	}
+	default:
+		return FSoundID(0);
+	}
 }
 
 // Hacks the parameter list for the given state so as to convert MBF-args (misc1 and misc2) into real args.
@@ -791,10 +808,10 @@ void SetDehParams(FState * state, int codepointer)
 		break;
 	case MBF_Scratch:	// misc1 = damage, misc 2 = sound
 		StateParams.Set(ParamIndex+0, new FxConstant(value1, *pos));							// damage
-		if (value2) StateParams.Set(ParamIndex+1, new FxConstant(DehSoundNumber(value2), *pos));	// hit sound
+		if (value2) StateParams.Set(ParamIndex+1, new FxConstant(DehFindSound(value2 - 1, true), *pos));	// hit sound
 		break;
 	case MBF_PlaySound:
-		StateParams.Set(ParamIndex+0, new FxConstant(DehSoundNumber(value1), *pos));				// soundid
+		StateParams.Set(ParamIndex+0, new FxConstant(DehFindSound(value1 - 1), *pos));				// soundid
 		StateParams.Set(ParamIndex+1, new FxConstant(CHAN_BODY, *pos));							// channel
 		StateParams.Set(ParamIndex+2, new FxConstant(1.0, *pos));								// volume
 		StateParams.Set(ParamIndex+3, new FxConstant(false, *pos));								// looping
@@ -1143,8 +1160,9 @@ static void SetMBF21Params(FState *state, int codepointer)
 		case M21ARG_SOUND:
 			if (provided && val != 0)
 			{
-				if (val > 0 && (unsigned)val <= SoundMap.Size())
-					StateParams.Set(ParamIndex + m.param, new FxConstant(SoundMap[val - 1], *pos));
+				const FSoundID snd = DehFindSound(val - 1);
+				if (snd != 0)
+					StateParams.Set(ParamIndex + m.param, new FxConstant(snd, *pos));
 				else
 					Printf("Bad sound index %d for %s\n", val, cp.name);
 			}
@@ -1627,21 +1645,14 @@ static int PatchThing (int thingy)
 			}
 			else if (stricmp (Line1 + linelen - 6, " sound") == 0)
 			{
-				FSoundID snd;
-				
-				// [Doruk-Aksoy] 1-based, so the last sound is SoundMap.Size() itself, as UZDoom's DehFindSound(val - 1) reads it.
-				if (val <= 0 || val > (int64_t)SoundMap.Size())
-				{
-					if (endptr == Line2)
-					{ // Sound was not a (valid) number,
-						// so treat it as an actual sound name.
-						stripwhite (Line2);
-						snd = Line2;
-					}
-				}
-				else
-				{
-					snd = SoundMap[val-1];
+				// [Doruk-Aksoy] UZDoom's DehFindSound(val - 1), so a DSDHacked patch's number past the table gets its placeholder.
+				FSoundID snd = (val > 0 && val <= INT_MAX) ? DehFindSound((int)(val - 1)) : FSoundID(0);
+
+				if (snd == 0 && endptr == Line2)
+				{ // Sound was not a (valid) number,
+					// so treat it as an actual sound name.
+					stripwhite (Line2);
+					snd = Line2;
 				}
 
 				if (!strnicmp (Line1, "Alert", 5))
@@ -2903,8 +2914,28 @@ static int PatchSpriteNames (int dummy)
 	return result;
 }
 
-// [rc4l] DSDHacked: a [SOUNDS] block assigns names to new sound indices, e.g. "700 = CASIN0" for
-// the lump DSCASIN0. Grows SoundMap and registers the sound.
+// [Doruk-Aksoy] UZDoom's ReplaceSoundName: the sound a DeHackEd number reaches (a DSDHacked placeholder past the table) plays the lump DS<name>, every user of that sound with it.
+static void ReplaceSoundName (int index, const char *newname)
+{
+	const FSoundID snd = DehFindSound (index - 1);
+	if (snd == 0)
+		return;
+	sfxinfo_t *sfx = &S_sfx[snd];
+	FString dsname;
+	dsname.Format ("ds%s", newname);
+	sfx->lumpnum = Wads.CheckNumForName (dsname, ns_sounds);
+	sfx->bTentative = false;
+	sfx->bRandomHeader = false;
+	sfx->bLoadRAW = false;
+	sfx->b16bit = false;
+	sfx->bUsed = false;
+	// [Doruk-Aksoy] UZDoom clears the record's UserData flags, which are these bits here.
+	sfx->bPlayerReserve = false;
+	sfx->bPlayerCompat = false;
+	sfx->bPlayerSilent = false;
+}
+
+// [rc4l] DSDHacked: a [SOUNDS] block names sound numbers' lumps, e.g. "700 = CASIN0" for the lump DSCASIN0.
 static int PatchSoundNames (int dummy)
 {
 	int result;
@@ -2915,22 +2946,8 @@ static int PatchSoundNames (int dummy)
 	{
 		if (IsNum (Line1))
 		{
-			int index = atoi (Line1);
 			stripwhite (Line2);
-
-			if (index < 1)
-			{
-				Printf ("Bad sound index %s\n", Line1);
-				continue;
-			}
-
-			FString lumpname;
-			lumpname << "DS" << Line2;
-			int sndid = S_AddSound (Line2, lumpname);
-
-			while ((unsigned)index > SoundMap.Size ())
-				SoundMap.Push (FSoundID(0));
-			SoundMap[index - 1] = FSoundID(sndid);
+			ReplaceSoundName (atoi (Line1), skipwhite (Line2));
 		}
 		else
 		{
@@ -2938,8 +2955,7 @@ static int PatchSoundNames (int dummy)
 		}
 	}
 
-	// S_AddSound() only appends to S_sfx; it doesn't touch the name->index hash (built once from the
-	// SNDINFO sounds). Rebuild it so S_FindSound() can still find the older (incl. vanilla) sounds.
+	// [Doruk-Aksoy] A placeholder made here grew the sound table, by whose size the name hash is keyed.
 	S_HashSounds ();
 
 	return result;

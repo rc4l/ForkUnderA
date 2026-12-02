@@ -388,6 +388,7 @@ void S_UnloadReverbDef ();
 
 void S_HashSounds ();
 int S_FindSoundNoHash (const char *logicalname);
+int S_FindSoundTentative (const char *name);	// [Doruk-Aksoy] for DeHackEd's DSDHacked placeholder sounds
 bool S_AreSoundsEquivalent (AActor *actor, int id1, int id2);
 bool S_AreSoundsEquivalent (AActor *actor, const char *name1, const char *name2);
 int S_LookupPlayerSound (const char *playerclass, int gender, const char *logicalname);
