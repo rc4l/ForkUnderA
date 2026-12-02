@@ -300,6 +300,7 @@ enum
 	HUDMSGLayer_OverHUD,
 	HUDMSGLayer_UnderHUD,
 	HUDMSGLayer_OverMap,
+	HUDMSGLayer_FuaTop,		// [Doruk-Aksoy] Drawn over the co-op info and the target's name, see features/hudmsg-layers.
 
 	NUM_HUDMSGLAYERS,
 	HUDMSGLayer_Default = HUDMSGLayer_OverHUD,

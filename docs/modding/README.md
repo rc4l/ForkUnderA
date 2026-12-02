@@ -131,6 +131,8 @@ than only at class-definition time.
   back from a tracer, and lines and sectors read by index with `fua_LineInfo` and `fua_SectorInfo`.
 - [Named random streams](acs/Random_streams.md) — `fua_Random`, `fua_FRandom` and `fua_SetRandomSeed`:
   sequences of their own that never move `Random()`'s, kept in savegames and demos.
+- [HudMessage layers](acs/HudMessage_layers.md) — `HUDMSG_LAYER_FUA_TOP`: HudMessages drawn over the co-op info,
+  so a menu built from them covers it.
 
 ### GLDEFS
 

@@ -142,6 +142,7 @@
 #include "features/acs-traces/acstraces.h"   // [Doruk-Aksoy] line traces, fua_ 24050-24061
 #include "features/acs-random/acsrandom.h"   // [Doruk-Aksoy] named random streams, fua_ 24070-24072
 #include "features/acs-random/computation/random_compute.h"
+#include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -11856,7 +11857,7 @@ scriptwait:
 							msg->SetRenderStyle(STYLE_Add);
 						}
 						StatusBar->AttachMessage (msg, id ? 0xff000000|id : 0,
-							(type & HUDMSG_LAYER_MASK) >> HUDMSG_LAYER_SHIFT);
+							zx::hudlayers::ComputeHudLayerOfType(type));
 					}
 					if (type & HUDMSG_LOG)
 					{
