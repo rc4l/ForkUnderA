@@ -21,6 +21,8 @@
 | `GetActorFloorTerrain(tid)` | 205 | the name of the TERRAIN under the actor |
 | `StrArg(string)` | 206 | a name an action special takes, such as a named script for `ACS_Execute` |
 | `Floor(x)`, `Round(x)`, `Ceil(x)` | 207-209 | a fixed-point value made whole |
+| `GetSectorHealth(tag, part)` | 212 | the first tagged sector's floor (0), ceiling (1) or controlled 3D floor (2) health, its health group's where it has one; 0 is not destructible |
+| `GetLineHealth(lineid)` | 213 | the first line with that id's health, its health group's where it has one |
 | `GetNetID(tid, index [, ptr])` | 215 | the actor's net id, the same on a server and its clients, or 0 |
 | `SetActivatorByNetID(netid [, ptr])` | 216 | 1 after making that actor the activator, else 0 |
 | `GetLineX(lineid, along, offset)`, `GetLineY(...)` | 300, 301 | a point `along` the line (0 to 1.0), moved `offset` units off its front side |

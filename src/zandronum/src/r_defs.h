@@ -236,6 +236,12 @@ enum
 	SECSPAC_EyesBelowC	= 256,	// Trigger when player eyes go below fake ceiling
 	SECSPAC_EyesAboveC	= 512,	// Trigger when player eyes go above fake ceiling
 	SECSPAC_HitFakeFloor= 1024,	// Trigger when player hits fake floor
+	SECSPAC_DamageFloor = 1<<11,	// [Doruk-Aksoy] features/destructible: the floor is damaged
+	SECSPAC_DamageCeiling=1<<12,	// [Doruk-Aksoy] the ceiling is damaged
+	SECSPAC_DeathFloor	= 1<<13,	// [Doruk-Aksoy] the floor reaches 0 health
+	SECSPAC_DeathCeiling= 1<<14,	// [Doruk-Aksoy] the ceiling reaches 0 health
+	SECSPAC_Damage3D	= 1<<15,	// [Doruk-Aksoy] a 3D floor it controls is damaged
+	SECSPAC_Death3D		= 1<<16,	// [Doruk-Aksoy] a 3D floor it controls reaches 0 health
 };
 
 class ASectorAction : public AActor
@@ -682,7 +688,7 @@ struct sector_t : SectorReads<sector_t>
 	sector_t *FindModelFloorSector (fixed_t floordestheight) const;		// jff 2/04/98
 	sector_t *FindModelCeilingSector (fixed_t floordestheight) const;	// jff 2/04/98
 	int FindMinSurroundingLight (int max) const;
-	sector_t *NextSpecialSector (int type, sector_t *prev) const;		// [RH]
+	sector_t *NextSpecialSector (int type, sector_t *prev, bool skipVisited = false) const;		// [RH] [Doruk-Aksoy] skipVisited passes sectors marked with this validcount, as UZDoom's P_NextSpecialSectorVC
 	fixed_t FindLowestCeilingPoint (vertex_t **v) const;
 	fixed_t FindHighestFloorPoint (vertex_t **v) const;
 	void AdjustFloorClip () const;
@@ -909,6 +915,9 @@ struct sector_t : SectorReads<sector_t>
 	// [Doruk-Aksoy] A script's terrain for the floor and ceiling (ACS SetSectorTerrain, UDMF floorterrain/ceilingterrain), -1 for the flat's own.
 	int terrainnum[2];
 	sectordamage_t damage;	// [Doruk-Aksoy] features/sector-damage: what was [RH]'s damage and means-of-death
+	// [Doruk-Aksoy] features/destructible: UZDoom's health of each part (0 not destructible) and the group each shares (0 none).
+	int healthfloor, healthceiling, health3d;
+	int healthfloorgroup, healthceilinggroup, health3dgroup;
 
 	WORD ZoneNumber;	// [RH] Zone this sector belongs to
 	WORD MoreFlags;		// [RH] Internal sector flags
@@ -1272,6 +1281,8 @@ struct line_t
 	int 		validcount;	// if == validcount, already checked
 	int			locknumber;	// [Dusk] lock number for special
 	BYTE		automapstyle;	// [Doruk-Aksoy] features/line-specials: UZDoom's AutomapLineStyle, 0 its kind's colour
+	int			health;		// [Doruk-Aksoy] features/destructible: UZDoom's, 0 not destructible
+	int			healthgroup;	// [Doruk-Aksoy] the health group it shares, 0 none
 	// [BC] Have any of this line's textures been changed during the course of the level?
 	unsigned int TexChangeFlags;
 

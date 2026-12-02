@@ -27,6 +27,7 @@
 
 #include <string.h>
 #include <errno.h>
+#include "features/destructible/destructible.h"	// [Doruk-Aksoy] ResetHealth
 #include "features/gamecopy/level.h"   // [rc4l] the level as the copy holds it
 #include "features/gamecopy/players.h"   // [rc4l] the console player as the copy holds it
 #include "features/handoff/gamethread.h"   // [rc4l] TicInFlight
@@ -3818,6 +3819,9 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				zx::netreplication::TouchLine( ulIdx );
 		}
 	}
+
+	// [Doruk-Aksoy] features/destructible: every line's, part's and group's health back to the map's.
+	zx::destructible::ResetHealth( );
 
 	// Restore sector heights, flat changes, light changes, etc.
 	for ( ulIdx = 0; ulIdx < (ULONG)numsectors; ulIdx++ )

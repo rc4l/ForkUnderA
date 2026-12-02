@@ -67,6 +67,7 @@ export const THING = Object.freeze({
   HeartColumn: 36,
   SkullColumn: 37,
   EvilEye: 41,
+  Fatso: 67,
   TorchTree: 43,
   Stalagtite: 47,
   TechPillar: 48,

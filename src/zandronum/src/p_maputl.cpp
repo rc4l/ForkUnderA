@@ -154,6 +154,7 @@ fixed_t P_InterceptVector (const divline_t *v2, const divline_t *v1)
 void P_LineOpening (FLineOpening &open, AActor *actor, const line_t *linedef, 
 					fixed_t x, fixed_t y, fixed_t refx, fixed_t refy, int flags)
 {
+	open.topffloor = open.bottomffloor = NULL;
 	if (!(flags & FFCF_ONLY3DFLOORS))
 	{
 		sector_t *front, *back;

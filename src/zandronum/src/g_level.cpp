@@ -115,6 +115,7 @@
 #include "chat.h"
 #include "scoreboard.h"
 #include <set> // [CK] For CCMD listmusic
+#include <cstring>	// [rc4l] strncmp for the ending check in G_WorldDone
 
 #include "g_hub.h"
 #include "features/playerclass-fallback/zx_playerclassfallback.h" // [rc4l]
@@ -125,6 +126,7 @@
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] EnterLevel
 #include "features/acs-traces/acstraces.h"   // [Doruk-Aksoy] EnterLevel
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] Deferred, for the music volume a tic sets
+#include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 
 void STAT_StartNewGame(const char *lev);
 void STAT_ChangeLevel(const char *newl);
@@ -965,6 +967,7 @@ void G_ExitLevel (int position, bool keepFacing)
 		return;
 	}
 
+	level.flags3 |= LEVEL3_EXITNORMALUSED;	// [rc4l] uzdoom@49b77f3a1: picks the normal exit's text
 	G_ChangeLevel(G_GetExitMap(), position, keepFacing ? CHANGELEVEL_KEEPFACING : 0); 
 }
 
@@ -977,6 +980,7 @@ void G_SecretExitLevel (int position)
 		return;
 	}
 
+	level.flags3 |= LEVEL3_EXITSECRETUSED;	// [rc4l] uzdoom@49b77f3a1: picks the secret exit's text
 	G_ChangeLevel(G_GetSecretExitMap(), position, 0);
 }
 
@@ -1770,6 +1774,28 @@ void G_DoLoadLevel (int position, bool autosave)
 //
 //==========================================================================
 
+//==========================================================================
+//
+// [rc4l] uzdoom@49b77f3a1: the exit text the level being left keyed to the exit taken, or NULL.
+//
+//==========================================================================
+
+static FExitText *G_FindExitText (bool ending)
+{
+	if (level.info == NULL) return NULL;
+	zx::finale::ExitKey keys[2];
+	const int count = zx::finale::ComputeExitTextKeys(ending, ( level.flags3 & LEVEL3_EXITSECRETUSED ) != 0,
+		( level.flags3 & LEVEL3_EXITNORMALUSED ) != 0, keys);
+	for (int i = 0; i < count; i++)
+	{
+		const FName key = keys[i] == zx::finale::ExitKey::Secret ? FName(NAME_Secret)
+			: keys[i] == zx::finale::ExitKey::Normal ? FName(NAME_Normal) : FName(nextlevel.GetChars());
+		FExitText *ext = level.info->ExitMapTexts.CheckKey(key);
+		if (ext != NULL) return ext;
+	}
+	return NULL;
+}
+
 void G_WorldDone (void) 
 { 
 	cluster_info_t *nextcluster;
@@ -1786,9 +1812,11 @@ void G_WorldDone (void)
 
 	thiscluster = FindClusterInfo (level.cluster);
 
-	if (strncmp (nextlevel, "enDSeQ", 6) == 0)
+	const bool ending = strncmp (nextlevel, "enDSeQ", 6) == 0;
+	FName endsequence = NAME_None;
+	if (ending)
 	{
-		FName endsequence = ENamedName(strtol(nextlevel.GetChars()+6, NULL, 16));
+		endsequence = ENamedName(strtol(nextlevel.GetChars()+6, NULL, 16));
 		// Strife needs a special case here to choose between good and sad ending. Bad is handled elsewherw.
 		if (endsequence == NAME_Inter_Strife)
 		{
@@ -1802,72 +1830,69 @@ void G_WorldDone (void)
 				endsequence = NAME_Inter_Strife_Sad;
 			}
 		}
+	}
 
+	// [rc4l] uzdoom@49b77f3a1: the map's keyed exit text wins over the clusters' texts (features/mapinfo-per-level-finale).
+	nextcluster = ending ? thiscluster : FindClusterInfo (FindLevelInfo (nextlevel)->cluster);
+	FExitText *ext = G_FindExitText (ending);
+	zx::finale::FinaleFacts facts;
+	facts.ending = ending;
+	facts.singlePlayer = zx::net::IsSinglePlayer( );
+	facts.mapEntryFound = ext != NULL;
+	facts.mapEntryHasText = ext != NULL && ( ext->mDefined & FExitText::DEF_TEXT );
+	// [rc4l] uzdoom@20b6395cf: 'needclustertext' forces the cluster text even within the same cluster; 'noclustertext' suppresses it.
+	facts.noClusterText = ( level.flags3 & LEVEL3_NOCLUSTERTEXT ) != 0;
+	facts.forceClusterText = ( level.flags3 & LEVEL3_FORCECLUSTERTEXT ) != 0;
+	facts.sameCluster = nextcluster->cluster == level.cluster;
+	facts.nextClusterHasEnterText = nextcluster->EnterText.IsNotEmpty();
+	facts.thisClusterHasExitText = thiscluster->ExitText.IsNotEmpty();
+
+	switch (zx::finale::ComputeFinaleSource (facts))
+	{
+	case zx::finale::FinaleSource::MapText:
+		F_StartFinale (( ext->mDefined & FExitText::DEF_MUSIC ) ? ext->mMusic.GetChars() : gameinfo.finaleMusic.GetChars(),
+			( ext->mDefined & FExitText::DEF_MUSIC ) ? ext->mOrder : gameinfo.finaleOrder,
+			0, 0,
+			( ext->mDefined & FExitText::DEF_BACKDROP ) ? ext->mBackdrop.GetChars() : gameinfo.FinaleFlat.GetChars(),
+			ext->mText,
+			false,
+			ext->mDefined & FExitText::DEF_PIC,
+			ext->mDefined & FExitText::DEF_LOOKUP,
+			ending, endsequence);
+		break;
+
+	case zx::finale::FinaleSource::ClusterEnter:
+		F_StartFinale (nextcluster->MessageMusic, nextcluster->musicorder,
+			nextcluster->cdtrack, nextcluster->cdid,
+			nextcluster->FinaleFlat, nextcluster->EnterText,
+			nextcluster->flags & CLUSTER_ENTERTEXTINLUMP,
+			nextcluster->flags & CLUSTER_FINALEPIC,
+			nextcluster->flags & CLUSTER_LOOKUPENTERTEXT,
+			false);
+		break;
+
+	case zx::finale::FinaleSource::ClusterExit:
 		F_StartFinale (thiscluster->MessageMusic, thiscluster->musicorder,
-			thiscluster->cdtrack, thiscluster->cdid,
+			thiscluster->cdtrack, nextcluster->cdid,
 			thiscluster->FinaleFlat, thiscluster->ExitText,
 			thiscluster->flags & CLUSTER_EXITTEXTINLUMP,
 			thiscluster->flags & CLUSTER_FINALEPIC,
 			thiscluster->flags & CLUSTER_LOOKUPEXITTEXT,
-			true, endsequence);
-	}
-	else
-	{
-		nextcluster = FindClusterInfo (FindLevelInfo (nextlevel)->cluster);
+			ending, endsequence);
+		break;
 
-		// [ZandroX] uzdoom@49b77f3a1: a level may define its own finale text
-		// (exittext/textflat/textpic/textmusic) that takes precedence over the
-		// cluster's exit/enter text.
-		if (level.info != NULL && level.info->FinaleText.IsNotEmpty()
-			&& NETWORK_GetState( ) == NETSTATE_SINGLE)
+	default:
+		// [rc4l] An ending whose texts are turned off still plays its end sequence.
+		if (ending)
 		{
-			const char *music = level.info->FinaleMusic.IsNotEmpty()
-				? level.info->FinaleMusic.GetChars() : thiscluster->MessageMusic.GetChars();
-			int musicorder = level.info->FinaleMusic.IsNotEmpty()
-				? level.info->finalemusicorder : thiscluster->musicorder;
-			const char *flat = level.info->FinaleFlat.IsNotEmpty()
-				? level.info->FinaleFlat.GetChars() : thiscluster->FinaleFlat.GetChars();
-			F_StartFinale (music, musicorder,
+			F_StartFinale (thiscluster->MessageMusic, thiscluster->musicorder,
 				thiscluster->cdtrack, thiscluster->cdid,
-				flat, level.info->FinaleText,
-				false,
-				level.info->flags3 & LEVEL3_FINALEPIC,
-				level.info->flags3 & LEVEL3_LOOKUPEXITTEXT,
-				false);
-			return;
+				thiscluster->FinaleFlat, "", false, false, false,
+				true, endsequence);
 		}
-
-		// [rc4l] uzdoom@20b6395cf: 'needclustertext' forces the cluster text even within the same
-		// cluster; 'noclustertext' suppresses it entirely.
-		if ((( nextcluster->cluster != level.cluster ) || ( level.flags3 & LEVEL3_FORCECLUSTERTEXT ))
-			&& !( level.flags3 & LEVEL3_NOCLUSTERTEXT )
-			&& NETWORK_GetState( ) == NETSTATE_SINGLE )
-		{
-			// Only start the finale if the next level's cluster is different
-			// than the current one and we're not in deathmatch. [BC] And we're not in multiplayer
-			if (nextcluster->EnterText.IsNotEmpty())
-			{
-				F_StartFinale (nextcluster->MessageMusic, nextcluster->musicorder,
-					nextcluster->cdtrack, nextcluster->cdid,
-					nextcluster->FinaleFlat, nextcluster->EnterText,
-					nextcluster->flags & CLUSTER_ENTERTEXTINLUMP,
-					nextcluster->flags & CLUSTER_FINALEPIC,
-					nextcluster->flags & CLUSTER_LOOKUPENTERTEXT,
-					false);
-			}
-			else if (thiscluster->ExitText.IsNotEmpty())
-			{
-				F_StartFinale (thiscluster->MessageMusic, thiscluster->musicorder,
-					thiscluster->cdtrack, nextcluster->cdid,
-					thiscluster->FinaleFlat, thiscluster->ExitText,
-					thiscluster->flags & CLUSTER_EXITTEXTINLUMP,
-					thiscluster->flags & CLUSTER_FINALEPIC,
-					thiscluster->flags & CLUSTER_LOOKUPEXITTEXT,
-					false);
-			}
-		}
+		break;
 	}
-} 
+}
  
 //==========================================================================
 //
