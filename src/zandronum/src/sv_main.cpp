@@ -4578,6 +4578,13 @@ bool SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid )
 
 //*****************************************************************************
 //
+void SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume )
+{
+	ComputeLoopingSoundVolume( g_LoopingSounds, pActor, ComputeStopSlot( channel ), fVolume );
+}
+
+//*****************************************************************************
+//
 void SERVER_ClearLoopingChannels( AActor *pActor )
 {
 	ComputeForgetLooping( g_LoopingSounds, pActor );

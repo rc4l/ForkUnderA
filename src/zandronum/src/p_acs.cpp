@@ -7129,9 +7129,11 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				int chan = args[1];
 				float volume = FIXED2FLOAT(args[2]);
 
+				// [Doruk-Aksoy] Clients play the sounds, so a server sends each actor's change (net-replication), which Zandronum never did.
 				if (args[0] == 0)
 				{
 					S_ChangeSoundVolume(activator, chan, volume);
+					zx::netreplication::SendSoundVolume(activator, chan, volume);
 				}
 				else
 				{
@@ -7141,6 +7143,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 					while ((spot = it.Next()) != NULL)
 					{
 						S_ChangeSoundVolume(spot, chan, volume);
+						zx::netreplication::SendSoundVolume(spot, chan, volume);
 					}
 				}
 			}

@@ -482,6 +482,20 @@ void SERVERCOMMANDS_FuaDamageTaken( ULONG ulPlayer, const zx::damagetaken::Repor
 //*****************************************************************************
 //
 // [Doruk-Aksoy] ACS SetMusicVolume's factor, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSoundVolume command;
+	command.SetActor( pActor );
+	command.SetChannel( channel );
+	command.SetVolume( ComputeSoundVolumeToWire( volume ));
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	ServerCommands::FuaSetMusicVolume command;

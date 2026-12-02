@@ -32,6 +32,14 @@ void SendLocalSound(AActor *viewed, int channel, const char *sound, float volume
 	}
 }
 
+void SendSoundVolume(AActor *actor, int channel, float volume)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	SERVER_SetLoopingVolume(actor, channel, volume);
+	SERVERCOMMANDS_FuaSoundVolume(actor, channel, volume);
+}
+
 void SendPolyobjSoundStop(int polyNum)
 {
 	if (zx::net::IsServer())

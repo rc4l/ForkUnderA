@@ -96,7 +96,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingTranslation`, `SendThingFrame`, `SendPuff`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
-- `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `SendLocalSound`).
+- `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `SendLocalSound`, `SendSoundVolume`).
 
 ## In-engine hooks
 

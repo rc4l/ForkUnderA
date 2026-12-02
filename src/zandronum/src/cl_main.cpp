@@ -8280,6 +8280,14 @@ void ServerCommands::SetMapMusic::Execute()
 
 //*****************************************************************************
 //
+void ServerCommands::FuaSoundVolume::Execute()
+{
+	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
+	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
+}
+
+//*****************************************************************************
+//
 void ServerCommands::FuaSetMusicVolume::Execute()
 {
 	// [Doruk-Aksoy] ACS SetMusicVolume, run on the server, kept to a factor the music can play at.

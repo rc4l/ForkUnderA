@@ -61,6 +61,9 @@ void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *a
 // [Doruk-Aksoy] The slot a stop names: a channel's low three bits, or -1 (every slot) for a negative channel.
 int ComputeStopSlot(int channel);
 
+// [Doruk-Aksoy] The record after ACS SoundVolume sets actor's loops on slot (-1 every slot) to volume, so a joiner hears them at it.
+void ComputeLoopingSoundVolume(std::vector<ZxLoopingSound> &list, const void *actor, int slot, float volume);
+
 // [Doruk-Aksoy] Whether actor already loops soundId on slot.
 bool ComputeIsLooping(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId);
 
