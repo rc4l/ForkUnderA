@@ -271,16 +271,20 @@ const unsigned int* EnteredIds(unsigned int& count);
 // arrival is matched against, and paired by tic with its missile to time its draw (9.3).
 void NoteLocalFire(int x, int y, unsigned int tic);
 
+// [Kaori-Chani] The local time the live pass predicted `tic` at, where its missile's wait starts.
+void NoteLocalTic(unsigned int tic);
+
 }} // namespace zx::netsnapshot
 
-// The fire-to-draw census, reset on read: `hist` of CLENT_FIRE_BUCKETS, and the
-// jump arrays 4 each, one per early record, in units a tic.
+// The own-fire census, reset on read: `hist` of CLENT_FIRE_BUCKETS, the wind-up summed and its
+// worst over the timed pairs, and the jump arrays 4 each, one per early record, in units a tic.
 #define CLENT_FIRE_BUCKETS       5       // <35, <70, <105, <175, 175+ ms
 
 namespace zx { namespace netsnapshot {
 
 void LocalFireStats(unsigned int* hist, unsigned int& samples,
 	unsigned int& worstMS, unsigned int& unmatched, unsigned int& doubles,
+	unsigned int& windSum, unsigned int& windWorst, unsigned int& untimed,
 	double* jumpAcc, unsigned int* jumpN, double* jumpWorst);
 
 }} // namespace zx::netsnapshot

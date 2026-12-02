@@ -39,9 +39,11 @@ TEST(SnapshotOwnFire, EachShotPairsWithItsOwnMissileByTicWhicheverComesFirst)
 		const unsigned int tic = 100 + 14 * k, ms = 5000 + 400 * k;
 		ComputeOwnFireMissile(f, ownfiretest_Missile(tic, ms, 70 + k), out);
 		EXPECT_FALSE(out.paired) << "held for the arm that comes after it";
+		ComputeOwnFireTic(f, tic, ms + 5);
 		EXPECT_TRUE(ComputeOwnFireArm(f, ownfiretest_Shot(tic, ms + 5), out));
 		EXPECT_TRUE(out.paired);
-		EXPECT_EQ(0u, out.waitMS) << "met before its shot, so drawable at once";
+		EXPECT_EQ(0u, out.waitMS) << "met before its tic was predicted, so drawable at once";
+		EXPECT_TRUE(out.timed);
 		EXPECT_EQ(70 + k, out.id) << "its own missile, shot " << k;
 		EXPECT_EQ(0u, out.expired);
 	}
@@ -56,13 +58,16 @@ TEST(SnapshotOwnFire, AMissileServesOnlyAShotItsServerHadProcessed)
 	SnapOwnFire f;
 	ComputeOwnFireReset(f, 96, 1000);
 	SnapOwnFireOut out;
+	ComputeOwnFireTic(f, 200, 1000);
 	EXPECT_TRUE(ComputeOwnFireArm(f, ownfiretest_Shot(200, 1000), out));
 	EXPECT_FALSE(out.paired);
 	ComputeOwnFireMissile(f, ownfiretest_Missile(199, 1060, 5), out);
 	EXPECT_FALSE(out.paired) << "the server had not processed tic 200 yet";
+	ComputeOwnFireTic(f, 201, 1028);
 	ComputeOwnFireMissile(f, ownfiretest_Missile(201, 1130, 6), out);
 	EXPECT_TRUE(out.paired);
-	EXPECT_EQ(130u, out.waitMS);
+	EXPECT_EQ(102u, out.waitMS) << "from when tic 201 was predicted";
+	EXPECT_EQ(1u, out.windupTics);
 	EXPECT_EQ(6u, out.id);
 
 	const SnapOwnShot at = ownfiretest_Shot(300, 2000);
@@ -84,6 +89,7 @@ TEST(SnapshotOwnFire, ASecondArmAtAHeldTicIsTheSameShotAndANewShotReplacesNone)
 	SnapOwnFireOut out;
 	EXPECT_TRUE(ComputeOwnFireArm(f, ownfiretest_Shot(10, 100), out));
 	EXPECT_FALSE(ComputeOwnFireArm(f, ownfiretest_Shot(10, 101), out)) << "the same shot";
+	ComputeOwnFireTic(f, 24, 500);
 	EXPECT_TRUE(ComputeOwnFireArm(f, ownfiretest_Shot(24, 500), out));
 	EXPECT_EQ(2u, f.nShots);
 	EXPECT_EQ(0u, out.expired);
@@ -92,6 +98,46 @@ TEST(SnapshotOwnFire, ASecondArmAtAHeldTicIsTheSameShotAndANewShotReplacesNone)
 	EXPECT_EQ(60u, out.waitMS) << "the newest shot it serves, tic 24's, not tic 10's";
 	EXPECT_EQ(1u, f.nShots);
 	EXPECT_EQ(10u, f.shots[0].tic) << "tic 10's still waits for its own";
+}
+
+// [Kaori-Chani] The wait runs from when the client predicted the served tic, so a weapon's wind-up
+// is reported beside it as fire to served tics, and a tic whose time isn't held leaves it untimed.
+TEST(SnapshotOwnFire, TheWaitRunsFromTheServedTicsPredictedTimeWithTheWindUpBesideIt)
+{
+	SnapOwnFire f;
+	ComputeOwnFireReset(f, 96, 1000);
+	SnapOwnFireOut out;
+	ComputeOwnFireArm(f, ownfiretest_Shot(100, 1000), out);
+	ComputeOwnFireMissile(f, ownfiretest_Missile(108, 1300, 1), out);
+	EXPECT_TRUE(out.paired);
+	EXPECT_FALSE(out.timed) << "no tic's time held yet";
+	EXPECT_EQ(0u, out.waitMS);
+	EXPECT_EQ(8u, out.windupTics);
+
+	for (unsigned int t = 100; t <= 110; ++t)
+		ComputeOwnFireTic(f, t, 1000 + 28 * (t - 100));
+	ComputeOwnFireArm(f, ownfiretest_Shot(100, 1000), out);
+	ComputeOwnFireMissile(f, ownfiretest_Missile(108, 1244, 2), out);
+	EXPECT_TRUE(out.timed);
+	EXPECT_EQ(20u, out.waitMS) << "from tic 108's 1224, not the shot's 1000";
+	EXPECT_EQ(8u, out.windupTics);
+
+	ComputeOwnFireArm(f, ownfiretest_Shot(110, 1280), out);
+	ComputeOwnFireMissile(f, ownfiretest_Missile(111, 1290, 3), out);
+	EXPECT_TRUE(out.timed);
+	EXPECT_EQ(0u, out.waitMS) << "met before the client predicted tic 111";
+
+	ComputeOwnFireArm(f, ownfiretest_Shot(99, 1290), out);
+	ComputeOwnFireMissile(f, ownfiretest_Missile(99, 1300, 4), out);
+	EXPECT_TRUE(out.paired);
+	EXPECT_FALSE(out.timed) << "tic 99's time was never held";
+
+	for (unsigned int t = 111; t <= 100 + SNAP_OWNFIRE_TICS; ++t)
+		ComputeOwnFireTic(f, t, 2000);
+	ComputeOwnFireArm(f, ownfiretest_Shot(100, 2000), out);
+	ComputeOwnFireMissile(f, ownfiretest_Missile(100, 2010, 5), out);
+	EXPECT_TRUE(out.paired);
+	EXPECT_FALSE(out.timed) << "tic 100's slot has since held a later tic";
 }
 
 // [Kaori-Chani] A match in the middle of a ring closes the gap behind it: the held entries after

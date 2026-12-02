@@ -4434,10 +4434,11 @@ static void ghost_Report()
 	// The local player's own projectiles, apart from the monster-fired ones.
 	{
 		unsigned int fh[CLENT_FIRE_BUCKETS], fs = 0, fw = 0, fu = 0, fd = 0;
+		unsigned int wsum = 0, wworst = 0, fa = 0;
 		unsigned int jn[4];
 		double ja[4], jw[4];
-		LocalFireStats(fh, fs, fw, fu, fd, ja, jn, jw);
-		if ((fs != 0) || (fu != 0))
+		LocalFireStats(fh, fs, fw, fu, fd, wsum, wworst, fa, ja, jn, jw);
+		if ((fs != 0) || (fu != 0) || (fa != 0))
 		{
 			char jbuf[160];
 			unsigned int jat = 0;
@@ -4458,9 +4459,11 @@ static void ghost_Report()
 			const double finv = (fs > 0) ? (100.0 / (double)fs) : 0.0;
 			ghost_Print("[snap] own fire: %u shots | to first draw <35ms %.0f%% "
 				"<70 %.0f%% <105 %.0f%% <175 %.0f%% 175+ %.0f%% (worst %u ms)"
-				" | speed by record (mean/worst)%s | %u unmatched, %u double arms\n",
+				" | fire to served %.1f tics (worst %u) | speed by record (mean/worst)%s"
+				" | %u unmatched, %u untimed, %u double arms\n",
 				fs, fh[0] * finv, fh[1] * finv, fh[2] * finv,
-				fh[3] * finv, fh[4] * finv, fw, jbuf, fu, fd);
+				fh[3] * finv, fh[4] * finv, fw, (fs > 0) ? ((double)wsum / (double)fs) : 0.0,
+				wworst, jbuf, fu, fa, fd);
 		}
 	}
 

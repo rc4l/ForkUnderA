@@ -11,6 +11,21 @@ void ComputeOwnFireReset(SnapOwnFire& f, int radius, unsigned int windowMS)
 	f.nMissiles = 0;
 	f.radius = radius;
 	f.windowMS = windowMS;
+	for (unsigned int i = 0; i < SNAP_OWNFIRE_TICS; ++i)
+		f.ticHeld[i] = false;
+	f.newestTic = 0;
+	f.haveTic = false;
+}
+
+void ComputeOwnFireTic(SnapOwnFire& f, unsigned int tic, unsigned int ms)
+{
+	const unsigned int slot = tic % SNAP_OWNFIRE_TICS;
+	f.ticNum[slot] = tic;
+	f.ticMS[slot] = ms;
+	f.ticHeld[slot] = true;
+	if ((f.haveTic == false) || ((int)(tic - f.newestTic) > 0))
+		f.newestTic = tic;
+	f.haveTic = true;
 }
 
 bool ComputeOwnFireServes(const SnapOwnFire& f, const SnapOwnShot& s, const SnapOwnMissile& m)
@@ -46,17 +61,34 @@ static void ownfire_Expire(SnapOwnFire& f, unsigned int nowMS, SnapOwnFireOut& o
 	f.nMissiles = keep;
 }
 
-static void ownfire_Pair(const SnapOwnShot& s, const SnapOwnMissile& m, SnapOwnFireOut& out)
+// [Kaori-Chani] Timed from the client's prediction of the missile's served tic, 0 if met before it,
+// and untimed once that tic's time has left the ring or when none was ever held.
+static void ownfire_Pair(const SnapOwnFire& f, const SnapOwnShot& s, const SnapOwnMissile& m,
+	SnapOwnFireOut& out)
 {
 	out.paired = true;
-	out.waitMS = ((int)(m.ms - s.ms) > 0) ? (m.ms - s.ms) : 0;
 	out.id = m.id;
+	out.windupTics = m.servedTic - s.tic;
+	out.waitMS = 0;
+	out.timed = f.haveTic;
+	if ((f.haveTic == false) || ((int)(m.servedTic - f.newestTic) > 0))
+		return;
+	const unsigned int slot = m.servedTic % SNAP_OWNFIRE_TICS;
+	if ((f.ticHeld[slot] == false) || (f.ticNum[slot] != m.servedTic))
+	{
+		out.timed = false;
+		return;
+	}
+	const int waited = (int)(m.ms - f.ticMS[slot]);
+	out.waitMS = (waited > 0) ? (unsigned int)waited : 0;
 }
 
 bool ComputeOwnFireArm(SnapOwnFire& f, const SnapOwnShot& s, SnapOwnFireOut& out)
 {
 	out.paired = false;
 	out.waitMS = 0;
+	out.windupTics = 0;
+	out.timed = false;
 	out.id = 0;
 	out.expired = 0;
 	ownfire_Expire(f, s.ms, out);
@@ -67,7 +99,7 @@ bool ComputeOwnFireArm(SnapOwnFire& f, const SnapOwnShot& s, SnapOwnFireOut& out
 	{
 		if (ComputeOwnFireServes(f, s, f.missiles[i]))
 		{
-			ownfire_Pair(s, f.missiles[i], out);
+			ownfire_Pair(f, s, f.missiles[i], out);
 			for (unsigned int k = i + 1; k < f.nMissiles; ++k)
 				f.missiles[k - 1] = f.missiles[k];
 			--f.nMissiles;
@@ -89,6 +121,8 @@ void ComputeOwnFireMissile(SnapOwnFire& f, const SnapOwnMissile& m, SnapOwnFireO
 {
 	out.paired = false;
 	out.waitMS = 0;
+	out.windupTics = 0;
+	out.timed = false;
 	out.id = 0;
 	out.expired = 0;
 	ownfire_Expire(f, m.ms, out);
@@ -96,7 +130,7 @@ void ComputeOwnFireMissile(SnapOwnFire& f, const SnapOwnMissile& m, SnapOwnFireO
 	{
 		if (ComputeOwnFireServes(f, f.shots[i], m))
 		{
-			ownfire_Pair(f.shots[i], m, out);
+			ownfire_Pair(f, f.shots[i], m, out);
 			for (unsigned int k = i + 1; k < f.nShots; ++k)
 				f.shots[k - 1] = f.shots[k];
 			--f.nShots;

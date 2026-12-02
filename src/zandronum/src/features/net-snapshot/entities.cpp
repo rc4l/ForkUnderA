@@ -184,6 +184,8 @@ static unsigned int g_fireDoubles = 0;    // second arms at a tic already held
 static unsigned int  g_fireHist[CLENT_FIRE_BUCKETS] = { 0, 0, 0, 0, 0 };
 static unsigned int  g_fireSamples = 0, g_fireWorstMS = 0;
 static unsigned int  g_fireUnmatched = 0;   // shots no enter was paired with
+static unsigned int  g_fireUntimed = 0;     // pairs whose served tic's time had gone
+static unsigned int  g_fireWindSum = 0, g_fireWindWorst = 0;   // fire to served tics
 static unsigned int  g_fireTrackId = 0;     // the matched shot, still being watched
 static unsigned int  g_fireTrackRecs = 0;   // POS records it has received
 // Kept per ordinal record, in units a tic, not summed.
@@ -193,10 +195,15 @@ static double        g_fireJumpWorst[4] = { 0.0, 0.0, 0.0, 0.0 };
 
 void zx::netsnapshot::LocalFireStats(unsigned int* hist, unsigned int& samples,
 	unsigned int& worstMS, unsigned int& unmatched, unsigned int& doubles,
+	unsigned int& windSum, unsigned int& windWorst, unsigned int& untimed,
 	double* jumpAcc, unsigned int* jumpN, double* jumpWorst)
 {
 	doubles = g_fireDoubles;
 	g_fireDoubles = 0;
+	windSum = g_fireWindSum;
+	windWorst = g_fireWindWorst;
+	untimed = g_fireUntimed;
+	g_fireWindSum = g_fireWindWorst = g_fireUntimed = 0;
 	for (unsigned int i = 0; i < CLENT_FIRE_BUCKETS; ++i)
 	{
 		hist[i] = g_fireHist[i];
@@ -223,6 +230,14 @@ static void clent_OwnFireCount(const SnapOwnFireOut& o)
 	g_fireUnmatched += o.expired;
 	if (o.paired == false)
 		return;
+	// [Kaori-Chani] One whose served tic's predicted time had gone is still watched, but untimed.
+	if (o.timed == false)
+	{
+		++g_fireUntimed;
+		g_fireTrackId = o.id;
+		g_fireTrackRecs = 0;
+		return;
+	}
 	const unsigned int waited = o.waitMS;
 	const int b = (waited < 35) ? 0 : (waited < 70) ? 1 : (waited < 105) ? 2
 		: (waited < 175) ? 3 : 4;
@@ -230,6 +245,9 @@ static void clent_OwnFireCount(const SnapOwnFireOut& o)
 	++g_fireSamples;
 	if (waited > g_fireWorstMS)
 		g_fireWorstMS = waited;
+	g_fireWindSum += o.windupTics;
+	if (o.windupTics > g_fireWindWorst)
+		g_fireWindWorst = o.windupTics;
 	// Its next few position records, whose catch-up tells enter latency from the bit's
 	// warm-up (9.3).
 	g_fireTrackId = o.id;
@@ -258,6 +276,12 @@ void zx::netsnapshot::NoteLocalFire(int x, int y, unsigned int tic)
 	if (ComputeOwnFireArm(g_ownFire, s, o) == false)
 		++g_fireDoubles;
 	clent_OwnFireCount(o);
+}
+
+void zx::netsnapshot::NoteLocalTic(unsigned int tic)
+{
+	clent_OwnFireInit();
+	ComputeOwnFireTic(g_ownFire, tic, NowMS());
 }
 
 // Sampler exits, as SnapSampleCensus in the header describes them.
