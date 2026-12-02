@@ -171,3 +171,13 @@ TEST(ModelLight, AWideModelsListTakesTheLightsUZDoomGathers)
 	ComputeWideModelLights(nodes.data(), (int)nodes.size(), actor, lights, 8, lightsIn, stamp.data(), 2u, out);
 	EXPECT_EQ(3u, out.size());
 }
+
+// [Doruk-Aksoy] A node on the back side is walked on into, as BSPNodeWalkCircle steps to children[1]: subsector 2 in front of the root, node 0 (subsectors 0 and 1) behind it.
+TEST(ModelLight, TheWalkStepsIntoABackNode)
+{
+	std::vector<WalkNode> n(2);
+	n[0] = { { { 64.f, 0.f, 0.f, 64.f }, { 64.f, 0.f, 64.f, 128.f } }, { -1, -2 } };
+	n[1] = { { { 64.f, 0.f, 200.f, 264.f }, { 64.f, 0.f, 0.f, 128.f } }, { -3, 0 } };
+	EXPECT_EQ((std::vector<int>{ 1 }), Walked(n, 100.f, 32.f, 4.f));
+	EXPECT_EQ((std::vector<int>{ 2, 1 }), Walked(n, 160.f, 32.f, 100.f));
+}

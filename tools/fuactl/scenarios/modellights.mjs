@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG, decodePNG } from "../src/pngcore.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
-import { runUzdoom, newestPng, parityUzdoomBackend } from "../src/uzdoom.mjs";
+import { runUzdoom, newestPng, parityUzdoomBackend, matchedCvars, PARITY_SIZE } from "../src/uzdoom.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { captureVulkan } from "../src/shot.mjs";
 import * as cap from "../src/capture.mjs";
@@ -125,9 +125,12 @@ export function judgeFace(label, map, excess) {
 
 export const VIEW = ["r_drawplayersprites 0", "crosshair 0"];
 
+// [Doruk-Aksoy] Each side's settings as cvar lines, both engines pinned to the same light and fog modes, filtering and framing (matchedCvars), so a lit face reads alike.
+export const matchedLines = (side) => Object.entries(matchedCvars(side)).map(([k, v]) => `${k} ${v}`);
+
 export async function judgeLaunch(c, inst, label) {
   const map = String(label).split(" ")[0];
-  for (const line of VIEW) await cap.exec(c, line);
+  for (const line of [...VIEW, ...matchedLines("ours")]) await cap.exec(c, line);
   await cap.waitTics(c, 35);
   const shot = await captureVulkan(c, path.join(os.tmpdir(), `fua-modellights-${String(label).replace(/\s+/g, "-")}.png`));
   if (!shot) return { line: `FAIL ${label}: no picture was taken`, failed: 1 };
@@ -145,7 +148,7 @@ if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process
   for (const map of MAPS) {
     const at = path.join(dir, map);
     fs.mkdirSync(at);
-    runUzdoom({ pk3: pk3File, map, chain: `wait 35;${VIEW.join(";")};wait 5;screenshot;wait 35;quit`, dir: at, backend });
+    runUzdoom({ pk3: pk3File, map, chain: `wait 35;${[...VIEW, ...matchedLines("uzdoom")].join(";")};wait 5;screenshot;wait 35;quit`, dir: at, backend });
     const png = newestPng(at);
     const r = png ? judgeFace(`${map} UZDoom ${backend}`, map, redExcess(decodePNG(png))) : { line: `FAIL ${map} UZDoom ${backend}: no picture`, failed: 1 };
     console.log(r.line);
@@ -154,5 +157,6 @@ if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process
   console.log(dir);
   process.exit(failed ? 1 : 0);
 } else {
-  runScenarioIfMain(import.meta.url, () => ({ name: "modellights", wad: buildModelLightsPk3(), maps: MAPS, sides: SIDES, judgeLaunch }), compareEachLaunch);
+  runScenarioIfMain(import.meta.url, () => ({ name: "modellights", wad: buildModelLightsPk3(), maps: MAPS, sides: SIDES, judgeLaunch,
+    size: [PARITY_SIZE.width, PARITY_SIZE.height] }), compareEachLaunch);
 }
