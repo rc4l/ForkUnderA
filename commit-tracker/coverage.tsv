@@ -3801,7 +3801,7 @@ f5afa30ee6193c9038722c31e282e2bb6e5adbec	2016-04-27T09:52:52Z	- added GetAngle(b
 934b1923d0b28640138d5aed2eb3132d3ab2a559	2016-04-27T10:37:38Z	- fixed: CheckForPushSpecial did not check blocking 3D midtextures.	pending		/
 ebca8cc5b0613a8a6a002ef12b137b6f3a3b30a4	2016-04-27T11:04:37Z	- added a portable config file option, for now only on Windows: If the engine finds a file named [GAMENAME]_portable.ini, it will use that instead of creating a user specific version, so that portable installs can carry their INI along.	pending		/
 262f3575aed8a101d96490cf350bf3a1b43cb82e	2016-04-27T11:16:35Z	- added a "custom" flag to drawmugshot so that the user-specified image can be forced to be used.	pending		/
-660aff562d2fbcc9c9e2a1ecaaa8f15c42e9cf22	2016-04-27T11:38:27Z	- Added support for THRU flags on bullets and rails. - ALLOWTHRUFLAGS must be used on the puffs, added for the sake of compatibility with older mods. This applies to the following: -- Bullets: THRUACTORS, THRUSPECIES -- Rails: Same as bullets, but includes THRUGHOST.	pending		/
+660aff562d2fbcc9c9e2a1ecaaa8f15c42e9cf22	2016-04-27T11:38:27Z	- Added support for THRU flags on bullets and rails. - ALLOWTHRUFLAGS must be used on the puffs, added for the sake of compatibility with older mods. This applies to the following: -- Bullets: THRUACTORS, THRUSPECIES -- Rails: Same as bullets, but includes THRUGHOST.	adapted	2b0ef65b4: features/thru-bits; puff rules read from the class defaults, not a spawned puff; a rail's MTHRUSPECIES stays Zandronum's, honoured without ALLOWTHRUFLAGS	2b0ef65b4
 c972caa9f3381d175c06af90cd70d00af83f9c46	2016-04-27T11:42:15Z	- Added rollIntensity and rollWave to A_QuakeEx. - Instead of moving the camera around, it rolls the camera. - This only has an effect in GZDoom.	pending		/
 be9b25e76057b092b6f9a633c81793cd612024dc	2016-04-27T11:42:15Z	Use ViewRoll instead of CamRoll, and removed CamRoll entirely. Begin work on interpolation.	pending		/
 762d186657b873a30b82b58200e5d76845b25e25	2016-04-27T11:42:16Z	Finished interpolation.	pending		/
@@ -14920,8 +14920,8 @@ e636c8044d1adc71c096fd093e0af431e384e458	2020-10-16T21:25:28Z	- fixed menu sound
 19444194a5f41c8f950a74e7f7f76624cf36b042	2020-10-17T07:14:58Z	- added missing decal assignments to the medium macs spheres for Heretic.	pending		/
 adf306d5b2f1557e5bfa8083199d31c67413361c	2020-10-17T07:22:27Z	- added a new 'Translate' struct which wraps the native methods of 'Translation'.	pending		/
 69da5c23a328f3a605eb6a3a2f0f4e09078eeb2e	2020-10-17T07:23:39Z	- Fixed: Server CVars did not immediately revert to their saved values upon loading a save file.	pending		/
-60f0d354779c260ac09f6c9150884d7b6cfc44e3	2020-10-17T07:51:24Z	Added ThruBits.	pending		/
-4ac75884880412a166af955b49c3a55c04ae60ab	2020-10-17T07:54:31Z	- did a bit of AActor reshuffling so that the new thruBits can be placed into a previously existing alignment gap.	pending		/
+60f0d354779c260ac09f6c9150884d7b6cfc44e3	2020-10-17T07:51:24Z	Added ThruBits.	adapted	2b0ef65b4: features/thru-bits; plus APROP_FUA_ThruBits for ACS, sent to clients	2b0ef65b4
+4ac75884880412a166af955b49c3a55c04ae60ab	2020-10-17T07:54:31Z	- did a bit of AActor reshuffling so that the new thruBits can be placed into a previously existing alignment gap.	skip	AActor reshuffle for UZDoom's own layout; ours sits in the cold fields (features/actor-layout)	/
 a89afe61f24dedf364b5146d9f404a45826c339a	2020-10-17T08:18:37Z	- use a few static asserts instead of runtime asserts in the VM's type code.	pending		/
 d6e962c91e0ad95b94f9f427dfd1ca1860633a99	2020-10-17T09:39:59Z	- upgraded code base to C++17.	pending		/
 0526e0e04e26331840123b4c3f650b3e77cd7009	2020-10-17T09:40:51Z	- fixed: Array.Insert must zero all elements before the new one if something gets inserted outside the existing range.	pending		/
@@ -14964,8 +14964,8 @@ f912712f9d71d4b63b94cc22edc08e445b8b6bfb	2020-10-25T12:14:19Z	- cleaned up c_con
 964417947fb78ad8d08873369c5315b995a3d634	2020-10-25T13:37:29Z	- use the border flat as console fallback instead of the title pic.	pending		/
 25485e05bcf18e6a2a98f8e26eab1b456301fa6a	2020-10-25T13:44:14Z	- changed border flat for Chex Quest, because at least CQ3 does not have FLOOR7_1.	pending		/
 66abbf647c997d455b0b5790477c6f3598f0270b	2020-10-25T13:50:45Z	- this was in the wrong branch	pending		/
-85a121ad282225254987b67233d340a460c9aee3	2020-10-25T14:37:15Z	ThruBits is now opt-in for convenience with the +THRUBITS flag.	pending		/
-e3d21d09c9ac32320dd0dc1e21c95d11ba22f56e	2020-10-25T14:37:15Z	Renamed flag to ALLOWTHRUBITS and rearranged the checks so the flag comes after.	pending		/
+85a121ad282225254987b67233d340a460c9aee3	2020-10-25T14:37:15Z	ThruBits is now opt-in for convenience with the +THRUBITS flag.	ported	2b0ef65b4: features/thru-bits	2b0ef65b4
+e3d21d09c9ac32320dd0dc1e21c95d11ba22f56e	2020-10-25T14:37:15Z	Renamed flag to ALLOWTHRUBITS and rearranged the checks so the flag comes after.	ported	2b0ef65b4: features/thru-bits	2b0ef65b4
 14776aebb6f5ea345f93198eac795f7afc24f88c	2020-10-25T14:41:30Z	- some minor adjustments to the console init interface.	pending		/
 e5ca3caa6cc816b6e840dc57dbd459cf89ad02e1	2020-10-25T14:42:08Z	Setting everything up.	pending		/
 8f74cebd4481b9eddc32878a5ccbb71f2cdcd6e4	2020-10-25T14:42:09Z	Added code for rotating the PSprite, courtesy of IvanDobrovski.	pending		/
