@@ -101,9 +101,11 @@ is counted in `levelmesh/dyn_dropped`, and `dumprenderer` prints it as `dyn_vert
   weapon and decals; and a model lit per pixel (`ModelPixelLight`), as `spritebuild.cpp` and `pspritebuild.cpp` mark one.
 - `computation/modellight_compute`: per-pixel model lights as UZDoom's `PutSprite` and `hw_GetDynModelLight` choose
   them (`ComputeModelPerPixelLight`; `fua_mesh_modellights 0` gives every model its actor's single CPU light again):
-  a model up to 16 wide takes its subsector's lights through that light link, a wider one every light that reaches
-  it (`ComputeModelLightLink`), and each light by `ShouldLightActor` (`ComputeModelTakesLight`), attenuated by the
-  angle it arrives at. Only a surface drawn from resident geometry has normals, so a CPU-path surface keeps the CPU
+  a model up to 16 wide takes its subsector's lights through that light link (`ComputeModelLightLink`), a wider one a
+  list of the lights linked in the subsectors its circle walks whose sphere touches it (`ComputeWideModelLights`,
+  `ComputeWalkCircle`, `ComputeBBoxCircle`, made once a tic by the backend), and each light by `ShouldLightActor`
+  (`ComputeModelTakesLight`), attenuated by the angle it arrives at. UZDoom gathers by section, ours by subsector, so a
+  light linked only to a part of the model's section its circle misses is left out here. Only a surface drawn from resident geometry has normals, so a CPU-path surface keeps the CPU
   light (`ComputeActorLightWords`). Scenario `modellights`, against UZDoom (`--uzdoom`).
 - `features/sidebyside/glchecks.cpp`: what GL reports to its observer (`gl/scene/gl_observer.h`), for the
   checks against GL only, read off GL's types there and handed over through the same calls the walks use.
