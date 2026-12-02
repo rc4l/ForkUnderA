@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, judgeParity, judgeNullDamage, judgeSectorDamage, judgeUzdoom, UZDOOM_CHAIN, sectorHealths, sectorDamageScript, SHARED_STEPS, OURS_STEPS, SET_SECTOR_DAMAGE, parseParity, lineCoord,
+import { CHECKS, judgeParity, judgeNullDamage, judgeSectorDamage, judgeUzdoom, UZDOOM_CHAIN, sectorHealths, sectorHealthLines, sectorDamageScript, SHARED_STEPS, OURS_STEPS, SET_SECTOR_DAMAGE, parseParity, lineCoord,
   buildScript, buildAcsParityPk3, TERRAIN, judgeTranslations, BARREL_AT, ICE, POOL, STRINGS } from "../scenarios/acsparity.mjs";
 import { ACSF, PCD } from "../src/acs.mjs";
 
@@ -21,15 +21,16 @@ test("UZDoom is judged by its own Ceil, which adds one to a whole number", () =>
   assert.match(judgeParity(logOf(uz)).join(), /Ceil\(2\.0\) is 196608, not 131072/);
 });
 
-test("SetSectorDamage hurts 10 a beat while set and the unknown type warns once", () => {
-  const warn = "SetSectorDamage: sectors here hold only the built-in damage types, so 'ZxPlasma' does normal damage.";
-  assert.deepEqual(judgeSectorDamage("sectordamage 90 90", `${warn}\nsectordamage 80 70 70`), []);
-  assert.match(judgeSectorDamage("sectordamage 100 100", `${warn}\nsectordamage 80 70 70`).join(), /script 3 logged healths 100,100/);
-  assert.match(judgeSectorDamage("sectordamage 90 90", "sectordamage 80 70 70").join(), /warned 0 times/);
-  assert.match(judgeSectorDamage("", `${warn}\n${warn}\nsectordamage 80 70 70`).join(), /null.*warned 2 times/);
+test("SetSectorDamage hurts 10 a beat while set, an unknown type alike", () => {
+  assert.deepEqual(judgeSectorDamage("sectordamage 90 90", "sectordamage 80 70 70"), []);
+  assert.match(judgeSectorDamage("sectordamage 100 100", "sectordamage 80 70 70").join(), /script 3 logged healths 100,100/);
+  // [Doruk-Aksoy] An interval of 1 hurt every tic, which the default 32 OURS_STEPS now spells out does not.
+  assert.match(judgeSectorDamage("sectordamage 90 90", "sectordamage 0 0 0").join(), /script 4 logged healths 0,0,0, not 80,70,70/);
+  assert.match(judgeSectorDamage("", "").join(), /script 3 logged healths null.*script 4 logged healths null/);
   assert.deepEqual(sectorHealths("x sectordamage 1 -2"), [1, -2]);
+  assert.deepEqual(sectorHealthLines("sectordamage 90 90\nsectordamage 80 70 70"), [[90, 90], [80, 70, 70]]);
   assert.equal(SET_SECTOR_DAMAGE, 94);
-  assert.equal(OURS_STEPS[0].length, 5);
+  assert.deepEqual(OURS_STEPS[0].slice(3), [32, 0]);
   const words = sectorDamageScript(SHARED_STEPS).words();
   assert.ok(words.includes(PCD.IFGOTO) && words.includes(SET_SECTOR_DAMAGE) && words.at(-1) === PCD.TERMINATE);
 });
@@ -68,11 +69,13 @@ test("the pk3 holds the map, its named script and the terrain", () => {
 
 test("UZDoom's acsparity log passes with UZDoom's answers and the healths ours logs", () => {
   const values = CHECKS.map((c) => ("uzdoom" in c ? c.uzdoom : c.want));
-  const log = `parity ${values.map((v) => (typeof v === "string" ? `<${v}>` : v)).join(" ")}\nsectordamage 90 90\n`;
+  const log = `parity ${values.map((v) => (typeof v === "string" ? `<${v}>` : v)).join(" ")}\nsectordamage 90 90\nsectordamage 80 70 70\n`;
   assert.deepEqual(judgeUzdoom(log), []);
   assert.match(judgeUzdoom(log.replace("sectordamage 90 90", "sectordamage 100 100")).join(), /healths 100,100, not 90,90/);
+  assert.match(judgeUzdoom(log.replace("sectordamage 80 70 70", "sectordamage 80 60 60")).join(), /script 4 logged healths 80,60,60, not 80,70,70/);
   assert.match(judgeUzdoom("").join(), /script 1 logged no checks/);
   assert.doesNotMatch(UZDOOM_CHAIN, /puke 2/);
+  assert.match(UZDOOM_CHAIN, /puke 3;.*puke 4;/);
 });
 
 test("SetTranslation's barrels are found where they stand, far and mud on Ice and wet given back its class's", () => {
