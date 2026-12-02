@@ -14,7 +14,7 @@
 | `FUA_HUD_COOPINFO` | 1 | the teammates' names, health, armour and weapons down the top corners in co-op and team games |
 | `FUA_HUD_TARGETNAME` | 2 | the name, and the details, of the player or monster under the crosshair |
 
-zt-bcc declares them for `-target fua`; ACC takes them from [`fua.acs`](fua.acs).
+zt-bcc's `zcommon.bcs` declares them.
 
 ## Usage
 

@@ -13,7 +13,7 @@
 | `HUDMSG_LAYER_OVERMAP` | `0x00002000` | over the automap, while it is open |
 | `HUDMSG_LAYER_FUA_TOP` | `0x00003000` | over the co-op info and the name of the player under the crosshair |
 
-`HUDMSG_LAYER_FUA_TOP` is declared in [`fua.acs`](fua.acs).
+`HUDMSG_LAYER_FUA_TOP` is declared in zt-bcc's `zcommon.bcs`.
 
 ## Usage
 

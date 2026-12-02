@@ -107,7 +107,7 @@ than only at class-definition time.
   ([#104](https://github.com/rc4l/ZandroX/pull/104))
 - [Post-process shaders](acs/Post-process_shaders.md) — `fua_SetShaderEnabled` and
   `fua_SetShaderUniform*`, for everyone or only the activator, optionally timed; the uniform calls set a
-  texture shader's `fua_Uniform` lines too. Declared for ACC in [`fua.acs`](acs/fua.acs).
+  texture shader's `fua_Uniform` lines too.
 - [Actor materials](gldefs/Actor_materials.md) — `fua_SetActorMaterial` and `fua_SetActorUniform*`, one
   actor's material and its own uniforms.
 - [Vector math](acs/Vectors.md) — `fua_Vec`, the exact length, unit, dot and cross zt-bcc's `vec2`
@@ -127,8 +127,6 @@ than only at class-definition time.
 - [Line traces](acs/Line_traces.md) — `fua_LineTrace` and `fua_Trace`: ZScript's `LineTrace` and `LineTracer`
   in ACS, rules deciding each hit, every hit property read back from a tracer, and lines and sectors read
   by index with `fua_LineInfo` and `fua_SectorInfo`.
-- [Line traces](acs/Line_traces.md) — `fua_LineTrace`: ZScript's `LineTrace` in ACS, every hit property read
-  back from a tracer, and lines and sectors read by index with `fua_LineInfo` and `fua_SectorInfo`.
 - [Named random streams](acs/Random_streams.md) — `fua_Random`, `fua_FRandom` and `fua_SetRandomSeed`:
   sequences of their own that never move `Random()`'s, kept in savegames and demos.
 - [HudMessage layers](acs/HudMessage_layers.md) — `HUDMSG_LAYER_FUA_TOP`: HudMessages drawn over the co-op info,
