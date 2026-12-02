@@ -267,9 +267,9 @@ const char* SampleExit();
 // acting on arrivals on the packet clock.
 const unsigned int* EnteredIds(unsigned int& count);
 
-// The local player fired from (x, y), stamped here on the clock the arrival is matched
-// against, and paired with the first missile entering near there to time its draw (9.3).
-void NoteLocalFire(int x, int y);
+// The local player fired from (x, y) at predicted tic `tic`, stamped here on the clock the
+// arrival is matched against, and paired by tic with its missile to time its draw (9.3).
+void NoteLocalFire(int x, int y, unsigned int tic);
 
 }} // namespace zx::netsnapshot
 
@@ -280,7 +280,7 @@ void NoteLocalFire(int x, int y);
 namespace zx { namespace netsnapshot {
 
 void LocalFireStats(unsigned int* hist, unsigned int& samples,
-	unsigned int& worstMS, unsigned int& unmatched,
+	unsigned int& worstMS, unsigned int& unmatched, unsigned int& doubles,
 	double* jumpAcc, unsigned int* jumpN, double* jumpWorst);
 
 }} // namespace zx::netsnapshot

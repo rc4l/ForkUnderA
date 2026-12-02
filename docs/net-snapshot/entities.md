@@ -1,6 +1,6 @@
 # entities: the ghost table, sampler and clock model
 
-Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.h, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute_test.cpp
 
 ## Responsibility
 
@@ -250,10 +250,21 @@ Report readings (each feeds a `[snap]` line or the replay's):
 - `MapStampStale`, `MapStampAhead`, `BeforeJoin`, `SoundIdStats`.
 - `ClientMoverStats`, `ClientLocalStats`, `ClientPSpriteStats`, `PropsEventStats`: records routed to
   each sink, and those with none installed.
-- `NoteLocalFire`, `LocalFireStats`: fire to the first sight of the player's own shot. The
-  report line is off until Phase 6 re-aims the stamp: the hook runs in the non-predicted pass,
-  after the snapshot carrying the missile's own enter, so each shot paired with the next shot's
-  missile and the figure was the interval between shots.
+- `NoteLocalFire`, `LocalFireStats`: fire to the first sight of the player's own shot, for the
+  `[snap] own fire` line. A shot is stamped at the tic the live pass predicts its fire, and a
+  missile entering near the player carries the client tic its payload's local block says the
+  server had processed; `ownfire_compute` pairs each shot with a missile that served its tic,
+  whichever the client meets first. On a LAN the missile lands a few ms before its shot's arm,
+  as the command goes out ahead of the live pass, so the wait reads 0 there; the old stamp paired
+  each shot with the next one's missile. A second arm at a held tic is the same shot (`double
+  arms`), and a shot is unmatched only once it outlives `CLENT_FIRE_MATCH_MS`. A hitscan shot
+  arms too and, with no missile to pair, always counts as unmatched, so the line is read on a
+  missile weapon. `ForgetWorld`, at a map load and on a reconnect, empties what is held.
+
+The own-fire pairing (`computation/ownfire_compute.h`):
+- `ComputeOwnFireReset`, `ComputeOwnFireServes`, `ComputeOwnFireArm`, `ComputeOwnFireMissile`:
+  forget what is held, the rule (served tic, radius, window either way), and the two arrivals,
+  a missile taking the newest shot it serves and a shot the oldest missile serving it.
 - `ClockStats`, `ClockDescribe`.
 
 The clock model (`computation/clock_compute.h`):
@@ -309,7 +320,7 @@ The stock call sites, each a `[Kaori-Chani]` line:
 - `cl_main.cpp`: `ResetMapStamp` in `client_ResetValuesOnConnection`; `SetMapFrame` and
   `AnchorMapStamp` in `SnapJoin`.
 - `cl_demo.cpp`: `ResetMapStamp` when playback starts.
-- `p_pspr.cpp`: `NoteLocalFire` in `P_FireWeapon`.
+- `p_pspr.cpp`: `NoteLocalFire` in `P_FireWeapon`, with the tic the live pass predicts.
 
 The rest of what the reference tree hooked into stock files is inside the module here: the snapshot
 sound's reads (`ReadFramePos`, `SoundIdUsable`, `CountSoundId`) are `apply.cpp`'s handler, the
@@ -344,6 +355,9 @@ The computation units are GoogleTest files under the 100% line gate:
 - `computation/join_compute_test.cpp`: the map stamp (the joined map, behind and ahead, the wrap and
   the halves' edges) and the map extent (whole units, fractions either side of 0, the `fixed_t`
   limits, and only widening).
+- `computation/ownfire_compute_test.cpp`: the LAN order the old stamp lost, each shot with its
+  own missile; a missile serving only a shot its server had processed; the double arm; and
+  unmatched shots, dropped strays and full rings.
 
 `fua_snap_verify` plays a recording through the decoder ([selftest.md](selftest.md)), and the fuzzer
 drives it with mutated payloads ([fuzz.md](fuzz.md)). Live: `[snap] checksum` reads 0 DIVERGED and
