@@ -246,6 +246,7 @@ enum
 	DEPF_HEXENBOUNCE,
 	DEPF_DOOMBOUNCE,
 	DEPF_INTERHUBSTRIP,
+	DEPF_HIGHERMPROB,	// [Doruk-Aksoy] UZDoom's MBF21 flag, MinMissileChance 160
 };
 
 enum

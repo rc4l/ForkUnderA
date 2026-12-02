@@ -113,6 +113,16 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   not sent and the second was refused with a warning (`ComputeFrameWire`). A snapshot record still names a frame only
   within the actor's own class line, so with snapshots on, such a frame does not reach a client's mirror yet (the
   snapshot author's).
+- `A_BossDeath` follows UZDoom's MBF21 boss flags (`ComputeBossDeathQualifies`). MAP07 and the `e#m8special` keys answer
+  the flags alone, with a replacement taking its replacee's, and the older `baronspecial`-style keys the vanilla type. The
+  stock bosses carry the flags, and Doom 1's MAPINFO uses the `e#m8special` keys. A level with only those keys now
+  reaches the check, where it returned early before. One class replacing both MAP07 bosses runs both floors.
+- DECORATE's `+HIGHERMPROB`, a deprecated flag in UZDoom, sets `MinMissileChance` to 160 (200 when cleared), and a
+  thing reads back as HIGHERMPROB while its chance is 160 or lower, a DeHackEd one too.
+- One rule decides whether a line blocks an actor, UZDoom's `P_IsBlockedByLine` (`ComputeLineBlocks`), for moving,
+  sliding and a polyobject's push. Sliding used to ignore floater lines, and a polyobject's push MBF21's land-monster
+  lines. UZDoom's DECORATE `+BLOCKASPLAYER` is added: player lines stop such an actor, a missile with it at blocking lines
+  too, and ACS traces with `TRF_BLOCKSELF` take it the same way.
 - A restart (`wad_reload`, a client's restart for a server's wads) forgets DSDHacked's run-time classes and frames
   (`DEH_ClearDsdTables`) before it frees every run-time class, so the next patches make them again. Before, the next
   patch reused the freed classes.
@@ -137,6 +147,8 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `dehflags.h` — `GetMBFBounceFactor`, `GetWallBounceFactor` and `CanJump` over an actor.
 - `computation/dehweapons_compute` — the ammo use a patched weapon's first attack implies.
 - `computation/dehthing_compute` — MBF21's "Blood color" table.
+- `computation/bossdeath_compute` — which boss deaths run a level's special, and MAP07's two floors.
+- `computation/lineblock_compute` — whether a line blocks an actor.
 - `computation/dehframes_compute` — how a save records an unowned DeHackEd frame, and `P_SetSafeFlash`'s choice.
 - `computation/dehsound_compute` — where a DeHackEd sound number leads (the table, a placeholder, or nowhere) and the
   placeholder's name.
@@ -211,6 +223,13 @@ infighting setting. Saves before 4555 are converted when loaded.
   - `p_mobj.cpp` `AActor::Serialize` (saves before 4555);
   - `version.h` (SAVEVER 4555);
   - `features/decorate-uzdoom/computation/decorateprops_compute` (DECORATE's groups as written).
+- Boss deaths: `p_enemy.cpp` `A_BossDeath`; the stock bosses' flags in `wadsrc/static/actors/doom/` (fatso, arachnotron,
+  bruiser, cyberdemon, spidermaster); `wadsrc/static/mapinfo/doom1.txt`.
+- `+HIGHERMPROB`: `thingdef/thingdef.h` `DEPF_HIGHERMPROB`, `thingdef/thingdef_data.cpp` and
+  `thingdef/thingdef_properties.cpp`'s deprecated-flag handlers.
+- Line blocking: `p_map.cpp` `P_IsBlockedByLine` (declared in `p_local.h`), `PIT_CheckLine` and `P_SlideMove`'s
+  traverse; `po_man.cpp`'s push; `thingdef/thingdef_data.cpp` `BLOCKASPLAYER`; `features/acs-traces` (`Shooter`'s
+  `blockedAsPlayer`); `tools/data/flag-bits-snapshot.txt`.
 - Frames:
   - `d_dehacked.cpp` `DEH_FrameNumber`, `DEH_FrameByNumber`, their maps built in `FinishDehPatch`, and the dev tool
     `fua_dev_dehframes` (the console player's weapon and flash frames by number);
@@ -243,7 +262,8 @@ infighting setting. Saves before 4555 are converted when loaded.
   - no clip from a zombieman with "Dropped item = 0";
   - a nail bomb's nails hitting a target past its explosion;
   - A_AddFlags COUNTITEM's item total;
-  - offline, the player's shells spent by a patched shotgun firing `A_ConsumeAmmo`.
+  - offline, the player's shells spent by a patched shotgun firing `A_ConsumeAmmo`;
+  - HIGHERMPROB reading back on the patched thing and on a DECORATE actor with `+HIGHERMPROB`.
 
   This branch's tree before the fixes fails every check.
 - `fuactl scenarios mbfuzalign` (`tools/fuactl/scenarios/mbfuzalign.mjs`), offline and on a server and its clients:
@@ -280,3 +300,9 @@ infighting setting. Saves before 4555 are converted when loaded.
 - `fuactl scenarios mbfdehrestart` (`tools/fuactl/scenarios/mbfdehrestart.mjs`): DeHackEd thing 600, past the things
   pool so its class is made at run time, stands on frame 20000. Offline it must be there and drawn right after each of
   two `wad_reload`s; on a server and its clients it must be there on all of them.
+- `fuactl scenarios mbfbossdeath` (`tools/fuactl/scenarios/mbfbossdeath.mjs`), offline and on a server and its clients: on
+  maps whose MAPINFO has only `e1m8special`, a DECORATE monster flagged +E1M8BOSS (MAP01) and the stock Baron (MAP02)
+  must each lower the tag 666 floor by dying.
+- `fuactl scenarios mbflineblock` (`tools/fuactl/scenarios/mbflineblock.mjs`), offline and on a server and its clients:
+  two walkers chase the player out of a zone ringed by player-blocking lines; the plain one must leave and the
+  `+BLOCKASPLAYER` one must stay in.

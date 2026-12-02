@@ -513,6 +513,7 @@ extern TArray<line_t *> spechit;
 
 
 bool	P_TestMobjLocation (AActor *mobj);
+bool	P_IsBlockedByLine (AActor *actor, line_t *line);	// [Doruk-Aksoy] uzdoom@c4ed0cefd, for moving, sliding and polyobject pushes
 bool	P_TestMobjZ (AActor *mobj, bool quick=true, AActor **pOnmobj = NULL);
 bool	P_CheckPosition (AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bool actorsonly=false);
 bool	P_CheckPosition (AActor *thing, fixed_t x, fixed_t y, bool actorsonly=false);

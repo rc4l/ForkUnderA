@@ -52,6 +52,7 @@
 #include "p_effect.h"
 #include "p_terrain.h"
 #include "features/mbf21/computation/damage_groups_compute.h"
+#include "features/mbf21/computation/lineblock_compute.h"	// [Doruk-Aksoy] P_IsBlockedByLine
 #include "features/hitboxviz/hitboxviz.h"
 #include "p_trace.h"
 #include "p_3dmidtex.h"
@@ -851,6 +852,25 @@ static int untouched(line_t *ld, FCheckPosition &tm)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@c4ed0cefd: whether a line blocks an actor, one rule for moving, sliding and a polyobject's push (zx::mbf21::ComputeLineBlocks).
+bool P_IsBlockedByLine (AActor *actor, line_t *line)
+{
+	zx::mbf21::LineBlockInput in;
+	in.lineBlocksAll = (line->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) != 0;
+	in.lineBlocksMonsters = (line->flags & ML_BLOCKMONSTERS) != 0;
+	in.lineBlocksLandMonsters = (line->flags & ML_BLOCKLANDMONSTERS) != 0;
+	in.lineBlocksPlayers = (line->flags & ML_BLOCK_PLAYERS) != 0;
+	in.lineBlocksFloaters = (line->flags & ML_BLOCK_FLOATERS) != 0;
+	// MBF considers that friendly monsters are not blocked by monster-blocking lines.
+	// This is added here as a compatibility option. Note that monsters that are dehacked
+	// into being friendly with the MBF flag automatically gain MF3_NOBLOCKMONST, so this
+	// just optionally generalizes the behavior to other friendly monsters.
+	in.passesMonsterLines = (actor->flags3 & MF3_NOBLOCKMONST)
+		|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (actor->flags & MF_FRIENDLY));
+	in.floats = (actor->flags & MF_FLOAT) != 0;
+	in.blockedAsPlayer = (actor->player != NULL) || (actor->flags8 & MF8_BLOCKASPLAYER);
+	return zx::mbf21::ComputeLineBlocks (in);
+}
 
 static // killough 3/26/98: make static
 
@@ -892,25 +912,20 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 
 	// MBF bouncers are treated as missiles here.
 	bool Projectile = (tm.thing->flags & MF_MISSILE || tm.thing->BounceFlags & BOUNCE_MBF);
-	// MBF considers that friendly monsters are not blocked by monster-blocking lines.
-	// This is added here as a compatibility option. Note that monsters that are dehacked
-	// into being friendly with the MBF flag automatically gain MF3_NOBLOCKMONST, so this
-	// just optionally generalizes the behavior to other friendly monsters.
-	bool NotBlocked = ((tm.thing->flags3 & MF3_NOBLOCKMONST)
-		|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (tm.thing->flags & MF_FRIENDLY)));
+	// [Doruk-Aksoy] UZDoom: a BLOCKASPLAYER missile stops at player and blocking lines too.
+	DWORD ProjectileBlocking = ML_BLOCKEVERYTHING | ML_BLOCKPROJECTILE;
+	if (tm.thing->flags8 & MF8_BLOCKASPLAYER)
+		ProjectileBlocking |= ML_BLOCK_PLAYERS | ML_BLOCKING;
 
-	if (!(Projectile) || (ld->flags & (ML_BLOCKEVERYTHING | ML_BLOCKPROJECTILE)))
+	if (!(Projectile) || (ld->flags & ProjectileBlocking))
 	{
 		if (ld->flags & ML_RAILING)
 		{
 			rail = true;
 		}
-		else if ((ld->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) || 				// explicitly blocking everything
-			(!(NotBlocked) && (ld->flags & ML_BLOCKMONSTERS)) || 				// block monsters only
-			(!(NotBlocked) && !(tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCKLANDMONSTERS)) || // [rc4l] MBF21: block non-floating monsters
-			(tm.thing->player != NULL && (ld->flags & ML_BLOCK_PLAYERS)) ||		// block players
-			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)) ||				// block projectiles
-			((tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCK_FLOATERS)))	// block floaters
+		// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, which also blocks a BLOCKASPLAYER actor at player lines.
+		else if (P_IsBlockedByLine(tm.thing, ld) ||
+			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)))				// block projectiles
 		{
 			if (tm.thing->flags2 & MF2_BLASTED)
 			{
@@ -3297,23 +3312,8 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 			}
 			goto isblocking;
 		}
-		if (li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING))
-		{
-			goto isblocking;
-		}
-		if (li->flags & ML_BLOCK_PLAYERS && slidemo->player != NULL)
-		{
-			goto isblocking;
-		}
-		if (li->flags & ML_BLOCKMONSTERS && !((slidemo->flags3 & MF3_NOBLOCKMONST)
-			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
-		{
-			goto isblocking;
-		}
-		// [rc4l] MBF21: block non-floating monsters.
-		if (li->flags & ML_BLOCKLANDMONSTERS && !(slidemo->flags & MF_FLOAT)
-			&& !((slidemo->flags3 & MF3_NOBLOCKMONST)
-			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
+		// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, floater lines and BLOCKASPLAYER included.
+		if (P_IsBlockedByLine(slidemo, li))
 		{
 			goto isblocking;
 		}

@@ -269,6 +269,8 @@ static FFlagDef ActorFlagDefs[]=
 	// this row just lets DECORATE set it via +FULLVOLSEE, matching GZDoom's
 	// DEFINE_FLAG(MF8, FULLVOLSEE, AActor, flags8). Needed by e.g. Eviternity II's DECORATE.
 	DEFINE_FLAG(MF8, FULLVOLSEE, AActor, flags8),
+	// [Doruk-Aksoy] UZDoom's BLOCKASPLAYER: player-blocking lines stop the actor too (P_IsBlockedByLine, traces).
+	DEFINE_FLAG(MF8, BLOCKASPLAYER, AActor, flags8),
 	// [rc4l] The MBF21 boss-action flags, exposed to DECORATE to match GZDoom
 	// (thingdef_data.cpp DEFINE_FLAG(MF8, E1M8BOSS...)). The flags and their behavior already exist
 	// from the MBF21 port (actor.h MF8_*; A_BossDeath in p_enemy.cpp consumes them) -- these rows just
@@ -411,6 +413,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_DEPRECATED_FLAG(HERETICBOUNCE),
 	DEFINE_DEPRECATED_FLAG(HEXENBOUNCE),
 	DEFINE_DEPRECATED_FLAG(DOOMBOUNCE),
+	DEFINE_DEPRECATED_FLAG(HIGHERMPROB),	// [Doruk-Aksoy] UZDoom's, MinMissileChance 160
 
 	// Deprecated flags with no more existing functionality.
 	DEFINE_DUMMY_FLAG(FASTER),				// obsolete, replaced by 'Fast' state flag

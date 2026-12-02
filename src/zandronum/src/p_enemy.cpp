@@ -67,6 +67,7 @@
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/chase-trim/chasetrim.h"
 #include "features/mbf21/computation/smartmove_compute.h"
+#include "features/mbf21/computation/bossdeath_compute.h"	// [Doruk-Aksoy] A_BossDeath's MBF21 boss flags
 #include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendWalkerTurned
 #include "c_dispatch.h"	// [Doruk-Aksoy] DEV_MODE_CCMD
 #include <cstring>
@@ -3930,7 +3931,12 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	}
 
 	// Ugh...
-	FName type = self->GetClass()->ActorInfo->GetReplacee()->Class->TypeName;
+	const PClass *replacee = self->GetClass()->ActorInfo->GetReplacee()->Class;
+	FName type = replacee->TypeName;
+	// [Doruk-Aksoy] uzdoom@e2e8ec8b3: a replacement takes the boss flags of what it replaces.
+	DWORD flags8 = self->flags8;
+	if (type != mytype)
+		flags8 |= GetDefaultByType (replacee)->flags8;
 	
 	// Do generic special death actions first
 	bool checked = false;
@@ -3954,35 +3960,36 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	// [RH] These all depend on the presence of level flags now
 	//		rather than being hard-coded to specific levels/episodes.
 
-	if ((level.flags & (LEVEL_MAP07SPECIAL|
-						LEVEL_BRUISERSPECIAL|
-						LEVEL_CYBORGSPECIAL|
-						LEVEL_SPIDERSPECIAL|
-						LEVEL_HEADSPECIAL|
-						LEVEL_MINOTAURSPECIAL|
-						LEVEL_SORCERER2SPECIAL)) == 0)
-		return;
+	// [Doruk-Aksoy] uzdoom@e2e8ec8b3: MAP07 and the e#m8special keys answer the MBF21 boss flags alone (the stock bosses carry them), the older specials the vanilla type.
+	zx::mbf21::BossDeathInput boss;
+	boss.anyBossDeath = (i_compatflags & COMPATF_ANYBOSSDEATH) != 0;	// [GZ] Added for UAC_DEAD
+	boss.map07 = (level.flags & LEVEL_MAP07SPECIAL) != 0;
+	boss.bruiser = (level.flags & LEVEL_BRUISERSPECIAL) != 0;
+	boss.cyborg = (level.flags & LEVEL_CYBORGSPECIAL) != 0;
+	boss.spider = (level.flags & LEVEL_SPIDERSPECIAL) != 0;
+	boss.head = (level.flags & LEVEL_HEADSPECIAL) != 0;
+	boss.minotaur = (level.flags & LEVEL_MINOTAURSPECIAL) != 0;
+	boss.sorcerer2 = (level.flags & LEVEL_SORCERER2SPECIAL) != 0;
+	boss.e1m8 = (level.flags3 & LEVEL3_E1M8SPECIAL) != 0;
+	boss.e2m8 = (level.flags3 & LEVEL3_E2M8SPECIAL) != 0;
+	boss.e3m8 = (level.flags3 & LEVEL3_E3M8SPECIAL) != 0;
+	boss.e4m8 = (level.flags3 & LEVEL3_E4M8SPECIAL) != 0;
+	boss.e4m6 = (level.flags3 & LEVEL3_E4M6SPECIAL) != 0;
+	boss.isBaron = type == NAME_BaronOfHell;
+	boss.isCyberdemon = type == NAME_Cyberdemon;
+	boss.isSpiderMastermind = type == NAME_SpiderMastermind;
+	boss.isIronlich = type == NAME_Ironlich;
+	boss.isMinotaur = type == NAME_Minotaur;
+	boss.isSorcerer2 = type == NAME_Sorcerer2;
+	boss.map07Boss1 = (flags8 & MF8_MAP07BOSS1) != 0;
+	boss.map07Boss2 = (flags8 & MF8_MAP07BOSS2) != 0;
+	boss.e1m8Boss = (flags8 & MF8_E1M8BOSS) != 0;
+	boss.e2m8Boss = (flags8 & MF8_E2M8BOSS) != 0;
+	boss.e3m8Boss = (flags8 & MF8_E3M8BOSS) != 0;
+	boss.e4m8Boss = (flags8 & MF8_E4M8BOSS) != 0;
+	boss.e4m6Boss = (flags8 & MF8_E4M6BOSS) != 0;
 
-	if ((i_compatflags & COMPATF_ANYBOSSDEATH) || ( // [GZ] Added for UAC_DEAD
-		// [rc4l] MBF21 lets a DeHackEd thing opt into a boss-death action via MF8_* flags, not just
-		// the hardcoded vanilla types.
-		((level.flags & LEVEL_MAP07SPECIAL) && (type == NAME_Fatso || type == NAME_Arachnotron || (self->flags8 & (MF8_MAP07BOSS1|MF8_MAP07BOSS2)))) ||
-		((level.flags & LEVEL_BRUISERSPECIAL) && (type == NAME_BaronOfHell || (self->flags8 & MF8_E1M8BOSS))) ||
-		((level.flags & LEVEL_CYBORGSPECIAL) && (type == NAME_Cyberdemon || (self->flags8 & (MF8_E2M8BOSS|MF8_E4M6BOSS)))) ||
-		((level.flags & LEVEL_SPIDERSPECIAL) && (type == NAME_SpiderMastermind || (self->flags8 & (MF8_E3M8BOSS|MF8_E4M8BOSS)))) ||
-		((level.flags & LEVEL_HEADSPECIAL) && (type == NAME_Ironlich)) ||
-		((level.flags & LEVEL_MINOTAURSPECIAL) && (type == NAME_Minotaur)) ||
-		((level.flags & LEVEL_SORCERER2SPECIAL) && (type == NAME_Sorcerer2)) ||
-		// [rc4l] uzdoom@e2e8ec8b3: MAPINFO e#m8special flags qualify a boss death by MF8 boss
-		// type; the action still comes from the shared LEVEL_SPECACTIONSMASK switch below.
-		((level.flags3 & LEVEL3_E1M8SPECIAL) && (self->flags8 & MF8_E1M8BOSS)) ||
-		((level.flags3 & LEVEL3_E2M8SPECIAL) && (self->flags8 & MF8_E2M8BOSS)) ||
-		((level.flags3 & LEVEL3_E3M8SPECIAL) && (self->flags8 & MF8_E3M8BOSS)) ||
-		((level.flags3 & LEVEL3_E4M8SPECIAL) && (self->flags8 & MF8_E4M8BOSS)) ||
-		((level.flags3 & LEVEL3_E4M6SPECIAL) && (self->flags8 & MF8_E4M6BOSS))
-	   ))
-		;
-	else
+	if (!zx::mbf21::ComputeLevelHasBossSpecial (boss) || !zx::mbf21::ComputeBossDeathQualifies (boss))
 		return;
 
 	if (!CheckBossDeath (self))
@@ -3997,17 +4004,20 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	}
 	if (level.flags & LEVEL_MAP07SPECIAL)
 	{
-		if (type == NAME_Fatso || (self->flags8 & MF8_MAP07BOSS1))
-		{
+		// [Doruk-Aksoy] uzdoom@e2e8ec8b3: one class replacing both flagged bosses runs both floors.
+		const PClass *fatso = PClass::FindClass (NAME_Fatso);
+		const PClass *arachnotron = PClass::FindClass (NAME_Arachnotron);
+		const bool sameReplacement = (type == NAME_Fatso || type == NAME_Arachnotron)
+			&& fatso != NULL && arachnotron != NULL
+			&& (GetDefaultByType (fatso)->flags8 & MF8_MAP07BOSS1)
+			&& (GetDefaultByType (arachnotron)->flags8 & MF8_MAP07BOSS2)
+			&& fatso->ActorInfo->GetReplacement () == arachnotron->ActorInfo->GetReplacement ();
+		const zx::mbf21::Map07Actions actions = zx::mbf21::ComputeMap07Actions (boss.map07Boss1, boss.map07Boss2, sameReplacement);
+		if (actions.lower666)
 			EV_DoFloor (DFloor::floorLowerToLowest, NULL, 666, FRACUNIT, 0, -1, 0, false);
-			return;
-		}
-
-		if (type == NAME_Arachnotron || (self->flags8 & MF8_MAP07BOSS2))
-		{
+		if (actions.raise667)
 			EV_DoFloor (DFloor::floorRaiseByTexture, NULL, 667, FRACUNIT, 0, -1, 0, false);
-			return;
-		}
+		return;
 	}
 	else
 	{

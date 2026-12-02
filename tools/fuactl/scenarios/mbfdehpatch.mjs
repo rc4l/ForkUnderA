@@ -11,9 +11,9 @@ import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const COUNTER_CVAR = "zx_dehpatch";
-export const STRINGS = [COUNTER_CVAR, "NORADIUSDMG", "BOSS", "MISSILEEVENMORE", "RETARGETAFTERSLAM", "NOTELEPORT", "ACTIVATEIMPACT", "ACTIVATEPCROSS", "Clip", "Shell", "HealthBonus"];
+export const STRINGS = [COUNTER_CVAR, "NORADIUSDMG", "BOSS", "MISSILEEVENMORE", "RETARGETAFTERSLAM", "NOTELEPORT", "ACTIVATEIMPACT", "ACTIVATEPCROSS", "Clip", "Shell", "HealthBonus", "HIGHERMPROB"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
-export const TID = { zombie: 10, sergeant: 11, missile: 12, boss: 13, higher: 14, item: 15, target: 16 };
+export const TID = { zombie: 10, sergeant: 11, missile: 12, boss: 13, higher: 14, item: 15, target: 16, decoHigher: 17 };
 const LEVELINFO_TOTAL_ITEMS = 5;
 // [Doruk-Aksoy] ZDoom's TakeInventory and CheckInventory p-codes, which act on the activator (the puking player).
 const TAKEINVENTORY = 145, CHECKINVENTORY = 147, APROP_HEALTH = 0, APROP_HEIGHT = 35, TARGET_HEALTH = 1000;
@@ -43,7 +43,9 @@ export const DEHACKED = [
 ].join("\n");
 
 // [Doruk-Aksoy] A COUNTITEM the actor gives itself through MBF21's pointer, as the map's item total must count.
-export const DECORATE = ["actor ZxItemFlag 20363", "{", "\t+NOGRAVITY", "\tStates", "\t{", "\tSpawn:", "\t\tTNT1 A 1", "\t\tTNT1 A -1 A_AddFlags(8388608)", "\t\tStop", "\t}", "}", ""].join("\n");
+export const DECORATE = ["actor ZxItemFlag 20363", "{", "\t+NOGRAVITY", "\tStates", "\t{", "\tSpawn:", "\t\tTNT1 A 1", "\t\tTNT1 A -1 A_AddFlags(8388608)", "\t\tStop", "\t}", "}",
+  // [Doruk-Aksoy] UZDoom's deprecated DECORATE flag, MinMissileChance 160, which reads back as set.
+  "actor ZxHigherProb 20365", "{", "\t+NOGRAVITY", "\t+HIGHERMPROB", "\tStates", "\t{", "\tSpawn:", "\t\tTNT1 A -1", "\t\tStop", "\t}", "}", ""].join("\n");
 
 // [Doruk-Aksoy] The words that leave each kind of value on the stack.
 export const READ = {
@@ -60,6 +62,8 @@ export const CHECKS = [
   ["MBF21 Bits = BOSS keeps splash immunity", "flag", [TID.boss, "NORADIUSDMG"], 1],
   ["MBF21 Bits = BOSS sets BOSS", "flag", [TID.boss, "BOSS"], 1],
   ["HIGHERMPROB is not MISSILEEVENMORE", "flag", [TID.higher, "MISSILEEVENMORE"], 0],
+  ["MBF21 Bits = HIGHERMPROB reads back as HIGHERMPROB", "flag", [TID.higher, "HIGHERMPROB"], 1],
+  ["DECORATE +HIGHERMPROB reads back", "flag", [TID.decoHigher, "HIGHERMPROB"], 1],
   ["a DeHackEd thing slams back to idle", "flag", [TID.zombie, "RETARGETAFTERSLAM"], 1],
   ["a patched missile cannot teleport", "flag", [TID.missile, "NOTELEPORT"], 1],
   ["a patched missile hits impact lines", "flag", [TID.missile, "ACTIVATEIMPACT"], 1],
@@ -84,6 +88,7 @@ export function buildDehPatchMap() {
   m.thing({ x: 384, y: 512, angle: 270, type: 20361, id: TID.boss });
   m.thing({ x: 640, y: 512, angle: 270, type: 20362, id: TID.higher });
   m.thing({ x: 512, y: 640, angle: 270, type: 20363, id: TID.item });
+  m.thing({ x: 448, y: 640, angle: 270, type: 20365, id: TID.decoHigher });
   m.thing({ x: 512, y: 128, angle: 90, type: 1 });
   addPlayerStarts(m, [[384, 128], [640, 128]]);
   return m;
