@@ -332,3 +332,8 @@ int zx::netsnapshot::ComputeTicBucket(int tics)
 {
 	return (tics < 4) ? 0 : (tics < 9) ? 1 : (tics < 18) ? 2 : (tics < 36) ? 3 : 4;
 }
+
+fixed_t zx::netsnapshot::ComputeHeldVelocity(fixed_t held, fixed_t wire)
+{
+	return (QuantVel(held) == QuantVel(wire)) ? held : wire;
+}

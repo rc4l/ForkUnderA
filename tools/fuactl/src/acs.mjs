@@ -130,6 +130,8 @@ function acseScripts(scripts, strings) {
 // [rc4l] The words that call action special `special` with up to five arguments, as `Special(a, b, c)` compiles.
 export function callSpecial(special, args) {
   if (args.length < 1 || args.length > 5) throw new Error(`a special takes 1 to 5 arguments, not ${args.length}`);
+  // [Doruk-Aksoy] A name missing from SPECIAL arrives undefined and would compile to special 0, a silent no-op.
+  if (!Number.isInteger(special)) throw new Error(`a special's number must be an integer, not ${special}`);
   return [...args.flatMap((a) => [PCD.PUSHNUMBER, a]), PCD.LSPEC1 + args.length - 1, special];
 }
 
