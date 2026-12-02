@@ -438,6 +438,8 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_SETSECTORFOGDENSITY ),	// [Doruk-Aksoy] a sector's own fog density (features/fog-density)
 	ENUM_ELEMENT ( SVC2_SETSECTORHEALTH ),	// [Doruk-Aksoy] each part of a sector's health (features/destructible)
 	ENUM_ELEMENT ( SVC2_SETLINEHEALTH ),	// [Doruk-Aksoy] a line's health (features/destructible)
+	ENUM_ELEMENT ( SVC2_SETTHINGFRAMEDEH ),	// [Doruk-Aksoy] a thing's frame by DeHackEd number (features/mbf21)
+	ENUM_ELEMENT ( SVC2_SETPLAYERPSPRITEDEH ),	// [Doruk-Aksoy] a player layer's frame by DeHackEd number (features/mbf21)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

@@ -4218,3 +4218,16 @@ DEV_MODE_CCMD (fua_dev_dehframes)
 	}
 	Printf ("dehframes weapon %s flash %s\n", shown[0].GetChars (), shown[1].GetChars ());
 }
+
+void DEH_ClearDsdTables ()
+{
+	// [Doruk-Aksoy] The frames were allocated one by one and point into class states the restart frees, so they go too.
+	TMap<int, FState *>::Iterator it (DsdStates);
+	TMap<int, FState *>::Pair *pair;
+	while (it.NextPair (pair))
+		delete pair->Value;
+	DsdStates.Clear ();
+	DsdActors.Clear ();
+	DehFrames.Clear ();
+	DehFrameNumbers.Clear ();
+}

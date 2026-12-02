@@ -3929,6 +3929,7 @@ void D_DoomMain (void)
 			SCOREBOARD_Destruct();			// [AK] Clear everything from the scoreboard.
 
 			GC::FullGC();					// perform one final garbage collection before deleting the class data
+			DEH_ClearDsdTables();			// [Doruk-Aksoy] DSDHacked's classes and frames, which the next line frees
 			PClass::ClearRuntimeData();		// clear all runtime generated class data
 			restart++;
 		}

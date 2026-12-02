@@ -1,26 +1,31 @@
 // [Doruk-Aksoy] DSDHacked frames past our DEHEXTRA pool (DEHSUPP numbers frames to 15999), which no class owns: exit 0 when a thing standing on frame 20000 keeps it through a save
-// and a reload, and the plasma rifle's flash, patched to frames 20010 and 20011, reaches 20011 by its DeHackEd number (UZDoom's P_SetSafeFlash),
-// offline and on a server whose player fires.
+// and a reload, the plasma rifle's flash, patched to frames 20010 and 20011, reaches 20011 by its DeHackEd number (UZDoom's P_SetSafeFlash), and
+// on a server a script's SetActorState to the thing's Death frame 20001 reaches every client (by DeHackEd number on the legacy netcode).
 //
 // usage:  node scenarios/mbfdehframes.mjs
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
-export const THING_CLASS = "Deh_Actor_156", THING_SPRITE = "BAL1C";
+export const THING_CLASS = "Deh_Actor_156", THING_SPRITE = "BAL1C", DEATH_SPRITE = "BAL1D", THING_TID = 60;
 export const FLASH_FRAMES = [20010, 20011];
 // [Doruk-Aksoy] DEHSUPP's sprite numbers: PLSF 13, BAL1 18; DeHackEd thing 157 is the pool's Deh_Actor_156.
 const PLSF = 13, BAL1 = 18;
+// [Doruk-Aksoy] ZDoom's SetActorState p-code, which a server sends on as SetThingFrame.
+const PCD_SETACTORSTATE = 334;
+export const STRINGS = ["Death"];
 
 export const DEHACKED = [
   "Patch File for DeHackEd v3.0", "", "Doom version = 2021", "Patch format = 6", "",
-  "Thing 157", "ID # = 20397", "Bits = SOLID", "Initial frame = 20000", "",
+  "Thing 157", "ID # = 20397", "Bits = SOLID", "Initial frame = 20000", "Death frame = 20001", "",
   "Frame 20000", `Sprite number = ${BAL1}`, "Sprite subnumber = 2", "Duration = -1", "Next frame = 20000", "",
+  "Frame 20001", `Sprite number = ${BAL1}`, "Sprite subnumber = 3", "Duration = -1", "Next frame = 20001", "",
   ...FLASH_FRAMES.flatMap((n, k) => [`Frame ${n}`, `Sprite number = ${PLSF}`, `Sprite subnumber = ${k}`, "Duration = 20", "Next frame = 0", ""]),
   "Weapon 5", `Firing frame = ${FLASH_FRAMES[0]}`, "",
 ].join("\n");
@@ -31,13 +36,16 @@ export function buildDehFramesMap() {
     () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 512, y: 128, angle: 90, type: 1 });
   addPlayerStarts(m, [[384, 128], [640, 128]]);
-  m.thing({ x: 512, y: 768, angle: 0, type: 20397 });
+  m.thing({ x: 512, y: 768, angle: 0, type: 20397, id: THING_TID });
   return m;
 }
 
+// [Doruk-Aksoy] Script 1: SetActorState(THING_TID, "Death"), puked on a server.
+export const DEATH_SCRIPT = [PCD.PUSHNUMBER, THING_TID, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0, PCD_SETACTORSTATE, PCD.DROP, PCD.TERMINATE];
+
 export function buildDehFramesPk3() {
   return pk3([
-    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDehFramesMap())) },
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDehFramesMap(), { behavior: acsScripts([{ code: DEATH_SCRIPT, open: false, number: 1 }], STRINGS) })) },
     { name: "dehacked.txt", data: DEHACKED },
   ]);
 }
@@ -56,11 +64,11 @@ export function judgeFlashes(seen) {
   return faults;
 }
 
-// [Doruk-Aksoy] Where the patched thing's frame is off on one instance.
-export function judgeThing(rows, when) {
-  const thing = rows.find((r) => r.c === THING_CLASS);
-  if (!thing) return [`${when}: no ${THING_CLASS}`];
-  return thing.sprite === THING_SPRITE ? [] : [`${when}: ${THING_CLASS} draws ${thing.sprite}, not ${THING_SPRITE}`];
+// [Doruk-Aksoy] Where the patched thing's frame is off on one instance, each copy it holds (a client's legacy copy and its mirror) judged.
+export function judgeThing(rows, when, sprite = THING_SPRITE) {
+  const copies = rows.filter((r) => r.c === THING_CLASS);
+  if (!copies.length) return [`${when}: no ${THING_CLASS}`];
+  return copies.filter((r) => r.sprite !== sprite).map((r) => `${when}: ${r.mirror ? "the mirror of " : ""}${THING_CLASS} draws ${r.sprite}, not ${sprite}`);
 }
 
 // [Doruk-Aksoy] Fires the plasma rifle for a while on one instance and returns each flash frame its player showed.
@@ -103,16 +111,25 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
 }
 
 export async function judgeNetplay(set, label, deps = {}) {
-  const { waitTics = cap.waitTics, rows = actorRows } = deps;
+  const { waitTics = cap.waitTics, rows = actorRows, exec = (cc, text) => cap.exec(cc, text, { quietMs: 400 }) } = deps;
   await waitTics(set.server.c, 10);
-  const faults = judgeThing(await rows(set.server.c), "the server").map((f) => f);
+  const faults = judgeThing(await rows(set.server.c), "the server");
   const player = set.clients.find((m) => m.role === "player");
   if (player) faults.push(...judgeFlashes(await fireAndWatch(player.c, deps)).map((f) => `${who(player)}: ${f}`));
-  return result(label, faults, "the server's thing stood on frame 20000, and the player's flash reached both patched frames");
+  await exec(set.server.c, "puke 1");
+  await waitTics(set.server.c, 20);
+  faults.push(...judgeThing(await rows(set.server.c), "the server after SetActorState", DEATH_SPRITE));
+  // [Doruk-Aksoy] A snapshot record names a frame within the actor's own class line, so a frame no class owns cannot reach its mirror yet (the snapshot author's).
+  const legacy = deps.config ? deps.config.name === "legacy" : /legacy/.test(label);
+  if (legacy) for (const m of set.clients) faults.push(...judgeThing(await rows(m.c, { mirrors: 1 }), `${who(m)} after SetActorState`, DEATH_SPRITE));
+  return result(label, faults, legacy ? "the player's flash reached both patched frames, and every client took the script's Death frame 20001"
+    : "the player's flash reached both patched frames, and the server took the script's Death frame 20001");
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehframes", wad: buildDehFramesPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

@@ -44,3 +44,22 @@ TEST(DehFrames, AnUnownedNumberedFlashTakesTheNumberedFrame)
 	EXPECT_EQ(ComputeSafeFlashPick(false, false, true, false), kFlashBase);
 	EXPECT_EQ(ComputeSafeFlashPick(false, false, false, false), kFlashBase);
 }
+
+TEST(DehFrames, AFrameTheClientTakesGoesByClassAndOffset)
+{
+	EXPECT_EQ(ComputeFrameWire(true, true, true), kFrameWireClassOffset);
+	EXPECT_EQ(ComputeFrameWire(true, true, false), kFrameWireClassOffset);
+}
+
+// [Doruk-Aksoy] A DSDHacked frame no class owns, or one a DeHackEd patch gave a thing from an unrelated class, which a client would refuse by class.
+TEST(DehFrames, ANumberedFrameTheClientWouldRefuseGoesByNumber)
+{
+	EXPECT_EQ(ComputeFrameWire(false, false, true), kFrameWireDehNumber);
+	EXPECT_EQ(ComputeFrameWire(true, false, true), kFrameWireDehNumber);
+}
+
+TEST(DehFrames, AnUnnumberedFrameKeepsTheOldRule)
+{
+	EXPECT_EQ(ComputeFrameWire(true, false, false), kFrameWireClassOffset);
+	EXPECT_EQ(ComputeFrameWire(false, false, false), kFrameWireNone);
+}

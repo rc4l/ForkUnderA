@@ -97,6 +97,8 @@
 #include "features/damage-taken/damagetaken.h"
 #include "features/net-session/computation/joinupdate_compute.h"
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
+#include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for frames sent by DeHackEd number
+#include "features/mbf21/computation/dehframes_compute.h"
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -1010,8 +1012,13 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 		return;
 
 	const PClass *stateOwner = FState::StaticFindStateOwner( pState );
+	const bool owned = stateOwner && stateOwner->ActorInfo && stateOwner->ActorInfo->OwnsState( pState );
+	const int dehFrame = DEH_FrameNumber( pState );
+	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's line) goes by its DeHackEd number.
+	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned,
+		owned && players[ulPlayer].ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ), dehFrame >= 0 );
 
-	if ( stateOwner && stateOwner->ActorInfo && stateOwner->ActorInfo->OwnsState( pState ))
+	if ( wire == zx::mbf21::kFrameWireClassOffset )
 	{
 		ServerCommands::SetPlayerPSprite command;
 		command.SetPlayer( &players[ulPlayer] );
@@ -1019,6 +1026,14 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 		command.SetOffset( pState - stateOwner->ActorInfo->OwnedStates );
 		// [overlay] The wire 'position' field is a byte, but ps_flash is now a large layer id.
 		// Only the two reserved weapon layers are replicated, so encode them compactly (0/1).
+		command.SetPosition( lPosition == ps_flash ? 1 : 0 );
+		command.sendCommandToClients( ulPlayerExtra, flags );
+	}
+	else if ( wire == zx::mbf21::kFrameWireDehNumber )
+	{
+		ServerCommands::SetPlayerPSpriteDeh command;
+		command.SetPlayer( &players[ulPlayer] );
+		command.SetFrame( dehFrame );
 		command.SetPosition( lPosition == ps_flash ? 1 : 0 );
 		command.sendCommandToClients( ulPlayerExtra, flags );
 	}
@@ -2488,8 +2503,21 @@ void SERVERCOMMANDS_SetThingFrame( AActor *pActor, FState *pState, ULONG ulPlaye
 	}
 
 	const PClass *stateOwner = FState::StaticFindStateOwner( pState );
+	const bool owned = stateOwner && stateOwner->ActorInfo && stateOwner->ActorInfo->OwnsState( pState );
+	const int dehFrame = DEH_FrameNumber( pState );
+	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or from a class the thing does not descend from) goes by its DeHackEd number.
+	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned,
+		owned && pActor->GetClass()->IsDescendantOf( stateOwner ), dehFrame >= 0 );
 
-	if ( stateOwner && stateOwner->ActorInfo && stateOwner->ActorInfo->OwnsState( pState ))
+	if ( wire == zx::mbf21::kFrameWireDehNumber )
+	{
+		ServerCommands::SetThingFrameDeh command;
+		command.SetActor( pActor );
+		command.SetFrame( dehFrame );
+		command.SetCallStateFunction( bCallStateFunction );
+		command.sendCommandToClients( ulPlayerExtra, flags );
+	}
+	else if ( wire == zx::mbf21::kFrameWireClassOffset )
 	{
 		int offset = pState - stateOwner->ActorInfo->OwnedStates;
 

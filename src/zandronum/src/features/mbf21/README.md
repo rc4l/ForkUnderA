@@ -107,6 +107,15 @@ for its fire mode. A negative or zero count is the ammo use, never a gift.
   number once the patches are applied (`DEH_FrameNumber`, UZDoom's `DehIndex`). A save records it as AActor plus that
   number past 1<<20 (SAVEVER 4556); before, nothing was written and the save could not be read. `P_SetSafeFlash` reaches
   a flash `index` frames past such a frame by number, as UZDoom does; before, it fell back to the first flash frame.
+- The legacy netcode sends a thing's or a player layer's frame by DeHackEd number (`SetThingFrameDeh`,
+  `SetPlayerPSpriteDeh`, extended commands appended last) where a client would refuse it by class and offset: a frame no
+  class owns, or one from a class the thing or weapon does not descend from, which a patch may give. Before, the first was
+  not sent and the second was refused with a warning (`ComputeFrameWire`). A snapshot record still names a frame only
+  within the actor's own class line, so with snapshots on, such a frame does not reach a client's mirror yet (the
+  snapshot author's).
+- A restart (`wad_reload`, a client's restart for a server's wads) forgets DSDHacked's run-time classes and frames
+  (`DEH_ClearDsdTables`) before it frees every run-time class, so the next patches make them again. Before, the next
+  patch reused the freed classes.
 
 **Groups:** infighting, projectile and splash groups are stored as written, as UZDoom stores them, so group 0 is no
 group; DSDA offset them so that DeHackEd's 0 was a group of its own. A projectile group counts only under normal
@@ -207,7 +216,11 @@ infighting setting. Saves before 4555 are converted when loaded.
     `fua_dev_dehframes` (the console player's weapon and flash frames by number);
   - `p_states.cpp` (the save);
   - `g_doom/a_doomweaps.cpp` `P_SetSafeFlash`;
-  - `version.h` (SAVEVER 4556).
+  - `sv_commands.cpp` `SERVERCOMMANDS_SetThingFrame` and `SERVERCOMMANDS_SetPlayerPSprite`, `cl_main.cpp`
+    `client_EnterThingFrame` and the two commands' handlers, `protocolspec/spec.misc.txt` and
+    `tools/data/protocol-snapshot.txt`;
+  - `version.h` (SAVEVER 4556);
+  - `d_main.cpp`'s restart, which calls `DEH_ClearDsdTables` before `PClass::ClearRuntimeData`.
 - Sounds: `d_dehacked.cpp` `DehFindSound`, `ReplaceSoundName` and `PatchSoundNames`, and `s_sound.h`'s
   `S_FindSoundTentative` declaration.
 
@@ -260,5 +273,10 @@ infighting setting. Saves before 4555 are converted when loaded.
   frame 20000, and the plasma rifle's flash is patched to frames 20010 and 20011.
   - The thing must still draw that frame after a save and a reload (offline).
   - The flash, read by `fua_dev_dehframes` while the player fires, must reach both frames.
+  - On a server, a script's `SetActorState` to the thing's Death frame 20001 must reach every client's copies on the
+    legacy netcode (with snapshots, the server only, as above).
 
   On a build with the save and the flash changes undone, the reload never reaches the level, and no flash reaches 20011.
+- `fuactl scenarios mbfdehrestart` (`tools/fuactl/scenarios/mbfdehrestart.mjs`): DeHackEd thing 600, past the things
+  pool so its class is made at run time, stands on frame 20000. Offline it must be there and drawn right after each of
+  two `wad_reload`s; on a server and its clients it must be there on all of them.

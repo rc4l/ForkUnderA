@@ -27,4 +27,13 @@ SafeFlashPick ComputeSafeFlashPick(bool classOwnsFlash, bool classOwnsWanted, bo
 	return (flashNumbered && numberedWantedExists) ? kFlashDehNumbered : kFlashBase;
 }
 
+FrameWire ComputeFrameWire(bool ownerFound, bool actorDescendsFromOwner, bool dehNumbered)
+{
+	if (ownerFound && actorDescendsFromOwner)
+		return kFrameWireClassOffset;
+	if (dehNumbered)
+		return kFrameWireDehNumber;
+	return ownerFound ? kFrameWireClassOffset : kFrameWireNone;
+}
+
 }} // namespace zx::mbf21

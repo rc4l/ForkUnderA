@@ -78,6 +78,8 @@ void FinishDehPatch ();
 int DEH_FrameNumber (const FState *state);
 // [Doruk-Aksoy] The frame a DeHackEd number names once the patches are applied, or NULL (UZDoom's dehExtStates).
 FState *DEH_FrameByNumber (int number);
+// [Doruk-Aksoy] Forgets DSDHacked's classes and frames before a restart frees the classes they point into, so the next patches make them again.
+void DEH_ClearDsdTables ();
 
 // [TP] & [Zalewa]
 TArray<FString> D_GetDehFileNames();
