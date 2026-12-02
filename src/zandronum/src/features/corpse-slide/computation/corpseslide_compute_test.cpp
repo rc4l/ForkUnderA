@@ -47,7 +47,7 @@ TEST(CorpseSlide, APushIsAwayFromTheLine)
 	EXPECT_DOUBLE_EQ(0, p.vy);
 	EXPECT_EQ(0, p.gear);
 	const Push slower = ComputeTorquePush(-512, 0, 64, kOverdrive + 1);
-	EXPECT_DOUBLE_EQ(0.25, slower.vx);
+	EXPECT_DOUBLE_EQ(0.5 / 128, slower.vx);
 	const Push north = ComputeTorquePush(512, 64, 0, 0);
 	EXPECT_DOUBLE_EQ(0, north.vx);
 	EXPECT_DOUBLE_EQ(0.5, north.vy);
@@ -61,7 +61,7 @@ TEST(CorpseSlide, AStrongPushGoesIntoOverdrive)
 	EXPECT_EQ(4, p.gear);
 	const Push top = ComputeTorquePush(1e10, 0, 64, kMaxGear - 1);
 	EXPECT_EQ(kMaxGear, top.gear);
-	EXPECT_NEAR(-1e10 * 64 / 32768.0 / 64 / 65536 * 64 / 2, top.vx, 1e-9);
+	EXPECT_NEAR(-1e10 / 32768.0 / 64 / 65536 * 64 / 2, top.vx, 1e-9);
 }
 
 // [Doruk-Aksoy] A line of no length pushes nothing.
