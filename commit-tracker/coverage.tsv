@@ -4205,7 +4205,7 @@ c1b5ba5b9064997cbe9802f1b5df59a88231d4e3	2016-06-21T04:22:43Z	Added SSE versions
 d15af1524cebd3e000bbd7971d9b5e51205cfde6	2016-06-21T07:38:47Z	Added mipmap support for floor and ceiling	pending		/
 613fa4c9e4f597ec8fd82aea7fdbedb85ae0f53a	2016-06-21T08:14:25Z	Fixed: GetDistance was missing the original Z check disabling introduced in commit bd16ccb.	pending		/
 ce0c2863b071c48118738257c8e6a8ed2e08c846	2016-06-21T08:31:25Z	- set 'maskedmidtex' compatibility option for Caverns of Darkness MAP07.	pending		/
-4899c405c37f58010972caaa531646e7724d16b3	2016-06-21T08:45:17Z	- fixed: all non-ZDoom compatibility profiles need compat_maskedmidtex set.	ported	compatmode presets 1, 3, 5 and 6 set compat_maskedmidtex	bf797bcb0
+4899c405c37f58010972caaa531646e7724d16b3	2016-06-21T08:45:17Z	- fixed: all non-ZDoom compatibility profiles need compat_maskedmidtex set.	ported	compatmode presets 1, 3, 5 and 6 set compat_maskedmidtex	d79505a71
 af20f31b94fa2354ee9a1c12c4aa29be938f4c8b	2016-06-21T08:46:12Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 c235de5c22f6f7aebbf36aa3f80a45e0f5f6accf	2016-06-21T19:55:08Z	Native mipmap support to FTexture	pending		/
 4142b6ed1b1dc858a4a7ab16ca2f01a79567ce3b	2016-06-21T20:03:34Z	GCC compile fix	pending		/
@@ -15871,7 +15871,7 @@ ce59b47e93883a7b8e423752b6bad2db36cb56b7	2022-04-26T18:50:37Z	- make StatusScree
 519ecbe8eb32c0bc497930b5a32eb2c6c440fde3	2022-04-28T22:12:51Z	- added Get/SetAmmoCapacity ZScript functions	pending		/
 de0fcc3b6c15338ea1fede5b7ee9c5ccd7e8ec83	2022-04-28T22:24:47Z	- restrict RealGibs for players only	pending		/
 ee109e0bd5cb5fac0c9aefc31909a860da311bc8	2022-04-28T22:25:41Z	- we do not need ‚corpsegibs‘. in compatibility.txt anymore.	pending		/
-c83344f5c2635a5ac0ee50c068c6c5b71021c69a	2022-04-28T22:28:34Z	- removed all remains of the corpsegibs flag and made vileghosts interactive	adapted	UZDoom's VILEGHOSTS is our COMPATF_CORPSEGIBS bit: compat_vileghosts (MAPINFO, compatibility table, cvar) aliases it; compat_corpsegibs keeps working	bf797bcb0
+c83344f5c2635a5ac0ee50c068c6c5b71021c69a	2022-04-28T22:28:34Z	- removed all remains of the corpsegibs flag and made vileghosts interactive	adapted	UZDoom's VILEGHOSTS is our COMPATF_CORPSEGIBS bit: compat_vileghosts (MAPINFO, compatibility table, cvar) aliases it; compat_corpsegibs keeps working	d79505a71
 c855ed90ea391526e00d837bb59658057170c843	2022-04-28T22:33:42Z	- made friendlyseeblocks writable.	pending		/
 bd885977e88a230d07fa9e6245691c2bb66e9aab	2022-04-28T22:47:06Z	- added MSTimef script function	pending		/
 6bce14b86f92837a7b7c3cc562dbfbe3e802fa49	2022-04-28T22:58:07Z	- added ‚repeat‘ option to SetLineActivation ACS function	pending		/
@@ -17755,7 +17755,7 @@ ab9b6320cb67843980d4c4e6f81323e8b5b04959	2024-11-16T02:58:39Z	Allow easier piece
 c31f45c6533e0ffb3acaff6543dacc07d287e1ae	2024-11-19T13:00:37Z	Fixed view for frozen players	pending		/
 99c058d168d0e840ed51eca8d06a2266796a38c5	2024-11-20T15:26:00Z	Added WorldHitscanFired and WorldHitscanPreFired (#2432)	pending		/
 1825c8ba77f660bb98c14f49238d5c7555593b50	2024-11-21T15:32:47Z	Fixed poison not clearing on revive	pending		/
-878c5f08575279171dbeb8403d2638660e3dace1	2024-11-22T11:23:53Z	Fixed missing checks in P_TestMobjZ (#2827)	adapted	features/testmobjz: PIT_CheckThing's order and missile rules via ComputeMissilePassesThing; no CanCollideWith or SPECTRAL here, as our PIT_CheckThing has neither	bf797bcb0
+878c5f08575279171dbeb8403d2638660e3dace1	2024-11-22T11:23:53Z	Fixed missing checks in P_TestMobjZ (#2827)	adapted	features/testmobjz: PIT_CheckThing's order and missile rules via ComputeMissilePassesThing; no CanCollideWith or SPECTRAL here, as our PIT_CheckThing has neither	d79505a71
 f2b52f620b64c6a9164f7bd3ae84bb7ee9e4659a	2024-11-23T19:39:22Z	move game-specific CVAR out of low level system code.	pending		/
 2dcd0fcda49192720b1587770e634e57807dd14f	2024-11-23T19:39:23Z	moved another declaration out of a global header.	pending		/
 ca3b0737ea3cc2b11c7e1e2670dd56073cb4a096	2024-11-23T19:39:23Z	contain the statnum hack for visual thinkers on the game side.	pending		/
@@ -19041,7 +19041,7 @@ b84eca29b1fa81004eef182151f47cca2bb3edee	2026-04-06T02:24:40Z	revert changes to 
 61b7e911409dd18642332c0ecf316a9eaae55f0a	2026-04-07T10:54:40Z	SetMaxDisplayItems from 2 to 4 for LoadList in Launcher	pending		/
 6b7625d3ccb5305fc27916a30d99b13bd834d1a3	2026-04-07T12:33:06Z	Fix missing geometry update of LauncherWindow when language changed	pending		/
 70ec7b64a223e66d4412fce61516b35586ef667e	2026-04-08T00:51:37Z	Emulate Mikoportals Compatibility flag	ported	COMPATF2_EMULATEMIKOPORTALS (1 << 19) in P_ZMovement via ComputeMikoportalWraps; cvar, MAPINFO key, compatibility table, menu	76c8ce0eb
-0dd21ea9cb94a7404ce58379bf12399a79c9b97c	2026-04-08T00:51:37Z	Add Compat Flag to Doom (Strict), Boom (Strict), MBF21 (Strict) compatmodes	ported	compatmode presets 2, 6 and 9 set compat_emulatemikoportals	bf797bcb0
+0dd21ea9cb94a7404ce58379bf12399a79c9b97c	2026-04-08T00:51:37Z	Add Compat Flag to Doom (Strict), Boom (Strict), MBF21 (Strict) compatmodes	ported	compatmode presets 2, 6 and 9 set compat_emulatemikoportals	d79505a71
 8e93072421cfe2ccc0e56171c71e80b89bfa6d34	2026-04-08T01:24:13Z	Fix oversights in stringtable refactor	pending		/
 c81ce1187e0d7ff91fd19c4c8e56888b4da727ed	2026-04-08T01:24:13Z	Use FName directly, instead of storing pointers	pending		/
 f2c98e3dd4acbadc5f3f1621451506b18e3bf84a	2026-04-08T01:24:13Z	Store and expose script	pending		/
