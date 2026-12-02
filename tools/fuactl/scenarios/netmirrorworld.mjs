@@ -96,9 +96,9 @@ export const SPARKER = [300, 300];
 // cone's near radius and inside the cull distance, so only the out-of-view hold applies.
 export const HURT_ROOM = [-1700, -1700, -1300, -1300], HURT_DAMAGE = 5, HURT_AFTER = 15;
 export const ZOMBIE_HEALTH = 20;
-// [Kaori-Chani] Part I's tracers, standing where they smoke whatever they aim at, and the tics each
-// machine counts the smoke, which only a client makes itself (fua_snap_nonetid_classes).
-export const TRACER_SPOT = [700, 300, 32], SMOKE_TICS = 140;
+// [Kaori-Chani] Part I's tracers, clear of what earlier parts leave, which a still missile explodes
+// on, and the tics each machine counts the smoke a client makes itself (fua_snap_nonetid_classes).
+export const TRACER_SPOT = [700, 150, 32], SMOKE_TICS = 140;
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -136,7 +136,8 @@ const serverERemove = () => [...num(TID.removed), PCD.LSPEC1, SPECIAL.Thing_Remo
 const serverERead = () => [...executeAlways(N.CL_E_READ, num(0), num(0)), PCD.TERMINATE];
 const clientERead = () => logScript("mwe2", [fn("HandleValid", kept)]);
 // [Kaori-Chani] Part B: a barrel spawned and made a CLIENTSIDE script's activator in one tic.
-const spawnB = () => [...callFunc(ACSF.SpawnForced, [S.ExplosiveBarrel, fx(700), fx(300), 0,
+export const B_SPOT = [700, 300];
+const spawnB = () => [...callFunc(ACSF.SpawnForced, [S.ExplosiveBarrel, ...B_SPOT.map(fx), 0,
   TID.spawned, 0]), PCD.DROP];
 const serverB = () => [...spawnB(), ...activator(TID.spawned),
   ...executeAlways(N.CL_B, netOf(TID.spawned), num(0)), PCD.TERMINATE];
@@ -169,14 +170,19 @@ const serverH = () => [...callSpecial(SPECIAL.Thing_Damage, [TID.hurt, HURT_DAMA
 const clientH = () => logScript("mwh", [callFunc(ACSF.SetActivatorByNetID, [sv(0)]), health]);
 // [Kaori-Chani] Part I: the smoke a Revenant's tracer leaves, summed over SMOKE_TICS tics on each
 // client and on the server, whose own sum shows the tracer smoked; unrolled, as jumps need offsets.
-const smokeSum = (tag) => logScript(tag, [sv(0)], Array.from({ length: SMOKE_TICS }, () => [
+const smokeSum = (tag, after = []) => logScript(tag, [sv(0), ...after],
+  Array.from({ length: SMOKE_TICS }, () => [
   PCD.PUSHSCRIPTVAR, 0, PCD.PUSHNUMBER, S.RevenantTracerSmoke, PCD.PUSHNUMBER, 0,
   PCD.THINGCOUNTNAME, PCD.ADD, PCD.ASSIGNSCRIPTVAR, 0, PCD.DELAYDIRECT, 1]).flat());
 const tracer = () => [...callFunc(ACSF.SpawnForced, [S.RevenantTracer, ...TRACER_SPOT.map(fx),
   TID.tracer, 0]), PCD.DROP];
-// [Kaori-Chani] Two a tic apart, as A_Tracer runs every second tic and smokes only on a fourth, so
-// a tracer placed on an odd tic, unrandomised by a missile's spawn check, would never smoke.
-const serverI = () => [...tracer(), PCD.DELAYDIRECT, 1, ...tracer(), PCD.TERMINATE];
+// [Kaori-Chani] The server's sum, with the tracers still there at its end, so a lost one fails I.
+const serverISum = () => smokeSum("mwis", [[PCD.PUSHNUMBER, S.RevenantTracer, ...num(TID.tracer),
+  PCD.THINGCOUNTNAME]]);
+// [Kaori-Chani] The first on an odd tic, as A_Tracer runs from the next tic every second and smokes
+// only on a fourth, and the second a tic on, for a client whose tics run at the other parity.
+const serverI = () => [PCD.TIMER, ...num(1), PCD.ADD, ...num(2), PCD.MODULUS, PCD.DELAY,
+  ...tracer(), PCD.DELAYDIRECT, 1, ...tracer(), PCD.TERMINATE];
 const serverIRead = () => [...executeAlways(N.CL_I, num(0), num(0)),
   ...executeAlways(N.I_SERVER, num(0), num(0)), PCD.TERMINATE];
 const serverIRemove = () => [...callSpecial(SPECIAL.Thing_Remove, [TID.tracer]), PCD.TERMINATE];
@@ -208,7 +214,7 @@ export function buildNetMirrorWorldPk3() {
     closed(N.F_READ, serverFRead()), clientside(N.CL_F, clientF()), closed(N.G, serverG()),
     closed(N.G_READ, serverGRead()), clientside(N.CL_G, clientG()), closed(N.H, serverH()),
     clientside(N.CL_H, clientH()), closed(N.I, serverI()), closed(N.I_READ, serverIRead()),
-    closed(N.I_SERVER, smokeSum("mwis")), closed(N.I_REMOVE, serverIRemove()),
+    closed(N.I_SERVER, serverISum()), closed(N.I_REMOVE, serverIRemove()),
     clientside(N.CL_I, smokeSum("mwi")),
     { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
@@ -323,11 +329,21 @@ export function judgeH(rows) {
   return [];
 }
 
-// [Kaori-Chani] Part I's faults: no smoke on a client while the server's own count shows the tracer
-// smoked, and none on the server, which leaves nothing judged.
+// [Kaori-Chani] Part I's server faults: a tracer gone before the sum's end, or no smoke at all.
+export function judgeIServer(rows) {
+  const r = rows[0];
+  if (!r) return ["I: the server logged no smoke count"];
+  const [s, tracers] = r;
+  if (tracers !== 2) return [`I: ${tracers} of the 2 tracers lasted the window on the server`];
+  if (!(s > 0)) return [`I: the tracers made no smoke on the server (${s})`];
+  return [];
+}
+
+// [Kaori-Chani] Part I's client faults: no smoke while the server's own count shows the tracer
+// smoked, the server's own failure judged by judgeIServer.
 export function judgeI(rows, server) {
   const s = server[0]?.[0];
-  if (!(s > 0)) return [`I: the tracer made no smoke on the server (${s ?? "no count"})`];
+  if (!(s > 0)) return [];
   const r = rows[0];
   if (!r) return ["I: logged nothing"];
   if (!(r[0] > 0)) return [`I: no RevenantTracerSmoke on this client, ${s} on the server`];
@@ -515,6 +531,7 @@ export async function judgeNetplay(set, label, { config }) {
   const smoke = await all(`puke ${N.I_READ}`, SMOKE_TICS + 35, "mwi");
   const served = rowsOf(heardServer.text(), "mwis");
   heardServer.off();
+  add(set.server, judgeIServer(served));
   each(smoke, (t) => judgeI(rowsOf(t, "mwi"), served));
   await cap.exec(sc, `puke ${N.I_REMOVE}`, { quietMs: 300 });
   const late = await addClient(set, { role: "latejoin" });

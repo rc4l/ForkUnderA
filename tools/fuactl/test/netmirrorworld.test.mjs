@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeH, judgeI, judgeShots, shotTotals, judgePuffs, judgeFServer, CONFIGS, BARRELS, SHOTS,
-  VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH } from "../scenarios/netmirrorworld.mjs";
+  judgeH, judgeI, judgeIServer, judgeShots, shotTotals, judgePuffs, judgeFServer, CONFIGS,
+  BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
+  LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_Y } from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
@@ -95,11 +96,27 @@ test("netmirrorworld's part H wants a wound out of view read within its tics", (
 });
 
 test("netmirrorworld's part I wants tracer smoke on a client once tracers flew", () => {
-  assert.deepEqual(judgeI([[12]], [[30]]), []);
-  assert.match(judgeI([[0]], [[30]])[0], /no RevenantTracerSmoke on this client, 30 on the server/);
-  assert.match(judgeI([[12]], [[0]])[0], /made no smoke on the server \(0\)/);
-  assert.match(judgeI([[12]], [])[0], /no count/);
-  assert.deepEqual(judgeI([], [[30]]), ["I: logged nothing"]);
+  assert.deepEqual(judgeI([[12]], [[30, 2]]), []);
+  assert.match(judgeI([[0]], [[30, 2]])[0],
+    /no RevenantTracerSmoke on this client, 30 on the server/);
+  assert.deepEqual(judgeI([[0]], [[0, 2]]), [], "the server's own fault, judged there");
+  assert.deepEqual(judgeI([[0]], []), []);
+  assert.deepEqual(judgeI([], [[30, 2]]), ["I: logged nothing"]);
+});
+
+test("netmirrorworld's part I fails on the server when a tracer went or none smoked", () => {
+  assert.deepEqual(judgeIServer([[600, 2]]), []);
+  assert.deepEqual(judgeIServer([]), ["I: the server logged no smoke count"]);
+  assert.deepEqual(judgeIServer([[0, 1]]),
+    ["I: 1 of the 2 tracers lasted the window on the server"]);
+  assert.deepEqual(judgeIServer([[0, 2]]), ["I: the tracers made no smoke on the server (0)"]);
+});
+
+test("netmirrorworld's tracers stand clear of everything an earlier part places", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  for (const [x, y] of things)
+    assert.ok(Math.hypot(x - TRACER_SPOT[0], y - TRACER_SPOT[1]) > 64, `${x}, ${y}`);
 });
 
 test("netmirrorworld's pistol part wants every shot traced and the same monster hit", () => {
