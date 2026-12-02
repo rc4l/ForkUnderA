@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeShots, shotTotals, judgePuffs, CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH }
-  from "../scenarios/netmirrorworld.mjs";
+  judgeH, judgeShots, shotTotals, judgePuffs, CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL,
+  A_HEALTH } from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
@@ -75,6 +75,13 @@ test("netmirrorworld's part G wants all three spawns, the A_SpawnItemEx one the 
   assert.deepEqual(judgeG([[0, 0, 4]]), ["G: A_SpawnObject spawned no MwSpark",
     "G: A_SpawnProjectile spawned no MwShot"]);
   assert.match(judgeG([[0, 0, 0]])[0], /control spawned no MwExSpark/);
+});
+
+test("netmirrorworld's part H wants a wound out of view read within its tics", () => {
+  assert.deepEqual(judgeH([[1, 15]]), []);
+  assert.deepEqual(judgeH([]), ["H: logged nothing"]);
+  assert.deepEqual(judgeH([[0, 20]]), ["H: SetActivatorByNetID gave 0"]);
+  assert.match(judgeH([[1, 20]])[0], /read 20 after 15 tics, not 15/);
 });
 
 test("netmirrorworld's pistol part wants every shot traced and the same monster hit", () => {

@@ -44,10 +44,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   (`HealthIsNarrow`). It is captured only where the legacy `SERVERCOMMANDS_SetThingHealth` is
   suppressed (`SuppressesLegacy` at `SNAPLEGACY_EXISTENCE`) and never for a player, 0 everywhere
   else, and an enter carries it only off the base (`EnterMask`), so an unhurt actor costs
-  nothing. A record carrying only HEALTH for an actor out of a client's view is withheld like
-  any other out-of-view record, so it lands within the two-second cosmetic clock
-  (`SNAPCL_AGE_COSMETIC`, [clienttrack.md](clienttrack.md)), where below level 3 the legacy
-  `SendWoundedHealth` sends a wounded non-player's health at the end of the tic it was hurt in.
+  nothing. A record carrying HEALTH is never held out of a client's view or past the cull, as a
+  missile is not ([clienttrack.md](clienttrack.md)), so a wound lands within a tic, as below
+  level 3 the legacy `SendWoundedHealth` sends a wounded non-player's health at the end of the tic
+  it was hurt in.
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces

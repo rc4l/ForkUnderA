@@ -256,6 +256,29 @@ TEST(SnapshotInterest, ObservationsReportCulledForcedAndCosmetic)
 	EXPECT_TRUE(out.bForced);
 }
 
+// [Kaori-Chani] A record carrying HEALTH skips the out-of-view hold and the far cull, as a missile
+// does, ranking by distance and facing; the same record without HEALTH is held.
+TEST(SnapshotInterest, ARecordCarryingHealthIsNeverHeldOutOfView)
+{
+	SnapTierOut out;
+	SnapTierIn in = interesttest_In(-2000, 0);
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_COSMETIC, ComputeTier(in, out));
+	EXPECT_TRUE(out.bCosmetic) << "without HEALTH, behind and out of the cone, it is held";
+
+	in.mask = SNAPGRP_POS | SNAPGRP_HEALTH;
+	const unsigned int behind = ComputeTier(in, out);
+	EXPECT_FALSE(out.bCosmetic);
+	EXPECT_EQ((unsigned int)(SNAPCL_TIER_DIST + 2 + 2), behind) << "ring 2, two back behind";
+	in.mask = SNAPGRP_HEALTH;
+	EXPECT_EQ(behind, ComputeTier(in, out)) << "a wound alone ranks the same";
+	EXPECT_FALSE(out.bCosmetic);
+
+	in = interesttest_In(20000, 0);
+	in.mask = SNAPGRP_HEALTH;
+	ComputeTier(in, out);
+	EXPECT_FALSE(out.bCulled) << "nor is it culled past fua_snap_cull_dist";
+}
+
 // [Kaori-Chani] A terminal sequence carrying appearance is promoted while the frame's quota
 // lasts, then ranked as a missile; without appearance it is only seen.
 TEST(SnapshotInterest, ATerminalSequenceIsPromotedUntilTheQuotaRunsOut)

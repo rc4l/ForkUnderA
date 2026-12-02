@@ -174,7 +174,9 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 
 	// The interest cull, out of view or past fua_snap_cull_dist, missiles and
 	// terminal sequences exempt (clienttrack.md, The bands).
-	if ((in.pri & (SNAPPRI_MISSILE | SNAPPRI_TERMINAL)) == 0)
+	// [Kaori-Chani] A record carrying HEALTH too, so a client learns a wound within a tic, as the
+	// legacy SendWoundedHealth tells it below level 3.
+	if (((in.pri & (SNAPPRI_MISSILE | SNAPPRI_TERMINAL)) == 0) && ((in.mask & SNAPGRP_HEALTH) == 0))
 	{
 		const long long cullSq = (long long)in.cullDist * (long long)in.cullDist;
 		const long long distSq = dx * dx + dy * dy;

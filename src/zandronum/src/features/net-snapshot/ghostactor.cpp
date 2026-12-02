@@ -2210,6 +2210,17 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 		outX, outY, outZ);
 }
 
+// [Kaori-Chani] A mirror's health is the class base plus the wire's difference, 0 wherever the
+// server sends SetThingHealth instead, so there it keeps its base; a player's mirror is left alone.
+static void ghost_TakeHealth(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor != NULL)
+		pActor->health = HealthBase(pActor->GetClass()) + pose.health;
+}
+
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
 // payload wrote a record for folds into its own carried smoothing at the moment the
 // payload arrived, so two packets inside one tic fold in turn rather than both from the
@@ -2217,13 +2228,23 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 {
 	++g_payloadsApplied;
-	if (g_smooth == NULL)
-		return;
-
 	unsigned int n = 0;
 	const unsigned int * pIds = TouchedIds(n);
 	if ((pIds == NULL) || (n == 0))
 		return;
+
+	// [Kaori-Chani] Health on the packet clock too, so a script run in the tic its record lands
+	// reads it however seldom the client draws.
+	if (g_smooth == NULL)
+	{
+		for (unsigned int k = 0; k < n; ++k)
+		{
+			SnapGhostPose pose;
+			if ((pIds[k] < SNAP_MAXID) && SampleGhostQuiet(pIds[k], nowMS, pose))
+				ghost_TakeHealth(pIds[k], pose);
+		}
+		return;
+	}
 
 	// The tic before this one is counted now, so what is held is always the newest
 	// refill of the tic in hand.
@@ -2245,6 +2266,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		SnapGhostPose pose;
 		if (SampleGhostQuiet(id, nowMS, pose) == false)
 			continue;
+		ghost_TakeHealth(id, pose);
 
 		fixed_t hx = pose.x, hy = pose.y, hz = pose.z;
 		ghost_Fold(g_smooth[id], id, pose, nowMS, thisRefill, hx, hy, hz);
@@ -2804,10 +2826,7 @@ void zx::netsnapshot::GhostFrame()
 				++nLinked;
 		}
 
-		// [Kaori-Chani] Health is the class base plus the wire's difference, 0 wherever the server
-		// sends SetThingHealth instead, so there the mirror keeps its base; a player's is its own.
-		if (id > MAXPLAYERS)
-			pActor->health = HealthBase(pActor->GetClass()) + pose.health;
+		ghost_TakeHealth(id, pose);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;

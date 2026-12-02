@@ -16,7 +16,7 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
   textureceiling: "CEIL3_5", lightlevel: 192 };
 export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
-  "MwSpark", "MwShot", "MwExSpark"];
+  "MwSpark", "MwShot", "MwExSpark", "mwh"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
@@ -42,7 +42,8 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
   PCD.TERMINATE];
 
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
-export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30 };
+export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
+  hurt: 32 };
 export const BARRELS = [[1000, 300, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
   [900, 600, TID.removed]];
 export const ZOMBIES = [1628, 1700, 1772];
@@ -76,14 +77,18 @@ const AREA = [1000, 600, 0, 450], LANE = { x: 600, y: 700, z: 16 };
 const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
 export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LANE: 9,
-  LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13, G: 14, G_READ: 15,
-  CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114 };
+  LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13, G: 14, G_READ: 15, H: 16,
+  CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114, CL_H: 116 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
 export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10;
 // [Kaori-Chani] Part G's spawner, near every start and out of the lane, as a mirror spawns only
 // within its work tiers.
 export const SPARKER = [300, 300];
+// [Kaori-Chani] Part H's room, out of every client's view: south-west of every start, past the
+// cone's near radius and inside the cull distance, so only the out-of-view hold applies.
+export const HURT_ROOM = [-1700, -1700, -1300, -1300], HURT_DAMAGE = 5, HURT_AFTER = 15;
+export const ZOMBIE_HEALTH = 20;
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -142,6 +147,11 @@ const clientF = () => logScript("mwf", [callFunc(ACSF.SetActivatorByNetID, [sv(0
   deadQuery()], setSv(2, fn("QueryCreate")));
 // [Kaori-Chani] Part G: the spawner placed by the server, and each client's count of what its
 // mirror's spawner states made, which only the client can make.
+// [Kaori-Chani] Part H: the server hurts the monster out of view and, HURT_AFTER tics on, has each
+// client read its health by net id.
+const serverH = () => [...callSpecial(SPECIAL.Thing_Damage, [TID.hurt, HURT_DAMAGE, 0]),
+  PCD.DELAYDIRECT, HURT_AFTER, ...executeAlways(N.CL_H, netOf(TID.hurt), num(0)), PCD.TERMINATE];
+const clientH = () => logScript("mwh", [callFunc(ACSF.SetActivatorByNetID, [sv(0)]), health]);
 const serverG = () => [...callFunc(ACSF.SpawnForced, [S.MwSparker, ...SPARKER.map(fx), 0, 0, 0]),
   PCD.DROP, PCD.TERMINATE];
 const serverGRead = () => [...executeAlways(N.CL_G, num(0), num(0)), PCD.TERMINATE];
@@ -156,6 +166,9 @@ export function buildNetMirrorWorldPk3() {
   for (const [x, y, id] of BARRELS) m.thing({ x, y, angle: 0, type: THING.ExplosiveBarrel, id });
   for (const x of ZOMBIES)
     m.thing({ x, y: SHOOTER_Y, angle: 0, type: THING.Zombieman, ambush: true });
+  m.room(...HURT_ROOM, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: (HURT_ROOM[0] + HURT_ROOM[2]) / 2, y: (HURT_ROOM[1] + HURT_ROOM[3]) / 2, angle: 0,
+    type: THING.Zombieman, ambush: true, id: TID.hurt });
   const closed = (number, code, extra = {}) => ({ number, code, type: SCRIPT.CLOSED, ...extra });
   const clientside = (number, code) => closed(number, code, { flags: SCRIPTF.CLIENTSIDE, args: 2 });
   const scripts = withNetCopies([closed(N.A, serverA()), closed(N.C, clientC()),
@@ -165,7 +178,8 @@ export function buildNetMirrorWorldPk3() {
     clientside(N.CL_B, clientB()), closed(N.LANE, serverLane()),
     closed(N.LANE_REMOVE, serverLaneRemove()), closed(N.F, serverF()),
     closed(N.F_READ, serverFRead()), clientside(N.CL_F, clientF()), closed(N.G, serverG()),
-    closed(N.G_READ, serverGRead()), clientside(N.CL_G, clientG()),
+    closed(N.G_READ, serverGRead()), clientside(N.CL_G, clientG()), closed(N.H, serverH()),
+    clientside(N.CL_H, clientH()),
     { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
@@ -253,6 +267,19 @@ export function judgeG(rows) {
   if (!(spark > 0)) faults.push("G: A_SpawnObject spawned no MwSpark");
   if (!(shot > 0)) faults.push("G: A_SpawnProjectile spawned no MwShot");
   return faults;
+}
+
+// [Kaori-Chani] Part H's faults: the monster hurt out of view found by its net id and at the
+// server's health HURT_AFTER tics after the wound.
+export function judgeH(rows) {
+  const r = rows[0];
+  if (!r) return ["H: logged nothing"];
+  const [byId, hp] = r;
+  const want = ZOMBIE_HEALTH - HURT_DAMAGE;
+  if (byId !== 1) return [`H: SetActivatorByNetID gave ${byId}`];
+  if (hp !== want)
+    return [`H: the monster hurt out of view read ${hp} after ${HURT_AFTER} tics, not ${want}`];
+  return [];
 }
 
 // [Kaori-Chani] The pistol's faults: every shot traced, and the shooter's trace hitting the monster
@@ -385,7 +412,8 @@ async function fireShots(set, shooter) {
 
 const PASSED = "every client found the server's barrels by net id, counted and traced them, its"
   + " shots agreed, a removed barrel's handle went stale, a fresh barrel was its activator, and"
-  + " a wounded barrel and a dead monster read the server's health, and a mirror ran its spawners";
+  + " a wounded barrel and a dead monster read the server's health, a mirror ran its spawners, and"
+  + " a wound out of view arrived within a tic";
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
@@ -428,6 +456,7 @@ export async function judgeNetplay(set, label, { config }) {
   await cap.waitTics(sc, 175);
   each(await all(`puke ${N.F_READ}`, 70, "mwf"), (t) => judgeF(rowsOf(t, "mwf")));
   each(await all(`puke ${N.G_READ}`, 70, "mwg"), (t) => judgeG(rowsOf(t, "mwg")));
+  each(await all(`puke ${N.H}`, 70, "mwh"), (t) => judgeH(rowsOf(t, "mwh")));
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, 70);
   each(await heardAfter(set, [late], `puke ${N.A}`, 105, "mwa"), (t) => judgeA(rowsOf(t, "mwa")));

@@ -94,7 +94,8 @@ rather than the previous frame's:
    change unlinks before `MF_NOBLOCKMAP` changes and relinks after, which a flip of
    `fua_csnap_mirror_link` takes too. Health is set too, but for a player's: `HealthBase` plus the
    wire's HEALTH, which is 0 wherever the server still sends `SERVERCOMMANDS_SetThingHealth`, so
-   there a mirror keeps its class base.
+   there a mirror keeps its class base. `GhostFoldApplied` sets it as each payload lands as well,
+   so a script in that tic reads it however seldom the client draws.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
