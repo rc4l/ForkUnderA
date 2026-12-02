@@ -5,6 +5,7 @@
 
 
 #include <cstddef>
+#include <algorithm>
 #include <vector>
 
 #include "MapHelper.hpp"
@@ -25,6 +26,7 @@
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeLightActorFlags
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "p_local.h"
+#include "r_state.h"   // [Doruk-Aksoy] the BSP a wide model's light list walks
 #include "doomstat.h"
 #include "c_cvars.h"
 #include "c_dispatch.h"
@@ -218,6 +220,71 @@ struct LightCollection
 };
 static LightCollection g_collected = { {}, { -1, -1, -1 } };
 
+// [Doruk-Aksoy] The level's BSP as ComputeWalkCircle reads it, made once a level.
+static std::vector<zx::levelmesh::WalkNode> g_walkNodes;
+static unsigned g_walkNodesFor = ~0u;
+
+static void TakeWalkNodes()
+{
+	if (g_walkNodesFor == zx::levelmesh::LevelGeneration()) return;
+	g_walkNodesFor = zx::levelmesh::LevelGeneration();
+	g_walkNodes.resize(numnodes > 0 ? (size_t)numnodes : 0);
+	for (int n = 0; n < numnodes; n++)
+		for (int side = 0; side < 2; side++)
+		{
+			zx::levelmesh::WalkNode &w = g_walkNodes[n];
+			for (int k = 0; k < 4; k++) w.bbox[side][k] = FIXED2FLOAT(nodes[n].bbox[side][k]);
+			void *child = nodes[n].children[side];
+			w.child[side] = ((size_t)child & 1) != 0 ? -1 - int((subsector_t *)((char *)child - 1) - subsectors) : int((node_t *)child - nodes);
+		}
+}
+
+// [Doruk-Aksoy] Each light as a wide model's list reads it (its buffer place -1 when it is not drawn), a mark per light for the gather, and each record's list in the light buffer, its first word -1 for none.
+static std::vector<zx::levelmesh::ListLight> g_listLights;
+static std::vector<unsigned> g_listStamp;
+static unsigned g_listMark = 0;
+static std::vector<int> g_modelListFirst, g_modelListCount;
+
+bool ModelLightList(int record, int &first, int &count)
+{
+	if (record < 0 || record >= (int)g_modelListFirst.size() || g_modelListFirst[record] < 0) return false;
+	first = g_modelListFirst[record];
+	count = g_modelListCount[record];
+	return true;
+}
+
+// [Doruk-Aksoy] Every wide model's light list (ComputeWideModelLights) appended after the lights in the light buffer, each a buffer place a word, as far as the buffer holds.
+static void BuildModelLightLists(int lightCount)
+{
+	int actorCount;
+	const zx::gamecopy::ActorRecord *const actors = zx::gamecopy::Actors(actorCount);
+	if (g_lightCount <= 0 || actorCount <= 0) return;
+	g_modelListFirst.assign((size_t)actorCount, -1);
+	g_modelListCount.assign((size_t)actorCount, 0);
+	TakeWalkNodes();
+	if (g_listStamp.size() < (size_t)lightCount) g_listStamp.assign((size_t)lightCount, 0u);
+	const size_t capacityFloats = (size_t)g_lightBufCapacity * 4;
+	static std::vector<int> list;
+	for (int a = 0; a < actorCount; a++)
+	{
+		const zx::gamecopy::ActorRecord &r = actors[a];
+		const float radius = zx::levelmesh::ComputeActorRenderRadius(FIXED2FLOAT(r.radius), r.renderradius);
+		if (r.subsector == NULL || !zx::levelmesh::ComputeWantsModelLightList(r.visible, r.modelReach > 0.f, radius, (r.renderflags2 & RF2_NODYNAMICLIGHTING) != 0)) continue;
+		// [Doruk-Aksoy] A fresh mark looks at every light again; at wrap the marks start over.
+		if (++g_listMark == 0) { std::fill(g_listStamp.begin(), g_listStamp.end(), 0u); g_listMark = 1; }
+		list.clear();
+		const zx::levelmesh::ListActor actor = { FIXED2FLOAT(r.x), FIXED2FLOAT(r.y), FIXED2FLOAT(r.z + (r.height >> 1)), radius, a };
+		zx::levelmesh::ComputeWideModelLights(g_walkNodes.data(), (int)g_walkNodes.size(), actor, g_listLights.data(), lightCount,
+			[](int subsector, int &n) { return zx::gamecopy::SubsectorLights(subsector, n); }, g_listStamp.data(), g_listMark, list);
+		if (g_lightData.Size() + list.size() > capacityFloats) break;
+		g_modelListFirst[a] = (int)g_lightData.Size();
+		g_modelListCount[a] = (int)list.size();
+		for (int slot : list) g_lightData.Push((float)slot);
+	}
+	// [Doruk-Aksoy] The buffer is read as vec4s, so the lists end on a whole one.
+	while (g_lightData.Size() % 4 != 0) g_lightData.Push(0.f);
+}
+
 // [rc4l] Every active dynamic light the render copy holds, collected into the shared storage buffer once per tic (see fuaDynLight in the shader for why there is no per-surface light list).
 void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 {
@@ -228,19 +295,28 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 	if (!zx::hwrender::ComputeLightsDue(g_collected.stamp, zx::gamecopy::CopyTic(), zx::levelmesh::LevelGeneration(), flags, newLevel)) return;
 	g_lightCount = 0;
 	touched.clear();
+	// [Doruk-Aksoy] No list outlives the collection it was made in.
+	g_modelListFirst.clear();
+	g_modelListCount.clear();
 	if (fua_dg_dynlights && g_lightBuf)
 	{
 		// [rc4l] The copy's light records, with the filters gl_GetLight applies: dormant lights are skipped, and a zero radius means off.
 		g_lightData.Clear();
 		int count;
 		const zx::gamecopy::LightRecord *const lights = zx::gamecopy::Lights(count);
+		const zx::levelmesh::ListLight undrawn = { 0.f, 0.f, 0.f, 0.f, 0, 0, -1 };
+		g_listLights.assign(count > 0 ? (size_t)count : 0, undrawn);
 		for (int i = 0; i < count; i++)
 		{
 			const zx::gamecopy::LightRecord &light = lights[i];
-			if (!light.active) continue;
 			const float radius = light.radius * r_lights_size;
+			// [Doruk-Aksoy] As a wide model's list reads it, its buffer place given only once it is drawn.
+			g_listLights[i] = { FIXED2FLOAT(light.x), FIXED2FLOAT(light.y), FIXED2FLOAT(light.z), radius,
+				zx::levelmesh::ComputeLightActorFlags(light.dontLightSelf, light.dontLightOthers, light.dontLightActors), light.targetRecord + 1, -1 };
+			if (!light.active) continue;
 			if (radius <= 0.f) continue;
 			if ((unsigned)g_lightCount >= g_lightBufCapacity / kLightVec4s) break;
+			g_listLights[i].slot = g_lightCount;
 
 			float rgb[3];
 			const bool additive = r_lights_additive || light.additive;
@@ -269,6 +345,7 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 			touched.push_back(&light.links);
 			g_lightCount++;
 		}
+		BuildModelLightLists(count);
 		if (g_lightCount > 0)
 		{
 			static zx::hwrender::UploadShadow lightShadow, rangeShadow, idShadow;
