@@ -128,6 +128,7 @@
 #include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
+#include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -5011,6 +5012,8 @@ void AActor::Tick ()
 			if (ObjectFlags & OF_EuthanizeMe)
 				return;		// actor was destroyed
 		}
+		// [Doruk-Aksoy] features/corpse-slide: MBF's torque tips a corpse hanging over a ledge off it, where P_MobjThinker ran it, when the server asks.
+		zx::corpseslide::Tick (this);
 		P_SendBounceOffActor (this);
 
 		UpdateWaterLevel (oldz);
