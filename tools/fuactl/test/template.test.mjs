@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
 import { pathToFileURL } from "node:url";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -174,25 +175,51 @@ test("a pool runs up to its jobs at once of those allowed beside others, then th
     return item.n * 10;
   };
   const items = [{ n: 1, ms: 30 }, { n: 2, ms: 5, alone: true }, { n: 3, ms: 5 }, { n: 4, ms: 5 }, { n: 5, ms: 5, alone: true }];
-  const out = await runPool(items, 2, fn, (i) => !i.alone);
+  const out = await runPool(items, 2, fn, { beside: (i) => !i.alone });
   assert.deepEqual(out, [10, 20, 30, 40, 50]);
   assert.equal(most, 2);
   assert.deepEqual(log.slice(0, 2), ["start 1@0", "start 3@1"]);
   assert.ok(log.indexOf("start 4@1") < log.indexOf("end 1"), "a free worker takes the next while another still runs");
   assert.deepEqual(log.slice(-4), ["start 2@0", "end 2", "start 5@0", "end 5"], "the ones run alone wait for the rest, in their order");
   log.length = 0; most = 0;
-  assert.deepEqual(await runPool(items, 1, fn, (i) => !i.alone), [10, 20, 30, 40, 50]);
+  assert.deepEqual(await runPool(items, 1, fn, { beside: (i) => !i.alone }), [10, 20, 30, 40, 50]);
   assert.equal(most, 1);
   assert.deepEqual(log.filter((l) => l.startsWith("start")), ["start 1@0", "start 2@0", "start 3@0", "start 4@0", "start 5@0"], "one job keeps the items' order");
   assert.deepEqual(await runPool([], 3, fn), []);
   assert.deepEqual(await runPool([{ n: 7, ms: 1 }], 4, fn), [70], "no more workers than items");
 });
 
-test("a netgame scenario runs beside others, any other comparison alone", () => {
+// [Doruk-Aksoy] A suite whose last item is its longest ends waiting on it; one scenario's two passes beside each other would share capture names.
+test("a pool starts the costliest first, unknown costs before known, and never runs two of one key at once", async () => {
+  const log = [];
+  const running = new Set();
+  let clash = false;
+  const fn = async (item) => {
+    if (running.has(item.key)) clash = true;
+    running.add(item.key);
+    log.push(item.n);
+    await new Promise((r) => setTimeout(r, item.ms));
+    running.delete(item.key);
+    return item.n;
+  };
+  const items = [{ n: 1, ms: 5, key: "a", cost: 1 }, { n: 2, ms: 5, key: "b", cost: 9 }, { n: 3, ms: 20, key: "a" }, { n: 4, ms: 5, key: "c", cost: 5 }];
+  const out = await runPool(items, 2, fn, { key: (i) => i.key, cost: (i) => i.cost ?? Infinity });
+  assert.deepEqual(out, [1, 2, 3, 4]);
+  assert.deepEqual(log.slice(0, 2), [3, 2], "the unknown cost, then the costliest");
+  assert.equal(clash, false);
+  assert.ok(log.indexOf(1) > log.indexOf(4), "item 1 waits for its key while item 4 runs");
+});
+
+test("a netgame scenario runs beside others anywhere, any other comparison only on hidden desktops and unless marked alone", () => {
   runScenarioIfMain("file:///scenarios/besidenet.mjs", () => ({ name: "besidenet" }), compareNetplay);
   runScenarioIfMain("file:///scenarios/besidehosted.mjs", () => ({ name: "besidehosted" }), compareHosted);
   runScenarioIfMain("file:///scenarios/besidepixels.mjs", () => ({ name: "besidepixels" }), compareSameFrame);
-  assert.deepEqual(["besidenet", "besidehosted", "besidepixels", "never"].map((n) => scenarioBeside(`file:///scenarios/${n}.mjs`)), [true, true, false, false]);
+  const timing = async () => ({ lines: [], failed: 0 });
+  timing.alone = true;
+  runScenarioIfMain("file:///scenarios/besidetiming.mjs", () => ({ name: "besidetiming" }), timing);
+  const names = ["besidenet", "besidehosted", "besidepixels", "besidetiming", "never"];
+  assert.deepEqual(names.map((n) => scenarioBeside(`file:///scenarios/${n}.mjs`)), [true, true, false, false, false]);
+  assert.deepEqual(names.map((n) => scenarioBeside(`file:///scenarios/${n}.mjs`, true)), [true, true, true, false, false]);
 });
 
 test("a probe takes the named map, vantage and side, else the first map, vantage and Vulkan side", () => {
@@ -597,18 +624,42 @@ test("a netplay configuration may bring its own file, a pk3 named as one beside 
   const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2]);
   await compareNetplay({ name: "ntfile", wad: Buffer.from("PWAD"), maps: ["MAP01"], configs: [{ name: "wad" }, { name: "pk3", wad: zip }],
     judgeNetplay: async (set, label, info) => { judgedFiles.push(info.wadPath); return { line: `PASS ${label}`, failed: 0 }; } }, deps);
-  assert.deepEqual(launched.map((o) => path.basename(o.files[0])), ["fua-ntfile-template.wad", "fua-ntfile-pk3-template.pk3"]);
+  assert.match(path.basename(launched[0].files[0]), /^fua-ntfile-[0-9a-f]{10}-template\.wad$/);
+  assert.match(path.basename(launched[1].files[0]), /^fua-ntfile-pk3-[0-9a-f]{10}-template\.pk3$/);
   assert.deepEqual(judgedFiles, launched.map((o) => o.files[0]));
   assert.deepEqual(fs.readFileSync(launched[1].files[0]), zip);
 });
 
-test("a template file is named for what it holds, a pk3 by its zip header", () => {
+test("a template file is named for what it holds, a pk3 by its zip header, and by its content's hash", () => {
   const written = [];
   const write = (file, data) => written.push(data.length);
-  assert.equal(writeTemplateFile("a", Buffer.from("PWAD...."), "/t", write), path.join("/t", "fua-a-template.wad"));
-  assert.equal(writeTemplateFile("b", Buffer.from([0x50, 0x4b, 3, 4]), "/t", write), path.join("/t", "fua-b-template.pk3"));
-  assert.equal(writeTemplateFile("c", Buffer.from("PK"), "/t", write), path.join("/t", "fua-c-template.wad"));
-  assert.deepEqual(written, [8, 4, 2]);
+  const sha = (b) => crypto.createHash("sha1").update(b).digest("hex").slice(0, 10);
+  assert.equal(writeTemplateFile("a", Buffer.from("PWAD...."), "/t", write), path.join("/t", `fua-a-${sha("PWAD....")}-template.wad`));
+  assert.equal(writeTemplateFile("b", Buffer.from([0x50, 0x4b, 3, 4]), "/t", write), path.join("/t", `fua-b-${sha(Buffer.from([0x50, 0x4b, 3, 4]))}-template.pk3`));
+  assert.equal(writeTemplateFile("c", Buffer.from("PK"), "/t", write), path.join("/t", `fua-c-${sha("PK")}-template.wad`));
+  assert.notEqual(writeTemplateFile("a", Buffer.from("PWAD..!."), "/t", write), writeTemplateFile("a", Buffer.from("PWAD...."), "/t", write), "two contents never share a file");
+  assert.deepEqual(written, [8, 4, 2, 8, 8]);
+});
+
+// [Doruk-Aksoy] Suites side by side wrote one scenario's file over itself while an engine loaded it.
+test("a file written once is left alone after, and no part file stays behind", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-once-"));
+  const file = path.join(dir, "x.wad");
+  writeFileOnce(file, Buffer.from("first"));
+  writeFileOnce(file, Buffer.from("second"));
+  assert.equal(fs.readFileSync(file, "utf8"), "first");
+  assert.deepEqual(fs.readdirSync(dir), ["x.wad"]);
+});
+
+test("scenario times are read back as written, and a missing or broken file reads as none", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-times-"));
+  const file = path.join(dir, "times.json");
+  assert.deepEqual(readScenarioTimes(file), {});
+  writeScenarioTimes({ "opengl|a.mjs": 12.5 }, file);
+  assert.deepEqual(readScenarioTimes(file), { "opengl|a.mjs": 12.5 });
+  fs.writeFileSync(file, "{broken");
+  assert.deepEqual(readScenarioTimes(file), {});
+  writeScenarioTimes({}, path.join(dir, "missing", "times.json"));
 });
 
 test("--side names a netplay configuration and its cvars reach that configuration's server and clients", () => {
