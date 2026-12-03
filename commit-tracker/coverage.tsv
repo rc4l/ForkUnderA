@@ -1655,7 +1655,7 @@ d6b8603cb6a762889a3586619e4a7ef7bea4fe14	2015-04-23T03:27:56Z	Ignore sv_unlimite
 ca16d99445f881ba3b2dac1a37f2fa720a07cde2	2015-04-23T03:57:15Z	Fixed: FOptionMenuItem::GetIndent() did not handle localized strings	pending		/
 8d501fdb9f1003ba839f697ec4c27dc9d5dc8f4c	2015-04-23T04:22:27Z	Fix some issues with changing player viewheight at runtime	pending		/
 a54404074a290db80cb6789f273cf8715eef94ac	2015-04-23T18:09:12Z	- fixed: IDs that map to nothing must be removed from the spawn/conversation ID maps.	pending		/
-6a6836b1e7a4e558313ffd630b839ddaf890bb46	2015-04-23T18:11:54Z	Added SpiralOffset to railgun functions.	pending		/
+6a6836b1e7a4e558313ffd630b839ddaf890bb46	2015-04-23T18:11:54Z	Added SpiralOffset to railgun functions.	adapted	SpiralOffset on FRailParams and P_DrawRailTrail; sent in WeaponRailgun's extended block (protocol golden)	22b556e84
 45b006252a145b823505b14089b9403aa822a47f	2015-04-23T19:17:41Z	Merge pull request #316 from Doom2fan/RailgunSpiralOffset	skip	skip: merge commit -- no unique content, its changes live in the parents, which are walked separately.	/
 920a4fbf4595ab4f677c19aeb90464b8bdf118ce	2015-04-23T19:27:36Z	- fixed: The HashTags function considered sector and line #0 invalid.	ported	twin zandronum@90fabec29: Proof: scenarios/tagmanager.mjs MAP01, sector 0 and line 0.	69348af5
 1f2a431d159ed08d6acf2ee398449ea7e37152cc	2015-04-24T07:21:06Z	Merge branch 'master' into openal	skip	skip: merge commit -- no unique content, its changes live in the parents, which are walked separately.	/
@@ -3342,7 +3342,7 @@ e0775107739d50919a85457db14d7bd0ccb812f0	2016-03-24T19:56:59Z	- floatified MaxTa
 6c9e5b03c80e3e7ac7091a69691cfc3bf493044a	2016-03-24T20:31:04Z	- floatified meleerange, pushfactor and radiusdamagefactor,	pending		/
 7a26318bf0245bf44e8261a400d64533b18c07eb	2016-03-24T21:50:03Z	- floatified friction.	pending		/
 4d22b346f4524074a8e38509734da30d32a05e7a	2016-03-24T22:50:29Z	- floatified the remaining fixed point variables accessible through DECORATE. PROP_FIXED_PARAM is no longer used anywhere.	pending		/
-f76524f4595307d6c384399bbdea63fd61c79dce	2016-03-24T23:59:14Z	- some cleanup on P_RailAttack plus a bit of parameter floatification in thingdef_codeptr.cpp	pending		/
+f76524f4595307d6c384399bbdea63fd61c79dce	2016-03-24T23:59:14Z	- some cleanup on P_RailAttack plus a bit of parameter floatification in thingdef_codeptr.cpp	adapted	FRailParams only, fixed-point; the floatification is not taken	22b556e84
 b70fee8ed88351ef714e1c92fc9658e962d11f9e	2016-03-25T01:08:22Z	- changed the means how to control the slowdown of crushing ceilings encountering an obstacle and corrected a few mistakes in the implementation	pending		/
 21340c6eba15281a19b225b001d58c6e3f0c3021	2016-03-25T11:57:22Z	- floatified the rest of thingdef_codeptr.cpp and got rid of the remaining fixed_t and angle_t parameters in VM-accessed function. The VM should now be free of those types completely.	pending		/
 a3b687bc4e4108f8df4407617723df4a47b55a12	2016-03-25T12:23:07Z	- renamed PARAM_DANGLE macros to PARAM_ANGLE, now that the old angle_t type is no longer used in the VM interface.	pending		/
@@ -4141,7 +4141,7 @@ f1597a5d26b2263f55b1d4abd4f9ee40cf2d31f2	2016-06-13T19:30:58Z	- fixed: Trace sho
 586d5cdf1eb5609fcd480aa0d69fc764c4fc0103	2016-06-13T21:33:52Z	Normalize naming convention a little	pending		/
 9c8c1e0ea51534d8c6d5fba8ed0c58a965aa88e8	2016-06-13T22:27:08Z	Fixed window transparency bug	pending		/
 77c4786b9d716ab018ec4b082490b6ed78f5cc36	2016-06-14T21:05:20Z	Minor code cleanup	pending		/
-2d4eb8dde4de7efabeff3607304b4eb673064f45	2016-06-14T23:20:43Z	- Added limit parameter to A_RailAttack and A_CustomRailgun.	pending		/
+2d4eb8dde4de7efabeff3607304b4eb673064f45	2016-06-14T23:20:43Z	- Added limit parameter to A_RailAttack and A_CustomRailgun.	adapted	limit via ComputeRailHitStops; A_CustomRailgun reads it unused, as UZDoom HEAD does	22b556e84
 8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	adapted	adapted: BFGF_HURTSOURCE and BFGF_MISSILEORIGIN through ComputeBfgSpraySkips; the missile aims and inflicts as originator	7e0ab0aab
 481ef7a5b588ce90d7454f6ec57bd021372ef8a6	2016-06-15T22:43:07Z	added SMMU-BFG11k-style 'damrad' property to A_BFGSpray	pending		/
 de0301a7049c226c654c4c039ab000cddfdf7f7b	2016-06-15T22:43:07Z	split bfg self-damage code into its own function, A_RadiusDamageSelf	adapted	A_RadiusDamageSelf, server-run, flash sent	7fd16d557
@@ -4324,7 +4324,7 @@ c428e376cd561134a67dedecf462713ff2b82ce1	2016-07-19T06:34:55Z	Added INFLICTORDMG
 fa22acca5d524bedbee99d20028fb19f5a3eb970	2016-07-21T10:01:06Z	- fixed: Dehacked's 'Speed' value should be treated as signed when being assigned to a double variable.	pending		/
 dd962798a54f157ff1f29bfae304215a7c46d6b6	2016-07-21T10:01:53Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 35666f1e097f72128880397c6b68519545f39e29	2016-07-21T18:12:59Z	Fixed a nullptr crash with flatsprite actors.	pending		/
-4d6532d303e1faa4829b815d5837ae8d56984204	2016-07-22T08:46:41Z	Added RGF_NORANDOMPUFFZ flag for A_CustomRailgun and A_RailAttack	pending		/
+4d6532d303e1faa4829b815d5837ae8d56984204	2016-07-22T08:46:41Z	Added RGF_NORANDOMPUFFZ flag for A_CustomRailgun and A_RailAttack	adapted	RAF_NORANDOMPUFFZ on every rail puff, actor hits and the endpoint	22b556e84
 d405cf5b7c61aebf0e59040d09a997fe20281675	2016-07-23T07:47:14Z	- fixed: Before rendering a sector stack portal the clipper needs to be completely filled, if the view point's subsector is not inside the portal. If this is not done, some setups where a recursive look into the originating area is possible may exhibit some issues.	pending		/
 a1a0bdefffef6e735effab3864aa2d8198a6d4f4	2016-07-23T08:09:52Z	Added support for older versions of DeHackEd patches	pending		/
 54a120d61247c699405b22c6a55ae606735e1041	2016-07-23T08:23:34Z	- do not process subsectors if rendering a stacked sector portal and the clipper is set to 'blocked', i.e. no visible parts are present.	pending		/
@@ -6737,7 +6737,7 @@ d9efeb206d872e4c5c958e3ba12c1a656fb8f5ae	2017-01-10T15:16:18Z	Fixed crash on loa
 12e272248e49a10a87788dca3e21570ed1f70dc3	2017-01-10T17:25:14Z	Merge branch 'master' of https://github.com/raa-eruanna/qzdoom into qzdoom	pending		/
 3696d3480689cde393db0f8486420cf62aec26f6	2017-01-10T18:57:51Z	- added IF_NOSCREENBLINK flag, see http://mantis.zdoom.org/view.php?id=9	pending		/
 361bb11b131a761b797c6bcb09909caae7be271b	2017-01-10T19:07:51Z	Remove -28 offset to fix issue 0000012	pending		/
-06c97d898bee22e06f758b17ada7e127e6816805	2017-01-10T19:08:23Z	- added a new parameter to A_CustomRailgun to customize the inaccuracy induced by a moving target.	pending		/
+06c97d898bee22e06f758b17ada7e127e6816805	2017-01-10T19:08:23Z	- added a new parameter to A_CustomRailgun to customize the inaccuracy induced by a moving target.	adapted	veleffect as a fixed multiplier in place of the 3-tic lead	22b556e84
 3f94a15cfe3651dce488ac127e42ef3234fa72a2	2017-01-10T19:14:48Z	- added a virtual PostSpawn method to RandomSpawner, this will get called when the actor has been spawned so that the spawner can do some special setup with it.	pending		/
 3e4f799bbca784d236d1b0e0db35ea24b1c4980f	2017-01-10T20:31:52Z	- made Actor.DamageMobj virtual.	pending		/
 2abd16f117e1b8f0293282e890e6a5b7959838f9	2017-01-10T21:01:29Z	- fixed: Any inventory item that is about to be placed in an inventory must stop all its sounds.	pending		/
