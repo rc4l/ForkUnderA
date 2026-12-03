@@ -96,7 +96,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_SPosAttack)
 	A_SPosAttack2 (self);
 }
 
-DEFINE_ACTION_FUNCTION(AActor, A_CPosAttack)
+// [Doruk-Aksoy] uzdoom@f72da434a: the chaingunner's attack with the sound it plays, its own or DeHackEd's fixed one.
+static void DoCPosAttack (AActor *self, FSoundID sound)
 {
 	int angle;
 	int bangle;
@@ -112,7 +113,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CPosAttack)
 			self->visdir = 1;
 		}
 
-		S_Sound ( self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM );
+		S_Sound ( self, CHAN_WEAPON, sound, 1, ATTN_NORM );
 		return;
 	}
 
@@ -125,7 +126,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CPosAttack)
 		self->visdir = 1;
 	}
 
-	S_Sound (self, CHAN_WEAPON, self->AttackSound, 1, ATTN_NORM);
+	S_Sound (self, CHAN_WEAPON, sound, 1, ATTN_NORM);
 	A_FaceTarget (self);
 	bangle = self->angle;
 	slope = (int)(P_AimLineAttack (self, bangle, MISSILERANGE));
@@ -133,6 +134,17 @@ DEFINE_ACTION_FUNCTION(AActor, A_CPosAttack)
 	angle = bangle + (pr_cposattack.Random2() << 20);
 	damage = ((pr_cposattack()%5)+1)*3;
 	P_LineAttack (self, angle, MISSILERANGE, slope, damage, NAME_Hitscan, NAME_BulletPuff);
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_CPosAttack)
+{
+	DoCPosAttack (self, self->AttackSound);
+}
+
+// [Doruk-Aksoy] uzdoom@f72da434a: what DeHackEd's CPosAttack runs, vanilla's chaingunner sound whatever the actor's AttackSound.
+DEFINE_ACTION_FUNCTION(AActor, A_CPosAttackDehacked)
+{
+	DoCPosAttack (self, "chainguy/attack");
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_CPosRefire)

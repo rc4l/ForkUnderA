@@ -82,6 +82,9 @@ TEST(AcsTraces, BlockSelfBlocksTheLinesTheShooterWouldBumpInto)
 	EXPECT_EQ(ComputeLineTraceMasks(kTrfBlockSelf | kTrfThruBlock | kTrfThruHitscan, player).lines, kMlBlocking | kMlBlockPlayers);
 	const Shooter floater = { false, true, false, true };
 	EXPECT_EQ(ComputeLineTraceMasks(kTrfBlockSelf | kTrfThruBlock | kTrfThruHitscan, floater).lines, kMlBlocking | kMlBlockFloaters);
+	// [Doruk-Aksoy] A BLOCKASPLAYER missile stops at blocking and player lines as well as projectile ones.
+	const Shooter asPlayer = { true, true, false, false, true };
+	EXPECT_EQ(ComputeLineTraceMasks(kTrfBlockSelf | kTrfThruBlock | kTrfThruHitscan, asPlayer).lines, kMlBlockProjectile | kMlBlocking | kMlBlockPlayers);
 }
 
 TEST(AcsTraces, AcsAnglesIndexTheFineTable)

@@ -5,6 +5,7 @@ ACTOR TeleportFog native
 	+NOTELEPORT
 	+NOGRAVITY
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

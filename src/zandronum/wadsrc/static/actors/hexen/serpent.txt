@@ -125,6 +125,7 @@ ACTOR SerpentFX
 	RenderStyle Add
 	DeathSound "SerpentFXHit"
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

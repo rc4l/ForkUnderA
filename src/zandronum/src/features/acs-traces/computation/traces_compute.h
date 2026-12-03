@@ -212,6 +212,7 @@ struct Shooter
 	bool notBlocked;
 	bool player;
 	bool floater;
+	bool blockedAsPlayer;	// [Doruk-Aksoy] MF8_BLOCKASPLAYER
 };
 
 struct TraceMasks

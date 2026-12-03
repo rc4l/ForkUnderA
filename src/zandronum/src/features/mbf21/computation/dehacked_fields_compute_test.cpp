@@ -37,38 +37,26 @@ TEST(Mbf21DsdHacked, DisabledForOlderNonFormat6Patches)
 	EXPECT_FALSE(ComputeDsdHackedEnabled(0, 0));
 }
 
-// ---- infighting group encoding ---------------------------------------------
+// ---- group storage: [Doruk-Aksoy] as UZDoom stores it, 0 no group --------------
 
-TEST(Mbf21DehFields, InfightingGroupOffsetsPastDefault)
+TEST(Mbf21DehFields, GroupsAreStoredAsWritten)
 {
-	EXPECT_EQ(ComputeInfightingGroupStored(0), IG_END);       // DEH 0 -> 1, a real group
-	EXPECT_EQ(ComputeInfightingGroupStored(5), 5 + IG_END);
-	EXPECT_NE(ComputeInfightingGroupStored(0), IG_DEFAULT);   // never collides with "unset"
+	EXPECT_EQ(ComputeDehGroupStored(0, false), IG_DEFAULT);   // DEH 0 is no group, as in UZDoom
+	EXPECT_EQ(ComputeDehGroupStored(5, false), 5);
+	EXPECT_EQ(ComputeDehGroupStored(0, true), PG_DEFAULT);
+	EXPECT_EQ(ComputeDehGroupStored(3, true), 3);
 }
 
-// ---- projectile group encoding (negative = groupless) ----------------------
-
-TEST(Mbf21DehFields, ProjectileGroupNegativeIsGroupless)
+TEST(Mbf21DehFields, NegativeProjectileGroupIsGroupless)
 {
-	EXPECT_EQ(ComputeProjectileGroupStored(-1), PG_GROUPLESS);
-	EXPECT_EQ(ComputeProjectileGroupStored(-99), PG_GROUPLESS);
+	EXPECT_EQ(ComputeDehGroupStored(-1, true), PG_GROUPLESS);
+	EXPECT_EQ(ComputeDehGroupStored(-99, true), PG_GROUPLESS);
 }
 
-TEST(Mbf21DehFields, ProjectileGroupOffsetsPastBuiltins)
+TEST(Mbf21DehFields, NegativeInfightingOrSplashGroupIsNoGroup)
 {
-	EXPECT_EQ(ComputeProjectileGroupStored(0), PG_END);       // DEH 0 -> 2 (past DEFAULT/BARON)
-	EXPECT_EQ(ComputeProjectileGroupStored(3), 3 + PG_END);
-	EXPECT_NE(ComputeProjectileGroupStored(0), PG_DEFAULT);
-	EXPECT_NE(ComputeProjectileGroupStored(0), PG_BARON);
-}
-
-// ---- splash group encoding -------------------------------------------------
-
-TEST(Mbf21DehFields, SplashGroupOffsetsPastDefault)
-{
-	EXPECT_EQ(ComputeSplashGroupStored(0), SG_END);
-	EXPECT_EQ(ComputeSplashGroupStored(7), 7 + SG_END);
-	EXPECT_NE(ComputeSplashGroupStored(0), SG_DEFAULT);
+	EXPECT_EQ(ComputeDehGroupStored(-1, false), SG_DEFAULT);
+	EXPECT_EQ(ComputeDehGroupStored(-7, false), IG_DEFAULT);
 }
 
 // ---- melee range convention ------------------------------------------------
@@ -81,29 +69,30 @@ TEST(Mbf21DehFields, MeleeRangeDropsTwentyUnitRadius)
 	EXPECT_EQ(ComputeMeleeRangeFixed(100 * FRACUNIT), 80 * FRACUNIT);
 }
 
-// ---- end-to-end: encoded groups drive the immunity predicates --------------
+// ---- end-to-end: stored groups drive the immunity predicates ---------------
 
-TEST(Mbf21DehFields, EncodedGroupZeroGrantsImmunity)
+TEST(Mbf21DehFields, GroupZeroGrantsNoImmunity)
 {
-	// Two things given DEH "Infighting group 0" must not retaliate against each other.
-	const int g = ComputeInfightingGroupStored(0);
-	EXPECT_TRUE(ComputeInfightingImmune(g, g));
+	// [Doruk-Aksoy] Two things given DEH "Infighting group 0" still fight, group 0 being no group in UZDoom.
+	const int g = ComputeDehGroupStored(0, false);
+	EXPECT_FALSE(ComputeInfightingImmune(g, g));
+	EXPECT_TRUE(ComputeInfightingImmune(ComputeDehGroupStored(2, false), ComputeDehGroupStored(2, false)));
 }
 
-TEST(Mbf21DehFields, EncodedProjectileGroupSharedAcrossTypes)
+TEST(Mbf21DehFields, StoredProjectileGroupSharedAcrossSpecies)
 {
-	const int g = ComputeProjectileGroupStored(4);
-	EXPECT_TRUE(ComputeProjectileImmune(g, g, /*sameType=*/false, /*sameActor=*/false));
+	const int g = ComputeDehGroupStored(4, true);
+	EXPECT_TRUE(ComputeProjectileImmune(g, g, /*sameSpecies=*/false, /*sameActor=*/false));
 }
 
 TEST(Mbf21DehFields, GrouplessThingNotImmuneToOwnSpecies)
 {
-	const int g = ComputeProjectileGroupStored(-1);   // PG_GROUPLESS
-	EXPECT_FALSE(ComputeProjectileImmune(g, g, /*sameType=*/true, /*sameActor=*/false));
+	const int g = ComputeDehGroupStored(-1, true);   // PG_GROUPLESS
+	EXPECT_FALSE(ComputeProjectileImmune(g, g, /*sameSpecies=*/true, /*sameActor=*/false));
 }
 
-TEST(Mbf21DehFields, EncodedSplashGroupBlocksChainExplosions)
+TEST(Mbf21DehFields, StoredSplashGroupBlocksChainExplosions)
 {
-	const int g = ComputeSplashGroupStored(1);
+	const int g = ComputeDehGroupStored(1, false);
 	EXPECT_TRUE(ComputeSplashImmune(g, g));
 }

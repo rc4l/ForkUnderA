@@ -13,6 +13,7 @@
 // [BB] New #includes.
 #include "network.h"
 #include "sv_commands.h"
+#include "d_dehacked.h"	// [Doruk-Aksoy] ADehackedPickup, for patched keys
 
 
 struct OneKey
@@ -27,7 +28,13 @@ struct OneKey
 			// P_GetMapColorForKey() checks the key directly
 			return owner->IsA(key);
 		}
-		else 
+		// [Doruk-Aksoy] uzdoom@7b30f9350: a patched key is a DehackedPickup, matched by the key it replaces or its species.
+		else if (owner->IsKindOf(RUNTIME_CLASS(ADehackedPickup)))
+		{
+			const FActorInfo *replacee = owner->GetClass()->ActorInfo->Replacee;
+			return (replacee != NULL && replacee->Class == key) || owner->Species == key->TypeName;
+		}
+		else
 		{
 			// Other calls check an actor that may have a key in its inventory.
 			AInventory *item;

@@ -91,6 +91,7 @@ ACTOR BlurSphere : PowerupGiver
 	RenderStyle Translucent
 	Inventory.PickupMessage "$GOTINVIS"
 	Inventory.PickupAnnouncerEntry "partialinvisibility"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

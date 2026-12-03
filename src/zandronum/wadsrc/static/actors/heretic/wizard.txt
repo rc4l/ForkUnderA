@@ -82,6 +82,7 @@ ACTOR WizardFX1
 	-ACTIVATEIMPACT
 	-ACTIVATEPCROSS
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

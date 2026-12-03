@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AcsScript, ACSF, acs0, acsScripts, objectScripts, addToCVar, callFunc, callSpecial, checksCounter, checksScript, failedChecks, consoleCommand, createTranslation, gotoWord, hudMessage, HUDMSG_ALPHA, incrementCVar, PCD, printString, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { AcsScript, ACSF, acs0, acsScripts, objectScripts, addToCVar, callFunc, callSpecial, checksCounter, checksScript, failedChecks, consoleCommand, createTranslation, gotoWord, hudMessage, HUDMSG_ALPHA, incrementCVar, PCD, printString, SCRIPT, SCRIPTF, setHudSize } from "../src/acs.mjs";
 import { judgeCounter } from "../src/template.mjs";
 
 // [rc4l] Read an ACS0 lump back the way FBehavior does: directory at the header's offset, string table right after it.
@@ -93,6 +93,7 @@ test("a special's arguments are pushed in order, then LSPECn names the special",
   assert.deepEqual(callSpecial(159, [125, 66, 0]), [3, 125, 3, 66, 3, 0, 6, 159]);
   assert.deepEqual(callSpecial(80, [1]), [3, 1, 4, 80]);
   assert.throws(() => callSpecial(1, []), /1 to 5 arguments/);
+  assert.throws(() => callSpecial(undefined, [1]), /must be an integer, not undefined/);
   assert.throws(() => callSpecial(1, [1, 2, 3, 4, 5, 6]), /1 to 5 arguments/);
 });
 
@@ -155,6 +156,13 @@ test("a HUD message with an alpha flags its type and pushes the alpha after any 
   const fading = hudMessage(0, { type: 1, fade: 2, alpha: 0.5 });
   assert.equal(fading[6], 1 | HUDMSG_ALPHA);
   assert.deepEqual(fading.slice(-6), [PCD.OPTHUDMESSAGE, PCD.PUSHNUMBER, 131072, PCD.PUSHNUMBER, 32768, PCD.ENDHUDMESSAGE]);
+});
+
+// [Doruk-Aksoy] HudMessageBold ends on its own code, and SetHudSize pushes its three arguments.
+test("a bold HUD message ends on ENDHUDMESSAGEBOLD and a HUD size pushes width, height and the status bar flag", () => {
+  assert.equal(hudMessage(0, { bold: true }).at(-1), PCD.ENDHUDMESSAGEBOLD);
+  assert.deepEqual(setHudSize(320, 200), [PCD.PUSHNUMBER, 320, PCD.PUSHNUMBER, 200, PCD.PUSHNUMBER, 0, PCD.SETHUDSIZE]);
+  assert.equal(setHudSize(640, 480, true)[5], 1);
 });
 
 // [Doruk-Aksoy] SetCVar(s, GetCVar(s) + 1) with SetCVar's result dropped, so a script can count how often it ran.

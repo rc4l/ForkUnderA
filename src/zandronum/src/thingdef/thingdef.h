@@ -246,6 +246,7 @@ enum
 	DEPF_HEXENBOUNCE,
 	DEPF_DOOMBOUNCE,
 	DEPF_INTERHUBSTRIP,
+	DEPF_HIGHERMPROB,	// [Doruk-Aksoy] UZDoom's MBF21 flag, MinMissileChance 160
 };
 
 enum
@@ -417,6 +418,12 @@ struct StateCallData
 	static AFuncDesc info_##cls##_##name = { #name, AFP_##name }; \
 	MSVC_ASEG AFuncDesc *infoptr_##cls##_##name GCC_ASEG = &info_##cls##_##name; \
 	void AFP_##name (AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall)
+
+// [Doruk-Aksoy] Another DECORATE name for a parameterized action function, which takes the same parameters in the same order.
+#define DEFINE_ACTION_ALIAS(cls, alias, name) \
+	void AFP_##name (AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall); \
+	static AFuncDesc info_##cls##_##alias = { #alias, AFP_##name }; \
+	MSVC_ASEG AFuncDesc *infoptr_##cls##_##alias GCC_ASEG = &info_##cls##_##alias;
 
 #define DECLARE_PARAMINFO AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall
 #define PUSH_PARAMINFO self, stateowner, CallingState, ParameterIndex, statecall

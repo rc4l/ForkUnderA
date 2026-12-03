@@ -429,7 +429,15 @@ void P_SerializeWorld (FArchive &arc)
 		arc << sec->floorplane
 			<< sec->ceilingplane;
 		arc << sec->lightlevel;
-		arc << sec->special;
+		if (arc.IsLoading() && SaveVersion < 4561)
+		{
+			// [Doruk-Aksoy] A short in the old numbers, MBF21's bits at 0x2000 and 0x4000.
+			short special;
+			arc << special;
+			sec->special = zx::sectordamage::ComputeSavedSectorSpecial (special);
+		}
+		else
+			arc << sec->special;
 		// [rc4l] Ported from zandronum@a17262422dfc, whose 4523 is our 4530: tags live in the tag manager now, rebuilt from the map.
 		if (SaveVersion < 4530)
 		{

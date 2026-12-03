@@ -148,7 +148,7 @@
 109 SVC_SETSECTORROTATION                  : Sector<Long> Short Short
 110 SVC_SETSECTORROTATIONBYTAG             : Short Short Short
 111 SVC_SETSECTORSCALE                     : Sector<Long> Fixed Fixed Fixed Fixed
-112 SVC_SETSECTORSPECIAL                   : Sector<Long> Short
+112 SVC_SETSECTORSPECIAL                   : Sector<Long> Long
 113 SVC_SETSECTORFRICTION                  : Sector<Long> Fixed Fixed
 114 SVC_SETSECTORANGLEYOFFSET              : Sector<Long> Fixed Fixed Fixed Fixed
 115 SVC_SETSECTORGRAVITY                   : Sector<Long> Float
@@ -225,6 +225,8 @@
  64 SVC2_SETSECTORHEALTH                   [Extended] : Sector<Long> Long Long Long
  65 SVC2_SETLINEHEALTH                     [Extended] : Line<Long> Long
  66 SVC2_FUASOUNDVOLUME                    [Extended] : Actor Short Byte
+ 67 SVC2_SETTHINGFRAMEDEH                  [Extended] : Actor Long Bool
+ 68 SVC2_SETPLAYERPSPRITEDEH               [Extended] : Player Long Byte
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -688,7 +690,9 @@ SVC_VOTEENDED                          : Byte
 101 SVC2_SETSECTORHEALTH
 102 SVC2_SETLINEHEALTH
 103 SVC2_FUASOUNDVOLUME
-104 NUM_SVC2_COMMANDS
+104 SVC2_SETTHINGFRAMEDEH
+105 SVC2_SETPLAYERPSPRITEDEH
+106 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

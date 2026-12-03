@@ -53,6 +53,7 @@
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
 #include "features/net-snapshot/computation/mover_compute.h"
+#include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
@@ -1563,9 +1564,10 @@ static void ghost_FollowLegacy(unsigned int id, const AActor* pMirror, unsigned 
 		CLIENT_MoveThing(pReal, pose.x, pose.y, pose.z);
 	pReal->angle = pose.angle;
 	pReal->pitch = pose.pitch;
-	pReal->velx = pose.vx;
-	pReal->vely = pose.vy;
-	pReal->velz = pose.vz;
+	// [Doruk-Aksoy] The exact velocity its spawn command gave it is kept while the wire's quarter-unit step agrees, as a client's scripts read it.
+	pReal->velx = ComputeHeldVelocity(pReal->velx, pose.vx);
+	pReal->vely = ComputeHeldVelocity(pReal->vely, pose.vy);
+	pReal->velz = ComputeHeldVelocity(pReal->velz, pose.vz);
 
 	// The mirror's state assigned, not entered: the copy does not tick, and SetState would run the state's action, and its sound, a second time.
 	if (pMirror->state != NULL)
@@ -3056,9 +3058,13 @@ void zx::netsnapshot::GhostFrame()
 		pActor->pitch = pose.pitch;
 
 		// Velocity, which only particle trails read.
-		pActor->velx = pose.vx;
-		pActor->vely = pose.vy;
-		pActor->velz = pose.vz;
+		// [Doruk-Aksoy] The hidden legacy copy's exact one where the wire's quarter-unit step agrees, else the mirror's own kept the same way.
+		const AActor *pExactVel = g_ActorNetIDList.findPointerByID((unsigned short)id);
+		if ((pExactVel == NULL) || (pExactVel == pActor) || (pExactVel->player != NULL))
+			pExactVel = pActor;
+		pActor->velx = ComputeHeldVelocity(pExactVel->velx, pose.vx);
+		pActor->vely = ComputeHeldVelocity(pExactVel->vely, pose.vy);
+		pActor->velz = ComputeHeldVelocity(pExactVel->velz, pose.vz);
 
 		// Appearance, from qstate, the mirror keeping its own if unresolved.
 		FState * pWireState = ghost_StateFromIndex(pActor, pose.stateIdx);

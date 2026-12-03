@@ -26,17 +26,29 @@ export function parseStep(text) {
   return m ? { command: m[1].trim(), want: new RegExp(m[2], m[3]) } : { command: text.trim(), want: null };
 }
 
-// [Doruk-Aksoy] Every ```bcs block of a page with its library name, the line it starts on and its steps; a block without a marker has steps null.
-export function docExamples(markdown, page = "") {
+// [Doruk-Aksoy] Every fenced block of a page opened by exactly `fence` (such as "```bcs"), with its code, the line it starts on, the page's lines and the line after it.
+export function fencedBlocks(markdown, fence) {
   const lines = String(markdown).replace(/\r\n/g, "\n").split("\n");
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i] !== "```bcs") continue;
+    if (lines[i] !== fence) {
+      if (lines[i].startsWith("```")) do i++; while (i < lines.length && lines[i] !== "```");
+      continue;
+    }
     const start = i + 1;
     let end = start;
     while (end < lines.length && lines[end] !== "```") end++;
-    const code = lines.slice(start, end).join("\n") + "\n";
-    let next = end + 1;
+    out.push({ code: lines.slice(start, end).join("\n") + "\n", start, lines, after: end + 1 });
+    i = end;
+  }
+  return out;
+}
+
+// [Doruk-Aksoy] Every ```bcs block of a page with its library name, the line it starts on and its steps; a block without a marker has steps null.
+export function docExamples(markdown, page = "") {
+  const out = [];
+  for (const { code, start, lines, after } of fencedBlocks(markdown, "```bcs")) {
+    let next = after;
     while (next < lines.length && lines[next].trim() === "") next++;
     const library = /#library\s+"([^"]+)"/.exec(code)?.[1] || null;
     let steps = null, compileOnly = false;
@@ -46,7 +58,6 @@ export function docExamples(markdown, page = "") {
       for (next++; next < lines.length && lines[next].trim() !== "-->"; next++) if (lines[next].trim()) steps.push(parseStep(lines[next]));
     }
     out.push({ page, line: start, code, library, steps, compileOnly });
-    i = end;
   }
   return out;
 }

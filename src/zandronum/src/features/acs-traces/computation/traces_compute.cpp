@@ -36,14 +36,14 @@ TraceMasks ComputeLineTraceMasks(int flags, const Shooter &shooter)
 		m.lines |= kMlBlockUse;
 	if (flags & kTrfBlockSelf)
 	{
-		// [Doruk-Aksoy] UZDoom's test, less MF8_BLOCKASPLAYER, which we don't have.
+		// [Doruk-Aksoy] UZDoom's test, a BLOCKASPLAYER shooter stopping where a player would.
 		if (shooter.projectile)
 			m.lines |= kMlBlockProjectile;
-		else
+		if (!shooter.projectile || shooter.blockedAsPlayer)
 			m.lines |= kMlBlocking;
 		if (!shooter.notBlocked)
 			m.lines |= kMlBlockMonsters;
-		if (shooter.player)
+		if (shooter.player || shooter.blockedAsPlayer)
 			m.lines |= kMlBlocking | kMlBlockPlayers;
 		if (shooter.floater)
 			m.lines |= kMlBlockFloaters;

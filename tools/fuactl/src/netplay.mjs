@@ -13,6 +13,8 @@ export const NETPLAY_BRIDGE_PORT = 7820;
 export const NETPLAY_GAME_PORT = 10820;
 // [Doruk-Aksoy] The server cvars that run the snapshot netcode in place of the legacy commands, until they are the engine's defaults.
 export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 };
+// [Doruk-Aksoy] The server cvars that run the legacy commands alone, the snapshot netcode off.
+export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {
@@ -136,6 +138,24 @@ export async function addClient(set, spec = {}, deps = {}) {
 // [Doruk-Aksoy] Whether a client's own net.state says it is in and playing: a test acting before then acted on its spectator body, which the server's word of the join then replaced (a look lost to a pitch-0 pawn); a build with no spectating field is taken at its connection.
 export function clientSeesItselfPlaying(mine) {
   return mine?.connection === "active" && mine?.spectating !== true;
+}
+
+const ticOf = async (c) => (await c.rpc("sim.tic").catch(() => ({}))) || {};
+
+// [rc4l] Until a client is connected and in a level on map: whether it showed the intermission on the way, pressing use through one as a player does.
+export async function arriveOn(c, map, timeoutMs) {
+  let sawIntermission = false;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const t = await ticOf(c);
+    if (t.gamestate === cap.GS_INTERMISSION) {
+      sawIntermission = true;
+      await cap.exec(c, "+use", { quietMs: 60 });
+      await cap.exec(c, "-use", { quietMs: 60 });
+    } else if (t.inlevel && t.map === map && (await c.rpc("net.state", {}))?.connection === "active") return { sawIntermission, map: t.map };
+    await cap.sleep(150);
+  }
+  return { sawIntermission, map: (await ticOf(c)).map };
 }
 
 // [rc4l] A connected client asks to play, again each resendMs as a player would (a client's commands ride its unreliable packet, so a lossy one loses a join, and the server refuses another within 3 seconds), until its server holds it playing: whether it did, with what the client last said of itself.

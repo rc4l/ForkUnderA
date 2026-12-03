@@ -3,7 +3,7 @@
 // usage:  node scenarios/netmapchange.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { clientPlaying, fireUntilDead, joinGame } from "../src/netplay.mjs";
+import { arriveOn, clientPlaying, fireUntilDead, joinGame } from "../src/netplay.mjs";
 import { clientAgreement } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
 import { scaled } from "../src/timeouts.mjs";
@@ -109,23 +109,6 @@ export function judgeChange(step, { clients, zombieDied, agreed, missed = "" }) 
   return faults.concat(agreed.failed ? agreed.lines.filter((l) => !l.startsWith("PASS")).slice(0, 8).map((l) => l.trim()) : []);
 }
 
-const ticOf = async (c) => (await c.rpc("sim.tic").catch(() => ({}))) || {};
-
-// [rc4l] Until a client is connected and in a level on map: whether it showed the intermission on the way, pressing use through one as a player does.
-async function arriveOn(c, map, timeoutMs) {
-  let sawIntermission = false;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const t = await ticOf(c);
-    if (t.gamestate === cap.GS_INTERMISSION) {
-      sawIntermission = true;
-      await cap.exec(c, "+use", { quietMs: 60 });
-      await cap.exec(c, "-use", { quietMs: 60 });
-    } else if (t.inlevel && t.map === map && (await c.rpc("net.state", {}))?.connection === "active") return { sawIntermission, map: t.map };
-    await cap.sleep(150);
-  }
-  return { sawIntermission, map: (await ticOf(c)).map };
-}
 
 // [rc4l] Each client's account as the server holds it and as the client says, by player.
 async function accountsOf(set) {

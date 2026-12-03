@@ -71,7 +71,8 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
 
 - `ping`, `capabilities` (self-describing), `console.exec {text}` (held while the engine starts, as after a `wad_reload`, and run in order once it is up, since the console stores a command then as a thinker the title's first demo throws away; answers `{"held":true}`)
 - **Determinism**: `sim.tic`, `sim.hash`, `sim.seed {op:get|set,value}`, `sim.pause`, `sim.resume`,
-  `sim.step {tics}`, `sim.snapshot {slot}`, `sim.restore {slot}`
+  `sim.step {tics}`, `sim.snapshot {slot}`, `sim.restore {slot}`; `sim.tic` also answers the map and the level's
+  effective `compatflags` and `compatflags2`, its `levelname`, and the `maptitle` the automap draws
 - **Structured state**: `state.player`, `state.actors {limit}`; `world.actors {netid, limit, players, all, owned, mirrors}`
   lists the synced actors in network id order (`netrpc_compute`), with positions and velocities to a
   thousandth of a map unit and both render words, so two instances of one netgame can be compared actor by actor.

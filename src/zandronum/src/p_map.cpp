@@ -52,6 +52,8 @@
 #include "p_effect.h"
 #include "p_terrain.h"
 #include "features/mbf21/computation/damage_groups_compute.h"
+#include "features/decorate-uzdoom/computation/radiusattack_compute.h"	// [Doruk-Aksoy] UZDoom's RADF_ flags
+#include "features/mbf21/computation/lineblock_compute.h"	// [Doruk-Aksoy] P_IsBlockedByLine
 #include "features/hitboxviz/hitboxviz.h"
 #include "p_trace.h"
 #include "p_3dmidtex.h"
@@ -100,7 +102,9 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
+#include "features/testmobjz/computation/testmobjz_compute.h"   // [rc4l] a missile's clip height and what it passes
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -856,6 +860,25 @@ static int untouched(line_t *ld, FCheckPosition &tm)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@c4ed0cefd: whether a line blocks an actor, one rule for moving, sliding and a polyobject's push (zx::mbf21::ComputeLineBlocks).
+bool P_IsBlockedByLine (AActor *actor, line_t *line)
+{
+	zx::mbf21::LineBlockInput in;
+	in.lineBlocksAll = (line->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) != 0;
+	in.lineBlocksMonsters = (line->flags & ML_BLOCKMONSTERS) != 0;
+	in.lineBlocksLandMonsters = (line->flags & ML_BLOCKLANDMONSTERS) != 0;
+	in.lineBlocksPlayers = (line->flags & ML_BLOCK_PLAYERS) != 0;
+	in.lineBlocksFloaters = (line->flags & ML_BLOCK_FLOATERS) != 0;
+	// MBF considers that friendly monsters are not blocked by monster-blocking lines.
+	// This is added here as a compatibility option. Note that monsters that are dehacked
+	// into being friendly with the MBF flag automatically gain MF3_NOBLOCKMONST, so this
+	// just optionally generalizes the behavior to other friendly monsters.
+	in.passesMonsterLines = (actor->flags3 & MF3_NOBLOCKMONST)
+		|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (actor->flags & MF_FRIENDLY));
+	in.floats = (actor->flags & MF_FLOAT) != 0;
+	in.blockedAsPlayer = (actor->player != NULL) || (actor->flags8 & MF8_BLOCKASPLAYER);
+	return zx::mbf21::ComputeLineBlocks (in);
+}
 
 static // killough 3/26/98: make static
 
@@ -897,25 +920,20 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 
 	// MBF bouncers are treated as missiles here.
 	bool Projectile = (tm.thing->flags & MF_MISSILE || tm.thing->BounceFlags & BOUNCE_MBF);
-	// MBF considers that friendly monsters are not blocked by monster-blocking lines.
-	// This is added here as a compatibility option. Note that monsters that are dehacked
-	// into being friendly with the MBF flag automatically gain MF3_NOBLOCKMONST, so this
-	// just optionally generalizes the behavior to other friendly monsters.
-	bool NotBlocked = ((tm.thing->flags3 & MF3_NOBLOCKMONST)
-		|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (tm.thing->flags & MF_FRIENDLY)));
+	// [Doruk-Aksoy] UZDoom: a BLOCKASPLAYER missile stops at player and blocking lines too.
+	DWORD ProjectileBlocking = ML_BLOCKEVERYTHING | ML_BLOCKPROJECTILE;
+	if (tm.thing->flags8 & MF8_BLOCKASPLAYER)
+		ProjectileBlocking |= ML_BLOCK_PLAYERS | ML_BLOCKING;
 
-	if (!(Projectile) || (ld->flags & (ML_BLOCKEVERYTHING | ML_BLOCKPROJECTILE)))
+	if (!(Projectile) || (ld->flags & ProjectileBlocking))
 	{
 		if (ld->flags & ML_RAILING)
 		{
 			rail = true;
 		}
-		else if ((ld->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) || 				// explicitly blocking everything
-			(!(NotBlocked) && (ld->flags & ML_BLOCKMONSTERS)) || 				// block monsters only
-			(!(NotBlocked) && !(tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCKLANDMONSTERS)) || // [rc4l] MBF21: block non-floating monsters
-			(tm.thing->player != NULL && (ld->flags & ML_BLOCK_PLAYERS)) ||		// block players
-			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)) ||				// block projectiles
-			((tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCK_FLOATERS)))	// block floaters
+		// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, which also blocks a BLOCKASPLAYER actor at player lines.
+		else if (P_IsBlockedByLine(tm.thing, ld) ||
+			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)))				// block projectiles
 		{
 			if (tm.thing->flags2 & MF2_BLASTED)
 			{
@@ -1304,22 +1322,11 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			return true;
 		}
 
-		fixed_t clipheight;
-
-		if (thing->projectilepassheight > 0)
-		{
-			// [MGOOOOOO] Use the (crouch-scaled) attack height so projectile Z-hits stay consistent
-			// with hitscan/splash, which already resolve through GetAttackHeight().
-			clipheight = thing->GetAttackHeight();
-		}
-		else if (thing->projectilepassheight < 0 && zx::autocompat::MissileShouldClip())	// [rc4l] uzdoom@83789d1cf
-		{
-			clipheight = -thing->projectilepassheight;
-		}
-		else
-		{
-			clipheight = thing->height;
-		}
+		// [MGOOOOOO] Use the (crouch-scaled) attack height so projectile Z-hits stay consistent
+		// with hitscan/splash, which already resolve through GetAttackHeight().
+		// [rc4l] uzdoom@83789d1cf: missile clipping by compat_missileclip or sv_autocompat; the rule is shared with P_TestMobjZ.
+		const fixed_t clipheight = fixed_t::FromRaw(zx::testmobjz::ComputeProjectileClipHeight(thing->projectilepassheight.Raw(),
+			thing->projectilepassheight > 0 ? thing->GetAttackHeight().Raw() : 0, thing->height.Raw(), zx::autocompat::MissileShouldClip()));
 
 		// Check if it went over / under
 		if (tm.thing->z > thing->z + clipheight)
@@ -1387,22 +1394,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 				// [Doruk-Aksoy] uzdoom: a +FORCEINFIGHTING victim takes the species rule even with infighting off.
 				if (infight < 0 && (thing->flags7 & MF7_FORCEINFIGHTING)) infight = 0;
 
-				// [rc4l] MBF21 projectile groups: an explicitly set group overrides the default
-				// species-immunity rules below. Actors in the same positive group don't take
-				// projectile damage from each other; a groupless (negative) actor is immune to
-				// nothing. Semantics live in features/mbf21/computation/damage_groups_compute.
-				if (thing->ProjectileGroup != zx::mbf21::PG_DEFAULT || tm.thing->target->ProjectileGroup != zx::mbf21::PG_DEFAULT)
-				{
-					if (zx::mbf21::ComputeProjectileImmune(
-							thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
-							thing->GetClass() == tm.thing->target->GetClass(),
-							thing == tm.thing->target))
-					{
-						return false;	// Explode, but do no damage.
-					}
-				}
 				// [BC] No infighting during invasion mode.
-				else if (infight < 0 || invasion)
+				if (infight < 0 || invasion)
 				{
 					// -1: Monsters cannot hurt each other, but make exceptions for
 					//     friendliness and hate status.
@@ -1444,7 +1437,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							// [RH] Don't hurt monsters that hate the same thing as you do
 							return false;
 						}
-						if (thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES))
+						// [Doruk-Aksoy] UZDoom's P_ProjectileImmune: the victim's MBF21 projectile group stands in for the species test, which holds without one.
+						if (zx::mbf21::ComputeProjectileImmune(thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
+								thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES),
+								thing == tm.thing->target))
 						{
 							// Don't hurt same species or any relative -
 							// but only if the target isn't one's hostile.
@@ -2153,10 +2149,15 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
 	AActor *thing;
 
+	// [rc4l] uzdoom@878c5f0857: the checks in PIT_CheckThing's order, a touchy thing passed, and a missile held to PIT_CheckThing's missile rules.
 	while ((thing = it.Next()))
 	{
-		if (!thing->intersects(actor))
-		{
+		if (!quick && onmobj != NULL && thing->z + thing->height < onmobj->z + onmobj->height)
+		{ // something higher is in the way
+			continue;
+		}
+		if (thing == actor)
+		{ // Don't clip against self
 			continue;
 		}
 		if ((actor->flags2 | thing->flags2) & MF2_THRUACTORS)
@@ -2167,17 +2168,21 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		{
 			continue;
 		}
-		// [BB] Adapted this for ZADF_UNBLOCK_PLAYERS.
-		if (P_CheckUnblock(actor, thing) || ((actor->flags6 & MF6_THRUSPECIES) && (thing->GetSpecies() == actor->GetSpecies())))
-		{
-			continue;
-		}
 		if (!(thing->flags & MF_SOLID))
 		{ // Can't hit thing
 			continue;
 		}
-		if (thing->flags & (MF_SPECIAL | MF_NOCLIP))
+		if ((thing->flags & (MF_SPECIAL | MF_NOCLIP)) || (thing->flags6 & MF6_TOUCHY))
 		{ // [RH] Specials and noclippers don't block moves
+			continue;
+		}
+		if (!thing->intersects(actor))
+		{
+			continue;
+		}
+		// [BB] Adapted this for ZADF_UNBLOCK_PLAYERS.
+		if (P_CheckUnblock(actor, thing) || ((actor->flags6 & MF6_THRUSPECIES) && (thing->GetSpecies() == actor->GetSpecies())))
+		{
 			continue;
 		}
 		if (thing->flags & (MF_CORPSE))
@@ -2189,25 +2194,31 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		{ // [RH] Only bridges block pickup items
 			continue;
 		}
-		if (thing == actor)
-		{ // Don't clip against self
-			continue;
-		}
-		if ((actor->flags & MF_MISSILE) && thing == actor->target && !(actor->flags8 & MF8_HITOWNER))
-		{ // Don't clip against whoever shot the missile.
-			continue;
-		}
 		if (actor->z > thing->z + thing->height)
 		{ // over thing
 			continue;
 		}
-		else if (actor->z + actor->height <= thing->z)
+		if (actor->z + actor->height <= thing->z)
 		{ // under thing
 			continue;
 		}
-		else if (!quick && onmobj != NULL && thing->z + thing->height < onmobj->z + onmobj->height)
-		{ // something higher is in the way
-			continue;
+		if ((actor->flags & MF_MISSILE) || ((actor->BounceFlags & BOUNCE_MBF) && !(actor->flags & MF_SOLID)))
+		{
+			zx::testmobjz::FMissileThing m;
+			m.nonShootable = !!(thing->flags2 & MF2_NONSHOOTABLE);
+			m.ghostPassed = (thing->flags3 & MF3_GHOST) && (actor->flags2 & MF2_THRUGHOST);
+			m.shooterSpecies = (actor->flags6 & MF6_MTHRUSPECIES) && actor->target != NULL && actor->target->GetSpecies() == thing->GetSpecies();
+			m.isShooter = actor->target == thing;
+			m.hitOwner = !!(actor->flags8 & MF8_HITOWNER);
+			m.allyPassed = PLAYER_CannotAffectAllyWith(actor->target, thing, actor, ZADF_SHOOT_THROUGH_ALLIES);
+			m.thruReflect = (thing->flags7 & MF7_THRUREFLECT) && (thing->flags2 & MF2_REFLECTIVE) && (actor->flags & MF_MISSILE);
+			m.ripsThrough = P_RipsThrough(actor, thing);
+			m.missileZ = actor->z.Raw();
+			m.thingZ = thing->z.Raw();
+			m.clipHeight = zx::testmobjz::ComputeProjectileClipHeight(thing->projectilepassheight.Raw(),
+				thing->projectilepassheight > 0 ? thing->GetAttackHeight().Raw() : 0, thing->height.Raw(), zx::autocompat::MissileShouldClip());
+			if (zx::testmobjz::ComputeMissilePassesThing(m))
+				continue;
 		}
 		onmobj = thing;
 		if (quick) break;
@@ -3325,23 +3336,8 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 			}
 			goto isblocking;
 		}
-		if (li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING))
-		{
-			goto isblocking;
-		}
-		if (li->flags & ML_BLOCK_PLAYERS && slidemo->player != NULL)
-		{
-			goto isblocking;
-		}
-		if (li->flags & ML_BLOCKMONSTERS && !((slidemo->flags3 & MF3_NOBLOCKMONST)
-			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
-		{
-			goto isblocking;
-		}
-		// [rc4l] MBF21: block non-floating monsters.
-		if (li->flags & ML_BLOCKLANDMONSTERS && !(slidemo->flags & MF_FLOAT)
-			&& !((slidemo->flags3 & MF3_NOBLOCKMONST)
-			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
+		// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, floater lines and BLOCKASPLAYER included.
+		if (P_IsBlockedByLine(slidemo, li))
 		{
 			goto isblocking;
 		}
@@ -4014,7 +4010,7 @@ bool FSlide::BounceWall(AActor *mo)
 	deltaangle >>= ANGLETOFINESHIFT;
 
 	movelen = fixed_t(sqrt((double)(double(mo->velx)*double(mo->velx) + double(mo->vely)*double(mo->vely))));
-	movelen = FixedMul(movelen, mo->wallbouncefactor);
+	movelen = FixedMul(movelen, zx::mbf21::GetWallBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
 
 	FBoundingBox box(mo->x, mo->y, mo->radius);
 	if (box.BoxOnLineSide(line) == -1)
@@ -4107,7 +4103,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			angle_t angle = R_PointToAngle2(BlockingMobj->x,
 				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
 			speed = P_AproxDistance(mo->velx, mo->vely);
-			speed = FixedMul(speed, mo->wallbouncefactor); // [GZ] was 0.75, using wallbouncefactor seems more consistent
+			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
 				mo->angle = angle;
 			angle >>= ANGLETOFINESHIFT;
@@ -4148,7 +4144,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 				}
 				else
 				{
-					mo->velz = FixedMul(mo->velz, mo->bouncefactor);
+					mo->velz = FixedMul(mo->velz, zx::mbf21::GetMBFBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
 				}
 			}
 			else // Don't run through this for MBF-style bounces
@@ -6302,8 +6298,13 @@ CUSTOM_CVAR(Float, splashfactor, 1.f, CVAR_SERVERINFO)
 //
 //==========================================================================
 
+static_assert(RADF_NODAMAGE == zx::decorateuzdoom::kRadfNoDamage && RADF_THRUSTZ == zx::decorateuzdoom::kRadfThrustZ
+	&& RADF_THRUSTLESS == zx::decorateuzdoom::kRadfThrustless && RADF_NOALLIES == zx::decorateuzdoom::kRadfNoAllies
+	&& RADF_CIRCULAR == zx::decorateuzdoom::kRadfCircular && RADF_CIRCULARTHRUST == zx::decorateuzdoom::kRadfCircularThrust,
+	"RADF_ mirror out of step with radiusattack_compute");	// [Doruk-Aksoy]
+
 void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bombdistance, FName bombmod,
-	int flags, int fulldamagedistance)
+	int flags, int fulldamagedistance, FName species)
 {
 	if (bombdistance <= 0)
 		return;
@@ -6339,6 +6340,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 		bombsource = bombspot;
 	}
 
+	// [Doruk-Aksoy] uzdoom: the THRUSTZ, THRUSTLESS and CIRCULAR flags, read once per blast (features/decorate-uzdoom).
+	const zx::decorateuzdoom::RadiusRules rules = zx::decorateuzdoom::ComputeRadiusRules(flags, (bombspot->flags2 & MF2_NODMGTHRUST) != 0, (i_compatflags2 & COMPATF2_EXPLODE1) != 0);
+
 	while ((thing = it.Next()))
 	{
 		// Vulnerable actors can be damaged by radius attacks even if not shootable
@@ -6372,6 +6376,12 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			)
 			)	continue;
 
+		// [Doruk-Aksoy] uzdoom: A_RadiusThrust's species reaches that species alone, and RADF_NOALLIES spares the source's friends.
+		if (species != NAME_None && thing->GetSpecies() != species)
+			continue;
+		if (zx::decorateuzdoom::ComputeRadiusSparesAlly(flags, bombsource != NULL && bombsource->IsFriend(thing), thing == bombsource || thing == bombspot))
+			continue;
+
 		// [AK] Don't push this player if ZADF_DONT_PUSH_ALLIES is enabled and the
 		// other player who caused the explosion is their teammate.
 		// [RK] We still need to push voodoo dolls though.
@@ -6402,7 +6412,13 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			// The damage pattern is square, not circular.
 			len = double(dx > dy ? dx : dy);
 
-			if (bombspot->z < thing->z || bombspot->z >= thing->z + attackheight)
+			if (rules.circularDistance)
+			{
+				// [Doruk-Aksoy] uzdoom's RADF_CIRCULAR: the straight distance between the two positions, with no box.
+				const double cz = double(thing->z - bombspot->z);
+				len = sqrt(double(dx) * double(dx) + double(dy) * double(dy) + cz * cz);
+			}
+			else if (bombspot->z < thing->z || bombspot->z >= thing->z + attackheight)
 			{
 				double dz;
 
@@ -6460,8 +6476,8 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 				if ( NETWORK_InClientMode() == false )
 				{
 					if (!(flags & RADF_NODAMAGE))
-						newdam = P_DamageMobj(thing, bombspot, bombsource, damage, bombmod);
-					else if (thing->player == NULL && (!(flags & RADF_NOIMPACTDAMAGE) && !(thing->flags7 & MF7_DONTTHRUST)))
+						newdam = P_DamageMobj(thing, bombspot, bombsource, damage, bombmod, rules.thrustlessDamage ? DMG_THRUSTLESS : 0);
+					else if (thing->player == NULL && (rules.blastWhenNoDamage && !(thing->flags7 & MF7_DONTTHRUST)))
 					{
 						thing->flags2 |= MF2_BLASTED;
 
@@ -6488,9 +6504,10 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 					if (!(flags & RADF_NODAMAGE) && !(bombspot->flags3 & MF3_BLOODLESSIMPACT))
 						P_TraceBleed(newdam > 0 ? newdam : damage, thing, bombspot);
 
-					if ((flags & RADF_NODAMAGE) || !(bombspot->flags2 & MF2_NODMGTHRUST))
+					if (rules.thrust)
 					{
-						if (bombsource == NULL || !(bombsource->flags2 & MF2_NODMGTHRUST))
+						// [Doruk-Aksoy] uzdoom: a +DONTTHRUST actor takes no blast's push.
+						if ((bombsource == NULL || !(bombsource->flags2 & MF2_NODMGTHRUST)) && !(thing->flags7 & MF7_DONTTHRUST))
 						{
 							thrust = points * 0.5f / (double)thing->Mass;
 							if (bombsource == thing)
@@ -6509,11 +6526,29 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 
 							// [rc4l] COMPATF2_EXPLODE1 (uzdoom p_map.cpp): Doom's radius attack gave no
 							// vertical thrust. When set, drop the z-kick but keep the horizontal push.
-							if ( i_compatflags2 & COMPATF2_EXPLODE1 )
+							// [Doruk-Aksoy] uzdoom: RADF_THRUSTZ lifts anyway, and a thrust-only blast lifts with it alone.
+							if ( !rules.zKick )
 								velz = 0;
 
+							// [BB] If ZADF_NO_ROCKET_JUMPING is on, don't give players any z-velocity if the attack was made by a player.
+							const bool liftAllowed = ( (zadmflags & ZADF_NO_ROCKET_JUMPING) == false ) ||
+								( bombsource == NULL ) || ( bombsource->player == NULL ) || ( thing->player == NULL );
+
+							double circular[3];
+							if ( rules.circularThrust )
+							{
+								// [Doruk-Aksoy] uzdoom's RADF_CIRCULARTHRUST: one push from the blast's centre to the thing's, lift included.
+								if ( zx::decorateuzdoom::ComputeCircularThrust( double(thing->x - bombspot->x), double(thing->y - bombspot->y),
+									double((thing->z + (thing->height >> 1)) - (bombspot->z + (bombspot->height >> 1))), thrust * (double)FRACUNIT, circular ) )
+								{
+									thing->velx += fixed_t(circular[0]);
+									thing->vely += fixed_t(circular[1]);
+									if ( liftAllowed )
+										thing->velz += fixed_t(circular[2]);
+								}
+							}
 							// [BB] Potentially use the horizontal thrust of old ZDoom versions.
-							if ( zacompatflags & ZACOMPATF_OLD_EXPLOSION_THRUST )
+							else if ( zacompatflags & ZACOMPATF_OLD_EXPLOSION_THRUST )
 							{
 								thing->velx = origvelx + static_cast<fixed_t>(double((thing->x - bombspot->x)) * double(thrust));
 								thing->vely = origvely + static_cast<fixed_t>(double((thing->y - bombspot->y)) * double(thrust));
@@ -6525,13 +6560,8 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 								thing->vely += fixed_t(double(finesine[ang]) * double(thrust));
 							}
 
-							// [BB] If ZADF_NO_ROCKET_JUMPING is on, don't give players any z-velocity if the attack was made by a player.
-							if ( ( (zadmflags & ZADF_NO_ROCKET_JUMPING) == false ) ||
-								( bombsource == NULL ) || ( bombsource->player == NULL ) || ( thing->player == NULL ) )
-							{
-								if (!(flags & RADF_NODAMAGE))
-									thing->velz += (fixed_t)velz;	// this really doesn't work well
-							}
+							if ( liftAllowed && !rules.circularThrust )
+								thing->velz += (fixed_t)velz;	// this really doesn't work well
 						}
 
 						// [BC] If we're the server, update the thing's velocity.

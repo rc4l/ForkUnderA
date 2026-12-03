@@ -58,6 +58,25 @@ TEST(SpriteStyle, TranslucencyComesFromAlphaTranssoulsOrAlpha1)
 	EXPECT_EQ(ComputeSpriteStyle(In(one, 0.2f)).trans, 1.f);
 }
 
+TEST(SpriteStyle, AVanillaSolidSpriteDropsItsTranslucencyAndAdditiveBlend)
+{
+	// [Doruk-Aksoy] uzdoom@01f88cfb, 89b372cb: half-translucent and additive sprites both draw opaque.
+	SpriteStyleIn in = In(kTranslucent, 0.5f);
+	in.vanillaSolid = true;
+	SpriteStyleOut o = ComputeSpriteStyle(in);
+	EXPECT_EQ(o.trans, 1.f);
+	EXPECT_EQ(o.hw, kHwSolid);
+	EXPECT_EQ(o.style.srcAlpha, kAlphaOne);
+	EXPECT_EQ(o.style.destAlpha, kAlphaZero);
+	const SpriteStyle additive = { kOpAdd, kAlphaSrc, kAlphaOne, 0 };
+	in = In(additive, 0.6f);
+	EXPECT_EQ(ComputeSpriteStyle(in).style.destAlpha, kAlphaOne);
+	in.vanillaSolid = true;
+	o = ComputeSpriteStyle(in);
+	EXPECT_EQ(o.style.destAlpha, kAlphaZero);
+	EXPECT_EQ(o.hw, kHwSolid);
+}
+
 TEST(SpriteStyle, FuzzIsAShadowOrTheFuzzShader)
 {
 	const SpriteStyle fuzz = { kOpFuzz, kAlphaSrc, kAlphaInvSrc, 0 };

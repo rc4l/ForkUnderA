@@ -100,6 +100,14 @@ const int CHF_NOPLAYACTIVE = 2;
 const int CHF_NIGHTMAREFAST = 4;
 const int CHF_RESURRECT = 8;
 const int CHF_DONTMOVE = 16;
+// [Doruk-Aksoy] UZDoom's turn, look and idle flags, for A_Chase and A_Wander
+const int CHF_NORANDOMTURN = 32;
+const int CHF_NODIRECTIONTURN = 64;
+const int CHF_NOPOSTATTACKTURN = 128;
+const int CHF_STOPIFBLOCKED = 256;
+const int CHF_DONTIDLE = 512;
+const int CHF_DONTLOOKALLAROUND = 1024;
+const int CHF_DONTTURN = CHF_NORANDOMTURN | CHF_NOPOSTATTACKTURN | CHF_STOPIFBLOCKED;
 
 // Flags for A_LookEx
 const int LOF_NOSIGHTCHECK = 1;
@@ -219,11 +227,22 @@ const int XF_HURTSOURCE = 1;
 const int XF_NOTMISSILE = 4;
 const int XF_EXPLICITDAMAGETYPE = 8;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 const int XF_NOSPLASH = 16;
+const int XF_THRUSTZ = 32;	// [Doruk-Aksoy] uzdoom: lift, thrust-free, ally-sparing and round explosions
+const int XF_THRUSTLESS = 64;
+const int XF_NOALLIES = 128;
+const int XF_CIRCULAR = 256;
+const int XF_CIRCULARTHRUST = 512;
 
 // Flags for A_RadiusThrust
 const int RTF_AFFECTSOURCE = 1;
 const int RTF_NOIMPACTDAMAGE = 2;
 const int RTF_NOTMISSILE = 4;
+const int RTF_THRUSTZ = 16;	// [Doruk-Aksoy] uzdoom
+const int RTF_CIRCULARTHRUST = 512;
+
+// Flags for A_RaiseMaster, A_RaiseChildren, A_RaiseSiblings and A_RaiseSelf
+const int RF_TRANSFERFRIENDLINESS = 1;	// [Doruk-Aksoy] uzdoom@c4b546404a
+const int RF_NOCHECKPOSITION = 2;
 
 // Flags for A_Blast
 const int BF_USEAMMO = 1;
@@ -274,6 +293,12 @@ enum
 	RGF_CUBE		=	1 << 9,
 	RGF_NOSIGHT		=	1 << 10,
 	RGF_MISSILES	=	1 << 11,
+	RGF_INCLUSIVE	=	1 << 12,
+	RGF_ITEMS		=	1 << 13,
+	RGF_KILLED		=	1 << 14,
+	RGF_EXFILTER	=	1 << 15,
+	RGF_EXSPECIES	=	1 << 16,
+	RGF_EITHER		=	1 << 17,
 };
 
 // Activation flags

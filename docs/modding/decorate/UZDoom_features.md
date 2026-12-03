@@ -17,10 +17,154 @@
 User variables can be `var float`, arrays included, set with `A_SetUserVarFloat` and `A_SetUserArrayFloat`.
 ACS reads and writes them as fixed point.
 
+```
+// An imp whose throws spread wider the farther its target stands, and which wanders off when below half health.
+actor SkirmishImp : DoomImp
+{
+    var float user_spread;
+    States
+    {
+    Missile:
+        TROO E 0 A_JumpIf(health < GetSpawnHealth() / 2, "Retreat")
+        TROO E 0 A_SetUserVarFloat("user_spread", Clamp(GetDistance(false) / 128.0, 0, 8))
+        TROO EF 8 A_FaceTarget
+        TROO G 6 A_CustomMissile("DoomImpBall", 32, 0, frandom(-user_spread, user_spread))
+        Goto See
+    Retreat:
+        TROO AABBCCDD 3 A_Wander
+        Goto See
+    }
+}
+```
+
+```
+// A pack demon: it pounces only with two of its kind nearby, or always from the server's skill 3 up.
+actor PackDemon : Demon
+{
+    States
+    {
+    Melee:
+        SARG E 0 A_JumpIf(GetCVar("skill") >= 3 || CountProximity("PackDemon", 512) >= 2, "Pounce")
+        SARG EF 8 A_FaceTarget
+        SARG G 8 A_SargAttack
+        Goto See
+    Pounce:
+        SARG E 4 A_FaceTarget
+        SARG F 4 A_Recoil(-12)
+        SARG G 8 A_SargAttack
+        Goto See
+    }
+}
+```
+
+```
+// A rocket that hugs the ground, dipping whenever it is more than 24 units over the floor beneath it.
+actor GroundHugger : Rocket
+{
+    States
+    {
+    Spawn:
+        MISL A 1 Bright A_JumpIf(z - GetZAt() > 24, "Dip")
+        Loop
+    Dip:
+        MISL A 1 Bright A_ChangeVelocity(velx, vely, -2, CVF_REPLACE)
+        Goto Spawn
+    }
+}
+```
+
+```
+// A pistol whose spread halves while crouched, and which sprays while strafing.
+actor SteadyPistol : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 0 A_JumpIf(GetPlayerInput(INPUT_SIDEMOVE) != 0, "Spray")
+        PISG B 6 A_FireBullets(5.6 * GetCrouchFactor(AAPTR_DEFAULT), 0, 1, 5, "BulletPuff")
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    Spray:
+        PISG B 6 A_FireBullets(11.2, 0, 1, 5, "BulletPuff")
+        PISG C 4
+        Goto Ready
+    }
+}
+```
+
+```
+// A lost soul that falls slower each time it is hurt, never below a tenth of normal gravity.
+actor SlowFallSoul : LostSoul
+{
+    -NOGRAVITY
+    States
+    {
+    Pain:
+        SKUL E 0 A_SetGravity(Max(gravity * 0.5, 0.1))
+        SKUL E 3
+        SKUL E 3 A_Pain
+        Goto See
+    }
+}
+```
+
 ## Functions and parameters
 
 New functions: `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`,
-`A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_SetUserVarFloat`, `A_SetUserArrayFloat`.
+`A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_SetUserVarFloat`, `A_SetUserArrayFloat`, and the weapon's
+`A_WeaponAlert`, which wakes monsters that hear the player.
+
+The MBF21 functions also go by UZDoom's `MBF21_` names, with UZDoom's parameters: see
+[MBF21 in DECORATE](MBF21_in_DECORATE.md), with `A_WeaponAlert` and MBF's movement flags.
+
+```
+// A summoner that calls an imp only where there is room, holds back among three of its own, and climbs after targets above it.
+actor Summoner : DoomImp
+{
+    Species "Summoner"
+    States
+    {
+    Missile:
+        TROO E 0 A_CheckProximity("See", "Summoner", 384, 3)
+        TROO E 0 A_CheckBlock("See", 0, AAPTR_DEFAULT, 64)
+        TROO E 0 A_JumpIfHigherOrLower("Climb", "Summon")
+    Summon:
+        TROO EF 8 A_FaceTarget
+        TROO G 6 A_SpawnItemEx("DoomImp", 64, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)
+        Goto See
+    Climb:
+        TROO A 0 A_SetFloatSpeed(8)
+        TROO A 0 A_ChangeFlag("FLOAT", true)
+        TROO A 0 A_ChangeFlag("NOGRAVITY", true)
+        Goto See
+    Death:
+        TROO I 0 A_LogFloat(FloatSpeed, true)
+        Goto Super::Death
+    }
+}
+```
+
+```
+// A turncoat zombie: hurt by its own kind, it leaves the species and flinches far less from then on.
+actor Turncoat : ZombieMan
+{
+    Species "Zombie"
+    States
+    {
+    Pain:
+        POSS G 0 A_CheckSpecies("Betrayed", "Zombie", AAPTR_TARGET)
+        POSS G 3
+        POSS G 3 A_Pain
+        Goto See
+    Betrayed:
+        POSS G 3 A_SetSpecies("Traitor")
+        POSS G 3 A_SetPainThreshold(10)
+        Goto See
+    }
+}
+```
 
 New parameters:
 - `src` and `inflict` on the `A_Damage*` and `A_Kill*` family.
@@ -33,10 +177,325 @@ New parameters:
 `A_SetTranslation("None")` clears the translation, as in UZDoom. `A_fua_ResetTranslation()`
 (ZandroX only) gives back the class's own.
 
+```
+// A fire barrel: its blast is fire damage whatever burns it, and it raises no splash from liquid floors.
+actor FireBarrel : ExplosiveBarrel
+{
+    States
+    {
+    Death:
+        BEXP A 5 Bright
+        BEXP B 5 Bright A_Scream
+        BEXP C 5 Bright
+        BEXP D 10 Bright A_Explode(128, 128, XF_HURTSOURCE|XF_EXPLICITDAMAGETYPE|XF_NOSPLASH, false, 0, 0, 10, "BulletPuff", "Fire")
+        BEXP E 10 Bright
+        TNT1 A -1
+        Stop
+    }
+}
+```
+
+```
+// A familiar whose bites count as its master's, so a bitten monster turns on the master.
+actor Familiar : LostSoul
+{
+    States
+    {
+    Melee:
+        SKUL C 4 A_FaceTarget
+        SKUL D 4 A_DamageTarget(8, "Melee", 0, "None", "None", AAPTR_MASTER)
+        Goto See
+    }
+}
+```
+
+```
+// A spider that bites only what stands level with it, and shrinks to nothing as it dies.
+actor LevelBiter : Arachnotron
+{
+    States
+    {
+    See:
+        BSPI A 0 A_JumpIfCloser(64, "Bite", true)
+        BSPI AABBCCDDEEFF 3 A_BabyMetal
+        Goto See
+    Bite:
+        BSPI A 8 A_FaceTarget
+        BSPI G 8 A_CustomMeleeAttack(10)
+        Goto See
+    Death:
+        BSPI J 20 A_Scream
+        BSPI K 7 A_NoBlocking
+        BSPI LMNO 7 A_SetScale(scaleX - 0.25, scaleY - 0.25)
+        BSPI P 1 A_SetScale(0, 0, AAPTR_DEFAULT, true)
+        Stop
+    }
+}
+```
+
+```
+// A scout that keeps the beacon it drops as its tracer, and drops a fresh one whenever it strays 1024 units from the last.
+actor BeaconScout : ZombieMan
+{
+    States
+    {
+    See:
+        POSS A 0 MBF21_JumpIfTracerCloser("Chase", 1024)
+        POSS A 0 A_SpawnItemEx("ScoutBeacon", 0, 0, 0, 0, 0, 0, 0, SXF_ISTRACER)
+    Chase:
+        POSS AABBCCDD 4 A_Chase
+        Goto See
+    }
+}
+
+actor ScoutBeacon
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A 700
+        Stop
+    }
+}
+```
+
+```
+// A note that only its reader sees, and a chameleon imp that shows its true colours to attack and takes its disguise back in death.
+actor SecretNote : CustomInventory
+{
+    +INVENTORY.AUTOACTIVATE
+    States
+    {
+    Spawn:
+        BON1 A -1
+        Stop
+    Use:
+        TNT1 A 0 A_Log("The note reads: they come from below.", true)
+        Stop
+    }
+}
+
+actor ChameleonImp : DoomImp
+{
+    Translation "64:79=112:127"
+    States
+    {
+    Missile:
+        TROO E 0 A_SetTranslation("None")
+        Goto Super::Missile
+    Death:
+        TROO I 0 A_fua_ResetTranslation
+        Goto Super::Death
+    }
+}
+```
+
+### Chasing, wandering, explosions and raising
+
+`A_Chase` and `A_Wander` take UZDoom's `CHF_NORANDOMTURN`, `CHF_NODIRECTIONTURN`, `CHF_NOPOSTATTACKTURN`,
+`CHF_STOPIFBLOCKED`, `CHF_DONTIDLE` and `CHF_DONTLOOKALLAROUND`, and `CHF_DONTTURN` for the first, third and fourth
+together. `A_Explode` takes `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR` and `XF_CIRCULARTHRUST`.
+`A_RadiusThrust` takes `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and a species, pushing that species alone. No explosion
+pushes a `+DONTTHRUST` actor. `A_RaiseMaster`, `A_RaiseChildren`, `A_RaiseSiblings`, the new `A_RaiseSelf` and the
+`Thing_Raise` special's second argument take `RF_TRANSFERFRIENDLINESS` and `RF_NOCHECKPOSITION`.
+`A_NoBlocking(false)` leaves the drop items undropped.
+
+```
+// A zombie that keeps walking its line, turns only at walls, and wanders the map rather than standing idle.
+actor StubbornZombie : ZombieMan
+{
+    States
+    {
+    See:
+        POSS AABBCCDD 4 A_Chase("none", "Missile", CHF_NORANDOMTURN | CHF_DONTIDLE)
+        Loop
+    }
+}
+
+// A guard on its beat, sideways-shuffling past what it sees ahead.
+actor SentryZombie : ZombieMan
+{
+    States
+    {
+    Spawn:
+        POSS AABBCCDD 4 A_Wander(CHF_NORANDOMTURN | CHF_NODIRECTIONTURN)
+        Loop
+    See:
+        POSS AABBCCDD 4 A_Chase("none", "Missile", CHF_DONTLOOKALLAROUND)
+        Loop
+    }
+}
+```
+
+```
+// A rocket whose round blast lifts what it hits, and spares the shooter's friends.
+actor ConcussionRocket : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_Explode(128, 128, XF_HURTSOURCE | XF_CIRCULAR | XF_CIRCULARTHRUST | XF_NOALLIES)
+        MISL C 6 Bright
+        MISL D 4 Bright
+        Stop
+    }
+}
+
+// A charge that burns without a push, and a gust that throws imps alone into the air.
+actor StickyCharge : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_Explode(64, 96, XF_THRUSTLESS)
+        Stop
+    }
+}
+
+actor ImpGust : Rocket
+{
+    Damage 0
+    States
+    {
+    Death:
+        MISL B 8 Bright A_RadiusThrust(400, 192, RTF_THRUSTZ, 0, "DoomImp")
+        Stop
+    }
+}
+```
+
+```
+// A totem that raises the zombie it called, on its own side, even where something stands on the corpse.
+actor RaisingTotem
+{
+    Health 200
+    Radius 16
+    Height 48
+    +SOLID
+    +SHOOTABLE
+    States
+    {
+    Spawn:
+        COLU A 0 NoDelay A_SpawnItemEx("ZombieMan", 64, 0, 0, 0, 0, 0, 0, SXF_SETMASTER)
+    Idle:
+        COLU A 175 A_RaiseChildren(RF_TRANSFERFRIENDLINESS | RF_NOCHECKPOSITION)
+        Loop
+    }
+}
+
+// An imp that gets back up each time its body has lain three seconds, and a zombie that drops nothing.
+actor UndyingImp : DoomImp
+{
+    States
+    {
+    Death:
+        TROO I 8
+        TROO J 8 A_Scream
+        TROO K 6
+        TROO L 6 A_NoBlocking
+        TROO M 105
+        TROO M -1 A_RaiseSelf
+        Stop
+    }
+}
+
+actor EmptyHandedZombie : ZombieMan
+{
+    States
+    {
+    Death:
+        POSS H 5
+        POSS I 5 A_Scream
+        POSS J 5 A_NoBlocking(false)
+        POSS K 5
+        POSS L -1
+        Stop
+    }
+}
+```
+
+### Giving to everything around
+
+`A_RadiusGive(item, distance, flags, amount, filter, species, mindist, limit)` takes UZDoom's last four arguments: a
+class and a species each receiver must match (both, or either with `RGF_EITHER`; `RGF_EXFILTER` and
+`RGF_EXSPECIES` turn each into "all but"), a distance a receiver must be past, and the most receivers to give to.
+`RGF_ITEMS` gives to items lying around, `RGF_KILLED` to the dead, and `RGF_CORPSES` to corpses of any kind.
+`RGF_INCLUSIVE` skips a receiver only when every pointer it fills is excluded. `RGF_GIVESELF` gives to the caller
+whatever it is.
+
+```
+// Heals up to two imps beyond arm's reach, once a second.
+actor ImpShrine
+{
+    States
+    {
+    Spawn:
+        CEYE A 35 A_RadiusGive("Stimpack", 512, RGF_MONSTERS, 1, "DoomImp", "None", 64, 2)
+        Loop
+    }
+}
+
+// A war banner that rallies every monster but the zombies.
+actor RallyBanner
+{
+    States
+    {
+    Spawn:
+        BAR1 A 35 A_RadiusGive("PowerStrength", 384, RGF_MONSTERS | RGF_EXSPECIES, 1, "None", "ZombieMan")
+        Loop
+    }
+}
+
+// Marks the dead around it, whether they lie as corpses or were only killed, for a script to raise later.
+actor SoulCollector
+{
+    States
+    {
+    Spawn:
+        SKUL A 70 A_RadiusGive("SoulMark", 256, RGF_CORPSES | RGF_KILLED | RGF_NOSIGHT)
+        Loop
+    }
+}
+
+actor SoulMark : Inventory
+{
+    Inventory.MaxAmount 1
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
 `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice`, [`ThruBits`](ThruBits.md).
+
+```
+// An imp clan: no infighting, fireballs that pass one another, blasts that spare one another, half as trigger-happy,
+// slow to drop a grudge, and back from the dead no sooner than 30 seconds on Nightmare.
+actor ClanImp : DoomImp
+{
+    InfightingGroup 1
+    ProjectileGroup 1
+    SplashGroup 1
+    MissileChanceMult 0.5
+    Threshold 100
+    DefThreshold 100
+    MinRespawnTics 1050
+    RespawnDice 2
+}
+```
+
+```
+// A stalking cyberdemon that fades to a fifth while it hunts, sees friendly monsters 20 blocks away, and takes a quarter of its own rockets' blast.
+actor StalkerCyber : Cyberdemon
+{
+    +STEALTH
+    StealthAlpha 0.2
+    FriendlySeeBlocks 20
+    SelfDamageFactor 0.25
+}
+```
 
 ## Flags
 
@@ -68,6 +527,197 @@ New parameters:
 | `+ALLOWTHRUBITS` | Actors sharing a [`ThruBits`](ThruBits.md) group with this one pass through it. |
 | `+ALLOWTHRUFLAGS` | A hitscan's puff passes actors by its own `THRUACTORS`, `THRUSPECIES` and [`ThruBits`](ThruBits.md). |
 | `+BOUNCEMODIFIESPITCH` | A bounce points the actor's pitch along its new velocity. |
+| `+NOSECTORDAMAGE` | Damaging sectors, 3D floors and TERRAIN flats do not hurt this actor (crushers still do). |
+| `+FORCESECTORDAMAGE` | A monster takes a sector's damage even where the sector does not hurt monsters. |
+
+Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
+control sector, hurts monsters (UDMF `hurtmonsters`).
+
+```
+// A fire imp that walks lava unharmed, and a zombie that burns in any damaging sector, hurtmonsters or not.
+actor FireImp : DoomImp
+{
+    +NOSECTORDAMAGE
+}
+
+actor FrailZombie : ZombieMan
+{
+    +FORCESECTORDAMAGE
+}
+```
+
+```
+// A brute that turns on whoever hurts it even where infighting is off, but never on its own kind; a hunter of the
+// player's friendly monsters; and a guard dog that stays put when idle and that monsters chasing it run from.
+actor Brute : HellKnight
+{
+    +FORCEINFIGHTING
+    +NOINFIGHTSPECIES
+}
+
+actor FriendHunter : Revenant
+{
+    +SEEFRIENDLYMONSTERS
+}
+
+actor GuardDog : Demon
+{
+    +FRIENDLY
+    +DONTFOLLOWPLAYERS
+    +FRIGHTENING
+}
+```
+
+```
+// A ghost monsters never notice, and a decoy no monster's sight check ever reaches.
+actor UnseenGhost : ZombieMan
+{
+    +MINVISIBLE
+}
+
+actor SightlessDecoy : ZombieMan
+{
+    +MVISBLOCKED
+}
+```
+
+```
+// A boomerang that can hit its thrower on the way back, a rail-proof barrier, and a frost burst that shatters
+// frozen corpses and, at zero damage, still makes everything in it flinch.
+actor Boomerang : Rocket
+{
+    +HITOWNER
+}
+
+actor RailBarrier
+{
+    Radius 32
+    Height 64
+    Health 500
+    +SOLID
+    +SHOOTABLE
+    +NOBLOOD
+    +STOPRAILS
+    States
+    {
+    Spawn:
+        COL1 A -1
+        Stop
+    }
+}
+
+actor FrostBurst
+{
+    +NOGRAVITY
+    +ICESHATTER
+    +FORCEZERORADIUSDMG
+    States
+    {
+    Spawn:
+        TNT1 A 1 A_Explode(0, 192, 0)
+        Stop
+    }
+}
+```
+
+```
+// A heavy rocket no shield turns aside, a boss a telefrag only wounds, a crate that breaks when it lands, a hitscan trail
+// that credits the shooter, and an informant who keeps facing the wall while you talk.
+actor HeavyRocket : Rocket
+{
+    +NOSHIELDREFLECT
+}
+
+actor TeleproofBaron : BaronOfHell
+{
+    +LAXTELEFRAGDMG
+}
+
+actor FallingCrate
+{
+    Radius 16
+    Height 32
+    Health 20
+    +SHOOTABLE
+    +SMASHABLE
+    +NOBLOOD
+    States
+    {
+    Spawn:
+        CBRA A -1
+        Stop
+    Death:
+        CBRA A 1 A_NoBlocking
+        Stop
+    }
+}
+
+actor OwnerTrail : FastProjectile
+{
+    Speed 120
+    Damage 3
+    MissileType "PlasmaBall"
+    +GETOWNER
+}
+
+actor Informant : ZombieMan
+{
+    +DONTFACETALKER
+}
+```
+
+```
+// A grenade that explodes on monsters instead of bouncing off them, vanishes into the sky, keeps its heading as it
+// bounces and tips its nose along each bounce; and a ripping disc that bounces off what it cannot rip.
+actor ContactGrenade
+{
+    Radius 4
+    Height 4
+    Speed 20
+    Damage 20
+    Projectile
+    -NOGRAVITY
+    BounceType "Doom"
+    +DONTBOUNCEONSHOOTABLES
+    +DONTBOUNCEONSKY
+    +KEEPBOUNCEANGLE
+    +BOUNCEMODIFIESPITCH
+    States
+    {
+    Spawn:
+        MISL A 1
+        Loop
+    Death:
+        MISL B 8 Bright A_Explode
+        Stop
+    }
+}
+
+actor RippingDisc
+{
+    Radius 8
+    Height 8
+    Speed 25
+    Damage 4
+    Projectile
+    +RIPPER
+    RipperLevel 1
+    BounceType "Doom"
+    +BOUNCEONUNRIPPABLES
+    States
+    {
+    Spawn:
+        BAL7 AB 3 Bright
+        Loop
+    Death:
+        BAL7 CDE 4 Bright
+        Stop
+    }
+}
+```
+
+UZDoom's render flags are on [their own page](Render_flags.md), and MBF's movement flags on
+[MBF21 in DECORATE](MBF21_in_DECORATE.md).
 
 `+FULLVOLDEATH` now also makes a monster's death scream full volume, as in UZDoom.
 
@@ -88,9 +738,13 @@ actor Rammer : LostSoul
 
 - `GetZAt` does not look through portals.
 - `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors.
-- Not here yet: `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` (monsters take no sector damage here yet),
-  `AVOIDHAZARDS` and `STAYONLIFT` (MBF's smarter monster movement), `MASTERNOSEE`, and the render,
-  player-movement and shadow flags.
+- A `+NOSECTORDAMAGE` player still finds a secret sector, where UZDoom skips the sector altogether.
+- `A_RadiusThrust`'s species matches an actor with no `Species` by its class's own, as `A_CheckSpecies` does; UZDoom
+  matches it only once something has looked its species up.
+- `A_RadiusGive` measures height from the caller's middle, as ZDoom always did; UZDoom measures from its feet.
+  Spectators receive nothing.
+- Not here yet: `MASTERNOSEE`, the render flags not on [their page](Render_flags.md), and the player-movement and
+  shadow flags.
 
 ## Implementation notes
 

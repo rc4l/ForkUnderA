@@ -66,12 +66,22 @@
 #include "features/telemetry/telemetry.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/chase-trim/chasetrim.h"
+#include "features/mbf21/computation/smartmove_compute.h"
+#include "features/mbf21/computation/bossdeath_compute.h"	// [Doruk-Aksoy] A_BossDeath's MBF21 boss flags
+#include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendWalkerTurned
+#include "c_dispatch.h"	// [Doruk-Aksoy] DEV_MODE_CCMD
+#include <cstring>
+#include "features/sector-damage/computation/sectordamage_compute.h"
+#include "features/decorate-uzdoom/computation/chaseflags_compute.h"	// [Doruk-Aksoy] A_Chase's and A_Wander's CHF_ flags
+#include "features/net-session/netrole.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
 #include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
 static FRandom pr_trywalk ("TryWalk");
+static void DoWander (AActor *self, int flags);	// [Doruk-Aksoy] A_Wander with its CHF_ flags, for A_Look and A_DoChase
 static FRandom pr_newchasedir ("NewChaseDir");
 static FRandom pr_lookformonsters ("LookForMonsters");
 static FRandom pr_lookforplayers ("LookForPlayers");
@@ -85,6 +95,8 @@ static FRandom pr_look3 ("IGotHooky");
 static FRandom pr_slook ("SlooK");
 static FRandom pr_dropoff ("Dropoff");
 static FRandom pr_defect ("Defect");
+static FRandom pr_avoidcrush ("AvoidCrush");	// [Doruk-Aksoy] uzdoom@d15f450fe
+static FRandom pr_stayonlift ("StayOnLift");	// [Doruk-Aksoy] uzdoom@196a4c0b3
 
 static FRandom pr_skiptarget("SkipTarget");
 static FRandom pr_enemystrafe("EnemyStrafe");
@@ -276,7 +288,8 @@ void P_NoiseAlert (AActor *target, AActor *emitter, bool splash, fixed_t maxdist
 //
 //----------------------------------------------------------------------------
 
-bool AActor::CheckMeleeRange ()
+// [Doruk-Aksoy] uzdoom: a range of its own for MBF21's A_MonsterMeleeAttack, the actor's meleerange otherwise.
+bool AActor::CheckMeleeRange (fixed_t range)
 {
 	AActor *pl = target;
 
@@ -287,7 +300,7 @@ bool AActor::CheckMeleeRange ()
 				
 	dist = P_AproxDistance (pl->x - x, pl->y - y);
 
-	if (dist >= meleerange + pl->radius)
+	if (dist >= (range < 0 ? meleerange : range) + pl->radius)
 		return false;
 
 	// [RH] If moving toward goal, then we've reached it.
@@ -405,7 +418,7 @@ bool P_CheckMissileRange (AActor *actor)
 	dist = P_AproxDistance (actor->x-actor->target->x,
 							actor->y-actor->target->y) - 64*FRACUNIT;
 	
-	// [Doruk-Aksoy] MeleeState, MissileState and MinMissileChance are the class's (only p_states.cpp and DECORATE set them, on defaults), so chase code reads them from the defaults instead of a cold actor line.
+	// [Doruk-Aksoy] MeleeState and MissileState are the class's (only p_states.cpp and DECORATE set them, on defaults), so chase code reads them from the defaults instead of a cold actor line.
 	if (actor->GetDefault()->MeleeState == NULL)
 		dist -= 128*FRACUNIT;	// no melee attack, so fire more
 
@@ -429,7 +442,8 @@ bool AActor::SuggestMissileAttack (fixed_t dist)
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: MissileChanceMult scales the distance too (features/decorate-uzdoom).
 	dist = FixedMul(dist, zx::decorateuzdoom::MissileChanceMult(this));
 	
-	int mmc = FixedMul(GetDefault()->MinMissileChance, G_SkillProperty(SKILLP_Aggressiveness));
+	// [Doruk-Aksoy] The actor's own, as MBF21's A_AddFlags HIGHERMPROB changes it on one actor (uzdoom@e2e8ec8b3).
+	int mmc = FixedMul(MinMissileChance, G_SkillProperty(SKILLP_Aggressiveness));
 	return pr_checkmissilerange() >= MIN<int> ((const int)(dist >> FRACBITS), mmc);
 }
 
@@ -459,6 +473,50 @@ bool P_HitFriend(AActor * self)
 		}
 	}
 	return false;
+}
+
+// [Doruk-Aksoy] killough 9/9/98 via uzdoom@196a4c0b3: on an active plat, or on a sector a repeatable lift line marks.
+static bool P_IsOnLift (const AActor *actor)
+{
+	sector_t *sec = actor->Sector;
+	DSectorEffect *e = sec->floordata;
+	if (e != NULL && e->IsKindOf (RUNTIME_CLASS(DPlat)))
+		return true;
+	return !!(sec->MoreFlags & SECF_LIFT);
+}
+
+// [Doruk-Aksoy] killough 9/9/98 via uzdoom@d15f450fe and 34dc20451: the touched sectors' ceiling movers and hurting floors, as the compute unit reads them.
+static int P_IsUnderDamage (AActor *actor)
+{
+	static TArray<zx::mbf21::HazardSector> hazards;	// [Doruk-Aksoy] Kept between calls so a walk allocates nothing.
+	hazards.Clear ();
+	for (msecnode_t *node = actor->touching_sectorlist; node != NULL; node = node->m_tnext)
+	{
+		sector_t *sec = node->m_sector;
+		zx::mbf21::HazardSector h = { false, 0, false, false, false };
+		DSectorEffect *e = sec->ceilingdata;
+		if (e != NULL && e->IsKindOf (RUNTIME_CLASS(DCeiling)))
+		{
+			DCeiling *ceiling = static_cast<DCeiling *>(e);
+			h.crushingCeiling = ceiling->GetCrush () > 0;
+			h.ceilingDirection = ceiling->GetDirection ();
+		}
+		const bool specialHurts = !(sec->damage.flags & zx::sectordamage::kOverridesSpecial)
+			&& zx::sectordamage::ComputeSpecialDamage (sec->special).amount > 0;
+		h.damaging = !(actor->flags9 & MF9_NOSECTORDAMAGE) && (sec->damage.amount > 0 || specialHurts);
+		h.reachesActor = (sec->damage.flags & zx::sectordamage::kHarmInAir) || actor->waterlevel
+			|| actor->z == sec->floorplane.ZatPoint (actor->x, actor->y);
+		h.hurtsActor = actor->player != NULL || (sec->damage.flags & zx::sectordamage::kHurtMonsters);
+		hazards.Push (h);
+	}
+	return zx::mbf21::ComputeUnderDamage (hazards.Size () ? &hazards[0] : NULL, int(hazards.Size ()));
+}
+
+// [Doruk-Aksoy] uzdoom@196a4c0b3: whether two sectors share their first activation tag.
+static bool P_CheckTags (const sector_t *sec1, const sector_t *sec2)
+{
+	return zx::mbf21::ComputeSameLiftTag (tagManager.SectorHasTags (sec1), tagManager.SectorHasTags (sec2), sec1 == sec2,
+		tagManager.GetFirstSectorTag (sec1), tagManager.GetFirstSectorTag (sec2));
 }
 
 //
@@ -491,7 +549,7 @@ bool P_Move (AActor *actor)
 	// want to yank them to the ground here as Doom did, since that makes
 	// it difficult to thrust them vertically in a reasonable manner.
 	// [GZ] Let jumping actors jump.
-	if (!((actor->flags & MF_NOGRAVITY) || (actor->flags6 & MF6_CANJUMP))
+	if (!((actor->flags & MF_NOGRAVITY) || zx::mbf21::CanJump(actor))
 		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ))
 	{
 		return false;
@@ -589,7 +647,7 @@ bool P_Move (AActor *actor)
 	// [Doruk-Aksoy] features/chase-trim: a wall is a refusal with no thing, no special line and no jump or float over it.
 	zx::chasetrim::AfterMove(actor, speed, try_ok, tm.hardblocker,
 		!try_ok && tm.hardblocker == NULL && actor->BlockingMobj == NULL && spechit.Size() == 0 &&
-			!(tm.floatok && ((actor->flags6 & MF6_CANJUMP) || (actor->flags & MF_FLOAT))),
+			!(tm.floatok && (zx::mbf21::CanJump(actor) || (actor->flags & MF_FLOAT))),
 		actor->x == origx && actor->y == origy && actor->z == startZ);
 
 	// [GrafZahl] Interpolating monster movement as it is done here just looks bad
@@ -615,7 +673,7 @@ bool P_Move (AActor *actor)
 	// to the floor if it is within MaxStepHeight, presuming that it is
 	// actually walking down a step.
 	if (try_ok &&
-		!((actor->flags & MF_NOGRAVITY) || (actor->flags6 & MF6_CANJUMP))
+		!((actor->flags & MF_NOGRAVITY) || zx::mbf21::CanJump(actor))
 		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ))
 	{
 		if (actor->z <= actor->floorz + actor->MaxStepHeight)
@@ -647,7 +705,7 @@ bool P_Move (AActor *actor)
 	if (!try_ok)
 	{
 		// [BC] Don't float in client mode.
-		if (((actor->flags6 & MF6_CANJUMP)||(actor->flags & MF_FLOAT)) && tm.floatok &&
+		if ((zx::mbf21::CanJump(actor)||(actor->flags & MF_FLOAT)) && tm.floatok &&
 			( NETWORK_InClientMode() == false ))
 		{ // must adjust height
 			fixed_t savedz = actor->z;
@@ -724,9 +782,50 @@ bool P_Move (AActor *actor)
 	{
 		actor->flags &= ~MF_INFLOAT;
 	}
-	return true; 
+	return true;
 }
 
+// [Doruk-Aksoy] How many times P_SmartMove turned a walker for each SmartTurn since the last reset, for fua_dev_smartmove.
+static int g_SmartMoveTurns[3];
+
+DEV_MODE_CCMD (fua_dev_smartmove)
+{
+	if (argv.argc () > 1 && stricmp (argv[1], "reset") == 0)
+		memset (g_SmartMoveTurns, 0, sizeof(g_SmartMoveTurns));
+	Printf ("fua_dev_smartmove: lift %d hazard %d\n", g_SmartMoveTurns[zx::mbf21::kTurnLift], g_SmartMoveTurns[zx::mbf21::kTurnHazard]);
+}
+
+//
+// P_SmartMove
+//
+// killough 9/12/98: Same as P_Move, except smarter
+// [Doruk-Aksoy] uzdoom@d15f450fe and 196a4c0b3: the server's move, staying on a lift the target shares and stepping away from hazards.
+//
+
+bool P_SmartMove (AActor *actor)
+{
+	const bool stayEnabled = zx::mbf21::ComputeSmartMoveEnabled (!!(actor->flags8 & MF8_STAYONLIFT), !!(i_compatflags2 & COMPATF2_STAYONLIFT));
+	const bool avoidsHazards = zx::mbf21::ComputeSmartMoveEnabled (!!(actor->flags8 & MF8_AVOIDHAZARDS), !!(i_compatflags2 & COMPATF2_AVOIDHAZARDS));
+	AActor *target = actor->target;
+	// [Doruk-Aksoy] The sector checks run only for a walker that uses them, as most never do.
+	const bool staysOnLift = stayEnabled && zx::mbf21::ComputeStaysOnLift (stayEnabled, target != NULL && target->health > 0,
+		P_IsOnLift (actor), target != NULL && P_CheckTags (target->Sector, actor->Sector));
+	const int underBefore = avoidsHazards ? P_IsUnderDamage (actor) : 0;
+
+	if (!P_Move (actor))
+		return false;
+
+	const zx::mbf21::SmartTurn turn = zx::mbf21::ComputeSmartMoveTurns (staysOnLift, avoidsHazards, underBefore,
+		[] { return int(pr_stayonlift ()); }, [actor] { return P_IsOnLift (actor); },
+		[actor] { return P_IsUnderDamage (actor); }, [] { return int(pr_avoidcrush ()); });
+	if (turn != zx::mbf21::kTurnNone)
+	{
+		g_SmartMoveTurns[turn]++;
+		actor->movedir = DI_NODIR;	// avoid the area (most of the time anyway)
+		zx::netreplication::SendWalkerTurned (actor);	// [Doruk-Aksoy] Clients keep walking until told.
+	}
+	return true;
+}
 
 //=============================================================================
 //
@@ -744,7 +843,7 @@ bool P_Move (AActor *actor)
 
 bool P_TryWalk (AActor *actor)
 {
-	if (!P_Move (actor))
+	if (!P_SmartMove (actor))	// [Doruk-Aksoy] uzdoom@d15f450fe
 	{
 		return false;
 	}
@@ -2095,7 +2194,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 			}
 			else
 			{
-				CALL_ACTION(A_Wander, self);
+				DoWander (self, 0);
 			}
 		}
 		else
@@ -2278,7 +2377,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
                         }
                         else
                         {
-                            CALL_ACTION(A_Wander, self);
+                            DoWander (self, 0);
                         }
                     }
                 }
@@ -2383,8 +2482,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClearLastHeard)
 // A_Wander
 //
 //==========================================================================
-DEFINE_ACTION_FUNCTION(AActor, A_Wander)
+// [Doruk-Aksoy] UZDoom's A_Wander(flags): CHF_NODIRECTIONTURN, CHF_NORANDOMTURN and CHF_STOPIFBLOCKED as A_Chase takes them.
+static void DoWander (AActor *self, int flags)
 {
+	const zx::decorateuzdoom::ChaseRules rules = zx::decorateuzdoom::ComputeChaseRules(flags);
+
 	// [RH] Strife probably clears this flag somewhere, but I couldn't find where.
 	// This seems as good a place as any.
 	self->flags4 &= ~MF4_INCOMBAT;
@@ -2402,7 +2504,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Wander)
 	}
 
 	// turn towards movement direction if not there yet
-	if (self->movedir < DI_NODIR)
+	if (rules.faceMoveDir && self->movedir < DI_NODIR)
 	{
 		self->angle &= (angle_t)(7<<29);
 		int delta = self->angle - (self->movedir << 29);
@@ -2424,11 +2526,18 @@ DEFINE_ACTION_FUNCTION(AActor, A_Wander)
 		return;
 	}
 
-	if (--self->movecount < 0 || !P_Move (self))
+	if ((--self->movecount < 0 && rules.randomTurn) || (!P_SmartMove (self) && rules.turnWhenBlocked))	// [Doruk-Aksoy] uzdoom@d15f450fe
 	{
 		P_RandomChaseDir (self);
 		self->movecount += 5;
 	}
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Wander)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flags, 0);
+	DoWander (self, flags);
 }
 
 
@@ -2524,9 +2633,11 @@ nosee:
 //=============================================================================
 #define CLASS_BOSS_STRAFE_RANGE	64*10*FRACUNIT
 
-void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missilestate, bool playactive, bool nightmarefast, bool dontmove)
+void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missilestate, bool playactive, bool nightmarefast, bool dontmove, int flags = 0)
 {
 	int delta;
+	// [Doruk-Aksoy] UZDoom's CHF_ turn, look and idle flags (uzdoom@p_enemy.cpp A_DoChase).
+	const zx::decorateuzdoom::ChaseRules rules = zx::decorateuzdoom::ComputeChaseRules(flags);
 
 	if (actor->flags5 & MF5_INCONVERSATION)
 		return;
@@ -2593,7 +2704,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 	{
 		A_FaceTarget(actor);
 	}
-	else if (actor->movedir < 8)
+	else if (rules.faceMoveDir && actor->movedir < 8)
 	{
 		actor->angle &= (angle_t)(7<<29);
 		delta = actor->angle - (actor->movedir << 29);
@@ -2657,7 +2768,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// hurt our old one temporarily.
 			actor->threshold = 0;
 		}
-		if (P_LookForPlayers (actor, true, NULL) && actor->target != actor->goal)
+		if (P_LookForPlayers (actor, rules.lookAllAround, NULL) && actor->target != actor->goal)
 		{ // got a new target
 			actor->flags &= ~MF_INCHASE;
 			return;
@@ -2665,12 +2776,12 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		// [BC/BB] In client mode, just keep moving along.
 		if ( (actor->target == NULL) && ( NETWORK_InClientMode() == false ) )
 		{
-			if (actor->flags & MF_FRIENDLY)
+			if (rules.wanderWhenIdle || (actor->flags & MF_FRIENDLY))
 			{
 				//CALL_ACTION(A_Look, actor);
 				if (actor->target == NULL)
 				{
-					if (!dontmove) CALL_ACTION(A_Wander, actor);
+					if (!dontmove) DoWander (actor, 0);
 					actor->flags &= ~MF_INCHASE;
 					return;
 				}
@@ -2692,12 +2803,15 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 	if (actor->flags & MF_JUSTATTACKED)
 	{
 		actor->flags &= ~MF_JUSTATTACKED;
-		if ((!actor->isFast()) && !dontmove &&
+		if ((!actor->isFast()) && !dontmove && rules.postAttackTurn &&
 			// [BC] Don't decide a new chase dir in client mode.
 			( NETWORK_InClientMode() == false ))
 		{
 			P_NewChaseDir (actor);
 		}
+		// [Doruk-Aksoy] uzdoom: a walker that never turns would attack again at once, so its move count is rolled afresh.
+		if (rules.resetMoveCount && !zx::net::InClientMode())
+			actor->movecount = pr_trywalk() & 15;
 		actor->flags &= ~MF_INCHASE;
 		return;
 	}
@@ -2882,7 +2996,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			lookForBetter = true;
 		}
 		AActor * oldtarget = actor->target;
-		gotNew = P_LookForPlayers (actor, true, NULL);
+		gotNew = P_LookForPlayers (actor, rules.lookAllAround, NULL);
 		if (lookForBetter)
 		{
 			actor->flags3 |= MF3_NOSIGHTCHECK;
@@ -2921,7 +3035,8 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// [Doruk-Aksoy] features/chase-trim: a far monster's skipped call or a jammed walker's wait leaves movement out, and a known-failed re-plan is skipped.
 			const zx::chasetrim::FarStep step = zx::chasetrim::ChaseStep(actor);
 			zx::chasetrim::ChaseMove chaseMove(actor, step.scale);
-			if (!step.skip && !zx::chasetrim::JamWaits(actor) && (--actor->movecount < 0 || !P_Move (actor)))
+			if (!step.skip && !zx::chasetrim::JamWaits(actor) &&
+				((--actor->movecount < 0 && rules.randomTurn) || (!P_SmartMove (actor) && rules.turnWhenBlocked)))	// [Doruk-Aksoy] uzdoom@d15f450fe, with CHF_ turns
 			{
 				if (!zx::chasetrim::SkipJammedReplan(actor))
 					P_NewChaseDir (actor);
@@ -2948,7 +3063,8 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 						actor->PrevY = oldY;
 					}
 				}
-				P_NewChaseDir (actor);
+				if (rules.turnWhenBlocked)
+					P_NewChaseDir (actor);
 			}
 		}
 	}
@@ -3175,8 +3291,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Chase)
 	{
 		if (flags & CHF_RESURRECT && P_CheckForResurrection(self, false)) return;
 		
-		A_DoChase(self, !!(flags&CHF_FASTCHASE), melee, missile, !(flags&CHF_NOPLAYACTIVE), 
-					!!(flags&CHF_NIGHTMAREFAST), !!(flags&CHF_DONTMOVE));
+		A_DoChase(self, !!(flags&CHF_FASTCHASE), melee, missile, !(flags&CHF_NOPLAYACTIVE),
+					!!(flags&CHF_NIGHTMAREFAST), !!(flags&CHF_DONTMOVE), flags & 0x3fffffff);	// [Doruk-Aksoy] UZDoom's CHF_ turn, look and idle flags
 	}
 	else // this is the old default A_Chase
 	{
@@ -3836,7 +3952,12 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	}
 
 	// Ugh...
-	FName type = self->GetClass()->ActorInfo->GetReplacee()->Class->TypeName;
+	const PClass *replacee = self->GetClass()->ActorInfo->GetReplacee()->Class;
+	FName type = replacee->TypeName;
+	// [Doruk-Aksoy] uzdoom@e2e8ec8b3: a replacement takes the boss flags of what it replaces.
+	DWORD flags8 = self->flags8;
+	if (type != mytype)
+		flags8 |= GetDefaultByType (replacee)->flags8;
 	
 	// Do generic special death actions first
 	bool checked = false;
@@ -3874,35 +3995,36 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	// [RH] These all depend on the presence of level flags now
 	//		rather than being hard-coded to specific levels/episodes.
 
-	if ((level.flags & (LEVEL_MAP07SPECIAL|
-						LEVEL_BRUISERSPECIAL|
-						LEVEL_CYBORGSPECIAL|
-						LEVEL_SPIDERSPECIAL|
-						LEVEL_HEADSPECIAL|
-						LEVEL_MINOTAURSPECIAL|
-						LEVEL_SORCERER2SPECIAL)) == 0)
-		return;
+	// [Doruk-Aksoy] uzdoom@e2e8ec8b3: MAP07 and the e#m8special keys answer the MBF21 boss flags alone (the stock bosses carry them), the older specials the vanilla type.
+	zx::mbf21::BossDeathInput boss;
+	boss.anyBossDeath = (i_compatflags & COMPATF_ANYBOSSDEATH) != 0;	// [GZ] Added for UAC_DEAD
+	boss.map07 = (level.flags & LEVEL_MAP07SPECIAL) != 0;
+	boss.bruiser = (level.flags & LEVEL_BRUISERSPECIAL) != 0;
+	boss.cyborg = (level.flags & LEVEL_CYBORGSPECIAL) != 0;
+	boss.spider = (level.flags & LEVEL_SPIDERSPECIAL) != 0;
+	boss.head = (level.flags & LEVEL_HEADSPECIAL) != 0;
+	boss.minotaur = (level.flags & LEVEL_MINOTAURSPECIAL) != 0;
+	boss.sorcerer2 = (level.flags & LEVEL_SORCERER2SPECIAL) != 0;
+	boss.e1m8 = (level.flags3 & LEVEL3_E1M8SPECIAL) != 0;
+	boss.e2m8 = (level.flags3 & LEVEL3_E2M8SPECIAL) != 0;
+	boss.e3m8 = (level.flags3 & LEVEL3_E3M8SPECIAL) != 0;
+	boss.e4m8 = (level.flags3 & LEVEL3_E4M8SPECIAL) != 0;
+	boss.e4m6 = (level.flags3 & LEVEL3_E4M6SPECIAL) != 0;
+	boss.isBaron = type == NAME_BaronOfHell;
+	boss.isCyberdemon = type == NAME_Cyberdemon;
+	boss.isSpiderMastermind = type == NAME_SpiderMastermind;
+	boss.isIronlich = type == NAME_Ironlich;
+	boss.isMinotaur = type == NAME_Minotaur;
+	boss.isSorcerer2 = type == NAME_Sorcerer2;
+	boss.map07Boss1 = (flags8 & MF8_MAP07BOSS1) != 0;
+	boss.map07Boss2 = (flags8 & MF8_MAP07BOSS2) != 0;
+	boss.e1m8Boss = (flags8 & MF8_E1M8BOSS) != 0;
+	boss.e2m8Boss = (flags8 & MF8_E2M8BOSS) != 0;
+	boss.e3m8Boss = (flags8 & MF8_E3M8BOSS) != 0;
+	boss.e4m8Boss = (flags8 & MF8_E4M8BOSS) != 0;
+	boss.e4m6Boss = (flags8 & MF8_E4M6BOSS) != 0;
 
-	if ((i_compatflags & COMPATF_ANYBOSSDEATH) || ( // [GZ] Added for UAC_DEAD
-		// [rc4l] MBF21 lets a DeHackEd thing opt into a boss-death action via MF8_* flags, not just
-		// the hardcoded vanilla types.
-		((level.flags & LEVEL_MAP07SPECIAL) && (type == NAME_Fatso || type == NAME_Arachnotron || (self->flags8 & (MF8_MAP07BOSS1|MF8_MAP07BOSS2)))) ||
-		((level.flags & LEVEL_BRUISERSPECIAL) && (type == NAME_BaronOfHell || (self->flags8 & MF8_E1M8BOSS))) ||
-		((level.flags & LEVEL_CYBORGSPECIAL) && (type == NAME_Cyberdemon || (self->flags8 & (MF8_E2M8BOSS|MF8_E4M6BOSS)))) ||
-		((level.flags & LEVEL_SPIDERSPECIAL) && (type == NAME_SpiderMastermind || (self->flags8 & (MF8_E3M8BOSS|MF8_E4M8BOSS)))) ||
-		((level.flags & LEVEL_HEADSPECIAL) && (type == NAME_Ironlich)) ||
-		((level.flags & LEVEL_MINOTAURSPECIAL) && (type == NAME_Minotaur)) ||
-		((level.flags & LEVEL_SORCERER2SPECIAL) && (type == NAME_Sorcerer2)) ||
-		// [rc4l] uzdoom@e2e8ec8b3: MAPINFO e#m8special flags qualify a boss death by MF8 boss
-		// type; the action still comes from the shared LEVEL_SPECACTIONSMASK switch below.
-		((level.flags3 & LEVEL3_E1M8SPECIAL) && (self->flags8 & MF8_E1M8BOSS)) ||
-		((level.flags3 & LEVEL3_E2M8SPECIAL) && (self->flags8 & MF8_E2M8BOSS)) ||
-		((level.flags3 & LEVEL3_E3M8SPECIAL) && (self->flags8 & MF8_E3M8BOSS)) ||
-		((level.flags3 & LEVEL3_E4M8SPECIAL) && (self->flags8 & MF8_E4M8BOSS)) ||
-		((level.flags3 & LEVEL3_E4M6SPECIAL) && (self->flags8 & MF8_E4M6BOSS))
-	   ))
-		;
-	else
+	if (!zx::mbf21::ComputeLevelHasBossSpecial (boss) || !zx::mbf21::ComputeBossDeathQualifies (boss))
 		return;
 
 	if (!CheckBossDeath (self))
@@ -3917,17 +4039,20 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	}
 	if (level.flags & LEVEL_MAP07SPECIAL)
 	{
-		if (type == NAME_Fatso || (self->flags8 & MF8_MAP07BOSS1))
-		{
+		// [Doruk-Aksoy] uzdoom@e2e8ec8b3: one class replacing both flagged bosses runs both floors.
+		const PClass *fatso = PClass::FindClass (NAME_Fatso);
+		const PClass *arachnotron = PClass::FindClass (NAME_Arachnotron);
+		const bool sameReplacement = (type == NAME_Fatso || type == NAME_Arachnotron)
+			&& fatso != NULL && arachnotron != NULL
+			&& (GetDefaultByType (fatso)->flags8 & MF8_MAP07BOSS1)
+			&& (GetDefaultByType (arachnotron)->flags8 & MF8_MAP07BOSS2)
+			&& fatso->ActorInfo->GetReplacement () == arachnotron->ActorInfo->GetReplacement ();
+		const zx::mbf21::Map07Actions actions = zx::mbf21::ComputeMap07Actions (boss.map07Boss1, boss.map07Boss2, sameReplacement);
+		if (actions.lower666)
 			EV_DoFloor (DFloor::floorLowerToLowest, NULL, 666, FRACUNIT, 0, -1, 0, false);
-			return;
-		}
-
-		if (type == NAME_Arachnotron || (self->flags8 & MF8_MAP07BOSS2))
-		{
+		if (actions.raise667)
 			EV_DoFloor (DFloor::floorRaiseByTexture, NULL, 667, FRACUNIT, 0, -1, 0, false);
-			return;
-		}
+		return;
 	}
 	else
 	{

@@ -14,7 +14,7 @@ enum GroupKind
 	kSplashGroup,
 };
 
-// [Doruk-Aksoy] The stored group for a DECORATE value: 0 is no group as in UZDoom, a positive one is the group our DEHACKED stores for it, -1 groupless for projectiles; false for a value UZDoom refuses.
+// [Doruk-Aksoy] The stored group for a DECORATE value, the value itself as in UZDoom (0 no group, -1 groupless for projectiles); false for a value UZDoom refuses.
 bool ComputeDecorateGroupStored(GroupKind kind, int value, int *stored);
 
 // [Doruk-Aksoy] How many tics a dead monster waits to respawn: MinRespawnTics when positive, its seconds when negative, else the skill's.

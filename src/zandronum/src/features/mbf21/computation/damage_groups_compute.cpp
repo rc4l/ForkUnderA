@@ -14,7 +14,7 @@ bool ComputeInfightingImmune(int targetGroup, int sourceGroup)
 	       targetGroup == sourceGroup;
 }
 
-bool ComputeProjectileImmune(int targetGroup, int sourceGroup, bool sameType, bool sameActor)
+bool ComputeProjectileImmune(int targetGroup, int sourceGroup, bool sameSpecies, bool sameActor)
 {
 	return
 		( // PG_GROUPLESS means no immunity, even to your own species
@@ -22,9 +22,9 @@ bool ComputeProjectileImmune(int targetGroup, int sourceGroup, bool sameType, bo
 			sameActor
 		) &&
 		(
-			( // target type has default behaviour, and things are the same type
+			( // target type has default behaviour, and things are the same species
 				targetGroup == PG_DEFAULT &&
-				sameType
+				sameSpecies
 			) ||
 			( // target type has special behaviour, and things have the same group
 				targetGroup != PG_DEFAULT &&
@@ -37,6 +37,14 @@ bool ComputeSplashImmune(int targetGroup, int sourceGroup)
 {
 	return targetGroup != SG_DEFAULT &&
 	       targetGroup == sourceGroup;
+}
+
+int ComputeGroupFromOldSave(int stored, bool projectile)
+{
+	// [Doruk-Aksoy] Projectile groups were offset past PG_DEFAULT and an unused PG_BARON, the others past their default.
+	if (projectile)
+		return stored >= 2 ? stored - 2 : (stored < 0 ? PG_GROUPLESS : PG_DEFAULT);
+	return stored > 0 ? stored - 1 : 0;
 }
 
 }} // namespace zx::mbf21

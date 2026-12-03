@@ -32,11 +32,11 @@ async function ourProbe(port, token) {
   try { return await cap.exec(c, cap.RENDERER_PROBE, { quietMs: 300 }); } finally { c.close(); }
 }
 
-// [Doruk-Aksoy] Our picture of `map` on `api` with `pk3File` loaded once the level is `minTic` tics in (FUACTL_ENGINE picks the binary); its path.
-export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity", api = "vulkan", cvars = {} }) {
+// [Doruk-Aksoy] Our picture of `map` on `api` with `pk3File` loaded once the level is `minTic` tics in (FUACTL_ENGINE picks the binary); its path. `args` are raw engine arguments, such as +exec of a file.
+export async function oursShot(pk3File, map, { port, minTic = 10, tag = "parity", api = "vulkan", cvars = {}, args = [] }) {
   // [Doruk-Aksoy] The IWAD UZDoom runs, named, since a build folder without freedoom2.wad beside it would pick another.
   const launcher = spawn("node", [CLI, "launch", "--port", String(port), "--map", map, "--no-focus", "--iwad", FREEDOOM2, "--file", pk3File,
-    "--res", `${PARITY_SIZE.width}x${PARITY_SIZE.height}`, "--cvar", oursCvarList({ ...matchedCvars("ours"), ...cvars }), "--arg", `-${api}`], { cwd: ROOT, env: { ...process.env, FUACTL_NO_FOCUS: "1" } });
+    "--res", `${PARITY_SIZE.width}x${PARITY_SIZE.height}`, "--cvar", oursCvarList({ ...matchedCvars("ours"), ...cvars }), "--arg", [`-${api}`, ...args].join(",")], { cwd: ROOT, env: { ...process.env, FUACTL_NO_FOCUS: "1" } });
   launcher.stderr.on("data", (d) => process.stderr.write(d));
   const token = await new Promise((resolve, reject) => {
     let said = "";

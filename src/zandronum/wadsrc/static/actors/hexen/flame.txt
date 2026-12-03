@@ -4,6 +4,7 @@ ACTOR FlameSmallTemp
 {
 	+NOTELEPORT
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -23,6 +24,7 @@ ACTOR FlameLargeTemp
 {
 	+NOTELEPORT
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -54,6 +56,7 @@ ACTOR FlameSmall : SwitchableDecoration
 	+INVISIBLE
 	Radius 15
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Active:
@@ -83,6 +86,7 @@ ACTOR FlameLarge : SwitchableDecoration
 	+INVISIBLE
 	Radius 15
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Active:

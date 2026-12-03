@@ -68,6 +68,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     `ComputeMirrorRenderWord`), all but `RF_INVISIBLE`, which `SNAPMISC_INVISIBLE` and the trail-smoke
     rule set just after. `decorateflags`' snapshot config compares each client's mirrors with the
     server's render words and fails without it. Level 3 needs the record to carry the words.
+  - The record carries velocity in quarter units (`QuantVel`). A legacy copy keeps the exact
+    velocity its spawn command gave it while that rounds to the record's step, and its mirror
+    takes it the same way (`ComputeHeldVelocity`), so a client's scripts and particle trails read
+    the server's velocity. `netmissiles` fails on both copies without it. Level 3, with no legacy
+    spawn, still holds the step.
   - `ComputeAnchorStart`, in the smoothing unit, is the mirror interpolation rule's start pose, and
     both the live frame and the replay's analysis call it so that `fua_csnap_analyze ... anchor`
     measures what a client actually draws. Two things about it are deliberate and easy to undo by

@@ -1320,7 +1320,8 @@ void APlayerPawn::CheckWeaponSwitch(const PClass *ammotype)
 		 (player->ReadyWeapon->WeaponFlags & WIF_WIMPY_WEAPON)))
 	{
 		AWeapon *best = BestWeapon (ammotype);
-		if (best != NULL && (player->ReadyWeapon == NULL ||
+		// [Doruk-Aksoy] uzdoom@1a0398ae5: a NOAUTOSWITCHTO weapon is never switched to on an ammo pickup.
+		if (best != NULL && !(best->WeaponFlags & WIF_NOAUTOSWITCHTO) && (player->ReadyWeapon == NULL ||
 			best->SelectionOrder < player->ReadyWeapon->SelectionOrder))
 		{
 			player->PendingWeapon = best;

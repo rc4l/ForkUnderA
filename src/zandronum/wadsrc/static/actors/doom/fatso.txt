@@ -14,6 +14,7 @@ ACTOR Fatso
 	Monster
 	+FLOORCLIP
 	+BOSSDEATH
+	+MAP07BOSS1
 	SeeSound "fatso/sight"
 	PainSound "fatso/pain"
 	DeathSound "fatso/death"
@@ -73,6 +74,7 @@ ACTOR FatShot
 	Alpha 1
 	SeeSound "fatso/attack"
 	DeathSound "fatso/shotx"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

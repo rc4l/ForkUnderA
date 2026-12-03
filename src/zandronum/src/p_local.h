@@ -225,7 +225,7 @@ void P_RemoveThing(AActor * actor);
 // [rc4l] uzdoom@94f08aa59 adds `raiser` so a resurrected monster inherits the raiser's
 // friendliness. Upstream put it in the second slot; ours is already Zandronum's byClient,
 // so it goes third and defaults to NULL (the old behaviour).
-bool P_Thing_Raise(AActor *thing, bool byClient = false, AActor *raiser = NULL); // [BB/EP] Added 'byClient'.
+bool P_Thing_Raise(AActor *thing, bool byClient = false, AActor *raiser = NULL, int flags = 0); // [BB/EP] Added 'byClient'; [Doruk-Aksoy] uzdoom@a8d4d45e89's RF_ flags.
 // [rc4l] uzdoom@30acb7200: per-actor teleport fog; declared here so A_Teleport can reach it.
 AActor *P_SpawnTeleportFog(AActor *mobj, fixed_t x, fixed_t y, fixed_t z, bool beforeTele = true, bool setTarget = false);
 bool P_Thing_CanRaise(AActor *thing);
@@ -513,6 +513,7 @@ extern TArray<line_t *> spechit;
 
 
 bool	P_TestMobjLocation (AActor *mobj);
+bool	P_IsBlockedByLine (AActor *actor, line_t *line);	// [Doruk-Aksoy] uzdoom@c4ed0cefd, for moving, sliding and polyobject pushes
 bool	P_TestMobjZ (AActor *mobj, bool quick=true, AActor **pOnmobj = NULL);
 bool	P_CheckPosition (AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bool actorsonly=false);
 bool	P_CheckPosition (AActor *thing, fixed_t x, fixed_t y, bool actorsonly=false);
@@ -617,9 +618,14 @@ enum
 	RADF_NOIMPACTDAMAGE = 2,
 	RADF_SOURCEISSPOT = 4,
 	RADF_NODAMAGE = 8,
+	RADF_THRUSTZ = 16,	// [Doruk-Aksoy] uzdoom: these five as features/decorate-uzdoom's radiusattack_compute reads them
+	RADF_THRUSTLESS = 64,
+	RADF_NOALLIES = 128,
+	RADF_CIRCULAR = 256,
+	RADF_CIRCULARTHRUST = 512,
 };
-void	P_RadiusAttack (AActor *spot, AActor *source, int damage, int distance, 
-						FName damageType, int flags, int fulldamagedistance=0);
+void	P_RadiusAttack (AActor *spot, AActor *source, int damage, int distance,
+						FName damageType, int flags, int fulldamagedistance=0, FName species=NAME_None);
 
 void	P_DelSector_List();
 void	P_DelSeclist(msecnode_t *);							// phares 3/16/98

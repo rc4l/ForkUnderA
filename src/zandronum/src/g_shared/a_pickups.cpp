@@ -36,6 +36,7 @@
 #include "a_keys.h"
 #include "d_dehacked.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeHealthBonusMax
 
 // [Doruk-Aksoy] A state name found in the name table once for its call site, as every pickup and give looks its states up by name.
 #define ZX_STATE_NAME(name) ([]() -> FName { static const FName found (name); return found; }())
@@ -1937,7 +1938,9 @@ bool AHealth::TryPickup (AActor *&other)
 	PrevHealth = other->player != NULL ? other->player->health : other->health;
 	// P_GiveBody adds one new feature, applied only if it is possible to pick up negative health:
 	// Negative values are treated as positive percentages, ie Amount -100 means 100% health, ignoring max amount.
-	if (P_GiveBody(other, Amount, MaxAmount))
+	// [Doruk-Aksoy] uzdoom@3f05f38a6: a [MISC] patch's health bonus cap follows compat_dehhealth, as Boom read deh.MaxHealth differently.
+	const int maxAmount = zx::mbf21::ComputeHealthBonusMax(MaxAmount, deh.MaxHealth, !!(i_compatflags & COMPATF_DEHHEALTH));
+	if (P_GiveBody(other, Amount, maxAmount))
 	{
 		GoAwayAndDie();
 		return true;

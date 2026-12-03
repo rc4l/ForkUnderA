@@ -54,6 +54,10 @@ stands there, and the kickback throws the corpse up to 32 units a tic in a rando
 still solid inside the joiner, so it stops where it stood. A client whose copy the joiner did not block yet moved it a
 tic on the velocity it was sent, then kept that step for good (`netjoinstomp`).
 
+A corpse the server pushes off a ledge (`features/corpse-slide`, `sv_fua_corpseslide`) sends its place and velocity whole
+with each push and once it comes to rest (`SendCorpseSlide`): clients never push a corpse themselves, so each copy only
+follows what the server sends.
+
 ## Players
 
 A server script's `SetUserCVar` that changes a player's mod user cvar sends it to every client at once
@@ -94,7 +98,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the audit, the joiner, `fua_net_replication`).
 - `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingTranslation`, `SendThingFrame`, `SendPuff`).
-- `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`).
+- `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `SendLocalSound`, `SendSoundVolume`).
 
@@ -110,6 +114,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `features/acs-parity` `SpawnParticle`: `SendParticle` in place of spawning on a server.
 - `p_mobj.cpp` `P_HitWater`: `SendFloorClip` when a small splash's SmallClip changed the splash's clip.
 - `p_mobj.cpp` `P_XYMovement`: `SendBlockedStop` where a blocked mover that cannot slide stops dead.
+- `p_enemy.cpp` `P_SmartMove`: `SendWalkerTurned` when MBF's AI drops a walker's direction (`features/mbf21`).
+- `features/corpse-slide` `Tick`: `SendCorpseSlide` with each push off a ledge and when the slide ends.
 - `p_acs.cpp` `SetActorProperty`: `SendThingProperty` when a script changed a pawn's `APROP_RejumpDelay`.
 - `thingdef/thingdef_codeptr.cpp` `A_SetTranslation`: `SendThingTranslation` once a state changed the actor's translation (`features/trnslate`).
 - `p_mobj.cpp` `AActor::Slam`: `SendThingFrame` when a charger enters its class's own `Slam` state (`features/decorate-uzdoom`).

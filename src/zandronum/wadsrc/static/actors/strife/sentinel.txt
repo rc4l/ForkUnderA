@@ -68,6 +68,7 @@ ACTOR SentinelFX1
 	+STRIFEDAMAGE
 	MaxStepHeight 4
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

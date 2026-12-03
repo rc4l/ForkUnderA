@@ -4447,7 +4447,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		{
 			if (mo->flags & MF_COUNTKILL)
 			{
-				if (mo->Sector->special == 75) // 75 = dDamage_End
+				if ((mo->Sector->special & 0xff) == 75) // 75 = dDamage_End, [Doruk-Aksoy] beside any Boom or MBF21 bits
 				{
 					mo->ClearCounters();
 				}

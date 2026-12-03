@@ -12,6 +12,16 @@ int ComputeExplodeRadiusFlags(int xfFlags)
 		radf |= kRadfHurtSource;
 	if (xfFlags & kXfNotMissile)
 		radf |= kRadfSourceIsSpot;
+	if (xfFlags & kXfThrustZ)
+		radf |= kRadfThrustZ;
+	if (xfFlags & kXfThrustless)
+		radf |= kRadfThrustless;
+	if (xfFlags & kXfNoAllies)
+		radf |= kRadfNoAllies;
+	if (xfFlags & kXfCircular)
+		radf |= kRadfCircular;
+	if (xfFlags & kXfCircularThrust)
+		radf |= kRadfCircularThrust;
 	return radf;
 }
 
@@ -20,9 +30,10 @@ bool ComputeExplodeUsesOwnDamageType(bool damageTypeIsNone, int xfFlags)
 	return damageTypeIsNone && !(xfFlags & kXfExplicitDamageType);
 }
 
-bool ComputeCloserThan(double distance2D, double selfZ, double selfTop, double targetZ, double targetTop, double distance, bool noz)
+bool ComputeCloserThan(double dx, double dy, double selfZ, double selfTop, double targetZ, double targetTop, double distance, bool noz)
 {
-	if (!(distance2D < distance))
+	// [Doruk-Aksoy] A length is never below a distance of 0 or less, and above 0 the squares order as the lengths do.
+	if (distance <= 0 || !(dx * dx + dy * dy < distance * distance))
 		return false;
 	if (noz)
 		return true;

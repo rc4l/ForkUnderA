@@ -98,6 +98,7 @@ ACTOR StaffPuff2
 	+NOGRAVITY
 	+PUFFONACTORS
 	AttackSound "weapons/staffpowerhit"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -184,6 +185,7 @@ ACTOR GoldWandFX1
 	RenderStyle Add
 	DeathSound "weapons/wandhit"
 	Obituary "$OB_MPPGOLDWAND"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -218,6 +220,7 @@ ACTOR GoldWandPuff1
 	+NOGRAVITY
 	+PUFFONACTORS
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -319,6 +322,7 @@ ACTOR CrossbowFX1
 	SeeSound "weapons/bowshoot"
 	DeathSound "weapons/bowhit"
 	Obituary "$OB_MPCROSSBOW"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -808,6 +812,7 @@ ACTOR BlasterPuff
 	+NOGRAVITY
 	+PUFFONACTORS
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Crash:
@@ -898,6 +903,7 @@ ACTOR HornRodFX1
 	SeeSound "weapons/hornrodshoot"
 	DeathSound "weapons/hornrodhit"
 	Obituary "$OB_MPSKULLROD"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -931,6 +937,7 @@ ACTOR HornRodFX2 native
 	action native A_HideInCeiling();
 	action native A_SkullRodStorm();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -967,6 +974,7 @@ ACTOR RainPillar native
 
 	action native A_RainImpact();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -1120,6 +1128,7 @@ ACTOR PhoenixFX2 native
 	action native A_FlameEnd();
 	action native A_FloatPuff();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

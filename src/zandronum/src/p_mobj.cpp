@@ -127,7 +127,10 @@
 #include "version.h"
 #include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
+#include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
+#include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -650,6 +653,13 @@ void AActor::Serialize (FArchive &arc)
 			<< ProjectileGroup
 			<< SplashGroup
 			<< RipSound;
+		// [Doruk-Aksoy] Saves before 4560 stored the groups offset past the sentinels, DSDA's way.
+		if (arc.IsLoading() && SaveVersion < 4560)
+		{
+			InfightingGroup = zx::mbf21::ComputeGroupFromOldSave(InfightingGroup, false);
+			ProjectileGroup = zx::mbf21::ComputeGroupFromOldSave(ProjectileGroup, true);
+			SplashGroup = zx::mbf21::ComputeGroupFromOldSave(SplashGroup, false);
+		}
 	}
 
 	// [MGOOOOOO] ZandroX's own flag word (fua_flags, held in flags9 before 4538) and the ripper controls (features/ripper). Version-guarded
@@ -2113,7 +2123,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 			flags &= ~MF_INBOUNCE;
 			return false;
 		}
-		else velz = FixedMul(velz, bouncefactor);
+		else velz = FixedMul(velz, zx::mbf21::GetMBFBounceFactor(this));	// [Doruk-Aksoy] uzdoom@9082ef7d
 	}
 	else // Don't run through this for MBF-style bounces
 	{
@@ -5016,6 +5026,8 @@ void AActor::Tick ()
 			if (ObjectFlags & OF_EuthanizeMe)
 				return;		// actor was destroyed
 		}
+		// [Doruk-Aksoy] features/corpse-slide: MBF's torque tips a corpse hanging over a ledge off it, where P_MobjThinker ran it, when the server asks.
+		zx::corpseslide::Tick (this);
 		P_SendBounceOffActor (this);
 
 		UpdateWaterLevel (oldz);
@@ -5040,9 +5052,18 @@ void AActor::Tick ()
 			if (!PoisonDurationReceived) SetExt(&ZxActorExt::PoisonDamageReceived, 0);
 		}
 
-		// [Doruk-Aksoy] features/sector-damage: UZDoom's hurtmonsters sectors hurt shootable monsters as they hurt players (who go through P_PlayerThink).
-		if (player == NULL && (flags & MF_SHOOTABLE) && Sector != NULL && (Sector->damage.flags & zx::sectordamage::kHurtMonsters))
-			P_ActorInSpecialSector (this);
+		// [Doruk-Aksoy] features/sector-damage, uzdoom@34dc20451: sectors, 3D floors and TERRAIN flats hurt what P_SectorDamages lets them, players going through P_PlayerThink.
+		if ((player == NULL || player->mo != this) && (flags & MF_SHOOTABLE) && Sector != NULL)
+		{
+			if (Sector->e->XFloor.ffloors.Size())
+				P_ActorOnSpecial3DFloor (this);
+			if (P_SectorDamages (this, Sector))
+			{
+				P_ActorInSpecialSector (this);
+				if (!(ObjectFlags & OF_EuthanizeMe))
+					P_ActorOnSpecialFlat (this, P_GetThingFloorType (this));
+			}
+		}
 	}
 	// [BC] Don't tick states while predicting.
 	if ( CLIENT_PREDICT_IsPredicting( ))

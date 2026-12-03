@@ -706,7 +706,7 @@ bool AWeapon::CheckAmmo (int fireMode, bool autoSwitch, bool requireAmmo, int am
 //
 //===========================================================================
 
-bool AWeapon::DepleteAmmo (bool altFire, bool checkEnough, int ammouse)
+bool AWeapon::DepleteAmmo (bool altFire, bool checkEnough, int ammouse, bool forceammouse)
 {
 	if (!((dmflags & DF_INFINITE_AMMO) || (Owner->player->cheats & CF_INFINITEAMMO)))
 	{
@@ -718,7 +718,7 @@ bool AWeapon::DepleteAmmo (bool altFire, bool checkEnough, int ammouse)
 		{
 			if (Ammo1 != NULL)
 			{
-				if (ammouse >= 0 && (WeaponFlags & WIF_DEHAMMO))
+				if (ammouse >= 0 && ((WeaponFlags & WIF_DEHAMMO) || forceammouse))
 				{
 					Ammo1->Amount -= ammouse;
 				}

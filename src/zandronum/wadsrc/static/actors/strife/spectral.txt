@@ -28,6 +28,7 @@ ACTOR SpectralLightningBase
 	RenderStyle Add
 	SeeSound "weapons/sigil"
 	DeathSound "weapons/sigilhit"
+	+ZDOOMTRANS
 	States
 	{
 	Death:
@@ -143,6 +144,7 @@ ACTOR SpectralLightningHTail
 	+NOGRAVITY
 	+DROPOFF
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

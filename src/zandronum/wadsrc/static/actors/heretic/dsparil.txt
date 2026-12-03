@@ -90,6 +90,7 @@ ACTOR SorcererFX1
 	-ACTIVATEIMPACT
 	-ACTIVATEPCROSS
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -196,6 +197,7 @@ ACTOR Sorcerer2FX1
 
 	action native A_BlueSpark ();
 	
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -219,6 +221,7 @@ ACTOR Sorcerer2FXSpark
 	+NOTELEPORT
 	+CANNOTPUSH
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -242,6 +245,7 @@ ACTOR Sorcerer2FX2
 
 	action native A_GenWizard ();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
