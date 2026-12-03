@@ -1067,6 +1067,7 @@ actor StalkerCyber : Cyberdemon
 | `+BOUNCEMODIFIESPITCH` | A bounce points the actor's pitch along its new velocity. |
 | `+NOSECTORDAMAGE` | Damaging sectors, 3D floors and TERRAIN flats do not hurt this actor (crushers still do). |
 | `+FORCESECTORDAMAGE` | A monster takes a sector's damage even where the sector does not hurt monsters. |
+| `+MASTERNOSEE` | Not drawn in its master's own view (a chase camera still shows it). |
 
 Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
 control sector, hurts monsters (UDMF `hurtmonsters`).
@@ -1272,6 +1273,137 @@ actor Rammer : LostSoul
 }
 ```
 
+```
+// A floating halo over whoever picks it up: everyone else sees it, and it is never in its wearer's own way.
+actor HaloGiver : CustomInventory
+{
+    Inventory.PickupMessage "A halo settles over you"
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_SpawnItemEx("Halo", 0, 0, 64, 0, 0, 0, 0, SXF_SETMASTER|SXF_NOCHECKPOSITION)
+        Stop
+    }
+}
+
+actor Halo
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    +MASTERNOSEE
+    RenderStyle Add
+    Alpha 0.6
+    States
+    {
+    Spawn:
+        SOUL A 1 Bright A_Warp(AAPTR_MASTER, 0, 0, 64, 0, WARPF_NOCHECKPOSITION|WARPF_INTERPOLATE)
+        Loop
+    }
+}
+```
+
+### Item and weapon flags
+
+| Flag | Effect |
+|---|---|
+| `+INVENTORY.ISHEALTH` | `sv_nohealth` removes the item from a deathmatch or team map, or from any map under `alwaysapplydmflags`. |
+| `+INVENTORY.ISARMOR` | `sv_noarmor` does the same. |
+| `+INVENTORY.ISKEYITEM` | Marks a key or puzzle item, for `A_CheckFlag`. |
+| `+INVENTORY.NOSCREENBLINK` | A powerup's screen colour does not blink as it runs out. |
+| `+INVENTORY.NOTELEPORTFREEZE` | While this powerup runs, a teleport does not freeze its owner. A powerup giver hands the flag on to its powerup. |
+| `+WEAPON.NODEATHDESELECT` | The weapon stays up when its holder dies. |
+| `+WEAPON.NODEATHINPUT` | A dead holder cannot fire the weapon, switch from it or use its buttons. Without it, a weapon left up still takes them. |
+
+The stock items carry these flags as in UZDoom:
+
+- Health items, the berserk pack and the megasphere are health.
+- Armor and the megasphere are armor.
+- Keys and puzzle items are key items.
+- The speed boots and the Tome of Power never freeze a teleport.
+
+`sv_nohealth` and `sv_noarmor` now go by these flags alone. An item a mod flags is removed too, and so are Hexen's and
+Strife's carried health items.
+
+| Property | Effect |
+|---|---|
+| `Player.TeleportFreezeTime` | Tics a teleport freezes the player for: 18 by default, 0 for none. |
+| `PowerSpeed.NoTrail` | Any value but 0 leaves no speed trail, as `+POWERSPEED.NOTRAIL` does. |
+
+```
+// A light amplification visor that never flickers, and lets its wearer step off a teleporter running.
+actor PowerSteadyVisor : PowerLightAmp
+{
+    +INVENTORY.NOSCREENBLINK
+    +INVENTORY.NOTELEPORTFREEZE
+}
+
+actor SteadyVisor : PowerupGiver
+{
+    +INVENTORY.AUTOACTIVATE
+    +INVENTORY.ALWAYSPICKUP
+    Inventory.PickupMessage "Steady visor"
+    Powerup.Type "PowerSteadyVisor"
+    States
+    {
+    Spawn:
+        PVIS A 6 Bright
+        PVIS B 6
+        Loop
+    }
+}
+```
+
+```
+// A ration pack that sv_nohealth removes like a stimpack, and a vault pass marked as a key item like the stock keys.
+actor Ration : Inventory
+{
+    +INVENTORY.ISHEALTH
+    Inventory.PickupMessage "Ration pack"
+    States
+    {
+    Spawn:
+        MEDI A -1
+        Stop
+    }
+}
+
+actor VaultPass : Inventory
+{
+    +INVENTORY.ISKEYITEM
+    +INVENTORY.UNDROPPABLE
+    Inventory.PickupMessage "Vault pass"
+    States
+    {
+    Spawn:
+        BKEY A -1
+        Stop
+    }
+}
+```
+
+```
+// A deadman's pistol: still raised after its holder falls, and its trigger dead with them.
+actor DeadmansPistol : Pistol
+{
+    +WEAPON.NODEATHDESELECT
+    +WEAPON.NODEATHINPUT
+}
+
+// A runner who pauses only 5 tics after a teleport, and speed boots that leave no trail.
+actor Sprinter : DoomPlayer
+{
+    Player.TeleportFreezeTime 5
+}
+
+actor PowerQuietSpeed : PowerSpeed
+{
+    PowerSpeed.NoTrail 1
+}
+```
+
 ## Differences from UZDoom
 
 - `GetZAt` does not look through portals.
@@ -1284,8 +1416,9 @@ actor Rammer : LostSoul
 - `A_CheckForResurrection("Raise")` names a state by its label here; UZDoom's DECORATE refuses a label for that
   parameter, so a mod meant for both calls it without one and uses `Heal`.
 - `A_SetBlend` with neither `color2` nor `alpha2` fades out in its own colour; UZDoom's fades toward black.
-- Not here yet: `MASTERNOSEE`, the render flags not on [their page](Render_flags.md), and the player-movement and
-  shadow flags.
+- A running-out powerup blinks on the other half of each 16-tic beat from UZDoom's.
+- `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
+- Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 
 ## Implementation notes
 

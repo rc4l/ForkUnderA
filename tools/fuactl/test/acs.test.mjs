@@ -210,6 +210,20 @@ test("a checks puke counts 1 for running and adds each failing check's own bit, 
   assert.deepEqual(checksScript([], read, { delayTics: 35 }), [...addToCVar(0, 1), PCD.DELAYDIRECT, 35, PCD.TERMINATE]);
 });
 
+// [Doruk-Aksoy] A second checks puke jumped into the first's code when its jumps were resolved from the lump's first word.
+test("a checks puke placed second in a lump jumps within its own code", () => {
+  const read = { light: (tag) => [PCD.PUSHNUMBER, tag, PCD.GETSECTORLIGHTLEVEL] };
+  const checks = [["a", "light", 5, 128]];
+  const first = checksScript(checks, read);
+  const buf = acsScripts([{ code: first, open: false, number: 1 }, { code: (at) => checksScript(checks, read, { at }), open: false, number: 2 }]);
+  const { scripts } = parse(buf);
+  const second = scripts[1].address, jump = first.findIndex((w, i) => w === PCD.EQ && first[i + 1] === PCD.IFGOTO) + 2;
+  const target = buf.readInt32LE(second + 4 * jump);
+  assert.equal(target, buf.readInt32LE(8 + 4 * jump) + 4 * first.length, "the second script's jump lands as far into its own code as the first's");
+  assert.ok(target > second);
+  assert.equal(scripts[1].address, 8 + 4 * first.length);
+});
+
 test("a checks counter passes at 1 and names the failing checks, or the puke that never ran", () => {
   const checks = { MAP01: [["first"], ["second"], ["third"]] };
   assert.deepEqual(failedChecks(checks.MAP01, 1 + 2 + 8), ["first", "third"]);

@@ -43,6 +43,7 @@
 #include "computation/psprite_overlay_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
+#include "features/decorate-uzdoom/computation/itemflags_compute.h"
 
 enum EWRF_Options
 {
@@ -632,10 +633,13 @@ void P_DropWeapon (player_t *player)
 	{
 		return;
 	}
-	// [overlay] The weapon is going away (drop or death); its overlays go with it.
-	player->psprites.ClearOverlays();
 	// Since the weapon is dropping, stop blocking switching.
 	player->WeaponState &= ~WF_DISABLESWITCH;
+	// [Doruk-Aksoy] A dead holder's NODEATHDESELECT weapon stays up, its overlays with it.
+	if (player->ReadyWeapon != NULL && !zx::decorateuzdoom::ComputeDropLowersWeapon(player->health > 0, (player->ReadyWeapon->WeaponFlags & WIF_NODEATHDESELECT) != 0))
+		return;
+	// [overlay] The weapon is going away (drop or death); its overlays go with it.
+	player->psprites.ClearOverlays();
 	if (player->ReadyWeapon != NULL)
 	{
 		P_SetPsprite (player, ps_weapon, player->ReadyWeapon->GetDownState());
@@ -1834,6 +1838,10 @@ void P_MovePsprites (player_t *player)
 		}
 		player->psprites[ps_flash].sx = player->psprites[ps_weapon].sx;
 		player->psprites[ps_flash].sy = player->psprites[ps_weapon].sy;
+		// [Doruk-Aksoy] A dead holder's input reaches only a weapon without NODEATHINPUT, as UZDoom's TickPSprites.
+		AWeapon *const held = player->ReadyWeapon;
+		if (!zx::decorateuzdoom::ComputeReadsWeaponInput(player->health > 0, held != NULL, held != NULL && (held->WeaponFlags & WIF_NODEATHINPUT)))
+			return;
 		P_CheckWeaponSwitch (player);
 		if (player->WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT))
 		{

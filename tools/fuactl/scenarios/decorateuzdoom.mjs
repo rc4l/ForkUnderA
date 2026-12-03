@@ -74,6 +74,10 @@ const giftDefs = (id, receivers = []) => actorDef(`${gift(id)} : Inventory`, ["I
 const radiusGive = (id, flags, rest = "") => `TNT1 A 0 A_RadiusGive("${gift(id)}", 100, ${flags}|RGF_NOSIGHT, 1${rest})`;
 const got = (id, ptr) => `CountInv("${gift(id)}", ${ptr})`;
 const asMaster = "SXF_NOCHECKPOSITION|SXF_ISMASTER", asTracer = "SXF_NOCHECKPOSITION|SXF_ISTRACER", asTarget = "SXF_NOCHECKPOSITION|SXF_ISTARGET";
+// [Doruk-Aksoy] UZDoom's item and weapon flags, and the stock items its own definitions give them (UZDoom's zscript/actors).
+const ITEM_FLAGS = ["NOTELEPORTFREEZE", "NOSCREENBLINK", "ISARMOR", "ISHEALTH", "ISKEYITEM"], WEAPON_FLAGS = ["NODEATHDESELECT", "NODEATHINPUT"];
+const STOCK_ITEM_FLAGS = [["Stimpack", "ISHEALTH"], ["Soulsphere", "ISHEALTH"], ["Berserk", "ISHEALTH"], ["Megasphere", "ISHEALTH"], ["Megasphere", "ISARMOR"],
+  ["GreenArmor", "ISARMOR"], ["ArmorBonus", "ISARMOR"], ["BlueCard", "ISKEYITEM"], ["PowerSpeed", "NOTELEPORTFREEZE"]];
 // [Doruk-Aksoy] A shootable thing a BFG ray can find, a 10-damage spray of 40 rays reaching 100 (its flags left off when null, as old builds take no more), and a jump when one was hurt.
 const bfgTarget = (name, extra = []) => actorDef(name, [...TARGET_PROPS, ...extra]);
 const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 15, 90, 100, 32, 10${flags === null ? "" : `, ${flags}`})`;
@@ -433,6 +437,18 @@ export const CHECKS = [
     states: ['TNT1 A 0 A_StartSound("misc/i_pkup", CHAN_BODY, CHANF_LOOP)', "TNT1 A 0 A_SoundVolume(CHAN_BODY, 0.5)", "TNT1 A 0 A_StopSounds(2, 1)",
       'TNT1 A 0 A_StartSoundIfNotSame("misc/i_pkup", "misc/i_pkup", CHAN_WEAPON)', "TNT1 A 0 A_StopAllSounds", 'TNT1 A 0 A_SetBlend("Red", 0, 1, "Red", 0.5)',
       'TNT1 A 0 A_SetMugshotState("Grin")', "TNT1 A 0 A_WeaponOffset(3, 2, WOF_ADD)", "Goto Passed"] },
+  // [Doruk-Aksoy] Each stock item spawned as the tracer, read and removed again; a clip has none of them.
+  { id: "stockitemflags", what: "UZDoom's item flags on the stock items: health, armor, keys, and powerups that never freeze a teleport",
+    states: [...STOCK_ITEM_FLAGS.flatMap(([cls, flag], i) => [spawn(cls, 64, 0, 0, asTracer), `TNT1 A 0 A_CheckFlag("${flag}", "Stock${i}", AAPTR_TRACER)`, "Goto Failed",
+      `Stock${i}:`, "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)"]),
+    spawn("Clip", 64, 0, 0, asTracer), 'TNT1 A 0 A_CheckFlag("ISHEALTH", "Failed", AAPTR_TRACER)', "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)", "Goto Passed"] },
+  { id: "itemweaponflags", what: "INVENTORY.NOTELEPORTFREEZE, NOSCREENBLINK, ISARMOR, ISHEALTH and ISKEYITEM, WEAPON.NODEATHDESELECT and NODEATHINPUT, and MASTERNOSEE read as set",
+    props: ["+MASTERNOSEE"], defs: actorDef("ZxFlagItem : Inventory", ITEM_FLAGS.map((f) => `+INVENTORY.${f}`))
+      + actorDef("ZxFlagGun : Weapon", WEAPON_FLAGS.map((f) => `+WEAPON.${f}`), ["PISG A -1", "Stop", "Ready:", "PISG A 1 A_WeaponReady", "Loop", "Select:",
+        "PISG A 1 A_Raise", "Loop", "Deselect:", "PISG A 1 A_Lower", "Loop", "Fire:", "PISG A 1", "Goto Ready"]),
+    states: [...[["ZxFlagItem", ITEM_FLAGS], ["ZxFlagGun", WEAPON_FLAGS]].flatMap(([cls, flags]) => [spawn(cls, 64, 0, 0, asTracer),
+      ...flags.flatMap((f) => [`TNT1 A 0 A_CheckFlag("${f}", "Has${f}", AAPTR_TRACER)`, "Goto Failed", `Has${f}:`]), "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)"]),
+    'TNT1 A 0 A_CheckFlag("MASTERNOSEE", "Passed")'] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

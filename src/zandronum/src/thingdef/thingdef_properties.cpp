@@ -2712,6 +2712,13 @@ DEFINE_CLASS_PROPERTY_PREFIX(player, jumpz, F, PlayerPawn)
 	defaults->JumpZ = z;
 }
 
+// [Doruk-Aksoy] uzdoom@b6d0d5008e: the tics a teleport freezes the player for, 0 for none.
+DEFINE_CLASS_PROPERTY_PREFIX(player, teleportfreezetime, I, PlayerPawn)
+{
+	PROP_INT_PARM(time, 0);
+	defaults->TeleportFreezeTime = time;
+}
+
 //==========================================================================
 //
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: Player.MvType selects the
@@ -3412,6 +3419,14 @@ DEFINE_CLASS_PROPERTY(unmorphflash, S, PowerMorph)
 {
 	PROP_STRING_PARM(str, 0);
 	defaults->UnMorphFlash = FName(str);
+}
+
+// [Doruk-Aksoy] UZDoom's PowerSpeed.NoTrail, the NOTRAIL flag as a property: any value but 0 leaves no trail.
+DEFINE_CLASS_PROPERTY(notrail, I, PowerSpeed)
+{
+	PROP_INT_PARM(notrail, 0);
+	if (notrail != 0) defaults->SpeedFlags |= PSF_NOTRAIL;
+	else defaults->SpeedFlags &= ~PSF_NOTRAIL;
 }
 
 //==========================================================================

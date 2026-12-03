@@ -110,6 +110,7 @@
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
+#include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputeDmflagsRemovesItem
 
 #define MISSING_TEXTURE_WARN_LIMIT		20
 
@@ -3597,21 +3598,13 @@ void P_RemoveThings( void )
 		// [RH] Other things that shouldn't be spawned depending on dmflags
 		if ( deathmatch || teamgame || alwaysapplydmflags )
 		{
-			if ( dmflags & DF_NO_HEALTH )
+			// [Doruk-Aksoy] uzdoom@12915b5f6e: health and armor go by the item's ISHEALTH and ISARMOR flags.
+			const DWORD itemFlags = pActor->IsKindOf( RUNTIME_CLASS( AInventory )) ? static_cast<AInventory *>( pActor )->ItemFlags : 0;
+			if ( zx::decorateuzdoom::ComputeDmflagsRemovesItem( ( dmflags & DF_NO_HEALTH ) != 0, ( dmflags & DF_NO_ARMOR ) != 0,
+				( itemFlags & IF_ISHEALTH ) != 0, ( itemFlags & IF_ISARMOR ) != 0 ))
 			{
-				if (( pActor->GetClass( )->IsDescendantOf( RUNTIME_CLASS( AHealth ))) ||
-					( pActor->GetClass( )->IsDescendantOf( RUNTIME_CLASS( AMaxHealth ))))
-				{
-					P_RemoveThingLocal( pActor );
-					continue;
-				}
-				if (( pActor->GetClass( )->TypeName == NAME_Berserk ) ||
-					( pActor->GetClass( )->TypeName == NAME_Soulsphere ) ||
-					( pActor->GetClass( )->TypeName == NAME_Megasphere ))
-				{
-					P_RemoveThingLocal( pActor );
-					continue;
-				}
+				P_RemoveThingLocal( pActor );
+				continue;
 			}
 /*
 			if ( dmflags & DF_NO_ITEMS )
@@ -3623,19 +3616,6 @@ void P_RemoveThings( void )
 				}
 			}
 */
-			if ( dmflags & DF_NO_ARMOR )
-			{
-				if ( pActor->GetClass( )->IsDescendantOf( RUNTIME_CLASS( AArmor )))
-				{
-					P_RemoveThingLocal( pActor );
-					continue;
-				}
-				if ( pActor->GetClass( )->TypeName == NAME_Megasphere )
-				{
-					P_RemoveThingLocal( pActor );
-					continue;
-				}
-			}
 
 			if ( dmflags2 & DF2_NO_RUNES )
 			{

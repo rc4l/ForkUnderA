@@ -304,6 +304,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF8, DONTFOLLOWPLAYERS, AActor, flags8),
 	DEFINE_FLAG(MF8, SEEFRIENDLYMONSTERS, AActor, flags8),
 	DEFINE_FLAG(MF8, ONLYSLAMSOLID, AActor, flags8),
+	DEFINE_FLAG(MF8, MASTERNOSEE, AActor, flags8),	// [Doruk-Aksoy] uzdoom@bb42e541e9
 	// [Doruk-Aksoy] features/thru-bits: a hitscan puff's own THRU flags, and the ThruBits groups.
 	DEFINE_FLAG(MF7, ALLOWTHRUFLAGS, AActor, flags7),
 	DEFINE_FLAG(MF8, ALLOWTHRUBITS, AActor, flags8),
@@ -459,6 +460,11 @@ static FFlagDef InventoryFlagDefs[] =
 	DEFINE_FLAG(IF, ALWAYSRESPAWN, AInventory, ItemFlags),
 	DEFINE_FLAG(IF, TRANSFER, AInventory, ItemFlags),	// [rc4l] uzdoom@de4097cc7
 	DEFINE_FLAG(IF, UNCLEARABLE, AInventory, ItemFlags),	// [Doruk-Aksoy] UZDoom's, for ClearInventory.
+	DEFINE_FLAG(IF, NOTELEPORTFREEZE, AInventory, ItemFlags),	// [Doruk-Aksoy] UZDoom's item flags
+	DEFINE_FLAG(IF, NOSCREENBLINK, AInventory, ItemFlags),
+	DEFINE_FLAG(IF, ISARMOR, AInventory, ItemFlags),
+	DEFINE_FLAG(IF, ISHEALTH, AInventory, ItemFlags),
+	DEFINE_FLAG(IF, ISKEYITEM, AInventory, ItemFlags),
 	// [BB] New ST flags.
 	DEFINE_FLAG(IF, FORCERESPAWNINSURVIVAL, AInventory, ItemFlags),
 
@@ -485,6 +491,8 @@ static FFlagDef WeaponFlagDefs[] =
 	DEFINE_FLAG(WIF, CHEATNOTWEAPON, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, NO_AUTO_SWITCH, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, NOAUTOSWITCHTO, AWeapon, WeaponFlags),	// [Doruk-Aksoy] uzdoom@1a0398ae5
+	DEFINE_FLAG(WIF, NODEATHDESELECT, AWeapon, WeaponFlags),	// [Doruk-Aksoy] UZDoom's weapon flags
+	DEFINE_FLAG(WIF, NODEATHINPUT, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, AMMO_CHECKBOTH, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, NOAUTOAIM, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, ALLOW_WITH_RESPAWN_INVUL, AWeapon, WeaponFlags), // [BB] Marks weapons that can be used while respawn invulnerability is active.

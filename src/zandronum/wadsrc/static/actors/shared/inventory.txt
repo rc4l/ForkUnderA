@@ -127,6 +127,7 @@ Actor BackpackItem : Inventory native
 
 ACTOR Armor : Inventory native
 {
+	+INVENTORY.ISARMOR	// [Doruk-Aksoy] UZDoom's: removed by DF_NO_ARMOR
 	Inventory.PickupSound "misc/armor_pkup"
 }
 
@@ -164,6 +165,7 @@ ACTOR CustomInventory : Inventory native {}
 
 Actor Health : Inventory native
 {
+	+INVENTORY.ISHEALTH	// [Doruk-Aksoy] UZDoom's: removed by DF_NO_HEALTH
 	Inventory.Amount 1
 	Inventory.MaxAmount 0
 	Inventory.PickupSound "misc/health_pkup"
@@ -171,12 +173,14 @@ Actor Health : Inventory native
 
 Actor HealthPickup : Inventory native
 {
+	+INVENTORY.ISHEALTH
 	Inventory.DefMaxAmount
 	+INVENTORY.INVBAR
 }
 
 Actor Key : Inventory native
 {
+	+INVENTORY.ISKEYITEM
 	+DONTGIB		// Don't disappear due to a crusher
 	+INVENTORY.INTERHUBSTRIP
 	Inventory.PickupSound "misc/k_pkup"
@@ -264,12 +268,14 @@ ACTOR PowerFlight : Powerup native
 
 ACTOR PowerWeaponLevel2 : Powerup native
 {
+	+INVENTORY.NOTELEPORTFREEZE	// [Doruk-Aksoy] UZDoom's: no freeze on a teleport while it runs
 	Powerup.Duration -40
 	Inventory.Icon "SPINBK0"
 }
 
 ACTOR PowerSpeed : Powerup native
 {
+	+INVENTORY.NOTELEPORTFREEZE
 	Powerup.Duration -45
 	Speed 1.5
 	Inventory.Icon "SPBOOT0"
@@ -392,6 +398,7 @@ ACTOR MapRevealer : Inventory native {}
 
 ACTOR PuzzleItem : Inventory native
 {
+	+INVENTORY.ISKEYITEM
 	+NOGRAVITY
 	+INVENTORY.INVBAR
 	Inventory.DefMaxAmount

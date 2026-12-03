@@ -55,7 +55,10 @@ const usable = (name, action) => `actor ${name} : CustomInventory
 
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
 export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun",
-  "ZxOffsetGun", "ZxFadeIn", "ZxGrinner"];
+  "ZxOffsetGun", "ZxFadeIn", "ZxGrinner", "ZxTeleA", "ZxCalmGiver", "ZxTeleB", "ZxBlinkGiver", "ZxGlowGiver", "ZxDeadGun", "ZxDeadUser", "ZxNumbGun", "ZxNumbUser",
+  "ZxTeleC"];
+// [Doruk-Aksoy] The TeleportDest each teleport step's item sends the player to, away from the bag, its posts and the other starts.
+const TELE_TID = 77;
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
 
 export const DECORATE = `actor ZxPunchBag ${BAG_NUM}
@@ -164,6 +167,7 @@ actor ZxPigGun : Weapon
 actor ZxPigPlayer : DoomPlayer
 {
 \tPlayer.MorphWeapon "ZxPigGun"
+\tPlayer.TeleportFreezeTime 7
 }
 ${usable("ZxMorphMe", 'A_Morph("ZxPigPlayer")')}
 ${weapon("ZxRailGun", "PISG", ["Weapon.SelectionOrder 2500", "Weapon.AmmoUse 0"],
@@ -213,6 +217,56 @@ ${weapon("ZxOffsetGun", "PISG", ["Weapon.SelectionOrder 2700", "Weapon.AmmoUse 0
   ["PISG A 0 A_WeaponOffset(12, 40)", "PISG A 0 A_WeaponOffset(3, 2, WOF_ADD)"], { readyFlags: "WRF_NOBOB" })}
 ${usable("ZxFadeIn", 'A_SetBlend("Red", 0, 70, "Red", 0.5)')}
 ${usable("ZxGrinner", 'A_SetMugshotState("Grin")')}
+// [Doruk-Aksoy] Each teleports the player and keeps its freeze as an amount one over the tics, since a give of 0 gives 1.
+${["A", "B", "C"].map((k) => `actor ZxFreeze${k} : Inventory
+{
+\tInventory.MaxAmount 100
+}
+actor ZxTele${k} : CustomInventory
+{
+\t+INVENTORY.INVBAR
+\tStates
+\t{
+\tUse:
+\t\tTNT1 A 0 Teleport(${TELE_TID})
+\t\tTNT1 A 0 A_GiveInventory("ZxFreeze${k}", reactiontime + 1)
+\t\tStop
+\t}
+}
+`).join("")}
+// [Doruk-Aksoy] A protection powerup that, given through its giver, keeps the player from freezing on a teleport.
+actor ZxCalmGiver : PowerupGiver
+{
+\t+INVENTORY.AUTOACTIVATE
+\t+INVENTORY.NOTELEPORTFREEZE
+\tPowerup.Type "PowerProtection"
+\tPowerup.Duration 105
+}
+// [Doruk-Aksoy] Two short green glows, already inside the blink's last 128 tics, the second never blinking and outlasting its samples.
+actor ZxBlinkPower : PowerProtection
+{
+\tPowerup.Duration 60
+\tPowerup.Color "00 ff 00", 0.25
+}
+actor ZxGlowPower : PowerProtection
+{
+\t+INVENTORY.NOSCREENBLINK
+\tPowerup.Duration 120
+\tPowerup.Color "00 ff 00", 0.25
+}
+${["Blink", "Glow"].map((k) => `actor Zx${k}Giver : PowerupGiver
+{
+\t+INVENTORY.AUTOACTIVATE
+\tPowerup.Type "Zx${k}Power"
+}
+`).join("")}
+${["ZxDeadUp", "ZxDeadUser", "ZxNumbUp", "ZxNumbUser"].map((n) => `actor ${n} : Inventory\n{\n\tInventory.MaxAmount 10\n}\n`).join("")}
+// [Doruk-Aksoy] Weapons left up when their holder dies, each marking while dead and on User1, the second taking no input once dead.
+${[["ZxDeadGun", "ZxDeadUp", "ZxDeadUser", ["+WEAPON.NODEATHDESELECT"]], ["ZxNumbGun", "ZxNumbUp", "ZxNumbUser", ["+WEAPON.NODEATHDESELECT", "+WEAPON.NODEATHINPUT"]]]
+  .map(([gun, up, user, flags], i) => weapon(gun, "PISG", [`Weapon.SelectionOrder ${2800 + i}`, "Weapon.AmmoUse 0", ...flags], ["PISG A 10"],
+    ['PISG A 0 A_JumpIfHealthLower(1, "DeadUp")'], { readyFlags: "WRF_ALLOWUSER1",
+      more: { DeadUp: [`PISG A 0 A_GiveInventory("${up}")`, "PISG A 1 A_WeaponReady(WRF_ALLOWUSER1)"],
+        User1: [`PISG A 0 ACS_Execute(${giveScript(user)}, 0)`, "PISG A 10"] } })).join("")}
 `;
 
 export function buildMap() {
@@ -224,6 +278,7 @@ export function buildMap() {
   [240, 304].forEach((y) => m.thing({ x: 256, y, angle: 270, type: POST_NUM }));
   // [Doruk-Aksoy] Starts of their own for the observer and others, so no joiner telefrags the player who punches.
   [2, 3, 4].forEach((type, i) => m.thing({ x: 64 + 64 * i, y: 448, angle: 270, type }));
+  m.thing({ x: 448, y: 256, angle: 180, type: 14, id: TELE_TID });
   return m;
 }
 
@@ -261,9 +316,29 @@ export const STEPS = [
   { id: "blendclears", what: "A_SetBlend's fade ends clear, whatever alpha it reached", play: ["wait 60"], cam: (v) => v.blendA === 0, shows: (v) => `blend alpha ${v.blendA}` },
   { id: "mugshot", what: "A_SetMugshotState sets the mugshot of the player viewing from the actor", play: giveAndUse("ZxGrinner"),
     cam: (v) => v.mugshot === "Grin", shows: (v) => `mugshot "${v.mugshot}"` },
+  { id: "telefreeze", what: "a teleport freezes the player for PlayerPawn's Player.TeleportFreezeTime of 18 tics", play: giveAndUse("ZxTeleA"),
+    mark: "ZxFreezeA", ok: (n) => n === 19 },
+  { id: "telenofreeze", what: "a powerup given with INVENTORY.NOTELEPORTFREEZE keeps a teleport from freezing the player",
+    play: [`puke ${giveScript("ZxCalmGiver")}`, "wait 10", ...giveAndUse("ZxTeleB")], mark: "ZxFreezeB", ok: (n) => n === 1 },
+  { id: "powerblinks", what: "a running-out powerup's blend blinks", play: [`puke ${giveScript("ZxBlinkGiver")}`, "wait 5"], samples: 24,
+    cam: (vs) => vs.some((v) => v.invBlendA === 0) && vs.some((v) => v.invBlendA > 0), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
+  { id: "noscreenblink", what: "INVENTORY.NOSCREENBLINK keeps a running-out powerup's blend steady", play: ["wait 60", `puke ${giveScript("ZxGlowGiver")}`, "wait 5"],
+    samples: 24, cam: (vs) => vs.every((v) => v.invBlendA > 0), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
+  // [Doruk-Aksoy] A raised weapon loops through DeadUp each tic its holder lies dead, so its mark fills to its MaxAmount of 10.
+  { id: "deathready", what: "WEAPON.NODEATHDESELECT keeps a dead holder's weapon up and ready",
+    play: [`puke ${giveScript("ZxDeadGun")}`, "wait 10", "use ZxDeadGun", "wait 60", "kill", "wait 30"], mark: "ZxDeadUp", ok: (n) => n === 10 },
+  { id: "deathinput", what: "a dead holder's weapon without WEAPON.NODEATHINPUT still takes its User1 button", play: ["+user1;wait 3;-user1", "wait 20"],
+    mark: "ZxDeadUser", ok: (n) => n === 1 },
+  // [Doruk-Aksoy] A netgame refuses a second suicide within ten seconds of the first (sv_limitcommands, unsettable in a release build), so this kill waits it out.
+  { id: "numbready", what: "a second weapon with both flags stays up through its holder's death",
+    play: ["resurrect", "wait 20", `puke ${giveScript("ZxNumbGun")}`, "wait 10", "use ZxNumbGun", "wait 300", "kill", "wait 30"], mark: "ZxNumbUp", ok: (n) => n === 10 },
+  { id: "numbinput", what: "WEAPON.NODEATHINPUT leaves the dead holder's User1 button unread", play: ["+user1;wait 3;-user1", "wait 20"],
+    mark: "ZxNumbUser", ok: (n) => n === 0 },
   // [Doruk-Aksoy] Last, since the morphed player holds only its morph weapon.
-  { id: "morphplayer", what: "A_Morph turns the player into a player class, whose morph weapon it then holds", play: [...giveAndUse("ZxMorphMe"), "wait 20"],
+  { id: "morphplayer", what: "A_Morph turns the player into a player class, whose morph weapon it then holds", play: ["resurrect", "wait 20", ...giveAndUse("ZxMorphMe"), "wait 20"],
     mark: "ZxPigGun", ok: (n) => n === 1 },
+  { id: "morphfreeze", what: "a teleport freezes the morphed player for its class's Player.TeleportFreezeTime of 7", play: giveAndUse("ZxTeleC"),
+    mark: "ZxFreezeC", ok: (n) => n === 8 },
 ];
 
 // [Doruk-Aksoy] What is wrong with a step's listing, naming the count read, or null.
@@ -299,10 +374,21 @@ async function playSteps(c) {
       if (wait) await cap.waitTics(c, Number(wait[1]));
       else await cap.exec(c, cmd);
     }
-    const fault = step.cam ? camFault(step, await c.rpc("player.camera", {})) : stepFault(step, await cap.exec(c, "printinv", { quietMs: 400 }));
+    const fault = step.cam ? camFault(step, await readViews(c, step.samples)) : stepFault(step, await cap.exec(c, "printinv", { quietMs: 400 }));
     if (fault) faults.push(fault);
   }
   return faults;
+}
+
+// [Doruk-Aksoy] The view once, or a tic apart `samples` times for a step judged over time.
+async function readViews(c, samples) {
+  if (!samples) return c.rpc("player.camera", {});
+  const views = [];
+  for (let i = 0; i < samples; i++) {
+    views.push(await c.rpc("player.camera", {}));
+    await cap.waitTics(c, 1);
+  }
+  return views;
 }
 
 // [Doruk-Aksoy] An observer views from no one's eyes, so the mugshot a player's item set is not its own, as UZDoom's multiplayer check has it.

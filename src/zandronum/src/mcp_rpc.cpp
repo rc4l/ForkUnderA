@@ -1289,11 +1289,15 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		const pspdef_t *weapon = players[consoleplayer].psprites.Find( ps_weapon );
 		FString mugshot = zx::decorateuzdoom::LastLocalMugShotState();
 		mugshot.ReplaceChars( '"', '\'' );
+		// [Doruk-Aksoy] The strongest blend the player's inventory gives the view this tic, which a running-out powerup blinks.
+		int invBlend = 0;
+		for ( AInventory *item = mo->Inventory; item != NULL; item = item->Inventory )
+			invBlend = MAX( invBlend, (int)item->GetBlend( ).a );
 		FString out;
 		out.Format( "{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"yaw\":%.4f,\"pitch\":%.4f,"
 					"\"viewz\":%.3f,\"floorz\":%.3f,\"ceilingz\":%.3f,\"sector\":%d,"
 					"\"fov\":%.3f,\"desiredFov\":%.3f,\"map\":\"%s\","
-					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\"}",
+					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\",\"invBlendA\":%d}",
 					FIXED2FLOAT( mo->x ), FIXED2FLOAT( mo->y ), FIXED2FLOAT( mo->z ),
 					yaw, pitch,
 					FIXED2FLOAT( viewz ), FIXED2FLOAT( mo->floorz ), FIXED2FLOAT( mo->ceilingz ),
@@ -1302,7 +1306,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					players[consoleplayer].FOV, players[consoleplayer].DesiredFOV,
 					level.MapName.GetChars(),
 					weapon != NULL ? FIXED2FLOAT( weapon->sx ) : 0.0, weapon != NULL ? FIXED2FLOAT( weapon->sy ) : 0.0,
-					players[consoleplayer].BlendA, mugshot.GetChars() );
+					players[consoleplayer].BlendA, mugshot.GetChars(), invBlend );
 		SendOk( id, out.GetChars() );
 	}
 	else if ( cmd == "player.setpos" )

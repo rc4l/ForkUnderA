@@ -591,6 +591,9 @@ void AInventory::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
 	arc << Owner << Amount << MaxAmount << RespawnTics << ItemFlags << Icon << PickupSound << SpawnPointClass;
+	// [Doruk-Aksoy] An item saved before UZDoom's item flags takes its class's, such as PowerSpeed's NOTELEPORTFREEZE.
+	if (arc.IsLoading() && SaveVersion < 4564)
+		ItemFlags |= static_cast<const AInventory *>(GetDefault())->ItemFlags & (IF_NOTELEPORTFREEZE | IF_NOSCREENBLINK | IF_ISARMOR | IF_ISHEALTH | IF_ISKEYITEM);
 }
 
 //===========================================================================

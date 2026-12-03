@@ -41,7 +41,14 @@ const scriptType = (s) => s.type ?? ((s.open ?? true) ? SCRIPT.OPEN : SCRIPT.CLO
 // [rc4l] Several scripts in one lump, each { code, open, number } as acs0 takes them, their code laid end to end and sharing the strings; `args` is how many arguments a script takes into its first variables, as an EVENT script's three.
 // [Doruk-Aksoy] A script may also give its `type` and `flags`; with any flags, or `enhanced` as a library is compiled, the lump is ACSE, since ACS0 has nowhere to keep them.
 // [rc4l] A script given a `name` in place of a number is named, which also makes the lump ACSE, its name in SNAM.
-export function acsScripts(scripts, strings = [], { enhanced = false } = {}) {
+// [Doruk-Aksoy] A script's `code` may be a function of the word it starts at, so its jumps land in its own code wherever it lies.
+export function acsScripts(given, strings = [], { enhanced = false } = {}) {
+  let start = 0;
+  const scripts = given.map((s) => {
+    const code = typeof s.code === "function" ? s.code(start) : s.code;
+    start += code.length;
+    return { ...s, code };
+  });
   if (enhanced || scripts.some((s) => s.flags || s.name)) return acseScripts(scripts, strings);
   const code = scripts.flatMap((s) => s.code);
   const strBytes = strings.map((s) => Buffer.from(`${s}\0`, "latin1"));
@@ -213,13 +220,14 @@ export class AcsScript {
 }
 
 // [rc4l] A puke judged by the cvar named strings[0]: 1 for running, then 2^(k+1) for each check k, [what, kind, arg, want], whose read[kind](arg) words leave a value other than want, all read delayTics after it starts.
-export function checksScript(checks, read, { delayTics = 0 } = {}) {
+// [Doruk-Aksoy] `at` is the word the script starts at in its lump; acsScripts gives it to a `code: (at) => checksScript(..., { at })`.
+export function checksScript(checks, read, { delayTics = 0, at = 0 } = {}) {
   const s = new AcsScript().emit(...addToCVar(0, 1));
   if (delayTics) s.emit(PCD.DELAYDIRECT, delayTics);
   checks.forEach(([, kind, arg, want], k) => {
     s.emit(...read[kind](arg), PCD.PUSHNUMBER, want, PCD.EQ).jump(PCD.IFGOTO, `ok${k}`).emit(...addToCVar(0, 2 ** (k + 1))).label(`ok${k}`);
   });
-  return s.emit(PCD.TERMINATE).words();
+  return s.emit(PCD.TERMINATE).words(at);
 }
 
 // [rc4l] The names of the checks a checksScript cvar's value says failed.

@@ -16,6 +16,7 @@
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] SetDrawnShaders
 #include "features/models/models.h"   // [rc4l] gl_IsHUDModelFor; [Doruk-Aksoy] SpriteModelReach
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] an actor's reach at its scale
+#include "features/sprites/computation/spriteframe_compute.h"   // [Doruk-Aksoy] ComputeViewHider
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [rc4l] kTorchPower, kLightAmpPower
 #include "features/gamecopy/computation/recordlinks_compute.h"
 #include "features/gamecopy/computation/actorchains_compute.h"   // [Doruk-Aksoy] sector links from the walk of the actor list
@@ -1045,6 +1046,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 #include "features/gamecopy/fields.h"
 #undef ZX_ACTOR_FIELD
 	out.who = &live;
+	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;
 	out.type = live.GetClass();
