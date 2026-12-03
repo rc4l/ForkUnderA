@@ -18,12 +18,7 @@ int fua_SetShaderUniform1i(str shader, str uniform, int x [, bool activatorOnly]
 > Post-process shaders draw on the Vulkan and WebGPU renderers only. On GL Legacy the calls still
 > work and are still sent, but nothing is drawn.
 
-They are not in stock `acc`. Include [`fua.acs`](fua.acs) after `zcommon.acs`:
-
-```c
-#include "zcommon.acs"
-#include "fua.acs"
-```
+zt-bcc's `zcommon.bcs` declares them: `#import "zcommon.bcs"` is all a library needs.
 
 ## Usage
 
