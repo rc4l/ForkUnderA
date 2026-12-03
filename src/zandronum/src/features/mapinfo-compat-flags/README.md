@@ -25,7 +25,7 @@ not a cop-out).
 | compat_avoidhazards | d15f450fe | **GATED** — turns on MBF's hazard avoidance in `P_SmartMove` (features/mbf21) |
 | compat_stayonlift | 196a4c0b3 | **GATED** — turns on MBF's stay-on-lift in `P_SmartMove` (features/mbf21) |
 | compat_voodoozombies | 1589afb46 | no-op (voodoo-zombie behaviour absent) |
-| compat_vileghosts | c83344f5c | no-op (archvile ghost behaviour absent) |
+| compat_vileghosts | c83344f5c | **GATED** — UZDoom's name for `COMPATF_CORPSEGIBS` (the same bit, 1 << 25, in `i_compatflags`), so it does what `compat_corpsegibs` does |
 
 ### compat_scriptwait (cbd447962) — flagged divergence
 

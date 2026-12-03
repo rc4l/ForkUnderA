@@ -135,6 +135,7 @@ static FCompatOption Options[] =
 	{ "mushroom",				COMPATF_MUSHROOM, SLOT_COMPAT },
 	{ "mbfmonstermove",			COMPATF_MBFMONSTERMOVE, SLOT_COMPAT },
 	{ "corpsegibs",				COMPATF_CORPSEGIBS, SLOT_COMPAT },
+	{ "vileghosts",				COMPATF_CORPSEGIBS, SLOT_COMPAT },	// [rc4l] uzdoom@c83344f5c: UZDoom's name for the same bit
 	{ "noblockfriends",			COMPATF_NOBLOCKFRIENDS, SLOT_COMPAT },
 	{ "spritesort",				COMPATF_SPRITESORT, SLOT_COMPAT },
 	{ "hitscan",				COMPATF_HITSCAN, SLOT_COMPAT },

@@ -70,6 +70,7 @@
 #include <stdlib.h>
 #include "features/json/computation/json_compute.h"
 #include "features/telemetry/telemetry.h"
+#include "g_shared/sbar.h"	// [rc4l] ST_FormatMapName
 
 // From mcp_bridge.cpp -- send one framed NDJSON line to every connected client (thread-safe).
 void MCP_Bridge_SendJson( const char *json );
@@ -435,6 +436,13 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"inlevel\":" + B( InLevel() );
 		// [rc4l] Which map, so a map change is seen arriving where it was sent.
 		body += ",\"map\":\"" + zx::json::ComputeJsonEscape( level.MapName.GetChars() ) + "\"";
+		// [rc4l] The level's effective compat flags (the cvars with MAPINFO, COMPLVL and the per-map table applied), for compat parity tests.
+		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
+		// [rc4l] The level's name and the title the automap draws, for MAPINFO and UMAPINFO parity tests.
+		FString title;
+		ST_FormatMapName( title );
+		body += ",\"levelname\":\"" + zx::json::ComputeJsonEscape( level.LevelName.GetChars() ) + "\"";
+		body += ",\"maptitle\":\"" + zx::json::ComputeJsonEscape( title.GetChars() ) + "\"";
 		body += ",\"paused\":" + I( paused ) + "}";
 		SendOk( id, body );
 	}
