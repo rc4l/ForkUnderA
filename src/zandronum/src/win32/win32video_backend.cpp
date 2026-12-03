@@ -1,13 +1,5 @@
-#include "gl/system/gl_system.h"
+#include "win32video_backend.h"
 
-#define DWORD WINDOWS_DWORD	
-#include <GL/wglew.h>
-#undef DWORD
-
-
-#include "win32iface.h"
-#include "win32gliface.h"
-//#include "gl/gl_intern.h"
 #include "templates.h"
 #include "version.h"
 #include "c_console.h"
@@ -19,53 +11,27 @@
 #include "v_text.h"
 #include "m_argv.h"
 #include "doomerrors.h"
-//#include "gl_defs.h"
 
-#include "gl/renderer/gl_renderer.h"
-#include "gl/system/gl_framebuffer.h"
 #include "features/materials/material.h"   // [rc4l] FMaterial::FlushAll
-#include "gl/shaders/gl_shader.h"
-#include "gl/utility/gl_templates.h"
 // [rc4l] borderless-video: single pure source of truth for what `fullscreen` means. See
 // features/borderless-video/computation/displaymode_compute.h. Backends ask it; never branch
 // on the raw CVAR. Easy to replace when upstream's video backend is cherry-picked wholesale.
 #include "features/borderless-video/computation/displaymode_compute.h"
-#include "features/hwrender/backendonly.h"   // [rc4l] -vulkan
-#include "features/sidebyside/sidebyside.h"   // [rc4l] GL's frame buffer, its 2D recorded for the backend too
+#include "features/hwrender/backendonly.h"   // [rc4l] CreateBackendFrameBuffer
 
-void gl_CalculateCPUSpeed();
 extern int NewWidth, NewHeight, NewBits, DisplayBits;
-
-// these get used before GLEW is initialized so we have to use separate pointers with different names
-PFNWGLCHOOSEPIXELFORMATARBPROC myWglChoosePixelFormatARB; // = (PFNWGLCHOOSEPIXELFORMATARBPROC)wglGetProcAddress("wglChoosePixelFormatARB");
-PFNWGLCREATECONTEXTATTRIBSARBPROC myWglCreateContextAttribsARB;
-PFNWGLSWAPINTERVALEXTPROC vsyncfunc;
-
-
-CUSTOM_CVAR(Int, gl_vid_multisample, 0, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL )
-{
-	Printf("This won't take effect until " GAMENAME " is restarted.\n");
-}
-
-CVAR(Bool, gl_debug, false, 0)
-
-// [BB]
-CVAR(Bool, gl_quadbufferedstereo, false, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 
 EXTERN_CVAR(Bool, fua_render_in_background)
 EXTERN_CVAR(Int, vid_refreshrate)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-Win32GLVideo::Win32GLVideo(int parm, bool gl) : m_hDC(NULL), m_gl(gl), m_Modes(NULL), m_IsFullscreen(false), m_hRC(NULL)
+Win32BackendVideo::Win32BackendVideo() : m_Modes(NULL), m_IsFullscreen(false)
 {
-	#ifdef _WIN32
-		 if (CPU.bRDTSC) gl_CalculateCPUSpeed();
-	#endif
 	I_SetWndProc();
 	m_DisplayWidth = vid_defwidth;
 	m_DisplayHeight = vid_defheight;
@@ -74,17 +40,15 @@ Win32GLVideo::Win32GLVideo(int parm, bool gl) : m_hDC(NULL), m_gl(gl), m_Modes(N
 
 	GetDisplayDeviceName();
 	MakeModesList();
-	if (m_gl) SetPixelFormat();
-
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-Win32GLVideo::~Win32GLVideo()
+Win32BackendVideo::~Win32BackendVideo()
 {
 	FreeModes();
 	FMaterial::FlushAll();
@@ -92,17 +56,17 @@ Win32GLVideo::~Win32GLVideo()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::SetWindowedScale(float scale)
+void Win32BackendVideo::SetWindowedScale(float scale)
 {
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -137,11 +101,11 @@ static BOOL CALLBACK GetDisplayDeviceNameMonitorEnumProc(HMONITOR hMonitor, HDC,
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::GetDisplayDeviceName()
+void Win32BackendVideo::GetDisplayDeviceName()
 {
 	// If anything goes wrong, anything at all, everything uses the primary
     // monitor.
@@ -175,11 +139,11 @@ void Win32GLVideo::GetDisplayDeviceName()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::MakeModesList()
+void Win32BackendVideo::MakeModesList()
 {
 	ModeInfo *pMode, *nextmode;
 	DEVMODE dm;
@@ -213,26 +177,26 @@ void Win32GLVideo::MakeModesList()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::StartModeIterator(int bits, bool fs)
+void Win32BackendVideo::StartModeIterator(int bits, bool fs)
 {
 	m_IteratorMode = m_Modes;
 	// I think it's better to ignore the game-side settings of bit depth.
-	// The GL renderer will always default to 32 bits because 16 bit modes cannot have a stencil buffer.
-	m_IteratorBits = 32;	
+	// The renderer always draws at 32 bits.
+	m_IteratorBits = 32;
 	m_IteratorFS = fs;
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLVideo::NextMode(int *width, int *height, bool *letterbox)
+bool Win32BackendVideo::NextMode(int *width, int *height, bool *letterbox)
 {
 	if (m_IteratorMode)
 	{
@@ -256,11 +220,11 @@ bool Win32GLVideo::NextMode(int *width, int *height, bool *letterbox)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::AddMode(int x, int y, int bits, int baseHeight, int refreshHz)
+void Win32BackendVideo::AddMode(int x, int y, int bits, int baseHeight, int refreshHz)
 {
 	ModeInfo **probep = &m_Modes;
 	ModeInfo *probe = m_Modes;
@@ -291,11 +255,11 @@ void Win32GLVideo::AddMode(int x, int y, int bits, int baseHeight, int refreshHz
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::FreeModes()
+void Win32BackendVideo::FreeModes()
 {
 	ModeInfo *mode = m_Modes;
 
@@ -311,11 +275,11 @@ void Win32GLVideo::FreeModes()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLVideo::GoFullscreen(bool yes)
+bool Win32BackendVideo::GoFullscreen(bool yes)
 {
 	m_IsFullscreen = yes;
 
@@ -323,7 +287,7 @@ bool Win32GLVideo::GoFullscreen(bool yes)
 
 	if (yes)
 	{
-		// If in windowed mode, any height is good. 
+		// If in windowed mode, any height is good.
 		for (ModeInfo *mode = m_Modes; mode != NULL; mode = mode->next)
 		{
 			if (mode->width == m_DisplayWidth && mode->height == m_DisplayHeight)
@@ -345,13 +309,13 @@ bool Win32GLVideo::GoFullscreen(bool yes)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-DFrameBuffer *Win32GLVideo::CreateFrameBuffer(int width, int height, bool fs, DFrameBuffer *old)
+DFrameBuffer *Win32BackendVideo::CreateFrameBuffer(int width, int height, bool fs, DFrameBuffer *old)
 {
-	Win32GLFrameBuffer *fb;
+	Win32BackendFrameBuffer *fb;
 
 	m_DisplayWidth = width;
 	m_DisplayHeight = height;
@@ -375,7 +339,7 @@ DFrameBuffer *Win32GLVideo::CreateFrameBuffer(int width, int height, bool fs, DF
 
 	if (old != NULL)
 	{ // Reuse the old framebuffer if its attributes are the same
-		fb = static_cast<Win32GLFrameBuffer *> (old);
+		fb = static_cast<Win32BackendFrameBuffer *> (old);
 		if (fb->m_Width == m_DisplayWidth &&
 			fb->m_Height == m_DisplayHeight &&
 			fb->m_Bits == m_DisplayBits &&
@@ -387,35 +351,32 @@ DFrameBuffer *Win32GLVideo::CreateFrameBuffer(int width, int height, bool fs, DF
 		//old->GetFlash(flashColor, flashAmount);
 		delete old;
 	}
-	// [rc4l] A launch without GL gets the backend's frame buffer on the same window and modes.
-	if (!m_gl) return zx::hwrender::CreateBackendFrameBuffer(m_hMonitor, m_DisplayWidth, m_DisplayHeight, m_DisplayBits, m_DisplayHz, fs);
-	fb = static_cast<Win32GLFrameBuffer *>(zx::sidebyside::CreateGLFrameBuffer(m_hMonitor, m_DisplayWidth, m_DisplayHeight, m_DisplayBits, m_DisplayHz, fs));
-	return fb;
+	return zx::hwrender::CreateBackendFrameBuffer(m_hMonitor, m_DisplayWidth, m_DisplayHeight, m_DisplayBits, m_DisplayHz, fs);
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLVideo::SetResolution (int width, int height, int bits)
+bool Win32BackendVideo::SetResolution (int width, int height, int bits)
 {
 	FMaterial::FlushAll();
 	I_ShutdownGraphics();
-	
-	Video = new Win32GLVideo(0, m_gl);
+
+	Video = new Win32BackendVideo();
 	if (Video == NULL) I_FatalError ("Failed to initialize display");
-	
+
 	bits=32;
-	
+
 	V_DoModeSetup(width, height, bits);
 	return true;	// We must return true because the old video context no longer exists.
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
@@ -464,11 +425,11 @@ static BOOL CALLBACK DumpAdaptersMonitorEnumProc(HMONITOR hMonitor, HDC, LPRECT,
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLVideo::DumpAdapters()
+void Win32BackendVideo::DumpAdapters()
 {
 	DumpAdaptersState das;
 
@@ -480,374 +441,11 @@ void Win32GLVideo::DumpAdapters()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-HWND Win32GLVideo::InitDummy()
-{
-	HMODULE g_hInst = GetModuleHandle(NULL);
-	HWND dummy;
-	//Create a rect structure for the size/position of the window
-	RECT windowRect;
-	windowRect.left = 0;
-	windowRect.right = 64;
-	windowRect.top = 0;
-	windowRect.bottom = 64;
-
-	//Window class structure
-	WNDCLASS wc;
-
-	//Fill in window class struct
-	wc.style = CS_HREDRAW | CS_VREDRAW | CS_OWNDC;
-	wc.lpfnWndProc = (WNDPROC) DefWindowProc;
-	wc.cbClsExtra = 0;
-	wc.cbWndExtra = 0;
-	wc.hInstance = g_hInst;
-	wc.hIcon = LoadIcon(NULL, IDI_WINLOGO);
-	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wc.hbrBackground = NULL;
-	wc.lpszMenuName = NULL;
-	wc.lpszClassName = "GZDoomOpenGLDummyWindow";
-
-	//Register window class
-	if(!RegisterClass(&wc))
-	{
-		return 0;
-	}
-
-	//Set window style & extended style
-	DWORD style, exStyle;
-	exStyle = WS_EX_CLIENTEDGE;
-	style = WS_SYSMENU | WS_BORDER | WS_CAPTION;// | WS_VISIBLE;
-
-	//Adjust the window size so that client area is the size requested
-	AdjustWindowRectEx(&windowRect, style, false, exStyle);
-
-	//Create Window
-	if(!(dummy = CreateWindowEx(exStyle,
-		"GZDoomOpenGLDummyWindow",
-		"GZDOOM",
-		WS_CLIPSIBLINGS | WS_CLIPCHILDREN | style,
-		0, 0,
-		windowRect.right-windowRect.left,
-		windowRect.bottom-windowRect.top,
-		NULL, NULL,
-		g_hInst,
-		NULL)))
-	{
-		UnregisterClass("GZDoomOpenGLDummyWindow", g_hInst);
-		return 0;
-	}
-	ShowWindow(dummy, SW_HIDE);
-
-	return dummy;
-}
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-void Win32GLVideo::ShutdownDummy(HWND dummy)
-{
-	DestroyWindow(dummy);
-	UnregisterClass("GZDoomOpenGLDummyWindow", GetModuleHandle(NULL));
-}
-
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-bool Win32GLVideo::SetPixelFormat()
-{
-	HDC hDC;
-	HGLRC hRC;
-	HWND dummy;
-
-	PIXELFORMATDESCRIPTOR pfd = {
-		sizeof(PIXELFORMATDESCRIPTOR),
-			1,
-			PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
-			PFD_TYPE_RGBA,
-			32, // color depth
-			0, 0, 0, 0, 0, 0,
-			0,
-			0,
-			0,
-			0, 0, 0, 0,
-			16, // z depth
-			0, // stencil buffer
-			0,
-			PFD_MAIN_PLANE,
-			0,
-			0, 0, 0
-	};
-
-	int pixelFormat;
-
-	// we have to create a dummy window to init stuff from or the full init stuff fails
-	dummy = InitDummy();
-
-	hDC = GetDC(dummy);
-	pixelFormat = ChoosePixelFormat(hDC, &pfd);
-	DescribePixelFormat(hDC, pixelFormat, sizeof(pfd), &pfd);
-
-	::SetPixelFormat(hDC, pixelFormat, &pfd);
-
-	hRC = wglCreateContext(hDC);
-	wglMakeCurrent(hDC, hRC);
-
-	myWglChoosePixelFormatARB = (PFNWGLCHOOSEPIXELFORMATARBPROC)wglGetProcAddress("wglChoosePixelFormatARB");
-	myWglCreateContextAttribsARB = (PFNWGLCREATECONTEXTATTRIBSARBPROC)wglGetProcAddress("wglCreateContextAttribsARB");
-	// any extra stuff here?
-
-	wglMakeCurrent(NULL, NULL);
-	wglDeleteContext(hRC);
-	ReleaseDC(dummy, hDC);
-	ShutdownDummy(dummy);
-
-	return true;
-}
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-bool Win32GLVideo::SetupPixelFormat(int multisample)
-{
-	int colorDepth;
-	HDC deskDC;
-	int attributes[28]; // [BB] Added two attributes.
-	int pixelFormat;
-	unsigned int numFormats;
-	float attribsFloat[] = {0.0f, 0.0f};
-	
-	deskDC = GetDC(GetDesktopWindow());
-	colorDepth = GetDeviceCaps(deskDC, BITSPIXEL);
-	ReleaseDC(GetDesktopWindow(), deskDC);
-
-	if (myWglChoosePixelFormatARB)
-	{
-		attributes[0]	=	WGL_RED_BITS_ARB; //bits
-		attributes[1]	=	8;
-		attributes[2]	=	WGL_GREEN_BITS_ARB; //bits
-		attributes[3]	=	8;
-		attributes[4]	=	WGL_BLUE_BITS_ARB; //bits
-		attributes[5]	=	8;
-		attributes[6]	=	WGL_ALPHA_BITS_ARB;
-		attributes[7]	=	8;
-		attributes[8]	=	WGL_DEPTH_BITS_ARB;
-		attributes[9]	=	24;
-		attributes[10]	=	WGL_STENCIL_BITS_ARB;
-		attributes[11]	=	8;
-	
-		attributes[12]	=	WGL_DRAW_TO_WINDOW_ARB;	//required to be true
-		attributes[13]	=	true;
-		attributes[14]	=	WGL_SUPPORT_OPENGL_ARB;
-		attributes[15]	=	true;
-		attributes[16]	=	WGL_DOUBLE_BUFFER_ARB;
-		attributes[17]	=	true;
-	
-		attributes[18]	=	WGL_ACCELERATION_ARB;	//required to be FULL_ACCELERATION_ARB
-		attributes[19]	=	WGL_FULL_ACCELERATION_ARB;
-	
-		if (multisample > 0)
-		{
-			attributes[20]	=	WGL_SAMPLE_BUFFERS_ARB;
-			attributes[21]	=	true;
-			attributes[22]	=	WGL_SAMPLES_ARB;
-			attributes[23]	=	multisample;
-		}
-		else
-		{
-			attributes[20]	=	0;
-			attributes[21]	=	0;
-			attributes[22]	=	0;
-			attributes[23]	=	0;
-		}
-	
-		// [BB] Starting with driver version 314.07, NVIDIA GeForce cards support OpenGL quad buffered
-		// stereo rendering with 3D Vision hardware. Select the corresponding attribute here.
-		const int offset = ( multisample > 0 ) ? 24 : 20;
-		attributes[offset]	=	gl_quadbufferedstereo ? WGL_STEREO_ARB : 0;
-		attributes[offset+1]	=	true;
-		attributes[offset+2]	=	0;
-		attributes[offset+3]	=	0;
-	
-		if (!myWglChoosePixelFormatARB(m_hDC, attributes, attribsFloat, 1, &pixelFormat, &numFormats))
-		{
-			Printf("R_OPENGL: Couldn't choose pixel format. Retrying in compatibility mode\n");
-			goto oldmethod;
-		}
-	
-		if (numFormats == 0)
-		{
-			Printf("R_OPENGL: No valid pixel formats found. Retrying in compatibility mode\n");
-			goto oldmethod;
-		}
-	}
-	else
-	{
-	oldmethod:
-		// If wglChoosePixelFormatARB is not found we have to do it the old fashioned way.
-		static PIXELFORMATDESCRIPTOR pfd = {
-			sizeof(PIXELFORMATDESCRIPTOR),
-				1,
-				PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
-				PFD_TYPE_RGBA,
-				32, // color depth
-				0, 0, 0, 0, 0, 0,
-				0,
-				0,
-				0,
-				0, 0, 0, 0,
-				32, // z depth
-				8, // stencil buffer
-				0,
-				PFD_MAIN_PLANE,
-				0,
-				0, 0, 0
-		};
-
-		pixelFormat = ChoosePixelFormat(m_hDC, &pfd);
-		DescribePixelFormat(m_hDC, pixelFormat, sizeof(pfd), &pfd);
-
-		if (pfd.dwFlags & PFD_GENERIC_FORMAT)
-		{
-			I_Error("R_OPENGL: OpenGL driver not accelerated!");
-			return false;
-		}
-	}
-
-	if (!::SetPixelFormat(m_hDC, pixelFormat, NULL))
-	{
-		I_Error("R_OPENGL: Couldn't set pixel format.\n");
-		return false;
-	}
-	return true;
-}
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-bool Win32GLVideo::checkCoreUsability()
-{
-	// if we explicitly want to disable 4.x features this must fail.
-	if (Args->CheckParm("-gl3")) return false;
-
-	// GL 4.4 implies GL_ARB_buffer_storage
-	if (strcmp((char*)glGetString(GL_VERSION), "4.4") >= 0) return true;
-
-	// at this point GLEW has not been initialized so we have to retrieve glGetStringi ourselves.
-	PFNGLGETSTRINGIPROC myglGetStringi = (PFNGLGETSTRINGIPROC)wglGetProcAddress("glGetStringi");
-	if (!myglGetStringi) return false;	// this should not happen.
-
-	const char *extension;
-
-	int max = 0;
-	glGetIntegerv(GL_NUM_EXTENSIONS, &max);
-
-	// step through all reported extensions and see if we got what we need...
-	for (int i = 0; i < max; i++)
-	{
-		extension = (const char*)myglGetStringi(GL_EXTENSIONS, i);
-		if (!strcmp(extension, "GL_ARB_buffer_storage")) return true;
-	}
-	return false;
-}
-
-bool Win32GLVideo::InitHardware (HWND Window, int multisample)
-{
-	m_Window=Window;
-	m_hDC = GetDC(Window);
-
-	if (!SetupPixelFormat(multisample))
-	{
-		I_Error ("R_OPENGL: Unabl...\n");
-		return false;
-	}
-
-	for (int prof = WGL_CONTEXT_CORE_PROFILE_BIT_ARB; prof <= WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB; prof++)
-	{
-		m_hRC = NULL;
-		if (myWglCreateContextAttribsARB != NULL)
-		{
-			// let's try to get the best version possible. Some drivers only give us the version we request
-			// which breaks all version checks for feature support. The highest used features we use are from version 4.4, and 3.0 is a requirement.
-			static int versions[] = { 45, 44, 43, 42, 41, 40, 33, 32, 31, 30, -1 };
-
-			for (int i = 0; versions[i] > 0; i++)
-			{
-				int ctxAttribs[] = {
-					WGL_CONTEXT_MAJOR_VERSION_ARB, versions[i] / 10,
-					WGL_CONTEXT_MINOR_VERSION_ARB, versions[i] % 10,
-					WGL_CONTEXT_FLAGS_ARB, gl_debug ? WGL_CONTEXT_DEBUG_BIT_ARB : 0,
-					WGL_CONTEXT_PROFILE_MASK_ARB, prof,
-					0
-				};
-
-				m_hRC = myWglCreateContextAttribsARB(m_hDC, 0, ctxAttribs);
-				if (m_hRC != NULL) break;
-			}
-		}
-
-		if (m_hRC == NULL && prof == WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB)
-		{
-			I_Error ("R_OPENGL: Unable to create an OpenGL 3.x render context.\n");
-			return false;
-		}
-
-		wglMakeCurrent(m_hDC, m_hRC);
-
-		// we can only use core profile contexts if GL_ARB_buffer_storage is supported or GL version is >= 4.4
-		if (prof == WGL_CONTEXT_CORE_PROFILE_BIT_ARB && !checkCoreUsability())
-		{
-			wglMakeCurrent(0, 0);
-			wglDeleteContext(m_hRC);
-		}
-		else
-		{
-			return true;
-		}
-	}
-	// We get here if the driver doesn't support the modern context creation API which always means an old driver.
-	I_Error ("R_OPENGL: Unable to create an OpenGL 3.x render context.\n");
-	return false;
-}
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-void Win32GLVideo::Shutdown()
-{
-	if (m_hRC)
-	{
-		wglMakeCurrent(0, 0);
-		wglDeleteContext(m_hRC);
-	}
-	if (m_hDC) ReleaseDC(m_Window, m_hDC);
-}
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-bool Win32GLVideo::SetFullscreen(const char *devicename, int w, int h, int bits, int hz)
+bool Win32BackendVideo::SetFullscreen(const char *devicename, int w, int h, int bits, int hz)
 {
 	DEVMODE dm;
 
@@ -876,24 +474,20 @@ bool Win32GLVideo::SetFullscreen(const char *devicename, int w, int h, int bits,
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-IMPLEMENT_ABSTRACT_CLASS(Win32GLFrameBuffer)
+IMPLEMENT_ABSTRACT_CLASS(Win32BackendFrameBuffer)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-Win32GLFrameBuffer::Win32GLFrameBuffer(void *hMonitor, int width, int height, int bits, int refreshHz, bool fullscreen, bool initGL) : BaseWinFB(width, height) 
+Win32BackendFrameBuffer::Win32BackendFrameBuffer(void *hMonitor, int width, int height, int bits, int refreshHz, bool fullscreen, bool) : BaseWinFB(width, height)
 {
-	static int localmultisample=-1;
-	
-	if (localmultisample<0) localmultisample=gl_vid_multisample;
-
 	m_Width = width;
 	m_Height = height;
 	m_Bits = bits;
@@ -904,7 +498,7 @@ Win32GLFrameBuffer::Win32GLFrameBuffer(void *hMonitor, int width, int height, in
 	RECT r;
 	LONG style, exStyle;
 
-	static_cast<Win32GLVideo *>(Video)->GoFullscreen(fullscreen);
+	static_cast<Win32BackendVideo *>(Video)->GoFullscreen(fullscreen);
 
 	// [rc4l] Deliberately NOT calling I_SaveWindowedPos() here.
 	//
@@ -1000,17 +594,6 @@ Win32GLFrameBuffer::Win32GLFrameBuffer(void *hMonitor, int width, int height, in
 		I_RestoreWindowedPos();
 	}
 
-	vsyncfunc = NULL;
-	if (initGL)
-	{
-		if (!static_cast<Win32GLVideo *>(Video)->InitHardware(Window, localmultisample))
-		{
-			vid_renderer = 0;
-			return;
-		}
-		vsyncfunc = (PFNWGLSWAPINTERVALEXTPROC)wglGetProcAddress("wglSwapIntervalEXT");
-	}
-
 	HDC hDC = GetDC(Window);
 	m_supportsGamma = !!GetDeviceGammaRamp(hDC, (void *)m_origGamma);
 	ReleaseDC(Window, hDC);
@@ -1018,11 +601,11 @@ Win32GLFrameBuffer::Win32GLFrameBuffer(void *hMonitor, int width, int height, in
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLFrameBuffer::ClientSize(int &w, int &h) const
+bool Win32BackendFrameBuffer::ClientSize(int &w, int &h) const
 {
 	RECT r;
 	if (Window == NULL || !GetClientRect(Window, &r)) return false;
@@ -1031,9 +614,9 @@ bool Win32GLFrameBuffer::ClientSize(int &w, int &h) const
 	return true;
 }
 
-Win32GLFrameBuffer::~Win32GLFrameBuffer()
+Win32BackendFrameBuffer::~Win32BackendFrameBuffer()
 {
-	if (m_supportsGamma) 
+	if (m_supportsGamma)
 	{
 		HDC hDC = GetDC(Window);
 		SetDeviceGammaRamp(hDC, (void *)m_origGamma);
@@ -1041,26 +624,13 @@ Win32GLFrameBuffer::~Win32GLFrameBuffer()
 	}
 	I_SaveWindowedPos();
 
-	static_cast<Win32GLVideo *>(Video)->SetFullscreen(m_displayDeviceName, 0,0,0,0);
+	static_cast<Win32BackendVideo *>(Video)->SetFullscreen(m_displayDeviceName, 0,0,0,0);
 
 	ShowWindow (Window, I_WindowShowCommand());
 	SetWindowLong(Window, GWL_STYLE, WS_VISIBLE | WS_CLIPSIBLINGS | WS_OVERLAPPEDWINDOW);
 	SetWindowLong(Window, GWL_EXSTYLE, I_WindowExStyle(WS_EX_WINDOWEDGE));
 	SetWindowPos(Window, 0, 0, 0, 0, 0, I_WindowPosFlags(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED));
 	I_GetEvent();
-
-	static_cast<Win32GLVideo *>(Video)->Shutdown();
-}
-
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-void Win32GLFrameBuffer::InitializeState()
-{
 }
 
 // [rc4l] windowed-video: resize the OS window's client area to w x h (windowed only). WM_SIZE then
@@ -1074,7 +644,7 @@ void Win32GLFrameBuffer::InitializeState()
 // 10 and 11, so the client area came out smaller than asked for, WM_SIZE persisted that smaller
 // size, and the next press shrank it again from there. Pressing the menu's "Apply windowed size"
 // repeatedly walked the window down to the 320x200 clamp.
-void Win32GLFrameBuffer::SetWindowSize (int w, int h)
+void Win32BackendFrameBuffer::SetWindowSize (int w, int h)
 {
 	if (Window == NULL || IsFullscreen())
 		return;
@@ -1092,13 +662,13 @@ void Win32GLFrameBuffer::SetWindowSize (int w, int h)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLFrameBuffer::CanUpdate()
+bool Win32BackendFrameBuffer::CanUpdate()
 {
-	// [rc4l] Refusing here skips the 2D pass AND the buffer swap, so an inactive window keeps
+	// [rc4l] Refusing here skips the 2D pass AND the present, so an inactive window keeps
 	// whatever image it had. That is the right default -- nobody is looking -- and exactly wrong for
 	// the cases fua_render_in_background exists for: a second monitor, a capture card, a recording,
 	// a benchmark. See the cvar's note in s_sound.cpp.
@@ -1108,11 +678,11 @@ bool Win32GLFrameBuffer::CanUpdate()
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLFrameBuffer::SetGammaTable(WORD *tbl)
+void Win32BackendFrameBuffer::SetGammaTable(WORD *tbl)
 {
 	HDC hDC = GetDC(Window);
 	SetDeviceGammaRamp(hDC, (void *)tbl);
@@ -1121,98 +691,82 @@ void Win32GLFrameBuffer::SetGammaTable(WORD *tbl)
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLFrameBuffer::Lock(bool buffered)
+bool Win32BackendFrameBuffer::Lock(bool buffered)
 {
 	m_Lock++;
 	Buffer = MemBuffer;
 	return true;
 }
 
-bool Win32GLFrameBuffer::Lock () 
-{ 	
-	return Lock(false); 
+bool Win32BackendFrameBuffer::Lock ()
+{
+	return Lock(false);
 }
 
-void Win32GLFrameBuffer::Unlock () 	
-{ 
+void Win32BackendFrameBuffer::Unlock ()
+{
 	m_Lock--;
 }
 
-bool Win32GLFrameBuffer::IsLocked () 
-{ 
+bool Win32BackendFrameBuffer::IsLocked ()
+{
 	return m_Lock>0;// true;
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-bool Win32GLFrameBuffer::IsFullscreen()
+bool Win32BackendFrameBuffer::IsFullscreen()
 {
 	return m_Fullscreen;
 }
 
-void Win32GLFrameBuffer::PaletteChanged()
+void Win32BackendFrameBuffer::PaletteChanged()
 {
 }
 
-int Win32GLFrameBuffer::QueryNewPalette()
+int Win32BackendFrameBuffer::QueryNewPalette()
 {
 	return 0;
 }
 
-HRESULT Win32GLFrameBuffer::GetHR() 
-{ 
-	return 0; 
+HRESULT Win32BackendFrameBuffer::GetHR()
+{
+	return 0;
 }
 
-void Win32GLFrameBuffer::Blank () 
+void Win32BackendFrameBuffer::Blank ()
 {
 }
 
-bool Win32GLFrameBuffer::PaintToWindow () 
-{ 
-	return false; 
+bool Win32BackendFrameBuffer::PaintToWindow ()
+{
+	return false;
 }
 
-bool Win32GLFrameBuffer::CreateResources () 
-{ 
-	return false; 
+bool Win32BackendFrameBuffer::CreateResources ()
+{
+	return false;
 }
 
-void Win32GLFrameBuffer::ReleaseResources () 
+void Win32BackendFrameBuffer::ReleaseResources ()
 {
 }
 
 //==========================================================================
 //
-// 
+//
 //
 //==========================================================================
 
-void Win32GLFrameBuffer::SetVSync (bool vsync)
-{
-	if (vsyncfunc != NULL) vsyncfunc(vsync);
-}
-
-void Win32GLFrameBuffer::SwapBuffers()
-{
-	::SwapBuffers(static_cast<Win32GLVideo *>(Video)->m_hDC);
-}
-
-//==========================================================================
-//
-// 
-//
-//==========================================================================
-
-void Win32GLFrameBuffer::NewRefreshRate ()
+void Win32BackendFrameBuffer::NewRefreshRate ()
 {
 	if (m_Fullscreen)
 	{
@@ -1221,10 +775,4 @@ void Win32GLFrameBuffer::NewRefreshRate ()
 		NewHeight = screen->GetHeight();
 		NewBits = DisplayBits;
 	}
-}
-
-
-IVideo *gl_CreateVideo()
-{
-	return new Win32GLVideo(0, !zx::hwrender::BackendOnly());
 }

@@ -81,10 +81,7 @@ protected:
 	bool m_supportsGamma;
 };
 
-// [rc4l] GL's frame buffer at that size, or NULL in a build without GL (sdlglvideo.cpp, glstubs.cpp).
-DFrameBuffer *I_CreateGLFrameBuffer (int width, int height, bool fullscreen);
-
-// [rc4l] The window the frame buffer drew into, which the backend takes over in a launch without GL.
+// [rc4l] The window the frame buffer drew into, which the backend takes over.
 SDL_Window *I_EngineWindow ();
 
 #endif

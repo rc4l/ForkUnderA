@@ -30,8 +30,8 @@ bool GLDrawsFrame();
 // [rc4l] The renderer the backend draws the world with, in a launch without GL or beside it (backendrenderer.cpp).
 FRenderer *CreateBackendRenderer();
 
-// [rc4l] The renderer a launch draws with, which every platform's I_CreateRenderer asks for: GL's (from createGL, NULL in a build without GL) and the backend's under the frame driver, or the backend's alone in a launch without GL.
-FRenderer *CreateLaunchRenderer(FRenderer *(*createGL)());
+// [rc4l] The renderer a launch draws with, which every platform's I_CreateRenderer asks for: the backend's under the frame driver.
+FRenderer *CreateLaunchRenderer();
 
 }} // namespace zx::frame
 

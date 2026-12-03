@@ -1,7 +1,24 @@
-#ifndef __WIN32GLIFACE_H__
-#define __WIN32GLIFACE_H__
+#ifndef __WIN32VIDEO_BACKEND_H__
+#define __WIN32VIDEO_BACKEND_H__
 
-#include "gl/system/gl_system.h"
+// [Doruk-Aksoy] The engine's window on Windows: modes, borderless fullscreen, window size and gamma ramp, with no GL context of its own.
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef DIRECTDRAW_VERSION
+#define DIRECTDRAW_VERSION 0x0300
+#endif
+#ifndef DIRECT3D_VERSION
+#define DIRECT3D_VERSION 0x0900
+#endif
+// [Doruk-Aksoy] Windows' DWORD renamed while its headers are read, as doomtype.h has its own.
+#define DWORD WINDOWS_DWORD
+#include <windows.h>
+#include <ddraw.h>
+#include <d3d9.h>
+#undef DWORD
+
 #include "hardware.h"
 #include "win32iface.h"
 #include "v_video.h"
@@ -9,31 +26,20 @@
 
 extern IVideo *Video;
 
-
 extern BOOL AppActive;
-
-EXTERN_CVAR (Float, dimamount)
-EXTERN_CVAR (Color, dimcolor)
 
 EXTERN_CVAR(Int, vid_defwidth);
 EXTERN_CVAR(Int, vid_defheight);
-EXTERN_CVAR(Int, vid_renderer);
 EXTERN_CVAR(Int, vid_adapter);
 
 extern HINSTANCE g_hInst;
 extern HWND Window;
-extern IVideo *Video;
 
-struct FRenderer;
-FRenderer *gl_CreateInterface();
-
-
-class Win32GLVideo : public IVideo
+class Win32BackendVideo : public IVideo
 {
 public:
-	// [rc4l] `gl` false brings the video up without a GL context, for a renderer that is not GL.
-	Win32GLVideo(int parm, bool gl = true);
-	virtual ~Win32GLVideo();
+	Win32BackendVideo();
+	virtual ~Win32BackendVideo();
 
 	EDisplayType GetDisplayType () { return DISPLAY_Both; }
 	void SetWindowedScale (float scale);
@@ -43,13 +49,7 @@ public:
 	DFrameBuffer *CreateFrameBuffer (int width, int height, bool fs, DFrameBuffer *old);
 	virtual bool SetResolution (int width, int height, int bits);
 	void DumpAdapters();
-	bool InitHardware (HWND Window, int multisample);
-	void Shutdown();
 	bool SetFullscreen(const char *devicename, int w, int h, int bits, int hz);
-
-	HDC m_hDC;
-	// [rc4l] Whether this video makes GL contexts at all.
-	bool m_gl;
 
 protected:
 	struct ModeInfo
@@ -72,25 +72,15 @@ protected:
 	bool m_IsFullscreen;
 	int m_trueHeight;
 	int m_DisplayWidth, m_DisplayHeight, m_DisplayBits, m_DisplayHz;
-	HMODULE hmRender;
 
 	char m_DisplayDeviceBuffer[CCHDEVICENAME];
 	char *m_DisplayDeviceName;
 	HMONITOR m_hMonitor;
 
-	HWND m_Window;
-	HGLRC m_hRC;
-
-	HWND InitDummy();
-	void ShutdownDummy(HWND dummy);
-	bool SetPixelFormat();
-	bool SetupPixelFormat(int multisample);
-
 	void GetDisplayDeviceName();
 	void MakeModesList();
 	void AddMode(int x, int y, int bits, int baseHeight, int refreshHz);
 	void FreeModes();
-	bool checkCoreUsability();
 public:
 	int GetTrueHeight() { return m_trueHeight; }
 
@@ -98,17 +88,17 @@ public:
 
 
 
-class Win32GLFrameBuffer : public BaseWinFB
+class Win32BackendFrameBuffer : public BaseWinFB
 {
-	DECLARE_CLASS(Win32GLFrameBuffer, BaseWinFB)
+	DECLARE_CLASS(Win32BackendFrameBuffer, BaseWinFB)
 
 public:
-	Win32GLFrameBuffer() {}
+	Win32BackendFrameBuffer() {}
 	// Actually, hMonitor is a HMONITOR, but it's passed as a void * as there
     // look to be some cross-platform bits in the way.
-	// [rc4l] `initGL` false sets the window up without a GL context, for a frame buffer that presents through another API.
-	Win32GLFrameBuffer(void *hMonitor, int width, int height, int bits, int refreshHz, bool fullscreen, bool initGL = true);
-	virtual ~Win32GLFrameBuffer();
+	// [Doruk-Aksoy] withGL is the platforms' shared signature; Diligent makes its own GL context on Windows, so the window needs nothing for it.
+	Win32BackendFrameBuffer(void *hMonitor, int width, int height, int bits, int refreshHz, bool fullscreen, bool withGL = false);
+	virtual ~Win32BackendFrameBuffer();
 
 	// [rc4l] The window's client area in pixels, false when it cannot be read.
 	bool ClientSize(int &w, int &h) const;
@@ -122,18 +112,10 @@ public:
 	virtual bool CreateResources ();
 	virtual void ReleaseResources ();
 
-	void SetVSync (bool vsync);
-	void SwapBuffers();
 	void NewRefreshRate ();
 
 
-	// [rc4l] video-scale: track the CURRENT render height, like the SDL backend
-	// (SDLGLFB::GetTrueHeight also returns GetHeight()). The legacy Win32GLVideo::m_trueHeight is
-	// only updated at a full mode-set (GoFullscreen), NOT by the in-place render-target resize the
-	// scale knob uses -- so returning it left GetTrueHeight() stale after a scale change, which fed
-	// a bogus (trueHeight-height)/2 letterbox offset and mis-fired ClearBorders, rendering the frame
-	// off the resized scale FBO (the "yellow cut-off screen" bug). The m_trueHeight realheight/
-	// stretched-mode feature is obsolete since borderless-video removed exclusive fullscreen modes.
+	// [rc4l] video-scale: the CURRENT render height, as SDL's frame buffer has it, since an in-place scale resize never updates the video's mode height.
 	int GetTrueHeight() { return GetHeight(); }
 
 	bool Lock(bool buffered);
@@ -148,14 +130,11 @@ public:
 	void PaletteChanged();
 	int QueryNewPalette();
 
-	void InitializeState();
-
 protected:
 
 	bool CanUpdate();
 	void SetGammaTable(WORD * tbl);
 
-	float m_Gamma, m_Brightness, m_Contrast;
 	WORD m_origGamma[768];
 	BOOL m_supportsGamma;
 	bool m_Fullscreen;
@@ -164,8 +143,8 @@ protected:
 	char m_displayDeviceNameBuffer[CCHDEVICENAME];
 	char *m_displayDeviceName;
 
-	friend class Win32GLVideo;
+	friend class Win32BackendVideo;
 
 };
 
-#endif //__WIN32GLIFACE_H__
+#endif //__WIN32VIDEO_BACKEND_H__

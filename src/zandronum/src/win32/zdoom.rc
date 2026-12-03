@@ -257,8 +257,6 @@ BEGIN
                     BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,12,178,100,10
 	CONTROL         "OpenGL",IDC_WELCOME_OPENGL,"Button",
                     BS_AUTORADIOBUTTON,12,188,100,10
-	CONTROL         "GL (Legacy)",IDC_WELCOME_GL,"Button",
-                    BS_AUTORADIOBUTTON,12,198,100,10
 	CONTROL         "Fullscreen",IDC_WELCOME_FULLSCREEN,"Button",
                     BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 124,178,48,10
 	CONTROL         "Don't ask me this again",IDC_DONTASKIWAD,"Button",

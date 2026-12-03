@@ -218,10 +218,8 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer (int width, int height, bool fullscree
 //		flashAmount = 0;
 	}
 
-	// [rc4l] A launch without GL draws the screen with the Vulkan backend's frame buffer (features/hwrender/backendvideo.cpp).
-	SDLFB *fb = static_cast<SDLFB *> (zx::hwrender::BackendOnly ()
-		? zx::hwrender::CreateBackendFrameBuffer (0, width, height, 32, 60, fullscreen)
-		: I_CreateGLFrameBuffer (width, height, fullscreen));
+	// [rc4l] The backend's frame buffer draws the screen (features/hwrender/backendvideo.cpp).
+	SDLFB *fb = static_cast<SDLFB *> (zx::hwrender::CreateBackendFrameBuffer (0, width, height, 32, 60, fullscreen));
 	retry = 0;
 
 	// If we could not create the framebuffer, try again with slightly

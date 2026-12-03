@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
-#include "gl/system/gl_system.h"
 #include "features/frame/levelrenderer.h"
 #include "features/hwrender/backendonly.h"
 #include "features/viewsetup/computation/viewsetup_compute.h"  // [rc4l] ComputeMaxViewPitch
@@ -17,7 +16,6 @@
 #include "farchive.h"
 #include "r_defs.h"
 
-#include "gl/gl_functions.h"               // [rc4l] gl_PreprocessLevel, gl_CleanLevelData: GL's own data for a level
 #include "features/levelprep/levelprep.h"
 #include "features/gldefs/gldefs.h"
 #include "features/stackportals/stackportals.h"   // [rc4l] gl_InitPortals
@@ -68,11 +66,10 @@ void FLevelRenderer::SetFogParams(int fogdensity, PalEntry outsidefogcolor, int 
 	gl_SetFogParams(fogdensity, outsidefogcolor, outsidefogdensity, skyfog);
 }
 
-// [rc4l] The level's shared data, then GL's, then the backend's mesh and per-seg bake state for it.
+// [rc4l] The level's shared data, then the backend's mesh and per-seg bake state for it.
 void FLevelRenderer::PreprocessLevel()
 {
 	zx::levelprep::PrepareLevel();
-	gl_PreprocessLevel();
 	zx::gamecopy::InitLevel();
 	zx::levelmesh::AllocForLevel(numsegs);
 	zx::levelmesh::MeshInitForLevel();
@@ -85,7 +82,6 @@ void FLevelRenderer::CleanLevelData()
 	zx::levelmesh::FreeLevel();
 	zx::visibility::ForgetWalk();
 	zx::levelmesh::MeshFreeLevel();
-	gl_CleanLevelData();
 	zx::levelprep::CleanLevel();
 }
 bool FLevelRenderer::RequireGLNodes() { return true; }

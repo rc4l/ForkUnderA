@@ -148,8 +148,8 @@ if( FUA_MCP_BRIDGE AND NOT FUA_DIAGNOSTICS )
 	set( FUA_DIAGNOSTICS ON CACHE BOOL "Build the telemetry, seams and dev-mode tools (TEST BUILDS ONLY -- never ship it ON)" FORCE )
 endif()
 
-# [rc4l] DiligentCore (Apache-2.0, deps/DiligentCore), the default Vulkan renderer on every client build with GL (Legacy) beside it, off for a server, which has no renderer.
-if( SERVERONLY OR NO_GL )
+# [rc4l] DiligentCore (Apache-2.0, deps/DiligentCore), the renderer of every client build, off for a server, which has no renderer.
+if( SERVERONLY )
 	set( FUA_DILIGENT_DEFAULT OFF )
 else()
 	set( FUA_DILIGENT_DEFAULT ON )
@@ -170,15 +170,18 @@ else()
 	set( FUA_OPENGL_DEFAULT OFF )
 endif()
 option( FUA_OPENGL "Build the Diligent backend's OpenGL device" ${FUA_OPENGL_DEFAULT} )
-# [rc4l] Off only for a server: a build without GL may still ask for the backend alone (the browser's, -DFUA_DILIGENT=ON).
+# [rc4l] Off only for a server; a client has no other renderer.
 if( FUA_DILIGENT AND SERVERONLY )
 	message( STATUS "FUA_DILIGENT: off for a build without a renderer" )
 	set( FUA_DILIGENT OFF CACHE BOOL "Build the Diligent (Vulkan) render backend" FORCE )
 endif()
+if( NOT FUA_DILIGENT AND NOT SERVERONLY )
+	message( FATAL_ERROR "A client build draws only with the Diligent backend: configure with -DFUA_DILIGENT=ON, or -DSERVERONLY=ON for a dedicated server." )
+endif()
 if( FUA_DILIGENT )
 	# [rc4l] DiligentCore is a submodule; a clone without its submodules gets told how to fetch them rather than a wall of missing-file errors.
 	if( NOT EXISTS "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/ThirdParty/glslang/CMakeLists.txt" )
-		message( FATAL_ERROR "deps/DiligentCore and its submodules are missing: run `git submodule update --init --recursive`, or configure with -DFUA_DILIGENT=OFF for GL alone." )
+		message( FATAL_ERROR "deps/DiligentCore and its submodules are missing: run `git submodule update --init --recursive`, which every client build needs." )
 	endif()
 	# [Doruk-Aksoy] Diligent's DXCompiler.cpp includes atlbase.h on MSVC, which only Visual Studio's optional ATL component installs, so a machine without it fails here instead of minutes into the build.
 	if( MSVC )
@@ -186,7 +189,7 @@ if( FUA_DILIGENT )
 		check_include_file_cxx( atlbase.h FUA_HAVE_ATLBASE_H )
 		if( NOT FUA_HAVE_ATLBASE_H )
 			unset( FUA_HAVE_ATLBASE_H CACHE )
-			message( FATAL_ERROR "atlbase.h not found: DiligentCore needs Visual Studio's ATL component. Add \"C++ ATL for latest v143 build tools (x86 & x64)\" (Microsoft.VisualStudio.Component.VC.ATL) in the Visual Studio Installer, or configure with -DFUA_DILIGENT=OFF for GL alone." )
+			message( FATAL_ERROR "atlbase.h not found: DiligentCore needs Visual Studio's ATL component. Add \"C++ ATL for latest v143 build tools (x86 & x64)\" (Microsoft.VisualStudio.Component.VC.ATL) in the Visual Studio Installer, which every client build needs." )
 		endif()
 	endif()
 	# [rc4l] The engine links the STATIC CRT (/MT, set in REL_C_FLAGS below); Diligent defaults to the

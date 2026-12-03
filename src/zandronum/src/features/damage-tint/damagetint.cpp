@@ -8,7 +8,6 @@
 // the floor TEXTURE, not the sector's light -- and mods that restyle a sprite (stencil/fuzz/...)
 // win automatically via the blend-op gate.
 
-#include "gl/system/gl_system.h"
 #include "features/gamecopy/players.h"   // [rc4l] the console player's body record
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
 #include "doomtype.h"
@@ -36,10 +35,6 @@ using zx::gamecopy::TintSubject;
 
 // [rc4l] Everywhere but the dedicated server, which draws nothing; a build without GL (a browser's, a Vulkan-only one) tints through the backend's records.
 #ifndef SERVER_ONLY
-
-#ifndef NO_GL
-#include "gl/renderer/gl_renderstate.h"
-#endif
 
 // Strength (color intensity) and coverage (how far up the sprite the gradient reaches, as a percent
 // of the body / weapon-quad height). Either at 0 disables that surface. Face is strength-only.
@@ -175,22 +170,6 @@ namespace
 		return true;
 	}
 
-	void SetGLTint( const TintGradient &g )
-	{
-#ifndef NO_GL
-		gl_RenderState.SetDamageTint( g.r, g.g, g.b, g.strength, g.top, g.bottom, g.glow );
-#else
-		(void)g;
-#endif
-	}
-
-	void ClearGLTint()
-	{
-#ifndef NO_GL
-		gl_RenderState.ClearDamageTint();
-#endif
-	}
-
 	// [rc4l] What DamageTint_Arm2D armed, held for a renderer that records the 2D draw rather than drawing it at once.
 	TintGradient g_armed2D;
 	bool g_armed2DOn = false;
@@ -206,28 +185,6 @@ bool DamageTint_WeaponGradient( const TintSubject &s, int blendOp, DWORD styleFl
 	return Gradient( s, blendOp, styleFlags, cl_damagetint_weapon, cl_damagetint_weapon_coverage, vt, vb, out );
 }
 
-bool DamageTint_BeginSpriteGlow( const TintSubject &s, int blendOp, DWORD styleFlags, float vt, float vb )
-{
-	// Per-pixel gradient across the sprite's vertical texture span: full tint at the feet (the
-	// larger V), fading to none at the coverage point. Same shader path as the weapon and
-	// mugshot, so it reads identically on any clothing color; protected players glow instead.
-	TintGradient g;
-	if ( !DamageTint_SpriteGradient( s, blendOp, styleFlags, vt, vb, g ))
-		return false;
-	SetGLTint( g );
-	return true;
-}
-
-void DamageTint_EndSpriteGlow()
-{
-	ClearGLTint();
-}
-
-PalEntry DamageTint_Blend( PalEntry avg, int pct )
-{
-	return PalEntry( 255, (BYTE)TintChannel( avg.r, pct ), (BYTE)TintChannel( avg.g, pct ), (BYTE)TintChannel( avg.b, pct ));
-}
-
 void DamageTint_Arm2D( PalEntry overlay, float coverageFrac, bool glow )
 {
 	if ( overlay.a == 0 || coverageFrac <= 0.0f )
@@ -236,13 +193,11 @@ void DamageTint_Arm2D( PalEntry overlay, float coverageFrac, bool glow )
 	g_armed2D = ComputeTintGradient( overlay.r / 255.0f, overlay.g / 255.0f, overlay.b / 255.0f, overlay.a / 255.0f,
 		0.0f, 1.0f, coverageFrac, glow );
 	g_armed2DOn = true;
-	SetGLTint( g_armed2D );
 }
 
 void DamageTint_Disarm2D()
 {
 	g_armed2DOn = false;
-	ClearGLTint();
 }
 
 bool DamageTint_Armed2D( TintGradient &out )
@@ -284,12 +239,9 @@ PalEntry DamageTint_FaceOverlay( float *coverageFracOut, bool *glowOut )
 #else // SERVER_ONLY -- the dedicated server: no renderer, no tint.
 
 #include "features/damage-tint/damagetint.h"
-bool DamageTint_BeginSpriteGlow( const zx::gamecopy::TintSubject &, int, DWORD, float, float ) { return false; }
-void DamageTint_EndSpriteGlow() {}
 bool DamageTint_SpriteGradient( const zx::gamecopy::TintSubject &, int, DWORD, float, float, zx::damagetint::TintGradient & ) { return false; }
 bool DamageTint_WeaponGradient( const zx::gamecopy::TintSubject &, int, DWORD, float, float, zx::damagetint::TintGradient & ) { return false; }
 bool DamageTint_Armed2D( zx::damagetint::TintGradient & ) { return false; }
-PalEntry DamageTint_Blend( PalEntry, int ) { return PalEntry( 255, 255, 255, 255 ); }
 PalEntry DamageTint_FaceOverlay( float *cov, bool *glow ) { if ( cov ) *cov = 0.0f; if ( glow ) *glow = false; return PalEntry( 0 ); }
 void DamageTint_Arm2D( PalEntry, float, bool ) {}
 void DamageTint_Disarm2D() {}

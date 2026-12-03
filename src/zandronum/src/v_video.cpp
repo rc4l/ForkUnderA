@@ -1364,9 +1364,9 @@ void DFrameBuffer::GetHitlist(BYTE *hitlist)
 					FTextureID pic = frame->Texture[k];
 					if (pic.isValid())
 					{
-						// [ForkUnderA] The GL precacher must build the expanded material sprites
+						// [ForkUnderA] The precacher must build the expanded material sprites
 						// actually render with. The stock value was HIT_Wall|HIT_Sky, so sprites
-						// never set HIT_Sprite and FMaterial::PrecacheGL's sprite branch never ran
+						// never set HIT_Sprite and the precache's sprite branch never ran
 						// -- sprites were precached as walls (uzdoom@74f4ae86d names these classes).
 						// Kept behind the caching mode, which retains the stock value for mode 0.
 						hitlist[pic.GetIndex()] = FUA_CachingMode() > 0

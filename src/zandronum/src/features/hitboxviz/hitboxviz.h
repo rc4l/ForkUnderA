@@ -1,6 +1,6 @@
 // [MGOOOOOO] Debug hitbox / explosion-region overlay. Draws each actor's collision box, its attack
 // box (HitRadius/HitHeight) when that differs, and the region an explosion actually damaged --
-// client-side, GL renderer only, and inert unless cheats are permitted.
+// client-side, drawn by the backend, and inert unless cheats are permitted.
 //
 // This header is the engine-facing surface; everything it needs is called from a handful of hooks
 // (see features/hitboxviz/README.md). The geometry and bookkeeping live in computation/ so they are
@@ -20,21 +20,6 @@ namespace zx { namespace hitboxviz {
 
 // --- renderer hooks --------------------------------------------------------
 
-// Resets the per-frame geometry and re-evaluates the cheat gate once for the whole frame.
-// Called from FGLRenderer::CreateScene.
-void BeginFrame();
-
-// Offers one actor to the overlay. Called from RenderThings during BSP traversal, which reaches
-// actors the sprite path culls (spriteless, +INVISIBLE, fully translucent) -- those still have
-// collision boxes worth seeing. Cheap no-op when the overlay is off.
-void CollectActor(AActor *thing);
-
-// Emits everything collected this frame. Called at the tail of FGLRenderer::RenderTranslucent,
-// where the 3D projection is still current and the depth buffer is writable again.
-void Draw();
-
-// [rc4l] What a renderer that collects its own frame (the Vulkan backend) reads.
-
 // [rc4l] One colour's edges as world-space line pairs, and the colour as 0xRRGGBB.
 struct LineBatch
 {
@@ -42,10 +27,10 @@ struct LineBatch
 	unsigned int count;
 	unsigned int rgb;
 };
-// [rc4l] The collision boxes, the attack boxes and the blasts, drawn in that order as GL draws them.
+// [rc4l] The collision boxes, the attack boxes and the blasts, drawn in that order.
 enum { kLineBatches = 3 };
 
-// [rc4l] The player's view's boxes, kept apart from GL's nested scenes: every thing in the given sectors (the walk's, as GL's RenderThings offers the things of each sector its walk reached) seen from viewActor, and the live blasts.
+// [rc4l] The player's view's boxes: every thing in the given sectors (the walk's) seen from viewActor, and the live blasts.
 void CollectBackendFrame(const void *viewActor, const int *sectorList, int count);
 
 // [rc4l] What CollectBackendFrame gathered, the non-empty batches of it into out (kLineBatches long), whether they ignore depth, and the line width in pixels; how many.

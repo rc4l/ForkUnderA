@@ -26,46 +26,28 @@ const BuiltApis kNone = Built(false, false, false);
 
 } // namespace
 
-// [rc4l] Vulkan is the default and the setting's choice; GL (Legacy) is the player's.
-TEST(BackendChoice, TheSettingChoosesVulkanByDefault)
+// [rc4l] An unknown value from a hand-edited config is Vulkan.
+TEST(BackendChoice, AnUnknownSettingIsVulkan)
 {
-	EXPECT_TRUE(ComputeWantsBackendOnly(kVidBackendVulkan, false, false, true));
-	EXPECT_TRUE(ComputeWantsBackendOnly(kVidBackendOpenGL, false, false, true));
-	EXPECT_FALSE(ComputeWantsBackendOnly(kVidBackendGL, false, false, true));
-	// [rc4l] An unknown value from a hand-edited config is not GL's 0, so it is Vulkan.
-	EXPECT_TRUE(ComputeWantsBackendOnly(7, false, false, true));
 	EXPECT_EQ(kBackendApiVulkan, ComputeApiForVidBackend(7));
-}
-
-// [Doruk-Aksoy] A -opengl launch on a too-old GL drew GL with the backend beside it, which tried a device again.
-TEST(BackendChoice, OnlyABackendThatWasAskedForAndFailedFallsBack)
-{
-	EXPECT_TRUE(ComputeFellBack(true, false));
-	EXPECT_FALSE(ComputeFellBack(true, true));
-	EXPECT_FALSE(ComputeFellBack(false, false));
-	EXPECT_FALSE(ComputeFellBack(false, true));
-}
-
-// [rc4l] The command line overrides the setting, -gl winning when both are given, as the harness's GL launches need.
-TEST(BackendChoice, TheCommandLineOverridesTheSetting)
-{
-	EXPECT_TRUE(ComputeWantsBackendOnly(kVidBackendGL, true, false, true));
-	EXPECT_FALSE(ComputeWantsBackendOnly(kVidBackendVulkan, false, true, true));
-	EXPECT_FALSE(ComputeWantsBackendOnly(kVidBackendVulkan, true, true, true));
-}
-
-TEST(BackendChoice, ABuildWithoutTheBackendIsAlwaysGL)
-{
-	EXPECT_FALSE(ComputeWantsBackendOnly(kVidBackendVulkan, true, false, false));
+	EXPECT_EQ(kBackendApiVulkan, ComputeApiForVidBackend(kVidBackendVulkan));
 }
 
 // [Doruk-Aksoy] -vulkan wins over -opengl, which wins over -webgpu, and no argument asks for none.
 TEST(BackendChoice, TheCommandLineNamesOneApi)
 {
-	EXPECT_EQ(kBackendApiVulkan, ComputeArgBackendApi(true, true, true));
-	EXPECT_EQ(kBackendApiOpenGL, ComputeArgBackendApi(false, true, true));
-	EXPECT_EQ(kBackendApiWebGPU, ComputeArgBackendApi(false, false, true));
-	EXPECT_EQ(-1, ComputeArgBackendApi(false, false, false));
+	EXPECT_EQ(kBackendApiVulkan, ComputeArgBackendApi(true, true, true, true));
+	EXPECT_EQ(kBackendApiOpenGL, ComputeArgBackendApi(false, true, true, false));
+	EXPECT_EQ(kBackendApiWebGPU, ComputeArgBackendApi(false, false, true, false));
+	EXPECT_EQ(-1, ComputeArgBackendApi(false, false, false, false));
+}
+
+// [Doruk-Aksoy] The retired -gl asks for the OpenGL renderer that replaced GL (Legacy), below -vulkan as -opengl is.
+TEST(BackendChoice, TheRetiredGLArgumentAsksForOpenGL)
+{
+	EXPECT_EQ(kBackendApiOpenGL, ComputeArgBackendApi(false, false, false, true));
+	EXPECT_EQ(kBackendApiOpenGL, ComputeArgBackendApi(false, false, true, true));
+	EXPECT_EQ(kBackendApiVulkan, ComputeArgBackendApi(true, false, false, true));
 }
 
 // [rc4l] A desktop build with all three draws on Vulkan unless the setting or an argument asks for another, and an argument wins over the setting.
@@ -101,7 +83,7 @@ TEST(BackendChoice, ABuildWithOneApiUsesIt)
 TEST(BackendChoice, ABuildWithOnlyWebGPUAlwaysReadsWebGPU)
 {
 	EXPECT_EQ(kVidBackendWebGPU, ComputeVidBackendFor(kVidBackendVulkan, kBrowser));
-	EXPECT_EQ(kVidBackendWebGPU, ComputeVidBackendFor(kVidBackendGL, kBrowser));
+	EXPECT_EQ(kVidBackendWebGPU, ComputeVidBackendFor(kVidBackendRetiredGL, kBrowser));
 	EXPECT_EQ(kVidBackendWebGPU, ComputeVidBackendFor(kVidBackendOpenGL, kBrowser));
 	EXPECT_FALSE(ComputeVidBackendChoosable(kBrowser));
 }
@@ -109,7 +91,6 @@ TEST(BackendChoice, ABuildWithOnlyWebGPUAlwaysReadsWebGPU)
 TEST(BackendChoice, ADesktopBuildKeepsTheChoiceItCanHonour)
 {
 	EXPECT_EQ(kVidBackendVulkan, ComputeVidBackendFor(kVidBackendVulkan, kDesktop));
-	EXPECT_EQ(kVidBackendGL, ComputeVidBackendFor(kVidBackendGL, kDesktop));
 	EXPECT_EQ(kVidBackendOpenGL, ComputeVidBackendFor(kVidBackendOpenGL, kDesktop));
 	EXPECT_EQ(kVidBackendWebGPU, ComputeVidBackendFor(kVidBackendWebGPU, kAll));
 	EXPECT_TRUE(ComputeVidBackendChoosable(kDesktop));
@@ -124,10 +105,12 @@ TEST(BackendChoice, AnApiWithoutItIsVulkan)
 	EXPECT_EQ(kVidBackendVulkan, ComputeVidBackendFor(kVidBackendOpenGL, Built(true, false, false)));
 }
 
-// [rc4l] A build without the backend at all has only GL, and nothing here changes its setting.
-TEST(BackendChoice, ABuildWithoutTheBackendLeavesTheSettingAlone)
+// [Doruk-Aksoy] A config that chose GL (Legacy) reads the OpenGL renderer that replaced it, or Vulkan where OpenGL is not built.
+TEST(BackendChoice, TheRetiredGLSettingReadsOpenGL)
 {
-	EXPECT_EQ(kVidBackendGL, ComputeVidBackendFor(kVidBackendGL, kNone));
+	EXPECT_EQ(kVidBackendOpenGL, ComputeVidBackendFor(kVidBackendRetiredGL, kDesktop));
+	EXPECT_EQ(kVidBackendVulkan, ComputeVidBackendFor(kVidBackendRetiredGL, Built(true, false, false)));
+	EXPECT_EQ(kVidBackendVulkan, ComputeVidBackendFor(kVidBackendRetiredGL, kNone));
 	EXPECT_TRUE(ComputeVidBackendChoosable(kNone));
 }
 

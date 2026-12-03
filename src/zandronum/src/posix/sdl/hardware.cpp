@@ -52,13 +52,10 @@
 #include "r_renderer.h"
 #include "sdlhost.h"   // [rc4l] fullscreen as the host has it
 #include "features/aspect-ratio/computation/ratiobucket_compute.h"   // [rc4l] ComputeRatioIsWidescreen
-// [rc4l] Software renderer removed (GL-only build); NO_GL server uses the null renderer.
-#ifdef NO_GL
+// [rc4l] A build without the backend, the dedicated server, uses the null renderer.
+#if !defined(FUA_DILIGENT)
 #include "r_nullrenderer.h"
 #endif
-
-// [rc4l] GL's renderer, which a build with GL hands to CreateLaunchRenderer.
-FRenderer *gl_CreateInterface();
 
 EXTERN_CVAR (Bool, ticker)
 EXTERN_CVAR (Bool, fullscreen)
@@ -74,12 +71,10 @@ EXTERN_CVAR (Bool, vid_cropaspect)
 IVideo *Video;
 
 extern int NewWidth, NewHeight, NewBits, DisplayBits;
-#ifndef NO_GL
 bool V_DoModeSetup (int width, int height, int bits);
 void I_RestartRenderer();
-#endif
 
-#ifndef NO_GL
+#if defined(FUA_DILIGENT)
 int currentrenderer=1;
 #else
 int currentrenderer=0;
@@ -127,8 +122,8 @@ void I_InitGraphics ()
 	val.Bool = !!Args->CheckParm ("-devparm");
 	ticker.SetGenericRepDefault (val, CVAR_Bool);
 
-#if !defined(NO_GL) || defined(FUA_DILIGENT)
-	// [rc4l] A build with a renderer, GL or the backend, opens the engine's window; there is no software video backend to fall back to.
+#if defined(FUA_DILIGENT)
+	// [rc4l] A build with the backend opens the engine's window; there is no software video backend to fall back to.
 	Video = new SDLVideo(0);
 #else
 	// [rc4l] The dedicated server has no renderer and must never try to open a window.
@@ -152,11 +147,11 @@ void I_CreateRenderer()
 	currentrenderer = vid_renderer;
 	if (Renderer == NULL)
 	{
-#ifndef NO_GL
-		Renderer = zx::frame::CreateLaunchRenderer(gl_CreateInterface);
+#if defined(FUA_DILIGENT)
+		Renderer = zx::frame::CreateLaunchRenderer();
 #else
-		// [rc4l] Without GL the backend draws alone (the browser's build); without it too, the dedicated server's trivial null renderer.
-		Renderer = zx::hwrender::BackendOnly() ? zx::frame::CreateLaunchRenderer(NULL) : new FNullRenderer;
+		// [rc4l] The dedicated server's trivial null renderer.
+		Renderer = new FNullRenderer;
 #endif
 		atterm(I_DeleteRenderer);
 	}

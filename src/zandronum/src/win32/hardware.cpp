@@ -53,10 +53,7 @@
 // [rc4l] Declares FRenderer and the Renderer global, which used to arrive here through a
 // software-renderer header; matches sdl/hardware.cpp.
 #include "r_renderer.h"
-// [rc4l] Software renderer removed (GL-only build); NO_GL server uses the null renderer.
-#ifdef NO_GL
-#include "r_nullrenderer.h"
-#endif
+#include "win32video_backend.h"   // [Doruk-Aksoy] Win32BackendVideo
 #include "features/frame/framedriver.h"   // [rc4l] CreateLaunchRenderer
 #include "features/aspect-ratio/computation/ratiobucket_compute.h"
 
@@ -82,7 +79,7 @@ CVAR(Int, win_y, -1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 //   and calls SaveWindowedPos() on the transition into fullscreen -- properly doing what the two
 //   CVARs below do by hand.
 //   ON PORT: adopt its SaveWindowedPos/RestoreWindowedPos, then delete these two CVARs, the size
-//   capture in I_SaveWindowedPos, and both uses in win32gliface.cpp.
+//   capture in I_SaveWindowedPos, and both uses in win32video_backend.cpp.
 //
 // We had position but not SIZE. Going fullscreen and back therefore restored where the window was
 // and whatever size the current mode happened to be. That was invisible while a window could only
@@ -98,10 +95,6 @@ extern HWND Window;
 bool ForceWindowed;
 
 IVideo *Video;
-
-// do not include GL headers here, only declare the necessary functions.
-IVideo *gl_CreateVideo();
-FRenderer *gl_CreateInterface();
 
 void I_RestartRenderer();
 int currentrenderer = -1;
@@ -161,13 +154,7 @@ void I_InitGraphics ()
 	val.Bool = !!Args->CheckParm ("-devparm");
 	ticker.SetGenericRepDefault (val, CVAR_Bool);
 
-	//currentrenderer = vid_renderer;
-#ifndef NO_GL
-	if (currentrenderer==1) Video = gl_CreateVideo();
-	else Video = new Win32Video (0);
-#else
-	Video = new Win32Video (0);
-#endif
+	Video = new Win32BackendVideo();
 
 	if (Video == NULL)
 		I_FatalError ("Failed to initialize display");
@@ -187,12 +174,7 @@ void I_CreateRenderer()
 	currentrenderer = vid_renderer;
 	if (Renderer == NULL)
 	{
-#ifndef NO_GL
-		Renderer = zx::frame::CreateLaunchRenderer(gl_CreateInterface);
-#else
-		// [rc4l] Dedicated server (no OpenGL): use the trivial null renderer.
-		Renderer = new FNullRenderer;
-#endif
+		Renderer = zx::frame::CreateLaunchRenderer();
 		atterm(I_DeleteRenderer);
 	}
 }

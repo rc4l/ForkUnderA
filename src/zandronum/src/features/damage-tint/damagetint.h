@@ -15,15 +15,6 @@
 namespace zx { namespace damagetint { struct TintGradient; } }
 namespace zx { namespace gamecopy { struct TintSubject; } }
 
-// Body sprites: if the actor qualifies (player, normal blend style, on a damaging floor or still
-// fading out), arm the shader's per-pixel multiplicative gradient across the sprite's vertical
-// texture span (vt..vb -- feet at the patch bottom) and return true. The caller MUST call
-// DamageTint_EndSpriteGlow() after its draw when this returns true. (An additive glow was tried
-// first; adding to the LIGHT gets multiplied by the texel, so a red tint on green armor vanished.)
-bool DamageTint_BeginSpriteGlow( const zx::gamecopy::TintSubject &s, int blendOp, DWORD styleFlags, float vt, float vb );
-void DamageTint_EndSpriteGlow();
-
-
 // [rc4l] A body sprite's gradient over its texture span vt..vb when the actor qualifies, for whichever renderer draws it; false for none.
 bool DamageTint_SpriteGradient( const zx::gamecopy::TintSubject &s, int blendOp, DWORD styleFlags, float vt, float vb, zx::damagetint::TintGradient &out );
 
@@ -34,10 +25,7 @@ bool DamageTint_WeaponGradient( const zx::gamecopy::TintSubject &s, int blendOp,
 // [rc4l] The gradient DamageTint_Arm2D armed for the next 2D draw, for a renderer that records 2D; false while none is.
 bool DamageTint_Armed2D( zx::damagetint::TintGradient &out );
 
-// White blended toward `avg` by pct -- the multiplicative tint color for a slice.
-PalEntry DamageTint_Blend( PalEntry avg, int pct );
-
-// 2D path (the status-bar mugshot): arm the shader's per-pixel gradient for the next draw and
+// 2D path (the status-bar mugshot): arm the per-pixel gradient for the next recorded 2D draw and
 // clear it right after. No-ops when overlay.a == 0 (and on the dedicated server).
 void DamageTint_Arm2D( PalEntry overlay, float coverageFrac, bool glow = false );
 void DamageTint_Disarm2D();
