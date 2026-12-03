@@ -13,6 +13,8 @@ export const NETPLAY_BRIDGE_PORT = 7820;
 export const NETPLAY_GAME_PORT = 10820;
 // [Doruk-Aksoy] The server cvars that run the snapshot netcode in place of the legacy commands, until they are the engine's defaults.
 export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 };
+// [Doruk-Aksoy] The server cvars that run the legacy commands alone, the snapshot netcode off.
+export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {
@@ -138,6 +140,24 @@ export function clientSeesItselfPlaying(mine) {
   return mine?.connection === "active" && mine?.spectating !== true;
 }
 
+const ticOf = async (c) => (await c.rpc("sim.tic").catch(() => ({}))) || {};
+
+// [rc4l] Until a client is connected and in a level on map: whether it showed the intermission on the way, pressing use through one as a player does.
+export async function arriveOn(c, map, timeoutMs) {
+  let sawIntermission = false;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const t = await ticOf(c);
+    if (t.gamestate === cap.GS_INTERMISSION) {
+      sawIntermission = true;
+      await cap.exec(c, "+use", { quietMs: 60 });
+      await cap.exec(c, "-use", { quietMs: 60 });
+    } else if (t.inlevel && t.map === map && (await c.rpc("net.state", {}))?.connection === "active") return { sawIntermission, map: t.map };
+    await cap.sleep(150);
+  }
+  return { sawIntermission, map: (await ticOf(c)).map };
+}
+
 // [rc4l] A connected client asks to play, again each resendMs as a player would (a client's commands ride its unreliable packet, so a lossy one loses a join, and the server refuses another within 3 seconds), until its server holds it playing: whether it did, with what the client last said of itself.
 // [Doruk-Aksoy] And until the client holds itself playing, a round trip after the server does, longer when that word is lost and sent again.
 export async function joinGame(client, server, { exec = cap.exec, sleep = cap.sleep, timeoutMs = scaled(60000), resendMs = 3500, now = () => Date.now() } = {}) {
@@ -237,7 +257,7 @@ export async function closeNetplay(set, stop = stopInstance) {
 
 // [rc4l] The set: a server in the map, then each client of clientRoles joined in turn (the late joiner left to the caller's addClient).
 export async function launchNetplay(opts = {}, deps = {}) {
-  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, timeoutMs = scaled(60000) } = deps;
+  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, portWaitMs = 3000, timeoutMs = scaled(60000) } = deps;
   const { iwad, map, files = [], players = 1, observers = 0, lag = "", loss = "", jitter = "", basePort = NETPLAY_BRIDGE_PORT, gamePort = NETPLAY_GAME_PORT,
     forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan" } = opts;
   const roles = clientRoles({ players, observers });
@@ -246,7 +266,7 @@ export async function launchNetplay(opts = {}, deps = {}) {
   const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [] };
   const specs = roles.map((role, i) => ({ role, lag: lags[i], loss: losses[i], jitter: jitters[i], cvars: perClientCvars, forUser: forUser && i === 0, args: clientExtraArgs[i] || [] }));
   // [Doruk-Aksoy] Checked before any launch, since the first client connects while its server boots and would join another engine holding the port.
-  if (!(await portFree(gamePort))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);
+  if (!(await portFreeWithin(portFree, gamePort, portWaitMs))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);
   let first = null;
   try {
     // [rc4l] Announcing through its cvar, so a caller's sv_broadcast 0 still turns it off.
@@ -273,6 +293,15 @@ export function udpPortFree(port, host = "127.0.0.1") {
     s.once("error", () => { s.close(); resolve(false); });
     s.bind(port, host, () => s.close(() => resolve(true)));
   });
+}
+
+// [rc4l] Whether port frees within timeoutMs, since Windows releases a stopped engine's socket a moment after the process is gone.
+export async function portFreeWithin(portFree, port, timeoutMs = 3000, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  for (let left = timeoutMs; ; left -= 100) {
+    if (await portFree(port)) return true;
+    if (left <= 0) return false;
+    await wait(100);
+  }
 }
 
 // [rc4l] The set as the session file records it, so later commands reach each instance by port and token.

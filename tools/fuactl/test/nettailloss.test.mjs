@@ -20,11 +20,14 @@ test("a change in time passes, one that never came fails, and an unspent drop fa
   assert.deepEqual(arrivalVerdict("x", { took: 0, want: "false", before: "false" }), { line: "FAIL x: the client held false before the change, so its arrival proves nothing", failed: 1 });
 });
 
-test("a quiet room with the two starts and no monster, hosted in snapshot mode on loopback and at 100 ms", () => {
+test("a quiet room with the two starts and no monster, hosted in snapshot and legacy mode on loopback and at 100 ms", () => {
   const text = buildTailLossWad().toString("latin1");
   assert.equal(text.split("type = 1;").length - 1, 1);
   assert.equal(text.split("type = 2;").length - 1, 1);
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100"]);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100", "legacy", "legacyping100"]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [1, 1]);
-  for (const c of CONFIGS) assert.deepEqual(c.serverCvars, { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 }, "the snapshot netcode, whose datagrams name the newest reliable sequence");
+  for (const c of CONFIGS.slice(0, 2)) assert.deepEqual(c.serverCvars, { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 }, "the snapshot netcode, whose datagrams name the newest reliable sequence");
+  // [Doruk-Aksoy] Legacy mode has only the server's reliable keepalive to reveal a lost tail.
+  for (const c of CONFIGS.slice(2)) assert.deepEqual(c.serverCvars, { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 });
+  assert.deepEqual(CONFIGS.map((c) => c.lag), [undefined, "100", undefined, "100"]);
 });

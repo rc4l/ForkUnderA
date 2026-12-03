@@ -13,7 +13,7 @@ fua_Material "<name>"
 // DECORATE, in an actor
 fua_Material "<name>"
 
-// ACS, after #include "fua.acs"
+// ACS, declared in zt-bcc's zcommon.bcs
 int fua_SetActorMaterial(int tid, str material)
 int fua_SetActorUniform1f(int tid, str uniform, fixed x)
 int fua_SetActorUniform2f(int tid, str uniform, fixed x, fixed y)

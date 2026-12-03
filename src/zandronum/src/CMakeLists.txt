@@ -1775,6 +1775,7 @@ add_executable( zdoom WIN32
 	features/acs-queries/acsqueries.cpp
 	features/acs-traces/acstraces.cpp
 	features/acs-random/acsrandom.cpp
+	features/hud-hidden/hudhidden.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp
@@ -1930,6 +1931,7 @@ add_executable( zdoom WIN32
 	features/quake-movement/elevatorjump.cpp
 	features/speedometer/speedometer.cpp
 	features/crosshair/crosshair.cpp
+	features/corpse-slide/corpseslide.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp
 	features/swept-missiles/sweptmove.cpp

@@ -78,7 +78,8 @@ Each is one call from the stock prediction code:
   tics, so every tic the cursor names lands in one named outcome; `bIdle` says prediction will not
   run this tic.
 - `LocalPredSample`: the replay's depth for this tic, and the report when its interval is up. The
-  client's `[snap] predict` counters are taken here too.
+  client's `[snap] predict` counters are taken here too, and the tic's local time for the own-fire
+  wait ([entities.md](entities.md)'s `NoteLocalTic`).
 - `LocalPredStamp`: this slot now holds this tick.
 
 ## Settings

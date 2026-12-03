@@ -24,7 +24,9 @@ with the `snap_dump` command line over one shared body in `tests/snapdump/`
 The entity-record walk (`walk`) and the mover body readers, shared by both containers, which differ
 only in framing. It restates `format.h`'s group widths, event lengths, id encoding and mover
 layouts, and walks the layout of `WIRE_VERSION`, which reads every version in `WIRE_READABLE`: v33
-changed only the `.zsnap` header, and v34's payload is v33's in a narrow frame. The tables are the
+changed only the `.zsnap` header, v34's payload is v33's in a narrow frame, and `walk` takes the
+wire version for v36's second mask byte, which a `.csnap`'s container version gives
+(`csnap_wire`). The tables are the
 narrow frame's, and every length or position that depends on the map's frame takes a `Frame` (its
 origin and widths; `NARROW` by default): `walk`, `event_bytes`, the group lengths, `mover_header`,
 `mover_poly_body_bytes` and `mover_poly`, whose positions come back absolute. `decode_pos` reads a

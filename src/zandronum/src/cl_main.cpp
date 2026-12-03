@@ -181,6 +181,7 @@
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] OwnsPoly, PolyCountSuppressed
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] zx::cells::Refresh
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeHudLogColour
+#include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -6707,7 +6708,7 @@ void ServerCommands::PrintHUDMessage::Execute()
 	}
 
 	// Now attach the message.
-	StatusBar->AttachMessage( hudMessage, id, ( type & HUDMESSAGE_NET_LAYERMASK ) >> HUDMESSAGE_NET_LAYERSHIFT );
+	StatusBar->AttachMessage( hudMessage, id, zx::hudlayers::ComputeHudLayerOfNetType( type ));
 
 	// Log the message if desired.
 	if ( type & HUDMESSAGE_NET_LOG ) 

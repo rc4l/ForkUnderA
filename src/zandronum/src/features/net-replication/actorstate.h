@@ -45,6 +45,9 @@ void SendThingFrame(AActor *actor, FState *state);
 // [Doruk-Aksoy] A mover P_XYMovement stopped dead against a block, on a server: its place and velocity exactly to every client when it was moving (ComputeSendsBlockedStop).
 void SendBlockedStop(AActor *actor, bool wasMoving);
 
+// [Doruk-Aksoy] features/corpse-slide: a corpse the server pushed off a ledge or let come to rest, on a server: its place and velocity exactly to every client, which never push one themselves.
+void SendCorpseSlide(AActor *actor);
+
 // [Doruk-Aksoy] An actor a script put somewhere (fua_SetActorOrigin), on a server: its exact place to every client.
 void SendThingOrigin(AActor *actor);
 

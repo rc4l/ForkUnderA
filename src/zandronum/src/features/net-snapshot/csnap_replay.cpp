@@ -1028,7 +1028,7 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	// which is narrow at origin 0 until a CSNAP_MAP says otherwise.
 	ClientReset();
 	GhostClearAll();
-	SetStreamVersion(ZSNAP_VERSION);
+	SetStreamVersion(CsnapStreamVersion(r.version));
 	// The clock's report counters outlive a reset, so whatever ran before the
 	// replay is drained out of its first segment.
 	SnapClockStats drained;

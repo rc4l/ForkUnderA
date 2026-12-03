@@ -109,6 +109,7 @@
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
+#include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
 
 #define MISSING_TEXTURE_WARN_LIMIT		20
 
@@ -3938,6 +3939,9 @@ void P_SetupLevel (const char *lumpname, int position)
 	// [rc4l] features/levelmesh's boxes belong to the last level's marks, and features/decals counts this level's afresh.
 	zx::levelmesh::ClearProjectedDecals();
 	zx::decals::ResetDecalReport();
+
+	// [Doruk-Aksoy] features/hud-hidden: a menu left open by the last level's script hides nothing here.
+	zx::hudhidden::Reset();
 
 	level.maptype = MAPTYPE_UNKNOWN;
 	wminfo.partime = 180;

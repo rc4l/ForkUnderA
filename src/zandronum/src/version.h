@@ -203,7 +203,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4555: BasicArmor saves ActualSaveAmount and HUD messages and scripts their clip rectangle's aspect flag (guarded in their Serialize), UZDoom's.
 // [Doruk-Aksoy] 4556 is held by the DECORATE branch decorate-zdoomtrans (DSDHacked frames); whichever merges second moves past the other.
 // [Doruk-Aksoy] 4557: actors save their ThruBits (features/thru-bits, guarded in AActor::Serialize).
-#define SAVEVER 4557
+// [Doruk-Aksoy] 4558: the status bar saves its top HudMessage layer (features/hudmsg-layers, guarded in DBaseStatusBar::Serialize).
+#define SAVEVER 4558
 
 
 #define SAVEVERSTRINGIFY2(x) #x

@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <iterator>
 #include <cmath>
+#include <cstring>
 #include <stdarg.h>
 #include <time.h>
 
@@ -106,6 +107,8 @@
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
 #include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
+#include "features/net-transport/computation/ownsocket_compute.h"   // [Doruk-Aksoy] ComputeFromOwnSocket
+#include "features/net-session/computation/reliablekeepalive_compute.h"   // [Doruk-Aksoy] ComputeReliableKeepalive
 #include "computation/acsuserinfo_compute.h"   // [rc4l] ComputeSendsUserinfoCvar, ComputeUserinfoMayKick
 #include "computation/statuschange_compute.h"   // [rc4l] ComputeMoveClearsStatuses
 #include "computation/settingtext_compute.h"   // [rc4l] ComputeFloatSettingText
@@ -1918,11 +1921,26 @@ static void server_AnswerLauncherQuery( BYTESTREAM_s *pByteStream )
 		query.flags2, false, query.segmented );
 }
 
+// [Doruk-Aksoy] An address as ownsocket_compute reads it.
+static zx::nettransport::SocketAddress server_SocketAddressOf( const NETADDRESS_s &Address )
+{
+	zx::nettransport::SocketAddress out;
+	memcpy( out.ip4, Address.abIP, sizeof out.ip4 );
+	memcpy( out.ip6, Address.abIP6, sizeof out.ip6 );
+	out.isIPv6 = Address.bIsIPv6;
+	out.port = Address.usPort;
+	return out;
+}
+
 //*****************************************************************************
 //
 void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 {
 	LONG	lCommand;
+
+	// [Doruk-Aksoy] Our own socket's datagrams (a host's browser asking after itself, then our answer) are dropped, as the unknown-challenge rule below would ignore all of loopback for ten seconds.
+	if ( zx::nettransport::ComputeFromOwnSocket( server_SocketAddressOf( NETWORK_GetFromAddress( )), server_SocketAddressOf( NETWORK_GetCachedLocalAddress( ))))
+		return;
 
 	// If either this IP is in our flood protection queue, or the queue is full (DOS), ignore the request.
 	if ( g_floodProtectionIPQueue.isFull( ) || g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
@@ -3210,7 +3228,13 @@ void SERVER_WriteCommands( void )
 		if ( SERVER_GetClient ( ulIdx )->bWeaponChangeRequested && ( ( gametic - SERVER_GetClient ( ulIdx )->bLastWeaponChangeRequestTick ) > 2 ) )
 			SERVERCOMMANDS_Nothing( ulIdx, true );
 
-		// Don't need to update origin every tic. 
+		// [Doruk-Aksoy] features/net-session: the same for every reliable packet, a keepalive to a client that got none for a second so its sequence reveals a lost last one.
+		static zx::net::ReliableWatch reliableWatch[MAXPLAYERS];
+		if (( players[ulIdx].bIsBot == false )
+			&& zx::net::ComputeReliableKeepalive( reliableWatch[ulIdx], (int)SERVER_GetClient( ulIdx )->SavedPackets.NextSequence( ), gametic, TICRATE ))
+			SERVERCOMMANDS_Nothing( ulIdx, true );
+
+		// Don't need to update origin every tic.
 		// [BB] The client decides how often he wants to be updated.
 		// The server sends origin and velocity of a 
 		// player and the client always knows origin on the next tic.
@@ -5860,6 +5884,18 @@ static bool server_Ignore( BYTESTREAM_s *pByteStream )
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/net-session: a flooding client banned for ten minutes, or only kicked from this machine's own address, whose ban would lock every local client out of its own server.
+static void server_PunishCommandFlood( ULONG ulClient )
+{
+	const NETADDRESS_s &address = SERVER_GetClient( ulClient )->Address;
+	if ( zx::net::ComputeIsLoopbackAddress( address.bIsIPv6, address.abIP, address.abIP6 ))
+		SERVER_KickPlayer( ulClient, "Client command flood." );
+	else
+		SERVERBAN_BanPlayer( ulClient, "10min", "Client command flood.", 0 );
+}
+
+//*****************************************************************************
+//
 static bool server_CheckForClientCommandFlood( ULONG ulClient )
 {
 	// [TP] The client isn't flooding if we're not enforcing limits.
@@ -5873,7 +5909,7 @@ static bool server_CheckForClientCommandFlood( ULONG ulClient )
 	{
 		if ( ( gametic - g_aClients[ulClient].commandInstances.getOldestEntry() ) <= floodWindowLength * TICRATE )
 		{
-			SERVERBAN_BanPlayer( ulClient, "10min", "Client command flood.", 0 );
+			server_PunishCommandFlood( ulClient );
 			return ( true );
 		}
 	}
@@ -5904,7 +5940,7 @@ static bool server_CheckForClientMinorCommandFlood( ULONG ulClient )
 	{
 		if ( ( gametic - g_aClients[ulClient].minorCommandInstances.getOldestEntry() ) <= floodWindowLength * TICRATE )
 		{
-			SERVERBAN_BanPlayer( ulClient, "10min", "Client command flood.", 0 );
+			server_PunishCommandFlood( ulClient );
 			return ( true );
 		}
 	}

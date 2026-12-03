@@ -178,18 +178,25 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 		{
 			SnapEntityState e;
 			FuzzFill(r, &e, sizeof(e));
-			const BYTE groups = (BYTE)((FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS);
+			const WORD groups = (WORD)((FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS);
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
-			n = WriteRecordBody(rec, f,
-				(BYTE)(groups | (bEnter ? SNAPGRP_ENTER : 0)),
+			const WORD mask = (WORD)(groups | (bEnter ? SNAPGRP_ENTER : 0));
+			n = WriteRecordBody(rec, f, mask,
 				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target);
-			s.hot.push_back(at);	// mask: ENTER
+			// [Kaori-Chani] The mask's bytes, an enter's second byte among them, then the classId's
+			// target bit and APPEAR's wide flag past them.
+			const unsigned int mb = RecordMaskBytes(mask);
+			for (unsigned int b = 0; b < mb; ++b)
+				s.hot.push_back(at + b);
 			if (bEnter)
-				s.hot.push_back(at + 2);	// classId's target bit
+				s.hot.push_back(at + mb + 1);
 			if (groups & SNAPGRP_APPEAR)
-				s.hot.push_back(at + 1 + (bEnter ? 2 : 0) + (target ? 2 : 0)
-					+ GroupBytesBeforeAppear(f, groups));		// wide flag
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
+					+ GroupBytesBeforeAppear(f, groups));
+			if (groups & SNAPGRP_HEALTH)
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
+					+ GroupBytesFor(f, (WORD)(groups & ~SNAPGRP_HEALTH), e));
 		}
 		else if (kind == 4)
 		{
