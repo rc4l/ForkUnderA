@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
+import { withEverySideCvars } from "../src/template.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
   judgeH, judgeI, judgeIServer, judgeShots, shotTotals, judgePuffs, judgeRouted, judgeFServer,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
-  LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_Y } from "../scenarios/netmirrorworld.mjs";
+  LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
+  serverEvents } from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
@@ -24,11 +26,11 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data), /A_SpawnItemEx\("MwExSpark", 0, 0, 0, 0, 0, 0, 0, 128\)/);
   const lumps = readWad(files[0].data).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
-  const levels = CONFIGS.map((c) => [c.level, c.serverCvars.fua_snap_nolegacy]);
-  assert.deepEqual(levels, [[3, 3], [3, 3], [2, 2], [3, 3]]);
+  assert.deepEqual(CONFIGS.map(serverLevel), [3, 3, 2, 3]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_cosmetic_events),
     [undefined, undefined, undefined, 2]);
-  assert.deepEqual(CONFIGS.map((c) => c.events), [0, 0, 0, 2]);
+  assert.deepEqual(CONFIGS.map(serverEvents), [0, 0, 0, 2]);
+  assert.ok(CONFIGS.every((c) => !("level" in c) && !("events" in c)));
   assert.ok(CONFIGS.every((c) => c.clientCvars.cl_clientsidepuffs === 1));
 });
 
@@ -117,6 +119,28 @@ test("netmirrorworld's part I fails on the server when a tracer went or none smo
   assert.deepEqual(judgeIServer([[0, 1]]),
     ["I: 1 of the 2 tracers lasted the window on the server"]);
   assert.deepEqual(judgeIServer([[0, 2]]), ["I: the tracers made no smoke on the server (0)"]);
+});
+
+test("netmirrorworld judges part D by what the server runs under a --matrix setting", () => {
+  const laid = withEverySideCvars({ configs: CONFIGS },
+    { fua_snap_nolegacy: "3", fua_snap_cosmetic_events: "2" }).configs;
+  const own2 = laid.find((c) => c.name === "level2-lan");
+  assert.equal(serverLevel(CONFIGS.find((c) => c.name === "level2-lan")), 2);
+  assert.equal(serverLevel(own2), 3);
+  assert.equal(serverEvents(own2), 2);
+  assert.deepEqual(laid.map(serverLevel), [3, 3, 3, 3]);
+});
+
+test("netmirrorworld's barrels sit in part C's area, barrel a clear of the lane's fire", () => {
+  for (const [x, y] of BARRELS)
+    assert.ok(Math.hypot(x - AREA[0], y - AREA[1]) <= AREA[3], `${x}, ${y}`);
+  const [ax, ay] = BARRELS.find((b) => b[2] === TID.a);
+  const degrees = (u, v) => Math.acos((u[0] * v[0] + u[1] * v[1])
+    / Math.hypot(...u) / Math.hypot(...v)) * 180 / Math.PI;
+  for (const zx of ZOMBIES) {
+    const off = degrees([SHOOTER_X - zx, 0], [ax - zx, ay - SHOOTER_Y]);
+    assert.ok(off >= 30, `${off.toFixed(1)} degrees off the zombieman at ${zx}'s line`);
+  }
 });
 
 test("netmirrorworld's tracers stand clear of everything an earlier part places", () => {

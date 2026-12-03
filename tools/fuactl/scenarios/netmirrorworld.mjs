@@ -45,10 +45,12 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
   hurt: 32, tracer: 33 };
-export const BARRELS = [[1000, 300, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
+// [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
+// fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
+export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
   [900, 600, TID.removed]];
 export const ZOMBIES = [1628, 1700, 1772];
-export const SHOOTER_Y = 512, SHOTS = 8;
+export const SHOOTER_X = 128, SHOOTER_Y = 512, SHOTS = 8;
 // [Kaori-Chani] Part D's lane post, 592 units from the shooter, outside the collide band: a
 // barrel that can't die, so a burst of shots never leaves the sound pistol nothing to hit.
 export const LANE_BARREL = [720, SHOOTER_Y];
@@ -76,7 +78,8 @@ export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons
   + lasting("MwSpark", "") + lasting("MwShot", "  +MISSILE\n  Speed 0\n")
   + lasting("MwExSpark", "") + SPARKER_DECORATE
   + pistol("MwPlainPistol", "BulletPuff") + pistol("MwSoundPistol", "MwSoundPuff");
-const AREA = [1000, 600, 0, 450], LANE = { x: 600, y: 700, z: 16 };
+export const AREA = [1000, 600, 0, 450];
+const LANE = { x: 600, y: 700, z: 16 };
 // [Kaori-Chani] Ten seconds, since the shooter's client, busy with its shots, can print late.
 const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
@@ -197,7 +200,7 @@ const clientG = () => logScript("mwg", ["MwSpark", "MwShot", "MwExSpark"].map(co
 export function buildNetMirrorWorldPk3() {
   const m = new UdmfMap();
   m.room(0, 0, 2048, 1024, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
-  m.thing({ x: 128, y: SHOOTER_Y, angle: 0, type: 1 });
+  m.thing({ x: SHOOTER_X, y: SHOOTER_Y, angle: 0, type: 1 });
   addPlayerStarts(m, [[128, 160], [128, 864], [64, 960]]);
   for (const [x, y, id] of BARRELS) m.thing({ x, y, angle: 0, type: THING.ExplosiveBarrel, id });
   for (const x of ZOMBIES)
@@ -527,7 +530,7 @@ export async function judgeNetplay(set, label, { config }) {
   const text = log();
   add(shooter, judgePuffs({ plain: shotTotals(text.slice(lane.plainFrom, lane.soundFrom)),
     sound: shotTotals(text.slice(lane.soundFrom, lane.soundTo)),
-    zombies: shotTotals(text.slice(lane.soundTo)) }, config.level, config.events));
+    zombies: shotTotals(text.slice(lane.soundTo)) }, serverLevel(config), serverEvents(config)));
   await cap.exec(shooter.c, "fua_snap_stats 0", { quietMs: 120 });
   const keep = await all(`puke ${N.E_KEEP}`, 70, "mwe1");
   await cap.exec(sc, `puke ${N.E_REMOVE}`, { quietMs: 300 });
@@ -565,8 +568,15 @@ export async function judgeNetplay(set, label, { config }) {
 const SHOOTER = { cl_clientsidepuffs: 1 };
 const AT = (level, events) => ({ ...SNAP_SERVER_CVARS, fua_snap_nolegacy: level,
   ...(events === undefined ? {} : { fua_snap_cosmetic_events: events }) });
-const config = (name, level, extra = {}) => ({ name, players: 1, observers: 1, level, events: 0,
-  serverCvars: AT(level, extra.events), clientCvars: SHOOTER, agree: 0.9, ...extra });
+const config = (name, level, { events, ...extra } = {}) => ({ name, players: 1, observers: 1,
+  serverCvars: AT(level, events), clientCvars: SHOOTER, agree: 0.9, ...extra });
+// [Kaori-Chani] fua_snap_cosmetic_events' engine default, which a config that sets none runs.
+export const EVENTS_DEFAULT = 0;
+// [Kaori-Chani] The level and events setting the server runs, read from its cvars after a
+// --matrix run has laid its own over the config's (configWithCvars).
+export const serverLevel = (config) => Number(config.serverCvars.fua_snap_nolegacy);
+export const serverEvents = (config) =>
+  Number(config.serverCvars.fua_snap_cosmetic_events ?? EVENTS_DEFAULT);
 // [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, and
 // level 3 with cosmetic events sent, where a mirror's own tracer smoke must not be doubled.
 export const CONFIGS = [config("level3-lan", 3),
