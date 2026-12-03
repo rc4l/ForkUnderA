@@ -101,6 +101,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
+#include "features/testmobjz/computation/testmobjz_compute.h"   // [rc4l] a missile's clip height and what it passes
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -1304,22 +1305,11 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			return true;
 		}
 
-		fixed_t clipheight;
-
-		if (thing->projectilepassheight > 0)
-		{
-			// [MGOOOOOO] Use the (crouch-scaled) attack height so projectile Z-hits stay consistent
-			// with hitscan/splash, which already resolve through GetAttackHeight().
-			clipheight = thing->GetAttackHeight();
-		}
-		else if (thing->projectilepassheight < 0 && zx::autocompat::MissileShouldClip())	// [rc4l] uzdoom@83789d1cf
-		{
-			clipheight = -thing->projectilepassheight;
-		}
-		else
-		{
-			clipheight = thing->height;
-		}
+		// [MGOOOOOO] Use the (crouch-scaled) attack height so projectile Z-hits stay consistent
+		// with hitscan/splash, which already resolve through GetAttackHeight().
+		// [rc4l] uzdoom@83789d1cf: missile clipping by compat_missileclip or sv_autocompat; the rule is shared with P_TestMobjZ.
+		const fixed_t clipheight = fixed_t::FromRaw(zx::testmobjz::ComputeProjectileClipHeight(thing->projectilepassheight.Raw(),
+			thing->projectilepassheight > 0 ? thing->GetAttackHeight().Raw() : 0, thing->height.Raw(), zx::autocompat::MissileShouldClip()));
 
 		// Check if it went over / under
 		if (tm.thing->z > thing->z + clipheight)
@@ -2153,10 +2143,15 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
 	AActor *thing;
 
+	// [rc4l] uzdoom@878c5f0857: the checks in PIT_CheckThing's order, a touchy thing passed, and a missile held to PIT_CheckThing's missile rules.
 	while ((thing = it.Next()))
 	{
-		if (!thing->intersects(actor))
-		{
+		if (!quick && onmobj != NULL && thing->z + thing->height < onmobj->z + onmobj->height)
+		{ // something higher is in the way
+			continue;
+		}
+		if (thing == actor)
+		{ // Don't clip against self
 			continue;
 		}
 		if ((actor->flags2 | thing->flags2) & MF2_THRUACTORS)
@@ -2167,17 +2162,21 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		{
 			continue;
 		}
-		// [BB] Adapted this for ZADF_UNBLOCK_PLAYERS.
-		if (P_CheckUnblock(actor, thing) || ((actor->flags6 & MF6_THRUSPECIES) && (thing->GetSpecies() == actor->GetSpecies())))
-		{
-			continue;
-		}
 		if (!(thing->flags & MF_SOLID))
 		{ // Can't hit thing
 			continue;
 		}
-		if (thing->flags & (MF_SPECIAL | MF_NOCLIP))
+		if ((thing->flags & (MF_SPECIAL | MF_NOCLIP)) || (thing->flags6 & MF6_TOUCHY))
 		{ // [RH] Specials and noclippers don't block moves
+			continue;
+		}
+		if (!thing->intersects(actor))
+		{
+			continue;
+		}
+		// [BB] Adapted this for ZADF_UNBLOCK_PLAYERS.
+		if (P_CheckUnblock(actor, thing) || ((actor->flags6 & MF6_THRUSPECIES) && (thing->GetSpecies() == actor->GetSpecies())))
+		{
 			continue;
 		}
 		if (thing->flags & (MF_CORPSE))
@@ -2189,25 +2188,31 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		{ // [RH] Only bridges block pickup items
 			continue;
 		}
-		if (thing == actor)
-		{ // Don't clip against self
-			continue;
-		}
-		if ((actor->flags & MF_MISSILE) && thing == actor->target && !(actor->flags8 & MF8_HITOWNER))
-		{ // Don't clip against whoever shot the missile.
-			continue;
-		}
 		if (actor->z > thing->z + thing->height)
 		{ // over thing
 			continue;
 		}
-		else if (actor->z + actor->height <= thing->z)
+		if (actor->z + actor->height <= thing->z)
 		{ // under thing
 			continue;
 		}
-		else if (!quick && onmobj != NULL && thing->z + thing->height < onmobj->z + onmobj->height)
-		{ // something higher is in the way
-			continue;
+		if ((actor->flags & MF_MISSILE) || ((actor->BounceFlags & BOUNCE_MBF) && !(actor->flags & MF_SOLID)))
+		{
+			zx::testmobjz::FMissileThing m;
+			m.nonShootable = !!(thing->flags2 & MF2_NONSHOOTABLE);
+			m.ghostPassed = (thing->flags3 & MF3_GHOST) && (actor->flags2 & MF2_THRUGHOST);
+			m.shooterSpecies = (actor->flags6 & MF6_MTHRUSPECIES) && actor->target != NULL && actor->target->GetSpecies() == thing->GetSpecies();
+			m.isShooter = actor->target == thing;
+			m.hitOwner = !!(actor->flags8 & MF8_HITOWNER);
+			m.allyPassed = PLAYER_CannotAffectAllyWith(actor->target, thing, actor, ZADF_SHOOT_THROUGH_ALLIES);
+			m.thruReflect = (thing->flags7 & MF7_THRUREFLECT) && (thing->flags2 & MF2_REFLECTIVE) && (actor->flags & MF_MISSILE);
+			m.ripsThrough = P_RipsThrough(actor, thing);
+			m.missileZ = actor->z.Raw();
+			m.thingZ = thing->z.Raw();
+			m.clipHeight = zx::testmobjz::ComputeProjectileClipHeight(thing->projectilepassheight.Raw(),
+				thing->projectilepassheight > 0 ? thing->GetAttackHeight().Raw() : 0, thing->height.Raw(), zx::autocompat::MissileShouldClip());
+			if (zx::testmobjz::ComputeMissilePassesThing(m))
+				continue;
 		}
 		onmobj = thing;
 		if (quick) break;

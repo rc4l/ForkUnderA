@@ -170,6 +170,8 @@ than only at class-definition time.
 
 - [Boom and MBF mapsets](boom-mapsets.md) — `UMAPINFO`, `COMPLVL`, the compatmode presets, and
   `sv_autocompat`, which Boom-compatible mapsets should be hosted with.
+- [MBF21](MBF21.md) — the DeHackEd fields, flags and codepointers, DEHEXTRA and DSDHacked, and their DECORATE
+  names: the boss flags, `+FULLVOLSEE`, and the codepointers callable from DECORATE.
 
 ### Not yet written
 
@@ -181,6 +183,5 @@ planned:
 | DECORATE | `A_NoiseAlert`, `A_StartSound`, `A_FireProjectile` | [#102](https://github.com/rc4l/ZandroX/pull/102) |
 | DECORATE | `A_SpawnProjectile` | [#98](https://github.com/rc4l/ZandroX/pull/98) |
 | DECORATE | `A_CheckRange` gains `two_dimension` | [#103](https://github.com/rc4l/ZandroX/pull/103) |
-| DECORATE | MBF21 flags and boss flags, `+FULLVOLSEE` | [#84](https://github.com/rc4l/ZandroX/pull/84), [#101](https://github.com/rc4l/ZandroX/pull/101), [#97](https://github.com/rc4l/ZandroX/pull/97) |
 | DECORATE | PSX / Doom 64 render-style flags | [#116](https://github.com/rc4l/ZandroX/pull/116) |
 | MAPINFO | Full MAPINFO / ZMAPINFO / GAMEINFO parity | [#105](https://github.com/rc4l/ZandroX/pull/105) |
