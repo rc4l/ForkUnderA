@@ -99,3 +99,14 @@ TEST(PrescanCompute, OnlyAClientFillListsItsOwnSides)
 	EXPECT_FALSE(ComputeFillListsSides(false, false)) << "single player compares whole when no scan holds";
 	EXPECT_FALSE(ComputeFillListsSides(true, false));
 }
+
+// [Doruk-Aksoy] The records a tic's end took are swapped in only when taken, its actor list still holds, and the console player's view of them is unchanged.
+TEST(PrescanCompute, PreTakenRecordsAreUsedOnlyUnderTheViewTheyWereTakenFor)
+{
+	int cameraA = 0, cameraB = 0;
+	EXPECT_TRUE(ComputePreTakeUsable(true, true, &cameraA, &cameraA, 4, 4));
+	EXPECT_FALSE(ComputePreTakeUsable(false, true, &cameraA, &cameraA, 4, 4)) << "none taken this tic";
+	EXPECT_FALSE(ComputePreTakeUsable(true, false, &cameraA, &cameraA, 4, 4)) << "a thinker joined or left a list after the tic's end";
+	EXPECT_FALSE(ComputePreTakeUsable(true, true, &cameraA, &cameraB, 4, 4)) << "the camera moved to another actor, which visibility and the icon read";
+	EXPECT_FALSE(ComputePreTakeUsable(true, true, &cameraA, &cameraA, 4, 5)) << "the chase camera toggled";
+}
