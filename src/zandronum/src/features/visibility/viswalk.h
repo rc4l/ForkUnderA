@@ -15,7 +15,7 @@ namespace zx { namespace visibility {
 // [rc4l] What the walks hand their caller as they go, each NULL when unwanted: a subsector's particles with its sector as GL's walk sees it, a stacked view's or mirror's actors from inside that view, and the sidedefs carrying decals that a view saw, from inside it, ordered by index.
 struct WalkHooks
 {
-	void (*particles)(subsector_t *sub, sector_t *sector);
+	void (*particles)(subsector_t *sub, sector_t *sector);   // [Doruk-Aksoy] `sector` may be a fake flat that lives only for the call: copy from it, never keep it
 	void (*sprite)(const zx::gamecopy::ActorRecord &thing);
 	void (*decals)(const int *sides, int count);
 	void (*walked)();   // [Doruk-Aksoy] the view's walk done and its decals not yet handed, while the view it walked from still stands
