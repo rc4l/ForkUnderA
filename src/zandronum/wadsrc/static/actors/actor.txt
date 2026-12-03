@@ -95,6 +95,7 @@ ACTOR Actor native //: Thinker
 	native int PoisonDuration;
 	native int PoisonPeriod;
 	native int skillrespawncount;
+	native int ThruBits;
 	// [MGOOOOOO] Ripper state, readable from DECORATE expressions (features/ripper).
 	native int RipperLevel;
 	native int RipLevelMin;

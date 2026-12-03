@@ -25,6 +25,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/clock_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
+#include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -41,12 +42,13 @@ using namespace zx::netsnapshot;
 typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 
 // The data groups that carry a frame stamp, one stamp each.
-#define CLENT_GROUPS 6
-static const BYTE g_stampGroups[CLENT_GROUPS] = {
+#define CLENT_GROUPS 7
+static const WORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
-	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER };
+	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
-	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER) == SNAPGRP_ALL) ? 1 : -1];
+	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH) == SNAPGRP_ALL)
+	? 1 : -1];
 
 struct SnapGhost
 {
@@ -101,7 +103,7 @@ struct SnapGhost
 	bool			targetChanged;	// one-shot: the mirror drops its old target
 
 	// The frame that last wrote each group, which an older record leaves
-	// alone; a leave sets all six.
+	// alone; a leave sets all seven.
 	int				groupFrame[CLENT_GROUPS];
 	// Whether any record has stamped the groups, a leave for an id not held
 	// included, and whether the newest stamp is such a leave's.
@@ -119,16 +121,16 @@ static inline bool clent_FrameAtOrAfter(int frame, int stamp)
 }
 
 // The groups in `mask` whose stamp is after `frame`.
-static BYTE clent_LateGroups(const SnapGhost& g, BYTE mask, int frame)
+static WORD clent_LateGroups(const SnapGhost& g, WORD mask, int frame)
 {
-	BYTE late = 0;
+	WORD late = 0;
 	for (unsigned int i = 0; i < CLENT_GROUPS; ++i)
 		if (((mask & g_stampGroups[i]) != 0) && !clent_FrameAtOrAfter(frame, g.groupFrame[i]))
 			late |= g_stampGroups[i];
 	return late;
 }
 
-static void clent_StampGroups(SnapGhost& g, BYTE mask, int frame)
+static void clent_StampGroups(SnapGhost& g, WORD mask, int frame)
 {
 	g.stamped = true;
 	g.leftUnheld = false;
@@ -137,7 +139,7 @@ static void clent_StampGroups(SnapGhost& g, BYTE mask, int frame)
 			g.groupFrame[i] = frame;
 }
 
-static unsigned int clent_GroupCount(BYTE mask)
+static unsigned int clent_GroupCount(WORD mask)
 {
 	unsigned int n = 0;
 	for (unsigned int i = 0; i < CLENT_GROUPS; ++i)
@@ -173,12 +175,17 @@ static unsigned int  g_enteredCount = 0;
 #define CLENT_FIRE_MATCH_UNITS   96
 #define CLENT_FIRE_MATCH_MS      1000    // past this, no shot explains it
 
-static unsigned int  g_fireMS = 0;       // when the trigger was acted on
-static int           g_fireX = 0, g_fireY = 0;   // map units
-static bool          g_fireArmed = false;
+// [Kaori-Chani] Shots and nearby missiles held for pairing by tic (ownfire_compute), and the client
+// tic the newest local block said its server had processed.
+static SnapOwnFire   g_ownFire;
+static bool         g_ownFireReady = false;
+static unsigned int g_ownFireServed = 0;
+static unsigned int g_fireDoubles = 0;    // second arms at a tic already held
 static unsigned int  g_fireHist[CLENT_FIRE_BUCKETS] = { 0, 0, 0, 0, 0 };
 static unsigned int  g_fireSamples = 0, g_fireWorstMS = 0;
 static unsigned int  g_fireUnmatched = 0;   // shots no enter was paired with
+static unsigned int  g_fireUntimed = 0;     // pairs whose served tic's time had gone
+static unsigned int  g_fireWindSum = 0, g_fireWindWorst = 0;   // fire to served tics
 static unsigned int  g_fireTrackId = 0;     // the matched shot, still being watched
 static unsigned int  g_fireTrackRecs = 0;   // POS records it has received
 // Kept per ordinal record, in units a tic, not summed.
@@ -187,9 +194,16 @@ static unsigned int  g_fireJumpN[4] = { 0, 0, 0, 0 };
 static double        g_fireJumpWorst[4] = { 0.0, 0.0, 0.0, 0.0 };
 
 void zx::netsnapshot::LocalFireStats(unsigned int* hist, unsigned int& samples,
-	unsigned int& worstMS, unsigned int& unmatched,
+	unsigned int& worstMS, unsigned int& unmatched, unsigned int& doubles,
+	unsigned int& windSum, unsigned int& windWorst, unsigned int& untimed,
 	double* jumpAcc, unsigned int* jumpN, double* jumpWorst)
 {
+	doubles = g_fireDoubles;
+	g_fireDoubles = 0;
+	windSum = g_fireWindSum;
+	windWorst = g_fireWindWorst;
+	untimed = g_fireUntimed;
+	g_fireWindSum = g_fireWindWorst = g_fireUntimed = 0;
 	for (unsigned int i = 0; i < CLENT_FIRE_BUCKETS; ++i)
 	{
 		hist[i] = g_fireHist[i];
@@ -209,17 +223,65 @@ void zx::netsnapshot::LocalFireStats(unsigned int* hist, unsigned int& samples,
 	g_fireSamples = g_fireWorstMS = g_fireUnmatched = 0;
 }
 
-void zx::netsnapshot::NoteLocalFire(int x, int y)
+// [Kaori-Chani] A pairing's outcome counted: the shots given up unmatched, and a pair's wait
+// bucketed with its missile watched for the speed of its next records.
+static void clent_OwnFireCount(const SnapOwnFireOut& o)
 {
-	// A shot still waiting for its enter is replaced, not queued.
-	if (g_fireArmed)
-		++g_fireUnmatched;
+	g_fireUnmatched += o.expired;
+	if (o.paired == false)
+		return;
+	// [Kaori-Chani] One whose served tic's predicted time had gone is still watched, but untimed.
+	if (o.timed == false)
+	{
+		++g_fireUntimed;
+		g_fireTrackId = o.id;
+		g_fireTrackRecs = 0;
+		return;
+	}
+	const unsigned int waited = o.waitMS;
+	const int b = (waited < 35) ? 0 : (waited < 70) ? 1 : (waited < 105) ? 2
+		: (waited < 175) ? 3 : 4;
+	++g_fireHist[b];
+	++g_fireSamples;
+	if (waited > g_fireWorstMS)
+		g_fireWorstMS = waited;
+	g_fireWindSum += o.windupTics;
+	if (o.windupTics > g_fireWindWorst)
+		g_fireWindWorst = o.windupTics;
+	// Its next few position records, whose catch-up tells enter latency from the bit's
+	// warm-up (9.3).
+	g_fireTrackId = o.id;
+	g_fireTrackRecs = 0;
+}
 
+static void clent_OwnFireInit()
+{
+	if (g_ownFireReady == false)
+	{
+		ComputeOwnFireReset(g_ownFire, CLENT_FIRE_MATCH_UNITS, CLENT_FIRE_MATCH_MS);
+		g_ownFireReady = true;
+	}
+}
+
+void zx::netsnapshot::NoteLocalFire(int x, int y, unsigned int tic)
+{
+	clent_OwnFireInit();
 	// Taken here, not passed in: the matcher subtracts it from an arrival on this clock.
-	g_fireMS = NowMS();
-	g_fireX = x;
-	g_fireY = y;
-	g_fireArmed = true;
+	SnapOwnShot s;
+	s.tic = tic;
+	s.ms = NowMS();
+	s.x = x;
+	s.y = y;
+	SnapOwnFireOut o;
+	if (ComputeOwnFireArm(g_ownFire, s, o) == false)
+		++g_fireDoubles;
+	clent_OwnFireCount(o);
+}
+
+void zx::netsnapshot::NoteLocalTic(unsigned int tic)
+{
+	clent_OwnFireInit();
+	ComputeOwnFireTic(g_ownFire, tic, NowMS());
 }
 
 // Sampler exits, as SnapSampleCensus in the header describes them.
@@ -820,6 +882,12 @@ void zx::netsnapshot::ForgetWorld()
 {
 	// Before the early return: no ghost table says nothing about the stream.
 	g_mapJoined = false;
+	// [Kaori-Chani] And the own-fire census, whose held shots, missiles and served tic name the old
+	// map's tics and ids: emptied on the next arm or missile, the doubles and watch cleared now.
+	g_ownFireReady = false;
+	g_ownFireServed = 0;
+	g_fireDoubles = 0;
+	g_fireTrackId = 0;
 
 	// No clent_Init(), since the teardown also runs where no table exists.
 	if (g_ghosts == NULL)
@@ -902,7 +970,7 @@ unsigned int zx::netsnapshot::ExportBaseline(BYTE * pOut, unsigned int maxBytes,
 			
 			const SnapGhostSample & newest = g.hist[g.head];
 			written += WriteRecord(pOut + written, g_mapFrame, (WORD)id, ids,
-			(BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), newest.state.classId, newest.state,
+			EnterMask(newest.state), newest.state.classId, newest.state,
 			NULL, g.targetNetID);
 			// The newest server tic seen, so the replay's first record carries a
 			// plausible frame number rather than zero.
@@ -1332,13 +1400,16 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// Ahead of the presence test, as the local player has no ghost to test.
 	if ((type & SNAPEV_TYPEMASK) == SNAPEV_LOCAL)
 	{
+		SnapLocalState st;
+		ReadLocal(pPayload, g_mapFrame, st);
+		// [Kaori-Chani] In the payload's prefix, so ahead of the missiles it carries, which the
+		// own-fire census pairs by the client tic it says its server had processed.
+		g_ownFireServed = st.clientTic;
 		if (g_localSink == NULL)
 		{
 			++g_localNoSink;
 			return;
 		}
-		SnapLocalState st;
-		ReadLocal(pPayload, g_mapFrame, st);
 		g_localSink(id, st, g_applyingGameTic);
 		++g_localApplied;
 		return;
@@ -1602,10 +1673,23 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 
-		const BYTE mask = (BYTE)(rawMask & SNAPGRP_GROUPMASK);
+		// [Kaori-Chani] The rest of the mask, the second byte from v36, a bit no reader here knows
+		// leaving the record's length unknown and so the payload's.
+		WORD fullMask = 0;
+		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, g_streamVersion,
+			fullMask);
+		if (extBytes < 0)
+		{
+			clent_SetError(pszError, errorLen, errors, (extBytes == SNAPMASK_TRUNCATED)
+				? "truncated mask for id %u" : "unknown mask bits for id %u", id, 0);
+			++errors;
+			return errors;
+		}
+		off += (unsigned int)extBytes;
+		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
 		// Whether a record carries a classId has ONE rule, shared with the
 		// writer, or the parse misaligns: the SNAPGRP_ENTER flag.
-		const bool entering = (rawMask & SNAPGRP_ENTER) != 0;
+		const bool entering = (fullMask & SNAPGRP_ENTER) != 0;
 
 		// The wire id indexes g_ghosts directly, which snap_assert_id_space
 		// guarantees, this net acting only on a shrunk table.
@@ -1737,9 +1821,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				++errors;
 				return errors;
 			}
-			memset(&st, 0, sizeof(st));
-			st.id = id;
-			st.classId = Read16(pData + off);
+			StartEnter(st, id, Read16(pData + off));
 			off += 2;
 			if (st.classId & SNAP_CLASS_TARGET)
 			{
@@ -1785,8 +1867,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		{
 			if (pStats != NULL)
 				pStats->late++;
-			const BYTE taken = (BYTE)(mask & ~clent_LateGroups(g, mask, serverTic));
-			g_stampKept += clent_GroupCount((BYTE)(mask & ~taken));
+			const WORD taken = (WORD)(mask & ~clent_LateGroups(g, mask, serverTic));
+			g_stampKept += clent_GroupCount((WORD)(mask & ~taken));
 			if (haveSum)
 				++g_sumLate;
 			if (taken != 0)
@@ -1795,12 +1877,12 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				clent_StampGroups(g, taken, serverTic);
 
 				SnapGhostSample& h = g.hist[g.head];
-				BYTE shown = taken;
+				WORD shown = taken;
 				if (gameTic < h.posTic)
-					shown &= (BYTE)~(SNAPGRP_POS | SNAPGRP_POSZ);
+					shown &= (WORD)~(SNAPGRP_POS | SNAPGRP_POSZ);
 				if (gameTic < h.appearTic)
-					shown &= (BYTE)~SNAPGRP_APPEAR;
-				g_stampHeldBack += clent_GroupCount((BYTE)(taken & ~shown));
+					shown &= (WORD)~SNAPGRP_APPEAR;
+				g_stampHeldBack += clent_GroupCount((WORD)(taken & ~shown));
 				if (shown != 0)
 					MergeGroups(h.state, g_mapFrame, st, shown);
 				// Applied, so the law and the measurement run from it.
@@ -1826,7 +1908,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		}
 
 		// Not late: every carried group is taken, an enter defining all.
-		clent_StampGroups(g, g.present ? mask : (BYTE)SNAPGRP_ALL, serverTic);
+		clent_StampGroups(g, g.present ? mask : (WORD)SNAPGRP_ALL, serverTic);
 
 		// The previous occupant's render history clears on `entering`, which
 		// a lost leave would skip inside the branch below.
@@ -1886,37 +1968,20 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			if ((g_enteredIds != NULL) && (g_enteredCount < SNAP_MAXID))
 				g_enteredIds[g_enteredCount++] = id;
 
-			// The local player's shot arriving, when it first can be drawn.
-			if (g_fireArmed && g.everMissile)
+			// The local player's shot arriving, when it first can be drawn, paired by tic (through
+			// the helper that defines the position scale), before or after its shot's arm.
+			if (g.everMissile)
 			{
-				const unsigned int waited = wallMS - g_fireMS;
-				if (waited > CLENT_FIRE_MATCH_MS)
-				{
-					g_fireArmed = false;
-					++g_fireUnmatched;
-				}
-				else
-				{
-					// Through the helper that defines the position scale.
-					const int dx = PosToUnits(st.qx) - g_fireX;
-					const int dy = PosToUnits(st.qy) - g_fireY;
-					if ((dx * dx + dy * dy)
-						<= (CLENT_FIRE_MATCH_UNITS * CLENT_FIRE_MATCH_UNITS))
-					{
-						const int b = (waited < 35) ? 0 : (waited < 70) ? 1
-							: (waited < 105) ? 2 : (waited < 175) ? 3 : 4;
-						++g_fireHist[b];
-						++g_fireSamples;
-						if (waited > g_fireWorstMS)
-							g_fireWorstMS = waited;
-						g_fireArmed = false;
-
-						// Its next few position records, whose catch-up tells
-						// enter latency from the bit's warm-up (9.3).
-						g_fireTrackId = id;
-						g_fireTrackRecs = 0;
-					}
-				}
+				clent_OwnFireInit();
+				SnapOwnMissile m;
+				m.servedTic = g_ownFireServed;
+				m.ms = wallMS;
+				m.x = PosToUnits(st.qx);
+				m.y = PosToUnits(st.qy);
+				m.id = id;
+				SnapOwnFireOut o;
+				ComputeOwnFireMissile(g_ownFire, m, o);
+				clent_OwnFireCount(o);
 			}
 		}
 		else
@@ -2980,7 +3045,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.effects = 3;
 			st.renderstate = 0x0DEADBEE;
 			IdCursorReset(one);
-			n = WriteRecord(payload, frame, 7, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 42, st);
+			n = WriteRecord(payload, frame, 7, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 42, st);
 
 			// id 9 enters at the opposite extremes, in the same payload.
 			memset(&st, 0, sizeof(st));
@@ -2993,7 +3058,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvy = 32000;
 			st.qvz = -8;
 			n += WriteRecord(payload + n, frame, 9, one,
-				(BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 43, st);
+				(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 43, st);
 
 			if (ApplyDelta(payload, n, 200, 200, 2000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: decode check: enters rejected\n"); ++failures; }
@@ -3054,7 +3119,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			memset(&st, 0, sizeof(st));
 			IdCursorReset(one);
 			unsigned int n = WriteRecord(payload, g_mapFrame, 9, one,
-				(BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+				(WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
 
 			SnapProps props;
 			memset(&props, 0, sizeof(props));
@@ -3116,7 +3181,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 		// Enter id 7, class 1, every group with SNAPGRP_ENTER, fields zero.
 		memset(&st, 0, sizeof(st));
 		IdCursorReset(one);
-		n = WriteRecord(payload, g_mapFrame, 7, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+		n = WriteRecord(payload, g_mapFrame, 7, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
 		if (ApplyDelta(payload, n, 100, 100, 1000, NULL, 0, NULL) != 0)
 			{ Printf("selftest: fixture enter rejected (id 7)\n"); ++failures; }
 
@@ -3162,7 +3227,8 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 8 * 4;						// 8 units/tic
 			st.misc = (BYTE)SNAP_MISC_BALLISTIC;	// extrapolate me
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, 9, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			n = WriteRecord(payload, g_mapFrame, 9, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+				1, st);
 			if (ApplyDelta(payload, n, 300, 300, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (id 9)\n"); ++failures; }
 
@@ -3204,7 +3270,8 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qx = 16;
 			st.qvx = 8 * 4;						// 8 units/tic, no missile bit
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, bid, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			n = WriteRecord(payload, g_mapFrame, bid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+				1, st);
 			if (ApplyDelta(payload, n, 390, 390, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (body held)\n"); ++failures; }
 			if (!SampleGhost(bid, 1050, pose) || (pose.x != x1) || pose.extrapolated)
@@ -3217,7 +3284,8 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 8 * 4;						// 8 units/tic
 			st.misc = SNAP_MISC_STEERING;		// unproven, so extrapvel and not ballistic
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, vid, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			n = WriteRecord(payload, g_mapFrame, vid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+				1, st);
 			if (ApplyDelta(payload, n, 400, 400, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (velocity exit)\n"); ++failures; }
 			st.qx = qx;
@@ -3269,7 +3337,8 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 25 * 4;
 			st.misc = SNAP_MISC_STEERING;			// unproven, as a new missile is
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, fid, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			n = WriteRecord(payload, g_mapFrame, fid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+				1, st);
 			if (ApplyDelta(payload, n, 700, 700, 5000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (first sample)\n"); ++failures; }
 			if (!SampleGhost(fid, 5050, pose)
@@ -3286,7 +3355,8 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 1;
 			st.misc = SNAP_MISC_STEERING;		// a body would be held, never drawn in its cell
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, sid, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			n = WriteRecord(payload, g_mapFrame, sid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+				1, st);
 			if (ApplyDelta(payload, n, 600, 600, 3000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (slow cell)\n"); ++failures; }
 			st.qx = 11;
@@ -3317,7 +3387,8 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			st.qvx = 25 * 4;						// 25 units/tic
 			st.misc = (WORD)SNAP_MISC_BALLISTIC;
 			IdCursorReset(one);
-			n = WriteRecord(payload, g_mapFrame, mid, one, (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			n = WriteRecord(payload, g_mapFrame, mid, one, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER),
+				1, st);
 			if (ApplyDelta(payload, n, 500, 500, 1000, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture enter rejected (event position)\n"); ++failures; }
 
@@ -3367,7 +3438,7 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			SetStreamVersion(ZSNAP_VERSION);
 			LateEntersUnheld(true);
 			memset(&st, 0, sizeof(st));
-			const BYTE enterMask = (BYTE)(SNAPGRP_ALL | SNAPGRP_ENTER);
+			const WORD enterMask = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
 
 			// Id 21, never held: a leave at 500, then enters at 498 and 502.
 			IdCursorReset(one);

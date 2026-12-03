@@ -7,7 +7,7 @@ import * as cap from "./capture.mjs";
 import * as shot from "./shot.mjs";
 import * as ui from "./ui.mjs";
 import { withLockedInstance, launchMode, describeMode, apiArgs } from "./play.mjs";
-import { resolveEngine, engineProcessCount, exited, slashed, launchInstance, stopInstance } from "./launch.mjs";
+import { resolveEngine, engineProcessCount, exited, slashed, launchInstance, stopInstance, launchesHidden } from "./launch.mjs";
 import { attach } from "./session.mjs";
 import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
@@ -136,11 +136,16 @@ export async function othersAfterClosing({ count = engineProcessCount, ms = 1500
   return n;
 }
 
+// [rc4l] Other engines that could cover a GL readback: none for a hidden suite, whose engines each run on a desktop of their own.
+export async function othersCovering({ hidden = launchesHidden(), wait = othersAfterClosing } = {}) {
+  return hidden ? 0 : wait();
+}
+
 // [rc4l] Build the wad, capture every map at every vantage from both sides, and judge; returns { lines, failed }.
 export async function compareTemplate({ name, wad, maps, vantages, boxes, sides = GL_VS_VULKAN, iwad = FREEDOOM2, port = 7796,
   size = [1280, 720] }) {
   // [rc4l] GL reads its frame back out of the window, so another engine on top can make it garbage.
-  const others = sides.some((sd) => sd.gl || sideBesideGl(sd)) ? await othersAfterClosing() : 0;
+  const others = sides.some((sd) => sd.gl || sideBesideGl(sd)) ? await othersCovering() : 0;
   if (others > 0) return { lines: [`${others} other engine window(s) open -- close them first`], failed: 1, refused: true };
   const exe = slashed(resolveEngine());
   const wadPath = writeTemplateFile(name, wad);
@@ -200,11 +205,45 @@ export function portAdjust(port, adjust = (o) => o) {
 }
 
 // [rc4l] An adjustment with one matrix setting laid over whatever the run adjusts, a skipped or absent scenario left as it is.
+// [Doruk-Aksoy] The comparison passed on, which the OpenGL pass needs to play a netgame on OpenGL clients rather than run it again on Vulkan.
 export function matrixAdjust(cvars, adjust = (o) => o) {
-  return (opts) => {
-    const a = adjust(opts);
+  return (opts, compare) => {
+    const a = adjust(opts, compare);
     return a && !a.skip ? withEverySideCvars(a, cvars) : a;
   };
+}
+
+// [Doruk-Aksoy] A netgame's configs cut to the first one each of its maps runs, leaving the others (ping, loss, other modes) to a full run.
+export function firstConfigs(maps, configs) {
+  const kept = new Set(maps.map((m) => configs.find((c) => !c.maps || c.maps.includes(m))).filter(Boolean));
+  return configs.filter((c) => kept.has(c));
+}
+
+// [Doruk-Aksoy] An adjustment for a quick run: each netgame on firstConfigs alone, over whatever the run adjusts.
+export function quickAdjust(adjust = (o) => o) {
+  return (opts, compare) => {
+    const a = adjust(opts, compare);
+    return a && !a.skip && compare?.netgame && a.configs ? { ...a, configs: firstConfigs(a.maps, a.configs) } : a;
+  };
+}
+
+// [Doruk-Aksoy] The bridge ports one scenario worker owns above its base: a server, its clients, offline instances and continuedisconnect's launch at +9.
+export const WORKER_PORT_SPAN = 20;
+
+export function workerPort(base, worker) {
+  return base + worker * WORKER_PORT_SPAN;
+}
+
+// [Doruk-Aksoy] fn(item, worker) for each item, up to jobs at once for those beside(item) allows and then the rest one at a time on worker 0; in order, one at a time, for a single job; results in the items' order.
+export async function runPool(items, jobs, fn, beside = () => true) {
+  const results = new Array(items.length);
+  const indices = items.map((_, i) => i);
+  const together = jobs > 1 ? indices.filter((i) => beside(items[i])) : [];
+  let next = 0;
+  const work = async (w) => { while (next < together.length) { const i = together[next++]; results[i] = await fn(items[i], w); } };
+  await Promise.all(Array.from({ length: Math.min(jobs, together.length) }, (_, w) => work(w)));
+  for (const i of indices.filter((i) => !together.includes(i))) results[i] = await fn(items[i], 0);
+  return results;
 }
 
 // [rc4l] withSideCvars for a whole run: a scenario without that side gives null, to be skipped rather than end the run.
@@ -441,6 +480,8 @@ export function isMain(metaUrl, argv1 = process.argv[1]) {
 // [rc4l] Scenarios by module URL, kept when one is imported rather than run, so `fuactl probe` and `fuactl scenarios` can launch it.
 const registered = new Map();
 export function scenarioOptions(metaUrl) { const e = registered.get(metaUrl); return e ? e.options : null; }
+// [Doruk-Aksoy] Whether a registered scenario may run beside others (scenarios --jobs): its comparison judges netgame state, not frame times a busy machine would move.
+export function scenarioBeside(metaUrl) { return !!registered.get(metaUrl)?.compare.besideOthers; }
 
 // [rc4l] An imported scenario as one call that runs its comparison (its options passed through adjust, with the comparison) and returns its outcome, or null if the module registered none; an adjust giving null, or { skip: reason }, skips it.
 export function scenarioRun(metaUrl, adjust = (o) => o) {
@@ -458,9 +499,11 @@ export function scenarioRun(metaUrl, adjust = (o) => o) {
 }
 
 // [rc4l] The template scenarios in dir (all, or those named), by file: the folder also holds measurement scripts that run as soon as they are imported.
+// [Doruk-Aksoy] A name may hold * for any run of characters, as net* for every netgame scenario named so.
 export function templateScenarioFiles(dir, names = []) {
+  const patterns = names.map((n) => new RegExp(`^${String(n).split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`));
   return fs.readdirSync(dir).filter((f) => f.endsWith(".mjs")
-    && (names.length === 0 || names.includes(f.slice(0, -4)))
+    && (patterns.length === 0 || patterns.some((p) => p.test(f.slice(0, -4))))
     && fs.readFileSync(path.join(dir, f), "utf8").includes("runScenarioIfMain("));
 }
 
@@ -576,7 +619,7 @@ export async function compareCounter({ name, wad, maps, vantages, counter, sides
 
 // [rc4l] GL against Vulkan from ONE frame of one Vulkan launch, for what moves with time (a scroller, an animation), where two launches never agree on the moment; `commands` run once the level is up, as a side's do.
 export async function compareSameFrame({ name, wad, maps, vantages, boxes, iwad = FREEDOOM2, port = 7796, size = [1280, 720], settleTics = 70, commands = [] }) {
-  const others = await othersAfterClosing();
+  const others = await othersCovering();
   if (others > 0) return { lines: [`${others} other engine window(s) open -- close them first`], failed: 1, refused: true };
   const exe = slashed(resolveEngine());
   return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: { name: "pair", glDraws: true, commands } }, async (c, map) => {
@@ -672,6 +715,8 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
   return { lines, failed };
 }
 compareNetplay.netgame = true;
+// [Doruk-Aksoy] Netgames are judged by state on their own ports, so scenarios --jobs runs them side by side.
+compareNetplay.besideOthers = compareHosted.besideOthers = true;
 
 for (const compare of [compareCounter, compareOverTime, compareSequence, compareQuit, compareSoak, compareEachLaunch, compareHosted, compareNetplay]) compare.judgedAlone = true;
 // [Doruk-Aksoy] A compare that judges GL and the backend in one frame, which an API without GL skips; a scenario's wrapper of one sets it too.

@@ -8,6 +8,8 @@
 #include "features/hwrender/computation/shaderdump_compute.h"
 #include "features/hwrender/computation/layoutvars_compute.h"
 #include "features/hwrender/computation/shadercache_compute.h"   // [Doruk-Aksoy] ComputeCachedShader
+#include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] GL translations on the pool
 #include "features/hwrender/computation/spirvoptimize_compute.h"   // [Doruk-Aksoy] ComputeOptimizeSpirv
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiShaderDefines, ComputeGLSLVersion
 #include "features/hwrender/diligent/dgglsl.h"   // [Doruk-Aksoy] TranslateShaderForGL
@@ -26,6 +28,9 @@
 #include "features/hwrender/computation/uploadtally_compute.h"
 #include <cstddef>
 #include <mutex>
+#include <chrono>
+#include <thread>
+#include <vector>
 #include "features/hwrender/diligent/dggputimer.h"   // [rc4l] gpu/frame_ms, gpu/world_ms, gpu/2d_ms
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] PagePaced
 #include "features/viewsetup/viewsetup.h"   // [MobiusU9B] the view's lens
@@ -287,7 +292,22 @@ std::string ShaderText(const char *source, int userShader)
 	return text;
 }
 
-Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async)
+// [Doruk-Aksoy] Off skips SPIRV-Tools' performance passes after glslang, which the driver's own compile of the pipeline repeats.
+static Diligent::SHADER_OPTIMIZATION_LEVEL ShaderOptimization(Diligent::IRenderDevice *dev)
+{
+	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, dev->GetDeviceInfo().Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU) ?
+		Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+}
+
+// [Doruk-Aksoy] A shader's GL text, made from the same SPIR-V the Vulkan device compiles, at the same optimization; safe on any thread.
+static void TranslateForGL(Diligent::IRenderDevice *dev, GLTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
+{
+	const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
+	t.ok = TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ShaderOptimization(dev), t.text, t.error);
+	t.done = true;
+}
+
+Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, GLTranslation *translated)
 {
 	Diligent::RefCntAutoPtr<Diligent::IShader> shader;
 	auto *dev = GetDevice();
@@ -301,23 +321,21 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TY
 	ci.Source = text.c_str();
 	// [Doruk-Aksoy] Asked for, compiled on the device's pool and waited for later; ignored by a device without the pool.
 	if (async) ci.CompileFlags |= Diligent::SHADER_COMPILE_FLAG_ASYNCHRONOUS;
-	// [Doruk-Aksoy] Off skips SPIRV-Tools' performance passes after glslang, which the driver's own compile of the pipeline repeats.
-	if (!zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, dev->GetDeviceInfo().Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU))
-		ci.ShaderOptimizationLevel = Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+	ci.ShaderOptimizationLevel = ShaderOptimization(dev);
 	ZX_ZONE("gpu/make_shader");   // [rc4l] a shader compiled
-	// [Doruk-Aksoy] GL takes GL's GLSL, made from the same SPIR-V the Vulkan device compiles, at the same optimization.
-	std::string glText;
+	// [Doruk-Aksoy] GL takes GL's GLSL, translated here unless the caller translated it ahead.
+	GLTranslation own;
 	if (OnOpenGL())
 	{
-		const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
-		std::string error;
-		if (!TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ci.ShaderOptimizationLevel, glText, error))
+		GLTranslation &t = translated != NULL ? *translated : own;
+		if (!t.done) TranslateForGL(dev, t, type, name, text);
+		if (!t.ok)
 		{
-			Printf(TEXTCOLOR_ORANGE "OpenGL: shader '%s' did not translate: %s\n", name, error.c_str());
+			Printf(TEXTCOLOR_ORANGE "OpenGL: shader '%s' did not translate: %s\n", name, t.error.c_str());
 			return shader;
 		}
-		ci.Source = glText.c_str();
-		DumpShader(type, (std::string(name) + " gl").c_str(), glText);
+		ci.Source = t.text.c_str();
+		DumpShader(type, (std::string(name) + " gl").c_str(), t.text);
 	}
 	dev->CreateShader(ci, &shader);
 	s_shadersMade += 1.0;
@@ -346,6 +364,42 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShader(Diligent::SHADER_TYPE t
 Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderAsync(Diligent::SHADER_TYPE type, const char *name, const char *source, int userShader)
 {
 	return CompileShaderWith(type, name, source, userShader, true);
+}
+
+std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(const std::vector<ShaderAsk> &asks)
+{
+	std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> out(asks.size());
+	auto *dev = GetDevice();
+	if (dev == NULL) return out;
+	std::vector<int> stages;
+	std::vector<std::string> texts;
+	for (const ShaderAsk &a : asks)
+	{
+		stages.push_back((int)a.type);
+		texts.push_back(ShaderText(a.source, a.userShader));
+	}
+	// [Doruk-Aksoy] On GL each new text is translated on the job pool first, glslang and SPIRV-Cross being the CPU half of a GL compile.
+	std::vector<GLTranslation> gl(asks.size());
+	if (OnOpenGL())
+	{
+		const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
+		auto translate = [&](int k, int) { const int i = todo[k]; TranslateForGL(dev, gl[i], asks[i].type, asks[i].name.c_str(), texts[i]); };
+		zx::jobs::Pool().ParallelFor((int)todo.size(), translate);
+	}
+	for (size_t i = 0; i < asks.size(); i++)
+		out[i] = zx::hwrender::ComputeCachedShader(s_shaderCache, stages[i], texts[i], [&]() {
+			DumpShader(asks[i].type, asks[i].name.c_str(), texts[i]);
+			return CompileShaderText(asks[i].type, asks[i].name.c_str(), texts[i], true, &gl[i]);
+		});
+	return out;
+}
+
+void SettleShaders(const std::vector<Diligent::IShader *> &shaders)
+{
+	// [Doruk-Aksoy] Diligent's GL device links a shader's program only once its status is asked after its compile ends, so each is asked in turn without a wait, or every link would wait for the one before it.
+	zx::hwrender::ComputeSettleAll((int)shaders.size(),
+		[&](int i) { return shaders[i] == NULL || shaders[i]->GetStatus(false) != Diligent::SHADER_STATUS_COMPILING; },
+		[]() { std::this_thread::sleep_for(std::chrono::milliseconds(1)); });
 }
 
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso)

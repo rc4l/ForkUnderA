@@ -92,7 +92,10 @@ rather than the previous frame's:
    and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
    from it: a standing mirror is linked as its class is, any other only while solid, and a link
    change unlinks before `MF_NOBLOCKMAP` changes and relinks after, which a flip of
-   `fua_csnap_mirror_link` takes too.
+   `fua_csnap_mirror_link` takes too. Health is set too, but for a player's: `HealthBase` plus the
+   wire's HEALTH, which is 0 wherever the server still sends `SERVERCOMMANDS_SetThingHealth`, so
+   there a mirror keeps its class base. `GhostFoldApplied` sets it as each payload lands as well,
+   so a script in that tic reads it however seldom the client draws.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -103,9 +106,13 @@ rather than the previous frame's:
    its rise to the ceiling. A ghost the smoothing leaves alone (held, outside the smoothed
    population) moves only on its first frame of each tic and the engine's tic interpolation slides
    it over the tic from where it stood, as stock slides an actor its tic moved; on every other ghost
-   that interpolation is neutralised. The relink is skipped when nothing moved. Since a mirror never
-   ticks, the ghost frame ends every mirror's slide at each tic's start, as the engine's tic does
-   for an actor that ticks.
+   that interpolation is neutralised. The relink is skipped when nothing moved, and a relink, like
+   a creation, settles the floor (`ghost_SettleFloor`): `floorz`, `ceilingz`, `dropoffz`, the
+   pics and the sectors from the sector under the centre, then for a walker standing above that
+   floor (`ComputeMirrorFloorScan`) `P_FindFloorCeiling`, the highest floor under its box, as the
+   server's `P_CheckPosition` holds it; nothing else ever set a mirror's floor after its spawn.
+   Since a mirror never ticks, the ghost frame ends every mirror's slide at each tic's start, as
+   the engine's tic does for an actor that ticks.
 
    The wall clamp's arithmetic and the smoothing are pure units. `wall_compute` gives the path
    (`ComputeWallPath`), where it first touches each line the trace returns (`ComputeWallContact`, on
@@ -149,7 +156,10 @@ jump. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state 
 special expression. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump; of these only a jump runs the new state's spawners, owed the record's
-age up to 8 tics, with the mirror placed where it was then.
+age up to 8 tics, with the mirror placed where it was then. A missile action that would spawn on
+the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
+(`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
+snapshot never carries.
 
 ## Cosmetic events
 
@@ -226,8 +236,9 @@ an event a window total.
   level 3 as `SpawnPuff`, and at level 3, where that command is suppressed, as the snapshot's
   mirror of the puff (`ghost_CreateMirror`).
 - The ghostframe line's `relink` adds the relinks' time a fill, taken in a diagnostics build only
-  (`untimed` otherwise), and `linked`, the mirrors in the blockmap; the collide line names the link
-  rule (`class` or `band`) and counts link changes, the read-back an A/B of the two wants.
+  (`untimed` otherwise), `linked`, the mirrors in the blockmap, and `box floors`, the box scans a
+  fill, inside that time; the collide line names the link rule (`class` or `band`) and counts link
+  changes, the read-back an A/B of the two wants.
 - `fua_csnap_ghostinfo`'s `age` is milliseconds since the newest state arrived: small means any
   staleness is this client's, thousands that the entity is not reaching it, and small while a
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
@@ -278,10 +289,13 @@ Lookups:
   module), and the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no
   other walk and no thinker run visits them.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
-  which the mirror's class health can't say until mirror health is carried.
+  the server's `MF_CORPSE`, whose record also carries the health that agrees with it.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
   reserved id), or NULL when it holds none or the actor is no mirror. ACS handles use it so no handle
   names a mirror that has a legacy copy behind it.
+- `MissilePassesOwnCopy`: whether a missile a mirror fired passes the shooter's hidden legacy copy,
+  which below level 3 stands where the mirror does and would explode the missile on its spawn
+  (`ComputeMissilePassesCopy`; a `+HITOWNER` missile does not pass).
 - `MirrorStandsIn`: whether a mirror stands in for its actor, no legacy actor holding its id on
   this client (`ComputeMirrorMayCollide`'s rule), as at level 3. Where it holds, scripts take the
   mirror for the actor: an ACS handle names the mirror itself.
@@ -465,7 +479,8 @@ call this header:
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
-  `fua_unlagged_report` the hit's snapshot id.
+  `fua_unlagged_report` the hit's snapshot id; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
+  shooter test, only for a hidden copy.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
@@ -501,8 +516,9 @@ the 100% line gate:
   oldest first (`ComputeShotPuffPair`).
 - `computation/follow_compute_test.cpp`, the parts this page owns: a standing mirror linked as its
   class is under the link rule and only while solid otherwise or beside a legacy copy
-  (`ComputeMirrorLinked`), and a corpse's life bits cleared and a raised one's put back
-  (`ComputeMirrorLifeFlags`).
+  (`ComputeMirrorLinked`), a corpse's life bits cleared and a raised one's put back
+  (`ComputeMirrorLifeFlags`), and the box scan only for a walker above its centre's floor
+  (`ComputeMirrorFloorScan`).
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it

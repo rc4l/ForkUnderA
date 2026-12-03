@@ -93,6 +93,9 @@ bool RespawnBehindMirror(AActor *pActor, bool bFog);
 
 // [Doruk-Aksoy] The client's own actor a snapshot mirror draws, which scripts read, or NULL when it holds none or pMirror is no mirror.
 AActor* ActorBehindMirror(const AActor *pMirror);
+// [Kaori-Chani] Whether pMissile, fired by a mirror, passes pThing as its shooter's hidden legacy
+// copy, which below level 3 stands where the mirror does (ComputeMissilePassesCopy).
+bool MissilePassesOwnCopy(AActor *pMissile, const AActor *pThing);
 // [Kaori-Chani] The net id scripts and tools see: a mirror's snapshot id, else the actor's NetID.
 unsigned int NetIDOf(const AActor *pActor);
 // [Kaori-Chani] Whether pActor is a mirror that stands in for its actor, no legacy actor holding

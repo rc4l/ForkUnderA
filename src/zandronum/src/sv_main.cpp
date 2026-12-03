@@ -106,6 +106,7 @@
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
 #include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
+#include "features/net-session/computation/reliablekeepalive_compute.h"   // [Doruk-Aksoy] ComputeReliableKeepalive
 #include "computation/acsuserinfo_compute.h"   // [rc4l] ComputeSendsUserinfoCvar, ComputeUserinfoMayKick
 #include "computation/statuschange_compute.h"   // [rc4l] ComputeMoveClearsStatuses
 #include "computation/settingtext_compute.h"   // [rc4l] ComputeFloatSettingText
@@ -3210,7 +3211,13 @@ void SERVER_WriteCommands( void )
 		if ( SERVER_GetClient ( ulIdx )->bWeaponChangeRequested && ( ( gametic - SERVER_GetClient ( ulIdx )->bLastWeaponChangeRequestTick ) > 2 ) )
 			SERVERCOMMANDS_Nothing( ulIdx, true );
 
-		// Don't need to update origin every tic. 
+		// [Doruk-Aksoy] features/net-session: the same for every reliable packet, a keepalive to a client that got none for a second so its sequence reveals a lost last one.
+		static zx::net::ReliableWatch reliableWatch[MAXPLAYERS];
+		if (( players[ulIdx].bIsBot == false )
+			&& zx::net::ComputeReliableKeepalive( reliableWatch[ulIdx], (int)SERVER_GetClient( ulIdx )->SavedPackets.NextSequence( ), gametic, TICRATE ))
+			SERVERCOMMANDS_Nothing( ulIdx, true );
+
+		// Don't need to update origin every tic.
 		// [BB] The client decides how often he wants to be updated.
 		// The server sends origin and velocity of a 
 		// player and the client always knows origin on the next tic.
@@ -3921,6 +3928,9 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_MaxStepHeight, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( pActor->MaxDropOffHeight != pActor->GetDefault( )->MaxDropOffHeight )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_MaxDropOffHeight, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
+	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's species if it's changed.
 	if ( strcmp( pActor->Species, pActor->GetDefault()->Species ) != 0 )

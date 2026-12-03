@@ -522,6 +522,8 @@ static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed
 static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
 static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
+// [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
+static unsigned int g_tgtNeverHeld = 0;
 static TMap<const PClass*, unsigned int>	g_tgtNoneByClass;
 
 enum { MS_SEED, MS_RESYNC, MS_BEHIND, MS_UNDECIDED, MS_JUMP };
@@ -538,11 +540,12 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 	if (bOk)
 	{
 		++g_msActions;
-		// Counted only where the action would have spawned with a target.
-		if ((g_msSelf != NULL) && (g_msSelf->target == NULL))
+		// Counted only where the action would have spawned with what it aims at.
+		if (g_msSelf != NULL)
 		{
-			const int need = CustomMissileNeedsTarget(g_msSelf, pState);
-			if (need == 1)
+			const int need = MissileNeedsAim(g_msSelf, pState);
+			const bool bNoTarget = (g_msSelf->target == NULL);
+			if ((need == SNAP_AIM_TARGET) && bNoTarget)
 			{
 				if (g_msSelf->flags & MF_MISSILE)
 					++g_tgtNoneMissile;
@@ -550,7 +553,12 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 					++g_tgtNoneOther;
 				ghost_CountClass(g_tgtNoneByClass, g_msSelf->GetClass());
 			}
-			else if (need == 2)
+			else if (need == SNAP_AIM_NEVER)
+			{
+				++g_tgtNeverHeld;
+				ghost_CountClass(g_tgtNoneByClass, g_msSelf->GetClass());
+			}
+			else if ((need == SNAP_AIM_UNKNOWN) && bNoTarget)
 				++g_tgtNoneUnknown;
 		}
 	}
@@ -772,6 +780,17 @@ AActor* zx::netsnapshot::ActorBehindMirror(const AActor* pMirror)
 	// [Doruk-Aksoy] A player's mirror sits at the player's reserved id, which its pawn holds too.
 	AActor* const pReal = g_ActorNetIDList.findPointerByID((unsigned short)*pId);
 	return ((pReal != NULL) && ((pReal->NetworkFlags & NETFL_MIRROR) == 0)) ? pReal : NULL;
+}
+
+bool zx::netsnapshot::MissilePassesOwnCopy(AActor* pMissile, const AActor* pThing)
+{
+	if ((pMissile == NULL) || (pThing == NULL))
+		return false;
+	const AActor* const pTarget = pMissile->target;
+	const bool targetIsMirror = (pTarget != NULL) && ((pTarget->NetworkFlags & NETFL_MIRROR) != 0);
+	return ComputeMissilePassesCopy(targetIsMirror, (pThing->STFlags & STFL_SNAPGHOSTHIDDEN) != 0,
+		targetIsMirror && (ActorBehindMirror(pTarget) == pThing),
+		(pMissile->flags8 & MF8_HITOWNER) != 0);
 }
 
 unsigned int zx::netsnapshot::NetIDOf(const AActor* pActor)
@@ -1212,6 +1231,27 @@ static bool ghost_ClassCollides(unsigned int classId)
 		&& ((pDef->flags & (MF_NOBLOCKMAP | MF_NOCLIP)) == 0);
 }
 
+// [Kaori-Chani] Box scans ghost_SettleFloor ran, a window total for the ghostframe line.
+static QWORD g_ghostFloorScans = 0;
+
+// [Kaori-Chani] A mirror's floor and ceiling where it now stands, which no relink sets: the centre
+// sector's planes, and the box's for a walker standing above that floor (ComputeMirrorFloorScan).
+static void ghost_SettleFloor(AActor* pActor)
+{
+	sector_t* const pSec = pActor->Sector;
+	pActor->floorz = pActor->dropoffz = pSec->floorplane.ZatPoint(pActor->x, pActor->y);
+	pActor->ceilingz = pSec->ceilingplane.ZatPoint(pActor->x, pActor->y);
+	pActor->floorsector = pActor->ceilingsector = pSec;
+	pActor->floorpic = pSec->GetTexture(sector_t::floor);
+	pActor->ceilingpic = pSec->GetTexture(sector_t::ceiling);
+	const bool walker = (pActor->GetDefault()->flags & (MF_NOGRAVITY | MF_FLOAT)) == 0;
+	if (ComputeMirrorFloorScan(walker, pActor->z.Raw(), pActor->floorz.Raw(), (int64_t)FRACUNIT))
+	{
+		P_FindFloorCeiling(pActor, 0);
+		++g_ghostFloorScans;
+	}
+}
+
 static unsigned int ghost_SpeedForClass(unsigned int classId)
 {
 	if (classId >= g_classSpeedCache.Size())
@@ -1276,6 +1316,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	pActor->flags |= MF_NOBLOCKMAP | MF_NOGRAVITY | MF_NOCLIP;
 	pActor->flags5 |= MF5_NOINTERACTION;
 	pActor->LinkToWorld();
+	ghost_SettleFloor(pActor);
 
 	// The gameplay guards' mark, apart from the flags collision clears.
 	pActor->NetworkFlags |= NETFL_MIRROR;
@@ -2169,6 +2210,17 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 		outX, outY, outZ);
 }
 
+// [Kaori-Chani] A mirror's health is the class base plus the wire's difference, 0 wherever the
+// server sends SetThingHealth instead, so there it keeps its base; a player's mirror is left alone.
+static void ghost_TakeHealth(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor != NULL)
+		pActor->health = HealthBase(pActor->GetClass()) + pose.health;
+}
+
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
 // payload wrote a record for folds into its own carried smoothing at the moment the
 // payload arrived, so two packets inside one tic fold in turn rather than both from the
@@ -2176,13 +2228,23 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 {
 	++g_payloadsApplied;
-	if (g_smooth == NULL)
-		return;
-
 	unsigned int n = 0;
 	const unsigned int * pIds = TouchedIds(n);
 	if ((pIds == NULL) || (n == 0))
 		return;
+
+	// [Kaori-Chani] Health on the packet clock too, so a script run in the tic its record lands
+	// reads it however seldom the client draws.
+	if (g_smooth == NULL)
+	{
+		for (unsigned int k = 0; k < n; ++k)
+		{
+			SnapGhostPose pose;
+			if ((pIds[k] < SNAP_MAXID) && SampleGhostQuiet(pIds[k], nowMS, pose))
+				ghost_TakeHealth(pIds[k], pose);
+		}
+		return;
+	}
 
 	// The tic before this one is counted now, so what is held is always the newest
 	// refill of the tic in hand.
@@ -2204,6 +2266,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		SnapGhostPose pose;
 		if (SampleGhostQuiet(id, nowMS, pose) == false)
 			continue;
+		ghost_TakeHealth(id, pose);
 
 		fixed_t hx = pose.x, hy = pose.y, hz = pose.z;
 		ghost_Fold(g_smooth[id], id, pose, nowMS, thisRefill, hx, hy, hz);
@@ -2763,6 +2826,8 @@ void zx::netsnapshot::GhostFrame()
 				++nLinked;
 		}
 
+		ghost_TakeHealth(id, pose);
+
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;
 		bool promotedToNear = false;
@@ -2926,6 +2991,7 @@ void zx::netsnapshot::GhostFrame()
 			pActor->y = pos[1];
 			pActor->z = pos[2];
 			pActor->LinkToWorld();
+			ghost_SettleFloor(pActor);
 #ifdef FUA_DIAGNOSTICS
 			relinkRaw += (QWORD)(TIC_GetRawCounter() - relinkStart);
 #endif
@@ -3613,14 +3679,15 @@ static void ghost_Report()
 		mysnprintf(szRelinkMS, sizeof(szRelinkMS), "untimed");
 #endif
 		ghost_Print("[snap] ghostframe: %u mirrors | near %.0f (max %u) mid %.0f far %.0f | "
-			"relink %.0f (max %u, %s) linked %.0f create %.1f (recreate %.1f) | gc %.0f-%.0fMB | "
+			"relink %.0f (max %u, %s) linked %.0f box floors %.2f create %.1f (recreate %.1f) | "
+			"gc %.0f-%.0fMB | "
 			"ghostMS %.1f (%.2f/f) | sim %.2f/f render %.2f/f | tics %.2f/f | "
 			"think %.2f/f fx %.2f/f parse %.2f/f gtick %.2f/f netupd %.2f/f | %u fills/5s\n",
 			g_mirrorCount,
 			(double)g_ghostNearAccum * inv, g_ghostNearMax,
 			(double)g_ghostMidAccum * inv, (double)g_ghostFarAccum * inv,
 			(double)g_ghostRelinkAccum * inv, g_ghostRelinkMax, szRelinkMS,
-			(double)g_ghostLinkedAccum * inv,
+			(double)g_ghostLinkedAccum * inv, (double)g_ghostFloorScans * inv,
 			(double)g_ghostCreateAccum * inv,
 			(double)g_ghostRecreateAccum * inv,
 			(double)g_gcAllocMin / (1024.0 * 1024.0),
@@ -4081,13 +4148,17 @@ static void ghost_Report()
 			g_msActions = g_msSpawned = g_msOwedTics = 0;
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;
 		}
-		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther + g_tgtNoneUnknown > 0)
+		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther
+			+ g_tgtNoneUnknown + g_tgtNeverHeld > 0)
 		{
 			const FString top = ghost_TopClasses(g_tgtNoneByClass);
 			ghost_Print("[snap] missile target: resolved at enter %u, late %u, never %u"
-				" | A_CustomMissile with no target that would spawn: missile caster %u, other %u, unknown %u | top:%s\n",
-				g_tgtAtEnter, g_tgtLate, g_tgtNever, g_tgtNoneMissile, g_tgtNoneOther, g_tgtNoneUnknown, top.GetChars());
+				" | a missile action with nothing to aim at that would spawn: missile caster %u,"
+				" other %u, never held %u, unknown %u | top:%s\n", g_tgtAtEnter, g_tgtLate,
+				g_tgtNever, g_tgtNoneMissile, g_tgtNoneOther, g_tgtNeverHeld, g_tgtNoneUnknown,
+				top.GetChars());
 			g_tgtAtEnter = g_tgtLate = g_tgtNever = g_tgtNoneMissile = g_tgtNoneOther = g_tgtNoneUnknown = 0;
+			g_tgtNeverHeld = 0;
 			g_tgtNoneByClass.Clear();
 		}
 
@@ -4362,12 +4433,38 @@ static void ghost_Report()
 	}
 	// The local player's own projectiles, apart from the monster-fired ones.
 	{
-		unsigned int fh[CLENT_FIRE_BUCKETS], fs = 0, fw = 0, fu = 0;
+		unsigned int fh[CLENT_FIRE_BUCKETS], fs = 0, fw = 0, fu = 0, fd = 0;
+		unsigned int wsum = 0, wworst = 0, fa = 0;
 		unsigned int jn[4];
 		double ja[4], jw[4];
-		// Read, not printed: on a client the missile's enter lands before the stamp, so the
-		// figure was the gap between shots rather than fire to draw (entities.md).
-		LocalFireStats(fh, fs, fw, fu, ja, jn, jw);
+		LocalFireStats(fh, fs, fw, fu, fd, wsum, wworst, fa, ja, jn, jw);
+		if ((fs != 0) || (fu != 0) || (fa != 0))
+		{
+			char jbuf[160];
+			unsigned int jat = 0;
+			jbuf[0] = '\0';
+			for (unsigned int k = 0; k < 4; ++k)
+			{
+				if (jat >= sizeof(jbuf) - 1)
+					break;
+				// The SAMPLE COUNT is printed, so an ordinal's figure says
+				// whether it came from two shots or fifty.
+				const int w = mysnprintf(jbuf + jat, sizeof(jbuf) - jat,
+					" #%u %.0f/%.0f u/t x%u", k + 1,
+					(jn[k] > 0) ? (ja[k] / (double)jn[k]) : 0.0,
+					jw[k], jn[k]);
+				if (w > 0)
+					jat += (unsigned int)w;
+			}
+			const double finv = (fs > 0) ? (100.0 / (double)fs) : 0.0;
+			ghost_Print("[snap] own fire: %u shots | to first draw <35ms %.0f%% "
+				"<70 %.0f%% <105 %.0f%% <175 %.0f%% 175+ %.0f%% (worst %u ms)"
+				" | fire to served %.1f tics (worst %u) | speed by record (mean/worst)%s"
+				" | %u unmatched, %u untimed, %u double arms\n",
+				fs, fh[0] * finv, fh[1] * finv, fh[2] * finv,
+				fh[3] * finv, fh[4] * finv, fw, (fs > 0) ? ((double)wsum / (double)fs) : 0.0,
+				wworst, jbuf, fu, fa, fd);
+		}
 	}
 
 	// Reported whether or not it is on, so "off" and "on but reaching
@@ -4551,7 +4648,7 @@ static void ghost_Report()
 	g_ghostNearAccum = g_ghostMidAccum = g_ghostFarAccum = 0;
 	g_ghostRelinkAccum = g_ghostCreateAccum = g_ghostRecreateAccum = 0;
 	g_ghostSolidAccum = g_ghostSolidChangeAccum = g_ghostSolidCorpseAccum = 0;
-	g_ghostLinkedAccum = g_ghostLinkChangeAccum = g_ghostRelinkRaw = 0;
+	g_ghostLinkedAccum = g_ghostLinkChangeAccum = g_ghostRelinkRaw = g_ghostFloorScans = 0;
 	g_ghostSolidMax = 0;
 	g_gcAllocSeen = false;
 	g_mirrorLookupOk = g_mirrorLookupEmpty = 0;
