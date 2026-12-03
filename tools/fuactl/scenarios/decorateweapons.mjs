@@ -1,5 +1,5 @@
-// [Doruk-Aksoy] UZDoom's weapon parameters a player's own weapon calls (features/decorate-uzdoom): exit 0 when CPF_STEALARMOR, A_ReFire's autoswitch and
-// SWF_SELECTPRIORITY each leave their mark in the player's inventory offline and on a player's client.
+// [Doruk-Aksoy] UZDoom's weapon and inventory actions a player calls (features/decorate-uzdoom): exit 0 when CPF_STEALARMOR, A_ReFire's autoswitch, SWF_SELECTPRIORITY,
+// A_SetInventory, WRF_ALLOWUSER2 and A_Morph each leave their mark in the player's inventory offline and on a player's client.
 //
 // usage:  node scenarios/decorateweapons.mjs [--uzdoom]   (--uzdoom plays the same steps in a UZDoom build and judges its log)
 import fs from "node:fs";
@@ -14,8 +14,8 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const BAG_NUM = 31900;
 
-// [Doruk-Aksoy] A weapon a line each: its properties, then Ready, Fire and the rest, with Freedoom's fist or pistol sprites.
-const weapon = (name, sprite, props, fire, ready = []) => `actor ${name} : Weapon
+// [Doruk-Aksoy] A weapon a line each: its properties, then Ready (A_WeaponReady with readyFlags), Fire, and more states each returning to Ready, with Freedoom's fist or pistol sprites.
+const weapon = (name, sprite, props, fire, ready = [], { readyFlags = "", more = {} } = {}) => `actor ${name} : Weapon
 {
 ${props.map((p) => `\t${p}`).join("\n")}
 \tStates
@@ -31,14 +31,31 @@ ${props.map((p) => `\t${p}`).join("\n")}
 \t\tLoop
 \tReady:
 ${ready.map((s) => `\t\t${s}`).join("\n")}
-\t\t${sprite} A 1 A_WeaponReady
+\t\t${sprite} A 1 A_WeaponReady${readyFlags ? `(${readyFlags})` : ""}
 \t\tLoop
 \tFire:
 ${fire.map((s) => `\t\t${s}`).join("\n")}
 \t\tGoto Ready
+${Object.entries(more).map(([label, states]) => `\t${label}:\n${states.map((s) => `\t\t${s}\n`).join("")}\t\tGoto Ready\n`).join("")}\t}
+}
+`;
+
+// [Doruk-Aksoy] An inventory-bar item whose Use runs one action.
+const usable = (name, action) => `actor ${name} : CustomInventory
+{
+\t+INVENTORY.INVBAR
+\tStates
+\t{
+\tUse:
+\t\tTNT1 A 0 ${action}
+\t\tStop
 \t}
 }
 `;
+
+// [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
+export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe"];
+export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
 
 export const DECORATE = `actor ZxPunchBag ${BAG_NUM}
 {
@@ -69,22 +86,51 @@ actor ZxBestReady : Inventory
 {
 \tInventory.MaxAmount 1000
 }
-// [Doruk-Aksoy] Used rather than picked up, since ACS's GiveInventory puts back the pending weapon a pickup chose, in both engines.
-actor ZxSelBest : CustomInventory
+actor ZxSetTok : Inventory
 {
-\t+INVENTORY.INVBAR
-\tStates
-\t{
-\tUse:
-\t\tTNT1 A 0 A_SelectWeapon("None", SWF_SELECTPRIORITY)
-\t\tStop
-\t}
+\tInventory.MaxAmount 10
 }
+// [Doruk-Aksoy] Used rather than picked up, since ACS's GiveInventory puts back the pending weapon a pickup chose, in both engines.
+${usable("ZxSelBest", 'A_SelectWeapon("None", SWF_SELECTPRIORITY)')}
+// [Doruk-Aksoy] An item's Use runs on the server alone, so the player's client holds only what the server sends of each set.
+${[3, 8, 2].map((n) => usable(`ZxSetInv${n}`, `A_SetInventory("ZxSetTok", ${n})`)).join("")}
 ${weapon("ZxStealFist", "PUNG", ["Weapon.SelectionOrder 9000", "+WEAPON.MELEEWEAPON"],
   ['PUNG B 4 A_CustomPunch(20, true, CPF_STEALARMOR, "BulletPuff", 0, 1.0)', "PUNG C 8"])}
 ${weapon("ZxReGun", "PISG", ["Weapon.SelectionOrder 100", 'Weapon.AmmoType "ZxReAmmo"', "Weapon.AmmoUse 1", "Weapon.AmmoGive 1"],
   ['PISG A 0 A_TakeInventory("ZxReAmmo", 1)', "PISG A 10", 'PISG A 0 A_ReFire("", false)', 'PISG A 0 A_GiveInventory("ZxReKept")'])}
 ${weapon("ZxBestGun", "PISG", ["Weapon.SelectionOrder 1", "Weapon.AmmoUse 0"], ["PISG A 1"], ['PISG A 0 A_GiveInventory("ZxBestReady")'])}
+actor ZxUserMark : Inventory
+{
+\tInventory.MaxAmount 100
+}
+// [Doruk-Aksoy] Each user state marks the player through a script only the server runs, so a client's mark proves the server saw the button.
+${weapon("ZxUserGun", "PISG", ["Weapon.SelectionOrder 2000", "Weapon.AmmoUse 0"], ["PISG A 1"], [], { readyFlags: "WRF_ALLOWUSER2",
+  more: Object.fromEntries(["User1", "User2"].map((s) => [s, [`PISG A 0 ACS_Execute(${giveScript("ZxUserMark")}, 0)`, "PISG A 10"]])) })}
+actor ZxPigGun : Weapon
+{
+\tWeapon.SelectionOrder 9999
+\t+WEAPON.CHEATNOTWEAPON
+\tStates
+\t{
+\tReady:
+\t\tPISG A 1 A_WeaponReady
+\t\tLoop
+\tSelect:
+\t\tPISG A 1 A_Raise
+\t\tLoop
+\tDeselect:
+\t\tPISG A 1 A_Lower
+\t\tLoop
+\tFire:
+\t\tPISG A 1
+\t\tGoto Ready
+\t}
+}
+actor ZxPigPlayer : DoomPlayer
+{
+\tPlayer.MorphWeapon "ZxPigGun"
+}
+${usable("ZxMorphMe", 'A_Morph("ZxPigPlayer")')}
 `;
 
 export function buildMap() {
@@ -98,22 +144,31 @@ export function buildMap() {
   return m;
 }
 
-// [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
-export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest"];
-export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
 export const behavior = () => acsScripts(GIVES.map((cls, i) => ({ code: [PCD.PUSHNUMBER, i, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE],
   number: i + 1, type: SCRIPT.CLOSED, flags: SCRIPTF.NET })), GIVES);
 
 export const buildDecorateWeaponsPk3 = () => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(), { behavior: behavior() })) }, { name: "decorate.txt", data: DECORATE }]);
+
+// [Doruk-Aksoy] Gives the player an item through its NET script, then uses it.
+const giveAndUse = (cls) => [`puke ${giveScript(cls)}`, "wait 10", `use ${cls}`, "wait 15"];
 
 // [Doruk-Aksoy] Each step: the console commands that play it (a press held for exact tics by the console's own wait), and the item whose count it then judges.
 export const STEPS = [
   { id: "punchsteal", what: "A_CustomPunch's CPF_STEALARMOR drains 20 damage into 20 armour",
     play: [`puke ${giveScript("ZxStealFist")}`, "wait 10", "use ZxStealFist", "wait 40", "+attack;wait 3;-attack", "wait 20"], mark: "BasicArmor", ok: (n) => n === 20 },
   { id: "refirekeep", what: "A_ReFire's autoswitch false keeps an empty weapon up",
-    play: [`puke ${giveScript("ZxReGun")}`, "wait 10", "use ZxReGun", "wait 40", "+attack;wait 2;-attack", "wait 30"], mark: "ZxReKept", ok: (n) => n === 1 },
+    play: [`puke ${giveScript("ZxReGun")}`, "wait 10", "use ZxReGun", "wait 60", "+attack;wait 5;-attack", "wait 30"], mark: "ZxReKept", ok: (n) => n === 1 },
   { id: "selectbest", what: "A_SelectWeapon's SWF_SELECTPRIORITY picks the best weapon when the named one is missing",
     play: [`puke ${giveScript("ZxBestGun")}`, "wait 10", `puke ${giveScript("ZxSelBest")}`, "wait 10", "use ZxSelBest", "wait 100"], mark: "ZxBestReady", ok: (n) => n > 0 },
+  { id: "setinvraise", what: "A_SetInventory gives 3, then raises the player's count to 8",
+    play: [...giveAndUse("ZxSetInv3"), ...giveAndUse("ZxSetInv8")], mark: "ZxSetTok", ok: (n) => n === 8 },
+  { id: "setinvtake", what: "A_SetInventory takes the player's count down to 2", play: giveAndUse("ZxSetInv2"), mark: "ZxSetTok", ok: (n) => n === 2 },
+  { id: "userstate", what: "A_WeaponReady's WRF_ALLOWUSER2 lets the User2 button jump to its state, and User1, not allowed, nowhere",
+    play: [`puke ${giveScript("ZxUserGun")}`, "wait 10", "use ZxUserGun", "wait 60", "+user1;wait 3;-user1", "wait 15", "+user2;wait 3;-user2", "wait 30"],
+    mark: "ZxUserMark", ok: (n) => n === 1 },
+  // [Doruk-Aksoy] Last, since the morphed player holds only its morph weapon.
+  { id: "morphplayer", what: "A_Morph turns the player into a player class, whose morph weapon it then holds", play: [...giveAndUse("ZxMorphMe"), "wait 20"],
+    mark: "ZxPigGun", ok: (n) => n === 1 },
 ];
 
 // [Doruk-Aksoy] What is wrong with a step's listing, naming the count read, or null.

@@ -6,6 +6,7 @@ ACTOR Actor native //: Thinker
 	Radius 20
 	Height 16
 	Mass 100
+	DefThreshold 100
 	RenderStyle Normal
 	Alpha 1
 	MinMissileChance 200
@@ -70,6 +71,7 @@ ACTOR Actor native //: Thinker
 	native int reactiontime;
 	native fixed_t meleerange;
 	native int threshold;
+	native int DefThreshold;
 	native fixed_t FloatSpeed;
 	native int tics;
 	native fixed_t gravity;
@@ -110,6 +112,7 @@ ACTOR Actor native //: Thinker
 
 	action native A_MonsterRail();
 	action native A_BFGSpray(class<Actor> spraytype = "BFGExtra", int numrays = 40, int damagecount = 15, float angle = 0, float distance = 0, float vrange = 0, int defdamage = 0, int flags = 0);
+	action native A_RadiusDamageSelf(int damage = 128, float distance = 128, int flags = 0, class<Actor> flashtype = "None");
 	action native A_Pain();
 	action native A_NoBlocking(bool drop = true);	// [Doruk-Aksoy] uzdoom: drop
 	action native A_XScream();
@@ -123,6 +126,7 @@ ACTOR Actor native //: Thinker
 	action native A_SPosAttack();
 	action native A_SPosAttackUseAtkSound();
 	action native A_VileChase();
+	action native A_CheckForResurrection(state healstate = "", sound healsound = "");
 	action native A_VileStart();
 	action native A_VileTarget(class<Actor> fire = "ArchvileFire");
 	action native A_VileAttack(sound snd = "vile/stop", int initialdmg = 20, int blastdmg = 70, int blastradius = 70, float thrustfac = 1.0, name damagetype = "Fire", int flags = 0);
@@ -155,6 +159,7 @@ ACTOR Actor native //: Thinker
 	action native A_CyberAttack();
 	action native A_PainAttack(class<Actor> spawntype = "LostSoul", float angle = 0, int flags = 0, int limit = -1);
 	action native A_DualPainAttack(class<Actor> spawntype = "LostSoul");
+	action native A_PainShootSkull(class<Actor> spawntype, float angle, int flags = 0, int limit = -1);
 	action native A_PainDie(class<Actor> spawntype = "LostSoul");
 	action native A_KeenDie(int doortag = 666);
 	action native A_BrainPain();
@@ -212,7 +217,7 @@ ACTOR Actor native //: Thinker
 
 	action native A_Wander(int flags = 0);	// [Doruk-Aksoy] UZDoom's CHF_ turn flags
 	action native A_Look2();
-	action native A_TossGib();
+	action native A_TossGib(class<Actor> gibtype = "None", float zofs = 24);
 	action native A_SentinelBob();
 	action native A_SentinelRefire();
 	action native A_Tracer2(float traceang = 19.6875);
@@ -291,6 +296,9 @@ ACTOR Actor native //: Thinker
 	action native A_JumpIfArmorType(string Type, state label, int amount = 1);
 	action native A_GiveInventory(class<Inventory> itemtype, int amount = 0, int giveto = AAPTR_DEFAULT);
 	action native A_TakeInventory(class<Inventory> itemtype, int amount = 0, int flags = 0, int giveto = AAPTR_DEFAULT);
+	action native A_SetInventory(class<Inventory> itemtype, int amount, int ptr = AAPTR_DEFAULT, bool beyondMax = false);
+	action native A_SetChaseThreshold(int threshold, bool def = false, int ptr = AAPTR_DEFAULT);
+	action native A_Morph(class<Actor> type, int duration = 0, int flags = 0, class<Actor> enter_flash = "None", class<Actor> exit_flash = "None");
 	action native A_SpawnItem(class<Actor> itemtype = "Unknown", float distance = 0, float zheight = 0, bool useammo = true, bool transfer_translation = false);
 	action native A_SpawnItemEx(class<Actor> itemtype, float xofs = 0, float yofs = 0, float zofs = 0, float xvel = 0, float yvel = 0, float zvel = 0, float angle = 0, int flags = 0, int failchance = 0, int tid=0);
 	action native A_Print(string whattoprint, float time = 0, string fontname = "");

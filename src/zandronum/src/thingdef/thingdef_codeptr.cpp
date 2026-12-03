@@ -76,6 +76,7 @@
 #include "features/decorate-uzdoom/computation/decorateparams_compute.h"
 #include "features/decorate-uzdoom/computation/radiusgive_compute.h"
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"
+#include "features/decorate-uzdoom/computation/actionparams_compute.h"
 #include "v_video.h"
 #include "v_font.h"
 #include "doomstat.h"
@@ -2732,6 +2733,98 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromSiblings)
 			if (mo->master == self->master && mo != self) DoTakeInventory(mo, false, PUSH_PARAMINFO);
 		}
 	}
+}
+
+//===========================================================================
+//
+// A_SetInventory
+//
+//===========================================================================
+
+// [Doruk-Aksoy] uzdoom@5dc94a10c3: sets an amount outright, taking, raising or giving as ComputeSetInventory decides, on a voodoo doll's player.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetInventory)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_CLASS(itemtype, 0);
+	ACTION_PARAM_INT(amount, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	ACTION_PARAM_BOOL(beyondMax, 3);
+
+	// [Doruk-Aksoy] A player's own weapon runs it on its client too, as A_GiveInventory does; else the server sends what changed.
+	const bool fromOwnWeapon = self->player && (CallingState == self->player->psprites[ps_weapon].state || CallingState == self->player->psprites[ps_flash].state);
+	if (!fromOwnWeapon && zx::net::InClientMode())
+		return;
+	const bool send = !fromOwnWeapon;
+
+	ACTION_SET_RESULT(false);
+	AActor *mobj = COPY_AAPTR(self, ptr);
+	if (itemtype == NULL || !itemtype->IsDescendantOf(RUNTIME_CLASS(AInventory)) || mobj == NULL)
+		return;
+	if (mobj->player != NULL && mobj->player->mo != NULL)
+		mobj = mobj->player->mo;
+
+	AInventory *item = mobj->FindInventory(itemtype);
+	const AInventory *def = item ? item : static_cast<AInventory *>(GetDefaultByType(itemtype));
+	const SetInventoryPlan plan = ComputeSetInventory(item != NULL, item ? item->Amount : 0, def->MaxAmount, amount, beyondMax);
+	switch (plan.step)
+	{
+	case kSetInvTake:
+		ACTION_SET_RESULT(P_TakeItemBy(mobj, item, plan.amount, send));
+		return;
+	case kSetInvRaise:
+		item->Amount = plan.amount;
+		if (send && mobj->player)
+			zx::netreplication::SendInventoryAmount(int(mobj->player - players), item);
+		ACTION_SET_RESULT(true);
+		return;
+	case kSetInvNoneWanted:
+		ACTION_SET_RESULT(true);
+		return;
+	case kSetInvGive:
+	{
+		AInventory *given = static_cast<AInventory *>(Spawn(itemtype, 0, 0, 0, NO_REPLACE));
+		given->Amount = plan.amount;
+		given->flags |= MF_DROPPED;
+		given->ItemFlags |= IF_IGNORESKILL;
+		given->ClearCounters();
+		if (!given->CallTryPickup(mobj))
+		{
+			given->Destroy();
+			return;
+		}
+		if (send)
+			zx::netreplication::SendGivenInventory(mobj, given);
+		ACTION_SET_RESULT(true);
+		return;
+	}
+	default:
+		return;
+	}
+}
+
+//===========================================================================
+//
+// A_SetChaseThreshold
+//
+//===========================================================================
+
+// [Doruk-Aksoy] uzdoom@75100d76fb: sets how long a monster keeps its target, or with def what each new target resets it to; the server's AI alone reads either.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetChaseThreshold)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(threshold, 0);
+	ACTION_PARAM_BOOL(def, 1);
+	ACTION_PARAM_INT(ptr, 2);
+
+	if (zx::net::InClientMode())
+		return;
+	AActor *mobj = COPY_AAPTR(self, ptr);
+	if (mobj == NULL)
+		return;
+	if (def)
+		mobj->DefThreshold = ComputeChaseThreshold(threshold);
+	else
+		mobj->threshold = ComputeChaseThreshold(threshold);
 }
 
 //===========================================================================

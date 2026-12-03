@@ -38,6 +38,7 @@
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeHealthBonusMax
 #include "features/net-replication/playerstate.h"	// [Doruk-Aksoy] SendPlayerArmor
+#include "features/acs-parity/computation/acsolder_compute.h"	// [Doruk-Aksoy] ComputeDepletes
 
 // [Doruk-Aksoy] A state name found in the name table once for its call site, as every pickup and give looks its states up by name.
 #define ZX_STATE_NAME(name) ([]() -> FName { static const FName found (name); return found; }())
@@ -355,6 +356,31 @@ void P_StealLife (AActor *self, int amount, int max, bool stealArmor, const PCla
 	{
 		zx::netreplication::SendPlayerArmor (int(self->player - players));
 	}
+}
+
+//---------------------------------------------------------------------------
+//
+// FUNC P_TakeItemBy
+//
+//---------------------------------------------------------------------------
+
+// [Doruk-Aksoy] UZDoom's DepleteBy on an owner's item, telling a player's clients what is left unless they took it themselves; true when it held any.
+bool P_TakeItemBy (AActor *owner, AInventory *item, int amount, bool tellClients)
+{
+	// [BB] Save the original amount.
+	const int oldAmount = item->Amount;
+
+	// [Doruk-Aksoy] Taking all of it (or from an item already out) runs it out, which empties HexenArmor's slots.
+	const bool depletes = zx::acsparity::ComputeDepletes(oldAmount, amount);
+	if (!depletes)
+		item->Amount -= amount;
+	// [BC] If we're the server, tell clients to take the item away.
+	// [BB] Also only inform the client if it had actually had something that could be taken.
+	if ( tellClients && owner->player && ( ( oldAmount > 0 ) || depletes ) )
+		zx::netreplication::SendTakenInventory( int( owner->player - players ), item->GetClass(), depletes ? 0 : item->Amount );
+	if (depletes)
+		item->DepleteOrDestroy ();
+	return oldAmount > 0;
 }
 
 //---------------------------------------------------------------------------

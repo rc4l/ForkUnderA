@@ -17,6 +17,8 @@
 // [Doruk-Aksoy] Outside the comment, as a_doommisc.cpp includes this file whole: DEH_FrameNumber and the flash pick, for P_SetSafeFlash.
 #include "d_dehacked.h"
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net roles, for A_RadiusDamageSelf
+#include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendSpawnedThing
 
 static FRandom pr_punch ("Punch");
 static FRandom pr_saw ("Saw");
@@ -25,6 +27,7 @@ static FRandom pr_fireplasma ("FirePlasma");
 static FRandom pr_firerail ("FireRail");
 static FRandom pr_bfgspray ("BFGSpray");
 static FRandom pr_oldbfg ("OldBFG");
+static FRandom pr_bfgselfdamage ("BFGSelfDamage");
 
 //
 // A_Punch
@@ -1102,6 +1105,52 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 		int newdam = P_DamageMobj (linetarget, originator, self->target, damage, dmgType, dmgFlags);
 		P_TraceBleed (newdam > 0 ? newdam : damage, linetarget, self->target);
 	}
+}
+
+//
+// A_RadiusDamageSelf
+//
+// [Doruk-Aksoy] uzdoom@de0301a704: hurts the missile's shooter by its distance, with the BFG's dice when RDSF_BFGDAMAGE asks, and an optional flash on them.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusDamageSelf)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_INT(damage, 0);
+	ACTION_PARAM_FIXED(distance, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_CLASS(flashtype, 3);
+
+	// [Doruk-Aksoy] The server hurts the shooter and sends the flash.
+	if ( zx::net::InClientMode() || self->target == NULL )
+		return;
+
+	AActor *victim = self->target;
+	const double dx = FIXED2DBL(victim->x - self->x), dy = FIXED2DBL(victim->y - self->y), dz = FIXED2DBL(victim->z - self->z);
+	const RadiusDamageSelfSteps steps = ComputeRadiusDamageSelf(damage, sqrt(dx*dx + dy*dy + dz*dz), FIXED2DBL(distance));
+	if (!steps.inRange)
+		return;
+
+	int actualDamage = steps.steps;
+	if (flags & kRdsfBfgDamage)
+	{
+		actualDamage = 0;
+		for (int i = 0; i < steps.steps; ++i)
+			actualDamage += (pr_bfgselfdamage() & 7) + 1;
+	}
+
+	AActor *flash = flashtype ? Spawn (flashtype, victim->x, victim->y, victim->z + victim->height/4, ALLOW_REPLACE) : NULL;
+	int dmgFlags = 0;
+	FName dmgType = NAME_BFGSplash;
+	if (flash != NULL)
+	{
+		if (flash->flags5 & MF5_PUFFGETSOWNER) flash->target = victim;
+		if (flash->flags3 & MF3_FOILINVUL) dmgFlags |= DMG_FOILINVUL;
+		if (flash->flags7 & MF7_FOILBUDDHA) dmgFlags |= DMG_FOILBUDDHA;
+		dmgType = flash->DamageType;
+		zx::netreplication::SendSpawnedThing( flash );
+	}
+
+	int newdam = P_DamageMobj (victim, self, victim, actualDamage, dmgType, dmgFlags);
+	P_TraceBleed (newdam > 0 ? newdam : actualDamage, victim, self);
 }
 
 //

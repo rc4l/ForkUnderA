@@ -178,6 +178,19 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PainAttack)
 	A_PainShootSkull (self, self->angle+angle, spawntype, flags, limit);
 }
 
+// [Doruk-Aksoy] uzdoom@1a20a5b999: one skull at an absolute angle, open to any actor, with or without a target.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PainShootSkull)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_CLASS(spawntype, 0);
+	ACTION_PARAM_ANGLE(angle, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_INT(limit, 3);
+
+	if (spawntype == NULL) spawntype = PClass::FindClass("LostSoul");
+	A_PainShootSkull (self, angle, spawntype, flags, limit);
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DualPainAttack)
 {
 	if (!self->target)
