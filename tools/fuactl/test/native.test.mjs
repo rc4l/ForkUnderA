@@ -34,10 +34,12 @@ test("building runs cmake configure then build, and a failure names the helper a
 // [Doruk-Aksoy] A suite's four hidden engines at normal priority slowed the user's own work; run where hiddenrun is built and as new as its source.
 const hiddenrun = nativePaths("hiddenrun");
 const hiddenrunBuilt = process.platform === "win32" && fs.existsSync(hiddenrun.exe) && !needsBuild(hiddenrun);
-test("hiddenrun starts its program below normal priority when FUACTL_LOW_PRIORITY is 1, and at normal otherwise", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, () => {
+// [Doruk-Aksoy] The program sets itself back to normal first, as the engine's clock calibration and window activation do.
+test("hiddenrun holds its program below normal priority when FUACTL_LOW_PRIORITY is 1, even as it sets its own, and leaves it at normal otherwise", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, () => {
   const priorityWith = (value) => {
     const env = { ...process.env, FUACTL_LOW_PRIORITY: value };
-    const r = spawnSync(hiddenrun.exe, [process.execPath, "-e", "console.log(require('os').getPriority())"], { env, encoding: "utf8" });
+    const child = "const os = require('os'); os.setPriority(os.constants.priority.PRIORITY_NORMAL); console.log(os.getPriority())";
+    const r = spawnSync(hiddenrun.exe, [process.execPath, "-e", child], { env, encoding: "utf8" });
     return Number(r.stdout.trim());
   };
   assert.equal(priorityWith("1"), os.constants.priority.PRIORITY_BELOW_NORMAL);
