@@ -1039,7 +1039,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 	if (GetDefaultByType(spraytype)->STFlags & STFL_FORCEALLYCOLLISION)
 		lineAttackFlags |= ALF_FORCEALLYCHECK;
 	// [Doruk-Aksoy] uzdoom@8e8248284a: the rays may start at the missile rather than its shooter.
-	AActor *originator = (flags & kBfgfMissileOrigin) ? self : self->target;
+	AActor *originator = (flags & kBfgfMissileOrigin) ? self : static_cast<AActor *>(self->target);
 
 	// offset angles from its attack angle
 	for (i = 0; i < numrays; i++)
