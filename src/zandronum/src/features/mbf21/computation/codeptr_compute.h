@@ -13,9 +13,6 @@ struct Vel3 { double x, y, z; };
 // [Doruk-Aksoy] A missile's velocity turned by an extra pitch (degrees, positive down) about its own: its speed kept, as UZDoom's Vel3DFromAngle(Speed, angle, pitch + PitchFromVel()).
 Vel3 ComputeMbf21PitchedVelocity(double speed, double velx, double vely, double velz, double angleRad, double pitchDeg);
 
-// [Doruk-Aksoy] The exact distance across the ground UZDoom's Distance2D measures.
-double ComputeDistance2D(double dx, double dy);
-
 }} // namespace zx::mbf21
 
 #endif

@@ -204,7 +204,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4556: a DSDHacked frame no class owns saves as AActor plus its DeHackEd number past 1<<20, where nothing was written (features/mbf21, p_states.cpp).
 // [Doruk-Aksoy] 4557: actors save their ThruBits (features/thru-bits, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4558: actors save their MBF21 groups as UZDoom stores them, 0 no group (features/mbf21, older saves converted in AActor::Serialize).
-#define SAVEVER 4558
+// [Doruk-Aksoy] 4559: sectors save their special as an int in UZDoom's numbers, MBF21's death and kill-monsters bits at 0x8000 and 0x10000 (features/sector-damage, older saves converted in P_SerializeWorld).
+#define SAVEVER 4559
 
 
 #define SAVEVERSTRINGIFY2(x) #x

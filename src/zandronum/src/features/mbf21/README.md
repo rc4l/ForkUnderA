@@ -148,6 +148,33 @@ infighting setting. Saves before 4558 are converted when loaded.
 - The in-sight checks read the fov as the whole cone; UZDoom's own `A_FindTracer` comment says so.
 - DSDHacked also switches on for `Patch format = 6`, without which Judgment's sprites go missing.
 
+## UZDoom's DECORATE names and lookups
+
+- **MBF21_* names:**
+  - DECORATE and ACS-free mods can call every MBF21 codepointer by UZDoom's `MBF21_` name (`MBF21_SpawnObject` to
+    `MBF21_GunFlashTo`, mbf21.zs), with UZDoom's parameters and no defaults.
+  - Each name is an alias (`DEFINE_ACTION_ALIAS`) of the `A_` function, so no code is copied.
+  - `MBF21_JumpIfHealthBelow`, `MBF21_JumpIfTargetCloser` and `MBF21_JumpIfTracerCloser` take UZDoom's (state, value)
+    order, where ours put the value first.
+- **A_WeaponAlert:**
+  - It is UZDoom's own weapon function (`P_NoiseAlert(self, self)`) and DeHackEd's target, where it was `A_AlertMonsters`.
+  - On a firing frame it reuses the shot's own flood through `features/alert-reuse`, so a second alert costs a lookup.
+- **Misc fields of 0** (uzdoom@3acc5a272):
+  - A 0/0 classic codepointer still gets its parameters: `A_Mushroom` is classic (MSF_Classic), `A_PlaySound` is silent.
+  - MBF's `A_Spawn` with misc1 0 spawns nothing, as MBF does, where UZDoom stops the load.
+  - `A_Spawn` spends no weapon ammo.
+- **Must-exist lookups** (uzdoom@24d57b58c, 3d6664c28):
+  - `A_Spawn`, an MBF21 thing argument, `A_RandomJump`'s frame and `Codep Frame` find a DSDHacked thing or frame only if
+    a patch made it, where a blank one was made. A missing thing argument spawns nothing; a missing jump is none.
+  - "Dropped item" and frame fields still make them.
+  - A PWAD's DECORATE class already named `Deh_Actor_N` takes thing N+1's patch (uzdoom@387d74dfb), where a second
+    class of the name was made.
+- **MBF21 sound arguments:** an unset, 0 or bad sound is no sound (UZDoom's `GetSoundArg`), so `A_WeaponSound` with no
+  Args1 is silent rather than the pistol.
+- **Text "Doom"** (uzdoom@6cb035b7b): replaces `MUSIC_DOOM` only.
+- **Sector bits** (uzdoom@057cc0678): MBF21's death and kill-monsters bits are 0x8000 and 0x10000 internally, as in
+  UZDoom (features/sector-damage).
+
 ## COMPLVL, compatibility modes and the reserved line flag
 
 - A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, exactly, in any case) adds that level's
@@ -160,6 +187,9 @@ infighting setting. Saves before 4558 are converted when loaded.
   map from an editor that sets that bit loses MBF21's block-land-monsters (0x1000) and block-players (0x2000)
   only when asked; without it the extended flags apply. The Doom translator passes bit 11 on as an internal
   `ML_RESERVEDLINEFLAG` (0x800, inside the activation bits) that the rule always drops.
+- `compatibility.txt`'s `reservedlineflag` key sets it for one map.
+  - UZDoom's maps take it: Astrostein 1-3, ht.wad MAP31, riii.wad MAP11, cchest2 MAP19 and doomu E2M7.
+  - `compat_reservedlineflag` is a console cvar as in UZDoom.
 
 ## Files
 
@@ -179,8 +209,8 @@ infighting setting. Saves before 4558 are converted when loaded.
 - `computation/dehacked_fields_compute` — DeHackEd thing fields to stored values.
 - `computation/dehacked_pool_compute` — DEHEXTRA and DSDHacked numbering.
 - `computation/damage_groups_compute` — infighting, projectile and splash groups, and an old save's groups converted.
-- `computation/codeptr_compute` — UZDoom's codepointer maths: a missile's velocity turned by a pitch with its speed kept,
-  and the exact distance across the ground.
+- `computation/codeptr_compute` — UZDoom's codepointer maths: a missile's velocity turned by a pitch with its speed kept.
+  The distance checks compare squares, with no square root (`features/decorate-uzdoom`'s `ComputeCloserThan`).
 - `computation/hitscan_spread_compute` — the parameterized bullet attacks' spread.
 - `computation/complvl_compute` — the COMPLVL lump's level, and the reserved line flag's rule.
 - `conformance/` — a patch that exercises the whole MBF21 and DSDHacked parse surface.
@@ -193,6 +223,23 @@ infighting setting. Saves before 4558 are converted when loaded.
 - `p_xlat.cpp` `P_TranslateLineDef`: `ComputeReservedLineFlags` on the translated flags.
 - `wadsrc/static/xlat/doom.txt` and `defines.i`: `lineflag 11 = ML_RESERVEDLINEFLAG`.
 - `wadsrc/static/menudef.txt`: the three new compatibility modes.
+- `compatibility.cpp` (`reservedlineflag`), `wadsrc/static/compatibility.txt` (its maps), `d_main.cpp`
+  (`compat_reservedlineflag`).
+
+## In-engine hooks (UZDoom's DECORATE names and lookups)
+
+- `thingdef/thingdef.h`: `DEFINE_ACTION_ALIAS`.
+- `thingdef/thingdef_codeptr.cpp`: the `MBF21_` aliases, `MBF21_JumpIfHealthBelow`, `Mbf21JumpIfCloser` and its two
+  callers, `A_WeaponAlert`, and `IsCloser` (shared with `DoJumpIfCloser`).
+- `wadsrc/static/actors/actor.txt` and `shared/inventory.txt`: their declarations.
+- `d_dehacked.cpp`:
+  - the table's `A_WeaponAlert`;
+  - `SetDehParams` (no early return, `A_Mushroom`, `A_Spawn`, `A_RandomJump`);
+  - `FindState` and `LookupThingType` (`mustexist`);
+  - `SetMBF21Params` (sounds, things);
+  - `PatchCodePtrs`;
+  - `PatchText` ("Doom");
+  - `FindOrCreateDsdActor`, which patches a PWAD's class of the thing's `Deh_Actor_N` name instead of making a second.
 
 ## In-engine hooks (smart move)
 
@@ -243,7 +290,7 @@ infighting setting. Saves before 4558 are converted when loaded.
 - `thingdef/thingdef_codeptr.cpp`:
   - the MBF21 codepointers named above;
   - `Mbf21InSight`, `Mbf21WholeDegrees` and `A_JumpIfTargetInSight`;
-  - `DoJumpIfCloser` (exact distance).
+  - `DoJumpIfCloser` (exact distance, compared squared).
 - `d_dehacked.cpp`: `SetMBF21Params` (frame 0 to `Null`), the table's `A_JumpIfTargetInSight` and `A_NoiseAlert`, and
   `FindOrCreateDsdActor`.
 - `features/net-replication/playerstate.cpp`: `SendWeaponAmmo`, which sends `A_ConsumeAmmo`'s spent ammo.
@@ -352,3 +399,6 @@ infighting setting. Saves before 4558 are converted when loaded.
   patched blue keycard beside an unpatched red one; `fua_dev_automapkeys` must list both, the patched one with a colour.
 - `fuactl scenarios mbfdehpatches` (`tools/fuactl/scenarios/mbfdehpatches.mjs`), offline and on a server and its clients:
   one DEHACKED lump renames sprite 145 and another gives a thing a frame on it, which must draw the renamed sprite.
+- `fuactl scenarios mbfdecnames` (`tools/fuactl/scenarios/mbfdecnames.mjs`), offline and on a server: the `MBF21_` names,
+  `A_WeaponAlert` waking a listener out of sight, a `RandomJump` to a frame no patch made, and a PWAD class of a DSDHacked
+  thing's name taking the patch. The build before knows none of them.

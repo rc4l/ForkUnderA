@@ -16,9 +16,4 @@ Vel3 ComputeMbf21PitchedVelocity(double speed, double velx, double vely, double 
 	return { across * std::cos(angleRad), across * std::sin(angleRad), -speed * std::sin(pitch) };
 }
 
-double ComputeDistance2D(double dx, double dy)
-{
-	return std::sqrt(dx * dx + dy * dy);
-}
-
 }} // namespace zx::mbf21

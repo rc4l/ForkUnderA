@@ -5049,9 +5049,18 @@ void AActor::Tick ()
 			if (!PoisonDurationReceived) SetExt(&ZxActorExt::PoisonDamageReceived, 0);
 		}
 
-		// [Doruk-Aksoy] features/sector-damage: UZDoom's hurtmonsters sectors hurt shootable monsters as they hurt players (who go through P_PlayerThink).
-		if (player == NULL && (flags & MF_SHOOTABLE) && Sector != NULL && (Sector->damage.flags & zx::sectordamage::kHurtMonsters))
-			P_ActorInSpecialSector (this);
+		// [Doruk-Aksoy] features/sector-damage, uzdoom@34dc20451: sectors, 3D floors and TERRAIN flats hurt what P_SectorDamages lets them, players going through P_PlayerThink.
+		if ((player == NULL || player->mo != this) && (flags & MF_SHOOTABLE) && Sector != NULL)
+		{
+			if (Sector->e->XFloor.ffloors.Size())
+				P_ActorOnSpecial3DFloor (this);
+			if (P_SectorDamages (this, Sector))
+			{
+				P_ActorInSpecialSector (this);
+				if (!(ObjectFlags & OF_EuthanizeMe))
+					P_ActorOnSpecialFlat (this, P_GetThingFloorType (this));
+			}
+		}
 	}
 	// [BC] Don't tick states while predicting.
 	if ( CLIENT_PREDICT_IsPredicting( ))

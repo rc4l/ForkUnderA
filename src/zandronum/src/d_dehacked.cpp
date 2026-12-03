@@ -454,7 +454,8 @@ static int FindSprite (const char *sprname)
 	return -1;
 }
 
-static FState *FindState (int statenum)
+// [Doruk-Aksoy] uzdoom@3d6664c28: mustexist finds a DSDHacked frame only if a patch made it, where a blank one would be made.
+static FState *FindState (int statenum, bool mustexist = false)
 {
 	int stateacc;
 	unsigned i;
@@ -486,6 +487,8 @@ static FState *FindState (int statenum)
 		FState **cached = DsdStates.CheckKey(statenum);
 		if (cached != NULL)
 			return *cached;
+		if (mustexist)
+			return NULL;
 
 		FState *state = new FState;
 		memset(state, 0, sizeof(FState));
@@ -711,7 +714,7 @@ enum MBFCodePointers
 
 int PrepareStateParameters(FState * state, int numparams, const PClass *cls);// Should probably be in a .h file.
 
-static const PClass *LookupThingType(int value);
+static const PClass *LookupThingType(int value, bool mustexist = false);
 
 // [Doruk-Aksoy] UZDoom's DehFindSound: a 0-based DeHackEd sound index's table sound, else in a DSDHacked patch its placeholder, which a [SOUNDS] line may name before or after.
 static FSoundID DehFindSound(int index, bool mustexist = false)
@@ -740,8 +743,8 @@ void SetDehParams(FState * state, int codepointer)
 {
 	int value1 = state->GetMisc1();
 	int value2 = state->GetMisc2();
-	if (!(value1|value2)) return;
-	
+	// [Doruk-Aksoy] uzdoom@3acc5a272: misc fields of 0 are values too, so a 0/0 A_Mushroom is still classic and a 0/0 A_PlaySound silent.
+
 	// Fakey fake script position thingamajig. Because NULL cannot be used instead.
 	// Even if the lump was parsed by an FScanner, there would hardly be a way to
 	// identify which line is troublesome.
@@ -785,20 +788,26 @@ void SetDehParams(FState * state, int codepointer)
 	case MBF_Mushroom:
 		StateParams.Set(ParamIndex+2, new FxConstant(1, *pos)); // Flag
 		// NOTE: Do not convert to float here because it will lose precision. It must be double.
-		if (value1) StateParams.Set(ParamIndex+3, new FxConstant(value1/65536., *pos)); // vrange
-		if (value2) StateParams.Set(ParamIndex+4, new FxConstant(value2/65536., *pos)); // hrange
+		StateParams.Set(ParamIndex+3, new FxConstant(value1 ? value1/65536. : 4.0, *pos)); // vrange
+		StateParams.Set(ParamIndex+4, new FxConstant(value2 ? value2/65536. : 0.5, *pos)); // hrange
 		break;
 	case MBF_Spawn:
 	{
-		// [Doruk-Aksoy] uzdoom@24d57b58c: looked up in range and among DSDHacked's things, where InfoNames[value1-1] read out of bounds.
-		const PClass *spawntype = LookupThingType(value1);
-		if (spawntype == NULL)
+		// [Doruk-Aksoy] MBF's own A_Spawn spawns nothing for misc1 0, where UZDoom stops the load, and a type no patch defines still stops it as in UZDoom.
+		const PClass *spawntype = NULL;
+		if (value1 != 0)
 		{
-			I_Error("No class found for dehackednum %d!\n", value1+1);
-			return;
+			// [Doruk-Aksoy] uzdoom@24d57b58c: looked up in range and among DSDHacked's things, where InfoNames[value1-1] read out of bounds.
+			spawntype = LookupThingType(value1, true);
+			if (spawntype == NULL)
+			{
+				I_Error("No class found for dehackednum %d!\n", value1+1);
+				return;
+			}
 		}
 		StateParams.Set(ParamIndex+0, new FxConstant(spawntype, *pos));	// type
 		StateParams.Set(ParamIndex+2, new FxConstant(value2, *pos));				// height
+		StateParams.Set(ParamIndex+3, new FxConstant(false, *pos));				// [Doruk-Aksoy] useammo, as UZDoom passes, so a weapon frame spends none
 		break;
 	}
 	case MBF_Turn:
@@ -823,7 +832,7 @@ void SetDehParams(FState * state, int codepointer)
 	case MBF_RandomJump:
 		StateParams.Set(ParamIndex+0, new FxConstant(2, *pos));					// count
 		StateParams.Set(ParamIndex+1, new FxConstant(value2, *pos));			// maxchance
-		StateParams.Set(ParamIndex+2, new FxConstant(FindState(value1), *pos));	// jumpto
+		StateParams.Set(ParamIndex+2, new FxConstant(FindState(value1, true), *pos));	// jumpto, [Doruk-Aksoy] a frame no patch made is no jump, as UZDoom
 		break;
 	case MBF_LineEffect:
 		// This is the second MBF codepointer that couldn't be translated easily.
@@ -946,7 +955,10 @@ static const PClass *FindOrCreateDsdActor(int thingnum)
 	FString name;
 	// [rc4l] Named like the static pool, whose last class is Deh_Actor_499, so DECORATE can replace them.
 	name.Format("Deh_Actor_%d", zx::mbf21::ComputeDehActorClassNumber(thingnum));
-	PClass *cls = RUNTIME_CLASS(AActor)->CreateDerivedClass(name, sizeof(AActor));
+	// [Doruk-Aksoy] uzdoom@387d74dfb: a class already of that name (a PWAD's DECORATE) takes the patch, where a second would split the name.
+	PClass *cls = const_cast<PClass *>(PClass::FindActor(name.GetChars()));
+	if (cls == NULL)
+		cls = RUNTIME_CLASS(AActor)->CreateDerivedClass(name, sizeof(AActor));
 
 	// [Doruk-Aksoy] UZDoom's FindInfoName: a new thing keeps AActor's own defaults (health 1000, radius 20, height 16, mass 100, reactiontime 8), where dsda zeroes them.
 	AActor *def = GetDefaultByType (cls);
@@ -958,12 +970,18 @@ static const PClass *FindOrCreateDsdActor(int thingnum)
 
 // Maps a DeHackEd thing number to its class (1-based, like the rest of PatchThing). Numbers past the
 // static InfoNames pool fall back to a lazily-created DSDHacked class (or NULL if DSDHacked is off).
-static const PClass *LookupThingType(int value)
+// [Doruk-Aksoy] uzdoom@24d57b58c: mustexist finds a DSDHacked thing only if a patch made it, as FindInfoName's codepointer lookups do.
+static const PClass *LookupThingType(int value, bool mustexist)
 {
 	if (value <= 0)
 		return NULL;
 	if (value <= (int)InfoNames.Size())
 		return InfoNames[value - 1];
+	if (mustexist)
+	{
+		PClass **cached = DsdActors.CheckKey(value);
+		return cached != NULL ? *cached : NULL;
+	}
 	return FindOrCreateDsdActor(value);
 }
 
@@ -1081,7 +1099,7 @@ static const MBF21CodePointerInfo MBF21CodePointers[] =
 		{ { M21ARG_INT, 0, 2 }, { M21ARG_INT, 1, 10 }, { M21ARG_FIXED, 2, 0x10000 }, { M21ARG_SOUND, 3, 0 },
 		  { M21ARG_FIXED, 4, 0 }, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_WeaponAlert", "A_AlertMonsters", 0, 0,
+	{ "A_WeaponAlert", "A_WeaponAlert", 0, 0,	// [Doruk-Aksoy] UZDoom's own function, where A_AlertMonsters alerted a non-player's target
 		{ M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
 	{ "A_WeaponJump", "A_WeaponJump", 2, 2,
@@ -1161,19 +1179,18 @@ static void SetMBF21Params(FState *state, int codepointer)
 				StateParams.Set(ParamIndex + m.param, new FxConstant(RUNTIME_CLASS(AActor)->ActorInfo->FindState(NAME_Null), *pos));
 			break;
 		case M21ARG_SOUND:
-			if (provided && val != 0)
-			{
-				const FSoundID snd = DehFindSound(val - 1);
-				if (snd != 0)
-					StateParams.Set(ParamIndex + m.param, new FxConstant(snd, *pos));
-				else
-					Printf("Bad sound index %d for %s\n", val, cp.name);
-			}
+		{
+			// [Doruk-Aksoy] UZDoom's GetSoundArg: none, 0 or a bad index is no sound, never the DECORATE default (A_PlaySound's pistol for A_WeaponSound).
+			const FSoundID snd = val != 0 ? DehFindSound(val - 1) : FSoundID(0);
+			if (val != 0 && snd == 0)
+				Printf("Bad sound index %d for %s\n", val, cp.name);
+			StateParams.Set(ParamIndex + m.param, new FxConstant(snd, *pos));
 			break;
+		}
 		case M21ARG_CLASS:
 			if (provided && val != 0)
 			{
-				const PClass *argtype = LookupThingType(val);
+				const PClass *argtype = LookupThingType(val, true);
 				if (argtype != NULL)
 					StateParams.Set(ParamIndex + m.param, new FxConstant(argtype, *pos));
 				else
@@ -2475,7 +2492,7 @@ static int PatchPointer (int ptrNum)
 	{
 		if ((unsigned)ptrNum < CodePConv.Size() && (!stricmp (Line1, "Codep Frame")))
 		{
-			FState *state = FindState (CodePConv[ptrNum]);
+			FState *state = FindState (CodePConv[ptrNum], true);	// [Doruk-Aksoy] uzdoom@3d6664c28: no blank frame made just to point it
 			if (state)
 			{
 				int index = atoi(Line2);
@@ -3073,7 +3090,13 @@ static int PatchText (int oldSize)
 	// above and in the general text list.
 	// Search through most other texts
 	const char *str;
-	do
+	// [Doruk-Aksoy] uzdoom@6cb035b7b: "Doom" replaces MUSIC_DOOM only, the one music name clashing with a common word a mod's own strings may hold.
+	if (!stricmp(oldStr, "Doom"))
+	{
+		GStrings.SetString("MUSIC_DOOM", newStr);
+		good = true;
+	}
+	else do
 	{
 		str = EnglishStrings->MatchString(oldStr);
 		if (str != NULL)

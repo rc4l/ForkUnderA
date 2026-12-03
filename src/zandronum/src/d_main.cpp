@@ -916,6 +916,7 @@ CVAR (Flag, compat_avoidhazard,			compatflags2, COMPATF2_AVOIDHAZARDS);	// [Doru
 CVAR (Flag, compat_stayonlift,			compatflags2, COMPATF2_STAYONLIFT);	// [Doruk-Aksoy] uzdoom@196a4c0b3
 CVAR (Flag, compat_emulatemikoportals,	compatflags2, COMPATF2_EMULATEMIKOPORTALS);	// [rc4l] uzdoom@70ec7b64a
 CVAR (Flag, compat_transfersecret,		compatflags2, COMPATF2_TRANSFERSECRET);	// [rc4l] uzdoom@c2200d678
+CVAR (Flag, compat_reservedlineflag,	compatflags2, COMPATF2_RESERVEDLINEFLAG);	// [Doruk-Aksoy] uzdoom@c48de5d8d
 // [BB] Skulltag compat flags.
 CVAR (Flag, compat_limited_airmovement, zacompatflags, ZACOMPATF_LIMITED_AIRMOVEMENT);
 CVAR (Flag, compat_plasmabump,	zacompatflags, ZACOMPATF_PLASMA_BUMP_BUG);

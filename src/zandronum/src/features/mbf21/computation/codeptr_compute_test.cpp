@@ -40,9 +40,3 @@ TEST(Mbf21Codeptr, AStillMissileTakesThePitchAlone)
 	EXPECT_NEAR(0, v.x, 1e-9);
 	EXPECT_NEAR(8, v.z, 1e-9);
 }
-
-TEST(Mbf21Codeptr, Distance2DIsExact)
-{
-	EXPECT_DOUBLE_EQ(5.0, ComputeDistance2D(3, 4));
-	EXPECT_DOUBLE_EQ(0.0, ComputeDistance2D(0, 0));
-}

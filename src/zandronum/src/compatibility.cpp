@@ -148,6 +148,7 @@ static FCompatOption Options[] =
 	{ "noacsargcheck",			COMPATF2_NOACSARGCHECK, SLOT_COMPAT2 },	// [Doruk-Aksoy] UZDoom's, for maps that call ACS functions short.
 	{ "emulatemikoportals",		COMPATF2_EMULATEMIKOPORTALS, SLOT_COMPAT2 },	// [rc4l] uzdoom@70ec7b64a
 	{ "transfersecret",			COMPATF2_TRANSFERSECRET, SLOT_COMPAT2 },	// [rc4l] uzdoom@cedc14d1d
+	{ "reservedlineflag",		COMPATF2_RESERVEDLINEFLAG, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@c48de5d8d, for maps that set MBF21's reserved line bit by accident
 
 	{ NULL, 0, 0 }
 };

@@ -196,8 +196,9 @@ typedef enum {
 
 // [rc4l] MBF21 generalized sector types. DEATH_MASK reinterprets the DAMAGE_MASK bits as instant-
 // death effects; KILL_MONSTERS_MASK kills grounded (non-floating) monsters standing in the sector.
-#define DEATH_MASK			0x2000
-#define KILL_MONSTERS_MASK	0x4000
+// [Doruk-Aksoy] uzdoom@057cc0678: UZDoom's numbers above Boom's unused silent bits (0x2000, 0x4000), so UDMF and Hexen maps read as in UZDoom.
+#define DEATH_MASK			0x8000
+#define KILL_MONSTERS_MASK	0x10000
 
 struct line_t;
 class AActor;

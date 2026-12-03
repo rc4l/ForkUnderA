@@ -20,7 +20,16 @@ ACS reads and writes them as fixed point.
 ## Functions and parameters
 
 New functions: `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`,
-`A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_SetUserVarFloat`, `A_SetUserArrayFloat`.
+`A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_SetUserVarFloat`, `A_SetUserArrayFloat`, and the weapon's
+`A_WeaponAlert`, which wakes monsters that hear the player.
+
+The MBF21 functions also go by UZDoom's `MBF21_` names: `MBF21_SpawnObject`, `MBF21_MonsterProjectile`,
+`MBF21_MonsterBulletAttack`, `MBF21_MonsterMeleeAttack`, `MBF21_HealChase`, `MBF21_JumpIfHealthBelow`,
+`MBF21_JumpIfTargetInSight`, `MBF21_JumpIfTargetCloser`, `MBF21_JumpIfTracerInSight`, `MBF21_JumpIfTracerCloser`,
+`MBF21_JumpIfFlagsSet`, `MBF21_AddFlags`, `MBF21_RemoveFlags` and `MBF21_SeekTracer`; on weapons
+`MBF21_WeaponProjectile`, `MBF21_WeaponBulletAttack`, `MBF21_WeaponMeleeAttack`, `MBF21_WeaponJump`,
+`MBF21_ConsumeAmmo`, `MBF21_CheckAmmo`, `MBF21_RefireTo` and `MBF21_GunFlashTo`. Each takes UZDoom's parameters, every
+one given, and the jumps name their state first.
 
 New parameters:
 - `src` and `inflict` on the `A_Damage*` and `A_Kill*` family.
@@ -68,6 +77,11 @@ New parameters:
 | `+ALLOWTHRUBITS` | Actors sharing a [`ThruBits`](ThruBits.md) group with this one pass through it. |
 | `+ALLOWTHRUFLAGS` | A hitscan's puff passes actors by its own `THRUACTORS`, `THRUSPECIES` and [`ThruBits`](ThruBits.md). |
 | `+BOUNCEMODIFIESPITCH` | A bounce points the actor's pitch along its new velocity. |
+| `+NOSECTORDAMAGE` | Damaging sectors, 3D floors and TERRAIN flats do not hurt this actor (crushers still do). |
+| `+FORCESECTORDAMAGE` | A monster takes a sector's damage even where the sector does not hurt monsters. |
+
+Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
+control sector, hurts monsters (UDMF `hurtmonsters`).
 
 `+FULLVOLDEATH` now also makes a monster's death scream full volume, as in UZDoom.
 
@@ -88,9 +102,8 @@ actor Rammer : LostSoul
 
 - `GetZAt` does not look through portals.
 - `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors.
-- Not here yet: `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` (monsters take no sector damage here yet),
-  `AVOIDHAZARDS` and `STAYONLIFT` (MBF's smarter monster movement), `MASTERNOSEE`, and the render,
-  player-movement and shadow flags.
+- A `+NOSECTORDAMAGE` player still finds a secret sector, where UZDoom skips the sector altogether.
+- Not here yet: `MASTERNOSEE`, and the render, player-movement and shadow flags.
 
 ## Implementation notes
 

@@ -1010,6 +1010,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInsideMeleeRange)
 // State jump function
 //
 //==========================================================================
+// [Doruk-Aksoy] UZDoom's CheckIfCloser: the exact distance across the ground (Distance2D), not P_AproxDistance's up to 12% over; no target is never closer.
+static bool IsCloser(AActor *self, AActor *target, fixed_t dist, bool noz)
+{
+	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(self->x-target->x), FIXED2DBL(self->y-target->y),
+		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz);
+}
+
 void DoJumpIfCloser(AActor *target, DECLARE_PARAMINFO)
 {
 	ACTION_PARAM_START(3);
@@ -1019,10 +1026,7 @@ void DoJumpIfCloser(AActor *target, DECLARE_PARAMINFO)
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
-	// No target - no jump
-	// [Doruk-Aksoy] UZDoom's CheckIfCloser: the exact distance across the ground (Distance2D), not P_AproxDistance's up to 12% over.
-	if (target != NULL && zx::decorateuzdoom::ComputeCloserThan(zx::mbf21::ComputeDistance2D(FIXED2DBL(self->x-target->x), FIXED2DBL(self->y-target->y)),
-		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz))
+	if (IsCloser(self, target, dist, noz))
 	{
 		ACTION_JUMP(jump,CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// [BC] Since monsters don't have targets on the client end, we need to send an update.
 	}
@@ -8167,4 +8171,78 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_GunFlashTo)
 	A_GunFlash(self, flash, nothirdperson ? 1 /*GFF_NOEXTCHANGE*/ : 0);
 	// [Doruk-Aksoy] uzdoom@d3f965e86: DeHackEd's flash ticks this same tic as vanilla's did, not one tic late.
 	self->player->psprites[ps_flash].processPending = true;
+}
+
+//==========================================================================
+// [Doruk-Aksoy] UZDoom's DECORATE names for the MBF21 codepointers, each the A_ function that takes its parameters in its order.
+//==========================================================================
+DEFINE_ACTION_ALIAS(AActor, MBF21_SpawnObject, A_SpawnObject)
+DEFINE_ACTION_ALIAS(AActor, MBF21_MonsterProjectile, A_MonsterProjectile)
+DEFINE_ACTION_ALIAS(AActor, MBF21_MonsterBulletAttack, A_MonsterBulletAttack)
+DEFINE_ACTION_ALIAS(AActor, MBF21_MonsterMeleeAttack, A_MonsterMeleeAttack)
+DEFINE_ACTION_ALIAS(AActor, MBF21_HealChase, A_HealChase)
+DEFINE_ACTION_ALIAS(AActor, MBF21_JumpIfTargetInSight, A_JumpIfTargetInSight)
+DEFINE_ACTION_ALIAS(AActor, MBF21_JumpIfTracerInSight, A_JumpIfTracerInSight)
+DEFINE_ACTION_ALIAS(AActor, MBF21_JumpIfFlagsSet, A_JumpIfFlagsSet)
+DEFINE_ACTION_ALIAS(AActor, MBF21_AddFlags, A_AddFlags)
+DEFINE_ACTION_ALIAS(AActor, MBF21_RemoveFlags, A_RemoveFlags)
+DEFINE_ACTION_ALIAS(AActor, MBF21_SeekTracer, A_SeekTracer)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponProjectile, A_WeaponProjectile)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponBulletAttack, A_WeaponBulletAttack)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponMeleeAttack, A_WeaponMeleeAttack)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponJump, A_WeaponJump)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_ConsumeAmmo, A_ConsumeAmmo)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_CheckAmmo, A_CheckAmmo)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_RefireTo, A_RefireTo)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_GunFlashTo, A_GunFlashTo)
+
+// [Doruk-Aksoy] UZDoom's MBF21_JumpIfHealthBelow: the caller's own health, the state first.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, MBF21_JumpIfHealthBelow)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STATE(jump, 0);
+	ACTION_PARAM_INT(health, 1);
+
+	ACTION_SET_RESULT(false);	// Jumps must not set the result for inventory state chains.
+
+	if (zx::net::InClientMode() && (self->NetworkFlags & NETFL_CLIENTSIDEONLY) == false)
+		return;
+
+	if (self->health < health)
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME);	// Clients do not know an actor's health.
+}
+
+// [Doruk-Aksoy] UZDoom's MBF21_JumpIfTargetCloser and MBF21_JumpIfTracerCloser: the state first, measured across the ground.
+static void Mbf21JumpIfCloser(AActor *target, DECLARE_PARAMINFO)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STATE(jump, 0);
+	ACTION_PARAM_FIXED(dist, 1);
+
+	ACTION_SET_RESULT(false);	// Jumps must not set the result for inventory state chains.
+
+	if (zx::net::InClientMode() && (self->NetworkFlags & NETFL_CLIENTSIDEONLY) == false)
+		return;
+
+	if (IsCloser(self, target, dist, true))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// Clients do not know monsters' targets or tracers.
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, MBF21_JumpIfTargetCloser)
+{
+	Mbf21JumpIfCloser(self->target, PUSH_PARAMINFO);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, MBF21_JumpIfTracerCloser)
+{
+	Mbf21JumpIfCloser(self->tracer, PUSH_PARAMINFO);
+}
+
+// [Doruk-Aksoy] UZDoom's A_WeaponAlert: monsters that hear the caller come for the caller.
+DEFINE_ACTION_FUNCTION(AInventory, A_WeaponAlert)
+{
+	if (zx::net::InClientMode())
+		return;
+
+	P_NoiseAlert(self, self);
 }
