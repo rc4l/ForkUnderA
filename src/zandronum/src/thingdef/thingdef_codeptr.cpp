@@ -3669,6 +3669,25 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LogFloat)
 	Printf("%g\n", num);
 }
 
+// [Doruk-Aksoy] A render style and its alpha, set on the server (or an actor of this client's own) and sent, as A_SetTranslucent always did.
+static void SetActorStyleAndAlpha(AActor *self, fixed_t alpha, ERenderStyle style)
+{
+	// [Leo] This is handled server-side.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	self->RenderStyle.Flags &= ~STYLEF_Alpha1;
+	self->alpha = clamp<fixed_t>(alpha, 0, FRACUNIT);
+	self->RenderStyle = style;
+
+	// [Leo] Inform the clients about the alpha change and RenderStyle.
+	if ( NETWORK_IsActorClientHandled( self ) == false )
+	{
+		zx::netreplication::SendThingProperty(self, APROP_RenderStyle);
+		zx::netreplication::SendThingProperty(self, APROP_Alpha);
+	}
+}
+
 //===========================================================================
 //
 // A_SetTranslucent
@@ -3680,22 +3699,23 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTranslucent)
 	ACTION_PARAM_FIXED(alpha, 0);
 	ACTION_PARAM_INT(mode, 1);
 
-	// [Leo] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
-		return;
-
 	mode = mode == 0 ? STYLE_Translucent : mode == 2 ? STYLE_Fuzzy : STYLE_Add;
+	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
+}
 
-	self->RenderStyle.Flags &= ~STYLEF_Alpha1;
-	self->alpha = clamp<fixed_t>(alpha, 0, FRACUNIT);
-	self->RenderStyle = ERenderStyle(mode);
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_SetRenderStyle sets any render style with its alpha, as A_SetTranslucent sets three.
+//
+//===========================================================================
 
-	// [Leo] Inform the clients about the alpha change and RenderStyle.
-	if (( NETWORK_GetState() == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( self ) == false ))
-	{
-		SERVERCOMMANDS_SetThingProperty(self, APROP_RenderStyle);
-		SERVERCOMMANDS_SetThingProperty(self, APROP_Alpha);
-	}
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRenderStyle)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_FIXED(alpha, 0);
+	ACTION_PARAM_INT(mode, 1);
+
+	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
 }
 
 //===========================================================================
@@ -5764,6 +5784,50 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeFlag)
 
 //===========================================================================
 //
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_SetFriendly, A_ChangeCountFlags and A_ChangeLinkFlags, each a named flag change through
+// features/actor-flags, which keeps the map's totals, relinks and tells clients as A_ChangeFlag does.
+//
+//===========================================================================
+
+// [Doruk-Aksoy] UZDoom's FLAG_NO_CHANGE (-1) leaves the flag alone, and any other value sets it when not 0.
+static void ChangeFlagUnlessNoChange(AActor *self, const char *flag, int value)
+{
+	if (value != -1)
+		zx::actorflags::ChangeActorFlag(self, flag, value != 0, false, false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetFriendly)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_BOOL(set, 0);
+
+	zx::actorflags::ChangeActorFlag(self, "FRIENDLY", set, false, false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeCountFlags)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(kill, 0);
+	ACTION_PARAM_INT(item, 1);
+	ACTION_PARAM_INT(secret, 2);
+
+	ChangeFlagUnlessNoChange(self, "COUNTKILL", kill);
+	ChangeFlagUnlessNoChange(self, "COUNTITEM", item);
+	ChangeFlagUnlessNoChange(self, "COUNTSECRET", secret);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeLinkFlags)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(blockmap, 0);
+	ACTION_PARAM_INT(sector, 1);
+
+	ChangeFlagUnlessNoChange(self, "NOBLOCKMAP", blockmap);
+	ChangeFlagUnlessNoChange(self, "NOSECTOR", sector);
+}
+
+//===========================================================================
+//
 // A_CheckFlag
 //
 //===========================================================================
@@ -6421,6 +6485,39 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 		pitch = clamp<int>(pitch, min, max);
 	}
 	ref->SetPitch(pitch, !!(flags & SPF_INTERPOLATE));
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_FaceMovementDirection turns an actor to where it moves, each turn bounded by its limit, run where
+// A_SetAngle and A_SetPitch run.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FaceMovementDirection)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_DOUBLE(offset, 0);
+	ACTION_PARAM_DOUBLE(anglelimit, 1);
+	ACTION_PARAM_DOUBLE(pitchlimit, 2);
+	ACTION_PARAM_INT(flags, 3);
+	ACTION_PARAM_INT(ptr, 4);
+
+	AActor *mobj = COPY_AAPTR(self, ptr);
+	if (mobj == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+	// [Doruk-Aksoy] Pitch is a signed angle, so it is read as one before turning into degrees.
+	const FaceMovementTurn turn = ComputeFaceMovementDirection(ANGLE2DBL(mobj->angle), ANGLE2DBL((int)(angle_t)mobj->pitch),
+		FIXED2DBL(mobj->velx), FIXED2DBL(mobj->vely), FIXED2DBL(mobj->velz), offset, anglelimit, pitchlimit, flags);
+	ACTION_SET_RESULT(turn.acts);
+	const bool interpolate = (flags & kFmdfInterpolate) != 0;
+	if (turn.setAngle)
+		mobj->SetAngle(FLOAT2ANGLE(turn.angle), interpolate);
+	if (turn.setPitch)
+		mobj->SetPitch((int)FLOAT2ANGLE(turn.pitch), interpolate);
 }
 
 //===========================================================================

@@ -14,9 +14,9 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
 | Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_fua_ResetTranslation` (ours) |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
-| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER` |
+| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded` |
 
 - A field a mod's global constant shares a name with now resolves to the field, as in UZDoom; none of the user's mods
   define one.
@@ -93,6 +93,10 @@ copy's bob), the inventory
   `A_CheckForResurrection` its state and sound, through `P_CheckForResurrection`.
 - `ACTION_SET_RESULT` now evaluates its argument even when no state jump reads the result, so an action written
   `ACTION_SET_RESULT(Call())` still makes the call outside `A_Jump*`-style contexts.
+- `A_SetFriendly`, `A_ChangeCountFlags` and `A_ChangeLinkFlags` change named flags through `features/actor-flags`, as
+  `A_ChangeFlag` does, so the map's totals, relinking and the flag sends come with them. `A_SetRenderStyle` shares
+  `A_SetTranslucent`'s body (`SetActorStyleAndAlpha`: server-side, then the style and alpha sent).
+  `A_FaceMovementDirection` turns by `ComputeFaceMovementDirection` and runs where `A_SetAngle` runs.
 
 ## Flag words
 
@@ -289,7 +293,7 @@ server's world: what they change reaches clients as any damage, state or movemen
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 98 of 98 pass there.
+  log, so each expectation is UZDoom's own: 103 of 103 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -304,7 +308,7 @@ server's world: what they change reaches clients as any damage, state or movemen
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (98 of 98 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (103 of 103 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -316,6 +320,11 @@ server's world: what they change reaches clients as any damage, state or movemen
 - The bullet missile checks: `bulletmissile` fails without its missile, without `CBAF_PUFFTRACER`, with no sideways
   offset and with a spawn height of 0, in both engines. `facepitch` and `faceshort` fail on a build without A_Face's
   fixes. Our DECORATE reads `pitch` from 0 to 360 and UZDoom's from -90 to 90, so `facepitch` accepts either.
+- `setfriendly`, `changecount`, `changelink`, `setrenderstyle` and `facemovement` are shared checks. Five live actors
+  (`ZxLiveStyle`, `ZxLiveFriend`, `ZxLiveLink`, `ZxLiveCount`, against `ZxLiveAddRef`'s style) are judged on each
+  client against the server, on the bits each change sets, since a snapshot client hides its legacy copy with
+  `NOSECTOR`. With `SetThingFlags` and `SetThingProperty` dropped (`fua_debug_netdrop=62,65`), all four fail on lan
+  clients.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
   picture and ours on each API.

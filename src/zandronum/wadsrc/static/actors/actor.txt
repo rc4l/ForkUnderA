@@ -307,6 +307,7 @@ ACTOR Actor native //: Thinker
 	action native A_LogInt(int whattoprint, bool local = false);
 	action native A_LogFloat(float whattoprint, bool local = false);
 	action native A_SetTranslucent(float alpha, int style = 0);
+	action native A_SetRenderStyle(float alpha, int style);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 	action native A_SetTranslation(name transname);
 	action native A_fua_ResetTranslation();
 	action native A_FadeIn(float reduce = 0.1, int flags = 0);
@@ -328,6 +329,9 @@ ACTOR Actor native //: Thinker
 	action native A_DropInventory(class<Inventory> itemtype);
 	action native A_SetBlend(color color1, float alpha, int tics, color color2 = "");
 	action native A_ChangeFlag(string flagname, bool value);
+	action native A_SetFriendly(bool set);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: these three through features/actor-flags
+	action native A_ChangeCountFlags(int kill = FLAG_NO_CHANGE, int item = FLAG_NO_CHANGE, int secret = FLAG_NO_CHANGE);
+	action native A_ChangeLinkFlags(int blockmap = FLAG_NO_CHANGE, int sector = FLAG_NO_CHANGE);
 	action native A_CheckFlag(string flagname, state label, int check_pointer = AAPTR_DEFAULT);
 	action native A_CheckSpecies(state jump, name species = "None", int ptr = AAPTR_DEFAULT);
 	action native A_CheckProximity(state jump, class<Actor> classname, float distance, int count = 1, int flags = 0, int ptr = AAPTR_DEFAULT);
@@ -409,6 +413,7 @@ ACTOR Actor native //: Thinker
 	action native A_MonsterRefire(int chance, state label);
 	action native A_SetAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
+	action native A_FaceMovementDirection(float offset = 0, float anglelimit = 0, float pitchlimit = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 	action native A_SetRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetFloatBobPhase(int bob);
 	action native A_QuakeEx(float intensityX, float intensityY, float intensityZ, int duration, float damrad, float tremrad, sound sfx = "world/quake", int flags = 0, float mulWaveX = 1, float mulWaveY = 1, float mulWaveZ = 1, float falloff = 0, int highpoint = 0, float rollIntensity = 0, float rollWave = 0, float damageMultiplier = 1, float thrustMultiplier = 0.5, int damage = 0);

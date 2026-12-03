@@ -1,5 +1,7 @@
 #include "actionparams_compute.h"
 
+#include <cmath>
+
 #include <gtest/gtest.h>
 
 static void ExpectPlan(SetInventoryPlan plan, SetInventoryStep step, int amount)
@@ -48,4 +50,54 @@ TEST(ActionParamsCompute, ChaseThresholdFloorsANegativeOneAtZero)
 	EXPECT_EQ(ComputeChaseThreshold(40), 40);
 	EXPECT_EQ(ComputeChaseThreshold(0), 0);
 	EXPECT_EQ(ComputeChaseThreshold(-7), 0);
+}
+
+TEST(ActionParamsCompute, FaceMovementDirectionFacesTheVelocityPlusItsOffset)
+{
+	FaceMovementTurn t = ComputeFaceMovementDirection(0, 0, 0, 8, 0, 10, 0, 0, 0);
+	EXPECT_TRUE(t.acts);
+	EXPECT_TRUE(t.setAngle);
+	EXPECT_NEAR(t.angle, 100, 1e-9);
+	EXPECT_TRUE(t.setPitch);
+	EXPECT_NEAR(t.pitch, 0, 1e-9);
+	FaceMovementTurn climb = ComputeFaceMovementDirection(0, 0, 8, 0, 8, 0, 0, 0, 0);
+	EXPECT_NEAR(climb.pitch, -45, 1e-9);
+}
+
+TEST(ActionParamsCompute, FaceMovementDirectionTurnsNoFurtherThanItsLimits)
+{
+	FaceMovementTurn left = ComputeFaceMovementDirection(0, 0, 0, 8, 0, 5, 30, 0, kFmdfNoPitch);
+	EXPECT_NEAR(left.angle, 35, 1e-9);
+	EXPECT_FALSE(left.setPitch);
+	FaceMovementTurn right = ComputeFaceMovementDirection(0, 0, 0, -8, 0, 5, 30, 0, kFmdfNoPitch);
+	EXPECT_NEAR(right.angle, -35, 1e-9);
+	FaceMovementTurn within = ComputeFaceMovementDirection(80, 0, 0, 8, 0, 0, 30, 0, kFmdfNoPitch);
+	EXPECT_NEAR(within.angle, 90, 1e-9);
+	FaceMovementTurn farTurn = ComputeFaceMovementDirection(-170, 0, 0, 8, 0, 0, 30, 0, kFmdfNoPitch);
+	EXPECT_NEAR(farTurn.angle, -200, 1e-9);
+	FaceMovementTurn wrapped = ComputeFaceMovementDirection(350, 0, 8, 0, 0, 0, 0, 0, kFmdfNoPitch);
+	EXPECT_NEAR(wrapped.angle, 0, 1e-9);
+	// [Doruk-Aksoy] UZDoom's pitch limit steps away from the pitch it would face, in both directions.
+	FaceMovementTurn up = ComputeFaceMovementDirection(0, 0, 8, 0, 8, 0, 0, 10, kFmdfNoAngle);
+	EXPECT_FALSE(up.setAngle);
+	EXPECT_NEAR(up.pitch, 10, 1e-9);
+	FaceMovementTurn down = ComputeFaceMovementDirection(0, 0, 8, 0, -8, 0, 0, 10, kFmdfNoAngle);
+	EXPECT_NEAR(down.pitch, -10, 1e-9);
+	FaceMovementTurn nearTurn = ComputeFaceMovementDirection(0, -40, 8, 0, 8, 0, 0, 10, kFmdfNoAngle);
+	EXPECT_NEAR(nearTurn.pitch, -45, 1e-9);
+	FaceMovementTurn wrapPitch = ComputeFaceMovementDirection(0, 300, 8, 0, 0, 0, 0, 0, kFmdfNoAngle);
+	EXPECT_NEAR(wrapPitch.pitch, 0, 1e-9);
+}
+
+TEST(ActionParamsCompute, FaceMovementDirectionLeavesAStillOrFullyBarredActor)
+{
+	FaceMovementTurn still = ComputeFaceMovementDirection(45, 0, 0, 0, 0, 0, 0, 0, kFmdfNoPitch);
+	EXPECT_TRUE(still.acts);
+	EXPECT_FALSE(still.setAngle);
+	FaceMovementTurn barred = ComputeFaceMovementDirection(45, 0, 8, 0, 0, 0, 0, 0, kFmdfNoPitch | kFmdfNoAngle);
+	EXPECT_FALSE(barred.acts);
+	EXPECT_FALSE(barred.setAngle);
+	EXPECT_FALSE(barred.setPitch);
+	FaceMovementTurn backward = ComputeFaceMovementDirection(170, 0, -8, -1, 0, 0, 0, 0, kFmdfNoPitch);
+	EXPECT_NEAR(backward.angle, std::atan2(-1.0, -8.0) * 180.0 / 3.14159265358979323846, 1e-9);
 }

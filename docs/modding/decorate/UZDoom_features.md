@@ -841,6 +841,61 @@ actor GrudgeKnight : HellKnight
 }
 ```
 
+`A_SetFriendly(set)` makes its caller friendly or hostile and keeps the map's kill total right. Each argument of
+`A_ChangeCountFlags(kill, item, secret)` sets or clears `COUNTKILL`, `COUNTITEM` or `COUNTSECRET` and moves the map's
+totals with it; `FLAG_NO_CHANGE` (the default) leaves that flag alone. `A_ChangeLinkFlags(blockmap, sector)` does the
+same for `NOBLOCKMAP` and `NOSECTOR`, relinking the actor. `A_SetRenderStyle(alpha, style)` sets any `STYLE_` render
+style (`STYLE_AddStencil` and `STYLE_AddShaded` are new) with its alpha, which `A_SetTranslucent` can only do for three.
+`A_FaceMovementDirection(offset, anglelimit, pitchlimit, flags, ptr)` turns an actor to face where it is moving, plus
+`offset` degrees, turning at most `anglelimit` (and `pitchlimit` for pitch) when above 0. `FMDF_NOPITCH` and
+`FMDF_NOANGLE` leave one alone, and `FMDF_INTERPOLATE` smooths the turn. As in UZDoom, a pitch further off than
+`pitchlimit` steps away from the direction of travel rather than towards it.
+
+```
+// An imp that, once hurt, turns on its own kind and stops counting towards the kill total.
+actor TurncoatImp : DoomImp
+{
+    States
+    {
+    Pain:
+        TROO H 2 A_SetFriendly(true)
+        TROO H 2 A_ChangeCountFlags(0)
+        TROO H 2 A_Pain
+        Goto See
+    }
+}
+
+// A rocket that fades into an additive glow as it flies, always pointing along its path.
+actor GlowRocket : Rocket
+{
+    +SEEKERMISSILE
+    States
+    {
+    Spawn:
+        MISL A 1 Bright A_SeekerMissile(5, 10)
+        MISL A 1 Bright A_FaceMovementDirection(0, 0, 0, FMDF_INTERPOLATE)
+        MISL A 0 A_SetRenderStyle(0.6, STYLE_Add)
+        Loop
+    }
+}
+
+// A secret marker that leaves the blockmap and the secret count once its player has found it.
+actor SpentMarker : CustomInventory
+{
+    +COUNTSECRET
+    States
+    {
+    Spawn:
+        BON1 A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_ChangeLinkFlags(1, FLAG_NO_CHANGE)
+        TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, FLAG_NO_CHANGE, 0)
+        Stop
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
