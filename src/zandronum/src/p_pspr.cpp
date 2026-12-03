@@ -517,13 +517,14 @@ void P_FireWeapon (player_t *player, FState *state)
 	}
 
 	// [Kaori-Chani] features/net-snapshot: fire-to-draw latency, the live pass only, since a
-	// replay would restamp it.
+	// replay would restamp it, at the tic it predicts, which the server echoes as processed.
 	if ((( player - players ) == consoleplayer )
 		&& ( CLIENT_PREDICT_IsPredicting( ) == false )
 		&& ( player->mo != NULL ))
 	{
 		zx::netsnapshot::NoteLocalFire( (int)( player->mo->x >> FRACBITS ),
-			(int)( player->mo->y >> FRACBITS ));
+			(int)( player->mo->y >> FRACBITS ),
+			(unsigned int)( gametic - CLIENTDEMO_GetGameticOffset( )));
 	}
 
 	weapon->bAltFire = false;
