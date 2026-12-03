@@ -30,8 +30,6 @@ struct Quad2D
 	float       lx2, ly2;
 	// [rc4l] A triangle's third corner and its texture coordinate; its first is (x, y) at (u1, v1) and its second (lx2, ly2) at (u2, v2).
 	float       x3, y3, u3, v3;
-	// [rc4l] Which window it is for, a k2D target, stamped by Record2D from Set2DTarget.
-	int         target;
 	// [rc4l] The fixed colormap (gl_fixedcolormap) a weapon layer is drawn under, as GL draws the weapon before resetting it for the HUD; 0 for everything else.
 	int         fixedColormap;
 	// [rc4l] The fuzz shader a fuzzy weapon layer draws with under r_fuzztype (fuzz_compute's kFuzz*), 0 for everything else.

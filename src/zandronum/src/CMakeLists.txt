@@ -1742,7 +1742,7 @@ add_executable( zdoom WIN32
 	features/sprites/computation/pspritequad_compute.cpp
 	features/frame/computation/actorcull_compute.cpp
 	features/frame/computation/cameraseen_compute.cpp
-	features/frame/computation/frameroute_compute.cpp
+	features/frame/computation/overlaypicture_compute.cpp
 	features/frame/computation/viewtrace_compute.cpp
 	features/frame/computation/framestall_compute.cpp
 	features/tic-pacing/computation/pacing_compute.cpp

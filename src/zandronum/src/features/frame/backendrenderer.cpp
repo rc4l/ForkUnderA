@@ -181,10 +181,8 @@ FRenderer *CreateBackendRenderer() { return new FBackendRenderer; }
 
 FRenderer *CreateLaunchRenderer()
 {
-	std::vector<DrivenRenderer> renderers;
 	if (zx::hwrender::BackendOnly()) zx::hwrender::BeginBackendOnly();
-	renderers.push_back({ CreateBackendRenderer(), kRendererBackend });
-	return CreateFrameDriver(renderers);
+	return CreateFrameDriver(CreateBackendRenderer());
 }
 
 }} // namespace zx::frame

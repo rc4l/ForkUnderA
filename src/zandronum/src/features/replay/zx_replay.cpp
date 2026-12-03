@@ -80,15 +80,6 @@ const int kCopyBands = 16;       // [rc4l] row bands a frame is copied in, a few
 struct RawFrame  { std::vector<unsigned char> pixels; int w; int h; int format; int64_t tUs; };
 struct AudioChunk { std::vector<float> pcm; int rate; int64_t tUs; };  // interleaved stereo
 
-// [rc4l] One independent recorder per RENDERER, so a side-by-side session records both.
-//
-// The recorder was a single stream fed from exactly one place -- OpenGLFrameBuffer::Swap -- so a
-// clip was always the GL view and the Vulkan window was never captured at all. Two clips of the same
-// moment from the two renderers is the most useful debugging artefact this project could have, and
-// instant replay has to work on Vulkan regardless once GL goes away.
-//
-// Each stream owns its queue, worker and encoder. Nothing is shared but the audio, which belongs to
-// the session rather than to a renderer and so rides on stream 0.
 struct Stream
 {
 	std::thread             worker;
@@ -100,18 +91,13 @@ struct Stream
 	std::string             saveReq;
 	bool                    stop = false;
 	bool                    running = false;   // main-thread view of worker liveness
-	// [rc4l] Frames this stream has actually been given since it started.
-	//
-	// A stream that is never fed stays "running", so without this fua_clip wrote a second file of
-	// nothing beside the real one and announced both.
+	// [rc4l] Frames this stream has actually been given since it started, so fua_clip writes no file of nothing.
 	unsigned int            framesIn = 0;
 	int64_t                 lastFrameUs = 0;   // [rc4l] when it was last given a frame, main thread only
-	const char             *tag = "";          // filename suffix; "" for the primary stream
-	bool                    takesAudio = false;
 };
 
-enum { STREAM_GL = 0, STREAM_VK = 1, STREAM_COUNT = 2 };
-Stream                 g_streams[STREAM_COUNT];
+// [Doruk-Aksoy] The recorder: its queue, worker and encoder, which also takes the session's audio.
+Stream                 g_stream;
 std::mutex             g_audioMtx;
 std::deque<AudioChunk> g_audioQueue;     // captured audio awaiting encode (bounded)
 
@@ -123,13 +109,6 @@ std::string            g_resPath;
 std::string            g_pendingInfo;   // one-shot status line (e.g. which encoder was selected)
 
 int64_t                g_lastCaptureUs = 0;   // main thread only
-// [rc4l] The Vulkan stream keeps its OWN capture clock.
-//
-// Sharing one clock does not work: WantsFrame() reports a frame due and SubmitFrame advances the
-// clock, so whichever renderer presents first consumes it and the other never captures anything.
-// The GL swap happens after the Vulkan present in the engine's frame, so with a shared clock the
-// Vulkan stream started zero encoders and fua_clip quietly saved one file.
-int64_t                g_lastCaptureUsVk = 0;
 
 int64_t NowUs()
 {
@@ -230,8 +209,6 @@ void WorkerLoopInner(Stream *st)
 			if (!st->queue.empty()) { frame = std::move(st->queue.front()); st->queue.pop_front(); haveFrame = true; }
 			saveReq.swap(st->saveReq);
 		}
-		// Audio is the session's, not a renderer's, so only the primary stream consumes it.
-		if (st->takesAudio)
 		{
 			std::lock_guard<std::mutex> lk(g_audioMtx);
 			if (!g_audioQueue.empty()) { audio = std::move(g_audioQueue.front()); g_audioQueue.pop_front(); haveAudio = true; }
@@ -314,7 +291,7 @@ void StartStream(Stream *st)
 		st->queue.clear();
 		st->saveReq.clear();
 	}
-	if (st->takesAudio) { std::lock_guard<std::mutex> lk(g_audioMtx); g_audioQueue.clear(); }
+	{ std::lock_guard<std::mutex> lk(g_audioMtx); g_audioQueue.clear(); }
 	st->worker = std::thread(WorkerLoop, st);
 	st->running = true;
 }
@@ -332,23 +309,16 @@ void StopStream(Stream *st)
 
 void StartCapture()
 {
-	g_streams[STREAM_GL].tag = "";
-	g_streams[STREAM_GL].takesAudio = true;
-	g_streams[STREAM_VK].tag = "_vk";
-	StartStream(&g_streams[STREAM_GL]);
+	StartStream(&g_stream);
 	g_lastCaptureUs = 0;
 }
 
 void StopCapture()
 {
-	for (int i = 0; i < STREAM_COUNT; i++)
-		if (g_streams[i].running) StopStream(&g_streams[i]);
+	if (g_stream.running) StopStream(&g_stream);
 }
 
-// [rc4l] Push a frame onto one stream, starting it lazily.
-//
-// The Vulkan stream starts on its FIRST frame rather than alongside the GL one, so a session with no
-// Vulkan window never spins up a second encoder thread for nothing.
+// [rc4l] Push a frame onto the stream, starting it if it is not running.
 void PushFrame(Stream *st, const unsigned char *topRow, int w, int h, int pitch, int format)
 {
 	if (topRow == nullptr || w <= 0 || h <= 0) return;
@@ -420,7 +390,7 @@ bool WantsFrame()
 		StopCapture();
 		return false;
 	}
-	if (!g_streams[STREAM_GL].running) StartCapture();
+	if (!g_stream.running) StartCapture();
 
 	const int fps = int(cl_fua_replay_fps) > 0 ? int(cl_fua_replay_fps) : 30;
 	return zx::ComputeFrameDue(g_lastCaptureUs, NowUs(), fps);
@@ -428,27 +398,10 @@ bool WantsFrame()
 
 void SubmitFrame(const unsigned char *topRow, int w, int h, int pitch, int format)
 {
-	if (!g_streams[STREAM_GL].running) return;
+	if (!g_stream.running) return;
 	g_lastCaptureUs = NowUs();
-	g_streams[STREAM_GL].framesIn++;
-	PushFrame(&g_streams[STREAM_GL], topRow, w, h, pitch, format);
-}
-
-bool WantsFrameVulkan()
-{
-	// No start/stop side effects here: the GL stream owns the session's lifecycle, and this only
-	// answers whether the Vulkan stream is due a frame on its own clock.
-	if (!cl_fua_replay) return false;
-	const int fps = int(cl_fua_replay_fps) > 0 ? int(cl_fua_replay_fps) : 30;
-	return zx::ComputeFrameDue(g_lastCaptureUsVk, NowUs(), fps);
-}
-
-void SubmitFrameVulkan(const unsigned char *topRow, int w, int h, int pitch, int format)
-{
-	if (!cl_fua_replay) return;
-	g_lastCaptureUsVk = NowUs();
-	g_streams[STREAM_VK].framesIn++;
-	PushFrame(&g_streams[STREAM_VK], topRow, w, h, pitch, format);
+	g_stream.framesIn++;
+	PushFrame(&g_stream, topRow, w, h, pitch, format);
 }
 
 bool AudioCaptureEnabled()
@@ -458,7 +411,7 @@ bool AudioCaptureEnabled()
 
 void SubmitAudio(const float *interleavedStereo, int nSamples, int sampleRate, long long tUs)
 {
-	if (!g_streams[STREAM_GL].running || interleavedStereo == nullptr || nSamples <= 0) return;
+	if (!g_stream.running || interleavedStereo == nullptr || nSamples <= 0) return;
 	(void)tUs;   // timestamp on the capture clock (same as video) so A/V align in SaveClip
 	AudioChunk c;
 	c.rate = sampleRate;
@@ -468,7 +421,7 @@ void SubmitAudio(const float *interleavedStereo, int nSamples, int sampleRate, l
 		std::lock_guard<std::mutex> lk(g_audioMtx);
 		if (g_audioQueue.size() < 64) g_audioQueue.push_back(std::move(c)); // bounded
 	}
-	g_streams[STREAM_GL].cv.notify_one();
+	g_stream.cv.notify_one();
 }
 
 } // namespace replay
@@ -483,7 +436,7 @@ CCMD(fua_clip)
 		Printf("Instant replay is off. Turn it on in Options > FUA Options, or 'cl_fua_replay 1'.\n");
 		return;
 	}
-	if (!g_streams[STREAM_GL].running)
+	if (!g_stream.running)
 	{
 		Printf("Instant replay is warming up -- play for a moment, then try again.\n");
 		return;
@@ -501,28 +454,18 @@ CCMD(fua_clip)
 	zx::ComputeClipFilename(name, sizeof(name), stamp);
 	std::string path = ClipsDir() + "/" + name;
 
-	// [rc4l] Every live stream saves the same moment, each to its own file. In a side-by-side
-	// session that is a matched GL/Vulkan pair of the same seconds of play.
-	int saved = 0;
-	for (int i = 0; i < STREAM_COUNT; i++)
+	Stream &st = g_stream;
+	if (!st.running || !zx::ComputeStreamLive(st.framesIn, st.lastFrameUs, NowUs()))
 	{
-		Stream &st = g_streams[i];
-		if (!st.running || !zx::ComputeStreamLive(st.framesIn, st.lastFrameUs, NowUs())) continue;
-		std::string p = path;
-		if (st.tag[0] != 0)
-		{
-			const size_t dot = p.rfind('.');
-			p = (dot == std::string::npos) ? (p + st.tag) : (p.substr(0, dot) + st.tag + p.substr(dot));
-		}
-		{
-			std::lock_guard<std::mutex> lk(st.mtx);
-			st.saveReq = p;
-		}
-		st.cv.notify_one();
-		saved++;
+		Printf("Nothing recorded yet -- play for a moment, then try again.\n");
+		return;
 	}
-	if (saved == 0) Printf("Nothing recorded yet -- play for a moment, then try again.\n");
-	else Printf("Saving replay clip%s...\n", saved > 1 ? "s (GL and Vulkan)" : "");
+	{
+		std::lock_guard<std::mutex> lk(st.mtx);
+		st.saveReq = path;
+	}
+	st.cv.notify_one();
+	Printf("Saving replay clip...\n");
 }
 
 #else // !ZX_ENABLE_REPLAY -- FFmpeg not available; keep the command as a no-capture stub.

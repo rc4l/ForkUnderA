@@ -10,7 +10,6 @@
 #include "features/gameloop/computation/threadedtic_compute.h"
 #include "features/gamecopy/gamecopy.h"
 #include "features/gamecopy/seen.h"
-#include "features/frame/framedriver.h"   // [rc4l] GLDrawsFrame
 #include "features/telemetry/telemetry.h"
 #include "features/frame/framestall.h"   // [rc4l] DebugPlaysimStall
 #include "features/tic-pacing/pacing.h"   // [Kaori-Chani] fua_tictime_report's measurement
@@ -146,7 +145,7 @@ void AfterTic(bool drawn)
 // [rc4l] Whether the next tic's playsim may run on the game thread now.
 bool ThreadedNow()
 {
-	const ThreadedTicIn in = { fua_gamethread, gamestate == GS_LEVEL, zx::frame::GLDrawsFrame(), wipegamestate != gamestate || D_WipeRunning(),
+	const ThreadedTicIn in = { fua_gamethread, gamestate == GS_LEVEL, wipegamestate != gamestate || D_WipeRunning(),
 		automapactive, menuactive != MENU_Off || ConsoleState != c_up, paused != 0, advancedemo, singletics, zx::gamecopy::CopyCheckOn(),
 		setmodeneeded || setsizeneeded };
 	return ComputeThreadedTic(in);

@@ -92,28 +92,11 @@ CVAR(Bool, vid_backend_choosable, zx::hwrender::ComputeVidBackendChoosable(zx::h
 // [rc4l] The vid_backend this launch's renderer was chosen from, which the video menu compares against to say a change waits for a restart.
 CVAR(Int, vid_backend_launched, -1, CVAR_NOSET)
 
-EXTERN_CVAR(Bool, fua_vulkan)
-EXTERN_CVAR(Bool, fua_dg_standalone)
-EXTERN_CVAR(Bool, fua_dg_embed)
-
 namespace zx { namespace hwrender {
 
 namespace {
 int g_backendOnly = -1;
-
-#if defined(FUA_DILIGENT)
-// [rc4l] The switches as the user's config had them, put back before it is written so a -vulkan launch leaves no trace there.
-bool g_savedVulkan, g_savedStandalone, g_savedEmbed;
-
-void RestoreSavedSwitches()
-{
-	fua_vulkan = g_savedVulkan;
-	fua_dg_standalone = g_savedStandalone;
-	fua_dg_embed = g_savedEmbed;
 }
-#endif
-}
-
 
 bool BackendOnly()
 {
@@ -135,14 +118,6 @@ bool BackendOnly()
 void BeginBackendOnly()
 {
 #if defined(FUA_DILIGENT)
-	g_savedVulkan = fua_vulkan;
-	g_savedStandalone = fua_dg_standalone;
-	g_savedEmbed = fua_dg_embed;
-	// [rc4l] Registered after the config's own save, so it runs before it.
-	atterm(RestoreSavedSwitches);
-	fua_vulkan = true;
-	fua_dg_standalone = true;
-	fua_dg_embed = true;
 	// [rc4l] What gl_LoadExtensions would have found on any card the backend runs on; the sprite UVs read it.
 	zx::materials::AssumeBackendTextures(0);
 #endif

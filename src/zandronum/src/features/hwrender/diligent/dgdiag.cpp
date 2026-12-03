@@ -263,9 +263,8 @@ static void ReleaseReplayStaging()
 
 void CaptureReplayFrame(Diligent::IDeviceContext *ctx, Diligent::ISwapChain *swap)
 {
-	// [rc4l] Without GL the backend's frames are the session's own stream, asked every frame since that keeps the session alive; beside GL they are its "_vk" stream.
-	const bool primary = BackendOnly();
-	if (!(primary ? zx::replay::WantsFrame() : zx::replay::WantsFrameVulkan())) return;
+	// [rc4l] Asked every frame, since that keeps the recording session alive.
+	if (!zx::replay::WantsFrame()) return;
 
 	auto *dev = GetDevice();
 	if (!dev || !ctx || !swap) return;
@@ -326,7 +325,7 @@ void CaptureReplayFrame(Diligent::IDeviceContext *ctx, Diligent::ISwapChain *swa
 			// [rc4l] Handed over as the image holds it, for the encoder's scaler to convert: swizzling every pixel to RGB here cost the main thread about 1.3 ms a capture at 1280x800.
 			const int format = bgra ? zx::kReplayBGRA : zx::kReplayRGBA;
 			// Already top-down, so a positive pitch.
-			(primary ? zx::replay::SubmitFrame : zx::replay::SubmitFrameVulkan)((const unsigned char *)mapped.pData, w, h, (int)mapped.Stride, format);
+			zx::replay::SubmitFrame((const unsigned char *)mapped.pData, w, h, (int)mapped.Stride, format);
 			ctx->UnmapTextureSubresource(g_replayStaging[read], 0, 0);
 		}
 	}

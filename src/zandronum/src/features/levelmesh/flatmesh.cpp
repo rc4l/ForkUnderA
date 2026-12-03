@@ -929,13 +929,6 @@ int BeginSkyWalk()
 	return g_skyList;
 }
 
-template <class T> static void SwapArrays(TArray<T> &a, TArray<T> &b)
-{
-	TArray<T> held(a);
-	a = b;
-	b = held;
-}
-
 void BeginSlotVisibility(int slot)
 {
 	// [rc4l] Only this slot: what GL's walks captured in the others before standalone (the mirrors' sheens) is all standalone has of them.
@@ -1004,52 +997,6 @@ void BeginPortalViews()
 
 bool PortalViewsDerived() { return g_portalViewsDerived; }
 
-// [rc4l] A held set of portal views fitted to this level's views and slots before it is exchanged with the live one.
-static void FitPortalViews(PortalViewState &s)
-{
-	const unsigned views = (unsigned)g_stackCapacity, slots = (unsigned)g_walkSlots;
-	if (s.portals.Size() != views)
-	{
-		s.portals.Resize(views);
-		s.info.Resize(views);
-		for (unsigned i = 0; i < views; i++) { s.portals[i] = NULL; s.info[i] = StackViewInfo(); }
-	}
-	s.walls.Resize(views);
-	s.sky.Resize(views);
-	if (s.needsClear.Size() != slots)
-	{
-		s.needsClear.Resize(slots);
-		for (unsigned i = 0; i < slots; i++) s.needsClear[i] = false;
-	}
-	s.marked.Resize(slots);
-}
-
-void SwapPortalViews(PortalViewState &other)
-{
-	FitPortalViews(other);
-	std::swap(g_stackUsed, other.stackUsed);
-	for (int i = 0; i < g_stackCapacity; i++)
-	{
-		std::swap(g_stackPortals[i], other.portals[i]);
-		std::swap(g_stackInfo[i], other.info[i]);
-		SwapArrays(g_stackVerts[i], other.walls[i]);
-		SwapArrays(g_skyVerts[kSkyCaptureStack + i], other.sky[i]);
-	}
-	SwapArrays(g_stackVis, other.bits);
-	for (int s = 0; s < g_walkSlots; s++)
-	{
-		SwapArrays(g_slotMarked[s], other.marked[s]);
-		std::swap(g_slotNeedsClear[s], other.needsClear[s]);
-	}
-	std::swap(g_skyboxWalked, other.skyboxWalked);
-	SwapArrays(g_walkedMirrors, other.mirrors);
-	SwapArrays(g_mirrorSheens, other.sheens);
-}
-
-PortalViewState::PortalViewState() : stackUsed(0), skyboxWalked(false)
-{
-}
-
 void ForgetWalks()
 {
 	for (unsigned i = 0; i < g_skyVerts.Size(); i++) g_skyVerts[i].Clear();
@@ -1094,7 +1041,7 @@ DEV_MODE_CCMD( fua_particles )
 
 DEV_MODE_CCMD( fua_sprite_sweep )
 {
-	if (g_swSeen == 0) { Printf( "fua_sprite_sweep: no sweep has run -- needs fua_dg_standalone.\n" ); return; }
+	if (g_swSeen == 0) { Printf( "fua_sprite_sweep: no sweep has run yet.\n" ); return; }
 	const int culled = g_swNoSector + g_swBehind + g_swOffScreen;
 	Printf( "fua_sprite_sweep: %d actors iterated, %d culled (%d no sector, %d behind, %d off screen),\n",
 		g_swSeen, culled, g_swNoSector, g_swBehind, g_swOffScreen );
@@ -1162,13 +1109,6 @@ void BeginViewSky(int list)
 	if (list != kSkyCaptureMain) return;
 	g_skyViewpoint = -1;
 	g_skyHoles.Clear();
-}
-
-void SwapMainSky(MainSkyState &other)
-{
-	SwapArrays(g_skyVerts[kSkyCaptureMain], other.quads);
-	SwapArrays(g_skyHoles, other.holes);
-	std::swap(g_skyViewpoint, other.viewpoint);
 }
 
 void MakeWallQuad(MeshVertex *out6, float x1, float y1, float x2, float y2,

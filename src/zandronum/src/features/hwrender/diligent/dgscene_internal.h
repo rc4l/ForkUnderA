@@ -112,16 +112,12 @@ EXTERN_CVAR(Float, fua_dg_skyportal_reach)
 
 EXTERN_CVAR(Bool, fua_dg_bindless)
 EXTERN_CVAR(Int, fua_dg_cull)
-EXTERN_CVAR(Bool, fua_dg_embed)
 EXTERN_CVAR(Int, fua_dg_lightmode)
 EXTERN_CVAR(Bool, fua_dg_loopcommits)
 EXTERN_CVAR(Bool, fua_dg_mirrors_on)
 EXTERN_CVAR(Bool, fua_dg_planemirrors)
 EXTERN_CVAR(Bool, fua_dg_rtmirrors)
 EXTERN_CVAR(Bool, fua_dg_stackportals)
-EXTERN_CVAR(Bool, fua_dg_standalone)
-EXTERN_CVAR(Bool, fua_diligent_live)
-EXTERN_CVAR(Bool, fua_vulkan)
 
 // [rc4l] The camera pitch, which lives outside any header the backend already pulls in.
 extern int viewpitch;
@@ -559,7 +555,6 @@ void UploadActorUniforms(Diligent::IDeviceContext *ctx);
 void ReleaseCameraTargets();
 
 // [rc4l] The frame driver (dgframe.cpp).
-void LiveFrame();
 void RecordPresentInterval();
 // [rc4l] The back buffer as drawn and not yet presented, as top-down RGB the caller deletes; NULL with the reason in report.
 unsigned char *ReadBackBuffer(int &w, int &h, int &format, bool &bgra, FString &report);

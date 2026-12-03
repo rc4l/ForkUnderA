@@ -11,7 +11,7 @@ using zx::gameloop::ComputeThreadedTic;
 using zx::gameloop::ThreadedTicIn;
 
 namespace {
-const ThreadedTicIn kOn = { true, true, false, false, false, false, false, false, false, false, false };
+const ThreadedTicIn kOn = { true, true, false, false, false, false, false, false, false, false };
 }
 
 TEST(ThreadedTic, ALevelTheBackendDrawsAloneRunsOnTheGameThread)
@@ -23,7 +23,6 @@ TEST(ThreadedTic, AnythingThatReadsTheLiveGameOrHoldsTicsBackRunsInline)
 {
 	ThreadedTicIn in = kOn; in.enabled = false; EXPECT_FALSE(ComputeThreadedTic(in));
 	in = kOn; in.inLevel = false; EXPECT_FALSE(ComputeThreadedTic(in));
-	in = kOn; in.glDraws = true; EXPECT_FALSE(ComputeThreadedTic(in));
 	in = kOn; in.wipePending = true; EXPECT_FALSE(ComputeThreadedTic(in));
 	in = kOn; in.automap = true; EXPECT_FALSE(ComputeThreadedTic(in));
 	in = kOn; in.menuOrConsole = true; EXPECT_FALSE(ComputeThreadedTic(in));

@@ -121,11 +121,11 @@ void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, in
 
 // [Doruk-Aksoy] One slot's surfaces into surfaces and verts, false when the slot's geometry or a skin's material is not made yet.
 static bool ResolveModelSlot(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, int translation, const float *modelToWorld,
-	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool drawnOnly, bool flatSurface)
+	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool flatSurface)
 {
 	const FModelGeometry &g = smf->models[i]->mGeometry;
 	if (!g.built) return false;
-	const bool gpu = zx::levelmesh::GpuModelWanted(&g, drawnOnly ? zx::levelmesh::kModelDraw : zx::levelmesh::kModelChecked, flatSurface);
+	const bool gpu = zx::levelmesh::GpuModelWanted(&g, flatSurface);
 	FModelSurface surfs[MD3_MAX_SURFACES];
 	float blend;
 	const int n = ModelSlotSurfaces(smf, i, smfNext, inter, surfs, blend);
@@ -157,14 +157,14 @@ static bool ResolveModelSlot(const FSpriteModelFrame *smf, int i, const FSpriteM
 }
 
 bool ResolveModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, int translation, const float *modelToWorld,
-	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool drawnOnly, bool flatSurface)
+	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool flatSurface)
 {
 	const size_t surfacesBefore = surfaces.size(), vertsBefore = verts.size();
 	double inter = 0.;
 	const FSpriteModelFrame *smfNext = NextModelFrame(smf, curState, curTics, ti, inter);
 	for (int i = 0; i < MAX_MODELS_PER_FRAME; i++)
 	{
-		if (smf->models[i] == NULL || ResolveModelSlot(smf, i, smfNext, inter, translation, modelToWorld, surfaces, verts, drawnOnly, flatSurface)) continue;
+		if (smf->models[i] == NULL || ResolveModelSlot(smf, i, smfNext, inter, translation, modelToWorld, surfaces, verts, flatSurface)) continue;
 		surfaces.resize(surfacesBefore);
 		verts.resize(vertsBefore);
 		return false;

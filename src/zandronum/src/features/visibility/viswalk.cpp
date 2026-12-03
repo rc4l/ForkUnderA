@@ -8,7 +8,6 @@
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
 #include "features/gamecopy/actors.h"   // [rc4l] the actor records a portal view hands out
 #include "features/modelreach/modelreach.h"   // [Doruk-Aksoy] the wide actors a portal view's walk left out
-#include "features/frame/computation/oracle_compute.h"   // [rc4l] OracleTally
 
 #include "features/visibility/computation/clipranges_compute.h"
 #include "features/visibility/computation/closedline_compute.h"
@@ -64,8 +63,6 @@
 #include <vector>
 #include "features/telemetry/telemetry.h"
 
-// [rc4l] Compare the walk against GL's own every frame GL walks, counting what differs for fua_vis_report.
-CVAR(Bool, fua_vis_check, false, CVAR_FUA_DEV_MODE)
 // [rc4l] Slices the player's walk is split into by view angle and run on the job pool: -1 is one a lane, 1 walks it on the main thread alone.
 CVAR(Int, fua_vis_slices, -1, CVAR_FUA_DEV_MODE)
 // [rc4l] Move the player's walk's slice edges walk to walk so each slice has about the same work.
@@ -158,13 +155,6 @@ double g_clipMs = 0;
 long long g_walkSlices = 0;
 // [rc4l] And how much they reached: subsectors, segs, segs facing the eye, and segs the clipper let through.
 long long g_walkSubs = 0, g_walkSegs = 0, g_walkFacing = 0, g_walkOpen = 0;
-zx::frame::OracleTally g_walkCheck, g_skyCheck, g_portalCheck;   // [rc4l] the player's walk, its sky, and the portal views, each against GL's
-int g_onlyGL = 0, g_onlyOurs = 0, g_portalUnwalked = 0;
-// [rc4l] What the portal-view check had to compare, summed over its frames.
-int g_stackViewsSeen = 0, g_mirrorsSeen = 0, g_sheensSeen = 0;
-// [rc4l] The stacked views and skybox walks derived beside GL's walk, held until GL has walked its own portals.
-zx::levelmesh::PortalViewState g_oursPortals;
-bool g_oursReady = false;
 
 bool HasTexture(side_t *side, int part)
 {
@@ -1567,79 +1557,6 @@ void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, lon
 	viewangle = sa;
 }
 
-// [rc4l] The player's walk's marks against the bits GL's own walk left in the player's slot.
-void CompareMain(const TArray<unsigned int> &glBits)
-{
-	g_walkCheck.checked++;
-	int onlyGL = 0, onlyOurs = 0;
-	const int ids = numsubsectors + numsides;
-	const long long words = glBits.Size();
-	for (int id = 0; id < ids; id++)
-	{
-		// [rc4l] GL's bits end before ours when GL published fewer ids, and what lies past them is not compared.
-		if (((long long)id * zx::levelmesh::WalkSlots() + zx::levelmesh::kMainWalkSlot) / 32 >= words) break;
-		const bool gl = zx::levelmesh::ComputeStackVisible(&glBits[0], (int)words, id, zx::levelmesh::kMainWalkSlot, zx::levelmesh::WalkSlots());
-		const bool ours = id < numsubsectors ? g_subWalked.Load(id) == g_walkStamp : g_sideWalked.Load(id - numsubsectors) == g_walkStamp;
-		if (gl && !ours) onlyGL++;
-		if (ours && !gl) onlyOurs++;
-		if (gl != ours && zx::frame::ComputeOracleRoom(g_walkCheck, 8, 2000))
-			zx::frame::ComputeOracleNote(g_walkCheck, "  %s %d: %s\n", id < numsubsectors ? "subsector" : "side",
-				id < numsubsectors ? id : id - numsubsectors, gl ? "GL only" : "ours only");
-	}
-	if (onlyGL || onlyOurs) g_walkCheck.differed++;
-	g_onlyGL += onlyGL;
-	g_onlyOurs += onlyOurs;
-}
-
-// [rc4l] The walk's sky surfaces and holes against GL's for the same frame, bit for bit.
-// [rc4l] The class of a skybox's record, for the sky check's note.
-const char *SkyboxName(int record)
-{
-	const zx::gamecopy::ActorRecord *const r = zx::gamecopy::Record(record);
-	return r != NULL ? r->type->TypeName.GetChars() : "none";
-}
-
-void CheckSky(zx::levelmesh::MainSkyState &gl, zx::levelmesh::MainSkyState &ours)
-{
-	g_skyCheck.checked++;
-	const char *why = NULL;
-	if (gl.quads.Size() != ours.quads.Size()) why = "sky quad count";
-	else if (gl.quads.Size() && memcmp(&gl.quads[0], &ours.quads[0], gl.quads.Size() * sizeof(zx::levelmesh::MeshVertex))) why = "sky quad";
-	else if (gl.holes.Size() != ours.holes.Size()) why = "sky hole count";
-	else if (gl.holes.Size() && memcmp(&gl.holes[0], &ours.holes[0], gl.holes.Size() * sizeof(float))) why = "sky hole";
-	else if (gl.viewpoint != ours.viewpoint) why = "skybox";
-	if (!why) return;
-	if (zx::frame::ComputeOracleDiffer(g_skyCheck, 6))
-		zx::frame::ComputeOracleNote(g_skyCheck, "  %s: GL %u quads %u holes skybox %s, ours %u quads %u holes skybox %s\n", why, gl.quads.Size() / 6,
-			gl.holes.Size() / zx::levelmesh::kSkyHoleFloats, SkyboxName(gl.viewpoint),
-			ours.quads.Size() / 6, ours.holes.Size() / zx::levelmesh::kSkyHoleFloats, SkyboxName(ours.viewpoint));
-}
-
-bool SameVertices(const TArray<zx::levelmesh::MeshVertex> &a, const TArray<zx::levelmesh::MeshVertex> &b)
-{
-	return a.Size() == b.Size() && (a.Size() == 0 || memcmp(&a[0], &b[0], a.Size() * sizeof(zx::levelmesh::MeshVertex)) == 0);
-}
-
-// [rc4l] Whether two surfaces are shaded alike, by what CaptureShading sets.
-bool SameShade(const zx::levelmesh::MeshPiece &a, const zx::levelmesh::MeshPiece &b)
-{
-	return a.colorR == b.colorR && a.colorG == b.colorG && a.colorB == b.colorB && a.softLight == b.softLight &&
-		a.fogDensity == b.fogDensity && a.fogColor == b.fogColor && a.fogMode == b.fogMode && a.desaturation == b.desaturation;
-}
-
-// [rc4l] How many of the level's ids a walk slot marks in a set of bits (ComputeSlotCount).
-int SlotCount(const TArray<unsigned int> &bits, int slot)
-{
-	return zx::levelmesh::ComputeSlotCount(bits.Size() ? &bits[0] : nullptr, (int)bits.Size(), numsubsectors + numsides, slot, zx::levelmesh::WalkSlots());
-}
-
-// [rc4l] How many of the level's ids a walk slot marks in one set of bits and not the other (ComputeSlotDiffers).
-int SlotDiffers(const TArray<unsigned int> &a, const TArray<unsigned int> &b, int slot)
-{
-	return zx::levelmesh::ComputeSlotDiffers(a.Size() ? &a[0] : nullptr, (int)a.Size(), b.Size() ? &b[0] : nullptr, (int)b.Size(),
-		numsubsectors + numsides, slot, zx::levelmesh::WalkSlots());
-}
-
 } // namespace
 
 void WalkView(bool publish, bool derive, const WalkHooks *hooks)
@@ -1809,93 +1726,6 @@ void ForgetWalk()
 	g_playerPortals.clear();
 	g_coverageNodes.clear();
 	g_subStamp.clear();
-	g_oursReady = false;
-}
-
-void CheckAgainstGL()
-{
-	if (!fua_vis_check) return;
-	// [rc4l] GL's sky and portal views set aside, ours derived into their place and taken out, GL's put back.
-	zx::levelmesh::MainSkyState glSky, oursSky;
-	zx::levelmesh::PortalViewState glPortals;
-	zx::levelmesh::SwapMainSky(glSky);
-	zx::levelmesh::SwapPortalViews(glPortals);
-	WalkView(false, true);
-	CompareMain(glPortals.bits);
-	zx::levelmesh::SwapMainSky(oursSky);
-	WalkPortalViews(NULL);
-	g_oursPortals = zx::levelmesh::PortalViewState();
-	zx::levelmesh::SwapPortalViews(g_oursPortals);
-	zx::levelmesh::SwapPortalViews(glPortals);
-	g_oursReady = true;
-	CheckSky(glSky, oursSky);
-	zx::levelmesh::SwapMainSky(glSky);
-}
-
-void CheckPortalViews()
-{
-	if (!g_oursReady) return;
-	g_oursReady = false;
-	zx::levelmesh::PortalViewState gl;
-	zx::levelmesh::SwapPortalViews(gl);
-	const zx::levelmesh::PortalViewState &ours = g_oursPortals;
-	g_portalCheck.checked++;
-	g_stackViewsSeen += gl.stackUsed;
-	g_mirrorsSeen += int(gl.mirrors.Size());
-	g_sheensSeen += int(gl.sheens.Size());
-	FString why;
-	// [rc4l] GL's occlusion query can leave a view it judged hidden unwalked, which ours always walks; such a view is counted apart, not compared.
-	bool unwalked = false;
-	if (gl.stackUsed != ours.stackUsed) why.Format("stacked views: GL %d, ours %d", gl.stackUsed, ours.stackUsed);
-	for (int i = 0; why.IsEmpty() && i < gl.stackUsed; i++)
-	{
-		if (gl.portals[i] != ours.portals[i] || gl.info[i].dx != ours.info[i].dx || gl.info[i].dy != ours.info[i].dy ||
-			gl.info[i].ceiling != ours.info[i].ceiling) why.Format("stacked view %d: another portal", i);
-		else if (!SameVertices(gl.walls[i], ours.walls[i]))
-			why.Format("stacked view %d: walls, GL %u quads, ours %u", i, gl.walls[i].Size() / 6, ours.walls[i].Size() / 6);
-		else if (SlotCount(gl.bits, zx::levelmesh::ComputeStackWalkSlot(i)) == 0 && gl.sky[i].Size() == 0) unwalked = true;
-		else if (!SameVertices(gl.sky[i], ours.sky[i]))
-			why.Format("stacked view %d: sky, GL %u quads, ours %u", i, gl.sky[i].Size() / 6, ours.sky[i].Size() / 6);
-		else
-		{
-			const int differ = SlotDiffers(gl.bits, ours.bits, zx::levelmesh::ComputeStackWalkSlot(i));
-			if (differ) why.Format("stacked view %d: %d ids walked by one and not the other", i, differ);
-		}
-	}
-	for (unsigned i = 0; why.IsEmpty() && i < gl.sheens.Size(); i++)
-	{
-		unsigned k = 0;
-		while (k < ours.sheens.Size() && ours.sheens[k].line != gl.sheens[i].line) k++;
-		if (k == ours.sheens.Size()) why.Format("mirror %d: GL's sheen, none of ours", gl.sheens[i].line);
-		else if (!SameShade(gl.sheens[i].shade, ours.sheens[k].shade))
-			why.Format("mirror %d: sheen light, GL %g, ours %g", gl.sheens[i].line, gl.sheens[i].shade.colorR, ours.sheens[k].shade.colorR);
-	}
-	if (why.IsEmpty() && gl.sheens.Size() != ours.sheens.Size())
-		why.Format("mirror sheens: GL %u, ours %u", gl.sheens.Size(), ours.sheens.Size());
-	for (unsigned i = 0; why.IsEmpty() && i < ours.mirrors.Size(); i++)
-	{
-		unsigned k = 0;
-		while (k < gl.mirrors.Size() && gl.mirrors[k] != ours.mirrors[i]) k++;
-		if (k == gl.mirrors.Size()) unwalked = true;
-	}
-	for (unsigned i = 0; why.IsEmpty() && i < gl.mirrors.Size(); i++)
-	{
-		unsigned k = 0;
-		while (k < ours.mirrors.Size() && ours.mirrors[k] != gl.mirrors[i]) k++;
-		if (k == ours.mirrors.Size()) why.Format("mirror %d: walked by GL, not ours", gl.mirrors[i]);
-	}
-	if (why.IsEmpty())
-	{
-		const int differ = SlotDiffers(gl.bits, ours.bits, zx::levelmesh::kSkyboxWalkSlot);
-		if (!gl.skyboxWalked && ours.skyboxWalked) unwalked = true;
-		else if (gl.skyboxWalked != ours.skyboxWalked || differ)
-			why.Format("skybox walk: GL %s, ours %s, %d ids walked by one and not the other", gl.skyboxWalked ? "walked" : "none",
-				ours.skyboxWalked ? "walked" : "none", differ);
-	}
-	zx::levelmesh::SwapPortalViews(gl);
-	if (unwalked && why.IsEmpty()) g_portalUnwalked++;
-	if (why.IsEmpty()) return;
-	if (zx::frame::ComputeOracleDiffer(g_portalCheck, 6)) zx::frame::ComputeOracleNote(g_portalCheck, "  %s\n", why.GetChars());
 }
 
 }} // namespace zx::visibility
@@ -1917,17 +1747,4 @@ DEV_MODE_CCMD( fua_vis_report )
 	zx::visibility::g_walkSubs = zx::visibility::g_walkSegs = zx::visibility::g_walkFacing = zx::visibility::g_walkOpen = 0;
 	zx::visibility::g_timedWalks = 0;
 	zx::visibility::g_walkMs = zx::visibility::g_walkMaxMs = zx::visibility::g_portalWalkMs = 0;
-	const zx::frame::OracleTally &w = zx::visibility::g_walkCheck, &s = zx::visibility::g_skyCheck, &p = zx::visibility::g_portalCheck;
-	Printf( "visibility: %d frames walked beside GL, %d differed (%d ids only GL reached, %d only ours)\n%s",
-		w.checked, w.differed, zx::visibility::g_onlyGL, zx::visibility::g_onlyOurs, w.firsts.c_str( ) );
-	Printf( "sky: %d frames derived beside GL, %d differed\n%s", s.checked, s.differed, s.firsts.c_str( ) );
-	Printf( "portal views: %d frames derived beside GL (%d stacked views, %d mirrors, %d sheens), %d differed, %d with a view GL's occlusion query left unwalked\n%s",
-		p.checked, zx::visibility::g_stackViewsSeen, zx::visibility::g_mirrorsSeen, zx::visibility::g_sheensSeen,
-		p.differed, zx::visibility::g_portalUnwalked, p.firsts.c_str( ) );
-	zx::frame::ComputeOracleReset( zx::visibility::g_walkCheck );
-	zx::frame::ComputeOracleReset( zx::visibility::g_skyCheck );
-	zx::frame::ComputeOracleReset( zx::visibility::g_portalCheck );
-	zx::visibility::g_portalUnwalked = 0;
-	zx::visibility::g_stackViewsSeen = zx::visibility::g_mirrorsSeen = zx::visibility::g_sheensSeen = 0;
-	zx::visibility::g_onlyGL = zx::visibility::g_onlyOurs = 0;
 }

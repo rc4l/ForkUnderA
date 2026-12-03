@@ -564,8 +564,6 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 	for (unsigned i = (unsigned)first; i < (unsigned)last; i++)
 	{
 		const zx::draw2d::Quad2D &q = quads[i];
-		// [rc4l] GL's own vid_fps line; this window shows the backend's (zx::draw2d::k2DBackendOnly).
-		if (q.target == zx::draw2d::k2DGLOnly) continue;
 		// [rc4l] A polygon's triangles take the repeating pipeline, numbered past the three blends.
 		const int blendMode = q.kind == zx::draw2d::kQuadTri ? 3 : (q.blend >= 0 && q.blend < 3) ? q.blend : 0;
 		Diligent::IPipelineState *pso = Plain2D(blendMode, slot);

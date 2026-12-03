@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] When a tic's playsim runs on the game thread rather than inline: only a level drawn by the backend alone, with nothing up that reads the game every frame or must not wait a tic.
+// [rc4l] When a tic's playsim runs on the game thread rather than inline: only a level, with nothing up that reads the game every frame or must not wait a tic.
 
 #ifndef ZX_THREADEDTIC_COMPUTE_H
 #define ZX_THREADEDTIC_COMPUTE_H
@@ -13,7 +13,6 @@ struct ThreadedTicIn
 {
 	bool enabled;        // [rc4l] fua_gamethread
 	bool inLevel;        // [rc4l] gamestate is GS_LEVEL
-	bool glDraws;        // [rc4l] GL draws this frame, which reads the live game
 	bool wipePending;    // [rc4l] a wipe starts or runs, which holds the tics back
 	bool automap;        // [rc4l] the automap, which draws the live map every frame
 	bool menuOrConsole;  // [rc4l] a menu or the console is up, where tics pause anyway
@@ -27,7 +26,7 @@ struct ThreadedTicIn
 // [rc4l] Whether the next tic's playsim may run on the game thread.
 inline bool ComputeThreadedTic(const ThreadedTicIn &in)
 {
-	return in.enabled && in.inLevel && !in.glDraws && !in.wipePending && !in.automap && !in.menuOrConsole && !in.paused &&
+	return in.enabled && in.inLevel && !in.wipePending && !in.automap && !in.menuOrConsole && !in.paused &&
 		!in.advanceDemo && !in.singleTics && !in.copyCheck && !in.resizePending;
 }
 

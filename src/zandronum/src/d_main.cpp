@@ -1101,7 +1101,7 @@ void D_Display ()
 	// Dropped here rather than after the render so that everything drawn this frame, including the
 	// console and menus which are drawn late, is captured. See features/draw2d/record.h.
 	zx::draw2d::Clear2D();
-	zx::hwrender::FrameTimingBegin();   // [rc4l] vid_fps per renderer, split at LiveFrame
+	zx::hwrender::FrameTimingBegin();   // [rc4l] vid_fps, split where the backend starts drawing
 
 	cycle_t cycles;
 	
@@ -1385,17 +1385,6 @@ drawfullconsole:
 			const zx::framephase::Scope flipPhase( zx::framephase::kPhaseFlip );
 			screen->Update ();		// page flip or blit buffer
 		}
-
-		// [rc4l] features/hwrender: mirror the frame into the Diligent backend window.
-		//
-		// Until now the backend drew a snapshot taken at upload time, which is enough to benchmark
-		// and to check a screenshot but is not a renderer -- you cannot tell whether geometry, depth
-		// or the camera are right from one still frame. Driving it from the real frame loop with the
-		// live camera is what turns it into something you can walk around in and see wrong.
-		//
-		// Deliberately AFTER screen->Update: the GL frame is the one the player is playing, and the
-		// backend must not be able to stall or corrupt it.
-		zx::hwrender::LiveFrame ();
 	}
 	else
 	{
