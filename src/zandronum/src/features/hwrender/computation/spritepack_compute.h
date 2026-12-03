@@ -61,6 +61,12 @@ unsigned ComputeGeneralRef(unsigned index);
 // [Doruk-Aksoy] Whether a pass draws dynamic run `run`: a camera texture's pass leaves out the first `ticRuns`, the player's tic stream, since it draws its own view's sprites.
 bool ComputePassDrawsRun(unsigned run, unsigned ticRuns, bool cameraPass);
 
+// [Doruk-Aksoy] Whether the backend draws a tic stream: with a bindless table, or on OpenGL, whose tic sprites bind the sprite atlas's page or their own material as the frame's do.
+bool ComputeTicSpritesSupported(bool bindless, bool openGL);
+
+// [Doruk-Aksoy] Whether the tic stream must be packed again for the atlas: it was reset since (a new generation), or it came on or off (a texture filter change).
+bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, bool active);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_SPRITEPACK_COMPUTE_H

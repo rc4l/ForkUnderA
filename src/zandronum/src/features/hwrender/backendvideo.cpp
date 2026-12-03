@@ -20,6 +20,9 @@
 #include "v_video.h"
 
 #include "features/materials/materials.h"   // [rc4l] the texture system's setup without GL
+#if defined(FUA_DILIGENT)
+#include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_AppMakesGLContext
+#endif
 
 #if defined(FUA_DILIGENT)
 #ifdef _WIN32
@@ -70,6 +73,19 @@ CUSTOM_CVAR(Int, vid_backend, zx::hwrender::ComputeVidBackendFor(zx::hwrender::k
 	const int honoured = zx::hwrender::ComputeVidBackendFor(self, zx::hwrender::BuiltBackendApis());
 	if (honoured != self) self = honoured;
 }
+
+namespace zx { namespace hwrender {
+
+bool BackendWindowNeedsGL()
+{
+#if defined(FUA_DILIGENT)
+	return ComputeBackendWindowNeedsGL(ComputeBackendApi(vid_backend, ArgBackendApi(), BuiltBackendApis()), Fua_AppMakesGLContext());
+#else
+	return false;
+#endif
+}
+
+}} // namespace zx::hwrender
 
 // [rc4l] Whether the video menu's renderer can be changed, which a browser's build, drawing only with WebGPU, greys out.
 CVAR(Bool, vid_backend_choosable, zx::hwrender::ComputeVidBackendChoosable(zx::hwrender::BuiltBackendApis()), CVAR_NOSET)
@@ -159,7 +175,7 @@ class DiligentFrameBuffer : public BackendFrameBufferBase
 public:
 	DiligentFrameBuffer() {}
 	DiligentFrameBuffer(void *hMonitor, int width, int height, int bits, int refreshHz, bool fullscreen)
-		: BackendFrameBufferBase(hMonitor, width, height, bits, refreshHz, fullscreen, false)
+		: BackendFrameBufferBase(hMonitor, width, height, bits, refreshHz, fullscreen, zx::hwrender::BackendWindowNeedsGL())
 	{
 		mColors.Load();
 		zx::viewsetup::ForgetCamera();

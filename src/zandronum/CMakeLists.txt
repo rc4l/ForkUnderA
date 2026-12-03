@@ -163,8 +163,8 @@ option( ZX_ACCOUNTS "Build signed accounts (OpenSSL)" ON )
 option( ZX_ONLINE "Build hosting, the server browser, wad downloads, the updater and accounts" ON )
 # [rc4l] The same backend on WebGPU: Dawn beside Vulkan on the desktop (-webgpu), where the browser build's renderer is checked against Vulkan.
 option( FUA_WEBGPU "Build the Diligent backend's WebGPU device (Dawn on the desktop)" OFF )
-# [Doruk-Aksoy] The same backend on OpenGL (-opengl, vid_backend 3), beside Vulkan on Windows for now; a Mac's GL 4.1 has no storage buffers.
-if( WIN32 AND NOT EMSCRIPTEN )
+# [Doruk-Aksoy] The same backend on OpenGL (-opengl, vid_backend 3), beside Vulkan on Windows and Linux; a Mac's GL 4.1 has no storage buffers.
+if( (WIN32 OR (UNIX AND NOT APPLE)) AND NOT EMSCRIPTEN )
 	set( FUA_OPENGL_DEFAULT ON )
 else()
 	set( FUA_OPENGL_DEFAULT OFF )

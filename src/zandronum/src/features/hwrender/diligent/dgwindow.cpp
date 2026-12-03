@@ -21,7 +21,7 @@
 #ifdef FUA_DILIGENT
 
 #include "features/hwrender/diligent/dgdevice.h"
-#include "features/hwrender/computation/framepacing_compute.h"   // [rc4l] ComputeSwapchainImages
+#include "features/hwrender/computation/framepacing_compute.h"   // [rc4l] ComputeSwapchainImages, ComputeSwapchainFollowsSurface
 #include "RenderDevice.h"
 #include "DeviceContext.h"
 #include "SwapChain.h"
@@ -80,6 +80,8 @@ static void ShutdownBackend()
 	ReleaseGpuPasses();
 	ReleaseGpuLoad();
 	ForgetBackendWindow(g_hwnd);
+	// [Doruk-Aksoy] Ahead of SDL closing the display, which the context's last calls would need.
+	Fua_ReleaseBackendGLContext();
 	ReleaseFrameFence();
 	Diligent::SetDebugMessageCallback(nullptr);
 }
@@ -164,6 +166,8 @@ void ForgetBackendWindow(void *window)
 	g_hwnd = NULL;
 }
 
+bool BackendKeepsWindow(void *window) { return Fua_WindowCarriesBackendGL(window); }
+
 // [rc4l] Accessors for dgscene.cpp -- one swapchain and one window, shared.
 Diligent::ISwapChain *GetSwapChain() { return g_swap; }
 
@@ -183,9 +187,10 @@ void FollowBackendSurface()
 {
 	FollowBackendVsync();
 	int w = 0, h = 0;
-	if (!g_swap || !Fua_BackendSurfaceSize(g_hwnd, w, h)) return;
+	if (!g_swap) return;
+	if (!Fua_BackendSurfaceSize(g_hwnd, w, h) && !(ChosenDeviceApi()->swapChainSizedOnce && Fua_BackendClientSize(g_hwnd, w, h))) return;
 	const Diligent::SwapChainDesc &d = g_swap->GetDesc();
-	if ((int)d.Width != w || (int)d.Height != h) g_swap->Resize((Diligent::Uint32)w, (Diligent::Uint32)h);
+	if (ComputeSwapchainFollowsSurface((int)d.Width, (int)d.Height, w, h)) g_swap->Resize((Diligent::Uint32)w, (Diligent::Uint32)h);
 }
 void *GetBackendWindow() { return g_hwnd; }
 

@@ -19,6 +19,8 @@
 #include "features/hwrender/computation/imageresize_compute.h"
 #include "features/materials/materials.h"
 
+#include <cstddef>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -30,9 +32,13 @@ namespace zx { namespace hwrender {
 
 namespace {
 
-const int kPageSize = 2048;   // [rc4l] 16 MB a page, and as much again for its brightmaps once one has any
-const int kMaxPages = 2;
 const int kMaxSide = 512;     // [rc4l] a larger sprite (a boss, a HUD weapon) keeps its own binding
+
+// [Doruk-Aksoy] The device's pages (ComputeAtlasLayout): a 2048 page is 16 MB and as much again for its brightmaps once one has any, a 4096 one four times that.
+AtlasLayout Layout()
+{
+	return ComputeAtlasLayout(OnOpenGL());
+}
 
 struct Page
 {
@@ -42,10 +48,18 @@ struct Page
 struct PageSRB { const void *pso; int page; Diligent::IShaderResourceBinding *srb; };
 
 // [rc4l] Keyed on the texture manager's index, which outlives a level where an FMaterial's address does not, so the pages keep their images from one level to the next; uploading them again each level grew the browser's JS heap by 0.86 MB a level change.
-std::unordered_map<int, AtlasEntry> g_entries;   // [rc4l] page -1 for one refused
+// [Doruk-Aksoy] ...with the translation as the slot table files it (ComputeAtlasKey), whose key changes with the translation's colours.
+std::unordered_map<unsigned long long, AtlasEntry> g_entries;   // [rc4l] page -1 for one refused
 std::vector<AtlasPage> g_pack;
 std::vector<Page> g_pages;
+unsigned g_generation = 0;   // [Doruk-Aksoy] one more each reset
 std::vector<PageSRB> g_srbs;
+
+// [Doruk-Aksoy] Each (material, translation) an eligible piece asked for, with its translation's slot key then and its entry (NULL refused), so the next ask skips describing the material; dropped with the bindings, since a level's materials go with them.
+struct LookupKey { const void *material; int translation; bool operator==(const LookupKey &o) const { return material == o.material && translation == o.translation; } };
+struct LookupKeyHash { size_t operator()(const LookupKey &k) const { return std::hash<const void *>()(k.material) ^ ((size_t)(unsigned)k.translation * 0x9E3779B97F4A7C15ull); } };
+struct LookupMemo { int slotKey; const AtlasEntry *entry; bool known; };
+std::unordered_map<LookupKey, LookupMemo, LookupKeyHash> g_lookups;
 
 void ReleaseSRBsOf(int page)
 {
@@ -63,7 +77,7 @@ void MakePage(Diligent::RefCntAutoPtr<Diligent::ITexture> &tex, const char *name
 	Diligent::TextureDesc td;
 	td.Name = name;
 	td.Type = Diligent::RESOURCE_DIM_TEX_2D;
-	td.Width = td.Height = (Diligent::Uint32)kPageSize;
+	td.Width = td.Height = (Diligent::Uint32)Layout().pageSize;
 	td.Format = Diligent::TEX_FORMAT_RGBA8_UNORM;
 	td.BindFlags = Diligent::BIND_SHADER_RESOURCE;
 	td.Usage = Diligent::USAGE_DEFAULT;
@@ -134,24 +148,28 @@ bool AtlasActive()
 	return fua_dg_spriteatlas && !BindlessActive() && !f.minLinear && !f.magLinear && !f.mipmapped;
 }
 
-int AtlasPageSize() { return kPageSize; }
+int AtlasPageSize() { return Layout().pageSize; }
 
-const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
+// [Doruk-Aksoy] AtlasFor's work the first time a material in its translation (slot key slotKey) is asked for: its image found on a page, or placed there.
+static const AtlasEntry *FindOrPlace(const void *material, int translation, int slotKey)
 {
-	// [rc4l] A translated sprite keeps its own binding, since a translation's colours can change between levels while its number stays.
+	// [Doruk-Aksoy] A translated sprite too, its image kept under its translation's slot key, which new colours change, and its pixels drawn in that translation.
 	zx::materials::MaterialInfo info;
-	if (material == NULL || translation != 0 || !sprite || !zx::materials::DescribeMaterial(material, info)) return NULL;
-	const auto found = g_entries.find(info.textureIndex);
+	if (!zx::materials::DescribeMaterial(material, info)) return NULL;
+	const unsigned long long key = ComputeAtlasKey(info.textureIndex, slotKey);
+	const auto found = g_entries.find(key);
 	if (found != g_entries.end()) return found->second.page >= 0 ? &found->second : NULL;
 
 	AtlasEntry e = { -1, 0, 0, 0, 0 };
-	AtlasCandidate c = { true, true, sprite, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height };
+	AtlasCandidate c = { true, true, true, !info.canvas && info.warp == 0 && info.userShader < 0, info.width, info.height, info.registered };
 	int w = 0, h = 0;
-	unsigned char *px = ComputeAtlasEligible(c, kMaxSide) ? zx::materials::MaterialPixels(material, 0, w, h) : NULL;
+	// [Doruk-Aksoy] A game translation turned into the palette index the pixels are made in, as GetMaterialSRV does.
+	unsigned char *px = ComputeAtlasEligible(c, kMaxSide) ? zx::materials::MaterialPixels(material, zx::materials::MaterialTranslation(translation), w, h) : NULL;
 	c.width = w;
 	c.height = h;
 	AtlasPlace at;
-	if (px != NULL && ComputeAtlasEligible(c, kMaxSide) && ComputeAtlasPlace(g_pack, kMaxPages, kPageSize, kPageSize, w + 2, h + 2, at))
+	const AtlasLayout layout = Layout();
+	if (px != NULL && ComputeAtlasEligible(c, kMaxSide) && ComputeAtlasPlace(g_pack, layout.maxPages, layout.pageSize, layout.pageSize, w + 2, h + 2, at))
 	{
 		if (at.page >= (int)g_pages.size()) g_pages.resize(at.page + 1);
 		Page &pg = g_pages[at.page];
@@ -166,8 +184,21 @@ const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
 		}
 	}
 	delete[] px;
-	const AtlasEntry &kept = g_entries.emplace(info.textureIndex, e).first->second;
+	const AtlasEntry &kept = g_entries.emplace(key, e).first->second;
 	return kept.page >= 0 ? &kept : NULL;
+}
+
+const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite)
+{
+	if (material == NULL || !sprite) return NULL;
+	// [Doruk-Aksoy] Asked again with the same colours, the answer stands; new colours (another slot key) look it up again.
+	const int slotKey = TranslationSlotKey(translation);
+	LookupMemo &memo = g_lookups.try_emplace(LookupKey{ material, translation }, LookupMemo{ slotKey, NULL, false }).first->second;
+	if (memo.known && memo.slotKey == slotKey) return memo.entry;
+	memo.slotKey = slotKey;
+	memo.entry = FindOrPlace(material, translation, slotKey);
+	memo.known = true;
+	return memo.entry;
 }
 
 Diligent::IShaderResourceBinding *AtlasSRB(Diligent::IPipelineState *pso, int page)
@@ -197,6 +228,8 @@ int AtlasEntries(int &pages)
 void ReleaseAtlasSRBs()
 {
 	ReleaseSRBsOf(-1);
+	// [Doruk-Aksoy] With the bindings at a level's end goes the memo, whose materials' addresses the next level may reuse.
+	g_lookups.clear();
 }
 
 void ResetAtlas()
@@ -205,7 +238,10 @@ void ResetAtlas()
 	g_entries.clear();
 	g_pack.clear();
 	g_pages.clear();
+	g_generation++;
 }
+
+unsigned AtlasGeneration() { return g_generation; }
 
 }} // namespace zx::hwrender
 

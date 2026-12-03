@@ -197,6 +197,15 @@ void Fua_ShowBackendWindow(void *hwnd, int visible)
 // [rc4l] The swapchain follows the surface's size itself.
 bool Fua_BackendSurfaceSize(void *, int &, int &) { return false; }
 
+bool Fua_BackendClientSize(void *window, int &w, int &h)
+{
+	RECT rc;
+	if (window == NULL || !GetClientRect((HWND)window, &rc)) return false;
+	w = rc.right - rc.left;
+	h = rc.bottom - rc.top;
+	return true;
+}
+
 void Fua_PumpBackendWindow(void *hwnd)
 {
 	MSG msg;
@@ -217,8 +226,9 @@ bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out)
 // [rc4l] The Vulkan loader is a system DLL here, found without help.
 void Fua_PrepareVulkanLoader() {}
 
-bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions)
+bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions, std::string &why)
 {
+	why.clear();
 	static bool registered = false;
 	if (!registered)
 	{
@@ -264,6 +274,12 @@ bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &e
 	DestroyWindow(w);
 	return ok;
 }
+
+// [Doruk-Aksoy] Diligent makes its own WGL context on the window, and frees it with the device.
+bool Fua_AppMakesGLContext() { return false; }
+bool Fua_MakeBackendGLContext(void *, bool, std::string &) { return true; }
+bool Fua_WindowCarriesBackendGL(void *) { return false; }
+void Fua_ReleaseBackendGLContext() {}
 
 // [rc4l] Un-minimizes the engine's own window without taking focus, since GL reads nothing back from a minimized one; true if it was minimized.
 bool Fua_RestoreEngineWindow()

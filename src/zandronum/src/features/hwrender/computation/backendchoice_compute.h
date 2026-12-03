@@ -41,6 +41,9 @@ int ComputeVidBackendFor(int wanted, const BuiltApis &built);
 // [rc4l] Whether the player has a renderer to choose, which a build whose only renderer is WebGPU does not.
 bool ComputeVidBackendChoosable(const BuiltApis &built);
 
+// [Doruk-Aksoy] Whether the engine's window must be made able to carry a GL context: on OpenGL, where the platform makes the context Diligent attaches to (GLX on Linux) rather than Diligent itself (Windows).
+bool ComputeBackendWindowNeedsGL(BackendApi api, bool appMakesContext);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_BACKENDCHOICE_COMPUTE_H

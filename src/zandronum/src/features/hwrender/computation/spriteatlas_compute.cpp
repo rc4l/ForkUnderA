@@ -4,6 +4,7 @@
 #include "features/hwrender/computation/spriteatlas_compute.h"
 
 #include <cstddef>
+#include <cmath>
 #include <cstring>
 
 namespace zx { namespace hwrender {
@@ -37,14 +38,53 @@ void ComputeAtlasUV(int x, int y, int w, int h, int pageW, int pageH, float &u, 
 	v = (y + v * h) / (float)pageH;
 }
 
+AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f)
+{
+	// [Doruk-Aksoy] A model surface is never a quad and always solid, so those two ask nothing of it; a non-quad's UVs must stay inside, as a quad's sprite UVs do.
+	if (f.gpuModel && !f.uvInside) return kAtlasMissModel;
+	if (!f.gpuModel && !f.quad && !f.uvInside) return kAtlasMissShape;
+	if (!f.gpuModel && f.solid) return kAtlasMissSolid;
+	if (f.hud) return kAtlasMissHud;
+	if (f.mirrorView >= 0 || f.onMirror >= 0) return kAtlasMissMirror;
+	if (f.fuzz != 0) return kAtlasMissFuzz;
+	return kAtlasTakes;
+}
+
+bool ComputeAtlasUVInside(const float *uv, int count, int stride)
+{
+	if (uv == nullptr || count <= 0) return false;
+	for (int i = 0; i < count; i++)
+	{
+		const float u = uv[(size_t)i * stride], v = uv[(size_t)i * stride + 1];
+		if (!(u >= 0.f && u <= 1.f && v >= 0.f && v <= 1.f)) return false;
+	}
+	return true;
+}
+
 bool ComputeAtlasPieceEligible(const AtlasPieceFacts &f)
 {
-	return f.quad && !f.depthBias && !f.solid && !f.hud && f.mirrorView < 0 && f.onMirror < 0 && f.fuzz == 0;
+	return ComputeAtlasMissReason(f) == kAtlasTakes;
+}
+
+void ComputeAtlasModelWords(int pageSize, int x, int y, int w, int h, float out[3])
+{
+	out[0] = (float)pageSize;
+	out[1] = (float)(x * 4096 + y);
+	out[2] = (float)(w * 4096 + h);
+}
+
+void ComputeAtlasModelUV(const float words[3], float &u, float &v)
+{
+	if (words[0] < 0.5f) return;
+	const float x = std::floor(words[1] / 4096.f), y = words[1] - x * 4096.f;
+	const float w = std::floor(words[2] / 4096.f), h = words[2] - w * 4096.f;
+	const int page = (int)(words[0] + 0.5f);
+	ComputeAtlasUV((int)x, (int)y, (int)w, (int)h, page, page, u, v);
 }
 
 bool ComputeAtlasEligible(const AtlasCandidate &c, int maxSide)
 {
-	return c.perMaterial && c.pointSampled && c.sprite && c.plainTexture && c.width > 0 && c.height > 0 && c.width <= maxSide && c.height <= maxSide;
+	return c.perMaterial && c.pointSampled && c.sprite && c.plainTexture && c.registered && c.width > 0 && c.height > 0 && c.width <= maxSide && c.height <= maxSide;
 }
 
 void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<unsigned char> &out)
@@ -52,6 +92,16 @@ void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<uns
 	const int fw = w + 2;
 	out.assign((size_t)fw * (h + 2) * 4, 0);
 	for (int y = 0; y < h; y++) memcpy(&out[((size_t)(y + 1) * fw + 1) * 4], rgba + (size_t)y * w * 4, (size_t)w * 4);
+}
+
+AtlasLayout ComputeAtlasLayout(bool openGL)
+{
+	return openGL ? AtlasLayout{ 4096, 1 } : AtlasLayout{ 2048, 2 };
+}
+
+unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation)
+{
+	return ((unsigned long long)(unsigned)textureIndex << 32) | (unsigned)slotTranslation;
 }
 
 }} // namespace zx::hwrender
