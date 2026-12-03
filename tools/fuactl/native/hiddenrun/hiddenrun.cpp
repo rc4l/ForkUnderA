@@ -9,8 +9,8 @@
 #include <cstdio>
 #include <cwchar>
 
-// [rc4l] The desktop every hidden launch runs on, shared with tools/fuactl/src/uzdoom-launch.ps1.
-static const wchar_t *const kDesktop = L"fuactl-hidden";
+// [rc4l] Each launch gets a desktop of its own, so no other window ever covers it and GL reads back only its own pixels.
+static const wchar_t *const kDesktopPrefix = L"fuactl-hidden";
 
 // [rc4l] This process's command line after its own program name, quoted or not.
 static wchar_t *AfterProgramName(wchar_t *line)
@@ -37,7 +37,9 @@ int wmain()
 		fwprintf(stderr, L"usage: hiddenrun <program> [args...]\n");
 		return 1;
 	}
-	HDESK desk = CreateDesktopW(kDesktop, nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+	wchar_t desktop[64];
+	swprintf(desktop, 64, L"%ls-%lu", kDesktopPrefix, GetCurrentProcessId());
+	HDESK desk = CreateDesktopW(desktop, nullptr, nullptr, 0, GENERIC_ALL, nullptr);
 	if (!desk)
 	{
 		fwprintf(stderr, L"hiddenrun: CreateDesktop failed (%lu)\n", GetLastError());
@@ -55,7 +57,7 @@ int wmain()
 
 	// [rc4l] The program gets this process's standard handles, environment and folder.
 	wchar_t deskName[64];
-	swprintf(deskName, 64, L"WinSta0\\%ls", kDesktop);
+	swprintf(deskName, 64, L"WinSta0\\%ls", desktop);
 	STARTUPINFOW si = {};
 	si.cb = sizeof(si);
 	si.lpDesktop = deskName;
@@ -72,7 +74,7 @@ int wmain()
 	AssignProcessToJobObject(job, pi.hProcess);
 	ResumeThread(pi.hThread);
 	CloseHandle(pi.hThread);
-	fwprintf(stderr, L"hiddenrun: pid %lu on desktop %ls\n", pi.dwProcessId, kDesktop);
+	fwprintf(stderr, L"hiddenrun: pid %lu on desktop %ls\n", pi.dwProcessId, desktop);
 	fflush(stderr);
 
 	// [rc4l] The exit code is the program's, as fuactl reads an engine's exit from it.

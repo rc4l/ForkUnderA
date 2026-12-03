@@ -654,3 +654,10 @@ test("a scenario of its own launch takes its side's API and refuses a launch on 
   await assert.rejects(assertLaunchMode(null, "ogl", "opengl", "launch", said("renderer=vulkan backend_api=Vulkan")), /side ogl asked for .* and the launch reports/);
   await assert.rejects(assertLaunchMode(null, "vk", "vulkan", "client", said("")), /the client reports no renderer/);
 });
+
+// [rc4l] A hidden suite's engines each have a desktop of their own, so nothing can cover a GL readback and the count is skipped.
+test("othersCovering counts other engines only when the suite is visible", async () => {
+  const { othersCovering } = await import("../src/template.mjs");
+  assert.equal(await othersCovering({ hidden: true, wait: async () => { throw new Error("counted"); } }), 0);
+  assert.equal(await othersCovering({ hidden: false, wait: async () => 3 }), 3);
+});
