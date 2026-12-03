@@ -175,8 +175,24 @@ UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHI
 server's world: what they change reaches clients as any damage, state or movement does.
 
 `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` live with monster sector damage in `features/sector-damage`, and
-`AVOIDHAZARDS`, `STAYONLIFT`, `BLOCKASPLAYER` and Dehacked's `RETARGETAFTERSLAM` in `features/mbf21`. Left for later:
-`MASTERNOSEE`, a render flag.
+`AVOIDHAZARDS`, `STAYONLIFT`, `BLOCKASPLAYER` and Dehacked's `RETARGETAFTERSLAM` in `features/mbf21`.
+
+`MASTERNOSEE` hides an actor from its master's own view: the render copy keeps each actor's `viewHider`
+(`ComputeViewHider`, the master when flagged, else the actor) and the sprite builder skips one whose hider is the view.
+
+## Item and weapon flags
+
+- `INVENTORY.NOTELEPORTFREEZE` on a held powerup stops a teleport freezing its holder (`ComputeTeleportFreezeTics`);
+  `PowerupGiver` gives it to its powerup, and `PowerSpeed` and `PowerWeaponLevel2` carry it. A slow `PowerSpeed` no
+  longer freezes, as uzdoom@b6d0d5008e. `Player.TeleportFreezeTime` sets the freeze, 18 by default.
+- `INVENTORY.NOSCREENBLINK` keeps an ending powerup's colour and light from blinking (`ComputePowerupBlinkOff`).
+- `INVENTORY.ISHEALTH` and `ISARMOR` are what `sv_nohealth` and `sv_noarmor` remove (`ComputeDmflagsRemovesItem`),
+  in place of the class checks; `Health`, `HealthPickup`, `Berserk` and `Megasphere` are health, `Armor` and
+  `Megasphere` armor. `ISKEYITEM` marks `Key` and `PuzzleItem`. A save before 4564 takes the five item flags from the
+  class.
+- `WEAPON.NODEATHDESELECT` keeps a dead holder's weapon up (`ComputeDropLowersWeapon`); `NODEATHINPUT` stops a dead
+  holder's raised weapon reading fire and its buttons (`ComputeReadsWeaponInput`).
+- `PowerSpeed.NoTrail` turns the speed trail off or on.
 
 ## Files
 
@@ -198,6 +214,8 @@ server's world: what they change reaches clients as any damage, state or movemen
   how an `A_SetBlend` fade starts and ends.
 - `computation/weaponbuttons_compute` — which weapon buttons an `A_WeaponReady` allows and which held one wins.
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
+- `computation/itemflags_compute` — a dead holder's weapon and input, the teleport freeze, a powerup's blink and what
+  `sv_nohealth` and `sv_noarmor` remove.
 - `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
   `SHADOW` style and `TRANSLUCENT` check.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
@@ -209,6 +227,15 @@ server's world: what they change reaches clients as any damage, state or movemen
 
 ## In-engine hooks
 
+- Item and weapon flags: `g_shared/a_pickups.h` (the `IF_` and `WIF_` bits), `thingdef/thingdef_data.cpp` (their
+  names and `MASTERNOSEE`'s), `thingdef/thingdef_properties.cpp` (`Player.TeleportFreezeTime`, `PowerSpeed.NoTrail`),
+  `d_player.h` (`TeleportFreezeTime`), `p_pspr.cpp` (`P_DropWeapon`, `P_MovePsprites`), `p_teleport.cpp`
+  (`TeleportFreezeTics`), `g_shared/a_artifacts.cpp` (the giver's flag, `BlinkedOff`), `p_setup.cpp` (the dmflags
+  removal), `g_shared/a_pickups.cpp` (`AInventory::Serialize`), `version.h` (SAVEVER 4564), `mcp_rpc.cpp`
+  (`player.camera`'s `invBlendA`), `wadsrc/static/actors/shared/inventory.txt`, `shared/player.txt` and
+  `doom/doomartifacts.txt` (the stock flags and freeze).
+- `MASTERNOSEE`: `features/gamecopy/fields.h` and `gamecopy.cpp` (`viewHider`), `features/sprites/spritebuild.cpp`
+  (`NeverDrawn`), with `ComputeViewHider` in `features/sprites/computation/spriteframe_compute`.
 - Chasing, explosions and raising: `p_enemy.cpp` (`DoWander`, `A_Wander`, `A_DoChase`, `A_Chase`), `p_map.cpp`
   (`P_RadiusAttack`), `p_local.h` (the `RADF_` values, `P_RadiusAttack`'s species, `P_Thing_Raise`'s flags),
   `p_things.cpp` (`P_Thing_Raise`), `p_lnspec.cpp` (`LS_Thing_Raise`), `actionspecials.h` (`Thing_Raise`'s second
@@ -319,7 +346,7 @@ server's world: what they change reaches clients as any damage, state or movemen
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 104 of 104 pass there.
+  log, so each expectation is UZDoom's own: 106 of 106 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -330,11 +357,22 @@ server's world: what they change reaches clients as any damage, state or movemen
   rail whose `limit` of 2 stops it in the second of three things in line (counted by the puffs that mark the player,
   3 with no limit), an `A_FireBullets` whose missile marks the player only when it holds the puff as its tracer and
   turns to it, and an item that `A_Morph`s the player, judged by the morph weapon they then hold.
+  The item and weapon flags' steps teleport the player (frozen 18 tics, 7 as a morphed class with its own
+  `Player.TeleportFreezeTime`, none with a `NOTELEPORTFREEZE` powerup), sample a running-out powerup's blend
+  (`player.camera`'s `invBlendA`) blinking and, with `NOSCREENBLINK`, steady, and kill the player holding a
+  `NODEATHDESELECT` weapon, whose Ready state then marks every tic, with and without `NODEATHINPUT`'s User1. A second
+  kill online waits out the server's ten-second suicide limit.
+- `fuactl scenarios dmflagitems` (`tools/fuactl/scenarios/dmflagitems.mjs`): stock and own items under `sv_nohealth`
+  and `sv_noarmor` with `alwaysapplydmflags`, offline, on the legacy netcode and on the snapshot overhaul, and in
+  UZDoom (`--uzdoom`). An older build keeps a `HealthPickup` under `sv_nohealth`.
+- `node uzdoom/masternoseeparity.mjs`: three sprites, plain, `MASTERNOSEE` with the player as master and `MASTERNOSEE`
+  masterless, read by colour against UZDoom's picture on each API.
+- `decorateuzdoom`'s `stockitemflags` and `itemweaponflags` read the new flags on stock and own classes.
 - `fuactl scenarios decorateflags` (`tools/fuactl/scenarios/decorateflags.mjs`): the moved flags read back at map start,
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (104 of 104 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (106 of 106 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new

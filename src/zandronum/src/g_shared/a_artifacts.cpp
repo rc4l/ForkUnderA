@@ -30,6 +30,7 @@
 #include "possession.h"
 #include "sv_commands.h"
 #include "features/net-session/netrole.h"   // [rc4l] zx::net::IsServer
+#include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputePowerupBlinkOff
 
 static FRandom pr_torch ("Torch");
 
@@ -89,7 +90,7 @@ bool APowerupGiver::Use (bool pickup)
 	// [TP]
 	ModifyPowerup( power );
 
-	power->ItemFlags |= ItemFlags & (IF_ALWAYSPICKUP|IF_ADDITIVETIME);
+	power->ItemFlags |= ItemFlags & (IF_ALWAYSPICKUP|IF_ADDITIVETIME|IF_NOTELEPORTFREEZE);	// [Doruk-Aksoy] NOTELEPORTFREEZE too, as UZDoom's PowerupGiver.Use
 	if (power->CallTryPickup (Owner))
 	{
 		PowerupGranted( power ); // [TP]
@@ -153,9 +154,15 @@ void APowerup::Serialize (FArchive &arc)
 //
 //===========================================================================
 
+// [Doruk-Aksoy] Whether a running-out powerup's screen effect is off this tic, never with NOSCREENBLINK.
+static bool BlinkedOff(const APowerup *power)
+{
+	return zx::decorateuzdoom::ComputePowerupBlinkOff(power->EffectTics, BLINKTHRESHOLD, (power->ItemFlags & IF_NOSCREENBLINK) != 0);
+}
+
 PalEntry APowerup::GetBlend ()
 {
-	if (EffectTics <= BLINKTHRESHOLD && !(EffectTics & 8))
+	if (BlinkedOff(this))
 		return 0;
 
 	if (IsSpecialColormap(BlendColor)) return 0;
@@ -191,7 +198,7 @@ void APowerup::DoEffect ()
 
 		if (Colormap != NOFIXEDCOLORMAP)
 		{
-			if (EffectTics > BLINKTHRESHOLD || (EffectTics & 8))
+			if (!BlinkedOff(this))
 			{
 				Owner->player->fixedcolormap = Colormap;
 				// [BC] Apply the colormap to the player's body, also.
@@ -889,7 +896,7 @@ void APowerLightAmp::DoEffect ()
 
 	if (Owner->player != NULL && Owner->player->fixedcolormap < NUMCOLORMAPS)
 	{
-		if (EffectTics > BLINKTHRESHOLD || (EffectTics & 8))
+		if (!BlinkedOff(this))
 		{	
 			Owner->player->fixedlightlevel = 1;
 		}

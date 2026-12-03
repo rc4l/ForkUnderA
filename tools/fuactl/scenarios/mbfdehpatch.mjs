@@ -106,7 +106,7 @@ export const checksFor = (offline) => (offline ? [...CHECKS, AMMO_CHECK, HEALTH_
 export function buildDehPatchPk3() {
   const behavior = acsScripts([
     { code: checksScript(checksFor(true), READ), open: false, number: 1 },
-    { code: checksScript(checksFor(false), READ), open: false, number: 2 },
+    { code: (at) => checksScript(checksFor(false), READ, { at }), open: false, number: 2 },
     { code: SET_SHELLS, open: false, number: 3 },
   ], STRINGS);
   return pk3([

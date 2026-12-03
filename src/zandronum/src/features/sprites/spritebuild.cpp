@@ -213,7 +213,7 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 // [Doruk-Aksoy] None of it changes within a tic, so the tic stream's split asks it once a tic.
 static bool NeverDrawn(const ActorRecord *thing)
 {
-	if (thing->who == zx::viewsetup::SpriteView().ViewActor()) return true;
+	if (thing->viewHider == zx::viewsetup::SpriteView().ViewActor()) return true;
 	if (thing->sprite == 0 || !thing->visible) return true;
 	return (thing->renderflags & RF_INVISIBLE || !thing->RenderStyle.IsVisible(thing->alpha)) &&
 		(!(thing->flags & MF_STEALTH) || !gl_fixedcolormap || !r_enhanced_nightvision);

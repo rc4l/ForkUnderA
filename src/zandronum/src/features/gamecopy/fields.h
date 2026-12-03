@@ -106,6 +106,7 @@ ZX_ACTOR_FIELD(subsector)
 ZX_ACTOR_FIELD(reactiontime)
 ZX_ACTOR_FIELD(health)
 ZX_ACTOR_DERIVED(const void *, who)          // [rc4l] the live actor, compared and never read
+ZX_ACTOR_DERIVED(const void *, viewHider)    // [Doruk-Aksoy] the live actor whose own view leaves it out (MASTERNOSEE), compared and never read
 ZX_ACTOR_DERIVED(unsigned int, id)           // [rc4l] its serial, never reused, which renderer caches key on
 ZX_ACTOR_DERIVED(const PClass *, type)
 ZX_ACTOR_DERIVED(const void *, target)       // [rc4l] who its target is

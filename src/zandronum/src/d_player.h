@@ -201,6 +201,7 @@ public:
 	fixed_t		FullHeight;
 	fixed_t		UseRange;				// [NS] Distance at which player can +use
 	fixed_t		AirCapacity;			// Multiplier for air supply underwater.
+	int			TeleportFreezeTime;		// [Doruk-Aksoy] Player.TeleportFreezeTime, read from the class defaults only.
 	const PClass *FlechetteType;
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: which movement model

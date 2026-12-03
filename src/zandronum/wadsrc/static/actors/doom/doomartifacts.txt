@@ -62,6 +62,8 @@ ACTOR Megasphere : CustomInventory
 {
 	+COUNTITEM
 	+INVENTORY.ALWAYSPICKUP
+	+INVENTORY.ISHEALTH	// [Doruk-Aksoy] UZDoom's: removed by DF_NO_HEALTH and DF_NO_ARMOR
+	+INVENTORY.ISARMOR
 	Inventory.PickupMessage "$GOTMSPHERE"
 	Inventory.PickupSound "misc/p_pkup"
 	Inventory.PickupAnnouncerEntry "megasphere"
@@ -162,6 +164,7 @@ ACTOR Berserk : CustomInventory
 {
 	+COUNTITEM
 	+INVENTORY.ALWAYSPICKUP
+	+INVENTORY.ISHEALTH	// [Doruk-Aksoy] UZDoom's: removed by DF_NO_HEALTH
 	Inventory.PickupMessage "$GOTBERSERK"
 	Inventory.PickupSound "misc/p_pkup"
 	States

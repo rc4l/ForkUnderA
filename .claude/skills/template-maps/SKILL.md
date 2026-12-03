@@ -162,6 +162,9 @@ For many yes-or-no facts a puke can read (a sector's light by tag, a line's acti
 x), use `acs.mjs`'s `checksScript(checks, read, { delayTics })` and `checksCounter(cvar, checksFor)`:
 each check `[what, kind, arg, want]` is read by `read[kind](arg)`, a failure adds its own bit, and the
 FAIL line names the checks that failed. `tagmanager.mjs` and `udmfuserkeys.mjs` are the examples.
+A checks script that is not the lump's first must be given as `code: (at) => checksScript(..., { at })`,
+or its jumps land in the script before it (`dmflagitems.mjs`). UZDoom applies a server cvar's `SetCVar` a
+tic later, so there one tic's failures leave only the last one's bit; read each check alone to see them all.
 `new UdmfMap({ namespace: "doom" })` writes a base-namespace TEXTMAP, and `hexenMapLumps(name, map)`
 writes the same map in Hexen's binary format, for what only the binary loaders do.
 

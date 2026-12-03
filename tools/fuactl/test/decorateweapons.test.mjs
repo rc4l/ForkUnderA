@@ -7,12 +7,14 @@ import { DECORATE, STEPS, GIVES, giveScript, behavior, buildMap, count, stepFaul
 const LISTED = STEPS.filter((s) => !s.cam);
 
 test("every class a step gives or counts is defined, and the bag stands before the player", () => {
-  for (const cls of [...GIVES, "ZxReAmmo", "ZxReKept", "ZxBestReady", "ZxSetTok", "ZxPigGun", "ZxPigPlayer", "ZxPunchBag", "ZxRailPost", "ZxRailHit", "ZxRailPuff"])
+  for (const cls of [...GIVES, "ZxReAmmo", "ZxReKept", "ZxBestReady", "ZxSetTok", "ZxPigGun", "ZxPigPlayer", "ZxPunchBag", "ZxRailPost", "ZxRailHit", "ZxRailPuff",
+    "ZxFreezeA", "ZxBlinkPower", "ZxGlowPower", "ZxDeadUp", "ZxNumbUp"])
     assert.match(DECORATE, new RegExp(`actor ${cls}\\b`), cls);
   assert.doesNotMatch(DECORATE, /^\t(Fail|Pass):$/m);
   const [player, bag, ...rest] = buildMap().things;
-  const posts = rest.filter((t) => t.type === 31901), others = rest.filter((t) => t.type !== 31901);
+  const posts = rest.filter((t) => t.type === 31901), dest = rest.filter((t) => t.type === 14), others = rest.filter((t) => t.type !== 31901 && t.type !== 14);
   assert.equal(posts.length, 2);
+  assert.ok(dest.length === 1 && dest[0].id === 77 && [bag, ...posts, ...others].every((t) => Math.hypot(t.x - dest[0].x, t.y - dest[0].y) > 64), "the teleport destination stands clear");
   assert.ok(posts.every((t) => t.x === bag.x && t.y > bag.y), "the posts stand behind the bag in the rail's line");
   assert.deepEqual(others.map((t) => t.type), [2, 3, 4], "joiners start elsewhere");
   assert.ok(others.every((t) => Math.hypot(t.x - player.x, t.y - player.y) > 128));
@@ -31,11 +33,19 @@ test("count reads an item's amount from either engine's listing, and 0 when it i
 
 test("each step's expectation holds on a listing that has its mark and fails on one without", () => {
   const marks = { punchsteal: "BasicArmor #1 (20/200)", refirekeep: "ZxReKept #2 (1/10)", selectbest: "ZxBestReady #3 (7/1000)",
-    setinvraise: "ZxSetTok #4 (8/10)", setinvtake: "ZxSetTok #4 (2/10)", userstate: "ZxUserMark #5 (1/100)", raillimit: "ZxRailHit #7 (2/10)", bulletmissile: "ZxBulletMark #8 (1/10)", morphplayer: "ZxPigGun #6 (1/1)" };
-  for (const s of LISTED) {
+    setinvraise: "ZxSetTok #4 (8/10)", setinvtake: "ZxSetTok #4 (2/10)", userstate: "ZxUserMark #5 (1/100)", raillimit: "ZxRailHit #7 (2/10)", bulletmissile: "ZxBulletMark #8 (1/10)",
+    telefreeze: "ZxFreezeA #10 (19/100)", telenofreeze: "ZxFreezeB #11 (1/100)", deathready: "ZxDeadUp #12 (10/10)", deathinput: "ZxDeadUser #13 (1/10)",
+    numbready: "ZxNumbUp #14 (10/10)", morphplayer: "ZxPigGun #6 (1/1)", morphfreeze: "ZxFreezeC #15 (8/100)" };
+  // [Doruk-Aksoy] The one step that passes on a missing mark, a dead holder's unread button, fails on its mark instead.
+  const absentOk = ["numbinput"];
+  for (const s of LISTED.filter((x) => !absentOk.includes(x.id))) {
     assert.equal(stepFault(s, marks[s.id]), null, s.id);
     assert.match(stepFault(s, "Fist #9 (1/1)"), new RegExp(`^${s.id} \\(.*; ${s.mark} 0\\)$`), s.id);
   }
+  const numb = STEPS.find((s) => s.id === "numbinput");
+  assert.equal(stepFault(numb, "Fist #9 (1/1)"), null);
+  assert.match(stepFault(numb, "ZxNumbUser #16 (1/10)"), /ZxNumbUser 1\)$/);
+  assert.match(stepFault(STEPS.find((s) => s.id === "telefreeze"), "ZxFreezeA #10 (1/100)"), /ZxFreezeA 1\)$/, "no freeze is a fault where one is due");
   assert.match(stepFault(STEPS[0], "BasicArmor #1 (40/200)"), /BasicArmor 40\)$/, "twice the drain is a fault");
 });
 
@@ -49,7 +59,9 @@ test("UZDoom's chain plays every step, names each listing, and quits", () => {
 
 test("the UZDoom log judge reads each step's listing and names a missing or failed one", () => {
   const good = "zxstep punchsteal\nBasicArmor #1 (20/200)\nzxstep refirekeep\nZxReKept #2 (1/10)\nzxstep selectbest\nZxBestReady #3 (4/1000)\n"
-    + "zxstep setinvraise\nZxSetTok #4 (8/10)\nzxstep setinvtake\nZxSetTok #4 (2/10)\nzxstep userstate\nZxUserMark #5 (1/100)\nzxstep raillimit\nZxRailHit #7 (2/10)\nzxstep bulletmissile\nZxBulletMark #8 (1/10)\nzxstep morphplayer\nZxPigGun #6 (1/1)\n";
+    + "zxstep setinvraise\nZxSetTok #4 (8/10)\nzxstep setinvtake\nZxSetTok #4 (2/10)\nzxstep userstate\nZxUserMark #5 (1/100)\nzxstep raillimit\nZxRailHit #7 (2/10)\nzxstep bulletmissile\nZxBulletMark #8 (1/10)\n"
+    + "zxstep telefreeze\nZxFreezeA #10 (19/100)\nzxstep telenofreeze\nZxFreezeB #11 (1/100)\nzxstep deathready\nZxDeadUp #12 (10/10)\nzxstep deathinput\nZxDeadUser #13 (1/10)\n"
+    + "zxstep numbready\nZxNumbUp #14 (10/10)\nzxstep numbinput\nFist #1 (1/1)\nzxstep morphplayer\nZxPigGun #6 (1/1)\nzxstep morphfreeze\nZxFreezeC #15 (8/100)\n";
   assert.deepEqual(judgeUzdoomLog(good), []);
   const faults = judgeUzdoomLog("zxstep punchsteal\nFist #1 (1/1)\nzxstep refirekeep\nZxReKept #2 (1/10)\n");
   assert.equal(faults.length, LISTED.length - 1);
@@ -69,18 +81,20 @@ test("each step gives its weapons by pukeing their NET script, whose string is t
   const lump = behavior();
   for (const cls of GIVES) assert.ok(lump.includes(Buffer.from(`${cls}\0`, "latin1")), cls);
   assert.equal(giveScript("ZxStealFist"), 1);
-  assert.equal(giveScript("ZxGrinner"), GIVES.length);
+  assert.equal(giveScript("ZxTeleC"), GIVES.length);
   assert.match(DECORATE, /A_RailAttack\(10, 0, false, "", "", RGF_SILENT, 0, "ZxRailPuff", 0, 0, 0, 0, 1\.0, 1\.0, "None", 0, 90, 2\)/, "a limit of 2");
   assert.match(DECORATE, /A_FireBullets\(0, 0, 1, 0, "ZxBulletPuff", FBF_NORANDOM\|FBF_PUFFTRACER, 0, "ZxBulletMissile", 32, 8\)/, "a missile 8 to the right");
   assert.match(DECORATE, new RegExp(`User2:\\n\\t\\tPISG A 0 ACS_Execute\\(${giveScript("ZxUserMark")}, 0\\)`), "the user state marks through the server's script");
   assert.match(DECORATE, /A_WeaponReady\(WRF_ALLOWUSER2\)/);
-  assert.ok(STEPS.every((s) => s.play[0].startsWith("puke ") || s.play.every((cmd) => cmd.startsWith("wait "))), "a step gives its item, or waits on the one before");
+  assert.ok(STEPS.every((s) => /^(puke |wait |\+user1;|resurrect$)/.test(s.play[0])), "a step gives its item, or waits, presses or revives after the one before");
   assert.ok(!STEPS.some((s) => s.play.some((cmd) => cmd.startsWith("give "))));
 });
 
 test("each view-judged step passes on its reading and names what it read otherwise", () => {
-  const good = { weaponoffset: { wsx: 15, wsy: 42 }, blendfadein: { blendA: 0.25 }, blendclears: { blendA: 0 }, mugshot: { mugshot: "Grin" } };
-  const bad = { weaponoffset: { wsx: 0, wsy: 32 }, blendfadein: { blendA: 0 }, blendclears: { blendA: 0.5 }, mugshot: { mugshot: "" } };
+  const good = { weaponoffset: { wsx: 15, wsy: 42 }, blendfadein: { blendA: 0.25 }, blendclears: { blendA: 0 }, mugshot: { mugshot: "Grin" },
+    powerblinks: [{ invBlendA: 63 }, { invBlendA: 0 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 63 }] };
+  const bad = { weaponoffset: { wsx: 0, wsy: 32 }, blendfadein: { blendA: 0 }, blendclears: { blendA: 0.5 }, mugshot: { mugshot: "" },
+    powerblinks: [{ invBlendA: 63 }, { invBlendA: 63 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 0 }] };
   const viewed = STEPS.filter((s) => s.cam);
   assert.deepEqual(viewed.map((s) => s.id), Object.keys(good));
   for (const s of viewed) {
