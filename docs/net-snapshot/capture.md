@@ -339,7 +339,6 @@ at 3 the mirror is the only one.
 Operating parameters (archived): `fua_snap_maxbytes` (per-frame payload, uncompressed, across
 datagrams), `fua_snap_cull_dist`, `fua_snap_bandreserve` (the share reserved for the bands below
 d0), `fua_snap_sound_entergrace`, `fua_snap_soundevents` (snapshot sound events at all),
-`fua_snap_nonetid_classes`, `fua_snap_cosmetic_force` and `fua_snap_cosmetic_never`,
 `fua_snap_movers`, `fua_snap_maxcatchuptics` (8: the tics one pump may run before the rest
 are dropped; 0 uncapped).
 

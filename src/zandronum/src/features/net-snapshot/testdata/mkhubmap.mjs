@@ -44,9 +44,9 @@
 //     SuppressesLegacy check ahead of its EnsureActorHasNetID. The drum is neither a player nor
 //     a monster, which is the clause in P_BounceActor that lets any bouncer bounce off it.
 //
-// Both only route once fua_snap_cosmetic_force names them, and only on a build whose
-// FState::CallAction sets g_pSnapActionSelf: without it the spawner is unknown and
-// NoteCosmeticSpawn drops every spawn before it reaches a row.
+// Both route by their +NONETID, the horn as an inert copy and the pebble, a missile, as a plain
+// one, and only on a build whose FState::CallAction sets g_pSnapActionSelf: without it the
+// spawner is unknown and NoteCosmeticSpawn drops every spawn before it reaches a row.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -162,8 +162,7 @@ m3.thing({ x: 160, y: 0, angle: 0, type: DRUM });
 // [Kaori-Chani] The fixtures, as plain as they can be and still reach their guard: the spawner
 // is an ordinary server actor, and only what it spawns is meant to route.
 const DECORATE = `// hubmap.wad, MAP03: one fixture per reachable cosmetic guard.
-// Neither routes until the server is told to force them:
-//   fua_snap_cosmetic_force "FuaCosHorn FuaCosPebble"
+// Both route by their +NONETID at the default fua_snap_cosmetic_events 2.
 
 ACTOR FuaCosSpawner ${SPAWNER}
 {
@@ -191,6 +190,7 @@ ACTOR FuaCosHorn
 	+NOGRAVITY
 	+NOBLOCKMAP
 	+NOINTERACTION
+	+NONETID
 	States
 	{
 	Spawn:
@@ -215,6 +215,7 @@ ACTOR FuaCosPebble
 	+MISSILE
 	+NOGRAVITY
 	+DONTSPLASH
+	+NONETID
 	States
 	{
 	Spawn:

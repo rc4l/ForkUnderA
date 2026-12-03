@@ -1448,10 +1448,8 @@ whitelisted look/sound/move/jump, a spawn of a cosmetic class or a client-side s
 flags, no telefrag and tid 0, or a CLIENTSIDE script of the map. Native code, computed classes and
 the markers a client resolves by NetID (`PointPusher`, `PointPuller`, `TeleportDest` and
 descendants) are networked. A class any loaded ACS module's string table names is marked
-`ACS-named`. `fua_snap_cosmetic_force` passes a class as inert outright and
-`fua_snap_cosmetic_never` takes it off the route; never wins. 1-4 ms a map;
-`fua_snap_cosmetics [text]` lists the set. Only a flag routes a class: an unflagged class keeps
-its NetID however inert the classifier finds it (`ComputeCosRow`).
+`ACS-named`. 1-4 ms a map; `fua_snap_cosmetics [text]` lists the set. Only a flag routes a class:
+an unflagged class keeps its NetID however inert the classifier finds it (`ComputeCosRow`).
 
 **Rows.** The verdict and the flags give the route:
 
@@ -1965,9 +1963,10 @@ runs and the fallback the in-build switch was. In order:
    string (~17 of ~24-29 B); then `Earthquake`, sent to every client whatever the tremor radius, and
    `SpawnBlood`. On a simulation-bound server the reliable send is ~2.4 ms a tic, so cutting sounds
    is bandwidth, not the overload.
-2. **Cosmetic actors (§6.3), built.** `fua_snap_nonetid_classes` leaves at step 4 or when mode 2
-   becomes the default. What can close of the mirror spawns' known limits (§9.3) comes just before
-   step 3.
+2. **Cosmetic actors (§6.3), built.** Mode 2 is the default, and `fua_snap_nonetid_classes` and
+   the two override lists are gone: only a class's flags route it, and a fixed row's spawns stay
+   off the wire by `ComputeCosClientMakes`. What can close of the mirror spawns' known limits
+   (§9.3) comes just before step 3.
 3. **Reclassify in the counter's order.** A state command's sender is deleted outright, not gated.
    First sounds - by index where the tables match (§6.1), then their channel (unreliable, or events
    with a deadline; the §6.1 distance cull and point-sound rule for unknown ids stay) - then

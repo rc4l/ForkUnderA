@@ -100,7 +100,7 @@ export const SPARKER = [300, 300];
 export const HURT_ROOM = [-1700, -1700, -1300, -1300], HURT_DAMAGE = 5, HURT_AFTER = 15;
 export const ZOMBIE_HEALTH = 20;
 // [Kaori-Chani] Part I's tracers, clear of what earlier parts leave, which a still missile explodes
-// on, and the tics each machine counts the smoke a client makes itself (fua_snap_nonetid_classes).
+// on, and the tics each machine counts the smoke a client makes itself (ComputeCosClientMakes).
 export const TRACER_SPOT = [700, 150, 32], SMOKE_TICS = 140;
 // [Kaori-Chani] A client's smoke against the server's, its mirrors making their own and no second.
 export const SMOKE_RATIO = [0.5, 1.5];
