@@ -109,7 +109,7 @@ ACTOR Actor native //: Thinker
 	// End of MBF redundant functions.
 
 	action native A_MonsterRail();
-	action native A_BFGSpray(class<Actor> spraytype = "BFGExtra", int numrays = 40, int damagecount = 15, float angle = 0, float distance = 0, float vrange = 0, int defdamage = 0);
+	action native A_BFGSpray(class<Actor> spraytype = "BFGExtra", int numrays = 40, int damagecount = 15, float angle = 0, float distance = 0, float vrange = 0, int defdamage = 0, int flags = 0);
 	action native A_Pain();
 	action native A_NoBlocking(bool drop = true);	// [Doruk-Aksoy] uzdoom: drop
 	action native A_XScream();
@@ -215,7 +215,7 @@ ACTOR Actor native //: Thinker
 	action native A_TossGib();
 	action native A_SentinelBob();
 	action native A_SentinelRefire();
-	action native A_Tracer2();
+	action native A_Tracer2(float traceang = 19.6875);
 	action native A_SetShadow();
 	action native A_ClearShadow();
 	action native A_GetHurt();
@@ -377,7 +377,7 @@ ACTOR Actor native //: Thinker
 	action native A_LookEx(int flags = 0, float minseedist = 0, float maxseedist = 0, float maxheardist = 0, float fov = 0, state label = "");
 	action native A_ClearLastHeard();
 	action native A_ClearTarget();
-	action native A_CheckLOF(state jump, int flags = 0, float range = 0, float minrange = 0, float angle = 0, float pitch = 0, float offsetheight = 0, float offsetwidth = 0, int ptr_target = AAPTR_DEFAULT);
+	action native A_CheckLOF(state jump, int flags = 0, float range = 0, float minrange = 0, float angle = 0, float pitch = 0, float offsetheight = 0, float offsetwidth = 0, int ptr_target = AAPTR_DEFAULT, float offsetforward = 0);
 	action native A_JumpIfTargetInLOS (state label = "", float fov = 0, int flags = 0, float dist_max = 0, float dist_close = 0);	// [rc4l] label default: MBF21/DEHACKED compatibility
 	action native A_JumpIfInTargetLOS (state label, float fov = 0, int flags = 0, float dist_max = 0, float dist_close = 0);
 	action native A_DamageSelf(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
@@ -386,7 +386,7 @@ ACTOR Actor native //: Thinker
 	action native A_DamageMaster(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
 	action native A_DamageChildren(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
 	action native A_DamageSiblings(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
-	action native A_SelectWeapon(class<Weapon> whichweapon);
+	action native A_SelectWeapon(class<Weapon> whichweapon, int flags = 0);
 	action native A_Punch();
 	action native A_Feathers();
 	action native A_ClassBossHealth();

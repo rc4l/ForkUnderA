@@ -75,6 +75,7 @@
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
 #include "features/decorate-uzdoom/computation/decorateparams_compute.h"
 #include "features/decorate-uzdoom/computation/radiusgive_compute.h"
+#include "features/decorate-uzdoom/computation/weaponparams_compute.h"
 #include "v_video.h"
 #include "v_font.h"
 #include "doomstat.h"
@@ -2170,17 +2171,22 @@ enum
 	CPF_PULLIN = 4,
 	CPF_NORANDOMPUFFZ = 8,
 	CPF_NOTURN = 16,	// [rc4l] uzdoom@fd354dbe9
+	CPF_STEALARMOR = 32,	// [Doruk-Aksoy] uzdoom@a150e0686c
 };
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 {
-	ACTION_PARAM_START(5);
+	ACTION_PARAM_START(10);
 	ACTION_PARAM_INT(Damage, 0);
 	ACTION_PARAM_BOOL(norandom, 1);
 	ACTION_PARAM_INT(flags, 2);
 	ACTION_PARAM_CLASS(PuffType, 3);
 	ACTION_PARAM_FIXED(Range, 4);
 	ACTION_PARAM_FIXED(LifeSteal, 5);
+	ACTION_PARAM_INT(lifestealmax, 6);	// [Doruk-Aksoy] uzdoom@a150e0686c
+	ACTION_PARAM_CLASS(armorbonustype, 7);
+	ACTION_PARAM_SOUND(MeleeSound, 8);	// [Doruk-Aksoy] uzdoom@8594bfaa8b
+	ACTION_PARAM_SOUND(MissSound, 9);
 
 	if (!self->player) return;
 
@@ -2226,6 +2232,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 
 	P_LineAttack (self, angle, Range, pitch, Damage, NAME_Melee, PuffType, puffFlags, &linetarget, &actualdamage);
 
+	// [Doruk-Aksoy] uzdoom@8594bfaa8b: a miss plays MissSound, a hit MeleeSound over the weapon's AttackSound.
+	switch (ComputePunchSound(linetarget != NULL, weapon != NULL, MeleeSound != 0, MissSound != 0))
+	{
+	case kPunchSoundMiss:	S_Sound (self, CHAN_WEAPON, MissSound, 1, ATTN_NORM, true );	break;
+	case kPunchSoundMelee:	S_Sound (self, CHAN_WEAPON, MeleeSound, 1, ATTN_NORM, true );	break;
+	case kPunchSoundAttack:	S_Sound (self, CHAN_WEAPON, weapon->AttackSound, 1, ATTN_NORM, true );	break;	// [BC] Inform the clients.
+	default:	break;
+	}
+
 	// turn to face target
 	if (linetarget)
 	{
@@ -2233,13 +2248,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 		// [EP] Is the actor's health changed by the life steal?
 		const int prevhealth = self->health;
 
+		// [Doruk-Aksoy] uzdoom@a150e0686c: CPF_STEALARMOR drains into armour, and lifestealmax caps either.
 		if (LifeSteal && !(linetarget->flags5 & MF5_DONTDRAIN))
-			P_GiveBody (self,(int)( (actualdamage * LifeSteal) >> FRACBITS));
-
-		if (weapon != NULL)
-		{
-			S_Sound (self, CHAN_WEAPON, weapon->AttackSound, 1, ATTN_NORM, true );	// [BC] Inform the clients.
-		}
+			P_StealLife (self, (int)((actualdamage * LifeSteal) >> FRACBITS), lifestealmax, !!(flags & CPF_STEALARMOR), armorbonustype);
 
 		// [rc4l] uzdoom@fd354dbe9: CPF_NOTURN keeps the attacker's facing.
 		if (!(flags & CPF_NOTURN))
@@ -3255,26 +3266,28 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Recoil)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SelectWeapon)
 {
-	ACTION_PARAM_START(1);
+	ACTION_PARAM_START(2);
 	ACTION_PARAM_CLASS(cls, 0);
+	ACTION_PARAM_INT(flags, 1);	// [Doruk-Aksoy] uzdoom@a1a0da1f13: SWF_SELECTPRIORITY picks the best weapon when the named one is missing
 
-	if (cls == NULL || self->player == NULL) 
+	AInventory *found = (cls != NULL && self->player != NULL) ? self->FindInventory(cls) : NULL;
+	AWeapon *weaponitem = (found != NULL && found->IsKindOf(RUNTIME_CLASS(AWeapon))) ? static_cast<AWeapon*>(found) : NULL;
+
+	switch (ComputeSelectWeapon(flags, self->player != NULL, cls != NULL, weaponitem != NULL))
 	{
-		ACTION_SET_RESULT(false);
-		return;
-	}
-
-	AWeapon * weaponitem = static_cast<AWeapon*>(self->FindInventory(cls));
-
-	if (weaponitem != NULL && weaponitem->IsKindOf(RUNTIME_CLASS(AWeapon)))
-	{
+	case kSelectNamed:
 		if (self->player->ReadyWeapon != weaponitem)
 		{
 			self->player->PendingWeapon = weaponitem;
 		}
+		break;
+	case kSelectBest:
+		self->player->mo->PickNewWeapon(NULL);
+		break;
+	default:
+		ACTION_SET_RESULT(false);
+		break;
 	}
-	else ACTION_SET_RESULT(false);
-
 }
 
 
@@ -4934,7 +4947,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 		x1, y1, z1,
 		vx, vy, vz;
 
-	ACTION_PARAM_START(9);
+	ACTION_PARAM_START(10);
 	
 	ACTION_PARAM_STATE(jump, 0);
 	ACTION_PARAM_INT(flags, 1);
@@ -4946,6 +4959,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 		ACTION_PARAM_FIXED(offsetheight, 6);
 		ACTION_PARAM_FIXED(offsetwidth, 7);
 		ACTION_PARAM_INT(ptr_target, 8);
+		ACTION_PARAM_FIXED(offsetforward, 9);	// [Doruk-Aksoy] uzdoom@fb3769a730: like A_SpawnItemEx's x offset, as offsetwidth is its y
 
 		// [EP/BB] This is handled by the server.
 		if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
@@ -4970,6 +4984,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 		if (flags & CLOFF_MUL_WIDTH)
 		{
 			offsetwidth = FixedMul(self->radius, offsetwidth);
+			offsetforward = FixedMul(self->radius, offsetforward);
 		}
 		
 		x1 = self->x;
@@ -5013,8 +5028,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 				angle += ang;
 				
 				ang >>= ANGLETOFINESHIFT;
-				x1 += FixedMul(offsetwidth, finesine[ang]);
-				y1 -= FixedMul(offsetwidth, finecosine[ang]);
+				x1 += FixedMul(offsetforward, finecosine[ang]) + FixedMul(offsetwidth, finesine[ang]);
+				y1 += FixedMul(offsetforward, finesine[ang]) - FixedMul(offsetwidth, finecosine[ang]);
 			}
 
 			if (flags & CLOFF_NOAIM_VERT)
@@ -5036,8 +5051,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckLOF)
 			pitch += (angle_t)(self->pitch);
 
 			angle_t ang = self->angle >> ANGLETOFINESHIFT;
-			x1 += FixedMul(offsetwidth, finesine[ang]);
-			y1 -= FixedMul(offsetwidth, finecosine[ang]);
+			x1 += FixedMul(offsetforward, finecosine[ang]) + FixedMul(offsetwidth, finesine[ang]);
+			y1 += FixedMul(offsetforward, finesine[ang]) - FixedMul(offsetwidth, finecosine[ang]);
 		}
 		else return;
 

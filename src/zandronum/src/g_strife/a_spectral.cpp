@@ -94,12 +94,12 @@ DEFINE_ACTION_FUNCTION(AActor, A_SpectralLightning)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SpawnMissile( flash );
 }
-// In Strife, this number is stored in the data segment, but it doesn't seem to be
-// altered anywhere.
-#define TRACEANGLE (0xe000000)
-
-DEFINE_ACTION_FUNCTION(AActor, A_Tracer2)
+// [Doruk-Aksoy] uzdoom@dc9ee0727a: the turn per call is a parameter, Strife's 19.6875 degrees (0xe000000) by default.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Tracer2)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_ANGLE(traceang, 0);
+
 	AActor *dest;
 	angle_t exact;
 	fixed_t dist;
@@ -119,21 +119,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Tracer2)
 	// change angle
 	exact = R_PointToAngle2 (self->x, self->y, dest->x, dest->y);
 
-	if (exact != self->angle)
-	{
-		if (exact - self->angle > 0x80000000)
-		{
-			self->angle -= TRACEANGLE;
-			if (exact - self->angle < 0x80000000)
-				self->angle = exact;
-		}
-		else
-		{
-			self->angle += TRACEANGLE;
-			if (exact - self->angle > 0x80000000)
-				self->angle = exact;
-		}
-	}
+	self->angle = ComputeTracerTurn(self->angle, exact, traceang);
 
 	exact = self->angle >> ANGLETOFINESHIFT;
 	self->velx = FixedMul (self->Speed, finecosine[exact]);

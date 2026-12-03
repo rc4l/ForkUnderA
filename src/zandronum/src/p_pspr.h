@@ -238,7 +238,7 @@ void DoReadyWeaponToFire(AActor * self, bool primary = true, bool secondary = tr
 void DoReadyWeaponToSwitch(AActor * self, bool switchable = true);
 
 DECLARE_ACTION(A_Raise)
-void A_ReFire(AActor *self, FState *state = NULL);
+void A_ReFire(AActor *self, FState *state = NULL, bool autoSwitch = true);
 // [BB] ST also needs A_GunFlash.
 void A_GunFlash(AActor *self, FState *flash = NULL, const int Flags = 0);
 

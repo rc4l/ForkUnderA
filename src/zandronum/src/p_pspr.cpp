@@ -1253,13 +1253,14 @@ void P_CheckWeaponZoom (player_t *player)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_ReFire)
 {
-	ACTION_PARAM_START(1)
+	ACTION_PARAM_START(2)
 	ACTION_PARAM_STATE(state, 0);
+	ACTION_PARAM_BOOL(autoSwitch, 1);	// [Doruk-Aksoy] uzdoom@a0ab9ba25c: false keeps an empty weapon up
 
-	A_ReFire(self, state);
+	A_ReFire(self, state, autoSwitch);
 }
 
-void A_ReFire(AActor *self, FState *state)
+void A_ReFire(AActor *self, FState *state, bool autoSwitch)
 {
 	player_t *player = self->player;
 	bool pending;
@@ -1285,7 +1286,7 @@ void A_ReFire(AActor *self, FState *state)
 	{
 		player->refire = 0;
 		player->ReadyWeapon->CheckAmmo (player->ReadyWeapon->bAltFire
-			? AWeapon::AltFire : AWeapon::PrimaryFire, true);
+			? AWeapon::AltFire : AWeapon::PrimaryFire, autoSwitch);
 	}
 }
 
