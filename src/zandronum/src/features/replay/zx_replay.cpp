@@ -1,7 +1,7 @@
 // [rc4l] FUA instant replay -- press a key (default comma) to save the last N seconds of gameplay
 // as a shareable H.264/MP4 clip, ShadowPlay-style. Full design: docs/instant-replay-PLAN.md.
 //
-// Pipeline: the GL present path (OpenGLFrameBuffer::Swap) calls WantsFrame() cheaply every frame;
+// Pipeline: the backend's frame read-back (dgdiag.cpp) calls WantsFrame() cheaply every frame;
 // when a frame is due at the configured rate it reads back the framebuffer and calls SubmitFrame().
 // SubmitFrame copies the RGB frame onto a bounded queue; a worker thread scales+encodes it into a
 // rolling ring of encoded packets (ReplayEncoder). fua_clip asks the worker to mux the last N
@@ -102,9 +102,8 @@ struct Stream
 	bool                    running = false;   // main-thread view of worker liveness
 	// [rc4l] Frames this stream has actually been given since it started.
 	//
-	// With the backend carrying the frame, GL draws nothing worth recording and its stream is no
-	// longer fed -- see OpenGLFrameBuffer::Swap. It stays "running", so without this fua_clip wrote a
-	// second file of nothing beside the real one and announced both.
+	// A stream that is never fed stays "running", so without this fua_clip wrote a second file of
+	// nothing beside the real one and announced both.
 	unsigned int            framesIn = 0;
 	int64_t                 lastFrameUs = 0;   // [rc4l] when it was last given a frame, main thread only
 	const char             *tag = "";          // filename suffix; "" for the primary stream

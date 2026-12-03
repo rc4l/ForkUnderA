@@ -1,5 +1,5 @@
 /*
- ** sdlglvideo.h
+ ** cocoafb.h
  **
  **---------------------------------------------------------------------------
  ** Copyright 2012-2014 Alexey Lysiuk
@@ -32,54 +32,38 @@
  */
 
 
-// IMPORTANT NOTE!
-// This file was intentially named sdlglvideo.h but it has nothing with SDL
-// The name was selected to avoid spreding of changes over the project
-// The same applies to SDLGLFB class
-// See gl/system/gl_framebuffer.h for details about its usage
+// [Doruk-Aksoy] The Cocoa window's frame buffer, which the backend's own derives from (backendfb.h).
 
 
-#ifndef COCOA_SDLGLVIDEO_H_INCLUDED
-#define COCOA_SDLGLVIDEO_H_INCLUDED
+#ifndef COCOA_COCOAFB_H_INCLUDED
+#define COCOA_COCOAFB_H_INCLUDED
+
+#include <stdint.h>
 
 #include "v_video.h"
 
-#include "gl/shaders/gl_shader.h"
-#include "gl/textures/gl_hwtexture.h"
 
-
-class SDLGLFB : public DFrameBuffer
+class CocoaFB : public DFrameBuffer
 {
-	// [rc4l] Our gl/system/gl_framebuffer.h declares DECLARE_CLASS(OpenGLFrameBuffer, SDLGLFB),
-	// which needs SDLGLFB to be a registered DObject type. Upstream had already shed this by
-	// 2016; our base is ZDoom 2.8pre, where it is still required. Without it the failure is a
-	// link error a long way from the cause.
-	DECLARE_CLASS(SDLGLFB, DFrameBuffer)
+	// [rc4l] The backend's frame buffer declares DECLARE_CLASS(DiligentFrameBuffer, CocoaFB), which needs this to be a registered DObject type.
+	DECLARE_CLASS(CocoaFB, DFrameBuffer)
 public:
 	// This must have the same parameters as the Windows version, even if they are not used!
-	SDLGLFB(void *hMonitor, int width, int height, int, int, bool fullscreen, bool withGL = true);
+	CocoaFB(void *hMonitor, int width, int height, int, int, bool fullscreen, bool withGL = false);
 
-	// [rc4l] uzdoom@c817979ea removed GetTrueHeight upstream; we do not take that commit, because
-	// gl/renderer/gl_renderer.cpp:270 and gl/system/gl_framebuffer.cpp:193,218 still call it --
-	// nine sites in total. Restored exactly as upstream's own 3816b4693 had it.
+	// [rc4l] The current render height, as the other platforms' frame buffers have it.
 	int GetTrueHeight() { return GetHeight(); }
-
-	// [rc4l] Same spelling as SDLGLVideo::IsCoreProfile() on the other backend, so a legacy-renderer
-	// gate can ask either one without caring which is built. Declared at the end of the class to
-	// keep the conflict surface with future upstream diffs small.
-	static bool IsCoreProfile();
 
 	// [rc4l] windowed-video: overrides DFrameBuffer::SetWindowSize (a base no-op). vid_setsize and
 	// the menu's "Apply windowed size" reach the backend only through this virtual.
 	virtual void SetWindowSize(int w, int h);
-	~SDLGLFB();
+	~CocoaFB();
 
 	virtual bool Lock(bool buffered = true);
 	virtual void Unlock();
 	virtual bool IsLocked();
 
 	virtual bool IsFullscreen();
-	virtual void SetVSync(bool vsync);
 
 	int GetClientWidth();
 	int GetClientHeight();
@@ -97,15 +81,12 @@ protected:
 	bool				m_supportsGamma;
 	WORD				m_originalGamma[GAMMA_TABLE_SIZE];
 
-	SDLGLFB();
-
-	void InitializeState();
+	CocoaFB();
 
 	bool CanUpdate();
-	void SwapBuffers();
 
 	void SetGammaTable(WORD* table);
 	void ResetGammaTable();
 };
 
-#endif // COCOA_SDLGLVIDEO_H_INCLUDED
+#endif // COCOA_COCOAFB_H_INCLUDED

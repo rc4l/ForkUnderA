@@ -1,4 +1,4 @@
-// [rc4l] The SDL platform's video without GL: the mode list, and the engine's window as a frame buffer that GL's (sdlglvideo.cpp) and the backend's both build on.
+// [rc4l] The SDL platform's video: the mode list, and the engine's window as a frame buffer that the backend's builds on.
 
 // HEADER FILES ------------------------------------------------------------
 
@@ -345,7 +345,7 @@ SDLFB::SDLFB (void *, int width, int height, int, int, bool fullscreen, bool wit
 	int winH = (zx_pendingClientHeight > 0) ? zx_pendingClientHeight : height;
 
 	// [rc4l] windowed-video: a normal window is freely resizable (drag the edges), matching upstream.
-	// The render target follows the drawable live via OpenGLFrameBuffer::MaybeResizeForScale, and the
+	// The render target follows the drawable live via the backend frame buffer's FollowClientSize, and the
 	// new size is persisted on the resize event (see i_input.cpp / features/windowed-video).
 	Uint32 windowFlags = (withGL ? SDL_WINDOW_OPENGL : 0) | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
 

@@ -14,7 +14,7 @@
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLWindowSystemUsable
 
-// [rc4l] The window the engine's frame buffer made (posix/sdl/sdlglvideo.cpp), NULL before it has one.
+// [rc4l] The window the engine's frame buffer made (posix/sdl/sdlvideo.cpp), NULL before it has one.
 SDL_Window *I_EngineWindow();
 
 namespace zx { namespace hwrender {

@@ -114,10 +114,6 @@ CCMD (vid_restart)
 {
 }
 
-// [rc4l] An empty #ifndef NO_GL/#else/#endif shell with a bare statement in it was left here
-// by the GL-only change; under NO_GL it put "Video = new Win32Video(0);" at file scope, which
-// does not compile. The statement belongs in I_InitGraphics, where it already is.
-
 void I_ShutdownGraphics ()
 {
 	if (screen)
@@ -210,7 +206,7 @@ DFrameBuffer *I_SetMode (int &width, int &height, DFrameBuffer *old)
 	// the SDL backend. Client = the primary monitor for fullscreen (borderless-desktop), or the
 	// requested size for a window. Render/virtual = what the engine draws, from the scale unit
 	// (Native/1.0 => virtual == client => native fill, exactly as before). We pass the virtual size
-	// on as width/height and stash the client size for the window creation in win32gliface.cpp.
+	// on as width/height and stash the client size for the window creation in win32video_backend.cpp.
 	// >>> SUPERSEDED-BY-UPSTREAM <<< See features/video-scale/README.md.
 	int clientW = width, clientH = height;
 	if (fs)

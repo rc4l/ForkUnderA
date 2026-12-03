@@ -1,6 +1,6 @@
-// [rc4l] Frame-capture hooks for the FUA instant-replay feature, called from the GL present path
-// (OpenGLFrameBuffer::Swap). Kept free of engine/GL/FFmpeg types so gl_framebuffer.cpp can call in
-// without header clashes. Implementation + all engine glue live in zx_replay.cpp.
+// [rc4l] Frame-capture hooks for the FUA instant-replay feature, called from the backend's frame
+// read-back (dgdiag.cpp). Kept free of engine/FFmpeg types so the backend can call in without
+// header clashes. Implementation + all engine glue live in zx_replay.cpp.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 #ifndef ZX_REPLAY_H

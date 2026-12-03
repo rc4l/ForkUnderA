@@ -436,8 +436,7 @@ void R_InitRenderer()
 	}
 	*/
 
-	// [rc4l] Software-renderer table/column-drawer initialization removed (GL-only build).
-	// The GL renderer initializes its own state via gl_CreateInterface()/FGLRenderer.
+	// [Doruk-Aksoy] The backend's renderer sets up its own state.
 }
 
 //==========================================================================

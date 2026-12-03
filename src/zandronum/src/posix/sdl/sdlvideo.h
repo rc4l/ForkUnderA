@@ -1,7 +1,7 @@
 #ifndef __SDLVIDEO_H__
 #define __SDLVIDEO_H__
 
-// [rc4l] The SDL platform's video without GL: the mode list, and a frame buffer that is the engine's window alone, which GL's (sdlglvideo.h) and the backend's both build on.
+// [rc4l] The SDL platform's video: the mode list, and a frame buffer that is the engine's window alone, which the backend's builds on.
 
 #include "hardware.h"
 #include "v_video.h"
@@ -33,7 +33,7 @@ class SDLFB : public DFrameBuffer
 	DECLARE_CLASS(SDLFB, DFrameBuffer)
 public:
 	// this must have the same parameters as the Windows version, even if they are not used!
-	// [rc4l] withGL makes the window one a GL context can be made in, which SDLGLFB then does.
+	// [Doruk-Aksoy] withGL makes the window one a GL context can be made in, for the backend's OpenGL device.
 	SDLFB (void *hMonitor, int width, int height, int, int, bool fullscreen, bool withGL = false);
 	~SDLFB ();
 
