@@ -160,6 +160,12 @@ than only at class-definition time.
   `+STOPRAILS` and `+NOINFIGHTSPECIES`, under UZDoom's names.
 - [ThruBits](decorate/ThruBits.md) — pass-through groups: actors sharing one pass through each other, and
   `+ALLOWTHRUFLAGS` puffs pass actors by their own flags; ACS reaches them as `APROP_FUA_ThruBits`.
+- [Render flags](decorate/Render_flags.md) — flipped, rolled, square-pixel, camera-facing and mirror-only
+  sprites, lights an actor ignores or fades, and Classic Transparency's `+ZDOOMTRANS`.
+- [MBF21 in DECORATE](decorate/MBF21_in_DECORATE.md) — the MBF21 codepointers under UZDoom's `MBF21_`
+  names, `A_WeaponAlert`, and MBF's `+AVOIDHAZARDS`, `+STAYONLIFT` and `+BLOCKASPLAYER`.
+
+Every DECORATE sample on these pages is loaded and spawned, offline and online, by `fuactl scenarios decoratedocs`.
 
 ### Lumps
 

@@ -61,7 +61,7 @@ Paired with a victim that resists anything under tier 3, so `LightPiercer` deton
 `HeavyPiercer` rips through:
 
 ```
-ACTOR ArmoredKnight : HellKnight
+ACTOR PlatedKnight : HellKnight
 {
     RipLevelMin 3
 }

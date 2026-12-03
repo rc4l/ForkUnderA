@@ -98,9 +98,9 @@ UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHI
 `ONLYSLAMSOLID`, `NOAUTOOFFSKULLFLY` and `GETOWNER`, each read where UZDoom reads it. All of them act on the
 server's world: what they change reaches clients as any damage, state or movement does.
 
-Left for later: `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` need monsters to take sector damage (and UDMF's
-`hurtmonsters`); `MASTERNOSEE` is a render flag; Dehacked does not yet give its classes `RETARGETAFTERSLAM` as
-UZDoom does. `AVOIDHAZARDS` and `STAYONLIFT` live with MBF's smart move in `features/mbf21`.
+`NOSECTORDAMAGE` and `FORCESECTORDAMAGE` live with monster sector damage in `features/sector-damage`, and
+`AVOIDHAZARDS`, `STAYONLIFT`, `BLOCKASPLAYER` and Dehacked's `RETARGETAFTERSLAM` in `features/mbf21`. Left for later:
+`MASTERNOSEE`, a render flag.
 
 ## Files
 
@@ -216,3 +216,6 @@ UZDoom does. `AVOIDHAZARDS` and `STAYONLIFT` live with MBF's smart move in `feat
   against UZDoom's picture.
 - `fuactl scenarios netdehflags`: `A_AddFlags` with SHADOW, TRANSLUCENT, BOUNCES and MAP07BOSS1 on the server, each
   client's and a late joiner's style, alpha, render flags, flags8 and bounce flags against the server's.
+- `fuactl scenarios decoratedocs` (`tools/fuactl/scenarios/decoratedocs.mjs`): every DECORATE sample in
+  `docs/modding/decorate` loads as one lump and each of its classes is summoned, offline and by a server's player, every
+  client holding the classes the server still has. A sample the engine refuses stops the load.
