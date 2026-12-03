@@ -8,6 +8,7 @@
 using zx::hwrender::ComputeFenceWaitValue;
 using zx::hwrender::ComputePresentInterval;
 using zx::hwrender::ComputeSwapchainImages;
+using zx::hwrender::ComputeSwapchainFollowsSurface;
 
 TEST(FramePacing, TheFirstFramesWaitForNothing)
 {
@@ -78,4 +79,19 @@ TEST(FramePacing, ForcingNothingOrLessIsTheVsyncChoice)
 TEST(FramePacing, APageCanvasIgnoresAForcedCount)
 {
 	EXPECT_EQ(3, ComputeSwapchainImages(true, true, 2));
+}
+
+// [Doruk-Aksoy] OpenGL's swapchain kept the size it was made at, so a window made larger showed the picture in its corner.
+TEST(FramePacing, ASwapchainFollowsANewSurfaceSize)
+{
+	EXPECT_TRUE(ComputeSwapchainFollowsSurface(800, 500, 1100, 700));
+	EXPECT_TRUE(ComputeSwapchainFollowsSurface(800, 500, 800, 600));
+	EXPECT_FALSE(ComputeSwapchainFollowsSurface(800, 500, 800, 500));
+}
+
+TEST(FramePacing, AMinimizedSurfaceLeavesTheSwapchainAlone)
+{
+	EXPECT_FALSE(ComputeSwapchainFollowsSurface(800, 500, 0, 0));
+	EXPECT_FALSE(ComputeSwapchainFollowsSurface(800, 500, 1100, 0));
+	EXPECT_FALSE(ComputeSwapchainFollowsSurface(800, 500, -1, 700));
 }

@@ -89,4 +89,4 @@ export const CONFIGS = [
   { name: "ping100", players: 1, lag: "100" },
 ];
 
-runScenarioIfMain(import.meta.url, () => ({ name: "netgpusprites", needs: ["bindless"], wad: buildNetGpuSpritesWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
+runScenarioIfMain(import.meta.url, () => ({ name: "netgpusprites", wad: buildNetGpuSpritesWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

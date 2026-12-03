@@ -203,4 +203,14 @@ bool ComputePassDrawsRun(unsigned run, unsigned ticRuns, bool cameraPass)
 	return !cameraPass || run >= ticRuns;
 }
 
+bool ComputeTicSpritesSupported(bool bindless, bool openGL)
+{
+	return bindless || openGL;
+}
+
+bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, bool active)
+{
+	return builtGen != gen || builtActive != active;
+}
+
 }} // namespace zx::hwrender

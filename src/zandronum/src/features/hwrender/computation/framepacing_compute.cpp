@@ -23,4 +23,10 @@ int ComputeSwapchainImages(bool vsync, bool pagePaced, int forced)
 	return vsync ? 2 : 3;
 }
 
+bool ComputeSwapchainFollowsSurface(int haveW, int haveH, int wantW, int wantH)
+{
+	if (wantW <= 0 || wantH <= 0) return false;
+	return haveW != wantW || haveH != wantH;
+}
+
 }} // namespace zx::hwrender

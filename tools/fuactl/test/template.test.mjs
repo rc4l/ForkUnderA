@@ -219,6 +219,8 @@ test("a scenario exits 0 only when nothing failed, and 3 when it refused to run"
   assert.deepEqual(scenarioOutcome("x", { lines: ["PASS a"], failed: 0 }), { lines: ["PASS a", "all x checks within their limits"], code: 0 });
   assert.equal(scenarioOutcome("x", { lines: [], failed: 2 }).code, 1);
   assert.equal(scenarioOutcome("x", { lines: [], failed: 1, refused: true }).code, 3);
+  // [Doruk-Aksoy] A comparison that cannot judge here skips, its reason its only line.
+  assert.deepEqual(scenarioOutcome("x", { lines: ["skipped: why"], failed: 0, skipped: true }), { lines: ["skipped: why"], code: 0, skipped: true });
 });
 
 test("a scenario counts as main only when node was started on that very file", () => {
