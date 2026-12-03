@@ -8344,7 +8344,7 @@ fd07b56ae914e2026f3e2fed993168ae321e685b	2017-04-14T13:13:51Z	Fixed link error f
 1135f154b7eb490bf34e6309c619ba4e84afc701	2017-04-14T13:41:36Z	- fixed: For Screen.SetClipRect, -1 is a valid value for width and height so it must not be clamped away.	pending		/
 92acbdc6256aba4630b5c79db597b8ad58185810	2017-04-14T14:14:27Z	- made GetClassName an intrinsic and expanded it to also work on class types.	pending		/
 329c168cc204854f2101fd08d806eb8f923b786c	2017-04-14T14:28:54Z	- added a distance parameter to A_SprayDecal.	pending		/
-cde450dd8a8735bc7444d795353b65ef15178659	2017-04-14T14:51:11Z	- some enhancements for PowerReflection.	pending		/
+cde450dd8a8735bc7444d795353b65ef15178659	2017-04-14T14:51:11Z	- some enhancements for PowerReflection.	pending	ReflectType ported (2ff53875d); PowerReflection Strength and the damage-factor changes not yet	/
 2add60a4c4092fd5e429afe885ace09ea87c3653	2017-04-14T15:07:20Z	Single RUNTIME_CLASS() macro for classes and templates	pending		/
 d03c33f39330121a7e42c1d70c750a4d94410f65	2017-04-14T15:40:05Z	- added Translation.GetID.	pending		/
 71863422210d5d792dda28d232e8f33a95a4ab2f	2017-04-14T17:25:47Z	- do not try to serialize static arrays.	pending		/
@@ -8703,7 +8703,7 @@ ede15da98c6100ebd0cdcf7cb0912295883cc299	2017-06-02T16:24:03Z	- fixed: missed th
 28821e5eca718e3e1c9f632adbf93b335f897965	2017-06-02T20:57:37Z	- condense all of unloved/2.pk3's compatibility entries together since they are all the same	pending		/
 cdc0bf1cd501e88733fd7f7dd4f644a0a0e4c1d2	2017-06-02T20:58:22Z	- condense all of unloved/2.pk3's compatibility entries together since they are all the same	pending		/
 f593e2aa3c9252dff1c1f71916e457c36388ad42	2017-06-03T14:58:09Z	- Fix stat output to use the console scale	pending		/
-2c7a0c87c860bd66fd9b892369fef45728829949	2017-06-03T16:02:27Z	add FloatBobStrength Actor property, a multiplier on Z offset created by FloatBob behavior. default of 1.0 is current behavior, set higher/lower for more/less extreme bobbing.	pending		/
+2c7a0c87c860bd66fd9b892369fef45728829949	2017-06-03T16:02:27Z	add FloatBobStrength Actor property, a multiplier on Z offset created by FloatBob behavior. default of 1.0 is current behavior, set higher/lower for more/less extreme bobbing.	adapted	FloatBobStrength via ComputeBobStrength; the game copy carries it to the renderer	2ff53875d
 d38dae5de8ba7a98cc50e73d6c9d9bea5a04a86a	2017-06-03T16:14:24Z	- Add gpu stat that displays how much time the GPU spent on named GL groups	pending		/
 7edb75d2992a950736a370666a6da8e91902bf16	2017-06-03T16:28:12Z	- The mandatory include compile error fix for unix	pending		/
 797cb94b4fd015a6ca361bcefad7a5be825ab46a	2017-06-03T17:24:54Z	- Add stat shadowmap to get performance for the upload part of the shadow maps	pending		/
@@ -14846,7 +14846,7 @@ f467e4bc33e4ea3c95485220c657ea991a0ed5ba	2020-09-30T16:27:50Z	Add grayed-out sup
 9fbfee3b2d971349bd2557d3d8e8f114d0281929	2020-10-03T00:09:41Z	- mark `m_noprescale` as removed in defcvars also	pending		/
 da97b51c35db6755d743d85294763b9a9ef2745b	2020-10-03T05:37:08Z	Show CVar's default value in addition to current	pending		/
 5aeda2b13973325de30c981980fba36b9e63f838	2020-10-03T05:38:03Z	Add optional filtering to `listmaps` CCMD output	pending		/
-a72fdd7e3edcc1df46b160cc58f31a01bf36ab37	2020-10-03T05:53:55Z	Add MaxSlopeSteepness actor property	pending		/
+a72fdd7e3edcc1df46b160cc58f31a01bf36ab37	2020-10-03T05:53:55Z	Add MaxSlopeSteepness actor property	adapted	MaxSlopeSteepness as class meta in the slide, walk-up and dropoff checks	2ff53875d
 c1e04b29d109501b5c00b79fd4b21cc5485d20c3	2020-10-03T06:23:36Z	- AActor size reduction	pending		/
 91406aa48b81d705de4741784dde2e6dd4588a4c	2020-10-03T06:54:21Z	- fixed compilation.	pending		/
 bd68ef917e15dfdcf0ef530410f39c7b94293abf	2020-10-03T06:54:41Z	- this too.	pending		/
@@ -16020,7 +16020,7 @@ eb56eb380e5b35c9e1d4ba5323a4ec6a1dc0ae8c	2022-06-08T14:42:32Z	- reinstated con_s
 013f2003e8d6967c9e0684d87103794b1b382bfc	2022-06-09T07:16:58Z	Revert "-got rid of shared_ptr in postprocessing system"	pending		/
 0344462684c8234223fbce5fd366f9ad5b4a1f20	2022-06-09T08:11:44Z	- set `i_pauseinbackground` to match `!(i_soundinbackground)` for all configs before this commit.	skip	config migration for upstream's own pre-223 i_soundinbackground users; ZandroX never shipped that cvar and takes upstream's defaults deliberately, so there is nothing to migrate	/
 f1dec835d7420b52881d3cbf415b39d2478f523f	2022-06-09T08:13:55Z	- add `i_pauseinbackground` to the menu. note: please pull the language file for this	pending		/
-d862bf4347bb79eafeefe7079a8c2dcb85638fb7	2022-06-12T15:26:18Z	- added FailSound property to PuzzleItem	pending		/
+d862bf4347bb79eafeefe7079a8c2dcb85638fb7	2022-06-12T15:26:18Z	- added FailSound property to PuzzleItem	adapted	PuzzleItem.FailSound; no-file-overlap: upstream's property is ZScript, ours is in thingdef_properties.cpp and a_puzzleitems.cpp	2ff53875d
 f9bf6f931129f1614b3837e09c77773815c1e911	2022-06-12T15:57:44Z	Implement FVector ZScript for Actor Scale	pending		/
 519f9f429832c52a35c7589d524242f46fd91cdd	2022-06-12T15:57:44Z	Fix JIT pointer offsets	pending		/
 851a211be27f039871d5540e339b8faf617706e1	2022-06-12T22:08:08Z	- fixed some warnings	pending		/
@@ -16418,9 +16418,9 @@ d388d19793ffeefe31b5097878c1e0d96db8ea7f	2022-11-12T05:46:43Z	- fix uncaught exc
 a5252339144e1922957d87d701d995e78f10f91e	2022-11-12T08:04:38Z	Attempted to add Vector4 to ZScript	pending		/
 31db5847cc0940b34e4946b467f422de437c6dd6	2022-11-12T08:04:38Z	Finish Vector4 implementation	pending		/
 2a9e28d94920f80e5dafa5fd105a43c7d53e5b47	2022-11-12T08:13:37Z	Added PS_REPLACE flag for A_SpawnParticle(Ex).	pending		/
-9af664d11722f9a0908cc4db529f1e51b13c1dbf	2022-11-13T06:38:07Z	Add PushSound property and Slide state	pending		/
-b66433478c1966d35acd294a6f62108fbd408e8d	2022-11-13T06:38:07Z	Simplify sliding objects for now	pending		/
-a21d0c70e42c29a7b2a270563b0f73963f8dad07	2022-11-13T06:38:07Z	Mark the PushSound property as meta	pending		/
+9af664d11722f9a0908cc4db529f1e51b13c1dbf	2022-11-13T06:38:07Z	Add PushSound property and Slide state	adapted	PushSound from the server on CHAN_BODY|CHAN_NOSTOP; the Slide state is dropped as b66433478c does	2ff53875d
+b66433478c1966d35acd294a6f62108fbd408e8d	2022-11-13T06:38:07Z	Simplify sliding objects for now	adapted	sliding objects simplified: no Slide state	2ff53875d
+a21d0c70e42c29a7b2a270563b0f73963f8dad07	2022-11-13T06:38:07Z	Mark the PushSound property as meta	adapted	PushSound is class meta; ACS SOUND_Push	2ff53875d
 54f1cabed9bd84271c8cffc1040aeb9838a0c746	2022-11-13T06:44:36Z	- backend update from Raze.	pending		/
 f3b33f7cf8440381073c1ea63a811e15799278cd	2022-11-13T07:07:12Z	- added LengthSquared and Angle intrinsics for all vector types, also allow calling VectorAngle with a full vector as a single parameter.	pending		/
 1047b766df9086b69586bd380efd7c554c6ff0f5	2022-11-13T07:07:20Z	- added PlusZ intrinsic to Vector3 and ToVector intrinsic to numeric values.	pending		/
@@ -16531,7 +16531,7 @@ b85add01c7890650153631fe82de302f225fcd72	2022-12-23T16:47:31Z	Additional lock-re
 269431575bb7b9869a20dc52f65f647256b04de8	2022-12-26T21:45:54Z	Fixed implicit cast from bool to double.	pending		/
 8bcdbc230de1ef0b8979f40826c526f1640cfce0	2022-12-31T08:51:33Z	Adds soft shadows to vk_raytrace	pending		/
 b61be581d945accdb582958ad8b169c1b9158550	2023-01-02T03:52:55Z	Fixed custom height and width not saving.	pending		/
-73159dac3e52781ec5d9e5001ccaf3194a2dc6dd	2023-01-02T07:13:13Z	Added WaterClimbSpeed Property to Players	pending		/
+73159dac3e52781ec5d9e5001ccaf3194a2dc6dd	2023-01-02T07:13:13Z	Added WaterClimbSpeed Property to Players	adapted	Player.WaterClimbSpeed via ComputeWaterClimbs	2ff53875d
 0d238161794074eeceea002df960da79a131a58f	2023-01-02T07:14:24Z	Added FlyBob Multiplier for Player	pending		/
 79a4e4a0e32eae27a72e2040338212cc9010e226	2023-01-02T07:19:11Z	Updated the WOPN banks collection	pending		/
 0e5c6e37b1392e8de93430a32249dc2ec4512375	2023-01-04T16:54:09Z	Prevent important messages from being accidentally filtered.	pending		/
@@ -17370,7 +17370,7 @@ e37c19b5b449b1dcf594f16640b565f7b9a35d7d	2024-02-26T11:23:12Z	New API for assign
 ef4c4ee503c2faa6a9c0ba2ed32613adfb01ce27	2024-02-27T06:20:40Z	fixed resource leak in OpenDecompressor	pending		/
 08a093ffda1c4c8044c298b73c4b23cb639b412c	2024-03-01T10:56:15Z	- merge pull request https://github.com/ZDoom/gzdoom/pull/1577/files	pending		/
 b469770eccf306ff9a3c4c9a253e1a805ae5fd90	2024-03-01T12:10:26Z	Reworked view offsetting	pending		/
-2c09a443b4d6f498161ce602457a2dedc640239c	2024-03-01T13:35:31Z	Reworked Morphing	pending		/
+2c09a443b4d6f498161ce602457a2dedc640239c	2024-03-01T13:35:31Z	Reworked Morphing	pending	PowerMorph.MonsterClass monster branch ported (2ff53875d); the rest of the morph rework not yet	/
 30730647fecf342086b9165e5678e23ea1cfb252	2024-03-01T13:35:31Z	Fixed inconsistencies between player and monster morphing	pending		/
 12dc5c1506673cce53a065f0d08016462a220074	2024-03-01T13:35:31Z	Further morphing clean up	pending		/
 6c64a4403cb322594e52ab30c89bd2a9edd6d4cb	2024-03-01T13:35:31Z	Improved ZScript interface for morphing	pending		/
@@ -17388,7 +17388,7 @@ d71af3683a59bab8335a8e6d122d05fba7ba11a2	2024-03-05T18:44:38Z	Clear the path ins
 05167fd4ef4388a511bad51b8a4304079c805424	2024-03-05T18:44:38Z	Missed this one.	pending		/
 0ef042562ec7f1e21a46e5bfce3cdc3b575cf39e	2024-03-08T19:10:40Z	Fix for Morph virtual	pending		/
 730ef1a23aebf25f7784ea33417e60e17d159299	2024-03-10T16:48:25Z	Adjusted view angle interpolation	pending		/
-0d9855cfe719d3a776436bf304427654886a3d40	2024-03-12T22:08:42Z	Expose `LandingSpeed` to ZScript. This controls the minimum Z velocity from falling down that's needed to "squat" the player's view (defaults to -8).	pending		/
+0d9855cfe719d3a776436bf304427654886a3d40	2024-03-12T22:08:42Z	Expose `LandingSpeed` to ZScript. This controls the minimum Z velocity from falling down that's needed to "squat" the player's view (defaults to -8).	adapted	LandingSpeed as class meta for the squat, jump delay and Ice stop	2ff53875d
 f081ef1850e56de9505cef64d12f320ac446c90a	2024-03-12T22:09:02Z	Enhanced pathing for floaters	pending		/
 4682b7172ea44f1a481cb0e72bde1ebb3ab31a5a	2024-03-13T16:12:09Z	Fixed typo	pending		/
 6d99395b6883d09009f800939f234c5116aa1a21	2024-03-13T18:40:24Z	- Fixed: Fear checks were incorrect when accounting for player being present or not.	pending		/
@@ -17613,7 +17613,7 @@ de87493c41394afb45b648d702b2422aa8df3cd0	2024-09-20T12:38:45Z	Fix incorrect bool
 85ae8f81941c668d0374be1af5f7c774d381e6f2	2024-09-29T14:05:43Z	- flat sprites are already square, no need to adjust them	ported	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; flat sprites not squared	a3220a237
 ca9ab7bd5b5e89ed2efff148a25382c3789e9d31	2024-09-29T20:04:00Z	- rename 'restart' ccmd to 'debug_restart' since it is in a broken state right now	pending		/
 89ce70fd0ba83a7aca214acb7c9c160505a8934c	2024-09-29T20:06:36Z	- implement `SPAC_Walking`, mostly useful for teleports or for line crossings that should not happen when the player is falling or flying - update UDMF spec entry	pending		/
-994078feaef07b57bdcc431b0dcb64dc4be3919e	2024-09-29T20:08:02Z	Added FloatBobFactor	pending		/
+994078feaef07b57bdcc431b0dcb64dc4be3919e	2024-09-29T20:08:02Z	Added FloatBobFactor	adapted	FloatBobFactor via ComputeBobPosition	2ff53875d
 96ec9b9dbdff5c31205f3e2da33b0d65ebe15013	2024-09-29T20:08:51Z	Add another soundfonts search directory for *nix	pending		/
 1e96ed31aa91acc2c036ac2429da81fcd2740a5d	2024-09-29T21:56:16Z	Exported DPrintf	pending		/
 a4c98d8dd939d9e98cebfc7aef560a0e1ec1ae10	2024-09-29T21:56:41Z	Add RADF_CIRCULARTHRUST and matching XF_/RTF_ flags	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
@@ -17839,7 +17839,7 @@ aae8c12cdf5ed515aaacf9084a6d16282190e084	2025-01-29T20:00:12Z	Add a particle fla
 5bcbe1718b61b81d1db23d4cc502eb7fa9f5f161	2025-01-30T16:32:18Z	New "Translatable" property in DECALDEF which is just an alias for "OpaqueBlood" to reflect its general use, and also to support the new translation parameter of A_SprayDecal. "OpaqueBlood" should be considered deprecated. Note that specifying a translation directly in the DECALDEF will be added in future, in another commit.	pending		/
 d527829ee3fcc25dc4c78477f2fae1d2aa8da248	2025-01-30T16:33:33Z	Added NOAUTOOFFSKULLFLY flag	pending		/
 e543e26bdc1fc269a0c55721a843a4714460a41b	2025-01-30T16:34:25Z	expand deprecation allowance for gzdoom.pk3	pending		/
-987a07bcdf605f9a975a0f3190f9bd10f6f34a14	2025-01-30T16:34:25Z	add fuel/calamity blade/incinerator from id24	pending		/
+987a07bcdf605f9a975a0f3190f9bd10f6f34a14	2025-01-30T16:34:25Z	add fuel/calamity blade/incinerator from id24	pending	Ammo.DropAmmoFactorMultiplier ported (2ff53875d); the id24 weapons not yet	/
 59ac494c1981c6d977bdd81bf3524c890b2bb2a8	2025-01-31T10:49:34Z	Make CopyBloodColor readonly	pending		/
 f21b68c8f6914f2038fb7749727331078712b50a	2025-01-31T11:07:14Z	- revamp priority changing on windows, add cvar `i_allowprioritychange` to disallow priority changing entirely, allowing batch scripts to dictate GZDoom's process priority	pending		/
 ec8e0e667c60ae0828f4d13ce11dddddc1d380e8	2025-02-01T12:38:47Z	- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told.	pending		/
