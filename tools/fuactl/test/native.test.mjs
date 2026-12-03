@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,4 +29,17 @@ test("building runs cmake configure then build, and a failure names the helper a
   const fresh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-native-")), "screencap.exe");
   fs.writeFileSync(fresh, "");
   assert.equal(ensureNative("screencap", "cmake", { paths: { source: fresh, build: "/b", exe: fresh }, run: () => { throw new Error("must not build"); } }), fresh);
+});
+
+// [Doruk-Aksoy] A suite's four hidden engines at normal priority slowed the user's own work; run where hiddenrun is built and as new as its source.
+const hiddenrun = nativePaths("hiddenrun");
+const hiddenrunBuilt = process.platform === "win32" && fs.existsSync(hiddenrun.exe) && !needsBuild(hiddenrun);
+test("hiddenrun starts its program below normal priority when FUACTL_LOW_PRIORITY is 1, and at normal otherwise", { skip: !hiddenrunBuilt && "hiddenrun is not built here" }, () => {
+  const priorityWith = (value) => {
+    const env = { ...process.env, FUACTL_LOW_PRIORITY: value };
+    const r = spawnSync(hiddenrun.exe, [process.execPath, "-e", "console.log(require('os').getPriority())"], { env, encoding: "utf8" });
+    return Number(r.stdout.trim());
+  };
+  assert.equal(priorityWith("1"), os.constants.priority.PRIORITY_BELOW_NORMAL);
+  assert.equal(priorityWith("0"), os.constants.priority.PRIORITY_NORMAL);
 });

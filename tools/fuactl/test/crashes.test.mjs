@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { quitFailed, quitOutcome, recentCrashes, summarizeCrash } from "../src/crashes.mjs";
+import { crashHeadline, quitFailed, quitOutcome, recentCrashes, summarizeCrash } from "../src/crashes.mjs";
 
 const CRASH = `=== MCP ENGINE CRASH ===
 code: 0xc0000005
@@ -31,6 +31,23 @@ test("a crash file's gist is its code and the top of its fault stack", () => {
 test("an abort is summed up by its reason and its backtrace", () => {
   assert.deepEqual(summarizeCrash(ABORT), { why: "reason: vectored: exception 0xc0000005 at 00007FFBB619DABF", seams: "", stack: ["#0 WriteAbortReport + 0x94  [0x00007FF666E97534]", "#1 MCP_VectoredFilter + 0x7c  [0x00007FF666E9742C]"] });
   assert.deepEqual(summarizeCrash("nothing"), { why: "", seams: "", stack: [] });
+});
+
+// [Doruk-Aksoy] A netshaders client stalled 30 s opening a catalogue file under load, and the suite called it a crash with no stack.
+const HANG = `=== MCP ENGINE HANG ===
+reason: main loop stalled for 30s
+pid: 29400
+seams: main none, game none
+
+stuck thread backtrace:
+  #0 ZwCreateFile + 0x14  [0x7ffb19fee094]
+  #1 CreateFileW + 0x5f9  [0x7ffb1786ea39]`;
+
+test("a hang file is named a hang, with its reason and the stuck thread's frames", () => {
+  assert.deepEqual(summarizeCrash(HANG), { why: "reason: main loop stalled for 30s", seams: "main none, game none", stack: ["#0 ZwCreateFile + 0x14  [0x7ffb19fee094]", "#1 CreateFileW + 0x5f9  [0x7ffb1786ea39]"] });
+  assert.equal(crashHeadline("/l/e.log.crash", HANG), "engine hung -- /l/e.log.crash");
+  assert.equal(crashHeadline("/l/e.log.crash", CRASH), "engine crashed -- /l/e.log.crash");
+  assert.equal(crashHeadline("/l/e.log.crash", ABORT), "engine crashed -- /l/e.log.crash");
 });
 
 // [rc4l] The mac file: a signal line and backtrace_symbols frames with no '#', which used to sum up as no stack at all.

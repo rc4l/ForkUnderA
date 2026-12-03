@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
 import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -187,6 +187,16 @@ test("a pool runs up to its jobs at once of those allowed beside others, then th
   assert.deepEqual(log.filter((l) => l.startsWith("start")), ["start 1@0", "start 2@0", "start 3@0", "start 4@0", "start 5@0"], "one job keeps the items' order");
   assert.deepEqual(await runPool([], 3, fn), []);
   assert.deepEqual(await runPool([{ n: 7, ms: 1 }], 4, fn), [70], "no more workers than items");
+});
+
+test("a hidden suite with a port runs four workers unless --jobs says otherwise, anything else one", () => {
+  assert.equal(suiteJobs({ port: 7873, hidden: true }), DEFAULT_SUITE_JOBS);
+  assert.equal(DEFAULT_SUITE_JOBS, 4);
+  assert.equal(suiteJobs({ jobs: "2", port: 7873, hidden: true }), 2);
+  assert.equal(suiteJobs({ jobs: "1", port: 7873, hidden: true }), 1);
+  assert.equal(suiteJobs({ hidden: true }), 1, "no port to place workers on");
+  assert.equal(suiteJobs({ port: 7873, hidden: false }), 1, "visible picture checks refuse other engines");
+  assert.ok(Number.isNaN(suiteJobs({ jobs: "x" })));
 });
 
 // [Doruk-Aksoy] A suite whose last item is its longest ends waiting on it; one scenario's two passes beside each other would share capture names.

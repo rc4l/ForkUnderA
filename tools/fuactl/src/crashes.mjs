@@ -9,10 +9,16 @@ export function summarizeCrash(text, frames = 4) {
   const why = lines.find((l) => /^(reason|code|signal):/.test(l)) || lines.find((l) => l.startsWith("===")) || "";
   const seams = (lines.find((l) => l.startsWith("seams:")) || "").replace(/^seams:\s*/, "");
   const from = lines.findIndex((l) => l.startsWith("fault stack:"));
-  const start = from >= 0 ? from : lines.findIndex((l) => l.startsWith("backtrace:"));
+  // [Doruk-Aksoy] A hang file heads its stack "stuck thread backtrace:".
+  const start = from >= 0 ? from : lines.findIndex((l) => /^(stuck thread )?backtrace:/.test(l));
   // [rc4l] A frame is Windows' "  #3 Func + 0x12" or the POSIX backtrace_symbols line "3   forkundera   0x0001 _ZFunc + 280".
   const stack = start >= 0 ? lines.slice(start + 1).filter((l) => /^\s+#\d+|^\d+\s+\S+\s+0x[0-9a-f]+/i.test(l)).slice(0, frames).map((l) => l.trim()) : [];
   return { why: why.trim(), seams, stack };
+}
+
+// [Doruk-Aksoy] A crash file's first line, saying "hung" for the watchdog's stalled-loop file (a blocked call, often the machine's load) and "crashed" for the rest.
+export function crashHeadline(file, text) {
+  return `engine ${/^=== MCP ENGINE HANG/.test(String(text)) ? "hung" : "crashed"} -- ${file}`;
 }
 
 // [rc4l] What a quit on port came to once its own crash file is counted: a port that closed because the engine aborted on its way out has not stopped cleanly, which a closed port alone cannot tell, and another instance's crash says nothing of this one.

@@ -29,6 +29,14 @@ static wchar_t *AfterProgramName(wchar_t *line)
 	return line;
 }
 
+// [Doruk-Aksoy] FUACTL_LOW_PRIORITY=1, which a scenario suite sets, starts the program below normal priority so the user's own work keeps the CPU.
+static DWORD CreationFlags()
+{
+	wchar_t value[4] = {};
+	const DWORD n = GetEnvironmentVariableW(L"FUACTL_LOW_PRIORITY", value, 4);
+	return CREATE_SUSPENDED | ((n == 1 && value[0] == L'1') ? BELOW_NORMAL_PRIORITY_CLASS : 0);
+}
+
 int wmain()
 {
 	wchar_t *command = AfterProgramName(GetCommandLineW());
@@ -66,7 +74,7 @@ int wmain()
 	si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
 	si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 	PROCESS_INFORMATION pi = {};
-	if (!CreateProcessW(nullptr, command, nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi))
+	if (!CreateProcessW(nullptr, command, nullptr, nullptr, TRUE, CreationFlags(), nullptr, nullptr, &si, &pi))
 	{
 		fwprintf(stderr, L"hiddenrun: could not start %ls (%lu)\n", command, GetLastError());
 		return 1;

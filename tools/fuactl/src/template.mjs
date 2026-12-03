@@ -10,6 +10,7 @@ import * as ui from "./ui.mjs";
 import { withLockedInstance, launchMode, describeMode, apiArgs } from "./play.mjs";
 import { resolveEngine, engineProcessCount, exited, slashed, launchInstance, stopInstance, launchesHidden } from "./launch.mjs";
 import { attach } from "./session.mjs";
+import { crashHeadline } from "./crashes.mjs";
 import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
 import { runSoak } from "./telemetry.mjs";
@@ -235,6 +236,15 @@ export function workerPort(base, worker) {
   return base + worker * WORKER_PORT_SPAN;
 }
 
+// [Doruk-Aksoy] Workers a suite runs by default: as many as gain anything on a 16-thread machine with the user working beside it, once there is a --port to place them and desktops of their own.
+export const DEFAULT_SUITE_JOBS = 4;
+
+// [Doruk-Aksoy] The suite's workers: --jobs as given (NaN for a non-number, which the caller refuses), else DEFAULT_SUITE_JOBS when hidden with a --port, else one.
+export function suiteJobs({ jobs, port, hidden }) {
+  if (jobs !== undefined) return Number(jobs);
+  return hidden && port ? DEFAULT_SUITE_JOBS : 1;
+}
+
 // [Doruk-Aksoy] fn(item, worker) for each item, up to jobs at once for those beside(item) allows, the costliest first and never two of one key at once, then the rest one at a time on worker 0; in order, one at a time, for a single job; results in the items' order.
 export async function runPool(items, jobs, fn, { beside = () => true, key = () => null, cost = () => 0 } = {}) {
   const results = new Array(items.length);
@@ -423,7 +433,7 @@ export async function compareHosted({ name, wad, maps, sides = [{ name: "vk" }],
       failed += r.failed;
     } catch (e) {
       const crashed = insts.find((i) => fs.existsSync(`${i.log}.crash`));
-      lines.push(`FAIL ${label}: ${crashed ? `engine crashed -- ${crashed.log}.crash` : e.message}`);
+      lines.push(`FAIL ${label}: ${crashed ? crashHeadline(`${crashed.log}.crash`, fs.readFileSync(`${crashed.log}.crash`, "utf8")) : e.message}`);
       failed++;
     } finally {
       for (const c of conns) c.close();
