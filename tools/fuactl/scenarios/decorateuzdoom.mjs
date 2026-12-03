@@ -49,6 +49,23 @@ export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
   "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH"];
 const solidBox = (name, extra = []) => actorDef(name, ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56", ...extra]);
+// [Doruk-Aksoy] n tics of A_Chase with no attack states and the given CHF_ flags.
+const chaseTics = (n, flags) => Array(n).fill(`TNT1 A 1 A_Chase("None", "None", ${flags})`);
+const TARGET_PROPS = ["Health 1000", "+SHOOTABLE", "+NOGRAVITY", "PainChance 0", "Radius 8", "Height 16"];
+// [Doruk-Aksoy] A blast's target that judges itself three tics in by `test`: a pass, else nothing, a fail (fail), or only a fail and no pass (only).
+const blastTarget = (name, id, test, otherwise = "nothing", extra = []) => actorDef(name, [...TARGET_PROPS, ...extra],
+  ["TNT1 A 3", `TNT1 A 0 A_JumpIf(${test}, "Yes")`, ...(otherwise === "nothing" ? ["Stop"] : verdictFrom("fail", id)),
+    "Yes:", ...(otherwise === "only" ? ["TNT1 A -1", "Stop"] : verdictFrom("pass", id))]);
+// [Doruk-Aksoy] A child to be killed and raised, whose Raise state gives the verdict.
+const raiseChild = (name, raise) => actorDef(name, ["Health 10", "+SHOOTABLE", "+NOGRAVITY", "PainChance 0", "Radius 16", "Height 56"],
+  ["TNT1 A -1", "Stop", "Death:", "TNT1 A -1", "Stop", "Raise:", ...raise]);
+// [Doruk-Aksoy] A_RadiusGive's checks: each gives its own token to monsters it spawns, with a range of 100 that reaches no other check's actors.
+const gift = (id) => `ZxGift_${id}`;
+const giftDefs = (id, receivers = []) => actorDef(`${gift(id)} : Inventory`, ["Inventory.MaxAmount 10"])
+  + receivers.map(([name, extra = []]) => actorDef(name, [...TARGET_PROPS, "+ISMONSTER", ...extra], ["TNT1 A -1", "Stop", "Death:", "TNT1 A -1", "Stop"])).join("");
+const radiusGive = (id, flags, rest = "") => `TNT1 A 0 A_RadiusGive("${gift(id)}", 100, ${flags}|RGF_NOSIGHT, 1${rest})`;
+const got = (id, ptr) => `CountInv("${gift(id)}", ${ptr})`;
+const asMaster = "SXF_NOCHECKPOSITION|SXF_ISMASTER", asTracer = "SXF_NOCHECKPOSITION|SXF_ISTRACER", asTarget = "SXF_NOCHECKPOSITION|SXF_ISTARGET";
 
 // [Doruk-Aksoy] Each check: its states (ending at Pass, or falling to Fail), its properties, extra actors, and fua when only ours has it.
 export const CHECKS = [
@@ -193,6 +210,91 @@ export const CHECKS = [
   { id: "transreset", what: "A_fua_ResetTranslation restores the class's", props: ['Translation "Ice"'], translation: "class", fua: true,
     defs: actorDef("ZxTransTwin", ['Translation "Ice"']),
     states: [spawn("ZxTransTwin", 0, 32, 0), 'TNT1 A 0 A_SetTranslation("None")', "TNT1 A 0 A_fua_ResetTranslation", "Goto Passed"] },
+  // [Doruk-Aksoy] Facing north, every player start is behind it, so only a look all around finds a player; going idle re-enters Spawn.
+  { id: "chasedontlook", what: "A_Chase's CHF_DONTLOOKALLAROUND goes idle with the players behind", vars: ["var int user_seen;"],
+    states: ['TNT1 A 0 A_JumpIf(user_seen == 1, "Passed")', 'TNT1 A 0 A_SetUserVar("user_seen", 1)', "TNT1 A 0 A_SetAngle(90)",
+      ...chaseTics(6, "CHF_DONTMOVE|CHF_DONTLOOKALLAROUND"), "Goto Failed"] },
+  { id: "chasedontidle", what: "A_Chase's CHF_DONTIDLE wanders rather than going idle", vars: ["var int user_seen;"],
+    states: ['TNT1 A 0 A_JumpIf(user_seen == 1, "Failed")', 'TNT1 A 0 A_SetUserVar("user_seen", 1)', "TNT1 A 0 A_SetAngle(90)",
+      ...chaseTics(6, "CHF_DONTMOVE|CHF_DONTLOOKALLAROUND|CHF_DONTIDLE"), jumpIf("IsPointerEqual(AAPTR_TARGET, AAPTR_NULL)")] },
+  // [Doruk-Aksoy] The target to its side, since a new chase direction is never the reverse of the east it starts with.
+  { id: "chasenodirturn", what: "A_Chase's CHF_NODIRECTIONTURN walks at its target without facing it", props: ["Speed 8"],
+    defs: actorDef("ZxChaseMark", TARGET_PROPS),
+    states: [spawn("ZxChaseMark", 0, 96, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), ...chaseTics(8, "CHF_NODIRECTIONTURN"),
+      jumpIf(all("(abs(angle) < 1 || angle > 359)", "GetDistance(false) < 90"))] },
+  { id: "wandernodirturn", what: "A_Wander's CHF_NODIRECTIONTURN", props: ["Speed 8", "ReactionTime 0"],
+    states: [...Array(8).fill("TNT1 A 1 A_Wander(CHF_NODIRECTIONTURN)"), jumpIf("abs(angle) < 1 || angle > 359")] },
+  { id: "thrustz", what: "A_RadiusThrust's RTF_THRUSTZ lifts", verdictBy: "ZxLiftTarget", defs: blastTarget("ZxLiftTarget", "thrustz", "velz > 0"),
+    states: [spawn("ZxLiftTarget", 32, 0, 0), "TNT1 A 1", "TNT1 A 0 A_RadiusThrust(128, 96, RTF_NOTMISSILE|RTF_THRUSTZ)", "TNT1 A -1", "Stop"] },
+  { id: "thrustless", what: "A_Explode's XF_THRUSTLESS hurts without a push", verdictBy: "ZxStillTarget",
+    defs: blastTarget("ZxStillTarget", "thrustless", "health < 1000 && velx == 0 && vely == 0", "fail"),
+    states: [spawn("ZxStillTarget", 32, 0, 0), "TNT1 A 1", "TNT1 A 0 A_Explode(64, 96, XF_THRUSTLESS|XF_NOSPLASH)", "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] 48 east and 48 north: 40 off by the square box (60 damage), 68 straight (32 damage).
+  { id: "circular", what: "A_Explode's XF_CIRCULAR falls off with the straight distance", verdictBy: "ZxRoundTarget",
+    defs: blastTarget("ZxRoundTarget", "circular", "health > 960 && health < 980", "fail"),
+    states: [spawn("ZxRoundTarget", 48, 48, 0), "TNT1 A 1", "TNT1 A 0 A_Explode(100, 100, XF_CIRCULAR|XF_NOSPLASH)", "TNT1 A -1", "Stop"] },
+  { id: "circularthrust", what: "A_RadiusThrust's RTF_CIRCULARTHRUST pushes from the blast's centre, up too", verdictBy: "ZxRoundPush",
+    defs: blastTarget("ZxRoundPush", "circularthrust", "velz > 0"),
+    states: [spawn("ZxRoundPush", 32, 0, 48), "TNT1 A 1", "TNT1 A 0 A_RadiusThrust(128, 96, RTF_NOTMISSILE|RTF_CIRCULARTHRUST)", "TNT1 A -1", "Stop"] },
+  { id: "noallies", what: "A_Explode's XF_NOALLIES spares the source's friends", props: ["+FRIENDLY"],
+    defs: actorDef("ZxAlly", ["+FRIENDLY", ...TARGET_PROPS]) + actorDef("ZxFoe", TARGET_PROPS),
+    states: [spawn("ZxAlly", 40, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISMASTER"), spawn("ZxFoe", 0, 40, 0, "SXF_NOCHECKPOSITION|SXF_ISTRACER"), "TNT1 A 1",
+      "TNT1 A 0 A_Explode(40, 96, XF_NOTMISSILE|XF_NOALLIES|XF_NOSPLASH|XF_THRUSTLESS)", "TNT1 A 1",
+      'TNT1 A 0 A_JumpIfHealthLower(1000, "Failed", AAPTR_MASTER)', 'TNT1 A 0 A_JumpIfHealthLower(1000, "Passed", AAPTR_TRACER)'] },
+  { id: "thrustspecies", what: "A_RadiusThrust's species pushes that species alone", verdictBy: "ZxPushSpecies",
+    defs: blastTarget("ZxPushSpecies", "thrustspecies", "velx > 0", "nothing", ['Species "ZxPushMe"'])
+      + blastTarget("ZxPushOther", "thrustspecies", "velx == 0 && vely == 0", "only"),
+    states: [spawn("ZxPushSpecies", 32, 0, 0), spawn("ZxPushOther", 0, 32, 0), "TNT1 A 1", 'TNT1 A 0 A_RadiusThrust(128, 96, RTF_NOTMISSILE, 0, "ZxPushMe")',
+      "TNT1 A -1", "Stop"] },
+  { id: "dontthrust", what: "+DONTTHRUST takes no blast's push", verdictBy: "ZxNoPush",
+    defs: blastTarget("ZxNoPush", "dontthrust", "velx == 0 && vely == 0", "fail", ["+DONTTHRUST"]),
+    states: [spawn("ZxNoPush", 32, 0, 0), "TNT1 A 1", "TNT1 A 0 A_RadiusThrust(128, 96, RTF_NOTMISSILE)", "TNT1 A -1", "Stop"] },
+  { id: "raisefriend", what: "A_RaiseChildren's RF_TRANSFERFRIENDLINESS", verdictBy: "ZxRaiseChild", props: ["+FRIENDLY"],
+    defs: raiseChild("ZxRaiseChild", ['TNT1 A 0 A_CheckFlag("FRIENDLY", "Yes")', ...verdictFrom("fail", "raisefriend"), "Yes:", ...verdictFrom("pass", "raisefriend")]),
+    states: [spawn("ZxRaiseChild", 48, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER"), "TNT1 A 1", "TNT1 A 0 A_KillChildren", "TNT1 A 2",
+      "TNT1 A 0 A_RaiseChildren(RF_TRANSFERFRIENDLINESS)", "TNT1 A -1", "Stop"] },
+  { id: "raisenocheck", what: "A_RaiseChildren's RF_NOCHECKPOSITION raises under a blocker", verdictBy: "ZxRaiseUnder",
+    defs: raiseChild("ZxRaiseUnder", verdictFrom("pass", "raisenocheck")) + solidBox("ZxRaiseLid"),
+    states: [spawn("ZxRaiseUnder", 48, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER"), "TNT1 A 1", "TNT1 A 0 A_KillChildren", "TNT1 A 2", spawn("ZxRaiseLid", 48, 0, 0),
+      "TNT1 A 0 A_RaiseChildren(RF_NOCHECKPOSITION)", "TNT1 A -1", "Stop"] },
+  { id: "raiseself", what: "A_RaiseSelf", props: ["Health 10", "+SHOOTABLE"],
+    states: ["TNT1 A 0 A_Die", "TNT1 A -1", "Stop", "Death:", "TNT1 A -1 A_RaiseSelf", "Stop", "Raise:", "Goto Passed"] },
+  // [Doruk-Aksoy] Its twin drops with A_NoBlocking's default, so the count is known to see a drop.
+  { id: "noblockdrop", what: "A_NoBlocking(false) drops nothing, and its default still drops", props: ["Health 10", "+SHOOTABLE", 'DropItem "ZxDropNone"'],
+    defs: dummy("ZxDropNone") + dummy("ZxDropKept") + actorDef("ZxDropTwin", ["Health 10", "+SHOOTABLE", "+NOGRAVITY", 'DropItem "ZxDropKept"'],
+      ["TNT1 A 1", "TNT1 A 0 A_Die", "TNT1 A -1", "Stop", "Death:", "TNT1 A 0 A_NoBlocking", "TNT1 A -1", "Stop"]),
+    states: [spawn("ZxDropTwin", 0, 48, 0), "TNT1 A 0 A_Die", "TNT1 A -1", "Stop", "Death:", "TNT1 A 0 A_NoBlocking(false)", "TNT1 A 2",
+      jumpIf(all('CountProximity("ZxDropNone", 96) == 0', 'CountProximity("ZxDropKept", 96) == 1'))] },
+  { id: "givefilter", what: "A_RadiusGive's filter class", defs: giftDefs("givefilter", [["ZxGiveA"], ["ZxGiveB"]]),
+    states: [spawn("ZxGiveA", 32, 0, 0, asMaster), spawn("ZxGiveB", 0, 32, 0, asTracer), "TNT1 A 1", radiusGive("givefilter", "RGF_MONSTERS", ', "ZxGiveA"'),
+      jumpIf(all(`${got("givefilter", "AAPTR_MASTER")} == 1`, `${got("givefilter", "AAPTR_TRACER")} == 0`))] },
+  { id: "giveexspecies", what: "A_RadiusGive's RGF_EXSPECIES gives to every species but one", defs: giftDefs("giveexspecies", [["ZxGiveC", ['Species "ZxKeep"']], ["ZxGiveD"]]),
+    states: [spawn("ZxGiveC", 32, 0, 0, asMaster), spawn("ZxGiveD", 0, 32, 0, asTracer), "TNT1 A 1",
+      radiusGive("giveexspecies", "RGF_MONSTERS|RGF_EXSPECIES", ', "None", "ZxKeep"'),
+      jumpIf(all(`${got("giveexspecies", "AAPTR_MASTER")} == 0`, `${got("giveexspecies", "AAPTR_TRACER")} == 1`))] },
+  { id: "giveeither", what: "A_RadiusGive's RGF_EITHER takes the filter or the species", defs: giftDefs("giveeither", [["ZxGiveE"], ["ZxGiveF", ['Species "ZxOther"']], ["ZxGiveG"]]),
+    states: [spawn("ZxGiveE", 32, 0, 0, asMaster), spawn("ZxGiveF", 0, 32, 0, asTracer), spawn("ZxGiveG", 0, -32, 0, asTarget), "TNT1 A 1",
+      radiusGive("giveeither", "RGF_MONSTERS|RGF_EITHER", ', "ZxGiveE", "ZxOther"'),
+      jumpIf(all(`${got("giveeither", "AAPTR_MASTER")} == 1`, `${got("giveeither", "AAPTR_TRACER")} == 1`, `${got("giveeither", "AAPTR_TARGET")} == 0`))] },
+  { id: "givemindist", what: "A_RadiusGive's mindist", defs: giftDefs("givemindist", [["ZxGiveH"], ["ZxGiveI"]]),
+    states: [spawn("ZxGiveH", 32, 0, 0, asMaster), spawn("ZxGiveI", 0, 80, 0, asTracer), "TNT1 A 1", radiusGive("givemindist", "RGF_MONSTERS", ', "None", "None", 56'),
+      jumpIf(all(`${got("givemindist", "AAPTR_MASTER")} == 0`, `${got("givemindist", "AAPTR_TRACER")} == 1`))] },
+  { id: "givelimit", what: "A_RadiusGive's limit", defs: giftDefs("givelimit", [["ZxGiveJ"], ["ZxGiveK"]]),
+    states: [spawn("ZxGiveJ", 32, 0, 0, asMaster), spawn("ZxGiveK", 0, 32, 0, asTracer), "TNT1 A 1", radiusGive("givelimit", "RGF_MONSTERS", ', "None", "None", 0, 1'),
+      jumpIf(`${got("givelimit", "AAPTR_MASTER")} + ${got("givelimit", "AAPTR_TRACER")} == 1`)] },
+  { id: "givecorpse", what: "A_RadiusGive's RGF_CORPSES alone reaches a dead monster", defs: giftDefs("givecorpse", [["ZxGiveL"]]),
+    states: [spawn("ZxGiveL", 32, 0, 0, asMaster), "TNT1 A 1", "TNT1 A 0 A_KillMaster", "TNT1 A 1", radiusGive("givecorpse", "RGF_CORPSES"),
+      jumpIf(`${got("givecorpse", "AAPTR_MASTER")} == 1`)] },
+  { id: "givekilled", what: "A_RadiusGive's RGF_KILLED", defs: giftDefs("givekilled", [["ZxGiveM"]]),
+    states: [spawn("ZxGiveM", 32, 0, 0, asMaster), "TNT1 A 1", "TNT1 A 0 A_KillMaster", "TNT1 A 1", radiusGive("givekilled", "RGF_KILLED"),
+      jumpIf(`${got("givekilled", "AAPTR_MASTER")} == 1`)] },
+  { id: "giveinclusive", what: "A_RadiusGive's RGF_INCLUSIVE lets a pointer through when another isn't excluded", defs: giftDefs("giveinclusive", [["ZxGiveN"]]),
+    states: [spawn("ZxGiveN", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET|SXF_ISTRACER"), "TNT1 A 1", radiusGive("giveinclusive", "RGF_MONSTERS|RGF_NOTARGET|RGF_INCLUSIVE"),
+      jumpIf(`${got("giveinclusive", "AAPTR_TARGET")} == 1`)] },
+  { id: "giveself", what: "A_RadiusGive's RGF_GIVESELF gives to a caller of no kind", defs: giftDefs("giveself"),
+    states: [radiusGive("giveself", "RGF_GIVESELF"), jumpIf(`${got("giveself", "AAPTR_DEFAULT")} == 1`)] },
+  { id: "giveitems", what: "A_RadiusGive's RGF_ITEMS gives to an item on the floor", defs: giftDefs("giveitems") + actorDef("ZxGiveItem : Inventory", ["+NOGRAVITY"]),
+    states: [spawn("ZxGiveItem", 32, 0, 0, asMaster), "TNT1 A 1", radiusGive("giveitems", "RGF_ITEMS"), jumpIf(`${got("giveitems", "AAPTR_MASTER")} == 1`)] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

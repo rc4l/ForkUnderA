@@ -292,6 +292,179 @@ actor ChameleonImp : DoomImp
 }
 ```
 
+### Chasing, wandering, explosions and raising
+
+`A_Chase` and `A_Wander` take UZDoom's `CHF_NORANDOMTURN`, `CHF_NODIRECTIONTURN`, `CHF_NOPOSTATTACKTURN`,
+`CHF_STOPIFBLOCKED`, `CHF_DONTIDLE` and `CHF_DONTLOOKALLAROUND`, and `CHF_DONTTURN` for the first, third and fourth
+together. `A_Explode` takes `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR` and `XF_CIRCULARTHRUST`.
+`A_RadiusThrust` takes `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and a species, pushing that species alone. No explosion
+pushes a `+DONTTHRUST` actor. `A_RaiseMaster`, `A_RaiseChildren`, `A_RaiseSiblings`, the new `A_RaiseSelf` and the
+`Thing_Raise` special's second argument take `RF_TRANSFERFRIENDLINESS` and `RF_NOCHECKPOSITION`.
+`A_NoBlocking(false)` leaves the drop items undropped.
+
+```
+// A zombie that keeps walking its line, turns only at walls, and wanders the map rather than standing idle.
+actor StubbornZombie : ZombieMan
+{
+    States
+    {
+    See:
+        POSS AABBCCDD 4 A_Chase("none", "Missile", CHF_NORANDOMTURN | CHF_DONTIDLE)
+        Loop
+    }
+}
+
+// A guard on its beat, sideways-shuffling past what it sees ahead.
+actor SentryZombie : ZombieMan
+{
+    States
+    {
+    Spawn:
+        POSS AABBCCDD 4 A_Wander(CHF_NORANDOMTURN | CHF_NODIRECTIONTURN)
+        Loop
+    See:
+        POSS AABBCCDD 4 A_Chase("none", "Missile", CHF_DONTLOOKALLAROUND)
+        Loop
+    }
+}
+```
+
+```
+// A rocket whose round blast lifts what it hits, and spares the shooter's friends.
+actor ConcussionRocket : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_Explode(128, 128, XF_HURTSOURCE | XF_CIRCULAR | XF_CIRCULARTHRUST | XF_NOALLIES)
+        MISL C 6 Bright
+        MISL D 4 Bright
+        Stop
+    }
+}
+
+// A charge that burns without a push, and a gust that throws imps alone into the air.
+actor StickyCharge : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_Explode(64, 96, XF_THRUSTLESS)
+        Stop
+    }
+}
+
+actor ImpGust : Rocket
+{
+    Damage 0
+    States
+    {
+    Death:
+        MISL B 8 Bright A_RadiusThrust(400, 192, RTF_THRUSTZ, 0, "DoomImp")
+        Stop
+    }
+}
+```
+
+```
+// A totem that raises the zombie it called, on its own side, even where something stands on the corpse.
+actor RaisingTotem
+{
+    Health 200
+    Radius 16
+    Height 48
+    +SOLID
+    +SHOOTABLE
+    States
+    {
+    Spawn:
+        COLU A 0 NoDelay A_SpawnItemEx("ZombieMan", 64, 0, 0, 0, 0, 0, 0, SXF_SETMASTER)
+    Idle:
+        COLU A 175 A_RaiseChildren(RF_TRANSFERFRIENDLINESS | RF_NOCHECKPOSITION)
+        Loop
+    }
+}
+
+// An imp that gets back up each time its body has lain three seconds, and a zombie that drops nothing.
+actor UndyingImp : DoomImp
+{
+    States
+    {
+    Death:
+        TROO I 8
+        TROO J 8 A_Scream
+        TROO K 6
+        TROO L 6 A_NoBlocking
+        TROO M 105
+        TROO M -1 A_RaiseSelf
+        Stop
+    }
+}
+
+actor EmptyHandedZombie : ZombieMan
+{
+    States
+    {
+    Death:
+        POSS H 5
+        POSS I 5 A_Scream
+        POSS J 5 A_NoBlocking(false)
+        POSS K 5
+        POSS L -1
+        Stop
+    }
+}
+```
+
+### Giving to everything around
+
+`A_RadiusGive(item, distance, flags, amount, filter, species, mindist, limit)` takes UZDoom's last four arguments: a
+class and a species each receiver must match (both, or either with `RGF_EITHER`; `RGF_EXFILTER` and
+`RGF_EXSPECIES` turn each into "all but"), a distance a receiver must be past, and the most receivers to give to.
+`RGF_ITEMS` gives to items lying around, `RGF_KILLED` to the dead, and `RGF_CORPSES` to corpses of any kind.
+`RGF_INCLUSIVE` skips a receiver only when every pointer it fills is excluded. `RGF_GIVESELF` gives to the caller
+whatever it is.
+
+```
+// Heals up to two imps beyond arm's reach, once a second.
+actor ImpShrine
+{
+    States
+    {
+    Spawn:
+        CEYE A 35 A_RadiusGive("Stimpack", 512, RGF_MONSTERS, 1, "DoomImp", "None", 64, 2)
+        Loop
+    }
+}
+
+// A war banner that rallies every monster but the zombies.
+actor RallyBanner
+{
+    States
+    {
+    Spawn:
+        BAR1 A 35 A_RadiusGive("PowerStrength", 384, RGF_MONSTERS | RGF_EXSPECIES, 1, "None", "ZombieMan")
+        Loop
+    }
+}
+
+// Marks the dead around it, whether they lie as corpses or were only killed, for a script to raise later.
+actor SoulCollector
+{
+    States
+    {
+    Spawn:
+        SKUL A 70 A_RadiusGive("SoulMark", 256, RGF_CORPSES | RGF_KILLED | RGF_NOSIGHT)
+        Loop
+    }
+}
+
+actor SoulMark : Inventory
+{
+    Inventory.MaxAmount 1
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
@@ -566,6 +739,10 @@ actor Rammer : LostSoul
 - `GetZAt` does not look through portals.
 - `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors.
 - A `+NOSECTORDAMAGE` player still finds a secret sector, where UZDoom skips the sector altogether.
+- `A_RadiusThrust`'s species matches an actor with no `Species` by its class's own, as `A_CheckSpecies` does; UZDoom
+  matches it only once something has looked its species up.
+- `A_RadiusGive` measures height from the caller's middle, as ZDoom always did; UZDoom measures from its feet.
+  Spectators receive nothing.
 - Not here yet: `MASTERNOSEE`, the render flags not on [their page](Render_flags.md), and the player-movement and
   shadow flags.
 

@@ -74,6 +74,7 @@
 #include "features/acs-parity/acsparity.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
 #include "features/decorate-uzdoom/computation/decorateparams_compute.h"
+#include "features/decorate-uzdoom/computation/radiusgive_compute.h"
 #include "v_video.h"
 #include "v_font.h"
 #include "doomstat.h"
@@ -7211,37 +7212,81 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, ACS_NamedTerminate)
 // in range.
 //
 //==========================================================================
-enum RadiusGiveFlags
+// [Doruk-Aksoy] uzdoom@b4f05ee89b, 28622cecaf, 1b1195df6a: filter, species, mindist and limit, and RGF_INCLUSIVE to RGF_EITHER (radiusgive_compute).
+static bool DoRadiusGive(AActor *self, AActor *thing, const PClass *item, int amount, double distance, int flags, const PClass *filter, FName species, double mindist)
 {
-	RGF_GIVESELF	=   1 << 0,
-	RGF_PLAYERS		=   1 << 1,
-	RGF_MONSTERS	=   1 << 2,
-	RGF_OBJECTS		=   1 << 3,
-	RGF_VOODOO		=	1 << 4,
-	RGF_CORPSES		=	1 << 5,
-	RGF_MASK		=	2111,
-	RGF_NOTARGET	=	1 << 6,
-	RGF_NOTRACER	=	1 << 7,
-	RGF_NOMASTER	=	1 << 8,
-	RGF_CUBE		=	1 << 9,
-	RGF_NOSIGHT		=	1 << 10,
-	RGF_MISSILES	=	1 << 11,
-};
+	RadiusGiveCandidate c = {};
+	c.isSelf = thing == self;
+	c.isSpectator = thing->player != NULL && thing->player->bSpectating;
+	c.isMissile = !!(thing->flags & MF_MISSILE);
+	c.isInventory = thing->IsKindOf(RUNTIME_CLASS(AInventory));
+	c.isCorpse = !!(thing->flags & MF_CORPSE);
+	c.isKilled = !!(thing->flags6 & MF6_KILLED);
+	c.isAlive = thing->health > 0;
+	c.isPlayer = thing->player != NULL;
+	c.isPlayerPawn = c.isPlayer && thing->player->mo == thing;
+	c.isMonster = !!(thing->flags3 & MF3_ISMONSTER);
+	c.isShootable = (thing->flags & MF_SHOOTABLE) || (thing->flags6 & MF6_VULNERABLE);
+	c.isTarget = thing == self->target;
+	c.isTracer = thing == self->tracer;
+	c.isMaster = thing == self->master;
+	c.filterPass = DoCheckClass(thing, filter, !!(flags & kRgfExFilter));
+	c.speciesPass = DoCheckSpecies(thing, species, !!(flags & kRgfExSpecies));
+	if (!ComputeRadiusGiveCandidate(flags, c))
+		return false;
+
+	// [Doruk-Aksoy] Centre to centre, as ZDoom measured before uzdoom@21340c6eba's float port dropped self's half height.
+	double dx = (double)thing->x - (double)self->x;
+	double dy = (double)thing->y - (double)self->y;
+	double dz = (double)(thing->z + thing->height/2) - (double)(self->z + self->height/2);
+	if (!ComputeRadiusGiveInRange(flags, dx, dy, dz, distance, mindist))
+		return false;
+
+	if (!(flags & kRgfNoSight) && !P_CheckSight (thing, self, SF_IGNOREVISIBILITY|SF_IGNOREWATERBOUNDARY))
+		return false;
+
+	// OK to give; target is in direct path, or the monster doesn't care about it being in line of sight.
+	AInventory *gift = static_cast<AInventory *>(Spawn (item, 0, 0, 0, NO_REPLACE));
+	if (gift->IsKindOf(RUNTIME_CLASS(AHealth)))
+	{
+		gift->Amount *= amount;
+	}
+	else
+	{
+		gift->Amount = amount;
+	}
+	gift->flags |= MF_DROPPED;
+	gift->ClearCounters();
+	if (!gift->CallTryPickup (thing))
+	{
+		gift->Destroy ();
+		return false;
+	}
+	// [BB] If a player got something, inform the clients.
+	else if ( ( thing->player ) && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
+		SERVERCOMMANDS_GiveInventoryNotOverwritingAmount( thing, gift );
+	return true;
+}
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusGive)
 {
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(8);
 	ACTION_PARAM_CLASS(item, 0);
 	ACTION_PARAM_FIXED(distance, 1);
 	ACTION_PARAM_INT(flags, 2);
 	ACTION_PARAM_INT(amount, 3);
+	ACTION_PARAM_CLASS(filter, 4);
+	ACTION_PARAM_NAME(species, 5);
+	ACTION_PARAM_FIXED(mindist, 6);
+	ACTION_PARAM_INT(limit, 7);
 
 	// [BB] This is handled server-side.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
 		return;
 
 	// We need a valid item, valid targets, and a valid range
-	if (item == NULL || (flags & RGF_MASK) == 0 || distance <= 0)
+	bool isInventory = item != NULL && item->IsDescendantOf(RUNTIME_CLASS(AInventory));
+	if (!ComputeRadiusGiveArgsValid(isInventory, flags, (double)distance, (double)mindist))
 	{
 		return;
 	}
@@ -7250,126 +7295,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusGive)
 		amount = 1;
 	}
 	FBlockThingsIterator it(FBoundingBox(self->x, self->y, distance));
-	double distsquared = double(distance) * double(distance);
 
 	TThinkerIterator<AActor> it_missiles; // [JM] Iterator for missiles. (Temporary, until Zandronum catches up with later ZDoom revisions.)
 
 	AActor *thing;
-	while ((thing = (flags & RGF_MISSILES) ? it_missiles.Next() : it.Next())) // [JM] Use TThinkerIterator for RGF_MISSILES, like later ZDoom revisions.
+	int given = 0;
+	while (ComputeRadiusGiveMore(given, limit) && (thing = (flags & kRgfMissiles) ? it_missiles.Next() : it.Next())) // [JM] Use TThinkerIterator for RGF_MISSILES, like later ZDoom revisions.
 	{
-		// Don't give to inventory items
-		if (thing->flags & MF_SPECIAL)
-		{
-			continue;
-		}
-		// Avoid giving to self unless requested
-		if (thing == self && !(flags & RGF_GIVESELF))
-		{
-			continue;
-		}
-		// Avoiding special pointers if requested
-		if (((thing == self->target) && (flags & RGF_NOTARGET)) ||
-			((thing == self->tracer) && (flags & RGF_NOTRACER)) ||
-			((thing == self->master) && (flags & RGF_NOMASTER)))
-		{
-			continue;
-		}
-		// Don't give to dead thing unless requested
-		if (thing->flags & MF_CORPSE)
-		{
-			if (!(flags & RGF_CORPSES))
-			{
-				continue;
-			}
-		}
-		else if (thing->health <= 0 || thing->flags6 & MF6_KILLED)
-		{
-			continue;
-		}
-		// Players, monsters, and other shootable objects
-		// [AK] Don't give items to spectators.
-		if ((thing->player) && (thing->player->bSpectating == false))
-		{
-			if ((thing->player->mo == thing) && !(flags & RGF_PLAYERS))
-			{
-				continue;
-			}
-			if ((thing->player->mo != thing) && !(flags & RGF_VOODOO))
-			{
-				continue;
-			}
-		}
-		else if (thing->flags3 & MF3_ISMONSTER)
-		{
-			if (!(flags & RGF_MONSTERS))
-			{
-				continue;
-			}
-		}
-		else if (thing->flags & MF_SHOOTABLE || thing->flags6 & MF6_VULNERABLE)
-		{
-			if (!(flags & RGF_OBJECTS))
-			{
-				continue;
-			}
-		}
-		else if (thing->flags & MF_MISSILE)
-		{
-			if (!(flags & RGF_MISSILES))
-			{
-				continue;
-			}
-		}
-		else
-		{
-			continue;
-		}
-
-		if (flags & RGF_CUBE)
-		{ // check if inside a cube
-			// [rc4l] uzdoom@16ad440ad -- compare in doubles. Upstream took abs() of a fixed_t
-			// difference, which is the abs(unsigned)-style trap in fixed point: the subtraction
-			// can wrap before abs ever sees it. Both operands are cast explicitly because our
-			// fixed_t is the strong zx::Fixed, so casting only the left one leaves
-			// double - Fixed ambiguous.
-			if (fabs((double)thing->x - (double)self->x) > (double)distance ||
-				fabs((double)thing->y - (double)self->y) > (double)distance ||
-				fabs((double)(thing->z + thing->height/2) - (double)(self->z + self->height/2)) > (double)distance)
-			{
-				continue;
-			}
-		}
-		else
-		{ // check if inside a sphere
-			TVector3<double> tpos((double)(thing->x),(double)( thing->y),(double)( thing->z + thing->height/2));
-			TVector3<double> spos((double)(self->x),(double)( self->y),(double)( self->z + self->height/2));
-			if ((tpos - spos).LengthSquared() > distsquared)
-			{
-				continue;
-			}
-		}
-
-		if ((flags & RGF_NOSIGHT) || P_CheckSight (thing, self, SF_IGNOREVISIBILITY|SF_IGNOREWATERBOUNDARY))
-		{ // OK to give; target is in direct path, or the monster doesn't care about it being in line of sight.
-			AInventory *gift = static_cast<AInventory *>(Spawn (item, 0, 0, 0, NO_REPLACE));
-			if (gift->IsKindOf(RUNTIME_CLASS(AHealth)))
-			{
-				gift->Amount *= amount;
-			}
-			else
-			{
-				gift->Amount = amount;
-			}
-			gift->flags |= MF_DROPPED;
-			gift->ClearCounters();
-			if (!gift->CallTryPickup (thing))
-			{
-				gift->Destroy ();
-			}
-			// [BB] If a player got something, inform the clients.
-			else if ( ( thing->player ) && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
-				SERVERCOMMANDS_GiveInventoryNotOverwritingAmount( thing, gift );
-		}
+		if (DoRadiusGive(self, thing, item, amount, (double)distance, flags, filter, species, (double)mindist))
+			given++;
 	}
 }
 
