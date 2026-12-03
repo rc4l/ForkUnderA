@@ -39,7 +39,12 @@ const LightRecord *Lights(int &count);
 const int *SubsectorLights(int subsector, int &count);
 
 // [rc4l] Takes every light and each subsector's light list, a light's links kept until a relink changes them; part of the fill.
-void FillLights(bool listed);
+// [Doruk-Aksoy] Swaps in the records the tic's end took when preTaken, as the actor records were.
+void FillLights(bool listed, bool preTaken);
+// [Doruk-Aksoy] As a tic ends, on the thread that ran it: every light's record, its target's record left for the fill to find.
+void PreTakeLights();
+// [Doruk-Aksoy] How many of the swapped-in records part from the lights taken now, why naming the first's member, for fua_copy_prescan_check.
+int PreTakenLightsMissed(const char *&why);
 // [rc4l] As a tic ends: each subsector's lights listed, for a fill to take when no light came or went since.
 void ScanLights();
 // [rc4l] Whether the subsector lights the tic's end listed differ from the game's now, for fua_copy_prescan_check.

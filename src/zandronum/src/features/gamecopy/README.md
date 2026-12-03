@@ -53,9 +53,16 @@ never reads what that tic is changing.
   never trusts one, and its tics run inline, so a scan there only held its frames back. Its fill lists the changed
   sides and the sides holding decals from their logs itself, as a tic's end does (`ComputeFillListsSides`), and
   compares its sectors and lines whole. It fills on almost every frame a server packet reaches (`ComputeFillDue`).
+  The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,
+  `lights.cpp` `PreTakeLights`), which a fill whose actor list the scan made swaps in, telling each actor its record
+  and each light its target's record there, and taking the medal icons the main thread moved again
+  (`RetakeIcons`). A change to the console player's camera or cheats since, which a record reads, turns it back to
+  taking them (`ComputePreTakeUsable`); `fua_dev_copy_pretake 0` always does. On Complex Doom this took a Vulkan
+  tic frame's handoff from 1.3 ms to 0.4 ms.
 - `fua_copy_prescan_check` holds each fill to the whole-map scan that the tic's end scan or a client's logs spared
   it, a side the slice found changed with no note counted as missed (`fuactl fixture prescancheck`, with tics on the
-  game thread). Every client of `fuactl`'s netplay scenarios runs with it on (`fillMisses`).
+  game thread), and each swapped-in actor and light record to one taken then (`CheckPreTaken`,
+  `computation/lightrecord_compute`). Every client of `fuactl`'s netplay scenarios runs with it on (`fillMisses`).
 - Sides and their decals are not compared whole at a tic's end or a client's fill. They are noted where they change
   (`computation/changelog_compute`):
   - `r_defs.h`: every `side_t` setter calls `NoteChanged` (`NoteSideChanged`). So do the code writing a side's
