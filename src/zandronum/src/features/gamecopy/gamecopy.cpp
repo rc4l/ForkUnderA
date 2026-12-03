@@ -74,6 +74,8 @@
 CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE)
 // [rc4l] Holds each fill to the whole-map scan that the tic's end scan or a client's change logs spared it, counting what they missed, for fuactl fixture prescancheck and the netplay scenarios.
 CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE)
+// [Doruk-Aksoy] Takes the actor records on the thread that ran the tic, at its end, so the handoff only swaps them in; 0 takes them in the handoff as before.
+CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace gamecopy {
 
@@ -491,8 +493,19 @@ void FillPolyobjects()
 	}
 }
 
-std::vector<ActorRecord> g_actors;   // [rc4l] the last fill's actors, reused fill to fill
-std::vector<ActorCullPoint> g_cullPoints;   // [Doruk-Aksoy] g_actors' frustum test inputs, one a record
+// [Doruk-Aksoy] A set of actor records with what frames read beside them, so the game thread can take the next tic's while frames read the last's.
+struct RecordSet
+{
+	std::vector<ActorRecord> actors;
+	std::vector<ActorCullPoint> cullPoints;
+	std::vector<int> wide;   // [Doruk-Aksoy] the records whose model reaches past their radius, in record order
+	std::vector<zx::jobs::Padded<std::vector<int>>> wideChunks;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+};
+
+RecordSet g_records;   // [Doruk-Aksoy] the records frames read
+std::vector<ActorRecord> &g_actors = g_records.actors;   // [rc4l] the last fill's actors, reused fill to fill
+std::vector<ActorCullPoint> &g_cullPoints = g_records.cullPoints;   // [Doruk-Aksoy] g_actors' frustum test inputs, one a record
+std::vector<int> &g_wide = g_records.wide;
 std::vector<int> g_firstIn;          // [rc4l] each sector's first record
 std::vector<int> g_skyBoxes;         // [rc4l] each sector's floor and ceiling sky viewpoint records
 int g_defaultSkyBox = -1;
@@ -718,16 +731,93 @@ ActorListStamp ListStampNow()
 	return s;
 }
 
-// [Doruk-Aksoy] The records whose model reaches past their radius, in record order, and each chunk's share of them as the take found them.
-std::vector<int> g_wide;
-std::vector<zx::jobs::Padded<std::vector<int>>> g_wideChunks;
+// [Doruk-Aksoy] One record and its cull point from its live actor, its sector link kept.
+void TakeRecord(AActor &live, int next, ActorRecord &record, ActorCullPoint &cull)
+{
+	TakeActor(live, record);
+	record.nextInSector = next;
+	cull = ComputeActorCullPoint(record.Sector != NULL, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
+		FIXED2FLOAT(record.radius), record.modelReach);
+}
+
+bool RecordIsWide(const ActorRecord &r)
+{
+	return r.Sector != NULL && zx::modelreach::ComputeReachIsWide(r.modelFootprint, FIXED2FLOAT(r.radius));
+}
+
+// [rc4l] Taken across the pool, each lane writing only its own actors and records, since Sunder MAP11's 6,029 took 0.9 ms of a browser's handoff.
+// [Doruk-Aksoy] Each live actor told its record only when noteRecord, since frames read that beside a take on the game thread.
+void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next, RecordSet &out, zx::jobs::JobPool &pool, bool noteRecord)
+{
+	out.actors.resize(list.size());
+	out.cullPoints.resize(list.size());
+	// [Doruk-Aksoy] Each chunk notes its wide actors while their records are at hand, where a pass over the records afterwards took 0.09 ms of Sunder MAP11's fill.
+	const int chunks = zx::jobs::ComputeChunkCount((int)list.size(), kActorChunk);
+	if ((int)out.wideChunks.size() < chunks) out.wideChunks.resize(chunks);
+	auto take = [&list, &next, &out, noteRecord](int lo, int hi, int) {
+		std::vector<int> &wide = out.wideChunks[lo / kActorChunk].value;
+		wide.clear();
+		const size_t fetch = zx::actorlayout::CopyBytes();
+		for (int i = lo; i < hi; i++)
+		{
+			// [Doruk-Aksoy] features/actor-layout: the lines TakeActor reads, a few actors ahead.
+			if (i + kCopyAhead < hi) zx::actorlayout::PrefetchLines(list[i + kCopyAhead], fetch);
+			if (noteRecord) list[i]->rcRecord = i;
+			TakeRecord(*list[i], next[i], out.actors[i], out.cullPoints[i]);
+			if (RecordIsWide(out.actors[i])) wide.push_back(i);
+		}
+	};
+	pool.ParallelChunks((int)list.size(), kActorChunk, take);
+	out.wide.clear();
+	for (int c = 0; c < chunks; c++) out.wide.insert(out.wide.end(), out.wideChunks[c].value.begin(), out.wideChunks[c].value.end());
+}
+
+RecordSet g_preTaken;  // [Doruk-Aksoy] the records the game thread took at its tic's end, which the handoff swaps in
+bool g_preTakenFresh = false;   // [Doruk-Aksoy] whether g_preTaken holds the tic's end list's records
+bool g_lastFillPreTaken = false;   // [Doruk-Aksoy] whether the last fill swapped them in, which fua_copy_prescan_check then holds to the game
+const void *g_preCamera = NULL; // [Doruk-Aksoy] the console player's camera and cheats those records were taken under
+int g_preCheats = 0;
+
+void PreTakeActors()
+{
+	g_preTakenFresh = false;
+	if (!fua_dev_copy_pretake) return;
+	ZX_ZONE("copy/pretake");
+	TakeRecords(g_listed, g_listedNext, g_preTaken, ScanPool(), false);
+	// [Doruk-Aksoy] The lights too, which the same fills swap in, since their ids come from the actor list just made.
+	PreTakeLights();
+	g_preCamera = players[consoleplayer].camera;
+	g_preCheats = players[consoleplayer].cheats;
+	g_preTakenFresh = true;
+}
+
+// [Doruk-Aksoy] Each player's medal icon taken again, the one actor the main thread's half of a tic changes between the tic's end and the handoff.
+void RetakeIcons()
+{
+	bool wideChanged = false;
+	for (int p = 0; p < MAXPLAYERS; p++)
+	{
+		if (!playeringame[p] || players[p].pIcon == NULL) continue;
+		AActor *const icon = players[p].pIcon;
+		const int r = icon->rcRecord;
+		if (!ComputeHoldsRecord(r, (int)g_records.actors.size()) || g_records.actors[r].who != icon) continue;
+		const bool wasWide = RecordIsWide(g_records.actors[r]);
+		TakeRecord(*icon, g_records.actors[r].nextInSector, g_records.actors[r], g_records.cullPoints[r]);
+		wideChanged |= wasWide != RecordIsWide(g_records.actors[r]);
+	}
+	if (!wideChanged) return;
+	g_records.wide.clear();
+	for (int i = 0; i < (int)g_records.actors.size(); i++) if (RecordIsWide(g_records.actors[i])) g_records.wide.push_back(i);
+}
 
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).
-// [Doruk-Aksoy] Or the list the last fill held, its chains read again, when no thinker joined or left a list since (kept).
+// [Doruk-Aksoy] Or the list the last fill held, its chains read again, when no thinker joined or left a list since (kept); a listed fill swaps in the records the tic's end took when they still hold.
 void FillActors(bool listed, bool kept)
 {
 	ZX_ZONE("copy/actor_fill");   // [rc4l] the actor records taken
 	g_byIdBuilt = false;
+	const bool preTaken = ComputePreTakeUsable(g_preTakenFresh, listed, g_preCamera, players[consoleplayer].camera, g_preCheats, players[consoleplayer].cheats);
+	g_preTakenFresh = false;
 	if (listed)
 	{
 		g_held.swap(g_listed);
@@ -742,37 +832,26 @@ void FillActors(bool listed, bool kept)
 		{ ZX_ZONE("copy/actor_link"); LinkChains(g_held, chains, g_firstIn, g_heldNext); }
 	}
 	ZX_COUNT("copy/actor_list_kept", "fills", kept ? 1 : 0);
+	ZX_COUNT("copy/pretaken", "fills", preTaken ? 1 : 0);
+	g_lastFillPreTaken = preTaken;
 	g_heldMade = ListStampNow();
 	// [rc4l] The camera's read barrier settled before the lanes read it, since one finding it destroyed clears it.
 	AActor *const camera = players[consoleplayer].camera;
 	(void)camera;
-	g_actors.resize(g_held.size());
-	g_cullPoints.resize(g_held.size());
-	// [rc4l] Taken across the pool, each lane writing only its own actors and records, since Sunder MAP11's 6,029 took 0.9 ms of a browser's handoff.
-	ZX_ZONE("copy/actor_take");
-	// [Doruk-Aksoy] Each chunk notes its wide actors while their records are at hand, where a pass over the records afterwards took 0.09 ms of Sunder MAP11's fill.
-	const int chunks = zx::jobs::ComputeChunkCount((int)g_held.size(), kActorChunk);
-	if ((int)g_wideChunks.size() < chunks) g_wideChunks.resize(chunks);
-	auto take = [](int lo, int hi, int) {
-		std::vector<int> &wide = g_wideChunks[lo / kActorChunk].value;
-		wide.clear();
-		const size_t fetch = zx::actorlayout::CopyBytes();
-		for (int i = lo; i < hi; i++)
-		{
-			// [Doruk-Aksoy] features/actor-layout: the lines TakeActor reads, a few actors ahead.
-			if (i + kCopyAhead < hi) zx::actorlayout::PrefetchLines(g_held[i + kCopyAhead], fetch);
-			g_held[i]->rcRecord = i;
-			TakeActor(*g_held[i], g_actors[i]);
-			g_actors[i].nextInSector = g_heldNext[i];
-			const ActorRecord &r = g_actors[i];
-			g_cullPoints[i] = ComputeActorCullPoint(r.Sector != NULL, FIXED2FLOAT(r.x), FIXED2FLOAT(r.y), FIXED2FLOAT(r.z), FIXED2FLOAT(r.height), FIXED2FLOAT(r.radius), r.modelReach);
-			if (g_actors[i].Sector != NULL && zx::modelreach::ComputeReachIsWide(g_actors[i].modelFootprint, FIXED2FLOAT(g_actors[i].radius))) wide.push_back(i);
-		}
-	};
-	zx::jobs::Pool().ParallelChunks((int)g_held.size(), kActorChunk, take);
-	g_wide.clear();
-	for (int c = 0; c < chunks; c++) g_wide.insert(g_wide.end(), g_wideChunks[c].value.begin(), g_wideChunks[c].value.end());
-	ZX_COUNT("copy/actors", "actors", g_actors.size());
+	if (preTaken)
+	{
+		ZX_ZONE("copy/pretake_swap");
+		std::swap(g_records, g_preTaken);
+		auto note = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) g_held[i]->rcRecord = i; };
+		zx::jobs::Pool().ParallelChunks((int)g_held.size(), kActorChunk, note);
+		RetakeIcons();
+	}
+	else
+	{
+		ZX_ZONE("copy/actor_take");
+		TakeRecords(g_held, g_heldNext, g_records, zx::jobs::Pool(), true);
+	}
+	ZX_COUNT("copy/actors", "actors", g_records.actors.size());
 }
 
 int RecordIndexOf(const AActor *a);
@@ -1186,6 +1265,7 @@ void InitLevel()
 	ComputeLogReset(g_sectorsTaken, numsectors, true);
 	g_prescan.stamp.found = false;
 	g_heldMade = ActorListStamp();
+	g_preTakenFresh = false;
 	g_actors.clear();
 	g_cullPoints.clear();
 	g_byIdBuilt = false;
@@ -1216,6 +1296,7 @@ void ForgetLevel()
 	// [Doruk-Aksoy] The actors the held list points at are about to be freed.
 	g_held.clear();
 	g_heldMade = ActorListStamp();
+	g_preTakenFresh = false;
 	ResetDecalSides();
 	ForgetXFloors();
 	InitPolyBSPs();
@@ -1287,6 +1368,29 @@ void CheckSeen()
 	if (seen > 0) PrescanMissed("seen bits, count", seen);
 }
 
+// [Doruk-Aksoy] Each record the tic's end took and the handoff swapped in, against its actor taken now, which a change made between the two would part.
+void CheckPreTaken()
+{
+	ActorRecord fresh;
+	for (int i = 0; i < (int)g_held.size(); i++)
+	{
+		TakeActor(*g_held[i], fresh);
+		fresh.nextInSector = g_actors[i].nextInSector;
+		const char *const why = ActorDiffers(g_actors[i], fresh);
+		if (why != NULL && zx::frame::ComputeOracleDiffer(g_prescanCheck, 6))
+			zx::frame::ComputeOracleNote(g_prescanCheck, "  pre-taken record %d (%s)'s %s is not its actor's at the handoff\n", i, g_held[i]->GetClass()->TypeName.GetChars(), why);
+	}
+}
+
+// [Doruk-Aksoy] Each light record the tic's end took and the handoff swapped in, against its light taken now.
+void CheckPreTakenLights()
+{
+	const char *why = NULL;
+	const int missed = PreTakenLightsMissed(why);
+	if (missed > 0 && zx::frame::ComputeOracleDiffer(g_prescanCheck, 6))
+		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken light records are not their lights' at the handoff, the first by its %s\n", missed, why);
+}
+
 // [rc4l] When a scan is found or a fill is taken: this fill of this level after this many effects, over the map as it is.
 PrescanStamp StampNow(bool found)
 {
@@ -1344,6 +1448,7 @@ void ScanAtTicEnd()
 {
 	ZX_ZONE("copy/prescan");
 	g_prescan.stamp.found = false;
+	g_preTakenFresh = false;
 	// [Doruk-Aksoy] A client's fill never trusts a scan, and a client runs its tics inline, so a scan there only held its frames back.
 	if (!ComputePrescanWanted(zx::net::InClientMode())) return;
 	if (g_sectorTaken.size() != (size_t)numsectors || g_sideTaken.size() != (size_t)numsides || g_lineTaken.size() != (size_t)numlines) return;
@@ -1358,6 +1463,7 @@ void ScanAtTicEnd()
 	{ ZX_ZONE("copy/prescan_seen"); ScanSeen(g_prescan.sectors, g_prescan.lines); }
 	{ ZX_ZONE("copy/prescan_lights"); ScanLights(); }
 	g_prescan.stamp = StampNow(true);
+	PreTakeActors();
 }
 
 bool DrainTakenSectors(std::vector<int> &out) { return ComputeLogDrain(g_sectorsTaken, numsectors, out); }
@@ -1418,7 +1524,9 @@ void FillNow()
 	{ ZX_ZONE("copy/polyobj_fill"); FillPolyobjects(); FillPolyBSPs(); }
 	TakeLevel(g_level_);
 	FillActors(listed, kept);
-	FillLights(listed);
+	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTaken();
+	FillLights(listed, g_lastFillPreTaken);
+	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();
 	FillParticles();
 	FillDecals(sidesListed);
 	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(); FillPlayers(); FillViewSources(); }
