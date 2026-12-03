@@ -1092,7 +1092,7 @@ dcab57b236d79fd40229e6feb90c8bc9d360ad70	2014-12-18T15:19:39Z	- Allow NULL. - In
 ba346616e56c4e1df84f7cdceddf66f03114dca3	2014-12-18T15:24:35Z	- Fixed: ACS version of SetTeleFog and SwapTeleFog targeted the caller despite TID.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
 2747f9a9f37b3a452cd0e008a61b6698f038a80b	2014-12-18T15:29:23Z	- Make ACS SetTeleFog follow the same format as the DECORATE version too.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
 c6fd4c5aaf50788f80acf9035295db5e7cf17314	2014-12-18T15:46:19Z	- Added the two definitions to actor.txt.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
-a150e0686c37956b91d17f1f1e56a72c2416de29	2014-12-18T20:05:59Z	Added 'lifestealmax' parameter and STEALARMOR flag to A_Saw and A_CustomPunch.	adapted	adapted: A_Saw gains lifestealmax and armorbonustype, and SF_STEALARMOR converts the drain into armour rather than health. Landed with uzdoom@9446edc06 folded in -- upstream's first version wrote `flags` where the local is `Flags`, so it did not compile. Our P_GiveBody already took a max argument.	485fd43
+a150e0686c37956b91d17f1f1e56a72c2416de29	2014-12-18T20:05:59Z	Added 'lifestealmax' parameter and STEALARMOR flag to A_Saw and A_CustomPunch.	adapted	adapted: A_Saw gains lifestealmax and armorbonustype, and SF_STEALARMOR converts the drain into armour rather than health. Landed with uzdoom@9446edc06 folded in -- upstream's first version wrote `flags` where the local is `Flags`, so it did not compile. Our P_GiveBody already took a max argument. A_CustomPunch's half (lifestealmax, armorbonustype, CPF_STEALARMOR) landed in 7e0ab0aab, both through P_StealLife.	485fd43
 80bc95d3bc3b15987074c912bfd9abed68301e94	2014-12-19T08:57:34Z	Added absent cl_capfps and cl_maxdecals entries	skip	skip: adds menu entries for cl_capfps and cl_maxdecals to upstream's menudef. Neither CVAR exists in our tree -- checked menudef.txt and found no counterpart -- and our display options menu is Zandronum's own.	/
 7bc2e5c67e339228d1fd56011c7d24d7760b1035	2014-12-19T12:21:37Z	- Tiny fix to ACS.	ported	ported: folded into the teleport fog cluster. Its `check != NULL` -> `check == NULL` correction to SetActorTeleFog is the form we wrote; without it the function could only ever clear the fog.	fdd14cc
 0bc2c0094a90baef7bac15a068bb079336601ecc	2014-12-19T15:35:34Z	- fixed: For cubemapped skies with one texture for all 4 sides the texture was never set before rendering.	ported	a809457 | no-file-overlap: landed inside a renderer-staircase flight commit, so the cited commit's files do not share a basename with the upstream commit's; every added line verified present by content check	a809457
@@ -1828,7 +1828,7 @@ d0df4c1744a8b30c147e82b82e1f5a5f27cefc2d	2015-06-07T18:27:20Z	Upgraded the porta
 1482070207dcba155410d72fbe3294a0e93a5bc8	2015-06-13T23:19:38Z	Comment out SCOPE parsing for now	pending		/
 76c401a41ec655e83f0b375b1c61787fa8b13446	2015-06-18T08:20:04Z	- added 'nopushwindowcheck' for Hexen's MAP30 which abuses a glitch with a 'projectile impact' line on a two-sided wall.	pending		/
 ffa77ff7a623aaacd0a65054a78f8a92bbc7b3a7	2015-06-18T08:20:28Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-85449a6b8a330b48dfa088a93f4242987ade19fd	2015-06-21T11:04:47Z	- fixed: A_BFGSpray checked the spray actor's class for MTHRUSPECIES, not the actual shooter.	pending		/
+85449a6b8a330b48dfa088a93f4242987ade19fd	2015-06-21T11:04:47Z	- fixed: A_BFGSpray checked the spray actor's class for MTHRUSPECIES, not the actual shooter.	adapted	adapted: +MTHRUSPECIES tests the shooter's species in ComputeBfgSpraySkips	7e0ab0aab
 8670b7ecf79a91cd4d64025bb11393b8b931afb1	2015-06-25T00:53:46Z	Use puff decal with MF7_FORCEDECAL	adapted	twin zandronum@deffd2fbd: ours-wins: the FORCEDECAL rule is ComputeMarksWithPuff and the mark goes through decals MarkShot with the puff as its decal source; scenario railforcedecal	079fe600
 2a69ae2a434e00c2c5543ecd9b37dd3b5cb04aba	2015-06-25T01:57:36Z	Change all float calcs in rails to doubles	pending		/
 f0b73b30c098c06c36d15602e647347a2457ddc7	2015-06-25T06:57:03Z	Merge pull request #341 from Edward850/railfix	pending		/
@@ -2074,7 +2074,7 @@ f7cdb28eaccc4ece9869f400b0e710420852bc37	2015-11-29T11:58:17Z	- added a HealthFa
 c9e4f120e721604939db490e1d3a91e6ef4657dc	2015-11-29T14:27:20Z	- forgot to save this before committing.	pending		/
 f9cbaef1df62767ae49e1fe4d45d33c348190dc0	2015-11-29T23:11:30Z	- fixed: Boom's Transfer_Heights did not work for upper parts in sectors with a sky ceiling.	ported	73aa297	73aa297
 f4a60f29f354e18d73f61dd53ca9eeee86a13d8e	2015-11-30T08:21:45Z	- added missing sc.MustGetString() to 'optional' case of decal parser.	pending		/
-8594bfaa8ba5e6a5834ce41576a7394e8990fc82	2015-11-30T17:42:08Z	A_CustomPunch Extension - Added Melee/Miss parameters just like A_CustomMeleeAttack.	pending		/
+8594bfaa8ba5e6a5834ce41576a7394e8990fc82	2015-11-30T17:42:08Z	A_CustomPunch Extension - Added Melee/Miss parameters just like A_CustomMeleeAttack.	adapted	adapted: A_CustomPunch's meleesound and misssound through ComputePunchSound	7e0ab0aab
 5cd8d5f5d929cda43fd7a379e2aa58c7d923d5a1	2015-11-30T17:49:13Z	Merge pull request #433 from MajorCooke/CustomPunchSoundParam	pending		/
 724445354ca1e2bc0517a4a0cf8d0dae52c2a295	2015-12-01T09:39:22Z	- add the WildMidiMIDIDevice CPP file.	pending		/
 4adf421513ba7ebbeb81a2cb9ee9f149bf4446b8	2015-12-01T12:30:57Z	Fix incomplete assignment operator of FSkillInfo	pending		/
@@ -3079,7 +3079,7 @@ f5fd0df0775d7a339fa205198645009b408e29d4	2016-03-02T19:44:02Z	- made P_AimLineAt
 6b1485a89fc0f17948dd35cc87944e9cf21795ed	2016-03-03T01:50:47Z	- refactored those unwieldy intercept position calculations into a subfunction.	pending		/
 90cad80422b422038dea28260ffec589d82f6b07	2016-03-03T01:50:48Z	- fixed some issues with FPathTraverse:	pending		/
 6f28735b45a4a0a4dbbba0f1b6e991a3f6ca3df2	2016-03-03T01:53:07Z	Merge branch 'zmaster'	pending		/
-fb3769a7307924a4e6d18466d8e4394697313200	2016-03-03T01:58:43Z	Added offsetforward to A_CheckLOF. - offsetforward is to A_SpawnItemEx's x offset property, just like offsetwidth is to y offset.	pending		/
+fb3769a7307924a4e6d18466d8e4394697313200	2016-03-03T01:58:43Z	Added offsetforward to A_CheckLOF. - offsetforward is to A_SpawnItemEx's x offset property, just like offsetwidth is to y offset.	adapted	adapted: offsetforward on A_CheckLOF, scaled by CLOFF_MUL_WIDTH, fixed-point	7e0ab0aab
 7f672039bfd73f2f0d3fce53d0cc51991c685fd3	2016-03-03T01:58:44Z	Cleanup.	pending		/
 59ad6206de43e1b1a17f2a384a27dbd15f72006b	2016-03-03T02:35:54Z	Added CBF_NOACTORS to A_CheckBlock. - Self explanatory, doesn't count actors as blocking them.	pending		/
 81a5273b586f580b50a13d13195bc75f5abf2dc9	2016-03-03T08:59:26Z	Added "Miscellaneous Options" -> "Save/Load confirmation" option (defaults to true). When disabled, confirmation dialog won't be shown when performing quicksave/quickload.	pending		/
@@ -4142,7 +4142,7 @@ f1597a5d26b2263f55b1d4abd4f9ee40cf2d31f2	2016-06-13T19:30:58Z	- fixed: Trace sho
 9c8c1e0ea51534d8c6d5fba8ed0c58a965aa88e8	2016-06-13T22:27:08Z	Fixed window transparency bug	pending		/
 77c4786b9d716ab018ec4b082490b6ed78f5cc36	2016-06-14T21:05:20Z	Minor code cleanup	pending		/
 2d4eb8dde4de7efabeff3607304b4eb673064f45	2016-06-14T23:20:43Z	- Added limit parameter to A_RailAttack and A_CustomRailgun.	pending		/
-8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	pending		/
+8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	adapted	adapted: BFGF_HURTSOURCE and BFGF_MISSILEORIGIN through ComputeBfgSpraySkips; the missile aims and inflicts as originator	7e0ab0aab
 481ef7a5b588ce90d7454f6ec57bd021372ef8a6	2016-06-15T22:43:07Z	added SMMU-BFG11k-style 'damrad' property to A_BFGSpray	pending		/
 de0301a7049c226c654c4c039ab000cddfdf7f7b	2016-06-15T22:43:07Z	split bfg self-damage code into its own function, A_RadiusDamageSelf	pending		/
 312776621e194e36f7ef1b01d36942929ff241bf	2016-06-16T04:47:30Z	Added DrawerContext class	pending		/
@@ -4369,7 +4369,7 @@ d0b953cbb7ea855f5bf596e9ec6cbc3cb9309b16	2016-07-29T22:26:42Z	Added for loops to
 f4cbde856b6479b8a1f74f5d6942fb6899bcc699	2016-07-29T22:30:27Z	Merge branch 'bloom' of https://github.com/dpjudas/zdoom	pending		/
 50765f8b7986d34ae961e005fafa36e3117ede1e	2016-07-29T22:32:29Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 36705b0f040290bdc53e00d5245f24d80de5b71b	2016-07-29T22:33:33Z	Added GZDoom version of SpriteAngle and SpriteRotation.	pending		/
-a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	pending		/
+a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	adapted	adapted: SWF_SELECTPRIORITY through ComputeSelectWeapon, PickNewWeapon on the player's pawn	7e0ab0aab
 e2a2d38a25c04b5a5584ba7f410bf763f8d055a9	2016-07-30T07:25:42Z	Removed redundant comparison in compatibility renderer	pending		/
 b52d457146079b01578378544204e708afe28f38	2016-07-30T09:45:19Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 c0b86278e388930827bd7b60ffb630d631bf5431	2016-07-30T09:57:30Z	Removed old cruft from macOS OpenGL backend	adapted	adapted: its posix/cocoa half is present via the 108dcf122 end state vendored at f7e67f0, but this commit ALSO touches files outside that directory and those slices were NOT taken. Scoped-down, so adapted rather than ported	f7e67f0
@@ -5959,7 +5959,7 @@ bea113a908bd2b695e0d15607cb04065dc2810b7	2016-11-28T01:32:57Z	Fix tonemap textur
 ccafe27b22f52219665dd9c70afeae0a1eb075fe	2016-11-28T01:33:41Z	Merge remote-tracking branch 'origin/ssao' into qzdoom	pending		/
 7ea9f60464cc065246be8b5862bff8b13f363141	2016-11-28T09:41:36Z	- scriptified the Acolyte.	pending		/
 b171d6e21f22c7abf336aa11fc56074080e706ae	2016-11-28T10:52:03Z	- scriptified a_alienspectres.cpp.	pending		/
-dc9ee0727a31beae12862a8453b80515aff3890c	2016-11-28T11:55:33Z	- scriptified a_spectral.cpp. - consolidated A_Tracer and A_Tracer2.	pending		/
+dc9ee0727a31beae12862a8453b80515aff3890c	2016-11-28T11:55:33Z	- scriptified a_spectral.cpp. - consolidated A_Tracer and A_Tracer2.	adapted	adapted: A_Tracer2's traceang only (ComputeTracerTurn); the scriptification and A_Tracer's consolidation are not taken	7e0ab0aab
 c9a4087c18fe35d82a2d6891c780590da80d6b28	2016-11-28T12:11:27Z	- scriptified a_entityboss.cpp.	pending		/
 8551a4f6e123596812feca20c4622e9b9c22eda8	2016-11-28T13:39:25Z	- scriptified the Sigil. This isn't fully tested yet.	pending		/
 53318f4bdef9ce89a0495510b3cd44481319eafe	2016-11-28T14:51:07Z	- scriptified Reaver and Templar.	pending		/
@@ -17956,7 +17956,7 @@ ac42aa83376e5a3c03bffe09ff40e0fea91670d6	2025-03-25T14:24:44Z	cl_debugprediction
 3d0663d29905cff6c94d83980b9bc4698899efd4	2025-03-25T17:17:46Z	- add new dsquake by Enjay	pending		/
 da6730d0a7b8ab6ac330529d1d9a54c0a8ef25d4	2025-03-29T16:22:23Z	Addressing some small regression by conditioning a few calculations on OoB viewpoints. Branching Frustum calculation to old method.	pending		/
 6f3032dc547296c7623986514a337168a394178c	2025-03-30T23:36:13Z	Exported: * GetLumpContainer * GetContainerName * GetLumpFullPath for WADS struct, useful for debugging custom-made parsers and identifying where problems may arise.	pending		/
-a0ab9ba25c8e6b93520e55ade059de4afafb850e	2025-03-31T01:59:41Z	Added autoSwitch parameter to A_ReFire	pending		/
+a0ab9ba25c8e6b93520e55ade059de4afafb850e	2025-03-31T01:59:41Z	Added autoSwitch parameter to A_ReFire	adapted	adapted: A_ReFire's autoswitch passed to CheckAmmo. no-file-overlap: upstream changed only its ZScript StateProvider, ours is p_pspr.cpp	7e0ab0aab
 1f1c27188368a93fc1b7c0476bb76a02511973f0	2025-04-01T20:19:03Z	VMCallScript -> VMCallSingle	pending		/
 278bd0fb7d04f25174e87593c69dbeddf268249a	2025-04-01T20:19:03Z	finish implementing VMCallSingle	pending		/
 d8651420ccfddf84e3822f027c6f3a81ce02dbbd	2025-04-01T20:19:03Z	fix parameter/return checking	pending		/
