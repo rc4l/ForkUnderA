@@ -4,6 +4,8 @@
 #ifndef ZX_DECORATEPARAMS_COMPUTE_H
 #define ZX_DECORATEPARAMS_COMPUTE_H
 
+#include "features/decorate-uzdoom/computation/radiusattack_compute.h"
+
 namespace zx { namespace decorateuzdoom {
 
 // [Doruk-Aksoy] A_Explode's XF_ flags, as UZDoom's constants.zs numbers them.
@@ -13,13 +15,11 @@ enum ExplodeFlags
 	kXfNotMissile = 4,
 	kXfExplicitDamageType = 8,
 	kXfNoSplash = 16,
-};
-
-// [Doruk-Aksoy] P_RadiusAttack's RADF_ flags A_Explode's XF_ ones become, which share no bits past the first three.
-enum RadiusFlags
-{
-	kRadfHurtSource = 1,
-	kRadfSourceIsSpot = 4,
+	kXfThrustZ = 32,
+	kXfThrustless = 64,
+	kXfNoAllies = 128,
+	kXfCircular = 256,
+	kXfCircularThrust = 512,
 };
 
 // [Doruk-Aksoy] The RADF_ flags for A_Explode's XF_ ones, as UZDoom maps them, so XF_EXPLICITDAMAGETYPE (8) never reads as RADF_NODAMAGE (8).

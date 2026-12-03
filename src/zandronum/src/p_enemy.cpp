@@ -72,6 +72,8 @@
 #include "c_dispatch.h"	// [Doruk-Aksoy] DEV_MODE_CCMD
 #include <cstring>
 #include "features/sector-damage/computation/sectordamage_compute.h"
+#include "features/decorate-uzdoom/computation/chaseflags_compute.h"	// [Doruk-Aksoy] A_Chase's and A_Wander's CHF_ flags
+#include "features/net-session/netrole.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
 #include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
@@ -79,6 +81,7 @@
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
 static FRandom pr_trywalk ("TryWalk");
+static void DoWander (AActor *self, int flags);	// [Doruk-Aksoy] A_Wander with its CHF_ flags, for A_Look and A_DoChase
 static FRandom pr_newchasedir ("NewChaseDir");
 static FRandom pr_lookformonsters ("LookForMonsters");
 static FRandom pr_lookforplayers ("LookForPlayers");
@@ -2191,7 +2194,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 			}
 			else
 			{
-				CALL_ACTION(A_Wander, self);
+				DoWander (self, 0);
 			}
 		}
 		else
@@ -2374,7 +2377,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LookEx)
                         }
                         else
                         {
-                            CALL_ACTION(A_Wander, self);
+                            DoWander (self, 0);
                         }
                     }
                 }
@@ -2479,8 +2482,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClearLastHeard)
 // A_Wander
 //
 //==========================================================================
-DEFINE_ACTION_FUNCTION(AActor, A_Wander)
+// [Doruk-Aksoy] UZDoom's A_Wander(flags): CHF_NODIRECTIONTURN, CHF_NORANDOMTURN and CHF_STOPIFBLOCKED as A_Chase takes them.
+static void DoWander (AActor *self, int flags)
 {
+	const zx::decorateuzdoom::ChaseRules rules = zx::decorateuzdoom::ComputeChaseRules(flags);
+
 	// [RH] Strife probably clears this flag somewhere, but I couldn't find where.
 	// This seems as good a place as any.
 	self->flags4 &= ~MF4_INCOMBAT;
@@ -2498,7 +2504,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Wander)
 	}
 
 	// turn towards movement direction if not there yet
-	if (self->movedir < DI_NODIR)
+	if (rules.faceMoveDir && self->movedir < DI_NODIR)
 	{
 		self->angle &= (angle_t)(7<<29);
 		int delta = self->angle - (self->movedir << 29);
@@ -2520,11 +2526,18 @@ DEFINE_ACTION_FUNCTION(AActor, A_Wander)
 		return;
 	}
 
-	if (--self->movecount < 0 || !P_SmartMove (self))	// [Doruk-Aksoy] uzdoom@d15f450fe
+	if ((--self->movecount < 0 && rules.randomTurn) || (!P_SmartMove (self) && rules.turnWhenBlocked))	// [Doruk-Aksoy] uzdoom@d15f450fe
 	{
 		P_RandomChaseDir (self);
 		self->movecount += 5;
 	}
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Wander)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flags, 0);
+	DoWander (self, flags);
 }
 
 
@@ -2620,9 +2633,11 @@ nosee:
 //=============================================================================
 #define CLASS_BOSS_STRAFE_RANGE	64*10*FRACUNIT
 
-void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missilestate, bool playactive, bool nightmarefast, bool dontmove)
+void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missilestate, bool playactive, bool nightmarefast, bool dontmove, int flags = 0)
 {
 	int delta;
+	// [Doruk-Aksoy] UZDoom's CHF_ turn, look and idle flags (uzdoom@p_enemy.cpp A_DoChase).
+	const zx::decorateuzdoom::ChaseRules rules = zx::decorateuzdoom::ComputeChaseRules(flags);
 
 	if (actor->flags5 & MF5_INCONVERSATION)
 		return;
@@ -2689,7 +2704,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 	{
 		A_FaceTarget(actor);
 	}
-	else if (actor->movedir < 8)
+	else if (rules.faceMoveDir && actor->movedir < 8)
 	{
 		actor->angle &= (angle_t)(7<<29);
 		delta = actor->angle - (actor->movedir << 29);
@@ -2753,7 +2768,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// hurt our old one temporarily.
 			actor->threshold = 0;
 		}
-		if (P_LookForPlayers (actor, true, NULL) && actor->target != actor->goal)
+		if (P_LookForPlayers (actor, rules.lookAllAround, NULL) && actor->target != actor->goal)
 		{ // got a new target
 			actor->flags &= ~MF_INCHASE;
 			return;
@@ -2761,12 +2776,12 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		// [BC/BB] In client mode, just keep moving along.
 		if ( (actor->target == NULL) && ( NETWORK_InClientMode() == false ) )
 		{
-			if (actor->flags & MF_FRIENDLY)
+			if (rules.wanderWhenIdle || (actor->flags & MF_FRIENDLY))
 			{
 				//CALL_ACTION(A_Look, actor);
 				if (actor->target == NULL)
 				{
-					if (!dontmove) CALL_ACTION(A_Wander, actor);
+					if (!dontmove) DoWander (actor, 0);
 					actor->flags &= ~MF_INCHASE;
 					return;
 				}
@@ -2788,12 +2803,15 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 	if (actor->flags & MF_JUSTATTACKED)
 	{
 		actor->flags &= ~MF_JUSTATTACKED;
-		if ((!actor->isFast()) && !dontmove &&
+		if ((!actor->isFast()) && !dontmove && rules.postAttackTurn &&
 			// [BC] Don't decide a new chase dir in client mode.
 			( NETWORK_InClientMode() == false ))
 		{
 			P_NewChaseDir (actor);
 		}
+		// [Doruk-Aksoy] uzdoom: a walker that never turns would attack again at once, so its move count is rolled afresh.
+		if (rules.resetMoveCount && !zx::net::InClientMode())
+			actor->movecount = pr_trywalk() & 15;
 		actor->flags &= ~MF_INCHASE;
 		return;
 	}
@@ -2978,7 +2996,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			lookForBetter = true;
 		}
 		AActor * oldtarget = actor->target;
-		gotNew = P_LookForPlayers (actor, true, NULL);
+		gotNew = P_LookForPlayers (actor, rules.lookAllAround, NULL);
 		if (lookForBetter)
 		{
 			actor->flags3 |= MF3_NOSIGHTCHECK;
@@ -3017,7 +3035,8 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// [Doruk-Aksoy] features/chase-trim: a far monster's skipped call or a jammed walker's wait leaves movement out, and a known-failed re-plan is skipped.
 			const zx::chasetrim::FarStep step = zx::chasetrim::ChaseStep(actor);
 			zx::chasetrim::ChaseMove chaseMove(actor, step.scale);
-			if (!step.skip && !zx::chasetrim::JamWaits(actor) && (--actor->movecount < 0 || !P_SmartMove (actor)))	// [Doruk-Aksoy] uzdoom@d15f450fe
+			if (!step.skip && !zx::chasetrim::JamWaits(actor) &&
+				((--actor->movecount < 0 && rules.randomTurn) || (!P_SmartMove (actor) && rules.turnWhenBlocked)))	// [Doruk-Aksoy] uzdoom@d15f450fe, with CHF_ turns
 			{
 				if (!zx::chasetrim::SkipJammedReplan(actor))
 					P_NewChaseDir (actor);
@@ -3044,7 +3063,8 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 						actor->PrevY = oldY;
 					}
 				}
-				P_NewChaseDir (actor);
+				if (rules.turnWhenBlocked)
+					P_NewChaseDir (actor);
 			}
 		}
 	}
@@ -3271,8 +3291,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Chase)
 	{
 		if (flags & CHF_RESURRECT && P_CheckForResurrection(self, false)) return;
 		
-		A_DoChase(self, !!(flags&CHF_FASTCHASE), melee, missile, !(flags&CHF_NOPLAYACTIVE), 
-					!!(flags&CHF_NIGHTMAREFAST), !!(flags&CHF_DONTMOVE));
+		A_DoChase(self, !!(flags&CHF_FASTCHASE), melee, missile, !(flags&CHF_NOPLAYACTIVE),
+					!!(flags&CHF_NIGHTMAREFAST), !!(flags&CHF_DONTMOVE), flags & 0x3fffffff);	// [Doruk-Aksoy] UZDoom's CHF_ turn, look and idle flags
 	}
 	else // this is the old default A_Chase
 	{

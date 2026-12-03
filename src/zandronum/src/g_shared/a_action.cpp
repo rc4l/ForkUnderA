@@ -127,9 +127,11 @@ void A_Unblock(AActor *self, bool drop, bool okforclients) // [EP] Added 'okforc
 	}
 }
 
-DEFINE_ACTION_FUNCTION(AActor, A_NoBlocking)
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_NoBlocking)
 {
-	A_Unblock(self, true);
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_BOOL(drop, 0);	// [Doruk-Aksoy] uzdoom: false leaves the drop items undropped
+	A_Unblock(self, drop);
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_Fall)

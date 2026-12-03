@@ -19,6 +19,16 @@ TEST(DecorateParams, ExplodeFlagsMapOnlyWhatRadiusAttackReads)
 	EXPECT_EQ(ComputeExplodeRadiusFlags(kXfHurtSource | kXfNotMissile | kXfExplicitDamageType), kRadfHurtSource | kRadfSourceIsSpot);
 }
 
+TEST(DecorateParams, ExplodeFlagsMapUZDoomsThrustAndShapeFlags)
+{
+	// [Doruk-Aksoy] XF_THRUSTZ (32) is RADF_THRUSTZ (16); the rest keep their bits, as UZDoom's A_Explode maps them.
+	EXPECT_EQ(ComputeExplodeRadiusFlags(kXfThrustZ), kRadfThrustZ);
+	EXPECT_EQ(ComputeExplodeRadiusFlags(kXfThrustless), kRadfThrustless);
+	EXPECT_EQ(ComputeExplodeRadiusFlags(kXfNoAllies), kRadfNoAllies);
+	EXPECT_EQ(ComputeExplodeRadiusFlags(kXfCircular), kRadfCircular);
+	EXPECT_EQ(ComputeExplodeRadiusFlags(kXfCircularThrust), kRadfCircularThrust);
+}
+
 TEST(DecorateParams, ExplodeDamageType)
 {
 	EXPECT_TRUE(ComputeExplodeUsesOwnDamageType(true, 0));

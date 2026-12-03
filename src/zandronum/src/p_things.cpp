@@ -57,6 +57,8 @@
 #include "cooperative.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "features/decorate-uzdoom/computation/raiseflags_compute.h"	// [Doruk-Aksoy] UZDoom's RF_ flags
+#include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendThingFlags
 
 // Set of spawnable things for the Thing_Spawn and Thing_Projectile specials.
 TMap<int, const PClass *> SpawnableThings;
@@ -655,8 +657,12 @@ void P_RemoveThing(AActor * actor)
 // the thing.
 // [EP] Ignore also the checks in AActor::GetRaiseState (in particular the
 // 'tics != -1' one, because the client might get the wrong value).
-bool P_Thing_Raise(AActor *thing, bool byClient, AActor *raiser)
+bool P_Thing_Raise(AActor *thing, bool byClient, AActor *raiser, int flags)
 {
+	// [Doruk-Aksoy] uzdoom: Thing_Raise(0) from a script with no activator raises nothing.
+	if (thing == NULL)
+		return false;
+	const zx::decorateuzdoom::RaiseRules rules = zx::decorateuzdoom::ComputeRaiseRules(flags, byClient, raiser != NULL);
 	FState * RaiseState = byClient ? thing->FindState(NAME_Raise) : thing->GetRaiseState();	// [EP]
 	if (RaiseState == NULL)
 	{
@@ -676,7 +682,7 @@ bool P_Thing_Raise(AActor *thing, bool byClient, AActor *raiser)
 	thing->height = info->height;	// [RH] Use real height
 	thing->radius = info->radius;	// [RH] Use real radius
 	zx::cells::Refresh (thing);	// [Doruk-Aksoy] features/blockmap-filter: resized without relinking (and back if the raise fails)
-	if (!P_CheckPosition (thing, thing->x, thing->y) && !byClient)
+	if (rules.checkPosition && !P_CheckPosition (thing, thing->x, thing->y))
 	{
 		thing->flags = oldflags;
 		thing->radius = oldradius;
@@ -692,9 +698,11 @@ bool P_Thing_Raise(AActor *thing, bool byClient, AActor *raiser)
 
 	// [rc4l] uzdoom@94f08aa59: a monster raised by someone inherits that raiser's
 	// friendliness, so a resurrected ally does not come back hostile.
-	if (raiser != NULL)
+	// [Doruk-Aksoy] uzdoom@a8d4d45e89: only with RF_TRANSFERFRIENDLINESS, and the server tells clients the side it took.
+	if (rules.copyFriendliness)
 	{
 		thing->CopyFriendliness(raiser, false);
+		zx::netreplication::SendThingFlags( thing, FLAGSET_FLAGS );
 	}
 
 	// [BC] If we're the server, tell clients to put the thing into its raise state.

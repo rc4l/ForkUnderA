@@ -1269,11 +1269,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusThrust)
 		return;
 	}
 
-	ACTION_PARAM_START(3);
+	ACTION_PARAM_START(5);
 	ACTION_PARAM_INT(force, 0);
 	ACTION_PARAM_INT(distance, 1);
 	ACTION_PARAM_INT(flags, 2);
 	ACTION_PARAM_INT(fullthrustdistance, 3);
+	ACTION_PARAM_NAME(species, 4);	// [Doruk-Aksoy] uzdoom: only that species is pushed
 
 	bool sourcenothrust = false;
 
@@ -1287,7 +1288,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusThrust)
 		self->target->flags2 &= ~MF2_NODMGTHRUST;
 	}
 
-	P_RadiusAttack (self, self->target, force, distance, self->DamageType, flags | RADF_NODAMAGE, fullthrustdistance);
+	P_RadiusAttack (self, self->target, force, distance, self->DamageType, flags | RADF_NODAMAGE, fullthrustdistance, species);
 	P_CheckSplash(self, distance << FRACBITS);
 
 	if (sourcenothrust)
@@ -5934,15 +5935,18 @@ DEFINE_ACTION_FUNCTION(AActor, A_SwapTeleFog)
 // A_RaiseMaster
 //
 //===========================================================================
-DEFINE_ACTION_FUNCTION(AActor, A_RaiseMaster)
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseMaster)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flags, 0);	// [Doruk-Aksoy] uzdoom@a8d4d45e89: RF_ flags, with self as the raiser
+
 	// [EP] This is handled by the server.
 	if ( NETWORK_InClientMode() )
 		return;
 
 	if (self->master != NULL)
 	{
-		P_Thing_Raise(self->master);
+		P_Thing_Raise(self->master, false, self, flags);
 	}
 }
 
@@ -5951,8 +5955,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_RaiseMaster)
 // A_RaiseChildren
 //
 //===========================================================================
-DEFINE_ACTION_FUNCTION(AActor, A_RaiseChildren)
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseChildren)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flags, 0);	// [Doruk-Aksoy] uzdoom@a8d4d45e89: RF_ flags, with self as the raiser
+
 	// [EP] This is handled by the server.
 	if ( NETWORK_InClientMode() )
 		return;
@@ -5964,7 +5971,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_RaiseChildren)
 	{
 		if (mo->master == self)
 		{
-			P_Thing_Raise(mo);
+			P_Thing_Raise(mo, false, self, flags);
 		}
 	}
 }
@@ -5974,8 +5981,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_RaiseChildren)
 // A_RaiseSiblings
 //
 //===========================================================================
-DEFINE_ACTION_FUNCTION(AActor, A_RaiseSiblings)
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseSiblings)
 {
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flags, 0);	// [Doruk-Aksoy] uzdoom@a8d4d45e89: RF_ flags, with self as the raiser
+
 	// [EP] This is handled by the server.
 	if ( NETWORK_InClientMode() )
 		return;
@@ -5989,10 +5999,27 @@ DEFINE_ACTION_FUNCTION(AActor, A_RaiseSiblings)
 		{
 			if (mo->master == self->master && mo != self)
 			{
-				P_Thing_Raise(mo);
+				P_Thing_Raise(mo, false, self, flags);
 			}
 		}
 	}
+}
+
+//===========================================================================
+//
+// A_RaiseSelf
+//
+//===========================================================================
+// [Doruk-Aksoy] uzdoom@c3894ee348: a corpse raising itself, as if a vile had.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseSelf)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(flags, 0);
+
+	if ( zx::net::InClientMode() )
+		return;
+
+	P_Thing_Raise(self, false, self, flags);
 }
 
 //===========================================================================
