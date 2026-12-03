@@ -1,7 +1,9 @@
 // [Doruk-Aksoy] The mirror listing scenario's verdicts: a server id a client never lists, an id listed twice, and the two levels it runs at.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { missingIds, duplicateIds, mirrorVerdict, buildMirrorsWad, CONFIGS } from "../scenarios/netmirrors.mjs";
+import { missingIds, duplicateIds, mirrorVerdict, buildMirrorsWad, CONFIGS, serverLevel }
+  from "../scenarios/netmirrors.mjs";
+import { withEverySideCvars } from "../src/template.mjs";
 
 const row = (netid, extra = {}) => ({ netid, player: -1, ...extra });
 
@@ -29,5 +31,11 @@ test("barrels and deaf zombies in one room, read at levels 3 and 2", () => {
   const text = buildMirrorsWad().toString("latin1");
   assert.equal(text.split("type = 2035;").length - 1, 4);
   assert.equal(text.split("ambush = true;").length - 1, 2);
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.level, c.serverCvars.fua_snap_nolegacy]), [["level3", 3, 3], ["level2", 2, 2]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, serverLevel(c)]), [["level3", 3], ["level2", 2]]);
+  assert.ok(CONFIGS.every((c) => !("level" in c)));
+});
+
+test("the listing is judged at the level the server runs under a --matrix setting", () => {
+  const laid = withEverySideCvars({ configs: CONFIGS }, { fua_snap_nolegacy: "3" }).configs;
+  assert.deepEqual(laid.map((c) => [c.name, serverLevel(c)]), [["level3", 3], ["level2", 3]]);
 });
