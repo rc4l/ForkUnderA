@@ -40,7 +40,7 @@ void LastTicWhy(int out[12]);
 // [Doruk-Aksoy] How many times the tic stream was made since the last call, which a test holds to the tics run.
 unsigned TakeTicBuilds();
 
-// [Doruk-Aksoy] A particle in `sector` (as GL's walk sees it) held for BuildQueuedParticles, in the order the walk reached it.
+// [Doruk-Aksoy] A particle in `sector` (as GL's walk sees it) held for BuildQueuedParticles, in the order the walk reached it; what it reads of `sector` is taken now, as a fake flat dies with its subsector.
 void QueueParticle(particle_t *particle, const void *who, sector_t *sector);
 
 // [Doruk-Aksoy] The queued particles derived on the job pool from the view that queued them, then appended to the dynamic stream in queue order and noted for the check likewise.

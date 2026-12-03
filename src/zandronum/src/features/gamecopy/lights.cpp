@@ -4,7 +4,8 @@
 #include "features/gamecopy/lights.h"
 #include "features/gamecopy/actors.h"   // [Doruk-Aksoy] a light target's record (RecordOf, IndexOf)
 #include "features/gamecopy/computation/serial_compute.h"
-#include "features/gamecopy/computation/lightlists_compute.h"   // [Doruk-Aksoy] the subsector runs made from the lit subsectors
+#include "features/gamecopy/computation/lightlists_compute.h"
+#include "features/gamecopy/computation/lightrecord_compute.h"   // [Doruk-Aksoy] a pre-taken record held to a fresh take   // [Doruk-Aksoy] the subsector runs made from the lit subsectors
 #include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] ComputeLightLinksStale
 #include "features/dynlights/computation/linkids_compute.h"   // [Doruk-Aksoy] a light's links as ids
 #include "features/dynlights/dynlight.h"
@@ -19,6 +20,7 @@
 #include "r_state.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -27,6 +29,7 @@ namespace zx { namespace gamecopy {
 namespace {
 
 std::vector<LightRecord> g_lights;
+std::vector<LightRecord> g_preLights;   // [Doruk-Aksoy] the records the tic's end took, which a fill whose actor records were pre-taken swaps in
 std::vector<int> g_subFirst, g_subCount;   // [rc4l] each subsector's run in g_subLights
 std::vector<int> g_subLights;
 std::vector<int> g_scanFirst, g_scanCount, g_scanLights;   // [rc4l] each subsector's lights as the tic ended
@@ -82,8 +85,8 @@ void ListSubsectorLights(std::vector<int> &first, std::vector<int> &count, std::
 	if (parts.size() > 1) ComputeShiftRuns(starts, chunk, first);
 }
 
-// [Doruk-Aksoy] A light's record, its links collected again only when a relink changed them or another light took its place.
-void TakeLight(ADynamicLight *light, LightRecord &r)
+// [Doruk-Aksoy] A light's record, its links collected again only when a relink changed them or another light took its place, its target's record found only when findTarget.
+void TakeLight(ADynamicLight *light, LightRecord &r, bool findTarget)
 {
 	// [rc4l] A light's id is its actor's, given by the actor fill before this one.
 	const zx::hwrender::LightLinkKey kept = { r.id, r.linkGeneration };
@@ -95,7 +98,7 @@ void TakeLight(ADynamicLight *light, LightRecord &r)
 	r.linkGeneration = light->rcLinkGeneration;
 	r.target = light->target;
 	// [Doruk-Aksoy] Looked up here, where the actor fill before this one holds every record and the target is alive.
-	r.targetRecord = IndexOf(RecordOf(static_cast<const AActor *>(light->target)));
+	r.targetRecord = findTarget ? IndexOf(RecordOf(static_cast<const AActor *>(light->target))) : -1;
 	r.x = light->x; r.y = light->y; r.z = light->z;
 	r.radius = light->GetRadius();
 	r.red = light->GetRed(); r.green = light->GetGreen(); r.blue = light->GetBlue();
@@ -119,6 +122,18 @@ void TakeLight(ADynamicLight *light, LightRecord &r)
 	}
 }
 
+// [Doruk-Aksoy] Every light's record in thinker order, taken across a pool, each lane writing only its own records, as the actor fill does.
+void TakeLights(std::vector<ADynamicLight *> &live, std::vector<LightRecord> &out, zx::jobs::JobPool &pool, bool findTargets)
+{
+	live.clear();
+	TThinkerIterator<ADynamicLight> it(STAT_DLIGHT);
+	for (ADynamicLight *light; (light = it.Next()) != NULL; ) live.push_back(light);
+	// [Doruk-Aksoy] Each record keeps the place it had last fill, which its links are checked against.
+	out.resize(live.size());
+	auto take = [&live, &out, findTargets](int lo, int hi, int) { for (int i = lo; i < hi; i++) TakeLight(live[i], out[i], findTargets); };
+	pool.ParallelChunks((int)live.size(), kLightChunk, take);
+}
+
 } // namespace
 
 const LightRecord *Lights(int &count)
@@ -136,6 +151,7 @@ const int *SubsectorLights(int subsector, int &count)
 void InitLights()
 {
 	g_lights.clear();
+	g_preLights.clear();
 	g_subFirst.clear();
 	g_subCount.clear();
 	g_subLights.clear();
@@ -153,20 +169,48 @@ bool LightListsMissed()
 	return first != g_scanFirst || count != g_scanCount || out != g_scanLights;
 }
 
-void FillLights(bool listed)
+void PreTakeLights()
+{
+	ZX_ZONE("copy/light_pretake");
+	static std::vector<ADynamicLight *> live;
+	TakeLights(live, g_preLights, ScanPool(), false);
+}
+
+int PreTakenLightsMissed(const char *&why)
+{
+	static std::vector<ADynamicLight *> live;
+	static std::vector<LightRecord> fresh;
+	// [Doruk-Aksoy] Emptied first, so every fresh record collects its links itself.
+	fresh.clear();
+	TakeLights(live, fresh, zx::jobs::Pool(), true);
+	why = "count";
+	if (fresh.size() != g_lights.size()) return 1;
+	why = NULL;
+	int missed = 0;
+	for (size_t i = 0; i < fresh.size(); i++)
+	{
+		const char *const part = ComputeLightRecordDiffers(g_lights[i], fresh[i]);
+		if (part != NULL && missed++ == 0) why = part;
+	}
+	return missed;
+}
+
+void FillLights(bool listed, bool preTaken)
 {
 	ZX_ZONE("copy/light_fill");   // [rc4l] the light records and subsector light lists taken
+	if (preTaken)
 	{
-	ZX_ZONE("copy/light_records");
-	static std::vector<ADynamicLight *> live;
-	live.clear();
-	TThinkerIterator<ADynamicLight> it(STAT_DLIGHT);
-	for (ADynamicLight *light; (light = it.Next()) != NULL; ) live.push_back(light);
-	// [Doruk-Aksoy] Each record keeps the place it had last fill, which its links are checked against.
-	g_lights.resize(live.size());
-	// [Doruk-Aksoy] Taken across the pool, each lane writing only its own records, as the actor fill does.
-	auto take = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) TakeLight(live[i], g_lights[i]); };
-	zx::jobs::Pool().ParallelChunks((int)live.size(), kLightChunk, take);
+		ZX_ZONE("copy/light_pretake_swap");
+		g_lights.swap(g_preLights);
+		// [Doruk-Aksoy] Each target's record found now, which the actor fill before this one just told its actor.
+		auto find = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) g_lights[i].targetRecord = IndexOf(RecordOf(static_cast<const AActor *>(g_lights[i].target))); };
+		zx::jobs::Pool().ParallelChunks((int)g_lights.size(), kLightChunk, find);
+	}
+	else
+	{
+		ZX_ZONE("copy/light_records");
+		static std::vector<ADynamicLight *> live;
+		TakeLights(live, g_lights, zx::jobs::Pool(), true);
 	}
 	// [rc4l] The lists the tic's end made when no light came or went since, which on Sunder MAP16 spared walking every subsector in the handoff.
 	if (listed && (int)g_scanFirst.size() == numsubsectors)

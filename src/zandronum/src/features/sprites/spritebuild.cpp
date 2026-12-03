@@ -696,25 +696,46 @@ static bool ParticleLookOf(ParticleLook &look)
 	return true;
 }
 
+// [Doruk-Aksoy] What a particle reads of its sector, taken when the walk queues it: the walk's sector may be a height transfer's fake flat, which lives only until its subsector is done.
+struct ParticleSector
+{
+	int baseLight;    // [Doruk-Aksoy] the light it starts from, before a 3D floor's light list
+	int sectorLight;  // [Doruk-Aksoy] the sector's own light, which fogs it
+	FColormap cm;
+	secplane_core_t floor;
+	const TArray<lightlist_t> *lightlist;   // [Doruk-Aksoy] the real sector's, which a fake flat shares
+};
+
+static ParticleSector CaptureParticleSector(const sector_t *sector)
+{
+	ParticleSector s;
+	s.baseLight = gl_ClampLight(ComputeParticleBaseLight(sector->rc.GetTexture(sector_t::ceiling) == skyflatnum, sector->rc.GetCeilingLight(), sector->rc.GetFloorLight()));
+	s.sectorLight = sector->rc.lightlevel;
+	s.cm.FromSector(sector->rc);
+	s.floor = sector->rc.floorplane;
+	s.lightlist = &sector->e->rcXFloor.lightlist;
+	return s;
+}
+
 // [rc4l] Derive a particle as GLSprite::ProcessParticle and Draw do: false when it draws nothing, as an untextured square does not reach the backend.
-static bool DeriveParticle(particle_t *particle, sector_t *sector, const ParticleLook &look, SpritePiece &p)
+static bool DeriveParticle(particle_t *particle, const ParticleSector &room, const ParticleLook &look, SpritePiece &p)
 {
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
 	if (view.PortalRejectsPoint(particle->x, particle->y)) return false;
 	if (particle->alpha <= 0) return false;
 	const void *material = look.material;
 
-	int lightlevel = gl_ClampLight(sector->rc.GetTexture(sector_t::ceiling) == skyflatnum ? sector->rc.GetCeilingLight() : sector->rc.GetFloorLight());
+	int lightlevel = room.baseLight;
 	FColormap cm;
 	if (gl_fixedcolormap) cm.Clear();
 	else if (!particle->bright)
 	{
-		const TArray<lightlist_t> &lightlist = sector->e->rcXFloor.lightlist;
-		cm.FromSector(sector->rc);
+		const TArray<lightlist_t> &lightlist = *room.lightlist;
+		cm = room.cm;
 		for (unsigned i = 0; i < lightlist.Size(); i++)
 		{
 			const int lightbottom = i < lightlist.Size() - 1 ? (int)(lightlist[i + 1].plane.ZatPoint(particle->x, particle->y))
-				: (int)(sector->rc.floorplane.ZatPoint(particle->x, particle->y));
+				: (int)(room.floor.ZatPoint(particle->x, particle->y));
 			// [rc4l] Against the particle's y, not its z, as GL compares it.
 			if (lightbottom < particle->y)
 			{
@@ -727,7 +748,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	else
 	{
 		lightlevel = 255;
-		cm.FromSector(sector->rc);
+		cm = room.cm;
 		cm.ClearColor();
 	}
 	const float trans = particle->alpha;
@@ -765,7 +786,7 @@ static bool DeriveParticle(particle_t *particle, sector_t *sector, const Particl
 	mp.lightColor = cm.LightColor.d;
 	mp.fadeColor = cm.FadeColor.d;
 	// [Doruk-Aksoy] ProcessParticle's foglevel is the sector's light, so a bright particle is fogged as its room is.
-	const int foglevel = zx::levelmesh::ComputeSpriteFogLevel(sector->rc.lightlevel, lightlevel, cm.FadeColor.d);
+	const int foglevel = zx::levelmesh::ComputeSpriteFogLevel(room.sectorLight, lightlevel, cm.FadeColor.d);
 	zx::levelmesh::CaptureSpriteShading(lightlevel, foglevel, getExtraLight(), cm, ComputePlainDrawLook(trans), color.d, mp);
 	float dyn[3] = { 0.f, 0.f, 0.f };
 	if (r_lights && view.DynamicLightCount() && !gl_fixedcolormap && r_light_particles)
@@ -1355,12 +1376,12 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 	if (!frame.empty()) BuildSprites(&frame[0], (int)frame.size());
 }
 
-// [Doruk-Aksoy] A particle the walk reached, waiting for BuildQueuedParticles.
+// [Doruk-Aksoy] A particle the walk reached, waiting for BuildQueuedParticles, with what it reads of its sector taken while that sector lived.
 struct QueuedParticle
 {
 	particle_t *particle;
 	const void *who;
-	sector_t *sector;
+	ParticleSector sector;
 };
 
 static std::vector<QueuedParticle> g_queuedParticles;
@@ -1371,7 +1392,7 @@ static const int kParticleChunk = 64;
 
 void QueueParticle(particle_t *particle, const void *who, sector_t *sector)
 {
-	const QueuedParticle q = { particle, who, sector };
+	const QueuedParticle q = { particle, who, CaptureParticleSector(sector) };
 	g_queuedParticles.push_back(q);
 }
 
