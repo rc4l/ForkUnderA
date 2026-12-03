@@ -12,6 +12,16 @@ int ComputeExplodeRadiusFlags(int xfFlags)
 		radf |= kRadfHurtSource;
 	if (xfFlags & kXfNotMissile)
 		radf |= kRadfSourceIsSpot;
+	if (xfFlags & kXfThrustZ)
+		radf |= kRadfThrustZ;
+	if (xfFlags & kXfThrustless)
+		radf |= kRadfThrustless;
+	if (xfFlags & kXfNoAllies)
+		radf |= kRadfNoAllies;
+	if (xfFlags & kXfCircular)
+		radf |= kRadfCircular;
+	if (xfFlags & kXfCircularThrust)
+		radf |= kRadfCircularThrust;
 	return radf;
 }
 

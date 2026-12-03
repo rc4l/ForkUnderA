@@ -52,6 +52,7 @@
 #include "p_effect.h"
 #include "p_terrain.h"
 #include "features/mbf21/computation/damage_groups_compute.h"
+#include "features/decorate-uzdoom/computation/radiusattack_compute.h"	// [Doruk-Aksoy] UZDoom's RADF_ flags
 #include "features/mbf21/computation/lineblock_compute.h"	// [Doruk-Aksoy] P_IsBlockedByLine
 #include "features/hitboxviz/hitboxviz.h"
 #include "p_trace.h"
@@ -6297,8 +6298,13 @@ CUSTOM_CVAR(Float, splashfactor, 1.f, CVAR_SERVERINFO)
 //
 //==========================================================================
 
+static_assert(RADF_NODAMAGE == zx::decorateuzdoom::kRadfNoDamage && RADF_THRUSTZ == zx::decorateuzdoom::kRadfThrustZ
+	&& RADF_THRUSTLESS == zx::decorateuzdoom::kRadfThrustless && RADF_NOALLIES == zx::decorateuzdoom::kRadfNoAllies
+	&& RADF_CIRCULAR == zx::decorateuzdoom::kRadfCircular && RADF_CIRCULARTHRUST == zx::decorateuzdoom::kRadfCircularThrust,
+	"RADF_ mirror out of step with radiusattack_compute");	// [Doruk-Aksoy]
+
 void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bombdistance, FName bombmod,
-	int flags, int fulldamagedistance)
+	int flags, int fulldamagedistance, FName species)
 {
 	if (bombdistance <= 0)
 		return;
@@ -6334,6 +6340,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 		bombsource = bombspot;
 	}
 
+	// [Doruk-Aksoy] uzdoom: the THRUSTZ, THRUSTLESS and CIRCULAR flags, read once per blast (features/decorate-uzdoom).
+	const zx::decorateuzdoom::RadiusRules rules = zx::decorateuzdoom::ComputeRadiusRules(flags, (bombspot->flags2 & MF2_NODMGTHRUST) != 0, (i_compatflags2 & COMPATF2_EXPLODE1) != 0);
+
 	while ((thing = it.Next()))
 	{
 		// Vulnerable actors can be damaged by radius attacks even if not shootable
@@ -6367,6 +6376,12 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			)
 			)	continue;
 
+		// [Doruk-Aksoy] uzdoom: A_RadiusThrust's species reaches that species alone, and RADF_NOALLIES spares the source's friends.
+		if (species != NAME_None && thing->GetSpecies() != species)
+			continue;
+		if (zx::decorateuzdoom::ComputeRadiusSparesAlly(flags, bombsource != NULL && bombsource->IsFriend(thing), thing == bombsource || thing == bombspot))
+			continue;
+
 		// [AK] Don't push this player if ZADF_DONT_PUSH_ALLIES is enabled and the
 		// other player who caused the explosion is their teammate.
 		// [RK] We still need to push voodoo dolls though.
@@ -6397,7 +6412,13 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			// The damage pattern is square, not circular.
 			len = double(dx > dy ? dx : dy);
 
-			if (bombspot->z < thing->z || bombspot->z >= thing->z + attackheight)
+			if (rules.circularDistance)
+			{
+				// [Doruk-Aksoy] uzdoom's RADF_CIRCULAR: the straight distance between the two positions, with no box.
+				const double cz = double(thing->z - bombspot->z);
+				len = sqrt(double(dx) * double(dx) + double(dy) * double(dy) + cz * cz);
+			}
+			else if (bombspot->z < thing->z || bombspot->z >= thing->z + attackheight)
 			{
 				double dz;
 
@@ -6455,8 +6476,8 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 				if ( NETWORK_InClientMode() == false )
 				{
 					if (!(flags & RADF_NODAMAGE))
-						newdam = P_DamageMobj(thing, bombspot, bombsource, damage, bombmod);
-					else if (thing->player == NULL && (!(flags & RADF_NOIMPACTDAMAGE) && !(thing->flags7 & MF7_DONTTHRUST)))
+						newdam = P_DamageMobj(thing, bombspot, bombsource, damage, bombmod, rules.thrustlessDamage ? DMG_THRUSTLESS : 0);
+					else if (thing->player == NULL && (rules.blastWhenNoDamage && !(thing->flags7 & MF7_DONTTHRUST)))
 					{
 						thing->flags2 |= MF2_BLASTED;
 
@@ -6483,9 +6504,10 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 					if (!(flags & RADF_NODAMAGE) && !(bombspot->flags3 & MF3_BLOODLESSIMPACT))
 						P_TraceBleed(newdam > 0 ? newdam : damage, thing, bombspot);
 
-					if ((flags & RADF_NODAMAGE) || !(bombspot->flags2 & MF2_NODMGTHRUST))
+					if (rules.thrust)
 					{
-						if (bombsource == NULL || !(bombsource->flags2 & MF2_NODMGTHRUST))
+						// [Doruk-Aksoy] uzdoom: a +DONTTHRUST actor takes no blast's push.
+						if ((bombsource == NULL || !(bombsource->flags2 & MF2_NODMGTHRUST)) && !(thing->flags7 & MF7_DONTTHRUST))
 						{
 							thrust = points * 0.5f / (double)thing->Mass;
 							if (bombsource == thing)
@@ -6504,11 +6526,29 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 
 							// [rc4l] COMPATF2_EXPLODE1 (uzdoom p_map.cpp): Doom's radius attack gave no
 							// vertical thrust. When set, drop the z-kick but keep the horizontal push.
-							if ( i_compatflags2 & COMPATF2_EXPLODE1 )
+							// [Doruk-Aksoy] uzdoom: RADF_THRUSTZ lifts anyway, and a thrust-only blast lifts with it alone.
+							if ( !rules.zKick )
 								velz = 0;
 
+							// [BB] If ZADF_NO_ROCKET_JUMPING is on, don't give players any z-velocity if the attack was made by a player.
+							const bool liftAllowed = ( (zadmflags & ZADF_NO_ROCKET_JUMPING) == false ) ||
+								( bombsource == NULL ) || ( bombsource->player == NULL ) || ( thing->player == NULL );
+
+							double circular[3];
+							if ( rules.circularThrust )
+							{
+								// [Doruk-Aksoy] uzdoom's RADF_CIRCULARTHRUST: one push from the blast's centre to the thing's, lift included.
+								if ( zx::decorateuzdoom::ComputeCircularThrust( double(thing->x - bombspot->x), double(thing->y - bombspot->y),
+									double((thing->z + (thing->height >> 1)) - (bombspot->z + (bombspot->height >> 1))), thrust * (double)FRACUNIT, circular ) )
+								{
+									thing->velx += fixed_t(circular[0]);
+									thing->vely += fixed_t(circular[1]);
+									if ( liftAllowed )
+										thing->velz += fixed_t(circular[2]);
+								}
+							}
 							// [BB] Potentially use the horizontal thrust of old ZDoom versions.
-							if ( zacompatflags & ZACOMPATF_OLD_EXPLOSION_THRUST )
+							else if ( zacompatflags & ZACOMPATF_OLD_EXPLOSION_THRUST )
 							{
 								thing->velx = origvelx + static_cast<fixed_t>(double((thing->x - bombspot->x)) * double(thrust));
 								thing->vely = origvely + static_cast<fixed_t>(double((thing->y - bombspot->y)) * double(thrust));
@@ -6520,13 +6560,8 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 								thing->vely += fixed_t(double(finesine[ang]) * double(thrust));
 							}
 
-							// [BB] If ZADF_NO_ROCKET_JUMPING is on, don't give players any z-velocity if the attack was made by a player.
-							if ( ( (zadmflags & ZADF_NO_ROCKET_JUMPING) == false ) ||
-								( bombsource == NULL ) || ( bombsource->player == NULL ) || ( thing->player == NULL ) )
-							{
-								if (!(flags & RADF_NODAMAGE))
-									thing->velz += (fixed_t)velz;	// this really doesn't work well
-							}
+							if ( liftAllowed && !rules.circularThrust )
+								thing->velz += (fixed_t)velz;	// this really doesn't work well
 						}
 
 						// [BC] If we're the server, update the thing's velocity.

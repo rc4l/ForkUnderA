@@ -1635,14 +1635,14 @@ FUNC(LS_Thing_SpawnFacing)
 }
 
 FUNC(LS_Thing_Raise)
-// Thing_Raise(tid)
+// Thing_Raise(tid, flags)
 {
 	AActor * target;
 	bool ok = false;
 
 	if (arg0==0)
 	{
-		ok = P_Thing_Raise (it);
+		ok = P_Thing_Raise (it, false, it, arg1);	// [Doruk-Aksoy] uzdoom@a8d4d45e89: arg1 holds the RF_ flags
 	}
 	else
 	{
@@ -1650,7 +1650,7 @@ FUNC(LS_Thing_Raise)
 
 		while ( (target = iterator.Next ()) )
 		{
-			ok |= P_Thing_Raise(target);
+			ok |= P_Thing_Raise(target, false, target, arg1);
 		}
 	}
 	return ok;
