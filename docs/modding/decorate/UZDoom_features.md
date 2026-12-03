@@ -599,6 +599,97 @@ actor BashShotgun : Shotgun
 }
 ```
 
+`A_RailAttack` and `A_CustomRailgun` take two more arguments after `spawnofs_z`. `spiraloffset` is the angle, in
+degrees, at which the trail's spiral starts (270 by default). `limit` is how many actors the rail hits before it
+stops (0 for all). As in UZDoom, only `A_RailAttack` honours `limit`: `A_CustomRailgun` accepts it but still pierces
+everything. The `RGF_NORANDOMPUFFZ` flag spawns the rail's puffs at the height of each hit, rather than up to 4
+units above or below it. `A_CustomRailgun`'s last argument, `veleffect`, sets how many tics of a moving target's
+movement its aim trails behind. The default is 3; 0 aims where the target is, and a negative value leads it.
+
+```
+// A rail pistol whose slug stops in the second thing it hits, its puffs exactly where each hit landed.
+actor PiercingRail : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 6 A_RailAttack(80, 0, true, "", "", RGF_NORANDOMPUFFZ, 0, "BulletPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 90, 2)
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A sniper zombie that fires at where its target stands rather than where it was a moment ago.
+actor DeadeyeZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomRailgun(15, 0, "ff 00 00", "ff ff ff", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 270, 0, 0)
+        Goto See
+    }
+}
+```
+
+`A_FireBullets` and `A_CustomBulletAttack` take three more arguments: `missile`, `spawnheight` (32 by default) and
+`spawnofs_xy`. With a missile named, each bullet also fires that missile from `spawnheight` above the shooter and
+`spawnofs_xy` to its right, aimed at the bottom of the bullet's puff. Where a bullet leaves no puff, the missile
+aims at where the puff would have been. The bullet still does the damage; the missile is for show unless it has
+damage of its own. `FBF_PUFFTARGET`, `FBF_PUFFMASTER` and `FBF_PUFFTRACER` (and the `CBAF_` flags of the same
+names) make the puff the missile's target, master or tracer.
+
+`A_Face`, `A_FaceTarget`, `A_FaceMaster` and `A_FaceTracer` now set pitch as UZDoom does. With a `max_pitch` of 180 or
+less, a target above gives a negative pitch, which looks up. A caller shorter than 32 measures from its own middle.
+
+```
+// A chaingun whose every bullet trails a tracer from beside the barrel to where it hit.
+actor TracerChaingun : Chaingun replaces Chaingun
+{
+    States
+    {
+    Fire:
+        CHGG AB 4 A_FireBullets(5.6, 0, 1, 5, "BulletPuff", FBF_USEAMMO, 0, "TracerRound", 34, 6)
+        CHGG B 0 A_ReFire
+        Goto Ready
+    }
+}
+
+actor TracerRound
+{
+    Projectile
+    Speed 60
+    Radius 2
+    Height 2
+    Damage 0
+    RenderStyle Add
+    +BRIGHT
+    States
+    {
+    Spawn:
+        PUFF A -1
+        Stop
+    Death:
+        TNT1 A 0
+        Stop
+    }
+}
+
+// A zombie whose rifle fires glowing slugs, each of which holds its puff as its tracer.
+actor SlugZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomBulletAttack(22.5, 0, 1, 9, "BulletPuff", 0, CBAF_PUFFTRACER, AAPTR_TARGET, "TracerRound", 32, 0)
+        Goto See
+    }
+}
+```
+
 ### Inventory, morphing and monsters
 
 `A_SetInventory(item, amount, ptr, beyondMax)` sets how many of an item an actor holds, giving or taking the

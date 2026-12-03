@@ -96,6 +96,12 @@ void SendSpawnedThing(AActor *actor)
 		SERVERCOMMANDS_SpawnThing(actor);
 }
 
+void SendSpawnedMissile(AActor *missile)
+{
+	if (missile != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_SpawnMissileExact(missile);
+}
+
 void SendBlockedStop(AActor *actor, bool wasMoving)
 {
 	// [Doruk-Aksoy] Whole, not trimmed: the place it stopped at is the one last sent, which a client that moved on is no longer at.
