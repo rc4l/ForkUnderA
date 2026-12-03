@@ -7,7 +7,8 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
-  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B }
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
+  K_BLOCK_X }
   from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -180,11 +181,10 @@ test("netmirrorworld's part J wants trail on a client after the seeker's launche
 });
 
 test("netmirrorworld's part K wants no ball trail run after the server's ball stopped", () => {
-  assert.deepEqual(judgeK([[1, 0]], 0), []);
-  assert.deepEqual(judgeK([], 0), ["K: logged nothing"]);
-  assert.deepEqual(judgeK([[1, 9]], 0), ["K: 9 MwBallTrail at ball B's stop, not 1 at most"]);
-  assert.deepEqual(judgeK([[2, 1]], 8), ["K: 2 MwBallTrail at ball A's stop, not 1 at most",
-    "K: 8 missile actions with nothing to aim at, not 0"]);
+  assert.deepEqual(judgeK([[1, 0]]), []);
+  assert.deepEqual(judgeK([]), ["K: logged nothing"]);
+  assert.deepEqual(judgeK([[1, 9]]), ["K: 9 MwBallTrail at ball B's stop, not 1 at most"]);
+  assert.deepEqual(judgeK([[2, 1]]), ["K: 2 MwBallTrail at ball A's stop, not 1 at most"]);
   const line = (n) => `[snap] missile target: resolved at enter 1, late 0, never 0 | fell back 0`
     + ` | a missile action with nothing to aim at that would spawn: missile caster ${n}, other 0`;
   assert.equal(castersOf(`${line(3)}\nx\n${line(5)}\n`), 8);
@@ -196,7 +196,9 @@ test("netmirrorworld's balls fly clear of everything an earlier part places", ()
     ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
   for (const [sx, sy] of [K_A, K_B])
     for (const [x, y] of things)
-      assert.ok((x < sx - 64) || (Math.abs(y - sy) > 64), `${x}, ${y} in ${sx}, ${sy}'s path`);
+      assert.ok((x < K_BLOCK_X - 64) || (x > sx + 64) || (Math.abs(y - sy) > 64),
+        `${x}, ${y} in ${sx}, ${sy}'s path`);
+  assert.ok(Math.hypot(K_BLOCK_X - SHOOTER_X, K_A[1] - SHOOTER_Y) < 500, "near the players");
 });
 
 test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {

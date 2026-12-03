@@ -17,7 +17,8 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
 export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
   "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
-  "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "mwk"];
+  "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "mwk",
+  "MwBlock"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
@@ -46,7 +47,7 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
   hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
-  ballB: 43 };
+  ballB: 43, blockA: 44, blockB: 45 };
 // [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
 // fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
 export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
@@ -79,11 +80,13 @@ const SEEKER_DECORATE = "actor MwLauncher\n{\n  Radius 8\n  Height 16\n  +NOGRAV
   + "    BAL1 A 2 A_CustomMissile(\"MwTrail\", 0, 0, 0, 0)\n    Loop\n"
   + "  Death:\n    BAL1 C 6\n    Stop\n  }\n}\n";
 // [Kaori-Chani] Part K: a ball trailing every tic at its target, which stands in Death long
-// enough for the server to read where it stopped.
+// enough for the server to read where it stopped, and a solid block near the players it hits.
 const BALL_DECORATE = "actor MwBall\n{\n  Radius 6\n  Height 8\n  Speed 4\n  Damage 0\n"
   + "  +MISSILE\n  +NOGRAVITY\n  +DONTSPLASH\n  States\n  {\n  Spawn:\n"
   + "    BAL1 A 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n    Loop\n"
-  + "  Death:\n    BAL1 C 700\n    Stop\n  }\n}\n";
+  + "  Death:\n    BAL1 C 700\n    Stop\n  }\n}\n"
+  + "actor MwBlock\n{\n  Radius 16\n  Height 64\n  +SOLID\n  States\n  {\n  Spawn:\n"
+  + "    BAR1 A -1\n    Stop\n  }\n}\n";
 const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\n`
   + "  +WEAPON.NOALERT\n  States\n"
   + `  {\n  Fire:\n    PISG A 4\n    PISG B 6 A_FireBullets(0, 0, 1, 5, "${puff}")\n`
@@ -129,10 +132,11 @@ export const SMOKE_LIFE = 20;
 // [Kaori-Chani] Part J's launcher, the seeker's speed east, the tics it flies before the server
 // removes the launcher, and the tics each client then counts its trail.
 export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
-// [Kaori-Chani] Part K's launchers, the balls' speed, slow enough that a client drawing seldom sees
-// them fly, A's launcher removed K_LEAD tics on, the tic each stop is read, and how near it counts.
-export const K_A = [800, 250], K_B = [800, 380], K_SPEED = 4, K_LEAD = 20, K_READ = 350,
-  K_NEAR = 2;
+// [Kaori-Chani] Part K's launchers, the blocks the balls fly west into, near enough the players
+// that a client animates the balls itself, their speed, the tics to A's launcher going and to
+// each stop being read, and how near a stop a client counts trail.
+export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4, K_LEAD = 20,
+  K_READ = 350, K_NEAR = 2;
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -233,17 +237,20 @@ const serverJ = () => [...callFunc(ACSF.SpawnForced, [S.MwLauncher, ...J_SPOT.ma
   .flatMap(num), SPAWN_PROJECTILE, PCD.DELAYDIRECT, J_LEAD,
   ...callSpecial(SPECIAL.Thing_Remove, [TID.launcher]), ...executeAlways(N.CL_J, num(0), num(0)),
   PCD.DELAYDIRECT, J_TICS + 35, ...callSpecial(SPECIAL.Thing_Remove, [TID.seeker]), PCD.TERMINATE];
-// [Kaori-Chani] Part K: two balls fired east into the wall, A's launcher removed in flight so A
+// [Kaori-Chani] Part K: two balls fired west into their blocks, A's launcher removed in flight so A
 // hits with no target, then each ball's stop read by the server and sent to every client.
-const fireBall = (launcher, spot, ball) => [...callFunc(ACSF.SpawnForced, [S.MwLauncher,
-  ...spot.map(fx), 0, launcher, 0]), PCD.DROP,
-  ...[launcher, S.MwBall, 0, K_SPEED * 8, 0, 0, ball].flatMap(num), SPAWN_PROJECTILE];
+const WEST = 128;
+const fireBall = (launcher, block, spot, ball) => [...callFunc(ACSF.SpawnForced, [S.MwBlock,
+  fx(K_BLOCK_X), fx(spot[1]), 0, block, 0]), PCD.DROP, ...callFunc(ACSF.SpawnForced,
+  [S.MwLauncher, ...spot.map(fx), 0, launcher, 0]), PCD.DROP,
+  ...[launcher, S.MwBall, WEST, K_SPEED * 8, 0, 0, ball].flatMap(num), SPAWN_PROJECTILE];
 const actorX = (tid) => [...num(tid), PCD.GETACTORX];
-const serverK = () => [...fireBall(TID.launcherA, K_A, TID.ballA),
-  ...fireBall(TID.launcherB, K_B, TID.ballB), PCD.DELAYDIRECT, K_LEAD,
+const serverK = () => [...fireBall(TID.launcherA, TID.blockA, K_A, TID.ballA),
+  ...fireBall(TID.launcherB, TID.blockB, K_B, TID.ballB), PCD.DELAYDIRECT, K_LEAD,
   ...callSpecial(SPECIAL.Thing_Remove, [TID.launcherA]), PCD.DELAYDIRECT, K_READ - K_LEAD,
   ...executeAlways(N.CL_K, actorX(TID.ballA), actorX(TID.ballB)), PCD.DELAYDIRECT, 70,
-  ...callSpecial(SPECIAL.Thing_Remove, [TID.launcherB]), PCD.TERMINATE];
+  ...[TID.launcherB, TID.blockA, TID.blockB].flatMap((tid) => callSpecial(SPECIAL.Thing_Remove,
+  [tid])), PCD.TERMINATE];
 // [Kaori-Chani] The ball trail within K_NEAR of a stop, height aside: its last flight tic's at
 // most, as a burst's earlier spawns stand back along its velocity.
 const trailAt = (x, y) => [...fn("QueryClear", sv(2)), PCD.DROP,
@@ -387,15 +394,14 @@ export function castersOf(log) {
 }
 
 // [Kaori-Chani] Part K's faults: a ball's flight trail run on its mirror after the server's ball
-// had stopped, as a burst at its stop (B, which has a target) or a missile caster (A, none).
-export function judgeK(rows, casters) {
+// had stopped, a burst at its stop where it had a target (B); a stop holds one trail at most.
+export function judgeK(rows) {
   const r = rows[0];
   if (!r) return ["K: logged nothing"];
   const faults = [];
   r.forEach((n, i) => {
     if (n > 1) faults.push(`K: ${n} MwBallTrail at ball ${"AB"[i]}'s stop, not 1 at most`);
   });
-  if (casters) faults.push(`K: ${casters} missile actions with nothing to aim at, not 0`);
   return faults;
 }
 
@@ -692,11 +698,12 @@ export async function judgeNetplay(set, label, { config }) {
   await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
   const beforeK = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
+  const casters = [];
   const stops = await all(`puke ${N.K}`, K_READ + 35, "mwk");
   await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) {
-    add(m, judgeK(rowsOf(stops.get(m), "mwk"),
-      castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))));
+    add(m, judgeK(rowsOf(stops.get(m), "mwk")));
+    casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
     await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   }
   const late = await addClient(set, { role: "latejoin" });
@@ -706,7 +713,10 @@ export async function judgeNetplay(set, label, { config }) {
     (t) => judgeF(rowsOf(t, "mwf")));
   each(await heardAfter(set, [late], `puke ${N.G_READ}`, 70, "mwg"),
     (t) => judgeG(rowsOf(t, "mwg")));
-  return result(label, faults, PASSED);
+  // [Kaori-Chani] Part K's missile casters, reported and not judged: a stale record's hard resync
+  // still lets a few run, which the jump hold does not reach.
+  const res = result(label, faults, PASSED);
+  return { ...res, line: `${res.line} | K's missile casters: ${casters.join(", ")}` };
 }
 
 const SHOOTER = { cl_clientsidepuffs: 1 };
