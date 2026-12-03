@@ -194,6 +194,27 @@ server's world: what they change reaches clients as any damage, state or movemen
   holder's raised weapon reading fire and its buttons (`ComputeReadsWeaponInput`).
 - `PowerSpeed.NoTrail` turns the speed trail off or on.
 
+## Movement, item and powerup properties
+
+Each is class meta (`AMETA_`), read through `classprops.h`.
+
+- `PushSound` plays on `CHAN_BODY|CHAN_NOSTOP` from the server when a push moves the actor (uzdoom@a21d0c70e4);
+  ACS `PlayActorSound` takes it as `SOUND_Push`.
+- `MaxSlopeSteepness` replaces `STEEPSLOPE` where an actor slides off a slope, walks up one and steps off a dropoff
+  between two (uzdoom@a72fdd7e3e); it is looked up only on a sloped floor.
+- `LandingSpeed` replaces the -8 a landing compares with, for the player's squat and jump delay and an `Ice` actor's
+  stop (uzdoom@0d9855cfe7).
+- `FloatBobStrength` and `FloatBobFactor` scale the bob's reach and speed (`ComputeBobPosition`,
+  `ComputeBobStrength`, uzdoom@2c7a0c87c8 and 994078feae); the game copy keeps the position and strength for the
+  renderer.
+- `Ammo.DropAmmoFactorMultiplier` multiplies the skill's drop factor (`ComputeDropAmmoFactor`, uzdoom@987a07bcdf).
+- `PuzzleItem.FailSound` replaces `*puzzfail` (uzdoom@d862bf4347).
+- `Player.WaterClimbSpeed` sets a water climb's speed, 0 for none (`ComputeWaterClimbs`, uzdoom@73159dac3e).
+- `PowerMorph.MonsterClass` morphs a monster owner on the server and unmorphs it when the powerup ends, the powerup
+  leaving the beast first (uzdoom@2c09a443b4's monster branch). The class must come from `MorphedMonster`.
+- `PowerReflection.ReflectType` keeps the attack's damage type on the first reflection powerup held
+  (uzdoom@cde450dd8a).
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -216,6 +237,8 @@ server's world: what they change reaches clients as any damage, state or movemen
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
 - `computation/itemflags_compute` — a dead holder's weapon and input, the teleport freeze, a powerup's blink and what
   `sv_nohealth` and `sv_noarmor` remove.
+- `computation/physicsprops_compute` — the float bob's position and strength, the water climb and the ammo drop
+  factor.
 - `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
   `SHADOW` style and `TRANSLUCENT` check.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
@@ -234,6 +257,13 @@ server's world: what they change reaches clients as any damage, state or movemen
   removal), `g_shared/a_pickups.cpp` (`AInventory::Serialize`), `version.h` (SAVEVER 4564), `mcp_rpc.cpp`
   (`player.camera`'s `invBlendA`), `wadsrc/static/actors/shared/inventory.txt`, `shared/player.txt` and
   `doom/doomartifacts.txt` (the stock flags and freeze).
+- Movement, item and powerup properties: `actor.h` (their `AMETA_` keys, `GetBobOffset`, `BobPosition`,
+  `BobStrength`, `BobOffsetAt`), `thingdef/thingdef_properties.cpp`, `p_map.cpp` (the push, `P_CheckSlopeWalk`, the
+  dropoff), `p_mobj.cpp` (the water climb, the landing, the slope slide), `p_enemy.cpp` (`ModifyDropAmount`),
+  `p_interaction.cpp` (the reflection), `p_acs.cpp` (`SOUND_Push`), `g_shared/a_puzzleitems.cpp`,
+  `g_shared/a_artifacts.cpp` (`APowerMorph::InitEffect` and `EndEffect`), and `features/gamecopy/fields.h` and
+  `gamecopy.cpp` (`bobPosition`, `bobStrength`). `g_shared/a_morph.cpp`'s `P_MorphedDeath` skips the boss death of a
+  `MorphedMonster` spawned as itself, which crashed on its missing unmorphed actor.
 - `MASTERNOSEE`: `features/gamecopy/fields.h` and `gamecopy.cpp` (`viewHider`), `features/sprites/spritebuild.cpp`
   (`NeverDrawn`), with `ComputeViewHider` in `features/sprites/computation/spriteframe_compute`.
 - Chasing, explosions and raising: `p_enemy.cpp` (`DoWander`, `A_Wander`, `A_DoChase`, `A_Chase`), `p_map.cpp`
@@ -346,7 +376,7 @@ server's world: what they change reaches clients as any damage, state or movemen
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 106 of 106 pass there.
+  log, so each expectation is UZDoom's own: 112 of 112 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -372,7 +402,7 @@ server's world: what they change reaches clients as any damage, state or movemen
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (106 of 106 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (112 of 112 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -413,6 +443,13 @@ server's world: what they change reaches clients as any damage, state or movemen
   against UZDoom's picture.
 - `fuactl scenarios netdehflags`: `A_AddFlags` with SHADOW, TRANSLUCENT, BOUNCES and MAP07BOSS1 on the server, each
   client's and a late joiner's style, alpha, render flags, flags8 and bounce flags against the server's.
+- The movement, item and powerup properties: decorateuzdoom's `floatbobstrength` and `floatbobfactor` (a still
+  missile's height from a bobbing shooter), `landingspeed` (an `Ice` actor still sliding after landing), `slopesteep`
+  and `slopeslides` (a solid actor on a `Plane_Align` slope) and the ours-only `morphpower`, since UZDoom's own monster
+  PowerMorph overflows its duration and unmorphs the next tic. decorateweapons's `reflecttype`, `dropammo`,
+  `pushsound`, `puzzfail` and `waterclimb` steps play them as the player, with `god` off for the reflection. With
+  the new property lines stripped from the scenarios' DECORATE, exactly those ten fail and every other check passes.
+  The shared `lonebeastdies` kills a `MorphedMonster` spawned as itself, which crashed an older build.
 - `fuactl scenarios decoratedocs` (`tools/fuactl/scenarios/decoratedocs.mjs`): every DECORATE sample in
   `docs/modding/decorate` loads as one lump and each of its classes is summoned, offline and by a server's player, every
   client holding the classes the server still has. A sample the engine refuses stops the load.

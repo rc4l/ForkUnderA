@@ -1077,7 +1077,10 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.inventory = live.IsKindOf(RUNTIME_CLASS(AInventory));
 	player_t &me = players[consoleplayer];
 	out.cameraIcon = !(me.cheats & CF_CHASECAM) && me.camera != NULL && me.camera->player != NULL && &live == me.camera->player->pIcon;
-	out.bobTic = live.FloatBobPhase + level.maptime;
+	// [Doruk-Aksoy] Its class's bob is read only for an actor that bobs, since that is a meta lookup.
+	const bool bobs = (live.flags2 & MF2_FLOATBOB) != 0;
+	out.bobPosition = bobs ? live.BobPosition() : 0;
+	out.bobStrength = bobs ? live.BobStrength() : fixed_t(0);
 	out.fillcolor = (live.RenderStyle.Flags & STYLEF_ColorIsFixed) ? live.Ext().fillcolor : 0;
 	out.attackRadius = live.GetAttackRadius();
 	out.attackHeight = live.GetAttackHeight();
@@ -1246,7 +1249,7 @@ int FirstActorIn(const sector_t *sector)
 
 fixed_t BobOffset(const ActorRecord &a, fixed_t ticfrac)
 {
-	return (a.flags2 & MF2_FLOATBOB) ? AActor::BobOffsetAt(a.bobTic, ticfrac) : 0;
+	return (a.flags2 & MF2_FLOATBOB) ? AActor::BobOffsetAt(a.bobPosition, a.bobStrength, ticfrac) : 0;
 }
 
 void InitLevel()

@@ -31,6 +31,8 @@
 #include "sv_commands.h"
 #include "features/net-session/netrole.h"   // [rc4l] zx::net::IsServer
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputePowerupBlinkOff
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] MorphMonsterClass
+#include "a_sharedglobal.h"
 
 static FRandom pr_torch ("Torch");
 
@@ -1963,6 +1965,19 @@ void APowerMorph::InitEffect( )
 			ItemFlags |= IF_INITEFFECTFAILED;	// Let the caller know that the activation failed (can fail the pickup if appropriate)
 		}
 	}
+	// [Doruk-Aksoy] Any other holder turns into PowerMorph.MonsterClass until the powerup ends, by the server, as uzdoom@2c09a443.
+	else if (Owner != NULL && Owner->player == NULL && !zx::net::InClientMode())
+	{
+		// [Doruk-Aksoy] Long enough to outlast any powerup, short enough that level.time plus it cannot wrap.
+		const int untilEnd = 0x3FFFFFFF;
+		const FName monsterClass = zx::decorateuzdoom::MorphMonsterClass(this);
+		const PClass *const monster_class = monsterClass != NAME_None ? PClass::FindClass(monsterClass) : NULL;
+		// [Doruk-Aksoy] P_MorphMonster's pointer substitution moves Owner onto the morphed monster.
+		if (P_MorphMonster(Owner, monster_class, untilEnd, MorphStyle, PClass::FindClass(MorphFlash), PClass::FindClass(UnMorphFlash)))
+			ItemFlags |= IF_CREATECOPYMOVED;
+		else
+			ItemFlags |= IF_INITEFFECTFAILED;
+	}
 }
 
 //===========================================================================
@@ -1985,6 +2000,16 @@ void APowerMorph::EndEffect( )
 	// Abort if owner already unmorphed
 	if (Player == NULL)
 	{
+		// [Doruk-Aksoy] A living monster this turned unmorphs, by the server, this leaving the beast first so the beast's own end does not destroy it again.
+		if (!zx::net::InClientMode() && Owner->IsKindOf(RUNTIME_CLASS(AMorphedMonster)))
+		{
+			AMorphedMonster *const beast = static_cast<AMorphedMonster *>((AActor *)Owner);
+			if (beast->UnmorphedMe != NULL && beast->health > 0)
+			{
+				beast->RemoveInventory(this);
+				P_UndoMonsterMorph(beast, (beast->MorphStyle & MORPH_UNDOALWAYS) != 0);
+			}
+		}
 		return;
 	}
 

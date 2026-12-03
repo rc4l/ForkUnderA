@@ -135,10 +135,12 @@ export async function waitInLevel(inst, { timeoutMs = 90000, pollMs = 250, conne
 //
 // The general shape: do not assume a setting, OBSERVE it. Issue the toggle, read what the engine
 // says happened, and issue it again if that was the wrong direction.
-export async function ensureCheat(c, { command, onText, offText }, { exec }) {
+// [Doruk-Aksoy] `want` false turns the cheat off the same way, as a scenario whose player must take damage needs of a launch that turned god on.
+export async function ensureCheat(c, { command, onText, offText }, { exec }, want = true) {
+  const [wanted, other] = want ? [onText, offText] : [offText, onText];
   const first = await exec(c, command, { quietMs: 120 });
-  if (onText.test(first)) return { command, on: true, flipped: false };
-  if (offText.test(first)) {
+  if (wanted.test(first)) return { command, on: want, flipped: false };
+  if (other.test(first)) {
     const second = await exec(c, command, { quietMs: 120 });
     return { command, on: onText.test(second), flipped: true };
   }

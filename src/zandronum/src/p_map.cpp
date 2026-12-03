@@ -54,6 +54,7 @@
 #include "features/mbf21/computation/damage_groups_compute.h"
 #include "features/decorate-uzdoom/computation/radiusattack_compute.h"	// [Doruk-Aksoy] UZDoom's RADF_ flags
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] a rail's hit limit
+#include "features/decorate-uzdoom/classprops.h"	// [Doruk-Aksoy] MaxSlopeSteepness, PushSound
 #include "features/mbf21/computation/lineblock_compute.h"	// [Doruk-Aksoy] P_IsBlockedByLine
 #include "features/hitboxviz/hitboxviz.h"
 #include "p_trace.h"
@@ -959,7 +960,9 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 		frontplane = P_FindFloorPlane(ld->frontsector, tm.thing->x, tm.thing->y, tm.thing->floorz);
 		backplane = P_FindFloorPlane(ld->backsector, tm.thing->x, tm.thing->y, tm.thing->floorz);
 #endif
-		if (frontplane.c < STEEPSLOPE || backplane.c < STEEPSLOPE)
+		// [Doruk-Aksoy] The mover's MaxSlopeSteepness (uzdoom@a72fdd7e), looked up only beside a sloped floor.
+		const fixed_t steep = (frontplane.c < FRACUNIT || backplane.c < FRACUNIT) ? zx::decorateuzdoom::MaxSlopeSteepness(tm.thing) : 0;
+		if (frontplane.c < steep || backplane.c < steep)
 		{
 			const msecnode_t *node = tm.thing->touching_sectorlist;
 			bool allow = false;
@@ -967,7 +970,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 			while (node != NULL)
 			{
 				count++;
-				if (node->m_sector->floorplane.c < STEEPSLOPE)
+				if (node->m_sector->floorplane.c < steep)
 				{
 					allow = true;
 					break;
@@ -1645,6 +1648,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 	{ // Push thing
 		if (thing->lastpush != tm.PushTime)
 		{
+			// [Doruk-Aksoy] Its PushSound, unless it already plays it, sent to clients (uzdoom@a21d0c70).
+			const int push = zx::decorateuzdoom::PushSound(thing);
+			if (push != 0)
+				S_Sound(thing, CHAN_BODY | CHAN_NOSTOP, FSoundID(push), 1, ATTN_NORM, true);
 			thing->velx += FixedMul(tm.thing->velx, thing->pushfactor);
 			thing->vely += FixedMul(tm.thing->vely, thing->pushfactor);
 			thing->lastpush = tm.PushTime;
@@ -3775,7 +3782,9 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 		if (t < 0)
 		{ // Desired location is behind (below) the plane
 			// (i.e. Walking up the plane)
-			if (plane->c < STEEPSLOPE)
+			// [Doruk-Aksoy] The walker's MaxSlopeSteepness (uzdoom@a72fdd7e).
+			const fixed_t steep = zx::decorateuzdoom::MaxSlopeSteepness(actor);
+			if (plane->c < steep)
 			{ // Can't climb up slopes of ~45 degrees or more
 				if (actor->flags & MF_NOCLIP)
 				{
@@ -3786,12 +3795,12 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 					const msecnode_t *node;
 					bool dopush = true;
 
-					if (plane->c > STEEPSLOPE * 2 / 3)
+					if (plane->c > steep * 2 / 3)
 					{
 						for (node = actor->touching_sectorlist; node; node = node->m_tnext)
 						{
 							const sector_t *sec = node->m_sector;
-							if (sec->floorplane.c >= STEEPSLOPE)
+							if (sec->floorplane.c >= steep)
 							{
 								if (sec->floorplane.ZatPoint(destx, desty) >= actor->z - actor->MaxStepHeight)
 								{

@@ -647,6 +647,42 @@ DEFINE_PROPERTY(respawndice, I, Actor)
 	info->Class->Meta.SetMetaInt(AMETA_RespawnDice, i);
 }
 
+// [Doruk-Aksoy] uzdoom@a21d0c70: the sound a pushable thing makes when pushed.
+DEFINE_PROPERTY(pushsound, S, Actor)
+{
+	PROP_STRING_PARM(str, 0);
+	info->Class->Meta.SetMetaInt(AMETA_PushSound, S_FindSound(str));
+}
+
+// [Doruk-Aksoy] uzdoom@a72fdd7e: the floor normal's z below which a slope is too steep to stand on.
+DEFINE_PROPERTY(maxslopesteepness, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_MaxSlopeSteepness, i);
+}
+
+// [Doruk-Aksoy] uzdoom@0d9855cf: the falling speed past which a landing is hard.
+DEFINE_PROPERTY(landingspeed, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_LandingSpeed, i);
+}
+
+// [Doruk-Aksoy] uzdoom@2c7a0c87: how far a FLOATBOB actor bobs, 1.0 being 8 units.
+DEFINE_PROPERTY(floatbobstrength, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_FloatBobStrength, i);
+}
+
+// [Doruk-Aksoy] uzdoom@994078fe: how fast a FLOATBOB actor bobs, above 0.
+DEFINE_PROPERTY(floatbobfactor, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	if (i <= 0) I_Error("FloatBobFactor must be above 0.0");
+	info->Class->Meta.SetMetaFixed(AMETA_FloatBobFactor, i);
+}
+
 //==========================================================================
 //
 //==========================================================================
@@ -1761,6 +1797,13 @@ DEFINE_CLASS_PROPERTY(dropamount, I, Ammo)
 	info->Class->Meta.SetMetaInt (AIMETA_DropAmount, i);
 }
 
+// [Doruk-Aksoy] uzdoom@987a07bc: a further factor on the skill's dropped ammo.
+DEFINE_CLASS_PROPERTY(dropammofactormultiplier, F, Ammo)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_DropAmmoFactorMultiplier, i);
+}
+
 //==========================================================================
 //
 //==========================================================================
@@ -2041,6 +2084,13 @@ DEFINE_CLASS_PROPERTY(failmessage, T, PuzzleItem)
 {
 	PROP_STRING_PARM(str, 0);
 	info->Class->Meta.SetMetaString(AIMETA_PuzzFailMessage, str);
+}
+
+// [Doruk-Aksoy] uzdoom@d862bf43: the sound a puzzle item makes where it fails.
+DEFINE_CLASS_PROPERTY(failsound, S, PuzzleItem)
+{
+	PROP_STRING_PARM(str, 0);
+	info->Class->Meta.SetMetaInt(AMETA_PuzzFailSound, S_FindSound(str));
 }
 
 //==========================================================================
@@ -2717,6 +2767,13 @@ DEFINE_CLASS_PROPERTY_PREFIX(player, teleportfreezetime, I, PlayerPawn)
 {
 	PROP_INT_PARM(time, 0);
 	defaults->TeleportFreezeTime = time;
+}
+
+// [Doruk-Aksoy] uzdoom@73159dac: how fast a player climbs out of water up a wall, 0 for not at all.
+DEFINE_CLASS_PROPERTY_PREFIX(player, waterclimbspeed, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(speed, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_WaterClimbSpeed, speed);
 }
 
 //==========================================================================
@@ -3419,6 +3476,20 @@ DEFINE_CLASS_PROPERTY(unmorphflash, S, PowerMorph)
 {
 	PROP_STRING_PARM(str, 0);
 	defaults->UnMorphFlash = FName(str);
+}
+
+// [Doruk-Aksoy] uzdoom@2c09a443: the MorphedMonster a monster holding this powerup turns into.
+DEFINE_CLASS_PROPERTY(monsterclass, S, PowerMorph)
+{
+	PROP_STRING_PARM(str, 0);
+	info->Class->Meta.SetMetaInt(AMETA_MorphMonsterClass, FName(str).GetIndex());
+}
+
+// [Doruk-Aksoy] uzdoom@cde450dd: whether a reflection keeps the attack's own damage type, 1, or deals Reflection damage, 0.
+DEFINE_CLASS_PROPERTY(reflecttype, I, PowerReflection)
+{
+	PROP_INT_PARM(type, 0);
+	info->Class->Meta.SetMetaInt(AMETA_ReflectType, type);
 }
 
 // [Doruk-Aksoy] UZDoom's PowerSpeed.NoTrail, the NOTRAIL flag as a property: any value but 0 leaves no trail.

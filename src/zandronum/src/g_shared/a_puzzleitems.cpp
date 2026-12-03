@@ -13,6 +13,7 @@
 #include "deathmatch.h"
 #include "network.h"
 #include "sv_commands.h"
+#include "features/decorate-uzdoom/classprops.h"
 
 IMPLEMENT_CLASS (APuzzleItem)
 
@@ -44,7 +45,8 @@ bool APuzzleItem::Use (bool pickup)
 		return true;
 	}
 	// [RH] Always play the sound if the use fails.
-	S_Sound (Owner, CHAN_VOICE, "*puzzfail", 1, ATTN_IDLE, true);	// [BC] Inform the clients.
+	// [Doruk-Aksoy] The class's PuzzleItem.FailSound, *puzzfail by default (uzdoom@d862bf43).
+	S_Sound (Owner, CHAN_VOICE, FSoundID(zx::decorateuzdoom::PuzzFailSound(this)), 1, ATTN_IDLE, true);	// [BC] Inform the clients.
 
 	// [BB] The server has to generate the message in any case.
 	if (Owner != NULL && ( Owner->CheckLocalView (consoleplayer) || ( NETWORK_GetState( ) == NETSTATE_SERVER ) ) )

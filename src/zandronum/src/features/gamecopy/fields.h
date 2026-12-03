@@ -119,7 +119,8 @@ ZX_ACTOR_DERIVED(bool, isPlayer)
 ZX_ACTOR_DERIVED(int, playerIndex)           // [rc4l] its player's number, -1 for none
 ZX_ACTOR_DERIVED(bool, inventory)
 ZX_ACTOR_DERIVED(bool, cameraIcon)           // [rc4l] the camera player's icon, hidden outside the chase camera
-ZX_ACTOR_DERIVED(int, bobTic)                // [rc4l] FloatBobPhase plus the level's tic
+ZX_ACTOR_DERIVED(long long, bobPosition)    // [Doruk-Aksoy] where its float bob stands in fixed tics, FloatBobFactor applied, a builtin since this list expands inside structs
+ZX_ACTOR_DERIVED(fixed_t, bobStrength)       // [Doruk-Aksoy] its class's FloatBobStrength
 ZX_ACTOR_DERIVED(DWORD, fillcolor)            // [Doruk-Aksoy] the stencil colour, read only for a style that draws with it (STYLEF_ColorIsFixed), since it sits in the cold fields
 ZX_ACTOR_DERIVED(fixed_t, attackRadius)
 ZX_ACTOR_DERIVED(fixed_t, attackHeight)

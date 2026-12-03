@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
@@ -86,6 +86,15 @@ const tallTarget = (name) => actorDef(name, [...TARGET_PROPS.filter((p) => !p.st
 const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
 // [Doruk-Aksoy] Goes to Failed unless an expression holds.
 const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
+// [Doruk-Aksoy] A still missile that passes when it starts at `want`, and how a check fires it straight ahead from 40 up.
+const bobShot = (name, id, want) => actorDef(name, ["Projectile", "Speed 0", "Radius 2", "Height 2", "Damage 0"],
+  ["TNT1 A 1", `TNT1 A 0 A_JumpIf(${near("z", want, 0.2)}, "Right")`, ...verdictFrom("fail", id), "Right:", ...verdictFrom("pass", id)]);
+const fireBobShot = (name) => `TNT1 A 0 A_SpawnProjectile("${name}", 40, 0, 0, CMF_AIMDIRECTION)`;
+// [Doruk-Aksoy] A check's slope runs east from SLOPE_X0 to SLOPE_X1 of it, a slider dropping onto its middle and judged 14 tics on.
+export const SLOPE_X0 = 48, SLOPE_X1 = 112, SLOPE_RISE = 128;
+const SLOPE_MID = (SLOPE_X0 + SLOPE_X1) / 2;
+const slider = (name, id, props, test) => actorDef(name, ["Radius 8", "Height 16", "+SOLID", ...props],
+  ["TNT1 A 14", `TNT1 A 0 A_JumpIf(${test}, "Right")`, ...verdictFrom("fail", id), "Right:", ...verdictFrom("pass", id)]);
 
 // [Doruk-Aksoy] Each check: its states (ending at Pass, or falling to Fail), its properties, extra actors, and fua when only ours has it.
 export const CHECKS = [
@@ -449,6 +458,37 @@ export const CHECKS = [
     states: [...[["ZxFlagItem", ITEM_FLAGS], ["ZxFlagGun", WEAPON_FLAGS]].flatMap(([cls, flags]) => [spawn(cls, 64, 0, 0, asTracer),
       ...flags.flatMap((f) => [`TNT1 A 0 A_CheckFlag("${f}", "Has${f}", AAPTR_TRACER)`, "Goto Failed", `Has${f}:`]), "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)"]),
     'TNT1 A 0 A_CheckFlag("MASTERNOSEE", "Passed")'] },
+  // [Doruk-Aksoy] Shot straight ahead from 40 up, a missile starts at 40 plus its shooter's bob: none at strength 0, and 16 at strength 2 from phase 16, which a factor near 0 holds there.
+  { id: "floatbobstrength", what: "FloatBobStrength 0 leaves a FLOATBOB actor's missiles at their height", verdictBy: "ZxBobShotFlat",
+    props: ["+FLOATBOB", "FloatBobStrength 0"], defs: bobShot("ZxBobShotFlat", "floatbobstrength", 40), states: [fireBobShot("ZxBobShotFlat"), "TNT1 A -1", "Stop"] },
+  { id: "floatbobfactor", what: "FloatBobFactor scales how fast the bob runs from its FloatBobPhase, and FloatBobStrength how far it reaches", verdictBy: "ZxBobShotHigh",
+    props: ["+FLOATBOB", "FloatBobPhase 16", "FloatBobFactor 0.0001", "FloatBobStrength 2"], defs: bobShot("ZxBobShotHigh", "floatbobfactor", 56),
+    states: [fireBobShot("ZxBobShotHigh"), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] An Ice actor landing faster than its LandingSpeed stops dead, so one that lands at about -16 against -100 keeps its slide.
+  { id: "landingspeed", what: "LandingSpeed sets how fast an Ice actor must land to stop dead", verdictBy: "ZxIceDrop",
+    defs: actorDef("ZxIceDrop", ["DamageType Ice", "LandingSpeed -100", "Radius 4", "Height 8", "+NOBLOCKMAP"], ["TNT1 A 1", "Falling:",
+      'TNT1 A 1 A_JumpIf(velz == 0, "Landed")', "Loop", "Landed:", 'TNT1 A 0 A_JumpIf(velx > 1, "Slid")', ...verdictFrom("fail", "landingspeed"),
+      "Slid:", ...verdictFrom("pass", "landingspeed")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxIceDrop", 0, 0, 64, 4, 0, -12, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] Ours only: UZDoom adds a random to the powerup's int.max morph time, which overflows and unmorphs the beast the next tic.
+  { id: "morphpower", what: "PowerMorph.MonsterClass turns a monster holding the powerup into that class, and back when it runs out", props: ["+ISMONSTER"], fua: true,
+    defs: actorDef("ZxPowerBeastMark", ["+NOGRAVITY", "+NOINTERACTION"]) + actorDef("ZxPowerBeast : MorphedMonster", ["Radius 8", "Height 16", "-SOLID"],
+      ["TNT1 A 1", 'TNT1 A 0 A_SpawnItemEx("ZxPowerBeastMark", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"])
+      + actorDef("ZxMorphPower : PowerMorph", ['PowerMorph.MonsterClass "ZxPowerBeast"']) + actorDef("ZxMorphGiver : PowerupGiver", ["+INVENTORY.AUTOACTIVATE",
+        'Powerup.Type "ZxMorphPower"', "Powerup.Duration 10"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxMorphGiver")', "TNT1 A 1", 'TNT1 A 0 A_CheckProximity("Passed", "ZxPowerBeastMark", 64)'] },
+  // [Doruk-Aksoy] A MorphedMonster spawned as itself has no unmorphed actor behind it, and killing one crashed P_MorphedDeath.
+  { id: "lonebeastdies", what: "a MorphedMonster spawned as itself, with nothing morphed behind it, dies", props: ["+ISMONSTER"],
+    defs: actorDef("ZxLoneBeastMark", ["+NOGRAVITY", "+NOINTERACTION"]) + actorDef("ZxLoneBeast : MorphedMonster", ["Health 10", "Radius 8", "Height 16", "-SOLID", "+SHOOTABLE"],
+      ["TNT1 A -1", "Stop", "Death:", 'TNT1 A 0 A_SpawnItemEx("ZxLoneBeastMark", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxLoneBeast", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_SETMASTER)', "TNT1 A 1", "TNT1 A 0 A_KillChildren",
+      "TNT1 A 1", 'TNT1 A 0 A_CheckProximity("Passed", "ZxLoneBeastMark", 64)'] },
+  // [Doruk-Aksoy] Dropped onto a floor sloping up 128 over 64, steeper than the 0.7071 normal that slides: MaxSlopeSteepness 0 holds one still, and one without slides off.
+  { id: "slopesteep", what: "MaxSlopeSteepness 0 keeps an actor from sliding down a steep slope", verdictBy: "ZxSlideStill", slope: true,
+    defs: slider("ZxSlideStill", "slopesteep", ["MaxSlopeSteepness 0"], "abs(velx) < 0.01 && abs(vely) < 0.01 && z > 63"),
+    states: [spawn("ZxSlideStill", SLOPE_MID, 0, 90), "TNT1 A -1", "Stop"] },
+  { id: "slopeslides", what: "an actor without MaxSlopeSteepness slides down the same slope", verdictBy: "ZxSlideGoes", slope: true,
+    defs: slider("ZxSlideGoes", "slopeslides", [], "z < 48"), states: [spawn("ZxSlideGoes", SLOPE_MID, 0, 90), "TNT1 A -1", "Stop"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -523,6 +563,9 @@ export function buildMap({ withFua = true } = {}) {
     if (c.step) m.block(x + 64, y - 32, x + 128, y + 32, { ...ROOM, heightfloor: 32 }, 0);
     // [Doruk-Aksoy] The nobouncesky check has a sky floor 48 to 112 east of it.
     if (c.sky) m.block(x + 48, y - 32, x + 112, y + 32, { ...ROOM, texturefloor: "F_SKY1" }, 0);
+    // [Doruk-Aksoy] The slope checks have a floor that Plane_Align on its west line tilts from the room's 0 up to SLOPE_RISE at its east end.
+    if (c.slope) m.block(x + SLOPE_X0, y - 32, x + SLOPE_X1, y + 32, { ...ROOM, heightfloor: SLOPE_RISE }, 0, () => ({}), () => ({}),
+      (edge) => (edge === "west" ? { special: SPECIAL.Plane_Align, arg0: 1 } : {}));
     m.thing({ x, y, angle: 0, type: FIRST_NUM + CHECKS.indexOf(c) });
   });
   m.thing({ x: 1024, y: 128, angle: 0, type: THING.MapSpot, id: LIVE_SPOT });
