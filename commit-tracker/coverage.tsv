@@ -2036,7 +2036,7 @@ bcac352265225a68e290b31b6d6cbc70475f3aa0	2015-11-10T00:40:53Z	Merge branch 'mast
 20bf4d6c8ebe8cf4bc3fedf24e9a609843a8b5b3	2015-11-21T15:43:49Z	Fixed crash on finishgame CCMD in non-game modes	pending		/
 466d56a77a948eea5ec45bb92b331377fae02f33	2015-11-21T15:46:48Z	Merge pull request #426 from alexey-lysiuk/fix_finishgame	pending		/
 ab85319fbf16476cf2766e42a034b42feca55cca	2015-11-22T15:04:08Z	Merge pull request #425 from j-palomo/pickactor2	pending		/
-75855dc64a133a61cdc559b5520ad127540bf037	2015-11-25T07:44:19Z	A_FaceVelocity(offset, flags, ptr) - Changes the caller's angle and pitch according to the direction of velocity they're travelling. - FVF_NOPITCH and FVF_NOANGLE disable changing of pitch/angle respectively and should be counted as mutually exclusive, or the function does nothing. - FVF_INTERPOLATE - Interpolate's the angle and pitch changes. - FVF_RESETPITCH will, if there's no z velocity, reset the pitch to 0. Otherwise, the pitch remains unchanged.	pending		/
+75855dc64a133a61cdc559b5520ad127540bf037	2015-11-25T07:44:19Z	A_FaceVelocity(offset, flags, ptr) - Changes the caller's angle and pitch according to the direction of velocity they're travelling. - FVF_NOPITCH and FVF_NOANGLE disable changing of pitch/angle respectively and should be counted as mutually exclusive, or the function does nothing. - FVF_INTERPOLATE - Interpolate's the angle and pitch changes. - FVF_RESETPITCH will, if there's no z velocity, reset the pitch to 0. Otherwise, the pitch remains unchanged.	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4
 7b017f472aef982a0e4049809f4aefdeb57e6687	2015-11-25T10:49:34Z	- fixed: Due to the default skybox being moved to the global level data, there was insufficient information to distinguish between using the default skybox or the regular sky. Fixed by adding two new sector flags which get set by a 0-tid SkyPicker.	pending		/
 99fbb552969a127329fa03a82743bdeca49f311e	2015-11-25T10:50:03Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 4ed78d78cc30813b5919ae439160feaf81e61f68	2015-11-25T10:51:11Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
@@ -2051,8 +2051,8 @@ f4ab6074faf10624e76bad222cfe749d5c7bcbaf	2015-11-25T12:30:12Z	- today's 'GCC suc
 355f70986a9f106f857f38b261b0cd306659c114	2015-11-25T12:36:42Z	- fixed: 'give' inventory functions ignored an items MaxAmount setting.	pending		/
 78deb70a000b72be1bfa67f2ab84298ce4e941f4	2015-11-25T12:40:18Z	- fixed: ConfigSections were not properly deallocated	pending		/
 6efc2a0ec747d90c536c2b3cb525caae1a3559d8	2015-11-25T12:47:04Z	- fixed positioning of map name on Hexen automap.	pending		/
-ab5b1f479a66912bcbe6e1fca262e6e8386b6f8a	2015-11-26T03:49:25Z	Updated A_FaceVelocity. - Now includes anglelimit and pitchlimit. - Anglelimit and pitchlimit only allows the actor to turn this much, similar to A_FaceTarget's limit. FVF_RESETPITCH also respects the pitch limit. - (offset, anglelimit, pitchlimit, flags, ptr)	pending		/
-a1e31128508c750036209762b51a56cf6a72545e	2015-11-26T05:15:59Z	Removed FVF_RESETPITCH.	pending		/
+ab5b1f479a66912bcbe6e1fca262e6e8386b6f8a	2015-11-26T03:49:25Z	Updated A_FaceVelocity. - Now includes anglelimit and pitchlimit. - Anglelimit and pitchlimit only allows the actor to turn this much, similar to A_FaceTarget's limit. FVF_RESETPITCH also respects the pitch limit. - (offset, anglelimit, pitchlimit, flags, ptr)	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4
+a1e31128508c750036209762b51a56cf6a72545e	2015-11-26T05:15:59Z	Removed FVF_RESETPITCH.	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4
 7725e9d6410c94bb4ef515cff2996c55b0fc7a6b	2015-11-26T05:17:13Z	New line.	pending		/
 d730b06da702239d36842eb01174b8212248e858	2015-11-26T07:33:02Z	Added A_CheckSpecies(state jump, name species, ptr = AAPTR_DEFAULT) - Performs a state jump if the defined species name for the pointed actor matches the criteria.	pending		/
 fca469b053a86d17088a357e019485a25e69f5cf	2015-11-26T09:25:05Z	- moved the notification messages for SendToCommunicator into LANGUAGE.	pending		/
@@ -4529,7 +4529,7 @@ dde81b33ea39d0f6649794a94c1a12702511ff53	2016-08-21T06:45:21Z	- glEnable(GL_TEXT
 3e01039bbb49dc4f80b92a418602ab5a947c7fce	2016-08-21T12:47:56Z	Fixed missing #include for GCC/Clang	pending		/
 302f59ea33f557da33ca9b4555b4ad4a150c4633	2016-08-21T23:52:51Z	Fix r_clearbuffer color not being used	pending		/
 df4a8e38c5ef4a1d1bc51ae3354b411973e23aaa	2016-08-22T07:21:38Z	Add CheckActorState ACS function	ported	ACSF 99 as upstream (features/acs-parity)	e42e4a7ee605ded1f0c33eb4034f615a75bcf49f
-e22043a25b7f2d61ddcff44b6b014233022ba5eb	2016-08-22T07:46:00Z	Fixed: A_FaceMovementDirection would not adjust the angle if it was actually under the limit.	pending		/
+e22043a25b7f2d61ddcff44b6b014233022ba5eb	2016-08-22T07:46:00Z	Fixed: A_FaceMovementDirection would not adjust the angle if it was actually under the limit.	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4
 7ba5acfb35aeeda77458895c10e0dae6a9b3bc8a	2016-08-22T12:00:25Z	- added quad drawer interface so that this part can be done without altering a vertex buffer.	pending		/
 250be72939aec68b5f27e6efdf956a33c482c5ea	2016-08-22T13:31:23Z	- added handling for drawing with uniform vertices. It draws something but in the wrong place. Right now I have no idea what's happening...	pending		/
 1594cc95700ba77af4956899eb154002d551dcf7	2016-08-22T17:25:13Z	Only use KHR_debug if available	pending		/
@@ -4956,7 +4956,7 @@ c960742dbd197b9a73ba2ab0b1175e8e5d10655f	2016-10-01T09:47:21Z	Fix 64 bit compile
 3a3d538a45858d70d32a9e9584c9d9330d52656c	2016-10-01T16:22:00Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 cfa6b817b5b3af2c8590aadd133732971c146be0	2016-10-01T19:34:13Z	- made bloom and tonemap settings game specific and save all related CVARs.	pending		/
 ff0b87932356181232e9912c512d98288e91596d	2016-10-01T22:31:25Z	- added UDMF portal flags. Names are identical with Eternity for compatibility reasons.	pending		/
-80f2f5829f50a6ae7094c6b8989d680dee59375e	2016-10-01T22:43:05Z	- added A_SetRenderStyle function which replaces A_SetTranslucent. A_SetTranslucent had to be deprecated due to obsolete semantics of the renderstyle argument.	pending		/
+80f2f5829f50a6ae7094c6b8989d680dee59375e	2016-10-01T22:43:05Z	- added A_SetRenderStyle function which replaces A_SetTranslucent. A_SetTranslucent had to be deprecated due to obsolete semantics of the renderstyle argument.	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4
 51ffd6d9c64eb2ae5fdf572c32087337ab1042c8	2016-10-01T23:00:07Z	- fixed some warnings. - A_SetRenderStyle should not default to STYLE_None.	pending		/
 a89ec61dc11ed51fa15d4dee82987c619cabe894	2016-10-01T23:06:40Z	Merge http://github.com/coelckers/gzdoom	pending		/
 ff0d409e2bde15fbd39c1ae0cbeb6e05b92ae0db	2016-10-01T23:06:43Z	Merge http://github.com/rheit/zdoom	pending		/
@@ -5362,7 +5362,7 @@ b460ce31e820101bcf9bd8f5c6d931451d3f3085	2016-10-25T01:02:09Z	Merge http://githu
 81449728d7a6217460e9e451eca20232e86a3316	2016-10-25T07:25:57Z	Allows loading directories as IWADs using "-iwad" command line parameter.	pending		/
 34a07d4bd648db984b643ad43d4617afdaa1ce04	2016-10-25T07:29:12Z	Merge branch 'master' of https://github.com/rheit/zdoom into zscript	pending		/
 ae728cc61a1e4777bcdab90d4ba7d316431b2a45	2016-10-25T07:55:13Z	- made the count flags and NOBLOCKMAP and NOSECTOR read-only. These require special treatment to work which can only be done by a setter function.	pending		/
-656b8cb16e0baec82589f124b689397f5271e2f2	2016-10-25T08:15:24Z	- added explicit setter functions for the count and link flags so that A_ChangeFlag and A_SetFlag can be deprecated.	pending		/
+656b8cb16e0baec82589f124b689397f5271e2f2	2016-10-25T08:15:24Z	- added explicit setter functions for the count and link flags so that A_ChangeFlag and A_SetFlag can be deprecated.	adapted	DECORATE batch 2a (decorate-uzdoom)	19a6e96d4
 e39bf9eaeb7544762d65be41c1571a612c5595e3	2016-10-25T09:38:02Z	- made the bounce flags accessible after verifying that the code works for 16 bit variables. - fixed a deprecation warning with the Heresiarch by replacing A_ChangeFlag.	pending		/
 142278a8186725f65d4ac2fe8add1ad965f365ee	2016-10-25T11:29:58Z	- fixed incomplete commit for bounce flags - fixed flag clearing in new function.	pending		/
 449dfc3cdccc9bc50587e908ff2cee517bf6a3b0	2016-10-25T11:30:22Z	- removed test file from zscript.txt.	pending		/
@@ -15222,7 +15222,7 @@ ad8ae0f14669ae57dacd9cd433c216f6757b203f	2021-03-28T13:01:54Z	- set libADL and l
 25ab8e20ba2543b80b18bf396ceba95c4f7aef3c	2021-03-29T13:38:51Z	- Fix crash with fog and software light modes.	pending		/
 0ecd35b0b4c6fc6b7239595cd9b12a9ee1245745	2021-03-31T22:39:52Z	- remove Vulkan button on startup if Vulkan compilation is disabled	pending		/
 9be78b1ebdbd7c626bbe36cbc992ce3f6b6a10b1	2021-04-01T08:44:55Z	- unified continuous integration settings with Raze	pending		/
-55ce0510c2b181b941d30778f29b83a06955bb56	2021-04-04T06:57:56Z	- added a A_SetFriendly function	pending		/
+55ce0510c2b181b941d30778f29b83a06955bb56	2021-04-04T06:57:56Z	- added a A_SetFriendly function	adapted	no-file-overlap: upstream's is ZScript actor.txt; ours is thingdef_codeptr.cpp A_SetFriendly through features/actor-flags ChangeActorFlag	19a6e96d4
 ba146ed5e51da7cf666dad42056d6f2bf78035ee	2021-04-19T10:58:35Z	- Backend update from Raze	pending		/
 e24ff0ac9ced10a6beafb41889e5f04a53c0cf0a	2021-04-19T12:07:54Z	Don't warn about UDMF comments or user fields	pending		/
 de0361842fb9b086c092650ae02a2acbaefbd273	2021-04-19T15:05:52Z	- removed useless initializations in binds printing ACS code	pending		/
