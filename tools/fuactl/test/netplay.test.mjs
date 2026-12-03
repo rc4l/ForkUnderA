@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { serverArgs, clientArgs, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree } from "../src/netplay.mjs";
+import { serverArgs, clientArgs, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -19,7 +19,7 @@ test("a server that bound another game port than it was asked for stops the set,
   assert.deepEqual(f.execs, [], "no client joins a server on the wrong port");
   assert.deepEqual(f.stopped, [7900, 7901], "the client booted beside it stops with it");
   const held = fakes();
-  await assert.rejects(launchNetplay({ players: 1, basePort: 7900, gamePort: 10840 }, { ...held.deps, portFree: async (p) => p !== 10840 }), /game port 10840 is held by another engine/);
+  await assert.rejects(launchNetplay({ players: 1, basePort: 7900, gamePort: 10840 }, { ...held.deps, portFree: async (p) => p !== 10840, portWaitMs: 0 }), /game port 10840 is held by another engine/);
   assert.equal(held.launched.length, 0, "a game port held before the set launches nothing, since its first client connects while the server boots");
   assert.equal(netplayOptionsFromFlags({ port: "7891" }).gamePort, 10891);
   assert.equal(netplayOptionsFromFlags({ port: "7891", "game-port": "10999" }).gamePort, 10999);
@@ -340,4 +340,15 @@ test("a set names the first of its instances that left a crash log, and none whe
   assert.equal(setCrash({ server: null, clients: [] }, _fs), null);
   assert.equal(setCrash(null, _fs), null);
   assert.equal(memberName({ role: "observer", player: -1 }), "observer");
+});
+
+// [rc4l] A stopped engine's port frees a moment after it is gone, so the check waits for it rather than failing at once.
+test("portFreeWithin waits for a port that frees, and gives up on one that stays held", async () => {
+  let asks = 0;
+  assert.equal(await portFreeWithin(async () => ++asks >= 3, 10840, 1000, async () => {}), true);
+  assert.equal(asks, 3);
+  let waits = 0;
+  assert.equal(await portFreeWithin(async () => false, 10840, 300, async () => { waits++; }), false);
+  assert.equal(waits, 3);
+  assert.equal(await portFreeWithin(async () => false, 10840, 0, async () => { throw new Error("waited"); }), false);
 });
