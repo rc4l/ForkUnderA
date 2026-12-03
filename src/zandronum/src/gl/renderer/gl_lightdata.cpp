@@ -60,40 +60,8 @@
 // externally settable lighting properties
 
 
-CUSTOM_CVAR(Bool, r_enhanced_nightvision, true, CVAR_ARCHIVE|CVAR_NOINITCALL)
-{
-	// The fixed colormap state needs to be reset because if this happens when
-	// a shader is set to CM_LITE or CM_TORCH it won't register the change in behavior caused by this CVAR.
-	if (GLRenderer != NULL && GLRenderer->mShaderManager != NULL)
-	{
-		GLRenderer->mShaderManager->ResetFixedColormap();
-	}
-}
-
-
-
-//==========================================================================
-//
-// Sets up the fog tables
-//
-//==========================================================================
-
-
-CUSTOM_CVAR(Int, r_lightmode, 3 ,CVAR_ARCHIVE|CVAR_NOINITCALL)
-{
-	int newself = self;
-	if (newself > 4) newself=8;	// use 8 for software lighting to avoid conflicts with the bit mask
-	if (newself < 0) newself=0;
-	if (self != newself) self = newself;
-
-	// [BB] Enforce Doom lighting if requested by the dmflags.
-	// [EP] Honor the MAPINFO lightmode option if present.
-	if ( zadmflags & ZADF_FORCE_VIDEO_DEFAULTS )
-		glset.lightmode = (( IsLightmodeValid() == false ) ||
-			( ( glset.map_lightmode == 2 || glset.map_lightmode == 8 ) && gl.shadermodel < 4 )) ? 3 : glset.map_lightmode;
-	else
-		glset.lightmode = newself;
-}
+EXTERN_CVAR(Bool, r_enhanced_nightvision)
+EXTERN_CVAR(Int, r_lightmode)
 
 
 

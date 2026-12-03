@@ -52,18 +52,8 @@
 // Texture CVARs
 //
 //==========================================================================
-// [BB] Changed default
-CUSTOM_CVAR(Float,r_texture_filter_anisotropic,1.0f,CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
-{
-	if (GLRenderer != NULL && GLRenderer->mSamplerManager != NULL) GLRenderer->mSamplerManager->SetTextureFilterMode();
-}
-
-// [BB] Changed default
-CUSTOM_CVAR(Int, r_texture_filter, 0, CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
-{
-	if (self < 0 || self > 5) self=4;
-	if (GLRenderer != NULL && GLRenderer->mSamplerManager != NULL) GLRenderer->mSamplerManager->SetTextureFilterMode();
-}
+EXTERN_CVAR(Float, r_texture_filter_anisotropic)
+EXTERN_CVAR(Int, r_texture_filter)
 
 CUSTOM_CVAR(Int, gl_texture_format, 0, CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
 {
@@ -130,19 +120,4 @@ void FTexture::PrecacheGL(int cache)
 	}
 }
 
-//==========================================================================
-//
-// Precaches a GL texture
-//
-//==========================================================================
-
-void FTexture::UncacheGL()
-{
-	if (gl_info.precacheTime != TexMan.precacheTime)
-	{
-		if (gl_info.Material[0]) gl_info.Material[0]->Clean(true);
-		if (gl_info.Material[1]) gl_info.Material[1]->Clean(true);
-		gl_info.precacheTime = 0;
-	}
-}
 

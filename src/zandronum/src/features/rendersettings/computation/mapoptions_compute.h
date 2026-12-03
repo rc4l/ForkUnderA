@@ -11,6 +11,12 @@ namespace zx { namespace rendersettings {
 // [rc4l] Whether a map's MAPINFO light mode is one the renderers draw (0 to 4, or 8).
 bool ComputeLightmodeValid(int mapLightmode);
 
+// [Doruk-Aksoy] r_lightmode as it may be set: above 4 is 8, the software lighting kept clear of the bit mask, and below 0 is 0.
+int ComputeLightmodeSetting(int value);
+
+// [Doruk-Aksoy] The light mode a change of r_lightmode takes at once: the setting, or while the server forces the video defaults the map's valid MAPINFO choice, else 3.
+int ComputeLiveLightmode(int setting, bool forced, int mapLightmode);
+
 // [rc4l] A map's MAPINFO options, -1 where it leaves the setting to the player.
 struct MapRenderOptions
 {

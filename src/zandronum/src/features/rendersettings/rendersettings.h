@@ -38,6 +38,11 @@ extern int skyfog;
 extern PalEntry outsidefogcolor;
 extern float distfogtable[2][256];
 void gl_SetFogParams(int _fogdensity, PalEntry _outsidefogcolor, int _outsidefogdensity, int _skyfog);
+// [Doruk-Aksoy] The three fog values a savegame keeps (G_SerializeLevel), written and read in this order.
+class FArchive;
+void gl_SerializeGlobals(FArchive &arc);
+// [rc4l] Whether the map's MAPINFO light mode is one the renderers draw (mapoptions.cpp).
+bool IsLightmodeValid();
 
 EXTERN_CVAR(Int, r_light_ambient)
 EXTERN_CVAR(Int, r_distfog)

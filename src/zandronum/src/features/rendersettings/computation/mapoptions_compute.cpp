@@ -10,6 +10,18 @@ bool ComputeLightmodeValid(int mapLightmode)
 	return (mapLightmode >= 0 && mapLightmode <= 4) || mapLightmode == 8;
 }
 
+int ComputeLightmodeSetting(int value)
+{
+	if (value > 4) return 8;
+	return value < 0 ? 0 : value;
+}
+
+int ComputeLiveLightmode(int setting, bool forced, int mapLightmode)
+{
+	if (!forced) return setting;
+	return ComputeLightmodeValid(mapLightmode) ? mapLightmode : 3;
+}
+
 namespace {
 
 bool MapOrPlayer(int map, bool player)

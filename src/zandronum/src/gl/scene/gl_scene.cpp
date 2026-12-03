@@ -1020,10 +1020,6 @@ void FGLInterface::PrecacheTexture(FTexture *tex, int cache)
 	}
 }
 
-void gl_SerializeGlobals(FArchive &arc)
-{
-	arc << fogdensity << outsidefogdensity << skyfog;
-}
 
 //===========================================================================
 //

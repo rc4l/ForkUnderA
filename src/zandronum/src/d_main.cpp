@@ -637,10 +637,8 @@ CVAR (Flag, sv_shotgunstart,		dmflags2, DF2_SHOTGUNSTART);
 //==========================================================================
 
 // [BB/EP] Only necessary to handle ZADF_FORCE_VIDEO_DEFAULTS.
-#ifndef NO_GL
 EXTERN_CVAR(Int, r_lightmode)
 EXTERN_CVAR(Int, r_distfog)
-#endif
 
 // [AK] Added CVAR_CAMPAIGNLOCK and CVAR_GAMEPLAYFLAGSET.
 CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEPLAYFLAGSET)
@@ -684,15 +682,12 @@ CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEP
 	// [AK] Moved everything into a separate function to avoid code duplication.
 	SERVER_FlagsetChanged( self );
 
-#ifndef NO_GL
 	// [BB/EP] This makes r_lightmode and r_distfog handle ZADF_FORCE_VIDEO_DEFAULTS.
-	// [BB] Don't do this on startup since gl.flags is not properly initialized yet.
 	if ( gamestate != GS_STARTUP )
 	{
 		r_lightmode.Callback();
 		r_distfog.Callback();
 	}
-#endif
 }
 
 CVAR (Flag, sv_noidentifytarget,			zadmflags, ZADF_NO_IDENTIFY_TARGET);

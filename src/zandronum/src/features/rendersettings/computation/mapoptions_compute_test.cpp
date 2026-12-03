@@ -20,6 +20,23 @@ TEST(MapOptions, OnlyTheDrawnLightModesAreValid)
 	for (int m : { -1, 5, 7, 9 }) EXPECT_FALSE(ComputeLightmodeValid(m)) << m;
 }
 
+// [Doruk-Aksoy] Moved out of GL (Legacy)'s r_lightmode callback, whose shader-model test was always false.
+TEST(MapOptions, TheLightModeSettingKeepsToTheDrawnModes)
+{
+	EXPECT_EQ(8, ComputeLightmodeSetting(5));
+	EXPECT_EQ(8, ComputeLightmodeSetting(16));
+	EXPECT_EQ(0, ComputeLightmodeSetting(-2));
+	EXPECT_EQ(4, ComputeLightmodeSetting(4));
+}
+
+TEST(MapOptions, AForcedLightModeIsTheMapsValidChoiceElseThree)
+{
+	EXPECT_EQ(2, ComputeLiveLightmode(2, false, 8));
+	EXPECT_EQ(8, ComputeLiveLightmode(2, true, 8));
+	EXPECT_EQ(3, ComputeLiveLightmode(2, true, -1));
+	EXPECT_EQ(3, ComputeLiveLightmode(2, true, 6));
+}
+
 TEST(MapOptions, AMapThatSetsNothingTakesThePlayersSettings)
 {
 	const ResolvedRenderSettings r = ComputeMapRenderSettings(kMapLeavesAll, kPlayer);

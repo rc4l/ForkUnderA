@@ -2,10 +2,12 @@
 
 #include "features/rendersettings/rendersettings.h"
 #include "features/rendersettings/computation/forcedvideo_compute.h"
+#include "features/rendersettings/computation/mapoptions_compute.h"   // [Doruk-Aksoy] ComputeLightmodeSetting, ComputeLiveLightmode
 #include "features/levelmesh/computation/shading_compute.h"   // [rc4l] ShadingEnv
 #include "doomstat.h"   // [rc4l] zadmflags
 #include "g_level.h"    // [rc4l] level.flags
 #include "d_player.h"   // [rc4l] P_ResetPlayerPitchLimits
+#include "farchive.h"   // [Doruk-Aksoy] gl_SerializeGlobals
 
 #include <string.h>   // [rc4l] memset, clearing the map sections
 
@@ -16,6 +18,25 @@ long gl_frameCount;
 int fogdensity;
 int outsidefogdensity;
 int skyfog;
+
+void gl_SerializeGlobals(FArchive &arc)
+{
+	arc << fogdensity << outsidefogdensity << skyfog;
+}
+
+// [Doruk-Aksoy] The light mode, the night vision look and the texture filter, moved from GL (Legacy)'s files with what their callbacks did for every renderer.
+CUSTOM_CVAR(Int, r_lightmode, 3, CVAR_ARCHIVE|CVAR_NOINITCALL)
+{
+	const int setting = zx::rendersettings::ComputeLightmodeSetting(self);
+	if (self != setting) self = setting;
+	glset.lightmode = zx::rendersettings::ComputeLiveLightmode(setting, (zadmflags & ZADF_FORCE_VIDEO_DEFAULTS) != 0, glset.map_lightmode);
+}
+CVAR(Bool, r_enhanced_nightvision, true, CVAR_ARCHIVE|CVAR_NOINITCALL)
+CVAR(Float, r_texture_filter_anisotropic, 1.0f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
+CUSTOM_CVAR(Int, r_texture_filter, 0, CVAR_ARCHIVE|CVAR_GLOBALCONFIG|CVAR_NOINITCALL)
+{
+	if (self < 0 || self > 5) self = 4;
+}
 
 DWORD gl_fixedcolormap;
 area_t in_area;
