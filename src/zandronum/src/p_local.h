@@ -579,7 +579,9 @@ enum	// P_LineAttack flags
 {
 	LAF_ISMELEEATTACK = 1,
 	LAF_NORANDOMPUFFZ = 2,
-	LAF_NOIMPACTDECAL = 4
+	LAF_NOIMPACTDECAL = 4,
+	// [Doruk-Aksoy] uzdoom@10fabc3ab7: only a stand-in puff where the shot lands, returned unsent, with no damage, sound or mark.
+	LAF_NOINTERACT = 8,
 };
 
 AActor *P_LineAttack (AActor *t1, angle_t angle, fixed_t distance, int pitch, int damage, FName damageType, const PClass *pufftype, int flags = 0, AActor **victim = NULL, int *actualdamage = NULL);

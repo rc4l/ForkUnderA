@@ -13,10 +13,10 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
-| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun` |
+| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height |
 | Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
-| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ` |
+| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER` |
 
 - A field a mod's global constant shares a name with now resolves to the field, as in UZDoom; none of the user's mods
   define one.
@@ -73,6 +73,13 @@ copy's bob), the inventory
   reads `limit` and leaves it unused, as UZDoom does, and its `veleffect` replaces the 3 tics its aim trailed behind.
   The trail's spiral start reaches clients in `WeaponRailgun`'s extended block, which `ComputeRailgunExtended` sends
   when any parameter leaves its default.
+- Bullet missiles (uzdoom@3c7e1e0528 and its follow-ups) are spawned on the server alone. Each is spawned unsent,
+  turned by `A_Face` to the bottom of its bullet's puff, given the puff as `ComputeBulletMissilePointers` says, and
+  only then sent (`SendSpawnedMissile`). Where the bullet left no puff, `P_LineAttack`'s `LAF_NOINTERACT` traces the
+  same line without hurting, waking or triggering anything. It returns a stand-in puff at the spot
+  `ComputeNoInteractPuff` picks, which the missile aims at and which is then destroyed, never sent.
+- `A_Face` takes UZDoom's pitch fixes (uzdoom@d46ceafd35, uzdoom@69cbb7a38): a target above gives a negative pitch,
+  and a caller shorter than 32 measures from its middle. Only a `max_pitch` of 180 or less sets pitch at all.
 
 ## Inventory, morphing and monsters
 
@@ -164,7 +171,8 @@ server's world: what they change reaches clients as any damage, state or movemen
 - `computation/raiseflags_compute` — `P_Thing_Raise`'s room check and side for its `RF_` flags.
 - `computation/radiusgive_compute` — who `A_RadiusGive` gives to, its range and its limit.
 - `computation/weaponparams_compute` — `A_Tracer2`'s turn, the BFG ray's skip, `A_SelectWeapon`'s choice,
-  `A_CustomPunch`'s sound, where a rail stops and when its trail command is extended.
+  `A_CustomPunch`'s sound, where a rail stops and when its trail command is extended, a bullet missile's pointers
+  and where a stand-in puff goes.
 - `computation/actionparams_compute` — `A_SetInventory`'s step, `A_RadiusDamageSelf`'s falloff and
   `A_SetChaseThreshold`'s floor.
 - `computation/weaponbuttons_compute` — which weapon buttons an `A_WeaponReady` allows and which held one wins.
@@ -192,6 +200,11 @@ server's world: what they change reaches clients as any damage, state or movemen
   `P_RailAttackWithPossibleSpread`), `p_effect.{h,cpp}` (`P_DrawRailTrail`'s spiral), `p_enemy.cpp` (`A_Railgun`),
   `g_doom/a_doomweaps.cpp` (`A_FireRailgun`), `thingdef/thingdef_codeptr.cpp` (`A_RailAttack`, `A_CustomRailgun`),
   `protocolspec/spec.weapons.txt`, `sv_commands.{h,cpp}` and `cl_main.cpp` (`WeaponRailgun`'s `spiralOffset`).
+- Bullet missiles: `p_local.h` (`LAF_NOINTERACT`), `p_map.cpp` (`P_LineAttack`'s stand-in puff),
+  `thingdef/thingdef_codeptr.cpp` (`AimBulletMissile`, `FireCustomBulletMissile`, `FireBulletMissile`,
+  `A_CustomBulletAttack`, `A_FireBulletsHelper`, `A_CustomFireBullets`, `A_FireBullets`), `g_doom/a_doomweaps.cpp`
+  (`A_CustomFireBullets`' declaration), `features/net-replication/actorstate` (`SendSpawnedMissile`), `p_enemy.cpp`
+  (`A_Face`'s pitch).
 - User states: `p_pspr.cpp` (the `WRF_` enum and button table, `P_SetPsprite`, `A_WeaponReady`, `P_CheckWeaponButtons`
   in place of `P_CheckWeaponReload`/`P_CheckWeaponZoom` and `P_ReloadWeapon`/`P_ZoomWeapon`), `g_shared/a_pickups.h` and
   `a_weapons.cpp` (`GetStateForButtonName` in place of `GetRelState`/`GetZoomState`), `d_player.h` (`WF_USER1OK`-`4`,
@@ -276,7 +289,7 @@ server's world: what they change reaches clients as any damage, state or movemen
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 95 of 95 pass there.
+  log, so each expectation is UZDoom's own: 98 of 98 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -285,12 +298,13 @@ server's world: what they change reaches clients as any damage, state or movemen
   items that `A_SetInventory` the player up and down (dropping `TakeInventory`, 176, fails the take), a gun whose
   `WRF_ALLOWUSER2` state marks the player through a script only the server runs (an unallowed `User1` must not), a
   rail whose `limit` of 2 stops it in the second of three things in line (counted by the puffs that mark the player,
-  3 with no limit), and an item that `A_Morph`s the player, judged by the morph weapon they then hold.
+  3 with no limit), an `A_FireBullets` whose missile marks the player only when it holds the puff as its tracer and
+  turns to it, and an item that `A_Morph`s the player, judged by the morph weapon they then hold.
 - `fuactl scenarios decorateflags` (`tools/fuactl/scenarios/decorateflags.mjs`): the moved flags read back at map start,
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (95 of 95 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (98 of 98 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -299,6 +313,9 @@ server's world: what they change reaches clients as any damage, state or movemen
 - The railgun checks: `railcustomargs` holds `A_CustomRailgun`'s new arguments to UZDoom's, its limit unused;
   `railpuffz` fails without `RGF_NORANDOMPUFFZ` (its puff lands up to 4 off) and `railveleffect` with a `veleffect` of
   3, in both engines. The trail's spiral start is covered by `ComputeRailgunExtended`'s test and the protocol golden.
+- The bullet missile checks: `bulletmissile` fails without its missile, without `CBAF_PUFFTRACER`, with no sideways
+  offset and with a spawn height of 0, in both engines. `facepitch` and `faceshort` fail on a build without A_Face's
+  fixes. Our DECORATE reads `pitch` from 0 to 360 and UZDoom's from -90 to 90, so `facepitch` accepts either.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
   picture and ours on each API.

@@ -634,6 +634,62 @@ actor DeadeyeZombie : ZombieMan
 }
 ```
 
+`A_FireBullets` and `A_CustomBulletAttack` take three more arguments: `missile`, `spawnheight` (32 by default) and
+`spawnofs_xy`. With a missile named, each bullet also fires that missile from `spawnheight` above the shooter and
+`spawnofs_xy` to its right, aimed at the bottom of the bullet's puff. Where a bullet leaves no puff, the missile
+aims at where the puff would have been. The bullet still does the damage; the missile is for show unless it has
+damage of its own. `FBF_PUFFTARGET`, `FBF_PUFFMASTER` and `FBF_PUFFTRACER` (and the `CBAF_` flags of the same
+names) make the puff the missile's target, master or tracer.
+
+`A_Face`, `A_FaceTarget`, `A_FaceMaster` and `A_FaceTracer` now set pitch as UZDoom does. With a `max_pitch` of 180 or
+less, a target above gives a negative pitch, which looks up. A caller shorter than 32 measures from its own middle.
+
+```
+// A chaingun whose every bullet trails a tracer from beside the barrel to where it hit.
+actor TracerChaingun : Chaingun replaces Chaingun
+{
+    States
+    {
+    Fire:
+        CHGG AB 4 A_FireBullets(5.6, 0, 1, 5, "BulletPuff", FBF_USEAMMO, 0, "TracerRound", 34, 6)
+        CHGG B 0 A_ReFire
+        Goto Ready
+    }
+}
+
+actor TracerRound
+{
+    Projectile
+    Speed 60
+    Radius 2
+    Height 2
+    Damage 0
+    RenderStyle Add
+    +BRIGHT
+    States
+    {
+    Spawn:
+        PUFF A -1
+        Stop
+    Death:
+        TNT1 A 0
+        Stop
+    }
+}
+
+// A zombie whose rifle fires glowing slugs, each of which holds its puff as its tracer.
+actor SlugZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomBulletAttack(22.5, 0, 1, 9, "BulletPuff", 0, CBAF_PUFFTRACER, AAPTR_TARGET, "TracerRound", 32, 0)
+        Goto See
+    }
+}
+```
+
 ### Inventory, morphing and monsters
 
 `A_SetInventory(item, amount, ptr, beyondMax)` sets how many of an item an actor holds, giving or taking the

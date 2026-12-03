@@ -386,6 +386,24 @@ export const CHECKS = [
       'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 128)', ...hurt("AAPTR_TARGET", "Failed"),
       'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 128, 0, 1.0, 1.0, "None", 0, 270, 0, 0)',
       ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] Ours reads pitch as an angle from 0 to 360 and UZDoom from -90 to 90, so up is past 180 here and below 0 there.
+  { id: "facepitch", what: "A_FaceTarget pitches a looker up, a negative pitch, at a target above it", defs: dummy("ZxHighFace", ["Height 16"]),
+    states: [pointAt("ZxHighFace", 64, 0, 128), "TNT1 A 0 A_FaceTarget(0, 180)", jumpIf("pitch < -10 || (pitch > 180 && pitch < 350)")] },
+  // [Doruk-Aksoy] Both 16 high, so the looker's middle and the target's middle are level, where the old height of 32 looked down.
+  { id: "faceshort", what: "A_FaceTarget from a looker shorter than 32 looks from its own middle", props: ["Height 16"], defs: dummy("ZxLevelFace", ["Height 16"]),
+    states: [pointAt("ZxLevelFace", 64, 0, 0), "TNT1 A 0 A_FaceTarget(0, 180)", jumpIf("abs(pitch) < 0.01")] },
+  // [Doruk-Aksoy] Spawned 16 to the shooter's right and 32 up, the missile must turn left and down to the puff a level bullet leaves at 16.
+  { id: "bulletmissile", what: "A_CustomBulletAttack fires its missile at the bullet's puff, which CBAF_PUFFTRACER makes its tracer", verdictBy: "ZxBulletMissile",
+    props: ["FloatSpeed 0"],
+    defs: actorDef("ZxBulletTarget", [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 32", "+NOBLOOD"])
+      + actorDef("ZxBulletPuff", ["+NOGRAVITY", "+NOBLOCKMAP", "+ALWAYSPUFF", "+PUFFONACTORS"])
+      + actorDef("ZxBulletMissile", ["Projectile", "Speed 10", "Radius 2", "Height 2", "Damage 0"], ["TNT1 A 1",
+        'TNT1 A 0 A_CheckFlag("ALWAYSPUFF", "Traced", AAPTR_TRACER)', ...verdictFrom("fail", "bulletmissile"),
+        "Traced:", 'TNT1 A 0 A_JumpIf(velx > 5 && vely > 0.1 && velz < 0, "Aimed")', ...verdictFrom("fail", "bulletmissile"),
+        "Aimed:", ...verdictFrom("pass", "bulletmissile")]),
+    states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
+      "TNT1 A -1", "Stop"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

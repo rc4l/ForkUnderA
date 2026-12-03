@@ -3425,6 +3425,11 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 		{
 			target_z = other->z + other->height / 2;
 		}
+		// [Doruk-Aksoy] uzdoom@69cbb7a38: a caller shorter than 32 looks from its own middle.
+		if (source_z >= self->z + self->height)
+		{
+			source_z = self->z + self->height / 2;
+		}
 
 		// [rc4l] uzdoom@53fd57d6b -- FAF_* pick an explicit aim height. Note there is no
 		// +32*FRACUNIT here on purpose; that is what FAF_BOTTOM exists to opt out of.
@@ -3443,7 +3448,8 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 		double dist_z = (double)(target_z - source_z);
 		double dist = sqrt(dist_x*dist_x + dist_y*dist_y + dist_z*dist_z);
 
-		int other_pitch = (int)rad2bam(asin(dist_z / dist));
+		// [Doruk-Aksoy] uzdoom@d46ceafd35: negative pitch looks up, so a target above gives a negative pitch.
+		int other_pitch = -(int)rad2bam(asin(dist_z / dist));
 
 		if (max_pitch != 0)
 		{

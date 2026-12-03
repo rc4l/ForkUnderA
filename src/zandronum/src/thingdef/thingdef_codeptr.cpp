@@ -1582,6 +1582,72 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomMissile)
 // An even more customizable hitscan attack
 //
 //==========================================================================
+// [Doruk-Aksoy] A bullet's missile: its type, and its spawn height and sideways offset (uzdoom@3c7e1e0528).
+struct BulletMissile
+{
+	const PClass *type;
+	fixed_t height;
+	fixed_t offsetXY;
+};
+
+//==========================================================================
+//
+// [Doruk-Aksoy] uzdoom@7544adfc91's AimBulletMissile: the missile turned to the puff's base and sped along that line,
+// taking the puff as the pointers its flags name, a stand-in puff destroyed, and the missile then sent.
+//
+//==========================================================================
+static void AimBulletMissile(AActor *proj, AActor *puff, int flags, bool standIn, bool customBulletAttack)
+{
+	if (proj != NULL && puff != NULL)
+	{
+		A_Face(proj, puff, 0, 0, 0, 0, FAF_BOTTOM);
+		const angle_t an = proj->angle >> ANGLETOFINESHIFT;
+		const angle_t pitch = (angle_t)(proj->pitch) >> ANGLETOFINESHIFT;
+		const fixed_t flat = FixedMul(proj->Speed, finecosine[pitch]);
+		proj->velx = FixedMul(flat, finecosine[an]);
+		proj->vely = FixedMul(flat, finesine[an]);
+		proj->velz = -FixedMul(proj->Speed, finesine[pitch]);
+		const int pointers = ComputeBulletMissilePointers(flags, customBulletAttack, standIn);
+		if (pointers & kBulletMissileTarget) proj->target = puff;
+		if (pointers & kBulletMissileMaster) proj->master = puff;
+		if (pointers & kBulletMissileTracer) proj->tracer = puff;
+	}
+	if (puff != NULL && standIn)
+		puff->Destroy();
+	zx::netreplication::SendSpawnedMissile(proj);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_CustomBulletAttack's missile for one bullet (uzdoom@3c7e1e0528): spawned beside the shooter at
+// SpawnHeight, turned to the bullet's puff or to a stand-in puff where the bullet would have landed.
+//
+//==========================================================================
+static void FireCustomBulletMissile(AActor *self, const PClass *missile, fixed_t height, fixed_t offsetXY, AActor *puff,
+	angle_t pangle, int slope, fixed_t range, const PClass *pufftype, int flags, int laflags)
+{
+	const angle_t side = (pangle - ANGLE_90) >> ANGLETOFINESHIFT;
+	const fixed_t homeX = self->x, homeY = self->y;
+	// [Doruk-Aksoy] The shooter stands at the offset only while the missile spawns, as UZDoom's SetXYZ does.
+	self->x += FixedMul(offsetXY, finecosine[side]);
+	self->y += FixedMul(offsetXY, finesine[side]);
+	AActor *proj = P_SpawnMissileAngleZSpeed(self, self->z + self->GetBobOffset() + height, missile, self->angle, 0,
+		GetDefaultByType(missile)->Speed, self, false, false);
+	self->x = homeX;
+	self->y = homeY;
+	if (proj == NULL)
+		return;
+	const bool standIn = (puff == NULL);
+	if (standIn)
+		puff = P_LineAttack(self, pangle, range, slope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT);
+	if (puff == NULL)
+	{
+		zx::netreplication::SendSpawnedMissile(proj);
+		return;
+	}
+	AimBulletMissile(proj, puff, flags, standIn, true);
+}
+
 enum CBA_Flags
 {
 	CBAF_AIMFACING = 1,
@@ -1593,7 +1659,7 @@ enum CBA_Flags
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 {
-	ACTION_PARAM_START(8);
+	ACTION_PARAM_START(11);
 	ACTION_PARAM_ANGLE(Spread_XY, 0);
 	ACTION_PARAM_ANGLE(Spread_Z, 1);
 	ACTION_PARAM_INT(NumBullets, 2);
@@ -1603,6 +1669,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 	ACTION_PARAM_INT(Flags, 6);
 	// [rc4l] uzdoom@91bfe4cce: aim at any pointer, not just target.
 	ACTION_PARAM_INT(ptr, 7);
+	// [Doruk-Aksoy] uzdoom@3c7e1e0528: a missile fired at each bullet's puff.
+	ACTION_PARAM_CLASS(Missile, 8);
+	ACTION_PARAM_FIXED(SpawnHeight, 9);
+	ACTION_PARAM_FIXED(SpawnOfsXY, 10);
 
 	AActor *ref = COPY_AAPTR(self, ptr);
 
@@ -1646,7 +1716,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 			if (!(Flags & CBAF_NORANDOM))
 				damage *= ((pr_cabullet()%3)+1);
 
-			P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, pufftype, laflags);
+			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, pufftype, laflags);
+			if (Missile != NULL && !zx::net::InClientMode())
+				FireCustomBulletMissile(self, Missile, SpawnHeight, SpawnOfsXY, puff, angle, slope, Range, pufftype, Flags, laflags);
 		}
     }
 }
@@ -1779,6 +1851,28 @@ enum FB_Flags
 	FBF_NORANDOMPUFFZ = 32,
 };
 
+//==========================================================================
+//
+// [Doruk-Aksoy] A_FireBullets' missile for one bullet, on the server: fired along the shooter's aim and turned to the
+// bullet's puff, or to a stand-in puff where the bullet would have landed (uzdoom@376c9b0306).
+//
+//==========================================================================
+static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor *puff, int bangle, int bslope, fixed_t range,
+	const PClass *pufftype, int flags, int laflags)
+{
+	if (missile.type == NULL || zx::net::InClientMode())
+		return;
+	const angle_t side = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
+	AActor *proj = P_SpawnPlayerMissile(self, FixedMul(missile.offsetXY, finecosine[side]), FixedMul(missile.offsetXY, finesine[side]),
+		missile.height, missile.type, bangle, NULL, NULL, false, true, false);
+	if (proj == NULL)
+		return;
+	const bool standIn = (puff == NULL);
+	if (standIn)
+		puff = P_LineAttack(self, bangle, range, bslope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT);
+	AimBulletMissile(proj, puff, flags, standIn, false);
+}
+
 // [BB] This functions is needed to keep code duplication at a minimum while applying the spread power.
 void A_FireBulletsHelper ( AActor *self,
 						   int NumberOfBullets,
@@ -1791,7 +1885,8 @@ void A_FireBulletsHelper ( AActor *self,
 						   const angle_t Spread_XY,
 						   const angle_t Spread_Z,
 						   const int Flags,
-						   const int laflags )
+						   const int laflags,
+						   const BulletMissile &missile )
 {
 	if ((NumberOfBullets==1 && !player->refire) || NumberOfBullets==0)
 	{
@@ -1800,7 +1895,8 @@ void A_FireBulletsHelper ( AActor *self,
 		if (!(Flags & FBF_NORANDOM))
 			damage *= ((pr_cwbullet()%3)+1);
 
-		P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags);
+		AActor *puff = P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags);
+		FireBulletMissile(self, missile, puff, bangle, bslope, Range, PuffType, Flags, laflags);
 	}
 	else 
 	{
@@ -1825,21 +1921,27 @@ void A_FireBulletsHelper ( AActor *self,
 			if (!(Flags & FBF_NORANDOM))
 				damage *= ((pr_cwbullet()%3)+1);
 
-			P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags);
+			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags);
+			// [Doruk-Aksoy] Each missile leaves along the shooter's own aim, as UZDoom's do.
+			FireBulletMissile(self, missile, puff, bangle, bslope, Range, PuffType, Flags, laflags);
 		}
 	}
 }
 // [BB] This function should be called by all bullet firing weapons to reduce code duplication.
+// [Doruk-Aksoy] uzdoom@3c7e1e0528: Missile, SpawnHeight and SpawnOfsXY fire a missile at each bullet's puff.
 void A_CustomFireBullets( AActor *self,
 						  angle_t Spread_XY,
-						  angle_t Spread_Z, 
+						  angle_t Spread_Z,
 						  int NumberOfBullets,
 						  int DamagePerBullet,
 						  const PClass * PuffType,
 						  const char *AttackSound = NULL,
 						  int Flags = 1,
 						  fixed_t Range = 0,
-						  const bool pPlayAttacking = true ){
+						  const bool pPlayAttacking = true,
+						  const PClass *Missile = NULL,
+						  fixed_t SpawnHeight = 32 * FRACUNIT,
+						  fixed_t SpawnOfsXY = 0 ){
   	if ( self->player == NULL)
 		return;
 
@@ -1852,6 +1954,7 @@ void A_CustomFireBullets( AActor *self,
 	int bangle;
 	int bslope = 0;
 	int laflags = (Flags & FBF_NORANDOMPUFFZ)? LAF_NORANDOMPUFFZ : 0;
+	const BulletMissile missile = { Missile, SpawnHeight, SpawnOfsXY };
 
 	if ((Flags & FBF_USEAMMO) && weapon)
 	{
@@ -1907,12 +2010,12 @@ void A_CustomFireBullets( AActor *self,
 		return;
 	}
 
-	A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle, bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags );
+	A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle, bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags, missile );
 
 	if ( self->player->cheats2 & CF2_SPREAD )
 	{
-		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle + ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags );
-		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle - ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags );
+		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle + ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags, missile );
+		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle - ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags, missile );
 	}
 
 	// [BB] Even with the online hitscan decal hack (and clientside puffs), a client has to stop here.
@@ -1958,7 +2061,7 @@ void A_CustomFireBullets( AActor *self,
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireBullets)
 {
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(10);
 	ACTION_PARAM_ANGLE(Spread_XY, 0);
 	ACTION_PARAM_ANGLE(Spread_Z, 1);
 	ACTION_PARAM_INT(NumberOfBullets, 2);
@@ -1966,10 +2069,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireBullets)
 	ACTION_PARAM_CLASS(PuffType, 4);
 	ACTION_PARAM_INT(Flags, 5);
 	ACTION_PARAM_FIXED(Range, 6);
+	// [Doruk-Aksoy] uzdoom@3c7e1e0528: a missile fired at each bullet's puff.
+	ACTION_PARAM_CLASS(Missile, 7);
+	ACTION_PARAM_FIXED(SpawnHeight, 8);
+	ACTION_PARAM_FIXED(SpawnOfsXY, 9);
 
 	if (!self->player) return;
 
-	A_CustomFireBullets( self, Spread_XY, Spread_Z, NumberOfBullets, DamagePerBullet, PuffType, NULL, Flags, Range);
+	A_CustomFireBullets( self, Spread_XY, Spread_Z, NumberOfBullets, DamagePerBullet, PuffType, NULL, Flags, Range, true, Missile, SpawnHeight, SpawnOfsXY);
 }
 
 

@@ -41,3 +41,25 @@ enum { kRailDefaultSpiralOffset = 270 };
 bool ComputeRailHitStops(bool noPierce, bool stopRails, int limit, unsigned hits);
 // [Doruk-Aksoy] Whether a rail trail's command carries the parameters a plain railgun leaves at their defaults.
 bool ComputeRailgunExtended(uint32_t angleOffset, bool hasSpawnClass, int duration, float sparsity, float drift, int spiralOffset);
+
+// [Doruk-Aksoy] The pointers a bullet's missile takes its puff as (uzdoom@4750dfd8b6).
+enum BulletMissilePointerBits
+{
+	kBulletMissileTarget = 1,
+	kBulletMissileMaster = 2,
+	kBulletMissileTracer = 4,
+};
+
+// [Doruk-Aksoy] Which of a bullet missile's pointers become its puff, by A_FireBullets' FBF_ or A_CustomBulletAttack's CBAF_ flags, none for a stand-in puff.
+int ComputeBulletMissilePointers(int flags, bool customBulletAttack, bool standInPuff);
+
+// [Doruk-Aksoy] Where a no-interact shot's stand-in puff goes along its trace, and how it spawns (uzdoom@10fabc3ab7).
+struct NoInteractPuff
+{
+	int64_t distance;
+	bool facesShooterSide;
+	int updown;
+	bool hitThing;
+};
+
+NoInteractPuff ComputeNoInteractPuff(bool hitSomething, bool hitActor, int64_t traceDistance, bool compatHitscan);

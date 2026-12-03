@@ -54,7 +54,7 @@ const usable = (name, action) => `actor ${name} : CustomInventory
 `;
 
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
-export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun"];
+export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun"];
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
 
 export const DECORATE = `actor ZxPunchBag ${BAG_NUM}
@@ -167,6 +167,47 @@ actor ZxPigPlayer : DoomPlayer
 ${usable("ZxMorphMe", 'A_Morph("ZxPigPlayer")')}
 ${weapon("ZxRailGun", "PISG", ["Weapon.SelectionOrder 2500", "Weapon.AmmoUse 0"],
   ['PISG A 0 A_RailAttack(10, 0, false, "", "", RGF_SILENT, 0, "ZxRailPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 90, 2)', "PISG A 10"])}
+actor ZxBulletMark : Inventory
+{
+\tInventory.MaxAmount 10
+}
+actor ZxBulletPuff
+{
+\t+NOGRAVITY
+\t+NOBLOCKMAP
+\t+ALWAYSPUFF
+\t+PUFFONACTORS
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A -1
+\t\tStop
+\t}
+}
+// [Doruk-Aksoy] Spawned 8 to the player's right, the missile marks its shooter only when it holds the puff as its tracer and turns left to it.
+actor ZxBulletMissile
+{
+\tProjectile
+\tSpeed 10
+\tRadius 2
+\tHeight 2
+\tDamage 0
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A 1
+\t\tTNT1 A 0 A_CheckFlag("ALWAYSPUFF", "Traced", AAPTR_TRACER)
+\t\tStop
+\tTraced:
+\t\tTNT1 A 0 A_JumpIf(velx < -0.1 && vely > 5, "Aimed")
+\t\tStop
+\tAimed:
+\t\tTNT1 A 0 A_GiveToTarget("ZxBulletMark", 1)
+\t\tStop
+\t}
+}
+${weapon("ZxBulletGun", "PISG", ["Weapon.SelectionOrder 2600", "Weapon.AmmoUse 0"],
+  ['PISG A 0 A_FireBullets(0, 0, 1, 0, "ZxBulletPuff", FBF_NORANDOM|FBF_PUFFTRACER, 0, "ZxBulletMissile", 32, 8)', "PISG A 10"])}
 `;
 
 export function buildMap() {
@@ -205,6 +246,8 @@ export const STEPS = [
     mark: "ZxUserMark", ok: (n) => n === 1 },
   { id: "raillimit", what: "A_RailAttack's limit stops the rail at its second hit, the bag and one post of two",
     play: [`puke ${giveScript("ZxRailGun")}`, "wait 10", "use ZxRailGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxRailHit", ok: (n) => n === 2 },
+  { id: "bulletmissile", what: "A_FireBullets fires its missile at the bullet's puff, which FBF_PUFFTRACER makes its tracer",
+    play: [`puke ${giveScript("ZxBulletGun")}`, "wait 10", "use ZxBulletGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxBulletMark", ok: (n) => n === 1 },
   // [Doruk-Aksoy] Last, since the morphed player holds only its morph weapon.
   { id: "morphplayer", what: "A_Morph turns the player into a player class, whose morph weapon it then holds", play: [...giveAndUse("ZxMorphMe"), "wait 20"],
     mark: "ZxPigGun", ok: (n) => n === 1 },

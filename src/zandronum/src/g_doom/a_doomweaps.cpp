@@ -117,7 +117,10 @@ void A_CustomFireBullets( AActor *self,
 						  const char *AttackSound = NULL,
 						  int Flags = 1,
 						  fixed_t Range = 0,
-						  const bool pPlayAttacking = true );
+						  const bool pPlayAttacking = true,
+						  const PClass *Missile = NULL,
+						  fixed_t SpawnHeight = 32 * FRACUNIT,
+						  fixed_t SpawnOfsXY = 0 );
 
 DEFINE_ACTION_FUNCTION(AActor, A_FirePistol)
 {

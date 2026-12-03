@@ -4836,8 +4836,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		damageType = puffDefaults->DamageType;
 	}
 
+	// [Doruk-Aksoy] uzdoom@10fabc3ab7 and uzdoom@02064437c5: a no-interact shot activates no line.
+	const bool nointeract = (flags & LAF_NOINTERACT) != 0;
 	int tflags;
-	if (puffDefaults != NULL && puffDefaults->flags6 & MF6_NOTRIGGER) tflags = TRACE_NoSky;
+	if (nointeract || (puffDefaults != NULL && puffDefaults->flags6 & MF6_NOTRIGGER)) tflags = TRACE_NoSky;
 	else tflags = TRACE_NoSky | TRACE_Impact;
 
 	// [Spleen]
@@ -4846,13 +4848,30 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		tflags, CheckForActor, &TData);
 
 	// [rc4l] features/net-session: fua_unlagged_report's record of the trace, the others still where unlagged put them.
-	zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
-	// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
-	zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
-		( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
+	// [Doruk-Aksoy] A no-interact shot only aims a missile, so the report never counts it.
+	if (!nointeract)
+	{
+		zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
+		// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
+		zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
+			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
+	}
 
 	// [Spleen]
 	UNLAGGED_Restore( t1 );
+
+	// [Doruk-Aksoy] uzdoom@10fabc3ab7: the stand-in puff alone, where the shot lands, never sent to clients.
+	if (nointeract)
+	{
+		if (NETWORK_InClientMode())
+			return NULL;
+		const NoInteractPuff spot = ComputeNoInteractPuff(hitSomething, hitSomething && trace.HitType == TRACE_HitActor,
+			trace.Distance.Raw(), (i_compatflags & COMPATF_HITSCAN) != 0);
+		const fixed_t dist = fixed_t::FromRaw(spot.distance);
+		return P_SpawnPuff(t1, pufftype, t1->x + FixedMul(vx, dist), t1->y + FixedMul(vy, dist), shootz + FixedMul(vz, dist),
+			angle - (spot.facesShooterSide ? ANG90 : ANG180), spot.updown, puffFlags | (spot.hitThing ? PF_HITTHING : 0),
+			spot.hitThing ? trace.Actor : NULL, false);
+	}
 
 	if (!hitSomething)
 	{ // hit nothing

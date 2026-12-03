@@ -49,3 +49,23 @@ bool ComputeRailgunExtended(uint32_t angleOffset, bool hasSpawnClass, int durati
 	return angleOffset != 0 || hasSpawnClass || duration != 0 || std::fabs(sparsity - 1.0f) > 1e-8 || std::fabs(drift - 1.0f) > 1e-8
 		|| spiralOffset != kRailDefaultSpiralOffset;
 }
+
+int ComputeBulletMissilePointers(int flags, bool customBulletAttack, bool standInPuff)
+{
+	if (standInPuff)
+		return 0;
+	// [Doruk-Aksoy] CBAF_PUFFTARGET is 32 and FBF_PUFFTARGET 64, each followed by MASTER and TRACER.
+	const int first = customBulletAttack ? 32 : 64;
+	return ((flags & first) ? kBulletMissileTarget : 0) | ((flags & (first << 1)) ? kBulletMissileMaster : 0)
+		| ((flags & (first << 2)) ? kBulletMissileTracer : 0);
+}
+
+NoInteractPuff ComputeNoInteractPuff(bool hitSomething, bool hitActor, int64_t traceDistance, bool compatHitscan)
+{
+	const int64_t unit = 65536;
+	if (!hitSomething)
+		return { traceDistance, false, 2, false };
+	if (!hitActor)
+		return { traceDistance - 4 * unit, true, 0, false };
+	return { compatHitscan ? traceDistance - 10 * unit : traceDistance, false, 2, true };
+}
