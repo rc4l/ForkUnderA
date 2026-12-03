@@ -571,17 +571,17 @@ const AT = (level, events) => ({ ...SNAP_SERVER_CVARS, fua_snap_nolegacy: level,
 const config = (name, level, { events, ...extra } = {}) => ({ name, players: 1, observers: 1,
   serverCvars: AT(level, events), clientCvars: SHOOTER, agree: 0.9, ...extra });
 // [Kaori-Chani] fua_snap_cosmetic_events' engine default, which a config that sets none runs.
-export const EVENTS_DEFAULT = 0;
+export const EVENTS_DEFAULT = 2;
 // [Kaori-Chani] The level and events setting the server runs, read from its cvars after a
 // --matrix run has laid its own over the config's (configWithCvars).
 export const serverLevel = (config) => Number(config.serverCvars.fua_snap_nolegacy);
 export const serverEvents = (config) =>
   Number(config.serverCvars.fua_snap_cosmetic_events ?? EVENTS_DEFAULT);
-// [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, and
-// level 3 with cosmetic events sent, where a mirror's own tracer smoke must not be doubled.
+// [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, all
+// with cosmetic events on, and level 3 with them off, the old route kept as the A/B.
 export const CONFIGS = [config("level3-lan", 3),
   config("level3-ping100", 3, { lag: "100", agree: 0.75 }), config("level2-lan", 2),
-  config("level3-events2", 3, { events: 2 })];
+  config("level3-events0", 3, { events: 0 })];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirrorworld", wad: buildNetMirrorWorldPk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

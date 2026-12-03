@@ -6,6 +6,32 @@
 
 using namespace zx::netsnapshot;
 
+// [Kaori-Chani] An unflagged class the classifier finds inert, spawned by an actor at events 2,
+// takes a NetID as stock gave it: no flag asked for the route.
+TEST(SnapshotCosmetic, AnUnflaggedInertClassStaysNetworked)
+{
+	EXPECT_EQ(ComputeCosRow(true, false, false, false), SNAPCOS_ROW_NONE);
+	EXPECT_EQ(ComputeCosRow(true, false, false, true), SNAPCOS_ROW_NONE) << "ACS-named too";
+	EXPECT_EQ(ComputeCosRow(false, false, false, false), SNAPCOS_ROW_NONE);
+}
+
+// [Kaori-Chani] A +NONETID class takes the inert row when inert and the plain copy's when not.
+TEST(SnapshotCosmetic, ANoNetIDClassIsInertOrAPlainCopy)
+{
+	EXPECT_EQ(ComputeCosRow(true, false, true, false), SNAPCOS_ROW_INERT);
+	EXPECT_EQ(ComputeCosRow(false, false, true, false), SNAPCOS_ROW_PLAIN);
+}
+
+// [Kaori-Chani] A +CLIENTSIDEONLY class loses its server copy only when inert and named by no
+// ACS string, whatever +NONETID says.
+TEST(SnapshotCosmetic, AClientSideClassIsGoneOrKept)
+{
+	EXPECT_EQ(ComputeCosRow(true, true, false, false), SNAPCOS_ROW_GONE);
+	EXPECT_EQ(ComputeCosRow(true, true, true, false), SNAPCOS_ROW_GONE);
+	EXPECT_EQ(ComputeCosRow(true, true, false, true), SNAPCOS_ROW_KEPT) << "ACS-named";
+	EXPECT_EQ(ComputeCosRow(false, true, true, false), SNAPCOS_ROW_KEPT);
+}
+
 // [Kaori-Chani] A_Tracer's smoke from a networked tracer: its mirror makes the same smoke, so the
 // server's copy would be a second one.
 TEST(SnapshotCosmetic, AFixedActionOfANetworkedActorIsTheClientsAlone)

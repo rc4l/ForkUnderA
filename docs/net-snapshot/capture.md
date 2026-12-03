@@ -266,6 +266,9 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   fixed row's action (`A_Tracer`, `A_BrainScream`, `A_BrainExplode`) spawned it and the actor
   running that action has a NetID, so its client copy or mirror runs the action too. Which action
   is running is the spawner's state's own, as `CallAction` runs it.
+- `ComputeCosRow` (`computation/cosmetic_compute.h`): a class's row, by its flags and verdict.
+  Only `+CLIENTSIDEONLY` or `+NONETID` routes it; an unflagged class keeps its NetID however
+  inert the classifier finds it.
 - `NoteFirstTick*` (2): the copy's first tick, where its event is flushed or its hold starts, and
   the end of that tick.
 - `NoteScript*` (3): a server script started with the copy as activator, stopped, or changing the
@@ -343,7 +346,8 @@ are dropped; 0 uncapped).
 Unarchived, so a restart returns them to their defaults: `fua_snap_cull_fov`,
 `fua_snap_missile_dist`, `fua_snap_entergrade`, `fua_snap_soundids`, `fua_snap_zstd_level` (the
 world diff's compression, for the recorder and the wire-cost line only), `fua_snap_cosmetic_events`
-(0 off, 1 report, 2 act), `fua_snap_cosmetic_dist`, `fua_snap_cosmetic_bytes`.
+(2 act, the default; 1 report only; 0 off, the A/B), `fua_snap_cosmetic_dist`,
+`fua_snap_cosmetic_bytes`.
 
 Reports and tools: `fua_snap_stats` (report every N seconds, 0 off: the server's to the log file
 alone, the console saying once where it goes, or that no log file is open or `msg` above 0 drops it;
@@ -480,7 +484,8 @@ overflow, and the chunk cut over fixed and random frames with the events command
 run's start, its break on a clean pump and its dilation, and the warning's three conditions -- the
 run's length, a level load's grace and the rate limit -- with the millisecond counter wrapping under
 it. `computation/cosmetic_compute_test.cpp` takes a fixed action run by a networked actor, which a
-client makes alone, and each other case, which stays the server's.
+client makes alone, and each other case, which stays the server's, and each row by flags and
+verdict, an unflagged inert class networked.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;

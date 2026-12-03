@@ -5,16 +5,33 @@
 //
 // Filename: cosmetic_compute.h
 //
-// Description: How a server spawn reaches clients on the cosmetic route:
-// whether a client makes it alone, so the server's copy takes neither a NetID
-// nor an event. Pure: capture.cpp finds the spawner and its action and asks.
+// Description: How a server spawn reaches clients on the cosmetic route: its
+// class's row, and whether a client makes it alone, so the server's copy takes
+// neither a NetID nor an event. Pure: capture.cpp classifies the class, finds
+// the spawner and its action, and asks.
 //
 //-----------------------------------------------------------------------------
 
 #ifndef __SNAP_COSMETIC_COMPUTE_H__
 #define __SNAP_COSMETIC_COMPUTE_H__
 
+// [Kaori-Chani] The events note's table: a class's row, by its flags and its verdict.
+enum
+{
+	SNAPCOS_ROW_NONE = 0,
+	SNAPCOS_ROW_GONE,			// +CLIENTSIDEONLY, inert: no server copy past the flush
+	SNAPCOS_ROW_KEPT,			// +CLIENTSIDEONLY, not inert: server copy kept
+	SNAPCOS_ROW_INERT,			// +NONETID, inert
+	SNAPCOS_ROW_PLAIN,			// +NONETID, not inert: a plain NetID-0 client copy
+	SNAPCOS_ROW_BLOOD,			// a blood spawn whose class is in no row above
+	SNAPCOS_ROWS
+};
+
 namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] Only a flag routes a class: +CLIENTSIDEONLY or +NONETID, its row then by the
+// verdict, while an unflagged class keeps its NetID however inert the classifier finds it.
+int ComputeCosRow(bool bInert, bool bClientSide, bool bNoNetID, bool bAcsNamed);
 
 // [Kaori-Chani] A client makes a spawn alone when a fixed row's action, whose spawns every client
 // makes for itself, spawned it and a networked actor, whose client copy runs that action, ran it.

@@ -1121,13 +1121,9 @@ BYTE zx::netsnapshot::snap_CosRow(unsigned int id)
 	// Whatever its flags: a +NONETID class goes stock's way, not row 4.
 	if (g_cosFlags[id] & SNAPCOSF_NEVER)
 		return SNAPCOS_ROW_NONE;
-	const bool bInert = (g_cosVerdict[id] == SNAPCOS_INERT);
-	// An ACS-named class keeps its server copy: lookups by class name run on it.
-	if (g_cosFlags[id] & SNAPCOSF_CLIENTSIDE)
-		return (bInert && ((g_cosFlags[id] & SNAPCOSF_ACSNAMED) == 0)) ? SNAPCOS_ROW_GONE : SNAPCOS_ROW_KEPT;
-	if (bInert)
-		return SNAPCOS_ROW_INERT;
-	return (g_cosFlags[id] & SNAPCOSF_NONETID) ? SNAPCOS_ROW_PLAIN : SNAPCOS_ROW_NONE;
+	const BYTE fl = g_cosFlags[id];
+	return (BYTE)ComputeCosRow(g_cosVerdict[id] == SNAPCOS_INERT, (fl & SNAPCOSF_CLIENTSIDE) != 0,
+		(fl & SNAPCOSF_NONETID) != 0, (fl & SNAPCOSF_ACSNAMED) != 0);
 }
 
 bool zx::netsnapshot::snap_CosIsCosmetic(unsigned int id)
@@ -1341,7 +1337,7 @@ static void snap_CosEventsReset()
 }
 
 // 0 off, 1 report only, 2 act.
-CUSTOM_CVAR(Int, fua_snap_cosmetic_events, 0, CVAR_NOSETBYACS)
+CUSTOM_CVAR(Int, fua_snap_cosmetic_events, 2, CVAR_NOSETBYACS)
 {
 	if ((self < 0) || (self > 2))
 	{

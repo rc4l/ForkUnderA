@@ -1437,7 +1437,8 @@ the `ACustomInventory` path is left alone rather than untangled.
 At level 3 a mirror runs no actions, so every effect a state spawns - trails, puffs, smoke, debris,
 most of a mod's weapon effects - had no producer on the client, while the server's copies cost
 NetIDs and enter records. Three mechanisms replace that: classification, events and mirror
-spawns. `fua_snap_cosmetic_events`: 0 off, 1 report, 2 act; default 0, test servers run 2.
+spawns. `fua_snap_cosmetic_events`: 2 acts, the default; 1 reports without acting; 0 is off, the
+A/B against the old route. It is an ordinary server setting, so a host can turn events off.
 
 **Classification.** Per map, each class is `+CLIENTSIDEONLY`, `+NONETID`, inert, or networked with
 the first failed test. Inert: a DECORATE class on `AActor`; no play flag (solid, shootable, missile,
@@ -1449,7 +1450,8 @@ the markers a client resolves by NetID (`PointPusher`, `PointPuller`, `TeleportD
 descendants) are networked. A class any loaded ACS module's string table names is marked
 `ACS-named`. `fua_snap_cosmetic_force` passes a class as inert outright and
 `fua_snap_cosmetic_never` takes it off the route; never wins. 1-4 ms a map;
-`fua_snap_cosmetics [text]` lists the set.
+`fua_snap_cosmetics [text]` lists the set. Only a flag routes a class: an unflagged class keeps
+its NetID however inert the classifier finds it (`ComputeCosRow`).
 
 **Rows.** The verdict and the flags give the route:
 
@@ -1457,7 +1459,7 @@ descendants) are networked. A class any loaded ACS module's string table names i
 |---|---|---|
 | `+CLIENTSIDEONLY`, inert | destroyed at the flush | `NETFL_CLIENTSIDEONLY` |
 | `+CLIENTSIDEONLY`, not inert, or ACS-named | kept, NetID-less | `NETFL_CLIENTSIDEONLY` |
-| inert | kept, NetID-less | `NETFL_CLIENTSIDEONLY` |
+| `+NONETID`, inert | kept, NetID-less | `NETFL_CLIENTSIDEONLY` |
 | `+NONETID`, not inert | kept, NetID-less | plain NetID 0 |
 | a blood spawn whose class is in no row above | kept, NetID-less | plain NetID 0 |
 
@@ -2916,7 +2918,7 @@ on/512, `fua_csnap_localanim` 3, `fua_snap_missile_predict` 16, `fua_snap_missil
 and `fua_csnap_age_maxjitter` 50 ms (both archived),
 `fua_csnap_smooth_step`/`_extrap`/`_missile`/`_pop` 32/1/0/1 (unarchived; archive flags are
 revisited in Phase 7), `fua_snap_soundids` on (unarchived, the A/B switch),
-`fua_snap_cosmetic_events` 0 (2 on test servers), `fua_snap_cosmetic_dist` 4096,
+`fua_snap_cosmetic_events` 2, `fua_snap_cosmetic_dist` 4096,
 `fua_snap_cosmetic_bytes` 600 (all three unarchived). Diagnostics off: `fua_csnap_predcensus`,
 `fua_csnap_recmirror`, `fua_snap_wirecensus`, `fua_csnap_loopcensus`, and on the client
 `fua_csnap_soundtrace "<text>"` (one line per sound command whose name contains it: path, actor

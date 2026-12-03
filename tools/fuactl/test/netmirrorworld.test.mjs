@@ -28,8 +28,10 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   assert.deepEqual(CONFIGS.map(serverLevel), [3, 3, 2, 3]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_cosmetic_events),
-    [undefined, undefined, undefined, 2]);
-  assert.deepEqual(CONFIGS.map(serverEvents), [0, 0, 0, 2]);
+    [undefined, undefined, undefined, 0]);
+  assert.deepEqual(CONFIGS.map(serverEvents), [2, 2, 2, 0]);
+  assert.deepEqual(CONFIGS.map((c) => c.name),
+    ["level3-lan", "level3-ping100", "level2-lan", "level3-events0"]);
   assert.ok(CONFIGS.every((c) => !("level" in c) && !("events" in c)));
   assert.ok(CONFIGS.every((c) => c.clientCvars.cl_clientsidepuffs === 1));
 });
@@ -123,11 +125,11 @@ test("netmirrorworld's part I fails on the server when a tracer went or none smo
 
 test("netmirrorworld judges part D by what the server runs under a --matrix setting", () => {
   const laid = withEverySideCvars({ configs: CONFIGS },
-    { fua_snap_nolegacy: "3", fua_snap_cosmetic_events: "2" }).configs;
+    { fua_snap_nolegacy: "3", fua_snap_cosmetic_events: "0" }).configs;
   const own2 = laid.find((c) => c.name === "level2-lan");
   assert.equal(serverLevel(CONFIGS.find((c) => c.name === "level2-lan")), 2);
   assert.equal(serverLevel(own2), 3);
-  assert.equal(serverEvents(own2), 2);
+  assert.equal(serverEvents(own2), 0);
   assert.deepEqual(laid.map(serverLevel), [3, 3, 3, 3]);
 });
 
