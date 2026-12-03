@@ -63,6 +63,9 @@ bool ComputeModelCornerNormal(const unsigned *dynWords, unsigned ndyn, const uns
 // [Doruk-Aksoy] The box (min x, y, z, then max) of a span's corners in model space, read as ComputeModelSurfaceCorners reads them from keyframe `base`; false when the span reads outside or has no corner.
 bool ComputeModelSpanBox(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count, float box[6]);
 
+// [Doruk-Aksoy] Whether every corner of the span reads its texture coordinates inside 0..1, so its skin can sit in an atlas without wrapping; false for a span that reads outside or has no corner.
+bool ComputeModelSpanUVInside(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count);
+
 // [Doruk-Aksoy] The world box (min, then max, in MeshVertex order) holding both keyframes' boxes under the column-major matrix m, which holds every lerp between them.
 void ComputeModelBoxUnder(const float a[6], const float b[6], const float *m, float out[6]);
 

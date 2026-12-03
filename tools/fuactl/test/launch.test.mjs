@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, sameFrameCommand, stageCompanions } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
@@ -122,6 +122,14 @@ test("a hidden engine's pid is read from hiddenrun's line in the stdio log", () 
   assert.equal(hiddenEnginePid("hiddenrun: pid 4312 on desktop fuactl-hidden\nfatal: x\n"), 4312);
   assert.equal(hiddenEnginePid("no relay here\n"), null);
   assert.equal(hiddenEnginePid(undefined), null);
+});
+
+// [Doruk-Aksoy] cameraidle and windowresize looked for hiddenrun's windows, which has none, so a hidden suite failed them.
+test("an instance's engine pid is hiddenrun's child when hidden, else its own process", () => {
+  const read = () => "hiddenrun: pid 5232 on desktop fuactl-hidden-4308\n";
+  assert.equal(enginePid({ pid: 4308, hidden: true }, read), 5232);
+  assert.equal(enginePid({ pid: 4308, hidden: true }, () => ""), 4308);
+  assert.equal(enginePid({ pid: 4308, hidden: false }, read), 4308);
 });
 
 test("pidGone waits while the pid lives, up to its limit, and not at all for no pid", async () => {

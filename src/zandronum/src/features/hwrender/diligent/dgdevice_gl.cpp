@@ -24,6 +24,8 @@ CVAR(String, fua_dev_opengl_version, "", CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace hwrender {
 
+void *GetBackendWindow();   // [Doruk-Aksoy] dgwindow.cpp
+
 // [Doruk-Aksoy] The swapchain made with the device until CreateSwapChain hands it over, since GL draws to the window its context was made on.
 static Diligent::RefCntAutoPtr<Diligent::ISwapChain> g_swap;
 
@@ -31,9 +33,9 @@ static Diligent::RefCntAutoPtr<Diligent::ISwapChain> g_swap;
 static bool Probe(FString &report)
 {
 	std::string version, renderer, extensions, why;
-	if (!Fua_ProbeOpenGL(version, renderer, extensions))
+	if (!Fua_ProbeOpenGL(version, renderer, extensions, why))
 	{
-		report = "no OpenGL context could be made";
+		report = why.empty() ? "no OpenGL context could be made" : why.c_str();
 		return false;
 	}
 	version = ComputeProbeVersion(version, (const char *)fua_dev_opengl_version);
@@ -56,6 +58,12 @@ static bool CreateDevice(Diligent::IRenderDevice **device, Diligent::IDeviceCont
 	Diligent::SwapChainDesc scd;
 	Diligent::NativeWindow window;
 	if (!BackendSwapChainTarget(scd, window, report)) return false;
+	std::string why;
+	if (!Fua_MakeBackendGLContext(GetBackendWindow(), fua_dg_validation, why))
+	{
+		report = why.c_str();
+		return false;
+	}
 	auto *factory = Diligent::GetEngineFactoryOpenGL();
 	if (factory == nullptr)
 	{
@@ -83,7 +91,6 @@ static bool CreateDevice(Diligent::IRenderDevice **device, Diligent::IDeviceCont
 		return false;
 	}
 	const Diligent::RenderDeviceInfo &info = (*device)->GetDeviceInfo();
-	std::string why;
 	if (!ComputeOpenGLUsable((int)info.APIVersion.Major, (int)info.APIVersion.Minor, info.NDC.MinZ == 0.f, why))
 	{
 		report = why.c_str();
@@ -106,7 +113,7 @@ static void CreateSwapChain(Diligent::IRenderDevice *, Diligent::IDeviceContext 
 const DeviceApi *OpenGLDeviceApi()
 {
 	// [Doruk-Aksoy] Diligent frees a released GL object at once, so nothing is kept; vsync is each present's interval, so the swapchain is never remade.
-	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true, false };
+	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true, false, true, true };
 	return &api;
 }
 

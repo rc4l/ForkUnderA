@@ -141,7 +141,9 @@ bool ComputeModelCornerNormal(const unsigned *dynWords, unsigned ndyn, const uns
 	return true;
 }
 
-bool ComputeModelSpanBox(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count, float box[6])
+// [Doruk-Aksoy] Each corner of a span from keyframe base, in order, to visit(i, vertex); false when the span reads outside or has no corner.
+template <typename Visit>
+static bool ForEachSpanCorner(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count, Visit visit)
 {
 	if (verts == nullptr || count == 0) return false;
 	if (indices != nullptr && (firstIndex > nindices || count > nindices - firstIndex)) return false;
@@ -149,14 +151,31 @@ bool ComputeModelSpanBox(const float *verts, unsigned nverts, const unsigned *in
 	{
 		const unsigned vi = indices != nullptr ? indices[firstIndex + i] : firstIndex + i;
 		if (base + vi >= nverts) return false;
-		const float *v = verts + kModelVertexWords * (base + vi);
+		visit(i, verts + kModelVertexWords * (base + vi));
+	}
+	return true;
+}
+
+bool ComputeModelSpanBox(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count, float box[6])
+{
+	return ForEachSpanCorner(verts, nverts, indices, nindices, base, firstIndex, count, [box](unsigned i, const float *v)
+	{
 		for (unsigned c = 0; c < 3; c++)
 		{
 			if (i == 0 || v[c] < box[c]) box[c] = v[c];
 			if (i == 0 || v[c] > box[3 + c]) box[3 + c] = v[c];
 		}
-	}
-	return true;
+	});
+}
+
+bool ComputeModelSpanUVInside(const float *verts, unsigned nverts, const unsigned *indices, unsigned nindices, unsigned base, unsigned firstIndex, unsigned count)
+{
+	bool inside = true;
+	const bool read = ForEachSpanCorner(verts, nverts, indices, nindices, base, firstIndex, count, [&inside](unsigned, const float *v)
+	{
+		if (!(v[3] >= 0.f && v[3] <= 1.f && v[4] >= 0.f && v[4] <= 1.f)) inside = false;
+	});
+	return read && inside;
 }
 
 void ComputeModelBoxUnder(const float a[6], const float b[6], const float *m, float out[6])

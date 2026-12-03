@@ -9,7 +9,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, FREEDOOM2 } from "../src/template.mjs";
+import { runScenarioIfMain, FREEDOOM2, sideApi, assertLaunchMode } from "../src/template.mjs";
+import { apiArgs, launchMode } from "../src/play.mjs";
 import { acs0, PCD } from "../src/acs.mjs";
 import { kvxBox, voxelLumps } from "../src/kvx.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
@@ -213,7 +214,7 @@ export function judgeRun(before, after) {
 export const FIRE_TICS = 14;
 
 // [Doruk-Aksoy] One map: run to its tic, hold it, capture every camera and fraction both ways; then, where the map asks, fire a rocket and hold each tic after; the pairs with their worst blocks.
-export async function runMap({ port, engine, map, def, outDir, cvars = {} }) {
+export async function runMap({ port, engine, map, def, outDir, cvars = {}, api = "vulkan" }) {
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
   const { exec, sleep, waitInLevel } = await import("../src/capture.mjs");
@@ -221,8 +222,9 @@ export async function runMap({ port, engine, map, def, outDir, cvars = {} }) {
   const { decodePNG } = await import("../src/pngcore.mjs");
   const wadPath = path.join(outDir, "gpusprites.wad");
   if (!fs.existsSync(wadPath)) fs.writeFileSync(wadPath, buildGpuSpritesWad());
-  const inst = await launchInstance({ port, engine, map, iwad: FREEDOOM2, focus: false, cvars: { ...CVARS, ...cvars }, extraArgs: ["-file", wadPath] });
+  const inst = await launchInstance({ port, engine, map, iwad: FREEDOOM2, focus: false, cvars: { ...CVARS, ...cvars }, extraArgs: [...apiArgs(api), "-file", wadPath] });
   const c = await attach(inst);
+  await assertLaunchMode(c, api, launchMode({ api }));
   const say = (t) => exec(c, t, { quietMs: 150 });
   const tic = async () => { const r = await c.rpc("sim.tic"); return (r.result || r).gametic; };
   const pairs = [], checks = [];
@@ -319,15 +321,16 @@ export async function runMap({ port, engine, map, def, outDir, cvars = {} }) {
   return { pairs, checks };
 }
 
-// [Doruk-Aksoy] Every map (or GPUSPRITES_MAPS), the cvars of the run's first side on every launch, so --matrix reaches it; its frames kept in a temp folder named in its last line.
+// [Doruk-Aksoy] Every map (or GPUSPRITES_MAPS), the cvars and API of the run's first side on every launch, so --matrix and the OpenGL pass reach it; its frames kept in a temp folder named in its last line.
 export async function compareGpuSprites({ port = 7874, sides } = {}) {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "gpusprites-"));
   const cvars = (sides && sides[0] && sides[0].cvars) || {};
+  const api = sideApi({ sides });
   const maps = process.env.GPUSPRITES_MAPS ? process.env.GPUSPRITES_MAPS.split(",") : Object.keys(MAPS);
   const lines = [];
   let failed = 0;
   for (const map of maps) {
-    const { pairs, checks } = await runMap({ port, engine: process.env.FUACTL_ENGINE, map, def: MAPS[map], outDir, cvars });
+    const { pairs, checks } = await runMap({ port, engine: process.env.FUACTL_ENGINE, map, def: MAPS[map], outDir, cvars, api });
     const v = judgeFractions(pairs);
     failed += v.failed.length;
     for (const p of v.failed) lines.push(`FAIL ${map} ${p.camera} ${p.fraction}: worst ${p.worst.map((w) => `${w.d.toFixed(1)}@${w.x},${w.y}`).join(" ")}, ${p.stats ? `${p.stats.shown} tic sprites shown` : "no ticstats"}`);
@@ -337,5 +340,5 @@ export async function compareGpuSprites({ port = 7874, sides } = {}) {
   return { lines: [...lines, `frames in ${outDir}`], failed };
 }
 
-// [Doruk-Aksoy] The tic stream draws through the material array, so an API without a bindless table has no shader path to judge.
-runScenarioIfMain(import.meta.url, () => ({ name: "gpusprites", needs: ["bindless"] }), compareGpuSprites);
+// [Doruk-Aksoy] The tic stream draws through the material array on Vulkan and the sprite atlas or per-material bindings on OpenGL, judged on each.
+runScenarioIfMain(import.meta.url, () => ({ name: "gpusprites" }), compareGpuSprites);

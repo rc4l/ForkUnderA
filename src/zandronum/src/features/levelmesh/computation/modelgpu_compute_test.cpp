@@ -167,6 +167,20 @@ TEST(ModelGpu, ASpansBoxHoldsItsCorners)
 	EXPECT_FALSE(ComputeModelSpanBox(kVerts, 8, nullptr, 0, 4, 2, 3, box));
 }
 
+// [Doruk-Aksoy] A span whose corners read UVs inside 0..1 is inside, one past either end is not, and a bad span never is.
+TEST(ModelGpu, ASpansUVsAreInsideOnlyWhenEveryCornersAre)
+{
+	EXPECT_TRUE(ComputeModelSpanUVInside(kVerts, 8, nullptr, 0, 0, 0, 4));
+	EXPECT_TRUE(ComputeModelSpanUVInside(kVerts, 8, kIndices, 7, 4, 1, 6));
+	const float wrap[] = { 0, 0, 0, 0.f, 0.f, 0,   1, 0, 0, 2.f, 0.f, 0,   0, 1, 0, 0.f, -0.5f, 0 };
+	EXPECT_FALSE(ComputeModelSpanUVInside(wrap, 3, nullptr, 0, 0, 0, 2));
+	EXPECT_FALSE(ComputeModelSpanUVInside(wrap, 3, nullptr, 0, 0, 2, 1));
+	EXPECT_TRUE(ComputeModelSpanUVInside(wrap, 3, nullptr, 0, 0, 0, 1));
+	EXPECT_FALSE(ComputeModelSpanUVInside(nullptr, 8, nullptr, 0, 0, 0, 3));
+	EXPECT_FALSE(ComputeModelSpanUVInside(kVerts, 8, nullptr, 0, 0, 0, 0));
+	EXPECT_FALSE(ComputeModelSpanUVInside(kVerts, 8, kIndices, 7, 4, 0, 1));
+}
+
 // [Doruk-Aksoy] The world box under a pose holds every corner of every lerp between the two keyframes.
 TEST(ModelGpu, TheWorldBoxHoldsEveryLerp)
 {

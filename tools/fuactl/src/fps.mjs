@@ -6,6 +6,7 @@ import { withLockedInstance } from "./play.mjs";
 import { launchRenderer } from "./template.mjs";
 import { percentile, refreshBoundHz, refreshNote } from "./stats.mjs";
 import { sampleProcess } from "./sample.mjs";
+import { enginePid } from "./launch.mjs";
 
 // [rc4l] Each mode's launch: GL alone, the backend beside GL in one process, and the backend alone as players run it.
 export const FPS_MODES = { gl: { gl: true }, beside: { glBeside: true }, vulkan: {} };
@@ -65,7 +66,7 @@ export async function runFps(opts, deps = {}) {
         const { file, command } = fpsShot(mode, inst.engine, opts.label);
         row.shot = await shoot(c, command, file).then((s) => s.path, () => null);
       }
-      if (opts.sample) row.sample = (await sample(inst.pid, { seconds: opts.sample, top: 8, conn: c })).functions;
+      if (opts.sample) row.sample = (await sample(enginePid(inst), { seconds: opts.sample, top: 8, conn: c })).functions;
       log(formatFpsRow(row));
       return row;
     }));

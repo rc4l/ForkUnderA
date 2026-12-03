@@ -43,6 +43,14 @@ bool Fua_BackendSurfaceSize(void *, int &w, int &h)
 	return emscripten_get_canvas_element_size("#canvas", &w, &h) == EMSCRIPTEN_RESULT_SUCCESS && w > 0 && h > 0;
 }
 
+// [Doruk-Aksoy] There is no OpenGL device in a browser, whose canvas Fua_BackendSurfaceSize reads.
+bool Fua_BackendClientSize(void *, int &, int &) { return false; }
+
+// [Doruk-Aksoy] There is no OpenGL device here.
+bool Fua_AppMakesGLContext() { return false; }
+bool Fua_WindowCarriesBackendGL(void *) { return false; }
+void Fua_ReleaseBackendGLContext() {}
+
 bool Fua_RestoreEngineWindow() { return false; }
 
 // [rc4l] There is no Vulkan in a browser.
