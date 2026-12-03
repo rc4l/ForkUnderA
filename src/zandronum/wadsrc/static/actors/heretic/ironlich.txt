@@ -70,6 +70,7 @@ ACTOR HeadFX1
 
 	action native A_LichIceImpact();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -94,6 +95,7 @@ ACTOR HeadFX2
 	-ACTIVATEIMPACT
 	-ACTIVATEPCROSS
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -124,6 +126,7 @@ ACTOR HeadFX3
 
 	action native A_LichFireGrow ();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

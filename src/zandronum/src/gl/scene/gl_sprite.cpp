@@ -75,6 +75,7 @@ const zx::viewsetup::SpriteViewProvider &gl_SpriteView();   // [rc4l] gl/scene/g
 #include "features/sprites/computation/spritequad_compute.h"	// [Doruk-Aksoy] ComputeSpriteSquarePixels
 #include "features/damage-tint/damagetint.h"	// [rc4l] damaging-floor sprite glow
 #include "features/gamecopy/tintsubject.h"	// [rc4l] TintSubjectOf
+#include "features/decorate-uzdoom/vanillatrans.h"	// [Doruk-Aksoy] r_vanillatrans
 
 CVAR(Bool, gl_spritebrightfog, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
 EXTERN_CVAR(Bool, r_usecolorblending)
@@ -912,6 +913,14 @@ void GLSprite::Process(AActor* thing,sector_t * sector, bool footprint)
 	else if (RenderStyle.Flags & STYLEF_Alpha1)
 	{
 		trans = 1.f;
+	}
+	// [Doruk-Aksoy] uzdoom@01f88cfb, 72791b33: r_vanillatrans drops a ZDOOMTRANS actor's translucency, additive or not.
+	if (zx::decorateuzdoom::VanillaTransSolid(thing->GetClass(), (thing->renderflags & RF_ZDOOMTRANS) != 0))
+	{
+		trans = 1.f;
+		RenderStyle.BlendOp = STYLEOP_Add;
+		RenderStyle.SrcAlpha = STYLEALPHA_One;
+		RenderStyle.DestAlpha = STYLEALPHA_Zero;
 	}
 
 	if (trans >= 1.f-FLT_EPSILON && RenderStyle.BlendOp != STYLEOP_Shadow && (

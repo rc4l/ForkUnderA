@@ -74,6 +74,7 @@ ACTOR LightningCeiling : Lightning
 	action native A_LightningClip();
 	action native A_LightningRemove();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -107,6 +108,7 @@ ACTOR LightningFloor : LightningCeiling
 
 	action native A_LastZap();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -142,6 +144,7 @@ ACTOR LightningZap native
 
 	action native A_ZapMimic();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

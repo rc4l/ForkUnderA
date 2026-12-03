@@ -1399,9 +1399,9 @@ public:
 				continue;
 
 			case NAME_Special:
-				sec->special = (short)CheckInt(key);
-				if (isTranslated) sec->special = P_TranslateSectorSpecial(sec->special);
-				else if (namespc == NAME_Hexen)
+				// [Doruk-Aksoy] UZDoom's short, signed in ZDoom's numbers (0x8000 up also kills monsters) but unsigned into the translator, where its sign spilled past it.
+				sec->special = isTranslated ? P_TranslateSectorSpecial((unsigned short)CheckInt(key)) : (short)CheckInt(key);
+				if (!isTranslated && namespc == NAME_Hexen)
 				{
 					if (sec->special < 0 || sec->special > 255 || !HexenSectorSpecialOk[sec->special])
 						sec->special = 0;	// NULL all unknown specials

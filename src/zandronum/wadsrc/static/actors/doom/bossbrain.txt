@@ -111,6 +111,7 @@ ACTOR SpawnFire
 	+NOBLOCKMAP
 	+NOGRAVITY
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
-import { runScenarioIfMain, compareNetplay, writeTemplateFile, FREEDOOM2, MUTE } from "../src/template.mjs";
+import { runScenarioIfMain, compareOfflineAndOnline, writeTemplateFile, FREEDOOM2, MUTE } from "../src/template.mjs";
 import { withLockedInstance } from "../src/play.mjs";
 import { resolveEngine } from "../src/launch.mjs";
 import { withNetCopies, addPlayerStarts, netJudge, actorRows } from "../src/netacs.mjs";
@@ -166,13 +166,9 @@ export async function judgeNetplay(set, label, { config = {} } = {}, deps = {}) 
   return { line: r.failed ? `${r.line}; mirrors: ${faults.join("; ")}` : `FAIL ${label}: mirrors: ${faults.join("; ")}`, failed: 1 };
 }
 
-// [Doruk-Aksoy] Offline first, then hosted.
-export async function compareOfflineAndOnline(opts, { offline = compareOffline, online = compareNetplay } = {}) {
-  const a = await offline(opts);
-  const b = await online(opts);
-  return { lines: [...a.lines, ...b.lines], failed: a.failed + b.failed };
-}
-compareOfflineAndOnline.judgedAlone = true;
+// [Doruk-Aksoy] Offline by its own save checks, then hosted.
+export const compareFlags = (opts) => compareOfflineAndOnline(opts, { offline: compareOffline });
+compareFlags.judgedAlone = true;
 
 // [Doruk-Aksoy] The older build: --old PATH, else FUACTL_OLD_ENGINE.
 export function oldEngine(argv = process.argv.slice(2), env = process.env) {
@@ -181,4 +177,4 @@ export function oldEngine(argv = process.argv.slice(2), env = process.env) {
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "decorateflags", wad: buildDecorateFlagsPk3(), maps: ["MAP01"], configs: CONFIGS, old: oldEngine(), judgeNetplay }),
-  compareOfflineAndOnline);
+  compareFlags);

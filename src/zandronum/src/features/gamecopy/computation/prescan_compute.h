@@ -47,6 +47,9 @@ bool ComputeActorListKept(const ActorListStamp &made, const ActorListStamp &now)
 void ComputeTakeCandidates(const std::vector<int> &changed, const std::vector<int> &blended, const std::vector<int> &seen, int count,
 	std::vector<int> &out);
 
+// [Doruk-Aksoy] Whether the handoff swaps in the actor records the tic's end took: some were taken, its actor list still holds, and the console player's camera and cheats, which visibility and the icon read, are those they were taken under.
+bool ComputePreTakeUsable(bool taken, bool listed, const void *cameraThen, const void *cameraNow, int cheatsThen, int cheatsNow);
+
 }} // namespace zx::gamecopy
 
 #endif // ZX_PRESCAN_COMPUTE_H

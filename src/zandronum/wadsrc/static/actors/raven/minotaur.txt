@@ -142,6 +142,7 @@ ACTOR MinotaurFX1
 	-ACTIVATEIMPACT
 	-ACTIVATEPCROSS
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

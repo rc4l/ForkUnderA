@@ -388,3 +388,20 @@ Command FuaSoundVolume
 	Short channel
 	Byte volume
 EndCommand
+
+# [Doruk-Aksoy] features/mbf21: a thing's frame by its DeHackEd number, for one SetThingFrame cannot carry (a DSDHacked frame no class owns, or
+# one a patch gave from a class the thing does not descend from, which a client refuses); its id is appended last so no existing one moves.
+Command SetThingFrameDeh
+	ExtendedCommand
+	Actor actor
+	Long frame
+	Bool callStateFunction
+EndCommand
+
+# [Doruk-Aksoy] features/mbf21: a player's weapon or flash layer frame by its DeHackEd number, as above for SetPlayerPSprite.
+Command SetPlayerPSpriteDeh
+	ExtendedCommand
+	Player player
+	Long frame
+	Byte position
+EndCommand

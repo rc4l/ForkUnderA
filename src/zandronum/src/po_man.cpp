@@ -1692,11 +1692,8 @@ bool FPolyObj::CheckMobjBlocking (side_t *sd)
 						open.top = INT_MAX;
 						open.bottom = -INT_MAX;
 						// [TN] Check wether this actor gets blocked by the line.
-						if (ld->backsector != NULL &&
-							!(ld->flags & (ML_BLOCKING|ML_BLOCKEVERYTHING))
-							&& !(ld->flags & ML_BLOCK_PLAYERS && mobj->player) 
-							&& !(ld->flags & ML_BLOCKMONSTERS && mobj->flags3 & MF3_ISMONSTER)
-							&& !((mobj->flags & MF_FLOAT) && (ld->flags & ML_BLOCK_FLOATERS))
+						// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, so MBF21's land-monster lines and BLOCKASPLAYER count here too.
+						if (ld->backsector != NULL && !P_IsBlockedByLine(mobj, ld)
 							&& (!(ld->flags & ML_3DMIDTEX) ||
 								(!P_LineOpening_3dMidtex(mobj, ld, open) &&
 									(mobj->z + mobj->height < open.top)

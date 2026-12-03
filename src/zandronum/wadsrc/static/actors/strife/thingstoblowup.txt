@@ -11,6 +11,7 @@ ACTOR Bang4Cloud
 	+NOGRAVITY
 	RenderStyle Add
 	VSpeed 1
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

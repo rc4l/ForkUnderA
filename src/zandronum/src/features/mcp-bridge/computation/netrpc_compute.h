@@ -56,6 +56,8 @@ struct WorldActorRow
 	std::string sprite;  // [rc4l] the sprite and frame it shows, as "TROOA"
 	unsigned translation = 0;   // [Doruk-Aksoy] its colour translation, type << 16 | index, as a server sends it
 	uint32_t renderFlags = 0, renderFlags2 = 0;   // [Doruk-Aksoy] its render words, which a snapshot client's mirror draws by
+	double alpha = 1;   // [Doruk-Aksoy] its alpha, which DEHACKED's flag codepointers change
+	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
 };
 

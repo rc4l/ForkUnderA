@@ -80,6 +80,8 @@
 #include "deathmatch.h"
 #include "network.h"
 #include "scoreboard.h"
+#include "d_dehacked.h"	// [Doruk-Aksoy] ADehackedPickup, for patched keys
+#include "features/mbf21/computation/dehthing_compute.h"
 
 //=============================================================================
 //
@@ -2655,17 +2657,28 @@ void AM_drawPlayers ()
 //
 //=============================================================================
 
+// [Doruk-Aksoy] uzdoom@7b30f9350: whether the automap draws an item as a key, a DeHackEd pickup by the key it replaces.
+static bool AM_IsDrawnKey (AInventory *item)
+{
+	const bool dehPickup = item->IsKindOf (RUNTIME_CLASS(ADehackedPickup));
+	const FActorInfo *replacee = dehPickup ? item->GetClass ()->ActorInfo->Replacee : NULL;
+	return zx::mbf21::ComputeAutomapDrawsKey (item->IsKindOf (RUNTIME_CLASS(AKey)), dehPickup,
+		replacee != NULL && replacee->Class->IsDescendantOf (RUNTIME_CLASS(AKey)));
+}
+
 void AM_drawKeys ()
 {
 	AMColor color;
 	mpoint_t p;
 	angle_t	 angle;
 
-	TThinkerIterator<AKey> it;
-	AKey *key;
+	TThinkerIterator<AInventory> it;
+	AInventory *key;
 
 	while ((key = it.Next()) != NULL)
 	{
+		if (!AM_IsDrawnKey (key))
+			continue;
 		p.x = key->x >> FRACTOMAPBITS;
 		p.y = key->y >> FRACTOMAPBITS;
 		angle = key->angle;
@@ -2689,6 +2702,24 @@ void AM_drawKeys ()
 			AM_drawLineCharacter(&EasyKey[0], EasyKey.Size(), 0, 0, color, p.x, p.y);
 		}
 	}
+}
+
+// [Doruk-Aksoy] Dev tool: the keys the automap draws on easy-key skills, each with the colour its lock gives.
+DEV_MODE_CCMD (fua_dev_automapkeys)
+{
+	int P_GetMapColorForKey (AInventory * key);
+	TThinkerIterator<AInventory> it;
+	AInventory *item;
+	int count = 0;
+	FString listed;
+	while ((item = it.Next()) != NULL)
+	{
+		if (!AM_IsDrawnKey (item) || !(item->flags & MF_SPECIAL))
+			continue;
+		++count;
+		listed.AppendFormat (" %s=%06x", item->GetClass ()->TypeName.GetChars (), P_GetMapColorForKey (item) & 0xffffff);
+	}
+	Printf ("automapkeys %d%s\n", count, listed.GetChars ());
 }
 
 //=============================================================================

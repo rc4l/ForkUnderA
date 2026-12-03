@@ -13,8 +13,8 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
 | Readable fields | `threshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
-| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt` |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_fua_ResetTranslation` (ours) |
+| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch` |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
 | Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE` |
 
@@ -32,11 +32,35 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 - An unknown function in a DECORATE expression is a script error. It crashed while resolving.
 
 Not here yet, since each needs more than a flag or a parameter: `A_SetChaseThreshold` (a per-actor `DefThreshold`),
-`FloatBobStrength`/`FloatBobFactor` (the render copy's bob), `A_Explode`'s thrust, ally and circular `XF_` flags (in
-`P_RadiusAttack`), `A_Chase`'s new `CHF_` flags, `A_RadiusThrust`/`A_RadiusGive`'s new parameters, the inventory
+`FloatBobStrength`/`FloatBobFactor` (the render copy's bob), the inventory
 `ISARMOR`/`ISHEALTH`/`ISKEYITEM` flags, `GetCVarString` (DECORATE has no string expressions) and `GetSpriteAngle`/
 `GetSpriteRotation` (no sprite angle here). `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors, since our
 `P_CheckMove` takes no `PCM_` flags. `GetZAt` does not pass through portals.
+
+## Chasing, explosions and raising
+
+- `A_DoChase` and `A_Wander` read their `CHF_` flags through `ComputeChaseRules`; internal callers of `A_Wander` call
+  `DoWander` with no flags, since an action called through `CALL_ACTION` has no parameter list. `CHF_STOPIFBLOCKED`
+  rolls a new move count after an attack, on the server alone, as the move count is the server's to keep.
+- `P_RadiusAttack` reads the `RADF_` flags through `ComputeRadiusRules` once per blast and takes a species. The
+  species test reads `GetSpecies`, so an actor with no `Species` matches its class's own, where UZDoom's raw field
+  matches only once something has looked it up. A `+DONTTHRUST` actor takes no push, as in UZDoom. Explosions already
+  run on the server and send each thing's velocity.
+- `P_Thing_Raise` takes UZDoom's `RF_` flags (`ComputeRaiseRules`). The raiser's side passes only with
+  `RF_TRANSFERFRIENDLINESS` (uzdoom@a8d4d45e89), and the server sends the raised thing's flags when it does.
+  `Thing_Raise`'s second argument is those flags, as in UZDoom, so `Thing_Raise(tid, 1)` still checks for room.
+  `Thing_Raise(0)` with no activator now raises nothing where it crashed.
+- `A_RadiusGive` picks its receivers through `ComputeRadiusGiveCandidate` and `ComputeRadiusGiveInRange`, as UZDoom
+  does, but still measures from the caller's centre, as UZDoom did before its float port, and never gives to a
+  spectator. A class that is not an item now gives nothing where it crashed.
+
+## Weapons and missiles
+
+- `A_Tracer2` turns through `ComputeTracerTurn`, and `A_BFGSpray` skips a ray's target through `ComputeBfgSpraySkips`,
+  testing the shooter's species (uzdoom@85449a6b8a) and, with `BFGF_MISSILEORIGIN`, aiming and hurting from the ball.
+- `A_CustomPunch` and `A_Saw` steal through `P_StealLife`: health as before, or with `CPF_STEALARMOR`/`SF_STEALARMOR` an
+  `armorbonustype` scaled to the steal, whose armour the server sends at once (`SendPlayerArmor`).
+- `A_CustomPunch`'s sounds go through `ComputePunchSound`, and `A_SelectWeapon`'s choice through `ComputeSelectWeapon`.
 
 ## Flag words
 
@@ -78,6 +102,18 @@ billboard's matrix order, the tic stream's shader turns a sprite to `uCameraPos`
 never blended, and legacy GL puts such a sprite, an XY billboard and a rolled, wall or floor sprite wholly on one side
 of a wall it would split. The other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
 
+`ZDOOMTRANS` marks an actor translucent only since ZDoom, which the 75 stock actors UZDoom marks carry here too (its four
+ID24 actors we lack). `r_vanillatrans` ("Classic Transparency" in the display options) draws them opaque as vanilla Doom
+did: 1 for all, -1 for the engine's own, 0 never, 2 when a DEHACKED patch kept the flag on a thing it changed, and 3 unless
+a mod's own unreplaced class has the flag (`ComputeVanillaTransparency`). The engine's own classes are those a DECORATE
+lump from an engine file (the core pk3 and `skulltag_actors.pk3`, `IsEngineOwnedName`) defines first, since ours also come
+from a pk3 loaded after the IWAD; UZDoom takes its first lump's. DEHACKED's translucency clears the flag, and MBF21's
+`TRANSLUCENT` and `SHADOW` bits clear it too, `SHADOW` setting the fuzzy style (uzdoom@a9cba906) and `A_JumpIfFlagsSet`
+reading `TRANSLUCENT` by the alpha. `A_AddFlags` and `A_RemoveFlags` now send a client the style, alpha, render flags,
+flags8 and bounce flags they change, which only their flag words reached before. The Lost Soul is opaque by default, as
+UZDoom's since uzdoom@a245e4fa, and its translucency slider has left the display options; `transsouls` still sets the
+alpha of whatever keeps `RenderStyle SoulTrans`.
+
 ## Gameplay flags
 
 UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHIELDREFLECT`, `ICESHATTER`,
@@ -86,9 +122,9 @@ UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHI
 `ONLYSLAMSOLID`, `NOAUTOOFFSKULLFLY` and `GETOWNER`, each read where UZDoom reads it. All of them act on the
 server's world: what they change reaches clients as any damage, state or movement does.
 
-Left for later: `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` need monsters to take sector damage (and UDMF's
-`hurtmonsters`); `AVOIDHAZARDS` and `STAYONLIFT` need MBF's `P_SmartMove`; `MASTERNOSEE` is a render flag;
-Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
+`NOSECTORDAMAGE` and `FORCESECTORDAMAGE` live with monster sector damage in `features/sector-damage`, and
+`AVOIDHAZARDS`, `STAYONLIFT`, `BLOCKASPLAYER` and Dehacked's `RETARGETAFTERSLAM` in `features/mbf21`. Left for later:
+`MASTERNOSEE`, a render flag.
 
 ## Files
 
@@ -98,12 +134,32 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
 - `computation/decorateparams_compute` — `A_Explode`'s flags and damage type, `A_JumpIf*Closer`, `A_SetScale`,
   `A_JumpIfHigherOrLower`, `A_CheckBlock`.
 - `computation/decorateprops_compute` — the group values, respawn tics and self damage.
+- `computation/chaseflags_compute` — what `A_Chase` and `A_Wander` turn, look and idle by for their `CHF_` flags.
+- `computation/radiusattack_compute` — `P_RadiusAttack`'s `RADF_` rules, the ally test and the circular push.
+- `computation/raiseflags_compute` — `P_Thing_Raise`'s room check and side for its `RF_` flags.
+- `computation/radiusgive_compute` — who `A_RadiusGive` gives to, its range and its limit.
+- `computation/weaponparams_compute` — `A_Tracer2`'s turn, the BFG ray's skip, `A_SelectWeapon`'s choice and
+  `A_CustomPunch`'s sound.
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
+- `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
+  `SHADOW` style and `TRANSLUCENT` check.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
+- `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
 - `classprops.h` — the class properties' values.
 
 ## In-engine hooks
+
+- Chasing, explosions and raising: `p_enemy.cpp` (`DoWander`, `A_Wander`, `A_DoChase`, `A_Chase`), `p_map.cpp`
+  (`P_RadiusAttack`), `p_local.h` (the `RADF_` values, `P_RadiusAttack`'s species, `P_Thing_Raise`'s flags),
+  `p_things.cpp` (`P_Thing_Raise`), `p_lnspec.cpp` (`LS_Thing_Raise`), `actionspecials.h` (`Thing_Raise`'s second
+  argument), `thingdef/thingdef_codeptr.cpp` (`A_RadiusThrust`, `A_RaiseMaster`, `A_RaiseChildren`, `A_RaiseSiblings`,
+  `A_RaiseSelf`, `A_RadiusGive`), `g_shared/a_action.cpp` (`A_NoBlocking`).
+- Weapons and missiles: `g_strife/a_spectral.cpp` (`A_Tracer2`), `g_doom/a_doomweaps.cpp` (`A_BFGSpray`, `A_Saw`'s
+  steal), `g_shared/a_pickups.cpp` and `p_local.h` (`P_StealLife`), `p_pspr.{h,cpp}` (`A_ReFire`),
+  `thingdef/thingdef_codeptr.cpp` (`A_CheckLOF`, `A_SelectWeapon`, `A_CustomPunch`), `features/net-replication/playerstate`
+  (`SendPlayerArmor`); `g_strife/a_strifestuff.cpp` and `g_doom/a_doommisc.cpp` include the compute header for the
+  files they build.
 
 - `thingdef/thingdef_function.cpp`: `FxGlobalFunctionCall::StaticCreate` asks `CreateGlobalCall` for a name it lacks.
 - `thingdef/thingdef_expression.cpp`: the new `DEFINE_MEMBER_VARIABLE`s; `FxFunctionCall::Resolve` no longer resolves a
@@ -149,6 +205,13 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `gl/scene/gl_sprite.cpp`
   (`Draw`, `Process`), `gl/scene/gl_drawinfo.cpp` (`SortSpriteIntoWall`), `wadsrc/static/menudef.z`, and the two rows in
   `thingdef/thingdef_data.cpp`.
+- Classic transparency: `thingdef/thingdef.cpp` (`LoadActors`), `d_dehacked.cpp` (`PatchThing`, `DEH_ChangeVanillaFlags`,
+  `DEH_CheckVanillaFlags`), `thingdef/thingdef_codeptr.cpp` (`MBF21_ChangeFlags`' sends),
+  `features/sprites/computation/spritestyle_compute` (`vanillaSolid`), `features/sprites/spritebuild.cpp`,
+  `gl/scene/gl_sprite.cpp` (`Process`), `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
+  Lost Soul's style among them), the
+  `ZDOOMTRANS` row in `thingdef/thingdef_data.cpp`, and `mcp_rpc.cpp` with `features/mcp-bridge`'s `WorldActorRow`
+  (alpha, style, flags, flags8, bounce flags).
 - Mirror and light flags: `actor.h` (`renderflags2` and `fillcolor` swap places), `features/gamecopy/fields.h` and
   `gamecopy.cpp` (`renderflags2`, and `fillcolor` read only for a stencil style), `features/sprites/spritebuild.cpp` (`ViewRejects`),
   `features/levelmesh/pointlight.cpp` (`ActorLight`), `gl/scene/gl_sprite.cpp`, `gl/scene/gl_spritelight.cpp`, and their rows
@@ -164,18 +227,26 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
 
 ## Tests
 
-- The four `computation/*_compute_test.cpp`, and `features/acs-parity`'s counting test.
+- The `computation/*_compute_test.cpp`, and `features/acs-parity`'s counting test.
 - `fuactl scenarios decorateuzdoom` (`tools/fuactl/scenarios/decorateuzdoom.mjs`): one check actor per feature spawns a
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 53 of 53 pass there.
+  log, so each expectation is UZDoom's own: 84 of 84 pass there.
+- `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
+  `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
+  the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
+  on a build without them once `CPF_STEALARMOR` is a number and the other two calls lose their new argument, and the
+  punch fails on the legacy netcode's client with `SetPlayerArmor` dropped (`fua_debug_netdrop=15`).
 - `fuactl scenarios decorateflags` (`tools/fuactl/scenarios/decorateflags.mjs`): the moved flags read back at map start,
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (53 of 53 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (84 of 84 pass there); each
   behaviour check fails with its flag taken out.
+- The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
+  without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
+  syntax.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
   picture and ours on each API.
@@ -189,3 +260,11 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
 - `node uzdoom/faceparity.mjs`: five sprites in a row, BILLBOARDFACECAMERA, BILLBOARDNOFACECAMERA and plain, read by
   their widths with the setting off, on, and on with the flags ignored, against UZDoom's picture; `fuactl scenarios
   gpusprites --matrix r_billboard_faces_camera=1` holds the tic stream's turn to the CPU's.
+- `node uzdoom/transparity.mjs`: a mod's ZDOOMTRANS actor, a PlasmaBall at rest, a plain translucent one and a Lost
+  Soul's own style, read by their alpha under each `r_vanillatrans` mode, with a DEHACKED patch for mode 2 and without the mod's flag for mode 3,
+  against UZDoom's picture.
+- `fuactl scenarios netdehflags`: `A_AddFlags` with SHADOW, TRANSLUCENT, BOUNCES and MAP07BOSS1 on the server, each
+  client's and a late joiner's style, alpha, render flags, flags8 and bounce flags against the server's.
+- `fuactl scenarios decoratedocs` (`tools/fuactl/scenarios/decoratedocs.mjs`): every DECORATE sample in
+  `docs/modding/decorate` loads as one lump and each of its classes is summoned, offline and by a server's player, every
+  client holding the classes the server still has. A sample the engine refuses stops the load.

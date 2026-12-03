@@ -151,6 +151,16 @@ the camera at bearing b is 1 / cos b wider, about 1.25 and 1.175 here. It runs w
 off, on, and on with hw_force_cambbpref, ours with r_billboard_faces_camera and r_force_cambbpref. `--no-flags` leaves the
 flags out for a build without them, and `--ours-cvar fua_dg_gpusprites=0` draws ours on the CPU path.
 
+# Classic transparency
+
+`node uzdoom/transparity.mjs [--port P] [--api vulkan|opengl|both] [--ours-cvar k=v,...] [--no-flags]` draws flipparity's
+four-colour sprite as a mod's ZDOOMTRANS actor at alpha 0.5, as the stock additive PlasmaBall (spawned at rest, its frames
+replaced), as a plain actor at alpha 0.5 and as a still, unflagged Lost Soul subclass drawing the style it inherits (opaque
+since uzdoom@a245e4fa), each read by its opacity from its red quarter's green against the room's (1 opaque, 0.5 half,
+0 additive). It runs r_vanillatrans 0, 1, -1, 2 and 3, mode 2 again with a DEHACKED patch to the Lost Soul and mode 3 again
+without the mod's flag, each engine exec'ing a file with the mode, since a command line reads "-1" as the next parameter.
+`--no-flags` leaves our pk3's flag out for a build without it.
+
 # Sector glow
 
 `node uzdoom/glowparity.mjs [--port P] [--api vulkan|opengl|both]` stands in a dim grey room per case and reads its far wall and a

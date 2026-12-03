@@ -424,6 +424,7 @@ enum
 	SECF_NOFLOORSKYBOX	= 512,	// force use of regular sky 
 	SECF_NOCEILINGSKYBOX	= 1024,	// force use of regular sky 
 	SECF_RETURNZONE		= 2048,	// [BC] Flags should be immediately returned if they're dropped within this sector (lava sectors, unreachable sectors, etc.).
+	SECF_LIFT			= 4096,	// [Doruk-Aksoy] uzdoom@196a4c0b3: a repeatable lift line tags this sector, for MBF monster AI
 };
 
 enum
@@ -654,7 +655,7 @@ struct SectorState : SectorReads<SectorState>
 	secplane_core_t floorplane, ceilingplane;
 	FDynamicColormap *ColorMap;
 	int FogDensity;	// [Doruk-Aksoy] features/fog-density: UZDoom's sector fog density, 0 for the level's rules
-	short special;
+	int special;	// [Doruk-Aksoy] uzdoom@057cc0678: an int, for MBF21's kill-monsters bit at 0x10000
 	short lightlevel;
 	WORD MoreFlags;
 	DWORD Flags;
@@ -861,7 +862,7 @@ struct sector_t : SectorReads<sector_t>
 
 	TObjPtr<AActor> SoundTarget;
 
-	short		special;
+	int			special;	// [Doruk-Aksoy] uzdoom@057cc0678: an int, for MBF21's kill-monsters bit at 0x10000
 	short		lightlevel;
 	short		seqType;		// this sector's sound sequence
 

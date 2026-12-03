@@ -109,6 +109,7 @@
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
+#include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
 
 #define MISSING_TEXTURE_WARN_LIMIT		20
 
@@ -1608,10 +1609,11 @@ void P_LoadSectors (MapData *map, FMissingTextureTracker &missingtex)
 		SetTexture(ss, i, sector_t::floor, ms->floorpic, missingtex, true);
 		SetTexture(ss, i, sector_t::ceiling, ms->ceilingpic, missingtex, true);
 		ss->lightlevel = LittleShort(ms->lightlevel);
+		// [Doruk-Aksoy] Signed in ZDoom's numbers as UZDoom reads them, unsigned into the translator, where UZDoom's sign spilled past it into every high bit.
 		if (map->HasBehavior)
 			ss->special = LittleShort(ms->special);
 		else	// [RH] Translate to new sector special
-			ss->special = P_TranslateSectorSpecial (LittleShort(ms->special));
+			ss->special = P_TranslateSectorSpecial ((unsigned short)LittleShort(ms->special));
 		ss->secretsector = !!(ss->special&SECRET_MASK);
 		tagManager.AddSectorTag(i, LittleShort(ms->tag));
 		ss->thinglist = NULL;
@@ -3939,6 +3941,9 @@ void P_SetupLevel (const char *lumpname, int position)
 	zx::levelmesh::ClearProjectedDecals();
 	zx::decals::ResetDecalReport();
 
+	// [Doruk-Aksoy] features/hud-hidden: a menu left open by the last level's script hides nothing here.
+	zx::hudhidden::Reset();
+
 	level.maptype = MAPTYPE_UNKNOWN;
 	wminfo.partime = 180;
 
@@ -4672,7 +4677,7 @@ void P_SetupLevel (const char *lumpname, int position)
 		{
 			if (mo->flags & MF_COUNTKILL)
 			{
-				if (mo->Sector->special == dDamage_End)
+				if ((mo->Sector->special & 0xff) == dDamage_End)	// [Doruk-Aksoy] beside any Boom or MBF21 bits
 				{
 					mo->ClearCounters();
 				}

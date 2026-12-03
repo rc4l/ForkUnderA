@@ -41,7 +41,7 @@ A shredder whose first bite hurts and whose later ones taper off, so standing in
 but being caught by its leading edge is not.
 
 ```
-ACTOR Shredder
+ACTOR TaperingShredder
 {
     Radius 12
     Height 12

@@ -46,6 +46,14 @@ SpriteStyleOut ComputeSpriteStyle(const SpriteStyleIn &in)
 		out.hw |= kHwNoAlphaTest;
 	}
 	ApplyStyleAlpha(out.style, in.transSouls, out.trans);
+	if (in.vanillaSolid)
+	{
+		// [Doruk-Aksoy] Vanilla Doom's look: ZDoom's translucency, or another game's additive one, dropped for a normal style.
+		out.trans = 1.f;
+		out.style.blendOp = kOpAdd;
+		out.style.srcAlpha = kAlphaOne;
+		out.style.destAlpha = kAlphaZero;
+	}
 
 	if (out.trans >= 1.f - FLT_EPSILON && out.style.blendOp != kOpShadow &&
 	    ((out.style.srcAlpha == kAlphaOne && out.style.destAlpha == kAlphaZero) ||

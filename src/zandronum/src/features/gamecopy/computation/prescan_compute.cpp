@@ -28,6 +28,11 @@ bool ComputeFillListsSides(bool scanned, bool client)
 	return client && !scanned;
 }
 
+bool ComputePreTakeUsable(bool taken, bool listed, const void *cameraThen, const void *cameraNow, int cheatsThen, int cheatsNow)
+{
+	return taken && listed && cameraThen == cameraNow && cheatsThen == cheatsNow;
+}
+
 bool ComputeActorListKept(const ActorListStamp &made, const ActorListStamp &now)
 {
 	return made.made && made.level == now.level && made.thinkerLists == now.thinkerLists;

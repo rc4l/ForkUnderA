@@ -109,9 +109,9 @@ ACTOR Actor native //: Thinker
 	// End of MBF redundant functions.
 
 	action native A_MonsterRail();
-	action native A_BFGSpray(class<Actor> spraytype = "BFGExtra", int numrays = 40, int damagecount = 15, float angle = 0, float distance = 0, float vrange = 0, int defdamage = 0);
+	action native A_BFGSpray(class<Actor> spraytype = "BFGExtra", int numrays = 40, int damagecount = 15, float angle = 0, float distance = 0, float vrange = 0, int defdamage = 0, int flags = 0);
 	action native A_Pain();
-	action native A_NoBlocking();
+	action native A_NoBlocking(bool drop = true);	// [Doruk-Aksoy] uzdoom: drop
 	action native A_XScream();
 	action native A_Look();
 	action native A_Chase(state melee = "*", state missile = "none", int flags = 0);
@@ -139,6 +139,7 @@ ACTOR Actor native //: Thinker
 	action native A_FatAttack3(class<Actor> spawntype = "FatShot");
 	action native A_BossDeath();
 	action native A_CPosAttack();
+	action native A_CPosAttackDehacked();	// [Doruk-Aksoy] uzdoom@f72da434a: for DeHackEd, vanilla's fixed chaingunner sound
 	action native A_CPosRefire();
 	action native A_TroopAttack();
 	action native A_SargAttack();
@@ -209,12 +210,12 @@ ACTOR Actor native //: Thinker
 	action native A_SkullPop(class<Actor> skulltype = "BloodySkull");
 	action native A_CheckPlayerDone();
 
-	action native A_Wander();
+	action native A_Wander(int flags = 0);	// [Doruk-Aksoy] UZDoom's CHF_ turn flags
 	action native A_Look2();
 	action native A_TossGib();
 	action native A_SentinelBob();
 	action native A_SentinelRefire();
-	action native A_Tracer2();
+	action native A_Tracer2(float traceang = 19.6875);
 	action native A_SetShadow();
 	action native A_ClearShadow();
 	action native A_GetHurt();
@@ -239,9 +240,25 @@ ACTOR Actor native //: Thinker
 	action native A_FindTracer(float fov = 0, int rangeblocks = 10);
 	action native A_ClearTracer();
 	action native A_JumpIfTracerInSight(state label = "", float fov = 0);
+	action native A_JumpIfTargetInSight(state label = "", float fov = 0);	// [Doruk-Aksoy] MBF21, seen without ignoring visibility
 	action native A_JumpIfFlagsSet(state label = "", int flags = 0, int flags2 = 0);
 	action native A_AddFlags(int flags = 0, int flags2 = 0);
 	action native A_RemoveFlags(int flags = 0, int flags2 = 0);
+	// [Doruk-Aksoy] UZDoom's DECORATE names for the MBF21 codepointers, with its parameters (zscript/actors/mbf21.zs).
+	action native MBF21_SpawnObject(class<Actor> type, float angle, float xofs, float yofs, float zofs, float xvel, float yvel, float zvel);
+	action native MBF21_MonsterProjectile(class<Actor> type, float angle, float pitch, float spawnofs_xy, float spawnofs_z);
+	action native MBF21_MonsterBulletAttack(float hspread, float vspread, int numbullets, int damagebase, int damagemod);
+	action native MBF21_MonsterMeleeAttack(int damagebase, int damagemod, sound hitsound, float range);
+	action native MBF21_HealChase(state healstate, sound healsound);
+	action native MBF21_JumpIfHealthBelow(state tstate, int health);
+	action native MBF21_JumpIfTargetInSight(state tstate, float fov);
+	action native MBF21_JumpIfTargetCloser(state tstate, float dist);
+	action native MBF21_JumpIfTracerInSight(state tstate, float fov);
+	action native MBF21_JumpIfTracerCloser(state tstate, float dist);
+	action native MBF21_JumpIfFlagsSet(state tstate, int flags, int flags2);
+	action native MBF21_AddFlags(int flags, int flags2);
+	action native MBF21_RemoveFlags(int flags, int flags2);
+	action native MBF21_SeekTracer(float threshold, float turnmax);
 
 	action native A_MissileAttack();
 	action native A_MeleeAttack();
@@ -325,9 +342,10 @@ ACTOR Actor native //: Thinker
 	action native A_KillMaster(name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
 	action native A_KillChildren(name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
 	action native A_KillSiblings(name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
-	action native A_RaiseMaster();
-	action native A_RaiseChildren();
-	action native A_RaiseSiblings();
+	action native A_RaiseMaster(int flags = 0);	// [Doruk-Aksoy] uzdoom: RF_ flags, and A_RaiseSelf
+	action native A_RaiseChildren(int flags = 0);
+	action native A_RaiseSiblings(int flags = 0);
+	action native A_RaiseSelf(int flags = 0);
 	action native A_CheckFloor(state label);
 	action native A_CheckCeiling(state label);
 	action native A_PlayerSkinCheck(state label);
@@ -341,14 +359,16 @@ ACTOR Actor native //: Thinker
 	action native A_JumpIfInTargetInventory(class<Inventory> itemtype, int amount, state label, int forward_ptr = AAPTR_DEFAULT);
 	action native A_GiveToTarget(class<Inventory> itemtype, int amount = 0, int forward_ptr = AAPTR_DEFAULT);
 	action native A_TakeFromTarget(class<Inventory> itemtype, int amount = 0, int flags = 0, int forward_ptr = AAPTR_DEFAULT);
-	action native A_RadiusGive(class<Inventory> itemtype, int distance, int flags, int amount = 0);
+	action native A_RadiusGive(class<Inventory> itemtype, float distance, int flags, int amount = 0, class<Actor> filter = "None", name species = "None", float mindist = 0, int limit = 0);
 	action native A_CountdownArg(int argnum, state targstate = "");
 	action native A_CustomMeleeAttack(int damage = 0, sound meleesound = "", sound misssound = "", name damagetype = "none", bool bleed = true);
 	action native A_CustomComboAttack(class<Actor> missiletype, float spawnheight, int damage, sound meleesound = "", name damagetype = "none", bool bleed = true);
 	action native A_Burst(class<Actor> chunktype);
 	action native A_Blast(int flags = 0, int strength = 255, int radius = 255, float speed = 20, class<Actor> blasteffect = "BlastEffect", sound blastsound = "BlastRadius");
-	action native A_RadiusThrust(int force = 128, int distance = -1, int flags = RTF_AFFECTSOURCE, int fullthrustdistance = 0);
+	action native A_RadiusThrust(int force = 128, int distance = -1, int flags = RTF_AFFECTSOURCE, int fullthrustdistance = 0, name species = "none");	// [Doruk-Aksoy] uzdoom: species
 	action native A_Explode(int damage = -1, int distance = -1, int flags = XF_HURTSOURCE, bool alert = false, int fulldamagedistance = 0, int nails = 0, int naildamage = 10, class<Actor> pufftype = "BulletPuff", name damagetype = "none", float nailrange = MISSILERANGE);
+	action native A_NailBomb();	// [Doruk-Aksoy] uzdoom@3c961a2aa: for DeHackEd, A_Explode with 30 nails
+	action native A_RadiusDamage(int damage, int distance);	// [Doruk-Aksoy] uzdoom@3c961a2aa: for MBF21, A_Explode with its damage and distance
 	action native A_Stop();
 	action native A_Respawn(int flags = 1);
 	action native A_BarrelDestroy();
@@ -357,7 +377,7 @@ ACTOR Actor native //: Thinker
 	action native A_LookEx(int flags = 0, float minseedist = 0, float maxseedist = 0, float maxheardist = 0, float fov = 0, state label = "");
 	action native A_ClearLastHeard();
 	action native A_ClearTarget();
-	action native A_CheckLOF(state jump, int flags = 0, float range = 0, float minrange = 0, float angle = 0, float pitch = 0, float offsetheight = 0, float offsetwidth = 0, int ptr_target = AAPTR_DEFAULT);
+	action native A_CheckLOF(state jump, int flags = 0, float range = 0, float minrange = 0, float angle = 0, float pitch = 0, float offsetheight = 0, float offsetwidth = 0, int ptr_target = AAPTR_DEFAULT, float offsetforward = 0);
 	action native A_JumpIfTargetInLOS (state label = "", float fov = 0, int flags = 0, float dist_max = 0, float dist_close = 0);	// [rc4l] label default: MBF21/DEHACKED compatibility
 	action native A_JumpIfInTargetLOS (state label, float fov = 0, int flags = 0, float dist_max = 0, float dist_close = 0);
 	action native A_DamageSelf(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
@@ -366,7 +386,7 @@ ACTOR Actor native //: Thinker
 	action native A_DamageMaster(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
 	action native A_DamageChildren(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
 	action native A_DamageSiblings(int amount, name damagetype = "none", int flags = 0, class<Actor> filter = "None", name species = "None", int src = AAPTR_DEFAULT, int inflict = AAPTR_DEFAULT);
-	action native A_SelectWeapon(class<Weapon> whichweapon);
+	action native A_SelectWeapon(class<Weapon> whichweapon, int flags = 0);
 	action native A_Punch();
 	action native A_Feathers();
 	action native A_ClassBossHealth();

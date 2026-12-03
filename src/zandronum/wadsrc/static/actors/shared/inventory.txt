@@ -8,7 +8,7 @@ ACTOR Inventory native
 	Inventory.PickupMessage "$TXT_DEFAULTPICKUPMSG"
 	
 	action native A_JumpIfNoAmmo(state label);
-	action native A_CustomPunch(int damage, bool norandom = false, int flags = CPF_USEAMMO, class<Actor> pufftype = "BulletPuff", float range = 0, float lifesteal = 0);
+	action native A_CustomPunch(int damage, bool norandom = false, int flags = CPF_USEAMMO, class<Actor> pufftype = "BulletPuff", float range = 0, float lifesteal = 0, int lifestealmax = 0, class<BasicArmorBonus> armorbonustype = "ArmorBonus", sound meleesound = "", sound misssound = "");
 	action native A_FireBullets(float spread_xy, float spread_z, int numbullets, int damageperbullet, class<Actor> pufftype = "BulletPuff", int flags = 1, float range = 0);
 	action native A_FireCustomMissile(class<Actor> missiletype, float angle = 0, bool useammo = true, int spawnofs_xy = 0, float spawnheight = 0, bool aimatangle = false, float pitch = 0);
 	action native A_FireProjectile(class<Actor> missiletype, float angle = 0, bool useammo = true, int spawnofs_xy = 0, float spawnheight = 0, int flags = 0, float pitch = 0);
@@ -38,7 +38,7 @@ ACTOR Inventory native
 	action native A_BFGsound();
 	action native A_FireBFG();
 	action native A_FireOldBFG();
-	action native A_ReFire(state flash = "");
+	action native A_ReFire(state flash = "", bool autoswitch = true);
 	action native A_ClearReFire();
 	action native A_CheckReload();
 	action native A_GunFlash(state flash = "", int flags = 0);
@@ -51,6 +51,16 @@ ACTOR Inventory native
 	action native A_CheckAmmo(state label = "", int amount = 0);
 	action native A_RefireTo(state label = "", int noammocheck = 0);
 	action native A_GunFlashTo(state label = "", int nothirdperson = 0);
+	action native A_WeaponAlert();	// [Doruk-Aksoy] UZDoom's: monsters that hear the caller come for it
+	// [Doruk-Aksoy] UZDoom's DECORATE names for the MBF21 weapon codepointers, with its parameters (zscript/actors/mbf21.zs).
+	action native MBF21_WeaponProjectile(class<Actor> type, float angle, float pitch, float spawnofs_xy, float spawnofs_z);
+	action native MBF21_WeaponBulletAttack(float hspread, float vspread, int numbullets, int damagebase, int damagemod);
+	action native MBF21_WeaponMeleeAttack(int damagebase, int damagemod, float zerkfactor, sound hitsound, float range);
+	action native MBF21_WeaponJump(state tstate, int chance);
+	action native MBF21_ConsumeAmmo(int consume);
+	action native MBF21_CheckAmmo(state tstate, int amount);
+	action native MBF21_RefireTo(state tstate, int skipcheck);
+	action native MBF21_GunFlashTo(state tstate, int dontchangeplayer);
 	// [overlay] A_Overlay family (restored from GZDoom).
 	action native A_Overlay(int layer, state st = "", bool nooverride = false);
 	action native A_ClearOverlays(int start = 0, int stopindex = 0, bool safety = true);

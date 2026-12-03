@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 // [rc4l] The p-codes templates use, numbered as in p_acs.h; ACS0 writes every code and argument as a 32-bit word.
 export const PCD = { TERMINATE: 1, PUSHNUMBER: 3, LSPEC1: 4, ADD: 14, MODULUS: 18, EQ: 19, LT: 21, LE: 23, GE: 24, ASSIGNSCRIPTVAR: 25, ASSIGNMAPVAR: 26, INCSCRIPTVAR: 46, PUSHMAPVAR: 29, INCMAPVAR: 47, GOTO: 52,
   IFGOTO: 53, DROP: 54, DELAY: 55, DELAYDIRECT: 56, IFNOTGOTO: 79, BEGINPRINT: 85, ENDPRINT: 86, PRINTSTRING: 87, CONSOLECOMMAND: 134,
-  MOREHUDMESSAGE: 159, OPTHUDMESSAGE: 160, ENDHUDMESSAGE: 161, GETSCREENWIDTH: 250, GETSCREENHEIGHT: 251, GETCVAR: 255,
+  MOREHUDMESSAGE: 159, OPTHUDMESSAGE: 160, ENDHUDMESSAGE: 161, ENDHUDMESSAGEBOLD: 162, SETHUDSIZE: 254, GETSCREENWIDTH: 250, GETSCREENHEIGHT: 251, GETCVAR: 255,
   GETSECTORFLOORZ: 261, GETSECTORCEILINGZ: 262, GETLEVELINFO: 265, GETPLAYERINFO: 326, GETSECTORLIGHTLEVEL: 281, THINGCOUNTSECTOR: 342, THINGCOUNTNAMESECTOR: 343, SETCAMERATOTEXTURE: 269, ENDLOG: 270, THINGCOUNTNAME: 288, PRINTNUMBER: 88, SETMUGSHOTSTATE: 341, CHECKPLAYERCAMERA: 344, CALLFUNC: 351, SETFONT: 165, CHANGESKY: 266,
   TIMER: 93, TAKEINVENTORY: 145, CHANGEFLOORDIRECT: 66, SETLINETEXTURE: 97, SETACTORPROPERTY: 245, GETACTORPROPERTY: 246, THINGCOUNT: 59, TAGSTRING: 225, PUSHWORLDARRAY: 226, GIVEINVENTORY: 143,
   GETACTORANGLE: 260, SETAMMOCAPACITY: 272, PUSHSCRIPTVAR: 28, SETRESULTVALUE: 257, PLAYERNUMBER: 247, GETACTORX: 196, GETACTORY: 197, GETACTORZ: 198, STARTTRANSLATION: 199, TRANSLATIONRANGE1: 200, TRANSLATIONRANGE2: 201, ENDTRANSLATION: 202, TRANSLATIONRANGE3: 362, TRANSLATIONRANGE4: 383, TRANSLATIONRANGE5: 384, SETACTORANGLE: 276, SETACTORPOSITION: 283,
@@ -130,6 +130,8 @@ function acseScripts(scripts, strings) {
 // [rc4l] The words that call action special `special` with up to five arguments, as `Special(a, b, c)` compiles.
 export function callSpecial(special, args) {
   if (args.length < 1 || args.length > 5) throw new Error(`a special takes 1 to 5 arguments, not ${args.length}`);
+  // [Doruk-Aksoy] A name missing from SPECIAL arrives undefined and would compile to special 0, a silent no-op.
+  if (!Number.isInteger(special)) throw new Error(`a special's number must be an integer, not ${special}`);
   return [...args.flatMap((a) => [PCD.PUSHNUMBER, a]), PCD.LSPEC1 + args.length - 1, special];
 }
 
@@ -152,13 +154,18 @@ export const HUDMSG_ALPHA = 0x10000000;
 export const HUDMSG_ADDBLEND = 0x20000000;
 
 // [rc4l] The words of `HudMessage(s:strings[i]; type, id, color, x, y, holdTime)`, the last three in map units as 16.16 fixed point, and with `fade` a fade-out of that many seconds.
-// [Doruk-Aksoy] With `alpha`, drawn at that alpha (HUDMSG_ALPHA), after the fade when there is one.
-export function hudMessage(i, { type = 0, id = 0, color = 0, x = 0.5, y = 0.5, hold = 1, fade = null, alpha = null } = {}) {
+// [Doruk-Aksoy] With `alpha`, drawn at that alpha (HUDMSG_ALPHA), after the fade when there is one; with `bold`, HudMessageBold, for every player.
+export function hudMessage(i, { type = 0, id = 0, color = 0, x = 0.5, y = 0.5, hold = 1, fade = null, alpha = null, bold = false } = {}) {
   const fixed = (v) => Math.round(v * 65536);
   const opts = [fade, alpha].filter((v) => v !== null);
   return [PCD.BEGINPRINT, PCD.PUSHNUMBER, i, PCD.PRINTSTRING, PCD.MOREHUDMESSAGE,
     ...[alpha === null ? type : type | HUDMSG_ALPHA, id, color, fixed(x), fixed(y), fixed(hold)].flatMap((v) => [PCD.PUSHNUMBER, v]),
-    ...(opts.length ? [PCD.OPTHUDMESSAGE, ...opts.flatMap((v) => [PCD.PUSHNUMBER, fixed(v)])] : []), PCD.ENDHUDMESSAGE];
+    ...(opts.length ? [PCD.OPTHUDMESSAGE, ...opts.flatMap((v) => [PCD.PUSHNUMBER, fixed(v)])] : []), bold ? PCD.ENDHUDMESSAGEBOLD : PCD.ENDHUDMESSAGE];
+}
+
+// [Doruk-Aksoy] The words of `SetHudSize(width, height, statusbar)`, HudMessage's coordinates then in that many units.
+export function setHudSize(width, height, statusbar = false) {
+  return [PCD.PUSHNUMBER, width, PCD.PUSHNUMBER, height, PCD.PUSHNUMBER, statusbar ? 1 : 0, PCD.SETHUDSIZE];
 }
 
 // [rc4l] The words of `ConsoleCommand(strings[i])`, which the engine pops as three words, the string first.
@@ -218,6 +225,17 @@ export function checksScript(checks, read, { delayTics = 0 } = {}) {
 // [rc4l] The names of the checks a checksScript cvar's value says failed.
 export function failedChecks(checks, value) {
   return checks.filter((_, k) => (value >> (k + 1)) & 1).map(([what]) => what);
+}
+
+// [Doruk-Aksoy] A checksScript counter cvar's value out of the console's answer to it, or null when it printed none.
+export function counterValue(text, cvar) {
+  const m = new RegExp(`"${cvar}" is "(-?\\d+)"`).exec(String(text));
+  return m ? Number(m[1]) : null;
+}
+
+// [Doruk-Aksoy] The failures a checksScript counter's value shows: that none ran, or each failed check by name.
+export function judgeChecksCounter(checks, value) {
+  return value === null || value < 1 ? ["the checks never ran"] : failedChecks(checks, value);
 }
 
 // [rc4l] The scenario counter for a checksScript puke leaving its count in cvar, checksFor(map) giving each map's checks so a failure names them.

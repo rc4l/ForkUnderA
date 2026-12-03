@@ -127,6 +127,7 @@ ACTOR CentaurFX
 	RenderStyle Add
 	SeeSound "CentaurLeaderAttack"
 	DeathSound "CentaurMissileExplode"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

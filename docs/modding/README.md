@@ -107,7 +107,7 @@ than only at class-definition time.
   ([#104](https://github.com/rc4l/ZandroX/pull/104))
 - [Post-process shaders](acs/Post-process_shaders.md) — `fua_SetShaderEnabled` and
   `fua_SetShaderUniform*`, for everyone or only the activator, optionally timed; the uniform calls set a
-  texture shader's `fua_Uniform` lines too. Declared for ACC in [`fua.acs`](acs/fua.acs).
+  texture shader's `fua_Uniform` lines too.
 - [Actor materials](gldefs/Actor_materials.md) — `fua_SetActorMaterial` and `fua_SetActorUniform*`, one
   actor's material and its own uniforms.
 - [Vector math](acs/Vectors.md) — `fua_Vec`, the exact length, unit, dot and cross zt-bcc's `vec2`
@@ -127,10 +127,12 @@ than only at class-definition time.
 - [Line traces](acs/Line_traces.md) — `fua_LineTrace` and `fua_Trace`: ZScript's `LineTrace` and `LineTracer`
   in ACS, rules deciding each hit, every hit property read back from a tracer, and lines and sectors read
   by index with `fua_LineInfo` and `fua_SectorInfo`.
-- [Line traces](acs/Line_traces.md) — `fua_LineTrace`: ZScript's `LineTrace` in ACS, every hit property read
-  back from a tracer, and lines and sectors read by index with `fua_LineInfo` and `fua_SectorInfo`.
 - [Named random streams](acs/Random_streams.md) — `fua_Random`, `fua_FRandom` and `fua_SetRandomSeed`:
   sequences of their own that never move `Random()`'s, kept in savegames and demos.
+- [HudMessage layers](acs/HudMessage_layers.md) — `HUDMSG_LAYER_FUA_TOP`: HudMessages drawn over the co-op info,
+  so a menu built from them covers it.
+- [Hiding HUD parts](acs/Hiding_HUD_parts.md) — `fua_SetHudHidden`: the co-op info and the target's name hidden
+  on the player's own screen while a script's menu is open.
 
 ### GLDEFS
 
@@ -158,6 +160,12 @@ than only at class-definition time.
   `+STOPRAILS` and `+NOINFIGHTSPECIES`, under UZDoom's names.
 - [ThruBits](decorate/ThruBits.md) — pass-through groups: actors sharing one pass through each other, and
   `+ALLOWTHRUFLAGS` puffs pass actors by their own flags; ACS reaches them as `APROP_FUA_ThruBits`.
+- [Render flags](decorate/Render_flags.md) — flipped, rolled, square-pixel, camera-facing and mirror-only
+  sprites, lights an actor ignores or fades, and Classic Transparency's `+ZDOOMTRANS`.
+- [MBF21 in DECORATE](decorate/MBF21_in_DECORATE.md) — the MBF21 codepointers under UZDoom's `MBF21_`
+  names, `A_WeaponAlert`, and MBF's `+AVOIDHAZARDS`, `+STAYONLIFT` and `+BLOCKASPLAYER`.
+
+Every DECORATE sample on these pages is loaded and spawned, offline and online, by `fuactl scenarios decoratedocs`.
 
 ### Lumps
 
@@ -168,6 +176,8 @@ than only at class-definition time.
 
 - [Boom and MBF mapsets](boom-mapsets.md) — `UMAPINFO`, `COMPLVL`, the compatmode presets, and
   `sv_autocompat`, which Boom-compatible mapsets should be hosted with.
+- [MBF21](MBF21.md) — the DeHackEd fields, flags and codepointers, DEHEXTRA and DSDHacked, and their DECORATE
+  names: the boss flags, `+FULLVOLSEE`, and the codepointers callable from DECORATE.
 
 ### Not yet written
 
@@ -179,6 +189,5 @@ planned:
 | DECORATE | `A_NoiseAlert`, `A_StartSound`, `A_FireProjectile` | [#102](https://github.com/rc4l/ZandroX/pull/102) |
 | DECORATE | `A_SpawnProjectile` | [#98](https://github.com/rc4l/ZandroX/pull/98) |
 | DECORATE | `A_CheckRange` gains `two_dimension` | [#103](https://github.com/rc4l/ZandroX/pull/103) |
-| DECORATE | MBF21 flags and boss flags, `+FULLVOLSEE` | [#84](https://github.com/rc4l/ZandroX/pull/84), [#101](https://github.com/rc4l/ZandroX/pull/101), [#97](https://github.com/rc4l/ZandroX/pull/97) |
 | DECORATE | PSX / Doom 64 render-style flags | [#116](https://github.com/rc4l/ZandroX/pull/116) |
 | MAPINFO | Full MAPINFO / ZMAPINFO / GAMEINFO parity | [#105](https://github.com/rc4l/ZandroX/pull/105) |

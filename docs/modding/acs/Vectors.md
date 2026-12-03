@@ -41,8 +41,8 @@ the operands come first.
 | 5, 6 | dot product of two vec2s, two vec3s | a's, then b's | the product | nothing |
 | 7 | cross product of two vec3s | a's, then b's | x | y, z in cells 0, 1 |
 
-An unknown operation or the wrong number of operands returns 0 and writes nothing. ACC users can
-call it through [`fua.acs`](fua.acs), with any map array of at least two cells as the channel.
+An unknown operation or the wrong number of operands returns 0 and writes nothing. A script can also
+call it directly, with any map array of at least two cells as the channel.
 
 ## Examples
 

@@ -140,6 +140,24 @@ export function clientSeesItselfPlaying(mine) {
   return mine?.connection === "active" && mine?.spectating !== true;
 }
 
+const ticOf = async (c) => (await c.rpc("sim.tic").catch(() => ({}))) || {};
+
+// [rc4l] Until a client is connected and in a level on map: whether it showed the intermission on the way, pressing use through one as a player does.
+export async function arriveOn(c, map, timeoutMs) {
+  let sawIntermission = false;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const t = await ticOf(c);
+    if (t.gamestate === cap.GS_INTERMISSION) {
+      sawIntermission = true;
+      await cap.exec(c, "+use", { quietMs: 60 });
+      await cap.exec(c, "-use", { quietMs: 60 });
+    } else if (t.inlevel && t.map === map && (await c.rpc("net.state", {}))?.connection === "active") return { sawIntermission, map: t.map };
+    await cap.sleep(150);
+  }
+  return { sawIntermission, map: (await ticOf(c)).map };
+}
+
 // [rc4l] A connected client asks to play, again each resendMs as a player would (a client's commands ride its unreliable packet, so a lossy one loses a join, and the server refuses another within 3 seconds), until its server holds it playing: whether it did, with what the client last said of itself.
 // [Doruk-Aksoy] And until the client holds itself playing, a round trip after the server does, longer when that word is lost and sent again.
 export async function joinGame(client, server, { exec = cap.exec, sleep = cap.sleep, timeoutMs = scaled(60000), resendMs = 3500, now = () => Date.now() } = {}) {

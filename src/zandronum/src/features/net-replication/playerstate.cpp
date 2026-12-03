@@ -5,6 +5,7 @@
 #include "features/net-session/netrole.h"
 
 #include "sv_commands.h"
+#include "g_shared/a_pickups.h"
 
 #include <set>
 
@@ -27,6 +28,22 @@ void SendPlayerSoundClass(int playernum)
 {
 	if (zx::net::IsServer())
 		SERVERCOMMANDS_SetPlayerSoundClass(playernum);
+}
+
+void SendWeaponAmmo(int playernum, AWeapon *weapon)
+{
+	if (!zx::net::IsServer() || weapon == NULL)
+		return;
+	if (weapon->Ammo1 != NULL)
+		SERVERCOMMANDS_GiveInventory(ULONG(playernum), weapon->Ammo1);
+	if (weapon->Ammo2 != NULL && weapon->Ammo2 != weapon->Ammo1)
+		SERVERCOMMANDS_GiveInventory(ULONG(playernum), weapon->Ammo2);
+}
+
+void SendPlayerArmor(int playernum)
+{
+	if (zx::net::IsServer())
+		SERVERCOMMANDS_SetPlayerArmor(ULONG(playernum));
 }
 
 }} // namespace zx::netreplication

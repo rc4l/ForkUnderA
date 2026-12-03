@@ -68,6 +68,7 @@
 #include "features/damage-tint/damagetint.h"	// [rc4l] mugshot damage tint
 #include "features/crosshair/crosshair.h"	// [MobiusU9B] Crosshair Options size and offsets
 #include "features/umapinfo/computation/maplabel_compute.h"	// [rc4l] ComputeMapNamePrefix
+#include "features/hudmsg-layers/hudlayers.h"	// [Doruk-Aksoy] ComputeHudLayer and the top layer
 
 #define XHAIRSHRINKSIZE		(FRACUNIT/18)
 #define XHAIRPICKUPSIZE		(FRACUNIT*2+XHAIRSHRINKSIZE)
@@ -77,6 +78,7 @@ IMPLEMENT_POINTY_CLASS(DBaseStatusBar)
 	DECLARE_POINTER(Messages[0])
 	DECLARE_POINTER(Messages[1])
 	DECLARE_POINTER(Messages[2])
+	DECLARE_POINTER(Messages[3])
 END_POINTERS
 
 EXTERN_CVAR (Bool, am_showmonsters)
@@ -432,10 +434,7 @@ void DBaseStatusBar::AttachMessage (DHUDMessage *msg, DWORD id, int layer)
 	}
 
 	// Merge unknown layers into the default layer.
-	if ((size_t)layer >= countof(Messages))
-	{
-		layer = HUDMSGLayer_Default;
-	}
+	layer = zx::hudlayers::ComputeHudLayer(layer);
 
 	prev = &Messages[layer];
 
@@ -1698,6 +1697,9 @@ void DBaseStatusBar::DrawTopStuff (EHudState state)
 	// [BB] Possibly draw info of the other players (health, armor, ...)
 	HUD_DrawCoopInfo( );
 
+	// [Doruk-Aksoy] A mod's HudMessages that must cover the co-op info and the target's name, such as a menu.
+	DrawMessages (HUDMSGLayer_FuaTop, (state == HUD_StatusBar) ? ::ST_Y : SCREENHEIGHT);
+
 	if (noisedebug)
 	{
 		S_NoiseDebug ();
@@ -1869,6 +1871,12 @@ void DBaseStatusBar::Serialize (FArchive &arc)
 {
 	for (unsigned int i = 0; i < countof(Messages); ++i)
 	{
+		// [Doruk-Aksoy] Saves before 4558 have no top layer.
+		if (i == HUDMSGLayer_FuaTop && SaveVersion < 4558)
+		{
+			if (arc.IsLoading()) Messages[i] = NULL;
+			continue;
+		}
 		arc << Messages[i];
 	}
 }

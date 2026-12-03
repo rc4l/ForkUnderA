@@ -111,3 +111,54 @@ TEST(SectorDamage, TheTintReadsWhatTheOldTableDid)
 	EXPECT_EQ(0, ComputeTintDamage(ComputeSpecialDamage(kHeal)));
 	EXPECT_EQ(0, ComputeTintDamage(ComputeSpecialDamage(0)));
 }
+
+TEST(SectorDamage, WhoASectorDamages)
+{
+	// [Doruk-Aksoy] A player's own body always, a monster or voodoo doll only where monsters are hurt.
+	EXPECT_TRUE(ComputeSectorDamages(false, false, true, false));
+	EXPECT_FALSE(ComputeSectorDamages(false, false, false, false));
+	EXPECT_TRUE(ComputeSectorDamages(false, false, false, true));
+	// [Doruk-Aksoy] NOSECTORDAMAGE spares even a player in a monster-hurting sector.
+	EXPECT_FALSE(ComputeSectorDamages(true, false, true, true));
+	// [Doruk-Aksoy] FORCESECTORDAMAGE hurts a monster anywhere, and overrules NOSECTORDAMAGE.
+	EXPECT_TRUE(ComputeSectorDamages(false, true, false, false));
+	EXPECT_TRUE(ComputeSectorDamages(true, true, false, false));
+}
+
+TEST(SectorDamage, OldSavesKeepWhatTheirSpecialsDid)
+{
+	// [Doruk-Aksoy] Before 4561 the death bit was 0x2000 and the kill-monsters bit 0x4000, in a signed short.
+	EXPECT_EQ(kDeathMask | 0x0200, ComputeSavedSectorSpecial(0x2000 | 0x0200));
+	EXPECT_EQ(kKillMonstersMask | 0x0400 | 9, ComputeSavedSectorSpecial(0x4000 | 0x0400 | 9));
+	EXPECT_EQ(0x1fff, ComputeSavedSectorSpecial(0x1fff));
+	// [Doruk-Aksoy] 0x8000 meant nothing, and a short's sign bits must not become any flag.
+	EXPECT_EQ(0, ComputeSavedSectorSpecial(0x8000));
+	EXPECT_EQ(0, ComputeSavedSectorSpecial(int(short(0x8000))));
+	EXPECT_EQ(kDeathMask | 5, ComputeSavedSectorSpecial(int(short(0xa005))));
+}
+
+TEST(SectorDamage, NamedDamageReadsTheLowByteAsUZDoomDoes)
+{
+	// [Doruk-Aksoy] Nukage keeps its damage beside Boom's silent bit (0x2000 now that it survives the xlat) or friction.
+	ExpectDamage(kNukage | 0x2000, 5, 32, 0, kTypeSlime);
+	ExpectDamage(kNukage | 0x0800, 5, 32, 0, kTypeSlime);
+	// [Doruk-Aksoy] A named damage wins over Boom's damage bits, as UZDoom sets it last.
+	ExpectDamage(kNukage | 0x0300, 5, 32, 0, kTypeSlime);
+	// [Doruk-Aksoy] A light special beside Boom's damage bits takes the bits' damage.
+	ExpectDamage(kFirstNamed | 0x0300, 20, 32, 5, kTypeSlime);
+	ExpectDamage(kFirstNamed, 0, 0, 0, kTypeNone);
+}
+
+TEST(SectorDamage, TerrainDamageEveryMaskPlusOneTics)
+{
+	// [Doruk-Aksoy] A mask of 2^n-1 hurts on the same tics as the old AND did.
+	for (int t = 0; t < 64; t++)
+		EXPECT_EQ((t & 7) == 0, ComputeTerrainDamageTic(t, 7)) << t;
+	// [Doruk-Aksoy] Any other mask counts its tics as UZDoom does, where the AND skipped some.
+	EXPECT_TRUE(ComputeTerrainDamageTic(11, 10));
+	EXPECT_FALSE(ComputeTerrainDamageTic(10, 10));
+	EXPECT_TRUE(ComputeTerrainDamageTic(5, 0));
+	// [Doruk-Aksoy] A negative mask keeps the AND, never dividing by 0.
+	EXPECT_TRUE(ComputeTerrainDamageTic(0, -1));
+	EXPECT_FALSE(ComputeTerrainDamageTic(3, -1));
+}

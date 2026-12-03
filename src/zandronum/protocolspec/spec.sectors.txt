@@ -95,7 +95,8 @@ EndCommand
 
 Command SetSectorSpecial
 	Sector sector
-	Short special
+	# [Doruk-Aksoy] A Long, for MBF21's kill-monsters bit at 0x10000 (uzdoom@057cc0678).
+	Long special
 EndCommand
 
 Command SetSectorFriction

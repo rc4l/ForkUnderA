@@ -77,6 +77,7 @@
 #include "possession.h"
 #include "features/crosshair/crosshair.h"	// [MobiusU9B] target info beside the crosshair
 #include "features/crosshair/computation/targetinfo_compute.h"
+#include "features/hud-hidden/hudhidden.h"	// [Doruk-Aksoy] HUD parts a script hides
 
 //*****************************************************************************
 //	VARIABLES
@@ -582,7 +583,15 @@ void HUD_DrawTargetName( player_t *pPlayer )
 	const bool bCanIdentify = HUD_CanIdentifyFrom( pPlayer );
 	const bool bBesideCrosshair = zx::crosshair::IsTargetInfoNextToCrosshair( );
 	zx::crosshair::TargetText target;
-	const bool bFound = bCanIdentify && HUD_BuildTargetText( pPlayer, target );
+	// [Doruk-Aksoy] features/hud-hidden: a script's menu hides the name, and the one still fading out goes with it.
+	const bool bHidden = zx::hudhidden::Hides( zx::hudhidden::kTargetName );
+	const bool bFound = bCanIdentify && ( bHidden == false ) && HUD_BuildTargetText( pPlayer, target );
+	if ( bHidden )
+	{
+		DHUDMessage *pShown = StatusBar->DetachMessage( MAKE_ID( 'P', 'N', 'A', 'M' ));
+		if ( pShown != NULL )
+			pShown->Destroy( );
+	}
 
 	if (( bFound ) && ( bBesideCrosshair == false ))
 	{
@@ -599,7 +608,8 @@ void HUD_DrawTargetName( player_t *pPlayer )
 void HUD_DrawCoopInfo( void )
 {
 	// [BB] Only draw the info if the user wishes to see it (cl_drawcoopinfo)
-	if (( cl_drawcoopinfo == false ) || ( zadmflags & ZADF_NO_COOP_INFO ))
+	// [Doruk-Aksoy] Nor while a script hides it (features/hud-hidden).
+	if (( cl_drawcoopinfo == false ) || ( zadmflags & ZADF_NO_COOP_INFO ) || zx::hudhidden::Hides( zx::hudhidden::kCoopInfo ))
 		return;
 
 	// [BB] Only draw the info if this is a cooperative or team based game mode. Further don't draw this in single player.

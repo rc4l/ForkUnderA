@@ -98,6 +98,12 @@
 #include "st_hud.h"
 #include "features/net-replication/mapstate.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the sector damage model
+#include "features/mbf21/computation/smartmove_compute.h"	// [Doruk-Aksoy] lift sectors for MBF's AI
+
+// [Doruk-Aksoy] The compute unit's lift specials are p_lnspec.h's.
+static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21::kPlatUpWaitDownStay == Plat_UpWaitDownStay
+	&& zx::mbf21::kPlatUpNearestWaitDownStay == Plat_UpNearestWaitDownStay && zx::mbf21::kGenericLift == Generic_Lift
+	&& zx::mbf21::kPlatDownWaitUpStayLip == Plat_DownWaitUpStayLip, "lift specials");
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
 
@@ -514,7 +520,7 @@ static_assert(zx::sectordamage::kStrobeHurt == dLight_Strobe_Hurt && zx::sectord
 	&& zx::sectordamage::kInstantDeath == Damage_InstantDeath && zx::sectordamage::kStrifeSuperHellslime == sDamage_SuperHellslime
 	&& zx::sectordamage::kHeal == Sector_Heal && zx::sectordamage::kFirstNamed == dLight_Flicker, "the sector damage table's specials");
 static_assert(zx::sectordamage::kDamageMask == DAMAGE_MASK && zx::sectordamage::kSecretMask == SECRET_MASK && zx::sectordamage::kDeathMask == DEATH_MASK
-	&& zx::sectordamage::kTelefragDamage == TELEFRAG_DAMAGE, "the sector damage table's masks");
+	&& zx::sectordamage::kKillMonstersMask == KILL_MONSTERS_MASK && zx::sectordamage::kTelefragDamage == TELEFRAG_DAMAGE, "the sector damage table's masks");
 
 namespace
 {
@@ -611,6 +617,12 @@ namespace
 	}
 } // namespace
 
+bool P_SectorDamages (AActor *victim, sector_t *sector)
+{
+	return zx::sectordamage::ComputeSectorDamages ((victim->flags9 & MF9_NOSECTORDAMAGE) != 0, (victim->flags9 & MF9_FORCESECTORDAMAGE) != 0,
+		victim->player != NULL && victim->player->mo == victim, (sector->damage.flags & zx::sectordamage::kHurtMonsters) != 0);
+}
+
 // [Doruk-Aksoy] features/sector-damage: what a sector does to an actor standing in it, its special's damage and then its own, as
 // P_PlayerInSpecialSector always applied them; `sector` NULL is the actor's own, whose floor it must stand on unless the sector harms in air.
 void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
@@ -630,16 +642,20 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
 		}
 	}
 
-	const int protection = SuitProtection (victim);
-	if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))
+	// [Doruk-Aksoy] uzdoom@34dc20451: NOSECTORDAMAGE spares the actor its damage, though a player still finds the secret.
+	if (P_SectorDamages (victim, sector))
 	{
-		const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special);
-		ApplySectorDamage (victim, special, SpecialDamageType (special.type), protection);
-	}
-	if (sector->damage.amount != 0)
-	{
-		const zx::sectordamage::SectorDamage own = { sector->damage.amount, sector->damage.interval, sector->damage.leak, 0, sector->damage.flags };
-		ApplySectorDamage (victim, own, sector->damage.type, protection);
+		const int protection = SuitProtection (victim);
+		if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))
+		{
+			const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special);
+			ApplySectorDamage (victim, special, SpecialDamageType (special.type), protection);
+		}
+		if (sector->damage.amount != 0)
+		{
+			const zx::sectordamage::SectorDamage own = { sector->damage.amount, sector->damage.interval, sector->damage.leak, 0, sector->damage.flags };
+			ApplySectorDamage (victim, own, sector->damage.type, protection);
+		}
 	}
 
 	if (victim->player != NULL && (sector->special & SECRET_MASK))
@@ -808,20 +824,26 @@ void P_GiveSecret(AActor *actor, bool printmessage, bool playsound, bool allowcl
 
 void P_PlayerOnSpecialFlat (player_t *player, int floorType)
 {
-	if (player->mo->z > player->mo->Sector->floorplane.ZatPoint (
-		player->mo->x, player->mo->y) &&
-		!player->mo->waterlevel)
+	P_ActorOnSpecialFlat (player->mo, floorType);
+}
+
+// [Doruk-Aksoy] uzdoom@34dc20451: a TERRAIN flat's damage on any actor its sector damages, a player as before and a monster where monsters are hurt.
+void P_ActorOnSpecialFlat (AActor *victim, int floorType)
+{
+	if (victim->z > victim->Sector->floorplane.ZatPoint (
+		victim->x, victim->y) &&
+		!victim->waterlevel)
 	{ // Player is not touching the floor
 		return;
 	}
 	if (Terrains[floorType].DamageAmount &&
-		!(level.time & Terrains[floorType].DamageTimeMask))
+		zx::sectordamage::ComputeTerrainDamageTic (level.time, Terrains[floorType].DamageTimeMask) && P_SectorDamages (victim, victim->Sector))
 	{
 		AInventory *ironfeet = NULL;
 
 		if (Terrains[floorType].AllowProtection)
 		{
-			for (ironfeet = player->mo->Inventory; ironfeet != NULL; ironfeet = ironfeet->Inventory)
+			for (ironfeet = victim->Inventory; ironfeet != NULL; ironfeet = ironfeet->Inventory)
 			{
 				if (ironfeet->IsKindOf (RUNTIME_CLASS(APowerIronFeet)))
 					break;
@@ -832,12 +854,12 @@ void P_PlayerOnSpecialFlat (player_t *player, int floorType)
 		// client. The server will tell us when we get hurt.
 		if (ironfeet == NULL && ( NETWORK_InClientMode() == false ) )
 		{
-			P_DamageMobj (player->mo, NULL, NULL, Terrains[floorType].DamageAmount,
+			P_DamageMobj (victim, NULL, NULL, Terrains[floorType].DamageAmount,
 				Terrains[floorType].DamageMOD);
 		}
 		if (Terrains[floorType].Splash != -1)
 		{
-			S_Sound (player->mo, CHAN_AUTO,
+			S_Sound (victim, CHAN_AUTO,
 				Splashes[Terrains[floorType].Splash].NormalSplashSound, 1,
 				ATTN_IDLE);
 		}
@@ -1648,6 +1670,21 @@ void P_SpawnSpecials (void)
 			if (lines[i].args[1] == 0 && lines[i].args[3] == 0)
 			{
 				P_SpawnPortal(&lines[i], lines[i].args[0], lines[i].args[2], lines[i].args[4]);
+			}
+			break;
+
+		// [Doruk-Aksoy] uzdoom@196a4c0b3: repeatable lifts mark their sectors for MBF's stay-on-lift AI, which cannot see script-run lifts.
+		case Generic_Lift:
+		case Plat_DownWaitUpStay:
+		case Plat_DownWaitUpStayLip:
+		case Plat_UpWaitDownStay:
+		case Plat_UpNearestWaitDownStay:
+			if (zx::mbf21::ComputeMarksLift (lines[i].special, lines[i].args[3], !!(lines[i].flags & ML_REPEAT_SPECIAL)))
+			{
+				FSectorTagIterator itr (lines[i].args[0], &lines[i]);
+				int s;
+				while ((s = itr.Next ()) >= 0)
+					sectors[s].MoreFlags |= SECF_LIFT;
 			}
 			break;
 

@@ -20,6 +20,20 @@ Also UZDoom's: monsters in a `hurtmonsters` sector take its damage (shootable on
 actors off the floor, a hazard sector gives the player its damage type and interval (saved), and `PowerIronFeet`'s `Mode Full` stops
 even damage that leaks.
 
+UZDoom's checkForSpecialSector (`ComputeSectorDamages`, uzdoom@34dc20451) decides who a sector, a 3D floor's control sector or a
+TERRAIN flat hurts: a player's own body always, anything else (monsters, voodoo dolls) only with `hurtmonsters`, `+NOSECTORDAMAGE`
+sparing either and `+FORCESECTORDAMAGE` hurting a monster anywhere. A `+NOSECTORDAMAGE` player still finds the sector's secret, where
+UZDoom's skips it too. A monster's checks run only when it is shootable, and its 3D floor loop only in a sector that has 3D floors.
+
+A special is an int in UZDoom's numbers (uzdoom@057cc0678): Boom's silent bits at 0x2000 and 0x4000 (kept, unused), MBF21's death at
+0x8000 and kill-monsters at 0x10000, so a UDMF map in ZDoom's namespace reads as in UZDoom, where 0x2000 killed. The low byte's named
+damage wins over the bits beside it, as UZDoom's InitSectorSpecial sets it last.
+
+UZDoom reads a map's special as a short. In ZDoom's numbers (UDMF's zdoom namespace, Hexen-format maps) we do too, so 0x10000 is
+dropped and 0x8000 and up also kill monsters by the sign. Into the Doom translator we read it unsigned, where UZDoom's sign spilled past
+the translator into every high bit, kill-monsters included, and left the low byte untranslated. Saves before SAVEVER 4561 convert
+(`ComputeSavedSectorSpecial`), and `SVC_SETSECTORSPECIAL` carries a Long.
+
 Netcode: damage stays server-side. Clients take a sector's own damage as a features/net-replication family (`kSectorDamage`,
 `SVC2_SETSECTORDAMAGE`) for the damage tint, which read the special's by our table and missed scripted damage before; clients run
 `Init_Damage` too, so the family's baseline is the map they load.
@@ -31,8 +45,11 @@ Netcode: damage stays server-side. Clients take a sector's own damage as a featu
 
 - `r_defs.h` (`sectordamage_t`, `sector_t::damage` and `SavedDamage`), `d_player.h`/`p_user.cpp` (the hazard's type and interval, its
   tick, the player's call), `p_spec.cpp`/`p_spec.h` (`P_ActorInSpecialSector`, `P_SetSectorDamage`, `P_SameSectorDamage`, `Init_Damage`),
-  `p_mobj.cpp` (monsters), `p_3dfloors.cpp`, `p_lnspec.cpp` (`Sector_SetDamage`), `actionspecials.h` (its five arguments),
-  `features/acs-parity` (`SetSectorDamage`), `p_udmf.cpp`/`namedef.h` (the keys), `p_saveg.cpp`/`version.h` (SAVEVER 4550, older saves
+  `p_mobj.cpp` (monsters, their 3D floors and TERRAIN flats), `p_3dfloors.cpp`/`p_3dfloors.h` (`P_ActorOnSpecial3DFloor`),
+  `p_spec.cpp`'s `P_ActorOnSpecialFlat` and `P_SectorDamages`, `thingdef_data.cpp` (the two flags), `p_lnspec.h` (the masks),
+  `xlat/doom.txt` (the bits' shift), `p_setup.cpp` (the read, `dDamage_End`'s low byte), `g_game.cpp` (likewise),
+  `protocolspec/spec.sectors.txt` (`SetSectorSpecial`'s Long), `p_lnspec.cpp` (`Sector_SetDamage`), `actionspecials.h` (its five arguments),
+  `features/acs-parity` (`SetSectorDamage`), `p_udmf.cpp`/`namedef.h` (the keys), `p_saveg.cpp`/`version.h` (SAVEVER 4550 and 4561, older saves
   converted), `g_game.cpp` (the map reset), `features/gamecopy/tintsubject.cpp` (the tint), `features/net-replication`, `sv_commands.*`,
   `cl_main.cpp`, `network_enums.h`, `protocolspec/spec.misc.txt`, `mcp_rpc.cpp` (`world.sectorstate`'s damage), and the readers of
   the old field: `botpath.cpp`, `p_interaction.cpp`, `features/acs-traces`.

@@ -127,6 +127,7 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24056), 8);   // [Doruk-Aksoy] fua_Trace
 	EXPECT_EQ(Needed(24058), 2);   // [Doruk-Aksoy] fua_TraceResult
 	EXPECT_EQ(Needed(24061), 2);   // [Doruk-Aksoy] fua_SectorInfo
+	EXPECT_EQ(Needed(24080), 1);   // [Doruk-Aksoy] fua_SetHudHidden
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)

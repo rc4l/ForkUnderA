@@ -259,6 +259,10 @@ void HandleDeprecatedFlags(AActor *defaults, FActorInfo *info, bool set, int ind
 		defaults->BounceFlags &= ~(BOUNCE_TypeMask|BOUNCE_UseSeeSound);
 		if (set) defaults->BounceFlags |= BOUNCE_DoomCompat;
 		break;
+	// [Doruk-Aksoy] UZDoom: MBF21's higher missile chance is MinMissileChance 160, back to 200 when cleared.
+	case DEPF_HIGHERMPROB:
+		defaults->MinMissileChance = set ? 160 : 200;
+		break;
 	case DEPF_PICKUPFLASH:
 		if (set)
 		{
@@ -332,6 +336,9 @@ bool CheckDeprecatedFlags(const AActor *actor, FActorInfo *info, int index)
 
 	case DEPF_INTERHUBSTRIP:
 		return !(static_cast<const AInventory*>(actor)->InterHubAmount);
+
+	case DEPF_HIGHERMPROB:
+		return actor->MinMissileChance <= 160;
 	}
 
 	return false; // Any entirely unknown flag is not set

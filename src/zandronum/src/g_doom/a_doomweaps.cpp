@@ -14,6 +14,9 @@
 #include "thingdef/thingdef.h"
 #include "doomstat.h"
 */
+// [Doruk-Aksoy] Outside the comment, as a_doommisc.cpp includes this file whole: DEH_FrameNumber and the flash pick, for P_SetSafeFlash.
+#include "d_dehacked.h"
+#include "features/mbf21/computation/dehframes_compute.h"
 
 static FRandom pr_punch ("Punch");
 static FRandom pr_saw ("Saw");
@@ -327,28 +330,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Saw)
 		// here is Flags, capitalised -- upstream first wrote `flags` and did not compile).
 		// SF_STEALARMOR converts the drain into armour instead of health, and lifestealmax
 		// caps either form.
-		if (Flags & SF_STEALARMOR)
-		{
-			if (!armorbonustype) armorbonustype = PClass::FindClass("ArmorBonus");
-
-			if (armorbonustype->IsDescendantOf (RUNTIME_CLASS(ABasicArmorBonus)))
-			{
-				ABasicArmorBonus *armorbonus = static_cast<ABasicArmorBonus *>(Spawn (armorbonustype, 0,0,0, NO_REPLACE));
-				armorbonus->SaveAmount *= (int)((actualdamage * LifeSteal) >> FRACBITS);
-				armorbonus->MaxSaveAmount = lifestealmax <= 0 ? armorbonus->MaxSaveAmount : lifestealmax;
-				armorbonus->flags |= MF_DROPPED;
-				armorbonus->ClearCounters();
-
-				if (!armorbonus->CallTryPickup (self))
-				{
-					armorbonus->Destroy ();
-				}
-			}
-		}
-		else
-		{
-			P_GiveBody (self,(int)( (actualdamage * LifeSteal) >> FRACBITS), lifestealmax);
-		}
+		P_StealLife (self, (int)((actualdamage * LifeSteal) >> FRACBITS), lifestealmax, !!(Flags & SF_STEALARMOR), armorbonustype);
 	}
 
 	// [EP] Inform the clients about the player health change if needed.
@@ -601,7 +583,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_CloseShotgun2)
 
 void P_SetSafeFlash(AWeapon *weapon, player_t *player, FState *flashstate, int index)
 {
-
+	// [Doruk-Aksoy] uzdoom@bdd02d9b2: a flash past its class, or a DSDHacked one no class owns, is found by its DeHackEd number plus the index.
+	bool classOwnsFlash = false, classOwnsWanted = false;
 	const PClass * cls = weapon->GetClass();
 	while (cls != RUNTIME_CLASS(AWeapon))
 	{
@@ -609,35 +592,24 @@ void P_SetSafeFlash(AWeapon *weapon, player_t *player, FState *flashstate, int i
 		if (flashstate >= info->OwnedStates && flashstate < info->OwnedStates + info->NumOwnedStates)
 		{
 			// The flash state belongs to this class.
-			// Now let's check if the actually wanted state does also
-			if (flashstate+index < info->OwnedStates + info->NumOwnedStates)
-			{
-				// we're ok so set the state
-				P_SetPsprite (player, ps_flash, flashstate + index);
-				player->psprites[ps_flash].processPending = true;
-				return;
-			}
-			else
-			{
-				// oh, no! The state is beyond the end of the state table so use the original flash state.
-				P_SetPsprite (player, ps_flash, flashstate);
-				player->psprites[ps_flash].processPending = true;
-				return;
-			}
+			classOwnsFlash = true;
+			classOwnsWanted = (flashstate + index < info->OwnedStates + info->NumOwnedStates);
+			break;
 		}
 		// try again with parent class
 		cls = cls->ParentClass;
 	}
-	// if we get here the state doesn't seem to belong to any class in the inheritance chain
-	// This can happen with Dehacked if the flash states are remapped. 
-	// The only way to check this would be to go through all Dehacked modifiable actors, convert
-	// their states into a single flat array and find the correct one.
-	// Rather than that, just check to make sure it belongs to something.
-	if (FState::StaticFindStateOwner(flashstate + index) == NULL)
-	{ // Invalid state. With no index offset, it should at least be valid.
-		index = 0;
+
+	const int number = DEH_FrameNumber(flashstate);
+	FState *numbered = number >= 0 ? DEH_FrameByNumber(number + index) : NULL;
+	FState *set = flashstate;
+	switch (zx::mbf21::ComputeSafeFlashPick(classOwnsFlash, classOwnsWanted, number >= 0, numbered != NULL))
+	{
+	case zx::mbf21::kFlashWanted:		set = flashstate + index; break;
+	case zx::mbf21::kFlashDehNumbered:	set = numbered; break;
+	default:							break;
 	}
-	P_SetPsprite (player, ps_flash, flashstate + index);
+	P_SetPsprite (player, ps_flash, set);
 	player->psprites[ps_flash].processPending = true;
 }
 
@@ -1039,7 +1011,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 
 	// [rc4l] uzdoom@68c481945: spread angle, range, vertical aim range and a fixed damage
 	// override are configurable now; the defaults reproduce the old hardcoded behaviour.
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(8);
 	ACTION_PARAM_CLASS(spraytype, 0);
 	ACTION_PARAM_INT(numrays, 1);
 	ACTION_PARAM_INT(damagecnt, 2);
@@ -1047,6 +1019,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 	ACTION_PARAM_FIXED(distance, 4);
 	ACTION_PARAM_ANGLE(vrange, 5);
 	ACTION_PARAM_INT(defdamage, 6);
+	ACTION_PARAM_INT(flags, 7);	// [Doruk-Aksoy] uzdoom@8e8248284a: BFGF_HURTSOURCE and BFGF_MISSILEORIGIN
 
 	if (spraytype == NULL) spraytype = PClass::FindClass("BFGExtra");
 	if (numrays <= 0) numrays = 40;
@@ -1065,18 +1038,20 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 	// [AK] Check if the spray type forces collision with allies, in case sv_shootthroughallies is enabled.
 	if (GetDefaultByType(spraytype)->STFlags & STFL_FORCEALLYCOLLISION)
 		lineAttackFlags |= ALF_FORCEALLYCHECK;
+	// [Doruk-Aksoy] uzdoom@8e8248284a: the rays may start at the missile rather than its shooter.
+	AActor *originator = (flags & kBfgfMissileOrigin) ? self : static_cast<AActor *>(self->target);
 
 	// offset angles from its attack angle
 	for (i = 0; i < numrays; i++)
 	{
 		an = self->angle - angle/2 + angle/numrays*i;
 
-		// self->target is the originator (player) of the missile
+		// [Doruk-Aksoy] The originator is the missile's shooter, or with BFGF_MISSILEORIGIN the missile
 		// [rc4l] vrange arrives as angle_t. fixed_t deletes construction from 32-bit unsigned on
 		// purpose -- that is the width-extending case -- so the raw-bit reading upstream gets
 		// implicitly is spelled out with FromUnsignedBits, matching what the old ANGLE_1*32
 		// literal did through the int constructor.
-		P_AimLineAttack (self->target, an, distance, &linetarget, fixed_t::FromUnsignedBits(vrange), lineAttackFlags);
+		P_AimLineAttack (originator, an, distance, &linetarget, fixed_t::FromUnsignedBits(vrange), lineAttackFlags);
 
 		if (!linetarget)
 			continue;
@@ -1092,7 +1067,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 
 		if (spray)
 		{
-			if (spray->flags6 & MF6_MTHRUSPECIES && spray->GetSpecies() == linetarget->GetSpecies())
+			// [Doruk-Aksoy] uzdoom@85449a6b8a tests the shooter's species, and uzdoom@8e8248284a spares the shooter itself.
+			if (ComputeBfgSpraySkips(flags, !!(spray->flags6 & MF6_MTHRUSPECIES), self->target->GetSpecies() == linetarget->GetSpecies(), self->target == linetarget))
 			{
 				// [MC] Remove it because technically, the spray isn't trying to "hit" them.
 				// [rc4l] Destroyed before the [BC] broadcast below, and the continue skips that
@@ -1123,7 +1099,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 			damage = defdamage;
 		}
 
-		int newdam = P_DamageMobj (linetarget, self->target, self->target, damage, dmgType, dmgFlags);
+		int newdam = P_DamageMobj (linetarget, originator, self->target, damage, dmgType, dmgFlags);
 		P_TraceBleed (newdam > 0 ? newdam : damage, linetarget, self->target);
 	}
 }

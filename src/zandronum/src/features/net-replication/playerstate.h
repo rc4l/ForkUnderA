@@ -9,6 +9,7 @@
 #include "name.h"
 
 class AInventory;
+class AWeapon;
 
 namespace zx { namespace netreplication {
 
@@ -20,6 +21,12 @@ void SendSelectedInventory(int playernum, const AInventory *item, bool showInven
 
 // [Doruk-Aksoy] A player's sound class a script changed (APROP_SoundClass): on a server, sent to every client, which pick a player's sounds themselves.
 void SendPlayerSoundClass(int playernum);
+
+// [Doruk-Aksoy] A player's weapon ammo a codepointer spent: on a server, each of the weapon's ammo types sent to every client.
+void SendWeaponAmmo(int playernum, AWeapon *weapon);
+
+// [Doruk-Aksoy] A player's armour a codepointer gave outside a pickup: on a server, its amount and icon sent to the clients allowed to know it.
+void SendPlayerArmor(int playernum);
 
 }} // namespace zx::netreplication
 

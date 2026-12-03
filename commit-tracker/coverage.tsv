@@ -1092,7 +1092,7 @@ dcab57b236d79fd40229e6feb90c8bc9d360ad70	2014-12-18T15:19:39Z	- Allow NULL. - In
 ba346616e56c4e1df84f7cdceddf66f03114dca3	2014-12-18T15:24:35Z	- Fixed: ACS version of SetTeleFog and SwapTeleFog targeted the caller despite TID.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
 2747f9a9f37b3a452cd0e008a61b6698f038a80b	2014-12-18T15:29:23Z	- Make ACS SetTeleFog follow the same format as the DECORATE version too.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
 c6fd4c5aaf50788f80acf9035295db5e7cf17314	2014-12-18T15:46:19Z	- Added the two definitions to actor.txt.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
-a150e0686c37956b91d17f1f1e56a72c2416de29	2014-12-18T20:05:59Z	Added 'lifestealmax' parameter and STEALARMOR flag to A_Saw and A_CustomPunch.	adapted	adapted: A_Saw gains lifestealmax and armorbonustype, and SF_STEALARMOR converts the drain into armour rather than health. Landed with uzdoom@9446edc06 folded in -- upstream's first version wrote `flags` where the local is `Flags`, so it did not compile. Our P_GiveBody already took a max argument.	485fd43
+a150e0686c37956b91d17f1f1e56a72c2416de29	2014-12-18T20:05:59Z	Added 'lifestealmax' parameter and STEALARMOR flag to A_Saw and A_CustomPunch.	adapted	adapted: A_Saw gains lifestealmax and armorbonustype, and SF_STEALARMOR converts the drain into armour rather than health. Landed with uzdoom@9446edc06 folded in -- upstream's first version wrote `flags` where the local is `Flags`, so it did not compile. Our P_GiveBody already took a max argument. A_CustomPunch's half (lifestealmax, armorbonustype, CPF_STEALARMOR) landed in 7e0ab0aab, both through P_StealLife.	485fd43
 80bc95d3bc3b15987074c912bfd9abed68301e94	2014-12-19T08:57:34Z	Added absent cl_capfps and cl_maxdecals entries	skip	skip: adds menu entries for cl_capfps and cl_maxdecals to upstream's menudef. Neither CVAR exists in our tree -- checked menudef.txt and found no counterpart -- and our display options menu is Zandronum's own.	/
 7bc2e5c67e339228d1fd56011c7d24d7760b1035	2014-12-19T12:21:37Z	- Tiny fix to ACS.	ported	ported: folded into the teleport fog cluster. Its `check != NULL` -> `check == NULL` correction to SetActorTeleFog is the form we wrote; without it the function could only ever clear the fog.	fdd14cc
 0bc2c0094a90baef7bac15a068bb079336601ecc	2014-12-19T15:35:34Z	- fixed: For cubemapped skies with one texture for all 4 sides the texture was never set before rendering.	ported	a809457 | no-file-overlap: landed inside a renderer-staircase flight commit, so the cited commit's files do not share a basename with the upstream commit's; every added line verified present by content check	a809457
@@ -1828,7 +1828,7 @@ d0df4c1744a8b30c147e82b82e1f5a5f27cefc2d	2015-06-07T18:27:20Z	Upgraded the porta
 1482070207dcba155410d72fbe3294a0e93a5bc8	2015-06-13T23:19:38Z	Comment out SCOPE parsing for now	pending		/
 76c401a41ec655e83f0b375b1c61787fa8b13446	2015-06-18T08:20:04Z	- added 'nopushwindowcheck' for Hexen's MAP30 which abuses a glitch with a 'projectile impact' line on a two-sided wall.	pending		/
 ffa77ff7a623aaacd0a65054a78f8a92bbc7b3a7	2015-06-18T08:20:28Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-85449a6b8a330b48dfa088a93f4242987ade19fd	2015-06-21T11:04:47Z	- fixed: A_BFGSpray checked the spray actor's class for MTHRUSPECIES, not the actual shooter.	pending		/
+85449a6b8a330b48dfa088a93f4242987ade19fd	2015-06-21T11:04:47Z	- fixed: A_BFGSpray checked the spray actor's class for MTHRUSPECIES, not the actual shooter.	adapted	adapted: +MTHRUSPECIES tests the shooter's species in ComputeBfgSpraySkips	7e0ab0aab
 8670b7ecf79a91cd4d64025bb11393b8b931afb1	2015-06-25T00:53:46Z	Use puff decal with MF7_FORCEDECAL	adapted	twin zandronum@deffd2fbd: ours-wins: the FORCEDECAL rule is ComputeMarksWithPuff and the mark goes through decals MarkShot with the puff as its decal source; scenario railforcedecal	079fe600
 2a69ae2a434e00c2c5543ecd9b37dd3b5cb04aba	2015-06-25T01:57:36Z	Change all float calcs in rails to doubles	pending		/
 f0b73b30c098c06c36d15602e647347a2457ddc7	2015-06-25T06:57:03Z	Merge pull request #341 from Edward850/railfix	pending		/
@@ -1861,7 +1861,7 @@ a8fbdb425f109db06691e7622f1b3b5db5302b03	2015-07-16T18:25:23Z	Merge pull request
 e857d875cc44579f10b8db6a915c4c5569fef4a6	2015-07-16T18:25:46Z	Merge pull request #346 from edward-san/uninitialized_build_stairs	pending		/
 7be6041f577acd608da61ec52819116e204a53cd	2015-07-16T18:26:21Z	Merge pull request #347 from edward-san/xs_float_infinite_loop	pending		/
 d8ea128f38bb0abd0e18216618a09e9454e33080	2015-07-16T18:37:17Z	Merge branch 'master' into scripting	pending		/
-b4f05ee89bab28a12dc5377a6702c5a059e068e3	2015-07-22T21:46:14Z	- Significant A_RadiusGive update. - Added filter and species parameter. - Added new flags: RGF_INCLUSIVE, RGF_ITEMS, RGF_KILLED, RGF_EXFILTER, RGF_EXSPECIES, and RGF_EITHER. - RGF_ITEMS: Items can receive inventory. - RGF_KILLED: Actors who are truly dead might not be corpses, and vice versa. - RGF_EXFILTER: Blacklists the specified actor filter. All but the filtered actor can receive the item. - RGF_EXSPECIES: Blacklists the specified species. All but the filtered species can receive the item. - RGF_EITHER: The actor can receive the item if it satisfies either the filter or the species. Only useful when both are used. - RGF_INCLUSIVE: An actor marked as more than one pointer to the calling actor can ignore the exclusion pointers, but only if at least one is missing. I.e. an actor who is a target and tracer of the calling actor can still receive the item, if the calling actor doesn't pass RGF_NOTARGET and NOTRACER at the same time. RGF_INCLUSIVE only works with the pointer filtering flags. By default, if not specified, the actor will not be loopholed the item if they are under any one of the three filters. - Fixed discrepancies and dependencies upon several flags and actor conditions which caused the function to fail.	pending		/
+b4f05ee89bab28a12dc5377a6702c5a059e068e3	2015-07-22T21:46:14Z	- Significant A_RadiusGive update. - Added filter and species parameter. - Added new flags: RGF_INCLUSIVE, RGF_ITEMS, RGF_KILLED, RGF_EXFILTER, RGF_EXSPECIES, and RGF_EITHER. - RGF_ITEMS: Items can receive inventory. - RGF_KILLED: Actors who are truly dead might not be corpses, and vice versa. - RGF_EXFILTER: Blacklists the specified actor filter. All but the filtered actor can receive the item. - RGF_EXSPECIES: Blacklists the specified species. All but the filtered species can receive the item. - RGF_EITHER: The actor can receive the item if it satisfies either the filter or the species. Only useful when both are used. - RGF_INCLUSIVE: An actor marked as more than one pointer to the calling actor can ignore the exclusion pointers, but only if at least one is missing. I.e. an actor who is a target and tracer of the calling actor can still receive the item, if the calling actor doesn't pass RGF_NOTARGET and NOTRACER at the same time. RGF_INCLUSIVE only works with the pointer filtering flags. By default, if not specified, the actor will not be loopholed the item if they are under any one of the three filters. - Fixed discrepancies and dependencies upon several flags and actor conditions which caused the function to fail.	adapted	A_RadiusGive through radiusgive_compute; height still from the caller's middle (features/decorate-uzdoom)	cb2d7376d
 41b4df71c26bb9e0287519042685de15cc863bc3	2015-07-22T22:12:42Z	Use IsKindOf instead of MF_SPECIAL to check for an inventory item.	pending		/
 8d7c93dc6b5b3aa380201564e72ab51b8682fd9c	2015-07-23T11:13:47Z	Merge pull request #348 from MajorCooke/RadiusGiveOverhaul	pending		/
 ce1037af9547a8511f7f59ffbbf74a2066cecde0	2015-07-24T18:48:46Z	- Missing check for RGF_PLAYERS/VOODOO.	pending		/
@@ -1982,7 +1982,7 @@ c743b19e6d784a9cff45c144c643ee072947ee9e	2015-09-22T12:19:44Z	Make console text 
 beb2a4fc648985ab682f344fee207463c05ea9ed	2015-09-23T07:47:09Z	Merge pull request #396 from alexey-lysiuk/console_dbgout	pending		/
 f58b67b11db520a982ce56bd5855440bb6769297	2015-09-28T07:09:52Z	. added MBF dog sounds to Dehacked sound table.	pending		/
 125afcf3defb901e23bd44d32fa86681ef1748f6	2015-09-28T07:11:52Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-28622cecaf16cc4a95f90e89d4cd1b55757ace42	2015-09-29T16:40:44Z	- Added mindist parameter to A_RadiusGive. - Actors must be this far away to receive items. Mindist must be less than distance. - Fixed RGF_OBJECTS not discriminating players and monsters from shootable or vulnerable actors.	pending		/
+28622cecaf16cc4a95f90e89d4cd1b55757ace42	2015-09-29T16:40:44Z	- Added mindist parameter to A_RadiusGive. - Actors must be this far away to receive items. Mindist must be less than distance. - Fixed RGF_OBJECTS not discriminating players and monsters from shootable or vulnerable actors.	adapted	A_RadiusGive through radiusgive_compute; height still from the caller's middle (features/decorate-uzdoom)	cb2d7376d
 af9478f818e940164ec8f00d396d8c4e700ff673	2015-10-03T22:28:54Z	- Added Warp properties RadiusOffset and Pitch. - RadiusOffset is a multiplier of the target actor's radius added onto the offsets x and y. - Pitch is added to the warping actor's current pitch, provided WARPF_USEPITCH is supplied. - Fixed WARPF_TOFLOOR not working as intended.	pending		/
 e2d874e343da34df6edfad0bb47370cbe10f4bae	2015-10-04T17:37:49Z	Applied _mental_'s suggestion	pending		/
 154e02380081fb0badbce7e8172c1e72325b7ab8	2015-10-04T21:00:40Z	- Added A_CheckBlock(state block, int flags, int ptr). - Performs a jump if an actor or a line is in the way. - Can be used without a jump state if the desire is only to have a pointer change. - CBF_NOLINES disables jumping if a line is involved. - CBF_SET* flags set the target, master or tracer to whoever is blocking, for the actor calling the function. - CBF_SETONPTR causes the pointer changing flags to apply to the pointed actor instead of itself.	pending		/
@@ -2074,7 +2074,7 @@ f7cdb28eaccc4ece9869f400b0e710420852bc37	2015-11-29T11:58:17Z	- added a HealthFa
 c9e4f120e721604939db490e1d3a91e6ef4657dc	2015-11-29T14:27:20Z	- forgot to save this before committing.	pending		/
 f9cbaef1df62767ae49e1fe4d45d33c348190dc0	2015-11-29T23:11:30Z	- fixed: Boom's Transfer_Heights did not work for upper parts in sectors with a sky ceiling.	ported	73aa297	73aa297
 f4a60f29f354e18d73f61dd53ca9eeee86a13d8e	2015-11-30T08:21:45Z	- added missing sc.MustGetString() to 'optional' case of decal parser.	pending		/
-8594bfaa8ba5e6a5834ce41576a7394e8990fc82	2015-11-30T17:42:08Z	A_CustomPunch Extension - Added Melee/Miss parameters just like A_CustomMeleeAttack.	pending		/
+8594bfaa8ba5e6a5834ce41576a7394e8990fc82	2015-11-30T17:42:08Z	A_CustomPunch Extension - Added Melee/Miss parameters just like A_CustomMeleeAttack.	adapted	adapted: A_CustomPunch's meleesound and misssound through ComputePunchSound	7e0ab0aab
 5cd8d5f5d929cda43fd7a379e2aa58c7d923d5a1	2015-11-30T17:49:13Z	Merge pull request #433 from MajorCooke/CustomPunchSoundParam	pending		/
 724445354ca1e2bc0517a4a0cf8d0dae52c2a295	2015-12-01T09:39:22Z	- add the WildMidiMIDIDevice CPP file.	pending		/
 4adf421513ba7ebbeb81a2cb9ee9f149bf4446b8	2015-12-01T12:30:57Z	Fix incomplete assignment operator of FSkillInfo	pending		/
@@ -2261,9 +2261,9 @@ cd4076dc1bba6779038a8a2eabdf63ba95af0476	2016-01-07T18:59:16Z	Added $ check for 
 efaaccc0306de2362a29c3b68db3f8f5b0c92cfc	2016-01-07T18:59:16Z	Added $ check for language support for drawing Option Values	pending		/
 926e9fdac491e73e7725d8670947444b4790206c	2016-01-07T21:20:57Z	- fixed: For 2D-drawing of camera textures the render style was not set.	ported	460d04e	460d04e
 ccc694bbcd3f159d3b098fb2cface3ebc1ce4c17	2016-01-07T23:09:02Z	- Added the following flags, all affixed with CPXF_: - NODISTANCE: Disables distance checking. - CHECKSIGHT: The qualifying actor must be in sight in order to count. - SET<TARGET/MASTER/TRACER>: Gets the first qualifying actor and sets the calling actor's specified pointer to it. - SETONPTR: If the function is being aimed at another actor other than the caller, sets that actor's pointers instead. Requires a SET* flag to work. - FARTHEST: The actor farthest from the checking actor is set as the pointer. Requires a SET* flag to work. - CLOSEST: The closest qualifying actor is set as the pointer. Requires a SET* flag to work.	pending		/
-f357a36c5cef92dd39ce7d389cdb9fcd8c33cb57	2016-01-07T23:38:25Z	- New A_Chase flags. - CHF_NORANDOMTURN: Actor will not randomly turn during chasing to pursue its target. It will only turn if it cannot keep moving forward. - CHF_DONTANGLE: Actor does not adjust its angle to match the movement direction. - CHF_NOPOSTATTACKTURN: Actor will not make its first turn after exiting its attacks.	pending		/
-da9c3ff9d2301f35862b5a743f1f50bf512c85f7	2016-01-07T23:38:45Z	Added A_Wander Flags. - WF_NORANDOMTURN and WF_DONTANGLE do the same as their CHF_ counterparts for A_Wander.	pending		/
-bfd9e2bc1c18dbc5e9ea998135dea2be2deb5820	2016-01-08T01:20:02Z	- Added CHF_STOPIFBLOCKED and CHF_DONTTURN macro. - CHF_STOPIFBLOCKED simply prevents the actor from changing directions for movement. - CHF_DONTTURN implies NORANDOMTURN, NOPOSTATTACKTURN and STOPIFBLOCKED.	pending		/
+f357a36c5cef92dd39ce7d389cdb9fcd8c33cb57	2016-01-07T23:38:25Z	- New A_Chase flags. - CHF_NORANDOMTURN: Actor will not randomly turn during chasing to pursue its target. It will only turn if it cannot keep moving forward. - CHF_DONTANGLE: Actor does not adjust its angle to match the movement direction. - CHF_NOPOSTATTACKTURN: Actor will not make its first turn after exiting its attacks.	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
+da9c3ff9d2301f35862b5a743f1f50bf512c85f7	2016-01-07T23:38:45Z	Added A_Wander Flags. - WF_NORANDOMTURN and WF_DONTANGLE do the same as their CHF_ counterparts for A_Wander.	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
+bfd9e2bc1c18dbc5e9ea998135dea2be2deb5820	2016-01-08T01:20:02Z	- Added CHF_STOPIFBLOCKED and CHF_DONTTURN macro. - CHF_STOPIFBLOCKED simply prevents the actor from changing directions for movement. - CHF_DONTTURN implies NORANDOMTURN, NOPOSTATTACKTURN and STOPIFBLOCKED.	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 d20f18a4bb5efad73a7c782d96b39f4a1e58f5ed	2016-01-08T04:48:25Z	I missed one last spot where a FreeBSD compilation should follow the path of OS X -- <signal.h> needs to be pulled in for signal functions	pending		/
 d97494afea573d5ae2c886d3d8a03f9f20b6d57b	2016-01-08T08:18:16Z	- fixed: check for MMX availability	pending		/
 500c1623d02721c91b4f28eab7eb93964adbb183	2016-01-08T08:58:55Z	Merge pull request #467 from kevans91/freebsd-build	pending		/
@@ -2547,7 +2547,7 @@ c3047f448ef153fe6badc55a80c0c4bcfa93dfa4	2016-01-27T09:39:21Z	- fixed: When MIDI
 47db3252f4916c7e5473d5209b6d421286d59d6e	2016-01-27T11:30:55Z	- it's really not necessary to waste two clip planes for reflective surfaces because only one can be active at any time.	pending	Reflective surfaces need only one clip plane; deferred with its shader pair 238990c87 to the flight-24 clip-plane rework.	/
 238990c8718ed89ee49eb65a4eeecae040159321	2016-01-27T11:32:39Z	don't leave any gaps in the used clip planes.	pending	Clip-plane slot renumber; deferred to the flight-24 clip-plane rework where our diverged main.vp layout is reconciled.	/
 ece6fa776c5ef48b69869c75e6baaea7bdfbaa8a	2016-01-27T15:35:19Z	- Renamed CHF_DONTANGLE to CHF_NODIRECTIONTURN. - A_Wander now shares CHF_NODIRECTIONTURN and CHF_NORANDOMTURN instead of having its own flags.	pending		/
-6dcbc930d6351e4603073cc3891c4fc2f02e3f76	2016-01-27T15:39:46Z	NoRandomTurn, not NoDirectionTurn, inside the macro.	pending		/
+6dcbc930d6351e4603073cc3891c4fc2f02e3f76	2016-01-27T15:39:46Z	NoRandomTurn, not NoDirectionTurn, inside the macro.	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 c5379c749ed5c66c090234650b1a0f34dc8ebbae	2016-01-27T15:45:16Z	Merge pull request #428 from MajorCooke/A_CheckSPecies	pending		/
 275cdcd958da026ab0599cbc17735d3165ce692d	2016-01-27T16:12:13Z	Renamed A_FaceVelocity to A_FaceMovementDirection.	pending		/
 2dbee6fab168a7a338cfcdb76778d7bf8a1f598a	2016-01-27T16:37:54Z	Merge pull request #513 from MajorCooke/A_FaceMovementDirection	pending		/
@@ -2558,8 +2558,8 @@ b22a909829af8869903943c85c45833b2bf788e6	2016-01-27T19:08:23Z	Add nodelay handli
 2d40874cfa4800eca6eda4c7c8250cb92fbdc828	2016-01-27T19:19:15Z	Make finishgame CCMD net-aware	pending		/
 f36bdc474d8b7924496f1f92d6df609259d89f90	2016-01-27T19:30:05Z	Merge pull request #421 from alexey-lysiuk/video_mode_menu	pending		/
 b5c3ced9a90b8c1eb3382f1db59e5dcb05ae8107	2016-01-27T20:27:26Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-79177cf98e1385b62c6d36808797d1463049bee0	2016-01-27T20:54:46Z	Set up the subfunction.	pending		/
-846f14c03de44f7298bfd3da48f8083d5f8a4828	2016-01-27T20:56:06Z	Remove the loop.	pending		/
+79177cf98e1385b62c6d36808797d1463049bee0	2016-01-27T20:54:46Z	Set up the subfunction.	adapted	A_RadiusGive through radiusgive_compute; height still from the caller's middle (features/decorate-uzdoom)	cb2d7376d
+846f14c03de44f7298bfd3da48f8083d5f8a4828	2016-01-27T20:56:06Z	Remove the loop.	adapted	A_RadiusGive through radiusgive_compute; height still from the caller's middle (features/decorate-uzdoom)	cb2d7376d
 2da868656eeba7197f1a371a5f097dae42a5c66c	2016-01-27T21:22:05Z	Finalize loop and prioritize missile searching.	pending		/
 724e625f16d3a5fb3b5fb0d0105370c79da5da8e	2016-01-28T08:20:27Z	- fixed: Loading an old savegame from before the sector damage refactoring cleared the extended Boom sector flags before processing them.	pending		/
 1a4b3bbe1113416c2774fc8219e658afda123017	2016-01-28T08:20:55Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
@@ -2809,9 +2809,9 @@ b484cbf18ab36a3303d8ed7302411367cbfe3f50	2016-02-09T22:08:51Z	- fixed: It is not
 012f10400c3e7230006bb3ad9e7e577f39ca1757	2016-02-09T23:49:35Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 f33993dcb5f1406ceaaa8527d0cb59bda297de5c	2016-02-10T03:40:19Z	- Load OpenAL at runtime for all platforms because I can't think of a good reason not to handle them all the same right now.	pending		/
 65b70dedaa482264b04c1516493b377d40b91d06	2016-02-10T04:34:14Z	- Fixed: Heretic powered firemace balls didn't seek their target.	pending		/
-4fcc9efea09604150eaaf84d0d841e37a6700aba	2016-02-10T04:45:59Z	- Fixed A_Wander calling --movecount too soon. - Also added NORANDOMTURN flag accountability for A_Wander.	pending		/
+4fcc9efea09604150eaaf84d0d841e37a6700aba	2016-02-10T04:45:59Z	- Fixed A_Wander calling --movecount too soon. - Also added NORANDOMTURN flag accountability for A_Wander.	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 ebe6cef7cce125381afacb5185fa39759537f1b5	2016-02-10T04:57:54Z	This was a little too far in.	pending		/
-e73a7373508f2f9a2e45fcbaf16344046f637dde	2016-02-10T05:16:15Z	When about to hit a new floor, don't change the direction of the actor if STOPIFBLOCKED is up.	pending		/
+e73a7373508f2f9a2e45fcbaf16344046f637dde	2016-02-10T05:16:15Z	When about to hit a new floor, don't change the direction of the actor if STOPIFBLOCKED is up.	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 e043a89f15b311f144edace819a800ea9ab3ca39	2016-02-10T05:19:28Z	Forgot to save this with the last commit.	pending		/
 bc616dbf0680370dd43fe5a31d7626f44953ca73	2016-02-10T09:04:52Z	- fixed: APowerupGiver::PowerupType also needs replacement handling for placeholder classes.	pending		/
 15177c34f97d91d2c61aaaf80d1bae4295dd13ee	2016-02-10T09:05:14Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
@@ -3079,7 +3079,7 @@ f5fd0df0775d7a339fa205198645009b408e29d4	2016-03-02T19:44:02Z	- made P_AimLineAt
 6b1485a89fc0f17948dd35cc87944e9cf21795ed	2016-03-03T01:50:47Z	- refactored those unwieldy intercept position calculations into a subfunction.	pending		/
 90cad80422b422038dea28260ffec589d82f6b07	2016-03-03T01:50:48Z	- fixed some issues with FPathTraverse:	pending		/
 6f28735b45a4a0a4dbbba0f1b6e991a3f6ca3df2	2016-03-03T01:53:07Z	Merge branch 'zmaster'	pending		/
-fb3769a7307924a4e6d18466d8e4394697313200	2016-03-03T01:58:43Z	Added offsetforward to A_CheckLOF. - offsetforward is to A_SpawnItemEx's x offset property, just like offsetwidth is to y offset.	pending		/
+fb3769a7307924a4e6d18466d8e4394697313200	2016-03-03T01:58:43Z	Added offsetforward to A_CheckLOF. - offsetforward is to A_SpawnItemEx's x offset property, just like offsetwidth is to y offset.	adapted	adapted: offsetforward on A_CheckLOF, scaled by CLOFF_MUL_WIDTH, fixed-point	7e0ab0aab
 7f672039bfd73f2f0d3fce53d0cc51991c685fd3	2016-03-03T01:58:44Z	Cleanup.	pending		/
 59ad6206de43e1b1a17f2a384a27dbd15f72006b	2016-03-03T02:35:54Z	Added CBF_NOACTORS to A_CheckBlock. - Self explanatory, doesn't count actors as blocking them.	pending		/
 81a5273b586f580b50a13d13195bc75f5abf2dc9	2016-03-03T08:59:26Z	Added "Miscellaneous Options" -> "Save/Load confirmation" option (defaults to true). When disabled, confirmation dialog won't be shown when performing quicksave/quickload.	pending		/
@@ -3975,8 +3975,8 @@ d4b258f15bc7f8d09a5d798ef728c5a38f3bc31e	2016-05-11T11:57:49Z	- don't place the 
 078e27e61f4acf9149db8852d64afdfd5f6429f4	2016-05-11T12:04:21Z	- fixed: The mugshot's angle was inverted.	pending		/
 769521b2e19114b635d33d5a49c362ba8997e78b	2016-05-11T12:05:29Z	- Fixed second player lock after error in netgame.	pending		/
 852ed6cd04eb50c53b45fc71c1764ce13112e5d6	2016-05-11T17:39:08Z	- un-revert P_CheckMove fix.	pending		/
-952219a0184abf8c9f4776acc0873a5bc1ae07d4	2016-05-11T17:41:33Z	Added RTF_THRUSTZ for A_RadiusThrust. - Allows thrusting with Z velocity.	pending		/
-39f64383cb90ec611dadba05bc003374fc0217c1	2016-05-11T17:41:33Z	Changed RTF_THRUSTZ to match RADF_THRUSTZ's bitmap.	pending		/
+952219a0184abf8c9f4776acc0873a5bc1ae07d4	2016-05-11T17:41:33Z	Added RTF_THRUSTZ for A_RadiusThrust. - Allows thrusting with Z velocity.	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
+39f64383cb90ec611dadba05bc003374fc0217c1	2016-05-11T17:41:33Z	Changed RTF_THRUSTZ to match RADF_THRUSTZ's bitmap.	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
 616f84209b3102a864be98959cb4ac9a5518a0b9	2016-05-12T18:23:18Z	- let gl_draw_sync default to false.	pending		/
 b91ed5dc5da371cf51722ea6d5f2229712285d59	2016-05-12T20:15:05Z	Added GetZAt DECORATE function. - float GetZAt(x, y, angle, flags, pick_pointer); - Gets the floor z  at x distance ahead and y distance to the side in relative form from the calling actor pointer. Flags are as follows (GZF_ prefix): - CEILING: Returns the ceiling z instead of floor. - ABSOLUTEPOS: x and y are absolute positions. - ABSOLUTEANG: angle parameter does not add the pointer's angle to the angle parameter.	pending		/
 2ba26693d1123af8f20d80f470f267b8b51e16f1	2016-05-12T20:15:06Z	- Added 3D Floor + Portal awareness, along with flags to turn off detection of both features.	pending		/
@@ -4020,7 +4020,7 @@ eed32ee285fe240bf127ce322c0d42b4c1804a32	2016-05-22T10:11:39Z	- fixed: The frict
 db944df467a49e64fbbbad9bdae70f88802d2799	2016-05-22T10:15:14Z	- fixed 3D floor rendering with nearby slopes.	pending		/
 ae31e0ba72c9b978cb94e8090a8cb7572116ec17	2016-05-22T10:20:46Z	- changed the default key name string because '#' is used as a comment in the config files.	pending		/
 aa6753383da96160134eed58fc5c1ef8a67c391f	2016-05-22T10:22:07Z	Fixed fullscreen mode on non-default monitor in OS X backend	ported	ported: taken as part of the 108dcf122 end state, vendored byte-identical at f7e67f0. Every change of this commit lives inside posix/cocoa and is present in that snapshot; it was never separately built here (the OpenAL-series precedent)	f7e67f0
-1b1195df6a91f67c6403ee82494231ad34651a70	2016-05-24T02:11:26Z	- Added limit parameter to A_RadiusGive. - The function ends operation if the number of successfully given actors reaches this count.	pending		/
+1b1195df6a91f67c6403ee82494231ad34651a70	2016-05-24T02:11:26Z	- Added limit parameter to A_RadiusGive. - The function ends operation if the number of successfully given actors reaches this count.	adapted	A_RadiusGive through radiusgive_compute; height still from the caller's middle (features/decorate-uzdoom)	cb2d7376d
 3bde8824a37ae4f2e30eb1efe27e58f36e3ade30	2016-05-24T07:32:30Z	- fixed A_Burst's velocity calculation.	pending		/
 d70601471a70938ecf9ba8e95fafb12fa9d9252d	2016-05-24T07:37:01Z	- fixed the spawn position of Strife's sentinel's attack's trail.	pending		/
 d058820c65368db5de692ca34059cb80b3aea911	2016-05-24T08:01:57Z	- fixed scroll speed calculation for Heretic.	pending		/
@@ -4142,7 +4142,7 @@ f1597a5d26b2263f55b1d4abd4f9ee40cf2d31f2	2016-06-13T19:30:58Z	- fixed: Trace sho
 9c8c1e0ea51534d8c6d5fba8ed0c58a965aa88e8	2016-06-13T22:27:08Z	Fixed window transparency bug	pending		/
 77c4786b9d716ab018ec4b082490b6ed78f5cc36	2016-06-14T21:05:20Z	Minor code cleanup	pending		/
 2d4eb8dde4de7efabeff3607304b4eb673064f45	2016-06-14T23:20:43Z	- Added limit parameter to A_RailAttack and A_CustomRailgun.	pending		/
-8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	pending		/
+8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	adapted	adapted: BFGF_HURTSOURCE and BFGF_MISSILEORIGIN through ComputeBfgSpraySkips; the missile aims and inflicts as originator	7e0ab0aab
 481ef7a5b588ce90d7454f6ec57bd021372ef8a6	2016-06-15T22:43:07Z	added SMMU-BFG11k-style 'damrad' property to A_BFGSpray	pending		/
 de0301a7049c226c654c4c039ab000cddfdf7f7b	2016-06-15T22:43:07Z	split bfg self-damage code into its own function, A_RadiusDamageSelf	pending		/
 312776621e194e36f7ef1b01d36942929ff241bf	2016-06-16T04:47:30Z	Added DrawerContext class	pending		/
@@ -4205,7 +4205,7 @@ c1b5ba5b9064997cbe9802f1b5df59a88231d4e3	2016-06-21T04:22:43Z	Added SSE versions
 d15af1524cebd3e000bbd7971d9b5e51205cfde6	2016-06-21T07:38:47Z	Added mipmap support for floor and ceiling	pending		/
 613fa4c9e4f597ec8fd82aea7fdbedb85ae0f53a	2016-06-21T08:14:25Z	Fixed: GetDistance was missing the original Z check disabling introduced in commit bd16ccb.	pending		/
 ce0c2863b071c48118738257c8e6a8ed2e08c846	2016-06-21T08:31:25Z	- set 'maskedmidtex' compatibility option for Caverns of Darkness MAP07.	pending		/
-4899c405c37f58010972caaa531646e7724d16b3	2016-06-21T08:45:17Z	- fixed: all non-ZDoom compatibility profiles need compat_maskedmidtex set.	pending		/
+4899c405c37f58010972caaa531646e7724d16b3	2016-06-21T08:45:17Z	- fixed: all non-ZDoom compatibility profiles need compat_maskedmidtex set.	ported	compatmode presets 1, 3, 5 and 6 set compat_maskedmidtex	d79505a71
 af20f31b94fa2354ee9a1c12c4aa29be938f4c8b	2016-06-21T08:46:12Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 c235de5c22f6f7aebbf36aa3f80a45e0f5f6accf	2016-06-21T19:55:08Z	Native mipmap support to FTexture	pending		/
 4142b6ed1b1dc858a4a7ab16ca2f01a79567ce3b	2016-06-21T20:03:34Z	GCC compile fix	pending		/
@@ -4369,7 +4369,7 @@ d0b953cbb7ea855f5bf596e9ec6cbc3cb9309b16	2016-07-29T22:26:42Z	Added for loops to
 f4cbde856b6479b8a1f74f5d6942fb6899bcc699	2016-07-29T22:30:27Z	Merge branch 'bloom' of https://github.com/dpjudas/zdoom	pending		/
 50765f8b7986d34ae961e005fafa36e3117ede1e	2016-07-29T22:32:29Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 36705b0f040290bdc53e00d5245f24d80de5b71b	2016-07-29T22:33:33Z	Added GZDoom version of SpriteAngle and SpriteRotation.	pending		/
-a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	pending		/
+a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	adapted	adapted: SWF_SELECTPRIORITY through ComputeSelectWeapon, PickNewWeapon on the player's pawn	7e0ab0aab
 e2a2d38a25c04b5a5584ba7f410bf763f8d055a9	2016-07-30T07:25:42Z	Removed redundant comparison in compatibility renderer	pending		/
 b52d457146079b01578378544204e708afe28f38	2016-07-30T09:45:19Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 c0b86278e388930827bd7b60ffb630d631bf5431	2016-07-30T09:57:30Z	Removed old cruft from macOS OpenGL backend	adapted	adapted: its posix/cocoa half is present via the 108dcf122 end state vendored at f7e67f0, but this commit ALSO touches files outside that directory and those slices were NOT taken. Scoped-down, so adapted rather than ported	f7e67f0
@@ -5522,7 +5522,7 @@ a957f728759ab4cd51a75363a20074cc0d269408	2016-11-04T13:42:25Z	Merge branch 'mast
 407345668a5f8166c340cc4f5425abc64b4255b6	2016-11-04T14:16:56Z	- fixed: ZCCCompiler tried to process replacements too early, it can only be done after all classes have been created.	pending		/
 8ae7aae14ae88396d1806a7243da60f3b5553005	2016-11-04T14:21:45Z	- do not delete duplicate PFields - they are better be destroyed and left to the GC. - removed two duplicate entries to the flag table.	pending		/
 b6633bc489481d514dd50e8c5bf830fe75bb43bf	2016-11-04T23:39:00Z	- fixed: The states parser tried to simplify the head node for random duration but it has to simplify the two value nodes separately. - added jump by index to ZScript.	pending		/
-010fd038beed8d3c46d4a763040387462857e29a	2016-11-05T00:19:41Z	- scriptified A_KeenDie. - added an 'exact' parameter to FThinkerIterator's Next function. This is mainly for scripting which allows to do a lot more checks natively when running the iterator while looking for one specific class.	pending		/
+010fd038beed8d3c46d4a763040387462857e29a	2016-11-05T00:19:41Z	- scriptified A_KeenDie. - added an 'exact' parameter to FThinkerIterator's Next function. This is mainly for scripting which allows to do a lot more checks natively when running the iterator while looking for one specific class.	pending	A_NoBlocking's drop taken in 0b5fdff0f; A_KeenDie's scriptification and the exact iterator are not	/
 514bcfb128afa13af1fad5216ad0c50361d71690	2016-11-05T00:24:52Z	Print a clearer error message if a function name is encountered without parentheses.	pending		/
 60ae4a8568d9fc929c803036fa16fa0f9bfb68a2	2016-11-05T03:02:30Z	Replace build wallscan with a rewritten version that tile and scale correctly	pending		/
 dd1f72bbf91f50a7a782f84da63b9242bedc887b	2016-11-05T03:27:04Z	- Check the version of FMOD in CMake to produce an error on the condition that OpenAL is also enabled and the FMOD version is low enough to also export Xiph symbols.	pending		/
@@ -5959,7 +5959,7 @@ bea113a908bd2b695e0d15607cb04065dc2810b7	2016-11-28T01:32:57Z	Fix tonemap textur
 ccafe27b22f52219665dd9c70afeae0a1eb075fe	2016-11-28T01:33:41Z	Merge remote-tracking branch 'origin/ssao' into qzdoom	pending		/
 7ea9f60464cc065246be8b5862bff8b13f363141	2016-11-28T09:41:36Z	- scriptified the Acolyte.	pending		/
 b171d6e21f22c7abf336aa11fc56074080e706ae	2016-11-28T10:52:03Z	- scriptified a_alienspectres.cpp.	pending		/
-dc9ee0727a31beae12862a8453b80515aff3890c	2016-11-28T11:55:33Z	- scriptified a_spectral.cpp. - consolidated A_Tracer and A_Tracer2.	pending		/
+dc9ee0727a31beae12862a8453b80515aff3890c	2016-11-28T11:55:33Z	- scriptified a_spectral.cpp. - consolidated A_Tracer and A_Tracer2.	adapted	adapted: A_Tracer2's traceang only (ComputeTracerTurn); the scriptification and A_Tracer's consolidation are not taken	7e0ab0aab
 c9a4087c18fe35d82a2d6891c780590da80d6b28	2016-11-28T12:11:27Z	- scriptified a_entityboss.cpp.	pending		/
 8551a4f6e123596812feca20c4622e9b9c22eda8	2016-11-28T13:39:25Z	- scriptified the Sigil. This isn't fully tested yet.	pending		/
 53318f4bdef9ce89a0495510b3cd44481319eafe	2016-11-28T14:51:07Z	- scriptified Reaver and Templar.	pending		/
@@ -7642,7 +7642,7 @@ d80dc098bd1a37aa70234f20e62a10a7b8206e22	2017-02-26T15:48:24Z	- added a RESETITE
 ee6e427e78dabdcfb6a2ed9de1febf352e7f8e0d	2017-02-26T15:54:09Z	- fixed: USDF did not allow specials > 255.	pending		/
 f31ddbc57cbbb5ac373a916dc759a16b87dcebde	2017-02-26T16:05:04Z	- allow specifying specials in ZSDF by name. - allow specifying a decal ID by name in UDMF.	pending		/
 3f5ef48dacc08bf85741fafbeaee05242d0a1594	2017-02-26T16:22:02Z	- allow setting a global dialogue lump through gameinfo.	pending		/
-c4b546404ace0d20fa5315bba158426abcabaf90	2017-02-26T16:50:48Z	- added a 'nocheck' parameter to A_Raise*  and Thing_Raise.	pending		/
+c4b546404ace0d20fa5315bba158426abcabaf90	2017-02-26T16:50:48Z	- added a 'nocheck' parameter to A_Raise*  and Thing_Raise.	adapted	RF_ flags through raiseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 5fe04dfd2022e0f235d647ae3d804814191675d7	2017-02-26T17:37:12Z	- added A_SprayDecal function.	pending		/
 fb3d4bd42a7b46d0652c87a0cde7b0c641d095bd	2017-02-26T17:46:06Z	- added A_SetMugshotState.	pending		/
 92b916fd5de907103f906117d915796ad92ef76f	2017-02-26T17:49:40Z	- fixed: ACS's SetMugshotState function was essentially broken in multiplayer because it contained no checks if the script's activator is connected to the current console player.	pending		/
@@ -8681,24 +8681,24 @@ c30010370e28cf20b4788928d30903e0be49b80b	2017-05-31T22:26:25Z	- Fix voxels not b
 b78cb6c6937f23e4b9c2d97694d7f373d9ca3a16	2017-06-01T05:02:17Z	Merge https://github.com/coelckers/gzdoom	pending		/
 d2f4dd41f89e5d2fbcf1079171e778b73d41b279	2017-06-01T05:02:46Z	Add a comment	pending		/
 5502421901c6e25d186ae5dc4a81b5d3554c1a84	2017-06-01T20:21:15Z	- fixed: Using pure software drawers (vid_hw2d==false) drawing stencils on the screen resulted in black stencils - this fixes crosshairs being drawn black	pending		/
-813b321c45b5d52680bbe91e5e7fa796745da240	2017-06-02T05:10:45Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	pending		/
-45d7401885cd0f46d7309ee46c9a66ad4c343005	2017-06-02T05:10:46Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	pending		/
-aa93990d3b221ce6798259c2c8a144ffc6a89a57	2017-06-02T05:10:46Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	pending		/
+813b321c45b5d52680bbe91e5e7fa796745da240	2017-06-02T05:10:45Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	ported	ZDOOMTRANS on the stock actors and the opaque draw, under HEAD's r_vanillatrans name (features/decorate-uzdoom)	a02a40ea3
+45d7401885cd0f46d7309ee46c9a66ad4c343005	2017-06-02T05:10:46Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	ported	+ZDOOMTRANS on Rocket; no-file-overlap: our Rocket is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
+aa93990d3b221ce6798259c2c8a144ffc6a89a57	2017-06-02T05:10:46Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	ported	RF_ZDOOMTRANS row and r_vanillatrans; RF_ZDOOMADD removed by bf12d38a	a02a40ea3
 b4dea12a4f611052d2f5305f22be4082635b09de	2017-06-02T05:10:46Z	- Added +ZDOOMADD to all Heretic, Hexen, and Strife actors that needed it (that I know of...) - this developer's insanity level increased another 21%	pending		/
-bf12d38afdd8902459ce8e5a08d62c0592a0d223	2017-06-02T05:10:46Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	pending		/
-7d7b1b3b97fadaf24603e6d47180bad8e4880fd7	2017-06-02T05:10:46Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	pending		/
+bf12d38afdd8902459ce8e5a08d62c0592a0d223	2017-06-02T05:10:46Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	ported	ZDOOMADD actors carry ZDOOMTRANS	a02a40ea3
+7d7b1b3b97fadaf24603e6d47180bad8e4880fd7	2017-06-02T05:10:46Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	ported	+ZDOOMTRANS on GoldWandPuff1; no-file-overlap: ours is DECORATE in wadsrc/static/actors/heretic/hereticweaps.txt	a02a40ea3
 723319cc6b56f7a117e1575b14080a1b91c7cd79	2017-06-02T05:10:47Z	Merge https://github.com/coelckers/gzdoom	pending		/
 2a8ebc6c2703febc56a96befe65984b00e9d2098	2017-06-02T07:10:38Z	Fixed broken Interleaved 3D output when GL Sampler objects are used	pending		/
-daad76547d990be11dae200434055c1608054645	2017-06-02T16:24:03Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	pending		/
-eeaf6214f7655bf6a832c1a5888c295167b62f40	2017-06-02T16:24:03Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	pending		/
-00bfee8b1e1f2c4de26f8da5889dd9e244885f4a	2017-06-02T16:24:03Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	pending		/
+daad76547d990be11dae200434055c1608054645	2017-06-02T16:24:03Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	ported	ZDOOMTRANS on the stock actors and the opaque draw, under HEAD's r_vanillatrans name (features/decorate-uzdoom)	a02a40ea3
+eeaf6214f7655bf6a832c1a5888c295167b62f40	2017-06-02T16:24:03Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	ported	+ZDOOMTRANS on Rocket; no-file-overlap: our Rocket is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
+00bfee8b1e1f2c4de26f8da5889dd9e244885f4a	2017-06-02T16:24:03Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	ported	RF_ZDOOMTRANS row and r_vanillatrans; RF_ZDOOMADD removed by bf12d38a	a02a40ea3
 91e3b1926459f62a02fdbdb90c9f198cdd015fda	2017-06-02T16:24:03Z	- Added +ZDOOMADD to all Heretic, Hexen, and Strife actors that needed it (that I know of...) - this developer's insanity level increased another 21%	pending		/
-b240ad081487873a1d4f7892e2db2bd42af5d6aa	2017-06-02T16:24:03Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	pending		/
-ede15da98c6100ebd0cdcf7cb0912295883cc299	2017-06-02T16:24:03Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	pending		/
-579febb6f85307db838eb77ddd81482fc2dffe60	2017-06-02T16:36:29Z	- added menu option for r_vanillatrans	pending		/
-9abf866241411c3320eaae938842d53c5e5d4018	2017-06-02T16:37:54Z	- added menu option for r_vanillatrans	pending		/
-9871117f56a4b6afb2eef0601f696598d5c660df	2017-06-02T16:41:03Z	- fixed: missed the teleport fog	pending		/
-9b3d11ae19fe45e5edd5a20f839fdb56a75f0e3d	2017-06-02T16:41:25Z	- fixed: missed the teleport fog	pending		/
+b240ad081487873a1d4f7892e2db2bd42af5d6aa	2017-06-02T16:24:03Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	ported	ZDOOMADD actors carry ZDOOMTRANS	a02a40ea3
+ede15da98c6100ebd0cdcf7cb0912295883cc299	2017-06-02T16:24:03Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	ported	+ZDOOMTRANS on GoldWandPuff1; no-file-overlap: ours is DECORATE in wadsrc/static/actors/heretic/hereticweaps.txt	a02a40ea3
+579febb6f85307db838eb77ddd81482fc2dffe60	2017-06-02T16:36:29Z	- added menu option for r_vanillatrans	ported	Classic Transparency in the display options, with 72791b33's values	a02a40ea3
+9abf866241411c3320eaae938842d53c5e5d4018	2017-06-02T16:37:54Z	- added menu option for r_vanillatrans	ported	Classic Transparency in the display options, with 72791b33's values	a02a40ea3
+9871117f56a4b6afb2eef0601f696598d5c660df	2017-06-02T16:41:03Z	- fixed: missed the teleport fog	ported	+ZDOOMTRANS on TeleportFog	a02a40ea3
+9b3d11ae19fe45e5edd5a20f839fdb56a75f0e3d	2017-06-02T16:41:25Z	- fixed: missed the teleport fog	ported	+ZDOOMTRANS on TeleportFog	a02a40ea3
 6605bd70df6fc2e49f970344b0e9ec3a35f9d965	2017-06-02T18:23:30Z	Merge https://github.com/coelckers/gzdoom	pending		/
 28821e5eca718e3e1c9f632adbf93b335f897965	2017-06-02T20:57:37Z	- condense all of unloved/2.pk3's compatibility entries together since they are all the same	pending		/
 cdc0bf1cd501e88733fd7f7dd4f644a0a0e4c1d2	2017-06-02T20:58:22Z	- condense all of unloved/2.pk3's compatibility entries together since they are all the same	pending		/
@@ -8710,26 +8710,26 @@ d38dae5de8ba7a98cc50e73d6c9d9bea5a04a86a	2017-06-03T16:14:24Z	- Add gpu stat tha
 1df7dc81e6aa857cd0275abfcbd05913f5d9afa6	2017-06-03T17:44:22Z	- fixed: The statusbar's MustDrawLog method was called with an incorrect number of parameters.	pending		/
 265df4b79702fa655aac4abc28578f98d30fcdc3	2017-06-03T19:19:34Z	- Change shadowmap resolution from 1024 to 128	pending		/
 7acb492852a91b6861c66906158cf91a240fde43	2017-06-03T22:44:49Z	- Add gl_shadowmap_quality cvar that controls the resolution of the 1D shadow map texture	pending		/
-9af370f51ec04f9c780dc79e5339b7ee5b43eade	2017-06-04T00:00:53Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	pending		/
+9af370f51ec04f9c780dc79e5339b7ee5b43eade	2017-06-04T00:00:53Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	adapted	superseded upstream by 72791b33's detection, which is what we take	a02a40ea3
 deb62ee15663764d7d09bdb234de38ea2c658902	2017-06-04T00:06:28Z	Merge commit 'refs/pull/340/head' of https://github.com/coelckers/gzdoom	pending		/
-c3808bbc2d142d2350db231f34c8127995d15ff9	2017-06-04T00:17:44Z	- Add licenses to r_vanillatrans files	pending		/
+c3808bbc2d142d2350db231f34c8127995d15ff9	2017-06-04T00:17:44Z	- Add licenses to r_vanillatrans files	skip	license headers on upstream's own files; ours carry our own	/
 64b22f6cb378f2b5fcfe368c2b27fa7dd45dbf77	2017-06-04T02:34:13Z	Merge https://github.com/coelckers/gzdoom	pending		/
 e5eb173165ff85e993298be88bef77f17ab2498e	2017-06-04T09:33:37Z	- fixed minor menudef mistake	pending		/
-01f88cfb16eb151e72fa6ab40da57c3585831971	2017-06-04T10:30:35Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	pending		/
-c252b5d753e5d3fa5ab8012987007cf6ee826e46	2017-06-04T10:30:35Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	pending		/
-89b372cb0151fbcdca76bad604ef29c78c8d700f	2017-06-04T10:30:35Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	pending	SPRITEFLIP done in 109e79cfe (rotation picked the other way round, mirror turned); left: RF_ZDOOMTRANS, RF_ZDOOMADD, r_vanillatrans	/
+01f88cfb16eb151e72fa6ab40da57c3585831971	2017-06-04T10:30:35Z	- Added 'canonical transparency' cvar r_canontrans - this simply turns off transparency for Doom objects that were marked as transparent sometime in ZDoom's development cycle	ported	ZDOOMTRANS on the stock actors and the opaque draw, under HEAD's r_vanillatrans name (features/decorate-uzdoom)	a02a40ea3
+c252b5d753e5d3fa5ab8012987007cf6ee826e46	2017-06-04T10:30:35Z	- fixed: forgot to assign +ZDOOMTRANS to rockets	ported	+ZDOOMTRANS on Rocket; no-file-overlap: our Rocket is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
+89b372cb0151fbcdca76bad604ef29c78c8d700f	2017-06-04T10:30:35Z	- Changed MF7_SPRITEFLIP, MF8_ZDOOMTRANS to RenderFlags - Added RF_ZDOOMADD - renamed r_canontrans to r_vanillatrans - this developer's insanity level has increased by 231%.	ported	RF_ZDOOMTRANS row and r_vanillatrans; RF_ZDOOMADD removed by bf12d38a	a02a40ea3
 a937f709aab0d9c16e4d0b47606022c4bfe0c963	2017-06-04T10:30:35Z	- Added +ZDOOMADD to all Heretic, Hexen, and Strife actors that needed it (that I know of...) - this developer's insanity level increased another 21%	pending		/
-2997f31f9f6616a6ee32763306a61c5e17a9f02e	2017-06-04T10:30:35Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	pending		/
-10a9d087f1cc36794f97688962f0b68111dfc6e1	2017-06-04T10:30:35Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	pending		/
-e1bb44a9ed16c2ea335db52c07ee07cb86c324f1	2017-06-04T10:30:35Z	- added menu option for r_vanillatrans	pending		/
-11741846c6e9f333f44bb388019762f6a622c3bc	2017-06-04T10:30:35Z	- fixed: missed the teleport fog	pending		/
-68b6f922f7a825c742510e8366b86c83e1a94684	2017-06-04T10:30:35Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	pending		/
-4686ba78a0b9142fd4ebdac2bb54bc92dfea17b1	2017-06-04T10:30:35Z	- Add licenses to r_vanillatrans files	pending		/
+2997f31f9f6616a6ee32763306a61c5e17a9f02e	2017-06-04T10:30:35Z	- removed ZDOOMADD and updated actors in question with ZDOOMTRANS	ported	ZDOOMADD actors carry ZDOOMTRANS	a02a40ea3
+10a9d087f1cc36794f97688962f0b68111dfc6e1	2017-06-04T10:30:35Z	- fixed: missed the golden wand puff for the +ZDOOMTRANS flag	ported	+ZDOOMTRANS on GoldWandPuff1; no-file-overlap: ours is DECORATE in wadsrc/static/actors/heretic/hereticweaps.txt	a02a40ea3
+e1bb44a9ed16c2ea335db52c07ee07cb86c324f1	2017-06-04T10:30:35Z	- added menu option for r_vanillatrans	ported	Classic Transparency in the display options, with 72791b33's values	a02a40ea3
+11741846c6e9f333f44bb388019762f6a622c3bc	2017-06-04T10:30:35Z	- fixed: missed the teleport fog	ported	+ZDOOMTRANS on TeleportFog	a02a40ea3
+68b6f922f7a825c742510e8366b86c83e1a94684	2017-06-04T10:30:35Z	- Added auto-detection scheme for r_vanillatrans It now works the following way: (0) - Force off (ZDoom defaults) (1) - Force on (Doom defaults) (2) - Auto off (Prefer ZDoom defaults - if DEHACKED is detected with no ZSCRIPT it will turn on) (default) (3) - Auto on (Prefer Doom defaults - if DECORATE is detected with no ZSCRIPT it will turn off)	adapted	superseded upstream by 72791b33's detection, which is what we take	a02a40ea3
+4686ba78a0b9142fd4ebdac2bb54bc92dfea17b1	2017-06-04T10:30:35Z	- Add licenses to r_vanillatrans files	skip	license headers on upstream's own files; ours carry our own	/
 5eaf085d5826a0e6174cab1ee360c56d2cc695b1	2017-06-04T10:30:35Z	- fixed minor menudef mistake	pending		/
 c18134dbd3d032073ae973e1b2d4a4a89ec50971	2017-06-04T10:30:35Z	- r_vanillatrans: Cache the cache! Transform the function into a global variable and recheck at the start of D_Display	pending		/
 1cb3514b051ed2ff04d72d3ac60822f8a0e742d0	2017-06-04T10:39:39Z	- use 0 as the default for r_vanillatrans.	pending		/
 c340a6f794a95e785bc667201dafa347612f8e6b	2017-06-04T11:24:35Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
-291b36f7b52bdd3152fea44b628042c4150dc5b8	2017-06-04T12:01:02Z	- Fix startup errors	pending		/
+291b36f7b52bdd3152fea44b628042c4150dc5b8	2017-06-04T12:01:02Z	- Fix startup errors	skip	drops a duplicate r_vanillatrans and bumps UZDoom's version; neither exists here	/
 a797db74dad1551db39c10a2d2b3c8100dd7e73b	2017-06-04T13:21:10Z	Silenced scripting warning from main .pk3	pending		/
 564e24be280d5f108dff0ec402b6a6ad6e2c3207	2017-06-04T16:00:15Z	- Added truecolor support to truecolor stencil drawers	pending		/
 211783c110f38e5bf463f50713a0cb1fea697317	2017-06-04T16:03:43Z	- added the UDMF sector scroll fields from Eternity.	pending		/
@@ -10968,7 +10968,7 @@ c589f1bba76654077451e431e1db5f913f4a1234	2018-10-04T12:43:02Z	- added a warning 
 b6bcc1b0f54284272606c761ddabad12821e6aa8	2018-10-04T12:43:02Z	Add 'normalNx' texture scaling	pending		/
 2fff5c4c3926b6aa9c66e08c3d3191366d268b94	2018-10-04T12:43:02Z	- use correct multipliers for the memory warnings for normalNx scalers	pending		/
 59c8d8ff649254534968e91b52054ab9071fdbfd	2018-10-04T12:58:47Z	Upgrade libADLMIDI and libOPNMIDI Added full-panning stereo, improvement of channel management, and many other things.	pending		/
-c3894ee348b9e80525eee22e5a28eefb593f9eb4	2018-10-04T12:59:37Z	Exports various resurrection-related functions to ZScript.	pending		/
+c3894ee348b9e80525eee22e5a28eefb593f9eb4	2018-10-04T12:59:37Z	Exports various resurrection-related functions to ZScript.	pending	A_RaiseSelf taken in 0b5fdff0f; the ZScript exports are not ours	/
 cd520a6528c9adb204451685144ca93fc5ed29ac	2018-10-04T13:33:07Z	- fix the nearest shadow map filter to have no shadow acne and replace linear with nearest in the menu	pending		/
 c60270bd9e2794a3c72464ba2e652ccbc38d2ba9	2018-10-04T13:33:22Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 25ac526936008daf45c8368568079d222ebf523c	2018-10-04T21:16:43Z	Computed facet normals for UE1 models were not normalized when they were supposed to.	pending		/
@@ -11353,7 +11353,7 @@ e778f05b129cd17779c2211d3a3dfb25f227b28d	2018-11-18T11:59:53Z	- don't emit VMVal
 748dbec77af83bf3369d7f08fc5bfa02501b249d	2018-11-18T12:14:41Z	- improve dumpjit output slightly	pending		/
 a8a9ec98f3a8e37b160d3590db4496ec24d43ad9	2018-11-18T12:49:19Z	- only allocate stack space for vmframe and call returns when we need them	pending		/
 1ef772d01739d39b6735d23c3a15741ddffafd2e	2018-11-18T13:02:39Z	- add missing CheckVMFrame call	pending		/
-a8d4d45e89d69afacd14b9d726c59eb33443d2a5	2018-11-18T14:28:05Z	P_Thing_Raise fixes & cleanup	pending		/
+a8d4d45e89d69afacd14b9d726c59eb33443d2a5	2018-11-18T14:28:05Z	P_Thing_Raise fixes & cleanup	adapted	RF_ flags through raiseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 a981737855bff7fc62c2aa1cc40a621f496a4bfc	2018-11-18T16:10:55Z	- generate register type info for the parameter lists of all functions.	pending		/
 a9ec819557ab855526ddf490af1f8052b2109a85	2018-11-18T18:31:13Z	- moved the type infomation entirely out of VMValue.	pending		/
 3aef8418d93ab34d16deade92cfee36fa61aff0e	2018-11-18T18:48:09Z	- fixed the type checks for object arrays.	pending		/
@@ -12761,7 +12761,7 @@ d500cedf4994ccf9e9ba42e7ce1a810bcdfc701b	2019-03-22T20:14:32Z	- call SetData in 
 48a5476ec4a50c729307c4d0f3ad053464a08862	2019-03-23T15:27:47Z	- fixed compilation with older macOS SDK like 10.9	pending		/
 4db94d12b15b585b34f170289148ad739201df08	2019-03-24T10:47:17Z	Russian quotation marks for Strife smallfont 2	pending		/
 d9ac337d7a6caa3248b9cdb9ee6851001e8a059f	2019-03-24T11:42:56Z	- fixed string table references for "No Rest for the Living."	pending		/
-dc67355e9512ec758c291728cbd9f2f5f572e239	2019-03-24T11:42:57Z	- added A_Explode compatibility options.	pending		/
+dc67355e9512ec758c291728cbd9f2f5f572e239	2019-03-24T11:42:57Z	- added A_Explode compatibility options.	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
 92586e6c1736b7650dc4c1c3d8d6d1e1bbb41b5b	2019-03-24T11:42:57Z	- did a bit of cleanup on the option menus by regrouping some settings, especially splitting out of the Hardware Rendering Options menu into submenus.	pending		/
 04c103811caf61e212f1063faed357796b9119f6	2019-03-24T11:52:03Z	- changed Strife dialogue setup so that STRIFE00 is being processed and the random texts explicitly excluded.	pending		/
 48cff0a617cbd88c9b0a5859b5d1b73a29cb0cbf	2019-03-24T11:56:38Z	- fixed the label for "Master Volume".	pending		/
@@ -13334,7 +13334,7 @@ f42a1dedf1ee3485ea27469726f0a6c86d880205	2019-07-16T17:50:02Z	- Harmony BigFont 
 56d03c8223780d7e03f303a1fc32035c5515c056	2019-07-16T19:53:53Z	- remove test code.	pending		/
 17ce621e1fa221df13d4996d9b7ddd2dc354cf92	2019-07-16T20:21:32Z	- setup Harmony localization.	pending		/
 9de462ee07793745a993a80dea75d461d1337851	2019-07-16T20:24:43Z	- renamed zd_extra.pk3 to game_support.pk3	pending		/
-f7c110698fcd474d9ea169ece3eefe81be9f4e98	2019-07-16T20:52:30Z	- add +ZDOOMTRANS to BFGExtra in order to force classic transparency per user setting.	pending		/
+f7c110698fcd474d9ea169ece3eefe81be9f4e98	2019-07-16T20:52:30Z	- add +ZDOOMTRANS to BFGExtra in order to force classic transparency per user setting.	ported	+ZDOOMTRANS on BFGExtra; no-file-overlap: our BFGExtra is DECORATE in wadsrc/static/actors/doom/doomweapons.txt	a02a40ea3
 30646e6c2068ae97377b9d36c4cb58f77511da40	2019-07-16T21:12:38Z	- Harmony quit message.	pending		/
 8dbad9b530fefc639beaebeaa504ca66a569eb7f	2019-07-16T21:59:14Z	- text update for quit message.	pending		/
 c64aedb262f87a8379a9d7930409a710b0d19aa8	2019-07-16T22:36:38Z	- reimplemented the Harmony status bar in ZScript	pending		/
@@ -13427,7 +13427,7 @@ afe4a45a76cdff68bd4ddec735e146f9333ca3ce	2019-08-09T08:39:09Z	- fixed: The froze
 07a2331ca30c44aefc7b43bf2cf658396ce7c89d	2019-08-10T13:37:40Z	- exposed Append() method to ZScript dynamic array	pending		/
 1e1ec2d59b6143ea9f4c644af264a2fa779d9e07	2019-08-10T16:40:48Z	Merge pull request #903 from alexey-lysiuk/array_append	pending		/
 5953f492c1d6ac3c4ff2e5471bf2c6b1807b92d8	2019-08-10T18:09:04Z	- fixed: The OriginalSmallFont must always be created, even when the actual SmallFont is not the IWAD default.	pending		/
-cf74118d5346aaee1e7bb9163d098339e60f29dc	2019-08-11T07:00:29Z	- fixed the extremely long standing bug that Lost Souls didn't reacquire their target when slamming into something.	pending		/
+cf74118d5346aaee1e7bb9163d098339e60f29dc	2019-08-11T07:00:29Z	- fixed the extremely long standing bug that Lost Souls didn't reacquire their target when slamming into something.	ported		bb36cfe34
 9c3cdd146206768398e0b20822a412120a71944e	2019-08-11T07:22:00Z	- fix a couple issues with sigil.wad: - e5m2: floating skulls disappear on lower skill levels - e5m4: the platform with the baron of hell that led to the invulnerability secret had a missing texture	pending		/
 c029f02b90b17f9b80cea6208bbe45c13308c21d	2019-08-11T07:23:50Z	- add missing break statements	pending		/
 a53861e27edbd763966cc3f88fe7d5087035fa05	2019-08-11T16:28:50Z	- text update.	pending		/
@@ -14580,7 +14580,7 @@ ff99dfbbc65214d864f76a63b5649dd13faec6e3	2020-05-31T21:38:17Z	Merge branch 'mast
 f118cd78bf9859c9be5c4fa67b14c93cf9258863	2020-06-02T18:20:18Z	- fixed missing custom shader setup in cases where a shader got used more than once.	pending		/
 f91958e88d6759663617c2e5a77338f527a3dd5e	2020-06-02T18:38:46Z	- fixed scale setup for multipatch textures.	pending		/
 96cf16c923bfdace0ffe298b7500f8e3fa8168eb	2020-06-02T19:23:38Z	- fixed: Copying a texture's size must also copy the offset.	pending		/
-c48fa818ffe2790351096c171dd1b01a4030bf00	2020-06-02T19:24:34Z	- use modulo, not bitwise and-ing to check the damage delay for terrain based damage.	pending		/
+c48fa818ffe2790351096c171dd1b01a4030bf00	2020-06-02T19:24:34Z	- use modulo, not bitwise and-ing to check the damage delay for terrain based damage.	ported	TERRAIN damage timed by modulo (ComputeTerrainDamageTic)	c499997a1
 1881cb45d2cb46ebe1172427c5b18b193e47894e	2020-06-02T19:38:55Z	- reject all 0-special lines for activation.	pending		/
 1279ec081a2dc0fc42c881423fa39391757f3321	2020-06-02T19:49:53Z	- Strip out any color escape sequences before setting a window title.	pending		/
 c537e5a0b78dc4ac9a92a4c9e62759a38f5be155	2020-06-02T20:31:04Z	- fixed bad ACS translation indexing.	pending		/
@@ -14819,7 +14819,7 @@ c65fd80fd2ddabf26a648c81b99cf1963f9ee643	2020-09-27T09:53:39Z	- added support co
 228dfb5b8d9370156752d52f784bd8dde1097646	2020-09-27T09:57:17Z	- removed dead uBlendColor uniform.	pending		/
 348f9ae68c8ec5ca50eb2705e37e08dc2b3535e1	2020-09-27T10:30:54Z	- moved i_net into 'common' to bring it in line with Raze.	pending		/
 df3dc91514593416a1edc9a9febc17e645d13a89	2020-09-27T11:32:30Z	- fixed crash on texture init.	pending		/
-5720a54da49c5906672934aca6de7862826604c5	2020-09-27T11:58:22Z	Add species parameter to A_RadiusThrust	pending		/
+5720a54da49c5906672934aca6de7862826604c5	2020-09-27T11:58:22Z	Add species parameter to A_RadiusThrust	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
 200104777bfc62ee4fa15751191da40ef4eca77c	2020-09-27T12:03:02Z	Call SpecialMissileHit directly with zero damaging missiles last to ensure the function is actually triggered.	pending		/
 77609f19509a64d451186b1e476f229541cabfeb	2020-09-27T12:09:28Z	- Add keybindings presets.	pending		/
 a8d966c6a24ba96511093679995f31482894c44b	2020-09-27T12:14:16Z	- text update for last commit.	pending		/
@@ -15338,35 +15338,35 @@ ff784fc905bbc8d7d9afaf6059edc9070316a243	2021-06-13T07:42:34Z	- fixed parsing of
 4e46a83734d26520a035287a3a5d3a09bb5a27e5	2021-06-14T06:00:08Z	- fixed bad type in FxFontCast.	pending		/
 cf4c72d4a7403baf0cfda9daa422919c6b05f783	2021-06-14T06:30:51Z	- fixed potential crash when sound sequence is destroyed	pending		/
 256451115b31a03dc1719f279107049afd7c8255	2021-06-15T07:35:33Z	- report correct macOS version with older SDKs	pending		/
-057cc0678b50c178a39a430c6a88f1190c116fe6	2021-06-28T14:20:35Z	- MBF21: handling of new flags in sector special.	pending		/
-c4ed0cefde60e0dbf872085cbca7c91519c43633	2021-06-28T18:17:08Z	- MBF21: implemented new line flags.	pending		/
+057cc0678b50c178a39a430c6a88f1190c116fe6	2021-06-28T14:20:35Z	- MBF21: handling of new flags in sector special.	adapted	UZDoom's sector special numbers as an int (MBF21 death 0x8000, kill-monsters 0x10000), xlat shift, SAVEVER 4559 conversion, SVC_SETSECTORSPECIAL a Long; translated specials read unsigned (features/sector-damage)	c499997a1
+c4ed0cefde60e0dbf872085cbca7c91519c43633	2021-06-28T18:17:08Z	- MBF21: implemented new line flags.	adapted	line flag parsing was rc4l's; P_IsBlockedByLine (ComputeLineBlocks) for move, slide and polyobject push; BLOCKASPLAYER added to DECORATE and traces	f494ccbfe
 5b1b6f1db4f8a4bf1353fb783ecbcd298b5b26d9	2021-06-28T18:18:52Z	Add Windows 11 detection	pending		/
 3bef08b1aad9f5a0e8ed570ed47a8c79a91a99f8	2021-06-28T20:06:07Z	- MBF21: implemented the new line scroller types.	pending		/
 9b4a4157b958843250591c68e548532f5cb8d19e	2021-06-28T20:21:27Z	- added an OnDestroy method to Shape2D so that its users can explicitly free the data it holds.	pending		/
-bca8d01ab3e5a4a64bbfa24af9bfbfd4b169993d	2021-06-28T23:34:14Z	- MBF21: infighting groups.	pending		/
-cc801a7efac8fc5d38d9efd87af7c228c55c5794	2021-06-29T15:33:16Z	- MBF21: added projectile group.	pending		/
-0bb5ec0d220ab9f14a2d527f5cb751b05f6f6804	2021-06-29T15:47:52Z	- MBF21: splash group.	pending		/
-e2e8ec8b3e0a31798da9c36d893235a09edd5ea0	2021-06-29T19:08:58Z	- MBF21: implemented thing flags.	pending		/
+bca8d01ab3e5a4a64bbfa24af9bfbfd4b169993d	2021-06-28T23:34:14Z	- MBF21: infighting groups.	adapted	infighting groups stored as written (0 none), as UZDoom; ours per actor from defaults	d48f69838
+cc801a7efac8fc5d38d9efd87af7c228c55c5794	2021-06-29T15:33:16Z	- MBF21: added projectile group.	adapted	projectile group in the infighting-0 branch as UZDoom's P_ProjectileImmune; stored as written, negative groupless	d48f69838
+0bb5ec0d220ab9f14a2d527f5cb751b05f6f6804	2021-06-29T15:47:52Z	- MBF21: splash group.	adapted	splash groups stored as written (0 none)	d48f69838
+e2e8ec8b3e0a31798da9c36d893235a09edd5ea0	2021-06-29T19:08:58Z	- MBF21: implemented thing flags.	adapted	thing flags and DEH parsing were rc4l's MBF21 port; A_BossDeath now answers MAP07/e#m8 by flag only, replacee flags, both-floor replacement; stock bosses flagged; doom1 mapinfo keys	f494ccbfe
 9b3782ea0f1bcf1e13c88870d5255865bdc8f8ea	2021-06-29T20:32:38Z	- MBF21: remaining actor properties.	pending		/
 a9ad3d1fc3c97a0dbf8cbe55bf8b3f9d329c98ea	2021-06-30T07:19:08Z	- prevent appearance of dangling pointers in corpse queue	pending		/
 b043a5a5de1565d140603d6b757d741024f9e0be	2021-06-30T12:48:13Z	- add melee range support to A_Saw and A_Punch.	pending		/
-1a0398ae59b263d6b592c043d787ec1d334d11e5	2021-06-30T15:19:38Z	- MBF21: new weapon flags.	pending		/
+1a0398ae59b263d6b592c043d787ec1d334d11e5	2021-06-30T15:19:38Z	- MBF21: new weapon flags.	adapted		bb36cfe34
 f701ef5c685da1980a20240301be18a2c4747bf4	2021-06-30T15:44:08Z	- MBF21: Added parser for the state's 'fast' flag.	pending		/
-c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	pending		/
+c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	adapted	MBF21 codepointers as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs (sight, closer, spawn, melee, projectile pitch); MBF21_ DECORATE names as aliases, MBF21_JumpIfHealthBelow/TargetCloser/TracerCloser	86da3ea6c,c499997a1
 29f6dd23b9d7f9d6ab2f14b94b984a75f5b78553	2021-07-01T06:24:33Z	- fixed compilation with GCC and Clang	pending		/
 7ade3b829be240c3ce5e7cbd39425f64c98aa21f	2021-07-01T06:55:01Z	- moved MF_INCHASE to flags7.	pending		/
 c8557b8ab4764e2b8fe0a3f9856697ddf8fac1cc	2021-07-01T06:55:01Z	- let the DEH parser handle 64 bit values.	pending		/
 e63f3e394c9dd4e38d693b25d7b972dd8f517a7c	2021-07-01T10:19:18Z	- fixed format specifier compilation warnings	pending		/
-483c1f6dcf053149d2dd6f7ddca69412f1e3d2c9	2021-07-01T15:42:24Z	- MBF21: added the weapon functions.	pending		/
-ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the code generator for the new functions.	pending		/
+483c1f6dcf053149d2dd6f7ddca69412f1e3d2c9	2021-07-01T15:42:24Z	- MBF21: added the weapon functions.	adapted	MBF21 weapon functions as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs; MBF21_ weapon names as aliases, A_WeaponAlert	86da3ea6c,c499997a1
+ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the code generator for the new functions.	adapted	MBF21 sound args: 0 or unknown is no sound (GetSoundArg); thing args must exist	c499997a1
 2d63974d3a656e13517f1538d614fc9bd3cd58e9	2021-07-02T06:16:29Z	- fixed: splashes need the MOVEWITHSECTOR flag.	pending		/
 8547a55677be0d418bd2ec6f63ac4de763b47509	2021-07-02T06:47:58Z	- better sprite shadow control	pending		/
 5273ef360e2148023f02a4221050092d2d4c4b6f	2021-07-02T06:54:15Z	- fixed: shadow alpha for translucent objects was not correct in the hardware renderer.	pending		/
 e82fd43313e18cac624414a4a18541bc423b9af3	2021-07-02T07:12:26Z	- tweaked shadow code a bit.	pending		/
-9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	pending		/
+9082ef7d49f49c68859c1ce98d560ae300c13392	2021-07-02T17:48:58Z	- MBF21: more work on flags.	ported		7a34fe219
 92a92b13038b0ff12953340dcfebab34a9738a75	2021-07-04T09:33:34Z	- fixed: MBF21' scrollers need to divide the offsets by 8.	pending		/
 21164cf0c6b11663b4c3888786a9265998d0ff62	2021-07-06T08:35:09Z	- fixed brightmap definitions for the SpiderMastermind.	pending		/
-fbf5b9f2d79d4c83392bee22573165cb2c6d4a68	2021-07-06T08:35:44Z	- MBF21: fix for missile flag checks.	pending		/
+fbf5b9f2d79d4c83392bee22573165cb2c6d4a68	2021-07-06T08:35:44Z	- MBF21: fix for missile flag checks.	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SpawnObject reads the spawner's missile flag (or MBF bouncer) from its class defaults	86da3ea6c
 15a0baadd6ed122279ebbcb70a80a7be86332b93	2021-07-08T08:04:47Z	- fixed ZScript compilation.	pending		/
 ddd69705498cb940a1fb0aea473dd4cedaf5d605	2021-07-09T09:45:58Z	- fixed dehacked codepointer aliases	pending		/
 250fac5b7ec8acefd630e3357444deb6a93433b9	2021-07-09T11:50:26Z	- add player setup to simple options menu	pending		/
@@ -15443,14 +15443,14 @@ ff497996a36c0856d19600b3dfb9e0b22333a7eb	2021-08-21T08:55:22Z	- added a per-leve
 b1de11dce82520847b0f08a75caced80f5075f3c	2021-08-21T09:37:57Z	- added a map flag to disable MF6_JUMPDOWN.	pending		/
 8bdd4befbf1977f0a0c1ad521a487adf8b6d4173	2021-08-21T10:22:15Z	- replaced deprecated throw() with noexcept in TObjPtr	pending		/
 5382e7c17b0d71329bfca686e0c2e9214756b22d	2021-08-21T10:22:53Z	- fixed compilation	pending		/
-d15f450fef3038e56a144fcc799bb1571d6d612d	2021-08-21T10:29:24Z	- implemented MBF's monsters_avoid_hazards feature.	pending		/
+d15f450fef3038e56a144fcc799bb1571d6d612d	2021-08-21T10:29:24Z	- implemented MBF's monsters_avoid_hazards feature.	ported		06f54c86b
 ac48518abcc8ac2024b3a32f0cd7d5638d44328f	2021-08-21T10:37:23Z	- merged SuggestMissileAttack back into P_CheckMissileRange.	pending		/
 854e11a9de37a1cddf9662ca49f3a068995d19e5	2021-08-21T10:44:36Z	- made CheckMeleeRange a normal function again.	pending		/
-dfd51ec6d523fc8e7d15a3cc9dc59f121cb6c592	2021-08-22T14:36:10Z	- added missing MBF21 Dehacked keys "blood color" and "dropped item".	pending		/
+dfd51ec6d523fc8e7d15a3cc9dc59f121cb6c592	2021-08-22T14:36:10Z	- added missing MBF21 Dehacked keys "blood color" and "dropped item".	adapted		bb36cfe34
 03c8fd995669f1c9d881acbd9446e6a81164ab05	2021-08-24T08:24:23Z	- block user overrides for the logic module of core fragment shaders.	ported	proc_prog_lump tries file 0 first, then falls back, so GLDEFS HardwareShader mods still resolve.	33d176b2
 4bd617187bbde59e8b796723969c90f63f78d20f	2021-08-24T08:34:28Z	- fixed crash on getting location description without a level	pending		/
-196a4c0b3691c4481539772e23c818399d6cc597	2021-08-24T09:48:07Z	- added a modified version of MBF's stay-on-lift feature.	pending		/
-c2a2e08f051528f3efcdb9fed894b7fe5287f589	2021-08-24T13:50:30Z	- exported STAYONLIFT flag.	pending		/
+196a4c0b3691c4481539772e23c818399d6cc597	2021-08-24T09:48:07Z	- added a modified version of MBF's stay-on-lift feature.	ported		06f54c86b
+c2a2e08f051528f3efcdb9fed894b7fe5287f589	2021-08-24T13:50:30Z	- exported STAYONLIFT flag.	ported		06f54c86b
 78fd7aa09045ad3b3b171791e61ebcdeb33a2788	2021-08-24T14:03:53Z	- fixed bad file in last commit.	pending		/
 fe1514ce0440b19e398372e3ddb95142a87f775c	2021-08-25T07:04:44Z	- updated continuous integration workflow	pending		/
 b5294e9e90320c7a5c7aac53a65a5eb9be63587c	2021-08-31T05:59:37Z	- backend update from Raze.	pending		/
@@ -15482,7 +15482,7 @@ fdf879167cd8ff38c505b8529618df3666b0c1df	2021-09-16T05:45:09Z	- fixed bad parame
 918e9e9b0d1e6d5162ef885d408a319b0c793ebd	2021-09-16T22:25:28Z	- fixed texture clamping for elements that are partially behind a slope.	pending		/
 c9d9982b68a6d467f312f04b17375c6912bd1307	2021-09-16T22:48:12Z	- fixed: Decal things did not spawn their lower decals.	pending		/
 67958833b7794dbcd9c168ad96864cf443eace3f	2021-09-17T19:22:41Z	Merge branch 'gles2_merge'	pending		/
-08baad6e21f3e926d3a4b8b552c96fc0f6fba6ae	2021-09-17T20:59:30Z	- fixed melee attack disance being off after adding MBF21 support.	pending		/
+08baad6e21f3e926d3a4b8b552c96fc0f6fba6ae	2021-09-17T20:59:30Z	- fixed melee attack disance being off after adding MBF21 support.	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_WeaponMeleeAttack aims at range + 20 with ALF_CHECK3D; default hit range meleerange + 20	86da3ea6c
 2350780db0e5b3e3206bb91e5c15379726454c34	2021-09-17T21:04:13Z	- fixed: "Dialogue" in MAPINFO must clear all "AddDialogues" that came before.	pending		/
 914b54ffd5e2c917e9b5691ebcc3806587bd3211	2021-09-17T21:35:03Z	- fix compatibility handler for KDiZD's Z1M3.	pending		/
 a6819bfe621ef5d85da4fffb942fdad74b89f425	2021-09-18T07:19:34Z	- use explicit virtual screen sizes for the scripted intermission backgrounds to better cope with background replacements.	pending		/
@@ -15492,7 +15492,7 @@ a6819bfe621ef5d85da4fffb942fdad74b89f425	2021-09-18T07:19:34Z	- use explicit vir
 fc2818b195516b8840a8d61118c120921afe1f91	2021-09-18T10:19:35Z	- menu system update from Raze for better control of animated menus.	pending		/
 614b8477b8f217c95d052fa8137747b5b1b316b4	2021-09-18T10:58:21Z	- change URL for stats script	pending		/
 fb107f80e668d012e0149e8e14af22a694556f8a	2021-09-18T11:09:05Z	- fixed vertex generation when splitting walls by planes on old hardware.	pending		/
-3acc5a2723abfdc9a8d62ec82d742d949a06f68f	2021-09-19T10:59:24Z	- fixed code generation issues with parameterized MBF21 functions.	pending		/
+3acc5a2723abfdc9a8d62ec82d742d949a06f68f	2021-09-19T10:59:24Z	- fixed code generation issues with parameterized MBF21 functions.	adapted	0/0 misc fields still reach a codepointer's parameters (A_Mushroom classic); MBF A_Spawn misc1 0 spawns nothing where UZDoom errors; A_Spawn spends no ammo	c499997a1
 a0043ec09dd654d909b123d97b9dd034c946b860	2021-09-19T12:54:34Z	- better handling of texture clamp state.	pending		/
 2fd811357602393b605e640ba6441a77179e067c	2021-09-19T14:12:40Z	- text update.	pending		/
 cb0c8922e0488185befcdabe1bec8a3c4833b4ff	2021-09-20T12:46:34Z	- downgrade GL_EXTENSIONS message in OpenGL ES to logging level	pending		/
@@ -15551,7 +15551,7 @@ b48e99637eb276c38543018f62cdd4866245241c	2021-10-01T18:15:26Z	change version inp
 b4d03501aff8b7ff8318f562a00a6ef89adb9eb1	2021-10-03T12:01:27Z	- be a bit more aggressive with the GC when not running the game loop.	pending		/
 6bf487dac356e55803ec2eba784a7cc3501a4940	2021-10-03T13:44:42Z	- fixed wrong state being checked for dynamic light updating.	pending		/
 6e9e75c02ccc76883eb5ed5b29f0537ff615d652	2021-10-03T13:54:08Z	- disallow changing the line spacing for option menus.	pending		/
-3c961a2aa26ec8548b15b066d74fc8d89a09bdca	2021-10-03T16:16:37Z	- avoid multiple Dehacked mappings to the same function.	pending		/
+3c961a2aa26ec8548b15b066d74fc8d89a09bdca	2021-10-03T16:16:37Z	- avoid multiple Dehacked mappings to the same function.	ported		bb36cfe34
 d35cd9549f3188d8e772c0a10bab8bd3429daff1	2021-10-05T04:53:05Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
 52004f36b4d54d1c2d295a9981485ae87bbaea79	2021-10-05T10:09:00Z	Add sunlight actor for ZDRay	pending		/
 82a303642947fca3128d300820fe84b7940b5aff	2021-10-05T10:17:28Z	Set the ZDRay-specific things to not spawn in the MAPINFO	pending		/
@@ -15672,7 +15672,7 @@ e6403197eb1861e602ca0dd30688cc17f7c9e5f4	2022-01-05T17:17:28Z	- drop yet another
 63fa01205f9b111c8e6b27b54fe736f834b6b807	2022-01-06T23:09:59Z	- fixed potential infinite loop in Hexen-style stair builder.	pending		/
 64ef03428d72eb204f5195c0b9c714db1123fdb0	2022-01-06T23:16:30Z	- added proper range check to the main sound playing function.	pending		/
 49ab6612cb41e586d79caeab50f359fd4b31ce95	2022-01-06T23:31:57Z	- fixed Dehacked parsing issues with weapon properties.	pending		/
-32de663210f9725971dfbe28449866e22500007c	2022-01-06T23:33:56Z	- fixed MBF21's A_SeekTracer.	pending		/
+32de663210f9725971dfbe28449866e22500007c	2022-01-06T23:33:56Z	- fixed MBF21's A_SeekTracer.	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SeekTracer calls P_SeekerMissile with its own defaults; S_AddSound already refused slot 0	86da3ea6c
 be103bd9dc02e6d327414bb4b3d580a82827a5ad	2022-01-06T23:39:22Z	- fixed: the powerup item for respawn invulnerability was never given to the player.	pending		/
 597856c1d469718f34a40f331f07600e0d356a36	2022-01-06T23:40:40Z	- use an enum for the FX_* flags.	pending		/
 31549997b4d7898c1c24257bef2c781024eb46f2	2022-01-11T12:01:31Z	Fix GC so collection rate is proportional to alloc rate	pending		/
@@ -15685,13 +15685,13 @@ c3fc4e347e95c6ccb06da01d26c5f112228dfae9	2022-01-15T15:01:19Z	- added Visual Stu
 84458ddb9f011505bf8135e34553ad4ebb38757d	2022-01-16T23:07:43Z	- redid postprocessing shader interface to be free of the player dependency.	pending		/
 e6c6471e2f3a7e68051f3be3915c23f049f5ad2f	2022-01-16T23:32:54Z	- fixed logic error with depth bias state in hardware renderer.	pending		/
 97859fd60872324609e32316c54bcc451d22d484	2022-01-18T07:06:29Z	fix MBF21 GetSoundArg off-by-one: sound indices are 1-indexed in args because Killough	pending		/
-cf04ebb774802e9c466093526d7bae184b5bfef3	2022-01-18T07:06:29Z	fix MBF21 A_WeaponProjectile spawn position	pending		/
+cf04ebb774802e9c466093526d7bae184b5bfef3	2022-01-18T07:06:29Z	fix MBF21 A_WeaponProjectile spawn position	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_WeaponProjectile spawns at its sideways offset; A_MonsterProjectile keeps ours, which UZDoom never fixed	86da3ea6c
 00d4442fc826fca536d8c0bc759926caa595bb61	2022-01-18T07:06:29Z	fix MBF21 A_WeaponMeleeAttack function name typo & args	pending		/
-25f28c4b5098531473ceac6eb4be8193877abd63	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo taking 0 ammo instead of 1 if ammopershot field not set (need to amend the spec for this, argh)	pending		/
+25f28c4b5098531473ceac6eb4be8193877abd63	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo taking 0 ammo instead of 1 if ammopershot field not set (need to amend the spec for this, argh)	skip	superseded by 1c4d48f5f, which UZDoom took its table entry back out for (taken in bb36cfe34)	/
 a4b124bff8e25f8badea6607591804089ba3dd2e	2022-01-18T07:06:29Z	fix mbf21 A_ConsumeAmmo ignoring explicit amount arg if weapon's ammopershot field set	pending		/
-40a5c4c1c5ce0e9966d137c25283dc7af04cfb0f	2022-01-18T07:06:29Z	fix mbf21 A_SeekTracer not working (arg type shenanigans)	pending		/
-efbb31fa39abf8e363c1330fac151d9792b4bd32	2022-01-18T07:06:29Z	add SMF_PRECISE flag to mbf21 A_SeekTracer, for accuracy	pending		/
-0d8d4a2ad72e474df01744966a4ee7f8b904d690	2022-01-18T07:06:29Z	fix mbf21 A_FindTracer fov cone being twice as big as intended	pending		/
+40a5c4c1c5ce0e9966d137c25283dc7af04cfb0f	2022-01-18T07:06:29Z	fix mbf21 A_SeekTracer not working (arg type shenanigans)	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SeekTracer's angles truncated to whole degrees (Mbf21WholeDegrees)	86da3ea6c
+efbb31fa39abf8e363c1330fac151d9792b4bd32	2022-01-18T07:06:29Z	add SMF_PRECISE flag to mbf21 A_SeekTracer, for accuracy	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_SeekTracer passes precise to P_SeekerMissile	86da3ea6c
+0d8d4a2ad72e474df01744966a4ee7f8b904d690	2022-01-18T07:06:29Z	fix mbf21 A_FindTracer fov cone being twice as big as intended	adapted	no-file-overlap: UZDoom's mbf21.zs is ZScript, ours is C++ in thingdef_codeptr.cpp; A_FindTracer halves MBF21's whole-cone fov	86da3ea6c
 851d058a4be1ee13efe1e2d2dcd9be16d28e6790	2022-01-19T23:14:08Z	- split up namedef.h into a shared and game specific part and cleaned out many unused names.	pending		/
 f79bbed13012dde0f2cb9e6704ac43a4835a41b0	2022-01-20T06:19:45Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
 8ea47fdcc3812d96a9f7c7d9d0b504feb180a7ff	2022-01-20T17:39:37Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
@@ -15736,7 +15736,7 @@ ee0330b0b18bb365bbc5af6c4806db9c76af86ad	2022-02-09T12:26:06Z	Fixed: opaque bloo
 add4ff12acab3fe80a1dd7a0f858b5946a3265ac	2022-02-14T07:07:10Z	- virtualize player landing on thing sound	pending		/
 64ee08d80bcba4ddb7cc391f99230459f0d814f7	2022-02-14T15:17:52Z	- fix: player landing sound was not properly playing, error in morph logic check	pending		/
 396bac5e4f048dbc2cf1dbf7d5bac3ab70d60ab5	2022-02-14T17:16:45Z	- Initialize some variables in FModelVertex::Set - Fix wrong normal vector in the FModelVertexBuffer constructor	pending		/
-c48de5d8d308d8bcf68f6bb74f1a71ddf5cb9676	2022-02-14T19:00:06Z	- added a 'no MBF21' compatibility flag.	pending		/
+c48de5d8d308d8bcf68f6bb74f1a71ddf5cb9676	2022-02-14T19:00:06Z	- added a 'no MBF21' compatibility flag.	adapted	taken as UZDoom HEAD's reservedlineflag compat setting (compat_reservedlineflag)	c499997a1
 e6184ccb96334b098f91f61ee05cdfd6cae79064	2022-02-14T19:05:42Z	- silence some warnings.	pending		/
 bba806f43efdaf656c6fb61fb9737bb3075c97c4	2022-02-15T16:22:05Z	- initialize FSwitchDef::QuestPanel when reading a Boom SWITCHES lump.	pending		/
 01876dfcec8ea82d11a747c01e70a7ae9c73af23	2022-02-16T07:48:47Z	Remove some of the recognized UDMF keys for static lights, as ZDRay no longer uses them for light baking.	pending		/
@@ -15757,7 +15757,7 @@ bb862098ea4ae72b21f9ea0c2a8d8c7a83aa2357	2022-02-23T10:20:09Z	Added CanCrossLine
 254da4b7699cc4d3abd964c9f4f0e2bf31f8bb20	2022-02-24T22:20:39Z	- fix function pointer for player landing sound	pending		/
 ab27d1dd3333475aa099f10b71ad9bb62a9deea4	2022-03-07T13:46:45Z	- don't modify `gl_customshader` cvar in GLES backend; the backend will not show custom shaders anyhow	pending		/
 1785788bdcb75dd072b3b56ff384b1838faa9c33	2022-03-08T06:43:39Z	- Added 'ScaleWeaponFOV' flag to MODELDEF. Affects weapon models only; will scale the model along with the user's FOV to reduce distortion. - Additionally, a 'cl_scaleweaponfov' CVar has been added to allow users to further fine-tune the weapon model scale with higher FOVs	pending		/
-a245e4faadd4384a81ca54d084f534891cfa669f	2022-03-08T15:57:48Z	- remove default lost soul translucency	pending		/
+a245e4faadd4384a81ca54d084f534891cfa669f	2022-03-08T15:57:48Z	- remove default lost soul translucency	ported		1e76380f1
 eb6aa9f5d3f214c0e040f09f40c7bcb7117f8c2b	2022-03-08T22:17:09Z	- correct the processor fall-through on `stats.h`	pending		/
 a20d519488b342c440b00d11ab2e05ac411453fc	2022-03-09T21:16:53Z	- text update.	pending		/
 550e1212af6c686f4af4c1856d0fad75f30665fd	2022-03-09T22:31:06Z	- add $ORIGIN to rpath in Linux	pending		/
@@ -15781,7 +15781,7 @@ b9e0473392f0db48ab9790cb7460688c35261730	2022-03-18T07:36:34Z	- move richpresenc
 c98c93914d7f4f47a29de3b0944e3a874a45ac89	2022-03-18T17:17:02Z	- text update	pending		/
 a685754abfd7aba82fc14d153ff9ba43ef13ca55	2022-03-22T07:35:18Z	- added a time widget to the level stats display on the alt HUD, similar to how Raze does it.	pending		/
 21cd42cdfbdede5247d1047ca76c3a2b9c23b416	2022-03-23T11:27:22Z	- fixed exittext definition for Harmony.	pending		/
-196d2efc86f0d2e979cda22470852b29e0be30d6	2022-03-23T20:51:35Z	Add CHF_DONTIDLE for A_Chase	pending		/
+196d2efc86f0d2e979cda22470852b29e0be30d6	2022-03-23T20:51:35Z	Add CHF_DONTIDLE for A_Chase	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 eeb67bcec38257469af60c97f9ce8725a2beb5e0	2022-03-25T16:01:39Z	Use RDTSC equivalent on AARCH64.	pending		/
 4049a0d8f120d9d8a4a7d2dffd795ac039de9a7d	2022-03-31T06:47:31Z	- updated zlib to 1.2.12	pending		/
 27cba4c99038c8bbc378b9ce1000ac389130803b	2022-04-02T05:52:50Z	- implement proper GC handling for AActor::ViewPos.	pending		/
@@ -15801,13 +15801,13 @@ a97a2ec133933914fb390b387600c797cf0ae476	2022-04-10T22:26:50Z	- backend sync wit
 f3d557bcf5a5599ad224513cde603e8d293ee6f0	2022-04-11T22:04:45Z	- fixed: The skill menu did not remember its last selection.	pending		/
 bc566fac4e709664b98188d00bf7c4c44d0d221b	2022-04-11T22:17:25Z	- treat PSP layer ID 0 as invalid	pending		/
 dfdf330722fca45104cf69d161d1a724204e356d	2022-04-11T22:30:43Z	- make menu scale adjustments for ultra-wide aspect ratios.	pending		/
-c4408d8536cf58a77a02409ee612694c240caaa0	2022-04-11T22:31:31Z	- added a bit of hackery so that compatmode CVAR can be set up on startup	pending		/
+c4408d8536cf58a77a02409ee612694c240caaa0	2022-04-11T22:31:31Z	- added a bit of hackery so that compatmode CVAR can be set up on startup	skip	reverted by 3fb292ac71	/
 7c2d315479453f35751694d02803e7a9c01423cf	2022-04-11T22:37:15Z	- added a nullptr check for StatusBar when drawing „Paused“	pending		/
 18ebc9986eb5558d85f84b4c98d5b4de3e8655c0	2022-04-11T22:51:34Z	- separate message for disabling noclip2	pending		/
 29d1739371343edc8552f1f0a003857db7440fa0	2022-04-11T22:52:11Z	- let A_SpawnParticle respect the float bob offset	pending		/
 8b20c69a76f92c7a409e48d53eabf160619fcfcb	2022-04-11T23:11:04Z	- removed duplicate light definition	pending		/
 8b1d671f6b0a24d7af3f7b87acd877bb4230e32f	2022-04-13T06:10:20Z	- fixed y-offsets of bal7scr* decal images.	pending		/
-d0e1aea273caae5c58500f2df699c444e3ecd218	2022-04-14T10:21:24Z	- fixed Dehacked check for A_ConsumeAmmo.	pending		/
+d0e1aea273caae5c58500f2df699c444e3ecd218	2022-04-14T10:21:24Z	- fixed Dehacked check for A_ConsumeAmmo.	skip	a name-lookup fix of the table entry 1c4d48f5f removed; ours compares function pointers (1c4d48f5f taken in bb36cfe34)	/
 9c5b284d724b991461ac9bbb2114853d32f6279c	2022-04-14T12:04:26Z	- fixed bad color range check in ACS HudMessage code.	pending		/
 3724f8a67c79c1a40c47eb5d2b82934e7f42ec6f	2022-04-15T19:06:27Z	GLES: Fix blend flags	pending		/
 e7f78ce9110728933787cef6ead329db87ff5385	2022-04-15T20:25:04Z	- handle cases of empty state labels in ZScript.	pending		/
@@ -15816,15 +15816,15 @@ c8296f0d7c9d8c8175afffc557b135ca0cefdf10	2022-04-15T20:31:12Z	- cast arguments f
 a25ba16755a538e21ca36851f448ed13c910c731	2022-04-15T20:41:55Z	- don't move bad polyobjects in the savegame loader.	pending		/
 a40b1f193458e782c65545b8a94b08d1a7547fc7	2022-04-15T20:49:23Z	- fixed: group teleporters must always preserve orientation.	pending		/
 3fa7fb7158c79a006aa15dd622eddc4360340e7a	2022-04-15T20:54:26Z	- fixed: The alt HUD's draw call did not use the virtual interface.	pending		/
-446a24d0951ed1243b912c3b19e36f784302621c	2022-04-15T21:01:58Z	- added nombf21 compat setting for Heroes Tales MAP31	pending		/
-bdab9c2d9d09233f7df415cae1714e2542f8bb28	2022-04-15T21:10:53Z	- fixed Dehacked drop items.	pending		/
-d24f41a595a167b66cd21e8c6c97817ca5ff4e4f	2022-04-15T21:20:37Z	- Remain 3, MAP11 also needs compat_nombf21.	pending		/
+446a24d0951ed1243b912c3b19e36f784302621c	2022-04-15T21:01:58Z	- added nombf21 compat setting for Heroes Tales MAP31	ported	ht.wad MAP31 reservedlineflag, as UZDoom HEAD names it	c499997a1
+bdab9c2d9d09233f7df415cae1714e2542f8bb28	2022-04-15T21:10:53Z	- fixed Dehacked drop items.	adapted		bb36cfe34
+d24f41a595a167b66cd21e8c6c97817ca5ff4e4f	2022-04-15T21:20:37Z	- Remain 3, MAP11 also needs compat_nombf21.	ported	riii.wad MAP11 reservedlineflag, as UZDoom HEAD names it	c499997a1
 1ba4dfbfa842759c075384dcb38e44017203fddb	2022-04-15T21:59:43Z	- fixed setup of PolyBSPs when the software renderer is active.	pending		/
 43a419b318dc03c9951b19dcf590f1eeee6ab12b	2022-04-16T16:12:40Z	- lock cvar shader uniforms behind a command line parameter for now	pending		/
 05260d8e8a8cdcf0dfadbc642462172bcae07824	2022-04-16T20:19:38Z	- don't let "give weapons" hand out abstract weapons.	pending		/
 2f90f49931c7a8c990ac0a5999e601c5c1a017c1	2022-04-16T20:27:59Z	- validate the index argument for GetSavegame and abort if out of range.	pending		/
 525351c695978fa37d4b5dfdbcee397a28301680	2022-04-16T20:49:13Z	- fixed: decal things failed to spawn their decals on 3D floors.	pending		/
-1c4d48f5f2183317ed89e14c928c2b0f0f809e99	2022-04-17T06:53:52Z	- added some fudging so that the Dehacked parser can properly deal with ConsumeAmmo.	pending		/
+1c4d48f5f2183317ed89e14c928c2b0f0f809e99	2022-04-17T06:53:52Z	- added some fudging so that the Dehacked parser can properly deal with ConsumeAmmo.	adapted		bb36cfe34
 346cae04be51bee49633fd6827efbf06f054e70a	2022-04-17T11:25:07Z	- disabled deletion of previous event handlers when using 'eventhandler' keyword in MAPINFO.	pending		/
 201652bb361cf168ff7e7805d4ba91c636e39b42	2022-04-17T13:52:00Z	- removed useless linker flags set by Discord RPC for macOS	pending		/
 760bffbf06781f23e51177b898a2db5b30b24f8d	2022-04-17T21:41:20Z	- do not clamp warped textures.	pending		/
@@ -15833,10 +15833,10 @@ a491085822cfb9b0728d856eaaa9d56ceead572b	2022-04-17T22:09:38Z	- added missing ra
 40e50f07e926f71673b1b4e03ae6dce0653bf5f5	2022-04-19T08:25:14Z	- fixed some incorrect array allocation sizes in polyobj code	pending		/
 991b4725dde3b9ca30d93809028fb4b7ffbf82ba	2022-04-21T06:48:07Z	Revert "- don't modify `gl_customshader` cvar in GLES backend; the backend will not show custom shaders anyhow"	pending		/
 0fa830ddd7ab081ecfa439430f2adc0dd3bb3371	2022-04-21T06:49:39Z	Revert "- change cvars `gl_custompost` and `gl_customshader` to archive and save to .ini since there are uses for these shaders beyond mere debugging."	pending		/
-6cb035b7b2c88a1fbd1870dd8d979f56cb90f4f4	2022-04-21T22:53:27Z	- added workaround to Dehacked so that „Doom“ only replaces the music name	pending		/
+6cb035b7b2c88a1fbd1870dd8d979f56cb90f4f4	2022-04-21T22:53:27Z	- added workaround to Dehacked so that „Doom“ only replaces the music name	ported	PatchText: Doom replaces MUSIC_DOOM only	c499997a1
 4aa04f11ce99b29a119ba41558b804ff38830b90	2022-04-22T09:10:25Z	- zip64 handling	pending		/
 ecc0afd2f2db2f03c13b7dd84065b79e254cdb29	2022-04-24T17:40:08Z	Fix usage of -1 as OBJ model FrameIndex	adapted	09a6f095: a negative frame draws no surface (FOBJModel::FrameSurfaces); no-file-overlap: the loader is features/models/objmodel.cpp with its parse in computation/objmodel_compute, where upstream's is models_obj.cpp	09a6f095
-339419240c1a143f9c3d08d4518d507c5d055fe1	2022-04-25T18:52:24Z	- added compat_nombf21 for cchest2.wad, map 19.	pending		/
+339419240c1a143f9c3d08d4518d507c5d055fe1	2022-04-25T18:52:24Z	- added compat_nombf21 for cchest2.wad, map 19.	ported	cchest2.wad MAP19 reservedlineflag, as UZDoom HEAD names it	c499997a1
 69a7715a02fd3f167357193f0a4bfc54a3338099	2022-04-26T18:50:34Z	- added all the prerequisites for the cutscene system from Raze:	pending		/
 5aaabbeb01701fcdcf22cbb59492ea1aebf88c78	2022-04-26T18:50:34Z	- did some project file cleanup.	pending		/
 df0412d634760ed10dede0900542561b8ef4596b	2022-04-26T18:50:34Z	- a few things may not be static anymore.	pending		/
@@ -15871,7 +15871,7 @@ ce59b47e93883a7b8e423752b6bad2db36cb56b7	2022-04-26T18:50:37Z	- make StatusScree
 519ecbe8eb32c0bc497930b5a32eb2c6c440fde3	2022-04-28T22:12:51Z	- added Get/SetAmmoCapacity ZScript functions	pending		/
 de0fcc3b6c15338ea1fede5b7ee9c5ccd7e8ec83	2022-04-28T22:24:47Z	- restrict RealGibs for players only	pending		/
 ee109e0bd5cb5fac0c9aefc31909a860da311bc8	2022-04-28T22:25:41Z	- we do not need ‚corpsegibs‘. in compatibility.txt anymore.	pending		/
-c83344f5c2635a5ac0ee50c068c6c5b71021c69a	2022-04-28T22:28:34Z	- removed all remains of the corpsegibs flag and made vileghosts interactive	pending		/
+c83344f5c2635a5ac0ee50c068c6c5b71021c69a	2022-04-28T22:28:34Z	- removed all remains of the corpsegibs flag and made vileghosts interactive	adapted	UZDoom's VILEGHOSTS is our COMPATF_CORPSEGIBS bit: compat_vileghosts (MAPINFO, compatibility table, cvar) aliases it; compat_corpsegibs keeps working	d79505a71
 c855ed90ea391526e00d837bb59658057170c843	2022-04-28T22:33:42Z	- made friendlyseeblocks writable.	pending		/
 bd885977e88a230d07fa9e6245691c2bb66e9aab	2022-04-28T22:47:06Z	- added MSTimef script function	pending		/
 6bce14b86f92837a7b7c3cc562dbfbe3e802fa49	2022-04-28T22:58:07Z	- added ‚repeat‘ option to SetLineActivation ACS function	pending		/
@@ -15898,7 +15898,7 @@ c86d9f60d0fc9bdb9cddc2bf1cc689e5dffc9fa0	2022-05-02T22:04:28Z	- added handlers t
 a8acbced42dc8c35f323580cc79181c2ed902d6e	2022-05-04T12:14:50Z	- text update for enabling Hungarian translation.	pending		/
 0dfa632d298de7be5ec77cafc5028b7a524c38ca	2022-05-04T16:19:29Z	Fix off-by-one in Vulkan multisample sample count selection	pending		/
 517e803b3e43dd88b54a66f26f3cce5b6137ca19	2022-05-05T05:51:20Z	- activate Hungarian in the menu	pending		/
-3fb292ac719c7b1e9be8523f13a14787e3de0b5f	2022-05-06T06:31:16Z	Revert "- added a bit of hackery so that compatmode CVAR can be set up on startup"	pending		/
+3fb292ac719c7b1e9be8523f13a14787e3de0b5f	2022-05-06T06:31:16Z	Revert "- added a bit of hackery so that compatmode CVAR can be set up on startup"	skip	reverts c4408d8536	/
 47c7734042e3a38cd2cc5006e5134dc9659488ea	2022-05-06T06:35:34Z	- add -compatmode for setting a compatibility mode on startup	pending		/
 c12c4444e43e506d50c12c5ab9eb6947be1a29a8	2022-05-06T08:11:48Z	- removed compat_soundcutoff from the menu	pending		/
 9dea7cbaf96d82ee7c85146f971ceb0aba00485f	2022-05-08T05:52:07Z	Added QF_3D flag for quakes. When used, the quake thinker will perform a 3D distance check instead of 2D.	pending		/
@@ -15926,7 +15926,7 @@ c6092ef07ebf8eb19d9f99fc0c2b3d510d5507b6	2022-05-20T07:12:27Z	- don't play empty
 2aa79bd538b7d3fc149a1685521f87acf47d2f70	2022-05-20T11:00:17Z	Allow SendNetworkEvent during title level.	pending		/
 dce6456994cddf1ab656758cf12f43a4eaef3f0a	2022-05-22T22:01:49Z	- fix dynamic light setup.	pending		/
 77a4bc16cfe2f185b85c63b3d0363a97a6bd1a99	2022-05-22T22:08:33Z	- fixed handling of automap sprites with negative scale.	pending		/
-a9cba90647d645dad312a557d8f9a9f5b4a99597	2022-05-22T22:10:59Z	- fixed MF_SHADOW handling for MBF21	pending		/
+a9cba90647d645dad312a557d8f9a9f5b4a99597	2022-05-22T22:10:59Z	- fixed MF_SHADOW handling for MBF21	ported	SHADOW sets the fuzzy style and clears ZDOOMTRANS in DEH_ChangeVanillaFlags; clients get the style	a02a40ea3
 b218b8de6a71d14d7a17733bf193d519436cc18c	2022-05-23T13:52:30Z	- removed the unused SCREENPITCH #define	pending		/
 7ba25854904a9fcc92696b3377bfd91e3b39c063	2022-05-23T22:01:51Z	- exclude keys from ‚artifact‘ cheats	pending		/
 0a6cd28af95f1342c562bd9141b5013b29576e8a	2022-05-23T22:05:44Z	- removed leftover debug message	pending		/
@@ -15987,7 +15987,7 @@ ea007f56f22af7847e56c04d432ff0ea83878b03	2022-06-02T17:49:39Z	fix scrolling when
 df74288f7bcac0163663e18eb63816a3e4d00089	2022-06-02T22:30:34Z	- use the same rules for cutscenes as for old intermissions when travelling in a hub	pending		/
 b91f87e4eda489c5a504eeffe2d3370c8dd47a1f	2022-06-03T17:43:50Z	- Rebuild nodes for 1024.wad MAP02 to fix invisible obstacle near the exit area	pending		/
 e619e40f9272d326e08d33efe8d75cf497a418c5	2022-06-03T21:56:08Z	- text update.	pending		/
-26a377c009ab99425beeeb05052399d54aa8509c	2022-06-04T07:23:46Z	- fixed undefined behavior with Dehacked's value parser.	pending		/
+26a377c009ab99425beeeb05052399d54aa8509c	2022-06-04T07:23:46Z	- fixed undefined behavior with Dehacked's value parser.	ported		caaf9c85b
 ab856e4f6aa078ea3cff931baf3c8e5918d4a65c	2022-06-04T16:49:31Z	- consider "fonts" and "models" reserved folder names.	pending		/
 c597ba2fefdab40749d36e60fde070355d507f4a	2022-06-04T19:31:19Z	- made cutscenes at engine startup work.	pending		/
 3c96f7e21cc22ae217d26cbf990cc8e4f0c874f5	2022-06-04T19:58:46Z	- added handling for start-of-episode cutscenes.	pending		/
@@ -16029,7 +16029,7 @@ be2fe0f3043b8ddbbcf873ec15c8a30be1825ce6	2022-06-12T22:08:34Z	- check point push
 ac5e9697598bc6aba86e9d9578925725069d3e03	2022-06-15T09:30:21Z	Update ZDRay keywords	pending		/
 004a962ed55a546b266671baa1782d4e9eb6ac3d	2022-06-15T11:48:57Z	Actually parse the new ZDRayInfo keys	pending		/
 972e9cba09286e1e551f5a5913962be003119ba9	2022-06-15T18:20:16Z	Standardize and finalize the naming conventions for the new UDMF keys to everything lightmap-related to use an "lm_" prefix.	pending		/
-431c47c95793ff81b0079f764f5ba75bcd6b71c3	2022-06-15T20:04:01Z	- fixed setup of ready state with Dehacked.	pending		/
+431c47c95793ff81b0079f764f5ba75bcd6b71c3	2022-06-15T20:04:01Z	- fixed setup of ready state with Dehacked.	ported		caaf9c85b
 355219d614c99bcdb586acb37b6b7b8b716839ce	2022-06-15T20:15:36Z	- fixed several scale related floating point conversion warnings.	pending		/
 e62fe65d00fda3c5db28ce86fa34e9b7cbc4618d	2022-06-16T06:21:27Z	- silenced a few more float conversion warnings.	pending		/
 2397b9c117638d161ae1c76f0c0ae0f8784b3faf	2022-06-16T06:23:09Z	- missed a ZScript declaration.	pending		/
@@ -16728,9 +16728,9 @@ b95dbaf914618cccaeaa95c650e02be669e477f8	2023-08-02T04:22:50Z	Ensure local heade
 019239225623adf6097485d6e80919f11402756e	2023-08-02T04:37:24Z	Individual Joystick Enable/Disable Toggles	pending		/
 6164d883c9f06634c19d6ceda4ae599e5e854625	2023-08-02T04:37:24Z	Fix Linux compilation	pending		/
 357d846b7ae4a27a65299a21686a3dbd7906a92f	2023-08-02T04:37:33Z	Allow custom MessageBox menu selector	pending		/
-6489b05db9739bbb47a027739485ebee702e73df	2023-08-02T04:37:58Z	Added (XF/RADF)_THRUSTLESS.	pending		/
-ca1f3ac580f4fc0519ce1026a8aaa4f81e7dec27	2023-08-02T04:37:58Z	Added (XF/RADF)_NOALLIES.	pending		/
-194f73a94bb7e410d1bdb0fdb05d20997ffaa1c7	2023-08-02T04:37:58Z	Added (XF/RADF)_CIRCULAR.	pending		/
+6489b05db9739bbb47a027739485ebee702e73df	2023-08-02T04:37:58Z	Added (XF/RADF)_THRUSTLESS.	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
+ca1f3ac580f4fc0519ce1026a8aaa4f81e7dec27	2023-08-02T04:37:58Z	Added (XF/RADF)_NOALLIES.	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
+194f73a94bb7e410d1bdb0fdb05d20997ffaa1c7	2023-08-02T04:37:58Z	Added (XF/RADF)_CIRCULAR.	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
 8d95138735f6e527b7da826056f2e30c96fdf7a6	2023-08-02T04:38:24Z	Added QF_DAMAGEFALLOFF.	pending		/
 a38b151940e754b6ff03a07c95b8e2d04b232f74	2023-08-02T04:38:24Z	Added damage and thrust multipliers to quakes.	pending		/
 a7f76fe8b967168489aad8ecbffd37cb3fb36832	2023-08-02T04:38:24Z	Added damage property to earthquakes.	pending		/
@@ -16755,7 +16755,7 @@ bcbb85b1dd0d049c4744e9d5c02d5dd02d1bfcff	2023-08-02T05:05:24Z	Add Weapon::Modify
 d4a18f3f4be3607b6c0aae6df6f833e01aac90e0	2023-08-03T17:21:20Z	- repeat work from https://github.com/ZDoom/Raze/commit/165c7b248f8c8e644272f44bdff78098cd54becb	pending		/
 7d16452a3f9f606b74082fcf7aa4e4c2280faa98	2023-08-03T17:21:20Z	- correct the folder entry for the icon in the appimage workflow	pending		/
 f4dc16b27a1df3d8717b316276b8cac1ce323a17	2023-08-03T17:21:20Z	- add recipe files for appimagebuilder	pending		/
-ea4ffa10e5fd1dea9cf8a7035a63e7b2376c17c9	2023-08-07T15:31:08Z	A_Chase CHF_DONTLOOKALLAROUND	pending		/
+ea4ffa10e5fd1dea9cf8a7035a63e7b2376c17c9	2023-08-07T15:31:08Z	A_Chase CHF_DONTLOOKALLAROUND	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 979f4311fa0088ac60c2d0ffbbad3654e7fc0de9	2023-08-09T06:22:47Z	- moved stb_image.h to third party folder.	pending		/
 d3fa699782293ff55097a74a6a4ca749781bc54c	2023-08-09T06:25:04Z	- updated stb_image.h.	pending		/
 479795abe28066f359db31f25ec31446a0f70ba2	2023-08-09T08:12:16Z	- fix duplicated variable resulting in an assert on startup.	pending		/
@@ -16859,18 +16859,18 @@ f6c3ce6b154723faf90ecd17388e0cf57660ea6a	2023-09-10T09:45:23Z	- fixed several li
 a44f7a72cabd503e530957de3e24610f674da4f9	2023-09-10T19:31:53Z	- fixed voxel loader	pending		/
 0243efd85198f9c69499730e5a6ee90d331098f1	2023-09-11T08:41:00Z	Fix pointer math in FileSystem to stop debug assertions in std::vector	pending		/
 99983b37cad75d365679cf2546f5bf0ab55f261e	2023-09-11T18:09:16Z	Update ZDRay UDMF specs and remove deleted features.	pending		/
-b44741b8aaf1f8804ad3c98a515ed2a32c26ee4a	2023-09-11T21:22:23Z	- dsdehacked: allow dynamic creation of new states.	pending		/
-24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	pending		/
-bdd02d9b2cb282470f61b8efec494ac6b359170d	2023-09-11T21:22:24Z	- implemented the remaining dynamic structures of dsdhacked	pending		/
+b44741b8aaf1f8804ad3c98a515ed2a32c26ee4a	2023-09-11T21:22:23Z	- dsdehacked: allow dynamic creation of new states.	adapted	dynamic states were rc4l's; numbering kept past FinishDehPatch (DEH_FrameNumber) for the save marker and P_SetSafeFlash; legacy netcode frame commands still send class+offset only	e8e87bc9f
+24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	adapted	RETARGETAFTERSLAM on DSDHacked classes and MBF A_Spawn's range-checked lookup taken in bb36cfe34; classes come from our own DSDHacked pool; must-exist lookups for A_Spawn, MBF21 thing args (LookupThingType mustexist)	c499997a1
+bdd02d9b2cb282470f61b8efec494ac6b359170d	2023-09-11T21:22:24Z	- implemented the remaining dynamic structures of dsdhacked	adapted	thing sound fields reaching the last sound taken in bb36cfe34; [SOUNDS] placeholders and the record lump swap here; frame sprites already deferred to the patch's end (rc4l)	6ae4ad828
 7f612666215bb41bcdb742aa8d0b476a762fe506	2023-09-11T21:22:24Z	- fixed memory leaks in file system management	pending		/
-99f17f2dcee7802bb5e3dc850d747d4197561cd3	2023-09-11T21:22:24Z	- fixed several issues with parsing DSDhacked	pending		/
+99f17f2dcee7802bb5e3dc850d747d4197561cd3	2023-09-11T21:22:24Z	- fixed several issues with parsing DSDhacked	adapted	thing class and sprite/sound stripwhite already ours; sprite names now kept across patches by the one table load (f1017ef36's port)	bcf49571f
 b75a8ed8ff2408e1fa0d3897b3d5520bfdc1bcf8	2023-09-11T21:22:24Z	- removed pointless heap allocation that never was freed.	pending		/
 76734201e61ea6db5bb00f2ba7417c5026982874	2023-09-13T09:50:42Z	- updated zlib to 1.3	pending		/
 5cfdd82e0f9a58a5f358b742edfd9ece3a60daf6	2023-09-13T10:57:27Z	- ci: update to clang 10	pending		/
 8b31e0d3b65017d6afa1f6274f8bd4c2b73c4000	2023-09-13T14:42:22Z	- fix bad stringpool setup in filesystem.	pending		/
-f72da434a8980d3872014ca8e3d4ac16899a0f97	2023-09-13T15:50:47Z	- fixed: For Dehacked, A_CPosAttack needs to use a hard coded attack sound.	pending		/
-2fe0a7c60d9b297bb7ba9f5a2475a735208ae6fb	2023-09-13T16:44:14Z	- fixed sound issues with DSDHacked.	pending		/
-0980b538817aea609397ebc53bdba6d04b305ae0	2023-09-13T18:48:57Z	- fixed: MBF21's BOSS flag implies NORADIUSDMG.	pending		/
+f72da434a8980d3872014ca8e3d4ac16899a0f97	2023-09-13T15:50:47Z	- fixed: For Dehacked, A_CPosAttack needs to use a hard coded attack sound.	ported		bb36cfe34
+2fe0a7c60d9b297bb7ba9f5a2475a735208ae6fb	2023-09-13T16:44:14Z	- fixed sound issues with DSDHacked.	adapted	S_LockLocalSndinfo locks a map-local SNDINFO once patches add sounds; mbfdehsounds MAP02	bcf49571f
+0980b538817aea609397ebc53bdba6d04b305ae0	2023-09-13T18:48:57Z	- fixed: MBF21's BOSS flag implies NORADIUSDMG.	ported		bb36cfe34
 52ec2b2a5b859534b68d3ec70112b63d9f6244aa	2023-09-13T19:10:08Z	- listsounds CCMD	pending		/
 fbf7d1025a6f48d5dd739344b61bff9d28b76129	2023-09-14T09:11:02Z	- fixed bad clamp in software renderer	pending		/
 e4bf6c229a3c375c9d5ffda2173863365bdb0f65	2023-09-14T12:36:48Z	- update vcpkg base to address vulnerability [CVE-2023-4863](https://nvd.nist.gov/vuln/detail/CVE-2023-4863)	pending		/
@@ -16889,7 +16889,7 @@ ffa78917198f9522f023263b4abf7b3a4c7dc78b	2023-09-14T14:39:21Z	- remove pointless
 4fd5f00c4b21d4b15e13ab6731f02c50da1e6c45	2023-09-14T19:45:38Z	- made all FileReader implementations 64 bit capable.	pending		/
 727c57583bc19f525643c0f31be9e7252695b6d4	2023-09-14T20:31:49Z	- add unexplored secret color for overlay automap to the menu	pending		/
 79ef78e2b5b049914e94a4d5527468413ae69706	2023-09-14T20:32:20Z	- fix ammo consumption of powered up Phoenix Rod.	pending		/
-04815f9db48d090fd5ff8afe52c20cf4348571e5	2023-09-14T21:08:59Z	- let Dehacked set the implicit missile flags.	pending		/
+04815f9db48d090fd5ff8afe52c20cf4348571e5	2023-09-14T21:08:59Z	- let Dehacked set the implicit missile flags.	ported		bb36cfe34
 44d134298ac493410bd84f93516eef312cf4587c	2023-09-14T21:24:42Z	- add support for not localizing some text functions, and modify menu text fields to use this	pending		/
 23b489960e7c71811d6e2da854d0e7389a41b79f	2023-09-14T21:24:42Z	- put DTA_Localize at the end of the enum for backwards compat with integer usage	pending		/
 15521e5181145e75a336e8b91168240d789ff48d	2023-09-14T22:13:22Z	Fix a very rare crash with complex Polyobjects	pending		/
@@ -16938,7 +16938,7 @@ ffcfec66b398f8af97744801d1d8d25368639c61	2023-09-21T03:51:58Z	Store kills/items/
 30c49fb769f1b85b47724fa48f86789ccf7c9d3c	2023-09-24T21:02:57Z	- language update	pending		/
 79831526cd888d33e35821ded9cbba02e9d1f272	2023-09-24T22:08:12Z	- disable survey code again.	pending		/
 22e8bea91bf008a1481f71c5098995cab7878e16	2023-09-25T14:10:10Z	fixed actor class creation for DSDHacked	pending		/
-3d6664c28ebcc1d8086607a9934c41a935e59b59	2023-09-25T14:10:10Z	fix DSDHacked state creation.	pending		/
+3d6664c28ebcc1d8086607a9934c41a935e59b59	2023-09-25T14:10:10Z	fix DSDHacked state creation.	adapted	must-exist frames for RandomJump and Codep Frame (FindState mustexist); frame fields still create	c499997a1
 678cab799449a35e55f5a4d63c8f2450f905888d	2023-09-26T06:48:11Z	- fixed `DumpCPUInfo()` definition for non-x64 platforms	pending		/
 b91300316875266e852e8b5890e188870189d4a6	2023-09-26T09:56:22Z	- update soundfont	pending		/
 40ec46e6ea97ded492e6051393b7cfa09d1b15b9	2023-09-26T10:21:02Z	added missing hit obituaries to Hexen's Chaos Serpents.	pending		/
@@ -17027,7 +17027,7 @@ e12f2ce0fe9e073f871f42768f70b52f3d0d8922	2023-10-29T06:40:56Z	Allow setting the 
 bdee1f3d3427667ae3c4607ab21ee4d3dbd75595	2023-10-29T16:49:59Z	added per-sector sky UDMF properties.	pending		/
 ad778b0bcce8f4bbcdc7cb6da0b252e067bc1ba3	2023-10-29T22:18:06Z	added DSDA's thrust properties for UDMF	pending		/
 61c2f5f8c022220c3e728d9a8eca8dc6737e9cd8	2023-10-31T07:05:36Z	Revert "When compat_floormove is enabled prevent sector floor from lowering if a thing is stuck in the ceiling (vanilla behavior)"	pending		/
-f1017ef362831db87b5b4b1cf7f202063e119ec5	2023-10-31T12:05:56Z	fixed DEHSUPP multiple load prevention.	pending		/
+f1017ef362831db87b5b4b1cf7f202063e119ec5	2023-10-31T12:05:56Z	fixed DEHSUPP multiple load prevention.	adapted	DEH tables load once for every patch, unload in FinishDehPatch; DsdHackedEnabled sticky until restart; mbfdehpatches	bcf49571f
 e26f9fb13df62b4232e063ee382b06bc6f8c2d26	2023-11-01T15:51:26Z	fix int assign optimization constants generating broken code because they weren't expected	pending		/
 5d125984097b23be21daa0383007498cd331a05e	2023-11-02T09:45:40Z	- bumped minimum OS version to 10.13 in .plist file	pending		/
 677e1c888b97cf91a6d3070fc4c6e6274d636f66	2023-11-02T15:27:43Z	fixed: Skewing to front and back floor was swapped.	pending		/
@@ -17155,7 +17155,7 @@ efef4bdfd1923a8db0da6c92e534408e423d2cde	2023-12-17T12:32:44Z	addressed a few wa
 273f7c55bca00e567a4473c163cd2543845eb0e7	2023-12-17T16:15:14Z	fixed some filesystem issues with directories and compression.	pending		/
 d11bf52831079d78c87ef7baac44d009b6abf7e6	2023-12-19T18:09:35Z	fixed crash with files from directories.	pending		/
 a31cfa97e4a092122c77a7ab926bb092ffe3ba10	2023-12-19T23:06:49Z	fixed typo in FZipFile::GetRawData.	pending		/
-3f05f38a600307e443e9396ece8bcadd0d420cf1	2023-12-19T23:11:09Z	fix max health for Doom's health bonus with Dehacked modifications present.	pending		/
+3f05f38a600307e443e9396ece8bcadd0d420cf1	2023-12-19T23:11:09Z	fix max health for Doom's health bonus with Dehacked modifications present.	adapted		caaf9c85b
 e572bb8db32dad31653dd59252c7126e5637facb	2023-12-20T22:26:52Z	Fix Zip file modification timestamps	pending		/
 751ee7390b7afbeecdcf2979db0c6e96b898ab0f	2023-12-20T22:50:36Z	Fixed incorrect offsetting for SpriteOffset.	pending		/
 d2c395757cf5e25357ba85e501799465024ffbcd	2023-12-21T16:14:56Z	fixed bad setup in FileData constructor.	pending		/
@@ -17616,11 +17616,11 @@ ca9ab7bd5b5e89ed2efff148a25382c3789e9d31	2024-09-29T20:04:00Z	- rename 'restart'
 994078feaef07b57bdcc431b0dcb64dc4be3919e	2024-09-29T20:08:02Z	Added FloatBobFactor	pending		/
 96ec9b9dbdff5c31205f3e2da33b0d65ebe15013	2024-09-29T20:08:51Z	Add another soundfonts search directory for *nix	pending		/
 1e96ed31aa91acc2c036ac2429da81fcd2740a5d	2024-09-29T21:56:16Z	Exported DPrintf	pending		/
-a4c98d8dd939d9e98cebfc7aef560a0e1ec1ae10	2024-09-29T21:56:41Z	Add RADF_CIRCULARTHRUST and matching XF_/RTF_ flags	pending		/
+a4c98d8dd939d9e98cebfc7aef560a0e1ec1ae10	2024-09-29T21:56:41Z	Add RADF_CIRCULARTHRUST and matching XF_/RTF_ flags	adapted	RADF_/XF_/RTF_ through radiusattack_compute (features/decorate-uzdoom)	0b5fdff0f
 5cc718ec7728acb3093f91992023935ba4c73594	2024-09-29T22:06:49Z	Search more paths in SHARE_DIR (#2610)	pending		/
 bbeaea1ea75ef466b2f0e08b433af43bb8d89f45	2024-09-29T22:09:07Z	- implement anamorphesis proof-of-concept (#2431)	pending		/
 391f4965128f2f5e2c07d764d42f363c67d9ed1c	2024-09-29T22:12:30Z	Added SECMF_HURTMONSTERS, SECMF_HARMINAIR and NOSECTORDAMAGE.	pending		/
-9b8c79d1823e96102cb3be146259642a592daa90	2024-09-29T22:12:30Z	Added check for hurt floors in P_IsUnderDamage().	pending		/
+9b8c79d1823e96102cb3be146259642a592daa90	2024-09-29T22:12:30Z	Added check for hurt floors in P_IsUnderDamage().	skip	reverted by c5da81763; its re-add 34dc20451's P_IsUnderDamage hunk taken	/
 4c27b55eb940a94e7de3c624c3bcc68e0b3dda30	2024-09-29T22:14:52Z	SetSkin and GetSkinCount added to PlayerInfo class	pending		/
 41c69736b1544158816c9254a5837afd79b06209	2024-09-30T05:52:51Z	- fix some issues with ClearInventory() that sometimes caused script errors	pending		/
 0b3ee04025d62de65c3a8337f5ee595e7fa9881c	2024-09-30T06:09:52Z	- bail out if `shape` is null in `F2DDrawer::AddShape`	pending		/
@@ -17640,13 +17640,13 @@ f8b68a692768a3eb91b9a4c49fef473aa6255d0f	2024-10-01T14:53:11Z	Serialize damageso
 d455f57346a681938ce59240eb3fc2f38c57118e	2024-10-01T15:28:42Z	remove test code.	pending		/
 2decf10863d6a44b69b747a431babb20885df0c1	2024-10-01T16:23:27Z	add missing 'author' and 'label' UMAPINFO fields.	ported	author and label read; label drawn before the level name (no ZScript side)	57a06aa9b
 ad4eef3b6c7806680032b95d95f199b5febb7e64	2024-10-01T21:38:58Z	- SPAC_Walking should check for SPAC_MCross not SPAC_PCross	pending		/
-8354c4a5c360460cbcc53e141da32ec2684601e4	2024-10-03T10:24:16Z	Replaced MISSILE(EVEN)MORE with a real property and added related Dehacked options from Crispy Doom.	pending		/
+8354c4a5c360460cbcc53e141da32ec2684601e4	2024-10-03T10:24:16Z	Replaced MISSILE(EVEN)MORE with a real property and added related Dehacked options from Crispy Doom.	adapted		caaf9c85b
 3798fd815f7f1c227ec6b9ca522e08fe4f4d0b32	2024-10-03T10:32:09Z	the MISSILE(EVEN)MORE flags still need to be accessible by ZScript for backwards compatibility.	pending		/
 b667b930a3247b3f5240148dfab15a37ef8902da	2024-10-03T20:30:09Z	fixed logic bug with HitFriend and Refire functions.	pending		/
 6aa71184f790be7b9bf02ed5f3a2da2fc4dd5d0e	2024-10-03T21:01:09Z	fixed: MBF21's flag functions did not call the special wrappers for MF_FRIENDLY.	pending		/
 5b1f0fdc86a8b91e41938c8c8ece680b053bfa36	2024-10-04T16:32:06Z	bFriendly should not be set from scripts because this omits needed bookkeeping.	pending		/
 ccbebfcf34b761b94cb504a50b6dd39b922c33eb	2024-10-04T16:33:53Z	fix kill count management in CopyFriendliness when used on corpses.	pending		/
-2b2e85005c8299ac8736f07056b645375bd83f9a	2024-10-04T16:34:32Z	fix MBF21 ClearCountItem	pending		/
+2b2e85005c8299ac8736f07056b645375bd83f9a	2024-10-04T16:34:32Z	fix MBF21 ClearCountItem	adapted		bb36cfe34
 f0676cdf019f65f17ea917acb3f65be08718a00f	2024-10-05T08:22:05Z	fixed a few memory leaks	pending		/
 6b5be653dce78e1ab5bf7a7bb37c3fefc14c05a6	2024-10-05T09:43:44Z	- set a default value of 1.0 for `MissileChanceMult` property	pending		/
 413aefb0abce28f7123ac33291fe28d736ae1302	2024-10-05T10:37:55Z	added CVAR to select the preferred MOD player and SNDINFO option to set it per song.	pending		/
@@ -17693,7 +17693,7 @@ dd740b59e0d6af236ab087d507c8750ac5a95cb9	2024-10-19T14:17:22Z	Revert "- simplify
 4ba53e34e4ed1540f174d3c6ca33d17f5819b518	2024-10-19T14:25:03Z	Revert "Added SECMF_HURTMONSTERS, SECMF_HARMINAIR and NOSECTORDAMAGE."	pending		/
 c5da81763d41222dc91ea561f58b5a33851748bf	2024-10-19T14:31:50Z	Fully revert #2479	pending		/
 12c6d1361adc6594f356ee5c99e0502574302240	2024-10-19T22:35:54Z	Move no-mipmapping from actor renderflag/particle flag, to a material property in GLDEFS, where it makes more sense. The feature was introduced in the short-lived engine version of 4.13 which was deemed too broken and needed to be replaced with a newer version anyway, so might as well perform an API-breaking change at this point in time. Note that this currently only works for sprites (its primary targeted use case) -- walls, flats and models can be patched in later.	pending		/
-34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	pending		/
+34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	adapted	P_IsUnderDamage hunk taken in 06f54c86b (features/mbf21); monster sector damage partly in features/sector-damage; monsters and voodoo dolls take hurtmonsters sector, 3D floor and TERRAIN damage; NOSECTORDAMAGE/FORCESECTORDAMAGE (ComputeSectorDamages); a NOSECTORDAMAGE player still finds secrets	c499997a1
 40546420b0d93f2e4c72c59d4efd865d7ecc0838	2024-10-21T15:22:20Z	fixed UMAPINFO's label field to allow 'clear' as argument.	ported	label = clear	57a06aa9b
 3a88281c10e9f81b70c33e704a4689d021643b6b	2024-10-21T17:53:53Z	time footsteps with duration of movement, not with actor age	pending		/
 7b59642844080da8eb3a77ab63b16e5fa69b3644	2024-10-21T17:53:53Z	make sure WalkStepTics and RunStepTics read ints, not floats	pending		/
@@ -17755,7 +17755,7 @@ ab9b6320cb67843980d4c4e6f81323e8b5b04959	2024-11-16T02:58:39Z	Allow easier piece
 c31f45c6533e0ffb3acaff6543dacc07d287e1ae	2024-11-19T13:00:37Z	Fixed view for frozen players	pending		/
 99c058d168d0e840ed51eca8d06a2266796a38c5	2024-11-20T15:26:00Z	Added WorldHitscanFired and WorldHitscanPreFired (#2432)	pending		/
 1825c8ba77f660bb98c14f49238d5c7555593b50	2024-11-21T15:32:47Z	Fixed poison not clearing on revive	pending		/
-878c5f08575279171dbeb8403d2638660e3dace1	2024-11-22T11:23:53Z	Fixed missing checks in P_TestMobjZ (#2827)	pending		/
+878c5f08575279171dbeb8403d2638660e3dace1	2024-11-22T11:23:53Z	Fixed missing checks in P_TestMobjZ (#2827)	adapted	features/testmobjz: PIT_CheckThing's order and missile rules via ComputeMissilePassesThing; no CanCollideWith or SPECTRAL here, as our PIT_CheckThing has neither	d79505a71
 f2b52f620b64c6a9164f7bd3ae84bb7ee9e4659a	2024-11-23T19:39:22Z	move game-specific CVAR out of low level system code.	pending		/
 2dcd0fcda49192720b1587770e634e57807dd14f	2024-11-23T19:39:23Z	moved another declaration out of a global header.	pending		/
 ca3b0737ea3cc2b11c7e1e2670dd56073cb4a096	2024-11-23T19:39:23Z	contain the statnum hack for visual thinkers on the game side.	pending		/
@@ -17820,7 +17820,7 @@ c87dc5ccadf0e84b8845dd6079cb512a2f4332b1	2025-01-14T00:26:05Z	Updated VisualThin
 f5bf1d049717db315cd2e5c78631566e81b63c5c	2025-01-14T07:21:50Z	Exported thing activation function	pending		/
 dad8e4719c4035dd26f0f1aefe0f41b7a6db3c7d	2025-01-14T20:10:15Z	Don't create thing iterator if THRUACTORS is set when moving	pending		/
 a1460e88af6aa8bf59c19c766f4063088c101d72	2025-01-18T11:47:00Z	Added S_StartSoundAt	pending		/
-7b30f9350cfe8b0c15ca35cc080983eafdc7c8e6	2025-01-19T12:19:26Z	fix automap display for keys that were altered by Dehacked.	pending		/
+7b30f9350cfe8b0c15ca35cc080983eafdc7c8e6	2025-01-19T12:19:26Z	fix automap display for keys that were altered by Dehacked.	adapted	ComputeAutomapDrawsKey: a DehackedPickup is drawn by the key it replaces; locks open for it; mbfdehkeys	bcf49571f
 92dbdd3f39090b23a9d6ba41aba36f2f30b068fb	2025-01-22T16:18:45Z	Exported conversation behaviors	pending		/
 9e3db4f147b4029fea6e35302c090b9ecaa6978d	2025-01-22T16:18:45Z	Added HasConversation	pending		/
 59ad4ebc55e40259cf22ba63e2bcf6235c56ff4b	2025-01-22T16:37:58Z	fix typos/bring udmf in sync with vkdoom	pending		/
@@ -17956,7 +17956,7 @@ ac42aa83376e5a3c03bffe09ff40e0fea91670d6	2025-03-25T14:24:44Z	cl_debugprediction
 3d0663d29905cff6c94d83980b9bc4698899efd4	2025-03-25T17:17:46Z	- add new dsquake by Enjay	pending		/
 da6730d0a7b8ab6ac330529d1d9a54c0a8ef25d4	2025-03-29T16:22:23Z	Addressing some small regression by conditioning a few calculations on OoB viewpoints. Branching Frustum calculation to old method.	pending		/
 6f3032dc547296c7623986514a337168a394178c	2025-03-30T23:36:13Z	Exported: * GetLumpContainer * GetContainerName * GetLumpFullPath for WADS struct, useful for debugging custom-made parsers and identifying where problems may arise.	pending		/
-a0ab9ba25c8e6b93520e55ade059de4afafb850e	2025-03-31T01:59:41Z	Added autoSwitch parameter to A_ReFire	pending		/
+a0ab9ba25c8e6b93520e55ade059de4afafb850e	2025-03-31T01:59:41Z	Added autoSwitch parameter to A_ReFire	adapted	adapted: A_ReFire's autoswitch passed to CheckAmmo. no-file-overlap: upstream changed only its ZScript StateProvider, ours is p_pspr.cpp	7e0ab0aab
 1f1c27188368a93fc1b7c0476bb76a02511973f0	2025-04-01T20:19:03Z	VMCallScript -> VMCallSingle	pending		/
 278bd0fb7d04f25174e87593c69dbeddf268249a	2025-04-01T20:19:03Z	finish implementing VMCallSingle	pending		/
 d8651420ccfddf84e3822f027c6f3a81ce02dbbd	2025-04-01T20:19:03Z	fix parameter/return checking	pending		/
@@ -17999,7 +17999,7 @@ d56b84d09484b1a33ad09a75340c6fedfeba481b	2025-04-23T21:49:23Z	hook up includes f
 880ebfd94cdd0ed8536fe9a50bbae87a45bfa6a8	2025-04-23T21:49:23Z	fix up header comment	pending		/
 b7d6f0b1a45fc6fd93344f795d113f30efe81c35	2025-04-27T04:31:13Z	Added am_showlevelname CVar	pending		/
 a393a6ac56b94517988fb96d60be1d6bf04b134a	2025-04-29T10:53:02Z	fix dsdhacked actors not spawning when placed in a map	pending		/
-80c36d4069db5ed92c100d4d26c3add3576b2d41	2025-04-29T11:05:38Z	add a few commonly-used gzdoom-specific properties to the dehacked parser	pending		/
+80c36d4069db5ed92c100d4d26c3add3576b2d41	2025-04-29T11:05:38Z	add a few commonly-used gzdoom-specific properties to the dehacked parser	ported		caaf9c85b
 c0d17bbda34015b214d5c96cb141ad02d8b0ddb1	2025-04-29T18:47:28Z	limit light alpha mult to renderflag	ported	RF2_LIGHTMULTALPHA (renderflags2 0x400, as UZDoom, since #466); the server already sends alpha changes	7d9be643
 3780c5910ae378fb2759e60554943cdcc024ce37	2025-05-01T13:15:46Z	Bone Manip part 1 - bone setters	pending		/
 0d612553a42178be8578cd642c4383a7e8673c3b	2025-05-02T13:36:05Z	- do not allow sv_gravity to be INF	pending		/
@@ -18034,7 +18034,7 @@ b44f8f0cc985320c6760af503fa575fb9678dd5b	2025-05-17T03:42:01Z	- Add "Intensity" 
 706d1b6978cb579ff73410cf2181a32c5018dc7f	2025-05-21T13:50:34Z	Scriptified scoreboard drawing	pending		/
 b952e2d6fdc13fd1b52b74d6ce523c991ff90ba4	2025-05-21T13:50:34Z	remove commented out debug code	pending		/
 51a069a1a553857ea1dfca067d0ed1baa5939e67	2025-05-22T00:45:40Z	Delete invalid polyobjects from level array in PO_Init	pending		/
-d3f965e862a0c64cba8a01b583c630339308a092	2025-05-22T14:43:23Z	Fixed MBF21_GunFlashTo	pending		/
+d3f965e862a0c64cba8a01b583c630339308a092	2025-05-22T14:43:23Z	Fixed MBF21_GunFlashTo	adapted	no-file-overlap: UZDoom's fix is in zscript mbf21.zs, ours in thingdef_codeptr.cpp's A_GunFlashTo	bb36cfe34
 d357b7956f18f45aeb1a1dce064aaeafa4ab3aa8	2025-05-23T18:44:54Z	- fix ironlich whirlwind blaming the victim for its damage	pending		/
 95164cce5152b9eb0a60312e7cf923fc1e9c87ad	2025-05-26T03:27:30Z	Exposed some skymist variables to zscript. Created zscript levellocals functions ChangeSkyMist(TextureID skymist, bool usemist = true), SetSkyFog(int density), and SetThickFog(float distance, float multiplier), so people aren't tied to MAPINFO for such things.	pending		/
 d7d18c7cc0cc12b57d5fa398e5a430c7e56ccc2c	2025-05-26T06:06:25Z	- whoops, missed renaming one of the variables in whirlwind.DoSpecialDamage() virtual	pending		/
@@ -18378,7 +18378,7 @@ f4cba8e3a23584743b988b1ed6fc6cea53c9575d	2025-09-29T04:07:14Z	Update text	pendin
 7d2f1e6a52b4d111d67ae6d5573e6625a029bd03	2025-10-06T11:26:41Z	Squashed 'libraries/ZMusic/' changes from ac3e232b00..2509ebb684	pending		/
 24e7bee0f008250faa99079d5c8cdce3566a7717	2025-10-06T11:26:42Z	Merge commit '7d2f1e6a52b4d111d67ae6d5573e6625a029bd03'	pending		/
 7f4f8c539bd6d2c720b6847f14ba41b37037c922	2025-10-11T07:16:52Z	support skull keys in Chex Quest.	pending		/
-1489a8d8552a4369f03ed67b22e9be6223790897	2025-10-11T08:03:25Z	added a Chex Quest specific DEHSUPP lump that addresses the actor replacements that were made.	pending		/
+1489a8d8552a4369f03ed67b22e9be6223790897	2025-10-11T08:03:25Z	added a Chex Quest specific DEHSUPP lump that addresses the actor replacements that were made.	adapted	filter/game-chex/dehsupp.txt: our DEHSUPP with UZDoom's Chex diff, checked against our Chex DECORATE; no Chex IWAD run	bcf49571f
 0f0abfcc18f137e7818ae10aff3df7e203acf99a	2025-10-11T12:28:41Z	- fixed: activating a stopped crusher was not considered a successful event for flipping a switch.	pending		/
 82976bd58ac631aba165d9a4aea9406bcfcab9a1	2025-10-11T12:40:54Z	Fixed interpolation during netgame lag	pending		/
 21001bac922607bed3755911300b71afe515e02f	2025-10-11T13:06:10Z	Cleaned up and standardized client-side API	pending		/
@@ -18524,7 +18524,7 @@ dd38edbbaafc048975c1b56eb51c187774f672e8	2025-10-29T08:12:18Z	fix typo in CheckG
 f17196a3a4d0eb729121b7ed2b1b79cc2bfa438b	2025-11-01T23:36:25Z	Added format file	pending		/
 8a7bd0be0581f6121bf08cf56b9de3b5080f3ea3	2025-11-01T23:36:25Z	Added editor config	pending		/
 2cdd931082e82f5b7e56cde3252e52a75fcbdf3d	2025-11-03T01:25:04Z	Strongly typed compat flags	pending		/
-1b452194d99fb47734f7edc621f020f2068a583f	2025-11-03T01:30:58Z	Updated vanilla transparency handling	pending		/
+1b452194d99fb47734f7edc621f020f2068a583f	2025-11-03T01:30:58Z	Updated vanilla transparency handling	adapted	engine classes from engine files' DECORATE lumps (claims), not the first ZScript lump	a02a40ea3
 c45dab23e1ac380640d17dacde35f7adfa931d4e	2025-11-03T01:39:39Z	Update v_video assumed cache line size from 32 -> 64 bytes	pending		/
 24e6e41a1cdacdf217d9bea91448f108774684d2	2025-11-03T01:39:39Z	Applied 64 byte cache line default to more places	pending		/
 7b57651c34986f8f8b45755287c3cf2e32f370ae	2025-11-03T01:39:39Z	Use std::hardware_destructive_interference_size as the fallback if available	pending		/
@@ -19041,7 +19041,7 @@ b84eca29b1fa81004eef182151f47cca2bb3edee	2026-04-06T02:24:40Z	revert changes to 
 61b7e911409dd18642332c0ecf316a9eaae55f0a	2026-04-07T10:54:40Z	SetMaxDisplayItems from 2 to 4 for LoadList in Launcher	pending		/
 6b7625d3ccb5305fc27916a30d99b13bd834d1a3	2026-04-07T12:33:06Z	Fix missing geometry update of LauncherWindow when language changed	pending		/
 70ec7b64a223e66d4412fce61516b35586ef667e	2026-04-08T00:51:37Z	Emulate Mikoportals Compatibility flag	ported	COMPATF2_EMULATEMIKOPORTALS (1 << 19) in P_ZMovement via ComputeMikoportalWraps; cvar, MAPINFO key, compatibility table, menu	76c8ce0eb
-0dd21ea9cb94a7404ce58379bf12399a79c9b97c	2026-04-08T00:51:37Z	Add Compat Flag to Doom (Strict), Boom (Strict), MBF21 (Strict) compatmodes	pending		/
+0dd21ea9cb94a7404ce58379bf12399a79c9b97c	2026-04-08T00:51:37Z	Add Compat Flag to Doom (Strict), Boom (Strict), MBF21 (Strict) compatmodes	ported	compatmode presets 2, 6 and 9 set compat_emulatemikoportals	d79505a71
 8e93072421cfe2ccc0e56171c71e80b89bfa6d34	2026-04-08T01:24:13Z	Fix oversights in stringtable refactor	pending		/
 c81ce1187e0d7ff91fd19c4c8e56888b4da727ed	2026-04-08T01:24:13Z	Use FName directly, instead of storing pointers	pending		/
 f2c98e3dd4acbadc5f3f1621451506b18e3bf84a	2026-04-08T01:24:13Z	Store and expose script	pending		/
@@ -19100,7 +19100,7 @@ c6c8b3e6bd7ff22c3df0256ca74f7f524743bf00	2026-04-21T01:15:30Z	Sync subtrees (#13
 150e8f86f9da30ff4c2e161bc9668aef8066d33e	2026-04-24T01:14:57Z	Fixed RNG in client-side ACS scripts	pending		/
 4834dad3cd06371514ef414f7f060bbef38231d1	2026-04-24T01:57:38Z	Added WEAPONSPAWN flag to Mace spawner	pending		/
 7605cd089f568841d6ddcca84a4be11b857c45f4	2026-04-25T15:04:01Z	Add `-pride` flag	pending		/
-387d74dfbbcacda9b7da4e53c9e797926b6cee5b	2026-04-26T16:36:03Z	fix dsdhacked not checking if the dsdhacked class had already been made, which is causing a crash	pending		/
+387d74dfbbcacda9b7da4e53c9e797926b6cee5b	2026-04-26T16:36:03Z	fix dsdhacked not checking if the dsdhacked class had already been made, which is causing a crash	ported	FindOrCreateDsdActor reuses an existing class of the Deh_Actor_N name	c499997a1
 0e3cf203856a8759ccb7044f44c47f8530cc3734	2026-04-26T16:56:53Z	clean up RNG code including fixing a crash bug when maximal integer bound range was requested	pending		/
 76df1c221143acd5f7ea396e1a38b0b5e72cc8bf	2026-04-28T19:17:21Z	speed up builds/CI by not building/running abseil tests	pending		/
 5473d3de10a0b03bdd0bc6bf4bdb22e2745da960	2026-04-28T19:17:21Z	remove discord rpc	pending		/
@@ -19195,7 +19195,7 @@ aff98a65b631106152cad01bcc5d2d735c350ec4	2026-06-08T15:31:38Z	overhaul pathing	p
 38032fff26b0e03419718acc4b1df5f41b6c7d89	2026-06-08T15:55:24Z	Fix STL type traits for TMapIterator	pending		/
 5bf01ebb6bca2fe5d767f275af9b99dd2ee401fb	2026-06-13T13:55:55Z	Move Earthquake Intensity slider to Accessibility settings (from Display)	pending		/
 09b1905098cd1dd6f65622b03fe322f88eff30bb	2026-06-13T13:55:55Z	Add self to CONTRIBUTORS	pending		/
-72791b330afe99f390e36580949ce7f05853c4f4	2026-06-13T15:44:58Z	Improved auto transparency handling	pending		/
+72791b330afe99f390e36580949ce7f05853c4f4	2026-06-13T15:44:58Z	Improved auto transparency handling	adapted	modes -1..3 as HEAD; core classes include skulltag_actors.pk3's (ComputeTransClaim)	a02a40ea3
 e6c96ea887884cf34149e23fad13f6bf608d290d	2026-06-13T15:54:19Z	Colorpicker slider VM Abort fix	pending		/
 2a489e7753e592f2314ecdbb4b7a56ee891fbe6a	2026-06-13T18:18:03Z	Change minimum sound channels from 64 back to 8.	ported	snd_channels never goes under 8	70a0a8c2
 05220ec7556c156013e09abaa6ceb96114ba1b84	2026-06-13T18:18:03Z	Sound channels minimum is 64 in the options.	pending		/

@@ -622,3 +622,21 @@ TEST(SnapshotSample, NoAttemptWhenNothingIsDatedAhead)
 	g.bDated = false;
 	EXPECT_EQ(SNAP_AHEAD_NONE, ComputeSample(g, a, 300, p).ahead) << "undated";
 }
+
+// [Doruk-Aksoy] A missile spawned exactly flies at 1.375 a tic, which the wire rounds to 1.5: the client keeps 1.375 until the server's step moves off it.
+TEST(SnapSample, HeldVelocityKeepsTheExactOneTheStepAgreesWith)
+{
+	const fixed_t exact = fixed_t::FromRaw(90112);	// 1.375
+	const fixed_t wire = DequantVel(QuantVel(exact));
+	EXPECT_NE(wire, exact);
+	EXPECT_EQ(ComputeHeldVelocity(exact, wire), exact);
+	EXPECT_EQ(ComputeHeldVelocity(fixed_t::FromRaw(0), DequantVel(0)), fixed_t::FromRaw(0));
+}
+
+TEST(SnapSample, HeldVelocityTakesTheWiresOnceTheStepMoves)
+{
+	const fixed_t exact = fixed_t::FromRaw(90112);
+	const fixed_t turned = DequantVel(-6);
+	EXPECT_EQ(ComputeHeldVelocity(exact, turned), turned);
+	EXPECT_EQ(ComputeHeldVelocity(fixed_t::FromRaw(0), DequantVel(1)), DequantVel(1));
+}
