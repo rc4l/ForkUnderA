@@ -14580,7 +14580,7 @@ ff99dfbbc65214d864f76a63b5649dd13faec6e3	2020-05-31T21:38:17Z	Merge branch 'mast
 f118cd78bf9859c9be5c4fa67b14c93cf9258863	2020-06-02T18:20:18Z	- fixed missing custom shader setup in cases where a shader got used more than once.	pending		/
 f91958e88d6759663617c2e5a77338f527a3dd5e	2020-06-02T18:38:46Z	- fixed scale setup for multipatch textures.	pending		/
 96cf16c923bfdace0ffe298b7500f8e3fa8168eb	2020-06-02T19:23:38Z	- fixed: Copying a texture's size must also copy the offset.	pending		/
-c48fa818ffe2790351096c171dd1b01a4030bf00	2020-06-02T19:24:34Z	- use modulo, not bitwise and-ing to check the damage delay for terrain based damage.	pending		/
+c48fa818ffe2790351096c171dd1b01a4030bf00	2020-06-02T19:24:34Z	- use modulo, not bitwise and-ing to check the damage delay for terrain based damage.	ported	TERRAIN damage timed by modulo (ComputeTerrainDamageTic)	c499997a1
 1881cb45d2cb46ebe1172427c5b18b193e47894e	2020-06-02T19:38:55Z	- reject all 0-special lines for activation.	pending		/
 1279ec081a2dc0fc42c881423fa39391757f3321	2020-06-02T19:49:53Z	- Strip out any color escape sequences before setting a window title.	pending		/
 c537e5a0b78dc4ac9a92a4c9e62759a38f5be155	2020-06-02T20:31:04Z	- fixed bad ACS translation indexing.	pending		/
@@ -15338,7 +15338,7 @@ ff784fc905bbc8d7d9afaf6059edc9070316a243	2021-06-13T07:42:34Z	- fixed parsing of
 4e46a83734d26520a035287a3a5d3a09bb5a27e5	2021-06-14T06:00:08Z	- fixed bad type in FxFontCast.	pending		/
 cf4c72d4a7403baf0cfda9daa422919c6b05f783	2021-06-14T06:30:51Z	- fixed potential crash when sound sequence is destroyed	pending		/
 256451115b31a03dc1719f279107049afd7c8255	2021-06-15T07:35:33Z	- report correct macOS version with older SDKs	pending		/
-057cc0678b50c178a39a430c6a88f1190c116fe6	2021-06-28T14:20:35Z	- MBF21: handling of new flags in sector special.	pending		/
+057cc0678b50c178a39a430c6a88f1190c116fe6	2021-06-28T14:20:35Z	- MBF21: handling of new flags in sector special.	adapted	UZDoom's sector special numbers as an int (MBF21 death 0x8000, kill-monsters 0x10000), xlat shift, SAVEVER 4559 conversion, SVC_SETSECTORSPECIAL a Long; translated specials read unsigned (features/sector-damage)	c499997a1
 c4ed0cefde60e0dbf872085cbca7c91519c43633	2021-06-28T18:17:08Z	- MBF21: implemented new line flags.	adapted	line flag parsing was rc4l's; P_IsBlockedByLine (ComputeLineBlocks) for move, slide and polyobject push; BLOCKASPLAYER added to DECORATE and traces	f494ccbfe
 5b1b6f1db4f8a4bf1353fb783ecbcd298b5b26d9	2021-06-28T18:18:52Z	Add Windows 11 detection	pending		/
 3bef08b1aad9f5a0e8ed570ed47a8c79a91a99f8	2021-06-28T20:06:07Z	- MBF21: implemented the new line scroller types.	pending		/
@@ -15352,13 +15352,13 @@ a9ad3d1fc3c97a0dbf8cbe55bf8b3f9d329c98ea	2021-06-30T07:19:08Z	- prevent appearan
 b043a5a5de1565d140603d6b757d741024f9e0be	2021-06-30T12:48:13Z	- add melee range support to A_Saw and A_Punch.	pending		/
 1a0398ae59b263d6b592c043d787ec1d334d11e5	2021-06-30T15:19:38Z	- MBF21: new weapon flags.	adapted		bb36cfe34
 f701ef5c685da1980a20240301be18a2c4747bf4	2021-06-30T15:44:08Z	- MBF21: Added parser for the state's 'fast' flag.	pending		/
-c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	adapted	MBF21 codepointers as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs (sight, closer, spawn, melee, projectile pitch)	86da3ea6c
+c700682a36856741a45524b74255e6eccb6e1175	2021-06-30T22:53:15Z	- MBF21: ported the code pointers to ZScript.	adapted	MBF21 codepointers as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs (sight, closer, spawn, melee, projectile pitch); MBF21_ DECORATE names as aliases, MBF21_JumpIfHealthBelow/TargetCloser/TracerCloser	86da3ea6c,c499997a1
 29f6dd23b9d7f9d6ab2f14b94b984a75f5b78553	2021-07-01T06:24:33Z	- fixed compilation with GCC and Clang	pending		/
 7ade3b829be240c3ce5e7cbd39425f64c98aa21f	2021-07-01T06:55:01Z	- moved MF_INCHASE to flags7.	pending		/
 c8557b8ab4764e2b8fe0a3f9856697ddf8fac1cc	2021-07-01T06:55:01Z	- let the DEH parser handle 64 bit values.	pending		/
 e63f3e394c9dd4e38d693b25d7b972dd8f517a7c	2021-07-01T10:19:18Z	- fixed format specifier compilation warnings	pending		/
-483c1f6dcf053149d2dd6f7ddca69412f1e3d2c9	2021-07-01T15:42:24Z	- MBF21: added the weapon functions.	adapted	MBF21 weapon functions as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs	86da3ea6c
-ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the code generator for the new functions.	pending		/
+483c1f6dcf053149d2dd6f7ddca69412f1e3d2c9	2021-07-01T15:42:24Z	- MBF21: added the weapon functions.	adapted	MBF21 weapon functions as C++ natives in thingdef_codeptr.cpp, aligned to UZDoom's mbf21.zs; MBF21_ weapon names as aliases, A_WeaponAlert	86da3ea6c,c499997a1
+ff129b26d199aafeac83330e3af70ac0b74f6b04	2021-07-01T15:42:24Z	- MBF21: added the code generator for the new functions.	adapted	MBF21 sound args: 0 or unknown is no sound (GetSoundArg); thing args must exist	c499997a1
 2d63974d3a656e13517f1538d614fc9bd3cd58e9	2021-07-02T06:16:29Z	- fixed: splashes need the MOVEWITHSECTOR flag.	pending		/
 8547a55677be0d418bd2ec6f63ac4de763b47509	2021-07-02T06:47:58Z	- better sprite shadow control	pending		/
 5273ef360e2148023f02a4221050092d2d4c4b6f	2021-07-02T06:54:15Z	- fixed: shadow alpha for translucent objects was not correct in the hardware renderer.	pending		/
@@ -15492,7 +15492,7 @@ a6819bfe621ef5d85da4fffb942fdad74b89f425	2021-09-18T07:19:34Z	- use explicit vir
 fc2818b195516b8840a8d61118c120921afe1f91	2021-09-18T10:19:35Z	- menu system update from Raze for better control of animated menus.	pending		/
 614b8477b8f217c95d052fa8137747b5b1b316b4	2021-09-18T10:58:21Z	- change URL for stats script	pending		/
 fb107f80e668d012e0149e8e14af22a694556f8a	2021-09-18T11:09:05Z	- fixed vertex generation when splitting walls by planes on old hardware.	pending		/
-3acc5a2723abfdc9a8d62ec82d742d949a06f68f	2021-09-19T10:59:24Z	- fixed code generation issues with parameterized MBF21 functions.	pending		/
+3acc5a2723abfdc9a8d62ec82d742d949a06f68f	2021-09-19T10:59:24Z	- fixed code generation issues with parameterized MBF21 functions.	adapted	0/0 misc fields still reach a codepointer's parameters (A_Mushroom classic); MBF A_Spawn misc1 0 spawns nothing where UZDoom errors; A_Spawn spends no ammo	c499997a1
 a0043ec09dd654d909b123d97b9dd034c946b860	2021-09-19T12:54:34Z	- better handling of texture clamp state.	pending		/
 2fd811357602393b605e640ba6441a77179e067c	2021-09-19T14:12:40Z	- text update.	pending		/
 cb0c8922e0488185befcdabe1bec8a3c4833b4ff	2021-09-20T12:46:34Z	- downgrade GL_EXTENSIONS message in OpenGL ES to logging level	pending		/
@@ -15736,7 +15736,7 @@ ee0330b0b18bb365bbc5af6c4806db9c76af86ad	2022-02-09T12:26:06Z	Fixed: opaque bloo
 add4ff12acab3fe80a1dd7a0f858b5946a3265ac	2022-02-14T07:07:10Z	- virtualize player landing on thing sound	pending		/
 64ee08d80bcba4ddb7cc391f99230459f0d814f7	2022-02-14T15:17:52Z	- fix: player landing sound was not properly playing, error in morph logic check	pending		/
 396bac5e4f048dbc2cf1dbf7d5bac3ab70d60ab5	2022-02-14T17:16:45Z	- Initialize some variables in FModelVertex::Set - Fix wrong normal vector in the FModelVertexBuffer constructor	pending		/
-c48de5d8d308d8bcf68f6bb74f1a71ddf5cb9676	2022-02-14T19:00:06Z	- added a 'no MBF21' compatibility flag.	pending		/
+c48de5d8d308d8bcf68f6bb74f1a71ddf5cb9676	2022-02-14T19:00:06Z	- added a 'no MBF21' compatibility flag.	adapted	taken as UZDoom HEAD's reservedlineflag compat setting (compat_reservedlineflag)	c499997a1
 e6184ccb96334b098f91f61ee05cdfd6cae79064	2022-02-14T19:05:42Z	- silence some warnings.	pending		/
 bba806f43efdaf656c6fb61fb9737bb3075c97c4	2022-02-15T16:22:05Z	- initialize FSwitchDef::QuestPanel when reading a Boom SWITCHES lump.	pending		/
 01876dfcec8ea82d11a747c01e70a7ae9c73af23	2022-02-16T07:48:47Z	Remove some of the recognized UDMF keys for static lights, as ZDRay no longer uses them for light baking.	pending		/
@@ -15816,9 +15816,9 @@ c8296f0d7c9d8c8175afffc557b135ca0cefdf10	2022-04-15T20:31:12Z	- cast arguments f
 a25ba16755a538e21ca36851f448ed13c910c731	2022-04-15T20:41:55Z	- don't move bad polyobjects in the savegame loader.	pending		/
 a40b1f193458e782c65545b8a94b08d1a7547fc7	2022-04-15T20:49:23Z	- fixed: group teleporters must always preserve orientation.	pending		/
 3fa7fb7158c79a006aa15dd622eddc4360340e7a	2022-04-15T20:54:26Z	- fixed: The alt HUD's draw call did not use the virtual interface.	pending		/
-446a24d0951ed1243b912c3b19e36f784302621c	2022-04-15T21:01:58Z	- added nombf21 compat setting for Heroes Tales MAP31	pending		/
+446a24d0951ed1243b912c3b19e36f784302621c	2022-04-15T21:01:58Z	- added nombf21 compat setting for Heroes Tales MAP31	ported	ht.wad MAP31 reservedlineflag, as UZDoom HEAD names it	c499997a1
 bdab9c2d9d09233f7df415cae1714e2542f8bb28	2022-04-15T21:10:53Z	- fixed Dehacked drop items.	adapted		bb36cfe34
-d24f41a595a167b66cd21e8c6c97817ca5ff4e4f	2022-04-15T21:20:37Z	- Remain 3, MAP11 also needs compat_nombf21.	pending		/
+d24f41a595a167b66cd21e8c6c97817ca5ff4e4f	2022-04-15T21:20:37Z	- Remain 3, MAP11 also needs compat_nombf21.	ported	riii.wad MAP11 reservedlineflag, as UZDoom HEAD names it	c499997a1
 1ba4dfbfa842759c075384dcb38e44017203fddb	2022-04-15T21:59:43Z	- fixed setup of PolyBSPs when the software renderer is active.	pending		/
 43a419b318dc03c9951b19dcf590f1eeee6ab12b	2022-04-16T16:12:40Z	- lock cvar shader uniforms behind a command line parameter for now	pending		/
 05260d8e8a8cdcf0dfadbc642462172bcae07824	2022-04-16T20:19:38Z	- don't let "give weapons" hand out abstract weapons.	pending		/
@@ -15833,10 +15833,10 @@ a491085822cfb9b0728d856eaaa9d56ceead572b	2022-04-17T22:09:38Z	- added missing ra
 40e50f07e926f71673b1b4e03ae6dce0653bf5f5	2022-04-19T08:25:14Z	- fixed some incorrect array allocation sizes in polyobj code	pending		/
 991b4725dde3b9ca30d93809028fb4b7ffbf82ba	2022-04-21T06:48:07Z	Revert "- don't modify `gl_customshader` cvar in GLES backend; the backend will not show custom shaders anyhow"	pending		/
 0fa830ddd7ab081ecfa439430f2adc0dd3bb3371	2022-04-21T06:49:39Z	Revert "- change cvars `gl_custompost` and `gl_customshader` to archive and save to .ini since there are uses for these shaders beyond mere debugging."	pending		/
-6cb035b7b2c88a1fbd1870dd8d979f56cb90f4f4	2022-04-21T22:53:27Z	- added workaround to Dehacked so that „Doom“ only replaces the music name	pending		/
+6cb035b7b2c88a1fbd1870dd8d979f56cb90f4f4	2022-04-21T22:53:27Z	- added workaround to Dehacked so that „Doom“ only replaces the music name	ported	PatchText: Doom replaces MUSIC_DOOM only	c499997a1
 4aa04f11ce99b29a119ba41558b804ff38830b90	2022-04-22T09:10:25Z	- zip64 handling	pending		/
 ecc0afd2f2db2f03c13b7dd84065b79e254cdb29	2022-04-24T17:40:08Z	Fix usage of -1 as OBJ model FrameIndex	adapted	09a6f095: a negative frame draws no surface (FOBJModel::FrameSurfaces); no-file-overlap: the loader is features/models/objmodel.cpp with its parse in computation/objmodel_compute, where upstream's is models_obj.cpp	09a6f095
-339419240c1a143f9c3d08d4518d507c5d055fe1	2022-04-25T18:52:24Z	- added compat_nombf21 for cchest2.wad, map 19.	pending		/
+339419240c1a143f9c3d08d4518d507c5d055fe1	2022-04-25T18:52:24Z	- added compat_nombf21 for cchest2.wad, map 19.	ported	cchest2.wad MAP19 reservedlineflag, as UZDoom HEAD names it	c499997a1
 69a7715a02fd3f167357193f0a4bfc54a3338099	2022-04-26T18:50:34Z	- added all the prerequisites for the cutscene system from Raze:	pending		/
 5aaabbeb01701fcdcf22cbb59492ea1aebf88c78	2022-04-26T18:50:34Z	- did some project file cleanup.	pending		/
 df0412d634760ed10dede0900542561b8ef4596b	2022-04-26T18:50:34Z	- a few things may not be static anymore.	pending		/
@@ -16860,7 +16860,7 @@ a44f7a72cabd503e530957de3e24610f674da4f9	2023-09-10T19:31:53Z	- fixed voxel load
 0243efd85198f9c69499730e5a6ee90d331098f1	2023-09-11T08:41:00Z	Fix pointer math in FileSystem to stop debug assertions in std::vector	pending		/
 99983b37cad75d365679cf2546f5bf0ab55f261e	2023-09-11T18:09:16Z	Update ZDRay UDMF specs and remove deleted features.	pending		/
 b44741b8aaf1f8804ad3c98a515ed2a32c26ee4a	2023-09-11T21:22:23Z	- dsdehacked: allow dynamic creation of new states.	adapted	dynamic states were rc4l's; numbering kept past FinishDehPatch (DEH_FrameNumber) for the save marker and P_SetSafeFlash; legacy netcode frame commands still send class+offset only	e8e87bc9f
-24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	pending	RETARGETAFTERSLAM on DSDHacked classes and MBF A_Spawn's range-checked lookup taken in bb36cfe34; classes come from our own DSDHacked pool	/
+24d57b58c50d247c20f24f924c510971f47df2b7	2023-09-11T21:22:24Z	- dsdhacked: Allow dynamic creation of new actors	adapted	RETARGETAFTERSLAM on DSDHacked classes and MBF A_Spawn's range-checked lookup taken in bb36cfe34; classes come from our own DSDHacked pool; must-exist lookups for A_Spawn, MBF21 thing args (LookupThingType mustexist)	c499997a1
 bdd02d9b2cb282470f61b8efec494ac6b359170d	2023-09-11T21:22:24Z	- implemented the remaining dynamic structures of dsdhacked	adapted	thing sound fields reaching the last sound taken in bb36cfe34; [SOUNDS] placeholders and the record lump swap here; frame sprites already deferred to the patch's end (rc4l)	6ae4ad828
 7f612666215bb41bcdb742aa8d0b476a762fe506	2023-09-11T21:22:24Z	- fixed memory leaks in file system management	pending		/
 99f17f2dcee7802bb5e3dc850d747d4197561cd3	2023-09-11T21:22:24Z	- fixed several issues with parsing DSDhacked	adapted	thing class and sprite/sound stripwhite already ours; sprite names now kept across patches by the one table load (f1017ef36's port)	bcf49571f
@@ -16938,7 +16938,7 @@ ffcfec66b398f8af97744801d1d8d25368639c61	2023-09-21T03:51:58Z	Store kills/items/
 30c49fb769f1b85b47724fa48f86789ccf7c9d3c	2023-09-24T21:02:57Z	- language update	pending		/
 79831526cd888d33e35821ded9cbba02e9d1f272	2023-09-24T22:08:12Z	- disable survey code again.	pending		/
 22e8bea91bf008a1481f71c5098995cab7878e16	2023-09-25T14:10:10Z	fixed actor class creation for DSDHacked	pending		/
-3d6664c28ebcc1d8086607a9934c41a935e59b59	2023-09-25T14:10:10Z	fix DSDHacked state creation.	pending		/
+3d6664c28ebcc1d8086607a9934c41a935e59b59	2023-09-25T14:10:10Z	fix DSDHacked state creation.	adapted	must-exist frames for RandomJump and Codep Frame (FindState mustexist); frame fields still create	c499997a1
 678cab799449a35e55f5a4d63c8f2450f905888d	2023-09-26T06:48:11Z	- fixed `DumpCPUInfo()` definition for non-x64 platforms	pending		/
 b91300316875266e852e8b5890e188870189d4a6	2023-09-26T09:56:22Z	- update soundfont	pending		/
 40ec46e6ea97ded492e6051393b7cfa09d1b15b9	2023-09-26T10:21:02Z	added missing hit obituaries to Hexen's Chaos Serpents.	pending		/
@@ -17693,7 +17693,7 @@ dd740b59e0d6af236ab087d507c8750ac5a95cb9	2024-10-19T14:17:22Z	Revert "- simplify
 4ba53e34e4ed1540f174d3c6ca33d17f5819b518	2024-10-19T14:25:03Z	Revert "Added SECMF_HURTMONSTERS, SECMF_HARMINAIR and NOSECTORDAMAGE."	pending		/
 c5da81763d41222dc91ea561f58b5a33851748bf	2024-10-19T14:31:50Z	Fully revert #2479	pending		/
 12c6d1361adc6594f356ee5c99e0502574302240	2024-10-19T22:35:54Z	Move no-mipmapping from actor renderflag/particle flag, to a material property in GLDEFS, where it makes more sense. The feature was introduced in the short-lived engine version of 4.13 which was deemed too broken and needed to be replaced with a newer version anyway, so might as well perform an API-breaking change at this point in time. Note that this currently only works for sprites (its primary targeted use case) -- walls, flats and models can be patched in later.	pending		/
-34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	pending	P_IsUnderDamage hunk taken in 06f54c86b (features/mbf21); monster sector damage partly in features/sector-damage	/
+34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	adapted	P_IsUnderDamage hunk taken in 06f54c86b (features/mbf21); monster sector damage partly in features/sector-damage; monsters and voodoo dolls take hurtmonsters sector, 3D floor and TERRAIN damage; NOSECTORDAMAGE/FORCESECTORDAMAGE (ComputeSectorDamages); a NOSECTORDAMAGE player still finds secrets	c499997a1
 40546420b0d93f2e4c72c59d4efd865d7ecc0838	2024-10-21T15:22:20Z	fixed UMAPINFO's label field to allow 'clear' as argument.	ported	label = clear	57a06aa9b
 3a88281c10e9f81b70c33e704a4689d021643b6b	2024-10-21T17:53:53Z	time footsteps with duration of movement, not with actor age	pending		/
 7b59642844080da8eb3a77ab63b16e5fa69b3644	2024-10-21T17:53:53Z	make sure WalkStepTics and RunStepTics read ints, not floats	pending		/
@@ -19100,7 +19100,7 @@ c6c8b3e6bd7ff22c3df0256ca74f7f524743bf00	2026-04-21T01:15:30Z	Sync subtrees (#13
 150e8f86f9da30ff4c2e161bc9668aef8066d33e	2026-04-24T01:14:57Z	Fixed RNG in client-side ACS scripts	pending		/
 4834dad3cd06371514ef414f7f060bbef38231d1	2026-04-24T01:57:38Z	Added WEAPONSPAWN flag to Mace spawner	pending		/
 7605cd089f568841d6ddcca84a4be11b857c45f4	2026-04-25T15:04:01Z	Add `-pride` flag	pending		/
-387d74dfbbcacda9b7da4e53c9e797926b6cee5b	2026-04-26T16:36:03Z	fix dsdhacked not checking if the dsdhacked class had already been made, which is causing a crash	pending		/
+387d74dfbbcacda9b7da4e53c9e797926b6cee5b	2026-04-26T16:36:03Z	fix dsdhacked not checking if the dsdhacked class had already been made, which is causing a crash	ported	FindOrCreateDsdActor reuses an existing class of the Deh_Actor_N name	c499997a1
 0e3cf203856a8759ccb7044f44c47f8530cc3734	2026-04-26T16:56:53Z	clean up RNG code including fixing a crash bug when maximal integer bound range was requested	pending		/
 76df1c221143acd5f7ea396e1a38b0b5e72cc8bf	2026-04-28T19:17:21Z	speed up builds/CI by not building/running abseil tests	pending		/
 5473d3de10a0b03bdd0bc6bf4bdb22e2745da960	2026-04-28T19:17:21Z	remove discord rpc	pending		/
