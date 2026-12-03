@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeClients, GAPS, SETTLE_TICS, CHANGES } from "../scenarios/netflood.mjs";
+import { judgeClients, judgeBans, GAPS, SETTLE_TICS, CHANGES, COMMANDS, COMMAND_GAP, BAN_FILE, CONFIGS } from "../scenarios/netflood.mjs";
 
 test("the flood's changes fall in the 7-tic window and the steady ones outside every window", () => {
   assert.ok(GAPS.flood <= 7);
@@ -16,4 +16,20 @@ test("a flooder must be gone and a steady changer kept, with the observer kept e
   assert.deepEqual(judgeClients(both, 0, 1, true), ["kept player 0, who flooded"]);
   assert.deepEqual(judgeClients(observerOnly, 0, 1, false), ["kicked player 0, who changed steadily"]);
   assert.deepEqual(judgeClients(undefined, 0, 1, true), ["dropped the observer, player 1"]);
+});
+
+// [Doruk-Aksoy] The command config sends more spectate requests than the rule's 8 a minute allows, its bans kept in a file of its own.
+test("the command flood passes the 8-a-minute rule and keeps its bans apart", () => {
+  assert.ok(COMMANDS.length > 8);
+  assert.ok(COMMANDS.length * COMMAND_GAP < 60 * 35);
+  assert.ok(COMMANDS.every((c) => c === "spectate"));
+  const command = CONFIGS.find((c) => c.name === "command");
+  assert.deepEqual(command.serverCvars, { sv_banfile: BAN_FILE });
+  assert.ok(!BAN_FILE.includes("\\") && BAN_FILE.endsWith(".txt"));
+});
+
+test("a ban list naming 127.0.0.1 fails, any other passes", () => {
+  assert.deepEqual(judgeBans("banlist.txt:\n127.0.0.1 Client command flood."), ["banned 127.0.0.1, locking every local client out"]);
+  assert.deepEqual(judgeBans("banlist.txt:\n10.0.0.5"), []);
+  assert.deepEqual(judgeBans(undefined), []);
 });

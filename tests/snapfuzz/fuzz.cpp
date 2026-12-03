@@ -254,13 +254,20 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 			continue;
 		}
 
-		const BYTE mask = (BYTE)(rawMask & SNAPGRP_GROUPMASK);
+		WORD fullMask = 0;
+		const int extBytes = ReadRecordMask(rawMask, pData + off, size - off, version, fullMask);
+		if (extBytes < 0)
+			return;
+		if ((unsigned int)extBytes > size - off)
+			fuzz_Finding("mask-length", "ReadRecordMask granted more than remains");
+		off += (unsigned int)extBytes;
+		const WORD mask = (WORD)(fullMask & SNAPGRP_GROUPMASK);
 		if (mask == 0)
 		{
 			++g_reach[R_LEAVE];
 			continue;
 		}
-		if (rawMask & SNAPGRP_ENTER)
+		if (fullMask & SNAPGRP_ENTER)
 		{
 			if (off + 2 > size)
 				return;
@@ -407,7 +414,7 @@ static void fuzz_Csnap(const BYTE* p, unsigned int n)
 	if (bOpen)
 	{
 		++g_reach[R_CSNAPOPEN];
-		const unsigned int version = (reader.version >= 15) ? (unsigned int)ZSNAP_VERSION : 28u;
+		const unsigned int version = CsnapStreamVersion(reader.version);
 		for (unsigned int r = 0; r < 64; ++r)
 		{
 			const ESnapReadResult res = CsnapReadRecord(reader);

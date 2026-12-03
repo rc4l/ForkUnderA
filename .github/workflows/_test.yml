@@ -6,6 +6,12 @@ name: tests (reusable)
 
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: 'Run the macOS test job (releases do; PR and main CI do not)'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   test:
@@ -212,6 +218,7 @@ jobs:
   # finishing well inside the Linux job's window, so it adds ~0 to the gate's wall-clock. LeakSanitizer
   # is intentionally absent: macOS AddressSanitizer does not support detect_leaks (it aborts).
   test-macos:
+    if: inputs.macos
     runs-on: macos-latest
     env:
       # [rc4l] CMake takes these as its compiler launcher, so every compile goes through the cache restored below.

@@ -128,6 +128,7 @@
 #include "features/autocompat/autocompat.h" // [rc4l] MikoportalWraps
 #include "features/decorate-uzdoom/computation/flagrehome_compute.h" // [Doruk-Aksoy] old saves' flag words moved to UZDoom's bits
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
+#include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -484,6 +485,11 @@ void AActor::Serialize (FArchive &arc)
 	{
 		arc << flags8;
 	}
+	// [Doruk-Aksoy] features/thru-bits: older saves load each actor with its class's groups.
+	if (SaveVersion >= 4557)
+		arc << ThruBits;
+	else if (arc.IsLoading())
+		ThruBits = GetDefault()->ThruBits;
 	// [Doruk-Aksoy] An older save's flags7 and flags8 are in the layout before UZDoom's bits; flags8 is only moved when the save held it.
 	if (arc.IsLoading() && SaveVersion < zx::decorateuzdoom::kFlagRehomeSaveVer)
 	{
@@ -5011,6 +5017,8 @@ void AActor::Tick ()
 			if (ObjectFlags & OF_EuthanizeMe)
 				return;		// actor was destroyed
 		}
+		// [Doruk-Aksoy] features/corpse-slide: MBF's torque tips a corpse hanging over a ledge off it, where P_MobjThinker ran it, when the server asks.
+		zx::corpseslide::Tick (this);
 		P_SendBounceOffActor (this);
 
 		UpdateWaterLevel (oldz);
@@ -8363,26 +8371,35 @@ bool AActor::IsTeammate (AActor *other)
 //
 //==========================================================================
 
-FName AActor::GetSpecies()
+// [Doruk-Aksoy] The species a class gives an actor without one: a monster's topmost monster ancestor, else the class itself.
+static FName ClassSpecies(const PClass *thistype)
 {
-	if (Species != NAME_None)
-	{
-		return Species;
-	}
-
-	const PClass *thistype = GetClass();
-
 	if (GetDefaultByType(thistype)->flags3 & MF3_ISMONSTER)
 	{
 		while (thistype->ParentClass)
 		{
 			if (GetDefaultByType(thistype->ParentClass)->flags3 & MF3_ISMONSTER)
 				thistype = thistype->ParentClass;
-			else 
+			else
 				break;
 		}
 	}
-	return Species = thistype->TypeName; // [GZ] Speeds up future calls.
+	return thistype->TypeName;
+}
+
+FName AActor::GetSpecies()
+{
+	if (Species != NAME_None)
+	{
+		return Species;
+	}
+	return Species = ClassSpecies(GetClass()); // [GZ] Speeds up future calls.
+}
+
+FName AActor::SpeciesOfType(const PClass *type)
+{
+	const FName species = GetDefaultByType(type)->Species;
+	return species != NAME_None ? species : ClassSpecies(type);
 }
 
 //==========================================================================

@@ -1010,6 +1010,7 @@ struct ZxActorExt
 
 	mutable TArray<TObjPtr<AActor> > dynamiclights;	// begin of GZDoom specific additions
 	FNameNoInit fua_MaterialName;		// [Doruk-Aksoy] DECORATE's fua_Material, the GLDEFS fua_Material its actors start with (features/actormaterials)
+	int TorqueGear = 0;		// [Doruk-Aksoy] MBF's gear for a corpse sliding off a ledge (features/corpse-slide), unsaved, as a load only restarts its slide at full strength
 
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; }
 
@@ -1190,6 +1191,8 @@ public:
 
 	// What species am I?
 	virtual FName GetSpecies();
+	// [Doruk-Aksoy] features/thru-bits: the species an actor of this class spawns with, leaving the class's defaults untouched.
+	static FName SpeciesOfType(const PClass *type);
 
 	fixed_t GetBobOffset(fixed_t ticfrac=0) const
 	{
@@ -1425,6 +1428,7 @@ public:
 	ActorFlags9		flags9;			// [Doruk-Aksoy] UZDoom's flags9 (see MF9_* above).
 	DWORD			fua_flags;		// [Doruk-Aksoy] ZandroX's own flags (see FUAF_* above).
 	DWORD			mvFlags;		// [rc4l] Movement-model flags (see MV_* above).
+	DWORD			ThruBits;		// [Doruk-Aksoy] features/thru-bits: UZDoom's pass-through groups, read only for a mover that has some.
 
 	fixed_t			SpawnPoint[3]; 	// For nightmare respawn
 	WORD			SpawnAngle;
