@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { validationMode, validationLaunch, noteValidation } from "./validation.mjs";
 import { prunePeriodically, writeLogDirOwner } from "./logdirs.mjs";
+import { pidAlive } from "./registry.mjs";
 
 // Where each platform's compile script leaves a staged binary, relative to the repo root. The
 // folder is the data dir too: it holds the pk3s and iwads/, so a launched engine finds its game
@@ -298,7 +299,27 @@ export function launchesWithoutFocus(opts = {}, env = process.env) {
   return v != null && v !== "" && v !== "0";
 }
 
-// Spawn one instance. opts: { iwad, map, skill, seed, port, token, logDir, extraArgs, host, focus }.
+// [rc4l] Whether an instance runs on the hidden desktop: `hidden` decides for this launch, a launch asking for focus is watched and stays visible, else FUACTL_HIDDEN (set, and not 0) decides; Windows only.
+export function launchesHidden(opts = {}, env = process.env, platform = process.platform) {
+  if (platform !== "win32") return false;
+  if (opts.hidden != null) return !!opts.hidden;
+  if (opts.focus === true) return false;
+  const v = env.FUACTL_HIDDEN;
+  return v != null && v !== "" && v !== "0";
+}
+
+// [rc4l] The program and arguments that start bin: itself, or the hiddenrun helper starting it on the hidden desktop.
+export function launchCommand(bin, args, hidden, helper) {
+  return hidden ? { exe: helper(), args: [bin, ...args] } : { exe: bin, args };
+}
+
+// [rc4l] The hiddenrun helper, built on first use.
+async function hiddenRunHelper() {
+  const [{ ensureNative }, { pickCmake }] = await Promise.all([import("./native.mjs"), import("./shot.mjs")]);
+  return ensureNative("hiddenrun", pickCmake());
+}
+
+// Spawn one instance. opts: { iwad, map, skill, seed, port, token, logDir, extraArgs, host, focus, hidden }.
 export async function launchInstance(opts = {}) {
   const bin = opts.engine || resolveEngine();
   const dir = path.dirname(bin);
@@ -326,7 +347,10 @@ export async function launchInstance(opts = {}) {
   // nothing was costing whole test runs to learn one bit ("it died").
   const stdioLog = path.join(logDir, `engine-${port}.stdio.log`);
   const stdioFd = fs.openSync(stdioLog, "a");
-  const proc = spawn(bin, args, {
+  const hidden = launchesHidden(opts);
+  const helper = hidden ? await hiddenRunHelper() : null;
+  const command = launchCommand(bin, args, hidden, () => helper);
+  const proc = spawn(command.exe, command.args, {
     cwd: dir,
     stdio: ["ignore", stdioFd, stdioFd],
     env: {
@@ -345,7 +369,7 @@ export async function launchInstance(opts = {}) {
   if (!opts.logDir && proc.pid) {
     try { writeLogDirOwner(logDir, { enginePid: proc.pid }); } catch { /* [Doruk-Aksoy] Without it the folder is kept a day, as an older launch's is. */ }
   }
-  return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate };
+  return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden };
 }
 
 // [rc4l] How proc ended ({ code, signal }) once it has, or null when it is still running after timeoutMs.
@@ -369,7 +393,27 @@ async function endInstance(inst, graceMs) {
   if (!inst.proc || inst.proc.exitCode != null || inst.proc.signalCode) return "already-exited";
   const gone = exited(inst.proc, graceMs);
   try { inst.proc.kill("SIGTERM"); } catch { /* ignore */ }
-  if (await gone) return "clean";
-  try { inst.proc.kill("SIGKILL"); } catch { /* ignore */ }
-  return "forced";
+  let how = "clean";
+  if (!(await gone)) {
+    try { inst.proc.kill("SIGKILL"); } catch { /* ignore */ }
+    how = "forced";
+  }
+  // [rc4l] A hidden instance's engine dies after its hiddenrun, when the job closes, so the next launch waits for it to let go of its ports.
+  if (inst.hidden) await pidGone(hiddenEnginePid(readStdioLog(inst)), graceMs);
+  return how;
+}
+
+// [rc4l] The engine's pid hiddenrun wrote to the stdio log, or null.
+export function hiddenEnginePid(text) {
+  const m = String(text || "").match(/^hiddenrun: pid (\d+)/m);
+  return m ? Number(m[1]) : null;
+}
+
+function readStdioLog(inst) {
+  try { return fs.readFileSync(inst.stdioLog, "utf8"); } catch { return ""; }
+}
+
+// [rc4l] Resolves once pid is gone (or null), or after timeoutMs.
+export async function pidGone(pid, timeoutMs, alive = pidAlive, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  for (let left = timeoutMs; pid != null && alive(pid) && left > 0; left -= 50) await wait(50);
 }
