@@ -31,7 +31,7 @@ damage wins over the bits beside it, as UZDoom's InitSectorSpecial sets it last.
 
 UZDoom reads a map's special as a short. In ZDoom's numbers (UDMF's zdoom namespace, Hexen-format maps) we do too, so 0x10000 is
 dropped and 0x8000 and up also kill monsters by the sign. Into the Doom translator we read it unsigned, where UZDoom's sign spilled past
-the translator into every high bit, kill-monsters included, and left the low byte untranslated. Saves before SAVEVER 4559 convert
+the translator into every high bit, kill-monsters included, and left the low byte untranslated. Saves before SAVEVER 4561 convert
 (`ComputeSavedSectorSpecial`), and `SVC_SETSECTORSPECIAL` carries a Long.
 
 Netcode: damage stays server-side. Clients take a sector's own damage as a features/net-replication family (`kSectorDamage`,
@@ -49,7 +49,7 @@ Netcode: damage stays server-side. Clients take a sector's own damage as a featu
   `p_spec.cpp`'s `P_ActorOnSpecialFlat` and `P_SectorDamages`, `thingdef_data.cpp` (the two flags), `p_lnspec.h` (the masks),
   `xlat/doom.txt` (the bits' shift), `p_setup.cpp` (the read, `dDamage_End`'s low byte), `g_game.cpp` (likewise),
   `protocolspec/spec.sectors.txt` (`SetSectorSpecial`'s Long), `p_lnspec.cpp` (`Sector_SetDamage`), `actionspecials.h` (its five arguments),
-  `features/acs-parity` (`SetSectorDamage`), `p_udmf.cpp`/`namedef.h` (the keys), `p_saveg.cpp`/`version.h` (SAVEVER 4550 and 4559, older saves
+  `features/acs-parity` (`SetSectorDamage`), `p_udmf.cpp`/`namedef.h` (the keys), `p_saveg.cpp`/`version.h` (SAVEVER 4550 and 4561, older saves
   converted), `g_game.cpp` (the map reset), `features/gamecopy/tintsubject.cpp` (the tint), `features/net-replication`, `sv_commands.*`,
   `cl_main.cpp`, `network_enums.h`, `protocolspec/spec.misc.txt`, `mcp_rpc.cpp` (`world.sectorstate`'s damage), and the readers of
   the old field: `botpath.cpp`, `p_interaction.cpp`, `features/acs-traces`.

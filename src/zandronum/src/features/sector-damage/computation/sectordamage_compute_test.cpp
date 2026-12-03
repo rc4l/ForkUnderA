@@ -127,7 +127,7 @@ TEST(SectorDamage, WhoASectorDamages)
 
 TEST(SectorDamage, OldSavesKeepWhatTheirSpecialsDid)
 {
-	// [Doruk-Aksoy] Before 4559 the death bit was 0x2000 and the kill-monsters bit 0x4000, in a signed short.
+	// [Doruk-Aksoy] Before 4561 the death bit was 0x2000 and the kill-monsters bit 0x4000, in a signed short.
 	EXPECT_EQ(kDeathMask | 0x0200, ComputeSavedSectorSpecial(0x2000 | 0x0200));
 	EXPECT_EQ(kKillMonstersMask | 0x0400 | 9, ComputeSavedSectorSpecial(0x4000 | 0x0400 | 9));
 	EXPECT_EQ(0x1fff, ComputeSavedSectorSpecial(0x1fff));

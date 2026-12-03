@@ -203,9 +203,11 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4555: BasicArmor saves ActualSaveAmount and HUD messages and scripts their clip rectangle's aspect flag (guarded in their Serialize), UZDoom's.
 // [Doruk-Aksoy] 4556: a DSDHacked frame no class owns saves as AActor plus its DeHackEd number past 1<<20, where nothing was written (features/mbf21, p_states.cpp).
 // [Doruk-Aksoy] 4557: actors save their ThruBits (features/thru-bits, guarded in AActor::Serialize).
-// [Doruk-Aksoy] 4558: actors save their MBF21 groups as UZDoom stores them, 0 no group (features/mbf21, older saves converted in AActor::Serialize).
-// [Doruk-Aksoy] 4559: sectors save their special as an int in UZDoom's numbers, MBF21's death and kill-monsters bits at 0x8000 and 0x10000 (features/sector-damage, older saves converted in P_SerializeWorld).
-#define SAVEVER 4559
+// [Doruk-Aksoy] 4558: the status bar saves its top HudMessage layer (features/hudmsg-layers, guarded in DBaseStatusBar::Serialize).
+// [Doruk-Aksoy] 4559 went unused: main took 4558 before the MBF21 groups and sector specials below merged.
+// [Doruk-Aksoy] 4560: actors save their MBF21 groups as UZDoom stores them, 0 no group (features/mbf21, older saves converted in AActor::Serialize).
+// [Doruk-Aksoy] 4561: sectors save their special as an int in UZDoom's numbers, MBF21's death and kill-monsters bits at 0x8000 and 0x10000 (features/sector-damage, older saves converted in P_SerializeWorld).
+#define SAVEVER 4561
 
 
 #define SAVEVERSTRINGIFY2(x) #x

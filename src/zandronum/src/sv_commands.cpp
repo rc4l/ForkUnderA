@@ -99,6 +99,7 @@
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for frames sent by DeHackEd number
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -2920,7 +2921,7 @@ void SERVERCOMMANDS_PrintACSHUDMessage( DLevelScript *pScript, const char *pszSt
 
 	// [AK] Shift the bits of the layer and visibility flags so they match the
 	// HUDMESSAGE_NET_LAYERMASK and HUDMESSAGE_NET_VISIBLEMASK bit masks.
-	lNewType |= (( lType & HUDMSG_LAYER_MASK ) >> 1 );
+	lNewType |= zx::hudlayers::ComputeHudNetLayerBits( lType );
 	lNewType |= (( lType & HUDMSG_VISIBILITY_MASK ) >> 3 );
 
 	// [AK] Convert any remaining ACS HUD message flags that may be used, so

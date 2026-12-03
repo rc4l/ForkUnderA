@@ -653,8 +653,8 @@ void AActor::Serialize (FArchive &arc)
 			<< ProjectileGroup
 			<< SplashGroup
 			<< RipSound;
-		// [Doruk-Aksoy] Saves before 4558 stored the groups offset past the sentinels, DSDA's way.
-		if (arc.IsLoading() && SaveVersion < 4558)
+		// [Doruk-Aksoy] Saves before 4560 stored the groups offset past the sentinels, DSDA's way.
+		if (arc.IsLoading() && SaveVersion < 4560)
 		{
 			InfightingGroup = zx::mbf21::ComputeGroupFromOldSave(InfightingGroup, false);
 			ProjectileGroup = zx::mbf21::ComputeGroupFromOldSave(ProjectileGroup, true);

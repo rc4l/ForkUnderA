@@ -18,7 +18,7 @@ enum Special
 	kDamageMask = 0x0300, kSecretMask = 0x0400, kDeathMask = 0x8000, kKillMonstersMask = 0x10000,
 };
 
-// [Doruk-Aksoy] A sector special saved before SAVEVER 4559, whose 16 bits held MBF21's death and kill-monsters bits at 0x2000 and 0x4000, in today's numbers.
+// [Doruk-Aksoy] A sector special saved before SAVEVER 4561, whose 16 bits held MBF21's death and kill-monsters bits at 0x2000 and 0x4000, in today's numbers.
 int ComputeSavedSectorSpecial(int saved);
 
 // [Doruk-Aksoy] The damage types the specials name; the glue maps each to its FName.

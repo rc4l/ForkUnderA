@@ -227,6 +227,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24070, 3, "fua_Random" },
 	{ 24071, 3, "fua_FRandom" },
 	{ 24072, 2, "fua_SetRandomSeed" },
+	{ 24080, 1, "fua_SetHudHidden" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

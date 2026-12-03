@@ -429,7 +429,7 @@ void P_SerializeWorld (FArchive &arc)
 		arc << sec->floorplane
 			<< sec->ceilingplane;
 		arc << sec->lightlevel;
-		if (arc.IsLoading() && SaveVersion < 4559)
+		if (arc.IsLoading() && SaveVersion < 4561)
 		{
 			// [Doruk-Aksoy] A short in the old numbers, MBF21's bits at 0x2000 and 0x4000.
 			short special;
