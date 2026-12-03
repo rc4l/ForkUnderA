@@ -7,7 +7,7 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
-  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE }
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B }
   from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -177,6 +177,26 @@ test("netmirrorworld's part J wants trail on a client after the seeker's launche
   assert.match(judgeJ([[12, 12]])[0],
     /no MwTrail on this client in the 140 tics after the seeker's launcher went \(12 before/);
   assert.match(judgeJ([[0, 0]])[0], /0 before, 0 after/);
+});
+
+test("netmirrorworld's part K wants no ball trail run after the server's ball stopped", () => {
+  assert.deepEqual(judgeK([[1, 0]], 0), []);
+  assert.deepEqual(judgeK([], 0), ["K: logged nothing"]);
+  assert.deepEqual(judgeK([[1, 9]], 0), ["K: 9 MwBallTrail at ball B's stop, not 1 at most"]);
+  assert.deepEqual(judgeK([[2, 1]], 8), ["K: 2 MwBallTrail at ball A's stop, not 1 at most",
+    "K: 8 missile actions with nothing to aim at, not 0"]);
+  const line = (n) => `[snap] missile target: resolved at enter 1, late 0, never 0 | fell back 0`
+    + ` | a missile action with nothing to aim at that would spawn: missile caster ${n}, other 0`;
+  assert.equal(castersOf(`${line(3)}\nx\n${line(5)}\n`), 8);
+  assert.equal(castersOf(undefined), 0);
+});
+
+test("netmirrorworld's balls fly clear of everything an earlier part places", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  for (const [sx, sy] of [K_A, K_B])
+    for (const [x, y] of things)
+      assert.ok((x < sx - 64) || (Math.abs(y - sy) > 64), `${x}, ${y} in ${sx}, ${sy}'s path`);
 });
 
 test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {

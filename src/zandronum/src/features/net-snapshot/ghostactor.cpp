@@ -671,7 +671,7 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 	if (ComputeMsResync(ring, pWire, longest, recTic))
 		return MS_RESYNC;
-	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + 8))
+	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + SNAP_MS_BEHIND))
 		return MS_BEHIND;
 	const SnapMsEntry<const FState*>& oldest = ComputeMsOldest(ring);
 	if (ms_Reaches(oldest.state, oldest.state->Tics, pWire, age + SNAP_MS_SLACK))
@@ -2147,7 +2147,7 @@ static bool ghost_RestsAhead(const AActor * pActor, const FState * pWire)
 }
 
 // Advances a mirror's animation, with a ring as the per-frame advance.
-static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL);
+static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false);
 
 // Whether this line stops a body of the class defaults touching it at (sx, sy),
 // by PIT_CheckLine's flags and P_TryMove's plane openings.
@@ -2445,7 +2445,40 @@ static void ghost_ShadowScore(unsigned int id, FState * pWire, int wireTics, int
 	sh.tics = wireTics;
 }
 
-static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing)
+// [Kaori-Chani] Spawner states an advance held back for a jump its record had already made, and
+// the early test's runs and time, for the [snap] mirror spawns line.
+static unsigned int g_msAfterJump = 0, g_msEarlyTests = 0;
+static QWORD g_msEarlyRaw = 0;
+
+// [Kaori-Chani] Whether the record waiting to be set is a jump: today's later verdict, taken
+// before the advance with every reach widened by the tics it owes (ComputeMsEarlyBudget).
+static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, unsigned int age,
+	int owed)
+{
+	if ((pRing == NULL) || (pActor->state == NULL))
+		return false;
+	const tictime_raw_t start = TIC_GetRawCounter();
+	const int budget = ComputeMsEarlyBudget((int)age, owed);
+	bool bResyncs = false, bReach = false;
+	if (pWire != NULL)
+	{
+		const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
+		bResyncs = ComputeMsResync(*pRing, (const FState*)pWire, longest, gametic - (int)age);
+		bReach = (pActor->state == pWire) || ms_Reaches(pActor->state, pActor->tics, pWire, budget);
+		for (unsigned int k = 0; (k < pRing->count) && (bReach == false); ++k)
+		{
+			const FState* pFrom = pRing->e[(pRing->head + SNAP_MS_RING - k) % SNAP_MS_RING].state;
+			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget);
+		}
+	}
+	const bool bSpawns = ComputeMsAdvanceSpawns(true, pWire != NULL,
+		pRing->bSeed || (pRing->count == 0), ghost_RestsAhead(pActor, pWire), bResyncs, bReach);
+	++g_msEarlyTests;
+	g_msEarlyRaw += (QWORD)(TIC_GetRawCounter() - start);
+	return bSpawns == false;
+}
+
+static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold)
 {
 
 	for (int i = 0; i < tics; ++i)
@@ -2481,7 +2514,21 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing)
 		}
 		// Entered at this step of the advance, so owed the steps after it.
 		const unsigned int owed = (unsigned int)(tics - 1 - i);
-		if (ms_SetStateSpawning(pActor, pNext, owed) == false)
+		// [Kaori-Chani] Ahead of a jump the server made, the states change and spawn nothing.
+		if (bHold)
+		{
+			const FState* p = pNext;
+			for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
+			{
+				if (IsSpawnerState(p))
+					++g_msAfterJump;
+				if ((p->Tics != 0) || (p->TicRange != 0))
+					break;
+			}
+		}
+		const bool bAlive = bHold ? pActor->SetState(pNext, true)
+			: ms_SetStateSpawning(pActor, pNext, owed);
+		if (bAlive == false)
 			return;
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - (int)owed);
 	}
@@ -3111,7 +3158,11 @@ void zx::netsnapshot::GhostFrame()
 				}
 				pRing->lastAnim = gametic;
 			}
-			ghost_AdvanceAnim(pActor, animTics, pRing);
+			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
+			// holds back the owed tics' spawners, which the server ran none of.
+			const bool bHold = (pose.stateIdx != g_mirrorSyncedState[id]) && (animTics > 0)
+				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics);
+			ghost_AdvanceAnim(pActor, animTics, pRing, bHold);
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -4193,14 +4244,19 @@ static void ghost_Report()
 		}
 
 		// Mirror spawns: what ran, and how each record was judged.
-		if ((g_msActions > 0) || (g_msJump + g_msResync + g_msSeed + g_msHard + g_msUnnamed > 0))
+		if ((g_msActions > 0) || (g_msJump + g_msResync + g_msSeed + g_msHard + g_msUnnamed
+			+ g_msAfterJump > 0))
 		{
 			const FString top = ghost_TopClasses(g_msByClass);
 			ghost_Print("[snap] mirror spawns: %u actions, %u spawned, %u tics owed | records: %u"
 				" jump, %u resync,"
-				" %u held, %u seed, %u behind, %u undecided, %u hard, %u unnamed | %u rings | top:%s\n",
+				" %u held, %u seed, %u behind, %u undecided, %u hard, %u unnamed | %u rings"
+				" | after a jump %u held back | early test %u, %.3f ms | top:%s\n",
 				g_msActions, g_msSpawned, g_msOwedTics, g_msJump, g_msResync, g_msHold, g_msSeed,
-				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(), top.GetChars());
+				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(),
+				g_msAfterJump, g_msEarlyTests, ghost_RawToMS(g_msEarlyRaw), top.GetChars());
+			g_msAfterJump = g_msEarlyTests = 0;
+			g_msEarlyRaw = 0;
 			g_msActions = g_msSpawned = g_msOwedTics = 0;
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;
 		}

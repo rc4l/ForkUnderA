@@ -44,6 +44,34 @@ static void animtest_Fill(SnapMsRing<int>& ring)
 		ComputeMsPush(ring, s, s + 10);
 }
 
+// [Kaori-Chani] The early test reaches as far as the later verdict could after the advance: the
+// age, the behind test's 8 tics, which beat the slack, and the tics the advance owes.
+TEST(SnapshotAnim, TheEarlyJumpBudgetCoversTheAdvanceAndTheBehindTest)
+{
+	EXPECT_EQ(ComputeMsEarlyBudget(0, 0), 8);
+	EXPECT_EQ(ComputeMsEarlyBudget(3, 8), 19);
+	EXPECT_GE(SNAP_MS_BEHIND, SNAP_MS_SLACK);
+}
+
+// [Kaori-Chani] A missile's mirror in its flight loop as a record names Death: no seed, rest,
+// resync or reach explains it, so the advance owed before it runs no flight-trail spawns.
+TEST(SnapshotAnim, AnAdvanceAheadOfAJumpRunsNoSpawners)
+{
+	EXPECT_FALSE(ComputeMsAdvanceSpawns(true, true, false, false, false, false));
+}
+
+// [Kaori-Chani] Anything else keeps today's spawns: no record waiting, an unknown state, a ring
+// just seeded, a final state resting ahead, a resync, or a state the loop reaches, as a wrap.
+TEST(SnapshotAnim, AnAdvanceKeepsItsSpawnersUnlessAJumpWaits)
+{
+	EXPECT_TRUE(ComputeMsAdvanceSpawns(false, true, false, false, false, false));
+	EXPECT_TRUE(ComputeMsAdvanceSpawns(true, false, false, false, false, false));
+	EXPECT_TRUE(ComputeMsAdvanceSpawns(true, true, true, false, false, false));
+	EXPECT_TRUE(ComputeMsAdvanceSpawns(true, true, false, true, false, false));
+	EXPECT_TRUE(ComputeMsAdvanceSpawns(true, true, false, false, true, false));
+	EXPECT_TRUE(ComputeMsAdvanceSpawns(true, true, false, false, false, true)) << "a loop's wrap";
+}
+
 TEST(SnapshotAnim, AnEmptyMirrorSpawnRingNeverResyncs)
 {
 	SnapMsRing<int> ring;

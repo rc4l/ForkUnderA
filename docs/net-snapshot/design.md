@@ -2658,6 +2658,11 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
 - A misprediction can double or miss one spawn; the jump and resync counts bound it.
+- A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
+  replay its flight loop's spawns at the impact point, which the server never made. That advance
+  runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,
+  as a record's age is in server tics, not the client's, and a mirror whose velocity the hit zeroed
+  would stand any earlier tic's trail at the impact point anyway.
 - A missile mirror's target: a reflected missile keeps its first target; a shooter whose NetID is
   reused inside the enter's re-send window gives the trail an unrelated target; a recreated mirror
   keeps none; and a shooter's mirror destroyed while the server's shooter lives leaves the target
