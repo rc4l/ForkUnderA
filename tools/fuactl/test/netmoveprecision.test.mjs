@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeReadings, pushScript, buildNetMovePrecisionPk3, FLOOR, HOVER, PUSH, TOLERANCE } from "../scenarios/netmoveprecision.mjs";
+import { judgeReadings, pushScript, buildNetMovePrecisionPk3, CONFIGS, FLOOR, HOVER, PUSH, TOLERANCE } from "../scenarios/netmoveprecision.mjs";
 import { ACSF, PCD } from "../src/acs.mjs";
+import { LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 test("the observer passes holding the server's speed and height, and names what it rounded", () => {
   const server = { vx: 0.5, z: 40.5 };
@@ -18,4 +19,9 @@ test("the script holds the player at the fractional height and pushes them each 
   assert.ok(code.includes(PCD.SETACTORPOSITION) && code.includes(ACSF.SetActorVelocity));
   assert.deepEqual(code.slice(-2), [PCD.GOTO, 8]);
   assert.ok(buildNetMovePrecisionPk3().toString("latin1").includes("maps/MAP01.wad"));
+});
+
+// [Doruk-Aksoy] The snapshot, the default netcode, rounded the 40.5 height to 41 and failed every run.
+test("the full-precision MovePlayer is judged on the legacy netcode that sends it", () => {
+  assert.deepEqual(CONFIGS[0].serverCvars, LEGACY_SERVER_CVARS);
 });
