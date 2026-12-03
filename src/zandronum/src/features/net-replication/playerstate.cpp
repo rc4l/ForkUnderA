@@ -46,4 +46,22 @@ void SendPlayerArmor(int playernum)
 		SERVERCOMMANDS_SetPlayerArmor(ULONG(playernum));
 }
 
+void SendInventoryAmount(int playernum, AInventory *item)
+{
+	if (zx::net::IsServer() && item != NULL)
+		SERVERCOMMANDS_GiveInventory(ULONG(playernum), item);
+}
+
+void SendTakenInventory(int playernum, const PClass *type, int amountLeft)
+{
+	if (zx::net::IsServer() && type != NULL)
+		SERVERCOMMANDS_TakeInventory(ULONG(playernum), type, ULONG(amountLeft));
+}
+
+void SendGivenInventory(AActor *receiver, AInventory *item)
+{
+	if (zx::net::IsServer())
+		SERVERCOMMANDS_GiveInventoryNotOverwritingAmount(receiver, item);
+}
+
 }} // namespace zx::netreplication

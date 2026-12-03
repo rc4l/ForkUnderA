@@ -12,7 +12,7 @@
 |---|---|
 | Math | `Min`, `Max`, `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ACos`, `ASin`, `ATan`, `ATan2`, `VectorAngle`, `CosH`, `SinH`, `TanH` |
 | Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
-| Actor fields | `threshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
+| Actor fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 
 User variables can be `var float`, arrays included, set with `A_SetUserVarFloat` and `A_SetUserArrayFloat`.
 ACS reads and writes them as fixed point.
@@ -572,6 +572,184 @@ actor BazookaZombie : ZombieMan
 }
 ```
 
+`A_WeaponReady`'s `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` let the Weapon State 1-4 keys (`+user1` to `+user4`, in the
+controls menu) jump to the weapon's `User1` to `User4` states. When several allowed keys are held at once, zoom wins
+over reload, and reload over the user states, lowest first.
+
+```
+// A shotgun whose stock bashes on the Weapon State 1 key and whose Weapon State 2 key pumps it for show.
+actor BashShotgun : Shotgun
+{
+    States
+    {
+    Ready:
+        SHTG A 1 A_WeaponReady(WRF_ALLOWUSER1 | WRF_ALLOWUSER2)
+        Loop
+    User1:
+        SHTG A 4
+        SHTG A 6 A_CustomPunch(15, false, 0, "BulletPuff", 64)
+        SHTG A 4
+        Goto Ready
+    User2:
+        SHTG BC 5
+        SHTG D 4
+        SHTG CB 5
+        Goto Ready
+    }
+}
+```
+
+### Inventory, morphing and monsters
+
+`A_SetInventory(item, amount, ptr, beyondMax)` sets how many of an item an actor holds, giving or taking the
+difference. It stops at the item's most unless `beyondMax` is true, and 0 removes the item. A voodoo doll sets its
+player's. `A_Morph(type, duration, flags, enter_flash, exit_flash)` morphs its caller: a player into a player class,
+a monster into a `MorphedMonster`, with the `MRF_` flags and flashes `MorphActor` takes.
+
+```
+// A pickup that leaves the player holding exactly 100 cells, whatever they had.
+actor CellReset : CustomInventory
+{
+    Inventory.PickupMessage "Cells reset to 100"
+    States
+    {
+    Spawn:
+        CELL A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_SetInventory("Cell", 100)
+        Stop
+    }
+}
+
+// A cursed skull that turns whoever picks it up into a chicken for 20 seconds.
+actor ChickenCurse : CustomInventory
+{
+    Inventory.PickupMessage "You feel feathery"
+    States
+    {
+    Spawn:
+        SKUL A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_Morph("ChickenPlayer", 700)
+        Stop
+    }
+}
+
+// An imp that hides as a pig for ten seconds each time it is hurt.
+actor ShyImp : DoomImp
+{
+    States
+    {
+    Pain:
+        TROO H 2
+        TROO H 2 A_Pain
+        TROO H 0 A_Morph("Pig", 350)
+        Goto See
+    }
+}
+```
+
+`A_RadiusDamageSelf(damage, distance, flags, flashtype)` hurts the one who fired a missile, less the farther they
+stand, up to `distance` away. `RDSF_BFGDAMAGE` rolls the damage as the BFG's rays do, and a `flashtype` appears on
+them. `A_PainShootSkull(spawntype, angle, flags, limit)` shoots a skull at an absolute angle, with `A_PainAttack`'s
+`PAF_` flags; a `limit` above 0 caps how many of that type the map holds. `A_TossGib(gibtype, zofs)` tosses a gib
+of its own class from its own height, Strife's `Meat` (or `Junk` for a `+NOBLOOD` actor) 24 up by default.
+
+```
+// A shock grenade that jolts whoever threw it, flashing on them, when it bursts within 256 of them.
+actor ShockGrenade : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_RadiusDamageSelf(64, 256, RDSF_BFGDAMAGE, "BFGExtra")
+        MISL CD 6 Bright
+        Stop
+    }
+}
+
+// A pain elemental that always spits its skulls due east, at most 10 on the map.
+actor CompassElemental : PainElemental
+{
+    States
+    {
+    Missile:
+        PAIN D 5 A_FaceTarget
+        PAIN E 5 A_FaceTarget
+        PAIN F 5 Bright A_PainShootSkull("LostSoul", 0, 0, 10)
+        Goto See
+    }
+}
+
+// A zombie that sheds scrap from its chest as it falls.
+actor ScrapZombie : ZombieMan
+{
+    States
+    {
+    Death:
+        POSS H 5 A_TossGib("Junk", 40)
+        POSS I 5 A_Scream
+        POSS J 5 A_NoBlocking
+        POSS K 5 A_TossGib("Junk", 16)
+        POSS L -1
+        Stop
+    }
+}
+```
+
+`A_CheckForResurrection(state, sound)` raises a corpse in reach as `A_VileChase` does, then enters `state` (its
+`Heal` state when none is named) and plays `sound`. `A_M_Refire(ignoremissile, jumpto)` goes to `jumpto` rather
+than the next state when a marine stops firing. `A_SetChaseThreshold(threshold, def, ptr)` sets how many steps a
+monster chases its target before another can draw it off, or with `def` true what each new target resets that to.
+`DefThreshold` reads the latter in an expression.
+
+```
+// A zombie medic that raises the corpses it walks over, lit up in its Heal state.
+actor ZombieMedic : ZombieMan
+{
+    States
+    {
+    See:
+        POSS A 0 A_CheckForResurrection
+        POSS AABBCCDD 4 A_Chase
+        Loop
+    Heal:
+        POSS E 10 Bright
+        Goto See
+    }
+}
+
+// A chaingunner that pauses in its Taunt state once its target dies or hides.
+actor TauntingMarine : MarineChaingun
+{
+    States
+    {
+    Missile:
+        PLAY E 4 A_FaceTarget
+        PLAY FF 4 Bright A_M_FireCGun(true)
+        PLAY E 0 A_M_Refire(false, "Taunt")
+        Loop
+    Taunt:
+        PLAY A 20
+        Goto See
+    }
+}
+
+// A hell knight that, once hurt, chases each new attacker twice as long before another can draw it off.
+actor GrudgeKnight : HellKnight
+{
+    States
+    {
+    Pain:
+        BOS2 H 2 A_SetChaseThreshold(200, true)
+        BOS2 H 2 A_Pain
+        Goto See
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
@@ -850,6 +1028,8 @@ actor Rammer : LostSoul
   matches it only once something has looked its species up.
 - `A_RadiusGive` measures height from the caller's middle, as ZDoom always did; UZDoom measures from its feet.
   Spectators receive nothing.
+- `A_CheckForResurrection("Raise")` names a state by its label here; UZDoom's DECORATE refuses a label for that
+  parameter, so a mod meant for both calls it without one and uses `Heal`.
 - Not here yet: `MASTERNOSEE`, the render flags not on [their page](Render_flags.md), and the player-movement and
   shadow flags.
 

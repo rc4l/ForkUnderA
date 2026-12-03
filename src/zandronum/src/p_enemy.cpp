@@ -3311,6 +3311,16 @@ DEFINE_ACTION_FUNCTION(AActor, A_VileChase)
 		A_DoChase (self, false, self->GetDefault()->MeleeState, self->GetDefault()->MissileState, true, gameinfo.nightmarefast, false);
 }
 
+// [Doruk-Aksoy] uzdoom@c3894ee348: raises a corpse in reach into `state` (else the caller's Heal) with `sound`, true when it did.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckForResurrection)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STATE(state, 0);
+	ACTION_PARAM_SOUND(sound, 1);
+
+	ACTION_SET_RESULT(P_CheckForResurrection(self, false, state, sound));
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ExtChase)
 {
 	ACTION_PARAM_START(4);

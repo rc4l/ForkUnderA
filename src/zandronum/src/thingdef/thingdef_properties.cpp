@@ -581,7 +581,7 @@ DEFINE_PROPERTY(threshold, I, Actor)
 DEFINE_PROPERTY(defthreshold, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	info->Class->Meta.SetMetaInt(AMETA_DefThreshold, NonNegativeProperty(bag, id, "DefThreshold"));
+	defaults->DefThreshold = NonNegativeProperty(bag, id, "DefThreshold");
 }
 
 // [Doruk-Aksoy] One group property onto the field our DEHACKED fills too.

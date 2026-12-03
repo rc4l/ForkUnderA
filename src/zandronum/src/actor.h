@@ -919,7 +919,6 @@ enum
 	AMETA_FriendlySeeBlocks,	// int, 10 by default
 	AMETA_MinRespawnTics,		// int, 0 by default
 	AMETA_RespawnDice,			// int, 4 by default
-	AMETA_DefThreshold,			// int, BASETHRESHOLD by default
 };
 
 struct FDropItem 
@@ -1410,6 +1409,7 @@ public:
 
 	DWORD			fua_handleSlot;			// [Doruk-Aksoy] features/acs-handles: its slot in this machine's handle table, 0 until a script asks
 	int				fua_seeBlocks;			// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script set, its top bit flipped, or 0 to use its class's
+	int				DefThreshold;			// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
 	int				fua_spawnTic;			// [MGOOOOOO] features/hitboxviz: the gametic it was spawned in, so a box gone within that tic is still drawn
 
 	// [MGOOOOOO] Effective extents used when deciding whether an attack hits this actor. These are

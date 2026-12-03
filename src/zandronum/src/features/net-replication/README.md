@@ -97,8 +97,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `computation/mapstate_compute.{h,cpp}` (the families, what changed, what a compact send covered) with its
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the audit, the joiner, `fua_net_replication`).
-- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingTranslation`, `SendThingFrame`, `SendPuff`).
-- `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`).
+- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendPuff`).
+- `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `SendLocalSound`, `SendSoundVolume`).
 
@@ -121,6 +121,8 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `p_mobj.cpp` `AActor::Slam`: `SendThingFrame` when a charger enters its class's own `Slam` state (`features/decorate-uzdoom`).
 - `p_mobj.cpp` `P_SpawnPuff`: `SendPuff` when its caller lets the clients hear of the puff.
 - `p_map.cpp` `P_RailAttack`: `SendPuff` for the endpoint puff once it survived the sky.
+- `thingdef/thingdef_codeptr.cpp` `A_SetInventory`: `SendInventoryAmount` for a raise and `SendGivenInventory` for a gift; `g_shared/a_pickups.cpp` `P_TakeItemBy` (which ACS `TakeInventory` shares): `SendTakenInventory` (`features/decorate-uzdoom`).
+- `g_doom/a_doomweaps.cpp` `A_RadiusDamageSelf`: `SendSpawnedThing` for the flash on the shooter (`features/decorate-uzdoom`).
 - `sv_main.cpp` `SERVER_Tick`: `SendChanges` after `G_Ticker`; the two full updates call `SendToJoiner` between
   `SERVER_UpdateLines` and `SERVER_UpdateSectors`, which keep only the families not here.
 - Touches in `p_acs.cpp`, `p_ceiling.cpp`, `p_doors.cpp`, `p_floor.cpp`, `p_lnspec.cpp`, `p_plats.cpp`,

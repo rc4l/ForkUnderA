@@ -18,7 +18,6 @@ inline fixed_t StealthAlpha(AActor *a) { return a->GetClass()->Meta.GetMetaFixed
 inline int FriendlySeeBlocks(AActor *a) { return zx::acsparity::FriendlySeeBlocks(a); }
 inline int MinRespawnTics(AActor *a) { return a->GetClass()->Meta.GetMetaInt(AMETA_MinRespawnTics, 0); }
 inline int RespawnDice(AActor *a) { return a->GetClass()->Meta.GetMetaInt(AMETA_RespawnDice, 4); }
-inline int DefThreshold(AActor *a) { return a->GetClass()->Meta.GetMetaInt(AMETA_DefThreshold, BASETHRESHOLD); }
 
 }} // namespace zx::decorateuzdoom
 

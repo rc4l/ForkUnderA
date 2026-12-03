@@ -155,8 +155,9 @@ void AScriptedMarine::Tick ()
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_M_Refire)
 {
-	ACTION_PARAM_START(1);
+	ACTION_PARAM_START(2);
 	ACTION_PARAM_BOOL(ignoremissile, 0);
+	ACTION_PARAM_STATE(jumpto, 1);	// [Doruk-Aksoy] uzdoom@360436c201, 40355f6298: where it stops firing, the next state when none is named
 
 	// [BC] Let the server do this.
 	if ( NETWORK_InClientMode() )
@@ -164,6 +165,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_M_Refire)
 		return;
 	}
 
+	FState *stop = jumpto != NULL ? jumpto : self->state + 1;
 	if (self->target == NULL || self->target->health <= 0)
 	{
 		if (self->MissileState && pr_m_refire() < 160)
@@ -176,9 +178,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_M_Refire)
 
 		// [BC] Update the thing's state.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-			SERVERCOMMANDS_SetThingFrame( self, self->state + 1 );
+			SERVERCOMMANDS_SetThingFrame( self, stop );
 
-		self->SetState (self->state + 1);
+		self->SetState (stop);
 		return;
 	}
 	if (((ignoremissile || self->MissileState == NULL) && !self->CheckMeleeRange ()) ||
@@ -187,9 +189,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_M_Refire)
 	{
 		// [BC] Update the thing's state.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-			SERVERCOMMANDS_SetThingFrame( self, self->state + 1 );
+			SERVERCOMMANDS_SetThingFrame( self, stop );
 
-		self->SetState (self->state + 1);
+		self->SetState (stop);
 	}
 }
 

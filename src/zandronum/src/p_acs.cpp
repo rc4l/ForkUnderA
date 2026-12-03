@@ -1442,21 +1442,7 @@ static void DoTakeInv (AActor *actor, const PClass *info, int amount)
 {
 	AInventory *item = actor->FindInventory (info);
 	if (item != NULL)
-	{
-		// [BB] Save the original amount.
-		const int oldAmount = item->Amount;
-
-		// [Doruk-Aksoy] UZDoom's DepleteBy: taking all of it (or from an item already out) runs it out, which empties HexenArmor's slots.
-		const bool depletes = zx::acsparity::ComputeDepletes(oldAmount, amount);
-		if (!depletes)
-			item->Amount -= amount;
-		// [BC] If we're the server, tell clients to take the item away.
-		// [BB] Also only inform the client if it had actually had something that could be taken.
-		if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( actor->player ) && ( ( oldAmount > 0 ) || depletes ) )
-			SERVERCOMMANDS_TakeInventory( actor->player - players, item->GetClass(), depletes ? 0 : item->Amount );
-		if (depletes)
-			item->DepleteOrDestroy ();
-	}
+		P_TakeItemBy (actor, item, amount);
 }
 
 //============================================================================
