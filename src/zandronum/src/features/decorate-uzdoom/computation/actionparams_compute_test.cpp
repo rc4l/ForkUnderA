@@ -101,3 +101,38 @@ TEST(ActionParamsCompute, FaceMovementDirectionLeavesAStillOrFullyBarredActor)
 	FaceMovementTurn backward = ComputeFaceMovementDirection(170, 0, -8, -1, 0, 0, 0, 0, kFmdfNoPitch);
 	EXPECT_NEAR(backward.angle, std::atan2(-1.0, -8.0) * 180.0 / 3.14159265358979323846, 1e-9);
 }
+
+TEST(ActionParamsCompute, StopSoundsRangeIsEverySlotForZeroesAndSwapsAndClampsTheRest)
+{
+	SoundSlotRange all = ComputeStopSoundsRange(0, 0);
+	EXPECT_EQ(all.first, 0);
+	EXPECT_EQ(all.last, 7);
+	SoundSlotRange swapped = ComputeStopSoundsRange(5, 2);
+	EXPECT_EQ(swapped.first, 2);
+	EXPECT_EQ(swapped.last, 5);
+	SoundSlotRange wide = ComputeStopSoundsRange(-3, 40);
+	EXPECT_EQ(wide.first, 0);
+	EXPECT_EQ(wide.last, 7);
+	SoundSlotRange past = ComputeStopSoundsRange(9, 12);
+	EXPECT_GT(past.first, past.last);
+}
+
+TEST(ActionParamsCompute, MugShotReachesAViewerOrEveryoneWhenNoViewIsNeeded)
+{
+	EXPECT_TRUE(ComputeSetsMugShot(false, false));
+	EXPECT_TRUE(ComputeSetsMugShot(true, true));
+	EXPECT_FALSE(ComputeSetsMugShot(true, false));
+}
+
+TEST(ActionParamsCompute, FlashFaderEndsClearWhenTerminatingAndOnItsSecondAlphaOtherwise)
+{
+	EXPECT_EQ(ComputeFlashFaderEndAlpha(0.5f, true), 0.f);
+	EXPECT_EQ(ComputeFlashFaderEndAlpha(0.5f, false), 0.5f);
+}
+
+TEST(ActionParamsCompute, BlendKeepsItsFirstColourOnlyForAFadeOutWithoutASecondColour)
+{
+	EXPECT_TRUE(ComputeBlendKeepsFirstColor(0, 0.f));
+	EXPECT_FALSE(ComputeBlendKeepsFirstColor(0, 0.5f));
+	EXPECT_FALSE(ComputeBlendKeepsFirstColor(255, 0.f));
+}

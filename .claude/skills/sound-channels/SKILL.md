@@ -28,6 +28,8 @@ IWAD=<repo>/tools/freedoom/freedoom2.wad
 node $S/check.mjs <scratch>/channels.pk3 $IWAD                 # single player
 node $S/check.mjs <scratch>/channels.pk3 $IWAD --net           # a player, then a late joiner
 node $S/check.mjs <scratch>/channels.pk3 $IWAD --only FuaOvAuto,FuaOvNoStop
+node $S/check.mjs <scratch>/channels.pk3 $IWAD --net --port 7879 --cvar fua_snap=0   # a port of your own; cvars on every instance
+py -I $S/make_pk3.py <scratch>/old.pk3 --cases FuaOvCut,FuaOvReplace               # only those emitters, for a binary without the newer functions
 ```
 
 Each rule prints `PASS`/`FAIL` with what differed; exit 1 on any failure. Always pass the IWAD: a
@@ -53,7 +55,11 @@ server crashes at startup (a separate bug, `G_InitNew` → `SetLogText` with no 
 | `FuaOvUI` | `CHANF_UI` reaches the sound (flags `0x20`); A_StartSound used to drop it. |
 | `FuaOvSingular` | A `$singular` loop plays with its tic on the game thread; its restart once found its own channel playing the sound and refused it. |
 | `FuaOvNearLimit` | One loop on four slots of one actor in one tic plays twice: the near limit counts what a tic on the game thread queued. |
-| `FuaOvStart` | `A_StartSound` + `CHANF_OVERLAP` shares the slot, and `A_StopSound(slot)` stops all of it. Judged on its own, before and after its stop 3 s in. |
+| `FuaOvStart` | `A_StartSound` + `CHANF_OVERLAP` shares the slot, and `A_StopSound(slot)` stops all of it. Judged on its own, before and after its stop 3 s in, in a netgame too (the stop the server sends). |
+| `FuaOvStopSounds` | `A_StopSounds(2, 1)` stops slots 1 and 2 (either order) and leaves slot 5. |
+| `FuaOvStopAll` | `A_StopAllSounds` stops every slot, `CHAN_AUTO`'s overlapping one too. |
+| `FuaOvVolume` | `A_SoundVolume` sets a slot's loop to 0.25 and holds 3 at 1; a late joiner hears the record's 0.25 (a server sends 1/127 steps, so 0.24 passes). |
+| `FuaOvIfNotSame` | `A_StartSoundIfNotSame` skips a sound checked against itself and starts one checked against another. |
 
 A new channel rule gets an emitter in `make_pk3.py`'s `CASES` and a row in `check.mjs`'s `RULES`,
 named for what it checks.
@@ -67,6 +73,11 @@ device gain (`snd_sfxvolume` × volume × the mono pan lift × rolloff; 0 when m
 `0x200`/`0x400`/`0x800` internal, `0x1000` NOSTOP, `0x2000` OVERLAP.
 
 ## What bites
+
+- **A netgame runs the snapshot netcode unless told otherwise.** There `FuaOvCut`, `FuaOvLoopFlag` and `FuaOvStart`'s
+  stop 3 s in fail on the player (the sounds sit on the mirror, the stock commands reach the hidden legacy copy), which
+  the netcode author holds (`.claude/notes/snapshot-sound-findings.md` in the main checkout). `--cvar fua_snap=0` runs
+  the legacy netcode, where all of them pass.
 
 - **Sounds sharing a lump alias to one name.** `S_LoadSound` links a sound to the first loaded with the
   same lump, so `listsoundchannels` names them all after it and `$limit` (2 near copies) counts them

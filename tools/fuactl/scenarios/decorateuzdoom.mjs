@@ -428,6 +428,11 @@ export const CHECKS = [
       need(all(near("angle", 90, 0.01), `(${near("pitch", -45, 0.01)} || ${near("pitch", 315, 0.01)})`)),
       "TNT1 A 0 A_SetAngle(0)", "TNT1 A 0 A_ChangeVelocity(0, 8, 0)", "TNT1 A 0 A_FaceMovementDirection(10, 30, 0, FMDF_NOPITCH)", "TNT1 A 0 A_Stop",
       jumpIf(near("angle", 40, 0.01))] },
+  // [Doruk-Aksoy] A monster's calls: what they do is judged on a player and a channel (decorateweapons, the sound-channels skill); here both engines take the same arguments.
+  { id: "soundsblend", what: "A_StopSounds, A_StopAllSounds, A_SoundVolume, A_StartSoundIfNotSame, A_SetBlend's alpha2, A_SetMugshotState and A_WeaponOffset run on a monster",
+    states: ['TNT1 A 0 A_StartSound("misc/i_pkup", CHAN_BODY, CHANF_LOOP)', "TNT1 A 0 A_SoundVolume(CHAN_BODY, 0.5)", "TNT1 A 0 A_StopSounds(2, 1)",
+      'TNT1 A 0 A_StartSoundIfNotSame("misc/i_pkup", "misc/i_pkup", CHAN_WEAPON)', "TNT1 A 0 A_StopAllSounds", 'TNT1 A 0 A_SetBlend("Red", 0, 1, "Red", 0.5)',
+      'TNT1 A 0 A_SetMugshotState("Grin")', "TNT1 A 0 A_WeaponOffset(3, 2, WOF_ADD)", "Goto Passed"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

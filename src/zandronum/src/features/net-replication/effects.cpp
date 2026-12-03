@@ -4,6 +4,7 @@
 #include "features/net-replication/effects.h"
 #include "features/net-session/netrole.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
+#include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeSetsMugShot
 #include "features/telemetry/telemetry.h"
 
 #include "d_player.h"
@@ -29,6 +30,17 @@ void SendLocalSound(AActor *viewed, int channel, const char *sound, float volume
 	{
 		if (SERVER_IsValidClient(ulIdx) && viewed->CheckLocalView(ulIdx))
 			SERVERCOMMANDS_Sound(channel, sound, volume, attenuation, ulIdx, SVCF_ONLYTHISCLIENT);
+	}
+}
+
+void SendMugShotState(AActor *viewer, const char *name, bool needsLocalView)
+{
+	if (!zx::net::IsServer())
+		return;
+	for (ULONG ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++)
+	{
+		if (SERVER_IsValidClient(ulIdx) && ComputeSetsMugShot(needsLocalView, viewer != NULL && viewer->CheckLocalView(ulIdx)))
+			SERVERCOMMANDS_SetMugShotState(name, ulIdx, SVCF_ONLYTHISCLIENT);
 	}
 }
 

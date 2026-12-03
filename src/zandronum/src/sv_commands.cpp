@@ -5906,7 +5906,7 @@ void SERVERCOMMANDS_SetWallScroller( LONG lId, LONG lSidechoice, LONG lXSpeed, L
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_DoFlashFader( float fR1, float fG1, float fB1, float fA1, float fR2, float fG2, float fB2, float fA2, float fTime, ULONG ulPlayer, ULONG ulPlayerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_DoFlashFader( float fR1, float fG1, float fB1, float fA1, float fR2, float fG2, float fB2, float fA2, float fTime, ULONG ulPlayer, bool bTerminate, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	NetCommand command ( SVC_DOFLASHFADER );
 	command.addFloat ( fR1 );
@@ -5919,6 +5919,7 @@ void SERVERCOMMANDS_DoFlashFader( float fR1, float fG1, float fB1, float fA1, fl
 	command.addFloat ( fA2 );
 	command.addFloat ( fTime );
 	command.addByte ( ulPlayer );
+	command.addByte ( bTerminate );	// [Doruk-Aksoy] A_SetBlend's fade, which ends clear.
 	command.sendCommandToClients ( ulPlayerExtra, flags );
 }
 
@@ -6042,11 +6043,11 @@ void SERVERCOMMANDS_SetPlayerHazardCount ( ULONG ulPlayer, ULONG ulPlayerExtra, 
 
 //*****************************************************************************
 // [EP] All the clients must change their own mugshot state.
-void SERVERCOMMANDS_SetMugShotState ( const char *statename )
+void SERVERCOMMANDS_SetMugShotState ( const char *statename, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	NetCommand command( SVC2_SETMUGSHOTSTATE );
 	command.addString( statename );
-	command.sendCommandToClients();
+	command.sendCommandToClients( ulPlayerExtra, flags );	// [Doruk-Aksoy] To the players viewing from the activator, as UZDoom's.
 }
 
 //*****************************************************************************

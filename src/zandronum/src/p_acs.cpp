@@ -144,6 +144,7 @@
 #include "features/acs-random/computation/random_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] fua_SetHudHidden, 24080
+#include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -13503,10 +13504,8 @@ scriptwait:
 
 		case PCD_SETMUGSHOTSTATE:
 			// [EP] Server doesn't have a status bar, but should inform the clients about it
-			if ( NETWORK_GetState() == NETSTATE_SERVER )
-				SERVERCOMMANDS_SetMugShotState(FBehavior::StaticLookupString(STACK(1)));
-			else if ( StatusBar != NULL )
-				StatusBar->SetMugShotState(FBehavior::StaticLookupString(STACK(1)));
+			// [Doruk-Aksoy] uzdoom@92b916fd5de907103f906117d915796ad92ef76f: in a netgame only the activator's viewers change.
+			zx::decorateuzdoom::SetMugShotState(activator, FBehavior::StaticLookupString(STACK(1)), !zx::net::IsSinglePlayer());
 			sp--;
 			break;
 

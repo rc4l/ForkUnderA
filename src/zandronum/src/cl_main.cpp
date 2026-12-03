@@ -183,6 +183,7 @@
 #include "d_dehacked.h"   // [Doruk-Aksoy] DEH_FrameByNumber, for frames sent by DeHackEd number
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeHudLogColour
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
+#include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -2656,10 +2657,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case SVC2_SETMUGSHOTSTATE:
 				{
 					const char *statename = pByteStream->ReadString();
-					if ( StatusBar != NULL)
-					{
-						StatusBar->SetMugShotState( statename );
-					}
+					zx::decorateuzdoom::SetLocalMugShotState( statename );
 				}
 				break;
 
@@ -10465,6 +10463,7 @@ static void client_DoFlashFader( BYTESTREAM_s *pByteStream )
 	fTime = pByteStream->ReadFloat();
 
 	ulPlayer = pByteStream->ReadByte();
+	const bool bTerminate = !!pByteStream->ReadByte();	// [Doruk-Aksoy] A_SetBlend's fade, which ends clear.
 
 	// [BB] Sanity check.
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
@@ -10472,7 +10471,7 @@ static void client_DoFlashFader( BYTESTREAM_s *pByteStream )
 
 	// Create the flash fader.
 	if ( players[ulPlayer].mo )
-		new DFlashFader( fR1, fG1, fB1, fA1, fR2, fG2, fB2, fA2, fTime, players[ulPlayer].mo );
+		new DFlashFader( fR1, fG1, fB1, fA1, fR2, fG2, fB2, fA2, fTime, players[ulPlayer].mo, bTerminate );
 }
 
 //*****************************************************************************

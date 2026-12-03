@@ -48,15 +48,26 @@ CASES = {
     'FuaOvNearLimit': [play('ovh1', 'CHAN_BODY'), play('ovh1', 'CHAN_WEAPON'), play('ovh1', 'CHAN_VOICE'), play('ovh1', 'CHAN_ITEM')],
     # Checked on its own (check.mjs --only FuaOvStart): it stops its slot 3 seconds after spawning.
     'FuaOvStart': [start('ovs1', 'CHANF_OVERLAP|CHANF_LOOP'), start('ovs2', 'CHANF_OVERLAP|CHANF_LOOP')],
+    # A_StopSounds with its ends swapped stops slots 1 and 2 and leaves slot 5.
+    'FuaOvStopSounds': [play('ovt1', 'CHAN_WEAPON'), play('ovt2', 'CHAN_VOICE'), play('ovt3', '5'), 'A_StopSounds(2, 1)'],
+    # A_StopAllSounds stops every slot, CHAN_AUTO's overlapping loop among them.
+    'FuaOvStopAll': [play('ovz1', 'CHAN_AUTO'), play('ovz2', 'CHAN_BODY'), 'A_StopAllSounds'],
+    # A_SoundVolume turns one slot's loop down and holds another's at 1.
+    'FuaOvVolume': [play('ovv1', 'CHAN_BODY'), play('ovv2', 'CHAN_WEAPON'), 'A_SoundVolume(CHAN_BODY, 0.25)', 'A_SoundVolume(CHAN_WEAPON, 3.0)'],
+    # A_StartSoundIfNotSame skips a sound checked against itself and starts one checked against another.
+    'FuaOvIfNotSame': ['A_StartSoundIfNotSame("fua/ovw1", "fua/ovw1", CHAN_BODY, CHANF_LOOP)', 'A_StartSoundIfNotSame("fua/ovw2", "fua/ovw1", CHAN_WEAPON, CHANF_LOOP)'],
 }
 
 
 def main():
     out, numeric = sys.argv[1], '--numeric' in sys.argv[2:]
-    sounds = sorted({c.split('"fua/')[1].split('"')[0] for calls in CASES.values() for c in calls})
+    # --cases A,B builds only those emitters, so a binary older than a later emitter's functions still parses the pk3.
+    wanted = sys.argv[sys.argv.index('--cases') + 1].split(',') if '--cases' in sys.argv else list(CASES)
+    cases = {n: c for n, c in CASES.items() if n in wanted}
+    sounds = sorted({s.split('"')[0] for calls in cases.values() for c in calls for s in c.split('"fua/')[1:]})
     lump = {s: 'FUAOV%03d' % i for i, s in enumerate(sounds)}
     decorate = ''
-    for name, calls in CASES.items():
+    for name, calls in cases.items():
         body = '\n'.join(f'\t\tTNT1 A 0 {c}' for c in calls)
         tail = '\t\tTNT1 A 105\n\t\tTNT1 A -1 A_StopSound(CHAN_BODY)\n' if name == 'FuaOvStart' else '\t\tTNT1 A -1\n'
         decorate += (f'actor {name}\n{{\n\t+NOINTERACTION\n\t+NOBLOCKMAP\n\t+NOGRAVITY\n\tRenderStyle None\n\tStates\n\t{{\n'
@@ -69,7 +80,7 @@ def main():
             z.writestr(f'sounds/{lump[s]}.wav', tone(300 + 23 * i))
         z.writestr('SNDINFO', ''.join(f'fua/{s} {lump[s]}\n' for s in sounds) + ''.join(f'$singular fua/{s}\n' for s in sorted(SINGULAR)))
         z.writestr('DECORATE', decorate)
-    print(f'{out}: {len(sounds)} sounds, {len(CASES)} emitters{" (numeric flags)" if numeric else ""}')
+    print(f'{out}: {len(sounds)} sounds, {len(cases)} emitters{" (numeric flags)" if numeric else ""}')
 
 
 main()

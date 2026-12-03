@@ -54,7 +54,8 @@ const usable = (name, action) => `actor ${name} : CustomInventory
 `;
 
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
-export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun"];
+export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun",
+  "ZxOffsetGun", "ZxFadeIn", "ZxGrinner"];
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
 
 export const DECORATE = `actor ZxPunchBag ${BAG_NUM}
@@ -208,6 +209,10 @@ actor ZxBulletMissile
 }
 ${weapon("ZxBulletGun", "PISG", ["Weapon.SelectionOrder 2600", "Weapon.AmmoUse 0"],
   ['PISG A 0 A_FireBullets(0, 0, 1, 0, "ZxBulletPuff", FBF_NORANDOM|FBF_PUFFTRACER, 0, "ZxBulletMissile", 32, 8)', "PISG A 10"])}
+${weapon("ZxOffsetGun", "PISG", ["Weapon.SelectionOrder 2700", "Weapon.AmmoUse 0"], ["PISG A 10"],
+  ["PISG A 0 A_WeaponOffset(12, 40)", "PISG A 0 A_WeaponOffset(3, 2, WOF_ADD)"], { readyFlags: "WRF_NOBOB" })}
+${usable("ZxFadeIn", 'A_SetBlend("Red", 0, 70, "Red", 0.5)')}
+${usable("ZxGrinner", 'A_SetMugshotState("Grin")')}
 `;
 
 export function buildMap() {
@@ -248,6 +253,14 @@ export const STEPS = [
     play: [`puke ${giveScript("ZxRailGun")}`, "wait 10", "use ZxRailGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxRailHit", ok: (n) => n === 2 },
   { id: "bulletmissile", what: "A_FireBullets fires its missile at the bullet's puff, which FBF_PUFFTRACER makes its tracer",
     play: [`puke ${giveScript("ZxBulletGun")}`, "wait 10", "use ZxBulletGun", "wait 60", "+attack;wait 3;-attack", "wait 30"], mark: "ZxBulletMark", ok: (n) => n === 1 },
+  // [Doruk-Aksoy] Judged by the view the bridge reports (player.camera), which UZDoom's log cannot show, so UZDoom only plays them.
+  { id: "weaponoffset", what: "A_WeaponOffset puts the weapon at 12,40 and WOF_ADD moves it 3,2 more",
+    play: [`puke ${giveScript("ZxOffsetGun")}`, "wait 10", "use ZxOffsetGun", "wait 60"], cam: (v) => v.wsx === 15 && v.wsy === 42, shows: (v) => `${v.wsx},${v.wsy}` },
+  { id: "blendfadein", what: "A_SetBlend's second alpha fades the view in from 0 toward 0.5", play: [...giveAndUse("ZxFadeIn"), "wait 20"],
+    cam: (v) => v.blendA > 0.1 && v.blendA < 0.45, shows: (v) => `blend alpha ${v.blendA}` },
+  { id: "blendclears", what: "A_SetBlend's fade ends clear, whatever alpha it reached", play: ["wait 60"], cam: (v) => v.blendA === 0, shows: (v) => `blend alpha ${v.blendA}` },
+  { id: "mugshot", what: "A_SetMugshotState sets the mugshot of the player viewing from the actor", play: giveAndUse("ZxGrinner"),
+    cam: (v) => v.mugshot === "Grin", shows: (v) => `mugshot "${v.mugshot}"` },
   // [Doruk-Aksoy] Last, since the morphed player holds only its morph weapon.
   { id: "morphplayer", what: "A_Morph turns the player into a player class, whose morph weapon it then holds", play: [...giveAndUse("ZxMorphMe"), "wait 20"],
     mark: "ZxPigGun", ok: (n) => n === 1 },
@@ -257,6 +270,11 @@ export const STEPS = [
 export function stepFault(step, inv) {
   const n = count(inv, step.mark);
   return step.ok(n) ? null : `${step.id} (${step.what}; ${step.mark} ${n})`;
+}
+
+// [Doruk-Aksoy] What is wrong with a view-judged step's player.camera reading, or null.
+export function camFault(step, view) {
+  return step.cam(view) ? null : `${step.id} (${step.what}; ${step.shows(view)})`;
 }
 
 // [Doruk-Aksoy] An item's amount in a printinv listing, both engines writing "Class #id (amount/max)"; 0 when it is not there.
@@ -281,11 +299,16 @@ async function playSteps(c) {
       if (wait) await cap.waitTics(c, Number(wait[1]));
       else await cap.exec(c, cmd);
     }
-    const inv = await cap.exec(c, "printinv", { quietMs: 400 });
-    const fault = stepFault(step, inv);
+    const fault = step.cam ? camFault(step, await c.rpc("player.camera", {})) : stepFault(step, await cap.exec(c, "printinv", { quietMs: 400 }));
     if (fault) faults.push(fault);
   }
   return faults;
+}
+
+// [Doruk-Aksoy] An observer views from no one's eyes, so the mugshot a player's item set is not its own, as UZDoom's multiplayer check has it.
+export async function observerFaults(c) {
+  const view = await c.rpc("player.camera", {}).catch(() => null);
+  return view && view.mugshot === "Grin" ? [`observer's mugshot "Grin", which only the player viewing from the actor gets`] : [];
 }
 
 export async function judgeLaunch(c, inst, label) {
@@ -295,8 +318,12 @@ export async function judgeLaunch(c, inst, label) {
 
 export async function judgeNetplay(set, label) {
   const player = set.clients.find((cl) => cl.role === "player");
+  const observer = set.clients.find((cl) => cl.role === "observer");
   const faults = await playSteps(player.c);
-  return { lines: [verdict(`${label} player ${player.player}`, faults, `${STEPS.length} weapon steps pass on the player's client`)], failed: faults.length ? 1 : 0 };
+  const lines = [verdict(`${label} player ${player.player}`, faults, `${STEPS.length} weapon steps pass on the player's client`)];
+  const seen = observer ? await observerFaults(observer.c) : [];
+  if (observer) lines.push(verdict(`${label} observer`, seen, "its mugshot is its own"));
+  return { lines, failed: faults.length || seen.length ? 1 : 0 };
 }
 
 // [Doruk-Aksoy] The same steps in UZDoom once its map has loaded, each printing its listing after an echo that names it.
@@ -306,7 +333,7 @@ export function uzdoomChain() {
 
 export function judgeUzdoomLog(log) {
   const parts = String(log).split(/zxstep (\w+)/);
-  return STEPS.flatMap((s) => {
+  return STEPS.filter((s) => !s.cam).flatMap((s) => {
     const at = parts.indexOf(s.id);
     if (at < 0) return [`${s.id} printed nothing`];
     const fault = stepFault(s, parts[at + 1]);
@@ -318,7 +345,7 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
   const file = path.join(dir, "decorateweapons-uz.pk3");
   fs.writeFileSync(file, buildDecorateWeaponsPk3());
   const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), timeoutMs: 90000 }));
-  return { line: verdict("uzdoom", faults, `${STEPS.length} weapon steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
+  return { line: verdict("uzdoom", faults, `${STEPS.filter((s) => !s.cam).length} weapon steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
 }
 
 export const SIDES = [{ name: "vk", noGl: true }];

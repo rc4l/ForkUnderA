@@ -1512,19 +1512,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayFlags)
 // A_OverlayOffset(int layer = 1, float wx = 0, float wy = 32, int flags = 0)
 // Move a layer, honoring WOF_KEEPX / WOF_KEEPY / WOF_ADD.
 //
-DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayOffset)
+// [Doruk-Aksoy] A_OverlayOffset's body on a layer already resolved, which A_WeaponOffset runs on the weapon's.
+static void OverlayOffset(AActor *self, int layer, fixed_t wx, fixed_t wy, int flags)
 {
-	ACTION_PARAM_START(4);
-	ACTION_PARAM_INT(layer, 0);
-	ACTION_PARAM_FIXED(wx, 1);
-	ACTION_PARAM_FIXED(wy, 2);
-	ACTION_PARAM_INT(flags, 3);
-
 	player_t *player = self->player;
 	if (player == NULL)
 		return;
 
-	pspdef_t *psp = player->psprites.Find(P_ResolveOverlayLayer(layer));
+	pspdef_t *psp = player->psprites.Find(layer);
 	if (psp == NULL)
 		return;
 
@@ -1543,6 +1538,31 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayOffset)
 	// [overlay] The pure helper works on raw 48.16 fixed values (fixed_t is now zx::Fixed).
 	psp->sx = fixed_t::FromRaw(ComputeOverlayAxis(psp->sx.Raw(), wx.Raw(), keepx, add));
 	psp->sy = fixed_t::FromRaw(ComputeOverlayAxis(psp->sy.Raw(), wy.Raw(), keepy, add));
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayOffset)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_FIXED(wx, 1);
+	ACTION_PARAM_FIXED(wy, 2);
+	ACTION_PARAM_INT(flags, 3);
+
+	OverlayOffset(self, P_ResolveOverlayLayer(layer), wx, wy, flags);
+}
+
+//
+// [Doruk-Aksoy] A_WeaponOffset(float wx = 0, float wy = 32, int flags = 0), uzdoom@115dbd0b58876fd3fcb0fc0c9e52f06e8d366c76:
+// A_OverlayOffset on the weapon's layer, callable from any actor as UZDoom's.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WeaponOffset)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_FIXED(wx, 0);
+	ACTION_PARAM_FIXED(wy, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	OverlayOffset(self, ps_weapon, wx, wy, flags);
 }
 
 //

@@ -71,6 +71,7 @@
 #include "features/json/computation/json_compute.h"
 #include "features/telemetry/telemetry.h"
 #include "g_shared/sbar.h"	// [rc4l] ST_FormatMapName
+#include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 
 // From mcp_bridge.cpp -- send one framed NDJSON line to every connected client (thread-safe).
 void MCP_Bridge_SendJson( const char *json );
@@ -1284,17 +1285,24 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		// Positive is DOWNWARD, matching both the actor's own convention and setpos's.
 		const double pitch = (double)(signed int)mo->pitch * 360.0 / 4294967296.0;
 		const sector_t *sec = mo->Sector;
+		// [Doruk-Aksoy] The weapon layer's offset, the view's blend and the mugshot's last state, which A_WeaponOffset, A_SetBlend and A_SetMugshotState set.
+		const pspdef_t *weapon = players[consoleplayer].psprites.Find( ps_weapon );
+		FString mugshot = zx::decorateuzdoom::LastLocalMugShotState();
+		mugshot.ReplaceChars( '"', '\'' );
 		FString out;
 		out.Format( "{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"yaw\":%.4f,\"pitch\":%.4f,"
 					"\"viewz\":%.3f,\"floorz\":%.3f,\"ceilingz\":%.3f,\"sector\":%d,"
-					"\"fov\":%.3f,\"desiredFov\":%.3f,\"map\":\"%s\"}",
+					"\"fov\":%.3f,\"desiredFov\":%.3f,\"map\":\"%s\","
+					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\"}",
 					FIXED2FLOAT( mo->x ), FIXED2FLOAT( mo->y ), FIXED2FLOAT( mo->z ),
 					yaw, pitch,
 					FIXED2FLOAT( viewz ), FIXED2FLOAT( mo->floorz ), FIXED2FLOAT( mo->ceilingz ),
 					sec != NULL ? (int)( sec - sectors ) : -1,
 					// [rc4l] The FOV the view has reached and the one it steps toward, which the server's limits bound.
 					players[consoleplayer].FOV, players[consoleplayer].DesiredFOV,
-					level.MapName.GetChars() );
+					level.MapName.GetChars(),
+					weapon != NULL ? FIXED2FLOAT( weapon->sx ) : 0.0, weapon != NULL ? FIXED2FLOAT( weapon->sy ) : 0.0,
+					players[consoleplayer].BlendA, mugshot.GetChars() );
 		SendOk( id, out.GetChars() );
 	}
 	else if ( cmd == "player.setpos" )

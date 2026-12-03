@@ -278,6 +278,11 @@ ACTOR Actor native //: Thinker
 	action native A_PlaySoundEx(sound whattoplay, coerce name slot, bool looping = false, int attenuation = 0);
 	action native A_StartSound(sound whattoplay, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0);
 	action native A_StopSoundEx(coerce name slot);
+	action native A_StopSounds(int chanmin, int chanmax);
+	action native A_StopAllSounds();
+	action native A_SoundVolume(int slot, float volume);
+	action native A_StartSoundIfNotSame(sound whattoplay, sound checkagainst, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0);
+	action native A_WeaponOffset(float wx = 0, float wy = 32, int flags = 0);
 	action native A_NoiseAlert();
 	action native A_SeekerMissile(int threshold, int turnmax, int flags = 0, int chance = 50, int distance = 10);
 	action native A_Jump(int chance = 256, state label, ...);
@@ -327,7 +332,8 @@ ACTOR Actor native //: Thinker
 	action native A_CheckSight(state label);
 	action native A_ExtChase(bool usemelee, bool usemissile, bool playactive = true, bool nightmarefast = false);
 	action native A_DropInventory(class<Inventory> itemtype);
-	action native A_SetBlend(color color1, float alpha, int tics, color color2 = "");
+	action native A_SetBlend(color color1, float alpha, int tics, color color2 = "", float alpha2 = 0);
+	action native A_SetMugshotState(string statename);
 	action native A_ChangeFlag(string flagname, bool value);
 	action native A_SetFriendly(bool set);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: these three through features/actor-flags
 	action native A_ChangeCountFlags(int kill = FLAG_NO_CHANGE, int item = FLAG_NO_CHANGE, int secret = FLAG_NO_CHANGE);

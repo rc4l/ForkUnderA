@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 SetInventoryPlan ComputeSetInventory(bool held, int heldAmount, int maxAmount, int amount, bool beyondMax)
 {
@@ -73,4 +74,28 @@ FaceMovementTurn ComputeFaceMovementDirection(double angle, double pitch, double
 			turn.pitch = climbing;
 	}
 	return turn;
+}
+
+SoundSlotRange ComputeStopSoundsRange(int chanmin, int chanmax)
+{
+	if (chanmin == 0 && chanmax == 0)
+		return { 0, 7 };
+	if (chanmax < chanmin)
+		std::swap(chanmin, chanmax);
+	return { std::max(chanmin, 0), std::min(chanmax, 7) };
+}
+
+bool ComputeSetsMugShot(bool needsLocalView, bool viewsFromActor)
+{
+	return !needsLocalView || viewsFromActor;
+}
+
+float ComputeFlashFaderEndAlpha(float alpha2, bool terminate)
+{
+	return terminate ? 0.f : alpha2;
+}
+
+bool ComputeBlendKeepsFirstColor(int color2Alpha, float alpha2)
+{
+	return color2Alpha == 0 && alpha2 == 0.f;
 }
