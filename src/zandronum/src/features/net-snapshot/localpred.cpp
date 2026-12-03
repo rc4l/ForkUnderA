@@ -461,6 +461,9 @@ void zx::netsnapshot::LocalPredVisit(unsigned int baseTick, bool bIdle,
 // across pings.
 void zx::netsnapshot::LocalPredSample(unsigned int predictionTics)
 {
+	// [Kaori-Chani] The live pass's tic and when it ran, where the own-fire wait starts (entities).
+	NoteLocalTic((unsigned int)(gametic - CLIENTDEMO_GetGameticOffset()));
+
 	// [Kaori-Chani] Ahead of the census gate: the client's predict line reports these every
 	// window, whether or not the detailed census is on.
 	{

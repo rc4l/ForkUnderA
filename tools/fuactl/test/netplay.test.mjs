@@ -1,6 +1,7 @@
 import { test } from "node:test";
+import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { serverArgs, clientArgs, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog } from "../src/netplay.mjs";
+import { serverArgs, clientArgs, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -15,10 +16,22 @@ test("a server that bound another game port than it was asked for stops the set,
   assert.equal(readEngineLog({ log: "/nowhere/engine.log" }), "");
   const f = fakes();
   await assert.rejects(launchNetplay({ players: 1, basePort: 7900, gamePort: 10840 }, { ...f.deps, readLog: () => fell }), /held by another engine/);
-  assert.equal(f.launched.length, 1, "no client is launched against a server on the wrong port");
-  assert.deepEqual(f.stopped, [7900]);
+  assert.deepEqual(f.execs, [], "no client joins a server on the wrong port");
+  assert.deepEqual(f.stopped, [7900, 7901], "the client booted beside it stops with it");
+  const held = fakes();
+  await assert.rejects(launchNetplay({ players: 1, basePort: 7900, gamePort: 10840 }, { ...held.deps, portFree: async (p) => p !== 10840, portWaitMs: 0 }), /game port 10840 is held by another engine/);
+  assert.equal(held.launched.length, 0, "a game port held before the set launches nothing, since its first client connects while the server boots");
   assert.equal(netplayOptionsFromFlags({ port: "7891" }).gamePort, 10891);
   assert.equal(netplayOptionsFromFlags({ port: "7891", "game-port": "10999" }).gamePort, 10999);
+});
+
+test("a UDP port is free until a socket holds it on loopback", async () => {
+  const s = dgram.createSocket("udp4");
+  await new Promise((r) => s.bind(0, "127.0.0.1", r));
+  const { port } = s.address();
+  assert.equal(await udpPortFree(port), false);
+  await new Promise((r) => s.close(r));
+  assert.equal(await udpPortFree(port), true);
 });
 
 test("a client's log gives the reason it never got in, and an error carries it", () => {
@@ -111,22 +124,25 @@ function fakes({ failOn = -1 } = {}) {
     close: () => closed.push(inst.port),
   });
   const exec = async (c, text) => { execs.push([c.inst.port, text]); if (text === "join") players.set(launched.indexOf(c.inst), true); return ""; };
-  const deps = { launch, connect, exec, waitInLevel: async () => {}, sleep: async () => {}, stop: async (i) => stopped.push(i.port), timeoutMs: 1000 };
+  const deps = { launch, connect, exec, waitInLevel: async () => {}, sleep: async () => {}, stop: async (i) => stopped.push(i.port), portFree: async () => true, timeoutMs: 1000 };
   return { deps, launched, execs, stopped, closed, rpcs, answerAfter: (n) => { browserAnswersAfter = n; } };
 }
 
-test("a set launches the server in the map, then each client joined with its own ping", async () => {
+test("a set boots its first client beside the server in the map, then each later client once the one before joined, each with its own ping", async () => {
   const f = fakes();
-  const set = await launchNetplay({ iwad: "freedoom2.wad", map: "MAP01", files: ["x.wad"], players: 1, observers: 1, lag: "100,0", basePort: 7900, gamePort: 10950 }, f.deps);
+  let launchedByServerUp = 0;
+  const waitInLevel = async () => { launchedByServerUp ||= f.launched.length; };
+  const set = await launchNetplay({ iwad: "freedoom2.wad", map: "MAP01", files: ["x.wad"], players: 1, observers: 1, lag: "100,0", basePort: 7900, gamePort: 10950 }, { ...f.deps, waitInLevel });
   assert.equal(f.launched.length, 3);
+  assert.equal(launchedByServerUp, 2, "the first client was booting before the server was up, and the second was not");
   assert.equal(f.launched[0].opts.map, "MAP01");
   assert.ok(f.launched[0].opts.extraArgs.includes("-host"));
-  assert.equal(f.launched[1].opts.connect, "127.0.0.1:10950");
+  assert.deepEqual([f.launched[1].opts.connect, f.launched[1].opts.connectArg], ["127.0.0.1:10950", false]);
   assert.equal(f.launched[1].opts.port, 7901);
   assert.equal(f.launched[1].opts.cvars.fua_net_fakeping, 100);
   assert.equal(f.launched[2].opts.cvars.fua_net_fakeping, undefined);
   assert.deepEqual(set.clients.map((c) => c.role), ["player", "observer"]);
-  assert.deepEqual(f.execs.map((e) => e[1]), ["join", "join"]);
+  assert.deepEqual(f.execs, [[7901, "join"], [7902, "join"]]);
   const session = netplaySession(set);
   assert.equal(session.server.port, 7900);
   assert.deepEqual(session.clients.map((c) => [c.role, c.port, c.lag, c.jitter, c.player]), [["player", 7901, 100, 0, 1], ["observer", 7902, 0, 0, 2]]);
@@ -324,4 +340,15 @@ test("a set names the first of its instances that left a crash log, and none whe
   assert.equal(setCrash({ server: null, clients: [] }, _fs), null);
   assert.equal(setCrash(null, _fs), null);
   assert.equal(memberName({ role: "observer", player: -1 }), "observer");
+});
+
+// [rc4l] A stopped engine's port frees a moment after it is gone, so the check waits for it rather than failing at once.
+test("portFreeWithin waits for a port that frees, and gives up on one that stays held", async () => {
+  let asks = 0;
+  assert.equal(await portFreeWithin(async () => ++asks >= 3, 10840, 1000, async () => {}), true);
+  assert.equal(asks, 3);
+  let waits = 0;
+  assert.equal(await portFreeWithin(async () => false, 10840, 300, async () => { waits++; }), false);
+  assert.equal(waits, 3);
+  assert.equal(await portFreeWithin(async () => false, 10840, 0, async () => { throw new Error("waited"); }), false);
 });

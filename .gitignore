@@ -96,3 +96,5 @@ build-tests-*/
 # rebuilds in under two seconds, so the generator is committed and the maps are not.
 src/zandronum/src/features/net-snapshot/testdata/widemap.wad
 src/zandronum/src/features/net-snapshot/testdata/widemap-huge.wad
+# [rc4l] Crash dumps msys bash writes beside a command it was running.
+*.stackdump

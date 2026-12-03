@@ -18,11 +18,14 @@ template <class Shader> struct ShaderCache
 	unsigned hits = 0, compiles = 0;
 };
 
+// [Doruk-Aksoy] The key a shader of `stage` and `text` is kept by.
+inline std::string ComputeShaderCacheKey(int stage, const std::string &text) { return std::to_string(stage) + ":" + text; }
+
 // [Doruk-Aksoy] The shader for `stage` and `text`, compiled by `compile` the first time they are asked for and kept, whatever it returned.
 template <class Shader, class Compile>
 Shader ComputeCachedShader(ShaderCache<Shader> &cache, int stage, const std::string &text, Compile compile)
 {
-	const std::string key = std::to_string(stage) + ":" + text;
+	const std::string key = ComputeShaderCacheKey(stage, text);
 	const auto found = cache.kept.find(key);
 	if (found != cache.kept.end()) { cache.hits++; return found->second; }
 	cache.compiles++;
