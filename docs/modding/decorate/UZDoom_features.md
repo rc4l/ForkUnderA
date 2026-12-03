@@ -465,6 +465,113 @@ actor SoulMark : Inventory
 }
 ```
 
+### Weapons and missiles
+
+`A_CustomPunch(damage, norandom, flags, pufftype, range, lifesteal, lifestealmax, armorbonustype, meleesound,
+misssound)` caps what a punch steals at `lifestealmax`. `CPF_STEALARMOR` turns the steal into armour, given as
+`armorbonustype`, and the last two sounds play on a hit and on a miss. `A_ReFire(flash, autoswitch)` with
+`autoswitch` false keeps an empty weapon up rather than switching away. `A_SelectWeapon(weapon, SWF_SELECTPRIORITY)`
+picks the best weapon the player holds when they lack the named one.
+
+```
+// A fist that turns half of each hit into armour, up to 150, with sounds of its own for a hit and a miss.
+actor VampireFist : Fist
+{
+    States
+    {
+    Fire:
+        PUNG B 4
+        PUNG C 4 A_CustomPunch(20, false, CPF_STEALARMOR, "BulletPuff", 0, 0.5, 150, "ArmorBonus", "*fist", "skeleton/swing")
+        PUNG D 5
+        PUNG C 4
+        PUNG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A revolver that stays in hand when its last round is gone, so the player chooses what to switch to.
+actor Revolver : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 6 A_FirePistol
+        PISG C 4
+        PISG B 5 A_ReFire("", false)
+        Goto Ready
+    }
+}
+
+// A panic button that brings up the BFG, or the best weapon at hand without one.
+actor PanicButton : CustomInventory
+{
+    +INVENTORY.INVBAR
+    Inventory.Icon "BFUGA0"
+    States
+    {
+    Spawn:
+        BFUG A -1
+        Stop
+    Use:
+        TNT1 A 0 A_SelectWeapon("BFG9000", SWF_SELECTPRIORITY)
+        Stop
+    }
+}
+```
+
+`A_BFGSpray`'s last argument takes `BFGF_MISSILEORIGIN`, firing the rays from the ball rather than its shooter, and
+`BFGF_HURTSOURCE`, which lets them hit the shooter. A spray with `+MTHRUSPECIES` passes over the shooter's own
+species. `A_Tracer2(traceang)` turns a missile at most `traceang` degrees each call, 19.6875 by default.
+`A_CheckLOF`'s last argument, `offsetforward`, starts the line that far ahead, as `offsetwidth` moves it aside.
+
+```
+// A ball that bursts where it lands, its rays catching the one who fired it if they stand too close.
+actor RecklessBFGBall : BFGBall
+{
+    States
+    {
+    Death:
+        BFE1 AB 8 Bright
+        BFE1 C 8 Bright A_BFGSpray("BFGExtra", 40, 15, 90, 1024, 32, 0, BFGF_MISSILEORIGIN | BFGF_HURTSOURCE)
+        BFE1 DEF 8 Bright
+        Stop
+    }
+}
+
+// Rays that spare the shooter's own species, sprayed with A_BFGSpray("KinSafeExtra").
+actor KinSafeExtra : BFGExtra
+{
+    +MTHRUSPECIES
+}
+
+// A homing rocket that turns at most 5 degrees at a time.
+actor LazyTracer : RevenantTracer
+{
+    States
+    {
+    Spawn:
+        FATB AB 2 Bright A_Tracer2(5)
+        Loop
+    }
+}
+
+// A zombie whose rocket leaves 40 ahead of it, checking its line of fire from there.
+actor BazookaZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS E 0 A_CheckLOF("Fire", 0, 0, 0, 0, 0, 0, 0, AAPTR_DEFAULT, 40)
+        Goto See
+    Fire:
+        POSS F 8 A_SpawnItemEx("Rocket", 40, 0, 32, 20, 0, 0, 0, SXF_NOCHECKPOSITION)
+        Goto See
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,

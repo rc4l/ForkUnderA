@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The DECORATE-gap scenario: one check actor and two markers per check, and the judge's reading of a world.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE } from "../scenarios/decorateuzdoom.mjs";
+import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
 import { compareOfflineAndOnline } from "../src/template.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
@@ -24,7 +24,7 @@ test("check ids are unique and every spot is inside the room", () => {
   assert.equal(new Set(CHECKS.map((c) => c.id)).size, CHECKS.length);
   CHECKS.forEach((_, i) => {
     const { x, y } = checkSpot(i);
-    assert.ok(x > 0 && x < ROOM_SIZE && y > 0 && y < ROOM_SIZE, `${x},${y}`);
+    assert.ok(x > 0 && x < ROOM_SIZE && y > 0 && y < ROOM_HEIGHT - 64, `${x},${y}`);
   });
 });
 

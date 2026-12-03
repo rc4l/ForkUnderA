@@ -1,0 +1,198 @@
+// [Doruk-Aksoy] UZDoom's weapon parameters a player's own weapon calls (features/decorate-uzdoom): exit 0 when CPF_STEALARMOR, A_ReFire's autoswitch and
+// SWF_SELECTPRIORITY each leave their mark in the player's inventory offline and on a player's client.
+//
+// usage:  node scenarios/decorateweapons.mjs [--uzdoom]   (--uzdoom plays the same steps in a UZDoom build and judges its log)
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
+import { runUzdoom } from "../src/uzdoom.mjs";
+import * as cap from "../src/capture.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+
+const BAG_NUM = 31900;
+
+// [Doruk-Aksoy] A weapon a line each: its properties, then Ready, Fire and the rest, with Freedoom's fist or pistol sprites.
+const weapon = (name, sprite, props, fire, ready = []) => `actor ${name} : Weapon
+{
+${props.map((p) => `\t${p}`).join("\n")}
+\tStates
+\t{
+\tSpawn:
+\t\t${sprite} A -1
+\t\tStop
+\tSelect:
+\t\t${sprite} A 1 A_Raise
+\t\tLoop
+\tDeselect:
+\t\t${sprite} A 1 A_Lower
+\t\tLoop
+\tReady:
+${ready.map((s) => `\t\t${s}`).join("\n")}
+\t\t${sprite} A 1 A_WeaponReady
+\t\tLoop
+\tFire:
+${fire.map((s) => `\t\t${s}`).join("\n")}
+\t\tGoto Ready
+\t}
+}
+`;
+
+export const DECORATE = `actor ZxPunchBag ${BAG_NUM}
+{
+\tHealth 100000
+\tRadius 16
+\tHeight 56
+\tMass 100000
+\tPainChance 0
+\t+SHOOTABLE
+\t+SOLID
+\t+NOBLOOD
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A -1
+\t\tStop
+\t}
+}
+actor ZxReAmmo : Ammo
+{
+\tInventory.MaxAmount 10
+}
+actor ZxReKept : Inventory
+{
+\tInventory.MaxAmount 10
+}
+actor ZxBestReady : Inventory
+{
+\tInventory.MaxAmount 1000
+}
+// [Doruk-Aksoy] Used rather than picked up, since ACS's GiveInventory puts back the pending weapon a pickup chose, in both engines.
+actor ZxSelBest : CustomInventory
+{
+\t+INVENTORY.INVBAR
+\tStates
+\t{
+\tUse:
+\t\tTNT1 A 0 A_SelectWeapon("None", SWF_SELECTPRIORITY)
+\t\tStop
+\t}
+}
+${weapon("ZxStealFist", "PUNG", ["Weapon.SelectionOrder 9000", "+WEAPON.MELEEWEAPON"],
+  ['PUNG B 4 A_CustomPunch(20, true, CPF_STEALARMOR, "BulletPuff", 0, 1.0)', "PUNG C 8"])}
+${weapon("ZxReGun", "PISG", ["Weapon.SelectionOrder 100", 'Weapon.AmmoType "ZxReAmmo"', "Weapon.AmmoUse 1", "Weapon.AmmoGive 1"],
+  ['PISG A 0 A_TakeInventory("ZxReAmmo", 1)', "PISG A 10", 'PISG A 0 A_ReFire("", false)', 'PISG A 0 A_GiveInventory("ZxReKept")'])}
+${weapon("ZxBestGun", "PISG", ["Weapon.SelectionOrder 1", "Weapon.AmmoUse 0"], ["PISG A 1"], ['PISG A 0 A_GiveInventory("ZxBestReady")'])}
+`;
+
+export function buildMap() {
+  const m = new UdmfMap();
+  m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 192, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
+    () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 256, y: 128, angle: 90, type: 1 });
+  m.thing({ x: 256, y: 176, angle: 270, type: BAG_NUM });
+  // [Doruk-Aksoy] Starts of their own for the observer and others, so no joiner telefrags the player who punches.
+  [2, 3, 4].forEach((type, i) => m.thing({ x: 64 + 64 * i, y: 448, angle: 270, type }));
+  return m;
+}
+
+// [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
+export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest"];
+export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
+export const behavior = () => acsScripts(GIVES.map((cls, i) => ({ code: [PCD.PUSHNUMBER, i, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE],
+  number: i + 1, type: SCRIPT.CLOSED, flags: SCRIPTF.NET })), GIVES);
+
+export const buildDecorateWeaponsPk3 = () => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(), { behavior: behavior() })) }, { name: "decorate.txt", data: DECORATE }]);
+
+// [Doruk-Aksoy] Each step: the console commands that play it (a press held for exact tics by the console's own wait), and the item whose count it then judges.
+export const STEPS = [
+  { id: "punchsteal", what: "A_CustomPunch's CPF_STEALARMOR drains 20 damage into 20 armour",
+    play: [`puke ${giveScript("ZxStealFist")}`, "wait 10", "use ZxStealFist", "wait 40", "+attack;wait 3;-attack", "wait 20"], mark: "BasicArmor", ok: (n) => n === 20 },
+  { id: "refirekeep", what: "A_ReFire's autoswitch false keeps an empty weapon up",
+    play: [`puke ${giveScript("ZxReGun")}`, "wait 10", "use ZxReGun", "wait 40", "+attack;wait 2;-attack", "wait 30"], mark: "ZxReKept", ok: (n) => n === 1 },
+  { id: "selectbest", what: "A_SelectWeapon's SWF_SELECTPRIORITY picks the best weapon when the named one is missing",
+    play: [`puke ${giveScript("ZxBestGun")}`, "wait 10", `puke ${giveScript("ZxSelBest")}`, "wait 10", "use ZxSelBest", "wait 100"], mark: "ZxBestReady", ok: (n) => n > 0 },
+];
+
+// [Doruk-Aksoy] What is wrong with a step's listing, naming the count read, or null.
+export function stepFault(step, inv) {
+  const n = count(inv, step.mark);
+  return step.ok(n) ? null : `${step.id} (${step.what}; ${step.mark} ${n})`;
+}
+
+// [Doruk-Aksoy] An item's amount in a printinv listing, both engines writing "Class #id (amount/max)"; 0 when it is not there.
+export function count(text, cls) {
+  const m = new RegExp(`\\b${cls} #\\d+ \\((\\d+)/`).exec(String(text));
+  return m ? Number(m[1]) : 0;
+}
+
+// [Doruk-Aksoy] Turns pickup switching off, so a weapon given only switches when a step asks: ours spells it switchonpickup 0.
+const NO_SWITCH = { ours: "switchonpickup 0", uzdoom: "neverswitchonpickup 1" };
+
+const verdict = (label, faults, pass) => (faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`);
+
+// [Doruk-Aksoy] Plays every step on one instance, the player's own, and lists what its inventory missed.
+async function playSteps(c) {
+  await c.rpc("sim.resume", {}).catch(() => {});
+  await cap.exec(c, NO_SWITCH.ours);
+  const faults = [];
+  for (const step of STEPS) {
+    for (const cmd of step.play) {
+      const wait = /^wait (\d+)$/.exec(cmd);
+      if (wait) await cap.waitTics(c, Number(wait[1]));
+      else await cap.exec(c, cmd);
+    }
+    const inv = await cap.exec(c, "printinv", { quietMs: 400 });
+    const fault = stepFault(step, inv);
+    if (fault) faults.push(fault);
+  }
+  return faults;
+}
+
+export async function judgeLaunch(c, inst, label) {
+  const faults = await playSteps(c);
+  return { line: verdict(label, faults, `${STEPS.length} weapon steps pass`), failed: faults.length ? 1 : 0 };
+}
+
+export async function judgeNetplay(set, label) {
+  const player = set.clients.find((cl) => cl.role === "player");
+  const faults = await playSteps(player.c);
+  return { lines: [verdict(`${label} player ${player.player}`, faults, `${STEPS.length} weapon steps pass on the player's client`)], failed: faults.length ? 1 : 0 };
+}
+
+// [Doruk-Aksoy] The same steps in UZDoom once its map has loaded, each printing its listing after an echo that names it.
+export function uzdoomChain() {
+  return [NO_SWITCH.uzdoom, "wait 35", ...STEPS.flatMap((s) => [...s.play, `echo zxstep ${s.id}`, "printinv"]), "wait 5", "quit"].join(";");
+}
+
+export function judgeUzdoomLog(log) {
+  const parts = String(log).split(/zxstep (\w+)/);
+  return STEPS.flatMap((s) => {
+    const at = parts.indexOf(s.id);
+    if (at < 0) return [`${s.id} printed nothing`];
+    const fault = stepFault(s, parts[at + 1]);
+    return fault ? [fault] : [];
+  });
+}
+
+export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateweapons-uz-")), run = runUzdoom } = {}) {
+  const file = path.join(dir, "decorateweapons-uz.pk3");
+  fs.writeFileSync(file, buildDecorateWeaponsPk3());
+  const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), timeoutMs: 90000 }));
+  return { line: verdict("uzdoom", faults, `${STEPS.length} weapon steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
+}
+
+export const SIDES = [{ name: "vk", noGl: true }];
+// [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, a player who fires and an observer.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+
+if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {
+  const r = runInUzdoom();
+  console.log(r.line);
+  process.exit(r.failed ? 1 : 0);
+} else {
+  runScenarioIfMain(import.meta.url, () => ({ name: "decorateweapons", wad: buildDecorateWeaponsPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS,
+    judgeLaunch, judgeNetplay }), compareOfflineAndOnline);
+}

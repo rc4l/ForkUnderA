@@ -40,4 +40,10 @@ void SendWeaponAmmo(int playernum, AWeapon *weapon)
 		SERVERCOMMANDS_GiveInventory(ULONG(playernum), weapon->Ammo2);
 }
 
+void SendPlayerArmor(int playernum)
+{
+	if (zx::net::IsServer())
+		SERVERCOMMANDS_SetPlayerArmor(ULONG(playernum));
+}
+
 }} // namespace zx::netreplication

@@ -26,6 +26,7 @@
 #include "deathmatch.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
+#include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] A_Tracer2's turn
 
 // Include all the other Strife stuff here to reduce compile time
 #include "a_acolyte.cpp"
