@@ -25,6 +25,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/clock_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
+#include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -174,12 +175,17 @@ static unsigned int  g_enteredCount = 0;
 #define CLENT_FIRE_MATCH_UNITS   96
 #define CLENT_FIRE_MATCH_MS      1000    // past this, no shot explains it
 
-static unsigned int  g_fireMS = 0;       // when the trigger was acted on
-static int           g_fireX = 0, g_fireY = 0;   // map units
-static bool          g_fireArmed = false;
+// [Kaori-Chani] Shots and nearby missiles held for pairing by tic (ownfire_compute), and the client
+// tic the newest local block said its server had processed.
+static SnapOwnFire   g_ownFire;
+static bool         g_ownFireReady = false;
+static unsigned int g_ownFireServed = 0;
+static unsigned int g_fireDoubles = 0;    // second arms at a tic already held
 static unsigned int  g_fireHist[CLENT_FIRE_BUCKETS] = { 0, 0, 0, 0, 0 };
 static unsigned int  g_fireSamples = 0, g_fireWorstMS = 0;
 static unsigned int  g_fireUnmatched = 0;   // shots no enter was paired with
+static unsigned int  g_fireUntimed = 0;     // pairs whose served tic's time had gone
+static unsigned int  g_fireWindSum = 0, g_fireWindWorst = 0;   // fire to served tics
 static unsigned int  g_fireTrackId = 0;     // the matched shot, still being watched
 static unsigned int  g_fireTrackRecs = 0;   // POS records it has received
 // Kept per ordinal record, in units a tic, not summed.
@@ -188,9 +194,16 @@ static unsigned int  g_fireJumpN[4] = { 0, 0, 0, 0 };
 static double        g_fireJumpWorst[4] = { 0.0, 0.0, 0.0, 0.0 };
 
 void zx::netsnapshot::LocalFireStats(unsigned int* hist, unsigned int& samples,
-	unsigned int& worstMS, unsigned int& unmatched,
+	unsigned int& worstMS, unsigned int& unmatched, unsigned int& doubles,
+	unsigned int& windSum, unsigned int& windWorst, unsigned int& untimed,
 	double* jumpAcc, unsigned int* jumpN, double* jumpWorst)
 {
+	doubles = g_fireDoubles;
+	g_fireDoubles = 0;
+	windSum = g_fireWindSum;
+	windWorst = g_fireWindWorst;
+	untimed = g_fireUntimed;
+	g_fireWindSum = g_fireWindWorst = g_fireUntimed = 0;
 	for (unsigned int i = 0; i < CLENT_FIRE_BUCKETS; ++i)
 	{
 		hist[i] = g_fireHist[i];
@@ -210,17 +223,65 @@ void zx::netsnapshot::LocalFireStats(unsigned int* hist, unsigned int& samples,
 	g_fireSamples = g_fireWorstMS = g_fireUnmatched = 0;
 }
 
-void zx::netsnapshot::NoteLocalFire(int x, int y)
+// [Kaori-Chani] A pairing's outcome counted: the shots given up unmatched, and a pair's wait
+// bucketed with its missile watched for the speed of its next records.
+static void clent_OwnFireCount(const SnapOwnFireOut& o)
 {
-	// A shot still waiting for its enter is replaced, not queued.
-	if (g_fireArmed)
-		++g_fireUnmatched;
+	g_fireUnmatched += o.expired;
+	if (o.paired == false)
+		return;
+	// [Kaori-Chani] One whose served tic's predicted time had gone is still watched, but untimed.
+	if (o.timed == false)
+	{
+		++g_fireUntimed;
+		g_fireTrackId = o.id;
+		g_fireTrackRecs = 0;
+		return;
+	}
+	const unsigned int waited = o.waitMS;
+	const int b = (waited < 35) ? 0 : (waited < 70) ? 1 : (waited < 105) ? 2
+		: (waited < 175) ? 3 : 4;
+	++g_fireHist[b];
+	++g_fireSamples;
+	if (waited > g_fireWorstMS)
+		g_fireWorstMS = waited;
+	g_fireWindSum += o.windupTics;
+	if (o.windupTics > g_fireWindWorst)
+		g_fireWindWorst = o.windupTics;
+	// Its next few position records, whose catch-up tells enter latency from the bit's
+	// warm-up (9.3).
+	g_fireTrackId = o.id;
+	g_fireTrackRecs = 0;
+}
 
+static void clent_OwnFireInit()
+{
+	if (g_ownFireReady == false)
+	{
+		ComputeOwnFireReset(g_ownFire, CLENT_FIRE_MATCH_UNITS, CLENT_FIRE_MATCH_MS);
+		g_ownFireReady = true;
+	}
+}
+
+void zx::netsnapshot::NoteLocalFire(int x, int y, unsigned int tic)
+{
+	clent_OwnFireInit();
 	// Taken here, not passed in: the matcher subtracts it from an arrival on this clock.
-	g_fireMS = NowMS();
-	g_fireX = x;
-	g_fireY = y;
-	g_fireArmed = true;
+	SnapOwnShot s;
+	s.tic = tic;
+	s.ms = NowMS();
+	s.x = x;
+	s.y = y;
+	SnapOwnFireOut o;
+	if (ComputeOwnFireArm(g_ownFire, s, o) == false)
+		++g_fireDoubles;
+	clent_OwnFireCount(o);
+}
+
+void zx::netsnapshot::NoteLocalTic(unsigned int tic)
+{
+	clent_OwnFireInit();
+	ComputeOwnFireTic(g_ownFire, tic, NowMS());
 }
 
 // Sampler exits, as SnapSampleCensus in the header describes them.
@@ -821,6 +882,12 @@ void zx::netsnapshot::ForgetWorld()
 {
 	// Before the early return: no ghost table says nothing about the stream.
 	g_mapJoined = false;
+	// [Kaori-Chani] And the own-fire census, whose held shots, missiles and served tic name the old
+	// map's tics and ids: emptied on the next arm or missile, the doubles and watch cleared now.
+	g_ownFireReady = false;
+	g_ownFireServed = 0;
+	g_fireDoubles = 0;
+	g_fireTrackId = 0;
 
 	// No clent_Init(), since the teardown also runs where no table exists.
 	if (g_ghosts == NULL)
@@ -1333,13 +1400,16 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// Ahead of the presence test, as the local player has no ghost to test.
 	if ((type & SNAPEV_TYPEMASK) == SNAPEV_LOCAL)
 	{
+		SnapLocalState st;
+		ReadLocal(pPayload, g_mapFrame, st);
+		// [Kaori-Chani] In the payload's prefix, so ahead of the missiles it carries, which the
+		// own-fire census pairs by the client tic it says its server had processed.
+		g_ownFireServed = st.clientTic;
 		if (g_localSink == NULL)
 		{
 			++g_localNoSink;
 			return;
 		}
-		SnapLocalState st;
-		ReadLocal(pPayload, g_mapFrame, st);
 		g_localSink(id, st, g_applyingGameTic);
 		++g_localApplied;
 		return;
@@ -1898,37 +1968,20 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			if ((g_enteredIds != NULL) && (g_enteredCount < SNAP_MAXID))
 				g_enteredIds[g_enteredCount++] = id;
 
-			// The local player's shot arriving, when it first can be drawn.
-			if (g_fireArmed && g.everMissile)
+			// The local player's shot arriving, when it first can be drawn, paired by tic (through
+			// the helper that defines the position scale), before or after its shot's arm.
+			if (g.everMissile)
 			{
-				const unsigned int waited = wallMS - g_fireMS;
-				if (waited > CLENT_FIRE_MATCH_MS)
-				{
-					g_fireArmed = false;
-					++g_fireUnmatched;
-				}
-				else
-				{
-					// Through the helper that defines the position scale.
-					const int dx = PosToUnits(st.qx) - g_fireX;
-					const int dy = PosToUnits(st.qy) - g_fireY;
-					if ((dx * dx + dy * dy)
-						<= (CLENT_FIRE_MATCH_UNITS * CLENT_FIRE_MATCH_UNITS))
-					{
-						const int b = (waited < 35) ? 0 : (waited < 70) ? 1
-							: (waited < 105) ? 2 : (waited < 175) ? 3 : 4;
-						++g_fireHist[b];
-						++g_fireSamples;
-						if (waited > g_fireWorstMS)
-							g_fireWorstMS = waited;
-						g_fireArmed = false;
-
-						// Its next few position records, whose catch-up tells
-						// enter latency from the bit's warm-up (9.3).
-						g_fireTrackId = id;
-						g_fireTrackRecs = 0;
-					}
-				}
+				clent_OwnFireInit();
+				SnapOwnMissile m;
+				m.servedTic = g_ownFireServed;
+				m.ms = wallMS;
+				m.x = PosToUnits(st.qx);
+				m.y = PosToUnits(st.qy);
+				m.id = id;
+				SnapOwnFireOut o;
+				ComputeOwnFireMissile(g_ownFire, m, o);
+				clent_OwnFireCount(o);
 			}
 		}
 		else

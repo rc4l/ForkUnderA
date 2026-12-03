@@ -564,17 +564,25 @@ struct SnapCosSpawner
 	int			clientBit;
 	int			telefragBit;
 	int			tidParam;
+	// [Kaori-Chani] The class an action spawns when it takes none as a parameter (classParam -1).
+	const char*	fixedClass;
 	actionf_p	func;
 };
 }
 static SnapCosSpawner g_cosSpawners[] =
 {
-	{ "A_SpawnItem",		0, -1, 0, 0, -1,				NULL },
-	{ "A_SpawnItemEx",		0, 8, 1 << 7, 1 << 6, 10,		NULL },	// SIXF_CLIENTSIDE, SIXF_TELEFRAG
-	{ "A_CustomMissile",	0, -1, 0, 0, -1,				NULL },
-	{ "A_SpawnDebris",		0, -1, 0, 0, -1,				NULL },
-	{ "A_SpawnProjectile",	0, -1, 0, 0, -1,				NULL },
-	{ "A_SpawnObject",		0, -1, 0, 0, -1,				NULL },
+	{ "A_SpawnItem",		0, -1, 0, 0, -1,				NULL, NULL },
+	// [Kaori-Chani] A_SpawnItemEx's client and telefrag bits are SIXF_CLIENTSIDE and SIXF_TELEFRAG.
+	{ "A_SpawnItemEx",		0, 8, 1 << 7, 1 << 6, 10,		NULL, NULL },
+	{ "A_CustomMissile",	0, -1, 0, 0, -1,				NULL, NULL },
+	{ "A_SpawnDebris",		0, -1, 0, 0, -1,				NULL, NULL },
+	{ "A_SpawnProjectile",	0, -1, 0, 0, -1,				NULL, NULL },
+	{ "A_SpawnObject",		0, -1, 0, 0, -1,				NULL, NULL },
+	// [Kaori-Chani] Stock actions whose spawns a client makes for itself: A_Tracer's smoke, before
+	// it returns ahead of the steering on a client, and the Icon of Sin's rockets.
+	{ "A_Tracer",			-1, -1, 0, 0, -1,				"RevenantTracerSmoke", NULL },
+	{ "A_BrainScream",		-1, -1, 0, 0, -1,				"Rocket", NULL },
+	{ "A_BrainExplode",		-1, -1, 0, 0, -1,				"Rocket", NULL },
 };
 typedef char snap_assert_aaptr[((SNAP_AAPTR_NULL == AAPTR_NULL)
 	&& (SNAP_AAPTR_TARGET == AAPTR_TARGET) && (SNAP_AAPTR_MASTER == AAPTR_MASTER)
@@ -803,14 +811,20 @@ static bool snap_CosActionOk(const PClass* pSelf, const FState* pState, const ch
 				return false;
 			}
 		}
-		FxExpression* pClass = snap_CosConstParam(pState, sp.classParam);
-		if (pClass == NULL)
+		const PClass* pSpawn = NULL;
+		if (sp.fixedClass != NULL)
+			pSpawn = PClass::FindClass(sp.fixedClass);
+		else
 		{
-			why = "spawns a computed class with";
-			what = sp.name;
-			return false;
+			FxExpression* pClass = snap_CosConstParam(pState, sp.classParam);
+			if (pClass == NULL)
+			{
+				why = "spawns a computed class with";
+				what = sp.name;
+				return false;
+			}
+			pSpawn = pClass->EvalExpression(NULL).GetClass();
 		}
-		const PClass* pSpawn = pClass->EvalExpression(NULL).GetClass();
 		if ((pSpawn == NULL) || (pSpawn->ActorInfo == NULL))
 			return true;			// spawns nothing
 		pSpawn = pSpawn->ActorInfo->GetReplacement()->Class;
