@@ -79,11 +79,12 @@ const SEEKER_DECORATE = "actor MwLauncher\n{\n  Radius 8\n  Height 16\n  +NOGRAV
   + "  +NOGRAVITY\n  +DONTSPLASH\n  +SEEKERMISSILE\n  States\n  {\n  Spawn:\n"
   + "    BAL1 A 2 A_CustomMissile(\"MwTrail\", 0, 0, 0, 0)\n    Loop\n"
   + "  Death:\n    BAL1 C 6\n    Stop\n  }\n}\n";
-// [Kaori-Chani] Part K: a ball trailing every tic at its target, which stands in Death long
-// enough for the server to read where it stopped, and a solid block near the players it hits.
+// [Kaori-Chani] Part K: a ball trailing every tic from two frames, its ring leaving seed in flight,
+// standing in Death for its stop to be read, and the solid block near the players it hits.
 const BALL_DECORATE = "actor MwBall\n{\n  Radius 6\n  Height 8\n  Speed 4\n  Damage 0\n"
   + "  +MISSILE\n  +NOGRAVITY\n  +DONTSPLASH\n  States\n  {\n  Spawn:\n"
-  + "    BAL1 A 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n    Loop\n"
+  + "    BAL1 A 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n"
+  + "    BAL1 B 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n    Loop\n"
   + "  Death:\n    BAL1 C 700\n    Stop\n  }\n}\n"
   + "actor MwBlock\n{\n  Radius 16\n  Height 64\n  +SOLID\n  States\n  {\n  Spawn:\n"
   + "    BAR1 A -1\n    Stop\n  }\n}\n";
@@ -134,9 +135,10 @@ export const SMOKE_LIFE = 20;
 export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
 // [Kaori-Chani] Part K's launchers, the blocks the balls fly west into, near enough the players
 // that a client animates the balls itself, their speed, the tics to A's launcher going and to
-// each stop being read, and how near a stop a client counts trail.
+// each stop being read, how near a stop a client counts trail, and the stall that makes a frame
+// owe about three tics (86 ms).
 export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4, K_LEAD = 20,
-  K_READ = 350, K_NEAR = 2;
+  K_READ = 350, K_NEAR = 2, K_STALL_US = 80000;
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -699,7 +701,11 @@ export async function judgeNetplay(set, label, { config }) {
   for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
   const beforeK = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   const casters = [];
+  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US over part K, so each owes the
+  // few tics a busy client's catch-up runs at the stop, well under the ring's 16-tic re-seed.
+  for (const m of set.clients) await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
   const stops = await all(`puke ${N.K}`, K_READ + 35, "mwk");
+  for (const m of set.clients) await cap.exec(m.c, "fua_debug_framestall_us 0");
   await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) {
     add(m, judgeK(rowsOf(stops.get(m), "mwk")));
