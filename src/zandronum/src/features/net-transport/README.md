@@ -16,6 +16,10 @@ The game's UDP socket as tests drive it: a simulated ping and packet loss, set p
   for its next tic wakes as one arrives (`WaitForDatagram`) where it slept a millisecond at a time. Ping counts
   from arrival (`NETWORK_GetArrivalMS`), so a slow tick is not read as a client's lag (`netstall`). Parsing,
   sending and the simulated conditions stay on the main thread; a client reads its socket inline, as before.
+- A server drops a datagram from its own game socket (its port, from loopback or its own address) before it reads
+  it as a connection attempt (`ComputeFromOwnSocket`). A host's own browser asking after its server, as Continue
+  does when the last server is the host's own address, had the server answer itself, take the answer for an
+  unknown challenge and ignore all of loopback for ten seconds (`netselfquery`).
 - The held packets keep their own monotonic clock: `I_MSTime` counts from a base set only once the timer is
   chosen, so a packet held at startup came due nine days later and every one behind it waited.
 
@@ -36,6 +40,8 @@ the netcode are counted by `net-sockets-through-transport` (`tools/boundary-rule
 - `computation/zstdwire_compute.{h,cpp}`: Zandronum 3.3's zstd wire decisions — the level clamp, the try-zstd
   gate, the smart Huffman fallback and the frame check with its one-in-2^32 misread — tested in
   `computation/zstdwire_compute_test.cpp`.
+- `computation/ownsocket_compute.{h,cpp}`: whether a datagram came from the server's own socket, tested in
+  `computation/ownsocket_compute_test.cpp`.
 - `netconditions.{h,cpp}`: the cvars and the two queues.
 - `recvthread.{h,cpp}`: a server's receive thread and its queue.
 
@@ -47,6 +53,8 @@ the netcode are counted by `net-sockets-through-transport` (`tools/boundary-rule
   socket; `NETWORK_SetReceiveThread` starts and stops it, and `NETWORK_Destruct` stops it.
 - `sv_main.cpp` `SERVER_Tick`: follows `sv_fua_receivethread` and waits with `WaitForDatagram`;
   `server_UpdateClientPing` takes `NETWORK_GetArrivalMS`.
+- `sv_main.cpp` `SERVER_DetermineConnectionType`: returns before the flood checks on `ComputeFromOwnSocket` of
+  the sender and `NETWORK_GetCachedLocalAddress`.
 - `network.cpp` `NETWORK_LaunchPacket`: an encoded packet is handed to `HoldOutbound` before `sendto`, and
   `network_SendHeldPackets` sends those due.
 - `network.cpp` `NETWORK_GetPackets`: under conditions, `network_TakeHeldInbound` holds every waiting datagram

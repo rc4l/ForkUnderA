@@ -1931,6 +1931,7 @@ add_executable( zdoom WIN32
 	features/quake-movement/elevatorjump.cpp
 	features/speedometer/speedometer.cpp
 	features/crosshair/crosshair.cpp
+	features/corpse-slide/corpseslide.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp
 	features/swept-missiles/sweptmove.cpp

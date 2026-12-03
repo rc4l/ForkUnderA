@@ -97,6 +97,13 @@ void SendBlockedStop(AActor *actor, bool wasMoving)
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_VELX | CM_VELY);
 }
 
+void SendCorpseSlide(AActor *actor)
+{
+	// [Doruk-Aksoy] Whole, as the client's copy never took the push that moved it.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY);
+}
+
 void SendThingOrigin(AActor *actor)
 {
 	// [Doruk-Aksoy] Whole, as a script may put it where the last send already said.

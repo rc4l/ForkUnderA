@@ -1,10 +1,10 @@
-// [Doruk-Aksoy] A hosted map with nothing moving, where a client throws away the reliable packet carrying a server cvar change and nothing reliable follows: exit 0 when that client, and an observer that lost nothing, hold the change within a few seconds anyway, in snapshot mode on loopback and at 100 ms of ping.
+// [Doruk-Aksoy] A hosted map with nothing moving, where a client throws away the reliable packet carrying a server cvar change and nothing reliable follows: exit 0 when that client, and an observer that lost nothing, hold the change within a few seconds anyway, in snapshot mode and in legacy mode, on loopback and at 100 ms of ping.
 //
 // usage:  node scenarios/nettailloss.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server cvar a server sends its clients when it changes (SVC2_SETCVAR), harmless on a map without monsters.
 export const CVAR = "sv_fua_monsterstairs";
@@ -61,10 +61,12 @@ export async function judgeNetplay(set, label) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] A player whose packets are thrown away and an observer whose are not, in snapshot mode, whose every datagram names the newest reliable sequence; in legacy mode nothing does, and the change never came.
+// [Doruk-Aksoy] A player whose packets are thrown away and an observer whose are not, in snapshot mode, whose every datagram names the newest reliable sequence, and in legacy mode, where only the server's reliable keepalive a second does, and before it the change never came.
 export const CONFIGS = [
   { name: "lan", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "ping100", players: 1, observers: 1, lag: "100", serverCvars: SNAP_SERVER_CVARS },
+  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "legacyping100", players: 1, observers: 1, lag: "100", serverCvars: LEGACY_SERVER_CVARS },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "nettailloss", wad: buildTailLossWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
