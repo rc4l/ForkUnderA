@@ -8,8 +8,11 @@
 
 namespace zx { namespace hwrender {
 
-// [Doruk-Aksoy] fua_dg_spirv_optimize's `setting`: 1 always, 0 never, and anything else (the default) only on WebGPU, whose WGSL conversion has not been checked without it.
-bool ComputeOptimizeSpirv(int setting, bool webgpu);
+// [Doruk-Aksoy] The device a shader's SPIR-V is made for.
+enum class SpirvDevice { Vulkan, OpenGL, WebGPU };
+
+// [Doruk-Aksoy] fua_dg_spirv_optimize's `setting`: 1 always, 0 never, anything else (the default) only on WebGPU, and never on OpenGL, whose GL text the optimizer's inlining grows 4.4 times for the driver to compile.
+bool ComputeOptimizeSpirv(int setting, SpirvDevice device);
 
 }} // namespace zx::hwrender
 

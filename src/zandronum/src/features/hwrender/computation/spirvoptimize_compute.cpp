@@ -5,10 +5,11 @@
 
 namespace zx { namespace hwrender {
 
-bool ComputeOptimizeSpirv(int setting, bool webgpu)
+bool ComputeOptimizeSpirv(int setting, SpirvDevice device)
 {
+	if (device == SpirvDevice::OpenGL) return false;
 	if (setting == 0 || setting == 1) return setting == 1;
-	return webgpu;
+	return device == SpirvDevice::WebGPU;
 }
 
 }} // namespace zx::hwrender
