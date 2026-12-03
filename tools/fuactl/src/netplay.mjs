@@ -237,7 +237,7 @@ export async function closeNetplay(set, stop = stopInstance) {
 
 // [rc4l] The set: a server in the map, then each client of clientRoles joined in turn (the late joiner left to the caller's addClient).
 export async function launchNetplay(opts = {}, deps = {}) {
-  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, timeoutMs = scaled(60000) } = deps;
+  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, portWaitMs = 3000, timeoutMs = scaled(60000) } = deps;
   const { iwad, map, files = [], players = 1, observers = 0, lag = "", loss = "", jitter = "", basePort = NETPLAY_BRIDGE_PORT, gamePort = NETPLAY_GAME_PORT,
     forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan" } = opts;
   const roles = clientRoles({ players, observers });
@@ -246,7 +246,7 @@ export async function launchNetplay(opts = {}, deps = {}) {
   const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [] };
   const specs = roles.map((role, i) => ({ role, lag: lags[i], loss: losses[i], jitter: jitters[i], cvars: perClientCvars, forUser: forUser && i === 0, args: clientExtraArgs[i] || [] }));
   // [Doruk-Aksoy] Checked before any launch, since the first client connects while its server boots and would join another engine holding the port.
-  if (!(await portFree(gamePort))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);
+  if (!(await portFreeWithin(portFree, gamePort, portWaitMs))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);
   let first = null;
   try {
     // [rc4l] Announcing through its cvar, so a caller's sv_broadcast 0 still turns it off.
@@ -273,6 +273,15 @@ export function udpPortFree(port, host = "127.0.0.1") {
     s.once("error", () => { s.close(); resolve(false); });
     s.bind(port, host, () => s.close(() => resolve(true)));
   });
+}
+
+// [rc4l] Whether port frees within timeoutMs, since Windows releases a stopped engine's socket a moment after the process is gone.
+export async function portFreeWithin(portFree, port, timeoutMs = 3000, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  for (let left = timeoutMs; ; left -= 100) {
+    if (await portFree(port)) return true;
+    if (left <= 0) return false;
+    await wait(100);
+  }
 }
 
 // [rc4l] The set as the session file records it, so later commands reach each instance by port and token.
