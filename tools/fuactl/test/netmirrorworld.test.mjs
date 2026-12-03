@@ -7,7 +7,8 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
-  serverEvents } from "../scenarios/netmirrorworld.mjs";
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE }
+  from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
@@ -109,15 +110,32 @@ test("netmirrorworld's part H wants a wound out of view read within its tics", (
 
 test("netmirrorworld's part I wants tracer smoke on a client once tracers flew", () => {
   assert.deepEqual(judgeI([[30]], [[30, 2]]), []);
-  assert.deepEqual(judgeI([[15]], [[30, 2]]), []);
-  assert.deepEqual(judgeI([[45]], [[30, 2]]), []);
+  assert.deepEqual(judgeI([[1]], [[30, 2]]), [], "any smoke, however little");
+  assert.deepEqual(judgeI([[12]], [[30, 2]]), [], "0.41 times, a ring seeded a tic off");
+  assert.deepEqual(judgeI([[45]], [[30, 2]]), [], "1.50 times, the same the other way");
+  assert.deepEqual(judgeI([[74]], [[30, 2]]), [], "just under 2.5 times");
   assert.match(judgeI([[0]], [[30, 2]])[0],
-    /0 RevenantTracerSmoke on this client against 30 on the server, not 0.5 to 1.5 times/);
-  assert.match(judgeI([[54]], [[30, 2]])[0], /54 RevenantTracerSmoke .* against 30/);
-  assert.match(judgeI([[14]], [[30, 2]])[0], /14 RevenantTracerSmoke .* against 30/);
+    /0 RevenantTracerSmoke on this client against 30 on the server, not more than 0 and under/);
+  assert.match(judgeI([[75]], [[30, 2]])[0], /75 RevenantTracerSmoke .* under 2.5 times/);
+  assert.match(judgeI([[90]], [[30, 2]])[0], /90 RevenantTracerSmoke/, "3 times, a double");
   assert.deepEqual(judgeI([[0]], [[0, 2]]), [], "the server's own fault, judged there");
   assert.deepEqual(judgeI([[0]], []), []);
   assert.deepEqual(judgeI([], [[30, 2]]), ["I: logged nothing"]);
+});
+
+test("netmirrorworld's part I fails a client sent the smoke it makes itself", () => {
+  assert.equal(SMOKE_LIFE, 20, "PUFF ABABC 4");
+  const log = "[snap] cosmetic events: 3 received (0 blood), 3 copies (0 plain) | x\n"
+    + "[snap] events: 9 applied\n[snap] cosmetic events: 12 received (1 blood), 12 copies\n";
+  assert.equal(eventsReceived(log), 15);
+  assert.equal(eventsReceived(undefined), 0);
+  assert.deepEqual(judgeIEvents(0, [[600, 2]]), []);
+  assert.deepEqual(judgeIEvents(14, [[600, 2]]), [], "under half the 30 spawns: strays");
+  assert.match(judgeIEvents(15, [[600, 2]])[0],
+    /15 cosmetic events reached this client while the tracers smoked, against the 30 or more/);
+  assert.match(judgeIEvents(31, [[600, 2]])[0], /31 cosmetic events/, "a double, one a spawn");
+  assert.deepEqual(judgeIEvents(50, [[0, 2]]), [], "no smoke on the server, judged there");
+  assert.deepEqual(judgeIEvents(50, []), []);
 });
 
 test("netmirrorworld's part I fails on the server when a tracer went or none smoked", () => {
@@ -134,6 +152,9 @@ test("netmirrorworld judges part D by what the server runs under a --matrix sett
   const own2 = laid.find((c) => c.name === "level2-lan");
   assert.equal(serverLevel(CONFIGS.find((c) => c.name === "level2-lan")), 2);
   assert.equal(serverLevel(own2), 3);
+  assert.deepEqual(CONFIGS.map(clientStats), [0, 0, 0, 0]);
+  const stats = withEverySideCvars({ configs: CONFIGS }, { fua_snap_stats: "5" }).configs;
+  assert.deepEqual(stats.map(clientStats), [5, 5, 5, 5], "parts D and I give a matrix's back");
   assert.equal(serverEvents(own2), 0);
   assert.deepEqual(laid.map(serverLevel), [3, 3, 3, 3]);
 });

@@ -111,8 +111,12 @@ export const ZOMBIE_HEALTH = 20;
 // [Kaori-Chani] Part I's tracers, clear of what earlier parts leave, which a still missile explodes
 // on, and the tics each machine counts the smoke a client makes itself (ComputeCosClientMakes).
 export const TRACER_SPOT = [700, 150, 32], SMOKE_TICS = 140;
-// [Kaori-Chani] A client's smoke against the server's, its mirrors making their own and no second.
-export const SMOKE_RATIO = [0.5, 1.5];
+// [Kaori-Chani] A backstop wide of the 0.41 to 1.50 times a ring seeded a tic off strays smoke to,
+// not what catches a double, which can read under it (1.82 on the runner): judgeIEvents does.
+export const SMOKE_MAX = 2.5;
+// [Kaori-Chani] RevenantTracerSmoke's life, PUFF ABABC 4, so the server's sum over the window holds
+// at least sum / SMOKE_LIFE spawns, each with A_Tracer's puff.
+export const SMOKE_LIFE = 20;
 // [Kaori-Chani] Part J's launcher, the seeker's speed east, the tics it flies before the server
 // removes the launcher, and the tics each client then counts its trail.
 export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
@@ -385,10 +389,29 @@ export function judgeI(rows, server) {
   if (!(s > 0)) return [];
   const r = rows[0];
   if (!r) return ["I: logged nothing"];
-  if ((r[0] < s * SMOKE_RATIO[0]) || (r[0] > s * SMOKE_RATIO[1]))
+  if (!(r[0] > 0) || (r[0] >= s * SMOKE_MAX))
     return [`I: ${r[0]} RevenantTracerSmoke on this client against ${s} on the server, not `
-      + `${SMOKE_RATIO[0]} to ${SMOKE_RATIO[1]} times`];
+      + `more than 0 and under ${SMOKE_MAX} times`];
   return [];
+}
+
+// [Kaori-Chani] The cosmetic events a client's [snap] report says it received.
+export function eventsReceived(log) {
+  let n = 0;
+  const line = /\[snap\] cosmetic events: (\d+) received/g;
+  for (const m of String(log).matchAll(line)) n += Number(m[1]);
+  return n;
+}
+
+// [Kaori-Chani] Part I's double: only the tracers spawn in its window, their smoke and puffs kept
+// off the wire, so half a double's events (one a spawn, sum / SMOKE_LIFE or more) fails a client.
+export function judgeIEvents(received, server) {
+  const s = server[0]?.[0];
+  if (!(s > 0)) return [];
+  const spawns = Math.ceil(s / SMOKE_LIFE);
+  if (received < spawns / 2) return [];
+  return [`I: ${received} cosmetic events reached this client while the tracers smoked, against`
+    + ` the ${spawns} or more smoke the server spawned, so it was sent what it makes itself`];
 }
 
 // [Kaori-Chani] The pistol's faults: every shot traced, and the shooter's trace hitting the monster
@@ -475,6 +498,17 @@ async function heardAfter(set, members, command, tics, tag) {
   const silent = () => heard.some(([, h]) => !rowsOf(h.text(), tag).length);
   for (let more = 0; more < MORE && silent(); more += 5) await cap.waitTics(set.server.c, 5);
   return new Map(heard.map(([m, h]) => { const t = h.text(); h.off(); return [m, t]; }));
+}
+
+// [Kaori-Chani] `command` on every client, then until each has written a report past it, and a
+// second more for the report's last lines, as a busy client prints late.
+async function reportNow(set, command) {
+  const from = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
+  for (const m of set.clients) await cap.exec(m.c, command, { quietMs: 120 });
+  const unreported = () => set.clients.some((m) =>
+    !/\[snap\] /.test(readEngineLog(m.inst).slice(from.get(m))));
+  for (let t = 0; t < MORE && unreported(); t += 5) await cap.waitTics(set.server.c, 5);
+  await cap.waitTics(set.server.c, 35);
 }
 
 const report = async (c) => {
@@ -566,7 +600,7 @@ export async function judgeNetplay(set, label, { config }) {
   add(shooter, judgePuffs({ plain: shotTotals(text.slice(lane.plainFrom, lane.soundFrom)),
     sound: shotTotals(text.slice(lane.soundFrom, lane.soundTo)),
     zombies: shotTotals(text.slice(lane.soundTo)) }, serverLevel(config), serverEvents(config)));
-  await cap.exec(shooter.c, "fua_snap_stats 0", { quietMs: 120 });
+  await cap.exec(shooter.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   const keep = await all(`puke ${N.E_KEEP}`, 70, "mwe1");
   await cap.exec(sc, `puke ${N.E_REMOVE}`, { quietMs: 300 });
   await cap.waitTics(sc, 105);
@@ -581,6 +615,11 @@ export async function judgeNetplay(set, label, { config }) {
   each(await all(`puke ${N.F_READ}`, 70, "mwf"), (t) => judgeF(rowsOf(t, "mwf")));
   each(await all(`puke ${N.G_READ}`, 70, "mwg"), (t) => judgeG(rowsOf(t, "mwg")));
   each(await all(`puke ${N.H}`, 70, "mwh"), (t) => judgeH(rowsOf(t, "mwh")));
+  // [Kaori-Chani] One report clearing what came before part I's window and one after it, none
+  // between, as a report a second stalls a client that draws in software past its smoke line.
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
+  const before = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   const heardServer = cap.listen(sc);
   await cap.exec(sc, `puke ${N.I}`, { quietMs: 300 });
   await cap.waitTics(sc, 35);
@@ -589,6 +628,11 @@ export async function judgeNetplay(set, label, { config }) {
   heardServer.off();
   add(set.server, judgeIServer(served));
   each(smoke, (t) => judgeI(rowsOf(t, "mwi"), served));
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) {
+    add(m, judgeIEvents(eventsReceived(readEngineLog(m.inst).slice(before.get(m))), served));
+    await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
+  }
   await cap.exec(sc, `puke ${N.I_REMOVE}`, { quietMs: 300 });
   each(await all(`puke ${N.J}`, J_LEAD + J_TICS + 35, "mwj"), (t) => judgeJ(rowsOf(t, "mwj")));
   const late = await addClient(set, { role: "latejoin" });
@@ -613,6 +657,9 @@ export const EVENTS_DEFAULT = 2;
 export const serverLevel = (config) => Number(config.serverCvars.fua_snap_nolegacy);
 export const serverEvents = (config) =>
   Number(config.serverCvars.fua_snap_cosmetic_events ?? EVENTS_DEFAULT);
+// [Kaori-Chani] A client's own fua_snap_stats, its config's or a --matrix run's, which parts D
+// and I change for their windows and give back after.
+export const clientStats = (config) => Number(config.clientCvars.fua_snap_stats ?? 0);
 // [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, all
 // with cosmetic events on, and level 3 with them off, the old route kept as the A/B.
 export const CONFIGS = [config("level3-lan", 3),
