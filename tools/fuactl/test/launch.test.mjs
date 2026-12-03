@@ -551,6 +551,20 @@ test("an instance asked to stop goes cleanly, or is killed when it will not", as
   assert.deepEqual(stuck.asked, ["SIGTERM", "SIGKILL"]);
 });
 
+// [Doruk-Aksoy] Ending hiddenrun let stop return while Windows still held the engine's files: dbedge read a locked database, netgames found their port bound.
+test("a hidden instance is stopped by ending its engine, then waiting for hiddenrun to see it gone", async () => {
+  const helper = fakeProc();
+  const killed = [];
+  const read = () => "hiddenrun: pid 4242 on desktop fuactl-hidden-1\n";
+  const how = stopInstance({ proc: helper, hidden: true }, 1000, { read, killPid: (pid) => { killed.push(pid); helper.emit("exit", 0, null); } });
+  assert.equal(await how, "clean");
+  assert.deepEqual(killed, [4242]);
+  assert.deepEqual(helper.asked, [], "hiddenrun itself is left to exit");
+  const early = fakeProc();
+  assert.equal(await stopInstance({ proc: early, hidden: true }, 10, { read: () => "", killPid: () => assert.fail("no pid to kill") }), "forced");
+  assert.deepEqual(early.asked, ["SIGTERM", "SIGKILL"], "before hiddenrun names its engine, hiddenrun is ended as before");
+});
+
 // [rc4l] The engine's console reads a backslash as an escape, so every path fuactl hands it goes forward.
 test("a path handed to the engine has forward slashes", () => {
   assert.equal(slashed(["C:", "wads", "a.wad"].join(path.sep)), "C:/wads/a.wad");
