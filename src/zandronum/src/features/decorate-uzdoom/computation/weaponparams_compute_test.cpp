@@ -44,3 +44,26 @@ TEST(WeaponParamsCompute, PunchPlaysItsMissSoundOrItsMeleeSoundOverTheWeapons)
 	EXPECT_EQ(ComputePunchSound(true, true, true, true), kPunchSoundMelee);
 	EXPECT_EQ(ComputePunchSound(true, true, false, true), kPunchSoundAttack);
 }
+
+TEST(WeaponParamsCompute, RailStopsAtNoPierceAStopRailsActorOrItsLimit)
+{
+	EXPECT_FALSE(ComputeRailHitStops(false, false, 0, 1));
+	EXPECT_FALSE(ComputeRailHitStops(false, false, 0, 50));
+	EXPECT_TRUE(ComputeRailHitStops(true, false, 0, 1));
+	EXPECT_TRUE(ComputeRailHitStops(false, true, 0, 1));
+	EXPECT_FALSE(ComputeRailHitStops(false, false, 2, 1));
+	EXPECT_TRUE(ComputeRailHitStops(false, false, 2, 2));
+	EXPECT_TRUE(ComputeRailHitStops(false, false, 2, 3));
+	EXPECT_TRUE(ComputeRailHitStops(false, false, -1, 1));
+}
+
+TEST(WeaponParamsCompute, RailTrailIsExtendedOnlyWhenAParameterLeavesItsDefault)
+{
+	EXPECT_FALSE(ComputeRailgunExtended(0, false, 0, 1.0f, 1.0f, kRailDefaultSpiralOffset));
+	EXPECT_TRUE(ComputeRailgunExtended(1, false, 0, 1.0f, 1.0f, kRailDefaultSpiralOffset));
+	EXPECT_TRUE(ComputeRailgunExtended(0, true, 0, 1.0f, 1.0f, kRailDefaultSpiralOffset));
+	EXPECT_TRUE(ComputeRailgunExtended(0, false, 35, 1.0f, 1.0f, kRailDefaultSpiralOffset));
+	EXPECT_TRUE(ComputeRailgunExtended(0, false, 0, 2.0f, 1.0f, kRailDefaultSpiralOffset));
+	EXPECT_TRUE(ComputeRailgunExtended(0, false, 0, 1.0f, 0.5f, kRailDefaultSpiralOffset));
+	EXPECT_TRUE(ComputeRailgunExtended(0, false, 0, 1.0f, 1.0f, 0));
+}

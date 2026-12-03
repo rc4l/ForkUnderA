@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import { DECORATE, STEPS, GIVES, giveScript, behavior, buildMap, count, stepFault, uzdoomChain, judgeUzdoomLog, runInUzdoom } from "../scenarios/decorateweapons.mjs";
 
 test("every class a step gives or counts is defined, and the bag stands before the player", () => {
-  for (const cls of [...GIVES, "ZxReAmmo", "ZxReKept", "ZxBestReady", "ZxSetTok", "ZxPigGun", "ZxPigPlayer", "ZxPunchBag"])
+  for (const cls of [...GIVES, "ZxReAmmo", "ZxReKept", "ZxBestReady", "ZxSetTok", "ZxPigGun", "ZxPigPlayer", "ZxPunchBag", "ZxRailPost", "ZxRailHit", "ZxRailPuff"])
     assert.match(DECORATE, new RegExp(`actor ${cls}\\b`), cls);
   assert.doesNotMatch(DECORATE, /^\t(Fail|Pass):$/m);
-  const [player, bag, ...others] = buildMap().things;
+  const [player, bag, ...rest] = buildMap().things;
+  const posts = rest.filter((t) => t.type === 31901), others = rest.filter((t) => t.type !== 31901);
+  assert.equal(posts.length, 2);
+  assert.ok(posts.every((t) => t.x === bag.x && t.y > bag.y), "the posts stand behind the bag in the rail's line");
   assert.deepEqual(others.map((t) => t.type), [2, 3, 4], "joiners start elsewhere");
   assert.ok(others.every((t) => Math.hypot(t.x - player.x, t.y - player.y) > 128));
   assert.equal(player.type, 1);
@@ -25,7 +28,7 @@ test("count reads an item's amount from either engine's listing, and 0 when it i
 
 test("each step's expectation holds on a listing that has its mark and fails on one without", () => {
   const marks = { punchsteal: "BasicArmor #1 (20/200)", refirekeep: "ZxReKept #2 (1/10)", selectbest: "ZxBestReady #3 (7/1000)",
-    setinvraise: "ZxSetTok #4 (8/10)", setinvtake: "ZxSetTok #4 (2/10)", userstate: "ZxUserMark #5 (1/100)", morphplayer: "ZxPigGun #6 (1/1)" };
+    setinvraise: "ZxSetTok #4 (8/10)", setinvtake: "ZxSetTok #4 (2/10)", userstate: "ZxUserMark #5 (1/100)", raillimit: "ZxRailHit #7 (2/10)", morphplayer: "ZxPigGun #6 (1/1)" };
   for (const s of STEPS) {
     assert.equal(stepFault(s, marks[s.id]), null, s.id);
     assert.match(stepFault(s, "Fist #9 (1/1)"), new RegExp(`^${s.id} \\(.*; ${s.mark} 0\\)$`), s.id);
@@ -43,7 +46,7 @@ test("UZDoom's chain plays every step, names each listing, and quits", () => {
 
 test("the UZDoom log judge reads each step's listing and names a missing or failed one", () => {
   const good = "zxstep punchsteal\nBasicArmor #1 (20/200)\nzxstep refirekeep\nZxReKept #2 (1/10)\nzxstep selectbest\nZxBestReady #3 (4/1000)\n"
-    + "zxstep setinvraise\nZxSetTok #4 (8/10)\nzxstep setinvtake\nZxSetTok #4 (2/10)\nzxstep userstate\nZxUserMark #5 (1/100)\nzxstep morphplayer\nZxPigGun #6 (1/1)\n";
+    + "zxstep setinvraise\nZxSetTok #4 (8/10)\nzxstep setinvtake\nZxSetTok #4 (2/10)\nzxstep userstate\nZxUserMark #5 (1/100)\nzxstep raillimit\nZxRailHit #7 (2/10)\nzxstep morphplayer\nZxPigGun #6 (1/1)\n";
   assert.deepEqual(judgeUzdoomLog(good), []);
   const faults = judgeUzdoomLog("zxstep punchsteal\nFist #1 (1/1)\nzxstep refirekeep\nZxReKept #2 (1/10)\n");
   assert.equal(faults.length, STEPS.length - 1);
@@ -63,7 +66,8 @@ test("each step gives its weapons by pukeing their NET script, whose string is t
   const lump = behavior();
   for (const cls of GIVES) assert.ok(lump.includes(Buffer.from(`${cls}\0`, "latin1")), cls);
   assert.equal(giveScript("ZxStealFist"), 1);
-  assert.equal(giveScript("ZxMorphMe"), GIVES.length);
+  assert.equal(giveScript("ZxRailGun"), GIVES.length);
+  assert.match(DECORATE, /A_RailAttack\(10, 0, false, "", "", RGF_SILENT, 0, "ZxRailPuff", 0, 0, 0, 0, 1\.0, 1\.0, "None", 0, 90, 2\)/, "a limit of 2");
   assert.match(DECORATE, new RegExp(`User2:\\n\\t\\tPISG A 0 ACS_Execute\\(${giveScript("ZxUserMark")}, 0\\)`), "the user state marks through the server's script");
   assert.match(DECORATE, /A_WeaponReady\(WRF_ALLOWUSER2\)/);
   assert.ok(STEPS.every((s) => s.play[0].startsWith("puke ")));

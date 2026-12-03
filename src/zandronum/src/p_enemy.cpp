@@ -3589,7 +3589,10 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingAngle( self );
 
-	P_RailAttack (self, self->GetMissileDamage (0, 1), 0);
+	FRailParams p;
+	p.source = self;
+	p.damage = self->GetMissileDamage (0, 1);
+	P_RailAttack (p);
 	self->pitch = saved_pitch;
 }
 

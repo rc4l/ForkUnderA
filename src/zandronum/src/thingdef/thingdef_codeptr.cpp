@@ -2282,7 +2282,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 //==========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RailAttack)
 {
-	ACTION_PARAM_START(16);
+	ACTION_PARAM_START(18);
 	ACTION_PARAM_INT(Damage, 0);
 	ACTION_PARAM_INT(Spawnofs_XY, 1);
 	ACTION_PARAM_BOOL(UseAmmo, 2);
@@ -2299,6 +2299,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RailAttack)
 	ACTION_PARAM_FLOAT(DriftSpeed, 13);
 	ACTION_PARAM_CLASS(SpawnClass, 14);
 	ACTION_PARAM_FIXED(Spawnofs_Z, 15);
+	// [Doruk-Aksoy] uzdoom@6a6836b1e7 and uzdoom@2d4eb8dde4: the trail's spiral start and the hits the rail stops after.
+	ACTION_PARAM_INT(SpiralOffset, 16);
+	ACTION_PARAM_INT(Limit, 17);
 	
 	if(Range==0) Range=8192*FRACUNIT;
 	if(Sparsity==0) Sparsity=1.0;
@@ -2336,7 +2339,26 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RailAttack)
 		slope = pr_crailgun.Random2() * (Spread_Z / 255);
 	}
 
-	P_RailAttackWithPossibleSpread (self, Damage, Spawnofs_XY, Spawnofs_Z, Color1, Color2, MaxDiff, Flags, PuffType, angle, slope, Range, Duration, Sparsity, DriftSpeed, SpawnClass);
+	FRailParams p;
+	p.source = self;
+	p.damage = Damage;
+	p.offset_xy = Spawnofs_XY;
+	p.offset_z = Spawnofs_Z;
+	p.color1 = Color1;
+	p.color2 = Color2;
+	p.maxdiff = MaxDiff;
+	p.flags = Flags;
+	p.puff = PuffType;
+	p.angleoffset = angle;
+	p.pitchoffset = slope;
+	p.distance = Range;
+	p.duration = Duration;
+	p.sparsity = Sparsity;
+	p.drift = DriftSpeed;
+	p.spawnclass = SpawnClass;
+	p.SpiralOffset = SpiralOffset;
+	p.limit = Limit;
+	P_RailAttackWithPossibleSpread (p);
 }
 
 //==========================================================================
@@ -2354,7 +2376,7 @@ enum
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 {
-	ACTION_PARAM_START(16);
+	ACTION_PARAM_START(19);
 	ACTION_PARAM_INT(Damage, 0);
 	ACTION_PARAM_INT(Spawnofs_XY, 1);
 	ACTION_PARAM_COLOR(Color1, 2);
@@ -2371,6 +2393,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	ACTION_PARAM_FLOAT(DriftSpeed, 13);
 	ACTION_PARAM_CLASS(SpawnClass, 14);
 	ACTION_PARAM_FIXED(Spawnofs_Z, 15);
+	// [Doruk-Aksoy] uzdoom@6a6836b1e7: the trail's spiral start; limit (17) is read and, as in UZDoom, left unused.
+	ACTION_PARAM_INT(SpiralOffset, 16);
+	// [Doruk-Aksoy] uzdoom@06c97d898b: how many tics of the target's movement the aim trails behind.
+	ACTION_PARAM_FIXED(VelEffect, 18);
 
 	if(Range==0) Range=8192*FRACUNIT;
 	if(Sparsity==0) Sparsity=1.0;
@@ -2421,8 +2447,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	if (aim)
 	{
 		saved_angle = self->angle = R_PointToAngle2 (self->x, self->y,
-										self->target->x - self->target->velx * 3,
-										self->target->y - self->target->vely * 3);
+										self->target->x - FixedMul(self->target->velx, VelEffect),
+										self->target->y - FixedMul(self->target->vely, VelEffect));
 
 		if (aim == CRF_AIMDIRECT)
 		{
@@ -2433,8 +2459,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
 			self->angle = R_PointToAngle2 (self->x, self->y,
-											self->target->x - self->target->velx * 3,
-											self->target->y - self->target->vely * 3);
+											self->target->x - FixedMul(self->target->velx, VelEffect),
+											self->target->y - FixedMul(self->target->vely, VelEffect));
 		}
 
 		if (self->target->flags & MF_SHADOW)
@@ -2461,7 +2487,25 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 		slopeoffset = pr_crailgun.Random2() * (Spread_Z / 255);
 	}
 
-	P_RailAttackWithPossibleSpread (self, Damage, Spawnofs_XY, Spawnofs_Z, Color1, Color2, MaxDiff, Flags, PuffType, angleoffset, slopeoffset, Range, Duration, Sparsity, DriftSpeed, SpawnClass);
+	FRailParams p;
+	p.source = self;
+	p.damage = Damage;
+	p.offset_xy = Spawnofs_XY;
+	p.offset_z = Spawnofs_Z;
+	p.color1 = Color1;
+	p.color2 = Color2;
+	p.maxdiff = MaxDiff;
+	p.flags = Flags;
+	p.puff = PuffType;
+	p.angleoffset = angleoffset;
+	p.pitchoffset = slopeoffset;
+	p.distance = Range;
+	p.duration = Duration;
+	p.sparsity = Sparsity;
+	p.drift = DriftSpeed;
+	p.spawnclass = SpawnClass;
+	p.SpiralOffset = SpiralOffset;
+	P_RailAttackWithPossibleSpread (p);
 
 	self->x = saved_x;
 	self->y = saved_y;

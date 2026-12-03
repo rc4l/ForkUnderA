@@ -100,6 +100,7 @@
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for frames sent by DeHackEd number
 #include "features/mbf21/computation/dehframes_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
+#include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -3403,7 +3404,7 @@ void SERVERCOMMANDS_WeaponChange( ULONG ulPlayer, ULONG ulPlayerExtra, ServerCom
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const FVector3 &end, int color1, int color2, float maxDiff, int railFlags, angle_t angleOffset, const PClass *spawnClass, int duration, float sparsity, float drift, bool hitSurface, const PClass *puffClass, unsigned int playerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const FVector3 &end, int color1, int color2, float maxDiff, int railFlags, angle_t angleOffset, const PClass *spawnClass, int duration, float sparsity, float drift, int spiralOffset, bool hitSurface, const PClass *puffClass, unsigned int playerExtra, ServerCommandFlags flags )
 {
 	// Evidently, to draw a railgun trail, there must be a source actor.
 	if ( !EnsureActorHasNetID (source) )
@@ -3421,6 +3422,7 @@ void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const 
 	command.SetDuration( duration );
 	command.SetSparsity( sparsity );
 	command.SetDrift( drift );
+	command.SetSpiralOffset( spiralOffset );
 	command.SetFlags( railFlags );
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: where the rail stopped and, when its puff marks, the puff's class.
 	command.SetHitSurface( hitSurface );
@@ -3429,11 +3431,7 @@ void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const 
 
 	// [TP] Recent ZDoom versions have added more railgun parameters. Add these parameters to the command
 	// only if they're not at defaults.
-	command.SetExtended( angleOffset != 0
-		|| spawnClass != nullptr
-		|| duration != 0
-		|| fabs( sparsity - 1.0f ) > 1e-8
-		|| fabs( drift - 1.0f ) > 1e-8 );
+	command.SetExtended( ComputeRailgunExtended( angleOffset, spawnClass != nullptr, duration, sparsity, drift, spiralOffset ));
 
 	command.sendCommandToClients( playerExtra, flags );
 }

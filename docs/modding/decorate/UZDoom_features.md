@@ -599,6 +599,41 @@ actor BashShotgun : Shotgun
 }
 ```
 
+`A_RailAttack` and `A_CustomRailgun` take two more arguments after `spawnofs_z`. `spiraloffset` is the angle, in
+degrees, at which the trail's spiral starts (270 by default). `limit` is how many actors the rail hits before it
+stops (0 for all). As in UZDoom, only `A_RailAttack` honours `limit`: `A_CustomRailgun` accepts it but still pierces
+everything. The `RGF_NORANDOMPUFFZ` flag spawns the rail's puffs at the height of each hit, rather than up to 4
+units above or below it. `A_CustomRailgun`'s last argument, `veleffect`, sets how many tics of a moving target's
+movement its aim trails behind. The default is 3; 0 aims where the target is, and a negative value leads it.
+
+```
+// A rail pistol whose slug stops in the second thing it hits, its puffs exactly where each hit landed.
+actor PiercingRail : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 6 A_RailAttack(80, 0, true, "", "", RGF_NORANDOMPUFFZ, 0, "BulletPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 90, 2)
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A sniper zombie that fires at where its target stands rather than where it was a moment ago.
+actor DeadeyeZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomRailgun(15, 0, "ff 00 00", "ff ff ff", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 270, 0, 0)
+        Goto See
+    }
+}
+```
+
 ### Inventory, morphing and monsters
 
 `A_SetInventory(item, amount, ptr, beyondMax)` sets how many of an item an actor holds, giving or taking the

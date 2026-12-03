@@ -1,5 +1,7 @@
 #include "weaponparams_compute.h"
 
+#include <cmath>
+
 uint32_t ComputeTracerTurn(uint32_t angle, uint32_t exact, uint32_t step)
 {
 	if (exact == angle)
@@ -35,4 +37,15 @@ PunchSound ComputePunchSound(bool hit, bool hasWeapon, bool hasMeleeSound, bool 
 	if (!hasWeapon)
 		return kPunchSoundNone;
 	return hasMeleeSound ? kPunchSoundMelee : kPunchSoundAttack;
+}
+
+bool ComputeRailHitStops(bool noPierce, bool stopRails, int limit, unsigned hits)
+{
+	return noPierce || stopRails || (limit != 0 && int(hits) >= limit);
+}
+
+bool ComputeRailgunExtended(uint32_t angleOffset, bool hasSpawnClass, int duration, float sparsity, float drift, int spiralOffset)
+{
+	return angleOffset != 0 || hasSpawnClass || duration != 0 || std::fabs(sparsity - 1.0f) > 1e-8 || std::fabs(drift - 1.0f) > 1e-8
+		|| spiralOffset != kRailDefaultSpiralOffset;
 }
