@@ -1386,6 +1386,11 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 			{ // Don't missile self
 				return true;
 			}
+			// [Kaori-Chani] features/net-snapshot: nor, below level 3, a mirror's missile the
+			// shooter's hidden legacy copy, which stands where the mirror does.
+			if ((thing->STFlags & STFL_SNAPGHOSTHIDDEN)
+				&& zx::netsnapshot::MissilePassesOwnCopy(tm.thing, thing))
+				return true;
 
 			// players are never subject to infighting settings and are always allowed
 			// to harm / be harmed by anything.

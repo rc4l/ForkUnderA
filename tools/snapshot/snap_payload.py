@@ -10,8 +10,9 @@ constants against format.h.
 
 A record is:
 
-    id | mask | [classId, when ENTER] | [target NetID, when the classId's top
-    bit is set] | group fields per mask
+    id | mask | [second mask byte, from v36 when the first's bit 5 is set] |
+    [classId, when ENTER] | [target NetID, when the classId's top bit is set] |
+    group fields per mask
 
 where `id` is a varint gap from the previous record's id in the same payload,
 and the first record of a payload carries a raw 16-bit id instead. A payload
@@ -21,9 +22,13 @@ chunk be decoded without the chunk before it.
 
 DELTA, FRAME, RESET, MIRROR, MAP = 1, 2, 3, 4, 5
 
-G_POS, G_ANG, G_POSZ, G_APPEAR, G_VELMISC, G_ENTER, G_EVENT, G_RENDER = (
+G_POS, G_ANG, G_POSZ, G_APPEAR, G_VELMISC, G_EXT, G_EVENT, G_RENDER = (
     1, 2, 4, 8, 16, 32, 64, 128)
-GROUPMASK = G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER
+# [Kaori-Chani] The second mask byte's bits as the mask's 8 to 15, from v36 (WIRE_MASKEXT);
+# before it G_EXT's bit was ENTER itself.
+G_ENTER, G_HEALTH = 1 << 8, 1 << 9
+EXT_KNOWN = G_ENTER | G_HEALTH
+GROUPMASK = G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH
 
 # The fixed groups' widths; APPEAR is 2 bytes, or 4 with its first byte's top
 # bit set.
@@ -31,6 +36,10 @@ GB = {G_POS: 4, G_POSZ: 2, G_ANG: 3, G_VELMISC: 9, G_RENDER: 4}
 APPEAR_NARROW = 2
 APPEAR_WIDE = 4
 APPEAR_WIDE_FLAG = 0x80
+# [Kaori-Chani] HEALTH, after RENDER, is 2 bytes, or 4 with its first byte's low bit set.
+HEALTH_NARROW = 2
+HEALTH_WIDE = 4
+HEALTH_WIDE_FLAG = 0x01
 
 EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
@@ -164,11 +173,20 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 35
+WIRE_VERSION = 36
+# [Kaori-Chani] The first wire version whose mask may take a second byte.
+WIRE_MASKEXT = 36
 # The versions whose payloads these tables read: v33 changed only the .zsnap
 # header, so a v32 payload is v33's, v34's is v33's in a narrow frame, and v35's is v34's
-# in a map of 65,535 sectors or fewer, which is every map these readers have seen.
-WIRE_READABLE = (32, 33, 34, 35)
+# in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
+# own mask's second byte, and an older payload has none.
+WIRE_READABLE = (32, 33, 34, 35, 36)
+
+
+def csnap_wire(ver):
+    """The wire version of a .csnap's payloads, which carry none of their own, as
+    CsnapStreamVersion in record.h gives it."""
+    return 36 if ver >= 20 else (35 if ver >= 15 else 28)
 
 # An enter's classId bit for a 2-byte target NetID, masked off the class.
 CLASS_TARGET = 0x8000
@@ -411,8 +429,8 @@ def decode_pos(mask, body, frame=NARROW):
 
 
 def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
-    """Bytes the groups occupy, or None if APPEAR's flag byte, which sets its
-    size, is not in hand."""
+    """Bytes the groups occupy, or None if APPEAR's or HEALTH's flag byte, which
+    sets its size, is not in hand."""
     pre = group_bytes_before_appear(mask, frame)
     total = pre
     if mask & G_APPEAR:
@@ -424,6 +442,11 @@ def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
                   else APPEAR_NARROW)
     if mask & G_RENDER:
         total += GB[G_RENDER]
+    if mask & G_HEALTH:
+        if (buf is None) or (off + total + 1 > end):
+            return None
+        total += (HEALTH_WIDE if (buf[off + total] & HEALTH_WIDE_FLAG)
+                  else HEALTH_NARROW)
     return total
 
 
@@ -456,8 +479,9 @@ class Record(object):
             setattr(self, k, kw.get(k))
 
 
-def walk(buf, on_record=None, on_error=None, frame=NARROW):
-    """Walk one payload in the map's `frame`, returning the number of errors.
+def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
+    """Walk one payload in the map's `frame` and `wire` version, returning the
+    number of errors.
 
     `on_record(rec)` is called per record with a Record whose `kind` is 'enter',
     'dirty', 'leave' or 'event' and whose `body` is the raw group or event
@@ -524,7 +548,20 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW):
             off += need
             continue
 
-        mask = raw_mask & GROUPMASK
+        full = raw_mask & GROUPMASK
+        if raw_mask & G_EXT:
+            if wire < WIRE_MASKEXT:
+                full |= G_ENTER
+            elif off + 1 > n:
+                err("truncated mask for id %d" % eid)
+                return errors + 1
+            elif (buf[off] << 8) & ~EXT_KNOWN:
+                err("unknown mask bits 0x%02X for id %d" % (buf[off], eid))
+                return errors + 1
+            else:
+                full |= buf[off] << 8
+                off += 1
+        mask = full & GROUPMASK
         if mask == 0:
             if on_record is not None:
                 on_record(Record(id=eid, mask=0, kind='leave', offset=start,
@@ -533,7 +570,7 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW):
 
         classid = None
         target = None
-        if raw_mask & G_ENTER:
+        if full & G_ENTER:
             if off + 2 > n:
                 err("truncated classId for id %d" % eid)
                 return errors + 1
@@ -589,7 +626,9 @@ def verify_header(path):
                      ('SNAP_GRPB_VELMISC', GB[G_VELMISC]),
                      ('SNAP_GRPB_RENDER', GB[G_RENDER]),
                      ('SNAP_GRPB_APPEAR_NARROW', APPEAR_NARROW),
-                     ('SNAP_GRPB_APPEAR_WIDE', APPEAR_WIDE)):
+                     ('SNAP_GRPB_APPEAR_WIDE', APPEAR_WIDE),
+                     ('SNAP_GRPB_HEALTH_NARROW', HEALTH_NARROW),
+                     ('SNAP_GRPB_HEALTH_WIDE', HEALTH_WIDE)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
@@ -608,12 +647,13 @@ def verify_header(path):
         bad.append('  SNAP_CLASS_TARGET: header %s, decoder 0x%04X'
                    % (m.group(1), CLASS_TARGET))
 
-    m = re.search(r'#define SNAP_APPEAR_WIDE_FLAG\s+(0x[0-9A-Fa-f]+)', src)
-    if m is None:
-        bad.append('  SNAP_APPEAR_WIDE_FLAG: not in header')
-    elif int(m.group(1), 16) != APPEAR_WIDE_FLAG:
-        bad.append('  SNAP_APPEAR_WIDE_FLAG: header %s, decoder 0x%02X'
-                   % (m.group(1), APPEAR_WIDE_FLAG))
+    for nm, want in (('SNAP_APPEAR_WIDE_FLAG', APPEAR_WIDE_FLAG),
+                     ('SNAP_HEALTH_WIDE_FLAG', HEALTH_WIDE_FLAG)):
+        m = re.search(r'#define ' + nm + r'\s+(0x[0-9A-Fa-f]+)', src)
+        if m is None:
+            bad.append('  %s: not in header' % nm)
+        elif int(m.group(1), 16) != want:
+            bad.append('  %s: header %s, decoder 0x%02X' % (nm, m.group(1), want))
 
     # The frame's widths, and what a wide axis adds to the positioned events:
     # the event tables are the narrow frame's.
@@ -652,7 +692,8 @@ def verify_header(path):
 
     for nm, want in (('POS', G_POS), ('ANG', G_ANG), ('POSZ', G_POSZ),
                      ('APPEAR', G_APPEAR), ('VELMISC', G_VELMISC),
-                     ('ENTER', G_ENTER), ('EVENT', G_EVENT), ('RENDER', G_RENDER)):
+                     ('EXT', G_EXT), ('ENTER', G_ENTER), ('EVENT', G_EVENT),
+                     ('RENDER', G_RENDER), ('HEALTH', G_HEALTH)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -787,6 +828,11 @@ def verify_header(path):
             bad.append('  SNAPMVF_%s: header %s, decoder 0x%02X'
                        % (nm, m.group(1), want))
 
+    m = re.search(r'#define ZSNAP_VERSION_MASKEXT\s+(\d+)', src)
+    if (m is None) or (int(m.group(1)) != WIRE_MASKEXT):
+        bad.append('  ZSNAP_VERSION_MASKEXT: header %s, decoder %d'
+                   % (m.group(1) if m else 'missing', WIRE_MASKEXT))
+
     m = re.search(r'#define ZSNAP_VERSION\s+(\d+)', src)
     if m is None:
         bad.append('  ZSNAP_VERSION: not found')
@@ -796,7 +842,9 @@ def verify_header(path):
 
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
-    print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d, '
-          '8 mask bits, %d event payloads, %d mover classes, id varint %d/%d'
-          % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, len(EVBYTES),
+    print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d + HEALTH %d/%d, '
+          '8 mask bits and a second byte, %d event payloads, %d mover classes, '
+          'id varint %d/%d'
+          % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, HEALTH_NARROW, HEALTH_WIDE,
+             len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))

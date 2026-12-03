@@ -110,7 +110,10 @@ The classifier is `interest_compute`, a pure unit, with the bands, the age bound
 `snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings (`fua_snap_entergrade`,
 `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls `ComputeTier`, and counts the
 terminal sequence it reports (`SnapTierOut`: seen, promoted inside the frame's
-`SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`.
+`SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest cull,
+out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
+carrying HEALTH, which keep their distance band: a wound reaches a client within a tic, as the
+legacy `SendWoundedHealth` sends it below level 3.
 
 Two suppressions shrink records rather than move them: appearance suppression withholds APPEAR when
 `AppearDerivable` says the client gets there itself (`fua_snap_appear_predict`, with one id in

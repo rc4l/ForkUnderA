@@ -24,8 +24,22 @@
 
 #define CSNAP_MAGIC			"CSNP"
 // Moves with every wire change a decoder cannot skip (history in record.md).
-#define CSNAP_VERSION		19
+#define CSNAP_VERSION		20
 #define CSNAP_VERSION_MIN	14
+
+// [Kaori-Chani] Fails the build when either version moves, so CsnapStreamVersion is looked at.
+typedef char snap_assert_csnap_wire[((CSNAP_VERSION == 20) && (ZSNAP_VERSION == 36)) ? 1 : -1];
+
+namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] The wire version of a .csnap's payloads, which carry none of their own: v20's are
+// v36's, v15 to v19's v35's (the enter bit in the first mask byte), and older ones v28's.
+inline unsigned int CsnapStreamVersion(unsigned int csnapVersion)
+{
+	return (csnapVersion >= 20) ? 36u : ((csnapVersion >= 15) ? 35u : 28u);
+}
+
+}} // namespace zx::netsnapshot
 
 // Record kinds, by a kind byte, as deltas and frames interleave on two clocks.
 enum ECsnapKind

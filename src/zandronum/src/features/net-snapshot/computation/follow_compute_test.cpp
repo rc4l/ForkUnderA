@@ -45,6 +45,50 @@ TEST(SnapshotFollow, ACorpseMirrorLosesItsLifeBitsAndARaisedOneTakesThemBack)
 	EXPECT_EQ(other | shootable, ComputeMirrorLifeFlags(other | solid, shootable, life, false));
 }
 
+// [Kaori-Chani] netmonsterstairs: a walker wider than a step stands on the step its box covers,
+// above the floor under its centre, and only that one takes the box scan; a flier never does.
+TEST(SnapshotFollow, OnlyAWalkerAboveItsCentreFloorScansItsBox)
+{
+	const int64_t unit = 65536, floor = 64 * unit;
+	EXPECT_TRUE(ComputeMirrorFloorScan(true, floor + 16 * unit, floor, unit));
+	EXPECT_FALSE(ComputeMirrorFloorScan(true, floor, floor, unit));
+	EXPECT_FALSE(ComputeMirrorFloorScan(true, floor + unit, floor, unit));
+	EXPECT_FALSE(ComputeMirrorFloorScan(false, floor + 16 * unit, floor, unit));
+}
+
+// [Kaori-Chani] A missile action's aim on a mirror: aim mode 2, itself, a player and AAPTR_NULL
+// need nothing, the target the mirror's, master, tracer and friend player are never carried.
+TEST(SnapshotFollow, AMirrorsMissileAimNeedsItsTargetOrWhatIsNeverCarried)
+{
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(false, 0, true, SNAP_AAPTR_TARGET));
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeAimNeed(true, 2, false, 0)) << "aim mode 2 needs no pointer";
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, false, 0)) << "a computed pointer";
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeAimNeed(true, 0, true, 0)) << "AAPTR_DEFAULT, itself";
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeAimNeed(true, 1, true, SNAP_AAPTR_NULL));
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeAimNeed(true, 0, true, 0x40)) << "AAPTR_PLAYER1";
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeAimNeed(true, 0, true, 0x2000)) << "AAPTR_PLAYER8";
+	EXPECT_EQ(SNAP_AIM_TARGET, ComputeAimNeed(true, 0, true, SNAP_AAPTR_TARGET));
+	EXPECT_EQ(SNAP_AIM_TARGET, ComputeAimNeed(true, 1, true, SNAP_AAPTR_TARGET));
+	EXPECT_EQ(SNAP_AIM_NEVER, ComputeAimNeed(true, 0, true, SNAP_AAPTR_MASTER));
+	EXPECT_EQ(SNAP_AIM_NEVER, ComputeAimNeed(true, 0, true, SNAP_AAPTR_TRACER));
+	EXPECT_EQ(SNAP_AIM_NEVER, ComputeAimNeed(true, 0, true, SNAP_AAPTR_FRIENDPLAYER));
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, 0x8000)) << "AAPTR_GET_LINETARGET";
+	const int combined = SNAP_AAPTR_TARGET | SNAP_AAPTR_TRACER;
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, combined)) << "a combined pointer";
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, SNAP_AAPTR_NULL | 0x40));
+}
+
+// [Kaori-Chani] netmirrorworld part G at level 2: a mirror's missile spawned inside its shooter's
+// hidden legacy copy passes it, and no other: another's copy, a shown one, or with +HITOWNER.
+TEST(SnapshotFollow, AMirrorsMissilePassesOnlyItsShootersHiddenCopy)
+{
+	EXPECT_TRUE(ComputeMissilePassesCopy(true, true, true, false));
+	EXPECT_FALSE(ComputeMissilePassesCopy(false, true, true, false)) << "a legacy missile";
+	EXPECT_FALSE(ComputeMissilePassesCopy(true, false, true, false)) << "a copy that is shown";
+	EXPECT_FALSE(ComputeMissilePassesCopy(true, true, false, false)) << "another actor's copy";
+	EXPECT_FALSE(ComputeMissilePassesCopy(true, true, true, true)) << "+HITOWNER hits its owner";
+}
+
 // [Doruk-Aksoy] Seen 2026-11-28 by morphskin: an observer's mirror of a morphed player kept the class it was made with, so a new class on the wire makes it again.
 TEST(SnapshotFollow, AMirrorIsMadeAgainOnlyWhenTheWiresKnownClassDiffers)
 {

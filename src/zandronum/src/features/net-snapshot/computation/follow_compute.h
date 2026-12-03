@@ -44,6 +44,32 @@ bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool sol
 // `cleared`, as a server's death clears a corpse's.
 uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared);
 
+// [Kaori-Chani] Whether a mirror's floor needs the box scan: a walker standing more than `unit`
+// above its centre's floor, as on a step its box covers, a bridge or a 3D floor.
+bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit);
+
+// [Kaori-Chani] The AAPTR_ values ComputeAimNeed tells apart, restated from actorptrselect.h and
+// asserted against it where the action is read (capture.cpp).
+enum
+{
+	SNAP_AAPTR_NULL = 0x1, SNAP_AAPTR_TARGET = 0x2, SNAP_AAPTR_MASTER = 0x4,
+	SNAP_AAPTR_TRACER = 0x8,
+	SNAP_AAPTR_PLAYERS = 0x3FC0, SNAP_AAPTR_FRIENDPLAYER = 0x4000,
+};
+
+// [Kaori-Chani] ComputeAimNeed's answers: nothing, the mirror's target, a pointer the snapshot
+// never carries, or unknown.
+enum { SNAP_AIM_NONE, SNAP_AIM_TARGET, SNAP_AIM_NEVER, SNAP_AIM_UNKNOWN };
+
+// [Kaori-Chani] What a mirror's A_CustomMissile or A_SpawnProjectile must hold to spawn, from its
+// aim mode and pointer, a computed or combined pointer being unknown.
+int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr);
+
+// [Kaori-Chani] Whether a missile passes `thing` as it passes its shooter: a mirror's missile and
+// the shooter's own hidden legacy copy, unless the missile hits its owner (+HITOWNER).
+bool ComputeMissilePassesCopy(bool targetIsMirror, bool thingHidden, bool thingIsTargetsCopy,
+	bool hitsOwner);
+
 // [Doruk-Aksoy] Whether a mirror is made again: when the class its entity should have is known and is not the mirror's, as when a morphed player's new body takes the player's id.
 bool ComputeRemakesMirror(bool wantKnown, unsigned int mirrorClass, unsigned int wantClass);
 

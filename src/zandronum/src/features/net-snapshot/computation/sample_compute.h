@@ -46,6 +46,7 @@ struct SnapGhostPose
 	// the checksum has verified the record, where nothing can see it.
 	WORD		misc;
 	BYTE		effects;		// packed; UnpackEffects to apply
+	SDWORD		health;			// less the class base, as the wire carries it (QuantHealth)
 	BYTE		tics;			// remaining tics in the wire's state; 255 = unknown
 	WORD		stateIdx;		// index into the class's OwnedStates; 0xFFFF unknown
 	BYTE		eventSeq;		// bumped per branch event; a change forces a resync

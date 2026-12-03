@@ -1,6 +1,6 @@
 # entities: the ghost table, sampler and clock model
 
-Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.h, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute_test.cpp
 
 ## Responsibility
 
@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all six groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all seven groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -41,7 +41,8 @@ and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApp
 1. Notes the payload's frame and game tic (`ApplyingServerTic`), counts an older or repeated frame
    number, advances the newest frame and game tic only forward, and feeds the clock model.
 2. Restarts the id cursor (`IdCursorReset`): one payload is one datagram, decodable alone.
-3. For each record, reads the id and the mask byte, then:
+3. For each record, reads the id and the mask (its second byte from v36, through `ReadRecordMask`
+   at the stream's version; a short one or a bit it does not know abandons the payload), then:
    - **an event** (the event bit is tested first): its length comes from `EventRecordBytes`. A
      self-describing type this build does not know is skipped; an unknown fixed type or a truncated
      one abandons the rest of the payload. The rest go to the event applier below.
@@ -249,10 +250,28 @@ Report readings (each feeds a `[snap]` line or the replay's):
 - `MapStampStale`, `MapStampAhead`, `BeforeJoin`, `SoundIdStats`.
 - `ClientMoverStats`, `ClientLocalStats`, `ClientPSpriteStats`, `PropsEventStats`: records routed to
   each sink, and those with none installed.
-- `NoteLocalFire`, `LocalFireStats`: fire to the first sight of the player's own shot. The
-  report line is off until Phase 6 re-aims the stamp: the hook runs in the non-predicted pass,
-  after the snapshot carrying the missile's own enter, so each shot paired with the next shot's
-  missile and the figure was the interval between shots.
+- `NoteLocalFire`, `NoteLocalTic`, `LocalFireStats`: the player's own shot, from the tic that
+  served its missile to its first sight, for the `[snap] own fire` line. A shot is stamped at
+  the tic the live pass predicts its fire, and a missile entering near the player carries the
+  client tic its payload's local block says the server had processed; `ownfire_compute` pairs
+  each shot with a missile that served its tic, whichever the client meets first. The wait runs
+  from the local time the live pass predicted that served tic (`NoteLocalTic`, from
+  `LocalPredSample`), so a weapon's wind-up, such as the rocket launcher's 8 tics from
+  `P_FireWeapon` to `A_FireMissile`, is left out of it and reported beside it as fire to served
+  tics. A missile met before the client predicted its served tic waits 0. The served tic is the
+  newest the server had processed, so when the server handles several of a client's commands
+  in one tic the origin can be a tic late. A pair whose served tic's time has left the ring
+  (`SNAP_OWNFIRE_TICS`, 128 tics) is `untimed`. A second arm at a held tic is the same shot
+  (`double arms`), and a shot is unmatched only once it outlives `CLENT_FIRE_MATCH_MS`. A
+  hitscan shot arms too and, with no missile to pair, always counts as unmatched, so the line
+  is read on a missile weapon. `ForgetWorld`, at a map load and on a reconnect, empties what
+  is held.
+
+The own-fire pairing (`computation/ownfire_compute.h`):
+- `ComputeOwnFireReset`, `ComputeOwnFireServes`, `ComputeOwnFireArm`, `ComputeOwnFireMissile`:
+  forget what is held, the rule (served tic, radius, window either way), and the two arrivals,
+  a missile taking the newest shot it serves and a shot the oldest missile serving it.
+- `ComputeOwnFireTic`: holds a predicted tic's local time, where a pair's wait starts.
 - `ClockStats`, `ClockDescribe`.
 
 The clock model (`computation/clock_compute.h`):
@@ -311,7 +330,7 @@ The stock call sites, each a `[Kaori-Chani]` line:
 - `cl_main.cpp`: `ResetMapStamp` in `client_ResetValuesOnConnection`; `SetMapFrame` and
   `AnchorMapStamp` in `SnapJoin`.
 - `cl_demo.cpp`: `ResetMapStamp` when playback starts.
-- `p_pspr.cpp`: `NoteLocalFire` in `P_FireWeapon`.
+- `p_pspr.cpp`: `NoteLocalFire` in `P_FireWeapon`, with the tic the live pass predicts.
 
 The rest of what the reference tree hooked into stock files is inside the module here: the snapshot
 sound's reads (`ReadFramePos`, `SoundIdUsable`, `CountSoundId`) are `apply.cpp`'s handler, the
@@ -346,6 +365,10 @@ The computation units are GoogleTest files under the 100% line gate:
 - `computation/join_compute_test.cpp`: the map stamp (the joined map, behind and ahead, the wrap and
   the halves' edges) and the map extent (whole units, fractions either side of 0, the `fixed_t`
   limits, and only widening).
+- `computation/ownfire_compute_test.cpp`: the LAN order the old stamp lost, each shot with its
+  own missile; a missile serving only a shot its server had processed; the double arm; the wait
+  from the served tic's predicted time, the wind-up beside it and untimed pairs; and unmatched
+  shots, dropped strays and full rings.
 
 `fua_snap_verify` plays a recording through the decoder ([selftest.md](selftest.md)), and the fuzzer
 drives it with mutated payloads ([fuzz.md](fuzz.md)). Live: `[snap] checksum` reads 0 DIVERGED and
