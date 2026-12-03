@@ -2943,10 +2943,10 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		}
 
 		// Spawn a missile. Missiles must be handled differently because they have
-		// velocity.
+		// velocity. [Doruk-Aksoy] Exactly, as a missile spawned in play is, so a joiner's copy flies where the server's does.
 		if ( pActor->flags & MF_MISSILE )
 		{
-			SERVERCOMMANDS_SpawnMissile( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+			SERVERCOMMANDS_SpawnMissileExact( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 		}
 		// Tell the client to spawn this thing.
 		else
@@ -3012,89 +3012,90 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 				if ( ulBits != 0 )
 					SERVERCOMMANDS_MoveThingExact( pActor, ulBits, ulClient, SVCF_ONLYTHISCLIENT );
 			}
-
-			// [rc4l] Sprite orientation is event-driven -- a script sets it once and nothing resends
-			// it -- so without this a client joining afterwards would draw the actor unrolled
-			// forever, with no mechanism to ever correct itself. Only sent when non-zero, which is
-			// almost always, so this costs nothing on a normal level.
-			if ( pActor->roll != 0 )
-				SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_ROLL, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// [Doruk-Aksoy] features/actormaterials: a script's fua_Material and uniforms, set once and never sent again.
-			zx::actormaterials::SendActorMaterialTo( pActor, ulClient );
-
-			// If it's important to update this thing's arguments, do that now.
-			// [BB] Wouldn't it be better, if this is done for all things, for which
-			// at least one of the arguments is not equal to zero?
-			// [BC] It's not necessarily important for clients to know this, such
-			// as with invasion spawners. You can do it if you want, though! It would
-			// probably save headache later on.
-			//if ( pActor->NetworkFlags & NETFL_UPDATEARGUMENTS )
-			// [BB] I don't want to export NETFL_UPDATEARGUMENTS to DECORATE, so we have
-			// to tell the clients all the arguments.
-			if ( ( pActor->args[0] != 0 )
-				|| ( pActor->args[1] != 0 )
-				|| ( pActor->args[2] != 0 )
-				|| ( pActor->args[3] != 0 )
-				|| ( pActor->args[4] != 0 ) )
-				SERVERCOMMANDS_SetThingArguments( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// [BB] Clients need to know the SectorAction specials to predict them.
-			// [EP] Spectators need to know the allowed specials to use them.
-			if ( ( NETWORK_IsClientPredictedSpecial ( pActor->special ) || GAMEMODE_IsSpectatorAllowedSpecial ( pActor->special ) )
-				&& pActor->IsKindOf( PClass::FindClass( "SectorAction" ) ) )
-				SERVERCOMMANDS_SetThingSpecial ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// [BB] Some things like AMovingCamera rely on the AActor tid.
-			// So tell it to the client. I have no idea if this has unwanted side
-			// effects. Has to be checked.
-			if ( pActor->tid != 0 )
-				SERVERCOMMANDS_SetThingTID( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// If this thing's translation has been altered, tell the client.
-			// [Doruk-Aksoy] Against its class's, so a translated class cleared to 0 goes too (features/decorate-uzdoom).
-			if ( zx::netreplication::ComputeJoinSendsTranslation( pActor->Translation, pActor->GetDefault()->Translation ))
-				SERVERCOMMANDS_SetThingTranslation( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// This item has been picked up, and is in its hidden, respawn state. Let
-			// the client know that.
-			if (( pActor->state == RUNTIME_CLASS ( AInventory )->ActorInfo->FindState("HideDoomish") ) ||	// S_HIDEDOOMISH
-				( pActor->state == RUNTIME_CLASS ( AInventory )->ActorInfo->FindState("HideSpecial") ) ||	// S_HIDESPECIAL
-				( pActor->state == RUNTIME_CLASS ( AInventory )->ActorInfo->FindState("HideIndefinitely") ))
-			{
-				SERVERCOMMANDS_HideThing( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-			}
-
-			// Let the clients know if an object is dormant or not.
-			if ( pActor->IsActive( ) == false )
-				SERVERCOMMANDS_ThingDeactivate( pActor, NULL, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// [BB] Active ActorMovers need to be synced with the client.
-			if ( pActor->IsKindOf( PClass::FindClass( "ActorMover" ) ) && pActor->IsActive( ) )
-			{
-				static_cast<APathFollower *> ( pActor )->SyncWithClient ( ulClient );
-				SERVERCOMMANDS_ThingActivate( pActor, NULL, ulClient, SVCF_ONLYTHISCLIENT );
-			}
-
-			// Update the water level of the actor, but not if it's a player!
-			if (( pActor->waterlevel > 0 ) && ( pActor->player == NULL ))
-				SERVERCOMMANDS_SetThingWaterLevel( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// [WS] Update the actor's properties if they changed.
-			SERVER_UpdateActorProperties( pActor, ulClient );
-
-			// If any of this actor's flags have changed during the course of the level, notify
-			// the client.
-			// [BB] InterpolationPoint abuses the MF_AMBUSH flag, so we have to exclude this class here.
-			if ( pActor->IsKindOf( PClass::FindClass( "InterpolationPoint" ) ) == false )
-				SERVERCOMMANDS_UpdateThingFlagsNotAtDefaults( pActor, ulClient, SVCF_ONLYTHISCLIENT );
-
-			// [BB] Now that the ammo amount from weapon pickups is handled on the server
-			// this shouldn't be necessary anymore. Remove after thorough testing.
-			// If this is a weapon, tell the client how much ammo it gives.
-			//if ( pActor->IsKindOf( RUNTIME_CLASS( AWeapon )))
-			//	SERVERCOMMANDS_SetWeaponAmmoGive( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 		}
+
+		// [Doruk-Aksoy] What follows goes for a missile too, so a joiner gets a live missile's changed flags, translation, properties and TID.
+		// [rc4l] Sprite orientation is event-driven -- a script sets it once and nothing resends
+		// it -- so without this a client joining afterwards would draw the actor unrolled
+		// forever, with no mechanism to ever correct itself. Only sent when non-zero, which is
+		// almost always, so this costs nothing on a normal level.
+		if ( pActor->roll != 0 )
+			SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_ROLL, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [Doruk-Aksoy] features/actormaterials: a script's fua_Material and uniforms, set once and never sent again.
+		zx::actormaterials::SendActorMaterialTo( pActor, ulClient );
+
+		// If it's important to update this thing's arguments, do that now.
+		// [BB] Wouldn't it be better, if this is done for all things, for which
+		// at least one of the arguments is not equal to zero?
+		// [BC] It's not necessarily important for clients to know this, such
+		// as with invasion spawners. You can do it if you want, though! It would
+		// probably save headache later on.
+		//if ( pActor->NetworkFlags & NETFL_UPDATEARGUMENTS )
+		// [BB] I don't want to export NETFL_UPDATEARGUMENTS to DECORATE, so we have
+		// to tell the clients all the arguments.
+		if ( ( pActor->args[0] != 0 )
+			|| ( pActor->args[1] != 0 )
+			|| ( pActor->args[2] != 0 )
+			|| ( pActor->args[3] != 0 )
+			|| ( pActor->args[4] != 0 ) )
+			SERVERCOMMANDS_SetThingArguments( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [BB] Clients need to know the SectorAction specials to predict them.
+		// [EP] Spectators need to know the allowed specials to use them.
+		if ( ( NETWORK_IsClientPredictedSpecial ( pActor->special ) || GAMEMODE_IsSpectatorAllowedSpecial ( pActor->special ) )
+			&& pActor->IsKindOf( PClass::FindClass( "SectorAction" ) ) )
+			SERVERCOMMANDS_SetThingSpecial ( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [BB] Some things like AMovingCamera rely on the AActor tid.
+		// So tell it to the client. I have no idea if this has unwanted side
+		// effects. Has to be checked.
+		if ( pActor->tid != 0 )
+			SERVERCOMMANDS_SetThingTID( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// If this thing's translation has been altered, tell the client.
+		// [Doruk-Aksoy] Against its class's, so a translated class cleared to 0 goes too (features/decorate-uzdoom).
+		if ( zx::netreplication::ComputeJoinSendsTranslation( pActor->Translation, pActor->GetDefault()->Translation ))
+			SERVERCOMMANDS_SetThingTranslation( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// This item has been picked up, and is in its hidden, respawn state. Let
+		// the client know that.
+		if (( pActor->state == RUNTIME_CLASS ( AInventory )->ActorInfo->FindState("HideDoomish") ) ||	// S_HIDEDOOMISH
+			( pActor->state == RUNTIME_CLASS ( AInventory )->ActorInfo->FindState("HideSpecial") ) ||	// S_HIDESPECIAL
+			( pActor->state == RUNTIME_CLASS ( AInventory )->ActorInfo->FindState("HideIndefinitely") ))
+		{
+			SERVERCOMMANDS_HideThing( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+		}
+
+		// Let the clients know if an object is dormant or not.
+		if ( pActor->IsActive( ) == false )
+			SERVERCOMMANDS_ThingDeactivate( pActor, NULL, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [BB] Active ActorMovers need to be synced with the client.
+		if ( pActor->IsKindOf( PClass::FindClass( "ActorMover" ) ) && pActor->IsActive( ) )
+		{
+			static_cast<APathFollower *> ( pActor )->SyncWithClient ( ulClient );
+			SERVERCOMMANDS_ThingActivate( pActor, NULL, ulClient, SVCF_ONLYTHISCLIENT );
+		}
+
+		// Update the water level of the actor, but not if it's a player!
+		if (( pActor->waterlevel > 0 ) && ( pActor->player == NULL ))
+			SERVERCOMMANDS_SetThingWaterLevel( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [WS] Update the actor's properties if they changed.
+		SERVER_UpdateActorProperties( pActor, ulClient );
+
+		// If any of this actor's flags have changed during the course of the level, notify
+		// the client.
+		// [BB] InterpolationPoint abuses the MF_AMBUSH flag, so we have to exclude this class here.
+		if ( pActor->IsKindOf( PClass::FindClass( "InterpolationPoint" ) ) == false )
+			SERVERCOMMANDS_UpdateThingFlagsNotAtDefaults( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+
+		// [BB] Now that the ammo amount from weapon pickups is handled on the server
+		// this shouldn't be necessary anymore. Remove after thorough testing.
+		// If this is a weapon, tell the client how much ammo it gives.
+		//if ( pActor->IsKindOf( RUNTIME_CLASS( AWeapon )))
+		//	SERVERCOMMANDS_SetWeaponAmmoGive( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 
 		// Check and see if it's important that the client know the angle of the object.
 		if ( pActor->angle != 0 )
@@ -5671,7 +5672,7 @@ void SERVER_SetThingNonZeroAngleAndVelocity( AActor *pActor )
 		ulBits |= CM_VELZ;
 
 	if ( ulBits )
-		SERVERCOMMANDS_MoveThingExact( pActor, ulBits );
+		SERVERCOMMANDS_MoveThingExactAtSpawn( pActor, ulBits );
 }
 
 //*****************************************************************************

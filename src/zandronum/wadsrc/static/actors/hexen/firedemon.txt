@@ -215,6 +215,7 @@ ACTOR FireDemonMissile
 	Projectile
 	RenderStyle Add
 	DeathSound "FireDemonMissileHit"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

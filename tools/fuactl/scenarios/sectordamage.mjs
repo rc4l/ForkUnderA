@@ -40,8 +40,23 @@ export const PROBES = [
   { name: "a floating probe in a hurtmonsters sector that harms in air", sector: { damageamount: 5, damageinterval: 8, hurtmonsters: true, harminair: true }, floats: true },
   { name: "a floating probe in a hurtmonsters sector", sector: { damageamount: 5, damageinterval: 8, hurtmonsters: true }, floats: true },
   { name: "a probe on nukage, which hurts no monster", sector: { special: 71 } },
+  // [Doruk-Aksoy] uzdoom@34dc20451: the actor flags, a 3D floor's control sector and a TERRAIN flat; the build before hurt all three probes alike or not at all.
+  { name: "a +NOSECTORDAMAGE probe in a hurtmonsters sector", sector: { damageamount: 5, damageinterval: 8, hurtmonsters: true }, type: "nodamage" },
+  { name: "a +FORCESECTORDAMAGE probe on nukage", sector: { special: 71 }, type: "force" },
+  { name: "a probe on a 3D floor whose control sector hurts monsters", floor3d: { damageamount: 5, damageinterval: 8, hurtmonsters: true } },
+  { name: "a probe on a hurting TERRAIN flat in a hurtmonsters sector", sector: { texturefloor: "FLAT14", hurtmonsters: true } },
+  // [Doruk-Aksoy] uzdoom@057cc0678: UZDoom's numbers in ZDoom's namespace, a killed probe (it has no Death state) reading 0.
+  { name: "a probe on nukage beside Boom's silent bit (0x2000), hurting monsters", sector: { special: 0x2000 | 71, hurtmonsters: true } },
+  { name: "a probe on MBF21's death bit (0x8000), hurting monsters", sector: { special: 0x8000, hurtmonsters: true } },
+  // [Doruk-Aksoy] UZDoom reads the key as a short: 0x10000 is dropped, and 0x8000's sign brings the kill-monsters bit even where monsters are not hurt.
+  { name: "a probe on 0x10000, which UZDoom's short read drops", sector: { special: 0x10000 } },
+  { name: "a probe on 0x8000, whose sign kills monsters", sector: { special: 0x8000 } },
 ];
-export const PROBE = { ednum: 20503, floatEdnum: 20504, tid0: 60, health: 1000 };
+export const PROBE = { ednum: 20503, floatEdnum: 20504, noDamageEdnum: 20505, forceEdnum: 20506, tid0: 60, health: 1000 };
+const PROBE_EDNUM = { nodamage: PROBE.noDamageEdnum, force: PROBE.forceEdnum };
+export const TERRAIN = "terrain ZxHotFloor\n{\n  damageamount 3\n  damagetimemask 7\n}\nfloor FLAT14 ZxHotFloor\n";
+const SET_3D_FLOOR = 160;
+const CONTROL = (k) => 500 + k;	// [Doruk-Aksoy] a 3D floor probe's control sector
 export const DECORATE = `actor ZxDamageProbe ${PROBE.ednum}
 {
   Radius 16
@@ -60,6 +75,14 @@ export const DECORATE = `actor ZxDamageProbe ${PROBE.ednum}
 actor ZxDamageFloater : ZxDamageProbe ${PROBE.floatEdnum}
 {
   +NOGRAVITY
+}
+actor ZxNoSectorDamageProbe : ZxDamageProbe ${PROBE.noDamageEdnum}
+{
+  +NOSECTORDAMAGE
+}
+actor ZxForceSectorDamageProbe : ZxDamageProbe ${PROBE.forceEdnum}
+{
+  +FORCESECTORDAMAGE
 }
 actor ZxNormalFeet : PowerIronFeet
 {
@@ -89,8 +112,16 @@ export function buildDamageMap() {
   CASES.forEach((c, i) => m.block(X(i), 200, X(i) + 96, 296, { ...ROOM, ...(c.sector || {}), id: TAG(i) }, room, edge, edge));
   PROBES.forEach((p, k) => {
     const i = CASES.length + k;
-    m.block(X(i), 200, X(i) + 96, 296, { ...ROOM, ...p.sector, id: PROBE_TAG(k) }, room, edge, edge);
-    m.thing({ x: X(i) + 48, y: 248, angle: 0, type: p.floats ? PROBE.floatEdnum : PROBE.ednum, id: PROBE.tid0 + k, ...(p.floats ? { height: 32 } : {}) });
+    m.block(X(i), 200, X(i) + 96, 296, { ...ROOM, ...(p.sector || {}), id: PROBE_TAG(k) }, room, edge, edge);
+    if (p.floor3d) {
+      // [Doruk-Aksoy] A solid 3D floor from 0 to 64 over the probe's block, its control sector a room of its own past the north wall.
+      const plain = { texturemiddle: "STARTAN2" };
+      m.room(X(i), 600, X(i) + 96, 696, { ...ROOM, heightceiling: 64, ...p.floor3d, id: CONTROL(k) },
+        (e) => e === "west" ? { side: plain, line: { special: SET_3D_FLOOR, arg0: PROBE_TAG(k), arg1: 1, arg2: 0, arg3: 255 } } : { side: plain });
+    }
+    const type = p.floats ? PROBE.floatEdnum : (PROBE_EDNUM[p.type] || PROBE.ednum);
+    const height = p.floats ? 32 : p.floor3d ? 64 : 0;
+    m.thing({ x: X(i) + 48, y: 248, angle: 0, type, id: PROBE.tid0 + k, ...(height ? { height } : {}) });
   });
   m.thing({ x: 48, y: 64, angle: 90, type: 1 });
   return m;
@@ -135,7 +166,7 @@ export function buildScript() {
 }
 
 export function buildDamageWad() {
-  return wad([{ name: "DECORATE", data: Buffer.from(DECORATE, "latin1") },
+  return wad([{ name: "DECORATE", data: Buffer.from(DECORATE, "latin1") }, { name: "TERRAIN", data: Buffer.from(TERRAIN, "latin1") },
     ...mapLumps("MAP01", buildDamageMap(), { behavior: acsScripts([{ code: buildScript(), type: SCRIPT.CLOSED, number: 1 }], STRINGS) })]);
 }
 
@@ -147,8 +178,8 @@ export function parseHealths(log) {
 
 export const LABELS = [...CASES.map((c) => `the player on ${c.name}`), ...PROBES.map((p) => p.name)];
 
-// [Doruk-Aksoy] Where UZDoom's GL leaves each health (`--uzdoom`, 2026-12-01).
-export const UZDOOM_HEALTHS = [90, 80, 60, 80, 52, 90, 60, 76, 100, 84, 80, 84, 88, 80, 100, 960, 960, 1000, 1000];
+// [Doruk-Aksoy] Where UZDoom's GL leaves each health (`--uzdoom`, 2026-12-01, the last nine probes 2026-12-03).
+export const UZDOOM_HEALTHS = [90, 80, 60, 80, 52, 90, 60, 76, 100, 84, 80, 84, 88, 80, 100, 960, 960, 1000, 1000, 1000, 990, 960, 976, 990, 0, 1000, 0];
 
 export function judgeHealths(got, want = UZDOOM_HEALTHS) {
   if (!got) return ["script 1 logged no healths"];

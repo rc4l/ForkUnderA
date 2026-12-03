@@ -63,6 +63,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] an actor's fua_Material row
 #include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorMaterialShader
+#include "features/decorate-uzdoom/vanillatrans.h"   // [Doruk-Aksoy] r_vanillatrans
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
@@ -314,6 +315,7 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	si.spriteBlend = r_sprite_blend;
 	si.model = s.model != NULL;
 	si.faceCamera = FacesCamera(thing);
+	si.vanillaSolid = zx::decorateuzdoom::VanillaTransSolid(thing->type, (thing->renderflags & RF_ZDOOMTRANS) != 0);
 	si.textureTransparent = textureTransparent;
 	si.enhancedVision = enhancedvision && r_enhanced_nightvision;
 	si.stealth = !!(thing->flags & MF_STEALTH);

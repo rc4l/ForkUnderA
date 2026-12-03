@@ -142,6 +142,7 @@ ACTOR HereticImpBall
 	-ACTIVATEPCROSS
 	-ACTIVATEIMPACT
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

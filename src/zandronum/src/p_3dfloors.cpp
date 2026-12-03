@@ -330,7 +330,13 @@ static int P_Set3DFloor(line_t * line, int param, int param2, int alpha)
 
 void P_PlayerOnSpecial3DFloor(player_t* player)
 {
-	sector_t * sector = player->mo->Sector;
+	P_ActorOnSpecial3DFloor(player->mo);
+}
+
+// [Doruk-Aksoy] uzdoom@34dc20451: any actor on or in a 3D floor whose control sector damages it, as P_SectorDamages decides.
+void P_ActorOnSpecial3DFloor(AActor* victim)
+{
+	sector_t * sector = victim->Sector;
 
 	for(unsigned i=0;i<sector->e->XFloor.ffloors.Size();i++)
 	{
@@ -338,22 +344,23 @@ void P_PlayerOnSpecial3DFloor(player_t* player)
 
 		if (!(rover->flags & FF_EXISTS)) continue;
 		if (rover->flags & FF_FIX) continue;
+		if (!P_SectorDamages(victim, rover->model)) continue;
 
 		// Check the 3D floor's type...
 		if(rover->flags & FF_SOLID)
 		{
 			// Player must be on top of the floor to be affected...
-			if(player->mo->z != rover->top.plane->ZatPoint(player->mo->x, player->mo->y)) continue;
+			if(victim->z != rover->top.plane->ZatPoint(victim->x, victim->y)) continue;
 		}
 		else
 		{
 			//Water and DEATH FOG!!! heh
-			if (player->mo->z > rover->top.plane->ZatPoint(player->mo->x, player->mo->y) || 
-				(player->mo->z + player->mo->height) < rover->bottom.plane->ZatPoint(player->mo->x, player->mo->y))
+			if (victim->z > rover->top.plane->ZatPoint(victim->x, victim->y) ||
+				(victim->z + victim->height) < rover->bottom.plane->ZatPoint(victim->x, victim->y))
 				continue;
 		}
-		
-		if (rover->model->special || rover->model->damage.amount) P_PlayerInSpecialSector(player, rover->model);
+
+		if (rover->model->special || rover->model->damage.amount) P_ActorInSpecialSector(victim, rover->model);
 		break;
 	}
 }

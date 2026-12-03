@@ -248,6 +248,9 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector = NULL);
 void P_SetSectorDamage (sector_t *sec, int amount, FName type, int interval, int leak);
 bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b);
 void	P_PlayerOnSpecialFlat (player_t *player, int floorType);
+// [Doruk-Aksoy] uzdoom@34dc20451: a TERRAIN flat's damage on any actor, and whether a sector damages an actor at all.
+void	P_ActorOnSpecialFlat (AActor *victim, int floorType);
+bool	P_SectorDamages (AActor *victim, sector_t *sector);
 void	P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass, int flags);
 void	P_SetSectorFriction (int tag, int amount, bool alterFlag);
 

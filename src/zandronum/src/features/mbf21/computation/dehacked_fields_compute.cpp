@@ -7,19 +7,11 @@ namespace zx { namespace mbf21 {
 
 namespace { const int64_t FRACUNIT = 65536; }
 
-int ComputeInfightingGroupStored(int dehValue)
+int ComputeDehGroupStored(int dehValue, bool projectile)
 {
-	return dehValue + IG_END;
-}
-
-int ComputeProjectileGroupStored(int dehValue)
-{
-	return dehValue < 0 ? PG_GROUPLESS : dehValue + PG_END;
-}
-
-int ComputeSplashGroupStored(int dehValue)
-{
-	return dehValue + SG_END;
+	if (dehValue >= 0)
+		return dehValue;
+	return projectile ? PG_GROUPLESS : 0;
 }
 
 int64_t ComputeMeleeRangeFixed(int64_t dehFixedValue)

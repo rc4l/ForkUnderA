@@ -78,6 +78,7 @@ ACTOR RevenantTracer
 	SeeSound "skeleton/attack"
 	DeathSound "skeleton/tracex"
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -104,6 +105,7 @@ ACTOR RevenantTracerSmoke
 	+NOTELEPORT
 	RenderStyle Translucent 
 	Alpha 0.5
+	+ZDOOMTRANS
 	States
 	{	
 	Spawn:

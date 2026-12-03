@@ -121,6 +121,7 @@ ACTOR TeleGlitter1
 
 	action native A_AccTeleGlitter ();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

@@ -131,6 +131,7 @@ struct lightlist_t
 
 class player_s;
 void P_PlayerOnSpecial3DFloor(player_t* player);
+void P_ActorOnSpecial3DFloor(AActor* victim);	// [Doruk-Aksoy] uzdoom@34dc20451
 
 void P_Get3DFloorAndCeiling(AActor * thing, sector_t * sector, fixed_t * floorz, fixed_t * ceilingz, int * floorpic);
 bool P_CheckFor3DFloorHit(AActor * mo);
@@ -167,6 +168,7 @@ struct lightlist_t
 
 class player_s;
 inline void P_PlayerOnSpecial3DFloor(player_t* player) {}
+inline void P_ActorOnSpecial3DFloor(AActor* victim) {}
 
 inline void P_Get3DFloorAndCeiling(AActor * thing, sector_t * sector, fixed_t * floorz, fixed_t * ceilingz, int * floorpic) {}
 inline bool P_CheckFor3DFloorHit(AActor * mo) { return false; }

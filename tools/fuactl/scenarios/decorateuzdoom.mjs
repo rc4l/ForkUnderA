@@ -7,7 +7,7 @@ import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
-import { runScenarioIfMain, compareEachLaunch, compareNetplay, isMain } from "../src/template.mjs";
+import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
@@ -122,6 +122,7 @@ export const CHECKS = [
   renderFlagCheck("rollcenter", "UZDoom's ROLLCENTER", ["ROLLSPRITE", "ROLLCENTER"], "ROLLCENTER"),
   renderFlagCheck("squarepixels", "UZDoom's square pixel flags", ["SQUAREPIXELS", "STRETCHPIXELS"], "STRETCHPIXELS"),
   renderFlagCheck("facecamera", "UZDoom's face-camera billboard flags", ["BILLBOARDFACECAMERA", "BILLBOARDNOFACECAMERA"], "BILLBOARDNOFACECAMERA"),
+  renderFlagCheck("zdoomtrans", "UZDoom's ZDOOMTRANS", ["ZDOOMTRANS"], "ZDOOMTRANS"),
   { id: "laxtelefrag", what: "+LAXTELEFRAGDMG lets DamageFactor cut telefrag damage", props: ["Health 1500000", "+SHOOTABLE", "PainChance 0", "DamageFactor 0.5", "+LAXTELEFRAGDMG"],
     states: ['TNT1 A 0 A_DamageSelf(1000000, "None", 0, "None", "None", AAPTR_DEFAULT, AAPTR_DEFAULT)', jumpIf("health == 1000000")] },
   { id: "forcezero", what: "+FORCEZERORADIUSDMG passes a zero-damage blast on (here as a forced pain)", verdictBy: "ZxZeroTarget", props: ["+FORCEZERORADIUSDMG", "+FORCEPAIN"],
@@ -351,14 +352,6 @@ export async function judgeNetplay(set, label) {
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
 export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
-
-// [Doruk-Aksoy] Offline first, then hosted with a player and an observer.
-export async function compareOfflineAndOnline(opts, { offline = compareEachLaunch, online = compareNetplay } = {}) {
-  const a = await offline(opts);
-  const b = await online(opts);
-  return { lines: [...a.lines, ...b.lines], failed: a.failed + b.failed };
-}
-compareOfflineAndOnline.judgedAlone = true;
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log of the checks it shares with ours, each check logging its verdict.
 export function judgeUzdoomLog(log) {

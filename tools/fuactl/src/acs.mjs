@@ -130,6 +130,8 @@ function acseScripts(scripts, strings) {
 // [rc4l] The words that call action special `special` with up to five arguments, as `Special(a, b, c)` compiles.
 export function callSpecial(special, args) {
   if (args.length < 1 || args.length > 5) throw new Error(`a special takes 1 to 5 arguments, not ${args.length}`);
+  // [Doruk-Aksoy] A name missing from SPECIAL arrives undefined and would compile to special 0, a silent no-op.
+  if (!Number.isInteger(special)) throw new Error(`a special's number must be an integer, not ${special}`);
   return [...args.flatMap((a) => [PCD.PUSHNUMBER, a]), PCD.LSPEC1 + args.length - 1, special];
 }
 
@@ -223,6 +225,17 @@ export function checksScript(checks, read, { delayTics = 0 } = {}) {
 // [rc4l] The names of the checks a checksScript cvar's value says failed.
 export function failedChecks(checks, value) {
   return checks.filter((_, k) => (value >> (k + 1)) & 1).map(([what]) => what);
+}
+
+// [Doruk-Aksoy] A checksScript counter cvar's value out of the console's answer to it, or null when it printed none.
+export function counterValue(text, cvar) {
+  const m = new RegExp(`"${cvar}" is "(-?\\d+)"`).exec(String(text));
+  return m ? Number(m[1]) : null;
+}
+
+// [Doruk-Aksoy] The failures a checksScript counter's value shows: that none ran, or each failed check by name.
+export function judgeChecksCounter(checks, value) {
+  return value === null || value < 1 ? ["the checks never ran"] : failedChecks(checks, value);
 }
 
 // [rc4l] The scenario counter for a checksScript puke leaving its count in cvar, checksFor(map) giving each map's checks so a failure names them.

@@ -57,6 +57,9 @@
 #include "m_random.h"
 #include "d_dehacked.h"
 #include "team.h"			// [rc4l] teamgame (A_FindTracer friend check)
+#include "features/mbf21/computation/codeptr_compute.h"	// [Doruk-Aksoy] UZDoom's MBF21 maths
+#include <cmath>
+#include <cstdint>
 #include "d_event.h"		// [rc4l] BT_ATTACK (A_RefireTo)
 #include "features/mbf21/computation/hitscan_spread_compute.h"
 #include "features/a_fireprojectile/computation/fireprojectile_ammo_compute.h"
@@ -86,6 +89,8 @@
 #include "deathmatch.h"
 #include "features/trnslate/trnslate.h"
 #include "features/actor-flags/actorflags.h"
+#include "features/net-replication/actorstate.h"
+#include "features/net-replication/playerstate.h"
 #include "cl_main.h"
 #include "cl_demo.h"
 #include "invasion.h"
@@ -1005,6 +1010,13 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInsideMeleeRange)
 // State jump function
 //
 //==========================================================================
+// [Doruk-Aksoy] UZDoom's CheckIfCloser: the exact distance across the ground (Distance2D), not P_AproxDistance's up to 12% over; no target is never closer.
+static bool IsCloser(AActor *self, AActor *target, fixed_t dist, bool noz)
+{
+	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(self->x-target->x), FIXED2DBL(self->y-target->y),
+		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz);
+}
+
 void DoJumpIfCloser(AActor *target, DECLARE_PARAMINFO)
 {
 	ACTION_PARAM_START(3);
@@ -1014,9 +1026,7 @@ void DoJumpIfCloser(AActor *target, DECLARE_PARAMINFO)
 
 	ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
-	// No target - no jump
-	if (target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(P_AproxDistance(self->x-target->x, self->y-target->y)),
-		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz))
+	if (IsCloser(self, target, dist, noz))
 	{
 		ACTION_JUMP(jump,CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// [BC] Since monsters don't have targets on the client end, we need to send an update.
 	}
@@ -1157,25 +1167,15 @@ enum
 	XF_NOTMISSILE = 4,
 };
 
-DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
+// [Doruk-Aksoy] A_Explode's explosion, which DeHackEd's A_NailBomb and MBF21's A_RadiusDamage share as uzdoom@3c961a2aa's own functions.
+static void DoExplode(AActor *self, int damage, int distance, int flags, bool alert, int fulldmgdistance, int nails, int naildamage,
+	const PClass *pufftype, FName damagetype, fixed_t nailrange)
 {
 	// [BB] This is server side.
 	if ( NETWORK_InClientMode() )
 	{
 		return;
 	}
-
-	ACTION_PARAM_START(10);
-	ACTION_PARAM_INT(damage, 0);
-	ACTION_PARAM_INT(distance, 1);
-	ACTION_PARAM_INT(flags, 2);
-	ACTION_PARAM_BOOL(alert, 3);
-	ACTION_PARAM_INT(fulldmgdistance, 4);
-	ACTION_PARAM_INT(nails, 5);
-	ACTION_PARAM_INT(naildamage, 6);
-	ACTION_PARAM_CLASS(pufftype, 7);
-	ACTION_PARAM_NAME(damagetype, 8);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: damagetype and nailrange
-	ACTION_PARAM_FIXED(nailrange, 9);
 
 	if (damage < 0)	// get parameters from metadata
 	{
@@ -1214,6 +1214,38 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
 	{
 		P_NoiseAlert(self->target, self);
 	}
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Explode)
+{
+	ACTION_PARAM_START(10);
+	ACTION_PARAM_INT(damage, 0);
+	ACTION_PARAM_INT(distance, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_BOOL(alert, 3);
+	ACTION_PARAM_INT(fulldmgdistance, 4);
+	ACTION_PARAM_INT(nails, 5);
+	ACTION_PARAM_INT(naildamage, 6);
+	ACTION_PARAM_CLASS(pufftype, 7);
+	ACTION_PARAM_NAME(damagetype, 8);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: damagetype and nailrange
+	ACTION_PARAM_FIXED(nailrange, 9);
+
+	DoExplode(self, damage, distance, flags, alert, fulldmgdistance, nails, naildamage, pufftype, damagetype, nailrange);
+}
+
+// [Doruk-Aksoy] uzdoom@3c961a2aa: DeHackEd's A_NailBomb, an explosion with 30 nails, a function of its own so no other A_Explode is taken for it.
+DEFINE_ACTION_FUNCTION(AActor, A_NailBomb)
+{
+	DoExplode(self, -1, -1, zx::decorateuzdoom::kXfHurtSource, false, 0, 30, 10, PClass::FindClass(NAME_BulletPuff), NAME_None, MISSILERANGE);
+}
+
+// [Doruk-Aksoy] uzdoom@3c961a2aa: MBF21's A_RadiusDamage, A_Explode with its damage and distance alone.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusDamage)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(damage, 0);
+	ACTION_PARAM_INT(distance, 1);
+	DoExplode(self, damage, distance, zx::decorateuzdoom::kXfHurtSource, false, 0, 0, 10, PClass::FindClass(NAME_BulletPuff), NAME_None, MISSILERANGE);
 }
 
 //==========================================================================
@@ -7443,24 +7475,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 
 static FRandom pr_mbf21 ("MBF21");
 
-// MBF21 projectile pitch (fixed-point degrees) -> slope. The index math is the tested, integer-only
-// (hence demo/netcode-deterministic) zx::mbf21::ComputeDegToSlopeIndex; here we read the engine's
-// finetangent table and re-apply the sign (negative pitch aims up).
-static fixed_t MBF21_DegToSlope(fixed_t a)
-{
-	fixed_t slope = finetangent[zx::mbf21::ComputeDegToSlopeIndex(a.Raw())];
-	return a >= 0 ? slope : -slope;
-}
-
 // MBF21 triangular hitscan spread (A_MonsterBulletAttack / A_WeaponBulletAttack). `spread` is a
 // fixed-point-degree half-angle; converts it to BAM and applies the spec's triangular distribution
 // via the tested zx::mbf21 helper. The two RNG rolls are pulled here (not as call arguments) so
 // their order is defined -- a demo/netcode determinism requirement.
 static angle_t MBF21_RandomHitscanAngle(fixed_t spread)
 {
-	// degrees(16.16) -> BAM: |spread| * ANGLE_1 (BAM per degree) >> FRACBITS. Done on the raw int64
-	// (dsda takes the absolute value before the conversion, which can't represent negatives).
-	const int64_t spreadBam = (abs(spread).Raw() * (int64_t)ANGLE_1) >> FRACBITS;
+	// degrees(16.16) -> BAM: spread * ANGLE_1 (BAM per degree) / FRACUNIT, done on the raw int64.
+	// [Doruk-Aksoy] Signed, as UZDoom's MBF21 attacks keep a negative spread's sign.
+	const int64_t spreadBam = (spread.Raw() * (int64_t)ANGLE_1) / FRACUNIT.Raw();
 	const int r1 = pr_mbf21();
 	const int r2 = pr_mbf21();
 	return (angle_t)zx::mbf21::ComputeHitscanAngleBAM(spreadBam, r1, r2);
@@ -7487,12 +7510,17 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnObject)
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, type ) )
 		return;
 
+	// [Doruk-Aksoy] UZDoom's MBF21_SpawnObject: no monsters out of a massacred actor.
+	if (self->DamageType == NAME_Massacre && GetDefaultByType(type)->flags3 & MF3_ISMONSTER)
+		return;
+
 	const angle_t an = self->angle + angle;
 	const int fan = an >> ANGLETOFINESHIFT;
 	const fixed_t dx = FixedMul(xofs, finecosine[fan]) - FixedMul(yofs, finesine[fan]);
 	const fixed_t dy = FixedMul(xofs, finesine[fan]) + FixedMul(yofs, finecosine[fan]);
 
-	AActor *mo = Spawn(type, self->x + dx, self->y + dy, self->z + zofs, ALLOW_REPLACE);
+	// [Doruk-Aksoy] UZDoom's MBF21_SpawnObject: the offset is from the spawner's drawn feet, its floorclip and bob taken in.
+	AActor *mo = Spawn(type, self->x + dx, self->y + dy, self->z - self->floorclip + self->GetBobOffset() + zofs, ALLOW_REPLACE);
 	if (mo == NULL)
 		return;
 
@@ -7502,9 +7530,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnObject)
 	mo->velz = zvel;
 
 	// If the spawnee is a missile, set up its owner pointers as the spec asks.
-	if (mo->flags & MF_MISSILE || mo->BounceFlags != BOUNCE_None)
+	// [Doruk-Aksoy] uzdoom@fbf5b9f2d: MBF bouncers alone count, and the spawner by its class, so a missile's death frames (MISSILE cleared) still pass on its shooter.
+	const bool spawneeMissile = (mo->flags & MF_MISSILE) || (mo->BounceFlags & BOUNCE_MBF);
+	if (spawneeMissile)
 	{
-		if (self->flags & MF_MISSILE || self->BounceFlags != BOUNCE_None)
+		if ((self->GetDefault()->flags & MF_MISSILE) || (self->GetDefault()->BounceFlags & BOUNCE_MBF))
 		{
 			mo->target = self->target;
 			mo->tracer = self->tracer;
@@ -7527,7 +7557,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnObject)
 			SERVERCOMMANDS_SpawnThing( mo );
 			SERVER_SetThingNonZeroAngleAndVelocity( mo );
 		}
-		if (( mo->flags & MF_MISSILE || mo->BounceFlags != BOUNCE_None ) && mo->target != NULL )
+		if ( spawneeMissile && mo->target != NULL )
 			SERVERCOMMANDS_SetThingTarget ( mo );
 	}
 
@@ -7559,11 +7589,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterProjectile)
 		return;
 
 	mo->angle += angle;
-	const int fan = mo->angle >> ANGLETOFINESHIFT;
-	mo->velx = FixedMul(mo->Speed, finecosine[fan]);
-	mo->vely = FixedMul(mo->Speed, finesine[fan]);
-	mo->velz += FixedMul(mo->Speed, MBF21_DegToSlope(pitch));
+	// [Doruk-Aksoy] UZDoom's MBF21_MonsterProjectile: the pitch turns the aimed velocity about its own, speed kept, where adding Speed*tan to the spawn's climb missed targets above and below.
+	const zx::mbf21::Vel3 v = zx::mbf21::ComputeMbf21PitchedVelocity(FIXED2DBL(mo->Speed), FIXED2DBL(mo->velx), FIXED2DBL(mo->vely), FIXED2DBL(mo->velz),
+		ANGLE2RAD(mo->angle), FIXED2DBL(pitch));
+	mo->velx = fixed_t::FromRaw((int64_t)std::llround(v.x * FRACUNIT.Raw()));
+	mo->vely = fixed_t::FromRaw((int64_t)std::llround(v.y * FRACUNIT.Raw()));
+	mo->velz = fixed_t::FromRaw((int64_t)std::llround(v.z * FRACUNIT.Raw()));
 
+	// [Doruk-Aksoy] Sideways, as cf04ebb774 fixed the weapon version to, where UZDoom's monster one still offsets forward.
 	const int oan = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
 	mo->SetOrigin(mo->x + FixedMul(hoffset, finecosine[oan]),
 		mo->y + FixedMul(hoffset, finesine[oan]), mo->z + voffset);
@@ -7602,16 +7635,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterMeleeAttack)
 
 	A_FaceTarget(self);
 
-	if (P_AproxDistance(target->x - self->x, target->y - self->y) >= range + target->radius)
-		return;
-	if (!(self->flags5 & MF5_NOVERTICALMELEERANGE))
-	{
-		if (target->z > self->z + self->height)
-			return;
-		if (target->z + target->height < self->z)
-			return;
-	}
-	if (!P_CheckSight(self, target, 0))
+	// [Doruk-Aksoy] UZDoom's MBF21_MonsterMeleeAttack: CheckMeleeRange(range), with its goal shortcut and its friend test.
+	if (!self->CheckMeleeRange(range))
 		return;
 
 	if (hitsound != 0)
@@ -7653,8 +7678,13 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 		return;
 
 	const bool kill_before = self->CountsAsKill();
-	const DWORD oldflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6 };
+	const bool item_before = !!(self->flags & MF_COUNTITEM);
+	// [Doruk-Aksoy] Every word the two helpers change: flags8 (MBF21), the bounce flags, and the render flags SHADOW and TRANSLUCENT clear ZDOOMTRANS in.
+	const DWORD oldflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6, self->flags8, self->BounceFlags, self->renderflags };
 	const fixed_t oldgravity = self->gravity;
+	const DWORD oldstyle = self->RenderStyle.AsDWORD;
+	const fixed_t oldalpha = self->alpha;
+	const DWORD oldtranslation = self->Translation;
 
 	// Changing these two requires relinking the actor into the world.
 	const bool linkchange = (flags & (MF_NOBLOCKMAP | MF_NOSECTOR)) != 0;
@@ -7667,19 +7697,29 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
-		static const FlagSet flagsets[] = { FLAGSET_FLAGS, FLAGSET_FLAGS2, FLAGSET_FLAGS3, FLAGSET_FLAGS4, FLAGSET_FLAGS6 };
-		const DWORD newflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6 };
+		static const FlagSet flagsets[] = { FLAGSET_FLAGS, FLAGSET_FLAGS2, FLAGSET_FLAGS3, FLAGSET_FLAGS4, FLAGSET_FLAGS6, FLAGSET_FLAGS8,
+			FLAGSET_BOUNCEFLAGS, FLAGSET_RENDERFLAGS };
+		const DWORD newflags[] = { self->flags, self->flags2, self->flags3, self->flags4, self->flags6, self->flags8, self->BounceFlags, self->renderflags };
 		for (unsigned int i = 0; i < countof(oldflags); i++)
 		{
 			if (oldflags[i] != newflags[i])
-				SERVERCOMMANDS_SetThingFlags( self, flagsets[i] );
+				zx::netreplication::SendThingFlags( self, flagsets[i] );
 		}
 		if (oldgravity != self->gravity)
 			SERVERCOMMANDS_SetThingGravity( self );
+		// [Doruk-Aksoy] SHADOW and TRANSLUCENT change the style and alpha too, which the flag words do not carry.
+		if (oldstyle != self->RenderStyle.AsDWORD)
+			zx::netreplication::SendThingProperty( self, APROP_RenderStyle );
+		if (oldalpha != self->alpha)
+			zx::netreplication::SendThingProperty( self, APROP_Alpha );
+		// [Doruk-Aksoy] uzdoom@9082ef7d: Boom's colour bits change the translation.
+		if (oldtranslation != self->Translation)
+			zx::netreplication::SendThingTranslation( self );
 	}
 
 	const bool kill_after = self->CountsAsKill();
-	if (kill_before != kill_after)
+	// [Doruk-Aksoy] uzdoom@6aa71184f: a dead monster's COUNTKILL leaves the total alone.
+	if (kill_before != kill_after && self->health > 0)
 	{
 		if (kill_after)
 			level.total_monsters++;
@@ -7690,6 +7730,13 @@ static void MBF21_ChangeFlags(AActor *self, int flags, int flags2, bool set)
 
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetMapNumTotalMonsters( );
+	}
+	// [Doruk-Aksoy] uzdoom@2b2e85005: COUNTITEM moves the map's item total as COUNTKILL moves its kills.
+	const bool item_after = !!(self->flags & MF_COUNTITEM);
+	if (item_before != item_after)
+	{
+		level.total_items += item_after ? 1 : -1;
+		zx::netreplication::SendMapTotals( false, true, false );
 	}
 }
 
@@ -7763,43 +7810,36 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_HealChase)
 //==========================================================================
 // A_SeekTracer: generic seeker-missile homing (MBF21 precise z-seeking).
 //==========================================================================
+// [Doruk-Aksoy] An angle as A_SeekerMissile takes UZDoom's int degrees: truncated and clamped to 0..90.
+static angle_t Mbf21WholeDegrees(angle_t a)
+{
+	double deg = ANGLE2DBL(a);
+	if (deg > 180.)
+		deg -= 360.;
+	return ANGLE_1 * clamp((int)deg, 0, 90);
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SeekTracer)
 {
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_ANGLE(thresh, 0);
 	ACTION_PARAM_ANGLE(turnmax, 1);
 
-	P_SeekerMissile(self, thresh, turnmax, true, false);
+	// [Doruk-Aksoy] UZDoom's A_SeekTracer passes A_SeekerMissile whole degrees, clamped to 0..90.
+	P_SeekerMissile(self, Mbf21WholeDegrees(thresh), Mbf21WholeDegrees(turnmax), true, false);
 }
 
 //==========================================================================
 // A_FindTracer: acquire a seek target within a FOV cone, up to rangeblocks.
 //==========================================================================
+// [Doruk-Aksoy] UZDoom's RoughBlockCheck: anything in the fov cone (half of MBF21's whole cone) that IsOkayToAttack passes, its friend, minion and coop rules included.
 static AActor *MBF21_FindTracerCheck(AActor *mo, int index, void *param)
 {
 	const angle_t fov = *(angle_t *)param;
-	// For a missile the "friend" reference is its shooter, so a player missile never picks the
-	// player or their allies.
-	AActor *friendactor = (mo->flags & MF_MISSILE) && mo->target != NULL ? (AActor *)mo->target : mo;
-
 	for (FBlockNode *link = blocklinks[index]; link != NULL; link = link->NextActor)
 	{
 		AActor *other = link->Me;
-		if (other == mo || other == friendactor)
-			continue;
-		if (!(other->player || (other->flags3 & MF3_ISMONSTER)))
-			continue;
-		if (!(other->flags & MF_SHOOTABLE))
-			continue;
-		if (other->health <= 0)
-			continue;
-		if (other->flags2 & MF2_DORMANT)
-			continue;
-		if (friendactor->IsFriend(other))
-			continue;
-		// No targeting fellow players outside deathmatch.
-		if (( NETWORK_GetState( ) != NETSTATE_SINGLE ) && !deathmatch && !teamgame &&
-			other->player && friendactor->player)
+		if (other == mo)
 			continue;
 		if (fov > 0)
 		{
@@ -7809,9 +7849,8 @@ static AActor *MBF21_FindTracerCheck(AActor *mo, int index, void *param)
 			if (an > fov / 2)
 				continue;
 		}
-		if (!P_CheckSight(mo, other, 0))
-			continue;
-		return other;
+		if (mo->IsOkayToAttack(other))
+			return other;
 	}
 	return NULL;
 }
@@ -7846,6 +7885,22 @@ DEFINE_ACTION_FUNCTION(AActor, A_ClearTracer)
 //==========================================================================
 // A_JumpIfTracerInSight: jump if the tracer is within the FOV cone and visible.
 //==========================================================================
+// [Doruk-Aksoy] MBF21's in-sight jumps: within the whole fov cone (the spec's, which UZDoom's CheckFov reads as a half-angle) and seen without ignoring visibility, as UZDoom's CheckSight.
+static bool Mbf21InSight(AActor *self, AActor *other, angle_t fov)
+{
+	if (other == NULL)
+		return false;
+	if (fov > 0)
+	{
+		angle_t an = R_PointToAngle2(self->x, self->y, other->x, other->y) - self->angle;
+		if (an > ANGLE_180)
+			an = 0 - an;
+		if (an > fov / 2)
+			return false;
+	}
+	return P_CheckSight(self, other, 0);
+}
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTracerInSight)
 {
 	ACTION_PARAM_START(2);
@@ -7860,21 +7915,27 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTracerInSight)
 			return;
 	}
 
-	AActor *tracer = self->tracer;
-	if (tracer == NULL)
-		return;
+	if (Mbf21InSight(self, self->tracer, fov))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// [rc4l] Clients may not know the tracer.
+}
 
-	if (fov > 0)
+// [Doruk-Aksoy] UZDoom's MBF21_JumpIfTargetInSight: the actor's target, seen without ignoring visibility, where aliasing A_JumpIfTargetInLOS ignored it.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInSight)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STATE(jump, 0);
+	ACTION_PARAM_ANGLE(fov, 1);
+
+	ACTION_SET_RESULT(false);	// Jumps must not set the result for inventory state chains.
+
+	if ( NETWORK_InClientMode() )
 	{
-		angle_t an = R_PointToAngle2(self->x, self->y, tracer->x, tracer->y) - self->angle;
-		if (an > ANGLE_180)
-			an = 0 - an;
-		if (an > fov / 2)
+		if (( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
 			return;
 	}
 
-	if (P_CheckSight(self, tracer, 0))
-		ACTION_JUMP(jump, CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// [rc4l] Clients may not know the tracer.
+	if (Mbf21InSight(self, self->target, fov))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// Clients do not know monsters' targets.
 }
 
 //==========================================================================
@@ -7900,25 +7961,19 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponProjectile)
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, type ) )
 		return;
 
+	// [Doruk-Aksoy] UZDoom's MBF21_WeaponProjectile: spawned at the sideways offset and autoaimed along the offset angle, then turned by the pitch about its own, speed kept.
+	const int oan = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
 	AActor *linetarget;
 	// Don't tell clients to spawn the missile yet; that happens after the adjustments below.
-	AActor *mo = P_SpawnPlayerMissile(self, 0, 0, 0, type, self->angle, &linetarget, NULL, false, true, false);
+	AActor *mo = P_SpawnPlayerMissile(self, FixedMul(hoffset, finecosine[oan]), FixedMul(hoffset, finesine[oan]), voffset, type, self->angle + angle, &linetarget, NULL, false, true, false);
 	if (mo == NULL)
 		return;
 
-	// adjust the angle, preserving the horizontal speed
-	mo->angle += angle;
-	FVector2 velocity ((double)mo->velx, (double)mo->vely);
-	const fixed_t hspeed = (fixed_t)velocity.Length();
-	const int fan = mo->angle >> ANGLETOFINESHIFT;
-	mo->velx = FixedMul(hspeed, finecosine[fan]);
-	mo->vely = FixedMul(hspeed, finesine[fan]);
-
-	mo->velz += FixedMul(mo->Speed, MBF21_DegToSlope(pitch));
-
-	const int oan = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-	mo->SetOrigin(mo->x + FixedMul(hoffset, finecosine[oan]),
-		mo->y + FixedMul(hoffset, finesine[oan]), mo->z + voffset);
+	const zx::mbf21::Vel3 v = zx::mbf21::ComputeMbf21PitchedVelocity(FIXED2DBL(mo->Speed), FIXED2DBL(mo->velx), FIXED2DBL(mo->vely), FIXED2DBL(mo->velz),
+		ANGLE2RAD(mo->angle), FIXED2DBL(pitch));
+	mo->velx = fixed_t::FromRaw((int64_t)std::llround(v.x * FRACUNIT.Raw()));
+	mo->vely = fixed_t::FromRaw((int64_t)std::llround(v.y * FRACUNIT.Raw()));
+	mo->velz = fixed_t::FromRaw((int64_t)std::llround(v.z * FRACUNIT.Raw()));
 
 	// tracer = the player's autoaim target, so the missile can seek later
 	mo->tracer = linetarget;
@@ -7953,7 +8008,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponBulletAttack)
 		const int damage = damagedice > 0 ? (pr_mbf21() % damagedice + 1) * damagebase : 0;
 		const angle_t bulletangle = bangle + MBF21_RandomHitscanAngle(hspread);
 		const int bulletpitch = bslope + (int)MBF21_RandomHitscanAngle(vspread);
-		P_LineAttack(self, bulletangle, MISSILERANGE, bulletpitch, damage, NAME_Hitscan, NAME_BulletPuff);
+		P_LineAttack(self, bulletangle, PLAYERMISSILERANGE, bulletpitch, damage, NAME_Hitscan, NAME_BulletPuff);	// [Doruk-Aksoy] UZDoom's MBF21_WeaponBulletAttack, as the pistol's
 	}
 
 	// [rc4l] If the player struck another player, maybe award a medal.
@@ -7979,6 +8034,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 	if ( NETWORK_InClientMode() )
 		return;
 
+	// [Doruk-Aksoy] Hits at meleerange plus 20 as UZDoom's own A_Punch does; UZDoom's MBF21 version hitting at 44 is a slip 08baad6e left.
 	if (range == 0)
 		range = self->meleerange + 20*FRACUNIT;	// back to the vanilla convention
 
@@ -7990,7 +8046,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 	angle_t attackangle = self->angle + (pr_mbf21.Random2() << 18);
 
 	AActor *linetarget;
-	const int slope = (int)P_AimLineAttack(self, attackangle, range, &linetarget);
+	// [Doruk-Aksoy] UZDoom's MBF21_WeaponMeleeAttack: aimed 20 past the hit range (MELEEDELTA) and in 3D.
+	const int slope = (int)P_AimLineAttack(self, attackangle, range + 20*FRACUNIT, &linetarget, 0, ALF_CHECK3D);
 	P_LineAttack(self, attackangle, range, slope, damage, NAME_Melee, NAME_BulletPuff, LAF_ISMELEEATTACK, &linetarget);
 
 	if (linetarget == NULL)
@@ -8027,7 +8084,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponJump)
 			return;
 	}
 
-	if (chance >= 256 || pr_mbf21() < chance)
+	if (pr_mbf21() < chance)	// [Doruk-Aksoy] UZDoom's MBF21_WeaponJump rolls every time, 256 or not.
 		ACTION_JUMP(jump, CLIENTUPDATE_FRAME);
 }
 
@@ -8044,20 +8101,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_ConsumeAmmo)
 		return;
 
 	AWeapon *weapon = player->ReadyWeapon;
-	AAmmo *ammo = weapon->Ammo1;
-	if (ammo == NULL)
-		return;
+	// [Doruk-Aksoy] UZDoom's MBF21_ConsumeAmmo: the weapon's own depletion for its fire mode, 0 or a negative count its ammo use, never a gift.
+	weapon->DepleteAmmo(weapon->bAltFire, false, amount == 0 ? -1 : amount, true);
 
-	if ((dmflags & DF_INFINITE_AMMO) || (player->cheats & CF_INFINITEAMMO))
-		return;
-
-	if (amount == 0)
-		amount = weapon->AmmoUse1;
-
-	ammo->Amount = clamp(ammo->Amount - amount, 0, ammo->MaxAmount);
-
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		SERVERCOMMANDS_GiveInventory( ULONG( player - players ), ammo );
+	zx::netreplication::SendWeaponAmmo(int(player - players), weapon);
 }
 
 //==========================================================================
@@ -8076,13 +8123,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_CheckAmmo)
 		return;
 
 	AWeapon *weapon = player->ReadyWeapon;
-	if (weapon->Ammo1 == NULL)
-		return;
-
-	if (amount == 0)
-		amount = weapon->AmmoUse1;
-
-	if (weapon->Ammo1->Amount < amount)
+	// [Doruk-Aksoy] UZDoom's MBF21_CheckAmmo: the weapon's own check for its fire mode, so infinite ammo and AMMO_OPTIONAL never jump.
+	if (!weapon->CheckAmmo(weapon->bAltFire ? AWeapon::AltFire : AWeapon::PrimaryFire, false, false, amount == 0 ? -1 : amount))
 		ACTION_JUMP(jump, 0);	// [rc4l] Clients have ammo info.
 }
 
@@ -8101,12 +8143,16 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_RefireTo)
 	if (player == NULL || player->ReadyWeapon == NULL)
 		return;
 
+	// [Doruk-Aksoy] UZDoom's MBF21_RefireTo: the fire mode's ammo, not required, checked before the buttons.
+	AWeapon *weapon = player->ReadyWeapon;
+	if (!noammocheck && !weapon->CheckAmmo(weapon->bAltFire ? AWeapon::AltFire : AWeapon::PrimaryFire, false, false))
+		return;
+
 	const bool pending = player->PendingWeapon != WP_NOCHANGE && (player->WeaponState & WF_REFIRESWITCHOK);
 	if ((player->cmd.ucmd.buttons & BT_ATTACK) &&
 		!player->ReadyWeapon->bAltFire && !pending && player->health > 0)
 	{
-		if (noammocheck || player->ReadyWeapon->CheckAmmo(AWeapon::PrimaryFire, false, true))
-			ACTION_JUMP(jump, 0);	// [rc4l] Clients know the fire buttons and ammo.
+		ACTION_JUMP(jump, 0);	// [rc4l] Clients know the fire buttons and ammo.
 	}
 }
 
@@ -8123,4 +8169,80 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_GunFlashTo)
 		return;
 
 	A_GunFlash(self, flash, nothirdperson ? 1 /*GFF_NOEXTCHANGE*/ : 0);
+	// [Doruk-Aksoy] uzdoom@d3f965e86: DeHackEd's flash ticks this same tic as vanilla's did, not one tic late.
+	self->player->psprites[ps_flash].processPending = true;
+}
+
+//==========================================================================
+// [Doruk-Aksoy] UZDoom's DECORATE names for the MBF21 codepointers, each the A_ function that takes its parameters in its order.
+//==========================================================================
+DEFINE_ACTION_ALIAS(AActor, MBF21_SpawnObject, A_SpawnObject)
+DEFINE_ACTION_ALIAS(AActor, MBF21_MonsterProjectile, A_MonsterProjectile)
+DEFINE_ACTION_ALIAS(AActor, MBF21_MonsterBulletAttack, A_MonsterBulletAttack)
+DEFINE_ACTION_ALIAS(AActor, MBF21_MonsterMeleeAttack, A_MonsterMeleeAttack)
+DEFINE_ACTION_ALIAS(AActor, MBF21_HealChase, A_HealChase)
+DEFINE_ACTION_ALIAS(AActor, MBF21_JumpIfTargetInSight, A_JumpIfTargetInSight)
+DEFINE_ACTION_ALIAS(AActor, MBF21_JumpIfTracerInSight, A_JumpIfTracerInSight)
+DEFINE_ACTION_ALIAS(AActor, MBF21_JumpIfFlagsSet, A_JumpIfFlagsSet)
+DEFINE_ACTION_ALIAS(AActor, MBF21_AddFlags, A_AddFlags)
+DEFINE_ACTION_ALIAS(AActor, MBF21_RemoveFlags, A_RemoveFlags)
+DEFINE_ACTION_ALIAS(AActor, MBF21_SeekTracer, A_SeekTracer)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponProjectile, A_WeaponProjectile)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponBulletAttack, A_WeaponBulletAttack)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponMeleeAttack, A_WeaponMeleeAttack)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_WeaponJump, A_WeaponJump)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_ConsumeAmmo, A_ConsumeAmmo)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_CheckAmmo, A_CheckAmmo)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_RefireTo, A_RefireTo)
+DEFINE_ACTION_ALIAS(AInventory, MBF21_GunFlashTo, A_GunFlashTo)
+
+// [Doruk-Aksoy] UZDoom's MBF21_JumpIfHealthBelow: the caller's own health, the state first.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, MBF21_JumpIfHealthBelow)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STATE(jump, 0);
+	ACTION_PARAM_INT(health, 1);
+
+	ACTION_SET_RESULT(false);	// Jumps must not set the result for inventory state chains.
+
+	if (zx::net::InClientMode() && (self->NetworkFlags & NETFL_CLIENTSIDEONLY) == false)
+		return;
+
+	if (self->health < health)
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME);	// Clients do not know an actor's health.
+}
+
+// [Doruk-Aksoy] UZDoom's MBF21_JumpIfTargetCloser and MBF21_JumpIfTracerCloser: the state first, measured across the ground.
+static void Mbf21JumpIfCloser(AActor *target, DECLARE_PARAMINFO)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STATE(jump, 0);
+	ACTION_PARAM_FIXED(dist, 1);
+
+	ACTION_SET_RESULT(false);	// Jumps must not set the result for inventory state chains.
+
+	if (zx::net::InClientMode() && (self->NetworkFlags & NETFL_CLIENTSIDEONLY) == false)
+		return;
+
+	if (IsCloser(self, target, dist, true))
+		ACTION_JUMP(jump, CLIENTUPDATE_FRAME|CLIENTUPDATE_POSITION);	// Clients do not know monsters' targets or tracers.
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, MBF21_JumpIfTargetCloser)
+{
+	Mbf21JumpIfCloser(self->target, PUSH_PARAMINFO);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, MBF21_JumpIfTracerCloser)
+{
+	Mbf21JumpIfCloser(self->tracer, PUSH_PARAMINFO);
+}
+
+// [Doruk-Aksoy] UZDoom's A_WeaponAlert: monsters that hear the caller come for the caller.
+DEFINE_ACTION_FUNCTION(AInventory, A_WeaponAlert)
+{
+	if (zx::net::InClientMode())
+		return;
+
+	P_NoiseAlert(self, self);
 }

@@ -23,11 +23,11 @@ TEST(DecorateProps, PositiveGroupsMatchDehacked)
 {
 	int stored = 0;
 	EXPECT_TRUE(ComputeDecorateGroupStored(kInfightingGroup, 3, &stored));
-	EXPECT_EQ(stored, zx::mbf21::ComputeInfightingGroupStored(3));
+	EXPECT_EQ(stored, zx::mbf21::ComputeDehGroupStored(3, false));
 	EXPECT_TRUE(ComputeDecorateGroupStored(kProjectileGroup, 3, &stored));
-	EXPECT_EQ(stored, zx::mbf21::ComputeProjectileGroupStored(3));
+	EXPECT_EQ(stored, zx::mbf21::ComputeDehGroupStored(3, true));
 	EXPECT_TRUE(ComputeDecorateGroupStored(kSplashGroup, 3, &stored));
-	EXPECT_EQ(stored, zx::mbf21::ComputeSplashGroupStored(3));
+	EXPECT_EQ(stored, 3);
 }
 
 TEST(DecorateProps, ProjectileMinusOneIsGroupless)

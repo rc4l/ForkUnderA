@@ -269,6 +269,8 @@ static FFlagDef ActorFlagDefs[]=
 	// this row just lets DECORATE set it via +FULLVOLSEE, matching GZDoom's
 	// DEFINE_FLAG(MF8, FULLVOLSEE, AActor, flags8). Needed by e.g. Eviternity II's DECORATE.
 	DEFINE_FLAG(MF8, FULLVOLSEE, AActor, flags8),
+	// [Doruk-Aksoy] UZDoom's BLOCKASPLAYER: player-blocking lines stop the actor too (P_IsBlockedByLine, traces).
+	DEFINE_FLAG(MF8, BLOCKASPLAYER, AActor, flags8),
 	// [rc4l] The MBF21 boss-action flags, exposed to DECORATE to match GZDoom
 	// (thingdef_data.cpp DEFINE_FLAG(MF8, E1M8BOSS...)). The flags and their behavior already exist
 	// from the MBF21 port (actor.h MF8_*; A_BossDeath in p_enemy.cpp consumes them) -- these rows just
@@ -280,6 +282,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF8, E4M8BOSS, AActor, flags8),
 	DEFINE_FLAG(MF8, MAP07BOSS1, AActor, flags8),
 	DEFINE_FLAG(MF8, MAP07BOSS2, AActor, flags8),
+	DEFINE_FLAG(MF8, AVOIDHAZARDS, AActor, flags8),	// [Doruk-Aksoy] uzdoom@d15f450fe
+	DEFINE_FLAG(MF8, STAYONLIFT, AActor, flags8),	// [Doruk-Aksoy] uzdoom@c2a2e08f0
 
 	// [Doruk-Aksoy] UZDoom's gameplay flags at its own bits (features/decorate-uzdoom).
 	DEFINE_FLAG(MF5, GETOWNER, AActor, flags5),
@@ -304,6 +308,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF7, ALLOWTHRUFLAGS, AActor, flags7),
 	DEFINE_FLAG(MF8, ALLOWTHRUBITS, AActor, flags8),
 	DEFINE_FLAG(MF9, NOAUTOOFFSKULLFLY, AActor, flags9),
+	DEFINE_FLAG(MF9, NOSECTORDAMAGE, AActor, flags9),	// [Doruk-Aksoy] uzdoom@34dc20451
+	DEFINE_FLAG(MF9, FORCESECTORDAMAGE, AActor, flags9),
 
 	// [MGOOOOOO] ZandroX's own fua_flags word. The ripper set -- see features/ripper/README.md.
 	DEFINE_FLAG(FUAF, NORIPSOUND, AActor, fua_flags),
@@ -369,6 +375,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF, XFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d
 	DEFINE_FLAG(RF, YFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d
 	DEFINE_FLAG(RF, SPRITEFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@89b372cb
+	DEFINE_FLAG(RF, ZDOOMTRANS, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@01f88cfb, a renderflag since uzdoom@89b372cb
 	DEFINE_FLAG(RF2, LIGHTMULTALPHA, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@c0d17bbd, in renderflags2 as UZDoom
 	DEFINE_FLAG(RF2, INVISIBLEINMIRRORS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@593627f0
 	DEFINE_FLAG(RF2, ONLYVISIBLEINMIRRORS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@593627f0
@@ -411,6 +418,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_DEPRECATED_FLAG(HERETICBOUNCE),
 	DEFINE_DEPRECATED_FLAG(HEXENBOUNCE),
 	DEFINE_DEPRECATED_FLAG(DOOMBOUNCE),
+	DEFINE_DEPRECATED_FLAG(HIGHERMPROB),	// [Doruk-Aksoy] UZDoom's, MinMissileChance 160
 
 	// Deprecated flags with no more existing functionality.
 	DEFINE_DUMMY_FLAG(FASTER),				// obsolete, replaced by 'Fast' state flag
@@ -476,6 +484,7 @@ static FFlagDef WeaponFlagDefs[] =
 	DEFINE_FLAG(WIF_BOT, BFG, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, CHEATNOTWEAPON, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, NO_AUTO_SWITCH, AWeapon, WeaponFlags),
+	DEFINE_FLAG(WIF, NOAUTOSWITCHTO, AWeapon, WeaponFlags),	// [Doruk-Aksoy] uzdoom@1a0398ae5
 	DEFINE_FLAG(WIF, AMMO_CHECKBOTH, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, NOAUTOAIM, AWeapon, WeaponFlags),
 	DEFINE_FLAG(WIF, ALLOW_WITH_RESPAWN_INVUL, AWeapon, WeaponFlags), // [BB] Marks weapons that can be used while respawn invulnerability is active.

@@ -24,6 +24,7 @@ ACTOR Fist : Weapon
 	+WEAPON.WIMPY_WEAPON
 	+WEAPON.MELEEWEAPON
 	+WEAPON.ALLOW_WITH_RESPAWN_INVUL
+	+WEAPON.NOAUTOSWITCHTO	// [Doruk-Aksoy] uzdoom@1a0398ae5
 	States
 	{
 	Ready:
@@ -110,6 +111,7 @@ ACTOR Chainsaw : Weapon
 	Tag "$TAG_CHAINSAW"
 	+WEAPON.MELEEWEAPON		
 	+WEAPON.ALLOW_WITH_RESPAWN_INVUL
+	+WEAPON.NOAUTOSWITCHTO	// [Doruk-Aksoy] uzdoom@1a0398ae5
 	States
 	{
 	Ready:
@@ -327,6 +329,7 @@ ACTOR Rocket
 	SeeSound "weapons/rocklf"
 	DeathSound "weapons/rocklx"
 	Obituary "$OB_MPROCKET"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -447,6 +450,7 @@ ACTOR PlasmaBall
 	SeeSound "weapons/plasmaf"
 	DeathSound "weapons/plasmax"
 	Obituary "$OB_MPPLASMARIFLE"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -557,6 +561,7 @@ ACTOR BFGBall
 	Alpha 0.75
 	DeathSound "weapons/bfgx"
 	Obituary "$OB_MPBFG_BOOM"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -577,6 +582,7 @@ ACTOR BFGExtra
 	RenderStyle Add
 	Alpha 0.75
 	DamageType "BFGSplash"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

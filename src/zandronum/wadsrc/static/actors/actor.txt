@@ -139,6 +139,7 @@ ACTOR Actor native //: Thinker
 	action native A_FatAttack3(class<Actor> spawntype = "FatShot");
 	action native A_BossDeath();
 	action native A_CPosAttack();
+	action native A_CPosAttackDehacked();	// [Doruk-Aksoy] uzdoom@f72da434a: for DeHackEd, vanilla's fixed chaingunner sound
 	action native A_CPosRefire();
 	action native A_TroopAttack();
 	action native A_SargAttack();
@@ -239,9 +240,25 @@ ACTOR Actor native //: Thinker
 	action native A_FindTracer(float fov = 0, int rangeblocks = 10);
 	action native A_ClearTracer();
 	action native A_JumpIfTracerInSight(state label = "", float fov = 0);
+	action native A_JumpIfTargetInSight(state label = "", float fov = 0);	// [Doruk-Aksoy] MBF21, seen without ignoring visibility
 	action native A_JumpIfFlagsSet(state label = "", int flags = 0, int flags2 = 0);
 	action native A_AddFlags(int flags = 0, int flags2 = 0);
 	action native A_RemoveFlags(int flags = 0, int flags2 = 0);
+	// [Doruk-Aksoy] UZDoom's DECORATE names for the MBF21 codepointers, with its parameters (zscript/actors/mbf21.zs).
+	action native MBF21_SpawnObject(class<Actor> type, float angle, float xofs, float yofs, float zofs, float xvel, float yvel, float zvel);
+	action native MBF21_MonsterProjectile(class<Actor> type, float angle, float pitch, float spawnofs_xy, float spawnofs_z);
+	action native MBF21_MonsterBulletAttack(float hspread, float vspread, int numbullets, int damagebase, int damagemod);
+	action native MBF21_MonsterMeleeAttack(int damagebase, int damagemod, sound hitsound, float range);
+	action native MBF21_HealChase(state healstate, sound healsound);
+	action native MBF21_JumpIfHealthBelow(state tstate, int health);
+	action native MBF21_JumpIfTargetInSight(state tstate, float fov);
+	action native MBF21_JumpIfTargetCloser(state tstate, float dist);
+	action native MBF21_JumpIfTracerInSight(state tstate, float fov);
+	action native MBF21_JumpIfTracerCloser(state tstate, float dist);
+	action native MBF21_JumpIfFlagsSet(state tstate, int flags, int flags2);
+	action native MBF21_AddFlags(int flags, int flags2);
+	action native MBF21_RemoveFlags(int flags, int flags2);
+	action native MBF21_SeekTracer(float threshold, float turnmax);
 
 	action native A_MissileAttack();
 	action native A_MeleeAttack();
@@ -349,6 +366,8 @@ ACTOR Actor native //: Thinker
 	action native A_Blast(int flags = 0, int strength = 255, int radius = 255, float speed = 20, class<Actor> blasteffect = "BlastEffect", sound blastsound = "BlastRadius");
 	action native A_RadiusThrust(int force = 128, int distance = -1, int flags = RTF_AFFECTSOURCE, int fullthrustdistance = 0);
 	action native A_Explode(int damage = -1, int distance = -1, int flags = XF_HURTSOURCE, bool alert = false, int fulldamagedistance = 0, int nails = 0, int naildamage = 10, class<Actor> pufftype = "BulletPuff", name damagetype = "none", float nailrange = MISSILERANGE);
+	action native A_NailBomb();	// [Doruk-Aksoy] uzdoom@3c961a2aa: for DeHackEd, A_Explode with 30 nails
+	action native A_RadiusDamage(int damage, int distance);	// [Doruk-Aksoy] uzdoom@3c961a2aa: for MBF21, A_Explode with its damage and distance
 	action native A_Stop();
 	action native A_Respawn(int flags = 1);
 	action native A_BarrelDestroy();

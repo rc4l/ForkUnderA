@@ -533,6 +533,7 @@ ACTOR TeleportSwirl
 	+NOBLOCKMAP
 	RenderStyle Add
 	Alpha 0.25
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

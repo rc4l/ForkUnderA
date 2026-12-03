@@ -1,11 +1,9 @@
 include "xlat/base.txt"
 
 
-// [rc4l] MBF21 uses raw sector bits 12-13 for its generalized effects (DEATH_MASK,
-// KILL_MONSTERS_MASK), so keep those and only clear bits 10-11 and 14-15.
-sector bitmask 0xcc00 clear;
-sector bitmask 0x3000 <<= 1;
-sector bitmask 0x3e0 <<= 3;
+// [Doruk-Aksoy] uzdoom@057cc0678: Boom's silent bits and MBF21's death and kill-monsters bits all move up by 3, to UZDoom's 0x2000-0x10000.
+sector bitmask 0xc000 clear;
+sector bitmask 0x3fe0 <<= 3;
 
 sector 1 = dLight_Flicker;
 sector 2 = dLight_StrobeFast;

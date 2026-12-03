@@ -45,6 +45,7 @@ ACTOR BulletPuff
 	Alpha 0.5
 	VSpeed 1
 	Mass 5
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

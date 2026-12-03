@@ -14,6 +14,7 @@ ACTOR Arachnotron
 	Monster
 	+FLOORCLIP
 	+BOSSDEATH
+	+MAP07BOSS2
 	SeeSound "baby/sight"
 	PainSound "baby/pain"
 	DeathSound "baby/death"
@@ -71,6 +72,7 @@ ACTOR ArachnotronPlasma
 	Alpha 0.75
 	SeeSound "baby/attack"
 	DeathSound "baby/shotx"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

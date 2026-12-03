@@ -28,8 +28,8 @@ int ComputeExplodeRadiusFlags(int xfFlags);
 // [Doruk-Aksoy] Whether A_Explode takes the actor's own damage type: when none is named and XF_EXPLICITDAMAGETYPE does not hold "none".
 bool ComputeExplodeUsesOwnDamageType(bool damageTypeIsNone, int xfFlags);
 
-// [Doruk-Aksoy] UZDoom's A_JumpIf*Closer test: nearer than distance across the ground and, unless noz, between the two bodies vertically.
-bool ComputeCloserThan(double distance2D, double selfZ, double selfTop, double targetZ, double targetTop, double distance, bool noz);
+// [Doruk-Aksoy] UZDoom's A_JumpIf*Closer test, nearer than distance across the ground (squared, so no sqrt) and, unless noz, between the two bodies vertically.
+bool ComputeCloserThan(double dx, double dy, double selfZ, double selfTop, double targetZ, double targetTop, double distance, bool noz);
 
 // [Doruk-Aksoy] A_SetScale's vertical scale: scaley, or scalex for a 0 unless usezero keeps the 0.
 double ComputeSetScaleY(double scaleX, double scaleY, bool useZero);

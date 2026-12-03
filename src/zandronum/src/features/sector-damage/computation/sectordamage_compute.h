@@ -15,8 +15,11 @@ enum Special
 	kEastLavaDamage = 84, kSludge = 85, kStrifeStrobeHurt = 104, kStrifeHellslime = 105, kInstantDeath = 115,
 	kStrifeSuperHellslime = 116, kHeal = 196,
 	kFirstNamed = 65,
-	kDamageMask = 0x0300, kSecretMask = 0x0400, kDeathMask = 0x2000,
+	kDamageMask = 0x0300, kSecretMask = 0x0400, kDeathMask = 0x8000, kKillMonstersMask = 0x10000,
 };
+
+// [Doruk-Aksoy] A sector special saved before SAVEVER 4561, whose 16 bits held MBF21's death and kill-monsters bits at 0x2000 and 0x4000, in today's numbers.
+int ComputeSavedSectorSpecial(int saved);
 
 // [Doruk-Aksoy] The damage types the specials name; the glue maps each to its FName.
 enum Type { kTypeNone, kTypeFire, kTypeSlime, kTypeInstantDeath };
@@ -78,6 +81,12 @@ bool ComputeDamagePasses(int protection, int leak, int roll);
 
 // [Doruk-Aksoy] How much a sector hurts for the damage tint: lethal damage and death exits as 999, a heal as none.
 int ComputeTintDamage(const SectorDamage &damage);
+
+// [Doruk-Aksoy] uzdoom@c48fa818f: whether a TERRAIN flat hurts this tic, every DamageTimeMask+1 tics, a negative mask keeping the old AND so it never divides by 0.
+bool ComputeTerrainDamageTic(int time, int damageTimeMask);
+
+// [Doruk-Aksoy] UZDoom's checkForSpecialSector: a player's own body or, with HURTMONSTERS, anything, unless NOSECTORDAMAGE, which FORCESECTORDAMAGE overrules.
+bool ComputeSectorDamages(bool noSectorDamage, bool forceSectorDamage, bool isPlayerBody, bool hurtsMonsters);
 
 }} // namespace zx::sectordamage
 

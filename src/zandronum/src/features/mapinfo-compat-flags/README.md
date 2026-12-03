@@ -22,8 +22,8 @@ not a cop-out).
 | compat_reservedlineflag | e38d46f3d | **GATED** — a Doom-format line with bit 11 keeps only its vanilla flags (`P_TranslateLineDef`, features/mbf21) |
 | compat_railing | 0341a3d75 | no-op (Strife railing render post-dates fork) |
 | compat_pointonline | ee7eb3253 | no-op (P_PointOnLineSide variant post-dates fork) |
-| compat_avoidhazards | d15f450fe | no-op (MBF stay-off-hazard AI absent) |
-| compat_stayonlift | 196a4c0b3 | no-op (MBF stay-on-lift AI absent) |
+| compat_avoidhazards | d15f450fe | **GATED** — turns on MBF's hazard avoidance in `P_SmartMove` (features/mbf21) |
+| compat_stayonlift | 196a4c0b3 | **GATED** — turns on MBF's stay-on-lift in `P_SmartMove` (features/mbf21) |
 | compat_voodoozombies | 1589afb46 | no-op (voodoo-zombie behaviour absent) |
 | compat_vileghosts | c83344f5c | **GATED** — UZDoom's name for `COMPATF_CORPSEGIBS` (the same bit, 1 << 25, in `i_compatflags`), so it does what `compat_corpsegibs` does |
 

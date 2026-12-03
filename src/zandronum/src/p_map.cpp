@@ -52,6 +52,7 @@
 #include "p_effect.h"
 #include "p_terrain.h"
 #include "features/mbf21/computation/damage_groups_compute.h"
+#include "features/mbf21/computation/lineblock_compute.h"	// [Doruk-Aksoy] P_IsBlockedByLine
 #include "features/hitboxviz/hitboxviz.h"
 #include "p_trace.h"
 #include "p_3dmidtex.h"
@@ -100,6 +101,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
+#include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
 #include "features/testmobjz/computation/testmobjz_compute.h"   // [rc4l] a missile's clip height and what it passes
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
@@ -857,6 +859,25 @@ static int untouched(line_t *ld, FCheckPosition &tm)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@c4ed0cefd: whether a line blocks an actor, one rule for moving, sliding and a polyobject's push (zx::mbf21::ComputeLineBlocks).
+bool P_IsBlockedByLine (AActor *actor, line_t *line)
+{
+	zx::mbf21::LineBlockInput in;
+	in.lineBlocksAll = (line->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) != 0;
+	in.lineBlocksMonsters = (line->flags & ML_BLOCKMONSTERS) != 0;
+	in.lineBlocksLandMonsters = (line->flags & ML_BLOCKLANDMONSTERS) != 0;
+	in.lineBlocksPlayers = (line->flags & ML_BLOCK_PLAYERS) != 0;
+	in.lineBlocksFloaters = (line->flags & ML_BLOCK_FLOATERS) != 0;
+	// MBF considers that friendly monsters are not blocked by monster-blocking lines.
+	// This is added here as a compatibility option. Note that monsters that are dehacked
+	// into being friendly with the MBF flag automatically gain MF3_NOBLOCKMONST, so this
+	// just optionally generalizes the behavior to other friendly monsters.
+	in.passesMonsterLines = (actor->flags3 & MF3_NOBLOCKMONST)
+		|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (actor->flags & MF_FRIENDLY));
+	in.floats = (actor->flags & MF_FLOAT) != 0;
+	in.blockedAsPlayer = (actor->player != NULL) || (actor->flags8 & MF8_BLOCKASPLAYER);
+	return zx::mbf21::ComputeLineBlocks (in);
+}
 
 static // killough 3/26/98: make static
 
@@ -898,25 +919,20 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 
 	// MBF bouncers are treated as missiles here.
 	bool Projectile = (tm.thing->flags & MF_MISSILE || tm.thing->BounceFlags & BOUNCE_MBF);
-	// MBF considers that friendly monsters are not blocked by monster-blocking lines.
-	// This is added here as a compatibility option. Note that monsters that are dehacked
-	// into being friendly with the MBF flag automatically gain MF3_NOBLOCKMONST, so this
-	// just optionally generalizes the behavior to other friendly monsters.
-	bool NotBlocked = ((tm.thing->flags3 & MF3_NOBLOCKMONST)
-		|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (tm.thing->flags & MF_FRIENDLY)));
+	// [Doruk-Aksoy] UZDoom: a BLOCKASPLAYER missile stops at player and blocking lines too.
+	DWORD ProjectileBlocking = ML_BLOCKEVERYTHING | ML_BLOCKPROJECTILE;
+	if (tm.thing->flags8 & MF8_BLOCKASPLAYER)
+		ProjectileBlocking |= ML_BLOCK_PLAYERS | ML_BLOCKING;
 
-	if (!(Projectile) || (ld->flags & (ML_BLOCKEVERYTHING | ML_BLOCKPROJECTILE)))
+	if (!(Projectile) || (ld->flags & ProjectileBlocking))
 	{
 		if (ld->flags & ML_RAILING)
 		{
 			rail = true;
 		}
-		else if ((ld->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING)) || 				// explicitly blocking everything
-			(!(NotBlocked) && (ld->flags & ML_BLOCKMONSTERS)) || 				// block monsters only
-			(!(NotBlocked) && !(tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCKLANDMONSTERS)) || // [rc4l] MBF21: block non-floating monsters
-			(tm.thing->player != NULL && (ld->flags & ML_BLOCK_PLAYERS)) ||		// block players
-			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)) ||				// block projectiles
-			((tm.thing->flags & MF_FLOAT) && (ld->flags & ML_BLOCK_FLOATERS)))	// block floaters
+		// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, which also blocks a BLOCKASPLAYER actor at player lines.
+		else if (P_IsBlockedByLine(tm.thing, ld) ||
+			((Projectile) && (ld->flags & ML_BLOCKPROJECTILE)))				// block projectiles
 		{
 			if (tm.thing->flags2 & MF2_BLASTED)
 			{
@@ -1377,22 +1393,8 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 				// [Doruk-Aksoy] uzdoom: a +FORCEINFIGHTING victim takes the species rule even with infighting off.
 				if (infight < 0 && (thing->flags7 & MF7_FORCEINFIGHTING)) infight = 0;
 
-				// [rc4l] MBF21 projectile groups: an explicitly set group overrides the default
-				// species-immunity rules below. Actors in the same positive group don't take
-				// projectile damage from each other; a groupless (negative) actor is immune to
-				// nothing. Semantics live in features/mbf21/computation/damage_groups_compute.
-				if (thing->ProjectileGroup != zx::mbf21::PG_DEFAULT || tm.thing->target->ProjectileGroup != zx::mbf21::PG_DEFAULT)
-				{
-					if (zx::mbf21::ComputeProjectileImmune(
-							thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
-							thing->GetClass() == tm.thing->target->GetClass(),
-							thing == tm.thing->target))
-					{
-						return false;	// Explode, but do no damage.
-					}
-				}
 				// [BC] No infighting during invasion mode.
-				else if (infight < 0 || invasion)
+				if (infight < 0 || invasion)
 				{
 					// -1: Monsters cannot hurt each other, but make exceptions for
 					//     friendliness and hate status.
@@ -1434,7 +1436,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							// [RH] Don't hurt monsters that hate the same thing as you do
 							return false;
 						}
-						if (thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES))
+						// [Doruk-Aksoy] UZDoom's P_ProjectileImmune: the victim's MBF21 projectile group stands in for the species test, which holds without one.
+						if (zx::mbf21::ComputeProjectileImmune(thing->ProjectileGroup, tm.thing->target->ProjectileGroup,
+								thing->GetSpecies() == tm.thing->target->GetSpecies() && !(thing->flags6 & MF6_DOHARMSPECIES),
+								thing == tm.thing->target))
 						{
 							// Don't hurt same species or any relative -
 							// but only if the target isn't one's hostile.
@@ -3330,23 +3335,8 @@ void FSlide::SlideTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t
 			}
 			goto isblocking;
 		}
-		if (li->flags & (ML_BLOCKING | ML_BLOCKEVERYTHING))
-		{
-			goto isblocking;
-		}
-		if (li->flags & ML_BLOCK_PLAYERS && slidemo->player != NULL)
-		{
-			goto isblocking;
-		}
-		if (li->flags & ML_BLOCKMONSTERS && !((slidemo->flags3 & MF3_NOBLOCKMONST)
-			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
-		{
-			goto isblocking;
-		}
-		// [rc4l] MBF21: block non-floating monsters.
-		if (li->flags & ML_BLOCKLANDMONSTERS && !(slidemo->flags & MF_FLOAT)
-			&& !((slidemo->flags3 & MF3_NOBLOCKMONST)
-			|| ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (slidemo->flags & MF_FRIENDLY))))
+		// [Doruk-Aksoy] uzdoom@c4ed0cefd: the shared rule, floater lines and BLOCKASPLAYER included.
+		if (P_IsBlockedByLine(slidemo, li))
 		{
 			goto isblocking;
 		}
@@ -4019,7 +4009,7 @@ bool FSlide::BounceWall(AActor *mo)
 	deltaangle >>= ANGLETOFINESHIFT;
 
 	movelen = fixed_t(sqrt((double)(double(mo->velx)*double(mo->velx) + double(mo->vely)*double(mo->vely))));
-	movelen = FixedMul(movelen, mo->wallbouncefactor);
+	movelen = FixedMul(movelen, zx::mbf21::GetWallBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
 
 	FBoundingBox box(mo->x, mo->y, mo->radius);
 	if (box.BoxOnLineSide(line) == -1)
@@ -4112,7 +4102,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 			angle_t angle = R_PointToAngle2(BlockingMobj->x,
 				BlockingMobj->y, mo->x, mo->y) + ANGLE_1*((pr_bounce() % 16) - 8);
 			speed = P_AproxDistance(mo->velx, mo->vely);
-			speed = FixedMul(speed, mo->wallbouncefactor); // [GZ] was 0.75, using wallbouncefactor seems more consistent
+			speed = FixedMul(speed, zx::mbf21::GetWallBounceFactor(mo)); // [GZ] was 0.75, using wallbouncefactor seems more consistent
 			if (!(mo->BounceFlags & BOUNCE_KeepAngle))
 				mo->angle = angle;
 			angle >>= ANGLETOFINESHIFT;
@@ -4153,7 +4143,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 				}
 				else
 				{
-					mo->velz = FixedMul(mo->velz, mo->bouncefactor);
+					mo->velz = FixedMul(mo->velz, zx::mbf21::GetMBFBounceFactor(mo));	// [Doruk-Aksoy] uzdoom@9082ef7d
 				}
 			}
 			else // Don't run through this for MBF-style bounces

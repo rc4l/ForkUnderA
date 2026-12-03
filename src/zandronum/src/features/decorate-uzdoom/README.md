@@ -78,6 +78,18 @@ billboard's matrix order, the tic stream's shader turns a sprite to `uCameraPos`
 never blended, and legacy GL puts such a sprite, an XY billboard and a rolled, wall or floor sprite wholly on one side
 of a wall it would split. The other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
 
+`ZDOOMTRANS` marks an actor translucent only since ZDoom, which the 75 stock actors UZDoom marks carry here too (its four
+ID24 actors we lack). `r_vanillatrans` ("Classic Transparency" in the display options) draws them opaque as vanilla Doom
+did: 1 for all, -1 for the engine's own, 0 never, 2 when a DEHACKED patch kept the flag on a thing it changed, and 3 unless
+a mod's own unreplaced class has the flag (`ComputeVanillaTransparency`). The engine's own classes are those a DECORATE
+lump from an engine file (the core pk3 and `skulltag_actors.pk3`, `IsEngineOwnedName`) defines first, since ours also come
+from a pk3 loaded after the IWAD; UZDoom takes its first lump's. DEHACKED's translucency clears the flag, and MBF21's
+`TRANSLUCENT` and `SHADOW` bits clear it too, `SHADOW` setting the fuzzy style (uzdoom@a9cba906) and `A_JumpIfFlagsSet`
+reading `TRANSLUCENT` by the alpha. `A_AddFlags` and `A_RemoveFlags` now send a client the style, alpha, render flags,
+flags8 and bounce flags they change, which only their flag words reached before. The Lost Soul is opaque by default, as
+UZDoom's since uzdoom@a245e4fa, and its translucency slider has left the display options; `transsouls` still sets the
+alpha of whatever keeps `RenderStyle SoulTrans`.
+
 ## Gameplay flags
 
 UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHIELDREFLECT`, `ICESHATTER`,
@@ -87,8 +99,8 @@ UZDoom's `LAXTELEFRAGDMG`, `FORCEZERORADIUSDMG`, `HITOWNER`, `STOPRAILS`, `NOSHI
 server's world: what they change reaches clients as any damage, state or movement does.
 
 Left for later: `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` need monsters to take sector damage (and UDMF's
-`hurtmonsters`); `AVOIDHAZARDS` and `STAYONLIFT` need MBF's `P_SmartMove`; `MASTERNOSEE` is a render flag;
-Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
+`hurtmonsters`); `MASTERNOSEE` is a render flag; Dehacked does not yet give its classes `RETARGETAFTERSLAM` as
+UZDoom does. `AVOIDHAZARDS` and `STAYONLIFT` live with MBF's smart move in `features/mbf21`.
 
 ## Files
 
@@ -99,8 +111,11 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   `A_JumpIfHigherOrLower`, `A_CheckBlock`.
 - `computation/decorateprops_compute` — the group values, respawn tics and self damage.
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
+- `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
+  `SHADOW` style and `TRANSLUCENT` check.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
+- `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
 - `classprops.h` — the class properties' values.
 
 ## In-engine hooks
@@ -149,6 +164,13 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `gl/scene/gl_sprite.cpp`
   (`Draw`, `Process`), `gl/scene/gl_drawinfo.cpp` (`SortSpriteIntoWall`), `wadsrc/static/menudef.z`, and the two rows in
   `thingdef/thingdef_data.cpp`.
+- Classic transparency: `thingdef/thingdef.cpp` (`LoadActors`), `d_dehacked.cpp` (`PatchThing`, `DEH_ChangeVanillaFlags`,
+  `DEH_CheckVanillaFlags`), `thingdef/thingdef_codeptr.cpp` (`MBF21_ChangeFlags`' sends),
+  `features/sprites/computation/spritestyle_compute` (`vanillaSolid`), `features/sprites/spritebuild.cpp`,
+  `gl/scene/gl_sprite.cpp` (`Process`), `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
+  Lost Soul's style among them), the
+  `ZDOOMTRANS` row in `thingdef/thingdef_data.cpp`, and `mcp_rpc.cpp` with `features/mcp-bridge`'s `WorldActorRow`
+  (alpha, style, flags, flags8, bounce flags).
 - Mirror and light flags: `actor.h` (`renderflags2` and `fillcolor` swap places), `features/gamecopy/fields.h` and
   `gamecopy.cpp` (`renderflags2`, and `fillcolor` read only for a stencil style), `features/sprites/spritebuild.cpp` (`ViewRejects`),
   `features/levelmesh/pointlight.cpp` (`ActorLight`), `gl/scene/gl_sprite.cpp`, `gl/scene/gl_spritelight.cpp`, and their rows
@@ -169,12 +191,12 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 53 of 53 pass there.
+  log, so each expectation is UZDoom's own: 54 of 54 pass there.
 - `fuactl scenarios decorateflags` (`tools/fuactl/scenarios/decorateflags.mjs`): the moved flags read back at map start,
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (53 of 53 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (54 of 54 pass there); each
   behaviour check fails with its flag taken out.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
@@ -189,3 +211,8 @@ Dehacked does not yet give its classes `RETARGETAFTERSLAM` as UZDoom does.
 - `node uzdoom/faceparity.mjs`: five sprites in a row, BILLBOARDFACECAMERA, BILLBOARDNOFACECAMERA and plain, read by
   their widths with the setting off, on, and on with the flags ignored, against UZDoom's picture; `fuactl scenarios
   gpusprites --matrix r_billboard_faces_camera=1` holds the tic stream's turn to the CPU's.
+- `node uzdoom/transparity.mjs`: a mod's ZDOOMTRANS actor, a PlasmaBall at rest, a plain translucent one and a Lost
+  Soul's own style, read by their alpha under each `r_vanillatrans` mode, with a DEHACKED patch for mode 2 and without the mod's flag for mode 3,
+  against UZDoom's picture.
+- `fuactl scenarios netdehflags`: `A_AddFlags` with SHADOW, TRANSLUCENT, BOUNCES and MAP07BOSS1 on the server, each
+  client's and a late joiner's style, alpha, render flags, flags8 and bounce flags against the server's.

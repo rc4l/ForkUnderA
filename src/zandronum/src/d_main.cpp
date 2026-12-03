@@ -835,7 +835,7 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 	case 5: // MBF compat mode
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_MUSHROOM|
 			COMPATF_MBFMONSTERMOVE|COMPATF_NOBLOCKFRIENDS|COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG;
+		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG;	// [Doruk-Aksoy] uzdoom@196a4c0b3, and e38d46f3d's reserved line flag
 		break;
 
 	case 6:	// Boom with some added settings to reenable some 'broken' behavior
@@ -915,9 +915,12 @@ CVAR (Flag, compat_floormove,			compatflags2, COMPATF2_FLOORMOVE);
 // [BB] Out of order ZDoom backport.
 CVAR (Flag, compat_pushwindow,			compatflags2, COMPATF2_PUSHWINDOW);
 CVAR (Flag, compat_soundcutoff,			compatflags2, COMPATF2_SOUNDCUTOFF);	// [rc4l] uzdoom@ef5707d73
+CVAR (Flag, compat_avoidhazard,			compatflags2, COMPATF2_AVOIDHAZARDS);	// [Doruk-Aksoy] uzdoom@196a4c0b3
+CVAR (Flag, compat_stayonlift,			compatflags2, COMPATF2_STAYONLIFT);	// [Doruk-Aksoy] uzdoom@196a4c0b3
 CVAR (Flag, compat_vileghosts,			compatflags,  COMPATF_CORPSEGIBS);	// [rc4l] uzdoom@c83344f5c: UZDoom's name for compat_corpsegibs
 CVAR (Flag, compat_emulatemikoportals,	compatflags2, COMPATF2_EMULATEMIKOPORTALS);	// [rc4l] uzdoom@70ec7b64a
 CVAR (Flag, compat_transfersecret,		compatflags2, COMPATF2_TRANSFERSECRET);	// [rc4l] uzdoom@c2200d678
+CVAR (Flag, compat_reservedlineflag,	compatflags2, COMPATF2_RESERVEDLINEFLAG);	// [Doruk-Aksoy] uzdoom@c48de5d8d
 // [BB] Skulltag compat flags.
 CVAR (Flag, compat_limited_airmovement, zacompatflags, ZACOMPATF_LIMITED_AIRMOVEMENT);
 CVAR (Flag, compat_plasmabump,	zacompatflags, ZACOMPATF_PLASMA_BUMP_BUG);
@@ -3587,6 +3590,9 @@ void D_DoomMain (void)
 		Printf ("DecalLibrary: Load decals.\n");
 		DecalLibrary.ReadAllDecals ();
 
+		// [Doruk-Aksoy] uzdoom@2fe0a7c60: the sound table before any DeHackEd patch, to tell whether the patches added sounds.
+		const unsigned numBaseSounds = S_sfx.Size ();
+
 		// [RH] Add any .deh and .bex files on the command line.
 		// If there are none, try adding any in the config file.
 		// Note that the command line overrides defaults from the config.
@@ -3612,6 +3618,10 @@ void D_DoomMain (void)
 
 		// Create replacements for dehacked pickups
 		FinishDehPatch();
+
+		// [Doruk-Aksoy] DSDHacked sounds would be lost to a map-local SNDINFO's reparse, so that is locked out.
+		if (S_sfx.Size () > numBaseSounds)
+			S_LockLocalSndinfo ();
 
 		// [rc4l] uzdoom@15dbbc913 -- seed the map from MAPINFO first, then let DECORATE's numbers
 		// overwrite it. That order is what makes a DECORATE doomed number win.
@@ -3957,6 +3967,7 @@ void D_DoomMain (void)
 			SCOREBOARD_Destruct();			// [AK] Clear everything from the scoreboard.
 
 			GC::FullGC();					// perform one final garbage collection before deleting the class data
+			DEH_ClearDsdTables();			// [Doruk-Aksoy] DSDHacked's classes and frames, which the next line frees
 			PClass::ClearRuntimeData();		// clear all runtime generated class data
 			restart++;
 		}

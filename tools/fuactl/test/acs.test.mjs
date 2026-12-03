@@ -93,6 +93,7 @@ test("a special's arguments are pushed in order, then LSPECn names the special",
   assert.deepEqual(callSpecial(159, [125, 66, 0]), [3, 125, 3, 66, 3, 0, 6, 159]);
   assert.deepEqual(callSpecial(80, [1]), [3, 1, 4, 80]);
   assert.throws(() => callSpecial(1, []), /1 to 5 arguments/);
+  assert.throws(() => callSpecial(undefined, [1]), /must be an integer, not undefined/);
   assert.throws(() => callSpecial(1, [1, 2, 3, 4, 5, 6]), /1 to 5 arguments/);
 });
 

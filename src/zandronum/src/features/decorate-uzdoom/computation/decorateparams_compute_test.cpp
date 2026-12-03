@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include "features/decorate-uzdoom/computation/decorateparams_compute.h"
 
 using namespace zx::decorateuzdoom;
@@ -27,13 +29,26 @@ TEST(DecorateParams, ExplodeDamageType)
 TEST(DecorateParams, CloserThanChecksHeightUnlessNoz)
 {
 	// [Doruk-Aksoy] Self from 0 to 56, target 200 up from 200 to 256: across the ground 50 away.
-	EXPECT_FALSE(ComputeCloserThan(50, 0, 56, 200, 256, 100, false));
-	EXPECT_TRUE(ComputeCloserThan(50, 0, 56, 200, 256, 100, true));
-	EXPECT_TRUE(ComputeCloserThan(50, 0, 56, 100, 156, 100, false));
+	EXPECT_FALSE(ComputeCloserThan(30, 40, 0, 56, 200, 256, 100, false));
+	EXPECT_TRUE(ComputeCloserThan(30, 40, 0, 56, 200, 256, 100, true));
+	EXPECT_TRUE(ComputeCloserThan(30, 40, 0, 56, 100, 156, 100, false));
 	// [Doruk-Aksoy] Self above: its feet against the target's top.
-	EXPECT_TRUE(ComputeCloserThan(50, 140, 196, 0, 56, 100, false));
-	EXPECT_FALSE(ComputeCloserThan(50, 200, 256, 0, 56, 100, false));
-	EXPECT_FALSE(ComputeCloserThan(100, 0, 56, 0, 56, 100, true));
+	EXPECT_TRUE(ComputeCloserThan(-30, 40, 140, 196, 0, 56, 100, false));
+	EXPECT_FALSE(ComputeCloserThan(30, -40, 200, 256, 0, 56, 100, false));
+}
+
+TEST(DecorateParams, CloserThanMatchesTheLengthWithoutASqrt)
+{
+	// [Doruk-Aksoy] Exactly at the distance (60, 80 is 100 long) is not closer, a hair inside is.
+	EXPECT_FALSE(ComputeCloserThan(60, 80, 0, 56, 0, 56, 100, true));
+	EXPECT_TRUE(ComputeCloserThan(60, 79.999, 0, 56, 0, 56, 100, true));
+	// [Doruk-Aksoy] A distance of 0 or less is never reached, where squaring alone would let -100 through.
+	EXPECT_FALSE(ComputeCloserThan(0, 0, 0, 56, 0, 56, 0, true));
+	EXPECT_FALSE(ComputeCloserThan(1, 1, 0, 56, 0, 56, -100, true));
+	// [Doruk-Aksoy] A grid of offsets agrees with comparing the square root itself.
+	for (int x = -130; x <= 130; x += 13)
+		for (int y = -130; y <= 130; y += 7)
+			EXPECT_EQ(ComputeCloserThan(x, y, 0, 56, 0, 56, 100, true), std::sqrt(double(x * x + y * y)) < 100) << x << "," << y;
 }
 
 TEST(DecorateParams, SetScaleY)

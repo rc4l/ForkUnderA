@@ -326,6 +326,7 @@ ACTOR SorcSpark1
 	+DROPOFF
 	+NOTELEPORT
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

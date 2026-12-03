@@ -317,6 +317,7 @@ int LineTrace(ScriptTracers &tracers, int32_t id, AActor *activator, int32_t h, 
 		(t1->flags3 & MF3_NOBLOCKMONST) != 0 || ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (t1->flags & MF_FRIENDLY)),
 		t1->player != NULL,
 		(t1->flags & MF_FLOAT) != 0,
+		(t1->flags8 & MF8_BLOCKASPLAYER) != 0,
 	};
 	const TraceMasks masks = ComputeLineTraceMasks(flags, shooter);
 	const Fixed3 start = ComputeLineTraceStart(flags, Fixed3{ zx::raw(t1->x), zx::raw(t1->y), zx::raw(t1->z) }, zx::raw(t1->floorclip),
@@ -378,6 +379,7 @@ int Trace(ScriptTracers &tracers, int32_t id, AActor *activator, int32_t x, int3
 		(skip->flags3 & MF3_NOBLOCKMONST) != 0 || ((i_compatflags & COMPATF_NOBLOCKFRIENDS) && (skip->flags & MF_FRIENDLY)),
 		skip->player != NULL,
 		(skip->flags & MF_FLOAT) != 0,
+		(skip->flags8 & MF8_BLOCKASPLAYER) != 0,
 	};
 	TraceMasks masks = ComputeLineTraceMasks(flags, shooter);
 	if (flags & kTrfFuaAllLines)

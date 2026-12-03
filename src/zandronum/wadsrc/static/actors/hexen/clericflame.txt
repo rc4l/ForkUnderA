@@ -48,6 +48,7 @@ ACTOR CFlameFloor
 {
 	+NOBLOCKMAP +NOGRAVITY
 	RenderStyle Add
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -68,6 +69,7 @@ ACTOR FlamePuff
 	RenderStyle Add
 	SeeSound "ClericFlameExplode"
 	AttackSound "ClericFlameExplode"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -130,6 +132,7 @@ ACTOR CircleFlame
 
 	action native A_CFlameRotate();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:
@@ -172,6 +175,7 @@ ACTOR CFlameMissile : FastProjectile native
 	action native A_CFlamePuff();
 	action native A_CFlameMissile();
 
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

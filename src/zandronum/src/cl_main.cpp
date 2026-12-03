@@ -180,6 +180,7 @@
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] TracePlaneWrite
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] OwnsPoly, PolyCountSuppressed
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] zx::cells::Refresh
+#include "d_dehacked.h"   // [Doruk-Aksoy] DEH_FrameByNumber, for frames sent by DeHackEd number
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeHudLogColour
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 
@@ -6283,6 +6284,22 @@ void ServerCommands::SetThingGravity::Execute()
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] A thing put on a frame the server sent, by class and offset or by DeHackEd number.
+static void client_EnterThingFrame( AActor *pActor, FState *state, bool bCallStateFunction )
+{
+	// [BB] Workaround for actors whose spawn state has NoDelay. Make them execute the
+	// spawn state function before jumping to the new state.
+	if ( (pActor->ObjectFlags & OF_JustSpawned) && pActor->state && pActor->state->GetNoDelay() )
+	{
+		pActor->PostBeginPlay();
+		pActor->Tick();
+	}
+
+	pActor->SetState( state, ( bCallStateFunction == false ));
+}
+
+//*****************************************************************************
+//
 static void client_SetThingFrame( AActor* pActor, const PClass *stateOwner, int offset, bool bCallStateFunction )
 {
 	// Not in a level; nothing to do (shouldn't happen!)
@@ -6314,15 +6331,7 @@ static void client_SetThingFrame( AActor* pActor, const PClass *stateOwner, int 
 	}
 	else
 	{
-		// [BB] Workaround for actors whose spawn state has NoDelay. Make them execute the
-		// spawn state function before jumping to the new state.
-		if ( (pActor->ObjectFlags & OF_JustSpawned) && pActor->state && pActor->state->GetNoDelay() )
-		{
-			pActor->PostBeginPlay();
-			pActor->Tick();
-		}
-
-		pActor->SetState( state, ( bCallStateFunction == false ));
+		client_EnterThingFrame( pActor, state, bCallStateFunction );
 	}
 }
 
@@ -6338,6 +6347,40 @@ void ServerCommands::SetThingFrame::Execute()
 void ServerCommands::SetThingFrameNF::Execute()
 {
 	client_SetThingFrame( actor, stateOwner, offset, false );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/mbf21: a frame by its DeHackEd number, which this client numbered from the same patches.
+void ServerCommands::SetThingFrameDeh::Execute()
+{
+	if (( gamestate != GS_LEVEL ) || CLIENTDEMO_IsSkippingToNextMap() )
+		return;
+
+	FState *state = DEH_FrameByNumber( frame );
+	if ( state == NULL )
+	{
+		CLIENT_PrintWarning( "SetThingFrameDeh: no DeHackEd frame %d\n", frame );
+		return;
+	}
+	client_EnterThingFrame( actor, state, callStateFunction );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/mbf21: a weapon or flash layer frame by its DeHackEd number.
+void ServerCommands::SetPlayerPSpriteDeh::Execute()
+{
+	if (( gamestate != GS_LEVEL ) || ( player->ReadyWeapon == NULL ))
+		return;
+
+	FState *state = DEH_FrameByNumber( frame );
+	if ( state == NULL )
+	{
+		CLIENT_PrintWarning( "SetPlayerPSpriteDeh: no DeHackEd frame %d\n", frame );
+		return;
+	}
+	P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, state );
 }
 
 //*****************************************************************************

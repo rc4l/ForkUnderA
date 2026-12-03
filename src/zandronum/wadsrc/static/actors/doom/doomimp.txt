@@ -75,6 +75,7 @@ ACTOR DoomImpBall
 	Alpha 1
 	SeeSound "imp/attack"
 	DeathSound "imp/shotx"
+	+ZDOOMTRANS
 	States
 	{
 	Spawn:

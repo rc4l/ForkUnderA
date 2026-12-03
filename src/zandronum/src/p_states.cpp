@@ -40,6 +40,8 @@
 #include "i_system.h"
 #include "c_dispatch.h"
 #include "thingdef/thingdef.h"
+#include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for DSDHacked frames no class owns
+#include "features/mbf21/computation/dehframes_compute.h"
 
 // Each state is owned by an actor. Actors can own any number of
 // states, but a single state cannot be owned by more than one
@@ -80,6 +82,10 @@ FArchive &operator<< (FArchive &arc, FState *&state)
 		}
 		else
 		{
+			// [Doruk-Aksoy] uzdoom@bdd02d9b2: a DSDHacked frame no class owns goes by its DeHackEd number, any other as no state, where nothing written left the save unreadable.
+			const int number = DEH_FrameNumber (state);
+			arc.UserWriteClass (RUNTIME_CLASS(AActor));
+			arc.WriteCount (number >= 0 ? zx::mbf21::ComputeDehFrameSaveCount (number) : NULL_STATE_INDEX);
 			/* this was never working as intended.
 			I_Error ("Cannot find owner for state %p:\n"
 					 "%s %c%c %3d [%p] -> %p", state,
@@ -97,11 +103,17 @@ FArchive &operator<< (FArchive &arc, FState *&state)
 		const PClass *info;
 		DWORD ofs;
 
+		int number;
+
 		arc.UserReadClass (info);
 		ofs = arc.ReadCount ();
 		if (ofs == NULL_STATE_INDEX && info == RUNTIME_CLASS(AActor))
 		{
 			state = NULL;
+		}
+		else if (info == RUNTIME_CLASS(AActor) && zx::mbf21::ComputeDehFrameFromSaveCount (ofs, &number))
+		{
+			state = DEH_FrameByNumber (number);
 		}
 		else if (info->ActorInfo != NULL)
 		{

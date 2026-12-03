@@ -18,8 +18,9 @@ ACTOR LostSoul
 	PainSound "skull/pain"
 	DeathSound "skull/death"
 	ActiveSound "skull/active"
-	RenderStyle SoulTrans
-	Obituary "$OB_SKULL"
+	Obituary "$OB_SKULL"	// [Doruk-Aksoy] Opaque by default, no SoulTrans, as uzdoom@a245e4fa.
+	+ZDOOMTRANS
+	+RETARGETAFTERSLAM	// [Doruk-Aksoy] uzdoom@cf74118d5: back to idle after a slam, as vanilla's Lost Souls
 	States
 	{
 	Spawn:
