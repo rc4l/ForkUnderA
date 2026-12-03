@@ -209,7 +209,7 @@ void ReportCvars();
 // is off, and at most fua_snap_maxcatchuptics while it is on (computation/catchup_compute.h).
 unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 
-// Mirror spawns: the six spawner actions, and a class owning a parameter
+// Mirror spawns: the nine spawner actions, and a class owning a parameter
 // expression that runs a special.
 bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);

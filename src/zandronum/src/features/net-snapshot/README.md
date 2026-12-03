@@ -528,6 +528,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     the `[snap] missile target` line instead of made (`MissileNeedsAim`). Below level 3 a mirror's
     missile passes its shooter's hidden legacy copy, as it passes the shooter
     (`MissilePassesOwnCopy`), or it spawned inside that copy and exploded at once.
+  - **A mirror runs `A_Tracer`, `A_BrainScream` and `A_BrainExplode` too,** whose smoke and
+    rockets a client makes for itself, the server's freed of their net ids: a Revenant's tracer
+    smoked on no client at either level (`netmirrorworld` part I). On a client `A_Tracer` returns
+    before it steers, so running it on a mirror moves nothing.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
