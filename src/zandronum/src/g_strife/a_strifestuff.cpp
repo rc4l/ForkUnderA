@@ -592,10 +592,15 @@ IMPLEMENT_CLASS (AMeat)
 //
 //==========================================================================
 
-DEFINE_ACTION_FUNCTION(AActor, A_TossGib)
+// [Doruk-Aksoy] uzdoom@3cce74ab59: a gib of its own class and height, Strife's Meat or Junk 24 up by default.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TossGib)
 {
-	const char *gibtype = (self->flags & MF_NOBLOOD) ? "Junk" : "Meat";
-	AActor *gib = Spawn (gibtype, self->x, self->y, self->z + 24*FRACUNIT, ALLOW_REPLACE);
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_CLASS(gibtype, 0);
+	ACTION_PARAM_FIXED(zofs, 1);
+
+	const PClass *type = gibtype != NULL ? gibtype : PClass::FindClass((self->flags & MF_NOBLOOD) ? "Junk" : "Meat");
+	AActor *gib = Spawn (type, self->x, self->y, self->z + zofs, ALLOW_REPLACE);
 	angle_t an;
 	int speed;
 

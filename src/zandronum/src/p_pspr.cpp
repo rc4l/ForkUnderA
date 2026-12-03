@@ -42,6 +42,36 @@
 #include "cl_main.h"
 #include "computation/psprite_overlay_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
+#include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
+
+enum EWRF_Options
+{
+	WRF_NoBob = 1,
+	WRF_NoSwitch = 2,
+	WRF_NoPrimary = 4,
+	WRF_NoSecondary = 8,
+	WRF_NoFire = WRF_NoPrimary + WRF_NoSecondary,
+	WRF_AllowReload = 16,
+	WRF_AllowZoom = 32,
+	WRF_DisableSwitch = 64,
+	WRF_AllowUser1 = 128,	// [Doruk-Aksoy] uzdoom@eed6680a67
+	WRF_AllowUser2 = 256,
+	WRF_AllowUser3 = 512,
+	WRF_AllowUser4 = 1024,
+};
+
+// [Doruk-Aksoy] uzdoom@1d759283c0: the buttons A_WeaponReady can allow, in the precedence P_CheckWeaponButtons gives them, each with its state's name.
+static const WeaponButtonCheck ButtonChecks[] =
+{
+	{ WRF_AllowZoom,	WF_WEAPONZOOMOK,	BT_ZOOM },
+	{ WRF_AllowReload,	WF_WEAPONRELOADOK,	BT_RELOAD },
+	{ WRF_AllowUser1,	WF_USER1OK,			BT_USER1 },
+	{ WRF_AllowUser2,	WF_USER2OK,			BT_USER2 },
+	{ WRF_AllowUser3,	WF_USER3OK,			BT_USER3 },
+	{ WRF_AllowUser4,	WF_USER4OK,			BT_USER4 },
+};
+static const int ButtonCheckCount = int(countof(ButtonChecks));
+static const ENamedName ButtonStateNames[] = { NAME_Zoom, NAME_Reload, NAME_User1, NAME_User2, NAME_User3, NAME_User4 };
 
 
 // MACROS ------------------------------------------------------------------
@@ -327,7 +357,7 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 
 	if (position == ps_weapon && !nofunction)
 	{ // A_WeaponReady will re-set these as needed
-		player->WeaponState &= ~(WF_WEAPONREADY | WF_WEAPONREADYALT | WF_WEAPONBOBBING | WF_WEAPONSWITCHOK | WF_WEAPONRELOADOK | WF_WEAPONZOOMOK);
+		player->WeaponState &= ~(WF_WEAPONREADY | WF_WEAPONREADYALT | WF_WEAPONBOBBING | WF_WEAPONSWITCHOK | ComputeAllButtonStates(ButtonChecks, ButtonCheckCount));
 	}
 
 	psp = &player->psprites[position];
@@ -586,70 +616,6 @@ void P_FireWeaponAlt (player_t *player, FState *state)
 	{
 		P_NoiseAlert (player->mo, player->mo, false);
 	}
-}
-
-//---------------------------------------------------------------------------
-//
-// PROC P_ReloadWeapon
-//
-//---------------------------------------------------------------------------
-
-void P_ReloadWeapon (player_t *player, FState *state)
-{
-	AWeapon *weapon;
-	/* [BB] Zandronum doesn't use ZDoom's bot code.
-	if (!player->isbot && bot_observer)
-	{
-		return;
-	}
-	*/
-
-	weapon = player->ReadyWeapon;
-	if (weapon == NULL)
-	{
-		return;
-	}
-
-	if (state == NULL)
-	{
-		state = weapon->GetRelState();
-	}
-	// [XA] don't change state if still null, so if the modder sets 
-	// WRF_RELOAD to true but forgets to define the Reload state, the weapon
-	// won't disappear. ;)
-	if (state != NULL)
-		P_SetPsprite (player, ps_weapon, state);
-}
-
-//---------------------------------------------------------------------------
-//
-// PROC P_ZoomWeapon
-//
-//---------------------------------------------------------------------------
-
-void P_ZoomWeapon (player_t *player, FState *state)
-{
-	AWeapon *weapon;
-	/* [BB] Zandronum doesn't use ZDoom's bot code.
-	if (!player->isbot && bot_observer)
-	{
-		return;
-	}
-	*/
-
-	weapon = player->ReadyWeapon;
-	if (weapon == NULL)
-	{
-		return;
-	}
-
-	if (state == NULL)
-	{
-		state = weapon->GetZoomState();
-	}
-	// [XA] don't change state if still null. Same reasons as above.
-	if (state != NULL)
-		P_SetPsprite (player, ps_weapon, state);
 }
 
 //---------------------------------------------------------------------------
@@ -1100,18 +1066,6 @@ void DoReadyWeapon(AActor *self)
 	DoReadyWeaponToZoom(self);
 }
 
-enum EWRF_Options
-{
-	WRF_NoBob = 1,
-	WRF_NoSwitch = 2,
-	WRF_NoPrimary = 4,
-	WRF_NoSecondary = 8,
-	WRF_NoFire = WRF_NoPrimary + WRF_NoSecondary,
-	WRF_AllowReload = 16,
-	WRF_AllowZoom = 32,
-	WRF_DisableSwitch = 64,
-};
-
 DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponReady)
 {
 	ACTION_PARAM_START(1);
@@ -1120,8 +1074,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponReady)
 													DoReadyWeaponToSwitch(self, !(paramflags & WRF_NoSwitch));
 	if ((paramflags & WRF_NoFire) != WRF_NoFire)	DoReadyWeaponToFire(self, !(paramflags & WRF_NoPrimary), !(paramflags & WRF_NoSecondary));
 	if (!(paramflags & WRF_NoBob))					DoReadyWeaponToBob(self);
-	if ((paramflags & WRF_AllowReload))				DoReadyWeaponToReload(self);
-	if ((paramflags & WRF_AllowZoom))				DoReadyWeaponToZoom(self);
+	// [Doruk-Aksoy] uzdoom@1d759283c0: reload, zoom and the user states, each its WRF_ flag allows.
+	if (self->player != NULL)
+		self->player->WeaponState |= ComputeReadyButtonStates(ButtonChecks, ButtonCheckCount, paramflags);
 
 	DoReadyWeaponDisableSwitch(self, paramflags & WRF_DisableSwitch);
 }
@@ -1201,45 +1156,29 @@ void P_CheckWeaponSwitch (player_t *player)
 
 //---------------------------------------------------------------------------
 //
-// PROC P_CheckWeaponReload
+// PROC P_CheckWeaponButtons
 //
-// The player can reload the weapon.
+// Check extra button presses for weapons.
 //
 //---------------------------------------------------------------------------
 
-void P_CheckWeaponReload (player_t *player)
+// [Doruk-Aksoy] uzdoom@1d759283c0: the first allowed, held button whose state the weapon has wins, zoom before reload before the user states.
+static void P_CheckWeaponButtons (player_t *player)
 {
 	AWeapon *weapon = player->ReadyWeapon;
-
 	if (weapon == NULL)
 		return;
 
-	// Check for reload.
-	if ((player->WeaponState & WF_WEAPONRELOADOK) && (player->cmd.ucmd.buttons & BT_RELOAD))
+	for (int i = ComputeNextButtonCheck(ButtonChecks, ButtonCheckCount, 0, player->WeaponState, player->cmd.ucmd.buttons); i >= 0;
+		i = ComputeNextButtonCheck(ButtonChecks, ButtonCheckCount, i + 1, player->WeaponState, player->cmd.ucmd.buttons))
 	{
-		P_ReloadWeapon (player, NULL);
-	}
-}
-
-//---------------------------------------------------------------------------
-//
-// PROC P_CheckWeaponZoom
-//
-// The player can use the weapon's zoom function.
-//
-//---------------------------------------------------------------------------
-
-void P_CheckWeaponZoom (player_t *player)
-{
-	AWeapon *weapon = player->ReadyWeapon;
-
-	if (weapon == NULL)
-		return;
-
-	// Check for zoom.
-	if ((player->WeaponState & WF_WEAPONZOOMOK) && (player->cmd.ucmd.buttons & BT_ZOOM))
-	{
-		P_ZoomWeapon (player, NULL);
+		// [XA] don't change state if still null, so if the modder sets WRF_xxx but forgets the state, the weapon won't disappear. ;)
+		FState *state = weapon->GetStateForButtonName(ButtonStateNames[i]);
+		if (state != NULL)
+		{
+			P_SetPsprite (player, ps_weapon, state);
+			return;
+		}
 	}
 }
 
@@ -1880,14 +1819,7 @@ void P_MovePsprites (player_t *player)
 		{
 			P_CheckWeaponFire (player);
 		}
-		if (player->WeaponState & WF_WEAPONRELOADOK)
-		{
-			P_CheckWeaponReload (player);
-		}
-		if (player->WeaponState & WF_WEAPONZOOMOK)
-		{
-			P_CheckWeaponZoom (player);
-		}
+		P_CheckWeaponButtons (player);
 	}
 }
 

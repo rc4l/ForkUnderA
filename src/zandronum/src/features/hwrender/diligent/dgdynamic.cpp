@@ -23,6 +23,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <utility>
 #include <vector>
 
 // [rc4l] Dump the ORDER the translucent pass actually draws in, for one frame.
@@ -241,8 +245,8 @@ static TArray<unsigned> g_dynWords, g_dynRefs;
 // [Doruk-Aksoy] The tic stream's region at the front of the words, refs and runs, made again only when the tic's stream, its slots or its buffers change.
 struct TicRegion
 {
-	unsigned int gen = 0, table = 0;
-	bool premul = false, built = false;
+	unsigned int gen = 0, table = 0, atlasGen = 0;
+	bool premul = false, built = false, atlas = false;   // [Doruk-Aksoy] atlas: whether its sprites were packed with atlas page coordinates
 	unsigned int words = 0, refs = 0;   // [Doruk-Aksoy] its packed sprites' words and refs
 	TArray<DynRun> runs;                // [Doruk-Aksoy] one a packed sprite, ticPiece naming its piece
 	std::vector<char> unpacked;         // [Doruk-Aksoy] a tic piece no packed sprite could carry, drawn each frame from a moved copy
@@ -277,10 +281,51 @@ static void TicPieceCorners(const zx::levelmesh::MeshVertex *src, const zx::leve
 	m = { p.gpuCx, p.gpuCy, p.gpuPx, p.gpuPy, p.gpuDx, p.gpuDh, p.gpuDy, p.gpuXY, p.gpuFace };
 }
 
+// [Doruk-Aksoy] A packed sprite's corners moved onto its atlas page's coordinates, when it has an entry there.
+static void AtlasCorners(const AtlasEntry *ae, zx::hwrender::SpriteCorner corners[4])
+{
+	if (ae == NULL) return;
+	for (int c = 0; c < 4; c++) zx::hwrender::ComputeAtlasUV(ae->x, ae->y, ae->w, ae->h, AtlasPageSize(), AtlasPageSize(), corners[c].u, corners[c].v);
+}
+
+// [Doruk-Aksoy] Whether a piece's texture coordinates all stay inside 0..1: a model surface's from its resident span, another non-quad's (a decal clipped to its wall) from its vertices in src; a quad asks nothing.
+static bool PieceUVInside(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece &p, bool gpuModel)
+{
+	if (gpuModel) return ModelSurfaceUVInside(p);
+	if (p.quad || src == NULL) return false;
+	return zx::hwrender::ComputeAtlasUVInside(&src[p.range.offset].u, (int)p.range.count, sizeof(zx::levelmesh::MeshVertex) / sizeof(float));
+}
+
+// [Doruk-Aksoy] A piece's atlas entry, NULL where it has none, each miss counted by why (ComputeAtlasMissReason) or as an image the atlas refused; src holds the frame's vertices, NULL where every piece is a quad.
+static const AtlasEntry *AtlasLookup(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece &p, bool gpuModel)
+{
+	const zx::hwrender::AtlasMiss why = zx::hwrender::ComputeAtlasMissReason({ p.quad, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz,
+		gpuModel, PieceUVInside(src, p, gpuModel) });
+	const AtlasEntry *e = AtlasFor(p.material, p.translation, why == zx::hwrender::kAtlasTakes);
+	if (e == NULL) g_stats.atlasMisses[why]++;
+	return e;
+}
+
+// [Doruk-Aksoy] Each tic piece's slots and, with the atlas on, its atlas entry (NULL where it has none), looked up in turn as the frame's are, since without a reservation (no bindless) a slot lookup writes the material index and a first atlas lookup places and uploads the image.
+static void TicLookups(const zx::levelmesh::MeshPiece *pieces, int count, std::vector<PieceSlotSet> &slots, std::vector<const AtlasEntry *> &atlased)
+{
+	slots.resize(count);
+	atlased.assign(count, NULL);
+	const bool atlas = AtlasActive();
+	for (int k = 0; k < count; k++)
+	{
+		const zx::levelmesh::MeshPiece &p = pieces[k];
+		slots[k] = DynamicPieceSlots(k, p);
+		if (atlas) atlased[k] = AtlasLookup(NULL, p, false);
+	}
+}
+
 // [Doruk-Aksoy] Whether a reservation now gives any packed tic piece other slots than it was packed with.
 static bool TicSlotsMoved(const zx::levelmesh::MeshPiece *pieces, int count)
 {
 	if ((int)g_tic.slots.size() != count || (int)g_tic.unpacked.size() != count) return true;
+	// [Doruk-Aksoy] Without the material array every slot is 0 (DynamicPieceSlots), so none can have moved.
+	if (!BindlessWanted()) return false;
 	for (int k = 0; k < count; k++)
 	{
 		if (g_tic.unpacked[k]) continue;
@@ -299,10 +344,12 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 	static std::vector<char> ok;
 	static std::vector<ScenePieceData> filled;
 	static std::vector<int> unfilled;
+	static std::vector<const AtlasEntry *> atlased;
 	packed.resize((size_t)count * zx::hwrender::kSpriteWords);
 	ok.assign(count, 0);
 	filled.resize(count);
-	g_tic.slots.resize(count);
+	TicLookups(pieces, count, g_tic.slots, atlased);
+	const bool bindless = BindlessActive();
 	const int chunks = (count + kDynChunk - 1) / kDynChunk;
 	unfilled.assign(chunks, 0);
 	auto pack = [&](int chunk, int)
@@ -311,12 +358,12 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 		for (int k = chunk * kDynChunk; k < count && k < (chunk + 1) * kDynChunk; k++)
 		{
 			const zx::levelmesh::MeshPiece &p = pieces[k];
-			g_tic.slots[k] = DynamicPieceSlots(k, p);
 			FillPieceDataWith(p, g_tic.slots[k], filled[k], false);
-			missed += MaterialSlotsUnfilled((int)filled[k].matSlot, (int)filled[k].brightSlot);
+			if (bindless) missed += MaterialSlotsUnfilled((int)filled[k].matSlot, (int)filled[k].brightSlot);
 			zx::hwrender::SpriteCorner corners[4];
 			zx::hwrender::SpriteMotion m;
 			TicPieceCorners(src, p, corners, m);
+			AtlasCorners(atlased[k], corners);
 			ok[k] = p.quad && p.range.count == 4 && zx::hwrender::ComputeSpritePack(filled[k], corners, &packed[(size_t)k * zx::hwrender::kSpriteWords], &m) ? 1 : 0;
 		}
 		unfilled[chunk] = missed;
@@ -353,7 +400,7 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 		r.flatPlane = false; r.hud = p.hud; r.mirrorView = p.mirrorView; r.stackSlot = p.stackSlot; r.onMirror = p.onMirror;
 		r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
 		r.lo = r.hi = 0.f; r.minX = r.maxX = r.minZ = r.maxZ = 0.f;
-		r.atlasPage = -1; r.general = -1;
+		r.atlasPage = atlased[k] != NULL ? atlased[k]->page : -1; r.general = -1;
 		r.userShader = zx::hwshaders::ComputeUserShaderOf((int)(filled[k].warpStyle + 0.5f));
 		r.ticPiece = k; r.hidden = false; r.eligible = true; r.sortWho = p.sortWho;
 		TicPieceCorners(src, p, g_tic.corners[j].data(), g_tic.motion[j]);
@@ -458,6 +505,9 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 	g_stats.dynSlotRefused = g_stats.dynSlotNoMaterial = g_stats.dynSlotSeen = g_stats.dynSlotMax = 0;
 	g_stats.dynSlotUnfilled = 0;
 	g_stats.dynBindless = g_stats.dynPerMaterial = g_stats.dynAtlas = 0;
+	for (int &n : g_stats.atlasMisses) n = 0;
+	g_stats.solidDynDraws = g_stats.solidDynCommits = 0;
+	for (int &n : g_stats.blendBreaks) n = 0;
 	g_stats.dynByBlend[0] = g_stats.dynByBlend[1] = g_stats.dynByBlend[2] = g_stats.dynByBlend[3] = 0;
 	g_scene.dynReady = false;
 
@@ -489,9 +539,10 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 	static bool builtPremul = false;
 	const unsigned int gen = zx::levelmesh::DynGeneration();
 	const bool premul = fua_dg_premulblend;
-	// [Doruk-Aksoy] The tic region again when its stream, the blend setting, its slots or a buffer it lives in changed.
+	// [Doruk-Aksoy] The tic region again when its stream, the blend setting, its slots, the atlas its page coordinates came from or a buffer it lives in changed.
 	bool ticRebuild = !g_tic.built || zx::levelmesh::DynTicGeneration() != g_tic.gen || premul != g_tic.premul || MaterialSlotTableId() != g_tic.table ||
-		g_scene.dynDataBuf.RawPtr() != g_tic.wordsBuf || g_dynVB.RawPtr() != g_tic.refsBuf;
+		g_scene.dynDataBuf.RawPtr() != g_tic.wordsBuf || g_dynVB.RawPtr() != g_tic.refsBuf ||
+		zx::hwrender::ComputeTicAtlasChanged(g_tic.atlasGen, g_tic.atlas, AtlasGeneration(), AtlasActive());
 	if (!ticRebuild) { ZX_ZONE("scene/tic_slotcheck"); ticRebuild = TicSlotsMoved(ticPieces, nTic); }   // [Doruk-Aksoy] every frame the tic stream stands
 	if (gen != builtGen || builtPremul != premul || ticRebuild)
 	{
@@ -503,6 +554,8 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 			g_tic.gen = zx::levelmesh::DynTicGeneration();
 			g_tic.premul = premul;
 			g_tic.table = MaterialSlotTableId();
+			g_tic.atlasGen = AtlasGeneration();
+			g_tic.atlas = AtlasActive();
 			g_tic.built = true;
 		}
 		const int framePieces = npieces;   // [Doruk-Aksoy] the frame's own pieces, whose slots the reservation found behind the tic's
@@ -625,8 +678,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 			const zx::levelmesh::MeshPiece &p = pieces[k];
 			// [Doruk-Aksoy] The reservation numbers the tic's pieces first, then the frame's own; a copy or a cut half has no number and is looked up.
 			slots[k] = DynamicPieceSlots(k < framePieces ? nTic + k : -1, p);
-			if (atlas) atlased[k] = AtlasFor(p.material, p.translation,
-				!gpuModel[k] && zx::hwrender::ComputeAtlasPieceEligible({ p.quad, p.depthBias, p.solid, p.hud, p.mirrorView, p.onMirror, p.fuzz }));
+			if (atlas) atlased[k] = AtlasLookup(src, p, gpuModel[k] != 0);
 			if (p.mirrorView >= 0) g_stats.dynMirrorRuns++;
 		}
 		// [rc4l] Every record filled on the pool, and each plain quad packed with its corners (ComputeSpritePack) unless a traced mirror reads its record.
@@ -652,17 +704,24 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 				ScenePieceData &pd = filled[k];
 				FillPieceDataWith(p, slots[k], pd, false);
 				if (bindless) missed += MaterialSlotsUnfilled((int)pd.matSlot, (int)pd.brightSlot);
+				// [Doruk-Aksoy] A model surface on the atlas tells the vertex shader its rectangle, which moves its UVs there (fuaAtlasUV); every other piece is told none, since the records are kept from frame to frame.
+				{
+					const AtlasEntry *ae = gpuModel[k] ? atlased[k] : NULL;
+					float words[3];
+					if (ae != NULL) zx::hwrender::ComputeAtlasModelWords(AtlasPageSize(), ae->x, ae->y, ae->w, ae->h, words);
+					else zx::hwrender::ComputeAtlasModelWords(0, 0, 0, 0, 0, words);
+					pd.user1 = words[0]; pd.user2 = words[1]; pd.user3 = words[2];
+				}
 				if (!p.quad || p.range.count != 4) continue;
 				if (tracing && zx::hwrender::ComputeTracesRun(6, p.solid, p.depthBias, p.hud, p.stackSlot, p.onMirror, p.mirrorView, p.blendMode)) continue;
 				zx::hwrender::SpriteCorner corners[4];
-				const AtlasEntry *ae = atlased[k];
 				for (int c = 0; c < 4; c++)
 				{
 					const zx::levelmesh::MeshVertex &mv = src[p.range.offset + kQuadOrder[c]];
 					const SceneVertex dv = ToSceneVertex(mv, 0);
 					corners[c] = { dv.x, dv.y, dv.z, dv.u, dv.v };
-					if (ae != NULL) zx::hwrender::ComputeAtlasUV(ae->x, ae->y, ae->w, ae->h, AtlasPageSize(), AtlasPageSize(), corners[c].u, corners[c].v);
 				}
+				AtlasCorners(atlased[k], corners);
 				packedFlag[k] = zx::hwrender::ComputeSpritePack(pd, corners, &packedWords[(size_t)k * zx::hwrender::kSpriteWords]) ? 1 : 0;
 			}
 			unfilled[chunk] = missed;
@@ -921,13 +980,14 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 		// [Doruk-Aksoy] A run's own program, committed with the plain pipeline's binding (ScenePSO).
 		Diligent::IPipelineState *run = ScenePSO(kWpMaskedNoCull, r.userShader);
 		if (SwitchPipeline(ctx, bound, run)) committed = NULL;
-		if (srb != committed) { CommitInLoop(ctx, commits, srb); committed = srb; }
+		if (srb != committed) { CommitInLoop(ctx, commits, srb); committed = srb; g_stats.solidDynCommits++; }
 		Diligent::DrawAttribs dr;
 		dr.NumVertices = r.count;
 		dr.StartVertexLocation = r.first;
 		dr.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
 		ctx->Draw(dr);
 		g_stats.dynDraws++;
+		g_stats.solidDynDraws++;
 		g_stats.dynTris += r.count / 3;
 	}
 }
@@ -982,7 +1042,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 {
 	// [rc4l] `pipeline` is its world pipeline's index, chosen once where the draw is made and the key a run of draws merges on.
 	// [Doruk-Aksoy] `user` is the GLDEFS shader whose program it draws with (ScenePSO), which a run merges on too.
-	struct BlendDraw { bool dyn; unsigned first, count; int who, blend, translation, pipeline, user; const void *material;
+	struct BlendDraw { bool dyn, atlas; unsigned first, count; int who, blend, translation, pipeline, user; const void *material;
 	                   Diligent::IShaderResourceBinding *srb; float dist; bool bias, red, hud;
 	                   float cx, cy, cz;      // [rc4l] the centre too: distance alone cannot tell two
 	                                          // marks on ONE spot from two marks on two walls
@@ -1012,7 +1072,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		if (b.count == 0 || BatchSRB(b) == NULL) continue;
 		const float dx = b.sortX - cx, dy = b.sortY - cy, dz = b.sortZ - cz;
 		BlendDraw d;
-		d.dyn = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
+		d.dyn = false; d.atlas = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
 		d.translation = 0; d.pipeline = ComputeBatchPipeline(b.blend); d.user = b.userShader; d.material = b.material; d.srb = b.srb;
 		d.bias = false; d.red = false; d.hud = false;
 		d.cx = b.sortX; d.cy = b.sortY; d.cz = b.sortZ;
@@ -1055,7 +1115,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 			if (r.atlasPage >= 0) g_stats.dynAtlas++;
 			if (!srb) continue;
 			BlendDraw d;
-			d.dyn = true; d.first = r.first; d.count = r.count; d.who = r.sortWho; d.blend = r.blend;
+			d.dyn = true; d.atlas = r.atlasPage >= 0; d.first = r.first; d.count = r.count; d.who = r.sortWho; d.blend = r.blend;
 			d.translation = r.translation; d.pipeline = pipeline; d.user = r.userShader; d.material = r.material; d.srb = srb;
 			d.bias = r.depthBias;
 			d.red = r.redAlpha;
@@ -1180,6 +1240,23 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 				d.lo, d.hi, d.count, d.first );
 		}
 		Printf( "  %u draws total\n", sorted.Size() );
+		// [Doruk-Aksoy] The dynamic draws off the atlas by material, blend and translation, most first, so the bindings that break the runs can be named.
+		{
+			std::map<std::string, int> tally;
+			for (unsigned i = 0; i < sorted.Size(); i++)
+			{
+				const BlendDraw &d = *sorted[i];
+				if (!d.dyn || d.atlas) continue;
+				const char *name = d.material != NULL ? zx::materials::MaterialName(d.material) : NULL;
+				char key[96];
+				snprintf(key, sizeof(key), "%s blend %d trans %d", name != NULL ? name : "-", d.blend, d.translation);
+				tally[key]++;
+			}
+			std::vector<std::pair<int, std::string>> most;
+			for (const auto &t : tally) most.emplace_back(t.second, t.first);
+			std::sort(most.begin(), most.end(), [](const std::pair<int, std::string> &a, const std::pair<int, std::string> &b) { return a.first > b.first; });
+			for (size_t i = 0; i < most.size() && i < 25; i++) Printf( "  %5d  %s\n", most[i].first, most[i].second.c_str() );
+		}
 		// [Doruk-Aksoy] The pipeline switches the loop below makes over this order, by pair, the cost a merge of two pipelines would save.
 		std::vector<zx::hwrender::PipelineKey> keys;
 		for (unsigned i = 0; i < sorted.Size(); i++) keys.push_back({ sorted[i]->pipeline, sorted[i]->user });
@@ -1270,10 +1347,10 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		while (i + 1 < sorted.Size())
 		{
 			const BlendDraw &n = *sorted[i + 1];
-			if ((n.dyn ? 1 : 0) != want) break;
-			if (n.pipeline != d.pipeline || n.user != d.user) break;
+			if ((n.dyn ? 1 : 0) != want) { g_stats.blendBreaks[0]++; break; }
+			if (n.pipeline != d.pipeline || n.user != d.user) { g_stats.blendBreaks[1]++; break; }
 			// Without bindless the binding IS the material, so it has to match too.
-			if (worldSrb == NULL && n.srb != srb) break;
+			if (worldSrb == NULL && n.srb != srb) { g_stats.blendBreaks[2]++; break; }
 			idxCount += n.count;
 			idxCursor += n.count;
 			i++;

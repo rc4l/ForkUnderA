@@ -17,6 +17,9 @@ int ComputePresentInterval(bool vsync, bool pagePaced);
 // [Doruk-Aksoy] The swapchain images to ask for: `forced` when above 0, else two with vsync on, so the CPU cannot queue a second frame ahead and fall into a 1/6/14 ms rhythm at 144 Hz, and three for mailbox; a page's canvas, which is never remade, always three.
 int ComputeSwapchainImages(bool vsync, bool pagePaced, int forced = 0);
 
+// [Doruk-Aksoy] Whether a swapchain `haveW` by `haveH` is resized to its surface's `wantW` by `wantH`: when they differ and the surface has an area, since a minimized window's is 0 by 0.
+bool ComputeSwapchainFollowsSurface(int haveW, int haveH, int wantW, int wantH);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_FRAMEPACING_COMPUTE_H

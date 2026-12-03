@@ -21,6 +21,7 @@
 
 #include <string.h>
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -79,6 +80,8 @@ static int SlotKey(int translation)
 	return zx::hwrender::ComputeSlotTranslation(translation, zx::materials::MaterialTranslation(translation));
 }
 
+int TranslationSlotKey(int translation) { return SlotKey(translation); }
+
 bool LayersBoundWithMaterial()
 {
 	return OnOpenGL();
@@ -109,19 +112,21 @@ static bool GldefsLayers(const void *material, const void *(&layers)[zx::hwrende
 	return true;
 }
 
-// [Doruk-Aksoy] Each material's row where its layers are bound with it (ComputeLayerPresenceRow), made once a level.
-static std::unordered_map<const void *, Diligent::RefCntAutoPtr<Diligent::IBuffer>> g_layerRowBufs;
+// [Doruk-Aksoy] Each distinct row of where a material's layers are bound with it (ComputeLayerPresenceRow), shared by every material it describes, so the many without layers share one; made once a level.
+static std::map<std::array<unsigned, zx::hwrender::kLayerRowWords>, Diligent::RefCntAutoPtr<Diligent::IBuffer>> g_layerRowBufs;
 
 static Diligent::IBuffer *LayerRowBuffer(const void *material)
 {
-	Diligent::RefCntAutoPtr<Diligent::IBuffer> &buf = g_layerRowBufs[material];
-	if (buf) return buf;
 	const void *layers[zx::hwrender::kLayerRowEntries];
 	const bool gldefs = GldefsLayers(material, layers);
 	bool present[zx::hwrender::kLayerRowEntries];
 	for (int k = 0; k < zx::hwrender::kLayerRowEntries; k++) present[k] = layers[k] != NULL;
 	unsigned row[zx::hwrender::kLayerRowWords];
 	zx::hwrender::ComputeLayerPresenceRow(present, gldefs ? zx::materials::MaterialSpecularWord(material) : 0u, row);
+	std::array<unsigned, zx::hwrender::kLayerRowWords> key;
+	std::copy(row, row + zx::hwrender::kLayerRowWords, key.begin());
+	Diligent::RefCntAutoPtr<Diligent::IBuffer> &buf = g_layerRowBufs[key];
+	if (buf) return buf;
 	Diligent::BufferDesc d;
 	d.Name = "fua material layer row";
 	d.Size = sizeof(row);
@@ -887,7 +892,7 @@ void FlushTextureCache()
 
 bool BindlessWanted() { return fua_dg_bindless && MaterialSlotCapacity() > 0 && !g_matSlotOverflow; }
 bool BindlessActive() { return BindlessWanted() && g_bindlessReady; }
-bool TicSpritesSupported() { return BindlessActive(); }
+bool TicSpritesSupported() { return ComputeTicSpritesSupported(BindlessActive(), OnOpenGL()); }
 
 
 static_assert(zx::hwrender::kBindVertexBuffer == Diligent::BIND_VERTEX_BUFFER && zx::hwrender::kBindIndexBuffer == Diligent::BIND_INDEX_BUFFER &&
@@ -992,6 +997,8 @@ void MaterialSRBCounts(int &cached, int &batch)
 	batch = (int)g_batchSRBs.Size();
 }
 
+int LayerRowCount() { return (int)g_layerRowBufs.size(); }
+
 void ForgetMaterialSRBs(const void *material)
 {
 	for (auto it = g_matSRBs.begin(); it != g_matSRBs.end();)
@@ -1001,7 +1008,6 @@ void ForgetMaterialSRBs(const void *material)
 			it = g_matSRBs.erase(it);
 		}
 		else ++it;
-	g_layerRowBufs.erase(material);
 	for (unsigned b = 0; b < g_scene.batches.Size(); b++)
 		if (g_scene.batches[b].resolved == material) g_scene.batches[b].srb = NULL;
 }
@@ -1041,7 +1047,7 @@ static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::
 
 static const Diligent::SHADER_TYPE kLevelBufferStages[] = { Diligent::SHADER_TYPE_VERTEX, Diligent::SHADER_TYPE_PIXEL };
 
-void BindLevelBuffers(Diligent::IShaderResourceBinding *srb)
+void BindLevelBuffers(Diligent::IShaderResourceBinding *srb, Diligent::SET_SHADER_RESOURCE_FLAGS flags)
 {
 	if (srb == NULL) return;
 	Diligent::IDeviceObject *views[zx::hwrender::kLevelBuffers];
@@ -1049,7 +1055,7 @@ void BindLevelBuffers(Diligent::IShaderResourceBinding *srb)
 	for (const Diligent::SHADER_TYPE stage : kLevelBufferStages)
 		for (int b = 0; b < zx::hwrender::kLevelBuffers; b++)
 			if (views[b] != NULL)
-				if (auto *v = srb->GetVariableByName(stage, zx::hwrender::ComputeLevelBufferName(b))) v->Set(views[b]);
+				if (auto *v = srb->GetVariableByName(stage, zx::hwrender::ComputeLevelBufferName(b))) v->Set(views[b], flags);
 }
 
 // [Doruk-Aksoy] On, each binding committed has its level buffers compared with the current ones, the stale counted in gpu/stale_level_bindings, for the scenarios that require none.
@@ -1079,7 +1085,8 @@ void CheckLevelBindings(Diligent::IShaderResourceBinding *srb)
 	s_staleLevelBindings += zx::hwrender::ComputeStaleLevelBuffers(held, current, n);
 }
 
-void ReleaseLevelBindings()
+// [Doruk-Aksoy] The bindings holding the level's buffers besides the materials' own: the world's, the leftover batch list and the mirror's.
+static void ReleaseLevelBindingsBesideMaterials()
 {
 	// [rc4l] The world bindings go first, and forgetting them is a use-after-free.
 	ReleaseWorldSRBs();
@@ -1087,15 +1094,28 @@ void ReleaseLevelBindings()
 	// [Doruk-Aksoy] The array is filled again on the bindings made next, which a kept pipeline no longer asks for itself.
 	g_matSlotsDirty = true;
 	ReleaseBatchSRBs();
+	ReleaseMirrorBinding();
+}
+
+void ReleaseLevelBindings()
+{
+	ReleaseLevelBindingsBesideMaterials();
 	ReleaseMaterialSRBs();
 	for (unsigned i = 0; i < g_scene.batches.Size(); i++) g_scene.batches[i].srb = NULL;
-	ReleaseMirrorBinding();
 }
 
 void LevelBuffersReplaced()
 {
 	s_levelBuffersReplaced += 1.0;
-	ReleaseLevelBindings();
+	if (!ChosenDeviceApi()->bindingsReadAtCommit)
+	{
+		ReleaseLevelBindings();
+		return;
+	}
+	// [Doruk-Aksoy] On OpenGL each material's binding, textures and layer row kept, takes the new buffers in place, since remaking them all stalled each growth (hundreds in Complex Doom); the atlas pages' few go.
+	ReleaseLevelBindingsBesideMaterials();
+	ReleaseAtlasSRBs();
+	for (const auto &e : g_matSRBs) BindLevelBuffers(e.second, Diligent::SET_SHADER_RESOURCE_FLAG_ALLOW_OVERWRITE);
 }
 
 void ReleaseLevelViews()

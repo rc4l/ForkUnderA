@@ -78,4 +78,9 @@ int ComputeSpriteColorEntry(float z2, float centre, const float *bottoms, int n)
 	return -1;
 }
 
+int ComputeParticleBaseLight(bool skyCeiling, int ceilingLight, int floorLight)
+{
+	return skyCeiling ? ceilingLight : floorLight;
+}
+
 }} // namespace zx::sprites

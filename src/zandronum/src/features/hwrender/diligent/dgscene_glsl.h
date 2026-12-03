@@ -69,6 +69,13 @@ static const char *kSceneVSCommon =
 	"    int bit = id * int(uOptions.y + 0.5) + slot;\n"
 	"    return (StackVisIn.stackVis[bit >> 5] & (1u << uint(bit & 31))) != 0u;\n"
 	"}\n"
+	// [Doruk-Aksoy] ComputeAtlasModelUV, step for step: a model surface's UV moved onto its atlas rectangle, user.yzw holding the page size (0 for none), x and y, then w and h (each a * 4096 + b).
+	"vec2 fuaAtlasUV(PieceData pd, vec2 uv) {\n"
+	"    if (pd.user.y < 0.5) return uv;\n"
+	"    float x = floor(pd.user.z / 4096.0), w = floor(pd.user.w / 4096.0);\n"
+	"    vec2 at = vec2(x, pd.user.z - x * 4096.0), size = vec2(w, pd.user.w - w * 4096.0);\n"
+	"    return (at + uv * size) / pd.user.y;\n"
+	"}\n"
 	"void fuaSceneVertex(PieceData pd, vec3 aPos, vec2 aUV) {\n"
 	"#ifdef FUA_USER_SHADER\n"
 	"    fuaModelOut(mat4(1.0));\n"
@@ -191,7 +198,7 @@ static const std::string kDynamicVS = std::string(
 	"        mat4 mm = mat4(fuaDynHeldF(mw), fuaDynHeldF(mw + 1u), fuaDynHeldF(mw + 2u), fuaDynHeldF(mw + 3u), fuaDynHeldF(mw + 4u), fuaDynHeldF(mw + 5u), fuaDynHeldF(mw + 6u), fuaDynHeldF(mw + 7u),\n"
 	"                       fuaDynHeldF(mw + 8u), fuaDynHeldF(mw + 9u), fuaDynHeldF(mw + 10u), fuaDynHeldF(mw + 11u), fuaDynHeldF(mw + 12u), fuaDynHeldF(mw + 13u), fuaDynHeldF(mw + 14u), fuaDynHeldF(mw + 15u));\n"
 	"        PieceData mpd = PiecesIn.pieces[int(fuaDynHeld(r + 1u))];\n"
-	"        fuaSceneVertex(mpd, (mm * vec4(p, 1.0)).xyz, vec2(fuaGeoHeldF(a + 3u), fuaGeoHeldF(a + 4u)));\n"
+	"        fuaSceneVertex(mpd, (mm * vec4(p, 1.0)).xyz, fuaAtlasUV(mpd, vec2(fuaGeoHeldF(a + 3u), fuaGeoHeldF(a + 4u))));\n"
 	// [Doruk-Aksoy] uzdoom@62afe5f0 main.vp's vWorldNormal, smooth across the triangle, which a per-pixel model's lights and a GLDEFS shader read.
 	"        vec3 na = fuaUnpackNormal(fuaGeoHeld(a + 5u));\n"
 	"        vNormal = fuaModelNormal(mm, na + (fuaUnpackNormal(fuaGeoHeld(b + 5u)) - na) * t);\n"

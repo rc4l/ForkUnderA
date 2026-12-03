@@ -4721,7 +4721,15 @@ void player_t::Serialize (FArchive &arc)
 		hazardtype = NAME_Slime;
 		hazardinterval = 32;
 	}
-	arc << WeaponState;
+	// [Doruk-Aksoy] uzdoom@b09a81126f: 16 bits from 4562 on, a byte before.
+	if (SaveVersion >= 4562)
+		arc << WeaponState;
+	else
+	{
+		BYTE oldWeaponState = BYTE(WeaponState);
+		arc << oldWeaponState;
+		WeaponState = oldWeaponState;
+	}
 	arc << LogText
 		<< ConversationNPC
 		<< ConversationPC

@@ -65,6 +65,14 @@ void Fua_PumpBackendWindow(void *) {}
 // [rc4l] The swapchain follows the surface's size itself.
 bool Fua_BackendSurfaceSize(void *, int &, int &) { return false; }
 
+// [Doruk-Aksoy] There is no OpenGL device on a Mac, whose swapchains all follow their surface.
+bool Fua_BackendClientSize(void *, int &, int &) { return false; }
+
+// [Doruk-Aksoy] There is no OpenGL device here.
+bool Fua_AppMakesGLContext() { return false; }
+bool Fua_WindowCarriesBackendGL(void *) { return false; }
+void Fua_ReleaseBackendGLContext() {}
+
 bool Fua_RestoreEngineWindow()
 {
 	NSView *view = (NSView *)I_EngineContentView();

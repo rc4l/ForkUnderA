@@ -42,6 +42,9 @@ void SendMapTotals(bool monsters, bool items, bool secrets);
 // [Doruk-Aksoy] An actor a server put in a state of its class's own (a Slam state), on a server: the state to every client (SVC_SETTHINGFRAME).
 void SendThingFrame(AActor *actor, FState *state);
 
+// [Doruk-Aksoy] An actor a codepointer spawned on a server, such as a flash: sent to every client.
+void SendSpawnedThing(AActor *actor);
+
 // [Doruk-Aksoy] A mover P_XYMovement stopped dead against a block, on a server: its place and velocity exactly to every client when it was moving (ComputeSendsBlockedStop).
 void SendBlockedStop(AActor *actor, bool wasMoving);
 

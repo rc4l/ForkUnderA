@@ -276,6 +276,8 @@ ones. A build without the backend (`FUA_DILIGENT` off, a dedicated server) takes
 | `posix/sdl/hardware.cpp` `I_CreateRenderer`, `posix/cocoa/i_video.mm` | `BackendOnly` | a renderer for a launch without GL however the build was made, and no GL view in one |
 | `win32/win32gliface.cpp` | `BackendOnly`, `CreateBackendFrameBuffer` | no pixel format or context, and the backend's frame buffer |
 | `posix/sdl/sdlglvideo.cpp` | `CreateBackendFrameBuffer`, `ForgetBackendWindow`, `I_EngineWindow` | a window with no GL context, the backend's frame buffer, and its swapchain dropped before a mode change destroys the window |
+| `posix/sdl/sdlvideo.cpp` | `BackendKeepsWindow` | on OpenGL a mode change keeps the window, which carries the GLX context Diligent swaps on |
+| `features/hwrender/backendvideo.cpp` | `BackendWindowNeedsGL` | the engine's window made for GL on Linux, where the backend's OpenGL device attaches to a context the engine makes |
 | `posix/sdl/i_input.cpp` | `I_EngineWindow` | the window mouse warps and grabs, which has no GL context to find it by |
 | `posix/cocoa/i_video.mm` | `CreateBackendFrameBuffer`, `I_EngineContentView` | a CAMetalLayer content view and no GL context, and the backend's frame buffer |
 | `features/frame/playerview.cpp` | `NoteWorldView`, `StandaloneActive` | the frame drew the world |

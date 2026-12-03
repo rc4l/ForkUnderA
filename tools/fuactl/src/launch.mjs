@@ -411,6 +411,11 @@ export function hiddenEnginePid(text) {
   return m ? Number(m[1]) : null;
 }
 
+// [Doruk-Aksoy] The engine's own pid, which a hidden instance's proc (hiddenrun) is not, for whatever reads its windows or samples it.
+export function enginePid(inst, read = readStdioLog) {
+  return (inst.hidden && hiddenEnginePid(read(inst))) || inst.pid;
+}
+
 function readStdioLog(inst) {
   try { return fs.readFileSync(inst.stdioLog, "utf8"); } catch { return ""; }
 }

@@ -95,6 +95,7 @@ DEFINE_MEMBER_VARIABLE(reactiontime, AActor)
 DEFINE_MEMBER_VARIABLE(meleerange, AActor)
 // [Doruk-Aksoy] uzdoom@62afe5f0a9 actor.zs: the four-byte fields UZDoom's DECORATE reads that ours did not (features/decorate-uzdoom).
 DEFINE_MEMBER_VARIABLE(threshold, AActor)
+DEFINE_MEMBER_VARIABLE(DefThreshold, AActor)
 DEFINE_MEMBER_VARIABLE(FloatSpeed, AActor)
 DEFINE_MEMBER_VARIABLE(tics, AActor)
 DEFINE_MEMBER_VARIABLE(gravity, AActor)

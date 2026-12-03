@@ -8,6 +8,7 @@
 
 #include "features/hwrender/computation/tracedsprite_compute.h"   // [rc4l] TracedSprite
 #include "features/hwrender/computation/texflags_compute.h"   // [rc4l] ComputePieceTexFlags, the bits the scene shaders test
+#include "features/hwrender/computation/spriteatlas_compute.h"   // [Doruk-Aksoy] kAtlasMissKinds, the atlas misses counted by reason
 #include "features/hwshaders/computation/hwshader_compute.h"   // [Doruk-Aksoy] ProgramKind
 #include "c_dispatch.h"
 #include "c_console.h"
@@ -342,6 +343,9 @@ struct SceneStats
 	double  dynBuildMs = 0.0;                       // [rc4l] the dynamic stream's cost, which no other clock covers
 	int     animSwaps = 0;                          // [rc4l] animation frame swaps since load
 	int     dynBindless = 0, dynPerMaterial = 0, dynMirrorRuns = 0, dynAtlas = 0;
+	int     solidDynDraws = 0, solidDynCommits = 0;   // [Doruk-Aksoy] the solid dynamic pass's draws, and the bindings it committed
+	int     blendBreaks[3] = {};   // [Doruk-Aksoy] sorted runs ended by a change of vertex stream, of pipeline, and of binding
+	int     atlasMisses[kAtlasMissKinds] = {};   // [Doruk-Aksoy] atlas misses since the frame's reset by ComputeAtlasMissReason, kAtlasTakes counting images the atlas refused
 	int     dynSlotRefused = 0, dynSlotNoMaterial = 0, dynSlotSeen = 0, dynSlotMax = 0;
 	int     dynSlotUnfilled = 0, dynSlotUnfilledTotal = 0;   // [rc4l] dynamic slots past the array's fill this frame and since load
 	// [rc4l] Per pipeline: '-' untouched, 'x' the array is not there, 'f' filled, 'b' filled and bound.
@@ -414,6 +418,8 @@ void FlushTextureCache();
 // [rc4l] Drop one material's per-material bindings and the batches' copies, so its next draw binds what it shows now.
 void ForgetMaterialSRBs(const void *material);
 void MaterialSRBCounts(int &cached, int &batch);
+// [Doruk-Aksoy] How many layer-row buffers the materials' bindings share between them (OpenGL's, LayerRowBuffer).
+int LayerRowCount();
 int MaterialSlotCount();
 // [Doruk-Aksoy] `inMesh` for a baked piece's key, whose slot is pinned with its ANIMDEFS frames, since the bake froze the number into its record.
 int MaterialSlotFor(const void *material, int translation, bool inMesh);
@@ -439,10 +445,10 @@ void ReleaseMaterialSRBs();
 void ReleaseLevelViews();
 // [Doruk-Aksoy] Every binding holding the level's buffers, released so the next ones hold the current buffers.
 void ReleaseLevelBindings();
-// [Doruk-Aksoy] Called once a level buffer was made anew: the bindings holding the old one go.
+// [Doruk-Aksoy] Called once a level buffer was made anew: the bindings holding the old one go, or on OpenGL the materials' take the new one in place.
 void LevelBuffersReplaced();
-// [Doruk-Aksoy] The current level buffers on a binding just made, on whichever of its stages declares them.
-void BindLevelBuffers(Diligent::IShaderResourceBinding *srb);
+// [Doruk-Aksoy] The current level buffers on a binding, on whichever of its stages declares them; ALLOW_OVERWRITE in flags replaces those it holds.
+void BindLevelBuffers(Diligent::IShaderResourceBinding *srb, Diligent::SET_SHADER_RESOURCE_FLAGS flags = Diligent::SET_SHADER_RESOURCE_FLAG_NONE);
 // [Doruk-Aksoy] Under fua_dg_check_level_bindings, counts a binding about to be committed holding another level buffer than the current one.
 void CheckLevelBindings(Diligent::IShaderResourceBinding *srb);
 void ReleaseWorldSRBs();
@@ -477,6 +483,10 @@ int AtlasPageSize();
 // [rc4l] Where a material's image sits on a page, placing it the first time, NULL when it may not or does not fit; sprite says the piece is a flat sprite.
 const AtlasEntry *AtlasFor(const void *material, int translation, bool sprite);
 Diligent::IShaderResourceBinding *AtlasSRB(Diligent::IPipelineState *pso, int page);
+// [Doruk-Aksoy] The key the slot table and the bindings file a translation under (ComputeSlotTranslation), which redefined colours change.
+int TranslationSlotKey(int translation);
+// [Doruk-Aksoy] Counts the atlas's resets, so sprites packed with its page coordinates (the tic stream) know to pack again.
+unsigned AtlasGeneration();
 // [rc4l] How many images the pages hold, and how many pages.
 int AtlasEntries(int &pages);
 void ReleaseAtlasSRBs();
@@ -514,6 +524,8 @@ void EnsureDynamicRecords();
 bool EnsureModelGeometry(Diligent::IDeviceContext *ctx);
 bool MakeModelGeoBuffer(FString &err);
 bool ModelSurfaceWorldBox(const zx::levelmesh::MeshPiece &p, const float *matrix, float out[6]);
+// [Doruk-Aksoy] Whether a resident model surface's texture coordinates stay inside 0..1 in both its keyframes, so its skin can sit in the sprite atlas.
+bool ModelSurfaceUVInside(const zx::levelmesh::MeshPiece &p);
 bool SceneUpload(FString &report);
 
 // [rc4l] Mirrors (dgviews.cpp), and reflective planes and stacked views (dgviewtargets.cpp).

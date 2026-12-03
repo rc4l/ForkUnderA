@@ -62,7 +62,7 @@ TEST(SpriteAtlasCompute, CoordinatesLandInTheImagesRectangle)
 
 TEST(SpriteAtlasCompute, OnlyPlainPointSampledSpritesOnThePerMaterialPathDrawFromIt)
 {
-	const AtlasCandidate yes = { true, true, true, true, 64, 128 };
+	const AtlasCandidate yes = { true, true, true, true, 64, 128, true };
 	EXPECT_TRUE(ComputeAtlasEligible(yes, 512));
 	AtlasCandidate c = yes; c.perMaterial = false;
 	EXPECT_FALSE(ComputeAtlasEligible(c, 512)) << "the material array already carries every texture";
@@ -80,17 +80,17 @@ TEST(SpriteAtlasCompute, OnlyPlainPointSampledSpritesOnThePerMaterialPathDrawFro
 	EXPECT_FALSE(ComputeAtlasEligible(c, 512));
 	c = yes; c.height = 0;
 	EXPECT_FALSE(ComputeAtlasEligible(c, 512));
+	c = yes; c.registered = false;
+	EXPECT_FALSE(ComputeAtlasEligible(c, 512)) << "a texture the manager does not hold at its index (a voxel's palette) would share another's key";
 }
 
 // [Doruk-Aksoy] Only a plain flat sprite counts, and each fact that makes a piece something else refuses it alone.
 TEST(SpriteAtlasCompute, OnlyAPlainFlatSpriteCountsAsOne)
 {
-	const AtlasPieceFacts yes = { true, false, false, false, -1, -1, 0 };
+	const AtlasPieceFacts yes = { true, false, false, -1, -1, 0 };
 	EXPECT_TRUE(ComputeAtlasPieceEligible(yes));
 	AtlasPieceFacts f = yes; f.quad = false;
-	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
-	f = yes; f.depthBias = true;
-	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
+	EXPECT_FALSE(ComputeAtlasPieceEligible(f)) << "a non-quad whose UVs are not known to stay inside";
 	f = yes; f.solid = true;
 	EXPECT_FALSE(ComputeAtlasPieceEligible(f));
 	f = yes; f.hud = true;
@@ -115,4 +115,104 @@ TEST(SpriteAtlasCompute, AnImageIsFramedInTransparentTexels)
 	EXPECT_EQ(8, out[27]);
 	EXPECT_EQ(0, out[28]) << "the right border";
 	for (int i = 32; i < 48; i++) EXPECT_EQ(0, out[i]) << "the bottom row is border";
+}
+
+TEST(SpriteAtlasCompute, OpenGLDrawsFromOneLargePageAndTheRestFromTwo)
+{
+	const AtlasLayout gl = ComputeAtlasLayout(true), other = ComputeAtlasLayout(false);
+	EXPECT_EQ(4096, gl.pageSize);
+	EXPECT_EQ(1, gl.maxPages);
+	EXPECT_EQ(2048, other.pageSize);
+	EXPECT_EQ(2, other.maxPages);
+}
+
+TEST(SpriteAtlasCompute, AnImageIsKeyedByItsTextureAndTranslation)
+{
+	EXPECT_EQ(ComputeAtlasKey(7, 0), ComputeAtlasKey(7, 0));
+	EXPECT_NE(ComputeAtlasKey(7, 0), ComputeAtlasKey(7, 3));
+	EXPECT_NE(ComputeAtlasKey(7, 3), ComputeAtlasKey(8, 3));
+	EXPECT_NE(ComputeAtlasKey(1, 0), ComputeAtlasKey(0, 1));
+	EXPECT_EQ(0x0000000700000003ull, ComputeAtlasKey(7, 3));
+	EXPECT_EQ(0xFFFFFFFFFFFFFFFFull, ComputeAtlasKey(-1, -1));
+}
+
+TEST(SpriteAtlasCompute, AMissNamesTheFirstReasonThatHolds)
+{
+	const AtlasPieceFacts yes = { true, false, false, -1, -1, 0 };
+	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(yes));
+	AtlasPieceFacts f = yes; f.gpuModel = true; f.quad = false;
+	EXPECT_EQ(kAtlasMissModel, ComputeAtlasMissReason(f));
+	f = yes; f.quad = false; f.hud = true;
+	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f));
+	f = yes; f.solid = true;
+	EXPECT_EQ(kAtlasMissSolid, ComputeAtlasMissReason(f));
+	f = yes; f.hud = true;
+	EXPECT_EQ(kAtlasMissHud, ComputeAtlasMissReason(f));
+	f = yes; f.mirrorView = 2;
+	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
+	f = yes; f.onMirror = 0;
+	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
+	f = yes; f.fuzz = 3;
+	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
+}
+
+TEST(SpriteAtlasCompute, AModelSurfaceWhoseUVsStayInsideDrawsFromThePage)
+{
+	AtlasPieceFacts model = { false, true, false, -1, -1, 0, true, true };
+	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(model));
+	AtlasPieceFacts f = model; f.uvInside = false;
+	EXPECT_EQ(kAtlasMissModel, ComputeAtlasMissReason(f));
+	f = model; f.hud = true;
+	EXPECT_EQ(kAtlasMissHud, ComputeAtlasMissReason(f));
+	f = model; f.fuzz = 1;
+	EXPECT_EQ(kAtlasMissFuzz, ComputeAtlasMissReason(f));
+	f = model; f.gpuModel = false;
+	EXPECT_EQ(kAtlasMissSolid, ComputeAtlasMissReason(f)) << "a solid non-quad that no shader places stays off the page";
+}
+
+TEST(SpriteAtlasCompute, ANonQuadWhoseUVsStayInsideDrawsFromThePage)
+{
+	const AtlasPieceFacts decal = { false, false, false, -1, -1, 0, false, true };
+	EXPECT_EQ(kAtlasTakes, ComputeAtlasMissReason(decal)) << "a decal clipped to its wall";
+	AtlasPieceFacts f = decal; f.uvInside = false;
+	EXPECT_EQ(kAtlasMissShape, ComputeAtlasMissReason(f));
+	f = decal; f.mirrorView = 1;
+	EXPECT_EQ(kAtlasMissMirror, ComputeAtlasMissReason(f));
+}
+
+TEST(SpriteAtlasCompute, UVsAreInsideOnlyWhenEveryPairIs)
+{
+	// x, y, z, u, v per vertex, as MeshVertex holds them.
+	const float verts[] = { 0, 0, 0, 0.f, 0.f,   5, 5, 5, 1.f, 1.f,   9, 9, 9, 0.5f, 0.25f };
+	EXPECT_TRUE(ComputeAtlasUVInside(verts + 3, 3, 5));
+	EXPECT_TRUE(ComputeAtlasUVInside(verts + 3, 1, 5));
+	const float wrap[] = { 0, 0, 0, 0.f, 0.f,   5, 5, 5, 1.5f, 0.f };
+	EXPECT_FALSE(ComputeAtlasUVInside(wrap + 3, 2, 5));
+	const float below[] = { 0, 0, 0, 0.5f, -0.01f };
+	EXPECT_FALSE(ComputeAtlasUVInside(below + 3, 1, 5));
+	EXPECT_FALSE(ComputeAtlasUVInside(nullptr, 3, 5));
+	EXPECT_FALSE(ComputeAtlasUVInside(verts + 3, 0, 5));
+}
+
+TEST(SpriteAtlasCompute, AModelsRecordWordsMoveItsUVsAsTheSpriteCornersAre)
+{
+	float words[3];
+	ComputeAtlasModelWords(4096, 4095, 17, 512, 3, words);
+	EXPECT_EQ(4096.f, words[0]);
+	EXPECT_EQ(4095.f * 4096.f + 17.f, words[1]) << "exact in a float";
+	EXPECT_EQ(512.f * 4096.f + 3.f, words[2]);
+	for (float u : { 0.f, 0.25f, 1.f })
+		for (float v : { 0.f, 0.5f, 1.f })
+		{
+			float mu = u, mv = v, su = u, sv = v;
+			ComputeAtlasModelUV(words, mu, mv);
+			ComputeAtlasUV(4095, 17, 512, 3, 4096, 4096, su, sv);
+			EXPECT_FLOAT_EQ(su, mu);
+			EXPECT_FLOAT_EQ(sv, mv);
+		}
+	ComputeAtlasModelWords(0, 0, 0, 0, 0, words);
+	float u = 0.3f, v = 0.7f;
+	ComputeAtlasModelUV(words, u, v);
+	EXPECT_EQ(0.3f, u) << "no page leaves the UVs as they are";
+	EXPECT_EQ(0.7f, v);
 }

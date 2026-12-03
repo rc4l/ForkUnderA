@@ -41,6 +41,10 @@ struct DeviceApi
 	bool swapChainWithDevice;
 	// [Doruk-Aksoy] Whether starting a pipeline on the device's pool costs the frame that starts it nothing (Vulkan's), so ones wanted later are started from the frames (QueuePipelines).
 	bool startsPipelinesFree;
+	// [Doruk-Aksoy] Whether the swapchain takes its window's size only when made (OpenGL's), so each new size of the window's client area is passed on to it.
+	bool swapChainSizedOnce;
+	// [Doruk-Aksoy] Whether a binding's resources are read only when it is committed (OpenGL's), so one no frame in flight holds can take a new buffer in place.
+	bool bindingsReadAtCommit;
 };
 
 const DeviceApi *VulkanDeviceApi();
