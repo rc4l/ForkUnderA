@@ -37,7 +37,9 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   before a second buffered move command, and `ComputeMoveArrival`, which `SERVER_GetPackets` counts missed and
   steady arrivals by) with its `_test.cpp`.
 - `computation/floodcheck_compute.{h,cpp}` (`ComputeTimeInstancesFlood`, the chat and userinfo flood rule
-  `SERVER_CheckTimeInstancesBufferForFlood` asks) with its `_test.cpp`.
+  `SERVER_CheckTimeInstancesBufferForFlood` asks, and `ComputeIsLoopbackAddress`, by which `server_PunishCommandFlood`
+  kicks a command flood from this machine rather than banning 127.0.0.1 for ten minutes; `netflood`'s command
+  config) with its `_test.cpp`.
 - `computation/reliablekeepalive_compute.{h,cpp}` (`ComputeReliableKeepalive`: `SERVER_WriteCommands` sends a
   reliable `SERVERCOMMANDS_Nothing` to a client that got no reliable packet for a second, whose sequence reveals a
   lost last one that a quiet map would never follow; `tools/fuactl/scenarios/nettailloss.mjs`'s legacy configs)
