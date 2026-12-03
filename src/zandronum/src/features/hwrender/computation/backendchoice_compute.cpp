@@ -43,6 +43,16 @@ BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built)
 	return kBackendApiVulkan;
 }
 
+int ComputeFallbackApis(BackendApi chosen, const BuiltApis &built, BackendApi out[kBackendApiCount])
+{
+	int n = 0;
+	out[n++] = chosen;
+	static const BackendApi kStandIns[] = { kBackendApiVulkan, kBackendApiOpenGL };
+	for (const BackendApi api : kStandIns)
+		if (api != chosen && built.has[api]) out[n++] = api;
+	return n;
+}
+
 int ComputeVidBackendFor(int wanted, const BuiltApis &built)
 {
 	if (!ComputeVidBackendChoosable(built)) return kVidBackendWebGPU;

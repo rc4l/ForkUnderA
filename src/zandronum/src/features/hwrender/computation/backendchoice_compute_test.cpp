@@ -139,3 +139,20 @@ TEST(BackendChoice, OnlyOpenGLWhereTheAppMakesTheContextNeedsAGLWindow)
 	EXPECT_FALSE(ComputeBackendWindowNeedsGL(kBackendApiVulkan, true));
 	EXPECT_FALSE(ComputeBackendWindowNeedsGL(kBackendApiWebGPU, true));
 }
+
+// [Doruk-Aksoy] With GL (Legacy) gone, a device that cannot start falls to the other desktop API, and nothing stands behind the last.
+TEST(BackendChoice, AFailedDeviceFallsToTheOtherDesktopApi)
+{
+	BackendApi order[kBackendApiCount];
+	ASSERT_EQ(2, ComputeFallbackApis(kBackendApiVulkan, kDesktop, order));
+	EXPECT_EQ(kBackendApiVulkan, order[0]);
+	EXPECT_EQ(kBackendApiOpenGL, order[1]);
+	ASSERT_EQ(2, ComputeFallbackApis(kBackendApiOpenGL, kAll, order));
+	EXPECT_EQ(kBackendApiOpenGL, order[0]);
+	EXPECT_EQ(kBackendApiVulkan, order[1]);
+	// [Doruk-Aksoy] WebGPU is tried only when chosen, then the desktop APIs the build has.
+	ASSERT_EQ(3, ComputeFallbackApis(kBackendApiWebGPU, kAll, order));
+	EXPECT_EQ(kBackendApiWebGPU, order[0]);
+	EXPECT_EQ(1, ComputeFallbackApis(kBackendApiWebGPU, kBrowser, order));
+	EXPECT_EQ(1, ComputeFallbackApis(kBackendApiVulkan, Built(true, true, false), order));
+}

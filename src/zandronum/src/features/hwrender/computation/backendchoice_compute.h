@@ -35,6 +35,9 @@ bool ComputeFellBack(bool wantedBackendOnly, bool backendStarted);
 // [rc4l] The command line's API, else the setting's, when built; else the first the build has of Vulkan, OpenGL and WebGPU.
 BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built);
 
+// [Doruk-Aksoy] The APIs a launch tries in turn into out, returning how many: the chosen one, then whichever of Vulkan and OpenGL the build has besides, WebGPU never standing in for another.
+int ComputeFallbackApis(BackendApi chosen, const BuiltApis &built, BackendApi out[kBackendApiCount]);
+
 // [rc4l] vid_backend as this build can honour it: WebGPU in a build whose only renderer it is (a browser's), Vulkan for an API not built, else as asked.
 int ComputeVidBackendFor(int wanted, const BuiltApis &built);
 

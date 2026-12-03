@@ -27,8 +27,11 @@ int ArgBackendApi();
 // [rc4l] Whether this launch runs without GL (Legacy), decided once on first ask from vid_backend, a backend argument and -gl (ComputeWantsBackendOnly) and whether the device starts; always false in a build without the backend.
 bool BackendOnly();
 
-// [rc4l] Whether the backend's device comes up, saying why on the console when it does not, so the launch falls back to GL (Legacy).
+// [Doruk-Aksoy] Whether the backend's device comes up on the chosen API or, failing that, another (ComputeFallbackApis), saying why on the console; a fatal error naming each failure when none does.
 bool BackendDeviceStarts();
+
+// [Doruk-Aksoy] The API the backend's device is on: the one that started once BackendDeviceStarts has run, else the launch's choice.
+BackendApi ChosenBackendApi();
 
 // [rc4l] What Diligent's own threads reported, put on the console by the main thread; each frame does it.
 void PrintDiligentMessages();

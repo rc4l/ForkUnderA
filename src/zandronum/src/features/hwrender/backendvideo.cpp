@@ -79,7 +79,7 @@ namespace zx { namespace hwrender {
 bool BackendWindowNeedsGL()
 {
 #if defined(FUA_DILIGENT)
-	return ComputeBackendWindowNeedsGL(ComputeBackendApi(vid_backend, ArgBackendApi(), BuiltBackendApis()), Fua_AppMakesGLContext());
+	return ComputeBackendWindowNeedsGL(ChosenBackendApi(), Fua_AppMakesGLContext());
 #else
 	return false;
 #endif
