@@ -40,6 +40,9 @@ void Fua_PumpBackendWindow(void *window);
 // [rc4l] The size the window's swapchain should have now, where nothing tells the swapchain itself (a browser's canvas); false where it follows its surface on its own.
 bool Fua_BackendSurfaceSize(void *window, int &w, int &h);
 
+// [Doruk-Aksoy] The window's client area in pixels, for a swapchain sized only when made (OpenGL's); false where it cannot be read.
+bool Fua_BackendClientSize(void *window, int &w, int &h);
+
 // [rc4l] Un-minimize the engine's window without taking focus; true if it was minimized.
 bool Fua_RestoreEngineWindow();
 
@@ -49,8 +52,20 @@ void Fua_PrepareVulkanLoader();
 // [rc4l] Whether the backend draws inside the engine's window (fua_dg_embed), from dgframe.cpp.
 bool Fua_WantEmbeddedWindow();
 
-// [Doruk-Aksoy] A throwaway GL context's GL_VERSION, GL_RENDERER and GL_EXTENSIONS, read before the backend's window exists; false where none could be made (Windows only, beside the OpenGL device).
-bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions);
+// [Doruk-Aksoy] A throwaway GL context's GL_VERSION, GL_RENDERER and GL_EXTENSIONS, read before the backend's window exists; false with the reason where none could be made (Windows and Linux, beside the OpenGL device).
+bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions, std::string &why);
+
+// [Doruk-Aksoy] Whether the platform makes the GL context Diligent's GL device attaches to (GLX on Linux), where on Windows Diligent makes its own.
+bool Fua_AppMakesGLContext();
+
+// [Doruk-Aksoy] Where the platform makes it, the backend's GL context made on the window and made current, once; false with the reason (Windows and Linux).
+bool Fua_MakeBackendGLContext(void *window, bool debug, std::string &why);
+
+// [Doruk-Aksoy] Whether the window carries the backend's GL context, which Diligent swaps on the window it was made with, so a remade frame buffer keeps the window.
+bool Fua_WindowCarriesBackendGL(void *window);
+
+// [Doruk-Aksoy] The backend's GL context released at shutdown while the window system is still up, so what Diligent frees later calls GL with no context current.
+void Fua_ReleaseBackendGLContext();
 
 }} // namespace zx::hwrender
 

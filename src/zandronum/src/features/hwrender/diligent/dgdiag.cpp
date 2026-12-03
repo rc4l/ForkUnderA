@@ -135,7 +135,12 @@ void DynStats(FString &report)
 		int pages = 0;
 		const int placed = AtlasEntries(pages);
 		cull.AppendFormat(", sprite atlas %s: %d draws from it, %d images on %d pages", AtlasActive() ? "on" : "off", g_stats.dynAtlas, placed, pages);
+		const int *m = g_stats.atlasMisses;
+		cull.AppendFormat(" (missed: %d refused, %d model, %d shape, %d solid, %d hud, %d mirror, %d fuzz)", m[kAtlasTakes], m[kAtlasMissModel], m[kAtlasMissShape],
+			m[kAtlasMissSolid], m[kAtlasMissHud], m[kAtlasMissMirror], m[kAtlasMissFuzz]);
 	}
+	cull.AppendFormat(", solid dynamic: %d draws, %d commits, sorted runs ended by stream %d, pipeline %d, binding %d", g_stats.solidDynDraws, g_stats.solidDynCommits,
+		g_stats.blendBreaks[0], g_stats.blendBreaks[1], g_stats.blendBreaks[2]);
 	cull.AppendFormat(", sky surfaces: %d draws since load", SkyDraws());
 	cull.AppendFormat(", runs from mirror walks: %d", g_stats.dynMirrorRuns);
 	cull.AppendFormat(", dyn build %.3f ms", g_stats.dynBuildMs);
@@ -585,6 +590,7 @@ DEV_MODE_CCMD( fua_dg_srbcost )
 	const int srbs = cached + batch;
 	Printf( "material SRBs live: %d cached + %d batch = %d" "\n",
 		cached, batch, srbs );
+	Printf( "material layer rows live: %d\n", zx::hwrender::LayerRowCount( ) );
 	Printf( "a %d-slot STATIC sampler array would add %lld combined-image-sampler descriptors" "\n",
 		slots, (long long)slots * (long long)srbs );
 	Printf( "one SRB per pipeline instead -- which is what bindless is FOR -- would add %d" "\n",

@@ -150,6 +150,10 @@ const int WRF_NOFIRE = WRF_NOPRIMARY | WRF_NOSECONDARY;
 const int WRF_ALLOWRELOAD = 16;
 const int WRF_ALLOWZOOM = 32;
 const int WRF_DISABLESWITCH = 64;
+const int WRF_ALLOWUSER1 = 128;
+const int WRF_ALLOWUSER2 = 256;
+const int WRF_ALLOWUSER3 = 512;
+const int WRF_ALLOWUSER4 = 1024;
 
 // [overlay] Reserved psprite layer ids for the A_Overlay family.
 const int PSP_WEAPON = 1;
@@ -261,6 +265,17 @@ const int CPF_DAGGER = 2;
 const int CPF_PULLIN = 4;
 const int CPF_NORANDOMPUFFZ = 8;
 const int CPF_NOTURN = 16;
+const int CPF_STEALARMOR = 32;
+
+// Flags for A_BFGSpray
+const int BFGF_HURTSOURCE = 1;
+const int BFGF_MISSILEORIGIN = 2;
+
+// Flags for A_RadiusDamageSelf
+const int RDSF_BFGDAMAGE = 1;
+
+// Flags for A_SelectWeapon
+const int SWF_SELECTPRIORITY = 1;
 
 // Flags for A_Teleport
 const int TF_TELEFRAG = 1;const int TF_RANDOMDECIDE = 2;

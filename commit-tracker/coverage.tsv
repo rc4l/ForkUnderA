@@ -1092,7 +1092,7 @@ dcab57b236d79fd40229e6feb90c8bc9d360ad70	2014-12-18T15:19:39Z	- Allow NULL. - In
 ba346616e56c4e1df84f7cdceddf66f03114dca3	2014-12-18T15:24:35Z	- Fixed: ACS version of SetTeleFog and SwapTeleFog targeted the caller despite TID.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
 2747f9a9f37b3a452cd0e008a61b6698f038a80b	2014-12-18T15:29:23Z	- Make ACS SetTeleFog follow the same format as the DECORATE version too.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
 c6fd4c5aaf50788f80acf9035295db5e7cf17314	2014-12-18T15:46:19Z	- Added the two definitions to actor.txt.	adapted	adapted: part of the TELEPORT FOG cluster settled form -- see 30acb7200.	ee32466
-a150e0686c37956b91d17f1f1e56a72c2416de29	2014-12-18T20:05:59Z	Added 'lifestealmax' parameter and STEALARMOR flag to A_Saw and A_CustomPunch.	adapted	adapted: A_Saw gains lifestealmax and armorbonustype, and SF_STEALARMOR converts the drain into armour rather than health. Landed with uzdoom@9446edc06 folded in -- upstream's first version wrote `flags` where the local is `Flags`, so it did not compile. Our P_GiveBody already took a max argument.	485fd43
+a150e0686c37956b91d17f1f1e56a72c2416de29	2014-12-18T20:05:59Z	Added 'lifestealmax' parameter and STEALARMOR flag to A_Saw and A_CustomPunch.	adapted	adapted: A_Saw gains lifestealmax and armorbonustype, and SF_STEALARMOR converts the drain into armour rather than health. Landed with uzdoom@9446edc06 folded in -- upstream's first version wrote `flags` where the local is `Flags`, so it did not compile. Our P_GiveBody already took a max argument. A_CustomPunch's half (lifestealmax, armorbonustype, CPF_STEALARMOR) landed in 7e0ab0aab, both through P_StealLife.	485fd43
 80bc95d3bc3b15987074c912bfd9abed68301e94	2014-12-19T08:57:34Z	Added absent cl_capfps and cl_maxdecals entries	skip	skip: adds menu entries for cl_capfps and cl_maxdecals to upstream's menudef. Neither CVAR exists in our tree -- checked menudef.txt and found no counterpart -- and our display options menu is Zandronum's own.	/
 7bc2e5c67e339228d1fd56011c7d24d7760b1035	2014-12-19T12:21:37Z	- Tiny fix to ACS.	ported	ported: folded into the teleport fog cluster. Its `check != NULL` -> `check == NULL` correction to SetActorTeleFog is the form we wrote; without it the function could only ever clear the fog.	fdd14cc
 0bc2c0094a90baef7bac15a068bb079336601ecc	2014-12-19T15:35:34Z	- fixed: For cubemapped skies with one texture for all 4 sides the texture was never set before rendering.	ported	a809457 | no-file-overlap: landed inside a renderer-staircase flight commit, so the cited commit's files do not share a basename with the upstream commit's; every added line verified present by content check	a809457
@@ -1828,7 +1828,7 @@ d0df4c1744a8b30c147e82b82e1f5a5f27cefc2d	2015-06-07T18:27:20Z	Upgraded the porta
 1482070207dcba155410d72fbe3294a0e93a5bc8	2015-06-13T23:19:38Z	Comment out SCOPE parsing for now	pending		/
 76c401a41ec655e83f0b375b1c61787fa8b13446	2015-06-18T08:20:04Z	- added 'nopushwindowcheck' for Hexen's MAP30 which abuses a glitch with a 'projectile impact' line on a two-sided wall.	pending		/
 ffa77ff7a623aaacd0a65054a78f8a92bbc7b3a7	2015-06-18T08:20:28Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-85449a6b8a330b48dfa088a93f4242987ade19fd	2015-06-21T11:04:47Z	- fixed: A_BFGSpray checked the spray actor's class for MTHRUSPECIES, not the actual shooter.	pending		/
+85449a6b8a330b48dfa088a93f4242987ade19fd	2015-06-21T11:04:47Z	- fixed: A_BFGSpray checked the spray actor's class for MTHRUSPECIES, not the actual shooter.	adapted	adapted: +MTHRUSPECIES tests the shooter's species in ComputeBfgSpraySkips	7e0ab0aab
 8670b7ecf79a91cd4d64025bb11393b8b931afb1	2015-06-25T00:53:46Z	Use puff decal with MF7_FORCEDECAL	adapted	twin zandronum@deffd2fbd: ours-wins: the FORCEDECAL rule is ComputeMarksWithPuff and the mark goes through decals MarkShot with the puff as its decal source; scenario railforcedecal	079fe600
 2a69ae2a434e00c2c5543ecd9b37dd3b5cb04aba	2015-06-25T01:57:36Z	Change all float calcs in rails to doubles	pending		/
 f0b73b30c098c06c36d15602e647347a2457ddc7	2015-06-25T06:57:03Z	Merge pull request #341 from Edward850/railfix	pending		/
@@ -2005,7 +2005,7 @@ fe61b8064adf5f42575d4c57056466d49878b9d1	2015-10-11T06:28:38Z	Fixed MSVC warning
 c1496ea1bff7ba228dc2a1670da9a22864fa31e5	2015-10-11T13:55:32Z	Merge pull request #390 from MajorCooke/SetPainThreshold	pending		/
 380b5c1eb79e747a3f404e8ec746aa9a0d819f34	2015-10-11T14:10:33Z	- Added ICESHATTER flag. - Any inflictor with this flag can break ice corpses	pending		/
 72445667e3a1f4da9c80727e3fcc14440b715b87	2015-10-11T17:45:01Z	Merge pull request #412 from MajorCooke/Iceshatter	pending		/
-75100d76fb58dfafd4617e70bd28439d214e35c6	2015-10-12T16:06:55Z	- Added Threshold Manipulation. - Added 'threshold' and 'defthreshold' to DECORATE expression exposure. - ChaseThreshold sets the default threshold for how long a monster must chase one target before it can switch targets. Default is 100, must not be negative. - A_SetChaseThreshold can be used to alter the current or default threshold of an actor <pointer>. - Changing current threshold has no effect on what the default will be once it hits 0 and something makes it infight with another.	pending		/
+75100d76fb58dfafd4617e70bd28439d214e35c6	2015-10-12T16:06:55Z	- Added Threshold Manipulation. - Added 'threshold' and 'defthreshold' to DECORATE expression exposure. - ChaseThreshold sets the default threshold for how long a monster must chase one target before it can switch targets. Default is 100, must not be negative. - A_SetChaseThreshold can be used to alter the current or default threshold of an actor <pointer>. - Changing current threshold has no effect on what the default will be once it hits 0 and something makes it infight with another.	adapted	A_SetChaseThreshold and the DefThreshold actor field, SAVEVER 4562	7fd16d557
 6678c3550ea3ce88e4541afbce3fca1f1e6d33a4	2015-10-12T22:30:06Z	- Improve the TFlags code and fix the new errors.	pending		/
 4cd793ca2f57231d578b9f0631fc606023fd57e9	2015-10-13T07:13:37Z	- Fixed broken projectile firing projectiles code.	pending		/
 916b5f796de3991f8f0b52027bacfd085f7d7149	2015-10-14T10:17:21Z	Updated list of video resolutions for Cocoa backend	ported	ported: taken as part of the 108dcf122 end state, vendored byte-identical at f7e67f0. Every change of this commit lives inside posix/cocoa and is present in that snapshot; it was never separately built here (the OpenAL-series precedent)	f7e67f0
@@ -2074,7 +2074,7 @@ f7cdb28eaccc4ece9869f400b0e710420852bc37	2015-11-29T11:58:17Z	- added a HealthFa
 c9e4f120e721604939db490e1d3a91e6ef4657dc	2015-11-29T14:27:20Z	- forgot to save this before committing.	pending		/
 f9cbaef1df62767ae49e1fe4d45d33c348190dc0	2015-11-29T23:11:30Z	- fixed: Boom's Transfer_Heights did not work for upper parts in sectors with a sky ceiling.	ported	73aa297	73aa297
 f4a60f29f354e18d73f61dd53ca9eeee86a13d8e	2015-11-30T08:21:45Z	- added missing sc.MustGetString() to 'optional' case of decal parser.	pending		/
-8594bfaa8ba5e6a5834ce41576a7394e8990fc82	2015-11-30T17:42:08Z	A_CustomPunch Extension - Added Melee/Miss parameters just like A_CustomMeleeAttack.	pending		/
+8594bfaa8ba5e6a5834ce41576a7394e8990fc82	2015-11-30T17:42:08Z	A_CustomPunch Extension - Added Melee/Miss parameters just like A_CustomMeleeAttack.	adapted	adapted: A_CustomPunch's meleesound and misssound through ComputePunchSound	7e0ab0aab
 5cd8d5f5d929cda43fd7a379e2aa58c7d923d5a1	2015-11-30T17:49:13Z	Merge pull request #433 from MajorCooke/CustomPunchSoundParam	pending		/
 724445354ca1e2bc0517a4a0cf8d0dae52c2a295	2015-12-01T09:39:22Z	- add the WildMidiMIDIDevice CPP file.	pending		/
 4adf421513ba7ebbeb81a2cb9ee9f149bf4446b8	2015-12-01T12:30:57Z	Fix incomplete assignment operator of FSkillInfo	pending		/
@@ -2195,13 +2195,13 @@ ac6e2f4979605b65b9b794a229a94872e2fe664c	2015-12-31T16:57:21Z	Use gl_RenderState
 d8af2e558fde7e494bd1f5b636f8989efb8391fb	2015-12-31T21:28:18Z	Fix potentiol buffer overrun in MUSSong2::Precache()	pending		/
 5e975ac9f66a955cf19255555b725ce9170d33da	2015-12-31T22:03:53Z	- extended $mididevice to add an optional parameter, which has the following meaning for the different MIDI devices:	pending		/
 addd059410b54afec2f1ca0a42b17ee24f448b73	2015-12-31T22:05:13Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-eed6680a6722994c2936cc4c5730e0e4e43dc637	2015-12-31T22:46:16Z	Added support for weapon states User#. - Added keybinds for the user state triggering. - Added WRF_USER# flags which must be specified in order to use. - # can be 1-4.	pending		/
-b09a81126fc5fb2979f7ef11c5f8bb93b3bfdb24	2015-12-31T22:46:17Z	- Changed WeaponState from 8-bit to 16-bit integer. - Because the flags for WF_USER#OK are 256 on up, this is required in order to work.	pending		/
+eed6680a6722994c2936cc4c5730e0e4e43dc637	2015-12-31T22:46:16Z	Added support for weapon states User#. - Added keybinds for the user state triggering. - Added WRF_USER# flags which must be specified in order to use. - # can be 1-4.	adapted	User1-4 weapon states and controls	7fd16d557
+b09a81126fc5fb2979f7ef11c5f8bb93b3bfdb24	2015-12-31T22:46:17Z	- Changed WeaponState from 8-bit to 16-bit integer. - Because the flags for WF_USER#OK are 256 on up, this is required in order to work.	adapted	WeaponState 16 bits, SAVEVER 4562	7fd16d557
 6478b98eeaa06df4bcac4968f36221f18470c3df	2015-12-31T22:46:17Z	Update serialization to BYTE from WORD for older save games.	pending		/
 3566d3157a6bb4f56f149a83fb475acb51adea2d	2015-12-31T22:46:17Z	Use | instead of +.	pending		/
 4931c90839577c101593c3bdd62b9c76703b3875	2015-12-31T22:46:18Z	Bump save version for bigger WeaponState property	pending		/
 afbf88cc639a3c29d98ed458fa7a1f48486f41bf	2015-12-31T22:46:18Z	Remove WRF_ALLUSER.	pending		/
-1d759283c07e99ec8784ba01e6e286fbe03703fd	2015-12-31T22:46:19Z	Cleanup the zoom/reload/userX handling for A_WeaponReady	pending		/
+1d759283c07e99ec8784ba01e6e286fbe03703fd	2015-12-31T22:46:19Z	Cleanup the zoom/reload/userX handling for A_WeaponReady	adapted	button table via ComputeReadyButtonStates/ComputeNextButtonCheck	7fd16d557
 3bad7f9b55adeaf2d1931ff28632c9cd38eba50c	2015-12-31T23:46:00Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 c86cd537530caeb01f15b65a8071c6903818c9ed	2016-01-01T02:18:54Z	Merge branch 'master' of https://github.com/crimsondusk/zdoom into crimsondusk-master	pending		/
 bb10a10458e922698b5b69910c10d07c886146ef	2016-01-01T02:20:58Z	Merge branch 'crimsondusk-master'	pending		/
@@ -3079,7 +3079,7 @@ f5fd0df0775d7a339fa205198645009b408e29d4	2016-03-02T19:44:02Z	- made P_AimLineAt
 6b1485a89fc0f17948dd35cc87944e9cf21795ed	2016-03-03T01:50:47Z	- refactored those unwieldy intercept position calculations into a subfunction.	pending		/
 90cad80422b422038dea28260ffec589d82f6b07	2016-03-03T01:50:48Z	- fixed some issues with FPathTraverse:	pending		/
 6f28735b45a4a0a4dbbba0f1b6e991a3f6ca3df2	2016-03-03T01:53:07Z	Merge branch 'zmaster'	pending		/
-fb3769a7307924a4e6d18466d8e4394697313200	2016-03-03T01:58:43Z	Added offsetforward to A_CheckLOF. - offsetforward is to A_SpawnItemEx's x offset property, just like offsetwidth is to y offset.	pending		/
+fb3769a7307924a4e6d18466d8e4394697313200	2016-03-03T01:58:43Z	Added offsetforward to A_CheckLOF. - offsetforward is to A_SpawnItemEx's x offset property, just like offsetwidth is to y offset.	adapted	adapted: offsetforward on A_CheckLOF, scaled by CLOFF_MUL_WIDTH, fixed-point	7e0ab0aab
 7f672039bfd73f2f0d3fce53d0cc51991c685fd3	2016-03-03T01:58:44Z	Cleanup.	pending		/
 59ad6206de43e1b1a17f2a384a27dbd15f72006b	2016-03-03T02:35:54Z	Added CBF_NOACTORS to A_CheckBlock. - Self explanatory, doesn't count actors as blocking them.	pending		/
 81a5273b586f580b50a13d13195bc75f5abf2dc9	2016-03-03T08:59:26Z	Added "Miscellaneous Options" -> "Save/Load confirmation" option (defaults to true). When disabled, confirmation dialog won't be shown when performing quicksave/quickload.	pending		/
@@ -4142,9 +4142,9 @@ f1597a5d26b2263f55b1d4abd4f9ee40cf2d31f2	2016-06-13T19:30:58Z	- fixed: Trace sho
 9c8c1e0ea51534d8c6d5fba8ed0c58a965aa88e8	2016-06-13T22:27:08Z	Fixed window transparency bug	pending		/
 77c4786b9d716ab018ec4b082490b6ed78f5cc36	2016-06-14T21:05:20Z	Minor code cleanup	pending		/
 2d4eb8dde4de7efabeff3607304b4eb673064f45	2016-06-14T23:20:43Z	- Added limit parameter to A_RailAttack and A_CustomRailgun.	pending		/
-8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	pending		/
+8e8248284a1f95716ec4665c73a3e828da1b4e9f	2016-06-15T22:43:06Z	added BFGF_HURTSOURCE and BFGF_MISSILEORIGIN to A_BFGSpray	adapted	adapted: BFGF_HURTSOURCE and BFGF_MISSILEORIGIN through ComputeBfgSpraySkips; the missile aims and inflicts as originator	7e0ab0aab
 481ef7a5b588ce90d7454f6ec57bd021372ef8a6	2016-06-15T22:43:07Z	added SMMU-BFG11k-style 'damrad' property to A_BFGSpray	pending		/
-de0301a7049c226c654c4c039ab000cddfdf7f7b	2016-06-15T22:43:07Z	split bfg self-damage code into its own function, A_RadiusDamageSelf	pending		/
+de0301a7049c226c654c4c039ab000cddfdf7f7b	2016-06-15T22:43:07Z	split bfg self-damage code into its own function, A_RadiusDamageSelf	adapted	A_RadiusDamageSelf, server-run, flash sent	7fd16d557
 312776621e194e36f7ef1b01d36942929ff241bf	2016-06-16T04:47:30Z	Added DrawerContext class	pending		/
 c9f4620702a2788a20a4e906a63425b84975e04b	2016-06-16T12:24:00Z	Reimplemented P_SetPsprite.	pending		/
 7ccdbf9b62c77e3ad12363ec86a722a500c73935	2016-06-16T14:16:16Z	Merge branch 'PSprites'	pending		/
@@ -4369,7 +4369,7 @@ d0b953cbb7ea855f5bf596e9ec6cbc3cb9309b16	2016-07-29T22:26:42Z	Added for loops to
 f4cbde856b6479b8a1f74f5d6942fb6899bcc699	2016-07-29T22:30:27Z	Merge branch 'bloom' of https://github.com/dpjudas/zdoom	pending		/
 50765f8b7986d34ae961e005fafa36e3117ede1e	2016-07-29T22:32:29Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 36705b0f040290bdc53e00d5245f24d80de5b71b	2016-07-29T22:33:33Z	Added GZDoom version of SpriteAngle and SpriteRotation.	pending		/
-a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	pending		/
+a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	adapted	adapted: SWF_SELECTPRIORITY through ComputeSelectWeapon, PickNewWeapon on the player's pawn	7e0ab0aab
 e2a2d38a25c04b5a5584ba7f410bf763f8d055a9	2016-07-30T07:25:42Z	Removed redundant comparison in compatibility renderer	pending		/
 b52d457146079b01578378544204e708afe28f38	2016-07-30T09:45:19Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 c0b86278e388930827bd7b60ffb630d631bf5431	2016-07-30T09:57:30Z	Removed old cruft from macOS OpenGL backend	adapted	adapted: its posix/cocoa half is present via the 108dcf122 end state vendored at f7e67f0, but this commit ALSO touches files outside that directory and those slices were NOT taken. Scoped-down, so adapted rather than ported	f7e67f0
@@ -5098,7 +5098,7 @@ f37ee3a024ca08a76182e4b1168c4e97affa9821	2016-10-11T13:43:12Z	Add bgra support t
 b724de6ee3eb19fcb3c390f306bf0a92e831cb1b	2016-10-11T14:38:02Z	Merge http://github.com/coelckers/gzdoom	pending		/
 289e76cce7492f7f2627811b7d894d81581ac40c	2016-10-11T14:38:05Z	Merge http://github.com/rheit/zdoom	pending		/
 d8c689d874a209728beddff319db6e9b4974ec92	2016-10-11T16:53:10Z	- initialize function symbols. At the moment all it does is process the existing native functions. Any further processing will be done once the base classes of the engine can be parsed from the scripting files. - switched the types of the internal 'self' and 'stateowner' parameters so that they get assigned correctly. I can't tell if this will error out if fields get accessed from the caller with the wrong class, but for actual scripting to work these must be correct.	pending		/
-5dc94a10c352ae05c49b00436f5b36f55059181a	2016-10-11T19:44:31Z	Added A_SetInventory.	pending		/
+5dc94a10c352ae05c49b00436f5b36f55059181a	2016-10-11T19:44:31Z	Added A_SetInventory.	adapted	A_SetInventory, sends via net-replication	7fd16d557
 5e458866bc46c52e19de9fe9b7b75bdf34864dbe	2016-10-11T21:10:54Z	- Added CVAR handling for vid_used3d - allows to switch software mode canvas between OpenGL and Direct3D upon restart.	pending		/
 13271cb967779605d59d917891167625e34eab6f	2016-10-11T21:42:46Z	- Created menus for all this render-switching insanity.	pending		/
 49745e133d8d172419253417ff4ebbc06235f6fd	2016-10-11T21:43:27Z	Merge http://github.com/rheit/zdoom	pending		/
@@ -5834,7 +5834,7 @@ de2eb1872714badda166445df005c7b4d8f34931	2016-11-21T11:38:39Z	- added per-channe
 fabac78ea877be05c26e3f5de880b3725c5ba83b	2016-11-21T14:19:24Z	Add poly renderer to the menus	pending		/
 0108ff89d79be0404eea8b05b2ae726ed81a8c90	2016-11-21T14:20:07Z	Bug fixes	pending		/
 ddb0161f9c4448e198659ad53cd7e89c14bc0a89	2016-11-21T14:40:42Z	Sub pinkie crashes the pal drawer :(	pending		/
-360436c2013bb2b9a291219f9a1b28546589d665	2016-11-21T18:09:58Z	- scriptified the scripted marines. - fixed symbol name generation for native functions. - moved PrintableName to VMFunction so that native functions also have this information.	pending		/
+360436c2013bb2b9a291219f9a1b28546589d665	2016-11-21T18:09:58Z	- scriptified the scripted marines. - fixed symbol name generation for native functions. - moved PrintableName to VMFunction so that native functions also have this information.	adapted	A_M_Refire jump state only; marines stay C++	7fd16d557
 6cc00e79a6dacc444cd0b6401d02b9d98abe1dd4	2016-11-21T18:20:27Z	- made all internal struct types NativeStructs so that all variables of their types are made references.	pending		/
 ff3baac8a78dd8545c2c21877c33a4da2b3ba802	2016-11-21T18:36:14Z	- made PStatePointer a real pointer pointing to a native struct named 'state', because that's what it really is and what it needs to be if we want to use a state as more than an opaque identifier in the VM	pending		/
 7af504df586e0fe1ccc8af425c72e1ddf67ad765	2016-11-21T19:50:54Z	Draw 3d floor sides	pending		/
@@ -5865,7 +5865,7 @@ d1f5d916c254e6c747fa4200d16b02c1587e8b00	2016-11-23T13:39:14Z	Merge branch 'mast
 2e7c5128919748bede6b0ed8a9fe46ee1508f348	2016-11-23T16:09:46Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 7325e3f0f89a0d2431171fd9381d028f38a256e4	2016-11-23T16:34:36Z	- exported all member fields that make sense. Entirely private ones or classes that are not supposed to be extended were left out.	pending		/
 f8c6adb7eb86e53ad537449b205987fe535fdb38	2016-11-23T17:54:16Z	- completely redid how A_PainShootSkull checks the legality of the LS spawn.	pending		/
-1a20a5b9999db0e3e09407624b3713a0ef57f574	2016-11-23T18:47:09Z	- scriptified A_PainShootSkull which was the last remaining bit in g_doom, so this directory is gone now.	pending		/
+1a20a5b9999db0e3e09407624b3713a0ef57f574	2016-11-23T18:47:09Z	- scriptified A_PainShootSkull which was the last remaining bit in g_doom, so this directory is gone now.	adapted	A_PainShootSkull exposed to DECORATE only; no ZScript	7fd16d557
 91d180bec65cefbe271b54902f5c37839df9111e	2016-11-23T20:10:19Z	Fix render to texture	pending		/
 5e67cf79d34ef753b3f5dc1320ae2e9523794e92	2016-11-23T20:26:59Z	- scriptified the Ironlich.	pending		/
 7527141ad4aab0edc87cd41a970b01971e8fc5b5	2016-11-23T21:34:17Z	- fixed: The morph actors stored their required classes as names, not as class pointers.	pending		/
@@ -5959,7 +5959,7 @@ bea113a908bd2b695e0d15607cb04065dc2810b7	2016-11-28T01:32:57Z	Fix tonemap textur
 ccafe27b22f52219665dd9c70afeae0a1eb075fe	2016-11-28T01:33:41Z	Merge remote-tracking branch 'origin/ssao' into qzdoom	pending		/
 7ea9f60464cc065246be8b5862bff8b13f363141	2016-11-28T09:41:36Z	- scriptified the Acolyte.	pending		/
 b171d6e21f22c7abf336aa11fc56074080e706ae	2016-11-28T10:52:03Z	- scriptified a_alienspectres.cpp.	pending		/
-dc9ee0727a31beae12862a8453b80515aff3890c	2016-11-28T11:55:33Z	- scriptified a_spectral.cpp. - consolidated A_Tracer and A_Tracer2.	pending		/
+dc9ee0727a31beae12862a8453b80515aff3890c	2016-11-28T11:55:33Z	- scriptified a_spectral.cpp. - consolidated A_Tracer and A_Tracer2.	adapted	adapted: A_Tracer2's traceang only (ComputeTracerTurn); the scriptification and A_Tracer's consolidation are not taken	7e0ab0aab
 c9a4087c18fe35d82a2d6891c780590da80d6b28	2016-11-28T12:11:27Z	- scriptified a_entityboss.cpp.	pending		/
 8551a4f6e123596812feca20c4622e9b9c22eda8	2016-11-28T13:39:25Z	- scriptified the Sigil. This isn't fully tested yet.	pending		/
 53318f4bdef9ce89a0495510b3cd44481319eafe	2016-11-28T14:51:07Z	- scriptified Reaver and Templar.	pending		/
@@ -6257,7 +6257,7 @@ d2d960672ce665fd073bd3fa9ce470802ab4dfd9	2016-12-11T10:39:46Z	Revert "Fixed: A_C
 aa758159c9e982882d899e8f7a70733f7cb3798e	2016-12-11T11:10:05Z	- renamed Actor.NoiseAlert to Actor.SoundAlert to deconflict with the same-named action special.	pending		/
 2b24fee53d1d4475c27b57d6d1cc213528015ac0	2016-12-11T11:37:12Z	- fixed: A_BlastRadius accessed the player's ReadyWeapon before ensuring it got called from a player.	pending		/
 898e2900b328cb5989d8a482b84ea319c7ab4503	2016-12-11T11:42:55Z	- more fixes in blastradius.txt.	pending		/
-40355f6298761e82d924e9b7df0e518981bac3d7	2016-12-11T12:07:25Z	- allow A_M_Refire to be called without state label because this seems to have been used in existing DECORATE mods. This way of calling it will revert to the old behavior of jumping one state forward instead of to a state label.	pending		/
+40355f6298761e82d924e9b7df0e518981bac3d7	2016-12-11T12:07:25Z	- allow A_M_Refire to be called without state label because this seems to have been used in existing DECORATE mods. This way of calling it will revert to the old behavior of jumping one state forward instead of to a state label.	adapted	A_M_Refire without a state label	7fd16d557
 0f9758bb7543fa87ec449133e1d1ba9da969e39c	2016-12-11T12:17:50Z	- fixed some conversion errors in A_StalkerLookInit.	pending		/
 b43609c701035a20abafe11594618f1509fff478	2016-12-11T13:45:20Z	- fixed: The weapon sprite fudge offset should not be added when just interpolating the position and calculating the delta.	pending		/
 71fd949f267c81520c2a05e0b44d1da9dfecc420	2016-12-11T13:45:42Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
@@ -7658,7 +7658,7 @@ b0eb19bbc8b80f3ab6f20a3ff57e9ca739fa5252	2017-02-26T18:29:27Z	- added an option 
 8cac2d8c849cb7333d54d2c41ecd53e4ffaf9eb1	2017-02-26T19:27:02Z	- added a NOATTACK sector flag which prevents monsters from going to their attack states if present.	pending		/
 346ada76bce824815dab6fbfb09af0fca66c83d7	2017-02-26T19:59:24Z	- allow blocking controller input in the menu.	pending		/
 24a505ed3688e13f5695edff55f239a71c5d9c24	2017-02-26T20:10:53Z	- fixed: The internal and scripted morph flags did not match.	pending		/
-f6dd99d3aab6a3167abe07553c164a7a1d2b2635	2017-02-26T20:20:47Z	- added A_Morph function.	pending		/
+f6dd99d3aab6a3167abe07553c164a7a1d2b2635	2017-02-26T20:20:47Z	- added A_Morph function.	adapted	A_Morph, server-run	7fd16d557
 3d500f049594a4559d28998421d7adc19d5ec014	2017-02-26T20:36:06Z	- added default obituaries for damage types.	pending		/
 51b5b327ef58670a2abc3be2203456be945b9a08	2017-02-26T20:38:08Z	- fixed constant names.	pending		/
 80e9763d645ac70ccd26028bf873c0fcc0e9d368	2017-02-26T21:10:35Z	- added a NOMENU option for skills.	pending		/
@@ -10968,7 +10968,7 @@ c589f1bba76654077451e431e1db5f913f4a1234	2018-10-04T12:43:02Z	- added a warning 
 b6bcc1b0f54284272606c761ddabad12821e6aa8	2018-10-04T12:43:02Z	Add 'normalNx' texture scaling	pending		/
 2fff5c4c3926b6aa9c66e08c3d3191366d268b94	2018-10-04T12:43:02Z	- use correct multipliers for the memory warnings for normalNx scalers	pending		/
 59c8d8ff649254534968e91b52054ab9071fdbfd	2018-10-04T12:58:47Z	Upgrade libADLMIDI and libOPNMIDI Added full-panning stereo, improvement of channel management, and many other things.	pending		/
-c3894ee348b9e80525eee22e5a28eefb593f9eb4	2018-10-04T12:59:37Z	Exports various resurrection-related functions to ZScript.	pending	A_RaiseSelf taken in 0b5fdff0f; the ZScript exports are not ours	/
+c3894ee348b9e80525eee22e5a28eefb593f9eb4	2018-10-04T12:59:37Z	Exports various resurrection-related functions to ZScript.	adapted	A_CheckForResurrection state and sound only; no ZScript exports	7fd16d557
 cd520a6528c9adb204451685144ca93fc5ed29ac	2018-10-04T13:33:07Z	- fix the nearest shadow map filter to have no shadow acne and replace linear with nearest in the menu	pending		/
 c60270bd9e2794a3c72464ba2e652ccbc38d2ba9	2018-10-04T13:33:22Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 25ac526936008daf45c8368568079d222ebf523c	2018-10-04T21:16:43Z	Computed facet normals for UE1 models were not normalized when they were supposed to.	pending		/
@@ -17956,7 +17956,7 @@ ac42aa83376e5a3c03bffe09ff40e0fea91670d6	2025-03-25T14:24:44Z	cl_debugprediction
 3d0663d29905cff6c94d83980b9bc4698899efd4	2025-03-25T17:17:46Z	- add new dsquake by Enjay	pending		/
 da6730d0a7b8ab6ac330529d1d9a54c0a8ef25d4	2025-03-29T16:22:23Z	Addressing some small regression by conditioning a few calculations on OoB viewpoints. Branching Frustum calculation to old method.	pending		/
 6f3032dc547296c7623986514a337168a394178c	2025-03-30T23:36:13Z	Exported: * GetLumpContainer * GetContainerName * GetLumpFullPath for WADS struct, useful for debugging custom-made parsers and identifying where problems may arise.	pending		/
-a0ab9ba25c8e6b93520e55ade059de4afafb850e	2025-03-31T01:59:41Z	Added autoSwitch parameter to A_ReFire	pending		/
+a0ab9ba25c8e6b93520e55ade059de4afafb850e	2025-03-31T01:59:41Z	Added autoSwitch parameter to A_ReFire	adapted	adapted: A_ReFire's autoswitch passed to CheckAmmo. no-file-overlap: upstream changed only its ZScript StateProvider, ours is p_pspr.cpp	7e0ab0aab
 1f1c27188368a93fc1b7c0476bb76a02511973f0	2025-04-01T20:19:03Z	VMCallScript -> VMCallSingle	pending		/
 278bd0fb7d04f25174e87593c69dbeddf268249a	2025-04-01T20:19:03Z	finish implementing VMCallSingle	pending		/
 d8651420ccfddf84e3822f027c6f3a81ce02dbbd	2025-04-01T20:19:03Z	fix parameter/return checking	pending		/
@@ -18587,7 +18587,7 @@ a7409a1ef394bef8949e1d352a7b905b696bd453	2025-11-17T11:58:54Z	Replace awk with p
 abd9fc41a5cdccfa1096902c3bda92a381d97420	2025-11-18T00:19:15Z	Increment LASTRUNVERSION to 229	pending		/
 921f384772aaf61b38d146e7db08d29020032a24	2025-11-18T05:38:54Z	Correct iwad error path	pending		/
 64264df0dda4793d56cd9cfd3439c3c492839754	2025-11-18T05:38:54Z	Fix potential shell exploit. Unify error window	pending		/
-3cce74ab5968aac5235f554763751239e2bafd22	2025-11-18T21:03:29Z	Extended A_TossGib	pending		/
+3cce74ab5968aac5235f554763751239e2bafd22	2025-11-18T21:03:29Z	Extended A_TossGib	adapted	no-file-overlap: upstream's is ZScript strife code; ours is g_strife/a_strifestuff.cpp. A_TossGib gibtype and zofs; no actor return in DECORATE	7fd16d557
 41ca20c1c30decbe70da21505785fbec6bb83cd6	2025-11-19T13:44:20Z	Fix LookForEnemiesEx().	pending		/
 68ef67e19f8ff83a0c031566688676713916c629	2025-11-20T02:47:55Z	Added a "$include" directive. Tested with multiple directory levels, root of archive, include files including others.	pending		/
 49699f312166e9ef2af8e4f3ffd3deb1d7deeb77	2025-11-20T02:51:03Z	Added lighting accessibility options	pending		/

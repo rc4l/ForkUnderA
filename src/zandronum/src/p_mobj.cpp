@@ -714,6 +714,11 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] features/acs-parity: its own APROP_FriendlySeeBlocks, from 4544 on.
 	if (SaveVersion >= 4544)
 		arc << fua_seeBlocks;
+	// [Doruk-Aksoy] uzdoom@75100d76fb: its own DefThreshold from 4562 on, its class's before.
+	if (SaveVersion >= 4562)
+		arc << DefThreshold;
+	else if (arc.IsLoading())
+		DefThreshold = GetDefault()->DefThreshold;
 
 	{
 		FString tagstr;

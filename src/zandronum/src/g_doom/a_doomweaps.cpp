@@ -17,6 +17,8 @@
 // [Doruk-Aksoy] Outside the comment, as a_doommisc.cpp includes this file whole: DEH_FrameNumber and the flash pick, for P_SetSafeFlash.
 #include "d_dehacked.h"
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net roles, for A_RadiusDamageSelf
+#include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendSpawnedThing
 
 static FRandom pr_punch ("Punch");
 static FRandom pr_saw ("Saw");
@@ -25,6 +27,7 @@ static FRandom pr_fireplasma ("FirePlasma");
 static FRandom pr_firerail ("FireRail");
 static FRandom pr_bfgspray ("BFGSpray");
 static FRandom pr_oldbfg ("OldBFG");
+static FRandom pr_bfgselfdamage ("BFGSelfDamage");
 
 //
 // A_Punch
@@ -330,28 +333,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Saw)
 		// here is Flags, capitalised -- upstream first wrote `flags` and did not compile).
 		// SF_STEALARMOR converts the drain into armour instead of health, and lifestealmax
 		// caps either form.
-		if (Flags & SF_STEALARMOR)
-		{
-			if (!armorbonustype) armorbonustype = PClass::FindClass("ArmorBonus");
-
-			if (armorbonustype->IsDescendantOf (RUNTIME_CLASS(ABasicArmorBonus)))
-			{
-				ABasicArmorBonus *armorbonus = static_cast<ABasicArmorBonus *>(Spawn (armorbonustype, 0,0,0, NO_REPLACE));
-				armorbonus->SaveAmount *= (int)((actualdamage * LifeSteal) >> FRACBITS);
-				armorbonus->MaxSaveAmount = lifestealmax <= 0 ? armorbonus->MaxSaveAmount : lifestealmax;
-				armorbonus->flags |= MF_DROPPED;
-				armorbonus->ClearCounters();
-
-				if (!armorbonus->CallTryPickup (self))
-				{
-					armorbonus->Destroy ();
-				}
-			}
-		}
-		else
-		{
-			P_GiveBody (self,(int)( (actualdamage * LifeSteal) >> FRACBITS), lifestealmax);
-		}
+		P_StealLife (self, (int)((actualdamage * LifeSteal) >> FRACBITS), lifestealmax, !!(Flags & SF_STEALARMOR), armorbonustype);
 	}
 
 	// [EP] Inform the clients about the player health change if needed.
@@ -1032,7 +1014,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 
 	// [rc4l] uzdoom@68c481945: spread angle, range, vertical aim range and a fixed damage
 	// override are configurable now; the defaults reproduce the old hardcoded behaviour.
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(8);
 	ACTION_PARAM_CLASS(spraytype, 0);
 	ACTION_PARAM_INT(numrays, 1);
 	ACTION_PARAM_INT(damagecnt, 2);
@@ -1040,6 +1022,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 	ACTION_PARAM_FIXED(distance, 4);
 	ACTION_PARAM_ANGLE(vrange, 5);
 	ACTION_PARAM_INT(defdamage, 6);
+	ACTION_PARAM_INT(flags, 7);	// [Doruk-Aksoy] uzdoom@8e8248284a: BFGF_HURTSOURCE and BFGF_MISSILEORIGIN
 
 	if (spraytype == NULL) spraytype = PClass::FindClass("BFGExtra");
 	if (numrays <= 0) numrays = 40;
@@ -1058,18 +1041,20 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 	// [AK] Check if the spray type forces collision with allies, in case sv_shootthroughallies is enabled.
 	if (GetDefaultByType(spraytype)->STFlags & STFL_FORCEALLYCOLLISION)
 		lineAttackFlags |= ALF_FORCEALLYCHECK;
+	// [Doruk-Aksoy] uzdoom@8e8248284a: the rays may start at the missile rather than its shooter.
+	AActor *originator = (flags & kBfgfMissileOrigin) ? self : static_cast<AActor *>(self->target);
 
 	// offset angles from its attack angle
 	for (i = 0; i < numrays; i++)
 	{
 		an = self->angle - angle/2 + angle/numrays*i;
 
-		// self->target is the originator (player) of the missile
+		// [Doruk-Aksoy] The originator is the missile's shooter, or with BFGF_MISSILEORIGIN the missile
 		// [rc4l] vrange arrives as angle_t. fixed_t deletes construction from 32-bit unsigned on
 		// purpose -- that is the width-extending case -- so the raw-bit reading upstream gets
 		// implicitly is spelled out with FromUnsignedBits, matching what the old ANGLE_1*32
 		// literal did through the int constructor.
-		P_AimLineAttack (self->target, an, distance, &linetarget, fixed_t::FromUnsignedBits(vrange), lineAttackFlags);
+		P_AimLineAttack (originator, an, distance, &linetarget, fixed_t::FromUnsignedBits(vrange), lineAttackFlags);
 
 		if (!linetarget)
 			continue;
@@ -1085,7 +1070,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 
 		if (spray)
 		{
-			if (spray->flags6 & MF6_MTHRUSPECIES && spray->GetSpecies() == linetarget->GetSpecies())
+			// [Doruk-Aksoy] uzdoom@85449a6b8a tests the shooter's species, and uzdoom@8e8248284a spares the shooter itself.
+			if (ComputeBfgSpraySkips(flags, !!(spray->flags6 & MF6_MTHRUSPECIES), self->target->GetSpecies() == linetarget->GetSpecies(), self->target == linetarget))
 			{
 				// [MC] Remove it because technically, the spray isn't trying to "hit" them.
 				// [rc4l] Destroyed before the [BC] broadcast below, and the continue skips that
@@ -1116,9 +1102,55 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 			damage = defdamage;
 		}
 
-		int newdam = P_DamageMobj (linetarget, self->target, self->target, damage, dmgType, dmgFlags);
+		int newdam = P_DamageMobj (linetarget, originator, self->target, damage, dmgType, dmgFlags);
 		P_TraceBleed (newdam > 0 ? newdam : damage, linetarget, self->target);
 	}
+}
+
+//
+// A_RadiusDamageSelf
+//
+// [Doruk-Aksoy] uzdoom@de0301a704: hurts the missile's shooter by its distance, with the BFG's dice when RDSF_BFGDAMAGE asks, and an optional flash on them.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusDamageSelf)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_INT(damage, 0);
+	ACTION_PARAM_FIXED(distance, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_CLASS(flashtype, 3);
+
+	// [Doruk-Aksoy] The server hurts the shooter and sends the flash.
+	if ( zx::net::InClientMode() || self->target == NULL )
+		return;
+
+	AActor *victim = self->target;
+	const double dx = FIXED2DBL(victim->x - self->x), dy = FIXED2DBL(victim->y - self->y), dz = FIXED2DBL(victim->z - self->z);
+	const RadiusDamageSelfSteps steps = ComputeRadiusDamageSelf(damage, sqrt(dx*dx + dy*dy + dz*dz), FIXED2DBL(distance));
+	if (!steps.inRange)
+		return;
+
+	int actualDamage = steps.steps;
+	if (flags & kRdsfBfgDamage)
+	{
+		actualDamage = 0;
+		for (int i = 0; i < steps.steps; ++i)
+			actualDamage += (pr_bfgselfdamage() & 7) + 1;
+	}
+
+	AActor *flash = flashtype ? Spawn (flashtype, victim->x, victim->y, victim->z + victim->height/4, ALLOW_REPLACE) : NULL;
+	int dmgFlags = 0;
+	FName dmgType = NAME_BFGSplash;
+	if (flash != NULL)
+	{
+		if (flash->flags5 & MF5_PUFFGETSOWNER) flash->target = victim;
+		if (flash->flags3 & MF3_FOILINVUL) dmgFlags |= DMG_FOILINVUL;
+		if (flash->flags7 & MF7_FOILBUDDHA) dmgFlags |= DMG_FOILBUDDHA;
+		dmgType = flash->DamageType;
+		zx::netreplication::SendSpawnedThing( flash );
+	}
+
+	int newdam = P_DamageMobj (victim, self, victim, actualDamage, dmgType, dmgFlags);
+	P_TraceBleed (newdam > 0 ? newdam : actualDamage, victim, self);
 }
 
 //

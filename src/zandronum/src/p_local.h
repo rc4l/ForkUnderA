@@ -677,6 +677,8 @@ void P_TouchSpecialThing (AActor *special, AActor *toucher);
 int  P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);
 void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage, int duration, int period, FName type);
 bool P_GiveBody (AActor *actor, int num, int max=0);
+void P_StealLife (AActor *self, int amount, int max, bool stealArmor, const PClass *armorbonustype);	// [Doruk-Aksoy] A_Saw and A_CustomPunch
+bool P_TakeItemBy (AActor *owner, class AInventory *item, int amount, bool tellClients = true);	// [Doruk-Aksoy] ACS TakeInventory and A_SetInventory
 bool P_PoisonPlayer (player_t *player, AActor *poisoner, AActor *source, int poison);
 void P_PoisonDamage (player_t *player, AActor *source, int damage, bool playPainSound);
 

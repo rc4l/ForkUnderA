@@ -301,6 +301,8 @@ bool SDLVideo::SetResolution (int width, int height, int bits)
 // [rc4l] The window the frame buffer drew into, which the Vulkan backend takes over in a launch without GL (features/hwrender/diligent/dgsdl.cpp).
 static SDL_Window *s_engineWindow = NULL;
 SDL_Window *I_EngineWindow() { return s_engineWindow; }
+// [Doruk-Aksoy] The window a frame buffer left behind while it carried the backend's GL context, which the next frame buffer takes over at its own size.
+static SDL_Window *s_keptWindow = NULL;
 
 // [rc4l] app-icon: the core pk3's picture becomes the window's icon (Linux; Windows and macOS compile theirs in).
 static void SetAppIcon(SDL_Window *window)
@@ -349,15 +351,29 @@ SDLFB::SDLFB (void *, int width, int height, int, int, bool fullscreen, bool wit
 	// new size is persisted on the resize event (see i_input.cpp / features/windowed-video).
 	Uint32 windowFlags = (withGL ? SDL_WINDOW_OPENGL : 0) | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
 
-	Screen = SDL_CreateWindow (caption,
-		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		winW, winH,
-		windowFlags);
+	if (s_keptWindow != NULL)
+	{
+		Screen = s_keptWindow;
+		s_keptWindow = NULL;
+		SDL_SetWindowFullscreen (Screen, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+		if (!fullscreen)
+		{
+			SDL_SetWindowResizable (Screen, SDL_TRUE);
+			SDL_SetWindowSize (Screen, winW, winH);
+		}
+	}
+	else
+	{
+		Screen = SDL_CreateWindow (caption,
+			SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+			winW, winH,
+			windowFlags);
 
-	if (Screen == NULL)
-		return;
+		if (Screen == NULL)
+			return;
+		SetAppIcon(Screen);
+	}
 	s_engineWindow = Screen;
-	SetAppIcon(Screen);
 
 	m_supportsGamma = 0 == SDL_GetWindowGammaRamp(Screen, m_origGamma[0], m_origGamma[1], m_origGamma[2]);
 }
@@ -375,6 +391,12 @@ void SDLFB::DropWindow ()
 {
 	if (Screen == NULL) return;
 	if (s_engineWindow == Screen) s_engineWindow = NULL;
+	if (zx::hwrender::BackendKeepsWindow (Screen))
+	{
+		s_keptWindow = Screen;
+		Screen = NULL;
+		return;
+	}
 	zx::hwrender::ForgetBackendWindow (Screen);
 	SDL_DestroyWindow (Screen);
 	Screen = NULL;

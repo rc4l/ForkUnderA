@@ -22,6 +22,8 @@
 #include "unlagged.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
+#include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] A_BFGSpray's flags
+#include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] A_RadiusDamageSelf's falloff
 
 // Include all the other Doom stuff here to reduce compile time
 #include "a_arachnotron.cpp"

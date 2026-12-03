@@ -57,6 +57,17 @@ bool ComputeHasClipControl(const std::string &extensions)
 	return ComputeHasGLExtension(extensions, "GL_ARB_clip_control") || ComputeHasGLExtension(extensions, "GL_EXT_clip_control");
 }
 
+bool ComputeGLWindowSystemUsable(const std::string &sdlDriver, std::string &reason)
+{
+	if (sdlDriver == "x11")
+	{
+		reason.clear();
+		return true;
+	}
+	reason = "the backend's OpenGL device presents through X11 and SDL runs on " + (sdlDriver.empty() ? std::string("no video driver") : sdlDriver) + " (SDL_VIDEODRIVER=x11 runs it through XWayland)";
+	return false;
+}
+
 int ComputeGLSLVersion(int major, int minor)
 {
 	if (major > 4 || (major == 4 && minor >= 5)) return 450;

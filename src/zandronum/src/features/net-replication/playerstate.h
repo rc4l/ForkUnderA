@@ -10,6 +10,8 @@
 
 class AInventory;
 class AWeapon;
+class AActor;
+struct PClass;
 
 namespace zx { namespace netreplication {
 
@@ -24,6 +26,18 @@ void SendPlayerSoundClass(int playernum);
 
 // [Doruk-Aksoy] A player's weapon ammo a codepointer spent: on a server, each of the weapon's ammo types sent to every client.
 void SendWeaponAmmo(int playernum, AWeapon *weapon);
+
+// [Doruk-Aksoy] A player's armour a codepointer gave outside a pickup: on a server, its amount and icon sent to the clients allowed to know it.
+void SendPlayerArmor(int playernum);
+
+// [Doruk-Aksoy] An item whose amount a codepointer set outright: on a server, its whole amount sent to every client.
+void SendInventoryAmount(int playernum, AInventory *item);
+
+// [Doruk-Aksoy] An item a codepointer took from a player: on a server, what is left of it sent to every client, 0 removing it.
+void SendTakenInventory(int playernum, const PClass *type, int amountLeft);
+
+// [Doruk-Aksoy] An item a codepointer gave a player: on a server, sent without overwriting the amount the player holds.
+void SendGivenInventory(AActor *receiver, AInventory *item);
 
 }} // namespace zx::netreplication
 

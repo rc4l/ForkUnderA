@@ -55,4 +55,9 @@ bool ComputeVidBackendChoosable(const BuiltApis &built)
 	return built.has[kBackendApiVulkan] || built.has[kBackendApiOpenGL] || !built.has[kBackendApiWebGPU];
 }
 
+bool ComputeBackendWindowNeedsGL(BackendApi api, bool appMakesContext)
+{
+	return api == kBackendApiOpenGL && appMakesContext;
+}
+
 }} // namespace zx::hwrender

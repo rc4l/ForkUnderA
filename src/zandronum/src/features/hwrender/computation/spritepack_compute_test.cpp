@@ -286,3 +286,22 @@ TEST(PassDrawsRun, ACameraPassLeavesOutTheTicStream)
 	EXPECT_TRUE(ComputePassDrawsRun(3, 3, true));
 	EXPECT_TRUE(ComputePassDrawsRun(0, 0, true));
 }
+
+// [Doruk-Aksoy] Vulkan's bindless table and OpenGL's atlas or per-material bindings carry a tic stream; WebGPU without bindless keeps the CPU path.
+TEST(TicSpritesSupported, BindlessOrOpenGL)
+{
+	EXPECT_TRUE(ComputeTicSpritesSupported(true, false));
+	EXPECT_TRUE(ComputeTicSpritesSupported(false, true));
+	EXPECT_TRUE(ComputeTicSpritesSupported(true, true));
+	EXPECT_FALSE(ComputeTicSpritesSupported(false, false));
+}
+
+// [Doruk-Aksoy] A reset atlas or one switched on or off makes the packed tic sprites' page coordinates stale.
+TEST(TicAtlasChanged, ResetOrSwitched)
+{
+	EXPECT_FALSE(ComputeTicAtlasChanged(3, true, 3, true));
+	EXPECT_FALSE(ComputeTicAtlasChanged(3, false, 3, false));
+	EXPECT_TRUE(ComputeTicAtlasChanged(3, true, 4, true));
+	EXPECT_TRUE(ComputeTicAtlasChanged(3, true, 3, false));
+	EXPECT_TRUE(ComputeTicAtlasChanged(3, false, 3, true));
+}

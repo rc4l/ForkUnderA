@@ -36,6 +36,8 @@ bool DescribeMaterial(MaterialRef m, MaterialInfo &info)
 	info.name = tex->Name.GetChars();
 	info.use = UseOf(tex->UseType);
 	info.textureIndex = tex->id.GetIndex();
+	// [Doruk-Aksoy] A texture made apart from the manager (a voxel's palette) has an id that is not its own, so nothing may be keyed on it.
+	info.registered = TexMan.ByIndex(info.textureIndex) == tex;
 	info.width = tex->GetWidth();
 	info.height = tex->GetHeight();
 	MaterialRenderSize(m, info.renderWidth, info.renderHeight);

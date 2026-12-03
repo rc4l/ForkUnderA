@@ -90,6 +90,12 @@ void SendThingFrame(AActor *actor, FState *state)
 	if (actor != NULL && state != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFrame(actor, state);
 }
 
+void SendSpawnedThing(AActor *actor)
+{
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_SpawnThing(actor);
+}
+
 void SendBlockedStop(AActor *actor, bool wasMoving)
 {
 	// [Doruk-Aksoy] Whole, not trimmed: the place it stopped at is the one last sent, which a client that moved on is no longer at.

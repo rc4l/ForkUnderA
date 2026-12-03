@@ -130,3 +130,12 @@ TEST(BackendChoice, ABuildWithoutTheBackendLeavesTheSettingAlone)
 	EXPECT_EQ(kVidBackendGL, ComputeVidBackendFor(kVidBackendGL, kNone));
 	EXPECT_TRUE(ComputeVidBackendChoosable(kNone));
 }
+
+// [Doruk-Aksoy] Linux's GL device attaches to a context the engine makes on its window, which SDL makes only on a window made for GL.
+TEST(BackendChoice, OnlyOpenGLWhereTheAppMakesTheContextNeedsAGLWindow)
+{
+	EXPECT_TRUE(ComputeBackendWindowNeedsGL(kBackendApiOpenGL, true));
+	EXPECT_FALSE(ComputeBackendWindowNeedsGL(kBackendApiOpenGL, false));
+	EXPECT_FALSE(ComputeBackendWindowNeedsGL(kBackendApiVulkan, true));
+	EXPECT_FALSE(ComputeBackendWindowNeedsGL(kBackendApiWebGPU, true));
+}

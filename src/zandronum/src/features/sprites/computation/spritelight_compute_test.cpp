@@ -73,3 +73,9 @@ TEST(SpriteLight, AnXYBillboardTakesTheBandHoldingItsCentre)
 	EXPECT_EQ(ComputeSpriteColorEntry(0.f, 20.f, bottoms, 2), 1);
 	EXPECT_EQ(ComputeSpriteColorEntry(0.f, -20.f, bottoms, 2), -1);
 }
+
+TEST(SpriteLight, AParticleStartsFromTheCeilingLightUnderASkyAndTheFloorLightOtherwise)
+{
+	EXPECT_EQ(ComputeParticleBaseLight(true, 200, 96), 200);
+	EXPECT_EQ(ComputeParticleBaseLight(false, 200, 96), 96);
+}

@@ -13,7 +13,8 @@ import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
-export const ROOM_SIZE = 2048, SPACING = 192, FIRST_NUM = 31000;
+// [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 2560, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -66,6 +67,12 @@ const giftDefs = (id, receivers = []) => actorDef(`${gift(id)} : Inventory`, ["I
 const radiusGive = (id, flags, rest = "") => `TNT1 A 0 A_RadiusGive("${gift(id)}", 100, ${flags}|RGF_NOSIGHT, 1${rest})`;
 const got = (id, ptr) => `CountInv("${gift(id)}", ${ptr})`;
 const asMaster = "SXF_NOCHECKPOSITION|SXF_ISMASTER", asTracer = "SXF_NOCHECKPOSITION|SXF_ISTRACER", asTarget = "SXF_NOCHECKPOSITION|SXF_ISTARGET";
+// [Doruk-Aksoy] A shootable thing a BFG ray can find, a 10-damage spray of 40 rays reaching 100 (its flags left off when null, as old builds take no more), and a jump when one was hurt.
+const bfgTarget = (name, extra = []) => actorDef(name, [...TARGET_PROPS, ...extra]);
+const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 15, 90, 100, 32, 10${flags === null ? "" : `, ${flags}`})`;
+const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
+// [Doruk-Aksoy] Goes to Failed unless an expression holds.
+const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
 
 // [Doruk-Aksoy] Each check: its states (ending at Pass, or falling to Fail), its properties, extra actors, and fua when only ours has it.
 export const CHECKS = [
@@ -295,6 +302,68 @@ export const CHECKS = [
     states: [radiusGive("giveself", "RGF_GIVESELF"), jumpIf(`${got("giveself", "AAPTR_DEFAULT")} == 1`)] },
   { id: "giveitems", what: "A_RadiusGive's RGF_ITEMS gives to an item on the floor", defs: giftDefs("giveitems") + actorDef("ZxGiveItem : Inventory", ["+NOGRAVITY"]),
     states: [spawn("ZxGiveItem", 32, 0, 0, asMaster), "TNT1 A 1", radiusGive("giveitems", "RGF_ITEMS"), jumpIf(`${got("giveitems", "AAPTR_MASTER")} == 1`)] },
+  // [Doruk-Aksoy] Facing east with its tracer south: 45 turns it to 315, then 90 would pass 270 so it stops there (UZDoom keeps -45 and -90 unwrapped).
+  { id: "tracer2", what: "A_Tracer2's traceang, and its stop on the exact angle", props: ["Speed 1"], defs: dummy("ZxTraceMark"),
+    states: [spawn("ZxTraceMark", 0, 64, 0, asTracer), "TNT1 A 0 A_Tracer2(45)", 'TNT1 A 0 A_JumpIf(!(abs(angle - 315) < 0.01 || abs(angle + 45) < 0.01), "Failed")',
+      "TNT1 A 0 A_Tracer2(90)", "TNT1 A 0 A_Stop", jumpIf("abs(angle - 270) < 0.01 || abs(angle + 90) < 0.01")] },
+  // [Doruk-Aksoy] The shooter fires from 32 behind: its kin 32 ahead is spared through +MTHRUSPECIES, while one of another species beside it is hit.
+  { id: "bfgspecies", what: "A_BFGSpray's +MTHRUSPECIES spares the shooter's species, not the spray's", defs: dummy("ZxBfgSpray", ["+MTHRUSPECIES"])
+      + bfgTarget("ZxBfgShooter", ['Species "ZxBfgKin"']) + bfgTarget("ZxBfgKin", ['Species "ZxBfgKin"']) + bfgTarget("ZxBfgOther"),
+    states: [spawn("ZxBfgShooter", -32, 0, 0, asTarget), spawn("ZxBfgKin", 32, 0, 0, asMaster), spawn("ZxBfgOther", 32, -32, 0, asTracer), "TNT1 A 1",
+      bfgSpray("ZxBfgSpray"), ...hurt("AAPTR_MASTER", "Failed"), ...hurt("AAPTR_TRACER", "Passed")] },
+  // [Doruk-Aksoy] The shooter stands 120 behind, out of the spray's 100 reach, so only rays from the missile reach the target 48 ahead.
+  { id: "bfgorigin", what: "A_BFGSpray's BFGF_MISSILEORIGIN fires the rays from the missile", defs: dummy("ZxBfgPlain") + bfgTarget("ZxBfgFarShooter") + bfgTarget("ZxBfgAhead"),
+    states: [spawn("ZxBfgFarShooter", -120, 0, 0, asTarget), spawn("ZxBfgAhead", 48, 0, 0, asMaster), "TNT1 A 1", bfgSpray("ZxBfgPlain", "0"), ...hurt("AAPTR_MASTER", "Failed"),
+      bfgSpray("ZxBfgPlain", "BFGF_MISSILEORIGIN"), ...hurt("AAPTR_MASTER", "Passed")] },
+  { id: "bfghurtsource", what: "A_BFGSpray's BFGF_HURTSOURCE lets the missile's rays hit its shooter", defs: dummy("ZxBfgPlain2") + bfgTarget("ZxBfgFrontShooter"),
+    states: [spawn("ZxBfgFrontShooter", 48, 0, 0, asTarget), "TNT1 A 1", bfgSpray("ZxBfgPlain2", "BFGF_MISSILEORIGIN"), ...hurt("AAPTR_TARGET", "Failed"),
+      bfgSpray("ZxBfgPlain2", "BFGF_MISSILEORIGIN|BFGF_HURTSOURCE"), ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] The mark's near side is 56 off, past a minrange of 48, until the line starts 32 further forward.
+  { id: "checklofforward", what: "A_CheckLOF's offsetforward", defs: actorDef("ZxLofMark", TARGET_PROPS),
+    states: [spawn("ZxLofMark", 64, 0, 0, asTarget), "TNT1 A 1", 'TNT1 A 0 A_CheckLOF("Seen", 0, 0, 48)', "Goto Failed", "Seen:",
+      'TNT1 A 0 A_CheckLOF("Failed", 0, 0, 48, 0, 0, 0, 0, AAPTR_DEFAULT, 32)', "Goto Passed"] },
+  { id: "setinventory", what: "A_SetInventory gives, takes, caps at the most, passes it with beyondMax, and sets another's", defs: actorDef("ZxSetTok : Inventory", ["Inventory.MaxAmount 10"])
+      + actorDef("ZxSetHolder", TARGET_PROPS),
+    states: [spawn("ZxSetHolder", 32, 0, 0, asMaster), ...[[5, "", 5], [2, "", 2], [25, "", 10], [25, ", AAPTR_DEFAULT, true", 25], [0, "", 0]].flatMap(([amount, rest, want]) =>
+      [`TNT1 A 0 A_SetInventory("ZxSetTok", ${amount}${rest})`, need(`CountInv("ZxSetTok") == ${want}`)]),
+      'TNT1 A 0 A_SetInventory("ZxSetTok", 4, AAPTR_MASTER)', jumpIf('CountInv("ZxSetTok", AAPTR_MASTER) == 4 && CountInv("ZxSetTok") == 0')] },
+  // [Doruk-Aksoy] 32 off: a reach of 32 spares the target, then 128 takes 128 less its quarter, 96, with a flash on it.
+  { id: "radiusdamageself", what: "A_RadiusDamageSelf falls off with the shooter's distance and flashes on them", defs: bfgTarget("ZxRdsVictim") + dummy("ZxRdsFlash"),
+    states: [spawn("ZxRdsVictim", 32, 0, 0, asTarget), "TNT1 A 1", "TNT1 A 0 A_RadiusDamageSelf(128, 32)", ...hurt("AAPTR_TARGET", "Failed"),
+      'TNT1 A 0 A_RadiusDamageSelf(128, 128, 0, "ZxRdsFlash")', 'TNT1 A 0 A_JumpIfHealthLower(904, "Failed", AAPTR_TARGET)',
+      'TNT1 A 0 A_JumpIfHealthLower(905, "Hurt96", AAPTR_TARGET)', "Goto Failed", "Hurt96:", jumpIf('CountProximity("ZxRdsFlash", 64) == 1')] },
+  // [Doruk-Aksoy] Turned to face west, a skull shot at 90 lands north on the mark (46 off: 4 and half again both radii) only if the angle is absolute.
+  { id: "painshootskull", what: "A_PainShootSkull shoots at an absolute angle", verdictBy: "ZxSkull", defs: dummy("ZxSkullMark")
+      + actorDef("ZxSkull", ["+NOGRAVITY", "Radius 8", "Height 8"], ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(CountProximity("ZxSkullMark", 16) == 1, "North")',
+        ...verdictFrom("fail", "painshootskull"), "North:", ...verdictFrom("pass", "painshootskull")]),
+    states: [spawn("ZxSkullMark", 0, -46, 8), "TNT1 A 0 A_SetAngle(180)", 'TNT1 A 0 A_PainShootSkull("ZxSkull", 90, PAF_NOSKULLATTACK)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] With no speed the caller reaches for corpses at its own spot, where its dead child lies.
+  { id: "checkforresurrection", what: "A_CheckForResurrection raises a corpse in reach and enters the caller's Heal state", defs: raiseChild("ZxResCorpse", ["TNT1 A -1", "Stop"]),
+    states: [spawn("ZxResCorpse", 8, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER"), "TNT1 A 1", "TNT1 A 0 A_KillChildren", "TNT1 A 2",
+      "TNT1 A 0 A_CheckForResurrection", "Goto Failed", "Heal:", "Goto Passed"] },
+  // [Doruk-Aksoy] A marine out of melee reach of its target, ignoring its missile, stops firing at the label it names.
+  { id: "mrefire", what: "A_M_Refire's jump state", verdictBy: "ZxRefireMarine", defs: actorDef("ZxRefireMark", TARGET_PROPS)
+      + actorDef("ZxRefireMarine : ScriptedMarine", ["+NOGRAVITY", "-SOLID", "-COUNTKILL"], ["TNT1 A 2", spawn("ZxRefireMark", 128, 0, 0, asTarget),
+        'TNT1 A 0 A_M_Refire(true, "Stopped")', ...verdictFrom("fail", "mrefire"), "Stopped:", ...verdictFrom("pass", "mrefire")]),
+    states: [spawn("ZxRefireMarine", 0, 64, 0), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] Its own threshold and default first, then its master's two, which the master judges.
+  { id: "chasethreshold", what: "A_SetChaseThreshold sets the threshold, floors a negative one, sets the default with def, and sets another's", verdictBy: "ZxChaseHolder",
+    defs: actorDef("ZxChaseHolder", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 3", 'TNT1 A 0 A_JumpIf(defthreshold == 30 && threshold == 12, "Set")',
+      ...verdictFrom("fail", "chasethreshold"), "Set:", ...verdictFrom("pass", "chasethreshold")]),
+    states: [need("defthreshold == 100"), "TNT1 A 0 A_SetChaseThreshold(40)", need("threshold == 40"), "TNT1 A 0 A_SetChaseThreshold(-5)", need("threshold == 0"),
+      "TNT1 A 0 A_SetChaseThreshold(55, true)", need("defthreshold == 55 && threshold == 0"), spawn("ZxChaseHolder", 32, 0, 0, asMaster),
+      "TNT1 A 0 A_SetChaseThreshold(30, true, AAPTR_MASTER)", "TNT1 A 0 A_SetChaseThreshold(12, false, AAPTR_MASTER)", "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] The beast it turns into passes; a monster left unmorphed goes on to fail.
+  { id: "morphmonster", what: "A_Morph turns a monster into its morphed class", verdictBy: "ZxBeast",
+    defs: actorDef("ZxBeast : MorphedMonster", ["+NOGRAVITY", "-SOLID", "-COUNTKILL"], ["TNT1 A 1", ...verdictFrom("pass", "morphmonster")])
+      + actorDef("ZxMorphee", ["+ISMONSTER", "+NOGRAVITY", "-SOLID", "Health 100", "Radius 8", "Height 16"],
+        ["TNT1 A 2", 'TNT1 A 0 A_Morph("ZxBeast")', "TNT1 A 5", ...verdictFrom("fail", "morphmonster")]),
+    states: [spawn("ZxMorphee", 0, 64, 0), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A tic after the toss the gib has risen at most 15 from 40, where the default 24 leaves it below.
+  { id: "tossgib", what: "A_TossGib tosses a gib of the class and height it names", verdictBy: "ZxGib",
+    defs: actorDef("ZxGib", ["+NOGRAVITY", "-SOLID", "Radius 2", "Height 2"], ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(z >= 40 && z <= 55, "Up")',
+      ...verdictFrom("fail", "tossgib"), "Up:", ...verdictFrom("pass", "tossgib")]),
+    states: ['TNT1 A 0 A_TossGib("ZxGib", 40)', "TNT1 A -1", "Stop"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -348,7 +417,7 @@ export function behavior({ withFua = true } = {}) {
 
 export function buildMap({ withFua = true } = {}) {
   const m = new UdmfMap();
-  m.room(0, 0, ROOM_SIZE, ROOM_SIZE, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.room(0, 0, ROOM_SIZE, ROOM_HEIGHT, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   for (const [type, x] of [[1, 128], [2, 256], [3, 384], [4, 512]]) m.thing({ x, y: 64, angle: 90, type });
   checksFor(withFua).forEach((c, i) => {
     const { x, y } = checkSpot(i);

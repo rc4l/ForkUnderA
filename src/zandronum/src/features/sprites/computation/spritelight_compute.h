@@ -29,6 +29,9 @@ int ComputeSpriteBands(float z1, float z2, float vt, float vb, const float *bott
 // [rc4l] GLSprite::SetSpriteColor: the light list entry whose band holds `centre`, or -1 to keep the sector's light.
 int ComputeSpriteColorEntry(float z2, float centre, const float *bottoms, int n);
 
+// [Doruk-Aksoy] GLSprite::ProcessParticle: the light a particle starts from, its sector's ceiling light under a sky ceiling and its floor light otherwise.
+int ComputeParticleBaseLight(bool skyCeiling, int ceilingLight, int floorLight);
+
 }} // namespace zx::sprites
 
 #endif // ZX_SPRITELIGHT_COMPUTE_H

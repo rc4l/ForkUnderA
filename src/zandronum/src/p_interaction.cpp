@@ -2024,7 +2024,7 @@ dopain:
 	{
 		if (source == target->target)
 		{
-			target->threshold = zx::decorateuzdoom::DefThreshold(target);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
+			target->threshold = target->DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 			if (target->state == target->SpawnState && target->SeeState != NULL)
 			{
 				// [BB] If we are the server, tell clients about the state change.
@@ -2049,7 +2049,7 @@ dopain:
 				target->lastenemy = target->target; // remember last enemy - killough
 			}
 			target->target = source;
-			target->threshold = zx::decorateuzdoom::DefThreshold(target);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
+			target->threshold = target->DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 			if (target->state == target->SpawnState && target->SeeState != NULL)
 			{
 				// If we are the server, tell clients about the state change.

@@ -8,6 +8,7 @@ import { THING } from "../src/doomnums.mjs";
 import { acs0, PCD } from "../src/acs.mjs";
 import * as cap from "../src/capture.mjs";
 import { activateEngineWindows } from "../src/window.mjs";
+import { enginePid } from "../src/launch.mjs";
 
 const CAMERA_TID = 5;
 
@@ -37,11 +38,11 @@ export async function judgeLaunch(c, inst, label) {
   await cap.exec(c, "fua_render_in_background 0");
   await cap.exec(c, "i_pauseinbackground 0");
   // [rc4l] As alt-tab does, with nothing on the desktop moved.
-  const told = activateEngineWindows(inst.pid, false);
+  const told = activateEngineWindows(enginePid(inst), false);
   const start = (await c.rpc("sim.tic")).gametic;
   await cap.sleep(SECONDS * 1000);
   const now = await c.rpc("sim.tic").catch(() => null);
-  if (now !== null) activateEngineWindows(inst.pid, true);
+  if (now !== null) activateEngineWindows(enginePid(inst), true);
   return judgeCameraIdle(label, { told, crashed: fs.existsSync(`${inst.log}.crash`), alive: now !== null, ticked: now !== null && now.gametic > start, seconds: SECONDS });
 }
 

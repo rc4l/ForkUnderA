@@ -16,6 +16,7 @@
 #include "features/materials/materials.h"   // [Doruk-Aksoy] a quad's GLDEFS shader and its speed
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] the texture shaders' fua_Uniform values
 #include "features/hwshaders/computation/hwshader_compute.h"   // [Doruk-Aksoy] kTextureUniformSlots
+#include "features/hwrender/computation/drawrun_compute.h"   // [Doruk-Aksoy] quads in one state drawn at once
 #include <cstddef>
 #include <deque>
 #include "stats.h"   // [Doruk-Aksoy] cycle_t, the 2D prewarm's clock
@@ -66,6 +67,9 @@ static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_vb2D;
 static Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_cb2D;
 static unsigned int g_vb2DCapacity = 0;
 static int g_draws2D = 0, g_quads2D = 0;
+
+// [Doruk-Aksoy] Off draws each quad on its own again, for an A/B against quads in one state drawn at once (ComputeDrawRunAppend).
+CVAR(Bool, fua_dg_merge2d, true, CVAR_FUA_DEV_MODE)
 
 static const char *k2DVS =
 	"#version 450\n"
@@ -545,6 +549,18 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 	int curTrans = -99999;
 	int cl = -1, ctp = -1, cr = -1, cb2 = -1;
 	const int last = end < 0 || end > nq ? nq : end;
+	// [Doruk-Aksoy] The quads waiting to be drawn at once, each change of state drawing them first, since a draw's primitives keep their order and so does a run of draws.
+	DrawRun pending = { 0, 0 };
+	auto drawRun = [&](const DrawRun &r)
+	{
+		Diligent::DrawAttribs draw;
+		draw.NumVertices = r.count;
+		draw.StartVertexLocation = r.first;
+		draw.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
+		ctx->Draw(draw);
+		g_draws2D++;
+	};
+	auto flush = [&]() { DrawRun out; if (ComputeDrawRunFlush(pending, out)) drawRun(out); };
 	for (unsigned i = (unsigned)first; i < (unsigned)last; i++)
 	{
 		const zx::draw2d::Quad2D &q = quads[i];
@@ -557,6 +573,7 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 		Diligent::IPipelineState *run = Pso2D(blendMode, i < quadShader.size() ? quadShader[i] : -1, slot);
 		if (run != curRun)
 		{
+			flush();
 			curRun = run;
 			ctx->SetPipelineState(run);
 			// A pipeline change drops what was committed, so the next quad has to commit again even
@@ -574,6 +591,7 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 		{
 			auto *found = GetMaterialSRB(pso, q.material, quadTrans);
 			if (!found) continue;
+			flush();
 			ctx->CommitShaderResources(found, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 			curMat = q.material;
 			curTrans = quadTrans;
@@ -581,6 +599,7 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 
 		if (q.clipL != cl || q.clipT != ctp || q.clipR != cr || q.clipB != cb2)
 		{
+			flush();
 			cl = q.clipL; ctp = q.clipT; cr = q.clipR; cb2 = q.clipB;
 			Diligent::Rect sc;
 			sc.left   = (Diligent::Int32)(cl * sx);
@@ -599,13 +618,12 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 		// draws. The pass costing 1.2 ms was the binding lookup, not the submissions -- so the merge
 		// came out again rather than stay as untested cleverness in a painter's-order path where
 		// getting the run condition wrong puts the status bar behind the world.
-		Diligent::DrawAttribs draw;
-		draw.NumVertices = 6;
-		draw.StartVertexLocation = (Diligent::Uint32)i * 6;
-		draw.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
-		ctx->Draw(draw);
-		g_draws2D++;
+		// [Doruk-Aksoy] ...except that on OpenGL a draw costs the driver far more, so quads in one state whose vertices follow on go in one (fua_dg_merge2d).
+		DrawRun out;
+		if (!fua_dg_merge2d) drawRun({ i * 6, 6 });
+		else if (ComputeDrawRunAppend(pending, i * 6, 6, out)) drawRun(out);
 	}
+	flush();
 	g_quads2D = nq;
 }
 

@@ -16,7 +16,7 @@ ACTOR ScriptedMarine native
 	DeathSound "*death"
 	PainSound "*pain50"
 	
-	action native A_M_Refire (bool ignoremissile=false);
+	action native A_M_Refire (bool ignoremissile=false, state jumpto = "");
 	action native A_M_CheckAttack ();
 	action native A_MarineChase ();
 	action native A_MarineLook ();

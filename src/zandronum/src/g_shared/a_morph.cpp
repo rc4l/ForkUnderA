@@ -17,6 +17,8 @@
 #include "sv_commands.h"
 #include "features/net-session/netrole.h"   // [rc4l] zx::net roles
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "network.h"
+#include "thingdef/thingdef.h"	// [Doruk-Aksoy] A_Morph
 
 static FRandom pr_morphmonst ("MorphMonster");
 
@@ -803,4 +805,29 @@ void AMorphedMonster::Tick ()
 	{
 		Super::Tick ();
 	}
+}
+
+//===========================================================================
+//
+// A_Morph
+//
+//===========================================================================
+
+// [Doruk-Aksoy] uzdoom@f6dd99d3aa: morphs the caller, a player into a player class or a monster into a morphed one, on the server, which sends the change.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Morph)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_CLASS(type, 0);
+	ACTION_PARAM_INT(duration, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_CLASS(enter_flash, 3);
+	ACTION_PARAM_CLASS(exit_flash, 4);
+
+	ACTION_SET_RESULT(false);
+	if (zx::net::InClientMode())
+		return;
+	if (self->player != NULL)
+		ACTION_SET_RESULT(P_MorphPlayer(self->player, self->player, type, duration, flags, enter_flash, exit_flash));
+	else
+		ACTION_SET_RESULT(P_MorphMonster(self, type, duration, flags, enter_flash, exit_flash));
 }

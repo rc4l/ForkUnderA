@@ -71,7 +71,8 @@ TEST(Lock, ATakeThatFindsItHeldByAnotherThreadCountsAWait)
 	});
 	while (!holding) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	std::thread waiter([&] { zx::LockScope hold(lock); });
-	std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	// [Doruk-Aksoy] Released only once the waiter has counted its wait, so a slow machine can't let it take the lock free.
+	while (lock.Waits() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	release = true;
 	other.join();
 	waiter.join();

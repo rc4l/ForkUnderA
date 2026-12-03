@@ -207,7 +207,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4559 went unused: main took 4558 before the MBF21 groups and sector specials below merged.
 // [Doruk-Aksoy] 4560: actors save their MBF21 groups as UZDoom stores them, 0 no group (features/mbf21, older saves converted in AActor::Serialize).
 // [Doruk-Aksoy] 4561: sectors save their special as an int in UZDoom's numbers, MBF21's death and kill-monsters bits at 0x8000 and 0x10000 (features/sector-damage, older saves converted in P_SerializeWorld).
-#define SAVEVER 4561
+// [Doruk-Aksoy] 4562: actors save their DefThreshold, which A_SetChaseThreshold sets, and players a 16-bit WeaponState for WF_USER1OK-4 (features/decorate-uzdoom, guarded in AActor::Serialize and player_t::Serialize).
+#define SAVEVER 4562
 
 
 #define SAVEVERSTRINGIFY2(x) #x

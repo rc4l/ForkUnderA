@@ -49,6 +49,10 @@ int BackendPaletteBrightness();
 bool OpenBackendOutput(int width, int height);
 // [rc4l] A window is about to be destroyed (an SDL frame buffer's, on a mode change): the swapchain made on it goes first, and the next OpenBackendOutput makes one on the new window.
 void ForgetBackendWindow(void *window);
+// [Doruk-Aksoy] Whether the engine's window for a launch without GL is made able to carry a GL context, as the backend's OpenGL device on Linux attaches to one made on it (ComputeBackendWindowNeedsGL).
+bool BackendWindowNeedsGL();
+// [Doruk-Aksoy] Whether a window carries the backend's GL context, so a remade frame buffer keeps it rather than destroying it, Diligent swapping on the window its device was made with.
+bool BackendKeepsWindow(void *window);
 // [Doruk-Aksoy] Every GLDEFS shader's programs compiled now, at launch once GLDEFS is read, as GL compiles its own at startup; a no-op before the device is up, once done, or with fua_dg_precompile_shaders off.
 void PrecompileUserShaders();
 
@@ -99,7 +103,7 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 // [rc4l] True once the backend's scene is up (switched on, the level baked and uploaded), whatever fua_dg_standalone says.
 bool StandaloneActive();
 
-// [Doruk-Aksoy] Whether the backend draws a tic stream of sprites, which takes bindless material slots.
+// [Doruk-Aksoy] Whether the backend draws a tic stream of sprites: on bindless material slots, or on OpenGL from the sprite atlas and per-material bindings.
 bool TicSpritesSupported();
 
 // [rc4l] Whether the backend's window is the picture the player sees, which decides who presents, where StandaloneActive decides who builds.
