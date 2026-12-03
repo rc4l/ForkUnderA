@@ -524,9 +524,54 @@ static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
 // [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
 static unsigned int g_tgtNeverHeld = 0;
+// [Kaori-Chani] A trail aimed back along its missile for a target gone (MirrorTrailAim).
+static unsigned int g_tgtFellBack = 0;
+// [Kaori-Chani] The point a fallen-back trail aims at, a hidden MapSpot kept for the map.
+static TObjPtr<AActor> g_msAimPoint;
+// [Kaori-Chani] How far back along the missile the point stands, so a spawn offset barely bends it.
+static const int64_t SNAP_TRAIL_REACH = (int64_t)4096 << FRACBITS;
 static TMap<const PClass*, unsigned int>	g_tgtNoneByClass;
 
 enum { MS_SEED, MS_RESYNC, MS_BEHIND, MS_UNDECIDED, MS_JUMP };
+
+// [Kaori-Chani] The trail fallback's verdict for the mirror running its action, by its aim.
+static SnapTrailAim ms_TrailAim(AActor* pSelf, int need)
+{
+	return ComputeTrailFallback((pSelf != NULL) && (pSelf == g_msSelf),
+		(pSelf != NULL) && ((pSelf->flags & MF_MISSILE) != 0), need,
+		(pSelf != NULL) && (pSelf->target != NULL), (pSelf != NULL) ? pSelf->velx.Raw() : 0,
+		(pSelf != NULL) ? pSelf->vely.Raw() : 0, (pSelf != NULL) ? pSelf->velz.Raw() : 0,
+		SNAP_TRAIL_REACH);
+}
+
+AActor* zx::netsnapshot::MirrorTrailAim(AActor* pSelf, int aimMode, int ptr)
+{
+	const SnapTrailAim aim = ms_TrailAim(pSelf, ComputeAimNeed(true, aimMode, true, ptr));
+	if (aim.use == false)
+		return NULL;
+	AActor* pPoint = g_msAimPoint;
+	if (pPoint == NULL)
+	{
+		// [Kaori-Chani] Made outside the mirror's spawn scope, so neither counted nor owed tics.
+		const bool bSpawns = g_bSnapMirrorSpawns;
+		const unsigned int owed = g_cosOwedNext;
+		g_bSnapMirrorSpawns = false;
+		g_cosOwedNext = 0;
+		pPoint = Spawn("MapSpot", pSelf->x, pSelf->y, pSelf->z, NO_REPLACE);
+		g_bSnapMirrorSpawns = bSpawns;
+		g_cosOwedNext = owed;
+		if (pPoint == NULL)
+			return NULL;
+		pPoint->NetworkFlags |= NETFL_CLIENTSIDEONLY;
+		g_msAimPoint = pPoint;
+	}
+	// [Kaori-Chani] Unlinked (+NOSECTOR, +NOBLOCKMAP), so it moves by its coordinates alone.
+	pPoint->x = pSelf->x + fixed_t::FromRaw(aim.dx);
+	pPoint->y = pSelf->y + fixed_t::FromRaw(aim.dy);
+	pPoint->z = pSelf->z + fixed_t::FromRaw(aim.dz);
+	++g_tgtFellBack;
+	return pPoint;
+}
 
 // The state's owner, not the mirror's class: a goto can reach another class's
 // states, whose parameter expressions that class owns.
@@ -545,7 +590,9 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 		{
 			const int need = MissileNeedsAim(g_msSelf, pState);
 			const bool bNoTarget = (g_msSelf->target == NULL);
-			if ((need == SNAP_AIM_TARGET) && bNoTarget)
+			// [Kaori-Chani] A moving missile falls back instead, counted in MirrorTrailAim.
+			const bool bFallsBack = (need == SNAP_AIM_TARGET) && ms_TrailAim(g_msSelf, need).use;
+			if ((need == SNAP_AIM_TARGET) && bNoTarget && (bFallsBack == false))
 			{
 				if (g_msSelf->flags & MF_MISSILE)
 					++g_tgtNoneMissile;
@@ -707,6 +754,8 @@ void zx::netsnapshot::CosmeticSpawn(AActor* pActor)
 
 void zx::netsnapshot::CosmeticForget(AActor* pActor)
 {
+	if ((pActor != NULL) && (pActor == g_msAimPoint))
+		g_msAimPoint = NULL;
 	if (g_cosOwed.CountUsed() > 0)
 		g_cosOwed.Remove(pActor);
 }
@@ -1029,6 +1078,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
+	g_msAimPoint = NULL;
 
 	// The teardown goes into any recording first (9.2).
 	if (RecorderActive())
@@ -4149,16 +4199,16 @@ static void ghost_Report()
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;
 		}
 		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther
-			+ g_tgtNoneUnknown + g_tgtNeverHeld > 0)
+			+ g_tgtNoneUnknown + g_tgtNeverHeld + g_tgtFellBack > 0)
 		{
 			const FString top = ghost_TopClasses(g_tgtNoneByClass);
 			ghost_Print("[snap] missile target: resolved at enter %u, late %u, never %u"
-				" | a missile action with nothing to aim at that would spawn: missile caster %u,"
-				" other %u, never held %u, unknown %u | top:%s\n", g_tgtAtEnter, g_tgtLate,
-				g_tgtNever, g_tgtNoneMissile, g_tgtNoneOther, g_tgtNeverHeld, g_tgtNoneUnknown,
-				top.GetChars());
+				" | fell back %u | a missile action with nothing to aim at that would spawn:"
+				" missile caster %u, other %u, never held %u, unknown %u | top:%s\n", g_tgtAtEnter,
+				g_tgtLate, g_tgtNever, g_tgtFellBack, g_tgtNoneMissile, g_tgtNoneOther,
+				g_tgtNeverHeld, g_tgtNoneUnknown, top.GetChars());
 			g_tgtAtEnter = g_tgtLate = g_tgtNever = g_tgtNoneMissile = g_tgtNoneOther = g_tgtNoneUnknown = 0;
-			g_tgtNeverHeld = 0;
+			g_tgtNeverHeld = g_tgtFellBack = 0;
 			g_tgtNoneByClass.Clear();
 		}
 

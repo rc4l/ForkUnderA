@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
 import { withEverySideCvars } from "../src/template.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeH, judgeI, judgeIServer, judgeShots, shotTotals, judgePuffs, judgeRouted, judgeFServer,
+  judgeH, judgeI, judgeIServer, judgeJ, judgeShots, shotTotals, judgePuffs, judgeRouted,
+  judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents } from "../scenarios/netmirrorworld.mjs";
@@ -24,6 +25,10 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data), /A_SpawnObject\("MwSpark"\)/);
   assert.match(String(files[1].data), /A_SpawnProjectile\("MwShot", 32, 0, 0, 0, 0, 8\)/);
   assert.match(String(files[1].data), /A_SpawnItemEx\("MwExSpark", 0, 0, 0, 0, 0, 0, 0, 128\)/);
+  assert.match(String(files[1].data), /actor MwSeeker\n\{[^}]*\+MISSILE[^}]*\+SEEKERMISSILE/);
+  assert.match(String(files[1].data), /A_CustomMissile\("MwTrail", 0, 0, 0, 0\)/);
+  assert.match(String(files[1].data),
+    /actor MwTrail\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
   const lumps = readWad(files[0].data).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   assert.deepEqual(CONFIGS.map(serverLevel), [3, 3, 2, 3]);
@@ -142,6 +147,24 @@ test("netmirrorworld's barrels sit in part C's area, barrel a clear of the lane'
   for (const zx of ZOMBIES) {
     const off = degrees([SHOOTER_X - zx, 0], [ax - zx, ay - SHOOTER_Y]);
     assert.ok(off >= 30, `${off.toFixed(1)} degrees off the zombieman at ${zx}'s line`);
+  }
+});
+
+test("netmirrorworld's part J wants trail on a client after the seeker's launcher went", () => {
+  assert.deepEqual(judgeJ([[12, 30]]), []);
+  assert.deepEqual(judgeJ([]), ["J: logged nothing"]);
+  assert.match(judgeJ([[12, 12]])[0],
+    /no MwTrail on this client in the 140 tics after the seeker's launcher went \(12 before/);
+  assert.match(judgeJ([[0, 0]])[0], /0 before, 0 after/);
+});
+
+test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  const end = J_SPOT[0] + J_SPEED * (J_LEAD + J_TICS + 35);
+  for (const [x, y] of things) {
+    const nx = Math.min(Math.max(x, J_SPOT[0]), end);
+    assert.ok(Math.hypot(x - nx, y - J_SPOT[1]) > 64, `${x}, ${y}`);
   }
 });
 

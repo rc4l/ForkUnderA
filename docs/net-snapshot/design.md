@@ -2661,10 +2661,10 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - A missile mirror's target: a reflected missile keeps its first target; a shooter whose NetID is
   reused inside the enter's re-send window gives the trail an unrelated target; a recreated mirror
   keeps none; and a shooter's mirror destroyed while the server's shooter lives leaves the target
-  NULL, so later trail spawns are missing. A counter applying the action's own tests reads a handful
-  a window against tens of thousands of spawner actions, so the engine fallback (aim opposite the
-  caster's velocity) is not built; the counter stays for a mod where it reads higher. A monster
-  mirror's `A_CustomMissile` has no target, as stock clients had none.
+  NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
+  (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
+  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
+  as stock clients had none.
 
 **A routed copy is told once (§6.3)**, to the clients present and in range; a joiner or a late
 arrival misses any still alive, where stock's NetID copy reached both. Complex Doom, Chillax and stock
