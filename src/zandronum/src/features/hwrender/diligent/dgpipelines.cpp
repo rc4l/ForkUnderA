@@ -37,7 +37,6 @@ CVAR(Bool, fua_dg_loopcommits, true, CVAR_FUA_DEV_MODE)
 // [Doruk-Aksoy] Translucent and additive sprites drawn by one premultiplied pipeline, each by its own blend, so the sorted pass switches less; a colour differs by at most one level from off, which the Video Mode menu offers.
 CVAR(Bool, fua_dg_premulblend, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 EXTERN_CVAR(Float, r_texture_filter_anisotropic)
-EXTERN_CVAR(Int, fua_dg_spirv_optimize)
 // [Doruk-Aksoy] Off makes pipelines one after another, and a frame first drawing with a GLDEFS shader's pipeline wait for it rather than draw that piece plain until it is ready.
 CVAR(Bool, fua_dg_async_pipelines, true, CVAR_ARCHIVE)
 
@@ -1025,7 +1024,7 @@ void ReleaseMaterialSRBs()
 // [rc4l] Drop the pipelines and everything bound to them, so the next upload rebuilds with current
 // settings. SRBs are created from a PSO and cannot outlive it.
 static int g_builtCull = -1;
-static int g_builtOptimize = -1;   // [Doruk-Aksoy] fua_dg_spirv_optimize as the pipelines' shaders were compiled
+static int g_builtOptimize = -1;   // [Doruk-Aksoy] Whether the pipelines' shaders were compiled with SPIRV-Tools' optimizer (SpirvOptimizeOn)
 static Diligent::TEXTURE_FORMAT g_builtSceneFormat = Diligent::TEX_FORMAT_UNKNOWN;   // [Doruk-Aksoy] the scene's format the pipelines draw in
 static unsigned g_builtSlots = 0;   // [rc4l] the material array size the pipelines were built for
 static int g_builtPremul = -1;   // [Doruk-Aksoy] fua_dg_premulblend as the sprite translucent pipeline was made
@@ -1579,8 +1578,9 @@ bool EnsureScenePipeline(FString &err)
 	if (g_pso.world[kWpOpaque] && g_builtPremul != (int)fua_dg_premulblend) ReleaseScenePipelines();
 	g_builtPremul = (int)fua_dg_premulblend;
 	// [Doruk-Aksoy] The kept shaders were compiled the other way, so they go with the pipelines holding them.
-	if (g_pso.world[kWpOpaque] && g_builtOptimize != (int)fua_dg_spirv_optimize) { ReleaseScenePipelines(); ReleasePostProcess(); ReleaseShaderCache(); }
-	g_builtOptimize = (int)fua_dg_spirv_optimize;
+	const int optimize = GetDevice() != NULL && SpirvOptimizeOn(GetDevice()) ? 1 : 0;
+	if (g_pso.world[kWpOpaque] && g_builtOptimize != optimize) { ReleaseScenePipelines(); ReleasePostProcess(); ReleaseShaderCache(); }
+	g_builtOptimize = optimize;
 	// [Doruk-Aksoy] Every pipeline and view target of the 3D is in the scene's format, so a change of fua_dg_scene16 makes them again, the cameras' pictures with them.
 	if (g_pso.world[kWpOpaque] && g_builtSceneFormat != SceneColorFormat()) { ReleaseScenePipelines(); ReleaseCameraTargets(); }
 	g_builtSceneFormat = SceneColorFormat();

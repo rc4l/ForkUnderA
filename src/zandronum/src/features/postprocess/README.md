@@ -124,7 +124,8 @@ also checks:
 
 ## Testing a shader change: both SPIR-V modes, always
 
-Every shader change is tested with the SPIR-V optimizer **on and off** (`fua_dg_spirv_optimize 1` and `0`).
+Every shader change is tested on Vulkan with the SPIR-V optimizer **on and off** (`fua_dg_spirv_optimize 1` and `0`);
+the OpenGL device ignores the setting and never optimizes.
 Each mode breaks in its own way, and a pass in one says nothing about the other:
 
 - **Optimizer on** is what WebGPU always runs (the default, -1, turns it on there and off on Vulkan).

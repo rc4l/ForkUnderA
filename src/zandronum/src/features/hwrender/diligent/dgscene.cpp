@@ -203,7 +203,7 @@ static_assert(zx::hwrender::kClusterTilesX == 32 && zx::hwrender::kClusterTilesY
 // [rc4l] A script cannot choose where shaders are dumped (features/command-safety).
 CVAR(String, fua_dg_shaderdump, "", CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
-// [Doruk-Aksoy] Whether a shader's SPIR-V goes through SPIRV-Tools' optimizer before its pipeline is made: 1 always, 0 never, -1 only on WebGPU (ComputeOptimizeSpirv).
+// [Doruk-Aksoy] Whether a shader's SPIR-V goes through SPIRV-Tools' optimizer before its pipeline is made: 1 always, 0 never, -1 only on WebGPU, ignored on OpenGL (ComputeOptimizeSpirv).
 CVAR(Int, fua_dg_spirv_optimize, -1, CVAR_ARCHIVE)
 
 namespace zx { namespace hwrender {
@@ -293,10 +293,17 @@ std::string ShaderText(const char *source, int userShader)
 }
 
 // [Doruk-Aksoy] Off skips SPIRV-Tools' performance passes after glslang, which the driver's own compile of the pipeline repeats.
+bool SpirvOptimizeOn(Diligent::IRenderDevice *dev)
+{
+	const Diligent::RenderDeviceInfo &info = dev->GetDeviceInfo();
+	const zx::hwrender::SpirvDevice device = info.IsGLDevice() ? zx::hwrender::SpirvDevice::OpenGL :
+		info.Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU ? zx::hwrender::SpirvDevice::WebGPU : zx::hwrender::SpirvDevice::Vulkan;
+	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, device);
+}
+
 static Diligent::SHADER_OPTIMIZATION_LEVEL ShaderOptimization(Diligent::IRenderDevice *dev)
 {
-	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, dev->GetDeviceInfo().Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU) ?
-		Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+	return SpirvOptimizeOn(dev) ? Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
 }
 
 // [Doruk-Aksoy] A shader's GL text, made from the same SPIR-V the Vulkan device compiles, at the same optimization; safe on any thread.
