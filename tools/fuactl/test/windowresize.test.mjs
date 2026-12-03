@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] windowresize's map and its judge, on synthetic pictures.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildWindowResizeWad, judgeStep, STEPS } from "../scenarios/windowresize.mjs";
+import { buildWindowResizeWad, judgeStep, windowShowsPresent, STEPS } from "../scenarios/windowresize.mjs";
 import { readWad, parseUdmf } from "../src/udmf.mjs";
 
 // [Doruk-Aksoy] A w by h picture whose pixels are a pattern, shifted right by `shift` columns over black, as a swapchain left at another size shows it.
@@ -31,6 +31,13 @@ test("a step passes when the window shows the engine's frame at the asked size, 
 
 test("a picture left at another size, cut off or over black, fails", () => {
   assert.match(judgeStep(STEPS[0], ok, picture(64, 48, { shift: 16 }), picture(64, 48)), /another picture than the engine's frame/);
+});
+
+// [Doruk-Aksoy] A hidden desktop's compositor keeps OpenGL's window at its GDI paint, and the engine's shot has the window's size even when its present does not, so nothing there can judge it.
+test("a hidden OpenGL window cannot show its present, every other can", () => {
+  assert.equal(windowShowsPresent("opengl", true), false);
+  assert.equal(windowShowsPresent("opengl", false), true);
+  assert.equal(windowShowsPresent("vulkan", true), true);
 });
 
 test("a wrong client size, sizes apart or a missing capture fails", () => {

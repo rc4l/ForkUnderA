@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { windowKind, parseWindowLines, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine, parseXwd } from "../src/window.mjs";
+import fs from "node:fs";
+import { windowKind, parseWindowLines, listScript, HIDDEN_DESKTOP_PREFIX, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine, parseXwd } from "../src/window.mjs";
 
 // [rc4l] Queue #41 was read off a hung GL window and a minimized backend one, with PowerShell written beside the tool each time.
 test("a window is GL's or the backend's by its title", () => {
@@ -19,6 +20,21 @@ test("the listing's lines become windows with their state, and anything else is 
     rect: { left: 0, top: 0, right: 1040, bottom: 679 }, title: "Fua v0.3.0 | odd title", kind: "gl" });
   assert.equal(w[1].minimized, true);
   assert.equal(w[1].kind, "vk");
+});
+
+// [Doruk-Aksoy] A hidden suite's engines sit on desktops of their own, which the user's desktop never lists, so cameraidle and windowresize found no window there.
+test("the listing reads each hidden launch's desktop as well as the user's, by hiddenrun's own prefix", () => {
+  const s = listScript();
+  assert.match(s, /EnumWindows\(\$each/);
+  assert.match(s, /foreach \(\$d in \$fuaDesks\) \{ \[void\]\[FuaWin\]::EnumDesktopWindows\(\$d, \$each/);
+  // [Doruk-Aksoy] A capture, resize or alt-tab of a hidden window moves onto its desktop first, or the handle is invalid.
+  for (const script of [s, shotScript("1", "a.png"), resizeScript("1", 8, 8), activateScript(["1"], true)]) {
+    assert.ok(script.includes(`StartsWith('${HIDDEN_DESKTOP_PREFIX}')`));
+    assert.match(script, /SetThreadDesktop\(\$d\)/);
+  }
+  for (const script of [shotScript("7", "a.png"), resizeScript("7", 8, 8), activateScript(["7"], true)]) assert.match(script, /\nEnter-FuaDesktop /);
+  const helper = fs.readFileSync(new URL("../native/hiddenrun/hiddenrun.cpp", import.meta.url), "utf8");
+  assert.ok(helper.includes(`kDesktopPrefix = L"${HIDDEN_DESKTOP_PREFIX}"`));
 });
 
 test("a capture names the window and quotes the path PowerShell's way", () => {

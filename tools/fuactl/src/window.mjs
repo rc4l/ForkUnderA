@@ -40,32 +40,60 @@ public class FuaWin {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint f);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int ht, bool repaint);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public delegate bool DesktopProc([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr GetProcessWindowStation();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDesktops(IntPtr station, DesktopProc p, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr OpenDesktop(string name, uint flags, bool inherit, uint access);
+  [DllImport("user32.dll")] public static extern bool EnumDesktopWindows(IntPtr desk, EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetThreadDesktop(IntPtr desk);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 }
 "@`;
 
+// [Doruk-Aksoy] The desktops hiddenrun makes, one per hidden launch, whose windows the user's desktop never lists.
+export const HIDDEN_DESKTOP_PREFIX = "fuactl-hidden";
+
+// [Doruk-Aksoy] Every script's start: user32, each hidden launch's desktop opened, and Enter-FuaDesktop moving the script's thread onto window h's desktop, since Windows calls another desktop's window handles invalid (1400).
+const PRELUDE = `${USER32}
+$fuaDesks = New-Object System.Collections.Generic.List[IntPtr]
+[void][FuaWin]::EnumDesktops([FuaWin]::GetProcessWindowStation(), { param($n, $l)
+  if ($n.StartsWith('${HIDDEN_DESKTOP_PREFIX}')) { $d = [FuaWin]::OpenDesktop($n, 0, $false, 0x10000000); if ($d -ne [IntPtr]::Zero) { $fuaDesks.Add($d) } }
+  return $true }, [IntPtr]::Zero)
+function Enter-FuaDesktop([IntPtr]$h) {
+  foreach ($d in $fuaDesks) {
+    $hit = New-Object System.Collections.Generic.List[IntPtr]
+    [void][FuaWin]::EnumDesktopWindows($d, { param($w, $l) if ($w -eq $h) { $hit.Add($w) }; return $true }, [IntPtr]::Zero)
+    if ($hit.Count) { [void][FuaWin]::SetThreadDesktop($d); return }
+  }
+}
+`;
+
 // [rc4l] The script that prints every visible top-level window of the engine processes, one line each.
+// [Doruk-Aksoy] Those on the user's desktop and on each hidden launch's own.
 export function listScript() {
-  return `${USER32}
+  return `${PRELUDE}
 $pids = @(Get-Process -Name forkundera -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $lines = New-Object System.Collections.Generic.List[string]
-[void][FuaWin]::EnumWindows({ param($h, $l)
+$each = { param($h, $l)
   $p = [uint32]0; [void][FuaWin]::GetWindowThreadProcessId($h, [ref]$p)
   if ($pids -contains $p -and [FuaWin]::IsWindowVisible($h)) {
     $sb = New-Object System.Text.StringBuilder 256; [void][FuaWin]::GetWindowText($h, $sb, 256)
     $r = New-Object FuaWin+RECT; [void][FuaWin]::GetWindowRect($h, [ref]$r)
     $lines.Add(("{0}|{1}|{2}|{3}|{4},{5},{6},{7}|{8}" -f $h, $p, [int][FuaWin]::IsIconic($h), [int][FuaWin]::IsHungAppWindow($h), $r.L, $r.T, $r.R, $r.B, $sb))
   }
-  return $true }, [IntPtr]::Zero)
+  return $true }
+[void][FuaWin]::EnumWindows($each, [IntPtr]::Zero)
+foreach ($d in $fuaDesks) { [void][FuaWin]::EnumDesktopWindows($d, $each, [IntPtr]::Zero) }
 $lines
 `;
 }
 
 // [rc4l] The script that saves what window hwnd shows to out as a PNG, as the compositor has it rather than GL's own back buffer, printing "SHOT|ok|width|height".
 export function shotScript(hwnd, out) {
-  return `${USER32}
+  return `${PRELUDE}
 Add-Type -AssemblyName System.Drawing
 $h = [IntPtr]${Number(hwnd)}
+Enter-FuaDesktop $h
 $r = New-Object FuaWin+RECT; [void][FuaWin]::GetClientRect($h, [ref]$r)
 $bmp = New-Object System.Drawing.Bitmap ([Math]::Max(1, $r.R)), ([Math]::Max(1, $r.B))
 $g = [System.Drawing.Graphics]::FromImage($bmp); $hdc = $g.GetHdc()
@@ -77,8 +105,9 @@ $bmp.Save('${String(out).replace(/'/g, "''")}')
 
 // [rc4l] The script that sizes window hwnd to width by height where it stands, as dragging its corner does, printing "SIZED|1" when it took.
 export function resizeScript(hwnd, width, height) {
-  return `${USER32}
+  return `${PRELUDE}
 $h = [IntPtr]${Number(hwnd)}
+Enter-FuaDesktop $h
 $r = New-Object FuaWin+RECT; [void][FuaWin]::GetWindowRect($h, [ref]$r)
 "SIZED|{0}" -f [int][FuaWin]::MoveWindow($h, $r.L, $r.T, ${Number(width)}, ${Number(height)}, $true)
 `;
@@ -86,8 +115,8 @@ $r = New-Object FuaWin+RECT; [void][FuaWin]::GetWindowRect($h, [ref]$r)
 
 // [rc4l] The script that tells windows hwnds their application was switched to (active) or away from, as alt-tab does, printing "POSTED|n"; nothing on the desktop moves.
 export function activateScript(hwnds, active) {
-  const posts = hwnds.map((h) => `$n += [int][FuaWin]::PostMessage([IntPtr]${Number(h)}, 0x001C, [IntPtr]${active ? 1 : 0}, [IntPtr]::Zero)`).join("\n");
-  return `${USER32}
+  const posts = hwnds.map((h) => `Enter-FuaDesktop ([IntPtr]${Number(h)}); $n += [int][FuaWin]::PostMessage([IntPtr]${Number(h)}, 0x001C, [IntPtr]${active ? 1 : 0}, [IntPtr]::Zero)`).join("\n");
+  return `${PRELUDE}
 $n = 0
 ${posts}
 "POSTED|{0}" -f $n

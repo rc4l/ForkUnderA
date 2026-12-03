@@ -468,6 +468,8 @@ export function compareSoak(opts) {
 
 // [rc4l] A scenario's verdict as printed lines and an exit code: 0 all under ceiling, 1 failed, 3 refused.
 export function scenarioOutcome(name, r) {
+  // [Doruk-Aksoy] A comparison may find it cannot judge here (the platform, a hidden desktop) and skip, counted as the suite counts a skip.
+  if (r.skipped) return { lines: r.lines, code: 0, skipped: true };
   const summary = r.failed ? `${r.failed} failed` : `all ${name} checks within their limits`;
   return { lines: [...r.lines, summary], code: r.refused ? 3 : r.failed ? 1 : 0 };
 }

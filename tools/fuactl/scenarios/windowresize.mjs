@@ -31,6 +31,11 @@ export const CEILING = 4;
 const CVARS = { vid_maxfps: 0, vid_vsync: 0, i_pauseinbackground: 0, fua_render_in_background: 1, snd_sfxvolume: 0, snd_musicvolume: 0,
   show_messages: 0, screenblocks: 12, r_drawplayersprites: 0, crosshair: 0 };
 
+// [Doruk-Aksoy] Whether the window's capture shows what was presented: a hidden desktop's compositor never takes OpenGL's present, leaving the GDI paint from before it, and the engine's own shot has the window's size even when the present does not.
+export function windowShowsPresent(api, hidden) {
+  return !(hidden && api === "opengl");
+}
+
 // [Doruk-Aksoy] What is wrong with one step: no capture of the window or of the engine's frame, the two of other sizes, vid_setsize's size not taken, or the window showing something other than the frame.
 export function judgeStep(step, shot, window, frame, ceiling = CEILING) {
   if (!shot || !shot.ok || !window) return `${step.name}: the window could not be captured`;
@@ -44,14 +49,15 @@ export function judgeStep(step, shot, window, frame, ceiling = CEILING) {
 }
 
 export async function compareWindowResize({ port = 7874, sides } = {}) {
-  if (process.platform !== "win32" && process.platform !== "linux") return { lines: ["skipped: it captures the window through Windows' compositor or an X server"], failed: 0 };
-  const { launchInstance, stopInstance } = await import("../src/launch.mjs");
+  if (process.platform !== "win32" && process.platform !== "linux") return { lines: ["skipped: it captures the window through Windows' compositor or an X server"], failed: 0, skipped: true };
+  const { launchInstance, stopInstance, enginePid, launchesHidden } = await import("../src/launch.mjs");
+  const api = sideApi({ sides });
+  if (!windowShowsPresent(api, launchesHidden({ focus: false }))) return { lines: ["skipped: a hidden desktop's compositor never shows OpenGL's present (run it with --visible)"], failed: 0, skipped: true };
   const { attach } = await import("../src/session.mjs");
   const { exec, sleep, waitInLevel } = await import("../src/capture.mjs");
   const { captureVulkan } = await import("../src/shot.mjs");
   const { decodePNG } = await import("../src/pngcore.mjs");
   const { shotEngineWindow, resizeEngineWindow } = await import("../src/window.mjs");
-  const api = sideApi({ sides });
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "windowresize-"));
   const wadPath = path.join(outDir, "windowresize.wad");
   fs.writeFileSync(wadPath, buildWindowResizeWad());
@@ -64,10 +70,10 @@ export async function compareWindowResize({ port = 7874, sides } = {}) {
     await waitInLevel(c, 120000);
     for (const step of STEPS) {
       if (step.setsize) await exec(c, `vid_setsize ${step.setsize[0]} ${step.setsize[1]}`, { quietMs: 200 });
-      if (step.drag && !resizeEngineWindow(inst.pid, step.drag[0], step.drag[1])) throw new Error(`${step.name}: the window could not be sized`);
+      if (step.drag && !resizeEngineWindow(enginePid(inst), step.drag[0], step.drag[1])) throw new Error(`${step.name}: the window could not be sized`);
       await sleep(1500);
       const windowFile = path.join(outDir, `${step.name}-window.png`), frameFile = path.join(outDir, `${step.name}-frame.png`);
-      const shot = shotEngineWindow(inst.pid, windowFile);
+      const shot = shotEngineWindow(enginePid(inst), windowFile);
       const frame = await captureVulkan(c, frameFile);
       const fault = judgeStep(step, shot, shot && shot.ok ? decodePNG(windowFile) : null, frame ? decodePNG(frameFile) : null);
       if (fault) failed++;
