@@ -13,8 +13,8 @@ const RISE = 16, DEPTH = 16;  // [Doruk-Aksoy] Narrower than either walker, so t
 const LEDGE = 64;
 const SECTOR = { heightceiling: 384, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
-// [Doruk-Aksoy] A north-running hall of `floors`, each [depth, floor], its sectors joined by two-sided lines with both sides of every step textured.
-export function hall(m, floors) {
+// [Doruk-Aksoy] A north-running hall of `floors`, each [depth, floor], its sectors joined by two-sided lines with both sides of every step textured, each step's edge cut into lines `segment` long.
+export function hall(m, floors, segment = WIDTH) {
   let y = 0;
   const rows = floors.map(([depth, floor]) => { const r = { y0: y, y1: y + depth, s: m.sector({ ...SECTOR, heightfloor: floor }) }; y += depth; return r; });
   const wall = { texturemiddle: "STARTAN2" }, step = { texturebottom: "STEP1" };
@@ -23,7 +23,7 @@ export function hall(m, floors) {
     m.wall(WIDTH, r.y1, WIDTH, r.y0, r.s, wall);
     if (i === 0) m.wall(WIDTH, r.y0, 0, r.y0, r.s, wall);
     if (i === rows.length - 1) m.wall(0, r.y1, WIDTH, r.y1, r.s, wall);
-    else m.opening(WIDTH, r.y1, 0, r.y1, rows[i + 1].s, r.s, step, step);
+    else for (let x = WIDTH; x > 0; x -= segment) m.opening(x, r.y1, Math.max(0, x - segment), r.y1, rows[i + 1].s, r.s, step, step);
   });
   return y;
 }
@@ -98,10 +98,10 @@ ${spawn}  Idle:
 export const PLAYER = { x: 448, y: HALL + 384 };
 export const GOAL = { x: 256, y: HALL + 384 };
 
-// [Doruk-Aksoy] Every map the same: the player on the landing facing south, a map spot for each walker in the hall at y 256, and their goal on the landing.
-export function buildMap(map) {
+// [Doruk-Aksoy] Every map the same: the player on the landing facing south, a map spot for each walker in the hall at y 256, and their goal on the landing; `segment` cuts each step's edge into lines that long.
+export function buildMap(map, { segment } = {}) {
   const m = new UdmfMap();
-  hall(m, MAPS[map].floors);
+  hall(m, MAPS[map].floors, segment);
   RADII.forEach((_, i) => m.thing({ x: 128 * (i + 1), y: 256, angle: 90, type: THING.MapSpot, id: SPOT_TID + i }));
   m.thing({ ...GOAL, angle: 0, type: THING.PatrolPoint, id: GOAL_TID });
   // [Doruk-Aksoy] Each stock enemy its own goal on the landing, so they stop apart and stand still rather than jostling over one.
@@ -182,13 +182,13 @@ export function behavior(map) {
   ], strings);
 }
 
-// [Doruk-Aksoy] The maps named, their walkers and MAPINFO in one pk3, with `gameinfo` lines added to MAPINFO's gameinfo block.
-export function buildMonsterStairsPk3(maps = JUDGED_MAPS, gameinfo = []) {
+// [Doruk-Aksoy] The maps named, their walkers and MAPINFO in one pk3, with `gameinfo` lines added to MAPINFO's gameinfo block and `map` options to buildMap.
+export function buildMonsterStairsPk3(maps = JUDGED_MAPS, gameinfo = [], map = {}) {
   const decorate = maps.filter((map) => !MAPS[map].enemies).flatMap((map) => [...new Set(RADII)].map((r) => walkerDecorate(map, r))).join("\n");
   const blocks = maps.map((map) => `map ${map} "${MAPS[map].title}"\n{\n${MAPS[map].mapinfo ? `\t${MAPS[map].mapinfo}\n` : ""}}\n`);
   const mapinfo = (gameinfo.length ? `gameinfo\n{\n${gameinfo.map((l) => `\t${l}\n`).join("")}}\n` : "") + blocks.join("");
   return pk3([
-    ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), { behavior: behavior(map) })) })),
+    ...maps.map((name) => ({ name: `maps/${name}.wad`, data: wad(mapLumps(name, buildMap(name, map), { behavior: behavior(name) })) })),
     { name: "decorate.txt", data: decorate },
     { name: "mapinfo.txt", data: mapinfo },
     { name: "cvarinfo.txt", data: `server int ${COUNTER_CVAR} = 0;\n` },
