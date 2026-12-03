@@ -3685,7 +3685,7 @@ a30eb4d709387b1db5dce71308d33e09a84bff11	2016-04-18T14:30:13Z	Fixed a potential 
 d2735d763213f8858bcdb33e7d804ce782035886	2016-04-18T16:31:19Z	- fixed: Trace considered any water surface a hit if nothing else was found.	pending		/
 573d80f144c2913a6f99f0f0258500713e8ce5ba	2016-04-18T21:52:15Z	- render sproites through sector portals.	pending		/
 b13c265ff40910091908e640c0afbb16c8441502	2016-04-18T22:28:00Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-69cbb7a38267009df403f7a29aa71ed187fe4d9d	2016-04-18T22:52:08Z	- fixed: The pitch calculation did not check the calling actor's height when retrieving the position to calculate the pitch from.	pending		/
+69cbb7a38267009df403f7a29aa71ed187fe4d9d	2016-04-18T22:52:08Z	- fixed: The pitch calculation did not check the calling actor's height when retrieving the position to calculate the pitch from.	ported	A_Face pitch in p_enemy.cpp	1948278b9
 e48c4d3e445e436333647a853e7fe1220b28fadb	2016-04-18T23:00:09Z	- added tag strings for Heretic's powered weapon versions.	pending		/
 8b35c08aa044b138b837745814f5da230a0de51a	2016-04-18T23:02:30Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 30a530b178c2487228f36602c885feeecc896160	2016-04-19T00:06:36Z	- fixed: TAG_BLASTERP was on the wrong actor.	pending		/
@@ -4301,17 +4301,17 @@ c5db5dff997e738a855013e7ad3daed2907e66ad	2016-07-16T10:45:49Z	- fixed a crash wh
 58fb993402258d6f604b50d676444d9b37191dbe	2016-07-16T14:15:59Z	Added ability to select ammo image and text display order in alternative HUD	pending		/
 da9f4cc1dd63201ddf29ec86610fd02be981f4c8	2016-07-16T14:15:59Z	Added 'ammo display order' item to options menu	pending		/
 ee72760f3a01eecd23d87779e007d960bb4eb57b	2016-07-16T15:04:38Z	libc++ is now used by the linker too (when applicable)	pending		/
-3c7e1e0528d8716816980c9624d791168782a2c6	2016-07-16T15:34:15Z	- Added the tracer actor spawning for A_FireBullets and A_CustomBulletAttack.	pending		/
+3c7e1e0528d8716816980c9624d791168782a2c6	2016-07-16T15:34:15Z	- Added the tracer actor spawning for A_FireBullets and A_CustomBulletAttack.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
 791852a6bdfb14119cbefc7968ddd3cddd7317e9	2016-07-16T15:34:15Z	Cleaned up.	pending		/
 cc8e7f8de6a34d1ee671d2d989504df6d42ab20c	2016-07-16T15:34:16Z	Cleaning finished.	pending		/
-4750dfd8b6c261901d561521ba6733fada886298	2016-07-16T15:34:16Z	Added ability to set the puffs directly as the spawned projectile's target, master, and/or tracer.	pending		/
-10fabc3ab7feb06c3435ad8bd0837ef9171331e1	2016-07-16T15:34:17Z	Cleaned up code. Puffs no longer need ALWAYSPUFF.	pending		/
-02064437c5481bfe9766acfd87aa670b82870310	2016-07-16T15:34:17Z	Fixed wrong angle/slopes being used and one too many &s for NOINTERACT.	pending		/
-376c9b030650c460dcc5df1ab5576df0759a9485	2016-07-16T15:41:28Z	- Optimized handling of puffs in the event they're null. - Only spawn the puff as needed again if the projectile actually spawns.	pending		/
-7544adfc912e899400b2a250be33cd8247cfc534	2016-07-16T15:43:00Z	Combined the target/master/tracer checking into AimBulletMissile.	pending		/
+4750dfd8b6c261901d561521ba6733fada886298	2016-07-16T15:34:16Z	Added ability to set the puffs directly as the spawned projectile's target, master, and/or tracer.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
+10fabc3ab7feb06c3435ad8bd0837ef9171331e1	2016-07-16T15:34:17Z	Cleaned up code. Puffs no longer need ALWAYSPUFF.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
+02064437c5481bfe9766acfd87aa670b82870310	2016-07-16T15:34:17Z	Fixed wrong angle/slopes being used and one too many &s for NOINTERACT.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
+376c9b030650c460dcc5df1ab5576df0759a9485	2016-07-16T15:41:28Z	- Optimized handling of puffs in the event they're null. - Only spawn the puff as needed again if the projectile actually spawns.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
+7544adfc912e899400b2a250be33cd8247cfc534	2016-07-16T15:43:00Z	Combined the target/master/tracer checking into AimBulletMissile.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
 c150116f79aa04479f0cec0e697c546567af7a54	2016-07-16T17:55:00Z	- fixed: When changing weapons due to starting or ending a Tome of Power effect, the PSprite's caller needs to be changed.	pending		/
 bce9929c22695e50d6368a467771ca2c171ba768	2016-07-16T17:57:09Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-35c30ab62fee6cdd3e746aeeacebcfbfeadbe60c	2016-07-17T01:28:43Z	Fixed missing constants.	pending		/
+35c30ab62fee6cdd3e746aeeacebcfbfeadbe60c	2016-07-17T01:28:43Z	Fixed missing constants.	adapted	bullet missiles in C++ (thingdef_codeptr AimBulletMissile/FireBulletMissile/FireCustomBulletMissile, P_LineAttack LAF_NOINTERACT), server-only, sent after aiming	1948278b9
 39042dc4bf11226d3cfe8a28a64703f622d97c6e	2016-07-17T06:02:55Z	macOS application controller is now using proper delegate protocol	ported	ported: taken as part of the 108dcf122 end state, vendored byte-identical at f7e67f0. Every change of this commit lives inside posix/cocoa and is present in that snapshot; it was never separately built here (the OpenAL-series precedent)	f7e67f0
 e482a543891b755b7a2b2a7546e7187983daef62	2016-07-17T12:27:56Z	Fixed a crash with A_ClearOverlays	pending		/
 446bc1018c86a4a0e08244a148c775cf986e148e	2016-07-17T15:28:45Z	Fixed: weapons didn't clear their flash layer when the player died	pending		/
@@ -6199,7 +6199,7 @@ fb4e34d1783fa9c82e3523423280425c106aa1f5	2016-12-08T13:36:17Z	Fix crash reporter
 8f4566408923e8fb952c46fe06725b0c704e6061	2016-12-08T16:00:15Z	- fixed: Fog boundaries were not drawn on line portals.	pending		/
 a4d2468d34ee2fffa80367a121bab8b63ab0089e	2016-12-08T16:52:59Z	- disable weapon interpolation for offset changes.	pending		/
 14400c41b6b8051fd1f91635b8350114cd14c8e8	2016-12-08T16:53:41Z	Merge branch 'zmaster'	pending		/
-d46ceafd35b204430b05327c31cb4dabda3bfb62	2016-12-08T18:07:50Z	- fixed: A_Face* had the sign for the pitch inverted (In Doom, negative pitch is upward, this had positive pitch upward.)	pending		/
+d46ceafd35b204430b05327c31cb4dabda3bfb62	2016-12-08T18:07:50Z	- fixed: A_Face* had the sign for the pitch inverted (In Doom, negative pitch is upward, this had positive pitch upward.)	ported	A_Face pitch in p_enemy.cpp	1948278b9
 ee09219c089a53b1158d12afae25505a7e7e6b65	2016-12-08T18:08:25Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 6c628c9584530da716a16c34068af336c547be59	2016-12-08T18:27:49Z	- changed sprite setup to work without global work variables.	pending		/
 3fbe41957d88b59df7d3f36e9ba997b5fd36a410	2016-12-08T20:05:31Z	- removed GZDoom call.	pending		/
