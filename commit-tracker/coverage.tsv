@@ -1895,7 +1895,7 @@ cac600733f8383c521e78555e79d25c2042de20e	2015-08-11T01:45:18Z	- Added Remove <cl
 b06770cb92d16c3b7a9cacbeba11c20968e48f1c	2015-08-11T15:12:16Z	- fixed: A_Respawn did not reset the actor's radius.	pending		/
 2ed3cec4db39dfb6762830a09d4224aaf9969edc	2015-08-11T20:30:29Z	- externalized strings from Raven intermission screen.	pending		/
 5a7afad0b31538b698a1625dd7971719fc6e50b6	2015-08-12T08:08:01Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-2d58a28cc3feb559b7989698d88144309da7bc6a	2015-08-16T06:50:22Z	- fixed: In Heretic an active Tome of Power should not freeze a teleporting player.	pending		/
+2d58a28cc3feb559b7989698d88144309da7bc6a	2015-08-16T06:50:22Z	- fixed: In Heretic an active Tome of Power should not freeze a teleporting player.	adapted	NOTELEPORTFREEZE on PowerWeaponLevel2 and PowerSpeed; read in TeleportFreezeTics	bb4fde64c
 d786148ccfa7befdccc212fb03665d7fa56b2000	2015-08-16T18:33:34Z	- fixed: the 'gameversion' console output was missing a trailing linefeed.	pending		/
 86e9504d04eee25fa51dd08e8c195b8de98f66d9	2015-08-19T13:59:54Z	Added weapon interpolation.	pending		/
 f9e70a82c6216c19075adcd9f3d9826ba52ef5db	2015-08-24T17:45:10Z	- Added A_SetSpecies(<species>,<pointer>).	pending		/
@@ -4344,9 +4344,9 @@ c9f93d9c88709df84cab902020d1ff6cbf3b9be9	2016-07-27T09:28:55Z	Merge branch 'mast
 da1762ac2ca5a485e2a6141f3497adea90ba0416	2016-07-27T14:27:40Z	- fixed: DoSetMapSection could cause a stack overflow on large maps. Made it iterative instead of recursive to avoid that.	pending		/
 69f52cc89800a38406155d9b040642c0fb436b69	2016-07-27T19:50:30Z	Added bloom shaders	pending		/
 f38f7adf174fdcf819169e68f87b3fb2b03e261a	2016-07-28T06:19:31Z	Automatic layout for ammo images in alternative HUD	pending		/
-bcb18cf7d8e30651127f8dabf5a844858eb2f3b8	2016-07-28T06:29:46Z	Added a flag to prevent the weapon from jumping to its Deselect state when the player dies	pending		/
-797f3aec0a7c931563cc32413a4a14ec05ad5e03	2016-07-28T06:29:46Z	Added a weapon flag to ignore a player's input when dead	pending		/
-1322ef24493226c81d8b264ab82bcc887b8a3c8e	2016-07-28T06:29:47Z	Renamed NODEATHJUMP to NODEATHDESELECT.	pending		/
+bcb18cf7d8e30651127f8dabf5a844858eb2f3b8	2016-07-28T06:29:46Z	Added a flag to prevent the weapon from jumping to its Deselect state when the player dies	adapted	NODEATHJUMP as NODEATHDESELECT; P_DropWeapon keeps a dead holder's weapon up	bb4fde64c
+797f3aec0a7c931563cc32413a4a14ec05ad5e03	2016-07-28T06:29:46Z	Added a weapon flag to ignore a player's input when dead	adapted	WEAPON.NODEATHINPUT; P_MovePsprites skips input checks via ComputeReadsWeaponInput	bb4fde64c
+1322ef24493226c81d8b264ab82bcc887b8a3c8e	2016-07-28T06:29:47Z	Renamed NODEATHJUMP to NODEATHDESELECT.	adapted	WEAPON.NODEATHDESELECT name	bb4fde64c
 c0eb8f3b9604612240956b75f3fcd9c5c38f5f13	2016-07-28T06:34:23Z	Added KILL Script type and associated flags and GameInfo keyword.	pending		/
 3d9591229ebbec02c7c9609732faf0ba0f6620b1	2016-07-28T06:39:32Z	Added A_CopySpriteFrame(from, to, flags)..	pending		/
 58a6d7df1fc436cc20d0a27a55d9cb3cb94c2b25	2016-07-28T06:41:55Z	Added optional prompt argument to MENUDEF's SafeCommand	pending		/
@@ -6735,7 +6735,7 @@ d9efeb206d872e4c5c958e3ba12c1a656fb8f5ae	2017-01-10T15:16:18Z	Fixed crash on loa
 866ee43ec98f00e21b1b58f3beff4b800a3fb5fe	2017-01-10T16:03:58Z	Merge https://github.com/coelckers/gzdoom	pending		/
 4be291fb617ec8ae361e22eeb2d74ae0ab9bb6be	2017-01-10T17:25:06Z	Fix divide by zero (issue 0000022)	pending		/
 12e272248e49a10a87788dca3e21570ed1f70dc3	2017-01-10T17:25:14Z	Merge branch 'master' of https://github.com/raa-eruanna/qzdoom into qzdoom	pending		/
-3696d3480689cde393db0f8486420cf62aec26f6	2017-01-10T18:57:51Z	- added IF_NOSCREENBLINK flag, see http://mantis.zdoom.org/view.php?id=9	pending		/
+3696d3480689cde393db0f8486420cf62aec26f6	2017-01-10T18:57:51Z	- added IF_NOSCREENBLINK flag, see http://mantis.zdoom.org/view.php?id=9	adapted	INVENTORY.NOSCREENBLINK via ComputePowerupBlinkOff; our blink phase kept	bb4fde64c
 361bb11b131a761b797c6bcb09909caae7be271b	2017-01-10T19:07:51Z	Remove -28 offset to fix issue 0000012	pending		/
 06c97d898bee22e06f758b17ada7e127e6816805	2017-01-10T19:08:23Z	- added a new parameter to A_CustomRailgun to customize the inaccuracy induced by a moving target.	adapted	veleffect as a fixed multiplier in place of the 3-tic lead	22b556e84
 3f94a15cfe3651dce488ac127e42ef3234fa72a2	2017-01-10T19:14:48Z	- added a virtual PostSpawn method to RandomSpawner, this will get called when the actor has been spawned so that the spawner can do some special setup with it.	pending		/
@@ -7709,7 +7709,7 @@ bc0ffc4185d4c5c42e10b488b925cf2aec2be230	2017-02-28T13:33:46Z	- removed access t
 bb1709228cb0e9b66150094d9d836e50468772b4	2017-02-28T13:46:30Z	Changed FOV from a CCMD to a CVar, allowing players' FOV settings to persist. Also exported SetFOV to PlayerInfo for ZScript.	partially-deferred	twin zandronum@0daa6c6df: ours-wins: fov has been a CVar since 4bc203ed, with tested permission rules, a rollback of refused writes, DEM_FOV for the arbitrator under a lock, and only the local player's own FOV on spawn (77a59437), where 3.3's is CVAR_USERINFO, sends DEM_MYFOV under a lock and spawns every player with the local fov; deferred: zscript, PlayerInfo.SetFOV (UZDoom's player.txt export, commented out in Zandronum's) would let ZScript set a player's FOV, refused under docs/zscript-insulation.md	4bc203ed,77a59437
 314a64252768c504c1c47ce2a6bf7c317645fdf7	2017-02-28T13:47:00Z	Merge branch 'meta'	pending		/
 dc6c91042bb1c34330774a4677fcb33cd785b124	2017-02-28T17:47:18Z	- fixed misordered ACS functions.	pending		/
-12915b5f6e27e36e2eb69356114f287347df2134	2017-02-28T20:45:47Z	- use an inventory flag to decide what items are slipped by DF_NO_HEALTH and DF_NO_ARMOR. With all the changes over the last 10 years this had become too spotty. - use an enum type for ItemFlags, just like it was done for actor flags. Since the flag word is almost full it may soon be necessary to add a second one and then this kind of security check may become necessary.	pending		/
+12915b5f6e27e36e2eb69356114f287347df2134	2017-02-28T20:45:47Z	- use an inventory flag to decide what items are slipped by DF_NO_HEALTH and DF_NO_ARMOR. With all the changes over the last 10 years this had become too spotty. - use an enum type for ItemFlags, just like it was done for actor flags. Since the flag word is almost full it may soon be necessary to add a second one and then this kind of security check may become necessary.	adapted	ISHEALTH/ISARMOR drive DF_NO_HEALTH/DF_NO_ARMOR in p_setup; stock classes flagged	bb4fde64c
 cb295e0441cccae57b011fd764b3e0d5c49774db	2017-02-28T23:04:17Z	- added parameter to PLayerPawn::GetMaxHealth to return the real maximum health, including stamina upgrades.	pending		/
 d6169ea75e4a05e00cb0b98126bece1d852f4ae4	2017-02-28T23:55:17Z	Merge https://github.com/coelckers/gzdoom	pending		/
 5e5f88b62952d337f08a3f7bf2a8e6df42d3bb2c	2017-03-01T02:34:36Z	Merge commit '5aec906' into testmaster	pending		/
@@ -11417,7 +11417,7 @@ fb91982da23f1d9657778d2e31c5291c9b23757c	2018-11-24T19:32:12Z	- scriptified APla
 c14b7f58d3b6e668425d4bff5303012cd72cf73c	2018-11-24T19:33:00Z	- scriptified some simple sound functions.	pending		/
 3d892d397014da2ac98cec829f5719b062bebe8a	2018-11-24T19:58:33Z	- scriptified FilterCoopRespawnInventory.	pending		/
 337750b874e588f91626b29dd304ac4f5838f407	2018-11-24T20:25:26Z	- scriptified BecomeItem and BecomePickup	pending		/
-b6d0d5008e2379c7ac871728ecd1c48c76d4e5f1	2018-11-24T20:37:00Z	- change teleport freeze handling to a player property plus virtual override on PlayerPawn for increased configurability.	pending		/
+b6d0d5008e2379c7ac871728ecd1c48c76d4e5f1	2018-11-24T20:37:00Z	- change teleport freeze handling to a player property plus virtual override on PlayerPawn for increased configurability.	adapted	Player.TeleportFreezeTime property; no virtual (DECORATE), APlayerPawn default read in p_teleport	bb4fde64c
 51ee623b3bdb9eb6bd7ff3fc7ef9a93891e766c0	2018-11-24T21:03:56Z	- took the weapon selection logic out of the WeaponSlots data and blocked all direct access to the weapon slots internals	pending		/
 f260709e735cf7ff3355492d90e2c8ba47e4ceec	2018-11-24T21:22:36Z	- moved the weapon selection logic to PlayerPawn as overridable virtual functions.	pending		/
 4392b4e96d8a3a4902359abdfb5d15a542f13405	2018-11-24T21:35:50Z	- exported the blood spawning part of P_LineAttack as a virtual ZScript function.	pending		/
@@ -15954,7 +15954,7 @@ b5b2dd090385ec1f40b45c3e346fe86dbb280c62	2022-05-31T08:46:06Z	Added CanCrossLine
 5afd14fd4d072d7f4c810a32bcb4a15c7a9fdc19	2022-05-31T08:46:06Z	Added a vector to CanCrossLine to indicate the next position the actor will be in if the move succeeds.	pending		/
 748156c846fe4c9d09dfa810bb89ca8e8558e5fa	2022-05-31T08:46:06Z	Optimized CanCrossLine.	pending		/
 2c69afa1187f55c2634c67c3ece47d89fd1b4f67	2022-05-31T09:00:10Z	- fixed SDL version check	pending		/
-bb42e541e9b321d9fe705033d896e556772264d6	2022-05-31T10:34:15Z	MASTERNOSEE flag (#1601)	pending		/
+bb42e541e9b321d9fe705033d896e556772264d6	2022-05-31T10:34:15Z	MASTERNOSEE flag (#1601)	adapted	MASTERNOSEE on the Diligent renderers (gamecopy viewHider); legacy src/gl not touched	bb4fde64c
 cda6394a950df55bffec177f5d46e9c7b16ae956	2022-05-31T13:02:52Z	- added cutscene data  parser	pending		/
 f235dcc38ec7c85c9550fefa38538f27d08a305b	2022-05-31T16:57:38Z	Squashed commit of the following:	pending		/
 d5e448671d1c5f7da2e9c7904966717e224c0856	2022-05-31T19:00:31Z	Added LightLevel.	pending		/
@@ -17320,7 +17320,7 @@ f369cd7f6d8c4e6dc339e51d645f410c8fc897e2	2024-01-26T06:00:57Z	Exposed PerformSha
 dbd605989460d40179e50bea3d53b7440a34e3b3	2024-01-28T14:48:11Z	Fixed player sprites not showing up in chasecam mode.	pending		/
 b3fabb0a7e2808fa37e47440c4fb2981dca9d5a2	2024-01-28T14:48:41Z	Made the automap account for SpriteRotation.	pending		/
 56803317f50916f9680235329b8b083c357ed055	2024-01-28T14:48:41Z	Added new AutomapOffsets property.	pending		/
-c3f26b540509ab449f8009e0046282e9ad923cca	2024-01-28T23:04:04Z	Improved key sharing functionality	pending		/
+c3f26b540509ab449f8009e0046282e9ad923cca	2024-01-28T23:04:04Z	Improved key sharing functionality	pending	ISKEYITEM flag taken; key sharing itself not ported	/
 decaf076371842a3a860b011dce1b167616bf9eb	2024-01-29T20:21:49Z	Add CenterText MENUDEF flag	pending		/
 3e7d304de0d70bb31c9fdee8fc0f9271b2128ea6	2024-01-30T19:09:30Z	Fixed missing field definition for mCenterText	pending		/
 9712409f08b64fb5cef6d369de4de6ff80bad7fc	2024-01-30T19:46:22Z	Fixed missing lines in listmenuitems	pending		/
