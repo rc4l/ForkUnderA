@@ -579,7 +579,9 @@ enum	// P_LineAttack flags
 {
 	LAF_ISMELEEATTACK = 1,
 	LAF_NORANDOMPUFFZ = 2,
-	LAF_NOIMPACTDECAL = 4
+	LAF_NOIMPACTDECAL = 4,
+	// [Doruk-Aksoy] uzdoom@10fabc3ab7: only a stand-in puff where the shot lands, returned unsent, with no damage, sound or mark.
+	LAF_NOINTERACT = 8,
 };
 
 AActor *P_LineAttack (AActor *t1, angle_t angle, fixed_t distance, int pitch, int damage, FName damageType, const PClass *pufftype, int flags = 0, AActor **victim = NULL, int *actualdamage = NULL);
@@ -592,8 +594,32 @@ void	P_TraceBleed (int damage, AActor *target);		// random direction version
 bool	P_HitFloor (AActor *thing);
 bool	P_HitWater (AActor *thing, sector_t *sec, fixed_t splashx = FIXED_MIN, fixed_t splashy = FIXED_MIN, fixed_t splashz=FIXED_MIN, bool checkabove = false, bool alert = true);
 void	P_CheckSplash(AActor *self, fixed_t distance);
-void	P_RailAttack (AActor *source, int damage, int offset_xy, fixed_t offset_z = 0, int color1 = 0, int color2 = 0, float maxdiff = 0, int flags = 0, const PClass *puff = NULL, angle_t angleoffset = 0, angle_t pitchoffset = 0, fixed_t distance = 8192*FRACUNIT, int duration = 0, float sparsity = 1.0, float drift = 1.0, const PClass *spawnclass = NULL);	// [RH] Shoot a railgun
-void	P_RailAttackWithPossibleSpread (AActor *source, int damage, int offset_xy, fixed_t offset_z = 0, int color1 = 0, int color2 = 0, float maxdiff = 0, int flags = 0, const PClass *puff = NULL, angle_t angleoffset = 0, angle_t pitchoffset = 0, fixed_t distance = 8192*FRACUNIT, int duration = 0, float sparsity = 1.0, float drift = 1.0, const PClass *spawnclass = NULL);	// [BB] Shoot a railgun with spread applied if necessary
+// [Doruk-Aksoy] uzdoom@f76524f459: a railgun's parameters as one struct, fixed-point here.
+struct FRailParams
+{
+	AActor *source = NULL;
+	int damage = 0;
+	int offset_xy = 0;
+	fixed_t offset_z = 0;
+	int color1 = 0, color2 = 0;
+	float maxdiff = 0;
+	int flags = 0;
+	const PClass *puff = NULL;
+	angle_t angleoffset = 0;
+	angle_t pitchoffset = 0;
+	fixed_t distance = 8192*FRACUNIT;
+	int duration = 0;
+	float sparsity = 1.0;
+	float drift = 1.0;
+	const PClass *spawnclass = NULL;
+	// [Doruk-Aksoy] uzdoom@6a6836b1e7: the angle the trail's spiral starts at.
+	int SpiralOffset = 270;
+	// [Doruk-Aksoy] uzdoom@2d4eb8dde4: how many actors the rail hits before it stops, 0 for all.
+	int limit = 0;
+};
+
+void	P_RailAttack (const FRailParams &p);	// [RH] Shoot a railgun
+void	P_RailAttackWithPossibleSpread (FRailParams p);	// [BB] Shoot a railgun with spread applied if necessary
 
 enum	// P_RailAttack / A_RailAttack / A_CustomRailgun / P_DrawRailTrail flags
 {	
@@ -602,6 +628,8 @@ enum	// P_RailAttack / A_RailAttack / A_CustomRailgun / P_DrawRailTrail flags
 	RAF_EXPLICITANGLE = 4,
 	RAF_FULLBRIGHT = 8,
 	RAF_CENTERZ = 16,
+	// [Doruk-Aksoy] uzdoom@4d6532d303: the rail's puffs spawn at the hit's own height.
+	RAF_NORANDOMPUFFZ = 32,
 };
 
 

@@ -70,6 +70,8 @@ const asMaster = "SXF_NOCHECKPOSITION|SXF_ISMASTER", asTracer = "SXF_NOCHECKPOSI
 // [Doruk-Aksoy] A shootable thing a BFG ray can find, a 10-damage spray of 40 rays reaching 100 (its flags left off when null, as old builds take no more), and a jump when one was hurt.
 const bfgTarget = (name, extra = []) => actorDef(name, [...TARGET_PROPS, ...extra]);
 const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 15, 90, 100, 32, 10${flags === null ? "" : `, ${flags}`})`;
+// [Doruk-Aksoy] A target as tall as a player, which a level rail from a check hits.
+const tallTarget = (name) => actorDef(name, [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 56"]);
 const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
 // [Doruk-Aksoy] Goes to Failed unless an expression holds.
 const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
@@ -364,6 +366,44 @@ export const CHECKS = [
     defs: actorDef("ZxGib", ["+NOGRAVITY", "-SOLID", "Radius 2", "Height 2"], ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(z >= 40 && z <= 55, "Up")',
       ...verdictFrom("fail", "tossgib"), "Up:", ...verdictFrom("pass", "tossgib")]),
     states: ['TNT1 A 0 A_TossGib("ZxGib", 40)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] UZDoom reads A_CustomRailgun's limit and leaves it unused, so a limit of 1 still hurts both.
+  { id: "railcustomargs", what: "A_CustomRailgun takes spiraloffset, limit and veleffect, and pierces past its limit as UZDoom's does",
+    defs: tallTarget("ZxRailFirst") + tallTarget("ZxRailSecond"),
+    states: [spawn("ZxRailFirst", 48, 0, 0, asMaster), spawn("ZxRailSecond", 96, 0, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 0, 0, "BulletPuff", 0, 0, 128, 0, 1.0, 1.0, "None", 0, 90, 1, 0)',
+      ...hurt("AAPTR_MASTER", "First"), "Goto Failed", "First:", ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] The rail starts and aims from 16 in both engines (UZDoom takes FloatSpeed off the start), the target's middle, so it flies level and its puff lands at 16, where a random one is at least 1/64 off.
+  { id: "railpuffz", what: "RGF_NORANDOMPUFFZ spawns a rail's puff at the hit's own height", verdictBy: "ZxFlatPuff", props: ["FloatSpeed 0"],
+    defs: actorDef("ZxFlatTarget", [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 32", "+NOBLOOD"])
+      + actorDef("ZxFlatPuff", ["+NOGRAVITY", "+NOBLOCKMAP"], ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(abs(z - 16) < 0.01, "Level")', ...verdictFrom("fail", "railpuffz"),
+        "Level:", ...verdictFrom("pass", "railpuffz")]),
+    states: [spawn("ZxFlatTarget", 48, 0, 0), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(0, 0, "ff 00 00", "ff 00 00", RGF_SILENT|RGF_NORANDOMPUFFZ, 0, 0, "ZxFlatPuff", 0, 0, 128)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A target moving north at 8 a tic: the default aim, 3 tics of it behind, misses, and veleffect 0 aims where it is.
+  { id: "railveleffect", what: "A_CustomRailgun's veleffect sets how far behind a moving target it aims",
+    defs: actorDef("ZxRailRunner", [...TARGET_PROPS, "+NOBLOOD"], ["TNT1 A 3", "TNT1 A 0 A_Stop", "TNT1 A -1", "Stop"]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxRailRunner", 64, 0, 24, 0, 8, 0, 0, SXF_NOCHECKPOSITION|SXF_ISTARGET)', "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 128)', ...hurt("AAPTR_TARGET", "Failed"),
+      'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 128, 0, 1.0, 1.0, "None", 0, 270, 0, 0)',
+      ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] Ours reads pitch as an angle from 0 to 360 and UZDoom from -90 to 90, so up is past 180 here and below 0 there.
+  { id: "facepitch", what: "A_FaceTarget pitches a looker up, a negative pitch, at a target above it", defs: dummy("ZxHighFace", ["Height 16"]),
+    states: [pointAt("ZxHighFace", 64, 0, 128), "TNT1 A 0 A_FaceTarget(0, 180)", jumpIf("pitch < -10 || (pitch > 180 && pitch < 350)")] },
+  // [Doruk-Aksoy] Both 16 high, so the looker's middle and the target's middle are level, where the old height of 32 looked down.
+  { id: "faceshort", what: "A_FaceTarget from a looker shorter than 32 looks from its own middle", props: ["Height 16"], defs: dummy("ZxLevelFace", ["Height 16"]),
+    states: [pointAt("ZxLevelFace", 64, 0, 0), "TNT1 A 0 A_FaceTarget(0, 180)", jumpIf("abs(pitch) < 0.01")] },
+  // [Doruk-Aksoy] Spawned 16 to the shooter's right and 32 up, the missile must turn left and down to the puff a level bullet leaves at 16.
+  { id: "bulletmissile", what: "A_CustomBulletAttack fires its missile at the bullet's puff, which CBAF_PUFFTRACER makes its tracer", verdictBy: "ZxBulletMissile",
+    props: ["FloatSpeed 0"],
+    defs: actorDef("ZxBulletTarget", [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 32", "+NOBLOOD"])
+      + actorDef("ZxBulletPuff", ["+NOGRAVITY", "+NOBLOCKMAP", "+ALWAYSPUFF", "+PUFFONACTORS"])
+      + actorDef("ZxBulletMissile", ["Projectile", "Speed 10", "Radius 2", "Height 2", "Damage 0"], ["TNT1 A 1",
+        'TNT1 A 0 A_CheckFlag("ALWAYSPUFF", "Traced", AAPTR_TRACER)', ...verdictFrom("fail", "bulletmissile"),
+        "Traced:", 'TNT1 A 0 A_JumpIf(velx > 5 && vely > 0.1 && velz < 0, "Aimed")', ...verdictFrom("fail", "bulletmissile"),
+        "Aimed:", ...verdictFrom("pass", "bulletmissile")]),
+    states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
+      "TNT1 A -1", "Stop"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

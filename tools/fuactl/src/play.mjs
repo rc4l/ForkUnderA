@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { launchInstance, stopInstance, describeExit } from "./launch.mjs";
-import { quitOutcome, recentCrashes, summarizeCrash } from "./crashes.mjs";
+import { crashHeadline, quitOutcome, recentCrashes, summarizeCrash } from "./crashes.mjs";
 import { sessionFileFor, clearPortSessions, standAt, holdingLaunchFile } from "./shot.mjs";
 import { sleep } from "./capture.mjs";
 
@@ -343,8 +343,9 @@ async function launchChecked(opts, port) {
 export function crashedError(inst, e, _fs = fs) {
   const file = inst && inst.log ? `${inst.log}.crash` : null;
   if (!file || !_fs.existsSync(file)) return e;
-  const { why, stack } = summarizeCrash(_fs.readFileSync(file, "utf8"));
-  return new Error([`engine crashed -- ${file}`, why, ...stack].filter(Boolean).join("\n  "));
+  const text = _fs.readFileSync(file, "utf8");
+  const { why, stack } = summarizeCrash(text);
+  return new Error([crashHeadline(file, text), why, ...stack].filter(Boolean).join("\n  "));
 }
 
 // [rc4l] body(inst), with the engine stopped if it throws: a launch that timed out kept its port, and every launch after it timed out too.

@@ -382,24 +382,26 @@ export function exited(proc, timeoutMs) {
 }
 
 // Ask an instance to quit cleanly (SIGTERM -> engine's clean-quit path), then hard-kill after grace.
-export async function stopInstance(inst, graceMs = 4000) {
-  const how = await endInstance(inst, graceMs);
+export async function stopInstance(inst, graceMs = 4000, deps = {}) {
+  const how = await endInstance(inst, graceMs, deps);
   // [Doruk-Aksoy] Read once the engine is gone, so its log holds every message the validation layer sent.
   noteValidation(inst);
   return how;
 }
 
-async function endInstance(inst, graceMs) {
+async function endInstance(inst, graceMs, { killPid = (pid) => process.kill(pid), read = readStdioLog } = {}) {
   if (!inst.proc || inst.proc.exitCode != null || inst.proc.signalCode) return "already-exited";
   const gone = exited(inst.proc, graceMs);
-  try { inst.proc.kill("SIGTERM"); } catch { /* ignore */ }
+  // [Doruk-Aksoy] A hidden instance's engine is ended itself: hiddenrun, waiting on it, exits once Windows has closed the engine's files and sockets, where ending hiddenrun left them held for a while after (a database still locked, a game port still bound).
+  const engine = inst.hidden ? hiddenEnginePid(read(inst)) : null;
+  try { if (engine) killPid(engine); else inst.proc.kill("SIGTERM"); } catch { /* ignore */ }
   let how = "clean";
   if (!(await gone)) {
     try { inst.proc.kill("SIGKILL"); } catch { /* ignore */ }
     how = "forced";
   }
   // [rc4l] A hidden instance's engine dies after its hiddenrun, when the job closes, so the next launch waits for it to let go of its ports.
-  if (inst.hidden) await pidGone(hiddenEnginePid(readStdioLog(inst)), graceMs);
+  if (inst.hidden) await pidGone(engine, graceMs);
   return how;
 }
 

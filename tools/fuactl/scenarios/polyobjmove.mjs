@@ -22,8 +22,9 @@ export function buildPolyobjMoveWad() {
   m.thing({ x: 1152, y: 128, angle: 1, type: ENGINE_THING.PolyAnchor });
   // [rc4l] Spawned left of the player's line of sight, its south face toward them.
   m.thing({ x: 256, y: 384, angle: 1, type: ENGINE_THING.PolySpawn });
-  // [rc4l] Closed script 2: six tics after it is run, the polyobject slides 256 east at 8 a tic.
-  const behavior = acs0([PCD.DELAYDIRECT, 6, ...callSpecial(SPECIAL.Polyobj_Move, [1, 64, 0, 256]), PCD.TERMINATE],
+  // [rc4l] Closed script 2: six tics after it is run, the polyobject slides 256 east.
+  // [Doruk-Aksoy] At 32 a tic, done 14 tics in, well before the capture 25 tics in; at 8 a tic it was still moving there, and a busy machine caught another tic of it.
+  const behavior = acs0([PCD.DELAYDIRECT, 6, ...callSpecial(SPECIAL.Polyobj_Move, [1, 255, 0, 256]), PCD.TERMINATE],
     [], { open: false, number: 2 });
   return wad(mapLumps("MAP01", m, { behavior }));
 }

@@ -59,6 +59,8 @@ Command WeaponRailgun
 		Short duration
 		Float sparsity
 		Float drift
+		# [Doruk-Aksoy] uzdoom@6a6836b1e7: the angle the trail's spiral starts at.
+		Short spiralOffset
 	EndIf
 	If (usePuffDecal)
 		Class puffClass

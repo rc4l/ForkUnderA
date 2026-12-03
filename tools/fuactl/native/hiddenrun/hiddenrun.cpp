@@ -29,6 +29,13 @@ static wchar_t *AfterProgramName(wchar_t *line)
 	return line;
 }
 
+// [Doruk-Aksoy] FUACTL_LOW_PRIORITY=1, which a scenario suite sets, holds the program below normal priority so the user's own work keeps the CPU.
+static bool LowPriority()
+{
+	wchar_t value[4] = {};
+	return GetEnvironmentVariableW(L"FUACTL_LOW_PRIORITY", value, 4) == 1 && value[0] == L'1';
+}
+
 int wmain()
 {
 	wchar_t *command = AfterProgramName(GetCommandLineW());
@@ -49,6 +56,12 @@ int wmain()
 	HANDLE job = CreateJobObjectW(nullptr, nullptr);
 	JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
 	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+	// [Doruk-Aksoy] A job limit, since the engine sets its own class at startup (clock calibration, a server's ABOVE_NORMAL) and on activation.
+	if (LowPriority())
+	{
+		limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PRIORITY_CLASS;
+		limits.BasicLimitInformation.PriorityClass = BELOW_NORMAL_PRIORITY_CLASS;
+	}
 	if (!job || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
 	{
 		fwprintf(stderr, L"hiddenrun: job object failed (%lu)\n", GetLastError());

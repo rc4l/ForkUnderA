@@ -7377,10 +7377,11 @@ void ServerCommands::WeaponRailgun::Execute()
 		duration = 0;
 		sparsity = 1.0f;
 		drift = 1.0f;
+		spiralOffset = 270;
 	}
 
 	angle_t angle = source->angle + angleOffset;
-	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle, duration, sparsity, drift );
+	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle, duration, sparsity, drift, spiralOffset );
 
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail this client did not predict marks where it stopped.
 	if ( hitSurface )
