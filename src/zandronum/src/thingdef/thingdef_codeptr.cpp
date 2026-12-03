@@ -94,6 +94,8 @@
 #include "features/actor-flags/actorflags.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
+#include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
 #include "cl_main.h"
 #include "cl_demo.h"
 #include "invasion.h"
@@ -523,26 +525,79 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 	}
 }
 
-DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSound)
+// [Doruk-Aksoy] A_StopSound's body, which A_StopSounds runs for each slot of its range.
+static void StopSoundFromState(AActor *self, AActor *stateowner, int slot)
 {
-	ACTION_PARAM_START(1);
-	ACTION_PARAM_INT(slot, 0);
-
 	// [AK] We need to handle this differently if the calling actor is a CustomInventory item
 	// being picked up. Let the server tell the clients to stop the sound.
 	if (( stateowner != NULL ) && ( stateowner != self ) && ( stateowner->IsKindOf( RUNTIME_CLASS( ACustomInventory ))))
 	{
 		if (( NETWORK_InClientMode( )) && (( stateowner->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false ))
 			return;
-		else if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-			SERVERCOMMANDS_StopSound( self, slot );
 	}
+
+	// [Doruk-Aksoy] Every stop goes out, as a client runs the state before the server's sounds reach it and stopped nothing.
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_StopSound( self, slot );
 
 	S_StopSound(self, slot);
 
 	// [AK] If we're the server, remove this channel from the list of looping channels.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVER_UpdateLoopingChannels( self, slot, 0, 0, 0, true );
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSound)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(slot, 0);
+
+	StopSoundFromState(self, stateowner, slot);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_StopSounds(chanmin, chanmax) and A_StopAllSounds, from
+// uzdoom@4cf7c6351dcedf8b746dbf864fa9b07b1011d2cb and uzdoom@55284d46bf9eebcf2a332f16798e2302ec02388c.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSounds)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(chanmin, 0);
+	ACTION_PARAM_INT(chanmax, 1);
+
+	const SoundSlotRange range = ComputeStopSoundsRange(chanmin, chanmax);
+	for (int slot = range.first; slot <= range.last; slot++)
+		StopSoundFromState(self, stateowner, slot);
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_StopAllSounds)
+{
+	const SoundSlotRange range = ComputeStopSoundsRange(0, 0);
+	for (int slot = range.first; slot <= range.last; slot++)
+		StopSoundFromState(self, stateowner, slot);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_SoundVolume(slot, volume), uzdoom@ca55d8993f0f65362fc247a12259aeb75ae60e5e: the server
+// changes it and every client follows, as ACS SoundVolume does.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SoundVolume)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(slot, 0);
+	ACTION_PARAM_FLOAT(volume, 1);
+
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	S_ChangeSoundVolume(self, slot, volume);
+	zx::netreplication::SendSoundVolume(self, slot, volume);
 }
 
 //==========================================================================
@@ -648,16 +703,9 @@ enum
 	CHANF_LOOP		= 256,
 };
 
-DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
+// [Doruk-Aksoy] A_StartSound's body, which A_StartSoundIfNotSame runs too.
+static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int flags, float volume, float attenuation, float pitch)
 {
-	ACTION_PARAM_START(6);
-	ACTION_PARAM_SOUND(soundid, 0);
-	ACTION_PARAM_INT(slot, 1);
-	ACTION_PARAM_INT(flags, 2);
-	ACTION_PARAM_FLOAT(volume, 3);
-	ACTION_PARAM_FLOAT(attenuation, 4);
-	ACTION_PARAM_FLOAT(pitch, 5);
-
 	// [BC]-style: let the server drive actor sounds.
 	if ( NETWORK_InClientMode() )
 	{
@@ -699,6 +747,41 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
 
 		S_Sound( self, channel, soundid, volume, attenuation, true, enginePitch );	// true = replicate to clients
 	}
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
+{
+	ACTION_PARAM_START(6);
+	ACTION_PARAM_SOUND(soundid, 0);
+	ACTION_PARAM_INT(slot, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_FLOAT(volume, 3);
+	ACTION_PARAM_FLOAT(attenuation, 4);
+	ACTION_PARAM_FLOAT(pitch, 5);
+
+	StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_StartSoundIfNotSame(sound, checkagainst, ...), uzdoom@c926b7533f4ab359492b6a95888811109052471d:
+// A_StartSound unless the two sounds are the same for this actor, as a player's *land and *grunt can be.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSoundIfNotSame)
+{
+	ACTION_PARAM_START(7);
+	ACTION_PARAM_SOUND(soundid, 0);
+	ACTION_PARAM_SOUND(checkid, 1);
+	ACTION_PARAM_INT(slot, 2);
+	ACTION_PARAM_INT(flags, 3);
+	ACTION_PARAM_FLOAT(volume, 4);
+	ACTION_PARAM_FLOAT(attenuation, 5);
+	ACTION_PARAM_FLOAT(pitch, 6);
+
+	if (!S_AreSoundsEquivalent(self, int(soundid), int(checkid)))
+		StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSoundEx)
@@ -3669,6 +3752,25 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LogFloat)
 	Printf("%g\n", num);
 }
 
+// [Doruk-Aksoy] A render style and its alpha, set on the server (or an actor of this client's own) and sent, as A_SetTranslucent always did.
+static void SetActorStyleAndAlpha(AActor *self, fixed_t alpha, ERenderStyle style)
+{
+	// [Leo] This is handled server-side.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	self->RenderStyle.Flags &= ~STYLEF_Alpha1;
+	self->alpha = clamp<fixed_t>(alpha, 0, FRACUNIT);
+	self->RenderStyle = style;
+
+	// [Leo] Inform the clients about the alpha change and RenderStyle.
+	if ( NETWORK_IsActorClientHandled( self ) == false )
+	{
+		zx::netreplication::SendThingProperty(self, APROP_RenderStyle);
+		zx::netreplication::SendThingProperty(self, APROP_Alpha);
+	}
+}
+
 //===========================================================================
 //
 // A_SetTranslucent
@@ -3680,22 +3782,23 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTranslucent)
 	ACTION_PARAM_FIXED(alpha, 0);
 	ACTION_PARAM_INT(mode, 1);
 
-	// [Leo] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
-		return;
-
 	mode = mode == 0 ? STYLE_Translucent : mode == 2 ? STYLE_Fuzzy : STYLE_Add;
+	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
+}
 
-	self->RenderStyle.Flags &= ~STYLEF_Alpha1;
-	self->alpha = clamp<fixed_t>(alpha, 0, FRACUNIT);
-	self->RenderStyle = ERenderStyle(mode);
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_SetRenderStyle sets any render style with its alpha, as A_SetTranslucent sets three.
+//
+//===========================================================================
 
-	// [Leo] Inform the clients about the alpha change and RenderStyle.
-	if (( NETWORK_GetState() == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( self ) == false ))
-	{
-		SERVERCOMMANDS_SetThingProperty(self, APROP_RenderStyle);
-		SERVERCOMMANDS_SetThingProperty(self, APROP_Alpha);
-	}
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRenderStyle)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_FIXED(alpha, 0);
+	ACTION_PARAM_INT(mode, 1);
+
+	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
 }
 
 //===========================================================================
@@ -4542,20 +4645,40 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropInventory)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetBlend)
 {
-	ACTION_PARAM_START(4);
+	ACTION_PARAM_START(5);
 	ACTION_PARAM_COLOR(color, 0);
 	ACTION_PARAM_FLOAT(alpha, 1);
 	ACTION_PARAM_INT(tics, 2);
 	ACTION_PARAM_COLOR(color2, 3);
+	ACTION_PARAM_FLOAT(alpha2, 4);
 
 	if (color == MAKEARGB(255,255,255,255)) color=0;
 	if (color2 == MAKEARGB(255,255,255,255)) color2=0;
-	if (!color2.a)
+	// [Doruk-Aksoy] Zandronum's fade out keeps its colour; UZDoom's fades to black, which only a fade to an alpha of its own does here.
+	if (ComputeBlendKeepsFirstColor(color2.a, alpha2))
 		color2 = color;
 
+	// [Doruk-Aksoy] uzdoom@fa0082aef6fcb4aa84bb8bb2b8028ed47b1030e2: a second alpha fades in or between, and the fade ends clear.
 	new DFlashFader(color.r/255.0f, color.g/255.0f, color.b/255.0f, alpha,
-					color2.r/255.0f, color2.g/255.0f, color2.b/255.0f, 0,
-					(float)tics/TICRATE, self);
+					color2.r/255.0f, color2.g/255.0f, color2.b/255.0f, alpha2,
+					(float)tics/TICRATE, self, true);
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] A_SetMugshotState(name), uzdoom@fb3d4bd42a7b46d0652c87a0cde7b0c641d095bd: the mugshot
+// of whoever views from this actor, which the server sends them.
+//
+//===========================================================================
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetMugshotState)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_STRING(name, 0);
+
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	zx::decorateuzdoom::SetMugShotState(self, name, true);
 }
 
 
@@ -5764,6 +5887,50 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeFlag)
 
 //===========================================================================
 //
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_SetFriendly, A_ChangeCountFlags and A_ChangeLinkFlags, each a named flag change through
+// features/actor-flags, which keeps the map's totals, relinks and tells clients as A_ChangeFlag does.
+//
+//===========================================================================
+
+// [Doruk-Aksoy] UZDoom's FLAG_NO_CHANGE (-1) leaves the flag alone, and any other value sets it when not 0.
+static void ChangeFlagUnlessNoChange(AActor *self, const char *flag, int value)
+{
+	if (value != -1)
+		zx::actorflags::ChangeActorFlag(self, flag, value != 0, false, false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetFriendly)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_BOOL(set, 0);
+
+	zx::actorflags::ChangeActorFlag(self, "FRIENDLY", set, false, false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeCountFlags)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(kill, 0);
+	ACTION_PARAM_INT(item, 1);
+	ACTION_PARAM_INT(secret, 2);
+
+	ChangeFlagUnlessNoChange(self, "COUNTKILL", kill);
+	ChangeFlagUnlessNoChange(self, "COUNTITEM", item);
+	ChangeFlagUnlessNoChange(self, "COUNTSECRET", secret);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeLinkFlags)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(blockmap, 0);
+	ACTION_PARAM_INT(sector, 1);
+
+	ChangeFlagUnlessNoChange(self, "NOBLOCKMAP", blockmap);
+	ChangeFlagUnlessNoChange(self, "NOSECTOR", sector);
+}
+
+//===========================================================================
+//
 // A_CheckFlag
 //
 //===========================================================================
@@ -6421,6 +6588,39 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 		pitch = clamp<int>(pitch, min, max);
 	}
 	ref->SetPitch(pitch, !!(flags & SPF_INTERPOLATE));
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_FaceMovementDirection turns an actor to where it moves, each turn bounded by its limit, run where
+// A_SetAngle and A_SetPitch run.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FaceMovementDirection)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_DOUBLE(offset, 0);
+	ACTION_PARAM_DOUBLE(anglelimit, 1);
+	ACTION_PARAM_DOUBLE(pitchlimit, 2);
+	ACTION_PARAM_INT(flags, 3);
+	ACTION_PARAM_INT(ptr, 4);
+
+	AActor *mobj = COPY_AAPTR(self, ptr);
+	if (mobj == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+	// [Doruk-Aksoy] Pitch is a signed angle, so it is read as one before turning into degrees.
+	const FaceMovementTurn turn = ComputeFaceMovementDirection(ANGLE2DBL(mobj->angle), ANGLE2DBL((int)(angle_t)mobj->pitch),
+		FIXED2DBL(mobj->velx), FIXED2DBL(mobj->vely), FIXED2DBL(mobj->velz), offset, anglelimit, pitchlimit, flags);
+	ACTION_SET_RESULT(turn.acts);
+	const bool interpolate = (flags & kFmdfInterpolate) != 0;
+	if (turn.setAngle)
+		mobj->SetAngle(FLOAT2ANGLE(turn.angle), interpolate);
+	if (turn.setPitch)
+		mobj->SetPitch((int)FLOAT2ANGLE(turn.pitch), interpolate);
 }
 
 //===========================================================================

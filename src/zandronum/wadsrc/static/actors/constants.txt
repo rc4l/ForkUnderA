@@ -204,6 +204,8 @@ const int STYLE_Shaded = 8;
 const int STYLE_TranslucentStencil = 9;
 const int STYLE_Shadow = 10;
 const int STYLE_Subtract = 11;
+const int STYLE_AddStencil = 12;	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the two styles UZDoom names after Subtract
+const int STYLE_AddShaded = 13;
 
 // Morph constants
 const int MRF_ADDSTAMINA = 1;
@@ -489,6 +491,14 @@ Const Int FAF_NODISTFACTOR = 8;
 // flags for A_SetPitch/SetAngle/SetRoll
 const int SPF_FORCECLAMP = 1;
 const int SPF_INTERPOLATE = 2;
+
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_ChangeCountFlags and A_ChangeLinkFlags leave a flag alone when given this.
+const int FLAG_NO_CHANGE = -1;
+
+// Flags for A_FaceMovementDirection
+const int FMDF_NOPITCH = 1;
+const int FMDF_INTERPOLATE = 2;
+const int FMDF_NOANGLE = 4;
 
 
 // flags for A_CheckLOF

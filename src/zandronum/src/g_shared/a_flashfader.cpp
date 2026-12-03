@@ -2,8 +2,10 @@
 #include "g_level.h"
 #include "d_player.h"
 #include "farchive.h"
+#include "doomstat.h"	// [Doruk-Aksoy] SaveVersion
 // [CW] New include.
 #include "sv_commands.h"
+#include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeFlashFaderEndAlpha
 
 IMPLEMENT_POINTY_CLASS (DFlashFader)
  DECLARE_POINTER (ForWho)
@@ -15,20 +17,23 @@ DFlashFader::DFlashFader ()
 
 DFlashFader::DFlashFader (float r1, float g1, float b1, float a1,
 						  float r2, float g2, float b2, float a2,
-						  float time, AActor *who)
-	: TotalTics ((int)(time*TICRATE)), StartTic (level.time), ForWho (who)
+						  float time, AActor *who, bool terminate)
+	: TotalTics ((int)(time*TICRATE)), StartTic (level.time), ForWho (who), Terminate (terminate)
 {
 	Blends[0][0]=r1; Blends[0][1]=g1; Blends[0][2]=b1; Blends[0][3]=a1;
 	Blends[1][0]=r2; Blends[1][1]=g2; Blends[1][2]=b2; Blends[1][3]=a2;
 
 	// [CW] If we're the server, tell this client to do the fade.
 	// [BB] Only possible if who is not a NULL pointer.
-	if ( who && (NETWORK_GetState( ) == NETSTATE_SERVER) )
-		SERVERCOMMANDS_DoFlashFader( Blends[0][0], Blends[0][1], Blends[0][2], Blends[0][3], Blends[1][0], Blends[1][1], Blends[1][2], Blends[1][3], time, ULONG( who->player - players));
+	// [Doruk-Aksoy] Nor when who is no player, whose index the command could not name.
+	if ( who && who->player && (NETWORK_GetState( ) == NETSTATE_SERVER) )
+		SERVERCOMMANDS_DoFlashFader( Blends[0][0], Blends[0][1], Blends[0][2], Blends[0][3], Blends[1][0], Blends[1][1], Blends[1][2], Blends[1][3], time, ULONG( who->player - players), terminate );
 }
 
 void DFlashFader::Destroy ()
 {
+	// [Doruk-Aksoy] uzdoom@fa0082aef6fcb4aa84bb8bb2b8028ed47b1030e2: an A_SetBlend fade ends clear, whatever alpha it faded to.
+	Blends[1][3] = ComputeFlashFaderEndAlpha(Blends[1][3], Terminate);
 	SetBlend (1.f);
 	Super::Destroy();
 }
@@ -40,6 +45,11 @@ void DFlashFader::Serialize (FArchive &arc)
 	for (int i = 1; i >= 0; --i)
 		for (int j = 3; j >= 0; --j)
 			arc << Blends[i][j];
+	// [Doruk-Aksoy] SAVEVER 4563; an older save's fader was an ACS one or ended at alpha 0 anyway.
+	if (SaveVersion >= 4563)
+		arc << Terminate;
+	else
+		Terminate = false;
 }
 
 void DFlashFader::Tick ()

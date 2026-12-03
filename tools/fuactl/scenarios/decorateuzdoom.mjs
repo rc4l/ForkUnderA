@@ -14,7 +14,7 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 2560, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3072, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -45,6 +45,13 @@ const RENDER2_FLAGS = ["INVISIBLEINMIRRORS", "ONLYVISIBLEINMIRRORS", "NODYNAMICL
 const renderFlagCheck = (id, what, flags, changed) => ({ id, what: `${what}, set from DECORATE and by A_ChangeFlag`, props: flags.map((f) => `+${f}`),
   states: [`TNT1 A 0 A_ChangeFlag("${changed}", false)`, `TNT1 A 0 A_CheckFlag("${changed}", "Failed")`, `TNT1 A 0 A_ChangeFlag("${changed}", true)`, ...allFlagsSet(flags)] });
 const allFlagsSet = (flags) => flags.flatMap((f, i) => [`TNT1 A 0 A_CheckFlag("${f}", "Flag${i}")`, "Goto Failed", `Flag${i}:`]).concat(["Goto Passed"]);
+// [Doruk-Aksoy] Goes to Failed unless each flag is set or clear as `want` says, each set one jumping past its own label.
+let flagLabels = 0;
+const flagsState = (want) => Object.entries(want).flatMap(([f, on]) => {
+  if (!on) return [`TNT1 A 0 A_CheckFlag("${f}", "Failed")`];
+  const label = `Set${flagLabels++}`;
+  return [`TNT1 A 0 A_CheckFlag("${f}", "${label}")`, "Goto Failed", `${label}:`];
+});
 // [Doruk-Aksoy] UZDoom's gameplay flags now at its bits (features/decorate-uzdoom).
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
@@ -404,6 +411,28 @@ export const CHECKS = [
     states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
       'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
       "TNT1 A -1", "Stop"] },
+  { id: "setfriendly", what: "A_SetFriendly sets and clears FRIENDLY",
+    states: ["TNT1 A 0 A_SetFriendly(true)", 'TNT1 A 0 A_CheckFlag("FRIENDLY", "Friend")', "Goto Failed", "Friend:", "TNT1 A 0 A_SetFriendly(false)",
+      'TNT1 A 0 A_CheckFlag("FRIENDLY", "Failed")', "Goto Passed"] },
+  { id: "changecount", what: "A_ChangeCountFlags sets what it is given and leaves FLAG_NO_CHANGE alone", props: ["+COUNTSECRET"],
+    states: ["TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)", ...flagsState({ COUNTITEM: true, COUNTSECRET: true, COUNTKILL: false }),
+      "TNT1 A 0 A_ChangeCountFlags(0, 0, 0)", ...flagsState({ COUNTITEM: false, COUNTSECRET: false, COUNTKILL: false }), "Goto Passed"] },
+  { id: "changelink", what: "A_ChangeLinkFlags sets NOBLOCKMAP and NOSECTOR, FLAG_NO_CHANGE leaving one alone",
+    states: ["TNT1 A 0 A_ChangeLinkFlags(1)", ...flagsState({ NOBLOCKMAP: true, NOSECTOR: false }), "TNT1 A 0 A_ChangeLinkFlags(0, 1)",
+      ...flagsState({ NOBLOCKMAP: false, NOSECTOR: true }), "TNT1 A 0 A_ChangeLinkFlags(FLAG_NO_CHANGE, 0)", ...flagsState({ NOBLOCKMAP: false, NOSECTOR: false }), "Goto Passed"] },
+  { id: "setrenderstyle", what: "A_SetRenderStyle sets alpha, clamped to 0..1", states: ["TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)", need(near("alpha", 0.25)),
+    "TNT1 A 0 A_SetRenderStyle(3, STYLE_Subtract)", jumpIf(near("alpha", 1))] },
+  // [Doruk-Aksoy] Moving north and up at 45 degrees; ours reads angles from 0 to 360 and UZDoom pitch from -90 to 90, so 315 is UZDoom's -45.
+  { id: "facemovement", what: "A_FaceMovementDirection faces the velocity, its angle turn bounded by anglelimit plus its offset",
+    states: ["TNT1 A 0 A_ChangeVelocity(0, 8, 8)", "TNT1 A 0 A_FaceMovementDirection", "TNT1 A 0 A_Stop",
+      need(all(near("angle", 90, 0.01), `(${near("pitch", -45, 0.01)} || ${near("pitch", 315, 0.01)})`)),
+      "TNT1 A 0 A_SetAngle(0)", "TNT1 A 0 A_ChangeVelocity(0, 8, 0)", "TNT1 A 0 A_FaceMovementDirection(10, 30, 0, FMDF_NOPITCH)", "TNT1 A 0 A_Stop",
+      jumpIf(near("angle", 40, 0.01))] },
+  // [Doruk-Aksoy] A monster's calls: what they do is judged on a player and a channel (decorateweapons, the sound-channels skill); here both engines take the same arguments.
+  { id: "soundsblend", what: "A_StopSounds, A_StopAllSounds, A_SoundVolume, A_StartSoundIfNotSame, A_SetBlend's alpha2, A_SetMugshotState and A_WeaponOffset run on a monster",
+    states: ['TNT1 A 0 A_StartSound("misc/i_pkup", CHAN_BODY, CHANF_LOOP)', "TNT1 A 0 A_SoundVolume(CHAN_BODY, 0.5)", "TNT1 A 0 A_StopSounds(2, 1)",
+      'TNT1 A 0 A_StartSoundIfNotSame("misc/i_pkup", "misc/i_pkup", CHAN_WEAPON)', "TNT1 A 0 A_StopAllSounds", 'TNT1 A 0 A_SetBlend("Red", 0, 1, "Red", 0.5)',
+      'TNT1 A 0 A_SetMugshotState("Grin")', "TNT1 A 0 A_WeaponOffset(3, 2, WOF_ADD)", "Goto Passed"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -420,12 +449,25 @@ export function checkDecorate(c) {
   return actorDef(checkClass(c), [...(c.vars || []), "+NOGRAVITY", ...(c.props || [])], ["TNT1 A 2", ...c.states, ...fallThrough, ...verdict], FIRST_NUM + CHECKS.indexOf(c));
 }
 
+// [Doruk-Aksoy] The flags word's bits the live changes read (actor.h).
+const MF = { NOSECTOR: 0x8, NOBLOCKMAP: 0x10, COUNTKILL: 0x400000, COUNTITEM: 0x800000, FRIENDLY: 0x8000000 };
+
 // [Doruk-Aksoy] Actors script 1 spawns once the clients are in, so their changes go out live rather than with the join: each one's class, what it does, and what a client must then hold.
+// [Doruk-Aksoy] `same` names the row fields a client must share with the server, and `bits` the only bits of one compared, since a snapshot client hides its legacy copy with NOSECTOR.
 export const LIVE = [
   { cls: "ZxLiveNone", props: ['Translation "Ice"'], states: ["TNT1 A 2", 'TNT1 A 0 A_SetTranslation("None")'], expect: (r) => r.tr === 0, what: "translation 0" },
   { cls: "ZxLiveReset", props: ['Translation "Ice"'], fua: true, what: "the class's translation back",
     states: ["TNT1 A 2", 'TNT1 A 0 A_SetTranslation("None")', "TNT1 A 10", "TNT1 A 0 A_fua_ResetTranslation"], expect: (r) => r.tr !== 0 },
   { cls: "ZxLiveScale", states: ["TNT1 A 2", "TNT1 A 0 A_SetScale(2, 0, AAPTR_DEFAULT, true)"], expect: (r) => r.sx === 2 && r.sy === 0, what: "scale 2x0" },
+  // [Doruk-Aksoy] A_SetRenderStyle's style must be the one a class of `RenderStyle Add` starts with, and its alpha a quarter.
+  { cls: "ZxLiveAddRef", props: ["RenderStyle Add"], states: ["TNT1 A 2"], expect: () => true, what: "the style it starts with", same: ["style"] },
+  { cls: "ZxLiveStyle", states: ["TNT1 A 2", "TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)"], what: "alpha 0.25 drawn as Add", same: ["alpha", "style"],
+    expect: (r, actors) => Math.abs(r.alpha - 0.25) < 1e-6 && r.style === actors.find((a) => a.c === "ZxLiveAddRef")?.style },
+  { cls: "ZxLiveFriend", states: ["TNT1 A 2", "TNT1 A 0 A_SetFriendly(true)"], expect: (r) => (r.fl & MF.FRIENDLY) !== 0, what: "FRIENDLY", same: ["fl"], bits: { fl: MF.FRIENDLY } },
+  { cls: "ZxLiveLink", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeLinkFlags(1, 1)"], expect: (r) => (r.fl & (MF.NOBLOCKMAP | MF.NOSECTOR)) === (MF.NOBLOCKMAP | MF.NOSECTOR),
+    what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP } },
+  { cls: "ZxLiveCount", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)"], expect: (r) => (r.fl & (MF.COUNTITEM | MF.COUNTKILL)) === MF.COUNTITEM,
+    what: "COUNTITEM alone", same: ["fl"], bits: { fl: MF.COUNTITEM | MF.COUNTKILL } },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -516,9 +558,12 @@ export function judgeLive(actors, serverActors = null, { withFua = true } = {}) 
   for (const l of liveFor(withFua)) {
     const r = actors.find((a) => a.c === l.cls);
     if (!r) { faults.push(`${l.cls}: not held`); continue; }
-    if (!l.expect(r)) faults.push(`${l.cls}: translation ${r.tr}, scale ${r.sx}x${r.sy}, not ${l.what}`);
+    const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
+    if (!l.expect(r, actors)) faults.push(`${l.cls}: ${held}, not ${l.what}`);
     const s = serverActors && serverActors.find((a) => a.c === l.cls);
-    if (serverActors && (!s || s.tr !== r.tr || s.sx !== r.sx || s.sy !== r.sy)) faults.push(`${l.cls}: unlike the server's`);
+    const part = (row, k) => (l.bits && l.bits[k] !== undefined ? row[k] & l.bits[k] : row[k]);
+    const differ = s ? (l.same || ["tr", "sx", "sy"]).filter((k) => part(s, k) !== part(r, k)) : [];
+    if (serverActors && (!s || differ.length)) faults.push(`${l.cls}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
   }
   return faults;
 }

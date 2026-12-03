@@ -841,6 +841,168 @@ actor GrudgeKnight : HellKnight
 }
 ```
 
+`A_SetFriendly(set)` makes its caller friendly or hostile and keeps the map's kill total right. Each argument of
+`A_ChangeCountFlags(kill, item, secret)` sets or clears `COUNTKILL`, `COUNTITEM` or `COUNTSECRET` and moves the map's
+totals with it; `FLAG_NO_CHANGE` (the default) leaves that flag alone. `A_ChangeLinkFlags(blockmap, sector)` does the
+same for `NOBLOCKMAP` and `NOSECTOR`, relinking the actor. `A_SetRenderStyle(alpha, style)` sets any `STYLE_` render
+style (`STYLE_AddStencil` and `STYLE_AddShaded` are new) with its alpha, which `A_SetTranslucent` can only do for three.
+`A_FaceMovementDirection(offset, anglelimit, pitchlimit, flags, ptr)` turns an actor to face where it is moving, plus
+`offset` degrees, turning at most `anglelimit` (and `pitchlimit` for pitch) when above 0. `FMDF_NOPITCH` and
+`FMDF_NOANGLE` leave one alone, and `FMDF_INTERPOLATE` smooths the turn. As in UZDoom, a pitch further off than
+`pitchlimit` steps away from the direction of travel rather than towards it.
+
+```
+// An imp that, once hurt, turns on its own kind and stops counting towards the kill total.
+actor TurncoatImp : DoomImp
+{
+    States
+    {
+    Pain:
+        TROO H 2 A_SetFriendly(true)
+        TROO H 2 A_ChangeCountFlags(0)
+        TROO H 2 A_Pain
+        Goto See
+    }
+}
+
+// A rocket that fades into an additive glow as it flies, always pointing along its path.
+actor GlowRocket : Rocket
+{
+    +SEEKERMISSILE
+    States
+    {
+    Spawn:
+        MISL A 1 Bright A_SeekerMissile(5, 10)
+        MISL A 1 Bright A_FaceMovementDirection(0, 0, 0, FMDF_INTERPOLATE)
+        MISL A 0 A_SetRenderStyle(0.6, STYLE_Add)
+        Loop
+    }
+}
+
+// A secret marker that leaves the blockmap and the secret count once its player has found it.
+actor SpentMarker : CustomInventory
+{
+    +COUNTSECRET
+    States
+    {
+    Spawn:
+        BON1 A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_ChangeLinkFlags(1, FLAG_NO_CHANGE)
+        TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, FLAG_NO_CHANGE, 0)
+        Stop
+    }
+}
+```
+
+### Sounds, the view and the status bar
+
+`A_StopSounds(chanmin, chanmax)` stops the caller's sounds on every slot from `chanmin` to `chanmax` (either order);
+`A_StopAllSounds()`, or `A_StopSounds(0, 0)`, stops all of them. `A_SoundVolume(slot, volume)` changes the volume of
+what already plays on a slot, from 0 to 1 (`-1` is every slot). `A_StartSoundIfNotSame(sound, checkagainst, ...)` is
+`A_StartSound` unless the two sounds are the same for the caller, as a player class can alias `*land` to `*grunt`. In a
+netgame the server sends each stop and volume change, and a client that joins later hears loops at their changed volume.
+
+```
+// A cacodemon that hums while it floats, quieter once hurt, and silent once dead.
+actor HummingCaco : Cacodemon
+{
+    States
+    {
+    See:
+        HEAD A 0 A_StartSound("misc/teleport", CHAN_BODY, CHANF_LOOPING)
+        HEAD A 3 A_Chase
+        Goto See+1
+    Pain:
+        HEAD E 3 A_SoundVolume(CHAN_BODY, 0.4)
+        HEAD E 3 A_Pain
+        HEAD F 6
+        Goto See+1
+    Death:
+        HEAD G 8 A_StopAllSounds
+        HEAD H 8 A_Scream
+        HEAD IJ 8
+        HEAD K 8 A_NoBlocking
+        HEAD L -1 A_SetFloorClip
+        Stop
+    }
+}
+
+// A key that plays its own pickup sound only when a mod has not made it the plain item sound.
+actor ChimeKey : BlueCard
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_StartSoundIfNotSame("misc/k_pkup", "misc/i_pkup", CHAN_ITEM)
+        Stop
+    }
+}
+
+// A lift's engine that stops its motor and brake slots together and leaves its alarm on slot 5 running.
+actor LiftEngine
+{
+    +NOBLOCKMAP
+    +NOGRAVITY
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A 0 A_StartSound("plats/pt1_mid", CHAN_WEAPON, CHANF_LOOPING)
+        TNT1 A 0 A_StartSound("doors/dr1_clos", CHAN_VOICE, CHANF_LOOPING)
+        TNT1 A 0 A_StartSound("misc/spawn", 5, CHANF_LOOPING)
+        TNT1 A 105
+        TNT1 A -1 A_StopSounds(CHAN_WEAPON, CHAN_VOICE)
+        Stop
+    }
+}
+```
+
+`A_SetBlend(color1, alpha, tics, color2, alpha2)` takes the alpha it fades to as its last argument, so a fade can come
+in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no `color2` and no `alpha2`, the fade
+keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). `A_WeaponOffset(x, y,
+flags)` moves the weapon as `A_OverlayOffset` moves its layer, with the same `WOF_` flags; `A_WeaponReady` sets it back
+unless given `WRF_NOBOB`. `A_SetMugshotState(name)` sets the status bar face of whoever views from the caller. In a
+netgame it reaches only that player, and so does ACS `SetMugshotState`, which no longer changes every player's face.
+
+```
+// A sphere that floods the view gold over a second, then lets it clear, and makes its finder grin.
+actor GoldSphere : CustomInventory
+{
+    +COUNTITEM
+    +INVENTORY.AUTOACTIVATE
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_SetBlend("Gold", 0, 35, "Gold", 0.4)
+        TNT1 A 0 A_SetMugshotState("Grin")
+        Stop
+    }
+}
+
+// A pistol that kicks up and right on each shot and settles back on its own.
+actor KickPistol : Pistol
+{
+    States
+    {
+    Ready:
+        PISG A 1 A_WeaponReady
+        Loop
+    Fire:
+        PISG A 4
+        PISG B 0 A_FireBullets(5.6, 0, 1, 5, "BulletPuff")
+        PISG B 6 A_WeaponOffset(4, 38)
+        PISG C 4 A_WeaponOffset(-2, -3, WOF_ADD | WOF_INTERPOLATE)
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
@@ -1121,6 +1283,7 @@ actor Rammer : LostSoul
   Spectators receive nothing.
 - `A_CheckForResurrection("Raise")` names a state by its label here; UZDoom's DECORATE refuses a label for that
   parameter, so a mod meant for both calls it without one and uses `Heal`.
+- `A_SetBlend` with neither `color2` nor `alpha2` fades out in its own colour; UZDoom's fades toward black.
 - Not here yet: `MASTERNOSEE`, the render flags not on [their page](Render_flags.md), and the player-movement and
   shadow flags.
 

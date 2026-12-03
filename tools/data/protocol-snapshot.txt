@@ -293,7 +293,7 @@ SVC_DESTROYWAGGLE                      : Short
 SVC_DOCEILING                          : Byte Long Byte Long Long Long Byte Byte Short Short
 SVC_DODOOR                             : Long Byte Long Byte Short Short
 SVC_DOELEVATOR                         : Byte Long Long Byte Long Long Short
-SVC_DOFLASHFADER                       : Float Float Float Float Float Float Float Float Float Byte
+SVC_DOFLASHFADER                       : Float Float Float Float Float Float Float Float Float Byte Byte
 SVC_DOFLOOR                            : Byte Long Byte Long Long Byte Byte Short
 SVC_DOGAMEMODECOUNTDOWN                : Short
 SVC_DOGAMEMODEFIGHT                    : Byte
