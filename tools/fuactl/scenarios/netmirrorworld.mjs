@@ -98,7 +98,8 @@ export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons
   + lasting("MwSpark", "") + lasting("MwShot", "  +MISSILE\n  Speed 0\n")
   + lasting("MwExSpark", "") + SPARKER_DECORATE + SEEKER_DECORATE
   + lasting("MwTrail", "  +MISSILE\n  Speed 0\n") + BALL_DECORATE
-  + lasting("MwBallTrail", "  +MISSILE\n  Speed 0\n")
+  // [Kaori-Chani] +NOCLIP, or a trail spawned within its radius of the block fails its spawn move.
+  + lasting("MwBallTrail", "  +MISSILE\n  +NOCLIP\n  Speed 0\n")
   + pistol("MwPlainPistol", "BulletPuff") + pistol("MwSoundPistol", "MwSoundPuff");
 export const AREA = [1000, 600, 0, 450];
 const LANE = { x: 600, y: 700, z: 16 };

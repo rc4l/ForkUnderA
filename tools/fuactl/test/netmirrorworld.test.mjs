@@ -31,6 +31,8 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data),
     /BAL1 A 1 A_CustomMissile\("MwBallTrail", 0, 0, 0, 0\)\n {4}BAL1 B 1/,
     "two flight frames, so a ball's records change state in flight");
+  assert.match(String(files[1].data), /actor MwBallTrail\n\{[^}]*\+MISSILE\n {2}\+NOCLIP\n/,
+    "a trail at the stop survives its spawn move against the block");
   assert.match(String(files[1].data), /A_CustomMissile\("MwTrail", 0, 0, 0, 0\)/);
   assert.match(String(files[1].data),
     /actor MwTrail\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
