@@ -1083,6 +1083,9 @@ void zx::netsnapshot::CosmeticCountsReset()
 
 void zx::netsnapshot::LevelUnloaded()
 {
+	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
+	// dress the mirror that takes one.
+	g_ghostProps.Clear();
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();

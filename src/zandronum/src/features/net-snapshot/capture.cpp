@@ -4529,6 +4529,8 @@ void zx::netsnapshot::MapChanged()
 	// Same reason: mover slot identity is a thinker pointer, and the teardown
 	// frees every thinker on the map.
 	MoverReset();
+	// [Kaori-Chani] And the property slots and marks, keyed by ids the next map reissues.
+	PropForget();
 
 	// Per-client believed sets first, every id in them about to be reused.
 	ServerInit();
