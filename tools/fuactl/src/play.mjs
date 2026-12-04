@@ -311,6 +311,7 @@ async function launchChecked(opts, port) {
     const c = new BridgeClient();
     await c.connect(inst.port, { token: inst.token });
     await c.waitHello();
+    c.noteCvars(inst.cvars);
     let world;
     try {
       const cheats = [];
@@ -369,6 +370,8 @@ export async function withLockedInstance(opts, body, { launch = play, connect = 
   try {
     inst = await launch({ ...opts, lock: true });
     c = await connect(inst.port, inst.token);
+    // [Doruk-Aksoy] Waits on an engine launched with a slow cvar stretch from the first rpc.
+    c.noteCvars?.(inst.cvars);
     const result = await body(c, inst);
     // [rc4l] A body that judged a dead engine without throwing, its console command's log come back empty, still fails with the crash's frames.
     const crashed = crashedError(inst, null);

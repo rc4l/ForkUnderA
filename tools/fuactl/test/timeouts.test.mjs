@@ -10,3 +10,27 @@ test("timeouts stretch by FUACTL_TIMEOUT_SCALE and never shrink", () => {
   assert.equal(scaled(8000, { FUACTL_TIMEOUT_SCALE: "2.5" }), 20000);
   assert.equal(scaled(8000, {}), 8000);
 });
+
+// [Doruk-Aksoy] hwshadernames and hwmaterials timed out at 8 s under fua_dg_spirv_optimize 1 on a busy machine, the optimizer compiling every shader about 6 times slower.
+test("a slow cvar stretches an engine's waits, and only at the value that is slow", async () => {
+  const { slowCvarScale, slowCvarsSet, SLOW_CVARS } = await import("../src/timeouts.mjs");
+  assert.equal(SLOW_CVARS.fua_dg_spirv_optimize[1], 4);
+  assert.equal(slowCvarScale({ fua_dg_spirv_optimize: 1 }), 4);
+  assert.equal(slowCvarScale({ fua_dg_spirv_optimize: " 1" }), 4);
+  assert.equal(slowCvarScale({ fua_dg_spirv_optimize: 0 }), 1);
+  assert.equal(slowCvarScale({ fua_dg_spirv_optimize: -1 }), 1);
+  assert.equal(slowCvarScale({ snd_sfxvolume: 0 }), 1);
+  assert.equal(slowCvarScale(undefined), 1);
+  assert.equal(slowCvarScale({ a: 1, b: 2 }, { a: { 1: 3 }, b: { 2: 5 } }), 5);
+});
+
+test("a console line's slow cvar sets are read, in every form a scenario writes them", async () => {
+  const { slowCvarsSet } = await import("../src/timeouts.mjs");
+  assert.deepEqual(slowCvarsSet("fua_dg_spirv_optimize 1"), { fua_dg_spirv_optimize: "1" });
+  assert.deepEqual(slowCvarsSet("set fua_dg_spirv_optimize \"0\""), { fua_dg_spirv_optimize: "0" });
+  assert.deepEqual(slowCvarsSet("r_drawplayersprites 0; seta fua_dg_spirv_optimize 1\nmap MAP01"), { fua_dg_spirv_optimize: "1" });
+  assert.deepEqual(slowCvarsSet("fua_dg_spirv_optimize"), {});
+  assert.deepEqual(slowCvarsSet("map MAP01"), {});
+  assert.deepEqual(slowCvarsSet(""), {});
+  assert.deepEqual(slowCvarsSet(undefined), {});
+});

@@ -145,6 +145,9 @@ Each mode breaks in its own way, and a pass in one says nothing about the other:
   than on GL (QPack's `Fire.fs` does, on UZDoom's Vulkan backend as well).
 - Run any test engine under a watchdog that stops it past a few GB, so a runaway allocation fails the
   run instead of the machine.
+- The optimizer compiles every shader about 6 times slower, so fuactl waits 4 times longer on an engine
+  that holds `fua_dg_spirv_optimize 1`, from its launch or its console (`SLOW_CVARS` in
+  `tools/fuactl/src/timeouts.mjs`). Before that, a busy machine failed such runs with an 8 s rpc timeout.
 
 ## Files
 

@@ -1,7 +1,7 @@
 // BridgeClient: an RPC/event connection to a running engine's native bridge (loopback NDJSON v2).
 import net from "node:net";
 import { drainLines, frameRequest, classify } from "./proto.mjs";
-import { scaled } from "./timeouts.mjs";
+import { scaled, slowCvarScale, slowCvarsSet } from "./timeouts.mjs";
 
 // [rc4l] Why a connection got no hello: the engine took it but never greeted it, which an older bridge also did to every client but its first.
 export function helloTimeoutMessage(timeoutMs) {
@@ -22,6 +22,17 @@ export class BridgeClient {
     this.eventHandlers = [];       // (event, data) => void
     this.hello = null;
     this._helloWaiters = [];
+    this.slowCvars = {};
+  }
+
+  // [Doruk-Aksoy] Records cvars the engine holds, from its launch or a console line, so waits on it stretch while a slow one is on (SLOW_CVARS).
+  noteCvars(cvars) {
+    Object.assign(this.slowCvars, cvars);
+  }
+
+  // [Doruk-Aksoy] A timeout in milliseconds for this engine: FUACTL_TIMEOUT_SCALE's, stretched again by the slow cvars it holds.
+  scaled(ms) {
+    return Math.round(scaled(ms) * slowCvarScale(this.slowCvars));
   }
 
   connect(port, { host = "127.0.0.1", token = null, timeoutMs = scaled(8000) } = {}) {
@@ -75,7 +86,8 @@ export class BridgeClient {
 
   onEvent(fn) { this.eventHandlers.push(fn); return () => { const i = this.eventHandlers.indexOf(fn); if (i >= 0) this.eventHandlers.splice(i, 1); }; }
 
-  rpc(cmd, args, timeoutMs = scaled(8000)) {
+  rpc(cmd, args, timeoutMs = this.scaled(8000)) {
+    if (cmd === "console.exec") this.noteCvars(slowCvarsSet(args?.text));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const to = setTimeout(() => { this.pending.delete(id); reject(new Error(rpcTimeoutMessage(cmd, timeoutMs))); }, timeoutMs);
