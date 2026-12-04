@@ -17,8 +17,8 @@ export function buildStandaloneMoveWad() {
   m.block(160, 300, 352, 420, { heightfloor: 0, heightceiling: 256, texturefloor: "FLAT14", textureceiling: "CEIL3_5",
     lightlevel: 192, id: PLATFORM_TAG }, room, () => ({ texturebottom: "REDWALL" }));
   m.thing({ x: 256, y: 120, angle: 90, type: 1 });
-  // [rc4l] Closed script 2: six tics after it is run, once the bake is done, the platform rises 64 at 8 a tic.
-  const behavior = acs0([PCD.DELAYDIRECT, 6, ...callSpecial(SPECIAL.Floor_RaiseByValue, [PLATFORM_TAG, 64, 64]), PCD.TERMINATE],
+  // [rc4l] Closed script 2: six tics after it is run, once the bake is done, the platform rises 64 at 32 a tic, done well inside UZDoom's 15-tic hold.
+  const behavior = acs0([PCD.DELAYDIRECT, 6, ...callSpecial(SPECIAL.Floor_RaiseByValue, [PLATFORM_TAG, 256, 64]), PCD.TERMINATE],
     [], { open: false, number: 2 });
   return wad(mapLumps("MAP01", m, { behavior }));
 }
