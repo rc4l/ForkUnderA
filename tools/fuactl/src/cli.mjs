@@ -28,6 +28,7 @@ import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
 import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
 import { describeValidation, withValidationReports } from "./validation.mjs";
+import { parseExpectFail, classifyOutcome, staleEntries } from "./expectfail.mjs";
 import { abPerf } from "./abperf.mjs";
 import { measureCosts, formatCosts } from "./costs.mjs";
 import { runFps, fpsModes } from "./fps.mjs";
@@ -222,7 +223,7 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; each scenario then runs again with its Vulkan side on OpenGL against Vulkan, every box at OPENGL_CEILING (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--expect-fail FILE] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; each scenario then runs again with its Vulkan side on OpenGL against Vulkan, every box at OPENGL_CEILING (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
   motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, Vulkan and GL, sim running
@@ -431,6 +432,12 @@ async function main() {
       const jobs = suiteJobs({ jobs: flags.jobs, port: flags.port, hidden: process.env.FUACTL_HIDDEN !== "0" });
       if (!Number.isInteger(jobs) || jobs < 1) { console.error(`--jobs wants a whole number of 1 or more, not ${flags.jobs}`); process.exit(2); }
       if (jobs > 1 && !flags.port) { console.error(`--jobs needs --port P, worker k running on P + ${WORKER_PORT_SPAN}k`); process.exit(2); }
+      // [Doruk-Aksoy] --expect-fail FILE lists the failures a gate knows of, which are neither run again alone nor counted as the run's failures.
+      let expectations = null;
+      if (flags["expect-fail"] !== undefined) {
+        try { expectations = parseExpectFail(fs.readFileSync(String(flags["expect-fail"]), "utf8")); } catch (e) { console.error(`--expect-fail ${flags["expect-fail"]}: ${e.message}`); process.exit(2); }
+      }
+      const expectRan = new Set(), expectMatched = new Set();
       const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scenarios");
       const files = templateScenarioFiles(dir, rest);
       // [rc4l] --side S --cvar k=v runs a scenario with one side changed, to show a regression test fails under the behaviour it guards against.
@@ -471,8 +478,14 @@ async function main() {
         if (validation.length) out = { ...out, lines: [...out.lines, ...validation], code: 1 };
         const secs = (Date.now() - t0) / 1000;
         if (!out.skipped && !again) times[id] = secs;
+        if (expectations && !out.skipped) {
+          const verdict = classifyOutcome(f.slice(0, -4), out, expectations);
+          expectRan.add(f.slice(0, -4));
+          verdict.matched.forEach((e) => expectMatched.add(e));
+          out = { ...out, expected: verdict.kind === "expected" };
+        }
         // [Doruk-Aksoy] Each scenario's time on its last line, which is what --jobs and --quick are judged by.
-        const lines = out.skipped ? out.lines : [...out.lines.slice(0, -1), `${out.lines.at(-1)} (${secs.toFixed(1)}s${again ? ", again alone" : ""})`];
+        const lines = out.skipped ? out.lines : [...out.lines.slice(0, -1), `${out.lines.at(-1)} (${secs.toFixed(1)}s${again ? ", again alone" : ""}${out.expected ? ", expected" : ""})`];
         for (const l of lines.filter((x) => showPasses || !x.startsWith("PASS"))) console.log(`${(r.label ? `${r.label} ` : "") + f.slice(0, -4).padEnd(18)} ${l}`);
         return out;
       };
@@ -480,13 +493,16 @@ async function main() {
       // [Doruk-Aksoy] One that failed beside others runs again alone, a busy machine having moved its timing, and passes if it passes there.
       let aloneOnly = 0;
       if (jobs > 1) for (const [i, out] of outs.entries()) {
-        if (!out || out.code === 0 || !beside(items[i])) continue;
+        if (!out || out.code === 0 || out.expected || !beside(items[i])) continue;
         outs[i] = await runOne(items[i], 0, true);
         if (outs[i] && outs[i].code === 0) aloneOnly++;
       }
       writeScenarioTimes(times);
-      for (const out of outs.filter(Boolean)) { if (out.skipped) skipped++; if (out.code !== 0) failed++; }
-      const ran = `${skipped ? ` (${skipped} skipped)` : ""}${aloneOnly ? ` (${aloneOnly} passed only alone)` : ""} in ${((Date.now() - started) / 60000).toFixed(1)} min`;
+      let expectedFails = 0;
+      for (const out of outs.filter(Boolean)) { if (out.skipped) skipped++; if (out.code !== 0 && out.expected) expectedFails++; else if (out.code !== 0) failed++; }
+      const ran = `${skipped ? ` (${skipped} skipped)` : ""}${expectedFails ? ` (${expectedFails} failed as expected)` : ""}${aloneOnly ? ` (${aloneOnly} passed only alone)` : ""} in ${((Date.now() - started) / 60000).toFixed(1)} min`;
+      // [Doruk-Aksoy] An entry whose scenario ran and never failed that way is named, so the list is cut as the failures are fixed.
+      for (const e of expectations ? staleEntries(expectations, expectRan, expectMatched) : []) console.log(`expected to fail, now passes: ${e.scenario} ${e.prefix} (line ${e.line} of ${flags["expect-fail"]}); drop it from the list`);
       console.log(failed ? `${failed} scenario(s) failed${ran}` : `every scenario within its limits${ran}`);
       process.exitCode = failed ? 1 : 0;
       break;
