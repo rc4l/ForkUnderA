@@ -110,6 +110,7 @@
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 
 static FRandom pr_camissile ("CustomActorfire");
@@ -1465,6 +1466,11 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 	// [BB] Should the actor not be spawned, taking in account client side only actors?
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, ti ) )
 		return;
+
+	// [Kaori-Chani] features/net-snapshot: a mirror missile whose target is gone aims its trail
+	// back along its velocity, as the server's aims at the shooter behind it.
+	if ( ref == NULL )
+		ref = zx::netsnapshot::MirrorTrailAim( self, aimmode, ptr );
 
 	if (ref != NULL || aimmode==2)
 	{

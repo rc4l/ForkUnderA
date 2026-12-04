@@ -65,6 +65,14 @@ enum { SNAP_AIM_NONE, SNAP_AIM_TARGET, SNAP_AIM_NEVER, SNAP_AIM_UNKNOWN };
 // aim mode and pointer, a computed or combined pointer being unknown.
 int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr);
 
+// [Kaori-Chani] ComputeTrailFallback's answer: whether to aim, and the point's offset.
+struct SnapTrailAim { bool use; int64_t dx, dy, dz; };
+
+// [Kaori-Chani] Where a mirror's trail action aims once its target is gone: `reach` units back on
+// the missile's velocity, from the point it stands at; nowhere for a still one or any other case.
+SnapTrailAim ComputeTrailFallback(bool mirrorAction, bool missile, int need, bool hasTarget,
+	int64_t velx, int64_t vely, int64_t velz, int64_t reach);
+
 // [Kaori-Chani] Whether a missile passes `thing` as it passes its shooter: a mirror's missile and
 // the shooter's own hidden legacy copy, unless the missile hits its owner (+HITOWNER).
 bool ComputeMissilePassesCopy(bool targetIsMirror, bool thingHidden, bool thingIsTargetsCopy,

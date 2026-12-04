@@ -525,9 +525,54 @@ static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
 // [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
 static unsigned int g_tgtNeverHeld = 0;
+// [Kaori-Chani] A trail aimed back along its missile for a target gone (MirrorTrailAim).
+static unsigned int g_tgtFellBack = 0;
+// [Kaori-Chani] The point a fallen-back trail aims at, a hidden MapSpot kept for the map.
+static TObjPtr<AActor> g_msAimPoint;
+// [Kaori-Chani] How far back along the missile the point stands, so a spawn offset barely bends it.
+static const int64_t SNAP_TRAIL_REACH = (int64_t)4096 << FRACBITS;
 static TMap<const PClass*, unsigned int>	g_tgtNoneByClass;
 
 enum { MS_SEED, MS_RESYNC, MS_BEHIND, MS_UNDECIDED, MS_JUMP };
+
+// [Kaori-Chani] The trail fallback's verdict for the mirror running its action, by its aim.
+static SnapTrailAim ms_TrailAim(AActor* pSelf, int need)
+{
+	return ComputeTrailFallback((pSelf != NULL) && (pSelf == g_msSelf),
+		(pSelf != NULL) && ((pSelf->flags & MF_MISSILE) != 0), need,
+		(pSelf != NULL) && (pSelf->target != NULL), (pSelf != NULL) ? pSelf->velx.Raw() : 0,
+		(pSelf != NULL) ? pSelf->vely.Raw() : 0, (pSelf != NULL) ? pSelf->velz.Raw() : 0,
+		SNAP_TRAIL_REACH);
+}
+
+AActor* zx::netsnapshot::MirrorTrailAim(AActor* pSelf, int aimMode, int ptr)
+{
+	const SnapTrailAim aim = ms_TrailAim(pSelf, ComputeAimNeed(true, aimMode, true, ptr));
+	if (aim.use == false)
+		return NULL;
+	AActor* pPoint = g_msAimPoint;
+	if (pPoint == NULL)
+	{
+		// [Kaori-Chani] Made outside the mirror's spawn scope, so neither counted nor owed tics.
+		const bool bSpawns = g_bSnapMirrorSpawns;
+		const unsigned int owed = g_cosOwedNext;
+		g_bSnapMirrorSpawns = false;
+		g_cosOwedNext = 0;
+		pPoint = Spawn("MapSpot", pSelf->x, pSelf->y, pSelf->z, NO_REPLACE);
+		g_bSnapMirrorSpawns = bSpawns;
+		g_cosOwedNext = owed;
+		if (pPoint == NULL)
+			return NULL;
+		pPoint->NetworkFlags |= NETFL_CLIENTSIDEONLY;
+		g_msAimPoint = pPoint;
+	}
+	// [Kaori-Chani] Unlinked (+NOSECTOR, +NOBLOCKMAP), so it moves by its coordinates alone.
+	pPoint->x = pSelf->x + fixed_t::FromRaw(aim.dx);
+	pPoint->y = pSelf->y + fixed_t::FromRaw(aim.dy);
+	pPoint->z = pSelf->z + fixed_t::FromRaw(aim.dz);
+	++g_tgtFellBack;
+	return pPoint;
+}
 
 // The state's owner, not the mirror's class: a goto can reach another class's
 // states, whose parameter expressions that class owns.
@@ -546,7 +591,9 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 		{
 			const int need = MissileNeedsAim(g_msSelf, pState);
 			const bool bNoTarget = (g_msSelf->target == NULL);
-			if ((need == SNAP_AIM_TARGET) && bNoTarget)
+			// [Kaori-Chani] A moving missile falls back instead, counted in MirrorTrailAim.
+			const bool bFallsBack = (need == SNAP_AIM_TARGET) && ms_TrailAim(g_msSelf, need).use;
+			if ((need == SNAP_AIM_TARGET) && bNoTarget && (bFallsBack == false))
 			{
 				if (g_msSelf->flags & MF_MISSILE)
 					++g_tgtNoneMissile;
@@ -624,7 +671,7 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 	if (ComputeMsResync(ring, pWire, longest, recTic))
 		return MS_RESYNC;
-	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + 8))
+	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + SNAP_MS_BEHIND))
 		return MS_BEHIND;
 	const SnapMsEntry<const FState*>& oldest = ComputeMsOldest(ring);
 	if (ms_Reaches(oldest.state, oldest.state->Tics, pWire, age + SNAP_MS_SLACK))
@@ -708,6 +755,8 @@ void zx::netsnapshot::CosmeticSpawn(AActor* pActor)
 
 void zx::netsnapshot::CosmeticForget(AActor* pActor)
 {
+	if ((pActor != NULL) && (pActor == g_msAimPoint))
+		g_msAimPoint = NULL;
 	if (g_cosOwed.CountUsed() > 0)
 		g_cosOwed.Remove(pActor);
 }
@@ -1030,6 +1079,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
+	g_msAimPoint = NULL;
 
 	// The teardown goes into any recording first (9.2).
 	if (RecorderActive())
@@ -2097,7 +2147,7 @@ static bool ghost_RestsAhead(const AActor * pActor, const FState * pWire)
 }
 
 // Advances a mirror's animation, with a ring as the per-frame advance.
-static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL);
+static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false);
 
 // Whether this line stops a body of the class defaults touching it at (sx, sy),
 // by PIT_CheckLine's flags and P_TryMove's plane openings.
@@ -2395,7 +2445,40 @@ static void ghost_ShadowScore(unsigned int id, FState * pWire, int wireTics, int
 	sh.tics = wireTics;
 }
 
-static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing)
+// [Kaori-Chani] Spawner states an advance held back for a jump its record had already made, and
+// the early test's runs and time, for the [snap] mirror spawns line.
+static unsigned int g_msAfterJump = 0, g_msEarlyTests = 0;
+static QWORD g_msEarlyRaw = 0;
+
+// [Kaori-Chani] Whether the record waiting to be set is a jump: today's later verdict, taken
+// before the advance with every reach widened by the tics it owes (ComputeMsEarlyBudget).
+static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, unsigned int age,
+	int owed)
+{
+	if ((pRing == NULL) || (pActor->state == NULL))
+		return false;
+	const tictime_raw_t start = TIC_GetRawCounter();
+	const int budget = ComputeMsEarlyBudget((int)age, owed);
+	bool bResyncs = false, bReach = false;
+	if (pWire != NULL)
+	{
+		const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
+		bResyncs = ComputeMsResync(*pRing, (const FState*)pWire, longest, gametic - (int)age);
+		bReach = (pActor->state == pWire) || ms_Reaches(pActor->state, pActor->tics, pWire, budget);
+		for (unsigned int k = 0; (k < pRing->count) && (bReach == false); ++k)
+		{
+			const FState* pFrom = pRing->e[(pRing->head + SNAP_MS_RING - k) % SNAP_MS_RING].state;
+			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget);
+		}
+	}
+	const bool bSpawns = ComputeMsAdvanceSpawns(true, pWire != NULL,
+		pRing->bSeed || (pRing->count == 0), ghost_RestsAhead(pActor, pWire), bResyncs, bReach);
+	++g_msEarlyTests;
+	g_msEarlyRaw += (QWORD)(TIC_GetRawCounter() - start);
+	return bSpawns == false;
+}
+
+static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold)
 {
 
 	for (int i = 0; i < tics; ++i)
@@ -2431,7 +2514,21 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing)
 		}
 		// Entered at this step of the advance, so owed the steps after it.
 		const unsigned int owed = (unsigned int)(tics - 1 - i);
-		if (ms_SetStateSpawning(pActor, pNext, owed) == false)
+		// [Kaori-Chani] Ahead of a jump the server made, the states change and spawn nothing.
+		if (bHold)
+		{
+			const FState* p = pNext;
+			for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
+			{
+				if (IsSpawnerState(p))
+					++g_msAfterJump;
+				if ((p->Tics != 0) || (p->TicRange != 0))
+					break;
+			}
+		}
+		const bool bAlive = bHold ? pActor->SetState(pNext, true)
+			: ms_SetStateSpawning(pActor, pNext, owed);
+		if (bAlive == false)
 			return;
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - (int)owed);
 	}
@@ -3061,7 +3158,11 @@ void zx::netsnapshot::GhostFrame()
 				}
 				pRing->lastAnim = gametic;
 			}
-			ghost_AdvanceAnim(pActor, animTics, pRing);
+			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
+			// holds back the owed tics' spawners, which the server ran none of.
+			const bool bHold = (pose.stateIdx != g_mirrorSyncedState[id]) && (animTics > 0)
+				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics);
+			ghost_AdvanceAnim(pActor, animTics, pRing, bHold);
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -4143,28 +4244,33 @@ static void ghost_Report()
 		}
 
 		// Mirror spawns: what ran, and how each record was judged.
-		if ((g_msActions > 0) || (g_msJump + g_msResync + g_msSeed + g_msHard + g_msUnnamed > 0))
+		if ((g_msActions > 0) || (g_msJump + g_msResync + g_msSeed + g_msHard + g_msUnnamed
+			+ g_msAfterJump > 0))
 		{
 			const FString top = ghost_TopClasses(g_msByClass);
 			ghost_Print("[snap] mirror spawns: %u actions, %u spawned, %u tics owed | records: %u"
 				" jump, %u resync,"
-				" %u held, %u seed, %u behind, %u undecided, %u hard, %u unnamed | %u rings | top:%s\n",
+				" %u held, %u seed, %u behind, %u undecided, %u hard, %u unnamed | %u rings"
+				" | after a jump %u held back | early test %u, %.3f ms | top:%s\n",
 				g_msActions, g_msSpawned, g_msOwedTics, g_msJump, g_msResync, g_msHold, g_msSeed,
-				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(), top.GetChars());
+				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(),
+				g_msAfterJump, g_msEarlyTests, ghost_RawToMS(g_msEarlyRaw), top.GetChars());
+			g_msAfterJump = g_msEarlyTests = 0;
+			g_msEarlyRaw = 0;
 			g_msActions = g_msSpawned = g_msOwedTics = 0;
 			g_msJump = g_msResync = g_msHold = g_msSeed = g_msBehind = g_msUndecided = g_msHard = g_msUnnamed = 0;
 		}
 		if (g_tgtAtEnter + g_tgtLate + g_tgtNever + g_tgtNoneMissile + g_tgtNoneOther
-			+ g_tgtNoneUnknown + g_tgtNeverHeld > 0)
+			+ g_tgtNoneUnknown + g_tgtNeverHeld + g_tgtFellBack > 0)
 		{
 			const FString top = ghost_TopClasses(g_tgtNoneByClass);
 			ghost_Print("[snap] missile target: resolved at enter %u, late %u, never %u"
-				" | a missile action with nothing to aim at that would spawn: missile caster %u,"
-				" other %u, never held %u, unknown %u | top:%s\n", g_tgtAtEnter, g_tgtLate,
-				g_tgtNever, g_tgtNoneMissile, g_tgtNoneOther, g_tgtNeverHeld, g_tgtNoneUnknown,
-				top.GetChars());
+				" | fell back %u | a missile action with nothing to aim at that would spawn:"
+				" missile caster %u, other %u, never held %u, unknown %u | top:%s\n", g_tgtAtEnter,
+				g_tgtLate, g_tgtNever, g_tgtFellBack, g_tgtNoneMissile, g_tgtNoneOther,
+				g_tgtNeverHeld, g_tgtNoneUnknown, top.GetChars());
 			g_tgtAtEnter = g_tgtLate = g_tgtNever = g_tgtNoneMissile = g_tgtNoneOther = g_tgtNoneUnknown = 0;
-			g_tgtNeverHeld = 0;
+			g_tgtNeverHeld = g_tgtFellBack = 0;
 			g_tgtNoneByClass.Clear();
 		}
 

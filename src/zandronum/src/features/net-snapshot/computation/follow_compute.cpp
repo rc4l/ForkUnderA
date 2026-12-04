@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "follow_compute.h"
+#include <cmath>
 
 namespace zx { namespace netsnapshot {
 
@@ -30,6 +31,24 @@ uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t li
 bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit)
 {
 	return walker && (z > centreFloor + unit);
+}
+
+SnapTrailAim ComputeTrailFallback(bool mirrorAction, bool missile, int need, bool hasTarget,
+	int64_t velx, int64_t vely, int64_t velz, int64_t reach)
+{
+	SnapTrailAim aim = { false, 0, 0, 0 };
+	if ((mirrorAction == false) || (missile == false) || (need != SNAP_AIM_TARGET) || hasTarget)
+		return aim;
+	// [Kaori-Chani] A still missile has no back, and a zero vector gives P_SpawnMissileXYZ a NaN.
+	const double len = std::sqrt((double)velx * velx + (double)vely * vely + (double)velz * velz);
+	if (len == 0.0)
+		return aim;
+	const double k = -(double)reach / len;
+	aim.use = true;
+	aim.dx = (int64_t)std::llround(velx * k);
+	aim.dy = (int64_t)std::llround(vely * k);
+	aim.dz = (int64_t)std::llround(velz * k);
+	return aim;
 }
 
 int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr)

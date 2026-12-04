@@ -24,6 +24,7 @@
 // compared by == (the engine's const FState*).
 static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
+static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
 
 template <typename State> struct SnapMsEntry
 {
@@ -77,6 +78,15 @@ inline const SnapMsEntry<State> & ComputeMsOldest(const SnapMsRing<State> & ring
 {
 	return ring.e[(ring.head + SNAP_MS_RING - (ring.count - 1)) % SNAP_MS_RING];
 }
+
+// [Kaori-Chani] The tics an early jump test lets a record's state be reached in: its age, the
+// behind test's tics or the slack if larger, and the tics the advance about to run owes.
+int ComputeMsEarlyBudget(int ageTics, int owedTics);
+
+// [Kaori-Chani] Whether a mirror's advance runs its spawners ahead of a record waiting to be set:
+// not when the record names a known state no seed, rest, resync or reach explains, a jump.
+bool ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown, bool seeded, bool restsAhead,
+	bool resyncs, bool reachable);
 
 }} // namespace zx::netsnapshot
 

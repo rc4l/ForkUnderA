@@ -78,6 +78,30 @@ TEST(SnapshotFollow, AMirrorsMissileAimNeedsItsTargetOrWhatIsNeverCarried)
 	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, SNAP_AAPTR_NULL | 0x40));
 }
 
+// [Kaori-Chani] A mirror missile whose target is gone aims its trail back along its velocity, a
+// reach away, so the trail leaves it as it would toward the shooter behind it.
+TEST(SnapshotFollow, ATrailWithItsTargetGoneAimsBackAlongTheMissile)
+{
+	const SnapTrailAim a = ComputeTrailFallback(true, true, SNAP_AIM_TARGET, false, 3, -4, 0, 500);
+	EXPECT_TRUE(a.use);
+	EXPECT_EQ(-300, a.dx);
+	EXPECT_EQ(400, a.dy);
+	EXPECT_EQ(0, a.dz);
+	const SnapTrailAim up = ComputeTrailFallback(true, true, SNAP_AIM_TARGET, false, 0, 0, 7, 10);
+	EXPECT_EQ(-10, up.dz) << "a rising missile aims down";
+}
+
+// [Kaori-Chani] Everything else keeps today's behaviour: a still missile, a target held, an aim
+// at anything else, a caster that is no missile, and a spawn that is not a mirror's own action.
+TEST(SnapshotFollow, ATrailFallsBackOnlyForAMovingMirrorMissileWithNoTarget)
+{
+	EXPECT_FALSE(ComputeTrailFallback(true, true, SNAP_AIM_TARGET, false, 0, 0, 0, 500).use);
+	EXPECT_FALSE(ComputeTrailFallback(true, true, SNAP_AIM_TARGET, true, 3, 4, 0, 500).use);
+	EXPECT_FALSE(ComputeTrailFallback(true, true, SNAP_AIM_NEVER, false, 3, 4, 0, 500).use);
+	EXPECT_FALSE(ComputeTrailFallback(true, false, SNAP_AIM_TARGET, false, 3, 4, 0, 500).use);
+	EXPECT_FALSE(ComputeTrailFallback(false, true, SNAP_AIM_TARGET, false, 3, 4, 0, 500).use);
+}
+
 // [Kaori-Chani] netmirrorworld part G at level 2: a mirror's missile spawned inside its shooter's
 // hidden legacy copy passes it, and no other: another's copy, a shown one, or with +HITOWNER.
 TEST(SnapshotFollow, AMirrorsMissilePassesOnlyItsShootersHiddenCopy)

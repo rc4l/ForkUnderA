@@ -17,13 +17,15 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
 export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
   "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
-  "mwfs"];
+  "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "mwk",
+  "MwBlock"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
   QueryFilter: 24043, FindActors: 24045, FindActorsOfClass: 24046, TracerCreate: 24050,
   LineTrace: 24055 };
 const SET_ACTIVATOR = 12, FQ_CLASS = 1, FQ_DEAD = 4, TRF_ABSPOSITION = 1, HIT_ACTOR = 4;
+const FQ_2D = 15;
 const APROP_HEALTH = 0, ACTOR_MONSTER = 0x10, ACTOR_DEAD = 0x40;
 const fx = (n) => Math.round(n * 65536);
 const fn = (name, ...args) => callFunc(FN[name], args);
@@ -44,11 +46,14 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
-  hurt: 32, tracer: 33 };
-export const BARRELS = [[1000, 300, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
+  hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
+  ballB: 43, blockA: 44, blockB: 45 };
+// [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
+// fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
+export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
   [900, 600, TID.removed]];
 export const ZOMBIES = [1628, 1700, 1772];
-export const SHOOTER_Y = 512, SHOTS = 8;
+export const SHOOTER_X = 128, SHOOTER_Y = 512, SHOTS = 8;
 // [Kaori-Chani] Part D's lane post, 592 units from the shooter, outside the collide band: a
 // barrel that can't die, so a burst of shots never leaves the sound pistol nothing to hit.
 export const LANE_BARREL = [720, SHOOTER_Y];
@@ -66,6 +71,23 @@ const SPARKER_DECORATE = "actor MwSparker : Zombieman\n{\n  -SHOOTABLE\n  +NEVER
   + "    POSS A 2 A_SpawnProjectile(\"MwShot\", 32, 0, 0, 2)\n"
   + "    POSS B 2 A_SpawnItemEx(\"MwExSpark\", 0, 0, 0, 0, 0, 0, 0, 128)\n"
   + "    POSS B 2 A_SpawnProjectile(\"MwShot\", 32, 0, 0, 0, 0, 8)\n    Loop\n  }\n}\n";
+// [Kaori-Chani] Part J: a launcher that only stands, and a slow missile whose trail action aims at
+// its target, the launcher, as a Revenant tracer's would at its shooter.
+const SEEKER_DECORATE = "actor MwLauncher\n{\n  Radius 8\n  Height 16\n  +NOGRAVITY\n"
+  + "  States\n  {\n  Spawn:\n    TNT1 A -1\n    Stop\n  }\n}\n"
+  + "actor MwSeeker\n{\n  Radius 6\n  Height 8\n  Speed 2\n  Damage 0\n  +MISSILE\n"
+  + "  +NOGRAVITY\n  +DONTSPLASH\n  +SEEKERMISSILE\n  States\n  {\n  Spawn:\n"
+  + "    BAL1 A 2 A_CustomMissile(\"MwTrail\", 0, 0, 0, 0)\n    Loop\n"
+  + "  Death:\n    BAL1 C 6\n    Stop\n  }\n}\n";
+// [Kaori-Chani] Part K: a ball trailing every tic from two frames, its ring leaving seed in flight,
+// standing in Death for its stop to be read, and the solid block near the players it hits.
+const BALL_DECORATE = "actor MwBall\n{\n  Radius 6\n  Height 8\n  Speed 4\n  Damage 0\n"
+  + "  +MISSILE\n  +NOGRAVITY\n  +DONTSPLASH\n  States\n  {\n  Spawn:\n"
+  + "    BAL1 A 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n"
+  + "    BAL1 B 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n    Loop\n"
+  + "  Death:\n    BAL1 C 700\n    Stop\n  }\n}\n"
+  + "actor MwBlock\n{\n  Radius 16\n  Height 64\n  +SOLID\n  States\n  {\n  Spawn:\n"
+  + "    BAR1 A -1\n    Stop\n  }\n}\n";
 const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\n`
   + "  +WEAPON.NOALERT\n  States\n"
   + `  {\n  Fire:\n    PISG A 4\n    PISG B 6 A_FireBullets(0, 0, 1, 5, "${puff}")\n`
@@ -74,17 +96,21 @@ export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons
   + "actor MwLanePost : ExplosiveBarrel\n{\n  Health 1000000\n}\n"
   + "actor MwVictim : Zombieman\n{\n}\n"
   + lasting("MwSpark", "") + lasting("MwShot", "  +MISSILE\n  Speed 0\n")
-  + lasting("MwExSpark", "") + SPARKER_DECORATE
+  + lasting("MwExSpark", "") + SPARKER_DECORATE + SEEKER_DECORATE
+  + lasting("MwTrail", "  +MISSILE\n  Speed 0\n") + BALL_DECORATE
+  // [Kaori-Chani] +NOCLIP, or a trail spawned within its radius of the block fails its spawn move.
+  + lasting("MwBallTrail", "  +MISSILE\n  +NOCLIP\n  Speed 0\n")
   + pistol("MwPlainPistol", "BulletPuff") + pistol("MwSoundPistol", "MwSoundPuff");
-const AREA = [1000, 600, 0, 450], LANE = { x: 600, y: 700, z: 16 };
+export const AREA = [1000, 600, 0, 450];
+const LANE = { x: 600, y: 700, z: 16 };
 // [Kaori-Chani] Ten seconds, since the shooter's client, busy with its shots, can print late.
 const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
 export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LANE: 9,
   LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13, G: 14, G_READ: 15, H: 16, I: 17, I_READ: 18,
-  I_SERVER: 19, I_REMOVE: 20,
+  I_SERVER: 19, I_REMOVE: 20, J: 21, K: 22,
   CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114, CL_H: 116,
-  CL_I: 120 };
+  CL_I: 120, CL_J: 121, CL_K: 122 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
 export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10,
@@ -97,8 +123,23 @@ export const SPARKER = [300, 300];
 export const HURT_ROOM = [-1700, -1700, -1300, -1300], HURT_DAMAGE = 5, HURT_AFTER = 15;
 export const ZOMBIE_HEALTH = 20;
 // [Kaori-Chani] Part I's tracers, clear of what earlier parts leave, which a still missile explodes
-// on, and the tics each machine counts the smoke a client makes itself (fua_snap_nonetid_classes).
+// on, and the tics each machine counts the smoke a client makes itself (ComputeCosClientMakes).
 export const TRACER_SPOT = [700, 150, 32], SMOKE_TICS = 140;
+// [Kaori-Chani] A backstop wide of the 0.41 to 1.50 times a ring seeded a tic off strays smoke to,
+// not what catches a double, which can read under it (1.82 on the runner): judgeIEvents does.
+export const SMOKE_MAX = 2.5;
+// [Kaori-Chani] RevenantTracerSmoke's life, PUFF ABABC 4, so the server's sum over the window holds
+// at least sum / SMOKE_LIFE spawns, each with A_Tracer's puff.
+export const SMOKE_LIFE = 20;
+// [Kaori-Chani] Part J's launcher, the seeker's speed east, the tics it flies before the server
+// removes the launcher, and the tics each client then counts its trail.
+export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
+// [Kaori-Chani] Part K's launchers, the blocks the balls fly west into, near enough the players
+// that a client animates the balls itself, their speed, the tics to A's launcher going and to
+// each stop being read, how near a stop a client counts trail, and the stall that makes a frame
+// owe about three tics (86 ms).
+export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4, K_LEAD = 20,
+  K_READ = 350, K_NEAR = 2, K_STALL_US = 80000;
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -191,11 +232,44 @@ const serverG = () => [...callFunc(ACSF.SpawnForced, [S.MwSparker, ...SPARKER.ma
 const serverGRead = () => [...executeAlways(N.CL_G, num(0), num(0)), PCD.TERMINATE];
 const counted = (name) => [PCD.PUSHNUMBER, S[name], PCD.PUSHNUMBER, 0, PCD.THINGCOUNTNAME];
 const clientG = () => logScript("mwg", ["MwSpark", "MwShot", "MwExSpark"].map(counted));
+// [Kaori-Chani] Part J: the launcher placed and fired from by ACS SpawnProjectile, which makes it
+// the seeker's target, then removed J_LEAD tics on, and the seeker removed once clients counted.
+const SPAWN_PROJECTILE = 280;
+const serverJ = () => [...callFunc(ACSF.SpawnForced, [S.MwLauncher, ...J_SPOT.map(fx), 0,
+  TID.launcher, 0]), PCD.DROP, ...[TID.launcher, S.MwSeeker, 0, J_SPEED * 8, 0, 0, TID.seeker]
+  .flatMap(num), SPAWN_PROJECTILE, PCD.DELAYDIRECT, J_LEAD,
+  ...callSpecial(SPECIAL.Thing_Remove, [TID.launcher]), ...executeAlways(N.CL_J, num(0), num(0)),
+  PCD.DELAYDIRECT, J_TICS + 35, ...callSpecial(SPECIAL.Thing_Remove, [TID.seeker]), PCD.TERMINATE];
+// [Kaori-Chani] Part K: two balls fired west into their blocks, A's launcher removed in flight so A
+// hits with no target, then each ball's stop read by the server and sent to every client.
+const WEST = 128;
+const fireBall = (launcher, block, spot, ball) => [...callFunc(ACSF.SpawnForced, [S.MwBlock,
+  fx(K_BLOCK_X), fx(spot[1]), 0, block, 0]), PCD.DROP, ...callFunc(ACSF.SpawnForced,
+  [S.MwLauncher, ...spot.map(fx), 0, launcher, 0]), PCD.DROP,
+  ...[launcher, S.MwBall, WEST, K_SPEED * 8, 0, 0, ball].flatMap(num), SPAWN_PROJECTILE];
+const actorX = (tid) => [...num(tid), PCD.GETACTORX];
+const serverK = () => [...fireBall(TID.launcherA, TID.blockA, K_A, TID.ballA),
+  ...fireBall(TID.launcherB, TID.blockB, K_B, TID.ballB), PCD.DELAYDIRECT, K_LEAD,
+  ...callSpecial(SPECIAL.Thing_Remove, [TID.launcherA]), PCD.DELAYDIRECT, K_READ - K_LEAD,
+  ...executeAlways(N.CL_K, actorX(TID.ballA), actorX(TID.ballB)), PCD.DELAYDIRECT, 70,
+  ...[TID.launcherB, TID.blockA, TID.blockB].flatMap((tid) => callSpecial(SPECIAL.Thing_Remove,
+  [tid])), PCD.TERMINATE];
+// [Kaori-Chani] The ball trail within K_NEAR of a stop, height aside: its last flight tic's at
+// most, as a burst's earlier spawns stand back along its velocity.
+const trailAt = (x, y) => [...fn("QueryClear", sv(2)), PCD.DROP,
+  ...fn("QueryFilter", sv(2), FQ_CLASS, S.MwBallTrail), PCD.DROP,
+  ...fn("QueryFilter", sv(2), FQ_2D, 0), PCD.DROP,
+  ...fn("FindActors", sv(2), x, fx(y), 0, fx(K_NEAR))];
+const clientK = () => logScript("mwk", [trailAt(sv(0), K_A[1]), trailAt(sv(1), K_B[1])],
+  setSv(2, fn("QueryCreate")));
+// [Kaori-Chani] The trail a client holds as the launcher goes, and J_TICS tics on.
+const clientJ = () => logScript("mwj", [sv(0), counted("MwTrail")],
+  [...setSv(0, counted("MwTrail")), PCD.DELAYDIRECT, J_TICS]);
 
 export function buildNetMirrorWorldPk3() {
   const m = new UdmfMap();
   m.room(0, 0, 2048, 1024, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
-  m.thing({ x: 128, y: SHOOTER_Y, angle: 0, type: 1 });
+  m.thing({ x: SHOOTER_X, y: SHOOTER_Y, angle: 0, type: 1 });
   addPlayerStarts(m, [[128, 160], [128, 864], [64, 960]]);
   for (const [x, y, id] of BARRELS) m.thing({ x, y, angle: 0, type: THING.ExplosiveBarrel, id });
   for (const x of ZOMBIES)
@@ -215,7 +289,8 @@ export function buildNetMirrorWorldPk3() {
     closed(N.G_READ, serverGRead()), clientside(N.CL_G, clientG()), closed(N.H, serverH()),
     clientside(N.CL_H, clientH()), closed(N.I, serverI()), closed(N.I_READ, serverIRead()),
     closed(N.I_SERVER, serverISum()), closed(N.I_REMOVE, serverIRemove()),
-    clientside(N.CL_I, smokeSum("mwi")),
+    clientside(N.CL_I, smokeSum("mwi")), closed(N.J, serverJ()), clientside(N.CL_J, clientJ()),
+    closed(N.K, serverK()), clientside(N.CL_K, clientK()),
     { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
@@ -303,6 +378,36 @@ export function judgeFServer(rows) {
   return [];
 }
 
+// [Kaori-Chani] Part J's faults: no trail on this client after the seeker's launcher went, as its
+// mirror's trail action then had nothing to aim at.
+export function judgeJ(rows) {
+  const r = rows[0];
+  if (!r) return ["J: logged nothing"];
+  const [before, after] = r;
+  if (after > before) return [];
+  return [`J: no MwTrail on this client in the ${J_TICS} tics after the seeker's launcher went`
+    + ` (${before} before, ${after} after)`];
+}
+
+// [Kaori-Chani] The missile actions a client's [snap] report says had nothing to aim at.
+export function castersOf(log) {
+  let n = 0;
+  for (const m of String(log).matchAll(/missile caster (\d+)/g)) n += Number(m[1]);
+  return n;
+}
+
+// [Kaori-Chani] Part K's faults: a ball's flight trail run on its mirror after the server's ball
+// had stopped, a burst at its stop where it had a target (B); a stop holds one trail at most.
+export function judgeK(rows) {
+  const r = rows[0];
+  if (!r) return ["K: logged nothing"];
+  const faults = [];
+  r.forEach((n, i) => {
+    if (n > 1) faults.push(`K: ${n} MwBallTrail at ball ${"AB"[i]}'s stop, not 1 at most`);
+  });
+  return faults;
+}
+
 // [Kaori-Chani] Part G's faults: what the sparker's mirror spawned by A_SpawnObject and
 // A_SpawnProjectile, and by A_SpawnItemEx, the control, without which mirror spawns ran at all.
 export function judgeG(rows) {
@@ -346,8 +451,29 @@ export function judgeI(rows, server) {
   if (!(s > 0)) return [];
   const r = rows[0];
   if (!r) return ["I: logged nothing"];
-  if (!(r[0] > 0)) return [`I: no RevenantTracerSmoke on this client, ${s} on the server`];
+  if (!(r[0] > 0) || (r[0] >= s * SMOKE_MAX))
+    return [`I: ${r[0]} RevenantTracerSmoke on this client against ${s} on the server, not `
+      + `more than 0 and under ${SMOKE_MAX} times`];
   return [];
+}
+
+// [Kaori-Chani] The cosmetic events a client's [snap] report says it received.
+export function eventsReceived(log) {
+  let n = 0;
+  const line = /\[snap\] cosmetic events: (\d+) received/g;
+  for (const m of String(log).matchAll(line)) n += Number(m[1]);
+  return n;
+}
+
+// [Kaori-Chani] Part I's double: only the tracers spawn in its window, their smoke and puffs kept
+// off the wire, so half a double's events (one a spawn, sum / SMOKE_LIFE or more) fails a client.
+export function judgeIEvents(received, server) {
+  const s = server[0]?.[0];
+  if (!(s > 0)) return [];
+  const spawns = Math.ceil(s / SMOKE_LIFE);
+  if (received < spawns / 2) return [];
+  return [`I: ${received} cosmetic events reached this client while the tracers smoked, against`
+    + ` the ${spawns} or more smoke the server spawned, so it was sent what it makes itself`];
 }
 
 // [Kaori-Chani] The pistol's faults: every shot traced, and the shooter's trace hitting the monster
@@ -369,7 +495,7 @@ export function judgeShots(shots, bar) {
 // [Kaori-Chani] The shooter's [snap] shots and blood lines, each figure summed over the part.
 export function shotTotals(log) {
   const t = { traced: 0, hit: 0, hitMirror: 0, predicted: 0, predictedMirror: 0, serverPuffs: 0,
-    doubles: 0, doublesMirror: 0, bloodMirror: 0, bloodLegacy: 0, lines: 0 };
+    doubles: 0, doublesMirror: 0, bloodMirror: 0, bloodLegacy: 0, events: 0, lines: 0 };
   const shots = new RegExp("\\[snap\\] shots: (\\d+) traced, (\\d+) hit an actor"
     + " \\((\\d+) a mirror\\)"
     + " \\| (\\d+) puffs predicted on actors \\((\\d+) on mirrors\\) \\| (\\d+) server puffs"
@@ -384,12 +510,13 @@ export function shotTotals(log) {
     t.bloodMirror += Number(m[1]);
     t.bloodLegacy += Number(m[2]);
   }
+  for (const m of String(log).matchAll(/\[snap\] events: (\d+) applied/g)) t.events += Number(m[1]);
   return t;
 }
 
-// [Kaori-Chani] The lane's plain puffs never doubled and its sound puffs each did, by SpawnPuff
-// below level 3 and as a mirror at level 3, where the barrel and the zombiemen are mirrors too.
-export function judgePuffs({ plain, sound, zombies }, level) {
+// [Kaori-Chani] The lane's plain puffs never doubled, its sound puffs each did with events off, by
+// SpawnPuff or on a mirror at level 3, and none did with them on (judgeRouted's part).
+export function judgePuffs({ plain, sound, zombies }, level, events = 0) {
   if (!plain.lines && !sound.lines) return ["D: the shooter printed no [snap] shots line"];
   const mirrors = level >= 3;
   const faults = [];
@@ -400,6 +527,7 @@ export function judgePuffs({ plain, sound, zombies }, level) {
       faults.push(`D: ${t.predictedMirror} of the ${what} puffs were on mirrors, not ${on}`);
   }
   if (plain.doubles) faults.push(`D: the plain puff doubled ${plain.doubles} times, not 0`);
+  if (events >= 2) return [...faults, ...judgeRouted(sound, zombies)];
   if (sound.doubles !== sound.predicted)
     faults.push(`D: the sound puff doubled ${sound.doubles} of ${sound.predicted} times`);
   const onMirrors = mirrors ? sound.doubles : 0, got = sound.doublesMirror;
@@ -408,6 +536,18 @@ export function judgePuffs({ plain, sound, zombies }, level) {
   const blood = mirrors ? zombies.bloodMirror : zombies.bloodLegacy;
   const body = mirrors ? "mirror" : "copy";
   if (!blood) faults.push(`D: no server blood reached a zombieman's ${body}`);
+  return faults;
+}
+
+// [Kaori-Chani] With events on, the sound puff and blood travel as events: the shooter's client
+// predicted its puff and is sent no second, and blood comes by no legacy command.
+export function judgeRouted(sound, zombies) {
+  const faults = [];
+  if (sound.doubles)
+    faults.push(`D: the sound puff doubled ${sound.doubles} of ${sound.predicted} times, not 0`);
+  const old = zombies.bloodMirror + zombies.bloodLegacy;
+  if (old) faults.push(`D: ${old} server blood came the old way, not as events`);
+  if (!zombies.events) faults.push("D: no cosmetic event reached the shooter at the zombiemen");
   return faults;
 }
 
@@ -420,6 +560,17 @@ async function heardAfter(set, members, command, tics, tag) {
   const silent = () => heard.some(([, h]) => !rowsOf(h.text(), tag).length);
   for (let more = 0; more < MORE && silent(); more += 5) await cap.waitTics(set.server.c, 5);
   return new Map(heard.map(([m, h]) => { const t = h.text(); h.off(); return [m, t]; }));
+}
+
+// [Kaori-Chani] `command` on every client, then until each has written a report past it, and a
+// second more for the report's last lines, as a busy client prints late.
+async function reportNow(set, command) {
+  const from = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
+  for (const m of set.clients) await cap.exec(m.c, command, { quietMs: 120 });
+  const unreported = () => set.clients.some((m) =>
+    !/\[snap\] /.test(readEngineLog(m.inst).slice(from.get(m))));
+  for (let t = 0; t < MORE && unreported(); t += 5) await cap.waitTics(set.server.c, 5);
+  await cap.waitTics(set.server.c, 35);
 }
 
 const report = async (c) => {
@@ -481,7 +632,8 @@ async function fireShots(set, shooter) {
 const PASSED = "every client found the server's barrels by net id, counted and traced them, its"
   + " shots agreed, a removed barrel's handle went stale, a fresh barrel was its activator, and"
   + " a wounded barrel and a dead monster read the server's health, a mirror ran its spawners, and"
-  + " a wound out of view arrived within a tic, and a Revenant's tracer smoked";
+  + " a wound out of view arrived within a tic, a Revenant's tracer smoked, and a seeker's trail"
+  + " went on after its launcher, and a ball's mirror spawned no flight trail after it stopped";
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
@@ -509,8 +661,8 @@ export async function judgeNetplay(set, label, { config }) {
   const text = log();
   add(shooter, judgePuffs({ plain: shotTotals(text.slice(lane.plainFrom, lane.soundFrom)),
     sound: shotTotals(text.slice(lane.soundFrom, lane.soundTo)),
-    zombies: shotTotals(text.slice(lane.soundTo)) }, config.level));
-  await cap.exec(shooter.c, "fua_snap_stats 0", { quietMs: 120 });
+    zombies: shotTotals(text.slice(lane.soundTo)) }, serverLevel(config), serverEvents(config)));
+  await cap.exec(shooter.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   const keep = await all(`puke ${N.E_KEEP}`, 70, "mwe1");
   await cap.exec(sc, `puke ${N.E_REMOVE}`, { quietMs: 300 });
   await cap.waitTics(sc, 105);
@@ -525,6 +677,11 @@ export async function judgeNetplay(set, label, { config }) {
   each(await all(`puke ${N.F_READ}`, 70, "mwf"), (t) => judgeF(rowsOf(t, "mwf")));
   each(await all(`puke ${N.G_READ}`, 70, "mwg"), (t) => judgeG(rowsOf(t, "mwg")));
   each(await all(`puke ${N.H}`, 70, "mwh"), (t) => judgeH(rowsOf(t, "mwh")));
+  // [Kaori-Chani] One report clearing what came before part I's window and one after it, none
+  // between, as a report a second stalls a client that draws in software past its smoke line.
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
+  const before = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   const heardServer = cap.listen(sc);
   await cap.exec(sc, `puke ${N.I}`, { quietMs: 300 });
   await cap.waitTics(sc, 35);
@@ -533,7 +690,29 @@ export async function judgeNetplay(set, label, { config }) {
   heardServer.off();
   add(set.server, judgeIServer(served));
   each(smoke, (t) => judgeI(rowsOf(t, "mwi"), served));
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) {
+    add(m, judgeIEvents(eventsReceived(readEngineLog(m.inst).slice(before.get(m))), served));
+    await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
+  }
   await cap.exec(sc, `puke ${N.I_REMOVE}`, { quietMs: 300 });
+  each(await all(`puke ${N.J}`, J_LEAD + J_TICS + 35, "mwj"), (t) => judgeJ(rowsOf(t, "mwj")));
+  // [Kaori-Chani] Part K's window between two reports, as part I's, for its missile casters.
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
+  const beforeK = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
+  const casters = [];
+  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US over part K, so each owes the
+  // few tics a busy client's catch-up runs at the stop, well under the ring's 16-tic re-seed.
+  for (const m of set.clients) await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
+  const stops = await all(`puke ${N.K}`, K_READ + 35, "mwk");
+  for (const m of set.clients) await cap.exec(m.c, "fua_debug_framestall_us 0");
+  await reportNow(set, "fua_snap_stats 1");
+  for (const m of set.clients) {
+    add(m, judgeK(rowsOf(stops.get(m), "mwk")));
+    casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
+    await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
+  }
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, 70);
   each(await heardAfter(set, [late], `puke ${N.A}`, 105, "mwa"), (t) => judgeA(rowsOf(t, "mwa")));
@@ -541,16 +720,32 @@ export async function judgeNetplay(set, label, { config }) {
     (t) => judgeF(rowsOf(t, "mwf")));
   each(await heardAfter(set, [late], `puke ${N.G_READ}`, 70, "mwg"),
     (t) => judgeG(rowsOf(t, "mwg")));
-  return result(label, faults, PASSED);
+  // [Kaori-Chani] Part K's missile casters, reported and not judged: a stale record's hard resync
+  // still lets a few run, which the jump hold does not reach.
+  const res = result(label, faults, PASSED);
+  return { ...res, line: `${res.line} | K's missile casters: ${casters.join(", ")}` };
 }
 
 const SHOOTER = { cl_clientsidepuffs: 1 };
-const AT = (level) => ({ ...SNAP_SERVER_CVARS, fua_snap_nolegacy: level });
-const config = (name, level, extra) => ({ name, players: 1, observers: 1, level,
-  serverCvars: AT(level), clientCvars: SHOOTER, agree: 0.9, ...extra });
-// [Kaori-Chani] Level 3, where the barrels are mirrors, and level 2, where legacy copies hold ids.
+const AT = (level, events) => ({ ...SNAP_SERVER_CVARS, fua_snap_nolegacy: level,
+  ...(events === undefined ? {} : { fua_snap_cosmetic_events: events }) });
+const config = (name, level, { events, ...extra } = {}) => ({ name, players: 1, observers: 1,
+  serverCvars: AT(level, events), clientCvars: SHOOTER, agree: 0.9, ...extra });
+// [Kaori-Chani] fua_snap_cosmetic_events' engine default, which a config that sets none runs.
+export const EVENTS_DEFAULT = 2;
+// [Kaori-Chani] The level and events setting the server runs, read from its cvars after a
+// --matrix run has laid its own over the config's (configWithCvars).
+export const serverLevel = (config) => Number(config.serverCvars.fua_snap_nolegacy);
+export const serverEvents = (config) =>
+  Number(config.serverCvars.fua_snap_cosmetic_events ?? EVENTS_DEFAULT);
+// [Kaori-Chani] A client's own fua_snap_stats, its config's or a --matrix run's, which parts D
+// and I change for their windows and give back after.
+export const clientStats = (config) => Number(config.clientCvars.fua_snap_stats ?? 0);
+// [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, all
+// with cosmetic events on, and level 3 with them off, the old route kept as the A/B.
 export const CONFIGS = [config("level3-lan", 3),
-  config("level3-ping100", 3, { lag: "100", agree: 0.75 }), config("level2-lan", 2)];
+  config("level3-ping100", 3, { lag: "100", agree: 0.75 }), config("level2-lan", 2),
+  config("level3-events0", 3, { events: 0 })];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirrorworld", wad: buildNetMirrorWorldPk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
