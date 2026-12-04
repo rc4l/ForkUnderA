@@ -45,6 +45,14 @@ test("judgeLaunch pukes its side's script and names a failed item", async () => 
   assert.match((await judgeLaunch("c", null, "x", { side: SIDES[0] }, fake(0))).line, /the checks never ran/);
 });
 
+test("an API pass's renamed side keeps the setting of the side it came from", async () => {
+  const asked = [];
+  assert.deepEqual(SIDES.map((s) => s.setting), Object.keys(SETTINGS));
+  const ogl = { ...SIDES[1], name: "ogl" };
+  assert.equal((await judgeLaunch("c", null, "MAP01 ogl", { side: ogl }, fake(1, asked))).failed, 0);
+  assert.ok(asked.includes("puke 2"));
+});
+
 test("judgeNetplay judges the server under its config's setting", async () => {
   const set = { server: { c: "s" }, clients: [] };
   const asked = [];

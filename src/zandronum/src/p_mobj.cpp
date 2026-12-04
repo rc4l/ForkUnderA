@@ -3461,7 +3461,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 		// [Doruk-Aksoy] features/acs-parity: UZDoom's fviewbob turns the fly bob off.
 		if (!mo->IsNoClip2() && mo->player->userinfo.GetFViewBob())
 		{
-			mo->z += finesine[(FINEANGLES/80*level.maptime)&FINEMASK]/8;
+			// [Doruk-Aksoy] uzdoom@0d23816179: Player.FlyBob scales the body's bob.
+			mo->z += FixedMul (fixed_t (finesine[(FINEANGLES/80*level.maptime)&FINEMASK]/8), zx::decorateuzdoom::FlyBob (mo));
 		}
 		mo->velz = FixedMul (mo->velz, FRICTION_FLY);
 	}

@@ -16,7 +16,9 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const BAG_NUM = 31900, POST_NUM = 31901, CLIMB_NUM = 31902, PUSHEE_NUM = 31903;
 // [Doruk-Aksoy] The TeleportDests of the push and pool steps, the pool's Transfer_Heights tag, and its swimmable flag.
-export const GO_TID = { Push: 79, Pool: 78 };
+export const GO_TID = { Push: 79, Pool: 78, Walk: 76 };
+// [Doruk-Aksoy] The camera the CameraFOV step spawns and makes the player's view.
+export const CAM_TID = 77;
 const POOL_TAG = 20, SWIMMABLE = 8;
 // [Doruk-Aksoy] The pool's outline and the band a mark fills just past its north edge, 70 to 134 up: a leap from the water crosses it, and a stock climb tops out near 62.
 export const POOL = { x0: 16, y0: 272, x1: 144, y1: 400, floor: -30 }, CLIMB_Z = 70;
@@ -67,7 +69,7 @@ ${[].concat(actions).map((a) => `\t\tTNT1 A 0 ${a}\n`).join("")}\t\tStop
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
 export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun",
   "ZxOffsetGun", "ZxFadeIn", "ZxGrinner", "ZxTeleA", "ZxCalmGiver", "ZxTeleB", "ZxBlinkGiver", "ZxGlowGiver", "ZxDeadGun", "ZxDeadUser", "ZxNumbGun", "ZxNumbUser",
-  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool"];
+  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool", "ZxCamOn", "ZxCamOff", "ZxGoWalk", "ZxLookGun"];
 // [Doruk-Aksoy] The TeleportDest each teleport step's item sends the player to, away from the bag, its posts and the other starts.
 const TELE_TID = 77;
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
@@ -279,9 +281,13 @@ ${[["ZxDeadGun", "ZxDeadUp", "ZxDeadUser", ["+WEAPON.NODEATHDESELECT"]], ["ZxNum
       more: { DeadUp: [`PISG A 0 A_GiveInventory("${up}")`, "PISG A 1 A_WeaponReady(WRF_ALLOWUSER1)"],
         User1: [`PISG A 0 ACS_Execute(${giveScript(user)}, 0)`, "PISG A 10"] } })).join("")}
 // [Doruk-Aksoy] Every player is one whose water climb leaps 20 a tic, from the pool up past the mark above its edge, where the stock 3.5 stops at the ledge.
+// [Doruk-Aksoy] Its still view bobs half as high, its walking bob turns a whole circle each tic so it never shows, and its flying body holds still.
 actor ZxPlayer : DoomPlayer
 {
 \tPlayer.WaterClimbSpeed 20
+\tPlayer.ViewBob 0.5
+\tPlayer.ViewBobSpeed 0.5
+\tPlayer.FlyBob 0
 }
 actor ZxClimbMark : Inventory ${CLIMB_NUM}
 {
@@ -386,7 +392,23 @@ actor ZxAmmoDropper
 }
 ${usable("ZxDropTest", 'A_SpawnItemEx("ZxAmmoDropper", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)')}
 // [Doruk-Aksoy] Teleports to the push and pool steps' own spots.
-${Object.entries(GO_TID).map(([k, tid]) => usable(`ZxGo${k}`, `Teleport(${tid})`)).join("")}`;
+${Object.entries(GO_TID).map(([k, tid]) => usable(`ZxGo${k}`, `Teleport(${tid})`)).join("")}
+// [Doruk-Aksoy] A camera of CameraFOV 45 the player looks through, and the item that gives them their own view back.
+actor ZxFovCam
+{
+\t+NOGRAVITY
+\t+NOBLOCKMAP
+\tCameraFOV 45
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A -1
+\t\tStop
+\t}
+}
+${usable("ZxCamOn", ['A_SpawnItemEx("ZxFovCam", 0, 0, 32, 0, 0, 0, 0, SXF_NOCHECKPOSITION, 0, ' + CAM_TID + ')', `ChangeCamera(${CAM_TID}, 0, 0)`])}
+${usable("ZxCamOff", "ChangeCamera(0, 0, 0)")}
+${weapon("ZxLookGun", "PISG", ["Weapon.SelectionOrder 2800", "Weapon.AmmoUse 0", "Weapon.LookScale 0.5"], ["PISG A 10"])}`;
 
 export function buildMap() {
   const m = new UdmfMap();
@@ -400,6 +422,8 @@ export function buildMap() {
   // [Doruk-Aksoy] The push step's crate east of its spot, and the pool step's spot in swimmable water at waist depth facing the mark over its north edge.
   m.thing({ x: 352, y: 64, angle: 0, type: 14, id: GO_TID.Push });
   m.thing({ x: 416, y: 64, angle: 0, type: PUSHEE_NUM });
+  // [Doruk-Aksoy] The view bob step's spot, with the east wall's length clear ahead of it.
+  m.thing({ x: 480, y: 128, angle: 90, type: 14, id: GO_TID.Walk });
   m.block(POOL.x0, POOL.y0, POOL.x1, POOL.y1, { ...ROOM, heightfloor: POOL.floor, texturefloor: "FWATER1", id: POOL_TAG }, outer, () => STEP, () => STEP);
   const midX = (POOL.x0 + POOL.x1) / 2;
   m.thing({ x: midX, y: POOL.y0 + 64, angle: 90, type: 14, id: GO_TID.Pool });
@@ -458,13 +482,29 @@ export const STEPS = [
   { id: "dropammo", what: "Ammo.DropAmmoFactorMultiplier doubles the half of its amount a monster drops",
     play: [...giveAndUse("ZxDropTest"), "wait 20", "+back;wait 4;-back", "+forward;wait 4;-forward", "wait 10"], mark: "ZxDropAmmo", ok: (n) => n === 10 },
   // [Doruk-Aksoy] Judged by the sounds the player's own instance lists playing, which UZDoom, run without sound, cannot list, so UZDoom only plays them.
-  { id: "pushsound", what: "a pushed actor plays its PushSound", play: [...giveAndUse("ZxGoPush"), "wait 20", "+forward;wait 35;-forward"], heard: "zx/push" },
-  { id: "puzzfail", what: "a puzzle item used where nothing takes it plays its PuzzleItem.FailSound", play: giveAndUse("ZxPuzzle"), heard: "zx/fail" },
+  // [Doruk-Aksoy] The player still pushes while the channels are listed, since a loaded machine's round trips could outlast the sound, and lets go in the next step.
+  { id: "pushsound", what: "a pushed actor plays its PushSound", play: [...giveAndUse("ZxGoPush"), "wait 20", "+forward", "wait 20"], heard: "zx/push" },
+  { id: "puzzfail", what: "a puzzle item used where nothing takes it plays its PuzzleItem.FailSound", play: ["-forward", ...giveAndUse("ZxPuzzle")], heard: "zx/fail" },
   { id: "waterclimb", what: "Player.WaterClimbSpeed sets how fast a player climbs out of water up a ledge",
     play: [...giveAndUse("ZxGoPool"), "wait 20", "+forward;wait 35;-forward", "wait 10"], mark: "ZxClimbMark", ok: (n) => n === 1 },
+  { id: "camerafov", what: "CameraFOV sets the FOV a player sees a camera actor with", play: [...giveAndUse("ZxCamOn"), "wait 10"],
+    cam: (v) => Math.abs(v.viewFov - 45) < 0.5, shows: (v) => `view FOV ${v.viewFov}` },
+  { id: "camerafovback", what: "the player's own FOV comes back with their own view", play: [...giveAndUse("ZxCamOff"), "wait 10"],
+    cam: (v) => Math.abs(v.viewFov - 90) < 0.5, shows: (v) => `view FOV ${v.viewFov}` },
+  // [Doruk-Aksoy] A still bob of 8 peaks at 4 under Player.ViewBob 0.5, within any 64 tics of its 120.
+  { id: "viewbob", what: "Player.ViewBob scales how high the view bobs", play: ["stillbob 8", "wait 35"], samples: 64,
+    cam: (vs) => bobPeak(vs) > 3.6 && bobPeak(vs) < 4.05, shows: (vs) => `still bob peaks at ${bobPeak(vs).toFixed(2)}` },
+  { id: "viewbobspeed", what: "Player.ViewBobSpeed sets how fast a walking view bobs", play: ["stillbob 0", ...giveAndUse("ZxGoWalk"), "+forward", "wait 5"], samples: 12,
+    cam: (vs) => bobPeak(vs) < 0.01 && spread(vs, "y") > 16, shows: (vs) => `walking bob peaks at ${bobPeak(vs).toFixed(2)} over ${spread(vs, "y").toFixed(0)} units` },
+  // [Doruk-Aksoy] The climb's speed has worn off to nothing by the time the body is sampled.
+  { id: "flybob", what: "Player.FlyBob 0 keeps a flying player's body from bobbing", play: ["-forward", "fly", "+moveup", "wait 5", "-moveup", "wait 150"], samples: 16,
+    cam: (vs) => spread(vs, "z") < 0.01, shows: (vs) => `the body moves ${spread(vs, "z").toFixed(3)} up and down` },
+  // [Doruk-Aksoy] Judged by a 20-degree look through the bridge (input.look), which UZDoom cannot take, so UZDoom only selects the weapon.
+  { id: "lookscale", what: "Weapon.LookScale scales how far a look turns its holder", play: [`puke ${giveScript("ZxLookGun")}`, "wait 10", "use ZxLookGun", "wait 40"],
+    look: 20, cam: (t) => Math.abs(t - 10) < 0.5, shows: (t) => `a 20-degree look turned ${t.toFixed(2)}` },
   // [Doruk-Aksoy] A raised weapon loops through DeadUp each tic its holder lies dead, so its mark fills to its MaxAmount of 10.
   { id: "deathready", what: "WEAPON.NODEATHDESELECT keeps a dead holder's weapon up and ready",
-    play: [`puke ${giveScript("ZxDeadGun")}`, "wait 10", "use ZxDeadGun", "wait 60", "kill", "wait 30"], mark: "ZxDeadUp", ok: (n) => n === 10 },
+    play: [`puke ${giveScript("ZxDeadGun")}`, "fly", "wait 10", "use ZxDeadGun", "wait 60", "kill", "wait 30"], mark: "ZxDeadUp", ok: (n) => n === 10 },
   { id: "deathinput", what: "a dead holder's weapon without WEAPON.NODEATHINPUT still takes its User1 button", play: ["+user1;wait 3;-user1", "wait 20"],
     mark: "ZxDeadUser", ok: (n) => n === 1 },
   // [Doruk-Aksoy] A netgame refuses a second suicide within ten seconds of the first (sv_limitcommands, unsettable in a release build), so this kill waits it out.
@@ -479,12 +519,18 @@ export const STEPS = [
     mark: "ZxFreezeC", ok: (n) => n === 8 },
 ];
 
+// [Doruk-Aksoy] How far a stock player's view stands off its eye height of 41 at most over some views, and how far a field ranges over them.
+export const bobPeak = (vs) => Math.max(...vs.map((v) => Math.abs(v.viewz - v.z - 41)));
+export const spread = (vs, field) => Math.max(...vs.map((v) => v[field])) - Math.min(...vs.map((v) => v[field]));
+
 // [Doruk-Aksoy] Whether a step is judged by an inventory listing, which UZDoom's log shows too.
 export const listed = (step) => Boolean(step.mark);
 
-// [Doruk-Aksoy] What is wrong with a sound-judged step's listsoundchannels output, or null.
+// [Doruk-Aksoy] What is wrong with a sound-judged step's listsoundchannels output, naming what did play, or null.
 export function heardFault(step, channels) {
-  return new RegExp(`(^|\\s)${step.heard} at `).test(String(channels)) ? null : `${step.id} (${step.what}; ${step.heard} not playing)`;
+  if (new RegExp(`(^|\\s)${step.heard} at `).test(String(channels))) return null;
+  const playing = [...String(channels).matchAll(/^(\S+) at \(/gm)].map((m) => m[1]);
+  return `${step.id} (${step.what}; ${step.heard} not playing, only ${playing.join(", ") || "nothing"})`;
 }
 
 // [Doruk-Aksoy] What is wrong with a step's listing, naming the count read, or null.
@@ -528,9 +574,20 @@ async function playSteps(c) {
 
 // [Doruk-Aksoy] A step's fault by what judges it: the view, the sounds playing, or the inventory listing.
 export async function judgeStep(c, step, exec = cap.exec) {
+  if (step.look) return camFault(step, await turnedBy(c, step.look));
   if (step.cam) return camFault(step, await readViews(c, step.samples));
   if (step.heard) return heardFault(step, await exec(c, "listsoundchannels", { quietMs: 400 }));
   return stepFault(step, await exec(c, "printinv", { quietMs: 400 }));
+}
+
+// [Doruk-Aksoy] How many degrees a look of `yaw` turned the player's view, either way.
+export const turnedFrom = (before, after) => Math.abs(((after - before + 540) % 360) - 180);
+async function turnedBy(c, yaw) {
+  const before = await c.rpc("player.camera", {});
+  await c.rpc("input.look", { yaw });
+  await cap.waitTics(c, 5);
+  const after = await c.rpc("player.camera", {});
+  return turnedFrom(before.yaw, after.yaw);
 }
 
 // [Doruk-Aksoy] The view once, or a tic apart `samples` times for a step judged over time.

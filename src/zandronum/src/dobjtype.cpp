@@ -377,6 +377,10 @@ PClass *PClass::CreateDerivedClass (FName name, unsigned int size)
 		info->PainChances = NULL;
 		info->PainFlashes = NULL;
 		info->ColorSets = NULL;
+		// [Doruk-Aksoy] A derived class keeps its parent's DistanceCheck, as UZDoom's copied actor info does.
+		info->DistanceCheck = this->ActorInfo->DistanceCheck;
+		info->RenderRequired = this->ActorInfo->RenderRequired;
+		info->RenderHidden = this->ActorInfo->RenderHidden;
 		m_RuntimeActors.Push (type);
 	}
 	return type;

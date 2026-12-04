@@ -17,6 +17,7 @@
 #include "cl_demo.h"
 #include "network.h"
 #include "features/gamecopy/players.h"   // [rc4l] the players the zoom is read from
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] CameraFOV
 #include "features/net-session/netrole.h"
 
 EXTERN_CVAR (Float, cl_fovchangespeed)
@@ -45,6 +46,10 @@ float FOV_InterpolatedForFrame(int player)
 
 	if (gamestate == GS_TITLELEVEL || cameraPlayer == NULL)
 		return TITLE_FOV;
+
+	// [Doruk-Aksoy] uzdoom@42db31b816: a camera that is no player shows its class's CameraFOV, not the player's.
+	if (cam != NULL && spied == NULL)
+		return zx::FovClamp (zx::decorateuzdoom::CameraFOV (cam->type));
 
 	const float target = zx::FovTargetForWeapon (cameraPlayer->DesiredFOV,
 		cameraPlayer->playerstate != PST_DEAD,

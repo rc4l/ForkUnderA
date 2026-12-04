@@ -44,6 +44,7 @@
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
 
 enum EWRF_Options
 {
@@ -682,6 +683,8 @@ FWeaponBobIn P_WeaponBobInputs (player_t *player)
 	in.levelTime = level.time;
 	in.bobbing = (player->WeaponState & WF_WEAPONBOBBING) != 0;
 	in.bob = player->bob;
+	// [Doruk-Aksoy] uzdoom@e0efdd97b3: the player class's Player.ViewBob scales the weapon's bob too.
+	in.viewBob = player->mo != NULL ? zx::decorateuzdoom::ViewBob (player->mo) : fixed_t (FRACUNIT);
 	in.swayRunning = (paused == false) && (P_CheckTickerPaused() == false) && (CLIENT_GetServerLagging() == false);
 	if (player->mo != NULL)
 	{
@@ -770,8 +773,8 @@ void WeaponBobFrom (const FWeaponBobIn &in, fixed_t *x, fixed_t *y)
 
 	if (curbob != 0)
 	{
-		fixed_t bobx = FixedMul(in.bob, rangex);
-		fixed_t boby = FixedMul(in.bob, rangey);
+		fixed_t bobx = FixedMul(FixedMul(in.bob, rangex), in.viewBob);
+		fixed_t boby = FixedMul(FixedMul(in.bob, rangey), in.viewBob);
 		switch (bobstyle)
 		{
 		case AWeapon::BobNormal:

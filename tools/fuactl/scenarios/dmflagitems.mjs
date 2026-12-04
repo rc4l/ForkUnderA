@@ -108,7 +108,8 @@ async function runChecks(c, setting, deps) {
 const PASS = (setting) => `each flagged item removed under ${SETTINGS[setting].cvar} and every other kept`;
 
 export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
-  const setting = settingOf(files.side?.name);
+  // [Doruk-Aksoy] Read off the side's own field, since an API pass renames the side it keeps.
+  const setting = files.side?.setting ?? settingOf(files.side?.name);
   const faults = await runChecks(c, setting, deps);
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 } : { line: `PASS ${label}: ${PASS(setting)}`, failed: 0 };
 }
@@ -120,7 +121,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 const dmflags = (setting) => ({ alwaysapplydmflags: 1, [SETTINGS[setting].cvar]: 1 });
-export const SIDES = Object.keys(SETTINGS).map((s) => ({ name: s, launchCvars: { ...MUTE, ...dmflags(s) } }));
+export const SIDES = Object.keys(SETTINGS).map((s) => ({ name: s, setting: s, launchCvars: { ...MUTE, ...dmflags(s) } }));
 // [Doruk-Aksoy] The legacy netcode under one setting and the snapshot overhaul under the other.
 export const CONFIGS = [{ name: "lan-nohealth", players: 1, observers: 0, serverCvars: dmflags("nohealth") },
   { name: "snap-noarmor", players: 1, observers: 0, serverCvars: { ...SNAP_SERVER_CVARS, ...dmflags("noarmor") } }];

@@ -930,6 +930,13 @@ enum
 	AMETA_WaterClimbSpeed,		// fixed, 3.5 by default
 	AMETA_ReflectType,			// int, 0 by default
 	AMETA_MorphMonsterClass,	// name, none by default
+	AMETA_CameraFOV,			// fixed, 90 by default
+	AMETA_ViewBob,				// fixed, 1.0 by default
+	AMETA_ViewBobSpeed,			// fixed, 20 by default
+	AMETA_FlyBob,				// fixed, 1.0 by default
+	AMETA_WeaponScaleX,			// fixed, 1.0 by default
+	AMETA_WeaponScaleY,			// fixed, 1.2 by default
+	AMETA_LookScale,			// fixed, 0 (no adjustment) by default
 };
 
 struct FDropItem 

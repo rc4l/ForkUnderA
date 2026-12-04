@@ -176,3 +176,16 @@ engines have, as sectorlightparity does: coloured fog at the level's density and
 room, black fog at 300, an OPEN script's `SetFogDensity` 40 and its 0 over a map's 400, a fuzzy sprite (`gl_fuzztype 0`, the
 shadow) in density 40, read at the sprite, and a skybox room's density 100 under a sky ceiling, read in the sky. A build without
 features/fog-density fails every case but the level's density, the script's 0 and the ones its light mode ignores.
+
+# DECORATE view and drawing properties
+
+Each takes `[--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]` and compares ours with UZDoom's picture.
+
+- `althudiconparity.mjs`: the alternative HUD draws an item's `Inventory.AltHUDIcon` (magenta) and a plain item's icon
+  (blue), never the icon the first replaces (cyan).
+- `camerafovparity.mjs`: a `CameraFOV 45` camera draws a magenta block tan 45 over tan 22.5 times as wide as a default one.
+- `weaponscaleparity.mjs`: a weapon at `WeaponScaleX 2`, `WeaponScaleY 2.4` draws twice as wide and tall as an unscaled
+  one, each the size UZDoom draws.
+- `distancecheckparity.mjs` and `renderfeatureparity.mjs`: blocks built by `blocks.mjs`, read by which colours show,
+  for `DistanceCheck` against a CVARINFO int and for `RenderRequired`/`RenderHidden` (as numbers, which UZDoom's DECORATE
+  needs).

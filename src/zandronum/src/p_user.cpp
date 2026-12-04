@@ -88,6 +88,8 @@
 #include "features/fov-interp/computation/fovinterp_compute.h"
 #include "features/quake-movement/quakemove.h"
 #include "features/gamecopy/actorlists.h"   // [rc4l] NoteActorLists
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob, ViewBobSpeed
+#include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeViewBobAngle, ComputeViewBobHeight
 #include "computation/playerskin_compute.h"
 #include "computation/startitem_compute.h"   // [rc4l] whether a start item morphed its player
 #include "computation/rejumpdelay_compute.h"   // [rc4l] ComputeTakeoffJumpTics
@@ -3024,7 +3026,8 @@ void P_CalcHeight (player_t *player)
 		// DivScale 13 because FINEANGLES == (1<<13)
 		// [BC] We need to cap level.time, because if it gets too big, DivScale
 		// can crash.
-		angle = DivScale13 (level.time % 65536, 20*TICRATE/35) & FINEMASK;
+		// [Doruk-Aksoy] uzdoom@d354d7332f: Player.ViewBobSpeed in place of the 20.
+		angle = zx::decorateuzdoom::ComputeViewBobAngle (level.time, zx::decorateuzdoom::ViewBobSpeed (player->mo).Raw ());
 		bob = FixedMul (player->bob>>(player->mo->waterlevel > 1 ? 2 : 1), finesine[angle]);
 	}
 
@@ -3060,7 +3063,8 @@ void P_CalcHeight (player_t *player)
 	}
 
 	// [AK] Don't bob the screen if cl_viewbob is disabled.
-	player->viewz = player->mo->z + player->viewheight + (cl_viewbob ? bob : 0);
+	// [Doruk-Aksoy] uzdoom@21b690a3c7: Player.ViewBob scales the bob's height.
+	player->viewz = player->mo->z + player->viewheight + (cl_viewbob ? fixed_t (zx::decorateuzdoom::ComputeViewBobHeight (bob.Raw (), zx::decorateuzdoom::ViewBob (player->mo).Raw ())) : 0);
 
 	// [AK] Don't clip the view to the floor/ceiling without physical restrictions.
 	if (noPhysicalRestrictions)

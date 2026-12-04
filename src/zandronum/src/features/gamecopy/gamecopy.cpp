@@ -118,7 +118,7 @@ bool Same(const FWeaponBobIn &a, const FWeaponBobIn &b)
 	return a.spectating == b.spectating && a.weapon == b.weapon && a.bobStyle == b.bobStyle && Same(a.bobSpeed, b.bobSpeed) && Same(a.bobRangeX, b.bobRangeX) &&
 		Same(a.bobRangeY, b.bobRangeY) && Same(a.stillBobRange, b.stillBobRange) && Same(a.stillBobSpeed, b.stillBobSpeed) && Same(a.viewSwaySpeed, b.viewSwaySpeed) &&
 		Same(a.motionSwaySpeed, b.motionSwaySpeed) && Same(a.jumpSwaySpeed, b.jumpSwaySpeed) && a.swayStyle == b.swayStyle && a.viewPitchStyle == b.viewPitchStyle &&
-		Same(a.viewPitchOffset, b.viewPitchOffset) && a.levelTime == b.levelTime && a.bobbing == b.bobbing && Same(a.bob, b.bob) && a.swayRunning == b.swayRunning &&
+		Same(a.viewPitchOffset, b.viewPitchOffset) && a.levelTime == b.levelTime && a.bobbing == b.bobbing && Same(a.bob, b.bob) && Same(a.viewBob, b.viewBob) && a.swayRunning == b.swayRunning &&
 		Same(a.angleDelta, b.angleDelta) && Same(a.pitchDelta, b.pitchDelta) && Same(a.jumpVelz, b.jumpVelz) && Same(a.velz, b.velz) && Same(a.z, b.z) &&
 		Same(a.prevZ, b.prevZ) && Same(a.pitch, b.pitch) && a.onground == b.onground && a.jumpTics == b.jumpTics && Same(a.crouchViewDelta, b.crouchViewDelta);
 }
