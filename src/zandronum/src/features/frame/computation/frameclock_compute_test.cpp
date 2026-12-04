@@ -18,3 +18,11 @@ TEST(FrameClock, NoPinReadsTheRealClock)
 	EXPECT_EQ(123456u, ComputeFrameClock(0, 123456u));
 	EXPECT_EQ(123456u, ComputeFrameClock(-3, 123456u));
 }
+
+TEST(PinnedTicFrac, APinInThousandthsReplacesTheFrameFraction)
+{
+	EXPECT_EQ(65536, ComputePinnedTicFrac(1000, 123));
+	EXPECT_EQ(0, ComputePinnedTicFrac(0, 123));
+	EXPECT_EQ(32768, ComputePinnedTicFrac(500, 123));
+	EXPECT_EQ(123, ComputePinnedTicFrac(-1, 123));
+}

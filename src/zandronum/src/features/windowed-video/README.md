@@ -14,8 +14,8 @@ window geometry in `win_w`/`win_h`/`win_x`/`win_y`/`win_maximized`; we reuse our
 
 ## How it works
 
-The heavy lifting is already done by [[video-scale]]: `OpenGLFrameBuffer::MaybeResizeForScale` runs
-each frame and resizes the render target in place to match the actual drawable (no window teardown).
+The heavy lifting is already done by [[video-scale]]: the backend's frame buffer (`FollowClientSize`, `features/hwrender/backendvideo.cpp`)
+runs each frame and resizes the render target in place to match the actual drawable (no window teardown).
 So a window resize needs only three things:
 
 1. **Resizable window** — the windowed SDL window is created with `SDL_WINDOW_RESIZABLE`. The render
@@ -28,9 +28,8 @@ So a window resize needs only three things:
 
 ## In-place engine edits (enumerate every one — features/README.md law)
 
-- `src/sdl/sdlglvideo.cpp` — windowed window created with `SDL_WINDOW_RESIZABLE`; `SDLGLFB::
-  SetWindowSize`; the `vid_setsize` CCMD.
-- `src/sdl/sdlglvideo.h` — `SetWindowSize` declaration.
+- `posix/sdl/sdlvideo.cpp` — windowed window created with `SDL_WINDOW_RESIZABLE`; `SDLFB::SetWindowSize`.
+- `posix/sdl/sdlvideo.h` — `SetWindowSize` declaration.
 - `src/sdl/i_input.cpp` — persist the window size on `SDL_WINDOWEVENT_SIZE_CHANGED`.
 - `wadsrc/static/menudef.txt` — `VideoModeMenu`: the resolution grid (`ScreenResolution res_0..9`,
   "Press ENTER to set mode", test mode) is removed; replaced with the windowed-size fields (Width /
@@ -49,7 +48,7 @@ menu code small until the whole backend is replaced.
 The native Win32 backend has the same behaviour: the windowed window is already resizable
 (`WS_THICKFRAME` via `WS_OVERLAPPEDWINDOW`); `GetClientSize` reads `GetClientRect(Window)`; `I_SetMode`
 does the same client/render split (fullscreen client = the primary monitor via `GetSystemMetrics`);
-`WM_SIZE` persists the size; and `Win32GLFrameBuffer::SetWindowSize` handles `vid_setsize`. The
+`WM_SIZE` persists the size; and `Win32BackendFrameBuffer::SetWindowSize` handles `vid_setsize`. The
 `vid_setsize` CCMD itself is cross-platform (this feature's `windowedvideo.cpp`), dispatching through
 `DFrameBuffer::SetWindowSize`.
 

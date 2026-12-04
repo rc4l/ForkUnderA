@@ -1,8 +1,7 @@
-// [rc4l] Which sector's colour a renderer's pixel follows, such as the neighbour GL's missing-texture fill borrowed, found by painting halves of the map red and green and keeping the half the pixel shows.
+// [rc4l] Which sector's colour a pixel of the backend's frame follows, such as the neighbour a missing-texture fill borrowed, found by painting halves of the map red and green and keeping the half the pixel shows.
 import path from "node:path";
-import * as ui from "./ui.mjs";
 import { exec, waitTics } from "./capture.mjs";
-import { captureVulkan, sweepDirFor, requireGlFrame } from "./shot.mjs";
+import { captureVulkan, sweepDirFor } from "./shot.mjs";
 import { decodePNG, px } from "./pngcore.mjs";
 
 export const RED = [255, 0, 0], GREEN = [0, 255, 0];
@@ -45,9 +44,8 @@ export async function bisectSector(count, look) {
   return lo;
 }
 
-// [rc4l] bisectSector on a live instance, reading pixel (x, y) of side's capture ("gl" or "vk"); the sectors keep their paint afterwards.
-export async function sectorOf(c, { side = "gl", x, y, engineBin, log = () => {} }) {
-  if (side !== "vk") await requireGlFrame(c);
+// [rc4l] bisectSector on a live instance, reading pixel (x, y) of the backend's capture; the sectors keep their paint afterwards.
+export async function sectorOf(c, { x, y, engineBin, log = () => {} }) {
   const count = sectorCountFrom(await exec(c, "fua_sector_color -1 0 0 0"));
   if (!count) throw new Error("no sector count: this binary has no fua_sector_color");
   await c.rpc("sim.resume", {}).catch(() => {});
@@ -56,8 +54,7 @@ export async function sectorOf(c, { side = "gl", x, y, engineBin, log = () => {}
     for (const line of [...paintCommands(lo, mid, RED), ...paintCommands(mid + 1, hi, GREEN)]) await exec(c, line, { quietMs: 60 });
     await waitTics(c, 2);
     const tag = `sectorof${frames++}`;
-    const file = side === "vk" ? await captureVulkan(c, path.posix.join(sweepDirFor(engineBin), `${tag}_vk.png`))
-      : (await ui.screenshot(c, engineBin, `sweep/${tag}_gl`)).path;
+    const file = await captureVulkan(c, path.posix.join(sweepDirFor(engineBin), `${tag}_vk.png`));
     const paint = file ? paintOf(px(decodePNG(file), x, y)) : null;
     log(`${lo}..${mid} red, to ${hi} green: ${paint || "neither"}`);
     return paint;

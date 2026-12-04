@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] OBJ models through MODELDEF, an octagonal prism with textured quad sides and an eight-cornered cap beside files that are broken on purpose, GL against Vulkan: exit 0 when both draw the prism alike and the broken ones load without a crash.
+// [Doruk-Aksoy] OBJ models through MODELDEF, an octagonal prism with textured quad sides and an eight-cornered cap beside files that are broken on purpose, UZDoom against ours: exit 0 when both draw the prism alike and ours loads the broken ones without a crash, which UZDoom's side leaves out since it stops on them.
 //
 // usage:  node scenarios/objmodel.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -43,39 +43,41 @@ export const ACTORS = [
   ...Object.keys(BROKEN).map((file, i) => ({ name: `ZXObjBroken${i}`, num: 20221 + i, file })),
 ];
 
-function decorate() {
-  return ACTORS.map((a) => `Actor ${a.name} ${a.num}\n{\n  Radius 16\n  Height 64\n  +NOGRAVITY\n  +NOINTERACTION\n` +
+function decorate(actors) {
+  return actors.map((a) => `Actor ${a.name} ${a.num}\n{\n  Radius 16\n  Height 64\n  +NOGRAVITY\n  +NOINTERACTION\n` +
     `  States\n  {\n  Spawn:\n    ELEC A -1\n    Stop\n  }\n}\n`).join("\n");
 }
 
-function modeldef() {
-  return ACTORS.map((a) => `Model ${a.name}\n{\n  Path "models/"\n  Model 0 "${a.file}"\n  Scale 1.0 1.0 1.0\n  FrameIndex ELEC A 0 0\n}\n`).join("\n");
+function modeldef(actors) {
+  return actors.map((a) => `Model ${a.name}\n{\n  Path "models/"\n  Model 0 "${a.file}"\n  Scale 1.0 1.0 1.0\n  FrameIndex ELEC A 0 0\n}\n`).join("\n");
 }
 
 // [Doruk-Aksoy] The prism straight ahead, the broken ones in a row behind it and a pillar off to its side; MAP02 the same room with none of them.
 export const PRISM_AT = { x: 512, y: 400 };
-function room(withActors) {
+function room(withActors, actors = ACTORS) {
   const m = new UdmfMap();
   const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
   const hall = m.room(0, 0, 1024, 1024, ROOM, () => ({ side: { texturemiddle: "BROWN96" } }));
   // [Doruk-Aksoy] A pillar to look down from, since a vantage stands on the floor.
   m.block(640, 268, 704, 332, { ...ROOM, heightfloor: 160 }, hall, () => ({ texturebottom: "BROWN96" }));
   if (withActors) {
-    m.thing({ ...PRISM_AT, angle: 90, type: ACTORS[0].num });
-    ACTORS.slice(1).forEach((a, i) => m.thing({ x: 300 + i * 140, y: 800, angle: 90, type: a.num }));
+    m.thing({ ...PRISM_AT, angle: 90, type: actors[0].num });
+    actors.slice(1).forEach((a, i) => m.thing({ x: 300 + i * 140, y: 800, angle: 90, type: a.num }));
   }
   m.thing({ x: 512, y: 150, angle: 90, type: 1 });
   return m;
 }
 
-export function buildObjModelPk3() {
+// [Doruk-Aksoy] With `uzdoom`, the prism UZDoom reads as ours does and none of the broken files, for UZDoom's side.
+export function buildObjModelPk3({ uzdoom = false } = {}) {
+  const actors = uzdoom ? ACTORS.slice(0, 1) : ACTORS;
   return pk3([
-    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", room(true))) },
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", room(true, actors))) },
     { name: "maps/MAP02.wad", data: wad(mapLumps("MAP02", room(false))) },
-    { name: "decorate.txt", data: decorate() },
-    { name: "modeldef.txt", data: modeldef() },
-    { name: "models/prism.obj", data: prismObj() },
-    ...Object.entries(BROKEN).map(([file, text]) => ({ name: `models/${file}`, data: Buffer.from(text, "latin1") })),
+    { name: "decorate.txt", data: decorate(actors) },
+    { name: "modeldef.txt", data: modeldef(actors) },
+    { name: "models/prism.obj", data: prismObj(32, 96, { uzdoomSafe: uzdoom }) },
+    ...Object.entries(uzdoom ? {} : BROKEN).map(([file, text]) => ({ name: `models/${file}`, data: Buffer.from(text, "latin1") })),
   ]);
 }
 
@@ -87,14 +89,13 @@ export const VANTAGES = [
 
 // [Doruk-Aksoy] The prism, 0.45-0.55 across and 0.20-0.51 down at eye height, and 0.45-0.55 across and 0.36-0.61 down from the pillar.
 const BOX = { ahead: [0.44, 0.19, 0.56, 0.52], above: [0.44, 0.35, 0.56, 0.62] };
-// [Doruk-Aksoy] Each view's prism GL against Vulkan, and each renderer's against the empty room so it is there at all.
+// [Doruk-Aksoy] Each view's prism UZDoom against ours, and ours against the empty room so it is there at all.
 export const BOXES = { MAP01: Object.fromEntries(Object.entries(BOX).flatMap(([vantage, box]) => [
-  [`${vantage}Prism`, { box, vantage, pair: ["gl", "vk"], ceiling: 1 }],
-  ...["gl", "vk"].map((r) => [`${vantage}${r}Drawn`, { box, vantage, pair: [r, `${r}Empty`], floor: 10 }]),
+  [`${vantage}Prism`, { box, vantage, pair: ["uz", "vk"], ceiling: 1 }],
+  [`${vantage}Drawn`, { box, vantage, pair: ["vk", "vkEmpty"], floor: 10 }],
 ])) };
 
-export const SIDES = ["gl", "vk"].flatMap((r) => [["", []], ["Empty", ["map MAP02"]]].map(([suffix, commands]) =>
-  ({ name: r + suffix, gl: r === "gl", launchCvars: MUTE, commands })));
+export const SIDES = [{ name: "uz", uzdoom: true, wad: buildObjModelPk3({ uzdoom: true }) }, { name: "vk", launchCvars: MUTE }, { name: "vkEmpty", launchCvars: MUTE, commands: ["map MAP02"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "objmodel", wad: buildObjModelPk3(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

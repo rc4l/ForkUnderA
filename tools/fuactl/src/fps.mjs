@@ -1,4 +1,4 @@
-// [rc4l] fuactl fps: one spot's frame rate under each renderer mode, each mode a locked launch of its own measured the same way.
+// [rc4l] fuactl fps: one spot's frame rate on each backend API, each mode a locked launch of its own measured the same way.
 import path from "node:path";
 import * as cap from "./capture.mjs";
 import * as ui from "./ui.mjs";
@@ -8,15 +8,12 @@ import { percentile, refreshBoundHz, refreshNote } from "./stats.mjs";
 import { sampleProcess } from "./sample.mjs";
 import { enginePid } from "./launch.mjs";
 
-// [rc4l] Each mode's launch: GL alone, the backend beside GL in one process, and the backend alone as players run it.
-export const FPS_MODES = { gl: { gl: true }, beside: { glBeside: true }, vulkan: {} };
-
-// [rc4l] Old names a --modes flag may still use.
-const FPS_ALIASES = { embed: "beside" };
+// [Doruk-Aksoy] Each mode's launch: the backend on Vulkan as players run it, and on OpenGL.
+export const FPS_MODES = { vulkan: {}, opengl: { api: "opengl" } };
 
 // [rc4l] The modes a --modes flag names, in its order and under their own names, or every mode when it names none.
 export function fpsModes(flag) {
-  const modes = flag && flag !== true ? String(flag).split(",").map((s) => s.trim()).filter(Boolean).map((m) => FPS_ALIASES[m] || m) : Object.keys(FPS_MODES);
+  const modes = flag && flag !== true ? String(flag).split(",").map((s) => s.trim()).filter(Boolean) : Object.keys(FPS_MODES);
   const bad = modes.filter((m) => !(m in FPS_MODES));
   if (bad.length) throw new Error(`unknown fps mode ${bad.join(", ")} (modes: ${Object.keys(FPS_MODES).join(", ")})`);
   return modes;
@@ -41,11 +38,11 @@ export function formatFpsRow(row) {
     + `p99 ${row.p99_ms.toFixed(3)} ms  (rounds ${row.rounds.map((v) => v.toFixed(3)).join(", ")})${note ? `  ${note}` : ""}${shot}`;
 }
 
-// [rc4l] Where a mode's shot lands and the command that takes it: GL's buffer for GL alone, else the backend's swapchain, as GL's buffer beside the backend is a stale frame beneath its window.
+// [rc4l] Where a mode's shot of the backend's swapchain lands and the command that takes it.
 export function fpsShot(mode, engine, label) {
   const name = `sweep/fps_${label}_${mode}`;
   const file = path.join(path.dirname(engine), `${name}.png`).replace(/\\/g, "/");
-  return { file, command: mode === "gl" ? `screenshot ${name}` : `fua_diligent_shot "${file}"` };
+  return { file, command: `fua_diligent_shot "${file}"` };
 }
 
 // [rc4l] Launch, warm, measure and tear down each mode in turn on one port, so no two engines ever run at once.

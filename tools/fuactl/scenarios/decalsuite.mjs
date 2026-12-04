@@ -45,17 +45,16 @@ async function burst(weapon, slot, pitch, tics, settle) {
   const at = { x: spot.x, y: spot.y, z: spot.z, angle: spot.yaw, pitch };
   await c.rpc('player.setpos', at);
   await cap.waitTics(c, 8);
-  await shot.shotPair(c, 'q_off', { engineBin: EXE });
+  await shot.shotFrozen(c, 'q_off', { engineBin: EXE });
   await cap.exec(c, '+attack');
   await cap.waitTics(c, tics);
   await cap.exec(c, '-attack');
   await cap.waitTics(c, settle);
   await c.rpc('player.setpos', at);
   await cap.waitTics(c, 4);
-  const r = await shot.shotPair(c, 'q_on', { engineBin: EXE, frozen: ['fua_projdecals_stats'] });
+  const r = await shot.shotFrozen(c, 'q_on', { engineBin: EXE, frozen: ['fua_projdecals_stats'] });
   return {
     vk: sub(`${S}/q_off_vk.png`, `${S}/q_on_vk.png`, `${SP}/q.png`),
-    gl: sub(`${S}/q_off_gl.png`, `${S}/q_on_gl.png`, `${SP}/q.png`),
     stats: String(r.frozen[0]).trim().replace(/\s+/g, ' '),
   };
 }
@@ -70,7 +69,7 @@ rows.push(['wall   ', await burst('PlasmaRifle', 6, 2, 16, 45)]);
 rows.push(['flash  ', await burst('PlasmaRifle', 6, 2, 14, 0)]);
 
 for (const [name, r] of rows) {
-  console.log(`${name}  VK ${r.vk.toFixed(2).padStart(6)}   GL ${r.gl.toFixed(2).padStart(6)}   ${r.stats}`);
+  console.log(`${name}  VK ${r.vk.toFixed(2).padStart(6)}   ${r.stats}`);
 }
 
 // [rc4l] A mark must have SHAPE, not merely be present.

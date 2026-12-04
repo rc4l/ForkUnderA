@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareSameFrame, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, pairFrame, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, sideBesideGl, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, GL_VS_VULKAN, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
-import { pathToFileURL } from "node:url";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS } from "../src/uzdoomvantage.mjs";
+import { encodePNG } from "../src/pngcore.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -49,8 +51,8 @@ test("the renderer is read from dumprenderer's report, and none when it printed 
 
 test("a box under its ceiling passes and one over it fails", () => {
   const frames = {
-    same: { gl: flat(32, 32, [10, 10, 10]), vk: flat(32, 32, [12, 12, 12]) },
-    wall: { gl: flat(32, 32, [10, 10, 10]), vk: flat(32, 32, [200, 10, 10]) },
+    same: { uz: flat(32, 32, [10, 10, 10]), vk: flat(32, 32, [12, 12, 12]) },
+    wall: { uz: flat(32, 32, [10, 10, 10]), vk: flat(32, 32, [200, 10, 10]) },
   };
   const r = judge("MAP01", frames, BOXES, [32, 32]);
   assert.equal(r.failed, 1);
@@ -59,20 +61,20 @@ test("a box under its ceiling passes and one over it fails", () => {
 });
 
 test("a missing capture is a failure, never a pass", () => {
-  const r = judge("MAP01", { gone: { gl: flat(32, 32, [0, 0, 0]), vk: null } }, BOXES, [32, 32]);
+  const r = judge("MAP01", { gone: { uz: flat(32, 32, [0, 0, 0]), vk: null } }, BOXES, [32, 32]);
   assert.equal(r.failed, 1);
   assert.match(r.lines[0], /capture failed/);
 });
 
 test("frames of the wrong size fail rather than compare the wrong pixels", () => {
-  const r = judge("MAP01", { small: { gl: flat(16, 16, [0, 0, 0]), vk: flat(16, 16, [0, 0, 0]) } }, BOXES, [32, 32]);
+  const r = judge("MAP01", { small: { uz: flat(16, 16, [0, 0, 0]), vk: flat(16, 16, [0, 0, 0]) } }, BOXES, [32, 32]);
   assert.equal(r.failed, 1);
   assert.match(r.lines[0], /boxes assume 32x32/);
 });
 
 test("a box that names its vantage is judged only at that vantage", () => {
-  const frames = { step: { gl: flat(32, 32, [0, 0, 0]), vk: flat(32, 32, [90, 0, 0]) },
-    lintel: { gl: flat(32, 32, [0, 0, 0]), vk: flat(32, 32, [0, 0, 0]) } };
+  const frames = { step: { uz: flat(32, 32, [0, 0, 0]), vk: flat(32, 32, [90, 0, 0]) },
+    lintel: { uz: flat(32, 32, [0, 0, 0]), vk: flat(32, 32, [0, 0, 0]) } };
   const r = judge("MAP01", frames, { gap: { box: [0, 0, 1, 1], ceiling: 1, vantage: "lintel" } }, [32, 32]);
   assert.equal(r.failed, 0);
   assert.equal(r.lines.length, 1);
@@ -104,15 +106,14 @@ test("an imported scenario runs as one call through the comparison it named", as
   assert.deepEqual(seen, [7, 9]);
 });
 
-// [rc4l] Queue #42's test was shown to catch the old behaviour by running its blanked side with fua_gl_meshdraw 1.
 test("one side of a scenario takes extra cvars, and a side that is not there is named", () => {
-  const opts = { name: "glplain", sides: [{ name: "gl", gl: true }, { name: "blanked", cvars: { a: 1 }, commands: ["map MAP01"] }] };
-  const out = withSideCvars(opts, "blanked", { fua_gl_meshdraw: "1" });
-  assert.deepEqual(out.sides[1], { name: "blanked", cvars: { a: 1, fua_gl_meshdraw: "1" }, commands: ["map MAP01"] });
+  const opts = { name: "mapreload", sides: [{ name: "uz", uzdoom: true }, { name: "reload", cvars: { a: 1 }, commands: ["map MAP01"] }] };
+  const out = withSideCvars(opts, "reload", { fua_x: "1" });
+  assert.deepEqual(out.sides[1], { name: "reload", cvars: { a: 1, fua_x: "1" }, commands: ["map MAP01"] });
   assert.equal(out.sides[0], opts.sides[0]);
   assert.deepEqual(opts.sides[1].cvars, { a: 1 });
-  assert.deepEqual(withSideCvars({ name: "x" }, "vk", { b: 2 }).sides, [GL_VS_VULKAN[0], { ...GL_VS_VULKAN[1], cvars: { b: 2 } }]);
-  assert.throws(() => withSideCvars(opts, "nope", {}), /glplain has no side nope \(gl, blanked\)/);
+  assert.deepEqual(withSideCvars({ name: "x" }, "vk", { b: 2 }).sides, [UZDOOM_VS_OURS[0], { ...UZDOOM_VS_OURS[1], cvars: { b: 2 } }]);
+  assert.throws(() => withSideCvars(opts, "nope", {}), /mapreload has no side nope \(uz, reload\)/);
 });
 
 test("only files that register a template scenario are run, all of them or those named", () => {
@@ -191,18 +192,19 @@ test("a pool runs up to its jobs at once of those allowed beside others, then th
 test("a netgame scenario runs beside others, any other comparison alone", () => {
   runScenarioIfMain("file:///scenarios/besidenet.mjs", () => ({ name: "besidenet" }), compareNetplay);
   runScenarioIfMain("file:///scenarios/besidehosted.mjs", () => ({ name: "besidehosted" }), compareHosted);
-  runScenarioIfMain("file:///scenarios/besidepixels.mjs", () => ({ name: "besidepixels" }), compareSameFrame);
+  runScenarioIfMain("file:///scenarios/besidepixels.mjs", () => ({ name: "besidepixels" }), compareTemplate);
   assert.deepEqual(["besidenet", "besidehosted", "besidepixels", "never"].map((n) => scenarioBeside(`file:///scenarios/${n}.mjs`)), [true, true, false, false]);
 });
 
-test("a probe takes the named map, vantage and side, else the first map, vantage and Vulkan side", () => {
+test("a probe takes the named map, vantage and side of ours, else the first map, vantage and side of ours", () => {
   const opts = { maps: ["MAP01", "MAP02"], vantages: [{ name: "a" }, { name: "b" }],
-    sides: [{ name: "gl", gl: true }, { name: "vk" }] };
+    sides: [{ name: "uz", uzdoom: true }, { name: "vk" }, { name: "vk2" }] };
   const plain = probeChoices(opts);
   assert.deepEqual([plain.map, plain.vantage.name, plain.side.name], ["MAP01", "a", "vk"]);
-  const named = probeChoices(opts, { map: "MAP02", vantage: "b", side: "gl" });
-  assert.deepEqual([named.map, named.vantage.name, named.side.name], ["MAP02", "b", "gl"]);
-  assert.equal(probeChoices({ maps: ["MAP01"], vantages: [{ name: "a" }], sides: [{ name: "only", gl: true }] }).side.name, "only");
+  const named = probeChoices(opts, { map: "MAP02", vantage: "b", side: "vk2" });
+  assert.deepEqual([named.map, named.vantage.name, named.side.name], ["MAP02", "b", "vk2"]);
+  assert.throws(() => probeChoices(opts, { side: "uz" }), /no side uz/, "UZDoom is never probed through our bridge");
+  assert.equal(probeChoices({ maps: ["MAP01"], vantages: [{ name: "a" }] }).side.name, "vk");
   assert.throws(() => probeChoices(opts, { vantage: "z" }), /no vantage z/);
   assert.throws(() => probeChoices(opts, { side: "z" }), /no side z/);
   assert.throws(() => probeChoices(opts, { map: "MAP09" }), /no map MAP09/);
@@ -233,9 +235,9 @@ test("a scenario counts as main only when node was started on that very file", (
 test("a side sets its cvars first and then runs its commands, in order", () => {
   assert.deepEqual(sideCommands({ cvars: { fua_surface_bands: 0, gl_lights: 1 }, commands: ["fua_mapbake_now"] }),
     ["fua_surface_bands 0", "gl_lights 1", "fua_mapbake_now"]);
-  assert.deepEqual(sideCommands({ name: "gl", gl: true }), []);
+  assert.deepEqual(sideCommands({ name: "uz", uzdoom: true }), []);
   assert.deepEqual(vantageCommands({ atVantage: ["fua_mesh_blank"] }), ["fua_mesh_blank"]);
-  assert.deepEqual(vantageCommands({ name: "gl", gl: true }), []);
+  assert.deepEqual(vantageCommands({ name: "uz", uzdoom: true }), []);
 });
 
 test("a box with a floor must change by at least that much, and one with a ceiling by no more", () => {
@@ -257,15 +259,8 @@ test("a box can be judged per pixel, where block means would hide a ripple", () 
   assert.equal(judge("MAP01", frames, { water: { box: [0, 0, 1, 1], floor: 1, block: 1 } }, [32, 32], ["before", "after"]).failed, 0);
 });
 
-// [rc4l] WDI18's mirror frame was wrong only in GL's half of a Vulkan session, where GL draws replayed walls from the backend's mesh.
-test("a Vulkan side keeps Vulkan's frame of the pair, or GL's when it asks for it", () => {
-  const pair = { gl: "a_gl.png", vk: "a_vk.png" };
-  assert.equal(pairFrame({ name: "vk" }, pair), "a_vk.png");
-  assert.equal(pairFrame({ name: "glmesh", frame: "gl" }, pair), "a_gl.png");
-});
-
 test("a run-wide side change skips a scenario without that side instead of ending the run", async () => {
-  const opts = { name: "x", sides: [{ name: "gl", gl: true }, { name: "vk" }] };
+  const opts = { name: "x", sides: [{ name: "uz", uzdoom: true }, { name: "vk" }] };
   assert.deepEqual(sideAdjust("vk", { a: "1" })(opts).sides[1].cvars, { a: "1" });
   assert.equal(sideAdjust("blanked", { a: "1" })(opts), null);
   const url = "file:///scenarios/sideless.mjs";
@@ -288,41 +283,50 @@ test("the backend's API is read from dumprenderer", () => {
 
 const PINNED = { fua_debug_frameclock: TWIN_FRAME_CLOCK };
 
-test("a WebGPU run launches the Vulkan side on each API without GL, every box at one ceiling", () => {
+test("a WebGPU run launches our side on each API, every box at one ceiling", () => {
   const opts = {
     name: "s",
-    sides: [{ name: "gl", gl: true }, { name: "vk", gl: false, glDraws: true, cvars: { r_x: 1 } }],
+    sides: [{ name: "vk", cvars: { r_x: 1 } }],
     boxes: { MAP01: { wall: { box: [0, 0, 8, 8], ceiling: 9, floor: 3, block: 8, vantage: "a" } } },
   };
   const w = webgpuOptions(opts);
   assert.deepEqual(w.sides, [
-    { name: "vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED },
-    { name: "wgpu_vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED, api: "webgpu" },
+    { name: "vk", cvars: { r_x: 1 }, launchCvars: PINNED },
+    { name: "wgpu_vk", cvars: { r_x: 1 }, launchCvars: PINNED, api: "webgpu" },
   ]);
   assert.deepEqual(w.boxes.MAP01.wall, { box: [0, 0, 8, 8], block: 8, vantage: "a", pair: ["vk", "wgpu_vk"], ceiling: WEBGPU_CEILING });
-  assert.equal(webgpuOptions({ name: "glonly", sides: [{ name: "gl", gl: true }, { name: "vk2", frame: "gl" }], boxes: {} }), null);
-  assert.equal(webgpuOptions({ name: "pair", boxes: {} }).sides[0].name, "vk");
+  assert.equal(webgpuOptions({ name: "uzonly", sides: [{ name: "uz", uzdoom: true }], boxes: {} }), null);
+  assert.equal(webgpuOptions({ name: "pair", boxes: {} }).sides[1].name, "vk");
+});
+
+// [Doruk-Aksoy] UZDoom is the reference on every API, so a scenario with a UZDoom side runs ours on the API against it at its own limits.
+test("an API run of a scenario with a UZDoom side puts our sides on the API and keeps UZDoom and the boxes", () => {
+  const boxes = { MAP01: { wall: { box: [0, 0, 1, 1], ceiling: 3 } } };
+  const o = openglOptions({ name: "sky", sides: uzdoomVsOurs({ commands: ["puke 2"] }), boxes });
+  assert.deepEqual(o.sides, [{ name: "uz", uzdoom: true, commands: ["puke 2"] }, { name: "vk", commands: ["puke 2"], api: "opengl" }]);
+  assert.equal(o.boxes, boxes);
+  assert.deepEqual(webgpuOptions({ name: "d", boxes }).sides, [UZDOOM_VS_OURS[0], { name: "vk", api: "webgpu" }]);
 });
 
 // [Doruk-Aksoy] OpenGL is judged against Vulkan as WebGPU is, at its own ceiling and under its own side's name.
-test("an OpenGL run launches the Vulkan side on each API without GL, every box at OpenGL's ceiling", () => {
+test("an OpenGL run launches our side on each API, every box at OpenGL's ceiling", () => {
   const opts = {
     name: "s",
-    sides: [{ name: "gl", gl: true }, { name: "vk", gl: false, glDraws: true, cvars: { r_x: 1 } }],
+    sides: [{ name: "vk", cvars: { r_x: 1 } }],
     boxes: { MAP01: { wall: { box: [0, 0, 8, 8], ceiling: 9, floor: 3, block: 8, vantage: "a" } } },
   };
   const o = openglOptions(opts);
   assert.deepEqual(o.sides, [
-    { name: "vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED },
-    { name: "ogl_vk", gl: false, cvars: { r_x: 1 }, noGl: true, launchCvars: PINNED, api: "opengl" },
+    { name: "vk", cvars: { r_x: 1 }, launchCvars: PINNED },
+    { name: "ogl_vk", cvars: { r_x: 1 }, launchCvars: PINNED, api: "opengl" },
   ]);
   assert.deepEqual(o.boxes.MAP01.wall, { box: [0, 0, 8, 8], block: 8, vantage: "a", pair: ["vk", "ogl_vk"], ceiling: OPENGL_CEILING });
   assert.ok(OPENGL_CEILING < WEBGPU_CEILING, "OpenGL lays a picture out row for row as Vulkan does, so it is held closer than WebGPU");
-  const alone = openglOptions({ name: "quitclean", sides: [{ name: "vk", noGl: true }] }, compareQuit);
-  assert.deepEqual(alone.sides, [{ name: "ogl", noGl: true, api: "opengl" }]);
+  const alone = openglOptions({ name: "quitclean", sides: [{ name: "vk" }] }, compareQuit);
+  assert.deepEqual(alone.sides, [{ name: "ogl", api: "opengl" }]);
   // [Doruk-Aksoy] A scenario of its own checks and no boxes (dbedge) runs on OpenGL alone rather than throwing.
   const own = openglOptions({ name: "dbedge", sides: [{ name: "vk", launchCvars: { m: 1 } }] }, async () => ({ lines: [], failed: 0 }));
-  assert.deepEqual(own.sides, [{ name: "ogl", launchCvars: { m: 1 }, noGl: true, api: "opengl" }]);
+  assert.deepEqual(own.sides, [{ name: "ogl", launchCvars: { m: 1 }, api: "opengl" }]);
 });
 
 // [Doruk-Aksoy] A scenario judging pairs of its own Vulkan sides (hwmaterials) runs every side on both APIs: its checks again on OpenGL, and each side held to its twin.
@@ -348,23 +352,18 @@ test("an OpenGL run of a scenario of side pairs twins every side and keeps its c
   assert.deepEqual(b.ogl_same, { vantage: "n", box: [0, 0, 1, 1], pair: ["ogl_vk3", "ogl_vk1"], ceiling: 1 });
   assert.deepEqual(b["lit~vk2"], { box: [0, 0, 1, 1], block: undefined, vantage: "n", pair: ["vk2", "ogl_vk2"], ceiling: OPENGL_CEILING });
   assert.deepEqual(Object.keys(b).sort(), ["lit~vk1", "lit~vk2", "ogl_lit", "ogl_same", "same~vk1", "same~vk3"]);
-  // [Doruk-Aksoy] A pair holding a GL side keeps no check of its own on OpenGL, only its Vulkan side against its twin.
-  const g = openglOptions({ name: "glpair", sides: [{ name: "gl", gl: true }, { name: "vk" }], boxes: { MAP01: { x: { box: [0, 0, 1, 1], pair: ["gl", "vk"], ceiling: 2 } } } });
+  // [Doruk-Aksoy] A box naming a side that is not ours keeps no check of its own on OpenGL, only our side against its twin.
+  const g = openglOptions({ name: "pair", sides: [{ name: "vk" }], boxes: { MAP01: { x: { box: [0, 0, 1, 1], pair: ["ref", "vk"], ceiling: 2 } } } });
   assert.deepEqual(Object.keys(g.boxes.MAP01), ["x~vk"]);
 });
 
-// [Doruk-Aksoy] OpenGL reads a frame back at once, so only what it lacks (GL beside it, ray tracing, a netgame) is skipped.
+// [Doruk-Aksoy] OpenGL reads a frame back at once, so only what it lacks (ray tracing, a bindless table) is skipped.
 test("an OpenGL run skips only what OpenGL cannot do", () => {
-  assert.match(openglOptions({ name: "sameframe", boxes: {} }, compareSameFrame).skip, /an OpenGL launch has no GL/);
-  // [Doruk-Aksoy] A scenario's own wrapper of the one-frame compare (lighttable's per setting) is skipped too, by its flag.
-  const wrapper = async () => ({ lines: [], failed: 0 });
-  wrapper.oneFrame = true;
-  assert.match(openglOptions({ name: "lighttable", boxes: {} }, wrapper).skip, /an OpenGL launch has no GL/);
   assert.match(openglOptions({ name: "rt", boxes: {}, needs: ["raytracing"] }).skip, /ray tracing, which OpenGL lacks/);
   // [Doruk-Aksoy] OpenGL has no bindless table, so a scenario judging its slots (slotrecycle) is skipped there and kept on WebGPU.
   assert.match(openglOptions({ name: "slots", boxes: {}, needs: ["bindless"] }, compareEachLaunch).skip, /a bindless texture table, which OpenGL lacks/);
-  assert.equal(webgpuOptions({ name: "slots", boxes: {}, needs: ["bindless"], sides: [{ name: "vk", noGl: true }] }, compareEachLaunch).skip, undefined);
-  assert.equal(openglOptions({ name: "wipe", boxes: {}, needs: ["readback"], sides: [{ name: "vk", noGl: true }] }, compareEachLaunch).skip, undefined);
+  assert.equal(webgpuOptions({ name: "slots", boxes: {}, needs: ["bindless"], sides: [{ name: "vk" }] }, compareEachLaunch).skip, undefined);
+  assert.equal(openglOptions({ name: "wipe", boxes: {}, needs: ["readback"], sides: [{ name: "vk" }] }, compareEachLaunch).skip, undefined);
   // [Doruk-Aksoy] A netgame runs again with its clients on OpenGL, unless it needs what OpenGL lacks.
   assert.deepEqual(openglOptions({ name: "net", configs: [{ name: "lan" }, { name: "ping", lag: "100" }] }, compareNetplay).configs, [{ name: "lan", api: "opengl" }, { name: "ping", lag: "100", api: "opengl" }]);
   assert.deepEqual(openglOptions({ name: "net" }, compareNetplay).configs, []);
@@ -381,12 +380,12 @@ test("a suite runs each scenario as written and on OpenGL by default", () => {
 });
 
 test("a WebGPU run of a scenario judged against itself runs on WebGPU alone with its own limits", () => {
-  const w = webgpuOptions({ name: "particles", counter: { command: "c" }, sides: [{ name: "standalone", cvars: { s: 1 } }] }, compareCounter);
-  assert.deepEqual(w.sides, [{ name: "wgpu", cvars: { s: 1 }, noGl: true, api: "webgpu" }]);
+  const w = webgpuOptions({ name: "particles", counter: { command: "c" }, sides: [{ name: "vk", cvars: { s: 1 } }] }, compareCounter);
+  assert.deepEqual(w.sides, [{ name: "wgpu", cvars: { s: 1 }, api: "webgpu" }]);
   assert.equal(w.boxes, undefined);
   const boxes = { MAP01: { moving: { box: [0, 0, 1, 1], floor: 1 } } };
   const t = webgpuOptions({ name: "scroll", boxes }, compareOverTime);
-  assert.deepEqual(t.sides, [{ name: "wgpu", gl: false, noGl: true, api: "webgpu" }]);
+  assert.deepEqual(t.sides, [{ name: "wgpu", api: "webgpu" }]);
   assert.equal(t.boxes, boxes);
 });
 
@@ -413,24 +412,24 @@ test("a note passes only beside its row and only while the row is changed", () =
   const read = (...rows) => ({ texts: rows.flatMap(([y, ...parts]) => parts.map(([x, text]) => ({ x, y, w: 10, text }))) });
   const spec = { row: "Renderer", note: "(restart", absent: ["next launch"] };
   const plain = read([100, [300, "Fullscreen"], [500, "Yes"]], [130, [300, "Renderer"], [500, "Vulkan (Recommended)"]], [160, [300, "Aspect"]]);
-  const noted = read([100, [300, "Fullscreen"]], [130, [300, "Renderer"], [500, "GL (Legacy)"], [700, "(restart the game to apply)"]], [160, [300, "Aspect"]]);
+  const noted = read([100, [300, "Fullscreen"]], [130, [300, "Renderer"], [500, "OpenGL"], [700, "(restart the game to apply)"]], [160, [300, "Aspect"]]);
   assert.deepEqual(judgeNoteBeside("MAP01 vk", { before: plain, changed: noted, back: plain }, spec),
     { line: 'PASS MAP01 vk: "(restart" beside "Renderer" only while changed', failed: 0 });
   const centred = read([130, [300, "Renderer"], [500, "Vulkan (Recommended)"]], [139, [900, "(restart)"]], [160, [300, "Aspect"]]);
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: centred, back: plain }, spec).failed, 0, "a smaller note centred on the row");
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: plain, back: plain }, spec).line, "FAIL MAP01 vk: no note after the change");
-  const ownLine = read([130, [300, "Renderer"], [500, "GL (Legacy)"]], [160, [300, "(restart the game to apply)"]]);
+  const ownLine = read([130, [300, "Renderer"], [500, "OpenGL"]], [160, [300, "(restart the game to apply)"]]);
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: ownLine, back: plain }, spec).line, "FAIL MAP01 vk: the note is on a line of its own");
-  const over = { texts: [{ x: 300, y: 130, w: 60, text: "Renderer" }, { x: 500, y: 130, w: 330, text: "GL (Legacy)" }, { x: 800, y: 130, w: 400, text: "(restart to apply)" }] };
+  const over = { texts: [{ x: 300, y: 130, w: 60, text: "Renderer" }, { x: 500, y: 130, w: 330, text: "OpenGL" }, { x: 800, y: 130, w: 400, text: "(restart to apply)" }] };
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: over, back: plain }, spec).line, "FAIL MAP01 vk: the note overlaps the row");
-  const clear = { texts: [{ x: 300, y: 130, w: 60, text: "Renderer" }, { x: 500, y: 130, w: 300, text: "GL (Legacy)" }, { x: 800, y: 130, w: 400, text: "(restart to apply)" }] };
+  const clear = { texts: [{ x: 300, y: 130, w: 60, text: "Renderer" }, { x: 500, y: 130, w: 300, text: "OpenGL" }, { x: 800, y: 130, w: 400, text: "(restart to apply)" }] };
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: clear, back: plain }, spec).failed, 0, "touching is not overlapping");
   const leftOf = read([130, [300, "Renderer"], [200, "(restart)"]]);
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: leftOf, back: plain }, spec).failed, 1);
   assert.equal(judgeNoteBeside("MAP01 vk", { before: noted, changed: noted, back: noted }, spec).line,
     "FAIL MAP01 vk: the note shows before any change; the note still shows after changing back");
   assert.equal(judgeNoteBeside("MAP01 vk", { before: read(), changed: read(), back: read() }, spec).line, 'FAIL MAP01 vk: no "Renderer" row');
-  const old = read([130, [300, "Renderer"], [500, "GL (Legacy)"], [700, "(restart to apply)"]], [160, [300, "(the renderer changes on the next launch)"]]);
+  const old = read([130, [300, "Renderer"], [500, "OpenGL"], [700, "(restart to apply)"]], [160, [300, "(the renderer changes on the next launch)"]]);
   assert.equal(judgeNoteBeside("MAP01 vk", { before: plain, changed: old, back: plain }, spec).line, 'FAIL MAP01 vk: "next launch" still shows');
   assert.equal(judgeNoteBeside("MAP01 vk", { before: {}, changed: noted, back: {} }, { row: "Renderer", note: "(restart" }).failed, 0);
 });
@@ -446,16 +445,15 @@ test("a soak passes only when the engine judged counters and none kept growing",
 
 test("only the comparisons that judge a launch against itself are marked so", () => {
   assert.ok(compareCounter.judgedAlone && compareOverTime.judgedAlone && compareSequence.judgedAlone && compareQuit.judgedAlone && compareSoak.judgedAlone && compareEachLaunch.judgedAlone);
-  assert.ok(!compareSameFrame.judgedAlone);
+  assert.ok(!compareTemplate.judgedAlone);
 });
 
 test("a WebGPU run of a quit runs on WebGPU alone", () => {
-  const w = webgpuOptions({ name: "quitclean", sides: [{ name: "vk", noGl: true, launchCvars: { v: 1 } }] }, compareQuit);
-  assert.deepEqual(w.sides, [{ name: "wgpu", noGl: true, api: "webgpu", launchCvars: { v: 1 } }]);
+  const w = webgpuOptions({ name: "quitclean", sides: [{ name: "vk", launchCvars: { v: 1 } }] }, compareQuit);
+  assert.deepEqual(w.sides, [{ name: "wgpu", api: "webgpu", launchCvars: { v: 1 } }]);
 });
 
-test("a WebGPU run skips what WebGPU cannot do: GL beside it in one frame, or ray tracing", () => {
-  assert.match(webgpuOptions({ name: "sameframe", boxes: {} }, compareSameFrame).skip, /a WebGPU launch has no GL/);
+test("a WebGPU run skips what WebGPU cannot do: ray tracing, or reading a frame back at once", () => {
   assert.match(webgpuOptions({ name: "rt", boxes: {}, needs: ["raytracing"] }).skip, /needs ray tracing/);
   assert.match(webgpuOptions({ name: "wipe", boxes: {}, needs: ["readback"] }, compareEachLaunch).skip, /reads each presented frame back/);
 });
@@ -479,17 +477,17 @@ test("a box naming a pair of captures is judged between those two", () => {
 test("a WebGPU run of a capture sequence runs on WebGPU alone with its boxes as they are", () => {
   const boxes = { MAP01: { kept: { box: [0, 0, 1, 1], pair: ["a", "b"], ceiling: 1 } } };
   const w = webgpuOptions({ name: "sequence", boxes }, compareSequence);
-  assert.deepEqual(w.sides, [{ name: "wgpu", gl: false, noGl: true, api: "webgpu" }]);
+  assert.deepEqual(w.sides, [{ name: "wgpu", api: "webgpu" }]);
   assert.equal(w.boxes, boxes);
 });
 
 test("a matrix names one cvar set per value, each laid on every side over the run's own adjustment", () => {
   assert.deepEqual(matrixSets("fua_gamethread=0,1"), [{ fua_gamethread: "0" }, { fua_gamethread: "1" }]);
   assert.throws(() => matrixSets("nonsense"), /cvar=a,b/);
-  const opts = { name: "t", sides: [{ name: "gl", gl: true }, { name: "vk", gl: false, cvars: { x: "2" } }] };
+  const opts = { name: "t", sides: [{ name: "uz", uzdoom: true }, { name: "vk", cvars: { x: "2" } }] };
   const every = withEverySideCvars(opts, { y: "1" });
   assert.deepEqual(every.sides.map((s) => s.cvars), [{ y: "1" }, { x: "2", y: "1" }]);
-  assert.deepEqual(withEverySideCvars({ name: "d" }, { y: "1" }).sides.map((s) => s.cvars.y), GL_VS_VULKAN.map(() => "1"));
+  assert.deepEqual(withEverySideCvars({ name: "d" }, { y: "1" }).sides.map((s) => s.cvars.y), UZDOOM_VS_OURS.map(() => "1"));
   const run = matrixAdjust({ y: "1" }, sideAdjust("vk", { z: "3" }));
   assert.deepEqual(run(opts).sides[1].cvars, { x: "2", z: "3", y: "1" });
   assert.equal(matrixAdjust({ y: "1" }, () => null)(opts), null);
@@ -513,7 +511,7 @@ test("a matrix reaches every netplay config's server and clients, over each one'
 });
 
 test("a suite's port goes on every scenario over the run's own adjustment, a skipped or absent one left as it is", () => {
-  const opts = { name: "t", port: 7796, sides: [{ name: "vk", gl: false }] };
+  const opts = { name: "t", port: 7796, sides: [{ name: "vk" }] };
   assert.equal(portAdjust(7872)(opts).port, 7872);
   assert.equal(portAdjust(7872)(opts).gamePort, 10872, "a netgame's server hosts on that port's own game port, not the default every suite shares");
   assert.equal(opts.port, 7796, "the scenario's own options are left alone");
@@ -523,19 +521,6 @@ test("a suite's port goes on every scenario over the run's own adjustment, a ski
   assert.deepEqual([out.port, out.sides[0].cvars, seen], [7872, { y: "1" }, ["compare"]]);
   assert.equal(portAdjust(7872, () => null)(opts), null);
   assert.deepEqual(portAdjust(7872, () => ({ skip: "why" }))(opts), { skip: "why" });
-});
-
-// [rc4l] Only a side judged against GL in one frame runs the backend beside GL; every other Vulkan side runs as players do.
-test("a side runs the backend beside GL only when GL's frame or both renderers' one frame judge it, or it asks", () => {
-  assert.equal(sideBesideGl({ name: "vk" }), false);
-  assert.equal(sideBesideGl({ name: "vk", noGl: true }), false);
-  assert.equal(sideBesideGl({ name: "standalone", cvars: { fua_dg_standalone: 1 } }), false);
-  assert.equal(sideBesideGl({ name: "blanked", frame: "gl" }), true);
-  assert.equal(sideBesideGl({ name: "pair", glDraws: true }), true);
-  assert.equal(sideBesideGl({ name: "x", glBeside: true }), true);
-  assert.equal(sideBesideGl({ name: "gl", gl: true, frame: "gl" }), false, "GL alone has no backend to sit beside");
-  assert.equal(sideBesideGl({ name: "wgpu", api: "webgpu", glDraws: true }), false, "a WebGPU launch has no GL");
-  assert.equal(sideBesideGl(), false);
 });
 
 test("a netplay scenario hosts each configuration on each map, judges the set and always closes it", async () => {
@@ -623,21 +608,6 @@ test("--side names a netplay configuration and its cvars reach that configuratio
   assert.equal(sideAdjust("lan", { x: 1 })(opts).configs[0].clientCvars.x, 1);
 });
 
-// [Doruk-Aksoy] An engine already closing is given time to go; one that stays is still counted once the time is up.
-test("othersAfterClosing waits for engines that are closing", async () => {
-  const { othersAfterClosing } = await import("../src/template.mjs");
-  let clock = 0;
-  const counts = [1, 1, 0];
-  const going = await othersAfterClosing({ count: () => counts.shift() ?? 0, ms: 5000, sleep: async (ms) => { clock += ms; }, now: () => clock });
-  assert.equal(going, 0);
-  assert.equal(clock, 1000);
-  clock = 0;
-  const staying = await othersAfterClosing({ count: () => 2, ms: 1500, sleep: async (ms) => { clock += ms; }, now: () => clock });
-  assert.equal(staying, 2);
-  assert.equal(clock, 1500);
-  assert.equal(await othersAfterClosing({ count: () => 0 }), 0);
-});
-
 test("a counter's hold is waited out for twice its game time, never under 30 s", () => {
   assert.equal(holdWaitMs(35), 30000);
   assert.equal(holdWaitMs(35 * 34), 68000);
@@ -657,9 +627,77 @@ test("a scenario of its own launch takes its side's API and refuses a launch on 
   await assert.rejects(assertLaunchMode(null, "vk", "vulkan", "client", said("")), /the client reports no renderer/);
 });
 
-// [rc4l] A hidden suite's engines each have a desktop of their own, so nothing can cover a GL readback and the count is skipped.
-test("othersCovering counts other engines only when the suite is visible", async () => {
-  const { othersCovering } = await import("../src/template.mjs");
-  assert.equal(await othersCovering({ hidden: true, wait: async () => { throw new Error("counted"); } }), 0);
-  assert.equal(await othersCovering({ hidden: false, wait: async () => 3 }), 3);
+// [Doruk-Aksoy] UZDoom's pictures come first, so its tics are known before ours are taken, and ours draw with the parity pins beside it.
+test("our sides beside a UZDoom side take its pins under their own, after UZDoom's, and nothing changes without one", () => {
+  const sides = [{ name: "vk", launchCvars: { crosshair: 6 } }, { name: "uz", uzdoom: true }];
+  assert.deepEqual(ComputeMatchedSides(sides), [sides[1], { name: "vk", launchCvars: { ...OURS_BESIDE_UZDOOM, crosshair: 6 } }]);
+  const alone = [{ name: "a" }, { name: "b" }];
+  assert.equal(ComputeMatchedSides(alone), alone);
+});
+
+test("a UZDoom side's cvars and commands go under UZDoom's names, its uzdoom settings over them, pinned when asked", () => {
+  const side = { name: "uz", uzdoom: true, cvars: { r_texture_filter: 4, fua_x: 1 }, commands: ["god", "r_mirror_envmap 0", "puke 2"], atVantage: ["fua_y 1"] };
+  assert.deepEqual(ComputeUzdoomSide(side), { name: "uz", cvars: { gl_texture_filter: 4 }, commands: ["gl_mirror_envmap 0", "puke 2"], atVantage: [] });
+  assert.deepEqual(ComputeUzdoomSide({ name: "uz", uzdoom: { cvars: { crosshair: 6 }, backend: "vulkan" }, cvars: { r_lightmode: 3 } }, true),
+    { name: "uz", cvars: { crosshair: 6 }, commands: [], atVantage: [], backend: "vulkan", pinned: true });
+  assert.deepEqual(uzdoomVsOurs({ commands: ["x"] }), [{ name: "uz", uzdoom: true, commands: ["x"] }, { name: "vk", commands: ["x"] }]);
+  assert.deepEqual(uzdoomVsOurs(), UZDOOM_VS_OURS);
+});
+
+test("a template pictures UZDoom, then ours at UZDoom's tic for each vantage when pinned, and judges them", async () => {
+  const before = process.env.FUACTL_ENGINE;
+  process.env.FUACTL_ENGINE = fileURLToPath(import.meta.url);
+  const grey = (v) => { const f = path.join(os.tmpdir(), `fua-template-test-${v}.png`); fs.writeFileSync(f, encodePNG(4, 4, Buffer.alloc(48, v))); return f; };
+  const asked = [], taken = [];
+  const uzdoomFrames = (o) => { asked.push(o); return { files: { a: grey(10), b: grey(10) }, tics: { a: 80, b: 100 } }; };
+  const pins = [], atTics = [];
+  const engine = async ({ side, pinned }, body) => { assert.deepEqual(side.launchCvars, OURS_BESIDE_UZDOOM); pins.push(pinned); return body({}); };
+  const take = async (c, exe, tag, at, side, tic, atTic) => { taken.push([tag, tic]); atTics.push(atTic); return tag.endsWith("_a_vk") ? grey(10) : tag.endsWith("_b_vk") ? grey(90) : null; };
+  try {
+    const opts = { name: "tt", wad: Buffer.from("PWAD"), maps: ["MAP01"], vantages: [{ name: "a", at: { x: 1, y: 2 } }, { name: "b", at: { x: 3, y: 4 } }],
+      boxes: { MAP01: { all: { box: [0, 0, 1, 1], ceiling: 2 } } }, size: [4, 4], pinTics: true };
+    const r = await compareTemplate(opts, { uzdoomFrames, engine, take });
+    assert.deepEqual(taken, [["tt_MAP01_a_vk", 80], ["tt_MAP01_b_vk", 100]]);
+    assert.deepEqual([asked[0].side, asked[0].map, asked[0].size], [{ name: "uz", cvars: {}, commands: [], atVantage: [], pinned: true }, "MAP01", [4, 4]]);
+    assert.equal(r.failed, 1);
+    assert.match(r.lines.join("\n"), /PASS MAP01 a/);
+    assert.match(r.lines.join("\n"), /FAIL MAP01 b/);
+    const withCommands = [{ name: "uz", uzdoom: true }, { name: "vk", commands: ["puke 2"] }];
+    pins.length = 0; atTics.length = 0;
+    await compareTemplate({ ...opts, sides: withCommands }, { uzdoomFrames, engine, take });
+    assert.deepEqual([pins, atTics], [[true], [["puke 2"], []]], "pinned, the side's commands wait for the first vantage's tic");
+    taken.length = 0; pins.length = 0; atTics.length = 0;
+    await compareTemplate({ ...opts, pinTics: false, sides: withCommands }, { uzdoomFrames, engine, take });
+    assert.deepEqual(taken.map((x) => x[1]), [null, null], "unpinned, ours is pictured when it stands there");
+    assert.deepEqual([pins, atTics], [[false], [[], []]], "unpinned, the side runs its commands at launch");
+    const unlogged = await compareTemplate(opts, { uzdoomFrames: () => ({ files: { a: grey(10), b: grey(10) }, tics: { a: 80 } }), engine, take });
+    assert.match(unlogged.lines[0], /^FAIL MAP01: UZDoom logged no tic for b$/);
+    asked.length = 0;
+    await compareTemplate({ ...opts, sides: [{ name: "uz", uzdoom: true, wad: Buffer.from("PWAD-uz") }, { name: "vk" }] }, { uzdoomFrames, engine, take });
+    assert.equal(path.basename(asked[0].filePath), "fua-tt-uz-template.wad", "a UZDoom side with its own wad loads that one");
+    assert.equal(fs.readFileSync(asked[0].filePath, "latin1"), "PWAD-uz");
+    assert.equal(asked[0].side.wad, undefined);
+    const none = await compareTemplate(opts, { uzdoomFrames: () => { throw new Error("no UZDoom at x"); }, engine, take });
+    assert.deepEqual(none, { lines: ["FAIL MAP01: no UZDoom at x"], failed: 1 });
+  } finally { if (before === undefined) delete process.env.FUACTL_ENGINE; else process.env.FUACTL_ENGINE = before; }
+});
+
+test("a pinned grab pauses, and refuses a map already past UZDoom's tic", async () => {
+  const calls = [];
+  const c = { rpc: async (m) => { calls.push(m); return m === "sim.tic" ? { leveltime: 120 } : {}; } };
+  await assert.rejects(grab(c, "x.exe", "t_a", { x: 0, y: 0 }, {}, 100), /t_a: the map is at tic 120, past UZDoom's 100/);
+  assert.deepEqual(calls, ["sim.pause", "sim.tic"]);
+});
+
+test("a pinned grab holds a tic less after standing, as UZDoom's netevent stands its player a tic after its wait starts", async () => {
+  const steps = [];
+  const c = { waitEvent: async () => {}, onEvent: () => { throw new Error("stop"); }, rpc: async (m, a) => {
+    if (m === "sim.tic") return { leveltime: 100 };
+    if (m === "sim.step") { steps.push(a.tics); return {}; }
+    if (m === "sim.pause" || m === "player.setpos") return {};
+    throw new Error("stop");
+  } };
+  await assert.rejects(grab(c, "x.exe", "t_a", { x: 0, y: 0 }, {}, 100), /stop/);
+  assert.deepEqual(steps, [PINNED_HOLD_TICS]);
+  assert.equal(PINNED_HOLD_TICS, HOLD_TICS - 1);
 });

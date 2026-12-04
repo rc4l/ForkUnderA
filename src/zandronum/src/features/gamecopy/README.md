@@ -13,9 +13,8 @@ never reads what that tic is changing.
   in thinglist order, so the renderer holds no live actor. The links come from what the walk of the actor list
   notes of each actor's chain (`computation/actorchains_compute`), and every sector's chain is walked only when a
   chain's head is not in the list.
-- `select.h`: code GL and the backend both run takes a `Sel`, `LiveSel` for GL (the live structures, through the
-  setters whose dirty counters GL's caches key on) or `CopySel` for the backend. GL's height transfers are scratch
-  sectors whose copy is never filled, so a helper GL calls must read live.
+- `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
+  structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
 
 ## In-engine hooks
 
@@ -85,7 +84,6 @@ never reads what that tic is changing.
 - `features/postprocess`: `SetDrawnShaders`, installed at startup, hands it the copied shader state and the copy's
   level time, since it sits below this feature.
 - `features/frame/playerview.cpp`: `BeginRecordViewpoint`, and the camera textures from `CameraTextures`.
-- `gl/scene/gl_scene.cpp` `FGLInterface::BeginFrame`: GL finds its live particles' subsectors itself.
 - `p_effect.h`: guarded, and `ActiveParticles` declared for the particle copy.
 - `features/gamecopy/gamecopy.cpp` `InitLevel`: room for the level's new textures and translations
   (`FTextureManager::ReserveHeadroom`), so the arrays a frame reads do not move during a tic.
@@ -99,8 +97,6 @@ never reads what that tic is changing.
 - `r_data/r_interpolate.cpp`: each interpolation's `CopyForRender` adds its blend.
 - `r_defs.h`: the `rc` state on sectors, sides, lines and vertices and their change counters.
 - `actor.h`: `AActor::rcRecord` (its record, written between tics only) and `BobOffsetAt`.
-- GL builds a record with `TakeActor` where it shares a helper with the backend: `gl/models/gl_models.cpp`
-  (`ModelPoseFor`) and `features/hitboxviz/hitboxviz_gl.cpp` (`AppendActor`).
 - `players.h`: each player's record and each view source (a player's camera or a camera texture's viewpoint)
   with the quakes shaking it, where the chase camera stands from it, and the weapon style its inventory gives.
   `r_utility.cpp` `R_SetupFrame` sets a view up from these and names its camera (`SetViewCamera`); the

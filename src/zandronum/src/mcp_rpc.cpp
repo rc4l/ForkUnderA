@@ -254,6 +254,13 @@ void MCP_SimPreTic()
 {
 	g_ticsThisFrame++; // frame-composition accounting for perf.capture's worst-frame report
 
+	// [Doruk-Aksoy] A step stops at its target here, as the frame's own check let a frame that ran several tics pass it; MCP_RPC_Tick still reports it.
+	if ( zx::mcp::ComputeStepHoldsTic( g_stepping, gamestate == GS_LEVEL, level.time, g_stepTarget ) )
+	{
+		paused = 1;
+		g_bridgePaused = true;
+	}
+
 	if ( g_pauseAtArmed && gamestate == GS_LEVEL && level.time >= g_pauseAtTic )
 	{
 		g_pauseAtArmed = false;

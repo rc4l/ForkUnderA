@@ -1,8 +1,8 @@
-// [rc4l] Decals glued to a 3D floor's side, GL against Vulkan from one frame: exit 0 when Vulkan draws them on the slab's face, as GL draws a wall's decals on each of its 3D floor blocks.
+// [rc4l] Decals glued to a 3D floor's side, UZDoom against ours: exit 0 when Vulkan draws them on the slab's face, as UZDoom draws a wall's decals on each of its 3D floor blocks.
 //
 // usage:  node scenarios/ffdecal.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 
 const DECAL_THING = 9200;
@@ -57,4 +57,4 @@ export const BOXES = { MAP01: {
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "ffdecal", wad: buildFFDecalWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, pinTics: true }));

@@ -78,3 +78,37 @@ TEST(ConfigMigrate, PacketCompressionGoesToItsCheapLevelForConfigsSavedBeforeVer
 	EXPECT_TRUE(fromOne);
 	EXPECT_FALSE(fromTwo);
 }
+
+TEST(ConfigMigrate, RenamesAreTheRowsNewerThanTheConfigAndCountTowardTheVersion)
+{
+	const ConfigRename table[] =
+	{
+		{ 2, "x", "y" },
+		{ 5, "p", "q" },
+	};
+	EXPECT_EQ(5, ComputeConfigVersion(table, 2));
+	EXPECT_EQ(0, ComputeConfigVersion(table, 0));
+
+	const std::vector<ConfigRename> all = ComputeConfigRenames(table, 2, 0);
+	ASSERT_EQ(2u, all.size());
+	EXPECT_STREQ("x", all[0].from);
+	EXPECT_STREQ("q", all[1].to);
+
+	const std::vector<ConfigRename> fromTwo = ComputeConfigRenames(table, 2, 2);
+	ASSERT_EQ(1u, fromTwo.size());
+	EXPECT_STREQ("p", fromTwo[0].from);
+
+	EXPECT_TRUE(ComputeConfigRenames(table, 2, 5).empty());
+}
+
+TEST(ConfigMigrate, DoomAutoloadSectionsMoveUnderDoomIdForConfigsSavedBeforeVersionThree)
+{
+	bool fromTwo = false;
+	for (const ConfigRename &row : ComputeConfigRenames(2))
+	{
+		fromTwo = fromTwo || (strcmp(row.from, "doom.doom2.commercial.Autoload") == 0 && strcmp(row.to, "doom.id.doom2.commercial.Autoload") == 0);
+	}
+	EXPECT_TRUE(fromTwo);
+	EXPECT_TRUE(ComputeConfigRenames(3).empty());
+	EXPECT_GE(ComputeConfigVersion(), 3);
+}

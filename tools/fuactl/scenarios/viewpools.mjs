@@ -1,4 +1,4 @@
-// [rc4l] More views than the backend's old fixed pools held, GL against Vulkan: exit 0 when Vulkan draws twenty stacked ceilings and thirty reflective platforms in one frame as GL does, past the eight and sixteen it used to stop at.
+// [rc4l] More views than the backend's old fixed pools held, UZDoom against ours: exit 0 when Vulkan draws twenty stacked ceilings and thirty reflective platforms in one frame as UZDoom does, past the eight and sixteen it used to stop at.
 //
 // usage:  node scenarios/viewpools.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

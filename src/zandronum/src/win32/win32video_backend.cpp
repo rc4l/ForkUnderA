@@ -1,5 +1,7 @@
 #include "win32video_backend.h"
 
+#include <cstring>
+
 #include "templates.h"
 #include "version.h"
 #include "c_console.h"

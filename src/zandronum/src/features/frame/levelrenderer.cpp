@@ -23,6 +23,7 @@
 #include "features/fakeflat/fakeflat.h"   // [rc4l] gl_FakeFlat
 #include "features/rendersettings/rendersettings.h"   // [rc4l] gl_SetFogParams
 #include "features/materials/materials.h"
+#include "features/hwrender/computation/sceneview_compute.h"   // [Doruk-Aksoy] ComputeCameraTextureRatio
 
 CUSTOM_CVAR(Float, maxviewpitch, 90.f, CVAR_ARCHIVE|CVAR_SERVERINFO)
 {
@@ -103,7 +104,7 @@ void RenderBackendCamera(zx::materials::MaterialRef mat, int record, int fov)
 	zx::materials::MaterialRenderSize(mat, width, height);
 	zx::materials::MaterialStoredSize(mat, storedW, storedH);
 	zx::hwrender::RenderCameraTexture(mat, storedW, storedH,
-		(float)width / height, viewpoint->x, viewpoint->y, viewpoint->z + (viewpoint->height >> 1), (unsigned int)viewpoint->angle, 0, (float)fov);
+		::hwrender::ComputeCameraTextureRatio(width, height, glset.pixelstretch), viewpoint->x, viewpoint->y, viewpoint->z + (viewpoint->height >> 1), (unsigned int)viewpoint->angle, 0, (float)fov);
 }
 
 }} // namespace zx::frame

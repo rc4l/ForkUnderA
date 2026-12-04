@@ -1,4 +1,4 @@
-// [rc4l] GLDEFS hardware shaders on two wall textures, GL against Vulkan: exit 0 when Vulkan runs each mod shader on its texture as GL does, one written as ProcessTexel and one in the older Process(color) form.
+// [rc4l] GLDEFS hardware shaders on two wall textures, UZDoom against ours: exit 0 when Vulkan runs each mod shader on its texture as UZDoom does, one written as ProcessTexel and one in the older Process(color) form.
 //
 // usage:  node scenarios/hwshader.mjs [port]
 import { UdmfMap, wad, pk3, mapLumps } from "../src/udmf.mjs";
@@ -41,8 +41,8 @@ const BROKEN = `vec4 ProcessTexel()
 `;
 
 // [rc4l] A pk3, since GL finds a shader by its full path and a wad's lumps have none.
-// [Doruk-Aksoy] With `broken`, the west wall is STARTAN3 under a shader that does not compile.
-export function buildHwShaderPk3({ broken = false } = {}) {
+// [Doruk-Aksoy] With `broken`, the west wall is STARTAN3 under a shader that does not compile, or plain without `brokenShader`.
+export function buildHwShaderPk3({ broken = false, brokenShader = broken } = {}) {
   const m = new UdmfMap();
   const west = broken ? "STARTAN3" : "COMPBLUE";
   m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 160, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
@@ -50,10 +50,10 @@ export function buildHwShaderPk3({ broken = false } = {}) {
   m.thing({ x: 256, y: 256, angle: 90, type: 1 });
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m)) },
-    { name: "gldefs.txt", data: broken ? `${GLDEFS}HardwareShader Texture "STARTAN3"\n{\n\tShader "shaders/broken.fp"\n}\n` : GLDEFS },
+    { name: "gldefs.txt", data: brokenShader ? `${GLDEFS}HardwareShader Texture "STARTAN3"\n{\n\tShader "shaders/broken.fp"\n}\n` : GLDEFS },
     { name: "shaders/red.fp", data: RED },
     { name: "shaders/old.fp", data: OLD },
-    ...(broken ? [{ name: "shaders/broken.fp", data: BROKEN }] : []),
+    ...(brokenShader ? [{ name: "shaders/broken.fp", data: BROKEN }] : []),
   ]);
 }
 

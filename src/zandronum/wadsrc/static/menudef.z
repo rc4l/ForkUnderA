@@ -24,19 +24,6 @@ OptionValue "FilterModes"
 	4, "Trilinear"
 }
 
-OptionValue "TextureFormats"
-{
-	0, "RGBA8"
-	1, "RGB5_A1"
-	2, "RGBA4"
-	3, "RGBA2"
-	// [BB] Added modes for texture compression.
-	4, "COMPR_RGBA"
-	5, "S3TC_DXT1"
-	6, "S3TC_DXT3"
-	7, "S3TC_DXT5"
-}
-
 OptionValue "Anisotropy"
 {
 	1, "Off"
@@ -60,12 +47,6 @@ OptionValue "LightingModes"
 	3, "Dark"
 	4, "Legacy"
 	8, "Software"
-}
-
-OptionValue "Precision"
-{
-	0, "Speed"
-	1, "Quality"
 }
 
 
@@ -139,18 +120,13 @@ OptionValue VRMode
 OptionMenu "GLTextureGLOptions"
 {
 	Title "TEXTURE OPTIONS"
-	Option "Textures enabled",			gl_texture,						"YesNo"
 	Option "Texture Filter mode",		r_texture_filter,				"FilterModes"
 	Option "Anisotropic filter",		r_texture_filter_anisotropic,	"Anisotropy"
-	Option "Texture Format",			gl_texture_format,				"TextureFormats"
 	Option "Enable hires textures",		r_texture_usehires,			"YesNo"
 	Option "High Quality Resize mode",	r_texture_hqresize,			"HqResizeModes"
 	Option "Resize textures",			r_texture_hqresize_textures,	"OnOff"
 	Option "Resize sprites",			r_texture_hqresize_sprites,	"OnOff"
 	Option "Resize fonts",				r_texture_hqresize_fonts,		"OnOff"
-	Option "Precache GL textures",		gl_precache,					"YesNo"
-	Option "Camera textures offscreen",	gl_usefb,						"OnOff"
-	Option "Sort draw lists by texture", gl_sort_textures,				"YesNo"
 }
 
 OptionMenu "GLLightOptions"
@@ -176,7 +152,6 @@ OptionMenu "GLPrefOptions"
 	Option "Environment map on mirrors",r_mirror_envmap,				"OnOff"
 	Option "Enhanced night vision mode",r_enhanced_nightvision,		"OnOff"
 	Option "ENV shows stealth monsters",r_enhanced_nv_stealth,			"EnhancedStealth"
-	Option "Force brightness in fog",	gl_spritebrightfog,				"OnOff"
 	Option "Adjust sprite clipping",	r_spriteclip,					"SpriteclipModes"
 	Option "Smooth sprite edges",		r_sprite_blend,				"OnOff"
 	Option "Fuzz Style",				r_fuzztype,					"FuzzStyle"
@@ -185,7 +160,6 @@ OptionMenu "GLPrefOptions"
 	Option "Ignore actor face flags",	r_force_cambbpref,				"OnOff"
 	Option "Particle style",			r_particles_style,				"Particles"
 	Slider "Ambient light level",		r_light_ambient,				1.0, 255.0, 5.0
-	Option "Rendering quality",			gl_render_precise,				"Precision"
 	Option "Stereo 3D VR",				vr_mode, 						"VRMode"
 	// [BB]
 	Option "Use models",				r_use_models,					"OnOff"

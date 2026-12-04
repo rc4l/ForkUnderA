@@ -1,4 +1,4 @@
-// [rc4l] A one-sided wall with no texture under a sky, GL against Vulkan: exit 0 when Vulkan shows the sky through the wall as GL does, not the level beyond, and still the things GL draws behind it.
+// [rc4l] A one-sided wall with no texture under a sky, UZDoom against ours: exit 0 when Vulkan shows the sky through the wall as UZDoom does, not the level beyond, and still the things UZDoom draws behind it.
 //
 // usage:  node scenarios/skyhole.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

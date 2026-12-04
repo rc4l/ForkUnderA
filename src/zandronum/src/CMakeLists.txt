@@ -1788,7 +1788,6 @@ add_executable( zdoom WIN32
 	features/hwrender/computation/mirrorsheen_compute.cpp
 	features/hwrender/computation/desaturate_compute.cpp
 	features/hwrender/computation/lightside_compute.cpp
-	features/hwrender/computation/walllight_compute.cpp
 	features/hwrender/computation/lightcluster_compute.cpp
 	features/hwrender/computation/warp_compute.cpp
 	features/hwrender/computation/sceneconstants_compute.cpp
@@ -2119,7 +2118,7 @@ if( FUA_DILIGENT )
 		set( FUA_DILIGENT_PLATFORM_DIR Win32 )
 	elseif( APPLE )
 		if( NOT ZX_COCOA_BACKEND )
-			message( FATAL_ERROR "The Vulkan backend on macOS draws through the Cocoa backend: configure with -DZX_COCOA_BACKEND=ON, or -DFUA_DILIGENT=OFF for GL alone." )
+			message( FATAL_ERROR "The Vulkan backend on macOS draws through the Cocoa backend: configure with -DZX_COCOA_BACKEND=ON." )
 		endif()
 		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgcocoa.mm )
 		set( FUA_DILIGENT_PLATFORM PLATFORM_MACOS=1 PLATFORM_APPLE=1 )

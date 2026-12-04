@@ -72,7 +72,7 @@ void BeginPlayerFrame(int player)
 	if (cl_capfps || r_NoInterpolate) r_TicFrac = FRACUNIT;
 	else r_TicFrac = I_GetTimeFrac(&r_FrameTime);
 	// [Doruk-Aksoy] A pinned fraction, so two launches draw one paused moment at the same point of its tic.
-	if (fua_debug_ticfrac >= 0) r_TicFrac = (fixed_t)((long long)fua_debug_ticfrac * FRACUNIT / 1000);
+	r_TicFrac = fixed_t::FromRaw(ComputePinnedTicFrac(fua_debug_ticfrac, r_TicFrac.Raw()));
 	r_frameSerial++;
 	gl_frameMS = (long)FrameClock(I_MSTime());
 	// [rc4l] Camera textures the last frame used, each drawn from the render copy's record of its viewpoint.

@@ -76,7 +76,7 @@ export function buildRipperLandsWad() {
 }
 
 // [MGOOOOOO] Monsters on, since the dummy is one.
-export const SIDES = [{ name: "vk", noGl: true, launchCvars: { sv_nomonsters: 0 } }];
+export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 
 // [MGOOOOOO] Where the slices died (their markers), and whether the dummy stands, from world.actors.
 export function readDeaths(actors) {

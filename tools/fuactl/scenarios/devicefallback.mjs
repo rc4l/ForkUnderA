@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] The backend's start-up fallback, with GL (Legacy) gone: exit 0 when a launch whose Vulkan device fails (fua_dev_vulkan_fail) says why and draws Freedoom MAP01 on OpenGL, one whose GL pretends 4.1 (fua_dev_opengl_version) says why and draws on Vulkan, 4.3 and the driver's own stay on OpenGL, and one where neither starts stops with a fatal error naming both.
+// [Doruk-Aksoy] The backend's start-up fallback, with UZDoom (Legacy) gone: exit 0 when a launch whose Vulkan device fails (fua_dev_vulkan_fail) says why and draws Freedoom MAP01 on OpenGL, one whose UZDoom pretends 4.1 (fua_dev_opengl_version) says why and draws on Vulkan, 4.3 and the driver's own stay on OpenGL, and one where neither starts stops with a fatal error naming both.
 //
 // usage:  node scenarios/devicefallback.mjs [port]
 import fs from "node:fs";

@@ -25,11 +25,6 @@ int ComputeUserShaderOf(int pieceShader)
 	return pieceShader >= 3 ? pieceShader - 3 : -1;
 }
 
-int ComputeDrawTextureShader(int materialShader)
-{
-	return materialShader >= kFirstUserShader ? -1 : 0;
-}
-
 namespace {
 
 bool IdentChar(char c) { return isalnum((unsigned char)c) || c == '_'; }
@@ -234,13 +229,6 @@ LightHook ComputeLightHook(const ShaderEntries &e)
 	return e.materialLight ? kLightMaterial : kLightOld;
 }
 
-const char *ComputeGLEntryDefine(ProgramEntry entry)
-{
-	if (entry == kEntryProcessLit) return "#define FUA_PROCESS_UZDOOM\n";
-	if (entry == kEntryProcessFinal) return "#define FUA_PROCESS_ZANDRONUM\n";
-	return "";
-}
-
 bool ComputeMaterialTypeOf(const std::string &value, MaterialType &out)
 {
 	static const struct { const char *name; MaterialType type; } kTypes[] = {
@@ -432,16 +420,6 @@ std::string ComputeDropUniformDeclarations(const std::string &source, const std:
 			if (IsDeclaration(line, { ("uniform" + std::string(ComputeUniformTypeName(u)) + u.name + ";").c_str() })) return true;
 		return false;
 	});
-}
-
-const char *ComputeGLRefusal(const UserShaderKey &key, ProgramEntry entry)
-{
-	if (entry == kEntryTexCoord || entry == kEntrySetupMaterial || entry == kEntryProcessMaterial)
-		return "it uses UZDoom's SetupMaterial, ProcessMaterial or GetTexCoord, which only the Vulkan renderer runs";
-	if (!key.textures.empty() || key.type != kMaterialDefault)
-		return "it reads GLDEFS Texture lines or a Material type, which only the Vulkan renderer binds";
-	if (!key.uniforms.empty() || key.actorMaterial >= 0) return "it reads fua_Uniform lines or is a fua_Material, which only the Vulkan renderer gives";
-	return nullptr;
 }
 
 ShaderEntries ComputeAdaptUserShader(const std::string &source, int index, std::string &out)

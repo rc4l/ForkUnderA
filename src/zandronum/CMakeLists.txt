@@ -490,8 +490,8 @@ endif()
 
 add_subdirectory( wadsrc )
 add_subdirectory( wadsrc_bm )
-# [BB] Zandronum includes the light definitions in zandronum.pk3.
-#add_subdirectory( wadsrc_lights )
+# [Doruk-Aksoy] UZDoom's stock lights, as lights.pk3 beside the core pk3 rather than Zandronum's DEFS lumps inside it (features/stock-extras).
+add_subdirectory( wadsrc_lights )
 # [BB] Compatibility wad to support Skulltag mods.
 add_subdirectory( wadsrc_st )
 add_subdirectory( src )

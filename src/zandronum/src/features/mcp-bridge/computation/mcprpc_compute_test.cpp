@@ -217,6 +217,15 @@ TEST(McpRpc, StepCompleteWhenClockReachesTarget)
 	EXPECT_TRUE(StepComplete(106, 105)); // overshoot still complete
 }
 
+// [Doruk-Aksoy] A frame that runs several tics stops at the step's target, not at the frame's end.
+TEST(McpRpc, StepHoldsTheTicThatWouldPassItsTarget)
+{
+	EXPECT_TRUE(ComputeStepHoldsTic(true, true, 105, 105));
+	EXPECT_FALSE(ComputeStepHoldsTic(true, true, 104, 105));
+	EXPECT_FALSE(ComputeStepHoldsTic(false, true, 105, 105));
+	EXPECT_FALSE(ComputeStepHoldsTic(true, false, 105, 105));
+}
+
 // ---- Perf summary ----------------------------------------------------------
 
 TEST(McpRpc, PerfSummaryJsonRoundsToThreeDecimals)

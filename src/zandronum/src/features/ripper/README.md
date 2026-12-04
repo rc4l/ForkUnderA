@@ -107,8 +107,7 @@ ripped *that* actor, so the projectile carries `TArray<FRipVictim> RipVictims` (
   NULL are dropped during the lookup scan, so a long-lived ripper can't accumulate dead slots.
 - Capped at `RIP_MAX_VICTIMS` (128) with oldest-entry eviction. A projectile that has ripped 128
   distinct actors is pathological; forgetting the first only refills that actor's budget.
-- Marked for GC in `AActor::PropagateMark` — **there are two definitions of that function**
-  (`gl/dynlights/a_dynlight.cpp` and `sdl/glstubs.cpp` for non-GL builds); both mark the ledger.
+- Marked for GC in `AActor::PropagateMark` (`features/dynlights/a_dynlight.cpp`).
 - Like the pre-existing `dynamiclights` `TArray` member, it relies on class defaults always
   holding an empty array, because `AActor`'s copy ctor / `operator=` / `skip_super` are raw
   `memcpy`. Defaults never rip, so this holds.
@@ -159,7 +158,7 @@ a DECORATE-authored `fua_flags`, so it adds no traffic there.
   variable declarations, and the codepointer prototypes.
 - `network.h`, `sv_commands.cpp`, `cl_main.cpp` — `FLAGSET_FLAGS9` (and `FLAGSET_FLAGS8`, which
   never existed, so `A_ChangeFlag` on an MBF21 flag silently desynced clients until now).
-- `gl/dynlights/a_dynlight.cpp`, `sdl/glstubs.cpp` — GC marking, both copies.
+- `features/dynlights/a_dynlight.cpp` — GC marking.
 - `version.h` — `SAVEVER` 4511.
 
 ## RipSound was dead on arrival before this feature

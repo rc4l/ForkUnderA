@@ -39,6 +39,7 @@
 #include "features/materials/textureinfo.h"
 #include "c_cvars.h"
 #include "features/materials/hqnx/hqx.h"
+#include "features/materials/computation/hqresize_compute.h"   // [Doruk-Aksoy] ComputeHqResizeScaler
 #ifdef _MSC_VER
 #include "features/materials/hqnx_asm/hqnx_asm.h"
 #endif
@@ -287,14 +288,12 @@ unsigned char *gl_CreateUpsampledTextureBuffer ( const FTexture *inputTexture, u
 	{
 		outWidth = inWidth;
 		outHeight = inHeight;
-		int type = r_texture_hqresize;
 #ifdef _MSC_VER
-		// ASM-hqNx does not preserve the alpha channel so fall back to C-version for such textures
-		if (!hasAlpha && type > 3 && type <= 6)
-		{
-			type += 3;
-		}
+		const bool msvcBuild = true;
+#else
+		const bool msvcBuild = false;
 #endif
+		const int type = zx::materials::ComputeHqResizeScaler(r_texture_hqresize, hasAlpha, msvcBuild);
 
 		switch (type)
 		{

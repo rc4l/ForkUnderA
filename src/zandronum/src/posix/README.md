@@ -13,13 +13,13 @@ posix/osx/      macOS bits shared by either backend (IWAD picker, our updater se
 ```
 
 `SYSTEM_SOURCES_DIR` is the shared tier and `SYSTEM_BACKEND_DIR` the selected backend; both are
-include roots, because headers such as `gl/system/gl_framebuffer.h` include `"sdlglvideo.h"`
-unprefixed and used to resolve through the old flat `sdl/` directory.
+include roots, because headers such as `features/hwrender/backendfb.h` include the backend's frame buffer
+header unprefixed.
 
 ## Why this is not under `features/`
 
-`features/README.md` is the rule for **our own** additions. This is the staircase exception that
-`gl/` already uses: upstream code, kept at upstream paths, modified in place with tagged comments.
+`features/README.md` is the rule for **our own** additions. This is the staircase exception: upstream
+code, kept at upstream paths, modified in place with tagged comments.
 Putting it under `features/cocoa-backend/` would guarantee every future upstream Cocoa commit needs
 manual re-pathing — the exact opposite of the point.
 
@@ -31,15 +31,14 @@ is listed here and tagged `[rc4l]` at the site.
 
 | File:line | Delta | Why |
 |---|---|---|
-| `sdlglvideo.h` (class head) | `DECLARE_CLASS(SDLGLFB, DFrameBuffer)` restored | our `gl_framebuffer.h` declares `DECLARE_CLASS(OpenGLFrameBuffer, SDLGLFB)`, which needs SDLGLFB registered as a DObject. Upstream had shed this by 2016; ZDoom 2.8pre still requires it |
-| `sdlglvideo.h` (class head) | `GetTrueHeight()` restored | `uzdoom@c817979ea` removed it upstream; nine sites here still call it (`gl_renderer.cpp:270`, `gl_framebuffer.cpp:193,218`). Recorded as a deliberate skip |
-| `i_video.mm` (IMPLEMENT) | `IMPLEMENT_ABSTRACT_CLASS(SDLGLFB)` added | companion to the above, mirroring `posix/sdl/sdlglvideo.cpp:39` |
-| `i_video.mm:53` | `r_swrenderer.h` → `r_nullrenderer.h` | GL-only build |
-| `i_video.mm:34` | `gl/system/gl_load.h` → `gl/system/gl_system.h` | `uzdoom@e132fc5ee` (GLEW → GLLoadGen) is a recorded skip; our loader is still GLEW |
+| `cocoafb.h` (was `sdlglvideo.h`) | `CocoaFB` on `DFrameBuffer`, `DECLARE_CLASS(CocoaFB, DFrameBuffer)`, no GL | the backend's `DiligentFrameBuffer` derives from it on a `CocoaMetalView` content view, so it must be a registered DObject |
+| `cocoafb.h` (class head) | `GetTrueHeight()` restored | `uzdoom@c817979ea` removed it upstream; `DFrameBuffer` callers still read it. Recorded as a deliberate skip |
+| `i_video.mm` (IMPLEMENT) | `IMPLEMENT_ABSTRACT_CLASS(CocoaFB)` added | companion to the above |
+| `i_video.mm` | `r_swrenderer.h` → `r_nullrenderer.h` | no software renderer |
 | `i_video.mm` (class + impl) | `CocoaFrameBuffer` removed, 306 lines | software framebuffer: a GPfx palette blit through `GL_TEXTURE_RECTANGLE_ARB` and `glBegin/glEnd`, which a core profile would reject anyway |
 | `i_video.mm` `CreateFrameBuffer` | renderer branch collapsed | nothing to choose between |
-| `i_video.mm` `vid_renderer` | snap-back-to-1 body | matches `posix/sdl/hardware.cpp:88-94` |
-| `i_video.mm` `I_CreateRenderer` | `#ifndef NO_GL` / `FNullRenderer` | matches `posix/sdl/hardware.cpp:136-149` |
+| `i_video.mm` `vid_renderer` | snap-back-to-1 body | matches `posix/sdl/hardware.cpp` |
+| `i_video.mm` `I_CreateRenderer` | `CreateLaunchRenderer`, `FNullRenderer` without `FUA_DILIGENT` (a dedicated server) | matches `posix/sdl/hardware.cpp` |
 | `i_video.mm` | `BlitCycles`/`FlipCycles`/`ADD_STAT(blit)` removed | measured only the software framebuffer; would be permanently zero |
 | `i_timer.cpp:41` | dropped `basicinlines.h` | no such header in our base |
 | `i_timer.cpp` `I_GetTimeFrac` | `double` → `fixed_t`, fixed-point body | our `fixed_t` is a strong 48.16 type; body copied from `posix/i_system.cpp:298-311` rather than converting a double |

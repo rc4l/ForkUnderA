@@ -10,4 +10,11 @@ bool ComputeHqResizeModeBuilt(double mode, bool msvcBuild)
 	return msvcBuild || mode < kHqResizeAsmFirst;
 }
 
+int ComputeHqResizeScaler(int setting, bool hasAlpha, bool msvcBuild)
+{
+	if (setting < 1 || setting > 9) return 0;
+	if (setting >= kHqResizeAsmFirst && (hasAlpha || !msvcBuild)) return setting - 3;
+	return setting;
+}
+
 }} // namespace zx::materials

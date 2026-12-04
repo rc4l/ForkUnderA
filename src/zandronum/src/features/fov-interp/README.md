@@ -38,17 +38,12 @@ arithmetic and is header-pure — no engine, GL or CVAR includes:
 - `FovClamp(fov)` — `R_SetFOV`'s 5..170 range, which the interpolated path bypasses
 - `FovChangeSpeedClamp(speed)` — floor of 1 degree/tic
 
-**Why it is isolated:** the renderer staircase (`docs/renderer-staircase.md`) replays
-`gl/scene/gl_scene.cpp` verbatim from upstream. Tween logic living in that file would have to be
-hand-merged on every future flight. Here the flight only has to re-apply **one call**.
+**Why it is isolated:** the frame reads one call, so the tween logic stays in one tested place.
 
 ## In-place engine edits (enumerate every one — features/README.md law)
 
-- `src/gl/scene/gl_scene.cpp`
-  - `#include "features/fov-interp/fovinterp.h"`.
-  - `FGLRenderer::RenderView` — the `RenderViewpoint(...)` call passes
-    `FOV_InterpolatedForFrame(player)` instead of `FieldOfView * 360.0f / FINEANGLES`. **One
-    line**; marked `[rc4l] fov-interp`.
+- `src/features/frame/playerview.cpp` — the lens takes `FOV_InterpolatedForFrame(player)` instead of
+  `FieldOfView * 360.0f / FINEANGLES`; `src/features/crosshair/crosshair.cpp` projects the reticle with it.
 - `src/p_user.cpp`
   - `#include "features/fov-interp/computation/fovinterp_compute.h"`.
   - New `CUSTOM_CVAR (Float, cl_fovchangespeed, 7.0f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)`, clamped

@@ -250,8 +250,6 @@ export function engineArgs(opts = {}, configPath) {
   args.push(...loopbackArgs(opts));
   args.push(...gamePortArgs(opts));
   args.push(...envEngineArgs(opts.env));
-  // [rc4l] A harness launch runs as players do, the engine's own choice (Vulkan alone), unless it asks for GL (gl), alone or with the backend beside it as fua_vulkan says.
-  if (opts.gl && !args.includes("-gl")) args.push("-gl");
 
   // [rc4l] The map goes LAST, because the engine runs `+` commands in the order they appear.
   //

@@ -1,4 +1,4 @@
-// [rc4l] A stacked ceiling onto an upper room twice as wide as the room under it, GL against Vulkan: exit 0 when the engine reaches the level and both show the upper room, where it used to die of a stack overflow.
+// [rc4l] A stacked ceiling onto an upper room twice as wide as the room under it, UZDoom against ours: exit 0 when the engine reaches the level and both show the upper room, where it used to die of a stack overflow.
 //
 // usage:  node scenarios/stackwide.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

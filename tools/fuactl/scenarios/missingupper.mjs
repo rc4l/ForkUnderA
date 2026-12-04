@@ -1,8 +1,8 @@
-// [rc4l] A raised-ceiling island whose uppers are left untextured, seen from inside it, GL against Vulkan: exit 0 when Vulkan draws the room's lower ceiling across the island as GL's missing-texture fill does.
+// [rc4l] A raised-ceiling island whose uppers are left untextured, seen from inside it, UZDoom against ours: exit 0 when Vulkan draws the room's lower ceiling across the island as UZDoom's missing-texture fill does.
 //
 // usage:  node scenarios/missingupper.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain } from "../src/template.mjs";
+import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
 
 // [rc4l] WDI18's attic: the room round it is lower and no texture covers the step up, so GL closes the island at the room's ceiling and its own bright ceiling is never seen.
 export function buildMissingUpperWad() {
@@ -21,8 +21,7 @@ export const VANTAGES = [{ name: "up", at: { x: 512, y: 400, z: 0, angle: 90, pi
 // [rc4l] The ceiling over the island.
 export const BOXES = { MAP01: { ceiling: { box: [0.2, 0.1, 0.8, 0.5], ceiling: 3 } } };
 
-// [rc4l] GL with its wall cache off, as stock GL fills: builds before the cache refused to replay such segs skipped the fill in GL too.
-export const SIDES = [{ name: "gl", gl: true, cvars: { gl_wallcache: 0 } }, { name: "vk", gl: false }];
+export const SIDES = UZDOOM_VS_OURS;
 
 runScenarioIfMain(import.meta.url, () => ({ name: "missingupper", wad: buildMissingUpperWad(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

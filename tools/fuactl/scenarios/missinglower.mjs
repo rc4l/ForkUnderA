@@ -1,4 +1,4 @@
-// [rc4l] A recess sunk into a floor whose step walls have no lower texture, GL against Vulkan: exit 0 when GL fills the steps every frame as its missing-texture hack does, wall cache or not.
+// [rc4l] A recess sunk into a floor whose step walls have no lower texture, UZDoom against ours: exit 0 when UZDoom fills the steps every frame as its missing-texture hack does, wall cache or not.
 //
 // usage:  node scenarios/missinglower.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

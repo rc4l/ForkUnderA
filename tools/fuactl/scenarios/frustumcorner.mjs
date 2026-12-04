@@ -1,4 +1,4 @@
-// [rc4l] A 4:3 lens pitched 39 degrees down from a pillar onto a patch wholly in the screen's bottom-right corner: exit 0 when GL and Vulkan draw the patch there as they draw it facing it (queue #58).
+// [rc4l] A 4:3 lens pitched 39 degrees down from a pillar onto a patch wholly in the screen's bottom-right corner: exit 0 when ours draws the patch there as they draw it facing it (queue #58).
 //
 // usage:  node scenarios/frustumcorner.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -6,7 +6,7 @@ import { runScenarioIfMain, compareEachLaunch, grab } from "../src/template.mjs"
 import { resolveEngine, slashed } from "../src/launch.mjs";
 import { decodePNG, boxStats } from "../src/pngcore.mjs";
 
-// [rc4l] The patch spans headings 72 to 88 degrees right of north, past the 70.2 GL's estimate gave this pitch and inside the 78.8 the corner sees.
+// [rc4l] The patch spans headings 72 to 88 degrees right of north, past the 70.2 the old estimate gave this pitch and inside the 78.8 the corner sees.
 export const PATCH = [[380, 13], [361, 117], [723, 235], [760, 27]];
 
 export function buildFrustumCornerWad() {
@@ -26,8 +26,7 @@ const FACING = { ...CORNER, angle: 10 };
 const CORNER_BOX = [0.91, 0.95, 0.98, 0.99];
 const MIDDLE_BOX = [0.47, 0.47, 0.53, 0.53];
 
-export const SIDES = [{ name: "gl", gl: true, launchCvars: { vid_aspect: "3" }, cvars: { screenblocks: 12 } },
-  { name: "vk", noGl: true, launchCvars: { vid_aspect: "3" }, cvars: { screenblocks: 12 } }];
+export const SIDES = [{ name: "vk", launchCvars: { vid_aspect: "3" }, cvars: { screenblocks: 12 } }];
 
 // [rc4l] The corner holds the patch when its colour is the patch's own within a quarter of each channel or 12 levels.
 export function judgeFrustumCorner(label, corner, patch) {

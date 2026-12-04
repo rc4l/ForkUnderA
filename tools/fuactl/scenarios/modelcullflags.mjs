@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Three flat models overhead, translucent with MODELDEF's DONTCULLBACKFACES, translucent with no flag, and Normal with FORCECULLBACKFACES, each against a model whose culling is known, GL and Vulkan each against itself: exit 0 when the first draws whole, the second still culls and the third culls as a translucent one does.
+// [Doruk-Aksoy] Three flat models overhead, translucent with MODELDEF's DONTCULLBACKFACES, translucent with no flag, and Normal with FORCECULLBACKFACES, each against a model whose culling is known, ours against them: exit 0 when the first draws whole, the second still culls and the third culls as a translucent one does.
 //
 // usage:  node scenarios/modelcullflags.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -57,14 +57,13 @@ export const VANTAGES = [{ name: "below", at: { x: 256, y: 150, z: 0, angle: 90,
 // [Doruk-Aksoy] The three slabs, 0.16-0.34, 0.43-0.57 and 0.66-0.84 across and 0.46-0.57 down in both renderers.
 const DONT_BOX = [0.15, 0.45, 0.35, 0.58], PLAIN_BOX = [0.42, 0.45, 0.58, 0.58], FORCED_BOX = [0.65, 0.45, 0.85, 0.58];
 // [Doruk-Aksoy] Each renderer against its own MAP02: DONTCULLBACKFACES must match a Normal slab, a plain translucent one must not, and FORCECULLBACKFACES must match a culled one.
-export const BOXES = { MAP01: Object.fromEntries(["gl", "vk"].flatMap((r) => [
+export const BOXES = { MAP01: Object.fromEntries(["vk"].flatMap((r) => [
   [`${r}Dont`, { box: DONT_BOX, pair: [r, `${r}Oracle`], ceiling: 1 }],
   [`${r}Plain`, { box: PLAIN_BOX, pair: [r, `${r}Oracle`], floor: 10 }],
   [`${r}Forced`, { box: FORCED_BOX, pair: [r, `${r}Oracle`], ceiling: 1 }],
 ])) };
 
-export const SIDES = [{ name: "gl", gl: true, launchCvars: MUTE }, { name: "glOracle", gl: true, launchCvars: MUTE, commands: ["map MAP02"] },
-  { name: "vk", launchCvars: MUTE }, { name: "vkOracle", launchCvars: MUTE, commands: ["map MAP02"] }];
+export const SIDES = [{ name: "vk", launchCvars: MUTE }, { name: "vkOracle", launchCvars: MUTE, commands: ["map MAP02"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "modelcullflags", wad: buildModelCullFlagsPk3(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

@@ -1,4 +1,4 @@
-// [rc4l] Line_Horizon on a template map, GL against Vulkan at fixed vantages: exit 0 when every box is under its ceiling.
+// [rc4l] Line_Horizon on a template map, UZDoom against ours at fixed vantages: exit 0 when every box is under its ceiling.
 //
 // usage:  node scenarios/horizon.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

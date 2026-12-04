@@ -34,6 +34,11 @@
 	"vec3 fuaFixedColormap(vec3 c) {\n" \
 	"    if (uFixedColormap.w < 1.5) return clamp(uFixedColormap.rgb + dot(c, vec3(0.3, 0.56, 0.14)) * uFixedRange.rgb, 0.0, 1.0);\n" \
 	"    return c * uFixedColormap.rgb;\n" \
+	"}\n" \
+	/* [Doruk-Aksoy] What colour c added over an already mapped scene adds, as UZDoom's colormap postprocess maps the sum: the ramp's share of its grey, without the ramp's start a second time. */ \
+	"vec3 fuaFixedColormapAdded(vec3 c) {\n" \
+	"    if (uFixedColormap.w < 1.5) return dot(c, vec3(0.3, 0.56, 0.14)) * uFixedRange.rgb;\n" \
+	"    return c * uFixedColormap.rgb;\n" \
 	"}\n"
 
 // [rc4l] GL's fuzz shaders, line for line with fuzz_compute: fuaFuzzSplat is where the jagged kind (5) samples, fuaFuzz what a kind (1-7) leaves of the texel at tc, `timer` seconds in.

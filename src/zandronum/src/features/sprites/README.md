@@ -44,39 +44,24 @@ this the backend subtracted the fog's colour. Scenarios `shadowstyles`, `hudmode
 Models too (`modelbuild.cpp`): the actor's light and style as a single-band sprite's, the pose from
 `computation/modelpose_compute` (`ComputeModelMatrix`, `gl_RenderModel`'s VSMatrix calls; the momentum,
 inherited, spin, align and roll-against angles; `ComputeModelInter`, the frame blend), and each model's
-surfaces from `FModel::FrameSurfaces`, captured through `CaptureModelSurface`. GL's own model path uses
-the same pose and blend, so the two cannot drift. Standalone drew no solid models before this, since only
-`RenderScene` draws GL's model list, and none in stacked views or mirrors (scenario `modelstandalone`).
+surfaces from `FModel::FrameSurfaces`, captured through `CaptureModelSurface`, in stacked views and
+mirrors too (scenario `modelstandalone`).
 
 The weapon too (`pspritebuild.cpp`, `computation/pspritequad_compute`): each layer below the targeter as
 `DrawPlayerSprites` and `DrawPSprite` draw it, with the weapon light (software lighting's curve, the
 brighten a fullbright layer gives, bright fog), the 3D floor band the eye is in, the style and alpha
 `AlterWeaponSprite` leaves, the overlay offsets and bob, and the targeter; recorded into the 2D capture
-where GL's quad was. The bob is `P_BobWeapon`'s, which steps once a frame (`r_frameSerial`), so the
-weapon bobs alike whichever renderers draw the frame. With `cl_interpolateweapons` (Zandronum 3.3's,
+where GL's quad was. The bob is `P_BobWeapon`'s, which steps once a frame (`r_frameSerial`). With `cl_interpolateweapons` (Zandronum 3.3's,
 on by default) the weapon and flash layers are eased from where they stood last tic to where they stand
-now by the tic fraction (`computation/weaponease_compute`), each renderer keeping its own ease and starting it
-afresh on a new body, so a respawned weapon does not slide in from where the dead one stood. The weapon's style and alpha
+now by the tic fraction (`computation/weaponease_compute`), the ease starting afresh on a new body, so a respawned weapon does not slide in from where the dead one stood. The weapon's style and alpha
 are `ComputeWeaponStyle`, sharing the sprites' fuzz, transsouls and alpha1 rules, and a fullbright layer's
 colour is `ComputeFullbrightColor`; `StyleOf` and `RenderStyleOf` carry an engine style to them and back.
-`fua_psprite_check 1` compares the derived quads with GL's bit for bit (`fua_psprite_report`): about
-54,000 frames with a weapon drawn across Freedoom MAP01 and MAP04 firing and the Whodunit maps, 0 differed. GL's own record
-now carries a player-translated layer's colours and an additive layer's blend, which it dropped.
 
 A weapon MODELDEF gives a model is a HUD model (`HUDModelLayer`): the layer's model frame captured over the
 world, posed as `gl_RenderHUDModel` poses it (`ComputeHUDModelMatrix`, in eye space, then into the mesh with
 `ComputeEyeToMesh`), in the layer's colour and light without fog, and drawn at the near end of the depth
 range so the world never covers it, as GL draws it after clearing the depth buffer. Scenario `hudmodel` puts
-a voxel box on the pistol: beside GL, standalone and without GL it covers the pixels GL's does.
-
-`fua_sprite_check 1` derives every sprite and model beside GL's and compares the two bit for bit, every
-vertex of a model surface included, matching an actor's pieces within one walk; `fua_sprite_report`
-prints what differed and how many model surfaces were compared. It matched on about 1.6 million
-actor-frames across AOW03, wdiex02, WDI01, WDI09, WDI18 and dbab04, with XY billboards, `r_spriteclip 2`
-and `3`, `r_sprite_blend`, `r_fuzztype`, dynamic sprite lights, invulnerability and light amplification;
-and with models on about 4.2 million more actor-frames and 103,000 model surfaces across the Whodunit
-maps. In standalone the actors only a mirror or stacked view sees count as "only ours", since GL walks
-neither there.
+a voxel box on the pistol, which covers the pixels the gun's sprite would.
 
 ## The tic stream (`fua_dg_gpusprites`, on by default)
 
@@ -115,7 +100,7 @@ glowing floor carried as steady, on joining, after its own `reconnect` and after
 
 - `features/frame/standaloneframe.cpp`, the sprite sweep: `BuildSprites` for the actors in view, derived in
   chunks on `features/jobs`' pool (a model, or a sprite whose material is not made yet, on the main thread)
-  and appended in sweep order, or one at a time with a check on; `BuildSprite` for each actor a stacked
+  and appended in sweep order; `BuildSprite` for each actor a stacked
   view's or mirror's walk reaches; `QueueParticle` for each particle the player's walk reaches, and
   `BuildQueuedParticles` as its `WalkHooks::walked`; with the tic stream on, `BuildTicSprites` when it is stale
   and `SplitFrameSprites` every frame instead of `BuildSprites`.
@@ -124,23 +109,15 @@ glowing floor carried as steady, on joining, after its own `reconnect` and after
   `features/frame/playerview.cpp`: `fua_debug_ticfrac` and the held view's nudge; `features/hwrender/diligent`
   `dgdynamic.cpp`, `dgupload.cpp`, `dgviews.cpp` and `dgscene_glsl.h`: the tic region, its slots, the view the
   shader turns it to, and the shader.
-- `features/sidebyside/glchecks.cpp`: GL's sprites, models and weapon as GL reports them, for the checks.
-- `features/levelmesh/flatmesh.cpp` `RegisterSprite`: `NoteGLSprite`, GL's piece for the check, and the
-  `ThingColor` fold.
-- `features/levelmesh/modelmesh.cpp`: `ModelPieceLook`, a model's look for GL's capture and ours;
-  `CaptureModelSurface` hands each piece to the listener `spritebuild.cpp` installs (`HearModelPiece`),
-  which notes GL's surfaces for the check (`NoteGLSprite`) and holds a checked derived model's
-  (`NoteDerivedSprite`). A sprite's frame is `features/materials/spriteframe`, and the dynamic light on it
+- `features/levelmesh/modelmesh.cpp`: `ModelPieceLook`, a model's look; `CaptureModelSurface` takes each
+  piece. A sprite's frame is `features/materials/spriteframe`, and the dynamic light on it
   `features/levelmesh/pointlight`.
-- `gl/models/gl_models.cpp` `gl_RenderModel` and `gl_RenderFrameModels`: `ModelPoseFor` with
-  `ComputeModelMatrix`, `NextModelFrame`, each slot's surfaces and blend from `ModelSlotSurfaces`, and
-  whether to cull from `ActorModelCull`.
 - `features/models/md2model.cpp`, `md3model.cpp`, `voxelmodel.cpp`: `FrameSurfaces`, each model's
-  surfaces worked out without GL and drawn from.
-- `features/frame/playerview.cpp` `RenderPlayerView`, every frame the backend draws: `CheckFrameSprites` after
-  the scene, then `BuildPlayerSprites`, `BuildTargeterSprites` and `CheckFramePSprites`.
+  surfaces worked out on the CPU and drawn from.
+- `features/frame/playerview.cpp` `RenderPlayerView`, every frame the backend draws: `BuildPlayerSprites` and
+  `BuildTargeterSprites` after the scene.
 
-The render settings it reads (`glset`, `gl_fixedcolormap`, `currentmapsection`, `getExtraLight`) are
-`features/rendersettings`'; GL's sprite cvars (`r_spriteclip`, `r_sprite_blend` and the rest) are still GL's.
+The render settings it reads (`glset`, `gl_fixedcolormap`, `currentmapsection`, `getExtraLight`) and the
+sprite cvars (`r_spriteclip`, `r_sprite_blend` and the rest) are `features/rendersettings`'.
 Models are `features/models`: the loaders, MODELDEF and each model's geometry, which `CaptureModelSurface`
 lerps on the CPU.

@@ -1,8 +1,8 @@
-// [rc4l] The hitbox view (features/hitboxviz) over a few still decorations, GL against Vulkan from one frame: exit 0 when Vulkan draws each actor's collision box where GL's lines are.
+// [rc4l] The hitbox view (features/hitboxviz) over a few still decorations, the view without it against the view with it: exit 0 when the overlay draws over each actor and the room, which UZDoom has no overlay to hold it to.
 //
 // usage:  node scenarios/hitbox.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 import { THING } from "../src/doomnums.mjs";
 
 // [rc4l] A lit room with pillars and columns at three distances, so the boxes cross the floor and stand against the far wall.
@@ -27,13 +27,16 @@ export const VANTAGES = [
 // [rc4l] The overlay on, offline, which needs nothing else.
 export const COMMANDS = ["cl_fua_hitbox 1"];
 
-// [rc4l] The near pillar's box, the far columns' and the edge of the player's own, each 7-18 apart before Vulkan drew them, and the whole room from the side.
+// [Doruk-Aksoy] The view without the overlay, then with it.
+export const SIDES = [{ name: "off" }, { name: "on", commands: COMMANDS }];
+
+// [Doruk-Aksoy] The near pillar's box, the far columns' and the edge of the player's own, and the whole room from the side, each changed by the overlay.
 export const BOXES = { MAP01: {
-  pillar: { vantage: "facing", box: [0.29, 0.12, 0.39, 0.68], ceiling: 2 },
-  columns: { vantage: "facing", box: [0.57, 0.47, 0.63, 0.62], ceiling: 2 },
-  self: { vantage: "facing", box: [0.115, 0.0, 0.135, 0.95], ceiling: 2 },
-  side: { vantage: "oblique", box: [0.1, 0.1, 0.9, 0.8], ceiling: 1 },
+  pillar: { vantage: "facing", box: [0.29, 0.12, 0.39, 0.68], floor: 2 },
+  columns: { vantage: "facing", box: [0.57, 0.47, 0.63, 0.62], floor: 2 },
+  self: { vantage: "facing", box: [0.115, 0.0, 0.135, 0.95], floor: 2 },
+  side: { vantage: "oblique", box: [0.1, 0.1, 0.9, 0.8], floor: 0.3 },
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "hitbox", wad: buildHitboxWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES, commands: COMMANDS }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

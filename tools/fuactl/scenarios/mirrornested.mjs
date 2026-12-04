@@ -1,8 +1,8 @@
-// [rc4l] Two mirrors facing across a short room, the second reflection large, GL against Vulkan: exit 0 when the reflection inside the reflection shows the column and the player as GL's walk of every reflection does, not the room alone.
+// [rc4l] Two mirrors facing across a short room, the second reflection large, UZDoom against ours: exit 0 when the reflection inside the reflection shows the column and the player as UZDoom's walk of every reflection does, not the room alone.
 //
 // usage:  node scenarios/mirrornested.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, GL_VS_VULKAN } from "../src/template.mjs";
+import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 
 // [rc4l] A 256 square room, mirrors north and south, a lamp column (one frame, so separate launches agree) behind the player and to one side, near the south one.
@@ -21,7 +21,7 @@ export function buildMirrorNestedWad() {
 export const VANTAGES = [{ name: "facing", at: { x: 128, y: 200, z: 0, angle: 90, pitch: 0 } }];
 
 // [rc4l] No sheen over the glass, so the reflections alone are compared.
-export const SIDES = GL_VS_VULKAN.map((s) => ({ ...s, commands: ["r_mirror_envmap 0"] }));
+export const SIDES = UZDOOM_VS_OURS.map((s) => ({ ...s, commands: ["r_mirror_envmap 0"] }));
 
 // [rc4l] The column's second reflection, beside its first.
 export const BOXES = { MAP01: { column: { box: [0.41, 0.37, 0.455, 0.62], ceiling: 3, block: 4 } } };

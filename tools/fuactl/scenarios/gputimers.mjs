@@ -39,6 +39,6 @@ export async function judgeLaunch(c, inst, label) {
     : { line: `PASS ${label}: GPU frame ${read["gpu/frame_ms"].toFixed(3)} ms, world ${read["gpu/world_ms"].toFixed(3)} ms, 2D ${read["gpu/2d_ms"].toFixed(3)} ms`, failed: 0 };
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "gputimers", wad: wad([]), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);

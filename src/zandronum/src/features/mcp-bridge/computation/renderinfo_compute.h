@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] What `dumprenderer` may touch, decided from the launch's renderer state alone from the launch.s renderer state alone.
+// [rc4l] What `dumprenderer` may touch, decided from the launch's renderer state alone.
 
 #ifndef ZX_RENDERINFO_COMPUTE_H
 #define ZX_RENDERINFO_COMPUTE_H

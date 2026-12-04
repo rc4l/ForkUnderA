@@ -25,26 +25,22 @@ import { sleep } from "./capture.mjs";
 // freelook OFF. It is `2` that enables it. sv_nofreeaim decides whether a projectile follows the
 // crosshair or is auto-aimed at whatever is nearest -- the difference between hitting a wall/floor
 // join on purpose and hitting it by luck.
-// [rc4l] A launch's renderers, as players run it unless it asks otherwise: Vulkan alone, GL (Legacy) alone (gl), the backend beside GL in one process for comparing the two (glBeside, which side by side implies), or the backend on OpenGL or WebGPU.
-export const MODES = Object.freeze({ vulkan: "vulkan", gl: "gl", beside: "beside", webgpu: "webgpu", opengl: "opengl" });
+// [Doruk-Aksoy] A launch's backend API: Vulkan as players run it, or OpenGL or WebGPU when asked.
+export const MODES = Object.freeze({ vulkan: "vulkan", webgpu: "webgpu", opengl: "opengl" });
 // [Doruk-Aksoy] The backend's graphics APIs a launch can ask for, Vulkan the default as players run it.
 export const BACKEND_APIS = Object.freeze(["vulkan", "opengl", "webgpu"]);
-export function launchMode({ gl = false, glBeside = false, sideBySide = false, api = "vulkan" } = {}) {
-  if (api === MODES.webgpu || api === MODES.opengl) return MODES[api];
-  if (gl) return MODES.gl;
-  return glBeside || sideBySide ? MODES.beside : MODES.vulkan;
+export function launchMode({ api = "vulkan" } = {}) {
+  return api === MODES.webgpu || api === MODES.opengl ? MODES[api] : MODES.vulkan;
 }
 
 // [rc4l] How a mode is said at launch, so a session never leaves which renderers it runs to be guessed.
-export function describeMode(mode, sideBySide = false) {
-  if (mode === MODES.gl) return "GL (Legacy) alone";
-  if (mode === MODES.opengl) return "the backend on OpenGL alone (no GL Legacy)";
-  if (mode === MODES.webgpu) return "WebGPU alone (no GL), as the browser runs it";
-  if (mode === MODES.beside) return `GL with the Vulkan backend beside it${sideBySide ? " in its own window" : ""}, for comparing the two`;
-  return "Vulkan alone (no GL), as players run it";
+export function describeMode(mode) {
+  if (mode === MODES.opengl) return "OpenGL";
+  if (mode === MODES.webgpu) return "WebGPU, as the browser runs it";
+  return "Vulkan, as players run it";
 }
 
-export function playCvars({ gl = false, glBeside = false, sideBySide = false, rt = false, monsters = false, lock = false, extra = {} } = {}) {
+export function playCvars({ rt = false, monsters = false, lock = false, extra = {} } = {}) {
   const cv = {
     sv_nofreelook: 0, sv_freelook: 2, freelook: 1,
     sv_nofreeaim: 0, autoaim: 0,
@@ -57,11 +53,6 @@ export function playCvars({ gl = false, glBeside = false, sideBySide = false, rt
     // out, which is exactly how it survived being "fixed" three times.
     sv_bfgfreeaim: 1,
   };
-  if (!gl) cv.fua_vulkan = 1;
-  // Its own window beside the engine's instead of embedded, so both renderers are on screen at
-  // once. Easier to point at a difference than toggling and trying to remember the other one.
-  // [rc4l] GL draws whenever the backend's window is its own, so nothing else is needed for both to be live.
-  if (sideBySide && launchMode({ gl, glBeside, sideBySide }) === MODES.beside) cv.fua_dg_embed = 0;
   // Ray-traced reflections must be on at LAUNCH: the acceleration structure is built at scene
   // upload, which has already happened by the time a level is playable, so setting it later leaves
   // nothing for the rays to hit.
@@ -241,7 +232,7 @@ export function apiArgs(api = "vulkan") {
 
 // [Doruk-Aksoy] With offline, -offline too, so a launch that never needs the network sends no registry query or update check whose late console line lands in what it reads.
 export function playArgs(files, mode = MODES.vulkan, { offline = false } = {}) {
-  const own = { [MODES.vulkan]: "-vulkan", [MODES.webgpu]: "-webgpu", [MODES.opengl]: "-opengl", [MODES.gl]: "-gl", [MODES.beside]: "-gl" }[mode];
+  const own = { [MODES.vulkan]: "-vulkan", [MODES.webgpu]: "-webgpu", [MODES.opengl]: "-opengl" }[mode];
   return [...files.flatMap((f) => ["-file", f]), own, ...(offline ? ["-offline"] : [])];
 }
 

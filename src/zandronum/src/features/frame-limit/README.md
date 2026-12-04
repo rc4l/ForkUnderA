@@ -41,7 +41,6 @@ a present's deadline (`ComputePresentDeadline`), the sleep, and a browser frame'
 - Before each present, `WaitBeforePresent`:
   - `features/hwrender/diligent/dgscene.cpp` `PresentFrame`, inside its present phase, so the wait
     counts as present time rather than work;
-  - `gl/system/gl_framebuffer.cpp` before `SwapBuffers`;
   - `win32/fb_d3d9.cpp` and `win32/fb_ddraw.cpp` where they waited on the old timer.
 - `features/web/webdriver.cpp` `Frame`: `SteppedFrameDue` first, skipping the frame when false.
 - `d_net.cpp` `cl_capfps` is a plain cvar, its timer switching gone; `posix/sdl/i_fpslimit.cpp`

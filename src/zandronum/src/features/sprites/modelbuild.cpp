@@ -27,6 +27,7 @@
 
 EXTERN_CVAR(Bool, r_interpolate_model_frames)
 EXTERN_CVAR(Int, fua_debug_frameclock)
+EXTERN_CVAR(Int, fua_debug_ticfrac)
 
 namespace zx { namespace sprites {
 
@@ -77,8 +78,9 @@ FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *cu
 	FState *nextState = curState->GetNextState();
 	if (curState == nextState || !nextState) return NULL;
 	// [rc4l] [BB]/[JM] Tic fractions blend past 35 fps, but not while the tic counter is frozen.
-	float ticFraction = 0.;
-	if (ConsoleState == c_up && menuactive != MENU_On && !(zx::gamecopy::Level().flags2 & LEVEL2_FROZEN)) ticFraction = FIXED2FLOAT(I_GetTimeFrac(NULL));
+	// [Doruk-Aksoy] The frame's own fraction, as UZDoom takes it, not the clock's, which a paused frame read anew each draw.
+	const bool still = paused || ConsoleState != c_up || menuactive == MENU_On || (zx::gamecopy::Level().flags2 & LEVEL2_FROZEN);
+	const float ticFraction = ComputeModelTicFraction(FIXED2FLOAT(r_TicFrac), still, fua_debug_ticfrac >= 0);
 	// [rc4l] [BB] Most Doom monsters show a frame twice in a row in their see state.
 	bool before = false, after = false;
 	if (smf->flags & MDL_INTERPOLATEDOUBLEDFRAMES)

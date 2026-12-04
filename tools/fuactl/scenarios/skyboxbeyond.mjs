@@ -1,4 +1,4 @@
-// [rc4l] A skybox area with low walls and a tower in a sealed room beside it, GL against Vulkan: exit 0 when the sky over the skybox walls shows sky, as GL's walk from the skybox viewpoint draws it, and not the tower.
+// [rc4l] A skybox area with low walls and a tower in a sealed room beside it, UZDoom against ours: exit 0 when the sky over the skybox walls shows sky, as UZDoom's walk from the skybox viewpoint draws it, and not the tower.
 //
 // usage:  node scenarios/skyboxbeyond.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

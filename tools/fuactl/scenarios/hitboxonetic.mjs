@@ -54,7 +54,7 @@ export function buildHitboxOneTicWad() {
   return wad([...mapLumps("MAP01", m), { name: "DECORATE", data: DECORATE }]);
 }
 
-export const SIDES = [{ name: "gl", gl: true }, { name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 const AT = { x: 256, y: 64, z: 0, angle: 90, pitch: 0 };
 
 // [MGOOOOOO] The overlay's own box hidden and its colour a magenta nothing else in the room has, so every magenta pixel is the one-tic box.

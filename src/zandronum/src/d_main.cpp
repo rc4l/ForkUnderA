@@ -197,6 +197,7 @@
 #include "win32/g15/g15.h"
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
+#include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -2730,6 +2731,17 @@ static FString ParseGameInfo(TArray<FString> &pwads, const char *fn, const char 
 			sc.MustGetString();
 			DoomStartupInfo.Song = sc.String;
 		}
+		// [Doruk-Aksoy] uzdoom@c471be4409 -- a mod turns the stock lights or brightmaps on or off over the player's setting.
+		else if (!nextKey.CompareNoCase("LOADLIGHTS"))
+		{
+			sc.MustGetNumber();
+			DoomStartupInfo.LoadLights = !!sc.Number;
+		}
+		else if (!nextKey.CompareNoCase("LOADBRIGHTMAPS"))
+		{
+			sc.MustGetNumber();
+			DoomStartupInfo.LoadBrightmaps = !!sc.Number;
+		}
 		else
 		{
 			// Silently ignore unknown properties
@@ -2923,11 +2935,37 @@ static void D_DoomInit()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@3810328193 -- the player's settings for the stock lights.pk3 and brightmaps.pk3.
+CVAR(Bool, autoloadlights, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
+CVAR(Bool, autoloadbrightmaps, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
+
+// [Doruk-Aksoy] Loads one stock extra pk3 found beside the engine, marked as loaded automatically so a netgame never lists it.
+static void AddStockExtra(const char *pk3, int gameInfoSays, bool autoload, const char *offSwitch)
+{
+	zx::stockextras::StockExtraIn in;
+	in.gameInfoSays = gameInfoSays;
+	in.autoload = autoload;
+	in.switchedOff = Args->CheckParm(offSwitch) != 0;
+	in.noExtras = Args->CheckParm("-noextras") != 0;
+	in.shareware = (gameinfo.flags & GI_SHAREWARE) != 0;
+	in.dedicated = NETWORK_GetState() == NETSTATE_SERVER;
+	if (!zx::stockextras::ComputeLoadStockExtra(in)) return;
+	const char *file = BaseFileSearch(pk3, NULL, true);
+	if (file != NULL && D_AddFile(allwads, file, true, -1))
+	{
+		autoloadedwads.Push(allwads[allwads.Size() - 1]);
+	}
+}
+
 static void AddAutoloadFiles(const char *autoname)
 {
 	// [rc4l] uzdoom@258822ef3 -- the Autoname is a dotted hierarchy now, walked prefix by
 	// prefix, so the separate Group mechanism is gone. The trailing dot simplifies that walk.
 	LumpFilterIWAD.Format("%s.", autoname);
+
+	// [Doruk-Aksoy] uzdoom@3810328193, uzdoom@c471be4409 -- UZDoom's stock lights and brightmaps, from their own pk3s beside the core pk3.
+	AddStockExtra("lights.pk3", DoomStartupInfo.LoadLights, autoloadlights, "-nolights");
+	AddStockExtra("brightmaps.pk3", DoomStartupInfo.LoadBrightmaps, autoloadbrightmaps, "-nobrightmaps");
 
 	if (!(gameinfo.flags & GI_SHAREWARE) && !Args->CheckParm("-noautoload"))
 	{

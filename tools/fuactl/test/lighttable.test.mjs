@@ -14,19 +14,19 @@ test("MAP01 holds every light table room and MAP02 all but the 3D floor's, each 
   assert.equal(VANTAGES.length, ROOMS.length);
 });
 
-test("compareEachSetting runs the comparison under every setting and names its lines by it", async () => {
+// [Doruk-Aksoy] Both UZDoom and ours take each setting, and ours is pictured at UZDoom's tic, since the rooms change every tic.
+test("compareEachSetting runs the comparison under every setting on both sides, pinned, and names its lines by it", async () => {
   const asked = [];
   const r = await compareEachSetting({ name: "lt" }, async (o) => {
-    asked.push([o.name, o.commands]);
-    return { lines: ["PASS view"], failed: o.commands.length ? 1 : 0, refused: o.name === "lt_radialfog" };
+    asked.push(o);
+    return { lines: ["PASS view"], failed: o.sides[0].commands.length ? 1 : 0, refused: o.name === "lt_linearfog" };
   });
-  assert.deepEqual(asked.map((a) => a[0]), ["lt_lightmode3", "lt_lightmode0", "lt_radialfog"]);
-  assert.deepEqual(asked.map((a) => a[1]), SETTINGS.map((s) => s.commands));
+  assert.deepEqual(asked.map((a) => a.name), ["lt_lightmode8", "lt_lightmode3", "lt_lightmode0", "lt_linearfog"]);
+  assert.deepEqual(asked.map((a) => a.sides), SETTINGS.map((s) => [{ name: "uz", uzdoom: true, commands: s.commands }, { name: "vk", commands: s.commands }]));
+  assert.ok(asked.every((a) => a.pinTics));
   assert.deepEqual(r.lines, SETTINGS.map((s) => `${s.name}: PASS view`));
-  assert.equal(r.failed, 2);
+  assert.equal(r.failed, 3);
   assert.equal(r.refused, true);
-  // [Doruk-Aksoy] It judges GL and the backend in one frame, so an API pass without GL skips it.
-  assert.equal(compareEachSetting.oneFrame, true);
 });
 
 test("light changes the table carries pass, and no tic, no change or records sent again fail", () => {

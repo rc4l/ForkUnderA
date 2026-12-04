@@ -14,6 +14,9 @@ const double kHqResizeAsmFirst = 7.0;
 // [Doruk-Aksoy] Whether a build draws an HQ resize mode: every mode with MSVC, none of the assembler ones without.
 bool ComputeHqResizeModeBuilt(double mode, bool msvcBuild);
 
+// [Doruk-Aksoy] uzdoom@28516c2def hqresize.cpp: the scaler a setting runs, hqNx (4-6) always the C one and the assembler (7-9) the C one for a texture with alpha or a build without it; 0 for none.
+int ComputeHqResizeScaler(int setting, bool hasAlpha, bool msvcBuild);
+
 }} // namespace zx::materials
 
 #endif // ZX_HQRESIZE_COMPUTE_H

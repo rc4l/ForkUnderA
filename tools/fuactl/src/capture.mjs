@@ -81,42 +81,13 @@ export function echoedCvar(text, name) {
   return m ? m[1] : null;
 }
 
-const on = (v) => v === "true" || v === "1";
+// [rc4l] The console line whose answer launchModeOf reads: the renderer and the backend's API.
+export const RENDERER_PROBE = "dumprenderer";
 
-// [rc4l] The console line whose answer RENDERER_REPORT reads: the renderer, the backend's API, and the two cvars that say whether GL draws beside it.
-export const RENDERER_PROBE = "dumprenderer; fua_vulkan; fua_dg_standalone";
-
-// [rc4l] The mode play.mjs names that a launch reports running, from RENDERER_PROBE's answer: no GL is the backend alone on its API, GL with the backend on is GL beside it, else GL alone; null when it said nothing.
+// [Doruk-Aksoy] The API play.mjs names that a launch reports running, from RENDERER_PROBE's answer; null when it said nothing.
 export function launchModeOf(text) {
-  const renderer = launchRenderer(text);
-  if (renderer === "vulkan") return { WebGPU: "webgpu", OpenGL: "opengl" }[launchBackendApi(text)] || "vulkan";
-  if (renderer === "opengl") return on(echoedCvar(text, "fua_vulkan")) ? "beside" : "gl";
-  return null;
-}
-
-// [rc4l] Whether a launch in mode has a GL frame to read: GL alone, or GL beside the backend while it still draws the world (standalone off); else the reason and how to get one.
-export function glFrameFor(mode, standalone) {
-  if (mode === "gl" || (mode === "beside" && !standalone)) return { ok: true, why: "" };
-  if (mode === "beside") return { ok: false, why: "GL is not drawing the world (fua_dg_standalone 1): set it to 0 for a GL frame" };
-  return { ok: false, why: `this launch has no GL (${mode ? `${mode} alone` : "no renderer reported"}): relaunch with --gl-beside for GL beside the backend` };
-}
-
-// [rc4l] glFrameFor from RENDERER_PROBE's answer.
-export function glFrameOf(text) {
-  return glFrameFor(launchModeOf(text), on(echoedCvar(text, "fua_dg_standalone")));
-}
-
-// [rc4l] Each connection's launch mode, which never changes while it runs; only GL beside is asked again, since its standalone cvar can.
-const knownModes = new WeakMap();
-
-// [rc4l] launchModeOf and glFrameOf for a running instance, from at most one console round trip.
-export async function rendererReport(c) {
-  const known = knownModes.get(c);
-  if (known && known !== "beside") return { mode: known, gl: glFrameFor(known, false) };
-  const text = await exec(c, RENDERER_PROBE, { quietMs: 300 });
-  const mode = launchModeOf(text);
-  if (mode) knownModes.set(c, mode);
-  return { mode, gl: glFrameOf(text) };
+  if (launchRenderer(text) !== "vulkan") return null;
+  return { WebGPU: "webgpu", OpenGL: "opengl" }[launchBackendApi(text)] || "vulkan";
 }
 
 // [rc4l] Wait until the instance is playing a level, which a map change leaves for a while; returns the sim.tic reply.
@@ -211,10 +182,9 @@ export const SANDBOX = [
 // Reset to a known level and hold it still. A fresh level per capture because what a shot leaves
 // behind accumulates for the whole level: the second capture in a session contains the first one's
 // leavings too, and there is no telling afterwards which one was being judged.
-export async function sandbox(c, { map = null, vulkan = true } = {}) {
+export async function sandbox(c, { map = null } = {}) {
   if (map) { await exec(c, `map ${map}`); await waitTics(c, 35); }
   for (const cmd of SANDBOX) await exec(c, cmd, { quietMs: 60 });
-  if (vulkan) { await exec(c, "fua_vulkan 1"); await waitTics(c, 25); }
 }
 
 // ---------------------------------------------------------------------------------------------

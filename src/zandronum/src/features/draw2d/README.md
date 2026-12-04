@@ -1,9 +1,7 @@
 # features/draw2d
 
-The engine's 2D draws (the status bar, HUD, menus, console, automap) worked out without GL: what a
-`DCanvas` call puts on the screen, as one record that GL draws and the 2D capture
-(`record.h`) hands the backend. With one computation behind both, a renderer that
-is not GL can take the 2D layer from here directly (P5), and the two cannot drift.
+The engine's 2D draws (the status bar, HUD, menus, console, automap): what a `DCanvas` call puts on the
+screen, as one record that the 2D capture (`record.h`) hands the backend.
 
 - `computation/quad2d_compute`: `DrawTexture`'s quad from a `DrawParms` (offsets, scale, the window a
   partial draw shows, flips, a camera texture's upside-down coordinates, the colour and a black
@@ -14,9 +12,8 @@ is not GL can take the 2D layer from here directly (P5), and the two cannot drif
   (`ComputeFillQuad`, `ComputeLineQuad`, `ComputePixelQuad`, `ComputeScreenFillQuad`); `ComputeDrawColorDirect`
   is the rule for a clear given palette entry -1.
 - `record.h`/`.cpp`: the frame's 2D capture, its quads in draw order (`Record2D`, `Quads2D`, `Generation2D`,
-  `GetScreen2D`), dropped at the top of each frame and each wipe step (`Clear2D`), each draw for both windows
-  or one (`Set2DTarget`); `fua_2d_list` lists it. Moved from `features/hwrender/hud2d`, so the engine and
-  GL's frame buffer record without reaching into the backend. `MarkViewQuads` and `ViewQuads` say how many of
+  `GetScreen2D`), dropped at the top of each frame and each wipe step (`Clear2D`); `fua_2d_list` lists it. Moved from
+  `features/hwrender/hud2d`, so the engine records without reaching into the backend. `MarkViewQuads` and `ViewQuads` say how many of
   the first quads are the view's own (the weapon, the targeter, the screen's tint), which
   `features/postprocess`'s scene shaders run over.
 - `record2d.h`/`.cpp`: `Record2DCanvas`, the canvas every 2D draw is recorded through, moved from
@@ -47,16 +44,10 @@ is not GL can take the 2D layer from here directly (P5), and the two cannot drif
 
 ## In-engine hooks
 
-- `gl/renderer/gl_renderer.cpp` `FGLRenderer::DrawTexture`, `DrawLine`, `DrawPixel`, `Dim` and `Clear`:
-  each records what draw2d works out, and `DrawTexture` draws that quad; `FlatFill` records its tiles.
-- `features/hwrender/backendvideo.cpp` `DiligentFrameBuffer`: every one of them recorded, for a launch
-  without GL.
-- `gl/scene/gl_scene.cpp` `FGLRenderer::DrawBlend`: fills and records each of `ScreenBlends`' fills.
-- `gl/renderer/gl_renderer.cpp` `FGLRenderer::FillSimplePoly`: draws from `PreparePoly` and records its triangles.
+- `features/hwrender/backendvideo.cpp` `DiligentFrameBuffer`: `DrawTexture`, `DrawLine`, `DrawPixel`, `Dim`, `Clear`,
+  `FlatFill` and `FillSimplePoly` (`PreparePoly`) recorded through `Record2DCanvas`.
+- `features/frame/playerview.cpp`: records each of `ScreenBlends`' fills.
 - `d_main.cpp`: `Clear2D` at the top of each frame and each wipe step.
-- `v_video.cpp`: `Set2DTarget` around `vid_fps`, drawn once for each window.
-- `features/sidebyside/sidebyside.cpp`: GL's frame buffer records through `Record2DCanvas`, and GL leaves out
-  a draw meant for the backend's window alone (`Get2DTarget`).
 - `features/hwrender/diligent/dg2d.cpp`: the backend draws `Quads2D`, all of them or a range into another target.
 - `features/frame/playerview.cpp` `RenderPlayerView`: `MarkViewQuads` once the view's own are recorded.
 - `v_video.h` `DCanvas::DrawTexture`, `DrawText`, `DrawTextA` and `DrawChar`: templates that check every tag

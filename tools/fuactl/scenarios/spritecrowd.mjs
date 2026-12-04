@@ -1,4 +1,4 @@
-// [rc4l] More sprites in view than a small level's piece buffer kept records for behind its own, GL against Vulkan: exit 0 when every sprite draws its own image.
+// [rc4l] More sprites in view than a small level's piece buffer kept records for behind its own, UZDoom against ours: exit 0 when every sprite draws its own image.
 //
 // usage:  node scenarios/spritecrowd.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

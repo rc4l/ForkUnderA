@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
-import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, sameFrameCommand, stageCompanions } from "../src/shot.mjs";
+import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
 function inDir(dir, fn) {
@@ -326,11 +326,6 @@ test("a held action is let go by its minus form, and each stepped tic's capture 
   assert.equal(stepTag("cs", 12), "cs_12");
 });
 
-// [rc4l] Queue #39: the fan animates on the clock, so a GL frame and a Vulkan frame asked for apart showed different blades.
-test("one console line captures both renderers in the same frame", () => {
-  assert.equal(sameFrameCommand("fan", "F:/x/sweep/fan_vk.png"), "screenshot sweep/fan_gl; fua_diligent_shot F:/x/sweep/fan_vk.png");
-});
-
 test("a camera comes from --spot, else --at with --face, else nowhere", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spots-"));
   const spots = path.join(dir, "spots.json");
@@ -375,34 +370,24 @@ test("a spot launches its map with its wads found by name in the store, and name
   assert.deepEqual(r.files, [path.join("/store", "whodunit_fixed2.pk3"), path.join("/store", "WDI_TOUCHUPV9.11.WAD")]);
   assert.deepEqual(r.missing, ["gone.pk3"]);
   assert.equal(r.view, null, "a spot saved before views were recorded");
-  assert.deepEqual(spotLaunch(spots, "bare", path.join(dir, "nowhere")), { map: "MAP01", files: [], missing: [], view: { width: 900, height: 900, scale: 1, fov: 90 }, mode: null, sideBySide: false });
+  assert.deepEqual(spotLaunch(spots, "bare", path.join(dir, "nowhere")), { map: "MAP01", files: [], missing: [], view: { width: 900, height: 900, scale: 1, fov: 90 }, mode: null });
   assert.throws(() => spotLaunch(spots, "nope", "/store", []), /no such spot: nope/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // [rc4l] Every exclusive scenario run meant saving the user's camera, quitting their window and relaunching it there by hand.
-test("a parked instance relaunches at its camera with its wads, side by side when its Vulkan window was un-embedded", () => {
+test("a parked instance relaunches at its camera with its wads, in the mode it ran", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "park-"));
   const park = parkFileFor(path.join(dir, ".play-session"), 7801);
   assert.equal(park, path.join(dir, ".play-session-7801.park"));
-  const record = (embed) => ({ spots: { [PARKED]: { map: "WDI18", x: -656, y: -480, z: 0, angle: 296, pitch: -3.6,
-    loaded: { iwad: "doom2.wad", pwads: ["whodunit_fixed2.pk3 fc8a"] }, renderer: embed === undefined ? {} : { fua_dg_embed: embed } } } });
-  fs.writeFileSync(park, JSON.stringify(record("false")));
+  const record = (renderer) => ({ spots: { [PARKED]: { map: "WDI18", x: -656, y: -480, z: 0, angle: 296, pitch: -3.6,
+    loaded: { iwad: "doom2.wad", pwads: ["whodunit_fixed2.pk3 fc8a"] }, renderer } } });
+  fs.writeFileSync(park, JSON.stringify(record({})));
   const r = parkedLaunch(park, "/store", ["whodunit_fixed2.pk3"]);
-  assert.deepEqual([r.map, r.files, r.missing, r.sideBySide], ["WDI18", [path.join("/store", "whodunit_fixed2.pk3")], [], true]);
+  assert.deepEqual([r.map, r.files, r.missing, r.mode], ["WDI18", [path.join("/store", "whodunit_fixed2.pk3")], [], null]);
   assert.deepEqual([r.at.x, r.at.y, r.at.angle, r.at.pitch], [-656, -480, 296, -3.6]);
-  fs.writeFileSync(park, JSON.stringify(record("0")));
-  assert.equal(parkedLaunch(park, "/store", []).sideBySide, true);
-  fs.writeFileSync(park, JSON.stringify(record("true")));
-  assert.equal(parkedLaunch(park, "/store", []).sideBySide, false);
-  fs.writeFileSync(park, JSON.stringify(record(undefined)));
-  assert.equal(parkedLaunch(park, "/store", []).sideBySide, false);
-  assert.equal(parkedLaunch(park, "/store", []).mode, null);
-  // [rc4l] A -vulkan launch comes back without GL, since dumprenderer's backend was filed with it.
-  const vk = record("true");
-  vk.spots[PARKED].renderer.backend = "vulkan";
-  fs.writeFileSync(park, JSON.stringify(vk));
-  assert.equal(parkedLaunch(park, "/store", []).mode, "vulkan");
+  fs.writeFileSync(park, JSON.stringify(record({ backend: "vulkan", mode: "opengl" })));
+  assert.equal(parkedLaunch(park, "/store", []).mode, "opengl");
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -505,25 +490,21 @@ test("a --res flag is a width and height, and an absent one leaves both to the l
   assert.deepEqual(resFlag(true), { width: undefined, height: undefined });
 });
 
-test("a launch runs as players do, the engine's own choice, and asks for GL only when told to", () => {
+test("a launch runs as players do, on the API its extra arguments name and never on -gl", () => {
   assert.ok(!engineArgs({}, "x.ini").includes("-gl"));
   const vk = engineArgs({ extraArgs: ["-vulkan"] }, "x.ini");
   assert.ok(vk.includes("-vulkan"));
-  assert.ok(!vk.includes("-gl"));
-  assert.equal(engineArgs({ gl: true }, "x.ini").filter((a) => a === "-gl").length, 1);
-  assert.equal(engineArgs({ gl: true, extraArgs: ["-gl"] }, "x.ini").filter((a) => a === "-gl").length, 1, "asked twice, passed once");
+  assert.ok(!engineArgs({ gl: true }, "x.ini").includes("-gl"), "the old flag asks for nothing");
 });
 
 // [rc4l] play --spot and --unpark launch again in the mode a report was seen in.
-test("a spot's mode is the one it saved, else no GL is Vulkan alone, an own backend window or fua_vulkan on is GL beside, else GL alone", () => {
+test("a spot's mode is the API it saved, Vulkan for a record from GL (Legacy), and none with no record", () => {
   assert.equal(spotMode(undefined), null);
   assert.equal(spotMode({}), null);
   assert.equal(spotMode({ mode: "webgpu", backend: "vulkan" }), "webgpu");
-  assert.equal(spotMode({ backend: "vulkan", fua_vulkan: "true" }), "vulkan");
-  assert.equal(spotMode({ backend: "opengl", fua_dg_embed: "false" }), "beside");
-  assert.equal(spotMode({ backend: "opengl", fua_vulkan: "true", fua_dg_embed: "true" }), "beside");
-  assert.equal(spotMode({ fua_vulkan: "1" }), "beside");
-  assert.equal(spotMode({ backend: "opengl", fua_vulkan: "false" }), "gl");
+  assert.equal(spotMode({ mode: "opengl", backend: "vulkan" }), "opengl");
+  assert.equal(spotMode({ backend: "vulkan" }), "vulkan");
+  assert.equal(spotMode({ backend: "opengl", mode: "beside" }), "vulkan", "GL (Legacy)'s modes are gone");
 });
 
 // [rc4l] The staged binary's symbols went stale while its exe moved on, so samples and crashes of it named no function.
