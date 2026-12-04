@@ -128,6 +128,13 @@ TEST(SnapshotFlags, TheReportCountsEachChangedBitAndRanksThem)
 	ASSERT_EQ(3u, ComputeFlagBitTop(counts, all, 8));
 	EXPECT_EQ(SNAPFW_FLAGS4, all[2].word);
 	EXPECT_EQ(2u, all[2].recs);
+	counts[SNAPFW_RENDERFLAGS][0] = 5;
+	ASSERT_EQ(2u, ComputeFlagBitTop(counts, top, 2));
+	EXPECT_EQ(SNAPFW_RENDERFLAGS, top[0].word) << "a later, larger count moves ahead";
+	EXPECT_EQ(0x00400000u, top[1].bit);
+	ASSERT_EQ(4u, ComputeFlagBitTop(counts, all, 8));
+	EXPECT_EQ(5u, all[0].recs);
+	EXPECT_EQ(SNAPFW_FLAGS4, all[3].word);
 	EXPECT_STREQ("renderflags2", ComputeFlagWordName(SNAPFW_RENDERFLAGS2));
 	EXPECT_STREQ("?", ComputeFlagWordName(-1));
 }
