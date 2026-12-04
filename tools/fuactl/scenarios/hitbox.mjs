@@ -13,7 +13,8 @@ export function buildHitboxWad() {
   m.thing({ x: 300, y: 300, angle: 90, type: THING.TechPillar });
   m.thing({ x: 470, y: 420, angle: 90, type: THING.Column });
   m.thing({ x: 240, y: 560, angle: 90, type: THING.HeartColumn });
-  m.thing({ x: 520, y: 680, angle: 90, type: THING.BurningBarrel });
+  // [Doruk-Aksoy] A still column, as a burning barrel's flame and flicker differ by the tic each launch pictures it on.
+  m.thing({ x: 520, y: 680, angle: 90, type: THING.ShortRedColumn });
   m.thing({ x: 384, y: 96, angle: 90, type: 1 });
   return wad(mapLumps("MAP01", m));
 }
