@@ -57,6 +57,7 @@
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"
+#include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -187,65 +188,6 @@ EXTERN_CVAR(Bool, fua_snap_movers)
 // Frames a client must have believed in an entity before its sounds go attached
 // rather than positional (18: about 510 ms; 0 as soon as it is believed).
 CVAR(Int, fua_snap_sound_entergrace, 18, CVAR_ARCHIVE | CVAR_NOSETBYACS)
-
-// The classes fua_snap_nonetid_classes set NETFL_NONETID on, so a change to it
-// clears exactly those and never one that shipped with +NONETID.
-static TArray<const PClass*> g_forcedNoNetID;
-
-static void snap_ApplyNoNetIDClasses(const char* pszList)
-{
-	// Undo the previous application first; the cvar is a complete statement of
-	// the set, not an addition to it.
-	for (unsigned int i = 0; i < g_forcedNoNetID.Size(); ++i)
-	{
-		AActor* pDef = GetDefaultByType(g_forcedNoNetID[i]);
-		if (pDef != NULL)
-			pDef->NetworkFlags &= ~NETFL_NONETID;
-	}
-	g_forcedNoNetID.Clear();
-
-	if ((pszList == NULL) || (*pszList == '\0'))
-		return;
-
-	// Comma- or space-separated, parsed on a change or map load.
-	FString token;
-	for (const char* p = pszList; ; ++p)
-	{
-		if ((*p != '\0') && (*p != ',') && (*p != ' ') && (*p != '\t'))
-		{
-			token += *p;
-			continue;
-		}
-		if (token.Len() > 0)
-		{
-			const PClass* pType = PClass::FindClass(token.GetChars());
-			if ((pType == NULL) || (pType->IsDescendantOf(RUNTIME_CLASS(AActor)) == false))
-			{
-				// Only once a map has loaded, since no class resolves before
-				// LoadActors; MapChanged applies it then.
-				if (gamestate == GS_LEVEL)
-					Printf("fua_snap_nonetid_classes: unknown actor class '%s'\n", token.GetChars());
-			}
-			else
-			{
-				AActor* pDef = GetDefaultByType(pType);
-				if ((pDef != NULL) && ((pDef->NetworkFlags & NETFL_NONETID) == 0))
-				{
-					pDef->NetworkFlags |= NETFL_NONETID;
-					g_forcedNoNetID.Push(pType);
-				}
-			}
-			token = "";
-		}
-		if (*p == '\0')
-			break;
-	}
-}
-
-CUSTOM_CVAR(String, fua_snap_nonetid_classes, "RevenantTracerSmoke", CVAR_ARCHIVE | CVAR_NOSETBYACS)
-{
-	snap_ApplyNoNetIDClasses(self);
-}
 
 // 0 every enter to ENTER, 1 always distance-grade, 2 grade only while the
 // client fills its baseline, leaving a fight's projectile enters fast.
@@ -514,12 +456,11 @@ static BYTE				g_snapResetCountSent = 0;
 enum
 {
 	SNAPCOSF_CLIENTSIDE		= 1,	// +CLIENTSIDEONLY
-	SNAPCOSF_NONETID		= 2,	// +NONETID (or fua_snap_nonetid_classes)
+	SNAPCOSF_NONETID		= 2,	// +NONETID
 	SNAPCOSF_MISSILE		= 4,	// a missile passed by the relaxed check
 	SNAPCOSF_SOLIDONLY		= 8,	// failed only for being solid
 	SNAPCOSF_ACSNAMED		= 16,	// an ACS string names it
 	SNAPCOSF_MARKER			= 32,	// a marker engine code finds by class
-	SNAPCOSF_NEVER			= 64,	// listed in fua_snap_cosmetic_never: never routed
 };
 static const char* const g_cosRowNames[SNAPCOS_ROWS] =
 	{ "networked", "no server copy", "server copy kept", "inert", "plain copy", "blood" };
@@ -538,18 +479,7 @@ static bool				g_cosFuncsFound = false;
 namespace zx { namespace netsnapshot {
 double			g_cosClassifyMS = 0.0;		// the last full pass
 }} // namespace zx::netsnapshot
-// The override lists by class, 1 forcing it inert past every test but the
-// markers and 2 never, a change reclassifying.
-static TMap<const PClass*, BYTE> g_cosOverride;
 static const PClass*	g_cosMarkerTypes[3];
-CUSTOM_CVAR(String, fua_snap_cosmetic_force, "", CVAR_ARCHIVE | CVAR_NOSETBYACS)
-{
-	g_cosReady = false;
-}
-CUSTOM_CVAR(String, fua_snap_cosmetic_never, "", CVAR_ARCHIVE | CVAR_NOSETBYACS)
-{
-	g_cosReady = false;
-}
 
 // A spawning action's class, flags and tid parameters, with the flag bits for a
 // client-side spawn and a telefrag (-1: none).
@@ -593,6 +523,9 @@ typedef char snap_assert_aaptr[((SNAP_AAPTR_NULL == AAPTR_NULL)
 static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
+// [Doruk-Aksoy] Actions that mark the client's own world and change nothing in play, which a mirror runs as it runs a spawner's.
+static const char* const g_cosClientMarkNames[] = { "A_SprayDecal" };
+static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -625,6 +558,11 @@ static void snap_CosFindFuncs()
 			g_cosCustomMissile = g_cosSpawners[i].func;
 		else if (strcmp(g_cosSpawners[i].name, "A_SpawnProjectile") == 0)
 			g_cosSpawnProjectile = g_cosSpawners[i].func;
+	}
+	for (unsigned int i = 0; i < countof(g_cosClientMarkNames); ++i)
+	{
+		AFuncDesc* pDesc = FindFunction(g_cosClientMarkNames[i]);
+		g_cosClientMarks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
 	}
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
@@ -676,6 +614,9 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 	snap_CosFindFuncs();
 	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
 		if (g_cosSpawners[i].func == pState->ActionFunc)
+			return true;
+	for (unsigned int i = 0; i < countof(g_cosClientMarks); ++i)
+		if (g_cosClientMarks[i] == pState->ActionFunc)
 			return true;
 	return false;
 }
@@ -912,19 +853,6 @@ static BYTE snap_ClassifyCosmetic(const PClass* pType)
 			g_cosFlags[id] |= SNAPCOSF_MARKER;
 			return snap_CosFail(id, "is", "a marker");
 		}
-	const BYTE* pOverride = g_cosOverride.CheckKey(pType);
-	if ((pOverride != NULL) && (*pOverride == 2))
-	{
-		g_cosFlags[id] |= SNAPCOSF_NEVER;
-		return snap_CosFail(id, "is listed in", "fua_snap_cosmetic_never");
-	}
-	if (pOverride != NULL)
-	{
-		g_cosVerdict[id] = SNAPCOS_INERT;
-		g_cosWhy[id] = "listed in";
-		g_cosWhat[id] = "fua_snap_cosmetic_force";
-		return SNAPCOS_INERT;
-	}
 
 	// Play flags first, needing no state walk, and solid last.
 	if (pDef->flags & MF_SHOOTABLE)					return snap_CosFail(id, "is", "shootable");
@@ -1033,35 +961,6 @@ static void snap_CosMarkAcsNamed(const PClass* pType)
 	++g_cosAcsClasses;
 }
 
-// One override list into g_cosOverride; unknown names are reported once a
-// map has loaded (the config sets the cvar before any class resolves).
-static void snap_CosParseOverride(const char* pszList, BYTE value, const char* pszName)
-{
-	FString token;
-	for (const char* p = pszList; ; ++p)
-	{
-		if ((*p != '\0') && (*p != ',') && (*p != ' ') && (*p != '\t'))
-		{
-			token += *p;
-			continue;
-		}
-		if (token.Len() > 0)
-		{
-			const PClass* pType = PClass::FindClass(token.GetChars());
-			if ((pType == NULL) || (pType->IsDescendantOf(RUNTIME_CLASS(AActor)) == false))
-			{
-				if (gamestate == GS_LEVEL)
-					Printf("%s: unknown actor class '%s'\n", pszName, token.GetChars());
-			}
-			else
-				g_cosOverride[pType] = value;
-			token = "";
-		}
-		if (*p == '\0')
-			break;
-	}
-}
-
 // Every loaded module's string table; runtime strings (StrParam) are not seen.
 static void snap_CosScanAcs()
 {
@@ -1096,9 +995,6 @@ void zx::netsnapshot::snap_CosEnsure()
 	g_cosMarkerTypes[0] = PClass::FindClass(NAME_PointPusher);
 	g_cosMarkerTypes[1] = PClass::FindClass(NAME_PointPuller);
 	g_cosMarkerTypes[2] = PClass::FindClass(NAME_TeleportDest);
-	g_cosOverride.Clear();
-	snap_CosParseOverride(fua_snap_cosmetic_force, 1, "fua_snap_cosmetic_force");
-	snap_CosParseOverride(fua_snap_cosmetic_never, 2, "fua_snap_cosmetic_never");
 	for (unsigned int i = 0; i < PClass::m_Types.Size(); ++i)
 	{
 		const PClass* pType = PClass::m_Types[i];
@@ -1117,16 +1013,9 @@ BYTE zx::netsnapshot::snap_CosRow(unsigned int id)
 {
 	if ((id == 0) || (id >= SNAP_MAXID) || (g_cosVerdict == NULL))
 		return SNAPCOS_ROW_NONE;
-	// Whatever its flags: a +NONETID class goes stock's way, not row 4.
-	if (g_cosFlags[id] & SNAPCOSF_NEVER)
-		return SNAPCOS_ROW_NONE;
-	const bool bInert = (g_cosVerdict[id] == SNAPCOS_INERT);
-	// An ACS-named class keeps its server copy: lookups by class name run on it.
-	if (g_cosFlags[id] & SNAPCOSF_CLIENTSIDE)
-		return (bInert && ((g_cosFlags[id] & SNAPCOSF_ACSNAMED) == 0)) ? SNAPCOS_ROW_GONE : SNAPCOS_ROW_KEPT;
-	if (bInert)
-		return SNAPCOS_ROW_INERT;
-	return (g_cosFlags[id] & SNAPCOSF_NONETID) ? SNAPCOS_ROW_PLAIN : SNAPCOS_ROW_NONE;
+	const BYTE fl = g_cosFlags[id];
+	return (BYTE)ComputeCosRow(g_cosVerdict[id] == SNAPCOS_INERT, (fl & SNAPCOSF_CLIENTSIDE) != 0,
+		(fl & SNAPCOSF_NONETID) != 0, (fl & SNAPCOSF_ACSNAMED) != 0);
 }
 
 bool zx::netsnapshot::snap_CosIsCosmetic(unsigned int id)
@@ -1340,7 +1229,7 @@ static void snap_CosEventsReset()
 }
 
 // 0 off, 1 report only, 2 act.
-CUSTOM_CVAR(Int, fua_snap_cosmetic_events, 0, CVAR_NOSETBYACS)
+CUSTOM_CVAR(Int, fua_snap_cosmetic_events, 2, CVAR_NOSETBYACS)
 {
 	if ((self < 0) || (self > 2))
 	{
@@ -1442,6 +1331,22 @@ static bool snap_CosCopyActs(const SnapCosMark* pMark)
 	return (pMark->flags & SNAPCOSM_FLUSHED) || (bGeneric == false) || (snap_CosHeldRow(pMark->row) == false);
 }
 
+// [Kaori-Chani] Whether a client makes this spawn alone: the running action, its actor's state's
+// own in CallAction, is a fixed row's, and the actor has a NetID, so a client copy runs it too.
+static bool snap_CosClientMakes(const AActor* pActor)
+{
+	const AActor* const pSpawner = g_pSnapActionSelf;
+	if ((pSpawner == NULL) || (pSpawner == pActor) || (pSpawner->state == NULL))
+		return false;
+	snap_CosFindFuncs();
+	bool bFixed = false;
+	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
+		if ((g_cosSpawners[i].fixedClass != NULL) && (g_cosSpawners[i].func != NULL)
+			&& (g_cosSpawners[i].func == pSpawner->state->ActionFunc))
+			bFixed = true;
+	return ComputeCosClientMakes(bFixed, pSpawner->NetID != 0);
+}
+
 bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 {
 	if (pActor == NULL)
@@ -1451,6 +1356,10 @@ bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 		CosmeticSpawn(pActor);
 		return false;
 	}
+	// [Kaori-Chani] Whatever its class's flags and the events setting, the server's copy of what a
+	// client makes alone takes neither a NetID nor an event.
+	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_CosClientMakes(pActor))
+		return true;
 	if (snap_CosActive() == false)
 		return false;
 	snap_CosAlloc();
@@ -4615,10 +4524,6 @@ void zx::netsnapshot::MapChanged()
 	// take the count as it stands.
 	g_resetSplitDue = 0;
 	g_snapResetCountSent = g_snapResetCount;
-
-	// Re-assert the flags: the cvar may be set from the config before actor
-	// classes are registered, in which case its callback found nothing.
-	snap_ApplyNoNetIDClasses(fua_snap_nonetid_classes);
 
 	// The branch detector's FState* per NetID, which reused ids would
 	// read as branches (9.2).

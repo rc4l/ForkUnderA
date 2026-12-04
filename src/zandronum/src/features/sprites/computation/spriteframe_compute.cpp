@@ -3,6 +3,8 @@
 
 #include "features/sprites/computation/spriteframe_compute.h"
 
+#include <cstddef>
+
 namespace zx { namespace sprites {
 
 int ComputeSpriteRotation(unsigned int angle, bool symmetric, unsigned int flipMask, bool &mirror, bool spriteFlip)
@@ -32,6 +34,11 @@ void ComputeSpriteVFlip(bool yflip, float &vt, float &vb)
 bool ComputeMirrorHidesSprite(bool inMirror, bool invisibleInMirrors, bool onlyVisibleInMirrors)
 {
 	return inMirror ? invisibleInMirrors : onlyVisibleInMirrors;
+}
+
+const void *ComputeViewHider(const void *self, const void *master, bool masterNoSee)
+{
+	return masterNoSee && master != NULL ? master : self;
 }
 
 }} // namespace zx::sprites

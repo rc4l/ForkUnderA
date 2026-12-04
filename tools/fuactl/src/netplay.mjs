@@ -258,7 +258,7 @@ export async function closeNetplay(set, stop = stopInstance) {
 
 // [rc4l] The set: a server in the map, then each client of clientRoles joined in turn (the late joiner left to the caller's addClient).
 export async function launchNetplay(opts = {}, deps = {}) {
-  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, portWaitMs = 3000, timeoutMs = scaled(60000) } = deps;
+  const { launch = launchInstance, connect = attach, waitInLevel = cap.waitInLevel, stop = stopInstance, readLog = readEngineLog, portFree = udpPortFree, portWaitMs = scaled(15000), timeoutMs = scaled(60000) } = deps;
   const { iwad, map, files = [], players = 1, observers = 0, lag = "", loss = "", jitter = "", basePort = NETPLAY_BRIDGE_PORT, gamePort = NETPLAY_GAME_PORT,
     forUser = false, cvars = {}, clientCvars: perClientCvars = {}, clientExtraArgs = [], broadcast = false, cheats = true, api = "vulkan" } = opts;
   const roles = clientRoles({ players, observers });
@@ -266,7 +266,7 @@ export async function launchNetplay(opts = {}, deps = {}) {
   // [Doruk-Aksoy] The set keeps its clients' API, so a client added later runs on it too.
   const set = { iwad, map, files, basePort, gamePort, api, clientCvars: perClientCvars, server: null, clients: [] };
   const specs = roles.map((role, i) => ({ role, lag: lags[i], loss: losses[i], jitter: jitters[i], cvars: perClientCvars, forUser: forUser && i === 0, args: clientExtraArgs[i] || [] }));
-  // [Doruk-Aksoy] Checked before any launch, since the first client connects while its server boots and would join another engine holding the port.
+  // [Doruk-Aksoy] Checked before any launch, since the first client connects while its server boots and would join another engine holding the port; a worker's last server may still be letting go of it, hence the wait.
   if (!(await portFreeWithin(portFree, gamePort, portWaitMs))) throw new Error(`game port ${gamePort} is held by another engine, so its clients would join that one: run on another --port`);
   let first = null;
   try {

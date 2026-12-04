@@ -56,6 +56,8 @@ on by default) the weapon and flash layers are eased from where they stood last 
 now by the tic fraction (`computation/weaponease_compute`), the ease starting afresh on a new body, so a respawned weapon does not slide in from where the dead one stood. The weapon's style and alpha
 are `ComputeWeaponStyle`, sharing the sprites' fuzz, transsouls and alpha1 rules, and a fullbright layer's
 colour is `ComputeFullbrightColor`; `StyleOf` and `RenderStyleOf` carry an engine style to them and back.
+The weapon's own layers take its class's `WeaponScaleX` and `WeaponScaleY` (`features/decorate-uzdoom`), the height
+growing up from the view's bottom as UZDoom's does; the targeter keeps Doom's 1.0 by 1.2.
 
 A weapon MODELDEF gives a model is a HUD model (`HUDModelLayer`): the layer's model frame captured over the
 world, posed as `gl_RenderHUDModel` poses it (`ComputeHUDModelMatrix`, in eye space, then into the mesh with

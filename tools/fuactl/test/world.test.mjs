@@ -34,6 +34,16 @@ test("a cheat that lands OFF is issued again until it is on", () => {
   });
 });
 
+test("a cheat wanted off is left off when it lands off, and issued again when it lands on", async () => {
+  const off = fakeEngine({ god: "Degreelessness Mode OFF\n" });
+  assert.deepEqual(await ensureCheat({}, CHEATS[0], off, false), { command: "god", on: false, flipped: false });
+  assert.deepEqual(off.asked, ["god"]);
+  let n = 0;
+  const on = fakeEngine({ god: () => (++n === 1 ? "Degreelessness Mode ON\n" : "Degreelessness Mode OFF\n") });
+  assert.deepEqual(await ensureCheat({}, CHEATS[0], on, false), { command: "god", on: false, flipped: true });
+  assert.deepEqual(on.asked, ["god", "god"]);
+});
+
 test("an engine that says neither is reported as unknown, never assumed on", () => {
   const eng = fakeEngine({ god: "" });
   return ensureCheat({}, CHEATS[0], eng).then((r) => assert.equal(r.on, null));

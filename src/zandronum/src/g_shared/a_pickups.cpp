@@ -39,6 +39,7 @@
 #include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeHealthBonusMax
 #include "features/net-replication/playerstate.h"	// [Doruk-Aksoy] SendPlayerArmor
 #include "features/acs-parity/computation/acsolder_compute.h"	// [Doruk-Aksoy] ComputeDepletes
+#include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeTossAmount
 
 // [Doruk-Aksoy] A state name found in the name table once for its call site, as every pickup and give looks its states up by name.
 #define ZX_STATE_NAME(name) ([]() -> FName { static const FName found (name); return found; }())
@@ -202,9 +203,9 @@ AInventory *AAmmo::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *AAmmo::CreateTossable()
+AInventory *AAmmo::CreateTossable(int amt)
 {
-	AInventory *copy = Super::CreateTossable();
+	AInventory *copy = Super::CreateTossable(amt);
 	if (copy != NULL)
 	{ // Do not increase ammo by dropping it and picking it back up at
 	  // certain skill levels.
@@ -591,6 +592,9 @@ void AInventory::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
 	arc << Owner << Amount << MaxAmount << RespawnTics << ItemFlags << Icon << PickupSound << SpawnPointClass;
+	// [Doruk-Aksoy] An item saved before UZDoom's item flags takes its class's, such as PowerSpeed's NOTELEPORTFREEZE.
+	if (arc.IsLoading() && SaveVersion < 4564)
+		ItemFlags |= static_cast<const AInventory *>(GetDefault())->ItemFlags & (IF_NOTELEPORTFREEZE | IF_NOSCREENBLINK | IF_ISARMOR | IF_ISHEALTH | IF_ISKEYITEM);
 }
 
 //===========================================================================
@@ -879,7 +883,7 @@ AInventory *AInventory::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *AInventory::CreateTossable ()
+AInventory *AInventory::CreateTossable (int amt)
 {
 	AInventory *copy;
 
@@ -890,11 +894,13 @@ AInventory *AInventory::CreateTossable ()
 	{
 		return NULL;
 	}
-	if ((ItemFlags & (IF_UNDROPPABLE|IF_UNTOSSABLE)) || Owner == NULL || Amount <= 0)
+	// [Doruk-Aksoy] uzdoom@e2d5a708f8: a drop takes amt of the held count, one by default.
+	amt = ComputeTossAmount (Amount, amt);
+	if ((ItemFlags & (IF_UNDROPPABLE|IF_UNTOSSABLE)) || Owner == NULL || amt == 0)
 	{
 		return NULL;
 	}
-	if (Amount == 1 && !(ItemFlags & IF_KEEPDEPLETED))
+	if (Amount == amt && !(ItemFlags & IF_KEEPDEPLETED))
 	{
 		// [BB] Don't convert the item to a pickup in client mode, the server tells us to spawn the item.
 		// Just remove it from the owner's inventory.
@@ -914,7 +920,7 @@ AInventory *AInventory::CreateTossable ()
 	// Just reduce the remaining amount of this item type here.
 	if ( NETWORK_InClientMode() )
 	{
-		Amount--;
+		Amount -= amt;
 		return ( NULL );
 	}
 
@@ -923,10 +929,10 @@ AInventory *AInventory::CreateTossable ()
 	if (copy != NULL)
 	{
 		copy->MaxAmount = MaxAmount;
-		copy->Amount = 1;
+		copy->Amount = amt;
 		copy->DropTime = 30;
 		copy->flags &= ~(MF_SPECIAL|MF_SOLID);
-		Amount--;
+		Amount -= amt;
 	}
 	return copy;
 }
@@ -2030,7 +2036,7 @@ AInventory *AHealthPickup::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *AHealthPickup::CreateTossable ()
+AInventory *AHealthPickup::CreateTossable (int amt)
 {
 	AInventory *copy = Super::CreateTossable ();
 	if (copy != NULL)
@@ -2323,7 +2329,7 @@ bool ABackpackItem::HandlePickup (AInventory *item)
 //
 //===========================================================================
 
-AInventory *ABackpackItem::CreateTossable ()
+AInventory *ABackpackItem::CreateTossable (int amt)
 {
 	ABackpackItem *pack = static_cast<ABackpackItem *>(Super::CreateTossable());
 	if (pack != NULL)

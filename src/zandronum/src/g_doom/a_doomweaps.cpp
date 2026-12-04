@@ -117,7 +117,10 @@ void A_CustomFireBullets( AActor *self,
 						  const char *AttackSound = NULL,
 						  int Flags = 1,
 						  fixed_t Range = 0,
-						  const bool pPlayAttacking = true );
+						  const bool pPlayAttacking = true,
+						  const PClass *Missile = NULL,
+						  fixed_t SpawnHeight = 32 * FRACUNIT,
+						  fixed_t SpawnOfsXY = 0 );
 
 DEFINE_ACTION_FUNCTION(AActor, A_FirePistol)
 {
@@ -909,7 +912,12 @@ static void FireRailgun(AActor *self, int offset_xy, const PClass* puffType = NU
 
 	// [BB] This also handles color and spread.
 	// [TP] Now takes a puff too.
-	P_RailAttackWithPossibleSpread (self, damage, offset_xy, 0, 0, 0, 0, 0, puffType );
+	FRailParams p;
+	p.source = self;
+	p.damage = damage;
+	p.offset_xy = offset_xy;
+	p.puff = puffType;
+	P_RailAttackWithPossibleSpread (p);
 
 	// [BC] Tell all the bots that a weapon was fired.
 	BOTS_PostWeaponFiredEvent( ULONG( player - players ), BOTEVENT_FIREDRAILGUN, BOTEVENT_ENEMY_FIREDRAILGUN, BOTEVENT_PLAYER_FIREDRAILGUN );

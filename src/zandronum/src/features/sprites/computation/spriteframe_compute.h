@@ -21,6 +21,9 @@ void ComputeSpriteVFlip(bool yflip, float &vt, float &vb);
 // [Doruk-Aksoy] Whether a view leaves an actor out for its mirror flags, as UZDoom's HWSprite::Process: RF2_INVISIBLEINMIRRORS inside a mirror, RF2_ONLYVISIBLEINMIRRORS outside one.
 bool ComputeMirrorHidesSprite(bool inMirror, bool invisibleInMirrors, bool onlyVisibleInMirrors);
 
+// [Doruk-Aksoy] The actor whose own view leaves this one out: its master under MF8_MASTERNOSEE (uzdoom@bb42e541e9), else itself.
+const void *ComputeViewHider(const void *self, const void *master, bool masterNoSee);
+
 }} // namespace zx::sprites
 
 #endif // ZX_SPRITEFRAME_COMPUTE_H

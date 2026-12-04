@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stepUnevenness, judgeEvenness, CONFIGS, UNEVEN_FLOOR } from "../scenarios/netmovebuffer.mjs";
+import { LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [rc4l] Samples of player 0 moving up y by each step in turn, one a tic from tic 100, with player 1 standing still beside.
 const run = (steps) => {
@@ -36,4 +37,9 @@ test("too few steps or a runner standing still say nothing", () => {
 test("the observer alone has the jittered link", () => {
   assert.match(CONFIGS[0].jitter, /^0,\d+$/);
   assert.equal(CONFIGS[0].observers, 1);
+});
+
+// [Doruk-Aksoy] Under the default snapshot netcode the buffered and unbuffered views were the same, and the comparison was noise.
+test("the buffers are judged on the legacy netcode they buffer", () => {
+  assert.deepEqual(CONFIGS[0].serverCvars, LEGACY_SERVER_CVARS);
 });

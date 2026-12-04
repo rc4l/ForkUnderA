@@ -1,4 +1,5 @@
 // [rc4l] Template-map regression harness: our backend against UZDoom on a generated wad, at fixed vantages, judged by box -- see the template-maps skill.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import * as ui from "./ui.mjs";
 import { withLockedInstance, launchMode, describeMode, apiArgs } from "./play.mjs";
 import { resolveEngine, exited, slashed, launchInstance, stopInstance } from "./launch.mjs";
 import { attach } from "./session.mjs";
+import { crashHeadline } from "./crashes.mjs";
 import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
 import { runSoak } from "./telemetry.mjs";
@@ -251,13 +253,32 @@ export function workerPort(base, worker) {
   return base + worker * WORKER_PORT_SPAN;
 }
 
-// [Doruk-Aksoy] fn(item, worker) for each item, up to jobs at once for those beside(item) allows and then the rest one at a time on worker 0; in order, one at a time, for a single job; results in the items' order.
-export async function runPool(items, jobs, fn, beside = () => true) {
+// [Doruk-Aksoy] Workers a suite runs by default: as many as gain anything on a 16-thread machine with the user working beside it, once there is a --port to place them and desktops of their own.
+export const DEFAULT_SUITE_JOBS = 4;
+
+// [Doruk-Aksoy] The suite's workers: --jobs as given (NaN for a non-number, which the caller refuses), else DEFAULT_SUITE_JOBS when hidden with a --port, else one.
+export function suiteJobs({ jobs, port, hidden }) {
+  if (jobs !== undefined) return Number(jobs);
+  return hidden && port ? DEFAULT_SUITE_JOBS : 1;
+}
+
+// [Doruk-Aksoy] fn(item, worker) for each item, up to jobs at once for those beside(item) allows, the costliest first and never two of one key at once, then the rest one at a time on worker 0; in order, one at a time, for a single job; results in the items' order.
+export async function runPool(items, jobs, fn, { beside = () => true, key = () => null, cost = () => 0 } = {}) {
   const results = new Array(items.length);
   const indices = items.map((_, i) => i);
   const together = jobs > 1 ? indices.filter((i) => beside(items[i])) : [];
-  let next = 0;
-  const work = async (w) => { while (next < together.length) { const i = together[next++]; results[i] = await fn(items[i], w); } };
+  // [Doruk-Aksoy] Longest first, so the run does not end waiting on one long item; an unknown cost (Infinity) goes first.
+  const queue = [...together].sort((a, b) => cost(items[b]) - cost(items[a]) || a - b);
+  const busy = new Set(), waiting = [];
+  const work = async (w) => {
+    while (queue.length) {
+      const at = queue.findIndex((i) => key(items[i]) == null || !busy.has(key(items[i])));
+      if (at < 0) { await new Promise((r) => waiting.push(r)); continue; }
+      const i = queue.splice(at, 1)[0], k = key(items[i]);
+      if (k != null) busy.add(k);
+      try { results[i] = await fn(items[i], w); } finally { busy.delete(k); waiting.splice(0).forEach((r) => r()); }
+    }
+  };
   await Promise.all(Array.from({ length: Math.min(jobs, together.length) }, (_, w) => work(w)));
   for (const i of indices.filter((i) => !together.includes(i))) results[i] = await fn(items[i], 0);
   return results;
@@ -425,7 +446,7 @@ export async function compareHosted({ name, wad, maps, sides = [{ name: "vk" }],
       failed += r.failed;
     } catch (e) {
       const crashed = insts.find((i) => fs.existsSync(`${i.log}.crash`));
-      lines.push(`FAIL ${label}: ${crashed ? `engine crashed -- ${crashed.log}.crash` : e.message}`);
+      lines.push(`FAIL ${label}: ${crashed ? crashHeadline(`${crashed.log}.crash`, fs.readFileSync(`${crashed.log}.crash`, "utf8")) : e.message}`);
       failed++;
     } finally {
       for (const c of conns) c.close();
@@ -495,8 +516,11 @@ export function isMain(metaUrl, argv1 = process.argv[1]) {
 // [rc4l] Scenarios by module URL, kept when one is imported rather than run, so `fuactl probe` and `fuactl scenarios` can launch it.
 const registered = new Map();
 export function scenarioOptions(metaUrl) { const e = registered.get(metaUrl); return e ? e.options : null; }
-// [Doruk-Aksoy] Whether a registered scenario may run beside others (scenarios --jobs): its comparison judges netgame state, not frame times a busy machine would move.
-export function scenarioBeside(metaUrl) { return !!registered.get(metaUrl)?.compare.besideOthers; }
+// [Doruk-Aksoy] Whether a registered scenario may run beside others (scenarios --jobs): a netgame judged by state anywhere, and on hidden desktops, where no window covers another and pictures come from each engine alone, any comparison not marked alone.
+export function scenarioBeside(metaUrl, hidden = false) {
+  const compare = registered.get(metaUrl)?.compare;
+  return !!compare && (!!compare.besideOthers || (hidden && !compare.alone));
+}
 
 // [rc4l] An imported scenario as one call that runs its comparison (its options passed through adjust, with the comparison) and returns its outcome, or null if the module registered none; an adjust giving null, or { skip: reason }, skips it.
 export function scenarioRun(metaUrl, adjust = (o) => o) {
@@ -534,11 +558,38 @@ export function directRunArgs(argv) {
 
 // [rc4l] Run a scenario only when its own file is invoked (compareTemplate unless it names another), so importing its wad builder launches nothing; directRunArgs reads its port and engine.
 // [Doruk-Aksoy] A scenario's file written to the temp folder and named for what it holds, a pk3 by its zip header and otherwise a wad: its path.
-export function writeTemplateFile(name, data, dir = os.tmpdir(), write = fs.writeFileSync) {
+// [Doruk-Aksoy] Its name holds its content's hash and it is written once, through a rename, so suites side by side never rewrite a file an engine is loading.
+export function writeTemplateFile(name, data, dir = os.tmpdir(), write = writeFileOnce) {
   const zip = data.length >= 4 && data.readUInt32LE(0) === 0x04034b50;
-  const file = path.join(dir, `fua-${name}-template.${zip ? "pk3" : "wad"}`);
+  const hash = crypto.createHash("sha1").update(data).digest("hex").slice(0, 10);
+  const file = path.join(dir, `fua-${name}-${hash}-template.${zip ? "pk3" : "wad"}`);
   write(file, data);
   return file;
+}
+
+// [Doruk-Aksoy] Writes file unless it is there already, whole or not at all, a writer beside it having won the rename being as good.
+export function writeFileOnce(file, data) {
+  if (fs.existsSync(file)) return;
+  const part = `${file}.${process.pid}.part`;
+  fs.writeFileSync(part, data);
+  try { fs.renameSync(part, file); } catch (e) { fs.rmSync(part, { force: true }); if (!fs.existsSync(file)) throw e; }
+}
+
+// [Doruk-Aksoy] Each scenario run's last time in seconds by pass and file, which the next suite orders its pool by.
+export const SCENARIO_TIMES_FILE = path.join(os.tmpdir(), "fuactl-scenario-times.json");
+
+export function readScenarioTimes(file = SCENARIO_TIMES_FILE) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return {}; }
+}
+
+export function writeScenarioTimes(times, file = SCENARIO_TIMES_FILE) {
+  try { writeFileAtomically(file, JSON.stringify(times, null, 1)); } catch { /* [Doruk-Aksoy] Only an ordering hint. */ }
+}
+
+function writeFileAtomically(file, text) {
+  const part = `${file}.${process.pid}.part`;
+  fs.writeFileSync(part, text);
+  fs.renameSync(part, file);
 }
 
 export function runScenarioIfMain(metaUrl, options, compare = compareTemplate) {

@@ -101,7 +101,9 @@ test("the live actors are spawned by script 1 at a spot of their own, and UZDoom
 });
 
 test("the live judge wants each change held and a client's rows like the server's", () => {
-  const good = [{ c: "ZxLiveNone", tr: 0, sx: 1, sy: 1 }, { c: "ZxLiveReset", tr: 0x30007, sx: 1, sy: 1 }, { c: "ZxLiveScale", tr: 0, sx: 2, sy: 0 }];
+  const good = [{ c: "ZxLiveNone", tr: 0, sx: 1, sy: 1 }, { c: "ZxLiveReset", tr: 0x30007, sx: 1, sy: 1 }, { c: "ZxLiveScale", tr: 0, sx: 2, sy: 0 },
+    { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x18 },
+    { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }];
   assert.deepEqual(judgeLive(good), []);
   assert.deepEqual(judgeLive(good, good), []);
   const stale = good.map((r) => (r.c === "ZxLiveNone" ? { ...r, tr: 0x30007 } : r));
@@ -109,6 +111,17 @@ test("the live judge wants each change held and a client's rows like the server'
   assert.ok(judgeLive(stale, good).some((f) => /ZxLiveNone: unlike the server's/.test(f)));
   assert.ok(judgeLive(good.slice(1)).some((f) => /ZxLiveNone: not held/.test(f)));
   assert.ok(judgeLive(good, good.slice(0, 2)).some((f) => /ZxLiveScale: unlike the server's/.test(f)));
+  const plain = good.map((r) => (r.c === "ZxLiveStyle" ? { ...r, style: 1 } : r.c === "ZxLiveCount" ? { ...r, fl: 0xc00000 } : r));
+  assert.ok(judgeLive(plain).some((f) => /ZxLiveStyle: alpha 0.25, style 1, not alpha 0.25 drawn as Add/.test(f)));
+  assert.ok(judgeLive(plain).some((f) => /ZxLiveCount: fl 12582912, not COUNTITEM alone/.test(f)));
+  assert.ok(judgeLive(good, plain).some((f) => /ZxLiveStyle: unlike the server's/.test(f)));
+  const ghosted = good.map((r) => (r.c === "ZxLiveFriend" ? { ...r, fl: r.fl | 0x8 } : r));
+  assert.deepEqual(judgeLive(ghosted, good), [], "a snapshot client's NOSECTOR is not the change under test");
+  const unfriendly = good.map((r) => (r.c === "ZxLiveFriend" ? { ...r, fl: 0 } : r));
+  assert.ok(judgeLive(good, unfriendly).some((f) => /ZxLiveFriend: unlike the server's \(fl 134217728, server 0\)/.test(f)));
+  const uncopied = good.map((r) => (r.c === "ZxLiveCopy" ? { ...r, sprite: "TNT1A" } : r));
+  assert.ok(judgeLive(uncopied, good).some((f) => /ZxLiveCopy: sprite TNT1A, not sprite BON2C/.test(f)));
+  assert.deepEqual(judgeLive(uncopied, good, { snapshot: true }), [], "a snapshot client is not held to a copied sprite");
 });
 
 test("UZDoom's log judge wants a pass line for every shared check", () => {

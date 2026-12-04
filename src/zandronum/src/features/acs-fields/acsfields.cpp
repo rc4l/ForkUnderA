@@ -7,6 +7,7 @@
 #include "dobjtype.h"
 #include "name.h"
 #include "thingdef/thingdef_type.h"
+#include "features/acs-player-fields/playerfields.h"
 #include "features/actor-layout/computation/actorext_compute.h"   // [Doruk-Aksoy] ComputeIsExtMember
 
 static_assert(zx::acsfields::kValInt == VAL_Int && zx::acsfields::kValFloat == VAL_Float && zx::acsfields::kValArray == VAL_Array
@@ -41,13 +42,18 @@ int32_t GetField(AActor *actor, const char *name, int index)
 {
 	unsigned char *address;
 	const FieldShape shape = Find(actor, name, address);
+	// [Doruk-Aksoy] A name DECORATE never declared may be a player pawn's field (features/acs-player-fields).
+	if (shape.kind == kFieldNone && zx::playerfields::Has(actor, name))
+		return zx::playerfields::Get(actor, name, index);
 	return ComputeFieldRead(shape, address, index);
 }
 
-bool SetField(AActor *actor, const char *name, int index, int32_t value)
+bool SetField(AActor *actor, const char *name, int index, int32_t value, const zx::playerfields::PropertyWriter &writer)
 {
 	unsigned char *address;
 	const FieldShape shape = Find(actor, name, address);
+	if (shape.kind == kFieldNone && zx::playerfields::Has(actor, name))
+		return zx::playerfields::Set(actor, name, index, value, writer);
 	return ComputeFieldWrite(shape, address, index, value);
 }
 

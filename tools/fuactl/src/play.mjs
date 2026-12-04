@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { launchInstance, stopInstance, describeExit } from "./launch.mjs";
-import { quitOutcome, recentCrashes, summarizeCrash } from "./crashes.mjs";
+import { crashHeadline, quitOutcome, recentCrashes, summarizeCrash } from "./crashes.mjs";
 import { sessionFileFor, clearPortSessions, standAt, holdingLaunchFile } from "./shot.mjs";
 import { sleep } from "./capture.mjs";
 
@@ -126,10 +126,12 @@ export async function waitInLevel(inst, { timeoutMs = 90000, pollMs = 250, conne
 //
 // The general shape: do not assume a setting, OBSERVE it. Issue the toggle, read what the engine
 // says happened, and issue it again if that was the wrong direction.
-export async function ensureCheat(c, { command, onText, offText }, { exec }) {
+// [Doruk-Aksoy] `want` false turns the cheat off the same way, as a scenario whose player must take damage needs of a launch that turned god on.
+export async function ensureCheat(c, { command, onText, offText }, { exec }, want = true) {
+  const [wanted, other] = want ? [onText, offText] : [offText, onText];
   const first = await exec(c, command, { quietMs: 120 });
-  if (onText.test(first)) return { command, on: true, flipped: false };
-  if (offText.test(first)) {
+  if (wanted.test(first)) return { command, on: want, flipped: false };
+  if (other.test(first)) {
     const second = await exec(c, command, { quietMs: 120 });
     return { command, on: onText.test(second), flipped: true };
   }
@@ -300,6 +302,7 @@ async function launchChecked(opts, port) {
     const c = new BridgeClient();
     await c.connect(inst.port, { token: inst.token });
     await c.waitHello();
+    c.noteCvars(inst.cvars);
     let world;
     try {
       const cheats = [];
@@ -334,8 +337,9 @@ async function launchChecked(opts, port) {
 export function crashedError(inst, e, _fs = fs) {
   const file = inst && inst.log ? `${inst.log}.crash` : null;
   if (!file || !_fs.existsSync(file)) return e;
-  const { why, stack } = summarizeCrash(_fs.readFileSync(file, "utf8"));
-  return new Error([`engine crashed -- ${file}`, why, ...stack].filter(Boolean).join("\n  "));
+  const text = _fs.readFileSync(file, "utf8");
+  const { why, stack } = summarizeCrash(text);
+  return new Error([crashHeadline(file, text), why, ...stack].filter(Boolean).join("\n  "));
 }
 
 // [rc4l] body(inst), with the engine stopped if it throws: a launch that timed out kept its port, and every launch after it timed out too.
@@ -357,6 +361,8 @@ export async function withLockedInstance(opts, body, { launch = play, connect = 
   try {
     inst = await launch({ ...opts, lock: true });
     c = await connect(inst.port, inst.token);
+    // [Doruk-Aksoy] Waits on an engine launched with a slow cvar stretch from the first rpc.
+    c.noteCvars?.(inst.cvars);
     const result = await body(c, inst);
     // [rc4l] A body that judged a dead engine without throwing, its console command's log come back empty, still fails with the crash's frames.
     const crashed = crashedError(inst, null);

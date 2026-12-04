@@ -102,9 +102,14 @@ no Touch marked it (`fua_net_replication`; `fua_net_replication_misses 1` prints
   `via: "lan"` waits for the server's LAN announce instead (`broadcast: true` in the config). Clients ask
   no public server registry.
 
-- **Running many at once.** `scenarios 'net*' --jobs 3 --port P` runs the netgame scenarios three side by side,
-  worker k on P + 20k (`WORKER_PORT_SPAN`), and any scenario that is no netgame after them one at a time; each
-  line ends with the scenario's time. `--quick` keeps each netgame's first config per map (its plain LAN one),
+- **Running many at once.** `scenarios 'net*' --jobs 3 --port P` runs the scenarios three side by side, worker k
+  on P + 20k (`WORKER_PORT_SPAN`): netgames always, the others on the hidden desktops a suite uses unless their
+  comparison is marked `alone`. The longest (by the last run's times) start first, and one that fails beside
+  others runs again alone, passing if it passes there; each line ends with the scenario's time. A gate that knows
+  some scenarios fail (a mode not finished yet) lists them in a file for `--expect-fail FILE`, one
+  `scenario FAIL ...` line each, the start of that scenario's FAIL line: a scenario failing only listed lines is not
+  run again alone and does not fail the run, any other failing line still does, and an entry that no longer fails
+  is named for dropping. `--quick` keeps each netgame's first config per map (its plain LAN one),
   for a small change's check before the full run before a PR. A set's first client boots beside its server;
   later ones wait for the one before, so each keeps its player number.
 

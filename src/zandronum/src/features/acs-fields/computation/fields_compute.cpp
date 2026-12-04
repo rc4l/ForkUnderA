@@ -32,6 +32,7 @@ size_t SizeOf(FieldKind kind)
 	case kFieldFixed: return sizeof(int64_t);
 	case kFieldAngle: return sizeof(uint32_t);
 	case kFieldBool: return sizeof(bool);
+	case kFieldSingle: return sizeof(float);
 	default: return sizeof(double);
 	}
 }
@@ -42,6 +43,12 @@ template <class T> T Load(const unsigned char *at)
 	T value;
 	std::memcpy(&value, at, sizeof value);
 	return value;
+}
+
+// [Doruk-Aksoy] Stores `value` at `at`, which may be unaligned.
+template <class T> void Store(unsigned char *at, T value)
+{
+	std::memcpy(at, &value, sizeof value);
 }
 
 } // namespace
@@ -91,6 +98,7 @@ int32_t ComputeFieldRead(const FieldShape &shape, const void *address, int index
 	case kFieldFixed: return ComputeFixedToAcs(Load<int64_t>(at));
 	case kFieldAngle: return ComputeAngleToAcs(Load<uint32_t>(at));
 	case kFieldBool: return Load<bool>(at) ? 1 : 0;
+	case kFieldSingle: return ComputeFloatToAcs(Load<float>(at));
 	default: return ComputeFloatToAcs(Load<double>(at));
 	}
 }
@@ -99,7 +107,16 @@ bool ComputeFieldWrite(const FieldShape &shape, void *address, int index, int32_
 {
 	if (address == nullptr || !shape.writable || !ComputeFieldIndexOk(shape, index))
 		return false;
-	std::memcpy(static_cast<unsigned char *>(address) + sizeof(int32_t) * size_t(index), &value, sizeof value);
+	unsigned char *at = static_cast<unsigned char *>(address) + SizeOf(shape.kind) * size_t(index);
+	switch (shape.kind)
+	{
+	case kFieldInt: Store(at, value); break;
+	case kFieldFixed: Store(at, int64_t(value)); break;
+	case kFieldAngle: Store(at, uint32_t(value) << 16); break;
+	case kFieldBool: Store(at, value != 0); break;
+	case kFieldSingle: Store(at, float(value / 65536.0)); break;
+	default: Store(at, value / 65536.0); break;
+	}
 	return true;
 }
 

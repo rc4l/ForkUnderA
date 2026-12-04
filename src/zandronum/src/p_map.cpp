@@ -53,6 +53,8 @@
 #include "p_terrain.h"
 #include "features/mbf21/computation/damage_groups_compute.h"
 #include "features/decorate-uzdoom/computation/radiusattack_compute.h"	// [Doruk-Aksoy] UZDoom's RADF_ flags
+#include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] a rail's hit limit
+#include "features/decorate-uzdoom/classprops.h"	// [Doruk-Aksoy] MaxSlopeSteepness, PushSound
 #include "features/mbf21/computation/lineblock_compute.h"	// [Doruk-Aksoy] P_IsBlockedByLine
 #include "features/hitboxviz/hitboxviz.h"
 #include "p_trace.h"
@@ -958,7 +960,9 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 		frontplane = P_FindFloorPlane(ld->frontsector, tm.thing->x, tm.thing->y, tm.thing->floorz);
 		backplane = P_FindFloorPlane(ld->backsector, tm.thing->x, tm.thing->y, tm.thing->floorz);
 #endif
-		if (frontplane.c < STEEPSLOPE || backplane.c < STEEPSLOPE)
+		// [Doruk-Aksoy] The mover's MaxSlopeSteepness (uzdoom@a72fdd7e), looked up only beside a sloped floor.
+		const fixed_t steep = (frontplane.c < FRACUNIT || backplane.c < FRACUNIT) ? zx::decorateuzdoom::MaxSlopeSteepness(tm.thing) : 0;
+		if (frontplane.c < steep || backplane.c < steep)
 		{
 			const msecnode_t *node = tm.thing->touching_sectorlist;
 			bool allow = false;
@@ -966,7 +970,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 			while (node != NULL)
 			{
 				count++;
-				if (node->m_sector->floorplane.c < STEEPSLOPE)
+				if (node->m_sector->floorplane.c < steep)
 				{
 					allow = true;
 					break;
@@ -1644,6 +1648,10 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 	{ // Push thing
 		if (thing->lastpush != tm.PushTime)
 		{
+			// [Doruk-Aksoy] Its PushSound, unless it already plays it, sent to clients (uzdoom@a21d0c70).
+			const int push = zx::decorateuzdoom::PushSound(thing);
+			if (push != 0)
+				S_Sound(thing, CHAN_BODY | CHAN_NOSTOP, FSoundID(push), 1, ATTN_NORM, true);
 			thing->velx += FixedMul(tm.thing->velx, thing->pushfactor);
 			thing->vely += FixedMul(tm.thing->vely, thing->pushfactor);
 			thing->lastpush = tm.PushTime;
@@ -3774,7 +3782,9 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 		if (t < 0)
 		{ // Desired location is behind (below) the plane
 			// (i.e. Walking up the plane)
-			if (plane->c < STEEPSLOPE)
+			// [Doruk-Aksoy] The walker's MaxSlopeSteepness (uzdoom@a72fdd7e).
+			const fixed_t steep = zx::decorateuzdoom::MaxSlopeSteepness(actor);
+			if (plane->c < steep)
 			{ // Can't climb up slopes of ~45 degrees or more
 				if (actor->flags & MF_NOCLIP)
 				{
@@ -3785,12 +3795,12 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 					const msecnode_t *node;
 					bool dopush = true;
 
-					if (plane->c > STEEPSLOPE * 2 / 3)
+					if (plane->c > steep * 2 / 3)
 					{
 						for (node = actor->touching_sectorlist; node; node = node->m_tnext)
 						{
 							const sector_t *sec = node->m_sector;
-							if (sec->floorplane.c >= STEEPSLOPE)
+							if (sec->floorplane.c >= steep)
 							{
 								if (sec->floorplane.ZatPoint(destx, desty) >= actor->z - actor->MaxStepHeight)
 								{
@@ -4835,8 +4845,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		damageType = puffDefaults->DamageType;
 	}
 
+	// [Doruk-Aksoy] uzdoom@10fabc3ab7 and uzdoom@02064437c5: a no-interact shot activates no line.
+	const bool nointeract = (flags & LAF_NOINTERACT) != 0;
 	int tflags;
-	if (puffDefaults != NULL && puffDefaults->flags6 & MF6_NOTRIGGER) tflags = TRACE_NoSky;
+	if (nointeract || (puffDefaults != NULL && puffDefaults->flags6 & MF6_NOTRIGGER)) tflags = TRACE_NoSky;
 	else tflags = TRACE_NoSky | TRACE_Impact;
 
 	// [Spleen]
@@ -4845,13 +4857,30 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		tflags, CheckForActor, &TData);
 
 	// [rc4l] features/net-session: fua_unlagged_report's record of the trace, the others still where unlagged put them.
-	zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
-	// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
-	zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
-		( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
+	// [Doruk-Aksoy] A no-interact shot only aims a missile, so the report never counts it.
+	if (!nointeract)
+	{
+		zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
+		// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
+		zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
+			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
+	}
 
 	// [Spleen]
 	UNLAGGED_Restore( t1 );
+
+	// [Doruk-Aksoy] uzdoom@10fabc3ab7: the stand-in puff alone, where the shot lands, never sent to clients.
+	if (nointeract)
+	{
+		if (NETWORK_InClientMode())
+			return NULL;
+		const NoInteractPuff spot = ComputeNoInteractPuff(hitSomething, hitSomething && trace.HitType == TRACE_HitActor,
+			trace.Distance.Raw(), (i_compatflags & COMPATF_HITSCAN) != 0);
+		const fixed_t dist = fixed_t::FromRaw(spot.distance);
+		return P_SpawnPuff(t1, pufftype, t1->x + FixedMul(vx, dist), t1->y + FixedMul(vy, dist), shootz + FixedMul(vz, dist),
+			angle - (spot.facesShooterSide ? ANG90 : ANG180), spot.updown, puffFlags | (spot.hitThing ? PF_HITTHING : 0),
+			spot.hitThing ? trace.Actor : NULL, false);
+	}
 
 	if (!hitSomething)
 	{ // hit nothing
@@ -5370,6 +5399,8 @@ struct RailData
 	bool StopAtOne;
 	bool StopAtInvul;
 	bool ThruSpecies;
+	// [Doruk-Aksoy] uzdoom@2d4eb8dde4: the hits the rail stops after, 0 for none.
+	int limit;
 	// [Doruk-Aksoy] features/thru-bits: what an ALLOWTHRUFLAGS puff lets the rail pass, and the puff's species.
 	zx::thrubits::PuffThru puffThru;
 	FName puffSpecies;
@@ -5418,8 +5449,8 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 	newhit.Distance = res.Distance - 10 * FRACUNIT;	// put blood in front
 	data->RailHits.Push(newhit);
 
-	// [Doruk-Aksoy] uzdoom: a +STOPRAILS actor takes the rail and stops it (features/decorate-uzdoom).
-	return (data->StopAtOne || (res.Actor->flags8 & MF8_STOPRAILS)) ? TRACE_Stop : TRACE_Continue;
+	// [Doruk-Aksoy] uzdoom: a +STOPRAILS actor takes the rail and stops it, as does its limit-th hit (features/decorate-uzdoom).
+	return ComputeRailHitStops(data->StopAtOne, (res.Actor->flags8 & MF8_STOPRAILS) != 0, data->limit, data->RailHits.Size()) ? TRACE_Stop : TRACE_Continue;
 }
 
 //==========================================================================
@@ -5427,8 +5458,11 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 //
 //
 //==========================================================================
-void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, int color1, int color2, float maxdiff, int railflags, const PClass *puffclass, angle_t angleoffset, angle_t pitchoffset, fixed_t distance, int duration, float sparsity, float drift, const PClass *spawnclass)
+void P_RailAttack(const FRailParams &p)
 {
+	AActor *source = p.source;
+	const PClass *puffclass = p.puff;
+	int damage = p.damage;
 	fixed_t vx, vy, vz;
 	angle_t angle, pitch;
 	fixed_t x1, y1;
@@ -5441,8 +5475,8 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 
 	if (puffclass == NULL) puffclass = PClass::FindClass(NAME_BulletPuff);
 
-	pitch = ((angle_t)(-source->pitch) + pitchoffset) >> ANGLETOFINESHIFT;
-	angle = (source->angle + angleoffset) >> ANGLETOFINESHIFT;
+	pitch = ((angle_t)(-source->pitch) + p.pitchoffset) >> ANGLETOFINESHIFT;
+	angle = (source->angle + p.angleoffset) >> ANGLETOFINESHIFT;
 
 	vx = FixedMul(finecosine[pitch], finecosine[angle]);
 	vy = FixedMul(finecosine[pitch], finesine[angle]);
@@ -5451,9 +5485,9 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 	x1 = source->x;
 	y1 = source->y;
 
-	shootz = source->z - source->floorclip + (source->height >> 1) + offset_z;
+	shootz = source->z - source->floorclip + (source->height >> 1) + p.offset_z;
 
-	if (!(railflags & RAF_CENTERZ))
+	if (!(p.flags & RAF_CENTERZ))
 	{
 		if (source->player != NULL)
 		{
@@ -5465,13 +5499,16 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 		}
 	}
 
-	angle = ((source->angle + angleoffset) - ANG90) >> ANGLETOFINESHIFT;
-	x1 += offset_xy * finecosine[angle];
-	y1 += offset_xy * finesine[angle];
+	angle = ((source->angle + p.angleoffset) - ANG90) >> ANGLETOFINESHIFT;
+	x1 += p.offset_xy * finecosine[angle];
+	y1 += p.offset_xy * finesine[angle];
 
 	RailData rail_data;
 
-	rail_data.StopAtOne = !!(railflags & RAF_NOPIERCE);
+	rail_data.StopAtOne = !!(p.flags & RAF_NOPIERCE);
+	rail_data.limit = p.limit;
+	// [Doruk-Aksoy] uzdoom@4d6532d303: every puff of a NORANDOMPUFFZ rail keeps the hit's height.
+	const int basePuffFlags = (p.flags & RAF_NORANDOMPUFFZ) ? PF_NORANDOMZ : 0;
 	start.X = FIXED2FLOAT(x1);
 	start.Y = FIXED2FLOAT(y1);
 	start.Z = FIXED2FLOAT(shootz);
@@ -5493,7 +5530,7 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 	rail_data.pPuff = puffDefaults;
 
 	Trace(x1, y1, shootz, source->Sector, vx, vy, vz,
-		distance, MF_SHOOTABLE, ML_BLOCKEVERYTHING, source, trace,
+		p.distance, MF_SHOOTABLE, ML_BLOCKEVERYTHING, source, trace,
 		flags, ProcessRailHit, &rail_data);
 
 	// [Spleen]
@@ -5519,7 +5556,7 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 			bool spawnpuff;
 			bool bleed = false;
 
-			int puffflags = PF_HITTHING;
+			int puffflags = basePuffFlags | PF_HITTHING;
 			AActor *hitactor = rail_data.RailHits[i].HitActor;
 			fixed_t hitdist = rail_data.RailHits[i].Distance;
 
@@ -5545,7 +5582,7 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 			}
 			if (spawnpuff)
 			{
-				P_SpawnPuff(source, puffclass, x, y, z, (source->angle + angleoffset) - ANG90, 1, puffflags, hitactor);
+				P_SpawnPuff(source, puffclass, x, y, z, (source->angle + p.angleoffset) - ANG90, 1, puffflags, hitactor);
 			}
 			// [BC] Damage is server side.
 			if ( NETWORK_InClientMode() == false )
@@ -5573,7 +5610,7 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 
 				if (bleed)
 				{
-					P_SpawnBlood(x, y, z, (source->angle + angleoffset) - ANG180, newdam > 0 ? newdam : damage, hitactor);
+					P_SpawnBlood(x, y, z, (source->angle + p.angleoffset) - ANG180, newdam > 0 ? newdam : damage, hitactor);
 					P_TraceBleed(newdam > 0 ? newdam : damage, x, y, z, hitactor, source->angle, pitch);
 				}
 			}
@@ -5610,7 +5647,7 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 		// geometry. UZDoom spawns at the exact hit point and has no equivalent nudge.
 		const fixed_t closer = 4 * FRACUNIT;
 		// [rc4l] Ported from zandronum@7d12f80d364050901f782f5e013f780956202611: clients hear of the puff only once it survived the sky, below.
-		endPuff = P_SpawnPuff(source, puffclass, trace.X - FixedMul(vx, closer), trace.Y - FixedMul(vy, closer), trace.Z - FixedMul(vz, closer), (source->angle + angleoffset) - ANG90, 1, 0, NULL, false);
+		endPuff = P_SpawnPuff(source, puffclass, trace.X - FixedMul(vx, closer), trace.Y - FixedMul(vy, closer), trace.Z - FixedMul(vz, closer), (source->angle + p.angleoffset) - ANG90, 1, basePuffFlags, NULL, false);
 	}
 	if (railEnd.decal)
 	{
@@ -5656,14 +5693,14 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 	end.X = FIXED2FLOAT(trace.X);
 	end.Y = FIXED2FLOAT(trace.Y);
 	end.Z = FIXED2FLOAT(trace.Z);
-	P_DrawRailTrail(source, start, end, color1, color2, maxdiff, railflags, spawnclass, source->angle + angleoffset, duration, sparsity, drift);
+	P_DrawRailTrail(source, start, end, p.color1, p.color2, p.maxdiff, p.flags, p.spawnclass, source->angle + p.angleoffset, p.duration, p.sparsity, p.drift, p.SpiralOffset);
 
 	// [BC] If we're the server, tell clients to create a railgun trail.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
 		const unsigned int playerIndex = source->player ? static_cast<unsigned>( source->player - players ) : MAXPLAYERS;
-		SERVERCOMMANDS_WeaponRailgun( source, start, end, color1, color2, maxdiff, railflags,
-			angleoffset, spawnclass, duration, sparsity, drift, railEnd.decal, decalPuffClass, playerIndex,
+		SERVERCOMMANDS_WeaponRailgun( source, start, end, p.color1, p.color2, p.maxdiff, p.flags,
+			p.angleoffset, p.spawnclass, p.duration, p.sparsity, p.drift, p.SpiralOffset, railEnd.decal, decalPuffClass, playerIndex,
 			UNLAGGED_DrawRailClientside( source ) ? SVCF_SKIPTHISCLIENT : ServerCommandFlags( 0 ) );
 	}
 }
@@ -5676,8 +5713,9 @@ void P_RailAttack(AActor *source, int damage, int offset_xy, fixed_t offset_z, i
 //
 //==========================================================================
 
-void P_RailAttackWithPossibleSpread (AActor *source, int damage, int offset_xy, fixed_t offset_z, int color1, int color2, float maxdiff, int railflags, const PClass *puffclass, angle_t angleoffset, angle_t pitchoffset, fixed_t distance, int duration, float sparsity, float drift, const PClass *spawnclass)
+void P_RailAttackWithPossibleSpread (FRailParams p)
 {
+	AActor *source = p.source;
 	// [BB] Sanity check.
 	if ( source == NULL )
 		return;
@@ -5688,7 +5726,7 @@ void P_RailAttackWithPossibleSpread (AActor *source, int damage, int offset_xy, 
 
 	// [BC] If this is a player, use the player's custom colors.
 	// [BB] Only apply the color change if color1 and color2 are at the default value.
-	if ( source->player && (color1 == 0) && (color2 == 0) )
+	if ( source->player && (p.color1 == 0) && (p.color2 == 0) )
 	{
 		if (( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSONTEAMS ) &&
 			( source->player->bOnTeam ))
@@ -5704,14 +5742,17 @@ void P_RailAttackWithPossibleSpread (AActor *source, int damage, int offset_xy, 
 	}
 	else
 	{
-		lOuterColor = color1;
-		lInnerColor = color2;
+		lOuterColor = p.color1;
+		lInnerColor = p.color2;
 	}
+
+	p.color1 = lOuterColor;
+	p.color2 = lInnerColor;
 
 	// [BB] Recall ulConsecutiveRailgunHits from before the attack to handle medals.
 	const ULONG ulConsecutiveRailgunHitsBefore = ( source->player ) ? source->player->ulConsecutiveRailgunHits : 0;
 
-	P_RailAttack (source, damage, offset_xy, offset_z, lOuterColor, lInnerColor, maxdiff, railflags, puffclass, angleoffset, pitchoffset, distance, duration, sparsity, drift, spawnclass );
+	P_RailAttack (p);
 
 	// [BB] Apply spread and handle the Railgun medals.
 	if (NULL != source->player )
@@ -5723,11 +5764,11 @@ void P_RailAttackWithPossibleSpread (AActor *source, int damage, int offset_xy, 
 			SavedActorAngle = fixed_t::FromUnsignedBits(source->angle);
 
 			source->angle += ( ANGLE_45 / 3 );
-			P_RailAttack (source, damage, offset_xy, offset_z, lOuterColor, lInnerColor, maxdiff, railflags, puffclass, angleoffset, pitchoffset, distance, duration, sparsity, drift, spawnclass );
+			P_RailAttack (p);
 			source->angle = (angle_t)(SavedActorAngle);
 
 			source->angle -= ( ANGLE_45 / 3 );
-			P_RailAttack (source, damage, offset_xy, offset_z, lOuterColor, lInnerColor, maxdiff, railflags, puffclass, angleoffset, pitchoffset, distance, duration, sparsity, drift, spawnclass );
+			P_RailAttack (p);
 			source->angle = (angle_t)(SavedActorAngle);
 		}
 

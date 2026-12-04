@@ -185,6 +185,7 @@
 #include "features/handoff/seam.h"   // [rc4l] NoteMainThread
 #include "features/gamecopy/gamecopy.h"   // [rc4l] FillMap
 #include "features/gamecopy/players.h"    // [rc4l] the eye's FOV
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] CameraFOV
 #include "features/gameloop/loop.h"       // [rc4l] FrameBegins, FrameEnds
 #include "features/gameloop/hud.h"        // [rc4l] RecordHUD, ReplayHUD
 #include "features/handoff/gamethread.h" // [rc4l] TicInFlight
@@ -1114,7 +1115,8 @@ void D_Display ()
 		// [rc4l] features/gamecopy: the FOV of whose eyes the console player sees through, as the copy took it.
 		const zx::gamecopy::ActorRecord *const eye = zx::gamecopy::CameraOf (consoleplayer);
 		const zx::gamecopy::PlayerRecord *const eyePlayer = eye != NULL ? zx::gamecopy::Player (eye->playerIndex) : NULL;
-		R_SetFOV (eyePlayer != NULL ? eyePlayer->FOV : 90.f);
+		// [Doruk-Aksoy] uzdoom@42db31b816: a camera that is no player shows its class's CameraFOV.
+		R_SetFOV (eyePlayer != NULL ? eyePlayer->FOV : eye != NULL ? zx::decorateuzdoom::CameraFOV (eye->type) : 90.f);
 	}
 
 	// [RH] change the screen mode if needed

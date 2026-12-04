@@ -43,6 +43,8 @@
 #include "computation/psprite_overlay_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
+#include "features/decorate-uzdoom/computation/itemflags_compute.h"
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
 
 enum EWRF_Options
 {
@@ -632,10 +634,13 @@ void P_DropWeapon (player_t *player)
 	{
 		return;
 	}
-	// [overlay] The weapon is going away (drop or death); its overlays go with it.
-	player->psprites.ClearOverlays();
 	// Since the weapon is dropping, stop blocking switching.
 	player->WeaponState &= ~WF_DISABLESWITCH;
+	// [Doruk-Aksoy] A dead holder's NODEATHDESELECT weapon stays up, its overlays with it.
+	if (player->ReadyWeapon != NULL && !zx::decorateuzdoom::ComputeDropLowersWeapon(player->health > 0, (player->ReadyWeapon->WeaponFlags & WIF_NODEATHDESELECT) != 0))
+		return;
+	// [overlay] The weapon is going away (drop or death); its overlays go with it.
+	player->psprites.ClearOverlays();
 	if (player->ReadyWeapon != NULL)
 	{
 		P_SetPsprite (player, ps_weapon, player->ReadyWeapon->GetDownState());
@@ -678,6 +683,8 @@ FWeaponBobIn P_WeaponBobInputs (player_t *player)
 	in.levelTime = level.time;
 	in.bobbing = (player->WeaponState & WF_WEAPONBOBBING) != 0;
 	in.bob = player->bob;
+	// [Doruk-Aksoy] uzdoom@e0efdd97b3: the player class's Player.ViewBob scales the weapon's bob too.
+	in.viewBob = player->mo != NULL ? zx::decorateuzdoom::ViewBob (player->mo) : fixed_t (FRACUNIT);
 	in.swayRunning = (paused == false) && (P_CheckTickerPaused() == false) && (CLIENT_GetServerLagging() == false);
 	if (player->mo != NULL)
 	{
@@ -766,8 +773,8 @@ void WeaponBobFrom (const FWeaponBobIn &in, fixed_t *x, fixed_t *y)
 
 	if (curbob != 0)
 	{
-		fixed_t bobx = FixedMul(in.bob, rangex);
-		fixed_t boby = FixedMul(in.bob, rangey);
+		fixed_t bobx = FixedMul(FixedMul(in.bob, rangex), in.viewBob);
+		fixed_t boby = FixedMul(FixedMul(in.bob, rangey), in.viewBob);
 		switch (bobstyle)
 		{
 		case AWeapon::BobNormal:
@@ -1512,19 +1519,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayFlags)
 // A_OverlayOffset(int layer = 1, float wx = 0, float wy = 32, int flags = 0)
 // Move a layer, honoring WOF_KEEPX / WOF_KEEPY / WOF_ADD.
 //
-DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayOffset)
+// [Doruk-Aksoy] A_OverlayOffset's body on a layer already resolved, which A_WeaponOffset runs on the weapon's.
+static void OverlayOffset(AActor *self, int layer, fixed_t wx, fixed_t wy, int flags)
 {
-	ACTION_PARAM_START(4);
-	ACTION_PARAM_INT(layer, 0);
-	ACTION_PARAM_FIXED(wx, 1);
-	ACTION_PARAM_FIXED(wy, 2);
-	ACTION_PARAM_INT(flags, 3);
-
 	player_t *player = self->player;
 	if (player == NULL)
 		return;
 
-	pspdef_t *psp = player->psprites.Find(P_ResolveOverlayLayer(layer));
+	pspdef_t *psp = player->psprites.Find(layer);
 	if (psp == NULL)
 		return;
 
@@ -1543,6 +1545,31 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayOffset)
 	// [overlay] The pure helper works on raw 48.16 fixed values (fixed_t is now zx::Fixed).
 	psp->sx = fixed_t::FromRaw(ComputeOverlayAxis(psp->sx.Raw(), wx.Raw(), keepx, add));
 	psp->sy = fixed_t::FromRaw(ComputeOverlayAxis(psp->sy.Raw(), wy.Raw(), keepy, add));
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayOffset)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_FIXED(wx, 1);
+	ACTION_PARAM_FIXED(wy, 2);
+	ACTION_PARAM_INT(flags, 3);
+
+	OverlayOffset(self, P_ResolveOverlayLayer(layer), wx, wy, flags);
+}
+
+//
+// [Doruk-Aksoy] A_WeaponOffset(float wx = 0, float wy = 32, int flags = 0), uzdoom@115dbd0b58876fd3fcb0fc0c9e52f06e8d366c76:
+// A_OverlayOffset on the weapon's layer, callable from any actor as UZDoom's.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WeaponOffset)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_FIXED(wx, 0);
+	ACTION_PARAM_FIXED(wy, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	OverlayOffset(self, ps_weapon, wx, wy, flags);
 }
 
 //
@@ -1814,6 +1841,10 @@ void P_MovePsprites (player_t *player)
 		}
 		player->psprites[ps_flash].sx = player->psprites[ps_weapon].sx;
 		player->psprites[ps_flash].sy = player->psprites[ps_weapon].sy;
+		// [Doruk-Aksoy] A dead holder's input reaches only a weapon without NODEATHINPUT, as UZDoom's TickPSprites.
+		AWeapon *const held = player->ReadyWeapon;
+		if (!zx::decorateuzdoom::ComputeReadsWeaponInput(player->health > 0, held != NULL, held != NULL && (held->WeaponFlags & WIF_NODEATHINPUT)))
+			return;
 		P_CheckWeaponSwitch (player);
 		if (player->WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT))
 		{

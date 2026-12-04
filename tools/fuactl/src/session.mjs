@@ -24,6 +24,7 @@ export async function attach(inst, { retries = Math.round(60 * timeoutScale()), 
     try {
       await c.connect(inst.port, { token: inst.token, timeoutMs: 2000 });
       await c.waitHello();
+      c.noteCvars(inst.cvars);
       return c;
     } catch (e) {
       c.close();

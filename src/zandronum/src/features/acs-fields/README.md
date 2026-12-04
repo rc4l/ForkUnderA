@@ -8,7 +8,9 @@ ACS field access by name through an actor handle, `fua_` functions 24030-24031. 
 - `ComputeFieldShape` maps DECORATE's value type to how the field is stored; `ComputeFieldRead` turns a
   48.16 `fixed_t` into ACS fixed point (its low 32 bits, as `GetActorX`), an `angle_t` into an ACS angle
   (as `GetActorAngle`), and reads arrays by index.
-- Writes reach int `user_` variables and arrays only, so nothing needs sending; like `SetUserVariable`'s,
+- A name the class doesn't declare falls back to a player pawn's fields (`features/acs-player-fields`),
+  for reads and writes; those writes are sent.
+- Other writes reach `user_` variables and arrays only, so nothing needs sending; like `SetUserVariable`'s,
   they stay on the machine that made them.
 
 ## Hooks

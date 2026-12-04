@@ -183,6 +183,8 @@
 #include "d_dehacked.h"   // [Doruk-Aksoy] DEH_FrameByNumber, for frames sent by DeHackEd number
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeHudLogColour
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
+#include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
+#include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -2656,10 +2658,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case SVC2_SETMUGSHOTSTATE:
 				{
 					const char *statename = pByteStream->ReadString();
-					if ( StatusBar != NULL)
-					{
-						StatusBar->SetMugShotState( statename );
-					}
+					zx::decorateuzdoom::SetLocalMugShotState( statename );
 				}
 				break;
 
@@ -5554,7 +5553,7 @@ void ServerCommands::PlayerDropInventory::Execute()
 	}
 
 	// Finally, drop the item.
-	player->mo->DropInventory( item );
+	player->mo->DropInventory( item, amount );
 }
 
 //*****************************************************************************
@@ -6381,6 +6380,18 @@ void ServerCommands::SetPlayerPSpriteDeh::Execute()
 		return;
 	}
 	P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, state );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/decorate-uzdoom: a thing's sprite and frame as A_CopySpriteFrame left them on the server.
+void ServerCommands::SetThingSpriteFrame::Execute()
+{
+	if (( gamestate != GS_LEVEL ) || ( static_cast<unsigned int>( sprite ) >= sprites.Size() ))
+		return;
+
+	actor->sprite = sprite;
+	actor->frame = frame;
 }
 
 //*****************************************************************************
@@ -7377,10 +7388,11 @@ void ServerCommands::WeaponRailgun::Execute()
 		duration = 0;
 		sparsity = 1.0f;
 		drift = 1.0f;
+		spiralOffset = 270;
 	}
 
 	angle_t angle = source->angle + angleOffset;
-	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle, duration, sparsity, drift );
+	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle, duration, sparsity, drift, spiralOffset );
 
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail this client did not predict marks where it stopped.
 	if ( hitSurface )
@@ -8333,6 +8345,15 @@ void ServerCommands::FuaSoundVolume::Execute()
 {
 	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
 	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSetPlayerField::Execute()
+{
+	// [Doruk-Aksoy] features/acs-player-fields: a server script's write to a pawn's field; a field the command never sends is refused.
+	if ( zx::playerfields::Apply( actor, field, element, value, text.GetChars() ) == false )
+		CLIENT_PrintWarning( "FuaSetPlayerField: field %d element %d not taken\n", field, element );
 }
 
 //*****************************************************************************
@@ -10464,6 +10485,7 @@ static void client_DoFlashFader( BYTESTREAM_s *pByteStream )
 	fTime = pByteStream->ReadFloat();
 
 	ulPlayer = pByteStream->ReadByte();
+	const bool bTerminate = !!pByteStream->ReadByte();	// [Doruk-Aksoy] A_SetBlend's fade, which ends clear.
 
 	// [BB] Sanity check.
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
@@ -10471,7 +10493,7 @@ static void client_DoFlashFader( BYTESTREAM_s *pByteStream )
 
 	// Create the flash fader.
 	if ( players[ulPlayer].mo )
-		new DFlashFader( fR1, fG1, fB1, fA1, fR2, fG2, fB2, fA2, fTime, players[ulPlayer].mo );
+		new DFlashFader( fR1, fG1, fB1, fA1, fR2, fG2, fB2, fA2, fTime, players[ulPlayer].mo, bTerminate );
 }
 
 //*****************************************************************************

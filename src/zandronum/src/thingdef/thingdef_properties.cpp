@@ -647,6 +647,86 @@ DEFINE_PROPERTY(respawndice, I, Actor)
 	info->Class->Meta.SetMetaInt(AMETA_RespawnDice, i);
 }
 
+// [Doruk-Aksoy] uzdoom@a21d0c70: the sound a pushable thing makes when pushed.
+DEFINE_PROPERTY(pushsound, S, Actor)
+{
+	PROP_STRING_PARM(str, 0);
+	info->Class->Meta.SetMetaInt(AMETA_PushSound, S_FindSound(str));
+}
+
+// [Doruk-Aksoy] uzdoom@a72fdd7e: the floor normal's z below which a slope is too steep to stand on.
+DEFINE_PROPERTY(maxslopesteepness, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_MaxSlopeSteepness, i);
+}
+
+// [Doruk-Aksoy] uzdoom@0d9855cf: the falling speed past which a landing is hard.
+DEFINE_PROPERTY(landingspeed, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_LandingSpeed, i);
+}
+
+// [Doruk-Aksoy] uzdoom@2c7a0c87: how far a FLOATBOB actor bobs, 1.0 being 8 units.
+DEFINE_PROPERTY(floatbobstrength, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_FloatBobStrength, i);
+}
+
+// [Doruk-Aksoy] uzdoom@994078fe: how fast a FLOATBOB actor bobs, above 0.
+DEFINE_PROPERTY(floatbobfactor, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	if (i <= 0) I_Error("FloatBobFactor must be above 0.0");
+	info->Class->Meta.SetMetaFixed(AMETA_FloatBobFactor, i);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar whose value is the farthest from the view the actor is drawn.
+//==========================================================================
+DEFINE_PROPERTY(distancecheck, S, Actor)
+{
+	PROP_STRING_PARM(cvar, 0);
+	FBaseCVar *scratch;
+	FBaseCVar *cv = FindCVar(cvar, &scratch);
+	if (cv == NULL)
+	{
+		I_Error("CVar %s not defined", cvar);
+	}
+	else if (cv->GetRealType() == CVAR_Int)
+	{
+		info->DistanceCheck = static_cast<FIntCVar *>(cv);
+	}
+	else
+	{
+		I_Error("CVar %s must of type Int", cvar);
+	}
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have, and those it must not, to draw the actor.
+//==========================================================================
+DEFINE_PROPERTY(renderrequired, I, Actor)
+{
+	PROP_INT_PARM(f, 0);
+	info->RenderRequired = uint32_t(f);
+}
+
+DEFINE_PROPERTY(renderhidden, I, Actor)
+{
+	PROP_INT_PARM(f, 0);
+	info->RenderHidden = uint32_t(f);
+}
+
+// [Doruk-Aksoy] uzdoom@42db31b816: the FOV a player sees through this actor with when it is their camera.
+DEFINE_PROPERTY(camerafov, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_CameraFOV, i);
+}
+
 //==========================================================================
 //
 //==========================================================================
@@ -1761,6 +1841,13 @@ DEFINE_CLASS_PROPERTY(dropamount, I, Ammo)
 	info->Class->Meta.SetMetaInt (AIMETA_DropAmount, i);
 }
 
+// [Doruk-Aksoy] uzdoom@987a07bc: a further factor on the skill's dropped ammo.
+DEFINE_CLASS_PROPERTY(dropammofactormultiplier, F, Ammo)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_DropAmmoFactorMultiplier, i);
+}
+
 //==========================================================================
 //
 //==========================================================================
@@ -1889,20 +1976,20 @@ DEFINE_CLASS_PROPERTY(amount, I, Inventory)
 //==========================================================================
 //
 //==========================================================================
-DEFINE_CLASS_PROPERTY(icon, S, Inventory)
+// [Doruk-Aksoy] An item's icon by name, warning when it is missing, shared by Icon and AltHUDIcon as uzdoom@eebe09fb59.
+static FTextureID LookUpIcon(Baggage &bag, FActorInfo *info, const char *i)
 {
-	PROP_STRING_PARM(i, 0);
-
+	FTextureID icon;
 	if (i == NULL || i[0] == '\0')
 	{
-		defaults->Icon.SetNull();
+		icon.SetNull();
 	}
 	else
 	{
-		defaults->Icon = TexMan.CheckForTexture(i, FTexture::TEX_MiscPatch);
-		if (!defaults->Icon.isValid())
+		icon = TexMan.CheckForTexture(i, FTexture::TEX_MiscPatch);
+		if (!icon.isValid())
 		{
-			// Don't print warnings if the item is for another game or if this is a shareware IWAD. 
+			// Don't print warnings if the item is for another game or if this is a shareware IWAD.
 			// Strife's teaser doesn't contain all the icon graphics of the full game.
 			if ((info->GameFilter == GAME_Any || info->GameFilter & gameinfo.gametype) &&
 				!(gameinfo.flags&GI_SHAREWARE) && Wads.GetLumpFile(bag.Lumpnum) != 0)
@@ -1912,6 +1999,25 @@ DEFINE_CLASS_PROPERTY(icon, S, Inventory)
 			}
 		}
 	}
+	return icon;
+}
+
+DEFINE_CLASS_PROPERTY(icon, S, Inventory)
+{
+	PROP_STRING_PARM(i, 0);
+	defaults->Icon = LookUpIcon(bag, info, i);
+}
+
+//==========================================================================
+//
+//==========================================================================
+void SetHUDIcon(PClass *cls, FTextureID tex);
+
+// [Doruk-Aksoy] uzdoom@eebe09fb59: the alternative HUD's own icon for the item, which ALTHUDCF still overrides.
+DEFINE_CLASS_PROPERTY(althudicon, S, Inventory)
+{
+	PROP_STRING_PARM(i, 0);
+	SetHUDIcon(info->Class, LookUpIcon(bag, info, i));
 }
 
 //==========================================================================
@@ -2041,6 +2147,13 @@ DEFINE_CLASS_PROPERTY(failmessage, T, PuzzleItem)
 {
 	PROP_STRING_PARM(str, 0);
 	info->Class->Meta.SetMetaString(AIMETA_PuzzFailMessage, str);
+}
+
+// [Doruk-Aksoy] uzdoom@d862bf43: the sound a puzzle item makes where it fails.
+DEFINE_CLASS_PROPERTY(failsound, S, PuzzleItem)
+{
+	PROP_STRING_PARM(str, 0);
+	info->Class->Meta.SetMetaInt(AMETA_PuzzFailSound, S_FindSound(str));
 }
 
 //==========================================================================
@@ -2710,6 +2823,41 @@ DEFINE_CLASS_PROPERTY_PREFIX(player, jumpz, F, PlayerPawn)
 {
 	PROP_FIXED_PARM(z, 0);
 	defaults->JumpZ = z;
+}
+
+// [Doruk-Aksoy] uzdoom@b6d0d5008e: the tics a teleport freezes the player for, 0 for none.
+DEFINE_CLASS_PROPERTY_PREFIX(player, teleportfreezetime, I, PlayerPawn)
+{
+	PROP_INT_PARM(time, 0);
+	defaults->TeleportFreezeTime = time;
+}
+
+// [Doruk-Aksoy] uzdoom@73159dac: how fast a player climbs out of water up a wall, 0 for not at all.
+DEFINE_CLASS_PROPERTY_PREFIX(player, waterclimbspeed, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(speed, 0);
+	defaults->WaterClimbSpeed = speed;
+}
+
+// [Doruk-Aksoy] uzdoom@e0efdd97b3 and 21b690a3c7: how far the view and the weapon bob, the view's held between 0 and 1.5.
+DEFINE_CLASS_PROPERTY_PREFIX(player, viewbob, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(bob, 0);
+	defaults->ViewBob = bob;
+}
+
+// [Doruk-Aksoy] uzdoom@d354d7332f: how many tics one view bob of a moving player takes.
+DEFINE_CLASS_PROPERTY_PREFIX(player, viewbobspeed, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(speed, 0);
+	defaults->ViewBobSpeed = speed;
+}
+
+// [Doruk-Aksoy] uzdoom@0d23816179: how far a flying player's body bobs.
+DEFINE_CLASS_PROPERTY_PREFIX(player, flybob, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(bob, 0);
+	defaults->FlyBob = bob;
 }
 
 //==========================================================================
@@ -3414,6 +3562,28 @@ DEFINE_CLASS_PROPERTY(unmorphflash, S, PowerMorph)
 	defaults->UnMorphFlash = FName(str);
 }
 
+// [Doruk-Aksoy] uzdoom@2c09a443: the MorphedMonster a monster holding this powerup turns into.
+DEFINE_CLASS_PROPERTY(monsterclass, S, PowerMorph)
+{
+	PROP_STRING_PARM(str, 0);
+	info->Class->Meta.SetMetaInt(AMETA_MorphMonsterClass, FName(str).GetIndex());
+}
+
+// [Doruk-Aksoy] uzdoom@cde450dd: whether a reflection keeps the attack's own damage type, 1, or deals Reflection damage, 0.
+DEFINE_CLASS_PROPERTY(reflecttype, I, PowerReflection)
+{
+	PROP_INT_PARM(type, 0);
+	info->Class->Meta.SetMetaInt(AMETA_ReflectType, type);
+}
+
+// [Doruk-Aksoy] UZDoom's PowerSpeed.NoTrail, the NOTRAIL flag as a property: any value but 0 leaves no trail.
+DEFINE_CLASS_PROPERTY(notrail, I, PowerSpeed)
+{
+	PROP_INT_PARM(notrail, 0);
+	if (notrail != 0) defaults->SpeedFlags |= PSF_NOTRAIL;
+	else defaults->SpeedFlags &= ~PSF_NOTRAIL;
+}
+
 //==========================================================================
 // [TP]
 //==========================================================================
@@ -3515,6 +3685,30 @@ DEFINE_CLASS_PROPERTY(viewpitchoffset, F, Weapon)
 {
 	PROP_FIXED_PARM(i, 0);
 	defaults->ViewPitchOffset = i;
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@0b93aef776: the scale the weapon's layers draw at, 1.0 by 1.2 by default.
+//==========================================================================
+DEFINE_CLASS_PROPERTY(weaponscalex, F, Weapon)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_WeaponScaleX, i);
+}
+
+DEFINE_CLASS_PROPERTY(weaponscaley, F, Weapon)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_WeaponScaleY, i);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@cabe0c583e: a multiplier for the holder's turn and look, as FOVScale's without the zoom.
+//==========================================================================
+DEFINE_CLASS_PROPERTY(lookscale, F, Weapon)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_LookScale, i);
 }
 
 //==========================================================================

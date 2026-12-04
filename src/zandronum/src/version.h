@@ -208,7 +208,10 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4560: actors save their MBF21 groups as UZDoom stores them, 0 no group (features/mbf21, older saves converted in AActor::Serialize).
 // [Doruk-Aksoy] 4561: sectors save their special as an int in UZDoom's numbers, MBF21's death and kill-monsters bits at 0x8000 and 0x10000 (features/sector-damage, older saves converted in P_SerializeWorld).
 // [Doruk-Aksoy] 4562: actors save their DefThreshold, which A_SetChaseThreshold sets, and players a 16-bit WeaponState for WF_USER1OK-4 (features/decorate-uzdoom, guarded in AActor::Serialize and player_t::Serialize).
-#define SAVEVER 4562
+// [Doruk-Aksoy] 4563: flash faders save whether they clear their second colour when they end, as A_SetBlend's do (features/decorate-uzdoom, guarded in DFlashFader::Serialize).
+// [Doruk-Aksoy] 4564: items from older saves take their class's new UZDoom item flags (NOTELEPORTFREEZE, NOSCREENBLINK, ISARMOR, ISHEALTH, ISKEYITEM), guarded in AInventory::Serialize.
+// [Doruk-Aksoy] 4565: player pawns save the fields ACS may write that no save held, from ViewHeight to the Quake-movement tuning (features/acs-player-fields, in APlayerPawn::Serialize).
+#define SAVEVER 4565
 
 
 #define SAVEVERSTRINGIFY2(x) #x

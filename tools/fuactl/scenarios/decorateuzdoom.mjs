@@ -6,15 +6,15 @@ import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 2560, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3072, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -45,6 +45,13 @@ const RENDER2_FLAGS = ["INVISIBLEINMIRRORS", "ONLYVISIBLEINMIRRORS", "NODYNAMICL
 const renderFlagCheck = (id, what, flags, changed) => ({ id, what: `${what}, set from DECORATE and by A_ChangeFlag`, props: flags.map((f) => `+${f}`),
   states: [`TNT1 A 0 A_ChangeFlag("${changed}", false)`, `TNT1 A 0 A_CheckFlag("${changed}", "Failed")`, `TNT1 A 0 A_ChangeFlag("${changed}", true)`, ...allFlagsSet(flags)] });
 const allFlagsSet = (flags) => flags.flatMap((f, i) => [`TNT1 A 0 A_CheckFlag("${f}", "Flag${i}")`, "Goto Failed", `Flag${i}:`]).concat(["Goto Passed"]);
+// [Doruk-Aksoy] Goes to Failed unless each flag is set or clear as `want` says, each set one jumping past its own label.
+let flagLabels = 0;
+const flagsState = (want) => Object.entries(want).flatMap(([f, on]) => {
+  if (!on) return [`TNT1 A 0 A_CheckFlag("${f}", "Failed")`];
+  const label = `Set${flagLabels++}`;
+  return [`TNT1 A 0 A_CheckFlag("${f}", "${label}")`, "Goto Failed", `${label}:`];
+});
 // [Doruk-Aksoy] UZDoom's gameplay flags now at its bits (features/decorate-uzdoom).
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
@@ -67,12 +74,27 @@ const giftDefs = (id, receivers = []) => actorDef(`${gift(id)} : Inventory`, ["I
 const radiusGive = (id, flags, rest = "") => `TNT1 A 0 A_RadiusGive("${gift(id)}", 100, ${flags}|RGF_NOSIGHT, 1${rest})`;
 const got = (id, ptr) => `CountInv("${gift(id)}", ${ptr})`;
 const asMaster = "SXF_NOCHECKPOSITION|SXF_ISMASTER", asTracer = "SXF_NOCHECKPOSITION|SXF_ISTRACER", asTarget = "SXF_NOCHECKPOSITION|SXF_ISTARGET";
+// [Doruk-Aksoy] UZDoom's item and weapon flags, and the stock items its own definitions give them (UZDoom's zscript/actors).
+const ITEM_FLAGS = ["NOTELEPORTFREEZE", "NOSCREENBLINK", "ISARMOR", "ISHEALTH", "ISKEYITEM"], WEAPON_FLAGS = ["NODEATHDESELECT", "NODEATHINPUT"];
+const STOCK_ITEM_FLAGS = [["Stimpack", "ISHEALTH"], ["Soulsphere", "ISHEALTH"], ["Berserk", "ISHEALTH"], ["Megasphere", "ISHEALTH"], ["Megasphere", "ISARMOR"],
+  ["GreenArmor", "ISARMOR"], ["ArmorBonus", "ISARMOR"], ["BlueCard", "ISKEYITEM"], ["PowerSpeed", "NOTELEPORTFREEZE"]];
 // [Doruk-Aksoy] A shootable thing a BFG ray can find, a 10-damage spray of 40 rays reaching 100 (its flags left off when null, as old builds take no more), and a jump when one was hurt.
 const bfgTarget = (name, extra = []) => actorDef(name, [...TARGET_PROPS, ...extra]);
 const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 15, 90, 100, 32, 10${flags === null ? "" : `, ${flags}`})`;
+// [Doruk-Aksoy] A target as tall as a player, which a level rail from a check hits.
+const tallTarget = (name) => actorDef(name, [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 56"]);
 const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
 // [Doruk-Aksoy] Goes to Failed unless an expression holds.
 const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
+// [Doruk-Aksoy] A still missile that passes when it starts at `want`, and how a check fires it straight ahead from 40 up.
+const bobShot = (name, id, want) => actorDef(name, ["Projectile", "Speed 0", "Radius 2", "Height 2", "Damage 0"],
+  ["TNT1 A 1", `TNT1 A 0 A_JumpIf(${near("z", want, 0.2)}, "Right")`, ...verdictFrom("fail", id), "Right:", ...verdictFrom("pass", id)]);
+const fireBobShot = (name) => `TNT1 A 0 A_SpawnProjectile("${name}", 40, 0, 0, CMF_AIMDIRECTION)`;
+// [Doruk-Aksoy] A check's slope runs east from SLOPE_X0 to SLOPE_X1 of it, a slider dropping onto its middle and judged 14 tics on.
+export const SLOPE_X0 = 48, SLOPE_X1 = 112, SLOPE_RISE = 128;
+const SLOPE_MID = (SLOPE_X0 + SLOPE_X1) / 2;
+const slider = (name, id, props, test) => actorDef(name, ["Radius 8", "Height 16", "+SOLID", ...props],
+  ["TNT1 A 14", `TNT1 A 0 A_JumpIf(${test}, "Right")`, ...verdictFrom("fail", id), "Right:", ...verdictFrom("pass", id)]);
 
 // [Doruk-Aksoy] Each check: its states (ending at Pass, or falling to Fail), its properties, extra actors, and fua when only ours has it.
 export const CHECKS = [
@@ -327,6 +349,10 @@ export const CHECKS = [
     states: [spawn("ZxSetHolder", 32, 0, 0, asMaster), ...[[5, "", 5], [2, "", 2], [25, "", 10], [25, ", AAPTR_DEFAULT, true", 25], [0, "", 0]].flatMap(([amount, rest, want]) =>
       [`TNT1 A 0 A_SetInventory("ZxSetTok", ${amount}${rest})`, need(`CountInv("ZxSetTok") == ${want}`)]),
       'TNT1 A 0 A_SetInventory("ZxSetTok", 4, AAPTR_MASTER)', jumpIf('CountInv("ZxSetTok", AAPTR_MASTER) == 4 && CountInv("ZxSetTok") == 0')] },
+  // [Doruk-Aksoy] Of 10 held, an amount of 3 drops 3, none drops one, and 40 drops the rest.
+  { id: "dropamount", what: "A_DropInventory drops its amount, one without one, and no more than is held", defs: actorDef("ZxDropTok : Inventory", ["Inventory.MaxAmount 10"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxDropTok", 10)', ...[[", 3", 7], ["", 6], [", 40", 0]].flatMap(([amount, want]) =>
+      [`TNT1 A 0 A_DropInventory("ZxDropTok"${amount})`, need(`CountInv("ZxDropTok") == ${want}`)]), "Goto Passed"] },
   // [Doruk-Aksoy] 32 off: a reach of 32 spares the target, then 128 takes 128 less its quarter, 96, with a flash on it.
   { id: "radiusdamageself", what: "A_RadiusDamageSelf falls off with the shooter's distance and flashes on them", defs: bfgTarget("ZxRdsVictim") + dummy("ZxRdsFlash"),
     states: [spawn("ZxRdsVictim", 32, 0, 0, asTarget), "TNT1 A 1", "TNT1 A 0 A_RadiusDamageSelf(128, 32)", ...hurt("AAPTR_TARGET", "Failed"),
@@ -364,6 +390,109 @@ export const CHECKS = [
     defs: actorDef("ZxGib", ["+NOGRAVITY", "-SOLID", "Radius 2", "Height 2"], ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(z >= 40 && z <= 55, "Up")',
       ...verdictFrom("fail", "tossgib"), "Up:", ...verdictFrom("pass", "tossgib")]),
     states: ['TNT1 A 0 A_TossGib("ZxGib", 40)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] UZDoom reads A_CustomRailgun's limit and leaves it unused, so a limit of 1 still hurts both.
+  { id: "railcustomargs", what: "A_CustomRailgun takes spiraloffset, limit and veleffect, and pierces past its limit as UZDoom's does",
+    defs: tallTarget("ZxRailFirst") + tallTarget("ZxRailSecond"),
+    states: [spawn("ZxRailFirst", 48, 0, 0, asMaster), spawn("ZxRailSecond", 96, 0, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 0, 0, "BulletPuff", 0, 0, 128, 0, 1.0, 1.0, "None", 0, 90, 1, 0)',
+      ...hurt("AAPTR_MASTER", "First"), "Goto Failed", "First:", ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] The rail starts and aims from 16 in both engines (UZDoom takes FloatSpeed off the start), the target's middle, so it flies level and its puff lands at 16, where a random one is at least 1/64 off.
+  { id: "railpuffz", what: "RGF_NORANDOMPUFFZ spawns a rail's puff at the hit's own height", verdictBy: "ZxFlatPuff", props: ["FloatSpeed 0"],
+    defs: actorDef("ZxFlatTarget", [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 32", "+NOBLOOD"])
+      + actorDef("ZxFlatPuff", ["+NOGRAVITY", "+NOBLOCKMAP"], ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(abs(z - 16) < 0.01, "Level")', ...verdictFrom("fail", "railpuffz"),
+        "Level:", ...verdictFrom("pass", "railpuffz")]),
+    states: [spawn("ZxFlatTarget", 48, 0, 0), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(0, 0, "ff 00 00", "ff 00 00", RGF_SILENT|RGF_NORANDOMPUFFZ, 0, 0, "ZxFlatPuff", 0, 0, 128)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A target moving north at 8 a tic: the default aim, 3 tics of it behind, misses, and veleffect 0 aims where it is.
+  { id: "railveleffect", what: "A_CustomRailgun's veleffect sets how far behind a moving target it aims",
+    defs: actorDef("ZxRailRunner", [...TARGET_PROPS, "+NOBLOOD"], ["TNT1 A 3", "TNT1 A 0 A_Stop", "TNT1 A -1", "Stop"]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxRailRunner", 64, 0, 24, 0, 8, 0, 0, SXF_NOCHECKPOSITION|SXF_ISTARGET)', "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 128)', ...hurt("AAPTR_TARGET", "Failed"),
+      'TNT1 A 0 A_CustomRailgun(10, 0, "ff 00 00", "ff 00 00", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 128, 0, 1.0, 1.0, "None", 0, 270, 0, 0)',
+      ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] Ours reads pitch as an angle from 0 to 360 and UZDoom from -90 to 90, so up is past 180 here and below 0 there.
+  { id: "facepitch", what: "A_FaceTarget pitches a looker up, a negative pitch, at a target above it", defs: dummy("ZxHighFace", ["Height 16"]),
+    states: [pointAt("ZxHighFace", 64, 0, 128), "TNT1 A 0 A_FaceTarget(0, 180)", jumpIf("pitch < -10 || (pitch > 180 && pitch < 350)")] },
+  // [Doruk-Aksoy] Both 16 high, so the looker's middle and the target's middle are level, where the old height of 32 looked down.
+  { id: "faceshort", what: "A_FaceTarget from a looker shorter than 32 looks from its own middle", props: ["Height 16"], defs: dummy("ZxLevelFace", ["Height 16"]),
+    states: [pointAt("ZxLevelFace", 64, 0, 0), "TNT1 A 0 A_FaceTarget(0, 180)", jumpIf("abs(pitch) < 0.01")] },
+  // [Doruk-Aksoy] Spawned 16 to the shooter's right and 32 up, the missile must turn left and down to the puff a level bullet leaves at 16.
+  { id: "bulletmissile", what: "A_CustomBulletAttack fires its missile at the bullet's puff, which CBAF_PUFFTRACER makes its tracer", verdictBy: "ZxBulletMissile",
+    props: ["FloatSpeed 0"],
+    defs: actorDef("ZxBulletTarget", [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 32", "+NOBLOOD"])
+      + actorDef("ZxBulletPuff", ["+NOGRAVITY", "+NOBLOCKMAP", "+ALWAYSPUFF", "+PUFFONACTORS"])
+      + actorDef("ZxBulletMissile", ["Projectile", "Speed 10", "Radius 2", "Height 2", "Damage 0"], ["TNT1 A 1",
+        'TNT1 A 0 A_CheckFlag("ALWAYSPUFF", "Traced", AAPTR_TRACER)', ...verdictFrom("fail", "bulletmissile"),
+        "Traced:", 'TNT1 A 0 A_JumpIf(velx > 5 && vely > 0.1 && velz < 0, "Aimed")', ...verdictFrom("fail", "bulletmissile"),
+        "Aimed:", ...verdictFrom("pass", "bulletmissile")]),
+    states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
+      "TNT1 A -1", "Stop"] },
+  { id: "setfriendly", what: "A_SetFriendly sets and clears FRIENDLY",
+    states: ["TNT1 A 0 A_SetFriendly(true)", 'TNT1 A 0 A_CheckFlag("FRIENDLY", "Friend")', "Goto Failed", "Friend:", "TNT1 A 0 A_SetFriendly(false)",
+      'TNT1 A 0 A_CheckFlag("FRIENDLY", "Failed")', "Goto Passed"] },
+  { id: "changecount", what: "A_ChangeCountFlags sets what it is given and leaves FLAG_NO_CHANGE alone", props: ["+COUNTSECRET"],
+    states: ["TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)", ...flagsState({ COUNTITEM: true, COUNTSECRET: true, COUNTKILL: false }),
+      "TNT1 A 0 A_ChangeCountFlags(0, 0, 0)", ...flagsState({ COUNTITEM: false, COUNTSECRET: false, COUNTKILL: false }), "Goto Passed"] },
+  { id: "changelink", what: "A_ChangeLinkFlags sets NOBLOCKMAP and NOSECTOR, FLAG_NO_CHANGE leaving one alone",
+    states: ["TNT1 A 0 A_ChangeLinkFlags(1)", ...flagsState({ NOBLOCKMAP: true, NOSECTOR: false }), "TNT1 A 0 A_ChangeLinkFlags(0, 1)",
+      ...flagsState({ NOBLOCKMAP: false, NOSECTOR: true }), "TNT1 A 0 A_ChangeLinkFlags(FLAG_NO_CHANGE, 0)", ...flagsState({ NOBLOCKMAP: false, NOSECTOR: false }), "Goto Passed"] },
+  { id: "setrenderstyle", what: "A_SetRenderStyle sets alpha, clamped to 0..1", states: ["TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)", need(near("alpha", 0.25)),
+    "TNT1 A 0 A_SetRenderStyle(3, STYLE_Subtract)", jumpIf(near("alpha", 1))] },
+  // [Doruk-Aksoy] Moving north and up at 45 degrees; ours reads angles from 0 to 360 and UZDoom pitch from -90 to 90, so 315 is UZDoom's -45.
+  { id: "facemovement", what: "A_FaceMovementDirection faces the velocity, its angle turn bounded by anglelimit plus its offset",
+    states: ["TNT1 A 0 A_ChangeVelocity(0, 8, 8)", "TNT1 A 0 A_FaceMovementDirection", "TNT1 A 0 A_Stop",
+      need(all(near("angle", 90, 0.01), `(${near("pitch", -45, 0.01)} || ${near("pitch", 315, 0.01)})`)),
+      "TNT1 A 0 A_SetAngle(0)", "TNT1 A 0 A_ChangeVelocity(0, 8, 0)", "TNT1 A 0 A_FaceMovementDirection(10, 30, 0, FMDF_NOPITCH)", "TNT1 A 0 A_Stop",
+      jumpIf(near("angle", 40, 0.01))] },
+  // [Doruk-Aksoy] A monster's calls: what they do is judged on a player and a channel (decorateweapons, the sound-channels skill); here both engines take the same arguments.
+  { id: "soundsblend", what: "A_StopSounds, A_StopAllSounds, A_SoundVolume, A_StartSoundIfNotSame, A_SetBlend's alpha2, A_SetMugshotState and A_WeaponOffset run on a monster",
+    states: ['TNT1 A 0 A_StartSound("misc/i_pkup", CHAN_BODY, CHANF_LOOP)', "TNT1 A 0 A_SoundVolume(CHAN_BODY, 0.5)", "TNT1 A 0 A_StopSounds(2, 1)",
+      'TNT1 A 0 A_StartSoundIfNotSame("misc/i_pkup", "misc/i_pkup", CHAN_WEAPON)', "TNT1 A 0 A_StopAllSounds", 'TNT1 A 0 A_SetBlend("Red", 0, 1, "Red", 0.5)',
+      'TNT1 A 0 A_SetMugshotState("Grin")', "TNT1 A 0 A_WeaponOffset(3, 2, WOF_ADD)", "Goto Passed"] },
+  // [Doruk-Aksoy] Each stock item spawned as the tracer, read and removed again; a clip has none of them.
+  { id: "stockitemflags", what: "UZDoom's item flags on the stock items: health, armor, keys, and powerups that never freeze a teleport",
+    states: [...STOCK_ITEM_FLAGS.flatMap(([cls, flag], i) => [spawn(cls, 64, 0, 0, asTracer), `TNT1 A 0 A_CheckFlag("${flag}", "Stock${i}", AAPTR_TRACER)`, "Goto Failed",
+      `Stock${i}:`, "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)"]),
+    spawn("Clip", 64, 0, 0, asTracer), 'TNT1 A 0 A_CheckFlag("ISHEALTH", "Failed", AAPTR_TRACER)', "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)", "Goto Passed"] },
+  { id: "itemweaponflags", what: "INVENTORY.NOTELEPORTFREEZE, NOSCREENBLINK, ISARMOR, ISHEALTH and ISKEYITEM, WEAPON.NODEATHDESELECT and NODEATHINPUT, and MASTERNOSEE read as set",
+    props: ["+MASTERNOSEE"], defs: actorDef("ZxFlagItem : Inventory", ITEM_FLAGS.map((f) => `+INVENTORY.${f}`))
+      + actorDef("ZxFlagGun : Weapon", WEAPON_FLAGS.map((f) => `+WEAPON.${f}`), ["PISG A -1", "Stop", "Ready:", "PISG A 1 A_WeaponReady", "Loop", "Select:",
+        "PISG A 1 A_Raise", "Loop", "Deselect:", "PISG A 1 A_Lower", "Loop", "Fire:", "PISG A 1", "Goto Ready"]),
+    states: [...[["ZxFlagItem", ITEM_FLAGS], ["ZxFlagGun", WEAPON_FLAGS]].flatMap(([cls, flags]) => [spawn(cls, 64, 0, 0, asTracer),
+      ...flags.flatMap((f) => [`TNT1 A 0 A_CheckFlag("${f}", "Has${f}", AAPTR_TRACER)`, "Goto Failed", `Has${f}:`]), "TNT1 A 0 A_RemoveTracer(RMVF_EVERYTHING)"]),
+    'TNT1 A 0 A_CheckFlag("MASTERNOSEE", "Passed")'] },
+  // [Doruk-Aksoy] Shot straight ahead from 40 up, a missile starts at 40 plus its shooter's bob: none at strength 0, and 16 at strength 2 from phase 16, which a factor near 0 holds there.
+  { id: "floatbobstrength", what: "FloatBobStrength 0 leaves a FLOATBOB actor's missiles at their height", verdictBy: "ZxBobShotFlat",
+    props: ["+FLOATBOB", "FloatBobStrength 0"], defs: bobShot("ZxBobShotFlat", "floatbobstrength", 40), states: [fireBobShot("ZxBobShotFlat"), "TNT1 A -1", "Stop"] },
+  { id: "floatbobfactor", what: "FloatBobFactor scales how fast the bob runs from its FloatBobPhase, and FloatBobStrength how far it reaches", verdictBy: "ZxBobShotHigh",
+    props: ["+FLOATBOB", "FloatBobPhase 16", "FloatBobFactor 0.0001", "FloatBobStrength 2"], defs: bobShot("ZxBobShotHigh", "floatbobfactor", 56),
+    states: [fireBobShot("ZxBobShotHigh"), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] An Ice actor landing faster than its LandingSpeed stops dead, so one that lands at about -16 against -100 keeps its slide.
+  { id: "landingspeed", what: "LandingSpeed sets how fast an Ice actor must land to stop dead", verdictBy: "ZxIceDrop",
+    defs: actorDef("ZxIceDrop", ["DamageType Ice", "LandingSpeed -100", "Radius 4", "Height 8", "+NOBLOCKMAP"], ["TNT1 A 1", "Falling:",
+      'TNT1 A 1 A_JumpIf(velz == 0, "Landed")', "Loop", "Landed:", 'TNT1 A 0 A_JumpIf(velx > 1, "Slid")', ...verdictFrom("fail", "landingspeed"),
+      "Slid:", ...verdictFrom("pass", "landingspeed")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxIceDrop", 0, 0, 64, 4, 0, -12, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] Ours only: UZDoom adds a random to the powerup's int.max morph time, which overflows and unmorphs the beast the next tic.
+  { id: "morphpower", what: "PowerMorph.MonsterClass turns a monster holding the powerup into that class, and back when it runs out", props: ["+ISMONSTER"], fua: true,
+    defs: actorDef("ZxPowerBeastMark", ["+NOGRAVITY", "+NOINTERACTION"]) + actorDef("ZxPowerBeast : MorphedMonster", ["Radius 8", "Height 16", "-SOLID"],
+      ["TNT1 A 1", 'TNT1 A 0 A_SpawnItemEx("ZxPowerBeastMark", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"])
+      + actorDef("ZxMorphPower : PowerMorph", ['PowerMorph.MonsterClass "ZxPowerBeast"']) + actorDef("ZxMorphGiver : PowerupGiver", ["+INVENTORY.AUTOACTIVATE",
+        'Powerup.Type "ZxMorphPower"', "Powerup.Duration 10"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxMorphGiver")', "TNT1 A 1", 'TNT1 A 0 A_CheckProximity("Passed", "ZxPowerBeastMark", 64)'] },
+  // [Doruk-Aksoy] A MorphedMonster spawned as itself has no unmorphed actor behind it, and killing one crashed P_MorphedDeath.
+  { id: "lonebeastdies", what: "a MorphedMonster spawned as itself, with nothing morphed behind it, dies", props: ["+ISMONSTER"],
+    defs: actorDef("ZxLoneBeastMark", ["+NOGRAVITY", "+NOINTERACTION"]) + actorDef("ZxLoneBeast : MorphedMonster", ["Health 10", "Radius 8", "Height 16", "-SOLID", "+SHOOTABLE"],
+      ["TNT1 A -1", "Stop", "Death:", 'TNT1 A 0 A_SpawnItemEx("ZxLoneBeastMark", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxLoneBeast", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_SETMASTER)', "TNT1 A 1", "TNT1 A 0 A_KillChildren",
+      "TNT1 A 1", 'TNT1 A 0 A_CheckProximity("Passed", "ZxLoneBeastMark", 64)'] },
+  // [Doruk-Aksoy] Dropped onto a floor sloping up 128 over 64, steeper than the 0.7071 normal that slides: MaxSlopeSteepness 0 holds one still, and one without slides off.
+  { id: "slopesteep", what: "MaxSlopeSteepness 0 keeps an actor from sliding down a steep slope", verdictBy: "ZxSlideStill", slope: true,
+    defs: slider("ZxSlideStill", "slopesteep", ["MaxSlopeSteepness 0"], "abs(velx) < 0.01 && abs(vely) < 0.01 && z > 63"),
+    states: [spawn("ZxSlideStill", SLOPE_MID, 0, 90), "TNT1 A -1", "Stop"] },
+  { id: "slopeslides", what: "an actor without MaxSlopeSteepness slides down the same slope", verdictBy: "ZxSlideGoes", slope: true,
+    defs: slider("ZxSlideGoes", "slopeslides", [], "z < 48"), states: [spawn("ZxSlideGoes", SLOPE_MID, 0, 90), "TNT1 A -1", "Stop"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -380,12 +509,29 @@ export function checkDecorate(c) {
   return actorDef(checkClass(c), [...(c.vars || []), "+NOGRAVITY", ...(c.props || [])], ["TNT1 A 2", ...c.states, ...fallThrough, ...verdict], FIRST_NUM + CHECKS.indexOf(c));
 }
 
+// [Doruk-Aksoy] The flags word's bits the live changes read (actor.h).
+const MF = { NOSECTOR: 0x8, NOBLOCKMAP: 0x10, COUNTKILL: 0x400000, COUNTITEM: 0x800000, FRIENDLY: 0x8000000 };
+
 // [Doruk-Aksoy] Actors script 1 spawns once the clients are in, so their changes go out live rather than with the join: each one's class, what it does, and what a client must then hold.
+// [Doruk-Aksoy] `same` names the row fields a client must share with the server, and `bits` the only bits of one compared, since a snapshot client hides its legacy copy with NOSECTOR.
 export const LIVE = [
   { cls: "ZxLiveNone", props: ['Translation "Ice"'], states: ["TNT1 A 2", 'TNT1 A 0 A_SetTranslation("None")'], expect: (r) => r.tr === 0, what: "translation 0" },
   { cls: "ZxLiveReset", props: ['Translation "Ice"'], fua: true, what: "the class's translation back",
     states: ["TNT1 A 2", 'TNT1 A 0 A_SetTranslation("None")', "TNT1 A 10", "TNT1 A 0 A_fua_ResetTranslation"], expect: (r) => r.tr !== 0 },
   { cls: "ZxLiveScale", states: ["TNT1 A 2", "TNT1 A 0 A_SetScale(2, 0, AAPTR_DEFAULT, true)"], expect: (r) => r.sx === 2 && r.sy === 0, what: "scale 2x0" },
+  // [Doruk-Aksoy] A_SetRenderStyle's style must be the one a class of `RenderStyle Add` starts with, and its alpha a quarter.
+  { cls: "ZxLiveAddRef", props: ["RenderStyle Add"], states: ["TNT1 A 2"], expect: () => true, what: "the style it starts with", same: ["style"] },
+  { cls: "ZxLiveStyle", states: ["TNT1 A 2", "TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)"], what: "alpha 0.25 drawn as Add", same: ["alpha", "style"],
+    expect: (r, actors) => Math.abs(r.alpha - 0.25) < 1e-6 && r.style === actors.find((a) => a.c === "ZxLiveAddRef")?.style },
+  { cls: "ZxLiveFriend", states: ["TNT1 A 2", "TNT1 A 0 A_SetFriendly(true)"], expect: (r) => (r.fl & MF.FRIENDLY) !== 0, what: "FRIENDLY", same: ["fl"], bits: { fl: MF.FRIENDLY } },
+  { cls: "ZxLiveLink", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeLinkFlags(1, 1)"], expect: (r) => (r.fl & (MF.NOBLOCKMAP | MF.NOSECTOR)) === (MF.NOBLOCKMAP | MF.NOSECTOR),
+    what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP } },
+  { cls: "ZxLiveCount", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)"], expect: (r) => (r.fl & (MF.COUNTITEM | MF.COUNTKILL)) === MF.COUNTITEM,
+    what: "COUNTITEM alone", same: ["fl"], bits: { fl: MF.COUNTITEM | MF.COUNTKILL } },
+  // [Doruk-Aksoy] A_CopySpriteFrame's look must reach every legacy client.
+  // [Doruk-Aksoy] A snapshot client's mirror draws its state's sprite, since no other crosses the snapshot wire, so it is not held to this until the snapshot carries one.
+  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"], snapshot: false,
+    states: ["TNT1 A 2", spawn("ZxLiveCopySrc", 0, 0, 0, asTarget), "TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)"], expect: (r) => r.sprite === "BON2C" },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -393,7 +539,7 @@ export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua)
 // [Doruk-Aksoy] Every check's actor, its extra actors and both markers, and the live actors; withFua false leaves out what only ours has, for UZDoom.
 export function buildDecorate({ withFua = true } = {}) {
   return checksFor(withFua).map((c) => (c.defs || "") + dummy(`ZxPass_${c.id}`) + dummy(`ZxFail_${c.id}`) + checkDecorate(c)).join("")
-    + liveFor(withFua).map((l) => actorDef(l.cls, ["+NOGRAVITY", ...(l.props || [])], [...l.states, "TNT1 A -1", "Stop"])).join("");
+    + liveFor(withFua).map((l) => (l.defs || "") + actorDef(l.cls, ["+NOGRAVITY", ...(l.props || [])], [...l.states, "TNT1 A -1", "Stop"])).join("");
 }
 
 // [Doruk-Aksoy] Where check i stands, on a grid across the room, each facing east.
@@ -425,6 +571,9 @@ export function buildMap({ withFua = true } = {}) {
     if (c.step) m.block(x + 64, y - 32, x + 128, y + 32, { ...ROOM, heightfloor: 32 }, 0);
     // [Doruk-Aksoy] The nobouncesky check has a sky floor 48 to 112 east of it.
     if (c.sky) m.block(x + 48, y - 32, x + 112, y + 32, { ...ROOM, texturefloor: "F_SKY1" }, 0);
+    // [Doruk-Aksoy] The slope checks have a floor that Plane_Align on its west line tilts from the room's 0 up to SLOPE_RISE at its east end.
+    if (c.slope) m.block(x + SLOPE_X0, y - 32, x + SLOPE_X1, y + 32, { ...ROOM, heightfloor: SLOPE_RISE }, 0, () => ({}), () => ({}),
+      (edge) => (edge === "west" ? { special: SPECIAL.Plane_Align, arg0: 1 } : {}));
     m.thing({ x, y, angle: 0, type: FIRST_NUM + CHECKS.indexOf(c) });
   });
   m.thing({ x: 1024, y: 128, angle: 0, type: THING.MapSpot, id: LIVE_SPOT });
@@ -471,14 +620,17 @@ async function worldOf(c) {
 export const SETTLE_TICS = 70;
 
 // [Doruk-Aksoy] What is wrong with the live actors in one world, and with each against the server's when a server's world is given.
-export function judgeLive(actors, serverActors = null, { withFua = true } = {}) {
+export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false } = {}) {
   const faults = [];
-  for (const l of liveFor(withFua)) {
+  for (const l of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
     const r = actors.find((a) => a.c === l.cls);
     if (!r) { faults.push(`${l.cls}: not held`); continue; }
-    if (!l.expect(r)) faults.push(`${l.cls}: translation ${r.tr}, scale ${r.sx}x${r.sy}, not ${l.what}`);
+    const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
+    if (!l.expect(r, actors)) faults.push(`${l.cls}: ${held}, not ${l.what}`);
     const s = serverActors && serverActors.find((a) => a.c === l.cls);
-    if (serverActors && (!s || s.tr !== r.tr || s.sx !== r.sx || s.sy !== r.sy)) faults.push(`${l.cls}: unlike the server's`);
+    const part = (row, k) => (l.bits && l.bits[k] !== undefined ? row[k] & l.bits[k] : row[k]);
+    const differ = s ? (l.same || ["tr", "sx", "sy"]).filter((k) => part(s, k) !== part(r, k)) : [];
+    if (serverActors && (!s || differ.length)) faults.push(`${l.cls}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
   }
   return faults;
 }
@@ -500,7 +652,8 @@ export async function judgeLaunch(c, inst, label) {
 }
 
 // [Doruk-Aksoy] Each instance holds every check's result from the join, then each client holds what the server changed live.
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config = {} } = {}) {
+  const snapshot = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
   await cap.waitTics(sc, SETTLE_TICS);
   const instances = [["server", sc], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])];
@@ -512,7 +665,7 @@ export async function judgeNetplay(set, label) {
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld)];
+    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0 })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }
@@ -522,7 +675,7 @@ export async function judgeNetplay(set, label) {
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log of the checks it shares with ours, each check logging its verdict.
 export function judgeUzdoomLog(log) {

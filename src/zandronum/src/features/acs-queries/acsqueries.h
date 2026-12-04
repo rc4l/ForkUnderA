@@ -53,6 +53,9 @@ bool FilterNameKnown(int kind, const char *name);
 
 // [Doruk-Aksoy] fua_QueryFilter with `count` arguments after its kind, `name` the first one's string for class and flag filters.
 bool QueryFilter(ScriptQueries &queries, int32_t id, int kind, int count, int32_t a, int32_t b, const char *name);
+
+// [Doruk-Aksoy] fua_HandleMatches: whether one actor passes one FQ_ filter, made from the same arguments; false for no actor or a bad filter.
+bool HandleMatches(AActor *actor, int kind, int count, int32_t a, int32_t b, const char *name);
 void QuerySort(ScriptQueries &queries, int32_t id, int mode, int32_t max);
 
 // [Doruk-Aksoy] fua_FindActors: the blockmap's actors in range of an ACS fixed-point centre, the query's results replaced; returns their count.

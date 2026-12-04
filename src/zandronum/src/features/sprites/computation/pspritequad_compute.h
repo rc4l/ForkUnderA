@@ -21,6 +21,7 @@ struct PSpriteQuadIn
 	float yAdjust;                                   // [rc4l] how far the weapon's YAdjust lowers it, 0 for none
 	float screenWidth, screenHeight;                 // [rc4l] SCREENWIDTH and SCREENHEIGHT
 	bool  mirror;                                    // [rc4l] PSPF_MIRROR, reflecting the layer about the view's middle
+	float baseScaleX = 1.0f, baseScaleY = 1.2f;      // [Doruk-Aksoy] the weapon's WeaponScaleX and WeaponScaleY, Doom's 1.2 aspect by default (uzdoom@0b93aef776)
 };
 
 struct PSpriteQuad

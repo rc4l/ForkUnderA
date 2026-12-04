@@ -119,7 +119,7 @@ extern DThinker *g_pSnapTickSelf;            // the thinker ticking, for Spawn's
 
 namespace zx { namespace netsnapshot {
 
-// Every spawn, before its NetID; true when it must get none (mode 2).
+// Every spawn, before its NetID; true when it must get none (mode 2, or a client makes it alone).
 bool NoteCosmeticSpawn(AActor *pActor);
 void NoteCosmeticNetID(AActor *pActor);  // after the NetID, for report mode
 void NoteFirstTick(DThinker *pThinker);  // after PostBeginPlay, before the first Tick
@@ -211,6 +211,7 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 
 // Mirror spawns: the nine spawner actions, and a class owning a parameter
 // expression that runs a special.
+// [Doruk-Aksoy] Also true for an action that marks only the client's world (A_SprayDecal), which a mirror runs the same way.
 bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.

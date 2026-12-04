@@ -3,6 +3,8 @@
 
 #include "features/sprites/computation/spriteframe_compute.h"
 
+#include <cstddef>
+
 #include <gtest/gtest.h>
 
 using namespace zx::sprites;
@@ -76,4 +78,12 @@ TEST(SpriteFrame, MirrorFlagsHideInsideOrOutsideAMirror)
 	EXPECT_TRUE(ComputeMirrorHidesSprite(true, true, false));
 	EXPECT_TRUE(ComputeMirrorHidesSprite(false, false, true));
 	EXPECT_FALSE(ComputeMirrorHidesSprite(true, false, true));
+}
+
+TEST(SpriteFrame, MasterNoSeeHidesFromTheMastersView)
+{
+	int self = 0, master = 0;
+	EXPECT_EQ(ComputeViewHider(&self, &master, false), &self) << "without the flag only its own view hides it";
+	EXPECT_EQ(ComputeViewHider(&self, &master, true), &master) << "MASTERNOSEE hides it from its master's view";
+	EXPECT_EQ(ComputeViewHider(&self, NULL, true), &self) << "with no master it is its own again";
 }

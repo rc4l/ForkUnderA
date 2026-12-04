@@ -4,6 +4,7 @@
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
+import { LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
@@ -79,6 +80,7 @@ export async function judgeNetplay(set, label, { config }) {
 
 // [rc4l] The observer's packets held up to JITTER ms each, in order, so they arrive in bursts; the runner's link is clean.
 export const JITTER = process.env.NETMOVEBUFFER_JITTER || "40";
-export const CONFIGS = [{ name: "bursty", players: 1, observers: 1, jitter: `0,${JITTER}`, clientCvars: { cl_run: 1 } }];
+// [Doruk-Aksoy] On the legacy netcode, since cl_buffercommands buffers its MovePlayer commands and the snapshot client never reads it.
+export const CONFIGS = [{ name: "bursty", players: 1, observers: 1, jitter: `0,${JITTER}`, clientCvars: { cl_run: 1 }, serverCvars: LEGACY_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmovebuffer", wad: buildNetMoveBufferPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

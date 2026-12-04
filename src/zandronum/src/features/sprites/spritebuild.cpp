@@ -61,6 +61,8 @@
 #include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorMaterialShader
 #include "features/decorate-uzdoom/vanillatrans.h"   // [Doruk-Aksoy] r_vanillatrans
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
+#include "features/decorate-uzdoom/computation/decorateprops_compute.h"   // [Doruk-Aksoy] ComputeDistanceCheckHides
+#include "features/decorate-uzdoom/renderfeatures.h"   // [Doruk-Aksoy] RenderFeatureHides
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
 CVAR(Bool, fua_dg_gpusprites, true, CVAR_FUA_DEV_MODE)
@@ -200,6 +202,9 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 	const void *const viewActor = view.ViewActor();
 	if (thing->flags & MF_MISSILE && thing->target == viewActor && viewActor != NULL &&
 	    P_AproxDistance(x - viewx, y - viewy) < thing->Speed) return true;
+	// [Doruk-Aksoy] DistanceCheck: past its CVar's distance from the view, measured from where the actor stands this tic as UZDoom measures it.
+	const FIntCVar *const far = thing->type != NULL && thing->type->ActorInfo != NULL ? thing->type->ActorInfo->DistanceCheck : NULL;
+	if (far != NULL && zx::decorateuzdoom::ComputeDistanceCheckHides(FIXED2DBL(thing->x - viewx), FIXED2DBL(thing->y - viewy), FIXED2DBL(thing->z - viewz), **far)) return true;
 	return view.PortalRejectsPoint(x, y);
 }
 
@@ -207,8 +212,10 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 // [Doruk-Aksoy] None of it changes within a tic, so the tic stream's split asks it once a tic.
 static bool NeverDrawn(const ActorRecord *thing)
 {
-	if (thing->who == zx::viewsetup::SpriteView().ViewActor()) return true;
+	if (thing->viewHider == zx::viewsetup::SpriteView().ViewActor()) return true;
 	if (thing->sprite == 0 || !thing->visible) return true;
+	// [Doruk-Aksoy] RenderRequired and RenderHidden against our renderers' features (uzdoom@712d21e26a).
+	if (zx::decorateuzdoom::RenderFeatureHides(thing->type)) return true;
 	return (thing->renderflags & RF_INVISIBLE || !thing->RenderStyle.IsVisible(thing->alpha)) &&
 		(!(thing->flags & MF_STEALTH) || !gl_fixedcolormap || !r_enhanced_nightvision);
 }

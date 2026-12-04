@@ -16,6 +16,7 @@
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] SetDrawnShaders
 #include "features/models/models.h"   // [rc4l] gl_IsHUDModelFor; [Doruk-Aksoy] SpriteModelReach
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] an actor's reach at its scale
+#include "features/sprites/computation/spriteframe_compute.h"   // [Doruk-Aksoy] ComputeViewHider
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [rc4l] kTorchPower, kLightAmpPower
 #include "features/gamecopy/computation/recordlinks_compute.h"
 #include "features/gamecopy/computation/actorchains_compute.h"   // [Doruk-Aksoy] sector links from the walk of the actor list
@@ -117,7 +118,7 @@ bool Same(const FWeaponBobIn &a, const FWeaponBobIn &b)
 	return a.spectating == b.spectating && a.weapon == b.weapon && a.bobStyle == b.bobStyle && Same(a.bobSpeed, b.bobSpeed) && Same(a.bobRangeX, b.bobRangeX) &&
 		Same(a.bobRangeY, b.bobRangeY) && Same(a.stillBobRange, b.stillBobRange) && Same(a.stillBobSpeed, b.stillBobSpeed) && Same(a.viewSwaySpeed, b.viewSwaySpeed) &&
 		Same(a.motionSwaySpeed, b.motionSwaySpeed) && Same(a.jumpSwaySpeed, b.jumpSwaySpeed) && a.swayStyle == b.swayStyle && a.viewPitchStyle == b.viewPitchStyle &&
-		Same(a.viewPitchOffset, b.viewPitchOffset) && a.levelTime == b.levelTime && a.bobbing == b.bobbing && Same(a.bob, b.bob) && a.swayRunning == b.swayRunning &&
+		Same(a.viewPitchOffset, b.viewPitchOffset) && a.levelTime == b.levelTime && a.bobbing == b.bobbing && Same(a.bob, b.bob) && Same(a.viewBob, b.viewBob) && a.swayRunning == b.swayRunning &&
 		Same(a.angleDelta, b.angleDelta) && Same(a.pitchDelta, b.pitchDelta) && Same(a.jumpVelz, b.jumpVelz) && Same(a.velz, b.velz) && Same(a.z, b.z) &&
 		Same(a.prevZ, b.prevZ) && Same(a.pitch, b.pitch) && a.onground == b.onground && a.jumpTics == b.jumpTics && Same(a.crouchViewDelta, b.crouchViewDelta);
 }
@@ -1045,6 +1046,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 #include "features/gamecopy/fields.h"
 #undef ZX_ACTOR_FIELD
 	out.who = &live;
+	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;
 	out.type = live.GetClass();
@@ -1075,7 +1077,10 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.inventory = live.IsKindOf(RUNTIME_CLASS(AInventory));
 	player_t &me = players[consoleplayer];
 	out.cameraIcon = !(me.cheats & CF_CHASECAM) && me.camera != NULL && me.camera->player != NULL && &live == me.camera->player->pIcon;
-	out.bobTic = live.FloatBobPhase + level.maptime;
+	// [Doruk-Aksoy] Its class's bob is read only for an actor that bobs, since that is a meta lookup.
+	const bool bobs = (live.flags2 & MF2_FLOATBOB) != 0;
+	out.bobPosition = bobs ? live.BobPosition() : 0;
+	out.bobStrength = bobs ? live.BobStrength() : fixed_t(0);
 	out.fillcolor = (live.RenderStyle.Flags & STYLEF_ColorIsFixed) ? live.Ext().fillcolor : 0;
 	out.attackRadius = live.GetAttackRadius();
 	out.attackHeight = live.GetAttackHeight();
@@ -1244,7 +1249,7 @@ int FirstActorIn(const sector_t *sector)
 
 fixed_t BobOffset(const ActorRecord &a, fixed_t ticfrac)
 {
-	return (a.flags2 & MF2_FLOATBOB) ? AActor::BobOffsetAt(a.bobTic, ticfrac) : 0;
+	return (a.flags2 & MF2_FLOATBOB) ? AActor::BobOffsetAt(a.bobPosition, a.bobStrength, ticfrac) : 0;
 }
 
 void InitLevel()

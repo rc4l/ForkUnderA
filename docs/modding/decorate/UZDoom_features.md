@@ -599,6 +599,97 @@ actor BashShotgun : Shotgun
 }
 ```
 
+`A_RailAttack` and `A_CustomRailgun` take two more arguments after `spawnofs_z`. `spiraloffset` is the angle, in
+degrees, at which the trail's spiral starts (270 by default). `limit` is how many actors the rail hits before it
+stops (0 for all). As in UZDoom, only `A_RailAttack` honours `limit`: `A_CustomRailgun` accepts it but still pierces
+everything. The `RGF_NORANDOMPUFFZ` flag spawns the rail's puffs at the height of each hit, rather than up to 4
+units above or below it. `A_CustomRailgun`'s last argument, `veleffect`, sets how many tics of a moving target's
+movement its aim trails behind. The default is 3; 0 aims where the target is, and a negative value leads it.
+
+```
+// A rail pistol whose slug stops in the second thing it hits, its puffs exactly where each hit landed.
+actor PiercingRail : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 6 A_RailAttack(80, 0, true, "", "", RGF_NORANDOMPUFFZ, 0, "BulletPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 90, 2)
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A sniper zombie that fires at where its target stands rather than where it was a moment ago.
+actor DeadeyeZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomRailgun(15, 0, "ff 00 00", "ff ff ff", RGF_SILENT, 1, 0, "BulletPuff", 0, 0, 0, 0, 1.0, 1.0, "None", 0, 270, 0, 0)
+        Goto See
+    }
+}
+```
+
+`A_FireBullets` and `A_CustomBulletAttack` take three more arguments: `missile`, `spawnheight` (32 by default) and
+`spawnofs_xy`. With a missile named, each bullet also fires that missile from `spawnheight` above the shooter and
+`spawnofs_xy` to its right, aimed at the bottom of the bullet's puff. Where a bullet leaves no puff, the missile
+aims at where the puff would have been. The bullet still does the damage; the missile is for show unless it has
+damage of its own. `FBF_PUFFTARGET`, `FBF_PUFFMASTER` and `FBF_PUFFTRACER` (and the `CBAF_` flags of the same
+names) make the puff the missile's target, master or tracer.
+
+`A_Face`, `A_FaceTarget`, `A_FaceMaster` and `A_FaceTracer` now set pitch as UZDoom does. With a `max_pitch` of 180 or
+less, a target above gives a negative pitch, which looks up. A caller shorter than 32 measures from its own middle.
+
+```
+// A chaingun whose every bullet trails a tracer from beside the barrel to where it hit.
+actor TracerChaingun : Chaingun replaces Chaingun
+{
+    States
+    {
+    Fire:
+        CHGG AB 4 A_FireBullets(5.6, 0, 1, 5, "BulletPuff", FBF_USEAMMO, 0, "TracerRound", 34, 6)
+        CHGG B 0 A_ReFire
+        Goto Ready
+    }
+}
+
+actor TracerRound
+{
+    Projectile
+    Speed 60
+    Radius 2
+    Height 2
+    Damage 0
+    RenderStyle Add
+    +BRIGHT
+    States
+    {
+    Spawn:
+        PUFF A -1
+        Stop
+    Death:
+        TNT1 A 0
+        Stop
+    }
+}
+
+// A zombie whose rifle fires glowing slugs, each of which holds its puff as its tracer.
+actor SlugZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomBulletAttack(22.5, 0, 1, 9, "BulletPuff", 0, CBAF_PUFFTRACER, AAPTR_TARGET, "TracerRound", 32, 0)
+        Goto See
+    }
+}
+```
+
 ### Inventory, morphing and monsters
 
 `A_SetInventory(item, amount, ptr, beyondMax)` sets how many of an item an actor holds, giving or taking the
@@ -750,6 +841,228 @@ actor GrudgeKnight : HellKnight
 }
 ```
 
+`A_SetFriendly(set)` makes its caller friendly or hostile and keeps the map's kill total right. Each argument of
+`A_ChangeCountFlags(kill, item, secret)` sets or clears `COUNTKILL`, `COUNTITEM` or `COUNTSECRET` and moves the map's
+totals with it; `FLAG_NO_CHANGE` (the default) leaves that flag alone. `A_ChangeLinkFlags(blockmap, sector)` does the
+same for `NOBLOCKMAP` and `NOSECTOR`, relinking the actor. `A_SetRenderStyle(alpha, style)` sets any `STYLE_` render
+style (`STYLE_AddStencil` and `STYLE_AddShaded` are new) with its alpha, which `A_SetTranslucent` can only do for three.
+`A_FaceMovementDirection(offset, anglelimit, pitchlimit, flags, ptr)` turns an actor to face where it is moving, plus
+`offset` degrees, turning at most `anglelimit` (and `pitchlimit` for pitch) when above 0. `FMDF_NOPITCH` and
+`FMDF_NOANGLE` leave one alone, and `FMDF_INTERPOLATE` smooths the turn. As in UZDoom, a pitch further off than
+`pitchlimit` steps away from the direction of travel rather than towards it.
+
+```
+// An imp that, once hurt, turns on its own kind and stops counting towards the kill total.
+actor TurncoatImp : DoomImp
+{
+    States
+    {
+    Pain:
+        TROO H 2 A_SetFriendly(true)
+        TROO H 2 A_ChangeCountFlags(0)
+        TROO H 2 A_Pain
+        Goto See
+    }
+}
+
+// A rocket that fades into an additive glow as it flies, always pointing along its path.
+actor GlowRocket : Rocket
+{
+    +SEEKERMISSILE
+    States
+    {
+    Spawn:
+        MISL A 1 Bright A_SeekerMissile(5, 10)
+        MISL A 1 Bright A_FaceMovementDirection(0, 0, 0, FMDF_INTERPOLATE)
+        MISL A 0 A_SetRenderStyle(0.6, STYLE_Add)
+        Loop
+    }
+}
+
+// A secret marker that leaves the blockmap and the secret count once its player has found it.
+actor SpentMarker : CustomInventory
+{
+    +COUNTSECRET
+    States
+    {
+    Spawn:
+        BON1 A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_ChangeLinkFlags(1, FLAG_NO_CHANGE)
+        TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, FLAG_NO_CHANGE, 0)
+        Stop
+    }
+}
+```
+
+`A_DropInventory(type, amount)` drops that many of an item, or all of it if it holds fewer; without an `amount` it
+drops one, as it always did. Strife's gold drops one piece: the whole amount above 25, a 25 piece above 10, a 10
+piece above 1, otherwise a coin.
+
+```
+// A clip that, when used, drops 10 bullets for a teammate.
+actor ShareBullets : CustomInventory
+{
+    +INVENTORY.INVBAR
+    Inventory.Icon "CLIPA0"
+    States
+    {
+    Spawn:
+        CLIP A -1
+        Stop
+    Use:
+        TNT1 A 0 A_DropInventory("Clip", 10)
+        Stop
+    }
+}
+```
+
+### Sounds, the view and the status bar
+
+`A_StopSounds(chanmin, chanmax)` stops the caller's sounds on every slot from `chanmin` to `chanmax` (either order);
+`A_StopAllSounds()`, or `A_StopSounds(0, 0)`, stops all of them. `A_SoundVolume(slot, volume)` changes the volume of
+what already plays on a slot, from 0 to 1 (`-1` is every slot). `A_StartSoundIfNotSame(sound, checkagainst, ...)` is
+`A_StartSound` unless the two sounds are the same for the caller, as a player class can alias `*land` to `*grunt`. In a
+netgame the server sends each stop and volume change, and a client that joins later hears loops at their changed volume.
+
+```
+// A cacodemon that hums while it floats, quieter once hurt, and silent once dead.
+actor HummingCaco : Cacodemon
+{
+    States
+    {
+    See:
+        HEAD A 0 A_StartSound("misc/teleport", CHAN_BODY, CHANF_LOOPING)
+        HEAD A 3 A_Chase
+        Goto See+1
+    Pain:
+        HEAD E 3 A_SoundVolume(CHAN_BODY, 0.4)
+        HEAD E 3 A_Pain
+        HEAD F 6
+        Goto See+1
+    Death:
+        HEAD G 8 A_StopAllSounds
+        HEAD H 8 A_Scream
+        HEAD IJ 8
+        HEAD K 8 A_NoBlocking
+        HEAD L -1 A_SetFloorClip
+        Stop
+    }
+}
+
+// A key that plays its own pickup sound only when a mod has not made it the plain item sound.
+actor ChimeKey : BlueCard
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_StartSoundIfNotSame("misc/k_pkup", "misc/i_pkup", CHAN_ITEM)
+        Stop
+    }
+}
+
+// A lift's engine that stops its motor and brake slots together and leaves its alarm on slot 5 running.
+actor LiftEngine
+{
+    +NOBLOCKMAP
+    +NOGRAVITY
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A 0 A_StartSound("plats/pt1_mid", CHAN_WEAPON, CHANF_LOOPING)
+        TNT1 A 0 A_StartSound("doors/dr1_clos", CHAN_VOICE, CHANF_LOOPING)
+        TNT1 A 0 A_StartSound("misc/spawn", 5, CHANF_LOOPING)
+        TNT1 A 105
+        TNT1 A -1 A_StopSounds(CHAN_WEAPON, CHAN_VOICE)
+        Stop
+    }
+}
+```
+
+`A_SetBlend(color1, alpha, tics, color2, alpha2)` takes the alpha it fades to as its last argument, so a fade can come
+in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no `color2` and no `alpha2`, the fade
+keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). `A_WeaponOffset(x, y,
+flags)` moves the weapon as `A_OverlayOffset` moves its layer, with the same `WOF_` flags; `A_WeaponReady` sets it back
+unless given `WRF_NOBOB`. `A_SetMugshotState(name)` sets the status bar face of whoever views from the caller. In a
+netgame it reaches only that player, and so does ACS `SetMugshotState`, which no longer changes every player's face.
+
+```
+// A sphere that floods the view gold over a second, then lets it clear, and makes its finder grin.
+actor GoldSphere : CustomInventory
+{
+    +COUNTITEM
+    +INVENTORY.AUTOACTIVATE
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_SetBlend("Gold", 0, 35, "Gold", 0.4)
+        TNT1 A 0 A_SetMugshotState("Grin")
+        Stop
+    }
+}
+
+// A pistol that kicks up and right on each shot and settles back on its own.
+actor KickPistol : Pistol
+{
+    States
+    {
+    Ready:
+        PISG A 1 A_WeaponReady
+        Loop
+    Fire:
+        PISG A 4
+        PISG B 0 A_FireBullets(5.6, 0, 1, 5, "BulletPuff")
+        PISG B 6 A_WeaponOffset(4, 38)
+        PISG C 4 A_WeaponOffset(-2, -3, WOF_ADD | WOF_INTERPOLATE)
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+```
+
+`A_CopySpriteFrame(from, to, flags)` gives the `to` pointer's actor the sprite and frame the `from` pointer's
+actor shows, `CPSF_NOSPRITE` keeping its own sprite and `CPSF_NOFRAME` its own frame. In a netgame the server sends
+the copy. `A_SprayDecal(decalname, dist)` sprays a decal on the wall the caller faces, along its angle and pitch, if
+the wall is within `dist` (172 by default). Each player's own game makes the mark, as it does a bullet's; a player
+who joins later does not see it.
+
+```
+// A statue that takes on the look of whatever spawned it.
+actor MimicStatue
+{
+    +SOLID
+    States
+    {
+    Spawn:
+        TNT1 A 1
+        TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)
+        Stop
+    }
+}
+
+// A barrel that leaves a scorch on the nearest wall in front of it when it blows.
+actor ScorchBarrel : ExplosiveBarrel
+{
+    States
+    {
+    Death:
+        BEXP A 5 Bright
+        BEXP B 5 Bright A_Scream
+        BEXP C 5 Bright A_SprayDecal("Scorch", 128)
+        BEXP D 10 Bright A_Explode
+        BEXP E 10 Bright
+        TNT1 A 1050 Bright A_BarrelDestroy
+        TNT1 A 5 A_Respawn
+        Wait
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
@@ -779,6 +1092,243 @@ actor StalkerCyber : Cyberdemon
     StealthAlpha 0.2
     FriendlySeeBlocks 20
     SelfDamageFactor 0.25
+}
+```
+
+### Movement, items and powerups
+
+| Property | Effect |
+|---|---|
+| `PushSound` | Played on the body channel when something pushes this `+PUSHABLE` actor, unless it is already playing. ACS `PlayActorSound` plays it as `SOUND_Push` (10). |
+| `MaxSlopeSteepness` | The floor normal's height below which a slope is too steep to stand on: the actor slides down it and cannot walk up it. 0.7071 (46342/65536) by default; 0 makes every slope walkable. |
+| `LandingSpeed` | How fast an actor must land, as a negative speed, for a player's view to squat and an `Ice` actor to stop dead. -8 by default. |
+| `FloatBobStrength` | Scales a `+FLOATBOB` actor's bob. 1 by default, 0 for none. |
+| `FloatBobFactor` | Scales how fast the bob runs. 1 by default; it must be above 0. |
+| `Ammo.DropAmmoFactorMultiplier` | Scales the share of this ammo that a killed monster drops, on top of the skill's. 1 by default. |
+| `PuzzleItem.FailSound` | Played when the item is used where nothing takes it, in place of the player's `*puzzfail`. |
+| `Player.WaterClimbSpeed` | The upward speed of a player climbing out of water up a ledge. 3.5 by default; 0 means no climb. |
+| `PowerMorph.MonsterClass` | A monster that gets this powerup turns into that class until it runs out. The class must come from `MorphedMonster`. |
+| `PowerReflection.ReflectType` | Any value but 0 reflects an attack with its own damage type instead of `Reflection`. |
+
+```
+// A crate that scrapes when shoved, a lantern that bobs slowly and only a little, and a spider that climbs slopes no other monster can.
+actor ScrapingCrate
+{
+    Radius 24
+    Height 48
+    Mass 200
+    PushSound "crate/scrape"
+    +SOLID
+    +PUSHABLE
+    States
+    {
+    Spawn:
+        CRAT A -1
+        Stop
+    }
+}
+
+actor BobbingLantern
+{
+    +NOGRAVITY
+    +FLOATBOB
+    FloatBobStrength 0.25
+    FloatBobFactor 0.5
+    States
+    {
+    Spawn:
+        LANT A -1 Bright
+        Stop
+    }
+}
+
+actor ClimbingSpider : Arachnotron
+{
+    MaxSlopeSteepness 0
+}
+```
+
+```
+// An ice golem that slides on until it lands hard, and a diver who climbs out of water at twice the stock speed.
+actor IceGolem : Demon
+{
+    DamageType "Ice"
+    LandingSpeed -20
+}
+
+actor Diver : DoomPlayer
+{
+    Player.WaterClimbSpeed 7
+}
+```
+
+```
+// Shells that monsters drop at twice the usual share, and a rune that grumbles when it does not fit.
+actor RichShell : Shell
+{
+    Ammo.DropAmmoFactorMultiplier 2
+}
+
+actor GrumbleRune : PuzzleItem
+{
+    PuzzleItem.Number 3
+    PuzzleItem.FailSound "rune/grumble"
+    Inventory.Icon "RUNEA0"
+    States
+    {
+    Spawn:
+        RUNE A -1
+        Stop
+    }
+}
+```
+
+```
+// A curse that turns a monster into a chicken for ten seconds, and a mirror that throws fire back as fire.
+actor Chicken : MorphedMonster
+{
+    Health 10
+    Speed 8
+    Radius 12
+    Height 24
+    States
+    {
+    Spawn:
+        CHKN A 4 A_Look
+        Loop
+    See:
+        CHKN AB 3 A_Chase
+        Loop
+    }
+}
+
+actor PowerChickenHex : PowerMorph
+{
+    PowerMorph.MonsterClass "Chicken"
+    Powerup.Duration 350
+}
+
+actor ChickenHex : PowerupGiver
+{
+    +INVENTORY.AUTOACTIVATE
+    Powerup.Type "PowerChickenHex"
+}
+
+actor PowerFireMirror : PowerReflection
+{
+    PowerReflection.ReflectType 1
+}
+```
+
+A monster gets the curse from a projectile or a script, for example with `A_GiveInventory("ChickenHex", 1, AAPTR_TRACER)`.
+
+### The view, weapons and drawing
+
+| Property | Effect |
+|---|---|
+| `CameraFOV` | The field of view a player sees through this actor when it is their camera (`ChangeCamera`, `Thing_SetCamera`). 90 by default. |
+| `Player.ViewBob` | Scales how high the view and the weapon bob, held between 0 and 1.5. 1 by default. |
+| `Player.ViewBobSpeed` | How many tics one view bob takes. 20 by default; 0 stops the bob from moving. |
+| `Player.FlyBob` | Scales how much a flying player's body bobs. 1 by default, 0 for none. |
+| `Weapon.WeaponScaleX`, `Weapon.WeaponScaleY` | The scale the weapon's layers draw at, its flash and overlays included. 1.0 and 1.2 by default, Doom's aspect; the height grows up from the bottom of the view. |
+| `Weapon.LookScale` | Scales how far the mouse and the joystick turn and look while the weapon is held, on top of any zoom's `FOVScale`. 0 (no change) by default. |
+| `Inventory.AltHUDIcon` | The icon the alternative HUD (`hud_althud`) draws for the item, in place of its `Inventory.Icon`. |
+| `DistanceCheck` | Names an `int` CVar: the actor is not drawn at that distance from the view or farther. 0 hides it always, a negative value never. Classes that inherit from it keep it. |
+| `RenderRequired`, `RenderHidden` | Renderer features as a sum of bits: the actor is not drawn when the renderer lacks one it requires or has one it hides from. |
+
+The features, as numbers, since DECORATE has no names for them: flat sprites 1, models 2, sloped 3D floors 4, full freelook 8,
+roll sprites 16, unclipped sprites 32, material shaders 64, post-processing shaders 128, brightmaps 256, custom COLORMAP lumps 512,
+polygon rendering 1024, truecolor 2048, voxels 4096. Our renderers have all but unclipped sprites (32) and custom COLORMAP
+lumps (512), as UZDoom's hardware renderers do; voxels while `r_drawvoxels` is on. `r_showcaps` lists them.
+
+```
+// A security monitor that shows its room through a narrow 60-degree lens.
+actor NarrowMonitorCam
+{
+    CameraFOV 60
+    +NOGRAVITY
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A -1
+        Stop
+    }
+}
+```
+
+```
+// A heavy marine whose view bobs half as high and half as fast, and whose body hangs still while flying.
+actor HeavyMarine : DoomPlayer
+{
+    Player.ViewBob 0.5
+    Player.ViewBobSpeed 40
+    Player.FlyBob 0
+}
+```
+
+```
+// A wide cannon drawn twice as wide and tall as other weapons, slow to turn with, and a key whose alternative HUD icon is a plain glyph.
+actor WideCannon : Weapon
+{
+    Weapon.WeaponScaleX 2.0
+    Weapon.WeaponScaleY 2.4
+    Weapon.LookScale 0.5
+    Weapon.AmmoUse 0
+    States
+    {
+    Ready:
+        CANN A 1 A_WeaponReady
+        Loop
+    Deselect:
+        CANN A 1 A_Lower
+        Loop
+    Select:
+        CANN A 1 A_Raise
+        Loop
+    Fire:
+        CANN A 10
+        Goto Ready
+    }
+}
+
+actor GlyphKey : RedCard
+{
+    Inventory.AltHUDIcon "GLYPA0"
+}
+```
+
+A CVar the player sets in the options decides how far grass is drawn, in CVARINFO:
+
+```
+// CVARINFO
+user int grass_drawdist = 1024;
+```
+
+```
+// Grass tufts drawn only within the player's chosen distance, and a lamp drawn only by renderers that have models (2).
+actor GrassTuft
+{
+    DistanceCheck "grass_drawdist"
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        GRAS A -1
+        Stop
+    }
+}
+
+actor ModelLamp
+{
+    RenderRequired 2
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        MLMP A -1
+        Stop
+    }
 }
 ```
 
@@ -814,6 +1364,7 @@ actor StalkerCyber : Cyberdemon
 | `+BOUNCEMODIFIESPITCH` | A bounce points the actor's pitch along its new velocity. |
 | `+NOSECTORDAMAGE` | Damaging sectors, 3D floors and TERRAIN flats do not hurt this actor (crushers still do). |
 | `+FORCESECTORDAMAGE` | A monster takes a sector's damage even where the sector does not hurt monsters. |
+| `+MASTERNOSEE` | Not drawn in its master's own view (a chase camera still shows it). |
 
 Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
 control sector, hurts monsters (UDMF `hurtmonsters`).
@@ -1019,6 +1570,137 @@ actor Rammer : LostSoul
 }
 ```
 
+```
+// A floating halo over whoever picks it up: everyone else sees it, and it is never in its wearer's own way.
+actor HaloGiver : CustomInventory
+{
+    Inventory.PickupMessage "A halo settles over you"
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_SpawnItemEx("Halo", 0, 0, 64, 0, 0, 0, 0, SXF_SETMASTER|SXF_NOCHECKPOSITION)
+        Stop
+    }
+}
+
+actor Halo
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    +MASTERNOSEE
+    RenderStyle Add
+    Alpha 0.6
+    States
+    {
+    Spawn:
+        SOUL A 1 Bright A_Warp(AAPTR_MASTER, 0, 0, 64, 0, WARPF_NOCHECKPOSITION|WARPF_INTERPOLATE)
+        Loop
+    }
+}
+```
+
+### Item and weapon flags
+
+| Flag | Effect |
+|---|---|
+| `+INVENTORY.ISHEALTH` | `sv_nohealth` removes the item from a deathmatch or team map, or from any map under `alwaysapplydmflags`. |
+| `+INVENTORY.ISARMOR` | `sv_noarmor` does the same. |
+| `+INVENTORY.ISKEYITEM` | Marks a key or puzzle item, for `A_CheckFlag`. |
+| `+INVENTORY.NOSCREENBLINK` | A powerup's screen colour does not blink as it runs out. |
+| `+INVENTORY.NOTELEPORTFREEZE` | While this powerup runs, a teleport does not freeze its owner. A powerup giver hands the flag on to its powerup. |
+| `+WEAPON.NODEATHDESELECT` | The weapon stays up when its holder dies. |
+| `+WEAPON.NODEATHINPUT` | A dead holder cannot fire the weapon, switch from it or use its buttons. Without it, a weapon left up still takes them. |
+
+The stock items carry these flags as in UZDoom:
+
+- Health items, the berserk pack and the megasphere are health.
+- Armor and the megasphere are armor.
+- Keys and puzzle items are key items.
+- The speed boots and the Tome of Power never freeze a teleport.
+
+`sv_nohealth` and `sv_noarmor` now go by these flags alone. An item a mod flags is removed too, and so are Hexen's and
+Strife's carried health items.
+
+| Property | Effect |
+|---|---|
+| `Player.TeleportFreezeTime` | Tics a teleport freezes the player for: 18 by default, 0 for none. |
+| `PowerSpeed.NoTrail` | Any value but 0 leaves no speed trail, as `+POWERSPEED.NOTRAIL` does. |
+
+```
+// A light amplification visor that never flickers, and lets its wearer step off a teleporter running.
+actor PowerSteadyVisor : PowerLightAmp
+{
+    +INVENTORY.NOSCREENBLINK
+    +INVENTORY.NOTELEPORTFREEZE
+}
+
+actor SteadyVisor : PowerupGiver
+{
+    +INVENTORY.AUTOACTIVATE
+    +INVENTORY.ALWAYSPICKUP
+    Inventory.PickupMessage "Steady visor"
+    Powerup.Type "PowerSteadyVisor"
+    States
+    {
+    Spawn:
+        PVIS A 6 Bright
+        PVIS B 6
+        Loop
+    }
+}
+```
+
+```
+// A ration pack that sv_nohealth removes like a stimpack, and a vault pass marked as a key item like the stock keys.
+actor Ration : Inventory
+{
+    +INVENTORY.ISHEALTH
+    Inventory.PickupMessage "Ration pack"
+    States
+    {
+    Spawn:
+        MEDI A -1
+        Stop
+    }
+}
+
+actor VaultPass : Inventory
+{
+    +INVENTORY.ISKEYITEM
+    +INVENTORY.UNDROPPABLE
+    Inventory.PickupMessage "Vault pass"
+    States
+    {
+    Spawn:
+        BKEY A -1
+        Stop
+    }
+}
+```
+
+```
+// A deadman's pistol: still raised after its holder falls, and its trigger dead with them.
+actor DeadmansPistol : Pistol
+{
+    +WEAPON.NODEATHDESELECT
+    +WEAPON.NODEATHINPUT
+}
+
+// A runner who pauses only 5 tics after a teleport, and speed boots that leave no trail.
+actor Sprinter : DoomPlayer
+{
+    Player.TeleportFreezeTime 5
+}
+
+actor PowerQuietSpeed : PowerSpeed
+{
+    PowerSpeed.NoTrail 1
+}
+```
+
 ## Differences from UZDoom
 
 - `GetZAt` does not look through portals.
@@ -1030,8 +1712,17 @@ actor Rammer : LostSoul
   Spectators receive nothing.
 - `A_CheckForResurrection("Raise")` names a state by its label here; UZDoom's DECORATE refuses a label for that
   parameter, so a mod meant for both calls it without one and uses `Heal`.
-- Not here yet: `MASTERNOSEE`, the render flags not on [their page](Render_flags.md), and the player-movement and
-  shadow flags.
+- `A_SetBlend` with neither `color2` nor `alpha2` fades out in its own colour; UZDoom's fades toward black.
+- A running-out powerup blinks on the other half of each 16-tic beat from UZDoom's.
+- A monster turned by `PowerMorph.MonsterClass` stays turned until the powerup runs out. In UZDoom it turns back on
+  the next tic, because its morph time overflows. The class must come from `MorphedMonster`, which UZDoom no longer
+  requires.
+- `PowerReflection.ReflectType` follows the first reflection powerup held. UZDoom follows the one that reflects the
+  most damage, but here every one reflects the same three quarters.
+- Dropping Strife's gold never gives a piece worth more than the dropper holds, and an `amount` of 0 drops none.
+  UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.
+- `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
+- Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 
 ## Implementation notes
 

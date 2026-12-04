@@ -292,6 +292,8 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShader(Diligent::SHADER_TYPE t
 Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderAsync(Diligent::SHADER_TYPE type, const char *name, const char *source, int userShader = -1);
 // [Doruk-Aksoy] The compiled shaders let go, before the device is.
 void ReleaseShaderCache();
+// [Doruk-Aksoy] Whether `dev`'s shaders go through SPIRV-Tools' optimizer, from fua_dg_spirv_optimize and the device (ComputeOptimizeSpirv).
+bool SpirvOptimizeOn(Diligent::IRenderDevice *dev);
 // [Doruk-Aksoy] A shader's GL text as translated ahead of its compile: whether it was, whether that worked, and the text or why not.
 struct GLTranslation
 {

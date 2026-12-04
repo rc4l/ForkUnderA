@@ -278,13 +278,18 @@ ACTOR Actor native //: Thinker
 	action native A_PlaySoundEx(sound whattoplay, coerce name slot, bool looping = false, int attenuation = 0);
 	action native A_StartSound(sound whattoplay, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0);
 	action native A_StopSoundEx(coerce name slot);
+	action native A_StopSounds(int chanmin, int chanmax);
+	action native A_StopAllSounds();
+	action native A_SoundVolume(int slot, float volume);
+	action native A_StartSoundIfNotSame(sound whattoplay, sound checkagainst, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0);
+	action native A_WeaponOffset(float wx = 0, float wy = 32, int flags = 0);
 	action native A_NoiseAlert();
 	action native A_SeekerMissile(int threshold, int turnmax, int flags = 0, int chance = 50, int distance = 10);
 	action native A_Jump(int chance = 256, state label, ...);
 	action native A_CustomMissile(class<Actor> missiletype, float spawnheight = 32, int spawnofs_xy = 0, float angle = 0, int flags = 0, float pitch = 0, int ptr = AAPTR_TARGET);
 	action native A_SpawnProjectile(class<Actor> missiletype, float spawnheight = 32, int spawnofs_xy = 0, float angle = 0, int flags = 0, float pitch = 0, int ptr = AAPTR_TARGET);
-	action native A_CustomBulletAttack(float spread_xy, float spread_z, int	numbullets, int damageperbullet, class<Actor> pufftype = "BulletPuff", float range = 0, int flags = 0, int ptr = AAPTR_TARGET);
-	action native A_CustomRailgun(int damage, int spawnofs_xy = 0, color color1 = "", color color2 = "", int flags = 0, bool aim = false, float maxdiff = 0, class<Actor> pufftype = "BulletPuff", float spread_xy = 0, float spread_z = 0, float range = 0, int duration = 0, float sparsity = 1.0, float driftspeed = 1.0, class<Actor> spawnclass = "none", float spawnofs_z = 0);
+	action native A_CustomBulletAttack(float spread_xy, float spread_z, int	numbullets, int damageperbullet, class<Actor> pufftype = "BulletPuff", float range = 0, int flags = 0, int ptr = AAPTR_TARGET, class<Actor> missile = "none", float spawnheight = 32, float spawnofs_xy = 0);
+	action native A_CustomRailgun(int damage, int spawnofs_xy = 0, color color1 = "", color color2 = "", int flags = 0, bool aim = false, float maxdiff = 0, class<Actor> pufftype = "BulletPuff", float spread_xy = 0, float spread_z = 0, float range = 0, int duration = 0, float sparsity = 1.0, float driftspeed = 1.0, class<Actor> spawnclass = "none", float spawnofs_z = 0, int spiraloffset = 270, int limit = 0, float veleffect = 3);
 	action native A_JumpIfHealthLower(int health = 0, state label = "", int ptr_selector = AAPTR_DEFAULT);	// [rc4l] defaults: MBF21/DEHACKED compatibility
 	action native A_JumpIfCloser(float distance = 0, state label = "", bool noz = false);	// [rc4l] defaults: MBF21/DEHACKED compatibility
 	action native A_JumpIfTracerCloser(float distance = 0, state label = "", bool noz = false);	// [rc4l] defaults: MBF21/DEHACKED compatibility
@@ -307,6 +312,7 @@ ACTOR Actor native //: Thinker
 	action native A_LogInt(int whattoprint, bool local = false);
 	action native A_LogFloat(float whattoprint, bool local = false);
 	action native A_SetTranslucent(float alpha, int style = 0);
+	action native A_SetRenderStyle(float alpha, int style);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 	action native A_SetTranslation(name transname);
 	action native A_fua_ResetTranslation();
 	action native A_FadeIn(float reduce = 0.1, int flags = 0);
@@ -325,9 +331,13 @@ ACTOR Actor native //: Thinker
 	action native A_SpawnDebris(class<Actor> spawntype, bool transfer_translation = false, float mult_h = 1, float mult_v = 1);
 	action native A_CheckSight(state label);
 	action native A_ExtChase(bool usemelee, bool usemissile, bool playactive = true, bool nightmarefast = false);
-	action native A_DropInventory(class<Inventory> itemtype);
-	action native A_SetBlend(color color1, float alpha, int tics, color color2 = "");
+	action native A_DropInventory(class<Inventory> itemtype, int amount = -1);	// [Doruk-Aksoy] uzdoom: amount
+	action native A_SetBlend(color color1, float alpha, int tics, color color2 = "", float alpha2 = 0);
+	action native A_SetMugshotState(string statename);
 	action native A_ChangeFlag(string flagname, bool value);
+	action native A_SetFriendly(bool set);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: these three through features/actor-flags
+	action native A_ChangeCountFlags(int kill = FLAG_NO_CHANGE, int item = FLAG_NO_CHANGE, int secret = FLAG_NO_CHANGE);
+	action native A_ChangeLinkFlags(int blockmap = FLAG_NO_CHANGE, int sector = FLAG_NO_CHANGE);
 	action native A_CheckFlag(string flagname, state label, int check_pointer = AAPTR_DEFAULT);
 	action native A_CheckSpecies(state jump, name species = "None", int ptr = AAPTR_DEFAULT);
 	action native A_CheckProximity(state jump, class<Actor> classname, float distance, int count = 1, int flags = 0, int ptr = AAPTR_DEFAULT);
@@ -409,6 +419,7 @@ ACTOR Actor native //: Thinker
 	action native A_MonsterRefire(int chance, state label);
 	action native A_SetAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
+	action native A_FaceMovementDirection(float offset = 0, float anglelimit = 0, float pitchlimit = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 	action native A_SetRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetFloatBobPhase(int bob);
 	action native A_QuakeEx(float intensityX, float intensityY, float intensityZ, int duration, float damrad, float tremrad, sound sfx = "world/quake", int flags = 0, float mulWaveX = 1, float mulWaveY = 1, float mulWaveZ = 1, float falloff = 0, int highpoint = 0, float rollIntensity = 0, float rollWave = 0, float damageMultiplier = 1, float thrustMultiplier = 0.5, int damage = 0);
@@ -438,6 +449,8 @@ ACTOR Actor native //: Thinker
 	action native A_RearrangePointers(int newtarget, int newmaster = AAPTR_DEFAULT, int newtracer = AAPTR_DEFAULT, int flags=0);
 	action native A_TransferPointer(int ptr_source, int ptr_recepient, int sourcefield, int recepientfield=AAPTR_DEFAULT, int flags=0);
 	action native A_CopyFriendliness(int ptr_source = AAPTR_MASTER);
+	action native A_CopySpriteFrame(int from, int to, int flags = 0);	// [Doruk-Aksoy] uzdoom
+	action native A_SprayDecal(string decalname, float dist = 172);	// [Doruk-Aksoy] uzdoom: what its DECORATE can pass
 
 	action native ACS_NamedExecute(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
 	action native ACS_NamedSuspend(string script, int mapnum=0);

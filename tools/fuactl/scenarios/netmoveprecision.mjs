@@ -5,6 +5,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { AcsScript, acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
+import { LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [rc4l] A push of half a unit a tic and a height half a unit past a whole one, both below what a whole-unit field holds.
 export const FLOOR = 8, HOVER = 32.5, PUSH = 0.5;
@@ -48,6 +49,7 @@ export async function judgeNetplay(set, label) {
   return { lines: [faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: the observer holds the player's speed and height`], failed: faults.length ? 1 : 0 };
 }
 
-export const CONFIGS = [{ name: "slow", players: 1, observers: 1 }];
+// [Doruk-Aksoy] On the legacy netcode, whose MovePlayer this ports: the snapshot, the default since 2026-11-27, sends whole-unit positions by design.
+export const CONFIGS = [{ name: "slow", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmoveprecision", wad: buildNetMovePrecisionPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

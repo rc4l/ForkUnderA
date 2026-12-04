@@ -30,6 +30,7 @@
 
 // Data.
 #include "features/decorate-uzdoom/classprops.h"
+#include "a_artifacts.h"	// [Doruk-Aksoy] APowerReflection's ReflectType
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "doomdef.h"
 #include "gstrings.h"
@@ -1464,9 +1465,20 @@ int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage,
 		( mod != NAME_Reflection ) &&
 		( NETWORK_InClientMode() == false ))
 	{
-		if ( target != source )
+		// [Doruk-Aksoy] The first held PowerReflection's ReflectType keeps the attack's own type (uzdoom@cde450dd); damage over 0 as there, so two such reflectors stop.
+		if (( target != source ) && ( damage > 0 ))
 		{
-			P_DamageMobj( source, NULL, target, (( damage * 3 ) / 4 ), NAME_Reflection );
+			FName reflectMod = NAME_Reflection;
+			for ( AInventory *item = target->Inventory; item != NULL; item = item->Inventory )
+			{
+				if ( item->IsKindOf( RUNTIME_CLASS( APowerReflection )))
+				{
+					if ( zx::decorateuzdoom::ReflectType( item ))
+						reflectMod = mod;
+					break;
+				}
+			}
+			P_DamageMobj( source, NULL, target, (( damage * 3 ) / 4 ), reflectMod );
 
 			// Reset means of death flag.
 			MeansOfDeath = mod;

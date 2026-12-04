@@ -9,7 +9,7 @@ export const PCD = { TERMINATE: 1, PUSHNUMBER: 3, LSPEC1: 4, ADD: 14, MODULUS: 1
   GETSECTORFLOORZ: 261, GETSECTORCEILINGZ: 262, GETLEVELINFO: 265, GETPLAYERINFO: 326, GETSECTORLIGHTLEVEL: 281, THINGCOUNTSECTOR: 342, THINGCOUNTNAMESECTOR: 343, SETCAMERATOTEXTURE: 269, ENDLOG: 270, THINGCOUNTNAME: 288, PRINTNUMBER: 88, SETMUGSHOTSTATE: 341, CHECKPLAYERCAMERA: 344, CALLFUNC: 351, SETFONT: 165, CHANGESKY: 266,
   TIMER: 93, TAKEINVENTORY: 145, CHANGEFLOORDIRECT: 66, SETLINETEXTURE: 97, SETACTORPROPERTY: 245, GETACTORPROPERTY: 246, THINGCOUNT: 59, TAGSTRING: 225, PUSHWORLDARRAY: 226, GIVEINVENTORY: 143,
   GETACTORANGLE: 260, SETAMMOCAPACITY: 272, PUSHSCRIPTVAR: 28, SETRESULTVALUE: 257, PLAYERNUMBER: 247, GETACTORX: 196, GETACTORY: 197, GETACTORZ: 198, STARTTRANSLATION: 199, TRANSLATIONRANGE1: 200, TRANSLATIONRANGE2: 201, ENDTRANSLATION: 202, TRANSLATIONRANGE3: 362, TRANSLATIONRANGE4: 383, TRANSLATIONRANGE5: 384, SETACTORANGLE: 276, SETACTORPOSITION: 283,
-  GETTEAMPLAYERCOUNT: 381, LSPEC5EXRESULT: 382, FUA_LSPEC5EX: 385, CLASSIFYACTOR: 348,
+  GETTEAMPLAYERCOUNT: 381, LSPEC5EXRESULT: 382, FUA_LSPEC5EX: 385, CLASSIFYACTOR: 348, MORPHACTOR: 345, UNMORPHACTOR: 346,
   ASSIGNWORLDVAR: 27, PUSHWORLDVAR: 30, ASSIGNGLOBALVAR: 181, PUSHGLOBALVAR: 182 };
 
 // [rc4l] The ACS functions templates call through CALLFUNC, numbered as EACSFunctions in p_acs.cpp.
@@ -41,7 +41,14 @@ const scriptType = (s) => s.type ?? ((s.open ?? true) ? SCRIPT.OPEN : SCRIPT.CLO
 // [rc4l] Several scripts in one lump, each { code, open, number } as acs0 takes them, their code laid end to end and sharing the strings; `args` is how many arguments a script takes into its first variables, as an EVENT script's three.
 // [Doruk-Aksoy] A script may also give its `type` and `flags`; with any flags, or `enhanced` as a library is compiled, the lump is ACSE, since ACS0 has nowhere to keep them.
 // [rc4l] A script given a `name` in place of a number is named, which also makes the lump ACSE, its name in SNAM.
-export function acsScripts(scripts, strings = [], { enhanced = false } = {}) {
+// [Doruk-Aksoy] A script's `code` may be a function of the word it starts at, so its jumps land in its own code wherever it lies.
+export function acsScripts(given, strings = [], { enhanced = false } = {}) {
+  let start = 0;
+  const scripts = given.map((s) => {
+    const code = typeof s.code === "function" ? s.code(start) : s.code;
+    start += code.length;
+    return { ...s, code };
+  });
   if (enhanced || scripts.some((s) => s.flags || s.name)) return acseScripts(scripts, strings);
   const code = scripts.flatMap((s) => s.code);
   const strBytes = strings.map((s) => Buffer.from(`${s}\0`, "latin1"));
@@ -213,13 +220,14 @@ export class AcsScript {
 }
 
 // [rc4l] A puke judged by the cvar named strings[0]: 1 for running, then 2^(k+1) for each check k, [what, kind, arg, want], whose read[kind](arg) words leave a value other than want, all read delayTics after it starts.
-export function checksScript(checks, read, { delayTics = 0 } = {}) {
+// [Doruk-Aksoy] `at` is the word the script starts at in its lump; acsScripts gives it to a `code: (at) => checksScript(..., { at })`.
+export function checksScript(checks, read, { delayTics = 0, at = 0 } = {}) {
   const s = new AcsScript().emit(...addToCVar(0, 1));
   if (delayTics) s.emit(PCD.DELAYDIRECT, delayTics);
   checks.forEach(([, kind, arg, want], k) => {
     s.emit(...read[kind](arg), PCD.PUSHNUMBER, want, PCD.EQ).jump(PCD.IFGOTO, `ok${k}`).emit(...addToCVar(0, 2 ** (k + 1))).label(`ok${k}`);
   });
-  return s.emit(PCD.TERMINATE).words();
+  return s.emit(PCD.TERMINATE).words(at);
 }
 
 // [rc4l] The names of the checks a checksScript cvar's value says failed.

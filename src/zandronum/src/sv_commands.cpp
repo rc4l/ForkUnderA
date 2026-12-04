@@ -100,6 +100,7 @@
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for frames sent by DeHackEd number
 #include "features/mbf21/computation/dehframes_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
+#include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -494,6 +495,37 @@ void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, U
 	command.SetActor( pActor );
 	command.SetChannel( channel );
 	command.SetVolume( ComputeSoundVolumeToWire( volume ));
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSetPlayerField command;
+	command.SetActor( pActor );
+	command.SetField( field );
+	command.SetElement( element );
+	command.SetValue( value );
+	command.SetText( text );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+void SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::SetThingSpriteFrame command;
+	command.SetActor( pActor );
+	command.SetSprite( pActor->sprite );
+	command.SetFrame( pActor->frame );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -1549,7 +1581,7 @@ void SERVERCOMMANDS_PlayerUseInventory( ULONG ulPlayer, AInventory *pItem, ULONG
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, ULONG ulPlayerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, int amount, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if (( PLAYER_IsValidPlayer( ulPlayer ) == false ) ||
 		( pItem == NULL ))
@@ -1560,6 +1592,7 @@ void SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, ULON
 	ServerCommands::PlayerDropInventory command;
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetItemType( pItem->GetClass() );
+	command.SetAmount( amount );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -3403,7 +3436,7 @@ void SERVERCOMMANDS_WeaponChange( ULONG ulPlayer, ULONG ulPlayerExtra, ServerCom
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const FVector3 &end, int color1, int color2, float maxDiff, int railFlags, angle_t angleOffset, const PClass *spawnClass, int duration, float sparsity, float drift, bool hitSurface, const PClass *puffClass, unsigned int playerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const FVector3 &end, int color1, int color2, float maxDiff, int railFlags, angle_t angleOffset, const PClass *spawnClass, int duration, float sparsity, float drift, int spiralOffset, bool hitSurface, const PClass *puffClass, unsigned int playerExtra, ServerCommandFlags flags )
 {
 	// Evidently, to draw a railgun trail, there must be a source actor.
 	if ( !EnsureActorHasNetID (source) )
@@ -3421,6 +3454,7 @@ void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const 
 	command.SetDuration( duration );
 	command.SetSparsity( sparsity );
 	command.SetDrift( drift );
+	command.SetSpiralOffset( spiralOffset );
 	command.SetFlags( railFlags );
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: where the rail stopped and, when its puff marks, the puff's class.
 	command.SetHitSurface( hitSurface );
@@ -3429,11 +3463,7 @@ void SERVERCOMMANDS_WeaponRailgun( AActor *source, const FVector3 &start, const 
 
 	// [TP] Recent ZDoom versions have added more railgun parameters. Add these parameters to the command
 	// only if they're not at defaults.
-	command.SetExtended( angleOffset != 0
-		|| spawnClass != nullptr
-		|| duration != 0
-		|| fabs( sparsity - 1.0f ) > 1e-8
-		|| fabs( drift - 1.0f ) > 1e-8 );
+	command.SetExtended( ComputeRailgunExtended( angleOffset, spawnClass != nullptr, duration, sparsity, drift, spiralOffset ));
 
 	command.sendCommandToClients( playerExtra, flags );
 }
@@ -5908,7 +5938,7 @@ void SERVERCOMMANDS_SetWallScroller( LONG lId, LONG lSidechoice, LONG lXSpeed, L
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_DoFlashFader( float fR1, float fG1, float fB1, float fA1, float fR2, float fG2, float fB2, float fA2, float fTime, ULONG ulPlayer, ULONG ulPlayerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_DoFlashFader( float fR1, float fG1, float fB1, float fA1, float fR2, float fG2, float fB2, float fA2, float fTime, ULONG ulPlayer, bool bTerminate, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	NetCommand command ( SVC_DOFLASHFADER );
 	command.addFloat ( fR1 );
@@ -5921,6 +5951,7 @@ void SERVERCOMMANDS_DoFlashFader( float fR1, float fG1, float fB1, float fA1, fl
 	command.addFloat ( fA2 );
 	command.addFloat ( fTime );
 	command.addByte ( ulPlayer );
+	command.addByte ( bTerminate );	// [Doruk-Aksoy] A_SetBlend's fade, which ends clear.
 	command.sendCommandToClients ( ulPlayerExtra, flags );
 }
 
@@ -6044,11 +6075,11 @@ void SERVERCOMMANDS_SetPlayerHazardCount ( ULONG ulPlayer, ULONG ulPlayerExtra, 
 
 //*****************************************************************************
 // [EP] All the clients must change their own mugshot state.
-void SERVERCOMMANDS_SetMugShotState ( const char *statename )
+void SERVERCOMMANDS_SetMugShotState ( const char *statename, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	NetCommand command( SVC2_SETMUGSHOTSTATE );
 	command.addString( statename );
-	command.sendCommandToClients();
+	command.sendCommandToClients( ulPlayerExtra, flags );	// [Doruk-Aksoy] To the players viewing from the activator, as UZDoom's.
 }
 
 //*****************************************************************************

@@ -120,6 +120,9 @@ than only at class-definition time.
   instead of a TID, kept across savegames and hub maps, and how to use them in clientside scripts.
 - [Actor fields](acs/Actor_fields.md) — `fua_GetField` and `fua_SetField`: any DECORATE field read by name,
   `user_` variables written.
+- [Player fields and handle checks](acs/Player_fields.md) — a player pawn's properties read and written by
+  name, as ZScript allows, and `fua_HandlePlayer` and `fua_HandleMatches`: is a handle a player, a monster,
+  a weapon or any class.
 - [Actor data](acs/Actor_data.md) — `fua_SetActorData` and its siblings: up to 64 named values kept on any
   actor, gone with it, kept in savegames and hub maps.
 - [Actor queries](acs/Actor_queries.md) — `fua_FindActors` and `fua_FindActorsOfClass`: actors found by range

@@ -53,6 +53,7 @@ EXTERN_CVAR(Int, screenblocks)
 #include <string.h>
 #include <vector>
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
+#include "features/decorate-uzdoom/classprops.h"	// [Doruk-Aksoy] WeaponScaleX, WeaponScaleY
 
 EXTERN_CVAR(Bool, r_drawplayersprites)
 EXTERN_CVAR(Bool, r_deathcamera)
@@ -72,7 +73,7 @@ namespace {
 
 // [rc4l] DrawPSprite for one layer at (sx, sy): its frame, its screen rectangle, and the colour the caller worked out, with the dynamic light folded in as GL's record folds it.
 void LayerQuad(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, fixed_t sy, int translation, const float rgba[4], const float dyn[3],
-	int blend, int texMode, int fuzz)
+	int blend, int texMode, int fuzz, bool weaponLayer)
 {
 	bool mirror;
 	FTextureID lump = gl_GetSpriteFrame(psp->sprite, psp->frame, 0, 0, &mirror);
@@ -99,6 +100,12 @@ void LayerQuad(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, fixe
 	}
 	in.screenWidth = (float)SCREENWIDTH; in.screenHeight = (float)SCREENHEIGHT;
 	in.mirror = (psp->Flags & PSPF_MIRROR) != 0;
+	// [Doruk-Aksoy] uzdoom@e9c86017e4: the weapon's layers take its WeaponScaleX and WeaponScaleY, which a powerup's targeter does not.
+	if (weaponLayer && player->weaponType != NULL)
+	{
+		in.baseScaleX = zx::decorateuzdoom::WeaponScaleX(player->weaponType);
+		in.baseScaleY = zx::decorateuzdoom::WeaponScaleY(player->weaponType);
+	}
 	PSpriteQuad r;
 	if (!ComputePSpriteQuad(in, r)) return;
 
@@ -358,7 +365,7 @@ static void BuildLayers(sector_t *viewsector, int viewArea, fixed_t bobX, fixed_
 		if (hudModels) HUDModelLayer(player, psp, layerx, layery, rgba, dyn, layerStyle);
 		else LayerQuad(player, psp, layerx, layery, LayerTranslation(player, psp), rgba, dyn,
 			zx::draw2d::ComputeQuadBlend(layerStyle.BlendOp, layerStyle.DestAlpha), zx::draw2d::ComputeTextureMode(layerStyle.Flags, false),
-			zx::hwrender::ComputeFuzzKind(r_fuzztype, weaponStyle.fuzzShader));
+			zx::hwrender::ComputeFuzzKind(r_fuzztype, weaponStyle.fuzzShader), true);
 	}
 }
 
@@ -384,7 +391,7 @@ void BuildTargeterSprites(const void *viewActor)
 	{
 		const pspdef_t *psp = zx::gamecopy::Layer(*player, targetLayers[i]);
 		if (psp && psp->state)
-			LayerQuad(player, psp, psp->sx, psp->sy, LayerTranslation(player, psp), white, none, zx::draw2d::kBlend2DAlpha, zx::draw2d::kTexModulate, zx::hwrender::kFuzzNone);
+			LayerQuad(player, psp, psp->sx, psp->sy, LayerTranslation(player, psp), white, none, zx::draw2d::kBlend2DAlpha, zx::draw2d::kTexModulate, zx::hwrender::kFuzzNone, false);
 	}
 }
 

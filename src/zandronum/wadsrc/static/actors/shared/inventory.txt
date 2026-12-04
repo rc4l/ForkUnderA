@@ -9,10 +9,10 @@ ACTOR Inventory native
 	
 	action native A_JumpIfNoAmmo(state label);
 	action native A_CustomPunch(int damage, bool norandom = false, int flags = CPF_USEAMMO, class<Actor> pufftype = "BulletPuff", float range = 0, float lifesteal = 0, int lifestealmax = 0, class<BasicArmorBonus> armorbonustype = "ArmorBonus", sound meleesound = "", sound misssound = "");
-	action native A_FireBullets(float spread_xy, float spread_z, int numbullets, int damageperbullet, class<Actor> pufftype = "BulletPuff", int flags = 1, float range = 0);
+	action native A_FireBullets(float spread_xy, float spread_z, int numbullets, int damageperbullet, class<Actor> pufftype = "BulletPuff", int flags = 1, float range = 0, class<Actor> missile = "none", float spawnheight = 32, float spawnofs_xy = 0);
 	action native A_FireCustomMissile(class<Actor> missiletype, float angle = 0, bool useammo = true, int spawnofs_xy = 0, float spawnheight = 0, bool aimatangle = false, float pitch = 0);
 	action native A_FireProjectile(class<Actor> missiletype, float angle = 0, bool useammo = true, int spawnofs_xy = 0, float spawnheight = 0, int flags = 0, float pitch = 0);
-	action native A_RailAttack(int damage, int spawnofs_xy = 0, int useammo = true, color color1 = "", color color2 = "", int flags = 0, float maxdiff = 0, class<Actor> pufftype = "BulletPuff", float spread_xy = 0, float spread_z = 0, float range = 0, int duration = 0, float sparsity = 1.0, float driftspeed = 1.0, class<Actor> spawnclass = "none", float spawnofs_z = 0);
+	action native A_RailAttack(int damage, int spawnofs_xy = 0, int useammo = true, color color1 = "", color color2 = "", int flags = 0, float maxdiff = 0, class<Actor> pufftype = "BulletPuff", float spread_xy = 0, float spread_z = 0, float range = 0, int duration = 0, float sparsity = 1.0, float driftspeed = 1.0, class<Actor> spawnclass = "none", float spawnofs_z = 0, int spiraloffset = 270, int limit = 0);
 	action native A_Light(int extralight);
 	action native A_Light0();
 	action native A_Light1();
@@ -127,6 +127,7 @@ Actor BackpackItem : Inventory native
 
 ACTOR Armor : Inventory native
 {
+	+INVENTORY.ISARMOR	// [Doruk-Aksoy] UZDoom's: removed by DF_NO_ARMOR
 	Inventory.PickupSound "misc/armor_pkup"
 }
 
@@ -164,6 +165,7 @@ ACTOR CustomInventory : Inventory native {}
 
 Actor Health : Inventory native
 {
+	+INVENTORY.ISHEALTH	// [Doruk-Aksoy] UZDoom's: removed by DF_NO_HEALTH
 	Inventory.Amount 1
 	Inventory.MaxAmount 0
 	Inventory.PickupSound "misc/health_pkup"
@@ -171,12 +173,14 @@ Actor Health : Inventory native
 
 Actor HealthPickup : Inventory native
 {
+	+INVENTORY.ISHEALTH
 	Inventory.DefMaxAmount
 	+INVENTORY.INVBAR
 }
 
 Actor Key : Inventory native
 {
+	+INVENTORY.ISKEYITEM
 	+DONTGIB		// Don't disappear due to a crusher
 	+INVENTORY.INTERHUBSTRIP
 	Inventory.PickupSound "misc/k_pkup"
@@ -264,12 +268,14 @@ ACTOR PowerFlight : Powerup native
 
 ACTOR PowerWeaponLevel2 : Powerup native
 {
+	+INVENTORY.NOTELEPORTFREEZE	// [Doruk-Aksoy] UZDoom's: no freeze on a teleport while it runs
 	Powerup.Duration -40
 	Inventory.Icon "SPINBK0"
 }
 
 ACTOR PowerSpeed : Powerup native
 {
+	+INVENTORY.NOTELEPORTFREEZE
 	Powerup.Duration -45
 	Speed 1.5
 	Inventory.Icon "SPBOOT0"
@@ -392,6 +398,7 @@ ACTOR MapRevealer : Inventory native {}
 
 ACTOR PuzzleItem : Inventory native
 {
+	+INVENTORY.ISKEYITEM
 	+NOGRAVITY
 	+INVENTORY.INVBAR
 	Inventory.DefMaxAmount

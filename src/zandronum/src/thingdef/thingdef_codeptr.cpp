@@ -77,6 +77,7 @@
 #include "features/decorate-uzdoom/computation/radiusgive_compute.h"
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"
+#include "features/decals/decals.h"	// [Doruk-Aksoy] MarkActorSpray
 #include "v_video.h"
 #include "v_font.h"
 #include "doomstat.h"
@@ -94,6 +95,8 @@
 #include "features/actor-flags/actorflags.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
+#include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] A_SetMugshotState
 #include "cl_main.h"
 #include "cl_demo.h"
 #include "invasion.h"
@@ -108,6 +111,7 @@
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 
 static FRandom pr_camissile ("CustomActorfire");
@@ -523,26 +527,79 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 	}
 }
 
-DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSound)
+// [Doruk-Aksoy] A_StopSound's body, which A_StopSounds runs for each slot of its range.
+static void StopSoundFromState(AActor *self, AActor *stateowner, int slot)
 {
-	ACTION_PARAM_START(1);
-	ACTION_PARAM_INT(slot, 0);
-
 	// [AK] We need to handle this differently if the calling actor is a CustomInventory item
 	// being picked up. Let the server tell the clients to stop the sound.
 	if (( stateowner != NULL ) && ( stateowner != self ) && ( stateowner->IsKindOf( RUNTIME_CLASS( ACustomInventory ))))
 	{
 		if (( NETWORK_InClientMode( )) && (( stateowner->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false ))
 			return;
-		else if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-			SERVERCOMMANDS_StopSound( self, slot );
 	}
+
+	// [Doruk-Aksoy] Every stop goes out, as a client runs the state before the server's sounds reach it and stopped nothing.
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_StopSound( self, slot );
 
 	S_StopSound(self, slot);
 
 	// [AK] If we're the server, remove this channel from the list of looping channels.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVER_UpdateLoopingChannels( self, slot, 0, 0, 0, true );
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSound)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_INT(slot, 0);
+
+	StopSoundFromState(self, stateowner, slot);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_StopSounds(chanmin, chanmax) and A_StopAllSounds, from
+// uzdoom@4cf7c6351dcedf8b746dbf864fa9b07b1011d2cb and uzdoom@55284d46bf9eebcf2a332f16798e2302ec02388c.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSounds)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(chanmin, 0);
+	ACTION_PARAM_INT(chanmax, 1);
+
+	const SoundSlotRange range = ComputeStopSoundsRange(chanmin, chanmax);
+	for (int slot = range.first; slot <= range.last; slot++)
+		StopSoundFromState(self, stateowner, slot);
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_StopAllSounds)
+{
+	const SoundSlotRange range = ComputeStopSoundsRange(0, 0);
+	for (int slot = range.first; slot <= range.last; slot++)
+		StopSoundFromState(self, stateowner, slot);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_SoundVolume(slot, volume), uzdoom@ca55d8993f0f65362fc247a12259aeb75ae60e5e: the server
+// changes it and every client follows, as ACS SoundVolume does.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SoundVolume)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(slot, 0);
+	ACTION_PARAM_FLOAT(volume, 1);
+
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	S_ChangeSoundVolume(self, slot, volume);
+	zx::netreplication::SendSoundVolume(self, slot, volume);
 }
 
 //==========================================================================
@@ -648,16 +705,9 @@ enum
 	CHANF_LOOP		= 256,
 };
 
-DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
+// [Doruk-Aksoy] A_StartSound's body, which A_StartSoundIfNotSame runs too.
+static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int flags, float volume, float attenuation, float pitch)
 {
-	ACTION_PARAM_START(6);
-	ACTION_PARAM_SOUND(soundid, 0);
-	ACTION_PARAM_INT(slot, 1);
-	ACTION_PARAM_INT(flags, 2);
-	ACTION_PARAM_FLOAT(volume, 3);
-	ACTION_PARAM_FLOAT(attenuation, 4);
-	ACTION_PARAM_FLOAT(pitch, 5);
-
 	// [BC]-style: let the server drive actor sounds.
 	if ( NETWORK_InClientMode() )
 	{
@@ -699,6 +749,41 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
 
 		S_Sound( self, channel, soundid, volume, attenuation, true, enginePitch );	// true = replicate to clients
 	}
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
+{
+	ACTION_PARAM_START(6);
+	ACTION_PARAM_SOUND(soundid, 0);
+	ACTION_PARAM_INT(slot, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_FLOAT(volume, 3);
+	ACTION_PARAM_FLOAT(attenuation, 4);
+	ACTION_PARAM_FLOAT(pitch, 5);
+
+	StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_StartSoundIfNotSame(sound, checkagainst, ...), uzdoom@c926b7533f4ab359492b6a95888811109052471d:
+// A_StartSound unless the two sounds are the same for this actor, as a player's *land and *grunt can be.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSoundIfNotSame)
+{
+	ACTION_PARAM_START(7);
+	ACTION_PARAM_SOUND(soundid, 0);
+	ACTION_PARAM_SOUND(checkid, 1);
+	ACTION_PARAM_INT(slot, 2);
+	ACTION_PARAM_INT(flags, 3);
+	ACTION_PARAM_FLOAT(volume, 4);
+	ACTION_PARAM_FLOAT(attenuation, 5);
+	ACTION_PARAM_FLOAT(pitch, 6);
+
+	if (!S_AreSoundsEquivalent(self, int(soundid), int(checkid)))
+		StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSoundEx)
@@ -1383,6 +1468,11 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, ti ) )
 		return;
 
+	// [Kaori-Chani] features/net-snapshot: a mirror missile whose target is gone aims its trail
+	// back along its velocity, as the server's aims at the shooter behind it.
+	if ( ref == NULL )
+		ref = zx::netsnapshot::MirrorTrailAim( self, aimmode, ptr );
+
 	if (ref != NULL || aimmode==2)
 	{
 		if (ti) 
@@ -1582,6 +1672,72 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomMissile)
 // An even more customizable hitscan attack
 //
 //==========================================================================
+// [Doruk-Aksoy] A bullet's missile: its type, and its spawn height and sideways offset (uzdoom@3c7e1e0528).
+struct BulletMissile
+{
+	const PClass *type;
+	fixed_t height;
+	fixed_t offsetXY;
+};
+
+//==========================================================================
+//
+// [Doruk-Aksoy] uzdoom@7544adfc91's AimBulletMissile: the missile turned to the puff's base and sped along that line,
+// taking the puff as the pointers its flags name, a stand-in puff destroyed, and the missile then sent.
+//
+//==========================================================================
+static void AimBulletMissile(AActor *proj, AActor *puff, int flags, bool standIn, bool customBulletAttack)
+{
+	if (proj != NULL && puff != NULL)
+	{
+		A_Face(proj, puff, 0, 0, 0, 0, FAF_BOTTOM);
+		const angle_t an = proj->angle >> ANGLETOFINESHIFT;
+		const angle_t pitch = (angle_t)(proj->pitch) >> ANGLETOFINESHIFT;
+		const fixed_t flat = FixedMul(proj->Speed, finecosine[pitch]);
+		proj->velx = FixedMul(flat, finecosine[an]);
+		proj->vely = FixedMul(flat, finesine[an]);
+		proj->velz = -FixedMul(proj->Speed, finesine[pitch]);
+		const int pointers = ComputeBulletMissilePointers(flags, customBulletAttack, standIn);
+		if (pointers & kBulletMissileTarget) proj->target = puff;
+		if (pointers & kBulletMissileMaster) proj->master = puff;
+		if (pointers & kBulletMissileTracer) proj->tracer = puff;
+	}
+	if (puff != NULL && standIn)
+		puff->Destroy();
+	zx::netreplication::SendSpawnedMissile(proj);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_CustomBulletAttack's missile for one bullet (uzdoom@3c7e1e0528): spawned beside the shooter at
+// SpawnHeight, turned to the bullet's puff or to a stand-in puff where the bullet would have landed.
+//
+//==========================================================================
+static void FireCustomBulletMissile(AActor *self, const PClass *missile, fixed_t height, fixed_t offsetXY, AActor *puff,
+	angle_t pangle, int slope, fixed_t range, const PClass *pufftype, int flags, int laflags)
+{
+	const angle_t side = (pangle - ANGLE_90) >> ANGLETOFINESHIFT;
+	const fixed_t homeX = self->x, homeY = self->y;
+	// [Doruk-Aksoy] The shooter stands at the offset only while the missile spawns, as UZDoom's SetXYZ does.
+	self->x += FixedMul(offsetXY, finecosine[side]);
+	self->y += FixedMul(offsetXY, finesine[side]);
+	AActor *proj = P_SpawnMissileAngleZSpeed(self, self->z + self->GetBobOffset() + height, missile, self->angle, 0,
+		GetDefaultByType(missile)->Speed, self, false, false);
+	self->x = homeX;
+	self->y = homeY;
+	if (proj == NULL)
+		return;
+	const bool standIn = (puff == NULL);
+	if (standIn)
+		puff = P_LineAttack(self, pangle, range, slope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT);
+	if (puff == NULL)
+	{
+		zx::netreplication::SendSpawnedMissile(proj);
+		return;
+	}
+	AimBulletMissile(proj, puff, flags, standIn, true);
+}
+
 enum CBA_Flags
 {
 	CBAF_AIMFACING = 1,
@@ -1593,7 +1749,7 @@ enum CBA_Flags
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 {
-	ACTION_PARAM_START(8);
+	ACTION_PARAM_START(11);
 	ACTION_PARAM_ANGLE(Spread_XY, 0);
 	ACTION_PARAM_ANGLE(Spread_Z, 1);
 	ACTION_PARAM_INT(NumBullets, 2);
@@ -1603,6 +1759,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 	ACTION_PARAM_INT(Flags, 6);
 	// [rc4l] uzdoom@91bfe4cce: aim at any pointer, not just target.
 	ACTION_PARAM_INT(ptr, 7);
+	// [Doruk-Aksoy] uzdoom@3c7e1e0528: a missile fired at each bullet's puff.
+	ACTION_PARAM_CLASS(Missile, 8);
+	ACTION_PARAM_FIXED(SpawnHeight, 9);
+	ACTION_PARAM_FIXED(SpawnOfsXY, 10);
 
 	AActor *ref = COPY_AAPTR(self, ptr);
 
@@ -1646,7 +1806,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 			if (!(Flags & CBAF_NORANDOM))
 				damage *= ((pr_cabullet()%3)+1);
 
-			P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, pufftype, laflags);
+			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, pufftype, laflags);
+			if (Missile != NULL && !zx::net::InClientMode())
+				FireCustomBulletMissile(self, Missile, SpawnHeight, SpawnOfsXY, puff, angle, slope, Range, pufftype, Flags, laflags);
 		}
     }
 }
@@ -1779,6 +1941,28 @@ enum FB_Flags
 	FBF_NORANDOMPUFFZ = 32,
 };
 
+//==========================================================================
+//
+// [Doruk-Aksoy] A_FireBullets' missile for one bullet, on the server: fired along the shooter's aim and turned to the
+// bullet's puff, or to a stand-in puff where the bullet would have landed (uzdoom@376c9b0306).
+//
+//==========================================================================
+static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor *puff, int bangle, int bslope, fixed_t range,
+	const PClass *pufftype, int flags, int laflags)
+{
+	if (missile.type == NULL || zx::net::InClientMode())
+		return;
+	const angle_t side = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
+	AActor *proj = P_SpawnPlayerMissile(self, FixedMul(missile.offsetXY, finecosine[side]), FixedMul(missile.offsetXY, finesine[side]),
+		missile.height, missile.type, bangle, NULL, NULL, false, true, false);
+	if (proj == NULL)
+		return;
+	const bool standIn = (puff == NULL);
+	if (standIn)
+		puff = P_LineAttack(self, bangle, range, bslope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT);
+	AimBulletMissile(proj, puff, flags, standIn, false);
+}
+
 // [BB] This functions is needed to keep code duplication at a minimum while applying the spread power.
 void A_FireBulletsHelper ( AActor *self,
 						   int NumberOfBullets,
@@ -1791,7 +1975,8 @@ void A_FireBulletsHelper ( AActor *self,
 						   const angle_t Spread_XY,
 						   const angle_t Spread_Z,
 						   const int Flags,
-						   const int laflags )
+						   const int laflags,
+						   const BulletMissile &missile )
 {
 	if ((NumberOfBullets==1 && !player->refire) || NumberOfBullets==0)
 	{
@@ -1800,7 +1985,8 @@ void A_FireBulletsHelper ( AActor *self,
 		if (!(Flags & FBF_NORANDOM))
 			damage *= ((pr_cwbullet()%3)+1);
 
-		P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags);
+		AActor *puff = P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags);
+		FireBulletMissile(self, missile, puff, bangle, bslope, Range, PuffType, Flags, laflags);
 	}
 	else 
 	{
@@ -1825,21 +2011,27 @@ void A_FireBulletsHelper ( AActor *self,
 			if (!(Flags & FBF_NORANDOM))
 				damage *= ((pr_cwbullet()%3)+1);
 
-			P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags);
+			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags);
+			// [Doruk-Aksoy] Each missile leaves along the shooter's own aim, as UZDoom's do.
+			FireBulletMissile(self, missile, puff, bangle, bslope, Range, PuffType, Flags, laflags);
 		}
 	}
 }
 // [BB] This function should be called by all bullet firing weapons to reduce code duplication.
+// [Doruk-Aksoy] uzdoom@3c7e1e0528: Missile, SpawnHeight and SpawnOfsXY fire a missile at each bullet's puff.
 void A_CustomFireBullets( AActor *self,
 						  angle_t Spread_XY,
-						  angle_t Spread_Z, 
+						  angle_t Spread_Z,
 						  int NumberOfBullets,
 						  int DamagePerBullet,
 						  const PClass * PuffType,
 						  const char *AttackSound = NULL,
 						  int Flags = 1,
 						  fixed_t Range = 0,
-						  const bool pPlayAttacking = true ){
+						  const bool pPlayAttacking = true,
+						  const PClass *Missile = NULL,
+						  fixed_t SpawnHeight = 32 * FRACUNIT,
+						  fixed_t SpawnOfsXY = 0 ){
   	if ( self->player == NULL)
 		return;
 
@@ -1852,6 +2044,7 @@ void A_CustomFireBullets( AActor *self,
 	int bangle;
 	int bslope = 0;
 	int laflags = (Flags & FBF_NORANDOMPUFFZ)? LAF_NORANDOMPUFFZ : 0;
+	const BulletMissile missile = { Missile, SpawnHeight, SpawnOfsXY };
 
 	if ((Flags & FBF_USEAMMO) && weapon)
 	{
@@ -1907,12 +2100,12 @@ void A_CustomFireBullets( AActor *self,
 		return;
 	}
 
-	A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle, bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags );
+	A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle, bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags, missile );
 
 	if ( self->player->cheats2 & CF2_SPREAD )
 	{
-		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle + ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags );
-		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle - ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags );
+		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle + ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags, missile );
+		A_FireBulletsHelper ( self, NumberOfBullets, DamagePerBullet, player, bangle - ( ANGLE_45 / 3 ), bslope, Range, PuffType, Spread_XY, Spread_Z, Flags, laflags, missile );
 	}
 
 	// [BB] Even with the online hitscan decal hack (and clientside puffs), a client has to stop here.
@@ -1958,7 +2151,7 @@ void A_CustomFireBullets( AActor *self,
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireBullets)
 {
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(10);
 	ACTION_PARAM_ANGLE(Spread_XY, 0);
 	ACTION_PARAM_ANGLE(Spread_Z, 1);
 	ACTION_PARAM_INT(NumberOfBullets, 2);
@@ -1966,10 +2159,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireBullets)
 	ACTION_PARAM_CLASS(PuffType, 4);
 	ACTION_PARAM_INT(Flags, 5);
 	ACTION_PARAM_FIXED(Range, 6);
+	// [Doruk-Aksoy] uzdoom@3c7e1e0528: a missile fired at each bullet's puff.
+	ACTION_PARAM_CLASS(Missile, 7);
+	ACTION_PARAM_FIXED(SpawnHeight, 8);
+	ACTION_PARAM_FIXED(SpawnOfsXY, 9);
 
 	if (!self->player) return;
 
-	A_CustomFireBullets( self, Spread_XY, Spread_Z, NumberOfBullets, DamagePerBullet, PuffType, NULL, Flags, Range);
+	A_CustomFireBullets( self, Spread_XY, Spread_Z, NumberOfBullets, DamagePerBullet, PuffType, NULL, Flags, Range, true, Missile, SpawnHeight, SpawnOfsXY);
 }
 
 
@@ -2282,7 +2479,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 //==========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RailAttack)
 {
-	ACTION_PARAM_START(16);
+	ACTION_PARAM_START(18);
 	ACTION_PARAM_INT(Damage, 0);
 	ACTION_PARAM_INT(Spawnofs_XY, 1);
 	ACTION_PARAM_BOOL(UseAmmo, 2);
@@ -2299,6 +2496,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RailAttack)
 	ACTION_PARAM_FLOAT(DriftSpeed, 13);
 	ACTION_PARAM_CLASS(SpawnClass, 14);
 	ACTION_PARAM_FIXED(Spawnofs_Z, 15);
+	// [Doruk-Aksoy] uzdoom@6a6836b1e7 and uzdoom@2d4eb8dde4: the trail's spiral start and the hits the rail stops after.
+	ACTION_PARAM_INT(SpiralOffset, 16);
+	ACTION_PARAM_INT(Limit, 17);
 	
 	if(Range==0) Range=8192*FRACUNIT;
 	if(Sparsity==0) Sparsity=1.0;
@@ -2336,7 +2536,26 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RailAttack)
 		slope = pr_crailgun.Random2() * (Spread_Z / 255);
 	}
 
-	P_RailAttackWithPossibleSpread (self, Damage, Spawnofs_XY, Spawnofs_Z, Color1, Color2, MaxDiff, Flags, PuffType, angle, slope, Range, Duration, Sparsity, DriftSpeed, SpawnClass);
+	FRailParams p;
+	p.source = self;
+	p.damage = Damage;
+	p.offset_xy = Spawnofs_XY;
+	p.offset_z = Spawnofs_Z;
+	p.color1 = Color1;
+	p.color2 = Color2;
+	p.maxdiff = MaxDiff;
+	p.flags = Flags;
+	p.puff = PuffType;
+	p.angleoffset = angle;
+	p.pitchoffset = slope;
+	p.distance = Range;
+	p.duration = Duration;
+	p.sparsity = Sparsity;
+	p.drift = DriftSpeed;
+	p.spawnclass = SpawnClass;
+	p.SpiralOffset = SpiralOffset;
+	p.limit = Limit;
+	P_RailAttackWithPossibleSpread (p);
 }
 
 //==========================================================================
@@ -2354,7 +2573,7 @@ enum
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 {
-	ACTION_PARAM_START(16);
+	ACTION_PARAM_START(19);
 	ACTION_PARAM_INT(Damage, 0);
 	ACTION_PARAM_INT(Spawnofs_XY, 1);
 	ACTION_PARAM_COLOR(Color1, 2);
@@ -2371,6 +2590,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	ACTION_PARAM_FLOAT(DriftSpeed, 13);
 	ACTION_PARAM_CLASS(SpawnClass, 14);
 	ACTION_PARAM_FIXED(Spawnofs_Z, 15);
+	// [Doruk-Aksoy] uzdoom@6a6836b1e7: the trail's spiral start; limit (17) is read and, as in UZDoom, left unused.
+	ACTION_PARAM_INT(SpiralOffset, 16);
+	// [Doruk-Aksoy] uzdoom@06c97d898b: how many tics of the target's movement the aim trails behind.
+	ACTION_PARAM_FIXED(VelEffect, 18);
 
 	if(Range==0) Range=8192*FRACUNIT;
 	if(Sparsity==0) Sparsity=1.0;
@@ -2421,8 +2644,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	if (aim)
 	{
 		saved_angle = self->angle = R_PointToAngle2 (self->x, self->y,
-										self->target->x - self->target->velx * 3,
-										self->target->y - self->target->vely * 3);
+										self->target->x - FixedMul(self->target->velx, VelEffect),
+										self->target->y - FixedMul(self->target->vely, VelEffect));
 
 		if (aim == CRF_AIMDIRECT)
 		{
@@ -2433,8 +2656,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
 			self->angle = R_PointToAngle2 (self->x, self->y,
-											self->target->x - self->target->velx * 3,
-											self->target->y - self->target->vely * 3);
+											self->target->x - FixedMul(self->target->velx, VelEffect),
+											self->target->y - FixedMul(self->target->vely, VelEffect));
 		}
 
 		if (self->target->flags & MF_SHADOW)
@@ -2461,7 +2684,25 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 		slopeoffset = pr_crailgun.Random2() * (Spread_Z / 255);
 	}
 
-	P_RailAttackWithPossibleSpread (self, Damage, Spawnofs_XY, Spawnofs_Z, Color1, Color2, MaxDiff, Flags, PuffType, angleoffset, slopeoffset, Range, Duration, Sparsity, DriftSpeed, SpawnClass);
+	FRailParams p;
+	p.source = self;
+	p.damage = Damage;
+	p.offset_xy = Spawnofs_XY;
+	p.offset_z = Spawnofs_Z;
+	p.color1 = Color1;
+	p.color2 = Color2;
+	p.maxdiff = MaxDiff;
+	p.flags = Flags;
+	p.puff = PuffType;
+	p.angleoffset = angleoffset;
+	p.pitchoffset = slopeoffset;
+	p.distance = Range;
+	p.duration = Duration;
+	p.sparsity = Sparsity;
+	p.drift = DriftSpeed;
+	p.spawnclass = SpawnClass;
+	p.SpiralOffset = SpiralOffset;
+	P_RailAttackWithPossibleSpread (p);
 
 	self->x = saved_x;
 	self->y = saved_y;
@@ -3518,6 +3759,25 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_LogFloat)
 	Printf("%g\n", num);
 }
 
+// [Doruk-Aksoy] A render style and its alpha, set on the server (or an actor of this client's own) and sent, as A_SetTranslucent always did.
+static void SetActorStyleAndAlpha(AActor *self, fixed_t alpha, ERenderStyle style)
+{
+	// [Leo] This is handled server-side.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	self->RenderStyle.Flags &= ~STYLEF_Alpha1;
+	self->alpha = clamp<fixed_t>(alpha, 0, FRACUNIT);
+	self->RenderStyle = style;
+
+	// [Leo] Inform the clients about the alpha change and RenderStyle.
+	if ( NETWORK_IsActorClientHandled( self ) == false )
+	{
+		zx::netreplication::SendThingProperty(self, APROP_RenderStyle);
+		zx::netreplication::SendThingProperty(self, APROP_Alpha);
+	}
+}
+
 //===========================================================================
 //
 // A_SetTranslucent
@@ -3529,22 +3789,23 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTranslucent)
 	ACTION_PARAM_FIXED(alpha, 0);
 	ACTION_PARAM_INT(mode, 1);
 
-	// [Leo] This is handled server-side.
-	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
-		return;
-
 	mode = mode == 0 ? STYLE_Translucent : mode == 2 ? STYLE_Fuzzy : STYLE_Add;
+	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
+}
 
-	self->RenderStyle.Flags &= ~STYLEF_Alpha1;
-	self->alpha = clamp<fixed_t>(alpha, 0, FRACUNIT);
-	self->RenderStyle = ERenderStyle(mode);
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_SetRenderStyle sets any render style with its alpha, as A_SetTranslucent sets three.
+//
+//===========================================================================
 
-	// [Leo] Inform the clients about the alpha change and RenderStyle.
-	if (( NETWORK_GetState() == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( self ) == false ))
-	{
-		SERVERCOMMANDS_SetThingProperty(self, APROP_RenderStyle);
-		SERVERCOMMANDS_SetThingProperty(self, APROP_Alpha);
-	}
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRenderStyle)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_FIXED(alpha, 0);
+	ACTION_PARAM_INT(mode, 1);
+
+	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
 }
 
 //===========================================================================
@@ -4363,8 +4624,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckRange)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropInventory)
 {
-	ACTION_PARAM_START(1);
+	ACTION_PARAM_START(2);
 	ACTION_PARAM_CLASS(drop, 0);
+	ACTION_PARAM_INT(amount, 1);
 
 	// [BC] This is handled server-side.
 	if ( NETWORK_InClientMode() )
@@ -4378,9 +4640,51 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropInventory)
 		AInventory * inv = self->FindInventory(drop);
 		if (inv)
 		{
-			self->DropInventory(inv);
+			self->DropInventory(inv, amount);
 		}
 	}
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_CopySpriteFrame(from, to, flags), as UZDoom's: the server copies and sends the result.
+//
+//==========================================================================
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CopySpriteFrame)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(from, 0);
+	ACTION_PARAM_INT(to, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	ACTION_SET_RESULT(false);
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	AActor *copyfrom = COPY_AAPTR(self, from);
+	AActor *copyto = COPY_AAPTR(self, to);
+	const SpriteFrameCopy copy = ComputeCopySpriteFrame(copyfrom != NULL, copyto != NULL, copyfrom == copyto, flags);
+	if (!copy.copies)
+		return;
+
+	if (copy.sprite) copyto->sprite = copyfrom->sprite;
+	if (copy.frame) copyto->frame = copyfrom->frame;
+	zx::netreplication::SendCopiedLook( copyto, copyto == self );
+	ACTION_SET_RESULT(true);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_SprayDecal(name, dist), as far as UZDoom's DECORATE reaches; each machine marks its own walls, a server none.
+//
+//==========================================================================
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SprayDecal)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STRING(name, 0);
+	ACTION_PARAM_FIXED(dist, 1);
+
+	zx::decals::MarkActorSpray(self, name, dist);
 }
 
 
@@ -4391,20 +4695,40 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropInventory)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetBlend)
 {
-	ACTION_PARAM_START(4);
+	ACTION_PARAM_START(5);
 	ACTION_PARAM_COLOR(color, 0);
 	ACTION_PARAM_FLOAT(alpha, 1);
 	ACTION_PARAM_INT(tics, 2);
 	ACTION_PARAM_COLOR(color2, 3);
+	ACTION_PARAM_FLOAT(alpha2, 4);
 
 	if (color == MAKEARGB(255,255,255,255)) color=0;
 	if (color2 == MAKEARGB(255,255,255,255)) color2=0;
-	if (!color2.a)
+	// [Doruk-Aksoy] Zandronum's fade out keeps its colour; UZDoom's fades to black, which only a fade to an alpha of its own does here.
+	if (ComputeBlendKeepsFirstColor(color2.a, alpha2))
 		color2 = color;
 
+	// [Doruk-Aksoy] uzdoom@fa0082aef6fcb4aa84bb8bb2b8028ed47b1030e2: a second alpha fades in or between, and the fade ends clear.
 	new DFlashFader(color.r/255.0f, color.g/255.0f, color.b/255.0f, alpha,
-					color2.r/255.0f, color2.g/255.0f, color2.b/255.0f, 0,
-					(float)tics/TICRATE, self);
+					color2.r/255.0f, color2.g/255.0f, color2.b/255.0f, alpha2,
+					(float)tics/TICRATE, self, true);
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] A_SetMugshotState(name), uzdoom@fb3d4bd42a7b46d0652c87a0cde7b0c641d095bd: the mugshot
+// of whoever views from this actor, which the server sends them.
+//
+//===========================================================================
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetMugshotState)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_STRING(name, 0);
+
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	zx::decorateuzdoom::SetMugShotState(self, name, true);
 }
 
 
@@ -5613,6 +5937,50 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeFlag)
 
 //===========================================================================
 //
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_SetFriendly, A_ChangeCountFlags and A_ChangeLinkFlags, each a named flag change through
+// features/actor-flags, which keeps the map's totals, relinks and tells clients as A_ChangeFlag does.
+//
+//===========================================================================
+
+// [Doruk-Aksoy] UZDoom's FLAG_NO_CHANGE (-1) leaves the flag alone, and any other value sets it when not 0.
+static void ChangeFlagUnlessNoChange(AActor *self, const char *flag, int value)
+{
+	if (value != -1)
+		zx::actorflags::ChangeActorFlag(self, flag, value != 0, false, false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetFriendly)
+{
+	ACTION_PARAM_START(1);
+	ACTION_PARAM_BOOL(set, 0);
+
+	zx::actorflags::ChangeActorFlag(self, "FRIENDLY", set, false, false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeCountFlags)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(kill, 0);
+	ACTION_PARAM_INT(item, 1);
+	ACTION_PARAM_INT(secret, 2);
+
+	ChangeFlagUnlessNoChange(self, "COUNTKILL", kill);
+	ChangeFlagUnlessNoChange(self, "COUNTITEM", item);
+	ChangeFlagUnlessNoChange(self, "COUNTSECRET", secret);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ChangeLinkFlags)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(blockmap, 0);
+	ACTION_PARAM_INT(sector, 1);
+
+	ChangeFlagUnlessNoChange(self, "NOBLOCKMAP", blockmap);
+	ChangeFlagUnlessNoChange(self, "NOSECTOR", sector);
+}
+
+//===========================================================================
+//
 // A_CheckFlag
 //
 //===========================================================================
@@ -6270,6 +6638,39 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 		pitch = clamp<int>(pitch, min, max);
 	}
 	ref->SetPitch(pitch, !!(flags & SPF_INTERPOLATE));
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: A_FaceMovementDirection turns an actor to where it moves, each turn bounded by its limit, run where
+// A_SetAngle and A_SetPitch run.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FaceMovementDirection)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_DOUBLE(offset, 0);
+	ACTION_PARAM_DOUBLE(anglelimit, 1);
+	ACTION_PARAM_DOUBLE(pitchlimit, 2);
+	ACTION_PARAM_INT(flags, 3);
+	ACTION_PARAM_INT(ptr, 4);
+
+	AActor *mobj = COPY_AAPTR(self, ptr);
+	if (mobj == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+	// [Doruk-Aksoy] Pitch is a signed angle, so it is read as one before turning into degrees.
+	const FaceMovementTurn turn = ComputeFaceMovementDirection(ANGLE2DBL(mobj->angle), ANGLE2DBL((int)(angle_t)mobj->pitch),
+		FIXED2DBL(mobj->velx), FIXED2DBL(mobj->vely), FIXED2DBL(mobj->velz), offset, anglelimit, pitchlimit, flags);
+	ACTION_SET_RESULT(turn.acts);
+	const bool interpolate = (flags & kFmdfInterpolate) != 0;
+	if (turn.setAngle)
+		mobj->SetAngle(FLOAT2ANGLE(turn.angle), interpolate);
+	if (turn.setPitch)
+		mobj->SetPitch((int)FLOAT2ANGLE(turn.pitch), interpolate);
 }
 
 //===========================================================================

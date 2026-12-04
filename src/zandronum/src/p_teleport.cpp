@@ -44,8 +44,22 @@
 #include "sv_commands.h"
 #include "network.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "d_player.h"
+#include "a_artifacts.h"
+#include "features/decorate-uzdoom/computation/itemflags_compute.h"
 
 #define FUDGEFACTOR		10
+
+// [Doruk-Aksoy] The tics a teleport freezes a player for, as UZDoom's PlayerPawn.GetTeleportFreezeTime.
+static int TeleportFreezeTics(AActor *thing)
+{
+	bool noFreeze = false;
+	for (AInventory *item = thing->Inventory; item != NULL && !noFreeze; item = item->Inventory)
+		noFreeze = item->IsKindOf(RUNTIME_CLASS(APowerup)) && (item->ItemFlags & IF_NOTELEPORTFREEZE);
+	// [Doruk-Aksoy] A class's defaults are no constructed object, so the live actor answers IsKindOf.
+	const int freezeTime = thing->IsKindOf(RUNTIME_CLASS(APlayerPawn)) ? static_cast<const APlayerPawn *>(thing->GetDefault())->TeleportFreezeTime : 18;
+	return zx::decorateuzdoom::ComputeTeleportFreezeTics(freezeTime, noFreeze);
+}
 
 static FRandom pr_teleport ("Teleport");
 
@@ -243,9 +257,8 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 	// [BC] && bHaltVelocity.
 	if (thing->player && (useFog || !keepOrientation) && bHaltVelocity)
 	{
-		// Freeze player for about .5 sec
-		if (thing->Inventory == NULL || thing->Inventory->GetSpeedFactor() <= FRACUNIT)
-			thing->reactiontime = 18;
+		// [Doruk-Aksoy] uzdoom@b6d0d5008e: Player.TeleportFreezeTime, none while a powerup carries NOTELEPORTFREEZE.
+		thing->reactiontime = TeleportFreezeTics(thing);
 	}
 	if (thing->flags & MF_MISSILE)
 	{

@@ -662,7 +662,8 @@ bool P_MorphedDeath(AActor *actor, AActor **morphed, int *morphedstyle, int *mor
 		}
 		// [rc4l] uzdoom@cfe97b0f0: a morphed monster that dies without unmorphing still has to run
 		// A_BossDeath for the real actor, or a boss killed while morphed never triggers its special.
-		if (realme->flags4 & MF4_BOSSDEATH)
+		// [Doruk-Aksoy] A MorphedMonster spawned as itself has no unmorphed actor to run it for.
+		if (realme != NULL && (realme->flags4 & MF4_BOSSDEATH))
 		{
 			realme->health = 0;	// make sure that A_BossDeath considers it dead.
 			CALL_ACTION(A_BossDeath, realme);

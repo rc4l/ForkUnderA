@@ -154,6 +154,11 @@ enum
 	// (it is read locally only), so no existing value shifts and nothing on the wire changes.
 	IF_TRANSFER			= 1<<25,	// All inventory items that the inventory item contains is also transfered to the pickuper
 	IF_UNCLEARABLE		= 1<<26,	// [Doruk-Aksoy] UZDoom's: ClearInventory leaves the item alone.
+	IF_NOTELEPORTFREEZE	= 1<<27,	// [Doruk-Aksoy] uzdoom@2d58a28cc3: a powerup that keeps its owner from freezing on a teleport.
+	IF_NOSCREENBLINK	= 1<<28,	// [Doruk-Aksoy] UZDoom's: the powerup's blend does not blink as it runs out.
+	IF_ISARMOR			= 1<<29,	// [Doruk-Aksoy] uzdoom@12915b5f6e: removed by DF_NO_ARMOR.
+	IF_ISHEALTH			= 1<<30,	// [Doruk-Aksoy] uzdoom@12915b5f6e: removed by DF_NO_HEALTH.
+	IF_ISKEYITEM		= 1u<<31,	// [Doruk-Aksoy] UZDoom's: marks a key or puzzle item, for mods to check.
 
 };
 
@@ -212,7 +217,7 @@ public:
 	virtual void AttachToOwner (AActor *other);
 	virtual void DetachFromOwner ();
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool GoAway ();
 	virtual void GoAwayAndDie ();
 	virtual bool HandlePickup (AInventory *item);
@@ -263,7 +268,7 @@ public:
 	AInventory *CreateCopy (AActor *other);
 	bool HandlePickup (AInventory *item);
 	const PClass *GetParentAmmo () const;
-	AInventory *CreateTossable ();
+	AInventory *CreateTossable (int amt = -1);
 
 	int BackpackAmount, BackpackMaxAmount;
 };
@@ -328,7 +333,7 @@ public:
 	virtual void AttachToOwner (AActor *other);
 	virtual bool HandlePickup (AInventory *item);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool TryPickup (AActor *&toucher);
 	virtual bool TryPickupRestricted (AActor *&toucher);
 	virtual bool PickupForAmmo (AWeapon *ownedWeapon);
@@ -396,6 +401,8 @@ enum
 	WIF_ALLOW_WITH_RESPAWN_INVUL	= 0x00020000,	// The player can continue to wield this weapon even with respawn invulnerability active.
 	WIF_NOLMS						= 0x00040000,	// Don't give this weapon in LMS games.
 	WIF_NOAUTOSWITCHTO				= 0x00080000,	// [Doruk-Aksoy] uzdoom@1a0398ae5: never switched to on an ammo pickup (MBF21's NOAUTOSWITCHTO)
+	WIF_NODEATHDESELECT				= 0x00100000,	// [Doruk-Aksoy] UZDoom's: the weapon is not lowered when its holder dies.
+	WIF_NODEATHINPUT				= 0x00200000,	// [Doruk-Aksoy] UZDoom's: a dead holder cannot fire, switch or use its buttons.
 
 	WIF_CHEATNOTWEAPON	=	0x08000000,	// Give cheat considers this not a weapon (used by Sigil)
 
@@ -440,7 +447,7 @@ public:
 
 	virtual void Serialize (FArchive &arc);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool HandlePickup (AInventory *item);
 	virtual bool Use (bool pickup);
 };
@@ -524,7 +531,7 @@ class AHexenArmor : public AArmor
 public:
 	virtual void Serialize (FArchive &arc);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool HandlePickup (AInventory *item);
 	virtual void AbsorbDamage (int damage, FName damageType, int &newdamage);
 	virtual void DepleteOrDestroy ();
@@ -566,7 +573,7 @@ public:
 	void Serialize (FArchive &arc);
 	bool HandlePickup (AInventory *item);
 	AInventory *CreateCopy (AActor *other);
-	AInventory *CreateTossable ();
+	AInventory *CreateTossable (int amt = -1);
 	void DetachFromOwner ();
 
 	bool bDepleted;

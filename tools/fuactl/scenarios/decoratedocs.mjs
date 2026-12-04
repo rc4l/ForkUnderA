@@ -6,7 +6,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, onSnapshots, who, result } from "../src/netacs.mjs";
-import { allDecorateExamples, decorateExampleFaults, decorateLump } from "../src/decoratedocs.mjs";
+import { allDecorateExamples, allLumpExamples, decorateExampleFaults, decorateLump, sideLumps } from "../src/decoratedocs.mjs";
 
 export const PLAYER = { x: 128, y: 512 };
 
@@ -19,8 +19,9 @@ export function buildDocsMap() {
   return m;
 }
 
-export function buildDocsPk3(examples) {
-  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDocsMap())) }, { name: "decorate.txt", data: Buffer.from(decorateLump(examples), "latin1") }]);
+export function buildDocsPk3(examples, lumps = []) {
+  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDocsMap())) }, { name: "decorate.txt", data: Buffer.from(decorateLump(examples), "latin1") },
+    ...sideLumps(lumps)]);
 }
 
 const classesOf = (examples) => examples.flatMap((e) => e.classes);
@@ -73,10 +74,10 @@ export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 } }
 export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }]);
 
 // [Doruk-Aksoy] A class two samples define fails before any launch, as one lump cannot hold both.
-export async function compareDocs(opts, { examples = allDecorateExamples(), compare = compareOfflineAndOnline } = {}) {
+export async function compareDocs(opts, { examples = allDecorateExamples(), lumps = allLumpExamples(), compare = compareOfflineAndOnline } = {}) {
   const faults = decorateExampleFaults(examples);
   if (faults.length) return { lines: faults.map((f) => `FAIL ${f}`), failed: faults.length };
-  return compare({ ...opts, wad: buildDocsPk3(examples), ...judgeWith(examples) });
+  return compare({ ...opts, wad: buildDocsPk3(examples, lumps), ...judgeWith(examples) });
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "decoratedocs", maps: ["MAP01"], sides: SIDES, configs: CONFIGS }), compareDocs);

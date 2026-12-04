@@ -73,6 +73,7 @@
 #include <cstring>
 #include "features/sector-damage/computation/sectordamage_compute.h"
 #include "features/decorate-uzdoom/computation/chaseflags_compute.h"	// [Doruk-Aksoy] A_Chase's and A_Wander's CHF_ flags
+#include "features/decorate-uzdoom/computation/physicsprops_compute.h"	// [Doruk-Aksoy] DropAmmoFactorMultiplier
 #include "features/net-session/netrole.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
@@ -3425,6 +3426,11 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 		{
 			target_z = other->z + other->height / 2;
 		}
+		// [Doruk-Aksoy] uzdoom@69cbb7a38: a caller shorter than 32 looks from its own middle.
+		if (source_z >= self->z + self->height)
+		{
+			source_z = self->z + self->height / 2;
+		}
 
 		// [rc4l] uzdoom@53fd57d6b -- FAF_* pick an explicit aim height. Note there is no
 		// +32*FRACUNIT here on purpose; that is what FAF_BOTTOM exists to opt out of.
@@ -3443,7 +3449,8 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 		double dist_z = (double)(target_z - source_z);
 		double dist = sqrt(dist_x*dist_x + dist_y*dist_y + dist_z*dist_z);
 
-		int other_pitch = (int)rad2bam(asin(dist_z / dist));
+		// [Doruk-Aksoy] uzdoom@d46ceafd35: negative pitch looks up, so a target above gives a negative pitch.
+		int other_pitch = -(int)rad2bam(asin(dist_z / dist));
 
 		if (max_pitch != 0)
 		{
@@ -3589,7 +3596,10 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingAngle( self );
 
-	P_RailAttack (self, self->GetMissileDamage (0, 1), 0);
+	FRailParams p;
+	p.source = self;
+	p.damage = self->GetMissileDamage (0, 1);
+	P_RailAttack (p);
 	self->pitch = saved_pitch;
 }
 
@@ -3683,6 +3693,9 @@ void ModifyDropAmount(AInventory *inv, int dropamount)
 		dropammofactor = FRACUNIT/2;
 		flagmask = 0;
 	}
+	// [Doruk-Aksoy] Ammo's own DropAmmoFactorMultiplier on top (uzdoom@987a07bc).
+	if (inv->IsKindOf(RUNTIME_CLASS(AAmmo)))
+		dropammofactor = zx::decorateuzdoom::ComputeDropAmmoFactor(dropammofactor.Raw(), zx::decorateuzdoom::DropAmmoFactorMultiplier(inv).Raw());
 
 	if (dropamount > 0)
 	{

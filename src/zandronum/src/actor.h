@@ -60,6 +60,7 @@
 #include <limits>
 #include "features/netids/computation/netidsearch_compute.h"   // [rc4l] IDList's bitmap of free ids
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
+#include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 
 struct subsector_t;
 //
@@ -919,6 +920,19 @@ enum
 	AMETA_FriendlySeeBlocks,	// int, 10 by default
 	AMETA_MinRespawnTics,		// int, 0 by default
 	AMETA_RespawnDice,			// int, 4 by default
+	AMETA_PushSound,			// sound, none by default
+	AMETA_MaxSlopeSteepness,	// fixed, STEEPSLOPE by default
+	AMETA_LandingSpeed,			// fixed, -8 by default
+	AMETA_FloatBobStrength,		// fixed, 1.0 by default
+	AMETA_FloatBobFactor,		// fixed, 1.0 by default
+	AMETA_DropAmmoFactorMultiplier,	// fixed, 1.0 by default
+	AMETA_PuzzFailSound,		// sound, *puzzfail by default
+	AMETA_ReflectType,			// int, 0 by default
+	AMETA_MorphMonsterClass,	// name, none by default
+	AMETA_CameraFOV,			// fixed, 90 by default
+	AMETA_WeaponScaleX,			// fixed, 1.0 by default
+	AMETA_WeaponScaleY,			// fixed, 1.2 by default
+	AMETA_LookScale,			// fixed, 0 (no adjustment) by default
 };
 
 struct FDropItem 
@@ -1125,7 +1139,7 @@ public:
 	virtual bool UseInventory (AInventory *item);
 
 	// Tosses an item out of the inventory.
-	virtual AInventory *DropInventory (AInventory *item);
+	virtual AInventory *DropInventory (AInventory *item, int amt = 1);	// [Doruk-Aksoy] amt: how many to drop (uzdoom@e2d5a708f8)
 
 	// Removes all items from the inventory.
 	void ClearInventory();
@@ -1199,12 +1213,23 @@ public:
 		 {
 			 return 0;
 		 }
-		 return BobOffsetAt(FloatBobPhase + level.maptime, ticfrac);
+		 return BobOffsetAt(BobPosition(), BobStrength(), ticfrac);
 	}
-	// [rc4l] The float bob at a tic of its phase, ticfrac of the way through it, which features/gamecopy's actor records read too.
-	static fixed_t BobOffsetAt(int phaseTic, fixed_t ticfrac)
+	// [Doruk-Aksoy] Where its bob stands this tic in fixed tics, with its class's FloatBobFactor, as uzdoom@994078fe.
+	int64_t BobPosition() const
 	{
-		 return finesine[(int)(MulScale22((phaseTic << FRACBITS) + ticfrac, FINEANGLES) & FINEMASK)] * 8;
+		 return zx::decorateuzdoom::ComputeBobPosition(FloatBobPhase, level.maptime, GetClass()->Meta.GetMetaFixed(AMETA_FloatBobFactor, FRACUNIT).Raw());
+	}
+	// [Doruk-Aksoy] Its class's FloatBobStrength, as uzdoom@2c7a0c87.
+	fixed_t BobStrength() const
+	{
+		 return GetClass()->Meta.GetMetaFixed(AMETA_FloatBobStrength, FRACUNIT);
+	}
+	// [rc4l] The float bob at a position of its phase in fixed tics, ticfrac of the way on, which features/gamecopy's actor records read too.
+	static fixed_t BobOffsetAt(int64_t position, fixed_t strength, fixed_t ticfrac)
+	{
+		 const fixed_t offset = finesine[(int)(MulScale22(position + ticfrac.Raw(), FINEANGLES) & FINEMASK)] * 8;
+		 return zx::decorateuzdoom::ComputeBobStrength(offset.Raw(), strength.Raw());
 	}
 
 	// Enter the crash state
