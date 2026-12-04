@@ -3,7 +3,7 @@
 Every decal in the level is made here, on walls, floors and ceilings alike, under one rule. The decal classes (`DBaseDecal`, `DImpactDecal`, `DFlatDecal`) keep their constructors from everyone but this module's `Maker`, and the old entry points (`DImpactDecal::StaticCreate`, `ShootDecal`, the projected decal spawners) are gone, so a new caller cannot place a mark around the rule.
 
 - `decals.h`/`.cpp`: the entry points each source calls, which describe the hit and hand it to `Maker::Mark`:
-  - `MarkShot` (a hitscan or a rail), `MarkRailEnd` (a rail its server drew that the client did not predict, retraced), `MarkMissile`, `MarkBlood`, `MarkSpray`, `ShootMark` (a map thing or a script);
+  - `MarkShot` (a hitscan or a rail), `MarkRailEnd` (a rail its server drew that the client did not predict, retraced), `MarkMissile`, `MarkBlood`, `MarkSpray`, `MarkActorSpray` (DECORATE's `A_SprayDecal`, traced along the actor's angle and pitch by `ComputeSprayDirection`), `ShootMark` (a map thing or a script);
   - `WallAcceptsClone`, which spreading asks before a clone goes on a neighbouring wall;
   - `SurfaceRefusesMarks`, the world pass's per-pixel bit (texFlags 16384, alpha 0.75 in the G-buffer normal), so a floor mark's projection does not paint a surface that refuses one.
 - `Maker::Mark` takes every mark through the same steps: refused before its template is chosen where stock refused it then, chosen, judged on its surface, then made. A wall decal is stock's `StaticCreate`, its lower decal first and spread with `cl_spreaddecals`. A permanent decal sticks wherever its trace stopped, as stock's does. A floor or ceiling mark and its lower decals are `DFlatDecal`s.
@@ -43,6 +43,7 @@ Every decal in the level is made here, on walls, floors and ceilings alike, unde
   - `P_TraceBleed`: `MarkBlood` for any surface its trace reaches.
 - `p_mobj.cpp` `P_ExplodeMissile`: `MarkMissile`, with the velocity it had before it stopped.
 - `d_net.cpp` `DEM_SPRAY`: `MarkSpray`.
+- `thingdef/thingdef_codeptr.cpp` `A_SprayDecal`: `MarkActorSpray`, an impact, so a server refuses it and each client makes its own; scenario `decoratespray`.
 - `cl_main.cpp` `WeaponRailgun::Execute`: `MarkRailEnd` where the server says the rail stopped on a surface.
 - `p_acs.cpp` `DoSpawnDecal`, `cl_main.cpp` `SVC2_SHOOTDECAL`, `g_shared/a_decals.cpp` `ADecal::BeginPlay`: `ShootMark`.
 - `g_shared/a_decals.cpp`:

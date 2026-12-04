@@ -450,7 +450,7 @@ AInventory *AHexenArmor::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *AHexenArmor::CreateTossable ()
+AInventory *AHexenArmor::CreateTossable (int amt)
 {
 	return NULL;
 }

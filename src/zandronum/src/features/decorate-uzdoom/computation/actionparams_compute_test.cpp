@@ -136,3 +136,54 @@ TEST(ActionParamsCompute, BlendKeepsItsFirstColourOnlyForAFadeOutWithoutASecondC
 	EXPECT_FALSE(ComputeBlendKeepsFirstColor(0, 0.5f));
 	EXPECT_FALSE(ComputeBlendKeepsFirstColor(255, 0.f));
 }
+
+TEST(ActionParamsCompute, CopySpriteFrameCopiesTheUnrefusedPartsBetweenTwoDifferentActors)
+{
+	const SpriteFrameCopy both = ComputeCopySpriteFrame(true, true, false, 0);
+	EXPECT_TRUE(both.copies && both.sprite && both.frame);
+	const SpriteFrameCopy frameOnly = ComputeCopySpriteFrame(true, true, false, kCpsfNoSprite);
+	EXPECT_TRUE(frameOnly.copies && !frameOnly.sprite && frameOnly.frame);
+	const SpriteFrameCopy spriteOnly = ComputeCopySpriteFrame(true, true, false, kCpsfNoFrame);
+	EXPECT_TRUE(spriteOnly.copies && spriteOnly.sprite && !spriteOnly.frame);
+	EXPECT_FALSE(ComputeCopySpriteFrame(true, true, false, kCpsfNoSprite | kCpsfNoFrame).copies);
+	EXPECT_FALSE(ComputeCopySpriteFrame(false, true, false, 0).copies);
+	EXPECT_FALSE(ComputeCopySpriteFrame(true, false, false, 0).copies);
+	EXPECT_FALSE(ComputeCopySpriteFrame(true, true, true, 0).copies);
+}
+
+TEST(ActionParamsCompute, ADropTakesOneByDefaultAndNeverMoreThanIsHeld)
+{
+	EXPECT_EQ(ComputeTossAmount(10, -1), 1);
+	EXPECT_EQ(ComputeTossAmount(10, 4), 4);
+	EXPECT_EQ(ComputeTossAmount(10, 40), 10);
+	EXPECT_EQ(ComputeTossAmount(10, 0), 0);
+	EXPECT_EQ(ComputeTossAmount(0, 5), 0);
+}
+
+static void ExpectCoin(CoinToss toss, CoinTossKind kind, int taken, int carried)
+{
+	EXPECT_EQ(toss.kind, kind);
+	EXPECT_EQ(toss.taken, taken);
+	EXPECT_EQ(toss.carried, carried);
+}
+
+TEST(ActionParamsCompute, ACoinDropTakesTheLargestPieceByDefault)
+{
+	ExpectCoin(ComputeCoinToss(80, -1, false), kCoinTossGold50, 50, 50);
+	ExpectCoin(ComputeCoinToss(30, -1, false), kCoinTossGold25, 25, 0);
+	ExpectCoin(ComputeCoinToss(12, -1, false), kCoinTossGold10, 10, 0);
+	ExpectCoin(ComputeCoinToss(5, -1, false), kCoinTossCoin, 1, 0);
+	ExpectCoin(ComputeCoinToss(1, -1, false), kCoinTossSelf, 1, 0);
+	ExpectCoin(ComputeCoinToss(1, -1, true), kCoinTossCoin, 1, 0);
+	ExpectCoin(ComputeCoinToss(0, -1, false), kCoinTossNone, 0, 0);
+	ExpectCoin(ComputeCoinToss(9, 0, false), kCoinTossNone, 0, 0);
+}
+
+TEST(ActionParamsCompute, ACoinDropOfAnAmountRoundsToUZDoomsPiecesButNeverMintsCoins)
+{
+	ExpectCoin(ComputeCoinToss(100, 40, false), kCoinTossGold50, 40, 40);
+	ExpectCoin(ComputeCoinToss(100, 400, false), kCoinTossGold50, 100, 100);
+	ExpectCoin(ComputeCoinToss(100, 12, false), kCoinTossGold25, 25, 0);   // [Doruk-Aksoy] UZDoom's whole piece
+	ExpectCoin(ComputeCoinToss(20, 15, false), kCoinTossGold10, 10, 0);
+	ExpectCoin(ComputeCoinToss(8, 5, false), kCoinTossCoin, 1, 0);
+}

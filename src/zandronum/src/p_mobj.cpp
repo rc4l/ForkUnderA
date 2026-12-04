@@ -1301,10 +1301,10 @@ bool AActor::UseInventory (AInventory *item)
 //
 //===========================================================================
 
-AInventory *AActor::DropInventory (AInventory *item)
+AInventory *AActor::DropInventory (AInventory *item, int amt)
 {
 	angle_t an;
-	AInventory *drop = item->CreateTossable ();
+	AInventory *drop = item->CreateTossable (amt);
 
 	// [BC] Don't do this in client mode.
 	if ( NETWORK_InClientMode() )
@@ -1331,7 +1331,7 @@ AInventory *AActor::DropInventory (AInventory *item)
 		SERVERCOMMANDS_SpawnMissile( drop );
 		SERVERCOMMANDS_SetThingFlags( drop, FLAGSET_FLAGS );
 		if ( player )
-			SERVERCOMMANDS_PlayerDropInventory( ULONG( player - players ), item );
+			SERVERCOMMANDS_PlayerDropInventory( ULONG( player - players ), item, amt );
 	}
 
 	return drop;

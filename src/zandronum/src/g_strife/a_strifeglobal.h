@@ -19,7 +19,7 @@ class ACoin : public AInventory
 public:
 	const char *PickupMessage ();
 	bool HandlePickup (AInventory *item);
-	AInventory *CreateTossable ();
+	AInventory *CreateTossable (int amt = -1);
 	AInventory *CreateCopy (AActor *other);
 };
 
