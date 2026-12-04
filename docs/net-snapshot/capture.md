@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp
 
 ## Responsibility
 
@@ -28,8 +28,11 @@ In order:
    and leaves are written to the world diff with `WriteRecord`. Health is captured as its
    difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
    `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero;
-   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`), and
-   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`).
+   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`),
+   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`), and where it stops
+   `SERVERCOMMANDS_SetThingFlags` the 14 flag words' difference from the class's under the carried
+   mask (`ComputeFlagCapture`), kept per id beside the state, which holds their mask and digest.
+   The capture tallies each FLAGS record's changed bits for the `[snap] flags` line.
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -112,6 +115,17 @@ The pump and the client lifecycle:
   the old map's ids to the new map's actors.
 - `ResetEnd`, `MapStamp`, `MapResetCount*` (2): the map reset's count and stamp, sent with
   `DestroyAllSectorMovers` and `SnapJoin`.
+- `ReadFlagWords`, `CapturedFlagWords`: an actor's 14 flag words in `flags_compute.h`'s order,
+  which the capture and a mirror both read, and the words the last capture took for an id, which
+  the emitter's FLAGS writes.
+- `ComputeFlagForced`, `ComputeFlagInternal`, `ComputeFlagCarried` (`computation/flags_compute.h`):
+  a word's bits the module sets on a mirror itself, its engine-internal list, and the carried mask,
+  which leaves out both and, in the first word, `MF_FRIENDLY`.
+- `ComputeFlagCapture`, `ComputeFlagApply` (`computation/flags_compute.h`): an actor's words as
+  their carried difference from the class's, and a mirror's word with that difference applied.
+- `ComputeFlagBitTally`, `ComputeFlagBitTop`, `ComputeFlagWordName`
+  (`computation/flags_compute.h`): the `[snap] flags` line's count of records per changed bit,
+  its most-changed bits, and a word's name.
 - `ServerMapFrame`: the loaded map's position frame, which `SnapJoin` carries and every position
   written for the map is relative to. It is computed on first use in a level after `MapChanged`,
   from the map's vertices, the sector heights at each line's ends, the polyobjects' start spots and
@@ -482,7 +496,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 
 ## Tests
 
-The four units are GoogleTest files under the 100% line gate, and each takes all of its unit's
+The five units are GoogleTest files under the 100% line gate, and each takes all of its unit's
 lines and branches. `computation/law_compute_test.cpp` takes the gravity law at `GetGravity`'s
 values, truncation included, and the run step through a stop, a first moving tic, held headings,
 turns either way, velz changing, constant acceleration, each ended run's bucket, the caps, the wrap
@@ -494,7 +508,10 @@ run's start, its break on a clean pump and its dilation, and the warning's three
 run's length, a level load's grace and the rate limit -- with the millisecond counter wrapping under
 it. `computation/cosmetic_compute_test.cpp` takes a fixed action run by a networked actor, which a
 client makes alone, and each other case, which stays the server's, and each row by flags and
-verdict, an unflagged inert class networked.
+verdict, an unflagged inert class networked. `computation/flags_compute_test.cpp` takes the carried
+mask, which leaves out the module's own bits and `MF_FRIENDLY`, the internal list word by word, a
+capture holding only the carried difference, the apply rule keeping the forced bits and
+`MF_FRIENDLY`, the summary's zero for no words, and the report's per-bit tally and its ranking.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;

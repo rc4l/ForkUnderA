@@ -67,7 +67,8 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
     `ComputeMirrorRenderWord`), all but `RF_INVISIBLE`, which `SNAPMISC_INVISIBLE` and the trail-smoke
     rule set just after. `decorateflags`' snapshot config compares each client's mirrors with the
-    server's render words and fails without it. Level 3 needs the record to carry the words.
+    server's render words and fails without it. At level 3 the record's FLAGS group carries every
+    flag word instead (`decorateflags`' level-3 config, `netdehflags`' `level3`).
   - The record carries velocity in quarter units (`QuantVel`). A legacy copy keeps the exact
     velocity its spawn command gave it while that rounds to the record's step, and its mirror
     takes it the same way (`ComputeHeldVelocity`), so a client's scripts and particle trails read
@@ -531,6 +532,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     part L).
   - **A mirror is friendly as the server's actor is** at level 3: `misc` bit 7 carries
     `MF_FRIENDLY`, so the queries' `FQ_FRIENDLY` and `FQ_HOSTILE` read it (`netacsqueries`).
+  - **A mirror's flag words are the server's** at level 3, where the legacy `SetThingFlags` is
+    suppressed: the record's FLAGS group carries each word's difference from the class's, but for
+    the bits the module sets on a mirror, `MF_FRIENDLY` and the engine-internal list in
+    `computation/flags_compute.cpp`, the one place to edit it. The server's `[snap] flags` line
+    counts records per flag bit over each window, which no fuactl parser reads.
   - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
     the mirror is destroyed and its id marked, so none is made for it again, whatever records
     arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,

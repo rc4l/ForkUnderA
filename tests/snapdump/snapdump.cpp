@@ -417,7 +417,8 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		}
 		SnapEntityState st;
 		memset(&st, 0, sizeof(st));
-		ReadGroups(pData + off, f, st, mask);
+		SnapFlagWords fw;
+		ReadGroups(pData + off, f, st, mask, &fw);
 
 		// Groups print in write order, each only where the mask carries it.
 		if (mask & SNAPGRP_POS)
@@ -445,6 +446,16 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			fprintf(g_out, " health=%d", (int)st.health);
 		if (mask & SNAPGRP_TID)
 			fprintf(g_out, " tid=%d", (int)st.tid);
+		// [Kaori-Chani] The word mask, then each word it sets by its flags_compute.h place.
+		if (mask & SNAPGRP_FLAGS)
+		{
+			fprintf(g_out, " flags=0x%04x", (unsigned int)st.flagMask);
+			for (unsigned int k = 0; k < SNAP_FLAGWORDS; ++k)
+			{
+				if (st.flagMask & (1u << k))
+					fprintf(g_out, " f%u=0x%08x", k, (unsigned int)fw.w[k]);
+			}
+		}
 		fprintf(g_out, "\n");
 		off += need;
 	}

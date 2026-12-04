@@ -26,9 +26,10 @@ G_POS, G_ANG, G_POSZ, G_APPEAR, G_VELMISC, G_EXT, G_EVENT, G_RENDER = (
     1, 2, 4, 8, 16, 32, 64, 128)
 # [Kaori-Chani] The second mask byte's bits as the mask's 8 to 15, from v36 (WIRE_MASKEXT);
 # before it G_EXT's bit was ENTER itself.
-G_ENTER, G_HEALTH, G_TID = 1 << 8, 1 << 9, 1 << 10
-EXT_KNOWN = G_ENTER | G_HEALTH | G_TID
-GROUPMASK = G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
+G_ENTER, G_HEALTH, G_TID, G_FLAGS = 1 << 8, 1 << 9, 1 << 10, 1 << 11
+EXT_KNOWN = G_ENTER | G_HEALTH | G_TID | G_FLAGS
+GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
+             | G_FLAGS)
 
 # The fixed groups' widths; APPEAR is 2 bytes, or 4 with its first byte's top
 # bit set.
@@ -44,6 +45,10 @@ HEALTH_WIDE_FLAG = 0x01
 TID_NARROW = 2
 TID_WIDE = 4
 TID_WIDE_FLAG = 0x01
+# [Kaori-Chani] FLAGS, after TID from v38: a 2-byte word mask, then 4 bytes for each bit it sets.
+FLAGS_MASK = 2
+FLAGS_WORD = 4
+FLAGWORDS = 14
 
 EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
@@ -177,19 +182,22 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 37
+WIRE_VERSION = 38
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # The versions whose payloads these tables read: v33 changed only the .zsnap
 # header, so a v32 payload is v33's, v34's is v33's in a narrow frame, and v35's is v34's
 # in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
-# own mask's second byte, and an older payload has none; v37 adds TID, which no older one sets.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37)
+# own mask's second byte, and an older payload has none; v37 adds TID and v38 FLAGS, which no
+# older one sets.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38)
 
 
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 22:
+        return 38
     if ver >= 21:
         return 37
     return 36 if ver >= 20 else (35 if ver >= 15 else 28)
@@ -436,7 +444,7 @@ def decode_pos(mask, body, frame=NARROW):
 
 def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
     """Bytes the groups occupy, or None if APPEAR's, HEALTH's or TID's flag byte,
-    which sets its size, is not in hand."""
+    or FLAGS' word mask, which sets its size, is not in hand."""
     pre = group_bytes_before_appear(mask, frame)
     total = pre
     if mask & G_APPEAR:
@@ -457,6 +465,11 @@ def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
         if (buf is None) or (off + total + 1 > end):
             return None
         total += (TID_WIDE if (buf[off + total] & TID_WIDE_FLAG) else TID_NARROW)
+    if mask & G_FLAGS:
+        if (buf is None) or (off + total + FLAGS_MASK > end):
+            return None
+        words = buf[off + total] | (buf[off + total + 1] << 8)
+        total += FLAGS_MASK + bin(words).count('1') * FLAGS_WORD
     return total
 
 
@@ -640,7 +653,10 @@ def verify_header(path):
                      ('SNAP_GRPB_HEALTH_NARROW', HEALTH_NARROW),
                      ('SNAP_GRPB_HEALTH_WIDE', HEALTH_WIDE),
                      ('SNAP_GRPB_TID_NARROW', TID_NARROW),
-                     ('SNAP_GRPB_TID_WIDE', TID_WIDE)):
+                     ('SNAP_GRPB_TID_WIDE', TID_WIDE),
+                     ('SNAP_GRPB_FLAGS_MASK', FLAGS_MASK),
+                     ('SNAP_GRPB_FLAGS_WORD', FLAGS_WORD),
+                     ('SNAP_FLAGWORDS', FLAGWORDS)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
@@ -706,7 +722,8 @@ def verify_header(path):
     for nm, want in (('POS', G_POS), ('ANG', G_ANG), ('POSZ', G_POSZ),
                      ('APPEAR', G_APPEAR), ('VELMISC', G_VELMISC),
                      ('EXT', G_EXT), ('ENTER', G_ENTER), ('EVENT', G_EVENT),
-                     ('RENDER', G_RENDER), ('HEALTH', G_HEALTH), ('TID', G_TID)):
+                     ('RENDER', G_RENDER), ('HEALTH', G_HEALTH), ('TID', G_TID),
+                     ('FLAGS', G_FLAGS)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -856,10 +873,10 @@ def verify_header(path):
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
     print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d + HEALTH %d/%d '
-          '+ TID %d/%d, '
+          '+ TID %d/%d + FLAGS %d+%dn, '
           '8 mask bits and a second byte, %d event payloads, %d mover classes, '
           'id varint %d/%d'
           % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, HEALTH_NARROW, HEALTH_WIDE,
-             TID_NARROW, TID_WIDE,
+             TID_NARROW, TID_WIDE, FLAGS_MASK, FLAGS_WORD,
              len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))

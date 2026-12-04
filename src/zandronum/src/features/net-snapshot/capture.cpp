@@ -57,6 +57,7 @@
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"
+#include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
@@ -228,6 +229,52 @@ static BYTE * g_terminalSeq = NULL;
 // The shooter NetID of a spawner-class missile at the last capture, 0 for none,
 // outside SnapEntityState since only an enter carries it.
 static WORD * g_targetAtId = NULL;
+
+// [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes, and at the one
+// before, which the report's per-bit count compares.
+static SnapFlagWords * g_flagWords = NULL;
+static SnapFlagWords * g_prevFlagWords = NULL;
+
+// [Kaori-Chani] The restated bits and the word order, which fail the build if actor.h or network.h
+// moves either.
+typedef char snap_assert_flag_bits[((SNAP_MF_SOLID == MF_SOLID)
+	&& (SNAP_MF_SHOOTABLE == MF_SHOOTABLE) && (SNAP_MF_NOBLOCKMAP == MF_NOBLOCKMAP)
+	&& (SNAP_MF_NOGRAVITY == MF_NOGRAVITY)
+	&& (SNAP_MF_NOCLIP == MF_NOCLIP) && (SNAP_MF_INCHASE == MF_INCHASE)
+	&& (SNAP_MF_FRIENDLY == MF_FRIENDLY) && (SNAP_MF2_ONMOBJ == MF2_ONMOBJ)
+	&& (SNAP_MF4_SCROLLMOVE == MF4_SCROLLMOVE) && (SNAP_MF4_VFRICTION == MF4_VFRICTION)
+	&& (SNAP_MF5_AVOIDINGDROPOFF == MF5_AVOIDINGDROPOFF)
+	&& (SNAP_MF5_NOINTERACTION == MF5_NOINTERACTION) && (SNAP_MF6_ARMED == MF6_ARMED)
+	&& (SNAP_MF6_INTRYMOVE == MF6_INTRYMOVE) && (SNAP_MF7_HANDLENODELAY == MF7_HANDLENODELAY)
+	&& (SNAP_RF_INVISIBLE == RF_INVISIBLE)) ? 1 : -1];
+typedef char snap_assert_flag_order[((FLAGSET_FLAGS + SNAPFW_FLAGS7 == FLAGSET_FLAGS7)
+	&& (FLAGSET_FLAGSST + 1 == FLAGSET_FLAGS8)
+	&& (FLAGSET_FLAGS8 + (SNAPFW_MVFLAGS - SNAPFW_FLAGS8) == FLAGSET_MVFLAGS)
+	&& (FLAGSET_FLAGS8 + (SNAPFW_RENDERFLAGS - SNAPFW_FLAGS8) == FLAGSET_RENDERFLAGS)
+	&& (FLAGSET_FLAGS8 + (SNAPFW_RENDERFLAGS2 - SNAPFW_FLAGS8) == FLAGSET_RENDERFLAGS2)) ? 1 : -1];
+
+void zx::netsnapshot::ReadFlagWords(const AActor *pActor, DWORD words[SNAP_FLAGWORDS])
+{
+	words[SNAPFW_FLAGS] = pActor->flags;
+	words[SNAPFW_FLAGS2] = pActor->flags2;
+	words[SNAPFW_FLAGS3] = pActor->flags3;
+	words[SNAPFW_FLAGS4] = pActor->flags4;
+	words[SNAPFW_FLAGS5] = pActor->flags5;
+	words[SNAPFW_FLAGS6] = pActor->flags6;
+	words[SNAPFW_FLAGS7] = pActor->flags7;
+	words[SNAPFW_FLAGS8] = pActor->flags8;
+	words[SNAPFW_FLAGS9] = pActor->flags9;
+	words[SNAPFW_MVFLAGS] = pActor->mvFlags;
+	words[SNAPFW_FUAFLAGS] = pActor->fua_flags;
+	words[SNAPFW_RENDERFLAGS] = pActor->renderflags;
+	words[SNAPFW_BOUNCEFLAGS] = pActor->BounceFlags;
+	words[SNAPFW_RENDERFLAGS2] = pActor->renderflags2;
+}
+
+const SnapFlagWords* zx::netsnapshot::CapturedFlagWords(unsigned int id)
+{
+	return ((g_flagWords != NULL) && (id < SNAP_MAXID)) ? &g_flagWords[id] : NULL;
+}
 namespace zx { namespace netsnapshot {
 unsigned int g_targetEnters = 0, g_targetNoneEnters = 0;
 }} // namespace zx::netsnapshot
@@ -368,6 +415,24 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// [Kaori-Chani] The TID only where the legacy SetThingTID is suppressed, that same test, never
 	// for a player and 0 below level 3, where the hidden legacy copy holds it.
 	out.tid = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) ? QuantTid(pActor->tid) : 0;
+
+	// [Kaori-Chani] The flag words off the class's where SetThingFlags is suppressed, under the
+	// carried mask at an enter as later, kept beside the state, which holds their summary.
+	out.flagMask = 0;
+	out.flagDigest = 0;
+	if (g_flagWords != NULL)
+	{
+		SnapFlagWords& fw = g_flagWords[out.id];
+		memset(&fw, 0, sizeof(fw));
+		if (SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE))
+		{
+			DWORD actor[SNAP_FLAGWORDS], cls[SNAP_FLAGWORDS];
+			ReadFlagWords(pActor, actor);
+			ReadFlagWords(pActor->GetDefault(), cls);
+			ComputeFlagCapture(actor, cls, fw);
+		}
+		SummarizeFlagWords(fw, out.flagMask, out.flagDigest);
+	}
 
 	// A spawner missile's shooter, for its enter.
 	if (g_targetAtId != NULL)
@@ -2778,7 +2843,7 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
-		SNAPGRP_HEALTH, SNAPGRP_TID
+		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -2788,6 +2853,19 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 			g_stats.grpBytes[g] += GroupBytesFor(ServerMapFrame(), bits[g], st);
 		}
 	}
+}
+
+// [Kaori-Chani] A FLAGS record's changed bits, for the report's records per flag bit; an enter's
+// are those off the class's.
+static void snap_TallyFlagBits(WORD mask, const SnapEntityState& st, bool enter)
+{
+	if (((mask & SNAPGRP_FLAGS) == 0) || (g_flagWords == NULL))
+		return;
+	SnapFlagWords none;
+	memset(&none, 0, sizeof(none));
+	++g_stats.flagRecs;
+	ComputeFlagBitTally(enter ? none : g_prevFlagWords[st.id], g_flagWords[st.id],
+		g_stats.flagBitRecs);
 }
 static int g_lastCaptureTic = -1;
 
@@ -2962,6 +3040,10 @@ static void snap_Init()
 	g_idleTics = new WORD[SNAP_MAXID];
 	g_targetAtId = new WORD[SNAP_MAXID];
 	memset(g_targetAtId, 0, SNAP_MAXID * sizeof(WORD));
+	g_flagWords = new SnapFlagWords[SNAP_MAXID];
+	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
+	g_prevFlagWords = new SnapFlagWords[SNAP_MAXID];
+	memset(g_prevFlagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 	// classId is an actor network index, bounded by the same 16-bit space the
 	// wire format uses for entity ids.
 	g_enterByClass = new unsigned int[SNAP_MAXID];
@@ -2988,7 +3070,7 @@ static void snap_AppendRecord(WORD id, WORD mask, WORD classId, const SnapEntity
 	const unsigned int base = g_deltaBuf.Size();
 	g_deltaBuf.Resize(base + SNAP_MAX_RECORD_BYTES);
 	const unsigned int n = WriteRecord(&g_deltaBuf[base], ServerMapFrame(),
-		id, g_deltaIds, mask, classId, st, NULL, targetId);
+		id, g_deltaIds, mask, classId, st, NULL, targetId, CapturedFlagWords(id));
 	g_deltaBuf.Resize(base + n);
 }
 
@@ -3589,6 +3671,7 @@ static void snap_CaptureAndMeasure()
 				&& ClassSpawns(NETWORK_GetClassFromIdentification(cur.classId)))
 				++g_targetNoneEnters;
 			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target);
+			snap_TallyFlagBits(EnterMask(cur), cur, true);
 			g_idleTics[cur.id] = 0;
 		}
 		else
@@ -3604,6 +3687,7 @@ static void snap_CaptureAndMeasure()
 					++animOnly;
 
 				snap_TallyGroups(mask, cur);
+				snap_TallyFlagBits(mask, cur, false);
 
 				snap_AppendRecord(cur.id, mask, 0, cur);
 				g_idleTics[cur.id] = 0;
@@ -3631,6 +3715,8 @@ static void snap_CaptureAndMeasure()
 		}
 
 		g_prevState[cur.id] = cur;
+		if (g_flagWords != NULL)
+			g_prevFlagWords[cur.id] = g_flagWords[cur.id];
 	}
 
 	// Leaves, present last frame and absent now, as id-with-mask-0 tombstones.

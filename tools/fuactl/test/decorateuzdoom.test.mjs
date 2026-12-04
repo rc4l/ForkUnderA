@@ -124,6 +124,19 @@ test("the live judge wants each change held and a client's rows like the server'
   assert.deepEqual(judgeLive(uncopied, good, { snapshot: true }), [], "a snapshot client is not held to a copied sprite");
 });
 
+// [Kaori-Chani] At level 3 a client's ZxLiveLink is a mirror, held to the server's NOSECTOR and not to the NOBLOCKMAP the module sets.
+test("the live judge at level 3 holds a client's linked actor to NOSECTOR alone", () => {
+  const good = [{ c: "ZxLiveNone", tr: 0, sx: 1, sy: 1 }, { c: "ZxLiveReset", tr: 0x30007, sx: 1, sy: 1 }, { c: "ZxLiveScale", tr: 0, sx: 2, sy: 0 },
+    { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x218 },
+    { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }];
+  const mirror = good.map((r) => (r.c === "ZxLiveLink" ? { ...r, fl: 0x1208 } : r));
+  assert.deepEqual(judgeLive(mirror, good, { level: 3 }), []);
+  assert.ok(judgeLive(mirror, good).some((f) => /ZxLiveLink: fl 4616, not NOBLOCKMAP and NOSECTOR/.test(f)), "below level 3 the row is the legacy copy's");
+  const unhidden = good.map((r) => (r.c === "ZxLiveLink" ? { ...r, fl: 0x1200 } : r));
+  assert.deepEqual(judgeLive(unhidden, good, { level: 3 }), ["ZxLiveLink: fl 4608, not NOSECTOR", "ZxLiveLink: unlike the server's (fl 4608, server 536)"]);
+  assert.deepEqual(judgeLive(good, null, { level: 3 }), [], "the server's own world keeps the full check");
+});
+
 test("UZDoom's log judge wants a pass line for every shared check", () => {
   const shared = checksFor(false);
   const all = shared.map((c) => `zxcheck ${c.id} pass`).join("\n");

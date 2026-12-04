@@ -292,7 +292,7 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 			+ ((mask & SNAPGRP_RENDER) ? SNAP_GRPB_RENDER : 0))
 			++g_reach[R_APPEARWIDE];
 		fuzz_Read<SnapEntityState>("groups", pData + off, need, [&](const BYTE* q, SnapEntityState& o)
-			{ ReadGroups(q, g_frame, o, mask); });
+			{ SnapFlagWords fw; ReadGroups(q, g_frame, o, mask, &fw); });
 		off += need;
 	}
 }

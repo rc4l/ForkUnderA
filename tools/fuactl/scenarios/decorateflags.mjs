@@ -137,7 +137,9 @@ export async function compareOffline({ name, wad: data, iwad = FREEDOOM2, port, 
 }
 
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, whose server cvars are its settings until they become the defaults.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And at legacy level 3, where a mirror is all a client holds, so CheckFlag reads the words the snapshot's FLAGS group gave it.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] Every machine reads the flags it joined with, the late joiner too, each by script 1's CLIENTSIDE copy.
 export const judgeFlagsEverywhere = netJudge({ steps: [{ script: CHECK_SCRIPT, tags: ["flags"] }], late: [{ script: CHECK_SCRIPT, tags: ["flags"] }], by: "server",

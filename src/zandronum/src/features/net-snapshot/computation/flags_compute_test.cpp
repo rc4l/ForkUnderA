@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kaori Ishida
+
+#include "flags_compute.h"
+#include <gtest/gtest.h>
+#include <string.h>
+
+using namespace zx::netsnapshot;
+
+// [Kaori-Chani] The module's own bits and MF_FRIENDLY, which misc carries, never ride FLAGS.
+TEST(SnapshotFlags, TheCarriedMaskLeavesOutTheModulesBitsAndFriendly)
+{
+	const uint32_t flags = ComputeFlagCarried(SNAPFW_FLAGS);
+	EXPECT_EQ(0u, flags & (SNAP_MF_NOBLOCKMAP | SNAP_MF_NOGRAVITY | SNAP_MF_NOCLIP));
+	EXPECT_EQ(0u, flags & (SNAP_MF_SHOOTABLE | SNAP_MF_SOLID));
+	EXPECT_EQ(0u, flags & SNAP_MF_FRIENDLY);
+	EXPECT_EQ(0u, ComputeFlagCarried(SNAPFW_FLAGS5) & SNAP_MF5_NOINTERACTION);
+	EXPECT_EQ(0u, ComputeFlagCarried(SNAPFW_RENDERFLAGS) & SNAP_RF_INVISIBLE);
+	EXPECT_EQ(0xFFFFFFFFu, ComputeFlagCarried(SNAPFW_FLAGS3)) << "a word with no rule carries all";
+	EXPECT_EQ(0u, ComputeFlagCarried(SNAPFW_COUNT)) << "past the words carries nothing";
+}
+
+// [Kaori-Chani] The internal list, one place to edit: each bit checked against the script paths.
+TEST(SnapshotFlags, TheInternalListIsLeftOutOfItsWords)
+{
+	EXPECT_EQ(SNAP_MF_INCHASE, ComputeFlagInternal(SNAPFW_FLAGS));
+	EXPECT_EQ(SNAP_MF2_ONMOBJ, ComputeFlagInternal(SNAPFW_FLAGS2));
+	EXPECT_EQ(SNAP_MF4_SCROLLMOVE | SNAP_MF4_VFRICTION, ComputeFlagInternal(SNAPFW_FLAGS4));
+	EXPECT_EQ(SNAP_MF5_AVOIDINGDROPOFF, ComputeFlagInternal(SNAPFW_FLAGS5));
+	EXPECT_EQ(SNAP_MF6_ARMED | SNAP_MF6_INTRYMOVE, ComputeFlagInternal(SNAPFW_FLAGS6));
+	EXPECT_EQ(SNAP_MF7_HANDLENODELAY, ComputeFlagInternal(SNAPFW_FLAGS7));
+	EXPECT_EQ(0u, ComputeFlagInternal(SNAPFW_RENDERFLAGS));
+	for (int k = 0; k < SNAPFW_COUNT; ++k)
+		EXPECT_EQ(0u, ComputeFlagCarried(k) & ComputeFlagInternal(k)) << ComputeFlagWordName(k);
+}
+
+// [Kaori-Chani] A capture holds only the carried difference, so an actor at its class's words, or
+// one off it only in a left-out bit, carries nothing, at an enter as later.
+TEST(SnapshotFlags, ACaptureHoldsOnlyTheCarriedDifference)
+{
+	uint32_t cls[SNAP_FLAGWORDS], actor[SNAP_FLAGWORDS];
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		cls[k] = actor[k] = 0x11110000u + (uint32_t)k;
+	SnapFlagWords out;
+	memset(&out, 0xAB, sizeof(out));
+	ComputeFlagCapture(actor, cls, out);
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		EXPECT_EQ(0u, out.w[k]);
+
+	actor[SNAPFW_FLAGS] ^= SNAP_MF_INCHASE | SNAP_MF_FRIENDLY | SNAP_MF_NOCLIP;
+	actor[SNAPFW_FLAGS4] ^= 0x00000400u;
+	actor[SNAPFW_RENDERFLAGS2] ^= 0x1u;
+	ComputeFlagCapture(actor, cls, out);
+	EXPECT_EQ(0u, out.w[SNAPFW_FLAGS]);
+	EXPECT_EQ(0x00000400u, out.w[SNAPFW_FLAGS4]);
+	EXPECT_EQ(0x1u, out.w[SNAPFW_RENDERFLAGS2]);
+}
+
+// [Kaori-Chani] The apply rule: the carried bits are the class's with the difference applied, and
+// the forced bits and MF_FRIENDLY stay as the mirror holds them.
+TEST(SnapshotFlags, AMirrorTakesTheCarriedBitsAndKeepsTheForcedAndFriendly)
+{
+	const uint32_t cls = SNAP_MF_SOLID | SNAP_MF_SHOOTABLE | 0x00400000u;
+	const uint32_t mirror = SNAP_MF_NOBLOCKMAP | SNAP_MF_NOCLIP | SNAP_MF_FRIENDLY | 0x00400000u
+		| 0x00000100u;
+	const uint32_t got = ComputeFlagApply(SNAPFW_FLAGS, mirror, cls, 0x00400000u | 0x00000040u);
+	EXPECT_EQ(SNAP_MF_NOBLOCKMAP | SNAP_MF_NOCLIP | SNAP_MF_FRIENDLY | 0x00000040u, got)
+		<< "the forced and friendly bits kept, a dropped bit and a local one undone";
+	EXPECT_EQ(0x00400000u | SNAP_MF_NOCLIP,
+		ComputeFlagApply(SNAPFW_FLAGS, SNAP_MF_NOCLIP | 0x1u, 0x00400000u, 0))
+		<< "no difference: the class's carried bits";
+	EXPECT_EQ(SNAP_RF_INVISIBLE | 0x4u,
+		ComputeFlagApply(SNAPFW_RENDERFLAGS, SNAP_RF_INVISIBLE, 0, 0x4u));
+	EXPECT_EQ(SNAP_MF_INCHASE,
+		ComputeFlagApply(SNAPFW_FLAGS, SNAP_MF_INCHASE, 0, 0)) << "an internal bit is the mirror's";
+}
+
+// [Kaori-Chani] The summary is zero for no words, so a state that carries none compares and sums
+// as a zeroed one, and changes with a word's value or its place.
+TEST(SnapshotFlags, TheSummaryIsZeroForNoneAndFollowsEachWord)
+{
+	SnapFlagWords fw;
+	memset(&fw, 0, sizeof(fw));
+	WORD mask = 0xFFFF;
+	DWORD digest = 0xFFFFFFFFu;
+	SummarizeFlagWords(fw, mask, digest);
+	EXPECT_EQ(0, mask);
+	EXPECT_EQ(0u, digest);
+
+	fw.w[3] = 0x400;
+	SummarizeFlagWords(fw, mask, digest);
+	EXPECT_EQ(1 << 3, mask);
+	const DWORD d1 = digest;
+	fw.w[3] = 0x800;
+	SummarizeFlagWords(fw, mask, digest);
+	EXPECT_NE(d1, digest);
+	fw.w[3] = 0;
+	fw.w[4] = 0x400;
+	SummarizeFlagWords(fw, mask, digest);
+	EXPECT_EQ(1 << 4, mask);
+	EXPECT_NE(d1, digest);
+}
+
+// [Kaori-Chani] The report's tally counts each bit that changed, and its top list ranks them.
+TEST(SnapshotFlags, TheReportCountsEachChangedBitAndRanksThem)
+{
+	static uint64_t counts[SNAP_FLAGWORDS][32];
+	memset(counts, 0, sizeof(counts));
+	SnapFlagWords a, b;
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0, sizeof(b));
+	b.w[SNAPFW_FLAGS] = 0x00400000u | 0x80000000u;
+	b.w[SNAPFW_FLAGS4] = 0x00000400u;
+	ComputeFlagBitTally(a, b, counts);
+	ComputeFlagBitTally(b, a, counts);
+	a.w[SNAPFW_FLAGS4] = 0x00000400u;
+	ComputeFlagBitTally(b, a, counts);
+	EXPECT_EQ(3u, counts[SNAPFW_FLAGS][22]);
+	EXPECT_EQ(3u, counts[SNAPFW_FLAGS][31]);
+	EXPECT_EQ(2u, counts[SNAPFW_FLAGS4][10]);
+
+	SnapFlagBitCount top[2];
+	ASSERT_EQ(2u, ComputeFlagBitTop(counts, top, 2));
+	EXPECT_EQ(SNAPFW_FLAGS, top[0].word);
+	EXPECT_EQ(0x00400000u, top[0].bit) << "equals in bit order";
+	EXPECT_EQ(0x80000000u, top[1].bit);
+	SnapFlagBitCount all[8];
+	ASSERT_EQ(3u, ComputeFlagBitTop(counts, all, 8));
+	EXPECT_EQ(SNAPFW_FLAGS4, all[2].word);
+	EXPECT_EQ(2u, all[2].recs);
+	EXPECT_STREQ("renderflags2", ComputeFlagWordName(SNAPFW_RENDERFLAGS2));
+	EXPECT_STREQ("?", ComputeFlagWordName(-1));
+}

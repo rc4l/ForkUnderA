@@ -111,7 +111,13 @@ rather than the previous frame's:
    way (`ghost_TakeTID`), through the TID hash as `SetThingTID`'s `Execute` does, but only when
    the wire's changes or the mirror is new, so a client script's own change holds until the
    server's next one. `MF_FRIENDLY` follows the wire's `misc` bit 7 at level 3 and keeps the
-   class's own below it (`ComputeMirrorCarriedFlag`); `ghost_TakeCarried` takes all three.
+   class's own below it (`ComputeMirrorCarriedFlag`). At level 3 the flag words are taken the
+   same way (`ghost_TakeFlags`), from the newest FLAGS the decode took, only when they change or
+   the mirror is new: each carried bit is the class's with the wire's difference applied, and
+   the bits the module sets itself and `MF_FRIENDLY` stay as the mirror holds them
+   (`ComputeFlagApply`), unlinking and relinking round a `MF_NOSECTOR` change as legacy's
+   `SetThingFlags` does. They are taken from the newest record rather than the drawn pose, as
+   RENDER is. `ghost_TakeCarried` takes all four.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.

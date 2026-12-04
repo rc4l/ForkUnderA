@@ -85,6 +85,12 @@ namespace zx { namespace netsnapshot {
 // written for the map is relative to, computed on first use after a map change.
 const SnapFrame& ServerMapFrame();
 
+// [Kaori-Chani] An actor's 14 flag words in flags_compute.h's order, for the capture and a mirror.
+void ReadFlagWords(const AActor *pActor, DWORD words[SNAP_FLAGWORDS]);
+
+// [Kaori-Chani] The flag words the last capture took for an id, which FLAGS writes, NULL for none.
+const SnapFlagWords* CapturedFlagWords(unsigned int id);
+
 // The end of a map reset: counts it and sends DestroyAllSectorMovers with the
 // count, or leaves that to the pump under fua_snap_debug_resetsplit.
 void ResetEnd();

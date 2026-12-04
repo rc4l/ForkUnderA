@@ -54,6 +54,8 @@
 #include "features/net-snapshot/computation/anim_compute.h"
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/flags_compute.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] ReadFlagWords, the words' one reader
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
@@ -277,6 +279,10 @@ static WORD* g_mirrorAnimTic = NULL;
 // given any, so a client script's own change holds until the server's next one.
 static SDWORD* g_mirrorWireTid = NULL;
 static const SDWORD SNAP_TID_UNTAKEN = (SDWORD)0x80000000;
+// [Kaori-Chani] The flag words' summary each mirror last took, so a client script's own change
+// holds until the server's next one, as the TID's does.
+struct SnapMirrorFlagsTaken { bool taken; WORD mask; DWORD digest; };
+static SnapMirrorFlagsTaken* g_mirrorWireFlags = NULL;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -382,6 +388,8 @@ static void ghost_Init()
 		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
 			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
+		g_mirrorWireFlags = new SnapMirrorFlagsTaken[SNAP_MAXID];
+		memset(g_mirrorWireFlags, 0, SNAP_MAXID * sizeof(SnapMirrorFlagsTaken));
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -1451,6 +1459,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
 	if (g_mirrorWireTid != NULL)
 		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
+	if (g_mirrorWireFlags != NULL)
+		g_mirrorWireFlags[id].taken = false;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -2351,12 +2361,71 @@ static void ghost_TakeFriendly(unsigned int id, const SnapGhostPose& pose)
 		(uint32_t)MF_FRIENDLY, bCarried, (pose.misc & SNAPMISC_FRIENDLY) != 0));
 }
 
-// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID and MF_FRIENDLY.
+// [Kaori-Chani] Writes an actor's 14 flag words, in ReadFlagWords' order.
+static void ghost_WriteFlagWords(AActor* pActor, const DWORD words[SNAP_FLAGWORDS])
+{
+	pActor->flags = ActorFlags::FromInt(words[SNAPFW_FLAGS]);
+	pActor->flags2 = ActorFlags2::FromInt(words[SNAPFW_FLAGS2]);
+	pActor->flags3 = ActorFlags3::FromInt(words[SNAPFW_FLAGS3]);
+	pActor->flags4 = ActorFlags4::FromInt(words[SNAPFW_FLAGS4]);
+	pActor->flags5 = ActorFlags5::FromInt(words[SNAPFW_FLAGS5]);
+	pActor->flags6 = ActorFlags6::FromInt(words[SNAPFW_FLAGS6]);
+	pActor->flags7 = ActorFlags7::FromInt(words[SNAPFW_FLAGS7]);
+	pActor->flags8 = ActorFlags8::FromInt(words[SNAPFW_FLAGS8]);
+	pActor->flags9 = ActorFlags9::FromInt(words[SNAPFW_FLAGS9]);
+	pActor->mvFlags = words[SNAPFW_MVFLAGS];
+	pActor->fua_flags = words[SNAPFW_FUAFLAGS];
+	pActor->renderflags = ActorRenderFlags::FromInt(words[SNAPFW_RENDERFLAGS]);
+	pActor->BounceFlags = words[SNAPFW_BOUNCEFLAGS];
+	pActor->renderflags2 = ActorRenderFlags2::FromInt(words[SNAPFW_RENDERFLAGS2]);
+}
+
+// [Kaori-Chani] The flag words where the server carries them (level 3), taken when the newest FLAGS
+// changes them, the module's own bits and MF_FRIENDLY kept (ComputeFlagApply).
+static void ghost_TakeFlags(unsigned int id)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL)
+		|| (g_mirrorWireFlags == NULL) || (LegacyLevel() < SNAPLEGACY_EXISTENCE))
+		return;
+	AActor* const pActor = g_mirror[id];
+	const SnapFlagWords* const pWire = GhostFlagWords(id);
+	if ((pActor == NULL) || (pWire == NULL))
+		return;
+	WORD mask = 0;
+	DWORD digest = 0;
+	SummarizeFlagWords(*pWire, mask, digest);
+	SnapMirrorFlagsTaken& was = g_mirrorWireFlags[id];
+	if (was.taken && (was.mask == mask) && (was.digest == digest))
+		return;
+	was.taken = true;
+	was.mask = mask;
+	was.digest = digest;
+
+	DWORD cls[SNAP_FLAGWORDS], now[SNAP_FLAGWORDS], next[SNAP_FLAGWORDS];
+	ReadFlagWords(pActor->GetDefault(), cls);
+	ReadFlagWords(pActor, now);
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		next[k] = ComputeFlagApply(k, now[k], cls[k], pWire->w[k]);
+	if (memcmp(next, now, sizeof(next)) == 0)
+		return;
+	// [Kaori-Chani] Unlinked by the old flags and linked by the new, as legacy's SetThingFlags is.
+	const bool relink = ((next[SNAPFW_FLAGS] ^ now[SNAPFW_FLAGS])
+		& (MF_NOBLOCKMAP | MF_NOSECTOR)) != 0;
+	if (relink)
+		pActor->UnlinkFromWorld();
+	ghost_WriteFlagWords(pActor, next);
+	if (relink)
+		pActor->LinkToWorld();
+}
+
+// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY and
+// the flag words.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
+	ghost_TakeFlags(id);
 }
 
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this

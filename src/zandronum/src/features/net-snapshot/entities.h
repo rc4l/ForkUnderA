@@ -406,6 +406,10 @@ namespace zx { namespace netsnapshot {
 // once per packet; NULL before the first one, and the count is this packet's alone.
 const unsigned int* TouchedIds(unsigned int& count);
 
+// [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
+// before the first delta.
+const SnapFlagWords* GhostFlagWords(unsigned int id);
+
 ClentLocalFn SetLocalSink(ClentLocalFn fn);
 
 }} // namespace zx::netsnapshot

@@ -353,8 +353,12 @@ enum
 	// suppressed, in HEALTH's 2-or-4-byte form after it (format.md).
 	SNAPGRP_TID = 1 << 10,
 
+	// [Kaori-Chani] The flag words off the class's, the second byte's bit 3, only where the legacy
+	// SetThingFlags is suppressed: a 16-bit word mask, then each set word's 4 bytes (format.md).
+	SNAPGRP_FLAGS = 1 << 11,
+
 	SNAPGRP_ALL = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG | SNAPGRP_VELMISC
-		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID,
+		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS,
 	SNAPGRP_GROUPMASK = SNAPGRP_ALL,
 
 	// [Kaori-Chani] From v36 a second mask byte follows, its bits the record mask's 8 to 15; before
@@ -372,13 +376,13 @@ enum
 
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
-	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID,
+	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS,
 
 };
 
 // How many state groups exist, which per-group reports size from; the assertion
 // below fails the build when a group is added without it.
-#define SNAP_GROUP_COUNT		8
+#define SNAP_GROUP_COUNT		9
 
 #define SNAP_BITCOUNT8(m)	( ((m) & 1) + (((m) >> 1) & 1) + (((m) >> 2) & 1) \
 	+ (((m) >> 3) & 1) + (((m) >> 4) & 1) + (((m) >> 5) & 1) \
@@ -571,6 +575,20 @@ inline int EventRecordBytes(const SnapFrame& f, BYTE type, const BYTE* p,
 typedef char snap_assert_tid_form[((SNAP_GRPB_TID_NARROW == SNAP_GRPB_HEALTH_NARROW)
 	&& (SNAP_GRPB_TID_WIDE == SNAP_GRPB_HEALTH_WIDE)
 	&& (SNAP_TID_WIDE_FLAG == SNAP_HEALTH_WIDE_FLAG)) ? 1 : -1];
+// [Kaori-Chani] FLAGS, last: legacy's flag words less STFlags (flags_compute.h orders them), as a
+// 2-byte mask and 4 bytes for each word it sets.
+#define SNAP_FLAGWORDS			14
+#define SNAP_GRPB_FLAGS_MASK	2
+#define SNAP_GRPB_FLAGS_WORD	4
+#define SNAP_GRPB_FLAGS	(SNAP_GRPB_FLAGS_MASK + SNAP_FLAGWORDS * SNAP_GRPB_FLAGS_WORD)
+#define SNAP_FLAGWORDS_ALL		((WORD)((1u << SNAP_FLAGWORDS) - 1))
+
+// [Kaori-Chani] Each word an actor's differs from its class's by, under the carried mask, which the
+// state holds only as a mask and digest, the words kept beside it per id.
+struct SnapFlagWords
+{
+	DWORD	w[SNAP_FLAGWORDS];
+};
 
 namespace zx { namespace netsnapshot {
 
@@ -598,6 +616,7 @@ inline unsigned int GroupBytes(const SnapFrame& f, WORD mask)
 	if (mask & SNAPGRP_RENDER)	n += SNAP_GRPB_RENDER;
 	if (mask & SNAPGRP_HEALTH)	n += SNAP_GRPB_HEALTH;
 	if (mask & SNAPGRP_TID)	n += SNAP_GRPB_TID;
+	if (mask & SNAPGRP_FLAGS)	n += SNAP_GRPB_FLAGS;
 	return n;
 }
 
@@ -637,6 +656,11 @@ struct SnapEntityState
 	// [Kaori-Chani] The TID (QuantTid), 0 for an actor whose record carries none, a player's above
 	// all.
 	SDWORD	tid;
+
+	// [Kaori-Chani] Which flag words are off the class's, and a digest of them, both 0 for an actor
+	// whose record carries none (SummarizeFlagWords).
+	WORD	flagMask;
+	DWORD	flagDigest;
 };
 
 // A 4-bit checksum of the entity's full post-decode state in misc bits 8-11,
@@ -685,6 +709,11 @@ inline BYTE StateChecksum(const SnapEntityState & e)
 	if (e.tid != 0)
 	{
 		h ^= (DWORD)e.tid;		h = (h << 3) | (h >> 29);
+	}
+	// [Kaori-Chani] The flag words' digest only when one is off the class's, as the TID.
+	if (e.flagMask != 0)
+	{
+		h ^= e.flagDigest;		h = (h << 3) | (h >> 29);
 	}
 	h ^= (DWORD)(e.misc & SNAP_MISC_CHECKED);
 
@@ -852,11 +881,12 @@ inline WORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	if (a.misc != b.misc || a.effects != b.effects)				mask |= SNAPGRP_VELMISC;
 	if (a.health != b.health)									mask |= SNAPGRP_HEALTH;
 	if (a.tid != b.tid)											mask |= SNAPGRP_TID;
+	if (a.flagMask != b.flagMask || a.flagDigest != b.flagDigest)	mask |= SNAPGRP_FLAGS;
 	return mask;
 }
 
-// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base and TID only when set,
-// so a joiner pays for no unhurt or untagged actor.
+// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID only when set and
+// FLAGS only off the class's, so a joiner pays for no unhurt, untagged or unchanged actor.
 inline WORD EnterMask(const SnapEntityState& e)
 {
 	WORD mask = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
@@ -864,6 +894,8 @@ inline WORD EnterMask(const SnapEntityState& e)
 		mask &= (WORD)~SNAPGRP_HEALTH;
 	if (e.tid == 0)
 		mask &= (WORD)~SNAPGRP_TID;
+	if (e.flagMask == 0)
+		mask &= (WORD)~SNAPGRP_FLAGS;
 	return mask;
 }
 
@@ -885,10 +917,12 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 2 (an enter's second byte), classId 2, target 2,
-// and the groups 34 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4).
-#define SNAP_MAX_RECORD_BYTES_NARROW	43
+// and the groups 92 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
+// FLAGS 58).
+#define SNAP_MAX_RECORD_BYTES_NARROW	101
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 34)) ? 1 : -1];
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 92)) ? 1 : -1];
+typedef char snap_assert_max_flags[(SNAP_GRPB_FLAGS == 58) ? 1 : -1];
 
 // What sizes a record buffer: the narrow worst case with every axis wide, so
 // it bounds every record in every frame.
@@ -1192,6 +1226,30 @@ inline SDWORD ReadVar(const BYTE* p)
 		: ((SDWORD)Read32(p) >> 1);
 }
 
+// [Kaori-Chani] The bytes a FLAGS group with this word mask takes, every bit of it counted, so a
+// reader skips a word a newer writer adds.
+inline unsigned int FlagGroupBytes(WORD flagMask)
+{
+	return SNAP_GRPB_FLAGS_MASK + SNAP_BITCOUNT16(flagMask) * SNAP_GRPB_FLAGS_WORD;
+}
+
+// [Kaori-Chani] A state's mask and digest of its flag words, both 0 when none is set, so a state
+// that carries no flags sums and compares as one zeroed.
+inline void SummarizeFlagWords(const SnapFlagWords& fw, WORD& mask, DWORD& digest)
+{
+	mask = 0;
+	DWORD h = 0x811C9DC5u;
+	for (unsigned int k = 0; k < SNAP_FLAGWORDS; ++k)
+	{
+		if (fw.w[k] == 0)
+			continue;
+		mask |= (WORD)(1u << k);
+		h = (h ^ k) * 0x01000193u;
+		h = (h ^ fw.w[k]) * 0x01000193u;
+	}
+	digest = (mask != 0) ? (h ^ (h >> 16)) : 0;
+}
+
 // What the writer will emit for this state, which is what a census adds up.
 inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
 	const SnapEntityState& e)
@@ -1205,6 +1263,8 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
 		n += VarBytes(e.health);
 	if (mask & SNAPGRP_TID)
 		n += VarBytes(e.tid);
+	if (mask & SNAPGRP_FLAGS)
+		n += FlagGroupBytes((WORD)(e.flagMask & SNAP_FLAGWORDS_ALL));
 	return n;
 }
 
@@ -1236,6 +1296,12 @@ inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 			return false;			// [Kaori-Chani] nor TID's
 		total += VarBytesAt(p[total]);
 	}
+	if (mask & SNAPGRP_FLAGS)
+	{
+		if ((total + SNAP_GRPB_FLAGS_MASK) > avail)
+			return false;			// [Kaori-Chani] nor FLAGS' word mask
+		total += FlagGroupBytes(Read16(p + total));
+	}
 	if (total > avail)
 		return false;
 	n = total;
@@ -1245,8 +1311,11 @@ inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 // Writes the groups in mask into a buffer of GroupBytes( f, mask ),
 // returning the bytes written; `pHeld`, the state the receiver will hold, feeds
 // only the checksum (NULL: `e` itself).
+// [Kaori-Chani] `pFlags` holds the words `e`'s flag mask and digest sum, which FLAGS writes; with
+// none it writes zeros, which the receiver's checksum then fails.
 inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
-	const SnapEntityState& e, WORD mask, const SnapEntityState* pHeld = NULL)
+	const SnapEntityState& e, WORD mask, const SnapEntityState* pHeld = NULL,
+	const SnapFlagWords* pFlags = NULL)
 {
 	unsigned int n = 0;
 	if (mask & SNAPGRP_POS)
@@ -1297,13 +1366,24 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 		n += PutVar(p + n, e.health);
 	if (mask & SNAPGRP_TID)
 		n += PutVar(p + n, e.tid);
+	if (mask & SNAPGRP_FLAGS)
+	{
+		Put16(p + n, (WORD)(e.flagMask & SNAP_FLAGWORDS_ALL)); n += SNAP_GRPB_FLAGS_MASK;
+		for (unsigned int k = 0; k < SNAP_FLAGWORDS; ++k)
+		{
+			if ((e.flagMask & (1u << k)) == 0)
+				continue;
+			Put32(p + n, (pFlags != NULL) ? pFlags->w[k] : 0); n += SNAP_GRPB_FLAGS_WORD;
+		}
+	}
 	return n;
 }
 
 // Reads the groups in mask onto st, the caller having checked the bounds with
 // GroupBytesRead, never GroupBytes.
+// [Kaori-Chani] FLAGS' words go to `pFlags` where given, the state taking their mask and digest.
 inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
-	WORD mask)
+	WORD mask, SnapFlagWords* pFlags = NULL)
 {
 	if (mask & SNAPGRP_POS)
 	{
@@ -1352,18 +1432,46 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 		p += VarBytesAt(p[0]);
 	}
 	if (mask & SNAPGRP_TID)
+	{
 		st.tid = ReadVar(p);
+		p += VarBytesAt(p[0]);
+	}
+	if (mask & SNAPGRP_FLAGS)
+	{
+		// [Kaori-Chani] A word past those this reader knows is skipped, as FlagGroupBytes counts.
+		const WORD wire = Read16(p); p += SNAP_GRPB_FLAGS_MASK;
+		SnapFlagWords fw;
+		memset(&fw, 0, sizeof(fw));
+		for (unsigned int k = 0; k < 16; ++k)
+		{
+			if ((wire & (1u << k)) == 0)
+				continue;
+			if (k < SNAP_FLAGWORDS)
+				fw.w[k] = Read32(p);
+			p += SNAP_GRPB_FLAGS_WORD;
+		}
+		SummarizeFlagWords(fw, st.flagMask, st.flagDigest);
+		if (pFlags != NULL)
+			*pFlags = fw;
+	}
 }
 
 // Overlays the groups in `mask` from src onto dst through the codec rather than
 // a fourth field list, leaving dst's pitch as the client will hold it.
+// [Kaori-Chani] FLAGS' mask and digest are copied, its words being held apart.
 inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 	const SnapEntityState& src, WORD mask)
 {
 	BYTE buf[SNAP_MAX_RECORD_BYTES];
-	const unsigned int n = WriteGroups(buf, f, src, mask);
+	const WORD viaCodec = (WORD)(mask & ~SNAPGRP_FLAGS);
+	const unsigned int n = WriteGroups(buf, f, src, viaCodec);
 	(void)n;
-	ReadGroups(buf, f, dst, mask);
+	ReadGroups(buf, f, dst, viaCodec);
+	if (mask & SNAPGRP_FLAGS)
+	{
+		dst.flagMask = src.flagMask;
+		dst.flagDigest = src.flagDigest;
+	}
 
 	// The round trip stamps a checksum into misc, which a captured state never
 	// holds, so it is cleared when VELMISC was merged.
@@ -1770,7 +1878,7 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 // enter follows the class.
 inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 	WORD classId, const SnapEntityState& e, const SnapEntityState* pHeld = NULL,
-	WORD targetId = 0)
+	WORD targetId = 0, const SnapFlagWords* pFlags = NULL)
 {
 	unsigned int n = WriteRecordMask(p, mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
@@ -1784,7 +1892,7 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 			Put16(p + n, targetId); n += 2;
 		}
 	}
-	n += WriteGroups(p + n, f, e, mask, pHeld);
+	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags);
 	return n;
 }
 
@@ -1792,11 +1900,24 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 // pass, unlike the per-client emitter, which writes ids at layout.
 inline unsigned int WriteRecord(BYTE* p, const SnapFrame& f, WORD id,
 	SnapIdCursor& c, WORD mask, WORD classId, const SnapEntityState& e,
-	const SnapEntityState* pHeld = NULL, WORD targetId = 0)
+	const SnapEntityState* pHeld = NULL, WORD targetId = 0, const SnapFlagWords* pFlags = NULL)
 {
 	unsigned int n = WriteRecordId(p, id, c);
-	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId);
+	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags);
 	return n;
+}
+
+// [Kaori-Chani] The bytes WriteRecordBody writes for this record, which the emitter's budget takes
+// rather than the worst case, which FLAGS made more than twice what most records are.
+inline unsigned int RecordBodyBytes(const SnapFrame& f, WORD mask, const SnapEntityState& e,
+	WORD targetId)
+{
+	unsigned int n = ((mask & 0xFF00) != 0) ? 2u : 1u;
+	if ((mask & SNAPGRP_GROUPMASK) == 0)
+		return n;
+	if (mask & SNAPGRP_ENTER)
+		n += (targetId != 0) ? 4u : 2u;
+	return n + GroupBytesFor(f, mask, e);
 }
 
 }} // namespace zx::netsnapshot
@@ -2509,7 +2630,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		37
+#define ZSNAP_VERSION		38
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

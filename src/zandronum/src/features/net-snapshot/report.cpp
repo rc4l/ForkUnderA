@@ -32,6 +32,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/budget_compute.h"	// SNAP_PACKET_OVERHEAD
 #include "features/net-snapshot/computation/mover_compute.h"	// ComputeMoverClassName
+#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] the flags line
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/entities.h"
@@ -702,12 +703,34 @@ void zx::netsnapshot::snap_MaybeReport()
 			g_mapFrame.width[0], g_mapFrame.width[1], g_mapFrame.width[2], g_frameClamps);
 	}
 
+	// [Kaori-Chani] FLAGS records, enters included, and the bits they changed most, so the internal
+	// list is settled from what mods send; no fuactl parser reads this line.
+	if (g_stats.flagRecs > 0)
+	{
+		SnapFlagBitCount top[SNAP_FLAGS_REPORT_BITS];
+		const unsigned int nTop = ComputeFlagBitTop(g_stats.flagBitRecs, top,
+			SNAP_FLAGS_REPORT_BITS);
+		char szBits[640];
+		size_t at = 0;
+		szBits[0] = '\0';
+		for (unsigned int i = 0; i < nTop; ++i)
+		{
+			const int wrote = mysnprintf(szBits + at, sizeof(szBits) - at, " | %s:0x%08x %llu",
+				ComputeFlagWordName(top[i].word), (unsigned int)top[i].bit,
+				(unsigned long long)top[i].recs);
+			if ((wrote <= 0) || ((size_t)wrote >= sizeof(szBits) - at))
+				break;
+			at += (size_t)wrote;
+		}
+		snap_Say("[snap] flags: %llu records%s\n", (unsigned long long)g_stats.flagRecs, szBits);
+	}
+
 	// Where the dirty bytes go, by group, as a share of dirty records.
 	if (g_stats.dirtyRecords > 0)
 	{
 		// In snap_TallyGroups' order, or every column shifts.
 		static const char* const szGroup[SNAP_GROUP_COUNT] = { "pos", "posz", "ang", "velmisc",
-			"appear", "render", "health", "tid" };
+			"appear", "render", "health", "tid", "flags" };
 		QWORD totalGrpBytes = 0;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 			totalGrpBytes += g_stats.grpBytes[g];
@@ -1388,10 +1411,10 @@ void zx::netsnapshot::snap_MaybeReport()
 			{
 				snap_Say("[snap] owed groups: pos %.0f%% posz %.0f%% ang %.0f%%"
 					" velmisc %.0f%% appear %.0f%% render %.0f%% health %.0f%% tid %.0f%%"
-					" (%u contested)\n",
+					" flags %.0f%% (%u contested)\n",
 					100.0 * oG[0] / oTot, 100.0 * oG[1] / oTot, 100.0 * oG[2] / oTot,
 					100.0 * oG[3] / oTot, 100.0 * oG[4] / oTot, 100.0 * oG[5] / oTot,
-					100.0 * oG[6] / oTot, 100.0 * oG[7] / oTot,
+					100.0 * oG[6] / oTot, 100.0 * oG[7] / oTot, 100.0 * oG[8] / oTot,
 					oTot / (g_stats.frames ? g_stats.frames : 1));
 
 				snap_Say("[snap] owed age: <1s %.0f%% <3s %.0f%% <10s %.0f%%"
@@ -1509,7 +1532,8 @@ void zx::netsnapshot::snap_MaybeReport()
 			if (recs > 0)
 			{
 				static const char* const szGroup[SNAP_GROUP_COUNT] =
-					{ "pos", "posz", "ang", "velmisc", "appear", "render", "health", "tid" };
+					{ "pos", "posz", "ang", "velmisc", "appear", "render", "health", "tid",
+					"flags" };
 				char sz[320];
 				size_t at = 0;
 				sz[0] = '\0';
