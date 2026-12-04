@@ -725,6 +725,56 @@ void zx::netsnapshot::snap_MaybeReport()
 		snap_Say("[snap] flags: %llu records%s\n", (unsigned long long)g_stats.flagRecs, szBits);
 	}
 
+	// [Kaori-Chani] The forced bits a script changed on a non-player actor, and the classes that
+	// did, for decision 12; at every level, and no fuactl parser reads it either.
+	{
+		QWORD nForced = 0;
+		char szForced[2048];
+		size_t at = 0;
+		szForced[0] = '\0';
+		bool bFull = false;
+		for (int b = 0; b < SNAP_FORCED_BITS; ++b)
+		{
+			const uint64_t n = g_stats.forced.changes[b];
+			if (n == 0)
+				continue;
+			nForced += n;
+			if (bFull)
+				continue;
+			SnapForcedClassCount top[SNAP_FORCED_REPORT_CLASSES];
+			const unsigned int nTop = ComputeForcedTop(g_stats.forced, b, top,
+				SNAP_FORCED_REPORT_CLASSES);
+			int wrote = mysnprintf(szForced + at, sizeof(szForced) - at, " | %s %llu:",
+				ComputeForcedBitName(b), (unsigned long long)n);
+			uint64_t named = 0;
+			for (unsigned int i = 0; (i < nTop) && (wrote > 0)
+				&& ((size_t)wrote < sizeof(szForced) - at); ++i)
+			{
+				at += (size_t)wrote;
+				const PClass* pType = NETWORK_GetClassFromIdentification(
+					(unsigned short)top[i].classId);
+				wrote = mysnprintf(szForced + at, sizeof(szForced) - at, "%s %s %llu",
+					(i == 0) ? "" : ",", (pType != NULL) ? pType->TypeName.GetChars() : "?",
+					(unsigned long long)top[i].changes);
+				named += top[i].changes;
+			}
+			if ((wrote > 0) && ((size_t)wrote < sizeof(szForced) - at) && (n > named))
+			{
+				at += (size_t)wrote;
+				wrote = mysnprintf(szForced + at, sizeof(szForced) - at, ", +%llu",
+					(unsigned long long)(n - named));
+			}
+			// [Kaori-Chani] A full line stops naming bits, and the total still counts every one.
+			if ((wrote <= 0) || ((size_t)wrote >= sizeof(szForced) - at))
+				bFull = true;
+			else
+				at += (size_t)wrote;
+		}
+		if (nForced > 0)
+			snap_Say("[snap] flags forced: %llu changes%s\n", (unsigned long long)nForced,
+				szForced);
+	}
+
 	// Where the dirty bytes go, by group, as a share of dirty records.
 	if (g_stats.dirtyRecords > 0)
 	{

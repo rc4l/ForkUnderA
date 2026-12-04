@@ -2617,8 +2617,8 @@ One byte per join write, and a wire change.
 Spectators were a second producer and are excluded from the capture instead (§3.1); what remains is
 content clearing `MF_SOLID` at runtime, e.g. by ACS. **Unmeasured, and not worth building against
 until it is**: generalising the bit changes the meaning of a shipped one, which needs a version bump
-though no byte moves. The census is cheap - captured actors whose `MF_SOLID` differs from their class
-default and are not corpses.
+though no byte moves. The census is the server's `[snap] flags forced` line: each forced bit a
+non-player actor changes after its enter, less the corpse rule's, by class.
 
 **Appearance suppression's FAR-tier cost is unattributed** (§5.2 carries the numbers). The player
 half had a nameable cause and is fixed; the monster half did not move with that fix. It needs no new

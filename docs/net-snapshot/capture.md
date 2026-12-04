@@ -32,7 +32,10 @@ In order:
    `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`), and where it stops
    `SERVERCOMMANDS_SetThingFlags` the 14 flag words' difference from the class's under the carried
    mask (`ComputeFlagCapture`), kept per id beside the state, which holds their mask and digest.
-   The capture tallies each FLAGS record's changed bits for the `[snap] flags` line.
+   The capture tallies each FLAGS record's changed bits for the `[snap] flags` line. At every
+   level it also packs a non-player actor's forced bits (`ComputeForcedPack`) and, from the
+   capture after its enter, counts each one that changes by class for the `[snap] flags forced`
+   line, less what a mirror's corpse rule makes (`ComputeForcedChanged`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -126,6 +129,12 @@ The pump and the client lifecycle:
 - `ComputeFlagBitTally`, `ComputeFlagBitTop`, `ComputeFlagWordName`
   (`computation/flags_compute.h`): the `[snap] flags` line's count of records per changed bit,
   its most-changed bits, and a word's name.
+- `ComputeForcedPack`, `ComputeForcedChanged`, `ComputeForcedTally`, `ComputeForcedTop`,
+  `ComputeForcedBitName` (`computation/flags_compute.h`): the forced-bit census, which measures
+  how often content changes a bit a mirror takes from its class (decision 12 of step 3): an
+  actor's seven forced bits, those that changed less `SOLID` and `SHOOTABLE` cleared on a corpse
+  or set back by a raise, each change counted against its class, a bit's most-counted classes,
+  and a bit's name.
 - `ServerMapFrame`: the loaded map's position frame, which `SnapJoin` carries and every position
   written for the map is relative to. It is computed on first use in a level after `MapChanged`,
   from the map's vertices, the sector heights at each line's ends, the polyobjects' start spots and
@@ -511,7 +520,9 @@ client makes alone, and each other case, which stays the server's, and each row 
 verdict, an unflagged inert class networked. `computation/flags_compute_test.cpp` takes the carried
 mask, which leaves out the module's own bits and `MF_FRIENDLY`, the internal list word by word, a
 capture holding only the carried difference, the apply rule keeping the forced bits and
-`MF_FRIENDLY`, the summary's zero for no words, and the report's per-bit tally and its ranking.
+`MF_FRIENDLY`, the summary's zero for no words, the report's per-bit tally and its ranking, and
+the census: its seven bits being exactly the forced ones, the corpse rule's changes left out and
+every other counted, and the tally by class, its overflow and its ranking.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;

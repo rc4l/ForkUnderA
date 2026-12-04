@@ -536,7 +536,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     suppressed: the record's FLAGS group carries each word's difference from the class's, but for
     the bits the module sets on a mirror, `MF_FRIENDLY` and the engine-internal list in
     `computation/flags_compute.cpp`, the one place to edit it. The server's `[snap] flags` line
-    counts records per flag bit over each window, which no fuactl parser reads.
+    counts records per flag bit over each window, and `[snap] flags forced` the forced bits a
+    non-player actor changed after its enter, by class, at any level; no fuactl parser reads
+    either.
   - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
     the mirror is destroyed and its id marked, so none is made for it again, whatever records
     arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,
