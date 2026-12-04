@@ -531,6 +531,26 @@ void SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra, Se
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] A thing's view angles, which A_SetViewAngle, A_SetViewPitch and A_SetViewRoll set.
+void SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	// [Doruk-Aksoy] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::SetThingViewAngles command;
+	command.SetActor( pActor );
+	command.SetYaw( pActor->Ext().ViewYaw );
+	command.SetPitch( pActor->Ext().ViewPitch );
+	command.SetRoll( pActor->Ext().ViewRoll );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	ServerCommands::FuaSetMusicVolume command;
@@ -2212,8 +2232,9 @@ void SERVERCOMMANDS_UpdateThingFlagsNotAtDefaults( AActor *pActor, ULONG ulPlaye
 //
 void SERVERCOMMANDS_SetThingArguments( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props re-send its args for a change sent to everyone.
+	if ( zx::netsnapshot::SuppressesLegacyArgs( pActor, ( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -4899,6 +4920,11 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	command.SetOrientflags( orientFlags );
 	if ( orientFlags & SPRITEORIENT_ROLL )
 		command.SetRoll( mobj->roll );
+	if ( orientFlags & SPRITEORIENT_OFFSET )
+	{
+		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
+		command.SetOffsety( mobj->Ext().SpriteOffsetY );
+	}
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

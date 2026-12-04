@@ -76,6 +76,7 @@
 #include "g_game.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/frame/computation/frameclock_compute.h"   // [Doruk-Aksoy] ComputePinnedTicFrac
+#include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
 EXTERN_CVAR(Int, fua_debug_ticfrac)
 EXTERN_CVAR(Int, fua_debug_viewyaw)
 EXTERN_CVAR(Int, fua_debug_viewdx)
@@ -100,6 +101,7 @@ struct InterpolationViewer
 	fixed_t nviewx, nviewy, nviewz;
 	int oviewpitch, nviewpitch;
 	angle_t oviewangle, nviewangle;
+	zx::viewsetup::ViewAngleSet oviewoffset, nviewoffset;	// [Doruk-Aksoy] the camera's view angles (A_SetViewAngle and the rest)
 };
 
 // PRIVATE DATA DECLARATIONS -----------------------------------------------
@@ -623,6 +625,7 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		iview->oviewz = iview->nviewz;
 		iview->oviewpitch = iview->nviewpitch;
 		iview->oviewangle = iview->nviewangle;
+		iview->oviewoffset = iview->nviewoffset;
 	}
 	viewx = iview->oviewx + FixedMul (frac, iview->nviewx - iview->oviewx);
 	viewy = iview->oviewy + FixedMul (frac, iview->nviewy - iview->oviewy);
@@ -693,6 +696,13 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		viewangle = zx::InterpolateAngleBAM (iview->oviewangle, iview->nviewangle, (int64_t)(frac));
 	}
 	
+	// [Doruk-Aksoy] uzdoom@9f9c1eb18a: then the view angles, turning between tics for a camera that is no player or one whose action asked to.
+	const zx::viewsetup::ViewAngleSet offset = zx::viewsetup::ComputeViewAngleOffset(iview->oviewoffset, iview->nviewoffset, cam->absViewAngles,
+		player == NULL || (player->cheats & CF_INTERPVIEWANGLES), (int64_t)(frac));
+	viewangle += offset.yaw;
+	viewpitch += (int)offset.pitch;
+	viewroll += offset.roll;
+
 	// Due to interpolation this is not necessarily the same as the sector the camera is in.
 	viewsector = R_PointInSubsector(viewx, viewy)->sector;
 }
@@ -815,6 +825,7 @@ static double QuakePower(double factor, double intensity, double offset)
 
 // [Doruk-Aksoy] The roll in degrees the last view's quakes turned it by (features/quake), which features/viewsetup adds to the camera's.
 float viewquakeroll;
+angle_t viewroll;	// [Doruk-Aksoy] the camera's roll and its view roll
 
 // [rc4l] features/gamecopy: GL names the actor it views from, whose record a view asked for before this level's first fill takes then.
 void R_SetupFrame (AActor *actor)
@@ -880,6 +891,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		iview->oviewz = iview->nviewz;
 		iview->oviewpitch = iview->nviewpitch;
 		iview->oviewangle = iview->nviewangle;
+		iview->oviewoffset = iview->nviewoffset;
 	}
 
 	// [BB] consoleplayer should be able to toggle the chase cam.
@@ -909,6 +921,13 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		r_showviewer = false;
 	}
 
+	// [Doruk-Aksoy] uzdoom@9f9c1eb18a: the camera's own angles, or under +ABSVIEWANGLES its view angles, which otherwise add on top.
+	const zx::viewsetup::ViewAngleSet own = { cam->angle, (unsigned)(int)cam->pitch, cam->roll };
+	const zx::viewsetup::ViewAngleSet view = { (unsigned)cam->viewYaw, (unsigned)cam->viewPitch, (unsigned)cam->viewRoll };
+	const zx::viewsetup::ViewAngleSet base = zx::viewsetup::ComputeViewAngleBase(own, view, cam->absViewAngles);
+	iview->nviewoffset = view;
+	viewroll = base.roll;
+
 	// [AK] If we're using the free chasecam, calculate the pitch of the view based on its
 	// distance from the actor we're spying on.
 	if (usingFreeChasecam)
@@ -925,7 +944,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 	else
 	{
-		iview->nviewpitch = (int)(cam->pitch);
+		iview->nviewpitch = (int)base.pitch;
 	}
 
 	if (camPlayer != NULL)
@@ -934,7 +953,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 
 	// [AK] If we're using the free chasecam, use our own angle instead of the actor's who we're spying.
-	iview->nviewangle = usingFreeChasecam ? FreeChasecam::cameraAngle : cam->angle;
+	iview->nviewangle = usingFreeChasecam ? FreeChasecam::cameraAngle : base.yaw;
 
 	if (iview->otic == -1 || r_NoInterpolate)
 	{

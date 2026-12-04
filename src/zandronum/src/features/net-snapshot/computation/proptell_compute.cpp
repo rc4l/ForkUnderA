@@ -26,7 +26,7 @@ unsigned int zx::netsnapshot::ComputePropMark( const unsigned char * body, unsig
 }
 
 SnapPropAction zx::netsnapshot::ComputePropTellOrSlot( unsigned int mark, bool offDefaults,
-	bool bodyCarries, unsigned int bodyMark )
+	bool bodyCarries, unsigned int bodyMark, bool argsMarked )
 {
 	if ( mark == SNAPPROP_MARK_NONE )
 	{
@@ -36,5 +36,11 @@ SnapPropAction zx::netsnapshot::ComputePropTellOrSlot( unsigned int mark, bool o
 	}
 	// A set was told: a slot once what it would send stops matching that, the clients already
 	// told having no second telling coming.
-	return ( bodyMark == mark ) ? SNAPPROPACT_NOTHING : SNAPPROPACT_SLOT;
+	return ( ( bodyMark == mark ) && ( argsMarked == false ) )
+		? SNAPPROPACT_NOTHING : SNAPPROPACT_SLOT;
+}
+
+bool zx::netsnapshot::ComputePropSlotMoves( bool setDiffers, bool argsDiffer, bool argsMarked )
+{
+	return setDiffers || ( argsDiffer && argsMarked );
 }

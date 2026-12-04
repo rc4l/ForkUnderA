@@ -24,8 +24,19 @@ thinker loop never ticks it, unlinks it from the blockmap, and sets `MF_NOBLOCKM
 `MF_NOCLIP` and `MF5_NOINTERACTION`. It carries `NETFL_MIRROR`, NetID 0 and `OF_Fixed`, which pins
 it against the garbage collector, since the mirror table is not a root; the pin is cleared before a
 deliberate `Destroy`. The engine's guards on `NETFL_MIRROR` keep gameplay off it: no damage, no
-`P_RemoveThing`, no crushing or pushing by a sector, and its collision only as a blocker. Those
-guards are flag tests in the stock files, not calls into this module.
+`P_RemoveThing` but a client script's, no crushing or pushing by a sector, and its collision only
+as a blocker. Those guards are flag tests in the stock files, not calls into this module, but for
+`P_RemoveThing`'s, which is `MirrorRemovedByScript`.
+
+A client script's removal of a standing mirror (`Thing_Remove` run on a client) destroys it and
+marks its id hidden (`HideGhostByScript`), as a stock client's script removes its own copy. The
+frame loop makes no mirror for a hidden id, whatever records arrive, and a script call for one is
+dropped at once rather than held for a mirror; every other route (TID, handles, net ids, searches,
+traces, drawing) finds no mirror there. The mark clears when the entity leaves, when an enter
+arrives for the id once absent, and in `ForgetWorld`; a re-sent enter keeps it
+(`ComputeMirrorHidden`). Anything else that removes a mirror, such as a child's `A_RemoveMaster`, is
+still refused. Below level 3 the script removes the hidden legacy copy, and the mirror behind it
+is dropped and its id marked the same way, or it would stand in for the copy.
 
 Two players never get a mirror (`ghost_ExcludedPlayer`): the local player, whose prediction ticks
 the real pawn, and whoever is being viewed through, whose real actor the camera already hides. A
@@ -85,8 +96,9 @@ rather than the previous frame's:
    and the local player's reserved id every frame.
 2. With `fua_csnap_ghosts` off, clears every mirror and returns.
 3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes.
-4. For each present ghost: creates its mirror if it has none, and resolves the shooter as the
-   mirror's `target` (the shooter's mirror first) until one succeeds.
+4. For each present ghost: creates its mirror if it has none and a client script has not hidden its
+   id (`GhostHiddenByScript`), and resolves the shooter as the mirror's `target` (the shooter's
+   mirror first) until one succeeds.
 5. Decides solidity against the local player's pawn, before the cull: a mirror whose class is solid
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
    and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
@@ -95,7 +107,11 @@ rather than the previous frame's:
    `fua_csnap_mirror_link` takes too. Health is set too, but for a player's: `HealthBase` plus the
    wire's HEALTH, which is 0 wherever the server still sends `SERVERCOMMANDS_SetThingHealth`, so
    there a mirror keeps its class base. `GhostFoldApplied` sets it as each payload lands as well,
-   so a script in that tic reads it however seldom the client draws.
+   so a script in that tic reads it however seldom the client draws. The TID is taken the same
+   way (`ghost_TakeTID`), through the TID hash as `SetThingTID`'s `Execute` does, but only when
+   the wire's changes or the mirror is new, so a client script's own change holds until the
+   server's next one. `MF_FRIENDLY` follows the wire's `misc` bit 7 at level 3 and keeps the
+   class's own below it (`ComputeMirrorCarriedFlag`); `ghost_TakeCarried` takes all three.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -180,9 +196,10 @@ destroyed actor's debt.
 ## Property sets
 
 The property sink takes a `SNAPEV_PROPS` payload and keeps it by NetID, so a set survives the frames
-between its arrival and the mirror's creation; the frame then writes scale, roll, the material and
-its uniforms onto the mirror. `PropsKept` is how many sets this client holds and `PropsStats` where
-they went -- onto a mirror, or held for one that does not exist yet. `GhostClearAll` clears them
+between its arrival and the mirror's creation; the frame then writes scale, roll, the material,
+its uniforms and its args onto the mirror, so a client script reads the server's args.
+`PropsKept` is how many sets this client holds and `PropsStats` where they went -- onto a
+mirror, or held for one that does not exist yet. `LevelUnloaded` and `GhostClearAll` clear them
 with the mirrors, since the next map reissues the ids.
 
 ## Point sounds
@@ -230,7 +247,8 @@ an event a window total.
   Below level 3 every resolved one reads legacy.
 - `[snap] early calls` counts the script calls that waited for their activator's mirror: queued,
   still waiting, found (the longest wait in tics and stream frames), left, expired, refused at the
-  cap and dropped at a map change, and the remade mirrors whose old actor held an ACS handle.
+  cap, dropped at a map change and hidden by a script (dropped at once, as no mirror will come),
+  and the remade mirrors whose old actor held an ACS handle.
 - `[snap] shots` follows this client's own hitscans: its traces, those that hit an actor and a
   mirror, the puffs it predicted on an actor (`cl_clientsidepuffs`) and on a mirror, the server's
   puffs: a puff, cosmetic copy or new mirror of a kept predicted puff's class within its window
@@ -501,11 +519,12 @@ call this header:
   `RunEarlyCalls` before the thinkers run.
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
 
-The mirror guards elsewhere -- no damage in `p_interaction.cpp`, no removal in `p_things.cpp`, no
-crushing in `p_map.cpp`, the collision in `PIT_CheckThing`, and in `p_map.cpp` no teleport block or
-telefrag (`P_TeleportMove`, `P_PlayerStartStomp`), no use (`P_UseTraverse`), no push by a mover
-(`P_FindAboveIntersectors`, `P_FindBelowIntersectors`) and no standing on a thing (`P_TestMobjZ`)
--- are tests of `NETFL_MIRROR` and `STFL_SNAPGHOSTHIDDEN`, not calls here.
+The mirror guards elsewhere -- no damage in `p_interaction.cpp`, no crushing in `p_map.cpp`, the
+collision in `PIT_CheckThing`, and in `p_map.cpp` no teleport block or telefrag (`P_TeleportMove`,
+`P_PlayerStartStomp`), no use (`P_UseTraverse`), no push by a mover (`P_FindAboveIntersectors`,
+`P_FindBelowIntersectors`) and no standing on a thing (`P_TestMobjZ`) -- are tests of
+`NETFL_MIRROR` and `STFL_SNAPGHOSTHIDDEN`, not calls here. The removal guard in `p_things.cpp` is a
+call, `MirrorRemovedByScript`, through `capture.h` ([capture.md](capture.md)).
 
 Inside the module: `apply.cpp` calls `HideEnteredLegacy` and the fold; `capture.cpp` forwards the
 cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which is defined here;
@@ -522,8 +541,10 @@ the 100% line gate:
 - `computation/follow_compute_test.cpp`, the parts this page owns: a standing mirror linked as its
   class is under the link rule and only while solid otherwise or beside a legacy copy
   (`ComputeMirrorLinked`), a corpse's life bits cleared and a raised one's put back
-  (`ComputeMirrorLifeFlags`), and the box scan only for a walker above its centre's floor
-  (`ComputeMirrorFloorScan`).
+  (`ComputeMirrorLifeFlags`), `MF_FRIENDLY` taken only where the server carries it
+  (`ComputeMirrorCarriedFlag`), the box scan only for a walker above its centre's floor
+  (`ComputeMirrorFloorScan`), and a script's removal hiding a present ghost's mirror until it
+  leaves or a new occupant enters, a re-sent enter keeping it (`ComputeMirrorHidden`).
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it

@@ -28,6 +28,28 @@ uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t li
 	return (flags & ~life) | (cleared ? 0 : (classFlags & life));
 }
 
+bool ComputeMirrorHidden(bool hidden, SnapHideEvent event, bool present)
+{
+	switch (event)
+	{
+	case SNAPHIDE_REMOVED_BY_SCRIPT:
+		return hidden || present;
+	case SNAPHIDE_LEFT:
+		return false;
+	case SNAPHIDE_ENTERED:
+		// A re-sent enter for a present id is the same entity, so its mark stands.
+		return present ? hidden : false;
+	}
+	return hidden;
+}
+
+uint32_t ComputeMirrorCarriedFlag(uint32_t flags, uint32_t flag, bool carried, bool set)
+{
+	if (carried == false)
+		return flags;
+	return set ? (flags | flag) : (flags & ~flag);
+}
+
 bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit)
 {
 	return walker && (z > centreFloor + unit);

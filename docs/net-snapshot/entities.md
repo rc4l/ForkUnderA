@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all seven groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all eight groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -213,6 +213,9 @@ The map stamp, frame and sound table:
 
 Ghost lookups:
 - `PresentCount`, `ListPresent`, `PresentIds`, `GhostPresent`, `EnteredIds`.
+- `HideGhostByScript`, `GhostHiddenByScript`: a client script's removal of a present ghost's mirror,
+  and whether its id stays hidden. The mark is per id, cleared by its leave, by an enter for the
+  id once absent and by `ForgetWorld` (`ComputeMirrorHidden`).
 - `GhostCorpse`: whether a present ghost's newest record carries the corpse bit, which
   `MirrorIsDead` reads for the searches.
 - `LeftWithin`, `DepartedOrigin`: whether an id left recently by arrival time, and where it was, for

@@ -29,25 +29,35 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - `SnapEntityState`: one entity's quantized state, its `qx`/`qy`/`qz` absolute whole units clamped
   into the frame at capture. On the server it is captured from the live actor; on the client it is
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
-  missile bits, the 4-bit checksum (bits 8-11) and the crouch value (bits 12-15).
+  missile bits, `MF_FRIENDLY` (bit 7, only where the legacy flag commands are suppressed), the
+  4-bit checksum (bits 8-11) and the crouch value (bits 12-15), so every bit is in use.
 - The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, held in a 16-bit mask:
-  `SNAPGRP_ENTER` (a `classId` follows) is bit 8 and `SNAPGRP_HEALTH` bit 9, the only two so far
-  (`SNAPGRP_EXTKNOWN`), so only an enter or a health change pays the byte.
-- HEALTH, the last group, is the actor's health less its class base (`HealthBase`, the class's
+  `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH` bit 9 and `SNAPGRP_TID` bit 10,
+  the only three so far (`SNAPGRP_EXTKNOWN`), so only an enter, a health change or a TID change
+  pays the byte.
+- HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
   from 4 by the low bit of HEALTH's first byte** (`SNAP_HEALTH_WIDE_FLAG`): clear, it is a
   little-endian 16-bit word whose top 15 bits are the signed value (-16384 to 16383); set, a
   32-bit word whose top 31 bits are. The writer takes the narrow form whenever the value fits
-  (`HealthIsNarrow`). It is captured only where the legacy `SERVERCOMMANDS_SetThingHealth` is
+  (`VarIsNarrow`). It is captured only where the legacy `SERVERCOMMANDS_SetThingHealth` is
   suppressed (`SuppressesLegacy` at `SNAPLEGACY_EXISTENCE`) and never for a player, 0 everywhere
   else, and an enter carries it only off the base (`EnterMask`), so an unhurt actor costs
   nothing. A record carrying HEALTH is never held out of a client's view or past the cull, as a
   missile is not ([clienttrack.md](clienttrack.md)), so a wound lands within a tic, as below
   level 3 the legacy `SendWoundedHealth` sends a wounded non-player's health at the end of the tic
   it was hurt in.
+- TID, the last group (from v37), is the actor's TID in HEALTH's form, read by the same helpers
+  (`VarBytes`, `PutVar`, `ReadVar`, `VarBytesAt`; `SNAP_TID_WIDE_FLAG` equals HEALTH's) and clamped
+  into 31 bits by `QuantTid`. It is captured only where the legacy `SERVERCOMMANDS_SetThingTID` is
+  suppressed, the same `SuppressesLegacy` test, so never for a player and 0 below level 3, where
+  the hidden legacy copy holds it. An enter carries it only when nonzero, so an untagged actor
+  costs nothing, and no dirty mark is needed: the capture's diff sees every change, the paths
+  legacy never sends included. A record carrying TID is never held out of view or past the cull,
+  so a client script finds a retagged actor at once.
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -60,8 +70,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
-  at most; a length of 0 means "no material"), and `SNAP_PROPS_UNIFORMS` (a set mask, then four
-  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them). `SNAP_EVBYTES_PROPS` is the longest
+  at most; a length of 0 means "no material"), `SNAP_PROPS_UNIFORMS` (a set mask, then four
+  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them) and `SNAP_PROPS_ARGS` (a set mask, then
+  each set arg as four signed bytes, `SNAP_PROPS_ARG_COUNT` of them; a mask bit past them is a bad
+  body). The length byte bounds the body at 255, 221 used. `SNAP_EVBYTES_PROPS` is the longest
   event payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
@@ -79,7 +91,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   each event's flags byte and body. Generic: class, x y z, an angle byte, velocity, then the state
   and extras by flag. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
   z, the originator.
-- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (39 narrow, as
+- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (43 narrow, as
   `SNAP_MAX_RECORD_BYTES_NARROW`; `RecordBytesMax` for a frame), `SNAP_MAX_EVENT_BYTES`,
   `SNAP_MAX_EMIT_BYTES`, `SNAPMV_BODY_MAX`, `ZSNAP_MAX_RAWSIZE`. A compile-time assertion holds
   `SNAP_EVBYTES_MAX` above every type's payload, so a new one cannot undersize an event buffer.
@@ -107,9 +119,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     bit 0 and `SNAPGRP_HEALTH` its bit 1, and a record carrying neither is v35's, byte for byte.
     A v35 or older stream's bit 5 is read as `ENTER` with no second byte
     (`ZSNAP_VERSION_MASKEXT`), and carries no health.
+  - v37: `SNAPGRP_TID` is the second byte's bit 2, after HEALTH. A record without it is v36's,
+    byte for byte, and a v36 stream never sets the bit, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
+  `SNAP_PROPS_ARGS` is appended after the uniforms within v37 for the same reason: a reader
+  without it stops at the uniforms and the length byte skips the rest.
 
 ## Public functions
 
@@ -147,7 +163,8 @@ The map's position frame:
 
 Entity records:
 - `DiffMask`: the one definition of what changed between two states.
-- `EnterMask`: an enter's mask, every group with HEALTH only off the class base.
+- `EnterMask`: an enter's mask, every group with HEALTH only off the class base and TID only when
+  set.
 - `StartEnter`: the zero, but for its id and class, that every side lands an enter's groups on.
 - `StateChecksum`: the 4-bit checksum of a state's full post-decode value.
 - `GroupBytesBeforeAppear`: bytes before APPEAR, a function of the mask and the frame. The group
@@ -156,7 +173,9 @@ Entity records:
 - `GroupBytesFor`: what the writer will emit for this state; what a census adds up.
 - `GroupBytesRead`: what a reader must consume, read from the record's bytes.
 - `AppearIsNarrow`, `AppearBytes`: the 2- or 4-byte APPEAR form.
-- `HealthIsNarrow`, `HealthBytes`: the 2- or 4-byte HEALTH form.
+- `VarIsNarrow`, `VarBytes`, `VarBytesAt`, `PutVar`, `ReadVar`: the 2- or 4-byte form HEALTH and
+  TID share.
+- `QuantTid`: a TID as TID carries it.
 - `WriteGroups`, `ReadGroups`, `MergeGroups`: write, read and overlay groups through the codec.
   `WriteGroups` takes the state the receiver will hold, for the checksum.
 - `RecordMaskBytes`, `WriteRecordMask`, `ReadRecordMask`: the mask's one or two bytes.
@@ -261,17 +280,16 @@ Cosmetic events:
   range would pick map-load actors, since id order is spawn order.
 - **Bounds-check with the reader's length.** `GroupBytes` sizes buffers; checking a record
   against it rejects a valid narrow record that ends a payload. Readers use `GroupBytesRead`.
-- **Group order carries length.** APPEAR and HEALTH are the variable groups, RENDER between them and
-  HEALTH last, each sized by its own first byte. A third variable group goes last too, or the prefix
-  length stops being a function of the mask
-  and the map's frame.
+- **Group order carries length.** APPEAR, HEALTH and TID are the variable groups, RENDER between
+  APPEAR and HEALTH and TID last, each sized by its own first byte. A fourth goes last too, or
+  the prefix length stops being a function of the mask and the map's frame.
 - **Ids are a gap mod 2^16 from the previous record, the first raw**, and the base restarts at every
   payload. Writers and readers advance the cursor themselves.
 - **Enter is declared, never inferred.** `SNAPGRP_ENTER` says a `classId` follows; mask 0 is a
   leave. Every reader masks `SNAP_CLASS_TARGET` off the `classId`.
 - **An enter starts from zero on both sides** (`StartEnter`): the client's decode, the server's
   held state its checksum is stamped from, and the believed view an ack folds it into, so a group
-  an enter leaves out (HEALTH, unhurt) is never a reused id's previous occupant's.
+  an enter leaves out (HEALTH, unhurt; TID, untagged) is never a reused id's previous occupant's.
 - **A second-byte bit is the one way to grow the mask.** The writer adds the byte only for a bit
   past the first, so a record that sets none costs nothing; every reader takes the mask through
   `ReadRecordMask` with the stream's version, and refuses a bit it does not know rather than

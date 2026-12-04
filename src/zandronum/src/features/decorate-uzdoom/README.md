@@ -14,7 +14,7 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
 | Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory` |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_fua_ResetTranslation` (ours) |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
 | Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded`, `CPSF_NOSPRITE`, `CPSF_NOFRAME` |
 
@@ -123,6 +123,19 @@ copy's bob), the inventory
 - `A_SprayDecal` (uzdoom@5fe04dfd20, ba43244764, c6eba62f73; DECORATE gets only `decalname` and `dist`, as in UZDoom)
   is `features/decals`' `MarkActorSpray`, which every client runs for itself and a server refuses. A snapshot
   client's mirror runs it as it runs a spawner (`features/net-snapshot/capture.cpp`'s `IsSpawnerState`).
+- `A_SpriteOffset` (uzdoom@85759e3bd0, 278ebf3202, 751ee7390b, 1c7f195353) shifts the drawn sprite, +X right and +Y down unless
+  `FLIPSPRITEOFFSETX` or `FLIPSPRITEOFFSETY`, along the view's side and up (`ComputeSpriteOffsetShift`); the up follows
+  the view's pitch only for the pitched kinds, as in UZDoom. The offsets are rare fields (`ZxActorExt`), saved from
+  SAVEVER 4566, sent in `SetThingSpriteOrientation` under `SPRITEORIENT_OFFSET` (`SendSpriteOffset`), and a joiner gets
+  them. A shifted sprite leaves the tic stream for the CPU's quad, and legacy GL draws it unshifted.
+- `A_SetViewAngle`, `A_SetViewPitch` and `A_SetViewRoll` (uzdoom@eaba63e13b, 9f9c1eb18a, 730ef1a23a) turn the
+  view of whoever views from the actor by their offsets, interpolated for a camera with no player or with
+  `SPF_INTERPOLATE` (`CF_INTERPVIEWANGLES`); `ABSVIEWANGLES` makes them the view's angles instead
+  (`ComputeViewAngleBase`, `ComputeViewAngleOffset`). The pitch is clamped to the player's limits, or to 89 degrees with
+  `SPF_FORCECLAMP` (`ComputeSetPitchClamp`, which `A_SetPitch` shares). Saved from SAVEVER 4566, sent as
+  `SetThingViewAngles` (SVC2 108) to all, but past the player whose own weapon set them, and a joiner gets them.
+- A snapshot client's mirror runs all four itself (`features/net-snapshot/capture.cpp`'s client marks), and the legacy
+  sends are left out under snapshot existence.
 
 ## Flag words
 
@@ -268,8 +281,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   and where a stand-in puff goes.
 - `computation/actionparams_compute` — `A_SetInventory`'s step, `A_RadiusDamageSelf`'s falloff,
   `A_SetChaseThreshold`'s floor, `A_FaceMovementDirection`'s turn, `A_StopSounds`' slots, who a mugshot change reaches and
-  how an `A_SetBlend` fade starts and ends, how much a toss drops, the piece Strife's gold drops and what
-  `A_CopySpriteFrame` copies.
+  how an `A_SetBlend` fade starts and ends, how much a toss drops, the piece Strife's gold drops, what
+  `A_CopySpriteFrame` copies and the pitch clamp `A_SetPitch` and `A_SetViewPitch` share.
 - `computation/weaponbuttons_compute` — which weapon buttons an `A_WeaponReady` allows and which held one wins.
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
 - `computation/itemflags_compute` — a dead holder's weapon and input, the teleport freeze, a powerup's blink and what
@@ -359,6 +372,18 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `SetThingSpriteFrame` in `sv_commands.{h,cpp}`, `cl_main.cpp`,
   `network_enums.h` and `protocolspec/spec.misc.txt`, `features/decals` (`MarkActorSpray`, `kSourceActorSpray`,
   `ComputeSprayDirection`) and `features/net-snapshot/capture.{h,cpp}` (`IsSpawnerState`).
+- Sprite offsets and view angles: `thingdef/thingdef_codeptr.cpp` (`A_SpriteOffset`, `SetViewAngleAction`,
+  `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetPitch`'s clamp), `thingdef/thingdef_data.cpp` (the
+  `FLIPSPRITEOFFSETX`, `FLIPSPRITEOFFSETY` and `ABSVIEWANGLES` rows), `actor.h` and `p_mobj.cpp` (the `ZxActorExt` fields,
+  `SetViewAngleOf`, their save), `version.h` (SAVEVER 4566), `d_player.h` and `p_user.cpp` (`CF_INTERPVIEWANGLES`),
+  `r_utility.{h,cpp}` (`viewroll`, the base angles and the interpolated offset), `features/viewsetup/viewsetup.cpp` (the
+  roll), `features/viewsetup/computation/viewsetup_compute`, `features/gamecopy/fields.h` and `gamecopy.cpp`,
+  `features/sprites/spritebuild.cpp` and `computation/spritequad_compute` (`ComputeSpriteOffsetShift`),
+  `protocolspec/spec.misc.txt`, `network.h` (`SPRITEORIENT_OFFSET`), `network_enums.h` (SVC2 108),
+  `sv_commands.{h,cpp}`, `cl_main.cpp`, `sv_main.cpp` (`server_SendSetLookTo`, the joiner's), `features/net-replication/effects`
+  (`SendSpriteOffset`, `SendViewAngles`), `features/net-snapshot/capture.cpp`, `mcp_rpc.cpp` and `features/mcp-bridge`'s
+  `WorldActorRow` (`sox`, `soy`, `vyaw`, `vpitch`, `vroll`; `view.angle`'s roll), `wadsrc/static/actors/actor.txt`,
+  `tools/data/protocol-snapshot.txt`.
 
 - `thingdef/thingdef_function.cpp`: `FxGlobalFunctionCall::StaticCreate` asks `CreateGlobalCall` for a name it lacks.
 - `thingdef/thingdef_expression.cpp`: the new `DEFINE_MEMBER_VARIABLE`s; `FxFunctionCall::Resolve` no longer resolves a
@@ -489,6 +514,16 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   places to UZDoom's pictures.
 - A variant of this tree with the amount ignored, the copy and the spray taken out fails `dropamount`, `ZxLiveCopy`,
   every `decoratespray` case and both parity scripts.
+- The live `ZxLiveOffset`, `ZxLiveView`, `ZxLiveViewMaster` (a child turning its master's view) and `ZxLiveViewClamp`
+  (`SPF_FORCECLAMP` at 89) are read off the actors' rows on the server and every client; dropping
+  `SetThingViewAngles` and the offset (`fua_debug_netdrop=232/108,232/72`) fails `ZxLiveViewMaster` on legacy clients.
+- `fuactl scenarios decorateview` (`tools/fuactl/scenarios/decorateview.mjs`): a pickup and a weapon's fire turn the
+  player's view, judged on its own client and on its body as the server and an observer list it, offline and on legacy
+  and snapshot netgames. A thing an open script shifts and rolls before anyone joins must reach every client; the same
+  drop fails it on legacy clients.
+- `node uzdoom/spriteoffsetparity.mjs` and `node uzdoom/viewanglesparity.mjs` hold the shifted sprites' places and the
+  turned views' moves to UZDoom's pictures.
+- `ViewAnglesWire` and `SpriteOffsetWire` hold the two commands' bytes.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
   picture and ours on each API.

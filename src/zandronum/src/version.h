@@ -211,7 +211,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4563: flash faders save whether they clear their second colour when they end, as A_SetBlend's do (features/decorate-uzdoom, guarded in DFlashFader::Serialize).
 // [Doruk-Aksoy] 4564: items from older saves take their class's new UZDoom item flags (NOTELEPORTFREEZE, NOSCREENBLINK, ISARMOR, ISHEALTH, ISKEYITEM), guarded in AInventory::Serialize.
 // [Doruk-Aksoy] 4565: player pawns save the fields ACS may write that no save held, from ViewHeight to the Quake-movement tuning (features/acs-player-fields, in APlayerPawn::Serialize).
-#define SAVEVER 4565
+// [Doruk-Aksoy] 4566: actors save their A_SpriteOffset shift and their A_SetViewAngle, A_SetViewPitch and A_SetViewRoll angles (features/decorate-uzdoom, guarded in AActor::Serialize).
+#define SAVEVER 4566
 
 
 #define SAVEVERSTRINGIFY2(x) #x

@@ -63,6 +63,7 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v20: wire v36 payloads, whose enter carries a second mask byte. Every reader takes a file's
   wire from its version (`CsnapStreamVersion`, `csnap_wire` in `snap_payload.py`): v15 to v19 as
   v35, older as v28. A build check fails when either version moves, so the mapping is revisited.
+- v21: wire v37 payloads, whose second mask byte may carry TID.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

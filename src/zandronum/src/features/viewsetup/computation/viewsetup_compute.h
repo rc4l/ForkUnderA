@@ -72,6 +72,15 @@ int ComputeViewArea(bool transfer, long long viewZ, long long transferFloorZ, lo
 // [rc4l] SetViewArea keeps the eye four units inside its sector's ceiling and floor, the floor winning where they cross; raw 16.16.
 long long ComputeClampedViewZ(long long viewZ, long long floorZ, long long ceilingZ);
 
+// [Doruk-Aksoy] A view's yaw, pitch and roll as BAM, the pitch read signed.
+struct ViewAngleSet { unsigned yaw, pitch, roll; };
+
+// [Doruk-Aksoy] uzdoom@9f9c1eb18a: the angles a camera's view starts from, its own or under +ABSVIEWANGLES its view angles.
+ViewAngleSet ComputeViewAngleBase(const ViewAngleSet &own, const ViewAngleSet &view, bool absolute);
+
+// [Doruk-Aksoy] uzdoom@730ef1a23a: the view angles added on top, the shortest way between tics (frac 16.16) when interpolated, else the latest, none under +ABSVIEWANGLES.
+ViewAngleSet ComputeViewAngleOffset(const ViewAngleSet &before, const ViewAngleSet &now, bool absolute, bool interpolate, long long frac);
+
 }} // namespace zx::viewsetup
 
 #endif // ZX_VIEWSETUP_COMPUTE_H

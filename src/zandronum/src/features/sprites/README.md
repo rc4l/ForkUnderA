@@ -73,7 +73,7 @@ swept actors at the tic's end into a second dynamic stream (`levelmesh::DynTicSc
 shader turns each quad to the view, slides it back along the tic's move by the part of the tic not yet shown and
 XY-billboards it (`hwrender::ComputeSpriteMotionCorners`, the same maths on the CPU for the pieces it cannot pack).
 Only sprites the shader draws exactly as the CPU would enter it: a face sprite of one light band, not rolled, not
-a player, not bobbing, without an actor shader, a shadow or a fog layer, and either steady through the tic (the same
+shifted by `A_SpriteOffset` (`ComputeSpriteOffsetShift` moves the CPU's corners), not a player, not bobbing, without an actor shader, a shadow or a fog layer, and either steady through the tic (the same
 height, floor and ceiling at both ends, `ComputeSteadyAcrossTic`, so its clip lift and floor glow hold) or off a
 glowing floor with its clip idle at both ends (`ComputeSpriteClipIdle`); models, particles, decals and the views of mirrors and stacked
 sectors stay on the frame's stream. Each frame `SplitFrameSprites` keeps a tic sprite only where this frame's view

@@ -223,3 +223,25 @@ TEST(ComputeFixedColormapShade, ATorchFlickersByItsLightLevel)
 	s = ComputeFixedColormapShade(kCmTorch + 7, 1, z, z, true);
 	EXPECT_FLOAT_EQ(0.8f, s.start[0]); EXPECT_FLOAT_EQ(0.8f, s.start[1]); EXPECT_FLOAT_EQ(0.6f, s.start[2]);
 }
+
+// [Doruk-Aksoy] +ABSVIEWANGLES starts the view from its view angles and adds none on top; otherwise the camera's own carry the offsets.
+TEST(ViewSetup, AbsoluteViewAnglesReplaceTheCamerasOwn)
+{
+	const ViewAngleSet own = { 100u, 200u, 300u }, view = { 1u, 2u, 3u };
+	EXPECT_EQ(ComputeViewAngleBase(own, view, false).yaw, 100u);
+	EXPECT_EQ(ComputeViewAngleBase(own, view, true).pitch, 2u);
+	const ViewAngleSet none = ComputeViewAngleOffset(view, view, true, true, 32768);
+	EXPECT_EQ(none.yaw, 0u); EXPECT_EQ(none.pitch, 0u); EXPECT_EQ(none.roll, 0u);
+}
+
+// [Doruk-Aksoy] Interpolated, an offset moves the shortest way between tics, across the wrap too; else it is the latest at once.
+TEST(ViewSetup, ViewAngleOffsetsInterpolateTheShortestWay)
+{
+	const ViewAngleSet before = { 0xF0000000u, 0u, 0u }, now = { 0x10000000u, 0x20000000u, 0xE0000000u };
+	const ViewAngleSet half = ComputeViewAngleOffset(before, now, false, true, 32768);
+	EXPECT_EQ(half.yaw, 0u);
+	EXPECT_EQ(half.pitch, 0x10000000u);
+	EXPECT_EQ(half.roll, 0xF0000000u);
+	const ViewAngleSet latest = ComputeViewAngleOffset(before, now, false, false, 32768);
+	EXPECT_EQ(latest.yaw, now.yaw); EXPECT_EQ(latest.roll, now.roll);
+}

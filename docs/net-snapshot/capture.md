@@ -27,7 +27,9 @@ In order:
    quantized into a `SnapEntityState` and diffed against the previous capture; enters, dirty records
    and leaves are written to the world diff with `WriteRecord`. Health is captured as its
    difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
-   `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero.
+   `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero;
+   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`), and
+   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -133,6 +135,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`SNAPLEGACY_MOTION` 1, `SNAPLEGACY_ANIM` 2, `SNAPLEGACY_EXISTENCE` 3) for an actor. False unless
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
+- `SuppressesLegacyArgs`: `SERVERCOMMANDS_SetThingArguments`' test, the existence class's answer;
+  a send to everyone also marks the id's args to re-send with its props, a joiner's own send not.
 - `SuppressesLegacyPlayer`, `LegacyPlayerSkips`: the per-client gate on `MovePlayer` for other
   players, at level 3, and how many client-frames it skipped.
 - `SuppressesLegacyLocal`: the gate on a client's own `MoveLocalPlayer` and
@@ -196,6 +200,8 @@ The property slots:
   client some 0.3 ms a second; an id cleared by a leave and re-marked before the sweep sits
   in the list twice, which costs one skipped iteration more -- and
   `PropsToTell` reads the live actor at send time, which is what a re-entry and a joiner need.
+  Args leave both marks and the slot's generation alone (`ComputePropSlotMoves`): told at their
+  live values with each set, they re-send only for an id `SuppressesLegacyArgs` marked.
   It waits on no record of the entity's own, so a settled entity is told as well, and it sends
   only to a client whose `present` is set: that is acked belief, and an event for an id a
   client does not hold is dropped as an orphan. `SNAPPROP_NOSLOT` marks the row, which holds
@@ -203,10 +209,10 @@ The property slots:
 - `fua_snap_propclasses`: which classes hold the slots, run while the table is full. It reads
   the table as it stands and tallies it with `ComputePropClassCensus` -- most slots first, the
   lower class id breaking a tie -- naming each class, how many slots it holds and which of scale,
-  roll, material and uniforms those slots carry. On demand, not kept per window, so a pump pays
-  nothing for it; during a fight the table is at its peak anyway. A slot whose entity has gone
-  since the capture is counted as `(gone)` rather than skipped, and `PropStats` is read without
-  its reset so the report's window is left alone.
+  roll, material, uniforms and args those slots carry. On demand, not kept per window, so a pump
+  pays nothing for it; during a fight the table is at its peak anyway. A slot whose entity has
+  gone since the capture is counted as `(gone)` rather than skipped, and `PropStats` is read
+  without its reset so the report's window is left alone.
 
 Mirror spawns (the client reads these too):
 - `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the nine spawner actions (`A_SpawnItem`,
@@ -295,6 +301,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendPlayerStopSound`: whether a mirror's own copy has taken a sound, and a
   player's channel stop for the gated client.
+- `MirrorRemovedByScript`: `P_RemoveThing`'s guard, true for any mirror, which it never removes
+  itself; a client script's removal of a standing one, or of the legacy copy in front of one,
+  drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).
 - `ServerPlaysActorSound`: whether the server also plays an actor's sounds -- from level 2, in a
   joined stream, for a non-player with a net id -- which a client path that starts one of its own
   then leaves to it: `CLIENT_SpawnMissile`'s launch sound and `A_FireCrackle`.
@@ -467,7 +476,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `p_teleport.cpp`: `TeleportFogs` for a teleport's pair.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
-  draw, and `CosmeticRouted` where a legacy command would describe a routed copy.
+  draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
+  also `MirrorRemovedByScript` as `P_RemoveThing`'s guard.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.
 
 ## Tests

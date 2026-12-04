@@ -434,12 +434,13 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	if (type != RF_FACESPRITE && type != RF_WALLSPRITE) return 0;
 	// [Doruk-Aksoy] Whether the tic stream may carry it, a face sprite of one band whose picture only the shader's turn and slide change within the tic; the tic derive draws nothing else.
 	const extsector_t::xfloorcopy &xfloors = thing->Sector->e->rcXFloor;
-	bool eligible = (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !thing->isPlayer &&
+	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
+	bool eligible = (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !thing->isPlayer &&
 		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL &&
 		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && zx::levelmesh::MirrorCaptureView() < 0 && zx::levelmesh::StackCaptureSlot() < 0;
 	if (g_ticDerive && !eligible)
 	{
-		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
+		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
 			zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) >= 0 ? kWhyShader : kWhySector);
 		return 0;
 	}
@@ -592,7 +593,12 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const bool face = type == RF_FACESPRITE && FacesCamera(thing);
 	const float camera[2] = { FIXED2FLOAT(viewx), FIXED2FLOAT(viewy) };
 	float viewYaw = 0.f, viewPitch = 0.f;
-	if (xyDraw || roll || face) view.ViewAngles(viewYaw, viewPitch);
+	if (xyDraw || roll || face || offset) view.ViewAngles(viewYaw, viewPitch);
+	// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset's shift, tilted with the view where UZDoom's matrix is (an XY billboard, a face-camera or wall sprite).
+	float shift[3] = { 0.f, 0.f, 0.f };
+	if (offset)
+		ComputeSpriteOffsetShift(thing->spriteOffsetX, thing->spriteOffsetY, (thing->renderflags2 & RF2_FLIPSPRITEOFFSETX) != 0, (thing->renderflags2 & RF2_FLIPSPRITEOFFSETY) != 0,
+			viewYaw, viewPitch, xyDraw || face || type == RF_WALLSPRITE, glset.pixelstretch, shift);
 	const float rollDegrees = roll ? zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()) : 0.f;
 	const int rel = fullbright ? 0 : getExtraLight();
 	const zx::gamecopy::TintSubject tint = { thing->id, thing->playerBody, thing->tintActive, thing->tintTexture };
@@ -614,6 +620,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const float rollOrigin[3] = { x, y, z };
 		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
 			face && !gpuMove ? camera : nullptr, c);
+		for (int k = 0; k < 4 && offset; k++)
+			for (int a = 0; a < 3; a++) c[k][a] += shift[a];
 
 		SpritePiece &p = out[drawn++];
 		// [rc4l] A fresh record per piece, and only for the pieces drawn.

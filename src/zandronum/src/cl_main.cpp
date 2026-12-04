@@ -6407,6 +6407,16 @@ void ServerCommands::SetThingScale::Execute()
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] The view angles A_SetViewAngle and the rest set, which a camera's view adds (features/decorate-uzdoom).
+void ServerCommands::SetThingViewAngles::Execute()
+{
+	actor->SetExt( &ZxActorExt::ViewYaw, yaw );
+	actor->SetExt( &ZxActorExt::ViewPitch, pitch );
+	actor->SetExt( &ZxActorExt::ViewRoll, roll );
+}
+
+//*****************************************************************************
+//
 void ServerCommands::SetThingSpriteOrientation::Execute()
 {
 	// [rc4l] PrevRoll is set alongside roll rather than left at its old value: the client has no
@@ -6414,6 +6424,11 @@ void ServerCommands::SetThingSpriteOrientation::Execute()
 	// make the sprite sweep to its new orientation instead of simply being there.
 	if ( ContainsRoll() )
 		actor->PrevRoll = actor->roll = roll;
+	if ( ContainsOffset() )
+	{
+		actor->SetExt( &ZxActorExt::SpriteOffsetX, offsetx );
+		actor->SetExt( &ZxActorExt::SpriteOffsetY, offsety );
+	}
 }
 
 //*****************************************************************************

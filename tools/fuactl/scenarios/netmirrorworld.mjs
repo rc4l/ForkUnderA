@@ -7,7 +7,8 @@ import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT, SCRIPTF } from ".
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient, readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
-import { withNetCopies, addPlayerStarts, runSteps, who, result } from "../src/netacs.mjs";
+import { withNetCopies, addPlayerStarts, runSteps, who, result, actorRows }
+  from "../src/netacs.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import { matchShots } from "./farhitscan.mjs";
 import * as cap from "../src/capture.mjs";
@@ -18,12 +19,14 @@ export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "Explos
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
   "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
   "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "mwk",
-  "MwBlock"];
+  "MwBlock", "mwl", "mwm", "args", "mwn", "mwnr", "mwns", "MwHidePost"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
   QueryFilter: 24043, FindActors: 24045, FindActorsOfClass: 24046, TracerCreate: 24050,
-  LineTrace: 24055 };
+  LineTrace: 24055, GetField: 24030, Trace: 24056 };
+// [Kaori-Chani] PCD_SETTHINGSPECIAL, which acs.mjs does not name.
+const SETTHINGSPECIAL = 180;
 const SET_ACTIVATOR = 12, FQ_CLASS = 1, FQ_DEAD = 4, TRF_ABSPOSITION = 1, HIT_ACTOR = 4;
 const FQ_2D = 15;
 const APROP_HEALTH = 0, ACTOR_MONSTER = 0x10, ACTOR_DEAD = 0x40;
@@ -33,6 +36,8 @@ const num = (n) => [PCD.PUSHNUMBER, n];
 const sv = (n) => [PCD.PUSHSCRIPTVAR, n];
 const setSv = (n, words) => [...words, PCD.ASSIGNSCRIPTVAR, n];
 const kept = [PCD.PUSHGLOBALVAR, 1];
+// [Kaori-Chani] Part N's handle, which the removing client takes before its script removes it.
+const keptN = [PCD.PUSHGLOBALVAR, 2];
 const netOf = (tid) => callFunc(ACSF.GetNetID, [tid, 0]);
 const activator = (tid) => [...callFunc(SET_ACTIVATOR, [tid]), PCD.DROP];
 const isBarrel = callFunc(ACSF.CheckActorClass, [0, S.ExplosiveBarrel]);
@@ -47,7 +52,7 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
   hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
-  ballB: 43, blockA: 44, blockB: 45 };
+  ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47, argsPost: 48, hidden: 49 };
 // [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
 // fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
 export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
@@ -94,6 +99,7 @@ const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\
   + "    PISG C 4\n    PISG B 5\n    Goto Ready\n  }\n}\n";
 export const DECORATE = "actor MwSoundPuff : BulletPuff\n{\n  SeeSound \"weapons/pistol\"\n}\n"
   + "actor MwLanePost : ExplosiveBarrel\n{\n  Health 1000000\n}\n"
+  + "actor MwHidePost : ExplosiveBarrel\n{\n  Health 1000000\n}\n"
   + "actor MwVictim : Zombieman\n{\n}\n"
   + lasting("MwSpark", "") + lasting("MwShot", "  +MISSILE\n  Speed 0\n")
   + lasting("MwExSpark", "") + SPARKER_DECORATE + SEEKER_DECORATE
@@ -108,9 +114,10 @@ const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
 export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LANE: 9,
   LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13, G: 14, G_READ: 15, H: 16, I: 17, I_READ: 18,
-  I_SERVER: 19, I_REMOVE: 20, J: 21, K: 22,
+  I_SERVER: 19, I_REMOVE: 20, J: 21, K: 22, L: 23, L_READ: 24, M: 25, M_READ: 26, N: 27,
+  N_SHAKE: 28, N_READ: 29, N_REPLACE: 30,
   CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114, CL_H: 116,
-  CL_I: 120, CL_J: 121, CL_K: 122 };
+  CL_I: 120, CL_J: 121, CL_K: 122, CL_L: 123, CL_M: 124, CL_N_REMOVE: 125, CL_N: 126 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
 export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10,
@@ -140,6 +147,17 @@ export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
 // owe about three tics (86 ms).
 export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4, K_LEAD = 20,
   K_READ = 350, K_NEAR = 2, K_STALL_US = 80000;
+// [Kaori-Chani] Part L's post, near the starts and clear of every other part, and the tics it
+// stands under its first TID before the server changes it.
+export const L_SPOT = [500, 900], L_LEAD = 35;
+// [Kaori-Chani] Part M's post, the tics between its spawn and each args change, the first args
+// and the second, args 0, 2 and 4 of which each client reads.
+export const M_SPOT = [700, 900], M_LEAD = 35, M_FIRST = [11, 0, 0, 0, 0],
+  M_ARGS = [22, 0, 33, 0, -44], M_READ = [0, 2, 4];
+// [Kaori-Chani] Part N's post, the tics before one client removes it, the server's shake, a step
+// each way, and its length, the trace through the post's spot, and the wait for its replacement.
+export const N_SPOT = [900, 900], N_LEAD = 35, N_SHIFT = 16, N_STEP = 5, N_TICS = 70,
+  N_TRACE = 200, N_HEALTH = 1000000, N_REPLACED = 175;
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -254,6 +272,47 @@ const serverK = () => [...fireBall(TID.launcherA, TID.blockA, K_A, TID.ballA),
   ...executeAlways(N.CL_K, actorX(TID.ballA), actorX(TID.ballB)), PCD.DELAYDIRECT, 70,
   ...[TID.launcherB, TID.blockA, TID.blockB].flatMap((tid) => callSpecial(SPECIAL.Thing_Remove,
   [tid])), PCD.TERMINATE];
+// [Kaori-Chani] Part L: a post spawned under one TID and moved to another by Thing_ChangeTID, a
+// TID changed after spawn, which no other netplay scenario does; its read counts by each TID.
+const serverL = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost, ...L_SPOT.map(fx), 0,
+  TID.tagged, 0]), PCD.DROP, PCD.DELAYDIRECT, L_LEAD,
+  ...callSpecial(SPECIAL.Thing_ChangeTID, [TID.tagged, TID.retagged]), PCD.TERMINATE];
+const serverLRead = () => [...executeAlways(N.CL_L, num(0), num(0)), PCD.TERMINATE];
+const countByTid = (tid) => [...num(0), ...num(tid), PCD.THINGCOUNT];
+const clientL = () => logScript("mwl", [countByTid(TID.retagged), countByTid(TID.tagged)]);
+// [Kaori-Chani] Part M: a post spawned with its class's args, then SetThingSpecial twice, the
+// second after the first was told, which only SetThingArguments' mark sends on.
+const setSpecial = (tid, args) => [...num(tid), ...num(0), ...args.flatMap(num), SETTHINGSPECIAL];
+const serverM = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost, ...M_SPOT.map(fx), 0,
+  TID.argsPost, 0]), PCD.DROP, PCD.DELAYDIRECT, M_LEAD, ...setSpecial(TID.argsPost, M_FIRST),
+  PCD.DELAYDIRECT, M_LEAD, ...setSpecial(TID.argsPost, M_ARGS), PCD.TERMINATE];
+const serverMRead = () => [...executeAlways(N.CL_M, num(0), num(0)), PCD.TERMINATE];
+const clientM = () => logScript("mwm", M_READ.map((i) => fn("GetField", sv(0), S.args, i)),
+  setSv(0, fn("GetActorHandle", TID.argsPost)));
+// [Kaori-Chani] Part N: a post one client's script removes, a handle to it kept first, which the
+// server then moves and hurts for N_TICS tics before every client looks for it by each route.
+const spawnN = () => [...callFunc(ACSF.SpawnForced, [S.MwHidePost, ...N_SPOT.map(fx), 0,
+  TID.hidden, 0]), PCD.DROP];
+const serverN = () => [...spawnN(), PCD.TERMINATE];
+const clientNRemove = () => logScript("mwnr", [keptN, countByTid(TID.hidden)],
+  [...fn("GetActorHandle", TID.hidden), PCD.ASSIGNGLOBALVAR, 2,
+    ...callSpecial(SPECIAL.Thing_Remove, [TID.hidden])]);
+const moveN = (dx) => [...[TID.hidden, fx(N_SPOT[0] + dx), fx(N_SPOT[1]), 0, 0].flatMap(num),
+  PCD.SETACTORPOSITION, PCD.DROP, ...callSpecial(SPECIAL.Thing_Damage, [TID.hidden, 1, 0]),
+  PCD.DELAYDIRECT, N_STEP];
+const serverNShake = () => [...Array.from({ length: N_TICS / (2 * N_STEP) },
+  () => [...moveN(N_SHIFT), ...moveN(0)]).flat(), ...logWords("mwns", [countByTid(TID.hidden),
+  [...num(TID.hidden), ...num(APROP_HEALTH), PCD.GETACTORPROPERTY]]),
+  ...executeAlways(N.CL_N, num(0), num(0)), PCD.TERMINATE];
+const serverNRead = () => [...executeAlways(N.CL_N, num(0), num(0)), PCD.TERMINATE];
+const serverNReplace = () => [...callSpecial(SPECIAL.Thing_Remove, [TID.hidden]), ...spawnN(),
+  PCD.TERMINATE];
+const clientN = () => logScript("mwn", [countByTid(TID.hidden),
+  [PCD.PUSHNUMBER, S.MwHidePost, ...num(TID.hidden), PCD.THINGCOUNTNAME],
+  fn("HandleValid", fn("GetActorHandle", TID.hidden)), fn("FindActorsOfClass", sv(0), S.MwHidePost),
+  fn("Trace", sv(1), fx(N_SPOT[0] - N_TRACE / 2), fx(N_SPOT[1]), fx(16), fx(1), 0, 0,
+    fx(N_TRACE), 0), fn("HandleValid", keptN)],
+  [...setSv(0, fn("QueryCreate")), ...setSv(1, fn("TracerCreate"))]);
 // [Kaori-Chani] The ball trail within K_NEAR of a stop, height aside: its last flight tic's at
 // most, as a burst's earlier spawns stand back along its velocity.
 const trailAt = (x, y) => [...fn("QueryClear", sv(2)), PCD.DROP,
@@ -290,7 +349,13 @@ export function buildNetMirrorWorldPk3() {
     clientside(N.CL_H, clientH()), closed(N.I, serverI()), closed(N.I_READ, serverIRead()),
     closed(N.I_SERVER, serverISum()), closed(N.I_REMOVE, serverIRemove()),
     clientside(N.CL_I, smokeSum("mwi")), closed(N.J, serverJ()), clientside(N.CL_J, clientJ()),
-    closed(N.K, serverK()), clientside(N.CL_K, clientK()),
+    closed(N.K, serverK()), clientside(N.CL_K, clientK()), closed(N.L, serverL()),
+    closed(N.L_READ, serverLRead()), clientside(N.CL_L, clientL()), closed(N.M, serverM()),
+    closed(N.M_READ, serverMRead()), clientside(N.CL_M, clientM()), closed(N.N, serverN()),
+    closed(N.N_SHAKE, serverNShake()), closed(N.N_READ, serverNRead()),
+    closed(N.N_REPLACE, serverNReplace()), clientside(N.CL_N, clientN()),
+    // [Kaori-Chani] NET too, so the one client that pukes it runs it, on that client alone.
+    { ...clientside(N.CL_N_REMOVE, clientNRemove()), flags: SCRIPTF.CLIENTSIDE | SCRIPTF.NET },
     { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
@@ -387,6 +452,62 @@ export function judgeJ(rows) {
   if (after > before) return [];
   return [`J: no MwTrail on this client in the ${J_TICS} tics after the seeker's launcher went`
     + ` (${before} before, ${after} after)`];
+}
+
+// [Kaori-Chani] Part L's faults: the retagged post found once by its new TID and not by its old.
+export function judgeL(rows) {
+  const r = rows[0];
+  if (!r) return ["L: logged nothing"];
+  const [byNew, byOld] = r;
+  const faults = [];
+  if (byNew !== 1) faults.push(`L: the retagged post counted ${byNew} by its new TID, not 1`);
+  if (byOld !== 0) faults.push(`L: the retagged post counted ${byOld} by its old TID, not 0`);
+  return faults;
+}
+
+// [Kaori-Chani] Part M's faults: args 0, 2 and 4 as the second SetThingSpecial left them.
+export function judgeM(rows) {
+  const r = rows[0];
+  if (!r) return ["M: logged nothing"];
+  const want = M_READ.map((i) => M_ARGS[i]);
+  if (r.join() === want.join()) return [];
+  return [`M: the post's args read ${r.join(",")}, not ${want.join(",")}`];
+}
+
+// [Kaori-Chani] Part N's removal on its one client: a handle to the post first, then none left.
+export function judgeNRemove(rows) {
+  const r = rows[0];
+  if (!r) return ["N: the removing script logged nothing"];
+  const [handle, left] = r;
+  const faults = [];
+  if (!(handle > 0)) faults.push(`N: the removing client's handle to the post was ${handle}`);
+  if (left !== 0) faults.push(`N: the post counted ${left} by its TID right after its removal`);
+  return faults;
+}
+
+// [Kaori-Chani] Part N's faults on a client: its TID and class counts, a fresh handle, a class
+// query, the hits of a trace through its spot and the bridge's rows, none where `gone`, else one.
+export function judgeN(rows, listed, gone, when) {
+  const r = rows[0];
+  if (!r) return [`N: logged nothing ${when}`];
+  const [byTid, byClass, handle, ofClass, hits, kept] = r;
+  const want = gone ? 0 : 1;
+  const faults = [];
+  const counts = [byTid, byClass, handle, ofClass, hits, listed];
+  if (counts.some((n) => n !== want))
+    faults.push(`N: ${when} the post read TID ${byTid}, class ${byClass}, handle ${handle},`
+      + ` class query ${ofClass}, trace ${hits}, bridge ${listed}, not ${want} each`);
+  if (gone && kept !== 0) faults.push(`N: ${when} the handle kept before its removal read valid`);
+  return faults;
+}
+
+// [Kaori-Chani] Part N's server faults: the post still there after its shake, and hurt by it.
+export function judgeNServer(rows) {
+  const r = rows[0];
+  if (!r) return ["N: the server logged nothing after its shake"];
+  const [count, hp] = r;
+  if (count === 1 && hp < N_HEALTH) return [];
+  return [`N: the server's post counted ${count} at health ${hp} after its shake`];
 }
 
 // [Kaori-Chani] The missile actions a client's [snap] report says had nothing to aim at.
@@ -551,11 +672,11 @@ export function judgeRouted(sound, zombies) {
   return faults;
 }
 
-// [Kaori-Chani] Each member's output after `command` on the server's console and `tics` more tics,
-// and up to MORE beyond while a member has printed no `tag` line, as a busy client prints late.
-async function heardAfter(set, members, command, tics, tag) {
+// [Kaori-Chani] Each member's output after `command` on `by`'s console (the server's by default)
+// and `tics` more tics, and up to MORE beyond while a member has printed no `tag` line.
+async function heardAfter(set, members, command, tics, tag, by = set.server) {
   const heard = members.map((m) => [m, cap.listen(m.c)]);
-  await cap.exec(set.server.c, command, { quietMs: 300 });
+  await cap.exec(by.c, command, { quietMs: 300 });
   await cap.waitTics(set.server.c, tics);
   const silent = () => heard.some(([, h]) => !rowsOf(h.text(), tag).length);
   for (let more = 0; more < MORE && silent(); more += 5) await cap.waitTics(set.server.c, 5);
@@ -633,7 +754,10 @@ const PASSED = "every client found the server's barrels by net id, counted and t
   + " shots agreed, a removed barrel's handle went stale, a fresh barrel was its activator, and"
   + " a wounded barrel and a dead monster read the server's health, a mirror ran its spawners, and"
   + " a wound out of view arrived within a tic, a Revenant's tracer smoked, and a seeker's trail"
-  + " went on after its launcher, and a ball's mirror spawned no flight trail after it stopped";
+  + " went on after its launcher, a ball's mirror spawned no flight trail after it stopped, and"
+  + " a post retagged after its spawn was found by its new TID alone, and a post's args set"
+  + " after its spawn read as the server's, and a post one client's script removed stayed gone"
+  + " there alone until the server replaced it";
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
@@ -713,6 +837,13 @@ export async function judgeNetplay(set, label, { config }) {
     casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
     await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   }
+  await cap.exec(sc, `puke ${N.L}`, { quietMs: 300 });
+  await cap.waitTics(sc, L_LEAD + 35);
+  each(await all(`puke ${N.L_READ}`, 70, "mwl"), (t) => judgeL(rowsOf(t, "mwl")));
+  await cap.exec(sc, `puke ${N.M}`, { quietMs: 300 });
+  await cap.waitTics(sc, 2 * M_LEAD + 35);
+  each(await all(`puke ${N.M_READ}`, 70, "mwm"), (t) => judgeM(rowsOf(t, "mwm")));
+  await partN(set, add);
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, 70);
   each(await heardAfter(set, [late], `puke ${N.A}`, 105, "mwa"), (t) => judgeA(rowsOf(t, "mwa")));
@@ -720,10 +851,44 @@ export async function judgeNetplay(set, label, { config }) {
     (t) => judgeF(rowsOf(t, "mwf")));
   each(await heardAfter(set, [late], `puke ${N.G_READ}`, 70, "mwg"),
     (t) => judgeG(rowsOf(t, "mwg")));
+  each(await heardAfter(set, [late], `puke ${N.L_READ}`, 70, "mwl"),
+    (t) => judgeL(rowsOf(t, "mwl")));
+  each(await heardAfter(set, [late], `puke ${N.M_READ}`, 70, "mwm"),
+    (t) => judgeM(rowsOf(t, "mwm")));
+  for (const [m, t] of await heardAfter(set, [late], `puke ${N.N_READ}`, 70, "mwn"))
+    add(m, judgeN(rowsOf(t, "mwn"), await hidePostRows(m), false, "on joining"));
   // [Kaori-Chani] Part K's missile casters, reported and not judged: a stale record's hard resync
   // still lets a few run, which the jump hold does not reach.
   const res = result(label, faults, PASSED);
   return { ...res, line: `${res.line} | K's missile casters: ${casters.join(", ")}` };
+}
+
+// [Kaori-Chani] The bridge's rows of part N's class on a member, mirrors included.
+const hidePostRows = async (m) =>
+  (await actorRows(m.c)).filter((a) => a.c === "MwHidePost").length;
+
+// [Kaori-Chani] Part N: the post spawned, removed by the first client's script alone, shaken by the
+// server, looked for everywhere, then replaced by the server and looked for again.
+async function partN(set, add) {
+  const sc = set.server.c;
+  const remover = set.clients[0];
+  const look = async (command, tics, when, gone) => {
+    for (const [m, t] of await heardAfter(set, set.clients, command, tics, "mwn"))
+      add(m, judgeN(rowsOf(t, "mwn"), await hidePostRows(m), gone(m), when));
+  };
+  await cap.exec(sc, `puke ${N.N}`, { quietMs: 300 });
+  await cap.waitTics(sc, N_LEAD);
+  for (const [m, t] of await heardAfter(set, [remover], `puke ${N.CL_N_REMOVE}`, 5, "mwnr",
+    remover))
+    add(m, judgeNRemove(rowsOf(t, "mwnr")));
+  const heardServer = cap.listen(sc);
+  await look(`puke ${N.N_SHAKE}`, N_TICS + 35, "after its removal", (m) => m === remover);
+  add(set.server, judgeNServer(rowsOf(heardServer.text(), "mwns")));
+  heardServer.off();
+  // [Kaori-Chani] A client makes the new mirror on a frame it draws, which a busy one does late.
+  await cap.exec(sc, `puke ${N.N_REPLACE}`, { quietMs: 300 });
+  await cap.waitTics(sc, N_REPLACED);
+  await look(`puke ${N.N_READ}`, 70, "after the server replaced it", () => false);
 }
 
 const SHOOTER = { cl_clientsidepuffs: 1 };

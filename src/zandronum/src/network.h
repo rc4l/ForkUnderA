@@ -236,7 +236,8 @@ enum ActorScaleFlag
 // sprite-orientation group -- SpriteAngle and SpriteRotation -- to arrive without another command.
 enum SpriteOrientationFlag
 {
-	SPRITEORIENT_ROLL = 1
+	SPRITEORIENT_ROLL = 1,
+	SPRITEORIENT_OFFSET = 2,	// [Doruk-Aksoy] A_SpriteOffset's shift
 };
 
 // [ZandroX] Which dimensions a SetThingSize command carries.

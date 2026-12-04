@@ -208,3 +208,25 @@ TEST(SpriteQuad, AFaceCameraXYBillboardTiltsAlongTheCamerasBearing)
 	EXPECT_GT(fabsf(lx), 1.f);
 	EXPECT_NEAR(lx, ly, 1e-3f);
 }
+
+// [Doruk-Aksoy] Facing north (yaw 180 here), +X shifts east and +Y shifts down, each flag reversing its own axis.
+TEST(SpriteQuad, ASpriteOffsetShiftsRightAndDownUnlessFlipped)
+{
+	float s[3];
+	ComputeSpriteOffsetShift(10.f, 0.f, false, false, 180.f, 0.f, false, 1.2f, s);
+	EXPECT_NEAR(s[0], 10.f, 1e-4f); EXPECT_NEAR(s[1], 0.f, 1e-4f); EXPECT_NEAR(s[2], 0.f, 1e-4f);
+	ComputeSpriteOffsetShift(0.f, 10.f, false, false, 180.f, 30.f, false, 1.2f, s);
+	EXPECT_NEAR(s[0], 0.f, 1e-4f); EXPECT_NEAR(s[1], -10.f, 1e-4f); EXPECT_NEAR(s[2], 0.f, 1e-4f);
+	ComputeSpriteOffsetShift(10.f, 10.f, true, true, 180.f, 0.f, false, 1.f, s);
+	EXPECT_NEAR(s[0], -10.f, 1e-4f); EXPECT_NEAR(s[1], 10.f, 1e-4f);
+}
+
+// [Doruk-Aksoy] Pitched, the down shift follows the view's tilted up and its height is unstretched; looking straight down it runs along the ground.
+TEST(SpriteQuad, APitchedSpriteOffsetFollowsTheViewsUp)
+{
+	float s[3];
+	ComputeSpriteOffsetShift(0.f, 12.f, false, false, 180.f, 0.f, true, 1.2f, s);
+	EXPECT_NEAR(s[1], -10.f, 1e-4f);
+	ComputeSpriteOffsetShift(0.f, 10.f, false, false, 180.f, 90.f, true, 1.f, s);
+	EXPECT_NEAR(s[0], 0.f, 1e-4f); EXPECT_NEAR(s[1], 0.f, 1e-4f); EXPECT_NEAR(s[2], -10.f, 1e-4f);
+}
