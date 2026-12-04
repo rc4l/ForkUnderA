@@ -176,6 +176,24 @@ TEST(ComputeLoopingSoundVolume, SetsTheSlotOrEverySlot)
 	EXPECT_FLOAT_EQ(list[2].volume, 1.f);
 }
 
+// [Doruk-Aksoy] A loop keeps the pitch it started with, and A_SoundPitch changes that actor's loops on the one slot it names.
+TEST(ComputeLoopingSoundPitch, KeepsTheStartAndSetsOneSlot)
+{
+	std::vector<ZxLoopingSound> list;
+	ComputeLoopingSoundStarted(list, kActorA, kBody, kSoundA, 1.f, 1.f, true, 192);
+	Loop(list, kActorA, kWeapon, kSoundB);
+	Loop(list, kActorB, kBody, kSoundA);
+	EXPECT_EQ(list[0].pitch, 192);
+	EXPECT_EQ(list[1].pitch, -1);
+	ComputeLoopingSoundPitch(list, kActorA, kWeapon, 64);
+	EXPECT_EQ(list[0].pitch, 192);
+	EXPECT_EQ(list[1].pitch, 64);
+	EXPECT_EQ(list[2].pitch, -1);
+	ComputeLoopingSoundPitch(list, kActorA, -1, 32);
+	EXPECT_EQ(list[0].pitch, 192);
+	EXPECT_EQ(list[1].pitch, 64);
+}
+
 TEST(ComputeStopSlot, LowBitsOrEverySlot)
 {
 	EXPECT_EQ(ComputeStopSlot(kWeapon), kWeapon);

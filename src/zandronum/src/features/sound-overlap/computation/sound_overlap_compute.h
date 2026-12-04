@@ -49,11 +49,12 @@ struct ZxLoopingSound
 	int soundId;
 	float volume;
 	float attenuation;
+	int pitch;   // [Doruk-Aksoy] on the 128-normal scale, -1 for the sound's own
 };
 
 // [Doruk-Aksoy] The record after a sound starts on actor's channel (slot and flags packed as callers pass them): a non-overlapping start clears what the slot held, and a loop is kept, beside the slot's other loops when it overlaps.
 void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel, int soundId,
-	float volume, float attenuation, bool looping);
+	float volume, float attenuation, bool looping, int pitch = -1);
 
 // [Doruk-Aksoy] The record after actor's slot is stopped, which stops every sound on it; a negative slot stops every slot, as UZDoom's StopSound.
 void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *actor, int slot);
@@ -63,6 +64,9 @@ int ComputeStopSlot(int channel);
 
 // [Doruk-Aksoy] The record after ACS SoundVolume sets actor's loops on slot (-1 every slot) to volume, so a joiner hears them at it.
 void ComputeLoopingSoundVolume(std::vector<ZxLoopingSound> &list, const void *actor, int slot, float volume);
+
+// [Doruk-Aksoy] The record after A_SoundPitch sets actor's loops on slot to pitch, as UZDoom's names one slot only.
+void ComputeLoopingSoundPitch(std::vector<ZxLoopingSound> &list, const void *actor, int slot, int pitch);
 
 // [Doruk-Aksoy] Whether actor already loops soundId on slot.
 bool ComputeIsLooping(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId);

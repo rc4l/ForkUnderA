@@ -3152,7 +3152,7 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [AK] Send out any looping sounds that might be playing on an actor's sound channels.
 	for ( const ZxLoopingSound &loop : g_LoopingSounds )
-		SERVERCOMMANDS_SoundActor( static_cast<AActor *>( loop.actor ), loop.channel | loop.flags | CHAN_LOOP, S_GetName( loop.soundId ), loop.volume, loop.attenuation, ulClient, SVCF_ONLYTHISCLIENT, true );
+		SERVERCOMMANDS_SoundActor( static_cast<AActor *>( loop.actor ), loop.channel | loop.flags | CHAN_LOOP, S_GetName( loop.soundId ), loop.volume, loop.attenuation, ulClient, SVCF_ONLYTHISCLIENT, true, loop.pitch );
 
 	// [BB] If the sky differs from the standard sky, let the client know about it.
 	if ( level.info 
@@ -4618,13 +4618,13 @@ void SERVER_ClearSectorLinks( void )
 
 //*****************************************************************************
 //
-void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove )
+void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove, int pitch )
 {
 	// [Doruk-Aksoy] Callers stop a channel with sound 0, and otherwise bRemove marks a one-shot sound rather than a loop.
 	if ( soundid == 0 )
 		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, ComputeStopSlot( channel ));
 	else
-		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false );
+		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false, pitch );
 }
 
 //*****************************************************************************
@@ -4639,6 +4639,13 @@ bool SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid )
 void SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume )
 {
 	ComputeLoopingSoundVolume( g_LoopingSounds, pActor, ComputeStopSlot( channel ), fVolume );
+}
+
+//*****************************************************************************
+//
+void SERVER_SetLoopingPitch( AActor *pActor, int channel, int pitch )
+{
+	ComputeLoopingSoundPitch( g_LoopingSounds, pActor, channel, pitch );
 }
 
 //*****************************************************************************

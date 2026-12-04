@@ -123,7 +123,7 @@
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ThingCount's mirror pass
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
-#include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendLocalSound
+#include "features/net-replication/effects.h"   // [Doruk-Aksoy] PlayLocalSound
 #include "features/warp/warp.h"   // [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
@@ -5731,16 +5731,6 @@ static FSoundID GetActorSound(const AActor *actor, int soundtype)
 	}
 }
 
-// [Doruk-Aksoy] UZDoom's local PlaySound: heard unplaced, at no attenuation, only by whoever views from the actor, so a server sends it to those clients alone.
-static void PlayLocalSound (AActor *spot, int chan, FSoundID sid, float vol, bool looping)
-{
-	const int channel = looping ? (chan | CHAN_LOOP) : chan;
-	if (zx::net::IsServer())
-		zx::netreplication::SendLocalSound(spot, channel, S_sfx[sid].name, vol, ATTN_NONE);
-	else if (spot->CheckLocalView(consoleplayer))
-		S_Sound(channel, sid, vol, ATTN_NONE, false);
-}
-
 // [TDRR] Speeds up lump reading significantly (avoids having to reopen
 // for every single read).
 struct ACSRefCountedLumpHandle
@@ -7051,7 +7041,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 						}
 						if (sid != 0 && spot != NULL && local)
 						{
-							PlayLocalSound(spot, chan, sid, vol, !!looping);
+							zx::netreplication::PlayLocalSound(spot, looping ? (chan | CHAN_LOOP) : chan, sid, vol);
 						}
 						else if (sid != 0)
 						{

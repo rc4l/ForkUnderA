@@ -1,6 +1,7 @@
 // [Doruk-Aksoy] DSDHacked sounds the UZDoom way: exit 0 when a DeHackEd thing's sound number past the table, named before the patch's [SOUNDS]
 // block, reaches a placeholder sound that block then gives its lump, and a [SOUNDS] line for a vanilla number swaps that sound's own lump,
 // read by ACS and the sound list offline and on a server and its clients; MAP02 names a SNDINFO of its own, which must not wipe them.
+// The thing's frame runs MBF21's A_WeaponSound every second, which every instance that plays sounds must hear (it clones A_PlaySound's parameters).
 //
 // usage:  node scenarios/mbfdehsounds.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -20,7 +21,9 @@ export const THING_TID = 40, APROP_SEESOUND = 5;
 export const DEHACKED = [
   "Patch File for DeHackEd v3.0", "", "Doom version = 2021", "Patch format = 6", "",
   "Thing 156", "ID # = 20395", "Bits = SOLID", "Alert sound = 1000", "Initial frame = 1140", "",
-  "Frame 1140", "Duration = -1", "Next frame = 1140", "",
+  "Frame 1140", "Duration = 1", "Next frame = 1141", "",
+  "Frame 1141", "Duration = 35", "Next frame = 1141", "Args1 = 1", "",
+  "[CODEPTR]", "FRAME 1141 = WeaponSound", "",
   "[SOUNDS]", "1000 = ZXSND", "1 = ZXPIS", "",
 ].join("\n");
 
@@ -61,7 +64,8 @@ export function buildDehSoundsPk3() {
     { name: "mapinfo.txt", data: MAPINFO },
     { name: "zxlocal.txt", data: LOCAL_SNDINFO },
     { name: "sounds/dszxsnd.lmp", data: dmxSound() },
-    { name: "sounds/dszxpis.lmp", data: dmxSound() },
+    // [Doruk-Aksoy] Four seconds, so the pistol A_WeaponSound restarts each second is always playing.
+    { name: "sounds/dszxpis.lmp", data: dmxSound(4 * 11025) },
     { name: "cvarinfo.txt", data: `server int ${COUNTER_CVAR} = 0;\n` },
   ]);
 }
@@ -69,6 +73,16 @@ export function buildDehSoundsPk3() {
 // [Doruk-Aksoy] Which of the expected sound list lines an instance's soundlist lacks.
 export function missingListed(text) {
   return LISTED.filter((line) => !text.includes(line)).map((line) => `its sound list lacks "${line}"`);
+}
+
+// [Doruk-Aksoy] What is wrong with an instance's listsoundchannels: the pistol A_WeaponSound plays missing, or null.
+export function weaponSoundFault(text) {
+  return /^weapons\/pistol at /m.test(String(text)) ? null : "A_WeaponSound's pistol is not playing";
+}
+
+async function heard(c, exec) {
+  const fault = weaponSoundFault(await exec(c, "listsoundchannels"));
+  return fault ? [fault] : [];
 }
 
 async function judgeOne(c, deps) {
@@ -80,16 +94,20 @@ async function judgeOne(c, deps) {
 }
 
 export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
-  const faults = await judgeOne(c, deps);
+  const { exec = (cc, text) => cap.exec(cc, text, { quietMs: 400 }) } = deps;
+  const faults = [...await judgeOne(c, deps), ...await heard(c, exec)];
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 }
-    : { line: `PASS ${label}: the placeholder sound took its lump and the thing named it, and the pistol's sound took its new lump`, failed: 0 };
+    : { line: `PASS ${label}: the placeholder sound took its lump and the thing named it, the pistol's sound took its new lump, and A_WeaponSound plays it`, failed: 0 };
 }
 
 export async function judgeNetplay(set, label, deps = {}) {
   const { exec = (cc, text) => cap.exec(cc, text, { quietMs: 400 }) } = deps;
   const faults = (await judgeOne(set.server.c, deps)).map((f) => `the server: ${f}`);
-  for (const m of set.clients) faults.push(...missingListed(await exec(m.c, "soundlist")).map((f) => `${who(m)}: ${f}`));
-  return result(label, faults, "the server's thing named the placeholder, and every instance's sound list holds both lumps");
+  for (const m of set.clients) {
+    faults.push(...missingListed(await exec(m.c, "soundlist")).map((f) => `${who(m)}: ${f}`));
+    faults.push(...(await heard(m.c, exec)).map((f) => `${who(m)}: ${f}`));
+  }
+  return result(label, faults, "the server's thing named the placeholder, every instance's sound list holds both lumps, and every client hears A_WeaponSound");
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];

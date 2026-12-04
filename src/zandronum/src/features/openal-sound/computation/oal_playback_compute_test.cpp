@@ -151,3 +151,16 @@ TEST(OalPlayback, ASoundIsNeverHeardOnlyWhenItEndsBeforeTheGapCanClose)
 	EXPECT_FALSE(ComputeNeverHeard(false, false, ZX_ROLLOFF_DOOM, 9000.f, 1200.f, 1.f, 1000.f));   // [Doruk-Aksoy] heard everywhere
 	EXPECT_FALSE(ComputeNeverHeard(false, true, ZX_ROLLOFF_LOG, 9000.f, 1200.f, 1.f, 1000.f));     // [Doruk-Aksoy] never goes silent
 }
+
+// [Doruk-Aksoy] A start time inside the sound starts there, a loop's wraps, and a one-shot past its end is not started.
+TEST(ComputeStartTimeOffset, InsideWrappedOrPastTheEnd)
+{
+	EXPECT_EQ(22050, ComputeStartTimeOffset(0.5f, 44100, 44100, false));
+	EXPECT_EQ(0, ComputeStartTimeOffset(0.f, 44100, 44100, false));
+	EXPECT_EQ(0, ComputeStartTimeOffset(-2.f, 44100, 44100, true));
+	EXPECT_EQ(0, ComputeStartTimeOffset(NAN, 44100, 44100, true));
+	EXPECT_EQ(0, ComputeStartTimeOffset(1.f, 0, 44100, true));
+	EXPECT_EQ(0, ComputeStartTimeOffset(1.f, 44100, 0, true));
+	EXPECT_EQ(11025, ComputeStartTimeOffset(1.25f, 44100, 44100, true));
+	EXPECT_EQ(-1, ComputeStartTimeOffset(1.f, 44100, 44100, false));
+}

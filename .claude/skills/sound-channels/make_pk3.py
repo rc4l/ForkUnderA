@@ -8,11 +8,11 @@ FLAGS = {'CHAN_OVERLAP': 8192, 'CHAN_NOSTOP': 4096, 'CHAN_LOOP': 256, 'CHAN_PICK
          'CHANF_OVERLAP': 8192, 'CHANF_NOSTOP': 4096, 'CHANF_LOOP': 256, 'CHANF_UI': 32, 'CHANF_LOOPING': 4352}
 
 
-def tone(freq):
+def tone(freq, seconds=1):
     b = io.BytesIO()
     with wave.open(b, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(1); w.setframerate(SR)
-        w.writeframes(bytes(128 + int(60 * math.sin(2 * math.pi * freq * i / SR)) for i in range(SR)))
+        w.writeframes(bytes(128 + int(60 * math.sin(2 * math.pi * freq * i / SR)) for i in range(SR * seconds)))
     return b.getvalue()
 
 
@@ -26,6 +26,12 @@ def start(s, flags):
 
 # The sounds SNDINFO marks $singular.
 SINGULAR = {'ovg1'}
+# Sounds ten seconds long, so a start time and the sample a sound is at can be told apart from a 1 s tone's wrap.
+LONG = {'ovla1', 'ovla2', 'ovla3'}
+
+
+def start_at(s, slot, flags, seconds):
+    return f'A_StartSound("fua/{s}", {slot}, {flags}, 1, ATTN_NORM, 0, {seconds})'
 
 # Each emitter's calls, all in one tic after it spawns.
 CASES = {
@@ -56,6 +62,12 @@ CASES = {
     'FuaOvVolume': [play('ovv1', 'CHAN_BODY'), play('ovv2', 'CHAN_WEAPON'), 'A_SoundVolume(CHAN_BODY, 0.25)', 'A_SoundVolume(CHAN_WEAPON, 3.0)'],
     # A_StartSoundIfNotSame skips a sound checked against itself and starts one checked against another.
     'FuaOvIfNotSame': ['A_StartSoundIfNotSame("fua/ovw1", "fua/ovw1", CHAN_BODY, CHANF_LOOP)', 'A_StartSoundIfNotSame("fua/ovw2", "fua/ovw1", CHAN_WEAPON, CHANF_LOOP)'],
+    # A_SoundPitch raises one slot's loop an octave and leaves another slot's alone.
+    'FuaOvPitch': [play('ovpa1', 'CHAN_BODY'), play('ovpa2', 'CHAN_WEAPON'), 'A_SoundPitch(CHAN_BODY, 2.0)'],
+    # A_PlaySound's pitch plays a loop an octave down, and its local loop is heard by no one, since no player views from the emitter.
+    'FuaOvPlayPitch': ['A_PlaySound("fua/ovpb1", CHAN_BODY, 1, true, ATTN_NORM, false, 0.5)', 'A_PlaySound("fua/ovpb2", CHAN_WEAPON, 1, true, ATTN_NORM, true)'],
+    # A_StartSound's startTime: a loop 5 s in, a one-shot 4 s in, and one past its end, which never plays.
+    'FuaOvStartAt': [start_at('ovla1', 'CHAN_BODY', 'CHANF_LOOP', 5.0), start_at('ovla2', 'CHAN_WEAPON', 0, 4.0), start_at('ovla3', 'CHAN_VOICE', 0, 20.0)],
 }
 
 
@@ -77,7 +89,7 @@ def main():
             decorate = decorate.replace(flag, str(FLAGS[flag]))
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for i, s in enumerate(sounds):
-            z.writestr(f'sounds/{lump[s]}.wav', tone(300 + 23 * i))
+            z.writestr(f'sounds/{lump[s]}.wav', tone(300 + 23 * i, 10 if s in LONG else 1))
         z.writestr('SNDINFO', ''.join(f'fua/{s} {lump[s]}\n' for s in sounds) + ''.join(f'$singular fua/{s}\n' for s in sorted(SINGULAR)))
         z.writestr('DECORATE', decorate)
     print(f'{out}: {len(sounds)} sounds, {len(cases)} emitters{" (numeric flags)" if numeric else ""}')
