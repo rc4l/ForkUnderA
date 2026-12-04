@@ -3769,6 +3769,8 @@ static bool ghost_CommandAcceptsGhost( const char *commandName )
 		|| ( stricmp( commandName, "SoundActorIfNotPlaying" ) == 0 )
 		|| ( stricmp( commandName, "StopSound" ) == 0 )
 		|| ( stricmp( commandName, "FuaSoundVolume" ) == 0 )	// [Doruk-Aksoy] ACS SoundVolume, a channel change as StopSound is
+		|| ( stricmp( commandName, "FuaSoundPitch" ) == 0 )	// [Doruk-Aksoy] A_SoundPitch, as FuaSoundVolume
+		|| ( stricmp( commandName, "FuaSoundActorAt" ) == 0 )	// [Doruk-Aksoy] A_StartSound's startTime, as SoundActor
 		|| ( stricmp( commandName, "SpawnBlood" ) == 0 )
 		|| ( stricmp( commandName, "SpawnBloodSplatter" ) == 0 )
 		|| ( stricmp( commandName, "SpawnBloodSplatter2" ) == 0 )

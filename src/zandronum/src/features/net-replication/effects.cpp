@@ -11,6 +11,7 @@
 #include "doomstat.h"
 #include "sv_commands.h"
 #include "sv_main.h"
+#include "s_sound.h"
 
 namespace zx { namespace netreplication {
 
@@ -28,14 +29,20 @@ bool SendsActor(const AActor *actor)
 
 } // namespace
 
-void SendLocalSound(AActor *viewed, int channel, const char *sound, float volume, float attenuation)
+void PlayLocalSound(AActor *viewed, int channel, FSoundID sound, float volume, int pitch)
 {
-	if (viewed == NULL || !zx::net::IsServer())
+	if (viewed == NULL)
 		return;
+	if (!zx::net::IsServer())
+	{
+		if (viewed->CheckLocalView(consoleplayer))
+			S_Sound(channel, sound, volume, ATTN_NONE, false, pitch);
+		return;
+	}
 	for (ULONG ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++)
 	{
 		if (SERVER_IsValidClient(ulIdx) && viewed->CheckLocalView(ulIdx))
-			SERVERCOMMANDS_Sound(channel, sound, volume, attenuation, ulIdx, SVCF_ONLYTHISCLIENT);
+			SERVERCOMMANDS_Sound(channel, S_GetName(sound), volume, ATTN_NONE, ulIdx, SVCF_ONLYTHISCLIENT, pitch);
 	}
 }
 
@@ -81,6 +88,21 @@ void SendSoundVolume(AActor *actor, int channel, float volume)
 		return;
 	SERVER_SetLoopingVolume(actor, channel, volume);
 	SERVERCOMMANDS_FuaSoundVolume(actor, channel, volume);
+}
+
+void SendSoundPitch(AActor *actor, int channel, int pitch)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	SERVER_SetLoopingPitch(actor, channel, pitch);
+	SERVERCOMMANDS_FuaSoundPitch(actor, channel, pitch);
+}
+
+void SendSoundAt(AActor *actor, int channel, FSoundID sound, float volume, float attenuation, int pitch, float startTime, bool ifNotPlaying)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	SERVERCOMMANDS_FuaSoundActorAt(actor, channel, S_GetName(sound), volume, attenuation, pitch, startTime, ifNotPlaying);
 }
 
 void SendPolyobjSoundStop(int polyNum)

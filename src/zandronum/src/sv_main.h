@@ -635,10 +635,11 @@ bool		SERVER_IsTranslationEdited( ULONG ulTranslation );
 void		SERVER_ClearEditedTranslations( void );
 void		SERVER_AddSectorLink( ULONG ulSector, int iArg1, int iArg2, int iArg3 );
 void		SERVER_ClearSectorLinks( void );
-void		SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove );
+void		SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove, int pitch = -1 );	// [Doruk-Aksoy] pitch -1 is the sound's own
 bool		SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid );
 void		SERVER_ClearLoopingChannels( AActor *pActor );
 void		SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume );	// [Doruk-Aksoy] ACS SoundVolume, for joiners
+void		SERVER_SetLoopingPitch( AActor *pActor, int channel, int pitch );	// [Doruk-Aksoy] A_SoundPitch, for joiners
 void		SERVER_ErrorCleanup( void );
 void		SERVER_ParsePacket( BYTESTREAM_s *pByteStream );
 bool		SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream );

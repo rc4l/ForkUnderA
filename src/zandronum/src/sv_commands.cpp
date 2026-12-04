@@ -500,6 +500,41 @@ void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, U
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/decorate-uzdoom: A_SoundPitch on an actor's channel, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSoundPitch command;
+	command.SetActor( pActor );
+	command.SetChannel( channel );
+	command.SetPitch( pitch );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/decorate-uzdoom: an actor sound that starts startTime seconds in, which SoundActor cannot carry.
+void SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSoundActorAt command;
+	command.SetActor( pActor );
+	command.SetChannel( channel );
+	command.SetSound( pszSound );
+	command.SetVolume( ComputeSoundVolumeToWire( fVolume ));
+	command.SetAttenuation( NETWORK_AttenuationFloatToInt( fAttenuation ));
+	command.SetPitch( pitch );
+	command.SetStartTime( startTime );
+	command.SetIfNotPlaying( bIfNotPlaying );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 // [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

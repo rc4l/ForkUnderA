@@ -1058,7 +1058,7 @@ static const MBF21CodePointerInfo MBF21CodePointers[] =
 	{ "A_RemoveFlags", "A_RemoveFlags", 2, 2,
 		{ { M21ARG_INT, 0, 0 }, { M21ARG_INT, 1, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ M21_NOCONST, M21_NOCONST } },
-	{ "A_WeaponSound", "A_PlaySound", 2, 5,
+	{ "A_WeaponSound", "A_PlaySound", 2, 7,
 		{ { M21ARG_SOUND, 0, 0 }, { M21ARG_ATTN, 4, 0 }, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG, M21_NOARG },
 		{ { 1, 1 /*CHAN_WEAPON*/ }, M21_NOCONST } },
 	{ "A_MonsterBulletAttack", "A_MonsterBulletAttack", 5, 5,

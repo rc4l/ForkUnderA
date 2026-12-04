@@ -981,6 +981,53 @@ actor LiftEngine
 }
 ```
 
+`A_SoundPitch(slot, pitch)` changes the pitch of what already plays on one slot, 1 being the sound's normal rate and 2
+an octave up. `A_StartSound` and `A_StartSoundIfNotSame` take a last `startTime` argument, in seconds, to start the sound
+that far in: a looping sound wraps around, and any other sound started past its end does not play. In a netgame the
+server sends both, and a client that joins later hears loops at their changed pitch, from their start. `A_PlaySound`
+takes `local` and `pitch` after its attenuation, as UZDoom's does: a `local` sound is heard, without attenuation, only
+by whoever views from the caller, as ACS `PlaySound`'s is, and `pitch` is `A_StartSound`'s.
+
+```
+// A turret whose motor whines higher each time it is hurt, whose alarm picks up halfway through, and that dies with
+// a low crunch.
+actor WhiningTurret
+{
+    Health 60
+    Radius 16
+    Height 32
+    +SHOOTABLE
+    +NOBLOOD
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A 0 A_StartSound("plats/pt1_mid", CHAN_BODY, CHANF_LOOPING)
+        TNT1 A -1
+        Stop
+    Pain:
+        TNT1 A 0 A_SoundPitch(CHAN_BODY, 1.5)
+        TNT1 A 0 A_StartSound("misc/spawn", CHAN_VOICE, 0, 1.0, ATTN_NORM, 0, 0.5)
+        Goto Spawn+2
+    Death:
+        TNT1 A 0 A_StopAllSounds
+        TNT1 A 0 A_PlaySound("misc/gibbed", CHAN_VOICE, 1.0, false, ATTN_NORM, false, 0.8)
+        Stop
+    }
+}
+
+// A switch whose click only the player who pressed it hears.
+actor QuietSwitch : CustomInventory
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_PlaySound("switches/normbutn", CHAN_ITEM, 1.0, false, ATTN_NORM, true)
+        Stop
+    }
+}
+```
+
 `A_SetBlend(color1, alpha, tics, color2, alpha2)` takes the alpha it fades to as its last argument, so a fade can come
 in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no `color2` and no `alpha2`, the fade
 keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). `A_WeaponOffset(x, y,
@@ -1421,6 +1468,7 @@ actor ModelLamp
 | `+FORCESECTORDAMAGE` | A monster takes a sector's damage even where the sector does not hurt monsters. |
 | `+MASTERNOSEE` | Not drawn in its master's own view (a chase camera still shows it). |
 | `+ABSVIEWANGLES` | `A_SetViewAngle`, `A_SetViewPitch` and `A_SetViewRoll` set the view's own angles instead of turning it from the actor's. |
+| `+NOSAVEGAME` | The actor is left out of savegames, and anything pointing at it points at nothing after a load. |
 
 Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
 control sector, hurts monsters (UDMF `hurtmonsters`).
@@ -1435,6 +1483,22 @@ actor FireImp : DoomImp
 actor FrailZombie : ZombieMan
 {
     +FORCESECTORDAMAGE
+}
+```
+
+```
+// Rising embers that are only for show, so a savegame does not keep them.
+actor PassingEmber
+{
+    RenderStyle Add
+    +NOINTERACTION
+    +NOSAVEGAME
+    States
+    {
+    Spawn:
+        PUFF AB 4 Bright A_FadeOut(0.1)
+        Loop
+    }
 }
 ```
 

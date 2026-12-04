@@ -55,4 +55,7 @@ long long ComputeBufferSamples(int size, int bits, int channels);
 // [rc4l] Where a restored sound starts in a buffer of length samples: at start, wrapped for a looping sound, at 0 for a buffer of unknown length, and -1 for a sound that would already have finished, since an offset past the end is refused.
 long long ComputeRestoredSampleOffset(unsigned int start, long long length, bool looping);
 
+// [Doruk-Aksoy] uzdoom@1b80b7bf2f: where A_StartSound's startTime (seconds) starts a buffer of length samples at frequency: wrapped for a looping sound, -1 for one that would already have finished, 0 for none or an unknown length.
+long long ComputeStartTimeOffset(float seconds, int frequency, long long length, bool looping);
+
 #endif // ZX_OAL_PLAYBACK_COMPUTE_H

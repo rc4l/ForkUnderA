@@ -195,6 +195,9 @@ public:
 	void ChannelVolume(FISoundChannel *, float)
 	{
 	}
+	void ChannelPitch(FISoundChannel *, int)
+	{
+	}
 
 	// Streaming sounds.
 	SoundStream *CreateStream (SoundStreamCallback callback, int buffbytes, int flags, int samplerate, void *userdata)
@@ -208,11 +211,11 @@ public:
 	}
 
 	// Starts a sound.
-	FISoundChannel *StartSound (SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan)
+	FISoundChannel *StartSound (SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan, float startTime = 0.f)
 	{
 		return NULL;
 	}
-	FISoundChannel *StartSound3D (SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan)
+	FISoundChannel *StartSound3D (SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan, float startTime = 0.f)
 	{
 		return NULL;
 	}
@@ -230,6 +233,11 @@ public:
 
 	// Gets a channel's audibility (real volume).
 	float GetAudibility(FISoundChannel *chan)
+	{
+		return 0;
+	}
+
+	float GetPlaybackRate(FISoundChannel *chan)
 	{
 		return 0;
 	}

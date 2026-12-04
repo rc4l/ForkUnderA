@@ -150,11 +150,14 @@ public:
 	SoundStream *OpenStream(FileReader *reader, int flags);
 
 	// Starts a sound.
-	FISoundChannel *StartSound(SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan);
-	FISoundChannel *StartSound3D(SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan);
+	FISoundChannel *StartSound(SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan, float startTime = 0.f);
+	FISoundChannel *StartSound3D(SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan, float startTime = 0.f);
 
 	// Changes a channel's volume.
 	void ChannelVolume(FISoundChannel *chan, float volume);
+
+	// [Doruk-Aksoy] Changes a playing channel's pitch, held under water as a start is.
+	void ChannelPitch(FISoundChannel *chan, int pitch);
 
 	// Stops a sound channel.
 	void StopChannel(FISoundChannel *chan);
@@ -181,6 +184,7 @@ public:
 	// [Doruk-Aksoy] See SoundRenderer::KeepLowestVoice.
 	void KeepLowestVoice(bool keep);
 	float GetAudibility(FISoundChannel*);
+	float GetPlaybackRate(FISoundChannel*);
 
 
 	bool IsValid();
@@ -256,6 +260,7 @@ private:
 	void LoadReverb(const ReverbContainer *env);
 	void PurgeStoppedSources();
 	static FSoundChan *FindLowestChannel();
+	void SetChannelPitches(float mult);
 
 	ALCdevice *Device;
 	ALCcontext *Context;

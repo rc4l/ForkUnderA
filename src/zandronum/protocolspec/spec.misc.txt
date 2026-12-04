@@ -439,3 +439,24 @@ Command SetThingViewAngles
 	Long pitch
 	Long roll
 EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: A_SoundPitch, an actor's sounds on one channel at a new pitch (128 normal); its id is appended last.
+Command FuaSoundPitch
+	ExtendedCommand
+	Actor actor
+	Short channel
+	Short pitch
+EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: A_StartSound's startTime, a SoundActor that starts that many seconds in; its id is appended last.
+Command FuaSoundActorAt
+	ExtendedCommand
+	Actor actor
+	Short channel
+	String sound
+	Byte volume
+	Byte attenuation
+	Short pitch
+	Float startTime
+	Bool ifNotPlaying
+EndCommand

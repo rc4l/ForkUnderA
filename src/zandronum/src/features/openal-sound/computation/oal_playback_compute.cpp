@@ -93,3 +93,11 @@ int ComputeSourceCount(int numMono, int numStereo, int channels)
 	if (reported == 0) return channels;
 	return reported < channels ? (int)reported : channels;
 }
+
+long long ComputeStartTimeOffset(float seconds, int frequency, long long length, bool looping)
+{
+	if (!(seconds > 0.f) || frequency <= 0 || length <= 0) return 0;
+	const double samples = (double)seconds * frequency;
+	if (samples < (double)length) return (long long)samples;
+	return looping ? (long long)std::fmod(samples, (double)length) : -1;
+}
