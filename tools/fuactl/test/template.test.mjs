@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -105,6 +105,19 @@ test("an imported scenario runs as one call through the comparison it named", as
   assert.equal(scenarioRun("file:///scenarios/never.mjs"), null);
   await scenarioRun(url, (o) => ({ ...o, port: 9 }))();
   assert.deepEqual(seen, [7, 9]);
+});
+
+test("a scenario that reads Windows' own window state is skipped elsewhere, not failed", async () => {
+  assert.equal(platformSkip(["windows"], "win32"), null);
+  assert.equal(platformSkip(["windows"], "linux"), "it reads Windows' own window state, which linux lacks");
+  assert.equal(platformSkip(["readback"], "linux"), null, "an API's needs are the API pass's to judge");
+  assert.equal(platformSkip(undefined, "linux"), null);
+  const url = "file:///scenarios/winonly.mjs";
+  let ran = false;
+  runScenarioIfMain(url, () => ({ name: "winonly", needs: ["windows"] }), async () => { ran = true; return { lines: [], failed: 0 }; });
+  const out = await scenarioRun(url)();
+  assert.equal(ran, process.platform === "win32");
+  if (process.platform !== "win32") assert.equal(out.skipped, true);
 });
 
 test("one side of a scenario takes extra cvars, and a side that is not there is named", () => {

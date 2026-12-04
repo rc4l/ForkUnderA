@@ -541,12 +541,22 @@ export function scenarioBeside(metaUrl, hidden = false) {
 }
 
 // [rc4l] An imported scenario as one call that runs its comparison (its options passed through adjust, with the comparison) and returns its outcome, or null if the module registered none; an adjust giving null, or { skip: reason }, skips it.
+// [Doruk-Aksoy] What a scenario's `needs` asks of the machine, by the platform that has it.
+export const PLATFORM_NEEDS = Object.freeze({ windows: { platform: "win32", what: "Windows' own window state" } });
+
+// [Doruk-Aksoy] Why a scenario cannot run on this platform, or null when it can.
+export function platformSkip(needs = [], platform = process.platform) {
+  const lacking = needs.find((n) => PLATFORM_NEEDS[n] && PLATFORM_NEEDS[n].platform !== platform);
+  return lacking ? `it reads ${PLATFORM_NEEDS[lacking].what}, which ${platform} lacks` : null;
+}
+
 export function scenarioRun(metaUrl, adjust = (o) => o) {
   const e = registered.get(metaUrl);
   if (!e) return null;
   return async () => {
     const base = e.options();
-    const opts = adjust(base, e.compare);
+    const lacking = platformSkip(base.needs);
+    const opts = lacking ? { skip: lacking } : adjust(base, e.compare);
     if (!opts || opts.skip) {
       const why = opts ? opts.skip : `no side to run (${(base.sides || UZDOOM_VS_OURS).map((s) => s.name).join(", ")})`;
       return { lines: [`skipped: ${why}`], code: 0, skipped: true };

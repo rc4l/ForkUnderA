@@ -17,6 +17,19 @@ export function goneBeforeBridge(proc) {
   return null;
 }
 
+// [Doruk-Aksoy] One launch handed to body once attached, closed and stopped whatever happens, a failed attach included, so no engine outlives its scenario.
+export async function withAttached(launchOpts, body, { launch = launchInstance, connect = attach, stop = stopInstance } = {}) {
+  const inst = await launch(launchOpts);
+  let c = null;
+  try {
+    c = await connect(inst);
+    return await body(c, inst);
+  } finally {
+    if (c) c.close();
+    await stop(inst);
+  }
+}
+
 export async function attach(inst, { retries = Math.round(60 * timeoutScale()), delayMs = 500 } = {}) {
   // The engine takes a few seconds to boot and bind its bridge port; retry ECONNREFUSED until it's up.
   for (let i = 0; ; i++) {
