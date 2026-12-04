@@ -2,7 +2,7 @@
 
 `+XFLIP`, `+YFLIP`, `+SPRITEFLIP`, `+DONTFLIP`, `+ROLLCENTER`, `+SQUAREPIXELS`, `+STRETCHPIXELS`, `+BILLBOARDFACECAMERA`,
 `+BILLBOARDNOFACECAMERA`, `+INVISIBLEINMIRRORS`, `+ONLYVISIBLEINMIRRORS`, `+NODYNAMICLIGHTING`, `+LIGHTMULTALPHA`,
-`+ZDOOMTRANS`
+`+ZDOOMTRANS`, `+FLIPSPRITEOFFSETX`, `+FLIPSPRITEOFFSETY`
 
 # Render flags
 
@@ -31,6 +31,8 @@
 | `+NODYNAMICLIGHTING` | Dynamic lights do not light the actor's sprite or model; it takes the sector's light alone. |
 | `+LIGHTMULTALPHA` | A light the actor carries is dimmed by the actor's alpha. |
 | `+ZDOOMTRANS` | The actor's translucency came with ZDoom, so "Classic Transparency" (`r_vanillatrans`) can draw it opaque. |
+| `+FLIPSPRITEOFFSETX` | `A_SpriteOffset`'s x moves the sprite left instead of right. |
+| `+FLIPSPRITEOFFSETY` | `A_SpriteOffset`'s y moves the sprite up instead of down. |
 
 `r_billboard_faces_camera` and `r_force_cambbpref` are UZDoom's `gl_billboard_faces_camera` and
 `hw_force_cambbpref`, under either name. `r_force_cambbpref 1` ignores both billboard flags.

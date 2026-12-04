@@ -34,6 +34,10 @@ SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, b
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
 	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3]);
 
+// [Doruk-Aksoy] uzdoom@85759e3bd0's A_SpriteOffset (+X right, +Y down, each reversed by +FLIPSPRITEOFFSETX/Y) as the (x, height, y) shift every corner takes, up the view's tilted up when pitched, the height then unstretched.
+void ComputeSpriteOffsetShift(float offsetX, float offsetY, bool flipX, bool flipY, float viewYaw, float viewPitch, bool pitched,
+	float pixelStretch, float out[3]);
+
 }} // namespace zx::sprites
 
 #endif // ZX_SPRITEQUAD_COMPUTE_H

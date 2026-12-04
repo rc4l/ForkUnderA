@@ -185,4 +185,19 @@ void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, flo
 	mat.Apply(e.x2, e.z2, e.y2, out[3]);
 }
 
+void ComputeSpriteOffsetShift(float offsetX, float offsetY, bool flipX, bool flipY, float viewYaw, float viewPitch, bool pitched,
+	float pixelStretch, float out[3])
+{
+	// [Doruk-Aksoy] UZDoom's GetSpriteOffset, then HandleSpriteOffsets: across along the view's left, up along its up (tilted by the pitch only when pitched).
+	const float offx = flipX ? offsetX : -offsetX;
+	const float offy = flipY ? offsetY : -offsetY;
+	const double yaw = (270. - viewYaw) * 3.14159265358979323846 / 180.;
+	const double pitch = pitched ? viewPitch * 3.14159265358979323846 / 180. : 0.;
+	const double sideX = -sin(yaw), sideY = cos(yaw);
+	const double upX = sin(pitch) * cos(yaw), upY = sin(pitch) * sin(yaw), upZ = cos(pitch);
+	out[0] = (float)(sideX * offx + upX * offy);
+	out[1] = (float)(upZ * offy * (pitched ? 1.0 / pixelStretch : 1.0));
+	out[2] = (float)(sideY * offx + upY * offy);
+}
+
 }} // namespace zx::sprites

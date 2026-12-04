@@ -34,6 +34,8 @@ const pointAt = (cls, x, y, z) => spawn(cls, x, y, z, "SXF_NOCHECKPOSITION|SXF_I
 const jumpIf = (expr) => `TNT1 A 0 A_JumpIf(${expr}, "Passed")`;
 const near = (expr, want, eps = 0.001) => `abs((${expr}) - (${want})) < ${eps}`;
 const all = (...parts) => parts.join(" && ");
+// [Doruk-Aksoy] Whether a listed angle in degrees is want's, world.actors printing three decimals of a BAM value.
+const close = (got, want) => got !== undefined && Math.abs(got - want) < 0.01;
 // [Doruk-Aksoy] The states with which an actor other than the check gives check `id` its verdict.
 const verdictFrom = (kind, id) => [`TNT1 A 0 A_Log("zxcheck ${id} ${kind}")`, spawn(`Zx${kind === "pass" ? "Pass" : "Fail"}_${id}`, 0, 0, 0), "TNT1 A -1", "Stop"];
 // [Doruk-Aksoy] A_CheckFlag on each flag in turn, any one unset going to Failed.
@@ -532,6 +534,18 @@ export const LIVE = [
   // [Doruk-Aksoy] A snapshot client's mirror draws its state's sprite, since no other crosses the snapshot wire, so it is not held to this until the snapshot carries one.
   { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"], snapshot: false,
     states: ["TNT1 A 2", spawn("ZxLiveCopySrc", 0, 0, 0, asTarget), "TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)"], expect: (r) => r.sprite === "BON2C" },
+  // [Doruk-Aksoy] A_SpriteOffset's shift and the view angles A_SetView* set, which world.actors lists as sox, soy and vyaw, vpitch, vroll.
+  { cls: "ZxLiveOffset", states: ["TNT1 A 2", "TNT1 A 0 A_SpriteOffset(12, -6)"], what: "sprite offset 12, -6", same: ["sox", "soy"],
+    expect: (r) => r.sox === 12 && r.soy === -6 },
+  { cls: "ZxLiveView", states: ["TNT1 A 2", "TNT1 A 0 A_SetViewAngle(30)", "TNT1 A 0 A_SetViewPitch(-20)", "TNT1 A 0 A_SetViewRoll(45)"],
+    what: "view angles 30, -20, 45", same: ["vyaw", "vpitch", "vroll"], expect: (r) => close(r.vyaw, 30) && close(r.vpitch, -20) && close(r.vroll, 45) },
+  // [Doruk-Aksoy] A child sets its master's view angles, a pointer no client holds, so only the server's send reaches them.
+  { cls: "ZxLiveViewMaster", states: ["TNT1 A 2", spawn("ZxLiveViewSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
+    defs: actorDef("ZxLiveViewSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetViewAngle(-40, 0, AAPTR_MASTER)", "TNT1 A 0 A_SetViewRoll(-15, 0, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
+    what: "view angles -40, 0, -15", same: ["vyaw", "vroll"], expect: (r) => close(r.vyaw, 320) && close(r.vroll, 345) },
+  // [Doruk-Aksoy] SPF_FORCECLAMP keeps a non-player's view pitch within UZDoom's 89 degrees.
+  { cls: "ZxLiveViewClamp", states: ["TNT1 A 2", "TNT1 A 0 A_SetViewPitch(120, SPF_FORCECLAMP)"], what: "view pitch 89", same: ["vpitch"],
+    expect: (r) => close(r.vpitch, 89) },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);

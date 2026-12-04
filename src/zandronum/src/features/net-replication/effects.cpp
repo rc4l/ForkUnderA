@@ -20,6 +20,12 @@ namespace {
 int g_sent[MAXPLAYERS];
 int g_sentTic = -1;
 
+// [Doruk-Aksoy] Whether a server sends a networked actor's own state to its clients.
+bool SendsActor(const AActor *actor)
+{
+	return actor != NULL && zx::net::IsServer() && !(actor->NetworkFlags & NETFL_CLIENTSIDEONLY);
+}
+
 } // namespace
 
 void SendLocalSound(AActor *viewed, int channel, const char *sound, float volume, float attenuation)
@@ -46,11 +52,27 @@ void SendMugShotState(AActor *viewer, const char *name, bool needsLocalView)
 
 void SendCopiedLook(AActor *actor, bool ontoCaller)
 {
-	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+	if (!SendsActor(actor))
 		return;
 	if (ontoCaller)
 		SERVERCOMMANDS_SetThingFrame(actor, actor->state, MAXPLAYERS, 0, false);
 	SERVERCOMMANDS_SetThingSpriteFrame(actor);
+}
+
+void SendSpriteOffset(AActor *actor)
+{
+	if (SendsActor(actor))
+		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_OFFSET);
+}
+
+void SendViewAngles(AActor *actor, bool ownerRan)
+{
+	if (!SendsActor(actor))
+		return;
+	if (ownerRan && actor->player != NULL)
+		SERVERCOMMANDS_SetThingViewAngles(actor, ULONG(actor->player - players), SVCF_SKIPTHISCLIENT);
+	else
+		SERVERCOMMANDS_SetThingViewAngles(actor);
 }
 
 void SendSoundVolume(AActor *actor, int channel, float volume)

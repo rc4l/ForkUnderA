@@ -32,7 +32,8 @@ the lens's ratio; `ComputeSeesOwnBody` is the chase and death camera's test, and
 Zandronum's pitch limits.
 
 `computation/viewsetup_compute` holds the pitch, frustum, sky scroll, view vector, view area, eye
-clamp and fixed colormap arithmetic, tested.
+clamp and fixed colormap arithmetic, and the base and offset of a view actor's own view angles
+(`ComputeViewAngleBase`, `ComputeViewAngleOffset`, for `A_SetViewAngle` and its siblings), tested.
 
 ## In-engine hooks
 
@@ -51,6 +52,8 @@ clamp and fixed colormap arithmetic, tested.
 - `features/hwrender/diligent/dgviews.cpp` `WriteSceneConstants` and `dg2d.cpp` `Draw2D`: the same shade for the
   backend's world and weapon, none in a camera texture as GL's `RenderTextureView` draws it.
 - `features/frame/levelrenderer.cpp` `GetMaxViewPitch`: `ComputeMaxViewPitch`.
+- `r_utility.cpp` `R_SetupFrameFromRecord` and `R_InterpolateView`: the view angles' base and their offset, and
+  `viewroll`, which `SetupView` adds to the quake's roll.
 - `features/frame/backendrenderer.cpp` `Init` and `features/frame/framedriver.cpp`: `InstallSpriteView`.
 - `gl/scene/gl_sprite.cpp`, `gl_spriteview.cpp`: `SpriteViewProvider`, GL's own view for GL's sprites;
   `features/visibility/viswalk.cpp` installs a portal view's for its walk.

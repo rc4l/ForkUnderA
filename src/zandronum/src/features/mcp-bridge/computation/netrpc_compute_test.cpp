@@ -102,6 +102,23 @@ TEST(ComputeWorldActorJson, AMirrorIsMarked)
 	EXPECT_NE(std::string::npos, json.find(",\"mirror\":1}"));
 }
 
+// [Doruk-Aksoy] A sprite offset and view angles are listed only when set, each pair or triple whole once any of it is.
+TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("sox"));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("vyaw"));
+	r.spriteOffsetY = -6;
+	r.viewRoll = 30;
+	const std::string json = ComputeWorldActorJson(r);
+	EXPECT_NE(std::string::npos, json.find(",\"sox\":0.000,\"soy\":-6.000"));
+	EXPECT_NE(std::string::npos, json.find(",\"vyaw\":0.000,\"vpitch\":0.000,\"vroll\":30.000}"));
+	r.spriteOffsetY = 0; r.spriteOffsetX = 2; r.viewRoll = 0; r.viewPitch = -5;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sox\":2.000,\"soy\":0.000,\"vyaw\":0.000,\"vpitch\":-5.000"));
+	r.viewPitch = 0; r.viewYaw = 10;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vyaw\":10.000"));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {
