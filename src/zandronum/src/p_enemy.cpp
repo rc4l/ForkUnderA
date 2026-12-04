@@ -73,6 +73,7 @@
 #include <cstring>
 #include "features/sector-damage/computation/sectordamage_compute.h"
 #include "features/decorate-uzdoom/computation/chaseflags_compute.h"	// [Doruk-Aksoy] A_Chase's and A_Wander's CHF_ flags
+#include "features/decorate-uzdoom/computation/physicsprops_compute.h"	// [Doruk-Aksoy] DropAmmoFactorMultiplier
 #include "features/net-session/netrole.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
@@ -3692,6 +3693,9 @@ void ModifyDropAmount(AInventory *inv, int dropamount)
 		dropammofactor = FRACUNIT/2;
 		flagmask = 0;
 	}
+	// [Doruk-Aksoy] Ammo's own DropAmmoFactorMultiplier on top (uzdoom@987a07bc).
+	if (inv->IsKindOf(RUNTIME_CLASS(AAmmo)))
+		dropammofactor = zx::decorateuzdoom::ComputeDropAmmoFactor(dropammofactor.Raw(), zx::decorateuzdoom::DropAmmoFactorMultiplier(inv).Raw());
 
 	if (dropamount > 0)
 	{

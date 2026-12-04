@@ -5709,6 +5709,7 @@ enum
 	SOUND_WallBounce,
 	SOUND_CrushPain,
 	SOUND_Howl,
+	SOUND_Push,	// [Doruk-Aksoy] uzdoom@9af664d1
 };
 
 static FSoundID GetActorSound(const AActor *actor, int soundtype)
@@ -5725,6 +5726,7 @@ static FSoundID GetActorSound(const AActor *actor, int soundtype)
 	case SOUND_WallBounce:	return actor->WallBounceSound;
 	case SOUND_CrushPain:	return actor->CrushPainSound;
 	case SOUND_Howl:		return actor->GetClass()->Meta.GetMetaInt(AMETA_HowlSound);
+	case SOUND_Push:		return actor->GetClass()->Meta.GetMetaInt(AMETA_PushSound);
 	default:				return 0;
 	}
 }

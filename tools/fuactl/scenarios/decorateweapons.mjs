@@ -7,12 +7,24 @@ import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { ensureCheat, CHEATS } from "../src/play.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
-const BAG_NUM = 31900, POST_NUM = 31901;
+const BAG_NUM = 31900, POST_NUM = 31901, CLIMB_NUM = 31902, PUSHEE_NUM = 31903;
+// [Doruk-Aksoy] The TeleportDests of the push and pool steps, the pool's Transfer_Heights tag, and its swimmable flag.
+export const GO_TID = { Push: 79, Pool: 78 };
+const POOL_TAG = 20, SWIMMABLE = 8;
+// [Doruk-Aksoy] The pool's outline and the band a mark fills just past its north edge, 70 to 134 up: a leap from the water crosses it, and a stock climb tops out near 62.
+export const POOL = { x0: 16, y0: 272, x1: 144, y1: 400, floor: -30 }, CLIMB_Z = 70;
+const ROOM = { heightfloor: 0, heightceiling: 192, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+const WALL = { texturemiddle: "STARTAN2" }, STEP = { texturebottom: "STARTAN2" };
+// [Doruk-Aksoy] Every player is ZxPlayer, and the push and fail sounds play long Freedoom lumps no other sound in the map uses.
+const MAPINFO = `gameinfo\n{\n\tplayerclasses = "ZxPlayer"\n}\nmap MAP01 "Weapons"\n{\n}\n`;
+const SNDINFO = "zx/push DSBOSSIT\nzx/fail DSBRSSIT\n";
 
 // [Doruk-Aksoy] A weapon a line each: its properties, then Ready (A_WeaponReady with readyFlags), Fire, and more states each returning to Ready, with Freedoom's fist or pistol sprites.
 const weapon = (name, sprite, props, fire, ready = [], { readyFlags = "", more = {} } = {}) => `actor ${name} : Weapon
@@ -40,15 +52,14 @@ ${Object.entries(more).map(([label, states]) => `\t${label}:\n${states.map((s) =
 }
 `;
 
-// [Doruk-Aksoy] An inventory-bar item whose Use runs one action.
-const usable = (name, action) => `actor ${name} : CustomInventory
+// [Doruk-Aksoy] An inventory-bar item whose Use runs an action, or a list of them in one tic.
+const usable = (name, actions) => `actor ${name} : CustomInventory
 {
 \t+INVENTORY.INVBAR
 \tStates
 \t{
 \tUse:
-\t\tTNT1 A 0 ${action}
-\t\tStop
+${[].concat(actions).map((a) => `\t\tTNT1 A 0 ${a}\n`).join("")}\t\tStop
 \t}
 }
 `;
@@ -56,7 +67,7 @@ const usable = (name, action) => `actor ${name} : CustomInventory
 // [Doruk-Aksoy] NET script n+1 gives the player GIVES[n], since a client's give cheat hands it nothing; puke runs it in both engines.
 export const GIVES = ["ZxStealFist", "ZxReGun", "ZxBestGun", "ZxSelBest", "ZxSetInv3", "ZxSetInv8", "ZxSetInv2", "ZxUserGun", "ZxUserMark", "ZxMorphMe", "ZxRailGun", "ZxBulletGun",
   "ZxOffsetGun", "ZxFadeIn", "ZxGrinner", "ZxTeleA", "ZxCalmGiver", "ZxTeleB", "ZxBlinkGiver", "ZxGlowGiver", "ZxDeadGun", "ZxDeadUser", "ZxNumbGun", "ZxNumbUser",
-  "ZxTeleC"];
+  "ZxTeleC", "ZxMirrorTest", "ZxDropTest", "ZxGoPush", "ZxPuzzle", "ZxGoPool"];
 // [Doruk-Aksoy] The TeleportDest each teleport step's item sends the player to, away from the bag, its posts and the other starts.
 const TELE_TID = 77;
 export const giveScript = (cls) => GIVES.indexOf(cls) + 1;
@@ -267,25 +278,143 @@ ${[["ZxDeadGun", "ZxDeadUp", "ZxDeadUser", ["+WEAPON.NODEATHDESELECT"]], ["ZxNum
     ['PISG A 0 A_JumpIfHealthLower(1, "DeadUp")'], { readyFlags: "WRF_ALLOWUSER1",
       more: { DeadUp: [`PISG A 0 A_GiveInventory("${up}")`, "PISG A 1 A_WeaponReady(WRF_ALLOWUSER1)"],
         User1: [`PISG A 0 ACS_Execute(${giveScript(user)}, 0)`, "PISG A 10"] } })).join("")}
-`;
+// [Doruk-Aksoy] Every player is one whose water climb leaps 20 a tic, from the pool up past the mark above its edge, where the stock 3.5 stops at the ledge.
+actor ZxPlayer : DoomPlayer
+{
+\tPlayer.WaterClimbSpeed 20
+}
+actor ZxClimbMark : Inventory ${CLIMB_NUM}
+{
+\t+NOGRAVITY
+\tRadius 32
+\tHeight 64
+\tInventory.MaxAmount 1
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A -1
+\t\tStop
+\t}
+}
+// [Doruk-Aksoy] A crate the player pushes, playing its PushSound.
+actor ZxPushee ${PUSHEE_NUM}
+{
+\tRadius 16
+\tHeight 56
+\tMass 100
+\tPushSound "zx/push"
+\t+SOLID
+\t+PUSHABLE
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A -1
+\t\tStop
+\t}
+}
+// [Doruk-Aksoy] A puzzle item used where nothing takes it plays its own FailSound.
+actor ZxPuzzle : PuzzleItem
+{
+\tPuzzleItem.Number 7
+\tPuzzleItem.FailSound "zx/fail"
+}
+// [Doruk-Aksoy] Reflection keeping the attack's type: the dummy that burns the player takes the reflected fire, where reflected damage would do it nothing.
+actor ZxFireMirror : PowerReflection
+{
+\tPowerReflection.ReflectType 1
+}
+actor ZxMirrorGiver : PowerupGiver
+{
+\t+INVENTORY.AUTOACTIVATE
+\tPowerup.Type "ZxFireMirror"
+\tPowerup.Duration 70
+}
+actor ZxMirrorMark : Inventory
+{
+\tInventory.MaxAmount 10
+}
+actor ZxMirrorDummy
+{
+\tHealth 1000
+\tRadius 8
+\tHeight 16
+\tPainChance 0
+\tDamageFactor "Reflection", 0
+\t+SHOOTABLE
+\t+NOGRAVITY
+\t+NOBLOOD
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A 2
+\t\tTNT1 A 0 A_DamageMaster(10, "Fire")
+\t\tTNT1 A 2
+\t\tTNT1 A 0 A_JumpIfHealthLower(1000, "Hurt")
+\t\tStop
+\tHurt:
+\t\tTNT1 A 0 A_GiveInventory("ZxMirrorMark", 1, AAPTR_MASTER)
+\t\tStop
+\t}
+}
+// [Doruk-Aksoy] The powerup and the dummy in one tic, since the powerup's 70 tics run on while a harness sends its next command.
+${usable("ZxMirrorTest", ['A_GiveInventory("ZxMirrorGiver")', 'A_SpawnItemEx("ZxMirrorDummy", 64, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION|SXF_SETMASTER)'])}
+// [Doruk-Aksoy] Ammo of 10 a monster drops at the default skill's half, times its DropAmmoFactorMultiplier of 2, from a dropper at the player's feet.
+actor ZxDropAmmo : Ammo
+{
+\tInventory.Amount 10
+\tInventory.MaxAmount 100
+\tAmmo.DropAmmoFactorMultiplier 2
+\tStates
+\t{
+\tSpawn:
+\t\tCLIP A -1
+\t\tStop
+\t}
+}
+actor ZxAmmoDropper
+{
+\tRadius 4
+\tHeight 8
+\tDropItem "ZxDropAmmo"
+\tStates
+\t{
+\tSpawn:
+\t\tTNT1 A 1
+\t\tTNT1 A 0 A_NoBlocking
+\t\tStop
+\t}
+}
+${usable("ZxDropTest", 'A_SpawnItemEx("ZxAmmoDropper", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)')}
+// [Doruk-Aksoy] Teleports to the push and pool steps' own spots.
+${Object.entries(GO_TID).map(([k, tid]) => usable(`ZxGo${k}`, `Teleport(${tid})`)).join("")}`;
 
 export function buildMap() {
   const m = new UdmfMap();
-  m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 192, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
-    () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const outer = m.room(0, 0, 512, 512, ROOM, () => ({ side: WALL }));
   m.thing({ x: 256, y: 128, angle: 90, type: 1 });
   m.thing({ x: 256, y: 176, angle: 270, type: BAG_NUM });
   [240, 304].forEach((y) => m.thing({ x: 256, y, angle: 270, type: POST_NUM }));
   // [Doruk-Aksoy] Starts of their own for the observer and others, so no joiner telefrags the player who punches.
   [2, 3, 4].forEach((type, i) => m.thing({ x: 64 + 64 * i, y: 448, angle: 270, type }));
   m.thing({ x: 448, y: 256, angle: 180, type: 14, id: TELE_TID });
+  // [Doruk-Aksoy] The push step's crate east of its spot, and the pool step's spot in swimmable water at waist depth facing the mark over its north edge.
+  m.thing({ x: 352, y: 64, angle: 0, type: 14, id: GO_TID.Push });
+  m.thing({ x: 416, y: 64, angle: 0, type: PUSHEE_NUM });
+  m.block(POOL.x0, POOL.y0, POOL.x1, POOL.y1, { ...ROOM, heightfloor: POOL.floor, texturefloor: "FWATER1", id: POOL_TAG }, outer, () => STEP, () => STEP);
+  const midX = (POOL.x0 + POOL.x1) / 2;
+  m.thing({ x: midX, y: POOL.y0 + 64, angle: 90, type: 14, id: GO_TID.Pool });
+  m.thing({ x: midX, y: POOL.y1 + 20, height: CLIMB_Z, angle: 0, type: CLIMB_NUM });
+  // [Doruk-Aksoy] The pool's control sector, out of reach, puts its surface at 0.
+  m.room(1024, 1024, 1152, 1152, { ...ROOM, texturefloor: "FWATER1" },
+    (edge) => ({ side: WALL, line: edge === "south" ? { special: SPECIAL.Transfer_Heights, arg0: POOL_TAG, arg1: SWIMMABLE } : {} }));
   return m;
 }
 
 export const behavior = () => acsScripts(GIVES.map((cls, i) => ({ code: [PCD.PUSHNUMBER, i, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE],
   number: i + 1, type: SCRIPT.CLOSED, flags: SCRIPTF.NET })), GIVES);
 
-export const buildDecorateWeaponsPk3 = () => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(), { behavior: behavior() })) }, { name: "decorate.txt", data: DECORATE }]);
+export const buildDecorateWeaponsPk3 = () => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(), { behavior: behavior() })) }, { name: "decorate.txt", data: DECORATE },
+  { name: "mapinfo.txt", data: MAPINFO }, { name: "sndinfo.txt", data: SNDINFO }]);
 
 // [Doruk-Aksoy] Gives the player an item through its NET script, then uses it.
 const giveAndUse = (cls) => [`puke ${giveScript(cls)}`, "wait 10", `use ${cls}`, "wait 15"];
@@ -324,6 +453,15 @@ export const STEPS = [
     cam: (vs) => vs.some((v) => v.invBlendA === 0) && vs.some((v) => v.invBlendA > 0), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
   { id: "noscreenblink", what: "INVENTORY.NOSCREENBLINK keeps a running-out powerup's blend steady", play: ["wait 60", `puke ${giveScript("ZxGlowGiver")}`, "wait 5"],
     samples: 24, cam: (vs) => vs.every((v) => v.invBlendA > 0), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
+  { id: "reflecttype", what: "PowerReflection.ReflectType reflects an attack with its own damage type",
+    play: [...giveAndUse("ZxMirrorTest"), "wait 10"], mark: "ZxMirrorMark", ok: (n) => n === 1 },
+  { id: "dropammo", what: "Ammo.DropAmmoFactorMultiplier doubles the half of its amount a monster drops",
+    play: [...giveAndUse("ZxDropTest"), "wait 20", "+back;wait 4;-back", "+forward;wait 4;-forward", "wait 10"], mark: "ZxDropAmmo", ok: (n) => n === 10 },
+  // [Doruk-Aksoy] Judged by the sounds the player's own instance lists playing, which UZDoom, run without sound, cannot list, so UZDoom only plays them.
+  { id: "pushsound", what: "a pushed actor plays its PushSound", play: [...giveAndUse("ZxGoPush"), "wait 20", "+forward;wait 35;-forward"], heard: "zx/push" },
+  { id: "puzzfail", what: "a puzzle item used where nothing takes it plays its PuzzleItem.FailSound", play: giveAndUse("ZxPuzzle"), heard: "zx/fail" },
+  { id: "waterclimb", what: "Player.WaterClimbSpeed sets how fast a player climbs out of water up a ledge",
+    play: [...giveAndUse("ZxGoPool"), "wait 20", "+forward;wait 35;-forward", "wait 10"], mark: "ZxClimbMark", ok: (n) => n === 1 },
   // [Doruk-Aksoy] A raised weapon loops through DeadUp each tic its holder lies dead, so its mark fills to its MaxAmount of 10.
   { id: "deathready", what: "WEAPON.NODEATHDESELECT keeps a dead holder's weapon up and ready",
     play: [`puke ${giveScript("ZxDeadGun")}`, "wait 10", "use ZxDeadGun", "wait 60", "kill", "wait 30"], mark: "ZxDeadUp", ok: (n) => n === 10 },
@@ -340,6 +478,14 @@ export const STEPS = [
   { id: "morphfreeze", what: "a teleport freezes the morphed player for its class's Player.TeleportFreezeTime of 7", play: giveAndUse("ZxTeleC"),
     mark: "ZxFreezeC", ok: (n) => n === 8 },
 ];
+
+// [Doruk-Aksoy] Whether a step is judged by an inventory listing, which UZDoom's log shows too.
+export const listed = (step) => Boolean(step.mark);
+
+// [Doruk-Aksoy] What is wrong with a sound-judged step's listsoundchannels output, or null.
+export function heardFault(step, channels) {
+  return new RegExp(`(^|\\s)${step.heard} at `).test(String(channels)) ? null : `${step.id} (${step.what}; ${step.heard} not playing)`;
+}
 
 // [Doruk-Aksoy] What is wrong with a step's listing, naming the count read, or null.
 export function stepFault(step, inv) {
@@ -374,10 +520,17 @@ async function playSteps(c) {
       if (wait) await cap.waitTics(c, Number(wait[1]));
       else await cap.exec(c, cmd);
     }
-    const fault = step.cam ? camFault(step, await readViews(c, step.samples)) : stepFault(step, await cap.exec(c, "printinv", { quietMs: 400 }));
+    const fault = await judgeStep(c, step);
     if (fault) faults.push(fault);
   }
   return faults;
+}
+
+// [Doruk-Aksoy] A step's fault by what judges it: the view, the sounds playing, or the inventory listing.
+export async function judgeStep(c, step, exec = cap.exec) {
+  if (step.cam) return camFault(step, await readViews(c, step.samples));
+  if (step.heard) return heardFault(step, await exec(c, "listsoundchannels", { quietMs: 400 }));
+  return stepFault(step, await exec(c, "printinv", { quietMs: 400 }));
 }
 
 // [Doruk-Aksoy] The view once, or a tic apart `samples` times for a step judged over time.
@@ -397,7 +550,9 @@ export async function observerFaults(c) {
   return view && view.mugshot === "Grin" ? [`observer's mugshot "Grin", which only the player viewing from the actor gets`] : [];
 }
 
+// [Doruk-Aksoy] An offline launch turns god on, which would stop the reflection step's damage before it reflects, so the player plays without it as online.
 export async function judgeLaunch(c, inst, label) {
+  await ensureCheat(c, CHEATS.find((ch) => ch.command === "god"), cap, false);
   const faults = await playSteps(c);
   return { line: verdict(label, faults, `${STEPS.length} weapon steps pass`), failed: faults.length ? 1 : 0 };
 }
@@ -419,7 +574,7 @@ export function uzdoomChain() {
 
 export function judgeUzdoomLog(log) {
   const parts = String(log).split(/zxstep (\w+)/);
-  return STEPS.filter((s) => !s.cam).flatMap((s) => {
+  return STEPS.filter(listed).flatMap((s) => {
     const at = parts.indexOf(s.id);
     if (at < 0) return [`${s.id} printed nothing`];
     const fault = stepFault(s, parts[at + 1]);
@@ -431,7 +586,7 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
   const file = path.join(dir, "decorateweapons-uz.pk3");
   fs.writeFileSync(file, buildDecorateWeaponsPk3());
   const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), timeoutMs: 90000 }));
-  return { line: verdict("uzdoom", faults, `${STEPS.filter((s) => !s.cam).length} weapon steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
+  return { line: verdict("uzdoom", faults, `${STEPS.filter(listed).length} weapon steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
 }
 
 export const SIDES = [{ name: "vk", noGl: true }];

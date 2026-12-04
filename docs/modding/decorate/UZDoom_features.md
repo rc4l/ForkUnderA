@@ -1035,6 +1035,133 @@ actor StalkerCyber : Cyberdemon
 }
 ```
 
+### Movement, items and powerups
+
+| Property | Effect |
+|---|---|
+| `PushSound` | Played on the body channel when something pushes this `+PUSHABLE` actor, unless it is already playing. ACS `PlayActorSound` plays it as `SOUND_Push` (10). |
+| `MaxSlopeSteepness` | The floor normal's height below which a slope is too steep to stand on: the actor slides down it and cannot walk up it. 0.7071 (46342/65536) by default; 0 makes every slope walkable. |
+| `LandingSpeed` | How fast an actor must land, as a negative speed, for a player's view to squat and an `Ice` actor to stop dead. -8 by default. |
+| `FloatBobStrength` | Scales a `+FLOATBOB` actor's bob. 1 by default, 0 for none. |
+| `FloatBobFactor` | Scales how fast the bob runs. 1 by default; it must be above 0. |
+| `Ammo.DropAmmoFactorMultiplier` | Scales the share of this ammo that a killed monster drops, on top of the skill's. 1 by default. |
+| `PuzzleItem.FailSound` | Played when the item is used where nothing takes it, in place of the player's `*puzzfail`. |
+| `Player.WaterClimbSpeed` | The upward speed of a player climbing out of water up a ledge. 3.5 by default; 0 means no climb. |
+| `PowerMorph.MonsterClass` | A monster that gets this powerup turns into that class until it runs out. The class must come from `MorphedMonster`. |
+| `PowerReflection.ReflectType` | Any value but 0 reflects an attack with its own damage type instead of `Reflection`. |
+
+```
+// A crate that scrapes when shoved, a lantern that bobs slowly and only a little, and a spider that climbs slopes no other monster can.
+actor ScrapingCrate
+{
+    Radius 24
+    Height 48
+    Mass 200
+    PushSound "crate/scrape"
+    +SOLID
+    +PUSHABLE
+    States
+    {
+    Spawn:
+        CRAT A -1
+        Stop
+    }
+}
+
+actor BobbingLantern
+{
+    +NOGRAVITY
+    +FLOATBOB
+    FloatBobStrength 0.25
+    FloatBobFactor 0.5
+    States
+    {
+    Spawn:
+        LANT A -1 Bright
+        Stop
+    }
+}
+
+actor ClimbingSpider : Arachnotron
+{
+    MaxSlopeSteepness 0
+}
+```
+
+```
+// An ice golem that slides on until it lands hard, and a diver who climbs out of water at twice the stock speed.
+actor IceGolem : Demon
+{
+    DamageType "Ice"
+    LandingSpeed -20
+}
+
+actor Diver : DoomPlayer
+{
+    Player.WaterClimbSpeed 7
+}
+```
+
+```
+// Shells that monsters drop at twice the usual share, and a rune that grumbles when it does not fit.
+actor RichShell : Shell
+{
+    Ammo.DropAmmoFactorMultiplier 2
+}
+
+actor GrumbleRune : PuzzleItem
+{
+    PuzzleItem.Number 3
+    PuzzleItem.FailSound "rune/grumble"
+    Inventory.Icon "RUNEA0"
+    States
+    {
+    Spawn:
+        RUNE A -1
+        Stop
+    }
+}
+```
+
+```
+// A curse that turns a monster into a chicken for ten seconds, and a mirror that throws fire back as fire.
+actor Chicken : MorphedMonster
+{
+    Health 10
+    Speed 8
+    Radius 12
+    Height 24
+    States
+    {
+    Spawn:
+        CHKN A 4 A_Look
+        Loop
+    See:
+        CHKN AB 3 A_Chase
+        Loop
+    }
+}
+
+actor PowerChickenHex : PowerMorph
+{
+    PowerMorph.MonsterClass "Chicken"
+    Powerup.Duration 350
+}
+
+actor ChickenHex : PowerupGiver
+{
+    +INVENTORY.AUTOACTIVATE
+    Powerup.Type "PowerChickenHex"
+}
+
+actor PowerFireMirror : PowerReflection
+{
+    PowerReflection.ReflectType 1
+}
+```
+
+A monster gets the curse from a projectile or a script, for example with `A_GiveInventory("ChickenHex", 1, AAPTR_TRACER)`.
+
 ## Flags
 
 | Flag | Effect |
@@ -1417,6 +1544,11 @@ actor PowerQuietSpeed : PowerSpeed
   parameter, so a mod meant for both calls it without one and uses `Heal`.
 - `A_SetBlend` with neither `color2` nor `alpha2` fades out in its own colour; UZDoom's fades toward black.
 - A running-out powerup blinks on the other half of each 16-tic beat from UZDoom's.
+- A monster turned by `PowerMorph.MonsterClass` stays turned until the powerup runs out. In UZDoom it turns back on
+  the next tic, because its morph time overflows. The class must come from `MorphedMonster`, which UZDoom no longer
+  requires.
+- `PowerReflection.ReflectType` follows the first reflection powerup held. UZDoom follows the one that reflects the
+  most damage, but here every one reflects the same three quarters.
 - `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
 - Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 

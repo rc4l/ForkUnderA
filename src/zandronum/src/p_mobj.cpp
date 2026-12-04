@@ -35,6 +35,7 @@
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
+#include "features/decorate-uzdoom/computation/physicsprops_compute.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
 
@@ -150,7 +151,6 @@ EXTERN_CVAR (Float, fov)
 #define WATER_SINK_FACTOR		3
 #define WATER_SINK_SMALL_FACTOR	4
 #define WATER_SINK_SPEED		(FRACUNIT/2)
-#define WATER_JUMP_SPEED		(FRACUNIT*7/2)
 
 // EXTERNAL FUNCTION PROTOTYPES --------------------------------------------
 
@@ -2615,7 +2615,10 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 						(mo->player->cmd.ucmd.forwardmove | mo->player->cmd.ucmd.sidemove) &&
 						mo->BlockingLine->sidedef[1] != NULL)
 					{
-						mo->velz = WATER_JUMP_SPEED;
+						// [Doruk-Aksoy] Player.WaterClimbSpeed, 0 for no climb (uzdoom@73159dac).
+						const fixed_t climb = zx::decorateuzdoom::WaterClimbSpeed(mo);
+						if (zx::decorateuzdoom::ComputeWaterClimbs(climb.Raw()))
+							mo->velz = climb;
 					}
 					// If the blocked move executed any push specials that changed the
 					// actor's velocity, do not attempt to slide.
@@ -3582,7 +3585,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			mo->z = mo->floorz;
 			if (mo->velz < 0)
 			{
-				const fixed_t minvel = -8*FRACUNIT;	// landing speed from a jump with normal gravity
+				// [Doruk-Aksoy] The class's LandingSpeed, -8 by default: a jump's landing under normal gravity (uzdoom@0d9855cf).
+				const fixed_t minvel = zx::decorateuzdoom::LandingSpeed(mo);
 
 				// Spawn splashes, etc.
 				P_HitFloor (mo);
@@ -4881,18 +4885,20 @@ void AActor::Tick ()
 			floorplane = floorsector->floorplane;
 #endif
 
-			if (floorplane.c < STEEPSLOPE &&
+			// [Doruk-Aksoy] The class's MaxSlopeSteepness (uzdoom@a72fdd7e), looked up only on a sloped floor, where alone it pushes.
+			const fixed_t steep = floorplane.c < FRACUNIT ? zx::decorateuzdoom::MaxSlopeSteepness(this) : 0;
+			if (floorplane.c < steep &&
 				floorplane.ZatPoint (x, y) <= floorz)
 			{
 				const msecnode_t *node;
 				bool dopush = true;
 
-				if (floorplane.c > STEEPSLOPE*2/3)
+				if (floorplane.c > steep*2/3)
 				{
 					for (node = touching_sectorlist; node; node = node->m_tnext)
 					{
 						const sector_t *sec = node->m_sector;
-						if (sec->floorplane.c >= STEEPSLOPE)
+						if (sec->floorplane.c >= steep)
 						{
 							if (floorplane.ZatPoint (x, y) >= z - MaxStepHeight)
 							{
