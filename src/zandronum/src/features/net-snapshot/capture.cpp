@@ -387,6 +387,9 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	if (pActor->flags & MF_CORPSE)		out.misc |= SNAPMISC_CORPSE;
 	if (pActor->renderflags & RF_INVISIBLE)	out.misc |= SNAPMISC_INVISIBLE;
 	if (pActor->floorclip != 0)			out.misc |= SNAPMISC_FLOORCLIP;
+	// [Kaori-Chani] MF_FRIENDLY where the legacy SetThingFlags is suppressed, as the TID is.
+	if ((pActor->flags & MF_FRIENDLY) && SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE))
+		out.misc |= SNAPMISC_FRIENDLY;
 	if (pActor->waterlevel != 0)
 		out.misc |= (WORD)((pActor->waterlevel & 3) << SNAPMISC_WATERSHIFT);
 	// The crouch value, sent since the client's integrator runs on a local

@@ -44,6 +44,10 @@ bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool sol
 // `cleared`, as a server's death clears a corpse's.
 uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared);
 
+// [Kaori-Chani] A mirror's flag word with `flag` as the wire says it where the server carries it,
+// else as it was, so below level 3 a class's own default stands.
+uint32_t ComputeMirrorCarriedFlag(uint32_t flags, uint32_t flag, bool carried, bool set);
+
 // [Kaori-Chani] Whether a mirror's floor needs the box scan: a walker standing more than `unit`
 // above its centre's floor, as on a step its box covers, a bridge or a 3D floor.
 bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit);

@@ -2300,6 +2300,28 @@ static void ghost_TakeTID(unsigned int id, const SnapGhostPose& pose)
 	pActor->AddToHash();
 }
 
+// [Kaori-Chani] MF_FRIENDLY from the wire's misc bit where the server carries it (level 3), the
+// class's own below it; a player's mirror is left alone.
+static void ghost_TakeFriendly(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor == NULL)
+		return;
+	const bool bCarried = (LegacyLevel() >= SNAPLEGACY_EXISTENCE);
+	pActor->flags = ActorFlags::FromInt(ComputeMirrorCarriedFlag(pActor->flags,
+		(uint32_t)MF_FRIENDLY, bCarried, (pose.misc & SNAPMISC_FRIENDLY) != 0));
+}
+
+// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID and MF_FRIENDLY.
+static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
+{
+	ghost_TakeHealth(id, pose);
+	ghost_TakeTID(id, pose);
+	ghost_TakeFriendly(id, pose);
+}
+
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
 // payload wrote a record for folds into its own carried smoothing at the moment the
 // payload arrived, so two packets inside one tic fold in turn rather than both from the
@@ -2320,10 +2342,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		{
 			SnapGhostPose pose;
 			if ((pIds[k] < SNAP_MAXID) && SampleGhostQuiet(pIds[k], nowMS, pose))
-			{
-				ghost_TakeHealth(pIds[k], pose);
-				ghost_TakeTID(pIds[k], pose);
-			}
+				ghost_TakeCarried(pIds[k], pose);
 		}
 		return;
 	}
@@ -2348,8 +2367,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		SnapGhostPose pose;
 		if (SampleGhostQuiet(id, nowMS, pose) == false)
 			continue;
-		ghost_TakeHealth(id, pose);
-		ghost_TakeTID(id, pose);
+		ghost_TakeCarried(id, pose);
 
 		fixed_t hx = pose.x, hy = pose.y, hz = pose.z;
 		ghost_Fold(g_smooth[id], id, pose, nowMS, thisRefill, hx, hy, hz);
@@ -2956,8 +2974,7 @@ void zx::netsnapshot::GhostFrame()
 				++nLinked;
 		}
 
-		ghost_TakeHealth(id, pose);
-		ghost_TakeTID(id, pose);
+		ghost_TakeCarried(id, pose);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;

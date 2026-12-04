@@ -98,7 +98,8 @@ rather than the previous frame's:
    so a script in that tic reads it however seldom the client draws. The TID is taken the same
    way (`ghost_TakeTID`), through the TID hash as `SetThingTID`'s `Execute` does, but only when
    the wire's changes or the mirror is new, so a client script's own change holds until the
-   server's next one.
+   server's next one. `MF_FRIENDLY` follows the wire's `misc` bit 7 at level 3 and keeps the
+   class's own below it (`ComputeMirrorCarriedFlag`); `ghost_TakeCarried` takes all three.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -525,7 +526,8 @@ the 100% line gate:
 - `computation/follow_compute_test.cpp`, the parts this page owns: a standing mirror linked as its
   class is under the link rule and only while solid otherwise or beside a legacy copy
   (`ComputeMirrorLinked`), a corpse's life bits cleared and a raised one's put back
-  (`ComputeMirrorLifeFlags`), and the box scan only for a walker above its centre's floor
+  (`ComputeMirrorLifeFlags`), `MF_FRIENDLY` taken only where the server carries it
+  (`ComputeMirrorCarriedFlag`), and the box scan only for a walker above its centre's floor
   (`ComputeMirrorFloorScan`).
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a

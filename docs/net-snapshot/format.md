@@ -29,7 +29,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - `SnapEntityState`: one entity's quantized state, its `qx`/`qy`/`qz` absolute whole units clamped
   into the frame at capture. On the server it is captured from the live actor; on the client it is
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
-  missile bits, the 4-bit checksum (bits 8-11) and the crouch value (bits 12-15).
+  missile bits, `MF_FRIENDLY` (bit 7, only where the legacy flag commands are suppressed), the
+  4-bit checksum (bits 8-11) and the crouch value (bits 12-15), so every bit is in use.
 - The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every

@@ -338,7 +338,7 @@ enum
 	SNAPGRP_ANG = 1 << 1,	// qangle, qpitch				(3 bytes)
 	SNAPGRP_POSZ = 1 << 2,	// qz							(2 bytes)
 	SNAPGRP_VELMISC = 1 << 4,	// qvx, qvy, qvz, misc (16), effects	(9 bytes)
-	// misc is the SNAPMISC_ and SNAP_MISC_ bits below, with bit 7 spare.
+	// misc is the SNAPMISC_ and SNAP_MISC_ bits below, every one of the low byte's in use.
 	SNAPGRP_APPEAR = 1 << 3,	// tics, state							(2 or 4 bytes)
 
 	// Translation, alpha and style, kept from spawn to death by most actors, so
@@ -755,6 +755,10 @@ inline void ExtrapLaw(const SnapEntityState& s, double vz0, double tics,
 // the same population turning (steering).
 #define SNAP_MISC_BALLISTIC	((WORD)(1 << 5))
 #define SNAP_MISC_STEERING	((WORD)(1 << 6))
+
+// [Kaori-Chani] misc bit 7, the last spare: MF_FRIENDLY, set only where the legacy flag commands
+// are suppressed, its one carrier, as 3b's flags group leaves it out.
+#define SNAPMISC_FRIENDLY	((WORD)(1 << 7))
 
 namespace zx { namespace netsnapshot {
 

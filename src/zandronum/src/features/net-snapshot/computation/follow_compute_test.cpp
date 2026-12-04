@@ -35,6 +35,18 @@ TEST(SnapshotFollow, AMirrorBesideALegacyCopyIsLinkedOnlyWhileSolid)
 	EXPECT_TRUE(ComputeMirrorLinked(true, false, true, true));
 }
 
+// [Kaori-Chani] MF_FRIENDLY at level 3 follows the wire's bit both ways; below it, where the server
+// carries none, the mirror keeps its class's own, friendly or not.
+TEST(SnapshotFollow, AMirrorTakesACarriedFlagOnlyWhereTheServerCarriesIt)
+{
+	const uint32_t friendly = 0x20000, other = 0x4;
+	EXPECT_EQ(other | friendly, ComputeMirrorCarriedFlag(other, friendly, true, true));
+	EXPECT_EQ(other, ComputeMirrorCarriedFlag(other | friendly, friendly, true, false));
+	EXPECT_EQ(other | friendly, ComputeMirrorCarriedFlag(other | friendly, friendly, false, false))
+		<< "a friendly class's default below level 3";
+	EXPECT_EQ(other, ComputeMirrorCarriedFlag(other, friendly, false, true));
+}
+
 // [Kaori-Chani] A corpse on the wire is neither shootable nor solid, so a hitscan passes it as the
 // server's does; alive again, it takes its class's bits back.
 TEST(SnapshotFollow, ACorpseMirrorLosesItsLifeBitsAndARaisedOneTakesThemBack)

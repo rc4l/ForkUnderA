@@ -529,6 +529,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     TID group carries it where the legacy `SetThingTID` is suppressed, the enter when it's set, and
     each change after, `Thing_ChangeTID` and the paths legacy never sends alike (`netmirrorworld`
     part L).
+  - **A mirror is friendly as the server's actor is** at level 3: `misc` bit 7 carries
+    `MF_FRIENDLY`, so the queries' `FQ_FRIENDLY` and `FQ_HOSTILE` read it (`netacsqueries`).
   - **A mirror runs `A_SpawnProjectile` and `A_SpawnObject`** as it runs the other spawner
     actions, so their client-side spawns appear on clients (`netmirrorworld` part G). A missile
     whose class has one of their states now sends its shooter on its enter, and a class that

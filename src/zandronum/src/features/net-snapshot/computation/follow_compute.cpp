@@ -28,6 +28,13 @@ uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t li
 	return (flags & ~life) | (cleared ? 0 : (classFlags & life));
 }
 
+uint32_t ComputeMirrorCarriedFlag(uint32_t flags, uint32_t flag, bool carried, bool set)
+{
+	if (carried == false)
+		return flags;
+	return set ? (flags | flag) : (flags & ~flag);
+}
+
 bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit)
 {
 	return walker && (z > centreFloor + unit);

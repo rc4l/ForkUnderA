@@ -986,6 +986,17 @@ TEST(SnapshotFormat, HealthIsDiffedEnteredOffTheBaseAndSummedOnlyWhenSet)
 	EXPECT_FALSE(VarIsNarrow(-SNAP_HEALTH_NARROW_MAX - 2));
 }
 
+// [Kaori-Chani] misc bit 7 is MF_FRIENDLY's alone: no other misc field overlaps it.
+TEST(SnapshotFormat, TheFriendlyBitIsMiscsLastSpareAndOverlapsNothing)
+{
+	EXPECT_EQ(0x80, SNAPMISC_FRIENDLY);
+	const WORD others = (WORD)(SNAPMISC_CORPSE | SNAPMISC_INVISIBLE | SNAPMISC_FLOORCLIP
+		| SNAPMISC_WATERMASK | SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING | SNAP_MISC_CHECKSUM
+		| SNAPMISC_CROUCH_MASK);
+	EXPECT_EQ(0, others & SNAPMISC_FRIENDLY);
+	EXPECT_EQ(0xFFFF, others | SNAPMISC_FRIENDLY) << "every misc bit is now spoken for";
+}
+
 // [Kaori-Chani] An update carrying only TID, the second byte's bit 2, writes it in HEALTH's form
 // and reads back through the mask and the group codec with nothing else moved.
 TEST(SnapshotFormat, AnUpdateCarryingOnlyATidRoundTrips)

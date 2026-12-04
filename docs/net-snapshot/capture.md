@@ -28,7 +28,8 @@ In order:
    and leaves are written to the world diff with `WriteRecord`. Health is captured as its
    difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
    `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero;
-   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`).
+   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`), and
+   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
