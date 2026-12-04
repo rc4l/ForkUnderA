@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] Shared by the "which blocks draw" parity scripts: solid-coloured actors standing north of the player in a lit grey room, each judged by whether
-// [Doruk-Aksoy] its colour shows in UZDoom's picture and ours. A block is { cls, num, colour, ahead, x, drawn, props: [DECORATE lines], parent }.
+// [Doruk-Aksoy] its colour shows in UZDoom's picture and ours. A block is { cls, num, colour, ahead, x, drawn, props: [DECORATE lines], parent, states, defs }.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,11 +15,12 @@ export const PLAYER = { x: 512, y: 128 };
 // [Doruk-Aksoy] A block's sprite, named by its colour so blocks of one colour share it.
 export const blockSprite = (b) => `ZXB${b.colour}`;
 
-// [Doruk-Aksoy] A block's actor: its own lines, or only what it adds to its parent's.
+// [Doruk-Aksoy] A block's actor: its own lines, or only what it adds to its parent's; its Spawn states are b.states when given, else its sprite held.
 export function blockDecorate(b) {
   const own = b.parent ? [] : ["Radius 16", "Height 64", "+NOGRAVITY", "+NOINTERACTION"];
+  const states = b.states || [`${blockSprite(b)} A -1`, "Stop"];
   return [`actor ${b.cls}${b.parent ? ` : ${b.parent}` : ""} ${b.num}`, "{", ...[...own, ...(b.props || [])].map((p) => `\t${p}`),
-    "\tStates", "\t{", "\tSpawn:", `\t\t${blockSprite(b)} A -1`, "\t\tStop", "\t}", "}"].join("\n");
+    "\tStates", "\t{", "\tSpawn:", ...states.map((st) => `\t\t${st}`), "\t}", "}"].join("\n");
 }
 
 export function buildBlocksMap(blocks) {
@@ -35,7 +36,7 @@ export function buildBlocksPk3(blocks, extra = []) {
   const colours = [...new Set(blocks.map((b) => b.colour))];
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildBlocksMap(blocks))) },
-    { name: "decorate.txt", data: blocks.map(blockDecorate).join("\n") + "\n" },
+    { name: "decorate.txt", data: blocks.map((b) => (b.defs || "") + blockDecorate(b)).join("\n") + "\n" },
     ...colours.map((c) => ({ name: `sprites/ZXB${c}A0.png`, data: solidBlock(COLOURS[c]) })),
     { name: "textures/ZXGRAY.png", data: encodePNG(64, 64, Buffer.alloc(64 * 64 * 3, 128)) },
     ...extra,

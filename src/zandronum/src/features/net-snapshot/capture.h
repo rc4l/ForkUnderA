@@ -211,6 +211,7 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 
 // Mirror spawns: the nine spawner actions, and a class owning a parameter
 // expression that runs a special.
+// [Doruk-Aksoy] Also true for an action that marks only the client's world (A_SprayDecal), which a mirror runs the same way.
 bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.

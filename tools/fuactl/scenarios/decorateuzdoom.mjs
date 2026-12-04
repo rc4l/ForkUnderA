@@ -10,7 +10,7 @@ import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
@@ -349,6 +349,10 @@ export const CHECKS = [
     states: [spawn("ZxSetHolder", 32, 0, 0, asMaster), ...[[5, "", 5], [2, "", 2], [25, "", 10], [25, ", AAPTR_DEFAULT, true", 25], [0, "", 0]].flatMap(([amount, rest, want]) =>
       [`TNT1 A 0 A_SetInventory("ZxSetTok", ${amount}${rest})`, need(`CountInv("ZxSetTok") == ${want}`)]),
       'TNT1 A 0 A_SetInventory("ZxSetTok", 4, AAPTR_MASTER)', jumpIf('CountInv("ZxSetTok", AAPTR_MASTER) == 4 && CountInv("ZxSetTok") == 0')] },
+  // [Doruk-Aksoy] Of 10 held, an amount of 3 drops 3, none drops one, and 40 drops the rest.
+  { id: "dropamount", what: "A_DropInventory drops its amount, one without one, and no more than is held", defs: actorDef("ZxDropTok : Inventory", ["Inventory.MaxAmount 10"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxDropTok", 10)', ...[[", 3", 7], ["", 6], [", 40", 0]].flatMap(([amount, want]) =>
+      [`TNT1 A 0 A_DropInventory("ZxDropTok"${amount})`, need(`CountInv("ZxDropTok") == ${want}`)]), "Goto Passed"] },
   // [Doruk-Aksoy] 32 off: a reach of 32 spares the target, then 128 takes 128 less its quarter, 96, with a flash on it.
   { id: "radiusdamageself", what: "A_RadiusDamageSelf falls off with the shooter's distance and flashes on them", defs: bfgTarget("ZxRdsVictim") + dummy("ZxRdsFlash"),
     states: [spawn("ZxRdsVictim", 32, 0, 0, asTarget), "TNT1 A 1", "TNT1 A 0 A_RadiusDamageSelf(128, 32)", ...hurt("AAPTR_TARGET", "Failed"),
@@ -524,6 +528,10 @@ export const LIVE = [
     what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP } },
   { cls: "ZxLiveCount", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)"], expect: (r) => (r.fl & (MF.COUNTITEM | MF.COUNTKILL)) === MF.COUNTITEM,
     what: "COUNTITEM alone", same: ["fl"], bits: { fl: MF.COUNTITEM | MF.COUNTKILL } },
+  // [Doruk-Aksoy] A_CopySpriteFrame's look must reach every legacy client.
+  // [Doruk-Aksoy] A snapshot client's mirror draws its state's sprite, since no other crosses the snapshot wire, so it is not held to this until the snapshot carries one.
+  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"], snapshot: false,
+    states: ["TNT1 A 2", spawn("ZxLiveCopySrc", 0, 0, 0, asTarget), "TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)"], expect: (r) => r.sprite === "BON2C" },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -531,7 +539,7 @@ export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua)
 // [Doruk-Aksoy] Every check's actor, its extra actors and both markers, and the live actors; withFua false leaves out what only ours has, for UZDoom.
 export function buildDecorate({ withFua = true } = {}) {
   return checksFor(withFua).map((c) => (c.defs || "") + dummy(`ZxPass_${c.id}`) + dummy(`ZxFail_${c.id}`) + checkDecorate(c)).join("")
-    + liveFor(withFua).map((l) => actorDef(l.cls, ["+NOGRAVITY", ...(l.props || [])], [...l.states, "TNT1 A -1", "Stop"])).join("");
+    + liveFor(withFua).map((l) => (l.defs || "") + actorDef(l.cls, ["+NOGRAVITY", ...(l.props || [])], [...l.states, "TNT1 A -1", "Stop"])).join("");
 }
 
 // [Doruk-Aksoy] Where check i stands, on a grid across the room, each facing east.
@@ -612,9 +620,9 @@ async function worldOf(c) {
 export const SETTLE_TICS = 70;
 
 // [Doruk-Aksoy] What is wrong with the live actors in one world, and with each against the server's when a server's world is given.
-export function judgeLive(actors, serverActors = null, { withFua = true } = {}) {
+export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false } = {}) {
   const faults = [];
-  for (const l of liveFor(withFua)) {
+  for (const l of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
     const r = actors.find((a) => a.c === l.cls);
     if (!r) { faults.push(`${l.cls}: not held`); continue; }
     const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
@@ -644,7 +652,8 @@ export async function judgeLaunch(c, inst, label) {
 }
 
 // [Doruk-Aksoy] Each instance holds every check's result from the join, then each client holds what the server changed live.
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config = {} } = {}) {
+  const snapshot = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
   await cap.waitTics(sc, SETTLE_TICS);
   const instances = [["server", sc], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])];
@@ -656,7 +665,7 @@ export async function judgeNetplay(set, label) {
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld)];
+    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0 })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }
@@ -666,7 +675,7 @@ export async function judgeNetplay(set, label) {
 // [Doruk-Aksoy] Monsters kept offline, since the infighting checks are monsters (none of them moves or attacks).
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 // [Doruk-Aksoy] What is wrong with UZDoom's log of the checks it shares with ours, each check logging its verdict.
 export function judgeUzdoomLog(log) {

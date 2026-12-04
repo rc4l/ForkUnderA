@@ -4,17 +4,18 @@
 #include "features/decals/computation/markrules_compute.h"
 
 #include <stdlib.h>
+#include <math.h>
 
 namespace zx { namespace decals {
 
 bool ComputeIsImpact(int source)
 {
-	return source == kSourceHitscan || source == kSourceRail || source == kSourceMissile || source == kSourceBlood;
+	return source == kSourceHitscan || source == kSourceRail || source == kSourceMissile || source == kSourceBlood || source == kSourceActorSpray;
 }
 
 bool ComputeRefusedBeforeChoice(const MarkRequest &request, const MarkSettings &settings)
 {
-	const bool byName = request.source == kSourceBlood || request.source == kSourceSpray;   // [rc4l] stock looks these up by name, behind cl_maxdecals
+	const bool byName = request.source == kSourceBlood || request.source == kSourceSpray || request.source == kSourceActorSpray;   // [rc4l] stock looks these up by name, behind cl_maxdecals
 	return (settings.server && ComputeIsImpact(request.source)) || (request.source == kSourceMissile && !settings.missileDecals)
 		|| (byName && settings.maxDecals <= 0);
 }
@@ -93,6 +94,14 @@ bool ComputeMarksWithPuff(bool forceDecal, bool puffSpawned, bool puffHasDecal)
 double ComputeRailRetraceDistance(double length)
 {
 	return length + 16.0;
+}
+
+void ComputeSprayDirection(double yaw, double pitch, double out[3])
+{
+	const double c = cos(pitch);
+	out[0] = c * cos(yaw);
+	out[1] = c * sin(yaw);
+	out[2] = -sin(pitch);
 }
 
 }} // namespace zx::decals

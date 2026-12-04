@@ -5552,7 +5552,7 @@ void ServerCommands::PlayerDropInventory::Execute()
 	}
 
 	// Finally, drop the item.
-	player->mo->DropInventory( item );
+	player->mo->DropInventory( item, amount );
 }
 
 //*****************************************************************************
@@ -6379,6 +6379,18 @@ void ServerCommands::SetPlayerPSpriteDeh::Execute()
 		return;
 	}
 	P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, state );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/decorate-uzdoom: a thing's sprite and frame as A_CopySpriteFrame left them on the server.
+void ServerCommands::SetThingSpriteFrame::Execute()
+{
+	if (( gamestate != GS_LEVEL ) || ( static_cast<unsigned int>( sprite ) >= sprites.Size() ))
+		return;
+
+	actor->sprite = sprite;
+	actor->frame = frame;
 }
 
 //*****************************************************************************

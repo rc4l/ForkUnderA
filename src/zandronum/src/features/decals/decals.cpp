@@ -381,6 +381,22 @@ void MarkSpray (const char *name, const FTraceResults &trace)
 	Maker::Mark (h, DecalLibrary.GetDecalByName (name), request, 0);
 }
 
+void MarkActorSpray (AActor *shooter, const char *name, fixed_t distance)
+{
+	if (shooter == NULL) return;
+	double dir[3];
+	ComputeSprayDirection (ANGLE2RAD (shooter->angle), ANGLE2RAD (int (shooter->pitch)), dir);
+	FTraceResults trace;
+	if (!Trace (shooter->x, shooter->y, shooter->z + shooter->height / 2, shooter->Sector,
+		FLOAT2FIXED (dir[0]), FLOAT2FIXED (dir[1]), FLOAT2FIXED (dir[2]), distance, 0, ML_BLOCKEVERYTHING, shooter, trace, TRACE_NoSky))
+		return;
+	Hit h;
+	// [Doruk-Aksoy] It keeps the trace's 3D floor, as uzdoom@c6eba62f73 does.
+	if (trace.HitType != TRACE_HitWall || !HitFromTrace (trace, 0.f, 0.f, 0.f, h)) return;
+	const MarkRequest request = { kSourceActorSpray, false };
+	Maker::Mark (h, DecalLibrary.GetDecalByName (name), request, 0);
+}
+
 DBaseDecal *ShootMark (const FDecalTemplate *tpl, AActor *basis, sector_t *sec, fixed_t x, fixed_t y, fixed_t z, angle_t angle, fixed_t tracedist, bool permanent, int source)
 {
 	if (tpl == NULL || (tpl = tpl->GetDecal ()) == NULL) return NULL;

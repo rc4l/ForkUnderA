@@ -315,6 +315,8 @@ EndCommand
 Command PlayerDropInventory
 	Player player with MoTest
 	Class<AInventory> itemType
+	# [Doruk-Aksoy] How many to drop, as the server asked: one by default (uzdoom@e2d5a708f8).
+	Long amount
 EndCommand
 
 Command PlayerSetSelectedInventory

@@ -1143,7 +1143,7 @@ public:
 	virtual bool UseInventory (AInventory *item);
 
 	// Tosses an item out of the inventory.
-	virtual AInventory *DropInventory (AInventory *item);
+	virtual AInventory *DropInventory (AInventory *item, int amt = 1);	// [Doruk-Aksoy] amt: how many to drop (uzdoom@e2d5a708f8)
 
 	// Removes all items from the inventory.
 	void ClearInventory();

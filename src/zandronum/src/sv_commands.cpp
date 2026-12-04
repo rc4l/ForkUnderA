@@ -500,6 +500,20 @@ void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, U
 
 //*****************************************************************************
 //
+void SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::SetThingSpriteFrame command;
+	command.SetActor( pActor );
+	command.SetSprite( pActor->sprite );
+	command.SetFrame( pActor->frame );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	ServerCommands::FuaSetMusicVolume command;
@@ -1550,7 +1564,7 @@ void SERVERCOMMANDS_PlayerUseInventory( ULONG ulPlayer, AInventory *pItem, ULONG
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, ULONG ulPlayerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, int amount, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if (( PLAYER_IsValidPlayer( ulPlayer ) == false ) ||
 		( pItem == NULL ))
@@ -1561,6 +1575,7 @@ void SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, ULON
 	ServerCommands::PlayerDropInventory command;
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetItemType( pItem->GetClass() );
+	command.SetAmount( amount );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

@@ -52,3 +52,23 @@ test("the render feature map's blocks name UZDoom's RFF_ bits as numbers, as UZD
   assert.ok(props.every((p) => !/RFF_/.test(p)));
   assert.ok(features.BLOCKS.some((b) => b.parent && !b.drawn));
 });
+
+test("a block's own states and extra actors replace its held sprite and come before it", () => {
+  const b = { cls: "ZxD", num: 4, colour: "Y", ahead: 100, x: 400, drawn: false, defs: "actor ZxSrc {}\n", states: ["TNT1 A 1", "TNT1 A -1", "Stop"] };
+  const own = blockDecorate(b);
+  assert.match(own, /\tSpawn:\n\t\tTNT1 A 1\n\t\tTNT1 A -1\n\t\tStop\n/);
+  assert.doesNotMatch(own, /ZXBY A -1/);
+  const text = buildBlocksPk3([b]).toString("latin1");
+  assert.ok(text.indexOf("actor ZxSrc") < text.indexOf("actor ZxD"));
+});
+
+test("A_CopySpriteFrame's map: copiers spawn a hidden source as their target, one refusing the sprite, beside a plain block", async () => {
+  const copy = await import("../uzdoom/copyspriteframeparity.mjs");
+  assert.equal(expectedBlocks(copy.BLOCKS), "CM");
+  const [dest, nosprite] = copy.BLOCKS;
+  assert.match(dest.defs, /RenderStyle None\n.*\t\tZXBC A -1/s);
+  assert.equal(dest.states[0], "TNT1 A 1", "a first state's action never runs");
+  assert.match(dest.states[1], /A_SpawnItemEx\("ZxCopySrcC".*SXF_ISTARGET\)/);
+  assert.match(dest.states[2], /A_CopySpriteFrame\(AAPTR_TARGET, AAPTR_DEFAULT\)$/);
+  assert.match(nosprite.states[2], /A_CopySpriteFrame\(AAPTR_TARGET, AAPTR_DEFAULT, CPSF_NOSPRITE\)$/);
+});

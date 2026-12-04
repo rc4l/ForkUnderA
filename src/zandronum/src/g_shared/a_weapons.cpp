@@ -306,7 +306,7 @@ AInventory *AWeapon::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *AWeapon::CreateTossable ()
+AInventory *AWeapon::CreateTossable (int amt)
 {
 	// Only drop the weapon that is meant to be placed in a level. That is,
 	// only drop the weapon that normally gives you ammo.
@@ -316,7 +316,7 @@ AInventory *AWeapon::CreateTossable ()
 		(((AWeapon*)SisterWeapon->GetDefault())->AmmoGive1 > 0 ||
 		 ((AWeapon*)SisterWeapon->GetDefault())->AmmoGive2 > 0))
 	{
-		return SisterWeapon->CreateTossable ();
+		return SisterWeapon->CreateTossable (amt);
 	}
 	AWeapon *copy = static_cast<AWeapon *> (Super::CreateTossable ());
 

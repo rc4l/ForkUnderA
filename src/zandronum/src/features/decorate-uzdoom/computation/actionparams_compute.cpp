@@ -99,3 +99,37 @@ bool ComputeBlendKeepsFirstColor(int color2Alpha, float alpha2)
 {
 	return color2Alpha == 0 && alpha2 == 0.f;
 }
+
+SpriteFrameCopy ComputeCopySpriteFrame(bool haveFrom, bool haveTo, bool same, int flags)
+{
+	const bool sprite = !(flags & kCpsfNoSprite), frame = !(flags & kCpsfNoFrame);
+	if (!haveFrom || !haveTo || same || (!sprite && !frame))
+		return { false, false, false };
+	return { true, sprite, frame };
+}
+
+int ComputeTossAmount(int held, int amt)
+{
+	if (held <= 0 || amt == 0)
+		return 0;
+	return std::min(std::max(amt, 1), held);
+}
+
+CoinToss ComputeCoinToss(int held, int amt, bool keepDepleted)
+{
+	if (held <= 0 || amt == 0)
+		return { kCoinTossNone, 0, 0 };
+	if (amt < 0)
+		amt = held >= 50 ? 50 : held >= 25 ? 25 : held >= 10 ? 10 : 1;
+	amt = std::min(amt, held);
+	if (amt > 25)
+		return { kCoinTossGold50, amt, amt };
+	// [Doruk-Aksoy] UZDoom takes a whole 25 or 10 piece here even from fewer coins; a piece bigger than what is held steps down instead.
+	if (amt > 10 && held >= 25)
+		return { kCoinTossGold25, 25, 0 };
+	if (amt > 1 && held >= 10)
+		return { kCoinTossGold10, 10, 0 };
+	if (held > 1 || keepDepleted)
+		return { kCoinTossCoin, 1, 0 };
+	return { kCoinTossSelf, 1, 0 };
+}

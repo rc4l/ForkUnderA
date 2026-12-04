@@ -217,7 +217,7 @@ public:
 	virtual void AttachToOwner (AActor *other);
 	virtual void DetachFromOwner ();
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool GoAway ();
 	virtual void GoAwayAndDie ();
 	virtual bool HandlePickup (AInventory *item);
@@ -268,7 +268,7 @@ public:
 	AInventory *CreateCopy (AActor *other);
 	bool HandlePickup (AInventory *item);
 	const PClass *GetParentAmmo () const;
-	AInventory *CreateTossable ();
+	AInventory *CreateTossable (int amt = -1);
 
 	int BackpackAmount, BackpackMaxAmount;
 };
@@ -333,7 +333,7 @@ public:
 	virtual void AttachToOwner (AActor *other);
 	virtual bool HandlePickup (AInventory *item);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool TryPickup (AActor *&toucher);
 	virtual bool TryPickupRestricted (AActor *&toucher);
 	virtual bool PickupForAmmo (AWeapon *ownedWeapon);
@@ -447,7 +447,7 @@ public:
 
 	virtual void Serialize (FArchive &arc);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool HandlePickup (AInventory *item);
 	virtual bool Use (bool pickup);
 };
@@ -531,7 +531,7 @@ class AHexenArmor : public AArmor
 public:
 	virtual void Serialize (FArchive &arc);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual bool HandlePickup (AInventory *item);
 	virtual void AbsorbDamage (int damage, FName damageType, int &newdamage);
 	virtual void DepleteOrDestroy ();
@@ -573,7 +573,7 @@ public:
 	void Serialize (FArchive &arc);
 	bool HandlePickup (AInventory *item);
 	AInventory *CreateCopy (AActor *other);
-	AInventory *CreateTossable ();
+	AInventory *CreateTossable (int amt = -1);
 	void DetachFromOwner ();
 
 	bool bDepleted;
