@@ -90,7 +90,7 @@ TEST(ViewAnglesWire, GoldenThreeAngles) {
 TEST(ViewAnglesWire, RoundTripsEveryAngle) {
 	for (int angle : { 0, 1, -1, 0x7fffffff, static_cast<int>(0x80000000u) }) {
 		Wire wire;
-		WriteViewAngles(wire, { 0xffff, angle, -angle, angle ^ 0x5555 });
+		WriteViewAngles(wire, { 0xffff, angle, angle ^ 0x0f0f, angle ^ 0x5555 });
 		wire.openReader();
 		ASSERT_EQ(SVC_EXTENDEDCOMMAND, wire.r.ReadByte());
 		ASSERT_EQ(SVC2_SETTHINGVIEWANGLES, wire.r.ReadByte());
@@ -98,7 +98,7 @@ TEST(ViewAnglesWire, RoundTripsEveryAngle) {
 		ASSERT_TRUE(ReadViewAngles(wire.r, got));
 		EXPECT_EQ(0xffff, got.netId);
 		EXPECT_EQ(angle, got.yaw);
-		EXPECT_EQ(-angle, got.pitch);
+		EXPECT_EQ(angle ^ 0x0f0f, got.pitch);
 		EXPECT_EQ(angle ^ 0x5555, got.roll);
 	}
 }
