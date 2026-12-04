@@ -26,6 +26,7 @@
 #include "features/net-snapshot/computation/clock_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
 #include "features/net-snapshot/computation/ownfire_compute.h"
+#include "features/net-snapshot/computation/follow_compute.h"	// [Kaori-Chani] ComputeMirrorHidden
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -54,6 +55,8 @@ typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POS
 struct SnapGhost
 {
 	bool			present;
+	// [Kaori-Chani] A client script removed its mirror, which stays gone until the entity leaves.
+	bool			hiddenByScript;
 
 	// Z acceleration in units per tic per tic, measured from two velocity
 	// samples, the law's check and its fallback without the engine-side lookup.
@@ -1016,6 +1019,21 @@ bool zx::netsnapshot::DepartedOrigin(unsigned int id, unsigned int withinMS,
 	return true;
 }
 
+void zx::netsnapshot::HideGhostByScript(unsigned int id)
+{
+	clent_Init();
+	if (id >= SNAP_MAXID)
+		return;
+	SnapGhost& g = g_ghosts[id];
+	g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_REMOVED_BY_SCRIPT, g.present);
+}
+
+bool zx::netsnapshot::GhostHiddenByScript(unsigned int id)
+{
+	clent_Init();
+	return (id < SNAP_MAXID) && g_ghosts[id].hiddenByScript;
+}
+
 bool zx::netsnapshot::GhostPresent(unsigned int id)
 {
 	clent_Init();
@@ -1731,6 +1749,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			else
 			{
 				clent_StampGroups(g, SNAPGRP_ALL, serverTic);
+				g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_LEFT, true);
 				g.present = false;
 				// Ids recycle, and the next occupant inherits none.
 				g.accelZ = 0.0;
@@ -1933,6 +1952,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 		if (g.present == false)
 		{
+			g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_ENTERED, false);
 			g.present = true;
 			clent_MarkPresent(id);
 			g.targetResolved = false;

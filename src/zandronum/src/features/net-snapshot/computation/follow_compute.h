@@ -91,6 +91,13 @@ uint32_t ComputeLegacyRaisedFlags(uint32_t flags, uint32_t classFlags, uint32_t 
 // [Doruk-Aksoy] A mirror's render word once it takes its legacy copy's, which the flag commands still reach below level 3: every bit from the copy but those in kept, which the mirror holds as the snapshot drives them.
 uint32_t ComputeMirrorRenderWord(uint32_t mirrorWord, uint32_t legacyWord, uint32_t kept);
 
+// [Kaori-Chani] What happened to an id's ghost, for ComputeMirrorHidden.
+enum SnapHideEvent { SNAPHIDE_REMOVED_BY_SCRIPT, SNAPHIDE_LEFT, SNAPHIDE_ENTERED };
+
+// [Kaori-Chani] Whether an id's mirror stays hidden after `event`: a client script's removal
+// hides a present ghost's, and its leave or an enter for an absent id (a new occupant) clears it.
+bool ComputeMirrorHidden(bool hidden, SnapHideEvent event, bool present);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_FOLLOW_COMPUTE_H__

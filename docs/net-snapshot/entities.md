@@ -213,6 +213,9 @@ The map stamp, frame and sound table:
 
 Ghost lookups:
 - `PresentCount`, `ListPresent`, `PresentIds`, `GhostPresent`, `EnteredIds`.
+- `HideGhostByScript`, `GhostHiddenByScript`: a client script's removal of a present ghost's mirror,
+  and whether its id stays hidden. The mark is per id, cleared by its leave, by an enter for the
+  id once absent and by `ForgetWorld` (`ComputeMirrorHidden`).
 - `GhostCorpse`: whether a present ghost's newest record carries the corpse bit, which
   `MirrorIsDead` reads for the searches.
 - `LeftWithin`, `DepartedOrigin`: whether an id left recently by arrival time, and where it was, for

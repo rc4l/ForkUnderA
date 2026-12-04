@@ -626,8 +626,8 @@ int P_Thing_Damage (int tid, AActor *whofor0, int amount, FName type)
 void P_RemoveThing(AActor * actor)
 {
 	// [Kaori-Chani] features/net-snapshot: a snapshot mirror leaves only with its ghost, never by
-	// gameplay (a child's A_RemoveMaster).
-	if ( actor->NetworkFlags & NETFL_MIRROR )
+	// gameplay (a child's A_RemoveMaster); a client script's removal only hides it.
+	if ( zx::netsnapshot::MirrorRemovedByScript( actor ))
 		return;
 
 	// [rc4l] uzdoom@978667143 with its fix c1a0ee962 folded in: an inventory item that is OWNED

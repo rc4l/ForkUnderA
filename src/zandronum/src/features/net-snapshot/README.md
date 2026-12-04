@@ -531,6 +531,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     part L).
   - **A mirror is friendly as the server's actor is** at level 3: `misc` bit 7 carries
     `MF_FRIENDLY`, so the queries' `FQ_FRIENDLY` and `FQ_HOSTILE` read it (`netacsqueries`).
+  - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
+    the mirror is destroyed and its id marked, so none is made for it again, whatever records
+    arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,
+    `netmirrorworld` part N). Below level 3, where the script removes the legacy copy, the
+    mirror behind it goes the same way rather than standing in.
   - **A mirror runs `A_SpawnProjectile` and `A_SpawnObject`** as it runs the other spawner
     actions, so their client-side spawns appear on clients (`netmirrorworld` part G). A missile
     whose class has one of their states now sends its shooter on its enter, and a class that
@@ -892,6 +897,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
   (`ComputeRemakesMirror`). An entity's class rides only on its enter, so a mirror kept the
   class it was made with when a new body took a present id. Its states then decoded against
   the wrong class. Tested by `fuactl scenarios morphskin`, morphing and unmorphing a player.
+- `p_things.cpp`, `P_RemoveThing`: `MirrorRemovedByScript( actor )` in place of the flag test
+  that refused every mirror. It still refuses every mirror, but a client script's removal of a
+  standing one, or of the legacy copy in front of one, drops it and hides its id (ghostactor.md,
+  "The mirror").
 
 ## The decode check, and its constant
 

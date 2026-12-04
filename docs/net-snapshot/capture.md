@@ -301,6 +301,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendPlayerStopSound`: whether a mirror's own copy has taken a sound, and a
   player's channel stop for the gated client.
+- `MirrorRemovedByScript`: `P_RemoveThing`'s guard, true for any mirror, which it never removes
+  itself; a client script's removal of a standing one, or of the legacy copy in front of one,
+  drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).
 - `ServerPlaysActorSound`: whether the server also plays an actor's sounds -- from level 2, in a
   joined stream, for a non-player with a net id -- which a client path that starts one of its own
   then leaves to it: `CLIENT_SpawnMissile`'s launch sound and `A_FireCrackle`.
@@ -473,7 +476,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 - `p_teleport.cpp`: `TeleportFogs` for a teleport's pair.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
-  draw, and `CosmeticRouted` where a legacy command would describe a routed copy.
+  draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`
+  also `MirrorRemovedByScript` as `P_RemoveThing`'s guard.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.
 
 ## Tests

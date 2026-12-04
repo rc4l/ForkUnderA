@@ -8,7 +8,8 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
-  K_BLOCK_X, judgeL, L_SPOT, judgeM, M_SPOT }
+  K_BLOCK_X, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove, judgeNServer, N_SPOT,
+  N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -237,6 +238,50 @@ test("netmirrorworld's part M post stands clear of every other part's things and
     assert.ok(Math.hypot(x - M_SPOT[0], y - M_SPOT[1]) > 64, `${x}, ${y}`);
   assert.ok(Math.abs(M_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
   for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(M_SPOT[1] - y) > 64, "off the balls' lanes");
+});
+
+test("netmirrorworld's part N wants the post gone by every route on its remover alone", () => {
+  assert.deepEqual(judgeN([[0, 0, 0, 0, 0, 0]], 0, true, "after"), []);
+  assert.deepEqual(judgeN([[1, 1, 1, 1, 1, 0]], 1, false, "after"), []);
+  assert.deepEqual(judgeN([], 0, true, "after"), ["N: logged nothing after"]);
+  assert.deepEqual(judgeN([[1, 1, 1, 1, 1, 0]], 1, true, "after"), ["N: after the post read"
+    + " TID 1, class 1, handle 1, class query 1, trace 1, bridge 1, not 0 each"]);
+  assert.deepEqual(judgeN([[0, 0, 0, 0, 0, 0]], 1, true, "after"), ["N: after the post read"
+    + " TID 0, class 0, handle 0, class query 0, trace 0, bridge 1, not 0 each"]);
+  assert.deepEqual(judgeN([[0, 0, 0, 0, 0, 5]], 0, true, "after"),
+    ["N: after the handle kept before its removal read valid"]);
+  assert.deepEqual(judgeN([[1, 1, 1, 1, 0, 0]], 1, false, "after"), ["N: after the post read"
+    + " TID 1, class 1, handle 1, class query 1, trace 0, bridge 1, not 1 each"]);
+});
+
+test("netmirrorworld's part N wants a handle before the removal and none of the post after", () => {
+  assert.deepEqual(judgeNRemove([[7, 0]]), []);
+  assert.deepEqual(judgeNRemove([]), ["N: the removing script logged nothing"]);
+  assert.deepEqual(judgeNRemove([[0, 1]]), ["N: the removing client's handle to the post was 0",
+    "N: the post counted 1 by its TID right after its removal"]);
+});
+
+test("netmirrorworld's part N wants the server's post there and hurt after its shake", () => {
+  assert.deepEqual(judgeNServer([[1, 999986]]), []);
+  assert.deepEqual(judgeNServer([]), ["N: the server logged nothing after its shake"]);
+  assert.deepEqual(judgeNServer([[0, 0]]),
+    ["N: the server's post counted 0 at health 0 after its shake"]);
+  assert.deepEqual(judgeNServer([[1, 1000000]]),
+    ["N: the server's post counted 1 at health 1000000 after its shake"]);
+});
+
+test("netmirrorworld's part N post and its trace stand clear of every other part's things", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT, J_SPOT, L_SPOT,
+    M_SPOT, ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  for (const [x, y] of things) {
+    assert.ok(Math.hypot(x - N_SPOT[0], y - N_SPOT[1]) > 64, `${x}, ${y}`);
+    const onTrace = Math.abs(y - N_SPOT[1]) < 32
+      && x > N_SPOT[0] - N_TRACE / 2 - 32 && x < N_SPOT[0] + N_TRACE / 2 + 32;
+    assert.ok(!onTrace, `${x}, ${y} on the trace`);
+  }
+  assert.ok(N_SHIFT < N_TRACE / 2, "the shaken post stays on the trace");
+  assert.ok(Math.abs(N_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
+  for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(N_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {
