@@ -719,6 +719,15 @@ void AActor::Serialize (FArchive &arc)
 		arc << DefThreshold;
 	else if (arc.IsLoading())
 		DefThreshold = GetDefault()->DefThreshold;
+	// [Doruk-Aksoy] uzdoom@85759e3bd0 and eaba63e13b: its sprite offset and view angles from 4566 on.
+	if (SaveVersion >= 4566)
+	{
+		ArcExt(arc, this, &ZxActorExt::SpriteOffsetX);
+		ArcExt(arc, this, &ZxActorExt::SpriteOffsetY);
+		ArcExt(arc, this, &ZxActorExt::ViewYaw);
+		ArcExt(arc, this, &ZxActorExt::ViewPitch);
+		ArcExt(arc, this, &ZxActorExt::ViewRoll);
+	}
 
 	{
 		FString tagstr;
@@ -4446,6 +4455,16 @@ void AActor::SetRoll(angle_t r, bool interpolate)
 			player->cheats |= CF_INTERPVIEW;
 		}
 	}
+}
+
+bool AActor::SetViewAngleOf(int ZxActorExt::*field, int value, bool interpolate)
+{
+	if (Ext().*field == value)
+		return false;
+	SetExt(field, value);
+	if (player != NULL && interpolate)
+		player->cheats |= CF_INTERPVIEWANGLES;
+	return true;
 }
 
 //

@@ -187,3 +187,12 @@ TEST(ActionParamsCompute, ACoinDropOfAnAmountRoundsToUZDoomsPiecesButNeverMintsC
 	ExpectCoin(ComputeCoinToss(20, 15, false), kCoinTossGold10, 10, 0);
 	ExpectCoin(ComputeCoinToss(8, 5, false), kCoinTossCoin, 1, 0);
 }
+
+// [Doruk-Aksoy] A player's pitch is always kept within its limits, another actor's only under SPF_FORCECLAMP.
+TEST(ActionParams, SetPitchClampsPlayersAndForcedOnes)
+{
+	EXPECT_EQ(ComputeSetPitchClamp(500, true, 0, -100, 100), 100);
+	EXPECT_EQ(ComputeSetPitchClamp(-500, false, kSpfForceClamp, -100, 100), -100);
+	EXPECT_EQ(ComputeSetPitchClamp(500, false, kSpfInterpolate, -100, 100), 500);
+	EXPECT_EQ(ComputeSetPitchClamp(50, true, 0, -100, 100), 50);
+}

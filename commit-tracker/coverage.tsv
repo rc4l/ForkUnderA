@@ -14739,10 +14739,10 @@ fc1f14b2ebfe1b1bebdd863054a6fd9f31692f8a	2020-08-27T07:13:18Z	- extended error m
 c20a7f53c9810d93b770aa8ed5de98633ddb2c35	2020-08-27T08:57:25Z	- do not report missing camera target if its TID is zero	pending		/
 4cbcb84dc9a95399a828c67206049bb7f7890a6c	2020-08-27T16:37:39Z	Optimized P_CheckPosition. (#1161)	pending		/
 3e69e4476345a009a432d1e7cf734029c43bc1c0	2020-08-27T16:39:56Z	Install soundfonts and WOPL/WOPN banks (#874)	pending		/
-85759e3bd0437757d185c6856956ba1dd332ccbe	2020-08-27T16:43:09Z	Added A_SpriteOffset. (#895)	pending		/
+85759e3bd0437757d185c6856956ba1dd332ccbe	2020-08-27T16:43:09Z	Added A_SpriteOffset. (#895)	adapted	A_SpriteOffset shifts along the view's side and up (ComputeSpriteOffsetShift); rare fields, SAVEVER 4566, sent under SPRITEORIENT_OFFSET	3a2c6f733
 5803b7814787d4f2f351aed253a590a902207936	2020-08-27T16:43:50Z	Implemented Clock Class (#977)	pending		/
 c57e669044f62cd5944eeae705dab15ce97a9ae2	2020-08-27T16:49:59Z	Added an optional extra float parameter to $pitchshift. (#1150)	pending		/
-eaba63e13b268c751d11b85d5ec0c94606e63396	2020-08-27T17:03:06Z	View Angles (Part 1 - Redux) (#1002)	pending		/
+eaba63e13b268c751d11b85d5ec0c94606e63396	2020-08-27T17:03:06Z	View Angles (Part 1 - Redux) (#1002)	adapted	A_SetViewAngle/Pitch/Roll and ABSVIEWANGLES (ComputeViewAngleBase/Offset), SetThingViewAngles SVC2 108, a joiner gets them	3a2c6f733
 fb20730960221deae908874f622921fc11068e4c	2020-08-29T07:36:29Z	- fixed compilation warnings introduced recently	pending		/
 f46e3bacb204f658ef14acf2d5fb71202fec05e3	2020-08-29T08:08:31Z	- fixed getting state name with incomplete list of actor classes	pending		/
 60886f389cf55a5046da1c42621709c33432748b	2020-08-29T10:06:46Z	- fill array of objects with nulls on reserve	pending		/
@@ -16483,7 +16483,7 @@ cd46f97dccd9ad2ec8095607c9296c5efa67a72e	2022-12-03T22:54:52Z	Structified A_Spaw
 8b6a714d4175cb2d2a48373a9fe2c42632f31bca	2022-12-04T14:11:00Z	Map<K,V> and MapIterator<K,V> for ZScript	pending		/
 c99b18dc45c30df20fa205859830dc7a5a403ca0	2022-12-04T14:11:17Z	- Bring in `interpolatedvalue()` for `TRotator<>` objects from Raze.	pending		/
 6594ec075095c525ef03cbea4fb2c8c0b7cbb05d	2022-12-04T14:11:17Z	- Remove local angle truncation in `R_InterpolateView()`.	pending		/
-9f9c1eb18a76764bde8d09177b5bd377672decca	2022-12-04T14:11:17Z	- Make view angles interpolate on a separate flag to the one that forces interpolation for the entire frame.	pending		/
+9f9c1eb18a76764bde8d09177b5bd377672decca	2022-12-04T14:11:17Z	- Make view angles interpolate on a separate flag to the one that forces interpolation for the entire frame.	adapted	CF_INTERPVIEWANGLES set by SPF_INTERPOLATE	3a2c6f733
 20bf9e89f5b2ab8d1e33f304d9eb49fb1e6c8193	2022-12-04T14:11:17Z	- Split insane interpolation test if statement into a function, we'll need this elsewhere later on.	pending		/
 cf1ac82da3cee849be60625c7387ef339741d246	2022-12-04T14:11:17Z	- Set up interpolated camera angle changes to occur at framerate when all conditions in `P_NoInterpolation()` are met.	pending		/
 6629944d39f210d65a85a9f930b4871e4358d0d2	2022-12-04T14:11:17Z	- Make the new scaled angle changes at frame rate opt-in behind new flag `SPF_SCALEDNOLERP`.	pending		/
@@ -17157,7 +17157,7 @@ d11bf52831079d78c87ef7baac44d009b6abf7e6	2023-12-19T18:09:35Z	fixed crash with f
 a31cfa97e4a092122c77a7ab926bb092ffe3ba10	2023-12-19T23:06:49Z	fixed typo in FZipFile::GetRawData.	pending		/
 3f05f38a600307e443e9396ece8bcadd0d420cf1	2023-12-19T23:11:09Z	fix max health for Doom's health bonus with Dehacked modifications present.	adapted		caaf9c85b
 e572bb8db32dad31653dd59252c7126e5637facb	2023-12-20T22:26:52Z	Fix Zip file modification timestamps	pending		/
-751ee7390b7afbeecdcf2979db0c6e96b898ab0f	2023-12-20T22:50:36Z	Fixed incorrect offsetting for SpriteOffset.	pending		/
+751ee7390b7afbeecdcf2979db0c6e96b898ab0f	2023-12-20T22:50:36Z	Fixed incorrect offsetting for SpriteOffset.	adapted	no-file-overlap: upstream fixed hw_sprites.cpp; here the shift is features/sprites' ComputeSpriteOffsetShift, pitched only for the pitched sprite kinds	3a2c6f733
 d2c395757cf5e25357ba85e501799465024ffbcd	2023-12-21T16:14:56Z	fixed bad setup in FileData constructor.	pending		/
 97c04357f16759cfc6a94a0570e2df3af6a58644	2023-12-21T21:11:53Z	fixed alternative parts of vectors.h	pending		/
 3ec908c032a395d048416c13ab6416e57fe7d43d	2023-12-22T15:10:55Z	- Allow 100% kills on 2048 Unleashed (pc_cp2.wad) MAP27	pending		/
@@ -17300,9 +17300,9 @@ b708e16193dceccd25a25fe4233edafa8f26e17e	2024-01-16T15:27:08Z	fix serialization	
 79d9217340add28af0c9a7c6565b8bd1be92bff9	2024-01-16T15:27:08Z	Add action versions of the animation/model methods	pending		/
 cfb4e4f105671fb9139f2d8158719b75414bc72a	2024-01-18T06:05:32Z	fix file names in mounted directories.	pending		/
 f9a88f10ed890ed05bfd118e40538a974004b00e	2024-01-18T07:59:48Z	- use correct isHostile checks for target considerations	pending		/
-1c7f1953536b9e13eb1cd84d2190db9544a44e1c	2024-01-18T08:00:44Z	- reverse y offset for SpriteOffset to be consistent with software renderer and past versions	pending		/
+1c7f1953536b9e13eb1cd84d2190db9544a44e1c	2024-01-18T08:00:44Z	- reverse y offset for SpriteOffset to be consistent with software renderer and past versions	adapted	no-file-overlap: upstream fixed hw_sprites.cpp; here +Y moves down in features/sprites' ComputeSpriteOffsetShift	3a2c6f733
 4e48250cf2e92632d638e70bd9863296417b5b5d	2024-01-21T08:33:48Z	CalculateVertices Refactor	pending		/
-278ebf3202e3559efb0608df05b9e1a996804822	2024-01-21T08:33:48Z	Aded `FLIPSPRITEOFFSET<X/Y>` for actors and `bFlipOffset<X/Y>` for visual thinkers.	pending		/
+278ebf3202e3559efb0608df05b9e1a996804822	2024-01-21T08:33:48Z	Aded `FLIPSPRITEOFFSET<X/Y>` for actors and `bFlipOffset<X/Y>` for visual thinkers.	adapted	FLIPSPRITEOFFSETX/Y in renderflags2; visual thinkers have no counterpart here	3a2c6f733
 d2c2c93cf145b89f4b81b4087e971e89640618eb	2024-01-21T08:34:00Z	Adding isometric camera mode with orthographic projection to current state of master branch of GZDoom.	pending		/
 dc897eacc0eb9bbd2cbeee8893db860219620017	2024-01-21T08:34:00Z	Changed all of the isometric functionality to mapinfo and playerinfo variables. Retained function of most of the CVars.	pending		/
 26908f5bc58237d1662ca26182fc502f99d3be91	2024-01-21T08:34:00Z	Restored r_orthographic behavior.	pending		/
@@ -17369,7 +17369,7 @@ e37c19b5b449b1dcf594f16640b565f7b9a35d7d	2024-02-26T11:23:12Z	New API for assign
 205d4b5ff37c7b49db5c337523a657f2ebd551d6	2024-02-27T06:03:16Z	Support negative fadestep for particles	pending		/
 ef4c4ee503c2faa6a9c0ba2ed32613adfb01ce27	2024-02-27T06:20:40Z	fixed resource leak in OpenDecompressor	pending		/
 08a093ffda1c4c8044c298b73c4b23cb639b412c	2024-03-01T10:56:15Z	- merge pull request https://github.com/ZDoom/gzdoom/pull/1577/files	pending		/
-b469770eccf306ff9a3c4c9a253e1a805ae5fd90	2024-03-01T12:10:26Z	Reworked view offsetting	pending		/
+b469770eccf306ff9a3c4c9a253e1a805ae5fd90	2024-03-01T12:10:26Z	Reworked view offsetting	pending	view angles added after the base angles taken in 3a2c6f733; left: view-position offsets, their tracer and the chase cam rework	/
 2c09a443b4d6f498161ce602457a2dedc640239c	2024-03-01T13:35:31Z	Reworked Morphing	pending	PowerMorph.MonsterClass monster branch ported (2ff53875d); the rest of the morph rework not yet	/
 30730647fecf342086b9165e5678e23ea1cfb252	2024-03-01T13:35:31Z	Fixed inconsistencies between player and monster morphing	pending		/
 12dc5c1506673cce53a065f0d08016462a220074	2024-03-01T13:35:31Z	Further morphing clean up	pending		/
@@ -17387,7 +17387,7 @@ ad52e2cc1e21275b4c411a5b59e8665d82f91b50	2024-03-05T18:44:38Z	AStar	pending		/
 d71af3683a59bab8335a8e6d122d05fba7ba11a2	2024-03-05T18:44:38Z	Clear the path instead of advancing the node when crossing portals.	pending		/
 05167fd4ef4388a511bad51b8a4304079c805424	2024-03-05T18:44:38Z	Missed this one.	pending		/
 0ef042562ec7f1e21a46e5bfce3cdc3b575cf39e	2024-03-08T19:10:40Z	Fix for Morph virtual	pending		/
-730ef1a23aebf25f7784ea33417e60e17d159299	2024-03-10T16:48:25Z	Adjusted view angle interpolation	pending		/
+730ef1a23aebf25f7784ea33417e60e17d159299	2024-03-10T16:48:25Z	Adjusted view angle interpolation	adapted	shortest-path interpolation through InterpolateAngleBAM	3a2c6f733
 0d9855cfe719d3a776436bf304427654886a3d40	2024-03-12T22:08:42Z	Expose `LandingSpeed` to ZScript. This controls the minimum Z velocity from falling down that's needed to "squat" the player's view (defaults to -8).	adapted	LandingSpeed as class meta for the squat, jump delay and Ice stop	2ff53875d
 f081ef1850e56de9505cef64d12f320ac446c90a	2024-03-12T22:09:02Z	Enhanced pathing for floaters	pending		/
 4682b7172ea44f1a481cb0e72bde1ebb3ab31a5a	2024-03-13T16:12:09Z	Fixed typo	pending		/

@@ -113,3 +113,12 @@ struct CoinToss
 
 // [Doruk-Aksoy] UZDoom's Coin.CreateTossable: amt -1 drops the largest piece held, and a piece is never bigger than what is held.
 CoinToss ComputeCoinToss(int held, int amt, bool keepDepleted);
+
+enum SetAngleFlagBits
+{
+	kSpfForceClamp = 1,
+	kSpfInterpolate = 2,
+};
+
+// [Doruk-Aksoy] The pitch A_SetPitch and A_SetViewPitch set (BAM read signed): a player's always, another's under SPF_FORCECLAMP, kept within lo..hi.
+int ComputeSetPitchClamp(int pitch, bool player, int flags, int lo, int hi);

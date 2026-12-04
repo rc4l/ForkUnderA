@@ -133,3 +133,10 @@ CoinToss ComputeCoinToss(int held, int amt, bool keepDepleted)
 		return { kCoinTossCoin, 1, 0 };
 	return { kCoinTossSelf, 1, 0 };
 }
+
+int ComputeSetPitchClamp(int pitch, bool player, int flags, int lo, int hi)
+{
+	if (!player && !(flags & kSpfForceClamp))
+		return pitch;
+	return std::min(std::max(pitch, lo), hi);
+}

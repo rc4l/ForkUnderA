@@ -1024,6 +1024,8 @@ struct ZxActorExt
 	mutable TArray<TObjPtr<AActor> > dynamiclights;	// begin of GZDoom specific additions
 	FNameNoInit fua_MaterialName;		// [Doruk-Aksoy] DECORATE's fua_Material, the GLDEFS fua_Material its actors start with (features/actormaterials)
 	int TorqueGear = 0;		// [Doruk-Aksoy] MBF's gear for a corpse sliding off a ledge (features/corpse-slide), unsaved, as a load only restarts its slide at full strength
+	float SpriteOffsetX = 0.f, SpriteOffsetY = 0.f;	// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset's shift of its sprite, +X right and +Y down
+	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
 
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; }
 
@@ -1265,6 +1267,8 @@ public:
 	void SetPitch(int p, bool interpolate);
 	void SetAngle(angle_t ang, bool interpolate);
 	void SetRoll(angle_t roll, bool interpolate);	// [rc4l] uzdoom@2b12db153
+	// [Doruk-Aksoy] uzdoom@eaba63e13b: one of the view angles (ZxActorExt::ViewYaw and the rest), setting CF_INTERPVIEWANGLES for a player when asked; whether it changed.
+	bool SetViewAngleOf(int ZxActorExt::*field, int value, bool interpolate);
 
 	const PClass *GetBloodType(int type = 0) const
 	{

@@ -3871,6 +3871,7 @@ void P_PlayerThink (player_t *player)
 	}
 	// Don't interpolate the view for more than one tic
 	player->cheats &= ~CF_INTERPVIEW;
+	player->cheats &= ~CF_INTERPVIEWANGLES;	// [Doruk-Aksoy] uzdoom@9f9c1eb18a
 
 	// No-clip cheat
 	if ((player->cheats & (CF_NOCLIP | CF_NOCLIP2)) == CF_NOCLIP2)

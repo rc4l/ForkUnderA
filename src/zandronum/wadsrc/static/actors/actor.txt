@@ -451,6 +451,10 @@ ACTOR Actor native //: Thinker
 	action native A_CopyFriendliness(int ptr_source = AAPTR_MASTER);
 	action native A_CopySpriteFrame(int from, int to, int flags = 0);	// [Doruk-Aksoy] uzdoom
 	action native A_SprayDecal(string decalname, float dist = 172);	// [Doruk-Aksoy] uzdoom: what its DECORATE can pass
+	action native A_SpriteOffset(float ox = 0, float oy = 0);	// [Doruk-Aksoy] uzdoom
+	action native A_SetViewAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
+	action native A_SetViewPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
+	action native A_SetViewRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
 
 	action native ACS_NamedExecute(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
 	action native ACS_NamedSuspend(string script, int mapnum=0);

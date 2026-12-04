@@ -363,6 +363,7 @@ typedef enum
 	// [BC] We don't use CF_PREDICTING in ST.
 	//CF_PREDICTING		= 1 << 13,		// [RH] Player movement is being predicted
 	CF_INTERPVIEW		= 1 << 14,		// [RH] view was changed outside of input, so interpolate one frame
+	CF_INTERPVIEWANGLES	= 1 << 15,		// [Doruk-Aksoy] uzdoom@9f9c1eb18a: the view angles changed outside of input, so they turn between tics
 	CF_DRAIN			= 1 << 16,		// Player owns a drain powerup
 	CF_HIGHJUMP			= 1 << 18,		// more Skulltag flags. Implementation not guaranteed though. ;)
 	CF_REFLECTION		= 1 << 19,

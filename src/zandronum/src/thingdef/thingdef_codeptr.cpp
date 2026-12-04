@@ -6568,12 +6568,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterRefire)
 // Set actor's angle (in degrees).
 //
 //===========================================================================
-enum
-{
-	SPF_FORCECLAMP = 1,	// players always clamp
-	SPF_INTERPOLATE = 2,
-};
-
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 {
@@ -6592,7 +6586,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	ref->SetAngle(angle, !!(flags & SPF_INTERPOLATE));
+	ref->SetAngle(angle, !!(flags & kSpfInterpolate));
 }
 
 //===========================================================================
@@ -6621,23 +6615,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 		return;
 	}
 
-	if (ref->player != NULL || (flags & SPF_FORCECLAMP))
-	{ // clamp the pitch we set
-		int min, max;
-
-		if (ref->player != NULL)
-		{
-			min = ref->player->MinPitch;
-			max = ref->player->MaxPitch;
-		}
-		else
-		{
-			min = -ANGLE_90 + (1 << ANGLETOFINESHIFT);
-			max = ANGLE_90 - (1 << ANGLETOFINESHIFT);
-		}
-		pitch = clamp<int>(pitch, min, max);
-	}
-	ref->SetPitch(pitch, !!(flags & SPF_INTERPOLATE));
+	// [Doruk-Aksoy] A player's pitch within its limits, another's under SPF_FORCECLAMP within a step of straight up or down.
+	const int limit = ANGLE_90 - (1 << ANGLETOFINESHIFT);
+	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	ref->SetPitch(pitch, !!(flags & kSpfInterpolate));
 }
 
 //===========================================================================
@@ -6696,11 +6677,84 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	ref->SetRoll(roll, !!(flags & SPF_INTERPOLATE));
+	ref->SetRoll(roll, !!(flags & kSpfInterpolate));
 
 	// [rc4l] Tell the clients: roll is rendered (+ROLLSPRITE) so they cannot derive it.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingSpriteOrientation( ref, SPRITEORIENT_ROLL );
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@eaba63e13b: A_SetViewAngle, A_SetViewPitch and A_SetViewRoll set one of ptr's view angles, which a camera's
+// view adds to its own, or under +ABSVIEWANGLES takes.
+//
+//===========================================================================
+
+// [Doruk-Aksoy] The three actions' one body: ptr's view angle in field set to value, a pitch kept as A_SetPitch keeps it (UZDoom's 89 degrees), and sent when changed.
+static bool SetViewAngleAction(AActor *self, AActor *stateowner, int ZxActorExt::*field, int value, int flags, int ptr)
+{
+	AActor *ref = COPY_AAPTR(self, ptr);
+	if (ref == NULL)
+		return false;
+	if (field == &ZxActorExt::ViewPitch)
+	{
+		const int limit = int(ANGLE_1 * 89);
+		value = ComputeSetPitchClamp(value, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	}
+	// [Doruk-Aksoy] A player's own client runs its weapon's states itself, so it alone is not sent what one of them set on it.
+	const bool ownerRan = ref == self && stateowner != NULL && stateowner != self && stateowner->IsKindOf(RUNTIME_CLASS(AWeapon));
+	if (ref->SetViewAngleOf(field, value, (flags & kSpfInterpolate) != 0))
+		zx::netreplication::SendViewAngles(ref, ownerRan);
+	return true;
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewAngle)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_ANGLE(angle, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	if (!SetViewAngleAction(self, stateowner, &ZxActorExt::ViewYaw, int(angle), flags, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewPitch)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_ANGLE(pitch, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	if (!SetViewAngleAction(self, stateowner, &ZxActorExt::ViewPitch, int(pitch), flags, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewRoll)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_ANGLE(roll, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	if (!SetViewAngleAction(self, stateowner, &ZxActorExt::ViewRoll, int(roll), flags, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset shifts the caller's sprite, +X right and +Y down as A_OverlayOffset's, sent when changed.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_FLOAT(ox, 0);
+	ACTION_PARAM_FLOAT(oy, 1);
+	if (self->Ext().SpriteOffsetX == ox && self->Ext().SpriteOffsetY == oy)
+		return;
+	self->SetExt(&ZxActorExt::SpriteOffsetX, ox);
+	self->SetExt(&ZxActorExt::SpriteOffsetY, oy);
+	zx::netreplication::SendSpriteOffset(self);
 }
 
 //===========================================================================
