@@ -13,6 +13,7 @@
 #include "features/hwrender/diligent/dgplatform.h"
 #include "features/hwrender/backendonly.h"
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLWindowSystemUsable
+#include "i_system.h"   // [Doruk-Aksoy] I_RunTermsFirstAtExit
 
 // [rc4l] The window the engine's frame buffer made (posix/sdl/sdlvideo.cpp), NULL before it has one.
 SDL_Window *I_EngineWindow();
@@ -197,6 +198,9 @@ bool Fua_MakeBackendGLContext(void *window, bool debug, std::string &why)
 	}
 	g_glContext = ctx;
 	g_glWindow = w;
+	// [Doruk-Aksoy] With the driver loaded, so a quit releases the context's objects before the driver's own exit handlers (WSL2's D3D12 runtime) tear it down.
+	static bool termsFirst = false;
+	if (!termsFirst) { I_RunTermsFirstAtExit(); termsFirst = true; }
 	return true;
 }
 
