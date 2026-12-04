@@ -1,6 +1,6 @@
 ---
 name: template-maps
-description: Build a small generated map that isolates one engine feature or bug, and turn it into a GL-vs-Vulkan (or Vulkan-vs-Vulkan) regression test with fuactl. Use whenever a fault reproduces only in a mod's maps, when a feature needs a test level of its own, or when a renderer fix needs a regression test that runs from the repository alone (Freedoom 2 textures, no mod wads).
+description: Build a small generated map that isolates one engine feature or bug, and turn it into a regression test with fuactl, judged against UZDoom (or ours against ours where UZDoom has no such feature). Use whenever a fault reproduces only in a mod's maps, when a feature needs a test level of its own, or when a renderer fix needs a regression test that runs from the repository alone (Freedoom 2 textures, no mod wads).
 ---
 
 # Template maps: one ingredient, one map, one regression test
@@ -54,7 +54,7 @@ const bytes = wad([...mapLumps("MAP01", m), ...mapLumps("MAP02", other)]);
   after the level is baked -- which is how a fault in noticing a runtime change is caught at all. A small map can bake
   later than the delay; when the order matters, write a closed script (`acs0(code, [], { open: false, number: 2 })`)
   and give each side `commands: ["puke 2"]`, which run once the level is up and baked (`watertint.mjs`).
-- **Texture both sides of every step** unless the missing texture is the point. GL closes an untextured
+- **Texture both sides of every step** unless the missing texture is the point. UZDoom closes an untextured
   upper or lower with the neighbour's plane (`HandleMissingTextures`, now baked too), so a pool whose inner
   steps have no `texturebottom` shows as flat floor in both renderers: `warpwater.mjs` showed water only
   while the bake skipped that fill. `missingupper.mjs`/`missinglower.mjs` are the fill on purpose.
@@ -69,7 +69,7 @@ const bytes = wad([...mapLumps("MAP01", m), ...mapLumps("MAP02", other)]);
 - **One map per code path.** If the feature behaves differently by sky type, lighting mode or sector
   kind, make a map for each: a plain-sky MAP01 and a skybox MAP02 hit different code.
 - **Put a witness where the bug would show.** The horizon template stands a tall bright room BEHIND the
-  horizon line: GL never shows it, so any leak through the window is loud.
+  horizon line: UZDoom never shows it, so any leak through the window is loud.
 - **Light it.** Lightlevel 192–255 keeps distant detail from fading to black, which is where a wrong
   plane, UV or depth would otherwise hide.
 - **Frame it.** Pick fixed vantages (`{ x, y, z, angle, pitch }`) where the ingredient fills a known
@@ -88,29 +88,45 @@ the engine it runs (the staged `dist-windows` one unless `FUACTL_ENGINE` names a
 can import the builder without launching anything. The whole set runs as one command,
 `node src/cli.mjs scenarios [name ...] [--engine build-win/Release/forkundera.exe]`, which prints only
 the boxes that did not pass (every box with what it measured when scenarios are named, which is what a
-new ceiling is set from) and exits 1 if any scenario failed. Every Vulkan side launches without GL,
-as players run it, and the harness fails a side whose `dumprenderer` disagrees; only a side judged
-against GL in one frame (`frame: "gl"`, `glDraws`, `compareSameFrame`) or one that sets `glBeside`
-launches the backend beside GL (`fua_dg_standalone 1` there, 0 for those judged by GL's frame).
+new ceiling is set from) and exits 1 if any scenario failed. Every side of ours launches on Vulkan
+(`-vulkan`), as players run it, and the harness fails a side whose `dumprenderer` reports another API.
 
-`compareTemplate` refuses to run while another engine is open (GL readback under another window is
-undefined), launches each map once per side — GL alone, then Vulkan alone (beside GL only for a side
-judged by GL's frame) — captures
-every vantage, and judges each box by `boxDiff`: mean |d| in 16-pixel block means, so the renderers'
-sub-pixel framing averages out while a block-sized fault stays loud. Its GL frames come from the
-Vulkan-off launch on purpose: with Vulkan on, GL captures on a skybox map were unreliable in every build.
-Every frame it judges is kept, as `<engine dir>/sweep/<name>_<map>_<vantage>_<side>.png`, so a failing box
-can be looked at rather than re-shot by hand. "Another engine" includes the reporter's own side-by-side session: `quit --park --port P`
-before a GL-side run and `play --unpark --port P` afterwards (`fua-side-by-side`), never by process name.
+### The UZDoom side
 
-When the fault is a Vulkan switch rather than a GL difference, pass `sides`: two named launches, each
-with the cvars it sets and any `commands` to run after them (`fua_mapbake_now` re-bakes with a bake
-cvar changed), compared Vulkan against Vulkan. `scenarios/pointlight.mjs` compares
-`fua_dg_clusters 0` against `1`, which match exactly once fixed, so its ceiling is 0.05. With no GL side
-nothing is read back from a window, and the harness runs even with other engines open.
-A side with `frame: "gl"` keeps GL's half of a Vulkan launch's pair instead. GL there draws its own
-vertices and never the backend's wall mesh; `mapreload.mjs` (`commands: ["map MAP01"]`, a level change)
-checks it still draws after the level loads again, and `glplain.mjs` checks it never reads the mesh.
+UZDoom is the reference for every parity test. The default sides are `UZDOOM_VS_OURS`:
+`[{ name: "uz", uzdoom: true }, { name: "vk" }]`. `uzdoomVsOurs(fields)` gives both the same fields,
+as a scenario that sets a cvar or a command on each writes it (`uzdoomVsOurs({ commands: ["puke 2"] })`).
+
+- UZDoom runs once per map, hidden on a desktop of its own through `src/uzdoom-launch.ps1`
+  (`src/uzdoomvantage.mjs`). A vantage wad's ZScript event handler stands its player at each vantage on
+  `netevent fua_at i`, as `player.setpos` stands ours, and `screenshot` takes the picture.
+- Its pictures are cached in `%TEMP%/fua-uzdoom-frames/<name>-<map>-<side>/`, keyed by UZDoom's exe,
+  the scenario's file, the vantages, the side, the size and the command chain. An unchanged scenario
+  never runs UZDoom twice.
+- `uzdoom: true` takes the side's own `cvars`, `commands` and `atVantage` under UZDoom's names
+  (`ComputeUzdoomCvarName`): `r_X` becomes `gl_X` for the names in `UZDOOM_GL_NAMED`, `r_lightmode`
+  becomes `gl_maplightmode` (same numbers), `fua_*` is dropped, and `god` is skipped (our launch starts
+  in god mode, UZDoom's does not). `uzdoom: { cvars, commands, atVantage, backend }` overrides them for
+  what has no plain translation (`crosshair.mjs`: UZDoom's `crosshairscale`). UZDoom draws on its
+  OpenGL (`backend: "gl"`) unless the side names `vulkan`.
+- Ours launches beside it with `OURS_BESIDE_UZDOOM` (screenblocks 12, no messages, light mode 8,
+  radial fog, nearest filtering, no crosshair) under the side's own `launchCvars`.
+- `pinTics: true` is for a scene that changes every tic (a damage tint, decals, particles, a scroller,
+  flickering light). UZDoom logs the map tic it stood at each vantage, and ours is paused and stepped to
+  that tic before it stands there, so both are pictured at the same tic (`damagetint`, `lighttable`).
+- Every frame of ours is kept as `<engine dir>/sweep/<name>_<map>_<vantage>_<side>_vk.png`, and
+  UZDoom's as `fua_v<i>.png` in its cache folder, so a failing box can be looked at.
+
+Judged ours-only, since UZDoom cannot draw them: the hitbox overlay (`hitbox.mjs` compares the view
+with it off against on, with a `floor`), Zandronum 3.3 and `fua_` shader forms (`hwshadernames`,
+`hwshaderlighting`, `modelcullflags` against oracle maps), and scenarios that judge one launch at a
+time (`compareEachLaunch`, `compareQuit`, `compareCounter`).
+
+When the fault is a switch of ours rather than a difference from UZDoom, pass `sides`: two named
+launches, each with the cvars it sets and any `commands` to run after them (`fua_mapbake_now` re-bakes
+with a bake cvar changed). `scenarios/pointlight.mjs` compares `fua_dg_clusters 0` against `1`, which
+match exactly once fixed, so its ceiling is 0.05. `mapreload.mjs` (`commands: ["map MAP01"]`, a level
+change) checks ours still draws after the level loads again, against UZDoom.
 A side's `launchCvars` go on the command line, for what must hold from the level's upload, where its
 `cvars` are set once the level is up (`cameratexpermaterial.mjs`: per-material bindings are made at the
 upload). A ray-traced side needs `commands: ["fua_dg_rtmirrors 1", "fua_diligent_scene"]`, since tracing
@@ -121,11 +137,6 @@ scenario without that side is skipped rather than ending the run. `standalonemov
 after the level is up, so the move is not baked in. A side that spawns facing away and then turns
 (`skymove`, `stackturn`, `skyboxturn`) catches a frame that reuses an earlier walk instead of walking itself.
 
-A Vulkan side launches with `-vulkan`, which makes no GL context at all (`noGl: true` says so and changes
-nothing). The harness reads `dumprenderer` and fails the side unless it prints `renderer=vulkan`, since an
-old binary ignores the flag and runs GL (`nogl.mjs`). A frame read back from a launch without GL is
-Vulkan's alone: `shot` there returns no GL half and the reason, and a GL capture refuses.
-
 A box can name a `vantage`, when the vantages look at different parts of the frame. A model needs no
 assets: `kvxBox` and `voxelLumps` in `src/kvx.mjs` put a KVX voxel on every frame of a sprite.
 
@@ -134,16 +145,15 @@ level that is right by construction: `waterseam.mjs` judges a pool split into tw
 same pool in one piece, and `underwatersprite.mjs` a medkit under all-but-opaque water against the
 empty pool.
 
-Binaries before be8a9500 drew Vulkan without GL's 1.2 pixel stretch, and binaries before 016073df
+Binaries before be8a9500 drew Vulkan without the 1.2 pixel stretch, and binaries before 016073df
 drew Vulkan's view behind the status bar instead of in the view window (`viewwindow.mjs`), so when a
 scenario fails on an old binary check the framing first. Thin boxes still read sub-pixel framing
-differences, so prefer a Vulkan-vs-Vulkan oracle that is right by construction for the
+differences, so where UZDoom differs for reasons of its own, prefer an oracle of ours that is right by construction for the
 region (`water3d.mjs`: bands off is the wall's own light, which is what the part above the water must
 have), and prove it fails on a deliberately broken build.
 
-For a picture that changes between two captures of one paused frame (an ANIMDEFS texture runs on the
-clock), `compareSameFrame` takes GL and Vulkan from ONE engine frame (`scrollwall`, `particlecolor`); it
-refuses beside other engines and ignores `sides`, so `--side/--cvar` does nothing there.
+For a picture that changes on the clock (an ANIMDEFS texture, a scroller), pin the tics
+(`pinTics: true`, above): `scrollwall` and `particlecolor` are judged that way.
 
 For something that must MOVE (a warp, a scroller), use `compareOverTime` instead: one launch, each
 vantage captured twice `intervalMs` apart, and a box can carry a `floor` (it must change at least this
@@ -153,9 +163,9 @@ moving its 16-pixel block means.
 For a fault that lasts ONE frame (a sprite drawn white the frame its material first appears), no paused
 capture can catch it: have the engine count it, and use `compareCounter`, which stands at each vantage
 with the sim running and holds a console command's number to a ceiling (`counter: { command, label,
-pattern, ceiling | floor }`, `pattern`'s first group the number), launched with the first non-GL side's
+pattern, ceiling | floor }`, `pattern`'s first group the number), launched with the first side of ours'
 cvars. `spriteslots.mjs` reads `fua_dg_dynstats`; `particles.mjs` holds a floor. `compareOverTime` and
-`compareCounter` both launch with the first non-GL side's settings. A counter's `explain(map, value)`
+`compareCounter` both launch with the first side of ours' settings. A counter's `explain(map, value)`
 says what a failing value means.
 
 For many yes-or-no facts a puke can read (a sector's light by tag, a line's activation by ID, an actor's
@@ -189,12 +199,13 @@ and observer clients, and `judgeNetplay(set, label)` judges the whole set. `nets
 `netbroadcast.mjs` are the models, and `netplay-testing` says when an observer judges something and how to make
 a netgame scenario fail first (`--side CONFIG --cvar fua_debug_netdrop=ID`).
 
-`scenarios --webgpu` runs the set on the WebGPU device, and how depends on how a scenario judges: one
-compared across launches runs its first Vulkan side on Vulkan and on WebGPU, every box at
-`WEBGPU_CEILING`; one judged against itself (a comparison marked `judgedAlone` in `template.mjs`) runs on WebGPU alone
-with its own limits; a `compareSameFrame` one (a WebGPU launch has no GL) and one that `needs:
-["raytracing"]` are skipped with that reason. A scenario that throws counts as one failure and the run
-goes on.
+`scenarios` runs each scenario as written and again on OpenGL (`--no-opengl` skips that pass,
+`--opengl` runs it alone). A scenario with a UZDoom side runs ours on OpenGL against the same UZDoom
+frames at its own limits; one compared across launches of ours runs each side on both APIs, every box
+again at `OPENGL_CEILING`; one judged against itself (marked `judgedAlone` in `template.mjs`) runs on
+OpenGL alone with its own limits. `scenarios --webgpu` does the same on the WebGPU device at
+`WEBGPU_CEILING`. A scenario that `needs` what the API lacks (`raytracing`, `bindless`) is skipped
+with that reason. A scenario that throws counts as one failure and the run goes on.
 
 `BOXES[map]` is `{ name: { box: [x0, y0, x1, y1], ceiling } }` in frame fractions. Set ceilings from
 measurement, not taste: run the FIXED build, take what it reads, add margin. A map with a known,
@@ -229,6 +240,7 @@ Export the builder from the scenario; `runScenarioIfMain` keeps the import from 
 |---|---|
 | `tools/fuactl/src/udmf.mjs` | UDMF map + PWAD writer, and Hexen-format lumps from the same map |
 | `tools/fuactl/src/template.mjs` | `compareTemplate` (launch, capture, judge), the other `compare*` comparisons, and the pure `judge*` verdicts |
+| `tools/fuactl/src/uzdoomvantage.mjs` | the UZDoom side: vantage wad, command chain, name translation, frame cache |
 | `tools/fuactl/src/pngcore.mjs` | PNG decode/encode, `boxDiff`; `fuactl png --boxdiff` on the CLI |
 | `tools/fuactl/scenarios/horizon.mjs` | the worked example |
 

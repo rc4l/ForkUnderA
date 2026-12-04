@@ -15,7 +15,7 @@
 #
 #   ./linux_compile.sh                     # full client build + tarball
 #   SERVERONLY=ON ./linux_compile.sh       # headless server build
-#   ./linux_compile.sh --profile offline   # another build profile: desktop, server, offline or nogl-vulkan
+#   ./linux_compile.sh --profile offline   # another build profile: desktop, server or offline
 #   VERSION=v0.1.0 ./linux_compile.sh      # stamp a version into the tarball name
 #   ./linux_compile.sh --install-deps      # apt-install the build dependencies first (uses sudo)
 #   ./linux_compile.sh --no-package        # compile only, skip the tarball

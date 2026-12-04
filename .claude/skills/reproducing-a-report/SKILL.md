@@ -95,24 +95,22 @@ When it does reproduce, check it is *the same* fault and not a cousin. Compare a
 reporter's artefact directly. Same shape, same place, same conditions.
 
 Then ask about the exact pixel, not the neighbourhood. In this repo `fuactl look --spot S --pixel x,y`
-aims the probe through one pixel of a capture (`src/camera.mjs` inverts GL's camera, stretch and all),
+aims the probe through one pixel of a capture (`src/camera.mjs` inverts the renderer's camera, stretch and all),
 `--stack` casts it through a stacked sector's view, and `fuactl png --px "x,y;x,y" a.png b.png` reads
 the same pixels off several captures -- the comparison that showed a "roof slab" was the sky background
 showing through a gap, not a surface at all. Hand-worked angles missed by a few pixels every time.
 Under a floor or ceiling `look` also names the subsector, its nodebuilder and render sectors, both plane
-textures and the lights GL links to it, which is what told a wrong-sector floor and a light shining
+textures and the lights linked to it, which is what told a wrong-sector floor and a light shining
 through a wall apart from texture faults. When the trace stops at a sky, ask what lies further along the
-ray (`fua_sector_at x y ...`) and how GL got there (`gl_portalinfo`): WDI07's clocktower roof and smoke
+ray (`fua_sector_at x y ...`): WDI07's clocktower roof and smoke
 were drawn through the town's stacked sky from a copy of the tower a thousand units away, which nothing
 on screen says. A report naming several symptoms is several reports; measure each, since one of them
 (the clouds' colour there) matched to half a level.
 
-Pin the renderer mode as exactly as the camera. One view can be drawn by Vulkan alone, as players run it
-(`play`'s default, `dumprenderer` says `renderer=vulkan`), by GL alone (`--gl`), or by the backend beside GL
-(`--gl-beside`; Vulkan still derives its own walks, and `fua_dg_standalone 0` only keeps GL drawing beside it).
-Start without GL, since that is the report's world. A fault only Vulkan alone shows is in the frame loop
-players run, which GL beside replaces with its own (wipes, an intermission's empty frames); one only GL beside
-shows belongs to the comparison rig, not the game.
+Pin the renderer mode as exactly as the camera. One view can be drawn on Vulkan (`play`'s default), OpenGL
+(`--opengl`) or WebGPU (`--webgpu`); `dumprenderer` names the API. Start on the API they ran. A fault only one
+API shows is in that backend's path; one both show is shared code. For how the picture should look, the
+reference is UZDoom, run hidden (`fuactl parity`, `tools/fuactl/src/uzdoom.mjs`).
 
 Once it reproduces in the reporter's content, rebuild the fault on a **template map** that carries
 only the ingredient that matters -- the `template-maps` skill. A repro that needs nine mod wads cannot
