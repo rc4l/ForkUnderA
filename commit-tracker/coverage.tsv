@@ -4348,7 +4348,7 @@ bcb18cf7d8e30651127f8dabf5a844858eb2f3b8	2016-07-28T06:29:46Z	Added a flag to pr
 797f3aec0a7c931563cc32413a4a14ec05ad5e03	2016-07-28T06:29:46Z	Added a weapon flag to ignore a player's input when dead	adapted	WEAPON.NODEATHINPUT; P_MovePsprites skips input checks via ComputeReadsWeaponInput	bb4fde64c
 1322ef24493226c81d8b264ab82bcc887b8a3c8e	2016-07-28T06:29:47Z	Renamed NODEATHJUMP to NODEATHDESELECT.	adapted	WEAPON.NODEATHDESELECT name	bb4fde64c
 c0eb8f3b9604612240956b75f3fcd9c5c38f5f13	2016-07-28T06:34:23Z	Added KILL Script type and associated flags and GameInfo keyword.	pending		/
-3d9591229ebbec02c7c9609732faf0ba0f6620b1	2016-07-28T06:39:32Z	Added A_CopySpriteFrame(from, to, flags)..	pending		/
+3d9591229ebbec02c7c9609732faf0ba0f6620b1	2016-07-28T06:39:32Z	Added A_CopySpriteFrame(from, to, flags)..	adapted	server copies and sends the look (SendCopiedLook, SVC2_SETTHINGSPRITEFRAME); a snapshot client draws the state's sprite	c8fc42bad
 58a6d7df1fc436cc20d0a27a55d9cb3cb94c2b25	2016-07-28T06:41:55Z	Added optional prompt argument to MENUDEF's SafeCommand	pending		/
 66006a5c14010af4dea63d129d367041d59ec78f	2016-07-28T06:54:51Z	- use an FString to handle the new message.	pending		/
 759753eadc6661229565f1aaf119fa7dc9508cc8	2016-07-28T07:06:49Z	- replaced more copystrings with FString.	pending		/
@@ -7577,8 +7577,8 @@ d94150f3168a48d902f015d2e7a3509fb2c93a64	2017-02-23T10:57:34Z	Revert "- Added me
 4bae6e81db91923da8578554fccd911510b8fded	2017-02-23T17:33:49Z	- turned the texture pointers in wbstartstruct_t into scripting compatible texture IDs.	pending		/
 65c4653f59b23d5ecc9de17360fbf42ba2ade66c	2017-02-23T18:03:31Z	- restored some code in PClass::CreateDerivedClass that accidentally got removed.	pending		/
 fc101049c68ed1b47b25606489fcd3ee7b8aa8e8	2017-02-23T18:29:43Z	- exported gamestate variable and forced it to 32 bit internally. - forced gameaction_t to 32 bit to avoid problems with undefined size issues.	pending		/
-e2d5a708f8d2e7e4765451aa2ec5e38ee6196d26	2017-02-23T19:18:02Z	- added an amount parameter to the 'drop' CCMD.	pending		/
-73cceea99413ce805a73609266ef38d8794ac40f	2017-02-23T19:55:12Z	- also added the 'amount' parameter to DropInventroy and A_DropInventory script functions.	pending		/
+e2d5a708f8d2e7e4765451aa2ec5e38ee6196d26	2017-02-23T19:18:02Z	- added an amount parameter to the 'drop' CCMD.	pending	CreateTossable(amt) and the coin rules taken in c8fc42bad; left: the drop CCMD's amount (DEM_INVDROP, CLC_INVENTORYDROP)	/
+73cceea99413ce805a73609266ef38d8794ac40f	2017-02-23T19:55:12Z	- also added the 'amount' parameter to DropInventroy and A_DropInventory script functions.	adapted	every CreateTossable takes amt; the server sends it with PlayerDropInventory; Strife gold never drops more than held	c8fc42bad
 80d3fd58fff560a251ae9ca69056d962d001724f	2017-02-23T20:00:09Z	Merge https://github.com/coelckers/gzdoom	pending		/
 06119987a8a89ac0c5afbf316f8fd9f29ec68075	2017-02-23T20:01:09Z	Prevents possible pointer miss-alignment error	pending		/
 c1cafd3bbcdd02d77936a1a736ced950bc378f2b	2017-02-23T20:01:09Z	Consistency of indents, removes false-pos warnings	pending		/
@@ -7643,7 +7643,7 @@ ee6e427e78dabdcfb6a2ed9de1febf352e7f8e0d	2017-02-26T15:54:09Z	- fixed: USDF did 
 f31ddbc57cbbb5ac373a916dc759a16b87dcebde	2017-02-26T16:05:04Z	- allow specifying specials in ZSDF by name. - allow specifying a decal ID by name in UDMF.	pending		/
 3f5ef48dacc08bf85741fafbeaee05242d0a1594	2017-02-26T16:22:02Z	- allow setting a global dialogue lump through gameinfo.	pending		/
 c4b546404ace0d20fa5315bba158426abcabaf90	2017-02-26T16:50:48Z	- added a 'nocheck' parameter to A_Raise*  and Thing_Raise.	adapted	RF_ flags through raiseflags_compute (features/decorate-uzdoom)	0b5fdff0f
-5fe04dfd2022e0f235d647ae3d804814191675d7	2017-02-26T17:37:12Z	- added A_SprayDecal function.	pending		/
+5fe04dfd2022e0f235d647ae3d804814191675d7	2017-02-26T17:37:12Z	- added A_SprayDecal function.	adapted	features/decals MarkActorSpray, client-made like other impacts; a snapshot mirror runs it	c8fc42bad
 fb3d4bd42a7b46d0652c87a0cde7b0c641d095bd	2017-02-26T17:46:06Z	- added A_SetMugshotState.	adapted	DECORATE batch 2b (decorate-uzdoom)	9b9b2cb5d
 92b916fd5de907103f906117d915796ad92ef76f	2017-02-26T17:49:40Z	- fixed: ACS's SetMugshotState function was essentially broken in multiplayer because it contained no checks if the script's activator is connected to the current console player.	adapted	DECORATE batch 2b (decorate-uzdoom)	9b9b2cb5d
 0cc46a2aafa7e5290f13bec4fb62e8161e7729b4	2017-02-26T18:05:20Z	- added a FORCEINFIGHTING flag.	pending		/
@@ -8343,7 +8343,7 @@ fd07b56ae914e2026f3e2fed993168ae321e685b	2017-04-14T13:13:51Z	Fixed link error f
 47bb29bac6b32af32b31db82e33242e69a87287a	2017-04-14T13:32:04Z	- check the return value of ogl_LoadFunctions and abort if it indicates failure.	pending		/
 1135f154b7eb490bf34e6309c619ba4e84afc701	2017-04-14T13:41:36Z	- fixed: For Screen.SetClipRect, -1 is a valid value for width and height so it must not be clamped away.	pending		/
 92acbdc6256aba4630b5c79db597b8ad58185810	2017-04-14T14:14:27Z	- made GetClassName an intrinsic and expanded it to also work on class types.	pending		/
-329c168cc204854f2101fd08d806eb8f923b786c	2017-04-14T14:28:54Z	- added a distance parameter to A_SprayDecal.	pending		/
+329c168cc204854f2101fd08d806eb8f923b786c	2017-04-14T14:28:54Z	- added a distance parameter to A_SprayDecal.	adapted	dist, 172 by default	c8fc42bad
 cde450dd8a8735bc7444d795353b65ef15178659	2017-04-14T14:51:11Z	- some enhancements for PowerReflection.	pending	ReflectType ported (2ff53875d); PowerReflection Strength and the damage-factor changes not yet	/
 2add60a4c4092fd5e429afe885ace09ea87c3653	2017-04-14T15:07:20Z	Single RUNTIME_CLASS() macro for classes and templates	pending		/
 d03c33f39330121a7e42c1d70c750a4d94410f65	2017-04-14T15:40:05Z	- added Translation.GetID.	pending		/
@@ -14530,9 +14530,9 @@ a528290b5c6e1bae4179756adb56beeedc1cfa22	2020-05-03T08:26:57Z	Fix single top lev
 c6cc76390766f5f6915c97b633995afc09f29435	2020-05-04T20:14:50Z	- fixed: screen resolution changes did not notify the 2D drawer.	pending		/
 0cf967dc0637a86eb6fcb239528ff78e7e6686f5	2020-05-04T20:15:18Z	- fixed wrong order of actions on shadow map updater.	pending		/
 50e0353668738c54e7f3e6bbaf6bf3f399e368fb	2020-05-06T12:50:35Z	Revised Serbian characters Ћ/Ђ	pending		/
-ba43244764890a02028e5a685f956f9eb197f8f5	2020-05-07T07:35:48Z	Add optional direction parameters for SprayDecal and its A_SprayDecal zscript counterpart	pending		/
-0e9ca3c850668441b1175955e2c8570802bc2d22	2020-05-07T07:35:48Z	Replace function variables to DVector3	pending		/
-4807f4240b7e972c05ca47770f83619cde9a8bbf	2020-05-07T07:35:48Z	Fix MSVS compile bug and add offset parameter for SprayDecal	pending		/
+ba43244764890a02028e5a685f956f9eb197f8f5	2020-05-07T07:35:48Z	Add optional direction parameters for SprayDecal and its A_SprayDecal zscript counterpart	skip	ZScript-only: A_SprayDecal parameters after a vector3, which UZDoom's DECORATE cannot pass	/
+0e9ca3c850668441b1175955e2c8570802bc2d22	2020-05-07T07:35:48Z	Replace function variables to DVector3	skip	ZScript-only: A_SprayDecal parameters after a vector3, which UZDoom's DECORATE cannot pass	/
+4807f4240b7e972c05ca47770f83619cde9a8bbf	2020-05-07T07:35:48Z	Fix MSVS compile bug and add offset parameter for SprayDecal	skip	ZScript-only: A_SprayDecal parameters after a vector3, which UZDoom's DECORATE cannot pass	/
 192882f63ae7c5ec03115b7fac35d6b1301866f2	2020-05-07T08:32:46Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into texture_rework	pending		/
 0f0768652ae7f209c805048e2627c00df53b80c7	2020-05-07T08:33:28Z	- force player respawn to call up the player's default class settings before determining where to respawn the player	pending		/
 6e3ec9625021bef1acefc926a0ce49fbbde76740	2020-05-07T08:34:17Z	- export common formulae to functions instead of copy-pasting them	pending		/
@@ -15297,7 +15297,7 @@ c7658b691c4b071fb54512a4f195eea8ba604236	2021-05-22T14:11:35Z	add service interf
 988f83a73fbb72294cfdda380c92a440e717d559	2021-05-22T14:11:35Z	remove duplicate entry for dictionary in zscript.txt	pending		/
 120c8b77d143f552a5a5e2d036fc0b58f4103037	2021-05-22T14:11:35Z	allow partial match for finding services by name	pending		/
 7b31ba7cc82c743648e6e3ea669ceca7907c2283	2021-05-22T14:11:35Z	move Service to engine directory	pending		/
-aeaa7f21c7b98ba06a095a53135fa59784b32d00	2021-05-22T14:20:52Z	Add some new optional parameters to A_SprayDecal:	pending		/
+aeaa7f21c7b98ba06a095a53135fa59784b32d00	2021-05-22T14:20:52Z	Add some new optional parameters to A_SprayDecal:	skip	ZScript-only: A_SprayDecal parameters after a vector3, which UZDoom's DECORATE cannot pass	/
 c7b0f3778739d8eba37a14e6998efc71ae353a15	2021-05-22T16:48:14Z	- language update	pending		/
 5cde02141c52751cbd40da6422e73a5e2e7521a8	2021-05-22T16:48:46Z	- version bump	pending		/
 8c75c2382218561ab330ba04ade85db23d99d4ab	2021-05-23T17:42:38Z	- Fixed bug with BishopPuff moving in wrong direction	pending		/
@@ -17782,7 +17782,7 @@ db6294c48a9c7fd283eb26085c0e7c2b99c602c2	2024-11-26T23:48:17Z	Add WorldRailgunPr
 0010f22faa94cd050883942670e48edd8bd649a9	2024-11-28T03:36:48Z	Fixed successful bounces on Actor tops not damaging them	pending		/
 72ed0c437722d033251aa1eba6bfae657e73264a	2024-11-28T03:37:01Z	Various bouncing fixes	adapted	plane bounce flags start a wall bounce off a ramp, and a plane it does not bounce off ends in an explosion instead of a no-op bounce; no 3D-floor normal flip (FloorBounceMissile here takes no 3D floor)	4aa7de77
 8311e77a26e104606660576605a633bba2e960b2	2024-11-29T16:54:35Z	misc decoupled animation fixes	pending		/
-c6eba62f73d681a5f4c65e1dd8ef611154067853	2024-12-02T05:30:22Z	Fixed A_SprayDecal not working on 3D floors	pending		/
+c6eba62f73d681a5f4c65e1dd8ef611154067853	2024-12-02T05:30:22Z	Fixed A_SprayDecal not working on 3D floors	adapted	no-file-overlap: the spray is features/decals' MarkActorSpray, which keeps the trace's 3D floor	c8fc42bad
 23a021dfca462e056d1ca625ba7ff7b2340bd50b	2024-12-05T00:38:11Z	Fix M_SaveBitmap stream buffer size - credits to dpJudas for the solution	pending		/
 fb660fa3c196754393b437ac26bd451a1699b07c	2024-12-05T09:14:46Z	- allow forks to set OPTIONALWAD to (null) to disable searching for it.	pending		/
 325817afdfef647a206488b7ee4a08d4eb3da299	2024-12-12T20:18:53Z	remove version check for array type fix, to prevent crashes/etc with bad types	pending		/
@@ -17835,7 +17835,7 @@ e0394ef16a56cbc21996680bc2b4c65ea7158283	2025-01-28T00:27:03Z	Added flags for an
 162ab3c4ec9bc906a626ad2b10bcb5d3ffc2aa89	2025-01-28T00:27:39Z	Fixed ACS scripts executing a function from another library that cause a division/modulus of zero from aborting the game.	pending		/
 aae8c12cdf5ed515aaacf9084a6d16282190e084	2025-01-29T20:00:12Z	Add a particle flag to allow user shaders on the sprites	pending		/
 3adddd6674c26b14e861b28440d7749b024c2876	2025-01-29T23:37:46Z	fix compile error missing tarray.h	pending		/
-864fe1f66fb39e6bc87be1bec6a9803164d7fa1f	2025-01-30T16:32:18Z	Added translation argument for A_SprayDecal	pending		/
+864fe1f66fb39e6bc87be1bec6a9803164d7fa1f	2025-01-30T16:32:18Z	Added translation argument for A_SprayDecal	skip	ZScript-only: A_SprayDecal parameters after a vector3, which UZDoom's DECORATE cannot pass	/
 5bcbe1718b61b81d1db23d4cc502eb7fa9f5f161	2025-01-30T16:32:18Z	New "Translatable" property in DECALDEF which is just an alias for "OpaqueBlood" to reflect its general use, and also to support the new translation parameter of A_SprayDecal. "OpaqueBlood" should be considered deprecated. Note that specifying a translation directly in the DECALDEF will be added in future, in another commit.	pending		/
 d527829ee3fcc25dc4c78477f2fae1d2aa8da248	2025-01-30T16:33:33Z	Added NOAUTOOFFSKULLFLY flag	pending		/
 e543e26bdc1fc269a0c55721a843a4714460a41b	2025-01-30T16:34:25Z	expand deprecation allowance for gzdoom.pk3	pending		/
