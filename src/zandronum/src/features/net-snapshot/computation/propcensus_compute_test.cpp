@@ -49,18 +49,21 @@ TEST( ComputePropClassCensus, NoSlotsNameNoClass )
 
 TEST( ComputePropClassCensus, OneClassCountsItsSlotsAndItsBits )
 {
-	// Bits 0 and 3 on one slot, bit 0 alone on the other, and bit 4 above the four counted.
-	const SnapPropSlotSeen seen[] = { Slot( 12, 0x09 ), Slot( 12, 0x01 ), Slot( 12, 0x10 ) };
+	// Bits 0 and 3 on one slot, bit 0 alone on another, bit 4 (args) on a third, and bit 5
+	// above the five counted.
+	const SnapPropSlotSeen seen[] = { Slot( 12, 0x09 ), Slot( 12, 0x01 ), Slot( 12, 0x10 ),
+		Slot( 12, 0x20 ) };
 	SnapPropClassCount out[4];
 	unsigned int n = 0;
-	ComputePropClassCensus( seen, 3, out, 4, n );
+	ComputePropClassCensus( seen, 4, out, 4, n );
 	ASSERT_EQ( 1u, n );
 	EXPECT_EQ( 12, out[0].classId );
-	EXPECT_EQ( 3u, out[0].slots );
+	EXPECT_EQ( 4u, out[0].slots );
 	EXPECT_EQ( 2u, out[0].byBit[0] );
 	EXPECT_EQ( 0u, out[0].byBit[1] );
 	EXPECT_EQ( 0u, out[0].byBit[2] );
 	EXPECT_EQ( 1u, out[0].byBit[3] );
+	EXPECT_EQ( 1u, out[0].byBit[4] );
 }
 
 TEST( ComputePropClassCensus, TheClassWithTheMostSlotsComesFirst )

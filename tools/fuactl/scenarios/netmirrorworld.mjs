@@ -18,12 +18,14 @@ export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "Explos
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
   "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
   "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "mwk",
-  "MwBlock", "mwl"];
+  "MwBlock", "mwl", "mwm", "args"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
 const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, QueryClear: 24042,
   QueryFilter: 24043, FindActors: 24045, FindActorsOfClass: 24046, TracerCreate: 24050,
-  LineTrace: 24055 };
+  LineTrace: 24055, GetField: 24030 };
+// [Kaori-Chani] PCD_SETTHINGSPECIAL, which acs.mjs does not name.
+const SETTHINGSPECIAL = 180;
 const SET_ACTIVATOR = 12, FQ_CLASS = 1, FQ_DEAD = 4, TRF_ABSPOSITION = 1, HIT_ACTOR = 4;
 const FQ_2D = 15;
 const APROP_HEALTH = 0, ACTOR_MONSTER = 0x10, ACTOR_DEAD = 0x40;
@@ -47,7 +49,7 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
   hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
-  ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47 };
+  ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47, argsPost: 48 };
 // [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
 // fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
 export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
@@ -108,9 +110,9 @@ const MORE = 350;
 // [Kaori-Chani] Server scripts are puked on its console; C and D get copies at +1000 for START.
 export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LANE: 9,
   LANE_REMOVE: 10, GIVE: 11, F: 12, F_READ: 13, G: 14, G_READ: 15, H: 16, I: 17, I_READ: 18,
-  I_SERVER: 19, I_REMOVE: 20, J: 21, K: 22, L: 23, L_READ: 24,
+  I_SERVER: 19, I_REMOVE: 20, J: 21, K: 22, L: 23, L_READ: 24, M: 25, M_READ: 26,
   CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114, CL_H: 116,
-  CL_I: 120, CL_J: 121, CL_K: 122, CL_L: 123 };
+  CL_I: 120, CL_J: 121, CL_K: 122, CL_L: 123, CL_M: 124 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
 export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10,
@@ -143,6 +145,10 @@ export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4,
 // [Kaori-Chani] Part L's post, near the starts and clear of every other part, and the tics it
 // stands under its first TID before the server changes it.
 export const L_SPOT = [500, 900], L_LEAD = 35;
+// [Kaori-Chani] Part M's post, the tics between its spawn and each args change, the first args
+// and the second, args 0, 2 and 4 of which each client reads.
+export const M_SPOT = [700, 900], M_LEAD = 35, M_FIRST = [11, 0, 0, 0, 0],
+  M_ARGS = [22, 0, 33, 0, -44], M_READ = [0, 2, 4];
 
 // [Kaori-Chani] Part A: each barrel the activator of a CLIENTSIDE script given its net id.
 const serverA = () => [...[TID.a, TID.b, TID.c].flatMap((tid, i) => [...activator(tid),
@@ -265,6 +271,15 @@ const serverL = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost, ...L_SPOT.ma
 const serverLRead = () => [...executeAlways(N.CL_L, num(0), num(0)), PCD.TERMINATE];
 const countByTid = (tid) => [...num(0), ...num(tid), PCD.THINGCOUNT];
 const clientL = () => logScript("mwl", [countByTid(TID.retagged), countByTid(TID.tagged)]);
+// [Kaori-Chani] Part M: a post spawned with its class's args, then SetThingSpecial twice, the
+// second after the first was told, which only SetThingArguments' mark sends on.
+const setSpecial = (tid, args) => [...num(tid), ...num(0), ...args.flatMap(num), SETTHINGSPECIAL];
+const serverM = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost, ...M_SPOT.map(fx), 0,
+  TID.argsPost, 0]), PCD.DROP, PCD.DELAYDIRECT, M_LEAD, ...setSpecial(TID.argsPost, M_FIRST),
+  PCD.DELAYDIRECT, M_LEAD, ...setSpecial(TID.argsPost, M_ARGS), PCD.TERMINATE];
+const serverMRead = () => [...executeAlways(N.CL_M, num(0), num(0)), PCD.TERMINATE];
+const clientM = () => logScript("mwm", M_READ.map((i) => fn("GetField", sv(0), S.args, i)),
+  setSv(0, fn("GetActorHandle", TID.argsPost)));
 // [Kaori-Chani] The ball trail within K_NEAR of a stop, height aside: its last flight tic's at
 // most, as a burst's earlier spawns stand back along its velocity.
 const trailAt = (x, y) => [...fn("QueryClear", sv(2)), PCD.DROP,
@@ -302,7 +317,8 @@ export function buildNetMirrorWorldPk3() {
     closed(N.I_SERVER, serverISum()), closed(N.I_REMOVE, serverIRemove()),
     clientside(N.CL_I, smokeSum("mwi")), closed(N.J, serverJ()), clientside(N.CL_J, clientJ()),
     closed(N.K, serverK()), clientside(N.CL_K, clientK()), closed(N.L, serverL()),
-    closed(N.L_READ, serverLRead()), clientside(N.CL_L, clientL()),
+    closed(N.L_READ, serverLRead()), clientside(N.CL_L, clientL()), closed(N.M, serverM()),
+    closed(N.M_READ, serverMRead()), clientside(N.CL_M, clientM()),
     { number: N.GIVE, code: giveLanePistols(), type: SCRIPT.ENTER }], [N.C, N.D]);
   const behavior = acsScripts(scripts, STRINGS);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
@@ -410,6 +426,15 @@ export function judgeL(rows) {
   if (byNew !== 1) faults.push(`L: the retagged post counted ${byNew} by its new TID, not 1`);
   if (byOld !== 0) faults.push(`L: the retagged post counted ${byOld} by its old TID, not 0`);
   return faults;
+}
+
+// [Kaori-Chani] Part M's faults: args 0, 2 and 4 as the second SetThingSpecial left them.
+export function judgeM(rows) {
+  const r = rows[0];
+  if (!r) return ["M: logged nothing"];
+  const want = M_READ.map((i) => M_ARGS[i]);
+  if (r.join() === want.join()) return [];
+  return [`M: the post's args read ${r.join(",")}, not ${want.join(",")}`];
 }
 
 // [Kaori-Chani] The missile actions a client's [snap] report says had nothing to aim at.
@@ -657,7 +682,8 @@ const PASSED = "every client found the server's barrels by net id, counted and t
   + " a wounded barrel and a dead monster read the server's health, a mirror ran its spawners, and"
   + " a wound out of view arrived within a tic, a Revenant's tracer smoked, and a seeker's trail"
   + " went on after its launcher, a ball's mirror spawned no flight trail after it stopped, and"
-  + " a post retagged after its spawn was found by its new TID alone";
+  + " a post retagged after its spawn was found by its new TID alone, and a post's args set"
+  + " after its spawn read as the server's";
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
@@ -740,6 +766,9 @@ export async function judgeNetplay(set, label, { config }) {
   await cap.exec(sc, `puke ${N.L}`, { quietMs: 300 });
   await cap.waitTics(sc, L_LEAD + 35);
   each(await all(`puke ${N.L_READ}`, 70, "mwl"), (t) => judgeL(rowsOf(t, "mwl")));
+  await cap.exec(sc, `puke ${N.M}`, { quietMs: 300 });
+  await cap.waitTics(sc, 2 * M_LEAD + 35);
+  each(await all(`puke ${N.M_READ}`, 70, "mwm"), (t) => judgeM(rowsOf(t, "mwm")));
   const late = await addClient(set, { role: "latejoin" });
   await cap.waitTics(sc, 70);
   each(await heardAfter(set, [late], `puke ${N.A}`, 105, "mwa"), (t) => judgeA(rowsOf(t, "mwa")));
@@ -749,6 +778,8 @@ export async function judgeNetplay(set, label, { config }) {
     (t) => judgeG(rowsOf(t, "mwg")));
   each(await heardAfter(set, [late], `puke ${N.L_READ}`, 70, "mwl"),
     (t) => judgeL(rowsOf(t, "mwl")));
+  each(await heardAfter(set, [late], `puke ${N.M_READ}`, 70, "mwm"),
+    (t) => judgeM(rowsOf(t, "mwm")));
   // [Kaori-Chani] Part K's missile casters, reported and not judged: a stale record's hard resync
   // still lets a few run, which the jump hold does not reach.
   const res = result(label, faults, PASSED);

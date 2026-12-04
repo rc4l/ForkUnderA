@@ -135,6 +135,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`SNAPLEGACY_MOTION` 1, `SNAPLEGACY_ANIM` 2, `SNAPLEGACY_EXISTENCE` 3) for an actor. False unless
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
+- `SuppressesLegacyArgs`: `SERVERCOMMANDS_SetThingArguments`' test, the existence class's answer;
+  a send to everyone also marks the id's args to re-send with its props, a joiner's own send not.
 - `SuppressesLegacyPlayer`, `LegacyPlayerSkips`: the per-client gate on `MovePlayer` for other
   players, at level 3, and how many client-frames it skipped.
 - `SuppressesLegacyLocal`: the gate on a client's own `MoveLocalPlayer` and
@@ -198,6 +200,8 @@ The property slots:
   client some 0.3 ms a second; an id cleared by a leave and re-marked before the sweep sits
   in the list twice, which costs one skipped iteration more -- and
   `PropsToTell` reads the live actor at send time, which is what a re-entry and a joiner need.
+  Args leave both marks and the slot's generation alone (`ComputePropSlotMoves`): told at their
+  live values with each set, they re-send only for an id `SuppressesLegacyArgs` marked.
   It waits on no record of the entity's own, so a settled entity is told as well, and it sends
   only to a client whose `present` is set: that is acked belief, and an event for an id a
   client does not hold is dropped as an orphan. `SNAPPROP_NOSLOT` marks the row, which holds
@@ -205,10 +209,10 @@ The property slots:
 - `fua_snap_propclasses`: which classes hold the slots, run while the table is full. It reads
   the table as it stands and tallies it with `ComputePropClassCensus` -- most slots first, the
   lower class id breaking a tie -- naming each class, how many slots it holds and which of scale,
-  roll, material and uniforms those slots carry. On demand, not kept per window, so a pump pays
-  nothing for it; during a fight the table is at its peak anyway. A slot whose entity has gone
-  since the capture is counted as `(gone)` rather than skipped, and `PropStats` is read without
-  its reset so the report's window is left alone.
+  roll, material, uniforms and args those slots carry. On demand, not kept per window, so a pump
+  pays nothing for it; during a fight the table is at its peak anyway. A slot whose entity has
+  gone since the capture is counted as `(gone)` rather than skipped, and `PropStats` is read
+  without its reset so the report's window is left alone.
 
 Mirror spawns (the client reads these too):
 - `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the nine spawner actions (`A_SpawnItem`,

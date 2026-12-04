@@ -8,7 +8,7 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
-  K_BLOCK_X, judgeL, L_SPOT }
+  K_BLOCK_X, judgeL, L_SPOT, judgeM, M_SPOT }
   from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -221,6 +221,22 @@ test("netmirrorworld's part L post stands clear of every other part's things and
     assert.ok(Math.hypot(x - L_SPOT[0], y - L_SPOT[1]) > 64, `${x}, ${y}`);
   assert.ok(Math.abs(L_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
   for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(L_SPOT[1] - y) > 64, "off the balls' lanes");
+});
+
+test("netmirrorworld's part M wants the args the second SetThingSpecial left", () => {
+  assert.deepEqual(judgeM([[22, 33, -44]]), []);
+  assert.deepEqual(judgeM([]), ["M: logged nothing"]);
+  assert.deepEqual(judgeM([[11, 0, 0]]), ["M: the post's args read 11,0,0, not 22,33,-44"]);
+  assert.deepEqual(judgeM([[0, 0, 0]]), ["M: the post's args read 0,0,0, not 22,33,-44"]);
+});
+
+test("netmirrorworld's part M post stands clear of every other part's things and paths", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT, J_SPOT, L_SPOT,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  for (const [x, y] of things)
+    assert.ok(Math.hypot(x - M_SPOT[0], y - M_SPOT[1]) > 64, `${x}, ${y}`);
+  assert.ok(Math.abs(M_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
+  for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(M_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {

@@ -70,8 +70,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
-  at most; a length of 0 means "no material"), and `SNAP_PROPS_UNIFORMS` (a set mask, then four
-  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them). `SNAP_EVBYTES_PROPS` is the longest
+  at most; a length of 0 means "no material"), `SNAP_PROPS_UNIFORMS` (a set mask, then four
+  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them) and `SNAP_PROPS_ARGS` (a set mask, then
+  each set arg as four signed bytes, `SNAP_PROPS_ARG_COUNT` of them; a mask bit past them is a bad
+  body). The length byte bounds the body at 255, 221 used. `SNAP_EVBYTES_PROPS` is the longest
   event payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
@@ -122,6 +124,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
+  `SNAP_PROPS_ARGS` is appended after the uniforms within v37 for the same reason: a reader
+  without it stops at the uniforms and the length byte skips the rest.
 
 ## Public functions
 

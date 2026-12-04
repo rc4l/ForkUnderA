@@ -846,6 +846,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     name behind a length byte, and the uniform rows an actor holds -- a set mask and four
     floats a set slot, with no kind, since `ComputeSetInstanceUniform` folds the kind a script
     used into the values and whether a shader reads them as ints is the declaration's own.
+  - Args travel there too (`SNAP_PROPS_ARGS`): a set mask and four bytes each arg off its class
+    default, told on each enter and to each joiner at their live values, as legacy's joiner rule
+    sends a nonzero one, so a client script reads a map thing's args (`netacsfields`). A change
+    after that is re-sent only where legacy sent `SetThingArguments` (`SuppressesLegacyArgs`
+    marks the id), never for an actor rewriting its own, as Hexen's bats do (`netmirrorworld`
+    part M).
   - Only what the entity holds away from its class travels: a flag left out means the class
     default, which a mirror spawned from that class already has. The server keeps one slot an
     entity in a table of 256, swept against the capture pass, with a generation from a single

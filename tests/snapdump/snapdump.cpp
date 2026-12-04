@@ -254,6 +254,13 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 					dump_FloatBits(s.uni[u][2]), dump_FloatBits(s.uni[u][3]));
 			}
 		}
+		if (s.flags & SNAP_PROPS_ARGS)
+		{
+			fprintf(g_out, " argset=%u", (unsigned int)s.argSet);
+			for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+				if ((s.argSet & (1u << a)) != 0)
+					fprintf(g_out, " a%u=%d", a, s.args[a]);
+		}
 		break;
 	}
 	case SNAPEV_PSPRITE:

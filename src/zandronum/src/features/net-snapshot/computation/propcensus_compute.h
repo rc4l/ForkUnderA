@@ -15,9 +15,9 @@
 #ifndef __SNAP_PROPCENSUS_COMPUTE_H__
 #define __SNAP_PROPCENSUS_COMPUTE_H__
 
-// The property bits counted apart, which are the caller's own low four: it decides what each
+// The property bits counted apart, which are the caller's own low five: it decides what each
 // one means, and a bit above these is counted in the slot total and nowhere else.
-#define SNAPPROPCENSUS_BITS		4
+#define SNAPPROPCENSUS_BITS		5
 
 // One live slot, as the table holds it.
 struct SnapPropSlotSeen

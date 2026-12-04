@@ -121,7 +121,7 @@ static TObjPtr<AActor>* g_mirror = NULL;
 static TMap<unsigned int, SnapProps> g_ghostProps;
 static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
 
-// Scale, roll and material onto one mirror. A flag the set leaves out is the class
+// Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 {
@@ -134,6 +134,8 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		? DequantScale(props.scaleY) : pDef->scaleY;
 	pMirror->roll = (props.flags & SNAP_PROPS_ROLL)
 		? (((angle_t)props.roll) << 16) : pDef->roll;
+	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];

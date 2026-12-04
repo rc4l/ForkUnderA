@@ -447,10 +447,13 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_MOVER	( 1 + SNAPMV_HEADER_MAX + SNAPMV_BODY_MAX )
 
 // An entity's properties: the length byte, the flags, scale, roll, a material name with
-// its own length byte, and the uniform mask with four floats a set slot.
+// its own length byte, the uniform mask with four floats a set slot, and the args mask
+// with four bytes a set arg.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_EVBYTES_PROPS	( 1 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
-	+ 1 + 8 * 4 * 4 )
+	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 )
+// [Kaori-Chani] The length byte counts the rest of the body, so the body past it fits a byte.
+typedef char snap_assert_props_length_byte[(SNAP_EVBYTES_PROPS - 1 <= 255) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -1442,10 +1445,14 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS_ROLL		0x02	// roll, the top 16 bits as its own command sends
 #define SNAP_PROPS_MATERIAL	0x04	// a name, its own length first; 0 for none
 #define SNAP_PROPS_UNIFORMS	0x08	// a set mask, then four floats a set slot
+#define SNAP_PROPS_ARGS		0x10	// [Kaori-Chani] a set mask, then four bytes a set arg
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
 #define SNAP_PROPS_UNIFORM_SLOTS	8
+
+// [Kaori-Chani] An actor's args, AActor::args; a mask bit past them is a bad body.
+#define SNAP_PROPS_ARG_COUNT	5
 
 // An entity's properties as they travel. `flags` says which are carried: one
 // left out is the class default, which is what a mirror already has.
@@ -1460,6 +1467,8 @@ struct SnapProps
 	// values, and whether the shader reads them as ints is the declaration's own.
 	BYTE	uniSet;
 	float	uni[SNAP_PROPS_UNIFORM_SLOTS][4];
+	BYTE	argSet;				// [Kaori-Chani] the args off their class default
+	int		args[SNAP_PROPS_ARG_COUNT];
 };
 
 namespace zx { namespace netsnapshot {
@@ -1538,6 +1547,19 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			}
 		}
 	}
+	if (s.flags & SNAP_PROPS_ARGS)
+	{
+		const BYTE set = (BYTE)(s.argSet & ((1u << SNAP_PROPS_ARG_COUNT) - 1));
+		p[n++] = set;
+		for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+		{
+			if ((set & (1u << a)) != 0)
+			{
+				Put32(p + n, (DWORD)s.args[a]);
+				n += 4;
+			}
+		}
+	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
 	p[lenAt] = (BYTE)(n - lenAt - 1);
 	return n;
@@ -1592,6 +1614,23 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				s.uni[u][k] = ReadFloat32(p + n);
 				n += 4;
 			}
+		}
+	}
+	if (s.flags & SNAP_PROPS_ARGS)
+	{
+		if ((n + 1) > len)
+			return false;
+		s.argSet = p[n++];
+		if ((s.argSet >> SNAP_PROPS_ARG_COUNT) != 0)
+			return false;
+		for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+		{
+			if ((s.argSet & (1u << a)) == 0)
+				continue;
+			if ((n + 4) > len)
+				return false;
+			s.args[a] = (int)Read32(p + n);
+			n += 4;
 		}
 	}
 	return true;

@@ -48,6 +48,10 @@ unsigned int NowMS();
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
 
+// [Kaori-Chani] SERVERCOMMANDS_SetThingArguments' test: marks the id's args as changed for the
+// property capture when sent to everyone, and answers as SuppressesLegacy's existence class.
+bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
+
 // Called by SERVER_SendClientPacket once an unreliable datagram is launched,
 // with its payload size, its size on the wire and the launch's time on the raw
 // counter (compression included), which only that site sees.

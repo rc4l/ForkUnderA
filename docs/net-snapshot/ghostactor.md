@@ -184,10 +184,11 @@ destroyed actor's debt.
 ## Property sets
 
 The property sink takes a `SNAPEV_PROPS` payload and keeps it by NetID, so a set survives the frames
-between its arrival and the mirror's creation; the frame then writes scale, roll, the material and
-its uniforms onto the mirror. `PropsKept` is how many sets this client holds and `PropsStats` where
-they went -- onto a mirror, or held for one that does not exist yet. `LevelUnloaded` and
-`GhostClearAll` clear them with the mirrors, since the next map reissues the ids.
+between its arrival and the mirror's creation; the frame then writes scale, roll, the material,
+its uniforms and its args onto the mirror, so a client script reads the server's args.
+`PropsKept` is how many sets this client holds and `PropsStats` where they went -- onto a
+mirror, or held for one that does not exist yet. `LevelUnloaded` and `GhostClearAll` clear them
+with the mirrors, since the next map reissues the ids.
 
 ## Point sounds
 

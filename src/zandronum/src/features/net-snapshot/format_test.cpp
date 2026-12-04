@@ -1998,8 +1998,10 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 
 	// Every flag at once, the widest body there is, which is what the envelope is
 	// sized for and what a buffer must hold.
-	a.flags = SNAP_PROPS_SCALE | SNAP_PROPS_ROLL | SNAP_PROPS_MATERIAL | SNAP_PROPS_UNIFORMS;
+	a.flags = SNAP_PROPS_SCALE | SNAP_PROPS_ROLL | SNAP_PROPS_MATERIAL | SNAP_PROPS_UNIFORMS
+		| SNAP_PROPS_ARGS;
 	a.uniSet = 0xFF;
+	a.argSet = 0x1F;
 	a.matLen = SNAP_PROPS_MATNAME_MAX;
 	memset(a.material, 'm', SNAP_PROPS_MATNAME_MAX);
 	const unsigned int widest = WritePropsBody(body, a);
@@ -2008,6 +2010,61 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
+	EXPECT_EQ(0x1F, b.argSet);
+}
+
+// [Kaori-Chani] Args cost four bytes only where set, signed values come back whole, and an
+// unset arg reads 0, which a mirror takes as its class default.
+TEST(SnapshotFormat, APropsCarriesOnlyTheArgsThatAreSet)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0xEE, sizeof(b));
+	a.flags = SNAP_PROPS_ARGS;
+	a.argSet = 0x16;					// args 1, 2 and 4
+	a.args[0] = 99;					// not in the mask, so never written
+	a.args[1] = -1;
+	a.args[2] = 7;
+	a.args[4] = (int)0x80000000;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 3 * 4), n);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS_ARGS, b.flags);
+	EXPECT_EQ(0x16, b.argSet);
+	EXPECT_EQ(0, b.args[0]);
+	EXPECT_EQ(-1, b.args[1]);
+	EXPECT_EQ(7, b.args[2]);
+	EXPECT_EQ(0, b.args[3]);
+	EXPECT_EQ((int)0x80000000, b.args[4]);
+
+	// A mask bit past the five is dropped on the way out.
+	a.argSet = 0xE4;
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 4), WritePropsBody(body, a));
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0x04, b.argSet);
+}
+
+// [Kaori-Chani] An args body cut short, or claiming an arg past the five, is refused.
+TEST(SnapshotFormat, APropsBodyShortOfItsArgsIsRefused)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags = SNAP_PROPS_ROLL | SNAP_PROPS_ARGS;
+	a.roll = 3;
+	a.argSet = 0x11;
+	a.args[0] = 5;
+	a.args[4] = 6;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	const unsigned int len = body[1];
+	EXPECT_EQ(n, len + 2);
+	for (unsigned int cut = 0; cut < len; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+	EXPECT_TRUE(ReadProps(body + 2, len, b));
+
+	body[2 + 1 + 2] = 0x21;
+	EXPECT_FALSE(ReadProps(body + 2, len, b)) << "a sixth arg";
 }
 
 // [Kaori-Chani] A body whose mask claims rows it does not hold is refused, which is what a
