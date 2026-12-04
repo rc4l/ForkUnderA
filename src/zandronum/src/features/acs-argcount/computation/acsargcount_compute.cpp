@@ -197,6 +197,8 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24021, 1, "fua_HandleValid" },
 	{ 24022, 2, "fua_HandlePointer" },
 	{ 24023, 1, "fua_SetActivatorHandle" },
+	{ 24025, 1, "fua_HandlePlayer" },
+	{ 24026, 2, "fua_HandleMatches" },
 	{ 24030, 2, "fua_GetField" },
 	{ 24031, 3, "fua_SetField" },
 	{ 24032, 3, "fua_SetActorData" },

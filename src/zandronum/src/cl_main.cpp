@@ -184,6 +184,7 @@
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeHudLogColour
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
+#include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -8332,6 +8333,15 @@ void ServerCommands::FuaSoundVolume::Execute()
 {
 	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
 	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSetPlayerField::Execute()
+{
+	// [Doruk-Aksoy] features/acs-player-fields: a server script's write to a pawn's field; a field the command never sends is refused.
+	if ( zx::playerfields::Apply( actor, field, element, value, text.GetChars() ) == false )
+		CLIENT_PrintWarning( "FuaSetPlayerField: field %d element %d not taken\n", field, element );
 }
 
 //*****************************************************************************

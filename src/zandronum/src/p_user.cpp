@@ -88,6 +88,7 @@
 #include "features/fov-interp/computation/fovinterp_compute.h"
 #include "features/quake-movement/quakemove.h"
 #include "features/gamecopy/actorlists.h"   // [rc4l] NoteActorLists
+#include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] the fields scripts may write, saved from 4565
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob, ViewBobSpeed
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeViewBobAngle, ComputeViewBobHeight
 #include "computation/playerskin_compute.h"
@@ -818,6 +819,8 @@ void APlayerPawn::Serialize (FArchive &arc)
 	{
 		RejumpDelay = static_cast<APlayerPawn *>( GetDefault() )->RejumpDelay;
 	}
+	// [Doruk-Aksoy] features/acs-player-fields: the fields scripts may now write, from SAVEVER 4565; older saves keep the class's.
+	zx::playerfields::Serialize( arc, this );
 
 	// [rc4l] Live movement state stays deliberately unserialized (it is prediction-saved and
 	// re-derived every tic), but PostBeginPlay does NOT run on a savegame load -- so without this

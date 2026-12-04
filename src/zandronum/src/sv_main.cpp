@@ -152,6 +152,7 @@
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] SendShaderStateTo, DropPlayerShaders
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SendActorMaterialTo
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] ComputeCheatAmountFromWire
+#include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2818,6 +2819,10 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		// [BB] It's possible that the MaxHealth property was changed dynamically with ACS, so send it.
 		SERVERCOMMANDS_SetPlayerMaxHealth( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
 
+		// [Doruk-Aksoy] features/acs-player-fields: and the view height a script gave the pawn.
+		if ( pPlayer->mo->ViewHeight != static_cast<APlayerPawn *>( pPlayer->mo->GetDefault( ))->ViewHeight )
+			SERVERCOMMANDS_SetPlayerViewHeight( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
+
 		// [BB] Send the number of lives left.
 		SERVERCOMMANDS_SetPlayerLivesLeft( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
 
@@ -3935,6 +3940,18 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	if ( pActor->IsKindOf( RUNTIME_CLASS( APlayerPawn ) )
 		&& static_cast<APlayerPawn *>( pActor )->JumpZ != static_cast<APlayerPawn *>( pActor->GetDefault( ) )->JumpZ )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_JumpZ, ulClient, SVCF_ONLYTHISCLIENT );
+
+	// [Doruk-Aksoy] features/acs-player-fields: a pawn's movement model and rejump delay a script changed, and every field this feature sends.
+	if ( pActor->IsKindOf( RUNTIME_CLASS( APlayerPawn ) ))
+	{
+		const APlayerPawn *pawn = static_cast<APlayerPawn *>( pActor );
+		const APlayerPawn *defaults = static_cast<APlayerPawn *>( pActor->GetDefault( ));
+		if ( pawn->MvType != defaults->MvType )
+			SERVERCOMMANDS_SetThingProperty( pActor, APROP_MvType, ulClient, SVCF_ONLYTHISCLIENT );
+		if ( pawn->RejumpDelay != defaults->RejumpDelay )
+			SERVERCOMMANDS_SetThingProperty( pActor, APROP_RejumpDelay, ulClient, SVCF_ONLYTHISCLIENT );
+		zx::playerfields::SendChanged( pActor, ulClient );
+	}
 
 	// [rc4l] Ported from zandronum@8f38a7d08abf6811238ba864526668a31de1559f: a joining client gets each actor's stencil colour.
 	// [AK] Update the actor's stencil color if it's changed.
