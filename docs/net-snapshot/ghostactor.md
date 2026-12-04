@@ -95,7 +95,10 @@ rather than the previous frame's:
    `fua_csnap_mirror_link` takes too. Health is set too, but for a player's: `HealthBase` plus the
    wire's HEALTH, which is 0 wherever the server still sends `SERVERCOMMANDS_SetThingHealth`, so
    there a mirror keeps its class base. `GhostFoldApplied` sets it as each payload lands as well,
-   so a script in that tic reads it however seldom the client draws.
+   so a script in that tic reads it however seldom the client draws. The TID is taken the same
+   way (`ghost_TakeTID`), through the TID hash as `SetThingTID`'s `Execute` does, but only when
+   the wire's changes or the mirror is new, so a client script's own change holds until the
+   server's next one.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.

@@ -436,6 +436,8 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			fprintf(g_out, " render=%u", (unsigned int)st.renderstate);
 		if (mask & SNAPGRP_HEALTH)
 			fprintf(g_out, " health=%d", (int)st.health);
+		if (mask & SNAPGRP_TID)
+			fprintf(g_out, " tid=%d", (int)st.tid);
 		fprintf(g_out, "\n");
 		off += need;
 	}

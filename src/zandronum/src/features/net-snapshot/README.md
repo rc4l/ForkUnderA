@@ -525,6 +525,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     record's HEALTH group carries health less the class base (`HealthBase`), a late joiner gets
     it on each wounded or dead actor's enter, and players are left to their own commands
     (`netmirrorworld` part F).
+  - **A mirror's TID is the server's** at level 3, so a client script finds it by TID: the record's
+    TID group carries it where the legacy `SetThingTID` is suppressed, the enter when it's set, and
+    each change after, `Thing_ChangeTID` and the paths legacy never sends alike (`netmirrorworld`
+    part L).
   - **A mirror runs `A_SpawnProjectile` and `A_SpawnObject`** as it runs the other spawner
     actions, so their client-side spawns appear on clients (`netmirrorworld` part G). A missile
     whose class has one of their states now sends its shooter on its enter, and a class that

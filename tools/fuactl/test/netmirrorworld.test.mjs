@@ -8,7 +8,7 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
-  K_BLOCK_X }
+  K_BLOCK_X, judgeL, L_SPOT }
   from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -204,6 +204,23 @@ test("netmirrorworld's balls fly clear of everything an earlier part places", ()
       assert.ok((x < K_BLOCK_X - 64) || (x > sx + 64) || (Math.abs(y - sy) > 64),
         `${x}, ${y} in ${sx}, ${sy}'s path`);
   assert.ok(Math.hypot(K_BLOCK_X - SHOOTER_X, K_A[1] - SHOOTER_Y) < 500, "near the players");
+});
+
+test("netmirrorworld's part L wants the retagged post by its new TID alone", () => {
+  assert.deepEqual(judgeL([[1, 0]]), []);
+  assert.deepEqual(judgeL([]), ["L: logged nothing"]);
+  assert.deepEqual(judgeL([[0, 0]]), ["L: the retagged post counted 0 by its new TID, not 1"]);
+  assert.deepEqual(judgeL([[0, 1]]), ["L: the retagged post counted 0 by its new TID, not 1",
+    "L: the retagged post counted 1 by its old TID, not 0"]);
+});
+
+test("netmirrorworld's part L post stands clear of every other part's things and paths", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT, J_SPOT,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  for (const [x, y] of things)
+    assert.ok(Math.hypot(x - L_SPOT[0], y - L_SPOT[1]) > 64, `${x}, ${y}`);
+  assert.ok(Math.abs(L_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
+  for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(L_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {

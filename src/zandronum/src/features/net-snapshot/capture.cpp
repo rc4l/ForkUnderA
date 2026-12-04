@@ -365,6 +365,10 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.health = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE)
 		? QuantHealth(pActor->health, HealthBase(pActor->GetClass())) : 0;
 
+	// [Kaori-Chani] The TID only where the legacy SetThingTID is suppressed, that same test, never
+	// for a player and 0 below level 3, where the hidden legacy copy holds it.
+	out.tid = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) ? QuantTid(pActor->tid) : 0;
+
 	// A spawner missile's shooter, for its enter.
 	if (g_targetAtId != NULL)
 	{
@@ -2760,7 +2764,7 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
-		SNAPGRP_HEALTH
+		SNAPGRP_HEALTH, SNAPGRP_TID
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{

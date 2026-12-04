@@ -196,7 +196,10 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 					+ GroupBytesBeforeAppear(f, groups));
 			if (groups & SNAPGRP_HEALTH)
 				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
-					+ GroupBytesFor(f, (WORD)(groups & ~SNAPGRP_HEALTH), e));
+					+ GroupBytesFor(f, (WORD)(groups & ~(SNAPGRP_HEALTH | SNAPGRP_TID)), e));
+			if (groups & SNAPGRP_TID)
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
+					+ GroupBytesFor(f, (WORD)(groups & ~SNAPGRP_TID), e));
 		}
 		else if (kind == 4)
 		{

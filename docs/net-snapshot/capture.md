@@ -27,7 +27,8 @@ In order:
    quantized into a `SnapEntityState` and diffed against the previous capture; enters, dirty records
    and leaves are written to the world diff with `WriteRecord`. Health is captured as its
    difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
-   `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero.
+   `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero;
+   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.

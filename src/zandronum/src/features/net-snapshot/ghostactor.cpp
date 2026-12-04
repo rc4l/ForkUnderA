@@ -268,6 +268,10 @@ static BYTE * g_mirrorEventSeq = NULL;
 
 // The gametic each mirror's animation last advanced to, low 16 bits.
 static WORD* g_mirrorAnimTic = NULL;
+// [Kaori-Chani] The TID each mirror last took from the wire, SNAP_TID_UNTAKEN for one not yet
+// given any, so a client script's own change holds until the server's next one.
+static SDWORD* g_mirrorWireTid = NULL;
+static const SDWORD SNAP_TID_UNTAKEN = (SDWORD)0x80000000;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -370,6 +374,9 @@ static void ghost_Init()
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 		g_mirrorAnimTic = new WORD[SNAP_MAXID];
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
+		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
+		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
+			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -1404,6 +1411,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		g_mirrorTier[id] = GTIER_NEAR;
 	if (g_mirrorAnimTic != NULL)
 		g_mirrorAnimTic[id] = (WORD)gametic;
+	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
+	if (g_mirrorWireTid != NULL)
+		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -2273,6 +2283,23 @@ static void ghost_TakeHealth(unsigned int id, const SnapGhostPose& pose)
 		pActor->health = HealthBase(pActor->GetClass()) + pose.health;
 }
 
+// [Kaori-Chani] A mirror's TID is the server's, taken through the TID hash as SetThingTID's Execute
+// does, when it changes or the mirror is new; a player's mirror is left alone.
+static void ghost_TakeTID(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL) || (g_mirrorWireTid == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if ((pActor == NULL) || (g_mirrorWireTid[id] == pose.tid))
+		return;
+	g_mirrorWireTid[id] = pose.tid;
+	if (pActor->tid == pose.tid)
+		return;
+	pActor->RemoveFromHash();
+	pActor->tid = pose.tid;
+	pActor->AddToHash();
+}
+
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
 // payload wrote a record for folds into its own carried smoothing at the moment the
 // payload arrived, so two packets inside one tic fold in turn rather than both from the
@@ -2293,7 +2320,10 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		{
 			SnapGhostPose pose;
 			if ((pIds[k] < SNAP_MAXID) && SampleGhostQuiet(pIds[k], nowMS, pose))
+			{
 				ghost_TakeHealth(pIds[k], pose);
+				ghost_TakeTID(pIds[k], pose);
+			}
 		}
 		return;
 	}
@@ -2319,6 +2349,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		if (SampleGhostQuiet(id, nowMS, pose) == false)
 			continue;
 		ghost_TakeHealth(id, pose);
+		ghost_TakeTID(id, pose);
 
 		fixed_t hx = pose.x, hy = pose.y, hz = pose.z;
 		ghost_Fold(g_smooth[id], id, pose, nowMS, thisRefill, hx, hy, hz);
@@ -2926,6 +2957,7 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		ghost_TakeHealth(id, pose);
+		ghost_TakeTID(id, pose);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;

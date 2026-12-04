@@ -47,6 +47,7 @@ struct SnapGhostPose
 	WORD		misc;
 	BYTE		effects;		// packed; UnpackEffects to apply
 	SDWORD		health;			// less the class base, as the wire carries it (QuantHealth)
+	SDWORD		tid;			// [Kaori-Chani] the server's TID, else 0 (QuantTid)
 	BYTE		tics;			// remaining tics in the wire's state; 255 = unknown
 	WORD		stateIdx;		// index into the class's OwnedStates; 0xFFFF unknown
 	BYTE		eventSeq;		// bumped per branch event; a change forces a resync

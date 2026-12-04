@@ -349,8 +349,12 @@ enum
 	// SetThingHealth is suppressed (2 or 4 bytes, format.md).
 	SNAPGRP_HEALTH = 1 << 9,
 
+	// [Kaori-Chani] The actor's TID, the second byte's bit 2, only where the legacy SetThingTID is
+	// suppressed, in HEALTH's 2-or-4-byte form after it (format.md).
+	SNAPGRP_TID = 1 << 10,
+
 	SNAPGRP_ALL = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG | SNAPGRP_VELMISC
-		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH,
+		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID,
 	SNAPGRP_GROUPMASK = SNAPGRP_ALL,
 
 	// [Kaori-Chani] From v36 a second mask byte follows, its bits the record mask's 8 to 15; before
@@ -368,13 +372,13 @@ enum
 
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
-	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH,
+	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID,
 
 };
 
 // How many state groups exist, which per-group reports size from; the assertion
 // below fails the build when a group is added without it.
-#define SNAP_GROUP_COUNT		7
+#define SNAP_GROUP_COUNT		8
 
 #define SNAP_BITCOUNT8(m)	( ((m) & 1) + (((m) >> 1) & 1) + (((m) >> 2) & 1) \
 	+ (((m) >> 3) & 1) + (((m) >> 4) & 1) + (((m) >> 5) & 1) \
@@ -532,7 +536,7 @@ inline int EventRecordBytes(const SnapFrame& f, BYTE type, const BYTE* p,
 
 }} // namespace zx::netsnapshot
 
-// Group widths, in write order: POS, POSZ, ANG, VELMISC, APPEAR, RENDER, HEALTH, with
+// Group widths, in write order: POS, POSZ, ANG, VELMISC, APPEAR, RENDER, HEALTH, TID, with
 // POS and POSZ at their narrow-frame widths, a wide axis adding a byte.
 #define SNAP_GRPB_POS		4
 #define SNAP_GRPB_POSZ		2
@@ -556,6 +560,14 @@ inline int EventRecordBytes(const SnapFrame& f, BYTE type, const BYTE* p,
 // [Kaori-Chani] The largest value each form holds, the smallest one below its negation.
 #define SNAP_HEALTH_NARROW_MAX	16383
 #define SNAP_HEALTH_WIDE_MAX	1073741823
+// [Kaori-Chani] TID, after HEALTH, in the same form (VarBytes and its kin carry both).
+#define SNAP_GRPB_TID_NARROW	2
+#define SNAP_GRPB_TID_WIDE	4
+#define SNAP_TID_WIDE_FLAG	0x01
+#define SNAP_GRPB_TID	SNAP_GRPB_TID_WIDE
+typedef char snap_assert_tid_form[((SNAP_GRPB_TID_NARROW == SNAP_GRPB_HEALTH_NARROW)
+	&& (SNAP_GRPB_TID_WIDE == SNAP_GRPB_HEALTH_WIDE)
+	&& (SNAP_TID_WIDE_FLAG == SNAP_HEALTH_WIDE_FLAG)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -582,6 +594,7 @@ inline unsigned int GroupBytes(const SnapFrame& f, WORD mask)
 	if (mask & SNAPGRP_APPEAR)	n += SNAP_GRPB_APPEAR;
 	if (mask & SNAPGRP_RENDER)	n += SNAP_GRPB_RENDER;
 	if (mask & SNAPGRP_HEALTH)	n += SNAP_GRPB_HEALTH;
+	if (mask & SNAPGRP_TID)	n += SNAP_GRPB_TID;
 	return n;
 }
 
@@ -617,6 +630,10 @@ struct SnapEntityState
 	// [Kaori-Chani] Health less the class base (QuantHealth), 0 for an actor whose record carries
 	// none, a player's above all.
 	SDWORD	health;
+
+	// [Kaori-Chani] The TID (QuantTid), 0 for an actor whose record carries none, a player's above
+	// all.
+	SDWORD	tid;
 };
 
 // A 4-bit checksum of the entity's full post-decode state in misc bits 8-11,
@@ -660,6 +677,11 @@ inline BYTE StateChecksum(const SnapEntityState & e)
 	if (e.health != 0)
 	{
 		h ^= (DWORD)e.health;		h = (h << 3) | (h >> 29);
+	}
+	// [Kaori-Chani] TID only when set, so a state that carries none sums as it did.
+	if (e.tid != 0)
+	{
+		h ^= (DWORD)e.tid;		h = (h << 3) | (h >> 29);
 	}
 	h ^= (DWORD)(e.misc & SNAP_MISC_CHECKED);
 
@@ -822,15 +844,20 @@ inline WORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	if (a.renderstate != b.renderstate)							mask |= SNAPGRP_RENDER;
 	if (a.misc != b.misc || a.effects != b.effects)				mask |= SNAPGRP_VELMISC;
 	if (a.health != b.health)									mask |= SNAPGRP_HEALTH;
+	if (a.tid != b.tid)											mask |= SNAPGRP_TID;
 	return mask;
 }
 
-// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, so a joiner pays for
-// no unhurt actor.
+// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base and TID only when set,
+// so a joiner pays for no unhurt or untagged actor.
 inline WORD EnterMask(const SnapEntityState& e)
 {
-	const WORD all = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
-	return (e.health != 0) ? all : (WORD)(all & ~SNAPGRP_HEALTH);
+	WORD mask = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
+	if (e.health == 0)
+		mask &= (WORD)~SNAPGRP_HEALTH;
+	if (e.tid == 0)
+		mask &= (WORD)~SNAPGRP_TID;
+	return mask;
 }
 
 // [Kaori-Chani] Where an enter's groups land, on the client and in the server's sent and believed
@@ -851,10 +878,10 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 2 (an enter's second byte), classId 2, target 2,
-// and the groups 30 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4).
-#define SNAP_MAX_RECORD_BYTES_NARROW	39
+// and the groups 34 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4).
+#define SNAP_MAX_RECORD_BYTES_NARROW	43
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 30)) ? 1 : -1];
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 34)) ? 1 : -1];
 
 // What sizes a record buffer: the narrow worst case with every axis wide, so
 // it bounds every record in every frame.
@@ -1110,15 +1137,52 @@ inline SDWORD QuantHealth(int health, int base)
 	return (SDWORD)d;
 }
 
-// [Kaori-Chani] Whether a carried health fits the narrow form.
-inline bool HealthIsNarrow(SDWORD q)
+// [Kaori-Chani] A TID as the wire carries it, clamped into the wide form like health, which a TID
+// past a billion alone would leave.
+inline SDWORD QuantTid(int tid)
+{
+	if (tid > SNAP_HEALTH_WIDE_MAX)
+		return SNAP_HEALTH_WIDE_MAX;
+	if (tid < -SNAP_HEALTH_WIDE_MAX - 1)
+		return -SNAP_HEALTH_WIDE_MAX - 1;
+	return (SDWORD)tid;
+}
+
+// [Kaori-Chani] Whether a value in HEALTH's and TID's shared form fits its narrow width.
+inline bool VarIsNarrow(SDWORD q)
 {
 	return (q >= -SNAP_HEALTH_NARROW_MAX - 1) && (q <= SNAP_HEALTH_NARROW_MAX);
 }
 
-inline unsigned int HealthBytes(const SnapEntityState& e)
+// [Kaori-Chani] The bytes a value takes in the shared form.
+inline unsigned int VarBytes(SDWORD q)
 {
-	return HealthIsNarrow(e.health) ? SNAP_GRPB_HEALTH_NARROW : SNAP_GRPB_HEALTH_WIDE;
+	return VarIsNarrow(q) ? SNAP_GRPB_HEALTH_NARROW : SNAP_GRPB_HEALTH_WIDE;
+}
+
+// [Kaori-Chani] The bytes a value in the shared form takes, from its first byte.
+inline unsigned int VarBytesAt(BYTE first)
+{
+	return ((first & SNAP_HEALTH_WIDE_FLAG) != 0) ? SNAP_GRPB_HEALTH_WIDE : SNAP_GRPB_HEALTH_NARROW;
+}
+
+// [Kaori-Chani] Writes a value in the shared form, returning its bytes.
+inline unsigned int PutVar(BYTE* p, SDWORD q)
+{
+	if (VarIsNarrow(q))
+	{
+		Put16(p, (WORD)((DWORD)q << 1));
+		return SNAP_GRPB_HEALTH_NARROW;
+	}
+	Put32(p, ((DWORD)q << 1) | SNAP_HEALTH_WIDE_FLAG);
+	return SNAP_GRPB_HEALTH_WIDE;
+}
+
+// [Kaori-Chani] Reads a value in the shared form, the caller having checked its bytes.
+inline SDWORD ReadVar(const BYTE* p)
+{
+	return ((p[0] & SNAP_HEALTH_WIDE_FLAG) == 0) ? ((SDWORD)(SWORD)Read16(p) >> 1)
+		: ((SDWORD)Read32(p) >> 1);
 }
 
 // What the writer will emit for this state, which is what a census adds up.
@@ -1131,7 +1195,9 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
 	if (mask & SNAPGRP_RENDER)
 		n += SNAP_GRPB_RENDER;
 	if (mask & SNAPGRP_HEALTH)
-		n += HealthBytes(e);
+		n += VarBytes(e.health);
+	if (mask & SNAPGRP_TID)
+		n += VarBytes(e.tid);
 	return n;
 }
 
@@ -1155,8 +1221,13 @@ inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 	{
 		if ((total + 1) > avail)
 			return false;			// cannot even see HEALTH's first byte
-		total += ((p[total] & SNAP_HEALTH_WIDE_FLAG) != 0)
-			? SNAP_GRPB_HEALTH_WIDE : SNAP_GRPB_HEALTH_NARROW;
+		total += VarBytesAt(p[total]);
+	}
+	if (mask & SNAPGRP_TID)
+	{
+		if ((total + 1) > avail)
+			return false;			// [Kaori-Chani] nor TID's
+		total += VarBytesAt(p[total]);
 	}
 	if (total > avail)
 		return false;
@@ -1216,16 +1287,9 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 		Put32(p + n, e.renderstate); n += 4;
 	}
 	if (mask & SNAPGRP_HEALTH)
-	{
-		if (HealthIsNarrow(e.health))
-		{
-			Put16(p + n, (WORD)((DWORD)e.health << 1)); n += 2;
-		}
-		else
-		{
-			Put32(p + n, ((DWORD)e.health << 1) | SNAP_HEALTH_WIDE_FLAG); n += 4;
-		}
-	}
+		n += PutVar(p + n, e.health);
+	if (mask & SNAPGRP_TID)
+		n += PutVar(p + n, e.tid);
 	return n;
 }
 
@@ -1277,11 +1341,11 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 	}
 	if (mask & SNAPGRP_HEALTH)
 	{
-		if ((p[0] & SNAP_HEALTH_WIDE_FLAG) == 0)
-			st.health = (SDWORD)(SWORD)Read16(p) >> 1;
-		else
-			st.health = (SDWORD)Read32(p) >> 1;
+		st.health = ReadVar(p);
+		p += VarBytesAt(p[0]);
 	}
+	if (mask & SNAPGRP_TID)
+		st.tid = ReadVar(p);
 }
 
 // Overlays the groups in `mask` from src onto dst through the codec rather than
@@ -2402,7 +2466,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		36
+#define ZSNAP_VERSION		37
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22
