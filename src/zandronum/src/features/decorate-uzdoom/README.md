@@ -215,6 +215,31 @@ Each is class meta (`AMETA_`), read through `classprops.h`.
 - `PowerReflection.ReflectType` keeps the attack's damage type on the first reflection powerup held
   (uzdoom@cde450dd8a).
 
+## View, weapon and drawing properties
+
+Each draws or turns on the machine that shows it, so nothing new goes on the wire.
+
+- `CameraFOV` is the FOV a camera that is no player's shows (uzdoom@42db31b816), through `R_SetFOV` and
+  `FOV_InterpolatedForFrame`.
+- `Player.ViewBob` scales the view's bob height and the weapon's bob, held between 0 and 1.5 (`ComputeViewBobHeight`,
+  uzdoom@21b690a3c7); `Player.ViewBobSpeed` replaces the 20 tics of a bob (`ComputeViewBobAngle`, uzdoom@d354d7332f);
+  `Player.FlyBob` scales a flying player's body bob (uzdoom@0d23816179).
+- `Weapon.WeaponScaleX` and `WeaponScaleY` scale the weapon's own layers, not the targeter's, the height growing up from
+  the view's bottom (`ComputePSpriteQuad`'s `baseScaleX/Y`, uzdoom@0b93aef776 and e9c86017e4); 16.16's nearest to 1.2
+  reads as 1.2 exactly (`ComputeWeaponScaleY`).
+- `Weapon.LookScale` scales a mouse or joystick turn and look after `FOVScale`, each only when positive
+  (`ComputeLookAdjust`, uzdoom@81059aee1d).
+- `Inventory.AltHUDIcon` sets the icon the alternative HUD draws, through `SetHUDIcon`.
+- `DistanceCheck` names an int CVar; `ViewRejects` leaves an actor out at that distance from the view or farther, measured
+  from where it stands this tic (`ComputeDistanceCheckHides`, uzdoom@3f0ed5d252). It is a field of `FActorInfo`, which
+  a derived class copies.
+- `RenderRequired` and `RenderHidden` are `FActorInfo` fields too: `NeverDrawn` leaves an actor out when our renderers
+  lack a feature it requires or have one it hides from (`ComputeRenderFeatureHidden`, uzdoom@712d21e26a). Our renderers
+  have UZDoom's hardware set and truecolor, voxels while `r_drawvoxels` is on (`ComputeRendererCaps`); `r_showcaps`
+  lists them and the dev-mode `r_debug_disable_vis_filter` draws what lacks a feature (uzdoom@1bfc2faa49, b6c15b997a).
+  UZDoom's DECORATE has no `RFF_` names, so neither has ours.
+- `AutomapOffsets` and `Weapon.BobPivot3D` are left out: UZDoom's DECORATE cannot parse their vectors.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -222,7 +247,8 @@ Each is class meta (`AMETA_`), read through `classprops.h`.
 - `computation/uservar_compute` — a user variable's layout, lookups, and its int, double and 16.16 conversions.
 - `computation/decorateparams_compute` — `A_Explode`'s flags and damage type, `A_JumpIf*Closer`, `A_SetScale`,
   `A_JumpIfHigherOrLower`, `A_CheckBlock`.
-- `computation/decorateprops_compute` — the group values, respawn tics and self damage.
+- `computation/decorateprops_compute` — the group values, respawn tics, self damage, `DistanceCheck`'s cull and the
+  renderer features.
 - `computation/chaseflags_compute` — what `A_Chase` and `A_Wander` turn, look and idle by for their `CHF_` flags.
 - `computation/radiusattack_compute` — `P_RadiusAttack`'s `RADF_` rules, the ally test and the circular push.
 - `computation/raiseflags_compute` — `P_Thing_Raise`'s room check and side for its `RF_` flags.
@@ -237,14 +263,16 @@ Each is class meta (`AMETA_`), read through `classprops.h`.
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
 - `computation/itemflags_compute` — a dead holder's weapon and input, the teleport freeze, a powerup's blink and what
   `sv_nohealth` and `sv_noarmor` remove.
-- `computation/physicsprops_compute` — the float bob's position and strength, the water climb and the ammo drop
-  factor.
+- `computation/physicsprops_compute` — the float bob's position and strength, the water climb, the ammo drop
+  factor, the view bob's angle and height, `WeaponScaleY`'s reading and `LookScale`'s turn.
 - `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
   `SHADOW` style and `TRANSLUCENT` check.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
 - `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
 - `classprops.h` — the class properties' values.
+- `renderfeatures.{h,cpp}` — our renderers' features, a class's `RenderRequired`/`RenderHidden` test, `r_showcaps` and
+  `r_debug_disable_vis_filter`.
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
 - `flashfader_wire_nettest.cpp` — `DoFlashFader`'s bytes with its last one.
 
@@ -264,6 +292,14 @@ Each is class meta (`AMETA_`), read through `classprops.h`.
   `g_shared/a_artifacts.cpp` (`APowerMorph::InitEffect` and `EndEffect`), and `features/gamecopy/fields.h` and
   `gamecopy.cpp` (`bobPosition`, `bobStrength`). `g_shared/a_morph.cpp`'s `P_MorphedDeath` skips the boss death of a
   `MorphedMonster` spawned as itself, which crashed on its missing unmorphed actor.
+- View, weapon and drawing properties: `actor.h` (their `AMETA_` keys), `info.h` (`DistanceCheck`, `RenderRequired`,
+  `RenderHidden`), `dobjtype.cpp` (`CreateDerivedClass` copies them), `thingdef/thingdef_properties.cpp` (`LookUpIcon`
+  shared by `Icon` and `AltHUDIcon`), `d_main.cpp` (`R_SetFOV`), `features/fov-interp/fovinterp.cpp`, `p_user.cpp`
+  (`P_CalcHeight`'s bob), `p_mobj.cpp` (the fly bob), `p_pspr.{h,cpp}` and `features/gamecopy/gamecopy.cpp`
+  (`FWeaponBobIn::viewBob`), `features/sprites/pspritebuild.cpp` (`LayerQuad`'s weapon layers) and
+  `computation/pspritequad_compute`, `features/sprites/spritebuild.cpp` (`ViewRejects`, `NeverDrawn`), `g_game.cpp`
+  (`G_TurnPlayerNow`, `G_AddViewPitch`, `G_AddViewAngle`), `mcp_rpc.cpp` (`player.camera`'s `viewFov`), `CMakeLists.txt`
+  (`renderfeatures.cpp`).
 - `MASTERNOSEE`: `features/gamecopy/fields.h` and `gamecopy.cpp` (`viewHider`), `features/sprites/spritebuild.cpp`
   (`NeverDrawn`), with `ComputeViewHider` in `features/sprites/computation/spriteframe_compute`.
 - Chasing, explosions and raising: `p_enemy.cpp` (`DoWander`, `A_Wander`, `A_DoChase`, `A_Chase`), `p_map.cpp`
@@ -452,4 +488,12 @@ Each is class meta (`AMETA_`), read through `classprops.h`.
   The shared `lonebeastdies` kills a `MorphedMonster` spawned as itself, which crashed an older build.
 - `fuactl scenarios decoratedocs` (`tools/fuactl/scenarios/decoratedocs.mjs`): every DECORATE sample in
   `docs/modding/decorate` loads as one lump and each of its classes is summoned, offline and by a server's player, every
-  client holding the classes the server still has. A sample the engine refuses stops the load.
+  client holding the classes the server still has. A sample the engine refuses stops the load. A block opening with a
+  lump's name (`// CVARINFO`) is packed as that lump beside them.
+- The view, weapon and drawing properties: decorateweapons's `camerafov`, `camerafovback`, `viewbob`, `viewbobspeed`,
+  `flybob` and `lookscale` steps read `player.camera` offline and on the player's client (`lookscale` turns through
+  `input.look`), and each fails with its property stripped. `node uzdoom/althudiconparity.mjs`,
+  `camerafovparity.mjs`, `weaponscaleparity.mjs`, `distancecheckparity.mjs` and `renderfeatureparity.mjs` read the
+  icons, a block's width, the weapon's size and which blocks draw against UZDoom's picture on each API; the last two
+  share `uzdoom/blocks.mjs`. A netgame client draws each alike, a weapon scaled without UZDoom's bottom anchor failed first,
+  and `zx_drawfar -1` and `r_debug_disable_vis_filter 1` show the blocks the checks hide.

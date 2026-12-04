@@ -73,6 +73,8 @@ hand-merged on every future flight. Here the flight only has to re-apply **one c
   - `VideoOptions`: `Field of View` and `FOV change speed` sliders.
 - `src/CMakeLists.txt` — `features/fov-interp/fovinterp.cpp` and `fovcvar.cpp` added before
   `zzautozend.cpp`.
+- `fovinterp.cpp` and `src/d_main.cpp` (`R_SetFOV`): a camera that is no player's shows its class's `CameraFOV`
+  (`features/decorate-uzdoom/classprops.h`), 90 by default.
 
 ## Gates
 

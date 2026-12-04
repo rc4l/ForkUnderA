@@ -30,6 +30,24 @@ export function decorateExampleFaults(examples) {
   return faults;
 }
 
+// [Doruk-Aksoy] Each block of a page whose first line is a comment naming a lump (`// CVARINFO`), which a DECORATE sample needs loaded beside it.
+export function lumpExamples(markdown, page = "") {
+  return fencedBlocks(markdown, "```").map(({ code, start }) => ({ page, line: start, code, lump: (/^\s*\/\/\s*([A-Z]+)\s*$/.exec(code.split("\n")[0]) || [])[1] }))
+    .filter((e) => e.lump);
+}
+
+// [Doruk-Aksoy] Every lump sample in the pages of `dir`, pages in name order.
+export function allLumpExamples(dir = DECORATE_DOCS, read = fs.readFileSync, list = fs.readdirSync) {
+  return list(dir).filter((f) => f.endsWith(".md")).sort().flatMap((f) => lumpExamples(read(path.join(dir, f), "utf8"), f));
+}
+
+// [Doruk-Aksoy] The lump samples as pk3 files, one per lump name, its samples joined.
+export function sideLumps(examples) {
+  const byLump = new Map();
+  for (const e of examples) byLump.set(e.lump, [...(byLump.get(e.lump) || []), e.code]);
+  return [...byLump].map(([lump, codes]) => ({ name: `${lump.toLowerCase()}.txt`, data: codes.join("\n") + "\n" }));
+}
+
 // [Doruk-Aksoy] One DECORATE lump of every sample, each after a comment naming where it came from.
 export function decorateLump(examples) {
   return examples.map((e) => `// ${e.page}:${e.line}\n${e.code}`).join("\n");

@@ -684,6 +684,50 @@ DEFINE_PROPERTY(floatbobfactor, F, Actor)
 }
 
 //==========================================================================
+// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar whose value is the farthest from the view the actor is drawn.
+//==========================================================================
+DEFINE_PROPERTY(distancecheck, S, Actor)
+{
+	PROP_STRING_PARM(cvar, 0);
+	FBaseCVar *scratch;
+	FBaseCVar *cv = FindCVar(cvar, &scratch);
+	if (cv == NULL)
+	{
+		I_Error("CVar %s not defined", cvar);
+	}
+	else if (cv->GetRealType() == CVAR_Int)
+	{
+		info->DistanceCheck = static_cast<FIntCVar *>(cv);
+	}
+	else
+	{
+		I_Error("CVar %s must of type Int", cvar);
+	}
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have, and those it must not, to draw the actor.
+//==========================================================================
+DEFINE_PROPERTY(renderrequired, I, Actor)
+{
+	PROP_INT_PARM(f, 0);
+	info->RenderRequired = uint32_t(f);
+}
+
+DEFINE_PROPERTY(renderhidden, I, Actor)
+{
+	PROP_INT_PARM(f, 0);
+	info->RenderHidden = uint32_t(f);
+}
+
+// [Doruk-Aksoy] uzdoom@42db31b816: the FOV a player sees through this actor with when it is their camera.
+DEFINE_PROPERTY(camerafov, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_CameraFOV, i);
+}
+
+//==========================================================================
 //
 //==========================================================================
 DEFINE_PROPERTY(damage, X, Actor)
@@ -1932,20 +1976,20 @@ DEFINE_CLASS_PROPERTY(amount, I, Inventory)
 //==========================================================================
 //
 //==========================================================================
-DEFINE_CLASS_PROPERTY(icon, S, Inventory)
+// [Doruk-Aksoy] An item's icon by name, warning when it is missing, shared by Icon and AltHUDIcon as uzdoom@eebe09fb59.
+static FTextureID LookUpIcon(Baggage &bag, FActorInfo *info, const char *i)
 {
-	PROP_STRING_PARM(i, 0);
-
+	FTextureID icon;
 	if (i == NULL || i[0] == '\0')
 	{
-		defaults->Icon.SetNull();
+		icon.SetNull();
 	}
 	else
 	{
-		defaults->Icon = TexMan.CheckForTexture(i, FTexture::TEX_MiscPatch);
-		if (!defaults->Icon.isValid())
+		icon = TexMan.CheckForTexture(i, FTexture::TEX_MiscPatch);
+		if (!icon.isValid())
 		{
-			// Don't print warnings if the item is for another game or if this is a shareware IWAD. 
+			// Don't print warnings if the item is for another game or if this is a shareware IWAD.
 			// Strife's teaser doesn't contain all the icon graphics of the full game.
 			if ((info->GameFilter == GAME_Any || info->GameFilter & gameinfo.gametype) &&
 				!(gameinfo.flags&GI_SHAREWARE) && Wads.GetLumpFile(bag.Lumpnum) != 0)
@@ -1955,6 +1999,25 @@ DEFINE_CLASS_PROPERTY(icon, S, Inventory)
 			}
 		}
 	}
+	return icon;
+}
+
+DEFINE_CLASS_PROPERTY(icon, S, Inventory)
+{
+	PROP_STRING_PARM(i, 0);
+	defaults->Icon = LookUpIcon(bag, info, i);
+}
+
+//==========================================================================
+//
+//==========================================================================
+void SetHUDIcon(PClass *cls, FTextureID tex);
+
+// [Doruk-Aksoy] uzdoom@eebe09fb59: the alternative HUD's own icon for the item, which ALTHUDCF still overrides.
+DEFINE_CLASS_PROPERTY(althudicon, S, Inventory)
+{
+	PROP_STRING_PARM(i, 0);
+	SetHUDIcon(info->Class, LookUpIcon(bag, info, i));
 }
 
 //==========================================================================
@@ -2774,6 +2837,27 @@ DEFINE_CLASS_PROPERTY_PREFIX(player, waterclimbspeed, F, PlayerPawn)
 {
 	PROP_FIXED_PARM(speed, 0);
 	info->Class->Meta.SetMetaFixed(AMETA_WaterClimbSpeed, speed);
+}
+
+// [Doruk-Aksoy] uzdoom@e0efdd97b3 and 21b690a3c7: how far the view and the weapon bob, the view's held between 0 and 1.5.
+DEFINE_CLASS_PROPERTY_PREFIX(player, viewbob, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(bob, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_ViewBob, bob);
+}
+
+// [Doruk-Aksoy] uzdoom@d354d7332f: how many tics one view bob of a moving player takes.
+DEFINE_CLASS_PROPERTY_PREFIX(player, viewbobspeed, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(speed, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_ViewBobSpeed, speed);
+}
+
+// [Doruk-Aksoy] uzdoom@0d23816179: how far a flying player's body bobs.
+DEFINE_CLASS_PROPERTY_PREFIX(player, flybob, F, PlayerPawn)
+{
+	PROP_FIXED_PARM(bob, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_FlyBob, bob);
 }
 
 //==========================================================================
@@ -3601,6 +3685,30 @@ DEFINE_CLASS_PROPERTY(viewpitchoffset, F, Weapon)
 {
 	PROP_FIXED_PARM(i, 0);
 	defaults->ViewPitchOffset = i;
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@0b93aef776: the scale the weapon's layers draw at, 1.0 by 1.2 by default.
+//==========================================================================
+DEFINE_CLASS_PROPERTY(weaponscalex, F, Weapon)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_WeaponScaleX, i);
+}
+
+DEFINE_CLASS_PROPERTY(weaponscaley, F, Weapon)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_WeaponScaleY, i);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] uzdoom@cabe0c583e: a multiplier for the holder's turn and look, as FOVScale's without the zoom.
+//==========================================================================
+DEFINE_CLASS_PROPERTY(lookscale, F, Weapon)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_LookScale, i);
 }
 
 //==========================================================================

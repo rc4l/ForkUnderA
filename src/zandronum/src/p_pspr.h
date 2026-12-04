@@ -220,6 +220,7 @@ struct FWeaponBobIn
 	int levelTime;
 	bool bobbing;
 	fixed_t bob;
+	fixed_t viewBob;     // [Doruk-Aksoy] the player class's Player.ViewBob
 	bool swayRunning;     // [rc4l] neither paused, nor the ticker, nor the server lagging
 	fixed_t angleDelta, pitchDelta, jumpVelz, velz, z, prevZ, pitch;
 	bool onground;

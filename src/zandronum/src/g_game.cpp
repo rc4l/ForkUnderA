@@ -154,6 +154,7 @@
 #include "features/aimassist/aimassist.h"   // [Doruk-Aksoy] zx::aimassist::Apply
 #include "mcp_bridge.h"   // [Doruk-Aksoy] MCP_HoldsPause
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
+#include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -1038,23 +1039,25 @@ void G_BuildTiccmd (ticcmd_t *cmd)
 CVAR (Bool,		smooth_mouse,	false,	CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
 // [rc4l] features/handoff: what turning reads of the console player, live in the handoff and from the render copy beside a running tic, where a mouse move still turns the view.
-struct G_TurnPlayer { bool scales; float fovScale; bool spectating; bool freelook; };
+struct G_TurnPlayer { bool armed; float fovScale; float lookScale; bool spectating; bool freelook; };
 static G_TurnPlayer G_TurnPlayerNow ()
 {
 	G_TurnPlayer t;
 	if (zx::handoff::TicInFlight ())
 	{
 		const zx::gamecopy::PlayerRecord *const p = zx::gamecopy::Player (consoleplayer);
-		t.scales = p != NULL && p->playerstate != PST_DEAD && p->hasWeapon && p->weaponFOVScale > 0;
-		t.fovScale = p != NULL ? p->weaponFOVScale : 1.f;
+		t.armed = p != NULL && p->playerstate != PST_DEAD && p->hasWeapon;
+		t.fovScale = t.armed ? p->weaponFOVScale : 0.f;
+		t.lookScale = t.armed && p->weaponType != NULL ? zx::decorateuzdoom::LookScale (p->weaponType) : 0.f;
 		t.spectating = p != NULL && p->bSpectating;
 		// [rc4l] FLevelLocals::IsFreelookAllowed on the copy's flags, dmflags being the main thread's.
 		t.freelook = (dmflags & DF_NO_FREELOOK) ? false : (dmflags & DF_YES_FREELOOK) ? true : !(zx::gamecopy::Level ().flags & LEVEL_FREELOOK_NO);
 		return t;
 	}
 	player_t &p = players[consoleplayer];
-	t.scales = p.playerstate != PST_DEAD && p.ReadyWeapon != NULL && p.ReadyWeapon->FOVScale > 0;
-	t.fovScale = t.scales ? p.ReadyWeapon->FOVScale : 1.f;
+	t.armed = p.playerstate != PST_DEAD && p.ReadyWeapon != NULL;
+	t.fovScale = t.armed ? p.ReadyWeapon->FOVScale : 0.f;
+	t.lookScale = t.armed ? zx::decorateuzdoom::LookScale (p.ReadyWeapon->GetClass ()) : 0.f;
 	t.spectating = p.bSpectating;
 	t.freelook = level.IsFreelookAllowed ();
 	return t;
@@ -1066,12 +1069,8 @@ void G_AddViewPitch (int look, bool mouse)
 	{
 		return;
 	}
-	look <<= 16;
 	const G_TurnPlayer turner = G_TurnPlayerNow ();
-	if (turner.scales)		// No adjustment while dead, with no weapon, or with a non-positive scale.
-	{
-		look = int(look * turner.fovScale);
-	}
+	look = zx::decorateuzdoom::ComputeLookAdjust (look << 16, turner.armed, turner.fovScale, turner.lookScale);
 	// [BB] Allow spectators to freelook no matter what. Note: This probably causes some
 	// sky rendering errors in software mode.
 	if (!turner.freelook && ( turner.spectating == false ) && ( CLIENTDEMO_IsInFreeSpectateMode() == false ))
@@ -1114,12 +1113,8 @@ void G_AddViewAngle (int yaw, bool mouse)
 	{
 		return;
 	}
-	yaw <<= 16;
 	const G_TurnPlayer turner = G_TurnPlayerNow ();
-	if (turner.scales)	// No adjustment while dead, with no weapon, or with a non-positive scale.
-	{
-		yaw = int(yaw * turner.fovScale);
-	}
+	yaw = zx::decorateuzdoom::ComputeLookAdjust (yaw << 16, turner.armed, turner.fovScale, turner.lookScale);
 	LocalViewAngle -= yaw;
 	if (yaw != 0)
 	{

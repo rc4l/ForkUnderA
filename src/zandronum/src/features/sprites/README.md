@@ -59,6 +59,8 @@ now by the tic fraction (`computation/weaponease_compute`), each renderer keepin
 afresh on a new body, so a respawned weapon does not slide in from where the dead one stood. The weapon's style and alpha
 are `ComputeWeaponStyle`, sharing the sprites' fuzz, transsouls and alpha1 rules, and a fullbright layer's
 colour is `ComputeFullbrightColor`; `StyleOf` and `RenderStyleOf` carry an engine style to them and back.
+The weapon's own layers take its class's `WeaponScaleX` and `WeaponScaleY` (`features/decorate-uzdoom`), the height
+growing up from the view's bottom as UZDoom's does; the targeter keeps Doom's 1.0 by 1.2.
 `fua_psprite_check 1` compares the derived quads with GL's bit for bit (`fua_psprite_report`): about
 54,000 frames with a weapon drawn across Freedoom MAP01 and MAP04 firing and the Whodunit maps, 0 differed. GL's own record
 now carries a player-translated layer's colours and an additive layer's blend, which it dropped.

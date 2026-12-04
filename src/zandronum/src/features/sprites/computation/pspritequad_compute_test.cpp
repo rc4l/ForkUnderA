@@ -82,3 +82,45 @@ TEST(PSpriteQuad, WeaponLight)
 	EXPECT_EQ(ComputeBrightenedWeaponLight(90, true, 8), 90);
 	EXPECT_EQ(ComputeBrightenedWeaponLight(90, false, 3), 90);
 }
+
+TEST(PSpriteQuad, AWeaponsBaseScaleStretchesItsLayersAboutTheViewsMiddle)
+{
+	PSpriteQuadIn in = Plain();
+	in.sx = 128;
+	PSpriteQuad plain, wide;
+	ASSERT_TRUE(ComputePSpriteQuad(in, plain));
+	in.baseScaleX = 2.0f;
+	in.baseScaleY = 2.4f;
+	ASSERT_TRUE(ComputePSpriteQuad(in, wide));
+	EXPECT_FLOAT_EQ(wide.x2 - wide.x1, 2 * (plain.x2 - plain.x1));
+	EXPECT_FLOAT_EQ(wide.x1 - 160, 2 * (plain.x1 - 160));
+	EXPECT_FLOAT_EQ(wide.y2 - 1 - wide.y1, 2 * (plain.y2 - 1 - plain.y1));
+}
+
+TEST(PSpriteQuad, AWeaponsScaleYKeepsAFrameOnTheViewsBottomThere)
+{
+	PSpriteQuadIn in = Plain();
+	in.rectTop = 168;   // [Doruk-Aksoy] a 32 tall frame whose bottom row sits on the 320x200 view's bottom
+	PSpriteQuad plain, tall;
+	ASSERT_TRUE(ComputePSpriteQuad(in, plain));
+	EXPECT_FLOAT_EQ(plain.y2 - 1, 200.f);
+	in.baseScaleY = 2.4f;
+	ASSERT_TRUE(ComputePSpriteQuad(in, tall));
+	EXPECT_FLOAT_EQ(tall.y2 - 1, 200.f);
+	EXPECT_FLOAT_EQ(tall.y1, 200.f - 64.f);
+}
+
+TEST(PSpriteQuad, AWeaponScaleYOfZeroDrawsNothing)
+{
+	PSpriteQuadIn in = Plain();
+	in.baseScaleY = 0;
+	PSpriteQuad q;
+	EXPECT_FALSE(ComputePSpriteQuad(in, q));
+}
+
+TEST(PSpriteQuad, TheDefaultBaseScaleIsDoomsAspect)
+{
+	const PSpriteQuadIn in = {};
+	EXPECT_FLOAT_EQ(in.baseScaleX, 1.0f);
+	EXPECT_FLOAT_EQ(in.baseScaleY, 1.2f);
+}
