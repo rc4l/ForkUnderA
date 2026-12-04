@@ -30,6 +30,9 @@ void SendThingAngle(AActor *actor);
 // [rc4l] An actor property a script changed, on a server: the new value to every client (SVC_SETTHINGPROPERTY).
 void SendThingProperty(AActor *actor, int property);
 
+// [Doruk-Aksoy] A player pawn's field a script wrote (features/acs-player-fields), on a server: to every client, or to `client` alone when it is not negative.
+void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client);
+
 // [Doruk-Aksoy] An actor whose translation a state changed (A_SetTranslation), on a server: the new one to every client (SVC_SETTHINGTRANSLATION).
 void SendThingTranslation(AActor *actor);
 

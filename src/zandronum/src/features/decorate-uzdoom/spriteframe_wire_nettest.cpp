@@ -55,7 +55,7 @@ bool ReadDrop(BYTESTREAM_s &r, SentDrop &c) {
 
 TEST(SpriteFrameWire, IsAppendedAfterTheLastExistingCommand) {
 	EXPECT_EQ(105, SVC2_SETPLAYERPSPRITEDEH);
-	EXPECT_EQ(106, SVC2_SETTHINGSPRITEFRAME);
+	EXPECT_EQ(107, SVC2_SETTHINGSPRITEFRAME);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
 
@@ -63,7 +63,7 @@ TEST(SpriteFrameWire, GoldenASpriteAndFrame) {
 	Wire wire;
 	WriteSpriteFrame(wire, { 0x0203, 0x0145, 7 });
 	const BYTE bytes[] = {
-		232, 106,                      // SVC_EXTENDEDCOMMAND, SVC2_SETTHINGSPRITEFRAME
+		232, 107,                      // SVC_EXTENDEDCOMMAND, SVC2_SETTHINGSPRITEFRAME
 		0x03, 0x02,                    // the thing's net id
 		0x45, 0x01,                    // sprite 325
 		7,                             // frame H

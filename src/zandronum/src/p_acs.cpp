@@ -6022,6 +6022,10 @@ enum EACSFunctions
 	ACSF_fua_HandleValid,				// (int h)
 	ACSF_fua_HandlePointer,				// (int h, int aaptr)
 	ACSF_fua_SetActivatorHandle,		// (int h)
+	// [Doruk-Aksoy] features/acs-player-fields: the player a handle's actor is.
+	ACSF_fua_HandlePlayer = 24025,		// (int h [, bool dolls])
+	// [Doruk-Aksoy] features/acs-queries: whether a handle's actor passes one FQ_ filter.
+	ACSF_fua_HandleMatches,				// (int h, int kind [, int a [, int b]])
 	// [Doruk-Aksoy] features/acs-fields: an actor's DECORATE fields by name.
 	ACSF_fua_GetField = 24030,			// (int h, str name [, int index])
 	ACSF_fua_SetField,					// (int h, str name, int value [, int index])
@@ -6067,6 +6071,7 @@ static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && 
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
+static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
 static_assert(ACSF_fua_SetActorData == zx::acshandles::kSetActorData && ACSF_fua_ClearActorData == zx::acshandles::kClearActorData, "the fua_ actor data functions keep their numbers");
 static_assert(ACSF_fua_SetActorOrigin == zx::acsposition::kSetActorOrigin && ACSF_fua_SetActorSize == zx::acsposition::kSetActorSize, "the fua_ position functions keep their numbers");
 static_assert(ACSF_fua_QueryCreate == zx::acsqueries::kQueryCreate && ACSF_fua_FoundCount == zx::acsqueries::kFoundCount, "the fua_ query functions keep their numbers");
@@ -6703,7 +6708,8 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 				AActor *a = SingleActorFromTID(args[0], activator); 
 				return a != NULL ? GetUserVariable(a, varname, 0) : 0;
 			}
-			return 0;
+			// [Doruk-Aksoy] A name no FName holds yet may still be a player pawn's field (features/acs-player-fields).
+			return zx::acsfields::GetField(SingleActorFromTID(args[0], activator), FBehavior::StaticLookupString(args[1]), 0);
 		}
 
 		case ACSF_SetUserArray:
@@ -7574,8 +7580,20 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			zx::acshandles::ClearActorData( zx::acshandles::ActorOf( args[0] ), argCount > 1 ? FBehavior::StaticLookupString( args[1] ) : NULL );
 			return 0;
 
+		// [Doruk-Aksoy] A player field routed through an actor property is set as SetActorProperty sets it.
 		case ACSF_fua_SetField:
-			return zx::acsfields::SetField( zx::acshandles::ActorOf( args[0] ), FBehavior::StaticLookupString( args[1] ), argCount > 3 ? args[3] : 0, args[2] );
+		{
+			const zx::playerfields::PropertyWriter writer = { this, []( void *script, AActor *target, int property, int value )
+				{ static_cast<DLevelScript *>( script )->DoSetActorProperty( target, property, value ); } };
+			return zx::acsfields::SetField( zx::acshandles::ActorOf( args[0] ), FBehavior::StaticLookupString( args[1] ), argCount > 3 ? args[3] : 0, args[2], writer );
+		}
+
+		case ACSF_fua_HandlePlayer:
+			return zx::playerfields::HandlePlayer( zx::acshandles::ActorOf( args[0] ), argCount > 1 && args[1] != 0 );
+
+		case ACSF_fua_HandleMatches:
+			return zx::acsqueries::HandleMatches( zx::acshandles::ActorOf( args[0] ), args[1], argCount - 2, argCount > 2 ? args[2] : 0, argCount > 3 ? args[3] : 0,
+				argCount > 2 && zx::acsqueries::ComputeFilterArg( args[1] ) == zx::acsqueries::kArgName ? FBehavior::StaticLookupString( args[2] ) : NULL );
 		// [Doruk-Aksoy] features/acs-random: a stream by name, a CLIENTSIDE script's apart.
 		case ACSF_fua_Random:
 			return zx::acsrandom::Random( FBehavior::StaticLookupString( args[0] ), fua_clientside, args[1], args[2] );

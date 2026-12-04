@@ -227,7 +227,8 @@
  66 SVC2_FUASOUNDVOLUME                    [Extended] : Actor Short Byte
  67 SVC2_SETTHINGFRAMEDEH                  [Extended] : Actor Long Bool
  68 SVC2_SETPLAYERPSPRITEDEH               [Extended] : Player Long Byte
- 69 SVC2_SETTHINGSPRITEFRAME               [Extended] : Actor Short Byte
+ 69 SVC2_FUASETPLAYERFIELD                 [Extended] : Actor Short Byte Long String
+ 70 SVC2_SETTHINGSPRITEFRAME               [Extended] : Actor Short Byte
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -693,8 +694,9 @@ SVC_VOTEENDED                          : Byte
 103 SVC2_FUASOUNDVOLUME
 104 SVC2_SETTHINGFRAMEDEH
 105 SVC2_SETPLAYERPSPRITEDEH
-106 SVC2_SETTHINGSPRITEFRAME
-107 NUM_SVC2_COMMANDS
+106 SVC2_FUASETPLAYERFIELD
+107 SVC2_SETTHINGSPRITEFRAME
+108 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

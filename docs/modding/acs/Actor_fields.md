@@ -8,7 +8,7 @@
 | Number | Function | Returns |
 |---|---|---|
 | 24030 | `fua_GetField(int h, str name [, int index])` | the field's value, or 0 for an unknown field, index or handle |
-| 24031 | `fua_SetField(int h, str name, int value [, int index])` | 1 after writing a `user_` variable, 0 for anything else |
+| 24031 | `fua_SetField(int h, str name, int value [, int index])` | 1 after writing a `user_` variable or a [player field](Player_fields.md), 0 for anything else |
 
 ## Usage
 
@@ -25,7 +25,9 @@ fua_SetField( h, "user_combo", fua_GetField( h, "user_combo" ) + 1 );
 - **Units as the existing getters give them.** Integers come back as they are, positions and sizes as
   fixed point, angles with a full turn as 1.0, as `GetActorAngle` gives them.
 - **Past ±32,767 map units** a position keeps only its low 32 bits, exactly as `GetActorX` does.
-- **Writes reach `user_` variables only,** as `SetUserVariable` allows. Like `SetUserVariable`, a write
+- **Player pawns' own fields** (`JumpZ`, `ForwardMove1`, `MorphWeapon`, ...) read and write too, and a
+  server's write reaches clients: see [Player fields](Player_fields.md).
+- **Other writes reach `user_` variables only,** as `SetUserVariable` allows. Like `SetUserVariable`, a write
   stays on the machine that made it: a server's write doesn't reach clients. Native fields are changed
   through the existing functions after `fua_SetActivatorHandle`.
 

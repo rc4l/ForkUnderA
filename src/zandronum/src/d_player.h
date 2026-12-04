@@ -201,6 +201,8 @@ public:
 	fixed_t		FullHeight;
 	fixed_t		UseRange;				// [NS] Distance at which player can +use
 	fixed_t		AirCapacity;			// Multiplier for air supply underwater.
+	// [Doruk-Aksoy] UZDoom's per-pawn Player.ViewBob, ViewBobSpeed, FlyBob and WaterClimbSpeed, which scripts may change (features/acs-player-fields).
+	fixed_t		ViewBob, ViewBobSpeed, FlyBob, WaterClimbSpeed;
 	int			TeleportFreezeTime;		// [Doruk-Aksoy] Player.TeleportFreezeTime, read from the class defaults only.
 	const PClass *FlechetteType;
 

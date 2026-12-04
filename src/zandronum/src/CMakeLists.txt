@@ -1775,6 +1775,7 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/mugshot.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp
+	features/acs-player-fields/playerfields.cpp
 	features/acs-queries/acsqueries.cpp
 	features/acs-traces/acstraces.cpp
 	features/acs-random/acsrandom.cpp

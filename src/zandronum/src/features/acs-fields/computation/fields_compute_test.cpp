@@ -104,3 +104,35 @@ TEST(AcsFields, OnlyUserIntsTakeWrites)
 	EXPECT_FALSE(ComputeFieldWrite(ComputeFieldShape(kValInt, 0, 0, false), user, 0, 5));
 	EXPECT_EQ(user[0], 0);
 }
+
+TEST(AcsFields, FloatsReadAsFixedPoint)
+{
+	const float singles[2] = { 0.5f, -6.0f };
+	const FieldShape shape{ kFieldSingle, 2, false };
+	EXPECT_EQ(ComputeFieldRead(shape, singles, 0), kOne / 2);
+	EXPECT_EQ(ComputeFieldRead(shape, singles, 1), -6 * kOne);
+}
+
+// [Doruk-Aksoy] A writable field of each kind takes ACS's value in its own storage.
+TEST(AcsFields, WritesConvertToEachKind)
+{
+	int64_t fixeds[2] = { 0, 0 };
+	EXPECT_TRUE(ComputeFieldWrite(FieldShape{ kFieldFixed, 2, true }, fixeds, 1, -3 * kOne / 2));
+	EXPECT_EQ(fixeds[1], int64_t(-3) * kOne / 2);
+	EXPECT_EQ(fixeds[0], 0);
+	uint32_t angles[1] = { 0 };
+	EXPECT_TRUE(ComputeFieldWrite(FieldShape{ kFieldAngle, 1, true }, angles, 0, kOne / 4));
+	EXPECT_EQ(angles[0], 0x40000000u);
+	bool flags[2] = { false, true };
+	EXPECT_TRUE(ComputeFieldWrite(FieldShape{ kFieldBool, 2, true }, flags, 0, 7));
+	EXPECT_TRUE(ComputeFieldWrite(FieldShape{ kFieldBool, 2, true }, flags, 1, 0));
+	EXPECT_TRUE(flags[0]);
+	EXPECT_FALSE(flags[1]);
+	float singles[2] = { 0, 0 };
+	EXPECT_TRUE(ComputeFieldWrite(FieldShape{ kFieldSingle, 2, true }, singles, 1, 3 * kOne / 4));
+	EXPECT_EQ(singles[1], 0.75f);
+	double reals[1] = { 0 };
+	EXPECT_TRUE(ComputeFieldWrite(FieldShape{ kFieldFloat, 1, true }, reals, 0, -kOne * 5 / 2));
+	EXPECT_EQ(reals[0], -2.5);
+	EXPECT_FALSE(ComputeFieldWrite(FieldShape{ kFieldNone, 1, true }, reals, 0, 1));
+}

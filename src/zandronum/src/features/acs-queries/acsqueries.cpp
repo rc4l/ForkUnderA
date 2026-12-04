@@ -188,13 +188,14 @@ void QueryClear(ScriptQueries &queries, int32_t id, int kind)
 	queries.Clear(id, kind);
 }
 
-bool QueryFilter(ScriptQueries &queries, int32_t id, int kind, int count, int32_t a, int32_t b, const char *name)
+// [Doruk-Aksoy] The filter fua_QueryFilter's arguments make, false for none; `known` whether its class, flag or handle exists.
+static bool MakeFilter(int kind, int count, int32_t a, int32_t b, const char *name, Filter &f, bool &known)
 {
 	const ArgKind arg = ComputeFilterArg(kind);
-	if (arg != kArgNone && count < 1)
+	if (arg == kArgInvalid || (arg != kArgNone && count < 1))
 		return false;
-	Filter f = { kind, arg == kArgNone ? 0 : a, count >= 2 ? b : ComputeFilterDefaultB(kind) };
-	bool known = true;
+	f = Filter{ kind, arg == kArgNone ? 0 : a, count >= 2 ? b : ComputeFilterDefaultB(kind) };
+	known = true;
 	if (arg == kArgName)
 	{
 		if (name == NULL || *name == 0)
@@ -204,7 +205,24 @@ bool QueryFilter(ScriptQueries &queries, int32_t id, int kind, int count, int32_
 	}
 	else if (arg == kArgHandle)
 		known = acshandles::ActorOf(a) != NULL;
-	return queries.AddFilter(id, f) && known;
+	return true;
+}
+
+bool QueryFilter(ScriptQueries &queries, int32_t id, int kind, int count, int32_t a, int32_t b, const char *name)
+{
+	Filter f;
+	bool known;
+	return MakeFilter(kind, count, a, b, name, f, known) && queries.AddFilter(id, f) && known;
+}
+
+bool HandleMatches(AActor *actor, int kind, int count, int32_t a, int32_t b, const char *name)
+{
+	Filter f;
+	bool known;
+	if (actor == NULL || !MakeFilter(kind, count, a, b, name, f, known))
+		return false;
+	ActorFilters filters(std::vector<Filter>{ f });
+	return filters.Resolve() && filters.Matches(actor);
 }
 
 bool FilterNameKnown(int kind, const char *name)

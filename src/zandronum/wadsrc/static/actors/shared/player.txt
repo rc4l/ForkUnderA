@@ -33,6 +33,10 @@ Actor PlayerPawn : Actor native
 	Player.MugShotMaxHealth 0
 	Player.FlechetteType "ArtiPoisonBag3"
 	Player.AirCapacity 1
+	Player.ViewBob 1 // [Doruk-Aksoy] UZDoom's view bob, its speed, the flying bob and the water climb, held by each pawn
+	Player.ViewBobSpeed 20
+	Player.FlyBob 1
+	Player.WaterClimbSpeed 3.5
 	Player.TeleportFreezeTime 18 // [Doruk-Aksoy] UZDoom's: the tics a teleport freezes the player for
 	Player.RejumpDelay -1 // [rc4l] the engine's own rejump rules
 	Player.MvType 0 // [rc4l] 0 = Doom physics (see features/quake-movement)

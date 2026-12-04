@@ -441,6 +441,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUASOUNDVOLUME ),	// [Doruk-Aksoy] ACS SoundVolume: an actor's channel volume (features/acs-parity)
 	ENUM_ELEMENT ( SVC2_SETTHINGFRAMEDEH ),	// [Doruk-Aksoy] a thing's frame by DeHackEd number (features/mbf21)
 	ENUM_ELEMENT ( SVC2_SETPLAYERPSPRITEDEH ),	// [Doruk-Aksoy] a player layer's frame by DeHackEd number (features/mbf21)
+	ENUM_ELEMENT ( SVC2_FUASETPLAYERFIELD ),	// [Doruk-Aksoy] a player pawn's field a script wrote (features/acs-player-fields)
 	ENUM_ELEMENT ( SVC2_SETTHINGSPRITEFRAME ),	// [Doruk-Aksoy] a thing's sprite and frame apart from its state (A_CopySpriteFrame)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),

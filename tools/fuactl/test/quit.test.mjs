@@ -85,15 +85,15 @@ test("a quit whose reply never comes, because the engine closed first, still cou
 // [rc4l] The template harness and fps share one launch-measure-teardown path, so it must always tear down.
 test("a locked instance is launched locked, handed over connected, and stopped and closed after", async () => {
   const seen = [];
-  const inst = { port: 7799, token: "t", log: "nowhere.log" };
+  const inst = { port: 7799, token: "t", log: "nowhere.log", cvars: { fua_dg_spirv_optimize: 1 } };
   const deps = {
     launch: async (o) => { seen.push(`launch lock=${o.lock} map=${o.map}`); return inst; },
-    connect: async (port, token) => { seen.push(`connect ${port} ${token}`); return { close: () => seen.push("close") }; },
+    connect: async (port, token) => { seen.push(`connect ${port} ${token}`); return { close: () => seen.push("close"), noteCvars: (v) => seen.push(`cvars ${JSON.stringify(v)}`) }; },
     stop: async (i) => { seen.push(`stop ${i.port}`); },
   };
   const out = await withLockedInstance({ map: "MAP10" }, async (c, i) => { seen.push(`body ${i.port}`); return 42; }, deps);
   assert.equal(out, 42);
-  assert.deepEqual(seen, ["launch lock=true map=MAP10", "connect 7799 t", "body 7799", "close", "stop 7799"]);
+  assert.deepEqual(seen, ["launch lock=true map=MAP10", "connect 7799 t", 'cvars {"fua_dg_spirv_optimize":1}', "body 7799", "close", "stop 7799"]);
 });
 
 test("a locked instance that crashed reports its crash log, and one that failed otherwise its own error", async () => {

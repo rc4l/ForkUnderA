@@ -369,7 +369,7 @@ export async function launchInstance(opts = {}) {
   if (!opts.logDir && proc.pid) {
     try { writeLogDirOwner(logDir, { enginePid: proc.pid }); } catch { /* [Doruk-Aksoy] Without it the folder is kept a day, as an older launch's is. */ }
   }
-  return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden };
+  return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden, cvars: { ...opts.cvars } };
 }
 
 // [rc4l] How proc ended ({ code, signal }) once it has, or null when it is still running after timeoutMs.

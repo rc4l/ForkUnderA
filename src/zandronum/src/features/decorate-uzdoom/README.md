@@ -118,7 +118,7 @@ copy's bob), the inventory
   (`ComputeSetsMugShot`), ACS's only in a netgame as UZDoom's; a server sends each such player alone
   (`SendMugShotState`). `player.camera` reports the face's last state, the weapon layer's offset and the blend's alpha.
 - `A_CopySpriteFrame` copies as `ComputeCopySpriteFrame` says, on the server or for a client's own actor, and the
-  server sends a networked actor's new look (net-replication's `SendCopiedLook`: `SetThingSpriteFrame`, SVC2 106, after
+  server sends a networked actor's new look (net-replication's `SendCopiedLook`: `SetThingSpriteFrame`, SVC2 107, after
   `SetThingFrame` when the copy is onto the caller, which a client could otherwise enter a tic later and redraw).
 - `A_SprayDecal` (uzdoom@5fe04dfd20, ba43244764, c6eba62f73; DECORATE gets only `decalname` and `dist`, as in UZDoom)
   is `features/decals`' `MarkActorSpray`, which every client runs for itself and a server refuses. A snapshot
