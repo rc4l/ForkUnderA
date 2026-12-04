@@ -2950,7 +2950,7 @@ static void AddStockExtra(const char *pk3, int gameInfoSays, bool autoload, cons
 	in.switchedOff = Args->CheckParm(offSwitch) != 0;
 	in.noExtras = Args->CheckParm("-noextras") != 0;
 	in.shareware = (gameinfo.flags & GI_SHAREWARE) != 0;
-	in.dedicated = NETWORK_GetState() == NETSTATE_SERVER;
+	in.dedicated = zx::net::IsServer();
 	if (!zx::stockextras::ComputeLoadStockExtra(in)) return;
 	const char *file = BaseFileSearch(pk3, NULL, true);
 	if (file != NULL && D_AddFile(allwads, file, true, -1))
