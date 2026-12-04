@@ -51,6 +51,7 @@ struct Baggage;
 class FScanner;
 struct FActorInfo;
 class FArchive;
+class FIntCVar;
 
 // Sprites that are fixed in position because they can have special meanings.
 enum
@@ -285,6 +286,9 @@ struct FActorInfo
 	TArray<const PClass *> ForbiddenToPlayerClass;
 	void *FuaLightAssociations = nullptr;	// [Doruk-Aksoy] features/gldefs: the class's GLDEFS frame lights, once kept in every actor
 	bool FuaLightsAttached = false;		// [Doruk-Aksoy] features/gldefs: an actor of the class was given a dynamic light since GLDEFS was read
+	FIntCVar *DistanceCheck = nullptr;	// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar past whose distance from the view the class is not drawn
+	uint32_t RenderRequired = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have to draw the class
+	uint32_t RenderHidden = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features that keep a renderer having one from drawing it
 };
 
 // [rc4l] uzdoom@15dbbc913 -- a plain TMap now, with the entry carrying the map special and its

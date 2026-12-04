@@ -14,6 +14,8 @@ functions and compare, and it stays tied to that actor for the actor's whole lif
 | 24021 | `fua_HandleValid(int h)` | whether the handle's actor still exists |
 | 24022 | `fua_HandlePointer(int h, int aaptr)` | the handle of the actor that `aaptr` (`AAPTR_TARGET`, `AAPTR_MASTER`, `AAPTR_TRACER`, ...) points to from `h`'s actor, or 0 |
 | 24023 | `fua_SetActivatorHandle(int h)` | 1 after making `h`'s actor the activator; 0 for a stale handle, keeping the old activator |
+| 24025 | `fua_HandlePlayer(int h [, bool dolls])` | the player number of the handle's actor, or -1; see [Player fields](Player_fields.md) |
+| 24026 | `fua_HandleMatches(int h, int filter [, a [, b]])` | whether the handle's actor passes one [query filter](Actor_queries.md); see [Player fields](Player_fields.md) |
 
 ## Usage
 

@@ -500,6 +500,23 @@ void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, U
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSetPlayerField command;
+	command.SetActor( pActor );
+	command.SetField( field );
+	command.SetElement( element );
+	command.SetValue( value );
+	command.SetText( text );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 void SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	ServerCommands::FuaSetMusicVolume command;

@@ -27,4 +27,26 @@ int ComputeSelfDamage(int damage, double selfDamageFactor, bool telefrag)
 	return telefrag ? damage : static_cast<int>(damage * selfDamageFactor);
 }
 
+bool ComputeDistanceCheckHides(double dx, double dy, double dz, int check)
+{
+	if (check < 0) return false;
+	const double far = static_cast<double>(check);
+	return dx * dx + dy * dy + dz * dz >= far * far;
+}
+
+const char *const kRenderFeatureNames[kRenderFeatureCount] = { "Flat Sprites", "3D Models", "Sloped 3D floors", "Full Freelook", "Roll Sprites",
+	"Unclipped Sprites", "Material Shaders", "Post-processing Shaders", "Brightmaps", "Custom COLORMAP lumps", "Uses Polygon rendering", "Truecolor Enabled", "Voxels" };
+
+uint32_t ComputeRendererCaps(bool drawVoxels)
+{
+	const uint32_t hardware = kRffFlatSprites | kRffModels | kRffSlope3DFloors | kRffTiltPitch | kRffRollSprites | kRffPolygonal | kRffMatShader |
+		kRffPostShader | kRffBrightmap | kRffTrueColor;
+	return hardware | (drawVoxels ? kRffVoxels : 0u);
+}
+
+bool ComputeRenderFeatureHidden(uint32_t required, uint32_t hidden, uint32_t caps, bool filterOff)
+{
+	return (!filterOff && (required & ~caps) != 0) || (hidden & caps) != 0;
+}
+
 }} // namespace zx::decorateuzdoom

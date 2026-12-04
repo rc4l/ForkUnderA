@@ -72,6 +72,7 @@
 #include "features/telemetry/telemetry.h"
 #include "g_shared/sbar.h"	// [rc4l] ST_FormatMapName
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
+#include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
 
 // From mcp_bridge.cpp -- send one framed NDJSON line to every connected client (thread-safe).
 void MCP_Bridge_SendJson( const char *json );
@@ -1297,7 +1298,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		out.Format( "{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"yaw\":%.4f,\"pitch\":%.4f,"
 					"\"viewz\":%.3f,\"floorz\":%.3f,\"ceilingz\":%.3f,\"sector\":%d,"
 					"\"fov\":%.3f,\"desiredFov\":%.3f,\"map\":\"%s\","
-					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\",\"invBlendA\":%d}",
+					"\"wsx\":%.3f,\"wsy\":%.3f,\"blendA\":%.4f,\"mugshot\":\"%s\",\"invBlendA\":%d,\"viewFov\":%.3f}",
 					FIXED2FLOAT( mo->x ), FIXED2FLOAT( mo->y ), FIXED2FLOAT( mo->z ),
 					yaw, pitch,
 					FIXED2FLOAT( viewz ), FIXED2FLOAT( mo->floorz ), FIXED2FLOAT( mo->ceilingz ),
@@ -1306,7 +1307,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 					players[consoleplayer].FOV, players[consoleplayer].DesiredFOV,
 					level.MapName.GetChars(),
 					weapon != NULL ? FIXED2FLOAT( weapon->sx ) : 0.0, weapon != NULL ? FIXED2FLOAT( weapon->sy ) : 0.0,
-					players[consoleplayer].BlendA, mugshot.GetChars(), invBlend );
+					players[consoleplayer].BlendA, mugshot.GetChars(), invBlend,
+					// [Doruk-Aksoy] The FOV the view draws with this frame, a camera actor's CameraFOV when the player looks through one.
+					FOV_InterpolatedForFrame( consoleplayer ) );
 		SendOk( id, out.GetChars() );
 	}
 	else if ( cmd == "player.setpos" )

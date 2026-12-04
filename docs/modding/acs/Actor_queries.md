@@ -50,6 +50,8 @@ for( int i = 0; i < n; i++ )
 
 - **Every filter must match.** Filters stay until `fua_QueryClear`, so a loop can run the same query every
   tic. Cheap checks run first and line of sight last, whatever order they were added in.
+- **One actor against one filter:** `fua_HandleMatches(h, filter [, a [, b]])` takes the same filters
+  ([Player fields](Player_fields.md)).
 - **A handle filter whose actor is gone matches nothing,** so a dead viewer's `FQ_SIGHT` keeps no one.
   An unknown class or flag matches nothing either, except `FQ_NOTCLASS`, which then keeps everyone.
 - **Results** are kept as handles until the query runs again or is freed, and read at the script's own

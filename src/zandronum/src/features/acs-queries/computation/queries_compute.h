@@ -22,6 +22,8 @@ enum Function
 	kFindActorsOfClass = 24046,
 	kFoundActor = 24047,
 	kFoundCount = 24048,
+	// [Doruk-Aksoy] One handle against one filter, by the handles' block.
+	kHandleMatches = 24026,
 };
 
 // [Doruk-Aksoy] The FQ_ filter kinds, as zcommon.bcs numbers them.

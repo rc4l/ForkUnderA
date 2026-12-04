@@ -1162,6 +1162,116 @@ actor PowerFireMirror : PowerReflection
 
 A monster gets the curse from a projectile or a script, for example with `A_GiveInventory("ChickenHex", 1, AAPTR_TRACER)`.
 
+### The view, weapons and drawing
+
+| Property | Effect |
+|---|---|
+| `CameraFOV` | The field of view a player sees through this actor when it is their camera (`ChangeCamera`, `Thing_SetCamera`). 90 by default. |
+| `Player.ViewBob` | Scales how high the view and the weapon bob, held between 0 and 1.5. 1 by default. |
+| `Player.ViewBobSpeed` | How many tics one view bob takes. 20 by default; 0 stops the bob from moving. |
+| `Player.FlyBob` | Scales how much a flying player's body bobs. 1 by default, 0 for none. |
+| `Weapon.WeaponScaleX`, `Weapon.WeaponScaleY` | The scale the weapon's layers draw at, its flash and overlays included. 1.0 and 1.2 by default, Doom's aspect; the height grows up from the bottom of the view. |
+| `Weapon.LookScale` | Scales how far the mouse and the joystick turn and look while the weapon is held, on top of any zoom's `FOVScale`. 0 (no change) by default. |
+| `Inventory.AltHUDIcon` | The icon the alternative HUD (`hud_althud`) draws for the item, in place of its `Inventory.Icon`. |
+| `DistanceCheck` | Names an `int` CVar: the actor is not drawn at that distance from the view or farther. 0 hides it always, a negative value never. Classes that inherit from it keep it. |
+| `RenderRequired`, `RenderHidden` | Renderer features as a sum of bits: the actor is not drawn when the renderer lacks one it requires or has one it hides from. |
+
+The features, as numbers, since DECORATE has no names for them: flat sprites 1, models 2, sloped 3D floors 4, full freelook 8,
+roll sprites 16, unclipped sprites 32, material shaders 64, post-processing shaders 128, brightmaps 256, custom COLORMAP lumps 512,
+polygon rendering 1024, truecolor 2048, voxels 4096. Our renderers have all but unclipped sprites (32) and custom COLORMAP
+lumps (512), as UZDoom's hardware renderers do; voxels while `r_drawvoxels` is on. `r_showcaps` lists them.
+
+```
+// A security monitor that shows its room through a narrow 60-degree lens.
+actor NarrowMonitorCam
+{
+    CameraFOV 60
+    +NOGRAVITY
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A -1
+        Stop
+    }
+}
+```
+
+```
+// A heavy marine whose view bobs half as high and half as fast, and whose body hangs still while flying.
+actor HeavyMarine : DoomPlayer
+{
+    Player.ViewBob 0.5
+    Player.ViewBobSpeed 40
+    Player.FlyBob 0
+}
+```
+
+```
+// A wide cannon drawn twice as wide and tall as other weapons, slow to turn with, and a key whose alternative HUD icon is a plain glyph.
+actor WideCannon : Weapon
+{
+    Weapon.WeaponScaleX 2.0
+    Weapon.WeaponScaleY 2.4
+    Weapon.LookScale 0.5
+    Weapon.AmmoUse 0
+    States
+    {
+    Ready:
+        CANN A 1 A_WeaponReady
+        Loop
+    Deselect:
+        CANN A 1 A_Lower
+        Loop
+    Select:
+        CANN A 1 A_Raise
+        Loop
+    Fire:
+        CANN A 10
+        Goto Ready
+    }
+}
+
+actor GlyphKey : RedCard
+{
+    Inventory.AltHUDIcon "GLYPA0"
+}
+```
+
+A CVar the player sets in the options decides how far grass is drawn, in CVARINFO:
+
+```
+// CVARINFO
+user int grass_drawdist = 1024;
+```
+
+```
+// Grass tufts drawn only within the player's chosen distance, and a lamp drawn only by renderers that have models (2).
+actor GrassTuft
+{
+    DistanceCheck "grass_drawdist"
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        GRAS A -1
+        Stop
+    }
+}
+
+actor ModelLamp
+{
+    RenderRequired 2
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        MLMP A -1
+        Stop
+    }
+}
+```
+
 ## Flags
 
 | Flag | Effect |

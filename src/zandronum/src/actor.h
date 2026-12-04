@@ -927,9 +927,12 @@ enum
 	AMETA_FloatBobFactor,		// fixed, 1.0 by default
 	AMETA_DropAmmoFactorMultiplier,	// fixed, 1.0 by default
 	AMETA_PuzzFailSound,		// sound, *puzzfail by default
-	AMETA_WaterClimbSpeed,		// fixed, 3.5 by default
 	AMETA_ReflectType,			// int, 0 by default
 	AMETA_MorphMonsterClass,	// name, none by default
+	AMETA_CameraFOV,			// fixed, 90 by default
+	AMETA_WeaponScaleX,			// fixed, 1.0 by default
+	AMETA_WeaponScaleY,			// fixed, 1.2 by default
+	AMETA_LookScale,			// fixed, 0 (no adjustment) by default
 };
 
 struct FDropItem 

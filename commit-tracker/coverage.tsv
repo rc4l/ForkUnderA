@@ -3608,10 +3608,10 @@ a97f67edb61730e11c3bb428e7191ec29be5257d	2016-04-11T21:12:35Z	- fixed: P_GetMidT
 5d528fe31782e9ff1846d646c9ae663a6baa8429	2016-04-11T23:23:12Z	- fixed: PCD_ENDTRANSLATION was missing a NULL pointer check.	pending		/
 e1a683b9ecd2a9e62fdabbf9bc8b93185f2711a4	2016-04-12T13:49:13Z	- fixed minimum damage check in PowerDamage.	pending		/
 a411b93e1dcafa81b657c2ae74e91e9feb43ca30	2016-04-12T14:01:08Z	- fixed: The dynamic pulse light should always use its maximum size for linking into the sector lists, just like the other types with changing size do.	pending		/
-3f0ed5d2529b7d6b4870303d28a0c8a22149b563	2016-04-12T17:44:12Z	- added a distancecheck property to AActor that allows a given CVAR to be used as maximum display distance for actors of this type.	pending		/
+3f0ed5d2529b7d6b4870303d28a0c8a22149b563	2016-04-12T17:44:12Z	- added a distancecheck property to AActor that allows a given CVAR to be used as maximum display distance for actors of this type.	adapted	DistanceCheck names an int CVar, kept on FActorInfo	f9a323cdf
 a1a022581d24e75f975b64b61b0d70963f3c6e3f	2016-04-12T17:44:34Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-bec3208efd332a1ca6dcc4d5d115a16c94f5e32c	2016-04-12T17:50:29Z	- added support for distancecheck property.	pending		/
-21b45fc0eb1f1e31800a2655d83a16d79e05a29a	2016-04-12T20:42:02Z	- fixed: distancecheck as a class property needs to be copied manually to subclasses.	pending		/
+bec3208efd332a1ca6dcc4d5d115a16c94f5e32c	2016-04-12T17:50:29Z	- added support for distancecheck property.	adapted	no-file-overlap: the cull is in features/sprites/spritebuild.cpp's ViewRejects, which replaced gl_bsp	f9a323cdf
+21b45fc0eb1f1e31800a2655d83a16d79e05a29a	2016-04-12T20:42:02Z	- fixed: distancecheck as a class property needs to be copied manually to subclasses.	adapted	no-file-overlap: the copy is in dobjtype.cpp's CreateDerivedClass, where our derived actor info is made	f9a323cdf
 efce248a98b9af1cf477a935f8d579eb5afbbd32	2016-04-12T20:42:33Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 45cfea17f5b1dfecf4c458c8aba4d11f83d9b1ff	2016-04-13T08:34:04Z	- removed unused variable.	pending		/
 d88a5ac353ec15150865d0dbe7d7503b25535e58	2016-04-13T08:48:39Z	- make distancecheck 3D and use the actual view position for calculation.	pending		/
@@ -5072,7 +5072,7 @@ efcd5a86833ff671e396c8ae0b84f9c3dd629188	2016-10-08T20:18:51Z	- forgot to delete
 ad43f2bc7ea41211214dc25ccfd166b3deb9af68	2016-10-09T19:54:23Z	- parse the list of class/struct fields and add the PField entries to their type. - fixed a few issues with trying to access a class's Type before it got initialized.	pending		/
 4ecd7dd13ab409045dc15ef270ae7ac8ebb711a0	2016-10-09T20:01:23Z	- a bit of cleanup.	pending		/
 e84d6a06d8c4ba8aa67a9b48fe4a2e8e9030d712	2016-10-09T23:18:47Z	- changed PClass:AddField so that it doesn't create defaults if none are present. The ZScript compiler will not create any defaults until after all fields have been added and this function created bad data if it was run on a class without defaults. - added checks for duplicate field names. - moved the tree node symbol tables out of PSymbolTreeNode to the worker data. That symbol is a bad location because it restricts the usefulness of the symbol class which is also needed for variables which use different AST structs. - fixed some memory management issues with the work classes for the compiler that became apparent after moving the symbol tables in there. In several places these were copied around, possibly losing data.	pending		/
-1fab0cc5142e83958e70334ff6efc3395554c789	2016-10-10T05:35:47Z	- Added: PlayerPawn property "Player.ViewBob" which acts as a MoveBob/StillBob multiplier.	pending		/
+1fab0cc5142e83958e70334ff6efc3395554c789	2016-10-10T05:35:47Z	- Added: PlayerPawn property "Player.ViewBob" which acts as a MoveBob/StillBob multiplier.	adapted	Player.ViewBob as class meta, scaling the weapon bob (FWeaponBobIn::viewBob)	f9a323cdf
 40df46f94e250000f471870229931a00a027b32f	2016-10-10T05:39:02Z	Implement OpenGL versions of GPU objects	pending		/
 a771a3edd4b9794a1afea4317250ad0b2c95642a	2016-10-10T08:47:43Z	Fixed potential crash caused by A_Warp()	pending		/
 31ca5a1900062e5e5bee074d8b2c4919361cf55b	2016-10-10T08:48:50Z	Added OverlayX/Y(int layer)	pending		/
@@ -5294,8 +5294,8 @@ ec9dd3f5afe605a6dedfc24468a01bfae18e4032	2016-10-21T11:53:32Z	- Fixed compiler e
 f5e4c4b1096aa8d9e8b2e880a49016409fd4465e	2016-10-21T14:35:07Z	- implemented the '<>=' operator - more as a VM coding exercise than for its usefulness, though.	pending		/
 5bed0a2b3973a69ba9dd6f8bf2ac98d308050ae1	2016-10-21T15:41:39Z	- implemented class member access for variables. (Struct members and functions not done yet.)	pending		/
 89416835a8426c79cf36a55c297e20a55810dcf8	2016-10-21T17:18:39Z	- preparations for null pointer support. - add pointer support to FxAssign.	pending		/
-e0efdd97b378b4a63ebb8c8bc6dce009609e7297	2016-10-21T17:24:39Z	- Added: PlayerPawn property "Player.ViewBob" which acts as a MoveBob/StillBob multiplier.	pending		/
-21b690a3c77377e18a3e004d4e556701f93a4ac1	2016-10-21T17:24:39Z	Fixed: Player.ViewBob should be multiplying the bobbing height in P_CalcHeight, not the velocity of the bobbing.	pending		/
+e0efdd97b378b4a63ebb8c8bc6dce009609e7297	2016-10-21T17:24:39Z	- Added: PlayerPawn property "Player.ViewBob" which acts as a MoveBob/StillBob multiplier.	adapted	Player.ViewBob as class meta, scaling the weapon bob (FWeaponBobIn::viewBob)	f9a323cdf
+21b690a3c77377e18a3e004d4e556701f93a4ac1	2016-10-21T17:24:39Z	Fixed: Player.ViewBob should be multiplying the bobbing height in P_CalcHeight, not the velocity of the bobbing.	adapted	ViewBob scales P_CalcHeight's bob, held 0..1.5 (ComputeViewBobHeight)	f9a323cdf
 b1289fa783019b9fedb4229be792b5e766d09018	2016-10-21T17:24:40Z	- fixed: The serialiter functionfor FDoorAnimation accessed the invalid destination pointer when loading a savegame.	pending		/
 3b0b0baf05df434bfa984d429f6f5f34a814545b	2016-10-21T17:31:08Z	Merge branch 'master' of https://github.com/rheit/zdoom into zscript	pending		/
 9cf9cc1318719d3a89f5deb0441ca7e74265af80	2016-10-21T17:37:12Z	Merge http://github.com/rheit/zdoom	pending		/
@@ -7297,7 +7297,7 @@ f1b3d60b2f606b3fd2f96209de3c4d81211ca70b	2017-02-08T12:37:13Z	- PSymbol does not
 31223ca180b0b3199fa0c6a04e47548ec356150d	2017-02-08T13:34:39Z	- remove all symbols that get linked into the symbol table from the garbage collector.	pending		/
 a6785afddbd8d9891e10cbbfbf8a1e2405094020	2017-02-08T14:47:22Z	- optimized the FName versions of IsDescendantOf and IsKindOf. These can be done without first looking up the class type itself.	pending		/
 2ca0e347850a94231f4dbfdd9c1603fbb1964aa0	2017-02-08T15:42:13Z	- turned many of PClassPlayerPawn's strings into names and moved all scalar properties into APlayerPawn.	pending		/
-eebe09fb59760d48ed71bba09272ef9a837697dd	2017-02-08T15:57:48Z	- moved the scalar class properties of PClassInventory into AInventory.	pending		/
+eebe09fb59760d48ed71bba09272ef9a837697dd	2017-02-08T15:57:48Z	- moved the scalar class properties of PClassInventory into AInventory.	pending	Inventory.AltHUDIcon property taken in f9a323cdf; the rest moves ZScript class properties	/
 c77f6636f82cb3bd15050f454ea8845fd7dc4e4b	2017-02-08T17:11:23Z	- moved the three remaining variables from PClassInventory to PClassActor so that PClassInventory can be removed.	pending		/
 dd102caf13d2e558a680be604d12d12b5b651da7	2017-02-08T17:17:09Z	- Fixed: SetCamera didn't have the 'action' identifier, nor did it use the actual 'cam' actor provided, rendering it nonfunctional.	pending		/
 68e9918ed5b3b110bca97567a9000c5d59c38523	2017-02-08T18:10:11Z	- moved player color sets and pain flashes into global variables.	pending		/
@@ -8952,14 +8952,14 @@ f1a6ef9cc85e51a9f42b85dcbffc1eb495a41132	2017-07-26T17:34:17Z	- changed sv_singl
 7d21fe6d754c937c0c5c1483043dd83ee263ab1f	2017-07-29T17:26:53Z	- Fix mouse position being wrong when vid_scalemode is active	pending		/
 af32edd0540bbfc1a9801ccacb251117c0935661	2017-07-29T20:47:10Z	- fixed linux compile	pending		/
 0df2779004d88e6f0e578d93910444c5973bd592	2017-07-29T21:03:18Z	- fixed mac compile(hopefully?)	pending		/
-80bb1d908ac2e19cf7094e71fd1f31d1235405a7	2017-07-29T21:03:43Z	- basic groundwork for render feature visibility flags. I haven't gotten very far with it yet, but since I am taking a break I am going to commit what I have and continue it later.	pending		/
-64deba45a377016a7c4690c57bffb7d424417fed	2017-07-29T21:03:43Z	- added another render filter	pending		/
-9a9fe7c133f92263e57925275bbd6c6da39e47ae	2017-07-29T21:03:43Z	- implemented GetCaps() for OpenGL - renamed RFF_FRAGMENTSHADER to RFF_MATSHADER - D_Display now calls Renderer->GetCaps() and stores it in a global variable for later use.	pending		/
-8bb56871591146669ebd6a7a8349119b3d26d0c3	2017-07-29T21:03:43Z	- Implemented GetCaps() for the software renderer - fixed: Forgot to describe Brightmap capability in the GL Renderer	pending		/
-712d21e26ade76a06e87467681b0430e9440b5a8	2017-07-29T21:03:43Z	- implement per-renderer sprite hiding based on the actor's render feature flags - hook the thing up to zscript (does not currently compile)	pending		/
-91ff447a907c11ab98195ed2a7da02815ab921b9	2017-07-29T21:03:43Z	- fixed compile from last commit - refactored the zscript hookup a bit, made it actually work	pending		/
-1bfc2faa4959d444f5a38d6e05a6a8a6c4aa7835	2017-07-29T21:03:43Z	- added 'r_showcaps' command which serves as a documentation for available flags and shows what flags are in use by the current rendering settings	pending		/
-b6c15b997a26f8bd99d2fc7cb42606083c4fd253	2017-07-29T21:03:43Z	- added 'r_debug_disable_vis_filter' cvar for debug purposes, to show all objects regardless of their actor filter fields.	pending		/
+80bb1d908ac2e19cf7094e71fd1f31d1235405a7	2017-07-29T21:03:43Z	- basic groundwork for render feature visibility flags. I haven't gotten very far with it yet, but since I am taking a break I am going to commit what I have and continue it later.	adapted	no-file-overlap: the RFF_ bits as an enum in decorateprops_compute; DECORATE has no names, as UZDoom's	f9a323cdf
+64deba45a377016a7c4690c57bffb7d424417fed	2017-07-29T21:03:43Z	- added another render filter	adapted	no-file-overlap: RFF_VOXELS while r_drawvoxels is on	f9a323cdf
+9a9fe7c133f92263e57925275bbd6c6da39e47ae	2017-07-29T21:03:43Z	- implemented GetCaps() for OpenGL - renamed RFF_FRAGMENTSHADER to RFF_MATSHADER - D_Display now calls Renderer->GetCaps() and stores it in a global variable for later use.	adapted	ComputeRendererCaps: UZDoom's hardware set for both our renderers	f9a323cdf
+8bb56871591146669ebd6a7a8349119b3d26d0c3	2017-07-29T21:03:43Z	- Implemented GetCaps() for the software renderer - fixed: Forgot to describe Brightmap capability in the GL Renderer	adapted	no-file-overlap: the brightmap cap is in decorateprops_compute's ComputeRendererCaps; no software renderer here	f9a323cdf
+712d21e26ade76a06e87467681b0430e9440b5a8	2017-07-29T21:03:43Z	- implement per-renderer sprite hiding based on the actor's render feature flags - hook the thing up to zscript (does not currently compile)	adapted	RenderRequired/RenderHidden on FActorInfo, tested in NeverDrawn (ComputeRenderFeatureHidden)	f9a323cdf
+91ff447a907c11ab98195ed2a7da02815ab921b9	2017-07-29T21:03:43Z	- fixed compile from last commit - refactored the zscript hookup a bit, made it actually work	adapted	the properties set FActorInfo fields, copied to subclasses	f9a323cdf
+1bfc2faa4959d444f5a38d6e05a6a8a6c4aa7835	2017-07-29T21:03:43Z	- added 'r_showcaps' command which serves as a documentation for available flags and shows what flags are in use by the current rendering settings	adapted	no-file-overlap: r_showcaps is in features/decorate-uzdoom/renderfeatures.cpp	f9a323cdf
+b6c15b997a26f8bd99d2fc7cb42606083c4fd253	2017-07-29T21:03:43Z	- added 'r_debug_disable_vis_filter' cvar for debug purposes, to show all objects regardless of their actor filter fields.	adapted	r_debug_disable_vis_filter as a dev-mode cvar	f9a323cdf
 e1dddf8c3eb2120c9fd96da565cb882a5fcb255f	2017-07-30T09:24:04Z	Removed obsolete mapinfo entry from common Doom GAMEINFO definition	pending		/
 6a5bad0beb0adcd563f91242093edd999c48219d	2017-07-30T09:26:18Z	Added developer message about unknown GAMEINFO entry	pending		/
 d5733f515c52119e37e67d36e1d165f98263a38d	2017-07-30T11:59:25Z	- Support binding textures for custom PP shaders	adapted	no-file-overlap: ours lives in features/postprocess and the Diligent backend; Texture lines, uploaded once from the engine material pixels	9e9cf06a
@@ -9048,7 +9048,7 @@ e424ef63f2c6c4e42d7d06eb0037fd80f48bceb2	2017-08-27T07:58:25Z	- fixed: Sprites d
 8c146e4e71e66ad3c8357f5d67f7a876992392b3	2017-08-27T15:27:49Z	- Transfer light support	pending		/
 293f62fcd20c89ed539c0c89ab920c998e3e19ec	2017-08-27T21:26:54Z	- Striped wall (lightlist) support - Add two extra clipping planes to poly backend - Make ShadedTriVertex internal to drawer backend	pending		/
 27dfebdb7da908d7e762fa7dd6126fac854a798f	2017-08-28T23:22:10Z	- Fix plane light levels used when a sector has a lightlist	pending		/
-42db31b816ef8e2ec20c3292f5a2ed200138dc1b	2017-08-29T01:14:11Z	Added per-actor camera FOV.	pending		/
+42db31b816ef8e2ec20c3292f5a2ed200138dc1b	2017-08-29T01:14:11Z	Added per-actor camera FOV.	adapted	CameraFOV as class meta, read by R_SetFOV and FOV_InterpolatedForFrame for a non-player camera	f9a323cdf
 30966ef9516eb3f646b1358aba133474c0bd002b	2017-08-29T01:14:11Z	Use a fallback FOV for the R_SetFOV call.	pending		/
 541fac8c6b9a530a95a38895152106ff9e71e9f4	2017-08-29T01:14:11Z	Cleaned up and shorted the code for R_SetFOV.	pending		/
 20d7c01fc84b88c004bf49506c869bfe1a987193	2017-08-29T08:39:50Z	Fixed Infinity and NaN floating point values formatting as string	pending		/
@@ -12584,9 +12584,9 @@ a857bec8464140af6fcddd12bed58069285d9366	2019-03-06T18:42:02Z	- implemented VkPo
 a5c820e1e68420470f0716e7cc874342cbcd6593	2019-03-07T12:40:27Z	- update volk to the latest version.	pending		/
 6db231596f6814304e1e6131c2efb5ffa1ca04ae	2019-03-07T17:05:12Z	- hook up postprocessing	pending		/
 e823d5da5220092f24cdd82757e6c2c9991a8512	2019-03-07T17:23:04Z	- remove compute and sparse requirements as we use neither	pending		/
-ae1a1df02de3dd5d3f7cc52f3a41b5dedee19989	2019-03-07T20:22:33Z	Add LookScale variable on weapon	pending		/
-81059aee1d55623f8829b84546c540ad5b0807ad	2019-03-07T20:22:33Z	Fix faulty multiplication logic for LookScale	pending		/
-cabe0c583e85ca382aae3e2b35878d5ad9cd4cd9	2019-03-07T20:22:33Z	Add LookScale property	pending		/
+ae1a1df02de3dd5d3f7cc52f3a41b5dedee19989	2019-03-07T20:22:33Z	Add LookScale variable on weapon	adapted	LookScale scales turns and looks (ComputeLookAdjust)	f9a323cdf
+81059aee1d55623f8829b84546c540ad5b0807ad	2019-03-07T20:22:33Z	Fix faulty multiplication logic for LookScale	adapted	FOVScale then LookScale, each only when positive (ComputeLookAdjust)	f9a323cdf
+cabe0c583e85ca382aae3e2b35878d5ad9cd4cd9	2019-03-07T20:22:33Z	Add LookScale property	adapted	no-file-overlap: the property is in thingdef/thingdef_properties.cpp, as UZDoom's DECORATE reads weapons.zs's	f9a323cdf
 c0c2743e897f395e280353075974ed216105c159	2019-03-08T01:24:54Z	- add multisample support - fix BlurScene - create the gbuffers needed by ssao	pending		/
 ca1d8191aafe1c9637d917c6509bd108ba50f4cf	2019-03-08T02:17:59Z	- enable the binding code for the ssao gbuffers	pending		/
 c30b1a1f4a45e12d1afa78eb4766b69cf0e34dcf	2019-03-08T12:39:00Z	- split base and OpenGL Cocoa framebuffers properly	pending		/
@@ -15639,7 +15639,7 @@ f5c8953fc7caaa9a2f2a35f6527dc0b24248a4b4	2021-11-13T04:09:56Z	Merge remote-track
 1570ce9c90d776cd32f4c55b92da6b3cf88cd64e	2021-11-14T14:01:13Z	Merge branch 'lightmaps2' of https://github.com/dpjudas/gzdoom into lightmaps2	pending		/
 8c54015b4b2c932d27f27e9df5e2ca303ce9ca3d	2021-11-14T18:53:10Z	Fix upload and sampling bug for array textures in the vulkan backend	pending		/
 2ed99c735d4c3059932655b6dde20587f5435c42	2021-11-14T18:56:10Z	Merge branch 'lightmaps2' of https://github.com/dpjudas/gzdoom into lightmaps2	pending		/
-0b93aef776b2704122ae8d8e7985e19ea05b600f	2021-11-15T05:21:07Z	add WeaponScaleX/WeaponScaleY properties for applying global scaling to a weapon's PSprites	pending		/
+0b93aef776b2704122ae8d8e7985e19ea05b600f	2021-11-15T05:21:07Z	add WeaponScaleX/WeaponScaleY properties for applying global scaling to a weapon's PSprites	adapted	WeaponScaleX/Y as class meta into ComputePSpriteQuad, Y anchored at the view's bottom	f9a323cdf
 441b70022d8c594ae32cce4de745c63fb742db67	2021-11-15T07:52:49Z	apply weaponscale relative to baseline	pending		/
 4db7a20f7ab1c4bdb631e97ed4c7f86038c4336e	2021-11-19T02:29:08Z	- apply clearscope to `ApplyDamageFactor` as well	pending		/
 312b5ce66e9c8c2769adf9f70979b88800fa07d0	2021-11-19T14:26:04Z	- add SDL hint to not minimize the window on focus loss	pending		/
@@ -15702,9 +15702,9 @@ e67c421201416cc2ae92dacb32e31a7af16dc12d	2022-01-20T17:42:54Z	Add the lightmap U
 2ab4539d406a41abe6a6cdbdde6be7fffee26d78	2022-01-21T21:40:04Z	- fix logic error with shader compatibility layer	pending		/
 db92e63e223891c97f1f6fa0f1a1b1a055aa07c0	2022-01-22T10:06:05Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
 cd33fb8607d949484026c7f33b0ac218f11ff6a1	2022-01-22T10:06:22Z	Merge branch 'lightmaps2' of https://github.com/nashmuhandes/gzdoom into lightmaps2	pending		/
-e9c86017e47a0a06c742ee9a193e780db80c66b6	2022-01-24T01:59:06Z	apply WeaponScaleX/Y to all PSprites on a weapon	pending		/
+e9c86017e47a0a06c742ee9a193e780db80c66b6	2022-01-24T01:59:06Z	apply WeaponScaleX/Y to all PSprites on a weapon	adapted	every weapon layer but the targeter takes the scale (LayerQuad)	f9a323cdf
 bfb79e5b327558830c718748f65ff309de0a91d2	2022-01-24T02:01:59Z	Merge branch 'master' into feature_weaponscale	pending		/
-a07e16099d0d1bd4007c893d01e7520edfe6163b	2022-01-24T02:05:32Z	move WeaponScaleX/Y namedefs to namedef_custom.h; clean unwanted stuff from merge	pending		/
+a07e16099d0d1bd4007c893d01e7520edfe6163b	2022-01-24T02:05:32Z	move WeaponScaleX/Y namedefs to namedef_custom.h; clean unwanted stuff from merge	skip	namedef move; no WeaponScale namedefs here	/
 4e8d59951beb7b2b320da06150aa91af5cedea0a	2022-01-24T17:00:33Z	Added `A_SetViewPos(Vector3 Offset, int Flags = -1)`	pending		/
 046799db68d0fab80f400a608ca8fcaa39b841f5	2022-01-24T17:00:33Z	Removed all attempts to stop the sprite from appearing in portals. This may likely require a fundamental breakdown of the system itself in order to address the problem.	pending		/
 fefb0e9702997ef37a5f51871f195b79093b370e	2022-01-24T17:01:04Z	- make `m_quickexit` a global CVAR	pending		/
@@ -16506,7 +16506,7 @@ b1cb044a15d2391fbb19de422ba8a5c50e8bfb84	2022-12-06T11:16:29Z	Fixed IsActorPlayi
 68f48f38309a99efcdc59834a07d9fc01d7a7c95	2022-12-08T08:50:06Z	- removed bogus errno check from Dehacked parser.	pending		/
 dce456783dcf3fb4af0e3124db1fa1f1f7f4cd3d	2022-12-08T17:12:27Z	Add support for Vector types as properties	pending		/
 9a1e666303ba153890e6e609ab30c24e5d64f30a	2022-12-08T19:33:11Z	Exposed Box and PointOnLineSide	pending		/
-46d36cf5c78bf55751dc8c9e58eb11ecf1320e27	2022-12-09T20:49:38Z	add BobWeapon3D	pending		/
+46d36cf5c78bf55751dc8c9e58eb11ecf1320e27	2022-12-09T20:49:38Z	add BobWeapon3D	skip	BobWeapon3D is ZScript only	/
 561bce40fcc8a196d10b26c860152051fa73eeee	2022-12-11T15:15:09Z	- removed clangformat from discord-rpc	pending		/
 e17e6868e6a0a33ea86a95497af8945425c91d2b	2022-12-11T20:08:22Z	- removed bogus errno check from Dehacked parser.	pending		/
 de65d1b96fc7ead93ca7dfa262d39d10651bb913	2022-12-12T14:23:12Z	Misc Fixes for BobWeapon3D	pending		/
@@ -16532,7 +16532,7 @@ b85add01c7890650153631fe82de302f225fcd72	2022-12-23T16:47:31Z	Additional lock-re
 8bcdbc230de1ef0b8979f40826c526f1640cfce0	2022-12-31T08:51:33Z	Adds soft shadows to vk_raytrace	pending		/
 b61be581d945accdb582958ad8b169c1b9158550	2023-01-02T03:52:55Z	Fixed custom height and width not saving.	pending		/
 73159dac3e52781ec5d9e5001ccaf3194a2dc6dd	2023-01-02T07:13:13Z	Added WaterClimbSpeed Property to Players	adapted	Player.WaterClimbSpeed via ComputeWaterClimbs	2ff53875d
-0d238161794074eeceea002df960da79a131a58f	2023-01-02T07:14:24Z	Added FlyBob Multiplier for Player	pending		/
+0d238161794074eeceea002df960da79a131a58f	2023-01-02T07:14:24Z	Added FlyBob Multiplier for Player	adapted	Player.FlyBob scales the flying body's bob in P_ZMovement	f9a323cdf
 79a4e4a0e32eae27a72e2040338212cc9010e226	2023-01-02T07:19:11Z	Updated the WOPN banks collection	pending		/
 0e5c6e37b1392e8de93430a32249dc2ec4512375	2023-01-04T16:54:09Z	Prevent important messages from being accidentally filtered.	pending		/
 4e4642d0ed791b227f31bcfcfe35ebc0a7cfc7d2	2023-01-07T15:15:32Z	- fixed buffer size checks for raw textures.	pending		/
@@ -16749,7 +16749,7 @@ fe1acc7f40d036ae60efe849ed9e68bb8ab6eac3	2023-08-02T04:41:39Z	Localized fix to i
 eec08f0e24dc7d8b280e6b82c3aa5baf10902c44	2023-08-02T04:42:40Z	- hopefully fixed the "is" operator to work with readonly pointers.	pending		/
 9d0beeaafe998a084975a61a82e7a75fb988e09d	2023-08-02T05:05:24Z	Fix formatting for P_BobWeapon3D	pending		/
 e6124627e4b92ebccf904240284aae70e39813d9	2023-08-02T05:05:24Z	allow explicit casts between vectors of different underlying types	pending		/
-bcbb85b1dd0d049c4744e9d5c02d5dd02d1bfcff	2023-08-02T05:05:24Z	Add Weapon::ModifyBobLayer , Weapon::ModifyBobLayer3D and Weapon::ModifyBobPivotLayer3D	pending		/
+bcbb85b1dd0d049c4744e9d5c02d5dd02d1bfcff	2023-08-02T05:05:24Z	Add Weapon::ModifyBobLayer , Weapon::ModifyBobLayer3D and Weapon::ModifyBobPivotLayer3D	skip	ModifyBob* virtuals are ZScript only	/
 1852f14f30347847bda89a49cb7946da243888ec	2023-08-02T05:05:24Z	fix rare crash due to null caller	pending		/
 5e5315a9b395c6d165635a76faec83e972c5b919	2023-08-03T17:13:40Z	- silence warnings in shadowinlines.h line 88	pending		/
 d4a18f3f4be3607b6c0aae6df6f833e01aac90e0	2023-08-03T17:21:20Z	- repeat work from https://github.com/ZDoom/Raze/commit/165c7b248f8c8e644272f44bdff78098cd54becb	pending		/
@@ -16762,7 +16762,7 @@ d3fa699782293ff55097a74a6a4ca749781bc54c	2023-08-09T06:25:04Z	- updated stb_imag
 fdad3186a6c15180c04e10d2da8f9ad3e3e8b3df	2023-08-09T09:51:46Z	- replaced zstrformat with stb_sprintf.	pending		/
 a46c0a52b67fcae14e1e7d389a1e010645abcebb	2023-08-09T09:52:08Z	- re-added the UTF-8 char formatter which is needed for ZScript.	pending		/
 1e0309ea10317a4c9d739d7ea80dc8b51e589c4d	2023-08-09T13:17:20Z	- block the centerview CCMD if the player has TOTALLYFROZEN. This is deliberately done this way, instead of placing the check inside PlayerPawn::CheckPitch, because there may be other situations where we don't want to block the centering function (APowerFlight::EndEffect being one such case) - also while I'm in this file, fix code styling for another one of my previous submissions	pending		/
-d99ed7628cfb804a346ca826b27f863fe7f48385	2023-08-10T06:07:31Z	- fix: always update psprite scaling	pending		/
+d99ed7628cfb804a346ca826b27f863fe7f48385	2023-08-10T06:07:31Z	- fix: always update psprite scaling	adapted	no-file-overlap: the scale is read from the ready weapon's class every frame, so it always follows a switch	f9a323cdf
 81af5279d19fd1d625729045a43cdbb298dea303	2023-08-10T20:31:51Z	- clang 6 debug workflow is broken for now	pending		/
 b5c1237f93aa12eb327a26ece196b8e521bd6b60	2023-08-12T07:31:33Z	- removed NOVTABLE #define.	pending		/
 0c9b65258336f37a73c7b7fc57172e17d6800348	2023-08-12T07:38:41Z	- moved EStateUseFlags to a more fitting header and deleted unused RAD2BAM inlines	pending		/
@@ -16902,7 +16902,7 @@ d001c3464d22d5d65845b7bfb5367bc719418bb2	2023-09-15T18:51:05Z	- removed another 
 b082c5050261cc215b641269013cd5c6b841950f	2023-09-15T20:00:05Z	- fixed doublebind check with automap.	pending		/
 e522260037fdcc5924f825a6153046b08f666403	2023-09-15T20:05:56Z	- added some missed UDMF properties to spec.	pending		/
 ef79ec193f5335de0ef451ed73dcde6e8c500e7e	2023-09-15T20:33:03Z	- let P_CheckSwitchRange always check all 3 tiers.	pending		/
-d354d7332fdba73f094085c7fe962da175977739	2023-09-15T20:40:14Z	Allow viewbob speed adjustment through properties	pending		/
+d354d7332fdba73f094085c7fe962da175977739	2023-09-15T20:40:14Z	Allow viewbob speed adjustment through properties	adapted	no-file-overlap: the property is in thingdef_properties.cpp and p_user.cpp reads it through ComputeViewBobAngle	f9a323cdf
 45a2cbe081deea641743ae2d67c70b41898b1e2e	2023-09-16T04:32:15Z	Update zvulkan to latest version	pending		/
 71cc93f42cf5de7ec80f66f70c98b739c77b04dc	2023-09-16T05:44:58Z	- fixed: ZScript's lump reader may not truncate strings at 0 bytes, like all other callers of GetStringFromLump need.	pending		/
 81e42142af5cada7074d58775a101ff534bf48b7	2023-09-16T07:25:21Z	- added compatibility handler for Phocas Island 2 MAP01.	pending		/
@@ -17319,7 +17319,7 @@ f2451ff44b09f30b0e12a1c1b384959aac4d5e1f	2024-01-26T05:59:52Z	Made the damage of
 f369cd7f6d8c4e6dc339e51d645f410c8fc897e2	2024-01-26T06:00:57Z	Exposed PerformShadowChecks() to ZScript.	pending		/
 dbd605989460d40179e50bea3d53b7440a34e3b3	2024-01-28T14:48:11Z	Fixed player sprites not showing up in chasecam mode.	pending		/
 b3fabb0a7e2808fa37e47440c4fb2981dca9d5a2	2024-01-28T14:48:41Z	Made the automap account for SpriteRotation.	pending		/
-56803317f50916f9680235329b8b083c357ed055	2024-01-28T14:48:41Z	Added new AutomapOffsets property.	pending		/
+56803317f50916f9680235329b8b083c357ed055	2024-01-28T14:48:41Z	Added new AutomapOffsets property.	skip	AutomapOffsets is a Vector2, which UZDoom's DECORATE cannot parse	/
 c3f26b540509ab449f8009e0046282e9ad923cca	2024-01-28T23:04:04Z	Improved key sharing functionality	pending	ISKEYITEM flag taken; key sharing itself not ported	/
 decaf076371842a3a860b011dce1b167616bf9eb	2024-01-29T20:21:49Z	Add CenterText MENUDEF flag	pending		/
 3e7d304de0d70bb31c9fdee8fc0f9271b2128ea6	2024-01-30T19:09:30Z	Fixed missing field definition for mCenterText	pending		/

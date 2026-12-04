@@ -131,7 +131,7 @@ export async function capturePerf(c, { frames = 300, warmup = 0 } = {}) {
 export const GS_INTERMISSION = 1;
 
 // [rc4l] Waits for the instance to be in a level; pressThrough presses use at an intermission, as a player leaves the tally, which a level change by an exit waits on.
-export async function waitInLevel(c, timeoutMs = scaled(20000), { pressThrough = false, pollMs = 200 } = {}) {
+export async function waitInLevel(c, timeoutMs = c.scaled?.(20000) ?? scaled(20000), { pressThrough = false, pollMs = 200 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const t = await c.rpc("sim.tic").catch(() => ({}));

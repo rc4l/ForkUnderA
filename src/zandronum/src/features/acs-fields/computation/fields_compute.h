@@ -26,7 +26,7 @@ enum ValueType
 	kValBool = 13,
 };
 
-// [Doruk-Aksoy] How a field's elements are stored: a 32-bit int, a 64-bit 48.16 fixed_t, a 32-bit angle_t, a bool or a double.
+// [Doruk-Aksoy] How a field's elements are stored: a 32-bit int, a 64-bit 48.16 fixed_t, a 32-bit angle_t, a bool, a double or a float.
 enum FieldKind
 {
 	kFieldNone,
@@ -35,13 +35,14 @@ enum FieldKind
 	kFieldAngle,
 	kFieldBool,
 	kFieldFloat,
+	kFieldSingle,
 };
 
 struct FieldShape
 {
 	FieldKind kind;
 	int count;			// [Doruk-Aksoy] 1 for a plain field, the length of an array.
-	bool writable;		// [Doruk-Aksoy] Only int user_ variables and arrays, as SetUserVariable allows.
+	bool writable;		// [Doruk-Aksoy] Int user_ variables and arrays, as SetUserVariable allows, and a player's writable fields.
 };
 
 // [Doruk-Aksoy] A field's shape from its DECORATE type, array base type and length, and whether it is a user_ variable; kFieldNone when ACS can't read it.
@@ -62,7 +63,7 @@ int32_t ComputeFloatToAcs(double value);
 // [Doruk-Aksoy] Element `index` of a field stored at `address`, as ACS reads it; 0 for a bad index or kind.
 int32_t ComputeFieldRead(const FieldShape &shape, const void *address, int index);
 
-// [Doruk-Aksoy] Writes `value` to element `index` of a writable field at `address`; false when it isn't writable or the index is bad.
+// [Doruk-Aksoy] Writes ACS's `value` to element `index` of a writable field at `address`, converted to its kind; false when it isn't writable or the index is bad.
 bool ComputeFieldWrite(const FieldShape &shape, void *address, int index, int32_t value);
 
 }} // namespace zx::acsfields

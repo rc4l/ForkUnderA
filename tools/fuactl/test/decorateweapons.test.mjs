@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECORATE, STEPS, GIVES, GO_TID, POOL, CLIMB_Z, giveScript, behavior, buildMap, buildDecorateWeaponsPk3, count, listed, stepFault, camFault, heardFault, judgeStep,
-  observerFaults, uzdoomChain, judgeUzdoomLog, runInUzdoom } from "../scenarios/decorateweapons.mjs";
+  observerFaults, uzdoomChain, judgeUzdoomLog, runInUzdoom, turnedFrom } from "../scenarios/decorateweapons.mjs";
 
 // [Doruk-Aksoy] The steps an inventory listing judges, which UZDoom's log judges too; the rest are judged by the view or the sounds playing.
 const LISTED = STEPS.filter(listed);
@@ -59,7 +59,8 @@ test("a sound-judged step passes when its sound is listed playing and names it o
   for (const s of heard) {
     assert.equal(heardFault(s, `${s.heard} at (416.0, 64.0, 0.0), channel 4, flags 0x1001, volume 1.00, gain 0.0000\n`), null, s.id);
     assert.equal(heardFault(s, `] listsoundchannels\n${s.heard} at (0, 0, 0), channel 2`), null, "after the echoed command");
-    assert.match(heardFault(s, "dsplpain at (0, 0, 0), channel 2\n"), new RegExp(`^${s.id} \\(.*; ${s.heard} not playing\\)$`));
+    assert.match(heardFault(s, "dsplpain at (0, 0, 0), channel 2\n"), new RegExp(`^${s.id} \\(.*; ${s.heard} not playing, only dsplpain\\)$`));
+    assert.match(heardFault(s, ""), /not playing, only nothing\)$/);
     assert.match(heardFault(s, `x${s.heard} at (0, 0, 0)`), /not playing/, "only a whole name counts");
   }
   assert.ok(!judgeUzdoomLog("").some((f) => heard.some((s) => f.startsWith(s.id))), "UZDoom, run without sound, cannot list one");
@@ -127,15 +128,21 @@ test("each step gives its weapons by pukeing their NET script, whose string is t
   assert.match(DECORATE, /A_FireBullets\(0, 0, 1, 0, "ZxBulletPuff", FBF_NORANDOM\|FBF_PUFFTRACER, 0, "ZxBulletMissile", 32, 8\)/, "a missile 8 to the right");
   assert.match(DECORATE, new RegExp(`User2:\\n\\t\\tPISG A 0 ACS_Execute\\(${giveScript("ZxUserMark")}, 0\\)`), "the user state marks through the server's script");
   assert.match(DECORATE, /A_WeaponReady\(WRF_ALLOWUSER2\)/);
-  assert.ok(STEPS.every((s) => /^(puke |wait |\+user1;|resurrect$)/.test(s.play[0])), "a step gives its item, or waits, presses or revives after the one before");
+  assert.ok(STEPS.every((s) => /^(puke |wait |\+user1;|resurrect$|-forward$|stillbob \d+$)/.test(s.play[0])), "a step gives its item, or waits, presses, lets go, sets its bob or revives after the one before");
+  // [Doruk-Aksoy] A step that holds forward through its judging is followed by one that lets go first.
+  STEPS.forEach((s, i) => { if (s.play.at(-2) === "+forward") assert.equal(STEPS[i + 1].play[0], "-forward", s.id); });
   assert.ok(!STEPS.some((s) => s.play.some((cmd) => cmd.startsWith("give "))));
 });
 
 test("each view-judged step passes on its reading and names what it read otherwise", () => {
   const good = { weaponoffset: { wsx: 15, wsy: 42 }, blendfadein: { blendA: 0.25 }, blendclears: { blendA: 0 }, mugshot: { mugshot: "Grin" },
-    powerblinks: [{ invBlendA: 63 }, { invBlendA: 0 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 63 }] };
+    powerblinks: [{ invBlendA: 63 }, { invBlendA: 0 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 63 }],
+    camerafov: { viewFov: 45 }, camerafovback: { viewFov: 90 }, viewbob: [{ viewz: 45, z: 0 }, { viewz: 41, z: 0 }],
+    viewbobspeed: [{ viewz: 41, z: 0, y: 100 }, { viewz: 41, z: 0, y: 150 }], flybob: [{ z: 60 }, { z: 60 }], lookscale: 10 };
   const bad = { weaponoffset: { wsx: 0, wsy: 32 }, blendfadein: { blendA: 0 }, blendclears: { blendA: 0.5 }, mugshot: { mugshot: "" },
-    powerblinks: [{ invBlendA: 63 }, { invBlendA: 63 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 0 }] };
+    powerblinks: [{ invBlendA: 63 }, { invBlendA: 63 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 0 }],
+    camerafov: { viewFov: 90 }, camerafovback: { viewFov: 45 }, viewbob: [{ viewz: 49, z: 0 }, { viewz: 41, z: 0 }],
+    viewbobspeed: [{ viewz: 43, z: 0, y: 100 }, { viewz: 41, z: 0, y: 150 }], flybob: [{ z: 60 }, { z: 61.5 }], lookscale: 20 };
   const viewed = STEPS.filter((s) => s.cam);
   assert.deepEqual(viewed.map((s) => s.id), Object.keys(good));
   for (const s of viewed) {
@@ -150,4 +157,19 @@ test("an observer whose mugshot the player's item set is a fault, and one with i
   assert.deepEqual(await observerFaults({ rpc: async () => ({ mugshot: "" }) }), []);
   assert.deepEqual(await observerFaults({ rpc: async () => { throw new Error("no pawn"); } }), []);
   assert.match((await observerFaults({ rpc: async () => ({ mugshot: "Grin" }) }))[0], /^observer's mugshot "Grin"/);
+});
+
+test("a look's turn is read either way round and across the 0/360 seam, and the look step asks the bridge for it", async () => {
+  assert.equal(turnedFrom(90, 100), 10);
+  assert.equal(turnedFrom(100, 90), 10);
+  assert.equal(turnedFrom(355, 5), 10);
+  const step = STEPS.find((s) => s.id === "lookscale");
+  assert.equal(step.look, 20);
+  assert.match(DECORATE, /Weapon\.LookScale 0\.5/);
+  const calls = [];
+  const yaws = [90, 100];
+  let gametic = 0;
+  const c = { rpc: async (cmd) => { calls.push(cmd); return cmd === "player.camera" ? { yaw: yaws.shift() } : cmd === "input.look" ? {} : { gametic: (gametic += 10) }; } };
+  assert.equal(await judgeStep(c, step), null);
+  assert.deepEqual(calls.filter((x) => x === "player.camera" || x === "input.look"), ["player.camera", "input.look", "player.camera"]);
 });

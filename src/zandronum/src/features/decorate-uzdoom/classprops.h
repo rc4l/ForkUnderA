@@ -4,10 +4,14 @@
 #ifndef ZX_CLASSPROPS_H
 #define ZX_CLASSPROPS_H
 
+#include <cstdint>
+
 #include "actor.h"
+#include "d_player.h"
 #include "p_local.h"
 #include "s_sound.h"
 #include "features/acs-parity/acsparity.h"
+#include "features/decorate-uzdoom/computation/physicsprops_compute.h"
 
 // [Doruk-Aksoy] The per-class values of UZDoom's DECORATE properties, read from the class as the defaults they are.
 namespace zx { namespace decorateuzdoom {
@@ -25,9 +29,21 @@ inline fixed_t LandingSpeed(const AActor *a) { return a->GetClass()->Meta.GetMet
 inline fixed_t FloatBobStrength(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_FloatBobStrength, FRACUNIT); }
 inline fixed_t FloatBobFactor(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_FloatBobFactor, FRACUNIT); }
 inline fixed_t DropAmmoFactorMultiplier(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_DropAmmoFactorMultiplier, FRACUNIT); }
-inline fixed_t WaterClimbSpeed(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_WaterClimbSpeed, FRACUNIT * 7 / 2); }
 inline bool ReflectType(const AActor *a) { return a->GetClass()->Meta.GetMetaInt(AMETA_ReflectType, 0) != 0; }
 inline FName MorphMonsterClass(const AActor *a) { return ENamedName(a->GetClass()->Meta.GetMetaInt(AMETA_MorphMonsterClass, NAME_None)); }
+// [Doruk-Aksoy] The FOV a non-player camera of this class shows, as uzdoom@42db31b816.
+inline float CameraFOV(const PClass *cls) { return float(FIXED2DBL(cls->Meta.GetMetaFixed(AMETA_CameraFOV, 90 * FRACUNIT))); }
+// [Doruk-Aksoy] A player pawn's own view bob multiplier, its bob's speed in tics, its flying bob multiplier and its water climb speed, which scripts may change.
+inline const APlayerPawn *PawnOf(const AActor *a) { return a->IsKindOf(RUNTIME_CLASS(APlayerPawn)) ? static_cast<const APlayerPawn *>(a) : nullptr; }
+inline fixed_t ViewBob(const AActor *a) { return PawnOf(a) != nullptr ? PawnOf(a)->ViewBob : fixed_t(FRACUNIT); }
+inline fixed_t ViewBobSpeed(const AActor *a) { return PawnOf(a) != nullptr ? PawnOf(a)->ViewBobSpeed : fixed_t(20 * FRACUNIT); }
+inline fixed_t FlyBob(const AActor *a) { return PawnOf(a) != nullptr ? PawnOf(a)->FlyBob : fixed_t(FRACUNIT); }
+inline fixed_t WaterClimbSpeed(const AActor *a) { return PawnOf(a) != nullptr ? PawnOf(a)->WaterClimbSpeed : fixed_t(FRACUNIT * 7 / 2); }
+// [Doruk-Aksoy] A weapon class's scale for its layers, Doom's 1.0 by 1.2 by default (uzdoom@0b93aef776).
+inline float WeaponScaleX(const PClass *cls) { return float(FIXED2DBL(cls->Meta.GetMetaFixed(AMETA_WeaponScaleX, FRACUNIT))); }
+inline float WeaponScaleY(const PClass *cls) { return zx::decorateuzdoom::ComputeWeaponScaleY(int64_t(cls->Meta.GetMetaFixed(AMETA_WeaponScaleY, FRACUNIT * 6 / 5))); }
+// [Doruk-Aksoy] A weapon class's LookScale, 0 (no adjustment) by default (uzdoom@cabe0c583e).
+inline float LookScale(const PClass *cls) { return float(FIXED2DBL(cls->Meta.GetMetaFixed(AMETA_LookScale, 0))); }
 // [Doruk-Aksoy] A puzzle item's own FailSound, else the player's *puzzfail, as uzdoom@d862bf43.
 inline int PuzzFailSound(const AActor *a) { const int own = a->GetClass()->Meta.GetMetaInt(AMETA_PuzzFailSound, 0); return own != 0 ? own : int(S_FindSound("*puzzfail")); }
 

@@ -111,6 +111,8 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24022), 2);
 	EXPECT_EQ(Needed(24023), 1);
 	EXPECT_EQ(Needed(24024), 0);
+	EXPECT_EQ(Needed(24025), 1);   // [Doruk-Aksoy] fua_HandlePlayer
+	EXPECT_EQ(Needed(24026), 2);   // [Doruk-Aksoy] fua_HandleMatches
 	EXPECT_EQ(Needed(24030), 2);   // [Doruk-Aksoy] fua_GetField
 	EXPECT_EQ(Needed(24031), 3);   // [Doruk-Aksoy] fua_SetField
 	EXPECT_EQ(Needed(24032), 3);   // [Doruk-Aksoy] fua_SetActorData

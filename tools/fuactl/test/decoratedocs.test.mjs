@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fencedBlocks } from "../src/docexamples.mjs";
-import { decorateExamples, allDecorateExamples, decorateExampleFaults, decorateLump } from "../src/decoratedocs.mjs";
+import { decorateExamples, allDecorateExamples, decorateExampleFaults, decorateLump, lumpExamples, allLumpExamples, sideLumps } from "../src/decoratedocs.mjs";
 import { buildDocsPk3, summonAll, missingOnClient, judgeWith, compareDocs } from "../scenarios/decoratedocs.mjs";
 
 const PAGE = ["intro", "```", "A_Foo(int x)", "```", "```", "// a sample", "actor One", "{", "}", "ACTOR Two.Dot : One replaces Imp", "{", "}", "```",
@@ -75,4 +75,21 @@ test("the pk3 holds the map and the lump, and a doubled class fails before any l
   let got;
   await compareDocs({ name: "x" }, { examples: EXAMPLES, compare: async (o) => { got = o; return { lines: [], failed: 0 }; } });
   assert.deepEqual([got.name, typeof got.judgeLaunch, typeof got.judgeNetplay, Buffer.isBuffer(got.wad) || got.wad instanceof Uint8Array], ["x", "function", "function", true]);
+});
+
+const LUMPS = ["```", "// CVARINFO", "user int far = 512;", "```", "```", "// not a lump", "actor Four", "```", "```", "// SNDINFO", "x/y DSPISTOL", "```",
+  "```", "//CVARINFO", "server int near = 64;", "```"].join("\n");
+
+test("a block opening with a lump's name is that lump's sample, and the pk3 packs each lump once with its samples joined", () => {
+  const found = lumpExamples(LUMPS, "p.md");
+  assert.deepEqual(found.map((e) => [e.lump, e.line]), [["CVARINFO", 1], ["SNDINFO", 9], ["CVARINFO", 13]]);
+  assert.deepEqual(decorateExamples(LUMPS).map((e) => e.classes), [["Four"]]);
+  assert.deepEqual(sideLumps(found), [
+    { name: "cvarinfo.txt", data: "// CVARINFO\nuser int far = 512;\n\n//CVARINFO\nserver int near = 64;\n\n" },
+    { name: "sndinfo.txt", data: "// SNDINFO\nx/y DSPISTOL\n\n" },
+  ]);
+  const files = { "b.md": LUMPS, "a.txt": "```\n// CVARINFO\n```" };
+  assert.deepEqual(allLumpExamples("d", (f) => files[f.slice(2)], () => Object.keys(files)).map((e) => e.page), ["b.md", "b.md", "b.md"]);
+  const pk3 = buildDocsPk3(EXAMPLES, found).toString("latin1");
+  assert.ok(pk3.includes("cvarinfo.txt") && pk3.includes("sndinfo.txt"));
 });
