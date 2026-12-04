@@ -60,6 +60,16 @@ void SendThingProperty(AActor *actor, int property)
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingProperty(actor, property);
 }
 
+void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	if (client < 0)
+		SERVERCOMMANDS_FuaSetPlayerField(actor, field, element, value, text);
+	else
+		SERVERCOMMANDS_FuaSetPlayerField(actor, field, element, value, text, ULONG(client), SVCF_ONLYTHISCLIENT);
+}
+
 void SendThingTranslation(AActor *actor)
 {
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingTranslation(actor);

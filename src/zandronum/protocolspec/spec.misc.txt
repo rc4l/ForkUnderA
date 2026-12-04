@@ -405,3 +405,13 @@ Command SetPlayerPSpriteDeh
 	Long frame
 	Byte position
 EndCommand
+
+# [Doruk-Aksoy] features/acs-player-fields: a player pawn's field a script wrote, by its place in the field table, a text field's value as its name; appended last so no existing id moves.
+Command FuaSetPlayerField
+	ExtendedCommand
+	Actor actor
+	Short field
+	Byte element
+	Long value
+	String text
+EndCommand

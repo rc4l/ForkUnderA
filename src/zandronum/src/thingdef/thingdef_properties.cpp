@@ -2836,28 +2836,28 @@ DEFINE_CLASS_PROPERTY_PREFIX(player, teleportfreezetime, I, PlayerPawn)
 DEFINE_CLASS_PROPERTY_PREFIX(player, waterclimbspeed, F, PlayerPawn)
 {
 	PROP_FIXED_PARM(speed, 0);
-	info->Class->Meta.SetMetaFixed(AMETA_WaterClimbSpeed, speed);
+	defaults->WaterClimbSpeed = speed;
 }
 
 // [Doruk-Aksoy] uzdoom@e0efdd97b3 and 21b690a3c7: how far the view and the weapon bob, the view's held between 0 and 1.5.
 DEFINE_CLASS_PROPERTY_PREFIX(player, viewbob, F, PlayerPawn)
 {
 	PROP_FIXED_PARM(bob, 0);
-	info->Class->Meta.SetMetaFixed(AMETA_ViewBob, bob);
+	defaults->ViewBob = bob;
 }
 
 // [Doruk-Aksoy] uzdoom@d354d7332f: how many tics one view bob of a moving player takes.
 DEFINE_CLASS_PROPERTY_PREFIX(player, viewbobspeed, F, PlayerPawn)
 {
 	PROP_FIXED_PARM(speed, 0);
-	info->Class->Meta.SetMetaFixed(AMETA_ViewBobSpeed, speed);
+	defaults->ViewBobSpeed = speed;
 }
 
 // [Doruk-Aksoy] uzdoom@0d23816179: how far a flying player's body bobs.
 DEFINE_CLASS_PROPERTY_PREFIX(player, flybob, F, PlayerPawn)
 {
 	PROP_FIXED_PARM(bob, 0);
-	info->Class->Meta.SetMetaFixed(AMETA_FlyBob, bob);
+	defaults->FlyBob = bob;
 }
 
 //==========================================================================

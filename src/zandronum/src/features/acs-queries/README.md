@@ -1,7 +1,7 @@
 # features/acs-queries
 
 ACS actor queries: actors found in the blockmap or by class, filtered, sorted and kept as handles,
-`fua_` functions 24040-24048. Modder reference:
+`fua_` functions 24040-24048, and `fua_HandleMatches` (24026), one actor against one filter. Modder reference:
 [`docs/modding/acs/Actor_queries.md`](../../../../../docs/modding/acs/Actor_queries.md).
 
 - A query lives on its script (`DLevelScript::fua_queries`), so it is freed with the script and saved
