@@ -339,7 +339,7 @@ export function apiBoxes(boxes, sides, vkNames, twinOf, ceiling) {
 }
 
 // [rc4l] A scenario on another API, by how it judges: one with a UZDoom side runs each of our sides on the API against UZDoom at its own limits; otherwise every side launched again on the API and judged against its Vulkan launch at the API's ceiling, and the scenario's own checks between its sides judged again between their twins; one launch judged against itself (a counter, a picture over time, or no boxes at all) runs on that API alone with its own limits; skipped, with the reason, when it needs what the API lacks; null with no side of ours.
-export function apiOptions(api) {
+export function apiOptions(api, { uzdoom = true } = {}) {
   const run = API_RUNS[api];
   if (!run) throw new Error(`no backend API ${api} (${Object.keys(API_RUNS).join(", ")})`);
   return (opts, compare = compareTemplate) => {
@@ -348,6 +348,11 @@ export function apiOptions(api) {
     // [Doruk-Aksoy] A netgame runs again with every client on the API, where the API can play one.
     if (compare.netgame) return run.netgames ? { ...opts, configs: (opts.configs || []).map((c) => ({ ...c, api })) } : { skip: `it judges a netgame of locked Vulkan clients, which --${api} does not change` };
     if (!run.readsBackAtOnce && (opts.needs || []).includes("readback")) return { skip: `it reads each presented frame back at once, which ${run.label} does only later` };
+    // [Doruk-Aksoy] With no UZDoom on the machine (Linux), a picture judged against UZDoom is judged against our Vulkan instead, and a scenario judged by UZDoom's own run is skipped.
+    if (!uzdoom && judgedAgainstUzdoom(opts, compare)) {
+      if (compare !== compareTemplate) return { skip: "it is judged by UZDoom's own run, and --no-uzdoom has none" };
+      return apiOptions(api)({ ...opts, pinTics: false, sides: (opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
+    }
     const sides = opts.sides || UZDOOM_VS_OURS;
     const ours = sides.filter((s) => !s.uzdoom);
     if (!ours.length) return null;
@@ -363,6 +368,19 @@ export function apiOptions(api) {
 }
 export const webgpuOptions = apiOptions("webgpu");
 export const openglOptions = apiOptions("opengl");
+
+// [Doruk-Aksoy] The pass as written with no UZDoom on the machine: a scenario judged against UZDoom is skipped there, its API pass judging it against Vulkan instead.
+export function noUzdoomAdjust(inner) {
+  return (opts, compare = compareTemplate) => {
+    if (judgedAgainstUzdoom(opts, compare)) return { skip: "it is judged against UZDoom, which --no-uzdoom has none of; its OpenGL pass judges it against Vulkan" };
+    return inner ? inner(opts, compare) : opts;
+  };
+}
+
+// [Doruk-Aksoy] Whether a scenario runs UZDoom: a side that says so, or compareTemplate's default sides.
+export function judgedAgainstUzdoom(opts, compare = compareTemplate) {
+  return opts.sides ? opts.sides.some((s) => s.uzdoom) : compare === compareTemplate && !compare.netgame;
+}
 
 // [Doruk-Aksoy] The passes a suite runs, null being each scenario as written: that and OpenGL against Vulkan by default, one API alone when asked, or as written alone.
 export function scenarioApiPasses({ webgpu = false, opengl = false, noOpengl = false } = {}) {

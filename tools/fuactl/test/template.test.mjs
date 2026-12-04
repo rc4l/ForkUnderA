@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -343,6 +343,33 @@ test("an API run of a scenario with a UZDoom side puts our sides on the API and 
   assert.deepEqual(o.sides, [{ name: "uz", uzdoom: true, commands: ["puke 2"] }, { name: "vk", commands: ["puke 2"], api: "opengl" }]);
   assert.equal(o.boxes, boxes);
   assert.deepEqual(webgpuOptions({ name: "d", boxes }).sides, [UZDOOM_VS_OURS[0], { name: "vk", api: "webgpu" }]);
+});
+
+// [Doruk-Aksoy] Linux has no UZDoom, so there its reference is our own Vulkan.
+test("with no UZDoom an API run judges a UZDoom scenario's picture against our Vulkan and skips one judged by UZDoom's own run", () => {
+  const boxes = { MAP01: { wall: { box: [0, 0, 1, 1], ceiling: 3 } } };
+  const linux = apiOptions("opengl", { uzdoom: false });
+  const o = linux({ name: "sky", sides: uzdoomVsOurs({ commands: ["puke 2"] }), boxes, pinTics: true });
+  assert.deepEqual(o.sides.map((s) => [s.name, s.api, s.commands]), [["vk", undefined, ["puke 2"]], ["ogl_vk", "opengl", ["puke 2"]]]);
+  assert.deepEqual(o.boxes.MAP01.wall.pair, ["vk", "ogl_vk"]);
+  assert.equal(o.boxes.MAP01.wall.ceiling, OPENGL_CEILING);
+  assert.equal(o.pinTics, false, "no UZDoom tics to pin to");
+  assert.deepEqual(linux({ name: "d", boxes }).sides.map((s) => s.name), ["vk", "ogl_vk"], "compareTemplate's default sides are UZDoom's too");
+  assert.match(linux({ name: "probe", sides: [{ name: "uz", uzdoom: true }, { name: "vk" }] }, compareCounter).skip, /judged by UZDoom's own run/);
+  assert.deepEqual(linux({ name: "s", sides: [{ name: "vk" }], boxes }).sides.map((s) => s.name), ["vk", "ogl_vk"], "a scenario of ours alone is as before");
+});
+
+test("with no UZDoom the pass as written skips a scenario judged against UZDoom and keeps the rest", () => {
+  const plain = noUzdoomAdjust();
+  assert.match(plain({ name: "sky", sides: uzdoomVsOurs() }).skip, /judged against UZDoom/);
+  assert.match(plain({ name: "d" }).skip, /judged against UZDoom/);
+  const ours = { name: "s", sides: [{ name: "vk" }] };
+  assert.equal(plain(ours), ours);
+  assert.equal(plain({ name: "c" }, compareCounter).skip, undefined, "only compareTemplate's default sides are UZDoom's");
+  assert.equal(plain({ name: "n" }, compareNetplay).skip, undefined);
+  const inner = noUzdoomAdjust((opts) => ({ ...opts, seen: true }));
+  assert.equal(inner(ours).seen, true);
+  assert.equal(judgedAgainstUzdoom({ sides: [{ name: "vk" }] }), false);
 });
 
 // [Doruk-Aksoy] OpenGL is judged against Vulkan as WebGPU is, at its own ceiling and under its own side's name.
