@@ -675,3 +675,7 @@ const int CBF_DROPOFF = 32;
 const int CBF_NOACTORS = 64;
 const int CBF_ABSOLUTEPOS = 128;
 const int CBF_ABSOLUTEANGLE = 256;
+
+// [Doruk-Aksoy] Flags for A_CopySpriteFrame, as UZDoom's.
+const int CPSF_NOSPRITE = 1;
+const int CPSF_NOFRAME = 2;

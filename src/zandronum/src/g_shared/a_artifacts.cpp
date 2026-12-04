@@ -361,7 +361,7 @@ AInventory *APowerup::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *APowerup::CreateTossable ()
+AInventory *APowerup::CreateTossable (int amt)
 {
 	return NULL;
 }

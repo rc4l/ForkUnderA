@@ -15,7 +15,7 @@ public:
 	virtual void Destroy ();
 	virtual bool HandlePickup (AInventory *item);
 	virtual AInventory *CreateCopy (AActor *other);
-	virtual AInventory *CreateTossable ();
+	virtual AInventory *CreateTossable (int amt = -1);
 	virtual void Serialize (FArchive &arc);
 	virtual void OwnerDied ();
 	virtual PalEntry GetBlend ();

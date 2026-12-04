@@ -69,38 +69,30 @@ AInventory *ACoin::CreateCopy (AActor *other)
 //
 //===========================================================================
 
-AInventory *ACoin::CreateTossable ()
+AInventory *ACoin::CreateTossable (int amt)
 {
 	ACoin *tossed;
 
-	if ((ItemFlags & IF_UNDROPPABLE) || Owner == NULL || Amount <= 0)
+	// [Doruk-Aksoy] uzdoom@e2d5a708f8: the piece and what it takes come from ComputeCoinToss.
+	const CoinToss toss = ComputeCoinToss (Amount, amt, (ItemFlags & IF_KEEPDEPLETED) != 0);
+	if ((ItemFlags & IF_UNDROPPABLE) || Owner == NULL || toss.kind == kCoinTossNone)
 	{
 		return NULL;
 	}
-	if (Amount >= 50)
-	{
-		Amount -= 50;
-		tossed = static_cast<ACoin*>(Spawn("Gold50", Owner->x, Owner->y, Owner->z, NO_REPLACE));
-	}
-	else if (Amount >= 25)
-	{
-		Amount -= 25;
-		tossed = static_cast<ACoin*>(Spawn("Gold25", Owner->x, Owner->y, Owner->z, NO_REPLACE));
-	}
-	else if (Amount >= 10)
-	{
-		Amount -= 10;
-		tossed = static_cast<ACoin*>(Spawn("Gold10", Owner->x, Owner->y, Owner->z, NO_REPLACE));
-	}
-	else if (Amount > 1 || (ItemFlags & IF_KEEPDEPLETED))
-	{
-		Amount -= 1;
-		tossed = static_cast<ACoin*>(Spawn("Coin", Owner->x, Owner->y, Owner->z, NO_REPLACE));
-	}
-	else // Amount == 1 && !(ItemFlags & IF_KEEPDEPLETED)
+	if (toss.kind == kCoinTossSelf)
 	{
 		BecomePickup ();
 		tossed = this;
+	}
+	else
+	{
+		static const char *const pieces[] = { NULL, "Gold50", "Gold25", "Gold10", "Coin" };
+		Amount -= toss.taken;
+		tossed = static_cast<ACoin*>(Spawn(pieces[toss.kind], Owner->x, Owner->y, Owner->z, NO_REPLACE));
+		if (toss.carried > 0)
+		{
+			tossed->Amount = toss.carried;
+		}
 	}
 	tossed->flags &= ~(MF_SPECIAL|MF_SOLID);
 	tossed->DropTime = 30;

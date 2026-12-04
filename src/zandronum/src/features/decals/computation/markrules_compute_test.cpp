@@ -26,6 +26,29 @@ TEST(MarkRules, ImpactsAreTheShotsMissilesAndBlood)
 	EXPECT_FALSE(ComputeIsImpact(kSourcePlaced));
 	EXPECT_FALSE(ComputeIsImpact(kSourceScript));
 	EXPECT_FALSE(ComputeIsImpact(kSourceSpray));
+	EXPECT_TRUE(ComputeIsImpact(kSourceActorSpray));
+}
+
+TEST(MarkRules, AnActorsSprayIsRefusedOnAServerAndWithDecalsOffBeforeItsChoice)
+{
+	const MarkSettings server = { 1024, true, true, true };
+	const MarkSettings off = { 0, true, true, false };
+	const MarkRequest spray = { kSourceActorSpray, false };
+	EXPECT_TRUE(ComputeRefusedBeforeChoice(spray, server));
+	EXPECT_TRUE(ComputeRefusedBeforeChoice(spray, off));
+	EXPECT_FALSE(ComputeRefusedBeforeChoice(spray, kDefaults));
+}
+
+TEST(MarkRules, ASprayTravelsAlongItsYawAndDownItsPitch)
+{
+	double d[3];
+	ComputeSprayDirection(0.0, 0.0, d);
+	EXPECT_DOUBLE_EQ(d[0], 1.0); EXPECT_DOUBLE_EQ(d[1], 0.0); EXPECT_DOUBLE_EQ(d[2], 0.0);
+	const double quarter = 1.5707963267948966;
+	ComputeSprayDirection(quarter, quarter / 2, d);
+	EXPECT_NEAR(d[0], 0.0, 1e-12);
+	EXPECT_NEAR(d[1], 0.7071067811865476, 1e-12);
+	EXPECT_NEAR(d[2], -0.7071067811865476, 1e-12);   // [Doruk-Aksoy] a positive pitch looks down
 }
 
 TEST(MarkRules, APlainSurfaceTakesAShot)

@@ -172,7 +172,7 @@ void	SERVERCOMMANDS_PrivateSay( ULONG ulSender, ULONG ulReceiver, const char *ps
 void	SERVERCOMMANDS_PlayerVoIPAudioPacket( ULONG player, unsigned int frame, unsigned char *data, unsigned int length, ULONG playerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_PlayerTaunt( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_PlayerUseInventory( ULONG ulPlayer, AInventory *pItem, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
-void	SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
+void	SERVERCOMMANDS_PlayerDropInventory( ULONG ulPlayer, AInventory *pItem, int amount, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_PlayerSetSelectedInventory( const unsigned int player, const AInventory *item, const bool showInventoryBar, const unsigned int playerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_PotentiallySendPlayerCommRule( const unsigned int player );
 void	SERVERCOMMANDS_IgnoreLocalPlayer( const unsigned int player, const bool ignore, const bool doVoice, const int ticks = -1, const char *reason = nullptr );
@@ -385,6 +385,7 @@ void	SERVERCOMMANDS_SetMapMusic( const char *pszMusic, int track, ULONG ulPlayer
 void	SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS SetMusicVolume
 void	SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS SoundVolume
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
+void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_FuaSetShaderEnabled( const char *shader, bool own, bool enabled, int remainingTics, int elapsedTics, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS fua_SetShaderEnabled
 void	SERVERCOMMANDS_FuaSetShaderUniform( const char *shader, const char *uniform, bool own, int kind, const double values[4], ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS fua_SetShaderUniform
 void	SERVERCOMMANDS_FuaSetActorMaterial( AActor *actor, const char *material, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS fua_SetActorMaterial

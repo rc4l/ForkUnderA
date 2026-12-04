@@ -189,3 +189,14 @@ Each takes `[--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]` 
 - `distancecheckparity.mjs` and `renderfeatureparity.mjs`: blocks built by `blocks.mjs`, read by which colours show,
   for `DistanceCheck` against a CVARINFO int and for `RenderRequired`/`RenderHidden` (as numbers, which UZDoom's DECORATE
   needs).
+
+# DECORATE sprite copies and sprayed decals
+
+Each takes `[--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]` and compares ours with UZDoom's picture.
+
+- `copyspriteframeparity.mjs`: `blocks.mjs` blocks that spawn a hidden source and `A_CopySpriteFrame` its sprite. The
+  copy is drawn cyan, the `CPSF_NOSPRITE` copy (yellow) stays unseen, and a plain magenta block shows the picture works.
+  A block's `states` and `defs` give it its own Spawn states and extra actors.
+- `spraydecalparity.mjs`: three sprayers 100 units from a grey wall `A_SprayDecal` a scorch. One sprays level, one
+  pitched 10 degrees down and one falls short at 50. Each third of the picture must show a mark where UZDoom's does, at
+  its height within 6 rows.

@@ -77,6 +77,7 @@
 #include "features/decorate-uzdoom/computation/radiusgive_compute.h"
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"
+#include "features/decals/decals.h"	// [Doruk-Aksoy] MarkActorSpray
 #include "v_video.h"
 #include "v_font.h"
 #include "doomstat.h"
@@ -4623,8 +4624,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CheckRange)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropInventory)
 {
-	ACTION_PARAM_START(1);
+	ACTION_PARAM_START(2);
 	ACTION_PARAM_CLASS(drop, 0);
+	ACTION_PARAM_INT(amount, 1);
 
 	// [BC] This is handled server-side.
 	if ( NETWORK_InClientMode() )
@@ -4638,9 +4640,51 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_DropInventory)
 		AInventory * inv = self->FindInventory(drop);
 		if (inv)
 		{
-			self->DropInventory(inv);
+			self->DropInventory(inv, amount);
 		}
 	}
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_CopySpriteFrame(from, to, flags), as UZDoom's: the server copies and sends the result.
+//
+//==========================================================================
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CopySpriteFrame)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(from, 0);
+	ACTION_PARAM_INT(to, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	ACTION_SET_RESULT(false);
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	AActor *copyfrom = COPY_AAPTR(self, from);
+	AActor *copyto = COPY_AAPTR(self, to);
+	const SpriteFrameCopy copy = ComputeCopySpriteFrame(copyfrom != NULL, copyto != NULL, copyfrom == copyto, flags);
+	if (!copy.copies)
+		return;
+
+	if (copy.sprite) copyto->sprite = copyfrom->sprite;
+	if (copy.frame) copyto->frame = copyfrom->frame;
+	zx::netreplication::SendCopiedLook( copyto, copyto == self );
+	ACTION_SET_RESULT(true);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_SprayDecal(name, dist), as far as UZDoom's DECORATE reaches; each machine marks its own walls, a server none.
+//
+//==========================================================================
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SprayDecal)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_STRING(name, 0);
+	ACTION_PARAM_FIXED(dist, 1);
+
+	zx::decals::MarkActorSpray(self, name, dist);
 }
 
 

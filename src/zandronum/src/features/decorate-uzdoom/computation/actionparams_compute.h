@@ -73,3 +73,43 @@ float ComputeFlashFaderEndAlpha(float alpha2, bool terminate);
 
 // [Doruk-Aksoy] Whether A_SetBlend fades toward its first colour: when no second colour is given and it fades out, as Zandronum's always did.
 bool ComputeBlendKeepsFirstColor(int color2Alpha, float alpha2);
+
+enum CopySpriteFrameFlagBits
+{
+	kCpsfNoSprite = 1,
+	kCpsfNoFrame = 2,
+};
+
+// [Doruk-Aksoy] What A_CopySpriteFrame copies: nothing for a missing or shared pointer or both parts refused, else the sprite and frame not refused.
+struct SpriteFrameCopy
+{
+	bool copies;
+	bool sprite;
+	bool frame;
+};
+
+SpriteFrameCopy ComputeCopySpriteFrame(bool haveFrom, bool haveTo, bool same, int flags);
+
+// [Doruk-Aksoy] How many of held items a drop of amt takes: none for amt 0 or nothing held, else amt kept within 1..held, so -1 is one (uzdoom@e2d5a708f8).
+int ComputeTossAmount(int held, int amt);
+
+enum CoinTossKind
+{
+	kCoinTossNone,
+	kCoinTossGold50,
+	kCoinTossGold25,
+	kCoinTossGold10,
+	kCoinTossCoin,
+	kCoinTossSelf,
+};
+
+// [Doruk-Aksoy] A Strife coin drop: the actor tossed, the coins it takes from the holder and the amount it carries (0 for its own).
+struct CoinToss
+{
+	CoinTossKind kind;
+	int taken;
+	int carried;
+};
+
+// [Doruk-Aksoy] UZDoom's Coin.CreateTossable: amt -1 drops the largest piece held, and a piece is never bigger than what is held.
+CoinToss ComputeCoinToss(int held, int amt, bool keepDepleted);

@@ -9,7 +9,8 @@
 namespace zx { namespace decals {
 
 // [rc4l] What made a mark: a shot's, a rail's, a missile's or a hit's blood (the impacts), or one the map, a script or a player's spray placed.
-enum MarkSource { kSourceHitscan, kSourceRail, kSourceMissile, kSourceBlood, kSourcePlaced, kSourceScript, kSourceSpray };
+// [Doruk-Aksoy] kSourceActorSpray is A_SprayDecal's, an impact as UZDoom's DImpactDecal::StaticCreate makes it.
+enum MarkSource { kSourceHitscan, kSourceRail, kSourceMissile, kSourceBlood, kSourcePlaced, kSourceScript, kSourceSpray, kSourceActorSpray };
 
 // [rc4l] Where a hit landed.
 enum MarkSurfaceKind { kSurfaceWall, kSurfaceFloor, kSurfaceCeiling };
@@ -67,6 +68,9 @@ bool ComputeMarksWithPuff(bool forceDecal, bool puffSpawned, bool puffHasDecal);
 
 // [rc4l] How far a client retraces a rail its server drew, a little past the server's end so the retrace reaches the surface the rail stopped on.
 double ComputeRailRetraceDistance(double length);
+
+// [Doruk-Aksoy] A_SprayDecal's unit direction from a yaw and a pitch in radians, a positive pitch looking down (uzdoom@ba43244764).
+void ComputeSprayDirection(double yaw, double pitch, double out[3]);
 
 }} // namespace zx::decals
 

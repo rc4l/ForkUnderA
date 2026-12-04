@@ -13,10 +13,10 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
-| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend` |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_fua_ResetTranslation` (ours) |
+| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory` |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
-| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded` |
+| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded`, `CPSF_NOSPRITE`, `CPSF_NOFRAME` |
 
 - A field a mod's global constant shares a name with now resolves to the field, as in UZDoom; none of the user's mods
   define one.
@@ -97,6 +97,10 @@ copy's bob), the inventory
   `A_ChangeFlag` does, so the map's totals, relinking and the flag sends come with them. `A_SetRenderStyle` shares
   `A_SetTranslucent`'s body (`SetActorStyleAndAlpha`: server-side, then the style and alpha sent).
   `A_FaceMovementDirection` turns by `ComputeFaceMovementDirection` and runs where `A_SetAngle` runs.
+- `A_DropInventory`'s `amount` (uzdoom@e2d5a708f8) reaches every `CreateTossable (int amt)`; `AInventory`'s takes
+  `ComputeTossAmount`, and ammo and weapons pass it on. The server sends it as `PlayerDropInventory`'s new `amount`, so a
+  client drops the same count. Strife's gold (`g_strife/a_coin.cpp`) picks its piece through `ComputeCoinToss`, which
+  never drops a piece worth more than is held and drops nothing for 0, where UZDoom does both.
 
 ## Sounds, the view and the status bar
 
@@ -113,6 +117,12 @@ copy's bob), the inventory
 - `mugshot.{h,cpp}`: `A_SetMugshotState` and ACS `SetMugshotState` change only the face of whoever views from the actor
   (`ComputeSetsMugShot`), ACS's only in a netgame as UZDoom's; a server sends each such player alone
   (`SendMugShotState`). `player.camera` reports the face's last state, the weapon layer's offset and the blend's alpha.
+- `A_CopySpriteFrame` copies as `ComputeCopySpriteFrame` says, on the server or for a client's own actor, and the
+  server sends a networked actor's new look (net-replication's `SendCopiedLook`: `SetThingSpriteFrame`, SVC2 107, after
+  `SetThingFrame` when the copy is onto the caller, which a client could otherwise enter a tic later and redraw).
+- `A_SprayDecal` (uzdoom@5fe04dfd20, ba43244764, c6eba62f73; DECORATE gets only `decalname` and `dist`, as in UZDoom)
+  is `features/decals`' `MarkActorSpray`, which every client runs for itself and a server refuses. A snapshot
+  client's mirror runs it as it runs a spawner (`features/net-snapshot/capture.cpp`'s `IsSpawnerState`).
 
 ## Flag words
 
@@ -258,7 +268,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   and where a stand-in puff goes.
 - `computation/actionparams_compute` — `A_SetInventory`'s step, `A_RadiusDamageSelf`'s falloff,
   `A_SetChaseThreshold`'s floor, `A_FaceMovementDirection`'s turn, `A_StopSounds`' slots, who a mugshot change reaches and
-  how an `A_SetBlend` fade starts and ends.
+  how an `A_SetBlend` fade starts and ends, how much a toss drops, the piece Strife's gold drops and what
+  `A_CopySpriteFrame` copies.
 - `computation/weaponbuttons_compute` — which weapon buttons an `A_WeaponReady` allows and which held one wins.
 - `computation/flagrehome_compute` — the bit moves an older save's flag words take.
 - `computation/itemflags_compute` — a dead holder's weapon and input, the teleport freeze, a powerup's blink and what
@@ -275,6 +286,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `r_debug_disable_vis_filter`.
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
 - `flashfader_wire_nettest.cpp` — `DoFlashFader`'s bytes with its last one.
+- `spriteframe_wire_nettest.cpp` — `SetThingSpriteFrame`'s bytes and `PlayerDropInventory`'s amount.
 
 ## In-engine hooks
 
@@ -332,14 +344,21 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `g_doom/a_scriptedmarine.cpp` (`A_M_Refire`), `g_strife/a_strifestuff.cpp` (`A_TossGib`), `p_enemy.cpp`
   (`A_CheckForResurrection`), `thingdef/thingdef.h`
   (`ACTION_SET_RESULT`), `actor.h` and `p_mobj.cpp` (`DefThreshold` and its save), `thingdef/thingdef_properties.cpp`
-  (`DefThreshold` onto the defaults), `version.h` (SAVEVER 4562).
+  (`DefThreshold` onto the defaults), `version.h` (SAVEVER 4562). The drop amount: `actor.h` and `p_mobj.cpp`
+  (`DropInventory`), `g_shared/a_pickups.{h,cpp}`, `a_artifacts.{h,cpp}`, `a_armor.cpp`, `a_weapons.cpp`,
+  `g_strife/a_strifeglobal.h`, `a_coin.cpp` and `a_strifestuff.cpp` (`CreateTossable`), `sv_commands.{h,cpp}`,
+  `cl_main.cpp` and `protocolspec/spec.players.txt` (`PlayerDropInventory`'s amount).
 - Sounds, the view and the status bar: `thingdef/thingdef_codeptr.cpp` (`StopSoundFromState`, `A_StopSound`,
   `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `StartSoundFromState`, `A_StartSound`, `A_StartSoundIfNotSame`,
   `A_SetBlend`, `A_SetMugshotState`), `p_pspr.cpp` (`OverlayOffset`, `A_OverlayOffset`, `A_WeaponOffset`),
   `g_shared/a_sharedglobal.h` and `a_flashfader.cpp` (`Terminate`, its save and send), `version.h` (SAVEVER 4563),
   `sv_commands.{h,cpp}` (`DoFlashFader`'s last byte, `SetMugShotState` to one client), `cl_main.cpp` (both received),
   `p_acs.cpp` (`PCD_SETMUGSHOTSTATE`), `features/net-replication/effects` (`SendMugShotState`), `mcp_rpc.cpp`
-  (`player.camera`'s `wsx`, `wsy`, `blendA` and `mugshot`), `tools/data/protocol-snapshot.txt`.
+  (`player.camera`'s `wsx`, `wsy`, `blendA` and `mugshot`), `tools/data/protocol-snapshot.txt`. `A_CopySpriteFrame` and
+  `A_SprayDecal` in `thingdef/thingdef_codeptr.cpp`, `SendCopiedLook` in `features/net-replication/effects.{h,cpp}`,
+  `SetThingSpriteFrame` in `sv_commands.{h,cpp}`, `cl_main.cpp`,
+  `network_enums.h` and `protocolspec/spec.misc.txt`, `features/decals` (`MarkActorSpray`, `kSourceActorSpray`,
+  `ComputeSprayDirection`) and `features/net-snapshot/capture.{h,cpp}` (`IsSpawnerState`).
 
 - `thingdef/thingdef_function.cpp`: `FxGlobalFunctionCall::StaticCreate` asks `CreateGlobalCall` for a name it lacks.
 - `thingdef/thingdef_expression.cpp`: the new `DEFINE_MEMBER_VARIABLE`s; `FxFunctionCall::Resolve` no longer resolves a
@@ -412,7 +431,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 112 of 112 pass there.
+  log, so each expectation is UZDoom's own: 113 of 113 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -438,7 +457,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (112 of 112 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (113 of 113 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -461,6 +480,16 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   fails the stops on a snapshot client, and dropping `FuaSoundVolume` (`232/103`) the volume. decorateweapons's
   `weaponoffset`, `blendfadein`, `blendclears` and `mugshot` steps read `player.camera`, and its observer must keep its
   own face; dropping `SetMugShotState` (`232/22`) fails the player. `FlashFaderWire` holds the fade's last byte.
+- `dropamount` (shared) drops 3, then one, then 40 of 10 held. The live `ZxLiveCopy` copies a spawned source's sprite
+  and is judged on the server and on legacy clients. A snapshot client draws its state's sprite, since only the state
+  crosses the snapshot wire, so it is not held to the copy. `SpriteFrameWire` holds `SetThingSpriteFrame`'s bytes and
+  `DropAmountWire` `PlayerDropInventory`'s amount.
+- `fuactl scenarios decoratespray` (`tools/fuactl/scenarios/decoratespray.mjs`): three sprayers a script spawns mark a
+  wall twice offline, and on each client of a legacy and a snapshot netgame while the server holds none.
+- `node uzdoom/copyspriteframeparity.mjs` and `node uzdoom/spraydecalparity.mjs` hold the copied sprite and the marks'
+  places to UZDoom's pictures.
+- A variant of this tree with the amount ignored, the copy and the spray taken out fails `dropamount`, `ZxLiveCopy`,
+  every `decoratespray` case and both parity scripts.
 - `node uzdoom/flipparity.mjs` (from `tools/fuactl`): a four-colour sprite plain, XFLIP, YFLIP and both, and an
   eight-rotation sprite plain, SPRITEFLIP and SPRITEFLIP with XFLIP, each read by its quarters' colours in UZDoom's
   picture and ours on each API.

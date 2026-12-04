@@ -26,6 +26,9 @@ void SendSoundVolume(AActor *actor, int channel, float volume);
 // [Doruk-Aksoy] features/decorate-uzdoom: a mugshot state, to each client viewing from viewer, or to every client when needsLocalView is false.
 void SendMugShotState(AActor *viewer, const char *name, bool needsLocalView);
 
+// [Doruk-Aksoy] features/decorate-uzdoom: A_CopySpriteFrame's look on a networked actor, after its state when the copy is onto the caller, so a client entering that state later keeps the look.
+void SendCopiedLook(AActor *actor, bool ontoCaller);
+
 // [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, one change each client makes to its own mapped lines.
 void SendLineMapped(int line);
 

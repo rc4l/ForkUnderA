@@ -896,6 +896,28 @@ actor SpentMarker : CustomInventory
 }
 ```
 
+`A_DropInventory(type, amount)` drops that many of an item, or all of it if it holds fewer; without an `amount` it
+drops one, as it always did. Strife's gold drops one piece: the whole amount above 25, a 25 piece above 10, a 10
+piece above 1, otherwise a coin.
+
+```
+// A clip that, when used, drops 10 bullets for a teammate.
+actor ShareBullets : CustomInventory
+{
+    +INVENTORY.INVBAR
+    Inventory.Icon "CLIPA0"
+    States
+    {
+    Spawn:
+        CLIP A -1
+        Stop
+    Use:
+        TNT1 A 0 A_DropInventory("Clip", 10)
+        Stop
+    }
+}
+```
+
 ### Sounds, the view and the status bar
 
 `A_StopSounds(chanmin, chanmax)` stops the caller's sounds on every slot from `chanmin` to `chanmax` (either order);
@@ -999,6 +1021,44 @@ actor KickPistol : Pistol
         PISG C 4 A_WeaponOffset(-2, -3, WOF_ADD | WOF_INTERPOLATE)
         PISG B 5 A_ReFire
         Goto Ready
+    }
+}
+```
+
+`A_CopySpriteFrame(from, to, flags)` gives the `to` pointer's actor the sprite and frame the `from` pointer's
+actor shows, `CPSF_NOSPRITE` keeping its own sprite and `CPSF_NOFRAME` its own frame. In a netgame the server sends
+the copy. `A_SprayDecal(decalname, dist)` sprays a decal on the wall the caller faces, along its angle and pitch, if
+the wall is within `dist` (172 by default). Each player's own game makes the mark, as it does a bullet's; a player
+who joins later does not see it.
+
+```
+// A statue that takes on the look of whatever spawned it.
+actor MimicStatue
+{
+    +SOLID
+    States
+    {
+    Spawn:
+        TNT1 A 1
+        TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)
+        Stop
+    }
+}
+
+// A barrel that leaves a scorch on the nearest wall in front of it when it blows.
+actor ScorchBarrel : ExplosiveBarrel
+{
+    States
+    {
+    Death:
+        BEXP A 5 Bright
+        BEXP B 5 Bright A_Scream
+        BEXP C 5 Bright A_SprayDecal("Scorch", 128)
+        BEXP D 10 Bright A_Explode
+        BEXP E 10 Bright
+        TNT1 A 1050 Bright A_BarrelDestroy
+        TNT1 A 5 A_Respawn
+        Wait
     }
 }
 ```
@@ -1659,6 +1719,8 @@ actor PowerQuietSpeed : PowerSpeed
   requires.
 - `PowerReflection.ReflectType` follows the first reflection powerup held. UZDoom follows the one that reflects the
   most damage, but here every one reflects the same three quarters.
+- Dropping Strife's gold never gives a piece worth more than the dropper holds, and an `amount` of 0 drops none.
+  UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.
 - `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
 - Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 

@@ -40,6 +40,9 @@ void MarkBlood(const char *bloodType, const FTraceResults &trace, fixed_t vx, fi
 // [rc4l] A player's spray, on the wall its trace reached.
 void MarkSpray(const char *name, const FTraceResults &trace);
 
+// [Doruk-Aksoy] A_SprayDecal: the named decal on the wall up to distance away, traced from the shooter's middle along its angle and pitch (uzdoom@5fe04dfd20).
+void MarkActorSpray(AActor *shooter, const char *name, fixed_t distance);
+
 // [rc4l] ShootDecal: a decal a map thing (source kSourcePlaced) or a script places, traced from (x, y, z) along angle to a wall; a permanent one is never recycled. Returns it, or NULL.
 DBaseDecal *ShootMark(const FDecalTemplate *tpl, AActor *basis, sector_t *sec, fixed_t x, fixed_t y, fixed_t z, angle_t angle, fixed_t tracedist, bool permanent, int source);
 

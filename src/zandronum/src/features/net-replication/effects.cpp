@@ -44,6 +44,15 @@ void SendMugShotState(AActor *viewer, const char *name, bool needsLocalView)
 	}
 }
 
+void SendCopiedLook(AActor *actor, bool ontoCaller)
+{
+	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		return;
+	if (ontoCaller)
+		SERVERCOMMANDS_SetThingFrame(actor, actor->state, MAXPLAYERS, 0, false);
+	SERVERCOMMANDS_SetThingSpriteFrame(actor);
+}
+
 void SendSoundVolume(AActor *actor, int channel, float volume)
 {
 	if (actor == NULL || !zx::net::IsServer())

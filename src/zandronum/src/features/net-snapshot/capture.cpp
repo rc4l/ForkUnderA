@@ -523,6 +523,9 @@ typedef char snap_assert_aaptr[((SNAP_AAPTR_NULL == AAPTR_NULL)
 static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
+// [Doruk-Aksoy] Actions that mark the client's own world and change nothing in play, which a mirror runs as it runs a spawner's.
+static const char* const g_cosClientMarkNames[] = { "A_SprayDecal" };
+static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
 static BYTE* g_classSpawns = NULL;
@@ -555,6 +558,11 @@ static void snap_CosFindFuncs()
 			g_cosCustomMissile = g_cosSpawners[i].func;
 		else if (strcmp(g_cosSpawners[i].name, "A_SpawnProjectile") == 0)
 			g_cosSpawnProjectile = g_cosSpawners[i].func;
+	}
+	for (unsigned int i = 0; i < countof(g_cosClientMarkNames); ++i)
+	{
+		AFuncDesc* pDesc = FindFunction(g_cosClientMarkNames[i]);
+		g_cosClientMarks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
 	}
 	AFuncDesc* pNamed = FindFunction("ACS_NamedExecute");
 	AFuncDesc* pNamedAlways = FindFunction("ACS_NamedExecuteAlways");
@@ -606,6 +614,9 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 	snap_CosFindFuncs();
 	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
 		if (g_cosSpawners[i].func == pState->ActionFunc)
+			return true;
+	for (unsigned int i = 0; i < countof(g_cosClientMarks); ++i)
+		if (g_cosClientMarks[i] == pState->ActionFunc)
 			return true;
 	return false;
 }
