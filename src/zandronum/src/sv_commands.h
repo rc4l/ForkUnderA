@@ -384,6 +384,8 @@ void	SERVERCOMMANDS_SetMapNumTotalSecrets( ULONG ulPlayerExtra = MAXPLAYERS, Ser
 void	SERVERCOMMANDS_SetMapMusic( const char *pszMusic, int track, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS SetMusicVolume
 void	SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS SoundVolume
+void	SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SoundPitch
+void	SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying = false, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_StartSound's startTime
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
 void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SetViewAngle and the rest

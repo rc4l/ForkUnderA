@@ -97,6 +97,7 @@ struct FISoundChannel
 {
 	void		*SysChannel;	// Channel information from the system interface.
 	QWORD_UNION	StartTime;		// Sound start time in DSP clocks.
+	float		StartOffset;	// [Doruk-Aksoy] A_StartSound's startTime in seconds, for a start that waits for its voice.
 
 	// The sound interface doesn't use these directly but it needs to pass them to a
 	// callback that can't be passed a sound channel pointer

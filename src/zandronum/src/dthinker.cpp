@@ -125,7 +125,9 @@ void DThinker::SaveList(FArchive &arc, DThinker *node)
 		while (!(node->ObjectFlags & OF_Sentinel))
 		{
 			assert(node->NextThinker != NULL && !(node->NextThinker->ObjectFlags & OF_EuthanizeMe));
-			arc << node;
+			// [Doruk-Aksoy] uzdoom@58ec0e4594: a transient thinker is left out, not written as the NULL that ends the list.
+			if (!(node->ObjectFlags & OF_Transient))
+				arc << node;
 			node = node->NextThinker;
 		}
 	}

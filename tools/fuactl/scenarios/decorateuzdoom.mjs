@@ -495,6 +495,14 @@ export const CHECKS = [
     states: [spawn("ZxSlideStill", SLOPE_MID, 0, 90), "TNT1 A -1", "Stop"] },
   { id: "slopeslides", what: "an actor without MaxSlopeSteepness slides down the same slope", verdictBy: "ZxSlideGoes", slope: true,
     defs: slider("ZxSlideGoes", "slopeslides", [], "z < 48"), states: [spawn("ZxSlideGoes", SLOPE_MID, 0, 90), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] uzdoom@e61ab4cbe2: a holder points at a NOSAVEGAME actor and watches it, so after a load (judgeSave, ours) the actor is gone and the holder, its pointer nulled, leaves ZxNoSaveFreed.
+  { id: "nosavegame", what: "+NOSAVEGAME reads as set on the actor a holder points at", verdictBy: "ZxNoSaveHolder",
+    defs: actorDef("ZxNoSaveKid", ["+NOGRAVITY", "+NOINTERACTION", "+NOSAVEGAME"]) + dummy("ZxNoSaveFreed")
+      + actorDef("ZxNoSaveHolder", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", spawn("ZxNoSaveKid", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTRACER"), "TNT1 A 2",
+        'TNT1 A 0 A_CheckFlag("NOSAVEGAME", "Held", AAPTR_TRACER)', ...verdictFrom("fail", "nosavegame"),
+        "Held:", 'TNT1 A 0 A_Log("zxcheck nosavegame pass")', spawn("ZxPass_nosavegame", 0, 0, 0),
+        "Watch:", "TNT1 A 1", 'TNT1 A 0 A_CheckFlag("NOSAVEGAME", "Watch", AAPTR_TRACER)', spawn("ZxNoSaveFreed", 0, 0, 0), "TNT1 A -1", "Stop"]),
+    states: [spawn("ZxNoSaveHolder", 0, 0, 0), "TNT1 A -1", "Stop"] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -657,12 +665,39 @@ async function spawnLive(server) {
 
 const verdict = (label, faults, pass) => (faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${pass}`);
 
+// [Doruk-Aksoy] What is wrong with the NOSAVEGAME actor across a save: there before it, gone after the load, its holder's pointer nulled.
+export function judgeSave(before, after) {
+  const has = (actors, cls) => actors.some((a) => a.c === cls);
+  const faults = [];
+  if (!has(before, "ZxNoSaveKid")) faults.push("the NOSAVEGAME actor was gone before the save");
+  if (has(before, "ZxNoSaveFreed")) faults.push("the holder lost its pointer before the save");
+  if (has(after, "ZxNoSaveKid")) faults.push("the NOSAVEGAME actor came back from the save");
+  if (!has(after, "ZxNoSaveHolder")) faults.push("the holder did not come back from the save");
+  else if (!has(after, "ZxNoSaveFreed")) faults.push("the holder still points at something after the load");
+  return faults;
+}
+
+// [Doruk-Aksoy] A save and its load in the same engine, the world read before the save and a few tics after the load.
+async function saveAndLoad(c, inst) {
+  const file = path.join(os.tmpdir(), `decorateuzdoom-${inst.port || process.pid}.zds`).replace(/\\/g, "/");
+  const before = await worldOf(c);
+  await cap.exec(c, `save "${file}"`, { quietMs: 600 });
+  await cap.exec(c, `load "${file}"`, { quietMs: 600 });
+  await cap.waitInLevel(c);
+  await cap.waitTics(c, 5);
+  const after = await worldOf(c);
+  fs.rmSync(file, { force: true });
+  return { before, after };
+}
+
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, SETTLE_TICS);
   const faults = judgeWorld(await worldOf(c));
   await spawnLive(c);
   faults.push(...judgeLive(await worldOf(c)));
-  return { line: verdict(label, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass offline`), failed: faults.length ? 1 : 0 };
+  const { before, after } = await saveAndLoad(c, inst);
+  faults.push(...judgeSave(before, after));
+  return { line: verdict(label, faults, `${CHECKS.length} checks, ${LIVE.length} live changes and a NOSAVEGAME save pass offline`), failed: faults.length ? 1 : 0 };
 }
 
 // [Doruk-Aksoy] Each instance holds every check's result from the join, then each client holds what the server changed live.

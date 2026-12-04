@@ -13,8 +13,8 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
-| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory` |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_fua_ResetTranslation` (ours) |
+| Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory`; `startTime` on `A_StartSound` and `A_StartSoundIfNotSame` |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_fua_ResetTranslation` (ours) |
 | Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
 | Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded`, `CPSF_NOSPRITE`, `CPSF_NOFRAME` |
 
@@ -110,6 +110,22 @@ copy's bob), the inventory
 - `A_SoundVolume` changes the server's channel and sends it, as ACS `SoundVolume` does (`SendSoundVolume`, which also
   sets the looping record a joiner hears). `A_StartSoundIfNotSame` runs `A_StartSound`'s body (`StartSoundFromState`)
   unless `S_AreSoundsEquivalent`.
+- `A_SoundPitch` (uzdoom@15eabfd055) sets one slot's sounds to a rate on our 128-normal scale (`ComputeChannelPitch`,
+  which `A_StartSound`'s pitch shares through `ComputeStartSoundPitch`), through `S_ChangeSoundPitch` and the backend's
+  `ChannelPitch`; a tic on the game thread defers it with its volumes. The server sends it as `FuaSoundPitch` (SVC2 109,
+  `SendSoundPitch`) and keeps it in the looping record a joiner hears. Underwater, OpenAL now scales each sound's own
+  pitch (`SetChannelPitches`) instead of setting every sound to one rate.
+- `A_PlaySound`'s `local` and `pitch` (uzdoom@578bf9b09c, 15eabfd055): a local sound goes through ACS's path
+  (net-replication's `PlayLocalSound`), and the pitch is `A_StartSound`'s. MBF21's `A_WeaponSound`, which aliases it,
+  clones its 7 parameters (`d_dehacked.cpp`); `tools/mbf21_params_check.py` (CI) holds every alias's count to its
+  function's declaration, since a short one reads past the clone.
+- `startTime` (uzdoom@1b80b7bf2f) starts the sound that far in (`ComputeStartTimeOffset`: a loop wraps, a one-shot past
+  its end never plays), kept on the channel (`StartOffset`) for a start a tic defers. A server sends a sound with one as
+  `FuaSoundActorAt` (SVC2 110, through net-replication's `SendSoundAt`), in snapshot mode too; a joiner's loop starts from its beginning.
+  `listsoundchannels` prints each sound's pitch, its device rate (`GetPlaybackRate`) and the sample it is at.
+- `NOSAVEGAME` (uzdoom@58ec0e4594, e61ab4cbe2) is `OF_Transient`, bit 12 since our bit 11 is `OF_FuaSoundChannel`: a new
+  object takes it from its class's defaults, `DThinker::SaveList` leaves it out, and `FArchive::WriteObject` saves a
+  pointer to it as NULL. The object flags are not saved, so no SAVEVER.
 - `A_SetBlend`'s fade clears when it ends (`DFlashFader::Terminate`, `ComputeFlashFaderEndAlpha`), saved from SAVEVER
   4563 and sent as `DoFlashFader`'s last byte; ACS fades keep their last colour. `ComputeBlendKeepsFirstColor` keeps
   Zandronum's colour for a fade with neither `color2` nor `alpha2`.
@@ -362,8 +378,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `g_strife/a_strifeglobal.h`, `a_coin.cpp` and `a_strifestuff.cpp` (`CreateTossable`), `sv_commands.{h,cpp}`,
   `cl_main.cpp` and `protocolspec/spec.players.txt` (`PlayerDropInventory`'s amount).
 - Sounds, the view and the status bar: `thingdef/thingdef_codeptr.cpp` (`StopSoundFromState`, `A_StopSound`,
-  `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `StartSoundFromState`, `A_StartSound`, `A_StartSoundIfNotSame`,
-  `A_SetBlend`, `A_SetMugshotState`), `p_pspr.cpp` (`OverlayOffset`, `A_OverlayOffset`, `A_WeaponOffset`),
+  `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `StartSoundFromState`, `A_StartSound`,
+  `A_StartSoundIfNotSame`, `A_SetBlend`, `A_SetMugshotState`), `p_pspr.cpp` (`OverlayOffset`, `A_OverlayOffset`, `A_WeaponOffset`),
   `g_shared/a_sharedglobal.h` and `a_flashfader.cpp` (`Terminate`, its save and send), `version.h` (SAVEVER 4563),
   `sv_commands.{h,cpp}` (`DoFlashFader`'s last byte, `SetMugShotState` to one client), `cl_main.cpp` (both received),
   `p_acs.cpp` (`PCD_SETMUGSHOTSTATE`), `features/net-replication/effects` (`SendMugShotState`), `mcp_rpc.cpp`
@@ -372,6 +388,19 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `SetThingSpriteFrame` in `sv_commands.{h,cpp}`, `cl_main.cpp`,
   `network_enums.h` and `protocolspec/spec.misc.txt`, `features/decals` (`MarkActorSpray`, `kSourceActorSpray`,
   `ComputeSprayDirection`) and `features/net-snapshot/capture.{h,cpp}` (`IsSpawnerState`).
+- `A_SoundPitch`, `startTime` and `A_PlaySound`'s `local` and `pitch`: `thingdef/thingdef_codeptr.cpp` (`A_PlaySound`),
+  `p_acs.cpp` (local `PlaySound` through `PlayLocalSound`), `d_dehacked.cpp` (`A_WeaponSound`'s count), `s_sound.{h,cpp}` (`S_ChangeSoundPitch`, `DeferredPitches`, `S_Sound`'s and
+  `S_StartSound`'s `startTime`, `S_RestartSound`, `listsoundchannels`), `sound/i_sound.{h,cpp}` and
+  `sound/i_soundinternal.h` (`ChannelPitch`, `GetPlaybackRate`, the starts' `startTime`, `StartOffset`),
+  `features/openal-sound/oalsound.{h,cpp}` (`StartAt`, `ChannelPitch`, `SetChannelPitches`, `GetPlaybackRate`) and
+  `computation/oal_playback_compute` (`ComputeStartTimeOffset`), `features/sound-overlap/computation/sound_overlap_compute`
+  (the record's pitch, `ComputeLoopingSoundPitch`), `sv_main.{h,cpp}` (`SERVER_UpdateLoopingChannels`'s pitch,
+  `SERVER_SetLoopingPitch`, the joiner's loops), `features/net-replication/effects` (`SendSoundPitch`, `PlayLocalSound`),
+  `protocolspec/spec.misc.txt`, `network_enums.h` (SVC2 109, 110), `sv_commands.{h,cpp}`, `cl_main.cpp`,
+  `features/net-snapshot/ghostactor.cpp` (both resolve through a mirror), `wadsrc/static/actors/actor.txt`,
+  `tests/CMakeLists.txt` (the net tests link `actionparams_compute`), `tools/data/protocol-snapshot.txt`.
+- `NOSAVEGAME`: `dobject.h` (`OF_Transient`), `dobjtype.cpp` (`CreateNew`), `dthinker.cpp` (`SaveList`), `farchive.cpp`
+  (`WriteObject`), `thingdef/thingdef_data.cpp`, `tools/data/flag-bits-snapshot.txt`.
 - Sprite offsets and view angles: `thingdef/thingdef_codeptr.cpp` (`A_SpriteOffset`, `SetViewAngleAction`,
   `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetPitch`'s clamp), `thingdef/thingdef_data.cpp` (the
   `FLIPSPRITEOFFSETX`, `FLIPSPRITEOFFSETY` and `ABSVIEWANGLES` rows), `actor.h` and `p_mobj.cpp` (the `ZxActorExt` fields,
@@ -455,7 +484,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 113 of 113 pass there.
+  log, so each expectation is UZDoom's own: 114 of 114 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -481,7 +510,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (113 of 113 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (114 of 114 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -560,3 +589,15 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   icons, a block's width, the weapon's size and which blocks draw against UZDoom's picture on each API; the last two
   share `uzdoom/blocks.mjs`. A netgame client draws each alike, a weapon scaled without UZDoom's bottom anchor failed first,
   and `zx_drawfar -1` and `r_debug_disable_vis_filter 1` show the blocks the checks hide.
+- The pitch and start-time calls: the sound-channels skill's `FuaOvPitch` (`A_SoundPitch` on one slot's loop),
+  `FuaOvPlayPitch` (`A_PlaySound`'s pitch and a `local` loop) and `FuaOvStartAt` (a loop 5 s in, a one-shot 4 s in, one
+  past its end) are judged by `listsoundchannels`'s pitch and sample, offline, on a player and on a late joiner in
+  legacy and snapshot netgames. A variant with the pitch change, `startTime`, `local` and A_PlaySound's pitch ignored
+  fails all three for the player, and one with `SERVER_SetLoopingPitch` emptied fails the joiner's pitch; dropping
+  `FuaSoundPitch` (`fua_debug_netdrop=232/109`) or `FuaSoundActorAt` (`232/110`) fails the player in both modes.
+  `FuaSoundPitchWire` and `FuaSoundActorAtWire` hold both commands' bytes and their hostile values.
+- `nosavegame` (shared) holds a `NOSAVEGAME` actor as its tracer; offline, decorateuzdoom saves and loads, and the
+  actor must be gone and the pointer cleared, which fails with the save skips taken out.
+- `fuactl scenarios mbfdehsounds` plays a DEH frame's `WeaponSound` and wants the pistol heard offline and on each
+  client, and `tools/mbf21_params_check.py` (CI) holds every MBF21 codepointer's parameter count to its function's
+  declaration, failing on A_WeaponSound's old 5.

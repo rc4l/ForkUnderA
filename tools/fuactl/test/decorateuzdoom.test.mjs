@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The DECORATE-gap scenario: one check actor and two markers per check, and the judge's reading of a world.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
+import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
 import { compareOfflineAndOnline } from "../src/template.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
@@ -169,4 +169,16 @@ test("a check judged by another actor has no Passed label of its own, and that a
     assert.ok(!checkDecorate(c).includes("\tPassed:"), c.id);
     assert.ok((c.defs || "").includes(`zxcheck ${c.id} pass`), c.id);
   }
+});
+
+test("the NOSAVEGAME judge wants the actor gone after the load and its holder's pointer nulled", () => {
+  const row = (c) => ({ c });
+  const before = [row("ZxNoSaveHolder"), row("ZxNoSaveKid")];
+  const after = [row("ZxNoSaveHolder"), row("ZxNoSaveFreed")];
+  assert.deepEqual(judgeSave(before, after), []);
+  assert.deepEqual(judgeSave([row("ZxNoSaveHolder")], after), ["the NOSAVEGAME actor was gone before the save"]);
+  assert.deepEqual(judgeSave([...before, row("ZxNoSaveFreed")], after), ["the holder lost its pointer before the save"]);
+  assert.deepEqual(judgeSave(before, [...after, row("ZxNoSaveKid")]), ["the NOSAVEGAME actor came back from the save"]);
+  assert.deepEqual(judgeSave(before, [row("ZxNoSaveFreed")]), ["the holder did not come back from the save"]);
+  assert.deepEqual(judgeSave(before, [row("ZxNoSaveHolder")]), ["the holder still points at something after the load"]);
 });

@@ -227,6 +227,7 @@ enum EObjectFlags
 	OF_SerialSuccess	= 1 << 9,		// For debugging Serialize() calls
 	OF_Sentinel			= 1 << 10,		// Object is serving as the sentinel in a ring list
 	OF_FuaSoundChannel	= 1 << 11,		// [Doruk-Aksoy] an actor a sound channel has pointed at, so the channel walks for one that never had a sound end at once
+	OF_Transient		= 1 << 12,		// [Doruk-Aksoy] uzdoom@58ec0e4594: never written to a save, and pointers to it are saved as NULL (UZDoom's bit 11 is ours above)
 };
 
 template<class T> class TObjPtr;

@@ -165,6 +165,7 @@
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
+#include "features/decorate-uzdoom/computation/actionparams_compute.h"   // [Doruk-Aksoy] A_SoundPitch's and startTime's wire values
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
@@ -8360,6 +8361,24 @@ void ServerCommands::FuaSoundVolume::Execute()
 {
 	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
 	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSoundPitch::Execute()
+{
+	// [Doruk-Aksoy] A_SoundPitch, run on the server: the sounds this client plays on the actor's channel take the new pitch.
+	S_ChangeSoundPitch( actor, channel, ComputeChannelPitchFromWire( pitch ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSoundActorAt::Execute()
+{
+	// [Doruk-Aksoy] As SoundActor and SoundActorIfNotPlaying, but started startTime seconds in.
+	if ( ifNotPlaying && S_IsActorPlayingSomething( actor, channel & 7, S_FindSound( sound )))
+		return;
+	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ), false, pitch, ComputeStartTimeFromWire( startTime ));
 }
 
 //*****************************************************************************

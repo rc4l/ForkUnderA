@@ -1735,17 +1735,23 @@ SoundStream *OpenALSoundRenderer::OpenStream(FileReader *reader, int flags)
 }
 
 // [rc4l] A source's buffer and where in it a sound starts, the buffer first since a browser's OpenAL measures an offset against the buffers already on the source: a restored sound where it had got to, held inside its buffer (ComputeRestoredSampleOffset); false, the buffer taken off again, when it had already finished or AL refused a setting.
-static bool StartAt(ALuint source, ALuint buffer, FISoundChannel *reuse_chan, int chanflags)
+static bool StartAt(ALuint source, ALuint buffer, FISoundChannel *reuse_chan, int chanflags, float startTime)
 {
     alSourcei(source, AL_BUFFER, buffer);
     long long offset = 0;
-    if (reuse_chan && reuse_chan->StartTime.AsOne != 0 && (chanflags & SNDF_ABSTIME))
+    const bool restored = reuse_chan && reuse_chan->StartTime.AsOne != 0 && (chanflags & SNDF_ABSTIME);
+    if (restored || startTime > 0.f)
     {
-        ALint size = 0, bits = 0, channels = 0;
+        ALint size = 0, bits = 0, channels = 0, frequency = 0;
         alGetBufferi(buffer, AL_SIZE, &size);
         alGetBufferi(buffer, AL_BITS, &bits);
         alGetBufferi(buffer, AL_CHANNELS, &channels);
-        offset = ComputeRestoredSampleOffset(reuse_chan->StartTime.Lo, ComputeBufferSamples(size, bits, channels), (chanflags & SNDF_LOOP) != 0);
+        alGetBufferi(buffer, AL_FREQUENCY, &frequency);
+        const long long length = ComputeBufferSamples(size, bits, channels);
+        const bool looping = (chanflags & SNDF_LOOP) != 0;
+        // [Doruk-Aksoy] A_StartSound's startTime, where a restored sound's own place does not apply.
+        offset = restored ? ComputeRestoredSampleOffset(reuse_chan->StartTime.Lo, length, looping)
+            : ComputeStartTimeOffset(startTime, frequency, length, looping);
     }
     if (offset >= 0) alSourcei(source, AL_SAMPLE_OFFSET, (ALint)offset);
     if (offset >= 0 && getALError() == AL_NO_ERROR) return true;
@@ -1754,7 +1760,7 @@ static bool StartAt(ALuint source, ALuint buffer, FISoundChannel *reuse_chan, in
     return false;
 }
 
-FISoundChannel *OpenALSoundRenderer::StartSound(SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan)
+FISoundChannel *OpenALSoundRenderer::StartSound(SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan, float startTime)
 {
     if (FreeSfx.Size() == 0)
     {
@@ -1808,7 +1814,7 @@ FISoundChannel *OpenALSoundRenderer::StartSound(SoundHandle sfx, float vol, int 
     else
         alSourcef(source, AL_PITCH, PITCH(pitch));
 
-    if (!StartAt(source, buffer, reuse_chan, chanflags))
+    if (!StartAt(source, buffer, reuse_chan, chanflags, startTime))
         return NULL;
     if ((chanflags & SNDF_NOPAUSE) || !SFXPaused)
         alSourcePlay(source);
@@ -1845,7 +1851,7 @@ FISoundChannel *OpenALSoundRenderer::StartSound(SoundHandle sfx, float vol, int 
 
 FISoundChannel *OpenALSoundRenderer::StartSound3D(SoundHandle sfx, SoundListener *listener, float vol,
     FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel,
-    int channum, int chanflags, FISoundChannel *reuse_chan)
+    int channum, int chanflags, FISoundChannel *reuse_chan, float startTime)
 {
     float dist_sqr = (float)(pos - listener->position).LengthSquared();
 
@@ -2017,7 +2023,7 @@ FISoundChannel *OpenALSoundRenderer::StartSound3D(SoundHandle sfx, SoundListener
     else
         alSourcef(source, AL_PITCH, PITCH(pitch));
 
-    if (!StartAt(source, buffer, reuse_chan, chanflags))
+    if (!StartAt(source, buffer, reuse_chan, chanflags, startTime))
         return NULL;
     if((chanflags&SNDF_NOPAUSE) || !SFXPaused)
         alSourcePlay(source);
@@ -2059,6 +2065,28 @@ void OpenALSoundRenderer::ChannelVolume(FISoundChannel *chan, float volume)
 
     ALuint source = GET_PTRID(chan->SysChannel);
     alSourcef(source, AL_GAIN, SfxVolume * volume * chan->PanGain);
+}
+
+void OpenALSoundRenderer::ChannelPitch(FISoundChannel *chan, int pitch)
+{
+    if(chan == NULL || chan->SysChannel == NULL)
+        return;
+
+    alDeferUpdatesSOFT();
+
+    ALuint source = GET_PTRID(chan->SysChannel);
+    const bool ui = (static_cast<FSoundChan *>(chan)->ChanFlags & CHAN_UI) != 0;
+    alSourcef(source, AL_PITCH, PITCH(pitch) * (WasInWater && !ui ? PITCH_MULT : 1.f));
+}
+
+// [Doruk-Aksoy] uzdoom@15eabfd055: each sound keeps its own pitch as the listener goes under water or comes out, multiplied under it.
+void OpenALSoundRenderer::SetChannelPitches(float mult)
+{
+    for (FSoundChan *schan = Channels; schan != NULL; schan = schan->NextChan)
+    {
+        if (schan->SysChannel != NULL && !(schan->ChanFlags & CHAN_UI))
+            alSourcef(GET_PTRID(schan->SysChannel), AL_PITCH, PITCH(schan->Pitch) * mult);
+    }
 }
 
 void OpenALSoundRenderer::StopChannel(FISoundChannel *chan)
@@ -2300,7 +2328,6 @@ void OpenALSoundRenderer::UpdateListener(SoundListener *listener)
         const_cast<ReverbContainer*>(env)->Modified = false;
     }
 
-    // NOTE: Moving into and out of water will undo pitch variations on sounds.
     if(listener->underwater || env->SoftwareWater)
     {
         if(!WasInWater)
@@ -2326,8 +2353,7 @@ void OpenALSoundRenderer::UpdateListener(SoundListener *listener)
                 }
             }
 
-            for(uint32 i = 0;i < ReverbSfx.Size();++i)
-                alSourcef(ReverbSfx[i], AL_PITCH, PITCH_MULT);
+            SetChannelPitches(PITCH_MULT);
             getALError();
         }
     }
@@ -2350,8 +2376,7 @@ void OpenALSoundRenderer::UpdateListener(SoundListener *listener)
             }
         }
 
-        for(uint32 i = 0;i < ReverbSfx.Size();++i)
-            alSourcef(ReverbSfx[i], AL_PITCH, 1.f);
+        SetChannelPitches(1.f);
         getALError();
     }
 }
@@ -2405,6 +2430,17 @@ float OpenALSoundRenderer::GetAudibility(FISoundChannel *chan)
 
     volume *= GetRolloff(&chan->Rolloff, (float) sqrt(chan->DistanceSqr) * chan->DistanceScale);
     return volume;
+}
+
+float OpenALSoundRenderer::GetPlaybackRate(FISoundChannel *chan)
+{
+    if(chan == NULL || chan->SysChannel == NULL)
+        return 0.f;
+
+    ALfloat rate = 0.f;
+    alGetSourcef(GET_PTRID(chan->SysChannel), AL_PITCH, &rate);
+    getALError();
+    return rate;
 }
 
 

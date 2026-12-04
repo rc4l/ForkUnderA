@@ -5192,7 +5192,7 @@ b3e4ba13ba4e0a96212d4c5f57a0e2b16765cee5	2016-10-15T19:53:45Z	Use GetSkyCapColor
 55f6661c87d0d54353e3f695541ff3354ec0f43c	2016-10-15T22:12:33Z	- added handling for all the builtins supported by DECORATE to FxFunctionCall.	pending		/
 d6ce60f63a517a11f645d6876a47805d6fd80b2d	2016-10-15T23:08:02Z	- added named RNG support to FxFunctionCall.	pending		/
 847b8c45efac8d98922fef6e981352a516c5e265	2016-10-15T23:33:36Z	- Changed ZCCCompiler::Simplify to allow running in constant and non-constant mode. The difference is that non-constant mode does not attempt to simplify function name expressions because these cannot be processed without destroying them, if some identifier in there is not referencing a symbol, which is quite common.	pending		/
-58ec0e4594d2cd112e9da5ba1d5f764edc35290f	2016-10-16T01:57:56Z	Add OF_Transient flag for objects that shouldn't be written to disk	pending		/
+58ec0e4594d2cd112e9da5ba1d5f764edc35290f	2016-10-16T01:57:56Z	Add OF_Transient flag for objects that shouldn't be written to disk	adapted	OF_Transient at bit 12 (11 is OF_FuaSoundChannel); skipped in WriteObject and SaveList; no SAVEVER (ObjectFlags not archived)	c39ea1e72
 ae14993ba44dff703a190782bcf03594fb74d901	2016-10-16T02:14:34Z	Fixed: Possible invalid processing for Crash states that immediately destroy the actor	pending		/
 e4281454ceebb8714020e6bf1a2c0274d72e5723	2016-10-16T02:40:24Z	Split ANIMATED into three parts, filtered by game that uses them	pending		/
 b03489a43c2f445f3a7452d4c0ce24be126c2ed0	2016-10-16T06:51:13Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
@@ -5472,12 +5472,12 @@ c6ea262baf6afb947f7a617fd2d24c78ac6cea4c	2016-11-01T05:52:33Z	Merge commit '8d7e
 33637dda23564facb946b4d893bf3b808a3d9ed7	2016-11-01T13:47:01Z	- fixed: map commands will now take capslock DM/COOP as arguments	pending		/
 f72ebe67689c6babe991b9b805eef419e3a186ce	2016-11-01T14:09:08Z	- Extended map, recordmap, and open commands to accept "dm/coop" as an extra parameter - to open maps in multiplayer mode with the requested ruleset.	pending		/
 6755373f464a709041ff77277a24bc808256e2a1	2016-11-01T14:09:09Z	- fixed: map commands will now take capslock DM/COOP as arguments	pending		/
-b420347babeb632497298b9a3e0f0f04e38a6aa9	2016-11-01T14:14:06Z	Added "local" parameters to A_PlaySound and ACS PlaySound	pending		/
+b420347babeb632497298b9a3e0f0f04e38a6aa9	2016-11-01T14:14:06Z	Added "local" parameters to A_PlaySound and ACS PlaySound	ported	A_PlaySound local through net-replication PlayLocalSound, shared with ACS PlaySound	c39ea1e72
 88fd47247d41fc3a46f5f41f060591b3f773003a	2016-11-01T15:32:47Z	- scriptified several trivial functions from a_action.cpp.	pending		/
 bfb8886e93864b0e076a7774b3ce8add44abb8fb	2016-11-01T17:20:58Z	- fixed: RapidJSON in ASCII mode cannot handle extended 8 bit character sets and will produce broken data if the input contains some. This means we need to perform the conversion to UTF-8 on ZDoom's side and run RapidJSON in UTF-8 mode.	pending		/
 48229837ed0c09ee57fa7bedf53d671c1e202067	2016-11-01T17:20:58Z	- fixed: ACSStringPool::AddString did not check for NULL pointers as input. Let's just map them to the empty string, that's a lot better than crashing.	pending		/
 f619e8ece11341f6dc90eb7cd62e26362095004a	2016-11-01T17:20:59Z	- fixed numeric output precision for a few sliders.	pending		/
-578bf9b09c97d6d4b59e58104e958aff98930050	2016-11-01T17:21:32Z	Added "local" parameters to A_PlaySound and ACS PlaySound	pending		/
+578bf9b09c97d6d4b59e58104e958aff98930050	2016-11-01T17:21:32Z	Added "local" parameters to A_PlaySound and ACS PlaySound	ported	A_PlaySound local through net-replication PlayLocalSound, shared with ACS PlaySound	c39ea1e72
 1ccf190c4f8fa90ec925c25f657566ab74d759e6	2016-11-01T18:51:17Z	Merge remote-tracking branch 'zdoom/master' into qzdoom	pending		/
 477fb6d676d31ec7704be646a180f38088dd698d	2016-11-01T20:44:33Z	Added missing copyrights	pending		/
 5814270980c027a5a21fe311e2fb61a9a67b86c6	2016-11-01T21:58:53Z	Fix wrapping and scaling issue for the U texture coordinate for sprites	pending		/
@@ -13353,7 +13353,7 @@ c262591f0e762cf762ba99bc0557fcf3d1614299	2019-07-18T19:40:04Z	- added alternativ
 7e71532ccc0621311dcd02e0496f5ae542ab2a76	2019-07-22T19:20:51Z	- fixed some discrepancies in Harmony's actor definitions.	pending		/
 435f0bb0b06be1bfc07e82190eb234fe9ff4a39a	2019-07-23T09:10:16Z	- fixed crash on player unmorph after falling death	pending		/
 9d66a5105a016059a758b95981e312a2ea985f95	2019-07-23T19:30:12Z	- text update.	pending		/
-15eabfd05591d7b762328c6da815b722c2eda5e8	2019-07-24T18:15:24Z	Added A_SoundPitch and an optional pitch parameter to A_PlaySound and S_Sound.	pending		/
+15eabfd05591d7b762328c6da815b722c2eda5e8	2019-07-24T18:15:24Z	Added A_SoundPitch and an optional pitch parameter to A_PlaySound and S_Sound.	ported	A_SoundPitch + A_PlaySound pitch; FuaSoundPitch SVC2 109, looping record keeps the pitch	c39ea1e72
 e6f6f10e81735d4c1038e4241521d3b9b50007d5	2019-07-24T19:39:07Z	Merge remote-tracking branch 'origin/master' into polybackend	pending		/
 4cfc650f5bca893b357dc0c20fe7186d354da745	2019-07-24T19:40:17Z	- fixed line breaking on non-spaces for multi-byte UTF-8 characters.	pending		/
 9da46d0e0acef6659f4ca46c8fb105fd6a473cd6	2019-07-24T19:45:37Z	- force this branch to always use the poly backend	pending		/
@@ -14143,7 +14143,7 @@ f4edfa23dc229a57ca7993b7ea165e2407fab0dc	2020-02-16T07:58:57Z	- reformattede get
 3a2eaf2bfd5345baecf7d8636b02ff05e8a6ff58	2020-02-25T17:51:42Z	- fixed: Windows must call the wide version of _mkdir for Unicode support.	pending		/
 55284d46bf9eebcf2a332f16798e2302ec02388c	2020-02-29T18:19:51Z	Added A_StopAllSounds.	adapted	no-file-overlap: upstream's is ZScript; ours is thingdef_codeptr.cpp A_StopAllSounds	9b9b2cb5d
 4cf7c6351dcedf8b746dbf864fa9b07b1011d2cb	2020-03-01T18:42:21Z	Added A_StopSounds(int chanmin, int chanmax).	adapted	no-file-overlap: upstream's is the sound engine and ZScript; ours is thingdef_codeptr.cpp A_StopSounds over A_StopSound's body, slots from ComputeStopSoundsRange	9b9b2cb5d
-1b80b7bf2f83f6bf6d8681cc1e8b5af57aaa18d7	2020-03-02T21:15:37Z	- ported over Nash's startTime for A_StartSound	pending		/
+1b80b7bf2f83f6bf6d8681cc1e8b5af57aaa18d7	2020-03-02T21:15:37Z	- ported over Nash's startTime for A_StartSound	ported	A_StartSound/IfNotSame startTime via OpenAL sample offset; FuaSoundActorAt SVC2 110	c39ea1e72
 5dfdac62ab88c06c2e2993b811b1e17a467d3a3d	2020-03-02T21:15:37Z	- add checking in S_StartSound for startTime length	pending		/
 3d3a29979b225122f51d8b7dc80dc0ccc731e80e	2020-03-02T21:15:37Z	- remove addition from deprecated A_PlaySound	pending		/
 9e5444f8ae48564ab6e1cc24f19ec561a0f7ea29	2020-03-02T21:15:37Z	- fixed: removed startTime from the wrong function internally.	pending		/
@@ -16878,7 +16878,7 @@ e4bf6c229a3c375c9d5ffda2173863365bdb0f65	2023-09-14T12:36:48Z	- update vcpkg bas
 736d38e8c33d86f7e4f126839148bc78aeffab08	2023-09-14T14:28:08Z	add StartGameDirect function	pending		/
 133fbf139045e288db6ee00db027658540188d12	2023-09-14T14:28:08Z	Disallow starting a new game during a netgame	pending		/
 9f24d8babce31b5b60d430cf1b5072749275ea1c	2023-09-14T14:28:08Z	Move StartGameDirect from PlayerMenu to Menu	pending		/
-e61ab4cbe208c59db045b4f338cd0adacf572554	2023-09-14T14:28:23Z	Expose OF_Transient to actors as bNoSaveGame	pending		/
+e61ab4cbe208c59db045b4f338cd0adacf572554	2023-09-14T14:28:23Z	Expose OF_Transient to actors as bNoSaveGame	ported	NOSAVEGAME flag; CreateNew carries OF_Transient from defaults	c39ea1e72
 0e70e95fa42c31acc44310c1e7a9d1af9a25bc98	2023-09-14T14:28:38Z	Add Inventory::ModifyBob and Inventory::ModifyBob3D	pending		/
 a5e1f3bcad16949b7132bd91fa6977650d4bdb94	2023-09-14T14:31:48Z	- fixed M_GetSavegamesPath for Linux.	pending		/
 ffa78917198f9522f023263b4abf7b3a4c7dc78b	2023-09-14T14:39:21Z	- remove pointless assert.	pending		/
