@@ -525,6 +525,17 @@ Each hook is one call from a stock file into the module, listed here as it lands
     record's HEALTH group carries health less the class base (`HealthBase`), a late joiner gets
     it on each wounded or dead actor's enter, and players are left to their own commands
     (`netmirrorworld` part F).
+  - **A mirror's TID is the server's** at level 3, so a client script finds it by TID: the record's
+    TID group carries it where the legacy `SetThingTID` is suppressed, the enter when it's set, and
+    each change after, `Thing_ChangeTID` and the paths legacy never sends alike (`netmirrorworld`
+    part L).
+  - **A mirror is friendly as the server's actor is** at level 3: `misc` bit 7 carries
+    `MF_FRIENDLY`, so the queries' `FQ_FRIENDLY` and `FQ_HOSTILE` read it (`netacsqueries`).
+  - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
+    the mirror is destroyed and its id marked, so none is made for it again, whatever records
+    arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,
+    `netmirrorworld` part N). Below level 3, where the script removes the legacy copy, the
+    mirror behind it goes the same way rather than standing in.
   - **A mirror runs `A_SpawnProjectile` and `A_SpawnObject`** as it runs the other spawner
     actions, so their client-side spawns appear on clients (`netmirrorworld` part G). A missile
     whose class has one of their states now sends its shooter on its enter, and a class that
@@ -840,6 +851,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     name behind a length byte, and the uniform rows an actor holds -- a set mask and four
     floats a set slot, with no kind, since `ComputeSetInstanceUniform` folds the kind a script
     used into the values and whether a shader reads them as ints is the declaration's own.
+  - Args travel there too (`SNAP_PROPS_ARGS`): a set mask and four bytes each arg off its class
+    default, told on each enter and to each joiner at their live values, as legacy's joiner rule
+    sends a nonzero one, so a client script reads a map thing's args (`netacsfields`). A change
+    after that is re-sent only where legacy sent `SetThingArguments` (`SuppressesLegacyArgs`
+    marks the id), never for an actor rewriting its own, as Hexen's bats do (`netmirrorworld`
+    part M).
   - Only what the entity holds away from its class travels: a flag left out means the class
     default, which a mirror spawned from that class already has. The server keeps one slot an
     entity in a table of 256, swept against the capture pass, with a generation from a single
@@ -880,6 +897,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
   (`ComputeRemakesMirror`). An entity's class rides only on its enter, so a mirror kept the
   class it was made with when a new body took a present id. Its states then decoded against
   the wrong class. Tested by `fuactl scenarios morphskin`, morphing and unmorphing a player.
+- `p_things.cpp`, `P_RemoveThing`: `MirrorRemovedByScript( actor )` in place of the flag test
+  that refused every mirror. It still refuses every mirror, but a client script's removal of a
+  standing one, or of the legacy copy in front of one, drops it and hides its id (ghostactor.md,
+  "The mirror").
 
 ## The decode check, and its constant
 

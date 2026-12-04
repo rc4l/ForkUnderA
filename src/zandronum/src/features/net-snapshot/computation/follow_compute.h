@@ -44,6 +44,10 @@ bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool sol
 // `cleared`, as a server's death clears a corpse's.
 uint32_t ComputeMirrorLifeFlags(uint32_t flags, uint32_t classFlags, uint32_t life, bool cleared);
 
+// [Kaori-Chani] A mirror's flag word with `flag` as the wire says it where the server carries it,
+// else as it was, so below level 3 a class's own default stands.
+uint32_t ComputeMirrorCarriedFlag(uint32_t flags, uint32_t flag, bool carried, bool set);
+
 // [Kaori-Chani] Whether a mirror's floor needs the box scan: a walker standing more than `unit`
 // above its centre's floor, as on a step its box covers, a bridge or a 3D floor.
 bool ComputeMirrorFloorScan(bool walker, int64_t z, int64_t centreFloor, int64_t unit);
@@ -86,6 +90,14 @@ uint32_t ComputeLegacyRaisedFlags(uint32_t flags, uint32_t classFlags, uint32_t 
 
 // [Doruk-Aksoy] A mirror's render word once it takes its legacy copy's, which the flag commands still reach below level 3: every bit from the copy but those in kept, which the mirror holds as the snapshot drives them.
 uint32_t ComputeMirrorRenderWord(uint32_t mirrorWord, uint32_t legacyWord, uint32_t kept);
+
+// [Kaori-Chani] What happened to an id's ghost, for ComputeMirrorHidden; based on int, so a
+// value outside the three is still defined and keeps the mark.
+enum SnapHideEvent : int { SNAPHIDE_REMOVED_BY_SCRIPT, SNAPHIDE_LEFT, SNAPHIDE_ENTERED };
+
+// [Kaori-Chani] Whether an id's mirror stays hidden after `event`: a client script's removal
+// hides a present ghost's, and its leave or an enter for an absent id (a new occupant) clears it.
+bool ComputeMirrorHidden(bool hidden, SnapHideEvent event, bool present);
 
 }} // namespace zx::netsnapshot
 

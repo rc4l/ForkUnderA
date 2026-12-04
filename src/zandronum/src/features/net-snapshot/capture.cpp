@@ -365,6 +365,10 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.health = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE)
 		? QuantHealth(pActor->health, HealthBase(pActor->GetClass())) : 0;
 
+	// [Kaori-Chani] The TID only where the legacy SetThingTID is suppressed, that same test, never
+	// for a player and 0 below level 3, where the hidden legacy copy holds it.
+	out.tid = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) ? QuantTid(pActor->tid) : 0;
+
 	// A spawner missile's shooter, for its enter.
 	if (g_targetAtId != NULL)
 	{
@@ -383,6 +387,9 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	if (pActor->flags & MF_CORPSE)		out.misc |= SNAPMISC_CORPSE;
 	if (pActor->renderflags & RF_INVISIBLE)	out.misc |= SNAPMISC_INVISIBLE;
 	if (pActor->floorclip != 0)			out.misc |= SNAPMISC_FLOORCLIP;
+	// [Kaori-Chani] MF_FRIENDLY where the legacy SetThingFlags is suppressed, as the TID is.
+	if ((pActor->flags & MF_FRIENDLY) && SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE))
+		out.misc |= SNAPMISC_FRIENDLY;
 	if (pActor->waterlevel != 0)
 		out.misc |= (WORD)((pActor->waterlevel & 3) << SNAPMISC_WATERSHIFT);
 	// The crouch value, sent since the client's integrator runs on a local
@@ -2771,7 +2778,7 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
-		SNAPGRP_HEALTH
+		SNAPGRP_HEALTH, SNAPGRP_TID
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -3051,6 +3058,8 @@ static DWORD		g_propMark[SNAP_MAXID];
 // Every live marked entity, told or not, which every client walks in full every frame, so a
 // set reaches one that is sent no record of its own (capture.md).
 static TArray<WORD>	g_propMarkedIds;
+// [Kaori-Chani] Ids whose args SetThingArguments would have sent since the capture last saw them.
+static BYTE			g_propArgsMarked[SNAP_MAXID];
 static unsigned int	g_propLive = 0, g_propChanges = 0;
 static unsigned int	g_propOverflow = 0, g_propTruncated = 0;
 static WORD			g_propPass = 0;
@@ -3081,10 +3090,11 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 	const AActor * pDef = pActor->GetDefault();
 	return (pActor->scaleX != pDef->scaleX) || (pActor->scaleY != pDef->scaleY)
 		|| (pActor->roll != pDef->roll) || (pActor->fua_material != pDef->fua_material)
-		|| (pActor->fua_materialSlot != 0);
+		|| (pActor->fua_materialSlot != 0)
+		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0);
 }
 
-// What this actor carries away from its class: scale, roll and a material a script set.
+// What this actor carries away from its class: scale, roll, a material and args.
 static SnapProps snap_PropsOf(const AActor * pActor)
 {
 	SnapProps p;
@@ -3132,14 +3142,25 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 			memcpy(p.uni, values, sizeof(p.uni));
 		}
 	}
+	// [Kaori-Chani] Each arg off its class default, as legacy's joiner sends a nonzero one.
+	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+	{
+		if (pActor->args[a] != pDef->args[a])
+		{
+			p.flags |= SNAP_PROPS_ARGS;
+			p.argSet |= (BYTE)(1u << a);
+			p.args[a] = pActor->args[a];
+		}
+	}
 	return p;
 }
 
-// Whether two sets differ, which is what bumps a generation.
+// Whether two sets differ in anything but args, which is what bumps a generation.
 static bool snap_PropsDiffer(const SnapProps & a, const SnapProps & b)
 {
-	if ((a.flags != b.flags) || (a.scaleX != b.scaleX) || (a.scaleY != b.scaleY)
-		|| (a.roll != b.roll) || (a.matLen != b.matLen) || (a.uniSet != b.uniSet))
+	if (((a.flags | SNAP_PROPS_ARGS) != (b.flags | SNAP_PROPS_ARGS)) || (a.scaleX != b.scaleX)
+		|| (a.scaleY != b.scaleY) || (a.roll != b.roll) || (a.matLen != b.matLen)
+		|| (a.uniSet != b.uniSet))
 		return true;
 	if (memcmp(a.material, b.material, a.matLen) != 0)
 		return true;
@@ -3151,11 +3172,25 @@ static bool snap_PropsDiffer(const SnapProps & a, const SnapProps & b)
 	return false;
 }
 
+// [Kaori-Chani] Whether two sets' args differ.
+static bool snap_ArgsDiffer(const SnapProps & a, const SnapProps & b)
+{
+	if (a.argSet != b.argSet)
+		return true;
+	for (unsigned int i = 0; i < SNAP_PROPS_ARG_COUNT; ++i)
+		if (((a.argSet & (1u << i)) != 0) && (a.args[i] != b.args[i]))
+			return true;
+	return false;
+}
+
 // The mark of the record a set would send, over the bytes that travel.
 static DWORD snap_PropMarkOf(const SnapProps & props)
 {
+	// [Kaori-Chani] Less its args, which move the mark only through SetThingArguments' mark.
+	SnapProps rest = props;
+	rest.flags &= (BYTE)~SNAP_PROPS_ARGS;
 	BYTE body[SNAP_MAX_EVENT_BYTES];
-	const unsigned int n = WritePropsBody(body, props);
+	const unsigned int n = WritePropsBody(body, rest);
 	return (DWORD)ComputePropMark(body, n);
 }
 
@@ -3193,6 +3228,10 @@ static void snap_PropCapture(const AActor * pActor)
 {
 	const WORD id = (WORD)pActor->NetID;
 	++g_propWalks;
+	// [Kaori-Chani] Read once and spent, whichever way this visit goes.
+	const bool argsMarked = (id != 0) && (g_propArgsMarked[id] != 0);
+	if (argsMarked)
+		g_propArgsMarked[id] = 0;
 	// [Kaori-Chani] The index answers in one step, so an entity already in the table costs the
 	// same whatever the table holds.
 	const WORD at = (id != 0) ? g_propByID[id] : (WORD)0;
@@ -3202,9 +3241,12 @@ static void snap_PropCapture(const AActor * pActor)
 		++g_propSteps;
 		slot.seen = g_propPass;
 		const SnapProps live = snap_PropsOf(pActor);
-		if (snap_PropsDiffer(slot.props, live))
+		const bool moves = ComputePropSlotMoves(snap_PropsDiffer(slot.props, live),
+			snap_ArgsDiffer(slot.props, live), argsMarked);
+		// [Kaori-Chani] Kept live either way, so a client sent the slot later gets the args now.
+		slot.props = live;
+		if (moves)
 		{
-			slot.props = live;
 			slot.gen = snap_PropGen();
 			++g_propChanges;
 		}
@@ -3221,7 +3263,7 @@ static void snap_PropCapture(const AActor * pActor)
 		return;
 	const SnapProps live = snap_PropsOf(pActor);
 	const DWORD body = snap_PropMarkOf(live);
-	const SnapPropAction act = ComputePropTellOrSlot(mark, off, live.flags != 0, body);
+	const SnapPropAction act = ComputePropTellOrSlot(mark, off, live.flags != 0, body, argsMarked);
 	if (act == SNAPPROPACT_NOTHING)
 		return;
 	if (act == SNAPPROPACT_TELL)
@@ -3298,6 +3340,7 @@ void zx::netsnapshot::PropForget()
 	memset(g_propSlots, 0, sizeof(g_propSlots));
 	memset(g_propByID, 0, sizeof(g_propByID));
 	memset(g_propMark, 0, sizeof(g_propMark));
+	memset(g_propArgsMarked, 0, sizeof(g_propArgsMarked));
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
 }
@@ -3388,15 +3431,16 @@ DEV_MODE_CCMD(fua_snap_propclasses)
 	{
 		const PClass * pType = (byClass[c].classId != 0)
 			? NETWORK_GetClassFromIdentification(byClass[c].classId) : NULL;
-		Printf("  %-26s %4u  scale %u, roll %u, material %u, uniforms %u\n",
+		Printf("  %-26s %4u  scale %u, roll %u, material %u, uniforms %u, args %u\n",
 			(pType != NULL) ? pType->TypeName.GetChars() : "(gone)", byClass[c].slots,
-			byClass[c].byBit[0], byClass[c].byBit[1], byClass[c].byBit[2], byClass[c].byBit[3]);
+			byClass[c].byBit[0], byClass[c].byBit[1], byClass[c].byBit[2], byClass[c].byBit[3],
+			byClass[c].byBit[4]);
 		for (unsigned int b = 0; b < SNAPPROPCENSUS_BITS; ++b)
 			total[b] += byClass[c].byBit[b];
 	}
 	Printf("[snap] property slots by property: scale %u, roll %u, material %u,"
-		" uniforms %u | %u classes, %u entities gone\n", total[0], total[1], total[2],
-		total[3], nClasses, nGone);
+		" uniforms %u, args %u | %u classes, %u entities gone\n", total[0], total[1],
+		total[2], total[3], total[4], nClasses, nGone);
 }
 
 //*****************************************************************************
@@ -4113,6 +4157,14 @@ void zx::netsnapshot::SendLegacyLevel(unsigned int client)
 
 
 
+bool zx::netsnapshot::SuppressesLegacyArgs( const AActor *pActor, bool bEveryone )
+{
+	// A send to one client is the joiner's, which the told set already covers.
+	if (bEveryone && (pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID))
+		g_propArgsMarked[pActor->NetID] = 1;
+	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+}
+
 bool zx::netsnapshot::SuppressesLegacy( const AActor *pActor, int updateClass )
 {
 	// Nothing is suppressed unless deltas are going out, since capturing
@@ -4533,6 +4585,8 @@ void zx::netsnapshot::MapChanged()
 	// Same reason: mover slot identity is a thinker pointer, and the teardown
 	// frees every thinker on the map.
 	MoverReset();
+	// [Kaori-Chani] And the property slots and marks, keyed by ids the next map reissues.
+	PropForget();
 
 	// Per-client believed sets first, every id in them about to be reused.
 	ServerInit();

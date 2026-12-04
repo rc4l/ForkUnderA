@@ -57,6 +57,7 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "p_acs.h"	// [Kaori-Chani] ACS_IsCalledFromScript
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
 #include "features/net-snapshot/computation/shot_compute.h"	// [Kaori-Chani] the [snap] shots line
@@ -121,7 +122,7 @@ static TObjPtr<AActor>* g_mirror = NULL;
 static TMap<unsigned int, SnapProps> g_ghostProps;
 static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
 
-// Scale, roll and material onto one mirror. A flag the set leaves out is the class
+// Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
 static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 {
@@ -134,6 +135,8 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		? DequantScale(props.scaleY) : pDef->scaleY;
 	pMirror->roll = (props.flags & SNAP_PROPS_ROLL)
 		? (((angle_t)props.roll) << 16) : pDef->roll;
+	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
+		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -212,6 +215,8 @@ static bool g_earlyReplaying = false;
 static unsigned int g_payloadsApplied = 0;
 static unsigned int g_earlyQueued = 0, g_earlyFound = 0, g_earlyLeft = 0, g_earlyExpired = 0;
 static unsigned int g_earlyRefused = 0, g_earlyDropped = 0;
+// [Kaori-Chani] Calls for an id a client script removed, dropped rather than held for a mirror.
+static unsigned int g_earlyHidden = 0;
 static unsigned int g_earlyWaitTics = 0, g_earlyWaitFrames = 0;
 // [Kaori-Chani] Remade mirrors whose old actor held an ACS handle, and with it any actor data.
 static unsigned int g_recreateHandles = 0;
@@ -268,6 +273,10 @@ static BYTE * g_mirrorEventSeq = NULL;
 
 // The gametic each mirror's animation last advanced to, low 16 bits.
 static WORD* g_mirrorAnimTic = NULL;
+// [Kaori-Chani] The TID each mirror last took from the wire, SNAP_TID_UNTAKEN for one not yet
+// given any, so a client script's own change holds until the server's next one.
+static SDWORD* g_mirrorWireTid = NULL;
+static const SDWORD SNAP_TID_UNTAKEN = (SDWORD)0x80000000;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -370,6 +379,9 @@ static void ghost_Init()
 		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
 		g_mirrorAnimTic = new WORD[SNAP_MAXID];
 		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
+		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
+		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
+			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -853,6 +865,35 @@ unsigned int zx::netsnapshot::NetIDOf(const AActor* pActor)
 	return (pId != NULL) ? *pId : 0;
 }
 
+bool zx::netsnapshot::MirrorRemovedByScript(AActor* pActor)
+{
+	if (pActor == NULL)
+		return false;
+	if ((pActor->NetworkFlags & NETFL_MIRROR) == 0)
+	{
+		// Below level 3 a client script removes the legacy copy, and the mirror behind it goes too.
+		const unsigned int legacyId = pActor->NetID;
+		if (NETWORK_InClientMode() && ACS_IsCalledFromScript() && (legacyId != 0)
+			&& GhostPresent(legacyId)
+			&& (g_ActorNetIDList.findPointerByID((unsigned short)legacyId) == pActor))
+		{
+			HideGhostByScript(legacyId);
+			if (MirrorForNetID(legacyId, false) != NULL)
+				ghost_DropMirror(legacyId);
+		}
+		return false;
+	}
+	// Anything else that removes a mirror, such as a child's A_RemoveMaster, is refused as before.
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	if (ACS_IsCalledFromScript() && (pId != NULL) && MirrorStandsIn(pActor) && GhostPresent(*pId))
+	{
+		const unsigned int id = *pId;
+		HideGhostByScript(id);
+		ghost_DropMirror(id);
+	}
+	return true;
+}
+
 bool zx::netsnapshot::MirrorStandsIn(const AActor* pActor)
 {
 	if ((pActor == NULL) || ((pActor->NetworkFlags & NETFL_MIRROR) == 0))
@@ -1076,6 +1117,9 @@ void zx::netsnapshot::CosmeticCountsReset()
 
 void zx::netsnapshot::LevelUnloaded()
 {
+	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
+	// dress the mirror that takes one.
+	g_ghostProps.Clear();
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
@@ -1404,6 +1448,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		g_mirrorTier[id] = GTIER_NEAR;
 	if (g_mirrorAnimTic != NULL)
 		g_mirrorAnimTic[id] = (WORD)gametic;
+	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
+	if (g_mirrorWireTid != NULL)
+		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -2273,6 +2320,45 @@ static void ghost_TakeHealth(unsigned int id, const SnapGhostPose& pose)
 		pActor->health = HealthBase(pActor->GetClass()) + pose.health;
 }
 
+// [Kaori-Chani] A mirror's TID is the server's, taken through the TID hash as SetThingTID's Execute
+// does, when it changes or the mirror is new; a player's mirror is left alone.
+static void ghost_TakeTID(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL) || (g_mirrorWireTid == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if ((pActor == NULL) || (g_mirrorWireTid[id] == pose.tid))
+		return;
+	g_mirrorWireTid[id] = pose.tid;
+	if (pActor->tid == pose.tid)
+		return;
+	pActor->RemoveFromHash();
+	pActor->tid = pose.tid;
+	pActor->AddToHash();
+}
+
+// [Kaori-Chani] MF_FRIENDLY from the wire's misc bit where the server carries it (level 3), the
+// class's own below it; a player's mirror is left alone.
+static void ghost_TakeFriendly(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor == NULL)
+		return;
+	const bool bCarried = (LegacyLevel() >= SNAPLEGACY_EXISTENCE);
+	pActor->flags = ActorFlags::FromInt(ComputeMirrorCarriedFlag(pActor->flags,
+		(uint32_t)MF_FRIENDLY, bCarried, (pose.misc & SNAPMISC_FRIENDLY) != 0));
+}
+
+// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID and MF_FRIENDLY.
+static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
+{
+	ghost_TakeHealth(id, pose);
+	ghost_TakeTID(id, pose);
+	ghost_TakeFriendly(id, pose);
+}
+
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
 // payload wrote a record for folds into its own carried smoothing at the moment the
 // payload arrived, so two packets inside one tic fold in turn rather than both from the
@@ -2293,7 +2379,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		{
 			SnapGhostPose pose;
 			if ((pIds[k] < SNAP_MAXID) && SampleGhostQuiet(pIds[k], nowMS, pose))
-				ghost_TakeHealth(pIds[k], pose);
+				ghost_TakeCarried(pIds[k], pose);
 		}
 		return;
 	}
@@ -2318,7 +2404,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 		SnapGhostPose pose;
 		if (SampleGhostQuiet(id, nowMS, pose) == false)
 			continue;
-		ghost_TakeHealth(id, pose);
+		ghost_TakeCarried(id, pose);
 
 		fixed_t hx = pose.x, hy = pose.y, hz = pose.z;
 		ghost_Fold(g_smooth[id], id, pose, nowMS, thisRefill, hx, hy, hz);
@@ -2828,6 +2914,9 @@ void zx::netsnapshot::GhostFrame()
 		const bool bCreated = (pActor == NULL);
 		if (pActor == NULL)
 		{
+			// [Kaori-Chani] The one explicit test: no mirror for an id a client script removed.
+			if (GhostHiddenByScript(id))
+				continue;
 			// diag: was this a RECREATE (had a mirror very recently -> the
 			// destroy/recreate thrash) or a genuinely new ghost?
 			if (g_hadMirror != NULL && g_hadMirror[id])
@@ -2925,7 +3014,7 @@ void zx::netsnapshot::GhostFrame()
 				++nLinked;
 		}
 
-		ghost_TakeHealth(id, pose);
+		ghost_TakeCarried(id, pose);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;
@@ -3699,7 +3788,12 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		// noted for its Execute where a mirror may still enter for it; other parses clear it.
 		const bool bScript = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
 		const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
+		// [Kaori-Chani] An id a client script removed gets no mirror to wait for, so it is dropped.
+		const bool bHidden = ( pFound == NULL ) && GhostHiddenByScript( netID );
+		if ( bScript && bHidden )
+			++g_earlyHidden;
 		g_earlyPendingID = ( bScript && bMirrors && ( pFound == NULL ) && ( netID != 0 )
+			&& ( bHidden == false )
 			&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
 	}
 }
@@ -4158,12 +4252,13 @@ static void ghost_Report()
 			g_netidLegacy = g_netidMirror = g_netidLost = 0;
 			g_netidLostLeft = g_netidLostNoMirror = g_netidLostNoGhost = 0;
 			if (( g_earlyQueued | g_earlyFound | g_earlyLeft | g_earlyExpired | g_earlyRefused
-				| g_earlyDropped | g_recreateHandles ) != 0 )
+				| g_earlyDropped | g_earlyHidden | g_recreateHandles ) != 0 )
 				ghost_Print("[snap] early calls: %u queued, %u waiting, %u found (longest %u tics,"
-					" %u frames), %u left, %u expired, %u refused, %u dropped | %u recreates held a"
-					" handle\n", g_earlyQueued, (unsigned int)g_earlyCalls.size(), g_earlyFound,
-					g_earlyWaitTics, g_earlyWaitFrames, g_earlyLeft, g_earlyExpired, g_earlyRefused,
-					g_earlyDropped, g_recreateHandles);
+					" %u frames), %u left, %u expired, %u refused, %u dropped, %u hidden by a"
+					" script | %u recreates held a handle\n", g_earlyQueued,
+					(unsigned int)g_earlyCalls.size(), g_earlyFound, g_earlyWaitTics,
+					g_earlyWaitFrames, g_earlyLeft, g_earlyExpired, g_earlyRefused, g_earlyDropped,
+					g_earlyHidden, g_recreateHandles);
 			if (( g_shotTraces | g_shotPredicted[0] | g_shotPredicted[1] | g_shotDoubles[0]
 				| g_shotDoubles[1] ) != 0 )
 				ghost_Print("[snap] shots: %u traced, %u hit an actor (%u a mirror)"
@@ -4177,6 +4272,7 @@ static void ghost_Report()
 			g_shotDoubles[0] = g_shotDoubles[1] = 0;
 			g_earlyQueued = g_earlyFound = g_earlyLeft = g_earlyExpired = 0;
 			g_earlyRefused = g_earlyDropped = g_earlyWaitTics = g_earlyWaitFrames = 0;
+			g_earlyHidden = 0;
 			g_recreateHandles = 0;
 			g_ghostBloodLegacy = g_ghostBloodMirror = g_ghostBloodLost = 0;
 			g_ghostConvLegacy = g_ghostConvMirror = g_ghostConvLost = 0;

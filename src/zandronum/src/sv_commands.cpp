@@ -2212,8 +2212,9 @@ void SERVERCOMMANDS_UpdateThingFlagsNotAtDefaults( AActor *pActor, ULONG ulPlaye
 //
 void SERVERCOMMANDS_SetThingArguments( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props re-send its args for a change sent to everyone.
+	if ( zx::netsnapshot::SuppressesLegacyArgs( pActor, ( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )

@@ -34,8 +34,14 @@ unsigned int ComputePropMark( const unsigned char * body, unsigned int len );
 
 // `mark` is what was told for this id and `bodyMark` the mark of what the actor would send now;
 // a body naming nothing has a mark too, so a return to the class defaults reads as a change.
+// [Kaori-Chani] Both marks leave args out, so only `argsMarked`, set where legacy would have sent
+// SetThingArguments, makes an args change take a slot.
 SnapPropAction ComputePropTellOrSlot( unsigned int mark, bool offDefaults, bool bodyCarries,
-	unsigned int bodyMark );
+	unsigned int bodyMark, bool argsMarked );
+
+// [Kaori-Chani] Whether a slotted set's generation moves: any change but args, or args where
+// marked, so an actor rewriting its own args every few tics re-sends nothing.
+bool ComputePropSlotMoves( bool setDiffers, bool argsDiffer, bool argsMarked );
 
 }} // namespace zx::netsnapshot
 

@@ -279,6 +279,21 @@ TEST(SnapshotInterest, ARecordCarryingHealthIsNeverHeldOutOfView)
 	EXPECT_FALSE(out.bCulled) << "nor is it culled past fua_snap_cull_dist";
 }
 
+// [Kaori-Chani] A record carrying TID is never held either, so a client script finds a retagged
+// actor at once, out of view or past the cull.
+TEST(SnapshotInterest, ARecordCarryingATidIsNeverHeldOutOfView)
+{
+	SnapTierOut out;
+	SnapTierIn in = interesttest_In(-2000, 0);
+	in.mask = SNAPGRP_TID;
+	ComputeTier(in, out);
+	EXPECT_FALSE(out.bCosmetic) << "behind and out of the cone, it still goes";
+	in = interesttest_In(20000, 0);
+	in.mask = SNAPGRP_POS | SNAPGRP_TID;
+	ComputeTier(in, out);
+	EXPECT_FALSE(out.bCulled) << "nor is it culled past fua_snap_cull_dist";
+}
+
 // [Kaori-Chani] A terminal sequence carrying appearance is promoted while the frame's quota
 // lasts, then ranked as a missile; without appearance it is only seen.
 TEST(SnapshotInterest, ATerminalSequenceIsPromotedUntilTheQuotaRunsOut)

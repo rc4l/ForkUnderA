@@ -496,6 +496,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 				bel.renderstate = rec.state.renderstate;
 			if ((rec.sentMask & SNAPGRP_HEALTH) != 0)
 				bel.health = rec.state.health;
+			if ((rec.sentMask & SNAPGRP_TID) != 0)
+				bel.tid = rec.state.tid;
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}
@@ -1648,7 +1650,7 @@ static void snapcl_CensusRecord(unsigned int tier, WORD id, WORD mask,
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH
+		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -2706,7 +2708,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		static const WORD owedBits[SNAP_GROUP_COUNT] =
 		{
 			SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-			SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH
+			SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID
 		};
 		++g_owedTotal;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)

@@ -48,6 +48,10 @@ unsigned int NowMS();
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
 
+// [Kaori-Chani] SERVERCOMMANDS_SetThingArguments' test: marks the id's args as changed for the
+// property capture when sent to everyone, and answers as SuppressesLegacy's existence class.
+bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
+
 // Called by SERVER_SendClientPacket once an unreliable datagram is launched,
 // with its payload size, its size on the wire and the launch's time on the raw
 // counter (compression included), which only that site sees.
@@ -160,6 +164,10 @@ namespace zx { namespace netsnapshot {
 bool CatchUpHoldsSound(AActor *pActor, int channel, int soundId);
 // True when the server is sending this entity's sounds and the client must not play its own.
 bool GhostSoundHandled(AActor *pActor);
+
+// [Kaori-Chani] P_RemoveThing's guard: true for any mirror; a client script's removal of a standing
+// one, or of the legacy copy in front of one, drops it and hides its id until the entity leaves.
+bool MirrorRemovedByScript(AActor *pActor);
 // [Kaori-Chani] Whether the server also plays this actor's sounds, as it does from level 2 in a
 // joined stream: a client path that starts one of its own leaves it to the server then.
 bool ServerPlaysActorSound(const AActor *pActor);
