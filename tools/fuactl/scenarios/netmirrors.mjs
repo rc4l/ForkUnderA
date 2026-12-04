@@ -50,7 +50,7 @@ export async function judgeNetplay(set, label, { config }) {
   let failed = 0;
   for (const c of set.clients) {
     const plain = await rowsOf(c.c);
-    const r = config.level === 3
+    const r = serverLevel(config) === 3
       ? mirrorVerdict(`${label} ${c.role} player ${c.player}`, { missing: missingIds(server, plain), duplicates: duplicateIds(plain), what: "as a mirror" })
       : mirrorVerdict(`${label} ${c.role} player ${c.player}`, { missing: missingIds(server, await rowsOf(c.c, { mirrors: 1 }), (a) => a.mirror === 1), duplicates: duplicateIds(plain), what: "as a mirror beside its legacy copy" });
     lines.push(r.line);
@@ -61,8 +61,13 @@ export async function judgeNetplay(set, label, { config }) {
 
 // [Doruk-Aksoy] Level 3, where a mirror is all a client holds, and level 2, the default, where a legacy copy holds each id too.
 export const CONFIGS = [
-  { name: "level3", players: 1, observers: 1, level: 3, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "level2", players: 1, observers: 1, level: 2, serverCvars: SNAP_SERVER_CVARS },
+  { name: "level3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "level2", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
 ];
+
+// [Kaori-Chani] The level the server runs, read from its cvars after a --matrix run has laid its
+// own over the config's (configWithCvars).
+export const serverLevel = (config) => Number(config.serverCvars.fua_snap_nolegacy);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirrors", wad: buildMirrorsWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

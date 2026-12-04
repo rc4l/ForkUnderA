@@ -5635,8 +5635,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 			SERVERCOMMANDS_SetMapNumTotalSecrets();
 	}
 
-	// [Kaori-Chani] features/net-snapshot: the cosmetic events route, on which a routed spawn
-	// gets no NetID.
+	// [Kaori-Chani] features/net-snapshot: the cosmetic events route, on which a routed spawn, or
+	// one a client makes alone, gets no NetID.
 	const bool bSnapRouted = zx::netsnapshot::NoteCosmeticSpawn( actor );
 	if ((( actor->NetworkFlags & NETFL_NONETID ) == false ) && ( ( actor->NetworkFlags & NETFL_SERVERSIDEONLY ) == false ) &&
 		( NETWORK_InClientMode() == false ) && ( bSnapRouted == false ))

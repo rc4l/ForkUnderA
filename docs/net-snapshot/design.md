@@ -1437,7 +1437,8 @@ the `ACustomInventory` path is left alone rather than untangled.
 At level 3 a mirror runs no actions, so every effect a state spawns - trails, puffs, smoke, debris,
 most of a mod's weapon effects - had no producer on the client, while the server's copies cost
 NetIDs and enter records. Three mechanisms replace that: classification, events and mirror
-spawns. `fua_snap_cosmetic_events`: 0 off, 1 report, 2 act; default 0, test servers run 2.
+spawns. `fua_snap_cosmetic_events`: 2 acts, the default; 1 reports without acting; 0 is off, the
+A/B against the old route. It is an ordinary server setting, so a host can turn events off.
 
 **Classification.** Per map, each class is `+CLIENTSIDEONLY`, `+NONETID`, inert, or networked with
 the first failed test. Inert: a DECORATE class on `AActor`; no play flag (solid, shootable, missile,
@@ -1447,9 +1448,8 @@ whitelisted look/sound/move/jump, a spawn of a cosmetic class or a client-side s
 flags, no telefrag and tid 0, or a CLIENTSIDE script of the map. Native code, computed classes and
 the markers a client resolves by NetID (`PointPusher`, `PointPuller`, `TeleportDest` and
 descendants) are networked. A class any loaded ACS module's string table names is marked
-`ACS-named`. `fua_snap_cosmetic_force` passes a class as inert outright and
-`fua_snap_cosmetic_never` takes it off the route; never wins. 1-4 ms a map;
-`fua_snap_cosmetics [text]` lists the set.
+`ACS-named`. 1-4 ms a map; `fua_snap_cosmetics [text]` lists the set. Only a flag routes a class:
+an unflagged class keeps its NetID however inert the classifier finds it (`ComputeCosRow`).
 
 **Rows.** The verdict and the flags give the route:
 
@@ -1457,7 +1457,7 @@ descendants) are networked. A class any loaded ACS module's string table names i
 |---|---|---|
 | `+CLIENTSIDEONLY`, inert | destroyed at the flush | `NETFL_CLIENTSIDEONLY` |
 | `+CLIENTSIDEONLY`, not inert, or ACS-named | kept, NetID-less | `NETFL_CLIENTSIDEONLY` |
-| inert | kept, NetID-less | `NETFL_CLIENTSIDEONLY` |
+| `+NONETID`, inert | kept, NetID-less | `NETFL_CLIENTSIDEONLY` |
 | `+NONETID`, not inert | kept, NetID-less | plain NetID 0 |
 | a blood spawn whose class is in no row above | kept, NetID-less | plain NetID 0 |
 
@@ -1963,9 +1963,10 @@ runs and the fallback the in-build switch was. In order:
    string (~17 of ~24-29 B); then `Earthquake`, sent to every client whatever the tremor radius, and
    `SpawnBlood`. On a simulation-bound server the reliable send is ~2.4 ms a tic, so cutting sounds
    is bandwidth, not the overload.
-2. **Cosmetic actors (§6.3), built.** `fua_snap_nonetid_classes` leaves at step 4 or when mode 2
-   becomes the default. What can close of the mirror spawns' known limits (§9.3) comes just before
-   step 3.
+2. **Cosmetic actors (§6.3), built.** Mode 2 is the default, and `fua_snap_nonetid_classes` and
+   the two override lists are gone: only a class's flags route it, and a fixed row's spawns stay
+   off the wire by `ComputeCosClientMakes`. What can close of the mirror spawns' known limits
+   (§9.3) comes just before step 3.
 3. **Reclassify in the counter's order.** A state command's sender is deleted outright, not gated.
    First sounds - by index where the tables match (§6.1), then their channel (unreliable, or events
    with a deadline; the §6.1 distance cull and point-sound rule for unknown ids stay) - then
@@ -2657,13 +2658,18 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
 - A misprediction can double or miss one spawn; the jump and resync counts bound it.
+- A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
+  replay its flight loop's spawns at the impact point, which the server never made. That advance
+  runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,
+  as a record's age is in server tics, not the client's, and a mirror whose velocity the hit zeroed
+  would stand any earlier tic's trail at the impact point anyway.
 - A missile mirror's target: a reflected missile keeps its first target; a shooter whose NetID is
   reused inside the enter's re-send window gives the trail an unrelated target; a recreated mirror
   keeps none; and a shooter's mirror destroyed while the server's shooter lives leaves the target
-  NULL, so later trail spawns are missing. A counter applying the action's own tests reads a handful
-  a window against tens of thousands of spawner actions, so the engine fallback (aim opposite the
-  caster's velocity) is not built; the counter stays for a mod where it reads higher. A monster
-  mirror's `A_CustomMissile` has no target, as stock clients had none.
+  NULL. A moving missile's trail then aims back along its velocity, where the shooter it lost stood
+  (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
+  spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
+  as stock clients had none.
 
 **A routed copy is told once (§6.3)**, to the clients present and in range; a joiner or a late
 arrival misses any still alive, where stock's NetID copy reached both. Complex Doom, Chillax and stock
@@ -2916,7 +2922,7 @@ on/512, `fua_csnap_localanim` 3, `fua_snap_missile_predict` 16, `fua_snap_missil
 and `fua_csnap_age_maxjitter` 50 ms (both archived),
 `fua_csnap_smooth_step`/`_extrap`/`_missile`/`_pop` 32/1/0/1 (unarchived; archive flags are
 revisited in Phase 7), `fua_snap_soundids` on (unarchived, the A/B switch),
-`fua_snap_cosmetic_events` 0 (2 on test servers), `fua_snap_cosmetic_dist` 4096,
+`fua_snap_cosmetic_events` 2, `fua_snap_cosmetic_dist` 4096,
 `fua_snap_cosmetic_bytes` 600 (all three unarchived). Diagnostics off: `fua_csnap_predcensus`,
 `fua_csnap_recmirror`, `fua_snap_wirecensus`, `fua_csnap_loopcensus`, and on the client
 `fua_csnap_soundtrace "<text>"` (one line per sound command whose name contains it: path, actor

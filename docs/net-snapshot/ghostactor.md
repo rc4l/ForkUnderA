@@ -156,10 +156,15 @@ jump. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state 
 special expression. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump; of these only a jump runs the new state's spawners, owed the record's
-age up to 8 tics, with the mirror placed where it was then. A missile action that would spawn on
-the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
+age up to 8 tics, with the mirror placed where it was then. A record naming a state the mirror's run
+can't reach, as a missile's Death after a hit, holds back the spawners of the advance before it
+(`ComputeMsAdvanceSpawns`, each reach widened by the advance's tics in `ComputeMsEarlyBudget`),
+counted as `after a jump` beside the early test's runs and time. A missile action that would spawn
+on the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
 (`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
-snapshot never carries.
+snapshot never carries. A moving missile with no target aims back along its velocity instead:
+`ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim` for a hidden point there
+(`ComputeTrailFallback`), counted as `fell back`.
 
 ## Cosmetic events
 

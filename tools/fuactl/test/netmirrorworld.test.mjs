@@ -1,10 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readPk3, readWad } from "../src/udmf.mjs";
+import { withEverySideCvars } from "../src/template.mjs";
 import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE, judgeF, judgeG,
-  judgeH, judgeI, judgeIServer, judgeShots, shotTotals, judgePuffs, judgeFServer, CONFIGS,
-  BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
-  LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_Y } from "../scenarios/netmirrorworld.mjs";
+  judgeH, judgeI, judgeIServer, judgeJ, judgeShots, shotTotals, judgePuffs, judgeRouted,
+  judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
+  CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
+  LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
+  K_BLOCK_X }
+  from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
@@ -22,10 +27,24 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data), /A_SpawnObject\("MwSpark"\)/);
   assert.match(String(files[1].data), /A_SpawnProjectile\("MwShot", 32, 0, 0, 0, 0, 8\)/);
   assert.match(String(files[1].data), /A_SpawnItemEx\("MwExSpark", 0, 0, 0, 0, 0, 0, 0, 128\)/);
+  assert.match(String(files[1].data), /actor MwSeeker\n\{[^}]*\+MISSILE[^}]*\+SEEKERMISSILE/);
+  assert.match(String(files[1].data),
+    /BAL1 A 1 A_CustomMissile\("MwBallTrail", 0, 0, 0, 0\)\n {4}BAL1 B 1/,
+    "two flight frames, so a ball's records change state in flight");
+  assert.match(String(files[1].data), /actor MwBallTrail\n\{[^}]*\+MISSILE\n {2}\+NOCLIP\n/,
+    "a trail at the stop survives its spawn move against the block");
+  assert.match(String(files[1].data), /A_CustomMissile\("MwTrail", 0, 0, 0, 0\)/);
+  assert.match(String(files[1].data),
+    /actor MwTrail\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
   const lumps = readWad(files[0].data).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
-  const levels = CONFIGS.map((c) => [c.level, c.serverCvars.fua_snap_nolegacy]);
-  assert.deepEqual(levels, [[3, 3], [3, 3], [2, 2]]);
+  assert.deepEqual(CONFIGS.map(serverLevel), [3, 3, 2, 3]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_cosmetic_events),
+    [undefined, undefined, undefined, 0]);
+  assert.deepEqual(CONFIGS.map(serverEvents), [2, 2, 2, 0]);
+  assert.deepEqual(CONFIGS.map((c) => c.name),
+    ["level3-lan", "level3-ping100", "level2-lan", "level3-events0"]);
+  assert.ok(CONFIGS.every((c) => !("level" in c) && !("events" in c)));
   assert.ok(CONFIGS.every((c) => c.clientCvars.cl_clientsidepuffs === 1));
 });
 
@@ -96,12 +115,33 @@ test("netmirrorworld's part H wants a wound out of view read within its tics", (
 });
 
 test("netmirrorworld's part I wants tracer smoke on a client once tracers flew", () => {
-  assert.deepEqual(judgeI([[12]], [[30, 2]]), []);
+  assert.deepEqual(judgeI([[30]], [[30, 2]]), []);
+  assert.deepEqual(judgeI([[1]], [[30, 2]]), [], "any smoke, however little");
+  assert.deepEqual(judgeI([[12]], [[30, 2]]), [], "0.41 times, a ring seeded a tic off");
+  assert.deepEqual(judgeI([[45]], [[30, 2]]), [], "1.50 times, the same the other way");
+  assert.deepEqual(judgeI([[74]], [[30, 2]]), [], "just under 2.5 times");
   assert.match(judgeI([[0]], [[30, 2]])[0],
-    /no RevenantTracerSmoke on this client, 30 on the server/);
+    /0 RevenantTracerSmoke on this client against 30 on the server, not more than 0 and under/);
+  assert.match(judgeI([[75]], [[30, 2]])[0], /75 RevenantTracerSmoke .* under 2.5 times/);
+  assert.match(judgeI([[90]], [[30, 2]])[0], /90 RevenantTracerSmoke/, "3 times, a double");
   assert.deepEqual(judgeI([[0]], [[0, 2]]), [], "the server's own fault, judged there");
   assert.deepEqual(judgeI([[0]], []), []);
   assert.deepEqual(judgeI([], [[30, 2]]), ["I: logged nothing"]);
+});
+
+test("netmirrorworld's part I fails a client sent the smoke it makes itself", () => {
+  assert.equal(SMOKE_LIFE, 20, "PUFF ABABC 4");
+  const log = "[snap] cosmetic events: 3 received (0 blood), 3 copies (0 plain) | x\n"
+    + "[snap] events: 9 applied\n[snap] cosmetic events: 12 received (1 blood), 12 copies\n";
+  assert.equal(eventsReceived(log), 15);
+  assert.equal(eventsReceived(undefined), 0);
+  assert.deepEqual(judgeIEvents(0, [[600, 2]]), []);
+  assert.deepEqual(judgeIEvents(14, [[600, 2]]), [], "under half the 30 spawns: strays");
+  assert.match(judgeIEvents(15, [[600, 2]])[0],
+    /15 cosmetic events reached this client while the tracers smoked, against the 30 or more/);
+  assert.match(judgeIEvents(31, [[600, 2]])[0], /31 cosmetic events/, "a double, one a spawn");
+  assert.deepEqual(judgeIEvents(50, [[0, 2]]), [], "no smoke on the server, judged there");
+  assert.deepEqual(judgeIEvents(50, []), []);
 });
 
 test("netmirrorworld's part I fails on the server when a tracer went or none smoked", () => {
@@ -110,6 +150,70 @@ test("netmirrorworld's part I fails on the server when a tracer went or none smo
   assert.deepEqual(judgeIServer([[0, 1]]),
     ["I: 1 of the 2 tracers lasted the window on the server"]);
   assert.deepEqual(judgeIServer([[0, 2]]), ["I: the tracers made no smoke on the server (0)"]);
+});
+
+test("netmirrorworld judges part D by what the server runs under a --matrix setting", () => {
+  const laid = withEverySideCvars({ configs: CONFIGS },
+    { fua_snap_nolegacy: "3", fua_snap_cosmetic_events: "0" }).configs;
+  const own2 = laid.find((c) => c.name === "level2-lan");
+  assert.equal(serverLevel(CONFIGS.find((c) => c.name === "level2-lan")), 2);
+  assert.equal(serverLevel(own2), 3);
+  assert.deepEqual(CONFIGS.map(clientStats), [0, 0, 0, 0]);
+  const stats = withEverySideCvars({ configs: CONFIGS }, { fua_snap_stats: "5" }).configs;
+  assert.deepEqual(stats.map(clientStats), [5, 5, 5, 5], "parts D and I give a matrix's back");
+  assert.equal(serverEvents(own2), 0);
+  assert.deepEqual(laid.map(serverLevel), [3, 3, 3, 3]);
+});
+
+test("netmirrorworld's barrels sit in part C's area, barrel a clear of the lane's fire", () => {
+  for (const [x, y] of BARRELS)
+    assert.ok(Math.hypot(x - AREA[0], y - AREA[1]) <= AREA[3], `${x}, ${y}`);
+  const [ax, ay] = BARRELS.find((b) => b[2] === TID.a);
+  const degrees = (u, v) => Math.acos((u[0] * v[0] + u[1] * v[1])
+    / Math.hypot(...u) / Math.hypot(...v)) * 180 / Math.PI;
+  for (const zx of ZOMBIES) {
+    const off = degrees([SHOOTER_X - zx, 0], [ax - zx, ay - SHOOTER_Y]);
+    assert.ok(off >= 30, `${off.toFixed(1)} degrees off the zombieman at ${zx}'s line`);
+  }
+});
+
+test("netmirrorworld's part J wants trail on a client after the seeker's launcher went", () => {
+  assert.deepEqual(judgeJ([[12, 30]]), []);
+  assert.deepEqual(judgeJ([]), ["J: logged nothing"]);
+  assert.match(judgeJ([[12, 12]])[0],
+    /no MwTrail on this client in the 140 tics after the seeker's launcher went \(12 before/);
+  assert.match(judgeJ([[0, 0]])[0], /0 before, 0 after/);
+});
+
+test("netmirrorworld's part K wants no ball trail run after the server's ball stopped", () => {
+  assert.deepEqual(judgeK([[1, 0]]), []);
+  assert.deepEqual(judgeK([]), ["K: logged nothing"]);
+  assert.deepEqual(judgeK([[1, 9]]), ["K: 9 MwBallTrail at ball B's stop, not 1 at most"]);
+  assert.deepEqual(judgeK([[2, 1]]), ["K: 2 MwBallTrail at ball A's stop, not 1 at most"]);
+  const line = (n) => `[snap] missile target: resolved at enter 1, late 0, never 0 | fell back 0`
+    + ` | a missile action with nothing to aim at that would spawn: missile caster ${n}, other 0`;
+  assert.equal(castersOf(`${line(3)}\nx\n${line(5)}\n`), 8);
+  assert.equal(castersOf(undefined), 0);
+});
+
+test("netmirrorworld's balls fly clear of everything an earlier part places", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  for (const [sx, sy] of [K_A, K_B])
+    for (const [x, y] of things)
+      assert.ok((x < K_BLOCK_X - 64) || (x > sx + 64) || (Math.abs(y - sy) > 64),
+        `${x}, ${y} in ${sx}, ${sy}'s path`);
+  assert.ok(Math.hypot(K_BLOCK_X - SHOOTER_X, K_A[1] - SHOOTER_Y) < 500, "near the players");
+});
+
+test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {
+  const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT,
+    ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
+  const end = J_SPOT[0] + J_SPEED * (J_LEAD + J_TICS + 35);
+  for (const [x, y] of things) {
+    const nx = Math.min(Math.max(x, J_SPOT[0]), end);
+    assert.ok(Math.hypot(x - nx, y - J_SPOT[1]) > 64, `${x}, ${y}`);
+  }
 });
 
 test("netmirrorworld's tracers stand clear of everything an earlier part places", () => {
@@ -168,4 +272,21 @@ test("netmirrorworld's lane wants plain puffs never doubled and every sound puff
   silent.plain.lines = silent.sound.lines = 0;
   assert.deepEqual(judgePuffs(silent, 3), ["D: the shooter printed no [snap] shots line"]);
   assert.match(judgePuffs({ ...at3, zombies: { bloodMirror: 0 } }, 3).join(), /zombieman's mirror/);
+});
+
+test("netmirrorworld's lane with events on wants no sound double and blood only as events", () => {
+  const shot = (p, pm, d, dm) => ({ lines: 1, predicted: p, predictedMirror: pm, doubles: d,
+    doublesMirror: dm });
+  const routed = { plain: shot(1, 1, 0, 0), sound: shot(1, 1, 0, 0),
+    zombies: { bloodMirror: 0, bloodLegacy: 0, events: 6 } };
+  assert.deepEqual(judgePuffs(routed, 3, 2), []);
+  assert.match(judgePuffs({ ...routed, sound: shot(1, 1, 1, 1) }, 3, 2).join(),
+    /sound puff doubled 1 of 1 times, not 0/);
+  assert.match(judgePuffs({ ...routed, plain: shot(1, 1, 1, 1) }, 3, 2).join(),
+    /plain puff doubled 1/);
+  assert.deepEqual(judgeRouted(routed.sound, { bloodMirror: 2, bloodLegacy: 1, events: 6 }),
+    ["D: 3 server blood came the old way, not as events"]);
+  assert.deepEqual(judgeRouted(routed.sound, { bloodMirror: 0, bloodLegacy: 0, events: 0 }),
+    ["D: no cosmetic event reached the shooter at the zombiemen"]);
+  assert.match(judgePuffs(routed, 3, 0).join(), /doubled 0 of 1 times/);
 });

@@ -13,6 +13,19 @@
 
 using namespace zx::netsnapshot;
 
+int zx::netsnapshot::ComputeMsEarlyBudget(int ageTics, int owedTics)
+{
+	const int window = (SNAP_MS_BEHIND > SNAP_MS_SLACK) ? SNAP_MS_BEHIND : SNAP_MS_SLACK;
+	return ageTics + window + owedTics;
+}
+
+bool zx::netsnapshot::ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown, bool seeded,
+	bool restsAhead, bool resyncs, bool reachable)
+{
+	return (recordPending == false) || (wireKnown == false) || seeded || restsAhead || resyncs
+		|| reachable;
+}
+
 unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)
 {
 	const int gapMS = (int)((double)gapTics * 28.57);

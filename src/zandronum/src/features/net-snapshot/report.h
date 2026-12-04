@@ -21,6 +21,7 @@
 #include "tarray.h"
 #include "i_tictime.h"	// TIC_ScaleRaw: every figure in the report passes through it
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/cosmetic_compute.h"	// the events note's rows
 #include "features/net-snapshot/clienttrack.h"	// SNAPCL_TIERS_REPORT, the bands it prints
 
 class AActor;
@@ -40,19 +41,6 @@ enum
 // How many entering classes the report names, the enters re-sent over the ack
 // round trip being a large share of the budget.
 #define SNAP_ENTERCLASS_REPORT		6
-
-// The events note's table. +NONETID only says "no NetID", so it takes a row of
-// its own only when the class is not inert.
-enum
-{
-	SNAPCOS_ROW_NONE = 0,
-	SNAPCOS_ROW_GONE,			// +CLIENTSIDEONLY, inert: no server copy past the flush
-	SNAPCOS_ROW_KEPT,			// +CLIENTSIDEONLY, not inert: server copy kept
-	SNAPCOS_ROW_INERT,			// inert, not +CLIENTSIDEONLY
-	SNAPCOS_ROW_PLAIN,			// +NONETID, not inert: a plain NetID-0 client copy
-	SNAPCOS_ROW_BLOOD,			// a blood spawn whose class is in no row above
-	SNAPCOS_ROWS
-};
 
 namespace zx { namespace netsnapshot {
 

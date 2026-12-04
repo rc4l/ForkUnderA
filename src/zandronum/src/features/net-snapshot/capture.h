@@ -119,7 +119,7 @@ extern DThinker *g_pSnapTickSelf;            // the thinker ticking, for Spawn's
 
 namespace zx { namespace netsnapshot {
 
-// Every spawn, before its NetID; true when it must get none (mode 2).
+// Every spawn, before its NetID; true when it must get none (mode 2, or a client makes it alone).
 bool NoteCosmeticSpawn(AActor *pActor);
 void NoteCosmeticNetID(AActor *pActor);  // after the NetID, for report mode
 void NoteFirstTick(DThinker *pThinker);  // after PostBeginPlay, before the first Tick

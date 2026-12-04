@@ -142,6 +142,10 @@ namespace zx { namespace netsnapshot {
 
 bool MirrorSpawnAction(const FState *pState);
 
+// [Kaori-Chani] What the mirror running a missile action aims at when its target is gone: a point
+// back along its velocity (ComputeTrailFallback), or NULL to keep the action's own test.
+AActor* MirrorTrailAim(AActor *pSelf, int aimMode, int ptr);
+
 // The player number a mirror stands in for, or -1, by the reserved id rule
 // (3.1), since a mirror's NetID is 0.
 int MirrorPlayerNum(const AActor* pActor);
