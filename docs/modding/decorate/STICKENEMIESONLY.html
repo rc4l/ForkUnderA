@@ -44,8 +44,10 @@ explodes as a normal projectile would.</p>
 </ul>
 <p>A projectile with no shooter has no allies.</p>
 <h2 id="examples">Examples</h2>
-<pre><code>ACTOR TeamMine : StickyBomb
+<p>A rocket that clings to enemies and explodes on friends:</p>
+<pre><code>ACTOR TeamMine : Rocket
 {
+    +STICKY
     +STICKENEMIESONLY
 }
 </code></pre>

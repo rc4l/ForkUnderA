@@ -40,8 +40,10 @@ own screen and solid on everyone else's.</p>
 from whichever body the camera is, so a spectator watching through the player's eyes sees it faded too.</p>
 <p>ACS reads and sets it as <code>APROP_FUA_StickHostAlpha</code> (61); a server sends a change to its clients.</p>
 <h2 id="examples">Examples</h2>
-<pre><code>ACTOR ClingBomb : StickyBomb
+<p>A rocket that clings, faint on the screen of the player it clings to:</p>
+<pre><code>ACTOR ClingBomb : Rocket
 {
+    +STICKY
     RenderStyle Translucent
     StickHostAlpha 0.3
 }
