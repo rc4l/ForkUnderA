@@ -28,7 +28,9 @@ G_POS, G_ANG, G_POSZ, G_APPEAR, G_VELMISC, G_EXT, G_EVENT, G_RENDER = (
 # before it G_EXT's bit was ENTER itself.
 G_ENTER, G_HEALTH, G_TID, G_FLAGS, G_SIZE = 1 << 8, 1 << 9, 1 << 10, 1 << 11, 1 << 13
 G_FLOORCLIP = 1 << 12
-EXT_KNOWN = G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP
+# [Kaori-Chani] Not a group: an enter's velocity remainders follow its shooter, only with VELMISC.
+G_EXACTVEL = 1 << 14
+EXT_KNOWN = G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXACTVEL
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
              | G_FLAGS | G_SIZE | G_FLOORCLIP)
 
@@ -210,6 +212,8 @@ def csnap_wire(ver):
 # An enter's classId bit for a 2-byte target NetID, masked off the class.
 CLASS_TARGET = 0x8000
 CLASS_MASK = 0x7FFF
+# [Kaori-Chani] An enter's three signed velocity remainders, after the shooter, within v38.
+ENTER_VELFRAC_BYTES = 6
 
 
 def mover_header(body, frame=NARROW):
@@ -594,6 +598,9 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                 full |= buf[off] << 8
                 off += 1
         mask = full & GROUPMASK
+        if (full & G_EXACTVEL) and not ((full & G_ENTER) and (mask & G_VELMISC)):
+            err("velocity remainders without an enter's VELMISC for id %d" % eid)
+            return errors + 1
         if mask == 0:
             if on_record is not None:
                 on_record(Record(id=eid, mask=0, kind='leave', offset=start,
@@ -615,6 +622,11 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                 target = buf[off] | (buf[off + 1] << 8)
                 off += 2
                 classid &= CLASS_MASK
+            if full & G_EXACTVEL:
+                if off + ENTER_VELFRAC_BYTES > n:
+                    err("truncated velocity remainders for id %d" % eid)
+                    return errors + 1
+                off += ENTER_VELFRAC_BYTES
 
         need = group_bytes(mask, buf, off, n, frame)
         if (need is None) or (off + need > n):
@@ -667,7 +679,8 @@ def verify_header(path):
                      ('SNAP_GRPB_FLAGS_WORD', FLAGS_WORD),
                      ('SNAP_FLAGWORDS', FLAGWORDS),
                      ('SNAP_GRPB_SIZE', SIZE_BYTES),
-                     ('SNAP_GRPB_FLOORCLIP', FLOORCLIP_BYTES)):
+                     ('SNAP_GRPB_FLOORCLIP', FLOORCLIP_BYTES),
+                     ('SNAP_ENTER_VELFRAC_BYTES', ENTER_VELFRAC_BYTES)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
@@ -735,7 +748,7 @@ def verify_header(path):
                      ('EXT', G_EXT), ('ENTER', G_ENTER), ('EVENT', G_EVENT),
                      ('RENDER', G_RENDER), ('HEALTH', G_HEALTH), ('TID', G_TID),
                      ('FLAGS', G_FLAGS), ('SIZE', G_SIZE),
-                     ('FLOORCLIP', G_FLOORCLIP)):
+                     ('FLOORCLIP', G_FLOORCLIP), ('EXACTVEL', G_EXACTVEL)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -885,10 +898,11 @@ def verify_header(path):
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
     print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d + HEALTH %d/%d '
-          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d, '
+          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d, an enter\'s remainders %d, '
           '8 mask bits and a second byte, %d event payloads, %d mover classes, '
           'id varint %d/%d'
           % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, HEALTH_NARROW, HEALTH_WIDE,
              TID_NARROW, TID_WIDE, FLAGS_MASK, FLAGS_WORD, SIZE_BYTES, FLOORCLIP_BYTES,
+             ENTER_VELFRAC_BYTES,
              len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))

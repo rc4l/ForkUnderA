@@ -205,6 +205,20 @@ inline SWORD QuantVel(fixed_t v)
 // [Kaori-Chani] A velocity step to 16.16 as a 64-bit multiply, for the same reason as DequantPos.
 inline fixed_t DequantVel(SWORD q) { return (fixed_t)((long long)q * 16384); }
 
+// [Kaori-Chani] A velocity's remainder below its QuantVel step in 16.16 units, which the rounding
+// keeps within -8192 to 8191 unless the step clamped, when it is clamped too.
+inline SWORD QuantVelFrac(fixed_t v)
+{
+	const long long d = (long long)v - (long long)QuantVel(v) * 16384;
+	return (SWORD)((d > 32767) ? 32767 : ((d < -32768) ? -32768 : d));
+}
+
+// [Kaori-Chani] The velocity a step and its remainder give, exact for any unclamped step.
+inline fixed_t VelFromWire(SWORD q, SWORD frac)
+{
+	return (fixed_t)((long long)q * 16384 + frac);
+}
+
 // Sprite+frame: sprite index (11 bits, clamped) | frame (5 bits).
 inline WORD PackSpriteFrame(WORD sprite, BYTE frame)
 {
@@ -383,10 +397,14 @@ enum
 	// so a disagreement about presence is reported where it happens.
 	SNAPGRP_ENTER = 1 << 8,
 
+	// [Kaori-Chani] An enter's velocity remainders follow its shooter, the second byte's bit 6, set
+	// only with ENTER and VELMISC and, like ENTER, not a group (SnapVelFrac).
+	SNAPGRP_EXACTVEL = 1 << 14,
+
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
 	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
-		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP,
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_EXACTVEL,
 
 };
 
@@ -958,11 +976,11 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 2 (an enter's second byte), classId 2, target 2,
-// and the groups 98 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
-// FLAGS 58, SIZE 4, FLOORCLIP 2).
-#define SNAP_MAX_RECORD_BYTES_NARROW	107
+// the velocity remainders 6, and the groups 98 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4,
+// RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4, FLOORCLIP 2).
+#define SNAP_MAX_RECORD_BYTES_NARROW	113
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 98)) ? 1 : -1];
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 6 + 98)) ? 1 : -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
 	&& (SNAP_GRPB_FLOORCLIP == 2)) ? 1 : -1];
 
@@ -987,6 +1005,16 @@ inline unsigned int RecordBytesMax(const SnapFrame& f)
 // read from the record, never the class, and every reader masks it off.
 #define SNAP_CLASS_TARGET	0x8000
 #define SNAP_CLASS_MASK		0x7FFF
+
+// [Kaori-Chani] A missile's velocity remainders below VELMISC's steps (QuantVelFrac), x, y and z,
+// which an enter at level 3 carries after its shooter so the mirror holds the exact velocity.
+namespace zx { namespace netsnapshot {
+struct SnapVelFrac
+{
+	SWORD	v[3];
+};
+}} // namespace zx::netsnapshot
+#define SNAP_ENTER_VELFRAC_BYTES	6
 
 // The widest thing one emit descriptor holds: the per-client emitter keeps
 // entity records and events in one list, and an event can be the longer.
@@ -1974,13 +2002,23 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	return 1;
 }
 
+// [Kaori-Chani] Whether a record carries velocity remainders: given, on an enter with VELMISC,
+// whose steps they complete, which is the one rule the writer and every reader keep.
+inline bool CarriesVelFrac(WORD mask, const SnapVelFrac* pFrac)
+{
+	return (pFrac != NULL) && ((mask & SNAPGRP_ENTER) != 0) && ((mask & SNAPGRP_VELMISC) != 0);
+}
+
 // Writes a record body, mask, classId on an enter, then the groups: SNAPGRP_ALL
 // with the classId enters, mask 0 is a leave, and a nonzero `targetId` on an
 // enter follows the class.
 inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 	WORD classId, const SnapEntityState& e, const SnapEntityState* pHeld = NULL,
-	WORD targetId = 0, const SnapFlagWords* pFlags = NULL)
+	WORD targetId = 0, const SnapFlagWords* pFlags = NULL, const SnapVelFrac* pFrac = NULL)
 {
+	// [Kaori-Chani] The bit only where the remainders follow, whatever the caller's mask held.
+	const bool frac = CarriesVelFrac(mask, pFrac);
+	mask = frac ? (WORD)(mask | SNAPGRP_EXACTVEL) : (WORD)(mask & ~SNAPGRP_EXACTVEL);
 	unsigned int n = WriteRecordMask(p, mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;					// leave tombstone
@@ -1992,6 +2030,10 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 		{
 			Put16(p + n, targetId); n += 2;
 		}
+		for (unsigned int k = 0; frac && (k < 3); ++k)
+		{
+			Put16(p + n, (WORD)pFrac->v[k]); n += 2;
+		}
 	}
 	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags);
 	return n;
@@ -2001,24 +2043,37 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, WORD mask,
 // pass, unlike the per-client emitter, which writes ids at layout.
 inline unsigned int WriteRecord(BYTE* p, const SnapFrame& f, WORD id,
 	SnapIdCursor& c, WORD mask, WORD classId, const SnapEntityState& e,
-	const SnapEntityState* pHeld = NULL, WORD targetId = 0, const SnapFlagWords* pFlags = NULL)
+	const SnapEntityState* pHeld = NULL, WORD targetId = 0, const SnapFlagWords* pFlags = NULL,
+	const SnapVelFrac* pFrac = NULL)
 {
 	unsigned int n = WriteRecordId(p, id, c);
-	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags);
+	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac);
 	return n;
 }
 
 // [Kaori-Chani] The bytes WriteRecordBody writes for this record, which the emitter's budget takes
 // rather than the worst case, which FLAGS made more than twice what most records are.
 inline unsigned int RecordBodyBytes(const SnapFrame& f, WORD mask, const SnapEntityState& e,
-	WORD targetId)
+	WORD targetId, const SnapVelFrac* pFrac = NULL)
 {
+	const bool frac = CarriesVelFrac(mask, pFrac);
+	mask = frac ? (WORD)(mask | SNAPGRP_EXACTVEL) : (WORD)(mask & ~SNAPGRP_EXACTVEL);
 	unsigned int n = ((mask & 0xFF00) != 0) ? 2u : 1u;
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;
 	if (mask & SNAPGRP_ENTER)
-		n += (targetId != 0) ? 4u : 2u;
+		n += ((targetId != 0) ? 4u : 2u) + (frac ? (unsigned int)SNAP_ENTER_VELFRAC_BYTES : 0u);
 	return n + GroupBytesFor(f, mask, e);
+}
+
+// [Kaori-Chani] Reads an enter's velocity remainders, false when fewer than their bytes are left.
+inline bool ReadVelFrac(const BYTE* p, unsigned int avail, SnapVelFrac& out)
+{
+	if (avail < SNAP_ENTER_VELFRAC_BYTES)
+		return false;
+	for (unsigned int k = 0; k < 3; ++k)
+		out.v[k] = (SWORD)Read16(p + 2 * k);
+	return true;
 }
 
 }} // namespace zx::netsnapshot

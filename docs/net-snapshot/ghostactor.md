@@ -149,10 +149,11 @@ rather than the previous frame's:
    `ghost_WallStop` walks the lines and `ghost_LineBlocks` reads their flags, the opening and the
    railing hack. `smooth_compute` is the
    smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
-8. Writes velocity (for particle trails only), the appearance (below), render style, effects, the
-   misc bits, a player mirror's crouch (its legacy pawn's standing height, `FullHeight`, by the
-   wire's factor), the property set the wire last named, and the client's own
-   rocket-trail choice.
+8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
+   velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
+   (below), render style, effects, the misc bits, a player mirror's crouch (its legacy pawn's
+   standing height, `FullHeight`, by the wire's factor), the property set the wire last named,
+   and the client's own rocket-trail choice.
 9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, and moves pending point
    sounds onto mirrors that now exist.
 10. Every `fua_snap_stats` seconds, prints the `[snap]` report and clears its counts; with it at 0

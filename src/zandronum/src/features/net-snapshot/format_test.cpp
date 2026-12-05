@@ -857,7 +857,7 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 	{
 		const unsigned int worst = SNAP_IDGAP_MAXBYTES
 			+ RecordMaskBytes((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)) + 2 + 2
-			+ GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
+			+ SNAP_ENTER_VELFRAC_BYTES + GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
 	}
@@ -914,7 +914,7 @@ TEST(SnapshotFormat, OnlyAnEnterTakesTheSecondMaskByte)
 	EXPECT_EQ(enter, got);
 
 	EXPECT_EQ(SNAPMASK_TRUNCATED, ReadRecordMask(b[0], b + 1, 0, ZSNAP_VERSION, got));
-	const BYTE unknown = 0x40;	// [Kaori-Chani] bit 6, past FLOORCLIP's 4 and SIZE's 5
+	const BYTE unknown = 0x80;	// [Kaori-Chani] bit 7, the one the second byte leaves unknown
 	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(b[0], &unknown, 1, ZSNAP_VERSION, got));
 }
 
@@ -1389,20 +1389,25 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	SummarizeFlagWords(fw, e.flagMask, e.flagDigest);
 	const WORD masks[] = { (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
 		(WORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
-		(WORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP) };
-	for (unsigned int i = 0; i < 6; ++i)
+		(WORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), (WORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC),
+		(WORD)(SNAPGRP_ENTER | SNAPGRP_POS) };
+	const SnapVelFrac frac = { { -8192, 8191, 1 } };
+	for (unsigned int i = 0; i < 8; ++i)
 	{
-		for (WORD target = 0; target < 2; ++target)
+		for (WORD target = 0; target < 4; ++target)
 		{
+			const SnapVelFrac* const pFrac = (target & 2) ? &frac : NULL;
 			BYTE rec[SNAP_MAX_RECORD_BYTES];
-			const unsigned int n = WriteRecordBody(rec, f, masks[i], 7, e, NULL, target, &fw);
-			EXPECT_EQ(n, RecordBodyBytes(f, masks[i], e, target)) << i << " " << target;
+			const unsigned int n = WriteRecordBody(rec, f, masks[i], 7, e, NULL, target & 1, &fw,
+				pFrac);
+			EXPECT_EQ(n, RecordBodyBytes(f, masks[i], e, target & 1, pFrac)) << i << " " << target;
 			EXPECT_LE(n + SNAP_IDGAP_MAXBYTES, (unsigned int)SNAP_MAX_RECORD_BYTES_NARROW);
 		}
 	}
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
-		RecordBodyBytes(f, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1))
-		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE and FLOORCLIP: the worst case";
+		RecordBodyBytes(f, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
+		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP and the velocity "
+		"remainders: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -1678,6 +1683,71 @@ TEST(SnapshotFormat, AFloorClipIsQuantizedAndRebuilt)
 	EXPECT_EQ(SNAP_SIZE_MAX, QuantFloorClip(formattest_Units(5000.0)));
 	EXPECT_EQ(-SNAP_SIZE_MAX - 1, QuantFloorClip(formattest_Units(-5000.0)));
 	EXPECT_EQ(formattest_Units(-2048.0), FloorClipFromWire(-32768));
+}
+
+// [Kaori-Chani] An enter's velocity remainders follow its shooter under the second byte's bit 6,
+// and the next group reads where it would without them.
+TEST(SnapshotFormat, AnEntersVelocityRemaindersFollowItsShooter)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.qvx = 6;
+	const SnapVelFrac frac = { { -8192, 0, 300 } };
+	const WORD mask = (WORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC);
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, mask, 7, e, NULL, 42, NULL, &frac);
+	EXPECT_EQ(2u + 2u + 2u + 6u + (unsigned int)SNAP_GRPB_VELMISC, n);
+	EXPECT_EQ((BYTE)0x41, rec[1]) << "bit 6 with ENTER's bit 0";
+	EXPECT_EQ((WORD)42, Read16(rec + 4)) << "the shooter first";
+	SnapVelFrac back;
+	ASSERT_TRUE(ReadVelFrac(rec + 6, n - 6, back));
+	EXPECT_EQ(-8192, back.v[0]);
+	EXPECT_EQ(0, back.v[1]);
+	EXPECT_EQ(300, back.v[2]);
+	EXPECT_FALSE(ReadVelFrac(rec + 6, 5, back)) << "one byte short";
+	EXPECT_EQ((WORD)6, Read16(rec + 12)) << "VELMISC where the remainders end";
+
+	WORD got = 0;
+	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
+	EXPECT_EQ((WORD)(mask | SNAPGRP_EXACTVEL), got);
+	EXPECT_EQ(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_EXACTVEL)) << "not a group";
+	EXPECT_EQ(mask, (WORD)(got & (SNAPGRP_GROUPMASK | SNAPGRP_ENTER)));
+
+	// [Kaori-Chani] Neither an update nor an enter without VELMISC takes them, nor sets the bit.
+	const WORD bare[] = { SNAPGRP_VELMISC, (WORD)(SNAPGRP_ENTER | SNAPGRP_POS),
+		(WORD)(SNAPGRP_VELMISC | SNAPGRP_EXACTVEL) };
+	for (unsigned int i = 0; i < 3; ++i)
+	{
+		BYTE plain[SNAP_MAX_RECORD_BYTES];
+		const unsigned int m = WriteRecordBody(plain, f, bare[i], 7, e, NULL, 0, NULL, &frac);
+		EXPECT_EQ(m, RecordBodyBytes(f, bare[i], e, 0, &frac)) << i;
+		EXPECT_EQ(m, RecordBodyBytes(f, bare[i], e, 0)) << i;
+		WORD plainMask = 0;
+		ReadRecordMask(plain[0], plain + 1, m - 1, ZSNAP_VERSION, plainMask);
+		EXPECT_EQ(0, plainMask & SNAPGRP_EXACTVEL) << i;
+	}
+	EXPECT_FALSE(CarriesVelFrac(mask, NULL));
+}
+
+// [Kaori-Chani] A remainder is what the step's rounding leaves, so step and remainder give the
+// velocity back exactly, netmissiles' 1.375 a tic among them, and a clamped step clamps it too.
+TEST(SnapshotFormat, AVelocityIsItsStepAndRemainder)
+{
+	const fixed_t slow = (fixed_t)(long long)90112;
+	EXPECT_EQ(6, QuantVel(slow)) << "1.375 rounds up to 1.5";
+	EXPECT_EQ(-8192, QuantVelFrac(slow));
+	EXPECT_EQ(slow, VelFromWire(QuantVel(slow), QuantVelFrac(slow)));
+	EXPECT_EQ(0, QuantVelFrac(DequantVel(-40)));
+	for (long long raw = -3000000; raw <= 3000000; raw += 7919)
+	{
+		const fixed_t v = (fixed_t)raw;
+		EXPECT_EQ(v, VelFromWire(QuantVel(v), QuantVelFrac(v))) << raw;
+		EXPECT_LE(QuantVelFrac(v), 8191) << raw;
+		EXPECT_GE(QuantVelFrac(v), -8192) << raw;
+	}
+	EXPECT_EQ(32767, QuantVelFrac((fixed_t)(long long)0x7FFFFFFF)) << "past the step's clamp";
+	EXPECT_EQ(-32768, QuantVelFrac((fixed_t)(long long)-0x7FFFFFFF));
 }
 
 // [Kaori-Chani] A .csnap's payloads are read at the wire its version recorded them in, the current

@@ -230,6 +230,11 @@ static BYTE * g_terminalSeq = NULL;
 // outside SnapEntityState since only an enter carries it.
 static WORD * g_targetAtId = NULL;
 
+// [Kaori-Chani] A missile's velocity remainders at the last capture, and whether its enter carries
+// them, outside SnapEntityState as the shooter is.
+static SnapVelFrac * g_velFracAtId = NULL;
+static BYTE * g_hasVelFrac = NULL;
+
 // [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes, and at the one
 // before, which the report's per-bit count compares.
 static SnapFlagWords * g_flagWords = NULL;
@@ -460,6 +465,19 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 		g_targetAtId[out.id] = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
 			&& (pActor->target->NetID != 0) && ClassSpawns(pActor->GetClass()))
 			? (WORD)pActor->target->NetID : (WORD)0;
+	}
+
+	// [Kaori-Chani] A missile's remainders where its legacy spawn, which sent the exact velocity,
+	// is suppressed, and only when one is off its step.
+	if ((g_velFracAtId != NULL) && (g_hasVelFrac != NULL))
+	{
+		SnapVelFrac& vf = g_velFracAtId[out.id];
+		vf.v[0] = QuantVelFrac(pActor->velx);
+		vf.v[1] = QuantVelFrac(pActor->vely);
+		vf.v[2] = QuantVelFrac(pActor->velz);
+		g_hasVelFrac[out.id] = ((pActor->flags & MF_MISSILE)
+			&& SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE)
+			&& ((vf.v[0] != 0) || (vf.v[1] != 0) || (vf.v[2] != 0))) ? 1 : 0;
 	}
 
 	if (out.effects != 0)
@@ -781,6 +799,12 @@ int zx::netsnapshot::HealthBase(const PClass* pType)
 WORD zx::netsnapshot::EnterTarget(unsigned int id)
 {
 	return ((g_targetAtId != NULL) && (id < SNAP_MAXID)) ? g_targetAtId[id] : (WORD)0;
+}
+
+const SnapVelFrac* zx::netsnapshot::EnterVelFrac(unsigned int id)
+{
+	return ((g_hasVelFrac != NULL) && (id < SNAP_MAXID) && g_hasVelFrac[id])
+		? &g_velFracAtId[id] : NULL;
 }
 
 bool zx::netsnapshot::OwnsSpecialExpression(const PClass* pType)
@@ -3074,6 +3098,10 @@ static void snap_Init()
 	g_idleTics = new WORD[SNAP_MAXID];
 	g_targetAtId = new WORD[SNAP_MAXID];
 	memset(g_targetAtId, 0, SNAP_MAXID * sizeof(WORD));
+	g_velFracAtId = new SnapVelFrac[SNAP_MAXID];
+	memset(g_velFracAtId, 0, SNAP_MAXID * sizeof(SnapVelFrac));
+	g_hasVelFrac = new BYTE[SNAP_MAXID];
+	memset(g_hasVelFrac, 0, SNAP_MAXID);
 	g_flagWords = new SnapFlagWords[SNAP_MAXID];
 	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 	g_prevFlagWords = new SnapFlagWords[SNAP_MAXID];
@@ -3103,12 +3131,12 @@ static SnapIdCursor g_deltaIds;
 // Append one record to the delta buffer using the shared codec (format.h),
 // writing straight into the buffer with no intermediate copy.
 static void snap_AppendRecord(WORD id, WORD mask, WORD classId, const SnapEntityState& st,
-	WORD targetId = 0)
+	WORD targetId = 0, const SnapVelFrac* pFrac = NULL)
 {
 	const unsigned int base = g_deltaBuf.Size();
 	g_deltaBuf.Resize(base + SNAP_MAX_RECORD_BYTES);
 	const unsigned int n = WriteRecord(&g_deltaBuf[base], ServerMapFrame(),
-		id, g_deltaIds, mask, classId, st, NULL, targetId, CapturedFlagWords(id));
+		id, g_deltaIds, mask, classId, st, NULL, targetId, CapturedFlagWords(id), pFrac);
 	g_deltaBuf.Resize(base + n);
 }
 
@@ -3708,7 +3736,8 @@ static void snap_CaptureAndMeasure()
 			else if (MissileFlagged(cur.misc)
 				&& ClassSpawns(NETWORK_GetClassFromIdentification(cur.classId)))
 				++g_targetNoneEnters;
-			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target);
+			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target,
+				EnterVelFrac(cur.id));
 			snap_TallyFlagBits(EnterMask(cur), cur, true);
 			g_idleTics[cur.id] = 0;
 		}

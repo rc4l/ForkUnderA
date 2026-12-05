@@ -402,6 +402,18 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 				fprintf(g_out, " target=%u", (unsigned int)Read16(pData + off));
 				off += 2;
 			}
+			// [Kaori-Chani] The velocity remainders, in 16.16 units as the wire has them.
+			if ((fullMask & SNAPGRP_EXACTVEL) != 0)
+			{
+				SnapVelFrac frac;
+				if (!ReadVelFrac(pData + off, size - off, frac))
+				{
+					fprintf(g_out, "\n");
+					return dump_Error("velfrac", off);
+				}
+				fprintf(g_out, " velfrac=%d,%d,%d", (int)frac.v[0], (int)frac.v[1], (int)frac.v[2]);
+				off += SNAP_ENTER_VELFRAC_BYTES;
+			}
 			++g_totals.enters;
 		}
 		else

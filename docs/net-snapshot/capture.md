@@ -254,6 +254,10 @@ Mirror spawns (the client reads these too):
   mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
   pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a
   missile's enter.
+- `EnterVelFrac`: a missile's velocity remainders (`QuantVelFrac`) the capture holds for its
+  enter, where `SuppressesLegacy` stops its spawn at existence, which sent the exact velocity, and
+  only when one is nonzero; NULL otherwise. The per-client emitter attaches them to every enter it
+  writes for the id, a late joiner's and a re-sent one's too, from the newest capture.
 
 The module's own files:
 - `SnapFilePath`, `SnapFileFind`, `SnapFileNameBad`: a name resolved inside

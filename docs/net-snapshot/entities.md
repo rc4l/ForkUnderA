@@ -54,7 +54,9 @@ and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApp
      an id this client does not hold.
    - **an enter** onto an absent ghost: seeds the ring with the state, notes the id for
      `EnteredIds`, and records the shooter NetID. A different shooter on a present id is a new
-     missile in a reused slot.
+     missile in a reused slot. An enter with velocity remainders keeps the exact velocity they give
+     with its steps, for the mirror to take once (`TakeGhostExactVelocity`); remainders on any
+     other record are an error.
    - **an update**: pushes a new sample built from the model, keeping position and appearance from
      the previous sample where the record did not carry them, and measures Z acceleration when
      velocity arrives (adopted only when two readings agree).
@@ -226,6 +228,8 @@ Ghost lookups:
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
 - `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave.
+- `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
+  recording's baseline writes the remainders again on each axis whose step still holds it.
 
 Sampling and the clock:
 - `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, raised to the server's bridge), and
@@ -297,8 +301,8 @@ The sampler (`computation/sample_compute.h`):
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
-  keeps its exact one, from the legacy spawn command, while that rounds to the record's
-  quarter-unit step, and otherwise takes the step's.
+  keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
+  that rounds to the record's quarter-unit step, and otherwise takes the step's.
 
 Which map a stream belongs to (`computation/join_compute.h`):
 - `ComputeMapStampAhead`: how many map loads a stamp is past the joined map's, -128 to 127 through

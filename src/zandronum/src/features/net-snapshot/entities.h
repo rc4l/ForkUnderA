@@ -231,6 +231,10 @@ unsigned short GhostClassId(unsigned int id);
 unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
 
+// [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
+// the mirror has taken it.
+bool TakeGhostExactVelocity(unsigned int id, fixed_t& vx, fixed_t& vy, fixed_t& vz);
+
 // How many present ghosts carry a nonzero effects byte.
 unsigned int GhostsWithEffects();
 

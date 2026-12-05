@@ -74,8 +74,10 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   - The record carries velocity in quarter units (`QuantVel`). A legacy copy keeps the exact
     velocity its spawn command gave it while that rounds to the record's step, and its mirror
     takes it the same way (`ComputeHeldVelocity`), so a client's scripts and particle trails read
-    the server's velocity. `netmissiles` fails on both copies without it. Level 3, with no legacy
-    spawn, still holds the step.
+    the server's velocity. `netmissiles` fails on both copies without it. At level 3, with no
+    legacy spawn, a missile's enter carries each axis's remainder below its step, from which the
+    mirror takes the exact velocity to keep (`netmissiles` and `mbfuzalign` at level 3, which read
+    1.5 for 1.375 without it).
   - `ComputeAnchorStart`, in the smoothing unit, is the mirror interpolation rule's start pose, and
     both the live frame and the replay's analysis call it so that `fua_csnap_analyze ... anchor`
     measures what a client actually draws. Two things about it are deliberate and easy to undo by

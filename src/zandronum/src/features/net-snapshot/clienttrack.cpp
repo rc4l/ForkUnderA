@@ -2987,8 +2987,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// would stop most records short.
 				const WORD classId = (mask & SNAPGRP_ENTER) ? cur.classId : 0;
 				const WORD targetId = (mask & SNAPGRP_ENTER) ? EnterTarget(cur.id) : 0;
+				const SnapVelFrac* const pFrac = (mask & SNAPGRP_ENTER)
+					? EnterVelFrac(cur.id) : NULL;
 				if (emitBytes + SNAP_IDGAP_MAXBYTES
-					+ RecordBodyBytes(ServerMapFrame(), mask, cur, targetId) > cap)
+					+ RecordBodyBytes(ServerMapFrame(), mask, cur, targetId, pFrac) > cap)
 				{
 					// Each cap means what clienttrack.md's rule says, the
 					// budget alone stopping everything.
@@ -3043,7 +3045,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// until emission order is fixed, so it is patched at layout.
 				SnapEmitRec er;
 				const unsigned int n = WriteRecordBody(er.bytes, ServerMapFrame(),
-					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id));
+					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac);
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (BYTE)n;

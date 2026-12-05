@@ -238,6 +238,8 @@ int HealthBase(const PClass *pType);
 int MissileNeedsAim(const AActor *pSelf, const FState *pState);
 // The shooter NetID the capture holds for a spawner missile, 0 for none.
 WORD EnterTarget(unsigned int id);
+// [Kaori-Chani] The velocity remainders the capture holds for a missile's enter, NULL for none.
+const SnapVelFrac* EnterVelFrac(unsigned int id);
 
 }} // namespace zx::netsnapshot
 

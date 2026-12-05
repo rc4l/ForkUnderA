@@ -36,9 +36,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, held in a 16-bit mask:
   `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH` bit 9, `SNAPGRP_TID` bit 10,
-  `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12 and `SNAPGRP_SIZE` bit 13, the only six so
-  far (`SNAPGRP_EXTKNOWN`), so only an enter or a health, TID, flags, floorclip or size change
-  pays the byte.
+  `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE` bit 13 and
+  `SNAPGRP_EXACTVEL` bit 14, the only seven so far (`SNAPGRP_EXTKNOWN`), so only an enter or a
+  health, TID, flags, floorclip or size change pays the byte. `SNAPGRP_EXACTVEL` is not a group:
+  like ENTER it marks bytes in the enter's header, and it is set only with ENTER and VELMISC.
+- An enter's velocity remainders (within v38) follow the shooter: three little-endian signed
+  16-bit words, x, y and z, each the velocity less its VELMISC step in 16.16 units
+  (`QuantVelFrac`), so a step and its remainder give the exact velocity back (`VelFromWire`),
+  which legacy's missile spawn sent. The server sends them on a missile's enter where that spawn
+  is suppressed, level 3, and only when one is nonzero; a step clamped at 2,048 units a tic
+  clamps its remainder too. A reader that meets the bit on any other record stops, since the parse
+  would misalign.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
   from 4 by the low bit of HEALTH's first byte** (`SNAP_HEALTH_WIDE_FLAG`): clear, it is a
@@ -117,7 +125,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   each event's flags byte and body. Generic: class, x y z, an angle byte, velocity, then the state
   and extras by flag. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
   z, the originator.
-- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (107 narrow, as
+- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (113 narrow, as
   `SNAP_MAX_RECORD_BYTES_NARROW`; `RecordBytesMax` for a frame), `SNAP_MAX_EVENT_BYTES`,
   `SNAP_MAX_EMIT_BYTES`, `SNAPMV_BODY_MAX`, `ZSNAP_MAX_RAWSIZE`. A compile-time assertion holds
   `SNAP_EVBYTES_MAX` above every type's payload, so a new one cannot undersize an event buffer.
@@ -148,8 +156,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v37: `SNAPGRP_TID` is the second byte's bit 2, after HEALTH. A record without it is v36's,
     byte for byte, and a v36 stream never sets the bit, so the oldest readable version stays.
   - v38: `SNAPGRP_FLAGS` is the second byte's bit 3, after TID, `SNAPGRP_SIZE` its bit 5, after
-    FLAGS, and `SNAPGRP_FLOORCLIP` its bit 4, after SIZE. A record without any of them is v37's,
-    byte for byte, as above.
+    FLAGS, `SNAPGRP_FLOORCLIP` its bit 4, after SIZE, and `SNAPGRP_EXACTVEL` its bit 6, an enter's
+    velocity remainders after the shooter. A record without any of them is v37's, byte for byte,
+    as above.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -163,6 +172,8 @@ Quantizers and packing:
 - `QuantPos`, `QuantPosIn`, `QuantAngle`, `QuantPitch`, `QuantVel`, `QuantAlpha` and `Dequant*` (6):
   position (one unit, rounded, into a given frame or the narrow one at origin 0), angle (12 bits),
   pitch (10 bits), velocity (1/4 unit, clamped, rounded) and alpha (1/63rds, so opaque round-trips).
+- `QuantVelFrac`, `VelFromWire`: a velocity's remainder below its step, and the exact velocity
+  from both.
 - `PosToUnits`: a quantized position in map units, for the server's distance tests.
 - `WirePitch`: the 8 pitch bits that cross; every held or compared pitch goes through it.
 - `PackSpriteFrame`, `SpriteFromPack`, `FrameFromPack`: sprite and frame in 16 bits.
@@ -218,7 +229,9 @@ Entity records:
   and returns the bytes it took past it, or `SNAPMASK_TRUNCATED`, or `SNAPMASK_UNKNOWN` for a
   second-byte bit this reader does not know, whose length it cannot know either.
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
-  `SNAP_CLASS_TARGET`, groups), or a whole record with its id for one-pass producers.
+  `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
+  producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and
+  `RecordBodyBytes` counts by the same rule; `ReadVelFrac` reads the remainders.
 - `IdGapBytes`, `PutIdGap`, `ReadIdGap`, `IdCursorReset`, `RecordIdBytes`, `WriteRecordId`,
   `ReadRecordId`: the id encoding (raw first id, then varint gaps mod 2^16).
 - `Read16`, `Read32`, `Put16`, `Put32`: little-endian primitives.

@@ -3340,6 +3340,14 @@ void zx::netsnapshot::GhostFrame()
 		const AActor *pExactVel = g_ActorNetIDList.findPointerByID((unsigned short)id);
 		if ((pExactVel == NULL) || (pExactVel == pActor) || (pExactVel->player != NULL))
 			pExactVel = pActor;
+		// [Kaori-Chani] A missile's enter at level 3 gives the mirror the exact velocity to keep.
+		fixed_t exact[3];
+		if (TakeGhostExactVelocity(id, exact[0], exact[1], exact[2]))
+		{
+			pActor->velx = exact[0];
+			pActor->vely = exact[1];
+			pActor->velz = exact[2];
+		}
 		pActor->velx = ComputeHeldVelocity(pExactVel->velx, pose.vx);
 		pActor->vely = ComputeHeldVelocity(pExactVel->vely, pose.vy);
 		pActor->velz = ComputeHeldVelocity(pExactVel->velz, pose.vz);
