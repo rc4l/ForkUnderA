@@ -73,6 +73,16 @@ test("a snap3 config reads each client's mirror before the hit and through the w
   assert.match(lines[2], /^FAIL MAP01 observer player 1: never flashed, peak 0; read 0, 0/);
 });
 
-test("the configs are lan and the snapshot netcode at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars?.fua_snap_nolegacy]), [["lan", undefined], ["snap", 2], ["snap3", 3]]);
+test("the configs are legacy and the snapshot netcode at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["legacy", 0, 0], ["snap", 1, 2], ["snap3", 1, 3]]);
+});
+
+// [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot at level 2, so its clients are read through their mirrors, not the hidden legacy copy that never ticks.
+test("a config with no cvars reads its clients through mirrors", async () => {
+  const asked = [];
+  const rows = async (c, extra = {}) => { asked.push(extra); return [{ c: "ZXStealth", alpha: 0 }]; };
+  const out = { server: { c: bridge() }, clients: [{ role: "player", player: 0, c: {} }] };
+  const { lines } = await judgeNetplay(out, "MAP01", { config: { name: "lan" } }, { rows });
+  assert.deepEqual(asked.slice(0, 2), [{}, { mirrors: 1 }]);
+  assert.equal(lines[1], "FAIL MAP01 player player 0: holds no mirror of the stealth actor");
 });

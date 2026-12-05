@@ -6,7 +6,7 @@ import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { GLDEFS, SHADERS } from "./hwactormaterials.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 160, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -123,8 +123,10 @@ const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 
 
 export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, deps = {}) {
   const { rows = actorsOf } = deps;
-  const mirror = !!(config.serverCvars && config.serverCvars.fua_snap);
-  const exactAlpha = !mirror || (config.serverCvars.fua_snap_nolegacy ?? 0) >= 3;
+  // [Kaori-Chani] The snapshot is on unless a config turns it off, as the engine's own default is: a config with no cvars is not legacy.
+  const cvars = config.serverCvars || {};
+  const mirror = cvars.fua_snap !== 0;
+  const exactAlpha = !mirror || (cvars.fua_snap_nolegacy ?? 2) >= 3;
   const sc = set.server.c;
   const members = [{ name: "server", c: sc, extra: {}, mirror: false, exactAlpha: true },
     ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: mirror ? { mirrors: 1 } : {}, mirror, exactAlpha }))];
@@ -149,7 +151,7 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
 }
 
 // [Kaori-Chani] Legacy, and the snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netactorprops", wad: buildNetActorPropsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

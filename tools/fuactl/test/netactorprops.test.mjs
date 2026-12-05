@@ -84,6 +84,6 @@ test("a snap3 config reads each client's mirrors in both phases and labels its l
   assert.deepEqual(asked, [{}, { mirrors: 1 }, { mirrors: 1 }, {}, { mirrors: 1 }, { mirrors: 1 }, ...retries]);
 });
 
-test("the configs are lan and the snapshot netcode at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars?.fua_snap_nolegacy]), [["lan", undefined], ["snap", 2], ["snap3", 3]]);
+test("the configs are legacy and the snapshot netcode at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["legacy", 0, 0], ["snap", 1, 2], ["snap3", 1, 3]]);
 });
