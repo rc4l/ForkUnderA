@@ -25,13 +25,19 @@ test("a read that starts invisible, flashes and fades back passes", () => {
   // [Kaori-Chani] A client a few tics behind, in 63rds, still passes.
   const late = [0, 0, 0, ...fade.slice(1, -2).map((a) => Math.round(a * 63) / 63)];
   assert.deepEqual(judgeFlash(late), []);
+  // [Kaori-Chani] Runner A's server, whose first read landed 11 tics into the fade, flashed too.
+  assert.deepEqual(judgeFlash([0, 0.529, 0.357, 0.186, 0.015, 0, 0]), []);
+});
+
+// [Kaori-Chani] A legacy client that takes the flash and never fades fails on its last read alone, the line the lan gate entries start.
+test("a client stuck opaque after the hit fails only on its last read", () => {
+  const stuck = [0, ...fade.slice(1).map(() => 1)];
+  assert.deepEqual(judgeFlash(stuck).slice(0, -1), ["still visible at the end, alpha 1"]);
 });
 
 test("a read that never flashes, stays visible, starts visible or loses the actor fails", () => {
   const never = fade.map(() => 0);
   assert.deepEqual(judgeFlash(never).slice(0, 1), ["never flashed, peak 0"]);
-  const stuck = fade.map((a, i) => (i === 0 ? 0 : 1));
-  assert.deepEqual(judgeFlash(stuck).slice(0, 1), ["still visible at the end, alpha 1"]);
   const lit = [1, ...fade.slice(1)];
   assert.deepEqual(judgeFlash(lit).slice(0, 1), ["visible before the hit, alpha 1"]);
   assert.match(judgeFlash(never).at(-1), /^read 0, 0/);

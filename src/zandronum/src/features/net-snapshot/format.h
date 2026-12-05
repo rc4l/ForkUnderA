@@ -1818,6 +1818,45 @@ inline bool PropsCarry(const SnapProps& s)
 	return (s.flags | s.flags2) != 0;
 }
 
+// [Kaori-Chani] Which fields two sets differ in, the first flags byte's in the low byte and the
+// second's in the high: a field moves when its flag or any value it carries differs.
+inline WORD PropsMoved(const SnapProps& a, const SnapProps& b)
+{
+	WORD m = (WORD)((a.flags ^ b.flags) | ((a.flags2 ^ b.flags2) << 8));
+	if ((a.scaleX != b.scaleX) || (a.scaleY != b.scaleY))
+		m |= SNAP_PROPS_SCALE;
+	if (a.roll != b.roll)
+		m |= SNAP_PROPS_ROLL;
+	if ((a.matLen != b.matLen) || (memcmp(a.material, b.material, a.matLen) != 0))
+		m |= SNAP_PROPS_MATERIAL;
+	// [Kaori-Chani] Only the rows and args a mask covers, an unset one being never written or read.
+	if (a.uniSet != b.uniSet)
+		m |= SNAP_PROPS_UNIFORMS;
+	for (unsigned int u = 0; u < SNAP_PROPS_UNIFORM_SLOTS; ++u)
+		if (((a.uniSet & (1u << u)) != 0) && (memcmp(a.uni[u], b.uni[u], sizeof(a.uni[u])) != 0))
+			m |= SNAP_PROPS_UNIFORMS;
+	if (a.argSet != b.argSet)
+		m |= SNAP_PROPS_ARGS;
+	for (unsigned int i = 0; i < SNAP_PROPS_ARG_COUNT; ++i)
+		if (((a.argSet & (1u << i)) != 0) && (a.args[i] != b.args[i]))
+			m |= SNAP_PROPS_ARGS;
+	if (a.stencil != b.stencil)
+		m |= SNAP_PROPS_STENCIL;
+	if (a.gravity != b.gravity)
+		m |= SNAP_PROPS_GRAVITY;
+	if (a.alpha != b.alpha)
+		m |= (WORD)(SNAP_PROPS2_ALPHA << 8);
+	if ((a.sprite != b.sprite) || (a.frame != b.frame) || (a.spriteState != b.spriteState))
+		m |= (WORD)(SNAP_PROPS2_SPRITE << 8);
+	if ((a.offsetX != b.offsetX) || (a.offsetY != b.offsetY))
+		m |= (WORD)(SNAP_PROPS2_OFFSET << 8);
+	if ((a.viewYaw != b.viewYaw) || (a.viewPitch != b.viewPitch) || (a.viewRoll != b.viewRoll))
+		m |= (WORD)(SNAP_PROPS2_VIEW << 8);
+	if ((a.spriteAngle != b.spriteAngle) || (a.spriteRotation != b.spriteRotation))
+		m |= (WORD)(SNAP_PROPS2_SPRITEANGLES << 8);
+	return m;
+}
+
 // Body only; see WriteEventBody. The length byte counts everything after it.
 inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 {

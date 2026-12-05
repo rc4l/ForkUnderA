@@ -57,8 +57,8 @@ export function buildNetStealthFlashPk3() {
 export const SETTLE_TICS = 70;
 // [Kaori-Chani] The fade from opaque takes 24 tics at 1.5/35 a tic; two seconds of reads, one every two tics, holds it and a client's lag.
 export const WINDOW_TICS = 70, SAMPLE_TICS = 2;
-// [Kaori-Chani] Invisible is at most a 63rd above 0, and a flash read within a few tics of its start is past 0.75.
-export const FLOOR_MAX = 0.02, PEAK_MIN = 0.75;
+// [Kaori-Chani] Invisible is at most a 63rd above 0, and the fade stays past 0.25 for its first 17 tics, so a flash is seen however late after the hit the first read lands (Runner A's server read 0.529 first, 11 tics in).
+export const FLOOR_MAX = 0.02, PEAK_MIN = 0.25;
 
 // [Kaori-Chani] One instance's stealth actor's alpha, its mirror's under the snapshot, null where it holds none.
 export function alphaOf(actors, mirror = false) {
@@ -86,10 +86,15 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
   const members = [{ name: "server", c: sc, extra: {}, mirror: false },
     ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: mirror ? { mirrors: 1 } : {}, mirror }))];
   const reads = new Map(members.map((m) => [m.name, []]));
-  const sample = async () => { for (const m of members) reads.get(m.name).push(alphaOf(await rows(m.c, m.extra), m.mirror)); };
+  // [Kaori-Chani] Every member read at once, since three reads in turn put about four tics between samples.
+  const sample = async () => {
+    const got = await Promise.all(members.map(async (m) => alphaOf(await rows(m.c, m.extra), m.mirror)));
+    members.forEach((m, i) => reads.get(m.name).push(got[i]));
+  };
   await cap.waitTics(sc, SETTLE_TICS);
   await sample();
-  await cap.exec(sc, "puke 1");
+  // [Kaori-Chani] No wait for quiet, whose default 220 ms is eight tics of the fade gone before the first read.
+  await cap.exec(sc, "puke 1", { quietMs: 0 });
   for (let t = 0; t < WINDOW_TICS; t += SAMPLE_TICS) {
     await cap.waitTics(sc, SAMPLE_TICS);
     await sample();

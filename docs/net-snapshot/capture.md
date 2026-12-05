@@ -243,11 +243,19 @@ The property slots:
   no generation, so the repair clears `propsTold` and the walk tells it again.
 - `fua_snap_propclasses`: which classes hold the slots, run while the table is full. It reads
   the table as it stands and tallies it with `ComputePropClassCensus` -- most slots first, the
-  lower class id breaking a tie -- naming each class, how many slots it holds and which of scale,
-  roll, material, uniforms and args those slots carry. On demand, not kept per window, so a pump
-  pays nothing for it; during a fight the table is at its peak anyway. A slot whose entity has
-  gone since the capture is counted as `(gone)` rather than skipped, and `PropStats` is read
-  without its reset so the report's window is left alone.
+  lower class id breaking a tie -- naming each class, how many slots it holds and which fields of
+  either flags byte those slots carry. On demand, not kept per window, so a pump pays nothing for
+  it; during a fight the table is at its peak anyway. A slot whose entity has gone since the
+  capture is counted as `(gone)` rather than skipped, and `PropStats` is read without its reset
+  so the report's window is left alone.
+  - It then prints the sends from the table since it last ran, by class
+    (`ComputePropSendNote` at each send, `ComputePropSendCensus` to order them): the slots taken,
+    the sets re-sent, the body bytes they came to, and which fields each re-send moved
+    (`PropsMoved`, which also decides whether a slot's generation moves). A re-sent set goes whole
+    to each client holding the entity, where legacy sent the one property that moved, so a class
+    that changes its sprite offset or view angles every tic shows here. The capture notes a send
+    only when a slot is taken or moves, and the command opens a new window, so run it once to
+    start one and again to read it.
 
 Mirror spawns (the client reads these too):
 - `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the nine spawner actions (`A_SpawnItem`,

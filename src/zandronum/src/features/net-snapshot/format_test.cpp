@@ -2624,6 +2624,61 @@ TEST(SnapshotFormat, ASetCarriesWhatEitherFlagsByteNames)
 	EXPECT_TRUE(PropsCarry(s));
 }
 
+// [Kaori-Chani] Each field that moves names its own bit, a flag alone moving names its field, and
+// a uniform row or arg no mask covers moves nothing.
+TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
+{
+	SnapProps a;
+	memset(&a, 0, sizeof(a));
+	SnapProps b = a;
+	EXPECT_EQ(0, PropsMoved(a, b));
+	b.uni[2][1] = 1.f;
+	b.args[3] = 7;
+	EXPECT_EQ(0, PropsMoved(a, b)) << "rows and args no mask covers";
+	b = a;
+	b.flags = SNAP_PROPS_STENCIL;
+	EXPECT_EQ(SNAP_PROPS_STENCIL, PropsMoved(a, b)) << "a flag alone";
+	b = a;
+	b.flags2 = SNAP_PROPS2_ALPHA;
+	EXPECT_EQ(SNAP_PROPS2_ALPHA << 8, PropsMoved(a, b));
+	struct Case { void (*set)(SnapProps &); int bit; const char * what; };
+	const Case cases[] = {
+		{ [](SnapProps & s) { s.scaleY = 9; }, SNAP_PROPS_SCALE, "scale" },
+		{ [](SnapProps & s) { s.roll = 9; }, SNAP_PROPS_ROLL, "roll" },
+		{ [](SnapProps & s) { s.matLen = 1; }, SNAP_PROPS_MATERIAL, "material length" },
+		{ [](SnapProps & s) { s.uniSet = 1; }, SNAP_PROPS_UNIFORMS, "uniform mask" },
+		{ [](SnapProps & s) { s.argSet = 1; }, SNAP_PROPS_ARGS, "arg mask" },
+		{ [](SnapProps & s) { s.stencil = 9; }, SNAP_PROPS_STENCIL, "stencil" },
+		{ [](SnapProps & s) { s.gravity = 9; }, SNAP_PROPS_GRAVITY, "gravity" },
+		{ [](SnapProps & s) { s.alpha = 9; }, SNAP_PROPS2_ALPHA << 8, "alpha" },
+		{ [](SnapProps & s) { s.spriteState = 9; }, SNAP_PROPS2_SPRITE << 8, "sprite's qstate" },
+		{ [](SnapProps & s) { s.offsetY = 1.f; }, SNAP_PROPS2_OFFSET << 8, "offset" },
+		{ [](SnapProps & s) { s.viewRoll = 9; }, SNAP_PROPS2_VIEW << 8, "view" },
+		{ [](SnapProps & s) { s.spriteRotation = 9; }, SNAP_PROPS2_SPRITEANGLES << 8,
+			"sprite angles" },
+	};
+	for (const Case & c : cases)
+	{
+		b = a;
+		c.set(b);
+		EXPECT_EQ(c.bit, PropsMoved(a, b)) << c.what;
+	}
+	// [Kaori-Chani] A covered row, a covered arg and a same-length name each move their field.
+	a.uniSet = b.uniSet = 0x04;
+	a.argSet = b.argSet = 0x08;
+	a.matLen = b.matLen = 3;
+	memcpy(a.material, "abc", 3);
+	b = a;
+	b.uni[2][1] = 1.f;
+	b.args[3] = 7;
+	b.material[2] = 'd';
+	EXPECT_EQ(SNAP_PROPS_UNIFORMS | SNAP_PROPS_ARGS | SNAP_PROPS_MATERIAL, PropsMoved(a, b));
+	b.offsetX = 2.f;
+	b.viewYaw = 1;
+	EXPECT_EQ(SNAP_PROPS_UNIFORMS | SNAP_PROPS_ARGS | SNAP_PROPS_MATERIAL
+		| ((SNAP_PROPS2_OFFSET | SNAP_PROPS2_VIEW) << 8), PropsMoved(a, b)) << "fields together";
+}
+
 // [Kaori-Chani] A body cut anywhere in the new fields is refused, and a second-byte flag no reader
 // knows yet is skipped with the bytes after it, as a first-byte one is.
 TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)

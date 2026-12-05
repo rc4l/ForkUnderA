@@ -5,7 +5,8 @@
 //
 // Filename: propcensus_compute.cpp
 //
-// Description: propcensus_compute.h's tally of the property slots by class.
+// Description: propcensus_compute.h's tally of the property slots by class, and
+// of the sends from the table by class.
 //
 //-----------------------------------------------------------------------------
 
@@ -60,5 +61,58 @@ void zx::netsnapshot::ComputePropClassCensus( const SnapPropSlotSeen * seen, uns
 			--j;
 		}
 		out[j] = hold;
+	}
+}
+
+void zx::netsnapshot::ComputePropSendNote( SnapPropClassSends & c, bool taken, unsigned short moved,
+	unsigned int bytes )
+{
+	c.bytes += bytes;
+	if ( taken )
+	{
+		++c.taken;
+		return;
+	}
+	++c.resent;
+	for ( unsigned int b = 0; b < SNAPPROPCENSUS_BITS; ++b )
+	{
+		if ( ( moved & ( 1u << b ) ) != 0 )
+			++c.byBit[b];
+	}
+}
+
+// [Kaori-Chani] Whether a sorts before b: most re-sends, then most taken, then lower class id.
+static bool PropSendsBefore( const SnapPropClassSends & a, const SnapPropClassSends & b )
+{
+	if ( a.resent != b.resent )
+		return a.resent > b.resent;
+	if ( a.taken != b.taken )
+		return a.taken > b.taken;
+	return a.classId < b.classId;
+}
+
+void zx::netsnapshot::ComputePropSendCensus( const SnapPropClassSends * byClass, unsigned int count,
+	SnapPropClassSends * out, unsigned int outMax, unsigned int & outCount )
+{
+	outCount = 0;
+	if ( ( byClass == nullptr ) || ( out == nullptr ) || ( outMax == 0 ) )
+		return;
+
+	// [Kaori-Chani] By insertion into a list held at outMax, which drops whatever sorts last: the
+	// list is short, and this runs once on a command.
+	for ( unsigned int i = 0; i < count; ++i )
+	{
+		const SnapPropClassSends & c = byClass[i];
+		if ( ( c.taken == 0 ) && ( c.resent == 0 ) )
+			continue;
+		unsigned int at = outCount;
+		while ( ( at > 0 ) && PropSendsBefore( c, out[at - 1] ) )
+			--at;
+		if ( at == outMax )
+			continue;
+		const unsigned int last = ( outCount < outMax ) ? outCount++ : outMax - 1;
+		for ( unsigned int k = last; k > at; --k )
+			out[k] = out[k - 1];
+		out[at] = c;
 	}
 }

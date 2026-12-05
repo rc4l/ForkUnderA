@@ -888,7 +888,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
     rounds to. Below level 3 legacy still sends it to the hidden copy and the mirror draws 63rds.
     A stealth actor's flash is the render word's alone at level 3, where `FlashStealthMonster` is
     suppressed, and is checked end to end by `netstealthflash`: a script hurts one, and each
-    client's mirror reads invisible, then opaque, then faded back within two seconds.
+    client's mirror reads invisible, then flashed, then faded back within two seconds.
     `A_FadeIn`, `A_FadeOut` and `A_FadeTo` send through `zx::netreplication::SendFadedAlpha`,
     which forgets the mark, since a fade's every tic is the render word's.
   - `A_CopySpriteFrame`'s sprite travels in the second byte too, with its frame and the qstate it

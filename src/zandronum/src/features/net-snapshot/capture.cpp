@@ -3283,6 +3283,10 @@ unsigned int	g_propMarked = 0;	// sets marked to be told, needing no slot
 // order of the walk itself, and the sweep below is the only part a bracket can hold.
 static QWORD		g_propWalks = 0, g_propSteps = 0;
 static QWORD		g_propSweepRaw = 0;
+// [Kaori-Chani] Each class's sends from the table since fua_snap_propclasses last ran, by class
+// network index, and the gametic that window opened on.
+static TArray<SnapPropClassSends>	g_propSendsByClass;
+static int			g_propSendsSince = 0;
 // Generations come from here, never from the slot: a slot freed and taken by another
 // entity must not reuse a number a client has already been sent for that slot.
 static WORD			g_propGenNext = 0;
@@ -3437,39 +3441,6 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 	return p;
 }
 
-// Whether two sets differ in anything but args, which is what bumps a generation.
-static bool snap_PropsDiffer(const SnapProps & a, const SnapProps & b)
-{
-	if (((a.flags | SNAP_PROPS_ARGS) != (b.flags | SNAP_PROPS_ARGS)) || (a.scaleX != b.scaleX)
-		|| (a.scaleY != b.scaleY) || (a.roll != b.roll) || (a.matLen != b.matLen)
-		|| (a.uniSet != b.uniSet) || (a.stencil != b.stencil) || (a.gravity != b.gravity)
-		|| (a.flags2 != b.flags2) || (a.alpha != b.alpha) || (a.sprite != b.sprite)
-		|| (a.frame != b.frame) || (a.spriteState != b.spriteState) || (a.offsetX != b.offsetX)
-		|| (a.offsetY != b.offsetY) || (a.viewYaw != b.viewYaw) || (a.viewPitch != b.viewPitch)
-		|| (a.viewRoll != b.viewRoll) || (a.spriteAngle != b.spriteAngle)
-		|| (a.spriteRotation != b.spriteRotation))
-		return true;
-	if (memcmp(a.material, b.material, a.matLen) != 0)
-		return true;
-	// Only the rows the mask covers: an unset row is never written or read.
-	for (unsigned int u = 0; u < SNAP_PROPS_UNIFORM_SLOTS; ++u)
-		if (((a.uniSet & (1u << u)) != 0)
-			&& (memcmp(a.uni[u], b.uni[u], sizeof(a.uni[u])) != 0))
-			return true;
-	return false;
-}
-
-// [Kaori-Chani] Whether two sets' args differ.
-static bool snap_ArgsDiffer(const SnapProps & a, const SnapProps & b)
-{
-	if (a.argSet != b.argSet)
-		return true;
-	for (unsigned int i = 0; i < SNAP_PROPS_ARG_COUNT; ++i)
-		if (((a.argSet & (1u << i)) != 0) && (a.args[i] != b.args[i]))
-			return true;
-	return false;
-}
-
 // The mark of the record a set would send, over the bytes that travel.
 static DWORD snap_PropMarkOf(const SnapProps & props)
 {
@@ -3534,6 +3505,22 @@ static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 		s.held = 0;
 }
 
+// [Kaori-Chani] A send from the table noted on the entity's class, with the size of the body that
+// goes to each client holding the entity.
+static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, bool taken, WORD moved)
+{
+	const unsigned int at = pActor->GetClass()->getActorNetworkIndex();
+	while (g_propSendsByClass.Size() <= at)
+	{
+		SnapPropClassSends empty;
+		memset(&empty, 0, sizeof(empty));
+		empty.classId = (unsigned short)g_propSendsByClass.Size();
+		g_propSendsByClass.Push(empty);
+	}
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	ComputePropSendNote(g_propSendsByClass[at], taken, moved, WritePropsBody(body, live));
+}
+
 // One captured entity, from the sweep. A slot is kept while the entity lives, since a set
 // going back to the class defaults has to travel as well.
 static void snap_PropCapture(const AActor * pActor)
@@ -3564,14 +3551,16 @@ static void snap_PropCapture(const AActor * pActor)
 		++g_propSteps;
 		slot.seen = g_propPass;
 		const SnapProps live = snap_PropsOf(pActor);
-		const bool moves = ComputePropSlotMoves(snap_PropsDiffer(slot.props, live),
-			snap_ArgsDiffer(slot.props, live), argsMarked);
+		const WORD moved = PropsMoved(slot.props, live);
+		const bool moves = ComputePropSlotMoves((moved & (WORD)~SNAP_PROPS_ARGS) != 0,
+			(moved & SNAP_PROPS_ARGS) != 0, argsMarked);
 		// [Kaori-Chani] Kept live either way, so a client sent the slot later gets the args now.
 		slot.props = live;
 		if (moves)
 		{
 			slot.gen = snap_PropGen();
 			++g_propChanges;
+			snap_PropNoteSend(pActor, live, false, moved);
 		}
 		return;
 	}
@@ -3598,7 +3587,8 @@ static void snap_PropCapture(const AActor * pActor)
 		++g_propMarked;
 		return;
 	}
-	snap_PropTakeSlot(id, live);
+	if (snap_PropTakeSlot(id, live))
+		snap_PropNoteSend(pActor, live, true, 0);
 }
 
 // Slots whose entity the sweep did not visit: it has left, and a re-enter builds its
@@ -3713,6 +3703,40 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 	}
 }
 
+// [Kaori-Chani] The census's sixteen bits by name, the first flags byte's and then the second's,
+// NULL for a bit no field uses.
+static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
+	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
+	"sprite angles", NULL, NULL, NULL };
+// [Kaori-Chani] A field added to either byte needs its name above.
+typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
+	&& (SNAP_PROPS2_KNOWN == 0x1F)) ? 1 : -1];
+
+// [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
+static FString snap_PropBitList(const unsigned int * byBit)
+{
+	FString out;
+	for (unsigned int b = 0; b < SNAPPROPCENSUS_BITS; ++b)
+	{
+		if ((byBit[b] == 0) || (g_propBitNames[b] == NULL))
+			continue;
+		out.AppendFormat("%s%s %u", out.IsEmpty() ? "" : ", ", g_propBitNames[b], byBit[b]);
+	}
+	return out.IsEmpty() ? FString("none") : out;
+}
+
+// [Kaori-Chani] A class index's name, or the index itself for one that names nothing.
+static FString snap_PropClassName(unsigned short classId)
+{
+	const PClass * pType = NETWORK_GetClassFromIdentification(classId);
+	FString name;
+	if (pType != NULL)
+		name = pType->TypeName.GetChars();
+	else
+		name.Format("(class %u)", (unsigned int)classId);
+	return name;
+}
+
 // The classes holding the table's slots, most first, with what each slot carries.
 // On demand rather than kept per window: a pump pays nothing for a command nobody ran.
 DEV_MODE_CCMD(fua_snap_propclasses)
@@ -3734,7 +3758,8 @@ DEV_MODE_CCMD(fua_snap_propclasses)
 		const AActor * pActor = g_ActorNetIDList.findPointerByID(g_propSlots[i].netID);
 		seen[nSeen].classId = (pActor != NULL)
 			? (unsigned short)pActor->GetClass()->getActorNetworkIndex() : 0;
-		seen[nSeen].flags = g_propSlots[i].props.flags;
+		seen[nSeen].flags = (unsigned short)(g_propSlots[i].props.flags
+			| (g_propSlots[i].props.flags2 << 8));
 		if (pActor == NULL)
 			++nGone;
 		++nSeen;
@@ -3747,27 +3772,50 @@ DEV_MODE_CCMD(fua_snap_propclasses)
 	PropStats(live, changes, overflow, truncated, walks, steps, sweepMS, false);
 	Printf("[snap] property slots: %u of %u live | %u refused since the last report"
 		" | %u names cut\n", nSeen, (unsigned int)SNAPPROP_MAXSLOTS, overflow, truncated);
-	if (nSeen == 0)
-		return;
-
-	SnapPropClassCount byClass[SNAPPROP_MAXSLOTS];
-	unsigned int nClasses = 0;
-	ComputePropClassCensus(seen, nSeen, byClass, SNAPPROP_MAXSLOTS, nClasses);
-	unsigned int total[SNAPPROPCENSUS_BITS] = { 0 };
-	for (unsigned int c = 0; c < nClasses; ++c)
+	if (nSeen > 0)
 	{
-		const PClass * pType = (byClass[c].classId != 0)
-			? NETWORK_GetClassFromIdentification(byClass[c].classId) : NULL;
-		Printf("  %-26s %4u  scale %u, roll %u, material %u, uniforms %u, args %u\n",
-			(pType != NULL) ? pType->TypeName.GetChars() : "(gone)", byClass[c].slots,
-			byClass[c].byBit[0], byClass[c].byBit[1], byClass[c].byBit[2], byClass[c].byBit[3],
-			byClass[c].byBit[4]);
-		for (unsigned int b = 0; b < SNAPPROPCENSUS_BITS; ++b)
-			total[b] += byClass[c].byBit[b];
+		SnapPropClassCount byClass[SNAPPROP_MAXSLOTS];
+		unsigned int nClasses = 0;
+		ComputePropClassCensus(seen, nSeen, byClass, SNAPPROP_MAXSLOTS, nClasses);
+		unsigned int total[SNAPPROPCENSUS_BITS] = { 0 };
+		for (unsigned int c = 0; c < nClasses; ++c)
+		{
+			Printf("  %-26s %4u  %s\n", (byClass[c].classId != 0)
+				? snap_PropClassName(byClass[c].classId).GetChars() : "(gone)",
+				byClass[c].slots, snap_PropBitList(byClass[c].byBit).GetChars());
+			for (unsigned int b = 0; b < SNAPPROPCENSUS_BITS; ++b)
+				total[b] += byClass[c].byBit[b];
+		}
+		Printf("[snap] property slots by property: %s | %u classes, %u entities gone\n",
+			snap_PropBitList(total).GetChars(), nClasses, nGone);
 	}
-	Printf("[snap] property slots by property: scale %u, roll %u, material %u,"
-		" uniforms %u, args %u | %u classes, %u entities gone\n", total[0], total[1],
-		total[2], total[3], total[4], nClasses, nGone);
+
+	// [Kaori-Chani] The window's sends by class, and then a new window: a re-sent set goes whole to
+	// each client holding the entity, where legacy sent the one property that moved.
+	const unsigned int kSendClasses = 24;
+	SnapPropClassSends bySends[kSendClasses];
+	unsigned int nSends = 0, taken = 0, resent = 0;
+	unsigned long long bytes = 0;
+	for (unsigned int i = 0; i < g_propSendsByClass.Size(); ++i)
+	{
+		taken += g_propSendsByClass[i].taken;
+		resent += g_propSendsByClass[i].resent;
+		bytes += g_propSendsByClass[i].bytes;
+	}
+	ComputePropSendCensus((g_propSendsByClass.Size() > 0) ? &g_propSendsByClass[0] : NULL,
+		g_propSendsByClass.Size(), bySends, kSendClasses, nSends);
+	Printf("[snap] property sends over the last %d tics: %u slots taken, %u sets re-sent,"
+		" %llu body bytes, each to every client holding the entity\n",
+		gametic - g_propSendsSince, taken, resent, bytes);
+	for (unsigned int c = 0; c < nSends; ++c)
+	{
+		const SnapPropClassSends & s = bySends[c];
+		Printf("  %-26s %6u re-sent %4u taken %5.1f bytes a send | moved: %s\n",
+			snap_PropClassName(s.classId).GetChars(), s.resent, s.taken,
+			(double)s.bytes / (double)(s.taken + s.resent), snap_PropBitList(s.byBit).GetChars());
+	}
+	g_propSendsByClass.Clear();
+	g_propSendsSince = gametic;
 }
 
 //*****************************************************************************

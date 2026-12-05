@@ -270,7 +270,8 @@ Events:
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
   payloads.
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag. `PropsCarry` is whether a set
-  names anything in either flags byte, an exact alpha alone included. `QuantScale` is a scale at
+  names anything in either flags byte, an exact alpha alone included, and `PropsMoved` which fields
+  two sets differ in, the second byte's in the high byte. `QuantScale` is a scale at
   1/256 in two bytes, `PropsUniformCount` the slots a set mask names, and `PutFloat32` and
   `ReadFloat32` one uniform's or sprite offset's float, the only floats on the wire.
 
