@@ -197,6 +197,9 @@ RunTic ComputeRunTic(const BurrowRun &run);
 // [MGOOOOOO] Whether a BurrowCount is spent; 0 is unlimited.
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone);
 
+// [MGOOOOOO] Whether a +BOUNCEBEFOREBURROW bounce takes an impact before any burrow: one off a surface its bounce flags cover, and not its last of a limited bouncecount (1), which would end it.
+bool ComputeBounceGoesFirst(bool bounceBeforeBurrow, bool bouncesOffIt, int bounceCount);
+
 // [MGOOOOOO] The ACS functions' and properties' numbers, which mods compile in.
 enum : int { kBurrowProbe = 24090, kBurrowTexture = 24091, kBurrowAbort = 24092 };
 enum : int { kAPropBurrowDistance = 57, kAPropBurrowEnterTime = 58, kAPropBurrowExitTime = 59, kAPropBurrowCount = 60 };

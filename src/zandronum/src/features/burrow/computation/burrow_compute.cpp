@@ -596,6 +596,11 @@ bool ComputeBurrowSpent(int burrowCount, int burrowsDone)
 	return burrowCount > 0 && burrowsDone >= burrowCount;
 }
 
+bool ComputeBounceGoesFirst(bool bounceBeforeBurrow, bool bouncesOffIt, int bounceCount)
+{
+	return bounceBeforeBurrow && bouncesOffIt && bounceCount != 1;
+}
+
 Flight ComputeProbeFlight(double x, double y, double z, double radius, double height, double angle, double pitch)
 {
 	const double turn = 2 * std::acos(-1.0), a = angle * turn, p = pitch * turn;

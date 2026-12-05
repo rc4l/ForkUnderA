@@ -463,6 +463,11 @@ bool TryBegin(AActor *mo)
 	return true;
 }
 
+bool BounceFirst(const AActor *mo, int bounceSurfaces)
+{
+	return ComputeBounceGoesFirst(!!(mo->fua_flags & FUAF_BOUNCEBEFOREBURROW), (mo->BounceFlags & bounceSurfaces) != 0, mo->bouncecount);
+}
+
 bool Tick(AActor *mo)
 {
 	ZxActorExt &ext = mo->ExtW();

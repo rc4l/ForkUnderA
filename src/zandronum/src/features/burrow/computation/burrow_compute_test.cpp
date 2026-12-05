@@ -893,6 +893,23 @@ TEST(ComputeBurrowSpent, ZeroIsUnlimited)
 	EXPECT_TRUE(ComputeBurrowSpent(2, 2));
 }
 
+// [MGOOOOOO] Without the flag the burrow always goes first, as it does off a surface the bounce flags leave out.
+TEST(ComputeBounceGoesFirst, OnlyWithTheFlagAndASurfaceItBouncesOff)
+{
+	EXPECT_FALSE(ComputeBounceGoesFirst(false, true, 0));
+	EXPECT_FALSE(ComputeBounceGoesFirst(true, false, 0));
+	EXPECT_TRUE(ComputeBounceGoesFirst(true, true, 0));
+}
+
+// [MGOOOOOO] Its last bounce would explode it, so that impact tries the burrow first; an unlimited count (0 or less) never runs out.
+TEST(ComputeBounceGoesFirst, NotItsLastBounce)
+{
+	EXPECT_TRUE(ComputeBounceGoesFirst(true, true, 3));
+	EXPECT_TRUE(ComputeBounceGoesFirst(true, true, 2));
+	EXPECT_FALSE(ComputeBounceGoesFirst(true, true, 1));
+	EXPECT_TRUE(ComputeBounceGoesFirst(true, true, -1));
+}
+
 // [MGOOOOOO] A probe moves a unit a tic: east at angle 0, north at a quarter turn, and 45 degrees down at an eighth turn of pitch.
 TEST(ComputeProbeFlight, UnitStepAlongAngleAndPitch)
 {

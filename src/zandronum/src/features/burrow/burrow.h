@@ -29,6 +29,9 @@ int Surfaces(const AActor *mo);
 // [MGOOOOOO] A missile stopped by geometry asks to burrow: true when it went in (or a client holds the server's missile at the face), false to explode or bounce as before.
 bool TryBegin(AActor *mo);
 
+// [MGOOOOOO] Whether a bounce off any of these BOUNCE_ surfaces goes before the burrow at this impact (+BOUNCEBEFOREBURROW, ComputeBounceGoesFirst).
+bool BounceFirst(const AActor *mo, int bounceSurfaces);
+
 // [MGOOOOOO] On a client, the server's run for its copy of a missile, which replaces whatever burrow the client foresaw for it.
 void ApplyFromServer(AActor *mo, const WireRun &w);
 

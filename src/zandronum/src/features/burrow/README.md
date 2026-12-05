@@ -35,6 +35,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - **States.** `Burrow` (with `.Wall`, `.Floor`, `.Ceiling` for the face's side) on going in, `Burrow.Exit` (same
   sub-labels, never the bare `Burrow`) on starting out, `Burrow.DeadEnd` (else `Death`) when it dies inside. Without
   a `Burrow.Exit`, a missile a `Burrow` state took returns to `Spawn` when it is out.
+- **Bounce or burrow first.** Each impact site asks to burrow before any bounce, so a bouncer burrows where it can.
+  With `+BOUNCEBEFOREBURROW`, `BounceFirst` (`ComputeBounceGoesFirst`) skips that ask where the bounce takes the
+  impact (a surface its bounce flags cover, and not the last bounce of its `BounceCount`, which would explode it). At
+  a wall it asks after `P_BounceWall` instead, which turns away a face the missile does not bounce off. Its last bounce
+  is left unspent by a burrow, so it burrows or explodes from then on.
 - **Dead inside, it stays there** (`Buried`): the Z movers would lift it onto the floor it is under, drop it
   under gravity, or explode a fast projectile again on that floor.
 
@@ -69,13 +74,14 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 
 ## In-engine hooks
 
-- `actor.h`: the `FUAF_CANBURROW*`, `FUAF_BURROWDEADENDS` and `FUAF_BURROWGRAVITY` bits, and the burrow fields in
-  `ZxActorExt`.
+- `actor.h`: the `FUAF_CANBURROW*`, `FUAF_BURROWDEADENDS`, `FUAF_BURROWGRAVITY` and `FUAF_BOUNCEBEFOREBURROW` bits,
+  and the burrow fields in `ZxActorExt`.
 - `thingdef/thingdef_data.cpp`, `thingdef_properties.cpp`, `thingdef_expression.cpp`,
   `wadsrc/static/actors/actor.txt`: the flags, the four properties and the natives.
 - `namedef.h`: `Burrow` and `DeadEnd`, appended.
 - `p_mobj.cpp`: `AActor::Tick` (the run in place of the movers, and no Z movers once buried), `P_XYMovement`'s
-  wall branch, `P_ZMovement`'s floor and ceiling hits, `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
+  wall branch (before `P_BounceWall`, or after it when the bounce goes first), `P_ZMovement`'s floor and ceiling
+  hits, `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
   (`EndForExplosion`), and `AActor::Serialize`.
 - `g_shared/a_fastprojectile.cpp`: the run in place of the sub-steps, none once buried, and the three explode sites.
 - `version.h`: SAVEVER 4569.
@@ -110,10 +116,13 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   dead ends under the floor (a missile and a fast projectile) and in a wall under gravity left where they died;
   64-long drills through gaps narrower than them, one striking a monster in a gap and exploding there, a ripper
   ripping one in each gap; corridors narrower than a drill past a wall, one shut (refused at the face) and one
-  opening into a room (come out in the room).
+  opening into a room (come out in the room); with `+BOUNCEBEFOREBURROW`, a drill that bounces off one wall and
+  burrows the next on its last bounce, a floors-only bouncer that burrows a wall, and one that bounces off the top
+  of a block it could burrow.
 - `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
 - `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, one still
   digging when a client joins (read as it flies out), a bouncer whose distance the server's script cuts
-  short (read as it flies back), and one dead under the floor (in its `Burrow.DeadEnd` frame), each on a server with a player and an observer on the legacy and snapshot
+  short (read as it flies back), one dead under the floor (in its `Burrow.DeadEnd` frame), and a
+  `+BOUNCEBEFOREBURROW` bouncer off a wall it could burrow (read as it flies back), each on a server with a player and an observer on the legacy and snapshot
   netcodes and at 100 ms of ping: every copy where the server's is, the struck monster's health the same
   everywhere.

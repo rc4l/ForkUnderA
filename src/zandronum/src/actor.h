@@ -702,6 +702,7 @@ enum
 	FUAF_CANBURROW		= 0x000001E0,	// all four surfaces
 	FUAF_BURROWDEADENDS	= 0x00000200,	// with no way out in reach, digs in and dies there instead of exploding at the face
 	FUAF_BURROWGRAVITY	= 0x00000400,	// keeps its gravity arc inside the solid instead of a straight line
+	FUAF_BOUNCEBEFOREBURROW = 0x00000800,	// bounces where it can, burrowing only where it would not bounce or its last bounce would end it
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag

@@ -329,6 +329,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(FUAF, CANBURROW3DFLOORS, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, BURROWDEADENDS, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, BURROWGRAVITY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BOUNCEBEFOREBURROW, AActor, fua_flags),
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: movement-model flags.
 	// Inert unless the pawn sets Player.MvType 1 -- see features/quake-movement/README.md.

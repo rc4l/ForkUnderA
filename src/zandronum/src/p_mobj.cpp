@@ -2749,8 +2749,9 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 				}
 				else
 				{
-					// [MGOOOOOO] features/burrow: a missile that can burrow the geometry it struck goes in, before any bounce or explosion.
-					if (zx::burrow::TryBegin (mo))
+					// [MGOOOOOO] features/burrow: a missile that can burrow the geometry it struck goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW tries the bounce first.
+					const bool fuaBounceFirst = zx::burrow::BounceFirst (mo, BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings);
+					if (!fuaBounceFirst && zx::burrow::TryBegin (mo))
 						return oldfloorz;
 					// Struck a wall
 					if (P_BounceWall (mo))
@@ -2763,6 +2764,9 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 						}
 						return oldfloorz;
 					}
+					// [MGOOOOOO] features/burrow: what it tried to bounce off first but does not, it may still burrow.
+					if (fuaBounceFirst && zx::burrow::TryBegin (mo))
+						return oldfloorz;
 				}
 				if (BlockingMobj && (BlockingMobj->flags2 & MF2_REFLECTIVE))
 				{
@@ -3556,8 +3560,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 			{
 				mo->z = mo->floorz;
-				// [MGOOOOOO] features/burrow: a missile that can burrow the floor goes in, before any bounce or explosion.
-				if (zx::burrow::TryBegin (mo))
+				// [MGOOOOOO] features/burrow: a missile that can burrow the floor goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
+				if (!zx::burrow::BounceFirst (mo, BOUNCE_Floors) && zx::burrow::TryBegin (mo))
 					return;
 				if (mo->BounceFlags & BOUNCE_Floors)
 				{
@@ -3728,8 +3732,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			}
 
 			mo->z = mo->ceilingz - mo->height;
-			// [MGOOOOOO] features/burrow: a missile that can burrow the ceiling goes in, before any bounce or explosion.
-			if (zx::burrow::TryBegin (mo))
+			// [MGOOOOOO] features/burrow: a missile that can burrow the ceiling goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
+			if (!zx::burrow::BounceFirst (mo, BOUNCE_Ceilings) && zx::burrow::TryBegin (mo))
 				return;
 			if (mo->BounceFlags & BOUNCE_Ceilings)
 			{	// ceiling bounce
@@ -7916,8 +7920,9 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 	// killough 3/15/98: no dropoff (really = don't care for missiles)
 	if (!(P_TryMove (th, th->x, th->y, false, NULL, tm, true)))
 	{
-		// [MGOOOOOO] features/burrow: fired point-blank into geometry it can burrow, it goes in and lives on.
-		if (th->BlockingMobj == NULL && zx::burrow::TryBegin (th))
+		// [MGOOOOOO] features/burrow: fired point-blank into geometry it can burrow, it goes in and lives on, unless +BOUNCEBEFOREBURROW lets an MBF bouncer's bounce below go first.
+		const int fuaSpawnBounces = (MBFGrenade && th->BlockingLine != NULL) ? (BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings) : 0;
+		if (th->BlockingMobj == NULL && !zx::burrow::BounceFirst (th, fuaSpawnBounces) && zx::burrow::TryBegin (th))
 			return true;
 		// [RH] Don't explode ripping missiles that spawn inside something
 		if (th->BlockingMobj == NULL || !(th->flags2 & MF2_RIP) || (th->BlockingMobj->flags5 & MF5_DONTRIP))

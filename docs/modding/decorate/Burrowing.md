@@ -86,6 +86,13 @@ along its path. With no way out in reach it never goes in and explodes at the fa
 [`+BURROWDEADENDS`](BURROWDEADENDS.md), which makes it dig in that far and die there.
 [`BurrowCount`](BurrowCount.md) limits how many burrows it gets in its life.
 
+## Bouncers
+
+A projectile with bounce flags too burrows where it can and bounces off the rest: a solid too thick,
+burrow-proof, or not among its `CANBURROW` surfaces. [`+BOUNCEBEFOREBURROW`](BOUNCEBEFOREBURROW.md)
+turns that round: it bounces off every surface its bounce flags cover, and burrows only a surface they
+leave out, or one where its last bounce of a `BounceCount` would explode it.
+
 ## Hitting things
 
 Any part of it out in the open strikes what that part touches, just as a flying projectile would:
@@ -143,7 +150,7 @@ server's copy strikes anything.
 ## See also
 
 - [Burrow states](Burrow.md) · [+CANBURROW](CANBURROW.md) · [+BURROWDEADENDS](BURROWDEADENDS.md) ·
-  [+BURROWGRAVITY](BURROWGRAVITY.md)
+  [+BURROWGRAVITY](BURROWGRAVITY.md) · [+BOUNCEBEFOREBURROW](BOUNCEBEFOREBURROW.md)
 - [BurrowDistance](BurrowDistance.md) · [BurrowEnterTime](BurrowEnterTime.md) ·
   [BurrowExitTime](BurrowExitTime.md) · [BurrowCount](BurrowCount.md)
 - [Burrowing in ACS](../acs/Burrowing.md)

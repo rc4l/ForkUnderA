@@ -1,4 +1,4 @@
-// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended and left where they died, passing corridors too narrow for them, timed, striking (in a gap too narrow for them too), on gravity arcs, bouncing, counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
+// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended and left where they died, passing corridors too narrow for them, timed, striking (in a gap too narrow for them too), on gravity arcs, bouncing (and bouncing first), counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
 //
 // usage:  node scenarios/burrow.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -109,6 +109,10 @@ export const MAPS = {
     ["ZXBurrowSlimDummy", 588, 200, 0], ["ZXBurrowSlimDummy", 620, 200, 0]], build: gapsMap },
   // [MGOOOOOO] Past a 64 wall, corridors narrower than the drill: one shut at its end is no way out, so that drill explodes at the face; one opening into a room is passed, and that drill comes out in the room.
   MAP17: { title: "No room in a corridor", spawn: [["ZXDrillStopped", 496, 64, 64], ["ZXDrillNarrow", 496, 192, 64]], build: corridorsMap },
+  // [MGOOOOOO] +BOUNCEBEFOREBURROW in the middle room: one bounces off the east wall and burrows the west one on its last bounce; one that bounces off floors alone burrows the east wall.
+  MAP18: { title: "Bounce before burrow", spawn: [["ZXDrillBounceFirst", 700, 64, 64], ["ZXDrillWallNotBounced", 700, 192, 64]], build: threeRooms },
+  // [MGOOOOOO] Dropping onto the block MAP03's drill burrows into, a floor bouncer with +BOUNCEBEFOREBURROW bounces off its top instead.
+  MAP19: { title: "Bounces off a floor first", spawn: [["ZXDrillBlockBounces", 310, 128, 36]], build: blockMap },
 };
 
 // [MGOOOOOO] A west room to FACE_X and an east room `gap` past it, with nothing between them, so the gap is solid wall; eastLine styles the west room's east wall.
@@ -255,6 +259,14 @@ export const DECORATE = [
     fly(`velx < 0 && x > ${THROUGH_X}`, "Back"), reached("Back"), reached("Burrow", "Fly"), reached("Burrow.Exit", "Fly"), DEAD].join("\n")),
   drill("ZXDrillOnce", "  +CANBURROW\n  BurrowCount 1", [spawn(3), fly(), reached("Burrow", "Dig"), `  Dig:\n${STAY}`, reached("Burrow.Exit", "Fly"),
     when("Death", "x > 576 && x < 800")].join("\n")),
+  // [MGOOOOOO] MAP18: bounced off x 800, then its last bounce gives way to a burrow west through the 576 wall; burrowing first, its one burrow would take it east and never back.
+  drill("ZXDrillBounceFirst", "  +CANBURROW\n  +BOUNCEONWALLS\n  +BOUNCEBEFOREBURROW\n  BounceFactor 1.0\n  WallBounceFactor 1.0\n  BounceCount 2\n  BurrowCount 1",
+    [spawn(3), fly(`velx < 0 && x < ${FACE_X - 16}`, "Back"), reached("Back"), when("Burrow", "x < 600", "Fly"), reached("Burrow.Exit", "Fly"), DEAD].join("\n")),
+  drill("ZXDrillWallNotBounced", "  +CANBURROW\n  +BOUNCEONFLOORS\n  +BOUNCEBEFOREBURROW", [spawn(3), fly("x > 880", "Through"), reached("Through"),
+    reached("Burrow", "Fly"), reached("Burrow.Exit", "Fly"), DEAD].join("\n")),
+  // [MGOOOOOO] MAP19: coming down on the block's top, it bounces up off it.
+  drill("ZXDrillBlockBounces", "  +CANBURROW\n  +BOUNCEONFLOORS\n  +BOUNCEBEFOREBURROW\n  BounceFactor 1.0", [spawn(1, "A_ChangeVelocity(8, 0, -2, CVF_REPLACE)"),
+    fly("velz > 0", "Up"), reached("Up"), forbidden("Burrow"), DEAD].join("\n")),
   // [MGOOOOOO] Shut out at 584, it comes out past the door instead, starting out beyond x 600.
   drill("ZXDrillDoor", "  +CANBURROW\n  BurrowDistance 160\n  BurrowEnterTime 30", [spawn(2), fly("x > 650", "Through"), reached("Through"),
     `  Burrow:\n${STAY}`, when("Burrow.Exit", "x > 600", "Fly"), DEAD].join("\n")),

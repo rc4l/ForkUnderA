@@ -1,4 +1,4 @@
-// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, a bouncer whose BurrowDistance ACS cuts short, and one dead and buried under the floor, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncer as it flies back, the buried one in its frame too) and the struck monster's health agrees.
+// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, a bouncer whose BurrowDistance ACS cuts short, one dead and buried under the floor, and a +BOUNCEBEFOREBURROW bouncer, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncers as they fly back, the buried one in its frame too) and the struck monster's health agrees.
 //
 // usage:  node scenarios/netburrow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -25,6 +25,8 @@ export const MAPS = {
     after: [PCD.PUSHNUMBER, ACTOR_TID, PCD.PUSHNUMBER, 57, PCD.PUSHNUMBER, 16 * 65536, PCD.SETACTORPROPERTY] },
   // [MGOOOOOO] A dead end 32 under the floor: a copy the floor lifted after the explosion, or one shown its Death state, is not where the server's is.
   MAP05: { title: "Buried in the floor", spawn: [["ZXNetDrillBuried", 256, 128, 64]], buried: true },
+  // [MGOOOOOO] +BOUNCEBEFOREBURROW bounces it off the 64 wall it could burrow: a client's copy that burrowed first is in the east room.
+  MAP06: { title: "Bounces before it burrows", spawn: [["ZXNetBouncerFirst", 496, 128, 64]], flyingBack: true },
 };
 
 // [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, with player starts in the west.
@@ -73,6 +75,11 @@ Actor ZXNetBouncer : ZXNetDrill
   BounceFactor 1.0
   WallBounceFactor 1.0
   BounceCount 2
+}
+
+Actor ZXNetBouncerFirst : ZXNetBouncer
+{
+  +BOUNCEBEFOREBURROW
 }
 
 Actor ZXNetDrillBuried : ZXNetDrill

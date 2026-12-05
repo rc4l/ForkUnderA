@@ -91,7 +91,8 @@ which surfaces, times for going in and coming out, a distance limit, and states 
 [BurrowExitTime](decorate/BurrowExitTime.md) · [BurrowCount](decorate/BurrowCount.md)
 
 *Flags* — [+CANBURROW and its four surfaces](decorate/CANBURROW.md) ·
-[+BURROWDEADENDS](decorate/BURROWDEADENDS.md) · [+BURROWGRAVITY](decorate/BURROWGRAVITY.md)
+[+BURROWDEADENDS](decorate/BURROWDEADENDS.md) · [+BURROWGRAVITY](decorate/BURROWGRAVITY.md) ·
+[+BOUNCEBEFOREBURROW](decorate/BOUNCEBEFOREBURROW.md)
 
 *States* — [Burrow, Burrow.Exit, Burrow.DeadEnd](decorate/Burrow.md)
 
