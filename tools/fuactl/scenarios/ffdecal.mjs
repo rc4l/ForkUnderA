@@ -37,15 +37,16 @@ export function buildFFDecalWad() {
     lightlevel: 192 }, (edge) => (edge === "west"
     ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Sector_Set3DFloor, arg0: TARGET_TAG, arg1: 1, arg2: 0, arg3: 255 } }
     : { side: { texturemiddle: "STARTAN2" } }));
-  m.thing({ x: 512, y: 128, angle: 90, type: 1 });
+  m.thing({ x: 512, y: 132, angle: 90, type: 1 });
   m.thing({ x: 440, y: 368, height: 72, angle: 270, type: DECAL_THING, arg0: 1 });
   m.thing({ x: 584, y: 368, height: 120, angle: 270, type: DECAL_THING, arg0: 2 });
   return wad([{ name: "DECALDEF", data: DECALDEF }, ...mapLumps("MAP01", m)]);
 }
 
 // [rc4l] Square on to the slab's face, and at an angle.
+// [Doruk-Aksoy] Facing from 252 units, as 256 put texel edges exactly on pixel centres, which each implementation rounds its own way.
 export const VANTAGES = [
-  { name: "facing", at: { x: 512, y: 128, z: 0, angle: 90, pitch: 0 } },
+  { name: "facing", at: { x: 512, y: 132, z: 0, angle: 90, pitch: 0 } },
   { name: "oblique", at: { x: 300, y: 160, z: 0, angle: 60, pitch: 0 } },
 ];
 
