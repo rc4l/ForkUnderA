@@ -29,13 +29,16 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - **States.** `Burrow` (with `.Wall`, `.Floor`, `.Ceiling` for the face's side) on going in, `Burrow.Exit` (same
   sub-labels, never the bare `Burrow`) on starting out, `Burrow.DeadEnd` (else `Death`) when it dies inside. Without
   a `Burrow.Exit`, a missile a `Burrow` state took returns to `Spawn` when it is out.
+- **Dead inside, it stays there** (`Buried`): the Z movers would lift it onto the floor it is under, drop it
+  under gravity, or explode a fast projectile again on that floor.
 
 ## Netplay
 
 - **The server decides.** Its run, rounded through the wire's 16.16 (`ComputeRunToWire`, `ComputeRunFromWire`)
   so both ends step the very same path, goes to every client in `SVC2_FUATHINGBURROW` when a burrow starts or
   is re-traced, and to a joiner after its `SpawnMissileExact`. Coming out, the missile's place and velocity go
-  exactly (`SendBurrowedOut`); its hits and its death inside go as any missile's, by `MissileExplode`.
+  exactly (`SendBurrowedOut`); its hits and its death inside go as any missile's, by `MissileExplode`, a death
+  inside after its run once more with `RUN_DiesInside`, so the client's copy stays buried too.
 - **What a client does.** A client does not clip a server's non-bouncing missile against walls, so its copy
   flies on into the wall until the server's run arrives and puts it on the tunnel. A bouncer it does clip,
   and asks to burrow as the server does: it follows a tunnel it sees and bounces where it sees none, as the
@@ -65,10 +68,10 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `thingdef/thingdef_data.cpp`, `thingdef_properties.cpp`, `thingdef_expression.cpp`,
   `wadsrc/static/actors/actor.txt`: the flags, the four properties and the natives.
 - `namedef.h`: `Burrow` and `DeadEnd`, appended.
-- `p_mobj.cpp`: `AActor::Tick` (the run in place of the movers), `P_XYMovement`'s wall branch, `P_ZMovement`'s
-  floor and ceiling hits, `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
+- `p_mobj.cpp`: `AActor::Tick` (the run in place of the movers, and no Z movers once buried), `P_XYMovement`'s
+  wall branch, `P_ZMovement`'s floor and ceiling hits, `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
   (`EndForExplosion`), and `AActor::Serialize`.
-- `g_shared/a_fastprojectile.cpp`: the run in place of the sub-steps, and the three explode sites.
+- `g_shared/a_fastprojectile.cpp`: the run in place of the sub-steps, none once buried, and the three explode sites.
 - `version.h`: SAVEVER 4569.
 - `tools/data/flag-bits-snapshot.txt`: the new bits.
 - `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: `FuaThingBurrow`,
@@ -85,6 +88,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - With `r_spriteclip 2` or `3` the GL renderer lifts a burrowing missile's sprite out of a floor it sinks into.
   At the default 1 only living things are lifted, so a missile is drawn where it is.
 - A bouncer touching an actor while half in a wall explodes; it does not bounce off it.
+- A client joining while a missile that died inside plays its death state sees it lifted onto the floor over
+  it under the legacy netcode, as a joiner hears only of runs still going.
 
 ## Tests
 
@@ -95,10 +100,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   out timed, a dead end dug into, a burrow-proof wall refused and then opened by `Line_SetBlocking`, a monster at
   the far face struck (and ripped by a ripper), two gravity arcs leaving at their own heights, a bouncer that
   burrows once and then bounces, `BurrowCount 1`, a door shut while a drill is inside, and from ACS: four
-  probes, the faces' textures, a drill cut short by `APROP_FUA_BurrowDistance`, and two burrows ended early.
+  probes, the faces' textures, a drill cut short by `APROP_FUA_BurrowDistance`, and two burrows ended early;
+  dead ends under the floor (a missile and a fast projectile) and in a wall under gravity left where they died.
 - `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
 - `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, one still
-  digging when a client joins (read as it flies out), and a bouncer whose distance the server's script cuts
-  short (read as it flies back), each on a server with a player and an observer on the legacy and snapshot
+  digging when a client joins (read as it flies out), a bouncer whose distance the server's script cuts
+  short (read as it flies back), and one dead under the floor (in its `Burrow.DeadEnd` frame), each on a server with a player and an observer on the legacy and snapshot
   netcodes and at 100 ms of ping: every copy where the server's is, the struck monster's health the same
   everywhere.

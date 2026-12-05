@@ -17,6 +17,12 @@ inline bool Running(const AActor *mo)
 	return (mo->flags & MF_MISSILE) && mo->Ext().BurrowRun.plan.outcome != OUT_NothingSolid;
 }
 
+// [MGOOOOOO] Whether it died inside the solid, where the movers leave it for the rest of its life.
+inline bool Buried(const AActor *mo)
+{
+	return (mo->fua_flags & FUAF_CANBURROW) && (mo->Ext().BurrowRun.flags & RUN_DiesInside);
+}
+
 // [MGOOOOOO] The surfaces its CANBURROW* flags let it pass.
 int Surfaces(const AActor *mo);
 

@@ -12,7 +12,8 @@
 
 Set on a [burrowing](Burrowing.md) **projectile**. When the solid it hits has no way out within its
 [`BurrowDistance`](BurrowDistance.md), it digs in anyway, goes as far as that distance takes it, and dies
-there: in its `Burrow.DeadEnd` state if it has one, else in `Death`.
+there: in its `Burrow.DeadEnd` state if it has one, else in `Death`. It stays where it died for the rest
+of that state, under gravity or not.
 
 Without this flag it never goes in and explodes at the face as an ordinary projectile.
 

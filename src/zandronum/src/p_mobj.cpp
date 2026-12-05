@@ -5008,8 +5008,8 @@ void AActor::Tick ()
 			}
 
 		}
-		// [MGOOOOOO] features/burrow: nor the Z movers, for one that burrowed this tic or began to in its XY move.
-		if ((velz || BlockingMobj || z != floorz) && !fuaBurrowing && !zx::burrow::Running (this))
+		// [MGOOOOOO] features/burrow: nor the Z movers, for one that burrowed this tic, began to in its XY move, or died inside.
+		if ((velz || BlockingMobj || z != floorz) && !fuaBurrowing && !zx::burrow::Running (this) && !zx::burrow::Buried (this))
 		{	// Handle Z velocity and gravity
 			if (((flags2 & MF2_PASSMOBJ) || (flags & MF_SPECIAL)) && !(i_compatflags & COMPATF_NO_PASSMOBJ))
 			{

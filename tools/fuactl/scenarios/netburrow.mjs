@@ -1,4 +1,4 @@
-// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, and a bouncer whose BurrowDistance ACS cuts short, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncer as it flies back) and the struck monster's health agrees.
+// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, a bouncer whose BurrowDistance ACS cuts short, and one dead and buried under the floor, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncer as it flies back, the buried one in its frame too) and the struck monster's health agrees.
 //
 // usage:  node scenarios/netburrow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -23,6 +23,8 @@ export const MAPS = {
   // [MGOOOOOO] The server's script cuts the bouncer's BurrowDistance to 16, so it bounces off the 64 wall: a client's copy held at the face, or burrowing on the class's 128, is far from it.
   MAP04: { title: "A bouncer cut short by ACS", spawn: [["ZXNetBouncer", 496, 128, 64]], flyingBack: true,
     after: [PCD.PUSHNUMBER, ACTOR_TID, PCD.PUSHNUMBER, 57, PCD.PUSHNUMBER, 16 * 65536, PCD.SETACTORPROPERTY] },
+  // [MGOOOOOO] A dead end 32 under the floor: a copy the floor lifted after the explosion, or one shown its Death state, is not where the server's is.
+  MAP05: { title: "Buried in the floor", spawn: [["ZXNetDrillBuried", 256, 128, 64]], buried: true },
 };
 
 // [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, with player starts in the west.
@@ -73,6 +75,21 @@ Actor ZXNetBouncer : ZXNetDrill
   BounceCount 2
 }
 
+Actor ZXNetDrillBuried : ZXNetDrill
+{
+  +BURROWDEADENDS
+  BurrowDistance 32
+  States
+  {
+  Spawn:
+    BAL1 A -1 NoDelay A_ChangeVelocity(0, 0, -8, CVF_REPLACE)
+    Stop
+  Burrow.DeadEnd:
+    BAL2 A -1
+    Stop
+  }
+}
+
 Actor ZXNetDummy
 {
   Monster
@@ -112,8 +129,8 @@ export const FLIGHT_UNITS = 80;
 // [MGOOOOOO] How far a copy read while the drill sinks in (24 units over 30 seconds) may sit from the server's; one that never had the server's run flew on at 10 a tic.
 export const DIG_UNITS = 8;
 
-// [MGOOOOOO] What is wrong with one machine's actors of these classes against the server's: missing, more than `units` elsewhere, or (for a monster) a different health.
-export function judgeCopies(server, client, classes, units = REST_UNITS) {
+// [MGOOOOOO] What is wrong with one machine's actors of these classes against the server's: missing, more than `units` elsewhere, in another frame when `frames` asks, or (for a monster) a different health.
+export function judgeCopies(server, client, classes, units = REST_UNITS, { frames = false } = {}) {
   const faults = [];
   for (const cls of classes) {
     const s = server.find((a) => a.c === cls), c = client.find((a) => a.c === cls);
@@ -121,6 +138,7 @@ export function judgeCopies(server, client, classes, units = REST_UNITS) {
     if (!c) { faults.push(`holds no ${cls}`); continue; }
     const apart = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z);
     if (apart > units) faults.push(`its ${cls} rests at (${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}), ${apart.toFixed(1)} from the server's`);
+    if (frames && s.sprite !== c.sprite) faults.push(`its ${cls} shows ${c.sprite} where the server's shows ${s.sprite}`);
     if (s.health !== undefined && s.player === -1 && cls === "ZXNetDummy" && s.health !== c.health) faults.push(`its ${cls} has ${c.health} health where the server's has ${s.health}`);
   }
   return faults;
@@ -134,6 +152,8 @@ export function judgeServer(map, actors) {
     return drill.x > 100 && drill.x < 480 && drill.vx < 0 ? [] : [`the server's bouncer was at x ${drill.x.toFixed(1)} moving ${drill.vx.toFixed(1)} a tic when read, not bounced back off the wall`];
   if (MAPS[map].lateJoin)
     return drill.x > 640 && drill.x < 1000 ? [] : [`the server's drill was at x ${drill.x.toFixed(1)} when read, not flying out of the wall`];
+  if (MAPS[map].buried)
+    return drill.z < -16 && drill.sprite === "BAL2A" ? [] : [`the server's drill rests at z ${drill.z.toFixed(1)} in ${drill.sprite}, not buried in its Burrow.DeadEnd state`];
   if (map === "MAP02") {
     const dummy = actors.find((a) => a.c === "ZXNetDummy");
     if (!dummy || dummy.health >= 1000) return ["the server's monster was never struck"];
@@ -197,7 +217,7 @@ export async function judgeNetplay(set, label, { map }) {
   lines.push(own.length ? `FAIL ${label} server: ${own.join("; ")}` : `PASS ${label} server: burrowed as offline`);
   if (own.length) failed++;
   for (const [i, c] of set.clients.entries()) {
-    const faults = judgeCopies(server, reads[i + 1], classes, midFlight ? FLIGHT_UNITS : REST_UNITS);
+    const faults = judgeCopies(server, reads[i + 1], classes, midFlight ? FLIGHT_UNITS : REST_UNITS, { frames: !!MAPS[map].buried });
     const name = `${label} ${c.role} player ${c.player}`;
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}${ran(i + 1)}` : `PASS ${name}: where the server's are`);
     if (faults.length) failed++;

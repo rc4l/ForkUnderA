@@ -66,7 +66,8 @@ void AFastProjectile::Tick ()
 		return;
 
 	// Handle movement
-	if (!fuaBurrowing && (velx || vely || (z != floorz) || velz))
+	// [MGOOOOOO] features/burrow: one that died inside stays there, rather than exploding again on the floor or ceiling.
+	if (!fuaBurrowing && !zx::burrow::Buried(this) && (velx || vely || (z != floorz) || velz))
 	{
 		xfrac = velx >> shift;
 		yfrac = vely >> shift;

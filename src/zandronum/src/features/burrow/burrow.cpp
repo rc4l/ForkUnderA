@@ -288,6 +288,8 @@ void Hold(AActor *mo, const Flight &f)
 void DieInside(AActor *mo)
 {
 	mo->ExtW().BurrowRun.flags |= RUN_DiesInside;
+	// [MGOOOOOO] Clients hear of it before the explosion, so their copies die inside and stay buried too.
+	zx::netreplication::SendThingBurrow(mo, -1);
 	P_ExplodeMissile(mo, NULL, NULL);
 }
 
@@ -515,6 +517,7 @@ FState *EndForExplosion(AActor *mo)
 	Clear(mo->ExtW());
 	if (!inside)
 		return NULL;
+	mo->ExtW().BurrowRun.flags = RUN_DiesInside;
 	FName names[] = { NAME_Burrow, NAME_DeadEnd };
 	return mo->FindState(2, names, true);
 }
