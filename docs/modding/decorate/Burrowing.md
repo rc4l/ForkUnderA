@@ -65,7 +65,8 @@ These are never burrowed, whatever the flags:
 1. **Sinking in.** It meets the face and sinks in until its whole box is inside, over
    [`BurrowEnterTime`](BurrowEnterTime.md) tics (0: at its own speed). Its sprite really is half in the
    wall meanwhile, and the walls hide the part that is inside.
-2. **Inside.** It crosses the solid at its own flight speed. It touches nothing in there.
+2. **Inside.** It crosses the solid at its own flight speed. It touches nothing in there but what stands
+   in a gap too narrow for it to come out into (see below).
 3. **Coming out.** It emerges over [`BurrowExitTime`](BurrowExitTime.md) tics (0: at its own speed) and
    flies on.
 
@@ -87,10 +88,13 @@ along its path. With no way out in reach it never goes in and explodes at the fa
 
 ## Hitting things
 
-While part of it is still in the open, sinking in or coming out, it strikes what that part touches,
-just as a flying projectile would: the hit lands, a `+RIPPER` rips on through, and anything else makes
-it explode where it was last clear (the face it went in by, or just outside the one it came out of),
-so its explosion is not swallowed by the wall. Wholly inside, it touches nothing.
+Any part of it out in the open strikes what that part touches, just as a flying projectile would:
+while it sinks in, while it comes out, and while it crosses a gap too narrow for it to come out into
+(a long projectile through a thin wall between two thick ones fills both gaps beside it). The hit
+lands, a `+RIPPER` rips on through, and anything else makes it explode at the point of its path
+nearest what it struck: at the face it went in by, just outside the one it came out of, or in the gap,
+so the explosion is where the hit was and not swallowed by the wall. Wholly inside, its box touches
+nothing.
 
 ## States and effects
 

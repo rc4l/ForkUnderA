@@ -21,9 +21,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - **The run** lives in the rare-field block (`ZxActorExt::BurrowRun`), so only a burrowing missile owns one.
   While it runs, `AActor::Tick` and `AFastProjectile::Tick` skip their movers and `zx::burrow::Tick` places the
   missile on its path with `SetOrigin`: no line clipping, specials or gravity of its own.
-- **Hits.** Sinking in and coming out, part of it is in the open: each tic runs `P_CheckPosition`'s things-only
-  walk, so `PIT_CheckThing` damages, rips or blocks as for a flying missile; a block puts the missile back where it
-  was last clear and explodes it there. A reflective actor explodes it rather than turning it.
+- **Hits.** Each tic of a run runs `P_CheckPosition`'s things-only walk, which finds nothing while the box is
+  wholly in the solid but whatever the part of it in the open touches: sinking in, coming out, or crossing a gap
+  narrower than itself. `PIT_CheckThing` damages, rips or blocks as for a flying missile; a block puts the
+  missile at the point of its run nearest what it struck (`ComputeStrikeParam`) and explodes it there. A
+  reflective actor explodes it rather than turning it.
 - **The way out is checked again** as it starts out. A door or lift that closed it re-walks the same path from
   where the missile is (`Request::startU`), on to the next way out, or it dies there.
 - **States.** `Burrow` (with `.Wall`, `.Floor`, `.Ceiling` for the face's side) on going in, `Burrow.Exit` (same
@@ -101,7 +103,9 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   the far face struck (and ripped by a ripper), two gravity arcs leaving at their own heights, a bouncer that
   burrows once and then bounces, `BurrowCount 1`, a door shut while a drill is inside, and from ACS: four
   probes, the faces' textures, a drill cut short by `APROP_FUA_BurrowDistance`, and two burrows ended early;
-  dead ends under the floor (a missile and a fast projectile) and in a wall under gravity left where they died.
+  dead ends under the floor (a missile and a fast projectile) and in a wall under gravity left where they died;
+  64-long drills through gaps narrower than them, one striking a monster in a gap and exploding there, a ripper
+  ripping one in each gap.
 - `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
 - `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, one still
   digging when a client joins (read as it flies out), a bouncer whose distance the server's script cuts

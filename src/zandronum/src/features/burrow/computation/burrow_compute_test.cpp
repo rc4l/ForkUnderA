@@ -752,12 +752,53 @@ TEST(ComputeBurrowDepth, FromTheFaceInUse)
 	EXPECT_EQ(ComputeBurrowDepth(f, p, PHASE_None, 8.0), 0);
 }
 
-TEST(ComputeBurrowChecksThings, OnlyWhilePartOut)
+// [MGOOOOOO] Inside too, for a missile longer than a gap it crosses has part of itself out in it.
+TEST(ComputeBurrowChecksThings, InEveryPhaseOfARun)
 {
 	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Entering));
-	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_Inside));
+	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Inside));
 	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Emerging));
 	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_None));
+}
+
+// [MGOOOOOO] Struck by what stands in a gap it crosses it explodes level with it, and by what is behind its impact or past its way out at those ends of its run.
+TEST(ComputeStrikeParam, NearestPointOfTheRun)
+{
+	const Flight f = Missile(480, 32, 4, 0);
+	Plan p;
+	p.uOut = 62;
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 588, 0, 40), 27, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 620, 20, 68), 35, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 400, 0, 40), 0, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 900, 0, 40), 62, kTol);
+}
+
+// [MGOOOOOO] On a gravity arc the nearest point is the one a fine walk along the run finds.
+TEST(ComputeStrikeParam, NearestPointOfAnArc)
+{
+	const Flight f = Missile(0, 0, 4, 6, 0.5);
+	Plan p;
+	p.uOut = 30;
+	double best = 0, bestD = 1e30;
+	for (int k = 0; k <= 300000; k++)
+	{
+		const double u = k * 1e-4;
+		double x, y, z;
+		ComputeFlightPos(f, u, x, y, z);
+		const double d = (x - 40) * (x - 40) + y * y + (z + 8 - 60) * (z + 8 - 60);
+		if (d < bestD)
+		{
+			bestD = d;
+			best = u;
+		}
+	}
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 40, 0, 60), best, 1e-3);
+}
+
+// [MGOOOOOO] A run with no way out to go to explodes at the impact.
+TEST(ComputeStrikeParam, NoRunIsTheImpact)
+{
+	EXPECT_EQ(ComputeStrikeParam(Missile(0, 0, 4, 0), Plan(), 100, 0, 8), 0);
 }
 
 // [MGOOOOOO] A line is a wall; a plane is a floor when the missile is on its upper side and a ceiling when it is below it.

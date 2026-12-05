@@ -158,8 +158,11 @@ Phase ComputeBurrowPhase(const Timeline &tl, double t);
 // [MGOOOOOO] How far the centre is past the face it sinks into (or, coming out, short of the face it leaves) along its path, negative on the open side.
 double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u);
 
-// [MGOOOOOO] Whether the missile strikes what it touches in this phase: only while part of it is still in the open.
+// [MGOOOOOO] Whether the missile strikes what it touches in this phase: in every phase of a run, as part of it is in the open sinking in, coming out, or crossing a gap too narrow for it.
 bool ComputeBurrowChecksThings(Phase phase);
+
+// [MGOOOOOO] Where a struck missile explodes: the parameter between its impact and its way out at which its box's middle passes nearest the middle (x, y, z) of what it struck.
+double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z);
 
 // [MGOOOOOO] A running burrow as its actor keeps it: the flight and plan it follows, its timeline and time on it, and its RUN_ flags.
 struct BurrowRun

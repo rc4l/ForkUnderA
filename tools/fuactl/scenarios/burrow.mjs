@@ -1,4 +1,4 @@
-// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended and left where they died, timed, striking, on gravity arcs, bouncing, counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
+// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended and left where they died, timed, striking (in a gap too narrow for them too), on gravity arcs, bouncing, counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
 //
 // usage:  node scenarios/burrow.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -104,6 +104,9 @@ export const MAPS = {
   // [MGOOOOOO] Dead ends in the floor, a missile's and a fast projectile's, and one in the wall under gravity: each stays where it died.
   MAP15: { title: "Stays where it died", spawn: [["ZXDrillBuried", 256, 96, 64], ["ZXDrillBuriedFast", 256, 160, 64], ["ZXDrillBuriedArc", 480, 224, 64]],
     build: (m) => twoRooms(m, 64) },
+  // [MGOOOOOO] 64-long drills cross gaps too narrow for them: one strikes a monster in the first gap and explodes there, a ripper rips one in each and comes out.
+  MAP16: { title: "Strikes in a gap", spawn: [["ZXDrillLongStrike", 440, 76, 32], ["ZXBurrowSlimDummy", 588, 76, 0], ["ZXDrillLongRipper", 440, 200, 32],
+    ["ZXBurrowSlimDummy", 588, 200, 0], ["ZXBurrowSlimDummy", 620, 200, 0]], build: gapsMap },
 };
 
 // [MGOOOOOO] A west room to FACE_X and an east room `gap` past it, with nothing between them, so the gap is solid wall; eastLine styles the west room's east wall.
@@ -131,6 +134,20 @@ function slabMap(m) {
   m.block(192, 64, 320, 192, { ...ROOM, id: SLAB_TAG }, room);
   m.room(3000, 0, 3064, 64, { ...ROOM, heightfloor: 96, heightceiling: 128 }, (edge) => ({ side: { texturemiddle: "COMPBLUE" },
     line: edge === "west" ? { special: SPECIAL.Sector_Set3DFloor, arg0: SLAB_TAG, arg1: 1, arg2: 0, arg3: 255 } : {} }));
+}
+
+// [MGOOOOOO] A solid pillar standing in a room, walked against the room's turn so the room is on each line's front.
+function pillar(m, room, x0, y0, x1, y1) {
+  m.wall(x0, y0, x1, y0, room, WALL);
+  m.wall(x1, y0, x1, y1, room, WALL);
+  m.wall(x1, y1, x0, y1, room, WALL);
+  m.wall(x0, y1, x0, y0, room, WALL);
+}
+
+// [MGOOOOOO] Walls 64, 8 and 64 thick from FACE_X with 24-wide gaps between them, 56 from the first to the last.
+function gapsMap(m) {
+  const room = m.room(0, 0, 1200, 320, ROOM, () => ({ side: WALL }));
+  for (const [x0, x1] of [[FACE_X, 576], [600, 608], [632, 696]]) pillar(m, room, x0, 16, x1, 264);
 }
 
 // [MGOOOOOO] The west room, a 64 wall, then an open door sector from 576 to 640 and the room past it, the door shut by ACS while a drill is in the wall.
@@ -238,6 +255,10 @@ export const DECORATE = [
   drill("ZXDrillBuriedFast : FastProjectile", "  +CANBURROW\n  +BURROWDEADENDS\n  BurrowDistance 32",
     [`  Spawn:\n    BAL1 A 0\n    BAL1 A 0 ${IN}\n    BAL1 A 0 ${DOWN}\n    Goto Fly`, fly(), buried(6, "z < -16")].join("\n")),
   drill("ZXDrillBuriedArc", "  +CANBURROW\n  +BURROWDEADENDS\n  -NOGRAVITY\n  Gravity 0.25\n  BurrowDistance 16", [spawn(1), fly(), buried(20, "z > 40")].join("\n")),
+  // [MGOOOOOO] MAP16: 64 long, longer than the gaps they cross.
+  drill("ZXDrillLongStrike", "  +CANBURROW\n  Radius 32\n  Damage 5\n  BurrowDistance 256", [spawn(1), fly(), when("Death", "x > 576 && x < 600")].join("\n")),
+  drill("ZXDrillLongRipper", "  +CANBURROW\n  +RIPPER\n  Radius 32\n  Damage 5\n  BurrowDistance 256", [spawn(1), fly("x > 760", "Through"), reached("Through"),
+    DEAD].join("\n")),
   `
 Actor ZXBurrowDummy
 {
@@ -261,6 +282,11 @@ Actor ZXBurrowDummy
     TROO A -1
     Stop
   }
+}
+
+Actor ZXBurrowSlimDummy : ZXBurrowDummy
+{
+  Radius 8
 }
 `,
 ].join("");

@@ -20,6 +20,8 @@ const double kBack = 1.0;
 const int kFitSamples = 4096;
 // [MGOOOOOO] How far along its path past the exit face the box comes to rest, so it never stands flush on the line, which the engine's position check counts as touching.
 const double kExitSlack = 1.0;
+// [MGOOOOOO] How many points along a run the search for where a struck missile explodes tries before narrowing down.
+const int kStrikeSamples = 512;
 
 // [MGOOOOOO] What a segment's starting boundary is: the start of the analysis, a line the path crosses, or a plane its column passes.
 enum Cause { CAUSE_Start, CAUSE_Line, CAUSE_Plane };
@@ -516,7 +518,49 @@ double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u)
 
 bool ComputeBurrowChecksThings(Phase phase)
 {
-	return phase == PHASE_Entering || phase == PHASE_Emerging;
+	return phase != PHASE_None;
+}
+
+namespace
+{
+// [MGOOOOOO] The squared distance from the box's middle at u to the point (x, y, z).
+double MiddleDistanceSq(const Flight &f, double u, double x, double y, double z)
+{
+	double px, py, pz;
+	ComputeFlightPos(f, u, px, py, pz);
+	pz += f.height / 2;
+	return (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z);
+}
+} // namespace
+
+double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z)
+{
+	const double lo = 0, hi = p.uOut;
+	if (hi <= lo)
+		return lo;
+	// [MGOOOOOO] Sampled along the run for the nearest stretch, then narrowed down within it, as an arc's distance is no simple quadratic.
+	const double step = (hi - lo) / kStrikeSamples;
+	double best = lo, bestD = MiddleDistanceSq(f, lo, x, y, z);
+	for (int k = 1; k <= kStrikeSamples; k++)
+	{
+		const double u = lo + step * k;
+		const double d = MiddleDistanceSq(f, u, x, y, z);
+		if (d < bestD)
+		{
+			best = u;
+			bestD = d;
+		}
+	}
+	double a = std::max(lo, best - step), b = std::min(hi, best + step);
+	for (int i = 0; i < 64; i++)
+	{
+		const double m1 = a + (b - a) / 3, m2 = b - (b - a) / 3;
+		if (MiddleDistanceSq(f, m1, x, y, z) < MiddleDistanceSq(f, m2, x, y, z))
+			b = m2;
+		else
+			a = m1;
+	}
+	return (a + b) / 2;
 }
 
 int ComputeFaceSide(const Face &face, double dz, bool leaving)
