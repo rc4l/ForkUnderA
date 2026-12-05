@@ -28,6 +28,23 @@ TEST(BlockLoopStep, AReturnOrAStopGoesOnOutOfTheLoop)
 	}
 }
 
+TEST(BlockLoopJumpError, OutsideALoopAsUZDoomRefusesIt)
+{
+	EXPECT_STREQ("'break' outside of a loop", ComputeLoopJumpError(kBlockBreak, 0));
+	EXPECT_STREQ("'continue' outside of a loop", ComputeLoopJumpError(kBlockContinue, 0));
+	EXPECT_EQ(nullptr, ComputeLoopJumpError(kBlockBreak, 1));
+	EXPECT_EQ(nullptr, ComputeLoopJumpError(kBlockContinue, 2)) << "an inner loop's";
+}
+
+TEST(BlockIfDropped, OnlyWhenBothSidesAreEmptyAsUZDoomFoldsIt)
+{
+	EXPECT_TRUE(ComputeIfDropped(0, false, false, 0)) << "if (x) { }";
+	EXPECT_TRUE(ComputeIfDropped(0, true, false, 0)) << "if (x) { } else { }";
+	EXPECT_FALSE(ComputeIfDropped(1, false, false, 0));
+	EXPECT_FALSE(ComputeIfDropped(0, true, false, 2)) << "an else with statements";
+	EXPECT_FALSE(ComputeIfDropped(0, true, true, 0)) << "an else-if is a statement whatever it holds";
+}
+
 TEST(BlockLoopBudget, SpendsEachRoundThenRefuses)
 {
 	int remaining = 2;
@@ -55,6 +72,22 @@ TEST(BlockChainResult, AsUZDoomsCallStateChain)
 	EXPECT_FALSE(ComputeChainResult(kReturnState, true)) << "a jump never counts as success";
 	EXPECT_TRUE(ComputeChainResult(kReturnValue, true));
 	EXPECT_FALSE(ComputeChainResult(kReturnValue, false));
+}
+
+TEST(BlockReturnsAgree, EveryReturnGivesOneKindAsUZDoomDemands)
+{
+	const BlockReturn states[] = { kReturnState, kReturnState };
+	EXPECT_TRUE(ComputeReturnsAgree(states, 2));
+	const BlockReturn offTheEnd[] = { kReturnState, kReturnNothing };
+	EXPECT_FALSE(ComputeReturnsAgree(offTheEnd, 2)) << "a state on one path, the end reached on another";
+	const BlockReturn bare[] = { kReturnNothing, kReturnState, kReturnState };
+	EXPECT_FALSE(ComputeReturnsAgree(bare, 3)) << "a bare return beside a state";
+	const BlockReturn values[] = { kReturnValue, kReturnState };
+	EXPECT_FALSE(ComputeReturnsAgree(values, 2));
+	const BlockReturn nothing[] = { kReturnNothing, kReturnNothing };
+	EXPECT_TRUE(ComputeReturnsAgree(nothing, 2));
+	EXPECT_TRUE(ComputeReturnsAgree(nothing, 1));
+	EXPECT_TRUE(ComputeReturnsAgree(nullptr, 0)) << "a block with no return";
 }
 
 TEST(BlockFieldWriteHint, NamesTheSetterWhateverTheCase)

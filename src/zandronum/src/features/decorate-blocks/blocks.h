@@ -23,7 +23,7 @@ namespace zx { namespace decorateblocks {
 bool InBlock();
 
 // [Doruk-Aksoy] A frame's { } block, its '{' just read: parsed through its '}' and made the frame's action, an empty one being none.
-void ParseBlockState(FScanner &sc, PClass *cls, FState &state, const FString &statestring);
+void ParseBlockState(FScanner &sc, PClass *cls, FState &state);
 
 // [Doruk-Aksoy] An action function named in a block, its arguments parsed as the frame parser parses them, or nullptr for any other name.
 FxExpression *ParseActionCall(FScanner &sc, const PClass *cls, FName name);

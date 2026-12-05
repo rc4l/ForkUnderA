@@ -1330,6 +1330,13 @@ weapon's and a variable or inventory count is the player's. A native field is wr
 `angle += 45;` is `A_SetAngle(angle + 45);` and `scalex *= 2;` reaches every player as `A_SetScale` does; a `pitch`
 reads signed, -10 for 10 degrees up.
 
+As in UZDoom, every `return` in a block gives the same kind: nothing, a state, or a value. A block that does not end
+in a `return` (or in an `if` and `else` that both do) ends in a bare one. So a block that returns a state on some
+paths must return one on every path, or the load stops with "Return type mismatch". `break` or `continue` outside a
+loop stops the load. An `if` with nothing on either side is dropped with its condition, so
+`if (A_GiveInventory("Key")) { }` gives nothing. On a line of several frames, such as `TNT1 AB 0 { ... }`, the
+block runs on each frame, and a jump offset or `state(N)` counts from the line's first frame.
+
 ```
 // A cacodemon that bursts into a ring of eight balls when it dies.
 actor RingCacodemon : Cacodemon
@@ -2227,8 +2234,6 @@ actor PowerQuietSpeed : PowerSpeed
 - An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.
 - An anonymous function may write only the native fields `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`;
   writing another, such as `speed = 5;`, stops the load with the action to use instead (`A_SetSpeed`).
-- An anonymous function that returns a state on some paths and runs off its end on others loads here, the end
-  being no jump; UZDoom refuses it, so a mod meant for both returns on every path.
 
 ## Implementation notes
 
