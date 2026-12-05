@@ -81,6 +81,14 @@
 #include "w_wad.h" // [rc4l] the shipped country table is a lump in zandronum.pk3
 #include "features/server-browser/computation/geoiptable_compute.h"
 #include "features/net/computation/v6mapped_compute.h"
+#include "features/federated-server-registry/computation/lanbroadcast_compute.h"   // [Doruk-Aksoy] where the LAN socket listens
+
+// [Doruk-Aksoy] Windows hands a broadcast to a socket bound to one address; Linux and macOS only to one bound to every address.
+#ifdef _WIN32
+#define NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS true
+#else
+#define NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS false
+#endif
 
 #include "c_console.h"
 #include "c_dispatch.h"
@@ -426,7 +434,7 @@ static void network_OpenSockets( USHORT usPort, bool bAllocateLANSocket )
 		// different address. A dual-stack socket here simply never sees a LAN server.
 		bool bLANDualStack = false;
 		g_LANSocket = network_AllocateSocket( false, bLANDualStack );
-		if ( network_BindSocketToPort( g_LANSocket, ulInAddr, DEFAULT_BROADCAST_PORT, true, bLANDualStack ) == false )
+		if ( network_BindSocketToPort( g_LANSocket, zx::ComputeLanListenInAddr( ulInAddr, NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS ), DEFAULT_BROADCAST_PORT, true, bLANDualStack ) == false )
 		{
 			sprintf( szString, "network_BindSocketToPort: Couldn't bind LAN socket to port: %d. You will not be able to see LAN servers in the browser.", DEFAULT_BROADCAST_PORT );
 			network_Error( szString );
