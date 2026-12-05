@@ -63,6 +63,7 @@
 #include "gamemode.h"
 #include "team.h"
 #include "features/damage-tint/damagetint.h"	// [rc4l] mugshot damage tint
+#include "features/sbarinfo-snap/computation/hudsnap_compute.h"	// [MGOOOOOO] fine art starts on a whole pixel
 
 #define ARTIFLASH_OFFSET (statusBar->invBarOffset+6)
 enum
@@ -1201,6 +1202,19 @@ public:
 		}
 	}
 
+	// [MGOOOOOO] Moves an image's screen start so its drawn corner lands on a whole pixel when its art is finer than the units it covers (features/sbarinfo-snap).
+	static void SnapFineArtStart(FTexture *texture, double &x, double &y, double w, double h, int forceWidth, int forceHeight, int offsetflags)
+	{
+		double texW = texture->GetScaledWidthDouble(), texH = texture->GetScaledHeightDouble();
+		if (texW <= 0 || texH <= 0)
+			return;
+		bool centerBottom = (offsetflags & SBarInfoCommand::CENTER_BOTTOM) == SBarInfoCommand::CENTER_BOTTOM;
+		double cornerX = (centerBottom ? texW * 0.5 : texture->GetScaledLeftOffset()) * w / texW;
+		double cornerY = (centerBottom ? texH : texture->GetScaledTopOffset()) * h / texH;
+		x = zx::sbar::ComputeHudSnappedStart(x, cornerX, texture->GetWidth(), forceWidth < 0 ? texW : forceWidth);
+		y = zx::sbar::ComputeHudSnappedStart(y, cornerY, texture->GetHeight(), forceHeight < 0 ? texH : forceHeight);
+	}
+
 	//draws an image with the specified flags
 	// [rc4l] colorOverlay: optional ARGB stamped over the graphic (features/damage-tint mugshot); alpha 0 = none.
 	void DrawGraphic(FTexture* texture, SBarInfoCoordinate x, SBarInfoCoordinate y, int xOffset, int yOffset, int alpha, bool fullScreenOffsets, bool translate=false, bool dim=false, int offsetflags=0, bool alphaMap=false, int forceWidth=-1, int forceHeight=-1, fixed_t cx=0, fixed_t cy=0, fixed_t cr=0, fixed_t cb=0, bool clearDontDraw=false, PalEntry colorOverlay=0) const
@@ -1249,6 +1263,13 @@ public:
 				if(cr != 0 || cb != 0 || clearDontDraw)
 					screen->VirtualToRealCoords(dcr, dcb, tmp, tmp, script->resW, script->resH, true);
 				screen->VirtualToRealCoords(dx, dy, w, h, script->resW, script->resH, true);
+				// [MGOOOOOO] The clip edges were placed before the snap, so they move with the image to keep cutting the same art.
+				double unsnappedX = dx, unsnappedY = dy;
+				SnapFineArtStart(texture, dx, dy, w, h, forceWidth, forceHeight, offsetflags);
+				dcx = zx::sbar::ComputeHudSnappedClip(dcx, cx != 0, unsnappedX, dx);
+				dcr = zx::sbar::ComputeHudSnappedClip(dcr, cr != 0, unsnappedX, dx);
+				dcy = zx::sbar::ComputeHudSnappedClip(dcy, cy != 0, unsnappedY, dy);
+				dcb = zx::sbar::ComputeHudSnappedClip(dcb, cb != 0, unsnappedY, dy);
 			}
 			else
 			{
@@ -1328,6 +1349,7 @@ public:
 				rx = SCREENWIDTH + rx;
 			if(ybot)
 				ry = SCREENHEIGHT + ry;
+			SnapFineArtStart(texture, rx, ry, w, h, forceWidth, forceHeight, offsetflags);
 
 			// Check for clipping
 			if(cx != 0 || cy != 0 || cr != 0 || cb != 0)
