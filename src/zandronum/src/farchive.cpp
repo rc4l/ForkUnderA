@@ -1059,10 +1059,11 @@ FArchive &FArchive::WriteObject (DObject *obj)
 		id[0] = M1_OBJ;
 		Write (id, 1);
 	}
-	else if (obj->ObjectFlags & OF_EuthanizeMe)
+	else if (obj->ObjectFlags & (OF_EuthanizeMe | OF_Transient))
 	{
 		// Objects that want to die are not saved to the archive, but
 		// we leave the pointers to them alone.
+		// [Doruk-Aksoy] uzdoom@58ec0e4594: nor are transient ones (NOSAVEGAME).
 		id[0] = NULL_OBJ;
 		Write (id, 1);
 	}

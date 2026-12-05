@@ -38,7 +38,7 @@ int ComputeStartSoundChannel(int slot, int flags)
 }
 
 void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, int channel, int soundId,
-	float volume, float attenuation, bool looping)
+	float volume, float attenuation, bool looping, int pitch)
 {
 	const int slot = channel & 7;
 	const int flags = channel & ~7;
@@ -54,7 +54,7 @@ void ComputeLoopingSoundStarted(std::vector<ZxLoopingSound> &list, void *actor, 
 		return s.actor == actor && s.channel == slot && (!overlaps || (looping && s.soundId == soundId));
 	});
 	if (looping)
-		list.push_back(ZxLoopingSound{ actor, slot, flags, soundId, volume, attenuation });
+		list.push_back(ZxLoopingSound{ actor, slot, flags, soundId, volume, attenuation, pitch });
 }
 
 void ComputeLoopingSoundStopped(std::vector<ZxLoopingSound> &list, const void *actor, int slot)
@@ -73,6 +73,15 @@ void ComputeLoopingSoundVolume(std::vector<ZxLoopingSound> &list, const void *ac
 	{
 		if (s.actor == actor && (slot < 0 || s.channel == slot))
 			s.volume = volume;
+	}
+}
+
+void ComputeLoopingSoundPitch(std::vector<ZxLoopingSound> &list, const void *actor, int slot, int pitch)
+{
+	for (ZxLoopingSound &s : list)
+	{
+		if (s.actor == actor && s.channel == slot)
+			s.pitch = pitch;
 	}
 }
 

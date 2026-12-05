@@ -3,6 +3,7 @@
 
 #include "features/viewsetup/computation/viewsetup_compute.h"
 #include "features/fixed64/computation/xsround_compute.h"
+#include "features/fixed64/computation/angle_interp_compute.h"
 
 #include <math.h>
 
@@ -137,6 +138,19 @@ long long ComputeClampedViewZ(long long viewZ, long long floorZ, long long ceili
 	if (viewZ > ceilingZ - unit4) viewZ = ceilingZ - unit4;
 	if (viewZ < floorZ + unit4) viewZ = floorZ + unit4;
 	return viewZ;
+}
+
+ViewAngleSet ComputeViewAngleBase(const ViewAngleSet &own, const ViewAngleSet &view, bool absolute)
+{
+	return absolute ? view : own;
+}
+
+ViewAngleSet ComputeViewAngleOffset(const ViewAngleSet &before, const ViewAngleSet &now, bool absolute, bool interpolate, long long frac)
+{
+	if (absolute) return ViewAngleSet{ 0, 0, 0 };
+	if (!interpolate) return now;
+	return ViewAngleSet{ zx::InterpolateAngleBAM(before.yaw, now.yaw, frac), zx::InterpolateAngleBAM(before.pitch, now.pitch, frac),
+		zx::InterpolateAngleBAM(before.roll, now.roll, frac) };
 }
 
 }} // namespace zx::viewsetup

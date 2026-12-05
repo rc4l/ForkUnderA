@@ -1088,6 +1088,13 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.playerBody = tint.playerBody;
 	out.tintActive = tint.active;
 	out.tintTexture = tint.texture;
+	const ZxActorExt &ext = live.Ext();
+	out.spriteOffsetX = ext.SpriteOffsetX;
+	out.spriteOffsetY = ext.SpriteOffsetY;
+	out.viewYaw = ext.ViewYaw;
+	out.viewPitch = ext.ViewPitch;
+	out.viewRoll = ext.ViewRoll;
+	out.absViewAngles = (live.flags8 & MF8_ABSVIEWANGLES) != 0;
 }
 
 const ActorRecord *Actors(int &count)

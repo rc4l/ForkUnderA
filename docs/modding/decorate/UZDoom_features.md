@@ -981,6 +981,53 @@ actor LiftEngine
 }
 ```
 
+`A_SoundPitch(slot, pitch)` changes the pitch of what already plays on one slot, 1 being the sound's normal rate and 2
+an octave up. `A_StartSound` and `A_StartSoundIfNotSame` take a last `startTime` argument, in seconds, to start the sound
+that far in: a looping sound wraps around, and any other sound started past its end does not play. In a netgame the
+server sends both, and a client that joins later hears loops at their changed pitch, from their start. `A_PlaySound`
+takes `local` and `pitch` after its attenuation, as UZDoom's does: a `local` sound is heard, without attenuation, only
+by whoever views from the caller, as ACS `PlaySound`'s is, and `pitch` is `A_StartSound`'s.
+
+```
+// A turret whose motor whines higher each time it is hurt, whose alarm picks up halfway through, and that dies with
+// a low crunch.
+actor WhiningTurret
+{
+    Health 60
+    Radius 16
+    Height 32
+    +SHOOTABLE
+    +NOBLOOD
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A 0 A_StartSound("plats/pt1_mid", CHAN_BODY, CHANF_LOOPING)
+        TNT1 A -1
+        Stop
+    Pain:
+        TNT1 A 0 A_SoundPitch(CHAN_BODY, 1.5)
+        TNT1 A 0 A_StartSound("misc/spawn", CHAN_VOICE, 0, 1.0, ATTN_NORM, 0, 0.5)
+        Goto Spawn+2
+    Death:
+        TNT1 A 0 A_StopAllSounds
+        TNT1 A 0 A_PlaySound("misc/gibbed", CHAN_VOICE, 1.0, false, ATTN_NORM, false, 0.8)
+        Stop
+    }
+}
+
+// A switch whose click only the player who pressed it hears.
+actor QuietSwitch : CustomInventory
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_PlaySound("switches/normbutn", CHAN_ITEM, 1.0, false, ATTN_NORM, true)
+        Stop
+    }
+}
+```
+
 `A_SetBlend(color1, alpha, tics, color2, alpha2)` takes the alpha it fades to as its last argument, so a fade can come
 in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no `color2` and no `alpha2`, the fade
 keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). `A_WeaponOffset(x, y,
@@ -1059,6 +1106,61 @@ actor ScorchBarrel : ExplosiveBarrel
         TNT1 A 1050 Bright A_BarrelDestroy
         TNT1 A 5 A_Respawn
         Wait
+    }
+}
+```
+
+`A_SpriteOffset(ox, oy)` draws the caller's sprite shifted by `ox` units right and `oy` units down, wherever it is
+seen from; `+FLIPSPRITEOFFSETX` and `+FLIPSPRITEOFFSETY` turn either axis round. It moves only the picture, not where
+the actor stands or is hit. `A_SetViewAngle(angle, flags, ptr)`, `A_SetViewPitch(pitch, flags, ptr)` and
+`A_SetViewRoll(roll, flags, ptr)` turn the view of whoever looks from the `ptr` actor, a player or a camera, by that
+many degrees past the actor's own angles, while the actor itself keeps facing where it did; `+ABSVIEWANGLES` makes them
+the view's own angles instead. `SPF_INTERPOLATE` turns the view smoothly over the tic, and `SPF_FORCECLAMP` holds the
+pitch within 89 degrees up or down (a player's view pitch always stays within its own limits). In a netgame the server
+sends each to every client, and a player who joins later sees them.
+
+```
+// A ghost that floats a little to one side of where it really is, so a player aiming at the picture misses.
+actor OffsetGhost : LostSoul
+{
+    States
+    {
+    Spawn:
+        SKUL A 1
+        SKUL AB 6 Bright A_SpriteOffset(12, 0)
+        Goto Spawn + 1
+    }
+}
+
+// A pistol whose shot kicks the view up and a little to the side, then settles it back, while the aim stays put.
+actor RecoilPistol : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 0 A_FirePistol
+        PISG B 3 A_SetViewPitch(-3, SPF_INTERPOLATE)
+        PISG B 0 A_SetViewRoll(2, SPF_INTERPOLATE)
+        PISG C 4 A_SetViewPitch(0, SPF_INTERPOLATE)
+        PISG C 0 A_SetViewRoll(0, SPF_INTERPOLATE)
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A security camera that keeps looking straight north and level, whichever way it is turned on the map.
+actor FixedSecurityCamera
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    +ABSVIEWANGLES
+    States
+    {
+    Spawn:
+        TNT1 A 1
+        TNT1 A -1 A_SetViewAngle(90)
+        Stop
     }
 }
 ```
@@ -1365,6 +1467,9 @@ actor ModelLamp
 | `+NOSECTORDAMAGE` | Damaging sectors, 3D floors and TERRAIN flats do not hurt this actor (crushers still do). |
 | `+FORCESECTORDAMAGE` | A monster takes a sector's damage even where the sector does not hurt monsters. |
 | `+MASTERNOSEE` | Not drawn in its master's own view (a chase camera still shows it). |
+| `+ABSVIEWANGLES` | `A_SetViewAngle`, `A_SetViewPitch` and `A_SetViewRoll` set the view's own angles instead of turning it from the actor's. |
+| `+NOSAVEGAME` | The actor is left out of savegames, and anything pointing at it points at nothing after a load. |
+| `+PLAYERPAWN.MAKEFOOTSTEPS` | The player's steps sound, and splash, from the floor's TERRAIN while they walk. |
 
 Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
 control sector, hurts monsters (UDMF `hurtmonsters`).
@@ -1379,6 +1484,59 @@ actor FireImp : DoomImp
 actor FrailZombie : ZombieMan
 {
     +FORCESECTORDAMAGE
+}
+```
+
+```
+// Rising embers that are only for show, so a savegame does not keep them.
+actor PassingEmber
+{
+    RenderStyle Add
+    +NOINTERACTION
+    +NOSAVEGAME
+    States
+    {
+    Spawn:
+        PUFF AB 4 Bright A_FadeOut(0.1)
+        Loop
+    }
+}
+```
+
+A `MAKEFOOTSTEPS` player steps on the floor's TERRAIN. `StepSounds` plays one sound for either foot; without it the
+feet take turns between `LeftStepSounds` and `RightStepSounds`. A step comes every `WalkStepTics` tics, or
+`RunStepTics` when running, or, with `StepDistance` set, each time the player covers that distance while moving
+faster than `StepDistanceMinVel`. Each step plays at `StepVolume` times the player's `snd_footstepvolume`, and makes
+the terrain's small splash (a full one for a player of `Mass` 200 or more). Every player hears every player's steps.
+
+```
+// TERRAIN
+terrain StoneSteps
+{
+    stepsounds footstep/stone
+    stepvolume 0.7
+    walksteptics 12
+    runsteptics 7
+}
+
+terrain GravelSteps
+{
+    leftstepsounds footstep/gravelleft
+    rightstepsounds footstep/gravelright
+    stepvolume 0.8
+    stepdistance 56
+    stepdistanceminvel 3
+}
+
+floor FLAT5_4 StoneSteps
+floor FLAT10 GravelSteps
+```
+
+```
+// A marine whose steps sound from the floor.
+actor SteppingMarine : DoomPlayer
+{
+    +PLAYERPAWN.MAKEFOOTSTEPS
 }
 ```
 
@@ -1721,7 +1879,12 @@ actor PowerQuietSpeed : PowerSpeed
   most damage, but here every one reflects the same three quarters.
 - Dropping Strife's gold never gives a piece worth more than the dropper holds, and an `amount` of 0 drops none.
   UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.
+- A sprite shifted by `A_SpriteOffset` is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.
+- A view pitched past 90 degrees up or down by `A_SetViewPitch` (a camera without `SPF_FORCECLAMP`) is drawn at 90.
 - `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
+- Footsteps: another player's walking and running are judged from their speed, since only the server has their
+  input. A savegame does not keep the step rhythm. TERRAIN's older `WalkingStepTime` and `RunningStepTime` still
+  load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short `StepDistance` is.
 - Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 
 ## Implementation notes

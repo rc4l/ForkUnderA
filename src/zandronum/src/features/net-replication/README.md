@@ -100,7 +100,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingTranslation`, `SendThingFrame`, `SendSpawnedThing`, `SendSpawnedMissile`, `SendPuff`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
-- `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `SendLocalSound`, `SendSoundVolume`, `SendCopiedLook`).
+- `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `PlayLocalSound`, `SendSoundVolume`, `SendSoundPitch`, `SendSoundAt`, `SendCopiedLook`, `SendSpriteOffset`, `SendViewAngles`).
 
 ## In-engine hooks
 

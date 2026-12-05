@@ -42,17 +42,23 @@ const RULES = {
   FuaOvStopSounds: { what: "A_StopSounds(2, 1) stops slots 1 and 2 and leaves slot 5", expect: { "fua/ovt3": { copies: 1, channel: "5" } }, gone: ["fua/ovt1", "fua/ovt2"] },
   FuaOvStopAll: { what: "A_StopAllSounds stops every slot, CHAN_AUTO's too", expect: {}, gone: ["fua/ovz1", "fua/ovz2"] },
   FuaOvVolume: { what: "A_SoundVolume sets a slot's loop to 0.25 and holds 3 at 1", expect: { "fua/ovv1": { copies: 1, channel: "4", volume: 0.25 }, "fua/ovv2": { copies: 1, channel: "1", volume: 1 } } },
+  FuaOvPitch: { what: "A_SoundPitch plays one slot's loop an octave up and leaves another's", expect: { "fua/ovpa1": { copies: 1, channel: "4", pitch: 256, rate: 2 }, "fua/ovpa2": { copies: 1, channel: "1", pitch: 128, rate: 1 } } },
+  FuaOvPlayPitch: { what: "A_PlaySound's pitch plays a loop an octave down, and its local loop plays for no one viewing elsewhere", expect: { "fua/ovpb1": { copies: 1, channel: "4", pitch: 64, rate: 0.5 } }, gone: ["fua/ovpb2"] },
+  // A late joiner's loop is resent from its start, and its one-shots were over before it arrived.
+  FuaOvStartAt: { what: "A_StartSound's startTime starts a loop 5 s in and a one-shot 4 s in, and skips one past its end", expect: { "fua/ovla1": { copies: 1, channel: "4", sampleAtLeast: 5 * 11025 }, "fua/ovla2": { copies: 1, channel: "1", sampleAtLeast: 4 * 11025 } }, gone: ["fua/ovla3"],
+    joiner: { expect: { "fua/ovla1": { copies: 1, channel: "4" } }, gone: ["fua/ovla3"] } },
   FuaOvIfNotSame: { what: "A_StartSoundIfNotSame skips the same sound and starts another", expect: { "fua/ovw2": { copies: 1, channel: "1" } }, gone: ["fua/ovw1"] },
 };
 // Checked on its own: it stops its slot 3 s after spawning, so it is judged before (both play) and after (none).
 const START = { what: "A_StartSound CHANF_OVERLAP shares the slot, and A_StopSound(slot) stops all of it", expect: { "fua/ovs1": { copies: 1, channel: "4+" }, "fua/ovs2": { copies: 1, channel: "4+" } } };
 
-// listsoundchannels' fua/ lines as { name: [{ channel, flags }] }; channel and flags are null from a binary that predates them, whose copies still count.
+// listsoundchannels' fua/ lines as { name: [{ channel, flags, volume, pitch, rate, sample }] }; each is null from a binary that predates it, whose copies still count.
 function playing(text) {
   const out = {};
-  for (const m of text.matchAll(/^(fua\/\S+) at \([^)]*\)(?:, channel (\d+)(\+?), flags 0x([0-9a-f]+))?(?:, volume ([\d.]+))?/gm)) {
+  const num = (v) => (v === undefined ? null : Number(v));
+  for (const m of text.matchAll(/^(fua\/\S+) at \([^)]*\)(?:, channel (\d+)(\+?), flags 0x([0-9a-f]+))?(?:, volume ([\d.]+))?(?:, gain [\d.]+, pitch (\d+), rate ([\d.]+), sample (\d+))?/gm)) {
     (out[m[1]] ||= []).push({ channel: m[2] === undefined ? null : m[2] + m[3], flags: m[4] === undefined ? null : parseInt(m[4], 16),
-      volume: m[5] === undefined ? null : Number(m[5]) });
+      volume: num(m[5]), pitch: num(m[6]), rate: num(m[7]), sample: num(m[8]) });
   }
   return out;
 }
@@ -71,6 +77,9 @@ function judge(label, sounds, rules) {
       else if (e.flags && got.length && (got[0].flags & e.flags) !== e.flags) bad.push(`${s}: flags 0x${got[0].flags.toString(16)}, want 0x${e.flags.toString(16)} set`);
       // A server sends a volume in steps of 1/127, which listsoundchannels then rounds to two places.
       else if (e.volume !== undefined && got.length && Math.abs(got[0].volume - e.volume) > 0.015) bad.push(`${s}: volume ${got[0].volume}, want ${e.volume}`);
+      else if (e.pitch !== undefined && got.length && got[0].pitch !== e.pitch) bad.push(`${s}: pitch ${got[0].pitch}, want ${e.pitch}`);
+      else if (e.rate !== undefined && got.length && !(Math.abs(got[0].rate - e.rate) < 0.01)) bad.push(`${s}: device rate ${got[0].rate}, want ${e.rate}`);
+      else if (e.sampleAtLeast !== undefined && got.length && !(got[0].sample >= e.sampleAtLeast)) bad.push(`${s}: at sample ${got[0].sample}, want at least ${e.sampleAtLeast}`);
     }
     for (const s of rule.gone || []) if (sounds[s]) bad.push(`${s} still playing`);
     ok &&= !bad.length;
@@ -130,7 +139,8 @@ if (!net) {
     await assertMuted(late.c, "the late joiner");
     await sleep(2500);
     // The late joiner hears only loops, which the server's record resends; its one-shots were over before it arrived.
-    ok = judge("late joiner (the server's looping record)", await list(late.c), rules) && ok;
+    const joinerRules = Object.fromEntries(Object.entries(rules).map(([n, r]) => [n, r.joiner ? { what: r.what, ...r.joiner } : r]));
+    ok = judge("late joiner (the server's looping record)", await list(late.c), joinerRules) && ok;
     if (!only || only.includes("FuaOvStart")) {
       // [Doruk-Aksoy] A client runs the stop before the server's sounds reach it, so the stop the server sends is what silences them.
       await spawnAll(player.c, ["FuaOvStart"]);

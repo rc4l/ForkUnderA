@@ -270,18 +270,19 @@ ACTOR Actor native //: Thinker
 	action native A_ComboAttack();
 	action native A_BulletAttack();
 	action native A_WolfAttack(int flags = 0, sound whattoplay = "weapons/pistol", float snipe = 1.0, int maxdamage = 64, int blocksize = 128, int pointblank = 2, int longrange = 4, float runspeed = 160.0, class<Actor> pufftype = "BulletPuff");
-	action native A_PlaySound(sound whattoplay = "weapons/pistol", int slot = CHAN_BODY, float volume = 1.0, bool looping = false, float attenuation = ATTN_NORM);
+	action native A_PlaySound(sound whattoplay = "weapons/pistol", int slot = CHAN_BODY, float volume = 1.0, bool looping = false, float attenuation = ATTN_NORM, bool local = false, float pitch = 0.0);
 	action native A_PlayWeaponSound(sound whattoplay);
 	action native A_FLoopActiveSound();
 	action native A_LoopActiveSound();
 	action native A_StopSound(int slot = CHAN_VOICE);	// Bad default but that's what is originally was...
 	action native A_PlaySoundEx(sound whattoplay, coerce name slot, bool looping = false, int attenuation = 0);
-	action native A_StartSound(sound whattoplay, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0);
+	action native A_StartSound(sound whattoplay, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0, float startTime = 0.0);
 	action native A_StopSoundEx(coerce name slot);
 	action native A_StopSounds(int chanmin, int chanmax);
 	action native A_StopAllSounds();
 	action native A_SoundVolume(int slot, float volume);
-	action native A_StartSoundIfNotSame(sound whattoplay, sound checkagainst, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0);
+	action native A_SoundPitch(int slot, float pitch);
+	action native A_StartSoundIfNotSame(sound whattoplay, sound checkagainst, int slot = CHAN_BODY, int flags = 0, float volume = 1.0, float attenuation = ATTN_NORM, float pitch = 0.0, float startTime = 0.0);
 	action native A_WeaponOffset(float wx = 0, float wy = 32, int flags = 0);
 	action native A_NoiseAlert();
 	action native A_SeekerMissile(int threshold, int turnmax, int flags = 0, int chance = 50, int distance = 10);
@@ -451,6 +452,10 @@ ACTOR Actor native //: Thinker
 	action native A_CopyFriendliness(int ptr_source = AAPTR_MASTER);
 	action native A_CopySpriteFrame(int from, int to, int flags = 0);	// [Doruk-Aksoy] uzdoom
 	action native A_SprayDecal(string decalname, float dist = 172);	// [Doruk-Aksoy] uzdoom: what its DECORATE can pass
+	action native A_SpriteOffset(float ox = 0, float oy = 0);	// [Doruk-Aksoy] uzdoom
+	action native A_SetViewAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
+	action native A_SetViewPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
+	action native A_SetViewRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
 
 	action native ACS_NamedExecute(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
 	action native ACS_NamedSuspend(string script, int mapnum=0);

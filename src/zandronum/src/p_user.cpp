@@ -91,6 +91,7 @@
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] the fields scripts may write, saved from 4565
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob, ViewBobSpeed
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeViewBobAngle, ComputeViewBobHeight
+#include "features/decorate-uzdoom/footsteps.h"   // [Doruk-Aksoy] MakeFootsteps
 #include "computation/playerskin_compute.h"
 #include "computation/startitem_compute.h"   // [rc4l] whether a start item morphed its player
 #include "computation/rejumpdelay_compute.h"   // [rc4l] ComputeTakeoffJumpTics
@@ -3871,6 +3872,7 @@ void P_PlayerThink (player_t *player)
 	}
 	// Don't interpolate the view for more than one tic
 	player->cheats &= ~CF_INTERPVIEW;
+	player->cheats &= ~CF_INTERPVIEWANGLES;	// [Doruk-Aksoy] uzdoom@9f9c1eb18a
 
 	// No-clip cheat
 	if ((player->cheats & (CF_NOCLIP | CF_NOCLIP2)) == CF_NOCLIP2)
@@ -4308,6 +4310,9 @@ void P_PlayerThink (player_t *player)
 		P_SetPsprite( player, ps_flash, NULL );
 		return;
 	}
+
+	// [Doruk-Aksoy] uzdoom@12d1afcc4e: MAKEFOOTSTEPS, after the view height as UZDoom's PlayerThink.
+	zx::decorateuzdoom::MakeFootsteps (player);
 
 	if ( CLIENT_PREDICT_IsPredicting( ) == false )
 	{

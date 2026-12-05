@@ -1,6 +1,7 @@
 #include "actionparams_compute.h"
 
 #include <cmath>
+#include <limits>
 
 #include <gtest/gtest.h>
 
@@ -186,4 +187,49 @@ TEST(ActionParamsCompute, ACoinDropOfAnAmountRoundsToUZDoomsPiecesButNeverMintsC
 	ExpectCoin(ComputeCoinToss(100, 12, false), kCoinTossGold25, 25, 0);   // [Doruk-Aksoy] UZDoom's whole piece
 	ExpectCoin(ComputeCoinToss(20, 15, false), kCoinTossGold10, 10, 0);
 	ExpectCoin(ComputeCoinToss(8, 5, false), kCoinTossCoin, 1, 0);
+}
+
+// [Doruk-Aksoy] A player's pitch is always kept within its limits, another actor's only under SPF_FORCECLAMP.
+TEST(ActionParams, SetPitchClampsPlayersAndForcedOnes)
+{
+	EXPECT_EQ(ComputeSetPitchClamp(500, true, 0, -100, 100), 100);
+	EXPECT_EQ(ComputeSetPitchClamp(-500, false, kSpfForceClamp, -100, 100), -100);
+	EXPECT_EQ(ComputeSetPitchClamp(500, false, kSpfInterpolate, -100, 100), 500);
+	EXPECT_EQ(ComputeSetPitchClamp(50, true, 0, -100, 100), 50);
+}
+
+// [Doruk-Aksoy] A rate becomes the engine's 128-normal pitch, never 0 and never past the wire's short.
+TEST(ActionParams, ChannelPitchScalesARate)
+{
+	EXPECT_EQ(ComputeChannelPitch(1.f), 128);
+	EXPECT_EQ(ComputeChannelPitch(0.5f), 64);
+	EXPECT_EQ(ComputeChannelPitch(2.25f), 288);
+	EXPECT_EQ(ComputeChannelPitch(0.f), 1);
+	EXPECT_EQ(ComputeChannelPitch(-3.f), 1);
+	EXPECT_EQ(ComputeChannelPitch(NAN), 1);
+	EXPECT_EQ(ComputeChannelPitch(1000.f), 32767);
+}
+
+// [Doruk-Aksoy] A_StartSound leaves a sound its own pitch for a rate of 0 or less.
+TEST(ActionParams, StartSoundPitchKeepsTheSoundsOwnForNone)
+{
+	EXPECT_EQ(ComputeStartSoundPitch(0.f), -1);
+	EXPECT_EQ(ComputeStartSoundPitch(-1.f), -1);
+	EXPECT_EQ(ComputeStartSoundPitch(1.5f), 192);
+}
+
+TEST(ActionParams, ChannelPitchFromWireNeverReachesZero)
+{
+	EXPECT_EQ(ComputeChannelPitchFromWire(0), 1);
+	EXPECT_EQ(ComputeChannelPitchFromWire(-32768), 1);
+	EXPECT_EQ(ComputeChannelPitchFromWire(64), 64);
+	EXPECT_EQ(ComputeChannelPitchFromWire(40000), 32767);
+}
+
+TEST(ActionParams, StartTimeFromWireDropsHostileValues)
+{
+	EXPECT_EQ(ComputeStartTimeFromWire(-1.f), 0.f);
+	EXPECT_EQ(ComputeStartTimeFromWire(std::nanf("")), 0.f);
+	EXPECT_EQ(ComputeStartTimeFromWire(0.5f), 0.5f);
+	EXPECT_EQ(ComputeStartTimeFromWire(std::numeric_limits<float>::infinity()), 86400.f);
 }

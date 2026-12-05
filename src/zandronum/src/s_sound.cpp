@@ -87,6 +87,7 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include <utility>
 #include <vector>
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the sound hooks
+#include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
 
 // MACROS ------------------------------------------------------------------
 
@@ -198,7 +199,7 @@ static void CalcPosVel(int type, const AActor *actor, const sector_t *sector, co
 static void CalcSectorSoundOrg(const sector_t *sec, int channum, fixed_t *x, fixed_t *y, fixed_t *z);
 static void CalcPolyobjSoundOrg(const FPolyObj *poly, fixed_t *x, fixed_t *y, fixed_t *z);
 static FSoundChan *S_StartSound(AActor *mover, const sector_t *sec, const FPolyObj *poly,
-	const FVector3 *pt, int channel, FSoundID sound_id, float volume, float attenuation, FRolloffInfo *rolloff, int pitch_override);
+	const FVector3 *pt, int channel, FSoundID sound_id, float volume, float attenuation, FRolloffInfo *rolloff = NULL, int pitch_override = -1, float startTime = 0.f);
 static void S_SetListener(SoundListener &listener, AActor *listenactor);
 
 // [Doruk-Aksoy] The fastest a listener closes on a sound, in distance units a second: a running player covers about 600 to 830.
@@ -1013,10 +1014,11 @@ static void CalcPolyobjSoundOrg(const FPolyObj *poly, fixed_t *x, fixed_t *y, fi
 static std::vector<FSoundChan *> DeferredStarts;
 static std::vector<FSoundChan *> DeferredStops;
 static std::vector<std::pair<FSoundChan *, float> > DeferredVolumes;
+static std::vector<std::pair<FSoundChan *, int> > DeferredPitches;   // [Doruk-Aksoy] A_SoundPitch's, with the volumes
 
 static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyObj *poly,
 	const FVector3 *pt, int channel, FSoundID sound_id, float volume, float attenuation,
-	FRolloffInfo *forcedrolloff=NULL, int pitch_override=-1)
+	FRolloffInfo *forcedrolloff, int pitch_override, float startTime)
 {
 	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [rc4l] features/handoff: the channels are game data, a tic's or the handoff's
 	sfxinfo_t *sfx;
@@ -1306,11 +1308,11 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 			SoundListener listener;
 			S_SetListener(listener, players[consoleplayer].camera);
 			if (S_NeverHeard(sfx, chanflags, rolloff, attenuation, pitch, pos, vel, listener)) return NULL;
-			chan = (FSoundChan*)GSnd->StartSound3D (sfx->data, &listener, volume, rolloff, attenuation, pitch, basepriority, pos, vel, channel, startflags, NULL);
+			chan = (FSoundChan*)GSnd->StartSound3D (sfx->data, &listener, volume, rolloff, attenuation, pitch, basepriority, pos, vel, channel, startflags, NULL, startTime);
 		}
 		else
 		{
-			chan = (FSoundChan*)GSnd->StartSound (sfx->data, volume, pitch, startflags, NULL);
+			chan = (FSoundChan*)GSnd->StartSound (sfx->data, volume, pitch, startflags, NULL, startTime);
 		}
 	}
 	if (chan == NULL && (chanflags & CHAN_LOOP))
@@ -1337,6 +1339,8 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 		chan->NearLimit = near_limit;
 		chan->LimitRange = limit_range;
 		chan->Pitch = pitch;
+		// [Doruk-Aksoy] A start still waiting for its voice (a tic's, or a loop with none free) takes startTime when it gets one.
+		if (chan->SysChannel == NULL) chan->StartOffset = startTime;
 		chan->Priority = basepriority;
 		chan->DistanceScale = attenuation;
 		// [rc4l] Kept for a later start, since a channel started without the device (a tic on the game thread's, or a loop with no voice) has no rolloff of the device's, and S_RestartSound played every positional sound with none, silent.
@@ -1422,14 +1426,17 @@ void S_RestartSound(FSoundChan *chan)
 
 		chan->ChanFlags &= ~(CHAN_EVICTED|CHAN_ABSTIME);
 		ochan = (FSoundChan*)GSnd->StartSound3D(sfx->data, &listener, chan->Volume, &chan->Rolloff, chan->DistanceScale, chan->Pitch,
-			chan->Priority, pos, vel, chan->EntChannel, startflags, chan);
+			chan->Priority, pos, vel, chan->EntChannel, startflags, chan, chan->StartOffset);
 	}
 	else
 	{
 		chan->ChanFlags &= ~(CHAN_EVICTED|CHAN_ABSTIME);
-		ochan = (FSoundChan*)GSnd->StartSound(sfx->data, chan->Volume, chan->Pitch, startflags, chan);
+		ochan = (FSoundChan*)GSnd->StartSound(sfx->data, chan->Volume, chan->Pitch, startflags, chan, chan->StartOffset);
 	}
 	assert(ochan == NULL || ochan == chan);
+	// [Doruk-Aksoy] Only the first start takes A_StartSound's startTime; a later restart of an evicted sound begins it again as any other's does.
+	if (ochan != NULL)
+		chan->StartOffset = 0.f;
 	if (ochan == NULL)
 	{
 		chan->ChanFlags = oldflags;
@@ -1459,7 +1466,7 @@ void S_Sound (int channel, FSoundID sound_id, float volume, float attenuation, b
 //
 //==========================================================================
 
-void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float attenuation, bool bSoundOnClient, int pitch) // [EP] Added bSoundOnClient. [rc4l] explicit pitch.
+void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float attenuation, bool bSoundOnClient, int pitch, float startTime) // [EP] Added bSoundOnClient. [rc4l] explicit pitch.
 {
 	if (ent == NULL || ent->Sector->Flags & SECF_SILENT)
 		return;
@@ -1472,17 +1479,26 @@ void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float a
 	// [Doruk-Aksoy] uzdoom@e82565373f: CHAN_NOSTOP, which clients decide for themselves online, since only they hold the sounds.
 	const bool noStop = (channel & CHAN_NOSTOP) != 0;
 	if (!ComputeNoStopBlocks(channel, noStop && S_IsActorPlayingSomething(ent, channel & 7, sound_id)))
-		S_StartSound (ent, NULL, NULL, NULL, channel, sound_id, volume, attenuation, NULL, pitch);
+		S_StartSound (ent, NULL, NULL, NULL, channel, sound_id, volume, attenuation, NULL, pitch, startTime);
 
 	// [EP] If we're the server, tell the clients to make a sound.
 	// [rc4l] Forward the explicit pitch so the client plays it at the same pitch.
 	// [Kaori-Chani] features/net-snapshot: the choke point for every actor sound, flagged or not,
 	// since a mirror runs no actions; true when it has taken the send.
+	// [Doruk-Aksoy] A networked sound started partway in goes as its own command, in snapshot mode too, since neither SoundActor nor a sound event carries a start time.
+	const bool bAtOffset = ( startTime > 0.f ) && ( ent->NetID != 0 );
 	if (( NETWORK_GetState( ) == NETSTATE_SERVER )
-		&& ( zx::netsnapshot::SoundUnplayable( static_cast<int>( sound_id ), volume ) == false )
-		&& ( zx::netsnapshot::BroadcastActorSound( ent, channel, static_cast<int>( sound_id ),
+		&& ( zx::netsnapshot::SoundUnplayable( static_cast<int>( sound_id ), volume ) == false ))
+	{
+		if ( bAtOffset )
+		{
+			if ( bSoundOnClient )
+				zx::netreplication::SendSoundAt( ent, channel, sound_id, volume, attenuation, pitch, startTime, noStop );
+		}
+		else if (( zx::netsnapshot::BroadcastActorSound( ent, channel, static_cast<int>( sound_id ),
 			volume, attenuation, bSoundOnClient, noStop, pitch ) == false ) && bSoundOnClient )
-		SERVERCOMMANDS_SoundActor( ent, channel, S_GetName( sound_id ), volume, attenuation, MAXPLAYERS, 0, noStop, pitch );
+			SERVERCOMMANDS_SoundActor( ent, channel, S_GetName( sound_id ), volume, attenuation, MAXPLAYERS, 0, noStop, pitch );
+	}
 }
 
 //==========================================================================
@@ -2063,6 +2079,31 @@ bool S_ChangeSoundVolume(AActor *actor, int channel, float volume)
 			if (zx::handoff::Deferring ()) DeferredVolumes.push_back(std::make_pair(chan, chanVolume));
 			else GSnd->ChannelVolume(chan, chanVolume);
 			chan->Volume = chanVolume;
+			changed = true;
+		}
+	}
+	return changed;
+}
+
+//==========================================================================
+//
+// S_ChangeSoundPitch
+//
+// [Doruk-Aksoy] uzdoom@15eabfd055: every sound the actor plays on that one channel takes the pitch (128 normal).
+//
+//==========================================================================
+
+bool S_ChangeSoundPitch(AActor *actor, int channel, int pitch)
+{
+	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [Doruk-Aksoy] features/handoff: the channels are game data, a tic's or the handoff's
+	bool changed = false;
+	for (FSoundChan *chan = Channels; chan != NULL; chan = chan->NextChan)
+	{
+		if (chan->SourceType == SOURCE_Actor && chan->Actor == actor && chan->EntChannel == channel)
+		{
+			if (zx::handoff::Deferring ()) DeferredPitches.push_back(std::make_pair(chan, pitch));
+			else GSnd->ChannelPitch(chan, pitch);
+			chan->Pitch = pitch;
 			changed = true;
 		}
 	}
@@ -2772,6 +2813,8 @@ void S_RunDeferredSounds()
 		if (S_IsLinked(chan) && chan->SysChannel != NULL) GSnd->StopChannel(chan);
 	for (const auto &v : DeferredVolumes)
 		if (S_IsLinked(v.first) && v.first->SysChannel != NULL) GSnd->ChannelVolume(v.first, v.second);
+	for (const auto &p : DeferredPitches)
+		if (S_IsLinked(p.first) && p.first->SysChannel != NULL) GSnd->ChannelPitch(p.first, p.second);
 	// [rc4l] In the order the tic started them, each loaded and started as an evicted sound restarts, and forgotten when it cannot start and does not loop.
 	// [Doruk-Aksoy] A crowd's tic can start a thousand sounds, so a repeat is found in a set rather than by a walk back over the list, and a channel's link by its flag: one returned to the free pool is zeroed, so only a linked one can still be evicted.
 	static std::unordered_set<FSoundChan *> started;
@@ -2804,6 +2847,7 @@ void S_RunDeferredSounds()
 	DeferredStarts.clear();
 	DeferredStops.clear();
 	DeferredVolumes.clear();
+	DeferredPitches.clear();
 }
 
 //==========================================================================
@@ -3766,9 +3810,10 @@ CCMD(listsoundchannels)
 
 			CalcPosVel(chan, &chanorigin, NULL);
 
-			// [Doruk-Aksoy] With its channel (+ when it overlaps) and flags, the volume it was asked for and the gain the device plays it at.
-			Printf("%s at (%1.5f, %1.5f, %1.5f), channel %d%s, flags 0x%x, volume %.2f, gain %.4f\n", (const char*)chan->SoundID, chanorigin.X, chanorigin.Y, chanorigin.Z,
-				chan->EntChannel, (chan->ChanFlags & CHAN_OVERLAP) ? "+" : "", chan->ChanFlags, chan->Volume, GSnd->GetAudibility(chan));
+			// [Doruk-Aksoy] With its channel (+ when it overlaps) and flags, the volume it was asked for and the gain the device plays it at, its pitch and device rate, and the sample it is at.
+			Printf("%s at (%1.5f, %1.5f, %1.5f), channel %d%s, flags 0x%x, volume %.2f, gain %.4f, pitch %d, rate %.3f, sample %u\n", (const char*)chan->SoundID, chanorigin.X, chanorigin.Y, chanorigin.Z,
+				chan->EntChannel, (chan->ChanFlags & CHAN_OVERLAP) ? "+" : "", chan->ChanFlags, chan->Volume, GSnd->GetAudibility(chan),
+				chan->Pitch, GSnd->GetPlaybackRate(chan), GSnd->GetPosition(chan));
 			count++;
 		}
 	}

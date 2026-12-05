@@ -500,6 +500,41 @@ void SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, U
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] features/decorate-uzdoom: A_SoundPitch on an actor's channel, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
+void SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSoundPitch command;
+	command.SetActor( pActor );
+	command.SetChannel( channel );
+	command.SetPitch( pitch );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/decorate-uzdoom: an actor sound that starts startTime seconds in, which SoundActor cannot carry.
+void SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaSoundActorAt command;
+	command.SetActor( pActor );
+	command.SetChannel( channel );
+	command.SetSound( pszSound );
+	command.SetVolume( ComputeSoundVolumeToWire( fVolume ));
+	command.SetAttenuation( NETWORK_AttenuationFloatToInt( fAttenuation ));
+	command.SetPitch( pitch );
+	command.SetStartTime( startTime );
+	command.SetIfNotPlaying( bIfNotPlaying );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 // [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
@@ -526,6 +561,26 @@ void SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra, Se
 	command.SetActor( pActor );
 	command.SetSprite( pActor->sprite );
 	command.SetFrame( pActor->frame );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] A thing's view angles, which A_SetViewAngle, A_SetViewPitch and A_SetViewRoll set.
+void SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	// [Doruk-Aksoy] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::SetThingViewAngles command;
+	command.SetActor( pActor );
+	command.SetYaw( pActor->Ext().ViewYaw );
+	command.SetPitch( pActor->Ext().ViewPitch );
+	command.SetRoll( pActor->Ext().ViewRoll );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -4900,6 +4955,11 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	command.SetOrientflags( orientFlags );
 	if ( orientFlags & SPRITEORIENT_ROLL )
 		command.SetRoll( mobj->roll );
+	if ( orientFlags & SPRITEORIENT_OFFSET )
+	{
+		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
+		command.SetOffsety( mobj->Ext().SpriteOffsetY );
+	}
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

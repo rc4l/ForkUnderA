@@ -299,6 +299,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF8, HITOWNER, AActor, flags8),
 	DEFINE_FLAG(MF8, RETARGETAFTERSLAM, AActor, flags8),
 	DEFINE_FLAG(MF8, STOPRAILS, AActor, flags8),
+	DEFINE_FLAG(MF8, ABSVIEWANGLES, AActor, flags8),	// [Doruk-Aksoy] uzdoom@eaba63e13b
+	DEFINE_FLAG2(OF_Transient, NOSAVEGAME, AActor, ObjectFlags),	// [Doruk-Aksoy] uzdoom@e61ab4cbe2
 	DEFINE_FLAG(MF8, MINVISIBLE, AActor, flags8),
 	DEFINE_FLAG(MF8, MVISBLOCKED, AActor, flags8),
 	DEFINE_FLAG(MF8, DONTFOLLOWPLAYERS, AActor, flags8),
@@ -385,6 +387,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF2, STRETCHPIXELS, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@fa467073, exposed by uzdoom@9ca5bef4
 	DEFINE_FLAG(RF2, BILLBOARDFACECAMERA, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@3caa6247
 	DEFINE_FLAG(RF2, BILLBOARDNOFACECAMERA, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@b4d5c7d6
+	DEFINE_FLAG(RF2, FLIPSPRITEOFFSETX, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@278ebf3202
+	DEFINE_FLAG(RF2, FLIPSPRITEOFFSETY, AActor, renderflags2),
 
 	// Bounce flags
 	DEFINE_FLAG2(BOUNCE_Walls, BOUNCEONWALLS, AActor, BounceFlags),
@@ -507,6 +511,7 @@ static FFlagDef PlayerPawnFlagDefs[] =
 	DEFINE_FLAG(PPF, CANSUPERMORPH, APlayerPawn, PlayerFlags),
 	DEFINE_FLAG(PPF, CROUCHABLEMORPH, APlayerPawn, PlayerFlags),
 	DEFINE_FLAG(PPF, NOMORPHLIMITATIONS, APlayerPawn, PlayerFlags), // [Binary] Define +NOMORPHLIMITATIONS flag.
+	DEFINE_FLAG(PPF, MAKEFOOTSTEPS, APlayerPawn, PlayerFlags), // [Doruk-Aksoy] uzdoom@12d1afcc4e
 };
 
 static FFlagDef PowerSpeedFlagDefs[] =

@@ -110,14 +110,18 @@ public:
 	virtual SoundStream *OpenStream (const char *url, int flags);
 
 	// Starts a sound.
-	virtual FISoundChannel *StartSound (SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan) = 0;
-	virtual FISoundChannel *StartSound3D (SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan) = 0;
+	// [Doruk-Aksoy] uzdoom@1b80b7bf2f: startTime is how many seconds into the sound it starts.
+	virtual FISoundChannel *StartSound (SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan, float startTime = 0.f) = 0;
+	virtual FISoundChannel *StartSound3D (SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan, float startTime = 0.f) = 0;
 
 	// Stops a sound channel.
 	virtual void StopChannel (FISoundChannel *chan) = 0;
 
 	// Changes a channel's volume.
 	virtual void ChannelVolume (FISoundChannel *chan, float volume) = 0;
+
+	// [Doruk-Aksoy] uzdoom@15eabfd055: changes a playing channel's pitch, on the 128-normal scale.
+	virtual void ChannelPitch (FISoundChannel *chan, int pitch) = 0;
 
 	// Marks a channel's start time without actually playing it.
 	virtual void MarkStartTime (FISoundChannel *chan) = 0;
@@ -130,6 +134,9 @@ public:
 
 	// Gets a channel's audibility (real volume).
 	virtual float GetAudibility(FISoundChannel *chan) = 0;
+
+	// [Doruk-Aksoy] The rate a channel plays at on the device (1 normal), after its pitch and the underwater drop.
+	virtual float GetPlaybackRate(FISoundChannel *chan) = 0;
 
 	// Synchronizes following sound startups.
 	virtual void Sync (bool sync) = 0;

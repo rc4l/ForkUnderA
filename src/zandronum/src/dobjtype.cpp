@@ -300,6 +300,11 @@ DObject *PClass::CreateNew () const
 		memset (mem, 0, Size);
 
 	ConstructNative (mem);
+
+	// [Doruk-Aksoy] uzdoom@e61ab4cbe2: NOSAVEGAME on a class's defaults outlives the constructor clearing the object's flags.
+	if (Defaults != NULL)
+		((DObject *)mem)->ObjectFlags |= ((DObject *)Defaults)->ObjectFlags & OF_Transient;
+
 	((DObject *)mem)->SetClass (const_cast<PClass *>(this));
 	return (DObject *)mem;
 }

@@ -113,3 +113,24 @@ struct CoinToss
 
 // [Doruk-Aksoy] UZDoom's Coin.CreateTossable: amt -1 drops the largest piece held, and a piece is never bigger than what is held.
 CoinToss ComputeCoinToss(int held, int amt, bool keepDepleted);
+
+enum SetAngleFlagBits
+{
+	kSpfForceClamp = 1,
+	kSpfInterpolate = 2,
+};
+
+// [Doruk-Aksoy] The pitch A_SetPitch and A_SetViewPitch set (BAM read signed): a player's always, another's under SPF_FORCECLAMP, kept within lo..hi.
+int ComputeSetPitchClamp(int pitch, bool player, int flags, int lo, int hi);
+
+// [Doruk-Aksoy] A pitch as UZDoom's rate (1 normal) on this engine's 128-normal scale, kept from 1 to the wire's 32767, since a voice cannot play at 0.
+int ComputeChannelPitch(float rate);
+
+// [Doruk-Aksoy] A_StartSound's pitch: none (-1, the sound's own) for a rate of 0 or less, as in UZDoom, else ComputeChannelPitch's.
+int ComputeStartSoundPitch(float rate);
+
+// [Doruk-Aksoy] A FuaSoundPitch command's pitch, kept from 1 so a hostile 0 or negative never reaches a voice.
+int ComputeChannelPitchFromWire(int pitch);
+
+// [Doruk-Aksoy] A FuaSoundActorAt command's start time: 0 for none, NaN or less, and at most a day, so a hostile infinity never reaches a voice.
+float ComputeStartTimeFromWire(float seconds);

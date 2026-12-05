@@ -100,7 +100,7 @@ its reason in `.claude/notes/acs-older-parity.md`. The maths sits in `computatio
 - A logged HUD message takes any text colour (`ComputeHudLogColour`); the floor and ceiling texture checks pick the plane as
   UZDoom's `NextLowestFloorAt` and `NextHighestCeilingAt` (`ComputeFloorUnder`, `ComputeCeilingOver`); `GetActorLightLevel`
   reads the 3D floor light layer the actor is in (`ComputeLightLayer`).
-- A local `PlaySound` goes to the clients viewing from the actor alone (net-replication's `SendLocalSound`);
+- A local `PlaySound` goes to the clients viewing from the actor alone (net-replication's `PlayLocalSound`, which DECORATE's `A_PlaySound` shares);
   `SetHUDClipRect`'s aspect flag rides `SVC_PRINTHUDMESSAGE`'s clip rectangle block.
 
 ## Hooks

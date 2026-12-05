@@ -2708,6 +2708,16 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 	SERVER_DisconnectClient( ulClient, false, false, LEAVEREASON_ERROR );
 }
 
+// [Doruk-Aksoy] A_SpriteOffset's shift and A_SetView*'s angles, which an action sets once and nothing resends, to a joiner.
+static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
+{
+	const ZxActorExt &ext = pActor->Ext( );
+	if ( ext.SpriteOffsetX != 0 || ext.SpriteOffsetY != 0 )
+		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_OFFSET, ulClient, SVCF_ONLYTHISCLIENT );
+	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
+		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+}
+
 //*****************************************************************************
 //
 void SERVER_SendFullUpdate( ULONG ulClient )
@@ -2741,6 +2751,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		// he is spawned with on the client. Everything the client has to know about the inventory is
 		// handled below.
 		SERVERCOMMANDS_DestroyAllInventory( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
+
+		server_SendSetLookTo( pPlayer->mo, ulClient );
 
 		// Also send this player's team.
 		if ( GAMEMODE_GetCurrentFlags() & GMF_PLAYERSONTEAMS )
@@ -3026,6 +3038,7 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		// almost always, so this costs nothing on a normal level.
 		if ( pActor->roll != 0 )
 			SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_ROLL, ulClient, SVCF_ONLYTHISCLIENT );
+		server_SendSetLookTo( pActor, ulClient );
 
 		// [Doruk-Aksoy] features/actormaterials: a script's fua_Material and uniforms, set once and never sent again.
 		zx::actormaterials::SendActorMaterialTo( pActor, ulClient );
@@ -3139,7 +3152,7 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [AK] Send out any looping sounds that might be playing on an actor's sound channels.
 	for ( const ZxLoopingSound &loop : g_LoopingSounds )
-		SERVERCOMMANDS_SoundActor( static_cast<AActor *>( loop.actor ), loop.channel | loop.flags | CHAN_LOOP, S_GetName( loop.soundId ), loop.volume, loop.attenuation, ulClient, SVCF_ONLYTHISCLIENT, true );
+		SERVERCOMMANDS_SoundActor( static_cast<AActor *>( loop.actor ), loop.channel | loop.flags | CHAN_LOOP, S_GetName( loop.soundId ), loop.volume, loop.attenuation, ulClient, SVCF_ONLYTHISCLIENT, true, loop.pitch );
 
 	// [BB] If the sky differs from the standard sky, let the client know about it.
 	if ( level.info 
@@ -4605,13 +4618,13 @@ void SERVER_ClearSectorLinks( void )
 
 //*****************************************************************************
 //
-void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove )
+void SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove, int pitch )
 {
 	// [Doruk-Aksoy] Callers stop a channel with sound 0, and otherwise bRemove marks a one-shot sound rather than a loop.
 	if ( soundid == 0 )
 		ComputeLoopingSoundStopped( g_LoopingSounds, pActor, ComputeStopSlot( channel ));
 	else
-		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false );
+		ComputeLoopingSoundStarted( g_LoopingSounds, pActor, channel, soundid, fVolume, fAttenuation, bRemove == false, pitch );
 }
 
 //*****************************************************************************
@@ -4626,6 +4639,13 @@ bool SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid )
 void SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume )
 {
 	ComputeLoopingSoundVolume( g_LoopingSounds, pActor, ComputeStopSlot( channel ), fVolume );
+}
+
+//*****************************************************************************
+//
+void SERVER_SetLoopingPitch( AActor *pActor, int channel, int pitch )
+{
+	ComputeLoopingSoundPitch( g_LoopingSounds, pActor, channel, pitch );
 }
 
 //*****************************************************************************

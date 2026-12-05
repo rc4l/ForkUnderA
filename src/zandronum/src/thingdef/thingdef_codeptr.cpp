@@ -477,18 +477,28 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BasicAttack)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 {
-	ACTION_PARAM_START(5);
+	ACTION_PARAM_START(7);
 	ACTION_PARAM_SOUND(soundid, 0);
 	ACTION_PARAM_INT(channel, 1);
 	ACTION_PARAM_FLOAT(volume, 2);
 	ACTION_PARAM_BOOL(looping, 3);
 	ACTION_PARAM_FLOAT(attenuation, 4);
+	ACTION_PARAM_BOOL(local, 5);
+	ACTION_PARAM_FLOAT(pitch, 6);
 
 	// [BC] Let the server play these sounds.
 	if ( NETWORK_InClientMode() )
 	{
 		if (( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
 			return;
+	}
+
+	// [Doruk-Aksoy] uzdoom@578bf9b09c and 15eabfd055: local, heard only from the caller's view as ACS PlaySound's, and a pitch as A_StartSound's.
+	const int enginePitch = ComputeStartSoundPitch( pitch );
+	if ( local )
+	{
+		zx::netreplication::PlayLocalSound( self, looping ? ( channel | CHAN_LOOP ) : channel, soundid, volume, enginePitch );
+		return;
 	}
 
 	if (!looping)
@@ -500,10 +510,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 			if (( channel & CHAN_LOOP ) && ( SERVER_IsChannelLooping( self, channel&7, soundid ) ))
 				return;
 
-			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, ( channel & CHAN_LOOP ) == false );
+			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, ( channel & CHAN_LOOP ) == false, enginePitch );
 		}
 
-		S_Sound (self, channel, soundid, volume, attenuation, true );	// [BC] Inform the clients.
+		S_Sound (self, channel, soundid, volume, attenuation, true, enginePitch );	// [BC] Inform the clients.
 	}
 	else
 	{
@@ -513,15 +523,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 			if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( SERVER_IsChannelLooping( self, channel&7, soundid ) ))
 				return;
 
-			S_Sound (self, channel | CHAN_LOOP, soundid, volume, attenuation);
+			S_Sound (self, channel | CHAN_LOOP, soundid, volume, attenuation, false, enginePitch);
 
 			// [BC] If we're the server, tell clients to play the sound.
 			// [Dusk] We need to respect existing sound play since this is a looped sound.
 			// [AK] Add this channel to the list of looping channels.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true );
-				SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false );
+				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
+				SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false, enginePitch );
 			}
 		}
 	}
@@ -600,6 +610,27 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SoundVolume)
 
 	S_ChangeSoundVolume(self, slot, volume);
 	zx::netreplication::SendSoundVolume(self, slot, volume);
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] A_SoundPitch(slot, pitch), uzdoom@15eabfd055: the sounds on that one slot take the rate (1 normal),
+// from the server to every client and into the loop a joiner hears.
+//
+//==========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SoundPitch)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(slot, 0);
+	ACTION_PARAM_FLOAT(pitch, 1);
+
+	if ( zx::net::InClientMode() && ( self->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false )
+		return;
+
+	const int enginePitch = ComputeChannelPitch(pitch);
+	S_ChangeSoundPitch(self, slot, enginePitch);
+	zx::netreplication::SendSoundPitch(self, slot, enginePitch);
 }
 
 //==========================================================================
@@ -696,8 +727,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySoundEx)
 //   CHANF_NOSTOP  -- do not start while the actor already plays this sound on the slot, as uzdoom's S_PlaySoundPitch checks.
 //   CHANF_LOOP    -- loop, with the same server-side looping-channel bookkeeping as A_PlaySound.
 //   CHANF_LISTENERZ, CHANF_MAYBE_LOCAL, CHANF_UI, CHANF_NOPAUSE -- passed on with the sound, as the channel flags they are here.
-// `pitch` is honoured by the networked-sound-pitch change; `startTime` has no backend here and is
-// accepted for signature parity only.
+// `pitch` is honoured by the networked-sound-pitch change, and `startTime` starts the sound that many seconds in.
 //
 //==========================================================================
 enum
@@ -706,7 +736,7 @@ enum
 };
 
 // [Doruk-Aksoy] A_StartSound's body, which A_StartSoundIfNotSame runs too.
-static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int flags, float volume, float attenuation, float pitch)
+static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int flags, float volume, float attenuation, float pitch, float startTime)
 {
 	// [BC]-style: let the server drive actor sounds.
 	if ( NETWORK_InClientMode() )
@@ -721,7 +751,7 @@ static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int fl
 	// [rc4l] uzdoom pitch is a playback-rate multiplier (1.0 = normal, 0.0 = "use default"). Convert
 	// to this engine's NORM_PITCH=128 integer scale; -1 means "no explicit pitch" so the normal
 	// (possibly randomised) default is used and the client computes its own.
-	int enginePitch = ( pitch > 0.f ) ? int( pitch * 128.f ) : -1;
+	const int enginePitch = ComputeStartSoundPitch( pitch );
 
 	if ( flags & CHANF_LOOP )
 	{
@@ -733,35 +763,40 @@ static void StartSoundFromState(AActor *self, FSoundID soundid, int slot, int fl
 		if (( NETWORK_GetState() == NETSTATE_SERVER ) && SERVER_IsChannelLooping( self, channel & 7, soundid ))
 			return;
 
-		S_Sound( self, channel | CHAN_LOOP, soundid, volume, attenuation, false, enginePitch );
+		S_Sound( self, channel | CHAN_LOOP, soundid, volume, attenuation, false, enginePitch, startTime );
 
 		if ( NETWORK_GetState() == NETSTATE_SERVER )
 		{
-			SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
-			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false );
+			// [Doruk-Aksoy] uzdoom@1b80b7bf2f: a loop started partway in goes with its start time.
+			if ( startTime > 0.f )
+				zx::netreplication::SendSoundAt( self, channel | CHAN_LOOP, soundid, volume, attenuation, enginePitch, startTime, true );
+			else
+				SERVERCOMMANDS_SoundActor( self, channel | CHAN_LOOP, S_GetName( soundid ), volume, attenuation, MAXPLAYERS, 0, true, enginePitch );
+			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, false, enginePitch );
 		}
 	}
 	else
 	{
 		// Non-looping: clear any looping record this channel held, then play + replicate.
 		if ( NETWORK_GetState() == NETSTATE_SERVER )
-			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, ( channel & CHAN_LOOP ) == false );
+			SERVER_UpdateLoopingChannels( self, channel, soundid, volume, attenuation, ( channel & CHAN_LOOP ) == false, enginePitch );
 
-		S_Sound( self, channel, soundid, volume, attenuation, true, enginePitch );	// true = replicate to clients
+		S_Sound( self, channel, soundid, volume, attenuation, true, enginePitch, startTime );	// true = replicate to clients
 	}
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
 {
-	ACTION_PARAM_START(6);
+	ACTION_PARAM_START(7);
 	ACTION_PARAM_SOUND(soundid, 0);
 	ACTION_PARAM_INT(slot, 1);
 	ACTION_PARAM_INT(flags, 2);
 	ACTION_PARAM_FLOAT(volume, 3);
 	ACTION_PARAM_FLOAT(attenuation, 4);
 	ACTION_PARAM_FLOAT(pitch, 5);
+	ACTION_PARAM_FLOAT(startTime, 6);
 
-	StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch);
+	StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch, startTime);
 }
 
 //==========================================================================
@@ -773,7 +808,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSound)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSoundIfNotSame)
 {
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(8);
 	ACTION_PARAM_SOUND(soundid, 0);
 	ACTION_PARAM_SOUND(checkid, 1);
 	ACTION_PARAM_INT(slot, 2);
@@ -781,9 +816,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StartSoundIfNotSame)
 	ACTION_PARAM_FLOAT(volume, 4);
 	ACTION_PARAM_FLOAT(attenuation, 5);
 	ACTION_PARAM_FLOAT(pitch, 6);
+	ACTION_PARAM_FLOAT(startTime, 7);
 
 	if (!S_AreSoundsEquivalent(self, int(soundid), int(checkid)))
-		StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch);
+		StartSoundFromState(self, soundid, slot, flags, volume, attenuation, pitch, startTime);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSoundEx)
@@ -6568,12 +6604,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterRefire)
 // Set actor's angle (in degrees).
 //
 //===========================================================================
-enum
-{
-	SPF_FORCECLAMP = 1,	// players always clamp
-	SPF_INTERPOLATE = 2,
-};
-
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 {
@@ -6592,7 +6622,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	ref->SetAngle(angle, !!(flags & SPF_INTERPOLATE));
+	ref->SetAngle(angle, !!(flags & kSpfInterpolate));
 }
 
 //===========================================================================
@@ -6621,23 +6651,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 		return;
 	}
 
-	if (ref->player != NULL || (flags & SPF_FORCECLAMP))
-	{ // clamp the pitch we set
-		int min, max;
-
-		if (ref->player != NULL)
-		{
-			min = ref->player->MinPitch;
-			max = ref->player->MaxPitch;
-		}
-		else
-		{
-			min = -ANGLE_90 + (1 << ANGLETOFINESHIFT);
-			max = ANGLE_90 - (1 << ANGLETOFINESHIFT);
-		}
-		pitch = clamp<int>(pitch, min, max);
-	}
-	ref->SetPitch(pitch, !!(flags & SPF_INTERPOLATE));
+	// [Doruk-Aksoy] A player's pitch within its limits, another's under SPF_FORCECLAMP within a step of straight up or down.
+	const int limit = ANGLE_90 - (1 << ANGLETOFINESHIFT);
+	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	ref->SetPitch(pitch, !!(flags & kSpfInterpolate));
 }
 
 //===========================================================================
@@ -6696,11 +6713,84 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	ref->SetRoll(roll, !!(flags & SPF_INTERPOLATE));
+	ref->SetRoll(roll, !!(flags & kSpfInterpolate));
 
 	// [rc4l] Tell the clients: roll is rendered (+ROLLSPRITE) so they cannot derive it.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingSpriteOrientation( ref, SPRITEORIENT_ROLL );
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@eaba63e13b: A_SetViewAngle, A_SetViewPitch and A_SetViewRoll set one of ptr's view angles, which a camera's
+// view adds to its own, or under +ABSVIEWANGLES takes.
+//
+//===========================================================================
+
+// [Doruk-Aksoy] The three actions' one body: ptr's view angle in field set to value, a pitch kept as A_SetPitch keeps it (UZDoom's 89 degrees), and sent when changed.
+static bool SetViewAngleAction(AActor *self, AActor *stateowner, int ZxActorExt::*field, int value, int flags, int ptr)
+{
+	AActor *ref = COPY_AAPTR(self, ptr);
+	if (ref == NULL)
+		return false;
+	if (field == &ZxActorExt::ViewPitch)
+	{
+		const int limit = int(ANGLE_1 * 89);
+		value = ComputeSetPitchClamp(value, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
+	}
+	// [Doruk-Aksoy] A player's own client runs its weapon's states itself, so it alone is not sent what one of them set on it.
+	const bool ownerRan = ref == self && stateowner != NULL && stateowner != self && stateowner->IsKindOf(RUNTIME_CLASS(AWeapon));
+	if (ref->SetViewAngleOf(field, value, (flags & kSpfInterpolate) != 0))
+		zx::netreplication::SendViewAngles(ref, ownerRan);
+	return true;
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewAngle)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_ANGLE(angle, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	if (!SetViewAngleAction(self, stateowner, &ZxActorExt::ViewYaw, int(angle), flags, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewPitch)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_ANGLE(pitch, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	if (!SetViewAngleAction(self, stateowner, &ZxActorExt::ViewPitch, int(pitch), flags, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewRoll)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_ANGLE(roll, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(ptr, 2);
+	if (!SetViewAngleAction(self, stateowner, &ZxActorExt::ViewRoll, int(roll), flags, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+//===========================================================================
+//
+// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset shifts the caller's sprite, +X right and +Y down as A_OverlayOffset's, sent when changed.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_FLOAT(ox, 0);
+	ACTION_PARAM_FLOAT(oy, 1);
+	if (self->Ext().SpriteOffsetX == ox && self->Ext().SpriteOffsetY == oy)
+		return;
+	self->SetExt(&ZxActorExt::SpriteOffsetX, ox);
+	self->SetExt(&ZxActorExt::SpriteOffsetY, oy);
+	zx::netreplication::SendSpriteOffset(self);
 }
 
 //===========================================================================

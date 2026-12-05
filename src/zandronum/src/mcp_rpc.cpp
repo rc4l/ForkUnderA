@@ -454,7 +454,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		std::string body = "{\"gametic\":" + I( gametic );
 		body += ",\"frac\":" + std::to_string( FIXED2DBL( r_TicFrac ));
 		body += ",\"yaw\":" + std::to_string( (double)viewangle * ( 360.0 / 4294967296.0 ));
-		body += ",\"pitch\":" + std::to_string( (double)viewpitch * ( 360.0 / 4294967296.0 )) + "}";
+		body += ",\"pitch\":" + std::to_string( (double)viewpitch * ( 360.0 / 4294967296.0 ));
+		// [Doruk-Aksoy] And the roll the camera and its view roll turn it by, before quakes.
+		body += ",\"roll\":" + std::to_string( (double)viewroll * ( 360.0 / 4294967296.0 )) + "}";
 		SendOk( id, body );
 	}
 	else if ( cmd == "sim.hash" )
@@ -811,6 +813,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.alpha = FIXED2DBL( mo->alpha );
 				r.style = mo->RenderStyle.AsDWORD;
 				r.flags = mo->flags; r.flags8 = mo->flags8; r.bounceFlags = mo->BounceFlags;
+				// [Doruk-Aksoy] A_SpriteOffset's shift and the view angles, pitch read signed.
+				r.spriteOffsetX = mo->Ext().SpriteOffsetX; r.spriteOffsetY = mo->Ext().SpriteOffsetY;
+				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				rows.push_back( r );
 		};

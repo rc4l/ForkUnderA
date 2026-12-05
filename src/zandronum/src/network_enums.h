@@ -443,6 +443,9 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_SETPLAYERPSPRITEDEH ),	// [Doruk-Aksoy] a player layer's frame by DeHackEd number (features/mbf21)
 	ENUM_ELEMENT ( SVC2_FUASETPLAYERFIELD ),	// [Doruk-Aksoy] a player pawn's field a script wrote (features/acs-player-fields)
 	ENUM_ELEMENT ( SVC2_SETTHINGSPRITEFRAME ),	// [Doruk-Aksoy] a thing's sprite and frame apart from its state (A_CopySpriteFrame)
+	ENUM_ELEMENT ( SVC2_SETTHINGVIEWANGLES ),	// [Doruk-Aksoy] a thing's view angles (A_SetViewAngle, A_SetViewPitch, A_SetViewRoll)
+	ENUM_ELEMENT ( SVC2_FUASOUNDPITCH ),	// [Doruk-Aksoy] A_SoundPitch: an actor's channel pitch (features/decorate-uzdoom)
+	ENUM_ELEMENT ( SVC2_FUASOUNDACTORAT ),	// [Doruk-Aksoy] A_StartSound's startTime: an actor sound started partway in (features/decorate-uzdoom)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

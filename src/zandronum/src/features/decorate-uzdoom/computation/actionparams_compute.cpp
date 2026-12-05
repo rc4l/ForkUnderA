@@ -133,3 +133,35 @@ CoinToss ComputeCoinToss(int held, int amt, bool keepDepleted)
 		return { kCoinTossCoin, 1, 0 };
 	return { kCoinTossSelf, 1, 0 };
 }
+
+int ComputeSetPitchClamp(int pitch, bool player, int flags, int lo, int hi)
+{
+	if (!player && !(flags & kSpfForceClamp))
+		return pitch;
+	return std::min(std::max(pitch, lo), hi);
+}
+
+int ComputeChannelPitch(float rate)
+{
+	const float scaled = rate * 128.f;
+	if (!(scaled >= 1.f))
+		return 1;
+	return scaled >= 32767.f ? 32767 : static_cast<int>(scaled);
+}
+
+int ComputeStartSoundPitch(float rate)
+{
+	return rate > 0.f ? ComputeChannelPitch(rate) : -1;
+}
+
+int ComputeChannelPitchFromWire(int pitch)
+{
+	return std::min(std::max(pitch, 1), 32767);
+}
+
+float ComputeStartTimeFromWire(float seconds)
+{
+	if (!(seconds > 0.f))
+		return 0.f;
+	return std::min(seconds, 86400.f);
+}

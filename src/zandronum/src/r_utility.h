@@ -16,6 +16,7 @@ extern fixed_t			viewy;
 extern fixed_t			viewz;
 extern int				viewpitch;
 extern float			viewquakeroll;   // [Doruk-Aksoy] degrees the view's quakes roll it by (features/quake)
+extern angle_t			viewroll;   // [Doruk-Aksoy] the camera's roll and its view roll (A_SetViewRoll), which features/viewsetup turns the view by
 
 extern "C" int			centerx, centerxwide;
 extern "C" int			centery;

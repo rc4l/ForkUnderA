@@ -52,6 +52,7 @@
 #include "a_sharedglobal.h"
 #include "bots.h"
 #include "medal.h"
+#include "features/decorate-uzdoom/computation/footsteps_compute.h"	// [Doruk-Aksoy] ZxFootstepState
 
 enum
 {
@@ -236,6 +237,11 @@ public:
 	bool		FootstepsEnabled1, FootstepsEnabled2, FootstepsEnabled3, FootstepsEnabled4;
 	int			stepInterval;
 
+	// [Doruk-Aksoy] features/decorate-uzdoom: MAKEFOOTSTEPS' cadence and the last tic's speed, kept on each machine and not saved.
+	ZxFootstepState	TerrainSteps;
+	double		TerrainStepsPrevSpeed;
+	bool		TerrainStepsRan;
+
 	fixed_t		JumpXY;
 	int			JumpDelay;
 	fixed_t		SecondJumpXY;
@@ -317,6 +323,7 @@ enum
 	PPF_CANSUPERMORPH = 2,		// Being remorphed into this class can give you a Tome of Power
 	PPF_CROUCHABLEMORPH = 4,	// This morphed player can crouch
 	PPF_NOMORPHLIMITATIONS = 8,	// [geNia] Removes morph limitations, like not playing land sounds, switching weapons, or using speed powerups.
+	PPF_MAKEFOOTSTEPS = 32,		// [Doruk-Aksoy] uzdoom@12d1afcc4e: steps sound from the floor's TERRAIN, at UZDoom's bit 5.
 };
 
 //
@@ -363,6 +370,7 @@ typedef enum
 	// [BC] We don't use CF_PREDICTING in ST.
 	//CF_PREDICTING		= 1 << 13,		// [RH] Player movement is being predicted
 	CF_INTERPVIEW		= 1 << 14,		// [RH] view was changed outside of input, so interpolate one frame
+	CF_INTERPVIEWANGLES	= 1 << 15,		// [Doruk-Aksoy] uzdoom@9f9c1eb18a: the view angles changed outside of input, so they turn between tics
 	CF_DRAIN			= 1 << 16,		// Player owns a drain powerup
 	CF_HIGHJUMP			= 1 << 18,		// more Skulltag flags. Implementation not guaranteed though. ;)
 	CF_REFLECTION		= 1 << 19,

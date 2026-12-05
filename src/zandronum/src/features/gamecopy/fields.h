@@ -129,6 +129,12 @@ ZX_ACTOR_DERIVED(bool, tintActive)           // [rc4l] its floor hurts it and no
 ZX_ACTOR_DERIVED(FTextureID, tintTexture)    // [rc4l] the floor whose colour tints it
 ZX_ACTOR_DERIVED(float, modelFootprint)      // [Doruk-Aksoy] how far its model reaches across the flat axes, which sectors it is drawn from (features/modelreach)
 ZX_ACTOR_DERIVED(float, modelReach)          // [Doruk-Aksoy] and in all three, which the frustum test pads by
+ZX_ACTOR_DERIVED(float, spriteOffsetX)       // [Doruk-Aksoy] A_SpriteOffset's shift (uzdoom@85759e3bd0), from the cold fields
+ZX_ACTOR_DERIVED(float, spriteOffsetY)
+ZX_ACTOR_DERIVED(int, viewYaw)               // [Doruk-Aksoy] its view angles (uzdoom@eaba63e13b), from the cold fields
+ZX_ACTOR_DERIVED(int, viewPitch)
+ZX_ACTOR_DERIVED(int, viewRoll)
+ZX_ACTOR_DERIVED(bool, absViewAngles)        // [Doruk-Aksoy] +ABSVIEWANGLES, its view angles its view's own
 
 ZX_PLAYER_FIELD(viewz)
 ZX_PLAYER_FIELD(playerstate)

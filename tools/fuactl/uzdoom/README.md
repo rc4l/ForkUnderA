@@ -200,3 +200,15 @@ Each takes `[--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]` 
 - `spraydecalparity.mjs`: three sprayers 100 units from a grey wall `A_SprayDecal` a scorch. One sprays level, one
   pitched 10 degrees down and one falls short at 50. Each third of the picture must show a mark where UZDoom's does, at
   its height within 6 rows.
+
+# DECORATE sprite offsets and view angles
+
+Each takes `[--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan]` and compares ours with UZDoom's picture.
+
+- `spriteoffsetparity.mjs`: four copies of flipparity's four-colour sprite float in a row: plain, `A_SpriteOffset(24, 16)`,
+  and the same with `FLIPSPRITEOFFSETX` and with `FLIPSPRITEOFFSETY`. Each middle must sit within 0.006 of the picture of
+  UZDoom's: +X moves right and +Y down, and each flag turns its own axis round.
+- `viewanglesparity.mjs`: a camera actor per map takes every player's view (`ChangeCamera`) and turns it with
+  `A_SetViewAngle(10)`, `A_SetViewPitch(10)`, `A_SetViewRoll(15)`, or `ABSVIEWANGLES` with an absolute angle of 100 and
+  pitch of -8. A magenta block right of its sight line must move off MAP01's spot as UZDoom's does, within 0.004 of the
+  picture. Positions are not compared directly, since a camera's eye sits about 0.006 of the picture lower in ours.

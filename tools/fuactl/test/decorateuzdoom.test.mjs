@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The DECORATE-gap scenario: one check actor and two markers per check, and the judge's reading of a world.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
+import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
 import { compareOfflineAndOnline } from "../src/template.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
@@ -103,7 +103,8 @@ test("the live actors are spawned by script 1 at a spot of their own, and UZDoom
 test("the live judge wants each change held and a client's rows like the server's", () => {
   const good = [{ c: "ZxLiveNone", tr: 0, sx: 1, sy: 1 }, { c: "ZxLiveReset", tr: 0x30007, sx: 1, sy: 1 }, { c: "ZxLiveScale", tr: 0, sx: 2, sy: 0 },
     { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x18 },
-    { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }];
+    { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
+    { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 }];
   assert.deepEqual(judgeLive(good), []);
   assert.deepEqual(judgeLive(good, good), []);
   const stale = good.map((r) => (r.c === "ZxLiveNone" ? { ...r, tr: 0x30007 } : r));
@@ -122,6 +123,9 @@ test("the live judge wants each change held and a client's rows like the server'
   const uncopied = good.map((r) => (r.c === "ZxLiveCopy" ? { ...r, sprite: "TNT1A" } : r));
   assert.ok(judgeLive(uncopied, good).some((f) => /ZxLiveCopy: sprite TNT1A, not sprite BON2C/.test(f)));
   assert.deepEqual(judgeLive(uncopied, good, { snapshot: true }), [], "a snapshot client is not held to a copied sprite");
+  const unturned = good.map((r) => (r.c === "ZxLiveViewMaster" ? { c: r.c } : r.c === "ZxLiveOffset" ? { ...r, soy: 6 } : r));
+  assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveViewMaster: .*not view angles -40, 0, -15/.test(f)));
+  assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveOffset: .*not sprite offset 12, -6/.test(f)));
 });
 
 // [Kaori-Chani] At level 3 a client's ZxLiveLink is a mirror, held to the server's NOSECTOR and not to the NOBLOCKMAP the module sets.
@@ -178,4 +182,16 @@ test("a check judged by another actor has no Passed label of its own, and that a
     assert.ok(!checkDecorate(c).includes("\tPassed:"), c.id);
     assert.ok((c.defs || "").includes(`zxcheck ${c.id} pass`), c.id);
   }
+});
+
+test("the NOSAVEGAME judge wants the actor gone after the load and its holder's pointer nulled", () => {
+  const row = (c) => ({ c });
+  const before = [row("ZxNoSaveHolder"), row("ZxNoSaveKid")];
+  const after = [row("ZxNoSaveHolder"), row("ZxNoSaveFreed")];
+  assert.deepEqual(judgeSave(before, after), []);
+  assert.deepEqual(judgeSave([row("ZxNoSaveHolder")], after), ["the NOSAVEGAME actor was gone before the save"]);
+  assert.deepEqual(judgeSave([...before, row("ZxNoSaveFreed")], after), ["the holder lost its pointer before the save"]);
+  assert.deepEqual(judgeSave(before, [...after, row("ZxNoSaveKid")]), ["the NOSAVEGAME actor came back from the save"]);
+  assert.deepEqual(judgeSave(before, [row("ZxNoSaveFreed")]), ["the holder did not come back from the save"]);
+  assert.deepEqual(judgeSave(before, [row("ZxNoSaveHolder")]), ["the holder still points at something after the load"]);
 });

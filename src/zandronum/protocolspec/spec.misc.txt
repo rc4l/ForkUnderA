@@ -118,6 +118,13 @@ Command SetThingSpriteOrientation
 	If (orientflags & SPRITEORIENT_ROLL)
 		AproxAngle roll
 	EndIf
+
+	# [Doruk-Aksoy] A_SpriteOffset's shift of the sprite (features/decorate-uzdoom).
+	If (orientflags & SPRITEORIENT_OFFSET)
+		CheckFunction ContainsOffset
+		Float offsetx
+		Float offsety
+	EndIf
 EndCommand
 
 # [MobiusU9B] fua_damagetaken: one damage roll, sent only to the player who took it; appended last so no existing id moves.
@@ -422,4 +429,34 @@ Command SetThingSpriteFrame
 	Actor actor
 	Short sprite
 	Byte frame
+EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: a thing's view angles (A_SetViewAngle, A_SetViewPitch, A_SetViewRoll) as BAM; its id is appended last.
+Command SetThingViewAngles
+	ExtendedCommand
+	Actor actor
+	Long yaw
+	Long pitch
+	Long roll
+EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: A_SoundPitch, an actor's sounds on one channel at a new pitch (128 normal); its id is appended last.
+Command FuaSoundPitch
+	ExtendedCommand
+	Actor actor
+	Short channel
+	Short pitch
+EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: A_StartSound's startTime, a SoundActor that starts that many seconds in; its id is appended last.
+Command FuaSoundActorAt
+	ExtendedCommand
+	Actor actor
+	Short channel
+	String sound
+	Byte volume
+	Byte attenuation
+	Short pitch
+	Float startTime
+	Bool ifNotPlaying
 EndCommand
