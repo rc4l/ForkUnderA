@@ -1,4 +1,4 @@
-// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended and left where they died, timed, striking (in a gap too narrow for them too), on gravity arcs, bouncing, counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
+// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended and left where they died, passing corridors too narrow for them, timed, striking (in a gap too narrow for them too), on gravity arcs, bouncing, counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
 //
 // usage:  node scenarios/burrow.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -107,6 +107,8 @@ export const MAPS = {
   // [MGOOOOOO] 64-long drills cross gaps too narrow for them: one strikes a monster in the first gap and explodes there, a ripper rips one in each and comes out.
   MAP16: { title: "Strikes in a gap", spawn: [["ZXDrillLongStrike", 440, 76, 32], ["ZXBurrowSlimDummy", 588, 76, 0], ["ZXDrillLongRipper", 440, 200, 32],
     ["ZXBurrowSlimDummy", 588, 200, 0], ["ZXBurrowSlimDummy", 620, 200, 0]], build: gapsMap },
+  // [MGOOOOOO] Past a 64 wall, corridors narrower than the drill: one shut at its end is no way out, so that drill explodes at the face; one opening into a room is passed, and that drill comes out in the room.
+  MAP17: { title: "No room in a corridor", spawn: [["ZXDrillStopped", 496, 64, 64], ["ZXDrillNarrow", 496, 192, 64]], build: corridorsMap },
 };
 
 // [MGOOOOOO] A west room to FACE_X and an east room `gap` past it, with nothing between them, so the gap is solid wall; eastLine styles the west room's east wall.
@@ -148,6 +150,22 @@ function pillar(m, room, x0, y0, x1, y1) {
 function gapsMap(m) {
   const room = m.room(0, 0, 1200, 320, ROOM, () => ({ side: WALL }));
   for (const [x0, x1] of [[FACE_X, 576], [600, 608], [632, 696]]) pillar(m, room, x0, 16, x1, 264);
+}
+
+// [MGOOOOOO] The west room, a 64 wall, then two corridors 8 wide: from y 60 one shut at x 1024, from y 188 one opening at x 640 into a room.
+function corridorsMap(m) {
+  m.room(0, 0, FACE_X, 256, ROOM, () => ({ side: WALL }));
+  m.room(576, 60, 1024, 68, ROOM, () => ({ side: WALL }));
+  const corridor = m.sector(ROOM), room = m.sector(ROOM);
+  m.wall(576, 188, 576, 196, corridor, WALL);
+  m.wall(576, 196, 640, 196, corridor, WALL);
+  m.opening(640, 196, 640, 188, corridor, room);
+  m.wall(640, 188, 576, 188, corridor, WALL);
+  m.wall(640, 128, 640, 188, room, WALL);
+  m.wall(640, 196, 640, 256, room, WALL);
+  m.wall(640, 256, 1024, 256, room, WALL);
+  m.wall(1024, 256, 1024, 128, room, WALL);
+  m.wall(1024, 128, 640, 128, room, WALL);
 }
 
 // [MGOOOOOO] The west room, a 64 wall, then an open door sector from 576 to 640 and the room past it, the door shut by ACS while a drill is in the wall.
@@ -255,6 +273,9 @@ export const DECORATE = [
   drill("ZXDrillBuriedFast : FastProjectile", "  +CANBURROW\n  +BURROWDEADENDS\n  BurrowDistance 32",
     [`  Spawn:\n    BAL1 A 0\n    BAL1 A 0 ${IN}\n    BAL1 A 0 ${DOWN}\n    Goto Fly`, fly(), buried(6, "z < -16")].join("\n")),
   drill("ZXDrillBuriedArc", "  +CANBURROW\n  +BURROWDEADENDS\n  -NOGRAVITY\n  Gravity 0.25\n  BurrowDistance 16", [spawn(1), fly(), buried(20, "z > 40")].join("\n")),
+  // [MGOOOOOO] MAP17: through the wall and the corridor too narrow for it, out into the room past it and flying on.
+  drill("ZXDrillNarrow", "  +CANBURROW\n  BurrowDistance 160", [spawn(3), fly("x > 700", "Through"), reached("Through"), reached("Burrow", "Dig"),
+    `  Dig:\n${STAY}`, reached("Burrow.Exit", "Fly"), DEAD].join("\n")),
   // [MGOOOOOO] MAP16: 64 long, longer than the gaps they cross.
   drill("ZXDrillLongStrike", "  +CANBURROW\n  Radius 32\n  Damage 5\n  BurrowDistance 256", [spawn(1), fly(), when("Death", "x > 576 && x < 600")].join("\n")),
   drill("ZXDrillLongRipper", "  +CANBURROW\n  +RIPPER\n  Radius 32\n  Damage 5\n  BurrowDistance 256", [spawn(1), fly("x > 760", "Through"), reached("Through"),

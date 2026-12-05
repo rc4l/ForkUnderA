@@ -78,8 +78,8 @@ than the projectile itself is never wholly around it: the two halves meet in the
 that flag gravity stops inside the solid and it comes out with exactly the velocity it went in with, so
 a lobbed shot's arc carries on from where it left off.
 
-**Where it comes out** is the first place past a face where its whole box fits again: a gap too narrow
-or too low for it is passed by, and the solid on both sides of it counts as one.
+**Where it comes out** is the first place past a face where its whole box fits again: a gap or corridor
+too narrow or too low for it is passed by, and the solid on both sides of it counts as one.
 
 [`BurrowDistance`](BurrowDistance.md) (default 128) is the thickest solid it gets through, face to face
 along its path. With no way out in reach it never goes in and explodes at the face, unless it has

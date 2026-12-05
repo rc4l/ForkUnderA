@@ -26,8 +26,12 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   narrower than itself. `PIT_CheckThing` damages, rips or blocks as for a flying missile; a block puts the
   missile at the point of its run nearest what it struck (`ComputeStrikeParam`) and explodes it there. A
   reflective actor explodes it rather than turning it.
+- **Room on the map itself.** The cells see only what the path crosses, so the search for a way out also asks
+  `RoomAt` (`P_CheckPosition` with actors left out, through `Request::roomAt`), which sees a line beside the path
+  and every sector the box overlaps: a corridor narrower than the box is passed by like any gap too narrow.
 - **The way out is checked again** as it starts out. A door or lift that closed it re-walks the same path from
-  where the missile is (`Request::startU`), on to the next way out, or it dies there.
+  where the missile is (`Request::startU`), on to the next way out, or it dies there; a re-walk that finds the
+  same way out shut again ends it there too, rather than trying it again every tic.
 - **States.** `Burrow` (with `.Wall`, `.Floor`, `.Ceiling` for the face's side) on going in, `Burrow.Exit` (same
   sub-labels, never the bare `Burrow`) on starting out, `Burrow.DeadEnd` (else `Death`) when it dies inside. Without
   a `Burrow.Exit`, a missile a `Burrow` state took returns to `Spawn` when it is out.
@@ -105,7 +109,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   probes, the faces' textures, a drill cut short by `APROP_FUA_BurrowDistance`, and two burrows ended early;
   dead ends under the floor (a missile and a fast projectile) and in a wall under gravity left where they died;
   64-long drills through gaps narrower than them, one striking a monster in a gap and exploding there, a ripper
-  ripping one in each gap.
+  ripping one in each gap; corridors narrower than a drill past a wall, one shut (refused at the face) and one
+  opening into a room (come out in the room).
 - `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
 - `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, one still
   digging when a client joins (read as it flies out), a bouncer whose distance the server's script cuts

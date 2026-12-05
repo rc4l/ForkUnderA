@@ -33,6 +33,9 @@ struct Crossing
 	sector_t *sector;
 };
 
+// [MGOOOOOO] Two ways out nearer than this along the path, a few of the wire's 16.16 steps, are the same one.
+const double kSameWayOut = 1.0 / 256;
+
 double Dbl(fixed_t v)
 {
 	return FIXED2DBL(v);
@@ -344,20 +347,36 @@ bool Strike(AActor *mo)
 	return true;
 }
 
-// [MGOOOOOO] Whether the way out still has room for the box: no line in the way and its box between the floor and ceiling there, actors aside.
-bool ExitFits(AActor *mo, const BurrowRun &run)
+// [MGOOOOOO] Whether the box has room at u on the map itself: no line in the way and its box between the floor and ceiling of every sector it overlaps, actors aside, leaving the actor as it was.
+bool RoomAt(AActor *mo, const Flight &f, double u)
 {
 	double x, y, z;
-	ComputeFlightPos(run.flight, run.plan.uOut, x, y, z);
+	ComputeFlightPos(f, u, x, y, z);
 	const fixed_t oldz = mo->z;
 	const ActorFlags2 oldflags2 = mo->flags2;
+	line_t *const oldLine = mo->BlockingLine;
+	AActor *const oldMobj = mo->BlockingMobj;
 	mo->z = Fix(z);
 	mo->flags2 |= MF2_THRUACTORS;
 	FCheckPosition tm;
 	const bool clear = P_CheckPosition(mo, Fix(x), Fix(y), tm, false);
 	mo->flags2 = oldflags2;
 	mo->z = oldz;
+	mo->BlockingLine = oldLine;
+	mo->BlockingMobj = oldMobj;
 	return clear && tm.floorz <= Fix(z) && Fix(z) + mo->height <= tm.ceilingz;
+}
+
+// [MGOOOOOO] The map's word on room for this missile's box along f, for the search for a way out.
+std::function<bool(double)> RoomAlong(AActor *mo, const Flight &f)
+{
+	return [mo, f](double u) { return RoomAt(mo, f, u); };
+}
+
+// [MGOOOOOO] Whether the way out still has room for the box, as a door or lift may have closed it since.
+bool ExitFits(AActor *mo, const BurrowRun &run)
+{
+	return RoomAt(mo, run.flight, run.plan.uOut);
 }
 
 // [MGOOOOOO] The same path walked again from where it is inside, when its way out closed (a door, a lift): on to the next way out, or it dies there.
@@ -372,13 +391,15 @@ bool Retrace(AActor *mo, double u)
 	r.alreadyInside = true;
 	r.startU = u;
 	r.distanceUsed = std::max(0.0, ComputeArcLength(run.flight, run.plan.uEntry, u));
+	r.roomAt = RoomAlong(mo, run.flight);
 	const double uMax = ComputeTraceReach(run.flight, r);
 	const fixed_t x = Fix(run.flight.x), y = Fix(run.flight.y);
 	std::vector<Cell> cells;
 	std::vector<Crossing> crossings;
 	BuildCells(x, y, P_PointInSector(x, y), run.flight, uMax, cells, crossings);
 	Plan p = ComputeBurrowPath(run.flight, cells, uMax, r);
-	if (p.outcome != OUT_Tunnel)
+	// [MGOOOOOO] The way out it just found shut again would only send it back here every tic, so that is the end of it too.
+	if (p.outcome != OUT_Tunnel || std::fabs(p.uOut - run.plan.uOut) < kSameWayOut)
 	{
 		DieInside(mo);
 		return false;
@@ -422,6 +443,7 @@ bool TryBegin(AActor *mo)
 	Request r;
 	r.surfaces = surfaces;
 	r.maxDistance = Dbl(ext.BurrowDistance);
+	r.roomAt = RoomAlong(mo, f);
 	const double uMax = ComputeTraceReach(f, r);
 	std::vector<Cell> cells;
 	std::vector<Crossing> crossings;
@@ -541,7 +563,8 @@ double Probe(AActor *mo, double distance, double angle, double pitch, int surfac
 	const double height = Dbl(mo->height);
 	const double z = std::max(Dbl(mo->floorz), std::min(Dbl(mo->z), Dbl(mo->ceilingz) - height));
 	const Flight f = ComputeProbeFlight(Dbl(mo->x), Dbl(mo->y), z, Dbl(mo->radius), height, angle, pitch);
-	const Request r = ComputeProbeRequest(distance, surfaces);
+	Request r = ComputeProbeRequest(distance, surfaces);
+	r.roomAt = RoomAlong(mo, f);
 	const double uMax = ComputeTraceReach(f, r);
 	std::vector<Cell> cells;
 	std::vector<Crossing> crossings;

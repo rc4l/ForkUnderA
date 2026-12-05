@@ -427,6 +427,25 @@ TEST(ComputeBurrowPath, TunnelThroughAWall)
 	EXPECT_NEAR(p.uOut, 8.5, kTol);
 }
 
+// [MGOOOOOO] Where the map says the box has no room yet (a line beside its path), it comes out at the first spot past that the map allows.
+TEST(ComputeBurrowPath, WayOutWhereTheMapHasRoom)
+{
+	Request r = Asks(SURF_Wall, 64);
+	r.roomAt = [](double u) { return u >= 9.05; };
+	const Plan p = ComputeBurrowPath(Missile(0, 32, 10, 0), Wall64(), 20, r);
+	EXPECT_EQ(p.outcome, OUT_Tunnel);
+	EXPECT_NEAR(p.uOutStart, 6.8, kTol);
+	EXPECT_NEAR(p.uOut, 9.1, kTol);
+}
+
+// [MGOOOOOO] A way out the map never has room in (a corridor narrower than the box) is no way out at all.
+TEST(ComputeBurrowPath, NoRoomAnywhereIsADeadEnd)
+{
+	Request r = Asks(SURF_Wall, 64);
+	r.roomAt = [](double) { return false; };
+	EXPECT_EQ(ComputeBurrowPath(Missile(0, 32, 10, 0), Wall64(), 20, r).outcome, OUT_DeadEnd);
+}
+
 // [MGOOOOOO] A BurrowDistance short of the wall's thickness is a dead end there, the box already wholly in.
 TEST(ComputeBurrowPath, TooThickIsADeadEnd)
 {

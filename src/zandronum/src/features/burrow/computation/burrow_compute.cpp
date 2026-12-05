@@ -110,8 +110,8 @@ bool SealedUpTo(const std::vector<Cell> &cells, const std::vector<Segment> &segs
 	return false;
 }
 
-// [MGOOOOOO] The first parameter in [lo, hi] at which the box fits, stepping about a map unit of path at a time.
-bool FindFit(const Flight &f, const std::vector<Cell> &cells, double lo, double hi, double &out)
+// [MGOOOOOO] The first parameter in [lo, hi] at which the box fits the cells and has room by the map's word, stepping about a map unit of path at a time.
+bool FindFit(const Flight &f, const std::vector<Cell> &cells, double lo, double hi, const std::function<bool(double)> &roomAt, double &out)
 {
 	double dx, dy, dz;
 	ComputePathSlope(f, lo, dx, dy, dz);
@@ -119,7 +119,7 @@ bool FindFit(const Flight &f, const std::vector<Cell> &cells, double lo, double 
 	for (int k = 0; k < kFitSamples && lo + k * du <= hi; k++)
 	{
 		const double u = lo + k * du;
-		if (ComputeBoxFits(f, cells[ComputeCellAt(cells, u)], u))
+		if (ComputeBoxFits(f, cells[ComputeCellAt(cells, u)], u) && (!roomAt || roomAt(u)))
 		{
 			out = u;
 			return true;
@@ -445,7 +445,7 @@ Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double u
 		const double exitClear = ComputeFaceClearance(f, exit);
 		const double hi = (j + 1 < segs.size()) ? segs[j].u1 - ComputeFaceClearance(f, segs[j + 1].face) : segs[j].u1;
 		double fit = 0;
-		if (FindFit(f, cells, ComputeParamAtLength(f, b + exitClear, kExitSlack), hi, fit))
+		if (FindFit(f, cells, ComputeParamAtLength(f, b + exitClear, kExitSlack), hi, r.roomAt, fit))
 		{
 			p.exitSurface = exit.surface;
 			p.uExit = b;

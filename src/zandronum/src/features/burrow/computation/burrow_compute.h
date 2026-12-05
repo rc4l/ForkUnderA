@@ -6,6 +6,7 @@
 #define ZX_BURROW_COMPUTE_H
 
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 namespace zx { namespace burrow {
@@ -104,7 +105,7 @@ double ComputeFaceClearance(const Flight &f, const Face &face);
 enum { TRACE_CAP = 4096 };
 const double TOUCH_TICS = 2.0;
 
-// [MGOOOOOO] What the missile asks of a burrow: the surfaces it may pass, the solid it may cross (0 for the cap), how soon the face must touch it, and for a re-trace from inside, where on the path it is and how much it crossed already.
+// [MGOOOOOO] What the missile asks of a burrow: the surfaces it may pass, the solid it may cross (0 for the cap), how soon the face must touch it, for a re-trace from inside where on the path it is and how much it crossed already, and the map's own word on room at a way out.
 struct Request
 {
 	int surfaces = SURF_None;
@@ -113,6 +114,8 @@ struct Request
 	bool alreadyInside = false;
 	double startU = 0;
 	double distanceUsed = 0;
+	// [MGOOOOOO] Whether the box has room at u by what the cells cannot show (lines beside its path, every sector it overlaps); empty trusts the cells.
+	std::function<bool(double u)> roomAt;
 };
 
 // [MGOOOOOO] The solid it may still cross: BurrowDistance or the cap, less what it already crossed.
