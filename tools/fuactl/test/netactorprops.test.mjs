@@ -5,7 +5,7 @@ import { judgeProps, judgeNetplay, CONFIGS, PHASES, ACTORS, sixtyThirds } from "
 const row = (x, mat, uni, mirror) => ({ c: "ZXPropsGlow", x, ...(mat ? { mat } : {}), ...(uni ? { uni } : {}), ...(mirror ? { mirror: 1 } : {}) });
 const [set, dropped] = PHASES.map((p) => p.want);
 // [Kaori-Chani] With each actor's stencil, gravity and alpha as the phase wants them.
-const extras = ({ fill, grav, alpha }) => ({ ...(fill ? { fill } : {}), ...(grav !== undefined ? { grav } : {}), ...(alpha !== undefined ? { alpha } : {}) });
+const extras = ({ fill, grav, alpha, roll }) => ({ ...(fill ? { fill } : {}), ...(grav !== undefined ? { grav } : {}), ...(alpha !== undefined ? { alpha } : {}), ...(roll ? { roll } : {}) });
 const held = (want, mirror) => ACTORS.map((a, i) => ({ ...row(a.x, want[i].mat, want[i].uni, mirror), ...extras(want[i]) }));
 
 // [Kaori-Chani] Each actor is found by its x and held to its material and own uniform mask, absent meaning none.
@@ -32,6 +32,13 @@ test("a stencil, a gravity and an alpha are held, the alpha exactly only where t
   assert.deepEqual(judgeProps(word, set, { mirror: true, exactAlpha: false }), []);
   assert.deepEqual(judgeProps(held(set, true), set, { mirror: true, exactAlpha: false }),
     ["actor 2: alpha 0.3, not 0.302", "actor 3: alpha 0.6, not 0.603"]);
+});
+
+// [Kaori-Chani] Actor 1's roll is held as the server set it, which a mirror has only from the props at level 3.
+test("a roll is held", () => {
+  const unrolled = held(set, true);
+  unrolled[0] = row(256, "zxglow", 1, true);
+  assert.deepEqual(judgeProps(unrolled, set, { mirror: true }), ["actor 1: roll 0, not 45"]);
 });
 
 // [Kaori-Chani] Actor 3's alpha is its only change, so a level-3 mirror never told its set draws the render word's 63rd.
@@ -69,7 +76,7 @@ test("a snap3 config reads each client's mirrors in both phases and labels its l
   const out = { server: { c: server }, clients: [{ role: "player", player: 0, c: { stale: true } }, { role: "observer", player: 1, c: {} }] };
   const { lines, failed } = await judgeNetplay(out, "MAP01", { config: CONFIGS.find((c) => c.name === "snap3") }, { rows });
   assert.equal(failed, 1);
-  const pass = "each actor holds the server's material, own uniforms, stencil, gravity and alpha";
+  const pass = "each actor holds the server's material, own uniforms, stencil, gravity, alpha and roll";
   assert.deepEqual(lines, [`PASS MAP01 server: ${pass}`, "FAIL MAP01 player player 0: dropped: actor 1: own uniforms 1, not 0",
     `PASS MAP01 observer player 1: ${pass}`]);
   // [Kaori-Chani] Each phase reads all three once; the second reads the stale player again on each of its six retries.

@@ -216,7 +216,7 @@ its uniforms, its args, its stencil colour and its gravity onto the mirror, so a
 the server's args, and the sprite offset, view angles and sprite angles. A told exact alpha is kept
 by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
 itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
-qstate it names.
+qstate it names, and before the recorder reads what the mirror draws.
 `PropsKept` is how many sets this client holds and `PropsStats` where they went -- onto a
 mirror, or held for one that does not exist yet. `LevelUnloaded` and `GhostClearAll` clear them
 with the mirrors, since the next map reissues the ids.

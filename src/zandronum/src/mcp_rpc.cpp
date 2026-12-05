@@ -824,6 +824,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.ownUniforms = uniSet;
 				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
 				r.gravity = FIXED2DBL( mo->gravity );
+				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
 				rows.push_back( r );
 		};
 		if ( InLevel() )

@@ -66,6 +66,7 @@ struct WorldActorRow
 	unsigned ownUniforms = 0;   // [Kaori-Chani] its own uniform values' mask, listed when set
 	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
+	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

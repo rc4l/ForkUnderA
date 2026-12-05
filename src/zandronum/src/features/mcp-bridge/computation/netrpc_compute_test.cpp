@@ -154,6 +154,15 @@ TEST(ComputeWorldActorJson, AStencilAndAGravityAreListedOffTheirDefaults)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"grav\":0.000}"));
 }
 
+// [Kaori-Chani] A roll is listed only off 0, in degrees.
+TEST(ComputeWorldActorJson, ARollIsListedOffZero)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"roll\""));
+	r.roll = 45;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"roll\":45.000}"));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {

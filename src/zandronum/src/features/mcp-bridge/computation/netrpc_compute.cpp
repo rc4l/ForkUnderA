@@ -71,7 +71,8 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.material.empty() ? "" : ",\"mat\":" + Quoted(row.material)) +
 		(row.ownUniforms != 0 ? ",\"uni\":" + std::to_string(row.ownUniforms) : "") +
 		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
-		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") + "}";
+		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +
+		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }

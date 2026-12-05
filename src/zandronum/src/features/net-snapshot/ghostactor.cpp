@@ -3597,6 +3597,15 @@ void zx::netsnapshot::GhostFrame()
 			g_mirrorSyncedState[id] = pose.stateIdx;
 		}
 
+		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
+		// names, before a recording reads what the mirror draws.
+		const SnapGhostSprite & told = g_ghostSprite[id];
+		if ((told.held != 0) && (pose.stateIdx == told.state) && (told.sprite < sprites.Size()))
+		{
+			pActor->sprite = told.sprite;
+			pActor->frame = told.frame;
+		}
+
 		// What the mirror draws after the advance and resync, on change.
 		if ((g_recLastDrawn != NULL) && (fua_csnap_recmirror > 0)
 			&& ((id % (unsigned int)(int)fua_csnap_recmirror) == 0))
@@ -3618,13 +3627,6 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] The word's 63rd, or the exact alpha told for it while it is that 63rd.
 		pActor->alpha = HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT)
 			& SNAP_RS_ALPHA_MASK), g_ghostAlpha[id]);
-		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it names.
-		const SnapGhostSprite & told = g_ghostSprite[id];
-		if ((told.held != 0) && (pose.stateIdx == told.state) && (told.sprite < sprites.Size()))
-		{
-			pActor->sprite = told.sprite;
-			pActor->frame = told.frame;
-		}
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate

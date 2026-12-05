@@ -55,13 +55,16 @@ const setProperty = (tid, prop, value) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, 
 export const STENCIL = 0xff8000, GRAVITY = 0.25, ALPHA = 0.3;
 // [Kaori-Chani] Actor 3's alpha, its only change: a set of a second-byte field alone, which a capture reading the first flags byte never told.
 export const ALONE_ALPHA = 0.6;
+// [Kaori-Chani] Actor 1's roll, SetActorRoll's 8192, the sprite orientation legacy's SetThingSpriteOrientation sends.
+export const ROLL = 45;
 
-// [Kaori-Chani] Script 1 gives actor 1 a tint of its own, takes actor 2's material away and sets its stencil colour,
+// [Kaori-Chani] Script 1 gives actor 1 a tint of its own and a roll, takes actor 2's material away and sets its stencil colour,
 // gravity and an alpha off the render word's 63rds, gives actor 3 such an alpha alone, and spawns actor 4 to take its material away in the same tic,
 // before any capture has seen it; script 2 moves actor 1 to zxred and back in one tic, which lets its own values go on
 // the same material.
 export const SCRIPTS = [
-  { open: false, number: 1, code: [...drop(callFunc(F.uniform3f, [1, s("tint"), 0, 65536, 0])), ...material(2, "none"),
+  { open: false, number: 1, code: [...drop(callFunc(F.uniform3f, [1, s("tint"), 0, 65536, 0])),
+    ...drop(callFunc(ACSF.SetActorRoll, [1, ROLL * 65536 / 360])), ...material(2, "none"),
     ...setProperty(2, APROP.StencilColor, STENCIL), ...setProperty(2, APROP.Gravity, GRAVITY * 65536),
     ...setProperty(2, APROP.Alpha, Math.round(ALPHA * 65536)), ...setProperty(3, APROP.Alpha, Math.round(ALONE_ALPHA * 65536)),
     ...drop(callFunc(ACSF.SpawnSpotForced, [s("ZXPropsGlow"), SPOT, 4, 0])), ...material(4, "none"), PCD.TERMINATE] },
@@ -79,12 +82,12 @@ export function buildNetActorPropsPk3() {
 }
 
 // [Kaori-Chani] What each actor holds after each script: its material's name and own uniform mask, absent for none,
-// and its stencil colour, gravity and alpha, absent for the class's 0, 1 and 1.
+// and its stencil colour, gravity, alpha and roll, absent for the class's 0, 1, 1 and 0.
 const ACTOR2 = { fill: STENCIL, grav: GRAVITY, alpha: ALPHA };
 const ACTOR3 = { mat: "zxglow", alpha: ALONE_ALPHA };
 export const PHASES = [
-  { name: "set", script: 1, want: [{ mat: "zxglow", uni: 1 }, ACTOR2, ACTOR3, {}] },
-  { name: "dropped", script: 2, want: [{ mat: "zxglow" }, ACTOR2, ACTOR3, {}] },
+  { name: "set", script: 1, want: [{ mat: "zxglow", uni: 1, roll: ROLL }, ACTOR2, ACTOR3, {}] },
+  { name: "dropped", script: 2, want: [{ mat: "zxglow", roll: ROLL }, ACTOR2, ACTOR3, {}] },
 ];
 
 // [Kaori-Chani] What is wrong with one instance's actors against `want`; with `mirror`, a snapshot client's, the
@@ -102,6 +105,7 @@ export function judgeProps(actors, want, { mirror = false, exactAlpha = true } =
     if (Math.abs((r.grav ?? 1) - (w.grav ?? 1)) > 0.001) faults.push(`actor ${a.tid}: gravity ${r.grav ?? 1}, not ${w.grav ?? 1}`);
     const alpha = exactAlpha ? (w.alpha ?? 1) : sixtyThirds(w.alpha ?? 1);
     if (Math.abs((r.alpha ?? 1) - alpha) > 0.0005) faults.push(`actor ${a.tid}: alpha ${r.alpha ?? 1}, not ${alpha.toFixed(3)}`);
+    if (Math.abs((r.roll ?? 0) - (w.roll ?? 0)) > 0.01) faults.push(`actor ${a.tid}: roll ${r.roll ?? 0}, not ${w.roll ?? 0}`);
   });
   return faults;
 }
@@ -139,7 +143,7 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
   }
   const lines = members.map((m) => {
     const f = faults.get(m.name);
-    return f.length ? `FAIL ${label} ${m.name}: ${f.join("; ")}` : `PASS ${label} ${m.name}: each actor holds the server's material, own uniforms, stencil, gravity and alpha`;
+    return f.length ? `FAIL ${label} ${m.name}: ${f.join("; ")}` : `PASS ${label} ${m.name}: each actor holds the server's material, own uniforms, stencil, gravity, alpha and roll`;
   });
   return { lines, failed: lines.filter((l) => l.startsWith("FAIL")).length };
 }
