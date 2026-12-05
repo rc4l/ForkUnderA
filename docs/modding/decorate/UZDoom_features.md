@@ -1469,6 +1469,7 @@ actor ModelLamp
 | `+MASTERNOSEE` | Not drawn in its master's own view (a chase camera still shows it). |
 | `+ABSVIEWANGLES` | `A_SetViewAngle`, `A_SetViewPitch` and `A_SetViewRoll` set the view's own angles instead of turning it from the actor's. |
 | `+NOSAVEGAME` | The actor is left out of savegames, and anything pointing at it points at nothing after a load. |
+| `+PLAYERPAWN.MAKEFOOTSTEPS` | The player's steps sound, and splash, from the floor's TERRAIN while they walk. |
 
 Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
 control sector, hurts monsters (UDMF `hurtmonsters`).
@@ -1499,6 +1500,43 @@ actor PassingEmber
         PUFF AB 4 Bright A_FadeOut(0.1)
         Loop
     }
+}
+```
+
+A `MAKEFOOTSTEPS` player steps on the floor's TERRAIN. `StepSounds` plays one sound for either foot; without it the
+feet take turns between `LeftStepSounds` and `RightStepSounds`. A step comes every `WalkStepTics` tics, or
+`RunStepTics` when running, or, with `StepDistance` set, each time the player covers that distance while moving
+faster than `StepDistanceMinVel`. Each step plays at `StepVolume` times the player's `snd_footstepvolume`, and makes
+the terrain's small splash (a full one for a player of `Mass` 200 or more). Every player hears every player's steps.
+
+```
+// TERRAIN
+terrain StoneSteps
+{
+    stepsounds footstep/stone
+    stepvolume 0.7
+    walksteptics 12
+    runsteptics 7
+}
+
+terrain GravelSteps
+{
+    leftstepsounds footstep/gravelleft
+    rightstepsounds footstep/gravelright
+    stepvolume 0.8
+    stepdistance 56
+    stepdistanceminvel 3
+}
+
+floor FLAT5_4 StoneSteps
+floor FLAT10 GravelSteps
+```
+
+```
+// A marine whose steps sound from the floor.
+actor SteppingMarine : DoomPlayer
+{
+    +PLAYERPAWN.MAKEFOOTSTEPS
 }
 ```
 
@@ -1844,6 +1882,9 @@ actor PowerQuietSpeed : PowerSpeed
 - A sprite shifted by `A_SpriteOffset` is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.
 - A view pitched past 90 degrees up or down by `A_SetViewPitch` (a camera without `SPF_FORCECLAMP`) is drawn at 90.
 - `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
+- Footsteps: another player's walking and running are judged from their speed, since only the server has their
+  input. A savegame does not keep the step rhythm. TERRAIN's older `WalkingStepTime` and `RunningStepTime` still
+  load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short `StepDistance` is.
 - Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 
 ## Implementation notes
