@@ -1,8 +1,8 @@
 # features/postprocess
 
 GLDEFS post-process shaders, ported from UZDoom (`uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad`):
-full-screen fragment shaders a mod runs over the 3D scene or over the whole screen. They run on Vulkan
-and WebGPU only. GL Legacy draws without them and says so once at launch.
+full-screen fragment shaders a mod runs over the 3D scene or over the whole screen. They run on every API the backend
+draws with.
 
 ```
 HardwareShader PostProcess <beforebloom|scene|screen>

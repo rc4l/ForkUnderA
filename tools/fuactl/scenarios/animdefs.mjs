@@ -1,4 +1,4 @@
-// [rc4l] An ANIMDEFS wall that changes frame after the level is built, GL against Vulkan: exit 0 when Vulkan shows the frame GL shows.
+// [rc4l] An ANIMDEFS wall that changes frame after the level is built, UZDoom against ours: exit 0 when Vulkan shows the frame UZDoom shows.
 //
 // usage:  node scenarios/animdefs.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

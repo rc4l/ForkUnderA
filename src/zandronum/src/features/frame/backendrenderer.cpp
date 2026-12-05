@@ -179,13 +179,10 @@ namespace zx { namespace frame {
 
 FRenderer *CreateBackendRenderer() { return new FBackendRenderer; }
 
-FRenderer *CreateLaunchRenderer(FRenderer *(*createGL)())
+FRenderer *CreateLaunchRenderer()
 {
-	std::vector<DrivenRenderer> renderers;
 	if (zx::hwrender::BackendOnly()) zx::hwrender::BeginBackendOnly();
-	else if (createGL != NULL) renderers.push_back({ createGL(), kRendererGL });
-	renderers.push_back({ CreateBackendRenderer(), kRendererBackend });
-	return CreateFrameDriver(renderers);
+	return CreateFrameDriver(CreateBackendRenderer());
 }
 
 }} // namespace zx::frame

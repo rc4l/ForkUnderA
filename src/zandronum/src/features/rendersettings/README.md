@@ -4,7 +4,7 @@ The level's render settings that GL and the backend both read. They were GL's gl
 module that lit a surface or walked a view included GL's headers to reach them. They live here now, and
 GL's headers include this module.
 
-- `colormap.h`: `FColormap`, a surface's light and fade colour as both renderers light it, the special
+- `colormap.h`: `FColormap`, a surface's light and fade colour as the renderer lights it, the special
   colormap numbers, and `gl_fixedcolormap`, the colormap a powerup or a script fixes the view in.
 - `rendersettings.h`: `glset` (MAPINFO's light mode, coloured sprite lighting, bright fog, pixel stretch),
   the fog densities, the outside fog's colour, black fog's distance table and the sky's fog strength
@@ -22,13 +22,10 @@ GL's headers include this module.
   `computation/mapoptions_compute` decides between the map's choice and the player's setting, and what the
   `SetGlobalFogParameter` special sets.
 
-The names are GL's, kept so GL's code reads them unchanged.
+The names are GL's, kept from the code they moved out of.
 
 ## In-engine hooks
 
-- `gl/renderer/gl_colormap.h`, `gl/data/gl_data.h`, `gl/renderer/gl_lightdata.h`, `gl/renderer/gl_renderer.h`:
-  include this module in place of the declarations they held.
-- `gl/renderer/gl_lightdata.cpp` `gl_ShadingEnv`: `RenderShadingEnv(GLPortal::inskybox)`.
 - `features/frame/levelrenderer.cpp` `SetFogParams` calls `gl_SetFogParams`.
 - `CMakeLists.txt`: `mapoptions.cpp` registers its MAPINFO options with `DEFINE_MAP_OPTION`, whose table lives in
   a linker section, so it is listed in `add_executable` before `zzautozend.cpp`.

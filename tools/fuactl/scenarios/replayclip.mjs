@@ -76,6 +76,6 @@ export async function judgeLaunch(c, inst, label) {
     : { line: `PASS ${label}: a ${facts.seconds.toFixed(1)} s H.264 clip (${facts.brand}) saved in the launch's own folder`, failed: 0 };
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "replayclip", wad: wad([]), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);

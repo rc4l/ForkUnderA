@@ -139,6 +139,12 @@ void STACK_ARGS call_terms ()
 	}
 }
 
+void I_RunTermsFirstAtExit ()
+{
+	// [Doruk-Aksoy] call_terms empties the list as it runs, so the first registration's later call finds nothing left.
+	atexit (call_terms);
+}
+
 static void STACK_ARGS NewFailure ()
 {
     I_FatalError ("Failed to allocate memory from system heap");

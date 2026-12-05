@@ -1,4 +1,4 @@
-// [rc4l] Steps with no lower or upper texture, against the same room with no steps at all: exit 0 when GL's flood paints each gap with the plane beyond it.
+// [rc4l] Steps with no lower or upper texture, against the same room with no steps at all: exit 0 when UZDoom's flood paints each gap with the plane beyond it.
 //
 // usage:  node scenarios/floodgap.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

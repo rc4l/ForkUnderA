@@ -126,6 +126,9 @@ struct FStartupInfo
 	DWORD BkColor;			// Background color for title banner
 	FString Song;
 	int Type;
+	// [Doruk-Aksoy] uzdoom@c471be4409 -- a mod's GAMEINFO LOADLIGHTS and LOADBRIGHTMAPS, -1 when it says nothing.
+	int LoadLights = -1;
+	int LoadBrightmaps = -1;
 	enum
 	{
 		DefaultStartup,

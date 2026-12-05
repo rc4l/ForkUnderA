@@ -43,14 +43,13 @@ looking at a picture costs a day the first time it is wrong.
   the plane.
 - `planeuv.h`/`.cpp` — `PlaneUVFor`, where a sector plane's texture sits on it, as the mesh's flats, the
   walls' 3D faces and the horizons all lay it; moved from `features/levelmesh/flatmesh.cpp`.
-- `features/sidebyside/surfaceverify.cpp` — `fua_surface_verify` and `fua_surface_mapbake`, which compare all
-  of it against the walls GL's wall cache recorded on a real level. It reads GL's types, so it lives with the other checks against GL.
 
 ## Where it stands, measured
 
-`fua_surface_verify` compares the derivation against the capture on a loaded level. Three ladders,
-because three different things can be wrong and a single number cannot say which. Run them all with
-`node scenarios/surfaceladder.mjs <maps...>`, which also carries the A/B for each candidate rule.
+The measurements below were taken with `fua_surface_verify` and `fua_surface_mapbake`, removed with GL's
+renderer, which they compared against. `fua_surface_verify` compared the derivation against the capture on a loaded level. Three ladders,
+because three different things can be wrong and a single number cannot say which. They ran through
+`node scenarios/surfaceladder.mjs <maps...>`, which also carried the A/B for each candidate rule.
 
 | map | geometry | planes | alignment | of which REAL |
 |---|---|---|---|---|
@@ -288,7 +287,7 @@ everywhere before it can be run once.
 
 ## Where the map-driven bake stands now
 
-`fua_dg_standalone` is **on by default**, and the map-driven bake is the only bake: GL's walk no longer
+The map-driven bake is the only bake: GL's walk no longer
 fills the mesh, so `fua_surface_mapbake_auto` is gone. The two things holding them off were the residual
 against the GL-driven picture and the surface kinds only the BSP walk built; what closed them:
 

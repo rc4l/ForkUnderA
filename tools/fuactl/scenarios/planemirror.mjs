@@ -1,4 +1,4 @@
-// [rc4l] A reflective floor in front of a raised block, GL against Vulkan: exit 0 when Vulkan paints the block's reflection where GL does.
+// [rc4l] A reflective floor in front of a raised block, UZDoom against ours: exit 0 when Vulkan paints the block's reflection where UZDoom does.
 //
 // usage:  node scenarios/planemirror.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

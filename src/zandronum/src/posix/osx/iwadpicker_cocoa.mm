@@ -270,7 +270,7 @@ static NSArray* GetKnownExtensions()
 	cancelled = false;
 
 	app = [NSApplication sharedApplication];
-	// [rc4l] Brand this the same way the game window does (posix/sdl/sdlglvideo.cpp): the picker is
+	// [rc4l] Brand this the same way the game window does (posix/sdl/sdlvideo.cpp): the picker is
 	// the first thing the user sees, so it should not say something different from the title bar
 	// they get a second later. GAMENAME is still "Zandronum" and identifies the engine lineage;
 	// FUA_NAME is what this build actually is.

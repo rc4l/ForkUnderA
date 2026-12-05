@@ -1,4 +1,4 @@
-// [rc4l] A sprite beside a red point light, GL against Vulkan: exit 0 when Vulkan lights the sprite with the light GL works out for its actor.
+// [rc4l] A sprite beside a red point light, UZDoom against ours: exit 0 when Vulkan lights the sprite with the light UZDoom works out for its actor.
 //
 // usage:  node scenarios/actorlight.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

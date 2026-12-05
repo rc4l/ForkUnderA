@@ -28,9 +28,7 @@
 extern HWND Window;
 
 #include "features/hwrender/diligent/dgplatform.h"   // [rc4l] Diligent-free, so this TU still never sees a Diligent header
-#include "mcp_bridge.h"   // [Doruk-Aksoy] MCP_NoFocus
 #include <string>
-using zx::hwrender::Fua_WantEmbeddedWindow;
 
 namespace zx { namespace hwrender {
 
@@ -42,11 +40,7 @@ static LRESULT CALLBACK DgWndProc(HWND h, UINT msg, WPARAM w, LPARAM l)
 	return DefWindowProc(h, msg, w, l);
 }
 
-// [rc4l] Keep the embedded surface exactly over the engine's client area.
-//
-// The engine can change video mode at runtime, and a child that kept its creation-time size would
-// leave a strip of the GL window showing down one edge -- which reads as a rendering bug in the
-// backend rather than a window that is the wrong size.
+// [rc4l] Keep the embedded surface exactly over the engine's client area, as a mode change resizes it.
 void Fua_SyncBackendWindowToParent(void *hwnd)
 {
 	HWND h = (HWND)hwnd;
@@ -85,111 +79,13 @@ void *Fua_CreateBackendWindow(const char *title, int w, int h)
 		registered = true;
 	}
 
-	// [rc4l] w/h are the CLIENT size, not the window size.
-	//
-	// CreateWindow takes the outer rect, so asking for 640x400 gave a 624x361 client area -- and the
-	// backend then rendered the engine's 640x480 2D layer into it. The HUD came out squashed to 75%
-	// height and point-sampled, which made small text unreadable: the "garbled HUD". Any comparison
-	// against a GL screenshot was also being made between two different aspect ratios.
-	// [rc4l] Render into the ENGINE's window when there is one, as a disabled child covering its
-	// client area.
-	//
-	// The backend used to open a window of its own, which made it a spectator: the only way to move
-	// was to drive the game window and watch this one beside it, and the moment you clicked the thing
-	// you were looking at, the keyboard went with it. Embedding fixes that without any input plumbing
-	// at all. WS_DISABLED means the child never takes mouse or keyboard -- Windows routes both to the
-	// parent -- so the engine's existing input path, mouse capture and focus handling all keep working
-	// untouched, while the only pixels on screen are the backend's. GL still draws into the parent
-	// underneath, unseen, which is what keeps the wall cache and the draw lists being fed.
-	//
-	// This is also the first half of taking the window over properly: what is left is stopping the GL
-	// frame underneath, which cannot happen until the backend covers portals and 3D floors.
-	if (Window != NULL && Fua_WantEmbeddedWindow())
-	{
-		RECT cr;
-		GetClientRect(Window, &cr);
-		HWND child = CreateWindowExA(0, "FuaDiligentWnd", title,
-			WS_CHILD | WS_VISIBLE | WS_DISABLED,
-			0, 0, cr.right, cr.bottom,
-			Window, NULL, GetModuleHandle(NULL), NULL);
-		if (child != NULL) return (void *)child;
-		// Fall through to a standalone window if the child could not be made.
-	}
-
-	const DWORD style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
-	RECT rc;
-	rc.left = 0; rc.top = 0; rc.right = w; rc.bottom = h;
-	AdjustWindowRect(&rc, style, FALSE);
-
-	// [rc4l] WS_EX_NOACTIVATE: this window is a viewport, never an input target.
-	//
-	// The backend renders the same camera as the engine's own window, so the way to actually play in
-	// Vulkan today is to drive the game window and watch this one beside it. Without NOACTIVATE that
-	// falls apart the moment it appears -- it takes the foreground on creation, and a click anywhere
-	// on it steals focus from the window that owns the keyboard, so the player stops moving and does
-	// not obviously know why. With it, this window can be clicked, dragged and resized while input
-	// stays where it belongs.
-	//
-	// It is also what keeps a live backend window out of the way of a HANDS-OFF harness run, where
-	// stealing the foreground mid-measurement is worse than merely confusing.
-	HWND hwnd = CreateWindowExA(WS_EX_NOACTIVATE, "FuaDiligentWnd", title,
-		style, CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top,
-		NULL, NULL, GetModuleHandle(NULL), NULL);
-	if (hwnd != NULL)
-	{
-		// [rc4l] Beside the ENGINE's window, and clamped onto the desktop.
-		//
-		// This used to anchor to GetForegroundWindow(), which at creation time is whatever the user
-		// happened to be looking at -- usually a maximised editor. Placing the window eight pixels
-		// past its right edge put it entirely off-screen, so the side-by-side build looked exactly
-		// like the embedded one: a single window, with the second one sitting in nowhere.
-		const int w = rc.right - rc.left, h = rc.bottom - rc.top;
-		RECT work;
-		if (!SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0))
-		{ work.left = work.top = 0; work.right = 1920; work.bottom = 1080; }
-
-		// [rc4l] Make room by moving the ENGINE window, rather than overlapping and hoping.
-		//
-		// Clamping this window into the work area was not enough: if the engine window sits anywhere
-		// but the far left, the two overlap, and the moment the player clicks the game window -- which
-		// they must, to play -- it comes forward and hides the one they wanted to compare against. The
-		// second window looked "down" while it was rendering perfectly behind the first.
-		int y = work.top;
-		RECT er;
-		if (Window != NULL && GetWindowRect(Window, &er))
-		{
-			const int ew = er.right - er.left;
-			if (er.left + ew + 8 + w > work.right)
-				SetWindowPos(Window, NULL, work.left, work.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-			if (GetWindowRect(Window, &er)) y = er.top;
-		}
-		int x = (Window != NULL) ? er.right + 8 : work.left;
-		if (x + w > work.right) x = work.right - w;
-		if (x < work.left) x = work.left;
-		if (y + h > work.bottom) y = work.bottom - h;
-		if (y < work.top) y = work.top;
-
-		// TOPMOST, not TOP: this window never takes focus (WS_EX_NOACTIVATE), so it cannot steal
-		// input, and staying above the game window is the entire point of a side-by-side build.
-		// [Doruk-Aksoy] An instance leaving the user its foreground (MCP_NoFocus) has it under every window instead, as its game window does, so it never sits over the user's clicks.
-		SetWindowPos(hwnd, MCP_NoFocus() ? HWND_BOTTOM : HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
-	}
-	return (void *)hwnd;
-}
-
-// [rc4l] Show or hide the embedded surface, so toggling the backend off is a real A/B.
-//
-// The child covers the engine's client area, so with it visible the GL frame underneath can never be
-// seen -- turning the backend off would freeze the last Vulkan frame on screen rather than reveal
-// what GL is drawing, which is the one comparison worth being able to make instantly. Hiding it
-// uncovers the parent, and GL has been rendering there the whole time.
-void Fua_ShowBackendWindow(void *hwnd, int visible)
-{
-	HWND h = (HWND)hwnd;
-	if (h == NULL || GetParent(h) == NULL) return;
-	if ((IsWindowVisible(h) != 0) == (visible != 0)) return;
-	ShowWindow(h, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
-	if (!visible) InvalidateRect(GetParent(h), NULL, TRUE);
+	// [rc4l] A disabled child covering the engine window's client area, so input stays with the engine's window and the only pixels are the backend's.
+	if (Window == NULL) return NULL;
+	RECT cr;
+	GetClientRect(Window, &cr);
+	HWND child = CreateWindowExA(0, "FuaDiligentWnd", title, WS_CHILD | WS_VISIBLE | WS_DISABLED,
+		0, 0, cr.right, cr.bottom, Window, NULL, GetModuleHandle(NULL), NULL);
+	return (void *)child;
 }
 
 // [rc4l] The engine's own message pump does not service this window, so it would otherwise show as

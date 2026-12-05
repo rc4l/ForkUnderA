@@ -4,11 +4,11 @@ import fs from "node:fs";
 import { windowKind, parseWindowLines, listScript, HIDDEN_DESKTOP_PREFIX, shotScript, resizeScript, gameWindowOf, activateScript, parseShotLine, parseXwd } from "../src/window.mjs";
 
 // [rc4l] Queue #41 was read off a hung GL window and a minimized backend one, with PowerShell written beside the tool each time.
-test("a window is GL's or the backend's by its title", () => {
-  assert.equal(windowKind("Fua v0.3.0  64-bit (experimental fac32fc2f27b)"), "gl");
-  assert.equal(windowKind("Fua 5093018a  64-bit (experimental 5093018a94d5)"), "gl");
+test("a window is the game's by its title", () => {
+  assert.equal(windowKind("Fua v0.3.0  64-bit (experimental fac32fc2f27b)"), "game");
+  assert.equal(windowKind("Fua 5093018a  64-bit (experimental 5093018a94d5)"), "game");
   assert.equal(windowKind("Fua Fatal Error"), null);
-  assert.equal(windowKind("ForkUnderA - Diligent (Vulkan) backend"), "vk");
+  assert.equal(windowKind("ForkUnderA - Diligent (Vulkan) backend"), null, "the backend draws in the game's window");
   assert.equal(windowKind("Default IME"), null);
 });
 
@@ -17,9 +17,9 @@ test("the listing's lines become windows with their state, and anything else is 
   const w = parseWindowLines(text);
   assert.equal(w.length, 2);
   assert.deepEqual(w[0], { hwnd: "290196720", pid: 118836, minimized: false, hung: true,
-    rect: { left: 0, top: 0, right: 1040, bottom: 679 }, title: "Fua v0.3.0 | odd title", kind: "gl" });
+    rect: { left: 0, top: 0, right: 1040, bottom: 679 }, title: "Fua v0.3.0 | odd title", kind: "game" });
   assert.equal(w[1].minimized, true);
-  assert.equal(w[1].kind, "vk");
+  assert.equal(w[1].kind, null);
 });
 
 // [Doruk-Aksoy] A hidden suite's engines sit on desktops of their own, which the user's desktop never lists, so cameraidle and windowresize found no window there.
@@ -56,9 +56,9 @@ test("a resize keeps the window where it stands and sizes the instance's game wi
   assert.match(s, /\[IntPtr\]77/);
   assert.match(s, /MoveWindow\(\$h, \$r\.L, \$r\.T, 900, 700, \$true\)/);
   const w = (pid, kind) => ({ pid, kind, hwnd: `${pid}${kind}` });
-  assert.equal(gameWindowOf([w(1, "vk"), w(2, "gl"), w(1, "gl"), w(1, null)], 1).hwnd, "1gl");
-  assert.equal(gameWindowOf([w(1, null), w(1, "vk")], 1).hwnd, "1vk");
-  assert.equal(gameWindowOf([w(2, "gl")], 1), null);
+  assert.equal(gameWindowOf([w(2, "game"), w(1, null), w(1, "game")], 1).hwnd, "1game");
+  assert.equal(gameWindowOf([w(1, null)], 1), null);
+  assert.equal(gameWindowOf([w(2, "game")], 1), null);
 });
 
 test("a shot line gives whether the window was captured and its client size", () => {

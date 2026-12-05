@@ -549,7 +549,7 @@ LRESULT CALLBACK WndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_SIZE:
 		// [rc4l] windowed-video: the window was resized (dragged, or via vid_setsize). Persist the
 		// new client size so it reopens the same, matching upstream. The render target follows the
-		// client live via OpenGLFrameBuffer::MaybeResizeForScale. See features/windowed-video.
+		// client live via the backend frame buffer's FollowClientSize. See features/windowed-video.
 		if (wParam != SIZE_MINIMIZED && screen != NULL)
 		{
 			if (!screen->IsFullscreen ())

@@ -14,12 +14,9 @@ namespace zx { namespace draw2d {
 static TArray<Quad2D> g_quads;
 static unsigned int   g_gen = 1;
 static int            g_screenW = 0, g_screenH = 0;
-static int            g_target = k2DBoth;
 static std::vector<Quad2D> *g_capture = NULL;   // [rc4l] where quads go while a capture runs
 static int            g_viewQuads = 0;   // [Doruk-Aksoy] how many of the first quads are the view's own
 
-void Set2DTarget(int target) { g_target = target; }
-int  Get2DTarget() { return g_target; }
 
 void Clear2D()
 {
@@ -46,20 +43,14 @@ void EndCapture2D()
 
 void Replay2D(const std::vector<Quad2D> &quads)
 {
-	const int target = g_target;
-	for (const Quad2D &q : quads)
-	{
-		g_target = q.target;
-		Record2D(q);
-	}
-	g_target = target;
+	for (const Quad2D &q : quads) Record2D(q);
 }
 
 void Record2D(const Quad2D &q)
 {
 	if (g_capture != NULL)
 	{
-		if (g_capture->size() < 65536) { g_capture->push_back(q); g_capture->back().target = g_target; }
+		if (g_capture->size() < 65536) g_capture->push_back(q);
 		return;
 	}
 	// [rc4l] A ceiling far past a busy frame's few thousand quads, as the sprite stream has one since an unbounded level mesh once took the process to 47 GB.
@@ -71,7 +62,6 @@ void Record2D(const Quad2D &q)
 		g_screenH = screen->GetHeight();
 	}
 	g_quads.Push(q);
-	g_quads.Last().target = g_target;
 }
 
 const Quad2D *Quads2D(int &count)
@@ -98,7 +88,7 @@ DEV_MODE_CCMD(fua_2d_list)
 	{
 		const Quad2D &q = g_quads[i];
 		if (q.w * q.h < screenArea * 0.25f) continue;
-		Printf("  %u: %.0f,%.0f %.0fx%.0f %s alpha %.2f target %d\n", i, q.x, q.y, q.w, q.h, q.material != NULL ? zx::materials::MaterialName(q.material) : "(fill)", q.a, q.target);
+		Printf("  %u: %.0f,%.0f %.0fx%.0f %s alpha %.2f\n", i, q.x, q.y, q.w, q.h, q.material != NULL ? zx::materials::MaterialName(q.material) : "(fill)", q.a);
 		shown++;
 	}
 	Printf("%u 2D draws, %d of them a quarter of the screen or more\n", g_quads.Size(), shown);

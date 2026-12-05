@@ -50,6 +50,7 @@
 #include "colormatcher.h"
 #include "textures/bitmap.h"
 #include "features/models/computation/modelskin_compute.h"   // [Doruk-Aksoy] the skin a surface draws with
+#include "features/models/computation/voxelface_compute.h"   // [Doruk-Aksoy] a slab's faces as UZDoom winds them
 
 
 
@@ -243,46 +244,28 @@ unsigned int FVoxelModel::AddVertex(FModelVertex &vert, FVoxelMap &check)
 //
 //===========================================================================
 
-void FVoxelModel::AddFace(int x1, int y1, int z1, int x2, int y2, int z2, int x3, int y3, int z3, int x4, int y4, int z4, BYTE col, FVoxelMap &check)
+void FVoxelModel::AddFace(const int corners[4][3], BYTE col, FVoxelMap &check)
 {
 	// [rc4l] fixed64: PivotX/Y/Z are 24.8 fixed -- go through double, not raw division
 	// on the strong type (idiom carried over from the pre-rewrite file).
 	float PivotX = (float)(double(mVoxel->Mips[0].PivotX) / 256.f);
 	float PivotY = (float)(double(mVoxel->Mips[0].PivotY) / 256.f);
 	float PivotZ = (float)(double(mVoxel->Mips[0].PivotZ) / 256.f);
-	int h = mVoxel->Mips[0].SizeZ;
 	FModelVertex vert;
 	unsigned int indx[4];
 
-	vert.u = (((col & 15) * 255 / 16) + 7) / 255.f;
-	vert.v = (((col / 16) * 255 / 16) + 7) / 255.f;
-
-	vert.x =  x1 - PivotX;
-	vert.z = -y1 + PivotY;
-	vert.y = -z1 + PivotZ;
-	indx[0] = AddVertex(vert, check);
-
-	vert.x =  x2 - PivotX;
-	vert.z = -y2 + PivotY;
-	vert.y = -z2 + PivotZ;
-	indx[1] = AddVertex(vert, check);
-
-	vert.x =  x4 - PivotX;
-	vert.z = -y4 + PivotY;
-	vert.y = -z4 + PivotZ;
-	indx[2] = AddVertex(vert, check);
-
-	vert.x =  x3 - PivotX;
-	vert.z = -y3 + PivotY;
-	vert.y = -z3 + PivotZ;
-	indx[3] = AddVertex(vert, check);
-
-	mIndices.Push(indx[0]);
-	mIndices.Push(indx[1]);
-	mIndices.Push(indx[3]);
-	mIndices.Push(indx[1]);
-	mIndices.Push(indx[3]);
-	mIndices.Push(indx[2]);
+	vert.packedNormal = 0;   // [Doruk-Aksoy] A voxel has no normal, as UZDoom's AddFace says, rather than whatever the stack held.
+	zx::models::ComputeVoxelPaletteUV(col, vert.u, vert.v);
+	for (int i = 0; i < 4; i++)
+	{
+		vert.x =  corners[i][0] - PivotX;
+		vert.z = -corners[i][1] + PivotY;
+		vert.y = -corners[i][2] + PivotZ;
+		indx[i] = AddVertex(vert, check);
+	}
+	int triangles[6];
+	zx::models::ComputeVoxelFaceTriangles(triangles);
+	for (int i = 0; i < 6; i++) mIndices.Push(indx[triangles[i]]);
 }
 
 //===========================================================================
@@ -297,10 +280,12 @@ void FVoxelModel::MakeSlabPolys(int x, int y, kvxslab_t *voxptr, FVoxelMap &chec
 	int zleng = voxptr->zleng;
 	int ztop = voxptr->ztop;
 	int cull = voxptr->backfacecull;
+	int corners[4][3];
 
-	if (cull & 16)
+	if (cull & (1 << zx::models::kVoxelTop))
 	{
-		AddFace(x, y, ztop, x+1, y, ztop, x, y+1, ztop, x+1, y+1, ztop, *col, check);
+		zx::models::ComputeVoxelSlabFace(zx::models::kVoxelTop, x, y, ztop, ztop, corners);
+		AddFace(corners, *col, check);
 	}
 	int z = ztop;
 	while (z < ztop+zleng)
@@ -308,29 +293,19 @@ void FVoxelModel::MakeSlabPolys(int x, int y, kvxslab_t *voxptr, FVoxelMap &chec
 		int c = 0;
 		while (z+c < ztop+zleng && col[c] == col[0]) c++;
 
-		if (cull & 1)
+		for (int side = zx::models::kVoxelWest; side <= zx::models::kVoxelSouth; side++)
 		{
-			AddFace(x, y, z, x, y+1, z, x, y, z+c, x, y+1, z+c, *col, check);
-		}
-		if (cull & 2)
-		{
-			AddFace(x+1, y+1, z, x+1, y, z, x+1, y+1, z+c, x+1, y, z+c, *col, check);
-		}
-		if (cull & 4)
-		{
-			AddFace(x, y, z, x+1, y, z, x, y, z+c, x+1, y, z+c, *col, check);
-		}
-		if (cull & 8)
-		{
-			AddFace(x+1, y+1, z, x, y+1, z, x+1, y+1, z+c, x, y+1, z+c, *col, check);
+			if (!(cull & (1 << side))) continue;
+			zx::models::ComputeVoxelSlabFace(side, x, y, z, z+c, corners);
+			AddFace(corners, *col, check);
 		}
 		z+=c;
 		col+=c;
 	}
-	if (cull & 32)
+	if (cull & (1 << zx::models::kVoxelBottom))
 	{
-		int z = ztop+zleng-1;
-		AddFace(x+1, y, z+1, x, y, z+1, x+1, y+1, z+1, x, y+1, z+1, voxptr->col[zleng-1], check);
+		zx::models::ComputeVoxelSlabFace(zx::models::kVoxelBottom, x, y, ztop+zleng, ztop+zleng, corners);
+		AddFace(corners, voxptr->col[zleng-1], check);
 	}
 }
 

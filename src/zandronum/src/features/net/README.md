@@ -4,8 +4,9 @@ Network helpers shared by the features that reach outside the game's own UDP:
 
 - `zx_httpsget` and `zx_httpfile`: one HTTPS GET, as text or streamed to a file, each with its platform backends behind one call.
 - `zx_resolve`: a host resolved to an IPv6 address, which `NETADDRESS_s::LoadFromString` can't do.
+- `zx_curlexit`: the libcurl fetches on worker threads held against the exit. The exit closes the gate, curl's transfer-info callback stops each running fetch, and the exit waits up to 2 s for them before OpenSSL's own exit cleanup runs; a Linux update check crashed in `RAND_status` when exit cleaned OpenSSL up mid-handshake.
 - `zx_offline`: `OfflineLaunch()`, true for a launch given `-offline`, which the browser build always is (`features/web`). Such a launch opens no socket, asks no server registry and checks for no update.
-- `computation/`: the address arithmetic behind them (`hostliteral`, `v6mapped`, `v6prefix`), tested.
+- `computation/`: the address arithmetic behind them (`hostliteral`, `v6mapped`, `v6prefix`) and the fetch counting and exit wait (`fetchgate`), tested.
 
 ## In-engine hooks
 

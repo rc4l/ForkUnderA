@@ -212,6 +212,7 @@ void ResetStartupStateForRestart()
 	DoomStartupInfo.FgColor = 0;
 	DoomStartupInfo.BkColor = 0;
 	DoomStartupInfo.Type = FStartupInfo::DefaultStartup;
+	DoomStartupInfo.LoadLights = DoomStartupInfo.LoadBrightmaps = -1;	// [Doruk-Aksoy] uzdoom@c471be4409 -- the next GAMEINFO decides again.
 
 	// 3. [rc4l] Flush caches that key on identities the rebuild invalidates: fua-caching's
 	//    DECORATE reference table (PClass pointers -- this one crashed for real in

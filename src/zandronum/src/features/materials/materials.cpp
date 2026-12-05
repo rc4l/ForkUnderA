@@ -9,6 +9,7 @@
 #include "features/materials/material.h"
 #include "features/materials/skyboxtexture.h"   // [rc4l] FSkyBox
 #include "features/materials/textureinfo.h"   // [rc4l] gl_GenerateGlobalBrightmapFromColormap
+#include "features/materials/computation/texturepixels_compute.h"   // [Doruk-Aksoy] ComputeTextureMasked
 #include "features/materials/translationpalette.h"   // [rc4l] FTranslationPalette
 #include "r_data/r_translate.h"         // [rc4l] FRemapTable
 
@@ -302,7 +303,8 @@ unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &h
 		return NULL;
 	}
 	// [rc4l] GL's ProcessData: a see-through texture's edge texels take an opaque neighbour's colour, which a wall GL draws unmasked shows and filtering blends in.
-	if (mat->tex->bMasked && !mat->tex->bHasCanvas) FTexture::SmoothEdges(buf, width, height);
+	// [Doruk-Aksoy] It also drops the masked flag of a texture with no hole, which lets a 3D floor's face take decals as UZDoom's does.
+	mat->tex->bMasked = ComputeTextureMasked(mat->tex->bMasked, mat->tex->bHasCanvas, buf, width, height);
 	return buf;
 }
 

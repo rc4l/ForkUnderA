@@ -221,7 +221,7 @@ void CLIENTDEMO_BeginRecording( const char *pszDemoName )
 
 	// [Dusk] Write the network authentication string, we need it to
 	// ensure we have the right WADs loaded.
-	g_ByteStream.WriteString( g_lumpsAuthenticationChecksum.GetChars( ) );
+	g_ByteStream.WriteString( g_lumpsAuthenticationMainChecksum.GetChars( ) );	// [Doruk-Aksoy] features/stock-extras -- the main lumps, whichever stock extras the recorder loaded.
 
 	// [Dusk] Also generate and write the map collection checksum so we can
 	// authenticate the maps.
@@ -1091,7 +1091,7 @@ void CLIENTDEMO_ReadDemoWads( void )
 	// Generate the map collection checksum on our end
 	NETWORK_MakeMapCollectionChecksum( );
 
-	if ( demoHash.Compare( g_lumpsAuthenticationChecksum ) != 0 ||
+	if ( demoHash.Compare( g_lumpsAuthenticationMainChecksum ) != 0 ||
 	     demoMapHash.Compare( g_MapCollectionChecksum ) != 0 )
 	{
 		if ( demo_pure )

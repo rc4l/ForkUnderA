@@ -194,8 +194,7 @@
 #define UWM_TRAY_TRAYID                 32769
 #define UWM_TRAY_NOP                    32770
 #define IDC_WELCOME_VERSION				4019 // [RC] "Welcome" screen.
-#define IDC_WELCOME_VULKAN				4020 // [rc4l] the renderer radios, vid_backend's Vulkan and GL
-#define IDC_WELCOME_GL					4021
+#define IDC_WELCOME_VULKAN				4020 // [rc4l] the renderer radio for vid_backend's Vulkan
 #define IDC_WELCOME_FULLSCREEN			4022
 #define IDC_WELCOME_COMPAT				4023
 #define IDC_WELCOME_SHIFTLABEL			4024

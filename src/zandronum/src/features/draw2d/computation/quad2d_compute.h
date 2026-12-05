@@ -32,8 +32,6 @@ struct Quad2D
 	float       x3, y3, u3, v3;
 	// [Doruk-Aksoy] A free quad's fourth corner (kQuadFree): its corners are (x, y), (lx2, ly2), (x3, y3) and this, top left, bottom left, top right, bottom right, at the rectangle's (u1, v1) to (u2, v2).
 	float       x4, y4;
-	// [rc4l] Which window it is for, a k2D target, stamped by Record2D from Set2DTarget.
-	int         target;
 	// [rc4l] The fixed colormap (gl_fixedcolormap) a weapon layer is drawn under, as GL draws the weapon before resetting it for the HUD; 0 for everything else.
 	int         fixedColormap;
 	// [rc4l] The fuzz shader a fuzzy weapon layer draws with under r_fuzztype (fuzz_compute's kFuzz*), 0 for everything else.

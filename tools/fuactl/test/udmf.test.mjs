@@ -200,6 +200,12 @@ test("the OBJ template ships the prism and every broken file under MODELDEF", as
   for (const file of Object.keys(BROKEN)) assert.ok(`models/${file}` in files, file);
   const modeldef = files["modeldef.txt"].toString("latin1");
   for (const a of ACTORS) assert.ok(modeldef.includes(`Model ${a.name}\n{\n  Path "models/"\n  Model 0 "${a.file}"\n`), a.name);
+  // [Doruk-Aksoy] UZDoom stops on the broken files, so its side has the safe prism alone.
+  const uz = Object.fromEntries(readPk3(buildObjModelPk3({ uzdoom: true })).map((f) => [f.name, f.data]));
+  assert.ok(Object.keys(BROKEN).every((file) => !(`models/${file}` in uz)));
+  assert.equal(uz["models/prism.obj"].toString("latin1"), prismObj(32, 96, { uzdoomSafe: true }));
+  assert.equal((uz["modeldef.txt"].toString("latin1").match(/^Model /gm) || []).length, 1);
+  assert.equal((uz["decorate.txt"].toString("latin1").match(/^Actor /gm) || []).length, 1);
 });
 
 // [Doruk-Aksoy] UZDoom drew the last side in BROWN1 while a face came before the first usemtl, so the prism it is judged by has none, and no face past four corners.
@@ -232,7 +238,11 @@ test("the model render radius template puts the slab's centre where each map nee
   const { buildModelRenderRadiusPk3, BIG } = await import("../scenarios/modelrenderradius.mjs");
   const files = Object.fromEntries(readPk3(buildModelRenderRadiusPk3()).map((f) => [f.name, f.data]));
   assert.match(files["decorate.txt"].toString("latin1"), new RegExp(`Actor ${BIG.name} ${BIG.num}\n\{\n  Radius 16\n`));
-  assert.doesNotMatch(files["modeldef.txt"].toString("latin1"), /Skin/, "the voxel draws with its own palette");
+  assert.match(files["modeldef.txt"].toString("latin1"), /Skin 0 "slab.png"/, "UZDoom hangs on a voxel model with no skin");
+  assert.ok("models/slab.png" in files);
+  assert.doesNotMatch(files["decorate.txt"].toString("latin1"), /RenderRadius/, "ours reaches as far as its model on its own");
+  const uz = Object.fromEntries(readPk3(buildModelRenderRadiusPk3({ renderRadius: 400 })).map((f) => [f.name, f.data]));
+  assert.match(uz["decorate.txt"].toString("latin1"), /\n  RenderRadius 400\n/);
   const textOf = (name) => lumpsOf(files[name])[1].text;
   const count = (text, re) => [...text.matchAll(re)].length;
   assert.equal(count(textOf("maps/MAP01.wad"), new RegExp(`type = ${BIG.num};`, "g")), 2);
@@ -541,9 +551,9 @@ test("the inverted-back template's strip has its floor above its ceiling, which 
   const [u] = textmaps(buildInvertedBackWad());
   const [room, inverted] = u.sector;
   assert.ok(inverted.heightfloor > inverted.heightceiling, "floor above ceiling");
-  assert.equal(inverted.heightfloor, room.heightceiling, "so GL draws no top on the wall between them");
+  assert.equal(inverted.heightfloor, room.heightceiling, "so UZDoom draws no top on the wall between them");
   assert.ok(u.sidedef.some((s) => s.texturemiddle === "REDWALL"));
-  assert.deepEqual(SIDES.map((s) => s.frame || (s.gl ? "gl alone" : "vk")), ["gl alone", "vk"]);
+  assert.deepEqual(SIDES.map((s) => s.name), ["uz", "vk"]);
 });
 
 test("the missing-lower template sinks an untextured recess into the floor and looks at a red wall before it", async () => {
@@ -562,13 +572,7 @@ test("the missing-upper template raises an untextured island's ceiling over the 
   assert.ok(island.heightceiling > room.heightceiling, "the island's ceiling is above the room's");
   assert.ok(u.sidedef.filter((s) => s.sector === 1).every((s) => !s.texturetop), "and no upper closes the step");
   assert.ok(at[0].at.x > 256 && at[0].at.x < 768 && at[0].at.y > 256 && at[0].at.y < 768 && at[0].at.pitch < 0);
-  assert.equal(SIDES[0].cvars.gl_wallcache, 0, "stock GL's fill as the reference");
-});
-
-test("the fill-cache template compares GL with its wall cache off and on over the missing-upper map", async () => {
-  const { SIDES } = await import("../scenarios/missingfillcache.mjs");
-  assert.ok(SIDES.every((s) => s.gl));
-  assert.deepEqual(SIDES.map((s) => (s.cvars || {}).gl_wallcache), [0, undefined]);
+  assert.ok(SIDES[0].uzdoom, "UZDoom's fill as the reference");
 });
 
 test("the sky-hole template leaves the yard's north wall bare under a sky, with a lit room behind it that nothing joins", async () => {

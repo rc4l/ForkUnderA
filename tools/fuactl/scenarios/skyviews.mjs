@@ -1,4 +1,4 @@
-// [rc4l] A sky other than the level's (a Sky2 sector's sky2) seen through each kind of view, GL against Vulkan: exit 0 when Vulkan shows it where GL does in a stacked view, a camera texture, a line mirror and a reflective floor, not the level's sky.
+// [rc4l] A sky other than the level's (a Sky2 sector's sky2) seen through each kind of view, UZDoom against ours: exit 0 when Vulkan shows it where UZDoom does in a stacked view, a camera texture, a line mirror and a reflective floor, not the level's sky.
 //
 // usage:  node scenarios/skyviews.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

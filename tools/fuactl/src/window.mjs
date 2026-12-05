@@ -2,13 +2,11 @@
 import { spawnSync } from "node:child_process";
 import { writePNG } from "./pngcore.mjs";
 
-// [rc4l] Which renderer a window belongs to, by its title: GL's game window, the backend's, or neither.
+// [rc4l] Whether a window is the engine's game window, by its title, which the backend draws inside: "game", or null.
 export function windowKind(title) {
   const t = String(title);
   // [MGOOOOOO] A release's title carries its tag ("Fua v0.3.0"), a build from a tree without tags its commit ("Fua 5093018a").
-  if (/^Fua (v|[0-9a-f]{7,} )/.test(t)) return "gl";
-  if (t.startsWith("ForkUnderA - Diligent")) return "vk";
-  return null;
+  return /^Fua (v|[0-9a-f]{7,} )/.test(t) ? "game" : null;
 }
 
 // [rc4l] The listing script's lines, "hwnd|pid|minimized|hung|left,top,right,bottom|title", as records with their kind; anything else is skipped.
@@ -123,10 +121,9 @@ ${posts}
 `;
 }
 
-// [rc4l] Process pid's game window among windows: GL's when it has one, since the backend's view sits inside it, else the backend's own.
+// [rc4l] Process pid's game window among windows, or null.
 export function gameWindowOf(windows, pid) {
-  const own = windows.filter((w) => w.pid === pid && w.kind);
-  return own.find((w) => w.kind === "gl") ?? own[0] ?? null;
+  return windows.find((w) => w.pid === pid && w.kind === "game") ?? null;
 }
 
 function runPowerShell(script) {
@@ -216,12 +213,12 @@ export function activateEngineWindows(pid, active) {
   return Number(line.split("|")[1]) || 0;
 }
 
-// [rc4l] The engine's windows, and with shot ("gl" or "vk") the first of that kind captured to out.
+// [rc4l] The engine's windows, and with shot the first game window captured to out.
 export function engineWindows({ shot = null, out = null } = {}) {
   if (process.platform !== "win32") throw new Error("fuactl window reads Windows' own window state, so it runs on Windows only");
   const windows = parseWindowLines(runPowerShell(listScript()));
   if (!shot) return { windows };
-  const target = windows.find((w) => w.kind === shot);
+  const target = windows.find((w) => w.kind === "game");
   if (!target) return { windows, shot: null };
   const taken = parseShotLine(runPowerShell(shotScript(target.hwnd, out)));
   return { windows, shot: { hwnd: target.hwnd, out, ...taken, ok: taken.ok && !target.minimized } };

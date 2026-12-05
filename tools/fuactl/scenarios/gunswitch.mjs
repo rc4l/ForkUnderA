@@ -24,7 +24,7 @@ export function buildGunSwitchWad() {
   return wad(mapLumps("MAP01", m));
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 const REBUILDS = /geometry: (\d+) scene rebuilds since load/;
 

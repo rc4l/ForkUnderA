@@ -42,8 +42,6 @@
 // [rc4l] Standalone walks the player's view without GL for its sky surfaces, the automap and the cull, as GL's walk serves GL; about 0.04 ms on wdiex02.
 CVAR(Bool, fua_vis_walk, true, CVAR_FUA_DEV_MODE)
 EXTERN_CVAR(Bool, fua_dg_gpusprites)
-EXTERN_CVAR(Bool, fua_sprite_check)
-EXTERN_CVAR(Bool, fua_shading_check)
 EXTERN_CVAR(Bool, gl_render_things)
 
 namespace zx { namespace frame {
@@ -55,7 +53,7 @@ void WalkParticles(subsector_t *sub, sector_t *sector)
 {
 	if (!gl_render_things) return;
 	for (WORD i = zx::gamecopy::FirstParticleIn(int(sub - subsectors)); i != NO_PARTICLE; i = zx::gamecopy::CopiedParticle(i)->snext)
-		zx::sprites::QueueParticle(zx::gamecopy::CopiedParticle(i), zx::gamecopy::ParticleIdentity(i), sector);
+		zx::sprites::QueueParticle(zx::gamecopy::CopiedParticle(i), sector);
 }
 
 // [rc4l] An actor a stacked view's or mirror's walk reached, its sprite or model derived inside that view.
@@ -94,8 +92,6 @@ const int kSweepChunk = 512;
 void SweepActors(bool ticStream, bool newTic)
 {
 	int verdicts[kSweepVerdicts] = {};
-	// [rc4l] Derived in one batch across the job pool unless a check compares them one at a time against GL.
-	const bool batch = !fua_sprite_check && !fua_shading_check;
 	g_swept.clear();
 	// [Doruk-Aksoy] This view's own matrix, since SceneMVP is the backend's last frame's, or a camera texture's, until this frame records.
 	float viewMvp[16];
@@ -108,7 +104,7 @@ void SweepActors(bool ticStream, bool newTic)
 	if (points == NULL || pointCount != count) count = 0;
 	{
 		ZX_ZONE("scene/actor_sweep");   // [Doruk-Aksoy] the actors culled against the view, before any is derived
-		if (batch && count > 0)
+		if (count > 0)
 		{
 			// [Doruk-Aksoy] Chunks of the records culled on the lanes, their kept lists joined in chunk order so the batch is in record order as one pass made it.
 			const int chunks = zx::jobs::ComputeChunkCount(count, kSweepChunk);
@@ -133,15 +129,6 @@ void SweepActors(bool ticStream, bool newTic)
 				for (int v = 0; v < kSweepVerdicts; v++) verdicts[v] += sc.verdicts[v];
 			}
 		}
-		else
-			for (int i = 0; i < count; i++)
-			{
-				const SweepVerdict v = VerdictOf(points[i], mvp);
-				verdicts[v]++;
-				if (v != kSweepKept) continue;
-				if (batch) g_swept.push_back(&records[i]);
-				else zx::sprites::BuildSprite(records[i]);
-			}
 	}
 	// [Doruk-Aksoy] The tic stream made when it is stale, and every frame shared out between it and the frame's.
 	if (ticStream)
@@ -192,7 +179,7 @@ void StandaloneScene()
 	zx::jobs::Pool().Wake();
 	const zx::levelmesh::SceneScope scene;
 	// [Doruk-Aksoy] The tic stream (features/sprites), on the bindless path only; a camera texture's view keeps it, since its pass leaves it out, so only switching the path off drops it.
-	const bool ticEnabled = fua_dg_gpusprites && zx::hwrender::TicSpritesSupported() && !fua_sprite_check && !fua_shading_check;
+	const bool ticEnabled = fua_dg_gpusprites && zx::hwrender::TicSpritesSupported();
 	const bool ticStream = ticEnabled && zx::levelmesh::PlayerWalkActive();
 	static TicStreamStamp ticBuilt;
 	static bool ticLive = false;
@@ -229,9 +216,7 @@ void StandaloneScene()
 	}
 	if (walked) MarkSeenCameraTextures(walkedSet);
 	// [rc4l] The hitbox view's boxes for the player's view, from the sectors its walk reached as GL's RenderThings takes them.
-#ifndef NO_GL
 	if (zx::levelmesh::PlayerWalkActive()) zx::hitboxviz::CollectBackendFrame(camera, walkedSet.sectors, walkedSet.sectorCount);
-#endif
 	const zx::framephase::Scope actorsPhase(zx::framephase::kPhaseActors);
 	// [Doruk-Aksoy] What the walks reached, so a wide actor whose centre is in a map section out of view is still drawn from a sector under it; a camera's walk marked its own.
 	if (!cameraView) zx::modelreach::MarkReached(walkedSet.sectors, walkedSet.sectorCount);

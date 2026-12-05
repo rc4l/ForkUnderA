@@ -378,6 +378,8 @@ struct NetworkPWAD
 unsigned int	NETWORK_GetIWADSize( void );
 
 extern FString g_lumpsAuthenticationChecksum;
+// [Doruk-Aksoy] features/stock-extras -- the protected lumps without the stock extras, which demos record and check.
+extern FString g_lumpsAuthenticationMainChecksum;
 extern FString g_MapCollectionChecksum;
 
 //*****************************************************************************
@@ -426,6 +428,8 @@ const TArray<NetworkPWAD>&	NETWORK_GetAuthenticatedWADsList( void ); // [SB]
 const char		*NETWORK_GetIWAD( void );
 void			NETWORK_AddLumpForAuthentication( const LONG LumpNumber );
 void			NETWORK_GenerateLumpMD5Hash( const int LumpNum, FString &MD5Hash );
+// [Doruk-Aksoy] features/stock-extras -- whether a joining client's lump checksum is ours with any subset of our stock extras.
+bool			NETWORK_IsAcceptedLumpChecksum( const char *Checksum );
 FString			NETWORK_MapCollectionChecksum( ); // [Dusk]
 void			NETWORK_MakeMapCollectionChecksum( ); // [Dusk]
 

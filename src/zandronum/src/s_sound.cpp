@@ -2324,7 +2324,7 @@ CVAR (Bool, i_pauseinbackground, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 //      returns early, r_NoInterpolate is left true, and TryRunTics then waits out a whole tic --
 //      which is why an idle background window sits at exactly 35 fps and not some other number.
 //   2. The process drops to IDLE_PRIORITY_CLASS.
-//   3. The frame is never PRESENTED: Win32GLFrameBuffer::CanUpdate refuses while inactive, so the
+//   3. The frame is never PRESENTED: Win32BackendFrameBuffer::CanUpdate refuses while inactive, so the
 //      2D pass and the buffer swap are skipped and the window keeps a stale image.
 //
 // i_pauseinbackground already covers (1) and half of (2), and is the right switch for "keep playing

@@ -19,11 +19,3 @@ TEST(RenderInfo, WithoutTheBackendCurrentrendererNamesTheRenderer)
 	EXPECT_STREQ(ComputeRendererName(false, 1), "opengl");
 	EXPECT_STREQ(ComputeRendererName(false, 0), "software");
 }
-
-TEST(RenderInfo, GlIsLiveOnlyForAGlLaunchThatIsNotBackendOnly)
-{
-	EXPECT_TRUE(ComputeGlLive(1, false));
-	EXPECT_FALSE(ComputeGlLive(1, true));
-	EXPECT_FALSE(ComputeGlLive(0, false));
-	EXPECT_FALSE(ComputeGlLive(0, true));
-}

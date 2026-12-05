@@ -72,12 +72,6 @@ async function field(n, spread) {
   await cap.waitTics(c, 8);
 }
 
-async function frameAt(tag, frozen = []) {
-  await c.rpc('player.setpos', at);
-  await cap.waitTics(c, 6);
-  return shot.shotPair(c, tag, { engineBin: EXE, frozen });
-}
-
 // Frame time from the backend's own bench, which renders N frames back to back and reports the mean.
 async function bench(n = 200) {
   const out = String(await cap.exec(c, `fua_diligent_bench ${n}`));

@@ -118,6 +118,8 @@ void STACK_ARGS I_FatalError (const char *error, ...) GCCPRINTF(1,2);
 void addterm (void (*func)(void), const char *name);
 #define atterm(t) addterm (t, #t)
 void popterm ();
+// [Doruk-Aksoy] Registers the terms with atexit again, so exit runs them ahead of the exit handlers of every library loaded until now.
+void I_RunTermsFirstAtExit ();
 
 // Print a console string
 void I_PrintStr (const char *str);

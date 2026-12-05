@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kvxBox, voxelLumps, KVX_TOP } from "../src/kvx.mjs";
+import { kvxBox, voxelLumps, KVX_TOP, kvxSkin } from "../src/kvx.mjs";
+import { decodePNGBytes, px } from "../src/pngcore.mjs";
 
 // [rc4l] R_LoadKVX's own checks, restated: the first x offset is the offset table's size, the last ends the slab data, and the palette fills the tail.
 test("a box voxel has the layout R_LoadKVX accepts", () => {
@@ -35,4 +36,12 @@ test("a box voxel draws only the faces it is given", () => {
 test("a voxel lump sits between the voxel namespace markers", () => {
   const lumps = voxelLumps("COLU", Buffer.from([1]));
   assert.deepEqual(lumps.map((l) => l.name), ["VX_START", "COLU", "VX_END"]);
+});
+
+test("a voxel's skin is its one colour at 8 bits", () => {
+  const skin = decodePNGBytes(kvxSkin([63, 8, 0]));
+  assert.deepEqual([skin.w, skin.h], [4, 4]);
+  assert.deepEqual(px(skin, 0, 0), [252, 32, 0]);
+  assert.deepEqual(px(skin, 3, 3), [252, 32, 0]);
+  assert.deepEqual(px(decodePNGBytes(kvxSkin()), 1, 2), [252, 0, 0], "kvxBox's own default");
 });

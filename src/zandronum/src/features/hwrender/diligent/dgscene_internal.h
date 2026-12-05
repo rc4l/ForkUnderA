@@ -112,16 +112,12 @@ EXTERN_CVAR(Float, fua_dg_skyportal_reach)
 
 EXTERN_CVAR(Bool, fua_dg_bindless)
 EXTERN_CVAR(Int, fua_dg_cull)
-EXTERN_CVAR(Bool, fua_dg_embed)
 EXTERN_CVAR(Int, fua_dg_lightmode)
 EXTERN_CVAR(Bool, fua_dg_loopcommits)
 EXTERN_CVAR(Bool, fua_dg_mirrors_on)
 EXTERN_CVAR(Bool, fua_dg_planemirrors)
 EXTERN_CVAR(Bool, fua_dg_rtmirrors)
 EXTERN_CVAR(Bool, fua_dg_stackportals)
-EXTERN_CVAR(Bool, fua_dg_standalone)
-EXTERN_CVAR(Bool, fua_diligent_live)
-EXTERN_CVAR(Bool, fua_vulkan)
 
 // [rc4l] The camera pitch, which lives outside any header the backend already pulls in.
 extern int viewpitch;
@@ -148,10 +144,24 @@ struct PassContext
 	int   mirrorView = -1;           // [rc4l] the mirror view (MirrorViewOf) whose walk's sprites, models and decals this pass draws, or -1
 	int   stackSlot = -1;            // [rc4l] the stacked view being rendered, or -1
 	float skyCamX = 0.f, skyCamY = 0.f, skyCamZ = 0.f;   // [rc4l] where the skybox camera stood, for the reach test in the world draw
+	bool  hasViewEye = false;        // [Doruk-Aksoy] a mirror or camera pass drawn from viewEye rather than the player's eye
+	float viewEye[3] = { 0.f, 0.f, 0.f };   // [Doruk-Aksoy] that eye in map units, which its fog and light are measured from
 	float clipPlane[4] = { 0.f, 0.f, 0.f, 0.f };   // [rc4l] a mirror's clip plane in mesh space (nx, ny, nz, d), all zero for none
 	bool  gbufBound = false;         // [rc4l] drawing into the G-buffer, which a pipeline with one colour target cannot do
 };
 extern PassContext g_pass;
+
+// [Doruk-Aksoy] Runs `body` with the pass's fog and light measured from (x, y, z) in map units, the outer pass's eye put back after.
+template <class F> inline void WithViewEye(float x, float y, float z, F body)
+{
+	const bool had = g_pass.hasViewEye;
+	const float was[3] = { g_pass.viewEye[0], g_pass.viewEye[1], g_pass.viewEye[2] };
+	g_pass.hasViewEye = true;
+	g_pass.viewEye[0] = x; g_pass.viewEye[1] = y; g_pass.viewEye[2] = z;
+	body();
+	g_pass.hasViewEye = had;
+	for (int i = 0; i < 3; i++) g_pass.viewEye[i] = was[i];
+}
 
 struct SceneVertex
 {
@@ -559,7 +569,6 @@ void UploadActorUniforms(Diligent::IDeviceContext *ctx);
 void ReleaseCameraTargets();
 
 // [rc4l] The frame driver (dgframe.cpp).
-void LiveFrame();
 void RecordPresentInterval();
 // [rc4l] The back buffer as drawn and not yet presented, as top-down RGB the caller deletes; NULL with the reason in report.
 unsigned char *ReadBackBuffer(int &w, int &h, int &format, bool &bgra, FString &report);

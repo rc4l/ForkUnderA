@@ -1,4 +1,4 @@
-// [rc4l] A stacked ceiling looking up at things standing in the room above, GL against Vulkan: exit 0 when Vulkan's stacked view draws the sprites GL's walk through it draws.
+// [rc4l] A stacked ceiling looking up at things standing in the room above, UZDoom against ours: exit 0 when Vulkan's stacked view draws the sprites UZDoom's walk through it draws.
 //
 // usage:  node scenarios/stacksprite.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

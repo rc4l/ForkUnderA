@@ -17,8 +17,7 @@ HardwareShader PostProcess <beforebloom | scene | screen>
 > `HardwareShader PostProcess` blocks as UZDoom writes them, so a block written for UZDoom works here, and
 > the console commands are UZDoom's too.
 >
-> They draw on the Vulkan and WebGPU renderers. GL Legacy parses them and draws without them, and says so
-> once at launch.
+> They draw on every renderer: Vulkan, OpenGL and WebGPU.
 
 ## Usage
 

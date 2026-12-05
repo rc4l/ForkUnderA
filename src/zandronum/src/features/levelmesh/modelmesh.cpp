@@ -27,10 +27,6 @@ namespace zx { namespace levelmesh {
 // [Doruk-Aksoy] ComputeModelSurfaceCorners reads kModelVertexWords words a model vertex and writes five floats a mesh vertex.
 static_assert(sizeof(FModelVertex) == kModelVertexWords * sizeof(float) && sizeof(MeshVertex) == 5 * sizeof(float), "a model vertex's words and a mesh vertex's five floats");
 
-// [rc4l] Who hears the captured pieces (SetModelPieceListener).
-static ModelPieceListener g_pieceListener = NULL;
-
-void SetModelPieceListener(ModelPieceListener listener) { g_pieceListener = listener; }
 
 // [Doruk-Aksoy] What one storage buffer of the backend's device binds, set only by a Vulkan device, which draws model surfaces from resident geometry; 0 for none.
 static unsigned long long g_gpuModelStorage = 0;
@@ -39,9 +35,9 @@ unsigned long long GpuModelStorage() { return g_gpuModelStorage; }
 
 bool ModelLightsPerPixel() { return fua_mesh_modellights; }
 
-bool GpuModelWanted(const FModelGeometry *geometry, ModelCaptureKind kind, bool flatSurface)
+bool GpuModelWanted(const FModelGeometry *geometry, bool flatSurface)
 {
-	return geometry != NULL && ComputeGpuModelWanted(fua_mesh_gpumodels, g_gpuModelStorage > 0, kind == kModelDraw, flatSurface, geometry->gpuState);
+	return geometry != NULL && ComputeGpuModelWanted(fua_mesh_gpumodels, g_gpuModelStorage > 0, flatSurface, geometry->gpuState);
 }
 
 void GpuModelSurfacePiece(const FModelGeometry *geometry, unsigned base1, unsigned base2, float inter, unsigned firstIndex, MeshPiece &mp)
@@ -55,11 +51,9 @@ void GpuModelSurfacePiece(const FModelGeometry *geometry, unsigned base1, unsign
 
 namespace {
 
-// [rc4l] The model being captured: its look, its matrix, its actor, and whether it was derived and only checked.
+// [rc4l] The model being captured: its look and its matrix.
 MeshPiece g_look;
 const float *g_matrix = NULL;
-const void *g_who = NULL;
-ModelCaptureKind g_kind = kModelDraw;
 // [Doruk-Aksoy] The matrix's index among the frame's (DynAddMatrix), added with the model's first surface, or -1.
 int g_matrixIndex = -1;
 
@@ -115,12 +109,10 @@ void ModelPieceLook(int lightLevel, int fogLevel, int extraLight, const FColorma
 	mp.solid = true;
 }
 
-void ModelCaptureBegin(const MeshPiece &look, const float *modelToWorld, const void *who, ModelCaptureKind kind)
+void ModelCaptureBegin(const MeshPiece &look, const float *modelToWorld)
 {
 	g_look = look;
 	g_matrix = modelToWorld;
-	g_who = who;
-	g_kind = kind;
 	g_matrixIndex = -1;
 	g_begins++;
 	g_lastMainView = MainView();
@@ -130,17 +122,11 @@ void ModelCaptureBegin(const MeshPiece &look, const float *modelToWorld, const v
 void ModelCaptureEnd()
 {
 	g_matrix = NULL;
-	g_who = NULL;
 }
 
 bool ModelCaptureActive()
 {
-	// [rc4l] NOT gated on the backend presenting, and that is deliberate -- the sprites are not
-	// either. BackendPresenting means the Diligent window is covering GL's, which is false in a
-	// side-by-side session where BOTH windows are live: gating on it left the Vulkan window with no
-	// models in exactly the configuration used to compare the two renderers. The mesh is what a
-	// backend draws from, so it is filled whenever there is something to put in it.
-	// [rc4l] ...and only from a walk the backend draws again, each kept for its own pass, since wdiexsec's mirror walks once wiped a barrel the player's had already drawn.
+	// [rc4l] Only from a walk the backend draws again, each kept for its own pass, since wdiexsec's mirror walks once wiped a barrel the player's had already drawn.
 	return fua_mesh_models && g_matrix != NULL && DynamicCaptureActive();
 }
 
@@ -168,7 +154,7 @@ void CaptureModelSurface(const FModelGeometry *geometry, unsigned int base1, uns
 	const void *material, int translation)
 {
 	if (!ModelCaptureActive() || geometry == NULL || material == NULL) return;
-	if (GpuModelWanted(geometry, g_kind, g_look.flatSurface))
+	if (GpuModelWanted(geometry, g_look.flatSurface))
 	{
 		EmitGpuModelSurface(geometry, base1, base2, inter, firstIndex, indexCount, material, translation);
 		return;
@@ -270,14 +256,6 @@ void EmitModelSurface(const MeshVertex *tris, unsigned int indexCount, const voi
 	const ModelPlacing at = { true, MirrorCaptureView(), StackCaptureSlot() };
 	ModelSurfacePiece(g_look, at, material, translation, g_look.modelMatrix, mp);
 	NoteLast(mp, mp.material);
-
-	// [rc4l] GL's surfaces are only compared: GL draws its frame before the backend's scene, which clears the stream they would go to.
-	if (g_kind == kModelFromGL)
-	{
-		if (g_pieceListener != NULL) g_pieceListener(g_who, true, mp, tris, (int)indexCount);
-		return;
-	}
-	if (g_kind == kModelChecked && g_pieceListener != NULL) g_pieceListener(g_who, false, mp, tris, (int)indexCount);
 	if (g_matrixIndex < 0) g_matrixIndex = DynAddMatrix(g_matrix);
 	mp.modelMatrix = g_matrixIndex;
 	DynAppend(tris, indexCount, mp);

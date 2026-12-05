@@ -11,20 +11,19 @@
 #include <SDL_syswm.h>
 
 #include "features/hwrender/diligent/dgplatform.h"
-#include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
+#include "features/hwrender/backendonly.h"
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLWindowSystemUsable
+#include "i_system.h"   // [Doruk-Aksoy] I_RunTermsFirstAtExit
 
-// [rc4l] The window the engine's frame buffer made (posix/sdl/sdlglvideo.cpp), NULL before it has one.
+// [rc4l] The window the engine's frame buffer made (posix/sdl/sdlvideo.cpp), NULL before it has one.
 SDL_Window *I_EngineWindow();
 
 namespace zx { namespace hwrender {
 
-void *Fua_CreateBackendWindow(const char *title, int w, int h)
+void *Fua_CreateBackendWindow(const char *, int, int)
 {
-	// [rc4l] A launch without GL made the engine's window without a GL context, so the swapchain takes it over whole.
-	if (BackendOnly() && I_EngineWindow() != NULL) return I_EngineWindow();
-	// [rc4l] Beside GL a window of its own, since SDL nests no window in another and the engine's carries GL's context.
-	return SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, w, h, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | (BackendWindowNeedsGL() ? SDL_WINDOW_OPENGL : 0));
+	// [rc4l] The engine's window, which the swapchain takes over whole.
+	return I_EngineWindow();
 }
 
 bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out)
@@ -55,13 +54,6 @@ bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out)
 
 // [rc4l] Nothing is nested in the engine's window here, so nothing follows it.
 void Fua_SyncBackendWindowToParent(void *) {}
-
-void Fua_ShowBackendWindow(void *window, int visible)
-{
-	if (window == NULL || window == I_EngineWindow()) return;
-	if (visible) SDL_ShowWindow((SDL_Window *)window);
-	else SDL_HideWindow((SDL_Window *)window);
-}
 
 // [rc4l] SDL has one event queue for every window, which the engine already pumps.
 void Fua_PumpBackendWindow(void *) {}
@@ -206,6 +198,9 @@ bool Fua_MakeBackendGLContext(void *window, bool debug, std::string &why)
 	}
 	g_glContext = ctx;
 	g_glWindow = w;
+	// [Doruk-Aksoy] With the driver loaded, so a quit releases the context's objects before the driver's own exit handlers (WSL2's D3D12 runtime) tear it down.
+	static bool termsFirst = false;
+	if (!termsFirst) { I_RunTermsFirstAtExit(); termsFirst = true; }
 	return true;
 }
 

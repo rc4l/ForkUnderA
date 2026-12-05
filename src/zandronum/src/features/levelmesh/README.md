@@ -49,8 +49,7 @@ the weapon and the screen tint alike.
 ## The frame's pieces
 
 The level is baked from the map (`wallcache.cpp`, `flatmesh.cpp`), whole at load and again where a walk
-reaches something that moved, relit or scrolled; GL's walk fills nothing. GL keeps its own replay cache of
-`GLWall`s in `gl/scene/gl_wallcache.cpp`, keyed on the same dirty counters.
+reaches something that moved, relit or scrolled.
 
 A wall or flat whose light is its own sector's is lit from the GPU's sector light table rather than its
 baked shading. The bake names where it believes the light comes from (`WallLightGuess`: the front sector and
@@ -107,36 +106,20 @@ is counted in `levelmesh/dyn_dropped`, and `dumprenderer` prints it as `dyn_vert
   (`ComputeModelTakesLight`), attenuated by the angle it arrives at. UZDoom gathers by section, ours by subsector, so a
   light linked only to a part of the model's section its circle misses is left out here. Only a surface drawn from resident geometry has normals, so a CPU-path surface keeps the CPU
   light (`ComputeActorLightWords`). Scenario `modellights`, against UZDoom (`--uzdoom`).
-- `features/sidebyside/glchecks.cpp`: what GL reports to its observer (`gl/scene/gl_observer.h`), for the
-  checks against GL only, read off GL's types there and handed over through the same calls the walks use.
-  That is GL's scenes (`EnterScene`/`LeaveScene`), walks (`BeginSkyWalk`, `NoteWalkedSubsector`/`NoteWalkedSide`,
-  and `SkyboxWalk`, `StackWalk` and `MirrorWalk` around a portal's walk), sky quads and holes into the walk's
-  list (`WalkSkyList`, `AddViewSkyQuad`, `AddViewSkyHole`), stacked walls (`AddStackWall`), mirror sheens
-  (`AddMirrorSheen`), sprites (`DynAppend`), models (`ModelCaptureBegin` with `kModelFromGL`,
-  `CaptureModelSurface`, `ModelCaptureEnd`) and GL's shading for `fua_shading_check` (`SetShadingOracle`).
-- `gl/scene/gl_drawinfo.cpp` `DrawWalls`: `ComputeWallDrawPath`, so GL batches its own vertices. GL never
-  draws from the mesh, which holds no GL buffer (queue #42, P3; `fua_mesh_blank` empties it to check).
-- `gl/scene/gl_bsp.cpp` and `gl_wallcache.cpp`: `WallCacheEligibility`, `WallCacheStamp` and `ComputeCanReuse`,
-  the rules GL's cache shares with the bake.
-- `gl/renderer/gl_lightdata.cpp` `gl_ShadingEnv`: GL's light settings (light mode, ambient, fog rules, fixed
-  colormap, skybox) for `ComputeShading`, the light model `ShadePiece` lights every piece with;
-  `captureshading.cpp` turns a GL colormap into its input, and `CaptureLevelShading` bakes a level surface
+- `features/rendersettings/rendersettings.cpp` `RenderShadingEnv`: the light settings (light mode, ambient, fog
+  rules, fixed colormap, skybox) for `ComputeShading`, the light model `ShadePiece` lights every piece with;
+  `captureshading.cpp` turns a colormap into its input, and `CaptureLevelShading` bakes a level surface
   without the fixed colormap, which the backend's shader applies.
 - `r_defs.h` `sector_t`: the plane texture placement setters (`SetXOffset`, `AddXOffset`, the Y pair, scales,
   angle, `SetBase`) bump `fua_placement`, so `InvalidateMovedSectors` re-bakes a scrolled floor's flats.
 - `r_defs.h` `side_t::SetLight`: bumps the side's `fua_dirty`, so a wall `Transfer_WallLight` re-lights when its
-  source sector's light changes re-bakes, in GL's wall cache and the bake alike.
+  source sector's light changes re-bakes.
 - `p_sectors.cpp` `sector_t::SetColor` and `SetFade`: bump `fua_dirty`, so a sector recoloured after the bake,
   and every sector it is a 3D floor in, re-bakes with its new colormap.
 - `textures/textures.h` `FTextureManager::GetAnimations`: the ANIMDEFS list, read-only, so the backend gives every
   frame of an animated texture a material slot and remaps baked pieces to the frame showing.
 - `features/frame/standaloneframe.cpp` `StandaloneScene`: `DynClear`, `ClearSprites`, `UpdateProjectedDecals`,
   `InvalidateMovedSectors` with what the walks reached, and `BuildWallDecals` as the walks' decal hook.
-- `gl/data/gl_data.cpp` `gl_RecalcVertexHeights`: calls `RecalcVertexHeights` (`ComputeVertexHeights`), so GL and
-  the bake split walls at the same heights under `r_seamless`, which `ComputeSeamlessFan` ports from
-  `GLWall::SplitLeftEdge` and the rest; a change of `r_seamless` re-bakes the level's walls.
-- `features/sprites/spritebuild.cpp`: `SetModelPieceListener`, so `fua_sprite_check` hears each model piece
-  captured, GL's and the derived one, without the mesh calling the sprites.
 - `hwrender/diligent/dgskyportal.cpp` and `dgskylooks.cpp`: the sky list of the view being drawn.
 - `hwrender/diligent/dgviewtargets.cpp`: `RenderStackPortals`/`DrawStackSurfaces` render each stacked view and
   paint its planes from it.

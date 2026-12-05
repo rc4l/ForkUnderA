@@ -14,71 +14,27 @@ namespace zx { namespace frame {
 
 namespace {
 
-// [rc4l] Which kinds the launch's driver holds, for GLDrawsFrame.
-bool g_driverHasGL = false, g_driverHasBackend = false;
-
 struct FFrameDriver : public FLevelRenderer
 {
-	std::vector<DrivenRenderer> renderers;
+	FRenderer *inner;
 
-	explicit FFrameDriver(const std::vector<DrivenRenderer> &r) : renderers(r)
-	{
-		g_driverHasGL = Has(kRendererGL);
-		g_driverHasBackend = Has(kRendererBackend);
-	}
-	~FFrameDriver()
-	{
-		for (const DrivenRenderer &d : renderers) delete d.renderer;
-	}
+	explicit FFrameDriver(FRenderer *r) : inner(r) {}
+	~FFrameDriver() { delete inner; }
 
-	bool Has(int kind) const
-	{
-		for (const DrivenRenderer &d : renderers) if (d.kind == kind) return true;
-		return false;
-	}
-
-	// [rc4l] Which kinds draw this frame and whose picture shows.
-	FrameRoute Route() const { return zx::hwrender::FrameRouteNow(Has(kRendererGL), Has(kRendererBackend)); }
-
-	// [rc4l] `call` on every renderer, or with a route on those that draw on it.
-	template <class Call> void Every(Call call) { for (const DrivenRenderer &d : renderers) call(d.renderer); }
-	template <class Call> void Drawing(const FrameRoute &r, Call call)
-	{
-		for (const DrivenRenderer &d : renderers) if (ComputeKindDraws(r, d.kind)) call(d.renderer);
-	}
-
-	void PrecacheTexture(FTexture *tex, int cache) { Every([&](FRenderer *x) { x->PrecacheTexture(tex, cache); }); }
+	void PrecacheTexture(FTexture *tex, int cache) { inner->PrecacheTexture(tex, cache); }
 
 	void RenderView(player_t *player)
 	{
-		const FrameRoute r = Route();
-		Drawing(r, [&](FRenderer *x) { x->BeginFrame(player); });
+		inner->BeginFrame(player);
 		BeginPlayerFrame(int(player - players));
-		Drawing(r, [&](FRenderer *x) { x->RenderView(player); });
+		inner->RenderView(player);
 	}
 
-	// [rc4l] The picture of what the player sees, from the kind the route names, else the first renderer.
-	void WriteSavePic(player_t *player, FILE *file, int width, int height)
-	{
-		const int kind = ComputeSavePicKind(Route());
-		for (const DrivenRenderer &d : renderers)
-			if (d.kind == kind) { d.renderer->WriteSavePic(player, file, width, height); return; }
-		if (!renderers.empty()) renderers[0].renderer->WriteSavePic(player, file, width, height);
-	}
-
-	void SaveWritten(const char *path) { Every([&](FRenderer *x) { x->SaveWritten(path); }); }
-
-	void RenderTextureView(FCanvasTexture *tex, AActor *viewpoint, int fov)
-	{
-		Drawing(Route(), [&](FRenderer *x) { x->RenderTextureView(tex, viewpoint, fov); });
-	}
-
-	void RenderCameraRecord(FCanvasTexture *tex, int record, int fov)
-	{
-		Drawing(Route(), [&](FRenderer *x) { x->RenderCameraRecord(tex, record, fov); });
-	}
-
-	void ClearBuffer(int color) { Drawing(Route(), [&](FRenderer *x) { x->ClearBuffer(color); }); }
+	void WriteSavePic(player_t *player, FILE *file, int width, int height) { inner->WriteSavePic(player, file, width, height); }
+	void SaveWritten(const char *path) { inner->SaveWritten(path); }
+	void RenderTextureView(FCanvasTexture *tex, AActor *viewpoint, int fov) { inner->RenderTextureView(tex, viewpoint, fov); }
+	void RenderCameraRecord(FCanvasTexture *tex, int record, int fov) { inner->RenderCameraRecord(tex, record, fov); }
+	void ClearBuffer(int color) { inner->ClearBuffer(color); }
 
 	void Init()
 	{
@@ -87,25 +43,20 @@ struct FFrameDriver : public FLevelRenderer
 		zx::viewsetup::InstallSpriteView();
 	}
 
-	void RemapVoxels() { Every([](FRenderer *x) { x->RemapVoxels(); }); }
-	void DrawRemainingPlayerSprites() { Every([](FRenderer *x) { x->DrawRemainingPlayerSprites(); }); }
-	void OnModeSet() { Every([](FRenderer *x) { x->OnModeSet(); }); }
-	void ErrorCleanup() { Every([](FRenderer *x) { x->ErrorCleanup(); }); }
+	void RemapVoxels() { inner->RemapVoxels(); }
+	void DrawRemainingPlayerSprites() { inner->DrawRemainingPlayerSprites(); }
+	void OnModeSet() { inner->OnModeSet(); }
+	void ErrorCleanup() { inner->ErrorCleanup(); }
 	void SetWindow(int windowSize, int fullWidth, int fullHeight, int stHeight, int trueratio)
 	{
-		Every([&](FRenderer *x) { x->SetWindow(windowSize, fullWidth, fullHeight, stHeight, trueratio); });
+		inner->SetWindow(windowSize, fullWidth, fullHeight, stHeight, trueratio);
 	}
-	void SetupFrame(player_t *player) { Every([&](FRenderer *x) { x->SetupFrame(player); }); }
-	void CopyStackedViewParameters() { Every([](FRenderer *x) { x->CopyStackedViewParameters(); }); }
+	void SetupFrame(player_t *player) { inner->SetupFrame(player); }
+	void CopyStackedViewParameters() { inner->CopyStackedViewParameters(); }
 };
 
 } // namespace
 
-FRenderer *CreateFrameDriver(const std::vector<DrivenRenderer> &renderers) { return new FFrameDriver(renderers); }
-
-bool GLDrawsFrame()
-{
-	return (g_driverHasGL || g_driverHasBackend) && zx::hwrender::FrameRouteNow(g_driverHasGL, g_driverHasBackend).glDraws;
-}
+FRenderer *CreateFrameDriver(FRenderer *renderer) { return new FFrameDriver(renderer); }
 
 }} // namespace zx::frame

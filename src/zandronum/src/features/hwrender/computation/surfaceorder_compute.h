@@ -107,24 +107,6 @@ struct ScenePiece
 
 bool ComputePiecesBefore(const ScenePiece &a, const ScenePiece &b);
 
-// [rc4l] And GL's own rule for sprites, which is NOT the rule above.
-//
-// GL sorts translucent sprites by depth descending, breaking ties by spawn index -- forwards or
-// backwards depending on COMPATF_SPRITESORT, because maps exist that depend on the older behaviour.
-// The port sorts everything translucent together by distance, which is a different answer wherever
-// the two disagree.
-//
-// Both live here deliberately. One authority does not mean every renderer answers the same way --
-// GL is the oracle and its answer is the shipped one -- it means the answers are written down where
-// they can be compared, instead of three lines inside two comparators nobody reads together.
-struct GLSpriteOrder
-{
-	int depth;        // GL's own depth measure for the sprite
-	int spawnIndex;   // GLSprite::index, the order it entered the list
-};
-
-bool ComputeGLSpritesBefore(const GLSpriteOrder &a, const GLSpriteOrder &b, bool compatSpriteSort);
-
 // [rc4l] Whether two runs of n vertices sit in exactly the same places, which lets a translucent surface whose picture moved but whose geometry did not (a scrolling waterfall) be patched without re-sorting the scene.
 template <typename A, typename B>
 bool ComputeSamePositions(const A *a, const B *b, unsigned n)

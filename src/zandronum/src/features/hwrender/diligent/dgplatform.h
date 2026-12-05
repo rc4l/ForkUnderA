@@ -22,7 +22,7 @@ struct BackendWindowHandles
 	const char *canvasId;
 };
 
-// [rc4l] A window for the backend `w` by `h`: the engine's own when GL does not draw into it, inside it where the platform can nest one, else beside it; NULL when none could be made.
+// [rc4l] A window for the backend `w` by `h`: the engine's own, or one nested inside it where the platform needs that; NULL when there is none.
 void *Fua_CreateBackendWindow(const char *title, int w, int h);
 
 // [rc4l] The window's handles for the swapchain; false when its window system is one the backend cannot draw to.
@@ -31,8 +31,6 @@ bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out);
 // [rc4l] Keep a nested window over the engine's client area as it resizes.
 void Fua_SyncBackendWindowToParent(void *window);
 
-// [rc4l] Show or hide a window of the backend's own, so turning it off reveals GL's picture; the engine's own window is left alone.
-void Fua_ShowBackendWindow(void *window, int visible);
 
 // [rc4l] Service a window the engine's event loop does not, once a presented frame.
 void Fua_PumpBackendWindow(void *window);
@@ -49,8 +47,6 @@ bool Fua_RestoreEngineWindow();
 // [rc4l] Make the Vulkan loader findable before the device is made, as a bundle that carries its own must.
 void Fua_PrepareVulkanLoader();
 
-// [rc4l] Whether the backend draws inside the engine's window (fua_dg_embed), from dgframe.cpp.
-bool Fua_WantEmbeddedWindow();
 
 // [Doruk-Aksoy] A throwaway GL context's GL_VERSION, GL_RENDERER and GL_EXTENSIONS, read before the backend's window exists; false with the reason where none could be made (Windows and Linux, beside the OpenGL device).
 bool Fua_ProbeOpenGL(std::string &version, std::string &renderer, std::string &extensions, std::string &why);

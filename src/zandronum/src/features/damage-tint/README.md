@@ -20,7 +20,7 @@ against the actor's own floor plane) — per-pixel falloff on the GPU, no new sh
 
 | file | role |
 |------|------|
-| `damagetint.h/.cpp` | Engine glue: per-actor intensity ramps, per-texture average-color cache, the render hooks. The dedicated server (`SERVER_ONLY`) gets inert stubs; a build without GL keeps the cvars and tints through the Vulkan backend. |
+| `damagetint.h/.cpp` | Engine glue: per-actor intensity ramps, per-texture average-color cache, the render hooks. The dedicated server (`SERVER_ONLY`) gets inert stubs. |
 | `features/gamecopy/tintsubject.h/.cpp` | The game half, read between tics into the render copy: how much a sector hurts (its own damage, else features/sector-damage's table for its special) and whether an actor's floor hurts it unprotected (`TintSubjectOf`). |
 | `computation/damagetint_compute.{h,cpp,_test.cpp}` | Pure math: ramp step, damage-cycle pulse, effective strength, white→floor channel blend. 100% unit coverage. |
 
@@ -31,18 +31,13 @@ against the actor's own floor plane) — per-pixel falloff on the GPU, no new sh
 
 ## In-place anchors (the only edits outside this feature)
 
-1. `gl/scene/gl_sprite.cpp` — include + `DamageTint_BeginSpriteGlow(...)` right after the
-   `SetObjectColor(ThingColor)` in `GLSprite::Draw`, and the paired `DamageTint_EndSpriteGlow()`
-   in the state-restore block at the end of `Draw`.
-2. `gl/scene/gl_weapon.cpp` — include + `DamageTint_WeaponGradient(...)` before the psprite's
-   `Apply`, setting GL's tint and the weapon record's `tint`.
-3. `g_shared/shared_sbar.cpp` — `DamageTint_Arm2D` / `DamageTint_Disarm2D` around the face's
+1. `g_shared/shared_sbar.cpp` — `DamageTint_Arm2D` / `DamageTint_Disarm2D` around the face's
    `DrawTexture`.
-4. The Vulkan backend reads the same gradients: `features/sprites/spritebuild.cpp`
+2. The backend reads the gradients: `features/sprites/spritebuild.cpp`
    (`DamageTint_SpriteGradient` per band into `MeshPiece::tint`), `features/sprites/pspritebuild.cpp`
    (`DamageTint_WeaponGradient` into `Quad2D::tint`) and `features/draw2d/record2d.cpp`
    (`DamageTint_Armed2D` for the face); the shaders' `fuaDamageTint` is `ComputeTintTexel`.
-5. `CMakeLists.txt` — `features/damage-tint/damagetint.cpp` and `features/gamecopy/tintsubject.cpp` in the zdoom source list (no
+3. `CMakeLists.txt` — `features/damage-tint/damagetint.cpp` and `features/gamecopy/tintsubject.cpp` in the zdoom source list (no
    IMPLEMENT_CLASS, so ordering is irrelevant; kept with the other features).
 
 ## Known trade-offs
@@ -51,4 +46,4 @@ against the actor's own floor plane) — per-pixel falloff on the GPU, no new sh
   actor can inherit at most one frame of a stale fade-out. Cosmetic, self-correcting.
 - `averageColor()` expects GL-order RGBA but `FBitmap` stores BGRA — the glue swaps r/b on the way
   out (same gotcha the sky-tint trial hit).
-- GL and Vulkan; the software renderer is untouched.
+- Drawn by the backend on every API.

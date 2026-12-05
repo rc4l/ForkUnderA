@@ -62,7 +62,7 @@ export function buildInventoryAmmoWad() {
   return wad([...mapLumps("MAP01", m), { name: "DECORATE", data: DECORATE }]);
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 // [MGOOOOOO] The player's clips from printinv's line for Clip, -1 when there is none.
 export function clips(text) {

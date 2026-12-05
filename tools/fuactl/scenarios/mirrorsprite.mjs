@@ -1,4 +1,4 @@
-// [rc4l] A line mirror facing a row of pillars behind the player, GL against Vulkan in standalone mode: exit 0 when Vulkan's mirror shows the pillars as GL's does, from a walk of the mirror's own each frame.
+// [rc4l] A line mirror facing a row of pillars behind the player, UZDoom against ours: exit 0 when Vulkan's mirror shows the pillars as UZDoom's does, from a walk of the mirror's own each frame.
 //
 // usage:  node scenarios/mirrorsprite.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -23,7 +23,7 @@ export const VANTAGES = [{ name: "facing", at: { x: 256, y: 380, z: 0, angle: 90
 // [rc4l] The middle of the mirror, where the pillars and the player stand reflected.
 export const BOXES = { MAP01: { mirror: { box: [0.37, 0.35, 0.63, 0.63], ceiling: 2 } } };
 
-export const SIDES = [{ name: "gl", gl: true }, { name: "standalone", cvars: { fua_dg_standalone: 1 } }];
+export const SIDES = [{ name: "uz", uzdoom: true }, { name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mirrorsprite", wad: buildMirrorSpriteWad(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

@@ -198,6 +198,7 @@
 #include "win32/g15/g15.h"
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
+#include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -638,10 +639,8 @@ CVAR (Flag, sv_shotgunstart,		dmflags2, DF2_SHOTGUNSTART);
 //==========================================================================
 
 // [BB/EP] Only necessary to handle ZADF_FORCE_VIDEO_DEFAULTS.
-#ifndef NO_GL
 EXTERN_CVAR(Int, r_lightmode)
 EXTERN_CVAR(Int, r_distfog)
-#endif
 
 // [AK] Added CVAR_CAMPAIGNLOCK and CVAR_GAMEPLAYFLAGSET.
 CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEPLAYFLAGSET)
@@ -685,15 +684,12 @@ CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEP
 	// [AK] Moved everything into a separate function to avoid code duplication.
 	SERVER_FlagsetChanged( self );
 
-#ifndef NO_GL
 	// [BB/EP] This makes r_lightmode and r_distfog handle ZADF_FORCE_VIDEO_DEFAULTS.
-	// [BB] Don't do this on startup since gl.flags is not properly initialized yet.
 	if ( gamestate != GS_STARTUP )
 	{
 		r_lightmode.Callback();
 		r_distfog.Callback();
 	}
-#endif
 }
 
 CVAR (Flag, sv_noidentifytarget,			zadmflags, ZADF_NO_IDENTIFY_TARGET);
@@ -1107,7 +1103,7 @@ void D_Display ()
 	// Dropped here rather than after the render so that everything drawn this frame, including the
 	// console and menus which are drawn late, is captured. See features/draw2d/record.h.
 	zx::draw2d::Clear2D();
-	zx::hwrender::FrameTimingBegin();   // [rc4l] vid_fps per renderer, split at LiveFrame
+	zx::hwrender::FrameTimingBegin();   // [rc4l] vid_fps, split where the backend starts drawing
 
 	cycle_t cycles;
 	
@@ -1392,17 +1388,6 @@ drawfullconsole:
 			const zx::framephase::Scope flipPhase( zx::framephase::kPhaseFlip );
 			screen->Update ();		// page flip or blit buffer
 		}
-
-		// [rc4l] features/hwrender: mirror the frame into the Diligent backend window.
-		//
-		// Until now the backend drew a snapshot taken at upload time, which is enough to benchmark
-		// and to check a screenshot but is not a renderer -- you cannot tell whether geometry, depth
-		// or the camera are right from one still frame. Driving it from the real frame loop with the
-		// live camera is what turns it into something you can walk around in and see wrong.
-		//
-		// Deliberately AFTER screen->Update: the GL frame is the one the player is playing, and the
-		// backend must not be able to stall or corrupt it.
-		zx::hwrender::LiveFrame ();
 	}
 	else
 	{
@@ -2748,6 +2733,17 @@ static FString ParseGameInfo(TArray<FString> &pwads, const char *fn, const char 
 			sc.MustGetString();
 			DoomStartupInfo.Song = sc.String;
 		}
+		// [Doruk-Aksoy] uzdoom@c471be4409 -- a mod turns the stock lights or brightmaps on or off over the player's setting.
+		else if (!nextKey.CompareNoCase("LOADLIGHTS"))
+		{
+			sc.MustGetNumber();
+			DoomStartupInfo.LoadLights = !!sc.Number;
+		}
+		else if (!nextKey.CompareNoCase("LOADBRIGHTMAPS"))
+		{
+			sc.MustGetNumber();
+			DoomStartupInfo.LoadBrightmaps = !!sc.Number;
+		}
 		else
 		{
 			// Silently ignore unknown properties
@@ -2941,11 +2937,37 @@ static void D_DoomInit()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@3810328193 -- the player's settings for the stock lights.pk3 and brightmaps.pk3.
+CVAR(Bool, autoloadlights, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
+CVAR(Bool, autoloadbrightmaps, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
+
+// [Doruk-Aksoy] Loads one stock extra pk3 found beside the engine, marked as loaded automatically so a netgame never lists it.
+static void AddStockExtra(const char *pk3, int gameInfoSays, bool autoload, const char *offSwitch)
+{
+	zx::stockextras::StockExtraIn in;
+	in.gameInfoSays = gameInfoSays;
+	in.autoload = autoload;
+	in.switchedOff = Args->CheckParm(offSwitch) != 0;
+	in.noExtras = Args->CheckParm("-noextras") != 0;
+	in.shareware = (gameinfo.flags & GI_SHAREWARE) != 0;
+	in.dedicated = zx::net::IsServer();
+	if (!zx::stockextras::ComputeLoadStockExtra(in)) return;
+	const char *file = BaseFileSearch(pk3, NULL, true);
+	if (file != NULL && D_AddFile(allwads, file, true, -1))
+	{
+		autoloadedwads.Push(allwads[allwads.Size() - 1]);
+	}
+}
+
 static void AddAutoloadFiles(const char *autoname)
 {
 	// [rc4l] uzdoom@258822ef3 -- the Autoname is a dotted hierarchy now, walked prefix by
 	// prefix, so the separate Group mechanism is gone. The trailing dot simplifies that walk.
 	LumpFilterIWAD.Format("%s.", autoname);
+
+	// [Doruk-Aksoy] uzdoom@3810328193, uzdoom@c471be4409 -- UZDoom's stock lights and brightmaps, from their own pk3s beside the core pk3.
+	AddStockExtra("lights.pk3", DoomStartupInfo.LoadLights, autoloadlights, "-nolights");
+	AddStockExtra("brightmaps.pk3", DoomStartupInfo.LoadBrightmaps, autoloadbrightmaps, "-nobrightmaps");
 
 	if (!(gameinfo.flags & GI_SHAREWARE) && !Args->CheckParm("-noautoload"))
 	{

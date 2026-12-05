@@ -2187,23 +2187,15 @@ OptionValue Renderers
 	1.0, "OpenGL"
 }
 
-// [rc4l] The renderer the next launch draws with (vid_backend, features/hwrender): on a Mac Vulkan runs on Metal through MoltenVK.
+// [Doruk-Aksoy] The renderer the next launch draws with (vid_backend, features/hwrender): Vulkan or OpenGL (3), and on a Mac Vulkan alone, on Metal through MoltenVK.
 OptionValue Backends
 {
 	1, "Vulkan (Recommended)"
-	0, "GL (Legacy)"
-}
-// [Doruk-Aksoy] Windows builds the same renderer on OpenGL too (vid_backend 3).
-OptionValue BackendsWindows
-{
-	1, "Vulkan (Recommended)"
 	3, "OpenGL"
-	0, "GL (Legacy)"
 }
 OptionValue BackendsMac
 {
 	1, "Vulkan on Metal (Recommended)"
-	0, "GL (Legacy)"
 }
 OptionValue BackendsWeb
 {
@@ -2308,7 +2300,7 @@ OptionMenu VideoModeMenu
 	}
 	IfOption(Windows)
 	{
-		RestartOption "Renderer",		"vid_backend", "BackendsWindows", "vid_backend_launched"
+		RestartOption "Renderer",		"vid_backend", "Backends", "vid_backend_launched"
 	}
 	IfOption(Unix)
 	{

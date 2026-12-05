@@ -32,4 +32,9 @@ void ComputeSubnetBroadcast(const unsigned char ip[4], unsigned char out[4])
 		out[i] = (i < networkOctets) ? ip[i] : 255;
 }
 
+uint32_t ComputeLanListenInAddr(uint32_t boundInAddr, bool hearsBroadcastsOnBoundAddress)
+{
+	return hearsBroadcastsOnBoundAddress ? boundInAddr : 0;
+}
+
 } // namespace zx

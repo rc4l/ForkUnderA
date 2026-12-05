@@ -1,8 +1,8 @@
-// [rc4l] A light below a platform's edge with r_lights_checkside off, GL against Vulkan: exit 0 when Vulkan lights the platform's top from below as GL does once the side test is off.
+// [rc4l] A light below a platform's edge, UZDoom against ours: exit 0 when Vulkan leaves the platform's top unlit as UZDoom's side test does, and lights it from below with r_lights_checkside off, which UZDoom lacks.
 //
 // usage:  node scenarios/checkside.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, GL_VS_VULKAN } from "../src/template.mjs";
+import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
 
 // [rc4l] A dark room whose north half is a platform 64 high, and a light low in the south half beside its edge: the platform's top is above the light, a floor the light is below.
 export function buildCheckSideWad() {
@@ -20,9 +20,13 @@ export function buildCheckSideWad() {
 export const VANTAGES = [{ name: "platform", at: { x: 512, y: 760, z: 64, angle: 270, pitch: 25 } }];
 
 // [rc4l] The platform's top near the edge, which the light below reaches only with the side test off.
-export const BOXES = { MAP01: { top: { box: [0.2, 0.55, 0.8, 0.95], ceiling: 3 } } };
+export const BOXES = { MAP01: {
+  top: { box: [0.2, 0.55, 0.8, 0.95], ceiling: 3 },
+  topNoCheck: { box: [0.2, 0.55, 0.8, 0.95], pair: ["vk", "vkNoCheck"], floor: 4 },
+} };
 
-export const SIDES = GL_VS_VULKAN.map((s) => ({ ...s, cvars: { r_lights_checkside: 0 } }));
+// [Doruk-Aksoy] UZDoom always tests the side, so ours with the test off is judged against ours with it on.
+export const SIDES = [...UZDOOM_VS_OURS, { name: "vkNoCheck", cvars: { r_lights_checkside: 0 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "checkside", wad: buildCheckSideWad(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

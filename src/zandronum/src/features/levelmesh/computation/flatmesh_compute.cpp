@@ -329,21 +329,6 @@ bool ComputeStackVisible(const unsigned int *bits, int words, int id, int slot, 
 	return (bits[bit >> 5] & (1u << (bit & 31))) != 0;
 }
 
-int ComputeSlotCount(const unsigned int *bits, int words, int ids, int slot, int walkSlots)
-{
-	int count = 0;
-	for (int id = 0; id < ids; id++) if (ComputeStackVisible(bits, words, id, slot, walkSlots)) count++;
-	return count;
-}
-
-int ComputeSlotDiffers(const unsigned int *a, int aWords, const unsigned int *b, int bWords, int ids, int slot, int walkSlots)
-{
-	int differ = 0;
-	for (int id = 0; id < ids; id++)
-		if (ComputeStackVisible(a, aWords, id, slot, walkSlots) != ComputeStackVisible(b, bWords, id, slot, walkSlots)) differ++;
-	return differ;
-}
-
 bool ComputePassDraws(const unsigned int *bits, int words, int id, int passSlot, int walkSlots)
 {
 	return passSlot < 0 || id < 0 || ComputeStackVisible(bits, words, id, passSlot, walkSlots);
@@ -425,9 +410,9 @@ bool ComputeDrawsDynamicPiece(int pieceMirrorView, int pieceStackSlot, int piece
 	return pieceMirrorView == drawingMirrorView && pieceStackSlot == drawingStackSlot && pieceOnMirror == drawingMirrorFace;
 }
 
-bool ComputeRendersMirror(bool walkedByGL, bool standalone, bool onScreen)
+bool ComputeRendersMirror(bool walked, bool unwalked, bool onScreen)
 {
-	return walkedByGL || (standalone && onScreen);
+	return walked || (unwalked && onScreen);
 }
 
 bool ComputeOwnsFrameCapture(bool mainView, int sceneNesting)

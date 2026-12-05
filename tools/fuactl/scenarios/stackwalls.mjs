@@ -1,4 +1,4 @@
-// [rc4l] A tall stacked room beside a lower stacked annex with a plain pillar in it: exit 0 when Vulkan shows the stacked view over the annex as GL does.
+// [rc4l] A tall stacked room beside a lower stacked annex with a plain pillar in it: exit 0 when Vulkan shows the stacked view over the annex as UZDoom does.
 //
 // usage:  node scenarios/stackwalls.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

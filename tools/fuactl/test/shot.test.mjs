@@ -36,8 +36,6 @@ test("a burst's repeat note names the causes to rule out", () => {
   assert.equal(repeatNote([]), null);
   assert.match(repeatNote([1]), /^capture 1 repeats the one before byte for byte: a still scene does that, .*fua_render_in_background 0/);
   assert.match(repeatNote([1, 2]), /^captures 1, 2 repeat the one before byte for byte: /);
-  assert.match(repeatNote([3], { side: "vk" }), /Vulkan capture also shows a HUD animation slower .*fuactl window --shot gl/);
-  assert.doesNotMatch(repeatNote([3], { side: "gl" }), /Vulkan/);
   assert.doesNotMatch(repeatNote([3]), /NOT RESPONDING|fuactl hang/);
 });
 
@@ -69,4 +67,21 @@ test("stepping a paused sim listens for the refreeze before asking for the step"
 
 test("a build compiles the engine, its data pk3s and the server registry", () => {
   for (const t of ["zdoom", ...PK3_TARGETS, "forkundera-server-registry"]) assert.ok(BUILD_TARGETS.includes(t), t);
+  for (const t of ["brightmaps_pk3", "lights_pk3"]) assert.ok(PK3_TARGETS.includes(t), `${t}: the stock extras the engine autoloads from beside it`);
+});
+
+test("a frozen shot resumes the sim after its picture unless told to leave it paused", async () => {
+  const { shotFrozen } = await import("../src/shot.mjs");
+  const { encodePNG } = await import("../src/pngcore.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-frozen-"));
+  const fake = (calls) => ({ onEvent: () => () => {}, rpc: async (m, a) => {
+    calls.push(m);
+    if (m === "console.exec" && a.text.startsWith("fua_diligent_shot ")) fs.writeFileSync(a.text.slice(18), encodePNG(4, 4, Buffer.alloc(48, 90)));
+    return {};
+  } });
+  const resumed = [], held = [];
+  assert.ok((await shotFrozen(fake(resumed), "r", { outDir: dir })).vk);
+  assert.ok((await shotFrozen(fake(held), "h", { outDir: dir, resume: false })).vk);
+  assert.equal(resumed.at(-1), "sim.resume");
+  assert.ok(!held.includes("sim.resume"));
 });
