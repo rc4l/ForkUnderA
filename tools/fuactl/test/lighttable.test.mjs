@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readWad } from "../src/udmf.mjs";
-import { buildLightTableWad, compareEachSetting, ROOMS, SETTINGS, VANTAGES } from "../scenarios/lighttable.mjs";
+import { buildLightTableWad, compareEachSetting, ROOMS, SETTINGS, VANTAGES, BOXES } from "../scenarios/lighttable.mjs";
+import { apiOptions, judgedAgainstUzdoom, picturesAsTemplate, compareTemplate } from "../src/template.mjs";
 import { judgeLightTableSends, meanOf, SENT_CEILING } from "../scenarios/lighttablesends.mjs";
 
 test("MAP01 holds every light table room and MAP02 all but the 3D floor's, each with the script that changes them", () => {
@@ -27,6 +28,25 @@ test("compareEachSetting runs the comparison under every setting on both sides, 
   assert.deepEqual(r.lines, SETTINGS.map((s) => `${s.name}: PASS view`));
   assert.equal(r.failed, 3);
   assert.equal(r.refused, true);
+});
+
+// [Doruk-Aksoy] It rebuilt UZDoom's sides itself, so its OpenGL pass drew ours on Vulkan and --no-uzdoom still launched UZDoom.
+test("compareEachSetting keeps the sides and pinning a pass gave it, each side taking the setting", async () => {
+  const asked = [];
+  await compareEachSetting({ name: "lt", pinTics: false, sides: [{ name: "vk", commands: ["stat fps"] }, { name: "ogl_vk", api: "opengl" }] }, async (o) => { asked.push(o); return { lines: [], failed: 0 }; });
+  assert.deepEqual(asked[1].sides, [{ name: "vk", commands: ["stat fps", "r_lightmode 3"] }, { name: "ogl_vk", api: "opengl", commands: ["r_lightmode 3"] }]);
+  assert.ok(asked.every((a) => a.pinTics === false));
+});
+
+test("a pass treats compareEachSetting as compareTemplate: UZDoom stays the reference with UZDoom, and Vulkan is without it", () => {
+  const opts = { name: "lighttable", maps: ["MAP01"], vantages: VANTAGES, boxes: BOXES };
+  assert.ok(picturesAsTemplate(compareEachSetting) && picturesAsTemplate(compareTemplate) && !picturesAsTemplate(async () => ({})));
+  assert.ok(judgedAgainstUzdoom(opts, compareEachSetting));
+  assert.deepEqual(apiOptions("opengl")(opts, compareEachSetting).sides, [{ name: "uz", uzdoom: true }, { name: "vk", api: "opengl" }]);
+  const alone = apiOptions("opengl", { uzdoom: false })(opts, compareEachSetting);
+  assert.equal(alone.pinTics, false);
+  assert.ok(alone.sides.length === 2 && alone.sides.every((s) => !s.uzdoom));
+  assert.deepEqual(alone.sides.map((s) => s.api), [undefined, "opengl"]);
 });
 
 test("light changes the table carries pass, and no tic, no change or records sent again fail", () => {

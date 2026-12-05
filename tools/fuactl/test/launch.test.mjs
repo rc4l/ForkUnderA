@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
@@ -645,3 +645,23 @@ test("watchFatal calls back once the log holds a fatal error, and not before", a
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+
+// [Doruk-Aksoy] netstockextras' copy without Linux's binary threw an unheard spawn 'error' that ended the whole suite, where it should fail one launch.
+test("started rejects, naming the binary, when the binary is missing", async () => {
+  const missing = path.join(os.tmpdir(), "fuactl-no-such-engine", "forkundera");
+  await assert.rejects(started(spawn(missing, [], { stdio: "ignore" }), missing), (e) => e.message === `${missing} could not start: ENOENT`);
+});
+
+test("started resolves once the process has started", async () => {
+  const proc = new EventEmitter();
+  const p = started(proc, "x");
+  proc.emit("spawn");
+  await p;
+});
+
+test("started names an error without a code by its message", async () => {
+  const proc = new EventEmitter();
+  const p = started(proc, "x");
+  proc.emit("error", new Error("refused"));
+  await assert.rejects(p, /x could not start: refused/);
+});

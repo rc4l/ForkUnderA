@@ -35,16 +35,17 @@ export function extrasAdded(logText) {
 
 // [Doruk-Aksoy] A runnable copy of the engine's folder with lights.pk3 replaced, files linked where the disk allows and copied where not.
 export function editedEngineDir(engine, lightsPk3, { tmp = os.tmpdir(), _fs = fs } = {}) {
-  const from = path.dirname(engine);
+  const from = path.dirname(engine), binary = path.basename(engine);
   const dir = _fs.mkdtempSync(path.join(tmp, "netstockextras-"));
   for (const name of _fs.readdirSync(from)) {
-    if (!/\.(exe|dll|pk3)$/i.test(name) || name.toLowerCase() === "lights.pk3") continue;
+    // [Doruk-Aksoy] The engine by its own name, since Linux's has no extension, and Linux's .so libraries beside Windows' dlls.
+    if ((name !== binary && !/\.(exe|dll|pk3|so(\.\d+)*)$/i.test(name)) || name.toLowerCase() === "lights.pk3") continue;
     const src = path.join(from, name);
     if (!_fs.statSync(src).isFile()) continue;
     try { _fs.linkSync(src, path.join(dir, name)); } catch { _fs.copyFileSync(src, path.join(dir, name)); }
   }
   _fs.writeFileSync(path.join(dir, "lights.pk3"), lightsPk3);
-  return { dir, engine: path.join(dir, path.basename(engine)) };
+  return { dir, engine: path.join(dir, binary) };
 }
 
 // [Doruk-Aksoy] One check of a client's join and the extras it loaded, as a line and a fail count.

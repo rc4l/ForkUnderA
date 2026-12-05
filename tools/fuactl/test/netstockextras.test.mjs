@@ -30,6 +30,15 @@ test("the edited folder carries the engine's binaries and pk3s with lights.pk3 r
   assert.equal(fs.readFileSync(path.join(out.dir, "fua_core.pk3"), "utf8"), "core");
 });
 
+// [Doruk-Aksoy] Linux's binary has no extension and its libraries are .so files, so a copy by extension alone left the suite spawning a missing engine.
+test("the edited folder carries a Linux engine and its shared libraries", () => {
+  const from = fs.mkdtempSync(path.join(os.tmpdir(), "nse-src-"));
+  for (const [name, data] of [["forkundera", "elf"], ["libdiscord.so", "so"], ["libfoo.so.1", "so1"], ["fua_core.pk3", "core"], ["CMakeCache.txt", "x"]]) fs.writeFileSync(path.join(from, name), data);
+  const out = editedEngineDir(path.join(from, "forkundera"), Buffer.from("edited"));
+  assert.equal(fs.readFileSync(out.engine, "utf8"), "elf");
+  assert.deepEqual(fs.readdirSync(out.dir).sort(), ["forkundera", "fua_core.pk3", "libdiscord.so", "libfoo.so.1", "lights.pk3"]);
+});
+
 test("a file the disk cannot link is copied instead", () => {
   const from = fs.mkdtempSync(path.join(os.tmpdir(), "nse-src-"));
   fs.writeFileSync(path.join(from, "forkundera.exe"), "exe");

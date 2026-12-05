@@ -350,7 +350,7 @@ export function apiOptions(api, { uzdoom = true } = {}) {
     if (!run.readsBackAtOnce && (opts.needs || []).includes("readback")) return { skip: `it reads each presented frame back at once, which ${run.label} does only later` };
     // [Doruk-Aksoy] With no UZDoom on the machine (Linux), a picture judged against UZDoom is judged against our Vulkan instead, and a scenario judged by UZDoom's own run is skipped.
     if (!uzdoom && judgedAgainstUzdoom(opts, compare)) {
-      if (compare !== compareTemplate) return { skip: "it is judged by UZDoom's own run, and --no-uzdoom has none" };
+      if (!picturesAsTemplate(compare)) return { skip: "it is judged by UZDoom's own run, and --no-uzdoom has none" };
       return apiOptions(api)({ ...opts, pinTics: false, sides: (opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
     }
     const sides = opts.sides || UZDOOM_VS_OURS;
@@ -379,7 +379,12 @@ export function noUzdoomAdjust(inner) {
 
 // [Doruk-Aksoy] Whether a scenario runs UZDoom: a side that says so, or compareTemplate's default sides.
 export function judgedAgainstUzdoom(opts, compare = compareTemplate) {
-  return opts.sides ? opts.sides.some((s) => s.uzdoom) : compare === compareTemplate && !compare.netgame;
+  return opts.sides ? opts.sides.some((s) => s.uzdoom) : picturesAsTemplate(compare) && !compare.netgame;
+}
+
+// [Doruk-Aksoy] compareTemplate, or a compare marked sidesFromOpts that runs it on the sides a pass gives it, so the pass may swap them.
+export function picturesAsTemplate(compare) {
+  return compare === compareTemplate || compare.sidesFromOpts === true;
 }
 
 // [Doruk-Aksoy] The passes a suite runs, null being each scenario as written: that and OpenGL against Vulkan by default, one API alone when asked, or as written alone.

@@ -2,7 +2,7 @@
 //
 // usage:  node scenarios/lighttable.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareTemplate, uzdoomVsOurs } from "../src/template.mjs";
+import { runScenarioIfMain, compareTemplate, UZDOOM_VS_OURS } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { acs0, callSpecial, PCD } from "../src/acs.mjs";
 
@@ -79,17 +79,21 @@ export const SETTINGS = [
 
 // [rc4l] compareTemplate (or compare) under each setting, its lines named by the setting.
 // [Doruk-Aksoy] Both sides take the setting, and ours is pictured at UZDoom's map tic since the rooms change every tic.
+// [Doruk-Aksoy] On the sides the pass gave it, so an OpenGL pass draws ours on OpenGL and --no-uzdoom judges it against Vulkan.
 export async function compareEachSetting(opts, compare = compareTemplate) {
   const lines = [];
   let failed = 0, refused = false;
+  const sides = opts.sides || UZDOOM_VS_OURS;
   for (const s of SETTINGS) {
-    const r = await compare({ ...opts, name: `${opts.name}_${s.name.replace(/ /g, "")}`, sides: uzdoomVsOurs({ commands: s.commands }), pinTics: true });
+    const withSetting = sides.map((d) => ({ ...d, commands: [...(d.commands || []), ...s.commands] }));
+    const r = await compare({ ...opts, name: `${opts.name}_${s.name.replace(/ /g, "")}`, sides: withSetting, pinTics: opts.pinTics ?? true });
     lines.push(...r.lines.map((l) => `${s.name}: ${l}`));
     failed += r.failed;
     refused = refused || !!r.refused;
   }
   return { lines, failed, refused };
 }
+compareEachSetting.sidesFromOpts = true;
 
 runScenarioIfMain(import.meta.url, () => ({ name: "lighttable", wad: buildLightTableWad(), maps: ["MAP01"], vantages: VANTAGES, boxes: BOXES }),
   compareEachSetting);

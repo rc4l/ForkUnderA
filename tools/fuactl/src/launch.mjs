@@ -364,10 +364,20 @@ export async function launchInstance(opts = {}) {
       ZANDRONUM_BRIDGE_NO_FOCUS: launchesWithoutFocus(opts) ? "1" : "",
     },
   });
+  // [Doruk-Aksoy] A binary that cannot start fails this launch, where its unheard 'error' event ended the whole suite.
+  try { await started(proc, command.exe); } finally { if (!proc.pid) fs.closeSync(stdioFd); }
   if (!opts.logDir && proc.pid) {
     try { writeLogDirOwner(logDir, { enginePid: proc.pid }); } catch { /* [Doruk-Aksoy] Without it the folder is kept a day, as an older launch's is. */ }
   }
   return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden, cvars: { ...opts.cvars } };
+}
+
+// [Doruk-Aksoy] Resolves once proc has started, and rejects naming what could not start when it never does.
+export function started(proc, what) {
+  return new Promise((resolve, reject) => {
+    proc.once("spawn", resolve);
+    proc.once("error", (e) => reject(new Error(`${what} could not start: ${e.code || e.message}`)));
+  });
 }
 
 // [rc4l] How proc ended ({ code, signal }) once it has, or null when it is still running after timeoutMs.
