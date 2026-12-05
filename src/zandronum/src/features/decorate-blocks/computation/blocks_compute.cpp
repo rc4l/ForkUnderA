@@ -70,6 +70,11 @@ bool ComputeReturnsAgree(const BlockReturn *kinds, unsigned count)
 	return true;
 }
 
+bool ComputeBlockResolved(bool statementsResolved, int errorsBefore, int errorsAfter)
+{
+	return statementsResolved && errorsAfter == errorsBefore;
+}
+
 // [Doruk-Aksoy] Whether two names match, case aside, as DECORATE's names do.
 static bool SameName(const char *a, const char *b)
 {

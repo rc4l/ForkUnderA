@@ -129,13 +129,19 @@ struct FStateExpression
 	// or a script from one that does not. Defaulted here rather than at the two sites that
 	// build an entry, so every construction path starts false, including any added since.
 	bool callsSpecial = false;
+	// [Doruk-Aksoy] Parsed in a weapon's or an item's state, where self is the player and not the owner.
+	bool selfAmbiguous = false;
 };
 
 class FStateExpressions
 {
 	TArray<FStateExpression> expressions;
+	bool parsingSelfAmbiguous = false;
 
 public:
+	// [Doruk-Aksoy] Whether the States block being parsed is a weapon's or an item's, which stamps every entry added until it ends.
+	void SetParsingSelfAmbiguous(bool ambiguous) { parsingSelfAmbiguous = ambiguous; }
+	bool ParsingSelfAmbiguous() const { return parsingSelfAmbiguous; }
 	~FStateExpressions() { Clear(); }
 	void Clear();
 	int Add(FxExpression *x, const PClass *o, bool c);

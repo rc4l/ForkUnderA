@@ -44,4 +44,20 @@ int ComputeStateByOffset(int baseIndex, int offset, int ownedStates)
 	return (baseIndex >= 0 && target < ownedStates) ? target : -1;
 }
 
+bool ComputeIsOldActorMethod(const char *name)
+{
+	static const char *const kMethods[] = { "CheckClass", "IsPointerEqual", "OverlayID" };
+	for (const char *method : kMethods)
+	{
+		if (ComputeNameTextEquals(name, method))
+			return true;
+	}
+	return false;
+}
+
+bool ComputeArrayIndexInBounds(int index, int size)
+{
+	return index >= 0 && index < size;
+}
+
 }} // namespace zx::decorateuzdoom

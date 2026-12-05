@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The DECORATE-gap scenario: one check actor and two markers per check, and the judge's reading of a world.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
+import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, judgeWarnings, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
 import { compareOfflineAndOnline } from "../src/template.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
@@ -141,11 +141,34 @@ test("UZDoom's log judge wants a pass line for every shared check", () => {
   assert.equal(judgeUzdoomLog("").length, shared.length);
 });
 
+// [Doruk-Aksoy] A log with UZDoom's ambiguous-self warning on every line of decorate marked for one.
+const warningsFor = (decorate) => decorate.split("\n").flatMap((line, i) => (line.includes("// zxwarn ambiguous")
+  ? [`Script warning, "decorateuzdoom-uz.pk3:decorate.txt" line ${i + 1}:`, "Self pointer used in ambiguous context; VM execution may abort!"] : [])).join("\n");
+
+test("the warning judge wants UZDoom's warning on each line marked ambiguous and none on a line marked none", () => {
+  const decorate = buildDecorate();
+  const lines = decorate.split("\n");
+  const ambiguous = lines.filter((l) => l.includes("// zxwarn ambiguous")).length;
+  assert.ok(ambiguous > 0);
+  const log = warningsFor(decorate);
+  assert.deepEqual(judgeWarnings(decorate, log), []);
+  assert.deepEqual(judgeWarnings(decorate, log.replace("Script", "\x1cGScript")), []);
+  const first = lines.findIndex((l) => l.includes("// zxwarn ambiguous")) + 1;
+  assert.match(judgeWarnings(decorate, log.replace(`line ${first}:`, "line 0:")).join(), new RegExp(`line ${first} has no ambiguous-self warning`));
+  assert.equal(judgeWarnings(decorate, "").length, ambiguous);
+  // [Doruk-Aksoy] A line marked none must stay unwarned, and an unmarked line is never judged.
+  const marked = `${decorate}\n${"\t"}A_Log("x") // zxwarn none\n`;
+  const none = marked.split("\n").length - 1;
+  const extra = `${log}\nScript warning, "x.pk3:decorate.txt" line ${none}:\nSelf pointer used in ambiguous context; VM execution may abort!`;
+  assert.match(judgeWarnings(marked, extra).join(), new RegExp(`line ${none} has an ambiguous-self warning it should not`));
+  assert.deepEqual(judgeWarnings(decorate, `${log}\nScript warning, "x.pk3:decorate.txt" line 1:\nSelf pointer used in ambiguous context`), []);
+});
+
 test("the UZDoom run hands it the pk3 without our checks and judges its log", async () => {
   const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "duz-test-"));
   let asked = null;
-  const pass = runInUzdoom({ dir, run: (o) => { asked = o; return checksFor(false).map((c) => `zxcheck ${c.id} pass`).join("\n"); } });
+  const pass = runInUzdoom({ dir, run: (o) => { asked = o; return [...checksFor(false).map((c) => `zxcheck ${c.id} pass`), warningsFor(buildDecorate({ withFua: false }))].join("\n"); } });
   assert.equal(pass.failed, 0);
   assert.match(pass.line, /^PASS uzdoom: \d+ shared checks pass in UZDoom$/);
   assert.equal(asked.map, "MAP01");
