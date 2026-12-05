@@ -3503,7 +3503,7 @@ static void snap_PropCapture(const AActor * pActor)
 		return;
 	const SnapProps live = snap_PropsOf(pActor);
 	const DWORD body = snap_PropMarkOf(live);
-	const SnapPropAction act = ComputePropTellOrSlot(mark, off, live.flags != 0, body, argsMarked);
+	const SnapPropAction act = ComputePropTellOrSlot(mark, off, PropsCarry(live), body, argsMarked);
 	if (act == SNAPPROPACT_NOTHING)
 		return;
 	if (act == SNAPPROPACT_TELL)
@@ -3600,7 +3600,7 @@ bool zx::netsnapshot::PropsToTell(WORD netID, SnapProps & out)
 	// Read live rather than from the mark: a re-entry and a joiner both need what the
 	// entity carries now, and a difference the capture has not seen yet takes a slot next pump.
 	out = snap_PropsOf(pActor);
-	return (out.flags != 0);
+	return PropsCarry(out);
 }
 
 const WORD * zx::netsnapshot::PropsMarkedIds(unsigned int & count)

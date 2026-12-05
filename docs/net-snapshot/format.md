@@ -261,7 +261,8 @@ Events:
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on.
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
   payloads.
-- `WritePropsBody`, `ReadProps`: the property payload, by set flag. `QuantScale` is a scale at
+- `WritePropsBody`, `ReadProps`: the property payload, by set flag. `PropsCarry` is whether a set
+  names anything in either flags byte, an exact alpha alone included. `QuantScale` is a scale at
   1/256 in two bytes, `PropsUniformCount` the slots a set mask names, and `PutFloat32` and
   `ReadFloat32` one uniform's float, the only float on the wire.
 

@@ -2606,6 +2606,20 @@ TEST(SnapshotFormat, APropsCarriesStencilGravityAndExactAlpha)
 	EXPECT_EQ(0, b.alpha);
 }
 
+// [Kaori-Chani] A set carries what either flags byte names, so an exact alpha alone is told.
+TEST(SnapshotFormat, ASetCarriesWhatEitherFlagsByteNames)
+{
+	SnapProps s;
+	memset(&s, 0, sizeof(s));
+	EXPECT_FALSE(PropsCarry(s));
+	s.flags2 = SNAP_PROPS2_ALPHA;
+	s.alpha = ExactAlphaOf((fixed_t)(SNAP_FRACUNIT / 4));
+	EXPECT_TRUE(PropsCarry(s)) << "an exact alpha alone";
+	s.flags2 = 0;
+	s.flags = SNAP_PROPS_GRAVITY;
+	EXPECT_TRUE(PropsCarry(s));
+}
+
 // [Kaori-Chani] A body cut anywhere in the new fields is refused, and a second-byte flag no reader
 // knows yet is skipped with the bytes after it, as a first-byte one is.
 TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)

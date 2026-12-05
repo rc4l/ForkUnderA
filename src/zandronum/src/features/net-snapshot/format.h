@@ -1783,6 +1783,12 @@ inline fixed_t HeldAlpha(BYTE a6, WORD exact)
 }
 
 // Body only; see WriteEventBody. The length byte counts everything after it.
+// [Kaori-Chani] Whether a set carries anything in either flags byte, an exact alpha alone included.
+inline bool PropsCarry(const SnapProps& s)
+{
+	return (s.flags | s.flags2) != 0;
+}
+
 inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 {
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
