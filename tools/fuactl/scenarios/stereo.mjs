@@ -1,8 +1,8 @@
-// [rc4l] GL's stereo 3D, GL against Vulkan: exit 0 when Vulkan draws vr_mode's red/cyan anaglyph as GL does, each eye from its own place through its colour mask, and its left eye alone (vr_mode 5) likewise.
+// [rc4l] UZDoom's stereo 3D, UZDoom against ours: exit 0 when Vulkan draws vr_mode's red/cyan anaglyph as UZDoom does, each eye from its own place through its colour mask, and its left eye alone (vr_mode 5) likewise.
 //
 // usage:  node scenarios/stereo.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, GL_VS_VULKAN } from "../src/template.mjs";
+import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
 import { THING } from "../src/doomnums.mjs";
 
 // [rc4l] A room with a column near the eye, where the two eyes see it furthest apart.
@@ -22,7 +22,7 @@ export const BOXES = { MAP01: { scene: { box: [0.3, 0.2, 0.7, 0.75], ceiling: 3 
 
 // [rc4l] Run once with the anaglyph and once with the left eye alone.
 export function stereoSides(mode) {
-  return GL_VS_VULKAN.map((s) => ({ ...s, commands: [`vr_mode ${mode}`] }));
+  return UZDOOM_VS_OURS.map((s) => ({ ...s, commands: [`vr_mode ${mode}`] }));
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "stereo", wad: buildStereoWad(), maps: ["MAP01"],

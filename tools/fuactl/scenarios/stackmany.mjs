@@ -1,4 +1,4 @@
-// [rc4l] Three stacked-sector ceilings side by side, each onto its own upper room, GL against Vulkan: exit 0 when Vulkan shows all three through their ceilings as GL does, past the two stacked views a frame it used to stop at.
+// [rc4l] Three stacked-sector ceilings side by side, each onto its own upper room, UZDoom against ours: exit 0 when Vulkan shows all three through their ceilings as UZDoom does, past the two stacked views a frame it used to stop at.
 //
 // usage:  node scenarios/stackmany.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

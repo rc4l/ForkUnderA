@@ -1,8 +1,8 @@
-// [rc4l] A foggy sector open to the sky with MAPINFO's skyfog, GL against Vulkan from one frame: exit 0 when Vulkan hazes the sky in the sector's fade as GL does.
+// [rc4l] A foggy sector open to the sky with MAPINFO's skyfog, UZDoom against ours: exit 0 when Vulkan hazes the sky in the sector's fade as UZDoom does.
 //
 // usage:  node scenarios/skyfog.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 
 // [rc4l] A strong skyfog, so a missing or wrongly coloured layer is far past a box's ceiling.
 const MAPINFO = `map MAP01 "Sky fog"\n{\n\tsky1 = "SKY1", 0\n\tskyfog = 160\n}\n`;
@@ -21,4 +21,4 @@ export const VANTAGES = [{ name: "up", at: { x: 1024, y: 512, z: 0, angle: 90, p
 export const BOXES = { MAP01: { sky: { box: [0.1, 0.05, 0.9, 0.35], ceiling: 3 } } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "skyfog", wad: buildSkyFogWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, pinTics: true }));

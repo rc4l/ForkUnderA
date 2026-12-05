@@ -8,7 +8,7 @@ import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, isMain } from "../src/template.mjs";
-import { runUzdoom, parityUzdoomBackend } from "../src/uzdoom.mjs";
+import { runUzdoom, parityUzdoomBackend, uzdoomEntered } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { THING } from "../src/doomnums.mjs";
@@ -79,6 +79,25 @@ export const CHECKS = [
   // [Doruk-Aksoy] P_Thing_Spawn spawns on a client too, so a client that ran the special would hold a kid of its own.
   { id: "special", what: "line specials called as functions, on the server alone",
     states: [block(`Thing_ChangeTID(0, 4321); Thing_SpawnNoFog(0, ${SPECIAL_KID_ID}, 0, 0); if (tid == 4321) { ${PASS} } ${FAIL}`)] },
+  // [Doruk-Aksoy] A line of two frames runs its block on each, and a jump offset counts from the line's first frame, as UZDoom's StateIndex does.
+  { id: "multioffset", what: "a jump offset on a line of two frames, counted from its first",
+    states: ["TNT1 AB 0 { user_i++; if (user_i == 1) { return A_Jump(256, 1); } return A_Jump(256, 2); }", "TNT1 A 0", "Goto Passed", "TNT1 A 0", "Goto Failed"] },
+  { id: "multistateindex", what: "state(N) on a line of two frames, counted from its first",
+    states: ["TNT1 AB 0 { user_k++; if (user_k == 1) { return state(1); } return state(2); }", "TNT1 A 0", "Goto Passed", "TNT1 A 0", "Goto Failed"] },
+  { id: "multiframe", what: "a block run once for each frame of its line", states: ["TNT1 AB 0 { user_j++; }", block(`if (user_j == 2) { ${PASS} } ${FAIL}`)] },
+  // [Doruk-Aksoy] UZDoom folds an if with nothing on either side away, its condition with it.
+  { id: "emptyif", what: "an if with nothing on either side, its condition never run", defs: actorDef("ZxBlockTok : Inventory", ["Inventory.MaxAmount 5"]),
+    states: [block(`if (A_GiveInventory("ZxBlockTok")) { } if (A_GiveInventory("ZxBlockTok")) { } else { } if (CountInv("ZxBlockTok") == 0) { ${PASS} } ${FAIL}`)] },
+  { id: "shortcircuit", what: "&& and || leaving their right side unrun", defs: actorDef("ZxBlockScTok : Inventory", ["Inventory.MaxAmount 5"]),
+    states: [block(`user_j = 0; if (false && A_GiveInventory("ZxBlockScTok")) { user_j = 5; } if (true || A_GiveInventory("ZxBlockScTok")) { user_j++; } if (CountInv("ZxBlockScTok") == 0 && user_j == 1) { ${PASS} } ${FAIL}`)] },
+  { id: "returnloop", what: "a return from inside a loop", states: [block(`for (user_i = 0; user_i < 10; user_i++) { if (user_i == 2) { ${PASS} } } ${FAIL}`)] },
+  { id: "forparts", what: "for with no parts and with a condition only",
+    states: [block(`user_i = 0; for (;;) { user_i++; if (user_i >= 3) { break; } } user_j = 0; for (; user_j < 4;) { user_j++; } if (user_i == 3 && user_j == 4) { ${PASS} } ${FAIL}`)] },
+  { id: "keywordcase", what: "keywords in any case, as UZDoom's scanner compares them", states: [block(`user_i = 0; WHILE (user_i < 2) { user_i++; } IF (user_i == 2) { RETURN state("Passed"); } ELSE { ${FAIL} }`)] },
+  { id: "comments", what: "line and block comments inside a block", states: [`TNT1 A 0 {\n// a line comment\nuser_i = 4; /* another */\nif (user_i == 4) { ${PASS} } ${FAIL} }`] },
+  { id: "barereturn", what: "a bare return leaving the block's later statements unrun", states: ["TNT1 A 0 { user_i = 1; return; user_i = 2; }", block(`if (user_i == 1) { ${PASS} } ${FAIL}`)] },
+  { id: "runtimeoffset", what: "a jump offset computed when the block runs", states: [block("user_i = 1; return A_Jump(256, user_i + 1);"), "TNT1 A 0", "Goto Failed", "TNT1 A 0", "Goto Passed"] },
+  { id: "framekeywords", what: "Bright, Fast and Offset before a block", states: [`TNT1 A 0 Bright Fast Offset(1, 2) { ${PASS} }`] },
   // [Doruk-Aksoy] UZDoom's VM never stops a loop, so only ours runs it.
   { id: "loopbudget", what: "an endless loop stopped at the budget", fua: true,
     states: [block("user_i = 0; while (true) { user_i++; }"), block(`if (user_i == ${LOOP_BUDGET}) { ${PASS} } ${FAIL}`)] },
@@ -251,32 +270,44 @@ async function worldOf(c) {
 // [Doruk-Aksoy] The checks finish within a few tics of the map's start.
 export const SETTLE_TICS = 70;
 
-// [Doruk-Aksoy] A block writing a native field that only its action writes, which stops the load naming that action.
-export const FIELD_WRITE_DECORATE = actorDef("ZxBlockFieldWrite", ["+NOGRAVITY"], ["TNT1 A 0 { speed = 5; }", "TNT1 A -1", "Stop"]);
-export const FIELD_WRITE_ERROR = "'speed' cannot be assigned in a { } block; use A_SetSpeed";
+// [Doruk-Aksoy] Blocks that stop the load, each with the message it must stop with, as UZDoom's do; a fua one UZDoom loads, its native fields all being writable.
+export const REFUSALS = [
+  { id: "fieldwrite", what: "a native field only its action writes", fua: true, states: ["TNT1 A 0 { speed = 5; }"], error: "'speed' cannot be assigned in a { } block; use A_SetSpeed" },
+  { id: "breakoutside", what: "a break outside a loop", states: ["TNT1 A 0 { break; }"], error: "'break' outside of a loop" },
+  { id: "continueoutside", what: "a continue outside a loop", states: ["TNT1 A 0 { continue; }"], error: "'continue' outside of a loop" },
+  { id: "somepaths", what: "a state returned on some paths and the end reached on others", states: ['TNT1 A 0 { if (health > 0) { return state("Spawn"); } }'], error: "Return type mismatch" },
+  { id: "barereturn", what: "a bare return beside a returned state", states: ['TNT1 A 0 { if (health > 0) { return; } return state("Spawn"); }'], error: "Return type mismatch" },
+];
+export const refusalsFor = (withFua = true) => REFUSALS.filter((r) => withFua || !r.fua);
+export const refusalDecorate = (r) => actorDef(`ZxRefusal_${r.id}`, ["+NOGRAVITY"], [...r.states, "TNT1 A -1", "Stop"]);
+export const refusalPk3 = (r) => pk3([{ name: "decorate.txt", data: refusalDecorate(r) }]);
 
-// [Doruk-Aksoy] What is wrong with the field write's launch, from its log and its fatal error: no fatal error, or no message naming the action.
-export function fieldWriteFault(log, fatal) {
-  if (!fatal) return "a native field's write did not stop the load";
+// [Doruk-Aksoy] What is wrong with a refusal's launch, from its log and whether the load stopped: it went on, or it stopped without the message.
+export function refusalFault(r, log, stopped) {
+  if (!stopped) return `${r.id} (${r.what}) did not stop the load`;
   // [Doruk-Aksoy] A field prints in the case the engine's name table first saw it, so case is ignored.
-  return String(log).toLowerCase().includes(FIELD_WRITE_ERROR.toLowerCase()) ? null : `a native field's write stopped the load without "${FIELD_WRITE_ERROR}": ${fatal.split("\n")[0]}`;
+  return String(log).toLowerCase().includes(r.error.toLowerCase()) ? null : `${r.id} (${r.what}) stopped the load without "${r.error}"`;
 }
 
-// [Doruk-Aksoy] Launches the field write's pk3 on `port`, waits for its fatal error, and quits it by its own token.
-export async function fieldWriteFaults(engine, port, { timeoutMs = 60000 } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-field-"));
-  const file = path.join(dir, "fieldwrite.pk3");
-  fs.writeFileSync(file, pk3([{ name: "decorate.txt", data: FIELD_WRITE_DECORATE }]));
-  // [Doruk-Aksoy] -stdout puts the script errors, printed before the bridge's console log begins, in the stdio log fuactl keeps.
-  const inst = await launchInstance({ engine, port, extraArgs: ["-stdout", "-file", file], cvars: { snd_sfxvolume: 0, snd_musicvolume: 0 } });
-  const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end && !fatalFromLog(read(inst.stdioLog)) && !(await exited(inst.proc, 500))) { /* [Doruk-Aksoy] The load stops within seconds. */ }
-  const fatal = fatalFromLog(read(inst.stdioLog));
-  await stopInstance(inst);
-  const fault = fieldWriteFault(read(inst.stdioLog), fatal);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* [Doruk-Aksoy] A hidden engine can hold its files a moment after it ends; the temp folder is left. */ }
-  return fault ? [fault] : [];
+// [Doruk-Aksoy] Launches each refusal's pk3 on `port` in turn, waits for its fatal error, and quits it by its own token.
+export async function refusalFaults(engine, port, { timeoutMs = 60000 } = {}) {
+  const faults = [];
+  for (const r of REFUSALS) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-refusal-"));
+    const file = path.join(dir, `${r.id}.pk3`);
+    fs.writeFileSync(file, refusalPk3(r));
+    // [Doruk-Aksoy] -stdout puts the script errors, printed before the bridge's console log begins, in the stdio log fuactl keeps.
+    const inst = await launchInstance({ engine, port, extraArgs: ["-stdout", "-file", file], cvars: { snd_sfxvolume: 0, snd_musicvolume: 0 } });
+    const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end && !fatalFromLog(read(inst.stdioLog)) && !(await exited(inst.proc, 500))) { /* [Doruk-Aksoy] The load stops within seconds. */ }
+    const stopped = Boolean(fatalFromLog(read(inst.stdioLog)));
+    await stopInstance(inst);
+    const fault = refusalFault(r, read(inst.stdioLog), stopped);
+    if (fault) faults.push(fault);
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* [Doruk-Aksoy] A hidden engine can hold its files a moment after it ends; the temp folder is left. */ }
+  }
+  return faults;
 }
 
 // [Doruk-Aksoy] Script LIVE_SCRIPT's checks run again and finish within a second.
@@ -291,8 +322,8 @@ export async function judgeLaunch(c, inst, label) {
   await respawnChecks(c);
   faults.push(...judgeWorld(await worldOf(c), { runs: 2 }), ...(await playSteps(c)));
   // [Doruk-Aksoy] Two ports up, which no other launch of this run holds while the offline one judges.
-  faults.push(...(await fieldWriteFaults(inst.engine, inst.port + 2)));
-  return { line: verdict(label, faults, `${CHECKS.length} checks twice, ${STEPS.length} player steps and a native field's write refused pass offline`), failed: faults.length ? 1 : 0 };
+  faults.push(...(await refusalFaults(inst.engine, inst.port + 2)));
+  return { line: verdict(label, faults, `${CHECKS.length} checks twice, ${STEPS.length} player steps and ${REFUSALS.length} refused blocks pass offline`), failed: faults.length ? 1 : 0 };
 }
 
 // [Doruk-Aksoy] Each instance holds every check's result and kids from the join and again once the server has run each check live, and the player's client plays every step.
@@ -351,7 +382,15 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
   const file = path.join(dir, "decorateblocks-uz.pk3");
   fs.writeFileSync(file, buildDecorateBlocksPk3({ withFua: false }));
   const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), backend, timeoutMs: 90000 }));
-  return { line: verdict("uzdoom", faults, `${checksFor(false).length} shared checks and ${STEPS.length} steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
+  // [Doruk-Aksoy] A refused load logs its error and stops on a dialog the launcher closes, so each gets a short wait.
+  for (const r of refusalsFor(false)) {
+    const refused = path.join(dir, `refusal-${r.id}.pk3`);
+    fs.writeFileSync(refused, refusalPk3(r));
+    const log = run({ pk3: refused, map: "MAP01", chain: "quit", dir: path.join(dir, `refusal-${r.id}`), backend, timeoutMs: 20000, tries: 1 });
+    const fault = refusalFault(r, log, !uzdoomEntered(log, "MAP01"));
+    if (fault) faults.push(`UZDoom: ${fault}`);
+  }
+  return { line: verdict("uzdoom", faults, `${checksFor(false).length} shared checks, ${STEPS.length} steps and ${refusalsFor(false).length} refused blocks pass in UZDoom`), failed: faults.length ? 1 : 0 };
 }
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {

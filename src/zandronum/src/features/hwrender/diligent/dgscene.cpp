@@ -62,25 +62,6 @@ static const bool s_vsyncCounted = (zx::telemetry::Register(zx::telemetry::Count
 CVAR(Int, fua_dg_lightmode, 1, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE)
 namespace zx { namespace hwrender { PassContext g_pass; }}
 using zx::hwrender::g_pass;
-// [rc4l] Mirror every engine frame into the backend window, from the live camera. Off by default:
-// it costs a second render of the scene, and while the backend is incomplete (no sky, no HUD, no
-// dynamic lights) it is a development view, not the game.
-CVAR(Bool, fua_diligent_live, false, CVAR_FUA_DEV_MODE)
-// [rc4l] One switch that means "render this game in Vulkan", as opposed to the three console
-// commands and a fixed order that it used to take.
-//
-// Setting up the backend by hand was fine while the only thing anyone did with it was measure one
-// map: bake, upload, go live, in that order, from a script. It falls apart the moment you change
-// level -- the mesh is still the old map's, so the new one renders as the previous one's geometry --
-// which is exactly what browsing a wad does forty times an hour. This re-arms itself per level.
-CVAR(Bool, fua_vulkan, false, CVAR_ARCHIVE)
-// [rc4l] Embed the backend in the engine's window (the default), or give it one of its own beside it.
-//
-// Embedded is how you PLAY in Vulkan: input goes to the parent as normal and the only pixels are the
-// backend's. A separate window is how you SHOW someone a difference -- both renderers on screen at
-// once, same camera, no toggling back and forth and trying to remember what the other one looked
-// like. Read once, when the window is created.
-CVAR(Bool, fua_dg_embed, true, CVAR_ARCHIVE)
 
 // [rc4l] Backface culling mode for the world: 0 none, 1 back, 2 front. DEFAULT 0, measured.
 //
@@ -147,23 +128,6 @@ CVAR(Bool, fua_dg_lightlinks, true, CVAR_FUA_DEV_MODE)
 // binning pass and the shader, which is the one failure mode this design has.
 CVAR(Bool, fua_dg_clusters, true, CVAR_FUA_DEV_MODE)
 
-// [rc4l] Cut the cord: the backend renders and GL stops deriving the scene.
-//
-// GL walks the BSP, builds a GLWall per visible seg and fills draw lists every frame; the backend
-// renders from geometry that is already resident. On Sunder MAP16 that is ~7 ms of GL working out
-// a picture the backend draws in 0.4. This switch stops GL doing it.
-//
-// ON by default now. The three things that kept it off are done: the level is baked when it loads,
-// sectors that move are re-baked (InvalidateMovedSectors), and sprites are registered rather than
-// rasterised twice. StandaloneActive() reports whether it is really carrying the frame, which is
-// not the same as the cvar being set.
-//
-// What the switch is worth, Sunder MAP10's arena with monsters live: 12.1 ms a frame became 2.1,
-// and the p99 16.8 ms became 4.9. What it costs in accuracy, measured against the GL-driven picture
-// on dbab01..dbab05 with the world settled: four maps at 0.0%, and dbab04 at 0.5% -- one wall band
-// that comes out grey where GL tints it, geometry and texture both already right. That band is the
-// only known difference and it is written up in features/surfaces/README.md.
-CVAR(Bool, fua_dg_standalone, true, CVAR_ARCHIVE)
 
 // [rc4l] Bindless materials: every texture in the level reachable from one descriptor set.
 //

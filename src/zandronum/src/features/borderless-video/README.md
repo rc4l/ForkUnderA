@@ -25,17 +25,17 @@ raw CVAR.
 
 ## In-place engine edits (enumerate every one — features/README.md law)
 
-- `src/win32/win32gliface.cpp`
+- `src/win32/win32video_backend.cpp`
   - `#include` the computation unit.
-  - `Win32GLVideo::GoFullscreen` — dropped the exclusive `ChangeDisplaySettingsEx(CDS_FULLSCREEN)`
+  - `Win32BackendVideo::GoFullscreen` — dropped the exclusive `ChangeDisplaySettingsEx(CDS_FULLSCREEN)`
     path; fullscreen no longer switches the display mode.
-  - `Win32GLFrameBuffer::Win32GLFrameBuffer` — capture the monitor's real pixel rect; route the
+  - `Win32BackendFrameBuffer::Win32BackendFrameBuffer` — capture the monitor's real pixel rect; route the
     window-style choice through `WindowKindForFullscreen`; size the `WS_POPUP` window to the full
     monitor via `BorderlessWindowRect`.
 
 ## Platforms already done for free
 
-- **macOS + Linux (SDL2, `src/sdl/sdlglvideo.cpp`)**: already request
+- **macOS + Linux (SDL2, `posix/sdl/sdlvideo.cpp`)**: already request
   `SDL_WINDOW_FULLSCREEN_DESKTOP` and toggle with `SDL_SetWindowFullscreen` — this *is* the
   borderless-desktop model. No change.
 - **Menu (`wadsrc/static/menudef.txt`)**: `fullscreen` is shown as `Display mode: Windowed /
@@ -53,8 +53,8 @@ Post-process gamma (borderless can't use hardware gamma ramps — a 2016-era bac
 Found by reading the code on a one-monitor machine, so not reproduced. In fullscreen the render
 and client size comes from the **primary** monitor (`GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN)` in
 `win32/hardware.cpp` `I_SetMode`), while the window is placed on the monitor `vid_adapter` picks
-by its position in `EnumDisplayMonitors` order (`win32/win32gliface.cpp`
-`GetDisplayDeviceNameMonitorEnumProc` and the `Win32GLFrameBuffer` constructor). With monitors of
+by its position in `EnumDisplayMonitors` order (`win32/win32video_backend.cpp`
+`GetDisplayDeviceNameMonitorEnumProc` and the `Win32BackendFrameBuffer` constructor). With monitors of
 different resolutions the game can render at one monitor's size and cover another, or land on an
 unexpected monitor, as Windows does not promise the primary monitor comes first. The likely fix is to
 take both from one monitor (`MonitorFromWindow`, or the `vid_adapter` one), with the choice in this

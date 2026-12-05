@@ -36,7 +36,7 @@ GLDEFS for every renderer, moved from GL's `gl/dynlights/gl_dynlight.cpp` and `g
 - A subtractive light takes each channel from its colour's length on walls and flats too
   (`ComputeSubtractiveLightColor`), as UZDoom and Zandronum 3.3 do and sprites here already did, so a red one
   darkens green and blue and leaves a surface reddened.
-- `lightsettings.cpp`: the light settings both renderers read (`r_lights`, `r_attachedlights`,
+- `lightsettings.cpp`: the light settings the renderer reads (`r_lights`, `r_attachedlights`,
   `r_lights_checkside`, `r_lights_intensity`, `r_lights_size`, `r_light_sprites`, `r_light_particles`,
   `r_lights_additive`), moved from `gl/dynlights/gl_dynlight1.cpp` by way of `features/dynlights`;
   `r_lights` and `r_lights_additive` drop and remake the attached lights. `features/dynlights/dynlight.h`
@@ -53,8 +53,5 @@ GLDEFS for every renderer, moved from GL's `gl/dynlights/gl_dynlight.cpp` and `g
 - `info.h` `FActorInfo`: `FuaLightAssociations`, the class's frame lights that every actor once copied as
   `lightassociations`, and `FuaLightsAttached`, so `gl_SetActorLights` returns on an unlit class's state change
   without reading the actor's own light list (`ComputeActorLightsIdle`); `gl_AttachLight` sets it.
-- `gl/renderer/gl_lightdata.h`: includes `gldefs.h` in place of the declarations it held;
-  `gl/renderer/gl_renderer.cpp` drops the lights when GL shuts down.
-- `gl/scene/*`: `glow.h` for the glowing flats.
 - `r_nullrenderer.h` `Init`: `gl_GameDefsLump`, so a dedicated server reads the same lumps' post-process
   blocks; `gl_ParseDefs` hands the same name to `features/postprocess`.

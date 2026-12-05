@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBF21 in DECORATE · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html" class="active" aria-current="page">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<p><strong><a href="https://zdoom.org/wiki/Classes:Actor">Actor</a></strong> and <strong><a href="https://zdoom.org/wiki/Classes:Weapon">Weapon</a></strong> functions and flags</p>
+<p><code>MBF21_*</code>, <code>A_WeaponAlert</code>, <code>+AVOIDHAZARDS</code>, <code>+STAYONLIFT</code>, <code>+BLOCKASPLAYER</code>, <code>+HIGHERMPROB</code>, <code>WEAPON.NOAUTOSWITCHTO</code></p>
+<h1 id="mbf21-in-decorate">MBF21 in DECORATE</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>UZDoom's</strong>, under its names. Not in Zandronum 3.3.</p>
+<p><strong>Works in netgames.</strong> The server decides each jump, attack and move, and sends the result to every client.</p>
+</blockquote>
+<h2 id="functions">Functions</h2>
+<p>The MBF21 codepointers DEHACKED reaches as <code>A_</code> names also go by UZDoom's <code>MBF21_</code> names. Each takes UZDoom's
+parameters, all of them given, and the jumps name their state first.</p>
+<table>
+<thead>
+<tr>
+<th>Monster</th>
+<th>Weapon</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MBF21_SpawnObject(type, angle, xofs, yofs, zofs, xvel, yvel, zvel)</code></td>
+<td><code>MBF21_WeaponProjectile(type, angle, pitch, spawnofs_xy, spawnofs_z)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_MonsterProjectile(type, angle, pitch, spawnofs_xy, spawnofs_z)</code></td>
+<td><code>MBF21_WeaponBulletAttack(hspread, vspread, numbullets, damagebase, damagemod)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_MonsterBulletAttack(hspread, vspread, numbullets, damagebase, damagemod)</code></td>
+<td><code>MBF21_WeaponMeleeAttack(damagebase, damagemod, zerkfactor, hitsound, range)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_MonsterMeleeAttack(damagebase, damagemod, hitsound, range)</code></td>
+<td><code>MBF21_WeaponJump(state, chance)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_HealChase(healstate, healsound)</code></td>
+<td><code>MBF21_ConsumeAmmo(amount)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_JumpIfHealthBelow(state, health)</code></td>
+<td><code>MBF21_CheckAmmo(state, amount)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_JumpIfTargetInSight(state, fov)</code>, <code>MBF21_JumpIfTracerInSight(state, fov)</code></td>
+<td><code>MBF21_RefireTo(state, skipcheck)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_JumpIfTargetCloser(state, distance)</code>, <code>MBF21_JumpIfTracerCloser(state, distance)</code></td>
+<td><code>MBF21_GunFlashTo(state, dontchangeplayer)</code></td>
+</tr>
+<tr>
+<td><code>MBF21_JumpIfFlagsSet(state, flags, flags2)</code>, <code>MBF21_AddFlags(flags, flags2)</code>, <code>MBF21_RemoveFlags(flags, flags2)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>MBF21_SeekTracer(threshold, turnmax)</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>A chance is out of 256. <code>flags</code> takes DEHACKED's vanilla <code>Bits</code> values and <code>flags2</code> its <code>MBF21 Bits</code> values. The
+closer checks measure across the ground, as MBF21's do.</p>
+<p><code>A_WeaponAlert()</code>, on a weapon, wakes every monster that can hear the player, as a shot would, without a shot.</p>
+<h2 id="flags">Flags</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+AVOIDHAZARDS</code></td>
+<td>A walker turns away from a step under a moving crusher or onto a floor that hurts it (MBF's smart move).</td>
+</tr>
+<tr>
+<td><code>+STAYONLIFT</code></td>
+<td>A walker riding a lift its target's sector shares a tag with mostly stays on it.</td>
+</tr>
+<tr>
+<td><code>+BLOCKASPLAYER</code></td>
+<td>Lines that block players block this actor too.</td>
+</tr>
+<tr>
+<td><code>+HIGHERMPROB</code></td>
+<td>The monster fires more often (<code>MinMissileChance 160</code>). Deprecated in UZDoom; kept for old mods.</td>
+</tr>
+<tr>
+<td><code>+WEAPON.NOAUTOSWITCHTO</code></td>
+<td>Picking up ammo never switches to this weapon.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="examples">Examples</h2>
+<pre><code>// A zombie written with UZDoom's MBF21 names: it bites up close, fires a three-round burst further out, and goes berserk under half health.
+actor MBFZombie : ZombieMan
+{
+    States
+    {
+    See:
+        POSS A 0 MBF21_JumpIfHealthBelow(&quot;Berserk&quot;, 10)
+        POSS AABBCCDD 4 A_Chase
+        Loop
+    Missile:
+        POSS E 0 MBF21_JumpIfTargetCloser(&quot;Bite&quot;, 96)
+        POSS E 10 A_FaceTarget
+        POSS F 8 MBF21_MonsterBulletAttack(11.25, 0, 3, 3, 5)
+        POSS E 8
+        Goto See
+    Bite:
+        POSS E 6 A_FaceTarget
+        POSS F 6 MBF21_MonsterMeleeAttack(3, 8, &quot;imp/melee&quot;, 64)
+        Goto See
+    Berserk:
+        POSS AABBCCDD 2 A_Chase
+        Loop
+    }
+}
+</code></pre>
+<pre><code>// A cacodemon that sinks when hurt: it loses NOGRAVITY (vanilla bit 512) and gains LOGRAV (MBF21 bit 1), then floats again once it heals.
+actor SinkingCaco : Cacodemon
+{
+    States
+    {
+    Pain:
+        HEAD E 0 MBF21_JumpIfFlagsSet(&quot;Sunk&quot;, 0, 1)
+        HEAD E 3 MBF21_RemoveFlags(512, 0)
+        HEAD E 3 MBF21_AddFlags(0, 1)
+        HEAD F 6 A_Pain
+        Goto See
+    Sunk:
+        HEAD F 6 A_Pain
+        Goto See
+    }
+}
+</code></pre>
+<pre><code>// A plasma rifle written with the MBF21 weapon names: two cells a shot, a stray bolt one time in three, and a refire.
+actor MBFPlasmaRifle : Weapon
+{
+    Weapon.SlotNumber 6
+    Weapon.AmmoType &quot;Cell&quot;
+    Weapon.AmmoGive 40
+    Weapon.AmmoUse 0
+    States
+    {
+    Ready:
+        PLSG A 1 A_WeaponReady
+        Loop
+    Deselect:
+        PLSG A 1 A_Lower
+        Loop
+    Select:
+        PLSG A 1 A_Raise
+        Loop
+    Fire:
+        PLSG A 0 MBF21_CheckAmmo(&quot;Dry&quot;, 2)
+        PLSG A 0 MBF21_GunFlashTo(&quot;Flash&quot;, 0)
+        PLSG A 3 MBF21_WeaponProjectile(&quot;PlasmaBall&quot;, 0, 0, 0, 0)
+        PLSG A 0 MBF21_ConsumeAmmo(2)
+        PLSG A 0 MBF21_WeaponJump(&quot;Stray&quot;, 85)
+        PLSG B 20 MBF21_RefireTo(&quot;Fire&quot;, 0)
+        Goto Ready
+    Stray:
+        PLSG A 3 MBF21_WeaponProjectile(&quot;PlasmaBall&quot;, 6, 0, 0, 0)
+        PLSG B 20
+        Goto Ready
+    Dry:
+        PLSG A 10
+        Goto Ready
+    Flash:
+        PLSF A 4 Bright A_Light1
+        Goto LightDone
+    Spawn:
+        PLAS A -1
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A knife that kills quietly, and a war cry on the alt-fire that brings every monster within earshot.
+actor WarCryKnife : Weapon
+{
+    Weapon.SlotNumber 1
+    +WEAPON.NOAUTOSWITCHTO
+    +WEAPON.NOALERT
+    States
+    {
+    Ready:
+        PUNG A 1 A_WeaponReady
+        Loop
+    Deselect:
+        PUNG A 1 A_Lower
+        Loop
+    Select:
+        PUNG A 1 A_Raise
+        Loop
+    Fire:
+        PUNG B 4
+        PUNG C 4 A_CustomPunch(10, true)
+        PUNG D 5
+        PUNG C 4
+        PUNG B 5 A_ReFire
+        Goto Ready
+    AltFire:
+        PUNG A 10 A_WeaponAlert
+        Goto Ready
+    Spawn:
+        CSAW A -1
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A careful imp that steps around crushers and lava, rides lifts after the player, keeps behind player-only lines and fires often.
+actor CarefulImp : DoomImp
+{
+    +AVOIDHAZARDS
+    +STAYONLIFT
+    +BLOCKASPLAYER
+    +HIGHERMPROB
+}
+</code></pre>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/mbf21/README.md"><code>src/zandronum/src/features/mbf21/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/Render_flags.html"><span>Previous</span>Render flags</a><a class="pn next" href="../decorate/RejumpDelay.html"><span>Next</span>RejumpDelay</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/MBF21_in_DECORATE.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#functions">Functions</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

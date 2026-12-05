@@ -144,9 +144,7 @@ bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &c
 	//
 	// SplitWall cuts the wall at each band and gives every fragment that band's light and colormap.
 	// This used to decline the sector outright, which was honest and had a cost nobody had measured:
-	// the seg was handed back to the capture, and when GL stops walking the level there is no
-	// capture, so those walls simply were not there. That is what kept fua_dg_standalone off, and
-	// standalone is worth two thirds of the frame on Sunder MAP10.
+	// the seg was handed back to a capture that no longer exists, so those walls were not there.
 	//
 	// What comes back here is the wall's OWN light -- band zero, which SplitWall also leaves alone.
 	// The bands below it are the caller's to apply, from wallbands_compute.

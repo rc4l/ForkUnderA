@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] A loaded level readied for either renderer (GL's gl_PreprocessLevel and gl_CleanLevelData, less what is GL's own).
+// [Doruk-Aksoy] A loaded level readied for the renderer, moved from GL's gl_PreprocessLevel and gl_CleanLevelData.
 
 #ifndef ZX_LEVELPREP_H
 #define ZX_LEVELPREP_H

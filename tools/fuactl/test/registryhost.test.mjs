@@ -10,6 +10,11 @@ test("the registry beside a build's engine is in that build's server-registry fo
   assert.equal(registryBesideEngine(path.join("b", "Release", "forkundera.exe")), path.join("b", "server-registry", "Release", "forkundera-server-registry.exe"));
 });
 
+// [Doruk-Aksoy] Linux's single-config build has build-linux/forkundera and build-linux/server-registry/forkundera-server-registry.
+test("a single-config build's registry has no configuration folder and no extension", () => {
+  assert.equal(registryBesideEngine(path.join("build-linux", "forkundera")), path.join("build-linux", "server-registry", "forkundera-server-registry"));
+});
+
 test("a listed, answered server passes", () => {
   assert.deepEqual(judgeRegistryHost(VERIFYING + LISTED, 10880, { registryReplied: true }), []);
 });

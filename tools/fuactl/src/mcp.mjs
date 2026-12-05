@@ -3,7 +3,7 @@
 // programmable engine (launch instances, run the determinism check, reap, raw RPC).
 import readline from "node:readline";
 import { reap, readRegistry } from "./registry.mjs";
-import { runDeterminismCheck, runPerfAblation, runGlTimers } from "./session.mjs";
+import { runDeterminismCheck, runPerfAblation } from "./session.mjs";
 import { launchInstance, resolveEngine } from "./launch.mjs";
 import { BridgeClient } from "./client.mjs";
 import { menuNav, click, clickLabel, typeText, screenshot, padButton, padDpad, look, readMenu, findLabel } from "./ui.mjs";
@@ -30,12 +30,6 @@ const TOOLS = [
   { name: "perf_ablation", description: "Deterministic perf ablation: baseline vs a perturbation, causal frametime delta + sim/render (CPU/GPU) verdict.",
     inputSchema: { type: "object", properties: {
       seed: { type: "number" }, map: { type: "string" }, spawn: { type: "string" }, count: { type: "number" }, frames: { type: "number" } } } },
-  { name: "gl_timers", description: "GPU render profiling: arm a gl.timers capture on a running instance and return per-pass GPU milliseconds (scene/translucent/hud2d), whole-frame total, and draw counters. Answers 'which GL pass is eating the frame on this laggy map'. Includes renderer.info (whether timer queries even work on this driver).",
-    inputSchema: { type: "object", required: ["port"], properties: {
-      port: { type: "number" }, token: { type: "string" }, frames: { type: "number" }, warmup: { type: "number" } } } },
-  { name: "renderer_info", description: "Renderer identity (vendor/renderer/GL version) + whether GL timer queries are usable on this driver, so you know if gl_timers will return real numbers.",
-    inputSchema: { type: "object", required: ["port"], properties: {
-      port: { type: "number" }, token: { type: "string" } } } },
   { name: "host_diag", description: "Is THIS server reachable from outside? Reports the registry's own verification, per IP family, plus whether a missing row in the host's own browser is just hairpin NAT. The local browser cannot answer this: a host's public row is fabricated from its LAN row and lights up either way. Verification arrives on the registry's 30s announce cycle, so use waitSeconds.",
     inputSchema: { type: "object", required: ["port"], properties: {
       port: { type: "number" }, token: { type: "string" }, waitSeconds: { type: "number" } } } },
@@ -90,8 +84,6 @@ async function callTool(name, a = {}) {
     case "launch_instance": { const i = await launchInstance({ map: a.map, seed: a.seed, focus: a.focus }); return { pid: i.pid, port: i.port, token: i.token }; }
     case "session_check": return runDeterminismCheck({ instances: a.instances, seed: a.seed, map: a.map, tics: a.tics });
     case "perf_ablation": return runPerfAblation({ seed: a.seed, map: a.map, spawn: a.spawn, count: a.count, frames: a.frames });
-    case "gl_timers": return runGlTimers({ port: a.port, token: a.token, frames: a.frames, warmup: a.warmup });
-    case "renderer_info": return withClient(a.port, a.token, (c) => c.rpc("renderer.info"));
     case "host_diag": return withClient(a.port, a.token, async (c) => {
       // Poll rather than answer once: an unverified reading in the first seconds means "not yet",
       // not "broken", and reporting that as a failure is how a working server gets misdiagnosed.

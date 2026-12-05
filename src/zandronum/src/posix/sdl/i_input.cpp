@@ -305,7 +305,7 @@ void MessagePump (const SDL_Event &sev)
 		}
 		// [rc4l] windowed-video: the window was resized (dragged, or via vid_setsize). Persist the
 		// new size so it reopens the same, matching upstream's win_w/win_h. The render target itself
-		// follows the drawable live via OpenGLFrameBuffer::MaybeResizeForScale, so nothing else to do
+		// follows the drawable live via the backend frame buffer's FollowClientSize, so nothing else to do
 		// here. See features/windowed-video.
 		else if (sev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
 		{
@@ -369,7 +369,7 @@ void MessagePump (const SDL_Event &sev)
 
 			// [rc4l] SDL reports the mouse in window-CLIENT points, but the GUI/menu code works in
 			// render (framebuffer) space (GetWidth() x GetHeight()). The render is blitted to fill the
-			// whole window (OpenGLFrameBuffer::BlitScaleBuffer stretches GetWidth()xGetHeight() over the
+			// whole window (the backend stretches GetWidth()xGetHeight() over the
 			// entire client, no letterbox), so the inverse is a plain per-axis fill ratio. Without this,
 			// a raw client coordinate lands the menu cursor off-target whenever the window size differs
 			// from the internal render size (which on macOS it always does). Using the window size (not

@@ -41,6 +41,7 @@
 #include "doomerrors.h"
 #include "gi.h"
 #include "doomstat.h"
+#include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] ComputeLegacyDoomFilter
 
 
 //==========================================================================
@@ -385,7 +386,18 @@ int FResourceFile::FilterLumps(FString filtername, void *lumps, size_t lumpsize,
 		return 0;
 	}
 	filter << "filter/" << filtername << '/';
-	if (FindPrefixRange(filter, lumps, lumpsize, max, start, end))
+	bool found = FindPrefixRange(filter, lumps, lumpsize, max, start, end);
+
+	// [Doruk-Aksoy] uzdoom@8b0dd1376 -- a pk3 filed under the pre-doom.id Doom names still filters for doom.id IWADs.
+	const std::string legacy = zx::stockextras::ComputeLegacyDoomFilter(filtername.GetChars());
+	if (!found && !legacy.empty())
+	{
+		filter = "";
+		filter << "filter/" << legacy.c_str() << '/';
+		found = FindPrefixRange(filter, lumps, lumpsize, max, start, end);
+	}
+
+	if (found)
 	{
 		void *from = (BYTE *)lumps + start * lumpsize;
 

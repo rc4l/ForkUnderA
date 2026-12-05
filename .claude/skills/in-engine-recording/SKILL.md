@@ -1,6 +1,6 @@
 ---
 name: in-engine-recording
-description: Record the running ZandroX engine to MP4 with the built-in FUA instant-replay recorder (comma, fua_clip) — for feature demos, before/after clips, wad-swap montages, and checking that recording works on GL, Vulkan and -vulkan. Use this instead of any screen-capture approach.
+description: Record the running ZandroX engine to MP4 with the built-in FUA instant-replay recorder (comma, fua_clip) — for feature demos, before/after clips, wad-swap montages, and checking that recording works on Vulkan, OpenGL and WebGPU. Use this instead of any screen-capture approach.
 ---
 
 # Recording the engine (built-in FUA instant replay)
@@ -13,8 +13,7 @@ wad-swap montage — driven with fuactl (`zandronum-session`).
 The engine runs in its own macOS Space; Apple `screencapture` and ffmpeg
 `avfoundation` display capture can't reliably reach it. The engine has a
 built-in H.264 recorder — the FUA instant replay (`src/.../features/replay/`)
-that reads GL's framebuffer by async PBO readback and the Vulkan backend's swapchain by staging
-copies. **Always use that.** If
+that reads the backend's swapchain by staging copies, on every API. **Always use that.** If
 you find yourself listing avfoundation devices, stop — you're on the wrong path.
 
 ## Controls
@@ -30,14 +29,11 @@ Command **`fua_clip`** (bound to `,`) saves the last `duration` seconds to:
 - Linux `~/Videos/ZandroX/…`, Windows `%USERPROFILE%\Videos\ZandroX\…`
 
 `fua_clip` needs the buffer warm (a few seconds of rendered frames) — it prints
-"warming up" otherwise. Each renderer that is presenting records its own stream: a GL launch with the
-Vulkan backend beside it writes `<name>.mp4` (GL) and `<name>_vk.mp4`, a stream not fed in the last second (GL's
-under standalone) is skipped, and a launch without GL (the default) records the backend as its only stream.
-Beside GL the `_vk` stream has no wipe frames, since that window is not presented during one.
+"warming up" otherwise. The backend's frame is the only stream, written as `<name>.mp4`.
 Frames are captured as they are presented; a `--lock` instance presents without the focus, since it launches with `fua_render_in_background 1`.
 
 ## Recipe (fuactl)
-1. `play --map M [--file ...] --lock --port 7799 [--res 1280x720] [--gl | --gl-beside]` (Vulkan alone by default, the backend's stream only).
+1. `play --map M [--file ...] --lock --port 7799 [--res 1280x720] [--opengl | --webgpu]` (Vulkan by default).
 2. `ui exec "cl_fua_replay_duration <N>; cl_fua_replay_maxheight 720"`; let it render a few seconds.
 3. Do the thing you want captured (`ui exec "+forward"`, `rpc player.setpos ...`).
 4. Press the bind, not just the command, when the key is what is being checked:

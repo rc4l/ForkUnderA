@@ -1,7 +1,6 @@
 # features/models
 
-Models as game data, which both renderers read and each draws its own way. This was all in `gl/models/`,
-so the backend's model path read GL's vertex buffer class to find a model's vertices.
+Models as game data, which the backend draws. This was all in `gl/models/`.
 
 - `modelgeometry.h`: `FModelVertex`, and `FModelGeometry`, a model's every keyframe of vertices back to back
   and, for an indexed format, the indices its surfaces are drawn by. It lives on the CPU. A vertex keeps its normal
@@ -13,10 +12,10 @@ so the backend's model path read GL's vertex buffer class to find a model's vert
   whether its skin is sampled unfiltered (`NoFilter`, a voxel's palette). None of it calls GL.
 - `modeldef.cpp`: MODELDEF and the voxels VOXELDEF names (`gl_InitModels`), the sprite frame to model lookup
   (`gl_FindModelFrame`, `gl_IsHUDModelForPlayerAvailable`), the skins (`LoadSkin`), every model loaded
-  (`ModelCount`, `ModelAt`), and the cvars both renderers read (`r_use_models`,
-  `r_interpolate_model_frames`). The names are GL's, kept so GL's callers read them unchanged. Its flags are
+  (`ModelCount`, `ModelAt`), and the cvars the renderer reads (`r_use_models`,
+  `r_interpolate_model_frames`). The names are GL's, kept from the code they moved out of. Its flags are
   Zandronum's, plus UZDoom's `DONTCULLBACKFACES` and `FORCECULLBACKFACES` (`MDL_DONTCULLBACKFACES` 1024 and
-  `MDL_FORCECULLBACKFACES` 2048, renumbered past ours), which both renderers' culling reads through `ActorModelCull`,
+  `MDL_FORCECULLBACKFACES` 2048, renumbered past ours), which the sprites' culling reads through `ActorModelCull`,
   and `NOPERPIXELLIGHTING` (`MDL_NOPERPIXELLIGHTING` 8192), which keeps a model on its actor's single CPU light.
 - Plain MD2 normals (`tab_anorms.h`) are put on their positions' axes (`ComputeMd2Normal`), so MD2 lights as MD3
   does; UZDoom copies them raw, swapping y and z against the positions. This is the one deliberate divergence.
@@ -40,18 +39,13 @@ so the backend's model path read GL's vertex buffer class to find a model's vert
   piece as `flatSurface`; the backend then orders that model as a floor or ceiling (features/hwrender). `//` comments;
   an unknown keyword, an unknown class or a class with no model is warned about, never fatal.
 
-GL's `gl/models/gl_models.cpp` keeps a vertex buffer per model, made from its geometry on first draw, and
-draws a frame's surfaces in one function for all three formats. The backend keeps the same geometry resident
-and blends it in its vertex shader (`features/hwrender`'s GPU model surfaces); `FModelGeometry::gpuState` says
-whether it holds a model, and `ModelsGeneration` when every model was deleted. It still lerps on the CPU
-(`features/levelmesh/modelmesh.cpp`, through `features/sprites/modelbuild.cpp`) for what `fua_sprite_check`
-compares, every vertex of every surface the two make: 2,136 surfaces on scenario `modelstandalone`, 0 differed.
+The backend keeps each model's geometry resident and blends it in its vertex shader (`features/hwrender`'s GPU
+model surfaces); `FModelGeometry::gpuState` says whether it holds a model, and `ModelsGeneration` when every
+model was deleted. It still lerps on the CPU (`features/levelmesh/modelmesh.cpp`, through
+`features/sprites/modelbuild.cpp`) for FUAMODEL's `FlatSurface` models and on a device without GPU model
+storage.
 
 ## In-engine hooks
 
-- `r_data/sprites.cpp`: `gl_InitModels` at sprite init, now from here in every build (`posix/sdl/glstubs.cpp`
-  no longer stubs it).
-- `gl/models/gl_models.h`: includes `models.h`; `gl_RenderModel` and `gl_RenderHUDModel` stay GL's.
-- `gl/data/gl_vertexbuffer.h` `FModelVertexBuffer`: built from a model's `FModelGeometry`.
-- `gl/scene/gl_observer.h` `ModelSurface`: hands the check the model's geometry rather than GL's buffer.
-- `gl/scene/gl_sprite.cpp`, `gl/scene/gl_scene.cpp`: `gl_FindModelFrame` and `gl_IsHUDModelForPlayerAvailable`.
+- `r_data/sprites.cpp`: `gl_InitModels` at sprite init, in every build.
+- `features/sprites/spritebuild.cpp`, `pspritebuild.cpp`, `modelbuild.cpp`: `gl_FindModelFrame`.

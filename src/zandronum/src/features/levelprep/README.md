@@ -1,8 +1,7 @@
 # features/levelprep
 
-A loaded level readied for either renderer, moved from GL's `gl/data/gl_setup.cpp` and
-`gl/data/gl_data.cpp`. Both renderers walk and draw what it builds, so it ran inside
-`gl_PreprocessLevel` before, and a launch without GL still needed GL's file to set a level up.
+A loaded level readied for the renderer, moved from GL's `gl/data/gl_setup.cpp` and
+`gl/data/gl_data.cpp` (`gl_PreprocessLevel`).
 
 `PrepareLevel` builds, once a level is loaded:
 
@@ -18,9 +17,6 @@ Once per game start it also sets the `SetGlobalFogParameter` special (`ComputeGl
 `features/rendersettings/computation/mapoptions_compute`) and applies the IWAD's
 `sprofs` sprite offsets (`AdjustSpriteOffsets`). `CleanLevel` frees what it built, the portals and the
 level's light actors. `listmapsections` and `dumpgeometry` print what it made.
-
-GL keeps its own part of a level, its wall cache and vertex buffer (`gl_PreprocessLevel` and
-`gl_CleanLevelData` in `gl/data/gl_data.cpp`).
 
 ## In-engine hooks
 

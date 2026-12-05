@@ -92,6 +92,12 @@ void call_terms()
 	}
 }
 
+void I_RunTermsFirstAtExit()
+{
+	// [Doruk-Aksoy] call_terms empties the list as it runs, so the first registration's later call finds nothing left.
+	atexit(call_terms);
+}
+
 
 void addterm(void (*func)(), const char *name)
 {

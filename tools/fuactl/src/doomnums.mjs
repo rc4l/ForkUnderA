@@ -102,6 +102,7 @@ export const THING = Object.freeze({
 
 // [rc4l] Sector types (UDMF's sector special), named as p_lnspec.h's enum names them and checked against it.
 export const SECTOR_TYPE = Object.freeze({
+  Scroll_East_Slow: 204,
   Scroll_East_Fast: 206,
 });
 

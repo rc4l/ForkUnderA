@@ -5,6 +5,8 @@
 
 #include "features/hwrender/computation/skyportal_compute.h"
 
+#include <cstddef>   // [Doruk-Aksoy] NULL
+
 using namespace zx::hwrender;
 
 // [rc4l] wdiex02's skybox camera, and the 2048-unit reach fua_dg_skyportal_reach defaults to.
@@ -15,10 +17,21 @@ TEST(SkyPortalReach, ThePortalPassMeasuresFromItsOwnCamera)
 {
 	const float player[3] = { -9913.f, 11098.f, 297.f }, portal[3] = { -4032.f, 8512.f, 72.f };
 	float eye[3];
-	ComputePassEye(true, player, portal, eye);
+	ComputePassEye(true, player, portal, NULL, eye);
 	EXPECT_EQ(-4032.f, eye[0]); EXPECT_EQ(8512.f, eye[1]); EXPECT_EQ(72.f, eye[2]);
-	ComputePassEye(false, player, portal, eye);
+	ComputePassEye(false, player, portal, NULL, eye);
 	EXPECT_EQ(-9913.f, eye[0]); EXPECT_EQ(11098.f, eye[1]); EXPECT_EQ(297.f, eye[2]);
+}
+
+// [Doruk-Aksoy] A mirror or camera pass measures its fog and light from the eye it is drawn from, not the player, as UZDoom's portal and camera viewpoints do; a sky portal inside one still from its own camera.
+TEST(SkyPortalReach, AMirrorPassMeasuresFromItsOwnEye)
+{
+	const float player[3] = { 256.f, 380.f, 41.f }, portal[3] = { -4032.f, 8512.f, 72.f }, mirror[3] = { 256.f, 644.f, 41.f };
+	float eye[3];
+	ComputePassEye(false, player, portal, mirror, eye);
+	EXPECT_EQ(256.f, eye[0]); EXPECT_EQ(644.f, eye[1]); EXPECT_EQ(41.f, eye[2]);
+	ComputePassEye(true, player, portal, mirror, eye);
+	EXPECT_EQ(-4032.f, eye[0]); EXPECT_EQ(8512.f, eye[1]); EXPECT_EQ(72.f, eye[2]);
 }
 
 TEST(SkyPortalReach, TheRoomAroundTheCameraIsWithinReach)

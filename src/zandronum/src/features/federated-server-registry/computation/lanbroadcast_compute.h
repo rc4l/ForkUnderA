@@ -17,12 +17,17 @@
 #ifndef ZX_LANBROADCAST_COMPUTE_H
 #define ZX_LANBROADCAST_COMPUTE_H
 
+#include <cstdint>
+
 namespace zx
 {
 
 // Fills out[4] with the directed subnet-broadcast address for a host at ip[4]. For an address that
 // is not in class A, B or C, out is set to the limited broadcast 255.255.255.255.
 void ComputeSubnetBroadcast(const unsigned char ip[4], unsigned char out[4]);
+
+// [Doruk-Aksoy] The address a client's LAN socket binds (network byte order): the game socket's, or every address where the stack delivers broadcasts only to the wildcard.
+uint32_t ComputeLanListenInAddr(uint32_t boundInAddr, bool hearsBroadcastsOnBoundAddress);
 
 } // namespace zx
 

@@ -214,13 +214,12 @@ TEST(ModelGpu, ARecordFitsInAPackedSpritesWords)
 // [Doruk-Aksoy] Every condition alone keeps a surface on the CPU; a geometry not yet asked about or held goes.
 TEST(ModelGpu, ASurfaceGoesToTheGpuOnlyWhenEverythingAllows)
 {
-	EXPECT_TRUE(ComputeGpuModelWanted(true, true, true, false, 0));
-	EXPECT_TRUE(ComputeGpuModelWanted(true, true, true, false, 1));
-	EXPECT_FALSE(ComputeGpuModelWanted(true, true, true, false, 2));
-	EXPECT_FALSE(ComputeGpuModelWanted(false, true, true, false, 0));
-	EXPECT_FALSE(ComputeGpuModelWanted(true, false, true, false, 0));
-	EXPECT_FALSE(ComputeGpuModelWanted(true, true, false, false, 0));
-	EXPECT_FALSE(ComputeGpuModelWanted(true, true, true, true, 0));
+	EXPECT_TRUE(ComputeGpuModelWanted(true, true, false, 0));
+	EXPECT_TRUE(ComputeGpuModelWanted(true, true, false, 1));
+	EXPECT_FALSE(ComputeGpuModelWanted(true, true, false, 2));
+	EXPECT_FALSE(ComputeGpuModelWanted(false, true, false, 0));
+	EXPECT_FALSE(ComputeGpuModelWanted(true, false, false, 0));
+	EXPECT_FALSE(ComputeGpuModelWanted(true, true, true, 0));
 }
 
 // [Doruk-Aksoy] The buffer grows by half again from a 1 M word floor, never past what the device binds, and refuses what does not fit at all.

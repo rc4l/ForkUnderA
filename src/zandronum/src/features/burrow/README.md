@@ -2,7 +2,7 @@
 
 A missile with `+CANBURROW` (or one of its four surface flags) that hits a wall, floor, ceiling or solid 3D floor
 can go into it and come out the far side, instead of exploding or bouncing. Modder reference:
-[`docs/modding/decorate/Burrowing.md`](../../../../../docs/modding/decorate/Burrowing.md).
+[`docs/modding/decorate/Burrowing.html`](../../../../../docs/modding/decorate/Burrowing.html).
 
 - **The path is fixed at the impact.** The missile follows its flight line, or with `+BURROWGRAVITY` the arc it
   would have flown, `ComputeFlightPos` stepping it as `P_ZMovement` does (a tic moves by `velz`, then gravity). The
@@ -93,7 +93,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `p_acs.{h,cpp}`: `APROP_FUA_Burrow*` (57-60) and `fua_BurrowProbe`, `fua_BurrowTexture`, `fua_BurrowAbort`
   (24090-24092), with `static_assert`s on their numbers; `sv_commands.cpp` and `cl_main.cpp` carry the properties
   on `SetThingProperty`.
-- `features/acs-argcount`: the three functions' least arguments; `docs/modding/acs/fua.acs`: ACC's declarations.
+- `features/acs-argcount`: the three functions' least arguments. `docs/modding/acs/fua.acs` is generated from zt-bcc's
+  `zcommon.bcs`, which does not declare them yet, so `docs/modding/acs/Burrowing.html` gives the declarations to paste.
 
 ## Known limits
 

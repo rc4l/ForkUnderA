@@ -17,6 +17,19 @@ export function goneBeforeBridge(proc) {
   return null;
 }
 
+// [Doruk-Aksoy] One launch handed to body once attached, closed and stopped whatever happens, a failed attach included, so no engine outlives its scenario.
+export async function withAttached(launchOpts, body, { launch = launchInstance, connect = attach, stop = stopInstance } = {}) {
+  const inst = await launch(launchOpts);
+  let c = null;
+  try {
+    c = await connect(inst);
+    return await body(c, inst);
+  } finally {
+    if (c) c.close();
+    await stop(inst);
+  }
+}
+
 export async function attach(inst, { retries = Math.round(60 * timeoutScale()), delayMs = 500 } = {}) {
   // The engine takes a few seconds to boot and bind its bridge port; retry ECONNREFUSED until it's up.
   for (let i = 0; ; i++) {
@@ -70,27 +83,6 @@ async function capturePerf(c, frames) {
   const done = c.waitEvent("perf", 40000);
   await c.rpc("perf.capture", { frames });
   return done; // { total: {mean_ms, p99_ms, fps_avg, fps_1pct_low, ...}, sim_mean_ms, render_mean_ms }
-}
-
-// GPU render profiling against an already-running instance (attach by port/token). Arms a gl.timers
-// capture and awaits the async "glperf" event: per-pass GPU milliseconds (scene / translucent / hud2d),
-// the whole-frame total, and per-frame draw counters. Returns { info, report } so the caller can see the
-// renderer identity + whether timer queries are even usable on this driver alongside the numbers.
-export async function runGlTimers(opts = {}) {
-  const { port, token, frames = 120, warmup = 3, timeoutMs = 60000 } = opts;
-  if (!port) throw new Error("runGlTimers needs a port");
-  const c = new BridgeClient();
-  await c.connect(port, { token: token || null });
-  await c.waitHello();
-  try {
-    const info = await c.rpc("renderer.info");
-    const done = c.waitEvent("glperf", timeoutMs);
-    await c.rpc("gl.timers", { frames, warmup });
-    const report = await done;
-    return { info, report };
-  } finally {
-    c.close();
-  }
 }
 
 // Deterministic perf ABLATION: measure a scene, apply a perturbation with everything else held

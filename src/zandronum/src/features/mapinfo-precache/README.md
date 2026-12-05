@@ -9,25 +9,22 @@ UZDoom. (The base engine already had `PrecacheSounds`.)
 
 ## Behavior
 
-Both feed the level texture-precache hitlist so the named assets are cached
-at level load rather than hitching on first use:
+Both feed the level's precache so the named assets are cached at level load rather than hitching
+on first use:
 
-- `PrecacheTextures` — each named texture's index is set in the hitlist.
-- `PrecacheClasses` — for each named actor class, every one of its states'
-  sprites is added to the sprite list, so the class's graphics precache even
-  if no instance is currently spawned (mirrors the live-actor seeding already
-  in `GetHitlist`).
+- `PrecacheTextures`: each named texture is marked in the hitlist. MAPINFO is read before the texture
+  manager starts, so the names are kept and resolved at precache time.
+- `PrecacheClasses`: every state sprite of each named class is added to the sprite list, so its
+  graphics precache with no instance spawned, and `features/fua-caching` adds the classes to the
+  level's cached-class set.
 
 ## Code hooks (in-place)
 
-- `src/zandronum/src/g_level.h` — `level_info_t::PrecacheClasses`
-  (`TArray<FName>`) and `PrecacheTextures` (`TArray<int>`, raw texture indices
-  to avoid pulling `textures.h` into this header).
-- `src/zandronum/src/g_mapinfo.cpp`
-  - `level_info_t::Reset()` — clears both.
-  - `DEFINE_MAP_OPTION(PrecacheClasses/PrecacheTextures)` parse handlers
-    (textures resolved via `TexMan.CheckForTexture`, stored as index).
-- `src/zandronum/src/v_video.cpp` — `DFrameBuffer::GetHitlist()` seeds the
-  sprite list from each PrecacheClass's `FActorInfo::OwnedStates`.
-- `src/zandronum/src/textures/texturemanager.cpp` —
-  `FTextureManager::PrecacheLevel()` marks the PrecacheTextures indices.
+- `src/zandronum/src/g_level.h`: `level_info_t::PrecacheClasses` and `PrecacheTextures`, both
+  `TArray<FName>`.
+- `src/zandronum/src/g_mapinfo.cpp`: `level_info_t::Reset()` clears both, and the
+  `DEFINE_MAP_OPTION(PrecacheClasses/PrecacheTextures)` handlers fill them.
+- `src/zandronum/src/v_video.cpp`: `DFrameBuffer::GetHitlist()` adds each class's sprites.
+- `src/zandronum/src/textures/texturemanager.cpp`: `FTextureManager::PrecacheLevel()` resolves and
+  marks the textures.
+- `src/zandronum/src/features/fua-caching/fua_caching.cpp`: the cached-class set takes the classes.

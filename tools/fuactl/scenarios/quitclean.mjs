@@ -12,10 +12,7 @@ export function buildQuitCleanWad() {
   return wad(mapLumps("MAP01", m));
 }
 
-// [rc4l] Verbose, so the fence's message on its way out reaches Printf every time; the backend alone, and GL with the backend in a window of its own behind it, as the report had it.
-export const SIDES = [
-  { name: "vk", noGl: true, launchCvars: { fua_dg_verbose: 1 } },
-  { name: "beside", launchCvars: { fua_dg_verbose: 1, fua_dg_embed: 0 } },
-];
+// [rc4l] Verbose, so the fence's message on its way out reaches Printf every time.
+export const SIDES = [{ name: "vk", launchCvars: { fua_dg_verbose: 1 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "quitclean", wad: buildQuitCleanWad(), maps: ["MAP01"], sides: SIDES }), compareQuit);

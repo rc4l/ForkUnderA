@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ripping · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html" class="active" aria-current="page">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="ripping">Ripping</h1>
+<p>A <strong>ripper</strong> is a projectile that tears through what it hits instead of exploding on it —
+<code>+RIPPER</code> on the projectile, <code>+DONTRIP</code> on anything that should be immune.</p>
+<p>In stock Zandronum that is the entire system. Ripping is binary: a projectile either rips
+forever or does not rip at all, and there are <strong>no actor properties correlated with ripping</strong>.
+Anything more nuanced had to be faked from outside — granting <code>PowerProtection</code> in a monster's
+Pain state to blunt a ripper, or running an ACS script that watched a projectile and capped its
+damage before it despawned.</p>
+<p>ZandroX makes ripping authorable: budgets that limit how long a ripper keeps going, damage
+falloff on repeat hits, a tier system for which rippers can pierce which victims, and a <code>Rip:</code>
+state that fires when a rip lands.</p>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> None of this exists in Zandronum 3.2. The tier system
+(<code>RipperLevel</code> / <code>RipLevelMin</code> / <code>RipLevelMax</code>) is ported from GZDoom/UZDoom; the budgets,
+falloff and <code>Rip:</code> state are original.</p>
+<p><strong>Works in netgames</strong>, and costs no extra bandwidth — see <a href="#netplay">Netplay</a>.</p>
+</blockquote>
+<h2 id="everything-is-opt-in">Everything is opt-in</h2>
+<p>Every budget defaults to <code>0</code>, which means <strong>unlimited</strong>, and <code>RipperDamageFactor</code> defaults to
+<code>1.0</code>, meaning no falloff. A ripper that sets none of them resolves to &quot;rip normally, forever&quot;
+and behaves exactly as it did before this feature existed. Existing content is untouched.</p>
+<h2 id="the-three-budgets">The three budgets</h2>
+<p>A ripper can be limited three independent ways. All are authored on the <strong>projectile</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="RipperCount.html"><code>RipperCount</code></a></td>
+<td>Rip hits against any <strong>one</strong> victim.</td>
+</tr>
+<tr>
+<td><a href="RipperMaxCount.html"><code>RipperMaxCount</code></a></td>
+<td>Rip hits over the projectile's <strong>whole life</strong>, across all victims.</td>
+</tr>
+<tr>
+<td><a href="RipperMaxDamage.html"><code>RipperMaxDamage</code></a></td>
+<td>Cumulative <strong>damage actually dealt</strong> by ripping.</td>
+</tr>
+</tbody>
+</table>
+<p>Rip damage lands <strong>once per tic</strong> for as long as the projectile is inside a victim, so these
+budgets are counted in tics of contact, not in distinct enemies touched. A fast projectile can
+land several rips in one tic.</p>
+<h3 id="what-happens-when-a-budget-runs-out">What happens when a budget runs out</h3>
+<p><strong>All three detonate on the bite that spends them, not on the next contact.</strong> The hit lands in
+full, then the projectile explodes in the same instant. <code>RipperCount 3</code> with
+<a href="RIPEXPLODEONLIMIT.html"><code>+RIPEXPLODEONLIMIT</code></a> is &quot;pierce three times, then boom&quot; — there is never
+a fourth contact.</p>
+<p>The damage that crosses a <code>RipperMaxDamage</code> cap is <strong>not</strong> clamped to the remaining budget: the
+last hit deals its full amount and the cap is simply exceeded.</p>
+<p>The two budgets differ in what a <em>spent</em> projectile does:</p>
+<ul>
+<li>A spent <strong><code>RipperMaxDamage</code></strong> always detonates. That is the property's whole contract.</li>
+<li>A spent <strong>count</strong> budget (<code>RipperCount</code> or <code>RipperMaxCount</code>) makes the projectile pass through
+inertly — no damage, blood, sound, poison or push — while still hurting everyone else. Add
+<a href="RIPEXPLODEONLIMIT.html"><code>+RIPEXPLODEONLIMIT</code></a> to make it detonate instead.</li>
+</ul>
+<h2 id="tiered-ripping">Tiered ripping</h2>
+<p>Instead of the all-or-nothing <code>+DONTRIP</code>, a victim can define a window of rip power it resists.</p>
+<ul>
+<li><a href="RipperLevel.html"><code>RipperLevel</code></a> on the projectile is its rip tier.</li>
+<li><a href="RipLevelMin.html"><code>RipLevelMin</code></a> and <a href="RipLevelMax.html"><code>RipLevelMax</code></a> on the victim bound which
+tiers may pierce it. Either bound is disabled by <code>0</code>.</li>
+</ul>
+<p>A projectile outside the victim's window <strong>cannot rip it and explodes on it instead</strong>, behaving
+exactly as though that victim had <code>+DONTRIP</code>. This is the ported GZDoom/UZDoom behaviour.</p>
+<p>The three tier values are the only ripper numbers that are <strong>not</strong> clamped non-negative, so
+negative tiers are legal and can be used as a band below the default <code>0</code>.</p>
+<h2 id="readable-state">Readable state</h2>
+<p>Five ripper values can be read in DECORATE expressions, so a projectile can branch on its own
+progress:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RipperLevel</code></td>
+<td>This actor's rip tier.</td>
+</tr>
+<tr>
+<td><code>RipLevelMin</code></td>
+<td>This actor's lower resistance bound.</td>
+</tr>
+<tr>
+<td><code>RipLevelMax</code></td>
+<td>This actor's upper resistance bound.</td>
+</tr>
+<tr>
+<td><code>RipperDamageDone</code></td>
+<td>Damage this projectile has dealt by ripping so far.</td>
+</tr>
+<tr>
+<td><code>RipperHitsDone</code></td>
+<td>Rip hits this projectile has landed so far, across all victims.</td>
+</tr>
+</tbody>
+</table>
+<p><code>RipperDamageDone</code> and <code>RipperHitsDone</code> are runtime counters with no matching property — they are
+read-only. <a href="A_ResetRipCounters.html"><code>A_ResetRipCounters</code></a> is what clears them.</p>
+<pre><code>    SPIK A 1 A_JumpIf(RipperHitsDone &gt; 5, &quot;Weaken&quot;)
+</code></pre>
+<blockquote>
+<p>Note that <code>RipperDamageDone</code> only advances on the server, so a client's copy reads <code>0</code>. Do not
+branch on it in a way that must look identical on both sides.</p>
+</blockquote>
+<h2 id="the-rip-state">The <code>Rip:</code> state</h2>
+<p>With <a href="USERIPSTATE.html"><code>+USERIPSTATE</code></a>, a projectile enters its <a href="Rip.html"><code>Rip:</code></a> state after
+ripping, mirroring <code>+USEBOUNCESTATE</code> and <code>Bounce:</code>.</p>
+<h2 id="netplay">Netplay</h2>
+<p><strong>Steady-state bandwidth cost: zero.</strong> None of the ripper state is networked.</p>
+<p>The counters are booked by the same rule on both sides with no RNG involved, so they agree as
+long as the client's simulation sees the same contacts. They can drift when it does not, but
+<strong>the drift is cosmetic</strong>: every point of rip damage comes from the server, because the damage
+call in the rip path is already server-gated. A client whose counter runs ahead simply stops
+drawing blood and playing the rip sound early; one that runs behind draws an extra hit. Neither
+changes gameplay state.</p>
+<p>Clients never self-detonate on <code>RipperMaxDamage</code>; they learn about it from the existing missile-
+explode message, which is also what corrects a client that briefly kept a spent projectile
+flying.</p>
+<p>The <a href="A_SetRipperLevel.html">three tier setters</a> are inputs to that same server-authoritative
+decision and are likewise not broadcast.</p>
+<h2 id="limits-and-rounding">Limits and rounding</h2>
+<ul>
+<li><code>RipperMaxDamage</code>, <code>RipperCount</code>, <code>RipperMaxCount</code> and <code>RipperDamageFactor</code> are clamped
+<strong>non-negative</strong> when parsed — a negative budget has no meaning, and <code>0</code> already spells
+&quot;unlimited&quot;.</li>
+<li><code>RipperDamageFactor</code> is additionally clamped to a maximum of <code>128.0</code> before compounding.</li>
+<li>Scaled rip damage saturates at <code>4194304</code> rather than overflowing, and floors at <code>0</code> once
+falloff decays it past a whole point of damage.</li>
+</ul>
+<h2 id="known-limitations">Known limitations</h2>
+<ul>
+<li><strong>A ripper overlapping two actors can damage each more than once per move.</strong> Upstream widened
+its &quot;last ripped&quot; tracking to a map to prevent this; doing so here would put a container
+constructor on <code>P_TryMove</code>, the hottest path in the engine, so it is deliberately not done.
+<code>RipperCount</code> and <code>RipperMaxCount</code> bound the overshoot anyway.</li>
+<li><strong>A spent ripper that strikes a <code>+REFLECTIVE</code> actor is reflected, not detonated</strong> — the
+pre-existing blocked-missile ordering tries reflection before exploding.</li>
+<li><strong>No ACS access.</strong> There are no <code>APROP_</code> ids for any of these fields.</li>
+</ul>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p>The decision logic is in
+<a href="https://github.com/rc4l/ForkUnderA/tree/main/src/zandronum/src/features/ripper/computation/"><code>features/ripper/computation/</code></a> as
+pure helpers, with the engine side in <code>p_map.cpp</code>'s rip path. The feature's
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/ripper/README.md">README</a> covers the per-victim ledger,
+the deferred <code>Rip:</code> state change, and why a spent budget detonates by reporting the victim as
+solid rather than exploding directly.</p>
+<p>Introduced in <a href="https://github.com/rc4l/ZandroX/pull/144">#144</a>.</p>
+<h2 id="see-also">See also</h2>
+<p><strong>Properties</strong> — <a href="RipperMaxDamage.html">RipperMaxDamage</a> ·
+<a href="RipperCount.html">RipperCount</a> · <a href="RipperMaxCount.html">RipperMaxCount</a> ·
+<a href="RipperDamageFactor.html">RipperDamageFactor</a> · <a href="RipperLevel.html">RipperLevel</a> ·
+<a href="RipLevelMin.html">RipLevelMin</a> · <a href="RipLevelMax.html">RipLevelMax</a> · <a href="RipSound.html">RipSound</a></p>
+<p><strong>Flags</strong> — <a href="NORIPSOUND.html">+NORIPSOUND</a> · <a href="RIPEXPLODEONLIMIT.html">+RIPEXPLODEONLIMIT</a> ·
+<a href="RIPPERNOPAIN.html">+RIPPERNOPAIN</a> · <a href="RIPSOUNDNORESTART.html">+RIPSOUNDNORESTART</a> ·
+<a href="USERIPSTATE.html">+USERIPSTATE</a></p>
+<p><strong>States</strong> — <a href="Rip.html">Rip</a></p>
+<p><strong>Functions</strong> — <a href="A_SetRipperLevel.html">A_SetRipperLevel</a> · <a href="A_SetRipMin.html">A_SetRipMin</a> ·
+<a href="A_SetRipMax.html">A_SetRipMax</a> · <a href="A_ResetRipCounters.html">A_ResetRipCounters</a></p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/OverlayID.html"><span>Previous</span>OverlayID</a><a class="pn next" href="../decorate/RipperMaxDamage.html"><span>Next</span>RipperMaxDamage</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/Ripping.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#everything-is-opt-in">Everything is opt-in</a></li><li class="l2"><a href="#the-three-budgets">The three budgets</a></li><li class="l3"><a href="#what-happens-when-a-budget-runs-out">What happens when a budget runs out</a></li><li class="l2"><a href="#tiered-ripping">Tiered ripping</a></li><li class="l2"><a href="#readable-state">Readable state</a></li><li class="l2"><a href="#the-rip-state">The Rip: state</a></li><li class="l2"><a href="#netplay">Netplay</a></li><li class="l2"><a href="#limits-and-rounding">Limits and rounding</a></li><li class="l2"><a href="#known-limitations">Known limitations</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

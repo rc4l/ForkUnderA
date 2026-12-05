@@ -93,12 +93,15 @@ jobs:
 
       # [rc4l] ditto preserves the bundle's permissions and symlinks; upload-artifact's own
       # zipping drops the executable bit and produces an .app macOS refuses to launch.
+      # [Doruk-Aksoy] The modding docs site goes beside the app as docs/, where a player finds it.
       - name: Package ForkUnderA.app
         run: |
           set -euo pipefail
-          mkdir -p dist-macos
-          ditto -c -k --sequesterRsrc --keepParent \
-            build/ForkUnderA.app "dist-macos/ForkUnderA-${{ inputs.version }}-macos-arm64.zip"
+          mkdir -p dist-macos dist-macos/stage
+          ditto build/ForkUnderA.app dist-macos/stage/ForkUnderA.app
+          ditto docs/modding dist-macos/stage/docs
+          ditto -c -k --sequesterRsrc dist-macos/stage \
+            "dist-macos/ForkUnderA-${{ inputs.version }}-macos-arm64.zip"
           ls -la dist-macos/
 
       - name: Upload ForkUnderA.app
@@ -324,39 +327,6 @@ jobs:
         with:
           name: symbols-linux-server
           path: symbols-linux-server-*.zip
-
-  # [rc4l] The no-GL Vulkan profile (CMakePresets.json, web-port-design 3c), compiled so a break confined to its switches fails the pull request; the offline profile's source swap is linked by the browser build (_web.yml), and a release ships neither, so it skips them.
-  build-linux-profiles:
-    if: ${{ !inputs.upload_symbols }}
-    runs-on: ubuntu-22.04
-    env:
-      # [rc4l] CMake takes these as its compiler launcher, so every compile goes through the cache restored below.
-      CMAKE_C_COMPILER_LAUNCHER: ccache
-      CMAKE_CXX_COMPILER_LAUNCHER: ccache
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [nogl-vulkan]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive   # [rc4l] DiligentCore brings its own (glslang, SPIRV, volk)
-
-      # [rc4l] Objects compiled by earlier runs of this job, so a run compiles what changed.
-      - name: Compiler cache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: build-linux-${{ matrix.profile }}
-          max-size: 400M
-
-      - name: Build the ${{ matrix.profile }} profile (Linux, native)
-        env:
-          ZX_KEEP_GOING: "1"
-        run: |
-          set -o pipefail
-          ./linux_compile.sh --install-deps --no-package --profile ${{ matrix.profile }} 2>&1 | tee build-${{ matrix.profile }}.log
-          test -x build-linux/forkundera || { echo "::error::the ${{ matrix.profile }} profile produced no forkundera"; exit 1; }
 
   build-windows:
     # windows-2022 has Visual Studio 2022 (windows-latest moved to VS2026, whose

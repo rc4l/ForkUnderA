@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] The triangle crosshair, GL and Vulkan: exit 0 when its outline is drawn and hollow, as Zandronum 3.3 draws it, and both renderers draw it alike.
+// [Doruk-Aksoy] The triangle crosshair, UZDoom and Vulkan: exit 0 when its outline is drawn and hollow, as Zandronum 3.3 draws it, and as UZDoom draws it.
 //
 // usage:  node scenarios/crosshair.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -19,10 +19,10 @@ export const VANTAGES = [{ name: "room", at: { x: 256, y: 64, z: 0, angle: 90, p
 const VIEW = { ...MUTE, screenblocks: 12, r_drawplayersprites: 0, crosshairscale: 0, cl_fua_crosshair_scale: 4,
   crosshairhealth: 0, crosshaircolor: "ffffff", crosshairgrow: 0 };
 export const SIDES = [
-  { name: "gl", gl: true, launchCvars: { ...VIEW, crosshair: 6 } },
-  { name: "glnone", gl: true, launchCvars: { ...VIEW, crosshair: 0 } },
-  { name: "vk", gl: false, launchCvars: { ...VIEW, crosshair: 6 } },
-  { name: "vknone", gl: false, launchCvars: { ...VIEW, crosshair: 0 } },
+  // [Doruk-Aksoy] UZDoom at 4x too (its crosshairscale is the multiple up to 720 rows), white, health ignored.
+  { name: "uz", uzdoom: { cvars: { crosshair: 6, crosshairscale: 4, crosshaircolors: 0, crosshaircolor: "ffffff", crosshairgrow: 0 } } },
+  { name: "vk", launchCvars: { ...VIEW, crosshair: 6 } },
+  { name: "vknone", launchCvars: { ...VIEW, crosshair: 0 } },
 ];
 
 // [Doruk-Aksoy] Pixel boxes of the 4x triangle drawn from (612, 360): inside its second and third rows, its base, and the whole of it.
@@ -33,11 +33,9 @@ const WHOLE = px(612, 360, 672, 384);
 
 // [Doruk-Aksoy] Red-to-alpha read SmoothEdges' colour in the clear texels inside the outline, filling the triangle in on both renderers.
 export const BOXES = { MAP01: {
-  glHollow: { box: HOLLOW, pair: ["gl", "glnone"], ceiling: 3, block: 2 },
   vkHollow: { box: HOLLOW, pair: ["vk", "vknone"], ceiling: 3, block: 2 },
-  glShown: { box: BASE, pair: ["gl", "glnone"], floor: 40, block: 2 },
   vkShown: { box: BASE, pair: ["vk", "vknone"], floor: 40, block: 2 },
-  glVsVk: { box: WHOLE, pair: ["gl", "vk"], ceiling: 6, block: 4 },
+  uzVsVk: { box: WHOLE, pair: ["uz", "vk"], ceiling: 6, block: 4 },
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "crosshair", wad: buildCrosshairWad(), maps: ["MAP01"],

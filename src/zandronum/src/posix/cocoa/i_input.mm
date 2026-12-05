@@ -465,7 +465,7 @@ void NSEventToGameMousePosition(NSEvent* inEvent, event_t* outEvent)
 	// [rc4l] Map window backing pixels straight to the game screen, PER AXIS, from the real content
 	// size and the render size -- not through rbOpts.pixelScale.
 	//
-	// The scale buffer is blitted to FILL the whole content view (gl_framebuffer BlitScaleBuffer:
+	// The scale buffer is blitted to FILL the whole content view (the backend's present:
 	// dst = 0,0,clientW,clientH), so with internal-resolution scaling on (vid_scalemode), the window
 	// is several times larger than the 640x400-ish render buffer. rbOpts.pixelScale is pinned to 1
 	// in windowed mode, so the old mapping treated one backing pixel as one game pixel: every menu

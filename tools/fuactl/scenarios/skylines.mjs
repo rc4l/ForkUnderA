@@ -1,4 +1,4 @@
-// [rc4l] Skies other than the level's, GL against Vulkan: exit 0 when Vulkan shows a sky taken from a line (MBF's transfer) and a Sky2 sector's sky2 where GL does, beside the level's own.
+// [rc4l] Skies other than the level's, UZDoom against ours: exit 0 when Vulkan shows a sky taken from a line (MBF's transfer) and a Sky2 sector's sky2 where UZDoom does, beside the level's own.
 //
 // usage:  node scenarios/skylines.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

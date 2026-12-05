@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] GLDEFS shaders reading GL main.fp's names and Zandronum 3.3's (camerapos, gl_TextureMatrix), two of them defining one macro and one function differently, one on a model's skin reading its model matrix, and two on HUD images, the old Process(color) handed the HudMessage's alpha, each GL and Vulkan against itself: exit 0 when every shader runs and finds each name as GL's base shader gives it, which it shows by drawing magenta where a plain magenta texture draws the same.
+// [Doruk-Aksoy] GLDEFS shaders reading UZDoom main.fp's names and Zandronum 3.3's (camerapos, gl_TextureMatrix), two of them defining one macro and one function differently, one on a model's skin reading its model matrix, and two on HUD images, the old Process(color) handed the HudMessage's alpha, ours against an oracle map: exit 0 when every shader runs and finds each name as UZDoom's base shader gives it, which it shows by drawing magenta where a plain magenta texture draws the same.
 //
 // usage:  node scenarios/hwshadernames.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -141,11 +141,10 @@ export const VANTAGES = [
 // [Doruk-Aksoy] Each wall straight ahead above the weapon, and the cube on the floor ahead, each renderer against its own MAP02.
 const AREAS = { names: ["north", [0.3, 0.2, 0.7, 0.45]], clashA: ["south", [0.3, 0.2, 0.7, 0.45]], clashB: ["west", [0.3, 0.2, 0.7, 0.45]],
   model: ["east", [0.47, 0.6, 0.53, 0.72]], hudOld: ["north", [0.135, 0.73, 0.165, 0.77]], hudNew: ["north", [0.835, 0.73, 0.865, 0.77]] };
-export const BOXES = { MAP01: Object.fromEntries(["gl", "vk"].flatMap((r) => Object.entries(AREAS).map(([n, [vantage, box]]) =>
+export const BOXES = { MAP01: Object.fromEntries(["vk"].flatMap((r) => Object.entries(AREAS).map(([n, [vantage, box]]) =>
   [`${r}${n[0].toUpperCase()}${n.slice(1)}`, { vantage, box, pair: [r, `${r}Oracle`], ceiling: 3 }]))) };
 
-export const SIDES = [{ name: "gl", gl: true, launchCvars: MUTE }, { name: "glOracle", gl: true, launchCvars: MUTE, commands: ["map MAP02"] },
-  { name: "vk", launchCvars: MUTE }, { name: "vkOracle", launchCvars: MUTE, commands: ["map MAP02"] }];
+export const SIDES = [{ name: "vk", launchCvars: MUTE }, { name: "vkOracle", launchCvars: MUTE, commands: ["map MAP02"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "hwshadernames", wad: buildHwShaderNamesPk3(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

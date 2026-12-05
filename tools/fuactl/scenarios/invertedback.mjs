@@ -1,8 +1,8 @@
-// [rc4l] A wall onto a sector whose floor is above its ceiling, GL against Vulkan: exit 0 when both draw that wall whole.
+// [rc4l] A wall onto a sector whose floor is above its ceiling, UZDoom against ours: exit 0 when both draw that wall whole.
 //
 // usage:  node scenarios/invertedback.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, GL_VS_VULKAN } from "../src/template.mjs";
+import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
 
 // [rc4l] WDI18's mirror frame: GL treats the inverted back sector as closed and draws one bottom wall there, the map bake derives a top too, and GL replayed its bottom from the map bake's top slot, leaving a hole onto the room behind.
 export function buildInvertedBackWad() {
@@ -38,7 +38,7 @@ export const VANTAGES = [{ name: "wall", at: { x: 256, y: 256, z: 0, angle: 90, 
 export const BOXES = { MAP01: { wall: { box: [0.1, 0.45, 0.45, 0.7], ceiling: 2 } } };
 
 // [rc4l] GL no longer draws from the backend's mesh, so the map bake's tiers for this wall are judged where they are drawn.
-export const SIDES = GL_VS_VULKAN;
+export const SIDES = UZDOOM_VS_OURS;
 
 runScenarioIfMain(import.meta.url, () => ({ name: "invertedback", wad: buildInvertedBackWad(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

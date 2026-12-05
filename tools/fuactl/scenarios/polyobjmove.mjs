@@ -1,4 +1,4 @@
-// [rc4l] A polyobject a script slides after the level is baked, GL against Vulkan: exit 0 when Vulkan draws it where it moved to, not where it was baked.
+// [rc4l] A polyobject a script slides after the level is baked, UZDoom against ours: exit 0 when Vulkan draws it where it moved to, not where it was baked.
 //
 // usage:  node scenarios/polyobjmove.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -34,7 +34,7 @@ export const VANTAGES = [{ name: "door", at: { x: 384, y: 96, z: 0, angle: 90, p
 // [rc4l] Where the door was and where it went, so drawing it at either place alone fails.
 export const BOXES = { MAP01: { door: { box: [0.15, 0.25, 0.85, 0.75], ceiling: 6 } } };
 
-export const SIDES = [{ name: "gl", gl: true, commands: ["puke 2"] }, { name: "vk", gl: false, commands: ["puke 2"] }];
+export const SIDES = [{ name: "uz", uzdoom: true, commands: ["puke 2"] }, { name: "vk", commands: ["puke 2"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "polyobjmove", wad: buildPolyobjMoveWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES, sides: SIDES }));
+  vantages: VANTAGES, boxes: BOXES, sides: SIDES, pinTics: true }));

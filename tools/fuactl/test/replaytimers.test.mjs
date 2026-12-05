@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mp4Boxes, mp4Facts, savedClipPath, judgeClip, MIN_SECONDS } from "../scenarios/replayclip.mjs";
-import { judgeTimers, TIMERS, MAX_MS } from "../scenarios/gputimers.mjs";
+import { judgeTimers, timerReadings, TIMERS, MAX_MS } from "../scenarios/gputimers.mjs";
 
 const box = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32BE(8 + body.length, 0); h.write(type, 4, "latin1"); return Buffer.concat([h, body]); };
 const mvhd0 = (scale, length) => { const b = Buffer.alloc(20); b.writeUInt32BE(scale, 12); b.writeUInt32BE(length, 16); return box("mvhd", b); };
@@ -45,6 +45,13 @@ test("the GPU timers must each read a finished time under the ceiling, the world
     ["gpu/frame_ms reads -1, no finished time", "gpu/world_ms has no reading", `gpu/2d_ms reads ${(MAX_MS + 1).toFixed(2)} ms, past ${MAX_MS}`]);
   assert.deepEqual(judgeTimers({ "gpu/frame_ms": 1, "gpu/world_ms": 2, "gpu/2d_ms": 0.1 }), ["the world took 2.000 ms of a 1.000 ms frame"]);
   assert.deepEqual(judgeTimers({}), TIMERS.map((n) => `${n} has no reading`));
-  // [Doruk-Aksoy] OpenGL's reading before its passes were timed by timestamps.
+  // [Doruk-Aksoy] OpenGL's reading when its nested world query never recorded.
   assert.deepEqual(judgeTimers({ "gpu/frame_ms": 0.471, "gpu/world_ms": 0.0001, "gpu/2d_ms": 0.025 }), ["the world took 0.000 ms of a 0.471 ms frame, under 10% of it"]);
+});
+
+// [Doruk-Aksoy] One fua_stats reading gives every timer, so the world is never set against a frame read frames later.
+test("the GPU timers are taken from one reading of the gpu/ counters", () => {
+  const rows = [{ name: "gpu/frame_ms", last: 0.18 }, { name: "gpu/decals_ms", last: 0.01 }, { name: "gpu/world_ms", last: 0.16 }, { name: "gpu/2d_ms", last: 0.02 }];
+  assert.deepEqual(timerReadings(rows), { "gpu/frame_ms": 0.18, "gpu/world_ms": 0.16, "gpu/2d_ms": 0.02 });
+  assert.deepEqual(timerReadings([{ name: "gpu/frame_ms", last: 0.2 }]), { "gpu/frame_ms": 0.2, "gpu/world_ms": undefined, "gpu/2d_ms": undefined });
 });

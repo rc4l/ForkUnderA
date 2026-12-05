@@ -1,4 +1,4 @@
-// [rc4l] A sky wall that starts below the eye, over a closed sector, with a lit room behind it, GL against Vulkan: exit 0 when Vulkan paints the skybox over the whole wall as GL does.
+// [rc4l] A sky wall that starts below the eye, over a closed sector, with a lit room behind it, UZDoom against ours: exit 0 when Vulkan paints the skybox over the whole wall as UZDoom does.
 //
 // usage:  node scenarios/skywallbelow.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

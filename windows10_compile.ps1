@@ -292,6 +292,11 @@ if (-not (Test-Path (Join-Path $ScriptRoot "tools\mkiwad\fuamega.wad"))) {
 }
 Copy-Item (Join-Path $ScriptRoot "tools\mkiwad\fuamega.wad") $IwadDir\
 
+# [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
+$docs = Join-Path $DistDir "docs"
+if (Test-Path $docs) { Remove-Item -Recurse -Force $docs }
+Copy-Item (Join-Path $ScriptRoot "docs\modding") $docs -Recurse
+
 # [rc4l] GPL-3.0 sections 4-6: the binary must carry the license text and point at the source.
 Copy-Item (Join-Path $ScriptRoot "LICENSE.txt") $DistDir\
 Copy-Item (Join-Path $ScriptRoot "THIRD-PARTY-NOTICES.txt") $DistDir\

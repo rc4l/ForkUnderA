@@ -36,8 +36,8 @@ The [projectile-pass] `HitRadius`/`HitHeight` properties (`projectilepassradius`
 **ACS ids:** `APROP_HitRadius = 50`, `APROP_HitHeight = 51`. Ids 42–49 are left unused to
 match UZDoom/GZDoom (Friction … WaterDepth), which ZandroX does not implement yet, so ACS
 written against UZDoom's constants stays valid. `APROP_Height`/`APROP_Radius` (35/36) already
-match UZDoom. (These fork-specific constants aren't in stock `acc`; use the numeric id or a
-local `#define` in ACS.)
+match UZDoom. (zt-bcc's `zcommon.bcs` declares these fork-specific constants, and so does
+`docs/modding/acs/fua.acs` for ACC.)
 
 `resize.h`/`actorresize.cpp` hold `zx::actorresize::ResizeActor`, the resize and its broadcast that `A_SetSize`,
 `APROP_Radius`/`APROP_Height` and `fua_SetActorSize` (`features/acs-position`) share; the send goes through

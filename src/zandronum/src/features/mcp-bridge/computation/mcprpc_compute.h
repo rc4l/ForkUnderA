@@ -104,6 +104,9 @@ long StepTarget(long currentLevelTime, int tics);
 // True once the world clock has reached (or passed) the planned target.
 bool StepComplete(long currentLevelTime, long targetLevelTime);
 
+// [Doruk-Aksoy] Whether the tic about to run is held: a step under way, in a level, whose clock has reached its target.
+bool ComputeStepHoldsTic(bool stepping, bool inLevel, long currentLevelTime, long targetLevelTime);
+
 // Serialize a PerfSummary to a compact JSON object (values fixed to 3 decimals).
 std::string PerfSummaryJson(const zx::perfstats::PerfSummary &s);
 

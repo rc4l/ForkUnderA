@@ -1,4 +1,4 @@
-// [rc4l] A 3D floor platform a script raises after the level starts, GL against Vulkan: exit 0 when Vulkan shows it where it rose to, as GL does.
+// [rc4l] A 3D floor platform a script raises after the level starts, UZDoom against ours: exit 0 when Vulkan shows it where it rose to, as UZDoom does.
 //
 // usage:  node scenarios/raised3dfloor.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

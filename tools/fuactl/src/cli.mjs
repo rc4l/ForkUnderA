@@ -4,12 +4,12 @@
 // Both talk to the engine's native bridge (features/mcp-bridge), which must be built with
 // -DFUA_MCP_BRIDGE=ON (ZX_MCP_BRIDGE=1 ./mac_compile.sh) and armed with ZANDRONUM_BRIDGE_PORT.
 import { reap, readRegistry, pidAlive, engineCheck } from "./registry.mjs";
-import { runDeterminismCheck, runPerfAblation, runNetBandwidth, runGlTimers } from "./session.mjs";
-import { launchInstance, stopInstance, resolveEngine, engineProcessCount, resFlag, slashed, watchFatal } from "./launch.mjs";
+import { runDeterminismCheck, runPerfAblation, runNetBandwidth } from "./session.mjs";
+import { launchInstance, stopInstance, resolveEngine, resFlag, slashed, watchFatal } from "./launch.mjs";
 import { BridgeClient } from "./client.mjs";
 import { diligentRun } from "./diligent.mjs";
 import { sampleNotes, sampleProcess, sampleTable } from "./sample.mjs";
-import { summarizeGlTimers, liveOnPort } from "./proto.mjs";
+import { liveOnPort } from "./proto.mjs";
 import * as ui from "./ui.mjs";
 import { runBench } from "./bench.mjs";
 import * as cap from "./capture.mjs";
@@ -21,12 +21,12 @@ import { captureSeconds, formatRecap, parseCaptureCsv, slowSecondsGrew } from ".
 import * as shot from "./shot.mjs";
 import * as fixtures from "./fixtures.mjs";
 import { sweepDirFor } from "./shot.mjs";
-import * as sweepMod from "./sweep.mjs";
+import * as lookMod from "./look.mjs";
 import { png } from "./png.mjs";
 import { actorsNear } from "./actors.mjs";
 import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
-import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
+import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
 import { describeValidation, withValidationReports } from "./validation.mjs";
 import { parseExpectFail, classifyOutcome, staleEntries } from "./expectfail.mjs";
 import { abPerf } from "./abperf.mjs";
@@ -43,6 +43,8 @@ import * as netplay from "./netplay.mjs";
 import * as netdiffMod from "./netdiff.mjs";
 import * as netcap from "./netcap.mjs";
 import { runUzdoom, logFileIn } from "./uzdoom.mjs";
+import { runAccHeader } from "./accheader.mjs";
+import { runDocs } from "./docsite.mjs";
 import { parityHarnesses, harnessArgs, runHarness, harnessOutcome, summaryLine, HARNESS_LIMIT_MS } from "./parity.mjs";
 import { changeSince, commentIssues } from "./comments.mjs";
 import { machinePatterns, patternsPath, privacyIssues } from "./privacy.mjs";
@@ -96,11 +98,7 @@ async function captureSpot(c, name, note, file = SPOTS) {
     .map((m) => (m[2] ? `${m[1]} ${m[2]}` : m[1]));
   const loaded = { iwad: iwad && iwad.trim(), pwads };
   const renderer = {};
-  for (const cv of ["fua_vulkan", "fua_dg_standalone", "fua_dg_embed", "fua_dg_skyportal"]) {
-    const v = shot.cvarValueFrom(await cap.exec(c, cv, { quietMs: 300, maxMs: 6000 }).catch(() => ""));
-    if (v !== null) renderer[cv] = v;
-  }
-  // [rc4l] Whether the launch had GL at all, which no cvar says ("vulkan" for none), and the mode it ran, which play --spot and --unpark launch again.
+  // [Doruk-Aksoy] The backend API the launch ran on, which play --spot and --unpark launch again.
   const probe = await cap.exec(c, cap.RENDERER_PROBE, { quietMs: 300, maxMs: 6000 }).catch(() => "");
   const backend = launchRenderer(probe);
   if (backend) renderer.backend = backend;
@@ -160,9 +158,9 @@ function parseFlags(argv) {
       // [rc4l] A repeated flag accumulates instead of overwriting.
       //
       // Silently keeping only the last one is a trap for exactly the flags you repeat: `--cvar
-      // sv_nomonsters=1 --cvar fua_vulkan=1` launched with the renderer switch dropped on the floor
-      // and no error anywhere, which reads as "the backend did not come up" rather than "the flag
-      // never arrived". Values are joined with a comma, which is the separator --cvar and --file
+      // sv_nomonsters=1 --cvar r_lightmode=8` launched with the first setting dropped on the floor
+      // and no error anywhere, which reads as a rendering difference rather than "the flag never
+      // arrived". Values are joined with a comma, which is the separator --cvar and --file
       // already split on.
       flags[key] = (key in flags && typeof flags[key] === "string" && typeof val === "string")
         ? `${flags[key]},${val}`
@@ -175,7 +173,7 @@ function parseFlags(argv) {
 const USAGE = `fuactl <command>
   ls                                 list registered engine instances
   reap [--kill] [--all]              prune dead; --kill SIGTERMs ORPHANS only (other sessions safe); --all kills every live instance
-  launch [--map M] [--seed S] [--port P] [--token T] [--iwad W] [--skill N] [--file a.wad,b.pk3] [--cvar k=v,k2=v2] [--arg "-host,+sv_hostname,X"] [--gl | --gl-beside] [--play] [--no-focus | --focus]   launch one supervised bridge instance, Vulkan alone unless --gl (GL alone) or --gl-beside (the backend beside GL), its window opening under yours without taking the foreground with --no-focus or FUACTL_NO_FOCUS=1 (--focus overrides that; a hands-off one never takes it) (stays up until Ctrl-C)
+  launch [--map M] [--seed S] [--port P] [--token T] [--iwad W] [--skill N] [--file a.wad,b.pk3] [--cvar k=v,k2=v2] [--arg "-host,+sv_hostname,X"] [--opengl] [--play] [--no-focus | --focus]   launch one supervised bridge instance, on Vulkan unless --opengl, its window opening under yours without taking the foreground with --no-focus or FUACTL_NO_FOCUS=1 (--focus overrides that; a hands-off one never takes it) (stays up until Ctrl-C)
   sample --pid P | --port P [--seconds N] [--top N] [--engine] [--stacks] [--thread game|all] [--table]   hottest functions (macOS sample / Linux perf / Windows in-engine, which needs --port); --stacks adds each function's inclusive share on Windows, --thread game samples the thread running tics instead of the main one and --thread all every thread together (no stacks), as a library's own pool; --table prints them as text
   hang --port P [--token T] [--pid P] [--gap MS]   why an instance stopped answering: gone / unreachable / stalled / paused / healthy, plus the function it is stuck in (on Windows from its busiest threads' native stacks)
   doctor [--exe PATH] [--src DIR]      is the configured engine driveable at all (bridge compiled in?) and is it older than the source?
@@ -187,33 +185,33 @@ const USAGE = `fuactl <command>
   rpc <cmd> [jsonArgs] --port P [--token T]   send one RPC to an instance and print the result
   queue add <description> [--port P] [--name SPOT] [--no-instance [--map M]]   save the instance's vantage as a spot and queue the problem seen there (report-queue skill); --no-instance queues one seen where no engine answers (a browser page, an engine already gone), with its map when known and no spot
   queue list [--all] | next | note <id> <text> | done <id> [--unverified] [--note TEXT]   read and work the queue, oldest open item first
-  burst <tag> [--side gl|vk] [--count N] [--box x0,y0,x1,y1] [--spot S | --at --face] [--port P]   timed captures with the sim running and each one's box brightness, for an animation's rate or a light a paused shot hides; a capture repeating the one before is marked, with the causes to rule out
-  steps <tag> --hold +ACTION [--count N] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a GL/Vulkan pair and the eye height each tic, for a fault that shows only mid-transition
-  sector-of --pixel x,y [--side gl|vk] [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
+  burst <tag> [--count N] [--box x0,y0,x1,y1] [--spot S | --at --face] [--port P]   timed captures with the sim running and each one's box brightness, for an animation's rate or a light a paused shot hides; a capture repeating the one before is marked, with the causes to rule out
+  steps <tag> --hold +ACTION [--count N] [--spot S | --at --face] [--port P]   an action (+crouch) held and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows only mid-transition
+  sector-of --pixel x,y [--spot S | --at --face] [--port P]   which sector's colour that pixel of a capture follows, found by painting halves of the map red and green (fua_sector_color); the sectors stay painted
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
   parity [--only lightparity,objparity] [--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan] [--limit-min N] [--out DIR]   every UZDoom parity harness (uzdoom/*parity.mjs) one at a time, each in a process of its own killed with everything it started after N minutes (20 by default), its output in DIR/<name>.log; a summary line each, exit 1 unless all passed
+  acc-header [--write]   check docs/modding/acs/fua.acs against zt-bcc's zcommon.bcs (FUACTL_BCC) and compile a call of each of its functions with ACC (FUACTL_ACC); --write regenerates it first
+  docs [--write]         check the modding docs site in docs/modding: each page's frame and sidebar, the search index and every link and anchor; --write rebuilds the frames and index first
   uzdoom --map M --chain "wait 35;puke 1;wait 35;quit" [--file a.pk3] [--out DIR]   run a UZDoom build (FUACTL_UZDOOM, else UZDoom-build/Release beside the repo) on a map, on a hidden desktop so no window shows, muted, on a config of its own, and print where its log and screenshots went; exit 1 when it logged nothing
   session [--instances N] [--seed S] [--map M] [--tics T]   run the determinism + desync check
   perf-ab [--seed S] [--map M] [--spawn CLS] [--count N] [--frames F]   deterministic perf ablation (baseline vs perturbation, causal ms delta + sim/render verdict)
-  gl-timers --port P [--token T] [--frames N] [--warmup M]   GPU render profiling: per-pass GPU ms (scene/translucent/hud2d) of a running instance
   capture --port P [--frames N] [--warmup M]   frametime distribution (p50/p95/p99/max, sim vs render split)
   screen --port P [--token T] [--seconds N] [--orbit DEG] [--period S] [--class WINDOWCLASS] [--pid N]   what reaches the screen of a running instance (Windows): new images shown, refreshes repeated and stalls a second, from the compositor's own frames, with the aim orbiting so every refresh should bring a new image; with the engine's own frames lined up against them, how old each image's content was when it was seen and how much that changed (judder)
-  fps --map M [--iwad W] [--file a.wad,...] [--modes gl,beside,vulkan] [--res WxH] [--rounds N] [--frames N] [--warmup N] [--vsync] [--sample SEC] [--no-shot] [--engine PATH] [--port P] [--cvar k=v] [--label L]   frame rate under GL alone, the backend beside GL (beside, or its old name embed) and the backend alone, each a locked launch of its own, one at a time; notes a median that sits on a display refresh
+  fps --map M [--iwad W] [--file a.wad,...] [--modes vulkan,opengl] [--res WxH] [--rounds N] [--frames N] [--warmup N] [--vsync] [--sample SEC] [--no-shot] [--engine PATH] [--port P] [--cvar k=v] [--label L]   frame rate on Vulkan and on OpenGL, each a locked launch of its own, one at a time; notes a median that sits on a display refresh
   ticprof --port P [--tics N]          per-tic sim phase split (P_Ticker / thinkers / effects / specials)
   simtrace --port P [--token T] --out FILE [--tics N]   each tic's fingerprint and every damage, kill and spawn for the next N tics (sim.trace), into FILE; +fua_simtrace N FILE on a launch traces from its first tic
   tracediff A B   where two sim traces part: the first tic whose fingerprint differs and the first event that moved; exit 1 when they differ
-  fixture record|trace|check|pictures|vischeck|copycheck|spritecheck|pspritecheck|seencheck|hudcheck|seamcheck|prescancheck|savecompat [NAME ...] [--engine PATH] [--before PATH] [--store DIR] [--cvar k=v,...] [--update] [--out FILE] [--tolerance T]   the game-thread fixture set (fixtures.mjs: a generated map with every tricky ingredient, stock maps, Sunder MAP11): record each one's ticcmd demo (a played one, a person's game kept in tools/fuactl/fixtures, is left as it is), trace its playback tic by tic, hold each trace to its saved baseline, capture its views at a fixed tic and hold each to a saved PNG (largest 16-pixel block within T, default 2), or play it with GL beside the backend and every walk checked against GL's, or with the render copy held to the live game (fua_copy_check), or every actor's sprite or the weapon held to GL's (fua_sprite_check, fua_psprite_check), or the seen bits counted on Vulkan alone (seencheck), or the HUD the handoff recorded held to the live one at three paused tics (hudcheck), or no seam entered by a thread its owner does not allow (seamcheck), or each fill the tic's end scan spared held to the whole-map scan with tics on the game thread (prescancheck), or a save each of --before and --engine writes loaded by both and their traces held together (savecompat); the first check or pictures run saves the baseline, exit 1 on a difference; demos and baselines live in ~/.forkundera/fixtures, a played fixture's demo in tools/fuactl/fixtures; FUACTL_TIMEOUT_SCALE=N stretches every wait for a slower engine, such as one built with ThreadSanitizer
+  fixture record|trace|check|pictures|copycheck|seencheck|hudcheck|seamcheck|prescancheck|savecompat [NAME ...] [--engine PATH] [--before PATH] [--store DIR] [--cvar k=v,...] [--update] [--out FILE] [--tolerance T]   the game-thread fixture set (fixtures.mjs: a generated map with every tricky ingredient, stock maps, Sunder MAP11): record each one's ticcmd demo (a played one, a person's game kept in tools/fuactl/fixtures, is left as it is), trace its playback tic by tic, hold each trace to its saved baseline, capture its views at a fixed tic and hold each to a saved PNG (largest 16-pixel block within T, default 2), or play it with the render copy held to the live game (fua_copy_check), or the seen bits counted on Vulkan alone (seencheck), or the HUD the handoff recorded held to the live one at three paused tics (hudcheck), or no seam entered by a thread its owner does not allow (seamcheck), or each fill the tic's end scan spared held to the whole-map scan with tics on the game thread (prescancheck), or a save each of --before and --engine writes loaded by both and their traces held together (savecompat); the first check or pictures run saves the baseline, exit 1 on a difference; demos and baselines live in ~/.forkundera/fixtures, a played fixture's demo in tools/fuactl/fixtures; FUACTL_TIMEOUT_SCALE=N stretches every wait for a slower engine, such as one built with ThreadSanitizer
   bench --port P --scenario F.json [--runs N] [--metric total.p99_ms]   repeat a scenario, report median + spread, discard runs whose expectations failed
   lines --port P [--special N] [--door] [--use] [--cross] [--tag N] [--texture NAME] [--limit N]   query linedefs; prints a stand position and facing for each match
   here --port P [--token T] [--save NAME] [--note TEXT]   the live camera (position + facing, full precision) and what the crosshair is on; --save records it in spots.json as a named repro
-  renderer-info --port P [--token T]   renderer identity + whether GL timer queries work on this driver
   ui <action> [args] --port P [--token T]   drive the UI: read (menu as text), find <label>, nav <keys>, click <x> <y>, drag, type <text>, look --yaw D --pitch D, screenshot [name], exec <ccmd>
   diligent --port P [--frames N] [--shot FILE] [--sweep DIR]   drive the Diligent (Vulkan) backend: bake the level mesh, upload geometry, optional swapchain screenshot, optional debug-view sweep (lm0..lm4.png in DIR), the Diligent frame benchmark (fua_diligent_bench), and with --scale a GPU-time probe at 1x..100x the visible geometry
   trace --port P [--token T] [--seconds N] [--out FILE.csv]   every frame of a running instance for N seconds (fua_viewtrace): frame lengths apart from tic waits, what the slow frames spent more on, where it sat paused or unfocused, and the mouse input it got, gaps included
   walkcheck --port P [--runs N] [--seconds S] [--spot S | --at x,y,z --face yaw,pitch]   the W key held as a player holds it from the spot, N runs of S seconds each traced (fua_viewtrace): exit 1 when any frame stepped back or lurched ahead of the steady speed, a view that rubber-bands
   present [--seconds N] [--process NAME.exe] [--port P [--token T]] [--out FILE.csv]   what Windows put on screen, from PresentMon run as administrator (a UAC prompt): each app's frames handed over and shown a second and the compositor's own updates; with --port the instance's frames are recorded alongside and lined up second by second
-  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--gl | --gl-beside | --side-by-side | --webgpu | --opengl] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, Vulkan alone as players run it unless --gl (GL alone), --gl-beside (the backend beside GL, to compare the two; --side-by-side gives it its own window), --webgpu or --opengl (the backend on that API) asks otherwise, or the mode a --spot or --unpark was recorded in; --no-gl is the default spelled out; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C
+  play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--webgpu | --opengl] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, on Vulkan as players run it unless --webgpu or --opengl asks otherwise, or the API a --spot or --unpark was recorded on; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C
   build [--root DIR] [--no-stage] [--tests]   compile the engine (with --tests the unit tests too, and run them) and stage it unless --no-stage, failing loudly instead of staging a stale binary
   crashes [--hours N]   the crash files fuactl's launches left in the last N hours (default 24), newest first, each with why it stopped and its first frames
   comments [--since REF]   the [rc4l] comments a change adds since REF (default HEAD, untracked files included) that run past one line or one sentence, as AGENTS.md has them; exit 1 on any
@@ -223,18 +221,16 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--expect-fail FILE] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); every Vulkan side runs without GL as players do unless it is judged against GL in one frame; each scenario then runs again with its Vulkan side on OpenGL against Vulkan, every box at OPENGL_CEILING (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
-  motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, Vulkan and GL, sim running
+  motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, sim running
   ab <cvar> <a> <b> [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1]   Vulkan under each value in ONE paused frame, plus a repeat as the noise floor
   costs [--port P] [--spot NAME | --at x,y,z --face yaw,pitch] [--frames N] [--rounds N] [--bench N]   what a frame costs at one view of a running instance: frame p50/p99, GPU and submit time, the world passes and phases, the walk's clipping, batches and sprites (the performance scope's step 0)
   abperf "<setting>" "<setting>" ... [--rounds N] [--frames N] [--spot NAME | --at x,y,z --face yaw,pitch]   frame time (p50/p99) under each console setting in turn inside one running session, round by round, each judged against the first within its round (default 3 rounds)
-  shot <tag> [--port P] [--spot NAME | --at x,y,z --face yaw,pitch] [--force] [--same-frame]   matched GL/Vulkan pair from a running instance, one camera, sim frozen; --same-frame takes both from one engine frame, for an animated texture; a launch with no GL frame (Vulkan alone, or GL beside at fua_dg_standalone 1) gives Vulkan's alone and says why
-  window [--shot gl|vk --out FILE] [--resize WxH [--port P]] [--activate 0|1 [--port P]]   the engine's windows as Windows sees them (minimized, hung, where), with --shot what that window really shows, read from the compositor rather than GL's own buffer, with --resize the instance's game window sized as dragging its corner does, and with --activate the instance told it was alt-tabbed away (0) or back (1), with nothing on the desktop moved
-  shoot [--port P] --tag T --at x,y,z --face yaw,pitch [--look x,y,z] [--weapon W] [--map M] [--after TICS]   fire at a junction and capture a GL/Vulkan pair (--look frames a point, --after catches transient effects before they fade)
-  sweep [--maps "MAP01 MAP07"] [--port P]   matched pairs across several maps, ranked by how much the renderers disagree
-  doorshot <tag> [--port P] [--at x,y,z --face yaw] [--mid TICS]   a door caught MID-SWING in both renderers, plus a before pair
+  shot <tag> [--port P] [--spot NAME | --at x,y,z --face yaw,pitch] [--force]   the backend's frame from a running instance at one camera, sim frozen
+  window [--shot --out FILE] [--resize WxH [--port P]] [--activate 0|1 [--port P]]   the engine's windows as Windows sees them (minimized, hung, where), with --shot what the game window really shows, read from the compositor, with --resize the instance's game window sized as dragging its corner does, and with --activate the instance told it was alt-tabbed away (0) or back (1), with nothing on the desktop moved
+  shoot [--port P] --tag T --at x,y,z --face yaw,pitch [--look x,y,z] [--weapon W] [--map M] [--after TICS]   fire at a junction and capture the backend's frame (--look frames a point, --after catches transient effects before they fade)
   look [--port P] [--spot S | --at x,y,z --face yaw,pitch] [--pixel x,y [--size WxH]] [--stack]   what the crosshair is on and what the level mesh holds for it; --pixel aims through that pixel of a capture from the camera, --stack casts through the first stacked view
   line <index> | --at X,Y [--radius R]   what a linedef IS: blocking flags, front/back sector heights, and which tier carries a texture over which span of height -- the three things that decide whether a mark can exist there. --at finds every line near a point, which is what tells two lines in the same place apart.
   png <mode> ...                     pixel arithmetic on captures: --diff, --boxdiff, --diffimg, --align, --crop, --rows, --blob, --px, --range (a box's brightness and channel means, over several files)
@@ -320,14 +316,13 @@ async function main() {
         // start a host, a dedicated server or any other mode without inventing a flag per mode.
         extraArgs: [
           ...(flags.file ? String(flags.file).split(",").flatMap((f) => ["-file", f.trim()]) : []),
+          ...(flags.opengl ? ["-opengl"] : []),
           ...(flags.arg ? String(flags.arg).split(",").map((a) => a.trim()) : []),
         ],
         // [rc4l] --cvar name=value, repeatable as a comma-separated list. Applied before the map
         // loads, which is the only time some of them take effect (sv_nomonsters being the one that
         // matters for hands-off testing).
-        cvars: { ...(flags["gl-beside"] ? { fua_vulkan: 1 } : {}), ...(shot.parseCvarFlag(flags.cvar) || {}) },
-        // [rc4l] Vulkan alone as players run it, unless --gl (GL alone) or --gl-beside (the backend beside GL) asks for GL.
-        gl: !!flags.gl || !!flags["gl-beside"],
+        cvars: shot.parseCvarFlag(flags.cvar) || {},
       });
       console.log(`launched pid=${inst.pid} port=${inst.port} token=${inst.token}`);
       // Where to look when it dies. The bridge log is the console; the stdio log is how it died.
@@ -442,7 +437,7 @@ async function main() {
       const files = templateScenarioFiles(dir, rest);
       // [rc4l] --side S --cvar k=v runs a scenario with one side changed, to show a regression test fails under the behaviour it guards against.
       const sideAdj = flags.side ? sideAdjust(String(flags.side), shot.parseCvarFlag(flags.cvar) || {}) : undefined;
-      // [Doruk-Aksoy] Each scenario as written and then its Vulkan side on OpenGL against Vulkan, unless one API or one side is asked for.
+      // [Doruk-Aksoy] Each scenario as written and then on OpenGL, unless one API or one side is asked for.
       const passes = scenarioApiPasses({ webgpu: !!flags.webgpu, opengl: !!flags.opengl, noOpengl: !!flags["no-opengl"] || !!flags.side });
       console.log(`engine ${resolveEngine()}`);
       let failed = 0, skipped = 0;
@@ -450,8 +445,11 @@ async function main() {
       // [rc4l] --matrix k=a,b runs the suite once per value with the cvar on every side and netgame config, the label naming which run a line came from.
       const sets = flags.matrix ? matrixSets(flags.matrix) : [null];
       const runs = sets.flatMap((set) => passes.map((api) => {
+        // [Doruk-Aksoy] --no-uzdoom judges what UZDoom would judge against our Vulkan, for a machine with no UZDoom (Linux).
+        const uzdoom = !flags["no-uzdoom"];
+        const base = api ? apiOptions(api, { uzdoom }) : uzdoom ? sideAdj : noUzdoomAdjust(sideAdj);
         // [Doruk-Aksoy] --quick runs each netgame on the first config each of its maps runs.
-        const adjust = flags.quick ? quickAdjust(api ? apiOptions(api) : sideAdj) : api ? apiOptions(api) : sideAdj;
+        const adjust = flags.quick ? quickAdjust(base) : base;
         const label = [set ? Object.entries(set).map(([k, v]) => `${k}=${v}`).join(" ") : "", api || ""].filter(Boolean).join(" ");
         const adjustFor = (worker) => {
           const ported = flags.port ? portAdjust(workerPort(Number(flags.port), worker), adjust) : adjust;
@@ -507,26 +505,25 @@ async function main() {
       process.exitCode = failed ? 1 : 0;
       break;
     }
-    // [rc4l] `fuactl burst` -- timed captures from one renderer with the sim running, for what moves: an animation's rate, a light a paused shot hides.
+    // [rc4l] `fuactl burst` -- timed backend captures with the sim running, for what moves: an animation's rate, a light a paused shot hides.
     case "burst": {
-      const usage = "usage: fuactl burst <tag> [--side gl|vk] [--count N] [--box x0,y0,x1,y1] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
+      const usage = "usage: fuactl burst <tag> [--count N] [--box x0,y0,x1,y1] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
       const c = await connectTarget(flags, usage);
       const at = shot.cameraFromFlags(flags, SPOTS);
       if (at) await shot.moveTo(c, at);
       const out = await shot.captureBurst(c, {
-        side: flags.side === "gl" ? "gl" : "vk", count: Number(flags.count) || 8,
+        count: Number(flags.count) || 8,
         box: flags.box ? String(flags.box).split(",").map(Number) : [0, 0, 1, 1],
         engineBin: slashed(engineOf(flags)), tag: rest[0] || "burst",
       });
       for (const r of out) console.log(`${r.i} t=${r.t}ms mean=${r.mean.toFixed(2)} ${r.file || "(no capture)"}${r.repeat ? "  (repeats the one before)" : ""}`);
       const repeated = out.filter((r) => r.repeat).map((r) => r.i);
-      if (repeated.length) console.log(shot.repeatNote(repeated, { side: flags.side === "gl" ? "gl" : "vk" }));
+      if (repeated.length) console.log(shot.repeatNote(repeated));
       c.close();
       break;
     }
     // [rc4l] `fuactl window` -- the windows as Windows sees them and what one shows, instead of PowerShell beside the tool.
     case "window": {
-      if (flags.shot && !["gl", "vk"].includes(String(flags.shot))) { console.error(usageFor(USAGE, "window")); process.exit(2); }
       if (flags.activate !== undefined) {
         const active = String(flags.activate);
         if (active !== "0" && active !== "1") { console.error(usageFor(USAGE, "window")); process.exit(2); }
@@ -543,11 +540,11 @@ async function main() {
         if (!sized) process.exit(1);
         break;
       }
-      const r = engineWindows({ shot: flags.shot ? String(flags.shot) : null,
-        out: flags.shot ? path.resolve(String(flags.out || `window_${flags.shot}.png`)) : null });
+      const r = engineWindows({ shot: !!flags.shot,
+        out: flags.shot ? path.resolve(String(flags.out || "window_game.png")) : null });
       for (const w of r.windows)
         console.log(`${(w.kind || "-").padEnd(3)} pid ${w.pid} ${w.minimized ? "minimized" : "shown"}${w.hung ? ", NOT RESPONDING" : ""} at ${w.rect.left},${w.rect.top}-${w.rect.right},${w.rect.bottom}  ${w.title}`);
-      if (flags.shot) console.log(r.shot ? `${r.shot.ok ? "saved" : "FAILED (minimized or no picture)"} ${r.shot.width}x${r.shot.height} -> ${r.shot.out}` : `no ${flags.shot} window`);
+      if (flags.shot) console.log(r.shot ? `${r.shot.ok ? "saved" : "FAILED (minimized or no picture)"} ${r.shot.width}x${r.shot.height} -> ${r.shot.out}` : "no game window");
       break;
     }
     // [rc4l] `fuactl steps <tag> --hold +crouch` -- a transition caught tic by tic, instead of a stepping script beside the tool.
@@ -560,20 +557,20 @@ async function main() {
         if (at) await shot.moveTo(c, at);
         const out = await shot.captureSteps(c, { tag: rest[0] || "steps", hold: String(flags.hold), count: Number(flags.count) || 8,
           engineBin: slashed(engineOf(flags)) });
-        for (const s of out) console.log(`${s.name} viewz ${s.viewz} ${s.gl || "(no GL)"} ${s.vk || "(no Vulkan)"}`);
+        for (const s of out) console.log(`${s.name} viewz ${s.viewz} ${s.vk || "(no capture)"}`);
       } finally { c.close(); }
       break;
     }
     // [rc4l] `fuactl sector-of --pixel x,y` -- whose sector a pixel takes its colour from, a first-class command instead of a bisect script beside the tool.
     case "sector-of": {
-      const usage = "usage: fuactl sector-of --pixel x,y [--side gl|vk] [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
+      const usage = "usage: fuactl sector-of --pixel x,y [--spot NAME | --at x,y,z --face yaw,pitch] [--port P]";
       if (!flags.pixel) { console.error(usage); process.exit(2); }
       const [x, y] = String(flags.pixel).split(",").map(Number);
       const c = await connectTarget(flags, usage);
       try {
         const at = shot.cameraFromFlags(flags, SPOTS);
         if (at) await shot.moveTo(c, at);
-        const r = await sectorOf(c, { side: flags.side === "vk" ? "vk" : "gl", x, y,
+        const r = await sectorOf(c, { x, y,
           engineBin: slashed(engineOf(flags)), log: (m) => console.error(m) });
         console.log(r.sector === null ? `pixel ${x},${y} follows no sector's colour (sky, a fullbright, or a texel with no red or green)`
           : `sector ${r.sector} (of ${r.count}, ${r.frames} frames); the sectors stay painted until the map restarts`);
@@ -638,6 +635,13 @@ async function main() {
         saveQueue(closed);
         console.log(formatItem(closed.items.find((x) => x.id === Number(words[0]))));
       } else { console.error(usage); process.exit(2); }
+      break;
+    }
+    case "acc-header":
+    case "docs": {
+      const out = (cmd === "docs" ? runDocs : runAccHeader)({ write: !!flags.write });
+      for (const l of out.lines) console.log(l);
+      process.exitCode = out.code;
       break;
     }
     case "uzdoom": {
@@ -790,19 +794,6 @@ async function main() {
       const reports = targets.map((t) => doctorEngine({ ...t, srcDir, repoRoot }));
       console.log(JSON.stringify(reports, null, 2));
       if (reports.some((r) => r.problems.length)) process.exitCode = 1;
-      break;
-    }
-    case "gl-timers": {
-      // GPU render profiling of a running instance: which GL pass is eating the frame?
-      if (!flags.port) { console.error("usage: fuactl gl-timers --port P [--token T] [--frames N] [--warmup M]"); process.exit(2); }
-      const { info, report } = await runGlTimers({
-        port: Number(flags.port),
-        token: flags.token || undefined,
-        frames: flags.frames ? Number(flags.frames) : undefined,
-        warmup: flags.warmup != null ? Number(flags.warmup) : undefined,
-      });
-      console.error(`[gl-timers] ${summarizeGlTimers(report)}`);
-      console.log(JSON.stringify({ info, report }, null, 2));
       break;
     }
     // [rc4l] capture and ticprof reply immediately and deliver their numbers as an EVENT, so `rpc`
@@ -1107,28 +1098,7 @@ async function main() {
           const { width: w, height: h } = resFlag(flags.size || "1024x640");
           cam = { ...cam, ...pixelToFace(cam, px, py, w, h) };
         }
-        process.stdout.write(await sweepMod.look(c, cam, flags.stack ? "fua_look stack" : "fua_look"));
-      } finally { c.close(); }
-      break;
-    }
-    // [rc4l] `fuactl sweep` -- matched pairs across several maps, so the next thing to fix is the
-    // worst number rather than the most interesting-sounding entry on a feature list.
-    case "sweep": {
-      const maps = flags.maps ? String(flags.maps).split(/[,\s]+/).filter(Boolean) : undefined;
-      const pairs = await sweepMod.sweep({ maps, port: flags.port ? Number(flags.port) : undefined });
-      if (pairs.length) png(["--diff", ...pairs.flatMap((p) => [p.gl, p.vk])]);
-      break;
-    }
-    // [rc4l] `fuactl doorshot` -- a door caught mid-swing, which is the only state that shows
-    // whether moving geometry is tracked. A still level cannot answer it.
-    case "doorshot": {
-      const c = await connectTarget(flags);
-      try {
-        const out = await sweepMod.doorShot(c, rest[0] || "door", {
-          at: shot.cameraFromFlags(flags, SPOTS, "90,0") || undefined, engineBin: engineOf(flags),
-          midTics: flags.mid ? Number(flags.mid) : undefined,
-        });
-        console.log(JSON.stringify(out, null, 2));
+        process.stdout.write(await lookMod.look(c, cam, flags.stack ? "fua_look stack" : "fua_look"));
       } finally { c.close(); }
       break;
     }
@@ -1304,17 +1274,17 @@ async function main() {
       break;
     }
     // [rc4l] `fuactl ab <cvar> <a> <b>` -- one Vulkan frame under each value, captured in a single pause, with the repeat as its noise floor.
-    // [rc4l] `fuactl motion` -- does a region move over time, in Vulkan and in GL, judged per pixel: a warp, a scroller, an animation.
+    // [rc4l] `fuactl motion` -- does a region move over time, judged per pixel: a warp, a scroller, an animation.
     case "motion": {
       const motionUsage = "usage: fuactl motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]";
       const c = await connectTarget(flags, motionUsage);
       try {
         const engineBin = engineOf(flags);
-        const got = await shot.captureOverTime(c, { at: shot.cameraFromFlags(flags, SPOTS), engineBin, gl: true,
+        const got = await shot.captureOverTime(c, { at: shot.cameraFromFlags(flags, SPOTS), engineBin,
           intervalMs: Number(flags.interval) || 600, tag: flags.tag || "motion" });
         const box = flags.box ? String(flags.box).split(",").map(Number) : [0, 0.05, 1, 1];
         const moved = (pair) => (pair && pair[0] && pair[1] ? boxDiff(decodePNG(pair[0]), decodePNG(pair[1]), box, 1) : null);
-        console.log(JSON.stringify({ box, vulkan: moved(got.vk), gl: moved(got.gl), files: [...got.vk, ...got.gl] }, null, 2));
+        console.log(JSON.stringify({ box, moved: moved(got.vk), files: got.vk }, null, 2));
       } finally { c.close(); }
       break;
     }
@@ -1358,7 +1328,7 @@ async function main() {
       } finally { c.close(); }
       break;
     }
-    // [rc4l] `fuactl shot` -- a matched GL/Vulkan pair from an ALREADY RUNNING instance.
+    // [rc4l] `fuactl shot` -- the backend's frame from an ALREADY RUNNING instance.
     //
     // Every check used to relaunch the engine: a minute and a half of loading pk3s, baking the level
     // and uploading, for a two-second capture. The engine does not need restarting to answer "what
@@ -1373,22 +1343,18 @@ async function main() {
       const at = shot.cameraFromFlags(flags, SPOTS);
       if (flags.spot) console.error(`spot ${flags.spot}: ${at.shows || ""}`);
 
-      // [rc4l] GL reads its picture back out of the window, so another engine on top makes it black or garbage.
-      const engines = engineProcessCount();
-      if (engines > 1) console.error(`warning: ${engines} engines are running -- close the others, or the GL capture may be garbage`);
       const c = await connectTarget(flags);
       try {
-        const out = await shot.shotPair(c, tag, { at, engineBin: engineOf(flags), sameFrame: !!flags["same-frame"] });
-        if (out.glWhy) console.error(`[shot] Vulkan only, no GL half: ${out.glWhy}`);
+        const out = await shot.shotFrozen(c, tag, { at, engineBin: engineOf(flags) });
         console.log(JSON.stringify(out, null, 2));
-        if (!out.gl || !out.vk) process.exitCode = 1;
+        if (!out.vk) process.exitCode = 1;
       } finally { c.close(); }
       break;
     }
     // [rc4l] `fuactl play` -- a build to walk around in, with the Vulkan view live in the window.
     //
     //   fuactl play [--port P] [--map M] [--iwad W] [--file a.pk3,b.pk3] [--preset ID --variant V]
-    //               [--gl] [--side-by-side] [--rt] [--monsters [--targetable]] [--lock]
+    //               [--opengl | --webgpu] [--rt] [--monsters [--targetable]] [--lock]
     //
     // Stays up until Ctrl-C, and writes the port and token to .play-session so a capture taken
     // later can find this instance without depending on a pipe still existing.
@@ -1415,16 +1381,15 @@ async function main() {
         flags.file = flags.file || (sl.files.length ? sl.files.join(",") : undefined);
       };
       // [rc4l] --spot: the spot's launch, and the player stood there once it is up.
-      let spotAt = null, spotView = null, spotMode = null, spotSideBySide = false;
+      let spotAt = null, spotView = null, spotMode = null;
       if (flags.spot) {
         const sl = shot.spotLaunch(SPOTS, String(flags.spot), store);
         takeLaunch(`spot ${flags.spot}`, sl);
         spotView = sl.view;
         spotMode = sl.mode;
-        spotSideBySide = sl.sideBySide;
         spotAt = shot.cameraFromFlags({ spot: flags.spot }, SPOTS);
       }
-      // [rc4l] --unpark: what `quit --park` filed for --port, side by side again if it was.
+      // [rc4l] --unpark: what `quit --park` filed for --port.
       if (flags.unpark) {
         const park = shot.parkFileFor(sessionFile, Number(flags.port));
         if (!flags.port || !fs.existsSync(park)) { console.error(`nothing parked for port ${flags.port}: run quit --park --port P first`); process.exit(2); }
@@ -1432,14 +1397,11 @@ async function main() {
         takeLaunch("the parked instance", pl);
         spotView = pl.view;
         spotMode = pl.mode;
-        spotSideBySide = pl.sideBySide;
         spotAt = pl.at;
       }
-      // [rc4l] The renderers: a flag's, else the spot's or the parked launch's, else Vulkan alone as players run it.
-      const asked = flags.gl ? MODES.gl : flags.webgpu ? MODES.webgpu : flags.opengl ? MODES.opengl
-        : flags["gl-beside"] || flags["side-by-side"] ? MODES.beside : flags["no-gl"] ? MODES.vulkan : null;
+      // [rc4l] The backend API: a flag's, else the spot's or the parked launch's, else Vulkan as players run it.
+      const asked = flags.webgpu ? MODES.webgpu : flags.opengl ? MODES.opengl : null;
       const mode = asked || spotMode || MODES.vulkan;
-      const sideBySide = !!flags["side-by-side"] || (!asked && spotSideBySide);
       const inst = await play({
         port: flags.port ? Number(flags.port) : undefined,
         token: flags.token || undefined,
@@ -1448,7 +1410,7 @@ async function main() {
         ...presetDirs(flags),
         // [rc4l] --res WxH, so a capture can be framed exactly like the window a report came from.
         ...resFlag(flags.res),
-        gl: mode === MODES.gl, glBeside: mode === MODES.beside, api: mode === MODES.webgpu || mode === MODES.opengl ? mode : "vulkan", sideBySide, rt: !!flags.rt,
+        api: mode, rt: !!flags.rt,
         monsters: !!flags.monsters, targetable: !!flags.targetable, lock: !!flags.lock, focus: focusFlag(flags),
         extra: shot.parseCvarFlag(flags.cvar) || {},
         at: spotAt, view: spotView,
@@ -1466,18 +1428,10 @@ async function main() {
       const v = inst.world.view;
       if (v) console.log(`  ${v.ok ? "ok " : "BAD"} view ${v.got.width}x${v.got.height} scale ${v.got.scale} fov ${v.got.fov}${v.ok ? "" : `   (wanted ${v.want.width}x${v.want.height})`}`);
       const m = inst.world.mode;
-      console.log(`  ${m.ok ? "ok " : "BAD"} renderers: ${m.got ? describeMode(m.got, sideBySide) : "none reported"}${m.ok ? "" : `   (wanted ${describeMode(m.want, sideBySide)})`}`);
-      console.log(`\n  ready -- ${describeMode(mode, sideBySide)}.`);
+      console.log(`  ${m.ok ? "ok " : "BAD"} backend: ${m.got ? describeMode(m.got) : "none reported"}${m.ok ? "" : `   (wanted ${describeMode(m.want)})`}`);
+      console.log(`\n  ready -- ${describeMode(mode)}.`);
       if (!flags.lock) console.log("  mouse and keyboard work normally.");
-      // [rc4l] The comparisons only GL beside the backend has, and how to get them otherwise.
-      if (mode === MODES.beside) {
-        console.log(`  fua_vulkan 0 / 1 in the console is a live A/B against GL.\n`);
-        console.log(`  PORT=${inst.port} TOKEN=${inst.token}   (also in ${sessionFile})`);
-        console.log(`  capture a pair:  fuactl shot <tag> --port ${inst.port} --token ${inst.token}   (GL draws for it at fua_dg_standalone 0)`);
-      } else {
-        console.log(`  PORT=${inst.port} TOKEN=${inst.token}   (also in ${sessionFile})`);
-        if (mode !== MODES.gl) console.log("  for GL beside it, to compare the two: relaunch with --gl-beside");
-      }
+      console.log(`  PORT=${inst.port} TOKEN=${inst.token}   (also in ${sessionFile})`);
       console.log(`\n  ctrl-C here to quit.`);
       process.on("SIGINT", async () => { await stopInstance(inst); process.exit(0); });
       await new Promise(() => {});
@@ -1519,18 +1473,10 @@ async function main() {
           camera = cam;
           await cap.waitTics(c, 6);
         }
-        // shotPair, not a second capture path: it PAUSES the sim between the two halves, which is
-        // the only way anything transient appears in both.
-        const shots = await shot.shotPair(c, tag, { engineBin: engineOf(flags) });
+        // [rc4l] shotFrozen PAUSES the sim for the capture, the only way anything transient is caught.
+        const shots = await shot.shotFrozen(c, tag, { engineBin: engineOf(flags) });
         console.log(JSON.stringify({ tag, weapon, camera, ...shots }, null, 2));
       } finally { c.close(); }
-      break;
-    }
-    case "renderer-info": {
-      const c = await connectTarget(flags, "usage: fuactl renderer-info [--port P --token T]");
-      const info = await c.rpc("renderer.info");
-      c.close();
-      console.log(JSON.stringify(info, null, 2));
       break;
     }
     case "netplay": {
