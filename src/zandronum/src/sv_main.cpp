@@ -2714,6 +2714,10 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 	const ZxActorExt &ext = pActor->Ext( );
 	if ( ext.SpriteOffsetX != 0 || ext.SpriteOffsetY != 0 )
 		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_OFFSET, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] Its sprite angles only where they are not its class's, which the joiner has.
+	const ZxActorExt &def = pActor->GetDefault( )->Ext( );
+	if ( ext.SpriteAngle != def.SpriteAngle || ext.SpriteRotation != def.SpriteRotation )
+		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_SPRITEANGLES, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 }

@@ -9,8 +9,8 @@
 > **ZandroX only.** Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
 > `OverlayID`.
 >
-> **Single-player only** in practice, since the [layers](Psprite_layers.md) it identifies are
-> not replicated — see [Psprite layers](Psprite_layers.md#availability).
+> **Works in netgames**, as the [layers](Psprite_layers.md) it identifies do — see
+> [Psprite layers](Psprite_layers.md#availability).
 
 ## Usage
 

@@ -125,6 +125,13 @@ Command SetThingSpriteOrientation
 		Float offsetx
 		Float offsety
 	EndIf
+
+	# [Doruk-Aksoy] SpriteAngle and SpriteRotation (uzdoom@dfed6ac1fb), which A_SetSpriteAngle and A_SetSpriteRotation set.
+	If (orientflags & SPRITEORIENT_SPRITEANGLES)
+		CheckFunction ContainsSpriteAngles
+		Float spriteangle
+		Float spriterotation
+	EndIf
 EndCommand
 
 # [MobiusU9B] fua_damagetaken: one damage roll, sent only to the player who took it; appended last so no existing id moves.
@@ -459,4 +466,13 @@ Command FuaSoundActorAt
 	Short pitch
 	Float startTime
 	Bool ifNotPlaying
+EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: a jump on a player's overlay layer (A_Overlay's), which SetPlayerPSprite's byte position cannot name; its id is appended last.
+Command FuaSetPlayerPSpriteLayer
+	ExtendedCommand
+	Player player
+	Class<AActor> stateOwner
+	Short offset
+	Long layer
 EndCommand

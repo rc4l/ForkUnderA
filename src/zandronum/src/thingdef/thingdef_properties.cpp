@@ -1626,6 +1626,26 @@ DEFINE_PROPERTY(vspeed, F, Actor)
 //==========================================================================
 //
 //==========================================================================
+DEFINE_PROPERTY(spriteangle, F, Actor)
+{
+	PROP_FLOAT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation +SPRITEANGLE draws.
+	defaults->ExtW().SpriteAngle = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(spriterotation, F, Actor)
+{
+	PROP_FLOAT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the turn its sprite's rotation takes beyond its angle.
+	defaults->ExtW().SpriteRotation = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
 DEFINE_PROPERTY(gravity, F, Actor)
 {
 	PROP_FIXED_PARM(i, 0);

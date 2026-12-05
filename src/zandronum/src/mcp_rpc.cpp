@@ -407,7 +407,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -813,6 +813,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				// [Doruk-Aksoy] A_SpriteOffset's shift and the view angles, pitch read signed.
 				r.spriteOffsetX = mo->Ext().SpriteOffsetX; r.spriteOffsetY = mo->Ext().SpriteOffsetY;
 				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
+				r.spriteAngle = mo->Ext().SpriteAngle; r.spriteRotation = mo->Ext().SpriteRotation;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				rows.push_back( r );
 		};
@@ -1260,6 +1261,43 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		}
 		arr += "]";
 		SendOk( id, "{\"count\":" + I( n ) + ",\"sectors\":" + arr + "}" );
+	}
+	else if ( cmd == "player.layers" )
+	{
+		// [Doruk-Aksoy] A player's weapon layers in draw order (args.player, else the console player's), each one's state named by owner and offset as the server sends it, so a client's can be held to the server's.
+		long who = consoleplayer;
+		GetInt( args, "player", who );
+		if ( !InLevel() || who < 0 || who >= MAXPLAYERS || !playeringame[who] )
+		{
+			SendErr( id, "player.layers: no such player in a level" );
+			return;
+		}
+		const player_t &player = players[who];
+		std::string body = "{\"layers\":[";
+		for ( unsigned i = 0; i < player.psprites.Size(); i++ )
+		{
+			const pspdef_t &psp = player.psprites.Element( i );
+			zx::mcp::PSpriteLayerRow row;
+			row.layer = psp.layer;
+			const PClass *owner = psp.state != NULL ? FState::StaticFindStateOwner( psp.state ) : NULL;
+			if ( owner != NULL && owner->ActorInfo != NULL )
+			{
+				row.owner = owner->TypeName.GetChars();
+				row.offset = (int)( psp.state - owner->ActorInfo->OwnedStates );
+			}
+			if ( psp.sprite >= 0 && (unsigned)psp.sprite < sprites.Size() )
+				row.sprite = std::string( sprites[psp.sprite].name, strnlen( sprites[psp.sprite].name, 4 ));
+			row.frame = psp.frame;
+			row.tics = psp.tics;
+			row.sx = FIXED2FLOAT( psp.sx ); row.sy = FIXED2FLOAT( psp.sy );
+			row.scaleX = FIXED2FLOAT( psp.scalex ); row.scaleY = FIXED2FLOAT( psp.scaley );
+			row.rotation = psp.rotation; row.pivotX = psp.pivotx; row.pivotY = psp.pivoty;
+			row.alpha = FIXED2FLOAT( psp.alpha );
+			row.flags = (int)psp.Flags;
+			row.translation = psp.Translation;
+			body += ( i ? "," : "" ) + zx::mcp::ComputePSpriteLayerJson( row );
+		}
+		SendOk( id, body + "]}" );
 	}
 	else if ( cmd == "player.camera" )
 	{

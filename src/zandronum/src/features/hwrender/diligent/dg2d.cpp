@@ -483,6 +483,14 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 				v[2].x = q.x3;  v[2].y = q.y3;  v[2].u = q.u3; v[2].v = q.v3;
 				v[3] = v[2];
 			}
+			else if (q.kind == zx::draw2d::kQuadFree)
+			{
+				// [Doruk-Aksoy] A rectangle's texture on four free corners, in the rectangle's order.
+				v[0].x = q.x;   v[0].y = q.y;   v[0].u = q.u1; v[0].v = q.v1;
+				v[1].x = q.lx2; v[1].y = q.ly2; v[1].u = q.u1; v[1].v = q.v2;
+				v[2].x = q.x3;  v[2].y = q.y3;  v[2].u = q.u2; v[2].v = q.v1;
+				v[3].x = q.x4;  v[3].y = q.y4;  v[3].u = q.u2; v[3].v = q.v2;
+			}
 			else
 			{
 			v[0].x = q.x;       v[0].y = q.y;       v[0].u = q.u1; v[0].v = q.v1;

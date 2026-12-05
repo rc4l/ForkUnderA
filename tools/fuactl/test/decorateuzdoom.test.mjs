@@ -104,7 +104,8 @@ test("the live judge wants each change held and a client's rows like the server'
   const good = [{ c: "ZxLiveNone", tr: 0, sx: 1, sy: 1 }, { c: "ZxLiveReset", tr: 0x30007, sx: 1, sy: 1 }, { c: "ZxLiveScale", tr: 0, sx: 2, sy: 0 },
     { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x18 },
     { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
-    { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 }];
+    { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 },
+    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }];
   assert.deepEqual(judgeLive(good), []);
   assert.deepEqual(judgeLive(good, good), []);
   const stale = good.map((r) => (r.c === "ZxLiveNone" ? { ...r, tr: 0x30007 } : r));
@@ -126,6 +127,8 @@ test("the live judge wants each change held and a client's rows like the server'
   const unturned = good.map((r) => (r.c === "ZxLiveViewMaster" ? { c: r.c } : r.c === "ZxLiveOffset" ? { ...r, soy: 6 } : r));
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveViewMaster: .*not view angles -40, 0, -15/.test(f)));
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveOffset: .*not sprite offset 12, -6/.test(f)));
+  const unspun = good.map((r) => (r.c === "ZxLiveSpriteMaster" ? { c: r.c } : r));
+  assert.ok(judgeLive(unspun, good).some((f) => /ZxLiveSpriteMaster: .*not sprite rotation -60/.test(f)));
 });
 
 test("UZDoom's log judge wants a pass line for every shared check", () => {

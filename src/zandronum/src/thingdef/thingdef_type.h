@@ -24,6 +24,8 @@ enum ExpValType
 	VAL_Fixed,
 	VAL_Angle,
 	VAL_Bool,
+
+	VAL_String,		// [Doruk-Aksoy] A string, as UZDoom's GetCVarString returns.
 };
 
 struct FExpressionType

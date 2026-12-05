@@ -238,6 +238,7 @@ enum SpriteOrientationFlag
 {
 	SPRITEORIENT_ROLL = 1,
 	SPRITEORIENT_OFFSET = 2,	// [Doruk-Aksoy] A_SpriteOffset's shift
+	SPRITEORIENT_SPRITEANGLES = 4,	// [Doruk-Aksoy] SpriteAngle and SpriteRotation
 };
 
 // [ZandroX] Which dimensions a SetThingSize command carries.

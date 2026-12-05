@@ -49,6 +49,7 @@
 #include "p_lnspec.h"
 #include "doomstat.h"
 #include "thingdef_exp.h"
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "m_fixed.h"
 // [BB] New #includes
 #include "network.h"
@@ -195,6 +196,16 @@ FName EvalExpressionName (DWORD xi, AActor *self)
 	if (x == NULL) return 0;
 
 	return x->EvalExpression (self).GetName();
+}
+
+// [Doruk-Aksoy] A string parameter: a string's own text, anything else the name's text it always was.
+FString EvalExpressionString (DWORD xi, AActor *self)
+{
+	FxExpression *x = StateParams.Get(xi);
+	if (x == NULL) return FString(FName(NAME_None).GetChars());
+
+	const ExpVal v = x->EvalExpression (self);
+	return v.Type == VAL_String ? v.String : FString(v.GetName().GetChars());
 }
 
 const PClass * EvalExpressionClass (DWORD xi, AActor *self)
@@ -1259,8 +1270,23 @@ ExpVal FxCompareRel::EvalExpression (AActor *self)
 //==========================================================================
 
 FxCompareEq::FxCompareEq(int o, FxExpression *l, FxExpression *r)
-: FxBinary(o, l, r)
+: FxBinary(o, l, r), Kind(zx::decorateuzdoom::kEqCompareInvalid)
 {
+}
+
+// [Doruk-Aksoy] What a side's type is to ComputeEqualityKind.
+static zx::decorateuzdoom::EqOperand EqOperandOf(int type)
+{
+	switch (type)
+	{
+	case VAL_Int:		return zx::decorateuzdoom::kEqInt;
+	case VAL_Float:		return zx::decorateuzdoom::kEqFloat;
+	case VAL_Name:		return zx::decorateuzdoom::kEqName;
+	case VAL_String:	return zx::decorateuzdoom::kEqString;
+	case VAL_Sound:		return zx::decorateuzdoom::kEqSound;
+	case VAL_Color:		return zx::decorateuzdoom::kEqColor;
+	default:			return zx::decorateuzdoom::kEqOther;
+	}
 }
 
 //==========================================================================
@@ -1281,44 +1307,21 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 		return NULL;
 	}
 
-	if (!ValueType.isNumeric() && !ValueType.isPointer())
+	// [Doruk-Aksoy] Names, strings, sounds and colours compare by their own kind; they once all read as 0 and so always matched.
+	Kind = zx::decorateuzdoom::ComputeEqualityKind(EqOperandOf(left->ValueType.Type), EqOperandOf(right->ValueType.Type));
+	if (Kind == zx::decorateuzdoom::kEqCompareInvalid && !ValueType.isPointer())
 	{
-		if (left->ValueType.Type == right->ValueType.Type)
-		{
-			// compare other types?
-			if (left->ValueType == VAL_Sound || left->ValueType == VAL_Color || left->ValueType == VAL_Name)
-			{
-				left->ValueType = right->ValueType = VAL_Int;
-				goto cont;
-			}
-		}
-
 		ScriptPosition.Message(MSG_ERROR, "Numeric type expected");
 		delete this;
 		return NULL;
 	}
-cont:
+	ValueType = VAL_Int;
 	if (left->isConstant() && right->isConstant())
 	{
-		int v;
-
-		if (ValueType == VAL_Float)
-		{
-			double v1 = left->EvalExpression(NULL).GetFloat();
-			double v2 = right->EvalExpression(NULL).GetFloat();
-			v = Operator == TK_Eq? v1 == v2 : v1 != v2;
-		}
-		else
-		{
-			int v1 = left->EvalExpression(NULL).GetInt();
-			int v2 = right->EvalExpression(NULL).GetInt();
-			v = Operator == TK_Eq? v1 == v2 : v1 != v2;
-		}
-		FxExpression *e = new FxConstant(v, ScriptPosition);
+		FxExpression *e = new FxConstant(EvalExpression(NULL).Int, ScriptPosition);
 		delete this;
 		return e;
 	}
-	ValueType = VAL_Int;
 	return this;
 }
 
@@ -1334,23 +1337,22 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 
 	ret.Type = VAL_Int;
 
-	if (left->ValueType == VAL_Float || right->ValueType == VAL_Float)
+	const ExpVal l = left->EvalExpression(self);
+	const ExpVal r = right->EvalExpression(self);
+	bool equal;
+	switch (Kind)
 	{
-		double v1 = left->EvalExpression(self).GetFloat();
-		double v2 = right->EvalExpression(self).GetFloat();
-		ret.Int = Operator == TK_Eq? v1 == v2 : v1 != v2;
-	}
-	else if (ValueType == VAL_Int)
-	{
-		int v1 = left->EvalExpression(self).GetInt();
-		int v2 = right->EvalExpression(self).GetInt();
-		ret.Int = Operator == TK_Eq? v1 == v2 : v1 != v2;
-	}
-	else
-	{
+	case zx::decorateuzdoom::kEqCompareFloat:	equal = l.GetFloat() == r.GetFloat(); break;
+	case zx::decorateuzdoom::kEqCompareInt:		equal = l.GetInt() == r.GetInt(); break;
+	case zx::decorateuzdoom::kEqCompareName:	equal = l.Int == r.Int; break;
+	case zx::decorateuzdoom::kEqCompareText:	equal = zx::decorateuzdoom::ComputeTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
+	case zx::decorateuzdoom::kEqCompareRaw:		equal = l.Int == r.Int; break;
+	default:
 		// Implement pointer comparison
 		ret.Int = 0;
+		return ret;
 	}
+	ret.Int = Operator == TK_Eq ? equal : !equal;
 	return ret;
 }
 

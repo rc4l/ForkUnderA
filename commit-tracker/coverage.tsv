@@ -4081,7 +4081,7 @@ f14a8407771f38e204f86620a197db63b7f04f70	2016-06-02T22:37:54Z	The ReadyWeapon is
 8244d2c844624c04ca2830b3cc7c2cb1cf4d40ec	2016-06-02T22:37:55Z	Make sure never to call GetPSprite when the ReadyWeapon is null	pending		/
 e1f139ddcd9ef3b4c3b75987cb8b63e5c7c79a81	2016-06-02T22:50:10Z	The targeter layers now use a proper Caller	pending		/
 bc334ccc9f5255079754da0e15dbe3ee0ea5a570	2016-06-02T22:50:11Z	Avoid creating the targeter layers if the inventory item isn't attached to its owner yet	pending		/
-543414d31f40c1a8f9a5f7ca82dff911887fef36	2016-06-02T22:50:11Z	Added 2 new layer flags: PSPF_CVARFAST and PSPF_POWDOUBLE	pending		/
+543414d31f40c1a8f9a5f7ca82dff911887fef36	2016-06-02T22:50:11Z	Added 2 new layer flags: PSPF_CVARFAST and PSPF_POWDOUBLE	adapted	PSPF_ at UZDoom's values (old saves remapped, SAVEVER 4567); POWDOUBLE/CVARFAST on new layers	708187d12
 eeff17c550e2aeaf3bdbe51b81f832d63f5e6752	2016-06-02T22:50:12Z	Account for this on the renderer's side instead	pending		/
 6160675e080355f35206af2164306a29be3af4be	2016-06-03T10:42:08Z	Added a few more SSE drawers	pending		/
 373b59b94fa93b78527c50a0af9aea84e09a569b	2016-06-03T12:06:44Z	Fix dovline4 being a define on X64_ASM	pending		/
@@ -4359,7 +4359,7 @@ b8abec4e1fb9f83ffa85d212605b2fa46262b7fe	2016-07-28T07:20:48Z	Merge branch 'mast
 0efee85bd835fb0fffe73cf9a519ace5ff595abb	2016-07-28T22:36:43Z	Added tonemapping and sector based exposure control	pending		/
 5849c830289fb74022bee01df6e924f0102a147f	2016-07-29T19:31:20Z	Added bloom and tonemap to menus Added gl_renderbuffers CVAR that disables render buffers Added patch shader support to FShaderProgram Added OpenGL 2 fallback support to render buffers	pending		/
 9bfce5b6eafa5ddadc027d6567f43fb1dcf9ef2c	2016-07-29T22:02:26Z	Moved post processing effects to its own file	pending		/
-dfed6ac1fb93ac182cb62deb347fa65ae00fe034	2016-07-29T22:26:40Z	Added SpriteAngle and SpriteRotation properties.	pending		/
+dfed6ac1fb93ac182cb62deb347fa65ae00fe034	2016-07-29T22:26:40Z	Added SpriteAngle and SpriteRotation properties.	adapted	SpriteAngle/SpriteRotation in ZxActorExt, drawn by features/sprites spriteframe_compute, sent as SPRITEORIENT_SPRITEANGLES (features/decorate-uzdoom)	708187d12
 c4eafc1c38c9da6502a3971c2e379821673d3bc8	2016-07-29T22:26:41Z	DECORATE can now handle jump statements	pending		/
 d1749233ec64983e2baa278d75174149f7656f45	2016-07-29T22:26:41Z	Added while loops to DECORATE	pending		/
 e2fa8c2257244283afa13793844d50c3b1fcea2a	2016-07-29T22:26:41Z	Added do-while loops to DECORATE	pending		/
@@ -4368,7 +4368,7 @@ d0b953cbb7ea855f5bf596e9ec6cbc3cb9309b16	2016-07-29T22:26:42Z	Added for loops to
 13fa06fe7a4c9c3d97a89bdb43175c960f710153	2016-07-29T22:27:12Z	Renamed GetProximity to CountProximity.	pending		/
 f4cbde856b6479b8a1f74f5d6942fb6899bcc699	2016-07-29T22:30:27Z	Merge branch 'bloom' of https://github.com/dpjudas/zdoom	pending		/
 50765f8b7986d34ae961e005fafa36e3117ede1e	2016-07-29T22:32:29Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-36705b0f040290bdc53e00d5245f24d80de5b71b	2016-07-29T22:33:33Z	Added GZDoom version of SpriteAngle and SpriteRotation.	pending		/
+36705b0f040290bdc53e00d5245f24d80de5b71b	2016-07-29T22:33:33Z	Added GZDoom version of SpriteAngle and SpriteRotation.	adapted	no-file-overlap: GZDoom's gl_sprite.cpp half lives in features/sprites (spritebuild/modelbuild via spriteframe_compute ComputeSpriteViewAngle)	708187d12
 a1a0da1f13ea142228c1b375c52885ce7a678757	2016-07-29T23:48:54Z	added SWF_SELECTPRIORITY flag to A_SelectWeapon	adapted	adapted: SWF_SELECTPRIORITY through ComputeSelectWeapon, PickNewWeapon on the player's pawn	7e0ab0aab
 e2a2d38a25c04b5a5584ba7f410bf763f8d055a9	2016-07-30T07:25:42Z	Removed redundant comparison in compatibility renderer	pending		/
 b52d457146079b01578378544204e708afe28f38	2016-07-30T09:45:19Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
@@ -4438,7 +4438,7 @@ d4615861aef3655156ae11142765ff8ec311ae1b	2016-08-06T22:41:17Z	Fix missing FGLRen
 ab837b608d2ad3dba4f9be2a1749a53f8048d0c9	2016-08-07T20:04:16Z	- compatibility optioned triggering sector actions by indirectly initiated teleports	pending		/
 078881a941958b92d76e10d87370fdc00971801d	2016-08-07T20:09:59Z	Parse statements as expressions in sequences	pending		/
 a4142ad9fba4fb26eea2b60277012d6f78dc7766	2016-08-07T20:09:59Z	Re-allow action function calls with no argument list in sequences	pending		/
-db9f4c13857f785b589bfdb01684c38557611a79	2016-08-07T20:10:00Z	Re-allow indexes as state parameter in sequences	pending		/
+db9f4c13857f785b589bfdb01684c38557611a79	2016-08-07T20:10:00Z	Re-allow indexes as state parameter in sequences	adapted	jump offsets in thingdef_parse via CreateJumpOffset (features/decorate-uzdoom decorateexpr)	708187d12
 2ef51d0d501dccf4d2151f0a2cc85802e7758153	2016-08-07T20:10:00Z	Re-allow casts in sequences	pending		/
 8437313e7c2d5d8c2db8419da8c00cf4b0759cdf	2016-08-07T20:10:01Z	Added post/pre increment/decrement operators to DECORATE	pending		/
 90cc79a902002c68f5a910dccee1b9e018024459	2016-08-07T20:10:01Z	Added the direct assignment operator to DECORATE	pending		/
@@ -8162,7 +8162,7 @@ cd94d0927a7a877c7ae59b94c110d1cd5079038e	2017-03-28T18:49:06Z	- fixed a problems
 71fe4a83c98e94b010b47edefcb3f7fbfedc969f	2017-03-28T19:18:03Z	- fixed: the translucent flat drawer used a bad condition for dynamic light processing which caused a problem with the GL 3.x lighting method.	pending		/
 bdf761e45707881629d570b6d015152bfd7c1d91	2017-03-28T19:29:14Z	- moved th player resurrection code into a player_t method.	pending		/
 99d1581c27c2db48bc1e9c60737cb57fb22bc181	2017-03-28T19:33:16Z	Added "DontLightActors" flag for dynamic lights. Actors will not be illuminated by lights that are given this flag.	pending		/
-6870efe134eb0d8a40172038ed402b64b76f3a6d	2017-03-28T19:37:43Z	- added a GetCVarString ZScript/DECORATE function. - fixed: loading a savegame triggered PlayerEntered events.	pending		/
+6870efe134eb0d8a40172038ed402b64b76f3a6d	2017-03-28T19:37:43Z	- added a GetCVarString ZScript/DECORATE function. - fixed: loading a savegame triggered PlayerEntered events.	adapted	GetCVarString with string expressions (features/decorate-uzdoom decorateexpr); its PlayerEntered fix is ZScript events, which we lack	708187d12
 224219dd6621615f634667d08860bd2f09a95d5f	2017-03-28T19:39:03Z	- made ListMenuItem.DrawSelector virtual.	pending		/
 9da596cd9c89fd8655e59d85ab4ef0b8c7b7ace0	2017-03-28T20:29:07Z	Merge https://github.com/coelckers/gzdoom	pending		/
 d5772ff8955efd5af76c45292c5a967a8658d1a6	2017-03-28T20:34:12Z	- fixed: SafeCommand did not work anymore because it failed the abuse prevention check for DoCommand.	pending		/
@@ -14885,8 +14885,8 @@ c33b14b55da0a9cc33c65e75f258899300c02d3b	2020-10-09T10:11:50Z	- Force node rebui
 43a3188bdfc8d36785439e04daba91a19ecf7494	2020-10-10T14:26:51Z	- fixed compilation warnings reported by GCC and Clang	pending		/
 787b0d248098e1b80471e831977c710ace64f379	2020-10-10T14:28:09Z	- setup console handlers earlier to make them available during exit cleanup	pending		/
 7da9f33cf99b655f4e49244c217249938f9c51e0	2020-10-11T07:02:14Z	- Fixed truncation warnings in playerdisplay.zs	pending		/
-7bea14e6b2a363b1142b43283b7c12f7958eed4d	2020-10-11T21:14:06Z	- Add A_OverlayTranslation to set PSprite translations (#1202)	pending		/
-cfbf115c4b42a595ecebf063a314fdcd608c006f	2020-10-12T15:43:37Z	Change A_OverlayTranslation to accept a named translation instead. (#1215)	pending		/
+7bea14e6b2a363b1142b43283b7c12f7958eed4d	2020-10-11T21:14:06Z	- Add A_OverlayTranslation to set PSprite translations (#1202)	adapted	A_OverlayTranslation in p_pspr, drawn by features/sprites pspritebuild LayerTranslation	708187d12
+cfbf115c4b42a595ecebf063a314fdcd608c006f	2020-10-12T15:43:37Z	Change A_OverlayTranslation to accept a named translation instead. (#1215)	adapted	named translations (TRNSLATE) for A_OverlayTranslation	708187d12
 18a8fafd7d3b593f672a3d29aaf711d25ca79531	2020-10-14T18:19:07Z	add console command to reset a CVAR to default value	pending		/
 92d68d05db5340f42f7b04f97ff3f33a2196f7e8	2020-10-14T18:19:07Z	rename reset command to resetcvar and do not create a new CVAR	pending		/
 aa16fefd8804319a12c5dd5361da63ab6d4ed397	2020-10-14T18:19:07Z	add a message for the failure case for resetcvar command	pending		/
@@ -14968,16 +14968,16 @@ f912712f9d71d4b63b94cc22edc08e445b8b6bfb	2020-10-25T12:14:19Z	- cleaned up c_con
 e3d21d09c9ac32320dd0dc1e21c95d11ba22f56e	2020-10-25T14:37:15Z	Renamed flag to ALLOWTHRUBITS and rearranged the checks so the flag comes after.	ported	2b0ef65b4: features/thru-bits	2b0ef65b4
 14776aebb6f5ea345f93198eac795f7afc24f88c	2020-10-25T14:41:30Z	- some minor adjustments to the console init interface.	pending		/
 e5ca3caa6cc816b6e840dc57dbd459cf89ad02e1	2020-10-25T14:42:08Z	Setting everything up.	pending		/
-8f74cebd4481b9eddc32878a5ccbb71f2cdcd6e4	2020-10-25T14:42:09Z	Added code for rotating the PSprite, courtesy of IvanDobrovski.	pending		/
-4a3a5c3877364b06a04b0a08ca31b8f36fa86467	2020-10-25T14:42:09Z	Replaced PSPF_PIVOTOFFSETREL with WOF_RELATIVE.	pending		/
-f9f6e896f31f08bd0b7327b9d4d2796a6f5501b6	2020-10-25T14:42:09Z	- Added functionality to WOF_Relative. Untested until the relative code from GetWeaponRect is taken out. - Fixed A_OverlayPivot carrying over copying of X to Y if Y is zero. This is meant to be exclusive to A_OverlayScale only. - Added WOF_ZeroY to prevent copying X to Y for A_OverlayScale when desired, mirroring A_SetScale's behavior.	pending		/
-06b3e384a8612cc929866f5c6b4122abfc341276	2020-10-25T14:42:10Z	Apply WOF_Relative to A_Overlay/WeaponOffset as well if specified.	pending		/
-42902959a88a8b18d629bd78b8ebf53463f92fac	2020-10-25T14:42:10Z	- Removed relativity from GetWeaponRect. - Fixed PSPF_PIVOTPERCENT not being applied at start by default. - Pivots now start in the upper left corner. Alignment flags are planned next for pivot point starting.	pending		/
-7c4c0163a340e29c0aff902f5e7710cde9de2a1f	2020-10-25T14:42:11Z	Added A_OverlayPivotAlign and A_OverlayVertexOffset.	pending		/
-c41733e436026694548e5293596b6d16e49f199a	2020-10-25T14:42:11Z	Added support for PSPF_FLIP flag and cleaned up.	pending		/
-a6bbddf167237b1edf2c5eaf83c4434fc23aae52	2020-10-25T14:42:11Z	Finished implementing PSprite interpolation for vertices.	pending		/
-7477dfa922e13c949376cd3b57d9a5f85d09be80	2020-10-25T14:42:12Z	Converted scale and pivot to vectors, and rotation to an angle.	pending		/
-18e7b56bdc5615bfaef7084d8786752987d24b5c	2020-10-25T14:42:12Z	Restored A_OverlayOffset's ability to cancel out interpolation without the interpolate/add flags.	pending		/
+8f74cebd4481b9eddc32878a5ccbb71f2cdcd6e4	2020-10-25T14:42:09Z	Added code for rotating the PSprite, courtesy of IvanDobrovski.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+4a3a5c3877364b06a04b0a08ca31b8f36fa86467	2020-10-25T14:42:09Z	Replaced PSPF_PIVOTOFFSETREL with WOF_RELATIVE.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+f9f6e896f31f08bd0b7327b9d4d2796a6f5501b6	2020-10-25T14:42:09Z	- Added functionality to WOF_Relative. Untested until the relative code from GetWeaponRect is taken out. - Fixed A_OverlayPivot carrying over copying of X to Y if Y is zero. This is meant to be exclusive to A_OverlayScale only. - Added WOF_ZeroY to prevent copying X to Y for A_OverlayScale when desired, mirroring A_SetScale's behavior.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+06b3e384a8612cc929866f5c6b4122abfc341276	2020-10-25T14:42:10Z	Apply WOF_Relative to A_Overlay/WeaponOffset as well if specified.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+42902959a88a8b18d629bd78b8ebf53463f92fac	2020-10-25T14:42:10Z	- Removed relativity from GetWeaponRect. - Fixed PSPF_PIVOTPERCENT not being applied at start by default. - Pivots now start in the upper left corner. Alignment flags are planned next for pivot point starting.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+7c4c0163a340e29c0aff902f5e7710cde9de2a1f	2020-10-25T14:42:11Z	Added A_OverlayPivotAlign and A_OverlayVertexOffset.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+c41733e436026694548e5293596b6d16e49f199a	2020-10-25T14:42:11Z	Added support for PSPF_FLIP flag and cleaned up.	adapted	no-file-overlap: PSPF_FLIP's turn of shifts, pivot and rotation is in features/sprites pspritequad_compute and pspritebuild	708187d12
+a6bbddf167237b1edf2c5eaf83c4434fc23aae52	2020-10-25T14:42:11Z	Finished implementing PSprite interpolation for vertices.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+7477dfa922e13c949376cd3b57d9a5f85d09be80	2020-10-25T14:42:12Z	Converted scale and pivot to vectors, and rotation to an angle.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
+18e7b56bdc5615bfaef7084d8786752987d24b5c	2020-10-25T14:42:12Z	Restored A_OverlayOffset's ability to cancel out interpolation without the interpolate/add flags.	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
 38eb6db9ce0ab46e96f55bdf54cf33cd13d316d6	2020-10-25T14:42:12Z	Disabled vertice off-screen check, but fixed it at the same time. If it's desired, the solution is simply commented out in the event its desired.	pending		/
 3bd365f9340f4edbfef3cfe6835c1d00a8ed74bf	2020-10-25T14:57:43Z	- Added the usable parts of Rachael's 'Spawnmulti' spawn flag PR.	pending		/
 10c833f37e5bc2241dbc5bc0983049089f81e917	2020-10-25T14:58:30Z	Raise SNDSEQ limit to 4096 sequences	pending		/
@@ -17447,7 +17447,7 @@ f12bf069f009db221746719e2bd571b0e0d0ecd6	2024-04-18T00:24:10Z	Allow larger denom
 3b6c8349daed5d65f03168f0b40254cce0ef7911	2024-04-18T00:35:49Z	do the same for paletted and rgb textues	pending		/
 1c3764ec89b898e58c79eccd7cca3aeef6f03cd8	2024-04-18T00:35:49Z	remove copying from CreateTexBuffer	pending		/
 9af3d54a19f39dea6cf556ce68d26fe51797aabe	2024-04-18T00:38:27Z	Fix Decoupled Animation Crash, Interpolation Bugs, Simplify Interpolation code	pending		/
-b20f09a91067221e01f1819a9f8ab26d70adbe23	2024-04-18T04:08:46Z	Fixed A_OverlayPivotAlign using bitwise or instead of assigning	pending		/
+b20f09a91067221e01f1819a9f8ab26d70adbe23	2024-04-18T04:08:46Z	Fixed A_OverlayPivotAlign using bitwise or instead of assigning	adapted	layer transform in p_pspr + features/sprites pspritequad_compute, a free Quad2D corner set (features/decorate-uzdoom)	708187d12
 3d57170e6985ab322c8b35771e397d7a6d2ceff0	2024-04-18T05:09:55Z	removed TObjPtr's constructors that were reinstated for unknown reasons.	pending		/
 8fe58db31101fbe5054f5c0e3f1abb04d6bb8f5f	2024-04-18T07:16:38Z	- allow A_SetCrosshair(-1) to hide the crosshair for effects such as custom scopes	pending		/
 558bd4674dbab4c5f168ba50a6d1ec8c0b4e78b1	2024-04-18T07:18:56Z	- handle dsda namespace like zdoom in udmf	pending		/

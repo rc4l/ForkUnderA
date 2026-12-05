@@ -135,6 +135,9 @@ ZX_ACTOR_DERIVED(int, viewYaw)               // [Doruk-Aksoy] its view angles (u
 ZX_ACTOR_DERIVED(int, viewPitch)
 ZX_ACTOR_DERIVED(int, viewRoll)
 ZX_ACTOR_DERIVED(bool, absViewAngles)        // [Doruk-Aksoy] +ABSVIEWANGLES, its view angles its view's own
+ZX_ACTOR_DERIVED(bool, spriteAngleLock)      // [Doruk-Aksoy] +SPRITEANGLE (uzdoom@dfed6ac1fb), its rotation drawn at its SpriteAngle
+ZX_ACTOR_DERIVED(unsigned int, spriteAngle)  // [Doruk-Aksoy] its SpriteAngle and SpriteRotation as BAM, from the cold fields
+ZX_ACTOR_DERIVED(unsigned int, spriteRotation)
 
 ZX_PLAYER_FIELD(viewz)
 ZX_PLAYER_FIELD(playerstate)

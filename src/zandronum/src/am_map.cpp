@@ -2758,7 +2758,8 @@ void AM_drawThings ()
 						const size_t spriteIndex = sprite.spriteframes + (show > 1 ? t->frame : 0);
 
 						frame = &SpriteFrames[spriteIndex];
-						angle_t angle = ANGLE_270 - t->angle;
+						// [Doruk-Aksoy] uzdoom@dfed6ac1fb: turned by its SpriteRotation as its sprite in the world.
+						angle_t angle = ANGLE_270 - t->angle - FLOAT2ANGLE(t->Ext().SpriteRotation);
 						if (frame->Texture[0] != frame->Texture[1]) angle += (ANGLE_180 / 16);
 						if (am_rotate == 1 || (am_rotate == 2 && viewactive))
 						{
