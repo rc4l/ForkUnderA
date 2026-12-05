@@ -13,7 +13,7 @@ Everything is read fresh each frame, so `A_SetSize`, `A_SetHitSize`, `APROP_Radi
 `APROP_HitRadius` and crouch shrink are all reflected on the next frame. Nothing is
 snapshotted (see *Provenance* — the reference implementation gets this wrong).
 
-GL and Vulkan; the software renderer has no world-space line path.
+Drawn by the backend on every API (Vulkan, OpenGL, WebGPU).
 
 ## Toggles
 
@@ -135,43 +135,13 @@ so existing traffic is byte-for-byte unchanged. See also
 and hands a plain record to `PushTicBox`, so the renderer's files never read the game
 (`tools/boundary-rules.json` excludes it from `renderer-reads-the-copy`, as it does the damage tint's).
 
-`hitboxviz_gl.cpp` is GL's half: per-scene collection and the GL draw. Only builds with GL
-compile it, so a build without GL (the server, the browser) still has the backend's overlay.
-`hitboxviz_internal.h` is what the two files share.
-
-### Scene nesting
-
-`DrawScene` runs `CreateScene`, then `GLPortal::EndFrame` — which **re-enters `DrawScene`**
-once per visible portal (`gl_portal.cpp:696`/`790`/`845`/`957`) — and only then
-`RenderTranslucent`. The outer view has therefore finished collecting before an inner view
-starts, so a single flat buffer would draw the outer view's boxes inside the portal and leave
-nothing for the outer view. Each scene instead marks where its own geometry begins and
-truncates back to that mark once drawn. The mark is popped on every exit path, including the
-"nothing to draw" one.
-
-### Core profile
-
-`glBegin` is unusable here (this engine's GL path is core-profile safe), so geometry streams
-through the flat VBO like `FGLRenderer::DrawLine`. `FFlatVertexBuffer::GetBuffer()` is
-unchecked and the buffer keeps only 500 vertices of slack past its wrap threshold, so batches
-are chunked to 480 (= 20 whole boxes, and even, so no chunk ever splits an edge).
-
-Wide lines are optional in a core profile — `glLineWidth` above 1.0 may raise
-`GL_INVALID_VALUE` and be ignored — so the width is clamped to the driver's reported range.
-On a core profile reporting `[1, 1]` the slider is inert; camera-facing quads would fix that
-and are not implemented.
+`hitboxviz_internal.h` is what the overlay's files share.
 
 ## In-engine hooks (edits to existing files, not part of this folder)
 
-- `gl/scene/gl_bsp.cpp` — `RenderThings` collects each actor. Chosen over `GLSprite::Process`
-  because that path culls spriteless, `+INVISIBLE` and fully translucent actors, which still
-  have collision boxes worth seeing.
-- `gl/scene/gl_scene.cpp` — `BeginFrame()` in `CreateScene`, `Draw()` at the tail of
-  `RenderTranslucent` (3D projection current, depth buffer writable again).
 - `features/frame/standaloneframe.cpp` — `CollectBackendFrame` with the player's walk's sectors,
   for the Vulkan backend, whose `features/hwrender/diligent/dglines.cpp` draws `BackendLines`
-  after the mirrors and before the 2D. It draws the player's view only (GL also draws boxes
-  inside portals), and each edge is a screen-space quad `cl_fua_hitbox_linewidth` pixels wide
+  after the mirrors and before the 2D. It draws the player's view only, and each edge is a screen-space quad `cl_fua_hitbox_linewidth` pixels wide
   (`wideline_compute`), so the width is not clamped to a driver's line range.
 - `p_map.cpp` — record/broadcast in `P_RadiusAttack` (right after the `fulldamagedistance`
   clamp, so the drawing can't disagree with the simulation); debug-only send in

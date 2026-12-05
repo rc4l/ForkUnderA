@@ -41,6 +41,9 @@
 EXTERN_CVAR(Int, vid_backend)
 EXTERN_CVAR(Bool, fua_dg_async_pipelines)
 
+// [Doruk-Aksoy] Makes the Vulkan device fail to start, read from the ini before video starts, to try the fallback to OpenGL on a machine whose Vulkan works.
+CVAR(Bool, fua_dev_vulkan_fail, false, CVAR_FUA_DEV_MODE)
+
 namespace zx { namespace hwrender {
 
 // [rc4l] Held for the process lifetime once created, so a second probe reports the existing device
@@ -67,11 +70,19 @@ static void RefreshSlotCapacity() { g_slotCapacity = ComputeCappedSlotCapacity(g
 
 unsigned MaterialSlotCapacity() { return g_slotCapacity; }
 
+// [Doruk-Aksoy] The API whose device is being tried or started (BackendDeviceStarts), -1 before the launch asks.
+static int g_startedApi = -1;
+
+BackendApi ChosenBackendApi()
+{
+	return g_startedApi >= 0 ? (BackendApi)g_startedApi : ComputeBackendApi(vid_backend, ArgBackendApi(), BuiltBackendApis());
+}
+
 const DeviceApi *ChosenDeviceApi()
 {
 	// [Doruk-Aksoy] Indexed by BackendApi, each NULL in a build without it.
 	static const DeviceApi *const apis[kBackendApiCount] = { VulkanDeviceApi(), WebGPUDeviceApi(), OpenGLDeviceApi() };
-	return apis[ComputeBackendApi(vid_backend, ArgBackendApi(), BuiltBackendApis())];
+	return apis[ChosenBackendApi()];
 }
 
 // [rc4l] Route Diligent's own diagnostics to the engine console. Without this a shader that fails to
@@ -176,6 +187,11 @@ bool ProbeVulkan(FString &report)
 	Diligent::SetDebugMessageCallback(DiligentDebugMessage);
 
 	const DeviceApi *api = ChosenDeviceApi();
+	if (fua_dev_vulkan_fail && api == VulkanDeviceApi())
+	{
+		report = "fua_dev_vulkan_fail pretends no Vulkan device can be made";
+		return false;
+	}
 	if (!api->createDevice(&g_device, &g_context, g_limits, report)) return false;
 	atterm(DetachDeviceAtExit);
 	RefreshSlotCapacity();
@@ -269,11 +285,24 @@ void FreeReleasedObjects(Diligent::ISwapChain *swap)
 
 bool BackendDeviceStarts()
 {
-	FString report;
-	// [Doruk-Aksoy] A device made on the backend's window is only asked now, and made with that window.
-	const DeviceApi *api = ChosenDeviceApi();
-	if (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report)) return true;
-	Printf(TEXTCOLOR_ORANGE "%s could not start (%s); drawing with GL (Legacy) instead.\n", ChosenDeviceApi()->name, report.GetChars());
+	BackendApi order[kBackendApiCount];
+	const int count = ComputeFallbackApis(ChosenBackendApi(), BuiltBackendApis(), order);
+	FString failed;
+	for (int i = 0; i < count; ++i)
+	{
+		g_startedApi = order[i];
+		const DeviceApi *api = ChosenDeviceApi();
+		FString report;
+		// [Doruk-Aksoy] A device made on the backend's window is only asked now, and made with that window.
+		if (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report))
+		{
+			if (i > 0) Printf(TEXTCOLOR_ORANGE "%s; drawing with %s instead.\n", failed.GetChars(), api->name);
+			return true;
+		}
+		if (i > 0) failed += "; ";
+		failed.AppendFormat("%s could not start (%s)", api->name, report.GetChars());
+	}
+	I_FatalError("No renderer could start: %s.", failed.GetChars());
 	return false;
 }
 

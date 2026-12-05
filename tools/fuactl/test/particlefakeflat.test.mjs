@@ -11,7 +11,7 @@ test("each lake is a height transfer of its own, lit its own way, with the fount
   assert.match(text, /type\s*=\s*9027;/);
 });
 
-test("the check runs beside GL and needs particles drawn and none differing", () => {
-  assert.ok(SIDES[0].glBeside && SIDES[0].cvars.fua_sprite_check === 1 && SIDES[0].cvars.fua_dg_standalone === 1);
-  assert.deepEqual(COUNTER.map((c) => [c.command, c.floor ?? null, c.ceiling ?? null]), [["fua_particles", 1, null], ["fua_sprite_report", null, 0]]);
+test("the check runs on our launch alone and needs the fountain's particles drawn", () => {
+  assert.deepEqual(SIDES, [{ name: "vk" }]);
+  assert.deepEqual(COUNTER.map((c) => [c.command, c.floor ?? null, c.ceiling ?? null]), [["fua_particles", 1, null]]);
 });

@@ -1,4 +1,4 @@
-// [rc4l] A tall sky-roofed room seen level and looking up, GL against Vulkan: exit 0 when Vulkan frames its walls where GL does.
+// [rc4l] A tall sky-roofed room seen level and looking up, UZDoom against ours: exit 0 when Vulkan frames its walls where UZDoom does.
 //
 // usage:  node scenarios/pitchframing.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

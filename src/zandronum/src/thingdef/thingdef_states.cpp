@@ -56,6 +56,7 @@
 #include "colormatcher.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
+#include "features/decorate-blocks/blocks.h"
 #include "version.h"
 #include "templates.h"
 
@@ -119,6 +120,124 @@ bool DoActionSpecials(FScanner &sc, FState & state, Baggage &bag)
 		return true;
 	}
 	return false;
+}
+
+//==========================================================================
+//
+// ParseActionParameters
+// [Doruk-Aksoy] An action function's parameters, after its name, for a frame or a call in a { } block (features/decorate-blocks).
+//
+//==========================================================================
+
+int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd, const FString &statestring, int stateCount)
+{
+	if (afd->Arguments.IsEmpty())
+	{
+		// [rc4l] uzdoom@320fb9aec -- accept an EMPTY parameter list on a function that
+		// takes none, so DECORATE written for later GZDoom ("A_Scream()") parses here.
+		// Passing an actual parameter is still an error. Upstream made this change inside
+		// ParseFunctionParameters(), which our pre-VM parser does not have; the parsing
+		// is inline here, so the same rule is expressed against the scanner directly.
+		sc.MustGetString();
+		if (sc.Compare("("))
+		{
+			if (!sc.CheckString(")"))
+			{
+				sc.ScriptError("You cannot pass parameters to '%s'\n", afd->SymbolName.GetChars());
+			}
+		}
+		else
+		{
+			sc.UnGet();
+		}
+		return 0;
+	}
+
+	const char *params = afd->Arguments.GetChars();
+	int numparams = (int)afd->Arguments.Len();
+
+	if (!islower(*params))
+	{
+		sc.MustGetStringName("(");
+	}
+	else if (!sc.CheckString("("))
+	{
+		return afd->defaultparameterindex+1;
+	}
+
+	int paramindex = StateParams.Reserve(numparams, cls);
+	const int parameterIndex = paramindex+1;
+	int paramstart = paramindex;
+	bool varargs = params[numparams - 1] == '+';
+	int varargcount = 0;
+
+	if (varargs)
+	{
+		paramindex++;
+	}
+	else if (afd->defaultparameterindex > -1)
+	{
+		StateParams.Copy(paramindex, afd->defaultparameterindex, int(afd->Arguments.Len()));
+	}
+
+	while (*params)
+	{
+		FxExpression *x;
+		if ((*params == 'l' || *params == 'L') && sc.CheckNumber())
+		{
+			// Special case: State label as an offset
+			if (sc.Number > 0 && statestring.Len() > 1)
+			{
+				sc.ScriptError("You cannot use state jumps commands with a jump offset on multistate definitions\n");
+			}
+
+			int v=sc.Number;
+			if (v<0)
+			{
+				sc.ScriptError("Negative jump offsets are not allowed");
+			}
+
+			if (v > 0)
+			{
+				x = new FxStateByIndex(stateCount + v, sc);
+			}
+			else
+			{
+				x = new FxConstant((FState*)NULL, sc);
+			}
+		}
+		else
+		{
+			// Use the generic parameter parser for everything else
+			x = ParseParameter(sc, cls, *params, false);
+		}
+		StateParams.Set(paramindex++, x);
+		params++;
+		if (varargs)
+		{
+			varargcount++;
+		}
+		if (*params)
+		{
+			if (*params == '+')
+			{
+				if (sc.CheckString(")"))
+				{
+					StateParams.Set(paramstart, new FxConstant(varargcount, sc));
+					return parameterIndex;
+				}
+				params--;
+				StateParams.Reserve(1, cls);
+			}
+			else if ((islower(*params) || *params=='!') && sc.CheckString(")"))
+			{
+				return parameterIndex;
+			}
+			sc.MustGetStringName (",");
+		}
+	}
+	sc.MustGetStringName(")");
+	return parameterIndex;
 }
 
 //==========================================================================
@@ -264,7 +383,7 @@ do_stop:
 				state.TicRange = 0;
 			}
 
-			while (sc.GetString() && !sc.Crossed)
+			while (sc.GetString() && (!sc.Crossed || sc.Compare("{")))
 			{
 				if (sc.Compare("BRIGHT")) 
 				{
@@ -336,6 +455,13 @@ do_stop:
 					goto endofstate;
 				}
 
+				// [Doruk-Aksoy] features/decorate-blocks: a { } block, its brace on this line or the next (uzdoom@99fc685a01).
+				if (sc.Compare("{"))
+				{
+					zx::decorateblocks::ParseBlockState(sc, bag.Info->Class, state, statestring);
+					goto endofstate;
+				}
+
 				// [rc4l] uzdoom@b2abf224b -- keep the name; sc.String has moved on by the error below.
 				FName funcname = FName(sc.String, true);
 				PSymbol *sym = bag.Info->Class->Symbols.FindSymbol (funcname, true);
@@ -343,118 +469,7 @@ do_stop:
 				{
 					PSymbolActionFunction *afd = static_cast<PSymbolActionFunction *>(sym);
 					state.SetAction(afd, false);
-					if (!afd->Arguments.IsEmpty())
-					{
-						const char *params = afd->Arguments.GetChars();
-						int numparams = (int)afd->Arguments.Len();
-				
-						int v;
-
-						if (!islower(*params))
-						{
-							sc.MustGetStringName("(");
-						}
-						else
-						{
-							if (!sc.CheckString("(")) 
-							{
-								state.ParameterIndex = afd->defaultparameterindex+1;
-								goto endofstate;
-							}
-						}
-						
-						int paramindex = PrepareStateParameters(&state, numparams, bag.Info->Class);
-						int paramstart = paramindex;
-						bool varargs = params[numparams - 1] == '+';
-						int varargcount = 0;
-
-						if (varargs)
-						{
-							paramindex++;
-						}
-						else if (afd->defaultparameterindex > -1)
-						{
-							StateParams.Copy(paramindex, afd->defaultparameterindex, int(afd->Arguments.Len()));
-						}
-
-						while (*params)
-						{
-							FxExpression *x;
-							if ((*params == 'l' || *params == 'L') && sc.CheckNumber())
-							{
-								// Special case: State label as an offset
-								if (sc.Number > 0 && statestring.Len() > 1)
-								{
-									sc.ScriptError("You cannot use state jumps commands with a jump offset on multistate definitions\n");
-								}
-
-								v=sc.Number;
-								if (v<0)
-								{
-									sc.ScriptError("Negative jump offsets are not allowed");
-								}
-
-								if (v > 0)
-								{
-									x = new FxStateByIndex(bag.statedef.GetStateCount() + v, sc);
-								}
-								else
-								{
-									x = new FxConstant((FState*)NULL, sc);
-								}
-							}
-							else
-							{
-								// Use the generic parameter parser for everything else
-								x = ParseParameter(sc, bag.Info->Class, *params, false);
-							}
-							StateParams.Set(paramindex++, x);
-							params++;
-							if (varargs)
-							{
-								varargcount++;
-							}
-							if (*params)
-							{
-								if (*params == '+')
-								{
-									if (sc.CheckString(")"))
-									{
-										StateParams.Set(paramstart, new FxConstant(varargcount, sc));
-										goto endofstate;
-									}
-									params--;
-									StateParams.Reserve(1, bag.Info->Class);
-								}
-								else if ((islower(*params) || *params=='!') && sc.CheckString(")"))
-								{
-									goto endofstate;
-								}
-								sc.MustGetStringName (",");
-							}
-						}
-						sc.MustGetStringName(")");
-					}
-					else 
-					{
-						// [rc4l] uzdoom@320fb9aec -- accept an EMPTY parameter list on a function that
-						// takes none, so DECORATE written for later GZDoom ("A_Scream()") parses here.
-						// Passing an actual parameter is still an error. Upstream made this change inside
-						// ParseFunctionParameters(), which our pre-VM parser does not have; the parsing
-						// is inline here, so the same rule is expressed against the scanner directly.
-						sc.MustGetString();
-						if (sc.Compare("("))
-						{
-							if (!sc.CheckString(")"))
-							{
-								sc.ScriptError("You cannot pass parameters to '%s'\n", funcname.GetChars());
-							}
-						}
-						else
-						{
-							sc.UnGet();
-						}
-					}
+					state.ParameterIndex = ParseActionParameters(sc, bag.Info->Class, afd, statestring, bag.statedef.GetStateCount());
 					goto endofstate;
 				}
 				sc.ScriptError("Invalid state parameter %s\n", sc.String);

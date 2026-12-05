@@ -1,10 +1,9 @@
-// [rc4l] Null renderer for the GL-only build.
+// [rc4l] Null renderer for the dedicated server.
 //
 // The software renderer (FSoftwareRenderer) has been removed to shed the
-// BUILD-engine licensed code, so the engine renders exclusively through the
-// OpenGL FRenderer implementation (gl_CreateInterface()). The dedicated server
-// (NO_GL) is built without OpenGL and never renders anything, but it still needs
-// *a* concrete FRenderer. This header-only class provides trivial no-op
+// BUILD-engine licensed code, so a client renders through the backend's
+// FRenderer. The dedicated server (SERVERONLY) never renders anything, but it
+// still needs *a* concrete FRenderer. This header-only class provides trivial no-op
 // implementations of the pure virtuals so the server links and runs.
 
 #ifndef __R_NULLRENDERER_H

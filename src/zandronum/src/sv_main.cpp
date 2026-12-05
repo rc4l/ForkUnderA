@@ -2232,7 +2232,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// would short-circuit it away and leave everything after it reading from the wrong offset.
 	const FString clientLumpChecksum = pByteStream->ReadString();
 
-	if ( sv_pure && strcmp ( clientLumpChecksum.GetChars(), g_lumpsAuthenticationChecksum.GetChars() ) )
+	if ( sv_pure && !NETWORK_IsAcceptedLumpChecksum( clientLumpChecksum.GetChars() ))
 	{
 		// Client fails the lump authentication.
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_PROTECTED_LUMP_AUTHENTICATIONFAILED );
@@ -5672,18 +5672,19 @@ void SERVER_GiveInventoryToPlayer( const player_t *player, AInventory *pInventor
 
 //*****************************************************************************
 // [BB]
-void SERVER_HandleWeaponStateJump( ULONG ulPlayer, FState *pState, LONG lPosition )
+void SERVER_HandleWeaponStateJump( ULONG ulPlayer, FState *pState, LONG lPosition, FState *pFrom )
 {
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
 
 	AWeapon *pReadyWeapon = players[ulPlayer].ReadyWeapon;
 
+	// [BB] First set the weapon sprite of the player according to the jump.
+	// [Doruk-Aksoy] An overlay of the player's own states jumps with or without a weapon up, which SERVERCOMMANDS_SetPlayerPSprite decides.
+	SERVERCOMMANDS_SetPlayerPSprite( ulPlayer, pState, lPosition, MAXPLAYERS, 0, pFrom );
+
 	if ( pReadyWeapon == NULL )
 		return;
-
-	// [BB] First set the weapon sprite of the player according to the jump.
-	SERVERCOMMANDS_SetPlayerPSprite( ulPlayer, pState, lPosition );
 
 	// [BB] During the time it takes for the server to instruct the client to do the jump
 	// the client possible executes code pointers it shouldn't because the client just ignores

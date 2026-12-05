@@ -205,6 +205,8 @@ bool BranchedThisTic(unsigned int id);
 struct FState;
 struct PClass;
 struct sector_t;
+struct StateCallData;
+typedef void (*actionf_p)(AActor *self, AActor *stateowner, FState *state, int parameters, StateCallData *statecall);
 
 namespace zx { namespace netsnapshot {
 
@@ -230,6 +232,14 @@ bool IsSpawnerState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
+// [Doruk-Aksoy] Reads a frame whose action is several calls (a DECORATE { } block): how many, one as a frame of its own, and the one an actor is running; features/decorate-blocks installs it.
+struct FrameCallReader
+{
+	int (*count)(const FState *pState);
+	FState (*call)(const FState *pState, int i);
+	actionf_p (*running)(const AActor *pActor, actionf_p fallback);
+};
+void SetFrameCallReader(const FrameCallReader &reader);
 // [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as
 // an unfriendly monster's, which the client computes from the class alone as the server does.
 int HealthBase(const PClass *pType);

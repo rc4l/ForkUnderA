@@ -1,4 +1,4 @@
-// [rc4l] A one-sided wall showing a camera texture, GL against Vulkan: exit 0 when Vulkan shows the camera's picture as GL does, not one row of it stretched down the wall.
+// [rc4l] A one-sided wall showing a camera texture, UZDoom against ours: exit 0 when Vulkan shows the camera's picture as UZDoom does, not one row of it stretched down the wall.
 //
 // usage:  node scenarios/cameratex.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

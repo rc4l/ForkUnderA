@@ -86,7 +86,8 @@ async function withEngine(opts, file, check, steps, quit = "clean") {
     }
   } finally {
     c.close();
-    await stopInstance(inst);
+    // [Doruk-Aksoy] "kill" by SIGKILL, since Linux's engine answers SIGTERM with a clean quit whose shutdown prunes the outbox.
+    await stopInstance(inst, 4000, quit === "kill" ? { signal: "SIGKILL" } : {});
   }
   return log();
 }

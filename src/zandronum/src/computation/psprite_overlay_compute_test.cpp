@@ -149,4 +149,38 @@ TEST(PSpriteOverlay, OldSaveFlagsMoveToUZDoomsBits)
 	EXPECT_EQ(1u << 12, ComputePSpriteFlagsFromSave(1u << 11)) << "INTERPOLATE";
 	EXPECT_EQ(0u, ComputePSpriteFlagsFromSave(1u << 12)) << "nothing old sat above 11";
 }
+
+TEST(PSpriteOverlay, WeaponChangeRemovesOnlyTheWeaponsOverlays)
+{
+	EXPECT_TRUE(ComputeWeaponChangeRemovesLayer(2, false)) << "the weapon's overlay goes with it";
+	EXPECT_TRUE(ComputeWeaponChangeRemovesLayer(-3, false));
+	EXPECT_FALSE(ComputeWeaponChangeRemovesLayer(2, true)) << "the player's own overlay stays";
+	EXPECT_FALSE(ComputeWeaponChangeRemovesLayer(ZX_PSP_WEAPON, false)) << "reserved layers are only deactivated";
+	EXPECT_FALSE(ComputeWeaponChangeRemovesLayer(ZX_PSP_FLASH, false));
+}
+
+struct FakeState { const FakeState *next; };
+const FakeState *NextOf(const FakeState *s) { return s->next; }
+
+TEST(PSpriteOverlay, StepsToStateWalkOnlyForward)
+{
+	FakeState d = { nullptr }, c = { &d }, b = { &c }, a = { &b };
+	EXPECT_EQ(0, ComputeStepsToState(&a, &a, NextOf, 8)) << "already there";
+	EXPECT_EQ(2, ComputeStepsToState(&a, &c, NextOf, 8));
+	EXPECT_EQ(-1, ComputeStepsToState(&c, &a, NextOf, 8)) << "a client past the jump does not walk";
+	EXPECT_EQ(-1, ComputeStepsToState(&a, &d, NextOf, 2)) << "beyond the limit";
+	EXPECT_EQ(3, ComputeStepsToState(&a, &d, NextOf, 3));
+	FakeState loop = { nullptr };
+	loop.next = &loop;
+	EXPECT_EQ(-1, ComputeStepsToState(&loop, &a, NextOf, 16)) << "a looping chain ends at the limit";
+}
+
+TEST(PSpriteOverlay, PSpriteLinePrefersTheWeaponThenThePlayerForOverlays)
+{
+	EXPECT_EQ(kPSpriteLineWeapon, ComputePSpriteLine(true, true, false));
+	EXPECT_EQ(kPSpriteLineWeapon, ComputePSpriteLine(false, true, true)) << "a state both share (Actor's Null) keeps the weapon's";
+	EXPECT_EQ(kPSpriteLinePawn, ComputePSpriteLine(false, false, true));
+	EXPECT_EQ(kPSpriteLineNone, ComputePSpriteLine(true, false, true)) << "the weapon and flash layers take only the weapon's states";
+	EXPECT_EQ(kPSpriteLineNone, ComputePSpriteLine(false, false, false));
+}
 } // namespace

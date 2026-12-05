@@ -4,7 +4,6 @@
 #include "features/gameloop/hud.h"
 #include "features/handoff/seam.h"
 #include "features/draw2d/record.h"
-#include "features/frame/framedriver.h"   // [rc4l] GLDrawsFrame
 
 #include "c_cvars.h"
 
@@ -27,7 +26,7 @@ bool g_valid = false;
 
 void RecordHUD(bool shows, const HudKey &now, void (*draw)())
 {
-	if (!shows || !fua_hud_record || zx::frame::GLDrawsFrame())
+	if (!shows || !fua_hud_record)
 	{
 		g_valid = false;
 		return;

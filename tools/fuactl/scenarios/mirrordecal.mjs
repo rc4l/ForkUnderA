@@ -1,8 +1,8 @@
-// [rc4l] Decals glued to a line mirror, GL against Vulkan from one frame: exit 0 when Vulkan draws them over the mirror's surface, as GL's RenderMirrorSurface draws them after the sheen.
+// [rc4l] Decals glued to a line mirror, UZDoom against ours: exit 0 when Vulkan draws them over the mirror's surface, as UZDoom's RenderMirrorSurface draws them after the sheen.
 //
 // usage:  node scenarios/mirrordecal.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 
 // [rc4l] The Decal thing, which glues its decal to the wall it faces away from at spawn.
@@ -53,4 +53,4 @@ export const BOXES = { MAP01: {
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mirrordecal", wad: buildMirrorDecalWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, pinTics: true }));

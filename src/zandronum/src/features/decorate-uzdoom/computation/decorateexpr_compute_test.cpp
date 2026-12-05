@@ -15,11 +15,11 @@ TEST(EqualityKind, NumbersCompareAsFloatsOnceEitherSideIsOne)
 	EXPECT_EQ(kEqCompareFloat, ComputeEqualityKind(kEqFloat, kEqFloat));
 }
 
-TEST(EqualityKind, TwoNamesCompareByNameAndAStringByText)
+TEST(EqualityKind, TwoNamesCompareByNameAStringWithANameAsANameAndTwoStringsByText)
 {
 	EXPECT_EQ(kEqCompareName, ComputeEqualityKind(kEqName, kEqName));
-	EXPECT_EQ(kEqCompareText, ComputeEqualityKind(kEqString, kEqName));
-	EXPECT_EQ(kEqCompareText, ComputeEqualityKind(kEqName, kEqString));
+	EXPECT_EQ(kEqCompareNameText, ComputeEqualityKind(kEqString, kEqName));
+	EXPECT_EQ(kEqCompareNameText, ComputeEqualityKind(kEqName, kEqString));
 	EXPECT_EQ(kEqCompareText, ComputeEqualityKind(kEqString, kEqString));
 }
 
@@ -55,4 +55,15 @@ TEST(TextEquals, IsCaseSensitiveAndTakesNullAsEmpty)
 	EXPECT_TRUE(ComputeTextEquals(nullptr, ""));
 	EXPECT_TRUE(ComputeTextEquals("", nullptr));
 	EXPECT_FALSE(ComputeTextEquals("a", nullptr));
+}
+
+TEST(NameTextEquals, IgnoresCaseAndTakesNullAsEmpty)
+{
+	EXPECT_TRUE(ComputeNameTextEquals("MixedVal", "mixedval"));
+	EXPECT_TRUE(ComputeNameTextEquals("user_n", "USER_N"));
+	EXPECT_FALSE(ComputeNameTextEquals("user_n", "user_m"));
+	EXPECT_FALSE(ComputeNameTextEquals("user", "user_n"));
+	EXPECT_FALSE(ComputeNameTextEquals("user_n", "user"));
+	EXPECT_TRUE(ComputeNameTextEquals(nullptr, ""));
+	EXPECT_TRUE(ComputeNameTextEquals("", nullptr));
 }

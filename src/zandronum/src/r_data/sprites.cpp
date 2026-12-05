@@ -13,6 +13,7 @@
 #include "v_text.h"
 #include "r_data/sprites.h"
 #include "r_data/voxels.h"
+#include "features/sprites/computation/spriteframe_compute.h"   // [Doruk-Aksoy] ComputeFirstRotation
 #include "textures/textures.h"
 
 void gl_InitModels();
@@ -192,11 +193,22 @@ static void R_InstallSprite (int num)
 				}
 
 			}
-			for (rot = 0; rot < 16; ++rot)
+			// [Doruk-Aksoy] Missing rotations are warned and drawn with the first it has, since a mod's graphics named after a sprite only ours has (Skulltag's FIST) install as rotations UZDoom never reads.
 			{
-				if (!sprtemp[frame].Texture[rot].isValid())
-					I_FatalError ("R_InstallSprite: Sprite %s frame %c is missing rotations",
-									sprites[num].name, frame+'A');
+				unsigned int valid = 0;
+				for (rot = 0; rot < 16; ++rot)
+					if (sprtemp[frame].Texture[rot].isValid()) valid |= 1u << rot;
+				const int first = zx::sprites::ComputeFirstRotation(valid);
+				if (valid != 0xFFFF && first >= 0)
+				{
+					Printf (TEXTCOLOR_RED "R_InstallSprite: Sprite %s frame %c is missing rotations\n", sprites[num].name, frame+'A');
+					for (rot = 0; rot < 16; ++rot)
+					{
+						if (valid & (1u << rot)) continue;
+						sprtemp[frame].Texture[rot] = sprtemp[frame].Texture[first];
+						if (sprtemp[frame].Flip & (1 << first)) sprtemp[frame].Flip |= 1 << rot;
+					}
+				}
 			}
 			break;
 		}

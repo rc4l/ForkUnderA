@@ -12,11 +12,6 @@
 
 namespace zx { namespace draw2d {
 
-// [rc4l] A 2D draw for both windows, GL's alone (the backend skips it) or the backend's alone (GL draws it with colour writes off).
-enum { k2DBoth = 0, k2DGLOnly = 1, k2DBackendOnly = 2 };
-void Set2DTarget(int target);
-int  Get2DTarget();
-
 // [rc4l] Drop last frame's list, once at the top of D_Display before anything draws.
 void Clear2D();
 

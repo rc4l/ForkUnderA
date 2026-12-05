@@ -634,7 +634,7 @@ static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
-static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation" };
+static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
@@ -717,10 +717,35 @@ static void snap_CosInit()
 	snap_CosBuildOwners();
 }
 
+// [Doruk-Aksoy] The installed reader of frames made of several calls, none until a feature installs one.
+static FrameCallReader g_frameCalls = { NULL, NULL, NULL };
+
+void zx::netsnapshot::SetFrameCallReader(const FrameCallReader& reader)
+{
+	g_frameCalls = reader;
+}
+
+// [Doruk-Aksoy] How many calls a frame's action makes when it is several, 0 when it is one.
+static int snap_FrameCalls(const FState* pState)
+{
+	return (g_frameCalls.count != NULL) ? g_frameCalls.count(pState) : 0;
+}
+
 bool zx::netsnapshot::IsSpawnerState(const FState* pState)
 {
 	if ((pState == NULL) || (pState->ActionFunc == NULL))
 		return false;
+	// [Doruk-Aksoy] A { } block spawns when any call in it does.
+	if (snap_FrameCalls(pState) > 0)
+	{
+		for (int i = 0; i < snap_FrameCalls(pState); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			if (IsSpawnerState(&call))
+				return true;
+		}
+		return false;
+	}
 	snap_CosFindFuncs();
 	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
 		if (g_cosSpawners[i].func == pState->ActionFunc)
@@ -739,6 +764,17 @@ int zx::netsnapshot::MissileNeedsAim(const AActor* pSelf, const FState* pState)
 {
 	if ((pSelf == NULL) || (pState == NULL) || (pState->ActionFunc == NULL))
 		return SNAP_AIM_NONE;
+	// [Doruk-Aksoy] A { } block's missile calls together.
+	if (snap_FrameCalls(pState) > 0)
+	{
+		int need = SNAP_AIM_NONE;
+		for (int i = 0; i < snap_FrameCalls(pState); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			need = ComputeCombinedAimNeed(need, MissileNeedsAim(pSelf, &call));
+		}
+		return need;
+	}
 	snap_CosFindFuncs();
 	const actionf_p func = pState->ActionFunc;
 	if (((g_cosCustomMissile == NULL) || (func != g_cosCustomMissile))
@@ -791,8 +827,7 @@ int zx::netsnapshot::HealthBase(const PClass* pType)
 	if (((pDef->flags3 & MF3_ISMONSTER) == 0) || (defhealth == 0))
 		return defhealth;
 	// [Kaori-Chani] SpawnHealth's unfriendly branch, without the actor's own start health or flags.
-	const int adj = FixedMul(FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth)),
-		G_SkillProperty(SKILLP_HealthFactor));
+	const int adj = FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth));
 	return (adj <= 0) ? 1 : adj;
 }
 
@@ -830,6 +865,17 @@ static bool snap_CosActionOk(const PClass* pSelf, const FState* pState, const ch
 	const actionf_p func = pState->ActionFunc;
 	if (func == NULL)
 		return true;
+	// [Doruk-Aksoy] A { } block is as safe as every call in it.
+	if (snap_FrameCalls(pState) > 0)
+	{
+		for (int i = 0; i < snap_FrameCalls(pState); ++i)
+		{
+			const FState call = g_frameCalls.call(pState, i);
+			if (snap_CosActionOk(pSelf, &call, why, what) == false)
+				return false;
+		}
+		return true;
+	}
 	for (unsigned int i = 0; i < g_cosSafe.Size(); ++i)
 		if (g_cosSafe[i] == func)
 			return true;
@@ -1455,10 +1501,12 @@ static bool snap_CosClientMakes(const AActor* pActor)
 	if ((pSpawner == NULL) || (pSpawner == pActor) || (pSpawner->state == NULL))
 		return false;
 	snap_CosFindFuncs();
+	// [Doruk-Aksoy] Inside a { } block, the call that is running.
+	const actionf_p running = (g_frameCalls.running != NULL) ? g_frameCalls.running(pSpawner, pSpawner->state->ActionFunc) : pSpawner->state->ActionFunc;
 	bool bFixed = false;
 	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
 		if ((g_cosSpawners[i].fixedClass != NULL) && (g_cosSpawners[i].func != NULL)
-			&& (g_cosSpawners[i].func == pSpawner->state->ActionFunc))
+			&& (g_cosSpawners[i].func == running))
 			bFixed = true;
 	return ComputeCosClientMakes(bFixed, pSpawner->NetID != 0);
 }

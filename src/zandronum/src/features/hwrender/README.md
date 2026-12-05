@@ -1,6 +1,6 @@
 # features/hwrender
 
-The Diligent (Vulkan) backend that draws the level mesh beside or over GL's window, and the pure
+The Diligent backend, the engine's only renderer (Vulkan, OpenGL, or WebGPU in a browser), and the pure
 `computation/` helpers it is built from. `diligent/` holds the backend itself; `backendonly.h` is the
 Diligent-free interface the engine and the other features call it through.
 
@@ -16,30 +16,28 @@ camera texture or the save picture overrides it. A forced aspect ratio (`vid_asp
 across the window as GL stretches it, and the walks' frustum, seeded from the same ratio, covers the
 picture; framed from the frame's shape, the screen's edges past the walk drew sky.
 
-## A launch without GL (the default)
+## A launch
 
-A launch draws with the backend alone, with no GL context at all (every client build), unless the
-player chose GL: `vid_backend` (the video mode menu's Renderer, "Vulkan (Recommended)" or "GL (Legacy)", read
-at startup), with `-vulkan` and `-gl` overriding it for one launch (`computation/backendchoice_compute`).
+Every client build draws with the backend alone. The API is `vid_backend` (the video mode menu's Renderer,
+"Vulkan (Recommended)" or "OpenGL", read at startup), with `-vulkan` and `-opengl` overriding it for one launch
+(`computation/backendchoice_compute`); the retired GL (Legacy) value 0 and `-gl` read as OpenGL.
 `ComputeVidBackendFor` keeps it to what the build can honour: a browser's build, whose only renderer is WebGPU,
 always reads WebGPU, and `vid_backend_choosable` is false there, which greys the menu's Renderer out. The
 value the renderer was chosen from is kept in `vid_backend_launched`, and the menu's `RestartOption` row says beside
 its value that the game must restart once the two differ (`menu/restartnote_compute`). When
-Vulkan was chosen and its device does not start, the launch says why on the console and draws with GL instead
-(`BackendDeviceStarts`). `I_CreateRenderer`
-installs `features/frame`'s `FBackendRenderer` (`features/frame/backendrenderer.cpp`), whose `RenderView` is
-`RenderPlayerView` and whose level, light and fake-flat work is shared with GL. Each platform's video keeps the
-window and modes but makes no GL context (`Win32GLVideo` sets no pixel format, SDL's window is made without
-`SDL_WINDOW_OPENGL`, Cocoa's content view is a CAMetalLayer), and makes `DiligentFrameBuffer` (`backendvideo.cpp`,
-over that platform's frame buffer): the 2D draws
-recorded through `features/draw2d`, the palette and gamma from `features/display`, `screenshot` read back from
-the frame, and every frame presented from its `Update` by `PresentBackendOnly`, with the world only under
-a frame that drew a view of it (the title, menus and console otherwise). The launch turns `fua_vulkan`,
-`fua_dg_standalone` and `fua_dg_embed` on, and puts the config's values back
-before it is written. An unfocused window is not presented to, as GL's is not, but its level still sets up.
-`backendonly.h` is the Diligent-free interface between them. `fuactl play` launches one unless asked for GL,
-`dumprenderer` says `renderer=vulkan` in one, and every scenario's Vulkan side runs as one (scenario `nogl`). Its
-frames are the instant replay's own stream, the menus' included (`PresentFrame` records every presented frame).
+the chosen API's device does not start, the launch says why on the console and tries the build's others in turn
+(Vulkan, then OpenGL), and stops with "No renderer could start" when none does (`BackendDeviceStarts`,
+`ComputeFallbackApis`).
+`I_CreateRenderer` installs `features/frame`'s `FBackendRenderer` (`features/frame/backendrenderer.cpp`), whose
+`RenderView` is `RenderPlayerView`. Each platform's video keeps the window and modes and makes
+`DiligentFrameBuffer` (`backendvideo.cpp`, over that platform's frame buffer); the backend draws into a child of
+the engine's window on Windows, the engine's own SDL window, or Cocoa's CAMetalLayer content view. The frame
+buffer holds the 2D draws recorded through `features/draw2d`, the palette and gamma from `features/display`,
+`screenshot` read back from the frame, and every frame presented from its `Update` by `PresentBackendOnly`, with
+the world only under a frame that drew a view of it (the title, menus and console otherwise). An unfocused
+window is not presented to, but its level still sets up. `backendonly.h` is the Diligent-free interface between
+them, and `dumprenderer` says which API drew. Its frames are the instant replay's stream, the menus' included
+(`PresentFrame` records every presented frame).
 With `fua_wipe_trace 1`, `PresentFrame` also reads each frame back for `features/wipe`'s trace, which
 `fua_wipe_report` turns into each wipe's frames and how far each sits from the pictures before and after
 (scenario `wipe`).
@@ -48,13 +46,14 @@ With `fua_wipe_trace 1`, `PresentFrame` also reads each frame back for `features
 
 On Windows the same backend also runs on OpenGL. The player picks it as the menu's "OpenGL" or the welcome
 dialog's radio (`vid_backend 3`), or one launch picks it with `-opengl`. `fuactl play --opengl` starts one.
-`ComputeBackendApi` chooses the API, and `dgdevice_gl.cpp` makes the device. It is not GL (Legacy): every
-feature of the backend draws on it.
+`ComputeBackendApi` chooses the API, and `dgdevice_gl.cpp` makes the device. Every feature of the backend
+draws on it.
 
 - **Starting.** A GL context belongs to one window, so the device and its swapchain are made together on
   the backend's window once that window exists. Before that, at launch, `Fua_ProbeOpenGL` opens a
   throwaway context. `ComputeOpenGLUsable` needs GL 4.3, for storage buffers, and glClipControl, for
-  Vulkan's [0,1] depth. A machine without them falls back to GL (Legacy), as a failed Vulkan start does.
+  Vulkan's [0,1] depth. A machine without them has no OpenGL device; if Vulkan cannot start either, the
+  launch stops with "No renderer could start".
   The swapchain is never remade: vsync is set as each frame's present interval.
 - **Shaders.** The backend's shaders are written in Vulkan's GLSL. `dgglsl.cpp` compiles each one to
   SPIR-V with glslang, as the Vulkan device does, then writes it back out as GL's GLSL with SPIRV-Cross.
@@ -78,18 +77,9 @@ feature of the backend draws on it.
 - **Platforms.** Linux needs its SDL window made with a GL context first. A Mac's GL 4.1 has no storage
   buffers, so it is not built there.
 
-## The backend beside GL (for comparing the two)
+## The frame
 
-A GL launch with `fua_vulkan` on (`fuactl play --gl-beside`, or `--side-by-side` for its own window) draws the
-backend's frame into a window over GL's, or beside it, so the two can be compared in one process: `shot` pairs,
-the `fua_*_check` reports and the live `fua_vulkan 0/1` toggle need it. It is not the game players run. GL
-owns the frame loop there, and `LiveFrame` presents the backend's window only at the end of a normal frame,
-so a wipe, which `D_Display` runs in its own loop through GL's `WipeDo`, never reaches it (2 of 2 wipes in
-scenario `wipe` when moved beside GL), and the frames an intermission draws nothing on, once Use is pressed,
-show the previous map's world under them, since `LiveFrame` draws the world whatever the frame drew. A fault
-seen only beside GL belongs to this rig; reproduce a player's report without GL first.
-
-Its frame is drawn into an offscreen target at the screen's size (`diligent/dgtarget.cpp`) and drawn up to the
+The backend's frame is drawn into an offscreen target at the screen's size (`diligent/dgtarget.cpp`) and drawn up to the
 window, linearly filtered, at present, as GL's scale buffer is, so `vid_scalefactor` and the scale modes render
 at the virtual size; screenshots and the replay read that target. It keeps the last frame for the screen wipes
 (`diligent/dgwipe.cpp`): the old screen copied at `WipeStartScreen`, this frame drawn and copied at
@@ -145,9 +135,8 @@ At exit the backend shuts down before the static destructors (`ShutdownBackend`,
 its destructor reports to is still there, and Diligent's messages stop reaching the console. A quit crashed when
 the fence's message reached a console that had already been freed (scenario `quitclean`).
 
-Every 2D draw is recorded through `features/draw2d`'s `Record2DCanvas` into its frame's capture: the
-backend's own frame buffer draws its 2D with it, and in a launch with GL the frame buffer `features/sidebyside`
-makes records GL's 2D with it beside GL drawing it, so GL's renderer records nothing itself.
+Every 2D draw is recorded through `features/draw2d`'s `Record2DCanvas` into its frame's capture, which the
+backend's frame buffer draws.
 
 A decal glued to a wall is drawn with GL's polygon offset, `-1` times the slope and `-128` resolvable steps
 (`RasterizerDesc.SlopeScaledDepthBias` and `DepthBias`). The two were swapped before, so a decal seen square
@@ -183,8 +172,9 @@ counts as on the side holding the rest of it (`ComputeFlatSide`), planes never m
 finds the overlaps. A rolled quad whose sides do not both cross the height stays whole. Our GL renderer keeps its
 centre order; UZDoom's GL is the reference (scenario `flatmodelfeet`).
 
-`vid_fps` gives each renderer its own frame time (`rendererrate.cpp`): the frame is split at `LiveFrame`, GL's
-part before it and the backend's after. Its fps is the frames drawn in the last whole second, which a limit or a
+`vid_fps` shows the backend's frame time (`rendererrate.cpp`): the frame is split where the backend starts
+drawing (`EngineFrameDone`), the engine's part before it (`frame/engine_ms`) and the backend's after
+(`frame/backend_ms`). Its fps is the frames drawn in the last whole second, which a limit or a
 browser's refresh holds, never what the frame time would allow.
 
 The sky is three files: the level's dome or box and the fade (`diligent/dgsky.cpp`), the skybox portal and
@@ -240,8 +230,7 @@ run's first vertex, its piece, both keyframes, the blend, its indices, its matri
 same reference to it, `0x40000000` and the record's word, so the shader finds the corner from `gl_VertexIndex`, which
 counts from the run's `StartVertexLocation`. `ComputeModelCorner` is the shader's model branch word for word, tested
 against the CPU's corners. The translucent pass's height and footprint come from each keyframe span's box, kept
-between frames, under the matrix. Surfaces whose corners are read on the CPU stay there: `fua_sprite_check`'s and GL's
-compared ones, FUAMODEL's `FlatSurface` models, and every one on a device that has not set `SetGpuModelStorage` (WebGPU).
+between frames, under the matrix. Surfaces whose corners are read on the CPU stay there: FUAMODEL's `FlatSurface` models, and every one on a device that has not set `SetGpuModelStorage` (WebGPU).
 `fua_mesh_gpumodels 0` puts them all back on the CPU; `gpu/model_surfaces` counts the GPU's. Scenario `gpumodels`.
 
 The deferred decal pass draws each floor or ceiling mark over a screen rectangle the CPU works out
@@ -268,24 +257,19 @@ ones. A build without the backend (`FUA_DILIGENT` off, a dedicated server) takes
 
 | file | hook | what for |
 |---|---|---|
-| `d_main.cpp` | `FrameTimingBegin`, `LiveFrame` | start the renderer clock; draw the backend's frame after GL's |
-| `gl/scene/gl_drawinfo.cpp`, `gl_walls_draw.cpp` | `ComputeGLSpritesBefore`, `ComputeWallLightIndex` | GL's draw order and wall light lists, shared with the backend |
-| `features/frame/framedriver.cpp` | `FrameRouteNow` (`features/frame/computation/frameroute_compute`) | which renderers draw the frame |
-| `features/sidebyside/sidebyside.cpp` | `FrameRouteNow` | whether GL presents, which is whenever it draws |
-| `v_video.cpp` | `BackendRateLive`, `RendererRateShown`, `ComputeRateText`, `ComputeRateBox` | `vid_fps` shows each window its own renderer's frame time, `fua_fps_scale` times larger |
-| `posix/sdl/hardware.cpp` `I_CreateRenderer`, `posix/cocoa/i_video.mm` | `BackendOnly` | a renderer for a launch without GL however the build was made, and no GL view in one |
-| `win32/win32gliface.cpp` | `BackendOnly`, `CreateBackendFrameBuffer` | no pixel format or context, and the backend's frame buffer |
-| `posix/sdl/sdlglvideo.cpp` | `CreateBackendFrameBuffer`, `ForgetBackendWindow`, `I_EngineWindow` | a window with no GL context, the backend's frame buffer, and its swapchain dropped before a mode change destroys the window |
-| `posix/sdl/sdlvideo.cpp` | `BackendKeepsWindow` | on OpenGL a mode change keeps the window, which carries the GLX context Diligent swaps on |
+| `d_main.cpp` | `FrameTimingBegin` | start the frame clock `vid_fps` splits |
+| `v_video.cpp` | `BackendRateLive`, `BackendRateShown`, `ComputeRateText`, `ComputeRateBox` | `vid_fps` shows the backend's frame time, `fua_fps_scale` times larger |
+| `win32/hardware.cpp`, `posix/sdl/hardware.cpp`, `posix/cocoa/i_video.mm` `I_CreateRenderer` | `CreateLaunchRenderer` | the backend's renderer, on every client build |
+| `win32/win32video_backend.cpp` | `CreateBackendFrameBuffer` | the backend's frame buffer over the engine's window |
+| `posix/sdl/sdlvideo.cpp` | `CreateBackendFrameBuffer`, `ForgetBackendWindow`, `BackendKeepsWindow`, `I_EngineWindow` | the backend's frame buffer, its swapchain dropped before a mode change destroys the window, and on OpenGL the window kept, since it carries the GLX context Diligent swaps on |
 | `features/hwrender/backendvideo.cpp` | `BackendWindowNeedsGL` | the engine's window made for GL on Linux, where the backend's OpenGL device attaches to a context the engine makes |
-| `posix/sdl/i_input.cpp` | `I_EngineWindow` | the window mouse warps and grabs, which has no GL context to find it by |
-| `posix/cocoa/i_video.mm` | `CreateBackendFrameBuffer`, `I_EngineContentView` | a CAMetalLayer content view and no GL context, and the backend's frame buffer |
+| `posix/sdl/i_input.cpp` | `I_EngineWindow` | the window mouse warps and grabs |
+| `posix/cocoa/i_video.mm` | `CreateBackendFrameBuffer`, `I_EngineContentView` | a CAMetalLayer content view and the backend's frame buffer |
 | `features/frame/playerview.cpp` | `NoteWorldView`, `StandaloneActive` | the frame drew the world |
 | `features/frame/backendrenderer.cpp` | `BeginBackendOnly`, `SettleLevelScene`, `RenderSavePicture`, `RenderBackendCamera` | a level settled before its first view; the save picture; camera textures |
 | `features/hwrender/backendvideo.cpp` | `WipeStart`, `WipeEnd`, `WipeTic`, `WipeCleanup`, `PreparePoly` | the screen wipes and the textured automap |
 | `g_game.cpp` `G_DoSaveGame`, `r_renderer.h` `FRenderer::SaveWritten`, `features/frame/framedriver.cpp` | `RenderSavePictureLater` | in a browser the save is written with the placeholder picture, and the picture goes into it once it is read back |
-| `gl/data/gl_vertexbuffer.cpp`, `gl/models/gl_models.cpp`, `gl/system/gl_interface.h` | `gl_HasContext` | vertex buffers keep only their CPU copy without GL |
-| `features/materials/textureinfo.cpp`, `material.cpp`, `hqresize.cpp`, `features/levelprep/levelprep.cpp` | `FMaterial::TextureBuffer`, `FMaterial::FlushAll` | texture reads and flushes that do not go through `GLRenderer` |
+| `features/materials/textureinfo.cpp`, `material.cpp`, `hqresize.cpp`, `features/levelprep/levelprep.cpp` | `FMaterial::TextureBuffer`, `FMaterial::FlushAll` | texture reads and flushes |
 
 ## Pipeline and binding lifetimes
 

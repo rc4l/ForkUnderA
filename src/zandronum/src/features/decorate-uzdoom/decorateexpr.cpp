@@ -429,9 +429,25 @@ public:
 
 } // namespace
 
+bool TakesNameFirst(FName name)
+{
+	// [Doruk-Aksoy] CheckClass's class<Actor> parameter is read as UZDoom's ParseParameter reads it, a bare word included.
+	if (name == NAME_CheckClass)
+	{
+		return true;
+	}
+	const QuerySpec *spec = FindQuery(name);
+	return spec != NULL && spec->firstIsName;
+}
+
 void SetParsingStateIndex(int index)
 {
 	g_parsingStateIndex = index;
+}
+
+int ParsingStateIndex()
+{
+	return g_parsingStateIndex;
 }
 
 FxExpression *CreateStateByOffset(FxExpression *index, const FScriptPosition &pos)

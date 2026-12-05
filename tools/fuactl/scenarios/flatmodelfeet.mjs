@@ -109,8 +109,8 @@ export const BOXES = { MAP01: {
 } };
 
 export const SIDES = [
-  { name: "vk", gl: false, launchCvars: MUTE, commands: [] },
-  { name: "vkEmpty", gl: false, launchCvars: MUTE, commands: ["map MAP02"] },
+  { name: "vk", launchCvars: MUTE, commands: [] },
+  { name: "vkEmpty", launchCvars: MUTE, commands: ["map MAP02"] },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "flatmodelfeet", wad: buildFlatModelPk3(), maps: ["MAP01"],

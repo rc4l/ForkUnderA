@@ -52,6 +52,9 @@ float ComputeRollAgainstAngle(float pointAngleDegrees, float actorAngleDegrees, 
 // [rc4l] MDL_ALIGNPITCH: the pitch from the eye to the actor.
 float ComputeAlignPitch(float dz, float distance);
 
+// [Doruk-Aksoy] The tic fraction a model blends at, the view's as UZDoom's RenderFrameModels takes it, or none while the world stands still unless fua_debug_ticfrac `pinned` it.
+float ComputeModelTicFraction(float viewTicFrac, bool worldStill, bool pinned);
+
 // [rc4l] How far into the next frame a model is; `doubledBefore`/`doubledAfter` are MDL_INTERPOLATEDOUBLEDFRAMES finding the state repeated behind or ahead.
 double ComputeModelInter(int stateTics, int ticsLeft, float ticFraction, bool doubledBefore, bool doubledAfter);
 

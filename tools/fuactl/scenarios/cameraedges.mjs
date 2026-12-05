@@ -87,16 +87,13 @@ export function judgeScreens(p, boxes = SCREEN_BOXES) {
 }
 
 export async function runCameraEdges({ port, engine, outDir, api = "vulkan" }) {
-  const { launchInstance, stopInstance } = await import("../src/launch.mjs");
-  const { attach } = await import("../src/session.mjs");
+  const { withAttached } = await import("../src/session.mjs");
   const cap = await import("../src/capture.mjs");
   const { captureVulkan } = await import("../src/shot.mjs");
   const { decodePNG } = await import("../src/pngcore.mjs");
   const wadPath = path.join(outDir, "cameraedges.wad");
   fs.writeFileSync(wadPath, buildCameraEdgesWad());
-  const inst = await launchInstance({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: [...apiArgs(api), "-file", wadPath] });
-  const c = await attach(inst);
-  try {
+  return withAttached({ port, engine, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: [...apiArgs(api), "-file", wadPath] }, async (c) => {
     // [Doruk-Aksoy] On the API its pass asked for, or it fails rather than passing on another.
     await cap.waitInLevel(c);
     await assertLaunchMode(c, api, launchMode({ api }));
@@ -105,10 +102,7 @@ export async function runCameraEdges({ port, engine, outDir, api = "vulkan" }) {
     const shot = await captureVulkan(c, path.join(outDir, "screens.png"));
     if (!shot) return { lines: ["FAIL no picture was taken"], failed: 1 };
     return judgeScreens(decodePNG(shot));
-  } finally {
-    c.close();
-    await stopInstance(inst);
-  }
+  });
 }
 
 // [Doruk-Aksoy] Run by `fuactl scenarios cameraedges` or directly, its picture kept in a temp folder named in its last line.

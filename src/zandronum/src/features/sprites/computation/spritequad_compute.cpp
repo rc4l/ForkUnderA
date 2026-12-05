@@ -185,6 +185,39 @@ void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, flo
 	mat.Apply(e.x2, e.z2, e.y2, out[3]);
 }
 
+void ComputeFlatSpriteCorners(float x, float y, float z, const SpriteRect &r, float yawDegrees, float pitchDegrees, float rollDegrees, bool rollCenter, float out[4][3])
+{
+	const float rightfac = -r.left;
+	const float leftfac = rightfac - r.width;
+	const float bottomfac = -r.top;
+	const float topfac = bottomfac - r.height;
+	const float x1 = x + leftfac, x2 = x + rightfac;
+	const float y1 = y - topfac, y2 = y - bottomfac;
+	// [Doruk-Aksoy] UZDoom's FAngle pitch, the actor's negated and held within -180..180.
+	const float pitch = (float)remainder(-(double)pitchDegrees, 360.0);
+	M34 mat;
+	mat.Identity();
+	mat.Translate(x, z, y);
+	mat.Rotate(0, 1, 0, (float)(270. - yawDegrees));
+	mat.Rotate(1, 0, 0, pitch);
+	if (rollCenter)
+	{
+		const float cx = (float)((x1 + x2) * 0.5), cy = (float)((y1 + y2) * 0.5);
+		mat.Translate(cx - x, 0, cy - y);
+		mat.Rotate(0, 1, 0, -rollDegrees);
+		mat.Translate(-cx, -z, -cy);
+	}
+	else
+	{
+		mat.Rotate(0, 1, 0, -rollDegrees);
+		mat.Translate(-x, -z, -y);
+	}
+	mat.Apply(x2, z, y2, out[0]);
+	mat.Apply(x1, z, y2, out[1]);
+	mat.Apply(x2, z, y1, out[2]);
+	mat.Apply(x1, z, y1, out[3]);
+}
+
 void ComputeSpriteOffsetShift(float offsetX, float offsetY, bool flipX, bool flipY, float viewYaw, float viewPitch, bool pitched,
 	float pixelStretch, float out[3])
 {

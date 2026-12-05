@@ -1,3 +1,5 @@
+import { encodePNG } from "./pngcore.mjs";
+
 // [Doruk-Aksoy] A slab's top-face bit in KVX's visible-face mask, which FVoxelModel::MakeSlabPolys meshes from.
 export const KVX_TOP = 16;
 
@@ -29,4 +31,9 @@ export function kvxBox(sx, sy, sz, { color = [63, 0, 0], faces = 63 } = {}) {
 // [rc4l] The lumps that put a voxel on every frame of a sprite: the voxel namespace markers around a lump named after the sprite.
 export function voxelLumps(sprite, data) {
   return [{ name: "VX_START", data: "" }, { name: sprite, data }, { name: "VX_END", data: "" }];
+}
+
+// [Doruk-Aksoy] A skin of kvxBox's one colour (6-bit, as its palette holds it), for a voxel MODELDEF loads: UZDoom hangs entering a map whose voxel model has no Skin.
+export function kvxSkin(color = [63, 0, 0]) {
+  return encodePNG(4, 4, Buffer.from(Array.from({ length: 16 }, () => color.map((c) => c * 4)).flat()));
 }

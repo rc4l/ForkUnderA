@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "features/net/zx_httpfile.h"
+#include "features/net/zx_curlexit.h"   // [Doruk-Aksoy] BeginCurlFetch
 
 namespace zx
 {
@@ -94,6 +95,9 @@ int OnXferInfo(void *clientp, long long dltotal, long long dlnow, long long, lon
 {
 	Sink *s = static_cast<Sink *>(clientp);
 	s->total = dltotal > 0 ? dltotal : -1;
+	// [Doruk-Aksoy] An exit has begun, so the download stops before exit cleans OpenSSL up under it.
+	if (zx::net::CurlFetchAborted())
+		return 1;
 	if (s->onProgress != NULL && !s->onProgress(s->user, dlnow, s->total))
 		return 1;					// -> CURLE_ABORTED_BY_CALLBACK
 	return 0;
@@ -142,9 +146,17 @@ HttpFileResult HttpGetToFile(const char *url, const char *destPath, long long ma
 		return HttpFileResult::NetworkError;
 	}
 
+	// [Doruk-Aksoy] An exit already under way starts no download.
+	if (!zx::net::BeginCurlFetch())
+	{
+		dlclose(h);
+		return HttpFileResult::Cancelled;
+	}
+
 	FILE *fp = std::fopen(destPath, "wb");
 	if (fp == NULL)
 	{
+		zx::net::EndCurlFetch();
 		dlclose(h);
 		return HttpFileResult::WriteFailed;
 	}
@@ -161,6 +173,7 @@ HttpFileResult HttpGetToFile(const char *url, const char *destPath, long long ma
 
 	HttpFileResult result = HttpFileResult::NetworkError;
 	void *c = easy_init();
+	zx::net::CurlInitialised();
 	if (c != NULL)
 	{
 		easy_setopt(c, OPT_URL, url);
@@ -219,6 +232,7 @@ HttpFileResult HttpGetToFile(const char *url, const char *destPath, long long ma
 
 		easy_cleanup(c);
 	}
+	zx::net::EndCurlFetch();
 
 	std::fclose(fp);
 	if (result != HttpFileResult::Ok)

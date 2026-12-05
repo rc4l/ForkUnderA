@@ -16,6 +16,6 @@ export function buildSoakWad() {
   return wad(mapLumps("MAP01", m));
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "soak", wad: buildSoakWad(), maps: ["MAP01"], sides: SIDES, cycles: 6 }), compareSoak);

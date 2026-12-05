@@ -17,7 +17,7 @@
 //
 // Armed by the perf.sample RPC; the report goes out as a "sample" event. Compiled only when
 // FUA_MCP_BRIDGE is ON; when OFF every entry point below is an inline no-op, so release builds
-// carry no sampler and no dbghelp calls (same pattern as mcp_glperf.h / mcp_ticprof.h).
+// carry no sampler and no dbghelp calls (same pattern as mcp_ticprof.h).
 //
 #ifndef MCP_SAMPLE_H
 #define MCP_SAMPLE_H

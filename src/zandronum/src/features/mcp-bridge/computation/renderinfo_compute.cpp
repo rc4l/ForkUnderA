@@ -11,9 +11,4 @@ const char *ComputeRendererName(bool backendOnly, int currentrenderer)
 	return currentrenderer == 1 ? "opengl" : "software";
 }
 
-bool ComputeGlLive(int currentrenderer, bool backendOnly)
-{
-	return currentrenderer == 1 && !backendOnly;
-}
-
 }} // namespace zx::mcp

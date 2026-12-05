@@ -73,6 +73,9 @@ enum { SNAP_AIM_NONE, SNAP_AIM_TARGET, SNAP_AIM_NEVER, SNAP_AIM_UNKNOWN };
 // aim mode and pointer, a computed or combined pointer being unknown.
 int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr);
 
+// [Doruk-Aksoy] What a frame making several missile calls (a { } block's) needs: unknown over never over the target over nothing.
+int ComputeCombinedAimNeed(int a, int b);
+
 // [Kaori-Chani] ComputeTrailFallback's answer: whether to aim, and the point's offset.
 struct SnapTrailAim { bool use; int64_t dx, dy, dz; };
 

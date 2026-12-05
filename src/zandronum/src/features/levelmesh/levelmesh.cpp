@@ -93,8 +93,7 @@ void CollectSideBudgets(Collected &out)
 			if (v2) in.rightVertexSectors = v2->numsectors;
 			in.twoSided = (side->linedef->backsector != NULL);
 			in.ffloorBlocks = FFloorBlocksForSide(side);
-			// [rc4l] numsegs is only filled by PrepareSegs, so a nonzero one proves the GL level
-			// data exists; a dedicated server skips gl_PreprocessLevel and leaves it at zero.
+			// [Doruk-Aksoy] A nonzero numsegs, filled only by PrepareSegs, proves the level was prepared, which a dedicated server skips.
 			if (side->numsegs > 0) out.preprocessed = true;
 
 			// [rc4l] SplitWall keys off the FRONT sector's lightlist, so that is what decides
@@ -843,8 +842,7 @@ DEV_MODE_CCMD( fua_look )
 // It was written to catch a blue pool that stayed on a wall after a plasma bolt died, on the
 // theory that a node had outlived its light. It had not: every state of that fault reads 0
 // orphaned. That answer is why the CCMD is still here -- ruling the lists out is what left the
-// cached WALL as the only thing that could still be holding the light, and it was (see
-// walllight_compute.h). An instrument that reliably says "not here" is worth keeping.
+// cached WALL as the only thing that could still be holding the light, and it was. An instrument that reliably says "not here" is worth keeping.
 //
 // Dormant is reported separately and is not a fault: Deactivate keeps its nodes deliberately and
 // both draw paths test MF2_DORMANT. Counting those as broken read 64 leaks on a healthy level.

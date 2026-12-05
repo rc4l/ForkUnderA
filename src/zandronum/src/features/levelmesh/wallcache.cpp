@@ -25,7 +25,6 @@
 #include "features/levelmesh/computation/seamless_compute.h"   // [rc4l] r_seamless's splits
 #include "features/materials/materials.h"
 #include "features/materials/computation/texcoord_compute.h"   // [rc4l] FTexCoordInfo
-#include "features/hwrender/computation/walllight_compute.h"
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "c_dispatch.h"
 #include "stats.h"   // cycle_t, to time the invalidation loop

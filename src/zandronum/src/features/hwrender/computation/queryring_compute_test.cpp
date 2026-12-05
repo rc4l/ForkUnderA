@@ -50,11 +50,3 @@ TEST(QueryRing, TicksAtTheirFrequencyAreMilliseconds)
 	EXPECT_DOUBLE_EQ(zx::hwrender::ComputeQueryMs(1500000, 1000000000), 1.5);
 	EXPECT_DOUBLE_EQ(zx::hwrender::ComputeQueryMs(5, 0), -1.0);
 }
-
-// [Doruk-Aksoy] GL read the world pass as 0 ms inside a 0.47 ms frame, its nested duration query never recording.
-TEST(QueryRing, ATimestampPairIsTheTicksBetweenThem)
-{
-	EXPECT_EQ(250000ull, zx::hwrender::ComputeStampTicks(1000000, 1250000));
-	EXPECT_EQ(0ull, zx::hwrender::ComputeStampTicks(1250000, 1000000));
-	EXPECT_EQ(0ull, zx::hwrender::ComputeStampTicks(7, 7));
-}

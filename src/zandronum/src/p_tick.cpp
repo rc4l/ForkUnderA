@@ -184,11 +184,8 @@ void P_Ticker (void)
 		// Since things will be moving, it's okay to interpolate them in the renderer.
 		p_NoInterpolate = false;
 
-		// Don't run particles while in freeze mode.
-		if ( !(level.flags2 & LEVEL2_FROZEN) )
-		{
-			P_ThinkParticles ();	// [RH] make the particles think
-		}
+		// [Doruk-Aksoy] Ported from uzdoom@f787056198: freeze mode holds each particle in P_ThinkParticles, so an SPF_NOTIMEFREEZE one moves on.
+		P_ThinkParticles ();	// [RH] make the particles think
 	}
 
 	// Predict the console player's position.

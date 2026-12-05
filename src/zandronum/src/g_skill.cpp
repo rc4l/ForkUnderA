@@ -139,11 +139,14 @@ void FMapInfoParser::ParseSkill ()
 		}
 		else if (sc.Compare ("healthfactor"))		// [rc4l] uzdoom@f7cdb28ea
 		{
+			// [Doruk-Aksoy] Read after its '=', as uzdoom@f7cdb28eac and every other key here do.
+			ParseAssign();
 			sc.MustGetFloat ();
 			skill.HealthFactor = FLOAT2FIXED(sc.Float);
 		}
 		else if (sc.Compare ("kickbackfactor"))		// [rc4l] uzdoom@7267e608c
 		{
+			ParseAssign();
 			sc.MustGetFloat ();
 			skill.KickbackFactor = FLOAT2FIXED(sc.Float);
 		}

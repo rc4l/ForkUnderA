@@ -1,4 +1,4 @@
-// [rc4l] A stacked ceiling looking up at a steep sloped floor in the room above, GL against Vulkan: exit 0 when Vulkan's stacked view keeps the slope, as GL's walk through it draws it.
+// [rc4l] A stacked ceiling looking up at a steep sloped floor in the room above, UZDoom against ours: exit 0 when Vulkan's stacked view keeps the slope, as UZDoom's walk through it draws it.
 //
 // usage:  node scenarios/stackslope.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -12,9 +12,11 @@ export function buildStackSlopeWad() {
   const m = new UdmfMap();
   const { upper } = m.stackedRooms({ dx: STACK_DX });
   // [rc4l] The roof: z = 128 + SLOPE * (x - SLOPE_X0), written as UDMF's plane a*x + b*y + c*z + d = 0.
+  // [Doruk-Aksoy] Written with a unit normal, as UZDoom since uzdoom@25f5e8449a normalizes a, b and c but not d, which moves an unnormalized plane.
+  const k = Math.hypot(SLOPE, 1);
   m.block(SLOPE_X0, 128, SLOPE_X0 + 64, 384, { heightfloor: 128, heightceiling: 640, texturefloor: "FLAT14",
-    textureceiling: "F_SKY1", lightlevel: 255, floorplane_a: -SLOPE, floorplane_b: 0, floorplane_c: 1,
-    floorplane_d: SLOPE * SLOPE_X0 - 128 }, upper, () => ({ texturebottom: "STARTAN2" }));
+    textureceiling: "F_SKY1", lightlevel: 255, floorplane_a: -SLOPE / k, floorplane_b: 0, floorplane_c: 1 / k,
+    floorplane_d: (SLOPE * SLOPE_X0 - 128) / k }, upper, () => ({ texturebottom: "STARTAN2" }));
   m.thing({ x: 64, y: 256, angle: 0, type: 1 });
   return wad(mapLumps("MAP01", m));
 }

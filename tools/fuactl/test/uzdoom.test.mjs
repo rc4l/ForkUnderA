@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, MATCHED_FILTERING, matchedCvars, uzdoomCommandLine, logFileIn, runUzdoom, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
+import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, MATCHED_FILTERING, matchedCvars, uzdoomCommandLine, logFileIn, runUzdoom, runUzdoomIn, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
 
 test("the UZDoom to run is FUACTL_UZDOOM, else the Release build beside the repository", () => {
   assert.equal(uzdoomExe({ FUACTL_UZDOOM: "X:/u/uzdoom.exe" }), "X:/u/uzdoom.exe");
@@ -18,7 +18,8 @@ test("the log is a bare name, since UZDoom writes log-<name>.txt in its working 
   // [Doruk-Aksoy] A release writes the bare name, which is the log only where master's is absent.
   assert.equal(logFileIn("D", (f) => f === path.join("D", "uzdoom")), path.join("D", "uzdoom"));
   assert.equal(logFileIn("D", () => true), path.join("D", "log-uzdoom.txt"));
-  assert.match(line, /^"u\.exe" -iwad "f\.wad" -file "p\.pk3" -config "D[\\/]uzdoom\.ini" -nosound -nomusic/);
+  assert.match(line, /^"u\.exe" -iwad "f\.wad" -file "p\.pk3" -config "D[\\/]uzdoom\.ini" -nosound -nomusic /);
+  assert.doesNotMatch(line, /-nolights/, "UZDoom's stock lights stay on, as ours are");
   assert.match(line, /\+wait 1;map MAP02;wait 35;puke 1;quit$/);
   assert.match(line, / \+i_pauseinbackground 0 \+vid_activeinbackground 1 /);
   assert.match(line, / \+vid_preferbackend 1 /, "Vulkan by default");
@@ -64,6 +65,19 @@ test("a run reads the log UZDoom wrote, tries again when it wrote none, and need
   assert.match(f.calls[1], /-config "[^"]*try2[\\/]uzdoom\.ini"/);
   assert.equal(runUzdoom({ exe: f.exe, map: "MAP01", chain: "quit", dir: path.join(f.dir, "none"), run: () => {}, tries: 1 }), "");
   assert.throws(() => runUzdoom({ exe: path.join(f.dir, "missing.exe"), map: "MAP01", chain: "quit", dir: f.dir }), /no UZDoom at .*FUACTL_UZDOOM/);
+});
+
+// [Doruk-Aksoy] A template's UZDoom side loads the scenario's file and its vantage wad, at the scenario's picture size, and reads its pictures from the folder the run that logged used.
+test("a run loads each file after the pk3, at the size asked, and says which folder its log came from", () => {
+  const line = uzdoomCommandLine({ exe: "u.exe", iwad: "f.wad", pk3: "p.pk3", files: ["a.wad", "b.wad"], map: "MAP01", chain: "quit", dir: "D", size: { width: 1280, height: 720 } });
+  assert.match(line, /-file "p\.pk3" -file "a\.wad" -file "b\.wad" -config/);
+  assert.match(line, / \+vid_setsize 1280 720 /);
+  assert.match(uzdoomCommandLine({ exe: "u.exe", files: ["a.wad"], map: "MAP01", chain: "quit", dir: "D" }), /-iwad "[^"]+" -file "a\.wad" -config/);
+  const f = fake(2);
+  const got = runUzdoomIn({ exe: f.exe, map: "MAP01", chain: "quit", dir: f.dir, run: f.run, size: { width: 1280, height: 720 } });
+  assert.deepEqual(got, { log: "MAP01 - Test\nparity 1\n", dir: path.join(f.dir, "try2") });
+  assert.match(fs.readFileSync(path.join(got.dir, "uzdoom.ini"), "utf8"), /win_w=1280\nwin_h=720/);
+  assert.deepEqual(runUzdoomIn({ exe: f.exe, map: "MAP01", chain: "quit", dir: path.join(f.dir, "one"), run: () => {}, tries: 1 }), { log: "", dir: path.join(f.dir, "one") });
 });
 
 // [Doruk-Aksoy] UZDoom runs on the backend asked for, by vid_preferbackend's value, and refuses one it does not have.

@@ -7,8 +7,7 @@ import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient } from "../src/netplay.mjs";
-import { launchInstance, stopInstance } from "../src/launch.mjs";
-import { attach } from "../src/session.mjs";
+import { withAttached } from "../src/session.mjs";
 import * as cap from "../src/capture.mjs";
 import { scaled } from "../src/timeouts.mjs";
 
@@ -34,18 +33,13 @@ export function judgeReturn(back, saved) {
 
 // [Doruk-Aksoy] The single-player game, quit as a player quits so Continue snapshots it, and where its player stood.
 async function leaveSavedGame(port, iwad, userDir) {
-  const inst = await launchInstance({ port, iwad, map: "MAP01", userDir, focus: false });
-  const c = await attach(inst);
-  try {
+  return withAttached({ port, iwad, map: "MAP01", userDir, focus: false }, async (c) => {
     await cap.waitInLevel(c);
     await cap.waitTics(c, 35);
     const at = await c.rpc("player.camera", {});
     await cap.exec(c, "quit", { quietMs: 500, maxMs: 15000 }).catch(() => "");
     return at;
-  } finally {
-    c.close();
-    await stopInstance(inst);
-  }
+  });
 }
 
 // [Doruk-Aksoy] The client's state once it is back in a level after the disconnect, or null when it never is.

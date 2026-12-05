@@ -15,8 +15,9 @@ whatever ids it likes, and the [`A_Overlay` family](#see-also) manipulates them.
 >
 > **Works in netgames.** A player's client runs its own weapon's states, overlays included, as it
 > always ran the weapon layer. A jump only the server can decide (`A_Jump`, `A_JumpIf` and the
-> like) reaches the client from the server, on any layer. Other players' layers are never sent,
-> since nobody sees another player's weapon.
+> like) reaches the client from the server, on any layer; a client still behind the server first
+> runs its layer up to the frame that jumped, so it skips none of the frames before it. Other
+> players' layers are never sent, since nobody sees another player's weapon.
 
 ## Layer ids
 
@@ -65,22 +66,19 @@ A layer is created by [`A_Overlay`](A_Overlay.md) and disappears on any of these
   reserved layer: the weapon and flash layers persist with no state.
 - **[`A_Overlay`](A_Overlay.md) is called on it with no state**, which removes it explicitly.
 - **[`A_ClearOverlays`](A_ClearOverlays.md)** removes it as part of a range.
-- **The weapon goes away.** Switching weapons, dropping the weapon, and dying all clear every
-  overlay, so an overlay can never outlive the weapon that created it. Overlays are cleared
-  *before* the incoming weapon's Select state runs, so a weapon may create overlays from Select.
+- **The weapon goes away.** Switching weapons, dropping the weapon, and dying clear every
+  overlay but the ones the player class's own states made, which last until they end or are
+  cleared, and run with no weapon up. Overlays are cleared *before* the incoming weapon's Select
+  state runs, so a weapon may create overlays from Select.
 
-  > **Differs from GZDoom.** There, only overlays created *by a weapon* are cleared on switch;
-  > ones created by a `CustomInventory` item persist until the item goes away. ZandroX clears
-  > **every** overlay on weapon switch regardless of what created it.
+  > **Differs from UZDoom.** There, an overlay a `CustomInventory` item created persists until the
+  > item goes away. ZandroX clears it on weapon switch like a weapon's.
 
 ## Where these functions can be called from
 
-The `A_Overlay` family is defined on `Inventory`, so it can be called from the states of a
-weapon or any other inventory item, including `CustomInventory`. It does nothing when the
-calling actor has no player attached.
-
-> **Differs from GZDoom.** There, the player actor itself can also call these functions.
-> In ZandroX they are `Inventory`-scoped only.
+The `A_Overlay` family is defined on `Actor`, as in UZDoom, so it can be called from the states of
+a weapon, any other inventory item, including `CustomInventory`, or the player class itself. It
+does nothing when the calling actor has no player attached.
 
 ## What a layer carries
 

@@ -3,6 +3,8 @@
 
 #include "features/hwrender/computation/skyportal_compute.h"
 
+#include <cstddef>   // [Doruk-Aksoy] NULL
+
 namespace zx { namespace hwrender {
 
 bool ComputeBeyondSkyPortalReach(float minX, float maxX, float minY, float maxY,
@@ -11,9 +13,9 @@ bool ComputeBeyondSkyPortalReach(float minX, float maxX, float minY, float maxY,
 	return minX > camX + reach || maxX < camX - reach || minY > camY + reach || maxY < camY - reach;
 }
 
-void ComputePassEye(bool skyPortalPass, const float *player, const float *portal, float *out)
+void ComputePassEye(bool skyPortalPass, const float *player, const float *portal, const float *viewEye, float *out)
 {
-	const float *eye = skyPortalPass ? portal : player;
+	const float *eye = skyPortalPass ? portal : viewEye != NULL ? viewEye : player;
 	for (int i = 0; i < 3; i++) out[i] = eye[i];
 }
 

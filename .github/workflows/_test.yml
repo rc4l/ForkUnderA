@@ -59,7 +59,7 @@ jobs:
       - name: Removed-API tripwire
         run: bash tools/removed-api-tripwire.sh
 
-      # [rc4l] The browser build's #ifs, and NO_GL in feature code, stay at their named seams.
+      # [rc4l] The browser build's #ifs stay at their named seams.
       - name: Platform-branch tripwire
         run: bash tools/platform-ifdef-tripwire.sh
 

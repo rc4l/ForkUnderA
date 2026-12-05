@@ -213,7 +213,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4565: player pawns save the fields ACS may write that no save held, from ViewHeight to the Quake-movement tuning (features/acs-player-fields, in APlayerPawn::Serialize).
 // [Doruk-Aksoy] 4566: actors save their A_SpriteOffset shift and their A_SetViewAngle, A_SetViewPitch and A_SetViewRoll angles (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4567: actors save their SpriteAngle and SpriteRotation (features/decorate-uzdoom, guarded in AActor::Serialize).
-#define SAVEVER 4567
+// [Doruk-Aksoy] 4568: psprite layers save whether the player's own states made them, which keeps them past weapon changes (features/decorate-blocks, guarded in the pspdef_t serializer).
+#define SAVEVER 4568
 
 
 #define SAVEVERSTRINGIFY2(x) #x

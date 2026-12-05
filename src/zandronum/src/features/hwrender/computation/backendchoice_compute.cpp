@@ -5,10 +5,10 @@
 
 namespace zx { namespace hwrender {
 
-int ComputeArgBackendApi(bool argVulkan, bool argOpenGL, bool argWebGPU)
+int ComputeArgBackendApi(bool argVulkan, bool argOpenGL, bool argWebGPU, bool argRetiredGL)
 {
 	if (argVulkan) return kBackendApiVulkan;
-	if (argOpenGL) return kBackendApiOpenGL;
+	if (argOpenGL || argRetiredGL) return kBackendApiOpenGL;
 	if (argWebGPU) return kBackendApiWebGPU;
 	return -1;
 }
@@ -18,17 +18,6 @@ BackendApi ComputeApiForVidBackend(int vidBackend)
 	if (vidBackend == kVidBackendWebGPU) return kBackendApiWebGPU;
 	if (vidBackend == kVidBackendOpenGL) return kBackendApiOpenGL;
 	return kBackendApiVulkan;
-}
-
-bool ComputeWantsBackendOnly(int vidBackend, bool argBackend, bool argGL, bool built)
-{
-	if (!built || argGL) return false;
-	return argBackend || vidBackend != kVidBackendGL;
-}
-
-bool ComputeFellBack(bool wantedBackendOnly, bool backendStarted)
-{
-	return wantedBackendOnly && !backendStarted;
 }
 
 BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built)
@@ -43,10 +32,21 @@ BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built)
 	return kBackendApiVulkan;
 }
 
+int ComputeFallbackApis(BackendApi chosen, const BuiltApis &built, BackendApi out[kBackendApiCount])
+{
+	int n = 0;
+	out[n++] = chosen;
+	static const BackendApi kStandIns[] = { kBackendApiVulkan, kBackendApiOpenGL };
+	for (const BackendApi api : kStandIns)
+		if (api != chosen && built.has[api]) out[n++] = api;
+	return n;
+}
+
 int ComputeVidBackendFor(int wanted, const BuiltApis &built)
 {
 	if (!ComputeVidBackendChoosable(built)) return kVidBackendWebGPU;
-	if (wanted == kVidBackendGL || built.has[ComputeApiForVidBackend(wanted)]) return wanted;
+	if (wanted == kVidBackendRetiredGL) wanted = kVidBackendOpenGL;
+	if (built.has[ComputeApiForVidBackend(wanted)]) return wanted;
 	return kVidBackendVulkan;
 }
 

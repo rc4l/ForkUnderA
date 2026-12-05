@@ -1,7 +1,7 @@
 # features/display
 
-The screen's palette brightness and hardware gamma ramp, worked out once for both frame buffers: GL's
-and the one a launch without GL draws with (`features/hwrender/backendvideo.cpp`).
+The screen's palette brightness and hardware gamma ramp, for the backend's frame buffer
+(`features/hwrender/backendvideo.cpp`).
 
 `computation/display_compute` holds both, tested:
 
@@ -14,7 +14,5 @@ brightness and the flash, loaded on a new frame buffer and a game restart) and `
 
 ## In-engine hooks
 
-- `gl/system/gl_framebuffer.cpp` `OpenGLFrameBuffer`: a `ScreenColors` member behind `UpdatePalette`,
-  `GetPalette`, `GetFlashedPalette`, `SetFlash`, `GetFlash` and `GameRestart`, and `CurrentGammaRamp` in `DoSetGamma`;
-  `gl/scene/gl_scene.cpp` `DrawBlend` reads its brightness.
-- `features/hwrender/backendvideo.cpp` `DiligentFrameBuffer`: the same.
+- `features/hwrender/backendvideo.cpp` `DiligentFrameBuffer`: a `ScreenColors` member behind `UpdatePalette`,
+  `GetPalette`, `GetFlashedPalette`, `SetFlash`, `GetFlash` and `GameRestart`, and `CurrentGammaRamp` in `DoSetGamma`.

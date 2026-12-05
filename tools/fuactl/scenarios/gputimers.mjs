@@ -29,16 +29,20 @@ export function judgeTimers(read) {
   return faults;
 }
 
+// [Doruk-Aksoy] Each timer's last reading from one fua_stats json listing, so all three come from the same moment.
+export function timerReadings(rows) {
+  return Object.fromEntries(TIMERS.map((name) => [name, (rows.find((r) => r.name === name) || {}).last]));
+}
+
 export async function judgeLaunch(c, inst, label) {
   await c.rpc("sim.resume", {}).catch(() => {});
   await cap.waitTics(c, 35);
-  const read = {};
-  for (const name of TIMERS) read[name] = (parseConsoleJson(await cap.exec(c, `fua_stats json ${name}`, cap.SLOW_COMMAND)).find((r) => r.name === name) || {}).last;
+  const read = timerReadings(parseConsoleJson(await cap.exec(c, "fua_stats json gpu/", cap.SLOW_COMMAND)));
   const faults = judgeTimers(read);
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 }
     : { line: `PASS ${label}: GPU frame ${read["gpu/frame_ms"].toFixed(3)} ms, world ${read["gpu/world_ms"].toFixed(3)} ms, 2D ${read["gpu/2d_ms"].toFixed(3)} ms`, failed: 0 };
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "gputimers", wad: wad([]), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);

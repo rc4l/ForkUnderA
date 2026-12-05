@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildGameThreadFixtureWad, buildGameThreadModWad, gtmodScript, GTMOD_LAMP_COLOURS, CHECKS, comparePicture, FIGHT, FIXTURES, fixtureDemo, fixtureDir, fixtureFiles, fixtureIwad, hudTics, loadRefusal, parseCopyReport, parsePrescanReport, prescanCheckFixture, parsePSpriteReport, reportAtTic, PICTURES, PLAYED_DIR, recordFixture, parseSeamReport, parseSeenReport, parseSpriteReport, parseVisReport, pickFixtures, stepAt, sumReports } from "../src/fixtures.mjs";
+import { buildGameThreadFixtureWad, buildGameThreadModWad, gtmodScript, GTMOD_LAMP_COLOURS, CHECKS, comparePicture, FIGHT, FIXTURES, fixtureDemo, fixtureDir, fixtureFiles, fixtureIwad, hudTics, loadRefusal, parseCopyReport, parsePrescanReport, prescanCheckFixture, reportAtTic, PICTURES, PLAYED_DIR, recordFixture, parseSeamReport, parseSeenReport, pickFixtures, stepAt } from "../src/fixtures.mjs";
 import { writePNG } from "../src/pngcore.mjs";
 import { FREEDOOM2 } from "../src/template.mjs";
 import { parseUdmf, readWad } from "../src/udmf.mjs";
@@ -65,13 +65,6 @@ test("a capture is saved as its baseline the first time, then held to it by its 
   assert.equal(comparePicture(file("new.png", grey(50)), baseline, { update: true }).saved, true);
 });
 
-test("the walk check's report is read as frames compared and frames that differed", () => {
-  const text = "visibility: 120 frames walked beside GL, 1 differed (2 ids only GL reached, 0 only ours)\nsky: 120 frames derived beside GL, 0 differed\n" +
-    "portal views: 40 frames derived beside GL (0 stacked views, 1 mirrors, 0 sheens), 2 differed, 0 with a view GL's occlusion query left unwalked\n";
-  assert.deepEqual(parseVisReport(text), { walked: 120, differed: 3, found: true });
-  assert.deepEqual(parseVisReport("nothing here"), { walked: 0, differed: 0, found: false });
-});
-
 test("the copy check's report is read as structures and blends compared and how many differed", () => {
   const r = parseCopyReport("copy before views: 900 compared, 2 differed\nsector 4's copy is not the live sector\ncopy blends: 30 compared, 1 differed\n");
   assert.deepEqual([r.walked, r.blends, r.differed, r.found], [900, 30, 3, true]);
@@ -86,27 +79,9 @@ test("a fixture's IWAD is Freedoom from the repo, or found by name in the store 
   assert.throws(() => fixtureIwad(sunder, "/s", "/e", () => false), /needs doom2.wad/);
 });
 
-test("the sprite report counts the actors derived beside GL and those that differed", () => {
-  const r = parseSpriteReport("sprites: 412 actors derived beside GL (36 model surfaces), 2 differed (5 only ours, 1 only GL's)\n  ZombieMan at (1, 2): light\n");
-  assert.deepEqual([r.walked, r.models, r.differed, r.found], [412, 36, 2, true]);
-  assert.deepEqual([parseSpriteReport("").found, parseSpriteReport("").walked], [false, 0]);
-});
-
 test("every fixture check is one entry the command line picks by name", () => {
-  assert.deepEqual(Object.keys(CHECKS).sort(), ["copycheck", "hudcheck", "prescancheck", "pspritecheck", "seamcheck", "seencheck", "spritecheck", "vischeck"]);
+  assert.deepEqual(Object.keys(CHECKS).sort(), ["copycheck", "hudcheck", "prescancheck", "seamcheck", "seencheck"]);
   for (const run of Object.values(CHECKS)) assert.equal(typeof run, "function");
-});
-
-test("reports from several views add up, any one finding something counting", () => {
-  const r = sumReports([{ walked: 3, models: 1, differed: 0, found: true, text: "a" }, { walked: 2, differed: 1, found: false, text: "" }]);
-  assert.deepEqual(r, { walked: 5, models: 1, differed: 1, found: true, text: "a" });
-  assert.deepEqual(sumReports([]), { walked: 0, differed: 0, found: false, text: "" });
-});
-
-test("the weapon report counts the frames derived beside GL and those that differed", () => {
-  const r = parsePSpriteReport("weapon: 120 frames derived beside GL (240 quads), 1 differed\n  quad: GL 2 quads\n");
-  assert.deepEqual([r.walked, r.quads, r.differed, r.found], [120, 240, 1, true]);
-  assert.equal(parsePSpriteReport("").found, false);
 });
 
 test("the seen report counts the lines and sectors the walks marked on the live map", () => {

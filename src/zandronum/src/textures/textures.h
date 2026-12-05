@@ -362,7 +362,6 @@ public:
 	};
 	MiscGLInfo gl_info;
 
-	virtual void PrecacheGL(int cache);
 	virtual void UncacheGL();
 	void GetGlowColor(float *data);
 	PalEntry GetSkyCapColor(bool bottom);

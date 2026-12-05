@@ -150,6 +150,11 @@ float ComputeAlignPitch(float dz, float distance)
 	return (float)(std::atan2(dz, distance) * 180.f / kPi);
 }
 
+float ComputeModelTicFraction(float viewTicFrac, bool worldStill, bool pinned)
+{
+	return worldStill && !pinned ? 0.f : viewTicFrac;
+}
+
 double ComputeModelInter(int stateTics, int ticsLeft, float ticFraction, bool doubledBefore, bool doubledAfter)
 {
 	// [rc4l] A state lasting longer than its own length (ZPoisonShroom) has not started to blend.

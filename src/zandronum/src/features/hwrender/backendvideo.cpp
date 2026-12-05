@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The frame buffer of a launch without GL: the engine's window as GL's sets it up, minus the context, with every 2D draw recorded for the backend and the frame presented by it.
+// [rc4l] The backend's frame buffer: the engine's window, with every 2D draw recorded for the backend and the frame presented by it.
 
 #include "features/hwrender/backendonly.h"
 #include "features/draw2d/record2d.h"   // [rc4l] zx::draw2d::Record2DCanvas, the 2D recorded rather than drawn
@@ -16,6 +16,7 @@
 #include "c_cvars.h"
 #include "i_system.h"   // [rc4l] atterm
 #include "m_argv.h"
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] IsServer, a -host server starting no device
 #include "v_palette.h"
 #include "v_video.h"
 
@@ -26,10 +27,9 @@
 
 #if defined(FUA_DILIGENT)
 #ifdef _WIN32
-#include "gl/system/gl_system.h"   // [rc4l] before win32gliface.h, which leans on its Windows headers
-#include "win32gliface.h"
-// [rc4l] Each platform's frame buffer without its GL context: the window, the modes and the gamma ramp.
-typedef Win32GLFrameBuffer BackendFrameBufferBase;
+#include "win32video_backend.h"
+// [rc4l] Each platform's frame buffer: the window, the modes and the gamma ramp.
+typedef Win32BackendFrameBuffer BackendFrameBufferBase;
 #else
 #include "backendfb.h"   // [rc4l] posix/sdl's or posix/cocoa's, whichever backend the build uses
 #endif
@@ -62,12 +62,12 @@ const BuiltApis &BuiltBackendApis()
 
 int ArgBackendApi()
 {
-	return ComputeArgBackendApi(Args->CheckParm("-vulkan") != 0, Args->CheckParm("-opengl") != 0, Args->CheckParm("-webgpu") != 0);
+	return ComputeArgBackendApi(Args->CheckParm("-vulkan") != 0, Args->CheckParm("-opengl") != 0, Args->CheckParm("-webgpu") != 0, Args->CheckParm("-gl") != 0);
 }
 
 }} // namespace zx::hwrender
 
-// [rc4l] The renderer a launch draws with (ComputeWantsBackendOnly): 1 Vulkan (Recommended), 0 GL (Legacy), 2 the backend on WebGPU and 3 on OpenGL where built; -vulkan, -opengl, -webgpu and -gl override it for one launch, and ComputeVidBackendFor keeps it to what the build can honour.
+// [rc4l] The API a launch draws with: 1 Vulkan (Recommended), 2 WebGPU and 3 OpenGL where built, 0 the retired GL (Legacy) read as OpenGL; -vulkan, -opengl (or -gl) and -webgpu override it for one launch, and ComputeVidBackendFor keeps it to what the build can honour.
 CUSTOM_CVAR(Int, vid_backend, zx::hwrender::ComputeVidBackendFor(zx::hwrender::kVidBackendVulkan, zx::hwrender::BuiltBackendApis()), CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
 	const int honoured = zx::hwrender::ComputeVidBackendFor(self, zx::hwrender::BuiltBackendApis());
@@ -79,7 +79,7 @@ namespace zx { namespace hwrender {
 bool BackendWindowNeedsGL()
 {
 #if defined(FUA_DILIGENT)
-	return ComputeBackendWindowNeedsGL(ComputeBackendApi(vid_backend, ArgBackendApi(), BuiltBackendApis()), Fua_AppMakesGLContext());
+	return ComputeBackendWindowNeedsGL(ChosenBackendApi(), Fua_AppMakesGLContext());
 #else
 	return false;
 #endif
@@ -93,53 +93,21 @@ CVAR(Bool, vid_backend_choosable, zx::hwrender::ComputeVidBackendChoosable(zx::h
 // [rc4l] The vid_backend this launch's renderer was chosen from, which the video menu compares against to say a change waits for a restart.
 CVAR(Int, vid_backend_launched, -1, CVAR_NOSET)
 
-EXTERN_CVAR(Bool, fua_vulkan)
-EXTERN_CVAR(Bool, fua_dg_standalone)
-EXTERN_CVAR(Bool, fua_dg_embed)
-
 namespace zx { namespace hwrender {
 
 namespace {
 int g_backendOnly = -1;
-
-#if defined(FUA_DILIGENT)
-// [rc4l] The switches as the user's config had them, put back before it is written so a -vulkan launch leaves no trace there.
-bool g_savedVulkan, g_savedStandalone, g_savedEmbed;
-
-void RestoreSavedSwitches()
-{
-	fua_vulkan = g_savedVulkan;
-	fua_dg_standalone = g_savedStandalone;
-	fua_dg_embed = g_savedEmbed;
 }
-
-// [Doruk-Aksoy] After a backend that could not start, GL (Legacy) draws alone this launch, the config's switches put back before it is written.
-void DrawGLAlone()
-{
-	g_savedVulkan = fua_vulkan;
-	g_savedStandalone = fua_dg_standalone;
-	g_savedEmbed = fua_dg_embed;
-	atterm(RestoreSavedSwitches);
-	fua_vulkan = false;
-}
-#endif
-}
-
 
 bool BackendOnly()
 {
 	if (g_backendOnly < 0)
 	{
 #if defined(FUA_DILIGENT)
-		const bool built = true;
+		// [Doruk-Aksoy] A launch where no API's device starts stops in BackendDeviceStarts with a fatal error; a server (-host) draws nothing, so it asks for none.
+		g_backendOnly = !zx::net::IsServer() && BackendDeviceStarts() ? 1 : 0;
 #else
-		const bool built = false;
-#endif
-		const bool wants = ComputeWantsBackendOnly(vid_backend, ArgBackendApi() >= 0, Args->CheckParm("-gl") != 0, built);
-		const bool started = wants && BackendDeviceStarts();
-		g_backendOnly = started ? 1 : 0;
-#if defined(FUA_DILIGENT)
-		if (ComputeFellBack(wants, started)) DrawGLAlone();
+		g_backendOnly = 0;
 #endif
 		UCVarValue chosen;
 		chosen.Int = vid_backend;
@@ -151,14 +119,6 @@ bool BackendOnly()
 void BeginBackendOnly()
 {
 #if defined(FUA_DILIGENT)
-	g_savedVulkan = fua_vulkan;
-	g_savedStandalone = fua_dg_standalone;
-	g_savedEmbed = fua_dg_embed;
-	// [rc4l] Registered after the config's own save, so it runs before it.
-	atterm(RestoreSavedSwitches);
-	fua_vulkan = true;
-	fua_dg_standalone = true;
-	fua_dg_embed = true;
 	// [rc4l] What gl_LoadExtensions would have found on any card the backend runs on; the sprite UVs read it.
 	zx::materials::AssumeBackendTextures(0);
 #endif

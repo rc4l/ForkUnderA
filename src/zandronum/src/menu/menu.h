@@ -123,6 +123,8 @@ struct FListMenuDescriptor : public FMenuDescriptor
 	EColorRange mFontColor2;
 	FMenuDescriptor *mRedirect;	// used to redirect overlong skill and episode menus to option menu based alternatives
 	bool mCenter;
+	// [Doruk-Aksoy] MENUDEF `Size`: a virtual width and height, or zx::listmenusize's clean and optclean.
+	int mVirtWidth = 0, mVirtHeight = 0;
 
 	void Reset()
 	{
@@ -138,6 +140,7 @@ struct FListMenuDescriptor : public FMenuDescriptor
 		mFont = NULL;
 		mFontColor = CR_UNTRANSLATED;
 		mFontColor2 = CR_UNTRANSLATED;
+		mVirtWidth = mVirtHeight = 0;
 	}
 };
 

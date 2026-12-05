@@ -78,6 +78,11 @@ SnapTrailAim ComputeTrailFallback(bool mirrorAction, bool missile, int need, boo
 	return aim;
 }
 
+int ComputeCombinedAimNeed(int a, int b)
+{
+	return (a > b) ? a : b;
+}
+
 int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr)
 {
 	if (flagsKnown == false)

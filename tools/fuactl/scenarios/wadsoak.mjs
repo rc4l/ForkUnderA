@@ -5,7 +5,7 @@ import { runScenarioIfMain, compareSoak, FREEDOOM1 } from "../src/template.mjs";
 import { slashed } from "../src/launch.mjs";
 import { buildSoakWad } from "./soak.mjs";
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 // [rc4l] The two reloads of a cycle: over to the other IWAD alone and back to the launch's own set, each into map when one is given; the console reads a backslash as an escape, so paths go forward.
 export function wadSwapSteps({ wadPath, iwad }, maps = []) {

@@ -133,7 +133,7 @@ static zx::modelreach::FramePlacement PlacementOf(const FSpriteModelFrame &smf)
 	p.rotating = (smf.flags & MDL_ROTATING) != 0;
 	p.spinCenter[0] = smf.rotationCenterX; p.spinCenter[1] = smf.rotationCenterY; p.spinCenter[2] = smf.rotationCenterZ;
 	p.spinAxis[0] = smf.xrotate; p.spinAxis[1] = smf.yrotate; p.spinAxis[2] = smf.zrotate;
-	p.tilts = (smf.flags & (MDL_PITCHFROMMOMENTUM | MDL_INHERITACTORPITCH | MDL_INHERITACTORROLL | MDL_ALIGNPITCH | MDL_ROLLAGAINSTANGLE)) != 0 ||
+	p.tilts = (smf.flags & (MDL_PITCHFROMMOMENTUM | MDL_INHERITACTORPITCH | MDL_USEACTORPITCH | MDL_INHERITACTORROLL | MDL_ALIGNPITCH | MDL_ROLLAGAINSTANGLE)) != 0 ||
 		smf.pitchoffset != 0 || smf.rolloffset != 0;
 	return p;
 }
@@ -509,9 +509,14 @@ void gl_InitModels()
 					{
 						smf.flags |= MDL_INHERITACTORPITCH;
 					}
-					else if (sc.Compare("inheritactorroll"))
+					else if (sc.Compare("inheritactorroll") || sc.Compare("useactorroll"))
 					{
 						smf.flags |= MDL_INHERITACTORROLL;
+					}
+					// [Doruk-Aksoy] uzdoom@bc7b439dd0: the actor's pitch taken the right way round, which inheritactorpitch keeps backwards.
+					else if (sc.Compare("useactorpitch"))
+					{
+						smf.flags |= MDL_USEACTORPITCH;
 					}
 					else if (sc.Compare("rotating"))
 					{

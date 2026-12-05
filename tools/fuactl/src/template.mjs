@@ -1,4 +1,4 @@
-// [rc4l] Template-map regression harness: GL against Vulkan on a generated wad, at fixed vantages, judged by box -- see the template-maps skill.
+// [rc4l] Template-map regression harness: our backend against UZDoom on a generated wad, at fixed vantages, judged by box -- see the template-maps skill.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,12 +8,13 @@ import * as cap from "./capture.mjs";
 import * as shot from "./shot.mjs";
 import * as ui from "./ui.mjs";
 import { withLockedInstance, launchMode, describeMode, apiArgs } from "./play.mjs";
-import { resolveEngine, engineProcessCount, exited, slashed, launchInstance, stopInstance, launchesHidden } from "./launch.mjs";
+import { resolveEngine, exited, slashed, launchInstance, stopInstance } from "./launch.mjs";
 import { attach } from "./session.mjs";
 import { crashHeadline } from "./crashes.mjs";
 import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
 import { runSoak } from "./telemetry.mjs";
+import { uzdoomVantageFrames, OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, PINNED_SETTLE_TICS, ComputeUzdoomCvars, ComputeUzdoomCommands } from "./uzdoomvantage.mjs";
 import { launchNetplay, closeNetplay, seamViolations, fillMisses, replicationMisses, setCrash, gamePortFor, assertGamePort, readEngineLog } from "./netplay.mjs";
 
 // [rc4l] The repo's own Freedoom 2, found from this file so the harness runs from any checkout.
@@ -30,8 +31,8 @@ export function vantageCommands(side) {
   return side.atVantage || [];
 }
 
-// [rc4l] The two launches a template compares by default; a scenario may name its own, each with the cvars it sets.
-export const GL_VS_VULKAN = [{ name: "gl", gl: true }, { name: "vk", gl: false }];
+// [Doruk-Aksoy] The two sides a template compares by default: UZDoom, the reference, and our launch; a scenario may name its own, each with the cvars it sets.
+export const UZDOOM_VS_OURS = [{ name: "uz", uzdoom: true }, { name: "vk" }];
 
 // [Doruk-Aksoy] A side's launchCvars that silence it from the command line, before a map's music can start.
 export const MUTE = Object.freeze({ snd_sfxvolume: 0, snd_musicvolume: 0 });
@@ -45,7 +46,7 @@ export function boxWithin(d, { ceiling, floor }) {
 }
 
 // [rc4l] Mean |d| per box for one map, given each vantage's frame from both sides, as PASS/FAIL lines and a failure count.
-export function judge(map, frames, boxes, size = [1280, 720], [a, b] = ["gl", "vk"]) {
+export function judge(map, frames, boxes, size = [1280, 720], [a, b] = ["uz", "vk"]) {
   const lines = [];
   let failed = 0;
   for (const [vantage, f] of Object.entries(frames)) {
@@ -74,13 +75,7 @@ export function judge(map, frames, boxes, size = [1280, 720], [a, b] = ["gl", "v
 
 export { launchRenderer, launchBackendApi } from "./capture.mjs";
 
-// [rc4l] One locked launch of the wad with the side's settings applied, handed to `body` and always torn down; its launchCvars go on the command line, for what must hold from the level's upload, where its cvars are set once the level is up.
-// [rc4l] Whether a side runs the backend beside GL in one process: one judged by GL's frame beside the backend's wall mesh (frame "gl"), by both renderers from one frame (glDraws), or one that asks (glBeside); every other Vulkan side runs as players do, without GL.
-export function sideBesideGl(side = {}) {
-  return !side.gl && (side.api || "vulkan") === "vulkan" && (side.frame === "gl" || !!side.glDraws || !!side.glBeside);
-}
-
-// [rc4l] A side really runs the renderers it asked for: a binary that ignored -vulkan would pass as GL beside the backend, and a WebGPU device that failed falls back to Vulkan.
+// [rc4l] A side really runs the API it asked for: a build without the OpenGL device runs Vulkan on -opengl, and a WebGPU device that failed falls back to Vulkan.
 // [Doruk-Aksoy] Shared by every launch a scenario judges, its own or a netgame's client, and a build without the OpenGL device fails here rather than passing on Vulkan.
 export async function assertLaunchMode(c, name, want, who = "launch", { exec = cap.exec } = {}) {
   const got = cap.launchModeOf(await exec(c, cap.RENDERER_PROBE, { quietMs: 300 }));
@@ -97,69 +92,96 @@ export function sideApiArgs(opts = {}) {
   return apiArgs(sideApi(opts));
 }
 
-function withEngine({ port, map, iwad, wadPath, gl, side = {}, size }, body) {
-  const glBeside = sideBesideGl(side);
-  const want = launchMode({ gl, glBeside, api: side.api });
+// [rc4l] One locked launch of the wad with the side's settings applied, handed to `body` and always torn down; its launchCvars go on the command line, for what must hold from the level's upload, where its cvars are set once the level is up.
+// [Doruk-Aksoy] `pinned` leaves the side's commands for the first pinned grab to run at UZDoom's tic.
+function withEngine({ port, map, iwad, wadPath, side = {}, size, pinned = false }, body) {
+  const want = launchMode({ api: side.api });
   // [Doruk-Aksoy] Muted unless the side's own launchCvars say otherwise, so a scenario on the default sides plays nothing aloud.
-  return withLockedInstance({ port, map, iwad, file: wadPath, gl, glBeside, api: side.api, offline: !!side.offline, extra: { ...MUTE, ...side.launchCvars }, width: size[0], height: size[1] }, async (c, inst) => {
+  return withLockedInstance({ port, map, iwad, file: wadPath, api: side.api, offline: !!side.offline, extra: { ...MUTE, ...side.launchCvars }, width: size[0], height: size[1] }, async (c, inst) => {
     await assertLaunchMode(c, side.name, want);
     await cap.exec(c, "r_drawplayersprites 0");
-    // [rc4l] Beside GL the backend derives its own scene, as players run it, unless the side is judged by GL's frame or by both renderers' from one frame (glDraws), which keeps GL drawing.
-    if (glBeside) await cap.exec(c, `fua_dg_standalone ${side.frame === "gl" || side.glDraws ? 0 : 1}`);
-    for (const line of sideCommands(side)) await cap.exec(c, line);
+    for (const line of sideCommands(pinned ? { ...side, commands: [] } : side)) await cap.exec(c, line);
     await cap.waitTics(c, 10);
     return body(c, inst);
   });
 }
 
-// [rc4l] Which half of a Vulkan launch's GL/Vulkan pair a side keeps: Vulkan's, or with `frame: "gl"` GL's, drawn beside the backend's wall mesh.
-export function pairFrame(side, pair) {
-  return side.frame === "gl" ? pair.gl : pair.vk;
+// [Doruk-Aksoy] A scenario's sides with each of ours pinned to what a UZDoom side draws with (uzdoomvantage.mjs), its own launchCvars over them, UZDoom's first so its tics are known before ours are pictured; unchanged with no UZDoom side.
+export function ComputeMatchedSides(sides) {
+  if (!sides.some((s) => s.uzdoom)) return sides;
+  const ours = sides.filter((s) => !s.uzdoom).map((s) => ({ ...s, launchCvars: { ...OURS_BESIDE_UZDOOM, ...s.launchCvars } }));
+  return [...sides.filter((s) => s.uzdoom), ...ours];
 }
 
-// [rc4l] Stand at a vantage and take one side's frame; GL alone comes from a Vulkan-off launch, the one reliable GL reference.
-export async function grab(c, exe, tag, at, side) {
-  await c.rpc("sim.resume", {}).catch(() => {});
-  await c.rpc("player.setpos", at);
-  await cap.waitTics(c, 15);
-  for (const line of vantageCommands(side)) await cap.exec(c, line);
-  if (side.gl) return (await ui.screenshot(c, exe, `sweep/${tag}`)).path;
-  return pairFrame(side, await shot.shotPair(c, tag, { engineBin: exe }));
+// [Doruk-Aksoy] A UZDoom side's settings as uzdoomVantageFrames takes them: its name, its cvars and commands under UZDoom's names, what its uzdoom field holds over them, and pinned when the scenario pins tics.
+export function ComputeUzdoomSide(side, pinned = false) {
+  const own = { cvars: ComputeUzdoomCvars(side.cvars), commands: ComputeUzdoomCommands(side.commands), atVantage: ComputeUzdoomCommands(side.atVantage) };
+  return { name: side.name, ...own, ...(side.uzdoom === true ? {} : side.uzdoom), ...(pinned ? { pinned: true } : {}) };
 }
 
-// [Doruk-Aksoy] How many other engines are left once those already closing (the last scenario's) have had `ms` to go; the readbacks beside GL refuse to run with any.
-export async function othersAfterClosing({ count = engineProcessCount, ms = 15000, sleep = cap.sleep, now = () => Date.now() } = {}) {
-  const deadline = now() + ms;
-  let n = count();
-  while (n > 0 && now() < deadline) {
-    await sleep(500);
-    n = count();
+// [Doruk-Aksoy] UZDOOM_VS_OURS with the same fields on both, as a scenario that sets a cvar or a command for each writes it.
+export function uzdoomVsOurs(fields = {}) {
+  return UZDOOM_VS_OURS.map((s) => ({ ...s, ...fields }));
+}
+
+// [Doruk-Aksoy] The map's tic, as UZDoom's level.maptime counts it.
+async function levelTic(c) {
+  return Number((await c.rpc("sim.tic", {})).leveltime);
+}
+
+// [rc4l] Stand at a vantage and take one side's frame.
+// [Doruk-Aksoy] With `tic`, the sim paused and stepped so the player stands there at that map tic, UZDoom's for the same vantage, and is pictured PINNED_HOLD_TICS later, when UZDoom's is.
+// [Doruk-Aksoy] `atTic` lines run at that tic before the player stands, as UZDoom's chain runs a pinned side's commands beside its first vantage.
+export async function grab(c, exe, tag, at, side, tic = null, atTic = []) {
+  if (tic === null) {
+    await c.rpc("sim.resume", {}).catch(() => {});
+    await c.rpc("player.setpos", at);
+    await cap.waitTics(c, HOLD_TICS);
+  } else {
+    await c.rpc("sim.pause", {}).catch(() => {});
+    const now = await levelTic(c);
+    if (now > tic) throw new Error(`${tag}: the map is at tic ${now}, past the pinned ${tic}`);
+    if (tic > now) await shot.stepPausedTics(c, tic - now);
+    for (const line of atTic) await cap.exec(c, line);
+    await c.rpc("player.setpos", at);
+    await shot.stepPausedTics(c, PINNED_HOLD_TICS);
+    await cap.sleep(shot.STEP_SETTLE_MS);
   }
-  return n;
+  for (const line of vantageCommands(side)) await cap.exec(c, line);
+  // [Doruk-Aksoy] A pinned grab stays paused, as a running sim between pictures could pass the next vantage's tic.
+  return (await shot.shotFrozen(c, tag, { engineBin: exe, resume: tic === null })).vk;
 }
 
-// [rc4l] Other engines that could cover a GL readback: none for a hidden suite, whose engines each run on a desktop of their own.
-export async function othersCovering({ hidden = launchesHidden(), wait = othersAfterClosing } = {}) {
-  return hidden ? 0 : wait();
+// [Doruk-Aksoy] The map tic each vantage is pictured at with no UZDoom side to log one: UZDoom's pinned settle, then a vantage every hold and its picture, so every side of ours is pictured at the same tics.
+export function ComputeOursPinnedTics(vantages) {
+  return Object.fromEntries(vantages.map((v, i) => [v.name, PINNED_SETTLE_TICS + i * (HOLD_TICS + 3)]));
 }
 
-// [rc4l] Build the wad, capture every map at every vantage from both sides, and judge; returns { lines, failed }.
-export async function compareTemplate({ name, wad, maps, vantages, boxes, sides = GL_VS_VULKAN, iwad = FREEDOOM2, port = 7796,
-  size = [1280, 720] }) {
-  // [rc4l] GL reads its frame back out of the window, so another engine on top can make it garbage.
-  const others = sides.some((sd) => sd.gl || sideBesideGl(sd)) ? await othersCovering() : 0;
-  if (others > 0) return { lines: [`${others} other engine window(s) open -- close them first`], failed: 1, refused: true };
+// [rc4l] Build the wad, capture every map at every vantage from each side, and judge; returns { lines, failed }.
+// [Doruk-Aksoy] A UZDoom side is pictured by uzdoomVantageFrames, from its own `wad` when it has one, and with pinTics each of ours is pictured at UZDoom's map tic for its vantage.
+export async function compareTemplate({ name, wad, maps, vantages, boxes, sides = UZDOOM_VS_OURS, iwad = FREEDOOM2, port = 7796,
+  size = [1280, 720], pinTics = false }, { uzdoomFrames = uzdoomVantageFrames, engine = withEngine, take = grab } = {}) {
   const exe = slashed(resolveEngine());
   const wadPath = writeTemplateFile(name, wad);
   const lines = [];
   let failed = 0;
   for (const map of maps) {
     const frames = {};
+    let tics = pinTics && !sides.some((s) => s.uzdoom) ? ComputeOursPinnedTics(vantages) : null;
     try {
-      for (const side of sides) {
-        await withEngine({ port, map, iwad, wadPath, gl: !!side.gl, side, size }, async (c) => {
-          for (const v of vantages) {
-            const file = await grab(c, exe, `${name}_${map}_${v.name}_${side.name}`, v.at, side);
+      for (const side of ComputeMatchedSides(sides)) {
+        if (side.uzdoom) {
+          const filePath = side.wad ? writeTemplateFile(`${name}-${side.name}`, side.wad) : wadPath;
+          const got = uzdoomFrames({ name, filePath, iwad, map, vantages, side: ComputeUzdoomSide(side, pinTics), size });
+          for (const v of vantages) (frames[v.name] ||= {})[side.name] = decodePNG(got.files[v.name]);
+          if (pinTics) tics = got.tics;
+          continue;
+        }
+        await engine({ port, map, iwad, wadPath, side, size, pinned: !!tics }, async (c) => {
+          for (const [i, v] of vantages.entries()) {
+            const tic = tics ? tics[v.name] ?? null : null;
+            if (tics && tic === null) throw new Error(`UZDoom logged no tic for ${v.name}`);
+            const file = await take(c, exe, `${name}_${map}_${v.name}_${side.name}`, v.at, side, tic, tics && i === 0 ? side.commands || [] : []);
             (frames[v.name] ||= {})[side.name] = file ? decodePNG(file) : null;
           }
         });
@@ -179,7 +201,7 @@ export async function compareTemplate({ name, wad, maps, vantages, boxes, sides 
 // [rc4l] A scenario's options with cvars added to one named side, for running a regression test under the behaviour it guards against.
 export function withSideCvars(opts, sideName, cvars) {
   if (opts.configs) return withConfigCvars(opts, sideName, cvars);
-  const sides = opts.sides || GL_VS_VULKAN;
+  const sides = opts.sides || UZDOOM_VS_OURS;
   if (!sides.some((s) => s.name === sideName)) throw new Error(`${opts.name} has no side ${sideName} (${sides.map((s) => s.name).join(", ")})`);
   return { ...opts, sides: sides.map((s) => (s.name === sideName ? { ...s, cvars: { ...(s.cvars || {}), ...cvars } } : s)) };
 }
@@ -188,7 +210,7 @@ export function withSideCvars(opts, sideName, cvars) {
 export function withEverySideCvars(opts, cvars) {
   // [Kaori-Chani] A netplay scenario runs its configs, not sides, so the cvars go on each config's server and clients.
   if (opts.configs) return { ...opts, configs: opts.configs.map((c) => configWithCvars(c, cvars)) };
-  return { ...opts, sides: (opts.sides || GL_VS_VULKAN).map((s) => ({ ...s, cvars: { ...(s.cvars || {}), ...cvars } })) };
+  return { ...opts, sides: (opts.sides || UZDOOM_VS_OURS).map((s) => ({ ...s, cvars: { ...(s.cvars || {}), ...cvars } })) };
 }
 
 // [rc4l] The cvar sets a --matrix "k=a,b" names, one per value.
@@ -269,7 +291,7 @@ export async function runPool(items, jobs, fn, { beside = () => true, key = () =
 
 // [rc4l] withSideCvars for a whole run: a scenario without that side gives null, to be skipped rather than end the run.
 export function sideAdjust(sideName, cvars) {
-  return (opts) => ((opts.configs || opts.sides || GL_VS_VULKAN).some((s) => s.name === sideName) ? withSideCvars(opts, sideName, cvars) : null);
+  return (opts) => ((opts.configs || opts.sides || UZDOOM_VS_OURS).some((s) => s.name === sideName) ? withSideCvars(opts, sideName, cvars) : null);
 }
 
 // [rc4l] A netplay scenario's options with cvars added to one named configuration, on its server and its clients alike (a fault knob does nothing on the side it does not apply to).
@@ -298,11 +320,6 @@ export const API_RUNS = Object.freeze({
 // [Doruk-Aksoy] What a scenario's `needs` names, as its skip on an API lacking it says.
 export const API_NEEDS = Object.freeze({ raytracing: "ray tracing", bindless: "a bindless texture table" });
 
-// [Doruk-Aksoy] A side's own launch as the backend alone, without what ties it to GL's frame.
-function backendAlone({ frame, glDraws, ...rest }) {
-  return { ...rest, noGl: true };
-}
-
 // [Doruk-Aksoy] The clock animated textures and warps read, pinned from a twin pair's launch on, since two launches otherwise catch them at different times of day.
 export const TWIN_FRAME_CLOCK = 4321;
 function clockPinned(side) {
@@ -326,30 +343,55 @@ export function apiBoxes(boxes, sides, vkNames, twinOf, ceiling) {
   }));
 }
 
-// [rc4l] A scenario on another API, by how it judges: every Vulkan side launched again on the API without GL and judged against its Vulkan launch at the API's ceiling, and the scenario's own checks between Vulkan sides judged again between their twins; one launch judged against itself (a counter, a picture over time, or no boxes at all) runs on that API alone with its own limits; skipped, with the reason, when it judges GL and the backend in one frame or needs what the API lacks; null with no Vulkan side of its own.
-export function apiOptions(api) {
+// [rc4l] A scenario on another API, by how it judges: one with a UZDoom side runs each of our sides on the API against UZDoom at its own limits; otherwise every side launched again on the API and judged against its Vulkan launch at the API's ceiling, and the scenario's own checks between its sides judged again between their twins; one launch judged against itself (a counter, a picture over time, or no boxes at all) runs on that API alone with its own limits; skipped, with the reason, when it needs what the API lacks; null with no side of ours.
+export function apiOptions(api, { uzdoom = true } = {}) {
   const run = API_RUNS[api];
   if (!run) throw new Error(`no backend API ${api} (${Object.keys(API_RUNS).join(", ")})`);
   return (opts, compare = compareTemplate) => {
-    if (compare.oneFrame) return { skip: `it judges GL and the backend in one frame, and ${run.aLaunch} has no GL` };
     const lacking = (opts.needs || []).find((n) => run.lacks.includes(n));
     if (lacking) return { skip: `it needs ${API_NEEDS[lacking]}, which ${run.label} lacks` };
     // [Doruk-Aksoy] A netgame runs again with every client on the API, where the API can play one.
     if (compare.netgame) return run.netgames ? { ...opts, configs: (opts.configs || []).map((c) => ({ ...c, api })) } : { skip: `it judges a netgame of locked Vulkan clients, which --${api} does not change` };
     if (!run.readsBackAtOnce && (opts.needs || []).includes("readback")) return { skip: `it reads each presented frame back at once, which ${run.label} does only later` };
-    const sides = opts.sides || GL_VS_VULKAN;
-    const vks = sides.filter((s) => !s.gl && s.frame !== "gl");
-    if (!vks.length) return null;
+    // [Doruk-Aksoy] With no UZDoom on the machine (Linux), a picture judged against UZDoom is judged against our Vulkan instead, and a scenario judged by UZDoom's own run is skipped.
+    if (!uzdoom && judgedAgainstUzdoom(opts, compare)) {
+      if (!picturesAsTemplate(compare)) return { skip: "it is judged by UZDoom's own run, and --no-uzdoom has none" };
+      // [Doruk-Aksoy] Ours keep the framing they draw with beside UZDoom, so both pictures are taken as on a machine that has it.
+      return apiOptions(api)({ ...opts, sides: ComputeMatchedSides(opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
+    }
+    const sides = opts.sides || UZDOOM_VS_OURS;
+    const ours = sides.filter((s) => !s.uzdoom);
+    if (!ours.length) return null;
     // [Doruk-Aksoy] A scenario with no boxes judges its launches by its own checks, so it runs on the API alone too.
-    if (compare.judgedAlone || !opts.boxes) return { ...opts, sides: [{ ...backendAlone(vks[0]), name: run.side, api }] };
+    if (compare.judgedAlone || !opts.boxes) return { ...opts, sides: [{ ...ours[0], name: run.side, api }] };
+    // [Doruk-Aksoy] UZDoom is the reference whichever API ours draws with.
+    if (ours.length < sides.length) return { ...opts, sides: sides.map((s) => (s.uzdoom ? s : { ...s, api })) };
     const twinOf = (name) => `${run.side}_${name}`;
-    const boxes = apiBoxes(opts.boxes, sides, new Set(vks.map((s) => s.name)), twinOf, run.ceiling);
-    const pinned = vks.map((s) => clockPinned(backendAlone(s)));
+    const boxes = apiBoxes(opts.boxes, sides, new Set(ours.map((s) => s.name)), twinOf, run.ceiling);
+    const pinned = ours.map(clockPinned);
     return { ...opts, sides: [...pinned, ...pinned.map((s) => ({ ...s, name: twinOf(s.name), api }))], boxes };
   };
 }
 export const webgpuOptions = apiOptions("webgpu");
 export const openglOptions = apiOptions("opengl");
+
+// [Doruk-Aksoy] The pass as written with no UZDoom on the machine: a scenario judged against UZDoom is skipped there, its API pass judging it against Vulkan instead.
+export function noUzdoomAdjust(inner) {
+  return (opts, compare = compareTemplate) => {
+    if (judgedAgainstUzdoom(opts, compare)) return { skip: "it is judged against UZDoom, which --no-uzdoom has none of; its OpenGL pass judges it against Vulkan" };
+    return inner ? inner(opts, compare) : opts;
+  };
+}
+
+// [Doruk-Aksoy] Whether a scenario runs UZDoom: a side that says so, or compareTemplate's default sides.
+export function judgedAgainstUzdoom(opts, compare = compareTemplate) {
+  return opts.sides ? opts.sides.some((s) => s.uzdoom) : picturesAsTemplate(compare) && !compare.netgame;
+}
+
+// [Doruk-Aksoy] compareTemplate, or a compare marked sidesFromOpts that runs it on the sides a pass gives it, so the pass may swap them.
+export function picturesAsTemplate(compare) {
+  return compare === compareTemplate || compare.sidesFromOpts === true;
+}
 
 // [Doruk-Aksoy] The passes a suite runs, null being each scenario as written: that and OpenGL against Vulkan by default, one API alone when asked, or as written alone.
 export function scenarioApiPasses({ webgpu = false, opengl = false, noOpengl = false } = {}) {
@@ -375,7 +417,7 @@ async function eachLaunch({ name, wad, maps, sides, iwad = FREEDOOM2, port = 779
     for (const side of sides) {
       const label = `${map} ${side.name}`;
       try {
-        const r = await withEngine({ port, map, iwad, wadPath, gl: !!side.gl, side, size }, (c, inst) => judgeLaunch(c, inst, label, { wadPath, iwad, side }));
+        const r = await withEngine({ port, map, iwad, wadPath, side, size }, (c, inst) => judgeLaunch(c, inst, label, { wadPath, iwad, side }));
         lines.push(r.line);
         failed += r.failed;
       } catch (e) {
@@ -510,14 +552,24 @@ export function scenarioBeside(metaUrl, hidden = false) {
 }
 
 // [rc4l] An imported scenario as one call that runs its comparison (its options passed through adjust, with the comparison) and returns its outcome, or null if the module registered none; an adjust giving null, or { skip: reason }, skips it.
+// [Doruk-Aksoy] What a scenario's `needs` asks of the machine, by the platform that has it.
+export const PLATFORM_NEEDS = Object.freeze({ windows: { platform: "win32", what: "Windows' own window state" } });
+
+// [Doruk-Aksoy] Why a scenario cannot run on this platform, or null when it can.
+export function platformSkip(needs = [], platform = process.platform) {
+  const lacking = needs.find((n) => PLATFORM_NEEDS[n] && PLATFORM_NEEDS[n].platform !== platform);
+  return lacking ? `it reads ${PLATFORM_NEEDS[lacking].what}, which ${platform} lacks` : null;
+}
+
 export function scenarioRun(metaUrl, adjust = (o) => o) {
   const e = registered.get(metaUrl);
   if (!e) return null;
   return async () => {
     const base = e.options();
-    const opts = adjust(base, e.compare);
+    const lacking = platformSkip(base.needs);
+    const opts = lacking ? { skip: lacking } : adjust(base, e.compare);
     if (!opts || opts.skip) {
-      const why = opts ? opts.skip : `no side to run (${(base.sides || GL_VS_VULKAN).map((s) => s.name).join(", ")})`;
+      const why = opts ? opts.skip : `no side to run (${(base.sides || UZDOOM_VS_OURS).map((s) => s.name).join(", ")})`;
       return { lines: [`skipped: ${why}`], code: 0, skipped: true };
     }
     return scenarioOutcome(opts.name, await e.compare(opts));
@@ -593,10 +645,10 @@ export function runScenarioIfMain(metaUrl, options, compare = compareTemplate) {
   }, (e) => { console.error(e); process.exit(2); });
 }
 
-// [rc4l] The map, vantage and side a probe uses: the named ones, else the first map, the first vantage and the first Vulkan side.
-export function probeChoices({ maps, vantages, sides = GL_VS_VULKAN }, { map, vantage, side } = {}) {
+// [rc4l] The map, vantage and side a probe uses: the named ones, else the first map, the first vantage and the first side of ours.
+export function probeChoices({ maps, vantages, sides = UZDOOM_VS_OURS }, { map, vantage, side } = {}) {
   const v = vantage ? vantages.find((x) => x.name === vantage) : vantages[0];
-  const sd = side ? sides.find((x) => x.name === side) : (sides.find((x) => !x.gl) || sides[0]);
+  const sd = side ? sides.find((x) => x.name === side && !x.uzdoom) : sides.find((x) => !x.uzdoom);
   if (map && !maps.includes(map)) throw new Error(`no map ${map}: the scenario has ${maps.join(", ")}`);
   if (!v) throw new Error(`no vantage ${vantage}: the scenario has ${vantages.map((x) => x.name).join(", ")}`);
   if (!sd) throw new Error(`no side ${side}: the scenario has ${sides.map((x) => x.name).join(", ")}`);
@@ -609,7 +661,7 @@ export async function probeScenario(opts, choice = {}, commands = []) {
   const { map, vantage, side } = probeChoices(opts, choice);
   const wadPath = path.join(os.tmpdir(), `fua-${name}-probe.wad`);
   fs.writeFileSync(wadPath, wad);
-  return withEngine({ port, map, iwad, wadPath, gl: !!side.gl, side, size }, async (c) => {
+  return withEngine({ port, map, iwad, wadPath, side: ComputeMatchedSides(opts.sides || UZDOOM_VS_OURS).find((s) => s.name === side.name), size }, async (c) => {
     await c.rpc("player.setpos", vantage.at);
     await cap.waitTics(c, 15);
     const out = [];
@@ -637,7 +689,7 @@ async function eachVulkanLaunch({ name, wad, maps, iwad, port, size, side }, bod
   let failed = 0;
   for (const map of maps) {
     try {
-      const r = await withEngine({ port, map, iwad, wadPath, gl: false, side, size }, (c) => body(c, map));
+      const r = await withEngine({ port, map, iwad, wadPath, side, size }, (c) => body(c, map));
       lines.push(...r.lines);
       failed += r.failed;
     } catch (e) {
@@ -653,11 +705,11 @@ export function holdWaitMs(tics) {
   return Math.max(30000, Math.ceil((2000 * tics) / 35));
 }
 
-// [rc4l] One Vulkan launch per map, standing at each vantage with the sim running, then counter.command's number judged by judgeCounter: for a fault no paused frame can show, such as a one-frame flash the engine counts; the launch takes the first non-GL side's cvars.
+// [rc4l] One Vulkan launch per map, standing at each vantage with the sim running, then counter.command's number judged by judgeCounter: for a fault no paused frame can show, such as a one-frame flash the engine counts; the launch takes the first side of ours' cvars.
 // [Doruk-Aksoy] `holdTics` is how long it stands at each vantage, longer for something that takes the level a while, such as monsters crossing it.
 // [rc4l] `counter` may be a list, each judged from its own command's answer.
 export async function compareCounter({ name, wad, maps, vantages, counter, sides = [], iwad = FREEDOOM2, port = 7796, size = [1280, 720], holdTics = 35 }) {
-  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.gl) }, async (c, map) => {
+  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.uzdoom) }, async (c, map) => {
     for (const v of vantages) {
       await c.rpc("sim.resume", {}).catch(() => {});
       await c.rpc("player.setpos", v.at);
@@ -670,29 +722,10 @@ export async function compareCounter({ name, wad, maps, vantages, counter, sides
   });
 }
 
-// [rc4l] GL against Vulkan from ONE frame of one Vulkan launch, for what moves with time (a scroller, an animation), where two launches never agree on the moment; `commands` run once the level is up, as a side's do.
-export async function compareSameFrame({ name, wad, maps, vantages, boxes, iwad = FREEDOOM2, port = 7796, size = [1280, 720], settleTics = 70, commands = [] }) {
-  const others = await othersCovering();
-  if (others > 0) return { lines: [`${others} other engine window(s) open -- close them first`], failed: 1, refused: true };
-  const exe = slashed(resolveEngine());
-  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: { name: "pair", glDraws: true, commands } }, async (c, map) => {
-    const frames = {};
-    await cap.waitTics(c, settleTics);
-    for (const v of vantages) {
-      await c.rpc("sim.resume", {}).catch(() => {});
-      await c.rpc("player.setpos", v.at);
-      await cap.waitTics(c, 15);
-      const pair = await shot.shotPair(c, `${name}_${map}_${v.name}`, { engineBin: exe, sameFrame: true });
-      frames[v.name] = { gl: pair.gl ? decodePNG(pair.gl) : null, vk: pair.vk ? decodePNG(pair.vk) : null };
-    }
-    return judge(map, frames, boxes[map], size);
-  });
-}
-
 // [rc4l] One Vulkan launch per map; at each vantage a capture after each of `steps` (shot.captureSequence), and each box judged between the two captures its `pair` names: for what a command must change (a mark made) and what must survive one (a mode change).
 export async function compareSequence({ name, wad, maps, vantages, steps, boxes, iwad = FREEDOOM2, port = 7796, size = [1280, 720], sides = [] }) {
   const exe = slashed(resolveEngine());
-  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.gl) }, async (c, map) => {
+  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.uzdoom) }, async (c, map) => {
     const frames = {};
     for (const v of vantages) {
       const { vk } = await shot.captureSequence(c, { at: v.at, engineBin: exe, tag: `${name}_${map}_${v.name}`, steps });
@@ -703,12 +736,12 @@ export async function compareSequence({ name, wad, maps, vantages, steps, boxes,
   });
 }
 
-// [rc4l] One Vulkan launch per map, each vantage captured twice intervalMs apart, judged before against after: for what must move (a warp) or must not; the launch takes the first non-GL side's settings.
+// [rc4l] One Vulkan launch per map, each vantage captured twice intervalMs apart, judged before against after: for what must move (a warp) or must not; the launch takes the first side of ours' settings.
 // [Doruk-Aksoy] stepTics captures them that many tics apart in a paused sim instead.
 export async function compareOverTime({ name, wad, maps, vantages, boxes, intervalMs = 600, stepTics = 0, iwad = FREEDOOM2, port = 7796,
   size = [1280, 720], sides = [] }) {
   const exe = slashed(resolveEngine());
-  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.gl) }, async (c, map) => {
+  return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.uzdoom) }, async (c, map) => {
     const frames = {};
     for (const v of vantages) {
       const { vk: [before, after] } = await shot.captureOverTime(c, { at: v.at, engineBin: exe,
@@ -719,7 +752,7 @@ export async function compareOverTime({ name, wad, maps, vantages, boxes, interv
   });
 }
 
-// [rc4l] The comparisons that judge a launch against itself rather than GL, which a run on another API runs on that API alone (apiOptions).
+// [rc4l] The comparisons that judge a launch against itself rather than UZDoom, which a run on another API runs on that API alone (apiOptions).
 // [Doruk-Aksoy] Every netplay client holds each fill to the whole-map compare, late joiners included, which fillMisses reads back.
 export const FILL_CHECK = { fua_copy_prescan_check: 1 };
 
@@ -779,5 +812,3 @@ export async function compareOfflineAndOnline(opts, { offline = compareEachLaunc
 }
 
 for (const compare of [compareCounter, compareOverTime, compareSequence, compareQuit, compareSoak, compareEachLaunch, compareHosted, compareNetplay, compareOfflineAndOnline]) compare.judgedAlone = true;
-// [Doruk-Aksoy] A compare that judges GL and the backend in one frame, which an API without GL skips; a scenario's wrapper of one sets it too.
-compareSameFrame.oneFrame = true;

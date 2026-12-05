@@ -99,3 +99,11 @@ TEST(SpriteFrame, SpriteAngleLocksTheRotationUnderTheFlag)
 {
 	EXPECT_EQ(0x70000000u, ComputeSpriteViewAngle(0x50000000u, 0x10000000u, true, 0x70000000u, 0x20000000u)) << "+SPRITEANGLE draws the rotation at SpriteAngle whatever the view";
 }
+
+TEST(SpriteFrame, MissingRotationsTakeTheFirstOneThere)
+{
+	EXPECT_EQ(-1, ComputeFirstRotation(0u));
+	EXPECT_EQ(0, ComputeFirstRotation(0xFFFFu));
+	EXPECT_EQ(2, ComputeFirstRotation(0x000Cu)) << "FISTCAN's rotation A with the half its pair fills";
+	EXPECT_EQ(-1, ComputeFirstRotation(0x10000u)) << "only the 16 rotations count";
+}

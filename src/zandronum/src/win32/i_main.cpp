@@ -1029,7 +1029,7 @@ void DoMain (HINSTANCE hInstance)
 			/* create window */
 			char caption[100];
 			// [rc4l] Window/taskbar title names OUR build -- see the matching change in
-			// sdl/sdlglvideo.cpp, which must stay in step with this. An experimental build also
+			// sdl/sdlvideo.cpp, which must stay in step with this. An experimental build also
 			// carries its commit, because those are the ones handed round for testing and the title
 			// alone has to identify exactly which build someone is running. GAMESIG stays as-is; it
 			// identifies the engine inside savegames.

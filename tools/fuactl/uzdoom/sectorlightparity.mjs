@@ -117,7 +117,7 @@ export async function oursReadings(pk3File, maps, settings, api, port, cvars = {
         await cap.exec(c, `r_fogmode ${s.fog}`);
         await cap.exec(c, `r_lightmode ${s.mode}`);
         await cap.waitTics(c, SETTLE_TICS);
-        const pair = await shot.shotPair(c, `${tag}_${api}_${m}_f${s.fog}_${s.mode}`, { engineBin: exe });
+        const pair = await shot.shotFrozen(c, `${tag}_${api}_${m}_f${s.fog}_${s.mode}`, { engineBin: exe });
         const wrong = pictureSizeFault(pair.vk, `our ${api}`);
         if (wrong) throw new Error(wrong);
         (got[settingName(s)] ||= {})[m] = read(decodePNG(pair.vk), m);
