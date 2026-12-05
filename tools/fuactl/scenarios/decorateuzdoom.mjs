@@ -14,7 +14,7 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3072, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3584, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -46,6 +46,16 @@ const all = (...parts) => parts.join(" && ");
 const close = (got, want) => got !== undefined && Math.abs(got - want) < 0.01;
 // [Doruk-Aksoy] The states with which an actor other than the check gives check `id` its verdict.
 const verdictFrom = (kind, id) => [`TNT1 A 0 A_Log("zxcheck ${id} ${kind}")`, spawn(`Zx${kind === "pass" ? "Pass" : "Fail"}_${id}`, 0, 0, 0), "TNT1 A -1", "Stop"];
+// [Doruk-Aksoy] The comment that marks a line UZDoom's ambiguous-self warning must name ("ambiguous") or must not ("none").
+const warnMark = (kind) => `// zxwarn ${kind}`;
+// [Doruk-Aksoy] A CustomInventory whose spawn states, run as the item itself, set and read its own variable, under States(Actor) when qualified.
+const ownVarItem = (name, id, qualified) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\t+NOGRAVITY", `\tStates${qualified ? "(Actor)" : ""}`, "\t{",
+  "\tSpawn:", ...["TNT1 A 1", 'TNT1 A 0 A_SetUserVar("user_c", 5)', `TNT1 A 0 A_JumpIf(user_c == 5, "Right") ${warnMark(qualified ? "none" : "ambiguous")}`,
+    ...verdictFrom("fail", id)].map((st) => `\t\t${st}`), "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
+// [Doruk-Aksoy] A CustomInventory whose Pickup state, run with its taker as self, reads its own variable, which must give the taker's `want`.
+const ambiguousPickup = (name, id, want) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\tStates", "\t{", "\tPickup:",
+  ...[`TNT1 A 0 A_JumpIf(user_c == ${want}, "Right") ${warnMark("ambiguous")}`, ...verdictFrom("fail", id)].map((st) => `\t\t${st}`),
+  "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
 // [Doruk-Aksoy] A_CheckFlag on each flag in turn, any one unset going to Failed.
 // [Doruk-Aksoy] The sprite flip render flags (renderflags at UZDoom's bits).
 const FLIP_FLAGS = ["XFLIP", "YFLIP", "SPRITEFLIP", "DONTFLIP"];
@@ -550,6 +560,19 @@ export const CHECKS = [
   // [Doruk-Aksoy] Ours only: UZDoom's DECORATE takes no call where a string or name parameter is wanted, and stops loading.
   { id: "cvarstringname", what: "a name and a string parameter given by GetCVarString", vars: ["var int user_n;"], fua: true,
     states: [`TNT1 A 0 A_SetUserVar(GetCVarString("${CVARINFO_NAME}"), 7)`, need("user_n == 7"), `TNT1 A 0 A_CheckFlag(GetCVarString("${CVARINFO_FLAG}"), "Passed")`] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor method named without parentheses is a call, as ICantBelieveItsNotVanilla's GetSpawnHealth/2.
+  { id: "baremethod", what: "an actor method named without parentheses", props: ["Health 77"],
+    states: [jumpIf(all("GetSpawnHealth == 77", "GetSpawnHealth/7 == 11"))] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: States(Actor) on an item, whose spawn states read its own variable with no warning, and an item without it, which warns as UZDoom does.
+  { id: "statequalifier", what: "States(Actor), and an item's own variable read in its own spawn states", defs: ownVarItem("ZxQualItem", "statequalifier", true),
+    states: [spawn("ZxQualItem", 0, 0, 0), "TNT1 A -1", "Stop"], verdictBy: "ZxQualItem" },
+  { id: "ambiguousread", what: "an item's own variable read in its spawn states without States(Actor)", defs: ownVarItem("ZxAmbigItem", "ambiguousread", false),
+    states: [spawn("ZxAmbigItem", 0, 0, 0), "TNT1 A -1", "Stop"], verdictBy: "ZxAmbigItem" },
+  // [Doruk-Aksoy] Ours only: an item's own variable read in its Pickup state, where self is the check that took it, reads the check's variable of that name, not
+  // [Doruk-Aksoy] the check's memory at the item's offset; UZDoom refuses the load ("Unsafe state call").
+  { id: "ambiguouspickup", what: "an item's own variable read where self is its taker reads the taker's", fua: true, vars: ["var int user_c;"],
+    defs: ambiguousPickup("ZxAmbigPickup", "ambiguouspickup", 3),
+    states: ['TNT1 A 0 A_SetUserVar("user_c", 3)', 'TNT1 A 0 A_GiveInventory("ZxAmbigPickup")', "TNT1 A -1", "Stop"], verdictBy: "ZxAmbigPickup" },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -745,9 +768,25 @@ async function saveAndLoad(c, inst) {
   return { before, after };
 }
 
+// [Doruk-Aksoy] What is wrong with the ambiguous-self warnings a log holds for decorate.txt: none on a line marked ambiguous, or one on a line marked none.
+export function judgeWarnings(decorate, log) {
+  const text = String(log).replace(/\x1c./g, "");
+  const warned = new Set([...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*Self pointer used in ambiguous context/g)].map((m) => Number(m[1])));
+  return String(decorate).split("\n").flatMap((line, i) => {
+    const mark = /\/\/ zxwarn (\w+)/.exec(line);
+    if (!mark) return [];
+    if (mark[1] === "ambiguous" && !warned.has(i + 1)) return [`line ${i + 1} has no ambiguous-self warning: ${line.trim()}`];
+    if (mark[1] === "none" && warned.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
+    return [];
+  });
+}
+
+const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, SETTLE_TICS);
   const faults = judgeWorld(await worldOf(c));
+  faults.push(...judgeWarnings(buildDecorate(), readLog(inst.log) + "\n" + readLog(inst.stdioLog)));
   await spawnLive(c);
   faults.push(...judgeLive(await worldOf(c)));
   const { before, after } = await saveAndLoad(c, inst);
@@ -794,7 +833,8 @@ export function judgeUzdoomLog(log) {
 export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateuzdoom-uz-")), run = runUzdoom } = {}) {
   const file = path.join(dir, "decorateuzdoom-uz.pk3");
   fs.writeFileSync(file, buildDecorateUzdoomPk3({ withFua: false }));
-  const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 }));
+  const log = run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 });
+  const faults = [...judgeUzdoomLog(log), ...judgeWarnings(buildDecorate({ withFua: false }), log)];
   return { line: verdict("uzdoom", faults, `${checksFor(false).length} shared checks pass in UZDoom`), failed: faults.length ? 1 : 0 };
 }
 

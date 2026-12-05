@@ -494,6 +494,11 @@ FxExpression *CreateJumpOffset(FxExpression *index, const FScriptPosition &pos)
 	return new FxStateByIndex(g_parsingStateIndex + offset, pos);
 }
 
+bool IsActorMethodName(FName name)
+{
+	return FindQuery(name) != NULL || ComputeIsOldActorMethod(name.GetChars());
+}
+
 FxExpression *CreateGlobalCall(FName name, FArgumentList *args, const FScriptPosition &pos)
 {
 	if (stricmp(name.GetChars(), "ResolveState") == 0)

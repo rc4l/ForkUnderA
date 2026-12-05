@@ -126,6 +126,14 @@ TEST(BlockCallReturnsState, OnlyUZDoomsStateReturningActions)
 	EXPECT_FALSE(ComputeCallReturnsState("A_SpawnItemEx", false)) << "no state, no state back";
 }
 
+TEST(BlockResolved, NeedsItsStatementsAndNoErrorReportedMeanwhile)
+{
+	EXPECT_TRUE(ComputeBlockResolved(true, 0, 0));
+	EXPECT_TRUE(ComputeBlockResolved(true, 3, 3)) << "errors before the block are not its own";
+	EXPECT_FALSE(ComputeBlockResolved(true, 0, 1)) << "an unknown name reports an error and resolves to 0";
+	EXPECT_FALSE(ComputeBlockResolved(false, 0, 0));
+}
+
 TEST(BlockSignedDegrees, TurnsTheUpperHalfNegative)
 {
 	EXPECT_DOUBLE_EQ(0, ComputeSignedDegrees(0));

@@ -277,9 +277,13 @@ export const REFUSALS = [
   { id: "continueoutside", what: "a continue outside a loop", states: ["TNT1 A 0 { continue; }"], error: "'continue' outside of a loop" },
   { id: "somepaths", what: "a state returned on some paths and the end reached on others", states: ['TNT1 A 0 { if (health > 0) { return state("Spawn"); } }'], error: "Return type mismatch" },
   { id: "barereturn", what: "a bare return beside a returned state", states: ['TNT1 A 0 { if (health > 0) { return; } return state("Spawn"); }'], error: "Return type mismatch" },
+  { id: "unknownname", what: "a name nothing declares, read in a block", states: ['TNT1 A 0 { if (zxnothing) { A_Log("x"); } }'], error: "Unknown identifier 'zxnothing'" },
+  // [Doruk-Aksoy] A constant index past a user array, written in a block or read in an expression, which UZDoom refuses at load.
+  { id: "constindexwrite", what: "a block writing a constant index past its array", props: ["var int user_a[3];"], states: ["TNT1 A 0 { user_a[3] = 1; }"], error: "Array index out of bounds" },
+  { id: "constindexread", what: "an expression reading a constant index past its array", props: ["var int user_a[3];"], states: ["TNT1 A 0 A_JumpIf(user_a[3] == 1, 1)"], error: "Array index out of bounds" },
 ];
 export const refusalsFor = (withFua = true) => REFUSALS.filter((r) => withFua || !r.fua);
-export const refusalDecorate = (r) => actorDef(`ZxRefusal_${r.id}`, ["+NOGRAVITY"], [...r.states, "TNT1 A -1", "Stop"]);
+export const refusalDecorate = (r) => actorDef(`ZxRefusal_${r.id}`, ["+NOGRAVITY", ...(r.props || [])], [...r.states, "TNT1 A -1", "Stop"]);
 export const refusalPk3 = (r) => pk3([{ name: "decorate.txt", data: refusalDecorate(r) }]);
 
 // [Doruk-Aksoy] What is wrong with a refusal's launch, from its log and whether the load stopped: it went on, or it stopped without the message.

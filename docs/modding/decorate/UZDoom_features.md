@@ -15,7 +15,14 @@
 | Actor fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 
 User variables can be `var float`, arrays included, set with `A_SetUserVarFloat` and `A_SetUserArrayFloat`.
-ACS reads and writes them as fixed point.
+ACS reads and writes them as fixed point. A constant index past an array, as `user_a[3]` on `var int user_a[3];`,
+stops the load with "Array index out of bounds", as in UZDoom.
+
+A weapon's or a `CustomInventory`'s states run with the player as `self`, so a variable declared on the weapon or item
+itself, named in one of its states, gets UZDoom's load warning "Self pointer used in ambiguous context; VM execution
+may abort!". It reads the player's own variable of that name and shape, or 0 when the player has none. `States(Actor)`
+says a block's states run only for the class itself, as on a weapon's spawn states, and takes the warning away;
+`States(...)` names any of `Actor`, `Overlay`, `Weapon` and `Item`, as in UZDoom.
 
 ```
 // An imp whose throws spread wider the farther its target stands, and which wanders off when below half health.
@@ -2232,6 +2239,8 @@ actor PowerQuietSpeed : PowerSpeed
   load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short `StepDistance` is.
 - Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
 - An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.
+- A weapon's or item's own variable read in a state that a weapon or pickup state chain reaches loads here, with the
+  warning, and reads the player's variable. UZDoom stops loading with "Unsafe state call".
 - An anonymous function may write only the native fields `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`;
   writing another, such as `speed = 5;`, stops the load with the action to use instead (`A_SetSpeed`).
 
