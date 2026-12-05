@@ -41,7 +41,7 @@ bindable command is **`fua_clip`** (commands don't take the `cl_` cvar prefix).
 - **Phase 1 (done):** settings + `fua_clip` command + menu + comma bind, gated on `cl_fua_replay`
   (default **off** since clients crashed joining servers with it on; `features/config-migrate` turns
   configs that saved it on back off once).
-- **Phase 2 (done, macOS):** capture in `OpenGLFrameBuffer::Swap()`, worker-thread H.264 encode into
+- **Phase 2 (done, macOS):** capture in GL's `OpenGLFrameBuffer::Swap()` (removed with GL), worker-thread H.264 encode into
   a rolling ring of packets (`ReplayEncoder`, libx264, VBV-capped bitrate), MP4 mux on `fua_clip` →
   the platform video folder (macOS `~/Movies/ZandroX`, Linux `~/Videos/ZandroX`). Verified end-to-end:
   comma in MAP01 → a valid, shareable `.mp4`. mac_compile.sh
@@ -53,15 +53,13 @@ bindable command is **`fua_clip`** (commands don't take the `cl_` cvar prefix).
   nobody noticed, because CMake treats this feature as optional and silently compiles the stub —
   both scripts now assert on `FUA replay: FFmpeg found` in the configure output rather than trusting
   that a build which succeeded is a build that can record.
-- **Vulkan (done):** the backend's swapchain is read back through a pair of staging textures. Beside GL it
-  is a second stream (`<name>_vk.mp4`); in a `-vulkan` launch it is the session's own stream. `fua_clip`
-  saves each stream fed within the last second (`ComputeStreamLive`), so GL's stream, which standalone
-  stops feeding, writes no stale clip. The image goes to the encoder as it is (RGBA or BGRA, its scaler
+- **The backend (done):** the backend's frame is read back through a pair of staging textures, the session's
+  only stream. The image goes to the encoder as it is (RGBA or BGRA, its scaler
   converting as it shrinks), copied out in row bands on the job pool into a reused buffer: the old
   per-pixel swizzle to RGB24 and a fresh buffer a capture cost the main thread about 1.3 ms a capture at
   1280x800, 30 times a second, and now about 0.4 (Sunder MAP14, the backend phase's mean with replay off,
   on before and on after). Hooks: `features/hwrender/diligent/dgdiag.cpp` `CaptureReplayFrame` and `dgscene.cpp` `PresentFrame`.
-- **Capture perf (done):** the capture hook uses a **double-buffered PBO async readback** — it issues
+- **Capture perf (GL's, removed with GL):** the capture hook used a **double-buffered PBO async readback** — it issues
   `glReadPixels` into one pixel-pack buffer (returns immediately) and hands the previous frame's
   already-completed readback to the encoder, so the render thread never stalls (design §3.1).
 - **Phase 3 — hardware encoders (done for the software-upload path):** `cl_fua_replay_encoder` 0 =

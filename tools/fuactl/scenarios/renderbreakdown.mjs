@@ -5,7 +5,7 @@
 // a render graph does nothing for a BSP walk, and GPU culling does nothing for wall construction.
 // The renderer has carried these clocks all along; nothing was reading them.
 //
-// Reports the split at a stated camera, with the clocks warm, on both renderers -- because "GL spends
+// Reports the split at a stated camera, with the clocks warm, on both renderers -- because "UZDoom spends
 // it here" and "the backend spends it there" are different facts and the port needs both.
 //
 // usage:  node scenarios/renderbreakdown.mjs [map] [frames]

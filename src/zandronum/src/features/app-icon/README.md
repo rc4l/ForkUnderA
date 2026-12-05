@@ -19,10 +19,9 @@ core pk3).
 
 ## In-engine hooks
 
-- `posix/sdl/sdlglvideo.cpp`: `SetAppIcon` calls `SDL_SetWindowIcon` right after `SDL_CreateWindow`; the
-  Vulkan backend takes over the same window, so both renderers show it.
-- `features/hwrender/diligent/dgwin32.cpp`: the backend's own window class (`FuaDiligentWnd`, top-level in
-  a side-by-side launch) loads `IDI_ICONST`.
+- `posix/sdl/sdlvideo.cpp`: `SetAppIcon` calls `SDL_SetWindowIcon` right after `SDL_CreateWindow`; the
+  backend draws into the same window.
+- `features/hwrender/diligent/dgwin32.cpp`: the backend's window class (`FuaDiligentWnd`) loads `IDI_ICONST`.
 - `CMakeLists.txt`: `features/app-icon/appicon.cpp` in `PLAT_SDL_SOURCES`.
 - `mac_compile.sh` `make_icon` and `linux_compile.sh`'s staging step, as above.
 

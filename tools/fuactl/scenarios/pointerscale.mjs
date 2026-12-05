@@ -1,4 +1,4 @@
-// [rc4l] The pointer over the menus at a render scale: exit 0 when a window pixel maps to the render pixel under it on GL and on the backend alone, which left it unscaled so every hover at vid_scalefactor 0.5 landed twice as far in.
+// [rc4l] The pointer over the menus at a render scale: exit 0 when a window pixel maps to the render pixel under it on the backend, which left it unscaled so every hover at vid_scalefactor 0.5 landed twice as far in.
 //
 // usage:  node scenarios/pointerscale.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -13,7 +13,7 @@ export function buildPointerScaleWad() {
   return wad(mapLumps("MAP01", m));
 }
 
-export const SIDES = [{ name: "gl", gl: true }, { name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 // [rc4l] A point near the far corner of the 1280x720 window, which half scale puts at half its coordinates in a 640x360 frame.
 const FROM = [1000, 600];

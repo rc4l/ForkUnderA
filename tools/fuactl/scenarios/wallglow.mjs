@@ -1,4 +1,4 @@
-// [rc4l] A dark room whose floor glows red and ceiling blue by GLDEFS, GL against Vulkan: exit 0 when Vulkan lights the walls from the flats, fading over each glow's height, as GL's glowing walls do.
+// [rc4l] A dark room whose floor glows red and ceiling blue by GLDEFS, UZDoom against ours: exit 0 when Vulkan lights the walls from the flats, fading over each glow's height, as UZDoom's glowing walls do.
 //
 // usage:  node scenarios/wallglow.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

@@ -129,6 +129,28 @@ TEST(TexturePixels, AnOpaquePictureHasNoClearTexels)
 	EXPECT_FALSE(ComputeSmoothEdges(p.data(), 2, 2));
 }
 
+// [Doruk-Aksoy] A texture that might have holes keeps the flag only when its pixels show one, smoothed as they are read, as GL's ProcessData does.
+TEST(TexturePixels, MaskedOnlyWhileThePixelsShowAHole)
+{
+	std::vector<unsigned char> opaque(2 * 2 * 4, 255);
+	EXPECT_FALSE(ComputeTextureMasked(true, false, opaque.data(), 2, 2));
+	auto holed = Clear(3, 3);
+	Set(holed, 3, 1, 1, 90, 0, 0, 255);
+	EXPECT_TRUE(ComputeTextureMasked(true, false, holed.data(), 3, 3));
+	EXPECT_EQ(90, holed[(0 * 3 + 1) * 4]);
+}
+
+// [Doruk-Aksoy] One already known whole, or a camera's canvas, keeps its flag and its pixels untouched.
+TEST(TexturePixels, MaskedLeftAloneWhenWholeOrACanvas)
+{
+	auto holed = Clear(3, 3);
+	Set(holed, 3, 1, 1, 90, 0, 0, 255);
+	EXPECT_FALSE(ComputeTextureMasked(false, false, holed.data(), 3, 3));
+	EXPECT_TRUE(ComputeTextureMasked(true, true, holed.data(), 3, 3));
+	EXPECT_FALSE(ComputeTextureMasked(false, true, holed.data(), 3, 3));
+	EXPECT_EQ(0, holed[(0 * 3 + 1) * 4]);
+}
+
 // [rc4l] Rows 0-1 and 40-41 opaque in a 64-row picture are two bands, each at least two rows.
 TEST(TexturePixels, OpaqueRowsMakeBands)
 {

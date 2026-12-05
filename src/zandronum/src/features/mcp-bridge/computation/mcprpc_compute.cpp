@@ -255,6 +255,11 @@ bool StepComplete(long currentLevelTime, long targetLevelTime)
 	return currentLevelTime >= targetLevelTime;
 }
 
+bool ComputeStepHoldsTic(bool stepping, bool inLevel, long currentLevelTime, long targetLevelTime)
+{
+	return stepping && inLevel && StepComplete(currentLevelTime, targetLevelTime);
+}
+
 namespace {
 	std::string Fixed3(double v)
 	{

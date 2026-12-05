@@ -329,16 +329,6 @@ TEST(HwShader, EachKindHasItsOwnMarker)
 	EXPECT_FALSE(Has(twoD, scene));
 }
 
-// [Doruk-Aksoy] GL's 2D draw takes a GLDEFS shader's material shader and the default for anything else, a warp or a brightmap included.
-TEST(HwShader, A2DDrawTakesOnlyAUserShader)
-{
-	EXPECT_EQ(-1, ComputeDrawTextureShader(kFirstUserShader));
-	EXPECT_EQ(-1, ComputeDrawTextureShader(kFirstUserShader + 5));
-	EXPECT_EQ(0, ComputeDrawTextureShader(0));
-	EXPECT_EQ(0, ComputeDrawTextureShader(3));
-	EXPECT_EQ(0, ComputeDrawTextureShader(kFirstUserShader - 1));
-}
-
 TEST(HwShader, TheBlockReplacesTheMarkersLine)
 {
 	EXPECT_EQ("a\nBLOCK\nc\n", ComputeSpliceShaderBlock("a\n  //MARK x\nc\n", "//MARK", "BLOCK\n"));
@@ -423,35 +413,6 @@ TEST(HwShader, AProcessLightingValueIsReadInAnyCase)
 	EXPECT_EQ(kLightingUZDoom, l);
 }
 
-// [Doruk-Aksoy] GL's main.fp is told an old entry's lighting by a define, and nothing for the rest.
-TEST(HwShader, GLIsToldAnOldEntrysLightingByADefine)
-{
-	EXPECT_STREQ("", ComputeGLEntryDefine(kEntryTexel));
-	EXPECT_STREQ("#define FUA_PROCESS_UZDOOM\n", ComputeGLEntryDefine(kEntryProcessLit));
-	EXPECT_STREQ("#define FUA_PROCESS_ZANDRONUM\n", ComputeGLEntryDefine(kEntryProcessFinal));
-	EXPECT_STREQ("", ComputeGLEntryDefine(kEntrySetupMaterial));
-}
-
-// [Doruk-Aksoy] GL, a test fixture now, runs the old entries and defines but refuses UZDoom's materials, texture coordinates, textures and types.
-TEST(HwShader, GLRefusesWhatOnlyVulkanRuns)
-{
-	const UserShaderKey plain = KeyOf("a.fp");
-	for (ProgramEntry e : { kEntryTexel, kEntryProcessLit, kEntryProcessFinal }) EXPECT_EQ(nullptr, ComputeGLRefusal(plain, e)) << e;
-	for (ProgramEntry e : { kEntryTexCoord, kEntrySetupMaterial, kEntryProcessMaterial }) EXPECT_NE(nullptr, ComputeGLRefusal(plain, e)) << e;
-	UserShaderKey textured = plain;
-	textured.textures = { "noise" };
-	EXPECT_NE(nullptr, ComputeGLRefusal(textured, kEntryTexel));
-	UserShaderKey typed = plain;
-	typed.type = kMaterialPBR;
-	EXPECT_NE(nullptr, ComputeGLRefusal(typed, kEntryTexel));
-	UserShaderKey defined = plain;
-	defined.defines = { { "A", "1" } };
-	EXPECT_EQ(nullptr, ComputeGLRefusal(defined, kEntryTexel));
-	UserShaderKey uniformed = plain;
-	uniformed.uniforms.push_back(ShaderUniform());
-	EXPECT_NE(nullptr, ComputeGLRefusal(uniformed, kEntryTexel));
-}
-
 namespace {
 
 // [Doruk-Aksoy] A uniform as a set gives it.
@@ -484,7 +445,7 @@ TEST(HwShader, AUniformNamesItsSharedVec4)
 	EXPECT_STREQ("float", ComputeUniformTypeName(UniformOf("z", 0, false, 0)));
 }
 
-// [Doruk-Aksoy] An actor's uniform reads its row, an int as a float, and a fua_Material's key is its own, refused on GL.
+// [Doruk-Aksoy] An actor's uniform reads its row, an int as a float, and a fua_Material's key is its own.
 TEST(HwShader, AnActorsUniformReadsItsRow)
 {
 	ShaderUniform level = UniformOf("level", 1, false, 0), mode = UniformOf("mode", 1, true, 2), tint = UniformOf("tint", 3, false, 1);
@@ -493,7 +454,6 @@ TEST(HwShader, AnActorsUniformReadsItsRow)
 	UserShaderKey a = KeyOf("a.fp"), b = a;
 	b.actorMaterial = 0;
 	EXPECT_FALSE(ComputeSameUserShader(a, b));
-	EXPECT_NE(nullptr, ComputeGLRefusal(b, kEntryTexel));
 	a.uniforms = { UniformOf("level", 1, false, 0) };
 	b = a;
 	b.uniforms[0].perActor = true;

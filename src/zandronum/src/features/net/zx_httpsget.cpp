@@ -13,6 +13,7 @@
 #include <cstdio>
 
 #include "features/net/zx_httpsget.h"
+#include "features/net/zx_curlexit.h"   // [Doruk-Aksoy] BeginCurlFetch
 
 namespace zx
 {
@@ -50,6 +51,12 @@ size_t CurlWrite(char *ptr, size_t size, size_t nmemb, void *userdata)
 		b->out[b->len++] = ptr[i];
 	return n; // report full consumption even if we stopped storing, so curl doesn't abort
 }
+
+// [Doruk-Aksoy] curl_off_t is int64 on every platform we build for; non-zero aborts the transfer once exit has begun.
+int AbortOnExit(void *, long long, long long, long long, long long)
+{
+	return zx::net::CurlFetchAborted() ? 1 : 0;
+}
 } // namespace
 
 bool HttpsGet(const char *host, const char *path, char *out, int outSize)
@@ -75,14 +82,21 @@ bool HttpsGet(const char *host, const char *path, char *out, int outSize)
 		dlclose(h);
 		return false;
 	}
+	// [Doruk-Aksoy] An exit already under way starts no fetch.
+	if (!zx::net::BeginCurlFetch())
+	{
+		dlclose(h);
+		return false;
+	}
 
 	// Stable CURLOPT constants: URL=10002, WRITEFUNCTION=20011, WRITEDATA=10001, TIMEOUT=13,
-	// USERAGENT=10018, FOLLOWLOCATION=52.
+	// USERAGENT=10018, FOLLOWLOCATION=52, NOPROGRESS=43, XFERINFOFUNCTION=20219.
 	char url[512];
 	std::snprintf(url, sizeof url, "https://%s%s", host, path);
 	CurlBuf buf{ out, outSize, 0 };
 	bool ok = false;
 	void *c = easy_init();
+	zx::net::CurlInitialised();
 	if (c != nullptr)
 	{
 		easy_setopt(c, 10002, url);
@@ -91,6 +105,8 @@ bool HttpsGet(const char *host, const char *path, char *out, int outSize)
 		easy_setopt(c, 13, (long)8);
 		easy_setopt(c, 10018, "ZandroX");
 		easy_setopt(c, 52, (long)1);
+		easy_setopt(c, 43, (long)0);
+		easy_setopt(c, 20219, (void *)AbortOnExit);
 		if (easy_perform(c) == 0) // CURLE_OK
 		{
 			out[buf.len] = '\0';
@@ -98,6 +114,7 @@ bool HttpsGet(const char *host, const char *path, char *out, int outSize)
 		}
 		easy_cleanup(c);
 	}
+	zx::net::EndCurlFetch();
 	dlclose(h);
 	if (!ok) out[0] = '\0';
 	return ok;

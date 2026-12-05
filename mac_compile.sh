@@ -383,13 +383,13 @@ _bundle_deps() {
     done < <(otool -L "$macho" | tail -n +2 | awk '{print $1}')
 }
 
-# [rc4l] The Vulkan loader and MoltenVK beside the executable, MoltenVK's driver file where the loader looks in a bundle, and an rpath for volk's dlopen by bare name, without which a launch falls back to GL.
+# [rc4l] The Vulkan loader and MoltenVK beside the executable, MoltenVK's driver file where the loader looks in a bundle, and an rpath for volk's dlopen by bare name, without which a launch has no renderer.
 bundle_vulkan() {
     local macos="$1" resources="$2" loader mvk
     loader="$(brew --prefix vulkan-loader 2>/dev/null)/lib/libvulkan.1.dylib"
     mvk="$(brew --prefix molten-vk 2>/dev/null)/lib/libMoltenVK.dylib"
     if [[ ! -f "$loader" || ! -f "$mvk" ]]; then
-        warn "Vulkan loader or MoltenVK not found; this bundle will draw with GL (Legacy) only"
+        warn "Vulkan loader or MoltenVK not found; this bundle has no renderer and stops at launch"
         return 0
     fi
     cp -L "$loader" "$macos/libvulkan.1.dylib"

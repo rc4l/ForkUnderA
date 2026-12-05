@@ -1,4 +1,4 @@
-// [rc4l] A pane across a room, a two-sided middle texture at half alpha, GL against Vulkan: exit 0 when Vulkan shows the wall behind it through the pane as GL does.
+// [rc4l] A pane across a room, a two-sided middle texture at half alpha, UZDoom against ours: exit 0 when Vulkan shows the wall behind it through the pane as UZDoom does.
 //
 // usage:  node scenarios/translucentmid.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

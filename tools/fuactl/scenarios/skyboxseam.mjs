@@ -1,4 +1,4 @@
-// [rc4l] A six-face GLDEFS skybox seen at its corners, GL against Vulkan: exit 0 when Vulkan's faces meet without a seam, as GL's clamped faces do.
+// [rc4l] A six-face GLDEFS skybox seen at its corners, UZDoom against ours: exit 0 when Vulkan's faces meet without a seam, as UZDoom's clamped faces do.
 //
 // usage:  node scenarios/skyboxseam.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

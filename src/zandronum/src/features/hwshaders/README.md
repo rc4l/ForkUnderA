@@ -1,7 +1,6 @@
 # hwshaders
 
-GLDEFS `HardwareShader` and `Material` blocks for every renderer. GL's shader manager used to keep the
-list of shader lumps itself; it lives here now, so the Vulkan backend can compile the same shaders.
+GLDEFS `HardwareShader` and `Material` blocks, moved from GL's shader manager, which the backend compiles.
 Modder reference: [`docs/modding/gldefs/Texture_shaders.md`](../../../../../docs/modding/gldefs/Texture_shaders.md).
 
 - `hwshaders.{h,cpp}`: the parse (`ParseHardwareShader`, moved from `gl_ParseHardwareShader`, and
@@ -9,12 +8,12 @@ Modder reference: [`docs/modding/gldefs/Texture_shaders.md`](../../../../../docs
   points into, one per key (`ComputeUserShaderSlot`), each texture's layers (`LayerTexture`) and
   specular settings (`SpecularWord`), and the shader a texture draws with (`TextureUserShader`).
 - `computation/hwshader_compute`:
-  - Zandronum 3.3's names made to work on both renderers (`ComputeLegacyShaderNames`).
+  - Zandronum 3.3's names made to work on the backend (`ComputeLegacyShaderNames`).
   - A shader's entries and how it is called: `ComputeShaderEntries`, `ComputeProgramEntry` (UZDoom's
     order: `SetupMaterial`, `ProcessMaterial`, `GetTexCoord`, `ProcessTexel`, `Process`), and
     `ComputeLightHook` for either `ProcessLight`.
   - A block's key (`UserShaderKey`): lump, `fua_ProcessLighting`, defines, `Texture` names, material type
-    and uniform set; GL's refusal of what only Vulkan runs (`ComputeGLRefusal`).
+    and uniform set.
   - UZDoom's layers and samplers per type (`ComputeNumberedSampler`, `ComputeCustomTextureLimit`), the
     type a texture's maps give (`ComputeMaterialTypeFromLayers`), and the runtime check of a shader against
     them (`ComputeMaterialShader`), with a built-in shader per type (`ComputeBuiltinMaterialKey`,
@@ -26,9 +25,9 @@ Modder reference: [`docs/modding/gldefs/Texture_shaders.md`](../../../../../docs
 A `HardwareShader PostProcess` block is not a texture's: `ParseHardwareShader` hands it to
 `features/postprocess`.
 
-A shader that does not compile draws its textures plainly on both renderers instead of ending the game
-at startup, as GL used to. Both print `<renderer>: hardware shader <lump> does not compile here; its
-textures draw without it`, GL with the compiler's errors under it, Vulkan after Diligent's. Scenario
+A shader that does not compile draws its textures plainly instead of ending the game at startup. The
+backend prints `<renderer>: hardware shader <lump> does not compile here; its textures draw without it`
+after Diligent's errors. Scenario
 `hwshaderbroken`.
 
 ## Materials and light models
@@ -45,11 +44,11 @@ read only custom layers, `uExtra0..7`).
 
 ## One program per shader
 
-On Vulkan each GLDEFS shader is a program of its own, as on GL: the scene fragment stage with that one
+Each GLDEFS shader is a program of its own, as in UZDoom: the scene fragment stage with that one
 shader's block at its end, after `main`, so nothing the shader defines reaches the backend's code or
 another shader. Two shaders defining one macro or helper differently both run (DnD's `EDGE_POW` and
 `h1` broke the old single block, and with it every shader). Every shader's programs are compiled at launch,
-once GLDEFS is read, as GL compiles its own at startup (`PrecompileUserShaders`, from the backend renderer's
+once GLDEFS is read (`PrecompileUserShaders`, from the backend renderer's
 `Init`, or with the first level when the device came up later; `fua_dg_precompile_shaders 0` leaves them to
 their first draw), and a shader that does not compile is noted then. A shader's pipelines are made on the
 device's pool: the first time a piece asks for one (`ScenePSO`, `Pso2D`), which draws as the plain pipeline
@@ -61,8 +60,7 @@ shader; one that does not fit them is left out with the note above. Compiled sha
 text for the session (`gpu/made/shader_hits`), so a level change compiles none it has compiled before.
 
 A HUD image runs its texture's shader too, as Zandronum 3.3's `BindPatch` ran it (DnD's mana bar is one):
-GL's `DrawTexture` asks for the material's shader (`ComputeDrawTextureShader`), and the backend's 2D layer
-has programs of its own, the same block for `k2DProgram` at `//FUA_2D_SHADERS` (`dg2d.cpp`'s `Pso2D`).
+the backend's 2D layer has programs of its own, the same block for `k2DProgram` at `//FUA_2D_SHADERS` (`dg2d.cpp`'s `Pso2D`).
 
 ## How a shader is called
 
@@ -86,8 +84,7 @@ lava; scenario `hwshaderlighting`, with an oracle map per case). A `Process` sha
 returns; DnD packs a state into a HUD message's alpha this way. On a HUD image the draw's colour is the
 light: `kEntryProcessFinal` hands it, `kEntryProcessLit` multiplies it after.
 
-GL picks the entry with `ComputeGLEntryDefine` (`FUA_PROCESS_ZANDRONUM` or `FUA_PROCESS_UZDOOM` ahead of
-`main.fp`). The backend's scene stages are split as `main.fp`'s are (`fuaLitAt`, `fuaClipSurface`,
+The backend's scene stages are split as UZDoom's `main.fp`'s are (`fuaLitAt`, `fuaClipSurface`,
 `fuaLightUp`, then `fuaColouredFog` or `fuaFixedTint`), and each entry's row in `ComputeUserProgramBlock`
 defines `fuaSurfaceTexel`, `fuaSurfaceAlpha` and `fuaSurfaceShade`; `kEntryProcessFinal` calls
 `fuaProcessLight` to hand `Process` the light and `fuaShadeFinal` to finish. The 2D entry is `fua2DColor`.
@@ -108,7 +105,7 @@ GL's `main.fp` names, on Vulkan under the scene shader's own (scenario `hwshader
 | `vWorldNormal`, `uSpecularMaterial` | the surface's world normal in the same order, w 0; the texture's glossiness and specular level |
 | `textureSize`, `texelFetch` on any sampler name | through `fuaLayerSize` and `fuaLayerFetch`, 1x1 and black for a layer the texture lacks |
 
-Zandronum 3.3's names work on both renderers: `camerapos` reads `uCameraPos.xyz` unless the shader
+Zandronum 3.3's names work on the backend: `camerapos` reads `uCameraPos.xyz` unless the shader
 defines or declares its own, `gl_TextureMatrix[i]` reads `fuaTextureMatrix(i)` (7 `ModelMatrix`, 0
 `TextureMatrix`, else identity), loose `uniform vec3 camerapos;`, `varying vec4 pixelpos;` and `in vec4
 pixelpos;` lines are dropped, and `gl_TexCoord[0]` reads `vTexCoord`. Not on Vulkan: `ViewMatrix`,
@@ -128,22 +125,13 @@ set a post-process shader's. Every block naming one set shares its uniforms.
   written each pass when any set is declared (`WriteTextureUniforms`, `TextureUniformBlock`).
 - A program names each uniform as its vec4 (`ComputeUniformLines`, an int read from its bits) and drops
   the shader's own `uniform <type> <name>;` line (`ComputeDropUniformDeclarations`).
-- GL, an internal fixture, refuses such a shader (`ComputeGLRefusal`).
 
 Scenarios `hwshaderuniforms` and `hwshaderuniformsopt` (the SPIR-V optimizer on), and a wall set by a
 server script in `netshaders`.
 
 ## In-engine hooks
 
-- `gl/shaders/gl_shader.cpp`: `gl_ParseHardwareShader` calls `ParseHardwareShader`; a shader's source
-  goes through `ComputeLegacyShaderNames`; `CompileShaders` takes the lumps from
-  `UserShaderCount`/`UserShaderLump`/`UserShaderLighting`, compiling each through `TryCompile` and falling
-  back to the default shader with `ComputeUserShaderSkipNote`'s note, a built-in material shader to the
-  default quietly; `FShader::Load` refuses what only Vulkan runs (`ComputeGLRefusal`) and puts
-  `ComputeGLEntryDefine`'s line ahead of `wadsrc/static/shaders/glsl/main.fp`, which calls `Process` as
-  that define says.
 - `features/gldefs/gldefs.cpp` `gl_ParseDefs`: the `material` tag calls `ParseMaterial`.
-- `gl/renderer/gl_renderer.cpp`: `DrawTexture` takes `ComputeDrawTextureShader`'s shader.
 - `features/materials/materials.cpp`: `MaterialInfo::userShader` and `MaterialShading` from
   `TextureUserShader`; `MaterialLayer`, `MaterialHasLayers` and `MaterialSpecularWord` for the layer rows.
 - `features/levelmesh/modelmesh.cpp`: a captured model's matrix added with its first surface

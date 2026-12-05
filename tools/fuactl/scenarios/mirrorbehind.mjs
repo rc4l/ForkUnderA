@@ -1,4 +1,4 @@
-// [rc4l] A thing standing behind the player in a part of the room only the mirror shows, GL against Vulkan: exit 0 when Vulkan's reflection holds it as GL's does.
+// [rc4l] A thing standing behind the player in a part of the room only the mirror shows, UZDoom against ours: exit 0 when Vulkan's reflection holds it as UZDoom's does.
 //
 // usage:  node scenarios/mirrorbehind.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

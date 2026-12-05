@@ -71,8 +71,8 @@ tool couldn't do.
 | deterministic perf ablation | ✅ CLI `perf-ab` (causal Δms + sim/render verdict) |
 | frame percentiles / 1%-low | ✅ RPC `perf.capture` |
 | function-level hotspots (CPU) | ✅ CLI `sample` (macOS `sample` / Linux `perf`) |
-| per-pass **GPU** milliseconds | ✅ RPC `gl.timers` / CLI `gl-timers` (scene / translucent / hud2d + total, GL_TIMESTAMP queries) — which GL pass eats a laggy frame |
-| renderer identity + timer-query support | ✅ RPC `renderer.info` / CLI `renderer-info` |
+| per-pass **GPU** milliseconds | ✅ CLI `stats gpu/` (the backend's GPU timers: frame and per-pass ms) — which pass eats a laggy frame |
+| renderer identity | ✅ console `dumprenderer` (renderer and backend API) |
 | per-command receive bandwidth | ✅ RPC `net.bandwidth` / CLI `net-bw` |
 
 ## Saves / demos

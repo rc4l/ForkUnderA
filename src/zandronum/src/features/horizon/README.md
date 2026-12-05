@@ -40,29 +40,13 @@ scrolling flats and moving floors need no invalidation.
 
 ## In-engine hooks
 
-- `gl/scene/gl_scene.cpp`: `UpdateHorizons()` runs once per outer walk in `CreateScene` and once per
-  frame in the standalone branch of `DrawScene`.
-- `gl/scene/gl_walls.cpp`: `RegisterSkyQuad` is passed the skybox explicitly (see below).
-- `features/visibility/viswalk.cpp` and `features/sidebyside/glchecks.cpp`: `OwnsSky`, so a horizon line's
+- `features/frame/standaloneframe.cpp`: `UpdateHorizons()` once per frame.
+- `features/visibility/viswalk.cpp`: `OwnsSky`, so a horizon line's
   sky is left to this feature rather than added to a view's sky list.
 - `features/levelmesh/wallcache.cpp`: `BakeSegFromMap` builds no parts on a horizon line.
 - `features/surfaces/surfacebuild.cpp`: `BuildDerivedWallSpan` declines a horizon line.
 - `features/hwrender/diligent/dgscene.cpp`: `DrawWorld` calls `DrawHorizonPlanes`;
   `DrawSkySurfaces` appends `HorizonSkyVertices`; `SkyPortalReach` exposes the portal pass's reach.
-- `features/levelmesh/staticmesh.cpp` and `gl/renderer/gl_renderstate.h`: `CaptureShading` restores
-  the render state it wrote.
-
-## Two things found on the way
-
-- **GL render state.** `CaptureShading` runs `gl_SetColor`/`gl_SetFog`, which write GL's live render
-  state, and its callers run inside GL's frame -- this feature's every frame, and the moved-sector
-  re-bake. It now restores the fields those two write (`FRenderState::SaveShading`/`RestoreShading`),
-  so asking cannot change what GL draws next. That is hygiene, not a measured fix: the black GL frames
-  first blamed on it happen on the old build too (see Capture caveats in `docs/skybleed-scope.md`).
-- **A crash on every plain-sky map.** `RegisterSkyQuad` read `wall.skybox`, which shares a union
-  with `wall.sky`. On a texture sky that is a `GLSkyInfo`, and `RenderSkyPortal` dereferenced it as
-  a skybox. Doom 2 MAP01 crashed on load under Vulkan. The caller now passes the viewpoint, and NULL
-  for a plain sky.
 
 ## Known gaps
 

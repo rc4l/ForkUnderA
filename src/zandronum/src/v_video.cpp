@@ -936,25 +936,19 @@ void DFrameBuffer::DrawRateStuff ()
 			char fpsbuff[40];
 			int chars;
 
-			// [rc4l] features/hwrender: with the backend drawing too, both windows share this loop's rate, so each shows its own renderer's frame time instead, GL's line for GL's window and the backend's for its own.
-			const bool perRenderer = zx::hwrender::BackendRateLive();
-			for (int line = 0; line < (perRenderer ? 2 : 1); line++)
+			// [rc4l] features/hwrender: the backend's own frame time and rate while it draws, named by its API.
+			if (zx::hwrender::BackendRateLive())
 			{
-				if (perRenderer)
-				{
-					int ms, fps;
-					zx::hwrender::RendererRateShown(line != 0, ms, fps);
-					chars = zx::hwrender::ComputeRateText(fpsbuff, countof(fpsbuff), line ? zx::hwrender::ComputeBackendRateName(zx::hwrender::BackendApiName()) : "GL", ms, fps);
-					zx::draw2d::Set2DTarget(line ? zx::draw2d::k2DBackendOnly : zx::draw2d::k2DGLOnly);
-				}
-				else chars = mysnprintf (fpsbuff, countof(fpsbuff), "%2u ms (%3u fps)", howlong, LastCount);
-				// [rc4l] Drawn on a canvas fua_fps_scale times smaller than the screen, so each glyph comes out that many times larger.
-				const zx::hwrender::RateBox box = zx::hwrender::ComputeRateBox(Width, Height, chars, fua_fps_scale);
-				Clear (box.boxLeft, 0, Width, box.boxHeight, GPalette.BlackIndex, 0);
-				DrawText (ConFont, CR_WHITE, box.x, 0, (char *)&fpsbuff[0],
-					DTA_VirtualWidth, box.virtualWidth, DTA_VirtualHeight, box.virtualHeight, DTA_KeepRatio, true, TAG_DONE);
+				int ms, fps;
+				zx::hwrender::BackendRateShown(ms, fps);
+				chars = zx::hwrender::ComputeRateText(fpsbuff, countof(fpsbuff), zx::hwrender::ComputeBackendRateName(zx::hwrender::BackendApiName()), ms, fps);
 			}
-			zx::draw2d::Set2DTarget(zx::draw2d::k2DBoth);
+			else chars = mysnprintf (fpsbuff, countof(fpsbuff), "%2u ms (%3u fps)", howlong, LastCount);
+			// [rc4l] Drawn on a canvas fua_fps_scale times smaller than the screen, so each glyph comes out that many times larger.
+			const zx::hwrender::RateBox box = zx::hwrender::ComputeRateBox(Width, Height, chars, fua_fps_scale);
+			Clear (box.boxLeft, 0, Width, box.boxHeight, GPalette.BlackIndex, 0);
+			DrawText (ConFont, CR_WHITE, box.x, 0, (char *)&fpsbuff[0],
+				DTA_VirtualWidth, box.virtualWidth, DTA_VirtualHeight, box.virtualHeight, DTA_KeepRatio, true, TAG_DONE);
 
 			DWORD thisSec = ms/1000;
 			if (LastSec < thisSec)
@@ -1364,9 +1358,9 @@ void DFrameBuffer::GetHitlist(BYTE *hitlist)
 					FTextureID pic = frame->Texture[k];
 					if (pic.isValid())
 					{
-						// [ForkUnderA] The GL precacher must build the expanded material sprites
+						// [ForkUnderA] The precacher must build the expanded material sprites
 						// actually render with. The stock value was HIT_Wall|HIT_Sky, so sprites
-						// never set HIT_Sprite and FMaterial::PrecacheGL's sprite branch never ran
+						// never set HIT_Sprite and the precache's sprite branch never ran
 						// -- sprites were precached as walls (uzdoom@74f4ae86d names these classes).
 						// Kept behind the caching mode, which retains the stock value for mode 0.
 						hitlist[pic.GetIndex()] = FUA_CachingMode() > 0

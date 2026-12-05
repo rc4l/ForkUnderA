@@ -100,3 +100,20 @@ TEST(SceneView, RollRotatesAroundTheViewAxis)
 	// [rc4l] Roll leaves the view axis itself untouched.
 	EXPECT_NEAR(1.0f, fabsf(out[2]), 1e-3f);
 }
+
+// [Doruk-Aksoy] A 256 by 128 camera texture seen through a 90-degree lens and the view's 1.2 pixel stretch keeps its texels square, as UZDoom's does, and its lens spans the full 90 degrees across.
+TEST(SceneView, CameraTextureTexelsStaySquareUnderPixelStretch)
+{
+	const float stretch = 1.2f, ratio = ComputeCameraTextureRatio(256, 128, stretch);
+	const float yScale = 1.f / tanf(ComputeSceneFovY(90.f, ratio) * 3.14159265f / 360.f);
+	const float xScale = yScale / ratio;
+	EXPECT_NEAR(1.f, xScale, 1e-4f);
+	EXPECT_NEAR(xScale * 256.f, yScale * stretch * 128.f, 1e-3f);
+}
+
+// [Doruk-Aksoy] A texture with no height, or a level with no stretch, falls back to square rather than dividing by zero.
+TEST(SceneView, CameraTextureRatioGuardsZero)
+{
+	EXPECT_EQ(1.f, ComputeCameraTextureRatio(256, 0, 1.2f));
+	EXPECT_EQ(2.f, ComputeCameraTextureRatio(256, 128, 0.f));
+}

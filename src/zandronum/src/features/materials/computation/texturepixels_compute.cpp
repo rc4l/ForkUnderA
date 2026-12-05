@@ -98,6 +98,11 @@ bool ComputeSmoothEdges(unsigned char *rgba, int w, int h)
 #undef MSB
 #undef SOME_MASK
 
+bool ComputeTextureMasked(bool masked, bool hasCanvas, unsigned char *rgba, int w, int h)
+{
+	return (masked && !hasCanvas) ? ComputeSmoothEdges(rgba, w, h) : masked;
+}
+
 int ComputeTextureBands(const unsigned char *rgba, int w, int h, int bands[5][2])
 {
 	int count = 0;

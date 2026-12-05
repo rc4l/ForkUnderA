@@ -27,7 +27,7 @@ node src/cli.mjs queue add "<their words, then what the screenshot shows>" --por
 - If they got there by `nextmap` or `changemap` from another map, `queue note <id>` the route; the
   first fix has to know whether the map was loaded directly.
 - Write the description as a symptom and where it is, never a diagnosis: "ceiling over the stairs is
-  black on Vulkan, fine on GL; screenshot: top third of the frame". If they attached a screenshot, say
+  black on Vulkan, fine in UZDoom; screenshot: top third of the frame". If they attached a screenshot, say
   what it shows, since it does not survive the conversation and the queue does.
 - Reply in one line (`#3 queued at q3-ceiling-over-the-stairs`). Then, unless they said to hold, keep
   working the queue; a new item never interrupts the one in progress.
@@ -67,7 +67,7 @@ covers a revisit and a second browser visit, since a fault only a returning play
 meeting the Worker (the first deploy's revisits got a 404 for Freedoom's IWAD).
 
 1. **Read it.** `queue next`. The spot's `loaded` says which wads the map needs; launching without them
-   silently lands in the IWAD's MAP01 (`fua-side-by-side`, `fua-capture-spot`).
+   silently lands in the IWAD's MAP01 (`fua-capture-spot`).
 2. **Reproduce in your own instance**, never theirs:
 
    ```bash
@@ -83,17 +83,16 @@ meeting the Worker (the first deploy's revisits got a 404 for Freedoom's IWAD).
    stands the player there. A spot with no `view` predates it: ask what size their window was before
    chasing a fault that depends on the frame's shape (#58). Reproduce it two ways: loaded directly, and reached the way the user did, with
    `travel --to <MAP>` (`nextmap` until there) from where they started. Note which route shows it,
-   since a fault only one shows is a level-change bug. For a GL/Vulkan pair relaunch with `--gl-beside
-   --cvar fua_dg_standalone=0`; a fault only Vulkan alone shows is in the path players run and GL beside
-   hides, and one only GL beside shows is the comparison rig's, not the game's. Check it is the fault they reported and not a
+   since a fault only one shows is a level-change bug. Try the other API on a `--opengl` launch: a fault only one
+   API shows is in that backend's path, one both show is shared code. Check it is the fault they reported and not a
    cousin, and pin it to a pixel: `look --spot <spot> --pixel x,y` names the surface (and, under a
    floor, its subsector, sectors, textures and linked lights); `png --px`, `png --boxdiff` and
-   `png --diffimg` compare captures (`reproducing-a-report`), and `sector-of --pixel x,y --side gl` names the
+   `png --diffimg` compare captures (`reproducing-a-report`), and `sector-of --pixel x,y` names the
    sector whose colour a pixel follows (it repaints the map, so only in your own instance). For what moves, or a light a paused
-   `shot` can hide, `burst <tag> --side gl|vk --box ...` takes timed captures with the sim running.
+   `shot` can hide, `burst <tag> --box ...` takes timed captures with the sim running.
 3. **Bisect before theorising.** Flip render cvars inside one paused frame (`ab <cvar> a b --spot`),
-   switch features off (`fua_dg_*`), and run the old staged binary against your build. Read how GL
-   does it, since GL is the spec this backend matches. For a frame-rate item, `abperf` the suspects
+   switch features off (`fua_dg_*`), and run the old staged binary against your build. Read how UZDoom
+   does it, since UZDoom is the reference for how a picture should look. For a frame-rate item, `abperf` the suspects
    inside one session before changing anything: a clock's name is not what it measures (#42).
 4. **Write findings down as you go**: `queue note <id> "<what you ruled in or out>"`. Context gets
    compacted on long items; the queue does not.
@@ -103,16 +102,16 @@ meeting the Worker (the first deploy's revisits got a 404 for Freedoom's IWAD).
    binary more than once: a failure that hangs on heap order or timing passes some runs. When the fix keeps
    the old behaviour behind a cvar, `scenarios <name> --side S --cvar k=v` shows the failure instead.
 6. **Fix** following `AGENTS.md`: pure logic in `Compute*` helpers with colocated `*_test.cpp`
-   (`writing-tests`), thin engine glue, GL hooks listed in the feature README, one-sentence
+   (`writing-tests`), thin engine glue, engine hooks listed in the feature README, one-sentence
    `// [rc4l]` comments.
 7. **Verify, all of it:** `build --no-stage --tests` (the engine and `zandrox_tests`, run, the user's binary
    left alone), `node --test`, the
    new scenario now passes, `coverage --since <ref>` holds every changed unit at 100% (`writing-tests`), and
-   `node src/cli.mjs scenarios --engine F:/ForkUnderA/build-win/Release/forkundera.exe` is green (the suite runs every Vulkan side without GL, as players do, except those judged against GL in one frame). Re-shoot the item's spot GL against Vulkan and look at it.
+   `node src/cli.mjs scenarios --engine F:/ForkUnderA/build-win/Release/forkundera.exe` is green (each scenario judged against UZDoom's frames or ours against ours, then again on OpenGL). Re-shoot the item's spot on Vulkan and on `--opengl` and look at it.
    For a browser item, `node tools/web/check.mjs <staged dir>` and `--browser firefox` too. CI plays no game, so the scenarios and these checks run only here.
 8. **Close it:** `queue done <id> --note "<cause>; <fix>; scenario <name>"`.
 9. **Hand the build back:** `build` stages it (the exe, its `.pdb`, the pk3s and `catalogue/`),
-   relaunch their session (`play --unpark --port 7801` if you parked it, else `play --port 7801`, Vulkan alone; `fua-side-by-side` only when they asked to compare), then take the next item.
+   relaunch their session (`play --unpark --port 7801` if you parked it, else `play --port 7801`, Vulkan as players run it), then take the next item.
 
 ### When it will not reproduce
 
@@ -129,17 +128,13 @@ replaced usually still captures correctly. Fix what the audit finds, close the i
 
 ## Sharing the machine
 
-- **One harness at a time.** Every scenario with a GL side, and every same-frame one, refuses while any
-  other engine window is open, the user's included, because a GL frame read back from under another
-  window is garbage.
-  Before running them, say in one line that you are closing their window and run
+- Scenarios and test launches run on the hidden desktop (`engine-launches`), so they run beside the
+  user's window. When their session has to restart, say so in one line and run
   `quit --park --port 7801`, which files their camera, wads and renderer first; afterwards
   `nohup node src/cli.mjs play --unpark --port 7801 --store <their wad folder> &` brings it back
   there, in the mode it ran.
 - Reproducing in your locked 7799 instance can run beside theirs.
 - Quit engines by token (`quit --port P`) and never by process name, which kills theirs too.
-- `shot` cannot capture a side-by-side Vulkan window (it comes back 1x1), which is another reason to
-  reproduce in your own instance.
 
 ## Reporting
 

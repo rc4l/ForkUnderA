@@ -8,7 +8,7 @@
 // against the wall's plane, upload the survivors, hand the surface an index into that upload. It is
 // CPU work proportional to surfaces times lights, it is rebuilt every frame, and the index it
 // produces is the single most dangerous value in the renderer -- it outlived its light once already
-// and lit a wall from a dead plasma bolt (see walllight_compute.h).
+// and lit a wall from a dead plasma bolt.
 //
 // A cluster grid replaces all of it with arithmetic. Space in front of the camera is divided into
 // cells -- a screen tile crossed with a depth slice -- and each light is written into the cells its

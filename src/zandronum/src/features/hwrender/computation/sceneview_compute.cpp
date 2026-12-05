@@ -21,6 +21,12 @@ float ComputeSceneFovY(float fovDegrees, float fovRatio)
 	return 2.0f * (atanf(tanf(halfRad) / fovRatio) * 180.0f / kPi);
 }
 
+float ComputeCameraTextureRatio(int width, int height, float pixelStretch)
+{
+	if (height <= 0) return 1.f;
+	return (float)width / height / (pixelStretch > 0.f ? pixelStretch : 1.f);
+}
+
 Mat4 ComputeSceneProjection(float fovDegrees, float ratio, float fovRatio)
 {
 	return ComputePerspective(ComputeSceneFovY(fovDegrees, fovRatio), ratio, kNearPlane, kFarPlane);

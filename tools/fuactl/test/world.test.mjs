@@ -79,9 +79,6 @@ test("the hands-on build asks for no monsters and for freelook enabled", () => {
   // build can pass every other free-aim check and still auto-aim the one weapon being tested with.
   assert.equal(cv.sv_bfgfreeaim, 1);
   assert.equal(playCvars({ monsters: true }).sv_nomonsters, undefined);
-  assert.equal(playCvars({ sideBySide: true }).fua_dg_embed, 0, "both renderers on screen at once");
-  // [rc4l] GL draws whenever the backend's window is separate (ComputeFrameRoute), so side by side no longer sets standalone.
-  assert.equal(playCvars({ sideBySide: true }).fua_dg_standalone, undefined);
   // [rc4l] A locked launch is always in the background, so its world must not pause there.
   assert.equal(playCvars({ lock: true }).i_pauseinbackground, 0);
   assert.equal(playCvars({ lock: true }).fua_render_in_background, 1);
@@ -90,39 +87,30 @@ test("the hands-on build asks for no monsters and for freelook enabled", () => {
   assert.equal(playCvars({}).fua_render_in_background, undefined);
   // [rc4l] --cvar's come last, so they can turn off what the launch set.
   assert.equal(playCvars({ extra: { sv_nomonsters: "0" } }).sv_nomonsters, "0");
-  assert.equal(playCvars({ extra: { fua_dg_standalone: "0" } }).fua_dg_standalone, "0");
+  assert.ok(!Object.keys(playCvars({ rt: true, lock: true })).some((k) => /^fua_(vulkan|dg_embed|dg_standalone)$/.test(k)), "no GL (Legacy) switches");
 });
 
-test("every launch names its renderers after the wads: -vulkan by default, -gl for GL alone or beside, -webgpu", () => {
+test("every launch names its API after the wads: -vulkan by default, -opengl or -webgpu", () => {
   assert.deepEqual(playArgs(["a.pk3", "b.wad"]), ["-file", "a.pk3", "-file", "b.wad", "-vulkan"]);
-  assert.deepEqual(playArgs([], MODES.gl), ["-gl"]);
-  assert.deepEqual(playArgs(["a.pk3"], MODES.beside), ["-file", "a.pk3", "-gl"]);
   assert.deepEqual(playArgs(["a.pk3"], MODES.webgpu), ["-file", "a.pk3", "-webgpu"]);
   assert.deepEqual(playArgs(["a.pk3"], MODES.opengl), ["-file", "a.pk3", "-opengl"]);
   assert.deepEqual(playArgs(["a.pk3"], MODES.vulkan, { offline: true }), ["-file", "a.pk3", "-vulkan", "-offline"]);
 });
 
-// [rc4l] GL beside the backend is asked for, never the default, since players never run it.
-test("a launch is Vulkan alone unless it asks for GL alone, GL beside (which side by side implies) or WebGPU", () => {
+test("a launch is Vulkan unless it asks for OpenGL or WebGPU", () => {
+  assert.deepEqual(Object.keys(MODES), ["vulkan", "webgpu", "opengl"]);
   assert.equal(launchMode({}), MODES.vulkan);
-  assert.equal(launchMode({ noGl: true }), MODES.vulkan);
-  assert.equal(launchMode({ glBeside: true }), MODES.beside);
-  assert.equal(launchMode({ sideBySide: true }), MODES.beside);
-  assert.equal(launchMode({ gl: true, sideBySide: true }), MODES.gl);
-  assert.equal(launchMode({ api: "webgpu", gl: true }), MODES.webgpu);
-  assert.equal(launchMode({ api: "opengl", gl: true }), MODES.opengl);
-  assert.equal(launchMode({ api: "vulkan", gl: true }), MODES.gl);
+  assert.equal(launchMode({ api: "webgpu" }), MODES.webgpu);
+  assert.equal(launchMode({ api: "opengl" }), MODES.opengl);
+  assert.equal(launchMode({ api: "vulkan", gl: true }), MODES.vulkan, "the old GL flags ask for nothing");
+  assert.equal(launchMode({ api: "metal" }), MODES.vulkan);
   assert.deepEqual(BACKEND_APIS, ["vulkan", "opengl", "webgpu"]);
   assert.deepEqual(apiArgs("opengl"), ["-opengl"]);
   assert.deepEqual(apiArgs("webgpu"), ["-webgpu"]);
   assert.deepEqual(apiArgs(), []);
-  assert.equal(describeMode(MODES.vulkan), "Vulkan alone (no GL), as players run it");
-  assert.match(describeMode(MODES.beside, true), /beside it in its own window, for comparing the two$/);
-  assert.match(describeMode(MODES.beside), /beside it, for comparing/);
-  assert.equal(describeMode(MODES.gl), "GL (Legacy) alone");
-  assert.match(describeMode(MODES.opengl), /^the backend on OpenGL alone/);
-  assert.match(describeMode(MODES.webgpu), /^WebGPU alone/);
-  assert.equal(playCvars({ gl: true, sideBySide: true }).fua_dg_embed, undefined, "GL alone has no backend window to un-embed");
+  assert.equal(describeMode(MODES.vulkan), "Vulkan, as players run it");
+  assert.equal(describeMode(MODES.opengl), "OpenGL");
+  assert.match(describeMode(MODES.webgpu), /^WebGPU, as the browser runs it/);
 });
 
 test("cheats run AFTER the map, cvars BEFORE it", () => {

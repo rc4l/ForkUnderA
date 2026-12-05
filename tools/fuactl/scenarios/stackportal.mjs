@@ -1,4 +1,4 @@
-// [rc4l] A room whose ceiling is a stacked sector opening onto a brighter room off the map's side: exit 0 when Vulkan shows that room through the ceiling as GL does.
+// [rc4l] A room whose ceiling is a stacked sector opening onto a brighter room off the map's side: exit 0 when Vulkan shows that room through the ceiling as UZDoom does.
 //
 // usage:  node scenarios/stackportal.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

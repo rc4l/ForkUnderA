@@ -1,4 +1,4 @@
-// [rc4l] The renderer row says beside its value that the game must restart once it is changed, and only then: exit 0 when the note shares the row's line on GL and on the backend alone, and the old line of its own is gone.
+// [rc4l] The renderer row says beside its value that the game must restart once it is changed, and only then: exit 0 when the note shares the row's line on the backend, and the old line of its own is gone.
 //
 // usage:  node scenarios/restartnote.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -15,8 +15,8 @@ export function buildRestartNoteWad() {
   return wad(mapLumps("MAP01", m));
 }
 
-// [rc4l] The last side's setting says GL while -vulkan draws, so its change goes to the long "Vulkan (Recommended)", after which the note has to shrink to fit.
-export const SIDES = [{ name: "gl", gl: true }, { name: "vk", noGl: true }, { name: "vk-set-gl", noGl: true, launchCvars: { vid_backend: 0 } }];
+// [rc4l] The last side's setting says OpenGL while Vulkan draws, so its change goes to the long "Vulkan (Recommended)", after which the note has to shrink to fit.
+export const SIDES = [{ name: "vk" }, { name: "vk-set-opengl", launchCvars: { vid_backend: 3 } }];
 
 // [rc4l] Each read after a frame has drawn the menu as it now is.
 async function readAfter(c, command) {
@@ -27,7 +27,7 @@ async function readAfter(c, command) {
 
 export async function judgeRestart(c, inst, label) {
   const launched = cvarValueFrom(await cap.exec(c, "vid_backend"));
-  const other = launched === "0" ? "1" : "0";
+  const other = launched === "3" ? "1" : "3";
   const before = await readAfter(c, "openmenu VideoModeMenu");
   const changed = await readAfter(c, `vid_backend ${other}`);
   const back = await readAfter(c, `vid_backend ${launched}`);

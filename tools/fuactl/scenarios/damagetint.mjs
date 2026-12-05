@@ -1,8 +1,8 @@
-// [rc4l] A player on a damaging floor (features/damage-tint), GL against Vulkan from one frame: exit 0 when Vulkan tints the status bar face and the player's own reflection as GL does.
+// [rc4l] A player on a damaging floor (features/damage-tint), ours alone since UZDoom has no such tint: exit 0 when the tint changes the status bar face and the player's own reflection, judged in one paused frame with the tint on and then off.
 //
 // usage:  node scenarios/damagetint.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain, compareSequence } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 
 // [rc4l] ZDoom's dDamage_Nukage, 5 a cycle, which the tint reads off the floor's own texture.
@@ -24,11 +24,16 @@ export const VANTAGES = [{ name: "facing", at: { x: 256, y: 320, z: 0, angle: 90
 // [rc4l] The launch turns god mode on (play's CHEATS) and the tint leaves a protected player alone, so `god` turns it off again; the status bar face is drawn.
 export const COMMANDS = ["god", "screenblocks 10"];
 
-// [rc4l] The face's chin and the reflection's legs, where the gradient is strongest, each 6-8 apart before Vulkan tinted them; damagetintweapon takes the weapon.
+// [Doruk-Aksoy] The tint on, the player standing in the nukage for a second, then every part of it off in the same paused frame.
+export function tintSteps(commands) {
+  return [{ name: "tinted", commands, stepTics: 35 }, { name: "plain", commands: ["cl_damagetint 0", "cl_damagetint_face 0", "cl_damagetint_weapon 0"] }];
+}
+
+// [rc4l] The face's chin and the reflection's legs, where the gradient is strongest, each 6-8 apart with the tint and without; damagetintweapon takes the weapon.
 export const BOXES = { MAP01: {
-  face: { box: [0.47, 0.93, 0.53, 0.99], ceiling: 3 },
-  reflection: { box: [0.483, 0.44, 0.517, 0.5], ceiling: 3 },
+  face: { box: [0.47, 0.93, 0.53, 0.99], floor: 2 },
+  reflection: { box: [0.483, 0.44, 0.517, 0.5], floor: 2 },
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "damagetint", wad: buildDamageTintWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES, commands: COMMANDS }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, steps: tintSteps(COMMANDS) }), compareSequence);

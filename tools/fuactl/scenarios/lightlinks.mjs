@@ -1,4 +1,4 @@
-// [rc4l] A point light behind a solid wall, GL against Vulkan: exit 0 when Vulkan leaves the near room dark, as GL's light links (which stop at solid walls) do.
+// [rc4l] A point light behind a solid wall, UZDoom against ours: exit 0 when Vulkan leaves the near room dark, as UZDoom's light links (which stop at solid walls) do.
 //
 // usage:  node scenarios/lightlinks.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

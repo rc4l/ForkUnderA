@@ -17,6 +17,9 @@ int ComputeTransparency(const unsigned char *rgba, int count, int trans);
 // [rc4l] Give each clear texel beside an opaque one that neighbour's colour, still clear, so filtering blends no black in; true when the picture has clear texels.
 bool ComputeSmoothEdges(unsigned char *rgba, int w, int h);
 
+// [Doruk-Aksoy] GL's ProcessData: a texture that might have holes has its pixels smoothed and stays masked only when they show one, a canvas left alone.
+bool ComputeTextureMasked(bool masked, bool hasCanvas, unsigned char *rgba, int w, int h);
+
 // [rc4l] The bands of rows holding opaque texels (start, length), a gap under 16 rows merged into the band above; 0 when there is nothing to save or more than four bands.
 int ComputeTextureBands(const unsigned char *rgba, int w, int h, int bands[5][2]);
 

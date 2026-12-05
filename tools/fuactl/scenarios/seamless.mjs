@@ -1,4 +1,4 @@
-// [rc4l] r_seamless on Vulkan: exit 0 when the bake splits a wall's fan where a third sector's planes meet its end, as GL's SplitRightEdge does, so no T-junction there can crack.
+// [rc4l] r_seamless on Vulkan: exit 0 when the bake splits a wall's fan where a third sector's planes meet its end, as UZDoom's SplitRightEdge does, so no T-junction there can crack.
 //
 // usage:  node scenarios/seamless.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

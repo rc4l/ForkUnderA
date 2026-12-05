@@ -1,4 +1,4 @@
-// [rc4l] The SDL platform's video without GL: the mode list, and the engine's window as a frame buffer that GL's (sdlglvideo.cpp) and the backend's both build on.
+// [rc4l] The SDL platform's video: the mode list, and the engine's window as a frame buffer that the backend's builds on.
 
 // HEADER FILES ------------------------------------------------------------
 
@@ -218,10 +218,8 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer (int width, int height, bool fullscree
 //		flashAmount = 0;
 	}
 
-	// [rc4l] A launch without GL draws the screen with the Vulkan backend's frame buffer (features/hwrender/backendvideo.cpp).
-	SDLFB *fb = static_cast<SDLFB *> (zx::hwrender::BackendOnly ()
-		? zx::hwrender::CreateBackendFrameBuffer (0, width, height, 32, 60, fullscreen)
-		: I_CreateGLFrameBuffer (width, height, fullscreen));
+	// [rc4l] The backend's frame buffer draws the screen (features/hwrender/backendvideo.cpp).
+	SDLFB *fb = static_cast<SDLFB *> (zx::hwrender::CreateBackendFrameBuffer (0, width, height, 32, 60, fullscreen));
 	retry = 0;
 
 	// If we could not create the framebuffer, try again with slightly
@@ -347,7 +345,7 @@ SDLFB::SDLFB (void *, int width, int height, int, int, bool fullscreen, bool wit
 	int winH = (zx_pendingClientHeight > 0) ? zx_pendingClientHeight : height;
 
 	// [rc4l] windowed-video: a normal window is freely resizable (drag the edges), matching upstream.
-	// The render target follows the drawable live via OpenGLFrameBuffer::MaybeResizeForScale, and the
+	// The render target follows the drawable live via the backend frame buffer's FollowClientSize, and the
 	// new size is persisted on the resize event (see i_input.cpp / features/windowed-video).
 	Uint32 windowFlags = (withGL ? SDL_WINDOW_OPENGL : 0) | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
 

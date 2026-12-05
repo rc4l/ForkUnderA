@@ -8,6 +8,7 @@
 #include "features/draw2d/record.h"   // [rc4l] Clear2D
 #include "i_system.h"   // [rc4l] I_FatalError
 #include "features/hwrender/backendonly.h"
+#include "features/frame/computation/overlaypicture_compute.h"
 #include "features/hwrender/computation/levelsetup_compute.h"
 #include "features/hwrender/computation/madeinplay_compute.h"
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] NoteMadeInPlay
@@ -15,10 +16,6 @@
 #include "features/perfstats/computation/perfstats_compute.h"   // [rc4l] ComputeFrameTimeSummary
 #include "features/telemetry/telemetry.h"
 
-EXTERN_CVAR(Bool, fua_vis_check)
-EXTERN_CVAR(Bool, fua_sprite_check)
-EXTERN_CVAR(Bool, fua_psprite_check)
-EXTERN_CVAR(Bool, fua_shading_check)
 
 namespace zx { namespace hwrender {
 
@@ -151,8 +148,6 @@ static bool AutoSetupForLevel()
 	}
 }
 
-// [rc4l] Read by dgwin32.cpp when it creates the window; see fua_dg_embed.
-bool Fua_WantEmbeddedWindow() { return !!fua_dg_embed; }
 
 // [rc4l] THE FRAME, which nothing else in this backend measures.
 //
@@ -302,37 +297,16 @@ CCMD( fua_frametimes )
 	ResetFrameTimes();
 }
 
-// [rc4l] See backendonly.h; it does not ask about fua_dg_standalone, since with the embedded window up GL's output is discarded either way.
-bool BackendPresenting()
-{
-	if (!fua_vulkan || !fua_dg_embed) return false;
-	return GetSwapChain() != NULL;
-}
-
-// [rc4l] Whether the backend's scene is up: switched on, the level baked and geometry there, GL keeping the frame otherwise rather than leaving a black screen.
+// [rc4l] Whether the backend's scene is up: the level baked and geometry there.
 bool StandaloneActive()
 {
-	return fua_vulkan && g_setup.state == kSetupReady && SceneDrawable();
+	return g_setup.state == kSetupReady && SceneDrawable();
 }
 
-zx::frame::FrameRoute FrameRouteNow(bool hasGL, bool hasBackend)
-{
-	zx::frame::FrameRouteIn in;
-	in.hasGL = hasGL;
-	in.hasBackend = hasBackend;
-	in.backendOn = BackendOnly() || fua_vulkan;
-	in.sceneUp = StandaloneActive();
-	in.backendPresenting = BackendPresenting();
-	in.standalone = fua_dg_standalone;
-	in.embedded = fua_dg_embed;
-	in.checking = fua_vis_check || fua_sprite_check || fua_psprite_check || fua_shading_check;
-	return zx::frame::ComputeFrameRoute(in);
-}
-
-// [rc4l] Steps this level's scene set-up while fua_vulkan is on, true once it can be drawn.
+// [rc4l] Steps this level's scene set-up, true once it can be drawn.
 static bool AdvanceLevelScene()
 {
-	return fua_vulkan ? AutoSetupForLevel() : false;
+	return AutoSetupForLevel();
 }
 
 void SettleLevelScene()
@@ -342,36 +316,7 @@ void SettleLevelScene()
 		if (AdvanceLevelScene() && StandaloneActive()) return;
 }
 
-// [rc4l] One live frame from the current camera, declared for the engine in backendonly.h.
-void LiveFrame()
-{
-	// [rc4l] A launch without GL presents from its frame buffer's Update, where every path of D_Display passes.
-	if (BackendOnly()) return;
-	zx::hwrender::GLFrameDone();
-	const bool autoReady = AdvanceLevelScene();
-
-	// Uncover the GL frame underneath when the backend is off, rather than leaving the last Vulkan
-	// frame frozen over it. This is what makes turning it off an A/B toggle you can hold.
-	if (!autoReady && !fua_diligent_live)
-	{
-		Fua_ShowBackendWindow(GetBackendWindow(), 0);
-		return;
-	}
-	Fua_ShowBackendWindow(GetBackendWindow(), 1);
-	if (!SceneDrawable()) return;
-	if (GetBackendWindow() == NULL) return;
-
-	// The camera is rebuilt every frame -- that is the entire point of this path. Everything else
-	// (geometry, materials, per-vertex light) is already resident, so a live frame is a matrix
-	// upload and the batch loop.
-	StepUserPrewarm();
-	BuildMVP(g_mvp);
-	DrawSceneOnce(true, true);
-	MadeInPlayFrame(autoReady);
-	zx::hwrender::BackendFrameDone();
-}
-
-// [rc4l] Whether the engine drew a view of the world this frame, so a launch without GL draws the world only under one.
+// [rc4l] Whether the engine drew a view of the world this frame, so the backend draws the world only under one.
 static bool g_worldViewThisFrame = false;
 
 void NoteWorldView() { g_worldViewThisFrame = true; }
@@ -385,7 +330,6 @@ bool OpenBackendOutput(int width, int height)
 		Printf("-vulkan: %s\n", err.GetChars());
 		return false;
 	}
-	Fua_ShowBackendWindow(GetBackendWindow(), 1);
 	return true;
 }
 
@@ -467,7 +411,7 @@ void PresentBackendOnly(bool present)
 		if (auto *ctx = GetContext()) EndUnpresentedFrame(ctx);
 		return;
 	}
-	zx::hwrender::GLFrameDone();
+	zx::hwrender::EngineFrameDone();
 	g_lastFrameWorld = world;
 	FollowBackendSurface();
 	StepUserPrewarm();

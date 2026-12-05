@@ -4,8 +4,8 @@
 // vid_scale_custom* / vid_cropaspect), so a later wholesale port of upstream's video backend drops
 // in cleanly. The pure math lives in computation/videoscale_compute (unit-tested); this file is
 // only the engine glue: the archived CVARs plus the mode-reset trigger. The actual scaling is done
-// by the GL executor in gl_framebuffer.cpp (marked [rc4l] video-scale), which renders the frame
-// into an FBO of the computed virtual size and blits it up to fill the window.
+// by the backend, which renders the frame at the computed virtual size and stretches it to fill
+// the window.
 //
 // >>> SUPERSEDED-BY-UPSTREAM <<< See features/video-scale/README.md.
 //

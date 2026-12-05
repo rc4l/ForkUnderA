@@ -6385,7 +6385,7 @@ ea1aeb3cdc37df0666e727353f21ec5a5e49672d	2016-12-22T08:35:59Z	- reversed sub and
 240f973f0cc3769166fa9f33da6f1ae789526fe9	2016-12-22T10:26:23Z	- Implemented Gez's suggestion for disable autoload checkbox on the IWAD selection box.	pending		/
 5fa6094e4f74e62d431179fe6634fe9ca28a3a51	2016-12-22T10:26:23Z	- Changed QZDoom messages to GZDoom.	pending		/
 cb2c1e591a009bb419779e598c6623321643181b	2016-12-22T10:26:23Z	- Added Zandronum-specific copyright notices for IWAD picker.	pending		/
-38103281939f71adaf28acba1a0a0d7c0c06ff1f	2016-12-22T10:26:23Z	- More options for the IWAD picker. - Rearranged some options around a bit. - Disable auto load is now an archived cvar.	pending		/
+38103281939f71adaf28acba1a0a0d7c0c06ff1f	2016-12-22T10:26:23Z	- More options for the IWAD picker. - Rearranged some options around a bit. - Disable auto load is now an archived cvar.	adapted	autoloadlights and autoloadbrightmaps only (features/stock-extras); the Win32 picker's checkboxes and disableautoload archiving not taken	8daba13f2
 18242ab0cf99dd29c5a6e6013752c6637646257e	2016-12-22T10:28:04Z	- removed obsolete project files from VC++ 2005.	pending		/
 3b823fa3ebb78b717f544b39a7418bec0ec664d1	2016-12-22T10:29:44Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 f6b9944169084ab3841cd5deaeb1cfd46bedcc5e	2016-12-22T10:41:25Z	- light definition update for Doom and Heretic to reduce the use of strong primary light colors.	pending		/
@@ -11793,7 +11793,7 @@ bad8c18c583065487deeae89b98ffcf653bc608c	2018-12-18T23:45:40Z	Add line numbers t
 e296d2819b11a83fdee25f0135f1dec11d57ef17	2018-12-19T00:12:57Z	- avoid creating labels when they are not used - remove variable from class as it is only used locally - set default values in the class - remove unused field	pending		/
 db295fae3a284b96872ea3f76bf7dfb2992517da	2018-12-19T03:27:41Z	- fix sky drawer issues when not using max screenblocks	pending		/
 ebfa61514efa231842e1f2558bf0cc4e882b5540	2018-12-19T03:44:25Z	- remove InitSoftwareSky	pending		/
-c471be44095a18ba9d872d5692c2cecff4bf63f1	2018-12-19T00:37:48Z	- added an option to GAMEINFO to either force or disable loading of the default lights and brightmaps.	pending		/
+c471be44095a18ba9d872d5692c2cecff4bf63f1	2018-12-19T00:37:48Z	- added an option to GAMEINFO to either force or disable loading of the default lights and brightmaps.	ported	GAMEINFO LOADLIGHTS/LOADBRIGHTMAPS in FStartupInfo, decided by ComputeLoadStockExtra	8daba13f2
 bcff04e76f16542299ecde9bba67a8c5169ab6db	2018-12-19T08:12:58Z	- fixed: The Heretic sky height hack needs to be stored in the already created texture object as well.	pending		/
 1a3df8dfba7580fe0df1b125c8f1d16931b437ee	2018-12-19T08:39:06Z	- moved all shutdown handling for sound related resources to I_ShutdownSound instead of registering separate atterm handlers.	pending		/
 bc648015c7cb4009b43b18b2169bd16b1acd2e2c	2018-12-19T10:07:39Z	- vWorldNormal is not normalized but R_DoomColormap requires this	pending		/
@@ -12891,7 +12891,7 @@ d413581ee2ccff84b72bbf1efc26dacea1322e10	2019-04-09T15:06:54Z	- fix model shutdo
 7a01b6b0d4793b1d3717968fb0caf13c660a6ea7	2019-04-09T18:15:40Z	- use Unicode font for deathmatch summary screen to bring it in line with the coop version.	pending		/
 5733e8c04965ae4e1d76a3923476ed7776e37080	2019-04-09T19:46:09Z	Full character-set for Esperanto orthography.	pending		/
 8182c80f1e6b9ef82228eccc9b1b0bc8feef1611	2019-04-09T22:16:03Z	- use the Unicode font for the scoreboard.	pending		/
-8b0dd1376f18fef8119d4c9a578bd95d12f68655	2019-04-09T22:15:16Z	- changed the filter name for Doom IWADs	pending		/
+8b0dd1376f18fef8119d4c9a578bd95d12f68655	2019-04-09T22:15:16Z	- changed the filter name for Doom IWADs	adapted	doom.id Autonames and filter/ names; features/config-migrate version 3 renames the autoload sections (our LASTRUNVERSION stays 211); filter/doom.doom* fallback via ComputeLegacyDoomFilter	8daba13f2
 fe37c3bc4f614347ead91ac896268eea7f71f460	2019-04-09T22:28:40Z	- allow all DHUDMessage calls to substitute SmallFont	pending		/
 f1105f2e13944160d1c09de957d3f0217dd63c1b	2019-04-09T22:45:32Z	- further work on generic HUD	pending		/
 939815d6bf261f564d4e781a798e999ceaf83ccd	2019-04-09T23:33:02Z	- added VGA font support to the MessageBoxMenu class	pending		/

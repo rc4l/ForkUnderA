@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] A Bright sprite, a Bright model and a plain sprite in a dark room's coloured fog, and in black fog, GL against Vulkan: exit 0 when Vulkan fogs each at its sector's light as GL, Zandronum 3.3 and UZDoom do (GLSprite::Draw's foglevel), the sprite's own light under black fog.
+// [Doruk-Aksoy] A Bright sprite, a Bright model and a plain sprite in a dark room's coloured fog, and in black fog, UZDoom against ours: exit 0 when Vulkan fogs each at its sector's light as UZDoom, Zandronum 3.3 and UZDoom do (GLSprite::Draw's foglevel), the sprite's own light under black fog.
 //
 // usage:  node scenarios/brightfog.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

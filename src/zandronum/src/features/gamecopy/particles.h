@@ -15,8 +15,6 @@ namespace zx { namespace gamecopy {
 WORD FirstParticleIn(int subsector);
 // [rc4l] Copied particle i.
 particle_t *CopiedParticle(WORD i);
-// [rc4l] The live particle copied particle i was taken from, named and never read, as GL's sprite check names it.
-const void *ParticleIdentity(WORD i);
 
 // [rc4l] Takes the active particles and each subsector's list; part of the fill.
 void FillParticles();

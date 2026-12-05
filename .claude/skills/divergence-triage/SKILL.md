@@ -1,12 +1,12 @@
 ---
 name: divergence-triage
-description: How to find a bug when your reimplementation disagrees with a working reference (renderer backend vs GL, new codec vs old, rewritten subsystem vs original). Use whenever the symptom is "ours looks/behaves different from theirs" and the two can be run side by side.
+description: How to find a bug when your reimplementation disagrees with a working reference (our renderer vs UZDoom, new codec vs old, rewritten subsystem vs original). Use whenever the symptom is "ours looks/behaves different from theirs" and the two can be run side by side.
 ---
 
 # Triaging a divergence from a reference implementation
 
 Applies whenever you have **two implementations of the same thing and one of them is known
-good**: a Vulkan backend beside the GL renderer, a rewritten parser beside the original, a
+good**: our renderer beside UZDoom's, a rewritten parser beside the original, a
 cached path beside the uncached one. The reference is not just a target — it is a *test
 oracle you can query*, and most of the work is learning to query it instead of squinting at
 the output.
@@ -31,9 +31,8 @@ them together. The three answers are different bugs that look identical from out
 Cost of not having this: four rebuild-and-re-check cycles on one surface, each ending in a
 guess. The probe found it on first use.
 
-Here, `fua_vis_check`, `fua_sprite_check`, `fua_psprite_check` and `fua_shading_check` are such probes,
-each deriving beside GL every frame with a `*_report` of what differed; they share one tally
-(`features/frame/computation/oracle_compute`), so a new one is a counter and a description, not a copy.
+Here, `fua_copy_check` is such a probe, checking the render copy against the live game every frame; a new
+one shares its tally (`features/frame/computation/oracle_compute`), so it is a counter and a description, not a copy.
 
 ## 2. Instrument the data, not the rendered result
 

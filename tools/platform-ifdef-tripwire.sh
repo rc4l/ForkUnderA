@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 rc4l
 #
-# [rc4l] Platform-branch tripwire: the browser build's conditions (__EMSCRIPTEN__, PLATFORM_WEB), and NO_GL in feature code, stay in the named seam files below, so a port grows seams rather than a condition in every file.
+# [rc4l] Platform-branch tripwire: the browser build's conditions (__EMSCRIPTEN__, PLATFORM_WEB) stay in the named seam files below, so a port grows seams rather than a condition in every file.
 #
 # [rc4l] A new seam is added here on purpose, with the reason in its commit; anywhere else, put the platform's half behind its own file chosen by CMake.
 set -u
@@ -16,13 +16,6 @@ features/hwrender/diligent/dgwindow.cpp
 menu/menudef.cpp
 resourcefiles/file_directory.cpp
 sound/music_midi_timidity.cpp
-"
-
-NOGL_FEATURE_SEAMS="
-features/crosshair/crosshair.cpp
-features/damage-tint/damagetint.cpp
-features/frame/standaloneframe.cpp
-features/fua-caching/fua_warmup.cpp
 "
 
 # [rc4l] Files whose preprocessor lines test `pattern`, relative to SRC, one per line; a vendor/ folder keeps its library's own conditions.
@@ -45,7 +38,6 @@ check() {
 }
 
 check "the browser build" "$WEB_SEAMS" < <(files_testing '__EMSCRIPTEN__|PLATFORM_WEB' .)
-check "NO_GL" "$NOGL_FEATURE_SEAMS" < <(files_testing '\bNO_GL\b' features)
 
 [ "$failed" -eq 0 ] || exit 1
 echo "platform-ifdef-tripwire: clean."

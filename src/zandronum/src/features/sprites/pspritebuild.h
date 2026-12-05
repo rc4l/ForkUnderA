@@ -21,12 +21,6 @@ void BuildPlayerSprites(sector_t *viewsector, int viewArea, bool hudModels = fal
 // [rc4l] The targeter's three layers, drawn only from the player's own eye (`viewActor`).
 void BuildTargeterSprites(const void *viewActor);
 
-// [rc4l] With fua_psprite_check on, a quad GL's DrawPSprite recorded, so the derivation can be compared against it.
-void NoteGLPSprite(const zx::draw2d::Quad2D &q);
-
-// [rc4l] Compare the frame's derived weapon against GL's; called once both are in.
-void CheckFramePSprites();
-
 }} // namespace zx::sprites
 
 #endif // ZX_PSPRITEBUILD_H

@@ -27,11 +27,9 @@ namespace zx { namespace levelmesh {
 void ModelPieceLook(int lightLevel, int fogLevel, int extraLight, const FColormap &cm, bool fullbright, const float dyn[3], unsigned thingColor,
 	const zx::sprites::SpriteDrawLook &look, int blendMode, float x, float y, float z, MeshPiece &mp);
 
-// [rc4l] What becomes of a model's surfaces: drawn, drawn and noted as derived for fua_sprite_check, or GL's, only noted for it.
-enum ModelCaptureKind { kModelDraw, kModelChecked, kModelFromGL };
 
-// [rc4l] Bracket one actor's model: its look, its column-major model-to-world matrix and its actor, which is where its surfaces' light, translucency and sort position come from.
-void ModelCaptureBegin(const MeshPiece &look, const float *modelToWorld, const void *who, ModelCaptureKind kind);
+// [rc4l] Bracket one actor's model: its look and its column-major model-to-world matrix, which is where its surfaces' light, translucency and sort position come from.
+void ModelCaptureBegin(const MeshPiece &look, const float *modelToWorld);
 void ModelCaptureEnd();
 
 // True when a backend is carrying the frame and a surface should be captured rather than rasterised.
@@ -46,8 +44,8 @@ void EmitModelSurface(const MeshVertex *tris, unsigned int indexCount, const voi
 // [Doruk-Aksoy] A surface the GPU blends and places from its resident geometry (GpuModelWanted), handed on from the main thread with no corners.
 void EmitGpuModelSurface(const FModelGeometry *geometry, unsigned base1, unsigned base2, float inter, unsigned firstIndex, unsigned indexCount,
 	const void *material, int translation);
-// [Doruk-Aksoy] Whether a surface of `geometry` captured as `kind` from a model whose look is a flat surface or not goes to the GPU (ComputeGpuModelWanted), from any thread.
-bool GpuModelWanted(const FModelGeometry *geometry, ModelCaptureKind kind, bool flatSurface);
+// [Doruk-Aksoy] Whether a surface of `geometry` from a model whose look is a flat surface or not goes to the GPU (ComputeGpuModelWanted), from any thread.
+bool GpuModelWanted(const FModelGeometry *geometry, bool flatSurface);
 
 // [Doruk-Aksoy] fua_mesh_modellights: whether models may be lit per pixel (ComputeModelPerPixelLight's enabled).
 bool ModelLightsPerPixel();
@@ -78,10 +76,6 @@ void ModelStatsGet(int &models, int &surfaces, int &triangles, int &skipped);
 void ModelBoundsGet(float *mn, float *mx, float *lastSort);
 void ModelPieceGet(float &alpha, int &blend, int &light, float *rgb, const void *&material);
 
-
-// [rc4l] Who hears each model piece captured, GL's (fromGL) or the one derived for the same actor, which features/sprites' fua_sprite_check does; NULL for no one.
-typedef void (*ModelPieceListener)(const void *who, bool fromGL, const MeshPiece &piece, const MeshVertex *verts, int count);
-void SetModelPieceListener(ModelPieceListener listener);
 
 }} // namespace zx::levelmesh
 

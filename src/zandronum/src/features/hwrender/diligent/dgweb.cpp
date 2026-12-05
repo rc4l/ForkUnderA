@@ -16,7 +16,7 @@ SDL_Window *I_EngineWindow();
 
 namespace zx { namespace hwrender {
 
-// [rc4l] A page has one canvas, the engine's window, which a build without GL hands to the swapchain whole.
+// [rc4l] A page has one canvas, the engine's window, which the swapchain takes over whole.
 void *Fua_CreateBackendWindow(const char *, int, int)
 {
 	return I_EngineWindow();
@@ -32,7 +32,6 @@ bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out)
 }
 
 void Fua_SyncBackendWindowToParent(void *) {}
-void Fua_ShowBackendWindow(void *, int) {}
 
 // [rc4l] The browser delivers the canvas's events to SDL, which the engine already pumps.
 void Fua_PumpBackendWindow(void *) {}

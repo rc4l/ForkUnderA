@@ -59,7 +59,7 @@ export function buildNoDamagePainWad() {
   return wad([...mapLumps("MAP01", m), { name: "DECORATE", data: DECORATE }]);
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 // [MGOOOOOO] An item's amount from printinv's line for it, 0 when the player has none.
 export function itemAmount(text, item) {

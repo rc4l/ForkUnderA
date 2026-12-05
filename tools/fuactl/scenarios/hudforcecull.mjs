@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] The HUD model with MODELDEF's FORCECULLBACKFACES while the player is in STYLE_Normal, against the same model with the player translucent, GL and Vulkan each against itself: exit 0 when the flag culls the weapon as a player not in STYLE_Normal does.
+// [Doruk-Aksoy] The HUD model with MODELDEF's FORCECULLBACKFACES while the player is in STYLE_Normal, against the same model with the player translucent, ours against itself and UZDoom: exit 0 when the flag culls the weapon as a player not in STYLE_Normal does, and as UZDoom draws it.
 //
 // usage:  node scenarios/hudforcecull.mjs [port]
 import { runScenarioIfMain, MUTE } from "../src/template.mjs";
@@ -19,14 +19,13 @@ export function buildHudForceCullPk3() {
 // [Doruk-Aksoy] hudmodelcull's post, held up the middle of the frame.
 const WEAPON_BOX = [0.44, 0.40, 0.56, 0.78];
 export const BOXES = { MAP01: {
-  gl: { box: WEAPON_BOX, pair: ["gl", "glTranslucent"], ceiling: 1, block: 4 },
+  uzVsVk: { box: WEAPON_BOX, pair: ["uz", "vk"], ceiling: 3, block: 4 },
   vk: { box: WEAPON_BOX, pair: ["vk", "vkTranslucent"], ceiling: 1, block: 4 },
 } };
 
 // [Doruk-Aksoy] The weapon shown again, since the harness hides it.
 const WEAPON = ["r_drawplayersprites 1"];
-export const SIDES = [{ name: "gl", gl: true, launchCvars: MUTE, commands: WEAPON },
-  { name: "glTranslucent", gl: true, launchCvars: MUTE, commands: [...WEAPON, "puke 2"] },
+export const SIDES = [{ name: "uz", uzdoom: true, launchCvars: MUTE, commands: WEAPON },
   { name: "vk", launchCvars: MUTE, commands: WEAPON }, { name: "vkTranslucent", launchCvars: MUTE, commands: [...WEAPON, "puke 2"] }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "hudforcecull", wad: buildHudForceCullPk3(), maps: ["MAP01"],

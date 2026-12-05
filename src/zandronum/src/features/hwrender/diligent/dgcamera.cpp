@@ -168,7 +168,7 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 	// [rc4l] GL renders a camera texture during its own frame, before the backend's, so the frame-wide jobs run for it as they always have.
 	g_frame.serial++;
 	g_pass.inCameraPass = true;
-	DrawWorld(ctx);
+	WithViewEye(FIXED2FLOAT(px), FIXED2FLOAT(py), FIXED2FLOAT(pz), [ctx] { DrawWorld(ctx); });
 	ForgetViewSkyLooks();
 	g_pass.inCameraPass = false;
 	CopyCameraFlipped(ctx, *cam);

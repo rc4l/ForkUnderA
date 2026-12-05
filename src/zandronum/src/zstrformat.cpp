@@ -91,6 +91,7 @@
 
 #include "zstring.h"
 #include "gdtoa.h"
+#include "features/strformat/computation/intmagnitude_compute.h"   // [Doruk-Aksoy] a negative number's magnitude without -INT_MIN's overflow
 
 #ifndef _MSC_VER
 #include <stdint.h>
@@ -456,8 +457,7 @@ namespace StringFormat
 							if (sint64arg < 0)
 							{
 								flags |= F_NEGATIVE;
-								sint64arg = -sint64arg;
-								int64arg = sint64arg;
+								int64arg = zx::strformat::ComputeInt64Magnitude(sint64arg);
 							}
 							flags |= F_SIGNED;
 							type = 'u';
@@ -484,8 +484,7 @@ namespace StringFormat
 					if (sintarg < 0)
 					{
 						flags |= F_NEGATIVE;
-						sintarg = -sintarg;
-						intarg = sintarg;
+						intarg = zx::strformat::ComputeIntMagnitude(sintarg);
 					}
 					flags |= F_SIGNED;
 					type = 'u';

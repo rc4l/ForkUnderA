@@ -31,9 +31,10 @@
  **
  */
 
-// [rc4l] uzdoom@e132fc5ee (GLEW -> GLLoadGen loader swap) is a recorded skip in the commit
-// tracker; our loader is still GLEW, which gl/system/gl_system.h pulls in.
-#include "gl/system/gl_system.h"
+#include <assert.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "i_common.h"
 
@@ -52,9 +53,10 @@
 #include "m_argv.h"
 #include "m_png.h"
 #include "r_renderer.h"
-// [rc4l] GL-only build: no software renderer here; the dedicated server uses the null one,
-// exactly as posix/sdl/hardware.cpp does.
+#if !defined(FUA_DILIGENT)
+// [Doruk-Aksoy] The dedicated server's renderer, as posix/sdl/hardware.cpp has it.
 #include "r_nullrenderer.h"
+#endif
 #include "st_console.h"
 #include "stats.h"
 #include "textures.h"
@@ -64,8 +66,8 @@
 #include "v_video.h"
 #include "version.h"
 #include "features/fua-branding/computation/fua_version_compute.h"   // [rc4l] FUA title
-#include "features/hwrender/computation/glcontext_compute.h"        // [rc4l] GL profile chain
-#include "features/hwrender/backendonly.h"                         // [rc4l] a launch without GL
+#include "features/hwrender/backendonly.h"                         // [rc4l] CreateBackendFrameBuffer
+#include "cocoafb.h"
 #include "features/frame/framedriver.h"   // [rc4l] CreateLaunchRenderer
 
 // [rc4l] video-scale: client size vs render size (v_video.cpp).
@@ -74,14 +76,6 @@ extern int zx_pendingClientWidth, zx_pendingClientHeight;
 // [rc4l] windowed-video: the persisted windowed size, updated on resize.
 EXTERN_CVAR (Int, vid_defwidth)
 EXTERN_CVAR (Int, vid_defheight)
-
-#include "gl/system/gl_system.h"
-#include "gl/data/gl_vertexbuffer.h"
-#include "gl/renderer/gl_renderer.h"
-#include "gl/system/gl_framebuffer.h"
-#include "gl/system/gl_interface.h"
-#include "gl/textures/gl_samplers.h"
-#include "gl/utility/gl_clock.h"
 
 #undef Class
 
@@ -148,8 +142,8 @@ CUSTOM_CVAR(Bool, vid_autoswitch, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_
 
 // [rc4l] Zandronum's cl_main.cpp, mcp_renderinfo.cpp and v_video.h all reference a global
 // `currentrenderer`, which posix/sdl/hardware.cpp used to define. The Cocoa backend owns it
-// now. GL-only build, so it is 1 unless this is a renderer-less dedicated server.
-#ifndef NO_GL
+// now: 1 unless this is a renderer-less dedicated server.
+#if defined(FUA_DILIGENT)
 int currentrenderer = 1;
 #else
 int currentrenderer = 0;
@@ -157,25 +151,14 @@ int currentrenderer = 0;
 
 static int s_currentRenderer;
 
-// [rc4l] Which Apple profile the context actually came up with; backs CocoaVideo::IsCoreProfile(),
-// the same query SDLGLVideo::IsCoreProfile() answers on the other backend.
-static int s_cocoaGLProfile = zx::kNSGLProfileLegacy;
-
 CUSTOM_CVAR(Int, vid_renderer, 1, CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_NOINITCALL)
 {
-	// 0: Software renderer
-	// 1: OpenGL renderer
-
-	// [rc4l] GL-only build: there is nothing to switch to, so snap back rather than offering the
-	// software renderer. Same body as posix/sdl/hardware.cpp:88-94.
+	// [Doruk-Aksoy] The backend is the only renderer, so any other value snaps back, as posix/sdl/hardware.cpp does.
 	if (self != 1)
 	{
 		self = 1;
 	}
 }
-
-EXTERN_CVAR(Bool, gl_smooth_rendered)
-
 
 RenderBufferOptions rbOpts;
 
@@ -233,19 +216,7 @@ static void ZX_CocoaWindowResized();
 // ---------------------------------------------------------------------------
 
 
-@interface CocoaView : NSOpenGLView
-{
-	NSCursor* m_cursor;
-}
-
-- (void)resetCursorRects;
-
-- (void)setCursor:(NSCursor*)cursor;
-
-@end
-
-
-// [rc4l] The content view of a launch without GL, and the backend's own window beside GL (features/hwrender/diligent/dgcocoa.mm).
+// [rc4l] The engine window's content view, a Metal layer the backend draws to (features/hwrender/diligent/dgcocoa.mm).
 @implementation CocoaMetalView
 
 - (CALayer*)makeBackingLayer
@@ -278,27 +249,6 @@ static void ZX_CocoaWindowResized();
 @end
 
 
-@implementation CocoaView
-
-- (void)resetCursorRects
-{
-	[super resetCursorRects];
-
-	NSCursor* const cursor = nil == m_cursor
-		? [NSCursor arrowCursor]
-		: m_cursor;
-
-	[self addCursorRect:[self bounds]
-				 cursor:cursor];
-}
-
-- (void)setCursor:(NSCursor*)cursor
-{
-	m_cursor = cursor;
-}
-
-@end
-
 
 // ---------------------------------------------------------------------------
 
@@ -321,21 +271,18 @@ public:
 	static void SetCursor(NSCursor* cursor);
 	static void SetWindowVisible(bool visible);
 
-	// [rc4l] windowed-video. GetInstance moves up from private because SDLGLFB::SetWindowSize and
+	// [rc4l] windowed-video. GetInstance moves up from private because CocoaFB::SetWindowSize and
 	// the window delegate both need it.
 	static CocoaVideo* GetInstance();
 
-	// [rc4l] The view we own. GetClientWidth/Height reached it through
-	// [[NSOpenGLContext currentContext] view], which is only valid on the thread that made the
-	// context current; from the per-frame resize check it came back nil, so the client size fell
-	// back to the OLD render size and window and render could never reconcile.
+	// [rc4l] The view we own, read directly so the per-frame resize check sees it from any thread.
 	static NSView* GetContentView();
 
 	// [rc4l] Resize the OS window and bring the render target with it.
 	void ResizeWindow(int width, int height);
 
-	// [rc4l] The drawable changed -- a drag, or ResizeWindow. Reconciles rbOpts, the GL context and
-	// the render target with the window's new size.
+	// [rc4l] The drawable changed -- a drag, or ResizeWindow. Reconciles rbOpts and the render target
+	// with the window's new size.
 	void OnWindowResized();
 
 private:
@@ -354,7 +301,6 @@ private:
 	int  m_height;
 	bool m_fullscreen;
 	bool m_hiDPI;
-	bool m_glView;   // [rc4l] false in a launch without GL, whose view is a Metal layer
 
 	void SetStyleMask(NSUInteger styleMask);
 	void SetFullscreenMode(int width, int height);
@@ -365,9 +311,6 @@ private:
 
 
 // ---------------------------------------------------------------------------
-
-
-// [rc4l] GL-only build: class CocoaFrameBuffer removed -- see the note at its implementation.
 
 
 // ---------------------------------------------------------------------------
@@ -483,9 +426,6 @@ VideoModes[] =
 };
 
 
-// [rc4l] GL-only build: BlitCycles/FlipCycles only ever measured the software framebuffer.
-
-
 CocoaWindow* CreateCocoaWindow(const NSUInteger styleMask)
 {
 	static const CGFloat TEMP_WIDTH  = VideoModes[0].width  - 1;
@@ -503,53 +443,6 @@ CocoaWindow* CreateCocoaWindow(const NSUInteger styleMask)
 	return window;
 }
 
-// [rc4l] Upstream tried Core then Legacy. We drive the attempt order from zx::ComputeCocoaGLProfileChain
-// so the Cocoa backend negotiates the same 4.1 -> 4.0 -> 3.3 chain the SDL one did, collapsed onto
-// Apple's three profile constants. Takes the raw attribute now instead of a two-valued enum.
-NSOpenGLPixelFormat* CreatePixelFormat(const NSOpenGLPixelFormatAttribute wantProfile)
-{
-	NSOpenGLPixelFormatAttribute attributes[16];
-	size_t i = 0;
-
-	attributes[i++] = NSOpenGLPFADoubleBuffer;
-	attributes[i++] = NSOpenGLPFAColorSize;
-	attributes[i++] = NSOpenGLPixelFormatAttribute(32);
-	attributes[i++] = NSOpenGLPFADepthSize;
-	attributes[i++] = NSOpenGLPixelFormatAttribute(24);
-	attributes[i++] = NSOpenGLPFAStencilSize;
-	attributes[i++] = NSOpenGLPixelFormatAttribute(8);
-
-	if (NSAppKitVersionNumber >= AppKit10_5 && !vid_autoswitch)
-	{
-		attributes[i++] = NSOpenGLPFAAllowOfflineRenderers;
-	}
-
-	if (NSAppKitVersionNumber >= AppKit10_7 && NSOpenGLPixelFormatAttribute(zx::kNSGLProfileLegacy) != wantProfile)
-	{
-		NSOpenGLPixelFormatAttribute profile = wantProfile;
-
-		// [rc4l] upstream's -glversion override, kept on the same line so a future diff to it still
-		// applies: asking for below 3.2 means asking for the legacy profile.
-		const char* const glversion = Args->CheckValue("-glversion");
-
-		if (nullptr != glversion)
-		{
-			const double version = strtod(glversion, nullptr) + 0.01;
-			if (version < 3.2)
-			{
-				profile = NSOpenGLProfileVersionLegacy;
-			}
-		}
-
-		attributes[i++] = NSOpenGLPFAOpenGLProfile;
-		attributes[i++] = profile;
-	}
-
-	attributes[i] = NSOpenGLPixelFormatAttribute(0);
-
-	return [[NSOpenGLPixelFormat alloc] initWithAttributes:attributes];
-}
-
 } // unnamed namespace
 
 
@@ -562,7 +455,6 @@ CocoaVideo::CocoaVideo()
 , m_height(-1)
 , m_fullscreen(false)
 , m_hiDPI(false)
-, m_glView(!zx::hwrender::BackendOnly())
 {
 	memset(&m_modeIterator, 0, sizeof m_modeIterator);
 
@@ -571,56 +463,12 @@ CocoaVideo::CocoaVideo()
 	// mode set -- dragging a window edge fired nothing at all.
 	[m_window setDelegate:m_window];
 
-	// [rc4l] A launch without GL gets a Metal-layered view and no GL context at all.
-	if (!m_glView)
-	{
-		const NSRect contentRect = [m_window contentRectForFrameRect:[m_window frame]];
-		CocoaMetalView* metalView = [[CocoaMetalView alloc] initWithFrame:contentRect];
-		[metalView setWantsLayer:YES];
-		[m_window setContentView:metalView];
-		[metalView release];
-
-		if (FConsoleWindow::InstanceExists())
-		{
-			FConsoleWindow::GetInstance().Show(false);
-		}
-		return;
-	}
-
-	// Create OpenGL pixel format
-
-	int profiles[zx::kMaxCocoaGLProfiles];
-	const int profileCount = zx::ComputeCocoaGLProfileChain(true, profiles, zx::kMaxCocoaGLProfiles);
-
-	NSOpenGLPixelFormat* pixelFormat = nil;
-
-	for (int i = 0; i < profileCount; ++i)
-	{
-		pixelFormat = CreatePixelFormat(NSOpenGLPixelFormatAttribute(profiles[i]));
-
-		if (nil != pixelFormat)
-		{
-			s_cocoaGLProfile = profiles[i];
-			Printf("GL context: %s\n",
-				zx::kNSGLProfileCore41 == profiles[i] ? "4.1 core" :
-				zx::kNSGLProfileCore32 == profiles[i] ? "3.2 core" : "legacy");
-			break;
-		}
-	}
-
-	if (nil == pixelFormat)
-	{
-		I_FatalError("Cannot OpenGL create pixel format, graphics hardware is not supported");
-	}
-
-	// Create OpenGL context and view
-
+	// [rc4l] A Metal-layered view, which the backend's swapchain draws to.
 	const NSRect contentRect = [m_window contentRectForFrameRect:[m_window frame]];
-	NSOpenGLView* glView = [[CocoaView alloc] initWithFrame:contentRect
-												pixelFormat:pixelFormat];
-	[[glView openGLContext] makeCurrentContext];
-
-	[m_window setContentView:glView];
+	CocoaMetalView* metalView = [[CocoaMetalView alloc] initWithFrame:contentRect];
+	[metalView setWantsLayer:YES];
+	[m_window setContentView:metalView];
+	[metalView release];
 
 	if (FConsoleWindow::InstanceExists())
 	{
@@ -695,10 +543,8 @@ DFrameBuffer* CocoaVideo::CreateFrameBuffer(const int width, const int height, c
 		delete old;
 	}
 
-	// [rc4l] GL's frame buffer, or in a launch without GL the Vulkan backend's (features/hwrender/backendvideo.cpp).
-	DFrameBuffer* fb = m_glView
-		? static_cast<DFrameBuffer*>(new OpenGLFrameBuffer(NULL, width, height, 32, 60, fullscreen))
-		: zx::hwrender::CreateBackendFrameBuffer(NULL, width, height, 32, 60, fullscreen);
+	// [rc4l] The backend's frame buffer (features/hwrender/backendvideo.cpp).
+	DFrameBuffer* fb = zx::hwrender::CreateBackendFrameBuffer(NULL, width, height, 32, 60, fullscreen);
 
 	fb->SetFlash(flashColor, flashAmount);
 
@@ -733,7 +579,7 @@ void CocoaVideo::SetCursor(NSCursor* cursor)
 	if (CocoaVideo* const video = GetInstance())
 	{
 		NSWindow*  const window = video->m_window;
-		CocoaView* const view   = [window contentView];
+		CocoaMetalView* const view = [window contentView];
 
 		[view setCursor:cursor];
 		[window invalidateCursorRectsForView:view];
@@ -878,17 +724,9 @@ void CocoaVideo::SetMode(const int width, const int height, const bool fullscree
 		return;
 	}
 
-	if (I_IsHiDPISupported() && m_glView)
-	{
-		NSOpenGLView* const glView = [m_window contentView];
-		[glView setWantsBestResolutionOpenGLSurface:hiDPI];
-	}
-	else if (!m_glView)
-	{
-		// [rc4l] The Metal layer draws at the display's backing scale only when HiDPI is asked for, as GL's surface does.
-		CALayer* const layer = [[m_window contentView] layer];
-		[layer setContentsScale:(hiDPI && I_IsHiDPISupported()) ? [m_window backingScaleFactor] : 1.0];
-	}
+	// [rc4l] The Metal layer draws at the display's backing scale only when HiDPI is asked for.
+	CALayer* const layer = [[m_window contentView] layer];
+	[layer setContentsScale:(hiDPI && I_IsHiDPISupported()) ? [m_window backingScaleFactor] : 1.0];
 
 	if (fullscreen)
 	{
@@ -901,20 +739,9 @@ void CocoaVideo::SetMode(const int width, const int height, const bool fullscree
 
 	rbOpts.dirty = true;
 
-	if (m_glView)
-	{
-		const NSSize viewSize = I_GetContentViewSize(m_window);
-
-		glViewport(0, 0, static_cast<GLsizei>(viewSize.width), static_cast<GLsizei>(viewSize.height));
-		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-		glClear(GL_COLOR_BUFFER_BIT);
-
-		[[NSOpenGLContext currentContext] flushBuffer];
-	}
-
 	// [rc4l] FUA branding: the window title carries OUR version, and for a non-stable build the
 	// commit hash too, so a screenshot of an experimental build always says which one it is. Same
-	// text as the SDL backend produced (posix/sdl/sdlglvideo.cpp). Not cached in a static: the
+	// text as the SDL backend's (posix/sdl/sdlvideo.cpp). Not cached in a static: the
 	// string is build-constant but the code reads better without pretending otherwise.
 	char caption[100];
 	{
@@ -972,9 +799,7 @@ void CocoaVideo::ResizeWindow(const int width, const int height)
 //
 // NOTE: this is NOT the only path that changes the drawable -- SetMode resizes the window
 // programmatically without coming through here, which is why MaybeResizeForScale must detect a
-// changed client size on its own rather than relying on this being called. An earlier version of
-// this comment claimed our CocoaView is a plain NSView needing a manual context update; it is an
-// NSOpenGLView, exactly like upstream's, and that wrong note cost real debugging time.
+// changed client size on its own rather than relying on this being called.
 void CocoaVideo::OnWindowResized()
 {
 	if (NULL == screen || m_fullscreen)
@@ -995,15 +820,7 @@ void CocoaVideo::OnWindowResized()
 	rbOpts.shiftY = 0.0f;
 	rbOpts.dirty  = true;
 
-	// The context must be told its view changed, or the drawable stays at the old size and the game
-	// keeps rendering into a stale buffer -- "the window resizes but the content doesn't".
 	// [rc4l] A Metal layer follows its view itself, and the backend's swapchain follows the layer.
-	if (m_glView)
-	{
-		[[NSOpenGLContext currentContext] update];
-
-		glViewport(0, 0, static_cast<GLsizei>(viewSize.width), static_cast<GLsizei>(viewSize.height));
-	}
 
 	vid_defwidth  = static_cast<int>(viewSize.width );
 	vid_defheight = static_cast<int>(viewSize.height);
@@ -1022,30 +839,23 @@ CocoaVideo* CocoaVideo::GetInstance()
 	return static_cast<CocoaVideo*>(Video);
 }
 
-// [rc4l] The engine window's content view, which the Vulkan backend draws to in a launch without GL (features/hwrender/diligent/dgcocoa.mm).
+// [rc4l] The engine window's content view, which the backend draws to (features/hwrender/diligent/dgcocoa.mm).
 void* I_EngineContentView()
 {
 	return (void*)CocoaVideo::GetContentView();
 }
 
 
-// [rc4l] GL-only build: the software CocoaFrameBuffer (a GPfx palette blit through
-// GL_TEXTURE_RECTANGLE_ARB and glBegin/glEnd) is removed here. We have no software
-// renderer -- r_nullrenderer.h replaced FSoftwareRenderer -- and that fixed-function
-// path would be rejected by a core profile anyway. See posix/README.md.
-
 // ---------------------------------------------------------------------------
 
 
-// [rc4l] Companion to the DECLARE_CLASS in sdlglvideo.h -- see the note there. Matches how
-// posix/sdl/sdlglvideo.cpp:39 registers the same class for the SDL backend.
-IMPLEMENT_ABSTRACT_CLASS(SDLGLFB)
+// [rc4l] Companion to the DECLARE_CLASS in cocoafb.h.
+IMPLEMENT_ABSTRACT_CLASS(CocoaFB)
 
-// [rc4l] See the declaration in sdlglvideo.h.
 // [rc4l] windowed-video: overrides DFrameBuffer::SetWindowSize, a no-op in the base. vid_setsize
 // and the menu's "Apply windowed size" reach the backend only through this virtual, so without the
 // override they silently did nothing on Cocoa.
-void SDLGLFB::SetWindowSize(const int w, const int h)
+void CocoaFB::SetWindowSize(const int w, const int h)
 {
 	if (CocoaVideo* const video = CocoaVideo::GetInstance())
 	{
@@ -1053,12 +863,7 @@ void SDLGLFB::SetWindowSize(const int w, const int h)
 	}
 }
 
-bool SDLGLFB::IsCoreProfile()
-{
-	return zx::kNSGLProfileLegacy != s_cocoaGLProfile;
-}
-
-SDLGLFB::SDLGLFB(void*, const int width, const int height, int, int, const bool fullscreen, bool)
+CocoaFB::CocoaFB(void*, const int width, const int height, int, int, const bool fullscreen, bool)
 : DFrameBuffer(width, height)
 , m_lock(-1)
 , m_isUpdatePending(false)
@@ -1079,16 +884,16 @@ SDLGLFB::SDLGLFB(void*, const int width, const int height, int, int, const bool 
 	}
 }
 
-SDLGLFB::SDLGLFB()
+CocoaFB::CocoaFB()
 {
 }
 
-SDLGLFB::~SDLGLFB()
+CocoaFB::~CocoaFB()
 {
 }
 
 
-bool SDLGLFB::Lock(bool buffered)
+bool CocoaFB::Lock(bool buffered)
 {
 	m_lock++;
 
@@ -1097,7 +902,7 @@ bool SDLGLFB::Lock(bool buffered)
 	return true;
 }
 
-void SDLGLFB::Unlock()
+void CocoaFB::Unlock()
 {
 	if (m_isUpdatePending && 1 == m_lock)
 	{
@@ -1109,35 +914,18 @@ void SDLGLFB::Unlock()
 	}
 }
 
-bool SDLGLFB::IsLocked()
+bool CocoaFB::IsLocked()
 {
 	return m_lock > 0;
 }
 
 
-bool SDLGLFB::IsFullscreen()
+bool CocoaFB::IsFullscreen()
 {
 	return CocoaVideo::IsFullscreen();
 }
 
-void SDLGLFB::SetVSync(bool vsync)
-{
-#if MAC_OS_X_VERSION_MAX_ALLOWED < 1050
-	const long value = vsync ? 1 : 0;
-#else // 10.5 or newer
-	const GLint value = vsync ? 1 : 0;
-#endif // prior to 10.5
-
-	[[NSOpenGLContext currentContext] setValues:&value
-								   forParameter:NSOpenGLCPSwapInterval];
-}
-
-
-void SDLGLFB::InitializeState()
-{
-}
-
-bool SDLGLFB::CanUpdate()
+bool CocoaFB::CanUpdate()
 {
 	if (m_lock != 1)
 	{
@@ -1153,12 +941,7 @@ bool SDLGLFB::CanUpdate()
 	return true;
 }
 
-void SDLGLFB::SwapBuffers()
-{
-	[[NSOpenGLContext currentContext] flushBuffer];
-}
-
-void SDLGLFB::SetGammaTable(WORD* table)
+void CocoaFB::SetGammaTable(WORD* table)
 {
 	if (m_supportsGamma)
 	{
@@ -1174,7 +957,7 @@ void SDLGLFB::SetGammaTable(WORD* table)
 	}
 }
 
-void SDLGLFB::ResetGammaTable()
+void CocoaFB::ResetGammaTable()
 {
 	if (m_supportsGamma)
 	{
@@ -1182,7 +965,7 @@ void SDLGLFB::ResetGammaTable()
 	}
 }
 
-int SDLGLFB::GetClientWidth()
+int CocoaFB::GetClientWidth()
 {
 	// [rc4l] see CocoaVideo::GetContentView.
 	NSView *view = CocoaVideo::GetContentView();
@@ -1192,7 +975,7 @@ int SDLGLFB::GetClientWidth()
 	return clientWidth > 0 ? clientWidth : Width;
 }
 
-bool SDLGLFB::ClientSize(int &w, int &h)
+bool CocoaFB::ClientSize(int &w, int &h)
 {
 	if (nil == CocoaVideo::GetContentView()) return false;
 	w = GetClientWidth();
@@ -1200,7 +983,7 @@ bool SDLGLFB::ClientSize(int &w, int &h)
 	return w > 0 && h > 0;
 }
 
-int SDLGLFB::GetClientHeight()
+int CocoaFB::GetClientHeight()
 {
 	// [rc4l] see GetClientWidth.
 	NSView *view = CocoaVideo::GetContentView();
@@ -1212,10 +995,6 @@ int SDLGLFB::GetClientHeight()
 
 
 // ---------------------------------------------------------------------------
-
-
-// [rc4l] GL-only build: the 'blit' stat reported the software framebuffer's blit and flip timings
-// and would now be permanently zero, so it goes with the framebuffer rather than lying.
 
 
 IVideo* Video;
@@ -1261,12 +1040,10 @@ void I_CreateRenderer()
 
 	if (NULL == Renderer)
 	{
-		extern FRenderer* gl_CreateInterface();
-
-#ifndef NO_GL
-		Renderer = zx::frame::CreateLaunchRenderer(gl_CreateInterface);
+#if defined(FUA_DILIGENT)
+		Renderer = zx::frame::CreateLaunchRenderer();
 #else
-		// [rc4l] Dedicated server (no OpenGL): the trivial null renderer.
+		// [rc4l] Dedicated server: the trivial null renderer.
 		Renderer = new FNullRenderer;
 #endif
 		atterm(I_DeleteRenderer);
@@ -1454,29 +1231,6 @@ bool I_SetCursor(FTexture* cursorpic)
 	return true;
 }
 
-
-// [rc4l] Debug readout for the "scene renders into a corner" class of bug: prints the window
-// content rect and the GL view's frame/backing bounds so a points/pixels or view-vs-window size
-// mismatch is visible instead of having to be inferred from a screenshot.
-void I_DumpWindowGeometry()
-{
-	NSView* const view = CocoaVideo::GetContentView();
-	if (nil == view) { Printf("window=none\n"); return; }
-
-	NSWindow* const window = [view window];
-	const NSRect contentRect = [window contentRectForFrameRect:[window frame]];
-	const NSRect viewFrame = [view frame];
-	const NSRect viewBacking = [view convertRectToBacking:[view bounds]];
-	const CGFloat scale = [window backingScaleFactor];
-
-	Printf("window_content_points=%g %g\n", contentRect.size.width, contentRect.size.height);
-	Printf("view_frame_points=%g %g\n", viewFrame.size.width, viewFrame.size.height);
-	Printf("view_backing_pixels=%g %g\n", viewBacking.size.width, viewBacking.size.height);
-	Printf("window_backing_scale=%g\n", scale);
-	Printf("view_wants_best_resolution=%d\n",
-		[view respondsToSelector:@selector(wantsBestResolutionOpenGLSurface)]
-			? (int)[(NSOpenGLView*)view wantsBestResolutionOpenGLSurface] : -1);
-}
 
 NSSize I_GetContentViewSize(const NSWindow* const window)
 {

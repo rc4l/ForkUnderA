@@ -1,4 +1,4 @@
-// [rc4l] A sector hidden inside a room by self-referencing lines, GL against Vulkan: exit 0 when Vulkan draws the room's floor across it, as GL does with the subsector's render sector.
+// [rc4l] A sector hidden inside a room by self-referencing lines, UZDoom against ours: exit 0 when Vulkan draws the room's floor across it, as UZDoom does with the subsector's render sector.
 //
 // usage:  node scenarios/selfref.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

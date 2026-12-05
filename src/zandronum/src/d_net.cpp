@@ -85,6 +85,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/decals/decals.h"   // [rc4l] MarkSpray
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] give/take amount width
+#include "features/gameloop/computation/autosaveaction_compute.h" // [Doruk-Aksoy] a pending map change outranks the level-entry autosave
 
 // [Doruk-Aksoy] Demos recorded now must carry the long give/take amount d_net writes.
 static_assert (DEMOGAMEVERSION >= zx::cheatamount::kLongAmountDemoVersion, "demos would record long give/take amounts under a version read as words");
@@ -2445,7 +2446,8 @@ void Net_DoCommand (int type, BYTE **stream, int player)
 		break;
 
 	case DEM_DOAUTOSAVE:
-		gameaction = ga_autosave;
+		// [Doruk-Aksoy] A map change already pending keeps its place, rather than becoming a save of the level it leaves.
+		gameaction = static_cast<gameaction_t>( zx::gameloop::ComputeAutosaveAction( gameaction, ga_nothing, ga_autosave ));
 		break;
 
 	case DEM_FOV:

@@ -15,8 +15,7 @@ int fua_SetShaderUniform1i(str shader, str uniform, int x [, bool activatorOnly]
 > do, from ACS. They control the post-process shaders a mod declares in GLDEFS
 > ([`HardwareShader PostProcess`](../gldefs/Post-process_shaders.md), UZDoom's syntax).
 >
-> Post-process shaders draw on the Vulkan and WebGPU renderers only. On GL Legacy the calls still
-> work and are still sent, but nothing is drawn.
+> Post-process shaders draw on every renderer: Vulkan, OpenGL and WebGPU.
 
 zt-bcc's `zcommon.bcs` declares them: `#import "zcommon.bcs"` is all a library needs.
 
