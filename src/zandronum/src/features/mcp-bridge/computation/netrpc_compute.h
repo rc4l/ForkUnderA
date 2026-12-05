@@ -64,6 +64,8 @@ struct WorldActorRow
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
 	std::string material;   // [Kaori-Chani] its fua_Material's name, listed only when it has one
 	unsigned ownUniforms = 0;   // [Kaori-Chani] its own uniform values' mask, listed when set
+	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0
+	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

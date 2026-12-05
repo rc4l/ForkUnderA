@@ -52,6 +52,13 @@ bool SuppressesLegacy( const AActor *pActor, int updateClass );
 // property capture when sent to everyone, and answers as SuppressesLegacy's existence class.
 bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 
+// [Kaori-Chani] SetThingProperty's test for APROP_Alpha: where it is suppressed and sent to
+// everyone, marks the id for the props' exact alpha; answers as SuppressesLegacy's existence class.
+bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
+
+// [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
+void ForgetAlphaMark( const AActor *pActor );
+
 // Called by SERVER_SendClientPacket once an unreliable datagram is launched,
 // with its payload size, its size on the wire and the launch's time on the raw
 // counter (compression included), which only that site sees.

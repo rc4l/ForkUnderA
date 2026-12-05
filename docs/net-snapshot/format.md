@@ -105,10 +105,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
   at most; a length of 0 means "no material"), `SNAP_PROPS_UNIFORMS` (a set mask, then four
-  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them) and `SNAP_PROPS_ARGS` (a set mask, then
+  floats per set slot, `SNAP_PROPS_UNIFORM_SLOTS` of them), `SNAP_PROPS_ARGS` (a set mask, then
   each set arg as four signed bytes, `SNAP_PROPS_ARG_COUNT` of them; a mask bit past them is a bad
-  body). The length byte bounds the body at 255, 221 used. `SNAP_EVBYTES_PROPS` is the longest
-  event payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
+  body), `SNAP_PROPS_STENCIL` (three RGB bytes), `SNAP_PROPS_GRAVITY` (a signed 8.8) and
+  `SNAP_PROPS_MORE`, a second flags byte after every first-byte field, whose `SNAP_PROPS2_ALPHA`
+  carries an exact alpha in 16 bits. The writer sets `SNAP_PROPS_MORE` from that byte alone and the
+  reader strips it. The length byte bounds the body at 255, 229 used. `SNAP_EVBYTES_PROPS` is the
+  longest event payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
   `SnapMoverDoor`, `SnapMoverElevator`, `SnapMoverPillar`, and `SnapMoverPoly` with its
@@ -163,15 +166,20 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
   `SNAP_PROPS_ARGS` is appended after the uniforms within v37 for the same reason: a reader
-  without it stops at the uniforms and the length byte skips the rest.
+  without it stops at the uniforms and the length byte skips the rest. The stencil, the gravity and
+  the second flags byte are appended after the args within v38 by the same rule.
 
 ## Public functions
 
 Quantizers and packing:
 - `QuantHealth`: health less its class base, as HEALTH carries it.
-- `QuantPos`, `QuantPosIn`, `QuantAngle`, `QuantPitch`, `QuantVel`, `QuantAlpha` and `Dequant*` (6):
-  position (one unit, rounded, into a given frame or the narrow one at origin 0), angle (12 bits),
-  pitch (10 bits), velocity (1/4 unit, clamped, rounded) and alpha (1/63rds, so opaque round-trips).
+- `QuantPos`, `QuantPosIn`, `QuantAngle`, `QuantPitch`, `QuantVel`, `QuantAlpha`, `QuantGravity`
+  and `Dequant*` (7): position (one unit, rounded, into a given frame or the narrow one at origin
+  0), angle (12 bits), pitch (10 bits), velocity (1/4 unit, clamped, rounded), alpha (1/63rds, so
+  opaque round-trips) and a gravity factor (a signed 8.8, truncated and clamped).
+- `ExactAlphaOf`, `HeldAlpha`: an alpha off the 63rds in 16 bits, 0 for one the 63rds hold (0,
+  opaque, past it, or on a 63rd); and the alpha a 63rd draws at, the exact one while it rounds
+  there.
 - `QuantVelFrac`, `VelFromWire`: a velocity's remainder below its step, and the exact velocity
   from both.
 - `PosToUnits`: a quantized position in map units, for the server's distance tests.

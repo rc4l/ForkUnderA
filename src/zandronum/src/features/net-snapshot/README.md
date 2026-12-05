@@ -879,6 +879,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
     after that is re-sent only where legacy sent `SetThingArguments` (`SuppressesLegacyArgs`
     marks the id), never for an actor rewriting its own, as Hexen's bats do (`netmirrorworld`
     part M).
+  - A stencil colour and a gravity travel there too, each off its class as legacy's joiner sends
+    them: three RGB bytes, and a signed 8.8, so a gravity of 0.3 arrives as 0.297. Neither is read
+    by the ballistic law, which keeps the class's gravity and `NOGRAVITY` (`LawGravity`).
+  - An exact alpha travels behind a second flags byte (`SNAP_PROPS_MORE`, `SNAP_PROPS2_ALPHA`) in
+    sixteen bits, only where `SetThingProperty`'s `APROP_Alpha` to everyone is suppressed
+    (`SuppressesLegacyAlpha` marks the id), and is drawn while the render word's 63rd is the one it
+    rounds to. Below level 3 legacy still sends it to the hidden copy and the mirror draws 63rds.
+    `A_FadeIn`, `A_FadeOut` and `A_FadeTo` send through `zx::netreplication::SendFadedAlpha`,
+    which forgets the mark, since a fade's every tic is the render word's.
   - Only what the entity holds away from its class travels: a flag left out means the class
     default, which a mirror spawned from that class already has. A class's material is the one
     its DECORATE `fua_Material` names, resolved as `InitActor` resolves it, on both ends: the

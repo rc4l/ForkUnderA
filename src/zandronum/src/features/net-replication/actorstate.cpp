@@ -7,6 +7,7 @@
 #include "d_netinf.h"
 #include "d_player.h"
 #include "network.h"
+#include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
 #include "sv_commands.h"
 #include "sv_main.h"
@@ -58,6 +59,14 @@ void SendThingAngle(AActor *actor)
 void SendThingProperty(AActor *actor, int property)
 {
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingProperty(actor, property);
+}
+
+void SendFadedAlpha(AActor *actor)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	SERVERCOMMANDS_SetThingProperty(actor, APROP_Alpha);
+	zx::netsnapshot::ForgetAlphaMark(actor);
 }
 
 void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client)

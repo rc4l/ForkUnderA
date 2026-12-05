@@ -163,6 +163,10 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
 - `SuppressesLegacyArgs`: `SERVERCOMMANDS_SetThingArguments`' test, the existence class's answer;
   a send to everyone also marks the id's args to re-send with its props, a joiner's own send not.
+- `SuppressesLegacyAlpha`, `ForgetAlphaMark`: `SERVERCOMMANDS_SetThingProperty`'s test for
+  `APROP_Alpha`, the same answer; a suppressed send to everyone marks the id, and the next capture
+  keeps its `ExactAlphaOf` for the props until the live alpha's 63rd moves. A fade sends every tic
+  through `SendFadedAlpha`, which forgets the mark, so a fading alpha is the render word's alone.
 - `SuppressesLegacyPlayer`, `LegacyPlayerSkips`: the per-client gate on `MovePlayer` for other
   players, at level 3, and how many client-frames it skipped.
 - `SuppressesLegacyLocal`: the gate on a client's own `MoveLocalPlayer` and
@@ -201,7 +205,8 @@ Capture helpers the per-client pass and the client use:
 - `OwnMissile*` (2): the first enter of a player-fired missile to its shooter, and the ring's
   counters.
 - `LawGravity`, `LawAt`: the gravity class's acceleration from the class defaults and the sector at
-  a record's position, with the compat order. Both ends call `LawAt`.
+  a record's position, with the compat order. Both ends call `LawAt`. The props' gravity is not
+  read here: a script's gravity on a ballistic thing reaches the mirror, not its law.
 
 The property slots:
 - `PropSlotId`, `PropSlotRead`, `PropSlots`: how the per-client pass reads the table -- a

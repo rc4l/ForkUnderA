@@ -49,12 +49,19 @@ export const STRINGS = ["zxglow", "zxred", "none", "tint", "ZXPropsGlow"];
 const s = (name) => STRINGS.indexOf(name);
 const drop = (words) => [...words, PCD.DROP];
 const material = (tid, name) => drop(callFunc(F.material, [tid, s(name)]));
+// [Kaori-Chani] SetActorProperty(tid, property, value), its APROP_ numbers as p_acs.h has them.
+const APROP = { Alpha: 3, Gravity: 15, StencilColor: 41 };
+const setProperty = (tid, prop, value) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, prop, PCD.PUSHNUMBER, value, PCD.SETACTORPROPERTY];
+export const STENCIL = 0xff8000, GRAVITY = 0.25, ALPHA = 0.3;
 
-// [Kaori-Chani] Script 1 gives actor 1 a tint of its own, takes actor 2's material away, and spawns actor 4 to take its
-// material away in the same tic, before any capture has seen it; script 2 moves actor 1 to zxred and back in one tic,
-// which lets its own values go on the same material.
+// [Kaori-Chani] Script 1 gives actor 1 a tint of its own, takes actor 2's material away and sets its stencil colour,
+// gravity and an alpha off the render word's 63rds, and spawns actor 4 to take its material away in the same tic,
+// before any capture has seen it; script 2 moves actor 1 to zxred and back in one tic, which lets its own values go on
+// the same material.
 export const SCRIPTS = [
   { open: false, number: 1, code: [...drop(callFunc(F.uniform3f, [1, s("tint"), 0, 65536, 0])), ...material(2, "none"),
+    ...setProperty(2, APROP.StencilColor, STENCIL), ...setProperty(2, APROP.Gravity, GRAVITY * 65536),
+    ...setProperty(2, APROP.Alpha, Math.round(ALPHA * 65536)),
     ...drop(callFunc(ACSF.SpawnSpotForced, [s("ZXPropsGlow"), SPOT, 4, 0])), ...material(4, "none"), PCD.TERMINATE] },
   { open: false, number: 2, code: [...material(1, "zxred"), ...material(1, "zxglow"), PCD.TERMINATE] },
 ];
@@ -69,15 +76,18 @@ export function buildNetActorPropsPk3() {
   ]);
 }
 
-// [Kaori-Chani] What each actor holds after each script: its material's name and own uniform mask, absent for none.
+// [Kaori-Chani] What each actor holds after each script: its material's name and own uniform mask, absent for none,
+// and its stencil colour, gravity and alpha, absent for the class's 0, 1 and 1.
+const ACTOR2 = { fill: STENCIL, grav: GRAVITY, alpha: ALPHA };
 export const PHASES = [
-  { name: "set", script: 1, want: [{ mat: "zxglow", uni: 1 }, {}, { mat: "zxglow" }, {}] },
-  { name: "dropped", script: 2, want: [{ mat: "zxglow" }, {}, { mat: "zxglow" }, {}] },
+  { name: "set", script: 1, want: [{ mat: "zxglow", uni: 1 }, ACTOR2, { mat: "zxglow" }, {}] },
+  { name: "dropped", script: 2, want: [{ mat: "zxglow" }, ACTOR2, { mat: "zxglow" }, {}] },
 ];
 
 // [Kaori-Chani] What is wrong with one instance's actors against `want`; with `mirror`, a snapshot client's, the
-// mirror it draws each with is the one held, and must be there.
-export function judgeProps(actors, want, { mirror = false } = {}) {
+// mirror it draws each with is the one held, and must be there. Without `exactAlpha` an alpha is held to the render
+// word's 63rds: below level 3 the exact value goes to the hidden legacy copy, and the props tell it only at level 3.
+export function judgeProps(actors, want, { mirror = false, exactAlpha = true } = {}) {
   const faults = [];
   ACTORS.forEach((a, i) => {
     const r = (actors || []).find((row) => row.c === "ZXPropsGlow" && Math.abs(row.x - a.x) < 1 && (!mirror || row.mirror === 1));
@@ -85,9 +95,16 @@ export function judgeProps(actors, want, { mirror = false } = {}) {
     const w = want[i];
     if (r.mat !== w.mat) faults.push(`actor ${a.tid}: material ${r.mat ?? "none"}, not ${w.mat ?? "none"}`);
     if ((r.uni ?? 0) !== (w.uni ?? 0)) faults.push(`actor ${a.tid}: own uniforms ${r.uni ?? 0}, not ${w.uni ?? 0}`);
+    if ((r.fill ?? 0) !== (w.fill ?? 0)) faults.push(`actor ${a.tid}: stencil ${hex(r.fill)}, not ${hex(w.fill)}`);
+    if (Math.abs((r.grav ?? 1) - (w.grav ?? 1)) > 0.001) faults.push(`actor ${a.tid}: gravity ${r.grav ?? 1}, not ${w.grav ?? 1}`);
+    const alpha = exactAlpha ? (w.alpha ?? 1) : sixtyThirds(w.alpha ?? 1);
+    if (Math.abs((r.alpha ?? 1) - alpha) > 0.0005) faults.push(`actor ${a.tid}: alpha ${r.alpha ?? 1}, not ${alpha.toFixed(3)}`);
   });
   return faults;
 }
+const hex = (v) => `0x${(v ?? 0).toString(16)}`;
+// [Kaori-Chani] An alpha as the render word holds it, QuantAlpha's 63rds.
+export const sixtyThirds = (a) => Math.round(Math.min(1, Math.max(0, a)) * 63) / 63;
 
 // [Kaori-Chani] Long enough for a change to reach every client, its props event's resends included.
 export const SETTLE_TICS = 70;
@@ -100,14 +117,15 @@ const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 
 export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, deps = {}) {
   const { rows = actorsOf } = deps;
   const mirror = !!(config.serverCvars && config.serverCvars.fua_snap);
+  const exactAlpha = !mirror || (config.serverCvars.fua_snap_nolegacy ?? 0) >= 3;
   const sc = set.server.c;
-  const members = [{ name: "server", c: sc, extra: {}, mirror: false },
-    ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: mirror ? { mirrors: 1 } : {}, mirror }))];
+  const members = [{ name: "server", c: sc, extra: {}, mirror: false, exactAlpha: true },
+    ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: mirror ? { mirrors: 1 } : {}, mirror, exactAlpha }))];
   const faults = new Map(members.map((m) => [m.name, []]));
   for (const p of PHASES) {
     await cap.exec(sc, `puke ${p.script}`);
     await cap.waitTics(sc, SETTLE_TICS);
-    const judged = async (m) => judgeProps(await rows(m.c, m.extra), p.want, { mirror: m.mirror });
+    const judged = async (m) => judgeProps(await rows(m.c, m.extra), p.want, { mirror: m.mirror, exactAlpha: m.exactAlpha });
     const found = new Map();
     for (const m of members) found.set(m, await judged(m));
     for (let more = 0; more < MORE_TICS && [...found.values()].some((f) => f.length); more += RETRY_TICS) {
@@ -118,7 +136,7 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
   }
   const lines = members.map((m) => {
     const f = faults.get(m.name);
-    return f.length ? `FAIL ${label} ${m.name}: ${f.join("; ")}` : `PASS ${label} ${m.name}: each actor holds the server's material and own uniforms`;
+    return f.length ? `FAIL ${label} ${m.name}: ${f.join("; ")}` : `PASS ${label} ${m.name}: each actor holds the server's material, own uniforms, stencil, gravity and alpha`;
   });
   return { lines, failed: lines.filter((l) => l.startsWith("FAIL")).length };
 }

@@ -139,6 +139,21 @@ TEST(ComputeWorldActorJson, AMaterialAndItsOwnUniformsAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"uni\":5}"));
 }
 
+// [Kaori-Chani] A stencil colour and a gravity are listed only off their defaults, 0 and 1.
+TEST(ComputeWorldActorJson, AStencilAndAGravityAreListedOffTheirDefaults)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"fill\""));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"grav\""));
+	r.stencil = 0xFF8000;
+	r.gravity = 0.25;
+	EXPECT_NE(std::string::npos,
+		ComputeWorldActorJson(r).find(",\"fill\":16744448,\"grav\":0.250}"));
+	r.stencil = 0;
+	r.gravity = 0;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"grav\":0.000}"));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {

@@ -123,6 +123,8 @@ static TObjPtr<AActor>* g_mirror = NULL;
 // and forgotten, so a mirror made later is built with them.
 static TMap<unsigned int, SnapProps> g_ghostProps;
 static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
+// [Kaori-Chani] Each id's told exact alpha, ExactAlphaOf's, for the render word's HeldAlpha.
+static WORD g_ghostAlpha[SNAP_MAXID];
 
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
@@ -139,6 +141,15 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		? (((angle_t)props.roll) << 16) : pDef->roll;
 	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
 		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
+	// [Kaori-Chani] SetShade picks the palette index from the colour, as the server's did.
+	if (props.flags & SNAP_PROPS_STENCIL)
+		pMirror->SetShade(props.stencil);
+	else
+		pMirror->SetExt(&ZxActorExt::fillcolor, pDef->Ext().fillcolor);
+	pMirror->gravity = (props.flags & SNAP_PROPS_GRAVITY)
+		? DequantGravity(props.gravity) : pDef->gravity;
+	pMirror->alpha = HeldAlpha(QuantAlpha(pMirror->alpha),
+		(props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -170,6 +181,8 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 {
 	g_ghostProps[id] = props;
+	if (id < SNAP_MAXID)
+		g_ghostAlpha[id] = (props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0;
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
 		ghost_ApplyPropsTo(g_mirror[id], props);
@@ -1134,6 +1147,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
+	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
@@ -1299,6 +1313,7 @@ void zx::netsnapshot::GhostClearAll()
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
+	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
 	if (g_mirror == NULL)
@@ -3565,7 +3580,9 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		pActor->Translation = TranslationFromState(pose.renderstate);
-		pActor->alpha = AlphaFromState(pose.renderstate);
+		// [Kaori-Chani] The word's 63rd, or the exact alpha told for it while it is that 63rd.
+		pActor->alpha = HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT)
+			& SNAP_RS_ALPHA_MASK), g_ghostAlpha[id]);
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate
@@ -3681,6 +3698,7 @@ void zx::netsnapshot::GhostFrame()
 			// An id is handed out again, so a set left here would dress whatever
 			// takes it next.
 			g_ghostProps.Remove(id);
+			g_ghostAlpha[id] = 0;
 			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.

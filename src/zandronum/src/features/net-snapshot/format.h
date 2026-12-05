@@ -481,9 +481,10 @@ typedef char snap_assert_selfdesc_range[
 // An entity's properties: the length byte, the flags, scale, roll, a material name with
 // its own length byte, the uniform mask with four floats a set slot, and the args mask
 // with four bytes a set arg.
+// [Kaori-Chani] Then stencil and gravity, and a second flags byte with exact alpha.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_EVBYTES_PROPS	( 1 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
-	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 )
+	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 )
 // [Kaori-Chani] The length byte counts the rest of the body, so the body past it fits a byte.
 typedef char snap_assert_props_length_byte[(SNAP_EVBYTES_PROPS - 1 <= 255) ? 1 : -1];
 
@@ -1683,6 +1684,13 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS_MATERIAL	0x04	// a name, its own length first; 0 for none
 #define SNAP_PROPS_UNIFORMS	0x08	// a set mask, then four floats a set slot
 #define SNAP_PROPS_ARGS		0x10	// [Kaori-Chani] a set mask, then four bytes a set arg
+#define SNAP_PROPS_STENCIL	0x20	// [Kaori-Chani] the stencil colour, red, green and blue
+#define SNAP_PROPS_GRAVITY	0x40	// [Kaori-Chani] gravity in signed 8.8
+// [Kaori-Chani] A second flags byte after the first byte's fields, set by the writer alone.
+#define SNAP_PROPS_MORE		0x80
+
+// [Kaori-Chani] The second flags byte's: alpha below 1 in its 16.16 low word, exact.
+#define SNAP_PROPS2_ALPHA	0x01
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1706,6 +1714,10 @@ struct SnapProps
 	float	uni[SNAP_PROPS_UNIFORM_SLOTS][4];
 	BYTE	argSet;				// [Kaori-Chani] the args off their class default
 	int		args[SNAP_PROPS_ARG_COUNT];
+	DWORD	stencil;			// [Kaori-Chani] 0xRRGGBB, as fillcolor less its palette index
+	SWORD	gravity;			// [Kaori-Chani] 8.8, QuantGravity's
+	BYTE	flags2;				// [Kaori-Chani] SNAP_PROPS2_*; never SNAP_PROPS_MORE in flags
+	WORD	alpha;				// [Kaori-Chani] ExactAlphaOf's, never 0 under SNAP_PROPS2_ALPHA
 };
 
 namespace zx { namespace netsnapshot {
@@ -1745,13 +1757,40 @@ inline WORD QuantScale(fixed_t v)
 }
 inline fixed_t DequantScale(WORD q) { return (fixed_t)(((long long)q) << 8); }
 
+// [Kaori-Chani] Gravity to and from signed 8.8, clamped: 0.125 and 2 are exact, 0.3 is 0.30078.
+inline SWORD QuantGravity(fixed_t v)
+{
+	const long long q = ((long long)v) >> 8;
+	return (SWORD)((q < -32768) ? -32768 : ((q > 32767) ? 32767 : q));
+}
+inline fixed_t DequantGravity(SWORD q) { return (fixed_t)(((long long)q) * 256); }
+
+// [Kaori-Chani] The alpha the render word's 63rds cannot hold, as the props carry it: 0 for one
+// they can, which is every alpha at 0, 1 or past it, since the word draws those as they are.
+inline WORD ExactAlphaOf(fixed_t alpha)
+{
+	if ((alpha <= 0) || (alpha >= SNAP_FRACUNIT) || (DequantAlpha(QuantAlpha(alpha)) == alpha))
+		return 0;
+	return (WORD)(long long)alpha;
+}
+
+// [Kaori-Chani] A mirror's alpha from its render word's 63rds: the exact value while it is that
+// 63rd, so a fade that moves the word drops it.
+inline fixed_t HeldAlpha(BYTE a6, WORD exact)
+{
+	const fixed_t told = (fixed_t)(long long)exact;
+	return ((exact != 0) && (QuantAlpha(told) == a6)) ? told : DequantAlpha(a6);
+}
+
 // Body only; see WriteEventBody. The length byte counts everything after it.
 inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 {
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
-	p[n++] = s.flags;
+	// [Kaori-Chani] MORE is the writer's own: set exactly when a second-byte flag is.
+	const BYTE flags2 = (BYTE)(s.flags2 & SNAP_PROPS2_ALPHA);
+	p[n++] = (BYTE)((flags2 != 0) ? (s.flags | SNAP_PROPS_MORE) : (s.flags & ~SNAP_PROPS_MORE));
 	if (s.flags & SNAP_PROPS_SCALE)
 	{
 		Put16(p + n, s.scaleX);	n += 2;
@@ -1797,6 +1836,25 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 			}
 		}
 	}
+	if (s.flags & SNAP_PROPS_STENCIL)
+	{
+		p[n++] = (BYTE)(s.stencil >> 16);
+		p[n++] = (BYTE)(s.stencil >> 8);
+		p[n++] = (BYTE)s.stencil;
+	}
+	if (s.flags & SNAP_PROPS_GRAVITY)
+	{
+		Put16(p + n, (WORD)s.gravity);	n += 2;
+	}
+	// [Kaori-Chani] After every first-byte field, so a reader that knows only those stops there.
+	if (flags2 != 0)
+	{
+		p[n++] = flags2;
+		if (flags2 & SNAP_PROPS2_ALPHA)
+		{
+			Put16(p + n, s.alpha);	n += 2;
+		}
+	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
 	p[lenAt] = (BYTE)(n - lenAt - 1);
 	return n;
@@ -1811,6 +1869,9 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 		return false;
 	unsigned int n = 0;
 	s.flags = p[n++];
+	// [Kaori-Chani] The writer's, so never kept: a caller compares flags as they were set.
+	const bool more = (s.flags & SNAP_PROPS_MORE) != 0;
+	s.flags &= (BYTE)~SNAP_PROPS_MORE;
 	if (s.flags & SNAP_PROPS_SCALE)
 	{
 		if ((n + 4) > len)
@@ -1868,6 +1929,32 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 				return false;
 			s.args[a] = (int)Read32(p + n);
 			n += 4;
+		}
+	}
+	if (s.flags & SNAP_PROPS_STENCIL)
+	{
+		if ((n + 3) > len)
+			return false;
+		s.stencil = ((DWORD)p[n] << 16) | ((DWORD)p[n + 1] << 8) | (DWORD)p[n + 2];
+		n += 3;
+	}
+	if (s.flags & SNAP_PROPS_GRAVITY)
+	{
+		if ((n + 2) > len)
+			return false;
+		s.gravity = (SWORD)Read16(p + n);	n += 2;
+	}
+	// [Kaori-Chani] A second-byte flag this reader does not know is skipped with the body's rest.
+	if (more)
+	{
+		if ((n + 1) > len)
+			return false;
+		s.flags2 = p[n++];
+		if (s.flags2 & SNAP_PROPS2_ALPHA)
+		{
+			if ((n + 2) > len)
+				return false;
+			s.alpha = Read16(p + n);	n += 2;
 		}
 	}
 	return true;

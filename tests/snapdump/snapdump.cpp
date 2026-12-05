@@ -261,6 +261,14 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 				if ((s.argSet & (1u << a)) != 0)
 					fprintf(g_out, " a%u=%d", a, s.args[a]);
 		}
+		if (s.flags & SNAP_PROPS_STENCIL)
+			fprintf(g_out, " stencil=%06x", (unsigned int)s.stencil);
+		if (s.flags & SNAP_PROPS_GRAVITY)
+			fprintf(g_out, " gravity=%d", (int)s.gravity);
+		if (s.flags2 != 0)
+			fprintf(g_out, " propflags2=%u", (unsigned int)s.flags2);
+		if (s.flags2 & SNAP_PROPS2_ALPHA)
+			fprintf(g_out, " alpha=%u", (unsigned int)s.alpha);
 		break;
 	}
 	case SNAPEV_PSPRITE:

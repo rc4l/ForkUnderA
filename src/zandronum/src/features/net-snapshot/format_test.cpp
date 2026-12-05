@@ -2552,7 +2552,9 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	// Every flag at once, the widest body there is, which is what the envelope is
 	// sized for and what a buffer must hold.
 	a.flags = SNAP_PROPS_SCALE | SNAP_PROPS_ROLL | SNAP_PROPS_MATERIAL | SNAP_PROPS_UNIFORMS
-		| SNAP_PROPS_ARGS;
+		| SNAP_PROPS_ARGS | SNAP_PROPS_STENCIL | SNAP_PROPS_GRAVITY;
+	a.flags2 = SNAP_PROPS2_ALPHA;
+	a.alpha = 0x4000;
 	a.uniSet = 0xFF;
 	a.argSet = 0x1F;
 	a.matLen = SNAP_PROPS_MATNAME_MAX;
@@ -2564,6 +2566,95 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
 	EXPECT_EQ(0x1F, b.argSet);
+	EXPECT_EQ(0x4000, b.alpha);
+	EXPECT_EQ((unsigned int)(SNAP_EVBYTES_PROPS - 1), (unsigned int)body[1]);
+}
+
+// [Kaori-Chani] Stencil, gravity and exact alpha come back as written, after the args, and the
+// second flags byte is announced by MORE, which the writer sets and the reader strips.
+TEST(SnapshotFormat, APropsCarriesStencilGravityAndExactAlpha)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0xEE, sizeof(b));
+	a.flags = SNAP_PROPS_ARGS | SNAP_PROPS_STENCIL | SNAP_PROPS_GRAVITY;
+	a.argSet = 0x01;
+	a.args[0] = 9;
+	a.stencil = 0xFF8000;
+	a.gravity = QuantGravity((fixed_t)(-SNAP_FRACUNIT / 4));
+	a.flags2 = SNAP_PROPS2_ALPHA;
+	a.alpha = ExactAlphaOf((fixed_t)(SNAP_FRACUNIT / 4));
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 4 + 3 + 2 + 1 + 2), n);
+	EXPECT_EQ(a.flags | SNAP_PROPS_MORE, body[2]) << "MORE announces the second byte";
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(a.flags, b.flags) << "and the reader strips it";
+	EXPECT_EQ(SNAP_PROPS2_ALPHA, b.flags2);
+	EXPECT_EQ(9, b.args[0]);
+	EXPECT_EQ(0xFF8000u, b.stencil);
+	EXPECT_EQ(-64, b.gravity);
+	EXPECT_EQ(0x4000, b.alpha);
+
+	// No second-byte flag, no second byte: MORE is the writer's, whatever the caller left in flags.
+	a.flags |= SNAP_PROPS_MORE;
+	a.flags2 = 0;
+	EXPECT_EQ(n - 3, WritePropsBody(body, a));
+	EXPECT_EQ(0, body[2] & SNAP_PROPS_MORE);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0, b.flags2);
+	EXPECT_EQ(0, b.alpha);
+}
+
+// [Kaori-Chani] A body cut anywhere in the new fields is refused, and a second-byte flag no reader
+// knows yet is skipped with the bytes after it, as a first-byte one is.
+TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags = SNAP_PROPS_STENCIL | SNAP_PROPS_GRAVITY;
+	a.stencil = 0x123456;
+	a.gravity = 0x0100;
+	a.flags2 = SNAP_PROPS2_ALPHA;
+	a.alpha = 0x1234;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	const unsigned int len = body[1];
+	EXPECT_EQ(n, len + 2);
+	for (unsigned int cut = 0; cut < len; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+	ASSERT_TRUE(ReadProps(body + 2, len, b));
+
+	body[2 + 1 + 3 + 2] |= 0x80;
+	body[2 + len] = 0xAB;
+	ASSERT_TRUE(ReadProps(body + 2, len + 1, b)) << "an unknown flag and its byte are skipped";
+	EXPECT_EQ(0x1234, b.alpha);
+	EXPECT_EQ(0x123456u, b.stencil);
+}
+
+// [Kaori-Chani] Gravity at 8.8 clamps rather than wrapping; exact alpha is told only off the
+// 63rds and below 1, and a mirror holds it only while its render word is that 63rd.
+TEST(SnapshotFormat, GravityQuantizesAndExactAlphaHoldsItsOwn63rd)
+{
+	EXPECT_EQ(32, QuantGravity((fixed_t)(SNAP_FRACUNIT / 8)));
+	EXPECT_EQ((fixed_t)(SNAP_FRACUNIT / 8), DequantGravity(32));
+	EXPECT_EQ(512, QuantGravity((fixed_t)(2 * SNAP_FRACUNIT)));
+	EXPECT_EQ(76, QuantGravity((fixed_t)19661)) << "0.3 lands on 0.297";
+	EXPECT_EQ(32767, QuantGravity((fixed_t)((long long)SNAP_FRACUNIT * 1000)));
+	EXPECT_EQ(-32768, QuantGravity((fixed_t)(-(long long)SNAP_FRACUNIT * 1000)));
+
+	EXPECT_EQ(0x4000, ExactAlphaOf((fixed_t)(SNAP_FRACUNIT / 4)));
+	EXPECT_EQ(0, ExactAlphaOf(DequantAlpha(16))) << "a 63rd needs nothing";
+	EXPECT_EQ(0, ExactAlphaOf(0));
+	EXPECT_EQ(0, ExactAlphaOf((fixed_t)SNAP_FRACUNIT));
+	EXPECT_EQ(0, ExactAlphaOf((fixed_t)(2 * SNAP_FRACUNIT)));
+	EXPECT_EQ(0, ExactAlphaOf((fixed_t)-5));
+
+	const BYTE q = QuantAlpha((fixed_t)(SNAP_FRACUNIT / 4));
+	EXPECT_EQ(16, q);
+	EXPECT_EQ((fixed_t)(SNAP_FRACUNIT / 4), HeldAlpha(q, 0x4000));
+	EXPECT_EQ(DequantAlpha(15), HeldAlpha(15, 0x4000)) << "a fade moved the word";
+	EXPECT_EQ(DequantAlpha(16), HeldAlpha(16, 0)) << "nothing told";
 }
 
 // [Kaori-Chani] Args cost four bytes only where set, signed values come back whole, and an

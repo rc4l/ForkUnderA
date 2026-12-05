@@ -3916,7 +3916,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeIn)
 	{
 		if ( renderStyleChanged )
 			SERVERCOMMANDS_SetThingProperty( self, APROP_RenderStyle );
-		SERVERCOMMANDS_SetThingProperty( self, APROP_Alpha );
+		zx::netreplication::SendFadedAlpha( self );
 	}
 
 	// [rc4l] uzdoom@08570ec48: FTF_CLAMP pins alpha at 1.0, FTF_REMOVE destroys once opaque.
@@ -3972,7 +3972,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeOut)
 	{
 		if ( renderStyleChanged )
 			SERVERCOMMANDS_SetThingProperty( self, APROP_RenderStyle );
-		SERVERCOMMANDS_SetThingProperty( self, APROP_Alpha );
+		zx::netreplication::SendFadedAlpha( self );
 	}
 
 	// [BB] Only destroy the actor if it's not needed for a map reset. Otherwise just hide it.
@@ -4045,7 +4045,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeTo)
 		if ( self->RenderStyle.Flags != oldrenderstyleflags )
 			SERVERCOMMANDS_SetThingProperty( self, APROP_RenderStyle );
 		if ( self->alpha != oldalpha )
-			SERVERCOMMANDS_SetThingProperty( self, APROP_Alpha );
+			zx::netreplication::SendFadedAlpha( self );
 	}
 
 	// [EP] Only destroy the actor if it's not needed for a map reset. Otherwise just hide it.

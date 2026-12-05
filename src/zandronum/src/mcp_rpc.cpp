@@ -822,6 +822,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				float uniValues[zx::actormaterials::kActorUniformVec4s][4];
 				zx::actormaterials::ActorUniforms( mo, uniSet, uniValues );
 				r.ownUniforms = uniSet;
+				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
+				r.gravity = FIXED2DBL( mo->gravity );
 				rows.push_back( r );
 		};
 		if ( InLevel() )

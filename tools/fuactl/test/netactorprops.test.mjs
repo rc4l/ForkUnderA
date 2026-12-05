@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeProps, judgeNetplay, CONFIGS, PHASES, ACTORS } from "../scenarios/netactorprops.mjs";
+import { judgeProps, judgeNetplay, CONFIGS, PHASES, ACTORS, sixtyThirds } from "../scenarios/netactorprops.mjs";
 
 const row = (x, mat, uni, mirror) => ({ c: "ZXPropsGlow", x, ...(mat ? { mat } : {}), ...(uni ? { uni } : {}), ...(mirror ? { mirror: 1 } : {}) });
 const [set, dropped] = PHASES.map((p) => p.want);
-const held = (want, mirror) => ACTORS.map((a, i) => row(a.x, want[i].mat, want[i].uni, mirror));
+// [Kaori-Chani] With each actor's stencil, gravity and alpha as the phase wants them.
+const extras = ({ fill, grav, alpha }) => ({ ...(fill ? { fill } : {}), ...(grav !== undefined ? { grav } : {}), ...(alpha !== undefined ? { alpha } : {}) });
+const held = (want, mirror) => ACTORS.map((a, i) => ({ ...row(a.x, want[i].mat, want[i].uni, mirror), ...extras(want[i]) }));
 
 // [Kaori-Chani] Each actor is found by its x and held to its material and own uniform mask, absent meaning none.
 test("each actor is held to its material and own uniforms", () => {
@@ -15,6 +17,19 @@ test("each actor is held to its material and own uniforms", () => {
   kept[3] = row(896, "zxglow");
   assert.deepEqual(judgeProps(kept, set), ["actor 4: material zxglow, not none"]);
   assert.deepEqual(judgeProps(held(set).slice(1), set), ["holds no actor 1"]);
+});
+
+// [Kaori-Chani] Actor 2's stencil, gravity and alpha are held as the server set them, and below level 3 its mirror's
+// alpha to the render word's 63rds, since the props tell an exact one only at level 3.
+test("a stencil, a gravity and an alpha are held, the alpha exactly only where told", () => {
+  const plain = held(set);
+  plain[1] = row(512);
+  assert.deepEqual(judgeProps(plain, set), ["actor 2: stencil 0x0, not 0xff8000", "actor 2: gravity 1, not 0.25", "actor 2: alpha 1, not 0.300"]);
+  const word = held(set, true);
+  word[1] = { ...word[1], alpha: Number(sixtyThirds(0.3).toFixed(3)) };
+  assert.deepEqual(judgeProps(word, set, { mirror: true }), ["actor 2: alpha 0.302, not 0.300"]);
+  assert.deepEqual(judgeProps(word, set, { mirror: true, exactAlpha: false }), []);
+  assert.deepEqual(judgeProps(held(set, true), set, { mirror: true, exactAlpha: false }), ["actor 2: alpha 0.3, not 0.302"]);
 });
 
 // [Kaori-Chani] A snapshot client is held to its mirrors, and a legacy copy at the same x does not stand in for one.
@@ -45,9 +60,9 @@ test("a snap3 config reads each client's mirrors in both phases and labels its l
   const out = { server: { c: server }, clients: [{ role: "player", player: 0, c: { stale: true } }, { role: "observer", player: 1, c: {} }] };
   const { lines, failed } = await judgeNetplay(out, "MAP01", { config: CONFIGS.find((c) => c.name === "snap3") }, { rows });
   assert.equal(failed, 1);
-  assert.deepEqual(lines, ["PASS MAP01 server: each actor holds the server's material and own uniforms",
-    "FAIL MAP01 player player 0: dropped: actor 1: own uniforms 1, not 0",
-    "PASS MAP01 observer player 1: each actor holds the server's material and own uniforms"]);
+  const pass = "each actor holds the server's material, own uniforms, stencil, gravity and alpha";
+  assert.deepEqual(lines, [`PASS MAP01 server: ${pass}`, "FAIL MAP01 player player 0: dropped: actor 1: own uniforms 1, not 0",
+    `PASS MAP01 observer player 1: ${pass}`]);
   // [Kaori-Chani] Each phase reads all three once; the second reads the stale player again on each of its six retries.
   const retries = Array(6).fill({ mirrors: 1 });
   assert.deepEqual(asked, [{}, { mirrors: 1 }, { mirrors: 1 }, {}, { mirrors: 1 }, { mirrors: 1 }, ...retries]);

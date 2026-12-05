@@ -3256,6 +3256,10 @@ static DWORD		g_propMark[SNAP_MAXID];
 static TArray<WORD>	g_propMarkedIds;
 // [Kaori-Chani] Ids whose args SetThingArguments would have sent since the capture last saw them.
 static BYTE			g_propArgsMarked[SNAP_MAXID];
+// [Kaori-Chani] Ids a one-shot SetThingProperty(APROP_Alpha) was suppressed for, and the exact
+// alpha each was told at, ExactAlphaOf's (0 for none), kept while its 63rd is the live one.
+static BYTE			g_propAlphaMarked[SNAP_MAXID];
+static WORD			g_propAlpha[SNAP_MAXID];
 static unsigned int	g_propLive = 0, g_propChanges = 0;
 static unsigned int	g_propOverflow = 0, g_propTruncated = 0;
 static WORD			g_propPass = 0;
@@ -3292,13 +3296,17 @@ static int snap_ClassMaterial(const AActor * pDef)
 static bool snap_PropsOffDefaults(const AActor * pActor)
 {
 	const AActor * pDef = pActor->GetDefault();
+	const unsigned int id = pActor->NetID;
 	return (pActor->scaleX != pDef->scaleX) || (pActor->scaleY != pDef->scaleY)
 		|| (pActor->roll != pDef->roll) || (pActor->fua_material != snap_ClassMaterial(pDef))
 		|| (pActor->fua_materialSlot != 0)
-		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0);
+		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0)
+		|| (pActor->Ext().fillcolor != pDef->Ext().fillcolor) || (pActor->gravity != pDef->gravity)
+		|| ((id < SNAP_MAXID) && (g_propAlpha[id] != 0));
 }
 
 // What this actor carries away from its class: scale, roll, a material and args.
+// [Kaori-Chani] Then its stencil colour, its gravity and an exact alpha it was told.
 static SnapProps snap_PropsOf(const AActor * pActor)
 {
 	SnapProps p;
@@ -3356,6 +3364,24 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 			p.args[a] = pActor->args[a];
 		}
 	}
+	// [Kaori-Chani] The stencil colour and gravity off their class's, as legacy's joiner sends.
+	if (pActor->Ext().fillcolor != pDef->Ext().fillcolor)
+	{
+		p.flags |= SNAP_PROPS_STENCIL;
+		p.stencil = pActor->Ext().fillcolor & 0xFFFFFF;
+	}
+	if (pActor->gravity != pDef->gravity)
+	{
+		p.flags |= SNAP_PROPS_GRAVITY;
+		p.gravity = QuantGravity(pActor->gravity);
+	}
+	// [Kaori-Chani] And the exact alpha a one-shot sender was suppressed for, as it was then.
+	const unsigned int id = pActor->NetID;
+	if ((id < SNAP_MAXID) && (g_propAlpha[id] != 0))
+	{
+		p.flags2 |= SNAP_PROPS2_ALPHA;
+		p.alpha = g_propAlpha[id];
+	}
 	return p;
 }
 
@@ -3364,7 +3390,8 @@ static bool snap_PropsDiffer(const SnapProps & a, const SnapProps & b)
 {
 	if (((a.flags | SNAP_PROPS_ARGS) != (b.flags | SNAP_PROPS_ARGS)) || (a.scaleX != b.scaleX)
 		|| (a.scaleY != b.scaleY) || (a.roll != b.roll) || (a.matLen != b.matLen)
-		|| (a.uniSet != b.uniSet))
+		|| (a.uniSet != b.uniSet) || (a.stencil != b.stencil) || (a.gravity != b.gravity)
+		|| (a.flags2 != b.flags2) || (a.alpha != b.alpha))
 		return true;
 	if (memcmp(a.material, b.material, a.matLen) != 0)
 		return true;
@@ -3436,6 +3463,15 @@ static void snap_PropCapture(const AActor * pActor)
 	const bool argsMarked = (id != 0) && (g_propArgsMarked[id] != 0);
 	if (argsMarked)
 		g_propArgsMarked[id] = 0;
+	// [Kaori-Chani] A marked alpha is taken as it is now; a told one goes once its 63rd moves.
+	if ((id != 0) && (g_propAlphaMarked[id] != 0))
+	{
+		g_propAlphaMarked[id] = 0;
+		g_propAlpha[id] = ExactAlphaOf(pActor->alpha);
+	}
+	else if ((id != 0) && (g_propAlpha[id] != 0)
+		&& (QuantAlpha(pActor->alpha) != QuantAlpha((fixed_t)(long long)g_propAlpha[id])))
+		g_propAlpha[id] = 0;
 	// [Kaori-Chani] The index answers in one step, so an entity already in the table costs the
 	// same whatever the table holds.
 	const WORD at = (id != 0) ? g_propByID[id] : (WORD)0;
@@ -3545,6 +3581,8 @@ void zx::netsnapshot::PropForget()
 	memset(g_propByID, 0, sizeof(g_propByID));
 	memset(g_propMark, 0, sizeof(g_propMark));
 	memset(g_propArgsMarked, 0, sizeof(g_propArgsMarked));
+	memset(g_propAlphaMarked, 0, sizeof(g_propAlphaMarked));
+	memset(g_propAlpha, 0, sizeof(g_propAlpha));
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
 }
@@ -3857,6 +3895,8 @@ static void snap_CaptureAndMeasure()
 			g_idleTics[id] = 0;
 			// The next entity on this id is told its own set, not read as a change.
 			g_propMark[id] = SNAPPROP_MARK_NONE;
+			g_propAlphaMarked[id] = 0;
+			g_propAlpha[id] = 0;
 		}
 	}
 
@@ -4375,6 +4415,22 @@ bool zx::netsnapshot::SuppressesLegacyArgs( const AActor *pActor, bool bEveryone
 	if (bEveryone && (pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID))
 		g_propArgsMarked[pActor->NetID] = 1;
 	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+}
+
+bool zx::netsnapshot::SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone )
+{
+	// Only where the snapshot is the alpha's one carrier, and not for the joiner's, as args.
+	const bool bSuppressed = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+	if (bSuppressed && bEveryone && (pActor != NULL) && (pActor->NetID > 0)
+		&& (pActor->NetID < SNAP_MAXID))
+		g_propAlphaMarked[pActor->NetID] = 1;
+	return bSuppressed;
+}
+
+void zx::netsnapshot::ForgetAlphaMark( const AActor *pActor )
+{
+	if ((pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID))
+		g_propAlphaMarked[pActor->NetID] = 0;
 }
 
 bool zx::netsnapshot::SuppressesLegacy( const AActor *pActor, int updateClass )
