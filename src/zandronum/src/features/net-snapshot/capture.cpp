@@ -3231,13 +3231,21 @@ static WORD snap_PropGen()
 	return g_propGenNext;
 }
 
+// [Kaori-Chani] A class's material as InitActor starts its actors on it, since the defaults hold
+// only its name and their fua_material is always 0.
+static int snap_ClassMaterial(const AActor * pDef)
+{
+	const FName name = pDef->Ext().fua_MaterialName;
+	return (name == NAME_None) ? 0 : (zx::actormaterials::MaterialIndex(name.GetChars()) + 1);
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
 {
 	const AActor * pDef = pActor->GetDefault();
 	return (pActor->scaleX != pDef->scaleX) || (pActor->scaleY != pDef->scaleY)
-		|| (pActor->roll != pDef->roll) || (pActor->fua_material != pDef->fua_material)
+		|| (pActor->roll != pDef->roll) || (pActor->fua_material != snap_ClassMaterial(pDef))
 		|| (pActor->fua_materialSlot != 0)
 		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0);
 }
@@ -3259,7 +3267,7 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.flags |= SNAP_PROPS_ROLL;
 		p.roll = (WORD)(pActor->roll >> 16);
 	}
-	if (pActor->fua_material != pDef->fua_material)
+	if (pActor->fua_material != snap_ClassMaterial(pDef))
 	{
 		// By name, not by index: a name needs no agreement about the order the
 		// two ends read their GLDEFS in, and it travels once per change.

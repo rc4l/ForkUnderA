@@ -880,7 +880,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     marks the id), never for an actor rewriting its own, as Hexen's bats do (`netmirrorworld`
     part M).
   - Only what the entity holds away from its class travels: a flag left out means the class
-    default, which a mirror spawned from that class already has. The server keeps one slot an
+    default, which a mirror spawned from that class already has. A class's material is the one
+    its DECORATE `fua_Material` names, resolved as `InitActor` resolves it, on both ends: the
+    class defaults hold only the name, so comparing their `fua_material`, always 0, told every
+    actor of a material class its own material and never told one a script had cleared. The
+    server keeps one slot an
     entity in a table of 256, swept against the capture pass, with a generation from a single
     counter -- never from the slot, or a slot freed and taken by another entity could reuse a
     number a client had already been sent. Each client holds two bytes a slot, sent and
@@ -888,12 +892,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - The client keeps each set by NetID rather than applying and forgetting it, because the
     clients that need it never saw the change: a joiner and a re-enter. A mirror is built with
     what is known, and a set goes when its entity leaves or the map changes, since an id is
-    handed out again.
+    handed out again. A set replaces the mirror's own uniform values whole: they are let go
+    before its rows are applied, so a slot the set leaves out is the material's default, as on
+    a server that moved the actor off its material and back.
   - Radius and height are deliberately not carried: a mirror is `MF5_NOINTERACTION`, so its
     size changes nothing it draws or collides with, and the server owns every real collision.
-  - A material or a uniform only ACS sets, and no ACS compiler ships here, so the path is
-    covered by `format_test`'s codec cases and by `fua_snap_selftest`'s `entity properties`
-    block, which puts a whole event through `ApplyDelta` as a datagram carries it.
+  - A material or a uniform only ACS sets, so the codec is covered by `format_test`'s cases and
+    by `fua_snap_selftest`'s `entity properties` block, which puts a whole event through
+    `ApplyDelta` as a datagram carries it, and the path end to end by `netactorprops`, whose
+    scripts fuactl assembles: a uniform set and then dropped, and a class material cleared.
 - `info.h`, `FState::CallAction`: `g_pSnapActionSelf` saved, set to `self` and restored around
   the action call, so a cosmetic spawned inside an action knows what spawned it. Two stores and
   no call, this being the hottest path in the engine, and the pointer is read only by the

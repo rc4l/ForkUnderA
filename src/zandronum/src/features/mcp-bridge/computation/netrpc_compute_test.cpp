@@ -119,6 +119,20 @@ TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vyaw\":10.000"));
 }
 
+// [Kaori-Chani] A material and a mask of its own uniform values are listed only when it has them.
+TEST(ComputeWorldActorJson, AMaterialAndItsOwnUniformsAreListedWhenSet)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"mat\""));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"uni\""));
+	r.material = "zxglow";
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mat\":\"zxglow\"}"));
+	r.ownUniforms = 5;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mat\":\"zxglow\",\"uni\":5}"));
+	r.material.clear();
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"uni\":5}"));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {

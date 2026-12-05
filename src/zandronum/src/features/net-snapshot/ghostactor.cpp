@@ -147,11 +147,12 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		zx::actormaterials::ApplyActorMaterial(pMirror, name);
 	}
 	else
-		zx::actormaterials::ApplyActorMaterial(pMirror,
-			zx::actormaterials::MaterialName(pDef->fua_material - 1));
+		zx::actormaterials::ApplyActorMaterial(pMirror, pDef->Ext().fua_MaterialName.GetChars());
 
 	// After the material, which is what decides whether a uniform index exists at
 	// all; kind 4, as the joiner path sends an actor's own rows.
+	// [Kaori-Chani] Its own values let go first, so a slot the set leaves out is the material's.
+	zx::actormaterials::ReleaseActor(pMirror);
 	if (props.flags & SNAP_PROPS_UNIFORMS)
 	{
 		for (unsigned int u = 0; u < SNAP_PROPS_UNIFORM_SLOTS; ++u)
