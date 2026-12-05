@@ -119,6 +119,7 @@
 #include "features/compat-oldnodelay/computation/oldnodelay_compute.h" // [Doruk-Aksoy] compat_fua_oldnodelay's tics
 #include "features/bounce/computation/bounce_compute.h" // [Doruk-Aksoy] how bounces end
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
+#include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
 #include "computation/mapangle_compute.h" // [rc4l] ComputeMapThingAngle
 #include "computation/rejumpdelay_compute.h" // [rc4l] ComputeLandingDelaysJump, ComputeRisingDelaysJump
 #include "features/actormaterials/actormaterials.h" // [Doruk-Aksoy] an actor's fua_Material
@@ -285,7 +286,7 @@ size_t AActor::PointerSubstitution (DObject *old, DObject *notOld)
 	if (OwnsExt ())
 	{
 		DObject **const fields[] = { (DObject **)&FuaExt->LastLookActor, (DObject **)&FuaExt->Poisoner, (DObject **)&FuaExt->Rune,
-			(DObject **)&FuaExt->pMonsterSpot, (DObject **)&FuaExt->pPickupSpot };
+			(DObject **)&FuaExt->pMonsterSpot, (DObject **)&FuaExt->pPickupSpot, (DObject **)&FuaExt->StickHost };
 		for (DObject **field : fields)
 		{
 			if (*field == old)
@@ -308,6 +309,7 @@ void AActor::MarkPooled ()
 		GC::Mark (FuaExt->LastLookActor);
 		GC::Mark (FuaExt->Poisoner);
 		GC::Mark (FuaExt->Rune);
+		GC::Mark (FuaExt->StickHost);
 		GC::Mark ((DObject **)&FuaExt->pMonsterSpot);
 		GC::Mark ((DObject **)&FuaExt->pPickupSpot);
 		for (unsigned i = 0; i < FuaExt->dynamiclights.Size (); i++)
@@ -752,6 +754,25 @@ void AActor::Serialize (FArchive &arc)
 		ArcExt(arc, this, &ZxActorExt::BurrowEntryTexture);
 		ArcExt(arc, this, &ZxActorExt::BurrowExitTexture);
 		zx::burrow::SerializeRun(arc, this);
+	}
+	// [MGOOOOOO] features/sticky: what a stick shows, what is stuck to it, its StickHostAlpha and the stick itself, from 4570 on.
+	if (SaveVersion >= 4570)
+	{
+		ArcExt(arc, this, &ZxActorExt::StuckTo);
+		ArcExt(arc, this, &ZxActorExt::StuckTics);
+		ArcExt(arc, this, &ZxActorExt::StuckCount);
+		ArcExt(arc, this, &ZxActorExt::StuckOffsetX);
+		ArcExt(arc, this, &ZxActorExt::StuckOffsetY);
+		ArcExt(arc, this, &ZxActorExt::StuckOffsetZ);
+		ArcExt(arc, this, &ZxActorExt::StickHostAlpha);
+		ArcExt(arc, this, &ZxActorExt::StickHost);
+		ArcExt(arc, this, &ZxActorExt::StickAnchor);
+		ArcExt(arc, this, &ZxActorExt::StickFlags);
+		ArcExt(arc, this, &ZxActorExt::StickRef);
+		ArcExt(arc, this, &ZxActorExt::StickLine);
+		ArcExt(arc, this, &ZxActorExt::StickAngle);
+		if (arc.IsLoading())
+			zx::sticky::Loaded(this);
 	}
 
 	{
@@ -1944,6 +1965,9 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 			return;
 		}
 	}
+	// [MGOOOOOO] features/sticky: a missile that sticks to what it struck lives on there instead, and one already stuck lets go as it explodes.
+	if (zx::sticky::TryBegin (mo, line, target))
+		return;
 	// [rc4l] features/decals: how it was moving, for an angled mark, before the velocity is thrown away.
 	const fixed_t fuaVelX = mo->velx, fuaVelY = mo->vely, fuaVelZ = mo->velz;
 
@@ -1957,11 +1981,9 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	// [BB] If a missile hits and kills a player, it removes the SHOOTABLE flag from
 	// the killed player. Therefore, the SHOOTABLE check below is never fulfilled.
 	// As workaround we check if the target is a player.
-	if (target != NULL && ((target->flags & (MF_SHOOTABLE|MF_CORPSE)) || (target->flags6 & MF6_KILLED) || target->player ) )
+	// [MGOOOOOO] features/sticky: the test and its +HIT* pointers are the one a stick shares.
+	if (zx::sticky::Struck (mo, target))
 	{
-		if (mo->flags7 & MF7_HITTARGET)	mo->target = target;
-		if (mo->flags7 & MF7_HITMASTER)	mo->master = target;
-		if (mo->flags7 & MF7_HITTRACER)	mo->tracer = target;
 		if (target->flags & MF_NOBLOOD) nextstate = mo->FindState(NAME_Crash);
 		if (nextstate == NULL) nextstate = mo->FindState(NAME_Death, NAME_Extreme);
 	}
@@ -4615,6 +4637,10 @@ void AActor::Tick ()
 			}
 		}
 
+		// [MGOOOOOO] features/sticky: a stuck actor is placed on its host, its velocity spent, so the move below leaves it there.
+		if (zx::sticky::Stuck (this) && !zx::sticky::Tick (this))
+			return;
+
 		// [Doruk-Aksoy] features/relink-in-place: an actor still in x and y where its last link put it needs only what that relink would change.
 		const ZxRelinkAsk still = { velx != 0 || vely != 0, BlockNode != NULL, (flags & MF_NOSECTOR) || (sprev != NULL && sprev != (AActor **)(size_t)0xBeefCafe),
 			(flags & MF_NOSECTOR) != 0, x.Raw(), y.Raw(), radius.Raw() };
@@ -4984,6 +5010,13 @@ void AActor::Tick ()
 			velx = 1;
 		}
 
+		// [MGOOOOOO] features/sticky: a stuck actor is placed on its host this tic, and the movers below leave it be.
+		const bool fuaStuck = zx::sticky::Stuck (this);
+		if (fuaStuck && !zx::sticky::Tick (this))
+			return;
+		// [MGOOOOOO] features/sticky: what its own movement strikes, a burrow's tic included, may stick it.
+		zx::sticky::ImpactScope fuaImpact (this);
+
 		// [MGOOOOOO] features/burrow: a burrowing missile follows its tunnel this tic, and the movers below leave it be.
 		const bool fuaBurrowing = zx::burrow::Running (this);
 		if (fuaBurrowing && !zx::burrow::Tick (this))
@@ -4994,7 +5027,7 @@ void AActor::Tick ()
 		fixed_t oldfloorz = 0;
 		if ( player && ( player->bSpectating == false ) && ( zacompatflags & ZACOMPATF_PLASMA_BUMP_BUG ))
 			oldfloorz = P_OldXYMovement( this );
-		else if (!fuaBurrowing)
+		else if (!fuaBurrowing && !fuaStuck)
 			oldfloorz = P_XYMovement (this, cummx, cummy);
 		if (ObjectFlags & OF_EuthanizeMe)
 		{ // actor was destroyed
@@ -5013,7 +5046,8 @@ void AActor::Tick ()
 
 		}
 		// [MGOOOOOO] features/burrow: nor the Z movers, for one that burrowed this tic, began to in its XY move, or died inside.
-		if ((velz || BlockingMobj || z != floorz) && !fuaBurrowing && !zx::burrow::Running (this) && !zx::burrow::Buried (this))
+		// [MGOOOOOO] features/sticky: nor for one stuck before this tic or in its XY move.
+		if ((velz || BlockingMobj || z != floorz) && !fuaBurrowing && !zx::burrow::Running (this) && !zx::burrow::Buried (this) && !zx::sticky::Stuck (this))
 		{	// Handle Z velocity and gravity
 			if (((flags2 & MF2_PASSMOBJ) || (flags & MF_SPECIAL)) && !(i_compatflags & COMPATF_NO_PASSMOBJ))
 			{
@@ -5102,6 +5136,8 @@ void AActor::Tick ()
 			if (ObjectFlags & OF_EuthanizeMe)
 				return;		// actor was destroyed
 		}
+		// [MGOOOOOO] features/sticky: its movement is done, so what follows (its states' actions among it) raises no impact.
+		fuaImpact.Close ();
 		// [Doruk-Aksoy] features/corpse-slide: MBF's torque tips a corpse hanging over a ledge off it, where P_MobjThinker ran it, when the server asks.
 		zx::corpseslide::Tick (this);
 		P_SendBounceOffActor (this);
@@ -5990,6 +6026,9 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );
+
+	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
+	zx::sticky::Forget( this );
 
 	// [BC/BB] Free it's network ID.
 	g_ActorNetIDList.freeID ( NetID );
@@ -7946,7 +7985,13 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 
 				// [WS] Can we explode the missile?
 				if (bExplode)
+				{
+					// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, a spawn whose stick is sent once its caller sends the spawn.
+					zx::sticky::ImpactScope fuaImpact (th, true);
 					P_ExplodeMissile (th, NULL, th->BlockingMobj, bClientHasMissile);
+					if (zx::sticky::Stuck (th))
+						return true;
+				}
 			}
 			return false;
 		}
@@ -8403,8 +8448,10 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		return MissileActor;
 	}
 	// [WS] We are handling the explosion of the missile here instead of in P_CheckMissileSpawn.
+	// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, its spawn already sent.
+	zx::sticky::ImpactScope fuaImpact (MissileActor);
 	P_ExplodeMissile(MissileActor, NULL, MissileActor->BlockingMobj);
-	return NULL;
+	return zx::sticky::Stuck (MissileActor) ? MissileActor : NULL;
 }
 
 bool AActor::IsTeammate (AActor *other)

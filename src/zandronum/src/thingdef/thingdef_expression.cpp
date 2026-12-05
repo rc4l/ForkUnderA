@@ -143,6 +143,13 @@ DEFINE_EXT_MEMBER_VARIABLE(BurrowDepth)
 DEFINE_EXT_MEMBER_VARIABLE(BurrowExitX)
 DEFINE_EXT_MEMBER_VARIABLE(BurrowExitY)
 DEFINE_EXT_MEMBER_VARIABLE(BurrowExitZ)
+// [MGOOOOOO] What a stick shows and how many are stuck to an actor, so its states can tell what holds it (features/sticky).
+DEFINE_EXT_MEMBER_VARIABLE(StuckTo)
+DEFINE_EXT_MEMBER_VARIABLE(StuckTics)
+DEFINE_EXT_MEMBER_VARIABLE(StuckCount)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetX)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetY)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetZ)
 
 
 //==========================================================================

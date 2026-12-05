@@ -1768,6 +1768,7 @@ add_executable( zdoom WIN32
 	features/acs-position/acsposition.cpp
 	features/actorresize/actorresize.cpp
 	features/burrow/burrow.cpp
+	features/sticky/sticky.cpp
 	features/actor-flags/actorflags.cpp
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp

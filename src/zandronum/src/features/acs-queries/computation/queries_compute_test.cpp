@@ -17,7 +17,7 @@ TEST(AcsQueries, EachFilterKindNamesWhatItTakes)
 	EXPECT_EQ(ComputeFilterArg(kFqClass), kArgName);
 	EXPECT_EQ(ComputeFilterArg(kFqNotClass), kArgName);
 	EXPECT_EQ(ComputeFilterArg(kFqFlag), kArgName);
-	for (int kind : { kFqFriendly, kFqHostile, kFqSight, kFqExclude })
+	for (int kind : { kFqFriendly, kFqHostile, kFqSight, kFqExclude, kFqFuaStuckTo })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgHandle) << kind;
 	EXPECT_EQ(ComputeFilterArg(kFqTid), kArgNumber);
 	for (int kind : { kFqAlive, kFqDead, kFqMonster, kFqPlayer, kFqMissile, kFqShootable, kFq2D, kFqEdges })
@@ -25,6 +25,9 @@ TEST(AcsQueries, EachFilterKindNamesWhatItTakes)
 	EXPECT_EQ(ComputeFilterArg(0), kArgInvalid);
 	EXPECT_EQ(ComputeFilterArg(kFqLastKind + 1), kArgInvalid);
 	EXPECT_EQ(ComputeFilterArg(kFqNearest), kArgInvalid);
+	// [MGOOOOOO] Ours stand apart from zcommon.bcs's kinds and the sort modes.
+	EXPECT_EQ(ComputeFilterArg(kFqFuaStuckTo - 1), kArgInvalid);
+	EXPECT_EQ(ComputeFilterArg(kFqFuaStuckTo + 1), kArgInvalid);
 }
 
 TEST(AcsQueries, ClassAndFlagFiltersDefaultToSubclassesAndSet)
