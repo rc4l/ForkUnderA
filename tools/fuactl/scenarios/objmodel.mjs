@@ -15,7 +15,8 @@ export function prismObj(radius = 32, height = 96, { uzdoomSafe = false } = {}) 
   ring(0);
   ring(height);
   for (let i = 0; i < 8; i++) lines.push(`vt ${i / 8} 0`, `vt ${i / 8} 1`);
-  lines.push("vt 1 0", "vt 1 1", "vt 0.5 0.5");
+  // [Doruk-Aksoy] The cap's one coordinate is 0.4, never a texel edge at a power-of-two size, as 0.5 left each implementation to round onto either neighbour.
+  lines.push("vt 1 0", "vt 1 1", "vt 0.4 0.4");
   // [Doruk-Aksoy] Every face counter-clockwise seen from outside, as OBJ fronts are, so it draws the same with back faces culled (checked against UZDoom).
   const bottom = capFaces([1, 2, 3, 4, 5, 6, 7, 8], uzdoomSafe);
   if (!uzdoomSafe) lines.push(...bottom);
