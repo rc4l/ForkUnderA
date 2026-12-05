@@ -86,9 +86,10 @@ export function judgeApex(tracks) {
 }
 
 // [Doruk-Aksoy] The colour, the bounce type MISSILE switched, and both A_JumpIfFlagsSet markers, in one instance's rows.
-export function judgeFlags(rows, { markers = true } = {}) {
+// [Kaori-Chani] With `mirrors`, a level-3 client's, which holds no legacy actor, they are read off its mirrors instead.
+export function judgeFlags(rows, { markers = true, mirrors = false } = {}) {
   const faults = [];
-  const legacy = (c) => rows.find((r) => r.c === c && !r.mirror);
+  const legacy = (c) => rows.find((r) => r.c === c && !r.mirror === !mirrors);
   const colour = legacy("ZxColour"), sw = legacy("ZxSwitch");
   if (!colour || colour.tr !== BOTH_COLOURS) faults.push(`ZxColour's translation ${colour ? colour.tr : "missing"}, not ${BOTH_COLOURS}`);
   if (!sw || sw.bounce !== CLASSIC) faults.push(`ZxSwitch's bounce flags ${sw ? sw.bounce : "missing"}, not Doom's classic ${CLASSIC}`);
@@ -119,8 +120,9 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
     : { line: `PASS ${label}: both missiles rebounded by MBF's factors, the colour bits and the switched bounce read back`, failed: 0 };
 }
 
-export async function judgeNetplay(set, label, deps = {}) {
+export async function judgeNetplay(set, label, { config = {} } = {}, deps = {}) {
   const { waitTics = cap.waitTics, rows = actorRows } = deps;
+  const level3 = Number(config.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
   const members = [set.server, ...set.clients];
   await waitTics(set.server.c, 35);
   await execOf(deps)(set.server.c, "puke 1");
@@ -129,13 +131,16 @@ export async function judgeNetplay(set, label, deps = {}) {
   const faults = [];
   for (let k = 0; k < members.length; k++) {
     const m = members[k];
-    faults.push(...[...judgeApex(tracks[k]), ...judgeFlags(await rows(m.c), { markers: k === 0 })].map((f) => `${who(m)}: ${f}`));
+    const mirrors = level3 && k > 0;
+    faults.push(...[...judgeApex(tracks[k]), ...judgeFlags(await rows(m.c, mirrors ? { mirrors: 1 } : undefined), { markers: k === 0, mirrors })].map((f) => `${who(m)}: ${f}`));
   }
   return result(label, faults, "the server and every client saw MBF's rebounds, the colour bits and the switched bounce");
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And at legacy level 3, where each client's flags are its mirrors'.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehflags", wad: buildMbfDehFlagsPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);
