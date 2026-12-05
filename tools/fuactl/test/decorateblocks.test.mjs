@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHECKS, KIDS, STEPS, GIVES, LIVE_SPOT, LOOKS, checkClass, checksFor, checkDecorate, buildDecorate, buildMap, buildDecorateBlocksPk3, judgeWorld,
-  stepFault, judgeUzdoomLog, uzdoomChain, runInUzdoom, fieldWriteFault, FIELD_WRITE_DECORATE, FIELD_WRITE_ERROR } from "../scenarios/decorateblocks.mjs";
+  stepFault, judgeUzdoomLog, uzdoomChain, runInUzdoom, REFUSALS, refusalsFor, refusalDecorate, refusalPk3, refusalFault } from "../scenarios/decorateblocks.mjs";
+import { readPk3 } from "../src/udmf.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,25 +83,44 @@ test("the UZDoom chain runs the checks again before the steps, then quits", () =
   assert.ok(chain.endsWith("quit"));
 });
 
-test("fieldWriteFault wants the load stopped with the action named", () => {
-  assert.match(FIELD_WRITE_DECORATE, /\{ speed = 5; \}/);
-  assert.equal(fieldWriteFault(`Script error, "decorate.txt" line 7:
-${FIELD_WRITE_ERROR}
-`, "1 errors during actor postprocessing"), null);
-  assert.equal(fieldWriteFault("", null), "a native field's write did not stop the load");
-  assert.match(fieldWriteFault("other text", "1 errors during actor postprocessing"), /without "'speed' cannot be assigned/);
+test("refusalFault wants the load stopped with the refusal's message", () => {
+  const field = REFUSALS.find((r) => r.id === "fieldwrite");
+  assert.match(refusalDecorate(field), /\{ speed = 5; \}/);
+  assert.equal(refusalFault(field, `Script error, "decorate.txt" line 7:\n${field.error}\n`, true), null);
+  assert.equal(refusalFault(field, "", false), "fieldwrite (a native field only its action writes) did not stop the load");
+  assert.match(refusalFault(field, "other text", true), /without "'speed' cannot be assigned/);
+  assert.equal(refusalFault(field, field.error.replace("'speed'", "'Speed'"), true), null, "a field prints in whatever case the name table first saw");
 });
 
-test("runInUzdoom runs UZDoom on OpenGL unless asked for another backend", () => {
+test("every refusal is one actor of its own in a pk3, and UZDoom shares all but the native field write", () => {
+  assert.deepEqual(REFUSALS.filter((r) => !refusalsFor(false).includes(r)).map((r) => r.id), ["fieldwrite"]);
+  for (const r of REFUSALS) {
+    assert.match(refusalDecorate(r), new RegExp(`actor ZxRefusal_${r.id}\\b`), r.id);
+    assert.deepEqual(readPk3(refusalPk3(r)).map((f) => f.name), ["decorate.txt"], r.id);
+  }
+  assert.match(refusalDecorate(REFUSALS.find((r) => r.id === "somepaths")), /\{ if \(health > 0\) \{ return state\("Spawn"\); \} \}/);
+  // [Doruk-Aksoy] A refusal's own properties, such as the array it indexes past, go in its actor.
+  assert.match(refusalDecorate(REFUSALS.find((r) => r.id === "constindexwrite")), /\tvar int user_a\[3\];\n[^]*\{ user_a\[3\] = 1; \}/);
+});
+
+test("runInUzdoom runs UZDoom on OpenGL unless asked for another backend, the checks and then each shared refusal", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-uz-test-"));
   const seen = [];
-  const run = (o) => { seen.push(o.backend); return ""; };
+  const run = (o) => { seen.push([o.backend, path.basename(o.pk3)]); return ""; };
   assert.equal(runInUzdoom({ dir, run }).failed, 1);
   runInUzdoom({ dir, run, backend: "vulkan" });
-  assert.deepEqual(seen, ["gl", "vulkan"]);
+  const per = 1 + refusalsFor(false).length;
+  assert.deepEqual(seen.map(([b]) => b), [...Array(per).fill("gl"), ...Array(per).fill("vulkan")]);
+  assert.deepEqual(seen.slice(0, per).map(([, f]) => f), ["decorateblocks-uz.pk3", ...refusalsFor(false).map((r) => `refusal-${r.id}.pk3`)]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("fieldWriteFault finds the message whatever case the field prints in", () => {
-  assert.equal(fieldWriteFault(FIELD_WRITE_ERROR.replace("'speed'", "'Speed'"), "1 errors during actor postprocessing"), null);
+test("runInUzdoom passes a refusal UZDoom stops on with its message, and names one it loads", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateblocks-uz-test-"));
+  const refusal = (o) => refusalsFor(false).find((r) => o.pk3.endsWith(`refusal-${r.id}.pk3`));
+  const stops = (o) => { const r = refusal(o); return r ? `Script error, "decorate.txt" line 7:\n${r.error}\n` : ""; };
+  assert.ok(!runInUzdoom({ dir, run: stops }).line.includes("UZDoom:"));
+  const loads = (o) => (refusal(o) ? "MAP01 - Entryway\n" : "");
+  assert.ok(runInUzdoom({ dir, run: loads }).line.includes("UZDoom: breakoutside (a break outside a loop) did not stop the load"));
+  fs.rmSync(dir, { recursive: true, force: true });
 });

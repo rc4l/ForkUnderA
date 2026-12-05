@@ -1,7 +1,7 @@
 # features/acs-position
 
 An actor's place and size set by handle (`features/acs-handles`), as ZScript's `SetOrigin` and `A_SetSize` set them.
-Modder reference: [`docs/modding/acs/Actor_size_properties.md`](../../../../../docs/modding/acs/Actor_size_properties.md).
+Modder reference: [`docs/modding/acs/Actor_size_properties.html`](../../../../../docs/modding/acs/Actor_size_properties.html).
 
 | Number | Function | Returns |
 |---|---|---|

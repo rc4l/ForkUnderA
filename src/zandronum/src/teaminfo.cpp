@@ -47,6 +47,8 @@
 #include "team.h"
 #include "version.h"
 #include "computation/musicspec_compute.h"	// [rc4l] ComputeMusicSpec
+#include "computation/teamgame_compute.h"
+#include "gi.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -90,6 +92,7 @@ static const char *keywords_teaminfo [] = {
 	"WINNERTHEME",
 	"LOSERTHEME",
 	"ALLOWCUSTOMPLAYERCOLOR",
+	"GAME",
 	NULL
 };
 
@@ -153,6 +156,7 @@ void TEAMINFO_ParseTeam (FScanner &sc)
 	team.bCustomPlayerColorAllowed = false;
 	team.winnerthemeorder = 0;
 	team.loserthemeorder = 0;
+	int game = zx::kTeamGameUnset;
 
 	int i;
 	char *color;
@@ -246,13 +250,20 @@ void TEAMINFO_ParseTeam (FScanner &sc)
 			team.bCustomPlayerColorAllowed = true;
 			break;
 
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: a team for some games only, kept when one is Any or the running game.
+		case 16:
+			sc.MustGetString( );
+			game = zx::ComputeTeamGameLine( game, sc.Compare( "Any" ), CheckGame( sc.String, false ));
+			break;
+
 		default:
 			I_FatalError( "Unknown option '%s', on line %d in TEAMINFO.", sc.String, sc.Line );
 			break;
 		}
 	}
 
-	teams.Push (team);
+	if ( zx::ComputeTeamKept( game ))
+		teams.Push (team);
 }
 
 /*

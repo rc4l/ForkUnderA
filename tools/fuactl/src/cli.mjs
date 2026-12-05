@@ -43,6 +43,8 @@ import * as netplay from "./netplay.mjs";
 import * as netdiffMod from "./netdiff.mjs";
 import * as netcap from "./netcap.mjs";
 import { runUzdoom, logFileIn } from "./uzdoom.mjs";
+import { runAccHeader } from "./accheader.mjs";
+import { runDocs } from "./docsite.mjs";
 import { parityHarnesses, harnessArgs, runHarness, harnessOutcome, summaryLine, HARNESS_LIMIT_MS } from "./parity.mjs";
 import { changeSince, commentIssues } from "./comments.mjs";
 import { machinePatterns, patternsPath, privacyIssues } from "./privacy.mjs";
@@ -189,6 +191,8 @@ const USAGE = `fuactl <command>
   travel --to MAP [--max N] [--port P]   nextmap until the instance is on MAP, pressing use through each intermission, the way a player reached it
   quit [--port P] [--token T] [--park]   quit an instance (else the last play session) and wait until its port closes; one that refuses (no token) and whose launcher is gone is stopped as \`reap --kill\` would; exit 1 if it would not go; --park files its camera, wads and renderer first
   parity [--only lightparity,objparity] [--port P] [--api vulkan|opengl|both] [--uzdoom-backend gl|vulkan] [--limit-min N] [--out DIR]   every UZDoom parity harness (uzdoom/*parity.mjs) one at a time, each in a process of its own killed with everything it started after N minutes (20 by default), its output in DIR/<name>.log; a summary line each, exit 1 unless all passed
+  acc-header [--write]   check docs/modding/acs/fua.acs against zt-bcc's zcommon.bcs (FUACTL_BCC) and compile a call of each of its functions with ACC (FUACTL_ACC); --write regenerates it first
+  docs [--write]         check the modding docs site in docs/modding: each page's frame and sidebar, the search index and every link and anchor; --write rebuilds the frames and index first
   uzdoom --map M --chain "wait 35;puke 1;wait 35;quit" [--file a.pk3] [--out DIR]   run a UZDoom build (FUACTL_UZDOOM, else UZDoom-build/Release beside the repo) on a map, on a hidden desktop so no window shows, muted, on a config of its own, and print where its log and screenshots went; exit 1 when it logged nothing
   session [--instances N] [--seed S] [--map M] [--tics T]   run the determinism + desync check
   perf-ab [--seed S] [--map M] [--spawn CLS] [--count N] [--frames F]   deterministic perf ablation (baseline vs perturbation, causal ms delta + sim/render verdict)
@@ -631,6 +635,13 @@ async function main() {
         saveQueue(closed);
         console.log(formatItem(closed.items.find((x) => x.id === Number(words[0]))));
       } else { console.error(usage); process.exit(2); }
+      break;
+    }
+    case "acc-header":
+    case "docs": {
+      const out = (cmd === "docs" ? runDocs : runAccHeader)({ write: !!flags.write });
+      for (const l of out.lines) console.log(l);
+      process.exitCode = out.code;
       break;
     }
     case "uzdoom": {

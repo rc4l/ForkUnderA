@@ -1,10 +1,13 @@
 # mapinfo-nocoloredspritelighting
 
 **Keyword(s):** nocoloredspritelighting  
-**Provenance:** uzdoom@3aa7687d9  **Class:** PARSE-ONLY
+**Provenance:** uzdoom@3aa7687d9  **Class:** PORTED
 
-Renderer sprite-lighting toggle.
+Sprites and decals are lit without the sector's light colour. The map's choice overrides the
+player's `r_nocoloredspritelighting` (alias `gl_nocoloredspritelighting`); `features/rendersettings`
+parses it (`mapoptions.cpp`) and decides between the two (`computation/mapoptions_compute`).
 
-Recognised by ZandroX and consumed cleanly (no parse error); logged once via the
-`ZXUnhandledMapKeys[]` manifest in `src/zandronum/src/g_mapinfo.cpp` (authoritative
-keyword→SHA tracker). Not implemented here.
+## Hooks
+
+- `features/levelmesh/walldecals.cpp`: decals drop their colour.
+- `features/sprites/pspritebuild.cpp`: the weapon keeps the 3D floor's light without its colour.

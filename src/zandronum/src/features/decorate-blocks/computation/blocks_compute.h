@@ -26,6 +26,12 @@ struct LoopStep
 // [Doruk-Aksoy] A loop's answer to its body's signal: break leaves quietly, a return or a stop leaves and goes on out, anything else loops.
 LoopStep ComputeLoopStep(BlockSignal body);
 
+// [Doruk-Aksoy] UZDoom's load error for a break or continue `loopDepth` loops deep, nullptr inside a loop.
+const char *ComputeLoopJumpError(BlockSignal jump, int loopDepth);
+
+// [Doruk-Aksoy] Whether an if is dropped whole, its condition unrun, as UZDoom's "empty if statement" is: no statements on either side, an else-if counting as one.
+bool ComputeIfDropped(unsigned thenStatements, bool hasElse, bool elseIsIf, unsigned elseStatements);
+
 // [Doruk-Aksoy] Spends one of a block run's loop rounds, false once none are left.
 bool ComputeLoopBudgetSpend(int &remaining);
 
@@ -45,6 +51,12 @@ enum BlockReturn
 
 // [Doruk-Aksoy] A CustomInventory chain's result for a block, as UZDoom's CallStateChain: nothing succeeds, a state never does, a number by its truth.
 bool ComputeChainResult(BlockReturn kind, bool value);
+
+// [Doruk-Aksoy] Whether a block's returns, its run off the end counted as returning nothing, all give the same kind, as UZDoom's "Return type mismatch" demands.
+bool ComputeReturnsAgree(const BlockReturn *kinds, unsigned count);
+
+// [Doruk-Aksoy] Whether a block resolved cleanly: its statements did and no error was reported meanwhile, since an unknown name reports one yet resolves to 0.
+bool ComputeBlockResolved(bool statementsResolved, int errorsBefore, int errorsAfter);
 
 // [Doruk-Aksoy] The A_ function that writes a native field a block may not assign, or nullptr when there is none to suggest.
 const char *ComputeFieldWriteHint(const char *field);

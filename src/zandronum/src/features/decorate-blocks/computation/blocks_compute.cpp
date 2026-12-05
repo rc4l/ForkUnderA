@@ -22,6 +22,18 @@ LoopStep ComputeLoopStep(BlockSignal body)
 	}
 }
 
+const char *ComputeLoopJumpError(BlockSignal jump, int loopDepth)
+{
+	if (loopDepth > 0)
+		return nullptr;
+	return jump == kBlockBreak ? "'break' outside of a loop" : "'continue' outside of a loop";
+}
+
+bool ComputeIfDropped(unsigned thenStatements, bool hasElse, bool elseIsIf, unsigned elseStatements)
+{
+	return thenStatements == 0 && (!hasElse || (!elseIsIf && elseStatements == 0));
+}
+
 bool ComputeLoopBudgetSpend(int &remaining)
 {
 	if (remaining <= 0)
@@ -46,6 +58,21 @@ bool ComputeChainResult(BlockReturn kind, bool value)
 	default:
 		return true;
 	}
+}
+
+bool ComputeReturnsAgree(const BlockReturn *kinds, unsigned count)
+{
+	for (unsigned i = 1; i < count; i++)
+	{
+		if (kinds[i] != kinds[0])
+			return false;
+	}
+	return true;
+}
+
+bool ComputeBlockResolved(bool statementsResolved, int errorsBefore, int errorsAfter)
+{
+	return statementsResolved && errorsAfter == errorsBefore;
 }
 
 // [Doruk-Aksoy] Whether two names match, case aside, as DECORATE's names do.

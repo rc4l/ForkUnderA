@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HitRadius · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html" class="active" aria-current="page">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<p><strong><a href="https://zdoom.org/wiki/Classes:Actor">Actor</a></strong> property</p>
+<p><code>HitRadius value</code></p>
+<h1 id="hitradius">HitRadius</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> Does not exist in Zandronum 3.2 or GZDoom — it is the horizontal counterpart
+to the long-standing <a href="HitHeight.html"><code>HitHeight</code></a> / <code>ProjectilePassHeight</code>.</p>
+<p><strong>Works in netgames.</strong> A class default, derived identically on client and server.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>Defines the radius of this actor for the purposes of being <strong>hit</strong>, independent of the <code>Radius</code>
+it moves with.</p>
+<p>If this is <code>0</code>, the actor's <code>Radius</code> is used. If it is positive, that value replaces <code>Radius</code>
+when deciding whether an attack connects — larger to make the actor shootable outside its
+collision box, smaller to let attacks pass through the margin.</p>
+<p>Default is <code>0</code>.</p>
+<p>This lets an actor be a bigger target than it is an obstacle. A boss can be hittable across a
+96-unit span while still walking through a 128-unit corridor, because movement collision keeps
+using <code>Radius</code> and is completely unaffected.</p>
+<p>Notes:</p>
+<ul>
+<li>Like <code>Radius</code>, this is a <strong>half-width</strong> measured from the actor's centre, not a diameter.</li>
+<li>It applies to projectiles, hitscan, autoaim, splash damage, bot targeting and the HUD
+crosshair — but never to movement or to Use interactions. See
+<a href="Attack_hitbox.html#what-honours-the-attack-hitbox">Attack hitbox</a> for the full table.</li>
+<li>A value <strong>larger</strong> than <code>Radius</code> also widens how the actor is linked into the blockmap, so
+attack sweeps can reach it. Movement is unaffected.</li>
+<li>A value larger than <code>Radius</code> additionally triggers a line-of-sight check to stop the widened
+box poking through windows and railings. That check is centre-based, so an actor whose centre
+is behind cover is not hittable through the widened box even on an exposed edge — see
+<a href="Attack_hitbox.html#widening-narrowing-and-bleed">Attack hitbox</a>.</li>
+<li>A value <strong>smaller</strong> than <code>Radius</code> makes attacks pass through the band between the two, without
+detonating, bouncing or ripping.</li>
+<li>Unlike <a href="HitHeight.html"><code>HitHeight</code></a>, negative values have no special meaning here; anything
+that is not positive falls back to <code>Radius</code>.</li>
+<li>Crouching does not affect this, since crouching does not change an actor's radius.</li>
+</ul>
+<p><strong><code>ProjectilePassRadius</code> is an accepted alias</strong> for this property. <code>HitRadius</code> is the canonical
+name; the alias exists so the two extents can be written in matching style.</p>
+<h2 id="examples">Examples</h2>
+<p>A boss that is easy to hit but no harder to fight around than an Imp. Its collision box is
+unchanged, so it navigates the map exactly as before, but shots land anywhere within 96 units of
+its centre.</p>
+<pre><code>ACTOR BroadBoss : BaronOfHell
+{
+    Radius 24        // physical — unchanged, still fits normal corridors
+    Height 64        // physical — unchanged
+    HitRadius 96     // shootable out to 96 units from centre
+    HitHeight 96     // and up to 96 units tall
+}
+</code></pre>
+<p>A thin pole that is annoying to shoot at its true width, given a forgiving target box without
+becoming an obstacle players bump into:</p>
+<pre><code>ACTOR SlenderTotem : TallGreenColumn
+{
+    Radius 8
+    HitRadius 24
+}
+</code></pre>
+<p>The reverse — a decoration whose collision box has to stay wide so players cannot walk through
+it, but which shots should mostly ignore:</p>
+<pre><code>ACTOR WireFence : TechPillar
+{
+    Radius 32        // still blocks movement across its full width
+    HitRadius 8      // but bullets pass through everything outside the centre
+}
+</code></pre>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="Attack_hitbox.html">Attack hitbox</a> — how the attack box relates to the physical box, and which
+attack paths honour it</li>
+<li><a href="HitHeight.html">HitHeight</a> — the vertical counterpart</li>
+<li><a href="https://zdoom.org/wiki/Actor_properties#Collisions_and_physics">Radius</a> — the physical
+movement radius this overrides for attacks only</li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/Attack_hitbox.html"><span>Previous</span>Attack hitbox</a><a class="pn next" href="../decorate/HitHeight.html"><span>Next</span>HitHeight</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/HitRadius.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

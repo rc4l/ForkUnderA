@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Render flags · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html" class="active" aria-current="page">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<p><strong><a href="https://zdoom.org/wiki/Classes:Actor">Actor</a></strong> flags</p>
+<p><code>+XFLIP</code>, <code>+YFLIP</code>, <code>+SPRITEFLIP</code>, <code>+DONTFLIP</code>, <code>+ROLLCENTER</code>, <code>+SQUAREPIXELS</code>, <code>+STRETCHPIXELS</code>, <code>+BILLBOARDFACECAMERA</code>,
+<code>+BILLBOARDNOFACECAMERA</code>, <code>+INVISIBLEINMIRRORS</code>, <code>+ONLYVISIBLEINMIRRORS</code>, <code>+NODYNAMICLIGHTING</code>, <code>+LIGHTMULTALPHA</code>,
+<code>+ZDOOMTRANS</code>, <code>+FLIPSPRITEOFFSETX</code>, <code>+FLIPSPRITEOFFSETY</code>, <code>+FLATSPRITE</code>, <code>+WALLSPRITE</code></p>
+<h1 id="render-flags">Render flags</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>UZDoom's</strong>, under its names. Not in Zandronum 3.3.</p>
+<p><strong>Works in netgames.</strong> A class's flags are the same on server and clients, and <code>A_ChangeFlag</code> on one
+reaches every client and players who join later.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+XFLIP</code></td>
+<td>The picture is drawn mirrored left to right; which rotation shows does not change.</td>
+</tr>
+<tr>
+<td><code>+YFLIP</code></td>
+<td>The sprite is drawn upside down.</td>
+</tr>
+<tr>
+<td><code>+SPRITEFLIP</code></td>
+<td>The actor is drawn as its own mirror image: each rotation is picked as if seen from the other side, then mirrored.</td>
+</tr>
+<tr>
+<td><code>+DONTFLIP</code></td>
+<td>Accepted for UZDoom's mods; its hardware renderer does not read it, and neither do ours.</td>
+</tr>
+<tr>
+<td><code>+ROLLCENTER</code></td>
+<td>A <code>+ROLLSPRITE</code> roll turns about the sprite's middle instead of the actor's feet.</td>
+</tr>
+<tr>
+<td><code>+SQUAREPIXELS</code></td>
+<td>The sprite is drawn with square pixels, undoing the map's tall-pixel stretch. A rolled sprite always is.</td>
+</tr>
+<tr>
+<td><code>+STRETCHPIXELS</code></td>
+<td>A rolled sprite keeps the tall-pixel stretch.</td>
+</tr>
+<tr>
+<td><code>+BILLBOARDFACECAMERA</code></td>
+<td>The sprite turns to face the camera's position, not just lie square to the view.</td>
+</tr>
+<tr>
+<td><code>+BILLBOARDNOFACECAMERA</code></td>
+<td>The sprite stays square to the view when <code>r_billboard_faces_camera</code> turns every other sprite.</td>
+</tr>
+<tr>
+<td><code>+INVISIBLEINMIRRORS</code></td>
+<td>Mirrors do not show the actor.</td>
+</tr>
+<tr>
+<td><code>+ONLYVISIBLEINMIRRORS</code></td>
+<td>Only mirrors show the actor.</td>
+</tr>
+<tr>
+<td><code>+NODYNAMICLIGHTING</code></td>
+<td>Dynamic lights do not light the actor's sprite or model; it takes the sector's light alone.</td>
+</tr>
+<tr>
+<td><code>+LIGHTMULTALPHA</code></td>
+<td>A light the actor carries is dimmed by the actor's alpha.</td>
+</tr>
+<tr>
+<td><code>+ZDOOMTRANS</code></td>
+<td>The actor's translucency came with ZDoom, so &quot;Classic Transparency&quot; (<code>r_vanillatrans</code>) can draw it opaque.</td>
+</tr>
+<tr>
+<td><code>+FLIPSPRITEOFFSETX</code></td>
+<td><code>A_SpriteOffset</code>'s x moves the sprite left instead of right.</td>
+</tr>
+<tr>
+<td><code>+FLIPSPRITEOFFSETY</code></td>
+<td><code>A_SpriteOffset</code>'s y moves the sprite up instead of down.</td>
+</tr>
+<tr>
+<td><code>+FLATSPRITE</code></td>
+<td>The sprite lies flat at the actor's height, its top the way the actor faces, tilted by its pitch and turned by its roll. It shows its first rotation unless <code>+SPRITEANGLE</code>.</td>
+</tr>
+<tr>
+<td><code>+WALLSPRITE</code></td>
+<td>The sprite stands square to the actor's angle instead of to the view.</td>
+</tr>
+</tbody>
+</table>
+<p><code>r_billboard_faces_camera</code> and <code>r_force_cambbpref</code> are UZDoom's <code>gl_billboard_faces_camera</code> and
+<code>hw_force_cambbpref</code>, under either name. <code>r_force_cambbpref 1</code> ignores both billboard flags.</p>
+<p><code>r_vanillatrans</code>: <code>0</code> never draws a <code>ZDOOMTRANS</code> actor opaque, <code>1</code> always does, <code>-1</code> only the engine's own, <code>2</code> when a
+DEHACKED patch kept the flag on a thing it changed, and <code>3</code> unless a mod's own class has it.</p>
+<h2 id="examples">Examples</h2>
+<pre><code>// A bat that hangs from the ceiling: the same frames as the flying one, drawn upside down.
+actor HangingBat
+{
+    Radius 12
+    Height 16
+    +SPAWNCEILING
+    +NOGRAVITY
+    +YFLIP
+    States
+    {
+    Spawn:
+        SKUL AB 8
+        Loop
+    }
+}
+</code></pre>
+<pre><code>// A spinning pinwheel decoration that turns about its middle, keeping its pixels square as it turns.
+actor Pinwheel
+{
+    Radius 8
+    Height 32
+    +ROLLSPRITE
+    +ROLLCENTER
+    +SQUAREPIXELS
+    States
+    {
+    Spawn:
+        BAR1 A 1 A_SetRoll(roll + 6)
+        Loop
+    }
+}
+</code></pre>
+<pre><code>// A torch pair: the left one is the right one mirrored, and neither turns as a flat card when the camera walks past.
+actor RightTorch : RedTorch
+{
+    +BILLBOARDFACECAMERA
+}
+
+actor LeftTorch : RightTorch
+{
+    +XFLIP
+}
+</code></pre>
+<pre><code>// A left-handed zombie: seen from its left side it shows the right side's frames, mirrored, so its rifle is in the other hand.
+actor LeftyZombie : ZombieMan
+{
+    +SPRITEFLIP
+}
+</code></pre>
+<pre><code>// A vampire with no reflection, and its reflection-only ghost.
+actor Vampire : ZombieMan
+{
+    +INVISIBLEINMIRRORS
+}
+
+actor MirrorGhost : ZombieMan
+{
+    +ONLYVISIBLEINMIRRORS
+    -SHOOTABLE
+    -SOLID
+}
+</code></pre>
+<pre><code>// A ghostly light whose glow fades with it, on a sprite that ignores the room's coloured lights.
+actor FadingWisp
+{
+    Radius 8
+    Height 16
+    RenderStyle Add
+    Alpha 0.6
+    +NOGRAVITY
+    +LIGHTMULTALPHA
+    +NODYNAMICLIGHTING
+    States
+    {
+    Spawn:
+        BAL1 AB 4 Bright A_FadeOut(0.01)
+        Loop
+    }
+}
+</code></pre>
+<pre><code>// A translucent ghost marine that &quot;Classic Transparency&quot; draws opaque, as vanilla Doom would have.
+actor GhostMarine : ZombieMan
+{
+    RenderStyle Translucent
+    Alpha 0.5
+    +ZDOOMTRANS
+}
+</code></pre>
+<pre><code>// A rune glowing on the floor, turning slowly, and a banner standing square to the way it was placed.
+actor FloorRune
+{
+    Radius 16
+    Height 2
+    +NOINTERACTION
+    +FLATSPRITE
+    States
+    {
+    Spawn:
+        SOUL A 1 Bright A_SetAngle(angle + 2)
+        Loop
+    }
+}
+
+actor StandingBanner
+{
+    Radius 16
+    Height 56
+    +WALLSPRITE
+    States
+    {
+    Spawn:
+        COLU A -1
+        Stop
+    }
+}
+</code></pre>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-uzdoom/README.md"><code>src/zandronum/src/features/decorate-uzdoom/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/ThruBits.html"><span>Previous</span>ThruBits</a><a class="pn next" href="../decorate/MBF21_in_DECORATE.html"><span>Next</span>MBF21 in DECORATE</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/Render_flags.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

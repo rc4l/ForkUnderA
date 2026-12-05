@@ -56,7 +56,9 @@
 #include "colormatcher.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
+#include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/blocks.h"
+#include "a_pickups.h"
 #include "version.h"
 #include "templates.h"
 
@@ -277,6 +279,29 @@ void ParseStates(FScanner &sc, FActorInfo * actor, AActor * defaults, Baggage &b
 	FState state;
 	char lastsprite[5]="";
 
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: States(Actor, Overlay, Weapon, Item) names who the block's states run for, else the class's default does.
+	using namespace zx::decorateuzdoom;
+	const PClass *cls = actor->Class;
+	int use = ComputeDefaultStateUse(cls->IsDescendantOf(RUNTIME_CLASS(AWeapon)), cls->IsDescendantOf(RUNTIME_CLASS(ACustomInventory)));
+	if (sc.CheckString("("))
+	{
+		use = 0;
+		do
+		{
+			sc.MustGetString();
+			const int named = ComputeStateQualifier(sc.String);
+			if (named == 0)
+				sc.ScriptError("Unknown state block qualifier %s", sc.String);
+			use |= named;
+		} while (sc.CheckString(","));
+		sc.MustGetStringName(")");
+	}
+	struct ParsingUse
+	{
+		explicit ParsingUse(bool ambiguous) { StateParams.SetParsingSelfAmbiguous(ambiguous); }
+		~ParsingUse() { StateParams.SetParsingSelfAmbiguous(false); }
+	} parsingUse(ComputeSelfAmbiguous(use));
+
 	sc.MustGetStringName ("{");
 	sc.SetEscape(false);	// disable escape sequences in the state parser
 	while (!sc.CheckString ("}") && !sc.End)
@@ -458,7 +483,7 @@ do_stop:
 				// [Doruk-Aksoy] features/decorate-blocks: a { } block, its brace on this line or the next (uzdoom@99fc685a01).
 				if (sc.Compare("{"))
 				{
-					zx::decorateblocks::ParseBlockState(sc, bag.Info->Class, state, statestring);
+					zx::decorateblocks::ParseBlockState(sc, bag.Info->Class, state);
 					goto endofstate;
 				}
 

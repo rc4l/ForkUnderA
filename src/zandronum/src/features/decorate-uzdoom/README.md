@@ -39,6 +39,11 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 - A jump target that is no quoted label (uzdoom@db9f4c1385) is a state as it is, or a frame offset from the jumping
   frame: a constant one placed when the class's states are, any other counted when it runs and held to 0..32767
   (`CreateJumpOffset`, `ComputeStateByOffset`). `state(N)` counts the same way.
+- `States(Actor, Overlay, Weapon, Item)` names who a block's states run for, else a weapon's run for the weapon and a
+  CustomInventory's for the item, as UZDoom's `DefaultStateUsage`. In such a state self is the player, so a variable
+  only the weapon or item declares warns as UZDoom's `FxIdentifier` does, and reads checked: the declared slot when self
+  is of the class, else self's own variable of that name and shape, else zeros, never the weapon's offset on the player
+  (`computation/stateusage_compute`). UZDoom also stops loading when a weapon or pickup chain reaches such a read.
 
 `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors, since our `P_CheckMove` takes no `PCM_` flags. `GetZAt`
 does not pass through portals.
@@ -496,9 +501,14 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `cl_main.cpp` (`client_PSpriteState`), `mcp_rpc.cpp` and `features/mcp-bridge`'s `PSpriteLayerRow` (`player.layers`),
   `wadsrc/static/actors/shared/inventory.txt`, `constants.txt`, `tools/data/protocol-snapshot.txt`.
 
+- State use: `thingdef/thingdef_states.cpp` (`ParseStates`'s qualifier and use), `thingdef/thingdef.h` and
+  `thingdef/thingdef_expression.cpp` (`FStateExpression::selfAmbiguous`, `ResolveAll`, `FxIdentifier::Resolve`'s
+  warning, `FxClassMember`'s `ownerCheck`), `thingdef/thingdef_exp.{h,cpp}` (`FCompileContext::selfAmbiguous`,
+  `ParseExpression`, `ParseFunctionCall`).
 - `thingdef/thingdef_function.cpp`: `FxGlobalFunctionCall::StaticCreate` asks `CreateGlobalCall` for a name it lacks.
 - `thingdef/thingdef_expression.cpp`: the new `DEFINE_MEMBER_VARIABLE`s; `FxFunctionCall::Resolve` no longer resolves a
-  null call; `FxArrayElement` reads float arrays.
+  null call; `FxArrayElement` reads float arrays, and refuses a constant index past the array at load
+  (`ComputeArrayIndexInBounds`).
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
 - `thingdef/thingdef_codeptr.cpp`: the user-variable setters, `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and

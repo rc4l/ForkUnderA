@@ -67,3 +67,22 @@ TEST(NameTextEquals, IgnoresCaseAndTakesNullAsEmpty)
 	EXPECT_TRUE(ComputeNameTextEquals(nullptr, ""));
 	EXPECT_TRUE(ComputeNameTextEquals("", nullptr));
 }
+
+TEST(OldActorMethod, OnlyTheOlderFunctionsUZDoomsActorHasAsMethods)
+{
+	EXPECT_TRUE(ComputeIsOldActorMethod("CheckClass"));
+	EXPECT_TRUE(ComputeIsOldActorMethod("ispointerequal"));
+	EXPECT_TRUE(ComputeIsOldActorMethod("OVERLAYID"));
+	EXPECT_FALSE(ComputeIsOldActorMethod("Sin"));
+	EXPECT_FALSE(ComputeIsOldActorMethod("Sqrt"));
+	EXPECT_FALSE(ComputeIsOldActorMethod(""));
+}
+
+TEST(ArrayIndex, InsideFromZeroToOneBeforeTheSize)
+{
+	EXPECT_TRUE(ComputeArrayIndexInBounds(0, 3));
+	EXPECT_TRUE(ComputeArrayIndexInBounds(2, 3));
+	EXPECT_FALSE(ComputeArrayIndexInBounds(3, 3));
+	EXPECT_FALSE(ComputeArrayIndexInBounds(-1, 3));
+	EXPECT_FALSE(ComputeArrayIndexInBounds(0, 0));
+}

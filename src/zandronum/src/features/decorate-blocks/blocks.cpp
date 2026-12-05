@@ -28,15 +28,24 @@ extern AActor *g_pSnapActionSelf;
 namespace zx { namespace decorateblocks {
 
 class FxBlockCall;
+class ReturnStatement;
 
-// [Doruk-Aksoy] The block being parsed: its class, its frame's letters and the calls it makes.
+// [Doruk-Aksoy] The block being parsed: its class, the calls it makes and its returns.
 struct BlockParse
 {
 	PClass *cls;
-	FString statestring;
 	TArray<FxBlockCall *> calls;
+	TArray<ReturnStatement *> returns;
+	int loops = 0;	// [Doruk-Aksoy] how many loops the statement being parsed sits in
 };
 static BlockParse *g_parse = nullptr;
+
+// [Doruk-Aksoy] A loop body's parse, counted in the block's loop depth while it lasts.
+struct LoopBodyParse
+{
+	LoopBodyParse() { ++g_parse->loops; }
+	~LoopBodyParse() { --g_parse->loops; }
+};
 
 // [Doruk-Aksoy] One run of a block: whose frame it is, what its calls captured, and what it gave back.
 struct BlockRun
@@ -70,6 +79,8 @@ public:
 	virtual ~BlockStatement() {}
 	virtual bool Resolve(FCompileContext &ctx) = 0;
 	virtual BlockSignal Exec(BlockRun &run) = 0;
+	// [Doruk-Aksoy] Whether it ends in a return as UZDoom's ParseActions reads it: a return, or an if and else that both do.
+	virtual bool EndsWithReturn() const { return false; }
 };
 
 // [Doruk-Aksoy] Resolves one expression of a statement in place, a condition as a truth value.
@@ -110,6 +121,7 @@ public:
 		}
 		return kBlockNext;
 	}
+	bool EndsWithReturn() const { return items.Size() > 0 && items[items.Size() - 1]->EndsWithReturn(); }
 };
 
 class ExpressionStatement : public BlockStatement
@@ -130,8 +142,9 @@ class IfStatement : public BlockStatement
 {
 	FxExpression *cond;
 	BlockStatement *yes, *no;
+	bool dropped;	// [Doruk-Aksoy] both sides empty, so its condition never runs (ComputeIfDropped)
 public:
-	IfStatement(FxExpression *c, BlockStatement *y, BlockStatement *n) : cond(c), yes(y), no(n) {}
+	IfStatement(FxExpression *c, BlockStatement *y, BlockStatement *n, bool d) : cond(c), yes(y), no(n), dropped(d) {}
 	~IfStatement() { SAFE_DELETE(cond); delete yes; delete no; }
 	bool Resolve(FCompileContext &ctx)
 	{
@@ -140,10 +153,13 @@ public:
 	}
 	BlockSignal Exec(BlockRun &run)
 	{
+		if (dropped)
+			return kBlockNext;
 		if (Truth(cond, run))
 			return yes->Exec(run);
 		return no != nullptr ? no->Exec(run) : kBlockNext;
 	}
+	bool EndsWithReturn() const { return no != nullptr && yes->EndsWithReturn() && no->EndsWithReturn(); }
 };
 
 // [Doruk-Aksoy] while, do-while and for, which differ only in where the test sits and what runs before and after each round.
@@ -206,6 +222,9 @@ public:
 		}
 		return kBlockReturn;
 	}
+	bool EndsWithReturn() const { return true; }
+	// [Doruk-Aksoy] What it gives back, once resolved: nothing, a state, or a value.
+	BlockReturn Kind() const { return expr == nullptr ? kReturnNothing : expr->ValueType == VAL_State ? kReturnState : kReturnValue; }
 };
 
 
@@ -422,6 +441,7 @@ class FxBlock : public FxExpression
 public:
 	SequenceStatement *body;
 	TArray<FxBlockCall *> calls;
+	TArray<ReturnStatement *> returns;
 	bool warned;
 
 	FxBlock(SequenceStatement *b, const FScriptPosition &pos) : FxExpression(pos), body(b), warned(false)
@@ -432,8 +452,23 @@ public:
 	FxExpression *Resolve(FCompileContext &ctx)
 	{
 		CHECKRESOLVED();
-		if (!body->Resolve(ctx))
+		// [Doruk-Aksoy] A block resolves after the parse's error count is checked, so an error inside it fails the block itself.
+		const int errorsBefore = FScriptPosition::ErrorCounter;
+		const bool statementsResolved = body->Resolve(ctx);
+		if (!ComputeBlockResolved(statementsResolved, errorsBefore, FScriptPosition::ErrorCounter))
 		{
+			delete this;
+			return nullptr;
+		}
+		// [Doruk-Aksoy] UZDoom ends a block that does not end in a return with a bare one, which every other return must then match.
+		TArray<BlockReturn> kinds;
+		for (unsigned i = 0; i < returns.Size(); i++)
+			kinds.Push(returns[i]->Kind());
+		if (!body->EndsWithReturn())
+			kinds.Push(kReturnNothing);
+		if (!ComputeReturnsAgree(kinds.Size() > 0 ? &kinds[0] : nullptr, kinds.Size()))
+		{
+			ScriptPosition.Message(MSG_ERROR, "Return type mismatch");
 			delete this;
 			return nullptr;
 		}
@@ -462,11 +497,27 @@ static BlockStatement *ParseIf(FScanner &sc)
 	sc.MustGetStringName("(");
 	FxExpression *cond = ParseOpenExpression(sc);
 	sc.MustGetStringName(")");
-	BlockStatement *yes = ParseBraced(sc);
+	const FScriptPosition pos(sc);
+	SequenceStatement *yes = ParseBraced(sc);
 	BlockStatement *no = nullptr;
+	bool elseIsIf = false;
+	unsigned elseStatements = 0;
 	if (sc.CheckString("else"))
-		no = sc.CheckString("if") ? ParseIf(sc) : ParseBraced(sc);
-	return new IfStatement(cond, yes, no);
+	{
+		elseIsIf = sc.CheckString("if");
+		if (elseIsIf)
+			no = ParseIf(sc);
+		else
+		{
+			SequenceStatement *braced = ParseBraced(sc);
+			elseStatements = braced->items.Size();
+			no = braced;
+		}
+	}
+	const bool dropped = ComputeIfDropped(yes->items.Size(), no != nullptr, elseIsIf, elseStatements);
+	if (dropped)
+		pos.Message(MSG_WARNING, "empty if statement");
+	return new IfStatement(cond, yes, no, dropped);
 }
 
 static BlockStatement *ParseWhile(FScanner &sc)
@@ -474,12 +525,20 @@ static BlockStatement *ParseWhile(FScanner &sc)
 	sc.MustGetStringName("(");
 	FxExpression *cond = ParseOpenExpression(sc);
 	sc.MustGetStringName(")");
+	LoopBodyParse inLoop;
 	return new LoopStatement(nullptr, cond, nullptr, ParseBraced(sc), true);
+}
+
+// [Doruk-Aksoy] A do-while's body, parsed inside its loop.
+static BlockStatement *ParseLoopBody(FScanner &sc)
+{
+	LoopBodyParse inLoop;
+	return ParseBraced(sc);
 }
 
 static BlockStatement *ParseDoWhile(FScanner &sc)
 {
-	BlockStatement *body = ParseBraced(sc);
+	BlockStatement *body = ParseLoopBody(sc);
 	sc.MustGetStringName("while");
 	sc.MustGetStringName("(");
 	FxExpression *cond = ParseOpenExpression(sc);
@@ -504,7 +563,7 @@ static BlockStatement *ParseFor(FScanner &sc)
 	FxExpression *init = ParseOptional(sc, ";");
 	FxExpression *cond = ParseOptional(sc, ";");
 	FxExpression *iter = ParseOptional(sc, ")");
-	return new LoopStatement(init, cond, iter, ParseBraced(sc), true);
+	return new LoopStatement(init, cond, iter, ParseLoopBody(sc), true);
 }
 
 static BlockStatement *ParseStatement(FScanner &sc)
@@ -518,10 +577,16 @@ static BlockStatement *ParseStatement(FScanner &sc)
 	if (sc.Compare("for"))
 		return ParseFor(sc);
 	if (sc.Compare("return"))
-		return new ReturnStatement(ParseOptional(sc, ";"));
+	{
+		ReturnStatement *ret = new ReturnStatement(ParseOptional(sc, ";"));
+		g_parse->returns.Push(ret);
+		return ret;
+	}
 	if (sc.Compare("break") || sc.Compare("continue"))
 	{
 		const BlockSignal signal = sc.Compare("break") ? kBlockBreak : kBlockContinue;
+		if (const char *outside = ComputeLoopJumpError(signal, g_parse->loops))
+			sc.ScriptError("%s", outside);
 		sc.MustGetStringName(";");
 		return new JumpStatement(signal);
 	}
@@ -554,11 +619,10 @@ static SequenceStatement *ParseSequence(FScanner &sc)
 
 static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall);
 
-void ParseBlockState(FScanner &sc, PClass *cls, FState &state, const FString &statestring)
+void ParseBlockState(FScanner &sc, PClass *cls, FState &state)
 {
 	BlockParse parse;
 	parse.cls = cls;
-	parse.statestring = statestring;
 	BlockParse *const outer = g_parse;
 	g_parse = &parse;
 	const FScriptPosition pos(sc);
@@ -581,6 +645,7 @@ void ParseBlockState(FScanner &sc, PClass *cls, FState &state, const FString &st
 	}
 	FxBlock *block = new FxBlock(body, pos);
 	block->calls = parse.calls;
+	block->returns = parse.returns;
 	const int index = StateParams.Reserve(1, cls);
 	StateParams.Set(index, block);
 	state.ActionFunc = ZxRunBlock;
@@ -597,7 +662,8 @@ FxExpression *ParseActionCall(FScanner &sc, const PClass *cls, FName name)
 		return nullptr;
 	PSymbolActionFunction *afd = static_cast<PSymbolActionFunction *>(sym);
 	const FScriptPosition pos(sc);
-	const int index = ParseActionParameters(sc, g_parse->cls, afd, g_parse->statestring, zx::decorateuzdoom::ParsingStateIndex());
+	// [Doruk-Aksoy] No frame letters: UZDoom takes a block call's jump offset on a line of several frames, counted from its first.
+	const int index = ParseActionParameters(sc, g_parse->cls, afd, FString(), zx::decorateuzdoom::ParsingStateIndex());
 	const bool returnsState = ComputeCallReturnsState(name.GetChars(), strpbrk(afd->Arguments.GetChars(), "lL") != nullptr);
 	FxBlockCall *call = new FxBlockCall(afd->Function, index - 1, returnsState, pos);
 	g_parse->calls.Push(call);
