@@ -402,12 +402,13 @@ export async function stopInstance(inst, graceMs = 4000, deps = {}) {
   return how;
 }
 
-async function endInstance(inst, graceMs, { killPid = (pid) => process.kill(pid), read = readStdioLog } = {}) {
+// [Doruk-Aksoy] `signal` SIGKILL ends the engine without its shutdown handlers on every platform, where the SIGTERM default is a clean quit on Linux and macOS.
+async function endInstance(inst, graceMs, { killPid = (pid, sig) => process.kill(pid, sig), read = readStdioLog, signal = "SIGTERM" } = {}) {
   if (!inst.proc || inst.proc.exitCode != null || inst.proc.signalCode) return "already-exited";
   const gone = exited(inst.proc, graceMs);
   // [Doruk-Aksoy] A hidden instance's engine is ended itself: hiddenrun, waiting on it, exits once Windows has closed the engine's files and sockets, where ending hiddenrun left them held for a while after (a database still locked, a game port still bound).
   const engine = inst.hidden ? hiddenEnginePid(read(inst)) : null;
-  try { if (engine) killPid(engine); else inst.proc.kill("SIGTERM"); } catch { /* ignore */ }
+  try { if (engine) killPid(engine, signal); else inst.proc.kill(signal); } catch { /* ignore */ }
   let how = "clean";
   if (!(await gone)) {
     try { inst.proc.kill("SIGKILL"); } catch { /* ignore */ }

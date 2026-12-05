@@ -556,6 +556,17 @@ test("an instance asked to stop goes cleanly, or is killed when it will not", as
   assert.deepEqual(stuck.asked, ["SIGTERM", "SIGKILL"]);
 });
 
+// [Doruk-Aksoy] dbedge's hard kill was a SIGTERM on Linux, which the engine answers with a clean quit that pruned the outbox the case looks for.
+test("a stop asked for SIGKILL sends it, to the engine a hidden launch names too", async () => {
+  const proc = fakeProc();
+  proc.kill = (sig) => { proc.asked.push(sig); proc.emit("exit", null, sig); };
+  assert.equal(await stopInstance({ proc }, 1000, { signal: "SIGKILL" }), "clean");
+  assert.deepEqual(proc.asked, ["SIGKILL"]);
+  const helper = fakeProc(), sent = [];
+  await stopInstance({ proc: helper, hidden: true }, 1000, { signal: "SIGKILL", read: () => "hiddenrun: pid 77\n", killPid: (pid, sig) => { sent.push([pid, sig]); helper.emit("exit", 0, null); } });
+  assert.deepEqual(sent, [[77, "SIGKILL"]]);
+});
+
 // [Doruk-Aksoy] Ending hiddenrun let stop return while Windows still held the engine's files: dbedge read a locked database, netgames found their port bound.
 test("a hidden instance is stopped by ending its engine, then waiting for hiddenrun to see it gone", async () => {
   const helper = fakeProc();
