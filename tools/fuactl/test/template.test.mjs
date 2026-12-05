@@ -367,6 +367,9 @@ test("with no UZDoom an API run judges a UZDoom scenario's picture against our V
   assert.deepEqual(o.boxes.MAP01.wall.pair, ["vk", "ogl_vk"]);
   assert.equal(o.boxes.MAP01.wall.ceiling, OPENGL_CEILING);
   assert.equal(o.pinTics, true, "kept, so compareTemplate pins both of ours to the same tics");
+  // [Doruk-Aksoy] Ours drew without the framing they have beside UZDoom, so each screenshot's console notice landed in the next picture (objmodel on Linux).
+  const own = linux({ name: "sky", sides: [{ name: "uz", uzdoom: true }, { name: "vk", launchCvars: { crosshair: 6 } }], boxes });
+  for (const s of own.sides) assert.deepEqual({ ...s.launchCvars, fua_debug_frameclock: undefined }, { ...OURS_BESIDE_UZDOOM, crosshair: 6, fua_debug_frameclock: undefined }, s.name);
   assert.deepEqual(linux({ name: "d", boxes }).sides.map((s) => s.name), ["vk", "ogl_vk"], "compareTemplate's default sides are UZDoom's too");
   assert.match(linux({ name: "probe", sides: [{ name: "uz", uzdoom: true }, { name: "vk" }] }, compareCounter).skip, /judged by UZDoom's own run/);
   assert.deepEqual(linux({ name: "s", sides: [{ name: "vk" }], boxes }).sides.map((s) => s.name), ["vk", "ogl_vk"], "a scenario of ours alone is as before");

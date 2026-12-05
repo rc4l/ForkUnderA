@@ -356,7 +356,8 @@ export function apiOptions(api, { uzdoom = true } = {}) {
     // [Doruk-Aksoy] With no UZDoom on the machine (Linux), a picture judged against UZDoom is judged against our Vulkan instead, and a scenario judged by UZDoom's own run is skipped.
     if (!uzdoom && judgedAgainstUzdoom(opts, compare)) {
       if (!picturesAsTemplate(compare)) return { skip: "it is judged by UZDoom's own run, and --no-uzdoom has none" };
-      return apiOptions(api)({ ...opts, sides: (opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
+      // [Doruk-Aksoy] Ours keep the framing they draw with beside UZDoom, so both pictures are taken as on a machine that has it.
+      return apiOptions(api)({ ...opts, sides: ComputeMatchedSides(opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
     }
     const sides = opts.sides || UZDOOM_VS_OURS;
     const ours = sides.filter((s) => !s.uzdoom);

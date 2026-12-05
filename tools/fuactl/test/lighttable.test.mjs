@@ -43,8 +43,8 @@ test("a pass treats compareEachSetting as compareTemplate: UZDoom stays the refe
   assert.ok(picturesAsTemplate(compareEachSetting) && picturesAsTemplate(compareTemplate) && !picturesAsTemplate(async () => ({})));
   assert.ok(judgedAgainstUzdoom(opts, compareEachSetting));
   assert.deepEqual(apiOptions("opengl")(opts, compareEachSetting).sides, [{ name: "uz", uzdoom: true }, { name: "vk", api: "opengl" }]);
-  const alone = apiOptions("opengl", { uzdoom: false })(opts, compareEachSetting);
-  assert.equal(alone.pinTics, false);
+  const alone = apiOptions("opengl", { uzdoom: false })({ ...opts, pinTics: true }, compareEachSetting);
+  assert.equal(alone.pinTics, true, "kept, so compareTemplate pictures both of ours at the same computed tics");
   assert.ok(alone.sides.length === 2 && alone.sides.every((s) => !s.uzdoom));
   assert.deepEqual(alone.sides.map((s) => s.api), [undefined, "opengl"]);
 });
