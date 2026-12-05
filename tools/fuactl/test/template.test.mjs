@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted } from "../src/template.mjs";
+import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS } from "../src/uzdoomvantage.mjs";
+import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -366,7 +366,7 @@ test("with no UZDoom an API run judges a UZDoom scenario's picture against our V
   assert.deepEqual(o.sides.map((s) => [s.name, s.api, s.commands]), [["vk", undefined, ["puke 2"]], ["ogl_vk", "opengl", ["puke 2"]]]);
   assert.deepEqual(o.boxes.MAP01.wall.pair, ["vk", "ogl_vk"]);
   assert.equal(o.boxes.MAP01.wall.ceiling, OPENGL_CEILING);
-  assert.equal(o.pinTics, false, "no UZDoom tics to pin to");
+  assert.equal(o.pinTics, true, "kept, so compareTemplate pins both of ours to the same tics");
   assert.deepEqual(linux({ name: "d", boxes }).sides.map((s) => s.name), ["vk", "ogl_vk"], "compareTemplate's default sides are UZDoom's too");
   assert.match(linux({ name: "probe", sides: [{ name: "uz", uzdoom: true }, { name: "vk" }] }, compareCounter).skip, /judged by UZDoom's own run/);
   assert.deepEqual(linux({ name: "s", sides: [{ name: "vk" }], boxes }).sides.map((s) => s.name), ["vk", "ogl_vk"], "a scenario of ours alone is as before");
@@ -783,10 +783,34 @@ test("a template pictures UZDoom, then ours at UZDoom's tic for each vantage whe
   } finally { if (before === undefined) delete process.env.FUACTL_ENGINE; else process.env.FUACTL_ENGINE = before; }
 });
 
-test("a pinned grab pauses, and refuses a map already past UZDoom's tic", async () => {
+// [Doruk-Aksoy] Linux's lighttable pictured its OpenGL and Vulkan sides at whatever tic each reached, and rooms whose light changes every tic differed by up to 50.
+test("with no UZDoom side a pinned scenario pictures every side of ours at the same computed tics", async () => {
+  const before = process.env.FUACTL_ENGINE;
+  process.env.FUACTL_ENGINE = fileURLToPath(import.meta.url);
+  const grey = (v) => { const f = path.join(os.tmpdir(), `fua-template-test-${v}.png`); fs.writeFileSync(f, encodePNG(4, 4, Buffer.alloc(48, v))); return f; };
+  const vantages = [{ name: "a", at: { x: 1, y: 2 } }, { name: "b", at: { x: 3, y: 4 } }];
+  assert.deepEqual(ComputeOursPinnedTics(vantages), { a: PINNED_SETTLE_TICS, b: PINNED_SETTLE_TICS + HOLD_TICS + 3 });
+  const taken = [], pins = [], atTics = [];
+  const engine = async ({ pinned }, body) => { pins.push(pinned); return body({}); };
+  const take = async (c, exe, tag, at, side, tic, atTic) => { taken.push([tag, tic]); atTics.push(atTic); return grey(10); };
+  try {
+    const opts = { name: "tp", wad: Buffer.from("PWAD"), maps: ["MAP01"], vantages, boxes: { MAP01: { all: { box: [0, 0, 1, 1], ceiling: 2, pair: ["vk", "ogl_vk"] } } }, size: [4, 4],
+      sides: [{ name: "vk", commands: ["r_lightmode 0"] }, { name: "ogl_vk", api: "opengl", commands: ["r_lightmode 0"] }] };
+    const r = await compareTemplate({ ...opts, pinTics: true }, { uzdoomFrames: () => { throw new Error("no UZDoom asked for"); }, engine, take });
+    assert.equal(r.failed, 0);
+    const tics = ComputeOursPinnedTics(vantages);
+    assert.deepEqual(taken, [["tp_MAP01_a_vk", tics.a], ["tp_MAP01_b_vk", tics.b], ["tp_MAP01_a_ogl_vk", tics.a], ["tp_MAP01_b_ogl_vk", tics.b]]);
+    assert.deepEqual([pins, atTics], [[true, true], [["r_lightmode 0"], [], ["r_lightmode 0"], []]], "each side's commands run at the first vantage's tic");
+    taken.length = 0;
+    await compareTemplate(opts, { uzdoomFrames: () => { throw new Error("no UZDoom asked for"); }, engine, take });
+    assert.deepEqual(taken.map((x) => x[1]), [null, null, null, null], "unpinned scenarios are pictured as they stand");
+  } finally { if (before === undefined) delete process.env.FUACTL_ENGINE; else process.env.FUACTL_ENGINE = before; }
+});
+
+test("a pinned grab pauses, and refuses a map already past its pinned tic", async () => {
   const calls = [];
   const c = { rpc: async (m) => { calls.push(m); return m === "sim.tic" ? { leveltime: 120 } : {}; } };
-  await assert.rejects(grab(c, "x.exe", "t_a", { x: 0, y: 0 }, {}, 100), /t_a: the map is at tic 120, past UZDoom's 100/);
+  await assert.rejects(grab(c, "x.exe", "t_a", { x: 0, y: 0 }, {}, 100), /t_a: the map is at tic 120, past the pinned 100/);
   assert.deepEqual(calls, ["sim.pause", "sim.tic"]);
 });
 

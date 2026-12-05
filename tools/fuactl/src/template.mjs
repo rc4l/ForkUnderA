@@ -14,7 +14,7 @@ import { crashHeadline } from "./crashes.mjs";
 import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
 import { runSoak } from "./telemetry.mjs";
-import { uzdoomVantageFrames, OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, ComputeUzdoomCvars, ComputeUzdoomCommands } from "./uzdoomvantage.mjs";
+import { uzdoomVantageFrames, OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, PINNED_SETTLE_TICS, ComputeUzdoomCvars, ComputeUzdoomCommands } from "./uzdoomvantage.mjs";
 import { launchNetplay, closeNetplay, seamViolations, fillMisses, replicationMisses, setCrash, gamePortFor, assertGamePort, readEngineLog } from "./netplay.mjs";
 
 // [rc4l] The repo's own Freedoom 2, found from this file so the harness runs from any checkout.
@@ -140,7 +140,7 @@ export async function grab(c, exe, tag, at, side, tic = null, atTic = []) {
   } else {
     await c.rpc("sim.pause", {}).catch(() => {});
     const now = await levelTic(c);
-    if (now > tic) throw new Error(`${tag}: the map is at tic ${now}, past UZDoom's ${tic}`);
+    if (now > tic) throw new Error(`${tag}: the map is at tic ${now}, past the pinned ${tic}`);
     if (tic > now) await shot.stepPausedTics(c, tic - now);
     for (const line of atTic) await cap.exec(c, line);
     await c.rpc("player.setpos", at);
@@ -150,6 +150,11 @@ export async function grab(c, exe, tag, at, side, tic = null, atTic = []) {
   for (const line of vantageCommands(side)) await cap.exec(c, line);
   // [Doruk-Aksoy] A pinned grab stays paused, as a running sim between pictures could pass the next vantage's tic.
   return (await shot.shotFrozen(c, tag, { engineBin: exe, resume: tic === null })).vk;
+}
+
+// [Doruk-Aksoy] The map tic each vantage is pictured at with no UZDoom side to log one: UZDoom's pinned settle, then a vantage every hold and its picture, so every side of ours is pictured at the same tics.
+export function ComputeOursPinnedTics(vantages) {
+  return Object.fromEntries(vantages.map((v, i) => [v.name, PINNED_SETTLE_TICS + i * (HOLD_TICS + 3)]));
 }
 
 // [rc4l] Build the wad, capture every map at every vantage from each side, and judge; returns { lines, failed }.
@@ -162,7 +167,7 @@ export async function compareTemplate({ name, wad, maps, vantages, boxes, sides 
   let failed = 0;
   for (const map of maps) {
     const frames = {};
-    let tics = null;
+    let tics = pinTics && !sides.some((s) => s.uzdoom) ? ComputeOursPinnedTics(vantages) : null;
     try {
       for (const side of ComputeMatchedSides(sides)) {
         if (side.uzdoom) {
@@ -351,7 +356,7 @@ export function apiOptions(api, { uzdoom = true } = {}) {
     // [Doruk-Aksoy] With no UZDoom on the machine (Linux), a picture judged against UZDoom is judged against our Vulkan instead, and a scenario judged by UZDoom's own run is skipped.
     if (!uzdoom && judgedAgainstUzdoom(opts, compare)) {
       if (!picturesAsTemplate(compare)) return { skip: "it is judged by UZDoom's own run, and --no-uzdoom has none" };
-      return apiOptions(api)({ ...opts, pinTics: false, sides: (opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
+      return apiOptions(api)({ ...opts, sides: (opts.sides || UZDOOM_VS_OURS).filter((s) => !s.uzdoom) }, compare);
     }
     const sides = opts.sides || UZDOOM_VS_OURS;
     const ours = sides.filter((s) => !s.uzdoom);
