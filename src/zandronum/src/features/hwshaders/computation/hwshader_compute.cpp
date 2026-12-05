@@ -455,7 +455,7 @@ struct ProgramNames
 const ProgramNames &NamesOf(ProgramKind kind)
 {
 	// [Doruk-Aksoy] Locations 23 to 26 are the model matrix's columns, which the scene vertex shaders write under FUA_USER_SHADER.
-	// [Doruk-Aksoy] A warped piece (vWarp.x below 2.5) never runs the shader, so it is shaded as a plain one.
+	// [Doruk-Aksoy] A warped piece (vWarp.x below 2.5) never runs the shader, so it is shaded as a plain one, as is a jagged-fuzz one (fuaPlainShade), through the program's one fuaShade.
 	static const ProgramNames kScene = {
 		"//FUA_USER_SHADERS",
 		"layout(location = 23) flat in vec4 vModel0;\n"
@@ -469,9 +469,9 @@ const ProgramNames &NamesOf(ProgramKind kind)
 		  { "ModelMatrix", "mat4(vModel0, vModel1, vModel2, vModel3)" }, { "TextureMatrix", "mat4(1.0)" }, { "uSpecularMaterial", "fuaSpecularMaterial()" },
 		  { "vWorldNormal", "vec4(fuaWorldNormal(), 0.0)" } },
 		"vec4 fuaSurfaceTexel(vec2 fuaUV) {\n",
-		"    if (vWarp.x < 2.5) return fuaTexMode(fuaTexel(fuaUV));\n",
+		"    if (vWarp.x < 2.5 || fuaPlainShade) return fuaTexMode(fuaTexel(fuaUV));\n",
 		"uFrame.x * vWarp.y", "vLightParm.z",
-		"@(vec4(fuaProcessLight(), vLightParm.z))", "vWarp.x < 2.5 ? vLightParm.z : 1.0", "vWarp.x < 2.5 ? fuaShade(t.rgb) : fuaShadeFinal(t.rgb)",
+		"@(vec4(fuaProcessLight(), vLightParm.z))", "vWarp.x < 2.5 ? vLightParm.z : 1.0", "vWarp.x < 2.5 || fuaPlainShade ? fuaShade(t.rgb) : fuaShadeFinal(t.rgb)",
 		"vec4 fuaSurfaceTexel(vec2 fuaUV) { return fuaTexMode(fuaTexel(fuaUV)); }\n"
 		"float fuaSurfaceAlpha() { return vLightParm.z; }\n"
 		"vec3 fuaSurfaceShade(vec4 t) { return fuaShade(t.rgb); }\n",
@@ -614,7 +614,7 @@ std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted
 	const char *layered = spec.entry == kEntryProcessMaterial ? "false" : "true";
 	return b + p.entry + p.guard + "    fuaMat = fuaMaterialOf(fuaUV);\n    return fuaMat.Base;\n}\n"
 		"float fuaSurfaceAlpha() { return vLightParm.z; }\n"
-		"vec3 fuaSurfaceShade(vec4 t) { if (vWarp.x < 2.5) return fuaShade(t.rgb); fuaMat.Base = t; return fuaShadeMaterial(fuaMat, " +
+		"vec3 fuaSurfaceShade(vec4 t) { if (vWarp.x < 2.5 || fuaPlainShade) return fuaShade(t.rgb); fuaMat.Base = t; return fuaShadeMaterial(fuaMat, " +
 		std::to_string((int)key.type) + ", " + layered + "); }\n";
 }
 

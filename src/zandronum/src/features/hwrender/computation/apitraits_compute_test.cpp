@@ -49,6 +49,14 @@ TEST(ApiTraits, Direct3DTakesHLSLInVulkansRows)
 	EXPECT_TRUE(d12.rawStorageBuffers && d11.rawStorageBuffers);
 }
 
+// [Doruk-Aksoy] Only Direct3D 12 makes a level's textures on several threads, as its driver waits on each one's own allocation.
+TEST(ApiTraits, OnlyDirect3D12MakesTexturesInParallel)
+{
+	EXPECT_TRUE(ComputeApiTraits(kBackendApiD3D12).makesTexturesInParallel);
+	for (const BackendApi api : { kBackendApiVulkan, kBackendApiWebGPU, kBackendApiOpenGL, kBackendApiD3D11 })
+		EXPECT_FALSE(ComputeApiTraits(api).makesTexturesInParallel) << (int)api;
+}
+
 // [Doruk-Aksoy] An API out of range reads as Vulkan.
 TEST(ApiTraits, AnUnknownApiIsVulkan)
 {

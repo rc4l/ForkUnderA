@@ -68,8 +68,29 @@ TEST(ShaderBytecode, ABrokenOrForeignRecordIsRefused)
 	EXPECT_FALSE(ComputeParseBytecodeRecord(std::string("FUABC1\n") + key + "\n0\n", key, back));
 }
 
-// [Doruk-Aksoy] The file a key is kept in, under the folder of its API.
-TEST(ShaderBytecode, AKeyIsKeptInAFileOfItsOwnUnderItsApi)
+// [Doruk-Aksoy] The file a key is kept in, under the folder of its API and that of the build.
+TEST(ShaderBytecode, AKeyIsKeptInAFileOfItsOwnUnderItsApiAndBuild)
 {
-	EXPECT_EQ("/cache/fua-shaders/d3d11/0123456789abcdef0123456789abcdef.bin", ComputeBytecodeCachePath("/cache", "d3d11", "0123456789abcdef0123456789abcdef"));
+	EXPECT_EQ("/cache/fua-shaders/d3d11", ComputeBytecodeApiFolder("/cache", "d3d11"));
+	EXPECT_EQ("/cache/fua-shaders/d3d11/00ff/0123456789abcdef0123456789abcdef.bin", ComputeBytecodeCachePath("/cache", "d3d11", "00ff", "0123456789abcdef0123456789abcdef"));
+}
+
+// [Doruk-Aksoy] A build's folder is 16 hex digits of its tag, the same for the same tag and another for another.
+TEST(ShaderBytecode, EachBuildHasAFolderOfItsOwn)
+{
+	const std::string a = ComputeBytecodeBuildFolder("abc:123:4.5");
+	EXPECT_EQ(16u, a.size());
+	EXPECT_EQ(std::string::npos, a.find_first_not_of("0123456789abcdef"));
+	EXPECT_EQ(a, ComputeBytecodeBuildFolder("abc:123:4.5"));
+	EXPECT_NE(a, ComputeBytecodeBuildFolder("abc:123:4.6"));
+	EXPECT_NE(a, ComputeBytecodeBuildFolder(""));
+}
+
+// [Doruk-Aksoy] Another build's folder goes once untouched past the age, never the running build's and never a younger one.
+TEST(ShaderBytecode, OnlyOtherBuildsLeftUntouchedLongEnoughAreDropped)
+{
+	const std::vector<BytecodeFolder> folders = { { "current", 99.0 }, { "old", 15.0 }, { "recent", 3.0 }, { "edge", 14.0 }, { "older", 400.0 } };
+	EXPECT_EQ((std::vector<std::string>{ "old", "older" }), ComputeStaleBytecodeFolders(folders, "current", 14.0));
+	EXPECT_TRUE(ComputeStaleBytecodeFolders({}, "current", 14.0).empty());
+	EXPECT_TRUE(ComputeStaleBytecodeFolders({ { "current", 1000.0 } }, "current", 14.0).empty());
 }

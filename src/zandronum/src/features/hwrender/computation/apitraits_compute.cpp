@@ -9,11 +9,11 @@ ApiTraits ComputeApiTraits(BackendApi api)
 {
 	// [Doruk-Aksoy] Indexed by BackendApi; Direct3D flips nothing, as Diligent's Vulkan device already draws in Direct3D's rows, and Direct3D 11 has no array to hold the materials.
 	static const ApiTraits kRows[kBackendApiCount] = {
-		{ ShaderText::Native, SpirvDevice::Vulkan, false, false, false, false },
-		{ ShaderText::Native, SpirvDevice::WebGPU, false, false, false, false },
-		{ ShaderText::TranslatedGLSL, SpirvDevice::OpenGL, true, true, true, false },
-		{ ShaderText::TranslatedHLSL, SpirvDevice::Direct3D, false, false, false, true },
-		{ ShaderText::TranslatedHLSL, SpirvDevice::Direct3D, false, true, false, true },
+		{ ShaderText::Native, SpirvDevice::Vulkan, false, false, false, false, false },
+		{ ShaderText::Native, SpirvDevice::WebGPU, false, false, false, false, false },
+		{ ShaderText::TranslatedGLSL, SpirvDevice::OpenGL, true, true, true, false, false },
+		{ ShaderText::TranslatedHLSL, SpirvDevice::Direct3D, false, false, false, true, true },
+		{ ShaderText::TranslatedHLSL, SpirvDevice::Direct3D, false, true, false, true, false },
 	};
 	return kRows[api >= 0 && api < kBackendApiCount ? api : kBackendApiVulkan];
 }

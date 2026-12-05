@@ -745,11 +745,19 @@ static const std::string kDynamicVS = std::string(
 	"vec3 fuaAddLight = vec3(0.0);\n" \
 	"bool fuaAddLit = false;\n" \
 	"vec3 fuaAddAfter(vec3 frag) { return fuaAddLit ? clamp(frag + fuaDesaturate(fuaAddLight), 0.0, 1.0) : frag; }\n" \
+	/* [Doruk-Aksoy] The dynamic lights are gathered once a fragment (fuaDynGather, from main) and only added at each fuaDynLight, since FXC inlines every call and one loop a call made Direct3D 11's GLDEFS programs compile 3 to 5 times over. */ \
+	"vec3 fuaDynSum = vec3(0.0);\n" \
+	"bool fuaDynHas = false;\n" \
+	"vec3 fuaDynAdd = vec3(0.0);\n" \
+	"bool fuaDynAddLit = false;\n" \
 	"vec3 fuaDynLight(vec3 base) {\n" \
-	"    fuaAddLight = vec3(0.0);\n" \
-	"    fuaAddLit = false;\n" \
+	"    fuaAddLight = fuaDynAdd;\n" \
+	"    fuaAddLit = fuaDynAddLit;\n" \
+	"    return fuaDynHas ? clamp(base + fuaDynSum, 0.0, 1.4) : base;\n" \
+	"}\n" \
+	"void fuaDynGather() {\n" \
 	"    int n = int(uLightParams.x);\n" \
-	"    if (n <= 0) return base;\n" \
+	"    if (n <= 0) return;\n" \
 	/* [rc4l] A zero normal means the CPU already did this piece's dynamic lighting -- take none here.
 
 	   Sprites carry no normal, because a billboard turns to face the camera and has no side for a
@@ -765,17 +773,26 @@ static const std::string kDynamicVS = std::string(
 	   GL's 15.4 in the green channel, with the floor beneath it agreeing in both.
 
 	   So the marker now carries its full meaning -- no side, and no light from here. */ \
-	"    if (vActorLight.w < 1.5 && dot(vPlane.xyz, vPlane.xyz) <= 0.0001) return base;\n" \
+	"    if (vActorLight.w < 1.5 && dot(vPlane.xyz, vPlane.xyz) <= 0.0001) return;\n" \
 	"    vec3 dyn = vec3(0.0);\n" \
 	"    vec3 litN = fuaLitNormal();\n" \
 	FUA_LIGHT_LOOP_GLSL \
 	FUA_LIGHT_SHAPE_GLSL("litN") \
-	"        if (additive) { fuaAddLight += lc.rgb * a; fuaAddLit = true; }\n" \
+	"        if (additive) { fuaDynAdd += lc.rgb * a; fuaDynAddLit = true; }\n" \
 	"        else if (subtractive) dyn -= lc.rgb * a;\n" \
 	"        else            dyn += lc.rgb * a;\n" \
 	"    }\n" \
-	"    return clamp(base + dyn, 0.0, 1.4);\n" \
+	"    fuaDynSum = dyn;\n" \
+	"    fuaDynHas = true;\n" \
 	"}\n" \
+	/* [Doruk-Aksoy] A GLDEFS program gathers before its texel, which Process(color)'s light already takes; a plain one after its discard, so a dropped texel runs no loop. */ \
+	"#ifdef FUA_USER_SHADER\n" \
+	"#define FUA_GATHER_EARLY fuaDynGather();\n" \
+	"#define FUA_GATHER_LATE\n" \
+	"#else\n" \
+	"#define FUA_GATHER_EARLY\n" \
+	"#define FUA_GATHER_LATE fuaDynGather();\n" \
+	"#endif\n" \
 	FUA_SECTOR_LIGHT_GLSL \
 	"vec3 fuaShadeEx(vec3 texel, bool wantDynLight) {\n" \
 	"    vec3 undesaturated = texel;\n" \
@@ -938,7 +955,9 @@ static const std::string kDynamicVS = std::string(
 	/* [Doruk-Aksoy] The piece's texel through its GLDEFS shader in that shader's own program, the alpha it is drawn at, and its colour shaded as its shader's entry asks (ComputeUserProgramBlock); defined at FUA_PROGRAM_BLOCK. */ \
 	"vec4 fuaSurfaceTexel(vec2 fuaUV);\n" \
 	"float fuaSurfaceAlpha();\n" \
-	"vec3 fuaSurfaceShade(vec4 t);\n"
+	"vec3 fuaSurfaceShade(vec4 t);\n" \
+	/* [Doruk-Aksoy] Set where a piece shades as a plain texel whatever its program, so fuaSurfaceShade holds the one fuaShade FXC inlines. */ \
+	"bool fuaPlainShade = false;\n"
 
 // [Doruk-Aksoy] Every scene fragment shader ends here, where CompileShader puts fuaSurfaceTexel: plain, or one GLDEFS shader's program (features/hwshaders), last so its macros reach nothing of ours.
 #define FUA_PROGRAM_BLOCK "//FUA_USER_SHADERS\n"
@@ -948,7 +967,10 @@ static const char *kScenePSOpaque =
 	"#version 450\n"
 	FUA_LIGHT_GLSL
 	"void main() {\n"
-	"    outColor = vec4(fuaSurfaceShade(fuaSurfaceTexel(vUV)), 1.0);\n"
+	"    FUA_GATHER_EARLY\n"
+	"    vec4 t = fuaSurfaceTexel(vUV);\n"
+	"    FUA_GATHER_LATE\n"
+	"    outColor = vec4(fuaSurfaceShade(t), 1.0);\n"
 	"}\n"
 	FUA_PROGRAM_BLOCK;
 
@@ -956,9 +978,11 @@ static const char *kScenePS =
 	"#version 450\n"
 	FUA_LIGHT_GLSL
 	"void main() {\n"
+	"    FUA_GATHER_EARLY\n"
 	"    vec4 t = fuaSurfaceTexel(vUV);\n"
 	/* [rc4l] GL's solid pass tests no alpha, so an upper, lower or one-sided middle shows its see-through texels in their own colour. */
 	"    if (t.a < 0.5 && vPlain < 0.5) discard;\n"
+	"    FUA_GATHER_LATE\n"
 	"    outColor = vec4(fuaSurfaceShade(t), 1.0);\n"
 	"}\n"
 	FUA_PROGRAM_BLOCK;
@@ -988,9 +1012,11 @@ static const char *kScenePSGBuffer =
 	FUA_LIGHT_GLSL
 	"layout(location = 1) out vec4 outNormal;\n"
 	"void main() {\n"
+	"    FUA_GATHER_EARLY\n"
 	"    vec4 t = fuaSurfaceTexel(vUV);\n"
 	/* [rc4l] GL's solid pass tests no alpha, so an upper, lower or one-sided middle shows its see-through texels in their own colour. */
 	"    if (t.a < 0.5 && vPlain < 0.5) discard;\n"
+	"    FUA_GATHER_LATE\n"
 	"    outColor = vec4(fuaSurfaceShade(t), 1.0);\n"
 	/* Encoded to 0..1 because the target is 8-bit unorm. That is coarse for lighting and ample here:
 	   the decal pass uses this to lay axes into a plane and to ask how far a surface is from the
@@ -1010,6 +1036,7 @@ static const char *kScenePSTrans =
 	"vec4 fuaBlendOut(vec4 c) { return c; }\n"
 	"#endif\n"
 	"void main() {\n"
+	"    FUA_GATHER_EARLY\n"
 	/* [rc4l] A fog boundary sheet (texFlags 1024) is fogboundary.fp: its fog's colour at the fog's opacity there, none with fog off or under a fixed colormap, as gl_CheckFog and RenderFogBoundary decide. */
 	"    if ((int(vTexFlags + 0.5) & 1024) != 0) {\n"
 	"        if (uFixedColormap.w > 0.5 || vFog.a == 0.0) discard;\n"
@@ -1017,22 +1044,25 @@ static const char *kScenePSTrans =
 	"        outColor = fuaBlendOut(vec4(vFog.rgb, 1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz)));\n"
 	"        return;\n"
 	"    }\n"
+	/* [rc4l] A fuzzy sprite under r_fuzztype takes GL's fuzz shader (texFlags / 128), the jagged one sampling a splat of its coordinate. */
+	/* [Doruk-Aksoy] ...through the program's one fuaSurfaceTexel, as a plain texel (fuaPlainShade), so FXC inlines a GLDEFS shader once. */
+	"    bool fogLayer = (int(vTexFlags + 0.5) & 8192) != 0;\n"
+	"    int fuzz = (int(vTexFlags + 0.5) >> 7) & 7;\n"
+	"    fuaPlainShade = fuzz == 5 && !fogLayer;\n"
+	"    vec4 t = fuaSurfaceTexel(fuaPlainShade ? fuaFuzzSplat(vUV, uFrame.x) : vUV);\n"
 	/* [rc4l] GL's CM_FOGLAYER pass over a subtract sprite in coloured fog (texFlags 8192): the fog's colour at its opacity there, 0.75 of the texel's and the piece's alpha. */
-	"    if ((int(vTexFlags + 0.5) & 8192) != 0) {\n"
-	"        vec4 ft = fuaSurfaceTexel(vUV);\n"
-	"        if (ft.a <= 0.0 || fuaBehindSkyHole()) discard;\n"
+	"    if (fogLayer) {\n"
+	"        if (t.a <= 0.0 || fuaBehindSkyHole()) discard;\n"
 	FUA_MIRROR_CLIP_GLSL("vPixelPos.xyz")
-	"        outColor = fuaBlendOut(vec4(vFog.rgb, (1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz)) * ft.a * 0.75 * fuaSurfaceAlpha()));\n"
+	"        outColor = fuaBlendOut(vec4(vFog.rgb, (1.0 - fuaFogFactor(vFog.a, vLightParm.y, vPixelPos, uCameraPos.xyz)) * t.a * 0.75 * fuaSurfaceAlpha()));\n"
 	"        return;\n"
 	"    }\n"
-	/* [rc4l] A fuzzy sprite under r_fuzztype takes GL's fuzz shader (texFlags / 128), the jagged one sampling a splat of its coordinate. */
-	"    int fuzz = (int(vTexFlags + 0.5) >> 7) & 7;\n"
-	"    vec4 t = fuzz == 5 ? fuaTexMode(fuaTexel(fuaFuzzSplat(vUV, uFrame.x))) : fuaSurfaceTexel(vUV);\n"
 	"    if (fuzz > 0) t = fuaFuzz(fuzz, vUV, uFrame.x, t);\n"
 	/* [rc4l] An alpha-tested sprite drops what GL's uAlphaThreshold drops (uFrame.w); anything else only what is all but invisible. */
 	"    if ((int(vTexFlags + 0.5) & 2) != 0 ? t.a <= uFrame.w : t.a < 0.04) discard;\n"
-	/* [Doruk-Aksoy] The jagged fuzz's splat never ran the shader, so it is shaded as a plain texel. */
-	"    vec3 c = fuzz == 5 ? fuaShade(t.rgb) : fuaSurfaceShade(t);\n"
+	"    FUA_GATHER_LATE\n"
+	/* [Doruk-Aksoy] The jagged fuzz's splat never ran the shader, so it is shaded as a plain texel (fuaPlainShade). */
+	"    vec3 c = fuaSurfaceShade(t);\n"
 	/* [rc4l] A sprite blended by its own colour (texFlags 32) is GL's GL_SRC_COLOR onto one, colour squared onto the screen, which the additive pipeline draws at alpha 1. */
 	"    outColor = fuaBlendOut((int(vTexFlags + 0.5) & 32) != 0 ? vec4(c * c, 1.0) : vec4(c, t.a * fuaSurfaceAlpha()));\n"
 	"}\n"
@@ -1050,6 +1080,8 @@ static const char *kScenePSRedAlpha =
 	"void main() {\n"
 	"    float a = fuaTexel(vUV).r * vLightParm.z;\n"
 	"    if (a <= 0.0) discard;\n"
+	/* [Doruk-Aksoy] Gathered only for the debug view of the dynamic lights (uCameraPos.w 11), since a decal takes none. */
+	"    if (uCameraPos.w == 11.0) fuaDynGather();\n"
 	// No dynamic lights: see fuaShadeEx. A scorch mark is black, so its vertex colour is zero, and
 	// the dynamic light term would be the only thing left in it -- every burn mark in the room lit
 	// up with the muzzle flash's colour when the weapon fired.

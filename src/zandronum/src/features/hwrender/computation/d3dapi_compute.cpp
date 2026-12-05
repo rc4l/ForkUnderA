@@ -26,4 +26,15 @@ bool ComputeHlslUnboundedArrays(unsigned shaderModel)
 	return shaderModel >= 51u;
 }
 
+bool ComputeHlslOptimized(int setting, HlslCompiler compiler)
+{
+	if (setting == 0 || setting == 1) return setting == 1;
+	return compiler == HlslCompiler::DXC;
+}
+
+bool ComputeMipsNeedRenderTarget(BackendApi api)
+{
+	return api != kBackendApiD3D12;
+}
+
 }} // namespace zx::hwrender

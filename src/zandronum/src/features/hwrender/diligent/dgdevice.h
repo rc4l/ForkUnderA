@@ -10,6 +10,8 @@
 #include "DeviceContext.h"
 #include "SwapChain.h"
 #include "NativeWindow.h"
+#include <functional>
+#include <vector>
 #include "features/hwrender/computation/materialslots_compute.h"   // [rc4l] DescriptorLimits
 #include "features/hwrender/computation/apitraits_compute.h"   // [Doruk-Aksoy] ApiTraits
 
@@ -57,6 +59,8 @@ const DeviceApi *D3D11DeviceApi();
 bool D3D12CompilesWithDxc();
 // [Doruk-Aksoy] What names this build in the key of Direct3D bytecode kept on disk, empty without Direct3D.
 const char *ShaderBuildTag();
+// [Doruk-Aksoy] Removes other builds' bytecode folders in apiFolder untouched for two weeks, never build's own (a no-op without Direct3D).
+void PruneShaderBytecode(const char *apiFolder, const char *build);
 
 // [Doruk-Aksoy] The backend's window, made now if it is not yet, and the swapchain's description for it; false with the reason (dgwindow.cpp).
 bool BackendSwapChainTarget(Diligent::SwapChainDesc &desc, Diligent::NativeWindow &window, FString &report);
@@ -86,6 +90,17 @@ void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Dilig
 // [rc4l] madeName names it in fua_dg_made where desc.Name is a tag many share, as every material's is.
 void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::TextureData *data, Diligent::ITexture **out, const char *madeName = nullptr);
 void CreateDeviceBuffer(const Diligent::BufferDesc &desc, const Diligent::BufferData *data, Diligent::IBuffer **out);
+// [Doruk-Aksoy] One empty texture CreateDeviceTextures makes: its description, its fua_dg_made name and where it goes.
+struct DeviceTextureAsk
+{
+	const Diligent::TextureDesc *desc;
+	const char *madeName;
+	Diligent::ITexture **out;
+};
+// [Doruk-Aksoy] Each ask's texture made as CreateDeviceTexture makes it, on several threads where the device's traits say so (makesTexturesInParallel).
+void CreateDeviceTextures(const std::vector<DeviceTextureAsk> &asks);
+// [Doruk-Aksoy] fn for 0..n-1 across every core but one, this thread among them, as Diligent's own compile pool spreads its compiles.
+void ForEachOnAllCores(int n, const std::function<void(int)> &fn);
 // [rc4l] A GPU object made under kind and name, counted when the level is being played rather than loaded (dgframe.cpp, fua_dg_made).
 void NoteMadeInPlay(const char *kind, const char *name);
 // [Doruk-Aksoy] While on, what is made is made ahead on the device's pool, which no frame waits on, so NoteMadeInPlay counts none of it.

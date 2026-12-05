@@ -7,6 +7,8 @@
 #define ZX_DGPLATFORM_H
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace zx { namespace hwrender {
 
@@ -68,6 +70,12 @@ std::string Fua_ExeStamp();
 
 // [Doruk-Aksoy] Whether both libraries load, the first before the second, each freed again (Windows only, for Direct3D 12's DXC).
 bool Fua_LibrariesLoad(const std::string &first, const std::string &second);
+
+// [Doruk-Aksoy] The folders directly inside dir, each with the days since it was last written (Windows only, for Direct3D's bytecode cache).
+std::vector<std::pair<std::string, double>> Fua_SubfolderAges(const std::string &dir);
+
+// [Doruk-Aksoy] Removes dir's files and then dir, which holds no folders of its own (Windows only, for Direct3D's bytecode cache).
+void Fua_RemoveFlatFolder(const std::string &dir);
 
 }} // namespace zx::hwrender
 

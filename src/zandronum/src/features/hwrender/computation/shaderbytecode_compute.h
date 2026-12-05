@@ -31,8 +31,24 @@ std::string ComputeBytecodeRecord(const std::string &key, const std::vector<unsi
 // [Doruk-Aksoy] The bytecode of a record written for key, false (and code emptied) for any other, cut-off or malformed file.
 bool ComputeParseBytecodeRecord(const std::string &file, const std::string &key, std::vector<unsigned char> &code);
 
-// [Doruk-Aksoy] Where key's record is kept under the cache folder, in a folder of the API's own.
-std::string ComputeBytecodeCachePath(const std::string &cacheDir, const std::string &api, const std::string &key);
+// [Doruk-Aksoy] The API's folder under the cache folder, which holds a folder a build.
+std::string ComputeBytecodeApiFolder(const std::string &cacheDir, const std::string &api);
+
+// [Doruk-Aksoy] A build's folder name, 16 hex digits of the tag naming it.
+std::string ComputeBytecodeBuildFolder(const std::string &tag);
+
+// [Doruk-Aksoy] Where key's record is kept: the API's folder, then the build's.
+std::string ComputeBytecodeCachePath(const std::string &cacheDir, const std::string &api, const std::string &build, const std::string &key);
+
+// [Doruk-Aksoy] A build folder found in the API's folder, and the days since it was last written.
+struct BytecodeFolder
+{
+	std::string name;
+	double ageDays;
+};
+
+// [Doruk-Aksoy] The build folders to remove: every one but the running build's untouched for more than maxAgeDays, in the order found.
+std::vector<std::string> ComputeStaleBytecodeFolders(const std::vector<BytecodeFolder> &folders, const std::string &current, double maxAgeDays);
 
 }} // namespace zx::hwrender
 

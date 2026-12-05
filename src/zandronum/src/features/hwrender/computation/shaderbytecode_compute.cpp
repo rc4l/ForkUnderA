@@ -65,9 +65,29 @@ bool ComputeParseBytecodeRecord(const std::string &file, const std::string &key,
 	return true;
 }
 
-std::string ComputeBytecodeCachePath(const std::string &cacheDir, const std::string &api, const std::string &key)
+std::string ComputeBytecodeApiFolder(const std::string &cacheDir, const std::string &api)
 {
-	return cacheDir + "/fua-shaders/" + api + "/" + key + ".bin";
+	return cacheDir + "/fua-shaders/" + api;
+}
+
+std::string ComputeBytecodeBuildFolder(const std::string &tag)
+{
+	char out[17];
+	snprintf(out, sizeof(out), "%016llx", (unsigned long long)Mix(14695981039346656037ull, tag));
+	return out;
+}
+
+std::string ComputeBytecodeCachePath(const std::string &cacheDir, const std::string &api, const std::string &build, const std::string &key)
+{
+	return ComputeBytecodeApiFolder(cacheDir, api) + "/" + build + "/" + key + ".bin";
+}
+
+std::vector<std::string> ComputeStaleBytecodeFolders(const std::vector<BytecodeFolder> &folders, const std::string &current, double maxAgeDays)
+{
+	std::vector<std::string> out;
+	for (const BytecodeFolder &f : folders)
+		if (f.name != current && f.ageDays > maxAgeDays) out.push_back(f.name);
+	return out;
 }
 
 }} // namespace zx::hwrender

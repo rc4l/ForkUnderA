@@ -33,7 +33,12 @@
 #include "features/hwrender/backendonly.h"   // [rc4l] PrintDiligentMessages
 #include "features/handoff/seam.h"   // [rc4l] OnMainThread
 #include "features/handoff/computation/queue_compute.h"
+#include <algorithm>
+#include <atomic>
+#include <functional>
 #include <string>
+#include <thread>
+#include <vector>
 #include "features/hwrender/diligent/dgdevice.h"
 #include "features/hwrender/diligent/dgmemory.h"   // [rc4l] every texture and buffer counted by tag
 #include "features/telemetry/telemetry.h"   // [rc4l] gpu/make_texture, gpu/make_buffer
@@ -255,6 +260,37 @@ void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::Text
 	if (ChosenDeviceApi()->keep != nullptr) ChosenDeviceApi()->keep(*out);
 	TrackDeviceTexture(*out, desc);
 	NoteMadeInPlay("texture", madeName != nullptr ? madeName : desc.Name);
+}
+
+void ForEachOnAllCores(int n, const std::function<void(int)> &fn)
+{
+	std::atomic<int> next{ 0 };
+	auto run = [&]() { for (int i = next.fetch_add(1); i < n; i = next.fetch_add(1)) fn(i); };
+	const int helpers = std::min(n, std::max(1, (int)std::thread::hardware_concurrency() - 1)) - 1;
+	std::vector<std::thread> threads;
+	for (int k = 0; k < helpers; k++) threads.emplace_back(run);
+	run();
+	for (std::thread &th : threads) th.join();
+}
+
+void CreateDeviceTextures(const std::vector<DeviceTextureAsk> &asks)
+{
+	if (!DeviceTraits().makesTexturesInParallel)
+	{
+		for (const DeviceTextureAsk &a : asks) CreateDeviceTexture(*a.desc, nullptr, a.out, a.madeName);
+		return;
+	}
+	{
+		ZX_ZONE("gpu/make_textures_parallel");   // [Doruk-Aksoy] a batch of empty textures made across the cores
+		ForEachOnAllCores((int)asks.size(), [&](int i) { g_device->CreateTexture(*asks[i].desc, nullptr, asks[i].out); });
+	}
+	// [Doruk-Aksoy] What CreateDeviceTexture does beside the making stays on this thread.
+	for (const DeviceTextureAsk &a : asks)
+	{
+		if (ChosenDeviceApi()->keep != nullptr) ChosenDeviceApi()->keep(*a.out);
+		TrackDeviceTexture(*a.out, *a.desc);
+		NoteMadeInPlay("texture", a.madeName != nullptr ? a.madeName : a.desc->Name);
+	}
 }
 
 void CreateDeviceBuffer(const Diligent::BufferDesc &desc, const Diligent::BufferData *data, Diligent::IBuffer **out)

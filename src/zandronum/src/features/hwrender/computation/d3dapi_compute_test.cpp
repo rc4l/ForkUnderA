@@ -40,3 +40,25 @@ TEST(D3DApi, UnboundedArraysAreAskedFromShaderModel51)
 	EXPECT_TRUE(ComputeHlslUnboundedArrays(60u));
 	EXPECT_FALSE(ComputeHlslUnboundedArrays(50u));
 }
+
+// [Doruk-Aksoy] 0 and 1 force the HLSL compiler's optimizer off and on; otherwise DXC optimizes and FXC does not, its optimizer costing about 4 times the compile with no faster frame, the driver optimizing the bytecode again.
+TEST(D3DApi, TheHlslOptimizerFollowsItsSettingElseOnlyDxcOptimizes)
+{
+	for (HlslCompiler c : { HlslCompiler::FXC, HlslCompiler::DXC })
+	{
+		EXPECT_FALSE(ComputeHlslOptimized(0, c));
+		EXPECT_TRUE(ComputeHlslOptimized(1, c));
+	}
+	EXPECT_FALSE(ComputeHlslOptimized(-1, HlslCompiler::FXC));
+	EXPECT_FALSE(ComputeHlslOptimized(7, HlslCompiler::FXC));
+	EXPECT_TRUE(ComputeHlslOptimized(-1, HlslCompiler::DXC));
+	EXPECT_TRUE(ComputeHlslOptimized(7, HlslCompiler::DXC));
+}
+
+// [Doruk-Aksoy] A mipmapped material binds as a render target for its GenerateMips everywhere but Direct3D 12, whose mips Diligent builds in a compute shader, the flag only making each texture dearer to create.
+TEST(D3DApi, OnlyDirect3D12MipsWithoutARenderTarget)
+{
+	EXPECT_FALSE(ComputeMipsNeedRenderTarget(kBackendApiD3D12));
+	for (BackendApi api : { kBackendApiVulkan, kBackendApiOpenGL, kBackendApiD3D11, kBackendApiWebGPU })
+		EXPECT_TRUE(ComputeMipsNeedRenderTarget(api)) << (int)api;
+}

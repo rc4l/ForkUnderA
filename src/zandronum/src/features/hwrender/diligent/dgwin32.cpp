@@ -28,7 +28,10 @@
 extern HWND Window;
 
 #include "features/hwrender/diligent/dgplatform.h"   // [rc4l] Diligent-free, so this TU still never sees a Diligent header
+#include <cstring>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace zx { namespace hwrender {
 
@@ -201,6 +204,41 @@ bool Fua_LibrariesLoad(const std::string &first, const std::string &second)
 	if (b != NULL) FreeLibrary(b);
 	if (a != NULL) FreeLibrary(a);
 	return b != NULL;
+}
+
+std::vector<std::pair<std::string, double>> Fua_SubfolderAges(const std::string &dir)
+{
+	std::vector<std::pair<std::string, double>> out;
+	FILETIME nowFt;
+	GetSystemTimeAsFileTime(&nowFt);
+	const ULONGLONG now = ((ULONGLONG)nowFt.dwHighDateTime << 32) | nowFt.dwLowDateTime;
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA((dir + "/*").c_str(), &fd);
+	if (h == INVALID_HANDLE_VALUE) return out;
+	do
+	{
+		if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
+		const ULONGLONG written = ((ULONGLONG)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime;
+		// [Doruk-Aksoy] FILETIME counts 100 ns steps, 864e9 of them a day.
+		out.emplace_back(fd.cFileName, now > written ? (double)(now - written) / 864e9 : 0.0);
+	} while (FindNextFileA(h, &fd));
+	FindClose(h);
+	return out;
+}
+
+void Fua_RemoveFlatFolder(const std::string &dir)
+{
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA((dir + "/*").c_str(), &fd);
+	if (h != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileA((dir + "/" + fd.cFileName).c_str());
+		} while (FindNextFileA(h, &fd));
+		FindClose(h);
+	}
+	RemoveDirectoryA(dir.c_str());
 }
 
 }} // namespace zx::hwrender

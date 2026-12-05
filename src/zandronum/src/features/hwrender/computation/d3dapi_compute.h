@@ -27,6 +27,12 @@ unsigned ComputeHlslShaderModel(BackendApi api, HlslCompiler compiler);
 // [Doruk-Aksoy] Whether the compile is told to allow unbounded descriptor arrays, which shader models from 5.1 declare.
 bool ComputeHlslUnboundedArrays(unsigned shaderModel);
 
+// [Doruk-Aksoy] Whether FXC or DXC optimizes: 0 and 1 (fua_dg_hlsl_optimize) say so, else only DXC, as FXC's optimizer quadruples its compile and the driver optimizes the bytecode again.
+bool ComputeHlslOptimized(int setting, HlslCompiler compiler);
+
+// [Doruk-Aksoy] Whether a mipmapped material also binds as a render target for GenerateMips, which Direct3D 12 builds in a compute shader without one.
+bool ComputeMipsNeedRenderTarget(BackendApi api);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_HWRENDER_D3DAPI_COMPUTE_H

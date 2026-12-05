@@ -15,8 +15,10 @@
 #include "c_cvars.h"
 #include "version.h"   // [Doruk-Aksoy] GetGitHash
 #include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_ExeStamp, Fua_LibrariesLoad, since windows.h here clashes with the engine's DWORD
+#include "features/hwrender/computation/shaderbytecode_compute.h"   // [Doruk-Aksoy] ComputeStaleBytecodeFolders
 
 #include <string>
+#include <vector>
 
 EXTERN_CVAR(Bool, fua_dg_validation)
 
@@ -49,12 +51,21 @@ const char *ShaderBuildTag()
 	return tag.c_str();
 }
 
+void PruneShaderBytecode(const char *apiFolder, const char *build)
+{
+	std::vector<BytecodeFolder> folders;
+	for (const auto &f : Fua_SubfolderAges(apiFolder)) folders.push_back({ f.first, f.second });
+	for (const std::string &stale : ComputeStaleBytecodeFolders(folders, build, 14.0))
+		Fua_RemoveFlatFolder(std::string(apiFolder) + "/" + stale);
+}
+
 }} // namespace zx::hwrender
 
 #else
 
 namespace zx { namespace hwrender {
 const char *ShaderBuildTag() { return ""; }
+void PruneShaderBytecode(const char *, const char *) {}
 }} // namespace zx::hwrender
 
 #endif

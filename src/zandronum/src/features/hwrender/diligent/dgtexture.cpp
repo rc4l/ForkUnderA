@@ -31,11 +31,15 @@
 #include "features/hwrender/computation/materialindex_compute.h"
 #include "features/hwrender/computation/texfilter_compute.h"   // [rc4l] ComputeMaterialMips
 #include "features/hwrender/computation/precache_compute.h"
+#include "features/hwrender/computation/d3dapi_compute.h"   // [Doruk-Aksoy] ComputeMipsNeedRenderTarget
+#include "features/hwrender/backendonly.h"   // [Doruk-Aksoy] ChosenBackendApi
 #include "features/hwrender/diligent/dgshared.h"   // [rc4l] UploadFlushing, NoteUploadSent
 #include "features/fua-caching/fua_caching.h"   // [rc4l] FUA_CachingMode
 #include "features/telemetry/telemetry.h"
 #include "tarray.h"
 #include "c_cvars.h"
+#include <cstddef>
+#include <vector>
 
 
 
@@ -170,7 +174,21 @@ Diligent::ITextureView *GetBrightmapSRV(const void *materialPtr)
 	return srv;
 }
 
-Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
+// [Doruk-Aksoy] One material's texture on its way: its pixels and description from BeginMaterial, its texture once made.
+struct MaterialMake
+{
+	const void *material = nullptr;
+	int translation = 0;
+	unsigned char *pixels = nullptr;
+	int w = 0, h = 0;
+	bool mips = false;
+	Diligent::TextureDesc td;
+	FString name;
+	Diligent::RefCntAutoPtr<Diligent::ITexture> tex;
+};
+
+// [Doruk-Aksoy] True with m ready for FinishMaterial when the material's texture must be made, else false with the view it already has (cached, a camera's, or white) in have.
+static bool BeginMaterial(const void *materialPtr, int translation, MaterialMake &m, Diligent::ITextureView *&have)
 {
 	// [rc4l] Normalise the translation exactly as GL binding a material does, because the number arrives
 	// in one of two different namespaces and they are indistinguishable by sign alone at the call
@@ -183,7 +201,7 @@ Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
 	// what capturing GLSprite::translation without this did.
 	translation = zx::materials::MaterialTranslation(translation);
 
-	if (materialPtr == NULL) return EnsureWhite();
+	if (materialPtr == NULL) { have = EnsureWhite(); return false; }
 
 	// [rc4l] Canvas textures are resolved BEFORE the cache, and never enter it.
 	//
@@ -197,16 +215,17 @@ Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
 		if (zx::materials::DescribeMaterial(materialPtr, info) && info.canvas)
 		{
 			Diligent::ITextureView *cam = GetCameraSRV(materialPtr);
-			return cam ? cam : EnsureWhite();
+			have = cam ? cam : EnsureWhite();
+			return false;
 		}
 	}
 
 	const int kept = zx::hwrender::ComputeMaterialIndexFind(g_textureIndex, materialPtr, translation);
-	if (kept >= 0) return g_textures[kept].srv;
+	if (kept >= 0) { have = g_textures[kept].srv; return false; }
 
 	auto *dev = GetDevice();
-	if (!dev) return EnsureWhite();
-	ZX_ZONE("gpu/make_material");   // [rc4l] a material's pixels made, uploaded and mipped, which a frame drawing it first waits on
+	if (!dev) { have = EnsureWhite(); return false; }
+	ZX_ZONE("gpu/make_material");   // [rc4l] a material's pixels made, which a frame drawing it first waits on, its upload and mips following in FinishMaterial
 
 	int w = 0, h = 0;
 	// [rc4l] A warp texture's pixels are its unwarped source, so it uploads as is and ripples in the scene shader.
@@ -215,13 +234,20 @@ Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
 	{
 		TexEntry e; e.material = materialPtr; e.translation = translation; e.srv = EnsureWhite();
 		KeepTexture(e);
-		return e.srv;
+		have = e.srv;
+		return false;
 	}
 
-	Diligent::TextureDesc td;
+	m.material = materialPtr;
+	m.translation = translation;
+	m.pixels = buf;
+	m.w = w;
+	m.h = h;
+	Diligent::TextureDesc &td = m.td;
 	// [rc4l] Tagged as every material is, for gpu/mem/tag/ and a soak, and named for fua_dg_made by its texture, or its size for one without a name such as a font's glyph.
 	td.Name = "fua material";
-	FString name = zx::materials::MaterialName(materialPtr);
+	FString &name = m.name;
+	name = zx::materials::MaterialName(materialPtr);
 	if (name.Compare("?") == 0) name.Format("unnamed %dx%d", w, h);
 	if (translation != 0) name.AppendFormat(" translated %d", translation);
 	td.Type = Diligent::RESOURCE_DIM_TEX_2D;
@@ -231,8 +257,9 @@ Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
 	// [rc4l] BIND_RENDER_TARGET is required alongside SHADER_RESOURCE for GenerateMips -- Diligent
 	// builds the chain by rendering into each level. Without it CreateTexture fails outright and
 	// every material silently fell back to the white placeholder (a convincingly blank world).
-	const bool mips = MaterialsWithMips();
-	td.BindFlags = mips ? Diligent::BIND_SHADER_RESOURCE | Diligent::BIND_RENDER_TARGET : Diligent::BIND_SHADER_RESOURCE;
+	const bool mips = m.mips = MaterialsWithMips();
+	// [Doruk-Aksoy] ...except on Direct3D 12, whose GenerateMips is a compute pass (ComputeMipsNeedRenderTarget).
+	td.BindFlags = mips && ComputeMipsNeedRenderTarget(ChosenBackendApi()) ? Diligent::BIND_SHADER_RESOURCE | Diligent::BIND_RENDER_TARGET : Diligent::BIND_SHADER_RESOURCE;
 	// [rc4l] Mipmapped. Point-sampling a 64x64 Doom texture across a Sunder-sized vista aliases
 	// badly at distance -- the GL renderer has always mipmapped, so a port that does not is not
 	// comparable to look at. MipLevels 0 means "full chain"; GENERATE_MIPS lets the GPU build it.
@@ -246,37 +273,86 @@ Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
 	// seen. See docs/mapbake-invalidation.md for the case that found this.
 	td.MipLevels = mips ? 0 : 1;
 	td.MiscFlags = mips ? Diligent::MISC_TEXTURE_FLAG_GENERATE_MIPS : Diligent::MISC_TEXTURE_FLAG_NONE;
+	return true;
+}
 
+// [Doruk-Aksoy] A begun material's texture made when the caller did not make it, its pixels uploaded and mipped, and kept.
+static Diligent::ITextureView *FinishMaterial(MaterialMake &m)
+{
 	// [rc4l] Create EMPTY, then write mip 0 and let the GPU build the rest. Passing initial data here
 	// is what a single-mip texture does; with a full chain requested Diligent demands init data for
 	// every level ("7 expected, while 1 provided") and refuses to create the texture at all. Since
 	// levels 1..n are exactly what GenerateMips is for, the only honest way to ask is to hand over
 	// level 0 separately.
 	TexEntry e;
-	e.material = materialPtr;
-	e.translation = translation;
-	CreateDeviceTexture(td, NULL, &e.tex, name.GetChars());
+	e.material = m.material;
+	e.translation = m.translation;
+	if (m.tex) e.tex = m.tex;
+	else CreateDeviceTexture(m.td, NULL, &e.tex, m.name.GetChars());
 
 	if (e.tex)
 	{
 		Diligent::Box box;
-		box.MinX = 0; box.MaxX = (Diligent::Uint32)w;
-		box.MinY = 0; box.MaxY = (Diligent::Uint32)h;
+		box.MinX = 0; box.MaxX = (Diligent::Uint32)m.w;
+		box.MinY = 0; box.MaxY = (Diligent::Uint32)m.h;
 		Diligent::TextureSubResData sub;
-		sub.pData = buf;
-		sub.Stride = (Diligent::Uint64)w * 4;
+		sub.pData = m.pixels;
+		sub.Stride = (Diligent::Uint64)m.w * 4;
 		GetContext()->UpdateTexture(e.tex, 0, 0, box, sub,
 			Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
 			Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 		NoteTextureWritten(e.tex);
-		NoteUploadSent(GetContext(), (size_t)w * h * 4);
+		NoteUploadSent(GetContext(), (size_t)m.w * m.h * 4);
 	}
-	delete[] buf;
+	delete[] m.pixels;
+	m.pixels = nullptr;
 
 	e.srv = e.tex ? e.tex->GetDefaultView(Diligent::TEXTURE_VIEW_SHADER_RESOURCE) : EnsureWhite();
-	if (e.tex && e.srv && mips) GetContext()->GenerateMips(e.srv);
+	if (e.tex && e.srv && m.mips) GetContext()->GenerateMips(e.srv);
 	KeepTexture(e);
 	return e.srv;
+}
+
+Diligent::ITextureView *GetMaterialSRV(const void *materialPtr, int translation)
+{
+	MaterialMake m;
+	Diligent::ITextureView *have = nullptr;
+	return BeginMaterial(materialPtr, translation, m, have) ? FinishMaterial(m) : have;
+}
+
+// [Doruk-Aksoy] A material and the translation it is asked in, as GetMaterialSRV takes them, for the precache to make in batches.
+struct MaterialAsk
+{
+	const void *material;
+	int translation;
+};
+
+// [Doruk-Aksoy] Each ask's texture made as GetMaterialSRV makes it, a batch's pixels first and then its textures together (CreateDeviceTextures), so a device that waits on each texture waits on a batch's at once.
+static void MakeMaterials(const std::vector<MaterialAsk> &asks)
+{
+	const size_t kBatch = 512;
+	std::vector<MaterialMake> batch;
+	batch.reserve(kBatch);
+	for (size_t at = 0; at < asks.size(); at += kBatch)
+	{
+		batch.clear();
+		zx::hwrender::MaterialIndex begun;
+		for (size_t i = at; i < asks.size() && i < at + kBatch; i++)
+		{
+			const int normal = zx::materials::MaterialTranslation(asks[i].translation);
+			if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normal) >= 0) continue;
+			batch.emplace_back();
+			Diligent::ITextureView *have = nullptr;
+			if (!BeginMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); continue; }
+			zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normal, (int)batch.size() - 1);
+		}
+		std::vector<DeviceTextureAsk> made;
+		made.reserve(batch.size());
+		// [Doruk-Aksoy] RawDblPtr, as operator& hands back a proxy that dies before the textures are made.
+		for (MaterialMake &m : batch) made.push_back({ &m.td, m.name.GetChars(), m.tex.RawDblPtr() });
+		CreateDeviceTextures(made);
+		for (MaterialMake &m : batch) FinishMaterial(m);
+	}
 }
 
 // [rc4l] What TexMan.PrecacheLevel marked, waiting for the level's set-up, which comes after it.
@@ -306,6 +382,7 @@ void PrecacheQueuedMaterials()
 	const size_t budget = ComputePrecacheBudget(dev->GetDeviceInfo().Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU);
 	size_t spent = 0;
 	int made = 0, skipped = 0;
+	std::vector<MaterialAsk> asks;
 	for (const PrecacheEntry &e : ComputePrecacheQueueTake(g_precache))
 	{
 		const PrecacheAsk ask = ComputePrecacheAsk(e.hits, mode);
@@ -316,8 +393,10 @@ void PrecacheQueuedMaterials()
 			zx::materials::MaterialInfo info;
 			if (mat == NULL || !zx::materials::DescribeMaterial(mat, info)) continue;
 			if (!ComputePrecacheSpend(spent, ComputeMaterialBytes(info.width, info.height, mips), budget)) { skipped++; continue; }
-			GetMaterialSRV(mat, 0);
-			GetBrightmapSRV(mat);
+			asks.push_back({ mat, 0 });
+			// [Doruk-Aksoy] Its brightmap, as GetBrightmapSRV asks for it.
+			const void *bm = zx::materials::MaterialBrightmap(mat);
+			if (bm != NULL && bm != mat) asks.push_back({ bm, 0 });
 			made++;
 		}
 	}
@@ -328,11 +407,12 @@ void PrecacheQueuedMaterials()
 		zx::materials::MaterialInfo info;
 		if (mat == NULL || !zx::materials::DescribeMaterial(mat, info)) continue;
 		if (!ComputePrecacheSpend(spent, ComputeMaterialBytes(info.width, info.height, mips), budget)) { skipped++; continue; }
-		GetMaterialSRV(mat, d.translation);
+		asks.push_back({ mat, d.translation });
 		const int pass = DecalPassTranslation(mat, d.translation, d.redToAlpha);
-		if (pass != d.translation) GetMaterialSRV(mat, pass);
+		if (pass != d.translation) asks.push_back({ mat, pass });
 		made++;
 	}
+	MakeMaterials(asks);
 	ZX_COUNT("load/precached_textures", "textures", made);
 	const double ms = (zx::telemetry::NowNs() - started) / 1e6, mb = spent / (1024.0 * 1024.0);
 	if (skipped > 0) Printf("vulkan: %d marked textures (%.1f MB) made ahead in %.0f ms, %d left to load as drawn past the %u MB budget\n", made, mb, ms, skipped, (unsigned)(budget >> 20));

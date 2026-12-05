@@ -30,6 +30,8 @@ struct ApiTraits
 	bool chainsTimerQueries;
 	// [Doruk-Aksoy] Whether a storage buffer is made raw (Direct3D's), as the translated shaders read each one as a ByteAddressBuffer.
 	bool rawStorageBuffers;
+	// [Doruk-Aksoy] Whether a level's textures are made on several threads, as Direct3D 12's driver waits on each texture's own allocation, waits that overlap there.
+	bool makesTexturesInParallel;
 };
 
 // [Doruk-Aksoy] An API's row of traits.
