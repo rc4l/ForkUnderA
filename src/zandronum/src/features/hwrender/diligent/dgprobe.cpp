@@ -41,8 +41,8 @@
 EXTERN_CVAR(Int, vid_backend)
 EXTERN_CVAR(Bool, fua_dg_async_pipelines)
 
-// [Doruk-Aksoy] Makes the Vulkan device fail to start, read from the ini before video starts, to try the fallback to OpenGL on a machine whose Vulkan works.
-CVAR(Bool, fua_dev_vulkan_fail, false, CVAR_FUA_DEV_MODE)
+// [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
+CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace hwrender {
 
@@ -81,7 +81,7 @@ BackendApi ChosenBackendApi()
 const DeviceApi *ChosenDeviceApi()
 {
 	// [Doruk-Aksoy] Indexed by BackendApi, each NULL in a build without it.
-	static const DeviceApi *const apis[kBackendApiCount] = { VulkanDeviceApi(), WebGPUDeviceApi(), OpenGLDeviceApi() };
+	static const DeviceApi *const apis[kBackendApiCount] = { VulkanDeviceApi(), WebGPUDeviceApi(), OpenGLDeviceApi(), D3D12DeviceApi(), D3D11DeviceApi() };
 	return apis[ChosenBackendApi()];
 }
 
@@ -187,11 +187,6 @@ bool ProbeVulkan(FString &report)
 	Diligent::SetDebugMessageCallback(DiligentDebugMessage);
 
 	const DeviceApi *api = ChosenDeviceApi();
-	if (fua_dev_vulkan_fail && api == VulkanDeviceApi())
-	{
-		report = "fua_dev_vulkan_fail pretends no Vulkan device can be made";
-		return false;
-	}
 	if (!api->createDevice(&g_device, &g_context, g_limits, report)) return false;
 	atterm(DetachDeviceAtExit);
 	RefreshSlotCapacity();
@@ -237,18 +232,18 @@ bool QueuePipelines() { return zx::hwrender::ComputeQueuePipelines(AsyncPipeline
 
 bool PagePaced() { return ChosenDeviceApi()->pagePaced; }
 
-bool OnOpenGL() { return g_device && g_device->GetDeviceInfo().IsGLDevice(); }
+ApiTraits DeviceTraits() { return ComputeApiTraits(g_device ? ChosenBackendApi() : kBackendApiVulkan); }
 
 void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH)
 {
 	Diligent::Viewport api = vp;
-	api.TopLeftY = ComputeApiViewportTop(vp.TopLeftY, vp.Height, (float)targetH, OnOpenGL());
+	api.TopLeftY = ComputeApiViewportTop(vp.TopLeftY, vp.Height, (float)targetH, DeviceTraits().rowsFromBottom);
 	ctx->SetViewports(1, &api, targetW, targetH);
 }
 
 void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH)
 {
-	const RowSpan rows = ComputeApiRows(rect.top, rect.bottom, (int)targetH, OnOpenGL());
+	const RowSpan rows = ComputeApiRows(rect.top, rect.bottom, (int)targetH, DeviceTraits().rowsFromBottom);
 	const Diligent::Rect api(rect.left, rows.top, rect.right, rows.bottom);
 	ctx->SetScissorRects(1, &api, targetW, targetH);
 }
@@ -293,8 +288,10 @@ bool BackendDeviceStarts()
 		g_startedApi = order[i];
 		const DeviceApi *api = ChosenDeviceApi();
 		FString report;
+		const bool pretendsFailing = ComputeDevApiFails(fua_dev_fail_apis, order[i]);
+		if (pretendsFailing) report.Format("fua_dev_fail_apis pretends no %s device can be made", api->name);
 		// [Doruk-Aksoy] A device made on the backend's window is only asked now, and made with that window.
-		if (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report))
+		if (!pretendsFailing && (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report)))
 		{
 			if (i > 0) Printf(TEXTCOLOR_ORANGE "%s; drawing with %s instead.\n", failed.GetChars(), api->name);
 			return true;

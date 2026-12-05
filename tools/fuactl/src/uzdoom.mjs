@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { decodePNG, isBlankImage, pngSize } from "./pngcore.mjs";
-import { launchRenderer, launchBackendApi } from "./capture.mjs";
+import { launchRenderer, launchBackendApi, BACKEND_API_NAMES } from "./capture.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // [Doruk-Aksoy] The repository's Freedoom 2, found here rather than from template.mjs, which imports this module through uzdoomvantage.mjs.
@@ -139,7 +139,7 @@ export function parityUzdoomBackend(args = []) {
 }
 
 // [Doruk-Aksoy] What `dumprenderer` must name for our launch on each API a harness asks for.
-export const OUR_API_NAMES = Object.freeze({ vulkan: "Vulkan", opengl: "OpenGL" });
+export const OUR_API_NAMES = BACKEND_API_NAMES;
 
 // [Doruk-Aksoy] Why our launch is not on `api` by its `dumprenderer` answer (a build without the OpenGL device ignores -opengl and runs Vulkan), or null when it is.
 export function ourApiFault(api, probe) {

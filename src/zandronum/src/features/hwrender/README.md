@@ -1,6 +1,6 @@
 # features/hwrender
 
-The Diligent backend, the engine's only renderer (Vulkan, OpenGL, or WebGPU in a browser), and the pure
+The Diligent backend, the engine's only renderer (Vulkan, OpenGL, Direct3D 12 and 11 on Windows, or WebGPU in a browser), and the pure
 `computation/` helpers it is built from. `diligent/` holds the backend itself; `backendonly.h` is the
 Diligent-free interface the engine and the other features call it through.
 
@@ -19,15 +19,18 @@ picture; framed from the frame's shape, the screen's edges past the walk drew sk
 ## A launch
 
 Every client build draws with the backend alone. The API is `vid_backend` (the video mode menu's Renderer,
-"Vulkan (Recommended)" or "OpenGL", read at startup), with `-vulkan` and `-opengl` overriding it for one launch
+"Vulkan (Recommended)", "OpenGL", "Direct3D 12" or "Direct3D 11", read at startup), with `-vulkan`, `-opengl`,
+`-d3d12` and `-d3d11` overriding it for one launch
 (`computation/backendchoice_compute`); the retired GL (Legacy) value 0 and `-gl` read as OpenGL.
 `ComputeVidBackendFor` keeps it to what the build can honour: a browser's build, whose only renderer is WebGPU,
 always reads WebGPU, and `vid_backend_choosable` is false there, which greys the menu's Renderer out. The
 value the renderer was chosen from is kept in `vid_backend_launched`, and the menu's `RestartOption` row says beside
 its value that the game must restart once the two differ (`menu/restartnote_compute`). When
 the chosen API's device does not start, the launch says why on the console and tries the build's others in turn
-(Vulkan, then OpenGL), and stops with "No renderer could start" when none does (`BackendDeviceStarts`,
-`ComputeFallbackApis`).
+(Vulkan, OpenGL, Direct3D 12, then Direct3D 11), and stops with "No renderer could start" when none does (`BackendDeviceStarts`,
+`ComputeFallbackApis`). The dev-mode `fua_dev_fail_apis` (switch names, as `vulkan,d3d12`) and `fua_dev_opengl_version`
+make devices pretend they cannot start, set in the ini before video starts, and `dumprenderer`'s `backend_apis_built`
+names the build's APIs, so scenario `devicefallback` walks every step of the chain on any machine.
 `I_CreateRenderer` installs `features/frame`'s `FBackendRenderer` (`features/frame/backendrenderer.cpp`), whose
 `RenderView` is `RenderPlayerView`. Each platform's video keeps the window and modes and makes
 `DiligentFrameBuffer` (`backendvideo.cpp`, over that platform's frame buffer); the backend draws into a child of
@@ -76,6 +79,29 @@ draws on it.
   no ray queries, so mirrors use the raster path.
 - **Platforms.** Linux needs its SDL window made with a GL context first. A Mac's GL 4.1 has no storage
   buffers, so it is not built there.
+
+What differs between the APIs is one row of `computation/apitraits_compute` (`ComputeApiTraits`): how the
+shaders reach the device, which rows a rect counts from, whether materials bind one at a time, whether timer
+queries chain, and whether storage buffers are raw. The backend asks `DeviceTraits()`, never which API it is on.
+
+## The backend on Direct3D
+
+Windows builds (`FUA_DIRECT3D`, on with MSVC) also run on Direct3D 12 and 11 (`vid_backend` 4 and 5,
+`-d3d12`, `-d3d11`, the welcome dialog's radios, `fuactl play --d3d12`). `dgdevice_d3d.cpp` makes both
+devices; each asks for every feature as optional, so a device starts with what the card has.
+
+- **Shaders.** `dgglsl.cpp` compiles each Vulkan GLSL shader to SPIR-V with glslang and writes it out as
+  HLSL with SPIRV-Cross, which FXC then compiles: shader model 5.0 on 11, 5.1 on 12 for the material array
+  (`ComputeHlslShaderModel`). No registers are written, so Diligent binds every resource by name; storage
+  blocks are renamed to their block's name, as Vulkan's reflection names them, and vertex inputs take the
+  `ATTRIB<n>` semantics Diligent's input layouts use (`ComputeHlslAttribSemantic`). FXC's lowest level skips
+  optimization, so HLSL is always compiled at the default level and the SPIR-V optimizer never runs.
+- **Rows.** Diligent's Direct3D devices take rects and NDC as its Vulkan device does, so nothing is flipped.
+- **Storage buffers** are ByteAddressBuffers, made raw (`rawStorageBuffers`).
+- **Instances.** `SV_InstanceID` does not count from the draw's first instance, so the decals read their
+  record from an instance-rate vertex attribute rather than `gl_InstanceIndex`.
+- **Gating.** Direct3D 11 binds each material, as OpenGL does; 12 keeps the material array when its
+  binding tier allows. Neither has ray queries through FXC, so mirrors use the raster path.
 
 ## The frame
 

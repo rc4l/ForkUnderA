@@ -1,29 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] The route of Diligent's Archiver_GL.cpp, from the Vulkan GLSL the other devices take rather than from GL's own.
+// [Doruk-Aksoy] The route of Diligent's Archiver_GL.cpp, from the Vulkan GLSL the other devices take rather than from GL's own, and the same route to Direct3D's HLSL.
 
 #include "features/hwrender/diligent/dgglsl.h"
 
-#ifdef FUA_DILIGENT_OPENGL
+#if defined(FUA_DILIGENT_OPENGL) || defined(FUA_DILIGENT_D3D)
 
 #include "features/hwrender/computation/glapi_compute.h"
+#include "features/hwrender/computation/d3dapi_compute.h"
 #include "GLSLangUtils.hpp"
 #include "DataBlob.h"
 #include "RefCntAutoPtr.hpp"
+#ifdef FUA_DILIGENT_OPENGL
 #include "spirv_glsl.hpp"
+#endif
+#ifdef FUA_DILIGENT_D3D
+#include "spirv_hlsl.hpp"
+#endif
 
 #include <cstdint>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace hwrender {
 
-bool TranslateShaderForGL(Diligent::SHADER_TYPE type, const char *name, const std::string &vulkanGlsl, int glslVersion,
-	Diligent::SHADER_OPTIMIZATION_LEVEL optimization, std::string &out, std::string &error)
+// [Doruk-Aksoy] One stage's SPIR-V as the Vulkan device compiles it, or empty with glslang's message in error.
+static std::vector<unsigned int> VulkanGlslToSpirv(Diligent::SHADER_TYPE type, const char *name, const std::string &vulkanGlsl,
+	Diligent::SHADER_OPTIMIZATION_LEVEL optimization, std::string &error)
 {
-	// [Doruk-Aksoy] The GL device never starts glslang, which only the Vulkan and WebGPU devices do.
+	// [Doruk-Aksoy] Neither the GL nor the Direct3D device starts glslang, which only the Vulkan and WebGPU devices do.
 	static std::once_flag glslangUp;
 	std::call_once(glslangUp, []() { Diligent::GLSLangUtils::InitializeGlslang(); });
 
@@ -39,10 +47,23 @@ bool TranslateShaderForGL(Diligent::SHADER_TYPE type, const char *name, const st
 	attribs.ppCompilerOutput = &log;
 	std::vector<unsigned int> spirv = Diligent::GLSLangUtils::GLSLtoSPIRV(attribs);
 	if (spirv.empty())
-	{
 		error = log ? std::string((const char *)log->GetConstDataPtr(), log->GetSize()) : std::string("glslang failed");
-		return false;
-	}
+	return spirv;
+}
+
+}} // namespace zx::hwrender
+
+#endif
+
+namespace zx { namespace hwrender {
+
+#ifdef FUA_DILIGENT_OPENGL
+
+bool TranslateShaderForGL(Diligent::SHADER_TYPE type, const char *name, const std::string &vulkanGlsl, int glslVersion,
+	Diligent::SHADER_OPTIMIZATION_LEVEL optimization, std::string &out, std::string &error)
+{
+	std::vector<unsigned int> spirv = VulkanGlslToSpirv(type, name, vulkanGlsl, optimization, error);
+	if (spirv.empty()) return false;
 	try
 	{
 		diligent_spirv_cross::CompilerGLSL compiler(std::move(spirv));
@@ -75,11 +96,7 @@ bool TranslateShaderForGL(Diligent::SHADER_TYPE type, const char *name, const st
 	return true;
 }
 
-}} // namespace zx::hwrender
-
 #else
-
-namespace zx { namespace hwrender {
 
 bool TranslateShaderForGL(Diligent::SHADER_TYPE, const char *, const std::string &, int, Diligent::SHADER_OPTIMIZATION_LEVEL, std::string &, std::string &error)
 {
@@ -87,6 +104,54 @@ bool TranslateShaderForGL(Diligent::SHADER_TYPE, const char *, const std::string
 	return false;
 }
 
-}} // namespace zx::hwrender
-
 #endif // FUA_DILIGENT_OPENGL
+
+#ifdef FUA_DILIGENT_D3D
+
+bool TranslateShaderForHLSL(Diligent::SHADER_TYPE type, const char *name, const std::string &vulkanGlsl, unsigned shaderModel,
+	Diligent::SHADER_OPTIMIZATION_LEVEL optimization, std::string &out, std::string &error)
+{
+	std::vector<unsigned int> spirv = VulkanGlslToSpirv(type, name, vulkanGlsl, optimization, error);
+	if (spirv.empty()) return false;
+	try
+	{
+		diligent_spirv_cross::CompilerHLSL compiler(std::move(spirv));
+		diligent_spirv_cross::CompilerHLSL::Options options;
+		options.shader_model = shaderModel;
+		compiler.set_hlsl_options(options);
+		// [Doruk-Aksoy] No registers written, so FXC places each resource and Diligent binds it by name, as on every other device.
+		compiler.set_resource_binding_flags(diligent_spirv_cross::HLSL_BINDING_AUTO_ALL);
+		const diligent_spirv_cross::ShaderResources resources = compiler.get_shader_resources();
+		// [Doruk-Aksoy] A storage buffer is found by its block's name on Vulkan, so its HLSL buffer takes that name rather than the instance's.
+		for (const diligent_spirv_cross::Resource &sb : resources.storage_buffers)
+			compiler.set_name(sb.id, sb.name);
+		// [Doruk-Aksoy] Each vertex input under the semantic Diligent gives its layout element.
+		if (type == Diligent::SHADER_TYPE_VERTEX)
+			for (const diligent_spirv_cross::Resource &in : resources.stage_inputs)
+			{
+				diligent_spirv_cross::HLSLVertexAttributeRemap remap;
+				remap.location = compiler.get_decoration(in.id, spv::DecorationLocation);
+				remap.semantic = ComputeHlslAttribSemantic(remap.location);
+				compiler.add_vertex_attribute_remap(remap);
+			}
+		out = compiler.compile();
+	}
+	catch (const std::exception &e)
+	{
+		error = e.what();
+		return false;
+	}
+	return true;
+}
+
+#else
+
+bool TranslateShaderForHLSL(Diligent::SHADER_TYPE, const char *, const std::string &, unsigned, Diligent::SHADER_OPTIMIZATION_LEVEL, std::string &, std::string &error)
+{
+	error = "this build has no Direct3D device";
+	return false;
+}
+
+#endif // FUA_DILIGENT_D3D
+
+}} // namespace zx::hwrender

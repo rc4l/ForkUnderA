@@ -294,15 +294,15 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderAsync(Diligent::SHADER_T
 void ReleaseShaderCache();
 // [Doruk-Aksoy] Whether `dev`'s shaders go through SPIRV-Tools' optimizer, from fua_dg_spirv_optimize and the device (ComputeOptimizeSpirv).
 bool SpirvOptimizeOn(Diligent::IRenderDevice *dev);
-// [Doruk-Aksoy] A shader's GL text as translated ahead of its compile: whether it was, whether that worked, and the text or why not.
-struct GLTranslation
+// [Doruk-Aksoy] A shader's GL or HLSL text as translated ahead of its compile: whether it was, whether that worked, and the text or why not.
+struct ShaderTranslation
 {
 	bool done = false, ok = false;
 	std::string text, error;
 };
-// [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`, from `translated`'s GL text where it was translated ahead.
+// [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`, from `translated`'s GL or HLSL text where it was translated ahead.
 std::string ShaderText(const char *source, int userShader);
-Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, GLTranslation *translated = nullptr);
+Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, ShaderTranslation *translated = nullptr);
 // [Doruk-Aksoy] One shader of a batch: its stage, name, source and GLDEFS shader (-1 for none).
 struct ShaderAsk
 {

@@ -144,7 +144,9 @@ test("a picture counts only when UZDoom logged entering its map", () => {
 
 // [Doruk-Aksoy] A build without the OpenGL device runs Vulkan on -opengl, so a harness must refuse its picture rather than call it OpenGL's.
 test("our launch counts only on the API it asked for", () => {
-  assert.deepEqual(OUR_API_NAMES, { vulkan: "Vulkan", opengl: "OpenGL" });
+  assert.deepEqual(OUR_API_NAMES, { vulkan: "Vulkan", webgpu: "WebGPU", opengl: "OpenGL", d3d12: "Direct3D 12", d3d11: "Direct3D 11" });
+  assert.equal(ourApiFault("d3d12", "renderer=vulkan\nbackend_api=Direct3D 12\n"), null);
+  assert.match(ourApiFault("d3d11", "renderer=vulkan\nbackend_api=Direct3D 12\n"), /asked for d3d11 and runs Direct3D 12/);
   assert.equal(ourApiFault("opengl", "renderer=vulkan backend_api=OpenGL"), null);
   assert.equal(ourApiFault("vulkan", "renderer=vulkan backend_api=Vulkan"), null);
   assert.match(ourApiFault("opengl", "renderer=vulkan backend_api=Vulkan"), /asked for opengl and runs Vulkan; does this build have the opengl device/);

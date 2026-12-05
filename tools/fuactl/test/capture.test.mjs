@@ -101,6 +101,8 @@ test("a launch's mode is read from dumprenderer: the backend's API names it, and
   assert.equal(launchModeOf(REPORT("vulkan", "Vulkan")), "vulkan");
   assert.equal(launchModeOf(REPORT("vulkan", "WebGPU")), "webgpu");
   assert.equal(launchModeOf(REPORT("vulkan", "OpenGL")), "opengl");
+  assert.equal(launchModeOf(REPORT("vulkan", "Direct3D 12")), "d3d12");
+  assert.equal(launchModeOf(REPORT("vulkan", "Direct3D 11")), "d3d11");
   assert.equal(launchModeOf(REPORT("vulkan", "Metal")), "vulkan", "an API play.mjs has no mode for reads as the backend's own");
   assert.equal(launchModeOf(REPORT("software", "Vulkan")), null);
   assert.equal(launchModeOf("Unknown command"), null);

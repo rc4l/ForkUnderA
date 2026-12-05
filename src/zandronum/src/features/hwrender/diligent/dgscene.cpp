@@ -11,7 +11,8 @@
 #include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] GL translations on the pool
 #include "features/hwrender/computation/spirvoptimize_compute.h"   // [Doruk-Aksoy] ComputeOptimizeSpirv
-#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiShaderDefines, ComputeGLSLVersion
+#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLSLVersion
+#include "features/hwrender/computation/d3dapi_compute.h"   // [Doruk-Aksoy] ComputeHlslShaderModel
 #include "features/hwrender/diligent/dgglsl.h"   // [Doruk-Aksoy] TranslateShaderForGL
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_ORANGE
 #include "features/mainloop/mainloop.h"   // [rc4l] Stepped, a browser pacing the frames
@@ -245,7 +246,7 @@ std::string ShaderText(const char *source, int userShader)
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
 	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
 	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity()) +
-		zx::hwrender::ComputeApiShaderDefines(OnOpenGL()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
+		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
 	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
 	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
 	// [rc4l] A scene shader takes GLDEFS' hardware shaders at its marker; nothing else has one.
@@ -257,28 +258,36 @@ std::string ShaderText(const char *source, int userShader)
 }
 
 // [Doruk-Aksoy] Off skips SPIRV-Tools' performance passes after glslang, which the driver's own compile of the pipeline repeats.
-bool SpirvOptimizeOn(Diligent::IRenderDevice *dev)
+bool SpirvOptimizeOn(Diligent::IRenderDevice *)
 {
-	const Diligent::RenderDeviceInfo &info = dev->GetDeviceInfo();
-	const zx::hwrender::SpirvDevice device = info.IsGLDevice() ? zx::hwrender::SpirvDevice::OpenGL :
-		info.Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU ? zx::hwrender::SpirvDevice::WebGPU : zx::hwrender::SpirvDevice::Vulkan;
-	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, device);
+	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, DeviceTraits().spirv);
 }
 
+static Diligent::SHADER_OPTIMIZATION_LEVEL Optimization(bool on)
+{
+	return on ? Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+}
+
+// [Doruk-Aksoy] The SPIR-V's optimization, for the device's own compile or a translation's glslang half.
 static Diligent::SHADER_OPTIMIZATION_LEVEL ShaderOptimization(Diligent::IRenderDevice *dev)
 {
-	return SpirvOptimizeOn(dev) ? Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+	return Optimization(SpirvOptimizeOn(dev));
 }
 
-// [Doruk-Aksoy] A shader's GL text, made from the same SPIR-V the Vulkan device compiles, at the same optimization; safe on any thread.
-static void TranslateForGL(Diligent::IRenderDevice *dev, GLTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
+// [Doruk-Aksoy] A shader's GL or HLSL text, made from the same SPIR-V the Vulkan device compiles, at the same optimization; safe on any thread.
+static void Translate(Diligent::IRenderDevice *dev, ShaderTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
 {
-	const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
-	t.ok = TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ShaderOptimization(dev), t.text, t.error);
+	if (DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedHLSL)
+		t.ok = TranslateShaderForHLSL(type, name, text, zx::hwrender::ComputeHlslShaderModel(ChosenBackendApi()), ShaderOptimization(dev), t.text, t.error);
+	else
+	{
+		const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
+		t.ok = TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ShaderOptimization(dev), t.text, t.error);
+	}
 	t.done = true;
 }
 
-Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, GLTranslation *translated)
+Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, ShaderTranslation *translated)
 {
 	Diligent::RefCntAutoPtr<Diligent::IShader> shader;
 	auto *dev = GetDevice();
@@ -292,21 +301,29 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TY
 	ci.Source = text.c_str();
 	// [Doruk-Aksoy] Asked for, compiled on the device's pool and waited for later; ignored by a device without the pool.
 	if (async) ci.CompileFlags |= Diligent::SHADER_COMPILE_FLAG_ASYNCHRONOUS;
-	ci.ShaderOptimizationLevel = ShaderOptimization(dev);
+	const zx::hwrender::ApiTraits traits = DeviceTraits();
+	ci.ShaderOptimizationLevel = Optimization(zx::hwrender::ComputeDeviceCompileOptimized(traits, SpirvOptimizeOn(dev)));
 	ZX_ZONE("gpu/make_shader");   // [rc4l] a shader compiled
-	// [Doruk-Aksoy] GL takes GL's GLSL, translated here unless the caller translated it ahead.
-	GLTranslation own;
-	if (OnOpenGL())
+	// [Doruk-Aksoy] GL takes GL's GLSL and Direct3D HLSL, translated here unless the caller translated it ahead.
+	ShaderTranslation own;
+	if (traits.shaders != zx::hwrender::ShaderText::Native)
 	{
-		GLTranslation &t = translated != NULL ? *translated : own;
-		if (!t.done) TranslateForGL(dev, t, type, name, text);
+		ShaderTranslation &t = translated != NULL ? *translated : own;
+		if (!t.done) Translate(dev, t, type, name, text);
 		if (!t.ok)
 		{
-			Printf(TEXTCOLOR_ORANGE "OpenGL: shader '%s' did not translate: %s\n", name, t.error.c_str());
+			Printf(TEXTCOLOR_ORANGE "%s: shader '%s' did not translate: %s\n", BackendApiName(), name, t.error.c_str());
 			return shader;
 		}
 		ci.Source = t.text.c_str();
-		DumpShader(type, (std::string(name) + " gl").c_str(), t.text);
+		if (traits.shaders == zx::hwrender::ShaderText::TranslatedHLSL)
+		{
+			ci.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_HLSL;
+			ci.EntryPoint = "main";
+			// [Doruk-Aksoy] Shader model 5.1 declares the material array unbounded, which FXC compiles only when told to.
+			if (zx::hwrender::ComputeHlslShaderModel(ChosenBackendApi()) >= 51) ci.CompileFlags |= Diligent::SHADER_COMPILE_FLAG_ENABLE_UNBOUNDED_ARRAYS;
+		}
+		DumpShader(type, (std::string(name) + (traits.shaders == zx::hwrender::ShaderText::TranslatedHLSL ? " hlsl" : " gl")).c_str(), t.text);
 	}
 	dev->CreateShader(ci, &shader);
 	s_shadersMade += 1.0;
@@ -349,18 +366,18 @@ std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(cons
 		stages.push_back((int)a.type);
 		texts.push_back(ShaderText(a.source, a.userShader));
 	}
-	// [Doruk-Aksoy] On GL each new text is translated on the job pool first, glslang and SPIRV-Cross being the CPU half of a GL compile.
-	std::vector<GLTranslation> gl(asks.size());
-	if (OnOpenGL())
+	// [Doruk-Aksoy] Where shaders are translated (GL, Direct3D) each new text is translated on the job pool first, glslang and SPIRV-Cross being the CPU half of the compile.
+	std::vector<ShaderTranslation> translated(asks.size());
+	if (DeviceTraits().shaders != zx::hwrender::ShaderText::Native)
 	{
 		const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
-		auto translate = [&](int k, int) { const int i = todo[k]; TranslateForGL(dev, gl[i], asks[i].type, asks[i].name.c_str(), texts[i]); };
+		auto translate = [&](int k, int) { const int i = todo[k]; Translate(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]); };
 		zx::jobs::Pool().ParallelFor((int)todo.size(), translate);
 	}
 	for (size_t i = 0; i < asks.size(); i++)
 		out[i] = zx::hwrender::ComputeCachedShader(s_shaderCache, stages[i], texts[i], [&]() {
 			DumpShader(asks[i].type, asks[i].name.c_str(), texts[i]);
-			return CompileShaderText(asks[i].type, asks[i].name.c_str(), texts[i], true, &gl[i]);
+			return CompileShaderText(asks[i].type, asks[i].name.c_str(), texts[i], true, &translated[i]);
 		});
 	return out;
 }
@@ -402,7 +419,7 @@ void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Dilige
 	flagged.PSODesc.ResourceLayout.NumVariables = (Diligent::Uint32)descs.size();
 	// [Doruk-Aksoy] GL's vertex stage flips y (dgglsl.cpp), turning every triangle's winding over, so every pipeline's front face, and gl_FrontFacing with it, is turned back.
 	flagged.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise =
-		zx::hwrender::ComputeApiFrontCounterClockwise(pci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise, OnOpenGL());
+		zx::hwrender::ComputeApiFrontCounterClockwise(pci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise, DeviceTraits().rowsFromBottom);
 	ZX_ZONE("gpu/make_pipeline");   // [rc4l] a pipeline made, which the driver may compile then
 	GetDevice()->CreateGraphicsPipelineState(flagged, pso);
 	s_pipelinesMade += 1.0;
@@ -1020,7 +1037,8 @@ bool CreateStructuredBuffer(const char *name, unsigned stride, unsigned long lon
 	bd.Size = (Diligent::Uint64)count * stride;
 	bd.Usage = Diligent::USAGE_DEFAULT;
 	bd.BindFlags = Diligent::BIND_SHADER_RESOURCE;
-	bd.Mode = Diligent::BUFFER_MODE_STRUCTURED;
+	// [Doruk-Aksoy] Raw where the translated shaders read a ByteAddressBuffer (Direct3D), its views then 4 bytes an element.
+	bd.Mode = DeviceTraits().rawStorageBuffers ? Diligent::BUFFER_MODE_RAW : Diligent::BUFFER_MODE_STRUCTURED;
 	bd.ElementByteStride = stride;
 	Diligent::BufferData init;
 	init.pData = data;

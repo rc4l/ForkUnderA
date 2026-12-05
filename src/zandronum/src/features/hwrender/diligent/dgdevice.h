@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The backend's device and swapchain made on one graphics API: Vulkan (dgdevice_vk.cpp), WebGPU (dgdevice_wgpu.cpp) or OpenGL (dgdevice_gl.cpp), each NULL in a build without it.
+// [rc4l] The backend's device and swapchain made on one graphics API: Vulkan (dgdevice_vk.cpp), WebGPU (dgdevice_wgpu.cpp), OpenGL (dgdevice_gl.cpp) or Direct3D 12 and 11 (dgdevice_d3d.cpp), each NULL in a build without it.
 
 #ifndef ZX_DGDEVICE_H
 #define ZX_DGDEVICE_H
@@ -11,6 +11,7 @@
 #include "SwapChain.h"
 #include "NativeWindow.h"
 #include "features/hwrender/computation/materialslots_compute.h"   // [rc4l] DescriptorLimits
+#include "features/hwrender/computation/apitraits_compute.h"   // [Doruk-Aksoy] ApiTraits
 
 namespace Diligent { struct IMemoryAllocator; }
 
@@ -50,10 +51,12 @@ struct DeviceApi
 const DeviceApi *VulkanDeviceApi();
 const DeviceApi *WebGPUDeviceApi();
 const DeviceApi *OpenGLDeviceApi();
+const DeviceApi *D3D12DeviceApi();
+const DeviceApi *D3D11DeviceApi();
 
 // [Doruk-Aksoy] The backend's window, made now if it is not yet, and the swapchain's description for it; false with the reason (dgwindow.cpp).
 bool BackendSwapChainTarget(Diligent::SwapChainDesc &desc, Diligent::NativeWindow &window, FString &report);
-// [rc4l] The API this launch's device is made on (ComputeBackendApi over vid_backend, -vulkan, -opengl and -webgpu), from those the build has.
+// [rc4l] The API this launch's device is made on (ComputeBackendApi over vid_backend and the command line's -vulkan, -opengl, -d3d12, -d3d11 or -webgpu), from those the build has.
 const DeviceApi *ChosenDeviceApi();
 
 // [rc4l] ChosenDeviceApi's canWaitForGPU, for the readbacks and idle waits that need it.
@@ -68,10 +71,10 @@ bool QueuePipelines();
 // [rc4l] ChosenDeviceApi's pagePaced, for the present interval.
 bool PagePaced();
 
-// [Doruk-Aksoy] Whether the device is OpenGL's, whose shaders are translated and whose viewports, scissors and window rows count from the bottom.
-bool OnOpenGL();
+// [Doruk-Aksoy] What the started device's API does its own way (ComputeApiTraits), Vulkan's before a device starts.
+ApiTraits DeviceTraits();
 
-// [Doruk-Aksoy] A viewport or scissor set on the context with its rows mirrored on OpenGL (ComputeApiRows), so it covers the rows Vulkan's would; a whole target's needs neither.
+// [Doruk-Aksoy] A viewport or scissor set on the context with its rows mirrored where they count from the bottom (ComputeApiRows), so it covers the rows Vulkan's would; a whole target's needs neither.
 void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
 void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
 

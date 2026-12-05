@@ -1117,6 +1117,8 @@ static void WelcomeAddWadFolder(HWND hDlg)
 static const struct { int radio, backend; } kWelcomeRadios[] = {
 	{ IDC_WELCOME_VULKAN, zx::hwrender::kVidBackendVulkan },
 	{ IDC_WELCOME_OPENGL, zx::hwrender::kVidBackendOpenGL },
+	{ IDC_WELCOME_D3D12, zx::hwrender::kVidBackendD3D12 },
+	{ IDC_WELCOME_D3D11, zx::hwrender::kVidBackendD3D11 },
 };
 
 static int WelcomeRadioFor( int backend )
@@ -1170,9 +1172,11 @@ BOOL CALLBACK IWADBoxCallback(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 
 		// Check the current video settings.
 		// [rc4l] The renderer is vid_backend's choice now; the old OpenGL/Software pair named a vid_renderer that only has one value.
-		// [Doruk-Aksoy] Vulkan's radio for any value without one of its own, and OpenGL's hidden in a build without it.
+		// [Doruk-Aksoy] Vulkan's radio for any value without one of its own.
 		SendDlgItemMessage( hDlg, WelcomeRadioFor( vid_backend ), BM_SETCHECK, BST_CHECKED, 0 );
-		if ( !zx::hwrender::BuiltBackendApis( ).has[zx::hwrender::kBackendApiOpenGL] ) ShowWindow( GetDlgItem( hDlg, IDC_WELCOME_OPENGL ), SW_HIDE );
+		// [Doruk-Aksoy] Each renderer the build lacks is hidden.
+		for ( const auto &r : kWelcomeRadios )
+			if ( !zx::hwrender::BuiltBackendApis( ).has[zx::hwrender::ComputeApiForVidBackend( r.backend )] ) ShowWindow( GetDlgItem( hDlg, r.radio ), SW_HIDE );
 		SendDlgItemMessage( hDlg, IDC_WELCOME_FULLSCREEN, BM_SETCHECK, fullscreen ? BST_CHECKED : BST_UNCHECKED, 0 );
 
 		// Set the state of the "Don't ask me again" checkbox.

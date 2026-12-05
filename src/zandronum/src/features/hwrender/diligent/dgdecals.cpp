@@ -31,6 +31,7 @@
 #include "r_state.h"                 // sectors, numsectors
 
 #include <unordered_map>
+#include <vector>
 #include "m_fixed.h"                 // FIXED2FLOAT
 #include "r_data/r_translate.h"       // TRANSLATION, for the alpha-texture rule
 #include "features/materials/materials.h"   // [rc4l] whether a mark's texture uses the base palette
@@ -114,6 +115,8 @@ static const char *kDeferredDecalVS =
 	   what to paint, and which texture to paint it with. */
 	"struct DecalRec { vec4 centre; vec4 axisU; vec4 axisV; vec4 axisN; vec4 color; vec4 params; vec4 bounds; };\n"
 	"layout(std430, binding = 9) readonly buffer Decals { DecalRec decals[]; } DecalsIn;\n"
+	/* [Doruk-Aksoy] The mark's record, an instance attribute rather than gl_InstanceIndex, since every API offsets an instance attribute by the draw's first instance and Direct3D's SV_InstanceID never is. */
+	"layout(location = 0) in uint aRecord;\n"
 	"layout(location = 0) out vec3 vCentre;\n"
 	"layout(location = 1) out vec3 vAxisU;\n"
 	"layout(location = 2) out vec3 vAxisV;\n"
@@ -124,7 +127,7 @@ static const char *kDeferredDecalVS =
 	"const vec2 kQuad[6] = vec2[6](\n"
 	"    vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,0), vec2(1,1), vec2(0,1));\n"
 	"void main() {\n"
-	"    DecalRec d = DecalsIn.decals[gl_InstanceIndex];\n"
+	"    DecalRec d = DecalsIn.decals[aRecord];\n"
 	/* [Doruk-Aksoy] Where the mark is now, already riding its plane: the CPU rides it while it works out the mark's rectangle (DrawDeferredDecals). */
 	"    vCentre = d.centre.xyz;\n"
 	"    vAxisU = d.axisU.xyz; vAxisV = d.axisV.xyz; vAxisN = d.axisN.xyz;\n"
@@ -350,6 +353,7 @@ static const size_t kDecalBindingsKept = 2048;
 static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_ddInstBuf;
 static Diligent::IBufferView *g_ddInstSRV = NULL;
 static unsigned int g_ddCapacity = 0;
+static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_ddRecordVB;   // [Doruk-Aksoy] 0 to g_ddCapacity-1, the decal VS's aRecord
 static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_ddCB;
 static int g_ddDrawn = 0, g_ddBoxes = 0, g_ddTextures = 0;
 static const char *g_ddBail = "";
@@ -407,6 +411,21 @@ bool EnsureDecalPipelines()
 		if (!CreateStructuredBuffer("fua deferred decal instances", sizeof(DeferredDecalInstance), g_ddCapacity, NULL, g_ddInstBuf))
 		{ g_ddCapacity = 0; g_ddBail = "instance buffer creation failed"; return false; }
 		g_ddInstSRV = g_ddInstBuf->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE);
+	}
+
+	if (!g_ddRecordVB)
+	{
+		// [Doruk-Aksoy] Each record's number, read one an instance, so a draw's first instance picks its first mark.
+		std::vector<Diligent::Uint32> records(g_ddCapacity);
+		for (unsigned i = 0; i < g_ddCapacity; i++) records[i] = i;
+		Diligent::BufferDesc bd;
+		bd.Name = "fua deferred decal record numbers";
+		bd.Size = records.size() * sizeof(Diligent::Uint32);
+		bd.Usage = Diligent::USAGE_IMMUTABLE;
+		bd.BindFlags = Diligent::BIND_VERTEX_BUFFER;
+		Diligent::BufferData init(records.data(), bd.Size);
+		CreateDeviceBuffer(bd, &init, &g_ddRecordVB);
+		if (!g_ddRecordVB) { g_ddBail = "record buffer creation failed"; return false; }
 	}
 
 	if (!g_ddCB)
@@ -482,7 +501,10 @@ bool EnsureDecalPipelines()
 		// [rc4l] A fuzzy mark is GL's DST_COLOR fallback and an additive one adds, as a decal on a wall does.
 		SetBlendEquation(pci.GraphicsPipeline.BlendDesc.RenderTargets[0],
 			zx::hwrender::ComputeDecalPassBlend(pass == zx::levelmesh::kDecalPassFuzz, pass == zx::levelmesh::kDecalPassAdditive));
-		// No input layout: the quad comes from gl_VertexIndex and the mark from gl_InstanceIndex.
+		// [Doruk-Aksoy] The quad comes from gl_VertexIndex and the mark from its record's number, one an instance.
+		static const Diligent::LayoutElement kRecord[] = { Diligent::LayoutElement{ 0, 0, 1, Diligent::VT_UINT32, false, Diligent::INPUT_ELEMENT_FREQUENCY_PER_INSTANCE } };
+		pci.GraphicsPipeline.InputLayout.LayoutElements = kRecord;
+		pci.GraphicsPipeline.InputLayout.NumElements = 1;
 		pci.PSODesc.ResourceLayout.DefaultVariableType = Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC;
 		pci.PSODesc.ResourceLayout.Variables = vars;
 		pci.PSODesc.ResourceLayout.NumVariables = 3;
@@ -751,6 +773,9 @@ void DrawDeferredDecals(Diligent::IDeviceContext *ctx)
 		Diligent::IPipelineState *pso = g_ddPSO[pass].RawPtr();
 		if (!pso) continue;
 		ctx->SetPipelineState(pso);
+		Diligent::IBuffer *records[] = { g_ddRecordVB };
+		const Diligent::Uint64 recordOffsets[] = { 0 };
+		ctx->SetVertexBuffers(0, 1, records, recordOffsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
 
 		// [rc4l] One draw per RUN of marks that share a graphic.
 		//

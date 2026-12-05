@@ -20,7 +20,7 @@ namespace zx { namespace hwrender {
 // [Doruk-Aksoy] The backend's graphics APIs this build has (Vulkan, WebGPU, OpenGL).
 const BuiltApis &BuiltBackendApis();
 
-// [Doruk-Aksoy] The API -vulkan, -opengl (or the retired -gl) or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
+// [Doruk-Aksoy] The API -vulkan, -opengl (or the retired -gl), -d3d12, -d3d11 or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
 int ArgBackendApi();
 
 // [rc4l] Whether the backend draws this launch, its device started on first ask; always false in a build without the backend (the dedicated server).

@@ -83,7 +83,7 @@ int TranslationSlotKey(int translation) { return SlotKey(translation); }
 
 bool LayersBoundWithMaterial()
 {
-	return OnOpenGL();
+	return DeviceTraits().bindsEachMaterial;
 }
 
 // [Doruk-Aksoy] The layer textures' names where they are bound with the material (ComputeLayerBindingName), made once so a pipeline's layout can point at them.
@@ -891,7 +891,7 @@ void FlushTextureCache()
 
 bool BindlessWanted() { return fua_dg_bindless && MaterialSlotCapacity() > 0 && !g_matSlotOverflow; }
 bool BindlessActive() { return BindlessWanted() && g_bindlessReady; }
-bool TicSpritesSupported() { return ComputeTicSpritesSupported(BindlessActive(), OnOpenGL()); }
+bool TicSpritesSupported() { return ComputeTicSpritesSupported(BindlessActive(), DeviceTraits().bindsEachMaterial); }
 
 
 static_assert(zx::hwrender::kBindVertexBuffer == Diligent::BIND_VERTEX_BUFFER && zx::hwrender::kBindIndexBuffer == Diligent::BIND_INDEX_BUFFER &&
@@ -1372,7 +1372,7 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 		for (const std::string &n : LayerBindingNames())
 		{
 			vars.push_back({ Diligent::SHADER_TYPE_PIXEL, n.c_str(), Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE });
-			samps.push_back({ Diligent::SHADER_TYPE_PIXEL, n.c_str(), g_sceneSampler });
+			if (zx::hwrender::ComputeLayerSamplersEach(DeviceTraits())) samps.push_back({ Diligent::SHADER_TYPE_PIXEL, n.c_str(), g_sceneSampler });
 		}
 	}
 	pci.PSODesc.ResourceLayout.Variables = vars.data();
