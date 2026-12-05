@@ -546,6 +546,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     its wall clamp and collision read the server's size, not its class's. A player mirror takes
     its legacy pawn's radius, and its crouch that pawn's standing height (`netacsposition`, which
     fails at level 2 with `fua_debug_netdrop=232/70` without it).
+  - **A mirror sinks as far as the server's actor** at every level: the record's FLOORCLIP group
+    carries every actor's floorclip, which the mirror takes on every take, since no mirror runs
+    `P_HitWater` or the sinking actions (`netsmallclip`, whose splash mirror sinks 0 units, not
+    12, at levels 2 and 3 without it).
   - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
     the mirror is destroyed and its id marked, so none is made for it again, whatever records
     arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,

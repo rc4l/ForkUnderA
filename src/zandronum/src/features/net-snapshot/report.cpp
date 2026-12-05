@@ -780,7 +780,7 @@ void zx::netsnapshot::snap_MaybeReport()
 	{
 		// In snap_TallyGroups' order, or every column shifts.
 		static const char* const szGroup[SNAP_GROUP_COUNT] = { "pos", "posz", "ang", "velmisc",
-			"appear", "render", "health", "tid", "flags", "size" };
+			"appear", "render", "health", "tid", "flags", "size", "floorclip" };
 		QWORD totalGrpBytes = 0;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 			totalGrpBytes += g_stats.grpBytes[g];
@@ -1461,11 +1461,12 @@ void zx::netsnapshot::snap_MaybeReport()
 			{
 				snap_Say("[snap] owed groups: pos %.0f%% posz %.0f%% ang %.0f%%"
 					" velmisc %.0f%% appear %.0f%% render %.0f%% health %.0f%% tid %.0f%%"
-					" flags %.0f%% size %.0f%% (%u contested)\n",
+					" flags %.0f%% size %.0f%% floorclip %.0f%% (%u contested)\n",
 					100.0 * oG[0] / oTot, 100.0 * oG[1] / oTot, 100.0 * oG[2] / oTot,
 					100.0 * oG[3] / oTot, 100.0 * oG[4] / oTot, 100.0 * oG[5] / oTot,
 					100.0 * oG[6] / oTot, 100.0 * oG[7] / oTot, 100.0 * oG[8] / oTot,
-					100.0 * oG[9] / oTot, oTot / (g_stats.frames ? g_stats.frames : 1));
+					100.0 * oG[9] / oTot, 100.0 * oG[10] / oTot,
+					oTot / (g_stats.frames ? g_stats.frames : 1));
 
 				snap_Say("[snap] owed age: <1s %.0f%% <3s %.0f%% <10s %.0f%%"
 					" 10s+ %.0f%% || owing POS: <1s %u <3s %u <10s %u 10s+ %u\n",
@@ -1583,7 +1584,7 @@ void zx::netsnapshot::snap_MaybeReport()
 			{
 				static const char* const szGroup[SNAP_GROUP_COUNT] =
 					{ "pos", "posz", "ang", "velmisc", "appear", "render", "health", "tid",
-					"flags", "size" };
+					"flags", "size", "floorclip" };
 				char sz[320];
 				size_t at = 0;
 				sz[0] = '\0';

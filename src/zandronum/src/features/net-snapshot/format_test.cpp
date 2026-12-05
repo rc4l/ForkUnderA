@@ -914,7 +914,7 @@ TEST(SnapshotFormat, OnlyAnEnterTakesTheSecondMaskByte)
 	EXPECT_EQ(enter, got);
 
 	EXPECT_EQ(SNAPMASK_TRUNCATED, ReadRecordMask(b[0], b + 1, 0, ZSNAP_VERSION, got));
-	const BYTE unknown = 0x10;	// [Kaori-Chani] bit 4: bit 2 is TID's and bit 3 FLAGS'
+	const BYTE unknown = 0x40;	// [Kaori-Chani] bit 6, past FLOORCLIP's 4 and SIZE's 5
 	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(b[0], &unknown, 1, ZSNAP_VERSION, got));
 }
 
@@ -966,15 +966,15 @@ TEST(SnapshotFormat, HealthIsDiffedEnteredOffTheBaseAndSummedOnlyWhenSet)
 	SnapEntityState a, b;
 	memset(&a, 0, sizeof(a));
 	b = a;
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
-		& ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE), EnterMask(a));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), EnterMask(a));
 	const BYTE before = StateChecksum(a);
 	b.health = -40;
 	EXPECT_EQ((WORD)SNAPGRP_HEALTH, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE),
-		EnterMask(b));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+		& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_HEALTH));
-	EXPECT_EQ(10, SNAP_GROUP_COUNT);
+	EXPECT_EQ(11, SNAP_GROUP_COUNT);
 	b.health = 0;
 	EXPECT_EQ(before, StateChecksum(b));
 
@@ -1080,7 +1080,7 @@ TEST(SnapshotFormat, ATidIsDiffedEnteredWhenSetAndSummedOnlyWhenSet)
 	b.tid = 42;
 	EXPECT_EQ((WORD)SNAPGRP_TID, DiffMask(a, b));
 	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
-		& ~(SNAPGRP_HEALTH | SNAPGRP_FLAGS | SNAPGRP_SIZE), EnterMask(b));
+		& ~(SNAPGRP_HEALTH | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXTKNOWN & SNAPGRP_TID));
 	b.tid = 0;
 	EXPECT_EQ(before, StateChecksum(b));
@@ -1285,8 +1285,8 @@ TEST(SnapshotFormat, FlagsAreDiffedEnteredOffTheClassAndSummedOnlyWhenSet)
 	SnapFlagWords fw;
 	b = formattest_FlagState(fw);
 	EXPECT_EQ((WORD)SNAPGRP_FLAGS, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_SIZE),
-		EnterMask(b));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+		& ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), EnterMask(b));
 	SnapEntityState unset = a;
 	unset.flagDigest = 0x1234u;
 	EXPECT_EQ(before, StateChecksum(unset)) << "a digest with no word set is not summed";
@@ -1385,10 +1385,12 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.qtics = 200;
 	e.qstate = 0x1234;
 	e.sizeR = -96;
+	e.floorclip = 192;
 	SummarizeFlagWords(fw, e.flagMask, e.flagDigest);
 	const WORD masks[] = { (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
-		(WORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE) };
-	for (unsigned int i = 0; i < 5; ++i)
+		(WORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
+		(WORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP) };
+	for (unsigned int i = 0; i < 6; ++i)
 	{
 		for (WORD target = 0; target < 2; ++target)
 		{
@@ -1400,7 +1402,7 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	}
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
 		RecordBodyBytes(f, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1))
-		<< "every flag word set, a wide APPEAR, HEALTH and TID, and SIZE: the worst case";
+		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE and FLOORCLIP: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -1422,7 +1424,7 @@ TEST(SnapshotFormat, AnUpdateCarryingOnlySizeRoundTrips)
 	const unsigned int n = WriteRecordBody(rec, f, SNAPGRP_SIZE, 0, e);
 	EXPECT_EQ(2u + 4u, n);
 	EXPECT_EQ((BYTE)SNAPGRP_EXT, rec[0]);
-	EXPECT_EQ((BYTE)0x20, rec[1]) << "bit 5, bit 4 kept for FLOORCLIP";
+	EXPECT_EQ((BYTE)0x20, rec[1]) << "bit 5";
 	EXPECT_EQ((WORD)(SWORD)-96, Read16(rec + 2));
 	EXPECT_EQ((WORD)480, Read16(rec + 4));
 	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_SIZE, e, 0));
@@ -1552,6 +1554,130 @@ TEST(SnapshotFormat, ASizeIsQuantizedOffTheClassAndRebuiltFromIt)
 		EXPECT_LE(err, 0x800) << s;
 		EXPECT_GE(err, -0x800) << s;
 	}
+}
+
+// [Kaori-Chani] An update carrying only FLOORCLIP, the second byte's bit 4, writes one signed word
+// and reads back through the mask and the group codec with nothing else moved.
+TEST(SnapshotFormat, AnUpdateCarryingOnlyFloorClipRoundTrips)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.floorclip = -200;
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, SNAPGRP_FLOORCLIP, 0, e);
+	EXPECT_EQ(2u + 2u, n);
+	EXPECT_EQ((BYTE)SNAPGRP_EXT, rec[0]);
+	EXPECT_EQ((BYTE)0x10, rec[1]) << "bit 4";
+	EXPECT_EQ((WORD)(SWORD)-200, Read16(rec + 2));
+	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_FLOORCLIP, e, 0));
+
+	WORD mask = 0;
+	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
+	const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
+	EXPECT_EQ((WORD)SNAPGRP_FLOORCLIP, groups);
+	unsigned int need = 0;
+	ASSERT_TRUE(GroupBytesRead(f, groups, rec + 2, n - 2, need));
+	EXPECT_EQ(n - 2, need);
+	EXPECT_EQ(n - 2, GroupBytesFor(f, groups, e));
+	EXPECT_EQ((unsigned int)SNAP_GRPB_FLOORCLIP, GroupBytes(f, groups));
+	EXPECT_FALSE(GroupBytesRead(f, groups, rec + 2, n - 3, need)) << "one byte short";
+
+	SnapEntityState back;
+	memset(&back, 0x5A, sizeof(back));
+	SnapEntityState want;
+	memcpy(&want, &back, sizeof(want));
+	ReadGroups(rec + 2, f, back, groups);
+	want.floorclip = -200;
+	EXPECT_EQ(0, memcmp(&want, &back, sizeof(back))) << "only the floorclip moved";
+}
+
+// [Kaori-Chani] FLOORCLIP follows SIZE though its bit is lower, and all three read back in order.
+TEST(SnapshotFormat, FloorClipReadsBackAfterTheSize)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapFlagWords fw;
+	SnapEntityState e = formattest_FlagState(fw);
+	e.sizeR = 7;
+	e.sizeH = -3;
+	e.floorclip = 192;
+	const WORD groups = (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP);
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, groups, 0, e, NULL, 0, &fw);
+	EXPECT_EQ(2u + 2u + 3u * 4u + 4u + 2u, n);
+	EXPECT_EQ((BYTE)0x38, rec[1]) << "bits 3, 4 and 5";
+	EXPECT_EQ((WORD)192, Read16(rec + n - 2)) << "the last two bytes";
+	EXPECT_EQ((WORD)7, Read16(rec + n - 6)) << "the size before it";
+	unsigned int need = 0;
+	ASSERT_TRUE(GroupBytesRead(f, groups, rec + 2, n - 2, need));
+	EXPECT_EQ(n - 2, need);
+	SnapEntityState back;
+	memset(&back, 0, sizeof(back));
+	SnapFlagWords got;
+	ReadGroups(rec + 2, f, back, groups, &got);
+	EXPECT_EQ(e.flagDigest, back.flagDigest);
+	EXPECT_EQ(7, back.sizeR);
+	EXPECT_EQ(-3, back.sizeH);
+	EXPECT_EQ(192, back.floorclip);
+}
+
+// [Kaori-Chani] FLOORCLIP is a group like TID: DiffMask flags it, an enter carries it only when
+// set, a state standing clear sums as it did, and MergeGroups takes it by codec.
+TEST(SnapshotFormat, FloorClipIsDiffedEnteredOnlyWhenSetAndSummedOnlyWhenSet)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState a, b;
+	memset(&a, 0, sizeof(a));
+	const BYTE before = StateChecksum(a);
+	b = a;
+	b.floorclip = 192;
+	EXPECT_EQ((WORD)SNAPGRP_FLOORCLIP, DiffMask(a, b));
+	EXPECT_NE(0, EnterMask(b) & SNAPGRP_FLOORCLIP);
+	EXPECT_EQ(0, EnterMask(a) & SNAPGRP_FLOORCLIP) << "standing clear costs a joiner nothing";
+	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXTKNOWN & SNAPGRP_FLOORCLIP));
+	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_FLOORCLIP));
+
+	// [Kaori-Chani] The floorclip is summed, so some of 16 values moves the 4-bit sum.
+	unsigned int moved = 0;
+	for (SWORD v = 1; v <= 16; ++v)
+	{
+		SnapEntityState c = a;
+		c.floorclip = v;
+		moved += (StateChecksum(c) != before) ? 1u : 0u;
+	}
+	EXPECT_GT(moved, 0u);
+
+	SnapEntityState dst;
+	memset(&dst, 0, sizeof(dst));
+	b.qx = 32;
+	MergeGroups(dst, f, b, SNAPGRP_POS);
+	EXPECT_EQ(0, dst.floorclip);
+	MergeGroups(dst, f, b, (WORD)(SNAPGRP_POS | SNAPGRP_FLOORCLIP));
+	EXPECT_EQ(192, dst.floorclip);
+	EXPECT_EQ(0, DiffMask(dst, b));
+
+	// [Kaori-Chani] A reused id: the stale floorclip is StartEnter's zero, summed alike.
+	SnapEntityState willHold = b;
+	StartEnter(willHold, 9, 1234);
+	EXPECT_EQ(0, willHold.floorclip);
+	EXPECT_EQ(before, StateChecksum(willHold));
+}
+
+// [Kaori-Chani] QuantFloorClip rounds to the nearest sixteenth and clamps as QuantSize does, and
+// FloorClipFromWire gives it back, a negative one too.
+TEST(SnapshotFormat, AFloorClipIsQuantizedAndRebuilt)
+{
+	EXPECT_EQ(0, QuantFloorClip(formattest_Units(0.0)));
+	EXPECT_EQ(192, QuantFloorClip(formattest_Units(12.0)));
+	EXPECT_EQ(formattest_Units(12.0), FloorClipFromWire(192)) << "the small splash's 12 exact";
+	EXPECT_EQ(formattest_Units(0.0), FloorClipFromWire(0));
+	EXPECT_EQ(formattest_Units(-2.5), FloorClipFromWire(QuantFloorClip(formattest_Units(-2.5))))
+		<< "nothing clamps a negative one to 0";
+	EXPECT_EQ(1, QuantFloorClip((fixed_t)(long long)0x800)) << "half a sixteenth rounds up";
+	EXPECT_EQ(0, QuantFloorClip((fixed_t)(long long)0x7FF));
+	EXPECT_EQ(SNAP_SIZE_MAX, QuantFloorClip(formattest_Units(5000.0)));
+	EXPECT_EQ(-SNAP_SIZE_MAX - 1, QuantFloorClip(formattest_Units(-5000.0)));
+	EXPECT_EQ(formattest_Units(-2048.0), FloorClipFromWire(-32768));
 }
 
 // [Kaori-Chani] A .csnap's payloads are read at the wire its version recorded them in, the current

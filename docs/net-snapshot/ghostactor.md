@@ -120,7 +120,9 @@ rather than the previous frame's:
    RENDER is. At every level the mirror's size is taken through `SetSize` (`ghost_TakeSize`), the
    class's plus SIZE's difference, only when the wire's changes or the mirror is new; a player
    mirror takes its legacy pawn's radius instead, which `SetThingSize` keeps, as a player's record
-   carries no SIZE. `ghost_TakeCarried` takes all five.
+   carries no SIZE. At every level, too, the mirror's floorclip is set to FLOORCLIP's on every take
+   (`ghost_TakeFloorClip`), over whatever its sector's `AdjustFloorClip` gave it, players included.
+   `ghost_TakeCarried` takes all six.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.

@@ -6,6 +6,7 @@ import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const POOL = { heightfloor: 0, heightceiling: 256, texturefloor: "FWATER1", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
@@ -79,10 +80,12 @@ export function buildNetSmallClipPk3() {
 }
 
 // [rc4l] What is wrong with an instance's splashes: none, no clip reported, or a clip other than SMALL_CLIP.
-export function judgeSplash(actors) {
+// [Kaori-Chani] With `mirror`, a snapshot client's, the mirror it draws the splash with is held to the clip too, and must be there.
+export function judgeSplash(actors, { mirror = false } = {}) {
   const splashes = (actors || []).filter((a) => a.c === "ZXSmallSplash");
   if (!splashes.length) return ["holds no small splash"];
   const faults = [];
+  if (mirror && !splashes.some((s) => s.mirror === 1)) faults.push("holds no mirror of the small splash");
   for (const s of splashes) {
     if (typeof s.clip !== "number") faults.push(`splash ${s.netid} reports no floorclip`);
     else if (Math.abs(s.clip - SMALL_CLIP) > 0.01) faults.push(`splash ${s.netid} sinks ${s.clip} units, not ${SMALL_CLIP}`);
@@ -93,23 +96,27 @@ export function judgeSplash(actors) {
 // [rc4l] Long enough for the pebble to fall 128 units and its splash to reach every client.
 export const SETTLE_TICS = 105;
 
-const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 
-export async function judgeNetplay(set) {
+export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, deps = {}) {
+  const { rows = actorsOf } = deps;
+  const mirror = !!(config.serverCvars && config.serverCvars.fua_snap);
   const sc = set.server.c;
   await cap.exec(sc, "puke 1");
   await cap.waitTics(sc, SETTLE_TICS);
   const lines = [];
   let failed = 0;
   const report = (name, faults) => {
-    lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: its splash sinks ${SMALL_CLIP} units`);
+    lines.push(faults.length ? `FAIL ${label} ${name}: ${faults.join("; ")}` : `PASS ${label} ${name}: its splash sinks ${SMALL_CLIP} units`);
     if (faults.length) failed++;
   };
-  report("server", judgeSplash(await actorsOf(sc)));
-  for (const c of set.clients) report(`${c.role} player ${c.player}`, judgeSplash(await actorsOf(c.c)));
+  report("server", judgeSplash(await rows(sc)));
+  for (const c of set.clients) report(`${c.role} player ${c.player}`, judgeSplash(await rows(c.c, mirror ? { mirrors: 1 } : {}), { mirror }));
   return { lines, failed };
 }
 
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
+// [Kaori-Chani] And under the snapshot netcode at levels 2 and 3, where the splash a client draws is a mirror.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsmallclip", wad: buildNetSmallClipPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -2478,8 +2478,19 @@ static void ghost_TakeSize(unsigned int id, const SnapGhostPose& pose)
 		pActor->SetSize(r, h);
 }
 
+// [Kaori-Chani] A mirror's floorclip, the server's, over any its sector's AdjustFloorClip gave it,
+// since no mirror runs P_HitWater or the sinking actions.
+static void ghost_TakeFloorClip(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirror == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor != NULL)
+		pActor->floorclip = FloorClipFromWire(pose.floorclip);
+}
+
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
-// flag words and its size.
+// flag words, its size and its floorclip.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
@@ -2487,6 +2498,7 @@ static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 	ghost_TakeFriendly(id, pose);
 	ghost_TakeFlags(id);
 	ghost_TakeSize(id, pose);
+	ghost_TakeFloorClip(id, pose);
 }
 
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this

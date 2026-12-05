@@ -33,7 +33,8 @@ In order:
    `SERVERCOMMANDS_SetThingFlags` the 14 flag words' difference from the class's under the carried
    mask (`ComputeFlagCapture`), kept per id beside the state, which holds their mask and digest.
    A non-player's radius and height are captured at every level, as their difference from the
-   class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size.
+   class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size. Every actor's
+   floorclip is too (`QuantFloorClip`), since no mirror runs `P_HitWater` or the sinking actions.
    The capture tallies each FLAGS record's changed bits for the `[snap] flags` line. At every
    level it also packs a non-player actor's forced bits (`ComputeForcedPack`) and, from the
    capture after its enter, counts each one that changes by class for the `[snap] flags forced`

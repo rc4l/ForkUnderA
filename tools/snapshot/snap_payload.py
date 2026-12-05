@@ -27,9 +27,10 @@ G_POS, G_ANG, G_POSZ, G_APPEAR, G_VELMISC, G_EXT, G_EVENT, G_RENDER = (
 # [Kaori-Chani] The second mask byte's bits as the mask's 8 to 15, from v36 (WIRE_MASKEXT);
 # before it G_EXT's bit was ENTER itself.
 G_ENTER, G_HEALTH, G_TID, G_FLAGS, G_SIZE = 1 << 8, 1 << 9, 1 << 10, 1 << 11, 1 << 13
-EXT_KNOWN = G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE
+G_FLOORCLIP = 1 << 12
+EXT_KNOWN = G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
-             | G_FLAGS | G_SIZE)
+             | G_FLAGS | G_SIZE | G_FLOORCLIP)
 
 # The fixed groups' widths; APPEAR is 2 bytes, or 4 with its first byte's top
 # bit set.
@@ -51,6 +52,8 @@ FLAGS_WORD = 4
 FLAGWORDS = 14
 # [Kaori-Chani] SIZE, after FLAGS within v38: radius then height, a signed word each.
 SIZE_BYTES = 4
+# [Kaori-Chani] FLOORCLIP, after SIZE within v38: one signed word.
+FLOORCLIP_BYTES = 2
 
 EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
@@ -190,8 +193,8 @@ WIRE_MASKEXT = 36
 # The versions whose payloads these tables read: v33 changed only the .zsnap
 # header, so a v32 payload is v33's, v34's is v33's in a narrow frame, and v35's is v34's
 # in a map of 65,535 sectors or fewer, which is every map these readers have seen; v36 reads its
-# own mask's second byte, and an older payload has none; v37 adds TID and v38 FLAGS and SIZE,
-# which no older one sets.
+# own mask's second byte, and an older payload has none; v37 adds TID and v38 FLAGS, SIZE and
+# FLOORCLIP, which no older one sets.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38)
 
 
@@ -474,6 +477,8 @@ def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW):
         total += FLAGS_MASK + bin(words).count('1') * FLAGS_WORD
     if mask & G_SIZE:
         total += SIZE_BYTES
+    if mask & G_FLOORCLIP:
+        total += FLOORCLIP_BYTES
     return total
 
 
@@ -661,7 +666,8 @@ def verify_header(path):
                      ('SNAP_GRPB_FLAGS_MASK', FLAGS_MASK),
                      ('SNAP_GRPB_FLAGS_WORD', FLAGS_WORD),
                      ('SNAP_FLAGWORDS', FLAGWORDS),
-                     ('SNAP_GRPB_SIZE', SIZE_BYTES)):
+                     ('SNAP_GRPB_SIZE', SIZE_BYTES),
+                     ('SNAP_GRPB_FLOORCLIP', FLOORCLIP_BYTES)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
@@ -728,7 +734,8 @@ def verify_header(path):
                      ('APPEAR', G_APPEAR), ('VELMISC', G_VELMISC),
                      ('EXT', G_EXT), ('ENTER', G_ENTER), ('EVENT', G_EVENT),
                      ('RENDER', G_RENDER), ('HEALTH', G_HEALTH), ('TID', G_TID),
-                     ('FLAGS', G_FLAGS), ('SIZE', G_SIZE)):
+                     ('FLAGS', G_FLAGS), ('SIZE', G_SIZE),
+                     ('FLOORCLIP', G_FLOORCLIP)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -878,10 +885,10 @@ def verify_header(path):
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
     print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d + HEALTH %d/%d '
-          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d, '
+          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d, '
           '8 mask bits and a second byte, %d event payloads, %d mover classes, '
           'id varint %d/%d'
           % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, HEALTH_NARROW, HEALTH_WIDE,
-             TID_NARROW, TID_WIDE, FLAGS_MASK, FLAGS_WORD, SIZE_BYTES,
+             TID_NARROW, TID_WIDE, FLAGS_MASK, FLAGS_WORD, SIZE_BYTES, FLOORCLIP_BYTES,
              len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))

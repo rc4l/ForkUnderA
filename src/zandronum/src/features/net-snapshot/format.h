@@ -357,13 +357,17 @@ enum
 	// SetThingFlags is suppressed: a 16-bit word mask, then each set word's 4 bytes (format.md).
 	SNAPGRP_FLAGS = 1 << 11,
 
-	// [Kaori-Chani] Radius and height less the class's, the second byte's bit 5 (bit 4 is kept for
-	// FLOORCLIP), for every non-player at every level: two signed 12.4 words after FLAGS.
+	// [Kaori-Chani] Radius and height less the class's, the second byte's bit 5, for every
+	// non-player at every level: two signed 12.4 words after FLAGS.
 	SNAPGRP_SIZE = 1 << 13,
+
+	// [Kaori-Chani] The floorclip, the second byte's bit 4, for every actor at every level: one
+	// signed 12.4 word after SIZE.
+	SNAPGRP_FLOORCLIP = 1 << 12,
 
 	SNAPGRP_ALL = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG | SNAPGRP_VELMISC
 		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
-		| SNAPGRP_SIZE,
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP,
 	SNAPGRP_GROUPMASK = SNAPGRP_ALL,
 
 	// [Kaori-Chani] From v36 a second mask byte follows, its bits the record mask's 8 to 15; before
@@ -382,13 +386,13 @@ enum
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
 	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
-		| SNAPGRP_SIZE,
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP,
 
 };
 
 // How many state groups exist, which per-group reports size from; the assertion
 // below fails the build when a group is added without it.
-#define SNAP_GROUP_COUNT		10
+#define SNAP_GROUP_COUNT		11
 
 #define SNAP_BITCOUNT8(m)	( ((m) & 1) + (((m) >> 1) & 1) + (((m) >> 2) & 1) \
 	+ (((m) >> 3) & 1) + (((m) >> 4) & 1) + (((m) >> 5) & 1) \
@@ -591,6 +595,8 @@ typedef char snap_assert_tid_form[((SNAP_GRPB_TID_NARROW == SNAP_GRPB_HEALTH_NAR
 // [Kaori-Chani] SIZE, after FLAGS: radius then height, each a signed 16-bit count of sixteenths.
 #define SNAP_GRPB_SIZE			4
 #define SNAP_SIZE_MAX			32767
+// [Kaori-Chani] FLOORCLIP, after SIZE: the floorclip as a signed 16-bit count of sixteenths.
+#define SNAP_GRPB_FLOORCLIP		2
 
 // [Kaori-Chani] Each word an actor's differs from its class's by, under the carried mask, which the
 // state holds only as a mask and digest, the words kept beside it per id.
@@ -627,6 +633,7 @@ inline unsigned int GroupBytes(const SnapFrame& f, WORD mask)
 	if (mask & SNAPGRP_TID)	n += SNAP_GRPB_TID;
 	if (mask & SNAPGRP_FLAGS)	n += SNAP_GRPB_FLAGS;
 	if (mask & SNAPGRP_SIZE)	n += SNAP_GRPB_SIZE;
+	if (mask & SNAPGRP_FLOORCLIP)	n += SNAP_GRPB_FLOORCLIP;
 	return n;
 }
 
@@ -676,6 +683,9 @@ struct SnapEntityState
 	// its class's size, a player's above all.
 	SWORD	sizeR;
 	SWORD	sizeH;
+
+	// [Kaori-Chani] The floorclip in sixteenths (QuantFloorClip), 0 for an actor standing clear.
+	SWORD	floorclip;
 };
 
 // A 4-bit checksum of the entity's full post-decode state in misc bits 8-11,
@@ -734,6 +744,11 @@ inline BYTE StateChecksum(const SnapEntityState & e)
 	if ((e.sizeR != 0) || (e.sizeH != 0))
 	{
 		h ^= (DWORD)(WORD)e.sizeR | ((DWORD)(WORD)e.sizeH << 16);	h = (h << 3) | (h >> 29);
+	}
+	// [Kaori-Chani] The floorclip only when set, as the TID.
+	if (e.floorclip != 0)
+	{
+		h ^= (DWORD)(WORD)e.floorclip;	h = (h << 3) | (h >> 29);
 	}
 	h ^= (DWORD)(e.misc & SNAP_MISC_CHECKED);
 
@@ -903,11 +918,12 @@ inline WORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	if (a.tid != b.tid)											mask |= SNAPGRP_TID;
 	if (a.flagMask != b.flagMask || a.flagDigest != b.flagDigest)	mask |= SNAPGRP_FLAGS;
 	if (a.sizeR != b.sizeR || a.sizeH != b.sizeH)				mask |= SNAPGRP_SIZE;
+	if (a.floorclip != b.floorclip)								mask |= SNAPGRP_FLOORCLIP;
 	return mask;
 }
 
-// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID only when set and
-// FLAGS and SIZE only off the class's, so a joiner pays for no unhurt, untagged or unchanged actor.
+// [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID and FLOORCLIP
+// only when set and FLAGS and SIZE only off the class's, so a joiner pays for no unchanged actor.
 inline WORD EnterMask(const SnapEntityState& e)
 {
 	WORD mask = (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
@@ -919,6 +935,8 @@ inline WORD EnterMask(const SnapEntityState& e)
 		mask &= (WORD)~SNAPGRP_FLAGS;
 	if ((e.sizeR == 0) && (e.sizeH == 0))
 		mask &= (WORD)~SNAPGRP_SIZE;
+	if (e.floorclip == 0)
+		mask &= (WORD)~SNAPGRP_FLOORCLIP;
 	return mask;
 }
 
@@ -940,12 +958,13 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 2 (an enter's second byte), classId 2, target 2,
-// and the groups 96 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
-// FLAGS 58, SIZE 4).
-#define SNAP_MAX_RECORD_BYTES_NARROW	105
+// and the groups 98 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
+// FLAGS 58, SIZE 4, FLOORCLIP 2).
+#define SNAP_MAX_RECORD_BYTES_NARROW	107
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 96)) ? 1 : -1];
-typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)) ? 1 : -1];
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 2 + 2 + 2 + 98)) ? 1 : -1];
+typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
+	&& (SNAP_GRPB_FLOORCLIP == 2)) ? 1 : -1];
 
 // What sizes a record buffer: the narrow worst case with every axis wide, so
 // it bounds every record in every frame.
@@ -1233,6 +1252,18 @@ inline fixed_t SizeFromWire(fixed_t cls, SWORD q)
 	return (fixed_t)((v < 0) ? 0 : v);
 }
 
+// [Kaori-Chani] A floorclip as FLOORCLIP carries it, in sixteenths rounded and clamped as SIZE's.
+inline SWORD QuantFloorClip(fixed_t clip)
+{
+	return QuantSize(clip, 0);
+}
+
+// [Kaori-Chani] The floorclip FLOORCLIP gives, negative as well, since nothing bounds one below.
+inline fixed_t FloorClipFromWire(SWORD q)
+{
+	return (fixed_t)((long long)q * 4096);
+}
+
 // [Kaori-Chani] Whether a value in HEALTH's and TID's shared form fits its narrow width.
 inline bool VarIsNarrow(SDWORD q)
 {
@@ -1311,6 +1342,8 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, WORD mask,
 		n += FlagGroupBytes((WORD)(e.flagMask & SNAP_FLAGWORDS_ALL));
 	if (mask & SNAPGRP_SIZE)
 		n += SNAP_GRPB_SIZE;
+	if (mask & SNAPGRP_FLOORCLIP)
+		n += SNAP_GRPB_FLOORCLIP;
 	return n;
 }
 
@@ -1350,6 +1383,8 @@ inline bool GroupBytesRead(const SnapFrame& f, WORD mask, const BYTE* p,
 	}
 	if (mask & SNAPGRP_SIZE)
 		total += SNAP_GRPB_SIZE;
+	if (mask & SNAPGRP_FLOORCLIP)
+		total += SNAP_GRPB_FLOORCLIP;
 	if (total > avail)
 		return false;
 	n = total;
@@ -1428,6 +1463,10 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 	{
 		Put16(p + n, (WORD)e.sizeR); n += 2;
 		Put16(p + n, (WORD)e.sizeH); n += 2;
+	}
+	if (mask & SNAPGRP_FLOORCLIP)
+	{
+		Put16(p + n, (WORD)e.floorclip); n += 2;
 	}
 	return n;
 }
@@ -1511,6 +1550,10 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 	{
 		st.sizeR = (SWORD)Read16(p); p += 2;
 		st.sizeH = (SWORD)Read16(p); p += 2;
+	}
+	if (mask & SNAPGRP_FLOORCLIP)
+	{
+		st.floorclip = (SWORD)Read16(p); p += 2;
 	}
 }
 

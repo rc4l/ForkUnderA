@@ -459,6 +459,9 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] Radius and height less the class's, in sixteenths as the wire has them.
 		if (mask & SNAPGRP_SIZE)
 			fprintf(g_out, " size=%d,%d", (int)st.sizeR, (int)st.sizeH);
+		// [Kaori-Chani] The floorclip, in sixteenths as the wire has it.
+		if (mask & SNAPGRP_FLOORCLIP)
+			fprintf(g_out, " clip=%d", (int)st.floorclip);
 		fprintf(g_out, "\n");
 		off += need;
 	}
