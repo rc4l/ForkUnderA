@@ -1370,6 +1370,7 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 	case zx::decorateuzdoom::kEqCompareInt:		equal = l.GetInt() == r.GetInt(); break;
 	case zx::decorateuzdoom::kEqCompareName:	equal = l.Int == r.Int; break;
 	case zx::decorateuzdoom::kEqCompareText:	equal = zx::decorateuzdoom::ComputeTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
+	case zx::decorateuzdoom::kEqCompareNameText:	equal = zx::decorateuzdoom::ComputeNameTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
 	case zx::decorateuzdoom::kEqCompareRaw:		equal = l.Int == r.Int; break;
 	default:
 		// Implement pointer comparison

@@ -68,6 +68,7 @@ struct particle_t
 	int		color;
 	BYTE	ttl;
 	BYTE	bright;
+	BYTE	notimefreeze;	// [Doruk-Aksoy] Ported from uzdoom@f787056198: moves on while the level is frozen (SPF_NOTIMEFREEZE).
 	WORD	tnext;
 	WORD	snext;
 	subsector_t * subsector;

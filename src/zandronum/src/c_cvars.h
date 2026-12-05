@@ -92,6 +92,9 @@ enum
 
 	// [rc4l] A test or debug setting: held at its default and refusing changes while features/dev-mode's gate is closed.
 	CVAR_FUA_DEV_MODE = 8388608,
+
+	// [Doruk-Aksoy] Ported from uzdoom@6225f60eb210fcdf3341b7233854a6715b241ac0: set from the console only with sv_cheats on (CVARINFO's cheat).
+	CVAR_CHEAT = 16777216,
 };
 
 union UCVarValue

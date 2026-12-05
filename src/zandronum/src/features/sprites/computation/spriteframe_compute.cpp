@@ -46,4 +46,11 @@ const void *ComputeViewHider(const void *self, const void *master, bool masterNo
 	return masterNoSee && master != NULL ? master : self;
 }
 
+int ComputeFirstRotation(unsigned int validMask)
+{
+	for (int rot = 0; rot < 16; ++rot)
+		if (validMask & (1u << rot)) return rot;
+	return -1;
+}
+
 }} // namespace zx::sprites

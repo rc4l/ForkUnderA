@@ -302,6 +302,12 @@ void P_ThinkParticles ()
 	{
 		particle = Particles + i;
 		i = particle->tnext;
+		// [Doruk-Aksoy] Ported from uzdoom@f787056198: a frozen level holds each particle still but one spawned with SPF_NOTIMEFREEZE.
+		if (zx::acsparity::ComputeParticleHeld((level.flags2 & LEVEL2_FROZEN) != 0, particle->notimefreeze != 0))
+		{
+			prev = particle;
+			continue;
+		}
 		// [Doruk-Aksoy] Faded, grown or shrunk as UZDoom's are, ending when gone from sight, out of time or out of size.
 		zx::acsparity::ParticleLife life = { particle->alpha, particle->fadestep, particle->size, particle->sizestep, particle->ttl };
 		const bool expired = zx::acsparity::ComputeParticleTic(life);
@@ -451,6 +457,7 @@ particle_t *P_SpawnAcsParticle (const zx::acsparity::ParticleSpawn &spawn)
 	particle->size = spawn.size;
 	particle->sizestep = spawn.sizestep;
 	particle->bright = spawn.bright;
+	particle->notimefreeze = spawn.notimefreeze;
 	return particle;
 }
 

@@ -142,7 +142,8 @@ void SendThingOrigin(AActor *actor)
 
 void SendMovedThing(AActor *actor, const MoveThingData &before)
 {
-	if (actor != NULL && zx::net::IsServer())
+	// [Doruk-Aksoy] A client-handled actor moves on each client by itself, as DECORATE's A_Warp always left it.
+	if (actor != NULL && zx::net::IsServer() && !NETWORK_IsActorClientHandled(actor))
 		SERVERCOMMANDS_MoveThingIfChanged(actor, before);
 }
 

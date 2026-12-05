@@ -39,6 +39,7 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *s
 		pitch = ComputeMomentumPitch(static_cast<double>(actor->velx), static_cast<double>(actor->vely), static_cast<double>(actor->velz), angle);
 	// [rc4l] With both flags the actor's pitch adds to the momentum's.
 	if (smf->flags & MDL_INHERITACTORPITCH) pitch += ComputeInheritedDegrees(actor->pitch.Raw());
+	if (smf->flags & MDL_USEACTORPITCH) pitch -= ComputeInheritedDegrees(actor->pitch.Raw());
 	if (smf->flags & MDL_INHERITACTORROLL) roll += ComputeInheritedDegrees((long long)actor->roll);
 
 	// [rc4l] Model space is GL's (x, up, y).

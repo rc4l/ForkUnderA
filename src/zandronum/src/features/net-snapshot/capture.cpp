@@ -531,7 +531,7 @@ static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
-static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation" };
+static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
 // By class index: 0 unknown, 1 no spawner state, 2 spawner state, never
 // cleared, since the answer depends only on the class's states.
@@ -724,8 +724,7 @@ int zx::netsnapshot::HealthBase(const PClass* pType)
 	if (((pDef->flags3 & MF3_ISMONSTER) == 0) || (defhealth == 0))
 		return defhealth;
 	// [Kaori-Chani] SpawnHealth's unfriendly branch, without the actor's own start health or flags.
-	const int adj = FixedMul(FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth)),
-		G_SkillProperty(SKILLP_HealthFactor));
+	const int adj = FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth));
 	return (adj <= 0) ? 1 : adj;
 }
 

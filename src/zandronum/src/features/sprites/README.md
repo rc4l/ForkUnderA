@@ -139,6 +139,8 @@ glowing floor carried as steady, on joining, after its own `reconnect` and after
   whether to cull from `ActorModelCull`.
 - `features/models/md2model.cpp`, `md3model.cpp`, `voxelmodel.cpp`: `FrameSurfaces`, each model's
   surfaces worked out without GL and drawn from.
+- `r_data/sprites.cpp` `R_InstallSprite`: a frame missing rotations is warned and drawn with its first
+  (`ComputeFirstRotation`), where it was fatal.
 - `features/frame/playerview.cpp` `RenderPlayerView`, every frame the backend draws: `CheckFrameSprites` after
   the scene, then `BuildPlayerSprites`, `BuildTargeterSprites` and `CheckFramePSprites`.
 
