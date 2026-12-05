@@ -41,6 +41,7 @@
 */
 
 #include "m_random.h"
+#include "zstring.h"
 
 #define CHECKRESOLVED() if (isresolved) return this; isresolved=true;
 #define SAFE_DELETE(p) if (p!=NULL) { delete p; p=NULL; }
@@ -94,6 +95,15 @@ struct ExpVal
 		double Float;
 		void *pointer;
 	};
+	FString String;	// [Doruk-Aksoy] VAL_String's text.
+
+	// [Doruk-Aksoy] A string's text, or a name's as written, None being empty.
+	FString GetString() const
+	{
+		if (Type == VAL_String || (Type == VAL_Name && String.IsNotEmpty()))
+			return String;
+		return (Type == VAL_Name && ENamedName(Int) != NAME_None) ? FString(FName(ENamedName(Int)).GetChars()) : FString();
+	}
 
 	int GetInt() const
 	{
@@ -127,7 +137,7 @@ struct ExpVal
 
 	FName GetName() const
 	{
-		return Type == VAL_Name? ENamedName(Int) : NAME_None;
+		return Type == VAL_Name? ENamedName(Int) : (Type == VAL_String && String.IsNotEmpty()) ? FName(String) : NAME_None;
 	}
 	
 	FState *GetState() const
@@ -470,6 +480,7 @@ public:
 
 class FxCompareEq : public FxBinary
 {
+	int Kind;	// [Doruk-Aksoy] A zx::decorateuzdoom::EqKind.
 public:
 
 	FxCompareEq(int, FxExpression*, FxExpression*);
@@ -847,6 +858,7 @@ public:
 
 
 FxExpression *ParseExpression (FScanner &sc, PClass *cls);
+FxExpression *ParseFunctionCall (FScanner &sc, PClass *cls, FName name);
 
 
 #endif

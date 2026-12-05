@@ -43,7 +43,8 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *s
 
 	// [rc4l] Model space is GL's (x, up, y).
 	p.position[0] = x; p.position[1] = z; p.position[2] = y;
-	p.yaw = (smf->flags & MDL_ALIGNANGLE) ? -ANGLE2FLOAT(R_PointToAngle(actor->x, actor->y)) : -angle;
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: [Nash] its SpriteRotation turns its model too.
+	p.yaw = ((smf->flags & MDL_ALIGNANGLE) ? -ANGLE2FLOAT(R_PointToAngle(actor->x, actor->y)) : -angle) - ANGLE2FLOAT(actor->spriteRotation);
 	if (smf->flags & MDL_ALIGNPITCH)
 		p.pitch = ComputeAlignPitch(FIXED2FLOAT(actor->z - viewz), FIXED2FLOAT(R_PointToDist2(actor->x - viewx, actor->y - viewy)));
 	else p.pitch = pitch;

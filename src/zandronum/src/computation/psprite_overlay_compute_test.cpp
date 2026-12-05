@@ -112,4 +112,41 @@ TEST(PSpriteOverlay, DrawOffset)
 	// Null out-pointers are ignored (no crash).
 	ComputeOverlayDrawOffset(false, 0, 1, 2, 3, 4, nullptr, nullptr);
 }
+
+TEST(PSpriteOverlay, DoubleAxisKeepsAddsOrSets)
+{
+	EXPECT_DOUBLE_EQ(2.5, ComputeOverlayAxisF(2.5, 9.0, true, true));
+	EXPECT_DOUBLE_EQ(11.5, ComputeOverlayAxisF(2.5, 9.0, false, true));
+	EXPECT_DOUBLE_EQ(9.0, ComputeOverlayAxisF(2.5, 9.0, false, false));
+}
+
+TEST(PSpriteOverlay, RelativeTurnsByTheRotationAsUZDoom)
+{
+	double x = 10, y = 4;
+	ComputeOverlayRelative(0, x, y);
+	EXPECT_NEAR(10.0, x, 1e-9);
+	EXPECT_NEAR(-4.0, y, 1e-9) << "UZDoom's turn flips y even at no rotation";
+	x = 10; y = 0;
+	ComputeOverlayRelative(90, x, y);
+	EXPECT_NEAR(0.0, x, 1e-9);
+	EXPECT_NEAR(10.0, y, 1e-9);
+}
+
+TEST(PSpriteOverlay, AlignTakesOnlyACorner)
+{
+	EXPECT_EQ(0, ComputeOverlayAlign(2, 0));
+	EXPECT_EQ(2, ComputeOverlayAlign(1, 2));
+	EXPECT_EQ(1, ComputeOverlayAlign(1, 3)) << "out of range keeps the current";
+	EXPECT_EQ(1, ComputeOverlayAlign(1, -1));
+}
+
+TEST(PSpriteOverlay, OldSaveFlagsMoveToUZDoomsBits)
+{
+	EXPECT_EQ(0x3fu | (1u << 9) | (1u << 10), ComputePSpriteFlagsFromSave(0x3fu | (1u << 9) | (1u << 10))) << "the bits in place stay";
+	EXPECT_EQ(1u << 7, ComputePSpriteFlagsFromSave(1u << 6)) << "FORCEALPHA";
+	EXPECT_EQ(1u << 8, ComputePSpriteFlagsFromSave(1u << 7)) << "FORCESTYLE";
+	EXPECT_EQ(1u << 6, ComputePSpriteFlagsFromSave(1u << 8)) << "FLIP";
+	EXPECT_EQ(1u << 12, ComputePSpriteFlagsFromSave(1u << 11)) << "INTERPOLATE";
+	EXPECT_EQ(0u, ComputePSpriteFlagsFromSave(1u << 12)) << "nothing old sat above 11";
+}
 } // namespace

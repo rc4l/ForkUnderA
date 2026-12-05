@@ -23,7 +23,7 @@ function picture(colourAt) {
 
 // [Doruk-Aksoy] Red top left, green top right, blue bottom left, yellow bottom right.
 export const quadPicture = () => picture((x, y) => (y < H / 2 ? (x < W / 2 ? "R" : "G") : (x < W / 2 ? "B" : "Y")));
-const rotationPicture = (i) => picture((x) => (x < W / 2 ? ROTATION_COLOURS[i] : "W"));
+export const rotationPicture = (i) => picture((x) => (x < W / 2 ? ROTATION_COLOURS[i] : "W"));
 
 // [Doruk-Aksoy] The actors left to right as the player sees them: two quarters pictures, the rotating one facing east (seen side on) three times, two more quarters pictures.
 export const ACTORS = [

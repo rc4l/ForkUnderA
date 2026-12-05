@@ -45,6 +45,7 @@
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
+#include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] R_FindCustomTranslation, for A_OverlayTranslation
 
 enum EWRF_Options
 {
@@ -1513,6 +1514,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayFlags)
 		return;
 
 	psp->Flags = ComputeOverlayFlags((unsigned int)psp->Flags, (unsigned int)flags, set);
+	// [Doruk-Aksoy] uzdoom@18e7b56bdc: clearing PSPF_INTERPOLATE also ends this tic's interpolation.
+	if (!set && (flags & PSPF_INTERPOLATE))
+		psp->bInterpolate = false;
 }
 
 //
@@ -1527,12 +1531,21 @@ static void OverlayOffset(AActor *self, int layer, fixed_t wx, fixed_t wy, int f
 		return;
 
 	pspdef_t *psp = player->psprites.Find(layer);
-	if (psp == NULL)
+	if (psp == NULL || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
 		return;
 
 	bool keepx = (flags & WOF_KEEPX) != 0;
 	bool keepy = (flags & WOF_KEEPY) != 0;
 	bool add = (flags & WOF_ADD) != 0;
+
+	// [Doruk-Aksoy] uzdoom@06b3e384a8: WOF_RELATIVE moves along the layer's rotation.
+	if (flags & WOF_RELATIVE)
+	{
+		double rx = FIXED2DBL(wx), ry = FIXED2DBL(wy);
+		ComputeOverlayRelative(psp->rotation, rx, ry);
+		wx = FLOAT2FIXED(rx);
+		wy = FLOAT2FIXED(ry);
+	}
 
 	// [overlay] WOF_INTERPOLATE forces smoothing for this tic; a plain move (no ADD and no
 	// INTERPOLATE) snaps instead, matching GZDoom's backwards-compatible behaviour. oldx/oldy
@@ -1634,11 +1647,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayScale)
 		return;
 
 	pspdef_t *psp = player->psprites.Find(P_ResolveOverlayLayer(layer));
-	if (psp == NULL)
+	if (psp == NULL || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
 		return;
 
 	// [overlay] Raw 48.16 fixed values through the pure helpers (fixed_t is now zx::Fixed).
-	scaley = fixed_t::FromRaw(ComputeOverlaySquareScaleY(scalex.Raw(), scaley.Raw()));
+	// [Doruk-Aksoy] uzdoom@f9f6e896f3: WOF_ZEROY keeps a Y of 0.
+	if (!(flags & WOF_ZEROY))
+		scaley = fixed_t::FromRaw(ComputeOverlaySquareScaleY(scalex.Raw(), scaley.Raw()));
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
 
 	bool keepx = (flags & WOF_KEEPX) != 0;
 	bool keepy = (flags & WOF_KEEPY) != 0;
@@ -1646,6 +1663,109 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayScale)
 
 	psp->scalex = fixed_t::FromRaw(ComputeOverlayAxis(psp->scalex.Raw(), scalex.Raw(), keepx, add));
 	psp->scaley = fixed_t::FromRaw(ComputeOverlayAxis(psp->scaley.Raw(), scaley.Raw(), keepy, add));
+}
+
+// [Doruk-Aksoy] The layer an overlay action names, NULL without a player or that layer.
+static pspdef_t *OverlayActionLayer(AActor *self, int layer)
+{
+	return self->player != NULL ? self->player->psprites.Find(P_ResolveOverlayLayer(layer)) : NULL;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@8f74cebd44 and 7477dfa922: A_OverlayRotate(int layer, float degrees = 0, int flags = 0) turns a layer about its pivot.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayRotate)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_DOUBLE(degrees, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	psp->rotation = ComputeOverlayAxisF(psp->rotation, degrees, false, (flags & WOF_ADD) != 0);
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@8f74cebd44, f9f6e896f3 and 42902959a8: A_OverlayPivot(int layer, float wx = 0.5, float wy = 0.5, int flags = 0) sets where a layer turns and scales about.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayPivot)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_DOUBLE(wx, 1);
+	ACTION_PARAM_DOUBLE(wy, 2);
+	ACTION_PARAM_INT(flags, 3);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
+		return;
+	if (flags & WOF_RELATIVE)
+		ComputeOverlayRelative(psp->rotation, wx, wy);
+	psp->pivotx = ComputeOverlayAxisF(psp->pivotx, wx, (flags & WOF_KEEPX) != 0, (flags & WOF_ADD) != 0);
+	psp->pivoty = ComputeOverlayAxisF(psp->pivoty, wy, (flags & WOF_KEEPY) != 0, (flags & WOF_ADD) != 0);
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@7c4c0163a3 and b20f09a910: A_OverlayPivotAlign(int layer, int halign, int valign) sets the corner a layer's pivot is measured from.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayPivotAlign)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_INT(halign, 1);
+	ACTION_PARAM_INT(valign, 2);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	psp->HAlign = ComputeOverlayAlign(psp->HAlign, halign);
+	psp->VAlign = ComputeOverlayAlign(psp->VAlign, valign);
+}
+
+//
+// [Doruk-Aksoy] uzdoom@7c4c0163a3: A_OverlayVertexOffset(int layer, int index, float x, float y, int flags = 0) shifts one corner of a layer (0 top left, 1 bottom left, 2 top right, 3 bottom right).
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayVertexOffset)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_INT(index, 1);
+	ACTION_PARAM_DOUBLE(x, 2);
+	ACTION_PARAM_DOUBLE(y, 3);
+	ACTION_PARAM_INT(flags, 4);
+
+	if (index < 0 || index > 3 || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
+		return;
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	psp->coordx[index] = ComputeOverlayAxisF(psp->coordx[index], x, (flags & WOF_KEEPX) != 0, (flags & WOF_ADD) != 0);
+	psp->coordy[index] = ComputeOverlayAxisF(psp->coordy[index], y, (flags & WOF_KEEPY) != 0, (flags & WOF_ADD) != 0);
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@7bea14e6b2 and cfbf115c4b: A_OverlayTranslation(int layer, name trname) draws a layer in a named translation, an empty name clearing it and an unknown one ignored.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayTranslation)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_NAME(trname, 1);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	const int tnum = R_FindCustomTranslation(trname);
+	if (tnum != INVALID_TRANSLATION)
+		psp->Translation = tnum;
 }
 
 
@@ -1860,6 +1980,15 @@ FArchive &operator<< (FArchive &arc, pspdef_t &def)
 		<< def.sprite << def.frame
 		// [overlay] Per-layer overlay state. oldx/oldy are transient (rebuilt each tic).
 		<< def.layer << def.Flags << def.alpha << def.RenderStyle.AsDWORD << def.scalex << def.scaley;
+	// [Doruk-Aksoy] From 4567: UZDoom's PSPF_ numbering and the layer's rotation, pivot, corners and translation.
+	if (SaveVersion >= 4567)
+	{
+		arc << def.rotation << def.pivotx << def.pivoty << def.HAlign << def.VAlign << def.Translation;
+		for (int i = 0; i < 4; i++)
+			arc << def.coordx[i] << def.coordy[i];
+	}
+	else if (arc.IsLoading())
+		def.Flags = ComputePSpriteFlagsFromSave(def.Flags);
 	return arc;
 }
 

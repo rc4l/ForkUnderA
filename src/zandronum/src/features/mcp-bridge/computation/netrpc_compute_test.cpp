@@ -117,6 +117,12 @@ TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sox\":2.000,\"soy\":0.000,\"vyaw\":0.000,\"vpitch\":-5.000"));
 	r.viewPitch = 0; r.viewYaw = 10;
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"vyaw\":10.000"));
+	// [Doruk-Aksoy] SpriteAngle and SpriteRotation, the pair once either is set.
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("sang"));
+	r.spriteRotation = 270;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":0.000,\"srot\":270.000}"));
+	r.spriteRotation = 0; r.spriteAngle = 90;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":90.000,\"srot\":0.000}"));
 }
 
 // [Kaori-Chani] A material and a mask of its own uniform values are listed only when it has them.
@@ -272,4 +278,14 @@ TEST(ComputeQuakeRowJson, EveryFieldWithFractionsToAThousandth)
 	EXPECT_EQ("{\"netid\":9,\"countdown\":30,\"start\":70,\"flags\":577,\"intensity\":[2.000,1.500,0.000],\"wave\":[0.000,0.000,0.250],"
 		"\"falloff\":128.000,\"highpoint\":20,\"minicount\":0,\"roll\":3.000,\"rollwave\":1.500,\"damrad\":256.000,\"tremrad\":640.000,"
 		"\"damagemul\":1.000,\"thrustmul\":0.500,\"damage\":5}", ComputeQuakeRowJson(row));
+}
+
+TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)
+{
+	PSpriteLayerRow row;
+	row.layer = -2; row.owner = "ZxGun"; row.offset = 7; row.sprite = "PISG"; row.frame = 1; row.tics = 4; row.flags = 0x80f; row.translation = 589824;
+	row.sx = 12.5; row.sy = 32; row.scaleX = 1.5; row.scaleY = 0.25; row.rotation = -30; row.pivotX = 0.5; row.pivotY = 1; row.alpha = 0.75;
+	EXPECT_EQ("{\"layer\":-2,\"owner\":\"ZxGun\",\"offset\":7,\"sprite\":\"PISG\",\"frame\":1,\"tics\":4,\"sx\":12.500,\"sy\":32.000,"
+		"\"scalex\":1.500,\"scaley\":0.250,\"rotation\":-30.000,\"pivotx\":0.500,\"pivoty\":1.000,\"alpha\":0.750,\"flags\":2063,\"translation\":589824}",
+		ComputePSpriteLayerJson(row));
 }

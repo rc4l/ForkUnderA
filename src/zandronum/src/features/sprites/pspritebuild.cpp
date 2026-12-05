@@ -26,6 +26,7 @@
 #include "features/levelmesh/modelmesh.h"                          // [rc4l] the model capture
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
 #include "p_pspr.h"                                                // [rc4l] WEAPONTOP
+#include <cstddef>
 
 #include "sbar.h"
 #include "r_state.h"
@@ -52,6 +53,7 @@
 EXTERN_CVAR(Int, screenblocks)
 
 #include <string.h>
+#include <utility>   // [Doruk-Aksoy] std::pair
 #include <vector>
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 #include "features/decorate-uzdoom/classprops.h"	// [Doruk-Aksoy] WeaponScaleX, WeaponScaleY
@@ -84,6 +86,17 @@ void Emit(const zx::draw2d::Quad2D &q)
 {
 	if (fua_psprite_check) g_ours.push_back(q);
 	else zx::draw2d::Record2D(q);
+}
+
+// [Doruk-Aksoy] Each layer's last corners by layer id, which its interpolation eases from (UZDoom's Prev and Vert).
+std::vector<std::pair<int, PSpriteCornerHistory> > g_cornerHistory;
+
+PSpriteCornerHistory &CornerHistoryOf(int layer)
+{
+	for (size_t i = 0; i < g_cornerHistory.size(); i++)
+		if (g_cornerHistory[i].first == layer) return g_cornerHistory[i].second;
+	g_cornerHistory.push_back(std::make_pair(layer, PSpriteCornerHistory()));
+	return g_cornerHistory.back().second;
 }
 
 // [rc4l] DrawPSprite for one layer at (sx, sy): its frame, its screen rectangle, and the colour the caller worked out, with the dynamic light folded in as GL's record folds it.
@@ -123,11 +136,31 @@ void LayerQuad(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, fixe
 	}
 	PSpriteQuad r;
 	if (!ComputePSpriteQuad(in, r)) return;
+	// [Doruk-Aksoy] uzdoom@8f74cebd44: its corners shifted, scaled and turned about its pivot, eased from the last tic's when it interpolates.
+	PSpriteTransform t;
+	for (int i = 0; i < 4; i++) { t.coordX[i] = (float)psp->coordx[i]; t.coordY[i] = (float)psp->coordy[i]; }
+	t.rotation = psp->rotation;
+	t.pivotX = (float)psp->pivotx; t.pivotY = (float)psp->pivoty;
+	t.hAlign = psp->HAlign; t.vAlign = psp->VAlign;
+	t.pivotPercent = (psp->Flags & PSPF_PIVOTPERCENT) != 0;
+	t.flip = (psp->Flags & PSPF_FLIP) != 0;
+	PSpriteCorners now, c;
+	const bool drawn = ComputePSpriteCorners(in, r, t, now);
+	ComputePSpriteCornerStep(CornerHistoryOf(psp->layer), player->bobIn.levelTime, now, psp->bInterpolate, FIXED2FLOAT(r_TicFrac), c);
+	if (!drawn) return;
 
 	zx::draw2d::Quad2D q;
 	memset(&q, 0, sizeof(q));
 	q.material = material;
-	q.x = r.x1; q.y = r.y1; q.w = r.x2 - r.x1; q.h = r.y2 - r.y1;
+	if (ComputePSpriteCornersUpright(c))
+	{
+		q.x = c.x[0]; q.y = c.y[0]; q.w = c.x[2] - c.x[0]; q.h = c.y[1] - c.y[0];
+	}
+	else
+	{
+		q.kind = zx::draw2d::kQuadFree;
+		q.x = c.x[0]; q.y = c.y[0]; q.lx2 = c.x[1]; q.ly2 = c.y[1]; q.x3 = c.x[2]; q.y3 = c.y[2]; q.x4 = c.x[3]; q.y4 = c.y[3];
+	}
 	// [rc4l] A mirrored frame swaps its sprite UVs, as DrawPSprite takes them.
 	q.u1 = mirror ? fi.ur : fi.ul; q.u2 = mirror ? fi.ul : fi.ur;
 	q.v1 = fi.vt; q.v2 = fi.vb;
@@ -193,18 +226,19 @@ void HUDModelLayer(const PlayerRecord *player, const pspdef_t *psp, fixed_t sx, 
 
 bool SameQuad(const zx::draw2d::Quad2D &a, const zx::draw2d::Quad2D &b)
 {
-	const float fa[] = { a.x, a.y, a.w, a.h, a.u1, a.v1, a.u2, a.v2, a.r, a.g, a.b, a.a, a.lx2, a.ly2 };
-	const float fb[] = { b.x, b.y, b.w, b.h, b.u1, b.v1, b.u2, b.v2, b.r, b.g, b.b, b.a, b.lx2, b.ly2 };
+	const float fa[] = { a.x, a.y, a.w, a.h, a.u1, a.v1, a.u2, a.v2, a.r, a.g, a.b, a.a, a.lx2, a.ly2, a.x3, a.y3, a.x4, a.y4 };
+	const float fb[] = { b.x, b.y, b.w, b.h, b.u1, b.v1, b.u2, b.v2, b.r, b.g, b.b, b.a, b.lx2, b.ly2, b.x3, b.y3, b.x4, b.y4 };
 	return a.material == b.material && memcmp(fa, fb, sizeof(fa)) == 0 && a.clipL == b.clipL && a.clipT == b.clipT && a.clipR == b.clipR &&
 		a.clipB == b.clipB && a.blend == b.blend && a.translation == b.translation && a.texMode == b.texMode && a.kind == b.kind &&
 		a.fixedColormap == b.fixedColormap && a.fuzz == b.fuzz && memcmp(&a.tint, &b.tint, sizeof(a.tint)) == 0;
 }
 
 // [rc4l] PSPF_PLAYERTRANSLATED takes the player's own colours.
+// [Doruk-Aksoy] uzdoom@7bea14e6b2: otherwise the layer's own A_OverlayTranslation.
 int LayerTranslation(const PlayerRecord *player, const pspdef_t *psp)
 {
 	const ActorRecord *const mo = zx::gamecopy::Record(player->mo);
-	return ((psp->Flags & PSPF_PLAYERTRANSLATED) && mo != NULL) ? (int)mo->Translation : 0;
+	return ((psp->Flags & PSPF_PLAYERTRANSLATED) && mo != NULL) ? (int)mo->Translation : psp->Translation;
 }
 
 } // namespace

@@ -9,8 +9,8 @@
 > **ZandroX only.** Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
 > `A_OverlayAlpha`.
 >
-> **Single-player only.** Overlay layers are not replicated — see
-> [Psprite layers](Psprite_layers.md#availability).
+> **Works in netgames.** A player's client runs its own layers and takes each layer's jumps from
+> the server — see [Psprite layers](Psprite_layers.md#availability).
 
 ## Usage
 

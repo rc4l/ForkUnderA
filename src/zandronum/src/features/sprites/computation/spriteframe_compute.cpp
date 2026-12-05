@@ -18,6 +18,11 @@ int ComputeSpriteRotation(unsigned int angle, bool symmetric, unsigned int flipM
 	return rot;
 }
 
+unsigned int ComputeSpriteViewAngle(unsigned int viewToActor, unsigned int actorAngle, bool locked, unsigned int spriteAngle, unsigned int spriteRotation)
+{
+	return locked ? spriteAngle : viewToActor - (actorAngle + spriteRotation);
+}
+
 bool ComputeSpriteDrawnMirror(bool rotationMirror, bool xflip, bool spriteFlip)
 {
 	return rotationMirror != (xflip != spriteFlip);

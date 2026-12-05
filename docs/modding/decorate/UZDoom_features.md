@@ -11,7 +11,7 @@
 | Kind | Names |
 |---|---|
 | Math | `Min`, `Max`, `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ACos`, `ASin`, `ATan`, `ATan2`, `VectorAngle`, `CosH`, `SinH`, `TanH` |
-| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
+| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY`, `OverlayAlpha`, `GetCVarString`, `GetSpriteAngle`, `GetSpriteRotation` |
 | Actor fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 
 User variables can be `var float`, arrays included, set with `A_SetUserVarFloat` and `A_SetUserArrayFloat`.
@@ -105,6 +105,37 @@ actor SlowFallSoul : LostSoul
         SKUL E 0 A_SetGravity(Max(gravity * 0.5, 0.1))
         SKUL E 3
         SKUL E 3 A_Pain
+        Goto See
+    }
+}
+```
+
+`GetCVarString("name")` gives a CVar's value as text, which a string parameter takes as it is. `==` and `!=` compare
+it with a quoted string by its text, case and all; two quoted strings are names, compared regardless of case. A jump's
+target can be an expression instead of a quoted label: a number of frames on from the jumping one, worked out when
+the jump runs.
+
+```
+// CVARINFO
+server string zx_doc_huntvar = "user_hunts";
+```
+
+```
+// A zombieman that counts its hunts in the user variable a server CVar names, and skips ahead one frame per hunt.
+actor CountingZombie : ZombieMan
+{
+    var int user_hunts;
+    States
+    {
+    See:
+        POSS A 0 A_JumpIf(GetCVarString("zx_doc_huntvar") != "user_hunts", "Plain")
+        POSS A 0 A_SetUserVar(GetCVarString("zx_doc_huntvar"), Min(user_hunts + 1, 3))
+        POSS A 0 A_Jump(256, user_hunts)
+        POSS AA 2 A_Chase
+        POSS BB 2 A_Chase
+        POSS CC 2 A_Chase
+    Plain:
+        POSS DD 2 A_Chase
         Goto See
     }
 }
@@ -690,6 +721,49 @@ actor SlugZombie : ZombieMan
 }
 ```
 
+A weapon's layers turn with [`A_OverlayRotate`](A_OverlayRotate.md) about the point [`A_OverlayPivot`](A_OverlayPivot.md)
+and [`A_OverlayPivotAlign`](A_OverlayPivotAlign.md) set, which [`A_OverlayScale`](A_OverlayScale.md) scales about
+too. [`A_OverlayVertexOffset`](A_OverlayVertexOffset.md) shifts one corner of a frame, and
+[`A_OverlayTranslation`](A_OverlayTranslation.md) recolours a layer by a TRNSLATE name. `A_OverlayOffset`'s
+`WOF_RELATIVE` moves a layer along its turn, `A_OverlayScale`'s `WOF_ZEROY` keeps a 0 height, and `OverlayAlpha` reads
+a layer's alpha. A layer starts with UZDoom's flags, `PSPF_POWDOUBLE`, `PSPF_CVARFAST` and `PSPF_PIVOTPERCENT`
+included. In a netgame the player's client runs its own layers, and the server sends each layer's jumps.
+
+```
+// TRNSLATE
+DocHotBarrel = "112:127=176:191"
+```
+
+```
+// A pistol whose second layer tips back as it fires, its barrel glowing red until it cools.
+actor TippingPistol : Pistol
+{
+    States
+    {
+    Ready:
+        PISG A 0 A_Overlay(2, "Barrel", true)
+        PISG A 1 A_WeaponReady
+        Goto Ready+1
+    Fire:
+        PISG A 0 A_OverlayTranslation(2, "DocHotBarrel")
+        PISG A 0 A_OverlayRotate(2, 8, WOF_ADD)
+        PISG B 6 A_FirePistol
+        PISG C 4 A_OverlayRotate(2, -8, WOF_ADD)
+        PISG A 0 A_OverlayTranslation(2, "")
+        PISG B 5 A_ReFire
+        Goto Ready+1
+    Barrel:
+        PISF A 0 A_OverlayPivotAlign(OverlayID(), PSPA_CENTER, PSPA_BOTTOM)
+        PISF A 0 A_OverlayPivot(OverlayID(), 0, 0)
+        PISF A 1 A_JumpIf(OverlayAlpha(OverlayID()) < 1, "Fade")
+        Wait
+    Fade:
+        PISF A 1 A_OverlayAlpha(OverlayID(), 1)
+        Goto Barrel+2
+    }
+}
+```
+
 ### Inventory, morphing and monsters
 
 `A_SetInventory(item, amount, ptr, beyondMax)` sets how many of an item an actor holds, giving or taking the
@@ -1165,6 +1239,47 @@ actor FixedSecurityCamera
 }
 ```
 
+`SpriteRotation` turns which of an actor's rotations is drawn, as if the actor faced that many degrees further
+counter-clockwise; models turn by it too, and the automap's arrow. `+SPRITEANGLE` draws the rotation for
+`SpriteAngle` whatever the actor's own angle and the view's. `A_SetSpriteAngle(angle, ptr)` and
+`A_SetSpriteRotation(angle, ptr)` change them, and `GetSpriteAngle(ptr)` and `GetSpriteRotation(ptr)` read them. In a
+netgame the server sends each change, and a client that joins later gets them.
+
+```
+// A statue that always shows its front, and a turret whose drawn rotation lags a quarter turn behind its aim.
+actor FacingStatue
+{
+    Radius 16
+    Height 56
+    +SOLID
+    +SPRITEANGLE
+    SpriteAngle 0
+    States
+    {
+    Spawn:
+        POSS A -1
+        Stop
+    }
+}
+
+actor LaggingTurret
+{
+    Radius 16
+    Height 56
+    +SOLID
+    SpriteRotation 90
+    States
+    {
+    Spawn:
+        POSS A 10 A_JumpIf(GetSpriteRotation() > 0, "Settle")
+        Loop
+    Settle:
+        POSS A 5 A_SetSpriteRotation(Max(GetSpriteRotation() - 15, 0))
+        Goto Spawn
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
@@ -1337,6 +1452,8 @@ A monster gets the curse from a projectile or a script, for example with `A_Give
 | `Inventory.AltHUDIcon` | The icon the alternative HUD (`hud_althud`) draws for the item, in place of its `Inventory.Icon`. |
 | `DistanceCheck` | Names an `int` CVar: the actor is not drawn at that distance from the view or farther. 0 hides it always, a negative value never. Classes that inherit from it keep it. |
 | `RenderRequired`, `RenderHidden` | Renderer features as a sum of bits: the actor is not drawn when the renderer lacks one it requires or has one it hides from. |
+| `SpriteAngle` | The angle in degrees whose rotation a `+SPRITEANGLE` actor is drawn with. 0 by default. |
+| `SpriteRotation` | Degrees added to the actor's angle when its rotation, model or automap arrow is picked. 0 by default. |
 
 The features, as numbers, since DECORATE has no names for them: flat sprites 1, models 2, sloped 3D floors 4, full freelook 8,
 roll sprites 16, unclipped sprites 32, material shaders 64, post-processing shaders 128, brightmaps 256, custom COLORMAP lumps 512,
@@ -1458,6 +1575,7 @@ actor ModelLamp
 | `+NOAUTOOFFSKULLFLY` | A charge does not end when the actor stops moving. |
 | `+GETOWNER` | A fast projectile's trail takes the shooter as its target, not the projectile. |
 | `+DONTBOUNCEONSHOOTABLES` | A bouncing projectile explodes on a shootable actor instead of bouncing. |
+| `+SPRITEANGLE` | The actor is drawn with the rotation for its `SpriteAngle`, whichever way it and the view face. |
 | `+BOUNCEONUNRIPPABLES` | A bouncing ripper bounces off actors it cannot rip; otherwise a ripper rips through shootable actors rather than bouncing. |
 | `+DONTBOUNCEONSKY` | A bouncer vanishes into a sky floor, ceiling or wall. |
 | `+KEEPBOUNCEANGLE` | A bounce leaves the actor's angle as it was. |

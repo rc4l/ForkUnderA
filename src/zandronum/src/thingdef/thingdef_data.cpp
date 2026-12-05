@@ -263,6 +263,7 @@ static FFlagDef ActorFlagDefs[]=
 	// [BB] Out of order ZDoom backport.
 	DEFINE_FLAG(MF7, USEKILLSCRIPTS, AActor, flags7),
 	DEFINE_FLAG(MF7, NOKILLSCRIPTS, AActor, flags7),
+	DEFINE_FLAG(MF7, SPRITEANGLE, AActor, flags7),	// [Doruk-Aksoy] uzdoom@dfed6ac1fb
 
 	// [rc4l] MBF21 flags8, exposed to DECORATE. The flag and its behavior already exist from the
 	// MBF21 port (actor.h MF8_FULLVOLSEE; p_enemy.cpp plays the see sound at ATTN_NONE when set) --

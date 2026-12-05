@@ -55,6 +55,7 @@
 #include "i_system.h"
 #include "colormatcher.h"
 #include "thingdef_exp.h"
+#include "features/decorate-uzdoom/decorateexpr.h"
 #include "version.h"
 #include "templates.h"
 
@@ -327,6 +328,9 @@ do_stop:
 				// Make the action name lowercase
 				strlwr (sc.String);
 
+				// [Doruk-Aksoy] The frame state(N) counts on from, AddStates' first.
+				zx::decorateuzdoom::SetParsingStateIndex(bag.statedef.GetStateCount());
+
 				if (DoActionSpecials(sc, state, bag))
 				{
 					goto endofstate;
@@ -457,6 +461,7 @@ do_stop:
 			}
 			sc.UnGet();
 endofstate:
+			zx::decorateuzdoom::SetParsingStateIndex(-1);
 			if (!bag.statedef.AddStates(&state, statestring))
 			{
 				sc.ScriptError ("Invalid frame character string '%s'", statestring.GetChars());

@@ -49,6 +49,7 @@
 #include "p_lnspec.h"
 #include "doomstat.h"
 #include "thingdef_exp.h"
+#include "features/decorate-uzdoom/decorateexpr.h"
 
 FRandom pr_exrandom ("EX_Random");
 
@@ -71,6 +72,39 @@ static FxExpression *ParseExpressionC (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpressionB (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls);
+
+// [Doruk-Aksoy] A call's arguments, its '(' already read, through its ')'.
+static FxExpression *ParseCallArguments (FScanner &sc, const PClass *cls, FName identifier)
+{
+	FArgumentList *args = NULL;
+	try
+	{
+		if (!sc.CheckToken(')'))
+		{
+			args = new FArgumentList;
+			do
+			{
+				args->Push(ParseExpressionM (sc, cls));
+			}
+			while (sc.CheckToken(','));
+			sc.MustGetToken(')');
+		}
+		return new FxFunctionCall(NULL, identifier, args, sc);
+	}
+	catch (...)
+	{
+		delete args;
+		throw;
+	}
+}
+
+// [Doruk-Aksoy] A call whose name and '(' a parameter parser has read already, resolved as ParseExpression resolves.
+FxExpression *ParseFunctionCall (FScanner &sc, PClass *cls, FName name)
+{
+	FxExpression *data = ParseCallArguments (sc, cls, name);
+	FCompileContext ctx(cls, true);
+	return data->Resolve(ctx);
+}
 
 FxExpression *ParseExpression (FScanner &sc, PClass *cls)
 {
@@ -346,7 +380,12 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		// done at a higher level, as needed, but since no functions take string
 		// arguments and ACS_NamedExecuteWithResult/CallACS need names, this is
 		// a cheap way to get them working when people use "name" instead of 'name'.
-		return new FxConstant(FName(sc.String), scpos);
+		// [Doruk-Aksoy] It keeps its own spelling too, for a string comparison.
+		ExpVal literal;
+		literal.Type = VAL_Name;
+		literal.Int = FName(sc.String);
+		literal.String = sc.String;
+		return new FxConstant(literal, scpos);
 	}
 	else if (sc.CheckToken(TK_Random))
 	{
@@ -457,33 +496,32 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		sc.MustGetToken(')');
 		return new FxAbs(x); 
 	}
+	else if (sc.CheckToken(TK_State))
+	{
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: state("Label"), state("") or state("None") for none, or state(N) frames on.
+		sc.MustGetToken('(');
+		FxExpression *exp;
+		if (sc.CheckToken(TK_StringConst))
+		{
+			exp = (sc.String[0] == 0 || sc.Compare("None")) ? static_cast<FxExpression *>(new FxConstant((FState *)NULL, sc))
+				: static_cast<FxExpression *>(new FxMultiNameState(sc.String, sc));
+		}
+		else
+		{
+			exp = zx::decorateuzdoom::CreateStateByOffset(ParseExpressionM(sc, cls), sc);
+			if (exp == NULL)
+				sc.ScriptError("state(N) is only allowed in a frame's action");
+		}
+		sc.MustGetToken(')');
+		return exp;
+	}
 	else if (sc.CheckToken(TK_Identifier))
 	{
 		FName identifier = FName(sc.String);
 		if (sc.CheckToken('('))
 		{
-			FArgumentList *args = NULL;
-			try
-			{
-				if (!sc.CheckToken(')'))
-				{
-					args = new FArgumentList;
-					do
-					{
-						args->Push(ParseExpressionM (sc, cls));
-
-					}
-					while (sc.CheckToken(','));
-					sc.MustGetToken(')');
-				}
-				return new FxFunctionCall(NULL, identifier, args, sc);
-			}
-			catch (...)
-			{
-				delete args;
-				throw;
-			}
-		}	
+			return ParseCallArguments(sc, cls, identifier);
+		}
 		else
 		{
 			return new FxIdentifier(identifier, sc);

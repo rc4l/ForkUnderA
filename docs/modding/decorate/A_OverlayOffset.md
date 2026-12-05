@@ -9,8 +9,8 @@
 > **ZandroX only.** Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
 > `A_OverlayOffset`.
 >
-> **Single-player only.** Overlay layers are not replicated — see
-> [Psprite layers](Psprite_layers.md#availability).
+> **Works in netgames.** A player's client runs its own layers and takes each layer's jumps from
+> the server — see [Psprite layers](Psprite_layers.md#availability).
 
 ## Usage
 
@@ -73,8 +73,11 @@ top is controlled by `PSPF_ADDWEAPON` and `PSPF_ADDBOB` — see
   - **WOF_INTERPOLATE** — smooth this move between tics instead of snapping to it. Only needed
     for an absolute move; `WOF_ADD` already interpolates.
 
-  Setting both `WOF_KEEPX` and `WOF_KEEPY` makes the call a no-op apart from its effect on
-  interpolation.
+  - **WOF_RELATIVE** — `wx` and `wy` are along the layer's turn (see
+    [`A_OverlayRotate`](A_OverlayRotate.md)) rather than the screen's axes, so a turned layer
+    moves the way it faces.
+
+  Setting both `WOF_KEEPX` and `WOF_KEEPY` makes the call do nothing, interpolation included.
 
 ## Examples
 

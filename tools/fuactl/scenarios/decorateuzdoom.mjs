@@ -18,6 +18,9 @@ export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3072, SPACING = 192, FIRST_NUM = 31
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
+// [Doruk-Aksoy] The string CVar the cvarstring check reads, with the user variable's name it holds.
+export const CVARINFO_NAME = "zx_varname";
+export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\n`;
 
 // [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
 export function actorDef(name, props = [], states = ["TNT1 A -1", "Stop"], num = null) {
@@ -503,6 +506,19 @@ export const CHECKS = [
         "Held:", 'TNT1 A 0 A_Log("zxcheck nosavegame pass")', spawn("ZxPass_nosavegame", 0, 0, 0),
         "Watch:", "TNT1 A 1", 'TNT1 A 0 A_CheckFlag("NOSAVEGAME", "Watch", AAPTR_TRACER)', spawn("ZxNoSaveFreed", 0, 0, 0), "TNT1 A -1", "Stop"]),
     states: [spawn("ZxNoSaveHolder", 0, 0, 0), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: CVARINFO's zx_varname holds a user variable's name, which a string parameter takes from GetCVarString.
+  { id: "cvarstring", what: "GetCVarString, a string compared by its text and case, two names regardless of case, and a string parameter given by a call",
+    vars: ["var int user_n;"], states: [`TNT1 A 0 A_SetUserVar(GetCVarString("${CVARINFO_NAME}"), 7)`,
+      jumpIf(all(`GetCVarString("${CVARINFO_NAME}") == "user_n"`, `GetCVarString("${CVARINFO_NAME}") != "USER_N"`, '"Abc" == "aBC"', "user_n == 7"))] },
+  // [Doruk-Aksoy] uzdoom@db9f4c1385: a jump's target as an expression counts frames on from its own, by a user variable when it runs and a constant one now.
+  { id: "jumpoffset", what: "a jump target given as a user variable and as a constant expression in parentheses", vars: ["var int user_n;"],
+    states: ['TNT1 A 0 A_SetUserVar("user_n", 2)', "TNT1 A 0 A_Jump(256, user_n)", "TNT1 A 0", "Goto Failed",
+      "TNT1 A 0 A_JumpIf(user_n == 2, (1 + 1))", "TNT1 A 0", "Goto Failed", "TNT1 A 0", "Goto Passed"] },
+  // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the class's sprite angles, then the setters', each read back by its query.
+  { id: "spriteangle", what: "SpriteAngle, SpriteRotation and +SPRITEANGLE, A_SetSpriteAngle and A_SetSpriteRotation, read by GetSpriteAngle and GetSpriteRotation",
+    props: ["+SPRITEANGLE", "SpriteAngle 90", "SpriteRotation 45"], states: [need(all(near("GetSpriteAngle()", 90), near("GetSpriteRotation()", 45))),
+      "TNT1 A 0 A_SetSpriteAngle(200)", "TNT1 A 0 A_SetSpriteRotation(-30)", 'TNT1 A 0 A_CheckFlag("SPRITEANGLE", "Locked")', "Goto Failed",
+      "Locked:", jumpIf(all(near("GetSpriteAngle()", 200), near("GetSpriteRotation()", -30)))] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -556,6 +572,13 @@ export const LIVE = [
   // [Doruk-Aksoy] SPF_FORCECLAMP keeps a non-player's view pitch within UZDoom's 89 degrees.
   { cls: "ZxLiveViewClamp", states: ["TNT1 A 2", "TNT1 A 0 A_SetViewPitch(120, SPF_FORCECLAMP)"], what: "view pitch 89", same: ["vpitch"],
     expect: (r) => close(r.vpitch, 89) },
+  // [Doruk-Aksoy] A_SetSpriteAngle and A_SetSpriteRotation, which world.actors lists as sang and srot.
+  { cls: "ZxLiveSpriteAngle", props: ["+SPRITEANGLE"], states: ["TNT1 A 2", "TNT1 A 0 A_SetSpriteAngle(225)", "TNT1 A 0 A_SetSpriteRotation(30)"],
+    what: "sprite angle 225 and rotation 30", same: ["sang", "srot"], expect: (r) => close(r.sang, 225) && close(r.srot, 30) },
+  // [Doruk-Aksoy] A child sets its master's, a pointer no client holds, so only the server's send reaches them.
+  { cls: "ZxLiveSpriteMaster", states: ["TNT1 A 2", spawn("ZxLiveSpriteSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
+    defs: actorDef("ZxLiveSpriteSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetSpriteRotation(-60, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
+    what: "sprite rotation -60", same: ["srot"], expect: (r) => close(r.srot, -60) },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -606,7 +629,7 @@ export function buildMap({ withFua = true } = {}) {
 
 export function buildDecorateUzdoomPk3({ withFua = true } = {}) {
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap({ withFua }), { behavior: behavior({ withFua }) })) },
-    { name: "decorate.txt", data: buildDecorate({ withFua }) }]);
+    { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }]);
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors: a check with no marker or a fail marker, and the translation and scale checks read off their rows.

@@ -2,6 +2,8 @@
 // both the engine and the standalone test build compile this TU.
 #include "computation/psprite_overlay_compute.h"
 
+#include <cmath>
+
 bool ComputeIsReservedPSpriteLayer(int layer)
 {
 	return layer == ZX_PSP_WEAPON
@@ -84,4 +86,37 @@ void ComputeOverlayDrawOffset(bool ridesBob, int flags, int64_t weaponX, int64_t
 		*outAddX = ax;
 	if (outAddY != nullptr)
 		*outAddY = ay;
+}
+
+double ComputeOverlayAxisF(double oldValue, double newValue, bool keep, bool add)
+{
+	if (keep)
+		return oldValue;
+	return add ? oldValue + newValue : newValue;
+}
+
+void ComputeOverlayRelative(double rotationDegrees, double &x, double &y)
+{
+	const double rad = rotationDegrees * (3.14159265358979323846 / 180.0);
+	const double c = cos(rad), s = sin(rad);
+	const double nx = x * c + y * s;
+	const double ny = x * s - y * c;
+	x = nx;
+	y = ny;
+}
+
+int ComputeOverlayAlign(int current, int requested)
+{
+	return requested >= 0 && requested <= 2 ? requested : current;
+}
+
+unsigned int ComputePSpriteFlagsFromSave(unsigned int saved)
+{
+	// [Doruk-Aksoy] The bits that kept their place: 0 to 5, MIRROR (9) and PLAYERTRANSLATED (10).
+	unsigned int flags = saved & (0x3fu | (1u << 9) | (1u << 10));
+	if (saved & (1u << 6)) flags |= 1u << 7;	// [Doruk-Aksoy] FORCEALPHA
+	if (saved & (1u << 7)) flags |= 1u << 8;	// [Doruk-Aksoy] FORCESTYLE
+	if (saved & (1u << 8)) flags |= 1u << 6;	// [Doruk-Aksoy] FLIP
+	if (saved & (1u << 11)) flags |= 1u << 12;	// [Doruk-Aksoy] INTERPOLATE
+	return flags;
 }
