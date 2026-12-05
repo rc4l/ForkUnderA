@@ -22,8 +22,11 @@ export function buildRegistryHostPk3() {
 }
 
 // [rc4l] The registry beside the engine's build: build-win/Release/forkundera.exe has build-win/server-registry/Release/forkundera-server-registry.exe.
+// [Doruk-Aksoy] An engine with no extension is a single-config build's, with its registry at build-linux/server-registry/forkundera-server-registry.
 export function registryBesideEngine(engine) {
-  return path.join(path.dirname(engine), "..", "server-registry", path.basename(path.dirname(engine)), "forkundera-server-registry.exe");
+  const ext = path.extname(engine);
+  if (!ext) return path.join(path.dirname(engine), "server-registry", "forkundera-server-registry");
+  return path.join(path.dirname(engine), "..", "server-registry", path.basename(path.dirname(engine)), `forkundera-server-registry${ext}`);
 }
 
 // [rc4l] What the registry's log and the host's diagnosis leave unproven: the announce arrived, the verification came back, the host heard it.
