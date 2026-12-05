@@ -143,6 +143,8 @@ export function judgeServer(map, actors) {
 }
 
 const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+// [MGOOOOOO] A machine's game tic, so a failure can say whether a client simply ran slow.
+const ticOf = async (c) => (await c.rpc("world.actors", { limit: 1 }))?.tic ?? null;
 
 // [MGOOOOOO] Polls the server until its drill is past x, or two minutes of play have gone by.
 async function waitServerDrillPast(sc, x) {
@@ -170,9 +172,11 @@ export async function judgeNetplay(set, label, { map }) {
   // [MGOOOOOO] The joined drill is read as soon as the server's is out past x 650 and flying, the bouncer 20 tics after its bounce, the rest once their drills have ended.
   const midFlight = !!MAPS[map].lateJoin || !!MAPS[map].flyingBack;
   const dig = [];
+  let ticsAtDig = null;
   if (MAPS[map].flyingBack) await cap.waitTics(sc, 20);
   else if (midFlight) {
     await cap.waitTics(sc, 35);
+    ticsAtDig = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(ticOf));
     const digging = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
     for (const [i, c] of set.clients.entries()) {
       const faults = judgeCopies(digging[0], digging[i + 1], MAPS[map].spawn.map(([cls]) => cls), DIG_UNITS);
@@ -182,6 +186,9 @@ export async function judgeNetplay(set, label, { map }) {
   }
   else await cap.waitTics(sc, 105);
   const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  const ticsAtEnd = ticsAtDig ? await Promise.all([sc, ...set.clients.map((c) => c.c)].map(ticOf)) : null;
+  // [MGOOOOOO] How many tics machine k ran since the dig was read, beside the server's.
+  const ran = (k) => (ticsAtDig && ticsAtDig[k] !== null && ticsAtEnd[k] !== null ? ` (it ran ${ticsAtEnd[k] - ticsAtDig[k]} tics since the dig read, the server ${ticsAtEnd[0] - ticsAtDig[0]})` : "");
   const server = reads[0];
   const classes = MAPS[map].spawn.map(([cls]) => cls);
   const lines = [];
@@ -192,7 +199,7 @@ export async function judgeNetplay(set, label, { map }) {
   for (const [i, c] of set.clients.entries()) {
     const faults = judgeCopies(server, reads[i + 1], classes, midFlight ? FLIGHT_UNITS : REST_UNITS);
     const name = `${label} ${c.role} player ${c.player}`;
-    lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: where the server's are`);
+    lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}${ran(i + 1)}` : `PASS ${name}: where the server's are`);
     if (faults.length) failed++;
   }
   return { lines, failed };
