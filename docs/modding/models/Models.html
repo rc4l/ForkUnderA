@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Models · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html" class="active" aria-current="page">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="models">Models</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only</strong> among Zandronum versions. The keywords and the OBJ format come from UZDoom under UZDoom's names,
+so a UZDoom <code>MODELDEF</code> that uses them loads as written.</p>
+<p><strong>Works in netgames.</strong> A model only changes what each machine draws. Nothing about it is sent, and every
+machine reads the same lumps.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>Models are defined in <code>MODELDEF</code> as in Zandronum: a <code>Model</code> block per actor class, with
+<code>Path</code>, <code>Model</code>, <code>Skin</code>, <code>Scale</code>, <code>Offset</code>, <code>FrameIndex</code> and <code>Frame</code>
+lines. ForkUnderA draws them on Vulkan and OpenGL alike. This page covers what it adds.</p>
+<h3 id="formats">Formats</h3>
+<ul>
+<li><strong>MD2</strong> (and DMD), <strong>MD3</strong>, and <strong>voxels</strong> (<code>KVX</code>, from <code>MODELDEF</code> or <code>VOXELDEF</code>), as in Zandronum.</li>
+<li><strong>OBJ</strong> (Wavefront), new: a <code>Model</code> line naming a file ending in <code>.obj</code>. See <a href="#obj-models">OBJ models</a>.</li>
+</ul>
+<h3 id="keywords-forkundera-adds">Keywords ForkUnderA adds</h3>
+<p>Each goes on a line of its own inside a <code>Model</code> block and applies to that block's frames.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr><th>Keyword</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>UseActorPitch</code></td><td>Tilts the model by the actor's pitch the way the actor looks. <code>InheritActorPitch</code>, Zandronum's, tilts it the opposite way.</td></tr>
+<tr><td><code>UseActorRoll</code></td><td>The same as <code>InheritActorRoll</code>, under UZDoom's name.</td></tr>
+<tr><td><code>DontCullBackFaces</code></td><td>Draws the back faces of a model whose actor is not in the <code>Normal</code> render style. Has no effect on weapon (HUD) models.</td></tr>
+<tr><td><code>ForceCullBackFaces</code></td><td>Hides the model's back faces in every render style, weapon models included.</td></tr>
+<tr><td><code>NoPerPixelLighting</code></td><td>Lights the model with one light for the whole actor instead of per pixel. Use it for models converted from voxels, whose faces' normals make per-pixel light look patchy.</td></tr>
+</tbody>
+</table></div>
+<h3 id="back-faces">Back faces</h3>
+<p>A model drawn in the <code>Normal</code> render style draws both sides of every face. In any other style
+(<code>Translucent</code>, <code>Add</code>, a faded <code>Alpha</code>…) its back faces are hidden, so the far side of a see-through
+model does not show through its near side. <code>DontCullBackFaces</code> and <code>ForceCullBackFaces</code> change that, as the table
+above says.</p>
+<h3 id="dynamic-lights-on-models">Dynamic lights on models</h3>
+<p>Dynamic lights (GLDEFS point, pulse, flicker and sector lights) light a model per pixel, by the direction each light comes
+from, as UZDoom does. Zandronum lit a model with one colour for the whole actor. A model is lit per pixel unless:</p>
+<ul>
+<li>its <code>MODELDEF</code> block says <code>NoPerPixelLighting</code>;</li>
+<li>it is a voxel;</li>
+<li>its actor is fullbright, in the <code>Shadow</code> style, or has <code>+NODYNAMICLIGHTING</code>;</li>
+<li>the player turned dynamic lights off (<code>r_lights 0</code>) or turned them off on sprites (<code>r_light_sprites 0</code>).</li>
+</ul>
+<p>The lights a model takes are found from the actor's <code>Radius</code>, or its <code>RenderRadius</code> when that is
+larger. Give a model much wider than its actor a <code>RenderRadius</code> that covers it, so lights near its edges reach it.</p>
+<p>Weapon models are lit the same way.</p>
+<h3 id="wide-models">Wide models</h3>
+<p>A model can be far wider than the actor it stands on, such as a bridge on a 16-radius actor. Zandronum and UZDoom decide
+whether to draw an actor from its centre, so such a model vanished whole once its centre left the view. ForkUnderA measures
+how far each model reaches, from its vertices and its <code>MODELDEF</code> placement, and draws the actor while any of that is in
+view. Nothing needs setting for this.</p>
+<p>DECORATE's <code>RenderRadius</code> property can widen that reach, never narrow it. A negative <code>RenderRadius</code> hides the
+actor, as in UZDoom.</p>
+<pre><code>actor BridgeSlab
+{
+	Radius 16
+	Height 8
+	RenderRadius 400
+	+NOGRAVITY
+	States
+	{
+	Spawn:
+		BRDG A -1
+		Stop
+	}
+}
+</code></pre>
+<h3 id="obj-models">OBJ models</h3>
+<ul>
+<li>An OBJ has one frame and does not animate. <code>FrameIndex</code> takes <code>0</code> for it, and <code>Frame</code> takes any name.</li>
+<li>Each <code>usemtl</code> starts a surface, drawn with the graphic of that name in the model's <code>Path</code> folder. When the folder
+has none, the texture of that name is used. <code>.mtl</code> files are not read. <code>Skin</code> and <code>SurfaceSkin</code> replace
+the materials as for MD3, surfaces counted from 0 in the order of their first <code>usemtl</code>. Faces before the first
+<code>usemtl</code> form a surface of their own.</li>
+<li>At most 32 surfaces are drawn. A file with more draws the first 32 and says so in the console.</li>
+<li>Normals come from the file's <code>vn</code> lines. A face without them gets its own, smoothed across the faces of a
+smoothing group (<code>s</code>).</li>
+<li>Faces of more than four corners are split into triangles. A face with a corner that is not in the file is left out, and
+the console says how many were.</li>
+<li>The model is laid out as UZDoom lays it out, so an OBJ placed for UZDoom (<code>Scale</code>, <code>Offset</code>, <code>AngleOffset</code>)
+looks the same here.</li>
+</ul>
+<h3 id="errors">Errors</h3>
+<ul>
+<li>A <code>Model</code> block for an actor class that does not exist is skipped with a warning. UZDoom stops loading.</li>
+<li>A keyword ForkUnderA does not know is printed in the console and skipped.</li>
+<li>A model or skin file that is not found is printed in the console.</li>
+<li>A <code>FrameIndex</code> or <code>Frame</code> line naming a sprite that does not exist stops the game from loading.</li>
+</ul>
+<h3 id="settings">Settings</h3>
+<ul>
+<li><code>r_use_models</code>: draw models (default on). Off draws the actors' sprites instead.</li>
+<li><code>r_interpolate_model_frames</code>: blend between a model's frames (default on).</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>A column replaced by an OBJ, lit per pixel, and a translucent MD3 that shows its back faces:</p>
+<pre><code>// MODELDEF
+Model Column
+{
+	Path &quot;models/column&quot;
+	Model 0 &quot;column.obj&quot;
+	Scale 1.0 1.0 1.0
+	FrameIndex COLU A 0 0
+}
+
+Model BurningBarrel
+{
+	Path &quot;models/barrel&quot;
+	Model 0 &quot;barrel.md3&quot;
+	Skin 0 &quot;barrel.png&quot;
+	DontCullBackFaces
+	UseActorPitch
+	FrameIndex FCAN A 0 0
+	FrameIndex FCAN B 0 1
+	FrameIndex FCAN C 0 2
+}
+</code></pre>
+<p>A voxel-converted model kept on its actor's single light:</p>
+<pre><code>// MODELDEF
+Model TechLamp
+{
+	Path &quot;models/lamp&quot;
+	Model 0 &quot;lamp.obj&quot;
+	NoPerPixelLighting
+	FrameIndex TLMP A 0 0
+}
+</code></pre>
+<p>Not supported: IQM and Unreal (<code>UE1</code>) models, and these UZDoom keywords: <code>#include</code>, <code>Animation</code>,
+<code>BaseFrame</code>, <code>CorrectPixelStretch</code>, <code>Fix-Rotating</code>, <code>ModelsAreAttachments</code>, <code>ScaleWeaponFOV</code>,
+<code>UseRotationCenter</code> and <code>ViewModelFOV</code>. Plain MD2 models are lit as MD3 models are; UZDoom swaps their normals'
+y and z.</p>
+<p>To make a flat model, such as a floor ring, draw under the monsters standing on it, see <a href="FUAMODEL.html">FUAMODEL</a>.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<ul>
+<li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/models/README.md"><code>features/models</code></a></li>
+<li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/modelreach/README.md"><code>features/modelreach</code></a></li>
+<li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/levelmesh/README.md"><code>features/levelmesh</code></a> (per-pixel model lights)</li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../lumps/UZDoom_lump_keywords.html"><span>Previous</span>UZDoom's lump keywords</a><a class="pn next" href="../models/FUAMODEL.html"><span>Next</span>FUAMODEL</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/models/Models.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#formats">Formats</a></li><li class="l3"><a href="#keywords-forkundera-adds">Keywords ForkUnderA adds</a></li><li class="l3"><a href="#back-faces">Back faces</a></li><li class="l3"><a href="#dynamic-lights-on-models">Dynamic lights on models</a></li><li class="l3"><a href="#wide-models">Wide models</a></li><li class="l3"><a href="#obj-models">OBJ models</a></li><li class="l3"><a href="#errors">Errors</a></li><li class="l3"><a href="#settings">Settings</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

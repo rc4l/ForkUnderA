@@ -2,7 +2,7 @@
 
 ACS line traces: ZScript's `LineTrace` and `LineTracer.Trace` on our fixed-point `Trace()`, kept in tracers
 a script reads at its own pace, `fua_` functions 24050-24061. Modder
-reference: [`docs/modding/acs/Line_traces.md`](../../../../../docs/modding/acs/Line_traces.md).
+reference: [`docs/modding/acs/Line_traces.html`](../../../../../docs/modding/acs/Line_traces.html).
 
 - `fua_LineTrace` is UZDoom's `P_LineTrace`: `ComputeLineTraceMasks` builds its actor and line masks from
   the `TRF_` flags, `ComputeLineTraceStart` its start, and `ComputeLineTraceDecision` is its

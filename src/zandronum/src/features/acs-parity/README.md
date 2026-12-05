@@ -2,7 +2,7 @@
 
 UZDoom's ACS functions and actor properties at UZDoom's numbers, answering as UZDoom's do, and ZDaemon's
 `SetTeamScore`, which our function list declared without code. Modder
-reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/acs/UZDoom_functions.md).
+reference: [`docs/modding/acs/UZDoom_functions.html`](../../../../../docs/modding/acs/UZDoom_functions.html).
 
 | Number | Function | Upstream |
 |---|---|---|
