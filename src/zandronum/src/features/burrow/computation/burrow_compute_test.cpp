@@ -401,6 +401,12 @@ TEST(ComputeTraceReach, BudgetPlusRoom)
 {
 	const Flight f = Missile(0, 32, 10, 0);
 	EXPECT_NEAR(ComputeTraceReach(f, Asks(SURF_All, 64)), (64 + 10 + 48 + 32) / 10.0, kTol);
+	// [MGOOOOOO] A re-trace reaches on from where it is, with what it has left.
+	Request r = Asks(SURF_All, 64);
+	r.alreadyInside = true;
+	r.startU = 4;
+	r.distanceUsed = 28;
+	EXPECT_NEAR(ComputeTraceReach(f, r), 4 + (36 + 10 + 48 + 32) / 10.0, kTol);
 }
 
 // [MGOOOOOO] The 64-thick wall: in once the box is wholly past the near face, out from when it reaches the far one, free a box-width later.
@@ -414,7 +420,7 @@ TEST(ComputeBurrowPath, TunnelThroughAWall)
 	EXPECT_NEAR(p.uIn, 2.0, kTol);
 	EXPECT_NEAR(p.uOutStart, 6.8, kTol);
 	EXPECT_NEAR(p.uExit, 7.6, kTol);
-	EXPECT_NEAR(p.uOut, 8.4, kTol);
+	EXPECT_NEAR(p.uOut, 8.5, kTol);
 }
 
 // [MGOOOOOO] A BurrowDistance short of the wall's thickness is a dead end there, the box already wholly in.
@@ -467,7 +473,7 @@ TEST(ComputeBurrowPath, TopOfABlockOutOfItsSide)
 	EXPECT_NEAR(p.uIn, 3.2, kTol);
 	EXPECT_NEAR(p.uOutStart, 3.2, kTol);
 	EXPECT_NEAR(p.uExit, 4, kTol);
-	EXPECT_NEAR(p.uOut, 4.8, kTol);
+	EXPECT_NEAR(p.uOut, 4.8 + 1 / std::sqrt(125.0), kTol);
 	const Plan floorsOnly = ComputeBurrowPath(f, cells, 20, Asks(SURF_Floor));
 	EXPECT_EQ(floorsOnly.outcome, OUT_Refused);
 	EXPECT_EQ(floorsOnly.exitSurface, SURF_Wall);
@@ -487,7 +493,7 @@ TEST(ComputeBurrowPath, ThroughA3DFloor)
 	EXPECT_EQ(p.exitSurface, SURF_3DFloor);
 	EXPECT_NEAR(p.uIn, 2.4, kTol);
 	EXPECT_NEAR(p.uOutStart, 4.0, kTol);
-	EXPECT_NEAR(p.uOut, 5.6, kTol);
+	EXPECT_NEAR(p.uOut, 5.7, kTol);
 	EXPECT_EQ(ComputeBurrowPath(Missile(0, 40, 0, 10), { c }, 20, Asks(SURF_All & ~SURF_3DFloor)).outcome, OUT_Refused);
 }
 
@@ -498,7 +504,7 @@ TEST(ComputeBurrowPath, ThinWallMeetsInTheMiddle)
 	EXPECT_EQ(p.outcome, OUT_Tunnel);
 	EXPECT_NEAR(p.uIn, 1.6, kTol);
 	EXPECT_NEAR(p.uOutStart, 1.6, kTol);
-	EXPECT_NEAR(p.uOut, 2.8, kTol);
+	EXPECT_NEAR(p.uOut, 2.9, kTol);
 }
 
 // [MGOOOOOO] A step lower than the box's middle still stops it; never wholly inside, it comes out from halfway.
@@ -509,7 +515,7 @@ TEST(ComputeBurrowPath, LowStepIsAWall)
 	EXPECT_EQ(p.entrySurface, SURF_Wall);
 	EXPECT_NEAR(p.uIn, 2.6, kTol);
 	EXPECT_NEAR(p.uOutStart, 2.6, kTol);
-	EXPECT_NEAR(p.uOut, 4.8, kTol);
+	EXPECT_NEAR(p.uOut, 4.9, kTol);
 }
 
 // [MGOOOOOO] A gap narrower than the box between two walls is passed by, and the tunnel runs on through the second.
@@ -521,7 +527,7 @@ TEST(ComputeBurrowPath, NarrowGapIsPassedBy)
 	EXPECT_NEAR(p.uIn, 2.0, kTol);
 	EXPECT_NEAR(p.uOutStart, 5.2, kTol);
 	EXPECT_NEAR(p.uExit, 6.0, kTol);
-	EXPECT_NEAR(p.uOut, 6.8, kTol);
+	EXPECT_NEAR(p.uOut, 6.9, kTol);
 	EXPECT_EQ(ComputeBurrowPath(Missile(0, 32, 10, 0), cells, 20, Asks(SURF_Wall, 40)).outcome, OUT_DeadEnd);
 }
 
@@ -533,7 +539,7 @@ TEST(ComputeBurrowPath, GapWithNoRoomForTheCorners)
 	tilted.floor.c = 26;
 	const Plan p = ComputeBurrowPath(Missile(0, 32, 10, 0), { Room(0, 0, 128), Void(1.2), tilted, Void(5.2), Room(7.2, 0, 128) }, 20, Asks(SURF_Wall));
 	EXPECT_EQ(p.outcome, OUT_Tunnel);
-	EXPECT_NEAR(p.uOut, 8.0, kTol);
+	EXPECT_NEAR(p.uOut, 8.1, kTol);
 	const Plan end = ComputeBurrowPath(Missile(0, 32, 10, 0), { Room(0, 0, 128), Void(1.2), tilted }, 10, Asks(SURF_Wall));
 	EXPECT_EQ(end.outcome, OUT_DeadEnd);
 	EXPECT_NEAR(end.uOut, 10, kTol);
@@ -551,7 +557,7 @@ TEST(ComputeBurrowPath, LastWhollyInAcrossAGap)
 	EXPECT_EQ(p.outcome, OUT_Tunnel);
 	EXPECT_NEAR(p.uIn, 2.0, kTol);
 	EXPECT_NEAR(p.uOutStart, 5.2, kTol);
-	EXPECT_NEAR(p.uOut, 9.8, kTol);
+	EXPECT_NEAR(p.uOut, 9.9, kTol);
 }
 
 // [MGOOOOOO] A lobbed shot through the wall: straight it keeps its height, on its arc it comes out lower, and a thicker wall it dives under the floor beyond.
@@ -562,7 +568,7 @@ TEST(ComputeBurrowPath, GravityArc)
 	const Plan arc = ComputeBurrowPath(Missile(0, 32, 10, 0, 0.5), cells, 30, Asks(SURF_Wall));
 	EXPECT_EQ(straight.outcome, OUT_Tunnel);
 	EXPECT_EQ(arc.outcome, OUT_Tunnel);
-	EXPECT_NEAR(arc.uOut, 8.4, kTol);
+	EXPECT_NEAR(arc.uOut, ComputeParamAtLength(Missile(0, 32, 10, 0, 0.5), 8.4, 1), 1e-6);
 	const std::vector<Cell> thick = { Room(0, 0, 128), Void(1.2), Room(12, 0, 128) };
 	EXPECT_EQ(ComputeBurrowPath(Missile(0, 32, 10, 0), thick, 40, Asks(SURF_Wall)).outcome, OUT_Tunnel);
 	EXPECT_EQ(ComputeBurrowPath(Missile(0, 32, 10, 0, 1), thick, 40, Asks(SURF_Wall)).outcome, OUT_DeadEnd);
@@ -639,16 +645,38 @@ TEST(ComputeBurrowPath, RetraceFromInside)
 	EXPECT_EQ(p.outcome, OUT_Tunnel);
 	EXPECT_EQ(p.uIn, 0);
 	EXPECT_NEAR(p.uOutStart, 2.2, kTol);
-	EXPECT_NEAR(p.uOut, 3.8, kTol);
+	EXPECT_NEAR(p.uOut, 3.9, kTol);
 	const Plan partial = ComputeBurrowPath(Missile(0, 4, 10, 0), { Room(0, 12, 128), Room(3, 0, 128) }, 20, r);
 	EXPECT_EQ(partial.outcome, OUT_Tunnel);
 	EXPECT_EQ(partial.uOutStart, 0);
 	const Plan clear = ComputeBurrowPath(f, { Room(0, 0, 128) }, 20, r);
 	EXPECT_EQ(clear.outcome, OUT_Tunnel);
 	EXPECT_EQ(clear.exitSurface, SURF_None);
-	EXPECT_EQ(clear.uOut, 0);
+	EXPECT_NEAR(clear.uOut, 0.1, kTol);
 	r.distanceUsed = 4096;
 	EXPECT_EQ(ComputeBurrowPath(f, { Void(0), Room(3, 0, 128) }, 20, r).outcome, OUT_DeadEnd);
+}
+
+// [MGOOOOOO] Halfway through the wall its way out was closed by a door: the same path, walked again from where it is, runs on through the door to the room past it.
+TEST(ComputeBurrowPath, RetraceFromMidPath)
+{
+	Request r = Asks(SURF_Wall);
+	r.alreadyInside = true;
+	r.startU = 4;
+	const Flight f = Missile(0, 32, 10, 0);
+	const Plan open = ComputeBurrowPath(f, Wall64(), 20, r);
+	EXPECT_EQ(open.outcome, OUT_Tunnel);
+	EXPECT_EQ(open.uIn, 4);
+	EXPECT_NEAR(open.uOutStart, 6.8, kTol);
+	EXPECT_NEAR(open.uOut, 8.5, kTol);
+	const Plan shut = ComputeBurrowPath(f, { Room(0, 0, 128), Void(1.2), Room(7.6, 0, 0), Room(10, 0, 128) }, 20, r);
+	EXPECT_EQ(shut.outcome, OUT_Tunnel);
+	EXPECT_NEAR(shut.uExit, 10, kTol);
+	EXPECT_NEAR(shut.uOut, 10.9, kTol);
+	r.distanceUsed = 4096 - 20;
+	const Plan spent = ComputeBurrowPath(f, { Room(0, 0, 128), Void(1.2), Room(7.6, 0, 0), Room(10, 0, 128) }, 20, r);
+	EXPECT_EQ(spent.outcome, OUT_DeadEnd);
+	EXPECT_NEAR(spent.uOut, 6, kTol);
 }
 
 Plan WallPlan()
@@ -662,7 +690,7 @@ TEST(ComputeBurrowSchedule, FlightSpeed)
 	const Timeline tl = ComputeBurrowSchedule(WallPlan(), 0, 0);
 	EXPECT_NEAR(tl.tIn, 2.0, kTol);
 	EXPECT_NEAR(tl.tOutStart, 6.8, kTol);
-	EXPECT_NEAR(tl.tOut, 8.4, kTol);
+	EXPECT_NEAR(tl.tOut, 8.5, kTol);
 }
 
 // [MGOOOOOO] Slow in, fast out: 20 tics to sink in, flight speed across, 3 tics to come out.
@@ -689,8 +717,8 @@ TEST(ComputeBurrowStep, EachPhase)
 	EXPECT_EQ(ComputeBurrowStep(p, tl, -1), 0);
 	EXPECT_NEAR(ComputeBurrowStep(p, tl, 10), 1.0, kTol);
 	EXPECT_NEAR(ComputeBurrowStep(p, tl, 22), 4.0, kTol);
-	EXPECT_NEAR(ComputeBurrowStep(p, tl, 26.3), 6.8 + 1.6 / 2, kTol);
-	EXPECT_NEAR(ComputeBurrowStep(p, tl, 40), 8.4, kTol);
+	EXPECT_NEAR(ComputeBurrowStep(p, tl, 26.3), 6.8 + 1.7 / 2, kTol);
+	EXPECT_NEAR(ComputeBurrowStep(p, tl, 40), 8.5, kTol);
 	const Timeline fast = ComputeBurrowSchedule(p, 0, 0);
 	EXPECT_NEAR(ComputeBurrowStep(p, fast, 1), 1, kTol);
 }
@@ -722,6 +750,72 @@ TEST(ComputeBurrowChecksThings, OnlyWhilePartOut)
 	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_Inside));
 	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Emerging));
 	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_None));
+}
+
+// [MGOOOOOO] A line is a wall; a plane is a floor when the missile is on its upper side and a ceiling when it is below it.
+TEST(ComputeFaceSide, FromTheWayThrough)
+{
+	Face line;
+	line.surface = SURF_Wall;
+	line.nx = 1;
+	EXPECT_EQ(ComputeFaceSide(line, -5, false), SIDE_Wall);
+	Face plane;
+	plane.surface = SURF_3DFloor;
+	plane.nz = 1;
+	EXPECT_EQ(ComputeFaceSide(plane, -5, false), SIDE_Floor);
+	EXPECT_EQ(ComputeFaceSide(plane, 5, false), SIDE_Ceiling);
+	EXPECT_EQ(ComputeFaceSide(plane, 5, true), SIDE_Floor);
+	EXPECT_EQ(ComputeFaceSide(plane, -5, true), SIDE_Ceiling);
+}
+
+// [MGOOOOOO] The plan names its faces' sides: into a block's top (a floor) and out of its side; up into a 3D floor's underside and out of its top.
+TEST(ComputeBurrowPath, SidesForTheStates)
+{
+	const Plan block = ComputeBurrowPath(Missile(0, 64, 10, -5), { Room(0, 64, 256), Room(4, 0, 256) }, 20, Asks(SURF_All));
+	EXPECT_EQ(block.entrySide, SIDE_Floor);
+	EXPECT_EQ(block.exitSide, SIDE_Wall);
+	Cell c = Room(0, 0, 256);
+	c.slabs.push_back({ Flat(64), Flat(96) });
+	const Plan slab = ComputeBurrowPath(Missile(0, 40, 0, 10), { c }, 20, Asks(SURF_All));
+	EXPECT_EQ(slab.entrySide, SIDE_Ceiling);
+	EXPECT_EQ(slab.exitSide, SIDE_Floor);
+}
+
+// [MGOOOOOO] A run of the 64-thick wall, 20 tics in and 3 out: sinking in, then coming out, then done and out.
+TEST(ComputeRunTic, ThroughTheWall)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	BurrowRun run = ComputeRunStart(f, WallPlan(), 20, 3);
+	EXPECT_EQ(run.t, 0);
+	EXPECT_NEAR(run.timeline.tOut, 27.8, kTol);
+	run.t = 10;
+	RunTic rt = ComputeRunTic(run);
+	EXPECT_NEAR(rt.u, 1.0, kTol);
+	EXPECT_EQ(rt.phase, PHASE_Entering);
+	EXPECT_FALSE(rt.emerging);
+	EXPECT_FALSE(rt.finished);
+	EXPECT_NEAR(rt.depth, -2, kTol);
+	run.t = 26;
+	rt = ComputeRunTic(run);
+	EXPECT_EQ(rt.phase, PHASE_Emerging);
+	EXPECT_TRUE(rt.emerging);
+	EXPECT_FALSE(rt.finished);
+	run.t = 28;
+	rt = ComputeRunTic(run);
+	EXPECT_TRUE(rt.finished);
+	EXPECT_TRUE(rt.emerging);
+	EXPECT_NEAR(rt.u, 8.5, kTol);
+}
+
+// [MGOOOOOO] A dead end finishes where it stops and never comes out.
+TEST(ComputeRunTic, DeadEndNeverEmerges)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	BurrowRun run = ComputeRunStart(f, ComputeBurrowPath(f, Wall64(), 20, Asks(SURF_Wall, 32)), 0, 0);
+	run.t = 5;
+	const RunTic rt = ComputeRunTic(run);
+	EXPECT_TRUE(rt.finished);
+	EXPECT_FALSE(rt.emerging);
 }
 
 TEST(ComputeBurrowSpent, ZeroIsUnlimited)

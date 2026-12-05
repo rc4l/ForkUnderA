@@ -7,6 +7,7 @@
 // [BB] New #includes.
 #include "network.h"
 #include "features/swept-missiles/sweptmove.h" // [Doruk-Aksoy] quiet steps skipped
+#include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 
 
 IMPLEMENT_CLASS(AFastProjectile)
@@ -59,8 +60,13 @@ void AFastProjectile::Tick ()
 		}
 	}
 
+	// [MGOOOOOO] features/burrow: a burrowing fast projectile follows its tunnel instead of its sub-steps.
+	const bool fuaBurrowing = zx::burrow::Running(this);
+	if (fuaBurrowing && !zx::burrow::Tick(this))
+		return;
+
 	// Handle movement
-	if (velx || vely || (z != floorz) || velz)
+	if (!fuaBurrowing && (velx || vely || (z != floorz) || velz))
 	{
 		xfrac = velx >> shift;
 		yfrac = vely >> shift;
@@ -106,6 +112,10 @@ void AFastProjectile::Tick ()
 						}
 					}
 
+					// [MGOOOOOO] features/burrow: one that can burrow the geometry it struck goes in.
+					if (BlockingMobj == NULL && zx::burrow::TryBegin(this))
+						return;
+
 					// [AK] Potentially reward the player who shot this missile with an accuracy/precision medal.
 					if (( STFlags & STFL_EXPLODEONDEATH ) == false )
 						PLAYER_CheckStruckPlayer( target );
@@ -128,6 +138,10 @@ void AFastProjectile::Tick ()
 					return;
 				}
 
+				// [MGOOOOOO] features/burrow: one that can burrow the floor goes in from its surface.
+				if (zx::burrow::TryBegin(this))
+					return;
+
 				// [AK] Potentially reward the player who shot this missile with an accuracy/precision medal.
 				if (( STFlags & STFL_EXPLODEONDEATH ) == false )
 					PLAYER_CheckStruckPlayer( target );
@@ -145,6 +159,10 @@ void AFastProjectile::Tick ()
 					Destroy ();
 					return;
 				}
+
+				// [MGOOOOOO] features/burrow: one that can burrow the ceiling goes in from its surface.
+				if (zx::burrow::TryBegin(this))
+					return;
 
 				// [AK] Potentially reward the player who shot this missile with an accuracy/precision medal.
 				if (( STFlags & STFL_EXPLODEONDEATH ) == false )

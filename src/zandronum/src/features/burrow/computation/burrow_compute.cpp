@@ -18,6 +18,8 @@ const double kNever = 1e30;
 const double kBack = 1.0;
 // [MGOOOOOO] How many points the search for room to come out tries before it gives up on a gap.
 const int kFitSamples = 4096;
+// [MGOOOOOO] How far along its path past the exit face the box comes to rest, so it never stands flush on the line, which the engine's position check counts as touching.
+const double kExitSlack = 1.0;
 
 // [MGOOOOOO] What a segment's starting boundary is: the start of the analysis, a line the path crosses, or a plane its column passes.
 enum Cause { CAUSE_Start, CAUSE_Line, CAUSE_Plane };
@@ -372,10 +374,11 @@ double ComputeBudget(const Request &r)
 
 double ComputeTraceReach(const Flight &f, const Request &r)
 {
+	const double from = r.alreadyInside ? r.startU : 0;
 	double dx, dy, dz;
-	ComputePathSlope(f, 0, dx, dy, dz);
+	ComputePathSlope(f, from, dx, dy, dz);
 	const double margin = std::sqrt(dx * dx + dy * dy + dz * dz) + 2 * (f.radius + f.height) + 32;
-	return ComputeParamAtLength(f, 0, ComputeBudget(r) + margin);
+	return ComputeParamAtLength(f, from, ComputeBudget(r) + margin);
 }
 
 Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double uMax, const Request &r)
@@ -383,12 +386,12 @@ Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double u
 	Plan p;
 	if (cells.empty() || uMax <= 0)
 		return p;
-	const std::vector<Segment> segs = ComputeSegments(f, cells, r.alreadyInside ? 0 : -kBack, uMax);
+	const std::vector<Segment> segs = ComputeSegments(f, cells, r.alreadyInside ? r.startU : -kBack, uMax);
 	if (segs.empty())
 		return p;
 	const double budget = ComputeBudget(r);
 	size_t j = 0;
-	double a = 0, entryClear = 0;
+	double a = r.alreadyInside ? r.startU : 0, entryClear = 0;
 	if (!r.alreadyInside)
 	{
 		if (segs[0].material != MAT_Open)
@@ -404,6 +407,9 @@ Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double u
 		entryClear = ComputeFaceClearance(f, entry);
 		p.entrySurface = entry.surface;
 		p.uEntry = a;
+		double dx, dy, dz;
+		ComputePathSlope(f, a, dx, dy, dz);
+		p.entrySide = ComputeFaceSide(entry, dz, false);
 		if (a - entryClear > TOUCH_TICS)
 			return p;
 		if (entry.sealed || !(r.surfaces & entry.surface))
@@ -424,17 +430,20 @@ Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double u
 			}
 			j++;
 		}
-		const double uIn = r.alreadyInside ? 0 : (firstWholly < kNever ? std::max(firstWholly, a + entryClear) : kNever);
+		const double uIn = r.alreadyInside ? r.startU : (firstWholly < kNever ? std::max(firstWholly, a + entryClear) : kNever);
 		if (j == segs.size())
 			return DeadEnd(p, f, cells, segs, a, uIn, budget, uMax);
 		const double b = segs[j].u0;
 		if (ComputeArcLength(f, a, b) > budget)
 			return DeadEnd(p, f, cells, segs, a, uIn, budget, uMax);
 		const Face &exit = segs[j].face;
+		double dx, dy, dz;
+		ComputePathSlope(f, b, dx, dy, dz);
+		p.exitSide = ComputeFaceSide(exit, dz, true);
 		const double exitClear = ComputeFaceClearance(f, exit);
 		const double hi = (j + 1 < segs.size()) ? segs[j].u1 - ComputeFaceClearance(f, segs[j + 1].face) : segs[j].u1;
 		double fit = 0;
-		if (FindFit(f, cells, b + exitClear, hi, fit))
+		if (FindFit(f, cells, ComputeParamAtLength(f, b + exitClear, kExitSlack), hi, fit))
 		{
 			p.exitSurface = exit.surface;
 			p.uExit = b;
@@ -443,7 +452,7 @@ Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double u
 				p.outcome = OUT_Refused;
 				return p;
 			}
-			double outStart = (lastWhollyEnd < kNever) ? std::min(lastWhollyEnd, b - exitClear) : (r.alreadyInside ? 0 : kNever);
+			double outStart = (lastWhollyEnd < kNever) ? std::min(lastWhollyEnd, b - exitClear) : (r.alreadyInside ? r.startU : kNever);
 			double in = uIn;
 			// [MGOOOOOO] Never wholly in (a step lower than the box), or a wall thinner than the box: in and out meet halfway.
 			if (in == kNever || in > outStart)
@@ -508,6 +517,34 @@ double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u)
 bool ComputeBurrowChecksThings(Phase phase)
 {
 	return phase == PHASE_Entering || phase == PHASE_Emerging;
+}
+
+int ComputeFaceSide(const Face &face, double dz, bool leaving)
+{
+	if (face.nz == 0)
+		return SIDE_Wall;
+	return ((dz < 0) != leaving) ? SIDE_Floor : SIDE_Ceiling;
+}
+
+BurrowRun ComputeRunStart(const Flight &f, const Plan &p, int enterTics, int exitTics)
+{
+	BurrowRun run;
+	run.flight = f;
+	run.plan = p;
+	run.timeline = ComputeBurrowSchedule(p, enterTics, exitTics);
+	return run;
+}
+
+RunTic ComputeRunTic(const BurrowRun &run)
+{
+	RunTic rt;
+	const double t = run.t;
+	rt.u = ComputeBurrowStep(run.plan, run.timeline, t);
+	rt.phase = ComputeBurrowPhase(run.timeline, t);
+	rt.finished = t >= run.timeline.tOut;
+	rt.emerging = run.plan.outcome == OUT_Tunnel && (rt.phase == PHASE_Emerging || rt.finished);
+	rt.depth = ComputeBurrowDepth(run.flight, run.plan, rt.phase, rt.u);
+	return rt;
 }
 
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone)

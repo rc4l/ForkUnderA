@@ -104,12 +104,13 @@ double ComputeFaceClearance(const Flight &f, const Face &face);
 enum { TRACE_CAP = 4096 };
 const double TOUCH_TICS = 2.0;
 
-// [MGOOOOOO] What the missile asks of a burrow: the surfaces it may pass, the solid it may cross (0 for the cap), and for a re-trace from inside, how much it crossed already.
+// [MGOOOOOO] What the missile asks of a burrow: the surfaces it may pass, the solid it may cross (0 for the cap), and for a re-trace from inside, where on the path it is and how much it crossed already.
 struct Request
 {
 	int surfaces = SURF_None;
 	double maxDistance = 0;
 	bool alreadyInside = false;
+	double startU = 0;
 	double distanceUsed = 0;
 };
 
@@ -122,11 +123,18 @@ double ComputeTraceReach(const Flight &f, const Request &r);
 // [MGOOOOOO] A burrow's outcome: nothing solid it touches, refused (a surface it may not pass or a burrow-proof face), no way out in reach, or a tunnel.
 enum Outcome { OUT_NothingSolid, OUT_Refused, OUT_DeadEnd, OUT_Tunnel };
 
+// [MGOOOOOO] The state sub-label a face takes: Wall for a line, Floor for a face under the missile's open side and Ceiling for one over it.
+enum Side { SIDE_Wall = 0, SIDE_Floor = 1, SIDE_Ceiling = 2 };
+
+// [MGOOOOOO] A face's side, from whether it is a plane and which way the path runs through it (dz) going in or coming out.
+int ComputeFaceSide(const Face &face, double dz, bool leaving);
+
 // [MGOOOOOO] The decided path in path parameters: the entry face, the box wholly in, starting out, wholly out and fitting, and the exit face; a dead end stops at uOut.
 struct Plan
 {
 	Outcome outcome = OUT_NothingSolid;
 	int entrySurface = SURF_None, exitSurface = SURF_None;
+	int entrySide = SIDE_Wall, exitSide = SIDE_Wall;
 	double uEntry = 0, uIn = 0, uOutStart = 0, uOut = 0, uExit = 0;
 };
 
@@ -151,6 +159,33 @@ double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u)
 
 // [MGOOOOOO] Whether the missile strikes what it touches in this phase: only while part of it is still in the open.
 bool ComputeBurrowChecksThings(Phase phase);
+
+// [MGOOOOOO] A running burrow as its actor keeps it: the flight and plan it follows, its timeline and time on it, and its RUN_ flags.
+struct BurrowRun
+{
+	Flight flight;
+	Plan plan;
+	Timeline timeline;
+	double t = 0;
+	int flags = 0;
+};
+
+// [MGOOOOOO] A run's flags: in a Burrow state it entered, in its Burrow.Exit state, its way out checked again, dying at its dead end, or a client holding it for the server.
+enum { RUN_InBurrowState = 1, RUN_InExitState = 2, RUN_ExitChecked = 4, RUN_DiesInside = 8, RUN_Held = 16 };
+
+// [MGOOOOOO] A run starting at the impact with this plan and the author's enter and exit times.
+BurrowRun ComputeRunStart(const Flight &f, const Plan &p, int enterTics, int exitTics);
+
+// [MGOOOOOO] What a run's current tic asks of its actor: where on the path it is, its phase, whether it is coming out (or came out at once), whether it is done, and its depth.
+struct RunTic
+{
+	double u = 0;
+	Phase phase = PHASE_None;
+	bool emerging = false;
+	bool finished = false;
+	double depth = 0;
+};
+RunTic ComputeRunTic(const BurrowRun &run);
 
 // [MGOOOOOO] Whether a BurrowCount is spent; 0 is unlimited.
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone);
