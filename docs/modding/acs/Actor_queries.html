@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding actors in ACS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html" class="active" aria-current="page">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="finding-actors-in-acs">Finding actors in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These functions exist only on ZandroX; elsewhere they return 0. Results are
+<a href="Actor_handles.html">actor handles</a>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24040</td>
+<td><code>fua_QueryCreate()</code></td>
+<td>a query id, or 0 when the script already holds 16</td>
+</tr>
+<tr>
+<td>24041</td>
+<td><code>fua_QueryFree(int q)</code></td>
+<td>nothing; also happens when the script ends</td>
+</tr>
+<tr>
+<td>24042</td>
+<td><code>fua_QueryClear(int q [, int kind])</code></td>
+<td>nothing; drops every filter and the sort, or only filters of one kind</td>
+</tr>
+<tr>
+<td>24043</td>
+<td><code>fua_QueryFilter(int q, int kind [, a [, b]])</code></td>
+<td>1 once added; 0 for a bad call, an unknown class or flag, or a handle to no actor</td>
+</tr>
+<tr>
+<td>24044</td>
+<td><code>fua_QuerySort(int q, int mode [, int max])</code></td>
+<td>nothing; <code>FQ_NEAREST</code>, <code>FQ_FARTHEST</code> or <code>FQ_NONE</code>, and a result cap</td>
+</tr>
+<tr>
+<td>24045</td>
+<td><code>fua_FindActors(int q, fixed x, fixed y, fixed z, fixed radius)</code></td>
+<td>how many actors in range passed the filters</td>
+</tr>
+<tr>
+<td>24046</td>
+<td><code>fua_FindActorsOfClass(int q, str cls [, bool subclasses [, fixed x, fixed y, fixed z]])</code></td>
+<td>how many actors of the class passed the filters</td>
+</tr>
+<tr>
+<td>24047</td>
+<td><code>fua_FoundActor(int q, int i)</code></td>
+<td>the i-th result's handle, 0 once that actor is gone</td>
+</tr>
+<tr>
+<td>24048</td>
+<td><code>fua_FoundCount(int q)</code></td>
+<td>how many results the query holds</td>
+</tr>
+</tbody>
+</table>
+<h2 id="usage">Usage</h2>
+<pre><code>int q = fua_QueryCreate();
+fua_QueryFilter( q, FQ_MONSTER );
+fua_QueryFilter( q, FQ_ALIVE );
+fua_QueryFilter( q, FQ_SIGHT, fua_GetActorHandle( 0 ) );
+fua_QuerySort( q, FQ_NEAREST, 3 );
+int n = fua_FindActors( q, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ), 512.0 );
+for( int i = 0; i &lt; n; i++ )
+{
+    fua_SetActivatorHandle( fua_FoundActor( q, i ) );
+    Thing_Damage2( 0, 10, &quot;Fire&quot; );
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Arguments</th>
+<th>Keeps actors that</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FQ_CLASS</code></td>
+<td>class name, include subclasses (default 1)</td>
+<td>are of that class</td>
+</tr>
+<tr>
+<td><code>FQ_NOTCLASS</code></td>
+<td>class name, include subclasses (default 1)</td>
+<td>are not of that class</td>
+</tr>
+<tr>
+<td><code>FQ_ALIVE</code> / <code>FQ_DEAD</code></td>
+<td>none</td>
+<td>have health above 0 / at most 0</td>
+</tr>
+<tr>
+<td><code>FQ_MONSTER</code> / <code>FQ_PLAYER</code> / <code>FQ_MISSILE</code></td>
+<td>none</td>
+<td>are monsters / player pawns / projectiles</td>
+</tr>
+<tr>
+<td><code>FQ_SHOOTABLE</code></td>
+<td>none</td>
+<td>have <code>SHOOTABLE</code></td>
+</tr>
+<tr>
+<td><code>FQ_FLAG</code></td>
+<td>flag name, set (default 1)</td>
+<td>have that DECORATE flag set, or clear with 0</td>
+</tr>
+<tr>
+<td><code>FQ_TID</code></td>
+<td>tid</td>
+<td>have that TID</td>
+</tr>
+<tr>
+<td><code>FQ_FRIENDLY</code> / <code>FQ_HOSTILE</code></td>
+<td>handle</td>
+<td>are friends / enemies of that actor (players count as friendly)</td>
+</tr>
+<tr>
+<td><code>FQ_SIGHT</code></td>
+<td>handle</td>
+<td>that actor can see</td>
+</tr>
+<tr>
+<td><code>FQ_EXCLUDE</code></td>
+<td>handle</td>
+<td>are not that actor</td>
+</tr>
+<tr>
+<td><code>FQ_2D</code></td>
+<td>none</td>
+<td>are in range ignoring height</td>
+</tr>
+<tr>
+<td><code>FQ_EDGES</code></td>
+<td>none</td>
+<td>touch the range with their radius and height, not only their origin</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Every filter must match.</strong> Filters stay until <code>fua_QueryClear</code>, so a loop can run the same query every
+tic. Cheap checks run first and line of sight last, whatever order they were added in.</li>
+<li><strong>One actor against one filter:</strong> <code>fua_HandleMatches(h, filter [, a [, b]])</code> takes the same filters
+(<a href="Player_fields.html">Player fields</a>).</li>
+<li><strong>A handle filter whose actor is gone matches nothing,</strong> so a dead viewer's <code>FQ_SIGHT</code> keeps no one.
+An unknown class or flag matches nothing either, except <code>FQ_NOTCLASS</code>, which then keeps everyone.</li>
+<li><strong>Results</strong> are kept as handles until the query runs again or is freed, and read at the script's own
+pace, across <code>Delay</code>s too. Their order is the blockmap's (the map's actor list for
+<code>fua_FindActorsOfClass</code>), or distance from the centre with ties in that order: the same world gives
+the same list. At most 1024, or the cap <code>fua_QuerySort</code> set.</li>
+<li><strong><code>fua_FindActors</code> only finds actors in the blockmap,</strong> measured from their origin. <code>NOBLOCKMAP</code> actors
+(most puffs and many effects) need <code>fua_FindActorsOfClass</code>, which walks every actor of the class on
+the map, carried inventory left out, and costs more. Its <code>x</code>, <code>y</code>, <code>z</code> are only for the sort.</li>
+<li><strong>A query belongs to its script.</strong> Each script holds up to 16; another script's id, or a freed one,
+finds nothing. Queries are saved with their script, results included, so a save in the middle of a
+loop resumes it.</li>
+<li><strong>Each machine queries its own world;</strong> nothing is sent.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
+<code>pukename</code>.</p>
+<p>The nearest live imp, by asking for one result sorted by distance:</p>
+<pre><code class="language-bcs">#library &quot;fuanear&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;NearestImp&quot; ( void ) {
+   int q = fua_QueryCreate();
+   fua_QueryFilter( q, FQ_CLASS, &quot;DoomImp&quot; );
+   fua_QueryFilter( q, FQ_ALIVE );
+   fua_QuerySort( q, FQ_NEAREST, 1 );
+   if ( fua_FindActors( q, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ), 2048.0 ) ) {
+      Log( s: &quot;nearest imp &quot;, d: fua_GetField( fua_FoundActor( q, 0 ), &quot;tid&quot; ) );
+   }
+   else {
+      Log( s: &quot;no imp near&quot; );
+   }
+   fua_QueryFree( q );
+}
+</code></pre>
+<!-- example
+pukename NearestImp => /nearest imp 31/
+pukename Place 900 680 128
+pukename NearestImp => /nearest imp 33/
+-->
+<p>A blast that hurts every live monster the player can see within 512 units:</p>
+<pre><code class="language-bcs">#library &quot;fuablast&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Blast&quot; ( void ) {
+   int me = fua_GetActorHandle( 0 );
+   int q = fua_QueryCreate();
+   fua_QueryFilter( q, FQ_MONSTER );
+   fua_QueryFilter( q, FQ_ALIVE );
+   fua_QueryFilter( q, FQ_SIGHT, me );
+   int n = fua_FindActors( q, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ), 512.0 );
+   for ( int i = 0; i &lt; n; ++i ) {
+      if ( fua_SetActivatorHandle( fua_FoundActor( q, i ) ) ) {
+         Thing_Damage2( 0, 30, &quot;Fire&quot; );
+      }
+   }
+   fua_SetActivatorHandle( me );
+   fua_QueryFree( q );
+   Log( s: &quot;blasted &quot;, d: n );
+}
+</code></pre>
+<!-- example
+pukename Blast => /blasted 0/
+pukename Place 400 680 0
+pukename Blast => /blasted 3/
+pukename Health => /drv imps 30 30 30/
+-->
+<h3 id="with-acc">With ACC</h3>
+<p>ACC compiles these functions and the <code>FQ_</code> filters with <a href="fua.acs"><code>fua.acs</code></a> included in place of
+<code>zcommon.acs</code> (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). zt-bcc is the better fit: it checks
+each filter's extra arguments, such as a class name being a string, where ACC compiles anything and the filter
+is refused. The blast, for ACC:</p>
+<pre><code class="language-acs">#library &quot;accblast&quot;
+#include &quot;fua.acs&quot;
+
+script &quot;AccBlast&quot; (void)
+{
+    int me = fua_GetActorHandle(0);
+    int q = fua_QueryCreate();
+    fua_QueryFilter(q, FQ_MONSTER);
+    fua_QueryFilter(q, FQ_ALIVE);
+    fua_QueryFilter(q, FQ_SIGHT, me);
+    int n = fua_FindActors(q, GetActorX(0), GetActorY(0), GetActorZ(0), 512.0);
+    for (int i = 0; i &lt; n; i++)
+    {
+        if (fua_SetActivatorHandle(fua_FoundActor(q, i)))
+            Thing_Damage2(0, 30, &quot;Fire&quot;);
+    }
+    fua_SetActivatorHandle(me);
+    fua_QueryFree(q);
+    Log(s: &quot;blasted &quot;, d: n);
+}
+</code></pre>
+<!-- example
+pukename AccBlast => /blasted 0/
+pukename Place 400 680 0
+pukename AccBlast => /blasted 3/
+pukename Health => /drv imps 30 30 30/
+-->
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>One query, reused.</strong> Filters stay until <code>fua_QueryClear</code>, so a script that checks every tic creates
+its query once, before the loop, and runs it each tic; <code>fua_QueryClear( q, kind )</code> drops only the
+filters of one kind, such as an <code>FQ_EXCLUDE</code> that changes.</li>
+<li><strong>Free what you create,</strong> or let the script end: a script holds at most 16 queries.</li>
+<li><strong>Narrow with filters, not loops.</strong> <code>FQ_ALIVE</code>, <code>FQ_CLASS</code> and the rest run in the engine, cheap ones
+first and line of sight last, for much less than a script loop testing each result.</li>
+<li><strong>Cap the result.</strong> <code>fua_QuerySort( q, FQ_NEAREST, n )</code> keeps only the <code>n</code> nearest, which is all a
+targeting script needs.</li>
+<li><strong>Prefer <code>fua_FindActors</code></strong> over <code>fua_FindActorsOfClass</code>: it reads the blockmap around the centre,
+where the class search walks every actor of that class on the map.</li>
+<li><strong>Results are handles.</strong> An actor a result names can go between the query and the loop's use of it;
+functions given its handle then do nothing.</li>
+</ul>
+<h2 id="online">Online</h2>
+<p>A server script finds actors in the server's world; a clientside script finds them in its client's, which
+the server keeps in step, so the same query gives the same actors once updates have arrived. <code>FQ_PLAYER</code>
+finds every player in the game. Damage and kills belong in server scripts: a client's damage only reaches
+actors that exist on that client alone.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acs-queries/README.md"><code>src/zandronum/src/features/acs-queries/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Actor_data.html"><span>Previous</span>Values stored on an actor in ACS</a><a class="pn next" href="../acs/Line_traces.html"><span>Next</span>Line traces in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_queries.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

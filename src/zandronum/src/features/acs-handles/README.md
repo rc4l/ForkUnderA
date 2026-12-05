@@ -2,8 +2,8 @@
 
 ACS actor handles: an actor named by an `int` rather than a TID, `fua_` functions 24020-24023, and
 the per-actor values kept with each slot, 24032-24035. Modder references:
-[`Actor_handles.md`](../../../../../docs/modding/acs/Actor_handles.md) and
-[`Actor_data.md`](../../../../../docs/modding/acs/Actor_data.md).
+[`Actor_handles.html`](../../../../../docs/modding/acs/Actor_handles.html) and
+[`Actor_data.html`](../../../../../docs/modding/acs/Actor_data.html).
 
 | Bits | Field |
 |---|---|

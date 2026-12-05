@@ -1,7 +1,7 @@
 # hwshaders
 
 GLDEFS `HardwareShader` and `Material` blocks, moved from GL's shader manager, which the backend compiles.
-Modder reference: [`docs/modding/gldefs/Texture_shaders.md`](../../../../../docs/modding/gldefs/Texture_shaders.md).
+Modder reference: [`docs/modding/gldefs/Texture_shaders.html`](../../../../../docs/modding/gldefs/Texture_shaders.html).
 
 - `hwshaders.{h,cpp}`: the parse (`ParseHardwareShader`, moved from `gl_ParseHardwareShader`, and
   `ParseMaterial`, both through `ParseShaderBlock`), the shader list a texture's `gl_info.shaderindex`

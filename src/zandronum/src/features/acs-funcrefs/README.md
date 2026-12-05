@@ -2,7 +2,7 @@
 
 ACS function references (BCS function pointers) that name a library's function the same way from
 every module and on every map. Modder reference:
-[`docs/modding/acs/Function_references.md`](../../../../../docs/modding/acs/Function_references.md).
+[`docs/modding/acs/Function_references.html`](../../../../../docs/modding/acs/Function_references.html).
 
 Zandronum 3.3 and UZDoom push the running module's function-table index ORed with that module's load
 position. That has two problems:

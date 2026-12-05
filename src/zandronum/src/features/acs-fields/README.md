@@ -1,7 +1,7 @@
 # features/acs-fields
 
 ACS field access by name through an actor handle, `fua_` functions 24030-24031. Modder reference:
-[`docs/modding/acs/Actor_fields.md`](../../../../../docs/modding/acs/Actor_fields.md).
+[`docs/modding/acs/Actor_fields.html`](../../../../../docs/modding/acs/Actor_fields.html).
 
 - A name resolves through the class's symbol table, which DECORATE fills from `actor.txt`'s native
   declarations and each class's `user_` variables, the same lookup `GetUserVariable` uses.

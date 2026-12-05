@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZandroX modding reference · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-root="">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="index.html" class="active" aria-current="page">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="gldefs/Actor_materials.html">Actor materials</a></li><li><a href="acs/Vectors.html">Vector math in ACS</a></li><li><a href="acs/Function_references.html">Function references in ACS</a></li><li><a href="acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="acs/Line_traces.html">Line traces in ACS</a></li><li><a href="acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="decorate/A_Overlay.html">A_Overlay</a></li><li><a href="decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="decorate/Ripping.html">Ripping</a></li><li><a href="decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="decorate/RipperCount.html">RipperCount</a></li><li><a href="decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="decorate/RipperLevel.html">RipperLevel</a></li><li><a href="decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="decorate/RipSound.html">RipSound</a></li><li><a href="decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="decorate/Rip.html">Rip</a></li><li><a href="decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="decorate/HitRadius.html">HitRadius</a></li><li><a href="decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="decorate/A_SetSize.html">A_SetSize</a></li><li><a href="decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="decorate/ThruBits.html">ThruBits</a></li><li><a href="decorate/Render_flags.html">Render flags</a></li><li><a href="decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="gldefs/Actor_materials.html">Actor materials</a></li><li><a href="gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="lumps/MAPINFO.html">MAPINFO</a></li><li><a href="lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="models/Models.html">Models</a></li><li><a href="models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="zandrox-modding-reference">ZandroX modding reference</h1>
+<p>Reference documentation for everything ZandroX adds to, or changes in, the modding surface it
+inherits from Zandronum — DECORATE, ACS, GLDEFS and MAPINFO.</p>
+<p>This is the <strong>modder-facing</strong> half of the documentation. It is deliberately separate from the
+engineering notes in <a href="https://github.com/rc4l/ForkUnderA/tree/main/src/zandronum/src/features/"><code>src/zandronum/src/features/</code></a>, which
+explain how a feature is implemented and what it cost; those are linked from each page under
+<em>Implementation notes</em> when you need to go deeper.</p>
+<h2 id="how-to-read-a-page">How to read a page</h2>
+<p>Pages follow the <a href="https://zdoom.org/wiki/">ZDoom wiki</a>'s layout, because that is the reference
+Doom modders already know:</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bold class name</strong> at the top</td>
+<td>The class the function is a member of. It can only be called from that class's states (or a subclass's).</td>
+</tr>
+<tr>
+<td>Signature line</td>
+<td>Return type first, then the name, then parameters as <code>type name = default</code>.</td>
+</tr>
+<tr>
+<td><strong>Availability</strong> block</td>
+<td>Whether the entry exists in stock Zandronum, and any restriction on where it works. <strong>Read this first</strong> — several ZandroX additions are single-player only.</td>
+</tr>
+<tr>
+<td><em>Usage</em></td>
+<td>What it does, what existed before it, and what it costs.</td>
+</tr>
+<tr>
+<td><em>Parameters</em></td>
+<td>One entry per parameter. Flag constants are listed under the parameter that takes them.</td>
+</tr>
+<tr>
+<td><em>Examples</em></td>
+<td>A complete, loadable DECORATE actor, with prose explaining why it is built that way.</td>
+</tr>
+<tr>
+<td><em>Best practices</em>, <em>Online</em></td>
+<td>How to use it well, and what runs where in a netgame.</td>
+</tr>
+</tbody>
+</table>
+<p>Anything marked <strong>ZandroX only</strong> does not exist in Zandronum 3.2 or in any other port unless the
+page says otherwise. A mod that uses it will not load elsewhere.</p>
+<p>An ACS page's examples marked <code>bcs</code> and <code>acs</code> are whole libraries. The hidden <code>&lt;!-- example --&gt;</code>
+comment after each names the console steps that run it and what each prints; <code>fuactl scenarios acsdocs</code> compiles
+every <code>bcs</code> one with zt-bcc and every <code>acs</code> one with ACC, and checks them in the engine, so
+they stay right as the engine changes.</p>
+<h2 id="compiling-acs-zt-bcc-or-acc">Compiling ACS: zt-bcc or ACC</h2>
+<p>These pages are written for <a href="https://github.com/Doruk-Aksoy/bcc_fixed">zt-bcc</a>, and it is the compiler to use.
+Its <code>zcommon.bcs</code> declares every ZandroX function and constant, it checks each argument's type, and it adds what
+plain ACS lacks: <code>vec2</code> and <code>vec3</code> types, ZScript's <code>random[Stream]</code> spelling, function references (which trace
+callbacks need), and <code>-target</code> builds that fall back to plain ACS on other engines.</p>
+<p>ACC still compiles most of it. Include <a href="acs/fua.acs"><code>acs/fua.acs</code></a> <strong>in place of</strong> <code>zcommon.acs</code>, never beside
+it, as ACC stops on a name defined twice:</p>
+<pre><code class="language-c">#library &quot;mylib&quot;
+#include &quot;fua.acs&quot;
+</code></pre>
+<p><code>fua.acs</code> declares everything zt-bcc's <code>zcommon.bcs</code> does, Zandronum's and UZDoom's names included, plus
+<code>fua_Vec</code> and the few names only ACC's own headers have. It is generated from <code>zcommon.bcs</code> (<code>fuactl acc-header --write</code>), so it keeps up as ZandroX grows. What needs zt-bcc itself stays zt-bcc's:</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>With ACC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trace callbacks, <a href="acs/Function_references.html">function references</a></td>
+<td>not available</td>
+</tr>
+<tr>
+<td><a href="acs/Vectors.html"><code>vec2</code> and <code>vec3</code></a></td>
+<td>call <code>fua_Vec</code> with a <code>FUA_VEC_</code> operation</td>
+</tr>
+<tr>
+<td><a href="acs/Random_streams.html"><code>random[Stream]</code></a></td>
+<td>call <code>fua_Random</code>, <code>fua_FRandom</code> and <code>fua_SetRandomSeed</code> by name</td>
+</tr>
+<tr>
+<td>Type checks</td>
+<td>none: a string passed as a handle compiles, and the call returns 0</td>
+</tr>
+<tr>
+<td>Action specials past 255</td>
+<td>not available; they need zt-bcc's <code>-target fua</code></td>
+</tr>
+</tbody>
+</table>
+<p>Pages where ACC differs end their examples with one for ACC.</p>
+<h2 id="categories">Categories</h2>
+<h3 id="acs">ACS</h3>
+<ul class="cards">
+<li><a href="acs/Actor_size_properties.html">Actor size properties</a>
+<code>APROP_Radius</code>, <code>APROP_Height</code>,
+<code>APROP_HitRadius</code>, <code>APROP_HitHeight</code>
+(<a href="https://github.com/rc4l/ZandroX/pull/104">#104</a>)</li>
+<li><a href="acs/Post-process_shaders.html">Post-process shaders</a>
+<code>fua_SetShaderEnabled</code> and
+<code>fua_SetShaderUniform*</code>, for everyone or only the activator, optionally timed; the uniform calls set a
+texture shader's <code>fua_Uniform</code> lines too.</li>
+<li><a href="gldefs/Actor_materials.html">Actor materials</a>
+<code>fua_SetActorMaterial</code> and <code>fua_SetActorUniform*</code>, one
+actor's material and its own uniforms.</li>
+<li><a href="acs/Vectors.html">Vector math</a>
+<code>fua_Vec</code>, the exact length, unit, dot and cross zt-bcc's <code>vec2</code>
+and <code>vec3</code> call with <code>-target fua</code> or <code>any</code>.</li>
+<li><a href="acs/Function_references.html">Function references</a>
+BCS function references compare equal between
+modules and last across map changes.</li>
+<li><a href="acs/UZDoom_functions.html">UZDoom's ACS functions</a>
+<code>CheckProximity</code>, <code>DamageActor</code>, <code>GetLineX</code>,
+net ids, <code>Floor</code>/<code>Round</code>/<code>Ceil</code> and more, and <code>APROP_MaxStepHeight</code>, at UZDoom's numbers.</li>
+<li><a href="acs/Actor_handles.html">Actor handles</a>
+<code>fua_GetActorHandle</code> and its siblings: an actor named by a handle
+instead of a TID, kept across savegames and hub maps, and how to use them in clientside scripts.</li>
+<li><a href="acs/Actor_fields.html">Actor fields</a>
+<code>fua_GetField</code> and <code>fua_SetField</code>: any DECORATE field read by name,
+<code>user_</code> variables written.</li>
+<li><a href="acs/Player_fields.html">Player fields and handle checks</a>
+a player pawn's properties read and written by
+name, as ZScript allows, and <code>fua_HandlePlayer</code> and <code>fua_HandleMatches</code>: is a handle a player, a monster,
+a weapon or any class.</li>
+<li><a href="acs/Actor_data.html">Actor data</a>
+<code>fua_SetActorData</code> and its siblings: up to 64 named values kept on any
+actor, gone with it, kept in savegames and hub maps.</li>
+<li><a href="acs/Actor_queries.html">Actor queries</a>
+<code>fua_FindActors</code> and <code>fua_FindActorsOfClass</code>: actors found by range
+or class, filtered and sorted, kept as handles a script reads at its own pace.</li>
+<li><a href="acs/Line_traces.html">Line traces</a>
+<code>fua_LineTrace</code> and <code>fua_Trace</code>: ZScript's <code>LineTrace</code> and <code>LineTracer</code>
+in ACS, rules deciding each hit, every hit property read back from a tracer, and lines and sectors read
+by index with <code>fua_LineInfo</code> and <code>fua_SectorInfo</code>.</li>
+<li><a href="acs/Random_streams.html">Named random streams</a>
+<code>fua_Random</code>, <code>fua_FRandom</code> and <code>fua_SetRandomSeed</code>:
+sequences of their own that never move <code>Random()</code>'s, kept in savegames and demos.</li>
+<li><a href="acs/HudMessage_layers.html">HudMessage layers</a>
+<code>HUDMSG_LAYER_FUA_TOP</code>: HudMessages drawn over the co-op info,
+so a menu built from them covers it.</li>
+<li><a href="acs/Hiding_HUD_parts.html">Hiding HUD parts</a>
+<code>fua_SetHudHidden</code>: the co-op info and the target's name hidden
+on the player's own screen while a script's menu is open.</li>
+</ul>
+<h3 id="decorate--psprite-layers">DECORATE — psprite layers</h3>
+<p>The <code>A_Overlay</code> family, restored from GZDoom in
+<a href="https://github.com/rc4l/ZandroX/pull/44">#44</a>. Lets a weapon draw more than the two stock
+player-sprite layers.</p>
+<ul class="cards">
+<li><a href="decorate/Psprite_layers.html">Psprite layers</a>
+the layer model these functions operate on. <strong>Start here.</strong></li>
+<li><a href="decorate/A_Overlay.html">A_Overlay</a>
+create, replace, or remove a layer</li>
+<li><a href="decorate/A_ClearOverlays.html">A_ClearOverlays</a>
+remove a range of layers</li>
+<li><a href="decorate/A_OverlayFlags.html">A_OverlayFlags</a>
+set or clear a layer's <code>PSPF_</code> flags</li>
+<li><a href="decorate/A_OverlayOffset.html">A_OverlayOffset</a>
+move a layer</li>
+<li><a href="decorate/A_OverlayScale.html">A_OverlayScale</a>
+resize a layer</li>
+<li><a href="decorate/A_OverlayAlpha.html">A_OverlayAlpha</a>
+set a layer's translucency</li>
+<li><a href="decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a>
+set a layer's render style</li>
+<li><a href="decorate/A_OverlayRotate.html">A_OverlayRotate</a>
+turn a layer</li>
+<li><a href="decorate/A_OverlayPivot.html">A_OverlayPivot</a>
+set the point a layer turns and scales about</li>
+<li><a href="decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a>
+pick the corner or edge that point is measured from</li>
+<li><a href="decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a>
+move one corner of a layer</li>
+<li><a href="decorate/A_OverlayTranslation.html">A_OverlayTranslation</a>
+recolour a layer with a named translation</li>
+<li><a href="decorate/OverlayID.html">OverlayID</a>
+expression function; the calling layer's id</li>
+</ul>
+<h3 id="decorate--ripping">DECORATE — ripping</h3>
+<p>Authorable ripper behaviour (<a href="https://github.com/rc4l/ZandroX/pull/144">#144</a>): budgets, damage
+falloff, a tier system, and a state that fires on each rip. Previously ripping was binary —
+<code>+RIPPER</code> or nothing — with no properties attached to it at all.</p>
+<ul class="cards">
+<li><a href="decorate/Ripping.html">Ripping</a>
+the rip system: budgets, tiers, detonation rules, netplay.
+<strong>Start here.</strong></li>
+</ul>
+<p><em>Properties</em> — <a href="decorate/RipperMaxDamage.html">RipperMaxDamage</a> ·
+<a href="decorate/RipperCount.html">RipperCount</a> · <a href="decorate/RipperMaxCount.html">RipperMaxCount</a> ·
+<a href="decorate/RipperDamageFactor.html">RipperDamageFactor</a> · <a href="decorate/RipperLevel.html">RipperLevel</a> ·
+<a href="decorate/RipLevelMin.html">RipLevelMin</a> · <a href="decorate/RipLevelMax.html">RipLevelMax</a> ·
+<a href="decorate/RipSound.html">RipSound</a></p>
+<p><em>Flags</em> — <a href="decorate/NORIPSOUND.html">+NORIPSOUND</a> ·
+<a href="decorate/RIPEXPLODEONLIMIT.html">+RIPEXPLODEONLIMIT</a> ·
+<a href="decorate/RIPPERNOPAIN.html">+RIPPERNOPAIN</a> ·
+<a href="decorate/RIPSOUNDNORESTART.html">+RIPSOUNDNORESTART</a> ·
+<a href="decorate/USERIPSTATE.html">+USERIPSTATE</a></p>
+<p><em>States</em> — <a href="decorate/Rip.html">Rip</a></p>
+<p><em>Functions</em> — <a href="decorate/A_SetRipperLevel.html">A_SetRipperLevel</a> ·
+<a href="decorate/A_SetRipMin.html">A_SetRipMin</a> · <a href="decorate/A_SetRipMax.html">A_SetRipMax</a> ·
+<a href="decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></p>
+<h3 id="decorate--actor-properties">DECORATE — actor properties</h3>
+<p>Attack hitboxes independent of the collision box
+(<a href="https://github.com/rc4l/ZandroX/pull/62">#62</a>), so an actor can be shot at a different extent
+than it moves at.</p>
+<ul class="cards">
+<li><a href="decorate/Attack_hitbox.html">Attack hitbox</a>
+which attack paths honour it, and the widening
+and narrowing rules. <strong>Start here.</strong></li>
+<li><a href="decorate/HitRadius.html">HitRadius</a>
+horizontal attack extent</li>
+<li><a href="decorate/HitHeight.html">HitHeight</a>
+vertical attack extent (alias: <code>ProjectilePassHeight</code>)</li>
+</ul>
+<h3 id="decorate--runtime-size">DECORATE — runtime size</h3>
+<p>Changing an actor's size after spawn (<a href="https://github.com/rc4l/ZandroX/pull/104">#104</a>), rather
+than only at class-definition time.</p>
+<ul class="cards">
+<li><a href="decorate/A_SetSize.html">A_SetSize</a>
+change the physical collision box, optionally reverting
+if the actor no longer fits</li>
+<li><a href="decorate/A_SetHitSize.html">A_SetHitSize</a>
+change the attack hitbox only</li>
+</ul>
+<h3 id="decorate--state-jumps">DECORATE — state jumps</h3>
+<ul class="cards">
+<li><a href="decorate/A_JumpIfInput.html">A_JumpIfInput</a>
+jump when a player is holding given buttons
+(<a href="https://github.com/rc4l/ZandroX/pull/56">#56</a>). Puts input tests in the state sequence
+instead of a client-side ACS script. Unlike the overlay family, this one works in netgames.</li>
+</ul>
+<h3 id="decorate--uzdooms-features">DECORATE — UZDoom's features</h3>
+<ul class="cards">
+<li><a href="decorate/UZDoom_features.html">UZDoom's DECORATE features</a>
+UZDoom's math and actor queries, float user
+variables, new functions, parameters and properties, and gameplay flags such as <code>+HITOWNER</code>,
+<code>+STOPRAILS</code> and <code>+NOINFIGHTSPECIES</code>, under UZDoom's names.</li>
+<li><a href="decorate/ThruBits.html">ThruBits</a>
+pass-through groups: actors sharing one pass through each other, and
+<code>+ALLOWTHRUFLAGS</code> puffs pass actors by their own flags; ACS reaches them as <code>APROP_FUA_ThruBits</code>.</li>
+<li><a href="decorate/Render_flags.html">Render flags</a>
+flipped, rolled, square-pixel, camera-facing and mirror-only
+sprites, flat and wall sprites, lights an actor ignores or fades, and Classic Transparency's <code>+ZDOOMTRANS</code>.</li>
+<li><a href="decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a>
+the MBF21 codepointers under UZDoom's <code>MBF21_</code>
+names, <code>A_WeaponAlert</code>, and MBF's <code>+AVOIDHAZARDS</code>, <code>+STAYONLIFT</code> and <code>+BLOCKASPLAYER</code>.</li>
+<li><a href="decorate/RejumpDelay.html">RejumpDelay</a>
+Zandronum's <code>Player.RejumpDelay</code>: how long a landed player waits to
+jump again.</li>
+</ul>
+<p>Every DECORATE sample on these pages is loaded and spawned, offline and online, by <code>fuactl scenarios decoratedocs</code>.</p>
+<h3 id="gldefs">GLDEFS</h3>
+<ul class="cards">
+<li><a href="gldefs/Texture_shaders.html">Texture shaders</a>
+<code>HardwareShader</code> and <code>Material</code> on a texture, flat or
+sprite: UZDoom's entries (<code>SetupMaterial</code>, <code>ProcessMaterial</code>, <code>GetTexCoord</code>, <code>ProcessTexel</code>,
+<code>ProcessLight</code>), <code>Texture</code> and <code>Define</code> lines, normal, specular and PBR maps with their light models,
+<code>fua_ProcessLighting</code> to light a <code>Process</code> shader as Zandronum 3.3 does or as UZDoom does, and
+<code>fua_Uniform</code> lines scripts set.</li>
+<li><a href="gldefs/Actor_materials.html">Actor materials</a>
+<code>fua_Material</code>: a shader an actor draws with, with
+uniforms of its own, given by DECORATE and changed by ACS.</li>
+<li><a href="gldefs/Post-process_shaders.html">Post-process shaders</a>
+UZDoom's <code>HardwareShader PostProcess</code> blocks:
+full-screen shaders over the 3D view or the whole screen, on Vulkan and WebGPU. What a shader reads,
+the stages, precision, cost and the console commands.</li>
+</ul>
+<h3 id="lumps">Lumps</h3>
+<ul class="cards">
+<li><a href="lumps/MAPINFO.html">MAPINFO</a>
+every keyword ForkUnderA adds to MAPINFO, ZMAPINFO and GAMEINFO: intermission
+text and music, level redirects, gameplay and compatibility flags, skills, editor numbers, and the UZDoom keywords
+accepted but ignored.</li>
+<li><a href="lumps/TRNSLATE.html">TRNSLATE</a>
+named translations, used by DECORATE's <code>Translation &quot;Name&quot;</code> and
+<code>A_SetTranslation</code>.</li>
+<li><a href="lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a>
+CVARINFO's <code>nosave</code>, <code>cheat</code> and <code>latch</code>, skill health
+and armour factors, MENUDEF <code>Size</code>, SBARINFO's <code>IfCVarInt</code>, <code>IfWaterLevel</code> and <code>IfInvulnerable</code>, and MODELDEF's
+<code>UseActorPitch</code>.</li>
+</ul>
+<h3 id="models">Models</h3>
+<ul class="cards">
+<li><a href="models/Models.html">Models</a>
+OBJ models, per-pixel dynamic lights, wide models that stay drawn, back-face
+culling, and the <code>MODELDEF</code> keywords ForkUnderA adds. <strong>Start here.</strong></li>
+<li><a href="models/FUAMODEL.html">FUAMODEL</a>
+mark flat translucent models, such as floor rings, so monsters standing on them
+are drawn over them.</li>
+</ul>
+<h3 id="mapsets">Mapsets</h3>
+<ul class="cards">
+<li><a href="boom-mapsets.html">Boom and MBF mapsets</a>
+<code>UMAPINFO</code>, <code>COMPLVL</code>, the compatmode presets, and
+<code>sv_autocompat</code>, which Boom-compatible mapsets should be hosted with.</li>
+<li><a href="MBF21.html">MBF21</a>
+the DeHackEd fields, flags and codepointers, DEHEXTRA and DSDHacked, and their DECORATE
+names: the boss flags, <code>+FULLVOLSEE</code>, and the codepointers callable from DECORATE.</li>
+</ul>
+<h3 id="not-yet-written">Not yet written</h3>
+<p>Merged features whose reference pages are still to be written, roughly in the order they are
+planned:</p>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Feature</th>
+<th>PR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DECORATE</td>
+<td><code>A_NoiseAlert</code>, <code>A_StartSound</code>, <code>A_FireProjectile</code></td>
+<td><a href="https://github.com/rc4l/ZandroX/pull/102">#102</a></td>
+</tr>
+<tr>
+<td>DECORATE</td>
+<td><code>A_SpawnProjectile</code></td>
+<td><a href="https://github.com/rc4l/ZandroX/pull/98">#98</a></td>
+</tr>
+<tr>
+<td>DECORATE</td>
+<td><code>A_CheckRange</code> gains <code>two_dimension</code></td>
+<td><a href="https://github.com/rc4l/ZandroX/pull/103">#103</a></td>
+</tr>
+<tr>
+<td>DECORATE</td>
+<td>PSX / Doom 64 render-style flags</td>
+<td><a href="https://github.com/rc4l/ZandroX/pull/116">#116</a></td>
+</tr>
+</tbody>
+</table>
+</article>
+    <nav class="pager" aria-label="Pages"><span></span><a class="pn next" href="acs/Actor_size_properties.html"><span>Next</span>Actor size properties in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/index.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#how-to-read-a-page">How to read a page</a></li><li class="l2"><a href="#compiling-acs-zt-bcc-or-acc">Compiling ACS: zt-bcc or ACC</a></li><li class="l2"><a href="#categories">Categories</a></li><li class="l3"><a href="#acs">ACS</a></li><li class="l3"><a href="#decorate--psprite-layers">DECORATE — psprite layers</a></li><li class="l3"><a href="#decorate--ripping">DECORATE — ripping</a></li><li class="l3"><a href="#decorate--actor-properties">DECORATE — actor properties</a></li><li class="l3"><a href="#decorate--runtime-size">DECORATE — runtime size</a></li><li class="l3"><a href="#decorate--state-jumps">DECORATE — state jumps</a></li><li class="l3"><a href="#decorate--uzdooms-features">DECORATE — UZDoom's features</a></li><li class="l3"><a href="#gldefs">GLDEFS</a></li><li class="l3"><a href="#lumps">Lumps</a></li><li class="l3"><a href="#models">Models</a></li><li class="l3"><a href="#mapsets">Mapsets</a></li><li class="l3"><a href="#not-yet-written">Not yet written</a></li></ul></nav></aside>
+</div>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
