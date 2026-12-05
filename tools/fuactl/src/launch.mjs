@@ -209,6 +209,9 @@ export function engineArgs(opts = {}, configPath) {
   // [Doruk-Aksoy] A driven launch keeps its identity keys, Continue records and wad stores in a folder beside its config, never the player's (features/userdir), unless opts.userDir names one.
   const userDir = opts.userDir ?? (opts.allowOsInput ? null : path.join(path.dirname(configPath), "profile"));
   if (userDir) args.push("-fua_userdir", userDir);
+  // [Doruk-Aksoy] Its saves too, so two launches saving one name at once (a scenario and its variant, or both API passes) never load each other's.
+  const saveDir = opts.saveDir ?? (opts.allowOsInput ? null : path.join(path.dirname(configPath), "saves"));
+  if (saveDir) args.push("-savedir", saveDir);
   args.push(
     "-skill", String(opts.skill ?? 3),
     "+set", "fullscreen", "0",

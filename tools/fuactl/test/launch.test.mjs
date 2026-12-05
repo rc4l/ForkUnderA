@@ -95,6 +95,14 @@ test("a driven launch keeps its user folder beside its config, a hands-on one th
   assert.equal(valueOf(engineArgs({ allowOsInput: true, userDir: "mine" }, "x.ini")), "mine");
 });
 
+// [Doruk-Aksoy] acsshaders and acsshadersopt saved one name into the shared save folder at once on Linux, so a load brought in the other's save.
+test("a driven launch saves beside its config, a hands-on one where the player's saves go, and saveDir names another", () => {
+  const valueOf = (args) => { const i = args.indexOf("-savedir"); return i < 0 ? null : args[i + 1]; };
+  assert.equal(valueOf(engineArgs({}, path.join("tmp", "fuactl-x", "fua-bridge.ini"))), path.join("tmp", "fuactl-x", "saves"));
+  assert.equal(valueOf(engineArgs({ allowOsInput: true }, "x.ini")), null);
+  assert.equal(valueOf(engineArgs({ saveDir: "shared" }, "x.ini")), "shared");
+});
+
 // [Doruk-Aksoy] focus false or true decides for one launch, and otherwise FUACTL_NO_FOCUS (set, and not 0) for every launch.
 test("a launch leaves the user's foreground alone when asked to, or when FUACTL_NO_FOCUS says so", () => {
   assert.equal(launchesWithoutFocus({}, {}), false);
