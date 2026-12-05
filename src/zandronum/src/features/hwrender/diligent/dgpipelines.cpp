@@ -1601,22 +1601,29 @@ bool EnsureScenePipeline(FString &err)
 	auto *swap = GetSwapChain();
 	if (!dev || !swap) { err = "no device/swapchain"; return false; }
 
-	Diligent::RefCntAutoPtr<Diligent::IShader> vs, dynVS, stages[kWpStageGBuffer + 1];
-	vs = CompileShader(Diligent::SHADER_TYPE_VERTEX, "fua scene VS", kSceneVS.c_str());
-	dynVS = CompileShader(Diligent::SHADER_TYPE_VERTEX, "fua dynamic VS", kDynamicVS.c_str());
+	// [Doruk-Aksoy] Every scene shader asked in one batch, compiled side by side, as one at a time added Direct3D's FXC compiles up to seconds.
+	std::vector<ShaderAsk> asks = { { Diligent::SHADER_TYPE_VERTEX, "fua scene VS", kSceneVS.c_str(), -1 }, { Diligent::SHADER_TYPE_VERTEX, "fua dynamic VS", kDynamicVS.c_str(), -1 } };
+	for (int s = 0; s <= kWpStageGBuffer; s++) asks.push_back({ Diligent::SHADER_TYPE_PIXEL, kStageNames[s], kStageSources[s], -1 });
+	// [Doruk-Aksoy] The translucent stage once more with FUA_PREMUL for the premultiplied sprite pipeline, under fua_dg_premulblend.
+	std::string premulSource;
+	if (fua_dg_premulblend)
+	{
+		premulSource = kScenePSTrans;
+		premulSource.insert(premulSource.find('\n') + 1, "#define FUA_PREMUL 1\n");
+		asks.push_back({ Diligent::SHADER_TYPE_PIXEL, "fua scene PS translucent premultiplied", premulSource.c_str(), -1 });
+	}
+	const std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> made = CompileShadersNow(asks);
+	Diligent::RefCntAutoPtr<Diligent::IShader> vs = made[0], dynVS = made[1], stages[kWpStageGBuffer + 1];
 	bool staged = true;
 	for (int s = 0; s <= kWpStageGBuffer; s++)
 	{
-		stages[s] = CompileShader(Diligent::SHADER_TYPE_PIXEL, kStageNames[s], kStageSources[s]);
+		stages[s] = made[2 + s];
 		staged = staged && stages[s];
 	}
-	// [Doruk-Aksoy] The translucent stage once more with FUA_PREMUL for the premultiplied sprite pipeline, under fua_dg_premulblend.
 	Diligent::RefCntAutoPtr<Diligent::IShader> premulPS;
 	if (fua_dg_premulblend)
 	{
-		std::string source = kScenePSTrans;
-		source.insert(source.find('\n') + 1, "#define FUA_PREMUL 1\n");
-		premulPS = CompileShader(Diligent::SHADER_TYPE_PIXEL, "fua scene PS translucent premultiplied", source.c_str());
+		premulPS = made.back();
 		staged = staged && premulPS;
 	}
 	Diligent::IShader *psMasked = stages[kWpStageMasked];

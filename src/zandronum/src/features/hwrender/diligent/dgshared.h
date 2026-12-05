@@ -299,6 +299,10 @@ struct ShaderTranslation
 {
 	bool done = false, ok = false;
 	std::string text, error;
+	// [Doruk-Aksoy] Direct3D's shader made with it off the main thread, whether from bytecode kept on disk, and a note for the console the main thread prints.
+	Diligent::RefCntAutoPtr<Diligent::IShader> made;
+	bool fromDisk = false;
+	std::string note;
 };
 // [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`, from `translated`'s GL or HLSL text where it was translated ahead.
 std::string ShaderText(const char *source, int userShader);
@@ -315,6 +319,8 @@ struct ShaderAsk
 std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(const std::vector<ShaderAsk> &asks);
 // [Doruk-Aksoy] Every shader given waited for until none still compiles, each moved on as soon as it can (SettleShaders in dgscene.cpp says why).
 void SettleShaders(const std::vector<Diligent::IShader *> &shaders);
+// [Doruk-Aksoy] A batch compiled side by side and waited for, each one that did not compile null, as CompileShader answers one.
+std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersNow(const std::vector<ShaderAsk> &asks);
 // [Doruk-Aksoy] The 2D layer's fragment source (dg2d.cpp), for compiling its GLDEFS programs outside it.
 const char *Ps2DSource();
 // [Doruk-Aksoy] Whether GLDEFS shader `shader` may have programs made: its lump read and none of them failed; and its lump's name (dgpipelines.cpp).

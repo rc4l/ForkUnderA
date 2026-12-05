@@ -524,9 +524,10 @@ test("a spot's mode is the API it saved, Vulkan for a record from GL (Legacy), a
 });
 
 // [rc4l] The staged binary's symbols went stale while its exe moved on, so samples and crashes of it named no function.
-test("the pk3s and the symbols are staged beside the exe, and nothing else from the build", () => {
-  assert.deepEqual(stageCompanions(["forkundera.exe", "forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "zdoom.ilk", "other.pdb"]),
-    ["forkundera.pdb", "fua_core.pk3", "brightmaps.pk3"]);
+// [Doruk-Aksoy] And DXC's two DLLs, without which a staged Direct3D 12 compiles with FXC.
+test("the pk3s, the symbols and DXC are staged beside the exe, and nothing else from the build", () => {
+  assert.deepEqual(stageCompanions(["forkundera.exe", "forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "zdoom.ilk", "other.pdb", "dxcompiler.dll", "dxil.dll", "other.dll"]),
+    ["forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "dxcompiler.dll", "dxil.dll"]);
 });
 
 // [rc4l] A process that has not gone yet, which says what it was asked and leaves when told.

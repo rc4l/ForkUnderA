@@ -63,6 +63,12 @@ bool Fua_WindowCarriesBackendGL(void *window);
 // [Doruk-Aksoy] The backend's GL context released at shutdown while the window system is still up, so what Diligent frees later calls GL with no context current.
 void Fua_ReleaseBackendGLContext();
 
+// [Doruk-Aksoy] The running exe's size and write time as text, "" where they cannot be read (Windows only, for Direct3D's bytecode cache).
+std::string Fua_ExeStamp();
+
+// [Doruk-Aksoy] Whether both libraries load, the first before the second, each freed again (Windows only, for Direct3D 12's DXC).
+bool Fua_LibrariesLoad(const std::string &first, const std::string &second);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_DGPLATFORM_H

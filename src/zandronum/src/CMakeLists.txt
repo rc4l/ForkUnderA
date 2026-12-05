@@ -2175,6 +2175,22 @@ if( FUA_DILIGENT )
 			"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineD3D12/interface"
 			"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineD3D11/interface"
 			"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineD3DBase/interface" )
+		# [Doruk-Aksoy] DXC beside the exe as one matched pair from the newest SDK bin folder holding both, since Redist/D3D pairs a 2019 dxcompiler.dll with a newer dxil.dll that rejects its output.
+		set( FUA_DXC_DIR "" )
+		file( GLOB FUA_DXC_CANDIDATES LIST_DIRECTORIES true "C:/Program Files (x86)/Windows Kits/10/bin/10.*" )
+		list( SORT FUA_DXC_CANDIDATES COMPARE NATURAL ORDER DESCENDING )
+		foreach( candidate ${FUA_DXC_CANDIDATES} )
+			if( NOT FUA_DXC_DIR AND EXISTS "${candidate}/x64/dxcompiler.dll" AND EXISTS "${candidate}/x64/dxil.dll" )
+				set( FUA_DXC_DIR "${candidate}/x64" )
+			endif()
+		endforeach()
+		if( FUA_DXC_DIR )
+			message( STATUS "Direct3D 12 compiles with DXC from ${FUA_DXC_DIR}" )
+			add_custom_command( TARGET zdoom POST_BUILD
+				COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FUA_DXC_DIR}/dxcompiler.dll" "${FUA_DXC_DIR}/dxil.dll" "$<TARGET_FILE_DIR:zdoom>" )
+		else()
+			message( STATUS "No dxcompiler.dll and dxil.dll pair in the Windows SDK's bin folders: Direct3D 12 compiles with FXC" )
+		endif()
 	endif()
 	target_include_directories( zdoom PRIVATE
 		"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineVulkan/interface"

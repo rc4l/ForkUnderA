@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <vector>
+
+#include "features/hwrender/computation/shaderbytecode_compute.h"
+
+using namespace zx::hwrender;
+
+static BytecodeAsk Ask()
+{
+	return BytecodeAsk{ 2, "void main() {}", 50u, 0, 1, "abc123" };
+}
+
+// [Doruk-Aksoy] Any input that changes what the compiler makes changes the key, so a stale bytecode is never taken for a new one.
+TEST(ShaderBytecode, EveryInputChangesTheKey)
+{
+	const std::string key = ComputeBytecodeCacheKey(Ask());
+	EXPECT_EQ(32u, key.size());
+	EXPECT_EQ(key, ComputeBytecodeCacheKey(Ask()));
+	BytecodeAsk a = Ask(); a.stage = 1; EXPECT_NE(key, ComputeBytecodeCacheKey(a));
+	a = Ask(); a.source += " "; EXPECT_NE(key, ComputeBytecodeCacheKey(a));
+	a = Ask(); a.shaderModel = 51u; EXPECT_NE(key, ComputeBytecodeCacheKey(a));
+	a = Ask(); a.compiler = 1; EXPECT_NE(key, ComputeBytecodeCacheKey(a));
+	a = Ask(); a.optimization = 0; EXPECT_NE(key, ComputeBytecodeCacheKey(a));
+	a = Ask(); a.tag = "abc124"; EXPECT_NE(key, ComputeBytecodeCacheKey(a));
+}
+
+// [Doruk-Aksoy] Fields are length-prefixed, so moving a character from one field into the next is a different key.
+TEST(ShaderBytecode, FieldBoundariesAreKeptApart)
+{
+	BytecodeAsk a = Ask(), b = Ask();
+	a.source = "ab"; a.tag = "c";
+	b.source = "a"; b.tag = "bc";
+	EXPECT_NE(ComputeBytecodeCacheKey(a), ComputeBytecodeCacheKey(b));
+}
+
+// [Doruk-Aksoy] A record read back gives the bytes written, binary ones included.
+TEST(ShaderBytecode, ARecordReadsBackItsBytecode)
+{
+	const std::string key = ComputeBytecodeCacheKey(Ask());
+	const std::vector<unsigned char> code = { 'D', 'X', 'B', 'C', 0, 255, '\n', 7 };
+	std::vector<unsigned char> back;
+	EXPECT_TRUE(ComputeParseBytecodeRecord(ComputeBytecodeRecord(key, code), key, back));
+	EXPECT_EQ(code, back);
+}
+
+// [Doruk-Aksoy] Another key's record, a cut-off one, an empty one, a foreign file and a size that lies are all refused, leaving the output empty.
+TEST(ShaderBytecode, ABrokenOrForeignRecordIsRefused)
+{
+	const std::string key = ComputeBytecodeCacheKey(Ask());
+	const std::vector<unsigned char> code = { 1, 2, 3, 4 };
+	const std::string record = ComputeBytecodeRecord(key, code);
+	std::vector<unsigned char> back = { 9 };
+	BytecodeAsk other = Ask(); other.stage = 3;
+	EXPECT_FALSE(ComputeParseBytecodeRecord(record, ComputeBytecodeCacheKey(other), back));
+	EXPECT_TRUE(back.empty());
+	EXPECT_FALSE(ComputeParseBytecodeRecord(record.substr(0, record.size() - 1), key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord(record + "x", key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord("", key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord("not a record", key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord(std::string("FUABC1\n") + key, key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord(std::string("FUABC1\n") + key + "\nx4\n1234", key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord(std::string("FUABC1\n") + key + "\n4", key, back));
+	EXPECT_FALSE(ComputeParseBytecodeRecord(std::string("FUABC1\n") + key + "\n0\n", key, back));
+}
+
+// [Doruk-Aksoy] The file a key is kept in, under the folder of its API.
+TEST(ShaderBytecode, AKeyIsKeptInAFileOfItsOwnUnderItsApi)
+{
+	EXPECT_EQ("/cache/fua-shaders/d3d11/0123456789abcdef0123456789abcdef.bin", ComputeBytecodeCachePath("/cache", "d3d11", "0123456789abcdef0123456789abcdef"));
+}

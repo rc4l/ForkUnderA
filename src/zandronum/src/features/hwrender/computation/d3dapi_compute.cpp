@@ -10,9 +10,20 @@ std::string ComputeHlslAttribSemantic(unsigned location)
 	return "ATTRIB" + std::to_string(location);
 }
 
-unsigned ComputeHlslShaderModel(BackendApi api)
+HlslCompiler ComputeHlslCompiler(BackendApi api, bool dxcLoads)
 {
+	return api == kBackendApiD3D12 && dxcLoads ? HlslCompiler::DXC : HlslCompiler::FXC;
+}
+
+unsigned ComputeHlslShaderModel(BackendApi api, HlslCompiler compiler)
+{
+	if (compiler == HlslCompiler::DXC) return 60u;
 	return api == kBackendApiD3D12 ? 51u : 50u;
+}
+
+bool ComputeHlslUnboundedArrays(unsigned shaderModel)
+{
+	return shaderModel >= 51u;
 }
 
 }} // namespace zx::hwrender

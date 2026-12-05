@@ -13,6 +13,10 @@
 #include "features/levelmesh/modelmesh.h"   // [Doruk-Aksoy] SetGpuModelStorage
 
 #include "c_cvars.h"
+#include "version.h"   // [Doruk-Aksoy] GetGitHash
+#include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_ExeStamp, Fua_LibrariesLoad, since windows.h here clashes with the engine's DWORD
+
+#include <string>
 
 EXTERN_CVAR(Bool, fua_dg_validation)
 
@@ -27,7 +31,7 @@ static void AskFeatures(Diligent::EngineCreateInfo &ci)
 	ci.Features.DepthClamp = Diligent::DEVICE_FEATURE_STATE_OPTIONAL;
 	ci.Features.TimestampQueries = Diligent::DEVICE_FEATURE_STATE_OPTIONAL;
 	ci.Features.DurationQueries = Diligent::DEVICE_FEATURE_STATE_OPTIONAL;
-	// [Doruk-Aksoy] FXC's compiles on Diligent's pool, which the GLDEFS shaders' programs take at launch as on Vulkan.
+	// [Doruk-Aksoy] Diligent's pool for a shader asked in the background, though a batch's HLSL compiles on every core in dgscene.cpp's MakeHlslShaders.
 	ci.Features.AsyncShaderCompilation = Diligent::DEVICE_FEATURE_STATE_OPTIONAL;
 	ci.EnableValidation = fua_dg_validation;
 }
@@ -38,6 +42,19 @@ static void SetStorage()
 	zx::levelmesh::SetGpuModelStorage(kGLMinStorageBlockBytes);
 }
 
+const char *ShaderBuildTag()
+{
+	// [Doruk-Aksoy] The exe's commit, size and write time, so bytecode a rebuilt engine translates differently is never taken from an older one's.
+	static const std::string tag = std::string(GetGitHash()) + ":" + Fua_ExeStamp();
+	return tag.c_str();
+}
+
+}} // namespace zx::hwrender
+
+#else
+
+namespace zx { namespace hwrender {
+const char *ShaderBuildTag() { return ""; }
 }} // namespace zx::hwrender
 
 #endif
@@ -45,8 +62,38 @@ static void SetStorage()
 #ifdef FUA_DILIGENT_D3D12
 
 #include "EngineFactoryD3D12.h"
+#include "cmdlib.h"   // [Doruk-Aksoy] progdir
 
 namespace zx { namespace hwrender {
+
+static bool g_dxc = false;
+static FString g_dxcPath;
+
+bool D3D12CompilesWithDxc() { return g_dxc; }
+
+// [Doruk-Aksoy] Whether dxcompiler.dll and dxil.dll beside the exe both load, the second signing the first's DXIL, which Direct3D 12 refuses unsigned.
+static bool DxcLoads()
+{
+	const FString dir = progdir.Len() > 0 && progdir[progdir.Len() - 1] != '/' && progdir[progdir.Len() - 1] != '\\' ? progdir + "/" : progdir;
+	g_dxcPath = dir + "dxcompiler.dll";
+	return Fua_LibrariesLoad((dir + "dxil.dll").GetChars(), g_dxcPath.GetChars());
+}
+
+// [Doruk-Aksoy] Whether one small pixel shader compiles and validates on DXC, since a mismatched dxcompiler.dll and dxil.dll load yet reject every shader.
+static bool DxcCompiles(Diligent::IRenderDevice *device)
+{
+	Diligent::ShaderCreateInfo ci;
+	ci.Desc.Name = "fua DXC probe";
+	ci.Desc.ShaderType = Diligent::SHADER_TYPE_PIXEL;
+	ci.Desc.UseCombinedTextureSamplers = true;
+	ci.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_HLSL;
+	ci.ShaderCompiler = Diligent::SHADER_COMPILER_DXC;
+	ci.EntryPoint = "main";
+	ci.Source = "float4 main(float4 p : SV_Position) : SV_Target { return p * 0.5; }";
+	Diligent::RefCntAutoPtr<Diligent::IShader> shader;
+	device->CreateShader(ci, &shader);
+	return shader != nullptr;
+}
 
 static bool CreateDeviceD3D12(Diligent::IRenderDevice **device, Diligent::IDeviceContext **context, DescriptorLimits &limits, FString &report)
 {
@@ -68,12 +115,20 @@ static bool CreateDeviceD3D12(Diligent::IRenderDevice **device, Diligent::IDevic
 	// [Doruk-Aksoy] Room in the shader-visible heap for a few world pipelines' whole material arrays at once, as Vulkan's pool is sized.
 	ci.GPUDescriptorHeapSize[0] = 4 * (kMaxMaterialSlots + kOtherStageResources) + 32768;
 	ci.GPUDescriptorHeapDynamicSize[0] = 16384;
+	// [Doruk-Aksoy] DXC where it loads, compiling the scene's shaders 3 to 12 times faster than FXC and without FXC's optimizer faults; FXC's 5.1 otherwise.
+	g_dxc = DxcLoads();
+	if (g_dxc) ci.pDxCompilerPath = g_dxcPath.GetChars();
 	factory->SetMemoryAllocator(EngineMemoryAllocator());
 	factory->CreateDeviceAndContextsD3D12(ci, device, context);
 	if (*device == nullptr)
 	{
 		report = "CreateDeviceAndContextsD3D12 failed -- no usable Direct3D 12 device.";
 		return false;
+	}
+	if (g_dxc && !DxcCompiles(*device))
+	{
+		g_dxc = false;
+		Printf("Direct3D 12: DXC beside the exe fails its own validation (a dxcompiler.dll and dxil.dll from different releases), so shaders compile with FXC\n");
 	}
 	// [Doruk-Aksoy] Resource binding tier 2 and up has no practical bound on the SRVs a stage sees, so the material array takes all it may.
 	const bool bindless = (*device)->GetDeviceInfo().Features.BindlessResources == Diligent::DEVICE_FEATURE_STATE_ENABLED;
@@ -101,6 +156,7 @@ const DeviceApi *D3D12DeviceApi()
 
 namespace zx { namespace hwrender {
 const DeviceApi *D3D12DeviceApi() { return nullptr; }
+bool D3D12CompilesWithDxc() { return false; }
 }} // namespace zx::hwrender
 
 #endif // FUA_DILIGENT_D3D12

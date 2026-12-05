@@ -53,6 +53,10 @@ const DeviceApi *WebGPUDeviceApi();
 const DeviceApi *OpenGLDeviceApi();
 const DeviceApi *D3D12DeviceApi();
 const DeviceApi *D3D11DeviceApi();
+// [Doruk-Aksoy] Whether this launch's Direct3D 12 device compiles its HLSL with DXC, its DLLs having loaded beside the exe (dgdevice_d3d.cpp).
+bool D3D12CompilesWithDxc();
+// [Doruk-Aksoy] What names this build in the key of Direct3D bytecode kept on disk, empty without Direct3D.
+const char *ShaderBuildTag();
 
 // [Doruk-Aksoy] The backend's window, made now if it is not yet, and the swapchain's description for it; false with the reason (dgwindow.cpp).
 bool BackendSwapChainTarget(Diligent::SwapChainDesc &desc, Diligent::NativeWindow &window, FString &report);

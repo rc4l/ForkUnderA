@@ -185,6 +185,24 @@ bool Fua_RestoreEngineWindow()
 	return true;
 }
 
+std::string Fua_ExeStamp()
+{
+	char path[MAX_PATH];
+	WIN32_FILE_ATTRIBUTE_DATA info;
+	const DWORD len = GetModuleFileNameA(NULL, path, MAX_PATH);
+	if (len == 0 || len >= MAX_PATH || !GetFileAttributesExA(path, GetFileExInfoStandard, &info)) return "";
+	return std::to_string(info.nFileSizeLow) + ":" + std::to_string(info.ftLastWriteTime.dwHighDateTime) + "." + std::to_string(info.ftLastWriteTime.dwLowDateTime);
+}
+
+bool Fua_LibrariesLoad(const std::string &first, const std::string &second)
+{
+	HMODULE a = LoadLibraryA(first.c_str());
+	HMODULE b = a != NULL ? LoadLibraryA(second.c_str()) : NULL;
+	if (b != NULL) FreeLibrary(b);
+	if (a != NULL) FreeLibrary(a);
+	return b != NULL;
+}
+
 }} // namespace zx::hwrender
 
 #endif // FUA_DILIGENT

@@ -15,8 +15,17 @@ namespace zx { namespace hwrender {
 // [Doruk-Aksoy] The semantic a vertex input at `location` takes in HLSL, ATTRIB<location>, which Diligent's Direct3D devices name each layout element's input by.
 std::string ComputeHlslAttribSemantic(unsigned location);
 
-// [Doruk-Aksoy] The HLSL shader model the translation targets, times ten: 5.1 on Direct3D 12 for its descriptor arrays, else 5.0, the most FXC compiles for Direct3D 11.
-unsigned ComputeHlslShaderModel(BackendApi api);
+// [Doruk-Aksoy] The compiler that turns the translated HLSL into bytecode.
+enum class HlslCompiler { FXC, DXC };
+
+// [Doruk-Aksoy] DXC on Direct3D 12 when its DLLs load, as it compiles the scene's shaders several times faster; FXC otherwise, the only one making Direct3D 11's bytecode.
+HlslCompiler ComputeHlslCompiler(BackendApi api, bool dxcLoads);
+
+// [Doruk-Aksoy] The HLSL shader model the translation targets, times ten: 6.0 for DXC, 5.1 for FXC on Direct3D 12 for its descriptor arrays, else 5.0, the most FXC compiles for Direct3D 11.
+unsigned ComputeHlslShaderModel(BackendApi api, HlslCompiler compiler);
+
+// [Doruk-Aksoy] Whether the compile is told to allow unbounded descriptor arrays, which shader models from 5.1 declare.
+bool ComputeHlslUnboundedArrays(unsigned shaderModel);
 
 }} // namespace zx::hwrender
 
