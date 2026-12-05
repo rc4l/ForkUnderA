@@ -345,6 +345,9 @@ Lookups:
   that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID` and
   `client_EarthQuake`'s centre resolve through it, and a server or single player keeps the
   legacy lookup.
+- `DrawnPlayerActor`: the actor this client draws for a player, at level 3 its mirror where it has
+  one (`ComputeReadsPlayerMirror`), else its pawn, as levels 1 and 2 keep. The local player and the
+  one viewed through never have a mirror, so their own client reads the pawn.
 - `SpeedForClass`: a class's default speed in units per tic, for the replay's glide census.
 
 Sounds, spawns and respawns:
@@ -496,7 +499,7 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Fourteen files
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Fifteen files
 call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
@@ -523,6 +526,8 @@ call this header:
   `ACSScriptExecute` and `ACSSendString`; `RespawnBehindMirror` for an item respawn behind a
   mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and `SpawnPuffNoNetID`.
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
+- `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
+  speed and floor contact, which at level 3 only the mirror holds.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`

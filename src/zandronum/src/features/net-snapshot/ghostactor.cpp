@@ -1715,6 +1715,16 @@ int zx::netsnapshot::MirrorPlayerNum(const AActor* pActor)
 	return -1;
 }
 
+AActor* zx::netsnapshot::DrawnPlayerActor(int player)
+{
+	if ((player < 0) || (player >= MAXPLAYERS))
+		return NULL;
+	AActor* const pMirror = (g_mirror != NULL)
+		? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(player)] : NULL;
+	return ComputeReadsPlayerMirror(LegacyLevel(), SNAPLEGACY_EXISTENCE, pMirror != NULL)
+		? pMirror : players[player].mo;
+}
+
 unsigned int zx::netsnapshot::MirrorCount()
 {
 	return g_mirrorIds.Size();

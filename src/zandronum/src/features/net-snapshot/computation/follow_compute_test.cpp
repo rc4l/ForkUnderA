@@ -198,6 +198,16 @@ TEST(SnapshotFollow, ARaiseRestoresOnlyTheClearedBitsTheClassHas)
 	EXPECT_EQ(other | shootable, ComputeLegacyRaisedFlags(other | corpse, shootable, corpse, shootable | solid));
 }
 
+// [Kaori-Chani] Seen 2026-12-04 at level 3: an observer's legacy pawn of a walking player stood
+// still while its mirror walked, so the observer's step code heard no steps.
+TEST(SnapshotFollow, APlayerIsReadThroughItsMirrorAtLevel3Alone)
+{
+	EXPECT_TRUE(ComputeReadsPlayerMirror(3, 3, true));
+	EXPECT_FALSE(ComputeReadsPlayerMirror(3, 3, false));
+	EXPECT_FALSE(ComputeReadsPlayerMirror(2, 3, true));
+	EXPECT_FALSE(ComputeReadsPlayerMirror(0, 3, true));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-27 at level 2: A_ChangeFlag("XFLIP") reached the hidden legacy copy, and the mirror a client draws kept the class's render flags.
 TEST(SnapshotFollow, AMirrorTakesItsCopysRenderBitsButTheKeptOnes)
 {
