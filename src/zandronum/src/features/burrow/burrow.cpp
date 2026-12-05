@@ -413,7 +413,8 @@ bool TryBegin(AActor *mo)
 	const Plan p = ComputeBurrowPath(f, cells, uMax, r);
 	if (p.outcome != OUT_Tunnel && !(p.outcome == OUT_DeadEnd && (mo->fua_flags & FUAF_BURROWDEADENDS)))
 	{
-		if (Authority(mo))
+		// [MGOOOOOO] A client's bouncer bounces as the server's does, which sends no word of a wall bounce, and the server's run corrects it if the server burrowed after all.
+		if (Authority(mo) || mo->BounceFlags)
 			return false;
 		// [MGOOOOOO] A client that sees no way in for the server's missile holds it at the face for the server's word, a burrow or the explosion, as it may see the map a moment apart.
 		Hold(mo, f);
