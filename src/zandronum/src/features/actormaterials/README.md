@@ -3,7 +3,7 @@
 Per-actor GLDEFS materials: a shader an actor's sprite or model draws with over its texture's own, with
 uniforms each actor holds for itself. DECORATE gives a class its material, and ACS changes one actor's
 material or uniforms while playing. Vulkan only. Modder reference:
-[`docs/modding/gldefs/Actor_materials.md`](../../../../../docs/modding/gldefs/Actor_materials.md).
+[`docs/modding/gldefs/Actor_materials.html`](../../../../../docs/modding/gldefs/Actor_materials.html).
 
 ```
 fua_Material "<name>"

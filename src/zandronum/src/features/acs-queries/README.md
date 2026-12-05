@@ -2,7 +2,7 @@
 
 ACS actor queries: actors found in the blockmap or by class, filtered, sorted and kept as handles,
 `fua_` functions 24040-24048, and `fua_HandleMatches` (24026), one actor against one filter. Modder reference:
-[`docs/modding/acs/Actor_queries.md`](../../../../../docs/modding/acs/Actor_queries.md).
+[`docs/modding/acs/Actor_queries.html`](../../../../../docs/modding/acs/Actor_queries.html).
 
 - A query lives on its script (`DLevelScript::fua_queries`), so it is freed with the script and saved
   with it. A script holds up to 16; the 17th `fua_QueryCreate` returns 0 with one warning a map.

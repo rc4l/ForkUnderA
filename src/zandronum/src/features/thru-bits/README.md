@@ -1,7 +1,7 @@
 # features/thru-bits
 
 UZDoom's `ThruBits` pass-through groups, `+ALLOWTHRUBITS` and `+ALLOWTHRUFLAGS`, from uzdoom@62afe5f0a9
-`p_map.cpp`. Modder reference: [`docs/modding/decorate/ThruBits.md`](../../../../../docs/modding/decorate/ThruBits.md).
+`p_map.cpp`. Modder reference: [`docs/modding/decorate/ThruBits.html`](../../../../../docs/modding/decorate/ThruBits.html).
 
 - `ComputeThruBitsPass` is UZDoom's pair test: a shared bit and `ALLOWTHRUBITS` on either actor. `ActorsPass`
   (`thrubits.h`) asks it in `P_TeleportMove`, `PIT_CheckThing` and `P_TestMobjZ`, beside each one's `THRUACTORS`

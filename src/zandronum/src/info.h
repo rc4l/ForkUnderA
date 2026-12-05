@@ -297,7 +297,8 @@ struct FDoomEdEntry
 {
 	const PClass *Type;
 	short Special;
-	bool ArgsDefined;
+	signed char ArgsDefined;	// [Doruk-Aksoy] how many of Args replace the map thing's, as uzdoom@bd95c5eadf counts them
+	bool NoSkillFlags;			// [Doruk-Aksoy] spawns on every skill, uzdoom@050acc9271
 	int Args[5];
 };
 

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Values stored on an actor in ACS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html" class="active" aria-current="page">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="values-stored-on-an-actor-in-acs">Values stored on an actor in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These functions exist only on ZandroX; elsewhere they return 0. They take an
+<a href="Actor_handles.html">actor handle</a>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24032</td>
+<td><code>fua_SetActorData(int h, str key, int value)</code></td>
+<td>1 once stored, 0 for no actor or past 64 keys</td>
+</tr>
+<tr>
+<td>24033</td>
+<td><code>fua_GetActorData(int h, str key [, int default])</code></td>
+<td>the value, or <code>default</code> (0 if left out) when unset</td>
+</tr>
+<tr>
+<td>24034</td>
+<td><code>fua_HasActorData(int h, str key)</code></td>
+<td>1 when the key is set</td>
+</tr>
+<tr>
+<td>24035</td>
+<td><code>fua_ClearActorData(int h [, str key])</code></td>
+<td>nothing; removes the key, or every key when left out</td>
+</tr>
+</tbody>
+</table>
+<h2 id="usage">Usage</h2>
+<pre><code>int h = fua_GetActorHandle( 0 );
+fua_SetActorData( h, &quot;combo&quot;, fua_GetActorData( h, &quot;combo&quot; ) + 1 );
+fua_SetActorData( h, &quot;owner&quot;, fua_GetActorHandle( 0, AAPTR_TARGET ) ); // a handle is a value too
+if( fua_HasActorData( h, &quot;marked&quot; ) )
+    fua_ClearActorData( h, &quot;marked&quot; );
+</code></pre>
+<ul>
+<li><strong>Any actor, no DECORATE change:</strong> unlike <code>user_</code> variables, a key needs no declaration, so scripts can
+tag monsters of any mod.</li>
+<li><strong>Integers and fixed point only,</strong> up to <strong>64 keys an actor.</strong> A 65th key isn't stored and the console
+warns once a map; an existing key can still be changed. Keys ignore case.</li>
+<li><strong>Values live as long as their actor:</strong> removing the actor removes them, and a new actor never inherits
+them. They come back with a savegame and with a hub map the player returns to.</li>
+<li><strong>Each machine keeps its own,</strong> as with handles: a server's values don't reach clients, and a
+<code>CLIENTSIDE</code> script's stay on its client.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
+<code>pukename</code>.</p>
+<p>A count kept on any monster, of any mod, with nothing added to its DECORATE:</p>
+<pre><code class="language-bcs">#library &quot;fuatag&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;TagImp&quot; ( int tid ) {
+   int h = fua_GetActorHandle( tid );
+   int n = fua_GetActorData( h, &quot;tagged&quot; ) + 1;
+   fua_SetActorData( h, &quot;tagged&quot;, n );
+   Log( s: &quot;tagged &quot;, d: n, s: &quot; times&quot; );
+}
+
+script &quot;UntagImp&quot; ( int tid ) {
+   fua_ClearActorData( fua_GetActorHandle( tid ), &quot;tagged&quot; );
+}
+</code></pre>
+<!-- example
+pukename TagImp 31 => /tagged 1 times/
+pukename TagImp 31 => /tagged 2 times/
+pukename TagImp 32 => /tagged 1 times/
+pukename UntagImp 31
+pukename TagImp 31 => /tagged 1 times/
+-->
+<p>A handle stored as a value links one actor to another: here, who claimed a monster, so the kill can be
+credited to them later:</p>
+<pre><code class="language-bcs">#library &quot;fuaclaim&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Claim&quot; ( int tid ) {
+   fua_SetActorData( fua_GetActorHandle( tid ), &quot;owner&quot;, fua_GetActorHandle( 0 ) );
+}
+
+script &quot;WhoOwns&quot; ( int tid ) {
+   int owner = fua_GetActorData( fua_GetActorHandle( tid ), &quot;owner&quot; );
+   if ( fua_SetActivatorHandle( owner ) ) {
+      Log( s: &quot;owned by player &quot;, d: PlayerNumber() );
+   }
+   else {
+      Log( s: &quot;unclaimed&quot; );
+   }
+}
+</code></pre>
+<!-- example
+pukename WhoOwns 31 => /unclaimed/
+pukename Claim 31
+pukename WhoOwns 31 => /owned by player 0/
+-->
+<h3 id="with-acc">With ACC</h3>
+<p>ACC compiles these functions with <a href="fua.acs"><code>fua.acs</code></a> included in place of <code>zcommon.acs</code>
+(<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). zt-bcc is the better fit: it checks that a key is
+a string and a handle is not, where ACC compiles either mistake and the call stores nothing. The tag count, for
+ACC:</p>
+<pre><code class="language-acs">#library &quot;acctag&quot;
+#include &quot;fua.acs&quot;
+
+script &quot;AccTagImp&quot; (int tid)
+{
+    int h = fua_GetActorHandle(tid);
+    int n = fua_GetActorData(h, &quot;tagged&quot;) + 1;
+    fua_SetActorData(h, &quot;tagged&quot;, n);
+    Log(s: &quot;tagged &quot;, d: n, s: &quot; times&quot;);
+}
+</code></pre>
+<!-- example
+pukename AccTagImp 31 => /tagged 1 times/
+pukename AccTagImp 31 => /tagged 2 times/
+pukename AccTagImp 32 => /tagged 1 times/
+-->
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>Use a fixed set of keys.</strong> Keys are names in the engine's name table, which never shrinks, so a key
+built at run time (<code>StrParam( s: &quot;hit&quot;, d: i )</code>) grows it for the rest of the session. Keep per-index
+values in an array the key names instead.</li>
+<li><strong>A default says &quot;unset&quot;.</strong> <code>fua_GetActorData( h, key, -1 )</code> tells an unset key from a stored 0 without
+a <code>fua_HasActorData</code> call.</li>
+<li><strong>Values outlive nothing.</strong> They go with their actor, so there's nothing to clean up when a monster is
+removed, and nothing to find on the next actor that takes its place.</li>
+<li><strong>Mind the 64 keys</strong> an actor holds: a mod tagging monsters with many keys should pack small values into
+one key's bits.</li>
+</ul>
+<h2 id="online">Online</h2>
+<p>Values are per machine. A server script's values stay on the server, a clientside script's on its client,
+and a late joiner starts with none. Keep anything players must all agree on (scores, ownership a kill
+credit depends on) in server scripts, and send only what a client must show.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acs-handles/README.md"><code>src/zandronum/src/features/acs-handles/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Player_fields.html"><span>Previous</span>Player fields and handle checks in ACS</a><a class="pn next" href="../acs/Actor_queries.html"><span>Next</span>Finding actors in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_data.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

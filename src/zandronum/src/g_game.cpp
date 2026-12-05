@@ -155,6 +155,7 @@
 #include "mcp_bridge.h"   // [Doruk-Aksoy] MCP_HoldsPause
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
+#include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -273,7 +274,8 @@ short			consistancy[MAXPLAYERS][BACKUPTICS];
  
 #define MAXPLMOVE				(forwardmove[1]) 
  
-#define TURBOTHRESHOLD	12800
+// [Doruk-Aksoy] Raised to GAMEINFO's running moves (features/gameinfo-movespeed), so a mod's faster speeds are not a turbo cheat.
+#define TURBOTHRESHOLD	(zx::movespeed::ComputeTurboThreshold(normforwardmove[1], normsidemove[1]))
 
 // [rc4l] Extended to four tiers for features/quake-movement: walk, run, crouch-walk,
 // crouch-run. The first two are the historic values untouched; only a Quake pawn can select
@@ -365,13 +367,11 @@ CUSTOM_CVAR (Float, turbo, 100.f, 0)
 	}
 	else
 	{
-		double scale = self * 0.01;
-
 		// [rc4l] Four tiers now (features/quake-movement); the loop keeps turbo scaling all of them.
 		for (int tier = 0; tier < 4; ++tier)
 		{
-			forwardmove[tier] = (int)(normforwardmove[tier]*scale);
-			sidemove[tier] = (int)(normsidemove[tier]*scale);
+			forwardmove[tier] = zx::movespeed::ComputeTierMove(normforwardmove[tier], self);
+			sidemove[tier] = zx::movespeed::ComputeTierMove(normsidemove[tier], self);
 		}
 	}
 }

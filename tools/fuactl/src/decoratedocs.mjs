@@ -1,22 +1,28 @@
-// [Doruk-Aksoy] The DECORATE samples in docs/modding/decorate: every plain fenced block that defines an actor, so a scenario can load them all as one lump
-// and spawn each class offline and in a netgame. Blocks without an `actor` line (signatures, ACS) are left out.
+// [Doruk-Aksoy] The DECORATE and lump samples in docs/modding's decorate, lumps and models pages: every code block without a language that defines an actor or
+// names its lump, so a scenario can load them all and spawn each class offline and in a netgame. Other blocks (signatures, fragments) are left out.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { fencedBlocks } from "./docexamples.mjs";
+import { codeBlocks, htmlPages } from "./docexamples.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const DECORATE_DOCS = path.resolve(HERE, "../../../docs/modding/decorate");
+export const DOC_FOLDERS = ["decorate", "lumps", "models"].map((f) => path.resolve(HERE, "../../../docs/modding", f));
+
+// [Doruk-Aksoy] What `find` gives for each page of one folder, or of several with each page named by its folder.
+function eachPage(dirs, find, read, list) {
+  const many = Array.isArray(dirs);
+  return [].concat(dirs).flatMap((dir) => htmlPages(dir, list).flatMap((f) => find(read(path.join(dir, f), "utf8"), many ? `${path.basename(dir)}/${f}` : f)));
+}
 
 // [Doruk-Aksoy] Each block of a page that defines an actor, with the classes it defines in order.
-export function decorateExamples(markdown, page = "") {
-  return fencedBlocks(markdown, "```").map(({ code, start }) => ({ page, line: start, code, classes: [...code.matchAll(/^\s*actor\s+([A-Za-z0-9_.]+)/gim)].map((m) => m[1]) }))
+export function decorateExamples(html, page = "") {
+  return codeBlocks(html, "").map(({ code, start }) => ({ page, line: start, code, classes: [...code.matchAll(/^\s*actor\s+([A-Za-z0-9_.]+)/gim)].map((m) => m[1]) }))
     .filter((e) => e.classes.length);
 }
 
-// [Doruk-Aksoy] Every sample in the pages of `dir`, pages in name order.
-export function allDecorateExamples(dir = DECORATE_DOCS, read = fs.readFileSync, list = fs.readdirSync) {
-  return list(dir).filter((f) => f.endsWith(".md")).sort().flatMap((f) => decorateExamples(read(path.join(dir, f), "utf8"), f));
+// [Doruk-Aksoy] Every sample in the pages of `dirs`, pages in name order.
+export function allDecorateExamples(dirs = DOC_FOLDERS, read = fs.readFileSync, list = fs.readdirSync) {
+  return eachPage(dirs, decorateExamples, read, list);
 }
 
 // [Doruk-Aksoy] A class defined by two samples, which one lump cannot hold.
@@ -31,14 +37,14 @@ export function decorateExampleFaults(examples) {
 }
 
 // [Doruk-Aksoy] Each block of a page whose first line is a comment naming a lump (`// CVARINFO`), which a DECORATE sample needs loaded beside it.
-export function lumpExamples(markdown, page = "") {
-  return fencedBlocks(markdown, "```").map(({ code, start }) => ({ page, line: start, code, lump: (/^\s*\/\/\s*([A-Z]+)\s*$/.exec(code.split("\n")[0]) || [])[1] }))
+export function lumpExamples(html, page = "") {
+  return codeBlocks(html, "").map(({ code, start }) => ({ page, line: start, code, lump: (/^\s*\/\/\s*([A-Z]+)\s*$/.exec(code.split("\n")[0]) || [])[1] }))
     .filter((e) => e.lump);
 }
 
-// [Doruk-Aksoy] Every lump sample in the pages of `dir`, pages in name order.
-export function allLumpExamples(dir = DECORATE_DOCS, read = fs.readFileSync, list = fs.readdirSync) {
-  return list(dir).filter((f) => f.endsWith(".md")).sort().flatMap((f) => lumpExamples(read(path.join(dir, f), "utf8"), f));
+// [Doruk-Aksoy] Every lump sample in the pages of `dirs`, pages in name order.
+export function allLumpExamples(dirs = DOC_FOLDERS, read = fs.readFileSync, list = fs.readdirSync) {
+  return eachPage(dirs, lumpExamples, read, list);
 }
 
 // [Doruk-Aksoy] The lump samples as pk3 files, one per lump name, its samples joined.
