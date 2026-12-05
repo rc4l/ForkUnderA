@@ -206,4 +206,8 @@ TEST(SnapshotFollow, AMirrorTakesItsCopysRenderBitsButTheKeptOnes)
 	EXPECT_EQ(xflip | invisible, ComputeMirrorRenderWord(invisible, xflip, invisible));
 	EXPECT_EQ(0u, ComputeMirrorRenderWord(yflip, invisible, invisible));
 	EXPECT_EQ(yflip, ComputeMirrorRenderWord(xflip, yflip, 0));
+	// [Kaori-Chani] With RF_FULLBRIGHT kept too, the mirror's bright bit outlasts its copy's.
+	const uint32_t bright = 0x10;
+	EXPECT_EQ(xflip | bright, ComputeMirrorRenderWord(bright, xflip, invisible | bright));
+	EXPECT_EQ(yflip, ComputeMirrorRenderWord(0, bright | invisible | yflip, invisible | bright));
 }

@@ -1671,7 +1671,10 @@ static void ghost_FollowRenderFlags(unsigned int id, AActor* pMirror)
 	const AActor* pReal = g_ActorNetIDList.findPointerByID((unsigned short)id);
 	if ((pReal == NULL) || (pReal == pMirror) || (pReal->player != NULL))
 		return;
-	pMirror->renderflags = ActorRenderFlags::FromInt(ComputeMirrorRenderWord(pMirror->renderflags, pReal->renderflags, RF_INVISIBLE));
+	// [Kaori-Chani] RF_FULLBRIGHT kept too: the copy's state is assigned, not entered, so only the
+	// mirror's own SetState derives it.
+	pMirror->renderflags = ActorRenderFlags::FromInt(ComputeMirrorRenderWord(pMirror->renderflags,
+		pReal->renderflags, RF_INVISIBLE | RF_FULLBRIGHT));
 	pMirror->renderflags2 = ActorRenderFlags2::FromInt(ComputeMirrorRenderWord(pMirror->renderflags2, pReal->renderflags2, 0));
 }
 

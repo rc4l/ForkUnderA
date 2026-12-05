@@ -65,10 +65,12 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   with its colocated `*_test.cpp`.
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
-    `ComputeMirrorRenderWord`), all but `RF_INVISIBLE`, which `SNAPMISC_INVISIBLE` and the trail-smoke
-    rule set just after. `decorateflags`' snapshot config compares each client's mirrors with the
-    server's render words and fails without it. At level 3 the record's FLAGS group carries every
-    flag word instead (`decorateflags`' level-3 config, `netdehflags`' `level3`).
+    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set
+    `RF_INVISIBLE` just after, and `RF_FULLBRIGHT` is the mirror's own `SetState`'s, as the copy's
+    state is assigned, not entered. `decorateflags`' snapshot config compares each client's mirrors
+    with the server's render words and fails without the rule, and its bright-cycling actor holds
+    each mirror's bright bit to the frame it draws at levels 2 and 3. At level 3 the record's FLAGS
+    group carries the flag words instead (`decorateflags`' level-3 config, `netdehflags`' `level3`).
   - The record carries velocity in quarter units (`QuantVel`). A legacy copy keeps the exact
     velocity its spawn command gave it while that rounds to the record's step, and its mirror
     takes it the same way (`ComputeHeldVelocity`), so a client's scripts and particle trails read
