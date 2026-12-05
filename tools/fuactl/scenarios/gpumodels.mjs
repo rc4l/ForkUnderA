@@ -1,10 +1,10 @@
-// [Doruk-Aksoy] Animated MD3 (indexed) and MD2 (consecutive vertices) models blending between two keyframes, GL against Vulkan from one frame: exit 0 when Vulkan's vertex shader blends and places them where GL's does.
+// [Doruk-Aksoy] Animated MD3 (indexed) and MD2 (consecutive vertices) models blending between two keyframes, UZDoom against ours: exit 0 when Vulkan's vertex shader blends and places them where UZDoom's does.
 //
 // usage:  node scenarios/gpumodels.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
 import { md2, md3 } from "../src/quakemodel.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 
 // [Doruk-Aksoy] A block 16 wide and 32 tall, then the same block with its top 24 to its side (a model's y, across a north-facing actor) and raised to 48, so a blend between them leans across the view.
 const BOTTOM = [[0, 0, 0], [16, 0, 0], [16, 16, 0], [0, 16, 0]];
@@ -33,9 +33,10 @@ export const MODELS = [
   { name: "ZXAnimMd2", num: 20221, file: "anim.md2", at: { x: 600, y: 420 } },
 ];
 
+// [Doruk-Aksoy] The first state lasts one tic, since a map thing's first state is cut to a random length at spawn, which put each launch at another point of the cycle.
 function decorate() {
   return MODELS.map((m) => `Actor ${m.name} ${m.num}\n{\n  Radius 16\n  Height 32\n  +NOGRAVITY\n  +NOINTERACTION\n` +
-    `  States\n  {\n  Spawn:\n    BAR1 A 35\n    BAR1 B 35\n    Loop\n  }\n}\n`).join("\n");
+    `  States\n  {\n  Spawn:\n    BAR1 A 1\n  Cycle:\n    BAR1 A 35\n    BAR1 B 35\n    Loop\n  }\n}\n`).join("\n");
 }
 
 function modeldef() {
@@ -69,4 +70,4 @@ export const BOXES = { MAP01: {
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "gpumodels", wad: buildGpuModelsPk3(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, pinTics: true }));

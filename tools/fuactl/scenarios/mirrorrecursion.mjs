@@ -1,4 +1,4 @@
-// [rc4l] Two line mirrors facing each other, GL against Vulkan: exit 0 when Vulkan shows the mirror behind the player inside the one in front, reflections within reflections to r_mirror_recursions as GL draws them.
+// [rc4l] Two line mirrors facing each other, UZDoom against ours: exit 0 when Vulkan shows the mirror behind the player inside the one in front, reflections within reflections to r_mirror_recursions as UZDoom draws them.
 //
 // usage:  node scenarios/mirrorrecursion.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

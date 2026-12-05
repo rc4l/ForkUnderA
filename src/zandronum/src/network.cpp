@@ -81,6 +81,14 @@
 #include "w_wad.h" // [rc4l] the shipped country table is a lump in zandronum.pk3
 #include "features/server-browser/computation/geoiptable_compute.h"
 #include "features/net/computation/v6mapped_compute.h"
+#include "features/federated-server-registry/computation/lanbroadcast_compute.h"   // [Doruk-Aksoy] where the LAN socket listens
+
+// [Doruk-Aksoy] Windows hands a broadcast to a socket bound to one address; Linux and macOS only to one bound to every address.
+#ifdef _WIN32
+#define NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS true
+#else
+#define NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS false
+#endif
 
 #include "c_console.h"
 #include "c_dispatch.h"
@@ -113,6 +121,9 @@
 #include "features/net-transport/recvthread.h"   // [rc4l] a server's receive thread
 #include "features/net-transport/computation/zstdwire_compute.h"   // [KI] the pure zstd wire decisions
 #include "features/dev-mode/devmode.h"   // [rc4l] a change of role opens or closes the dev-mode gate
+#include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] stock extras hash apart in the join checksum
+#include <string>
+#include <vector>
 
 enum LumpAuthenticationMode {
 	LAST_LUMP,
@@ -188,7 +199,11 @@ static	FString		g_IWAD; // [RC/BB] Which IWAD are we using?
 static	unsigned int	g_IWADSize = 0;
 
 FString g_lumpsAuthenticationChecksum;
+FString g_lumpsAuthenticationMainChecksum;
 FString g_MapCollectionChecksum;
+
+// [Doruk-Aksoy] features/stock-extras -- the checksums a joining client may send: the main lumps with any subset of the stock extras this side loaded.
+static TArray<FString> g_lumpsAuthenticationAccepted;
 
 static TArray<LONG> g_LumpNumsToAuthenticate ( 0 );
 
@@ -301,6 +316,7 @@ static	void			network_Error( const char *pszError );
 static	SOCKET			network_AllocateSocket( bool bWantDualStack, bool &bGotDualStack );
 static	bool			network_BindSocketToPort( SOCKET Socket, ULONG ulInAddr, USHORT usPort, bool bReUse, bool bDualStack );
 static	bool			network_GenerateLumpMD5HashAndWarnIfNeeded( const int LumpNum, const char *LumpName, FString &MD5Hash );
+static	bool			network_HashStockExtraLump( const int LumpNum, std::vector<std::string> &ExtraChecksums );
 static	void			network_CheckIfDuplicateLump( const int LumpNum ); // [AK]
 static	void			network_AddSpritesToList( std::set<AUTHENTICATELUMP_s> &list, const char *name, const std::set<char> frames, const LumpAuthenticationMode mode ); // [AK]
 static	void			network_ParseLumpAuthenticationMode( FScanner &sc, LumpAuthenticationMode &mode );
@@ -418,7 +434,7 @@ static void network_OpenSockets( USHORT usPort, bool bAllocateLANSocket )
 		// different address. A dual-stack socket here simply never sees a LAN server.
 		bool bLANDualStack = false;
 		g_LANSocket = network_AllocateSocket( false, bLANDualStack );
-		if ( network_BindSocketToPort( g_LANSocket, ulInAddr, DEFAULT_BROADCAST_PORT, true, bLANDualStack ) == false )
+		if ( network_BindSocketToPort( g_LANSocket, zx::ComputeLanListenInAddr( ulInAddr, NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS ), DEFAULT_BROADCAST_PORT, true, bLANDualStack ) == false )
 		{
 			sprintf( szString, "network_BindSocketToPort: Couldn't bind LAN socket to port: %d. You will not be able to see LAN servers in the browser.", DEFAULT_BROADCAST_PORT );
 			network_Error( szString );
@@ -653,6 +669,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 
 	FString checksum, longChecksum;
 	bool noProtectedLumpsAutoloaded = true;
+	// [Doruk-Aksoy] features/stock-extras -- each stock extra's protected lumps hash apart from the rest, so a client may leave it out but never change it.
+	std::vector<std::string> extraChecksums( zx::stockextras::kStockExtraCount );
 
 	// [BB] All precompiled ACS libraries need to be authenticated. The only way to find all of them
 	// at this point is to parse all LOADACS lumps.
@@ -674,6 +692,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 	// the DECORATE lumps directly.
 	for ( unsigned int i = 0; i < g_LumpNumsToAuthenticate.Size(); ++i )
 	{
+		if ( network_HashStockExtraLump( g_LumpNumsToAuthenticate[i], extraChecksums ))
+			continue;
 		if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( g_LumpNumsToAuthenticate[i], Wads.GetLumpFullName (g_LumpNumsToAuthenticate[i]), checksum ) )
 			noProtectedLumpsAutoloaded = false;
 		longChecksum += checksum;
@@ -699,6 +719,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 					Printf ( PRINT_BOLD, "Warning: Can't find lump %s for authentication!\n", it->Name.c_str() );
 					continue;
 				}
+				if ( network_HashStockExtraLump( lump, extraChecksums ))
+					continue;
 				if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( lump, it->Name.c_str(), checksum ) )
 					noProtectedLumpsAutoloaded = false;
 
@@ -732,6 +754,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 					if ( Wads.GetLumpNamespace( workingLump ) != it->NameSpace )
 						continue;
 
+					if ( network_HashStockExtraLump( workingLump, extraChecksums ))
+						continue;
+
 					if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( workingLump, it->Name.c_str(), checksum ) )
 						noProtectedLumpsAutoloaded = false;
 
@@ -751,7 +776,16 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 				break;
 		}
 	}
-	CMD5Checksum::GetMD5( reinterpret_cast<const BYTE *>(longChecksum.GetChars()), longChecksum.Len(), g_lumpsAuthenticationChecksum );
+	// [Doruk-Aksoy] features/stock-extras -- demos judge the main lumps alone, and a join any of the strings with the extras this side loaded, its own first.
+	CMD5Checksum::GetMD5( reinterpret_cast<const BYTE *>(longChecksum.GetChars()), longChecksum.Len(), g_lumpsAuthenticationMainChecksum );
+	g_lumpsAuthenticationAccepted.Clear( );
+	for ( const std::string &accepted : zx::stockextras::ComputeStockExtraAuthStrings( longChecksum.GetChars( ), extraChecksums ))
+	{
+		FString md5;
+		CMD5Checksum::GetMD5( reinterpret_cast<const BYTE *>( accepted.c_str( )), static_cast<int>( accepted.size( )), md5 );
+		g_lumpsAuthenticationAccepted.Push( md5 );
+	}
+	g_lumpsAuthenticationChecksum = g_lumpsAuthenticationAccepted[0];
 
 	// [AK] If we needed to authenticate any duplicate lumps, either throw a fatal error if we're
 	// the server, or just print a warning message that urges modders to fix them.
@@ -1780,6 +1814,35 @@ void NETWORK_GenerateLumpMD5Hash( const int LumpNum, FString &MD5Hash )
 	// Perform the checksum on our buffer, and free it.
 	CMD5Checksum::GetMD5( pbData, lumpSize, MD5Hash );
 	delete[] pbData;
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/stock-extras -- hashes a lump of an autoloaded stock extra into that extra's own string, false for any other lump.
+static bool network_HashStockExtraLump( const int LumpNum, std::vector<std::string> &ExtraChecksums )
+{
+	const int wadNum = Wads.GetParentWad( Wads.GetWadnumFromLumpnum( LumpNum ));
+	if (( wadNum < 0 ) || !Wads.GetLoadedAutomatically( wadNum ))
+		return false;
+	const int extra = zx::stockextras::ComputeStockExtraIndex( Wads.GetWadFullName( wadNum ));
+	if ( extra < 0 )
+		return false;
+	FString md5;
+	NETWORK_GenerateLumpMD5Hash( LumpNum, md5 );
+	ExtraChecksums[extra] += md5.GetChars( );
+	return true;
+}
+
+//*****************************************************************************
+//
+bool NETWORK_IsAcceptedLumpChecksum( const char *Checksum )
+{
+	for ( unsigned int i = 0; i < g_lumpsAuthenticationAccepted.Size( ); i++ )
+	{
+		if ( g_lumpsAuthenticationAccepted[i].Compare( Checksum ) == 0 )
+			return true;
+	}
+	return false;
 }
 
 //*****************************************************************************

@@ -193,11 +193,6 @@ void ComputeMarkStackVisible(unsigned int *bits, int id, int slot, int walkSlots
 // [rc4l] Whether a walk drew an id, read back as the scene shader reads it; an id outside the words is not drawn.
 bool ComputeStackVisible(const unsigned int *bits, int words, int id, int slot, int walkSlots);
 
-// [rc4l] How many of ids [0, ids) walk slot `slot` marks in bits, read as ComputeStackVisible reads them.
-int ComputeSlotCount(const unsigned int *bits, int words, int ids, int slot, int walkSlots);
-
-// [rc4l] How many of ids [0, ids) walk slot `slot` marks in one of two sets of bits and not the other.
-int ComputeSlotDiffers(const unsigned int *a, int aWords, const unsigned int *b, int bWords, int ids, int slot, int walkSlots);
 
 // [rc4l] Whether a pass with walk slot passSlot draws a piece with walk id `id`, as the scene shader decides it: always for a pass with no slot or a piece with no id, else only when that walk drew the id.
 bool ComputePassDraws(const unsigned int *bits, int words, int id, int passSlot, int walkSlots);
@@ -297,8 +292,8 @@ void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCou
 // [rc4l] Whether a pass draws a sprite, model or decal: only the pass whose walk took it, a line mirror's or a stacked view's (each -1 for the player's view), as GL draws each from its own walk, and a decal on a mirror's face only in the pass over that mirror's surface (-1 for every other).
 bool ComputeDrawsDynamicPiece(int pieceMirrorView, int pieceStackSlot, int pieceOnMirror, int drawingMirrorView, int drawingStackSlot, int drawingMirrorFace);
 
-// [rc4l] Whether the backend renders a line mirror's reflection this frame: when GL's walk went through it, or in standalone, where nothing walks, when its quad is on screen.
-bool ComputeRendersMirror(bool walkedByGL, bool standalone, bool onScreen);
+// [rc4l] Whether the backend renders a line mirror's reflection this frame: when the frame's walk went through it, or, with no walk derived this frame, when its quad is on screen.
+bool ComputeRendersMirror(bool walked, bool unwalked, bool onScreen);
 
 // [rc4l] Whether a sprite, model or decal being captured belongs to the frame: the player's view from the outermost DrawScene (nesting 1, or 0 outside any), since GL raises the portal depth for the player's own scene once its walk is done.
 bool ComputeOwnsFrameCapture(bool mainView, int sceneNesting);

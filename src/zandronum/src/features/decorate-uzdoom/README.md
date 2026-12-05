@@ -535,10 +535,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   (`SendMovedThing` skips a client-handled actor), `d_main.cpp` (`ParseCVarInfo`), `computation/cvarinfo_compute`,
   `c_cvars.{h,cpp}` (`CVAR_CHEAT`), `thingdef/thingdef_properties.cpp` (`SpawnID`).
 - Roll pivot: `features/sprites/computation/spritequad_compute` (`ComputeSpriteCorners`' roll origin),
-  `features/sprites/spritebuild.cpp`, `gl/scene/gl_sprite.cpp` (`GLSprite::Draw`), and the `ROLLCENTER` row in
+  `features/sprites/spritebuild.cpp`, and the `ROLLCENTER` row in
   `thingdef/thingdef_data.cpp`.
 - Square pixels: `features/sprites/computation/spritequad_compute` (`ComputeSpriteSquarePixels`, the stretch in
-  `ComputeSpriteCorners`), `features/sprites/spritebuild.cpp`, `gl/scene/gl_sprite.cpp` (`Process`, `Draw`),
+  `ComputeSpriteCorners`), `features/sprites/spritebuild.cpp`,
   `features/hwrender/computation/spritepack_compute` and `sceneconstants_compute` (`spriteStretch` in `uFixedRange.w`),
   `features/hwrender/diligent/dgscene_glsl.h` (`kDynamicVS`), `dgdynamic.cpp`, `dgviews.cpp`, and the `SQUAREPIXELS` and
   `STRETCHPIXELS` rows in `thingdef/thingdef_data.cpp`.
@@ -546,21 +546,20 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `ComputeSpriteCorners`) and `spritestyle_compute` (`faceCamera`), `features/sprites/spritebuild.cpp`,
   `features/hwrender/computation/spritepack_compute` (`SpriteFrameView`, the face bit in word 27),
   `features/hwrender/diligent/dgscene_glsl.h` (`kDynamicVS`), `dgdynamic.cpp`, `features/levelmesh/staticmesh.h` (`gpuFace`),
-  `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `gl/scene/gl_sprite.cpp`
-  (`Draw`, `Process`), `gl/scene/gl_drawinfo.cpp` (`SortSpriteIntoWall`), `wadsrc/static/menudef.z`, and the two rows in
+  `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `wadsrc/static/menudef.z`, and the two rows in
   `thingdef/thingdef_data.cpp`.
 - Classic transparency: `thingdef/thingdef.cpp` (`LoadActors`), `d_dehacked.cpp` (`PatchThing`, `DEH_ChangeVanillaFlags`,
   `DEH_CheckVanillaFlags`), `thingdef/thingdef_codeptr.cpp` (`MBF21_ChangeFlags`' sends),
   `features/sprites/computation/spritestyle_compute` (`vanillaSolid`), `features/sprites/spritebuild.cpp`,
-  `gl/scene/gl_sprite.cpp` (`Process`), `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
+  `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
   Lost Soul's style among them), the
   `ZDOOMTRANS` row in `thingdef/thingdef_data.cpp`, and `mcp_rpc.cpp` with `features/mcp-bridge`'s `WorldActorRow`
   (alpha, style, flags, flags8, bounce flags).
 - Mirror and light flags: `actor.h` (`renderflags2` and `fillcolor` swap places), `features/gamecopy/fields.h` and
   `gamecopy.cpp` (`renderflags2`, and `fillcolor` read only for a stencil style), `features/sprites/spritebuild.cpp` (`ViewRejects`),
-  `features/levelmesh/pointlight.cpp` (`ActorLight`), `gl/scene/gl_sprite.cpp`, `gl/scene/gl_spritelight.cpp`, and their rows
+  `features/levelmesh/pointlight.cpp` (`ActorLight`), and their rows
   in `thingdef/thingdef_data.cpp`.
-- Sprite flips: `features/materials/spriteframe.{h,cpp}` (`gl_GetActorSpriteFrame`), `gl/scene/gl_sprite.cpp`,
+- Sprite flips: `features/materials/spriteframe.{h,cpp}` (`gl_GetActorSpriteFrame`),
   `features/sprites/spritebuild.cpp` (`DeriveSprite`, `TicPieceHolds`), `features/sprites/computation/spriteframe_compute`,
   and their rows in `thingdef/thingdef_data.cpp`.
 - Gameplay flags: `p_interaction.cpp` (`P_DamageMobj`, `P_PoisonDamage`, `OkayToSwitchTarget`), `p_map.cpp`

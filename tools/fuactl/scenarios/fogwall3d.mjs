@@ -1,4 +1,4 @@
-// [rc4l] A 3D fog volume seen from outside under invulnerability, GL against Vulkan: exit 0 when Vulkan leaves out its untextured fog panels as GL does under a fixed colormap.
+// [rc4l] A 3D fog volume seen from outside under invulnerability, UZDoom against ours: exit 0 when Vulkan leaves out its untextured fog panels as UZDoom does under a fixed colormap.
 //
 // usage:  node scenarios/fogwall3d.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

@@ -79,7 +79,8 @@ struct FGLROptions : public FOptionalMapinfoData
 		skyfog = 0;
 		// [rc4l] uzdoom@a8398e70b: without this the field holds whatever was on the heap, so the
 		// MAPINFO brightfog option behaved randomly.
-		brightfog = false;
+		// [Doruk-Aksoy] -1 leaves it to the player's r_brightfog as UZDoom's level_info_t does, where 0 forced it off on any map with other gl_renderer options.
+		brightfog = -1;
 		lightmode = -1;
 		nocoloredspritelighting = -1;
 		notexturefill = -1;
@@ -89,17 +90,9 @@ struct FGLROptions : public FOptionalMapinfoData
 	}
 	virtual FOptionalMapinfoData *Clone() const
 	{
-		FGLROptions *newopt = new FGLROptions;
-		newopt->identifier = identifier;
-		newopt->fogdensity = fogdensity;
-		newopt->outsidefogdensity = outsidefogdensity;
-		newopt->skyfog = skyfog;
-		newopt->lightmode = lightmode;
-		newopt->nocoloredspritelighting = nocoloredspritelighting;
-		newopt->notexturefill = notexturefill;
-		newopt->skyrotatevector = skyrotatevector;
-		newopt->skyrotatevector2 = skyrotatevector2;
-		newopt->pixelstretch = pixelstretch;
+		// [Doruk-Aksoy] A whole copy, so no option is left behind as brightfog was when a map took defaultmap's.
+		FGLROptions *newopt = new FGLROptions(*this);
+		newopt->Next = NULL;
 		return newopt;
 	}
 	int			fogdensity;

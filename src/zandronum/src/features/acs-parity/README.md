@@ -2,7 +2,7 @@
 
 UZDoom's ACS functions and actor properties at UZDoom's numbers, answering as UZDoom's do, and ZDaemon's
 `SetTeamScore`, which our function list declared without code. Modder
-reference: [`docs/modding/acs/UZDoom_functions.md`](../../../../../docs/modding/acs/UZDoom_functions.md).
+reference: [`docs/modding/acs/UZDoom_functions.html`](../../../../../docs/modding/acs/UZDoom_functions.html).
 
 | Number | Function | Upstream |
 |---|---|---|
@@ -141,7 +141,7 @@ its reason in `.claude/notes/acs-older-parity.md`. The maths sits in `computatio
   `protocolspec/spec.print.txt` (the clip aspect), `dobjtype.h` (`PClass::FindActor`), `features/warp` (`Warp`);
   `version.h`: SAVEVER 4555.
 - `p_effect.{h,cpp}`: `particle_t`'s float alpha, fade, size and size step, `P_ThinkParticles` through
-  `ComputeParticleTic`, `P_SpawnAcsParticle`; `gl/scene/gl_sprite.cpp`, `features/sprites/spritebuild.cpp`: the alpha
+  `ComputeParticleTic`, `P_SpawnAcsParticle`; `features/sprites/spritebuild.cpp`: the alpha
   they draw by; `features/net-replication/effects`: `SendParticle`; `protocolspec/spec.misc.txt`, `network_enums.h`,
   `sv_commands.cpp`, `cl_main.cpp`: `SVC2_SPAWNPARTICLE`; `mcp_rpc.cpp`: `world.particles`.
 

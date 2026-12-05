@@ -1,4 +1,4 @@
-// [rc4l] A particle fountain in view on Vulkan in standalone mode: exit 0 when the backend is handed the fountain's particles, which standalone takes from its own walk since GL's walk was where they came from.
+// [rc4l] A particle fountain in view on Vulkan: exit 0 when the backend is handed the fountain's particles.
 //
 // usage:  node scenarios/particles.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -20,7 +20,7 @@ export const VANTAGES = [{ name: "fountain", at: { x: 256, y: 128, z: 0, angle: 
 // [rc4l] A fountain keeps dozens of particles in the air; none drawn is the fault.
 export const COUNTER = { command: "fua_particles", label: "particles drawn", pattern: "particles: (\\d+) drawn", floor: 1 };
 
-export const SIDES = [{ name: "standalone", cvars: { fua_dg_standalone: 1 } }];
+export const SIDES = [{ name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "particles", wad: buildParticlesWad(), maps: ["MAP01"],
   vantages: VANTAGES, counter: COUNTER, sides: SIDES }), compareCounter);

@@ -20,6 +20,7 @@
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [rc4l] kTorchPower, kLightAmpPower
 #include "features/gamecopy/computation/recordlinks_compute.h"
 #include "features/gamecopy/computation/actorchains_compute.h"   // [Doruk-Aksoy] sector links from the walk of the actor list
+#include "features/gamecopy/computation/elementindex_compute.h"   // [Doruk-Aksoy] ComputeIndexIn, a sector pointer's index by address
 #include "features/gamecopy/computation/filldue_compute.h"
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/gamecopy/computation/prescan_compute.h"
@@ -1231,7 +1232,8 @@ void AddScreenBlend(const ScreenBlendLayers &s, float blend[4])
 
 int SkyBoxOf(const sector_t *sector, int plane)
 {
-	const ptrdiff_t i = sector - sectors;
+	// [Doruk-Aksoy] By address, so a sector from outside sectors is none rather than an index GCC's division made up.
+	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
 	return i >= 0 && i * 2 + 1 < (ptrdiff_t)g_skyBoxes.size() ? g_skyBoxes[i * 2 + plane] : -1;
 }
 
@@ -1253,7 +1255,7 @@ const int *WideActors(int &count)
 
 int FirstActorIn(const sector_t *sector)
 {
-	const ptrdiff_t i = sector - sectors;
+	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
 	return i >= 0 && i < (ptrdiff_t)g_firstIn.size() ? g_firstIn[i] : -1;
 }
 

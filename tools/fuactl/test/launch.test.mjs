@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, stopInstance, slashed } from "../src/launch.mjs";
-import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, sameFrameCommand, stageCompanions } from "../src/shot.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, slashed } from "../src/launch.mjs";
+import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
 function inDir(dir, fn) {
@@ -93,6 +93,22 @@ test("a driven launch keeps its user folder beside its config, a hands-on one th
   assert.equal(valueOf(engineArgs({ allowOsInput: true }, "x.ini")), null);
   assert.equal(valueOf(engineArgs({ userDir: "shared" }, "x.ini")), "shared");
   assert.equal(valueOf(engineArgs({ allowOsInput: true, userDir: "mine" }, "x.ini")), "mine");
+});
+
+// [Doruk-Aksoy] On Linux an unfocused window's first level stayed paused (leveltime 1) until a map command, so dbedge's first scripts never ran.
+test("a driven launch never pauses in the background unless its cvars say so, and a hands-on one does as players' do", () => {
+  const last = (args) => { let v = null; for (let i = 0; i < args.length - 2; i++) if (args[i] === "+set" && args[i + 1] === "i_pauseinbackground") v = args[i + 2]; return v; };
+  assert.equal(last(engineArgs({}, "x.ini")), "0");
+  assert.equal(last(engineArgs({ cvars: { i_pauseinbackground: 1 } }, "x.ini")), "1");
+  assert.equal(last(engineArgs({ allowOsInput: true }, "x.ini")), null);
+});
+
+// [Doruk-Aksoy] acsshaders and acsshadersopt saved one name into the shared save folder at once on Linux, so a load brought in the other's save.
+test("a driven launch saves beside its config, a hands-on one where the player's saves go, and saveDir names another", () => {
+  const valueOf = (args) => { const i = args.indexOf("-savedir"); return i < 0 ? null : args[i + 1]; };
+  assert.equal(valueOf(engineArgs({}, path.join("tmp", "fuactl-x", "fua-bridge.ini"))), path.join("tmp", "fuactl-x", "saves"));
+  assert.equal(valueOf(engineArgs({ allowOsInput: true }, "x.ini")), null);
+  assert.equal(valueOf(engineArgs({ saveDir: "shared" }, "x.ini")), "shared");
 });
 
 // [Doruk-Aksoy] focus false or true decides for one launch, and otherwise FUACTL_NO_FOCUS (set, and not 0) for every launch.
@@ -326,11 +342,6 @@ test("a held action is let go by its minus form, and each stepped tic's capture 
   assert.equal(stepTag("cs", 12), "cs_12");
 });
 
-// [rc4l] Queue #39: the fan animates on the clock, so a GL frame and a Vulkan frame asked for apart showed different blades.
-test("one console line captures both renderers in the same frame", () => {
-  assert.equal(sameFrameCommand("fan", "F:/x/sweep/fan_vk.png"), "screenshot sweep/fan_gl; fua_diligent_shot F:/x/sweep/fan_vk.png");
-});
-
 test("a camera comes from --spot, else --at with --face, else nowhere", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spots-"));
   const spots = path.join(dir, "spots.json");
@@ -375,34 +386,24 @@ test("a spot launches its map with its wads found by name in the store, and name
   assert.deepEqual(r.files, [path.join("/store", "whodunit_fixed2.pk3"), path.join("/store", "WDI_TOUCHUPV9.11.WAD")]);
   assert.deepEqual(r.missing, ["gone.pk3"]);
   assert.equal(r.view, null, "a spot saved before views were recorded");
-  assert.deepEqual(spotLaunch(spots, "bare", path.join(dir, "nowhere")), { map: "MAP01", files: [], missing: [], view: { width: 900, height: 900, scale: 1, fov: 90 }, mode: null, sideBySide: false });
+  assert.deepEqual(spotLaunch(spots, "bare", path.join(dir, "nowhere")), { map: "MAP01", files: [], missing: [], view: { width: 900, height: 900, scale: 1, fov: 90 }, mode: null });
   assert.throws(() => spotLaunch(spots, "nope", "/store", []), /no such spot: nope/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // [rc4l] Every exclusive scenario run meant saving the user's camera, quitting their window and relaunching it there by hand.
-test("a parked instance relaunches at its camera with its wads, side by side when its Vulkan window was un-embedded", () => {
+test("a parked instance relaunches at its camera with its wads, in the mode it ran", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "park-"));
   const park = parkFileFor(path.join(dir, ".play-session"), 7801);
   assert.equal(park, path.join(dir, ".play-session-7801.park"));
-  const record = (embed) => ({ spots: { [PARKED]: { map: "WDI18", x: -656, y: -480, z: 0, angle: 296, pitch: -3.6,
-    loaded: { iwad: "doom2.wad", pwads: ["whodunit_fixed2.pk3 fc8a"] }, renderer: embed === undefined ? {} : { fua_dg_embed: embed } } } });
-  fs.writeFileSync(park, JSON.stringify(record("false")));
+  const record = (renderer) => ({ spots: { [PARKED]: { map: "WDI18", x: -656, y: -480, z: 0, angle: 296, pitch: -3.6,
+    loaded: { iwad: "doom2.wad", pwads: ["whodunit_fixed2.pk3 fc8a"] }, renderer } } });
+  fs.writeFileSync(park, JSON.stringify(record({})));
   const r = parkedLaunch(park, "/store", ["whodunit_fixed2.pk3"]);
-  assert.deepEqual([r.map, r.files, r.missing, r.sideBySide], ["WDI18", [path.join("/store", "whodunit_fixed2.pk3")], [], true]);
+  assert.deepEqual([r.map, r.files, r.missing, r.mode], ["WDI18", [path.join("/store", "whodunit_fixed2.pk3")], [], null]);
   assert.deepEqual([r.at.x, r.at.y, r.at.angle, r.at.pitch], [-656, -480, 296, -3.6]);
-  fs.writeFileSync(park, JSON.stringify(record("0")));
-  assert.equal(parkedLaunch(park, "/store", []).sideBySide, true);
-  fs.writeFileSync(park, JSON.stringify(record("true")));
-  assert.equal(parkedLaunch(park, "/store", []).sideBySide, false);
-  fs.writeFileSync(park, JSON.stringify(record(undefined)));
-  assert.equal(parkedLaunch(park, "/store", []).sideBySide, false);
-  assert.equal(parkedLaunch(park, "/store", []).mode, null);
-  // [rc4l] A -vulkan launch comes back without GL, since dumprenderer's backend was filed with it.
-  const vk = record("true");
-  vk.spots[PARKED].renderer.backend = "vulkan";
-  fs.writeFileSync(park, JSON.stringify(vk));
-  assert.equal(parkedLaunch(park, "/store", []).mode, "vulkan");
+  fs.writeFileSync(park, JSON.stringify(record({ backend: "vulkan", mode: "opengl" })));
+  assert.equal(parkedLaunch(park, "/store", []).mode, "opengl");
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -505,25 +506,21 @@ test("a --res flag is a width and height, and an absent one leaves both to the l
   assert.deepEqual(resFlag(true), { width: undefined, height: undefined });
 });
 
-test("a launch runs as players do, the engine's own choice, and asks for GL only when told to", () => {
+test("a launch runs as players do, on the API its extra arguments name and never on -gl", () => {
   assert.ok(!engineArgs({}, "x.ini").includes("-gl"));
   const vk = engineArgs({ extraArgs: ["-vulkan"] }, "x.ini");
   assert.ok(vk.includes("-vulkan"));
-  assert.ok(!vk.includes("-gl"));
-  assert.equal(engineArgs({ gl: true }, "x.ini").filter((a) => a === "-gl").length, 1);
-  assert.equal(engineArgs({ gl: true, extraArgs: ["-gl"] }, "x.ini").filter((a) => a === "-gl").length, 1, "asked twice, passed once");
+  assert.ok(!engineArgs({ gl: true }, "x.ini").includes("-gl"), "the old flag asks for nothing");
 });
 
 // [rc4l] play --spot and --unpark launch again in the mode a report was seen in.
-test("a spot's mode is the one it saved, else no GL is Vulkan alone, an own backend window or fua_vulkan on is GL beside, else GL alone", () => {
+test("a spot's mode is the API it saved, Vulkan for a record from GL (Legacy), and none with no record", () => {
   assert.equal(spotMode(undefined), null);
   assert.equal(spotMode({}), null);
   assert.equal(spotMode({ mode: "webgpu", backend: "vulkan" }), "webgpu");
-  assert.equal(spotMode({ backend: "vulkan", fua_vulkan: "true" }), "vulkan");
-  assert.equal(spotMode({ backend: "opengl", fua_dg_embed: "false" }), "beside");
-  assert.equal(spotMode({ backend: "opengl", fua_vulkan: "true", fua_dg_embed: "true" }), "beside");
-  assert.equal(spotMode({ fua_vulkan: "1" }), "beside");
-  assert.equal(spotMode({ backend: "opengl", fua_vulkan: "false" }), "gl");
+  assert.equal(spotMode({ mode: "opengl", backend: "vulkan" }), "opengl");
+  assert.equal(spotMode({ backend: "vulkan" }), "vulkan");
+  assert.equal(spotMode({ backend: "opengl", mode: "beside" }), "vulkan", "GL (Legacy)'s modes are gone");
 });
 
 // [rc4l] The staged binary's symbols went stale while its exe moved on, so samples and crashes of it named no function.
@@ -557,6 +554,17 @@ test("an instance asked to stop goes cleanly, or is killed when it will not", as
   const stuck = fakeProc();
   assert.equal(await stopInstance({ proc: stuck }, 10), "forced");
   assert.deepEqual(stuck.asked, ["SIGTERM", "SIGKILL"]);
+});
+
+// [Doruk-Aksoy] dbedge's hard kill was a SIGTERM on Linux, which the engine answers with a clean quit that pruned the outbox the case looks for.
+test("a stop asked for SIGKILL sends it, to the engine a hidden launch names too", async () => {
+  const proc = fakeProc();
+  proc.kill = (sig) => { proc.asked.push(sig); proc.emit("exit", null, sig); };
+  assert.equal(await stopInstance({ proc }, 1000, { signal: "SIGKILL" }), "clean");
+  assert.deepEqual(proc.asked, ["SIGKILL"]);
+  const helper = fakeProc(), sent = [];
+  await stopInstance({ proc: helper, hidden: true }, 1000, { signal: "SIGKILL", read: () => "hiddenrun: pid 77\n", killPid: (pid, sig) => { sent.push([pid, sig]); helper.emit("exit", 0, null); } });
+  assert.deepEqual(sent, [[77, "SIGKILL"]]);
 });
 
 // [Doruk-Aksoy] Ending hiddenrun let stop return while Windows still held the engine's files: dbedge read a locked database, netgames found their port bound.
@@ -664,3 +672,23 @@ test("watchFatal calls back once the log holds a fatal error, and not before", a
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+
+// [Doruk-Aksoy] netstockextras' copy without Linux's binary threw an unheard spawn 'error' that ended the whole suite, where it should fail one launch.
+test("started rejects, naming the binary, when the binary is missing", async () => {
+  const missing = path.join(os.tmpdir(), "fuactl-no-such-engine", "forkundera");
+  await assert.rejects(started(spawn(missing, [], { stdio: "ignore" }), missing), (e) => e.message === `${missing} could not start: ENOENT`);
+});
+
+test("started resolves once the process has started", async () => {
+  const proc = new EventEmitter();
+  const p = started(proc, "x");
+  proc.emit("spawn");
+  await p;
+});
+
+test("started names an error without a code by its message", async () => {
+  const proc = new EventEmitter();
+  const p = started(proc, "x");
+  proc.emit("error", new Error("refused"));
+  await assert.rejects(p, /x could not start: refused/);
+});

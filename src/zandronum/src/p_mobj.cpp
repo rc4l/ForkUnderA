@@ -133,6 +133,8 @@
 #include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 #include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
+#include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
+#include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
 static_assert(zx::decorateuzdoom::kFlags7Moves[0].to == MF7_NODECAL && zx::decorateuzdoom::kFlags7Moves[1].to == MF7_FORCEDECAL && zx::decorateuzdoom::kFlags7Moves[2].to == MF7_FLYCHEAT, "flags7 remap");
@@ -6730,10 +6732,11 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	// copy args to mapthing so that we have them in one place for the rest of this function
 	// [rc4l] uzdoom@6f5dbdefb -- only for entries that name an actor. A special-only entry
 	// carries no args of its own, and copying them wiped the ones the map supplied.
-	if (mentry->ArgsDefined)
+	// [Doruk-Aksoy] uzdoom@bd95c5eadf: only the args the entry defines, so an ambient sound's `AmbientSound, 1, +` keeps the map's volume and distances.
+	if (mentry->ArgsDefined > 0)
 	{
 		if (mentry->Type != NULL) mthing->special = mentry->Special;
-		memcpy(mthing->args, mentry->Args, sizeof(mthing->args));
+		memcpy(mthing->args, mentry->Args, sizeof(mthing->args[0]) * mentry->ArgsDefined);
 	}
 
 	if (pnum == -1 && mentry->Type == NULL)
@@ -6806,7 +6809,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 */
 		// check for apropriate skill level
 		mask = G_SkillProperty(SKILLP_SpawnFilter);
-		if (!(mthing->SkillFilter & mask))
+		if (!zx::mapthings::ComputeSpawnsOnSkill(mthing->SkillFilter, mask, mentry->NoSkillFlags))
 		{
 			return NULL;
 		}

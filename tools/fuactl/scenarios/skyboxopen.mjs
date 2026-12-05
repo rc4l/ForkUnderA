@@ -1,4 +1,4 @@
-// [rc4l] A skybox room that is all sky, its floor and ceiling sky and its walls horizon lines, GL against Vulkan: exit 0 when Vulkan's sky shows the level's sky through it as GL's does.
+// [rc4l] A skybox room that is all sky, its floor and ceiling sky and its walls horizon lines, UZDoom against ours: exit 0 when Vulkan's sky shows the level's sky through it as UZDoom's does.
 //
 // usage:  node scenarios/skyboxopen.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

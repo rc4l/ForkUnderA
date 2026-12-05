@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBF21 · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-root="">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="gldefs/Actor_materials.html">Actor materials</a></li><li><a href="acs/Vectors.html">Vector math in ACS</a></li><li><a href="acs/Function_references.html">Function references in ACS</a></li><li><a href="acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="acs/Line_traces.html">Line traces in ACS</a></li><li><a href="acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="acs/Burrowing.html">Burrowing in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="decorate/A_Overlay.html">A_Overlay</a></li><li><a href="decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="decorate/Ripping.html">Ripping</a></li><li><a href="decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="decorate/RipperCount.html">RipperCount</a></li><li><a href="decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="decorate/RipperLevel.html">RipperLevel</a></li><li><a href="decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="decorate/RipSound.html">RipSound</a></li><li><a href="decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="decorate/Rip.html">Rip</a></li><li><a href="decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="decorate/Burrowing.html">Burrowing</a></li><li><a href="decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="decorate/BurrowCount.html">BurrowCount</a></li><li><a href="decorate/CANBURROW.html">CANBURROW</a></li><li><a href="decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="decorate/HitRadius.html">HitRadius</a></li><li><a href="decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="decorate/A_SetSize.html">A_SetSize</a></li><li><a href="decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="decorate/ThruBits.html">ThruBits</a></li><li><a href="decorate/Render_flags.html">Render flags</a></li><li><a href="decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="gldefs/Actor_materials.html">Actor materials</a></li><li><a href="gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="lumps/MAPINFO.html">MAPINFO</a></li><li><a href="lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="models/Models.html">Models</a></li><li><a href="models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="MBF21.html" class="active" aria-current="page">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="mbf21">MBF21</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only</strong> among Zandronum versions. A DeHackEd patch written for MBF21 (and DSDHacked) loads as
+written, as in UZDoom and DSDA-Doom. The DECORATE names below are UZDoom's, except the codepointers, which
+UZDoom keeps for DeHackEd alone: a DECORATE mod that calls them loads here and in no other port.</p>
+<p><strong>Works in netgames.</strong> The server decides every MBF21 attack, death and flag change, and clients receive it.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>MBF21 extends DeHackEd so a patch can give things and weapons new behaviour without DECORATE: new thing and
+weapon flags, infighting and projectile groups, codepointers that take arguments, and more states, sprites,
+sounds and things than vanilla had (DEHEXTRA and DSDHacked). ZandroX reads all of it and turns it into the
+same actor flags and functions DECORATE uses, so a patch and a DECORATE mod can work on the same actors.</p>
+<p>How to host an MBF21 mapset (<code>COMPLVL</code>, <code>UMAPINFO</code>, the compatibility modes and <code>sv_autocompat</code>) is on
+<a href="boom-mapsets.html">Boom and MBF mapsets</a>.</p>
+<h2 id="dehacked">DeHackEd</h2>
+<h3 id="thing-fields">Thing fields</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MBF21 Bits</code></td>
+<td>The flags below, by name or number.</td>
+</tr>
+<tr>
+<td><code>Infighting group</code></td>
+<td>Monsters in the same group never fight each other.</td>
+</tr>
+<tr>
+<td><code>Projectile group</code></td>
+<td>Projectiles from a monster in the group do not hurt others in it; <code>-1</code> takes away all immunity, so they hurt even the shooter's own species.</td>
+</tr>
+<tr>
+<td><code>Splash group</code></td>
+<td>Splash damage from a monster in the group does not hurt others in it.</td>
+</tr>
+<tr>
+<td><code>Rip sound</code></td>
+<td>The sound a ripper makes on each thing it passes through.</td>
+</tr>
+<tr>
+<td><code>Fast speed</code></td>
+<td>The speed used when fast monsters are on.</td>
+</tr>
+<tr>
+<td><code>Melee range</code></td>
+<td>How far the thing's melee attack reaches.</td>
+</tr>
+<tr>
+<td><code>Dropped item</code></td>
+<td>The thing number dropped on death; <code>0</code> drops nothing.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="thing-flags-mbf21-bits">Thing flags (MBF21 Bits)</h3>
+<p>Each flag becomes the DECORATE flag or property beside it, so <code>A_JumpIfFlagsSet</code> and the DECORATE checks read
+the same state.</p>
+<table>
+<thead>
+<tr>
+<th>MBF21 bit</th>
+<th>Effect</th>
+<th>DECORATE equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LOGRAV</code></td>
+<td>One eighth gravity.</td>
+<td><code>Gravity 0.125</code></td>
+</tr>
+<tr>
+<td><code>SHORTMRANGE</code></td>
+<td>Missile attacks only within 896 units.</td>
+<td><code>MaxTargetRange 896</code></td>
+</tr>
+<tr>
+<td><code>DMGIGNORED</code></td>
+<td>Other monsters ignore its attacks.</td>
+<td><code>+NOTARGET</code></td>
+</tr>
+<tr>
+<td><code>NORADIUSDMG</code></td>
+<td>Takes no splash damage.</td>
+<td><code>+NORADIUSDMG</code></td>
+</tr>
+<tr>
+<td><code>FORCERADIUSDMG</code></td>
+<td>Its splash damage hurts <code>NORADIUSDMG</code> things too.</td>
+<td><code>+FORCERADIUSDMG</code></td>
+</tr>
+<tr>
+<td><code>HIGHERMPROB</code></td>
+<td>Attacks with missiles more often.</td>
+<td><code>+MISSILEEVENMORE</code></td>
+</tr>
+<tr>
+<td><code>RANGEHALF</code></td>
+<td>Counts targets as half as far away when deciding to attack.</td>
+<td><code>+MISSILEMORE</code></td>
+</tr>
+<tr>
+<td><code>NOTHRESHOLD</code></td>
+<td>Switches target at once when hurt.</td>
+<td><code>+QUICKTORETALIATE</code></td>
+</tr>
+<tr>
+<td><code>LONGMELEE</code></td>
+<td>Melee reach of 196 units.</td>
+<td><code>MeleeThreshold 196</code></td>
+</tr>
+<tr>
+<td><code>BOSS</code></td>
+<td>Full-volume sounds, and no splash damage unless the patch says otherwise.</td>
+<td><code>+BOSS +NORADIUSDMG</code></td>
+</tr>
+<tr>
+<td><code>MAP07BOSS1</code>, <code>MAP07BOSS2</code></td>
+<td>Counts as MAP07's Mancubus or Arachnotron.</td>
+<td><code>+MAP07BOSS1</code>, <code>+MAP07BOSS2</code></td>
+</tr>
+<tr>
+<td><code>E1M8BOSS</code>, <code>E2M8BOSS</code>, <code>E3M8BOSS</code>, <code>E4M6BOSS</code>, <code>E4M8BOSS</code></td>
+<td>Counts as that map's boss.</td>
+<td><code>+E1M8BOSS</code> and so on</td>
+</tr>
+<tr>
+<td><code>RIP</code></td>
+<td>A ripper projectile.</td>
+<td><code>+RIPPER</code></td>
+</tr>
+<tr>
+<td><code>FULLVOLSOUNDS</code></td>
+<td>See and death sounds at full volume.</td>
+<td><code>+FULLVOLSEE +FULLVOLDEATH</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="weapon-fields">Weapon fields</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MBF21 Bits</code></td>
+<td><code>NOTHRUST</code> (no knockback), <code>SILENT</code> (does not wake monsters), <code>NOAUTOFIRE</code> (holding fire after switching does not shoot), <code>FLEEMELEE</code> (monsters treat it as melee), <code>AUTOSWITCHFROM</code> (switch away when out of ammo), <code>NOAUTOSWITCHTO</code> (never switched to on pickup).</td>
+</tr>
+<tr>
+<td><code>Ammo per shot</code></td>
+<td>Ammo each shot uses.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="frame-fields">Frame fields</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MBF21 Bits</code></td>
+<td><code>SKILL5FAST</code>: the frame runs at half length when fast monsters are on.</td>
+</tr>
+<tr>
+<td><code>Args1</code> to <code>Args8</code></td>
+<td>The codepointer's arguments, in the frame's own units (fixed point for distances and angles).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="codepointers">Codepointers</h3>
+<table>
+<thead>
+<tr>
+<th>Codepointer</th>
+<th>What it does</th>
+<th>Runs as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>A_SpawnObject</code></td>
+<td>Spawns a thing at an offset, with a velocity.</td>
+<td><code>A_SpawnObject</code></td>
+</tr>
+<tr>
+<td><code>A_MonsterProjectile</code></td>
+<td>Fires a projectile at the target, with an angle, pitch and offsets.</td>
+<td><code>A_MonsterProjectile</code></td>
+</tr>
+<tr>
+<td><code>A_MonsterBulletAttack</code></td>
+<td>Fires bullets at the target.</td>
+<td><code>A_MonsterBulletAttack</code></td>
+</tr>
+<tr>
+<td><code>A_MonsterMeleeAttack</code></td>
+<td>Hits the target if within melee range.</td>
+<td><code>A_MonsterMeleeAttack</code></td>
+</tr>
+<tr>
+<td><code>A_RadiusDamage</code></td>
+<td>Splash damage around the thing.</td>
+<td><code>A_Explode</code></td>
+</tr>
+<tr>
+<td><code>A_NoiseAlert</code></td>
+<td>Wakes monsters that can hear.</td>
+<td><code>A_AlertMonsters</code></td>
+</tr>
+<tr>
+<td><code>A_HealChase</code></td>
+<td>Chases, and raises a corpse it finds, like the Arch-vile.</td>
+<td><code>A_HealChase</code></td>
+</tr>
+<tr>
+<td><code>A_SeekTracer</code>, <code>A_FindTracer</code>, <code>A_ClearTracer</code></td>
+<td>Homing on, finding and dropping a tracer.</td>
+<td>same names</td>
+</tr>
+<tr>
+<td><code>A_JumpIfHealthBelow</code></td>
+<td>Jumps when health is below a value.</td>
+<td><code>A_JumpIfHealthLower</code></td>
+</tr>
+<tr>
+<td><code>A_JumpIfTargetInSight</code>, <code>A_JumpIfTracerInSight</code></td>
+<td>Jumps when the target or tracer is in view.</td>
+<td><code>A_JumpIfTargetInLOS</code>, <code>A_JumpIfTracerInSight</code></td>
+</tr>
+<tr>
+<td><code>A_JumpIfTargetCloser</code>, <code>A_JumpIfTracerCloser</code></td>
+<td>Jumps when the target or tracer is near.</td>
+<td><code>A_JumpIfCloser</code>, <code>A_JumpIfTracerCloser</code></td>
+</tr>
+<tr>
+<td><code>A_JumpIfFlagsSet</code>, <code>A_AddFlags</code>, <code>A_RemoveFlags</code></td>
+<td>Tests, sets and clears <code>Bits</code> and <code>MBF21 Bits</code> flags.</td>
+<td>same names</td>
+</tr>
+<tr>
+<td><code>A_WeaponProjectile</code>, <code>A_WeaponBulletAttack</code>, <code>A_WeaponMeleeAttack</code></td>
+<td>The player's weapon attacks.</td>
+<td>same names</td>
+</tr>
+<tr>
+<td><code>A_WeaponSound</code>, <code>A_WeaponAlert</code></td>
+<td>Plays a sound; wakes monsters.</td>
+<td><code>A_PlaySound</code>, <code>A_AlertMonsters</code></td>
+</tr>
+<tr>
+<td><code>A_WeaponJump</code>, <code>A_CheckAmmo</code>, <code>A_RefireTo</code>, <code>A_GunFlashTo</code></td>
+<td>Weapon jumps: by chance, on low ammo, on refire, and to a flash state.</td>
+<td>same names</td>
+</tr>
+<tr>
+<td><code>A_ConsumeAmmo</code></td>
+<td>Uses ammo.</td>
+<td><code>A_ConsumeAmmo</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="dehextra-and-dsdhacked">DEHEXTRA and DSDHacked</h3>
+<p>Things, states, sprites and sounds past vanilla's are numbered without limit. A thing past the stock ones is a
+DECORATE class named <code>Deh_Actor_&lt;N&gt;</code>, so DECORATE can replace or inherit from it.</p>
+<h2 id="decorate">DECORATE</h2>
+<h3 id="flags">Flags</h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+FULLVOLSEE</code></td>
+<td>The see sound plays at full volume, everywhere on the map.</td>
+</tr>
+<tr>
+<td><code>+MAP07BOSS1</code>, <code>+MAP07BOSS2</code></td>
+<td>Counts as MAP07's Mancubus (lowers tag 666) or Arachnotron (raises tag 667).</td>
+</tr>
+<tr>
+<td><code>+E1M8BOSS</code>, <code>+E2M8BOSS</code>, <code>+E3M8BOSS</code>, <code>+E4M6BOSS</code>, <code>+E4M8BOSS</code></td>
+<td>Counts as that map's boss.</td>
+</tr>
+</tbody>
+</table>
+<p>A boss flag acts through <code>A_BossDeath</code> in the actor's death state, on maps whose MAPINFO has the matching special
+(<code>map07special</code>, <code>baronspecial</code>, <code>cyberdemonspecial</code>, <code>spidermastermindspecial</code>, or <code>e1m8special</code> and its kin).
+When every monster that counts is dead, the map's special runs.</p>
+<p>The groups are the properties <code>InfightingGroup</code>, <code>ProjectileGroup</code> and <code>SplashGroup</code>
+(<a href="decorate/UZDoom_features.html">UZDoom's DECORATE features</a>).</p>
+<h3 id="codepointers-1">Codepointers</h3>
+<p>Every codepointer above can also be called from DECORATE under the name in the <em>Runs as</em> column. In DECORATE,
+angles and pitches are in degrees and offsets in map units, and every argument is optional.</p>
+<p>An Imp that throws three fireballs, 10 degrees apart:</p>
+<pre><code>actor ZxFireball : DoomImp replaces DoomImp
+{
+  States
+  {
+  Missile:
+    TROO EF 8 A_FaceTarget
+    TROO G 6 A_MonsterProjectile(&quot;DoomImpBall&quot;, -10)
+    TROO G 0 A_MonsterProjectile(&quot;DoomImpBall&quot;, 0)
+    TROO G 0 A_MonsterProjectile(&quot;DoomImpBall&quot;, 10)
+    Goto See
+  }
+}
+</code></pre>
+<p><strong>ZandroX only</strong>: UZDoom names these <code>MBF21_*</code> and gives them to DeHackEd alone, so DECORATE that calls them
+does not load in UZDoom. A mod meant for both should use DeHackEd for them, or UZDoom's own functions.</p>
+<h2 id="online">Online</h2>
+<p>The server runs the monsters' codepointers and decides every death, and clients receive the results.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<ul>
+<li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/mbf21/README.md">features/mbf21</a>: the DeHackEd fields, flag tables, groups
+and the conformance patch that uses every MBF21 field and codepointer.</li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="boom-mapsets.html"><span>Previous</span>Boom and MBF mapsets</a><span></span></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/MBF21.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#dehacked">DeHackEd</a></li><li class="l3"><a href="#thing-fields">Thing fields</a></li><li class="l3"><a href="#thing-flags-mbf21-bits">Thing flags (MBF21 Bits)</a></li><li class="l3"><a href="#weapon-fields">Weapon fields</a></li><li class="l3"><a href="#frame-fields">Frame fields</a></li><li class="l3"><a href="#codepointers">Codepointers</a></li><li class="l3"><a href="#dehextra-and-dsdhacked">DEHEXTRA and DSDHacked</a></li><li class="l2"><a href="#decorate">DECORATE</a></li><li class="l3"><a href="#flags">Flags</a></li><li class="l3"><a href="#codepointers-1">Codepointers</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

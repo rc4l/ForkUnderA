@@ -1117,7 +1117,6 @@ static void WelcomeAddWadFolder(HWND hDlg)
 static const struct { int radio, backend; } kWelcomeRadios[] = {
 	{ IDC_WELCOME_VULKAN, zx::hwrender::kVidBackendVulkan },
 	{ IDC_WELCOME_OPENGL, zx::hwrender::kVidBackendOpenGL },
-	{ IDC_WELCOME_GL, zx::hwrender::kVidBackendGL },
 };
 
 static int WelcomeRadioFor( int backend )

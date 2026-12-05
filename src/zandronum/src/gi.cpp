@@ -42,12 +42,24 @@
 #include "i_system.h"
 #include "v_video.h"
 #include "g_level.h"
+#include "c_cvars.h"
+#include "features/gameinfo-movespeed/computation/movespeed_compute.h"
 
 gameinfo_t gameinfo;
 
 // [ZandroX] uzdoom@a1cc548af: normforwardmove/normsidemove GAMEINFO keys set
 // these console-turbo movement defaults (defined in g_game.cpp).
-extern float normforwardmove[2], normsidemove[2];
+extern float normforwardmove[4], normsidemove[4];
+EXTERN_CVAR(Float, turbo)
+
+void GI_ResetMoveSpeeds()
+{
+	normforwardmove[0] = zx::movespeed::kNormForwardMove[0];
+	normforwardmove[1] = zx::movespeed::kNormForwardMove[1];
+	normsidemove[0] = zx::movespeed::kNormSideMove[0];
+	normsidemove[1] = zx::movespeed::kNormSideMove[1];
+	turbo.Callback();
+}
 
 const char *GameNames[17] =
 {
@@ -215,8 +227,6 @@ namespace
 	{
 		// PARSE-ONLY (menu/statscreen/renderer values inert here)
 		{ "usepausestring",			ZXGI_PARSEONLY,   "c98042ed0" },
-		{ "cheatKey",				ZXGI_PARSEONLY,   "a1cc548af" },
-		{ "easyKey",				ZXGI_PARSEONLY,   "a1cc548af" },
 		{ "menuslidercolor",		ZXGI_PARSEONLY,   "a1cc548af" },
 		{ "menusliderbackcolor",	ZXGI_PARSEONLY,   "a2b8ad79e" },
 		{ "statscreen_authorfont",	ZXGI_PARSEONLY,   "3e9921696" },
@@ -266,7 +276,8 @@ void FMapInfoParser::ParseGameInfo()
 	sc.MustGetToken('{');
 	while(sc.GetToken())
 	{
-		if (sc.TokenType == '}') return;
+		// [Doruk-Aksoy] As UZDoom ends its parse, the turbo callback turns the GAMEINFO speeds into the moves the player sends.
+		if (sc.TokenType == '}') { turbo.Callback(); return; }
 
 		sc.TokenMustBe(TK_Identifier);
 		FString nextKey = sc.String;

@@ -25,8 +25,7 @@ a clientside script's stays on its client. Saved since SAVEVER 4551.
 - `p_acs.cpp` (ACSF 400), `features/acs-argcount` (its six arguments), `p_lnspec.cpp`/`actionspecials.h` (277, 278).
 - `features/gamecopy/gamecopy.cpp` (`ChangePlane`: a glow change re-bakes the walls round the plane).
 - Readers: `features/levelmesh/wallcache.cpp` (`BakeWallGlow`), `features/sprites/spritebuild.cpp` and `pspritebuild.cpp` (the floor's glow
-  on sprites and the weapon), and the legacy GL's `gl/scene/gl_walls.cpp`/`gl_wall.h` (the wall saves its planes' glows with its flats;
-  `gl_wallcache.cpp`'s size pins) and `features/gldefs/glow.cpp` (`gl_CheckSpriteGlow`).
+  on sprites and the weapon) and `features/gldefs/glow.cpp` (`gl_CheckSpriteGlow`).
 - `features/net-replication`, `sv_commands.*`, `cl_main.cpp`, `network_enums.h`, `protocolspec/spec.misc.txt`; `mcp_rpc.cpp`
   (`world.sectorstate`'s `glow`).
 

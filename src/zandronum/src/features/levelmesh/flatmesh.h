@@ -73,26 +73,10 @@ struct StackViewInfo
 int AddStackWall(const FPortal *portal, float x1, float y1, float x2, float y2, const float *zb, const float *zt);
 // [rc4l] Start the frame's stacked views, their sky surfaces, the stacked views' and skyboxes' walk bits and the line mirrors walked afresh, for walks outside GL.
 void BeginPortalViews();
-// [rc4l] Whether those came from walks outside GL since GL last walked.
+// [rc4l] Whether this frame's walks have derived them.
 bool PortalViewsDerived();
 // [rc4l] A line mirror's sheen light, kept with its linedef.
 struct MirrorSheenShade { int line; MeshPiece shade; };
-// [rc4l] All of that, exchanged with `other`, so a derivation can be compared against what GL's walks captured.
-struct PortalViewState
-{
-	PortalViewState();
-	int stackUsed;
-	TArray<const void *> portals;
-	TArray<StackViewInfo> info;
-	TArray<TArray<MeshVertex> > walls, sky;
-	TArray<unsigned int> bits;
-	TArray<TArray<int> > marked;
-	TArray<bool> needsClear;
-	bool skyboxWalked;
-	TArray<int> mirrors;
-	TArray<MirrorSheenShade> sheens;
-};
-void SwapPortalViews(PortalViewState &other);
 // [rc4l] At level load: how many stacked views the level can show at once, one per sector-stack portal it has, which sizes the walk bits, the sky lists and the views' slots.
 void SetStackViewCapacity(int views);
 int StackViewCapacity();
@@ -163,11 +147,7 @@ void ApplyFullbright(zx::materials::MaterialRef mat, FColormap &cm, int &lightLe
 // [rc4l] Re-bakes every height transfer's planes when the view has crossed into another area (ComputeViewArea), as an eye dipping under a lake's surface does; call once a frame with the view set.
 void RefreshTransferArea();
 
-// [rc4l] Every flat in the level, from the map, with no GLFlat involved.
-//
-// The companion to BakeLevelFromMap for walls, and the other half of what fua_dg_standalone needs:
-// GL's walk is what produces GLFlats, so with it cut out the floors and ceilings have to come from
-// somewhere else. Returns how many planes it built.
+// [rc4l] Every flat in the level, from the map, the companion to BakeLevelFromMap for walls; returns how many planes it built.
 int BakeFlatsFromMap();
 
 // One sector's planes again after it has moved -- see the definition for why the stamp cannot notice.

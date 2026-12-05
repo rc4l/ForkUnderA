@@ -56,6 +56,7 @@
 #include "r_utility.h"
 #include "menu/menu.h"
 #include "features/crashreport/zx_crashreport.h"
+#include "features/materials/computation/hqresize_compute.h"   // [Doruk-Aksoy] ComputeHqResizeModeBuilt
 #include "textures/textures.h"
 // [BB] New #includes.
 #include "chat.h"
@@ -1200,9 +1201,24 @@ void M_ClearMenus ()
 //
 //=============================================================================
 
-void M_Init (void) 
+// [Doruk-Aksoy] The HQ resize modes this build cannot draw taken out of their menu, which GL (Legacy)'s frame buffer did once for its own launches only.
+static void PruneHqResizeModes()
+{
+#ifdef _MSC_VER
+	const bool msvc = true;
+#else
+	const bool msvc = false;
+#endif
+	FOptionValues **opt = OptionValues.CheckKey("HqResizeModes");
+	if (opt == NULL) return;
+	for (int i = (*opt)->mValues.Size() - 1; i >= 0; i--)
+		if (!zx::materials::ComputeHqResizeModeBuilt((*opt)->mValues[i].Value, msvc)) (*opt)->mValues.Delete(i);
+}
+
+void M_Init (void)
 {
 	M_ParseMenuDefs();
+	PruneHqResizeModes();
 	M_CreateMenus();
 }
 

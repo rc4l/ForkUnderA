@@ -2233,7 +2233,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// would short-circuit it away and leave everything after it reading from the wrong offset.
 	const FString clientLumpChecksum = pByteStream->ReadString();
 
-	if ( sv_pure && strcmp ( clientLumpChecksum.GetChars(), g_lumpsAuthenticationChecksum.GetChars() ) )
+	if ( sv_pure && !NETWORK_IsAcceptedLumpChecksum( clientLumpChecksum.GetChars() ))
 	{
 		// Client fails the lump authentication.
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_PROTECTED_LUMP_AUTHENTICATIONFAILED );

@@ -170,3 +170,11 @@ TEST(ModelPose, ASlotBlendsOnlyBetweenDifferentFramesOfAModelThatInterpolates)
 	EXPECT_FLOAT_EQ(0.f, ComputeModelSlotBlend(false, true, 0.25));
 	EXPECT_FLOAT_EQ(0.f, ComputeModelSlotBlend(true, false, 0.25));
 }
+
+TEST(ComputeModelTicFraction, BlendsAtTheViewsFractionUnlessTheWorldStandsStill)
+{
+	EXPECT_FLOAT_EQ(0.75f, zx::sprites::ComputeModelTicFraction(0.75f, false, false));
+	EXPECT_FLOAT_EQ(0.f, zx::sprites::ComputeModelTicFraction(0.75f, true, false));
+	// [Doruk-Aksoy] fua_debug_ticfrac stands a paused frame at its own fraction.
+	EXPECT_FLOAT_EQ(1.f, zx::sprites::ComputeModelTicFraction(1.f, true, true));
+}

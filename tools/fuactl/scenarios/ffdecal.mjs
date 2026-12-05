@@ -1,8 +1,8 @@
-// [rc4l] Decals glued to a 3D floor's side, GL against Vulkan from one frame: exit 0 when Vulkan draws them on the slab's face, as GL draws a wall's decals on each of its 3D floor blocks.
+// [rc4l] Decals glued to a 3D floor's side, UZDoom against ours: exit 0 when Vulkan draws them on the slab's face, as UZDoom draws a wall's decals on each of its 3D floor blocks.
 //
 // usage:  node scenarios/ffdecal.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 
 const DECAL_THING = 9200;
@@ -37,15 +37,16 @@ export function buildFFDecalWad() {
     lightlevel: 192 }, (edge) => (edge === "west"
     ? { side: { texturemiddle: "STARTAN2" }, line: { special: SPECIAL.Sector_Set3DFloor, arg0: TARGET_TAG, arg1: 1, arg2: 0, arg3: 255 } }
     : { side: { texturemiddle: "STARTAN2" } }));
-  m.thing({ x: 512, y: 128, angle: 90, type: 1 });
+  m.thing({ x: 512, y: 132, angle: 90, type: 1 });
   m.thing({ x: 440, y: 368, height: 72, angle: 270, type: DECAL_THING, arg0: 1 });
   m.thing({ x: 584, y: 368, height: 120, angle: 270, type: DECAL_THING, arg0: 2 });
   return wad([{ name: "DECALDEF", data: DECALDEF }, ...mapLumps("MAP01", m)]);
 }
 
 // [rc4l] Square on to the slab's face, and at an angle.
+// [Doruk-Aksoy] Facing from 252 units, as 256 put texel edges exactly on pixel centres, which each implementation rounds its own way.
 export const VANTAGES = [
-  { name: "facing", at: { x: 512, y: 128, z: 0, angle: 90, pitch: 0 } },
+  { name: "facing", at: { x: 512, y: 132, z: 0, angle: 90, pitch: 0 } },
   { name: "oblique", at: { x: 300, y: 160, z: 0, angle: 60, pitch: 0 } },
 ];
 
@@ -57,4 +58,4 @@ export const BOXES = { MAP01: {
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "ffdecal", wad: buildFFDecalWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, pinTics: true }));

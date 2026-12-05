@@ -1,4 +1,4 @@
-// [rc4l] A lake whose surface is a height transfer's fake floor, GL against Vulkan: exit 0 when Vulkan shows the surface at the control sector's height from the shore, and under it the control sector's floor, underside and blue light, as GL does.
+// [rc4l] A lake whose surface is a height transfer's fake floor, UZDoom against ours: exit 0 when Vulkan shows the surface at the control sector's height from the shore, and under it the control sector's floor, underside and blue light, as UZDoom does.
 //
 // usage:  node scenarios/transferheights.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

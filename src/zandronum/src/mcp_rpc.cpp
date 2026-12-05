@@ -33,7 +33,6 @@
 #include "d_protocol.h"
 #include "v_video.h"   // [rc4l] screen, for input.windowpoint
 #include "mcp_hud.h"
-#include "mcp_glperf.h"
 #include "mcp_ticprof.h"
 #include "mcp_simtrace.h"
 #include "features/server-browser/browser.h"
@@ -73,6 +72,9 @@
 #include "g_shared/sbar.h"	// [rc4l] ST_FormatMapName
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
+#include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
+
+extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
 // From mcp_bridge.cpp -- send one framed NDJSON line to every connected client (thread-safe).
 void MCP_Bridge_SendJson( const char *json );
@@ -257,6 +259,13 @@ void MCP_SimPreTic()
 {
 	g_ticsThisFrame++; // frame-composition accounting for perf.capture's worst-frame report
 
+	// [Doruk-Aksoy] A step stops at its target here, as the frame's own check let a frame that ran several tics pass it; MCP_RPC_Tick still reports it.
+	if ( zx::mcp::ComputeStepHoldsTic( g_stepping, gamestate == GS_LEVEL, level.time, g_stepTarget ) )
+	{
+		paused = 1;
+		g_bridgePaused = true;
+	}
+
 	if ( g_pauseAtArmed && gamestate == GS_LEVEL && level.time >= g_pauseAtTic )
 	{
 		g_pauseAtArmed = false;
@@ -341,15 +350,6 @@ void MCP_RPC_Tick()
 	for ( std::string &text : zx::mcp::ComputeReleaseCommands( s_heldCommands, gamestate == GS_STARTUP ) )
 		AddCommandString( const_cast<char *>( text.c_str() ), 0 );
 
-	// GPU profiler (gl.timers): the render-thread anchors accumulate timer-query results across frames;
-	// when a capture completes, its report is waiting here and goes out as a "glperf" event, mirroring
-	// the "perf" event above. Poll is cheap (a bool) when nothing is capturing.
-	{
-		std::string glperf;
-		if ( MCP_GLPerf_ReportReady( glperf ) )
-			EmitEvent( "glperf", glperf );
-	}
-
 	// Per-tic sim profiler (perf.ticprof): when the armed tic count completes, the per-tic report
 	// goes out as a "ticprof" event.
 	{
@@ -409,9 +409,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"ping\",\"capabilities\",\"console.exec\","
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
-			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\",\"gl.timers\",\"renderer.info\","
+			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
 			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
-			"],\"events\":[\"out\",\"stepped\",\"perf\",\"glperf\",\"ticprof\",\"trace\"]}" );
+			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
 	{
@@ -440,6 +440,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"map\":\"" + zx::json::ComputeJsonEscape( level.MapName.GetChars() ) + "\"";
 		// [rc4l] The level's effective compat flags (the cvars with MAPINFO, COMPLVL and the per-map table applied), for compat parity tests.
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
+		// [Doruk-Aksoy] The map's MAPINFO brightfog (-1 when it leaves it to the player) and the one in effect, for MAPINFO parity tests.
+		body += ",\"mapbrightfog\":" + I( glset.map_brightfog ) + ",\"brightfog\":" + B( glset.brightfog );
+		// [Doruk-Aksoy] The walk and run moves the player sends, which GAMEINFO's normforwardmove and normsidemove set (features/gameinfo-movespeed).
+		body += ",\"forwardmove\":[" + I( (int)forwardmove[0] ) + "," + I( (int)forwardmove[1] ) + "],\"sidemove\":[" + I( (int)sidemove[0] ) + "," + I( (int)sidemove[1] ) + "]";
 		// [rc4l] The level's name and the title the automap draws, for MAPINFO and UMAPINFO parity tests.
 		FString title;
 		ST_FormatMapName( title );
@@ -1484,24 +1488,6 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			(double)mo->angle * 360.0 / 4294967296.0,
 			(double)(signed int)mo->pitch * 360.0 / 4294967296.0 );
 		SendOk( id, body.GetChars() );
-	}
-	else if ( cmd == "gl.timers" )
-	{
-		// Arm a GPU-time capture. The per-zone breakdown (opaque scene / translucent / 2D) + whole-frame
-		// GPU ms arrive asynchronously as a "glperf" event once `frames` frames are timed, exactly like
-		// perf.capture's "perf" event. Warmup frames are discarded to drop scene-change one-time costs.
-		long frames = 120, warmup = 3;
-		GetInt( args, "frames", frames );
-		GetInt( args, "warmup", warmup );
-		if ( frames < 1 ) frames = 1;
-		MCP_GLPerf_BeginCapture( (int)frames, warmup > 0 ? (int)warmup : 0 );
-		SendOk( id, std::string( "{\"capturing\":true,\"frames\":" ) + I( frames ) + ",\"warmup\":" + I( warmup ) + "}" );
-	}
-	else if ( cmd == "renderer.info" )
-	{
-		// Renderer identity + whether GL timer queries are usable on this driver (so a caller knows
-		// whether gl.timers will return real numbers before arming a capture).
-		SendOk( id, MCP_GLPerf_RendererInfo() );
 	}
 	else if ( cmd == "net.bandwidth" )
 	{

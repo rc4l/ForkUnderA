@@ -28,7 +28,9 @@ class BanFile
 public:
 	explicit BanFile( const std::string &contents )
 	{
-		_path = std::string( ::testing::TempDir( )) + "fua_bantest_" + std::to_string( ++s_counter ) + ".txt";
+		// [Doruk-Aksoy] Named by the running test too, as ctest runs each test in a process of its own whose counter starts at 1 alike.
+		const ::testing::TestInfo *test = ::testing::UnitTest::GetInstance( )->current_test_info( );
+		_path = std::string( ::testing::TempDir( )) + "fua_bantest_" + test->test_suite_name( ) + "_" + test->name( ) + "_" + std::to_string( ++s_counter ) + ".txt";
 		std::ofstream out( _path.c_str( ));
 		out << contents;
 		out.close( );

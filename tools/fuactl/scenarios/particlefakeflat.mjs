@@ -1,5 +1,5 @@
-// [Doruk-Aksoy] Particles in a height transfer's sector, Vulkan standalone held to GL by the sprite check: exit 0 when the fountain's particles are drawn and none differs from
-// GL's, as a particle queued with the walk's fake flat once read it after that flat died (DnD on Eviternity II's Boreas crashed in DeriveParticle; a later flat's light showed first).
+// [Doruk-Aksoy] Particles in a height transfer's sector: exit 0 when the fountain's particles are drawn and the engine lives, as a particle queued with the walk's fake flat once read it
+// after that flat died (DnD on Eviternity II's Boreas crashed in DeriveParticle).
 //
 // usage:  node scenarios/particlefakeflat.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -34,13 +34,12 @@ export function buildParticleFakeFlatWad() {
 // [Doruk-Aksoy] From the shore, both lakes ahead, the near one with the fountain walked first.
 export const VANTAGES = [{ name: "shore", at: { x: 512, y: 128, z: 0, angle: 90, pitch: 15 } }];
 
-// [Doruk-Aksoy] The fountain's particles drawn, then every sprite and particle held to GL's since the launch.
+// [Doruk-Aksoy] The fountain's particles drawn.
 export const COUNTER = [
   { command: "fua_particles", label: "particles drawn", pattern: "particles: (\\d+) drawn", floor: 1 },
-  { command: "fua_sprite_report", label: "sprites and particles that differed from GL's", pattern: "(\\d+) differed", ceiling: 0 },
 ];
 
-export const SIDES = [{ name: "standalone", glBeside: true, cvars: { fua_dg_standalone: 1, fua_sprite_check: 1 } }];
+export const SIDES = [{ name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "particlefakeflat", wad: buildParticleFakeFlatWad(), maps: ["MAP01"],
   vantages: VANTAGES, counter: COUNTER, sides: SIDES, holdTics: 70 }), compareCounter);

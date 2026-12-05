@@ -18,9 +18,18 @@ struct ConfigReset
 	const char *cvar;
 };
 
-// [Doruk-Aksoy] The Version-fua a config saved by this build carries, the highest version in the table.
+// [Doruk-Aksoy] An ini section renamed in configs saved before `version`.
+struct ConfigRename
+{
+	int version;
+	const char *from;
+	const char *to;
+};
+
+// [Doruk-Aksoy] The Version-fua a config saved by this build carries, the highest version in either table.
 int ComputeConfigVersion();
 int ComputeConfigVersion(const ConfigReset *table, size_t count);
+int ComputeConfigVersion(const ConfigRename *table, size_t count);
 
 // [Doruk-Aksoy] The Version-fua a config last saved, 0 when it has none or it is unreadable.
 int ComputeConfigLastVersion(const char *saved);
@@ -28,6 +37,10 @@ int ComputeConfigLastVersion(const char *saved);
 // [Doruk-Aksoy] The cvars a config last saved at `lastVersion` resets, each once, in table order.
 std::vector<const char *> ComputeConfigResets(int lastVersion);
 std::vector<const char *> ComputeConfigResets(const ConfigReset *table, size_t count, int lastVersion);
+
+// [Doruk-Aksoy] The sections a config last saved at `lastVersion` renames, in table order.
+std::vector<ConfigRename> ComputeConfigRenames(int lastVersion);
+std::vector<ConfigRename> ComputeConfigRenames(const ConfigRename *table, size_t count, int lastVersion);
 
 }} // namespace zx::configmigrate
 

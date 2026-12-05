@@ -1,7 +1,6 @@
 # features/dynlights
 
-The dynamic light actors as game data, which both renderers light by. They were GL's (`gl/dynlights/`),
-so every module that lit a sprite or a wall included GL's headers to see a light.
+The dynamic light actors as game data, which the renderer lights by, moved from GL's `gl/dynlights/`.
 
 - `dynlight.h`, `a_dynlight.cpp`: `ADynamicLight` and the Vavoom lights (point, pulse, flicker, sector and
   colour lights, as GLDEFS and DECORATE spawn them), what each touches (`FLightNode` lists on sidedefs and
@@ -83,8 +82,6 @@ links itself (`features/hwrender/diligent/dglights.cpp`, `features/sprites/sprit
 
 ## In-engine hooks
 
-- `gl/dynlights/gl_dynlight.h`: includes `dynlight.h` in place of the declarations it held.
-- `gl/shaders/gl_texshader.h`: includes `cycler.h`.
 - `g_game.cpp`, `p_setup.cpp`: the light actors, through `dynlight.h`.
 - `features/frame/levelrenderer.cpp`, `EndSerialize`: `gl_MoveSavedLights` on load, before the lights attach again.
 - `features/gldefs/lightsettings.cpp`: `r_lights_intensity` starts a new light settings generation.

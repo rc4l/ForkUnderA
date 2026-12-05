@@ -122,18 +122,16 @@ else( WIN32 )
 	else( APPLE )
 		option( NO_GTK "Disable GTK+ dialogs (Not applicable to Windows)" )
 		option( VALGRIND "Add special Valgrind sequences to self-modifying code" )
-		# [BB] Added SERVERONLY, NO_SOUND and NO_GL.
+		# [BB] Added SERVERONLY and NO_SOUND.
 		option( SERVERONLY "Build a server only binary" )
 		option( NO_SOUND "Turn of sound support" )
-		option( NO_GL "Turn of OpenGL support" )
 		# [rc4l] OpenAL is the only sound backend; FMOD was removed for GPL compliance.
 		option( NO_OPENAL "Disable the OpenAL sound backend" OFF )
 
-		# [BB] The server doesn't need sound, GTK or OpenGL.
+		# [BB] The server doesn't need sound or GTK.
 		if( SERVERONLY )
 			set( NO_SOUND ON )
 			set( NO_GTK ON )
-			set( NO_GL ON )
 			# [rc4l] NO_REPLAY is forced beside its own option() further down, NOT here, and the
 			# asymmetry is a trap rather than a style choice. The three switches above survive being
 			# set here only because their option() calls happen just above; option( NO_REPLAY ) is
@@ -203,19 +201,14 @@ else( WIN32 )
 		set( NO_OPENAL ON )
 	endif( NO_SOUND )
 
-	# [BB] Turning off OpenGL needs special handling in the code, activated with the define NO_GL.
-	if( NO_GL )
-		add_definitions( -DNO_GL=1 )
-	endif( NO_GL )
 endif( WIN32 )
 
 if( X64 )
 	set( NO_ASM ON )
 endif( X64 )
 
-# Check if we have OpenGL
-# [BB] Only if necessary
-if( NOT NO_GL )
+# [Doruk-Aksoy] The system OpenGL library, which the backend's OpenGL device and its start-up probe call.
+if( FUA_OPENGL )
 	if( NOT OPENGL_FOUND )
 		message( FATAL_ERROR "OpenGL is required for building." )
 	endif( NOT OPENGL_FOUND )
@@ -226,7 +219,7 @@ if( NOT NO_GL )
 	# only Windows enforced the removal. The linker is part of the tripwire now.
 	set( ZDOOM_LIBS ${ZDOOM_LIBS} ${OPENGL_gl_LIBRARY} )
 	include_directories( ${OPENGL_INCLUDE_DIR} )
-endif( NOT NO_GL )
+endif( FUA_OPENGL )
 
 
 if( NOT NO_OPENAL )
@@ -369,29 +362,6 @@ if( NOT NO_ASM )
 		set( ASM_SOURCES ${ASM_SOURCES} "${ASM_OUTPUT_${infile}}" )
 	ENDMACRO( ADD_ASM_FILE )
 endif( NOT NO_ASM )
-
-# [rc4l] Flight 1 (upstream 69af73d9b/94b06900c): real GLEW on every platform -- glewInit()
-# replaces the hand-rolled loader (gl/api), so later GL3+ entry points arrive without hand-adding
-# each one. The server build has no GL and skips this.
-if( NOT NO_GL )
-	find_path( GLEW_INCLUDE_DIR GL/glew.h
-		PATHS "/usr/include" "/usr/local/include" "/opt/homebrew/include" )
-	find_library( GLEW_LIBRARY NAMES GLEW glew32
-		PATHS "/usr/lib" "/usr/local/lib" "/opt/homebrew/lib" )
-
-	if( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
-		message( STATUS "GLEW found: ${GLEW_LIBRARY} (${GLEW_INCLUDE_DIR})" )
-	else( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
-		message( SEND_ERROR "GLEW is required for the client build (include=${GLEW_INCLUDE_DIR} lib=${GLEW_LIBRARY})" )
-	endif( GLEW_INCLUDE_DIR AND GLEW_LIBRARY )
-	if( FUA_GLEW_BUNDLED )
-		# [Doruk-Aksoy] One GLEW in the binary: Diligent's static copy, its header and GLEW_STATIC with it, where the DLL's would leave Diligent's half unresolved.
-		set( GLEW_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/ThirdParty/glew/include" )
-		set( ZDOOM_LIBS ${ZDOOM_LIBS} glew-static )
-	else()
-		set( ZDOOM_LIBS ${ZDOOM_LIBS} "${GLEW_LIBRARY}" )
-	endif()
-endif( NOT NO_GL )
 
 # Decide on SSE setup
 
@@ -612,7 +582,7 @@ option( NO_REPLAY "Disable the FUA instant-replay video feature" OFF )
 #
 # Forced HERE, immediately after the option(), and it has to be: option() creates the cache entry
 # from its own default, so anything set before this line is discarded under CMP0077 OLD. That is why
-# the SERVERONLY block cannot do what it does for NO_SOUND, NO_GTK and NO_GL.
+# the SERVERONLY block cannot do what it does for NO_SOUND and NO_GTK.
 if( SERVERONLY )
 	set( NO_REPLAY ON )
 	message( STATUS "FUA replay: disabled for SERVERONLY -- a headless build has no frame to capture" )
@@ -690,11 +660,6 @@ else( NOT DYN_FLUIDSYNTH )
 	set( ZDOOM_LIBS ${ZDOOM_LIBS} ${CMAKE_DL_LIBS} )
 endif( NOT DYN_FLUIDSYNTH )
 
-# [rc4l] GLEW include dir for all client platforms (Flight 1).
-if( NOT NO_GL )
-	include_directories( "${GLEW_INCLUDE_DIR}" )
-endif( NOT NO_GL )
-
 # Start defining source files for ZDoom
 set( PLAT_WIN32_SOURCES
 	features/materials/hqnx_asm/hq2x_asm.cpp
@@ -718,7 +683,7 @@ set( PLAT_WIN32_SOURCES
 	win32/i_movie.cpp
 	win32/i_system.cpp
 	win32/st_start.cpp
-	win32/win32gliface.cpp
+	win32/win32video_backend.cpp
 	win32/win32video.cpp )
 # [BB] Add files for G15 support and the Windows server console.
 set( PLAT_WIN32_SOURCES ${PLAT_WIN32_SOURCES}
@@ -747,7 +712,6 @@ set( PLAT_SDL_SOURCES
 	posix/sdl/i_system.cpp
 	posix/sdl/sdlhost_desktop.cpp
 	posix/sdl/sdlvideo.cpp
-	posix/sdl/sdlglvideo.cpp
 	posix/sdl/st_start.cpp
 	features/app-icon/appicon.cpp )
 
@@ -801,7 +765,7 @@ else( WIN32 )
 	set( SYSTEM_SOURCES_DIR posix )
 
 	# [rc4l] uzdoom@1433bf3f7: the shared POSIX tier and the selected backend are separate include
-	# roots -- headers like gl_framebuffer.h include "sdlglvideo.h" unprefixed and resolve through
+	# roots -- headers like backendfb.h include a backend header unprefixed and resolve through
 	# the backend dir, exactly as they used to through the flat sdl/.
 	#
 	# [rc4l] macOS uses upstream's native Cocoa backend (uzdoom@108dcf122); Linux uses SDL2. The
@@ -950,63 +914,6 @@ elseif( FLUIDSYNTH_FOUND )
 endif( DYN_FLUIDSYNTH )
 
 # [BB] Only complile the gl sources, if we want GL support.
-if( NOT NO_GL )
-	set( GL_SOURCES
-		gl/data/gl_data.cpp
-	gl/data/gl_matrix.cpp
-		gl/data/gl_vertexbuffer.cpp
-		gl/utility/gl_clock.cpp
-		gl/utility/gl_geometric.cpp
-		gl/renderer/gl_renderer.cpp
-		gl/renderer/gl_renderstate.cpp
-		gl/renderer/gl_lightdata.cpp
-		gl/textures/gl_hwtexture.cpp
-		gl/textures/gl_texture.cpp
-		gl/textures/gl_material.cpp
-	gl/textures/gl_samplers.cpp
-		gl/scene/gl_bsp.cpp
-		gl/scene/gl_wallcache.cpp
-		gl/scene/gl_clipper.cpp
-		gl/scene/gl_decal.cpp
-		gl/scene/gl_drawinfo.cpp
-		gl/scene/gl_flats.cpp
-		gl/scene/gl_walls.cpp
-		gl/scene/gl_sprite.cpp
-	gl/scene/gl_spriteview.cpp
-		gl/scene/gl_skydome.cpp
-		gl/scene/gl_renderhacks.cpp
-		gl/scene/gl_weapon.cpp
-		gl/scene/gl_scene.cpp
-		gl/scene/gl_sky.cpp
-		gl/scene/gl_portal.cpp
-		gl/scene/gl_walls_draw.cpp
-		gl/scene/gl_vertex.cpp
-		gl/scene/gl_spritelight.cpp
-		gl/stereo3d/gl_stereo3d.cpp
-		gl/stereo3d/gl_stereo_cvars.cpp
-		gl/stereo3d/gl_stereo_leftright.cpp
-		gl/stereo3d/scoped_view_shifter.cpp
-		gl/stereo3d/gl_anaglyph.cpp
-		gl/dynlights/gl_dynlight1.cpp
-	gl/dynlights/gl_lightbuffer.cpp
-			gl/shaders/gl_shader.cpp
-		gl/shaders/gl_texshader.cpp
-		gl/system/gl_interface.cpp
-		gl/system/gl_framebuffer.cpp
-		gl/system/gl_menu.cpp
-		gl/system/gl_wipe.cpp
-		gl/models/gl_models.cpp
-		# [rc4l] Side by side compares against GL's own frame (its window is an OpenGLFrameBuffer), so it goes wherever GL does.
-		features/sidebyside/sidebyside.cpp
-		features/sidebyside/glchecks.cpp
-		features/sidebyside/surfaceverify.cpp
-		# [rc4l] The hitbox overlay's GL drawing; its geometry and the backend's lines are features/hitboxviz/hitboxviz.cpp, which every build has.
-		features/hitboxviz/hitboxviz_gl.cpp
-	)
-else( NOT NO_GL )
-	set( GL_SOURCES posix/sdl/glstubs.cpp )
-endif( NOT NO_GL )
-
 
 # Project files should be aware of the header files. We can GLOB these since
 # there's generally a new cpp for every header so this file will get changed
@@ -1037,20 +944,8 @@ file( GLOB HEADER_FILES
 	textures/*.h
 	thingdef/*.h
 	xlat/*.h
-	gl/*.h
-	gl/api/*.h
-	gl/data/*.h
-	gl/dynlights/*.h
 	features/materials/hqnx/*.h
 	features/materials/hqnx_asm/*.h
-	gl/models/*.h
-	gl/renderer/*.h
-	gl/scene/*.h
-	gl/stereo3d/*.h
-	gl/shaders/*.h
-	gl/system/*.h
-	gl/textures/*.h
-	gl/utility/*.h
 	*.h
 )
 
@@ -1178,6 +1073,7 @@ set( ONLINE_SOURCES
 	features/net/zx_resolve.cpp
 	features/net/zx_httpfile.cpp
 	features/net/zx_httpfile_win.cpp
+	features/net/zx_curlexit.cpp
 	features/wad-library/zx_wadlibrary.cpp
 	features/wad-library/computation/wadlibrary_compute.cpp
 	features/wad-library/computation/loadorder_compute.cpp
@@ -1556,7 +1452,6 @@ add_executable( zdoom WIN32
 	menu/playermenu.cpp
 	menu/readthis.cpp
 	menu/videomenu.cpp
-	${GL_SOURCES}
 	oplsynth/fmopl.cpp
 	oplsynth/nukedopl3.cpp
 	oplsynth/musicblock.cpp
@@ -1680,7 +1575,6 @@ add_executable( zdoom WIN32
 	features/host-command/zx_hostcommand.cpp
 	features/playerclass-fallback/zx_playerclassfallback.cpp
 	features/fua-caching/fua_caching.cpp
-	features/fua-caching/fua_warmup.cpp
 	features/music-cache/musiccache.cpp
 	features/iwad-registry/zx_iwadregistry.cpp
 	${ONLINE_SOURCES}
@@ -1855,7 +1749,7 @@ add_executable( zdoom WIN32
 	features/sprites/computation/pspritequad_compute.cpp
 	features/frame/computation/actorcull_compute.cpp
 	features/frame/computation/cameraseen_compute.cpp
-	features/frame/computation/frameroute_compute.cpp
+	features/frame/computation/overlaypicture_compute.cpp
 	features/frame/computation/viewtrace_compute.cpp
 	features/frame/computation/framestall_compute.cpp
 	features/tic-pacing/computation/pacing_compute.cpp
@@ -1895,14 +1789,12 @@ add_executable( zdoom WIN32
 	features/surfaces/planeuv.cpp
 	features/horizon/horizon.cpp
 	features/horizon/computation/horizon_compute.cpp
-	features/glportal/computation/glportal_compute.cpp
 	# [rc4l] The decisions the Diligent backend used to make inline, where they can be tested.
 	features/hwrender/computation/surfaceorder_compute.cpp
 	features/hwrender/computation/passname_compute.cpp
 	features/hwrender/computation/mirrorsheen_compute.cpp
 	features/hwrender/computation/desaturate_compute.cpp
 	features/hwrender/computation/lightside_compute.cpp
-	features/hwrender/computation/walllight_compute.cpp
 	features/hwrender/computation/lightcluster_compute.cpp
 	features/hwrender/computation/warp_compute.cpp
 	features/hwrender/computation/sceneconstants_compute.cpp
@@ -2182,20 +2074,8 @@ source_group("Games\\Raven Shared" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_D
 source_group("Games\\Strife Game" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/g_strife/.+")
 source_group("Intermission" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/intermission/.+")
 source_group("Menu" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/menu/.+")
-source_group("OpenGL Renderer" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/.+")
-source_group("OpenGL Renderer\\API" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/api/.+")
-source_group("OpenGL Renderer\\Data" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/data/.+")
-source_group("OpenGL Renderer\\Dynamic Lights" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/dynlights/.+")
 source_group("Materials\\HQ Resize" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/features/materials/hqnx/.+")
 source_group("Materials\\HQ Resize Assembly version" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/features/materials/hqnx_asm/.+")
-source_group("OpenGL Renderer\\Models" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/models/.+")
-source_group("OpenGL Renderer\\Renderer" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/renderer/.+")
-source_group("OpenGL Renderer\\Scene" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/scene/.+")
-source_group("OpenGL Renderer\\Stereo3D" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/stereo3d/.+")
-source_group("OpenGL Renderer\\Shaders" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/shaders/.+")
-source_group("OpenGL Renderer\\System" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/system/.+")
-source_group("OpenGL Renderer\\Textures" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/textures/.+")
-source_group("OpenGL Renderer\\Utilities" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/gl/utility/.+")
 source_group("Render Core\\Render Headers" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/r_.+\\.h$")
 source_group("Render Core\\Render Sources" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/r_.+\\.cpp$")
 source_group("Render Data\\Resource Headers" REGULAR_EXPRESSION "^${CMAKE_CURRENT_SOURCE_DIR}/r_data/.+\\.h$")
@@ -2245,7 +2125,7 @@ if( FUA_DILIGENT )
 		set( FUA_DILIGENT_PLATFORM_DIR Win32 )
 	elseif( APPLE )
 		if( NOT ZX_COCOA_BACKEND )
-			message( FATAL_ERROR "The Vulkan backend on macOS draws through the Cocoa backend: configure with -DZX_COCOA_BACKEND=ON, or -DFUA_DILIGENT=OFF for GL alone." )
+			message( FATAL_ERROR "The Vulkan backend on macOS draws through the Cocoa backend: configure with -DZX_COCOA_BACKEND=ON." )
 		endif()
 		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgcocoa.mm )
 		set( FUA_DILIGENT_PLATFORM PLATFORM_MACOS=1 PLATFORM_APPLE=1 )
@@ -2306,7 +2186,7 @@ if( FUA_DIAGNOSTICS )
 endif()
 
 if( FUA_MCP_BRIDGE )
-	target_sources( zdoom PRIVATE mcp_bridge.cpp mcp_rpc.cpp mcp_crash.cpp mcp_event.cpp mcp_renderinfo.cpp mcp_hud.cpp mcp_glperf.cpp mcp_ticprof.cpp mcp_simtrace.cpp mcp_sample.cpp )
+	target_sources( zdoom PRIVATE mcp_bridge.cpp mcp_rpc.cpp mcp_crash.cpp mcp_event.cpp mcp_renderinfo.cpp mcp_hud.cpp mcp_ticprof.cpp mcp_simtrace.cpp mcp_sample.cpp )
 	target_compile_definitions( zdoom PRIVATE FUA_MCP_BRIDGE )
 endif()
 

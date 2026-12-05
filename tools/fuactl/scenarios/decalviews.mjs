@@ -75,7 +75,7 @@ export const STEPS = [
 ];
 
 // [rc4l] Each box around its scorch: the reflection right of the player's own, the camera tile's at the frame's left edge, the wall's, the floor's, the lower room's seen through the upper floor, and the ceiling's in the floor.
-const AT_REFLECTION = [0.7, 0.67, 0.85, 0.77], AT_CAMERA_TILE = [0.0, 0.66, 0.06, 0.76], AT_WALL = [0.46, 0.46, 0.53, 0.58], AT_FLOOR = [0.44, 0.14, 0.59, 0.27];
+const AT_REFLECTION = [0.7, 0.67, 0.85, 0.77], AT_CAMERA_TILE = [0.0, 0.6, 0.06, 0.7], AT_WALL = [0.46, 0.46, 0.53, 0.58], AT_FLOOR = [0.44, 0.14, 0.59, 0.27];
 const AT_STACKED = [0.46, 0.43, 0.54, 0.54], AT_REFLECTED_CEILING = [0.47, 0.4, 0.54, 0.51];
 export const BOXES = { MAP01: {
   mirror: { box: AT_REFLECTION, pair: ["cleanmirror", "markedmirror"], floor: 2 },

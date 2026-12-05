@@ -1951,7 +1951,8 @@ void S_RelinkSound (AActor *from, AActor *to)
 			NoteChannelActor (to);
 		}
 		// [rc4l] uzdoom@ef5707d73: compat_soundcutoff stops the sound instead of orphaning it.
-		else if (!(chan->ChanFlags & CHAN_LOOP) && !(compatflags2 & COMPATF2_SOUNDCUTOFF))
+		// [Doruk-Aksoy] The effective flags, so a map's MAPINFO compat_soundcutoff counts as UZDoom's does.
+		else if (!(chan->ChanFlags & CHAN_LOOP) && !(i_compatflags2 & COMPATF2_SOUNDCUTOFF))
 		{
 			UnindexActor(chan);
 			chan->Actor = NULL;
@@ -2324,7 +2325,7 @@ CVAR (Bool, i_pauseinbackground, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 //      returns early, r_NoInterpolate is left true, and TryRunTics then waits out a whole tic --
 //      which is why an idle background window sits at exactly 35 fps and not some other number.
 //   2. The process drops to IDLE_PRIORITY_CLASS.
-//   3. The frame is never PRESENTED: Win32GLFrameBuffer::CanUpdate refuses while inactive, so the
+//   3. The frame is never PRESENTED: Win32BackendFrameBuffer::CanUpdate refuses while inactive, so the
 //      2D pass and the buffer swap are skipped and the window keeps a stale image.
 //
 // i_pauseinbackground already covers (1) and half of (2), and is the right switch for "keep playing

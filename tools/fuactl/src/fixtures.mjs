@@ -321,14 +321,14 @@ export async function recordFixture(f, { engine, store, dir = fixtureDir(), cvar
   }
 }
 
-// [rc4l] Launches a fixture's demo on the wads it was recorded on, the Vulkan backend alone unless gl, the game running unfocused.
-async function launchDemo(f, { engine, store, dir, cvars = {}, gl = false, postMap = [] }) {
+// [rc4l] Launches a fixture's demo on the wads it was recorded on, the game running unfocused.
+async function launchDemo(f, { engine, store, dir, cvars = {}, postMap = [] }) {
   const demo = fixtureDemo(f, dir);
   if (!fs.existsSync(demo)) throw new Error(`${f.name} has no demo yet: fuactl fixture record ${f.name}`);
   const { files, missing } = fixtureFiles(f, dir, store);
   if (missing.length) throw new Error(`${f.name} needs ${missing.join(", ")}, not in ${store}`);
   const iwad = fixtureIwad(f, store, path.dirname(engine || resolveEngine()));
-  return launchInstance({ engine, iwad, gl, cvars: { ...RUN_UNFOCUSED, ...cvars }, extraArgs: files.length ? ["-file", ...files] : [],
+  return launchInstance({ engine, iwad, cvars: { ...RUN_UNFOCUSED, ...cvars }, extraArgs: files.length ? ["-file", ...files] : [],
     playdemo: demo.replace(/\\/g, "/"), postMap });
 }
 
@@ -444,19 +444,10 @@ export function comparePicture(file, baseline, { update = false, tolerance = 2 }
   return { same, mean, max, line: `${same ? "matches" : "differs from"} its baseline: largest block ${max.toFixed(2)}, mean ${mean.toFixed(3)} (tolerance ${tolerance})${same ? "" : `, ${file}`}` };
 }
 
-// [rc4l] The numbers fua_vis_report gives for walks checked against GL: how many frames each check compared and how many differed.
-export function parseVisReport(text) {
-  const num = (re) => { const m = re.exec(text); return m ? m.slice(1).map(Number) : null; };
-  const walk = num(/visibility: (\d+) frames walked beside GL, (\d+) differed/);
-  const sky = num(/sky: (\d+) frames derived beside GL, (\d+) differed/);
-  const portal = num(/portal views: (\d+) frames derived beside GL .*?\), (\d+) differed/);
-  return { walked: walk ? walk[0] : 0, differed: (walk ? walk[1] : 0) + (sky ? sky[1] : 0) + (portal ? portal[1] : 0), found: !!walk };
-}
-
 // [rc4l] Plays a fixture's demo with the frame clock pinned, so animations are at the same moment in every run, and attaches once its level is up.
-async function playTo(f, { engine, store, dir, cvars, gl = false }) {
+async function playTo(f, { engine, store, dir, cvars }) {
   // [Doruk-Aksoy] No console notices either, since a capture's own "wrote <file>" lands in the next one, and con_notifylines keeps at least one line.
-  const inst = await launchDemo(f, { engine, store, dir, cvars: { fua_debug_frameclock: 1000, show_messages: 0, ...cvars }, gl });
+  const inst = await launchDemo(f, { engine, store, dir, cvars: { fua_debug_frameclock: 1000, show_messages: 0, ...cvars } });
   const c = await attach(inst);
   await waitInLevel(c, scaled(60000));
   return { inst, c };
@@ -494,12 +485,6 @@ export async function pictureFixture(f, { engine, store, dir = fixtureDir(), cva
   }
 }
 
-// [rc4l] A fixture's demo played with GL drawing beside the backend and every walk checked against GL's (fua_vis_check) up to its picture tic.
-export async function visCheckFixture(f, opts = {}) {
-  return reportCheck(f, { ...opts, check: { fua_dg_standalone: 0, fua_vis_check: 1 }, gl: true, report: "fua_vis_report", parse: parseVisReport,
-    describe: (r) => (r.found ? `${r.walked} frames walked beside GL, ${r.differed} differed` : "no walk was checked against GL") });
-}
-
 // [rc4l] The numbers fua_copy_report gives: what the render copy was compared against the live game, before the views and after the interpolations, and how much differed.
 export function parseCopyReport(text) {
   const before = /copy before views: (\d+) compared, (\d+) differed/.exec(text);
@@ -514,53 +499,16 @@ export async function copyCheckFixture(f, opts = {}) {
     describe: (r) => (r.found ? `${r.walked} map structures and ${r.blends} blends compared with the live game, ${r.differed} differed` : "the copy was not checked") });
 }
 
-// [rc4l] The numbers fua_sprite_report gives: the actors derived beside GL's sprites and how many differed, an actor only one side drew not counting.
-export function parseSpriteReport(text) {
-  const m = /sprites: (\d+) actors derived beside GL \((\d+) model surfaces\), (\d+) differed/.exec(text);
-  return { walked: m ? Number(m[1]) : 0, models: m ? Number(m[2]) : 0, differed: m ? Number(m[3]) : 0, found: !!m, text };
-}
-
-// [rc4l] A fixture's demo played with the backend on and standalone, the check keeping GL drawing beside it, every actor's derived sprite or model held to GL's (fua_sprite_check) at its picture tic, paused since GL's frame and the backend's are set up a moment apart, and from the player's own view since a paused teleport turns GL's sprites and not ours (queue #50).
-export async function spriteCheckFixture(f, opts = {}) {
-  return reportCheck(f, { ...opts, check: { fua_vulkan: 1, fua_dg_standalone: 1, fua_sprite_check: 1 }, gl: true, paused: true, views: (spec) => spec.views.filter((v) => !v.at), report: "fua_sprite_report",
-    parse: parseSpriteReport,
-    describe: (r) => (r.found ? `${r.walked} actors derived beside GL (${r.models} model surfaces), ${r.differed} differed` : "no actor was checked against GL") });
-}
-
-// [rc4l] The numbers fua_psprite_report gives: the frames whose weapon was derived beside GL's and how many differed.
-export function parsePSpriteReport(text) {
-  const m = /weapon: (\d+) frames derived beside GL \((\d+) quads\), (\d+) differed/.exec(text);
-  return { walked: m ? Number(m[1]) : 0, quads: m ? Number(m[2]) : 0, differed: m ? Number(m[3]) : 0, found: !!m, text };
-}
-
-// [rc4l] The sprite check's launch for the weapon: every frame's weapon quads held to GL's (fua_psprite_check) at the picture tic.
-export async function pspriteCheckFixture(f, opts = {}) {
-  return reportCheck(f, { ...opts, check: { fua_vulkan: 1, fua_dg_standalone: 1, fua_psprite_check: 1 }, gl: true, paused: true, views: (spec) => spec.views.filter((v) => !v.at),
-    report: "fua_psprite_report", parse: parsePSpriteReport,
-    describe: (r) => (r.found ? `${r.walked} frames of the weapon derived beside GL (${r.quads} quads), ${r.differed} differed` : "no weapon was checked against GL") });
-}
-
 // [rc4l] The numbers fua_seen_count gives: the lines the walks have mapped and the sectors they have drawn on the live map.
 export function parseSeenReport(text) {
   const m = /seen: (\d+) lines mapped, (\d+) sectors drawn/.exec(text);
   return { walked: m ? Number(m[1]) : 0, sectors: m ? Number(m[2]) : 0, differed: 0, found: !!m, text };
 }
 
-// [rc4l] A fixture's demo played on Vulkan alone, where no GL walk sets the seen bits, judged by the backend's walk having set them on the live map, which the automap, saves and bots read.
+// [rc4l] A fixture's demo played, judged by the backend's walk having set the seen bits on the live map, which the automap, saves and bots read.
 export async function seenCheckFixture(f, opts = {}) {
-  return reportCheck(f, { ...opts, check: {}, gl: false, report: "fua_seen_count", parse: parseSeenReport,
+  return reportCheck(f, { ...opts, check: {}, report: "fua_seen_count", parse: parseSeenReport,
     describe: (r) => (r.found ? `${r.walked} lines mapped and ${r.sectors} sectors drawn on the live map` : "the seen bits were not counted") });
-}
-
-// [rc4l] Reports added together, view by view.
-export function sumReports(reports) {
-  const out = { walked: 0, differed: 0, found: false, text: "" };
-  for (const r of reports) {
-    for (const [k, v] of Object.entries(r)) if (typeof v === "number") out[k] = (out[k] || 0) + v;
-    out.found = out.found || r.found;
-    out.text = [out.text, r.text].filter(Boolean).join("\n");
-  }
-  return out;
 }
 
 // [rc4l] The part of the frame the HUD check compares: all but the top strip, where the console's notify lines are drawn after the HUD.
@@ -610,7 +558,7 @@ export { parseSeamReport };
 // [rc4l] A fixture's demo played to its picture tic on Vulkan alone, judged by fua_seams: no frame touched game data and no tic the main thread's state, outside the handoff.
 export async function seamCheckFixture(f, opts = {}) {
   // [Doruk-Aksoy] Held at its tic, as its report can outlast the demo; copycheck is not, since a paused copy reads player 0's bobIn off the live player.
-  return reportCheck(f, { ...opts, check: {}, gl: false, hold: true, report: "fua_seams", parse: parseSeamReport,
+  return reportCheck(f, { ...opts, check: {}, hold: true, report: "fua_seams", parse: parseSeamReport,
     describe: (r) => (r.found ? `${r.walked} seams entered, ${r.differed} violations${r.first ? `, the first in ${r.first}` : ""}${r.sites.length ? `; most: ${r.sites.slice(0, 3).join("; ")}` : ""}` : "the seams were not listed") });
 }
 
@@ -618,12 +566,12 @@ export { parsePrescanReport };
 
 // [rc4l] A fixture's demo on Vulkan alone, its tics on the game thread, each fill that took the tic's end scan held to the whole-map scan it spared (fua_copy_prescan_check), which fua_copy_check cannot do since it runs tics inline.
 export async function prescanCheckFixture(f, opts = {}) {
-  return reportCheck(f, { ...opts, check: { fua_copy_prescan_check: 1 }, gl: false, report: "fua_copy_prescan_report", parse: parsePrescanReport,
+  return reportCheck(f, { ...opts, check: { fua_copy_prescan_check: 1 }, report: "fua_copy_prescan_report", parse: parsePrescanReport,
     describe: (r) => (r.found ? `${r.walked} fills held to the whole-map scan (${r.listed} with the actor list), ${r.differed} missed` : "no fill took the tic's end scan") });
 }
 
 // [rc4l] The checks a fixture's demo can be played under, each judged by its own report.
-export const CHECKS = { vischeck: visCheckFixture, copycheck: copyCheckFixture, spritecheck: spriteCheckFixture, pspritecheck: pspriteCheckFixture, seencheck: seenCheckFixture,
+export const CHECKS = { copycheck: copyCheckFixture, seencheck: seenCheckFixture,
   hudcheck: hudCheckFixture, seamcheck: seamCheckFixture, prescancheck: prescanCheckFixture };
 
 // [Doruk-Aksoy] The report a running demo gives once it reaches `tic`; `hold` pauses the sim there first, since a demo that ends quits the engine and closed the bridge on a slow report (a seamcheck under ThreadSanitizer).
@@ -633,29 +581,12 @@ export async function reportAtTic(c, tic, report, { hold = false, wait = waitLev
   return exec(c, report, { maxMs: 6000 });
 }
 
-// [rc4l] A fixture's demo played with a check's cvars on to its picture tic, then judged by the report the check prints: clean when it compared something and nothing differed; `paused` judges only the frames drawn paused there, from each of the views `views` picks.
-async function reportCheck(f, { engine, store, dir = fixtureDir(), cvars = {}, check, gl = false, paused = false, hold = false, views = (spec) => spec.views, report, parse, describe,
-  log = () => {} }) {
+// [rc4l] A fixture's demo played with a check's cvars on to its picture tic, then judged by the report the check prints: clean when it compared something and nothing differed.
+async function reportCheck(f, { engine, store, dir = fixtureDir(), cvars = {}, check, hold = false, report, parse, describe }) {
   const spec = PICTURES[f.name];
-  const { inst, c } = await playTo(f, { engine, store, dir, cvars: { ...check, ...cvars }, gl });
+  const { inst, c } = await playTo(f, { engine, store, dir, cvars: { ...check, ...cvars } });
   try {
-    let r;
-    if (!paused) {
-      r = parse(await reportAtTic(c, spec.tic, report, { hold }));
-    } else {
-      await c.rpc("sim.pauseat", { tic: spec.tic });
-      await waitLevelTime(c, spec.tic, { paused: true });
-      const reports = [];
-      for (const v of views(spec)) {
-        if (v.at) await standAt(c, { ...v.at, force: 1 }, log);
-        await sleep(600);
-        // [rc4l] The report clears what it printed, so the frames before the view settled are not judged.
-        await execOut(c, report, { maxMs: 6000 });
-        await sleep(1000);
-        reports.push(parse(await execOut(c, report, { maxMs: 6000 })));
-      }
-      r = sumReports(reports);
-    }
+    const r = parse(await reportAtTic(c, spec.tic, report, { hold }));
     return { name: f.name, same: r.found && r.walked > 0 && r.differed === 0, line: describe(r), report: r };
   } finally {
     c.close();

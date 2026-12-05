@@ -1,10 +1,10 @@
 # features/hwrender/diligent — the renderer backend swap
 
-Vendored backend: **DiligentCore** (`deps/DiligentCore`, Apache-2.0, rev `bb821b7`), Vulkan only.
+Vendored backend: **DiligentCore** (`deps/DiligentCore`, Apache-2.0, rev `bb821b7`), on Vulkan, OpenGL and WebGPU.
 Apache-2.0 is GPL-3 compatible, so this does not endanger the fork's licensing position.
 
 **On by default** for every client build, on Windows, Linux and macOS (through MoltenVK); a dedicated
-server builds without it. `-DFUA_DILIGENT=OFF` builds GL (Legacy) alone.
+server builds without it, and a client build configured with `-DFUA_DILIGENT=OFF` stops at configure.
 
 ## Files
 
@@ -31,7 +31,7 @@ state lives in four records there: `g_scene` (buffers, batches, the frame's dyna
 
 ## The scene's format
 
-In a launch without GL the 3D and the 2D are drawn in 16-bit float (`RGBA16_FLOAT`), as UZDoom's scene
+The 3D and the 2D are drawn in 16-bit float (`RGBA16_FLOAT`), as UZDoom's scene
 buffer and pipeline images are, and converted to the 8-bit swapchain only at present (`SceneColorFormat`,
 `Scene16`, `fua_dg_scene16`, on by default). It covers:
 - the frame target, so the HUD and the `screen` post-process stage are 16-bit as UZDoom's are;
@@ -244,5 +244,4 @@ It stays off; if it is wanted, the cross-compile step is the way in.
 
 `deps/DiligentCore` is a git submodule, its revision pinned by the superproject. A clone needs
 `git submodule update --init --recursive` (DiligentCore brings glslang, SPIRV-Tools, SPIRV-Cross and volk
-as its own submodules); CMake stops with that instruction when they are missing, and
-`-DFUA_DILIGENT=OFF` builds GL (Legacy) alone.
+as its own submodules); CMake stops with that instruction when they are missing.

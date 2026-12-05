@@ -41,12 +41,6 @@ void FUA_SetDecalPrecache (FUA_DecalPrecacheFn fn);
 // [rc4l] Sends every DECALDEF template's graphic to the installed FUA_DecalPrecacheFn; no-op in mode 0 or with none installed.
 void FUA_PrecacheDecals ();
 
-// Once per session, draws one masked point per reachable (shader program,
-// blend state) combo so the driver compiles every pipeline at load instead
-// of at first use mid-fight (fua_warmup.cpp). Called after the material
-// precache; no-op in mode 0, without a GL renderer, or on repeat calls.
-void FUA_WarmupPipelines ();
-
 // Drop the cached DECORATE constant-reference table. MUST be called when the actor
 // classes are rebuilt (wad_reload restarts the engine): the table is keyed on and holds
 // PClass pointers from the outgoing class set.

@@ -1,4 +1,4 @@
-// [rc4l] A room whose sector is desaturated, GL against Vulkan: exit 0 when Vulkan draws it as grey as GL does, and a percentage written for the fraction is held at full grey rather than run past it.
+// [rc4l] A room whose sector is desaturated, UZDoom against ours: exit 0 when Vulkan draws it as grey as UZDoom does, and a percentage written for the fraction is held at full grey rather than run past it.
 //
 // usage:  node scenarios/desaturate.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

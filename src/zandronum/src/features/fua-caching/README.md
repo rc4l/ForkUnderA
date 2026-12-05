@@ -1,8 +1,7 @@
 # fua-caching — level-load asset precache (`cl_fua_caching`)
 
-Stock behavior loads every texture and most sounds lazily on first use — `gl_precache`
-defaults off, and even when on, the hitlist only covers each placed actor's *current*
-sprite. In effect-heavy mods a mass death streams hundreds of never-seen explosion
+Stock behavior loads every texture and most sounds lazily on first use, and the hitlist only covers each placed
+actor's *current* sprite. In effect-heavy mods a mass death streams hundreds of never-seen explosion
 sprites and sounds mid-fight, producing multi-hundred-ms hitch frames (measured: Scythe2
 MAP30 + Complex Doom `kill monsters`, worst frame 482 ms cold vs 211 ms warm).
 
@@ -35,19 +34,13 @@ prints whenever the mode is active.
   accessor (the flat StateParams table stores the owning class; the closure groups
   constant refs by it).
 - `v_video.cpp` (`DFrameBuffer::GetHitlist`) — calls `FUA_MarkCachedSprites()`; sprite
-  hitlist entries stamped `8` (`HIT_Sprite`) in modes 1–2 so the GL precacher builds
-  the *expanded* material sprites actually render with (stock `5` built the wall
-  variant — the GL sprite-precache branch was dead code).
+  hitlist entries stamped `8` (`HIT_Sprite`) in modes 1–2 so the precacher builds
+  the *expanded* material sprites actually render with (stock `5` built the wall variant).
 - `textures/texturemanager.cpp` (`PrecacheLevel`) — summary Printf; `FUA_PrecacheDecals()` after the renderer loop.
 - `v_video.cpp` (`DFrameBuffer::GetHitlist`) — `FUA_MarkAnimatedTextures()` after the sky marks.
 - `decallib.h`, `decallib.cpp` — `FDecalBase::AsTemplate()` and `FDecalLib::ForEachTemplate()`, so the templates
   can be walked without a group's `GetDecal` drawing from its random stream.
 - `features/frame/backendrenderer.cpp` (`PrecacheTexture`) — hands each marked texture to the backend's queue.
-- `gl/textures/gl_texture.cpp` (`FTexture::PrecacheGL`) — upload gate is
-  `gl_precache || FUA_CachingMode() > 0` (gl_precache kept as legacy opt-in).
-- `gl/scene/gl_scene.cpp` (`FGLInterface::PrecacheTexture`) — in modes 1–2, sprite
-  materials are exempt from the per-level `UncacheGL` eviction so warm effect sprites
-  survive map changes; level geometry still evicts as before.
 - `s_sound.cpp` (`S_PrecacheLevel`) — calls `FUA_MarkCachedSounds()` before the
   cache/unload loops (the unload loop actively evicts unmarked sounds, so marking must
   come first); sound-count Printf.

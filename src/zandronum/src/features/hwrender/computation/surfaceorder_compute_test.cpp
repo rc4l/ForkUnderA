@@ -241,35 +241,8 @@ TEST(SurfaceOrder, IsAStrictWeakOrdering)
 		}
 }
 
-// ---------------------------------------------------------------------------------------------
-// GL's sprite rule, which is deliberately NOT the port's.
-// ---------------------------------------------------------------------------------------------
-
-TEST(SurfaceOrder, GLSpritesGoFarthestFirst)
-{
-	GLSpriteOrder near_, far_;
-	near_.depth = 100; near_.spawnIndex = 1;
-	far_.depth = 900;  far_.spawnIndex = 2;
-	EXPECT_TRUE(ComputeGLSpritesBefore(far_, near_, false));
-	EXPECT_FALSE(ComputeGLSpritesBefore(near_, far_, false));
-}
-
-// The tie-break flips with COMPATF_SPRITESORT, and maps depend on the older behaviour: two sprites at
-// the same depth stack the other way round, which is the whole point of the flag.
-TEST(SurfaceOrder, GLSpriteTieBreakFollowsTheCompatFlag)
-{
-	GLSpriteOrder first, second;
-	first.depth = 500;  first.spawnIndex = 1;
-	second.depth = 500; second.spawnIndex = 2;
-	EXPECT_TRUE(ComputeGLSpritesBefore(first, second, true));    // compat: lower index first
-	EXPECT_FALSE(ComputeGLSpritesBefore(first, second, false));  // default: higher index first
-	EXPECT_TRUE(ComputeGLSpritesBefore(second, first, false));
-}
-
-// And the two rules genuinely differ, which is the reason both are written down here. GL breaks a
-// depth tie by spawn order; the port breaks a distance tie by what the surface IS -- a decal before
-// the thing it is painted on. Asserting the difference stops someone "unifying" them by hand.
-TEST(SurfaceOrder, TheTwoRulesAreNotTheSameRule)
+// [Doruk-Aksoy] At one distance a decal draws before the surface it is painted on, whatever their spawn order.
+TEST(SurfaceOrder, DecalDrawsBeforeItsSurfaceAtOneDistance)
 {
 	TranslucentDraw decal, wall;
 	decal.distSq = 1000.f; decal.blend = 1; decal.decal = true;  decal.first = 900;
@@ -279,12 +252,6 @@ TEST(SurfaceOrder, TheTwoRulesAreNotTheSameRule)
 	// round that goes is the whole content of two shipped bugs, so it is asserted explicitly.
 	EXPECT_TRUE(ComputeDrawsBefore(decal, wall));
 	EXPECT_FALSE(ComputeDrawsBefore(wall, decal));
-
-	// GL, given the same pair as sprites, would answer purely on spawn index.
-	GLSpriteOrder a, b;
-	a.depth = 1000; a.spawnIndex = 900;
-	b.depth = 1000; b.spawnIndex = 100;
-	EXPECT_TRUE(ComputeGLSpritesBefore(a, b, false));   // higher index first, regardless of what it is
 }
 
 namespace {

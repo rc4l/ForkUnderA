@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Old Process(color) shaders lit by their contract in a dark room, plain and in coloured fog, each renderer against an oracle map, and Vulkan again with the SPIR-V optimizer: exit 0 when a Zandronum 3.3 shader's unlit glow stays bright, its lit texel darkens with the room, and a GLDEFS fua_ProcessLighting uzdoom one or a ProcessTexel one is lit after as UZDoom lights it.
+// [Doruk-Aksoy] Old Process(color) shaders lit by their contract in a dark room, plain and in coloured fog, ours against an oracle map, and again with the SPIR-V optimizer: exit 0 when a Zandronum 3.3 shader's unlit glow stays bright, its lit texel darkens with the room, and a GLDEFS fua_ProcessLighting uzdoom one or a ProcessTexel one is lit after as UZDoom lights it.
 //
 // usage:  node scenarios/hwshaderlighting.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -79,15 +79,13 @@ export const VANTAGES = [
 // [Doruk-Aksoy] Each wall above the weapon (the north one above the sprite), and the sprite ahead.
 const AREAS = { oldGlow: ["north", [0.3, 0.22, 0.7, 0.32]], oldLit: ["south", [0.3, 0.2, 0.7, 0.45]], uzdoomGlow: ["west", [0.3, 0.2, 0.7, 0.45]],
   newGlow: ["east", [0.3, 0.2, 0.7, 0.45]], sprite: ["north", [0.45, 0.45, 0.55, 0.6]] };
-const RUNS = ["gl", "glFog", "vk", "vkFog", "vkOptFog"];
+const RUNS = ["vk", "vkFog", "vkOptFog"];
 export const BOXES = { MAP01: Object.fromEntries(RUNS.flatMap((r) => Object.entries(AREAS).map(([n, [vantage, box]]) =>
   [`${r}${n[0].toUpperCase()}${n.slice(1)}`, { vantage, box, pair: [r, `${r}Oracle`], ceiling: 3 }]))) };
 
 // [Doruk-Aksoy] Each run and its oracle: the shaded map against the plain one, plain or fogged, Vulkan with the optimizer on too.
 const OPT = { ...MUTE, fua_dg_spirv_optimize: 1 };
 export const SIDES = [
-  { name: "gl", gl: true, launchCvars: MUTE }, { name: "glOracle", gl: true, launchCvars: MUTE, commands: ["map MAP02"] },
-  { name: "glFog", gl: true, launchCvars: MUTE, commands: ["map MAP03"] }, { name: "glFogOracle", gl: true, launchCvars: MUTE, commands: ["map MAP04"] },
   { name: "vk", launchCvars: MUTE }, { name: "vkOracle", launchCvars: MUTE, commands: ["map MAP02"] },
   { name: "vkFog", launchCvars: MUTE, commands: ["map MAP03"] }, { name: "vkFogOracle", launchCvars: MUTE, commands: ["map MAP04"] },
   { name: "vkOptFog", launchCvars: OPT, commands: ["map MAP03"] }, { name: "vkOptFogOracle", launchCvars: OPT, commands: ["map MAP04"] },

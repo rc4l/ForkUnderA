@@ -336,6 +336,17 @@ FMaterial::~FMaterial()
 
 }
 
+// [Doruk-Aksoy] A texture's materials cleaned so its next draw makes them again (a status bar face given a new remap), unless this precache keeps them; moved from GL (Legacy), whose no-GL stub left the backend drawing the old ones.
+void FTexture::UncacheGL()
+{
+	if (gl_info.precacheTime != TexMan.precacheTime)
+	{
+		if (gl_info.Material[0]) gl_info.Material[0]->Clean(true);
+		if (gl_info.Material[1]) gl_info.Material[1]->Clean(true);
+		gl_info.precacheTime = 0;
+	}
+}
+
 //===========================================================================
 //
 //	Finds gaps in the texture which can be skipped by the renderer

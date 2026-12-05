@@ -96,18 +96,6 @@ void SERVERCONSOLE_Print( char *pszString )
 	std::cout << pszString;
 }
 #endif //NO_SERVER_GUI
-// ------------------- GL related stuff ------------------- 
-#ifdef NO_GL
-#include "d_player.h"
-#include "p_setup.h"
-#include "doomtype.h"
-
-#ifdef _WIN32
-
-#include "posix/sdl/glstubs.cpp"
-
-#endif //_WIN32
-#endif //NO_GL
 
 //
 // I_ConsoleInput - [NightFang] - pulled from the old 0.99 code

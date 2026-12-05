@@ -1,4 +1,4 @@
-// [rc4l] A horizon line far off across a sky-roofed court whose floor lies well under the eye, GL against Vulkan: exit 0 when Vulkan's floor strip meets its sky at the horizon as GL's does.
+// [rc4l] A horizon line far off across a sky-roofed court whose floor lies well under the eye, UZDoom against ours: exit 0 when Vulkan's floor strip meets its sky at the horizon as UZDoom's does.
 //
 // usage:  node scenarios/horizondeep.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

@@ -1,33 +1,24 @@
 # mapinfo-editornum-maps
 
-- **Keywords:** `doomednums`, `spawnnums`, `conversationids` (top-level blocks)
-- **Class:** NOT-PORTABLE here (skip + warn), flagged divergence
-- **Upstream:** doomednums uzdoom@15dbbc913, spawnnums uzdoom@2ec8e2c2a,
-  conversationids uzdoom@b6a4511dd
+- **Keywords:** `DoomEdNums`, `SpawnNums`, `ConversationIDs` (top-level blocks)
+- **Class:** PORTED
+- **Upstream:** DoomEdNums uzdoom@15dbbc913 and uzdoom@9e5bf3812, SpawnNums uzdoom@2ec8e2c2a,
+  ConversationIDs uzdoom@b6a4511dd
 
-## Why skip + warn (not a cop-out)
+MAPINFO maps editor numbers, spawn numbers and Strife conversation IDs to actor classes. The class
+names are stored while MAPINFO is read and resolved once DECORATE has defined every class, as UZDoom
+does. A DECORATE editor number still overrides a MAPINFO one, which keeps Zandronum's own actors
+working.
 
-These blocks remap editor numbers / spawn numbers / Strife conversation IDs to
-actor classes from MAPINFO. Doing so correctly requires GZDoom's *deferred*
-class-resolution machinery (`SpawnMap` / `InitClassMap` /
-`SpawnablesFromMapinfo`), which resolves class names *after* all actors are
-defined. This base resolves `DoomEdMap` / `SpawnableThings` / `FStrifeTypeMap`
-eagerly at load time and has no deferred-resolution pass, so honoring these
-blocks needs that subsystem ported first.
-
-Crucially, an unhandled top-level block was previously a **fatal**
-`Unknown top level keyword` error — so a wad using any of these would fail to
-load. This change makes the parser skip the block body cleanly and emit a
-classified console warning, so such wads load (minus the remap) instead of
-aborting.
+A DoomEdNums entry's tail (args, a special by name, `+` and `noskillflags`) is read as UZDoom reads
+it; that part lives in `features/mapinfo-mapthings`.
 
 ## Code hooks (in-place)
 
-- `src/zandronum/src/g_mapinfo.cpp` — `ParseMapInfo()` recognizes the three
-  keywords, prints the `uzdoom@<sha>` warning, and skips the brace block.
-
-## To promote to a real port later
-
-Port the deferred class-map resolution pass, then fill `DoomEdMap` /
-`SpawnableThings` / `FStrifeTypeMap` from the parsed entries after actor
-definitions are finalized.
+- `src/zandronum/src/g_mapinfo.cpp` `ParseMapInfo()` sends each block to its parser.
+- `src/zandronum/src/g_doomedmap.cpp` `ParseDoomEdNums()` and `InitActorNumsFromMapinfo()` fill
+  `DoomEdMap`; the `dumpmapthings` command lists it.
+- `src/zandronum/src/p_things.cpp` `ParseSpawnNums()`, `ParseConversationIDs()` and
+  `InitSpawnablesFromMapinfo()` fill `SpawnableThings` and `StrifeTypes`.
+- `src/zandronum/src/d_main.cpp` resolves both after the actors are defined.
+- `src/zandronum/wadsrc/static/mapinfo/common.txt` holds the stock entries.

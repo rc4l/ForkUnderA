@@ -1,8 +1,8 @@
-// [Doruk-Aksoy] One model over 300k vertices and six that pass it only together, GL against Vulkan: exit 0 when Vulkan draws all five as GL does, rather than dropping what passed its fixed per-frame vertex ceiling.
+// [Doruk-Aksoy] One model over 300k vertices and six that pass it only together, UZDoom against ours: exit 0 when Vulkan draws all five as UZDoom does, rather than dropping what passed its fixed per-frame vertex ceiling.
 //
 // usage:  node scenarios/modelhighpoly.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { kvxBox } from "../src/kvx.mjs";
+import { kvxBox, kvxSkin } from "../src/kvx.mjs";
 import { runScenarioIfMain, MUTE } from "../src/template.mjs";
 
 // [Doruk-Aksoy] A voxel meshes twelve triangles a column, so 96 by 96 columns is 110,592 triangles (331,776 vertices) and 48 by 48 is 27,648 (82,944).
@@ -17,7 +17,7 @@ function decorate() {
 }
 
 function modeldef() {
-  return MODELS.map((m) => `Model ${m.name}\n{\n  Path "models/"\n  Model 0 "${m.file}"\n  Scale ${m.scale}.0 ${m.scale}.0 ${m.scale}.0\n` +
+  return MODELS.map((m) => `Model ${m.name}\n{\n  Path "models/"\n  Model 0 "${m.file}"\n  Skin 0 "${m.file}.png"\n  Scale ${m.scale}.0 ${m.scale}.0 ${m.scale}.0\n` +
     "  FrameIndex ELEC A 0 0\n}\n").join("\n");
 }
 
@@ -36,20 +36,20 @@ export function buildModelHighPolyPk3() {
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m)) },
     { name: "decorate.txt", data: decorate() },
     { name: "modeldef.txt", data: modeldef() },
-    ...MODELS.map((x) => ({ name: `models/${x.file}`, data: kvxBox(...x.voxel, { color: x.color }) })),
+    ...MODELS.flatMap((x) => [{ name: `models/${x.file}`, data: kvxBox(...x.voxel, { color: x.color }) }, { name: `models/${x.file}.png`, data: kvxSkin(x.color) }]),
   ]);
 }
 
 // [Doruk-Aksoy] From the south wall looking north and a little down, every model in view.
 export const VANTAGES = [{ name: "ahead", at: { x: 512, y: 100, z: 0, angle: 90, pitch: 15 } }];
 
-// [Doruk-Aksoy] GL against Vulkan, 0.00 and 0.01 once fixed and 30 and 6.4 when Vulkan dropped them, over the slab, 0.0-0.49 across and 0.31-0.40 down, and over the six blocks, 0.54-0.95 across and 0.33-0.38 down.
+// [Doruk-Aksoy] UZDoom against ours over the slab, 0.0-0.49 across and 0.31-0.40 down, and over the six blocks, 0.54-0.95 across and 0.33-0.38 down; 30 and 6.4 apart when Vulkan dropped them.
 export const BOXES = { MAP01: {
   high: { box: [0, 0.3, 0.5, 0.42], ceiling: 1 },
   mid: { box: [0.53, 0.32, 0.95, 0.39], ceiling: 1 },
 } };
 
-export const SIDES = [{ name: "gl", gl: true, launchCvars: MUTE }, { name: "vk", launchCvars: MUTE }];
+export const SIDES = [{ name: "uz", uzdoom: true }, { name: "vk", launchCvars: MUTE }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "modelhighpoly", wad: buildModelHighPolyPk3(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

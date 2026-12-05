@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { serverArgs, clientArgs, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
+import { serverArgs, clientArgs, clientLaunch, clientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -351,4 +351,15 @@ test("portFreeWithin waits for a port that frees, and gives up on one that stays
   assert.equal(await portFreeWithin(async () => false, 10840, 300, async () => { waits++; }), false);
   assert.equal(waits, 3);
   assert.equal(await portFreeWithin(async () => false, 10840, 0, async () => { throw new Error("waited"); }), false);
+});
+
+test("a client launch can run another binary and seed its ini, and names neither unless asked", () => {
+  const set = { iwad: "f.wad", gamePort: 10950, basePort: 7870, files: [], api: "vulkan" };
+  const plain = clientLaunch(set, 0, {});
+  assert.equal("engine" in plain, false);
+  assert.equal("startCvars" in plain, false);
+  const other = clientLaunch(set, 1, { engine: "C:/x/forkundera.exe", startCvars: { autoloadlights: "false" } });
+  assert.equal(other.engine, "C:/x/forkundera.exe");
+  assert.deepEqual(other.startCvars, { autoloadlights: "false" });
+  assert.equal(other.port, 7872);
 });

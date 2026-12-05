@@ -8,6 +8,8 @@
 
 ForkUnderA is a GPL-compliant fork of Zandronum. You can track our [development progress here](https://commit-tracker.cantstopscrolling.net).
 
+Modders: the [modding docs](https://commit-tracker.cantstopscrolling.net/docs/) cover what ForkUnderA adds to DECORATE, ACS, GLDEFS, MAPINFO, models and other lumps. Every download carries them in its `docs` folder.
+
 ## Building
 
 - **macOS:** `./mac_compile.sh`

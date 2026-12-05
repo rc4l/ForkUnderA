@@ -4,11 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { FREEDOOM2 } from "./template.mjs";
 import { decodePNG, isBlankImage, pngSize } from "./pngcore.mjs";
 import { launchRenderer, launchBackendApi } from "./capture.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// [Doruk-Aksoy] The repository's Freedoom 2, found here rather than from template.mjs, which imports this module through uzdoomvantage.mjs.
+const FREEDOOM2 = path.resolve(HERE, "../../freedoom/freedoom2.wad");
 
 // [Doruk-Aksoy] The UZDoom to run: FUACTL_UZDOOM, else a Release build in a UZDoom-build folder beside the repository.
 export function uzdoomExe(env = process.env) {
@@ -25,18 +26,21 @@ export const logFileIn = (dir, exists = fs.existsSync) => {
 
 // [Doruk-Aksoy] UZDoom's backends by vid_preferbackend's value; Vulkan by default.
 export const UZDOOM_BACKENDS = Object.freeze({ gl: 0, vulkan: 1 });
+// [Doruk-Aksoy] Muted, with UZDoom's autoloaded lights.pk3 left on, as ours autoloads the same lights.pk3 (features/stock-extras).
+export const UZDOOM_SWITCHES = Object.freeze(["-nosound", "-nomusic"]);
 
 // [Doruk-Aksoy] The command line: the IWAD, the pk3, a config in `dir` so no one's settings change the run, muted, windowed, on `backend`, running though its window is
 // never active (i_pauseinbackground stops the game otherwise, and vid_activeinbackground stops the drawing), then the map and one command chain.
 // The chain is one string: UZDoom's `wait` only delays the rest of its own string, so "+wait 70 +quit" quits at once.
 // The map is loaded a tic in, by that string, since a leading +map is a startup warp, after which UZDoom's OpenGL draws black, and takes the whole string as the map's name.
 // [Doruk-Aksoy] No -width or -height, which UZDoom ignores: vid_setsize sets its client area to PARITY_SIZE (win_w/win_h in the ini are the whole window, frame included, which drew 1008x601).
-export function uzdoomCommandLine({ exe, iwad = FREEDOOM2, pk3, map, chain, dir, backend = "vulkan", extra = [] }) {
+// [Doruk-Aksoy] `files` load after `pk3`, each with -file, and `size` sets the client area, PARITY_SIZE unless a harness pictures at another.
+export function uzdoomCommandLine({ exe, iwad = FREEDOOM2, pk3, files = [], map, chain, dir, backend = "vulkan", extra = [], size = PARITY_SIZE }) {
   if (!(backend in UZDOOM_BACKENDS)) throw new Error(`no UZDoom backend ${backend} (${Object.keys(UZDOOM_BACKENDS).join(", ")})`);
   const q = (s) => `"${s}"`;
-  return [q(exe), "-iwad", q(iwad), ...(pk3 ? ["-file", q(pk3)] : []), "-config", q(path.join(dir, "uzdoom.ini")), "-nosound", "-nomusic",
+  return [q(exe), "-iwad", q(iwad), ...[pk3, ...files].filter(Boolean).flatMap((f) => ["-file", q(f)]), "-config", q(path.join(dir, "uzdoom.ini")), ...UZDOOM_SWITCHES,
     "+vid_fullscreen", 0, "+vid_preferbackend", UZDOOM_BACKENDS[backend], "+queryiwad", 0, "+i_pauseinbackground", 0,
-    "+vid_activeinbackground", 1, "+vid_setsize", PARITY_SIZE.width, PARITY_SIZE.height,
+    "+vid_activeinbackground", 1, "+vid_setsize", size.width, size.height,
     "+screenshot_dir", q(dir), "+screenshot_type", "png", "+logfile", LOG_NAME, ...extra, `+wait 1;map ${map};${chain}`].join(" ");
 }
 
@@ -67,19 +71,24 @@ win_h=${height}
 vid_fullscreen=false
 `;
 }
-// [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` with `chain`, in `dir`, and returns its log ("" when none), trying again when no log came, as UZDoom now and then stalls at start.
-export function runUzdoom({ exe = uzdoomExe(), pk3, map = "MAP01", chain, dir, backend = "vulkan", extra = [], tries = 2, timeoutMs = 60000, run = spawnSync }) {
+// [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` and `files` with `chain`, in `dir`, and returns its log ("" when none) and the folder it ran in, trying again when no log came, as UZDoom now and then stalls at start.
+export function runUzdoomIn({ exe = uzdoomExe(), iwad, pk3, files = [], map = "MAP01", chain, dir, backend = "vulkan", extra = [], size = PARITY_SIZE, tries = 2, timeoutMs = 60000, run = spawnSync }) {
   if (!fs.existsSync(exe)) throw new Error(`no UZDoom at ${exe}; build it or set FUACTL_UZDOOM`);
   for (let attempt = 0; attempt < tries; attempt++) {
     const at = tries > 1 ? path.join(dir, `try${attempt + 1}`) : dir;
     fs.mkdirSync(at, { recursive: true });
-    fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni());
+    fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni(size));
     run("powershell", ["-NoProfile", "-File", path.join(HERE, "uzdoom-launch.ps1"), "-Exe", exe, "-Dir", at, "-TimeoutMs", String(timeoutMs)],
-      { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, pk3, map, chain, dir: at, backend, extra }) } });
+      { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, ...(iwad ? { iwad } : {}), pk3, files, map, chain, dir: at, backend, extra, size }) } });
     const log = logFileIn(at);
-    if (fs.existsSync(log)) return fs.readFileSync(log, "utf8");
+    if (fs.existsSync(log)) return { log: fs.readFileSync(log, "utf8"), dir: at };
   }
-  return "";
+  return { log: "", dir };
+}
+
+// [Doruk-Aksoy] runUzdoomIn's log alone.
+export function runUzdoom(opts) {
+  return runUzdoomIn(opts).log;
 }
 
 // [Doruk-Aksoy] The newest PNG anywhere under `dir`, or null.

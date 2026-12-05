@@ -624,14 +624,6 @@ TEST(FlatMeshCompute, AStackedViewMarksEachSubsectorItsWalkReached)
 	ComputeClearStackVisible(bits, 12, 0, W);
 	EXPECT_FALSE(ComputeStackVisible(bits, 4, 12, 0, W));
 	EXPECT_TRUE(ComputeStackVisible(bits, 4, 12, 1, W));
-	// [rc4l] Counted per slot, and set against another set of bits, as the walk check counts them.
-	EXPECT_EQ(2, ComputeSlotCount(bits, 4, 13, 1, W));     // [rc4l] subsectors 0 and 12, second slot
-	EXPECT_EQ(0, ComputeSlotCount(bits, 4, 13, 0, W));
-	EXPECT_EQ(1, ComputeSlotCount(bits, 4, 12, 1, W));     // [rc4l] subsector 12 is past the ids asked about
-	unsigned int other[4] = { 2u, 0u, 0u, 0u };
-	EXPECT_EQ(1, ComputeSlotDiffers(bits, 4, other, 4, 13, 1, W));
-	EXPECT_EQ(2, ComputeSlotDiffers(bits, 4, nullptr, 0, 13, 1, W));
-	EXPECT_EQ(0, ComputeSlotDiffers(bits, 4, other, 4, 12, 1, W));
 	// [rc4l] A pass draws what its walk drew, and everything when it has no walk or the piece no id, as the scene shader culls.
 	EXPECT_TRUE(ComputePassDraws(bits, 4, 12, 1, W));
 	EXPECT_FALSE(ComputePassDraws(bits, 4, 12, 0, W));
@@ -841,7 +833,7 @@ TEST(FlatMeshCompute, AFlatIsItsSubsectorsOwnUnlessA3DFloorModelsIt)
 TEST(FlatMeshCompute, AMirrorIsRenderedOnlyWhenItCanBeSeen)
 {
 	EXPECT_TRUE(ComputeRendersMirror(true, false, false));
-	EXPECT_FALSE(ComputeRendersMirror(false, false, true));   // [rc4l] GL's walk is the authority while it runs
+	EXPECT_FALSE(ComputeRendersMirror(false, false, true));   // [rc4l] the walk is the authority once it ran
 	EXPECT_TRUE(ComputeRendersMirror(false, true, true));
 	EXPECT_FALSE(ComputeRendersMirror(false, true, false));
 }

@@ -1,13 +1,13 @@
 # features/visibility
 
-The visible set without GL: GL's BSP walk and angle clipper (`gl_bsp.cpp`, `gl_clipper.cpp`), marking
-every subsector, sidedef and sector a view reaches. In standalone the backend's player pass then draws
-only what the player's walk reached, as GL draws only what its walk reached: a wall GL's clipper
+The visible set: GL's BSP walk and angle clipper (from `gl_bsp.cpp`, `gl_clipper.cpp`), marking
+every subsector, sidedef and sector a view reaches. The backend's player pass then draws
+only what the player's walk reached, as GL draws only what its walk reached: a wall the clipper
 rejects is not painted over the sky. (The sprite sweep keeps every actor in the frustum, since
-standalone's one sprite set also serves mirrors and the skybox, which see past the player's walk.)
+the one sprite set also serves mirrors and the skybox, which see past the player's walk.)
 Walks also mark lines `ML_MAPPED` for the automap, as GL's walks do.
 
-Each frame the player's walk also makes what GL's walk used to hand the backend:
+Each frame the player's walk also makes:
 
 - the sky surfaces: the walls `GLWall::SkyNormal`, `SkyTop`, `SkyBottom` and `DoHorizon` raise to a
   sky from every linedef the walk reaches, the untextured one-sided walls the sky shows through, and
@@ -33,10 +33,6 @@ Each frame the player's walk also makes what GL's walk used to hand the backend:
   side that moved, relit or scrolled is re-baked once a walk reaches it rather than every frame it
   changes (scenario `movedbehind`).
 
-Before this, standalone drew all of these as GL's last walk left them, which on a map where nothing
-moves was the spawn view, and drew no particles and no actors in mirrors at all (scenarios `skymove`,
-`stackturn`, `skyboxturn`, `mirrorsprite`, `particles`).
-
 - `computation/clipranges_compute`: the clipper as a value (`ClipRanges`), the pseudo-angle and the
   precise angle, the frustum and portal seeds, and the BSP box test.
 - `computation/closedline_compute`: `gl_CheckClip`, whether a two-sided line shuts the view.
@@ -45,24 +41,17 @@ moves was the spawn view, and drew no particles and no actors in mirrors at all 
 - `features/surfaces/computation/skywall_compute`: the sky walls' heights.
 - `viswalk.cpp`: the walks.
 
-`fua_vis_check 1` walks again beside GL's own walks every frame GL walks the player's view and compares
-the visible sets, the sky surfaces, the stacked views, skybox walks, mirrors and sheens bit for bit;
-`fua_vis_report` prints the counts. They matched on about 19,000 frames for the player's walk and its
-sky across wdiex02, wdiexsec, WDI01, WDI03, WDI13, WDI17, WDI18, AOW03 and dbab04, with
-horizon windows on and off; on about 6,900 frames for the stacked views and skyboxes across WDI01,
-WDI03, WDI07, WDI12, WDI18, AOW03 and wdiex02; and on 2,220 mirrors and sheens across WDI01, WDI07,
-WDI12 and WDI18. GL's occlusion query sometimes leaves a view it judges hidden unwalked, which these
-walks never do; the report counts such frames apart. `fua_particles` counts the particles handed over.
+`fua_particles` counts the particles handed over.
 
-`fua_vis_walk` (on) runs the walks in standalone. The actors a stacked view's or mirror's walk reaches go to `features/sprites`, models included.
+`fua_vis_walk` (on) runs the walks. The actors a stacked view's or mirror's walk reaches go to `features/sprites`, models included.
 
-`fua_vis_report` also times the player's walks and counts what they reach, since a frame capped by vsync
+`fua_vis_report` times the player's walks and counts what they reach, since a frame capped by vsync
 hides the walk from frame-time A/Bs. On Sunder MAP10 at the start a walk reaches 7,411 subsectors and
 22,621 segs, 10,198 of them visible, in about 1.3 ms (2.5 ms when the capped frame lets the CPU clock
 down). Sky walls are raised only from a sky or stacked plane, the back sector's heights are read once a
 seg, and a seg facing away never loads its sidedef; the rest is cache misses on the level's own structs.
 A flat plane's height (`ComputeFlatPlaneHeight`) and a mirror sheen band's light (`ComputeSheenBandLight`)
-are tested rules; the three checks keep `features/frame`'s `OracleTally`.
+are tested rules.
 
 ## The sliced walk
 
@@ -97,8 +86,6 @@ included, and GL's walk on all of them.
 
 ## In-engine hooks
 
-- `features/sidebyside/glchecks.cpp`: `CheckAgainstGL` when GL reports its walk of the player's view done,
-  from the view area GL started with, and `CheckPortalViews` when it reports its portal views done.
 - `features/frame/standaloneframe.cpp` `StandaloneScene`: `PO_LinkToSubsectors`, `WalkView` (publishing to
   the player's walk slot) and `WalkPortalViews`, with `WalkHooks` for the
   particles, actors and decals they reach and `walked`, called when the player's walk is done and before its
@@ -111,8 +98,7 @@ included, and GL's walk on all of them.
 - `features/levelmesh/wallcache.cpp` `InvalidateMovedSectors`: with the walks' lists, only what they reached.
 - `features/levelmesh/flatmesh.cpp`: `BeginSlotVisibility`/`NoteSlotVisible`, the walk slots;
   `BeginViewSky`/`AddViewSkyQuad`/`AddViewSkyHole`, a view's sky surfaces; `BeginPortalViews`,
-  `AddStackWall`, `AddWalkedMirror` and `AddMirrorSheen`, the portal views; `SwapMainSky` and
-  `SwapPortalViews` for the check; `fua_particles`.
+  `AddStackWall`, `AddWalkedMirror` and `AddMirrorSheen`, the portal views; `fua_particles`.
 - `features/hwrender/diligent/dgviews.cpp`: `WriteSceneConstants`, the player's pass takes the main walk
   slot; the mirror pass, a mirror the walks saw (`PortalViewsDerived`) rather than any on screen.
 

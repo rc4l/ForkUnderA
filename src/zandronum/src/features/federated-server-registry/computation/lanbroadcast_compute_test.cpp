@@ -79,3 +79,16 @@ TEST(LanBroadcast, MulticastAndReservedFallBackToLimited)
 	EXPECT_TRUE(Is(Of(240, 1, 2, 3), 255, 255, 255, 255));
 	EXPECT_TRUE(Is(Of(255, 255, 255, 255), 255, 255, 255, 255));
 }
+
+// [Doruk-Aksoy] Linux hands a broadcast only to a socket bound to every address, so a -useip launch there never heard a LAN server.
+TEST(LanListen, AStackThatDeliversBroadcastsOnlyToTheWildcardListensOnEveryAddress)
+{
+	EXPECT_EQ(0u, ComputeLanListenInAddr(0x0100007Fu, false));
+	EXPECT_EQ(0u, ComputeLanListenInAddr(0, false));
+}
+
+TEST(LanListen, AStackThatDeliversBroadcastsToABoundAddressKeepsIt)
+{
+	EXPECT_EQ(0x0100007Fu, ComputeLanListenInAddr(0x0100007Fu, true));
+	EXPECT_EQ(0u, ComputeLanListenInAddr(0, true));
+}

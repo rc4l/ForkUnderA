@@ -10,4 +10,9 @@ unsigned int ComputeFrameClock(int pinnedMs, unsigned int nowMs)
 	return pinnedMs > 0 ? (unsigned int)pinnedMs : nowMs;
 }
 
+long long ComputePinnedTicFrac(int pinnedThousandths, long long fracRaw)
+{
+	return pinnedThousandths >= 0 ? (long long)pinnedThousandths * 65536 / 1000 : fracRaw;
+}
+
 }} // namespace zx::frame

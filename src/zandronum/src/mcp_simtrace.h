@@ -4,7 +4,7 @@
 // trace file. Diffing two runs' traces names the exact event that shifts between them -- built to
 // corner the Complex Doom kill-storm nondeterminism, where a whole death event moves by a tic
 // depending on how many frames ran between sim tics. Compiled only when FUA_MCP_BRIDGE is ON;
-// when OFF every anchor is an inline no-op (same pattern as mcp_ticprof.h / mcp_glperf.h), and
+// when OFF every anchor is an inline no-op (same pattern as mcp_ticprof.h), and
 // even when ON each anchor is one bool test while disarmed.
 //
 #ifndef MCP_SIMTRACE_H

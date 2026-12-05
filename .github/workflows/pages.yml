@@ -1,11 +1,12 @@
-name: Deploy commit-tracker to Pages
+name: Deploy commit-tracker and the modding docs to Pages
 
-# Publishes commit-tracker/ (the coverage viewer + its TSV data) as a static site.
+# Publishes commit-tracker/ (the coverage viewer + its TSV data) as a static site, with the modding docs (docs/modding) under /docs/.
 on:
   push:
     branches: [main]
     paths:
       - commit-tracker/**
+      - docs/modding/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -32,9 +33,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Upload commit-tracker as the site root
+      # [Doruk-Aksoy] The commit tracker stays the site root; the modding docs are its docs/ folder.
+      - name: Stage the site
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp -r commit-tracker/. _site/
+          cp -r docs/modding _site/docs
+      - name: Upload the site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: commit-tracker
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

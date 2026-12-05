@@ -11,9 +11,9 @@
 
 namespace zx { namespace levelmesh {
 
-bool ComputeGpuModelWanted(bool enabled, bool supported, bool drawnOnly, bool flatSurface, int gpuState)
+bool ComputeGpuModelWanted(bool enabled, bool supported, bool flatSurface, int gpuState)
 {
-	return enabled && supported && drawnOnly && !flatSurface && gpuState != 2;
+	return enabled && supported && !flatSurface && gpuState != 2;
 }
 
 unsigned ComputeModelGeoWords(unsigned nverts, unsigned nindices)

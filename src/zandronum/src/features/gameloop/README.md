@@ -36,6 +36,9 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   blend, and the view lurched a tic and stepped back (queue #51). A tic is taken back on the clock tic after the
   one it started in, where the frame's blend is anchored. Before each tic `TickerBegin` notes the loaded fonts
   (`V_FontsForTic`), and each frame beside one serves what it asked the main thread for (`ServeAsks`).
+- A level-entry autosave arriving while another action such as a map change is pending leaves that action in place
+  (`computation/autosaveaction_compute`); it replaced a `map` command sent a tic after arriving, so the game saved
+  the level it was leaving and stayed there (`fuactl scenarios umapinfo` on slow Linux runs).
 
 ## In-engine hooks
 
@@ -47,6 +50,7 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   `D_Display` defers a mode or view size change while one is in flight.
 - `g_game.cpp` `G_AddViewAngle`/`G_AddViewPitch`: beside a tic they read the console player and level from the copy.
 - `features/jobs/jobs.cpp`: the pool leaves a core for the game thread when it is on.
+- `d_net.cpp` `Net_DoCommand` `DEM_DOAUTOSAVE`: `ComputeAutosaveAction`.
 - `g_game.cpp` `G_Ticker`: `G_TickerBegin`, `G_TickerPlaysim` and `G_TickerEnd`, the playsim's tic split out.
 - `p_tick.cpp` `P_Ticker`: sets `p_NoInterpolate` where it set `r_NoInterpolate`; `cl_demo.cpp`'s skipped tics hand
   it over the same way.

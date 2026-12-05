@@ -1,4 +1,4 @@
-// [rc4l] A fogged room opening onto a clear one, seen from inside the fog, GL against Vulkan: exit 0 when Vulkan lays GL's fog boundary sheet over the opening.
+// [rc4l] A fogged room opening onto a clear one, seen from inside the fog, UZDoom against ours: exit 0 when Vulkan lays UZDoom's fog boundary sheet over the opening.
 //
 // usage:  node scenarios/fogboundary.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

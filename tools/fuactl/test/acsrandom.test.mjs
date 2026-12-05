@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SCRIPTF } from "../src/acs.mjs";
-import { FN, SCRIPTS, STRINGS, logged, judgeSteps, buildAcsRandomPk3 } from "../scenarios/acsrandom.mjs";
+import { FN, SCRIPTS, STRINGS, logged, judgeSteps, buildAcsRandomPk3, playbackWaitMs } from "../scenarios/acsrandom.mjs";
 import { STEPS, judgeMachines, buildNetRandomPk3 } from "../scenarios/netacsrandom.mjs";
 
 const good = { first: [1, 2], again: [1, 2], next: [3, 4], nextAfterClient: [3, 4], global: [5], globalAfterNamed: [5], oldGlobal: [6], oldGlobalAfterNamed: [6],
@@ -45,4 +45,11 @@ test("netplay: the clients must agree with each other, and the server's seeded r
   assert.match(judgeMachines(first, new Map([[server, logs("6 6", "")]])).join(), /server's seeded stream gave 7,8, then 6,6/);
   assert.deepEqual(STEPS.map((s) => s.script), [1, 2]);
   assert.ok(buildNetRandomPk3().toString("latin1").includes("maps/MAP01.wad"));
+});
+
+// [Doruk-Aksoy] The Linux suite's recording made its pukes late under load, and its playback had only a fixed 10 s to reach them.
+test("a demo's playback gets as long as its recording took to make the pukes, and 10 s more, stretched", () => {
+  assert.equal(playbackWaitMs(0, (ms) => ms), 10000);
+  assert.equal(playbackWaitMs(14000, (ms) => ms), 24000);
+  assert.equal(playbackWaitMs(14000, (ms) => ms * 4), 96000);
 });

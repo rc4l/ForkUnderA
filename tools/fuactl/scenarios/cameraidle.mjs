@@ -46,4 +46,4 @@ export async function judgeLaunch(c, inst, label) {
   return judgeCameraIdle(label, { told, crashed: fs.existsSync(`${inst.log}.crash`), alive: now !== null, ticked: now !== null && now.gametic > start, seconds: SECONDS });
 }
 
-runScenarioIfMain(import.meta.url, () => ({ name: "cameraidle", wad: buildCameraIdleWad(), maps: ["MAP01"], sides: [{ name: "vk" }], judgeLaunch }), compareEachLaunch);
+runScenarioIfMain(import.meta.url, () => ({ name: "cameraidle", wad: buildCameraIdleWad(), maps: ["MAP01"], sides: [{ name: "vk" }], needs: ["windows"], judgeLaunch }), compareEachLaunch);
