@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sticking in ACS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html" class="active" aria-current="page">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="sticking-in-acs">Sticking in ACS</h1>
+<p>What a script can do with <a href="../decorate/Sticking.html">sticky projectiles</a> and stuck actors: stick an actor to
+another and let it go, ask what holds it and how, find everything stuck to an actor, and change
+<code>StickHostAlpha</code> at runtime.</p>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> Elsewhere the functions do nothing and return 0, and the property reads 0.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24100</td>
+<td><code>fua_Stick(int h, int host [, int flags [, fixed x, fixed y, fixed z]])</code></td>
+<td>true when it stuck</td>
+</tr>
+<tr>
+<td>24101</td>
+<td><code>fua_Unstick(int h)</code></td>
+<td>true when it was stuck</td>
+</tr>
+<tr>
+<td>24102</td>
+<td><code>fua_StickHost(int h)</code></td>
+<td>the handle of the actor it is stuck to, 0 for none or for a wall, floor or ceiling</td>
+</tr>
+<tr>
+<td>24103</td>
+<td><code>fua_StickInfo(int h, int what)</code></td>
+<td>the answer below</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Id</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APROP_FUA_StickHostAlpha</code></td>
+<td>61</td>
+<td><a href="../decorate/StickHostAlpha.html"><code>StickHostAlpha</code></a>, fixed point, 0.0 to 1.0</td>
+</tr>
+</tbody>
+</table>
+<p>The functions take <a href="Actor_handles.html">actor handles</a>. Neither <a href="fua.acs"><code>fua.acs</code></a> nor zt-bcc's
+<code>zcommon.bcs</code> declares them yet, so a script declares them itself, after including either. With ACC:</p>
+<pre><code class="language-c">special
+   -24100:fua_Stick(2,6),
+   -24101:fua_Unstick(1),
+   -24102:fua_StickHost(1),
+   -24103:fua_StickInfo(2);
+</code></pre>
+<p>With zt-bcc:</p>
+<pre><code class="language-c">special
+   -24100:fua_Stick(int, int; int, fixed, fixed, fixed):bool,
+   -24101:fua_Unstick(int):bool,
+   -24102:fua_StickHost(int):int,
+   -24103:fua_StickInfo(int, int):int;
+</code></pre>
+<p>And the constants this page uses, for either:</p>
+<pre><code class="language-c">#define APROP_FUA_StickHostAlpha 61
+#define FUA_STICK_OFFSET 1
+#define FUA_STICK_RELATIVE 2
+#define FUA_STICK_TURNS 4
+#define FUA_STICK_STATES 8
+#define FUA_STUCK_NONE 0
+#define FUA_STUCK_ACTOR 1
+#define FUA_STUCK_WALL 2
+#define FUA_STUCK_FLOOR 3
+#define FUA_STUCK_CEILING 4
+#define FUA_STICKINFO_STUCKTO 0
+#define FUA_STICKINFO_TICS 1
+#define FUA_STICKINFO_LINE 2
+#define FUA_STICKINFO_SECTOR 3
+#define FUA_STICKINFO_OFFSETX 4
+#define FUA_STICKINFO_OFFSETY 5
+#define FUA_STICKINFO_OFFSETZ 6
+#define FUA_STICKINFO_COUNT 7
+#define FUA_STICKINFO_POLYOBJ 8
+#define FQ_FUA_STUCKTO 64
+</code></pre>
+<p>The sticky flags read and change through <code>CheckFlag</code> and <code>SetActorFlag</code> by name (<code>&quot;STICKY&quot;</code>,
+<code>&quot;STICKTOWALLS&quot;</code>).</p>
+<h2 id="fua_stick">fua_Stick</h2>
+<pre><code class="language-c">bool fua_Stick(int h, int host [, int flags [, fixed x, fixed y, fixed z]])
+</code></pre>
+<p>Sticks actor <code>h</code> to actor <code>host</code>, as <a href="../decorate/A_fua_Stick.html"><code>A_fua_Stick</code></a> does, with the same
+flags: <code>FUA_STICK_OFFSET</code> puts it at (<code>x</code>, <code>y</code>, <code>z</code>) from the host first, <code>FUA_STICK_RELATIVE</code> reads them
+as forward, right and up of the host, <code>FUA_STICK_TURNS</code> turns it with the host, and <code>FUA_STICK_STATES</code> enters
+its <code>Stick.Actor</code> state. Without <code>FUA_STICK_OFFSET</code> it sticks where it is.</p>
+<ul>
+<li>Any actor but a player's body can be stuck. It is refused when either handle names no actor, or <code>host</code>
+is stuck, through any chain of hosts, to <code>h</code>. An actor already stuck moves to the new host.</li>
+<li>Only the machine that decides the actor sticks it: the server, or a client for its own client-side actor.
+The server tells its clients.</li>
+</ul>
+<h2 id="fua_unstick">fua_Unstick</h2>
+<pre><code class="language-c">bool fua_Unstick(int h)
+</code></pre>
+<p>Lets actor <code>h</code> go where it is, at rest, as <a href="../decorate/A_fua_Unstick.html"><code>A_fua_Unstick</code></a> does. Only where the
+actor is decided, as for <code>fua_Stick</code>.</p>
+<h2 id="fua_stickhost">fua_StickHost</h2>
+<pre><code class="language-c">int fua_StickHost(int h)
+</code></pre>
+<p>The handle of the actor <code>h</code> is stuck to, or 0 when it is stuck to nothing or to a wall, floor or ceiling. Each
+machine answers from its own copy.</p>
+<h2 id="fua_stickinfo">fua_StickInfo</h2>
+<pre><code class="language-c">int fua_StickInfo(int h, int what)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>what</code></th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_STICKINFO_STUCKTO</code></td>
+<td>what holds it: <code>FUA_STUCK_NONE</code>, <code>_ACTOR</code>, <code>_WALL</code>, <code>_FLOOR</code> or <code>_CEILING</code></td>
+</tr>
+<tr>
+<td><code>FUA_STICKINFO_TICS</code></td>
+<td>how many tics it has been stuck</td>
+</tr>
+<tr>
+<td><code>FUA_STICKINFO_LINE</code></td>
+<td>the line it stuck to, by number, -1 for none</td>
+</tr>
+<tr>
+<td><code>FUA_STICKINFO_SECTOR</code></td>
+<td>the sector whose floor or ceiling carries it, -1 for none; for a 3D floor, its control sector</td>
+</tr>
+<tr>
+<td><code>FUA_STICKINFO_OFFSETX</code>, <code>_OFFSETY</code>, <code>_OFFSETZ</code></td>
+<td>its offset, fixed point, as <a href="../decorate/Sticking.html#what-its-states-can-read"><code>StuckOffsetX</code></a> and the rest</td>
+</tr>
+<tr>
+<td><code>FUA_STICKINFO_COUNT</code></td>
+<td>how many actors are stuck to <code>h</code></td>
+</tr>
+<tr>
+<td><code>FUA_STICKINFO_POLYOBJ</code></td>
+<td>the polyobject that carries it, -1 for none</td>
+</tr>
+</tbody>
+</table>
+<h2 id="finding-what-is-stuck">Finding what is stuck to an actor</h2>
+<p>The <a href="Actor_queries.html">query</a> filter <code>FQ_FUA_STUCKTO</code> (64) keeps the actors stuck to a handle's actor:</p>
+<pre><code class="language-c">int q = fua_QueryCreate();
+fua_QueryFilter(q, FQ_FUA_STUCKTO, fua_GetActorHandle(0));
+int n = fua_FindActors(q, GetActorX(0), GetActorY(0), GetActorZ(0), 256.0);
+for (int i = 0; i &lt; n; i++)
+    fua_Unstick(fua_FoundActor(q, i));
+fua_QueryFree(q);
+</code></pre>
+<p>This shakes off everything stuck to the activator.</p>
+<h2 id="examples">Examples</h2>
+<p>A pickup that sticks a marker 64 over whoever takes it, turning with them, faint on their own screen:</p>
+<pre><code class="language-c">script &quot;MarkCarrier&quot; (void)
+{
+    int marker = UniqueTID();
+    SpawnForced(&quot;CarrierMarker&quot;, GetActorX(0), GetActorY(0), GetActorZ(0), marker, 0);
+    int h = fua_GetActorHandle(marker);
+    fua_Stick(h, fua_GetActorHandle(0), FUA_STICK_OFFSET | FUA_STICK_TURNS, 0, 0, 64.0);
+    SetActorProperty(marker, APROP_FUA_StickHostAlpha, 0.25);
+}
+</code></pre>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../decorate/Sticking.html">Sticking</a></li>
+<li><a href="Actor_handles.html">Actor handles</a> · <a href="Actor_queries.html">Finding actors</a></li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Burrowing.html"><span>Previous</span>Burrowing in ACS</a><a class="pn next" href="../decorate/Psprite_layers.html"><span>Next</span>Psprite layers</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Sticking.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#fua_stick">fua_Stick</a></li><li class="l2"><a href="#fua_unstick">fua_Unstick</a></li><li class="l2"><a href="#fua_stickhost">fua_StickHost</a></li><li class="l2"><a href="#fua_stickinfo">fua_StickInfo</a></li><li class="l2"><a href="#finding-what-is-stuck">Finding what is stuck to an actor</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>
