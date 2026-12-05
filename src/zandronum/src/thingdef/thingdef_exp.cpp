@@ -50,6 +50,7 @@
 #include "doomstat.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
+#include "features/decorate-blocks/blocks.h"
 
 FRandom pr_exrandom ("EX_Random");
 
@@ -82,6 +83,19 @@ static FxExpression *ParseCallArguments (FScanner &sc, const PClass *cls, FName 
 		if (!sc.CheckToken(')'))
 		{
 			args = new FArgumentList;
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a class or cvar name is read as UZDoom's ParseParameter reads one, so GetCVar(name) is GetCVar("name").
+			if (zx::decorateuzdoom::TakesNameFirst(identifier))
+			{
+				sc.SetEscape(true);
+				sc.MustGetString();
+				sc.SetEscape(false);
+				args->Push(new FxConstant(FName(sc.String), sc));
+				if (!sc.CheckToken(','))
+				{
+					sc.MustGetToken(')');
+					return new FxFunctionCall(NULL, identifier, args, sc);
+				}
+			}
 			do
 			{
 				args->Push(ParseExpressionM (sc, cls));
@@ -118,6 +132,11 @@ FxExpression *ParseExpression (FScanner &sc, PClass *cls)
 	return data;
 }
 
+FxExpression *ParseExpressionUnresolved (FScanner &sc, PClass *cls)
+{
+	return ParseExpressionM (sc, cls);
+}
+
 static FxExpression *ParseExpressionM (FScanner &sc, const PClass *cls)
 {
 	FxExpression *condition = ParseExpressionL (sc, cls);
@@ -129,10 +148,18 @@ static FxExpression *ParseExpressionM (FScanner &sc, const PClass *cls)
 		FxExpression *falsex = ParseExpressionM (sc, cls);
 		return new FxConditional(condition, truex, falsex);
 	}
-	else
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a { } block assigns, right to left, at the lowest precedence.
+	if (zx::decorateblocks::InBlock() && sc.GetToken())
 	{
-		return condition;
+		if (zx::decorateblocks::IsAssignToken(sc.TokenType))
+		{
+			const int token = sc.TokenType;
+			FScriptPosition pos(sc);
+			return zx::decorateblocks::MakeAssignment(condition, token, ParseExpressionM (sc, cls), pos);
+		}
+		sc.UnGet();
 	}
+	return condition;
 }
 
 static FxExpression *ParseExpressionL (FScanner &sc, const PClass *cls)
@@ -282,6 +309,18 @@ static FxExpression *ParseExpressionB (FScanner &sc, const PClass *cls)
 	case '+':
 		return new FxPlusSign(ParseExpressionA (sc, cls));
 
+	case TK_Incr:
+	case TK_Decr:
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: ++ and -- before a user variable in a { } block.
+		if (zx::decorateblocks::InBlock())
+		{
+			const int token = sc.TokenType;
+			FScriptPosition pos(sc);
+			return zx::decorateblocks::MakeIncrDecr(ParseExpressionA (sc, cls), token, true, pos);
+		}
+		sc.UnGet();
+		return ParseExpressionA (sc, cls);
+
 	default:
 		sc.UnGet();
 		return ParseExpressionA (sc, cls);
@@ -337,6 +376,11 @@ static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls)
 			sc.MustGetToken(']');
 			base_expr = new FxArrayElement(base_expr, index);
 		}
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: ++ and -- after a user variable in a { } block.
+		else if (zx::decorateblocks::InBlock() && (sc.CheckToken(TK_Incr) || sc.CheckToken(TK_Decr)))
+		{
+			base_expr = zx::decorateblocks::MakeIncrDecr(base_expr, sc.TokenType, false, pos);
+		}
 		else break;
 	} 
 
@@ -369,6 +413,19 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 	else if (sc.CheckToken(TK_FloatConst))
 	{
 		return new FxConstant(sc.Float, scpos);
+	}
+	// [Doruk-Aksoy] uzdoom@2ef51d0d50: bool(x), int(x) and float(x) casts, a bool one being !!x.
+	else if (sc.CheckToken(TK_Bool) || sc.CheckToken(TK_Int) || sc.CheckToken(TK_Float))
+	{
+		const int type = sc.TokenType;
+		sc.MustGetToken('(');
+		FxExpression *exp = ParseExpressionM(sc, cls);
+		sc.MustGetToken(')');
+		if (type == TK_Bool)
+			return new FxUnaryNotBoolean(new FxUnaryNotBoolean(exp));
+		if (type == TK_Int)
+			return new FxIntCast(exp);
+		return new FxFloatCast(exp);
 	}
 	else if (sc.CheckToken(TK_NameConst))
 	{
@@ -518,9 +575,14 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 	else if (sc.CheckToken(TK_Identifier))
 	{
 		FName identifier = FName(sc.String);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an action function named in a { } block is a call, with or without its parentheses.
+		if (FxExpression *action = zx::decorateblocks::ParseActionCall(sc, cls, identifier))
+		{
+			return action;
+		}
 		if (sc.CheckToken('('))
 		{
-			return ParseCallArguments(sc, cls, identifier);
+			return zx::decorateblocks::GateSpecialCall(identifier, ParseCallArguments(sc, cls, identifier));
 		}
 		else
 		{

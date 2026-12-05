@@ -1,4 +1,4 @@
-**[Inventory](https://zdoom.org/wiki/Classes:Inventory)**
+**[Actor](https://zdoom.org/wiki/Classes:Actor)**
 
 `void A_OverlayRotate (int layer, float degrees = 0, int flags = 0)`
 

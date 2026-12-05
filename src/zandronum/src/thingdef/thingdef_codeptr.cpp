@@ -113,6 +113,8 @@
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
+#include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -936,6 +938,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_BulletAttack)
 static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCallData *statecall, ClientJumpUpdateFlags clientUpdateFlags)
 {
 	if (jumpto == NULL) return;
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a call in a { } block hands its jump to the block, which takes it only when returned.
+	if (zx::decorateblocks::CaptureJump(self, CallingState, jumpto, clientUpdateFlags.GetValue())) return;
 
 	// [overlay] The psprite layer whose state action is currently running (0 = not a psprite
 	// action), and its node. Used to route the jump to the executing layer below.
@@ -959,7 +963,7 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 		if (( clientUpdateFlags & CLIENTUPDATE_FRAME ) &&
 			( NETWORK_GetState( ) == NETSTATE_SERVER ))
 		{
-			SERVER_HandleWeaponStateJump ( static_cast<ULONG>( self->player - players ), jumpto, pspLayer );
+			SERVER_HandleWeaponStateJump ( static_cast<ULONG>( self->player - players ), jumpto, pspLayer, CallingState );
 		}
 
 		P_SetPsprite(self->player, pspLayer, jumpto);
@@ -998,6 +1002,12 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 // CallingState and statecall parameters in the code below.
 // [BB] Added clientUpdateFlags.
 #define ACTION_JUMP(offset,clientUpdateFlags) DoJump(self, CallingState, offset, statecall, clientUpdateFlags)
+
+// [Doruk-Aksoy] A { } block's returned state, taken as DoJump takes an action's (features/decorate-blocks).
+void zx::decorateblocks::ApplyJump(AActor *self, FState *calling, FState *jumpto, StateCallData *statecall, unsigned int clientUpdateFlags)
+{
+	DoJump(self, calling, jumpto, statecall, ClientJumpUpdateFlags::FromInt(clientUpdateFlags));
+}
 
 //==========================================================================
 //
@@ -4068,6 +4078,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeTo)
 // Scales the actor's graphics. If scaley is 0, use scalex.
 //
 //===========================================================================
+static void SetActorScale(AActor *ref, fixed_t scalex, fixed_t scaley);
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 {
 	ACTION_PARAM_START(4);
@@ -4086,7 +4098,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 		ACTION_SET_RESULT(false);
 		return;
 	}
+	SetActorScale(ref, scalex, FLOAT2FIXED(zx::decorateuzdoom::ComputeSetScaleY(FIXED2DBL(scalex), FIXED2DBL(scaley), usezero)));
+}
 
+// [Doruk-Aksoy] A_SetScale's write of ref's scale, set on the server (or an actor of this client's own) and sent when it changed.
+static void SetActorScale(AActor *ref, fixed_t scalex, fixed_t scaley)
+{
 	// [EP] This is handled server-side.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( ref ) )
 		return;
@@ -4096,7 +4113,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 	fixed_t savedScaleY = ref->scaleY;
 
 	ref->scaleX = scalex;
-	ref->scaleY = FLOAT2FIXED(zx::decorateuzdoom::ComputeSetScaleY(FIXED2DBL(scalex), FIXED2DBL(scaley), usezero));
+	ref->scaleY = scaley;
 
 	// [EP] Tell the clients to change the scale if anything changed.
 	if (( NETWORK_GetState() == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( ref ) == false ))
@@ -6697,6 +6714,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FaceMovementDirection)
 //
 //===========================================================================
 
+static void SetActorRoll(AActor *ref, angle_t roll, bool interpolate);
+
 // [rc4l] uzdoom@2b12db153
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 {
@@ -6712,11 +6731,48 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	ref->SetRoll(roll, !!(flags & kSpfInterpolate));
+	SetActorRoll(ref, roll, !!(flags & kSpfInterpolate));
+}
+
+// [Doruk-Aksoy] A_SetRoll's write of ref's roll, sent by the server.
+static void SetActorRoll(AActor *ref, angle_t roll, bool interpolate)
+{
+	ref->SetRoll(roll, interpolate);
 
 	// [rc4l] Tell the clients: roll is rendered (+ROLLSPRITE) so they cannot derive it.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingSpriteOrientation( ref, SPRITEORIENT_ROLL );
+}
+
+// [Doruk-Aksoy] A block's write of a native field, each as its A_ setter writes it at its own flags' defaults, and alpha as A_SetRenderStyle sends it.
+void zx::decorateblocks::WriteNativeField(AActor *self, int field, double value)
+{
+	switch (field)
+	{
+	case kNativeFieldAngle:
+		self->SetAngle(FLOAT2ANGLE(value), false);
+		break;
+	case kNativeFieldPitch:
+		self->SetPitch((int)FLOAT2ANGLE(value), false);
+		break;
+	case kNativeFieldRoll:
+		SetActorRoll(self, FLOAT2ANGLE(value), false);
+		break;
+	case kNativeFieldScaleX:
+		SetActorScale(self, FLOAT2FIXED(value), self->scaleY);
+		break;
+	case kNativeFieldScaleY:
+		SetActorScale(self, self->scaleX, FLOAT2FIXED(value));
+		break;
+	case kNativeFieldAlpha:
+		// [Leo] This is handled server-side.
+		if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+			break;
+		self->alpha = ::clamp<fixed_t>(FLOAT2FIXED(value), 0, FRACUNIT);
+		if ( NETWORK_IsActorClientHandled( self ) == false )
+			zx::netreplication::SendThingProperty(self, APROP_Alpha);
+		break;
+	}
 }
 
 //===========================================================================

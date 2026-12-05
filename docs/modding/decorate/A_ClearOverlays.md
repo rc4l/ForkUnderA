@@ -1,6 +1,6 @@
-**[Inventory](https://zdoom.org/wiki/Classes:Inventory)**
+**[Actor](https://zdoom.org/wiki/Classes:Actor)**
 
-`void A_ClearOverlays (int start = 0, int stop = 0, bool safety = true)`
+`int A_ClearOverlays (int start = 0, int stop = 0, bool safety = true)`
 
 # A_ClearOverlays
 
@@ -12,8 +12,7 @@
 > **Works in netgames.** A player's client runs its own layers and takes each layer's jumps from
 > the server — see [Psprite layers](Psprite_layers.md#availability).
 >
-> **Returns nothing.** GZDoom's `A_ClearOverlays` returns the number of active layers it
-> cleared. ZandroX's returns no value.
+> **Returns** the number of active layers it cleared, as UZDoom's does.
 
 ## Usage
 
