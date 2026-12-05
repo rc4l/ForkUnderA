@@ -1,0 +1,50 @@
+# features/acs-qzandronum
+
+Q-Zandronum's standalone ACS functions, under their Q-Zandronum names, adapted from
+[`q-zandronum@master` `src/p_acs.cpp`](https://github.com/IgeNiaI/Q-Zandronum/blob/master/src/p_acs.cpp). Modder reference:
+[`docs/modding/acs/Q-Zandronum_functions.html`](../../../../../docs/modding/acs/Q-Zandronum_functions.html).
+
+Q-Zandronum's own numbers (149, 150, 154, 155, 157, 158, 168) are other Zandronum functions here, so these take
+24090-24096, which neither Zandronum nor UZDoom uses. 24097-24099 stay free for Q-Zandronum's prediction functions
+(`SetActionScript`, `SetPredictableValue`, `GetPredictableValue`), which need client prediction of scripts first.
+
+| Number | Function | Returns |
+|---|---|---|
+| 24090 | `CheckSolidFooting(tid [, fixed threshold])` | `CSF_SOLIDGROUND` within `threshold` of the floor, else `CSF_SOLIDACTORS` on another actor, else `CSF_INAIR` (also for no actor) |
+| 24091 | `GetNetworkState()` | `NETSTATE_SINGLE`, `NETSTATE_SINGLE_MULTIPLAYER`, `NETSTATE_CLIENT` or `NETSTATE_SERVER` |
+| 24092 | `UnlaggedReconcile(tid)` | on a server, rewinds the world to what the actor's player saw; the tics it went back, 0 when it did not |
+| 24093 | `UnlaggedRestore(tid)` | puts the script's rewind back |
+| 24094 | `TagActive(tag)` | 1 when a sector with the tag has a floor or ceiling mover |
+| 24095 | `InCampaign()` | 1 in a campaign's map |
+| 24096 | `VelIntercept(tid, targettid, fixed speed [, bool useptr])` | 0; turns the actor to meet the target with a shot of that speed, leading a moving one (`useptr`: `targettid` is an `AAPTR_` of the actor) |
+
+Where ours differs from Q-Zandronum's:
+
+- A rewind is held by a reconciliation blocker, as `features/acs-traces` takes for its traces, so a weapon fired
+  while a script holds it neither rewinds again (Q-Zandronum ends the game with `UNLAGGED_Reconcile called while
+  reconciledGame is true`) nor puts it back. `UnlaggedReconcile` refuses (0) while any rewind is held.
+- A rewind never outlives the `RunScript` call that took it (`ScriptRun`), so a script that delays or ends without
+  `UnlaggedRestore` cannot leave the world rewound, and none reaches a savegame. `UnlaggedRestore` puts back the
+  script's rewind whichever actor it names.
+- `VelIntercept` aims straight at a target moving along the line of fire, where Q-Zandronum's rotation axis is
+  zero and its angle NaN, and draws its lead jitter (`pr_velIntercept`) on every call. A server sends the new angle
+  (`SERVERCOMMANDS_SetThingAngleExact`), as `SetActorAngle` does.
+
+- `computation/acsqzandronum_compute`: footing (`ComputeSolidFooting`), the rewind's tics and when a script may take
+  or must put one back (`ComputeUnlaggedRewind`, `ComputeMayReconcile`, `ComputeReleaseOnRunEnd`), and the lead
+  (`ComputeVelIntercept`, `ComputeInterceptMultiplier`, `ComputeDirectionAngle`).
+- `acsqzandronum.{h,cpp}`: the glue and the held rewind.
+
+## Hooks
+
+- `p_acs.cpp`: the seven `ACSF_` numbers and cases, and `ScriptRun` at the top of `DLevelScript::RunScript`.
+- `unlagged.cpp`: `UNLAGGED_Reconcile` records its shooter and tic slot, which `UNLAGGED_Restore` reads, so a
+  held rewind is put back after its shooter left the game.
+- `features/acs-argcount`: each function's minimum argument count.
+
+## Tests
+
+- `computation/acsqzandronum_compute_test.cpp`.
+- `fuactl scenarios acsqzandronum`: offline, every function's answers.
+- `fuactl scenarios netacsqzandronum`: a server script's rewind held across a weapon's shot and put back at the
+  end of its run, the network state on each machine, and the lead's angle on the clients.

@@ -45,13 +45,13 @@ void SendFloorClip(AActor *actor)
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFloorClip(actor);
 }
 
-void SendThingAngle(AActor *actor)
+void SendThingAngle(AActor *actor, bool evenZero)
 {
 	if (actor == NULL || !zx::net::IsServer())
 		return;
 	if (ComputeAngleNeedsExact(actor->angle))
 		SERVERCOMMANDS_SetThingAngleExact(actor);
-	else if (actor->angle != 0)
+	else if (evenZero || actor->angle != 0)
 		SERVERCOMMANDS_SetThingAngle(actor);
 }
 

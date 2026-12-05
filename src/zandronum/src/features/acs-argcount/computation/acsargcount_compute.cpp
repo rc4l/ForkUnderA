@@ -230,6 +230,10 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24071, 3, "fua_FRandom" },
 	{ 24072, 2, "fua_SetRandomSeed" },
 	{ 24080, 1, "fua_SetHudHidden" },
+	{ 24090, 1, "CheckSolidFooting" },
+	{ 24092, 1, "UnlaggedReconcile" },
+	{ 24094, 1, "TagActive" },
+	{ 24096, 3, "VelIntercept" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

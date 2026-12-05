@@ -130,6 +130,10 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24058), 2);   // [Doruk-Aksoy] fua_TraceResult
 	EXPECT_EQ(Needed(24061), 2);   // [Doruk-Aksoy] fua_SectorInfo
 	EXPECT_EQ(Needed(24080), 1);   // [Doruk-Aksoy] fua_SetHudHidden
+	EXPECT_EQ(Needed(24090), 1);   // [Doruk-Aksoy] CheckSolidFooting
+	EXPECT_EQ(Needed(24091), 0);   // [Doruk-Aksoy] GetNetworkState
+	EXPECT_EQ(Needed(24093), 0);   // [Doruk-Aksoy] UnlaggedRestore reads none
+	EXPECT_EQ(Needed(24096), 3);   // [Doruk-Aksoy] VelIntercept
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)

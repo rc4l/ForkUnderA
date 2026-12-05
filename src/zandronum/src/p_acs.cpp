@@ -144,6 +144,8 @@
 #include "features/acs-random/computation/random_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] fua_SetHudHidden, 24080
+#include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24090-24096
+#include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include <cstddef>
 
@@ -6055,6 +6057,14 @@ enum EACSFunctions
 	ACSF_fua_SetRandomSeed,				// (str stream, int seed)
 	// [Doruk-Aksoy] features/hud-hidden: the engine's own HUD parts a script hides on its machine.
 	ACSF_fua_SetHudHidden = 24080,		// (int parts)
+	// [Doruk-Aksoy] features/acs-qzandronum: Q-Zandronum's standalone functions by their names, at numbers of ours since theirs are Zandronum's other functions.
+	ACSF_CheckSolidFooting = 24090,		// (int tid [, fixed threshold])
+	ACSF_GetNetworkState,				// ()
+	ACSF_UnlaggedReconcile,				// (int tid)
+	ACSF_UnlaggedRestore,				// (int tid)
+	ACSF_TagActive,						// (int tag)
+	ACSF_InCampaign,					// ()
+	ACSF_VelIntercept,					// (int tid, int targettid, fixed speed [, bool useptr])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6070,6 +6080,9 @@ static_assert(ACSF_fua_TracerCreate == zx::acstraces::kTracerCreate && ACSF_fua_
 	&& ACSF_fua_TraceHitCount == zx::acstraces::kTraceHitCount && ACSF_fua_SectorInfo == zx::acstraces::kSectorInfo, "the fua_ trace functions keep their numbers");
 static_assert(ACSF_fua_Random == zx::acsrandom::kRandom && ACSF_fua_FRandom == zx::acsrandom::kFRandom && ACSF_fua_SetRandomSeed == zx::acsrandom::kSetRandomSeed, "the fua_ random stream functions keep their numbers");
 static_assert(ACSF_fua_SetHudHidden == zx::hudhidden::kSetHudHidden, "fua_SetHudHidden keeps its number");
+static_assert(ACSF_CheckSolidFooting == zx::acsqz::kCheckSolidFooting && ACSF_GetNetworkState == zx::acsqz::kGetNetworkState && ACSF_UnlaggedReconcile == zx::acsqz::kUnlaggedReconcile
+	&& ACSF_UnlaggedRestore == zx::acsqz::kUnlaggedRestore && ACSF_TagActive == zx::acsqz::kTagActive && ACSF_InCampaign == zx::acsqz::kInCampaign && ACSF_VelIntercept == zx::acsqz::kVelIntercept,
+	"the Q-Zandronum functions keep their numbers");
 static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_SpawnParticle == zx::acsparity::kSpawnParticle && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
 	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore
@@ -7597,6 +7610,35 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		// [Doruk-Aksoy] features/hud-hidden: on the machine running the script, so a menu's clientside script hides its own player's HUD parts.
 		case ACSF_fua_SetHudHidden:
 			return zx::hudhidden::SetHidden( args[0] );
+
+		// [Doruk-Aksoy] features/acs-qzandronum: Q-Zandronum's standalone functions.
+		case ACSF_CheckSolidFooting:
+			return zx::acsqz::CheckSolidFooting( SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : 0 );
+
+		case ACSF_GetNetworkState:
+			return zx::acsqz::GetNetworkState( );
+
+		case ACSF_UnlaggedReconcile:
+			return zx::acsqz::UnlaggedReconcile( SingleActorFromTID( args[0], activator ) );
+
+		// [Doruk-Aksoy] Puts back the script's own rewind whichever actor it names, as only one can be held.
+		case ACSF_UnlaggedRestore:
+			zx::acsqz::UnlaggedRestore( );
+			return 0;
+
+		case ACSF_TagActive:
+			return zx::acsqz::TagActive( args[0] );
+
+		case ACSF_InCampaign:
+			return zx::acsqz::InCampaign( );
+
+		case ACSF_VelIntercept:
+		{
+			AActor *mobj = SingleActorFromTID( args[0], activator );
+			if ( mobj == NULL )
+				return 0;
+			return zx::acsqz::VelIntercept( mobj, ( argCount > 3 && args[3] ) ? COPY_AAPTR( mobj, args[1] ) : SingleActorFromTID( args[1], NULL ), args[2] );
+		}
 
 		// [Doruk-Aksoy] features/acs-queries: read-only, so each machine's scripts query their own world.
 		case ACSF_fua_QueryCreate:
@@ -9800,6 +9842,7 @@ static void AddScriptTranslationRange( FRemapTable *translation, const zx::trnsl
 
 int DLevelScript::RunScript ()
 {
+	zx::acsqz::ScriptRun qzRun;	// [Doruk-Aksoy] puts back an unlagged rewind this run took and left held
 	DACSThinker *controller = DACSThinker::ActiveThinker;
 	ACSLocalVariables locals(localvars, numlocalvars);
 	ACSLocalArrays noarrays;
