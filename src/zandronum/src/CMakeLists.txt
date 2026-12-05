@@ -1073,6 +1073,7 @@ set( ONLINE_SOURCES
 	features/net/zx_resolve.cpp
 	features/net/zx_httpfile.cpp
 	features/net/zx_httpfile_win.cpp
+	features/net/zx_curlexit.cpp
 	features/wad-library/zx_wadlibrary.cpp
 	features/wad-library/computation/wadlibrary_compute.cpp
 	features/wad-library/computation/loadorder_compute.cpp
