@@ -29,7 +29,7 @@ TEST(SnapshotFlags, TheInternalListIsLeftOutOfItsWords)
 	EXPECT_EQ(SNAP_MF5_AVOIDINGDROPOFF, ComputeFlagInternal(SNAPFW_FLAGS5));
 	EXPECT_EQ(SNAP_MF6_ARMED | SNAP_MF6_INTRYMOVE, ComputeFlagInternal(SNAPFW_FLAGS6));
 	EXPECT_EQ(SNAP_MF7_HANDLENODELAY, ComputeFlagInternal(SNAPFW_FLAGS7));
-	EXPECT_EQ(0u, ComputeFlagInternal(SNAPFW_RENDERFLAGS));
+	EXPECT_EQ(SNAP_RF_FULLBRIGHT, ComputeFlagInternal(SNAPFW_RENDERFLAGS));
 	for (int k = 0; k < SNAPFW_COUNT; ++k)
 		EXPECT_EQ(0u, ComputeFlagCarried(k) & ComputeFlagInternal(k)) << ComputeFlagWordName(k);
 }
@@ -54,6 +54,25 @@ TEST(SnapshotFlags, ACaptureHoldsOnlyTheCarriedDifference)
 	EXPECT_EQ(0u, out.w[SNAPFW_FLAGS]);
 	EXPECT_EQ(0x00000400u, out.w[SNAPFW_FLAGS4]);
 	EXPECT_EQ(0x1u, out.w[SNAPFW_RENDERFLAGS2]);
+}
+
+// [Kaori-Chani] A bright state's bit is never carried, so a projectile whose first state is bright
+// enters without FLAGS, and a mirror keeps the bit its own SetState gave it.
+TEST(SnapshotFlags, TheBrightBitIsTheMirrorsOwn)
+{
+	uint32_t cls[SNAP_FLAGWORDS], actor[SNAP_FLAGWORDS];
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		cls[k] = actor[k] = 0;
+	actor[SNAPFW_RENDERFLAGS] = SNAP_RF_FULLBRIGHT;
+	SnapFlagWords out;
+	ComputeFlagCapture(actor, cls, out);
+	EXPECT_EQ(0u, out.w[SNAPFW_RENDERFLAGS]) << "a bright first state carries nothing";
+
+	const uint32_t xflip = 0x00000004u;
+	EXPECT_EQ(SNAP_RF_FULLBRIGHT | xflip,
+		ComputeFlagApply(SNAPFW_RENDERFLAGS, SNAP_RF_FULLBRIGHT, 0, xflip)) << "kept, set";
+	EXPECT_EQ(xflip, ComputeFlagApply(SNAPFW_RENDERFLAGS, 0, SNAP_RF_FULLBRIGHT,
+		xflip | SNAP_RF_FULLBRIGHT)) << "kept clear, whatever the class and the wire say";
 }
 
 // [Kaori-Chani] The apply rule: the carried bits are the class's with the difference applied, and

@@ -23,6 +23,9 @@ const FlagBit kForced[] =
 // DeHackEd's and MBF21's changers, SetActorProperty and every legacy SetThingFlags sender.
 const FlagBit kInternal[] =
 {
+	// [Kaori-Chani] SetState's copy of the state's bright bit on both ends, which leads every
+	// report; Hexen's electrocute, which legacy never sent either, is lost.
+	{ SNAPFW_RENDERFLAGS, SNAP_RF_FULLBRIGHT },
 	// [Kaori-Chani] A_Chase's and A_Look's recursion guard, outside DeHackEd's direct mask.
 	{ SNAPFW_FLAGS, SNAP_MF_INCHASE },
 	// [Kaori-Chani] Set and cleared by the movement code as an actor rests on another.

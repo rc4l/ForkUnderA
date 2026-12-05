@@ -521,10 +521,11 @@ it. `computation/cosmetic_compute_test.cpp` takes a fixed action run by a networ
 client makes alone, and each other case, which stays the server's, and each row by flags and
 verdict, an unflagged inert class networked. `computation/flags_compute_test.cpp` takes the carried
 mask, which leaves out the module's own bits and `MF_FRIENDLY`, the internal list word by word, a
-capture holding only the carried difference, the apply rule keeping the forced bits and
-`MF_FRIENDLY`, the summary's zero for no words, the report's per-bit tally and its ranking, and
-the census: its seven bits being exactly the forced ones, the corpse rule's changes left out and
-every other counted, and the tally by class, its overflow and its ranking.
+capture holding only the carried difference, a bright state's bit left to the mirror's own state,
+the apply rule keeping the forced bits and `MF_FRIENDLY`, the summary's zero for no words, the
+report's per-bit tally and its ranking, and the census: its seven bits being exactly the forced
+ones, the corpse rule's changes left out and every other counted, and the tally by class, its
+overflow and its ranking.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;

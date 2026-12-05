@@ -49,6 +49,7 @@ static const uint32_t SNAP_MF6_ARMED = 0x00002000;
 static const uint32_t SNAP_MF6_INTRYMOVE = 0x10000000;
 static const uint32_t SNAP_MF7_HANDLENODELAY = 0x00000008;
 static const uint32_t SNAP_RF_INVISIBLE = 0x00008000;
+static const uint32_t SNAP_RF_FULLBRIGHT = 0x00000010;
 
 // [Kaori-Chani] A word's bits the module sets on a mirror itself, which the wire never carries.
 uint32_t ComputeFlagForced(int word);

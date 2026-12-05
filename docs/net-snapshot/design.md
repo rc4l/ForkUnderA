@@ -2615,10 +2615,16 @@ One byte per join write, and a wire change.
 **The wire cannot say "not solid" in general.** `SNAPMISC_CORPSE` answers one producer -
 `A_NoBlocking` and `P_KillMobj` - while a mirror otherwise takes solidity from the class default.
 Spectators were a second producer and are excluded from the capture instead (§3.1); what remains is
-content clearing `MF_SOLID` at runtime, e.g. by ACS. **Unmeasured, and not worth building against
-until it is**: generalising the bit changes the meaning of a shipped one, which needs a version bump
-though no byte moves. The census is the server's `[snap] flags forced` line: each forced bit a
-non-player actor changes after its enter, less the corpse rule's, by class.
+content clearing `MF_SOLID` at runtime, e.g. by ACS. **Measured, and not worth building against**:
+generalising the bit changes the meaning of a shipped one, which needs a version bump though no byte
+moves. The census is the server's `[snap] flags forced` line: each forced bit a non-player actor
+changes after its enter, less the corpse rule's, by class. Its answer, on Sunder MAP11 with Complex
+Doom and with DnD at level 3, kept the limit: nothing changed `MF_SOLID`, `MF_NOCLIP` or
+`RF_INVISIBLE` at runtime, and the three DnD classes that changed a forced bit do no harm. Its
+projectiles' `MF_NOGRAVITY` reaches only the ballistic law's class gravity (`LawGravity`), whose
+prediction stays 99% right; one attack's `MF_SHOOTABLE` is seen on a mirror only by client-side
+traces, the server deciding every hit; and an armour dropper's `MF_NOBLOCKMAP` changes at join time
+only.
 
 **Appearance suppression's FAR-tier cost is unattributed** (§5.2 carries the numbers). The player
 half had a nameable cause and is fixed; the monster half did not move with that fix. It needs no new
