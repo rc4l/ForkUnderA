@@ -2,7 +2,7 @@
 
 `fua_Vec`, the ACS function zt-bcc's `vec2` and `vec3` compile length, unit, dot and cross to
 with `-target fua`, or `-target any` where the engine has it. Modder reference:
-[`docs/modding/acs/Vectors.md`](../../../../../docs/modding/acs/Vectors.md).
+[`docs/modding/acs/Vectors.html`](../../../../../docs/modding/acs/Vectors.html).
 
 ```
 fua_Vec(operands..., int channel, int op)                      24012

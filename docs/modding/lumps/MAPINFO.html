@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAPINFO · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html" class="active" aria-current="page">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="mapinfo">MAPINFO</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only</strong> among Zandronum versions, except where a row says it is Zandronum's. Most keywords come from UZDoom
+under UZDoom's names, so a UZDoom <code>MAPINFO</code> or <code>ZMAPINFO</code> that uses them loads as written.</p>
+<p><strong>Works in netgames.</strong> Every machine reads the same lumps. What changes gameplay is decided by the server; what
+changes the picture or the sound is applied by each machine.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>This page lists what ForkUnderA adds to <code>MAPINFO</code> and <code>ZMAPINFO</code> on top of Zandronum. Everything Zandronum
+already reads works as before. UMAPINFO is on its own page, <a href="../boom-mapsets.html">Boom and MBF mapsets</a>.</p>
+<h3 id="the-two-formats">The two formats</h3>
+<p>A lump is in the <strong>new format</strong> when its first block uses braces (<code>map MAP01 "Title" { ... }</code>), and a
+<code>ZMAPINFO</code> always is. In the new format a value follows <code>=</code> and values are separated by commas:
+<code>hazardcolor = "ff 40 00"</code>. In the <strong>old format</strong> there are no braces, no <code>=</code> and no commas:
+<code>hazardcolor "ff 40 00"</code>.</p>
+<p>Keywords marked <strong>new</strong> in the tables below work only in the new format. Using one in an old-format lump stops the game
+from loading. The others work in both.</p>
+<h3 id="errors">Errors</h3>
+<ul>
+<li>A syntax error, an unknown top-level block, or a <strong>new</strong>-only keyword in an old-format lump stops the game from loading.</li>
+<li>An unknown keyword inside a <code>map</code> or <code>defaultmap</code> block is printed in the console and skipped. In the old
+format its value is then read as the next keyword, which prints a second message.</li>
+<li>A UZDoom keyword this engine cannot honour is accepted and skipped, and the console says so once. Those keywords are listed in
+<a href="#accepted-and-ignored">Accepted and ignored</a>, so a UZDoom mod that uses them still loads.</li>
+<li>An unknown key in a <code>cluster</code> or <code>skill</code> block is a warning. An unknown <code>gameinfo</code> key is skipped
+silently.</li>
+</ul>
+<h2 id="intermissions-and-text-screens">Intermissions and text screens</h2>
+<p>In a <code>map</code> or <code>defaultmap</code> block unless the row says otherwise. Text screens between levels are shown in single
+player only.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Keyword</th><th>Value</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>author</code></td><td><code>= "Name"</code></td><td>Shown under the level name on the &quot;Finished&quot; screen, in the small font.</td></tr>
+<tr><td><code>label</code></td><td><code>= "E1"</code></td><td>The prefix shown before the level name on the automap. <code>"*"</code> shows none. Without it, the player's <code>am_showmaplabel</code> decides.</td></tr>
+<tr><td><code>mapintermusic</code></td><td><code>= "MAP05", "music"</code></td><td>The intermission music when this level leads to the named map. May be given once per map. It beats <code>intermusic</code>.</td></tr>
+<tr><td><code>exittext</code> (<strong>new</strong>)</td><td><code>= key, "text" [, "line" ...]</code>, <code>= key, lookup, "NAME"</code></td><td>A text screen shown on leaving this level. <code>key</code> is <code>"normal"</code>, <code>"secret"</code> or the name of the map the exit leads to. It beats the cluster's text.</td></tr>
+<tr><td><code>textflat</code> (<strong>new</strong>)</td><td><code>= key, "FLAT"</code></td><td>The flat tiled behind that text.</td></tr>
+<tr><td><code>textpic</code> (<strong>new</strong>)</td><td><code>= key, "PIC"</code></td><td>A full-screen picture behind that text.</td></tr>
+<tr><td><code>textmusic</code> (<strong>new</strong>)</td><td><code>= key, "music"</code></td><td>The music while that text shows.</td></tr>
+<tr><td><code>noclustertext</code></td><td>flag</td><td>No cluster text when leaving this level.</td></tr>
+<tr><td><code>needclustertext</code></td><td>flag</td><td>Cluster text even when the next level is in the same cluster.</td></tr>
+<tr><td><code>allowintermission</code></td><td>flag, in a <code>cluster</code></td><td>Shows the stats screen between levels of a hub.</td></tr>
+<tr><td><code>Subtitle</code> (<strong>new</strong>)</td><td><code>= "text"</code> or <code>"$LOOKUP"</code>, in an <code>intermission</code> action</td><td>A caption at the bottom of that picture or text screen.</td></tr>
+<tr><td><code>winnerpic</code>, <code>loserpic</code>, <code>winnermusic</code>, <code>losermusic</code></td><td><code>= "name"</code></td><td>Zandronum's: the team-game intermission's picture and music for the winners and the losers.</td></tr>
+</tbody>
+</table></div>
+<h2 id="level-flow-scripts-and-precaching">Level flow, scripts and precaching</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Keyword</th><th>Value</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>cvar_redirect</code></td><td><code>= "cvar", "MAP"</code></td><td>When the cvar's whole-number value is not 0 and the map exists, entering this level goes to that map instead. Any cvar works, a mod's own CVARINFO ones included. It is checked after <code>redirect</code>.</td></tr>
+<tr><td><code>loadacs</code></td><td><code>= "LIB" [, "LIB" ...]</code></td><td>ACS libraries loaded for this level only, after those the <code>LOADACS</code> lump names. A missing one is printed in the console.</td></tr>
+<tr><td><code>PrecacheClasses</code></td><td><code>= "Class" [, ...]</code></td><td>Every sprite of these classes is loaded with the level, so their first appearance does not stutter. Unknown classes are skipped.</td></tr>
+<tr><td><code>PrecacheTextures</code></td><td><code>= "TEX" [, ...]</code></td><td>The same for textures, such as those a script switches to later.</td></tr>
+<tr><td><code>gamemode</code> (<strong>new</strong>)</td><td><code>= "cooperative"</code></td><td>Zandronum's: the game mode this map is played in. An unknown mode stops the game from loading.</td></tr>
+<tr><td><code>noskirmish</code></td><td>flag</td><td>Zandronum's: the map is left out of the skirmish menu.</td></tr>
+</tbody>
+</table></div>
+<h2 id="gameplay-and-environment">Gameplay and environment</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Keyword</th><th>Value</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>avoidmelee</code></td><td>flag</td><td>Every monster on the level backs away from melee range, as MBF21's <code>+AVOIDMELEE</code> does.</td></tr>
+<tr><td><code>e1m8special</code>, <code>e2m8special</code>, <code>e3m8special</code>, <code>e4m6special</code>, <code>e4m8special</code></td><td>flag</td><td>The level's boss-death action fires when the monsters with the matching <code>E1M8BOSS</code>… flag die.</td></tr>
+<tr><td><code>nogravity</code></td><td>flag</td><td>The level starts with no gravity. Changing <code>sv_gravity</code> during the level sets it again.</td></tr>
+<tr><td><code>propermonsterfallingdamage</code></td><td>flag</td><td>Monsters take the falling damage a player would instead of dying outright. Needs falling damage turned on.</td></tr>
+<tr><td><code>passover</code></td><td>flag</td><td>Things can pass over and under each other on this level, whatever the server's setting.</td></tr>
+<tr><td><code>nopassover</code></td><td>flag</td><td>Things are infinitely tall on this level.</td></tr>
+<tr><td><code>hazardcolor</code></td><td><code>= "rr gg bb"</code> or a colour name</td><td>The colour Strife's hazard sectors tint the screen with as they hurt.</td></tr>
+<tr><td><code>hazardflash</code></td><td>as <code>hazardcolor</code></td><td>The colour of the flash when they hurt.</td></tr>
+<tr><td><code>lightningsound</code></td><td><code>= "sound"</code></td><td>The thunder on a lightning level, <code>world/thunder</code> by default.</td></tr>
+<tr><td><code>attenuatelights</code></td><td>flag</td><td>GLDEFS lights that do not say <code>attenuate</code> fade with the angle they hit a surface at.</td></tr>
+<tr><td><code>brightfog</code></td><td><code>= 1</code> or <code>= 0</code></td><td>Fog does not darken bright sprites and the weapon, or does. Unset, the player's <code>r_brightfog</code> decides. A map takes <code>defaultmap</code>'s value.</td></tr>
+<tr><td><code>pixelratio</code> (<strong>new</strong>)</td><td><code>= 1.2</code></td><td>How tall a pixel is drawn, 1.2 by default.</td></tr>
+<tr><td><code>fua_monsterstairs</code>, <code>fua_nomonsterstairs</code> (<strong>new</strong>)</td><td>flag</td><td><strong>ZandroX only.</strong> Monsters climb and descend stairs narrower than themselves on this level, or do not. Without either, GAMEINFO's <code>fua_monsterstairs</code> decides, then the server's <code>sv_fua_monsterstairs</code>.</td></tr>
+</tbody>
+</table></div>
+<h2 id="compatibility-flags">Compatibility flags</h2>
+<p>In a <code>map</code> or <code>defaultmap</code> block: <code>compat_x</code> turns the flag on, <code>compat_x = 0</code> (old format
+<code>compat_x 0</code>) turns it off. A flag a level sets overrides the server's compatibility settings for that level.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Keyword</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>compat_multiexit</code></td><td>An exit can be used more than once.</td></tr>
+<tr><td><code>compat_checkswitchrange</code></td><td>Switches are used without checking that the player can reach them.</td></tr>
+<tr><td><code>compat_avoidhazards</code></td><td>Monsters avoid damaging floors, as in MBF.</td></tr>
+<tr><td><code>compat_stayonlift</code></td><td>Monsters stay on a lift they are riding, as in MBF.</td></tr>
+<tr><td><code>compat_reservedlineflag</code></td><td>A Doom-format map's line flag bit 11 keeps only the original flags, as Boom maps expect.</td></tr>
+<tr><td><code>compat_emulatemikoportals</code></td><td>A thing that falls below the lowest height vanilla Doom could hold lands at its sector's ceiling, as the &quot;Miko portal&quot; trick in some vanilla maps expects.</td></tr>
+<tr><td><code>compat_vileghosts</code></td><td>UZDoom's name for <code>compat_corpsegibs</code>: Arch-viles raise crushed corpses as ghosts.</td></tr>
+<tr><td><code>compat_noacsargcheck</code></td><td>An ACS call with too few arguments is not reported.</td></tr>
+<tr><td><code>compat_scriptwait</code></td><td>ACS's <code>ScriptWait</code> on a numbered script that is not running goes on at once, instead of waiting for that script to start and finish.</td></tr>
+<tr><td><code>compat_explode1</code></td><td>Explosions push things only sideways, never up.</td></tr>
+<tr><td><code>compat_soundcutoff</code></td><td>A thing's sound stops when the thing is removed, instead of playing on where it was. A level's flag works here; in UZDoom only the console setting does.</td></tr>
+</tbody>
+</table></div>
+<p><code>compat_explode2</code>, <code>compat_teleport</code>, <code>compat_railing</code>, <code>compat_pointonline</code>,
+<code>compat_voodoozombies</code>, <code>compat_novdolllockmsg</code> and <code>compat_nombf21</code> are accepted and do nothing: this engine
+already behaves the way each would ask for.</p>
+<h2 id="skills">Skills</h2>
+<p>In a <code>skill Name { ... }</code> block.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Keyword</th><th>Value</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>HealthFactor</code></td><td><code>= 0.5</code></td><td>Scales the health a player gets from pickups, never below 1. Monster health is <code>MonsterHealth</code>'s.</td></tr>
+<tr><td><code>KickbackFactor</code></td><td><code>= 2.0</code></td><td>Scales how far damage pushes things.</td></tr>
+<tr><td><code>NoInfighting</code>, <code>TotalInfighting</code></td><td>flag</td><td>Monsters never fight each other, or fight on any hit. A monster's own <code>+NOINFIGHTING</code> or <code>+FORCEINFIGHTING</code> still wins.</td></tr>
+<tr><td><code>InstantReaction</code></td><td>flag</td><td>Monsters attack without their first reaction delay.</td></tr>
+<tr><td><code>NoMenu</code></td><td>flag</td><td>The skill is not offered in the New Game menu.</td></tr>
+<tr><td><code>SpawnMulti</code></td><td>flag</td><td>A single-player game also spawns the things meant for cooperative play.</td></tr>
+<tr><td><code>SpawnMultiCoopOnly</code> (<strong>new</strong>)</td><td>flag</td><td>A single-player game spawns the cooperative things and leaves out those meant only for single player.</td></tr>
+</tbody>
+</table></div>
+<h2 id="gameinfo">GAMEINFO</h2>
+<p>In the <code>gameinfo</code> block, which needs the new format.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Key</th><th>Value</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>hidepartimes</code></td><td><code>= true</code></td><td>The intermission shows no par times.</td></tr>
+<tr><td><code>dontcrunchcorpses</code></td><td><code>= true</code></td><td>A crusher leaves corpses whole instead of turning them into gibs.</td></tr>
+<tr><td><code>cheatkey</code>, <code>easykey</code></td><td><code>= "lump"</code></td><td>The automap's key markers, shown with the map cheat and on the easiest skills.</td></tr>
+<tr><td><code>normforwardmove</code>, <code>normsidemove</code></td><td><code>= 25, 50</code></td><td>The walk and run speeds forward and sideways, Doom's <code>25, 50</code> and <code>24, 40</code> by default. <code>turbo</code> scales them, and a server allows the faster speeds without taking them for a turbo cheat.</td></tr>
+<tr><td><code>correctprintbold</code></td><td><code>= true</code></td><td>ACS <code>PrintBold</code> uses the bold message colour.</td></tr>
+<tr><td><code>fua_monsterstairs</code></td><td><code>= true</code></td><td><strong>ZandroX only.</strong> The game's default for <a href="#gameplay-and-environment"><code>fua_monsterstairs</code></a>.</td></tr>
+</tbody>
+</table></div>
+<h2 id="top-level-blocks">Top-level blocks</h2>
+<p>These need the new format.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Block</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>DamageType Name { factor = 0.5 replacefactor noarmor }</code></td><td>A damage type's settings for every actor: its factor, whether that factor replaces an actor's own, and whether armour absorbs it. <code>factor = 0</code> implies <code>replacefactor</code>. Any other key stops the game from loading.</td></tr>
+<tr><td><code>DoomEdNums { 31000 = MyImp }</code></td><td>Editor numbers for map things. A DECORATE editor number for the same number wins. <code>dumpmapthings</code> lists them all. After the class an entry can take up to five arguments, or a special by name and its arguments, which replace the map thing's (<code>31001 = MyImp, Door_Open, 7, 16</code>). <code>+</code> after an argument keeps the map thing's later arguments, as the stock <code>AmbientSound, 1, +</code> entries do. <code>noskillflags</code> first spawns the thing on every skill (<code>31002 = MyImp, noskillflags</code>).</td></tr>
+<tr><td><code>SpawnNums { 250 = MyImp }</code></td><td>Spawn numbers, as <code>Thing_Spawn</code> takes them.</td></tr>
+<tr><td><code>ConversationIDs { 900 = MyNpc }</code></td><td>Strife conversation numbers.</td></tr>
+</tbody>
+</table></div>
+<p>A class these blocks name that does not exist stops the game from loading.</p>
+<h2 id="accepted-and-ignored">Accepted and ignored</h2>
+<p>UZDoom keywords this engine reads past, so a mod using them still loads. Each prints one line in the console.</p>
+<ul>
+<li><strong>Map:</strong> <code>intro</code>, <code>outro</code>, <code>enteranim</code>, <code>exitanim</code>, <code>resetitems</code>,
+<code>eventhandlers</code>, <code>edata</code>, <code>fs_nocheckposition</code>, <code>lightadditivesurfaces</code>, <code>lightblendmode</code>,
+<code>forceworldpanning</code>, <code>forcefakecontrast</code>, <code>nolightfade</code>, <code>noambientocclusion</code>,
+<code>enableshadowmap</code>, <code>disableshadowmap</code>, <code>enableskyboxao</code>, <code>disableskyboxao</code>, <code>useskymist</code>,
+<code>skymist</code>, <code>skymistyscale</code>, <code>thickfogdistance</code>, <code>thickfogmultiplier</code>, <code>nofogofwar</code>,
+<code>colormap</code>.</li>
+<li><strong>Cluster:</strong> <code>intro</code>, <code>outro</code>, <code>gameover</code>.</li>
+<li><strong>GAMEINFO:</strong> <code>usepausestring</code>, <code>menuslidercolor</code>, <code>menusliderbackcolor</code>,
+<code>statscreen_authorfont</code>, <code>statscreen_contentfont</code>, <code>bloodsplatdecaldistance</code>, <code>bluramount</code>,
+<code>forcenogfxsubstitution</code>, <code>forcetextinmenus</code>, <code>nomergepickupmsg</code>, <code>fullscreenautoaspect</code>,
+<code>BasicArmorClass</code>, and the ZScript keys <code>statusbarclass</code>, <code>althudclass</code>, <code>MessageBoxClass</code>,
+<code>HelpMenuClass</code>, <code>MenuDelegateClass</code>, <code>defaultconversationmenuclass</code>, <code>eventhandlers</code>,
+<code>addeventhandlers</code>, <code>statscreen_single</code>, <code>statscreen_coop</code> and <code>statscreen_dm</code>.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<pre><code>// MAPINFO
+map MAP07 &quot;Dead Simple&quot;
+{
+	next = &quot;MAP08&quot;
+	author = &quot;Jane Doe&quot;
+	label = &quot;MAP07&quot;
+	avoidmelee
+	PrecacheClasses = &quot;Fatso&quot;, &quot;Arachnotron&quot;
+	exittext = &quot;normal&quot;, &quot;The walls fall away.&quot;, &quot;Something waits below.&quot;
+	textpic = &quot;normal&quot;, &quot;INTERPIC&quot;
+	cvar_redirect = &quot;fuadocs_hard&quot;, &quot;MAP08&quot;
+	compat_stayonlift
+}
+
+skill fuadocs_brutal
+{
+	Name = &quot;Brutal&quot;
+	DamageFactor = 2.0
+	HealthFactor = 0.5
+	KickbackFactor = 1.5
+	TotalInfighting
+	InstantReaction
+	NoMenu
+	SpawnMulti
+}
+
+DoomEdNums
+{
+	31000 = DoomImp, noskillflags
+	31001 = DoomImp, Thing_ChangeTID, 0, 5
+	31002 = AmbientSound, 2, +
+}
+
+DamageType FuaDocsFrost
+{
+	factor = 0.5
+	noarmor
+}
+</code></pre>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p>Each keyword's notes are in a <code>features/mapinfo-&lt;keyword&gt;</code> folder of
+<a href="https://github.com/rc4l/ForkUnderA/tree/main/src/zandronum/src/features"><code>features/</code></a>, such as
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/mapinfo-cvar-redirect/README.md"><code>features/mapinfo-cvar-redirect</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/TRNSLATE.html"><span>Next</span>TRNSLATE</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/MAPINFO.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#the-two-formats">The two formats</a></li><li class="l3"><a href="#errors">Errors</a></li><li class="l2"><a href="#intermissions-and-text-screens">Intermissions and text screens</a></li><li class="l2"><a href="#level-flow-scripts-and-precaching">Level flow, scripts and precaching</a></li><li class="l2"><a href="#gameplay-and-environment">Gameplay and environment</a></li><li class="l2"><a href="#compatibility-flags">Compatibility flags</a></li><li class="l2"><a href="#skills">Skills</a></li><li class="l2"><a href="#gameinfo">GAMEINFO</a></li><li class="l2"><a href="#top-level-blocks">Top-level blocks</a></li><li class="l2"><a href="#accepted-and-ignored">Accepted and ignored</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

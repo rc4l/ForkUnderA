@@ -267,6 +267,11 @@ if (-not (Test-Path (Join-Path $ScriptRoot "catalogue"))) {
 }
 Copy-Item (Join-Path $ScriptRoot "catalogue") $DistDir\ -Recurse -Force
 
+# [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
+$docs = Join-Path $DistDir "docs"
+if (Test-Path $docs) { Remove-Item -Recurse -Force $docs }
+Copy-Item (Join-Path $ScriptRoot "docs\modding") $docs -Recurse
+
 Copy-Item (Join-Path $ScriptRoot "LICENSE.txt") $DistDir\
 Copy-Item (Join-Path $ScriptRoot "THIRD-PARTY-NOTICES.txt") $DistDir\
 

@@ -1,0 +1,2344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UZDoom's DECORATE features · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html" class="active" aria-current="page">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="uzdooms-decorate-features">UZDoom's DECORATE features</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These are UZDoom's DECORATE expressions, functions, parameters, properties
+and flags, under UZDoom's names, so a UZDoom mod's DECORATE uses them unchanged. Zandronum 3.3 has
+none of them, and stops loading a mod that uses one. They all work in netgames.</p>
+</blockquote>
+<h2 id="expressions">Expressions</h2>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Math</td>
+<td><code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceil</code>, <code>Round</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, <code>Tan</code>, <code>ACos</code>, <code>ASin</code>, <code>ATan</code>, <code>ATan2</code>, <code>VectorAngle</code>, <code>CosH</code>, <code>SinH</code>, <code>TanH</code></td>
+</tr>
+<tr>
+<td>Actor queries</td>
+<td><code>CountInv</code>, <code>GetCVar</code>, <code>GetDistance</code>, <code>GetAngle</code>, <code>GetZAt</code>, <code>GetSpawnHealth</code>, <code>GetGibHealth</code>, <code>GetMissileDamage</code>, <code>GetCrouchFactor</code>, <code>CountProximity</code>, <code>GetPlayerInput</code>, <code>OverlayX</code>, <code>OverlayY</code>, <code>OverlayAlpha</code>, <code>GetCVarString</code>, <code>GetSpriteAngle</code>, <code>GetSpriteRotation</code></td>
+</tr>
+<tr>
+<td>Actor fields</td>
+<td><code>threshold</code>, <code>DefThreshold</code>, <code>FloatSpeed</code>, <code>tics</code>, <code>gravity</code>, <code>floorclip</code>, <code>bouncefactor</code>, <code>wallbouncefactor</code>, <code>bouncecount</code>, <code>DamageFactor</code>, <code>DamageMultiply</code>, <code>MaxStepHeight</code>, <code>MaxDropOffHeight</code>, <code>projectilepassheight</code>, <code>PainThreshold</code>, <code>Friction</code>, <code>meleethreshold</code>, <code>maxtargetrange</code>, <code>DesignatedTeam</code>, <code>lastpush</code>, <code>lastbump</code>, <code>weaponspecial</code>, <code>StartHealth</code>, <code>PoisonDamage</code>, <code>PoisonDuration</code>, <code>PoisonPeriod</code>, <code>skillrespawncount</code></td>
+</tr>
+</tbody>
+</table>
+<p>User variables can be <code>var float</code>, arrays included, set with <code>A_SetUserVarFloat</code> and <code>A_SetUserArrayFloat</code>.
+ACS reads and writes them as fixed point.</p>
+<pre><code>// An imp whose throws spread wider the farther its target stands, and which wanders off when below half health.
+actor SkirmishImp : DoomImp
+{
+    var float user_spread;
+    States
+    {
+    Missile:
+        TROO E 0 A_JumpIf(health &lt; GetSpawnHealth() / 2, &quot;Retreat&quot;)
+        TROO E 0 A_SetUserVarFloat(&quot;user_spread&quot;, Clamp(GetDistance(false) / 128.0, 0, 8))
+        TROO EF 8 A_FaceTarget
+        TROO G 6 A_CustomMissile(&quot;DoomImpBall&quot;, 32, 0, frandom(-user_spread, user_spread))
+        Goto See
+    Retreat:
+        TROO AABBCCDD 3 A_Wander
+        Goto See
+    }
+}
+</code></pre>
+<pre><code>// A pack demon: it pounces only with two of its kind nearby, or always from the server's skill 3 up.
+actor PackDemon : Demon
+{
+    States
+    {
+    Melee:
+        SARG E 0 A_JumpIf(GetCVar(&quot;skill&quot;) &gt;= 3 || CountProximity(&quot;PackDemon&quot;, 512) &gt;= 2, &quot;Pounce&quot;)
+        SARG EF 8 A_FaceTarget
+        SARG G 8 A_SargAttack
+        Goto See
+    Pounce:
+        SARG E 4 A_FaceTarget
+        SARG F 4 A_Recoil(-12)
+        SARG G 8 A_SargAttack
+        Goto See
+    }
+}
+</code></pre>
+<pre><code>// A rocket that hugs the ground, dipping whenever it is more than 24 units over the floor beneath it.
+actor GroundHugger : Rocket
+{
+    States
+    {
+    Spawn:
+        MISL A 1 Bright A_JumpIf(z - GetZAt() &gt; 24, &quot;Dip&quot;)
+        Loop
+    Dip:
+        MISL A 1 Bright A_ChangeVelocity(velx, vely, -2, CVF_REPLACE)
+        Goto Spawn
+    }
+}
+</code></pre>
+<pre><code>// A pistol whose spread halves while crouched, and which sprays while strafing.
+actor SteadyPistol : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 0 A_JumpIf(GetPlayerInput(INPUT_SIDEMOVE) != 0, &quot;Spray&quot;)
+        PISG B 6 A_FireBullets(5.6 * GetCrouchFactor(AAPTR_DEFAULT), 0, 1, 5, &quot;BulletPuff&quot;)
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    Spray:
+        PISG B 6 A_FireBullets(11.2, 0, 1, 5, &quot;BulletPuff&quot;)
+        PISG C 4
+        Goto Ready
+    }
+}
+</code></pre>
+<pre><code>// A lost soul that falls slower each time it is hurt, never below a tenth of normal gravity.
+actor SlowFallSoul : LostSoul
+{
+    -NOGRAVITY
+    States
+    {
+    Pain:
+        SKUL E 0 A_SetGravity(Max(gravity * 0.5, 0.1))
+        SKUL E 3
+        SKUL E 3 A_Pain
+        Goto See
+    }
+}
+</code></pre>
+<p><code>GetCVarString(&quot;name&quot;)</code> gives a CVar's value as text. A quoted string in an expression is a name, so <code>==</code> and <code>!=</code>
+compare the CVar's text with one regardless of case, as they compare two quoted strings. A jump's target can be an
+expression instead of a quoted label: a number of frames on from the jumping one, worked out when the jump runs.</p>
+<pre><code>// CVARINFO
+server string zx_doc_huntmode = &quot;Hunting&quot;;
+</code></pre>
+<pre><code>// A zombieman that, while a server CVar says Hunting, counts its hunts and skips ahead one frame per hunt.
+actor CountingZombie : ZombieMan
+{
+    var int user_hunts;
+    States
+    {
+    See:
+        POSS A 0 A_JumpIf(GetCVarString(&quot;zx_doc_huntmode&quot;) != &quot;Hunting&quot;, &quot;Plain&quot;)
+        POSS A 0 A_SetUserVar(&quot;user_hunts&quot;, Min(user_hunts + 1, 3))
+        POSS A 0 A_Jump(256, user_hunts)
+        POSS AA 2 A_Chase
+        POSS BB 2 A_Chase
+        POSS CC 2 A_Chase
+    Plain:
+        POSS DD 2 A_Chase
+        Goto See
+    }
+}
+</code></pre>
+<h2 id="functions-and-parameters">Functions and parameters</h2>
+<p>New functions: <code>A_CheckSpecies</code>, <code>A_CheckProximity</code>, <code>A_CheckBlock</code>, <code>A_JumpIfHigherOrLower</code>, <code>A_SetSpecies</code>,
+<code>A_SetFloatSpeed</code>, <code>A_SetPainThreshold</code>, <code>A_LogFloat</code>, <code>A_SetUserVarFloat</code>, <code>A_SetUserArrayFloat</code>, and the weapon's
+<code>A_WeaponAlert</code>, which wakes monsters that hear the player.</p>
+<p>The MBF21 functions also go by UZDoom's <code>MBF21_</code> names, with UZDoom's parameters: see
+<a href="MBF21_in_DECORATE.html">MBF21 in DECORATE</a>, with <code>A_WeaponAlert</code> and MBF's movement flags.</p>
+<pre><code>// A summoner that calls an imp only where there is room, holds back among three of its own, and climbs after targets above it.
+actor Summoner : DoomImp
+{
+    Species &quot;Summoner&quot;
+    States
+    {
+    Missile:
+        TROO E 0 A_CheckProximity(&quot;See&quot;, &quot;Summoner&quot;, 384, 3)
+        TROO E 0 A_CheckBlock(&quot;See&quot;, 0, AAPTR_DEFAULT, 64)
+        TROO E 0 A_JumpIfHigherOrLower(&quot;Climb&quot;, &quot;Summon&quot;)
+    Summon:
+        TROO EF 8 A_FaceTarget
+        TROO G 6 A_SpawnItemEx(&quot;DoomImp&quot;, 64, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION)
+        Goto See
+    Climb:
+        TROO A 0 A_SetFloatSpeed(8)
+        TROO A 0 A_ChangeFlag(&quot;FLOAT&quot;, true)
+        TROO A 0 A_ChangeFlag(&quot;NOGRAVITY&quot;, true)
+        Goto See
+    Death:
+        TROO I 0 A_LogFloat(FloatSpeed, true)
+        Goto Super::Death
+    }
+}
+</code></pre>
+<pre><code>// A turncoat zombie: hurt by its own kind, it leaves the species and flinches far less from then on.
+actor Turncoat : ZombieMan
+{
+    Species &quot;Zombie&quot;
+    States
+    {
+    Pain:
+        POSS G 0 A_CheckSpecies(&quot;Betrayed&quot;, &quot;Zombie&quot;, AAPTR_TARGET)
+        POSS G 3
+        POSS G 3 A_Pain
+        Goto See
+    Betrayed:
+        POSS G 3 A_SetSpecies(&quot;Traitor&quot;)
+        POSS G 3 A_SetPainThreshold(10)
+        Goto See
+    }
+}
+</code></pre>
+<p>New parameters:</p>
+<ul>
+<li><code>src</code> and <code>inflict</code> on the <code>A_Damage*</code> and <code>A_Kill*</code> family.</li>
+<li><code>damagetype</code> and <code>nailrange</code> on <code>A_Explode</code>, which also takes <code>XF_EXPLICITDAMAGETYPE</code> and <code>XF_NOSPLASH</code>.</li>
+<li><code>noz</code> on <code>A_JumpIfCloser</code>, <code>A_JumpIfTargetCloser</code>, <code>A_JumpIfMasterCloser</code> and <code>A_JumpIfTracerCloser</code>.</li>
+<li><code>usezero</code> on <code>A_SetScale</code>.</li>
+<li><code>SXF_ISTARGET</code>, <code>SXF_ISMASTER</code> and <code>SXF_ISTRACER</code> on <code>A_SpawnItemEx</code>.</li>
+<li><code>local</code> on <code>A_Log</code> and <code>A_LogInt</code>.</li>
+</ul>
+<p><code>A_SetTranslation(&quot;None&quot;)</code> clears the translation, as in UZDoom. <code>A_fua_ResetTranslation()</code>
+(ZandroX only) gives back the class's own.</p>
+<pre><code>// A fire barrel: its blast is fire damage whatever burns it, and it raises no splash from liquid floors.
+actor FireBarrel : ExplosiveBarrel
+{
+    States
+    {
+    Death:
+        BEXP A 5 Bright
+        BEXP B 5 Bright A_Scream
+        BEXP C 5 Bright
+        BEXP D 10 Bright A_Explode(128, 128, XF_HURTSOURCE|XF_EXPLICITDAMAGETYPE|XF_NOSPLASH, false, 0, 0, 10, &quot;BulletPuff&quot;, &quot;Fire&quot;)
+        BEXP E 10 Bright
+        TNT1 A -1
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A familiar whose bites count as its master's, so a bitten monster turns on the master.
+actor Familiar : LostSoul
+{
+    States
+    {
+    Melee:
+        SKUL C 4 A_FaceTarget
+        SKUL D 4 A_DamageTarget(8, &quot;Melee&quot;, 0, &quot;None&quot;, &quot;None&quot;, AAPTR_MASTER)
+        Goto See
+    }
+}
+</code></pre>
+<pre><code>// A spider that bites only what stands level with it, and shrinks to nothing as it dies.
+actor LevelBiter : Arachnotron
+{
+    States
+    {
+    See:
+        BSPI A 0 A_JumpIfCloser(64, &quot;Bite&quot;, true)
+        BSPI AABBCCDDEEFF 3 A_BabyMetal
+        Goto See
+    Bite:
+        BSPI A 8 A_FaceTarget
+        BSPI G 8 A_CustomMeleeAttack(10)
+        Goto See
+    Death:
+        BSPI J 20 A_Scream
+        BSPI K 7 A_NoBlocking
+        BSPI LMNO 7 A_SetScale(scaleX - 0.25, scaleY - 0.25)
+        BSPI P 1 A_SetScale(0, 0, AAPTR_DEFAULT, true)
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A scout that keeps the beacon it drops as its tracer, and drops a fresh one whenever it strays 1024 units from the last.
+actor BeaconScout : ZombieMan
+{
+    States
+    {
+    See:
+        POSS A 0 MBF21_JumpIfTracerCloser(&quot;Chase&quot;, 1024)
+        POSS A 0 A_SpawnItemEx(&quot;ScoutBeacon&quot;, 0, 0, 0, 0, 0, 0, 0, SXF_ISTRACER)
+    Chase:
+        POSS AABBCCDD 4 A_Chase
+        Goto See
+    }
+}
+
+actor ScoutBeacon
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A 700
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A note that only its reader sees, and a chameleon imp that shows its true colours to attack and takes its disguise back in death.
+actor SecretNote : CustomInventory
+{
+    +INVENTORY.AUTOACTIVATE
+    States
+    {
+    Spawn:
+        BON1 A -1
+        Stop
+    Use:
+        TNT1 A 0 A_Log(&quot;The note reads: they come from below.&quot;, true)
+        Stop
+    }
+}
+
+actor ChameleonImp : DoomImp
+{
+    Translation &quot;64:79=112:127&quot;
+    States
+    {
+    Missile:
+        TROO E 0 A_SetTranslation(&quot;None&quot;)
+        Goto Super::Missile
+    Death:
+        TROO I 0 A_fua_ResetTranslation
+        Goto Super::Death
+    }
+}
+</code></pre>
+<h3 id="chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</h3>
+<p><code>A_Chase</code> and <code>A_Wander</code> take UZDoom's <code>CHF_NORANDOMTURN</code>, <code>CHF_NODIRECTIONTURN</code>, <code>CHF_NOPOSTATTACKTURN</code>,
+<code>CHF_STOPIFBLOCKED</code>, <code>CHF_DONTIDLE</code> and <code>CHF_DONTLOOKALLAROUND</code>, and <code>CHF_DONTTURN</code> for the first, third and fourth
+together. <code>A_Explode</code> takes <code>XF_THRUSTZ</code>, <code>XF_THRUSTLESS</code>, <code>XF_NOALLIES</code>, <code>XF_CIRCULAR</code> and <code>XF_CIRCULARTHRUST</code>.
+<code>A_RadiusThrust</code> takes <code>RTF_THRUSTZ</code>, <code>RTF_CIRCULARTHRUST</code> and a species, pushing that species alone. No explosion
+pushes a <code>+DONTTHRUST</code> actor. <code>A_RaiseMaster</code>, <code>A_RaiseChildren</code>, <code>A_RaiseSiblings</code>, the new <code>A_RaiseSelf</code> and the
+<code>Thing_Raise</code> special's second argument take <code>RF_TRANSFERFRIENDLINESS</code> and <code>RF_NOCHECKPOSITION</code>.
+<code>A_NoBlocking(false)</code> leaves the drop items undropped.</p>
+<pre><code>// A zombie that keeps walking its line, turns only at walls, and wanders the map rather than standing idle.
+actor StubbornZombie : ZombieMan
+{
+    States
+    {
+    See:
+        POSS AABBCCDD 4 A_Chase(&quot;none&quot;, &quot;Missile&quot;, CHF_NORANDOMTURN | CHF_DONTIDLE)
+        Loop
+    }
+}
+
+// A guard on its beat, sideways-shuffling past what it sees ahead.
+actor SentryZombie : ZombieMan
+{
+    States
+    {
+    Spawn:
+        POSS AABBCCDD 4 A_Wander(CHF_NORANDOMTURN | CHF_NODIRECTIONTURN)
+        Loop
+    See:
+        POSS AABBCCDD 4 A_Chase(&quot;none&quot;, &quot;Missile&quot;, CHF_DONTLOOKALLAROUND)
+        Loop
+    }
+}
+</code></pre>
+<pre><code>// A rocket whose round blast lifts what it hits, and spares the shooter's friends.
+actor ConcussionRocket : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_Explode(128, 128, XF_HURTSOURCE | XF_CIRCULAR | XF_CIRCULARTHRUST | XF_NOALLIES)
+        MISL C 6 Bright
+        MISL D 4 Bright
+        Stop
+    }
+}
+
+// A charge that burns without a push, and a gust that throws imps alone into the air.
+actor StickyCharge : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_Explode(64, 96, XF_THRUSTLESS)
+        Stop
+    }
+}
+
+actor ImpGust : Rocket
+{
+    Damage 0
+    States
+    {
+    Death:
+        MISL B 8 Bright A_RadiusThrust(400, 192, RTF_THRUSTZ, 0, &quot;DoomImp&quot;)
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A totem that raises the zombie it called, on its own side, even where something stands on the corpse.
+actor RaisingTotem
+{
+    Health 200
+    Radius 16
+    Height 48
+    +SOLID
+    +SHOOTABLE
+    States
+    {
+    Spawn:
+        COLU A 0 NoDelay A_SpawnItemEx(&quot;ZombieMan&quot;, 64, 0, 0, 0, 0, 0, 0, SXF_SETMASTER)
+    Idle:
+        COLU A 175 A_RaiseChildren(RF_TRANSFERFRIENDLINESS | RF_NOCHECKPOSITION)
+        Loop
+    }
+}
+
+// An imp that gets back up each time its body has lain three seconds, and a zombie that drops nothing.
+actor UndyingImp : DoomImp
+{
+    States
+    {
+    Death:
+        TROO I 8
+        TROO J 8 A_Scream
+        TROO K 6
+        TROO L 6 A_NoBlocking
+        TROO M 105
+        TROO M -1 A_RaiseSelf
+        Stop
+    }
+}
+
+actor EmptyHandedZombie : ZombieMan
+{
+    States
+    {
+    Death:
+        POSS H 5
+        POSS I 5 A_Scream
+        POSS J 5 A_NoBlocking(false)
+        POSS K 5
+        POSS L -1
+        Stop
+    }
+}
+</code></pre>
+<h3 id="giving-to-everything-around">Giving to everything around</h3>
+<p><code>A_RadiusGive(item, distance, flags, amount, filter, species, mindist, limit)</code> takes UZDoom's last four arguments: a
+class and a species each receiver must match (both, or either with <code>RGF_EITHER</code>; <code>RGF_EXFILTER</code> and
+<code>RGF_EXSPECIES</code> turn each into &quot;all but&quot;), a distance a receiver must be past, and the most receivers to give to.
+<code>RGF_ITEMS</code> gives to items lying around, <code>RGF_KILLED</code> to the dead, and <code>RGF_CORPSES</code> to corpses of any kind.
+<code>RGF_INCLUSIVE</code> skips a receiver only when every pointer it fills is excluded. <code>RGF_GIVESELF</code> gives to the caller
+whatever it is.</p>
+<pre><code>// Heals up to two imps beyond arm's reach, once a second.
+actor ImpShrine
+{
+    States
+    {
+    Spawn:
+        CEYE A 35 A_RadiusGive(&quot;Stimpack&quot;, 512, RGF_MONSTERS, 1, &quot;DoomImp&quot;, &quot;None&quot;, 64, 2)
+        Loop
+    }
+}
+
+// A war banner that rallies every monster but the zombies.
+actor RallyBanner
+{
+    States
+    {
+    Spawn:
+        BAR1 A 35 A_RadiusGive(&quot;PowerStrength&quot;, 384, RGF_MONSTERS | RGF_EXSPECIES, 1, &quot;None&quot;, &quot;ZombieMan&quot;)
+        Loop
+    }
+}
+
+// Marks the dead around it, whether they lie as corpses or were only killed, for a script to raise later.
+actor SoulCollector
+{
+    States
+    {
+    Spawn:
+        SKUL A 70 A_RadiusGive(&quot;SoulMark&quot;, 256, RGF_CORPSES | RGF_KILLED | RGF_NOSIGHT)
+        Loop
+    }
+}
+
+actor SoulMark : Inventory
+{
+    Inventory.MaxAmount 1
+}
+</code></pre>
+<h3 id="weapons-and-missiles">Weapons and missiles</h3>
+<p><code>A_CustomPunch(damage, norandom, flags, pufftype, range, lifesteal, lifestealmax, armorbonustype, meleesound, misssound)</code> caps what a punch steals at <code>lifestealmax</code>. <code>CPF_STEALARMOR</code> turns the steal into armour, given as
+<code>armorbonustype</code>, and the last two sounds play on a hit and on a miss. <code>A_ReFire(flash, autoswitch)</code> with
+<code>autoswitch</code> false keeps an empty weapon up rather than switching away. <code>A_SelectWeapon(weapon, SWF_SELECTPRIORITY)</code>
+picks the best weapon the player holds when they lack the named one.</p>
+<pre><code>// A fist that turns half of each hit into armour, up to 150, with sounds of its own for a hit and a miss.
+actor VampireFist : Fist
+{
+    States
+    {
+    Fire:
+        PUNG B 4
+        PUNG C 4 A_CustomPunch(20, false, CPF_STEALARMOR, &quot;BulletPuff&quot;, 0, 0.5, 150, &quot;ArmorBonus&quot;, &quot;*fist&quot;, &quot;skeleton/swing&quot;)
+        PUNG D 5
+        PUNG C 4
+        PUNG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A revolver that stays in hand when its last round is gone, so the player chooses what to switch to.
+actor Revolver : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 6 A_FirePistol
+        PISG C 4
+        PISG B 5 A_ReFire(&quot;&quot;, false)
+        Goto Ready
+    }
+}
+
+// A panic button that brings up the BFG, or the best weapon at hand without one.
+actor PanicButton : CustomInventory
+{
+    +INVENTORY.INVBAR
+    Inventory.Icon &quot;BFUGA0&quot;
+    States
+    {
+    Spawn:
+        BFUG A -1
+        Stop
+    Use:
+        TNT1 A 0 A_SelectWeapon(&quot;BFG9000&quot;, SWF_SELECTPRIORITY)
+        Stop
+    }
+}
+</code></pre>
+<p><code>A_BFGSpray</code>'s last argument takes <code>BFGF_MISSILEORIGIN</code>, firing the rays from the ball rather than its shooter, and
+<code>BFGF_HURTSOURCE</code>, which lets them hit the shooter. A spray with <code>+MTHRUSPECIES</code> passes over the shooter's own
+species. <code>A_Tracer2(traceang)</code> turns a missile at most <code>traceang</code> degrees each call, 19.6875 by default.
+<code>A_CheckLOF</code>'s last argument, <code>offsetforward</code>, starts the line that far ahead, as <code>offsetwidth</code> moves it aside.</p>
+<pre><code>// A ball that bursts where it lands, its rays catching the one who fired it if they stand too close.
+actor RecklessBFGBall : BFGBall
+{
+    States
+    {
+    Death:
+        BFE1 AB 8 Bright
+        BFE1 C 8 Bright A_BFGSpray(&quot;BFGExtra&quot;, 40, 15, 90, 1024, 32, 0, BFGF_MISSILEORIGIN | BFGF_HURTSOURCE)
+        BFE1 DEF 8 Bright
+        Stop
+    }
+}
+
+// Rays that spare the shooter's own species, sprayed with A_BFGSpray(&quot;KinSafeExtra&quot;).
+actor KinSafeExtra : BFGExtra
+{
+    +MTHRUSPECIES
+}
+
+// A homing rocket that turns at most 5 degrees at a time.
+actor LazyTracer : RevenantTracer
+{
+    States
+    {
+    Spawn:
+        FATB AB 2 Bright A_Tracer2(5)
+        Loop
+    }
+}
+
+// A zombie whose rocket leaves 40 ahead of it, checking its line of fire from there.
+actor BazookaZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS E 0 A_CheckLOF(&quot;Fire&quot;, 0, 0, 0, 0, 0, 0, 0, AAPTR_DEFAULT, 40)
+        Goto See
+    Fire:
+        POSS F 8 A_SpawnItemEx(&quot;Rocket&quot;, 40, 0, 32, 20, 0, 0, 0, SXF_NOCHECKPOSITION)
+        Goto See
+    }
+}
+</code></pre>
+<p><code>A_WeaponReady</code>'s <code>WRF_ALLOWUSER1</code> to <code>WRF_ALLOWUSER4</code> let the Weapon State 1-4 keys (<code>+user1</code> to <code>+user4</code>, in the
+controls menu) jump to the weapon's <code>User1</code> to <code>User4</code> states. When several allowed keys are held at once, zoom wins
+over reload, and reload over the user states, lowest first.</p>
+<pre><code>// A shotgun whose stock bashes on the Weapon State 1 key and whose Weapon State 2 key pumps it for show.
+actor BashShotgun : Shotgun
+{
+    States
+    {
+    Ready:
+        SHTG A 1 A_WeaponReady(WRF_ALLOWUSER1 | WRF_ALLOWUSER2)
+        Loop
+    User1:
+        SHTG A 4
+        SHTG A 6 A_CustomPunch(15, false, 0, &quot;BulletPuff&quot;, 64)
+        SHTG A 4
+        Goto Ready
+    User2:
+        SHTG BC 5
+        SHTG D 4
+        SHTG CB 5
+        Goto Ready
+    }
+}
+</code></pre>
+<p><code>A_RailAttack</code> and <code>A_CustomRailgun</code> take two more arguments after <code>spawnofs_z</code>. <code>spiraloffset</code> is the angle, in
+degrees, at which the trail's spiral starts (270 by default). <code>limit</code> is how many actors the rail hits before it
+stops (0 for all). As in UZDoom, only <code>A_RailAttack</code> honours <code>limit</code>: <code>A_CustomRailgun</code> accepts it but still pierces
+everything. The <code>RGF_NORANDOMPUFFZ</code> flag spawns the rail's puffs at the height of each hit, rather than up to 4
+units above or below it. <code>A_CustomRailgun</code>'s last argument, <code>veleffect</code>, sets how many tics of a moving target's
+movement its aim trails behind. The default is 3; 0 aims where the target is, and a negative value leads it.</p>
+<pre><code>// A rail pistol whose slug stops in the second thing it hits, its puffs exactly where each hit landed.
+actor PiercingRail : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 6 A_RailAttack(80, 0, true, &quot;&quot;, &quot;&quot;, RGF_NORANDOMPUFFZ, 0, &quot;BulletPuff&quot;, 0, 0, 0, 0, 1.0, 1.0, &quot;None&quot;, 0, 90, 2)
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A sniper zombie that fires at where its target stands rather than where it was a moment ago.
+actor DeadeyeZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomRailgun(15, 0, &quot;ff 00 00&quot;, &quot;ff ff ff&quot;, RGF_SILENT, 1, 0, &quot;BulletPuff&quot;, 0, 0, 0, 0, 1.0, 1.0, &quot;None&quot;, 0, 270, 0, 0)
+        Goto See
+    }
+}
+</code></pre>
+<p><code>A_FireBullets</code> and <code>A_CustomBulletAttack</code> take three more arguments: <code>missile</code>, <code>spawnheight</code> (32 by default) and
+<code>spawnofs_xy</code>. With a missile named, each bullet also fires that missile from <code>spawnheight</code> above the shooter and
+<code>spawnofs_xy</code> to its right, aimed at the bottom of the bullet's puff. Where a bullet leaves no puff, the missile
+aims at where the puff would have been. The bullet still does the damage; the missile is for show unless it has
+damage of its own. <code>FBF_PUFFTARGET</code>, <code>FBF_PUFFMASTER</code> and <code>FBF_PUFFTRACER</code> (and the <code>CBAF_</code> flags of the same
+names) make the puff the missile's target, master or tracer.</p>
+<p><code>A_Face</code>, <code>A_FaceTarget</code>, <code>A_FaceMaster</code> and <code>A_FaceTracer</code> now set pitch as UZDoom does. With a <code>max_pitch</code> of 180 or
+less, a target above gives a negative pitch, which looks up. A caller shorter than 32 measures from its own middle.</p>
+<pre><code>// A chaingun whose every bullet trails a tracer from beside the barrel to where it hit.
+actor TracerChaingun : Chaingun replaces Chaingun
+{
+    States
+    {
+    Fire:
+        CHGG AB 4 A_FireBullets(5.6, 0, 1, 5, &quot;BulletPuff&quot;, FBF_USEAMMO, 0, &quot;TracerRound&quot;, 34, 6)
+        CHGG B 0 A_ReFire
+        Goto Ready
+    }
+}
+
+actor TracerRound
+{
+    Projectile
+    Speed 60
+    Radius 2
+    Height 2
+    Damage 0
+    RenderStyle Add
+    +BRIGHT
+    States
+    {
+    Spawn:
+        PUFF A -1
+        Stop
+    Death:
+        TNT1 A 0
+        Stop
+    }
+}
+
+// A zombie whose rifle fires glowing slugs, each of which holds its puff as its tracer.
+actor SlugZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_CustomBulletAttack(22.5, 0, 1, 9, &quot;BulletPuff&quot;, 0, CBAF_PUFFTRACER, AAPTR_TARGET, &quot;TracerRound&quot;, 32, 0)
+        Goto See
+    }
+}
+</code></pre>
+<p>A weapon's layers turn with <a href="A_OverlayRotate.html"><code>A_OverlayRotate</code></a> about the point <a href="A_OverlayPivot.html"><code>A_OverlayPivot</code></a>
+and <a href="A_OverlayPivotAlign.html"><code>A_OverlayPivotAlign</code></a> set, which <a href="A_OverlayScale.html"><code>A_OverlayScale</code></a> scales about
+too. <a href="A_OverlayVertexOffset.html"><code>A_OverlayVertexOffset</code></a> shifts one corner of a frame, and
+<a href="A_OverlayTranslation.html"><code>A_OverlayTranslation</code></a> recolours a layer by a TRNSLATE name. <code>A_OverlayOffset</code>'s
+<code>WOF_RELATIVE</code> moves a layer along its turn, <code>A_OverlayScale</code>'s <code>WOF_ZEROY</code> keeps a 0 height, and <code>OverlayAlpha</code> reads
+a layer's alpha. A layer starts with UZDoom's flags, <code>PSPF_POWDOUBLE</code>, <code>PSPF_CVARFAST</code> and <code>PSPF_PIVOTPERCENT</code>
+included. In a netgame the player's client runs its own layers, and the server sends each layer's jumps.</p>
+<pre><code>// TRNSLATE
+DocHotBarrel = &quot;112:127=176:191&quot;
+</code></pre>
+<pre><code>// A pistol whose second layer tips back as it fires, its barrel glowing red until it cools.
+actor TippingPistol : Pistol
+{
+    States
+    {
+    Ready:
+        PISG A 0 A_Overlay(2, &quot;Barrel&quot;, true)
+        PISG A 1 A_WeaponReady
+        Goto Ready+1
+    Fire:
+        PISG A 0 A_OverlayTranslation(2, &quot;DocHotBarrel&quot;)
+        PISG A 0 A_OverlayRotate(2, 8, WOF_ADD)
+        PISG B 6 A_FirePistol
+        PISG C 4 A_OverlayRotate(2, -8, WOF_ADD)
+        PISG A 0 A_OverlayTranslation(2, &quot;&quot;)
+        PISG B 5 A_ReFire
+        Goto Ready+1
+    Barrel:
+        PISF A 0 A_OverlayPivotAlign(OverlayID(), PSPA_CENTER, PSPA_BOTTOM)
+        PISF A 0 A_OverlayPivot(OverlayID(), 0, 0)
+        PISF A 1 A_JumpIf(OverlayAlpha(OverlayID()) &lt; 1, &quot;Fade&quot;)
+        Wait
+    Fade:
+        PISF A 1 A_OverlayAlpha(OverlayID(), 1)
+        Goto Barrel+2
+    }
+}
+</code></pre>
+<h3 id="inventory-morphing-and-monsters">Inventory, morphing and monsters</h3>
+<p><code>A_SetInventory(item, amount, ptr, beyondMax)</code> sets how many of an item an actor holds, giving or taking the
+difference. It stops at the item's most unless <code>beyondMax</code> is true, and 0 removes the item. A voodoo doll sets its
+player's. <code>A_Morph(type, duration, flags, enter_flash, exit_flash)</code> morphs its caller: a player into a player class,
+a monster into a <code>MorphedMonster</code>, with the <code>MRF_</code> flags and flashes <code>MorphActor</code> takes.</p>
+<pre><code>// A pickup that leaves the player holding exactly 100 cells, whatever they had.
+actor CellReset : CustomInventory
+{
+    Inventory.PickupMessage &quot;Cells reset to 100&quot;
+    States
+    {
+    Spawn:
+        CELL A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_SetInventory(&quot;Cell&quot;, 100)
+        Stop
+    }
+}
+
+// A cursed skull that turns whoever picks it up into a chicken for 20 seconds.
+actor ChickenCurse : CustomInventory
+{
+    Inventory.PickupMessage &quot;You feel feathery&quot;
+    States
+    {
+    Spawn:
+        SKUL A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_Morph(&quot;ChickenPlayer&quot;, 700)
+        Stop
+    }
+}
+
+// An imp that hides as a pig for ten seconds each time it is hurt.
+actor ShyImp : DoomImp
+{
+    States
+    {
+    Pain:
+        TROO H 2
+        TROO H 2 A_Pain
+        TROO H 0 A_Morph(&quot;Pig&quot;, 350)
+        Goto See
+    }
+}
+</code></pre>
+<p><code>A_RadiusDamageSelf(damage, distance, flags, flashtype)</code> hurts the one who fired a missile, less the farther they
+stand, up to <code>distance</code> away. <code>RDSF_BFGDAMAGE</code> rolls the damage as the BFG's rays do, and a <code>flashtype</code> appears on
+them. <code>A_PainShootSkull(spawntype, angle, flags, limit)</code> shoots a skull at an absolute angle, with <code>A_PainAttack</code>'s
+<code>PAF_</code> flags; a <code>limit</code> above 0 caps how many of that type the map holds. <code>A_TossGib(gibtype, zofs)</code> tosses a gib
+of its own class from its own height, Strife's <code>Meat</code> (or <code>Junk</code> for a <code>+NOBLOOD</code> actor) 24 up by default.</p>
+<pre><code>// A shock grenade that jolts whoever threw it, flashing on them, when it bursts within 256 of them.
+actor ShockGrenade : Rocket
+{
+    States
+    {
+    Death:
+        MISL B 8 Bright A_RadiusDamageSelf(64, 256, RDSF_BFGDAMAGE, &quot;BFGExtra&quot;)
+        MISL CD 6 Bright
+        Stop
+    }
+}
+
+// A pain elemental that always spits its skulls due east, at most 10 on the map.
+actor CompassElemental : PainElemental
+{
+    States
+    {
+    Missile:
+        PAIN D 5 A_FaceTarget
+        PAIN E 5 A_FaceTarget
+        PAIN F 5 Bright A_PainShootSkull(&quot;LostSoul&quot;, 0, 0, 10)
+        Goto See
+    }
+}
+
+// A zombie that sheds scrap from its chest as it falls.
+actor ScrapZombie : ZombieMan
+{
+    States
+    {
+    Death:
+        POSS H 5 A_TossGib(&quot;Junk&quot;, 40)
+        POSS I 5 A_Scream
+        POSS J 5 A_NoBlocking
+        POSS K 5 A_TossGib(&quot;Junk&quot;, 16)
+        POSS L -1
+        Stop
+    }
+}
+</code></pre>
+<p><code>A_CheckForResurrection(state, sound)</code> raises a corpse in reach as <code>A_VileChase</code> does, then enters <code>state</code> (its
+<code>Heal</code> state when none is named) and plays <code>sound</code>. <code>A_M_Refire(ignoremissile, jumpto)</code> goes to <code>jumpto</code> rather
+than the next state when a marine stops firing. <code>A_SetChaseThreshold(threshold, def, ptr)</code> sets how many steps a
+monster chases its target before another can draw it off, or with <code>def</code> true what each new target resets that to.
+<code>DefThreshold</code> reads the latter in an expression.</p>
+<pre><code>// A zombie medic that raises the corpses it walks over, lit up in its Heal state.
+actor ZombieMedic : ZombieMan
+{
+    States
+    {
+    See:
+        POSS A 0 A_CheckForResurrection
+        POSS AABBCCDD 4 A_Chase
+        Loop
+    Heal:
+        POSS E 10 Bright
+        Goto See
+    }
+}
+
+// A chaingunner that pauses in its Taunt state once its target dies or hides.
+actor TauntingMarine : MarineChaingun
+{
+    States
+    {
+    Missile:
+        PLAY E 4 A_FaceTarget
+        PLAY FF 4 Bright A_M_FireCGun(true)
+        PLAY E 0 A_M_Refire(false, &quot;Taunt&quot;)
+        Loop
+    Taunt:
+        PLAY A 20
+        Goto See
+    }
+}
+
+// A hell knight that, once hurt, chases each new attacker twice as long before another can draw it off.
+actor GrudgeKnight : HellKnight
+{
+    States
+    {
+    Pain:
+        BOS2 H 2 A_SetChaseThreshold(200, true)
+        BOS2 H 2 A_Pain
+        Goto See
+    }
+}
+</code></pre>
+<p><code>A_SetFriendly(set)</code> makes its caller friendly or hostile and keeps the map's kill total right. Each argument of
+<code>A_ChangeCountFlags(kill, item, secret)</code> sets or clears <code>COUNTKILL</code>, <code>COUNTITEM</code> or <code>COUNTSECRET</code> and moves the map's
+totals with it; <code>FLAG_NO_CHANGE</code> (the default) leaves that flag alone. <code>A_ChangeLinkFlags(blockmap, sector)</code> does the
+same for <code>NOBLOCKMAP</code> and <code>NOSECTOR</code>, relinking the actor. <code>A_SetRenderStyle(alpha, style)</code> sets any <code>STYLE_</code> render
+style (<code>STYLE_AddStencil</code> and <code>STYLE_AddShaded</code> are new) with its alpha, which <code>A_SetTranslucent</code> can only do for three.
+<code>A_FaceMovementDirection(offset, anglelimit, pitchlimit, flags, ptr)</code> turns an actor to face where it is moving, plus
+<code>offset</code> degrees, turning at most <code>anglelimit</code> (and <code>pitchlimit</code> for pitch) when above 0. <code>FMDF_NOPITCH</code> and
+<code>FMDF_NOANGLE</code> leave one alone, and <code>FMDF_INTERPOLATE</code> smooths the turn. As in UZDoom, a pitch further off than
+<code>pitchlimit</code> steps away from the direction of travel rather than towards it.</p>
+<pre><code>// An imp that, once hurt, turns on its own kind and stops counting towards the kill total.
+actor TurncoatImp : DoomImp
+{
+    States
+    {
+    Pain:
+        TROO H 2 A_SetFriendly(true)
+        TROO H 2 A_ChangeCountFlags(0)
+        TROO H 2 A_Pain
+        Goto See
+    }
+}
+
+// A rocket that fades into an additive glow as it flies, always pointing along its path.
+actor GlowRocket : Rocket
+{
+    +SEEKERMISSILE
+    States
+    {
+    Spawn:
+        MISL A 1 Bright A_SeekerMissile(5, 10)
+        MISL A 1 Bright A_FaceMovementDirection(0, 0, 0, FMDF_INTERPOLATE)
+        MISL A 0 A_SetRenderStyle(0.6, STYLE_Add)
+        Loop
+    }
+}
+
+// A secret marker that leaves the blockmap and the secret count once its player has found it.
+actor SpentMarker : CustomInventory
+{
+    +COUNTSECRET
+    States
+    {
+    Spawn:
+        BON1 A -1
+        Stop
+    Pickup:
+        TNT1 A 0 A_ChangeLinkFlags(1, FLAG_NO_CHANGE)
+        TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, FLAG_NO_CHANGE, 0)
+        Stop
+    }
+}
+</code></pre>
+<p><code>A_DropInventory(type, amount)</code> drops that many of an item, or all of it if it holds fewer; without an <code>amount</code> it
+drops one, as it always did. Strife's gold drops one piece: the whole amount above 25, a 25 piece above 10, a 10
+piece above 1, otherwise a coin.</p>
+<pre><code>// A clip that, when used, drops 10 bullets for a teammate.
+actor ShareBullets : CustomInventory
+{
+    +INVENTORY.INVBAR
+    Inventory.Icon &quot;CLIPA0&quot;
+    States
+    {
+    Spawn:
+        CLIP A -1
+        Stop
+    Use:
+        TNT1 A 0 A_DropInventory(&quot;Clip&quot;, 10)
+        Stop
+    }
+}
+</code></pre>
+<h3 id="sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</h3>
+<p><code>A_StopSounds(chanmin, chanmax)</code> stops the caller's sounds on every slot from <code>chanmin</code> to <code>chanmax</code> (either order);
+<code>A_StopAllSounds()</code>, or <code>A_StopSounds(0, 0)</code>, stops all of them. <code>A_SoundVolume(slot, volume)</code> changes the volume of
+what already plays on a slot, from 0 to 1 (<code>-1</code> is every slot). <code>A_StartSoundIfNotSame(sound, checkagainst, ...)</code> is
+<code>A_StartSound</code> unless the two sounds are the same for the caller, as a player class can alias <code>*land</code> to <code>*grunt</code>. In a
+netgame the server sends each stop and volume change, and a client that joins later hears loops at their changed volume.</p>
+<pre><code>// A cacodemon that hums while it floats, quieter once hurt, and silent once dead.
+actor HummingCaco : Cacodemon
+{
+    States
+    {
+    See:
+        HEAD A 0 A_StartSound(&quot;misc/teleport&quot;, CHAN_BODY, CHANF_LOOPING)
+        HEAD A 3 A_Chase
+        Goto See+1
+    Pain:
+        HEAD E 3 A_SoundVolume(CHAN_BODY, 0.4)
+        HEAD E 3 A_Pain
+        HEAD F 6
+        Goto See+1
+    Death:
+        HEAD G 8 A_StopAllSounds
+        HEAD H 8 A_Scream
+        HEAD IJ 8
+        HEAD K 8 A_NoBlocking
+        HEAD L -1 A_SetFloorClip
+        Stop
+    }
+}
+
+// A key that plays its own pickup sound only when a mod has not made it the plain item sound.
+actor ChimeKey : BlueCard
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_StartSoundIfNotSame(&quot;misc/k_pkup&quot;, &quot;misc/i_pkup&quot;, CHAN_ITEM)
+        Stop
+    }
+}
+
+// A lift's engine that stops its motor and brake slots together and leaves its alarm on slot 5 running.
+actor LiftEngine
+{
+    +NOBLOCKMAP
+    +NOGRAVITY
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A 0 A_StartSound(&quot;plats/pt1_mid&quot;, CHAN_WEAPON, CHANF_LOOPING)
+        TNT1 A 0 A_StartSound(&quot;doors/dr1_clos&quot;, CHAN_VOICE, CHANF_LOOPING)
+        TNT1 A 0 A_StartSound(&quot;misc/spawn&quot;, 5, CHANF_LOOPING)
+        TNT1 A 105
+        TNT1 A -1 A_StopSounds(CHAN_WEAPON, CHAN_VOICE)
+        Stop
+    }
+}
+</code></pre>
+<p><code>A_SoundPitch(slot, pitch)</code> changes the pitch of what already plays on one slot, 1 being the sound's normal rate and 2
+an octave up. <code>A_StartSound</code> and <code>A_StartSoundIfNotSame</code> take a last <code>startTime</code> argument, in seconds, to start the sound
+that far in: a looping sound wraps around, and any other sound started past its end does not play. In a netgame the
+server sends both, and a client that joins later hears loops at their changed pitch, from their start. <code>A_PlaySound</code>
+takes <code>local</code> and <code>pitch</code> after its attenuation, as UZDoom's does: a <code>local</code> sound is heard, without attenuation, only
+by whoever views from the caller, as ACS <code>PlaySound</code>'s is, and <code>pitch</code> is <code>A_StartSound</code>'s.</p>
+<pre><code>// A turret whose motor whines higher each time it is hurt, whose alarm picks up halfway through, and that dies with
+// a low crunch.
+actor WhiningTurret
+{
+    Health 60
+    Radius 16
+    Height 32
+    +SHOOTABLE
+    +NOBLOOD
+    States
+    {
+    Spawn:
+        TNT1 A 0
+        TNT1 A 0 A_StartSound(&quot;plats/pt1_mid&quot;, CHAN_BODY, CHANF_LOOPING)
+        TNT1 A -1
+        Stop
+    Pain:
+        TNT1 A 0 A_SoundPitch(CHAN_BODY, 1.5)
+        TNT1 A 0 A_StartSound(&quot;misc/spawn&quot;, CHAN_VOICE, 0, 1.0, ATTN_NORM, 0, 0.5)
+        Goto Spawn+2
+    Death:
+        TNT1 A 0 A_StopAllSounds
+        TNT1 A 0 A_PlaySound(&quot;misc/gibbed&quot;, CHAN_VOICE, 1.0, false, ATTN_NORM, false, 0.8)
+        Stop
+    }
+}
+
+// A switch whose click only the player who pressed it hears.
+actor QuietSwitch : CustomInventory
+{
+    States
+    {
+    Pickup:
+        TNT1 A 0 A_PlaySound(&quot;switches/normbutn&quot;, CHAN_ITEM, 1.0, false, ATTN_NORM, true)
+        Stop
+    }
+}
+</code></pre>
+<p><code>A_SetBlend(color1, alpha, tics, color2, alpha2)</code> takes the alpha it fades to as its last argument, so a fade can come
+in as well as go out; either way the view is clear when it ends, as in UZDoom. Given no <code>color2</code> and no <code>alpha2</code>, the fade
+keeps its colour as it goes out, as Zandronum's always did (UZDoom's turns it black on the way). <code>A_WeaponOffset(x, y, flags)</code> moves the weapon as <code>A_OverlayOffset</code> moves its layer, with the same <code>WOF_</code> flags; <code>A_WeaponReady</code> sets it back
+unless given <code>WRF_NOBOB</code>. <code>A_SetMugshotState(name)</code> sets the status bar face of whoever views from the caller. In a
+netgame it reaches only that player, and so does ACS <code>SetMugshotState</code>, which no longer changes every player's face.</p>
+<pre><code>// A sphere that floods the view gold over a second, then lets it clear, and makes its finder grin.
+actor GoldSphere : CustomInventory
+{
+    +COUNTITEM
+    +INVENTORY.AUTOACTIVATE
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_SetBlend(&quot;Gold&quot;, 0, 35, &quot;Gold&quot;, 0.4)
+        TNT1 A 0 A_SetMugshotState(&quot;Grin&quot;)
+        Stop
+    }
+}
+
+// A pistol that kicks up and right on each shot and settles back on its own.
+actor KickPistol : Pistol
+{
+    States
+    {
+    Ready:
+        PISG A 1 A_WeaponReady
+        Loop
+    Fire:
+        PISG A 4
+        PISG B 0 A_FireBullets(5.6, 0, 1, 5, &quot;BulletPuff&quot;)
+        PISG B 6 A_WeaponOffset(4, 38)
+        PISG C 4 A_WeaponOffset(-2, -3, WOF_ADD | WOF_INTERPOLATE)
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+</code></pre>
+<p><code>A_CopySpriteFrame(from, to, flags)</code> gives the <code>to</code> pointer's actor the sprite and frame the <code>from</code> pointer's
+actor shows, <code>CPSF_NOSPRITE</code> keeping its own sprite and <code>CPSF_NOFRAME</code> its own frame. In a netgame the server sends
+the copy. <code>A_SprayDecal(decalname, dist)</code> sprays a decal on the wall the caller faces, along its angle and pitch, if
+the wall is within <code>dist</code> (172 by default). Each player's own game makes the mark, as it does a bullet's; a player
+who joins later does not see it.</p>
+<pre><code>// A statue that takes on the look of whatever spawned it.
+actor MimicStatue
+{
+    +SOLID
+    States
+    {
+    Spawn:
+        TNT1 A 1
+        TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)
+        Stop
+    }
+}
+
+// A barrel that leaves a scorch on the nearest wall in front of it when it blows.
+actor ScorchBarrel : ExplosiveBarrel
+{
+    States
+    {
+    Death:
+        BEXP A 5 Bright
+        BEXP B 5 Bright A_Scream
+        BEXP C 5 Bright A_SprayDecal(&quot;Scorch&quot;, 128)
+        BEXP D 10 Bright A_Explode
+        BEXP E 10 Bright
+        TNT1 A 1050 Bright A_BarrelDestroy
+        TNT1 A 5 A_Respawn
+        Wait
+    }
+}
+</code></pre>
+<p><code>A_SpriteOffset(ox, oy)</code> draws the caller's sprite shifted by <code>ox</code> units right and <code>oy</code> units down, wherever it is
+seen from; <code>+FLIPSPRITEOFFSETX</code> and <code>+FLIPSPRITEOFFSETY</code> turn either axis round. It moves only the picture, not where
+the actor stands or is hit. <code>A_SetViewAngle(angle, flags, ptr)</code>, <code>A_SetViewPitch(pitch, flags, ptr)</code> and
+<code>A_SetViewRoll(roll, flags, ptr)</code> turn the view of whoever looks from the <code>ptr</code> actor, a player or a camera, by that
+many degrees past the actor's own angles, while the actor itself keeps facing where it did; <code>+ABSVIEWANGLES</code> makes them
+the view's own angles instead. <code>SPF_INTERPOLATE</code> turns the view smoothly over the tic, and <code>SPF_FORCECLAMP</code> holds the
+pitch within 89 degrees up or down (a player's view pitch always stays within its own limits). In a netgame the server
+sends each to every client, and a player who joins later sees them.</p>
+<pre><code>// A ghost that floats a little to one side of where it really is, so a player aiming at the picture misses.
+actor OffsetGhost : LostSoul
+{
+    States
+    {
+    Spawn:
+        SKUL A 1
+        SKUL AB 6 Bright A_SpriteOffset(12, 0)
+        Goto Spawn + 1
+    }
+}
+
+// A pistol whose shot kicks the view up and a little to the side, then settles it back, while the aim stays put.
+actor RecoilPistol : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 0 A_FirePistol
+        PISG B 3 A_SetViewPitch(-3, SPF_INTERPOLATE)
+        PISG B 0 A_SetViewRoll(2, SPF_INTERPOLATE)
+        PISG C 4 A_SetViewPitch(0, SPF_INTERPOLATE)
+        PISG C 0 A_SetViewRoll(0, SPF_INTERPOLATE)
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+
+// A security camera that keeps looking straight north and level, whichever way it is turned on the map.
+actor FixedSecurityCamera
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    +ABSVIEWANGLES
+    States
+    {
+    Spawn:
+        TNT1 A 1
+        TNT1 A -1 A_SetViewAngle(90)
+        Stop
+    }
+}
+</code></pre>
+<p><code>SpriteRotation</code> turns which of an actor's rotations is drawn, as if the actor faced that many degrees further
+counter-clockwise; models turn by it too, and the automap's arrow. <code>+SPRITEANGLE</code> draws the rotation for
+<code>SpriteAngle</code> whatever the actor's own angle and the view's. <code>A_SetSpriteAngle(angle, ptr)</code> and
+<code>A_SetSpriteRotation(angle, ptr)</code> change them, and <code>GetSpriteAngle(ptr)</code> and <code>GetSpriteRotation(ptr)</code> read them. In a
+netgame the server sends each change, and a client that joins later gets them.</p>
+<pre><code>// A statue that always shows its front, and a turret whose drawn rotation lags a quarter turn behind its aim.
+actor FacingStatue
+{
+    Radius 16
+    Height 56
+    +SOLID
+    +SPRITEANGLE
+    SpriteAngle 0
+    States
+    {
+    Spawn:
+        POSS A -1
+        Stop
+    }
+}
+
+actor LaggingTurret
+{
+    Radius 16
+    Height 56
+    +SOLID
+    SpriteRotation 90
+    States
+    {
+    Spawn:
+        POSS A 10 A_JumpIf(GetSpriteRotation() &gt; 0, &quot;Settle&quot;)
+        Loop
+    Settle:
+        POSS A 5 A_SetSpriteRotation(Max(GetSpriteRotation() - 15, 0))
+        Goto Spawn
+    }
+}
+</code></pre>
+<h3 id="warping-and-particles">Warping and particles</h3>
+<p><code>A_Warp</code> takes UZDoom's last three parameters, <code>heightoffset</code>, <code>radiusoffset</code> and <code>pitch</code>:
+<code>A_Warp(ptr, xofs, yofs, zofs, angle, flags, success_state, heightoffset, radiusoffset, pitch)</code>. The height offset adds
+that many of the reference's heights to <code>zofs</code>, the radius offset puts the caller that many of the reference's radii
+further along the angle, and <code>pitch</code> sets or, with <code>WARPF_COPYPITCH</code>, adds to the pitch. <code>WARPF_COPYVELOCITY</code> gives the
+caller the reference's velocity, and <code>WARPF_USETID</code> reads <code>ptr</code> as a TID (0 is the caller). <code>AAPTR_LINETARGET</code> is the
+actor the caller aims at, for any function that takes a pointer.</p>
+<p><code>A_SpawnParticle(color, flags, lifetime, size, angle, xoff, yoff, zoff, velx, vely, velz, accelx, accely, accelz, startalphaf, fadestepf, sizestep)</code> spawns one particle: <code>SPF_FULLBRIGHT</code>, <code>SPF_RELPOS</code>, <code>SPF_RELVEL</code>, <code>SPF_RELACCEL</code>
+and <code>SPF_RELANG</code> (or <code>SPF_RELATIVE</code> for all four turns) take the offsets and the angle from the caller's, and
+<code>SPF_NOTIMEFREEZE</code> keeps it moving while time is frozen. A negative <code>fadestepf</code> fades it out over its lifetime. In a
+netgame each client spawns its own, as for every particle; the server spawns none.</p>
+<pre><code>// A wisp that trails glowing sparks and stays at its master's eye level, a little ahead of it.
+actor TrailWisp
+{
+    Radius 4
+    Height 8
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A 1 A_SpawnParticle(&quot;Gold&quot;, SPF_FULLBRIGHT|SPF_RELATIVE, 20, 3, 0, -4, 0, 0, -1, 0, 0.5)
+        TNT1 A 0 A_Warp(AAPTR_MASTER, 0, 0, 0, 0, WARPF_INTERPOLATE|WARPF_NOCHECKPOSITION, &quot;&quot;, 0.75, 1.5)
+        Loop
+    }
+}
+</code></pre>
+<h2 id="anonymous-functions">Anonymous functions</h2>
+<p>A frame's action can be a <code>{ }</code> block of statements instead of one call, as in UZDoom.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Allowed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Statements</td>
+<td><code>if</code>, <code>else if</code>, <code>else</code>, <code>while</code>, <code>do ... while</code>, <code>for</code>, <code>break</code>, <code>continue</code>, <code>return</code>; every body in braces</td>
+</tr>
+<tr>
+<td>Calls</td>
+<td>Action functions, with or without parentheses; line specials as functions</td>
+</tr>
+<tr>
+<td>Assignments</td>
+<td><code>=</code>, <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>, <code>%=</code>, <code>&lt;&lt;=</code>, <code>&gt;&gt;=</code>, <code>&gt;&gt;&gt;=</code>, <code>&amp;=</code>, <code>|=</code>, <code>^=</code>, <code>++</code> and <code>--</code> before or after, on user variables, user array elements, and <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code></td>
+</tr>
+<tr>
+<td>Expressions</td>
+<td><code>bool(x)</code>, <code>int(x)</code> and <code>float(x)</code> casts; a bare word as a query's class or cvar or <code>CheckClass</code>'s class, so <code>GetCVar(name)</code> is <code>GetCVar(&quot;name&quot;)</code></td>
+</tr>
+<tr>
+<td>Returns</td>
+<td><code>return state(&quot;Label&quot;)</code>, <code>return state(N)</code>, <code>return A_Jump(...)</code> and other jumps, <code>return true</code> or <code>false</code> in an item's chain</td>
+</tr>
+</tbody>
+</table>
+<p>An action's jump is taken only when the block returns it; <code>A_Jump(256, &quot;Pain&quot;);</code> alone does nothing. An action that
+UZDoom gives no state back from sets its state itself, as <code>A_CountdownArg(0, &quot;Expire&quot;);</code> and <code>A_Overlay</code> do. An action's
+success is its value, so <code>if (A_GiveInventory(&quot;Key&quot;))</code> asks whether the item was taken. In a weapon, a label is the
+weapon's and a variable or inventory count is the player's. A native field is written as its action writes it, so
+<code>angle += 45;</code> is <code>A_SetAngle(angle + 45);</code> and <code>scalex *= 2;</code> reaches every player as <code>A_SetScale</code> does; a <code>pitch</code>
+reads signed, -10 for 10 degrees up.</p>
+<p>As in UZDoom, every <code>return</code> in a block gives the same kind: nothing, a state, or a value. A block that does not end
+in a <code>return</code> (or in an <code>if</code> and <code>else</code> that both do) ends in a bare one. So a block that returns a state on some
+paths must return one on every path, or the load stops with &quot;Return type mismatch&quot;. <code>break</code> or <code>continue</code> outside a
+loop stops the load. An <code>if</code> with nothing on either side is dropped with its condition, so
+<code>if (A_GiveInventory(&quot;Key&quot;)) { }</code> gives nothing. On a line of several frames, such as <code>TNT1 AB 0 { ... }</code>, the
+block runs on each frame, and a jump offset or <code>state(N)</code> counts from the line's first frame.</p>
+<pre><code>// A cacodemon that bursts into a ring of eight balls when it dies.
+actor RingCacodemon : Cacodemon
+{
+    var int user_i;
+    States
+    {
+    Death:
+        HEAD G 8
+        {
+            for (user_i = 0; user_i &lt; 8; user_i++)
+            {
+                A_SpawnItemEx(&quot;CacodemonBall&quot;, 0, 0, 24, 6, 0, 0, user_i * 45, SXF_NOCHECKPOSITION);
+            }
+        }
+        HEAD H 8 A_Scream
+        HEAD IJ 8
+        HEAD K 8 A_NoBlocking
+        HEAD L -1 A_SetFloorClip
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A zombie that stops to reload after every fifth shot.
+actor ReloadingZombie : ZombieMan
+{
+    var int user_shots;
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8
+        {
+            A_PosAttack();
+            user_shots++;
+            if (user_shots &gt;= 5)
+            {
+                user_shots = 0;
+                return state(&quot;Reload&quot;);
+            }
+            return state(&quot;See&quot;);
+        }
+    Reload:
+        POSS A 35
+        Goto See
+    }
+}
+</code></pre>
+<pre><code>// A pistol that fires three shots for each press of the trigger.
+actor BurstCount : Inventory
+{
+    Inventory.MaxAmount 3
+}
+
+actor BurstPistol : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 3
+        {
+            A_FireBullets(5.6, 0, 1, 5, &quot;BulletPuff&quot;, FBF_USEAMMO);
+            A_PlaySound(&quot;weapons/pistol&quot;, CHAN_WEAPON);
+            A_GiveInventory(&quot;BurstCount&quot;);
+            if (CountInv(&quot;BurstCount&quot;) &lt; 3)
+            {
+                return state(&quot;Fire&quot;);
+            }
+            A_TakeInventory(&quot;BurstCount&quot;, 3);
+            return state(&quot;Rest&quot;);
+        }
+    Rest:
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+</code></pre>
+<pre><code>// A field kit only a hurt player picks up, healing half of what they are missing.
+actor FieldKit : CustomInventory
+{
+    Inventory.PickupMessage &quot;Picked up a field kit.&quot;
+    States
+    {
+    Spawn:
+        MEDI A -1
+        Stop
+    Pickup:
+        TNT1 A 0
+        {
+            if (health &gt;= 100)
+            {
+                return false;
+            }
+            A_GiveInventory(&quot;Health&quot;, (100 - health) / 2);
+            return true;
+        }
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A spark that swells, fades and spins until it is gone, its size set by a cvar named without quotes.
+actor SwellingSpark
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    RenderStyle Add
+    States
+    {
+    Spawn:
+        BAL1 A 0 NoDelay
+        {
+            scalex = 0.5 + float(GetCVar(sv_gravity) &gt; 0) * 0.5;
+            scaley = scalex;
+        }
+    Swell:
+        BAL1 A 1 Bright
+        {
+            scalex *= 1.05;
+            scaley = scalex;
+            alpha -= 0.04;
+            angle += 10;
+        }
+        BAL1 A 0 A_JumpIf(alpha &lt;= 0, &quot;Null&quot;)
+        Loop
+    }
+}
+</code></pre>
+<p>A player class may call <a href="A_Overlay.html"><code>A_Overlay</code></a> from its own frames, as in UZDoom. Its layer runs the class's
+states, with or without a weapon up, and stays through weapon changes. <code>A_Overlay</code> gives whether it set the layer and
+<a href="A_ClearOverlays.html"><code>A_ClearOverlays</code></a> how many layers it cleared.</p>
+<pre><code>// A marine whose visor glows on a layer of their own, put up once and kept through every weapon switch.
+actor VisorMarine : DoomPlayer
+{
+    States
+    {
+    Spawn:
+        PLAY A 1
+        {
+            if (A_Overlay(-5, &quot;Visor&quot;, true))
+            {
+                A_ClearOverlays(-9, -6);
+            }
+        }
+        Loop
+    Visor:
+        TNT1 A 35
+        TNT1 A 0 A_JumpIf(CheckClass(VisorMarine), &quot;Visor&quot;)
+        Stop
+    }
+}
+</code></pre>
+<h2 id="properties">Properties</h2>
+<p><code>Threshold</code>, <code>DefThreshold</code>, <code>InfightingGroup</code>, <code>ProjectileGroup</code>, <code>SplashGroup</code>, <code>MissileChanceMult</code>,
+<code>SelfDamageFactor</code>, <code>StealthAlpha</code>, <code>FriendlySeeBlocks</code>, <code>MinRespawnTics</code>, <code>RespawnDice</code>, <a href="ThruBits.html"><code>ThruBits</code></a>.</p>
+<pre><code>// An imp clan: no infighting, fireballs that pass one another, blasts that spare one another, half as trigger-happy,
+// slow to drop a grudge, and back from the dead no sooner than 30 seconds on Nightmare.
+actor ClanImp : DoomImp
+{
+    InfightingGroup 1
+    ProjectileGroup 1
+    SplashGroup 1
+    MissileChanceMult 0.5
+    Threshold 100
+    DefThreshold 100
+    MinRespawnTics 1050
+    RespawnDice 2
+}
+</code></pre>
+<pre><code>// A stalking cyberdemon that fades to a fifth while it hunts, sees friendly monsters 20 blocks away, and takes a quarter of its own rockets' blast.
+actor StalkerCyber : Cyberdemon
+{
+    +STEALTH
+    StealthAlpha 0.2
+    FriendlySeeBlocks 20
+    SelfDamageFactor 0.25
+}
+</code></pre>
+<h3 id="movement-items-and-powerups">Movement, items and powerups</h3>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PushSound</code></td>
+<td>Played on the body channel when something pushes this <code>+PUSHABLE</code> actor, unless it is already playing. ACS <code>PlayActorSound</code> plays it as <code>SOUND_Push</code> (10).</td>
+</tr>
+<tr>
+<td><code>MaxSlopeSteepness</code></td>
+<td>The floor normal's height below which a slope is too steep to stand on: the actor slides down it and cannot walk up it. 0.7071 (46342/65536) by default; 0 makes every slope walkable.</td>
+</tr>
+<tr>
+<td><code>LandingSpeed</code></td>
+<td>How fast an actor must land, as a negative speed, for a player's view to squat and an <code>Ice</code> actor to stop dead. -8 by default.</td>
+</tr>
+<tr>
+<td><code>FloatBobStrength</code></td>
+<td>Scales a <code>+FLOATBOB</code> actor's bob. 1 by default, 0 for none.</td>
+</tr>
+<tr>
+<td><code>FloatBobFactor</code></td>
+<td>Scales how fast the bob runs. 1 by default; it must be above 0.</td>
+</tr>
+<tr>
+<td><code>Ammo.DropAmmoFactorMultiplier</code></td>
+<td>Scales the share of this ammo that a killed monster drops, on top of the skill's. 1 by default.</td>
+</tr>
+<tr>
+<td><code>PuzzleItem.FailSound</code></td>
+<td>Played when the item is used where nothing takes it, in place of the player's <code>*puzzfail</code>.</td>
+</tr>
+<tr>
+<td><code>Player.WaterClimbSpeed</code></td>
+<td>The upward speed of a player climbing out of water up a ledge. 3.5 by default; 0 means no climb.</td>
+</tr>
+<tr>
+<td><code>PowerMorph.MonsterClass</code></td>
+<td>A monster that gets this powerup turns into that class until it runs out. The class must come from <code>MorphedMonster</code>.</td>
+</tr>
+<tr>
+<td><code>PowerReflection.ReflectType</code></td>
+<td>Any value but 0 reflects an attack with its own damage type instead of <code>Reflection</code>.</td>
+</tr>
+</tbody>
+</table>
+<pre><code>// A crate that scrapes when shoved, a lantern that bobs slowly and only a little, and a spider that climbs slopes no other monster can.
+actor ScrapingCrate
+{
+    Radius 24
+    Height 48
+    Mass 200
+    PushSound &quot;crate/scrape&quot;
+    +SOLID
+    +PUSHABLE
+    States
+    {
+    Spawn:
+        CRAT A -1
+        Stop
+    }
+}
+
+actor BobbingLantern
+{
+    +NOGRAVITY
+    +FLOATBOB
+    FloatBobStrength 0.25
+    FloatBobFactor 0.5
+    States
+    {
+    Spawn:
+        LANT A -1 Bright
+        Stop
+    }
+}
+
+actor ClimbingSpider : Arachnotron
+{
+    MaxSlopeSteepness 0
+}
+</code></pre>
+<pre><code>// An ice golem that slides on until it lands hard, and a diver who climbs out of water at twice the stock speed.
+actor IceGolem : Demon
+{
+    DamageType &quot;Ice&quot;
+    LandingSpeed -20
+}
+
+actor Diver : DoomPlayer
+{
+    Player.WaterClimbSpeed 7
+}
+</code></pre>
+<pre><code>// Shells that monsters drop at twice the usual share, and a rune that grumbles when it does not fit.
+actor RichShell : Shell
+{
+    Ammo.DropAmmoFactorMultiplier 2
+}
+
+actor GrumbleRune : PuzzleItem
+{
+    PuzzleItem.Number 3
+    PuzzleItem.FailSound &quot;rune/grumble&quot;
+    Inventory.Icon &quot;RUNEA0&quot;
+    States
+    {
+    Spawn:
+        RUNE A -1
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A curse that turns a monster into a chicken for ten seconds, and a mirror that throws fire back as fire.
+actor Chicken : MorphedMonster
+{
+    Health 10
+    Speed 8
+    Radius 12
+    Height 24
+    States
+    {
+    Spawn:
+        CHKN A 4 A_Look
+        Loop
+    See:
+        CHKN AB 3 A_Chase
+        Loop
+    }
+}
+
+actor PowerChickenHex : PowerMorph
+{
+    PowerMorph.MonsterClass &quot;Chicken&quot;
+    Powerup.Duration 350
+}
+
+actor ChickenHex : PowerupGiver
+{
+    +INVENTORY.AUTOACTIVATE
+    Powerup.Type &quot;PowerChickenHex&quot;
+}
+
+actor PowerFireMirror : PowerReflection
+{
+    PowerReflection.ReflectType 1
+}
+</code></pre>
+<p>A monster gets the curse from a projectile or a script, for example with <code>A_GiveInventory(&quot;ChickenHex&quot;, 1, AAPTR_TRACER)</code>.</p>
+<h3 id="the-view-weapons-and-drawing">The view, weapons and drawing</h3>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CameraFOV</code></td>
+<td>The field of view a player sees through this actor when it is their camera (<code>ChangeCamera</code>, <code>Thing_SetCamera</code>). 90 by default.</td>
+</tr>
+<tr>
+<td><code>Player.ViewBob</code></td>
+<td>Scales how high the view and the weapon bob, held between 0 and 1.5. 1 by default.</td>
+</tr>
+<tr>
+<td><code>Player.ViewBobSpeed</code></td>
+<td>How many tics one view bob takes. 20 by default; 0 stops the bob from moving.</td>
+</tr>
+<tr>
+<td><code>Player.FlyBob</code></td>
+<td>Scales how much a flying player's body bobs. 1 by default, 0 for none.</td>
+</tr>
+<tr>
+<td><code>Weapon.WeaponScaleX</code>, <code>Weapon.WeaponScaleY</code></td>
+<td>The scale the weapon's layers draw at, its flash and overlays included. 1.0 and 1.2 by default, Doom's aspect; the height grows up from the bottom of the view.</td>
+</tr>
+<tr>
+<td><code>Weapon.LookScale</code></td>
+<td>Scales how far the mouse and the joystick turn and look while the weapon is held, on top of any zoom's <code>FOVScale</code>. 0 (no change) by default.</td>
+</tr>
+<tr>
+<td><code>Inventory.AltHUDIcon</code></td>
+<td>The icon the alternative HUD (<code>hud_althud</code>) draws for the item, in place of its <code>Inventory.Icon</code>.</td>
+</tr>
+<tr>
+<td><code>DistanceCheck</code></td>
+<td>Names an <code>int</code> CVar: the actor is not drawn at that distance from the view or farther. 0 hides it always, a negative value never. Classes that inherit from it keep it.</td>
+</tr>
+<tr>
+<td><code>RenderRequired</code>, <code>RenderHidden</code></td>
+<td>Renderer features as a sum of bits: the actor is not drawn when the renderer lacks one it requires or has one it hides from.</td>
+</tr>
+<tr>
+<td><code>SpriteAngle</code></td>
+<td>The angle in degrees whose rotation a <code>+SPRITEANGLE</code> actor is drawn with. 0 by default.</td>
+</tr>
+<tr>
+<td><code>SpriteRotation</code></td>
+<td>Degrees added to the actor's angle when its rotation, model or automap arrow is picked. 0 by default.</td>
+</tr>
+</tbody>
+</table>
+<p>The features, as numbers, since DECORATE has no names for them: flat sprites 1, models 2, sloped 3D floors 4, full freelook 8,
+roll sprites 16, unclipped sprites 32, material shaders 64, post-processing shaders 128, brightmaps 256, custom COLORMAP lumps 512,
+polygon rendering 1024, truecolor 2048, voxels 4096. Our renderers have all but unclipped sprites (32) and custom COLORMAP
+lumps (512), as UZDoom's hardware renderers do; voxels while <code>r_drawvoxels</code> is on. <code>r_showcaps</code> lists them.</p>
+<pre><code>// A security monitor that shows its room through a narrow 60-degree lens.
+actor NarrowMonitorCam
+{
+    CameraFOV 60
+    +NOGRAVITY
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A -1
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A heavy marine whose view bobs half as high and half as fast, and whose body hangs still while flying.
+actor HeavyMarine : DoomPlayer
+{
+    Player.ViewBob 0.5
+    Player.ViewBobSpeed 40
+    Player.FlyBob 0
+}
+</code></pre>
+<pre><code>// A wide cannon drawn twice as wide and tall as other weapons, slow to turn with, and a key whose alternative HUD icon is a plain glyph.
+actor WideCannon : Weapon
+{
+    Weapon.WeaponScaleX 2.0
+    Weapon.WeaponScaleY 2.4
+    Weapon.LookScale 0.5
+    Weapon.AmmoUse 0
+    States
+    {
+    Ready:
+        CANN A 1 A_WeaponReady
+        Loop
+    Deselect:
+        CANN A 1 A_Lower
+        Loop
+    Select:
+        CANN A 1 A_Raise
+        Loop
+    Fire:
+        CANN A 10
+        Goto Ready
+    }
+}
+
+actor GlyphKey : RedCard
+{
+    Inventory.AltHUDIcon &quot;GLYPA0&quot;
+}
+</code></pre>
+<p>A CVar the player sets in the options decides how far grass is drawn, in CVARINFO:</p>
+<pre><code>// CVARINFO
+user int grass_drawdist = 1024;
+</code></pre>
+<pre><code>// Grass tufts drawn only within the player's chosen distance, and a lamp drawn only by renderers that have models (2).
+actor GrassTuft
+{
+    DistanceCheck &quot;grass_drawdist&quot;
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        GRAS A -1
+        Stop
+    }
+}
+
+actor ModelLamp
+{
+    RenderRequired 2
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        MLMP A -1
+        Stop
+    }
+}
+</code></pre>
+<h2 id="flags">Flags</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+LAXTELEFRAGDMG</code></td>
+<td>Telefrag damage is cut by damage factors, armour and protection like any other.</td>
+</tr>
+<tr>
+<td><code>+FORCEZERORADIUSDMG</code></td>
+<td>A blast of zero damage still reaches what it covers, for pain and its specials.</td>
+</tr>
+<tr>
+<td><code>+HITOWNER</code></td>
+<td>A missile can hit the actor that fired it.</td>
+</tr>
+<tr>
+<td><code>+STOPRAILS</code></td>
+<td>A rail stops at this actor.</td>
+</tr>
+<tr>
+<td><code>+NOSHIELDREFLECT</code></td>
+<td>A missile explodes on a shield instead of being turned aside.</td>
+</tr>
+<tr>
+<td><code>+ICESHATTER</code></td>
+<td>Ice damage from this inflictor shatters frozen corpses.</td>
+</tr>
+<tr>
+<td><code>+SMASHABLE</code></td>
+<td>Dies on landing.</td>
+</tr>
+<tr>
+<td><code>+NOINFIGHTSPECIES</code></td>
+<td>Never turns on its own species.</td>
+</tr>
+<tr>
+<td><code>+FORCEINFIGHTING</code></td>
+<td>Turns on whoever hurts it, whatever the map or skill says about infighting.</td>
+</tr>
+<tr>
+<td><code>+FRIGHTENING</code></td>
+<td>Monsters chasing this actor run from it, as from a player with the frightening cheat.</td>
+</tr>
+<tr>
+<td><code>+SEEFRIENDLYMONSTERS</code></td>
+<td>A hostile monster also goes after friendly monsters.</td>
+</tr>
+<tr>
+<td><code>+DONTFOLLOWPLAYERS</code></td>
+<td>A friendly monster with nothing to fight stays put.</td>
+</tr>
+<tr>
+<td><code>+MINVISIBLE</code></td>
+<td>Monsters cannot see this actor.</td>
+</tr>
+<tr>
+<td><code>+MVISBLOCKED</code></td>
+<td>Sight checks to this actor always fail.</td>
+</tr>
+<tr>
+<td><code>+DONTFACETALKER</code></td>
+<td>A conversation leaves this actor facing where it was.</td>
+</tr>
+<tr>
+<td><code>+RETARGETAFTERSLAM</code></td>
+<td>A charge that slams into something goes idle instead of chasing. A class can also give a <code>Slam</code> state.</td>
+</tr>
+<tr>
+<td><code>+ONLYSLAMSOLID</code></td>
+<td>A charge passes through what is neither solid nor shootable.</td>
+</tr>
+<tr>
+<td><code>+NOAUTOOFFSKULLFLY</code></td>
+<td>A charge does not end when the actor stops moving.</td>
+</tr>
+<tr>
+<td><code>+GETOWNER</code></td>
+<td>A fast projectile's trail takes the shooter as its target, not the projectile.</td>
+</tr>
+<tr>
+<td><code>+DONTBOUNCEONSHOOTABLES</code></td>
+<td>A bouncing projectile explodes on a shootable actor instead of bouncing.</td>
+</tr>
+<tr>
+<td><code>+SPRITEANGLE</code></td>
+<td>The actor is drawn with the rotation for its <code>SpriteAngle</code>, whichever way it and the view face.</td>
+</tr>
+<tr>
+<td><code>+BOUNCEONUNRIPPABLES</code></td>
+<td>A bouncing ripper bounces off actors it cannot rip; otherwise a ripper rips through shootable actors rather than bouncing.</td>
+</tr>
+<tr>
+<td><code>+DONTBOUNCEONSKY</code></td>
+<td>A bouncer vanishes into a sky floor, ceiling or wall.</td>
+</tr>
+<tr>
+<td><code>+KEEPBOUNCEANGLE</code></td>
+<td>A bounce leaves the actor's angle as it was.</td>
+</tr>
+<tr>
+<td><code>+ALLOWTHRUBITS</code></td>
+<td>Actors sharing a <a href="ThruBits.html"><code>ThruBits</code></a> group with this one pass through it.</td>
+</tr>
+<tr>
+<td><code>+ALLOWTHRUFLAGS</code></td>
+<td>A hitscan's puff passes actors by its own <code>THRUACTORS</code>, <code>THRUSPECIES</code> and <a href="ThruBits.html"><code>ThruBits</code></a>.</td>
+</tr>
+<tr>
+<td><code>+BOUNCEMODIFIESPITCH</code></td>
+<td>A bounce points the actor's pitch along its new velocity.</td>
+</tr>
+<tr>
+<td><code>+NOSECTORDAMAGE</code></td>
+<td>Damaging sectors, 3D floors and TERRAIN flats do not hurt this actor (crushers still do).</td>
+</tr>
+<tr>
+<td><code>+FORCESECTORDAMAGE</code></td>
+<td>A monster takes a sector's damage even where the sector does not hurt monsters.</td>
+</tr>
+<tr>
+<td><code>+MASTERNOSEE</code></td>
+<td>Not drawn in its master's own view (a chase camera still shows it).</td>
+</tr>
+<tr>
+<td><code>+ABSVIEWANGLES</code></td>
+<td><code>A_SetViewAngle</code>, <code>A_SetViewPitch</code> and <code>A_SetViewRoll</code> set the view's own angles instead of turning it from the actor's.</td>
+</tr>
+<tr>
+<td><code>+NOSAVEGAME</code></td>
+<td>The actor is left out of savegames, and anything pointing at it points at nothing after a load.</td>
+</tr>
+<tr>
+<td><code>+PLAYERPAWN.MAKEFOOTSTEPS</code></td>
+<td>The player's steps sound, and splash, from the floor's TERRAIN while they walk.</td>
+</tr>
+</tbody>
+</table>
+<p>Monsters (and voodoo dolls) take a sector's damage, a damaging 3D floor's and a TERRAIN flat's where the sector, or the 3D floor's
+control sector, hurts monsters (UDMF <code>hurtmonsters</code>).</p>
+<pre><code>// A fire imp that walks lava unharmed, and a zombie that burns in any damaging sector, hurtmonsters or not.
+actor FireImp : DoomImp
+{
+    +NOSECTORDAMAGE
+}
+
+actor FrailZombie : ZombieMan
+{
+    +FORCESECTORDAMAGE
+}
+</code></pre>
+<pre><code>// Rising embers that are only for show, so a savegame does not keep them.
+actor PassingEmber
+{
+    RenderStyle Add
+    +NOINTERACTION
+    +NOSAVEGAME
+    States
+    {
+    Spawn:
+        PUFF AB 4 Bright A_FadeOut(0.1)
+        Loop
+    }
+}
+</code></pre>
+<p>A <code>MAKEFOOTSTEPS</code> player steps on the floor's TERRAIN. <code>StepSounds</code> plays one sound for either foot; without it the
+feet take turns between <code>LeftStepSounds</code> and <code>RightStepSounds</code>. A step comes every <code>WalkStepTics</code> tics, or
+<code>RunStepTics</code> when running, or, with <code>StepDistance</code> set, each time the player covers that distance while moving
+faster than <code>StepDistanceMinVel</code>. Each step plays at <code>StepVolume</code> times the player's <code>snd_footstepvolume</code>, and makes
+the terrain's small splash (a full one for a player of <code>Mass</code> 200 or more). Every player hears every player's steps.</p>
+<pre><code>// TERRAIN
+terrain StoneSteps
+{
+    stepsounds footstep/stone
+    stepvolume 0.7
+    walksteptics 12
+    runsteptics 7
+}
+
+terrain GravelSteps
+{
+    leftstepsounds footstep/gravelleft
+    rightstepsounds footstep/gravelright
+    stepvolume 0.8
+    stepdistance 56
+    stepdistanceminvel 3
+}
+
+floor FLAT5_4 StoneSteps
+floor FLAT10 GravelSteps
+</code></pre>
+<pre><code>// A marine whose steps sound from the floor.
+actor SteppingMarine : DoomPlayer
+{
+    +PLAYERPAWN.MAKEFOOTSTEPS
+}
+</code></pre>
+<pre><code>// A brute that turns on whoever hurts it even where infighting is off, but never on its own kind; a hunter of the
+// player's friendly monsters; and a guard dog that stays put when idle and that monsters chasing it run from.
+actor Brute : HellKnight
+{
+    +FORCEINFIGHTING
+    +NOINFIGHTSPECIES
+}
+
+actor FriendHunter : Revenant
+{
+    +SEEFRIENDLYMONSTERS
+}
+
+actor GuardDog : Demon
+{
+    +FRIENDLY
+    +DONTFOLLOWPLAYERS
+    +FRIGHTENING
+}
+</code></pre>
+<pre><code>// A ghost monsters never notice, and a decoy no monster's sight check ever reaches.
+actor UnseenGhost : ZombieMan
+{
+    +MINVISIBLE
+}
+
+actor SightlessDecoy : ZombieMan
+{
+    +MVISBLOCKED
+}
+</code></pre>
+<pre><code>// A boomerang that can hit its thrower on the way back, a rail-proof barrier, and a frost burst that shatters
+// frozen corpses and, at zero damage, still makes everything in it flinch.
+actor Boomerang : Rocket
+{
+    +HITOWNER
+}
+
+actor RailBarrier
+{
+    Radius 32
+    Height 64
+    Health 500
+    +SOLID
+    +SHOOTABLE
+    +NOBLOOD
+    +STOPRAILS
+    States
+    {
+    Spawn:
+        COL1 A -1
+        Stop
+    }
+}
+
+actor FrostBurst
+{
+    +NOGRAVITY
+    +ICESHATTER
+    +FORCEZERORADIUSDMG
+    States
+    {
+    Spawn:
+        TNT1 A 1 A_Explode(0, 192, 0)
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A heavy rocket no shield turns aside, a boss a telefrag only wounds, a crate that breaks when it lands, a hitscan trail
+// that credits the shooter, and an informant who keeps facing the wall while you talk.
+actor HeavyRocket : Rocket
+{
+    +NOSHIELDREFLECT
+}
+
+actor TeleproofBaron : BaronOfHell
+{
+    +LAXTELEFRAGDMG
+}
+
+actor FallingCrate
+{
+    Radius 16
+    Height 32
+    Health 20
+    +SHOOTABLE
+    +SMASHABLE
+    +NOBLOOD
+    States
+    {
+    Spawn:
+        CBRA A -1
+        Stop
+    Death:
+        CBRA A 1 A_NoBlocking
+        Stop
+    }
+}
+
+actor OwnerTrail : FastProjectile
+{
+    Speed 120
+    Damage 3
+    MissileType &quot;PlasmaBall&quot;
+    +GETOWNER
+}
+
+actor Informant : ZombieMan
+{
+    +DONTFACETALKER
+}
+</code></pre>
+<pre><code>// A grenade that explodes on monsters instead of bouncing off them, vanishes into the sky, keeps its heading as it
+// bounces and tips its nose along each bounce; and a ripping disc that bounces off what it cannot rip.
+actor ContactGrenade
+{
+    Radius 4
+    Height 4
+    Speed 20
+    Damage 20
+    Projectile
+    -NOGRAVITY
+    BounceType &quot;Doom&quot;
+    +DONTBOUNCEONSHOOTABLES
+    +DONTBOUNCEONSKY
+    +KEEPBOUNCEANGLE
+    +BOUNCEMODIFIESPITCH
+    States
+    {
+    Spawn:
+        MISL A 1
+        Loop
+    Death:
+        MISL B 8 Bright A_Explode
+        Stop
+    }
+}
+
+actor RippingDisc
+{
+    Radius 8
+    Height 8
+    Speed 25
+    Damage 4
+    Projectile
+    +RIPPER
+    RipperLevel 1
+    BounceType &quot;Doom&quot;
+    +BOUNCEONUNRIPPABLES
+    States
+    {
+    Spawn:
+        BAL7 AB 3 Bright
+        Loop
+    Death:
+        BAL7 CDE 4 Bright
+        Stop
+    }
+}
+</code></pre>
+<p>UZDoom's render flags are on <a href="Render_flags.html">their own page</a>, and MBF's movement flags on
+<a href="MBF21_in_DECORATE.html">MBF21 in DECORATE</a>.</p>
+<p><code>+FULLVOLDEATH</code> now also makes a monster's death scream full volume, as in UZDoom.</p>
+<p>In a netgame, <code>A_ChangeFlag</code> on a render flag (such as <code>INVISIBLE</code>) or a bounce flag now reaches every client and
+players who join later. Before, only the server's copy changed.</p>
+<pre><code>// A charger that stays put after a slam, passes through pickups, and cannot be hurt by its own kind.
+actor Rammer : LostSoul
+{
+    +RETARGETAFTERSLAM
+    +ONLYSLAMSOLID
+    +NOINFIGHTSPECIES
+}
+</code></pre>
+<pre><code>// A floating halo over whoever picks it up: everyone else sees it, and it is never in its wearer's own way.
+actor HaloGiver : CustomInventory
+{
+    Inventory.PickupMessage &quot;A halo settles over you&quot;
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_SpawnItemEx(&quot;Halo&quot;, 0, 0, 64, 0, 0, 0, 0, SXF_SETMASTER|SXF_NOCHECKPOSITION)
+        Stop
+    }
+}
+
+actor Halo
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    +MASTERNOSEE
+    RenderStyle Add
+    Alpha 0.6
+    States
+    {
+    Spawn:
+        SOUL A 1 Bright A_Warp(AAPTR_MASTER, 0, 0, 64, 0, WARPF_NOCHECKPOSITION|WARPF_INTERPOLATE)
+        Loop
+    }
+}
+</code></pre>
+<h3 id="item-and-weapon-flags">Item and weapon flags</h3>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+INVENTORY.ISHEALTH</code></td>
+<td><code>sv_nohealth</code> removes the item from a deathmatch or team map, or from any map under <code>alwaysapplydmflags</code>.</td>
+</tr>
+<tr>
+<td><code>+INVENTORY.ISARMOR</code></td>
+<td><code>sv_noarmor</code> does the same.</td>
+</tr>
+<tr>
+<td><code>+INVENTORY.ISKEYITEM</code></td>
+<td>Marks a key or puzzle item, for <code>A_CheckFlag</code>.</td>
+</tr>
+<tr>
+<td><code>+INVENTORY.NOSCREENBLINK</code></td>
+<td>A powerup's screen colour does not blink as it runs out.</td>
+</tr>
+<tr>
+<td><code>+INVENTORY.NOTELEPORTFREEZE</code></td>
+<td>While this powerup runs, a teleport does not freeze its owner. A powerup giver hands the flag on to its powerup.</td>
+</tr>
+<tr>
+<td><code>+WEAPON.NODEATHDESELECT</code></td>
+<td>The weapon stays up when its holder dies.</td>
+</tr>
+<tr>
+<td><code>+WEAPON.NODEATHINPUT</code></td>
+<td>A dead holder cannot fire the weapon, switch from it or use its buttons. Without it, a weapon left up still takes them.</td>
+</tr>
+</tbody>
+</table>
+<p>The stock items carry these flags as in UZDoom:</p>
+<ul>
+<li>Health items, the berserk pack and the megasphere are health.</li>
+<li>Armor and the megasphere are armor.</li>
+<li>Keys and puzzle items are key items.</li>
+<li>The speed boots and the Tome of Power never freeze a teleport.</li>
+</ul>
+<p><code>sv_nohealth</code> and <code>sv_noarmor</code> now go by these flags alone. An item a mod flags is removed too, and so are Hexen's and
+Strife's carried health items.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Player.TeleportFreezeTime</code></td>
+<td>Tics a teleport freezes the player for: 18 by default, 0 for none.</td>
+</tr>
+<tr>
+<td><code>PowerSpeed.NoTrail</code></td>
+<td>Any value but 0 leaves no speed trail, as <code>+POWERSPEED.NOTRAIL</code> does.</td>
+</tr>
+</tbody>
+</table>
+<pre><code>// A light amplification visor that never flickers, and lets its wearer step off a teleporter running.
+actor PowerSteadyVisor : PowerLightAmp
+{
+    +INVENTORY.NOSCREENBLINK
+    +INVENTORY.NOTELEPORTFREEZE
+}
+
+actor SteadyVisor : PowerupGiver
+{
+    +INVENTORY.AUTOACTIVATE
+    +INVENTORY.ALWAYSPICKUP
+    Inventory.PickupMessage &quot;Steady visor&quot;
+    Powerup.Type &quot;PowerSteadyVisor&quot;
+    States
+    {
+    Spawn:
+        PVIS A 6 Bright
+        PVIS B 6
+        Loop
+    }
+}
+</code></pre>
+<pre><code>// A ration pack that sv_nohealth removes like a stimpack, and a vault pass marked as a key item like the stock keys.
+actor Ration : Inventory
+{
+    +INVENTORY.ISHEALTH
+    Inventory.PickupMessage &quot;Ration pack&quot;
+    States
+    {
+    Spawn:
+        MEDI A -1
+        Stop
+    }
+}
+
+actor VaultPass : Inventory
+{
+    +INVENTORY.ISKEYITEM
+    +INVENTORY.UNDROPPABLE
+    Inventory.PickupMessage &quot;Vault pass&quot;
+    States
+    {
+    Spawn:
+        BKEY A -1
+        Stop
+    }
+}
+</code></pre>
+<pre><code>// A deadman's pistol: still raised after its holder falls, and its trigger dead with them.
+actor DeadmansPistol : Pistol
+{
+    +WEAPON.NODEATHDESELECT
+    +WEAPON.NODEATHINPUT
+}
+
+// A runner who pauses only 5 tics after a teleport, and speed boots that leave no trail.
+actor Sprinter : DoomPlayer
+{
+    Player.TeleportFreezeTime 5
+}
+
+actor PowerQuietSpeed : PowerSpeed
+{
+    PowerSpeed.NoTrail 1
+}
+</code></pre>
+<h2 id="differences-from-uzdoom">Differences from UZDoom</h2>
+<ul>
+<li><code>GetZAt</code> does not look through portals.</li>
+<li><code>A_CheckBlock</code>'s <code>CBF_DROPOFF</code> still tests lines and actors.</li>
+<li>A <code>+NOSECTORDAMAGE</code> player still finds a secret sector, where UZDoom skips the sector altogether.</li>
+<li><code>A_RadiusThrust</code>'s species matches an actor with no <code>Species</code> by its class's own, as <code>A_CheckSpecies</code> does; UZDoom
+matches it only once something has looked its species up.</li>
+<li><code>A_RadiusGive</code> measures height from the caller's middle, as ZDoom always did; UZDoom measures from its feet.
+Spectators receive nothing.</li>
+<li><code>A_CheckForResurrection(&quot;Raise&quot;)</code> names a state by its label here; UZDoom's DECORATE refuses a label for that
+parameter, so a mod meant for both calls it without one and uses <code>Heal</code>.</li>
+<li><code>A_SetBlend</code> with neither <code>color2</code> nor <code>alpha2</code> fades out in its own colour; UZDoom's fades toward black.</li>
+<li>A running-out powerup blinks on the other half of each 16-tic beat from UZDoom's.</li>
+<li>A monster turned by <code>PowerMorph.MonsterClass</code> stays turned until the powerup runs out. In UZDoom it turns back on
+the next tic, because its morph time overflows. The class must come from <code>MorphedMonster</code>, which UZDoom no longer
+requires.</li>
+<li><code>PowerReflection.ReflectType</code> follows the first reflection powerup held. UZDoom follows the one that reflects the
+most damage, but here every one reflects the same three quarters.</li>
+<li>Dropping Strife's gold never gives a piece worth more than the dropper holds, and an <code>amount</code> of 0 drops none.
+UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.</li>
+<li>A sprite shifted by <code>A_SpriteOffset</code> is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.</li>
+<li>A particle from <code>A_SpawnParticle</code> lives at most 255 tics.</li>
+<li>A string or name parameter takes a call here, such as <code>A_SetUserVar(GetCVarString(&quot;myvar&quot;), 1)</code>; UZDoom's DECORATE
+takes only a quoted string there and stops loading.</li>
+<li><code>GetSpriteAngle</code> and <code>GetSpriteRotation</code> read in DECORATE here, as GZDoom's DECORATE read them before ZScript;
+UZDoom has them only in ZScript and stops loading DECORATE that calls them.</li>
+<li>A view pitched past 90 degrees up or down by <code>A_SetViewPitch</code> (a camera without <code>SPF_FORCECLAMP</code>) is drawn at 90.</li>
+<li><code>+INVENTORY.NEVERLOCAL</code> is not here: it serves UZDoom's <code>sv_nolocaldrops</code>, which has no counterpart.</li>
+<li>Footsteps: another player's walking and running are judged from their speed, since only the server has their
+input. A savegame does not keep the step rhythm. TERRAIN's older <code>WalkingStepTime</code> and <code>RunningStepTime</code> still
+load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short <code>StepDistance</code> is.</li>
+<li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement and shadow flags.</li>
+<li>An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.</li>
+<li>An anonymous function may write only the native fields <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code>;
+writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
+</ul>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-uzdoom/README.md"><code>src/zandronum/src/features/decorate-uzdoom/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_JumpIfInput.html"><span>Previous</span>A_JumpIfInput</a><a class="pn next" href="../decorate/ThruBits.html"><span>Next</span>ThruBits</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/UZDoom_features.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#expressions">Expressions</a></li><li class="l2"><a href="#functions-and-parameters">Functions and parameters</a></li><li class="l3"><a href="#chasing-wandering-explosions-and-raising">Chasing, wandering, explosions and raising</a></li><li class="l3"><a href="#giving-to-everything-around">Giving to everything around</a></li><li class="l3"><a href="#weapons-and-missiles">Weapons and missiles</a></li><li class="l3"><a href="#inventory-morphing-and-monsters">Inventory, morphing and monsters</a></li><li class="l3"><a href="#sounds-the-view-and-the-status-bar">Sounds, the view and the status bar</a></li><li class="l3"><a href="#warping-and-particles">Warping and particles</a></li><li class="l2"><a href="#anonymous-functions">Anonymous functions</a></li><li class="l2"><a href="#properties">Properties</a></li><li class="l3"><a href="#movement-items-and-powerups">Movement, items and powerups</a></li><li class="l3"><a href="#the-view-weapons-and-drawing">The view, weapons and drawing</a></li><li class="l2"><a href="#flags">Flags</a></li><li class="l3"><a href="#item-and-weapon-flags">Item and weapon flags</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player fields and handle checks in ACS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html" class="active" aria-current="page">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="player-fields-and-handle-checks-in-acs">Player fields and handle checks in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These functions exist only on ZandroX; elsewhere they return 0. They take an
+<a href="Actor_handles.html">actor handle</a>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24025</td>
+<td><code>fua_HandlePlayer(int h [, bool dolls])</code></td>
+<td>the player number of the handle's actor, or -1 when it is no player's body</td>
+</tr>
+<tr>
+<td>24026</td>
+<td><code>fua_HandleMatches(int h, int filter [, a [, b]])</code></td>
+<td>whether the handle's actor passes one <a href="Actor_queries.html">query filter</a></td>
+</tr>
+<tr>
+<td>24030</td>
+<td><code>fua_GetField(int h, str name [, int index])</code></td>
+<td>a player pawn's field by name too, as below</td>
+</tr>
+<tr>
+<td>24031</td>
+<td><code>fua_SetField(int h, str name, value [, int index])</code></td>
+<td>1 after writing a player pawn's writable field too, 0 when refused</td>
+</tr>
+</tbody>
+</table>
+<h2 id="usage">Usage</h2>
+<pre><code>int h = fua_GetActorHandle( 0 );
+if ( fua_HandlePlayer( h ) &gt;= 0 ) {
+   fua_SetField( h, &quot;JumpZ&quot;, 12.0 );
+   fua_SetField( h, &quot;MorphWeapon&quot;, &quot;Chainsaw&quot; );
+}
+if ( fua_HandleMatches( h, FQ_CLASS, &quot;Weapon&quot; ) ) { /* any weapon, a mod's subclasses too */ }
+if ( fua_HandleMatches( h, FQ_MONSTER ) ) { /* a monster */ }
+</code></pre>
+<ul>
+<li><strong><code>fua_HandlePlayer</code></strong> gives the player number of a player's body, morphed or not, bots included. A
+body left behind when its player respawned gives -1, and so does a voodoo doll unless <code>dolls</code> is true.</li>
+<li><strong><code>fua_HandleMatches</code></strong> takes any <code>FQ_</code> filter with the arguments <code>fua_QueryFilter</code> takes:
+<code>FQ_CLASS</code> (with subclasses unless its second argument is 0) answers &quot;is it an <code>Inventory</code>, a <code>Weapon</code>,
+a <code>CustomInventory</code>, a <code>PlayerPawn</code>&quot; or any class a mod declares; <code>FQ_MONSTER</code>, <code>FQ_PLAYER</code> and
+<code>FQ_MISSILE</code> the kinds that aren't classes; <code>FQ_FLAG</code>, <code>FQ_ALIVE</code> and the rest as in queries. The range
+filters <code>FQ_2D</code> and <code>FQ_EDGES</code> always match. A stale handle or an unknown filter gives 0.</li>
+<li><strong>Player fields</strong> are found once DECORATE's own fields miss, on player pawns only, any case. They
+follow UZDoom's ZScript <code>PlayerPawn</code>: its plain fields read and write, its <code>meta</code> fields only read and
+<code>PlayerFlags</code> stays hidden. The fork's own movement tuning reads and writes the same way.</li>
+<li><strong>Units as DECORATE gives them.</strong> Speeds, heights and the tuning values are fixed point, names, classes,
+textures and sprites strings. A write of a class, texture or sprite that doesn't exist is refused, and
+<code>&quot;&quot;</code> clears one.</li>
+<li><strong>A new body starts from its class.</strong> Respawning or morphing gives the player a new pawn with its
+class's values, as in UZDoom; write them again from a <code>RESPAWN</code> script if they should last.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Kind</th>
+<th>Access</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MaxHealth</code>, <code>MugShotMaxHealth</code>, <code>RunHealth</code>, <code>SpawnMask</code></td>
+<td>int</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>JumpZ</code>, <code>GruntSpeed</code>, <code>FallingScreamMinSpeed</code>, <code>FallingScreamMaxSpeed</code>, <code>ViewHeight</code>, <code>AttackZOffset</code>, <code>FullHeight</code>, <code>UseRange</code>, <code>AirCapacity</code></td>
+<td>fixed</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>ForwardMove1</code>-<code>4</code>, <code>SideMove1</code>-<code>4</code></td>
+<td>fixed, walk, run, crouch-walk and crouch-run</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>ViewBob</code>, <code>ViewBobSpeed</code>, <code>FlyBob</code>, <code>WaterClimbSpeed</code></td>
+<td>fixed</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>DamageFade</code></td>
+<td>int, the colour as <code>0xRRGGBB</code> with its alpha on top</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>MorphWeapon</code></td>
+<td>string, a weapon class name</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>FlechetteType</code></td>
+<td>string, an Inventory class name</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>ScoreIcon</code></td>
+<td>string, a texture name</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>crouchsprite</code></td>
+<td>string, a four-letter sprite name</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>SoundClass</code></td>
+<td>string, as <code>APROP_SoundClass</code></td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>MvType</code>, <code>RejumpDelay</code>, <code>FootstepInterval</code>, <code>JumpDelay</code>, <code>SecondJumpDelay</code>, <code>SecondJumpAmount</code>, <code>DoubleTapMaxTics</code>, <code>CrouchSlideEffectInterval</code>, <code>WallClimbEffectInterval</code></td>
+<td>int</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>AirAcceleration</code>, <code>VelocityCap</code>, <code>CrouchScale</code>, <code>CrouchChangeSpeed</code>, <code>JumpXY</code>, <code>SecondJumpXY</code>, <code>SecondJumpZ</code>, <code>WallClimbSpeed</code>, <code>AirWallRunMinVelocity</code></td>
+<td>fixed</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>GroundAcceleration</code>, <code>GroundFriction</code>, <code>CpmAirAcceleration</code>, <code>CpmMaxForwardAngleRad</code>, <code>FootstepVolume</code>, <code>CrouchSlideAcceleration</code>, <code>CrouchSlideFriction</code>, <code>CrouchSlideMaxTics</code>, <code>CrouchSlideRegen</code>, <code>WallClimbFriction</code>, <code>WallClimbMaxTics</code>, <code>WallClimbRegen</code>, <code>AirWallRunMaxTics</code>, <code>AirWallRunRegen</code></td>
+<td>fixed</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>FootstepsEnabled1</code>-<code>4</code></td>
+<td>bool</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>EffectActors</code></td>
+<td>string array of 3, an actor class name for the crouch-slide, wall-climb and footstep slots</td>
+<td>read/write</td>
+</tr>
+<tr>
+<td><code>InvFirst</code>, <code>InvSel</code></td>
+<td>handle of an inventory item, 0 for none</td>
+<td>read</td>
+</tr>
+<tr>
+<td><code>TeleportFreezeTime</code></td>
+<td>int</td>
+<td>read</td>
+</tr>
+<tr>
+<td><code>Face</code>, <code>Portrait</code>, <code>HealingRadiusType</code>, <code>InvulMode</code></td>
+<td>string</td>
+<td>read</td>
+</tr>
+<tr>
+<td><code>Slot</code></td>
+<td>string array of 10, the class's weapon slot list</td>
+<td>read</td>
+</tr>
+<tr>
+<td><code>HexenArmor</code></td>
+<td>fixed array of 5</td>
+<td>read</td>
+</tr>
+<tr>
+<td><code>ColorRangeStart</code>, <code>ColorRangeEnd</code></td>
+<td>int</td>
+<td>read</td>
+</tr>
+</tbody>
+</table>
+<p><code>MaxHealth</code>, <code>JumpZ</code>, <code>ViewHeight</code>, <code>MvType</code>, <code>RejumpDelay</code> and <code>SoundClass</code> are written as
+<code>SetActorProperty</code> writes them (<code>APROP_SpawnHealth</code> for <code>MaxHealth</code>), with the same checks and sends.</p>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
+<code>pukename</code>.</p>
+<p>Reading a player's movement, in whole units where fixed point:</p>
+<pre><code class="language-bcs">#library &quot;fuaplrd&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;PlayerInfo&quot; ( void ) {
+   int h = fua_GetActorHandle( 0 );
+   Log( s: &quot;player &quot;, d: fua_HandlePlayer( h ), s: &quot;, jump &quot;, d: fua_GetField( h, &quot;JumpZ&quot; ) &gt;&gt; 16,
+      s: &quot;, use range &quot;, d: fua_GetField( h, &quot;UseRange&quot; ) &gt;&gt; 16, s: &quot;, sound class &quot;, s: fua_GetField( h, &quot;SoundClass&quot; ) );
+}
+</code></pre>
+<!-- example
+pukename PlayerInfo => /player 0, jump 8, use range 64, sound class player/
+-->
+<p>A lighter player for one map: a higher jump, a faster run and no view bob, and a <code>meta</code> field that
+refuses the write:</p>
+<pre><code class="language-bcs">#library &quot;fuaplwr&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Featherweight&quot; ( void ) {
+   int h = fua_GetActorHandle( 0 );
+   fua_SetField( h, &quot;JumpZ&quot;, 16.0 );
+   fua_SetField( h, &quot;ForwardMove2&quot;, 1.5 );
+   fua_SetField( h, &quot;ViewBob&quot;, 0 );
+   Log( s: &quot;jump &quot;, d: fua_GetField( h, &quot;JumpZ&quot; ) &gt;&gt; 16, s: &quot;, bob &quot;, d: fua_GetField( h, &quot;ViewBob&quot; ),
+      s: &quot;, face written &quot;, d: fua_SetField( h, &quot;Face&quot;, &quot;STC&quot; ) );
+}
+</code></pre>
+<!-- example
+pukename Featherweight => /jump 16, bob 0, face written 0/
+-->
+<p>Telling handles apart, here the player and the map's first imp:</p>
+<pre><code class="language-bcs">#library &quot;fuaplis&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;WhatIsIt&quot; ( int tid ) {
+   int h = fua_GetActorHandle( tid );
+   Log( s: &quot;player &quot;, d: fua_HandlePlayer( h ), s: &quot;, pawn &quot;, d: fua_HandleMatches( h, FQ_CLASS, &quot;PlayerPawn&quot; ),
+      s: &quot;, monster &quot;, d: fua_HandleMatches( h, FQ_MONSTER ), s: &quot;, inventory &quot;, d: fua_HandleMatches( h, FQ_CLASS, &quot;Inventory&quot; ) );
+}
+</code></pre>
+<!-- example
+pukename WhatIsIt 0 => /player 0, pawn 1, monster 0, inventory 0/
+pukename WhatIsIt 31 => /player -1, pawn 0, monster 1, inventory 0/
+-->
+<h3 id="with-acc">With ACC</h3>
+<p>ACC compiles these functions with <a href="fua.acs"><code>fua.acs</code></a> included in place of <code>zcommon.acs</code>
+(<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). zt-bcc is the better fit: it refuses a string
+where a handle belongs and a number where a field's name belongs, where ACC compiles either and the call returns
+0. Reading a player and telling handles apart, for ACC:</p>
+<pre><code class="language-acs">#library &quot;accplis&quot;
+#include &quot;fua.acs&quot;
+
+script &quot;AccWhatIsIt&quot; (int tid)
+{
+    int h = fua_GetActorHandle(tid);
+    Log(s: &quot;player &quot;, d: fua_HandlePlayer(h), s: &quot;, pawn &quot;, d: fua_HandleMatches(h, FQ_CLASS, &quot;PlayerPawn&quot;),
+        s: &quot;, monster &quot;, d: fua_HandleMatches(h, FQ_MONSTER), s: &quot;, use range &quot;, d: fua_GetField(h, &quot;UseRange&quot;) &gt;&gt; 16);
+}
+</code></pre>
+<!-- example
+pukename AccWhatIsIt 0 => /player 0, pawn 1, monster 0, use range 64/
+pukename AccWhatIsIt 31 => /player -1, pawn 0, monster 1, use range 0/
+-->
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>Check the handle before writing.</strong> <code>fua_HandlePlayer( h ) &gt;= 0</code> keeps a write to a player's body;
+a monster's handle reads every player field as 0 and refuses every write.</li>
+<li><strong>Write from the server's scripts.</strong> A clientside script reads the server's values, but its writes are
+refused, so a client's prediction never parts from the server.</li>
+<li><strong>Write again after a respawn</strong> if a change should outlive the body, from a <code>RESPAWN</code> script.</li>
+<li><strong>Prefer a field to a DECORATE class swap</strong> for a temporary change: a class change resets the
+inventory and the sprite, a field only the one value.</li>
+</ul>
+<h2 id="online">Online</h2>
+<p>A server's write goes to every client, and a client joining later gets every field a script changed
+from its class's value, so the player's own prediction, the HUD and clientside scripts all use the
+server's values. <code>MaxHealth</code>, <code>JumpZ</code>, <code>ViewHeight</code>, <code>MvType</code>, <code>RejumpDelay</code> and <code>SoundClass</code> travel as
+<code>SetActorProperty</code>'s do. <code>fua_HandlePlayer</code> and
+<code>fua_HandleMatches</code> read each machine's own copy of the actor.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acs-player-fields/README.md"><code>src/zandronum/src/features/acs-player-fields/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Actor_fields.html"><span>Previous</span>Actor fields by name in ACS</a><a class="pn next" href="../acs/Actor_data.html"><span>Next</span>Values stored on an actor in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Player_fields.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

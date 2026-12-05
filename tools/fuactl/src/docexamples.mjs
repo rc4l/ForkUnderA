@@ -1,10 +1,9 @@
-// [Doruk-Aksoy] The ACS examples in docs/modding/acs: each ```bcs block is a whole library, and the HTML comment after it names the console steps that run it
-// and the log each must print, so a scenario can compile every example with zt-bcc and check it in the engine.
+// [Doruk-Aksoy] The ACS examples in docs/modding/acs: each bcs or acs code block is a whole library, and the HTML comment after it names the console steps that
+// run it and the log each must print, so a scenario can compile every example (zt-bcc or ACC) and check it in the engine.
 //
-//   ```bcs
-//   #library "fuahome"
+//   <pre><code class="language-bcs">#library &quot;fuahome&quot;
 //   ...
-//   ```
+//   </code></pre>
 //   <!-- example
 //   pukename Place 100 680 0
 //   pukename Seek => /homing on 31/
@@ -16,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { decode } from "./docsite.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DOCS = path.resolve(HERE, "../../../docs/modding/acs");
@@ -26,45 +26,38 @@ export function parseStep(text) {
   return m ? { command: m[1].trim(), want: new RegExp(m[2], m[3]) } : { command: text.trim(), want: null };
 }
 
-// [Doruk-Aksoy] Every fenced block of a page opened by exactly `fence` (such as "```bcs"), with its code, the line it starts on, the page's lines and the line after it.
-export function fencedBlocks(markdown, fence) {
-  const lines = String(markdown).replace(/\r\n/g, "\n").split("\n");
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i] !== fence) {
-      if (lines[i].startsWith("```")) do i++; while (i < lines.length && lines[i] !== "```");
-      continue;
-    }
-    const start = i + 1;
-    let end = start;
-    while (end < lines.length && lines[end] !== "```") end++;
-    out.push({ code: lines.slice(start, end).join("\n") + "\n", start, lines, after: end + 1 });
-    i = end;
-  }
-  return out;
+// [Doruk-Aksoy] Every `<pre><code>` block of a page in `lang` ("" for one without a language), with its decoded code, the line its `<pre>` is on and the HTML after it.
+export function codeBlocks(html, lang) {
+  const text = String(html).replace(/\r\n/g, "\n");
+  const open = lang ? `<code class="language-${lang}">` : "<code>";
+  return [...text.matchAll(/<pre><code( class="[^"]*")?>([\s\S]*?)<\/code><\/pre>/g)].filter((m) => `<code${m[1] || ""}>` === open).map((m) => {
+    const code = decode(m[2]);
+    return { code: code.endsWith("\n") ? code : code + "\n", start: text.slice(0, m.index).split("\n").length, after: text.slice(m.index + m[0].length) };
+  });
 }
 
-// [Doruk-Aksoy] Every ```bcs block of a page with its library name, the line it starts on and its steps; a block without a marker has steps null.
-export function docExamples(markdown, page = "") {
-  const out = [];
-  for (const { code, start, lines, after } of fencedBlocks(markdown, "```bcs")) {
-    let next = after;
-    while (next < lines.length && lines[next].trim() === "") next++;
+// [Doruk-Aksoy] The example languages: bcs blocks compile with zt-bcc, acs blocks with ACC against fua.acs.
+export const EXAMPLE_LANGS = ["bcs", "acs"];
+
+// [Doruk-Aksoy] Every bcs and acs block of a page in page order, with its language, library name, the line it starts on and its steps; a block without a marker has steps null.
+export function docExamples(html, page = "") {
+  const blocks = EXAMPLE_LANGS.flatMap((lang) => codeBlocks(html, lang).map((b) => ({ ...b, lang }))).sort((a, b) => a.start - b.start);
+  return blocks.map(({ code, start, after, lang }) => {
     const library = /#library\s+"([^"]+)"/.exec(code)?.[1] || null;
-    let steps = null, compileOnly = false;
-    if (/^<!--\s*example:\s*compile\s*-->$/.test(lines[next] || "")) { steps = []; compileOnly = true; }
-    else if (/^<!--\s*example\s*$/.test(lines[next] || "")) {
-      steps = [];
-      for (next++; next < lines.length && lines[next].trim() !== "-->"; next++) if (lines[next].trim()) steps.push(parseStep(lines[next]));
-    }
-    out.push({ page, line: start, code, library, steps, compileOnly });
-  }
-  return out;
+    const marker = /^\s*<!--\s*example(:\s*compile\s*|\s*\n([\s\S]*?))-->/.exec(after);
+    const steps = !marker ? null : marker[2] === undefined ? [] : marker[2].split("\n").filter((l) => l.trim()).map(parseStep);
+    return { page, line: start, code, library, steps, compileOnly: !!marker && marker[2] === undefined, lang };
+  });
+}
+
+// [Doruk-Aksoy] The HTML pages of `dir`, in name order.
+export function htmlPages(dir, list = fs.readdirSync) {
+  return list(dir).filter((f) => f.endsWith(".html")).sort();
 }
 
 // [Doruk-Aksoy] Every example in the pages of `dir`.
 export function allDocExamples(dir = DOCS, read = fs.readFileSync, list = fs.readdirSync) {
-  return list(dir).filter((f) => f.endsWith(".md")).sort().flatMap((f) => docExamples(read(path.join(dir, f), "utf8"), f));
+  return htmlPages(dir, list).flatMap((f) => docExamples(read(path.join(dir, f), "utf8"), f));
 }
 
 // [Doruk-Aksoy] What is wrong with a page's examples as written: no marker, no library name, a name another example has, or a library name zt-bcc refuses.

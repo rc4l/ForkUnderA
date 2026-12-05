@@ -1,7 +1,7 @@
 # features/acs-player-fields
 
 A player pawn's properties by name through `fua_GetField`/`fua_SetField`, and `fua_HandlePlayer` (24025).
-Modder reference: [`docs/modding/acs/Player_fields.md`](../../../../../docs/modding/acs/Player_fields.md).
+Modder reference: [`docs/modding/acs/Player_fields.html`](../../../../../docs/modding/acs/Player_fields.html).
 
 - **One table.** `ZX_PLAYER_MEMBER_FIELDS` and `ZX_PLAYER_CLASS_FIELDS` (`computation/playerfields_compute.h`)
   list every field once, with its kind, length, access, route and save. The lookup, the reads and writes,

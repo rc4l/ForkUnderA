@@ -206,6 +206,10 @@ cp tools/mkiwad/fuamega.wad "$STAGE"/iwads/
 [ -d catalogue ] || { echo "ERROR: catalogue/ missing -- the HOST tab would have nothing to offer" >&2; exit 1; }
 cp -r catalogue "$STAGE"/
 
+# [Doruk-Aksoy] The modding docs site (docs/index.html), so every download carries the reference for its own build.
+rm -rf "$STAGE"/docs
+cp -r docs/modding "$STAGE"/docs
+
 # [rc4l] GPL-3.0 sections 4-6: the binary must carry the license text and say where the
 # corresponding source is, so these are required rather than best-effort.
 cp LICENSE.txt "$STAGE"/
