@@ -7,6 +7,7 @@
 #include "features/gamecopy/seen.h"   // [rc4l] the seen bits the walk marks
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
 #include "features/gamecopy/actors.h"   // [rc4l] the actor records a portal view hands out
+#include "features/gamecopy/computation/elementindex_compute.h"   // [Doruk-Aksoy] ComputeIndexIn, a vertex's index by address
 #include "features/modelreach/modelreach.h"   // [Doruk-Aksoy] the wide actors a portal view's walk left out
 
 #include "features/visibility/computation/clipranges_compute.h"
@@ -604,8 +605,9 @@ struct ClipWalk
 // [rc4l] From the copy's vertices, which a polyobject's blend moves.
 unsigned ClipAngle(const ClipWalk &w, vertex_t *v)
 {
-	const ptrdiff_t i = v - vertexes;
-	if (i < 0 || i >= numvertexes)
+	// [Doruk-Aksoy] By address, since a polyobject's split vertex lies outside vertexes and GCC divides v - vertexes as if it were inside.
+	const ptrdiff_t i = zx::gamecopy::ComputeIndexIn(v, vertexes, numvertexes);
+	if (i < 0)
 		return ComputePseudoAngle((double)(v->rc.x - g_viewx).Raw(), (double)(v->rc.y - g_viewy).Raw());
 	VertAngle &va = w.angles[i];
 	if (va.stamp != g_walkStamp)
