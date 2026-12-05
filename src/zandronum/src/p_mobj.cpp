@@ -8649,13 +8649,13 @@ int AActor::SpawnHealth()
 	}
 	else if (flags & MF_FRIENDLY)
 	{
-		// [rc4l] uzdoom@f7cdb28ea: skill HealthFactor scales spawn health on top of Friendly/MonsterHealth.
-		int adj = FixedMul(FixedMul(defhealth, G_SkillProperty(SKILLP_FriendlyHealth)), G_SkillProperty(SKILLP_HealthFactor));
+		// [Doruk-Aksoy] Skill HealthFactor scales a player's health pickups, as uzdoom@f7cdb28eac's P_GiveBody does, not a monster's spawn health.
+		int adj = FixedMul(defhealth, G_SkillProperty(SKILLP_FriendlyHealth));
 		return (adj <= 0) ? 1 : adj;
 	}
 	else
 	{
-		int adj = FixedMul(FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth)), G_SkillProperty(SKILLP_HealthFactor));
+		int adj = FixedMul(defhealth, G_SkillProperty(SKILLP_MonsterHealth));
 		return (adj <= 0) ? 1 : adj;
 	}
 }

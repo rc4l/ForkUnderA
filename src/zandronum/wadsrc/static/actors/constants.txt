@@ -439,6 +439,8 @@ Const Int AAPTR_PLAYER8 = 8192;
 
 Const Int AAPTR_FRIENDPLAYER = 16384;
 Const Int AAPTR_GET_LINETARGET = 32768;
+// [Doruk-Aksoy] UZDoom's DECORATE name for it (uzdoom@c4f0f95ec8).
+Const Int AAPTR_LINETARGET = 32768;
 
 // Pointer operation flags
 
@@ -489,6 +491,10 @@ Const Int WARPF_TESTONLY = 0x200;
 Const Int WARPF_ABSOLUTEPOSITION = 0x400;
 Const Int WARPF_BOB = 0x800;
 Const Int WARPF_MOVEPTR = 0x1000;
+// [Doruk-Aksoy] uzdoom@efce2a200c and uzdoom@af9478f818: A_Warp by TID, and the reference's velocity and pitch copied.
+Const Int WARPF_USETID = 0x2000;
+Const Int WARPF_COPYVELOCITY = 0x4000;
+Const Int WARPF_COPYPITCH = 0x8000;
 // [rc4l] uzdoom@364d9069b: the original misspelling, kept as an alias so a mod written
 // against it still parses. Upstream carries it to this day (zscript/constants.zs).
 Const Int WAPRF_ABSOLUTEPOSITION = 0x400;
@@ -502,6 +508,15 @@ Const Int FAF_NODISTFACTOR = 8;
 // flags for A_SetPitch/SetAngle/SetRoll
 const int SPF_FORCECLAMP = 1;
 const int SPF_INTERPOLATE = 2;
+
+// [Doruk-Aksoy] flags for A_SpawnParticle (uzdoom@c099cd4581, uzdoom@f787056198)
+const int SPF_FULLBRIGHT = 1;
+const int SPF_RELPOS = 2;
+const int SPF_RELVEL = 4;
+const int SPF_RELACCEL = 8;
+const int SPF_RELANG = 16;
+const int SPF_NOTIMEFREEZE = 32;
+const int SPF_RELATIVE = 30;
 
 // [Doruk-Aksoy] uzdoom@62afe5f0a9: A_ChangeCountFlags and A_ChangeLinkFlags leave a flag alone when given this.
 const int FLAG_NO_CHANGE = -1;

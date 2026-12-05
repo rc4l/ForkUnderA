@@ -199,6 +199,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
 #include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
+#include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -2082,44 +2083,25 @@ void ParseCVarInfo()
 			FString cvarname;
 			char *cvardefault = NULL;
 			ECVarType cvartype = CVAR_Dummy;
-			int cvarflags = CVAR_MOD|CVAR_ARCHIVE;
+			int cvarflags = CVAR_MOD;
 			FBaseCVar *cvar;
-			bool local = false; // [TP] true for local cvars
+			int attributes = 0;
 
-			// Check for flag tokens.
+			// [Doruk-Aksoy] Check for flag tokens, uzdoom's nosave, cheat and latch among them (uzdoom@7973ab9c6b, uzdoom@6225f60eb2, uzdoom@cdf0733c8b).
 			while (sc.TokenType == TK_Identifier)
 			{
-				if (stricmp(sc.String, "server") == 0)
-				{
-					cvarflags |= CVAR_SERVERINFO;
-				}
-				else if (stricmp(sc.String, "user") == 0)
-				{
-					cvarflags |= CVAR_USERINFO;
-				}
-				else if (stricmp(sc.String, "noarchive") == 0)
-				{
-					cvarflags &= ~CVAR_ARCHIVE;
-				}
-				// [TP]
-				else if ( stricmp(sc.String, "local" ) == 0 )
-				{
-					local = true;
-				}
-				else
-				{
+				const int attribute = zx::ComputeCVarInfoAttribute(sc.String);
+				if (attribute == 0)
 					sc.ScriptError("Unknown cvar attribute '%s'", sc.String);
-				}
+				attributes |= attribute;
 				sc.MustGetAnyToken();
 			}
 			// Do some sanity checks.
-			if ((cvarflags & (CVAR_SERVERINFO|CVAR_USERINFO)) == 0 ||
-				(cvarflags & (CVAR_SERVERINFO|CVAR_USERINFO)) == (CVAR_SERVERINFO|CVAR_USERINFO))
-			{
-				// [TP] Allow local cvars if given explicitly
-				if ( local == false )
-					sc.ScriptError("One of 'server', 'user' or 'local' must be specified");
-			}
+			const zx::CVarInfoKind kind = zx::ComputeCVarInfoKind(attributes);
+			if (!kind.valid)
+				sc.ScriptError("One of 'server', 'user', 'local' or 'nosave' must be specified");
+			cvarflags |= (kind.server ? CVAR_SERVERINFO : 0) | (kind.user ? CVAR_USERINFO : 0) | (kind.archive ? CVAR_ARCHIVE : 0)
+				| (kind.cheat ? CVAR_CHEAT : 0) | (kind.latch ? CVAR_LATCH : 0);
 			// The next token must be the cvar type.
 			if (sc.TokenType == TK_Bool)
 			{

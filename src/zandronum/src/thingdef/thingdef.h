@@ -229,6 +229,8 @@ void SetReplacement(FScanner &sc, FActorInfo *info, FName replaceName);
 void HandleActorFlag(FScanner &sc, Baggage &bag, const char *part1, const char *part2, int mod);
 void FinishActor(const FScriptPosition &sc, FActorInfo *info, Baggage &bag);
 FxExpression *ParseParameter(FScanner &sc, PClass *cls, char type, bool constant);
+// [Doruk-Aksoy] Parses an action's argument list into StateParams, returning its index + 1, or 0 when it takes none.
+int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd, const FString &statestring, int stateCount);
 
 
 enum 
@@ -470,7 +472,10 @@ FString EvalExpressionString (DWORD x, AActor *self);
 	angle_t var = FLOAT2ANGLE(EvalExpressionF(ParameterIndex+i, self));
 
 // [Doruk-Aksoy] Evaluates its argument once, always, so an action whose result nothing reads still runs the call it wraps.
-#define ACTION_SET_RESULT(v) do { const bool zx_result_ = !!(v); if (statecall != NULL) statecall->Result = zx_result_; } while (0)
+namespace zx { namespace decorateblocks { void NoteResult(const AActor *self, int result); } }
+#define ACTION_SET_RESULT(v) do { const bool zx_result_ = !!(v); if (statecall != NULL) statecall->Result = zx_result_; zx::decorateblocks::NoteResult(self, zx_result_); } while (0)
+// [Doruk-Aksoy] A count UZDoom's action returns, which a { } block reads whole and a state chain as nonzero.
+#define ACTION_SET_RESULT_INT(n) do { const int zx_count_ = (n); if (statecall != NULL) statecall->Result = zx_count_ != 0; zx::decorateblocks::NoteResult(self, zx_count_); } while (0)
 
 // Checks to see what called the current action function
 #define ACTION_CALL_FROM_ACTOR() (CallingState == self->state)

@@ -50,6 +50,7 @@
 #include "doomstat.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "m_fixed.h"
 // [BB] New #includes
 #include "network.h"
@@ -340,6 +341,26 @@ FxExpression *FxExpression::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: a state as a truth value, set or not, so !A_CheckSight("Null") in a { } block asks whether it jumped.
+class FxStateTruth : public FxExpression
+{
+	FxExpression *basex;
+public:
+	explicit FxStateTruth(FxExpression *x) : FxExpression(x->ScriptPosition), basex(x)
+	{
+		ValueType = VAL_Int;
+		isresolved = true;
+	}
+	~FxStateTruth() { SAFE_DELETE(basex); }
+	ExpVal EvalExpression(AActor *self)
+	{
+		ExpVal ret;
+		ret.Type = VAL_Int;
+		ret.Int = basex->EvalExpression(self).pointer != NULL;
+		return ret;
+	}
+};
+
 FxExpression *FxExpression::ResolveAsBoolean(FCompileContext &ctx)
 {
 	FxExpression *x = Resolve(ctx);
@@ -352,6 +373,9 @@ FxExpression *FxExpression::ResolveAsBoolean(FCompileContext &ctx)
 		case VAL_Name:
 			x->ValueType = VAL_Int;
 			break;
+
+		case VAL_State:
+			return new FxStateTruth(x);
 
 		default:
 			break;
@@ -1346,6 +1370,7 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 	case zx::decorateuzdoom::kEqCompareInt:		equal = l.GetInt() == r.GetInt(); break;
 	case zx::decorateuzdoom::kEqCompareName:	equal = l.Int == r.Int; break;
 	case zx::decorateuzdoom::kEqCompareText:	equal = zx::decorateuzdoom::ComputeTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
+	case zx::decorateuzdoom::kEqCompareNameText:	equal = zx::decorateuzdoom::ComputeNameTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
 	case zx::decorateuzdoom::kEqCompareRaw:		equal = l.Int == r.Int; break;
 	default:
 		// Implement pointer comparison
@@ -2354,6 +2379,9 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 	if (!AddressRequested)
 	{
 		ret = GetVariableValue(object + offset, membervar->ValueType);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: a pitch reads signed as UZDoom holds it, so one 10 degrees up reads -10, not 350.
+		if (membervar->SymbolName == NAME_Pitch)
+			ret.Float = zx::decorateblocks::ComputeSignedDegrees(ret.Float);
 	}
 	else
 	{

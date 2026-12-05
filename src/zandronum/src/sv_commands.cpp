@@ -99,6 +99,7 @@
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for frames sent by DeHackEd number
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "computation/psprite_overlay_compute.h"	// [Doruk-Aksoy] whose state line an overlay command takes
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
 
@@ -1105,20 +1106,24 @@ void SERVERCOMMANDS_SetPlayerPieces( ULONG ulPlayer, ULONG ulPlayerExtra, Server
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosition, ULONG ulPlayerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosition, ULONG ulPlayerExtra, ServerCommandFlags flags, FState *pFrom )
 {
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
 
-	if ( players[ulPlayer].ReadyWeapon == NULL )
-		return;
-
 	const PClass *stateOwner = FState::StaticFindStateOwner( pState );
 	const bool owned = stateOwner && stateOwner->ActorInfo && stateOwner->ActorInfo->OwnsState( pState );
+	// [Doruk-Aksoy] An overlay may run the player class's own states, which UZDoom's player pawn calls with or without a weapon up.
+	const player_t &player = players[ulPlayer];
+	const PSpriteLine line = ComputePSpriteLine( P_IsReservedPSpriteLayer( lPosition ),
+		owned && player.ReadyWeapon != NULL && player.ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ),
+		owned && player.mo != NULL && player.mo->GetClass()->IsDescendantOf( stateOwner ));
+	if ( player.ReadyWeapon == NULL && line != kPSpriteLinePawn )
+		return;
+
 	const int dehFrame = DEH_FrameNumber( pState );
-	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's line) goes by its DeHackEd number.
-	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned,
-		owned && players[ulPlayer].ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ), dehFrame >= 0 );
+	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's or the player's line) goes by its DeHackEd number.
+	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned, line != kPSpriteLineNone, dehFrame >= 0 );
 
 	if ( wire == zx::mbf21::kFrameWireClassOffset && !P_IsReservedPSpriteLayer( lPosition ))
 	{
@@ -1128,6 +1133,9 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 		command.SetStateOwner( stateOwner );
 		command.SetOffset( pState - stateOwner->ActorInfo->OwnedStates );
 		command.SetLayer( lPosition );
+		// [Doruk-Aksoy] The state that jumped, when the target's owner holds it, so a client behind the server can walk its layer there first.
+		const bool fromOwned = pFrom != NULL && stateOwner->ActorInfo->OwnsState( pFrom );
+		command.SetFromOffset( fromOwned ? static_cast<int>( pFrom - stateOwner->ActorInfo->OwnedStates ) : -1 );
 		command.sendCommandToClients( ulPlayerExtra, flags );
 	}
 	else if ( wire == zx::mbf21::kFrameWireClassOffset )

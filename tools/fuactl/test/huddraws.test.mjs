@@ -57,3 +57,12 @@ test("every box compares two sides the scenario launches", () => {
   assert.deepEqual(SIDES.find((s) => s.name === "oracle").commands, ["give ZXHudOracle"]);
   assert.deepEqual(SIDES.find((s) => s.name === "fontoracle").commands, ["map MAP03"]);
 });
+
+test("the god-mode status bar draws a square under UZDoom's IfCVarInt, IfInvulnerable and IfWaterLevel not, and one under a failing IfCVarInt and IfInvulnerable not", async () => {
+  const { SBARINFO, FLOW_CVAR, BOXES } = await import("../scenarios/huddraws.mjs");
+  assert.match(SBARINFO, new RegExp(String.raw`IfCVarInt ${FLOW_CVAR}, 2, equal\n\s*\{\n\s*IfInvulnerable\n\s*\{\n\s*IfWaterLevel not 1\n`));
+  assert.match(SBARINFO, new RegExp(String.raw`IfCVarInt ${FLOW_CVAR}, 3\n\s*\{\n\s*drawimage "ZXSQUARE", -100, 250;`));
+  assert.match(SBARINFO, new RegExp(String.raw`IfInvulnerable not\n\s*\{\n\s*drawimage "ZXSQUARE", -100, 250;`));
+  assert.equal(BOXES.MAP01.sbarFlowShown.floor, 5);
+  assert.equal(BOXES.MAP01.sbarFlowHidden.ceiling, 1);
+});

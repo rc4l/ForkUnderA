@@ -1,0 +1,770 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+// [Doruk-Aksoy] UZDoom's anonymous functions (DECORATE { } blocks) on our evaluator: uzdoom@62afe5f0a9's thingdef_states.cpp ParseActions and the VM's statement semantics.
+
+#include "features/decorate-blocks/blocks.h"
+#include "features/decorate-blocks/computation/blocks_compute.h"
+#include "features/decorate-uzdoom/decorateexpr.h"
+#include "features/decorate-uzdoom/uservars.h"
+#include "features/net-snapshot/capture.h"
+#include "features/net-session/netrole.h"
+
+#include "actor.h"
+#include "c_console.h"
+#include "doomtype.h"
+#include "info.h"
+#include "p_lnspec.h"
+#include "sc_man.h"
+#include "tarray.h"
+#include "thingdef/thingdef.h"
+#include "thingdef/thingdef_exp.h"
+#include "v_text.h"
+
+#include <cstring>
+
+extern AActor *g_pSnapActionSelf;
+
+namespace zx { namespace decorateblocks {
+
+class FxBlockCall;
+
+// [Doruk-Aksoy] The block being parsed: its class, its frame's letters and the calls it makes.
+struct BlockParse
+{
+	PClass *cls;
+	FString statestring;
+	TArray<FxBlockCall *> calls;
+};
+static BlockParse *g_parse = nullptr;
+
+// [Doruk-Aksoy] One run of a block: whose frame it is, what its calls captured, and what it gave back.
+struct BlockRun
+{
+	AActor *self;
+	AActor *stateowner;
+	FState *calling;
+	StateCallData *statecall;
+	int budget;
+	bool inCall;
+	bool capturing;	// [Doruk-Aksoy] the running call gives its jump back rather than taking it (ComputeCallReturnsState)
+	actionf_p callFunc;
+	FState *captured;
+	unsigned int capturedFlags;
+	int lastResult;
+	bool hasValue;
+	ExpVal value;
+};
+static BlockRun *g_run = nullptr;
+
+bool InBlock()
+{
+	return g_parse != nullptr;
+}
+
+
+// [Doruk-Aksoy] A statement of a block, resolved with its class's expressions and run on each entry of its frame.
+class BlockStatement
+{
+public:
+	virtual ~BlockStatement() {}
+	virtual bool Resolve(FCompileContext &ctx) = 0;
+	virtual BlockSignal Exec(BlockRun &run) = 0;
+};
+
+// [Doruk-Aksoy] Resolves one expression of a statement in place, a condition as a truth value.
+static bool ResolveIn(FxExpression *&x, FCompileContext &ctx, bool condition = false)
+{
+	if (x == nullptr)
+		return true;
+	x = condition ? x->ResolveAsBoolean(ctx) : x->Resolve(ctx);
+	return x != nullptr;
+}
+
+// [Doruk-Aksoy] A condition's truth, a state being true when it is one.
+static bool Truth(FxExpression *x, BlockRun &run)
+{
+	const ExpVal v = x->EvalExpression(run.self);
+	return v.Type == VAL_State ? v.pointer != nullptr : v.GetBool();
+}
+
+class SequenceStatement : public BlockStatement
+{
+public:
+	TDeletingArray<BlockStatement *> items;
+
+	bool Resolve(FCompileContext &ctx)
+	{
+		bool ok = true;
+		for (unsigned i = 0; i < items.Size(); i++)
+			ok = items[i]->Resolve(ctx) && ok;
+		return ok;
+	}
+	BlockSignal Exec(BlockRun &run)
+	{
+		for (unsigned i = 0; i < items.Size(); i++)
+		{
+			const BlockSignal s = items[i]->Exec(run);
+			if (s != kBlockNext)
+				return s;
+		}
+		return kBlockNext;
+	}
+};
+
+class ExpressionStatement : public BlockStatement
+{
+	FxExpression *expr;
+public:
+	explicit ExpressionStatement(FxExpression *x) : expr(x) {}
+	~ExpressionStatement() { SAFE_DELETE(expr); }
+	bool Resolve(FCompileContext &ctx) { return ResolveIn(expr, ctx); }
+	BlockSignal Exec(BlockRun &run)
+	{
+		expr->EvalExpression(run.self);
+		return kBlockNext;
+	}
+};
+
+class IfStatement : public BlockStatement
+{
+	FxExpression *cond;
+	BlockStatement *yes, *no;
+public:
+	IfStatement(FxExpression *c, BlockStatement *y, BlockStatement *n) : cond(c), yes(y), no(n) {}
+	~IfStatement() { SAFE_DELETE(cond); delete yes; delete no; }
+	bool Resolve(FCompileContext &ctx)
+	{
+		const bool ok = ResolveIn(cond, ctx, true);
+		return yes->Resolve(ctx) && (no == nullptr || no->Resolve(ctx)) && ok;
+	}
+	BlockSignal Exec(BlockRun &run)
+	{
+		if (Truth(cond, run))
+			return yes->Exec(run);
+		return no != nullptr ? no->Exec(run) : kBlockNext;
+	}
+};
+
+// [Doruk-Aksoy] while, do-while and for, which differ only in where the test sits and what runs before and after each round.
+class LoopStatement : public BlockStatement
+{
+	FxExpression *init, *cond, *iter;
+	BlockStatement *body;
+	bool testFirst;
+public:
+	LoopStatement(FxExpression *i, FxExpression *c, FxExpression *it, BlockStatement *b, bool first)
+		: init(i), cond(c), iter(it), body(b), testFirst(first) {}
+	~LoopStatement() { SAFE_DELETE(init); SAFE_DELETE(cond); SAFE_DELETE(iter); delete body; }
+	bool Resolve(FCompileContext &ctx)
+	{
+		const bool ok = ResolveIn(init, ctx) && ResolveIn(cond, ctx, true) && ResolveIn(iter, ctx);
+		return body->Resolve(ctx) && ok;
+	}
+	BlockSignal Exec(BlockRun &run)
+	{
+		if (init != nullptr)
+			init->EvalExpression(run.self);
+		for (bool first = true;; first = false)
+		{
+			if ((!first || testFirst) && cond != nullptr && !Truth(cond, run))
+				return kBlockNext;
+			if (!ComputeLoopBudgetSpend(run.budget))
+				return kBlockStop;
+			const LoopStep step = ComputeLoopStep(body->Exec(run));
+			if (step.leave)
+				return step.pass;
+			if (iter != nullptr)
+				iter->EvalExpression(run.self);
+		}
+	}
+};
+
+class JumpStatement : public BlockStatement
+{
+	BlockSignal signal;
+public:
+	explicit JumpStatement(BlockSignal s) : signal(s) {}
+	bool Resolve(FCompileContext &) { return true; }
+	BlockSignal Exec(BlockRun &) { return signal; }
+};
+
+class ReturnStatement : public BlockStatement
+{
+	FxExpression *expr;
+public:
+	explicit ReturnStatement(FxExpression *x) : expr(x) {}
+	~ReturnStatement() { SAFE_DELETE(expr); }
+	bool Resolve(FCompileContext &ctx) { return ResolveIn(expr, ctx); }
+	BlockSignal Exec(BlockRun &run)
+	{
+		if (expr != nullptr)
+		{
+			// [Doruk-Aksoy] A state label is the frame owner's, a weapon's for a weapon, as ACTION_PARAM_STATE reads it.
+			run.value = expr->EvalExpression(expr->ValueType == VAL_State ? run.stateowner : run.self);
+			run.hasValue = true;
+		}
+		return kBlockReturn;
+	}
+};
+
+
+// [Doruk-Aksoy] An action function called in a block, its parameters in StateParams as a frame's are.
+class FxBlockCall : public FxExpression
+{
+public:
+	actionf_p func;
+	int paramIndex;
+	bool returnsState;
+
+	FxBlockCall(actionf_p f, int index, bool state, const FScriptPosition &pos)
+		: FxExpression(pos), func(f), paramIndex(index), returnsState(state)
+	{
+		ValueType = returnsState ? VAL_State : VAL_Int;
+		isresolved = true;
+	}
+	ExpVal EvalExpression(AActor *)
+	{
+		ExpVal ret;
+		ret.Type = returnsState ? VAL_State : VAL_Int;
+		ret.pointer = nullptr;
+		BlockRun *const run = g_run;
+		if (run == nullptr)
+			return ret;
+		const bool wasInCall = run->inCall, wasCapturing = run->capturing;
+		const actionf_p wasFunc = run->callFunc;
+		run->inCall = true;
+		run->capturing = returnsState;
+		run->callFunc = func;
+		run->captured = nullptr;
+		run->lastResult = true;
+		AActor *const prevSelf = g_pSnapActionSelf;
+		g_pSnapActionSelf = run->self;
+		func(run->self, run->stateowner, run->calling, paramIndex, run->statecall);
+		g_pSnapActionSelf = prevSelf;
+		run->inCall = wasInCall;
+		run->capturing = wasCapturing;
+		run->callFunc = wasFunc;
+		if (returnsState)
+			ret.pointer = run->captured;
+		else
+			ret.Int = run->lastResult;
+		return ret;
+	}
+};
+
+// [Doruk-Aksoy] A line special called in a block, which a client runs only for a client-side actor, as A_CallSpecial.
+class FxBlockSpecialGate : public FxExpression
+{
+	FxExpression *call;
+public:
+	explicit FxBlockSpecialGate(FxExpression *c) : FxExpression(c->ScriptPosition), call(c) {}
+	~FxBlockSpecialGate() { SAFE_DELETE(call); }
+	FxExpression *Resolve(FCompileContext &ctx)
+	{
+		CHECKRESOLVED();
+		SAFE_RESOLVE(call, ctx);
+		ValueType = call->ValueType;
+		return this;
+	}
+	ExpVal EvalExpression(AActor *self)
+	{
+		if (!ComputeBlockTakesJump(zx::net::InClientMode(), (self->NetworkFlags & NETFL_CLIENTSIDEONLY) != 0, false))
+		{
+			ExpVal none;
+			none.Type = VAL_Int;
+			none.Int = 0;
+			return none;
+		}
+		return call->EvalExpression(self);
+	}
+};
+
+class FxBlockAssign;
+
+// [Doruk-Aksoy] The value an assignment's target holds before it is written, read by a compound assignment's operation.
+class FxAssignCurrent : public FxExpression
+{
+public:
+	FxBlockAssign *owner;
+	explicit FxAssignCurrent(FxBlockAssign *o, const FScriptPosition &pos) : FxExpression(pos), owner(o) {}
+	FxExpression *Resolve(FCompileContext &ctx);
+	ExpVal EvalExpression(AActor *self);
+};
+
+// [Doruk-Aksoy] An assignment, a compound one or ++/-- on a user variable, an element of a user array, or a native field a setter writes.
+class FxBlockAssign : public FxExpression
+{
+	FxExpression *target;
+	FxExpression *value;
+	FxExpression *index;
+	FName name;
+	bool isArray;
+	bool givesOld;
+	NativeField field;
+public:
+	double current;
+
+	FxBlockAssign(FxExpression *t, FxExpression *v, bool old, const FScriptPosition &pos)
+		: FxExpression(pos), target(t), value(v), index(nullptr), name(NAME_None), isArray(false), givesOld(old), field(kNativeFieldNone), current(0) {}
+	~FxBlockAssign() { SAFE_DELETE(target); SAFE_DELETE(value); }
+	void SetValue(FxExpression *v) { value = v; }
+
+	// [Doruk-Aksoy] A native field's write through its setter, giving the field as it reads after, or before for a postfix ++/--.
+	ExpVal AssignField(AActor *self)
+	{
+		current = target->EvalExpression(self).GetFloat();
+		const double old = current;
+		const ExpVal v = value->EvalExpression(self);
+		WriteNativeField(self, field, v.Type == VAL_Float ? v.Float : v.GetInt());
+		ExpVal ret;
+		ret.Type = VAL_Float;
+		ret.Float = givesOld ? old : target->EvalExpression(self).GetFloat();
+		return ret;
+	}
+
+	FxExpression *Resolve(FCompileContext &ctx)
+	{
+		CHECKRESOLVED();
+		SAFE_RESOLVE(target, ctx);
+		FxClassMember *member = target->AsClassMember();
+		if (FxArrayElement *element = target->AsArrayElement())
+		{
+			member = element->Array->AsClassMember();
+			index = element->index;
+			isArray = true;
+		}
+		if (member == nullptr)
+		{
+			ScriptPosition.Message(MSG_ERROR, "Only a user variable can be assigned in a { } block");
+			delete this;
+			return nullptr;
+		}
+		if (!member->membervar->bUserVar)
+		{
+			const char *fieldName = member->membervar->SymbolName.GetChars();
+			field = isArray ? kNativeFieldNone : ComputeNativeField(fieldName);
+			if (field == kNativeFieldNone)
+			{
+				const char *hint = ComputeFieldWriteHint(fieldName);
+				if (hint != nullptr)
+					ScriptPosition.Message(MSG_ERROR, "'%s' cannot be assigned in a { } block; use %s", fieldName, hint);
+				else
+					ScriptPosition.Message(MSG_ERROR, "'%s' cannot be assigned in a { } block", fieldName);
+				delete this;
+				return nullptr;
+			}
+		}
+		name = member->membervar->SymbolName;
+		ValueType = target->ValueType.Type == VAL_Float ? VAL_Float : VAL_Int;
+		SAFE_RESOLVE(value, ctx);
+		return this;
+	}
+
+	ExpVal EvalExpression(AActor *self)
+	{
+		using namespace zx::decorateuzdoom;
+		if (field != kNativeFieldNone)
+			return AssignField(self);
+		ExpVal ret;
+		ret.Type = static_cast<ExpValType>(ValueType.Type);
+		ret.Int = 0;
+		const int at = index != nullptr ? index->EvalExpression(self).GetInt() : 0;
+		const UserVarSlot slot = FindUserVar(self, name, isArray ? kUserVarArray : kUserVarScalar, at);
+		if (slot.miss != kUserVarFound)
+		{
+			if (slot.miss == kUserVarOutOfBounds)
+				Printf("%d is out of bounds in array %s in class %s\n", at, name.GetChars(), self->GetClass()->TypeName.GetChars());
+			else
+				Printf("%s is not a user %s in class %s\n", name.GetChars(), isArray ? "array" : "variable", self->GetClass()->TypeName.GetChars());
+			if (ret.Type == VAL_Float)
+				ret.Float = 0;
+			return ret;
+		}
+		current = LoadUserVar(slot);
+		const double old = current;
+		const ExpVal v = value->EvalExpression(self);
+		if (v.Type == VAL_Float)
+			StoreUserVar(slot, v.Float);
+		else
+			StoreUserVar(slot, v.GetInt());
+		const double result = givesOld ? old : LoadUserVar(slot);
+		if (ret.Type == VAL_Float)
+			ret.Float = result;
+		else
+			ret.Int = int(result);
+		return ret;
+	}
+};
+
+// [Doruk-Aksoy] Typed as the target, resolved by then, so an int variable's /=, %= and shifts stay integer operations.
+FxExpression *FxAssignCurrent::Resolve(FCompileContext &)
+{
+	CHECKRESOLVED();
+	ValueType = owner->ValueType;
+	return this;
+}
+
+ExpVal FxAssignCurrent::EvalExpression(AActor *)
+{
+	ExpVal ret;
+	ret.Type = static_cast<ExpValType>(owner->ValueType.Type);
+	if (ret.Type == VAL_Float)
+		ret.Float = owner->current;
+	else
+		ret.Int = int(owner->current);
+	return ret;
+}
+
+// [Doruk-Aksoy] The root of a block, kept in StateParams so it is resolved with its class's expressions and freed with them.
+class FxBlock : public FxExpression
+{
+public:
+	SequenceStatement *body;
+	TArray<FxBlockCall *> calls;
+	bool warned;
+
+	FxBlock(SequenceStatement *b, const FScriptPosition &pos) : FxExpression(pos), body(b), warned(false)
+	{
+		ValueType = VAL_Int;
+	}
+	~FxBlock() { delete body; }
+	FxExpression *Resolve(FCompileContext &ctx)
+	{
+		CHECKRESOLVED();
+		if (!body->Resolve(ctx))
+		{
+			delete this;
+			return nullptr;
+		}
+		return this;
+	}
+};
+
+
+static SequenceStatement *ParseSequence(FScanner &sc);
+
+// [Doruk-Aksoy] One expression, left for the class's expressions to resolve.
+static FxExpression *ParseOpenExpression(FScanner &sc)
+{
+	return ParseExpressionUnresolved(sc, g_parse->cls);
+}
+
+// [Doruk-Aksoy] A '{' that must come next, then the statements through its '}'.
+static SequenceStatement *ParseBraced(FScanner &sc)
+{
+	sc.MustGetStringName("{");
+	return ParseSequence(sc);
+}
+
+static BlockStatement *ParseIf(FScanner &sc)
+{
+	sc.MustGetStringName("(");
+	FxExpression *cond = ParseOpenExpression(sc);
+	sc.MustGetStringName(")");
+	BlockStatement *yes = ParseBraced(sc);
+	BlockStatement *no = nullptr;
+	if (sc.CheckString("else"))
+		no = sc.CheckString("if") ? ParseIf(sc) : ParseBraced(sc);
+	return new IfStatement(cond, yes, no);
+}
+
+static BlockStatement *ParseWhile(FScanner &sc)
+{
+	sc.MustGetStringName("(");
+	FxExpression *cond = ParseOpenExpression(sc);
+	sc.MustGetStringName(")");
+	return new LoopStatement(nullptr, cond, nullptr, ParseBraced(sc), true);
+}
+
+static BlockStatement *ParseDoWhile(FScanner &sc)
+{
+	BlockStatement *body = ParseBraced(sc);
+	sc.MustGetStringName("while");
+	sc.MustGetStringName("(");
+	FxExpression *cond = ParseOpenExpression(sc);
+	sc.MustGetStringName(")");
+	sc.MustGetStringName(";");
+	return new LoopStatement(nullptr, cond, nullptr, body, false);
+}
+
+// [Doruk-Aksoy] An expression up to the given closing string, or nothing when the closer comes at once.
+static FxExpression *ParseOptional(FScanner &sc, const char *closer)
+{
+	if (sc.CheckString(closer))
+		return nullptr;
+	FxExpression *x = ParseOpenExpression(sc);
+	sc.MustGetStringName(closer);
+	return x;
+}
+
+static BlockStatement *ParseFor(FScanner &sc)
+{
+	sc.MustGetStringName("(");
+	FxExpression *init = ParseOptional(sc, ";");
+	FxExpression *cond = ParseOptional(sc, ";");
+	FxExpression *iter = ParseOptional(sc, ")");
+	return new LoopStatement(init, cond, iter, ParseBraced(sc), true);
+}
+
+static BlockStatement *ParseStatement(FScanner &sc)
+{
+	if (sc.Compare("if"))
+		return ParseIf(sc);
+	if (sc.Compare("while"))
+		return ParseWhile(sc);
+	if (sc.Compare("do"))
+		return ParseDoWhile(sc);
+	if (sc.Compare("for"))
+		return ParseFor(sc);
+	if (sc.Compare("return"))
+		return new ReturnStatement(ParseOptional(sc, ";"));
+	if (sc.Compare("break") || sc.Compare("continue"))
+	{
+		const BlockSignal signal = sc.Compare("break") ? kBlockBreak : kBlockContinue;
+		sc.MustGetStringName(";");
+		return new JumpStatement(signal);
+	}
+	sc.UnGet();
+	FxExpression *x = ParseOpenExpression(sc);
+	sc.MustGetStringName(";");
+	return new ExpressionStatement(x);
+}
+
+// [Doruk-Aksoy] Statements through the '}' that closes them, the '{' already read.
+static SequenceStatement *ParseSequence(FScanner &sc)
+{
+	SequenceStatement *seq = new SequenceStatement;
+	try
+	{
+		sc.MustGetString();
+		while (!sc.Compare("}"))
+		{
+			seq->items.Push(ParseStatement(sc));
+			sc.MustGetString();
+		}
+	}
+	catch (...)
+	{
+		delete seq;
+		throw;
+	}
+	return seq;
+}
+
+static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall);
+
+void ParseBlockState(FScanner &sc, PClass *cls, FState &state, const FString &statestring)
+{
+	BlockParse parse;
+	parse.cls = cls;
+	parse.statestring = statestring;
+	BlockParse *const outer = g_parse;
+	g_parse = &parse;
+	const FScriptPosition pos(sc);
+	SequenceStatement *body = nullptr;
+	try
+	{
+		body = ParseSequence(sc);
+	}
+	catch (...)
+	{
+		g_parse = outer;
+		throw;
+	}
+	g_parse = outer;
+	// [Doruk-Aksoy] uzdoom@8a6230d64a: an empty block is no action.
+	if (body->items.Size() == 0)
+	{
+		delete body;
+		return;
+	}
+	FxBlock *block = new FxBlock(body, pos);
+	block->calls = parse.calls;
+	const int index = StateParams.Reserve(1, cls);
+	StateParams.Set(index, block);
+	state.ActionFunc = ZxRunBlock;
+	state.ParameterIndex = index + 1;
+}
+
+FxExpression *ParseActionCall(FScanner &sc, const PClass *cls, FName name)
+{
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: ACS_NamedExecuteWithResult stays the special that gives its script's result.
+	if (g_parse == nullptr || cls == nullptr || name == NAME_ACS_NamedExecuteWithResult)
+		return nullptr;
+	PSymbol *sym = cls->Symbols.FindSymbol(name, true);
+	if (sym == nullptr || sym->SymbolType != SYM_ActionFunction)
+		return nullptr;
+	PSymbolActionFunction *afd = static_cast<PSymbolActionFunction *>(sym);
+	const FScriptPosition pos(sc);
+	const int index = ParseActionParameters(sc, g_parse->cls, afd, g_parse->statestring, zx::decorateuzdoom::ParsingStateIndex());
+	const bool returnsState = ComputeCallReturnsState(name.GetChars(), strpbrk(afd->Arguments.GetChars(), "lL") != nullptr);
+	FxBlockCall *call = new FxBlockCall(afd->Function, index - 1, returnsState, pos);
+	g_parse->calls.Push(call);
+	return call;
+}
+
+FxExpression *GateSpecialCall(FName name, FxExpression *call)
+{
+	if (g_parse == nullptr || call == nullptr)
+		return call;
+	if (name != NAME_ACS_NamedExecuteWithResult && P_FindLineSpecial(name.GetChars(), nullptr, nullptr) == 0)
+		return call;
+	return new FxBlockSpecialGate(call);
+}
+
+bool IsAssignToken(int token)
+{
+	switch (token)
+	{
+	case '=': case TK_AddEq: case TK_SubEq: case TK_MulEq: case TK_DivEq: case TK_ModEq:
+	case TK_LShiftEq: case TK_RShiftEq: case TK_URShiftEq: case TK_AndEq: case TK_OrEq: case TK_XorEq:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// [Doruk-Aksoy] The operation a compound assignment applies to its target's value and the right side.
+static FxExpression *CompoundOperation(int token, FxExpression *left, FxExpression *right)
+{
+	switch (token)
+	{
+	case TK_AddEq: return new FxAddSub('+', left, right);
+	case TK_SubEq: return new FxAddSub('-', left, right);
+	case TK_MulEq: return new FxMulDiv('*', left, right);
+	case TK_DivEq: return new FxMulDiv('/', left, right);
+	case TK_ModEq: return new FxMulDiv('%', left, right);
+	case TK_LShiftEq: return new FxBinaryInt(TK_LShift, left, right);
+	case TK_RShiftEq: return new FxBinaryInt(TK_RShift, left, right);
+	case TK_URShiftEq: return new FxBinaryInt(TK_URShift, left, right);
+	case TK_AndEq: return new FxBinaryInt('&', left, right);
+	case TK_OrEq: return new FxBinaryInt('|', left, right);
+	default: return new FxBinaryInt('^', left, right);
+	}
+}
+
+FxExpression *MakeAssignment(FxExpression *target, int token, FxExpression *value, const FScriptPosition &pos)
+{
+	if (token == '=')
+		return new FxBlockAssign(target, value, false, pos);
+	FxBlockAssign *assign = new FxBlockAssign(target, nullptr, false, pos);
+	assign->SetValue(CompoundOperation(token, new FxAssignCurrent(assign, pos), value));
+	return assign;
+}
+
+FxExpression *MakeIncrDecr(FxExpression *target, int token, bool prefix, const FScriptPosition &pos)
+{
+	FxBlockAssign *assign = new FxBlockAssign(target, nullptr, !prefix, pos);
+	assign->SetValue(new FxAddSub(token == TK_Incr ? '+' : '-', new FxAssignCurrent(assign, pos), new FxConstant(1, pos)));
+	return assign;
+}
+
+
+// [Doruk-Aksoy] The frame's name for a console message: its class and its place among the class's frames.
+static FString FrameName(const FState *state)
+{
+	const PClass *owner = FState::StaticFindStateOwner(state);
+	FString name;
+	if (owner != nullptr && owner->ActorInfo != nullptr)
+		name.Format("%s frame %d", owner->TypeName.GetChars(), int(state - owner->ActorInfo->OwnedStates));
+	else
+		name = "a frame";
+	return name;
+}
+
+static void ZxRunBlock(AActor *self, AActor *stateowner, FState *CallingState, int ParameterIndex, StateCallData *statecall)
+{
+	FxBlock *block = static_cast<FxBlock *>(StateParams.Get(ParameterIndex));
+	if (block == nullptr || self == nullptr)
+		return;
+	BlockRun run;
+	run.self = self;
+	run.stateowner = stateowner != nullptr ? stateowner : self;
+	run.calling = CallingState;
+	run.statecall = statecall;
+	run.budget = kBlockLoopBudget;
+	run.inCall = false;
+	run.capturing = false;
+	run.callFunc = nullptr;
+	run.captured = nullptr;
+	run.capturedFlags = 0;
+	run.lastResult = true;
+	run.hasValue = false;
+	BlockRun *const outer = g_run;
+	g_run = &run;
+	const BlockSignal signal = block->body->Exec(run);
+	g_run = outer;
+
+	if (signal == kBlockStop && !block->warned)
+	{
+		block->warned = true;
+		Printf(TEXTCOLOR_RED "%s: a { } block looped more than %d times and was stopped\n", FrameName(CallingState).GetChars(), kBlockLoopBudget);
+	}
+	BlockReturn kind = kReturnNothing;
+	if (signal == kBlockStop)
+		kind = kReturnState;
+	else if (run.hasValue)
+		kind = run.value.Type == VAL_State ? kReturnState : kReturnValue;
+
+	if (kind == kReturnState && signal != kBlockStop && run.value.pointer != nullptr)
+	{
+		FState *const target = static_cast<FState *>(run.value.pointer);
+		const bool captured = target == run.captured;
+		if (ComputeBlockTakesJump(zx::net::InClientMode(), (self->NetworkFlags & NETFL_CLIENTSIDEONLY) != 0, captured))
+			ApplyJump(self, CallingState, target, statecall, captured ? run.capturedFlags : static_cast<unsigned int>(CLIENTUPDATE_FRAME));
+	}
+	if (statecall != nullptr)
+		statecall->Result = ComputeChainResult(kind, kind == kReturnValue && run.value.GetBool());
+}
+
+bool CaptureJump(AActor *self, FState *calling, FState *jumpto, unsigned int clientUpdateFlags)
+{
+	BlockRun *const run = g_run;
+	if (run == nullptr || !run->inCall || !run->capturing || run->self != self || run->calling != calling)
+		return false;
+	run->captured = jumpto;
+	run->capturedFlags = clientUpdateFlags;
+	return true;
+}
+
+void NoteResult(const AActor *self, int result)
+{
+	BlockRun *const run = g_run;
+	if (run != nullptr && run->inCall && run->self == self)
+		run->lastResult = result;
+}
+
+actionf_p RunningAction(const AActor *self, actionf_p fallback)
+{
+	BlockRun *const run = g_run;
+	return (run != nullptr && run->inCall && run->self == self) ? run->callFunc : fallback;
+}
+
+
+bool IsBlockState(const FState *state)
+{
+	return state != nullptr && state->ActionFunc == ZxRunBlock;
+}
+
+int BlockCallCount(const FState *state)
+{
+	if (!IsBlockState(state))
+		return 0;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(state->ParameterIndex - 1));
+	return block != nullptr ? int(block->calls.Size()) : 0;
+}
+
+FState BlockCallState(const FState *state, int i)
+{
+	FState call = *state;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(state->ParameterIndex - 1));
+	call.ActionFunc = block->calls[i]->func;
+	call.ParameterIndex = block->calls[i]->paramIndex + 1;
+	return call;
+}
+
+// [Doruk-Aksoy] The snapshot netcode reads a block's calls through this, as it sits below this feature.
+static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount, BlockCallState, RunningAction }), true);
+
+}} // namespace zx::decorateblocks

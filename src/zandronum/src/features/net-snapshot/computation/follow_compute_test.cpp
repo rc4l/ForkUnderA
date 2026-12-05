@@ -106,6 +106,16 @@ TEST(SnapshotFollow, AMirrorsMissileAimNeedsItsTargetOrWhatIsNeverCarried)
 	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, SNAP_AAPTR_NULL | 0x40));
 }
 
+// [Doruk-Aksoy] A { } block's missile calls together need the most any one of them needs.
+TEST(SnapshotFollow, ABlocksMissileCallsNeedTheMostAnyOneNeeds)
+{
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeCombinedAimNeed(SNAP_AIM_NONE, SNAP_AIM_NONE));
+	EXPECT_EQ(SNAP_AIM_TARGET, ComputeCombinedAimNeed(SNAP_AIM_NONE, SNAP_AIM_TARGET));
+	EXPECT_EQ(SNAP_AIM_TARGET, ComputeCombinedAimNeed(SNAP_AIM_TARGET, SNAP_AIM_NONE));
+	EXPECT_EQ(SNAP_AIM_NEVER, ComputeCombinedAimNeed(SNAP_AIM_TARGET, SNAP_AIM_NEVER));
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeCombinedAimNeed(SNAP_AIM_UNKNOWN, SNAP_AIM_NEVER));
+}
+
 // [Kaori-Chani] A mirror missile whose target is gone aims its trail back along its velocity, a
 // reach away, so the trail leaves it as it would toward the shooter behind it.
 TEST(SnapshotFollow, ATrailWithItsTargetGoneAimsBackAlongTheMissile)

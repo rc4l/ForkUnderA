@@ -59,7 +59,11 @@ const TC_DRAWS = TC_STRINGS.map((s, i) => `drawstring ${s.font}, ${s.color}, "${
 const TC_IMAGES = TC_STRINGS.flatMap((s, i) => [...TC.chars].map((_, k) => `drawimage "${s.images}${k}", ${TC.x + 1 + k * TC.w}, ${TC.y[i]};`));
 
 const either = (item, held, unheld) => `  InInventory ${item}\n  {\n    ${held.join("\n    ")}\n  }\n  else\n  {\n    ${unheld.join("\n    ")}\n  }\n`;
-const body = () => either("ZXHudOracle", [...AFTER, PANEL], [PANEL, ...AFTER]) + either("ZXFontOracle", TC_IMAGES, TC_DRAWS);
+// [Doruk-Aksoy] UZDoom's IfCVarInt, IfInvulnerable and IfWaterLevel (features/sbarinfo-flow) on a player in god mode, as every scenario's is: one square where each holds, none where IfCVarInt or IfInvulnerable not fails.
+export const FLOW_CVAR = "zx_hudflow";
+const FLOW = `  IfCVarInt ${FLOW_CVAR}, 2, equal\n  {\n    IfInvulnerable\n    {\n      IfWaterLevel not 1\n      {\n        drawimage "ZXSQUARE", -100, 200;\n      }\n    }\n  }\n`
+  + `  IfCVarInt ${FLOW_CVAR}, 3\n  {\n    drawimage "ZXSQUARE", -100, 250;\n  }\n  IfInvulnerable not\n  {\n    drawimage "ZXSQUARE", -100, 250;\n  }\n`;
+const body = () => either("ZXHudOracle", [...AFTER, PANEL], [PANEL, ...AFTER]) + either("ZXFontOracle", TC_IMAGES, TC_DRAWS) + FLOW;
 export const SBARINFO = `height 0;\nstatusbar fullscreen, fullscreenoffsets\n{\n${body()}}\nstatusbar normal, fullscreenoffsets\n{\n${body()}}\n`;
 
 const DECORATE = ["ZXHudOracle", "ZXFontOracle"].map((n) => `Actor ${n} : Inventory\n{\n  Inventory.MaxAmount 1\n}\n`).join("");
@@ -111,6 +115,7 @@ export function buildHudDrawsPk3() {
     { name: "sbarinfo.txt", data: SBARINFO },
     { name: "fontdefs.txt", data: FONTDEFS },
     { name: "decorate.txt", data: DECORATE },
+    { name: "cvarinfo.txt", data: `nosave int ${FLOW_CVAR} = 2;\n` },
     graphic("ZXPANEL", 32, 16, solid(32, 16, [64, 64, 64])),
     graphic("ZXSQUARE", 16, 16, solid(16, 16, [0, 255, 0])),
     ...GLYPHS.map((g) => graphic(g.lump, 8, 12, solid(8, 12, [255, 140, 0]))),
@@ -146,6 +151,8 @@ export const BOXES = { MAP01: {
     [`sbar${n}`, { box, pair: ["after", "oracle"], ceiling: 1, block: 4 }],
     [`sbar${n}Shown`, { box, pair: ["after", "nohud"], ceiling: SHOWN_CEILING[n] ?? 255, floor: 5, block: 4 }],
   ])),
+  sbarFlowShown: { box: [0.924, 0.282, 0.933, 0.297], pair: ["after", "nohud"], ceiling: 255, floor: 5, block: 4 },
+  sbarFlowHidden: { box: [0.924, 0.351, 0.933, 0.366], pair: ["after", "nohud"], ceiling: 1, block: 4 },
   acsText: { box: acsBox(ACS_AT.text, 0.05), pair: ["after", "bare"], ceiling: 255, floor: 5, block: 4 },
   acsHalfText: { box: acsBox(ACS_AT.half, 0.06), pair: ["after", "bare"], ceiling: 5.5, floor: 3, block: 4 },
   acsImage: { box: acsBox(ACS_AT.image, 0.015), pair: ["after", "bare"], ceiling: 255, floor: 5, block: 4 },

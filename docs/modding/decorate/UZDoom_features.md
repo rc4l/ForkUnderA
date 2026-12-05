@@ -110,26 +110,25 @@ actor SlowFallSoul : LostSoul
 }
 ```
 
-`GetCVarString("name")` gives a CVar's value as text, which a string parameter takes as it is. `==` and `!=` compare
-it with a quoted string by its text, case and all; two quoted strings are names, compared regardless of case. A jump's
-target can be an expression instead of a quoted label: a number of frames on from the jumping one, worked out when
-the jump runs.
+`GetCVarString("name")` gives a CVar's value as text. A quoted string in an expression is a name, so `==` and `!=`
+compare the CVar's text with one regardless of case, as they compare two quoted strings. A jump's target can be an
+expression instead of a quoted label: a number of frames on from the jumping one, worked out when the jump runs.
 
 ```
 // CVARINFO
-server string zx_doc_huntvar = "user_hunts";
+server string zx_doc_huntmode = "Hunting";
 ```
 
 ```
-// A zombieman that counts its hunts in the user variable a server CVar names, and skips ahead one frame per hunt.
+// A zombieman that, while a server CVar says Hunting, counts its hunts and skips ahead one frame per hunt.
 actor CountingZombie : ZombieMan
 {
     var int user_hunts;
     States
     {
     See:
-        POSS A 0 A_JumpIf(GetCVarString("zx_doc_huntvar") != "user_hunts", "Plain")
-        POSS A 0 A_SetUserVar(GetCVarString("zx_doc_huntvar"), Min(user_hunts + 1, 3))
+        POSS A 0 A_JumpIf(GetCVarString("zx_doc_huntmode") != "Hunting", "Plain")
+        POSS A 0 A_SetUserVar("user_hunts", Min(user_hunts + 1, 3))
         POSS A 0 A_Jump(256, user_hunts)
         POSS AA 2 A_Chase
         POSS BB 2 A_Chase
@@ -1280,6 +1279,222 @@ actor LaggingTurret
 }
 ```
 
+### Warping and particles
+
+`A_Warp` takes UZDoom's last three parameters, `heightoffset`, `radiusoffset` and `pitch`:
+`A_Warp(ptr, xofs, yofs, zofs, angle, flags, success_state, heightoffset, radiusoffset, pitch)`. The height offset adds
+that many of the reference's heights to `zofs`, the radius offset puts the caller that many of the reference's radii
+further along the angle, and `pitch` sets or, with `WARPF_COPYPITCH`, adds to the pitch. `WARPF_COPYVELOCITY` gives the
+caller the reference's velocity, and `WARPF_USETID` reads `ptr` as a TID (0 is the caller). `AAPTR_LINETARGET` is the
+actor the caller aims at, for any function that takes a pointer.
+
+`A_SpawnParticle(color, flags, lifetime, size, angle, xoff, yoff, zoff, velx, vely, velz, accelx, accely, accelz,
+startalphaf, fadestepf, sizestep)` spawns one particle: `SPF_FULLBRIGHT`, `SPF_RELPOS`, `SPF_RELVEL`, `SPF_RELACCEL`
+and `SPF_RELANG` (or `SPF_RELATIVE` for all four turns) take the offsets and the angle from the caller's, and
+`SPF_NOTIMEFREEZE` keeps it moving while time is frozen. A negative `fadestepf` fades it out over its lifetime. In a
+netgame each client spawns its own, as for every particle; the server spawns none.
+
+```
+// A wisp that trails glowing sparks and stays at its master's eye level, a little ahead of it.
+actor TrailWisp
+{
+    Radius 4
+    Height 8
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A 1 A_SpawnParticle("Gold", SPF_FULLBRIGHT|SPF_RELATIVE, 20, 3, 0, -4, 0, 0, -1, 0, 0.5)
+        TNT1 A 0 A_Warp(AAPTR_MASTER, 0, 0, 0, 0, WARPF_INTERPOLATE|WARPF_NOCHECKPOSITION, "", 0.75, 1.5)
+        Loop
+    }
+}
+```
+
+## Anonymous functions
+
+A frame's action can be a `{ }` block of statements instead of one call, as in UZDoom.
+
+| Kind | Allowed |
+|---|---|
+| Statements | `if`, `else if`, `else`, `while`, `do ... while`, `for`, `break`, `continue`, `return`; every body in braces |
+| Calls | Action functions, with or without parentheses; line specials as functions |
+| Assignments | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `<<=`, `>>=`, `>>>=`, `&=`, `\|=`, `^=`, `++` and `--` before or after, on user variables, user array elements, and `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley` |
+| Expressions | `bool(x)`, `int(x)` and `float(x)` casts; a bare word as a query's class or cvar or `CheckClass`'s class, so `GetCVar(name)` is `GetCVar("name")` |
+| Returns | `return state("Label")`, `return state(N)`, `return A_Jump(...)` and other jumps, `return true` or `false` in an item's chain |
+
+An action's jump is taken only when the block returns it; `A_Jump(256, "Pain");` alone does nothing. An action that
+UZDoom gives no state back from sets its state itself, as `A_CountdownArg(0, "Expire");` and `A_Overlay` do. An action's
+success is its value, so `if (A_GiveInventory("Key"))` asks whether the item was taken. In a weapon, a label is the
+weapon's and a variable or inventory count is the player's. A native field is written as its action writes it, so
+`angle += 45;` is `A_SetAngle(angle + 45);` and `scalex *= 2;` reaches every player as `A_SetScale` does; a `pitch`
+reads signed, -10 for 10 degrees up.
+
+```
+// A cacodemon that bursts into a ring of eight balls when it dies.
+actor RingCacodemon : Cacodemon
+{
+    var int user_i;
+    States
+    {
+    Death:
+        HEAD G 8
+        {
+            for (user_i = 0; user_i < 8; user_i++)
+            {
+                A_SpawnItemEx("CacodemonBall", 0, 0, 24, 6, 0, 0, user_i * 45, SXF_NOCHECKPOSITION);
+            }
+        }
+        HEAD H 8 A_Scream
+        HEAD IJ 8
+        HEAD K 8 A_NoBlocking
+        HEAD L -1 A_SetFloorClip
+        Stop
+    }
+}
+```
+
+```
+// A zombie that stops to reload after every fifth shot.
+actor ReloadingZombie : ZombieMan
+{
+    var int user_shots;
+    States
+    {
+    Missile:
+        POSS E 10 A_FaceTarget
+        POSS F 8
+        {
+            A_PosAttack();
+            user_shots++;
+            if (user_shots >= 5)
+            {
+                user_shots = 0;
+                return state("Reload");
+            }
+            return state("See");
+        }
+    Reload:
+        POSS A 35
+        Goto See
+    }
+}
+```
+
+```
+// A pistol that fires three shots for each press of the trigger.
+actor BurstCount : Inventory
+{
+    Inventory.MaxAmount 3
+}
+
+actor BurstPistol : Pistol
+{
+    States
+    {
+    Fire:
+        PISG A 4
+        PISG B 3
+        {
+            A_FireBullets(5.6, 0, 1, 5, "BulletPuff", FBF_USEAMMO);
+            A_PlaySound("weapons/pistol", CHAN_WEAPON);
+            A_GiveInventory("BurstCount");
+            if (CountInv("BurstCount") < 3)
+            {
+                return state("Fire");
+            }
+            A_TakeInventory("BurstCount", 3);
+            return state("Rest");
+        }
+    Rest:
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+```
+
+```
+// A field kit only a hurt player picks up, healing half of what they are missing.
+actor FieldKit : CustomInventory
+{
+    Inventory.PickupMessage "Picked up a field kit."
+    States
+    {
+    Spawn:
+        MEDI A -1
+        Stop
+    Pickup:
+        TNT1 A 0
+        {
+            if (health >= 100)
+            {
+                return false;
+            }
+            A_GiveInventory("Health", (100 - health) / 2);
+            return true;
+        }
+        Stop
+    }
+}
+```
+
+```
+// A spark that swells, fades and spins until it is gone, its size set by a cvar named without quotes.
+actor SwellingSpark
+{
+    +NOGRAVITY
+    +NOINTERACTION
+    RenderStyle Add
+    States
+    {
+    Spawn:
+        BAL1 A 0 NoDelay
+        {
+            scalex = 0.5 + float(GetCVar(sv_gravity) > 0) * 0.5;
+            scaley = scalex;
+        }
+    Swell:
+        BAL1 A 1 Bright
+        {
+            scalex *= 1.05;
+            scaley = scalex;
+            alpha -= 0.04;
+            angle += 10;
+        }
+        BAL1 A 0 A_JumpIf(alpha <= 0, "Null")
+        Loop
+    }
+}
+```
+
+A player class may call [`A_Overlay`](A_Overlay.md) from its own frames, as in UZDoom. Its layer runs the class's
+states, with or without a weapon up, and stays through weapon changes. `A_Overlay` gives whether it set the layer and
+[`A_ClearOverlays`](A_ClearOverlays.md) how many layers it cleared.
+
+```
+// A marine whose visor glows on a layer of their own, put up once and kept through every weapon switch.
+actor VisorMarine : DoomPlayer
+{
+    States
+    {
+    Spawn:
+        PLAY A 1
+        {
+            if (A_Overlay(-5, "Visor", true))
+            {
+                A_ClearOverlays(-9, -6);
+            }
+        }
+        Loop
+    Visor:
+        TNT1 A 35
+        TNT1 A 0 A_JumpIf(CheckClass(VisorMarine), "Visor")
+        Stop
+    }
+}
+```
+
 ## Properties
 
 `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`,
@@ -1998,12 +2213,22 @@ actor PowerQuietSpeed : PowerSpeed
 - Dropping Strife's gold never gives a piece worth more than the dropper holds, and an `amount` of 0 drops none.
   UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.
 - A sprite shifted by `A_SpriteOffset` is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.
+- A particle from `A_SpawnParticle` lives at most 255 tics.
+- A string or name parameter takes a call here, such as `A_SetUserVar(GetCVarString("myvar"), 1)`; UZDoom's DECORATE
+  takes only a quoted string there and stops loading.
+- `GetSpriteAngle` and `GetSpriteRotation` read in DECORATE here, as GZDoom's DECORATE read them before ZScript;
+  UZDoom has them only in ZScript and stops loading DECORATE that calls them.
 - A view pitched past 90 degrees up or down by `A_SetViewPitch` (a camera without `SPF_FORCECLAMP`) is drawn at 90.
 - `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
 - Footsteps: another player's walking and running are judged from their speed, since only the server has their
   input. A savegame does not keep the step rhythm. TERRAIN's older `WalkingStepTime` and `RunningStepTime` still
   load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short `StepDistance` is.
 - Not here yet: the render flags not on [their page](Render_flags.md), and the player-movement and shadow flags.
+- An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.
+- An anonymous function may write only the native fields `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`;
+  writing another, such as `speed = 5;`, stops the load with the action to use instead (`A_SetSpeed`).
+- An anonymous function that returns a state on some paths and runs off its end on others loads here, the end
+  being no jump; UZDoom refuses it, so a mod meant for both returns on every path.
 
 ## Implementation notes
 

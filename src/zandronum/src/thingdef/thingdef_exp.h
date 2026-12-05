@@ -175,6 +175,9 @@ public:
 	virtual ExpVal EvalExpression (AActor *self);
 	virtual bool isConstant() const;
 	virtual void RequestAddress();
+	// [Doruk-Aksoy] The node as a class member or an array element, for a { } block's assignments (the engine has no RTTI).
+	virtual class FxClassMember *AsClassMember() { return NULL; }
+	virtual class FxArrayElement *AsArrayElement() { return NULL; }
 
 	FScriptPosition ScriptPosition;
 	FExpressionType ValueType;
@@ -674,6 +677,7 @@ public:
 
 	FxClassMember(FxExpression*, PSymbolVariable*, const FScriptPosition&);
 	~FxClassMember();
+	FxClassMember *AsClassMember() { return this; }
 	FxExpression *Resolve(FCompileContext&);
 	void RequestAddress();
 	ExpVal EvalExpression (AActor *self);
@@ -708,6 +712,7 @@ public:
 
 	FxArrayElement(FxExpression*, FxExpression*);
 	~FxArrayElement();
+	FxArrayElement *AsArrayElement() { return this; }
 	FxExpression *Resolve(FCompileContext&);
 	//void RequestAddress();
 	ExpVal EvalExpression (AActor *self);
@@ -858,6 +863,8 @@ public:
 
 
 FxExpression *ParseExpression (FScanner &sc, PClass *cls);
+// [Doruk-Aksoy] An expression parsed but left unresolved, for a { } block that resolves its tree with the class's other expressions.
+FxExpression *ParseExpressionUnresolved (FScanner &sc, PClass *cls);
 FxExpression *ParseFunctionCall (FScanner &sc, PClass *cls, FName name);
 
 

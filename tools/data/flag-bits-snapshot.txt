@@ -1,6 +1,6 @@
 # The bit of every flag DECORATE can set, by the field that holds it. DERIVED -- do not hand-edit.
 # Regenerate with: tools/flag_bits_snapshot.py --write
-savever 4567
+savever 4568
 AActor.BounceFlags ALLOWBOUNCEONACTORS 0x00000008
 AActor.BounceFlags BOUNCEONACTORS 0x00000010
 AActor.BounceFlags BOUNCEAUTOOFF 0x00000020
@@ -287,12 +287,14 @@ AActor.mvFlags WALLCLIMB 0x00000020
 AActor.mvFlags WALLJUMP 0x00000004
 AActor.mvFlags WALLJUMPV2 0x00000008
 AActor.renderflags DONTFLIP 0x00080000
+AActor.renderflags FLATSPRITE 0x00002000
 AActor.renderflags FORCEXYBILLBOARD 0x00020000
 AActor.renderflags FORCEYBILLBOARD 0x00010000
 AActor.renderflags INVISIBLE 0x00008000
 AActor.renderflags ROLLCENTER 0x00100000
 AActor.renderflags ROLLSPRITE 0x00040000
 AActor.renderflags SPRITEFLIP 0x08000000
+AActor.renderflags WALLSPRITE 0x00001000
 AActor.renderflags XFLIP 0x00000001
 AActor.renderflags YFLIP 0x00000002
 AActor.renderflags ZDOOMTRANS 0x10000000

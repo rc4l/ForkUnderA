@@ -32,9 +32,10 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 - `A_SetTranslation("None")` (and `""`, which DECORATE hands over as `None`, as UZDoom's DECORATE does) clears the
   translation; `A_fua_ResetTranslation()` restores the class's, which UZDoom's DECORATE cannot ask for.
 - An unknown function in a DECORATE expression is a script error. It crashed while resolving.
-- A string literal is a name, as UZDoom's DECORATE makes it, so two compare regardless of case; a string from
-  `GetCVarString` compares by its text, case and all (`ComputeEqualityKind`, `ComputeTextEquals`, uzdoom@62afe5f0a9).
-  A string parameter takes a call's string; a bare word stays the text it always was.
+- A string literal is a name, as UZDoom's DECORATE makes it, so two compare regardless of case, and a string from
+  `GetCVarString` compared with one is made a name as UZDoom does, also regardless of case; two strings compare by
+  text, case and all (`ComputeEqualityKind`, `ComputeTextEquals`, `ComputeNameTextEquals`, uzdoom@62afe5f0a9). A
+  string parameter takes a call's string, which UZDoom's DECORATE refuses; a bare word stays the text it always was.
 - A jump target that is no quoted label (uzdoom@db9f4c1385) is a state as it is, or a frame offset from the jumping
   frame: a constant one placed when the class's states are, any other counted when it runs and held to 0..32767
   (`CreateJumpOffset`, `ComputeStateByOffset`). `state(N)` counts the same way.
@@ -222,7 +223,12 @@ when `r_billboard_faces_camera` (UZDoom's `gl_billboard_faces_camera`) turns eve
 `r_force_cambbpref` (`hw_force_cambbpref`) ignores both flags (`ComputeSpriteFacesCamera`). The turn takes the XY
 billboard's matrix order, the tic stream's shader turns a sprite to `uCameraPos` itself, a sprite facing the camera is
 never blended, and legacy GL puts such a sprite, an XY billboard and a rolled, wall or floor sprite wholly on one side
-of a wall it would split. The other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
+of a wall it would split. `FLATSPRITE` (our `RF_FLOORSPRITE` bit, UZDoom's `RF_FLATSPRITE`) and `WALLSPRITE` are
+settable: the backend lays a flat sprite at its origin's height by UZDoom's `CalculateVertices` (`ComputeFlatSpriteCorners`),
+turned by the actor's angle, tilted by its pitch and rolled about its origin or, with `ROLLCENTER`, its middle; it shows
+its first rotation unless `SPRITEANGLE`, takes a decal's depth bias and the one light band at its height, and takes no
+sprite offset. Wall and flat sprites are not sunk by the floor clip, as UZDoom's. Legacy GL draws no flat sprite. The
+other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
 
 `ZDOOMTRANS` marks an actor translucent only since ZDoom, which the 75 stock actors UZDoom marks carry here too (its four
 ID24 actors we lack). `r_vanillatrans` ("Classic Transparency" in the display options) draws them opaque as vanilla Doom
@@ -357,6 +363,17 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
 - `flashfader_wire_nettest.cpp` — `DoFlashFader`'s bytes with its last one.
 - `spriteframe_wire_nettest.cpp` — `SetThingSpriteFrame`'s bytes and `PlayerDropInventory`'s amount.
+
+## Warping, particles, CVARINFO and spawn ids
+
+`A_Warp` runs on `features/warp`'s `ThingWarp`, UZDoom's `P_Thing_Warp`, with its height, radius and pitch offsets,
+`WARPF_COPYVELOCITY`, `WARPF_COPYPITCH` and `WARPF_USETID` (uzdoom@efce2a200c, ad14caa800, af9478f818);
+`AAPTR_LINETARGET` is the existing `AAPTR_GET_LINETARGET` under UZDoom's name. `A_SpawnParticle` (uzdoom@c099cd4581)
+turns its offsets as `A_SpawnItemEx` does (`ComputeActorParticle`) and spawns through ACS's particle path; the server
+spawns none, each client its own, and the snapshot mirror runs it as a cosmetic action. `SPF_NOTIMEFREEZE`
+(uzdoom@f787056198) keeps a particle moving while the level is frozen (`ComputeParticleHeld`), the freeze now checked
+per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `cheat` (refused without `sv_cheats`) and
+`latch` (`ComputeCVarInfoAttribute`, `ComputeCVarInfoKind`). `SpawnID` takes UZDoom's 0 to 65535.
 
 ## In-engine hooks
 
@@ -508,6 +525,15 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - Render words: `actor.h` (UZDoom's `RF_`/`RF2_`, `renderflags2`), `p_mobj.cpp` (`AActor::Serialize`'s `renderflags2` and
   its remap), `version.h` (4539), `network.h` (`FLAGSET_RENDERFLAGS2`), `cl_main.cpp`, `sv_commands.cpp`,
   `thingdef/thingdef_codeptr.cpp`, `thingdef/thingdef_data.cpp` (`LIGHTMULTALPHA`), `features/gamecopy/lights.cpp`.
+- Flat and wall sprites: `thingdef/thingdef_data.cpp` (`FLATSPRITE`, `WALLSPRITE`), `features/sprites/spritebuild.cpp`
+  (`DeriveSprite`), `features/sprites/computation/spritequad_compute` (`ComputeFlatSpriteCorners`) and
+  `features/materials/spriteframe` (`gl_GetActorSpriteFrame`'s fixed rotation).
+- Warping, particles, CVARINFO and spawn ids: `thingdef/thingdef_codeptr.cpp` (`A_Warp`, `A_SpawnParticle`),
+  `wadsrc/static/actors/actor.txt` and `constants.txt`, `features/acs-parity/computation/acsparity_compute`
+  (`ComputeActorParticle`, `ComputeParticleHeld`), `p_effect.{h,cpp}` (`notimefreeze`, the per-particle freeze),
+  `p_tick.cpp`, `features/net-snapshot/capture.cpp` (the cosmetic list), `features/net-replication/actorstate.cpp`
+  (`SendMovedThing` skips a client-handled actor), `d_main.cpp` (`ParseCVarInfo`), `computation/cvarinfo_compute`,
+  `c_cvars.{h,cpp}` (`CVAR_CHEAT`), `thingdef/thingdef_properties.cpp` (`SpawnID`).
 - Roll pivot: `features/sprites/computation/spritequad_compute` (`ComputeSpriteCorners`' roll origin),
   `features/sprites/spritebuild.cpp`, and the `ROLLCENTER` row in
   `thingdef/thingdef_data.cpp`.

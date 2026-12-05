@@ -23,6 +23,8 @@
 #include "m_misc.h"                          // [rc4l] M_WriteFile
 #include "features/hwrender/computation/savepicture_compute.h"
 #include "features/fileio/computation/readfile_compute.h"
+#include "features/net-session/netrole.h"    // [Doruk-Aksoy] IsServer, a -host server drawing nothing
+#include "r_nullrenderer.h"                  // [Doruk-Aksoy] FNullRenderer
 #include <string>
 #include <vector>
 #include "textures/textures.h"
@@ -181,6 +183,8 @@ FRenderer *CreateBackendRenderer() { return new FBackendRenderer; }
 
 FRenderer *CreateLaunchRenderer()
 {
+	// [Doruk-Aksoy] A server (the client binary given -host) never draws, so it takes the dedicated server's null renderer and no device, which a machine without a GPU could not start.
+	if (zx::net::IsServer()) return new FNullRenderer;
 	if (zx::hwrender::BackendOnly()) zx::hwrender::BeginBackendOnly();
 	return CreateFrameDriver(CreateBackendRenderer());
 }

@@ -12,8 +12,12 @@ namespace zx { namespace decorateuzdoom {
 // [Doruk-Aksoy] A call to one of UZDoom's DECORATE math builtins or actor queries that ours lacked, or NULL when the name is none of them.
 FxExpression *CreateGlobalCall(FName name, FArgumentList *args, const FScriptPosition &pos);
 
+// [Doruk-Aksoy] Whether a call's first argument names a class or a cvar, which UZDoom reads as a string, a bare word included.
+bool TakesNameFirst(FName name);
+
 // [Doruk-Aksoy] The index among its class's states of the frame whose action is being parsed, -1 outside one.
 void SetParsingStateIndex(int index);
+int ParsingStateIndex();
 
 // [Doruk-Aksoy] uzdoom@62afe5f0a9: state(N), N frames on from the frame being parsed, a constant 0 being no state.
 FxExpression *CreateStateByOffset(FxExpression *index, const FScriptPosition &pos);

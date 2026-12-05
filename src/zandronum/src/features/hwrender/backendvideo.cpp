@@ -16,6 +16,7 @@
 #include "c_cvars.h"
 #include "i_system.h"   // [rc4l] atterm
 #include "m_argv.h"
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] IsServer, a -host server starting no device
 #include "v_palette.h"
 #include "v_video.h"
 
@@ -120,8 +121,8 @@ bool BackendOnly()
 	if (g_backendOnly < 0)
 	{
 #if defined(FUA_DILIGENT)
-		// [Doruk-Aksoy] A launch where no API's device starts stops in BackendDeviceStarts with a fatal error.
-		g_backendOnly = BackendDeviceStarts() ? 1 : 0;
+		// [Doruk-Aksoy] A launch where no API's device starts stops in BackendDeviceStarts with a fatal error; a server (-host) draws nothing, so it asks for none.
+		g_backendOnly = !zx::net::IsServer() && BackendDeviceStarts() ? 1 : 0;
 #else
 		g_backendOnly = 0;
 #endif

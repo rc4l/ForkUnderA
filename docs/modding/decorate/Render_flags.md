@@ -2,7 +2,7 @@
 
 `+XFLIP`, `+YFLIP`, `+SPRITEFLIP`, `+DONTFLIP`, `+ROLLCENTER`, `+SQUAREPIXELS`, `+STRETCHPIXELS`, `+BILLBOARDFACECAMERA`,
 `+BILLBOARDNOFACECAMERA`, `+INVISIBLEINMIRRORS`, `+ONLYVISIBLEINMIRRORS`, `+NODYNAMICLIGHTING`, `+LIGHTMULTALPHA`,
-`+ZDOOMTRANS`, `+FLIPSPRITEOFFSETX`, `+FLIPSPRITEOFFSETY`
+`+ZDOOMTRANS`, `+FLIPSPRITEOFFSETX`, `+FLIPSPRITEOFFSETY`, `+FLATSPRITE`, `+WALLSPRITE`
 
 # Render flags
 
@@ -33,6 +33,8 @@
 | `+ZDOOMTRANS` | The actor's translucency came with ZDoom, so "Classic Transparency" (`r_vanillatrans`) can draw it opaque. |
 | `+FLIPSPRITEOFFSETX` | `A_SpriteOffset`'s x moves the sprite left instead of right. |
 | `+FLIPSPRITEOFFSETY` | `A_SpriteOffset`'s y moves the sprite up instead of down. |
+| `+FLATSPRITE` | The sprite lies flat at the actor's height, its top the way the actor faces, tilted by its pitch and turned by its roll. It shows its first rotation unless `+SPRITEANGLE`. |
+| `+WALLSPRITE` | The sprite stands square to the actor's angle instead of to the view. |
 
 `r_billboard_faces_camera` and `r_force_cambbpref` are UZDoom's `gl_billboard_faces_camera` and
 `hw_force_cambbpref`, under either name. `r_force_cambbpref 1` ignores both billboard flags.
@@ -141,6 +143,36 @@ actor GhostMarine : ZombieMan
     RenderStyle Translucent
     Alpha 0.5
     +ZDOOMTRANS
+}
+```
+
+```
+// A rune glowing on the floor, turning slowly, and a banner standing square to the way it was placed.
+actor FloorRune
+{
+    Radius 16
+    Height 2
+    +NOINTERACTION
+    +FLATSPRITE
+    States
+    {
+    Spawn:
+        SOUL A 1 Bright A_SetAngle(angle + 2)
+        Loop
+    }
+}
+
+actor StandingBanner
+{
+    Radius 16
+    Height 56
+    +WALLSPRITE
+    States
+    {
+    Spawn:
+        COLU A -1
+        Stop
+    }
 }
 ```
 

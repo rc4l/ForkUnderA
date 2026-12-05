@@ -27,6 +27,9 @@ bool ComputeMirrorHidesSprite(bool inMirror, bool invisibleInMirrors, bool onlyV
 // [Doruk-Aksoy] The actor whose own view leaves this one out: its master under MF8_MASTERNOSEE (uzdoom@bb42e541e9), else itself.
 const void *ComputeViewHider(const void *self, const void *master, bool masterNoSee);
 
+// [Doruk-Aksoy] The first of a frame's 16 rotations it has, by the bits of validMask, or -1 for none; the one its missing rotations are drawn with.
+int ComputeFirstRotation(unsigned int validMask);
+
 }} // namespace zx::sprites
 
 #endif // ZX_SPRITEFRAME_COMPUTE_H

@@ -57,6 +57,7 @@
 #include "features/freeform-menu/freeformmenuitems.h"
 #include "features/command-safety/computation/commandsafety_compute.h" // [rc4l] ComputeMenuCommandUnsafe
 #include "features/controls-search/controlsmenu.h" // [Doruk-Aksoy] ControlsSearch_Install
+#include "features/listmenu-size/computation/listmenusize_compute.h" // [Doruk-Aksoy] ListMenu Size
 #include "menu/menuplatform_compute.h"
 #include "optionmenuitems.h"
 
@@ -294,7 +295,15 @@ static void ParseListMenuBody(FScanner &sc, FListMenuDescriptor *desc)
 			int y = sc.Number;
 			sc.MustGetStringName(",");
 			sc.MustGetString();
-			FListMenuItem *it = new FListMenuItemStaticText(x, y, sc.String, desc->mFont, desc->mFontColor, centered);
+			FString text = sc.String;
+			// [Doruk-Aksoy] UZDoom's ListMenuItemStaticText takes an optional colour after the text.
+			EColorRange color = desc->mFontColor;
+			if (sc.CheckString(","))
+			{
+				sc.MustGetString();
+				color = V_FindFontColor((FName)sc.String);
+			}
+			FListMenuItem *it = new FListMenuItemStaticText(x, y, text, desc->mFont, color, centered);
 			desc->mItems.Push(it);
 		}
 		else if (sc.Compare("PatchItem"))
@@ -367,6 +376,23 @@ static void ParseListMenuBody(FScanner &sc, FListMenuDescriptor *desc)
 		{
 			sc.MustGetString();
 			desc->mNetgameMessage = sc.String;
+		}
+		// [Doruk-Aksoy] uzdoom@acd71f7019: a fixed virtual canvas, or clean / optclean.
+		else if (sc.Compare("Size"))
+		{
+			if (sc.CheckNumber())
+			{
+				desc->mVirtWidth = sc.Number;
+				sc.MustGetStringName(",");
+				sc.MustGetNumber();
+				desc->mVirtHeight = sc.Number;
+			}
+			else
+			{
+				sc.MustGetString();
+				desc->mVirtWidth = zx::listmenusize::ComputeListMenuSizeWord(sc.String);
+				if (desc->mVirtWidth == zx::listmenusize::kListMenuUnset) sc.ScriptError("Invalid value '%s' for 'size'", sc.String);
+			}
 		}
 		else if (sc.Compare("PlayerDisplay"))
 		{
@@ -513,6 +539,9 @@ static void ParseListMenu(FScanner &sc)
 	desc->mFont = DefaultListMenuSettings.mFont;
 	desc->mFontColor = DefaultListMenuSettings.mFontColor;
 	desc->mFontColor2 = DefaultListMenuSettings.mFontColor2;
+	// [Doruk-Aksoy] uzdoom@a669d3718f: the size comes from the defaults too.
+	desc->mVirtWidth = DefaultListMenuSettings.mVirtWidth;
+	desc->mVirtHeight = DefaultListMenuSettings.mVirtHeight;
 	desc->mClass = NULL;
 	desc->mRedirect = NULL;
 	desc->mWLeft = 0;

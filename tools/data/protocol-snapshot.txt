@@ -232,7 +232,7 @@
  71 SVC2_SETTHINGVIEWANGLES                [Extended] : Actor Long Long Long
  72 SVC2_FUASOUNDPITCH                     [Extended] : Actor Short Short
  73 SVC2_FUASOUNDACTORAT                   [Extended] : Actor Short String Byte Byte Short Float Bool
- 74 SVC2_FUASETPLAYERPSPRITELAYER          [Extended] : Player Class<AActor> Short Long
+ 74 SVC2_FUASETPLAYERPSPRITELAYER          [Extended] : Player Class<AActor> Short Long Short
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte

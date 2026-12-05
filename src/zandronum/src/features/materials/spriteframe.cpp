@@ -34,11 +34,11 @@ FTextureID gl_GetSpriteFrame(unsigned sprite, int frame, int rot, angle_t ang, b
 	}
 }
 
-FTextureID gl_GetActorSpriteFrame(unsigned sprite, int frame, angle_t ang, DWORD renderflags, bool *mirror)
+FTextureID gl_GetActorSpriteFrame(unsigned sprite, int frame, angle_t ang, DWORD renderflags, bool *mirror, int rot)
 {
 	const bool spriteFlip = (renderflags & RF_SPRITEFLIP) != 0;
 	bool rotationMirror = false;
-	const FTextureID patch = gl_GetSpriteFrame(sprite, frame, -1, ang, &rotationMirror, spriteFlip);
+	const FTextureID patch = gl_GetSpriteFrame(sprite, frame, rot, ang, &rotationMirror, spriteFlip);
 	if (mirror) *mirror = zx::sprites::ComputeSpriteDrawnMirror(rotationMirror, (renderflags & RF_XFLIP) != 0, spriteFlip);
 	return patch;
 }

@@ -164,9 +164,11 @@ than only at class-definition time.
 - [ThruBits](decorate/ThruBits.md) — pass-through groups: actors sharing one pass through each other, and
   `+ALLOWTHRUFLAGS` puffs pass actors by their own flags; ACS reaches them as `APROP_FUA_ThruBits`.
 - [Render flags](decorate/Render_flags.md) — flipped, rolled, square-pixel, camera-facing and mirror-only
-  sprites, lights an actor ignores or fades, and Classic Transparency's `+ZDOOMTRANS`.
+  sprites, flat and wall sprites, lights an actor ignores or fades, and Classic Transparency's `+ZDOOMTRANS`.
 - [MBF21 in DECORATE](decorate/MBF21_in_DECORATE.md) — the MBF21 codepointers under UZDoom's `MBF21_`
   names, `A_WeaponAlert`, and MBF's `+AVOIDHAZARDS`, `+STAYONLIFT` and `+BLOCKASPLAYER`.
+- [RejumpDelay](decorate/RejumpDelay.md) — Zandronum's `Player.RejumpDelay`: how long a landed player waits to
+  jump again.
 
 Every DECORATE sample on these pages is loaded and spawned, offline and online, by `fuactl scenarios decoratedocs`.
 
@@ -174,6 +176,9 @@ Every DECORATE sample on these pages is loaded and spawned, offline and online, 
 
 - [TRNSLATE](lumps/TRNSLATE.md) — named translations, used by DECORATE's `Translation "Name"` and
   `A_SetTranslation`.
+- [UZDoom's lump keywords](lumps/UZDoom_lump_keywords.md) — CVARINFO's `nosave`, `cheat` and `latch`, skill health
+  and armour factors, MENUDEF `Size`, SBARINFO's `IfCVarInt`, `IfWaterLevel` and `IfInvulnerable`, and MODELDEF's
+  `UseActorPitch`.
 
 ### Mapsets
 

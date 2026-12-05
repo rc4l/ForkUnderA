@@ -127,7 +127,7 @@ std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)
 		+ ",\"sprite\":" + Quoted(row.sprite) + ",\"frame\":" + std::to_string(row.frame) + ",\"tics\":" + std::to_string(row.tics)
 		+ ",\"sx\":" + Num(row.sx) + ",\"sy\":" + Num(row.sy) + ",\"scalex\":" + Num(row.scaleX) + ",\"scaley\":" + Num(row.scaleY)
 		+ ",\"rotation\":" + Num(row.rotation) + ",\"pivotx\":" + Num(row.pivotX) + ",\"pivoty\":" + Num(row.pivotY) + ",\"alpha\":" + Num(row.alpha)
-		+ ",\"flags\":" + std::to_string(row.flags) + ",\"translation\":" + std::to_string(row.translation) + "}";
+		+ ",\"flags\":" + std::to_string(row.flags) + ",\"translation\":" + std::to_string(row.translation) + ",\"pawn\":" + (row.pawnOwned ? "true" : "false") + "}";
 }
 
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count)

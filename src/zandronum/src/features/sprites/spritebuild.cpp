@@ -7,6 +7,8 @@
 #include "features/gamecopy/tintsubject.h"   // [rc4l] TintSubject
 #include "features/levelmesh/levelmesh.h"   // [rc4l] LightListBottom
 #include <atomic>
+#include <cfloat>   // [Doruk-Aksoy] FLT_MAX
+#include <cstdint>  // [Doruk-Aksoy] uint32_t
 #include "features/jobs/jobs.h"   // [rc4l] the pool BuildSprites derives on
 #include "features/jobs/computation/joinparts_compute.h"   // [Doruk-Aksoy] Padded, each lane's chunk on lines of its own
 
@@ -429,15 +431,18 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
 	const int spritenum = s.spritenum;
 	const fixed_t scaleX = s.scaleX, scaleY = s.scaleY, thingx = s.thingx, thingy = s.thingy, frac = s.frac;
-	const float x = s.x, y = s.y, z = s.z;
+	const int type = thing->renderflags & RF_SPRITETYPEMASK;
+	if (type != RF_FACESPRITE && type != RF_WALLSPRITE && type != RF_FLOORSPRITE) return 0;
+	const bool flat = type == RF_FLOORSPRITE;
+	// [Doruk-Aksoy] UZDoom sinks only a face sprite by its floor clip, wall and flat sprites being level geometry.
+	const float x = s.x, y = s.y, z = type == RF_FACESPRITE ? s.z : s.z + FIXED2FLOAT(thing->floorclip);
 
 	// [rc4l] The rotation the viewer sees, as GL picks it.
+	// [Doruk-Aksoy] uzdoom@d3ef3b585b: a flat sprite always takes its first rotation unless +SPRITEANGLE.
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, R_PointToAngle(s.rotx, s.roty)), thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, R_PointToAngle(s.rotx, s.roty)), thing->renderflags, &mirror,
+		flat && !thing->spriteAngleLock ? 0 : -1);
 	if (!patch.isValid()) return 0;
-	const int type = thing->renderflags & RF_SPRITETYPEMASK;
-	// [rc4l] A floor sprite leaves GL's quad unset, so it is not drawn here either.
-	if (type != RF_FACESPRITE && type != RF_WALLSPRITE) return 0;
 	// [Doruk-Aksoy] Whether the tic stream may carry it, a face sprite of one band whose picture only the shader's turn and slide change within the tic; the tic derive draws nothing else.
 	const extsector_t::xfloorcopy &xfloors = thing->Sector->e->rcXFloor;
 	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
@@ -562,16 +567,17 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const TArray<lightlist_t> &lightlist = thing->Sector->e->rcXFloor.lightlist;
 	const bool xyProcess = !(thing->renderflags & RF_FORCEYBILLBOARD) && type == RF_FACESPRITE && zx::gamecopy::CameraOf(consoleplayer) != NULL &&
 		(r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
-	if (xyProcess || lightlist.Size() == 0 || gl_fixedcolormap || fullbright)
+	// [Doruk-Aksoy] A flat sprite lies at one height, so it takes the one band holding it.
+	if (xyProcess || flat || lightlist.Size() == 0 || gl_fixedcolormap || fullbright)
 	{
 		Band &b = bands[nbands++];
 		b.z1 = e.z1; b.z2 = e.z2; b.vt = fi.vt; b.vb = fi.vb; b.light = lightlevel; b.cm = cm;
-		if (xyProcess && !gl_fixedcolormap && !fullbright)
+		if ((xyProcess || flat) && !gl_fixedcolormap && !fullbright)
 		{
 			float bottoms[kMaxBands];
 			const int n = LightListBottoms(thing, thing->Sector, bottoms, kMaxBands);
 			// [rc4l] GL measures from the actor's y, not its z, and in raw 16.16 units; kept so the two agree.
-			const int entry = ComputeSpriteColorEntry(e.z2, float(thing->y + (thing->height >> 1)), bottoms, n);
+			const int entry = flat ? ComputeSpriteColorEntry(-FLT_MAX, z, bottoms, n) : ComputeSpriteColorEntry(e.z2, float(thing->y + (thing->height >> 1)), bottoms, n);
 			if (entry >= 0) TakeListLight(lightlist[entry], false, b.light, b.cm);
 		}
 	}
@@ -624,9 +630,14 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const bool gpuMove = g_ticDerive;
 		// [Doruk-Aksoy] A roll turns about the actor's origin, as UZDoom's, unless +ROLLCENTER keeps it about the sprite's middle.
 		const float rollOrigin[3] = { x, y, z };
-		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
-			face && !gpuMove ? camera : nullptr, c);
-		for (int k = 0; k < 4 && offset; k++)
+		// [Doruk-Aksoy] uzdoom@66d20726c2: a flat sprite turns by its own yaw, pitch and roll and takes no sprite offset.
+		if (flat)
+			ComputeFlatSpriteCorners(x, y, z, r, zx::SpriteRollToDegrees(thing->angle), zx::SpriteRollToDegrees((uint32_t)thing->pitch.Raw()),
+				zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()), (thing->renderflags & RF_ROLLCENTER) != 0, c);
+		else
+			ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
+				face && !gpuMove ? camera : nullptr, c);
+		for (int k = 0; k < 4 && offset && !flat; k++)
 			for (int a = 0; a < 3; a++) c[k][a] += shift[a];
 
 		SpritePiece &p = out[drawn++];
@@ -665,6 +676,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.destAlpha, so.trans);
 		mp.sortX = x; mp.sortY = y; mp.sortZ = z;
 		mp.quad = true;
+		// [Doruk-Aksoy] uzdoom@a3ae05299b: a flat sprite takes the depth bias a decal does, off the floor it lies on.
+		mp.depthBias = flat;
 		mp.gpuEligible = eligible;
 		mp.sortWho = zx::gamecopy::IndexOf(thing);
 		if (gpuMove)

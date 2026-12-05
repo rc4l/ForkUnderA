@@ -185,3 +185,14 @@ test("the NOSAVEGAME judge wants the actor gone after the load and its holder's 
   assert.deepEqual(judgeSave(before, [row("ZxNoSaveFreed")]), ["the holder did not come back from the save"]);
   assert.deepEqual(judgeSave(before, [row("ZxNoSaveHolder")]), ["the holder still points at something after the load"]);
 });
+
+test("the pk3's lumps carry UZDoom's CVARINFO kinds, skill factors after '=' and a sized list menu with a coloured StaticText", async () => {
+  const { CVARINFO, MAPINFO, MENUDEF, CVARINFO_NOSAVE, CVARINFO_CHEAT } = await import("../scenarios/decorateuzdoom.mjs");
+  assert.match(CVARINFO, new RegExp(`^nosave int ${CVARINFO_NOSAVE} = 4;$`, "m"));
+  assert.match(CVARINFO, new RegExp(`^server cheat int ${CVARINFO_CHEAT} = 3;$`, "m"));
+  assert.match(MAPINFO, /HealthFactor = 0\.5/);
+  assert.match(MAPINFO, /ArmorFactor = 0\.5/);
+  assert.match(MENUDEF, /Size 640, 400/);
+  assert.match(MENUDEF, /StaticText 320, 40, "ZX sized", Gold/);
+  assert.ok(CHECKS.some((c) => c.id === "cvarkinds"));
+});
