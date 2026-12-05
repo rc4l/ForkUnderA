@@ -200,6 +200,9 @@ struct gameinfo_t
 
 extern gameinfo_t gameinfo;
 
+// [Doruk-Aksoy] Doom's walk and run speeds again, before GAMEINFO is read, so a wad set never inherits the last one's.
+void GI_ResetMoveSpeeds();
+
 inline const char *GameTypeName()
 {
 	return GameNames[gameinfo.gametype];

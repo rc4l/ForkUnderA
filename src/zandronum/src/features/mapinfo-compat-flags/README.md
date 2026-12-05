@@ -14,7 +14,7 @@ not a cop-out).
 | compat_multiexit | 51da78ba2 | **GATED** — G_ChangeLevel `ga_completed` guard |
 | compat_checkswitchrange | d4d010ac3 | **GATED** — P_CheckSwitchRange returns true (no range check) |
 | compat_explode2 | dc67355e9 | no-op (the newer radius-attack thrust it reverts post-dates our fork; base already does the old thrust) |
-| compat_soundcutoff | ef5707d73 | no-op (sound-owner-cutoff change post-dates fork) |
+| compat_soundcutoff | ef5707d73 | **GATED**: a removed actor's sound stops instead of playing on where it was (`S_RelinkSound`). It reads the effective `i_compatflags2`, so a map's MAPINFO flag counts; UZDoom reads the cvar alone there, so its MAPINFO flag does nothing (scenario `mapinfothings`) |
 | compat_teleport | ab837b608 | no-op (indirect teleport sector-action change post-dates fork) |
 | compat_noacsargcheck | 35f66c5cc | no-op (the ACS script arg-count check it disables post-dates fork; base has no such check) |
 | compat_novdolllockmsg | 7d2d874af | no-op (voodoo-doll lock-message change post-dates fork) |

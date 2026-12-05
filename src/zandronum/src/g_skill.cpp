@@ -66,6 +66,7 @@ void FMapInfoParser::ParseSkill ()
 	skill.FastMonsters = false;
 	skill.SlowMonsters = false;
 	skill.SpawnMulti = false;		// [rc4l] uzdoom skill flag
+	skill.SpawnMultiCoopOnly = false;	// [Doruk-Aksoy] uzdoom@afcd38907c
 	skill.InstantReaction = false;	// [rc4l] uzdoom skill flag
 	skill.NoMenu = false;			// [rc4l] uzdoom@80e9763d6
 	skill.HealthFactor = FRACUNIT;	// [rc4l] uzdoom@f7cdb28ea
@@ -128,6 +129,10 @@ void FMapInfoParser::ParseSkill ()
 		else if (sc.Compare ("spawnmulti"))	// [rc4l] uzdoom skill flag
 		{
 			skill.SpawnMulti = true;
+		}
+		else if (sc.Compare ("spawnmulticooponly"))	// [Doruk-Aksoy] uzdoom@afcd38907c
+		{
+			skill.SpawnMultiCoopOnly = true;
 		}
 		else if (sc.Compare ("instantreaction"))	// [rc4l] uzdoom skill flag
 		{
@@ -386,6 +391,9 @@ int G_SkillProperty(ESkillProperty prop)
 		case SKILLP_SpawnMulti:		// [rc4l] uzdoom skill flag
 			return AllSkills[gameskill].SpawnMulti;
 
+		case SKILLP_SpawnMultiCoopOnly:	// [Doruk-Aksoy] uzdoom@afcd38907c
+			return AllSkills[gameskill].SpawnMultiCoopOnly;
+
 		case SKILLP_InstantReaction:	// [rc4l] uzdoom skill flag
 			return AllSkills[gameskill].InstantReaction;
 
@@ -502,6 +510,7 @@ FSkillInfo &FSkillInfo::operator=(const FSkillInfo &other)
 	FastMonsters = other.FastMonsters;
 	SlowMonsters = other.SlowMonsters;
 	SpawnMulti = other.SpawnMulti;			// [rc4l] uzdoom skill flag
+	SpawnMultiCoopOnly = other.SpawnMultiCoopOnly;	// [Doruk-Aksoy] uzdoom@afcd38907c
 	InstantReaction = other.InstantReaction;	// [rc4l] uzdoom skill flag
 	NoMenu = other.NoMenu;					// [rc4l] uzdoom@80e9763d6
 	HealthFactor = other.HealthFactor;		// [rc4l] uzdoom@f7cdb28ea
