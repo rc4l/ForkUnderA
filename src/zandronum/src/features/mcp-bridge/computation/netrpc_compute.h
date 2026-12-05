@@ -153,10 +153,11 @@ struct QuakeRow
 // [Doruk-Aksoy] A quake's world.quakes row, its fractions to a thousandth.
 std::string ComputeQuakeRowJson(const QuakeRow &row);
 
-// [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags and translation.
+// [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow
 {
 	int layer = 0, offset = -1, frame = 0, tics = 0, flags = 0, translation = 0;
+	bool pawnOwned = false;
 	std::string owner, sprite;
 	double sx = 0, sy = 0, scaleX = 1, scaleY = 1, rotation = 0, pivotX = 0, pivotY = 0, alpha = 1;
 };

@@ -113,6 +113,10 @@
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorTrailAim
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
+#include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
+#include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
+#include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -936,6 +940,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_BulletAttack)
 static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCallData *statecall, ClientJumpUpdateFlags clientUpdateFlags)
 {
 	if (jumpto == NULL) return;
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a call in a { } block hands its jump to the block, which takes it only when returned.
+	if (zx::decorateblocks::CaptureJump(self, CallingState, jumpto, clientUpdateFlags.GetValue())) return;
 
 	// [overlay] The psprite layer whose state action is currently running (0 = not a psprite
 	// action), and its node. Used to route the jump to the executing layer below.
@@ -959,7 +965,7 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 		if (( clientUpdateFlags & CLIENTUPDATE_FRAME ) &&
 			( NETWORK_GetState( ) == NETSTATE_SERVER ))
 		{
-			SERVER_HandleWeaponStateJump ( static_cast<ULONG>( self->player - players ), jumpto, pspLayer );
+			SERVER_HandleWeaponStateJump ( static_cast<ULONG>( self->player - players ), jumpto, pspLayer, CallingState );
 		}
 
 		P_SetPsprite(self->player, pspLayer, jumpto);
@@ -998,6 +1004,12 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 // CallingState and statecall parameters in the code below.
 // [BB] Added clientUpdateFlags.
 #define ACTION_JUMP(offset,clientUpdateFlags) DoJump(self, CallingState, offset, statecall, clientUpdateFlags)
+
+// [Doruk-Aksoy] A { } block's returned state, taken as DoJump takes an action's (features/decorate-blocks).
+void zx::decorateblocks::ApplyJump(AActor *self, FState *calling, FState *jumpto, StateCallData *statecall, unsigned int clientUpdateFlags)
+{
+	DoJump(self, calling, jumpto, statecall, ClientJumpUpdateFlags::FromInt(clientUpdateFlags));
+}
 
 //==========================================================================
 //
@@ -4068,6 +4080,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeTo)
 // Scales the actor's graphics. If scaley is 0, use scalex.
 //
 //===========================================================================
+static void SetActorScale(AActor *ref, fixed_t scalex, fixed_t scaley);
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 {
 	ACTION_PARAM_START(4);
@@ -4086,7 +4100,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 		ACTION_SET_RESULT(false);
 		return;
 	}
+	SetActorScale(ref, scalex, FLOAT2FIXED(zx::decorateuzdoom::ComputeSetScaleY(FIXED2DBL(scalex), FIXED2DBL(scaley), usezero)));
+}
 
+// [Doruk-Aksoy] A_SetScale's write of ref's scale, set on the server (or an actor of this client's own) and sent when it changed.
+static void SetActorScale(AActor *ref, fixed_t scalex, fixed_t scaley)
+{
 	// [EP] This is handled server-side.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( ref ) )
 		return;
@@ -4096,7 +4115,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 	fixed_t savedScaleY = ref->scaleY;
 
 	ref->scaleX = scalex;
-	ref->scaleY = FLOAT2FIXED(zx::decorateuzdoom::ComputeSetScaleY(FIXED2DBL(scalex), FIXED2DBL(scaley), usezero));
+	ref->scaleY = scaley;
 
 	// [EP] Tell the clients to change the scale if anything changed.
 	if (( NETWORK_GetState() == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( ref ) == false ))
@@ -4720,6 +4739,49 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SprayDecal)
 	ACTION_PARAM_FIXED(dist, 1);
 
 	zx::decals::MarkActorSpray(self, name, dist);
+}
+
+//===========================================================================
+//
+// A_SpawnParticle
+//
+//===========================================================================
+
+// [Doruk-Aksoy] Ported from uzdoom@c099cd4581 and uzdoom@f787056198: each client spawns the particle as it runs the state, and a server, which draws nothing, spawns none.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnParticle)
+{
+	ACTION_PARAM_START(17);
+	ACTION_PARAM_COLOR(color, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_INT(lifetime, 2);
+	ACTION_PARAM_DOUBLE(size, 3);
+	ACTION_PARAM_DOUBLE(angle, 4);
+
+	zx::acsparity::ActorParticleArgs args;
+	args.color = color;
+	args.flags = flags;
+	args.lifetime = lifetime;
+	args.size = size;
+	args.angle = angle;
+	for (int k = 0; k < 3; k++)
+	{
+		args.off[k] = EvalExpressionF(ParameterIndex + 5 + k, self);
+		args.vel[k] = EvalExpressionF(ParameterIndex + 8 + k, self);
+		args.acc[k] = EvalExpressionF(ParameterIndex + 11 + k, self);
+	}
+	args.startalpha = EvalExpressionF(ParameterIndex + 14, self);
+	args.fadestep = EvalExpressionF(ParameterIndex + 15, self);
+	args.sizestep = EvalExpressionF(ParameterIndex + 16, self);
+
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		return;
+	const zx::acsparity::ParticleSpawn spawn = zx::acsparity::ComputeActorParticle(args, ANGLE2DBL(self->angle));
+	particle_t *particle = spawn.spawn ? P_SpawnAcsParticle(spawn) : NULL;
+	if (particle == NULL)
+		return;
+	particle->x += self->x;
+	particle->y += self->y;
+	particle->z += self->z + self->GetBobOffset();
 }
 
 
@@ -6697,6 +6759,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FaceMovementDirection)
 //
 //===========================================================================
 
+static void SetActorRoll(AActor *ref, angle_t roll, bool interpolate);
+
 // [rc4l] uzdoom@2b12db153
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 {
@@ -6712,11 +6776,48 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	ref->SetRoll(roll, !!(flags & kSpfInterpolate));
+	SetActorRoll(ref, roll, !!(flags & kSpfInterpolate));
+}
+
+// [Doruk-Aksoy] A_SetRoll's write of ref's roll, sent by the server.
+static void SetActorRoll(AActor *ref, angle_t roll, bool interpolate)
+{
+	ref->SetRoll(roll, interpolate);
 
 	// [rc4l] Tell the clients: roll is rendered (+ROLLSPRITE) so they cannot derive it.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingSpriteOrientation( ref, SPRITEORIENT_ROLL );
+}
+
+// [Doruk-Aksoy] A block's write of a native field, each as its A_ setter writes it at its own flags' defaults, and alpha as A_SetRenderStyle sends it.
+void zx::decorateblocks::WriteNativeField(AActor *self, int field, double value)
+{
+	switch (field)
+	{
+	case kNativeFieldAngle:
+		self->SetAngle(FLOAT2ANGLE(value), false);
+		break;
+	case kNativeFieldPitch:
+		self->SetPitch((int)FLOAT2ANGLE(value), false);
+		break;
+	case kNativeFieldRoll:
+		SetActorRoll(self, FLOAT2ANGLE(value), false);
+		break;
+	case kNativeFieldScaleX:
+		SetActorScale(self, FLOAT2FIXED(value), self->scaleY);
+		break;
+	case kNativeFieldScaleY:
+		SetActorScale(self, self->scaleX, FLOAT2FIXED(value));
+		break;
+	case kNativeFieldAlpha:
+		// [Leo] This is handled server-side.
+		if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+			break;
+		self->alpha = ::clamp<fixed_t>(FLOAT2FIXED(value), 0, FRACUNIT);
+		if ( NETWORK_IsActorClientHandled( self ) == false )
+			zx::netreplication::SendThingProperty(self, APROP_Alpha);
+		break;
+	}
 }
 
 //===========================================================================
@@ -7494,29 +7595,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 //
 //==========================================================================
 
-enum WARPF
-{
-	WARPF_ABSOLUTEOFFSET = 0x1,
-	WARPF_ABSOLUTEANGLE = 0x2,
-	WARPF_USECALLERANGLE = 0x4,
-
-	WARPF_NOCHECKPOSITION = 0x8,
-
-	WARPF_INTERPOLATE = 0x10,
-	WARPF_WARPINTERPOLATION = 0x20,
-	WARPF_COPYINTERPOLATION = 0x40,
-
-	WARPF_STOP = 0x80,
-	WARPF_TOFLOOR = 0x100,
-	WARPF_TESTONLY = 0x200,
-	WARPF_ABSOLUTEPOSITION = 0x400,	// [rc4l] uzdoom@68a5db3c8
-	WARPF_BOB				= 0x800,	// [rc4l] uzdoom@643d37ab7
-	WARPF_MOVEPTR			= 0x1000,
-};
-
+// [Doruk-Aksoy] UZDoom's A_Warp on features/warp's ThingWarp, as ACS Warp: WARPF_USETID names the reference by TID (0 the caller), and the height, radius and pitch offsets follow the state (uzdoom@efce2a200c, uzdoom@ad14caa800, uzdoom@af9478f818).
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 {
-	ACTION_PARAM_START(7);
+	ACTION_PARAM_START(10);
 
 	ACTION_PARAM_INT(destination_selector, 0);
 	ACTION_PARAM_FIXED(xofs, 1);
@@ -7525,180 +7607,39 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 	ACTION_PARAM_ANGLE(angle, 4);
 	ACTION_PARAM_INT(flags, 5);
 	ACTION_PARAM_STATE(success_state, 6);
-
-	// [rc4l] uzdoom@b6f486202: initialise at declaration. The rotation branch below reads oldx
-	// before the assignment further down ever runs, so it was using an uninitialised value.
-	fixed_t	oldx = 0, oldy = 0, oldz = 0;
+	ACTION_PARAM_DOUBLE(heightoffset, 7);
+	ACTION_PARAM_DOUBLE(radiusoffset, 8);
+	ACTION_PARAM_ANGLE(pitch, 9);
 
 	// [BB] This is handled server-side.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
 		return;
 
-	AActor *reference = COPY_AAPTR(self, destination_selector);
+	AActor *reference;
+	if (flags & zx::warp::kUsePtr)
+	{
+		FActorIterator iterator(destination_selector);
+		reference = (destination_selector == 0) ? self : iterator.Next();
+	}
+	else
+		reference = COPY_AAPTR(self, destination_selector);
 
 	//If there is no actor to warp to, fail.
-	if (!reference)
+	if (!reference || !zx::warp::ThingWarp(self, reference, xofs, yofs, zofs, angle, flags, heightoffset, radiusoffset, pitch))
 	{
 		ACTION_SET_RESULT(false);
 		return;
 	}
 
-	// [rc4l] uzdoom@643d37ab7 -- WARPF_MOVEPTR inverts the operation: the POINTED actor is moved
-	// and the original caller only reports success. Everything below therefore acts on `caller`,
-	// which is why the [TP] position snapshot and the SERVERCOMMANDS broadcast at the end follow
-	// `caller` and not `self` -- otherwise the server would tell clients the wrong actor moved.
-	AActor *caller = self;
-
-	if (flags & WARPF_MOVEPTR)
+	if (success_state)
 	{
-		AActor *temp = reference;
-		reference = caller;
-		caller = temp;
+		ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
+		// in this case, you have the statejump to help you handle all the success anyway.
+		ACTION_JUMP(success_state, CLIENTUPDATE_FRAME);	// [BB] Client's don't go in here.
+		return;
 	}
 
-	const MoveThingData oldPositionData( caller ); // [TP]
-
-	if (!(flags & WARPF_ABSOLUTEANGLE))
-	{
-		angle += (flags & WARPF_USECALLERANGLE) ? self->angle : reference->angle;
-	}
-
-	// [rc4l] uzdoom@68a5db3c8 adds WARPF_ABSOLUTEPOSITION. The save of the old position is
-	// hoisted ABOVE the branch rather than left inside the relative half as upstream wrote it:
-	// WARPF_TESTONLY below restores from oldx/oldy/oldz, and in absolute mode upstream never
-	// assigns them, so a TESTONLY absolute warp would restore a stale position (oldx is reused
-	// as a scratch temp just above). Both paths need the save.
-	oldx = caller->x;
-	oldy = caller->y;
-	oldz = caller->z;
-
-	if (!(flags & WARPF_ABSOLUTEPOSITION))
-	{
-		if (!(flags & WARPF_ABSOLUTEOFFSET))
-		{
-			angle_t fineangle = angle>>ANGLETOFINESHIFT;
-			fixed_t xofs0 = xofs;
-
-			// (borrowed from A_SpawnItemEx, assumed workable)
-			// in relative mode negative y values mean 'left' and positive ones mean 'right'
-			// This is the inverse orientation of the absolute mode!
-
-			xofs = FixedMul(xofs0, finecosine[fineangle]) + FixedMul(yofs, finesine[fineangle]);
-			yofs = FixedMul(xofs0, finesine[fineangle]) - FixedMul(yofs, finecosine[fineangle]);
-		}
-
-		if (flags & WARPF_TOFLOOR)
-		{
-			// set correct xy
-
-			caller->SetOrigin(
-				reference->x + xofs,
-				reference->y + yofs,
-				reference->z);
-
-			// now the caller's floorz should be appropriate for the assigned xy-position
-			// assigning position again with
-
-			if (zofs)
-			{
-				// extra unlink, link and environment calculation
-				caller->SetOrigin(
-					caller->x,
-					caller->y,
-					caller->floorz + zofs);
-			}
-			else
-			{
-				// if there is no offset, there should be no ill effect from moving down to the
-				// already identified floor
-
-				// A_Teleport does the same thing anyway
-				caller->z = caller->floorz;
-			}
-		}
-		else
-		{
-			caller->SetOrigin(
-				reference->x + xofs,
-				reference->y + yofs,
-				reference->z + zofs);
-		}
-	}
-	else //[MC] The idea behind "absolute" is meant to be "absolute". Override everything, just like A_SpawnItemEx's.
-	{
-		if (flags & WARPF_TOFLOOR)
-		{
-			caller->SetOrigin(xofs, yofs, caller->floorz + zofs);
-		}
-		else
-		{
-			caller->SetOrigin(xofs, yofs, zofs);
-		}
-	}
-	
-	if ((flags & WARPF_NOCHECKPOSITION) || P_TestMobjLocation(self))
-	{
-		if (flags & WARPF_TESTONLY)
-		{
-			caller->SetOrigin(oldx, oldy, oldz);
-		}
-		else
-		{
-			caller->angle = angle;
-
-			if (flags & WARPF_STOP)
-			{
-				caller->velx = 0;
-				caller->vely = 0;
-				caller->velz = 0;
-			}
-
-			if (flags & WARPF_WARPINTERPOLATION)
-			{
-				caller->PrevX += caller->x - oldx;
-				caller->PrevY += caller->y - oldy;
-				caller->PrevZ += caller->z - oldz;
-			}
-			else if (flags & WARPF_COPYINTERPOLATION)
-			{
-				caller->PrevX = caller->x + reference->PrevX - reference->x;
-				caller->PrevY = caller->y + reference->PrevY - reference->y;
-				caller->PrevZ = caller->z + reference->PrevZ - reference->z;
-			}
-			else if (! (flags & WARPF_INTERPOLATE))
-			{
-				caller->PrevX = caller->x;
-				caller->PrevY = caller->y;
-				caller->PrevZ = caller->z;
-			}
-
-			// [rc4l] uzdoom@643d37ab7
-			if ((flags & WARPF_BOB) && (reference->flags2 & MF2_FLOATBOB))
-			{
-				caller->z += reference->GetBobOffset();
-			}
-		}
-
-		// [BB] Inform the clients.
-		if (( NETWORK_GetState() == NETSTATE_SERVER ) && ( NETWORK_IsActorClientHandled( caller ) == false ))
-			SERVERCOMMANDS_MoveThingIfChanged( caller, oldPositionData );
-
-		if (success_state)
-		{
-			ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
-			// in this case, you have the statejump to help you handle all the success anyway.
-			ACTION_JUMP(success_state, CLIENTUPDATE_FRAME);	// [BB] Client's don't go in here.
-			return;
-		}
-
-		ACTION_SET_RESULT(true);
-	}
-	else
-	{
-		caller->SetOrigin(oldx, oldy, oldz);
-		ACTION_SET_RESULT(false);
-	}
-
+	ACTION_SET_RESULT(true);
 }
 
 //==========================================================================

@@ -186,6 +186,7 @@
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
+#include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -5010,18 +5011,23 @@ static void client_SetPlayerPieces( BYTESTREAM_s *pByteStream )
 
 //*****************************************************************************
 //
-// [Doruk-Aksoy] The weapon state a psprite command names, NULL (with a warning) when this client cannot take it; SetPlayerPSprite's and FuaSetPlayerPSpriteLayer's.
-static FState *client_PSpriteState( player_t *player, const PClass *stateOwner, int offset, const char *command )
+// [Doruk-Aksoy] The weapon's or, on an overlay, the player class's state a psprite command names, NULL (with a warning) when this client cannot take it; SetPlayerPSprite's and FuaSetPlayerPSpriteLayer's.
+static FState *client_PSpriteState( player_t *player, const PClass *stateOwner, int offset, const char *command, int layer, PSpriteLine *line = NULL )
 {
 	// Not in a level; nothing to do (shouldn't happen!)
 	if ( gamestate != GS_LEVEL )
 		return NULL;
 
-	if ( player->ReadyWeapon == NULL )
-		return NULL;
-
 	if ( stateOwner->ActorInfo == NULL )
 		return NULL;
+
+	const PSpriteLine taken = ComputePSpriteLine( P_IsReservedPSpriteLayer( layer ),
+		player->ReadyWeapon != NULL && player->ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ),
+		player->mo != NULL && player->mo->GetClass()->IsDescendantOf( stateOwner ));
+	if ( player->ReadyWeapon == NULL && taken != kPSpriteLinePawn )
+		return NULL;
+	if ( line != NULL )
+		*line = taken;
 
 	FState *pNewState = stateOwner->ActorInfo->OwnedStates + offset;
 
@@ -5033,7 +5039,7 @@ static FState *client_PSpriteState( player_t *player, const PClass *stateOwner, 
 		return NULL;
 	}
 	// [BB] Don't switch to a state belonging to a completely unrelated actor.
-	if ( player->ReadyWeapon->GetClass()->IsDescendantOf ( stateOwner ) == false )
+	if ( taken == kPSpriteLineNone )
 	{
 		CLIENT_PrintWarning( "%s: %s is not a descendant of %s\n",
 		                     command, player->ReadyWeapon->GetClass()->TypeName.GetChars(), stateOwner->TypeName.GetChars() );
@@ -5046,10 +5052,11 @@ static FState *client_PSpriteState( player_t *player, const PClass *stateOwner, 
 //
 void ServerCommands::SetPlayerPSprite::Execute()
 {
-	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "SetPlayerPSprite" );
 	// [overlay] Decode the compact wire position back into a reserved layer id.
+	const int layer = position == 1 ? ps_flash : ps_weapon;
+	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "SetPlayerPSprite", layer );
 	if ( pNewState != NULL )
-		P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, pNewState );
+		P_SetPsprite( player, layer, pNewState );
 }
 
 //*****************************************************************************
@@ -5057,9 +5064,26 @@ void ServerCommands::SetPlayerPSprite::Execute()
 // [Doruk-Aksoy] A jump on one of the player's overlay layers.
 void ServerCommands::FuaSetPlayerPSpriteLayer::Execute()
 {
-	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "FuaSetPlayerPSpriteLayer" );
-	if ( pNewState != NULL )
-		P_SetPsprite( player, layer, pNewState );
+	PSpriteLine line = kPSpriteLineNone;
+	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "FuaSetPlayerPSpriteLayer", layer, &line );
+	if ( pNewState == NULL )
+		return;
+	// [Doruk-Aksoy] A layer this client has not made yet takes its owner from the state's line, as the server's A_Overlay did.
+	pspdef_t *psp = player->psprites.Find( layer );
+	if ( psp == NULL )
+		player->psprites[layer].pawnOwned = line == kPSpriteLinePawn;
+	// [Doruk-Aksoy] A client behind the server walks its layer to the state that jumped, running the frames between as the server did, before it jumps.
+	FState *pFrom = fromOffset >= 0 ? stateOwner->ActorInfo->OwnedStates + fromOffset : NULL;
+	if ( pFrom != NULL && stateOwner->ActorInfo->OwnsState( pFrom ))
+	{
+		const auto next = []( const FState *s ) { return s->GetNextState(); };
+		for ( int i = 0; i < 64 && psp != NULL && psp->state != NULL && ComputeStepsToState( psp->state, pFrom, next, 64 ) > 0; i++ )
+		{
+			P_SetPsprite( player, layer, psp->state->GetNextState() );
+			psp = player->psprites.Find( layer );
+		}
+	}
+	P_SetPsprite( player, layer, pNewState );
 }
 
 //*****************************************************************************

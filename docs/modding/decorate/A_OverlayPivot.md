@@ -1,4 +1,4 @@
-**[Inventory](https://zdoom.org/wiki/Classes:Inventory)**
+**[Actor](https://zdoom.org/wiki/Classes:Actor)**
 
 `void A_OverlayPivot (int layer, float wx = 0.5, float wy = 0.5, int flags = 0)`
 

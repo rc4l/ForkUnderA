@@ -2,6 +2,8 @@
 // [Doruk-Aksoy] TRNSLATE translation, flips, fades and moves along its turn, then jumps on OverlayAlpha; and layer -3, which jumps past the state after its jump.
 // [Doruk-Aksoy] Exit 0 when each layer holds what those set offline, and in a netgame on the player's client, which runs the layers itself and takes each
 // [Doruk-Aksoy] jump from the server, and on the server. Where a layer is drawn is uzdoom/overlayparity.mjs's, against UZDoom's pictures.
+// [Doruk-Aksoy] A weaponless player class's own Spawn block makes layers -7, -8 and -10 too, which run as the player's and outlive the gun's raise.
+// [Doruk-Aksoy] The server raises that first gun ahead of the client, whose layers must walk to each jump's frame rather than skip the frames before it.
 //
 // usage:  node scenarios/decorateoverlays.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -21,6 +23,58 @@ export const TURNED = { layer: 2, frame: FRAME.B, rotation: 45, pivotx: 0.25, pi
   sx: 10 * Math.SQRT1_2 + 4 * Math.SQRT1_2, sy: 10 * Math.SQRT1_2 - 4 * Math.SQRT1_2, translated: true };
 // [Doruk-Aksoy] Layer -3's end: PickedFar's frame, which only its A_Jump reaches; a client that skips the jump without the server's falls into PickedNear's.
 export const PICKED = { layer: -3, frame: FRAME.D };
+
+// [Doruk-Aksoy] Layers a weaponless player class's own Spawn block makes once, which outlive the gun's raise: -7 jumps on its own, -8 shows A_Overlay
+// [Doruk-Aksoy] answered true then false, and -10 that A_ClearOverlays counted the two layers it cleared.
+const PAWN_LAYER = { owner: "ZxLayerPlayer", pawn: true };
+export const PAWN_LAYERS = [{ layer: -7, frame: FRAME.D, ...PAWN_LAYER }, { layer: -8, frame: FRAME.B, ...PAWN_LAYER }, { layer: -10, frame: FRAME.E, ...PAWN_LAYER }];
+export const PAWN_CLEARED = [-20, -21];
+export const PLAYER_DECORATE = `actor ZxLayerPlayer : DoomPlayer
+{
+	Player.StartItem "Clip", 10
+	var int user_made;
+	States
+	{
+	Spawn:
+		PLAY A 1
+		{
+			if (user_made == 0)
+			{
+				user_made = 1;
+				if (A_Overlay(-7, "Badge", true) && !A_Overlay(-7, "Badge", true))
+				{
+					A_Overlay(-8, "Answered");
+				}
+				A_Overlay(${PAWN_CLEARED[0]}, "Temp");
+				A_Overlay(${PAWN_CLEARED[1]}, "Temp");
+				if (A_ClearOverlays(${PAWN_CLEARED[1]}, ${PAWN_CLEARED[0]}) == 2)
+				{
+					A_Overlay(-10, "Counted");
+				}
+			}
+		}
+		Loop
+	Badge:
+		PISG A 2
+		PISG A 1 A_Jump(256, "BadgeFar")
+		PISG C -1
+		Stop
+	BadgeFar:
+		PISG D -1
+		Stop
+	Answered:
+		PISG B -1
+		Stop
+	Counted:
+		PISG E -1
+		Stop
+	Temp:
+		PISG A -1
+		Stop
+	}
+}
+`;
+export const KEYCONF = "clearplayerclasses\naddplayerclass ZxLayerPlayer\n";
 
 export const DECORATE = `actor ZxLayerGun : Weapon
 {
@@ -87,8 +141,9 @@ export function buildMap() {
 
 export const buildOverlaysScenarioPk3 = () => pk3([
   { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap())) },
-  { name: "decorate.txt", data: DECORATE },
+  { name: "decorate.txt", data: DECORATE + PLAYER_DECORATE },
   { name: "trnslate.txt", data: TRNSLATE },
+  { name: "keyconf.txt", data: KEYCONF },
 ]);
 
 const near = (got, want) => typeof got === "number" && Math.abs(got - want) < 0.01;
@@ -102,6 +157,8 @@ export function layerFaults(who, layers, want) {
   for (const k of ["rotation", "pivotx", "pivoty", "scalex", "scaley", "alpha", "sx", "sy"]) if (k in want && !near(row[k], want[k])) off.push(`${k} ${row[k]}, not ${want[k].toFixed(3)}`);
   if ("flags" in want && row.flags !== want.flags) off.push(`flags ${row.flags}, not ${want.flags}`);
   if (want.translated && !(row.translation > 0)) off.push("no translation");
+  if ("owner" in want && row.owner !== want.owner) off.push(`in ${row.owner}'s state, not ${want.owner}'s`);
+  if ("pawn" in want && row.pawn !== want.pawn) off.push(want.pawn ? "not the player's own" : "the player's own");
   return off.length ? [`${who}'s layer ${want.layer}: ${off.join(", ")}`] : [];
 }
 
@@ -122,8 +179,10 @@ async function raiseGun(c) {
   await cap.waitTics(c, 70);
 }
 
-const judgeAll = (who, layers) => [...layerFaults(who, layers, TURNED), ...layerFaults(who, layers, PICKED)];
-const PASSED = "layer 2 holds its turn, pivot, scale, translation, flags, alpha and turned offset and took its OverlayAlpha jump, and layer -3 its A_Jump";
+const judgeAll = (who, layers) => [...[TURNED, PICKED, ...PAWN_LAYERS].flatMap((want) => layerFaults(who, layers, want)),
+  ...PAWN_CLEARED.filter((id) => (layers || []).some((l) => l.layer === id)).map((id) => `${who} still has layer ${id}, which A_ClearOverlays cleared`)];
+const PASSED = "layer 2 holds its turn, pivot, scale, translation, flags, alpha and turned offset and took its OverlayAlpha jump, layer -3 its A_Jump, "
+  + "and the player class's own layers outlived the gun's raise with A_Overlay's and A_ClearOverlays' results";
 
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, 5);
@@ -147,12 +206,14 @@ export async function judgeNetplay(set, label) {
   await cap.waitTics(sc, 10);
   const ours = await layersOf(player.c), theirs = await serverLayers(sc);
   const faults = [...judgeAll("the player's client", ours), ...judgeAll("the server", theirs)];
-  for (const layer of [TURNED.layer, PICKED.layer]) faults.push(...sameLayerFaults("the player's client", ours, theirs, layer));
+  for (const layer of [TURNED.layer, PICKED.layer, ...PAWN_LAYERS.map((w) => w.layer)]) faults.push(...sameLayerFaults("the player's client", ours, theirs, layer));
   return result(label, faults, `${PASSED}, on the player's client as on the server`);
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Doruk-Aksoy] The server raises a weaponless player's first gun before the client does, so each layer's jump reaches a client behind it, which "lagged" widens.
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "lagged", players: 1, observers: 1, lag: [100], serverCvars: SNAP_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "decorateoverlays", wad: buildOverlaysScenarioPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

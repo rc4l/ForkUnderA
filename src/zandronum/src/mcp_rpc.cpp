@@ -1295,6 +1295,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			row.alpha = FIXED2FLOAT( psp.alpha );
 			row.flags = (int)psp.Flags;
 			row.translation = psp.Translation;
+			row.pawnOwned = psp.pawnOwned;
 			body += ( i ? "," : "" ) + zx::mcp::ComputePSpriteLayerJson( row );
 		}
 		SendOk( id, body + "]}" );

@@ -120,3 +120,15 @@ unsigned int ComputePSpriteFlagsFromSave(unsigned int saved)
 	if (saved & (1u << 11)) flags |= 1u << 12;	// [Doruk-Aksoy] INTERPOLATE
 	return flags;
 }
+
+bool ComputeWeaponChangeRemovesLayer(int layer, bool pawnOwned)
+{
+	return !pawnOwned && !ComputeIsReservedPSpriteLayer(layer);
+}
+
+PSpriteLine ComputePSpriteLine(bool reservedLayer, bool weaponLine, bool pawnLine)
+{
+	if (weaponLine)
+		return kPSpriteLineWeapon;
+	return (pawnLine && !reservedLayer) ? kPSpriteLinePawn : kPSpriteLineNone;
+}

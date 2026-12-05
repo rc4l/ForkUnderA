@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The weapon layers scenario: its gun, its pk3 and its judges' readings.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TURNED, PICKED, DECORATE, TRNSLATE, buildMap, buildOverlaysScenarioPk3, layerFaults, sameLayerFaults } from "../scenarios/decorateoverlays.mjs";
+import { TURNED, PICKED, PAWN_LAYERS, PAWN_CLEARED, DECORATE, PLAYER_DECORATE, KEYCONF, TRNSLATE, buildMap, buildOverlaysScenarioPk3, layerFaults, sameLayerFaults } from "../scenarios/decorateoverlays.mjs";
 
 test("the gun makes both layers and runs every layer function on layer 2", () => {
   for (const a of [`A_Overlay(${TURNED.layer}, "Turned", true)`, `A_Overlay(${PICKED.layer}, "Picked", true)`, "A_OverlayPivotAlign(0, PSPA_CENTER, PSPA_BOTTOM)",
@@ -26,7 +26,7 @@ test("the turned offset is (10, 4) moved along a 45-degree turn", () => {
 test("the map has the starts and the pk3 its lumps", () => {
   assert.ok(buildMap().things.some((t) => t.type === 1));
   const text = buildOverlaysScenarioPk3().toString("latin1");
-  for (const name of ["maps/MAP01.wad", "decorate.txt", "trnslate.txt"]) assert.ok(text.includes(name), name);
+  for (const name of ["maps/MAP01.wad", "decorate.txt", "trnslate.txt", "keyconf.txt", "ZxLayerPlayer"]) assert.ok(text.includes(name), name);
 });
 
 const turnedRow = { layer: 2, sprite: "PISG", frame: 1, rotation: 45, pivotx: 0.25, pivoty: 0.75, scalex: 1.5, scaley: 0.5, alpha: 0.5, flags: TURNED.flags,
@@ -44,4 +44,19 @@ test("sameLayerFaults holds a client's state and translation to the server's", (
   assert.deepEqual(sameLayerFaults("c", [turnedRow], [turnedRow], 2), []);
   assert.deepEqual(sameLayerFaults("c", [turnedRow], [], 2), []);
   assert.deepEqual(sameLayerFaults("c", [{ ...turnedRow, offset: 19 }], [turnedRow], 2), ["c's layer 2 is in ZxLayerGun+19 translated 589824, the server's in ZxLayerGun+20 translated 589824"]);
+});
+
+test("the player class is the only one, weaponless, and its block tests A_Overlay's and A_ClearOverlays' results once", () => {
+  assert.equal(KEYCONF, "clearplayerclasses\naddplayerclass ZxLayerPlayer\n");
+  assert.match(PLAYER_DECORATE, /Player\.StartItem "Clip", 10/);
+  for (const a of ['if (A_Overlay(-7, "Badge", true) && !A_Overlay(-7, "Badge", true))', `if (A_ClearOverlays(${PAWN_CLEARED[1]}, ${PAWN_CLEARED[0]}) == 2)`, "user_made = 1;", 'A_Jump(256, "BadgeFar")'])
+    assert.ok(PLAYER_DECORATE.includes(a), a);
+  assert.deepEqual(PAWN_LAYERS.map((w) => w.layer), [-7, -8, -10]);
+});
+
+test("layerFaults holds a player layer to its owner class and owner bit", () => {
+  const row = { layer: -7, sprite: "PISG", frame: 3, owner: "ZxLayerPlayer", pawn: true };
+  assert.deepEqual(layerFaults("c", [row], PAWN_LAYERS[0]), []);
+  assert.deepEqual(layerFaults("c", [{ ...row, owner: "ZxLayerGun", pawn: false }], PAWN_LAYERS[0]), ["c's layer -7: in ZxLayerGun's state, not ZxLayerPlayer's, not the player's own"]);
+  assert.deepEqual(layerFaults("c", [{ ...turnedRow, pawn: true }], { ...TURNED, pawn: false }), ["c's layer 2: the player's own"]);
 });

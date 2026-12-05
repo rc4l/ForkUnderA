@@ -3782,6 +3782,115 @@ class CommandIfHealth : public SBarInfoCommandFlowControl
 
 ////////////////////////////////////////////////////////////////////////////////
 
+// [Doruk-Aksoy] UZDoom's SBarInfoNegatableFlowControl: an optional `not`, the test's own arguments, then its block.
+class SBarInfoNegatableFlowControl : public SBarInfoCommandFlowControl
+{
+	public:
+		SBarInfoNegatableFlowControl(SBarInfo *script) : SBarInfoCommandFlowControl(script), negate(false) {}
+
+		void	Parse(FScanner &sc, bool fullScreenOffsets)
+		{
+			if (sc.CheckToken(TK_Identifier))
+			{
+				if (sc.Compare("not"))
+					negate = true;
+				else
+					sc.UnGet();
+			}
+			ParseNegatable(sc, fullScreenOffsets);
+			SBarInfoCommandFlowControl::Parse(sc, fullScreenOffsets);
+		}
+		virtual void ParseNegatable(FScanner &sc, bool fullScreenOffsets) {}
+	protected:
+		void	SetNegatableTruth(bool truth, const SBarInfoMainBlock *block, const DSBarInfo *statusBar)
+		{
+			SetTruth(zx::sbarinfoflow::ComputeNegatedTruth(truth, negate), block, statusBar);
+		}
+	private:
+		bool negate;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+
+// [Doruk-Aksoy] uzdoom@42edd7db22: IfInvulnerable [not].
+class CommandIfInvulnerable : public SBarInfoNegatableFlowControl
+{
+	public:
+		CommandIfInvulnerable(SBarInfo *script) : SBarInfoNegatableFlowControl(script) {}
+
+		void	Tick(const SBarInfoMainBlock *block, const DSBarInfo *statusBar, bool hudChanged)
+		{
+			SBarInfoNegatableFlowControl::Tick(block, statusBar, hudChanged);
+			const player_t *player = statusBar->CPlayer;
+			SetNegatableTruth(zx::sbarinfoflow::ComputeInvulnerableTruth((player->mo->flags2 & MF2_INVULNERABLE) != 0,
+				(player->cheats & CF_GODMODE) != 0, (player->cheats & CF_GODMODE2) != 0), block, statusBar);
+		}
+};
+
+////////////////////////////////////////////////////////////////////////////////
+
+// [Doruk-Aksoy] uzdoom@1f2c8181bb: IfWaterLevel [not] level.
+class CommandIfWaterLevel : public SBarInfoNegatableFlowControl
+{
+	public:
+		CommandIfWaterLevel(SBarInfo *script) : SBarInfoNegatableFlowControl(script), value(0) {}
+
+		void	ParseNegatable(FScanner &sc, bool fullScreenOffsets)
+		{
+			sc.MustGetToken(TK_IntConst);
+			value = sc.Number;
+		}
+		void	Tick(const SBarInfoMainBlock *block, const DSBarInfo *statusBar, bool hudChanged)
+		{
+			SBarInfoNegatableFlowControl::Tick(block, statusBar, hudChanged);
+			SetNegatableTruth(zx::sbarinfoflow::ComputeWaterLevelTruth(statusBar->CPlayer->mo->waterlevel, value), block, statusBar);
+		}
+	protected:
+		int value;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+
+// [Doruk-Aksoy] uzdoom@2ed4208a1b: IfCVarInt [not] cvar, value [, equal], the cvar a bool or an int.
+class CommandIfCVarInt : public SBarInfoNegatableFlowControl
+{
+	public:
+		CommandIfCVarInt(SBarInfo *script) : SBarInfoNegatableFlowControl(script), value(0), equalcomp(false) {}
+
+		void	ParseNegatable(FScanner &sc, bool fullScreenOffsets)
+		{
+			if (!sc.CheckToken(TK_StringConst))
+				sc.MustGetToken(TK_Identifier);
+			cvarname = sc.String;
+			FBaseCVar *cvar = FindCVar(cvarname, NULL);
+			if (cvar == NULL)
+				sc.ScriptError("Unknown console variable '%s'.", cvarname.GetChars());
+			const ECVarType cvartype = cvar->GetRealType();
+			if (cvartype != CVAR_Bool && cvartype != CVAR_Int)
+				sc.ScriptError("Type mismatch: console variable '%s' is not of type 'bool' or 'int'.", cvarname.GetChars());
+			sc.MustGetToken(',');
+			sc.MustGetToken(TK_IntConst);
+			value = sc.Number;
+			if (sc.CheckToken(','))
+			{
+				sc.MustGetToken(TK_Identifier);
+				equalcomp = sc.Compare("equal");
+			}
+		}
+		void	Tick(const SBarInfoMainBlock *block, const DSBarInfo *statusBar, bool hudChanged)
+		{
+			SBarInfoNegatableFlowControl::Tick(block, statusBar, hudChanged);
+			FBaseCVar *cvar = FindCVar(cvarname, NULL);
+			SetNegatableTruth(cvar != NULL && zx::sbarinfoflow::ComputeCVarIntTruth(cvar->GetGenericRep(CVAR_Int).Int, value, equalcomp), block, statusBar);
+		}
+	protected:
+		FString	cvarname;
+		int		value;
+		bool	equalcomp;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+
 static const char *SBarInfoCommandNames[] =
 {
 	"drawimage", "drawnumber", "drawswitchableimage",
@@ -3795,6 +3904,7 @@ static const char *SBarInfoCommandNames[] =
 
 	// [AK] Zandronum-exclusive commands.
 	"ifspectator", "ifspying",
+	"ifinvulnerable", "ifwaterlevel", "ifcvarint",	// [Doruk-Aksoy] UZDoom's
 	NULL
 };
 
@@ -3811,6 +3921,7 @@ enum SBarInfoCommands
 
 	// [AK] Zandronum-exclusive commands.
 	SBARINFO_IFSPECTATOR, SBARINFO_IFSPYING,
+	SBARINFO_IFINVULNERABLE, SBARINFO_IFWATERLEVEL, SBARINFO_IFCVARINT,	// [Doruk-Aksoy] UZDoom's
 };
 
 SBarInfoCommand *SBarInfoCommandFlowControl::NextCommand(FScanner &sc)
@@ -3848,6 +3959,9 @@ SBarInfoCommand *SBarInfoCommandFlowControl::NextCommand(FScanner &sc)
 			// [AK] Zandronum-exclusive commands.
 			case SBARINFO_IFSPECTATOR: return new CommandIfSpectator(script);
 			case SBARINFO_IFSPYING: return new CommandIfSpying(script);
+			case SBARINFO_IFINVULNERABLE: return new CommandIfInvulnerable(script);
+			case SBARINFO_IFWATERLEVEL: return new CommandIfWaterLevel(script);
+			case SBARINFO_IFCVARINT: return new CommandIfCVarInt(script);
 		}
 
 		sc.ScriptError("Unknown command '%s'.\n", sc.String);

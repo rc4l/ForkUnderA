@@ -1,4 +1,4 @@
-**[Inventory](https://zdoom.org/wiki/Classes:Inventory)**
+**[Actor](https://zdoom.org/wiki/Classes:Actor)**
 
 `void A_OverlayOffset (int layer = 1, float wx = 0, float wy = 32, int flags = 0)`
 

@@ -230,3 +230,50 @@ TEST(SpriteQuad, APitchedSpriteOffsetFollowsTheViewsUp)
 	ComputeSpriteOffsetShift(0.f, 10.f, false, false, 180.f, 90.f, true, 1.f, s);
 	EXPECT_NEAR(s[0], 0.f, 1e-4f); EXPECT_NEAR(s[1], 0.f, 1e-4f); EXPECT_NEAR(s[2], -10.f, 1e-4f);
 }
+
+// [Doruk-Aksoy] Each corner within a thousandth of where UZDoom's matrix puts it.
+static void ExpectCorner(const float c[3], float x, float h, float y)
+{
+	EXPECT_NEAR(c[0], x, 1e-3f); EXPECT_NEAR(c[1], h, 1e-3f); EXPECT_NEAR(c[2], y, 1e-3f);
+}
+
+TEST(SpriteQuad, AFlatSpriteLiesAtItsHeightWithItsTopTheWayItFaces)
+{
+	// [Doruk-Aksoy] A 32 by 32 frame centred on its origin, facing east, then north.
+	const SpriteRect r = { -16.f, -16.f, 32.f, 32.f };
+	float c[4][3];
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 0.f, 0.f, false, c);
+	ExpectCorner(c[0], 116.f, 10.f, 216.f);
+	ExpectCorner(c[1], 116.f, 10.f, 184.f);
+	ExpectCorner(c[2], 84.f, 10.f, 216.f);
+	ExpectCorner(c[3], 84.f, 10.f, 184.f);
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 90.f, 0.f, 0.f, false, c);
+	ExpectCorner(c[0], 84.f, 10.f, 216.f);
+	ExpectCorner(c[1], 116.f, 10.f, 216.f);
+}
+
+TEST(SpriteQuad, AFlatSpriteTiltsByItsPitchHeldWithinAHalfTurn)
+{
+	const SpriteRect r = { -16.f, -16.f, 32.f, 32.f };
+	float c[4][3];
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 90.f, 0.f, false, c);
+	ExpectCorner(c[0], 100.f, -6.f, 216.f);
+	ExpectCorner(c[2], 100.f, 26.f, 216.f);
+	float wrapped[4][3], plain[4][3];
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 350.f, 0.f, false, wrapped);
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, -10.f, 0.f, false, plain);
+	for (int k = 0; k < 4; k++) ExpectCorner(wrapped[k], plain[k][0], plain[k][1], plain[k][2]);
+}
+
+TEST(SpriteQuad, AFlatSpriteRollsAboutItsOriginUnlessAboutTheMiddle)
+{
+	// [Doruk-Aksoy] A frame hung off its origin, so the two pivots part.
+	const SpriteRect r = { 0.f, 0.f, 32.f, 32.f };
+	float c[4][3];
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 0.f, 0.f, false, c);
+	ExpectCorner(c[3], 68.f, 10.f, 168.f);
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 0.f, 90.f, false, c);
+	ExpectCorner(c[3], 132.f, 10.f, 168.f);
+	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 0.f, 90.f, true, c);
+	ExpectCorner(c[3], 100.f, 10.f, 168.f);
+}

@@ -47,6 +47,24 @@
 #include "features/updater/computation/notice_compute.h"      // [rc4l] tested focus state machine
 #include "features/global-header/computation/globalheader_compute.h" // [rc4l] where the top row is
 #include "features/global-header/zx_globalheader.h"                  // [rc4l] does the bar hold the arrows?
+#include "features/listmenu-size/computation/listmenusize_compute.h"   // [Doruk-Aksoy] MENUDEF Size
+
+// [Doruk-Aksoy] The canvas of the list menu being drawn, which its items draw on.
+static zx::listmenusize::Canvas g_listCanvas = { true, 320, 200 };
+
+// [Doruk-Aksoy] UZDoom's ListMenuItem DrawText: clean-scaled, or on the menu's virtual canvas fitted as a 4:3 page.
+static void ListMenuText(FFont *font, int color, int x, int y, const char *text)
+{
+	if (g_listCanvas.clean) screen->DrawText(font, color, x, y, text, DTA_Clean, true, TAG_DONE);
+	else screen->DrawText(font, color, x, y, text, DTA_VirtualWidth, g_listCanvas.width, DTA_VirtualHeight, g_listCanvas.height, TAG_DONE);
+}
+
+// [Doruk-Aksoy] UZDoom's ListMenuItem DrawTexture, as ListMenuText.
+static void ListMenuTexture(FTexture *tex, int x, int y)
+{
+	if (g_listCanvas.clean) screen->DrawTexture(tex, x, y, DTA_Clean, true, TAG_DONE);
+	else screen->DrawTexture(tex, x, y, DTA_VirtualWidth, g_listCanvas.width, DTA_VirtualHeight, g_listCanvas.height, TAG_DONE);
+}
 
 IMPLEMENT_CLASS(DListMenu)
 
@@ -263,8 +281,15 @@ bool DListMenu::MouseEvent(int type, int x, int y)
 	int sel = -1;
 
 	// convert x/y from screen to virtual coordinates, according to CleanX/Yfac use in DrawTexture
-	x = ((x - (screen->GetWidth() / 2)) / CleanXfac) + 160;
-	y = ((y - (screen->GetHeight() / 2)) / CleanYfac) + 100;
+	// [Doruk-Aksoy] uzdoom@497c474fee: or onto a sized menu's canvas, across the rect it is fitted in.
+	const zx::listmenusize::Canvas canvas = zx::listmenusize::ComputeListMenuCanvas(mDesc->mVirtWidth, mDesc->mVirtHeight);
+	double fx = 0, fy = 0, fw = 0, fh = 0;
+	if (!canvas.clean)
+	{
+		fw = canvas.width; fh = canvas.height;
+		screen->VirtualToRealCoords(fx, fy, fw, fh, canvas.width, canvas.height);
+	}
+	zx::listmenusize::ComputeListMenuPointer(canvas, x, y, screen->GetWidth(), screen->GetHeight(), CleanXfac, CleanYfac, fx, fy, fw, fh, x, y);
 
 	if (mFocusControl != NULL)
 	{
@@ -318,6 +343,7 @@ void DListMenu::Ticker ()
 
 void DListMenu::Drawer ()
 {
+	g_listCanvas = zx::listmenusize::ComputeListMenuCanvas(mDesc->mVirtWidth, mDesc->mVirtHeight);
 	for(unsigned i=0;i<mDesc->mItems.Size(); i++)
 	{
 		if (mDesc->mItems[i]->mEnabled) mDesc->mItems[i]->Drawer(mDesc->mSelectedItem == (int)i);
@@ -330,6 +356,7 @@ void DListMenu::Drawer ()
 	{
 		mDesc->mItems[mDesc->mSelectedItem]->DrawSelector(mDesc->mSelectOfsX, mDesc->mSelectOfsY, mDesc->mSelector);
 	}
+	g_listCanvas = zx::listmenusize::ComputeListMenuCanvas(zx::listmenusize::kListMenuClean, 0);
 	NoticeDrawer();   // [rc4l] no-op unless this is the main menu with an update pending
 	Super::Drawer();
 }
@@ -543,7 +570,9 @@ void FListMenuItem::DrawSelector(int xofs, int yofs, FTextureID tex)
 {
 	if (tex.isNull())
 	{
-		if ((DMenu::MenuTime%8) < 6)
+		if ((DMenu::MenuTime%8) < 6 && !g_listCanvas.clean)
+			ListMenuText(ConFont, OptionSettings.mFontColorSelection, mXpos + xofs, mYpos + yofs, "\xd");
+		else if ((DMenu::MenuTime%8) < 6)
 		{
 			// [rc4l] uzdoom@1aa00f1b0: draw the player-setup cursor the same way the options menu
 			// does -- DTA_Clean rounds the position to whole clean units, so the cursor drifted
@@ -559,7 +588,7 @@ void FListMenuItem::DrawSelector(int xofs, int yofs, FTextureID tex)
 	}
 	else
 	{
-		screen->DrawTexture (TexMan(tex), mXpos + xofs, mYpos + yofs, DTA_Clean, true, TAG_DONE);
+		ListMenuTexture(TexMan(tex), mXpos + xofs, mYpos + yofs);
 	}
 }
 
@@ -636,10 +665,11 @@ void FListMenuItemStaticPatch::Drawer(bool selected)
 {
 	int x = mXpos;
 	FTexture *tex = TexMan(mTexture);
-	if (mYpos >= 0)
+	// [Doruk-Aksoy] On a sized menu's canvas a negative y is drawn at its size, as UZDoom's.
+	if (mYpos >= 0 || !g_listCanvas.clean)
 	{
 		if (mCentered) x -= tex->GetScaledWidth()/2;
-		screen->DrawTexture (tex, x, mYpos, DTA_Clean, true, TAG_DONE);
+		ListMenuTexture(tex, x, abs(mYpos));
 	}
 	else
 	{
@@ -670,11 +700,11 @@ void FListMenuItemStaticText::Drawer(bool selected)
 	if (text != NULL)
 	{
 		if (*text == '$') text = GStrings(text+1);
-		if (mYpos >= 0)
+		if (mYpos >= 0 || !g_listCanvas.clean)
 		{
 			int x = mXpos;
 			if (mCentered) x -= mFont->StringWidth(text)/2;
-			screen->DrawText(mFont, mColor, x, mYpos, text, DTA_Clean, true, TAG_DONE);
+			ListMenuText(mFont, mColor, x, abs(mYpos), text);
 		}
 		else
 		{
@@ -773,7 +803,7 @@ void FListMenuItemText::Drawer(bool selected)
 	if (text != NULL)
 	{
 		if (*text == '$') text = GStrings(text+1);
-		screen->DrawText(mFont, selected ? mColorSelected : mColor, mXpos, mYpos, text, DTA_Clean, true, TAG_DONE);
+		ListMenuText(mFont, selected ? mColorSelected : mColor, mXpos, mYpos, text);
 	}
 }
 
@@ -812,7 +842,7 @@ FListMenuItemPatch::FListMenuItemPatch(int x, int y, int height, int hotkey, FTe
 
 void FListMenuItemPatch::Drawer(bool selected)
 {
-	screen->DrawTexture (TexMan(mTexture), mXpos, mYpos, DTA_Clean, true, TAG_DONE);
+	ListMenuTexture(TexMan(mTexture), mXpos, mYpos);
 }
 
 int FListMenuItemPatch::GetWidth()

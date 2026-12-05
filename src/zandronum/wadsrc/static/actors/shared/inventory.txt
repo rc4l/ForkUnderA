@@ -61,19 +61,6 @@ ACTOR Inventory native
 	action native MBF21_CheckAmmo(state tstate, int amount);
 	action native MBF21_RefireTo(state tstate, int skipcheck);
 	action native MBF21_GunFlashTo(state tstate, int dontchangeplayer);
-	// [overlay] A_Overlay family (restored from GZDoom).
-	action native A_Overlay(int layer, state st = "", bool nooverride = false);
-	action native A_ClearOverlays(int start = 0, int stopindex = 0, bool safety = true);
-	action native A_OverlayFlags(int layer, int flags, bool set);
-	action native A_OverlayOffset(int layer = 1, float wx = 0, float wy = 32, int flags = 0);
-	action native A_OverlayAlpha(int layer, float alpha);
-	action native A_OverlayRenderStyle(int layer, int style);
-	action native A_OverlayScale(int layer, float scalex = 1, float scaley = 0, int flags = 0);
-	action native A_OverlayRotate(int layer, float degrees = 0, int flags = 0);	// [Doruk-Aksoy] uzdoom
-	action native A_OverlayPivot(int layer, float wx = 0.5, float wy = 0.5, int flags = 0);
-	action native A_OverlayPivotAlign(int layer, int halign, int valign);
-	action native A_OverlayVertexOffset(int layer, int index, float x, float y, int flags = 0);
-	action native A_OverlayTranslation(int layer, name trname);
 	action native A_Saw(sound fullsound = "weapons/sawfull", sound hitsound = "weapons/sawhit", int damage = 2, class<Actor> pufftype = "BulletPuff", int flags = 0, float range = 0, float spread_xy = 2.8125, float spread_z = 0, float lifesteal = 0, int lifestealmax = 0, class<BasicArmorBonus> armorbonustype = "ArmorBonus");	// [rc4l] uzdoom@a150e0686
 	action native A_CheckForReload(int counter, state label, bool dontincrement = false);
 	action native A_ResetReloadCounter();

@@ -1967,6 +1967,13 @@ void FBaseCVar::CmdSet (const char *newval)
 		return;
 	}
 
+	// [Doruk-Aksoy] Ported from uzdoom@6225f60eb210fcdf3341b7233854a6715b241ac0: a CVARINFO cheat cvar needs sv_cheats.
+	if ((GetFlags() & CVAR_CHEAT) && !sv_cheats)
+	{
+		Printf("sv_cheats must be true to set this console variable.\n");
+		return;
+	}
+
 	UCVarValue val;
 
 	// Casting away the const is safe in this case.

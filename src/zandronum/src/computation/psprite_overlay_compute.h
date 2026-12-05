@@ -69,4 +69,23 @@ int ComputeOverlayAlign(int current, int requested);
 // [Doruk-Aksoy] A layer's PSPF_ bits from a save before 4567, whose FORCEALPHA, FORCESTYLE, FLIP and INTERPOLATE sat at 6, 7, 8 and 11 rather than UZDoom's 7, 8, 6 and 12.
 unsigned int ComputePSpriteFlagsFromSave(unsigned int saved);
 
+// [Doruk-Aksoy] Whether a weapon change or drop removes a layer: an overlay its weapon made, never a reserved layer or one the player's own states made (UZDoom's Caller).
+bool ComputeWeaponChangeRemovesLayer(int layer, bool pawnOwned);
+
+// [Doruk-Aksoy] Whose state line a psprite command's state is taken from: the held weapon's for any layer, else the player class's for an overlay.
+enum PSpriteLine { kPSpriteLineNone, kPSpriteLineWeapon, kPSpriteLinePawn };
+PSpriteLine ComputePSpriteLine(bool reservedLayer, bool weaponLine, bool pawnLine);
+
+// [Doruk-Aksoy] How many next-state steps lead from `from` to `to` without a jump, 0 when they are the same, -1 when `to` is not among the next `limit`; a client walks its layer that far before taking a server's jump from `to`.
+template <typename State, typename Next>
+int ComputeStepsToState(const State *from, const State *to, Next next, int limit)
+{
+	for (int steps = 0; from != nullptr && steps <= limit; ++steps, from = next(from))
+	{
+		if (from == to)
+			return steps;
+	}
+	return -1;
+}
+
 #endif // ZX_PSPRITE_OVERLAY_COMPUTE_H

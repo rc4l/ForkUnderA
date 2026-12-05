@@ -415,11 +415,12 @@ DEFINE_INFO_PROPERTY(game, S, Actor)
 DEFINE_INFO_PROPERTY(spawnid, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	if (id<0 || id>255)
+	// [Doruk-Aksoy] Ported from uzdoom@b6a4511dd1e74440fad99bc673c1f2b3680dba48: the full WORD range.
+	if (id<0 || id>65535)
 	{
-		I_Error ("SpawnID must be in the range [0,255]");
+		I_Error ("SpawnID must be in the range [0,65535]");
 	}
-	else info->SpawnID=(BYTE)id;
+	else info->SpawnID=(WORD)id;
 }
 
 //==========================================================================

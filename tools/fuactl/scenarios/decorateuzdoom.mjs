@@ -20,7 +20,12 @@ const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
 // [Doruk-Aksoy] The string CVar the cvarstring check reads, with the user variable's name it holds.
 export const CVARINFO_NAME = "zx_varname";
-export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\n`;
+export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar";
+export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\nserver string ${CVARINFO_MIXED} = "MixedVal";\nserver string ${CVARINFO_FLAG} = "NOGRAVITY";\n`
+  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\n`;
+// [Doruk-Aksoy] A skill with UZDoom's HealthFactor and ArmorFactor, each read after its '=' (uzdoom@f7cdb28eac), and a list menu of UZDoom's Size and coloured StaticText.
+export const MAPINFO = 'skill zxfactors\n{\n\tName = "ZX factors"\n\tHealthFactor = 0.5\n\tArmorFactor = 0.5\n}\n';
+export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
 
 // [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
 export function actorDef(name, props = [], states = ["TNT1 A -1", "Stop"], num = null) {
@@ -506,19 +511,45 @@ export const CHECKS = [
         "Held:", 'TNT1 A 0 A_Log("zxcheck nosavegame pass")', spawn("ZxPass_nosavegame", 0, 0, 0),
         "Watch:", "TNT1 A 1", 'TNT1 A 0 A_CheckFlag("NOSAVEGAME", "Watch", AAPTR_TRACER)', spawn("ZxNoSaveFreed", 0, 0, 0), "TNT1 A -1", "Stop"]),
     states: [spawn("ZxNoSaveHolder", 0, 0, 0), "TNT1 A -1", "Stop"] },
-  // [Doruk-Aksoy] uzdoom@62afe5f0a9: CVARINFO's zx_varname holds a user variable's name, which a string parameter takes from GetCVarString.
-  { id: "cvarstring", what: "GetCVarString, a string compared by its text and case, two names regardless of case, and a string parameter given by a call",
-    vars: ["var int user_n;"], states: [`TNT1 A 0 A_SetUserVar(GetCVarString("${CVARINFO_NAME}"), 7)`,
-      jumpIf(all(`GetCVarString("${CVARINFO_NAME}") == "user_n"`, `GetCVarString("${CVARINFO_NAME}") != "USER_N"`, '"Abc" == "aBC"', "user_n == 7"))] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: a quoted string is a name, so a CVar's text compares with one regardless of case, as two names do.
+  { id: "cvarstring", what: "GetCVarString compared with quoted strings, and two quoted strings, regardless of case",
+    vars: ["var int user_n;"], states: [jumpIf(all(`GetCVarString("${CVARINFO_NAME}") == "user_n"`, `GetCVarString("${CVARINFO_NAME}") == "USER_N"`, '"Abc" == "aBC"',
+      `GetCVarString("${CVARINFO_MIXED}") == "mixedval"`, `GetCVarString("${CVARINFO_MIXED}") != "mixedvar"`))] },
   // [Doruk-Aksoy] uzdoom@db9f4c1385: a jump's target as an expression counts frames on from its own, by a user variable when it runs and a constant one now.
   { id: "jumpoffset", what: "a jump target given as a user variable and as a constant expression in parentheses", vars: ["var int user_n;"],
     states: ['TNT1 A 0 A_SetUserVar("user_n", 2)', "TNT1 A 0 A_Jump(256, user_n)", "TNT1 A 0", "Goto Failed",
       "TNT1 A 0 A_JumpIf(user_n == 2, (1 + 1))", "TNT1 A 0", "Goto Failed", "TNT1 A 0", "Goto Passed"] },
-  // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the class's sprite angles, then the setters', each read back by its query.
-  { id: "spriteangle", what: "SpriteAngle, SpriteRotation and +SPRITEANGLE, A_SetSpriteAngle and A_SetSpriteRotation, read by GetSpriteAngle and GetSpriteRotation",
+  // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the class's sprite angles, then the setters', each read back by its query; ours only, as UZDoom reads them only from ZScript.
+  { id: "spriteangle", fua: true, what: "SpriteAngle, SpriteRotation and +SPRITEANGLE, A_SetSpriteAngle and A_SetSpriteRotation, read by GetSpriteAngle and GetSpriteRotation",
     props: ["+SPRITEANGLE", "SpriteAngle 90", "SpriteRotation 45"], states: [need(all(near("GetSpriteAngle()", 90), near("GetSpriteRotation()", 45))),
       "TNT1 A 0 A_SetSpriteAngle(200)", "TNT1 A 0 A_SetSpriteRotation(-30)", 'TNT1 A 0 A_CheckFlag("SPRITEANGLE", "Locked")', "Goto Failed",
       "Locked:", jumpIf(all(near("GetSpriteAngle()", 200), near("GetSpriteRotation()", -30)))] },
+  // [Doruk-Aksoy] uzdoom@b6a4511dd1: a SpawnID past 255, spawned by Thing_SpawnNoFog at the TID the check gives itself.
+  { id: "spawnid", what: "a SpawnID past 255 spawned by Thing_SpawnNoFog", defs: dummy("ZxSpawnId300", ["SpawnID 300"]),
+    states: ["TNT1 A 0 Thing_ChangeTID(0, 9301)", "TNT1 A 0 Thing_SpawnNoFog(9301, 300, 0, 0)", 'TNT1 A 0 A_CheckProximity("Passed", "ZxSpawnId300", 16)'] },
+  // [Doruk-Aksoy] uzdoom@c4f0f95ec8: what a monster-less check aims at, the only actor near it with NOBLOOD.
+  { id: "linetarget", what: "AAPTR_LINETARGET names the actor a non-player aims at", defs: actorDef("ZxAimTarget", [...TARGET_PROPS, "+NOBLOOD"]),
+    states: [spawn("ZxAimTarget", 64, 0, 0), 'TNT1 A 0 A_CheckFlag("NOBLOOD", "Passed", AAPTR_LINETARGET)'] },
+  // [Doruk-Aksoy] uzdoom@ad14caa800, uzdoom@af9478f818: half the reference's 40 height up, its 10 radius ahead, its velocity, and its 20 pitch plus 10.
+  { id: "warpoffsets", what: "A_Warp's height, radius and pitch offsets with WARPF_COPYVELOCITY and WARPF_COPYPITCH", vars: ["var float user_x;"],
+    defs: actorDef("ZxWarpRef", ["+NOGRAVITY", "+NOINTERACTION", "Radius 10", "Height 40"], ["TNT1 A 1", "Stop"]),
+    states: ['TNT1 A 0 A_SetUserVarFloat("user_x", x)', "TNT1 A 0 A_SetPitch(20)",
+      'TNT1 A 0 A_SpawnItemEx("ZxWarpRef", 64, 0, 0, 2, 0, 1, 0, SXF_NOCHECKPOSITION|SXF_ISTARGET|SXF_TRANSFERPITCH)', "TNT1 A 0 A_SetPitch(0)",
+      'TNT1 A 0 A_Warp(AAPTR_TARGET, 0, 0, 0, 0, WARPF_NOCHECKPOSITION|WARPF_COPYVELOCITY|WARPF_COPYPITCH, "", 0.5, 1, 10)',
+      need(all(near("velx", 2), near("velz", 1))), "TNT1 A 0 A_Stop", jumpIf(all(near("x - user_x", 74), near("z", 20), near("pitch", 30)))] },
+  // [Doruk-Aksoy] uzdoom@efce2a200c: WARPF_USETID takes the reference by its TID, 96 to the check's right.
+  { id: "warptid", what: "A_Warp's WARPF_USETID", defs: dummy("ZxWarpTidRef"),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxWarpTidRef", 0, 96, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION|SXF_ISTARGET, 0, 9302)', need(near("GetDistance(true)", 96)),
+      "TNT1 A 0 A_Warp(9302, 0, 0, 0, 0, WARPF_USETID|WARPF_NOCHECKPOSITION)", jumpIf(near("GetDistance(true)", 0))] },
+  // [Doruk-Aksoy] uzdoom@c099cd4581, uzdoom@f787056198: A_SpawnParticle with every argument and flag runs, its particles each machine's own and read by no rpc.
+  { id: "spawnparticle", what: "A_SpawnParticle with every argument and SPF_ flag",
+    states: ['TNT1 A 0 A_SpawnParticle("Red", SPF_FULLBRIGHT|SPF_RELATIVE|SPF_NOTIMEFREEZE, 20, 4, 90, 8, 0, 16, 1, 0, 0.5, 0, 0, -0.05, 0.75, 0.05, 0.1)',
+      "Goto Passed"] },
+  // [Doruk-Aksoy] uzdoom@7973ab9c6b and CVARINFO's cheat: this pk3's CVars of both read their defaults.
+  { id: "cvarkinds", what: "CVARINFO's nosave and cheat CVars", states: [jumpIf(all(`GetCVar("${CVARINFO_NOSAVE}") == 4`, `GetCVar("${CVARINFO_CHEAT}") == 3`))] },
+  // [Doruk-Aksoy] Ours only: UZDoom's DECORATE takes no call where a string or name parameter is wanted, and stops loading.
+  { id: "cvarstringname", what: "a name and a string parameter given by GetCVarString", vars: ["var int user_n;"], fua: true,
+    states: [`TNT1 A 0 A_SetUserVar(GetCVarString("${CVARINFO_NAME}"), 7)`, need("user_n == 7"), `TNT1 A 0 A_CheckFlag(GetCVarString("${CVARINFO_FLAG}"), "Passed")`] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -627,7 +658,8 @@ export function buildMap({ withFua = true } = {}) {
 
 export function buildDecorateUzdoomPk3({ withFua = true } = {}) {
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap({ withFua }), { behavior: behavior({ withFua }) })) },
-    { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }]);
+    { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }, { name: "mapinfo.txt", data: MAPINFO },
+    { name: "menudef.txt", data: MENUDEF }]);
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors: a check with no marker or a fail marker, and the translation and scale checks read off their rows.
