@@ -1,6 +1,6 @@
-**[Inventory](https://zdoom.org/wiki/Classes:Inventory)**
+**[Actor](https://zdoom.org/wiki/Classes:Actor)**
 
-`void A_Overlay (int layer, state st = "", bool nooverride = false)`
+`bool A_Overlay (int layer, state st = "", bool nooverride = false)`
 
 # A_Overlay
 
@@ -12,9 +12,9 @@
 > **Works in netgames.** A player's client runs its own layers and takes each layer's jumps from
 > the server — see [Psprite layers](Psprite_layers.md#availability).
 >
-> **Returns nothing.** GZDoom's `A_Overlay` returns a `bool` reporting whether the overlay was
-> created, which can be tested in an `if`/`else`. ZandroX's returns no value, so `nooverride`
-> can suppress the overlay but cannot tell you that it did.
+> **Returns** whether it set the layer, as UZDoom's does: `false` with no player attached or when
+> `nooverride` kept a layer already there, so `if (A_Overlay(5, "Scope", true))` in a
+> [`{ }` block](UZDoom_features.md) runs only the first time.
 
 ## Usage
 
@@ -33,7 +33,8 @@ Calling `A_Overlay` on a layer that already exists **replaces** its state, resta
 `st` — unless `nooverride` is set.
 
 Only the player's psprites are affected, so this does nothing when called from an actor with no
-player attached.
+player attached. A player class may call it from its own states: such a layer runs the player
+class's states and outlives weapon changes (see [Psprite layers](Psprite_layers.md#layer-lifetime)).
 
 ### Parameters
 

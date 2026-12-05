@@ -160,6 +160,7 @@ struct pspdef_t
 	int			HAlign, VAlign;	// [Doruk-Aksoy] PSPA_* corner the pivot is measured from
 	double		coordx[4], coordy[4];	// [Doruk-Aksoy] each corner's own shift: top left, bottom left, top right, bottom right
 	int			Translation;	// [Doruk-Aksoy] a TRNSLATE translation the layer is drawn in, 0 for none
+	bool		pawnOwned;		// [Doruk-Aksoy] made by the player's own states (UZDoom's Caller is the pawn): runs them as its owner and outlives weapon changes
 
 	// [overlay] Defaults matter now that layers are created on demand.
 	// [Doruk-Aksoy] UZDoom's flags for a weapon's layers: following the weapon and bob, fast under a powerup and sv_fastweapons, pivots by share (reserved layers ignore the first four).
@@ -167,7 +168,7 @@ struct pspdef_t
 	: state(NULL), tics(0), sx(0), sy(0), sprite(0), frame(0), processPending(false),
 	  layer(0), Flags(PSPF_ADDWEAPON | PSPF_ADDBOB | PSPF_POWDOUBLE | PSPF_CVARFAST | PSPF_PIVOTPERCENT), alpha(FRACUNIT),
 	  scalex(FRACUNIT), scaley(FRACUNIT), oldx(0), oldy(0), bInterpolate(false),
-	  rotation(0), pivotx(0), pivoty(0), HAlign(PSPA_LEFT), VAlign(PSPA_TOP), Translation(0)
+	  rotation(0), pivotx(0), pivoty(0), HAlign(PSPA_LEFT), VAlign(PSPA_TOP), Translation(0), pawnOwned(false)
 	{
 		RenderStyle.AsDWORD = 0;
 		for (int i = 0; i < 4; i++)
@@ -198,8 +199,8 @@ struct FPSpriteLayers
 	pspdef_t &operator[](int layer);
 	pspdef_t *Find(int layer) const;			// NULL if the layer is not active
 	void RemoveLayer(int layer);				// no-op on reserved layers
-	void ClearRange(int start, int stop, bool safety);
-	void ClearOverlays();						// remove every non-reserved layer
+	int ClearRange(int start, int stop, bool safety);		// [Doruk-Aksoy] how many active layers it removed
+	void ClearOverlays();						// [Doruk-Aksoy] remove every layer its weapon made (ComputeWeaponChangeRemovesLayer)
 	void ResetToReserved();						// drop everything, recreate the 5 reserved (inactive)
 
 	unsigned int Size() const { return list.Size(); }
@@ -209,6 +210,7 @@ struct FPSpriteLayers
 private:
 	pspdef_t *CreateSorted(int layer);
 	void DeleteAll();
+	template <typename Removes> int RemoveIf(Removes removes);	// [Doruk-Aksoy] removes each layer the test picks, counting the active ones
 };
 
 FArchive &operator<< (FArchive &, FPSpriteLayers &);

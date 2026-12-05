@@ -1237,7 +1237,7 @@ c9150497e3472e1057ed8286237fcf07106a075d	2015-01-07T20:07:40Z	- Move sdlglvideo 
 37321d1d483cee0c01285774921fb861bd6f9c1e	2015-01-07T23:23:14Z	- Implement SDL2 into GZDoom (needs improvements).	adapted	adapted: upstream introduces SDL2 (SDL_CreateWindow/SDL_GL_CreateContext/SDL_SetWindowFullscreen/SDL_GetDisplayMode). We migrated to SDL2 independently and our posix/sdl/sdlglvideo.cpp is ahead of this state -- it adds SDL_WINDOW_RESIZABLE for the windowed-video feature and the 4.1/4.0/3.3 core-profile chain, neither of which upstream has until 2016-08. Not re-ported: taking upstream's form would regress ours. One upstream feature deliberately NOT taken: SDL_WINDOWPOS_UNDEFINED_DISPLAY(vid_adapter) for multi-monitor placement -- vid_adapter is a win32-only CVAR here (win32video.cpp:120, 1-based) and our SDL_WINDOWPOS_CENTERED is deliberate. Per-monitor selection is tracked in features/video-scale/README.md.	zandronum-base
 cab509c4d20f0e5e57099d24792a853a7adaa326	2015-01-08T00:39:29Z	Various improvements to SDL2 video code.	adapted	adapted: took the windowed resolution table (45 -> 56 entries) -- adds 1280x854/1280x1024/1366x768/1440x960/1440x1080 and the modern tail through 3840x2160/4096x2160/5120x2880, and fixes our 2054x1536 typo to 2048x1536. Did NOT take the NextMode/IteratorFS simplification: our SDL2 iterator is a [rc4l] adaptation that dedups consecutive modes differing only in refresh rate, which SDL 1.2 gave upstream for free via SDL_ListModes; upstream's form here would regress it. Note upstream also drops 1680x1050 from the list and we followed, so that size is now only reachable via fullscreen enumeration or vid_setmode.	6845c4ae1
 9044ac9503bed6cc6ae3da83302ea85d799cb12a	2015-01-08T04:31:48Z	Don't free non-registers.	deferred	deferred: ZScript VM register allocator -- guards ExpEmit::Free against returning a non-register (RegType <= REGT_TYPE) to VMFunctionBuilder::Registers. Neither ExpEmit nor VMFunctionBuilder exists here; our base predates the VM (2d87eb0ba, 2014-12-20).	/
-7d0faa5bd5f39f1b5c721e8287f94dc04811a355	2015-01-08T04:42:03Z	Allow multiple actions per frame	deferred	deferred: ZScript VM. "Allow multiple actions per frame" is implemented entirely through the VM compiler -- FxVMFunctionCall, VMFunctionBuilder emission, FStateTempCall, VARF_/PClassActor types, 52 VM references in the diff. Our pre-VM state parser has none of it. A real DECORATE feature, so revisit when the VM lands rather than treating it as noise.	/
+7d0faa5bd5f39f1b5c721e8287f94dc04811a355	2015-01-08T04:42:03Z	Allow multiple actions per frame	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: a frame's several actions are a block of calls.	6203da08c
 1c3561d71e8cec63ff9d0ceab971481dec781432	2015-01-08T08:27:30Z	Merge branch 'master' of https://github.com/rheit/zdoom	skip	skip: merge commit -- no unique content, its changes live in the parents	/
 df93d1a9f1765f95c702485993cc3b1d81fc04db	2015-01-08T08:27:42Z	Merge branch 'SDL2_gz' of https://github.com/edward-san/zdoom	skip	skip: merge commit -- no unique content, its changes live in the parents	/
 f3cc872677f49be11398b0315049a88918372a8f	2015-01-08T10:50:23Z	Added Retina/HiDPI option to video mode menu (OS X only)	ported	ported: Retina/HiDPI option added to the VideoModeMenu under IfOption(Mac). Both prerequisites are present -- vid_hidpi is a real CVAR here (posix/cocoa/i_video.mm:120) and the menu parser handles the Mac option (menu/menudef.cpp:171). menudef.txt kept LF line endings. Verified the lump parses by loading the engine with a freshly packed pk3.	3143b9d60
@@ -1248,7 +1248,7 @@ e569c3ab39d4faf4ebac6fc87f7ce61e3a756e58	2015-01-08T18:59:03Z	Merge branch 'pill
 67b68e6b486f06eebfce48dd57a64783c77ec93a	2015-01-08T19:00:43Z	Merge branch 'pillar_tag0' of https://github.com/edward-san/zdoom	skip	skip: merge commit -- no unique content, its changes live in the parents	/
 df2e7c37fbccf9c3e28533ed4acaeb299563fa95	2015-01-08T19:01:29Z	Merge branch 'master' of https://github.com/rheit/zdoom	skip	skip: merge commit -- no unique content, its changes live in the parents	/
 43ea0250d1391cf46e14bc06423f390978e1094e	2015-01-08T19:02:06Z	Merge branch 'SDL2_gz_fix' of https://github.com/edward-san/zdoom	skip	skip: merge commit -- no unique content, its changes live in the parents	/
-649875b17e78a504880e9c8914c512b527b5f224	2015-01-09T03:36:42Z	Add if/else blocks for action sequences	deferred	deferred: ZScript VM. if/else blocks in action sequences, built on the same FxVMFunctionCall/VMFunctionBuilder machinery as uzdoom@7d0faa5bd. Real DECORATE feature; revisit with the VM.	/
+649875b17e78a504880e9c8914c512b527b5f224	2015-01-09T03:36:42Z	Add if/else blocks for action sequences	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: if/else in a block.	6203da08c
 9b81e0e5971625b1d6fde5cc5c5812d98d567ec6	2015-01-11T05:00:45Z	16-byte align frames on the VMFrameStack	deferred	deferred: ZScript VM -- 16-byte alignment of frames on the VMFrameStack allocator. Touches only src/zscript/vm.h and vmframe.cpp, the VM execution core, which docs/zscript-insulation.md holds out of the tree. Revisit when the VM is taken; nothing here is gameplay.	/
 bd3e49c0e844c1ae03b3c315902b984b8fe75776	2015-01-11T05:02:00Z	Make actor damages readable from DECORATE (again)	deferred	deferred: ZScript VM. Adds an FxDamage expression node (ExpEmit Emit(VMFunctionBuilder*)) plus NAME_Damage, because the VM turned the damage property into a function pointer and broke reading it from DECORATE -- hence "(again)". We never had that regression: damage is already readable here via DEFINE_MEMBER_VARIABLE(Damage, AActor) (thingdef_expression.cpp:87) and `native int damage` in the actor lump. Revisit only if the VM is taken, and then the fix is needed to RESTORE what already works.	/
 5336f1085c327ca06f5f549448c5cc594a4fe7b2	2015-01-11T08:30:30Z	Fixed incorrect value that I_FPSTime() may return when OS X thread-based timer implementation is used	ported	ported: taken as part of the 108dcf122 end state, vendored byte-identical at f7e67f0. Every change of this commit lives inside posix/cocoa and is present in that snapshot; it was never separately built here (the OpenAL-series precedent)	f7e67f0
@@ -1763,7 +1763,7 @@ c75a762e7eb7c905536a1ba4017504c1eff49698	2015-05-01T18:27:42Z	Merge branch 'mast
 16d87f4a8cd6ac71412c560a2152af6cc6916552	2015-05-02T15:00:16Z	Merge pull request #325 from edward-san/lookuplevelname_fix	pending		/
 db8cd859a6e87f8798d623e1e3d7d87f206aa848	2015-05-02T19:29:29Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 48ae605b7d2202d64fa1aafe62f83ea65b35823c	2015-05-02T20:44:31Z	Merge branch 'master' into scripting	pending		/
-99fc685a0170de6d023089c41269eda7c33e57e7	2015-05-02T20:57:29Z	- allow linefeed before braces starting a compound state action definition.	pending		/
+99fc685a0170de6d023089c41269eda7c33e57e7	2015-05-02T20:57:29Z	- allow linefeed before braces starting a compound state action definition.	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: a block's brace may open on the next line.	6203da08c
 6996a15235a1eb2f167ca0bc2657731c58276004	2015-05-02T21:44:54Z	- fixed some overlooked merging problem.	pending		/
 6639f871c6fcb0386c5791edcf73c1f927b1241b	2015-05-03T22:55:01Z	- Fixed A_SetRipMin/Max not working properly.	pending		/
 9c43260ecb170e252433ae597fc60d658bea0409	2015-05-04T06:26:28Z	Merge pull request #327 from MajorCooke/ripminmaxfix	pending		/
@@ -2723,7 +2723,7 @@ a85a8c1465ea905c0fbbf65b2fa1a3acea1f6146	2016-02-05T15:14:45Z	- changed mirror h
 3ad2e4191dd584153905de8c5597e1df2dc5b25c	2016-02-05T22:08:20Z	Remove fudging from the end of (O)WallMost	pending		/
 94b7ef72ca680fcdfa4773e2410f7e9947cd2a56	2016-02-05T22:15:56Z	- more cleanup on portal implementation:	pending		/
 1201ad03665c6c5de31d67bc5e85da9b7e57abf6	2016-02-05T22:16:06Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
-cb6504669d1b69172b4fdb69d1a9fe170568288e	2016-02-05T22:34:51Z	Add return statements for DECORATE.	pending		/
+cb6504669d1b69172b4fdb69d1a9fe170568288e	2016-02-05T22:34:51Z	Add return statements for DECORATE.	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: return in a block.	6203da08c
 e88901f4b788b786662efff4d40a0d1717a26445	2016-02-05T22:51:28Z	- added the EE-Extradata parser I wrote for GZDoom so I can use the Vaporware demo map for testing portal stuff.	pending		/
 95f3a9909cb1d361ecea7fa99a229eafc0c067de	2016-02-05T22:51:50Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 ee3c41bf7bc75b4702ccd17d9d724f1bbba5b928	2016-02-05T23:19:38Z	- fixed: The minimum parameter count for an action function is 3, so the DEHSUPP parser needs to take this into account when validating the code pointers.	pending		/
@@ -2907,7 +2907,7 @@ f650bbfe1511e5c7151bd777ad59be4f5b68f1b9	2016-02-17T23:17:07Z	- Revert unneeded 
 d61ae910b49f4f5368a08d499ba6f3f9bee3f6fd	2016-02-17T23:24:18Z	Merge pull request #569 from edward-san/pain-hotfix	pending		/
 f338e5f1c4c48cc3e53035bc7a4b882248e68319	2016-02-18T22:13:02Z	- Apply the fast math flags for non-MSVC, too.	pending		/
 02474dd1aa60e9f57d536d39a7f8d5c30273af1e	2016-02-19T00:50:28Z	Merge pull request #571 from edward-san/fast-math-nonmsvc	pending		/
-b2ccd0bd28475793b8f16fb3324ed393bdef5e9a	2016-02-19T02:39:40Z	Use action function return value to make state jumps happen	pending		/
+b2ccd0bd28475793b8f16fb3324ed393bdef5e9a	2016-02-19T02:39:40Z	Use action function return value to make state jumps happen	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: a returned state-returning call's jump is taken, a bare call's dropped; actions UZDoom declares void or bool set their state themselves.	6203da08c
 b8a16600ac870da0be092aeb21d65458b2058aee	2016-02-19T03:39:13Z	Braces around ACTION_RETURN used in an if are no longer optional	pending		/
 ade780d810c5bf346fc8a8f99e4e272a97c1fc5c	2016-02-19T04:05:10Z	Redo ACustomInventory::CallStateChain to check return types	pending		/
 b1098ede9306e43ea90814b1ccaee61a0291a26e	2016-02-19T04:05:16Z	Restore "direct" call optimization for DECORATE	pending		/
@@ -2924,7 +2924,7 @@ a31bd78abe33a0c85ee1011fd57d365e84945842	2016-02-19T06:29:19Z	Fix definitions of
 6e6ddfbc25380d5e8fa6a62a13267f7cfdd8c324	2016-02-19T15:14:52Z	Merge remote-tracking branch 'remotes/zdoom/master'	pending		/
 0a539ed2d5c9f9b4bbb6d9af528ee3d3591a9727	2016-02-19T16:40:08Z	- fixed: fake contrast was not applied.	pending		/
 80d49d6bb91856020e04ba837c4bb7a0668742e3	2016-02-19T22:31:53Z	Fix crash when parsing an empty action list for DECORATE	pending		/
-4770dc2dfbeaf8749589c4feedc104f26e5aaf6b	2016-02-19T22:38:30Z	Fix improper detection of if statements returning	pending		/
+4770dc2dfbeaf8749589c4feedc104f26e5aaf6b	2016-02-19T22:38:30Z	Fix improper detection of if statements returning	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: return paths are judged per path; a block returning a state on some paths and running off its end on others loads by decision.	6203da08c
 bd67f3b3e5bbc1878509d051d76ed89b8a3b43d6	2016-02-20T01:20:43Z	- added skybox cast for GL code.	pending		/
 9af5dd357fcd3c6777c7c922bbf955191513159a	2016-02-20T01:20:55Z	- removed the camera adjustment in FGLRenderer::SetViewArea because this had already been done by R_SetupFrame.	pending		/
 cb0e7c6ca5a7d8dcd4dd6b2730d48b0610ebd5c1	2016-02-20T01:22:08Z	- fixed some issues with P_FindFloorCeiling rework.	pending		/
@@ -2959,7 +2959,7 @@ dfd7e08307af6cca6dab492a5218b31e86f1a2a4	2016-02-21T00:55:15Z	Merge branch 'mast
 5e298173f7c7367d7acbf426a8908b1e36d78146	2016-02-21T03:34:58Z	Redo ACTION_RETURN macros so they can be treated like return statements	pending		/
 cab39973df3534521644f827f8e16d7fbdb0f7bf	2016-02-21T03:52:29Z	Add PARAM_STATE_NOT_NULL for the A_Jump* functions	pending		/
 e7b9e7e95509832f32dae330eb53e250d5a7eea3	2016-02-21T04:05:17Z	Rename A_Int/A_Bool/A_State to int/bool/state	pending		/
-19af8a3a8243af25510dffa76f1c4f6625e39f44	2016-02-21T05:14:14Z	Change error message for missing return	pending		/
+19af8a3a8243af25510dffa76f1c4f6625e39f44	2016-02-21T05:14:14Z	Change error message for missing return	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: mixed returns load by decision, so there is no missing-return error to word.	6203da08c
 939823a1413d3485e8e9f39adbdc5f6862fe0874	2016-02-21T08:19:15Z	Restored layout of Video Options menu	pending		/
 8f536323175e438a0fcbb34cc06ce0a66a67d405	2016-02-21T10:37:31Z	- externalized the GZDoom-exclusive strings in Menudefs.enu	pending		/
 70c663b253b6ed7c09d0aff287b46ec14962316e	2016-02-22T01:21:39Z	Revert "Add PARAM_STATE_NOT_NULL for the A_Jump* functions"	pending		/
@@ -3060,7 +3060,7 @@ fadc7de63643fb0d1218b088720376aee5ac3309	2016-02-29T00:36:39Z	- added a sight ch
 5e7ecb3c4452a3ec21c70c7562e1e574bf6fc1b2	2016-03-01T00:53:09Z	- hm. I thouggr thia has been saved before committing.	pending		/
 15b6c117485b32e0ab70529487104611a5fbbcb6	2016-03-01T01:06:31Z	- did some cleanup on FPathTraverse::PortalRelocate.	pending		/
 f23c0121c562e33e999a693a8835a7a7fac84033	2016-03-01T03:11:59Z	Use new type system with DECORATE	pending		/
-cb1d9597f2d9c990ff291dbad6040948c9593f3f	2016-03-01T03:40:10Z	Allow `if {} else if {}` with DECORATE	pending		/
+cb1d9597f2d9c990ff291dbad6040948c9593f3f	2016-03-01T03:40:10Z	Allow `if {} else if {}` with DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: else if.	6203da08c
 fb8d8dc775708b9c487f3cdbb40a95019adcd519	2016-03-01T03:44:12Z	Remove "state" from "Invalid state parameter" error message	pending		/
 92f74634d6bbe961dbd795216134c12680bf88b1	2016-03-01T04:08:06Z	Remove FxParameter and use a single function instead	pending		/
 7c9fd12fc032ef489dd39cb10b7ee45b5d909e10	2016-03-01T04:26:05Z	Don't generate code to call DECORATE cast functions	pending		/
@@ -4085,7 +4085,7 @@ bc334ccc9f5255079754da0e15dbe3ee0ea5a570	2016-06-02T22:50:11Z	Avoid creating the
 eeff17c550e2aeaf3bdbe51b81f832d63f5e6752	2016-06-02T22:50:12Z	Account for this on the renderer's side instead	pending		/
 6160675e080355f35206af2164306a29be3af4be	2016-06-03T10:42:08Z	Added a few more SSE drawers	pending		/
 373b59b94fa93b78527c50a0af9aea84e09a569b	2016-06-03T12:06:44Z	Fix dovline4 being a define on X64_ASM	pending		/
-afa708c138f0c28cf348e5c1eabf208f386d226f	2016-06-03T17:18:58Z	Allow psprite layers to be manipulated directly from the player's own body	pending		/
+afa708c138f0c28cf348e5c1eabf208f386d226f	2016-06-03T17:18:58Z	Allow psprite layers to be manipulated directly from the player's own body	adapted	p_pspr.cpp: the overlay functions are Actor's; a player class's layers run as the pawn's, tick with no weapon and outlive weapon changes (pawnOwned, SAVEVER 4568), sent to clients with the player's state.	6203da08c
 0b88bae458f4cf795028985c59bee6e75e442727	2016-06-03T17:46:31Z	The strife firehands now make proper use of the psprite layers	pending		/
 af02bafdeb4a96e091f6ff8608d3d82278bf7c3e	2016-06-03T20:57:36Z	Fixed missing some columns in transparency rendering	pending		/
 8a08fb2f6aa497d583a775cb6ddae191154a15c6	2016-06-04T18:52:56Z	- fixed nullptr/bool mixup.	pending		/
@@ -4189,8 +4189,8 @@ de55d693f90c4a0ff836fa80221f8d0c2da8dd3a	2016-06-19T10:59:46Z	- Fixed ACS Single
 e72a032a114c7710112534157abad8fa300c2f7d	2016-06-19T21:12:10Z	Fixed alpha channel issue with textures	pending		/
 b3220437249587d1aeeeb509a43d70b067fdff7f	2016-06-19T21:13:16Z	Merge remote-tracking branch 'upstream/master' into truecolor	pending		/
 d3bc68a160be4b6549f68454b308ad66c62e1d50	2016-06-19T21:37:22Z	Disabled the AVX intrinsics	pending		/
-dd410876cfc16e71cdc42bef49c6db399773ad60	2016-06-19T23:15:49Z	Added A_ClearOverlays(int start, int stop, bool safety).	pending		/
-2b91db7b3aedba763014519a36c4f4432c4d69a0	2016-06-19T23:15:50Z	Refactored A_ClearOverlays.	pending		/
+dd410876cfc16e71cdc42bef49c6db399773ad60	2016-06-19T23:15:49Z	Added A_ClearOverlays(int start, int stop, bool safety).	adapted	p_pspr.cpp: A_ClearOverlays(start, stop, safety) gives how many layers it cleared.	6203da08c
+2b91db7b3aedba763014519a36c4f4432c4d69a0	2016-06-19T23:15:50Z	Refactored A_ClearOverlays.	adapted	p_pspr.cpp: ClearRange and ClearOverlays share one RemoveIf that counts what it removes; a weapon change keeps the pawn's layers.	6203da08c
 30880aab79cb410d7d3a354cb37755e277fe4a26	2016-06-19T23:15:50Z	And a bit more optimization...	pending		/
 ecfa7415b3216ad7e6af82453703a3f6a46129a1	2016-06-19T23:15:51Z	This small change was left out by mistake.	pending		/
 e02ed3a6f7011a2fdce38dcb979d5e43234211c0	2016-06-19T23:15:51Z	Take in the targeter layers if someone disables the safety and uses 0 for start and stop.	pending		/
@@ -4360,10 +4360,10 @@ b8abec4e1fb9f83ffa85d212605b2fa46262b7fe	2016-07-28T07:20:48Z	Merge branch 'mast
 5849c830289fb74022bee01df6e924f0102a147f	2016-07-29T19:31:20Z	Added bloom and tonemap to menus Added gl_renderbuffers CVAR that disables render buffers Added patch shader support to FShaderProgram Added OpenGL 2 fallback support to render buffers	pending		/
 9bfce5b6eafa5ddadc027d6567f43fb1dcf9ef2c	2016-07-29T22:02:26Z	Moved post processing effects to its own file	pending		/
 dfed6ac1fb93ac182cb62deb347fa65ae00fe034	2016-07-29T22:26:40Z	Added SpriteAngle and SpriteRotation properties.	adapted	SpriteAngle/SpriteRotation in ZxActorExt, drawn by features/sprites spriteframe_compute, sent as SPRITEORIENT_SPRITEANGLES (features/decorate-uzdoom)	708187d12
-c4eafc1c38c9da6502a3971c2e379821673d3bc8	2016-07-29T22:26:41Z	DECORATE can now handle jump statements	pending		/
-d1749233ec64983e2baa278d75174149f7656f45	2016-07-29T22:26:41Z	Added while loops to DECORATE	pending		/
-e2fa8c2257244283afa13793844d50c3b1fcea2a	2016-07-29T22:26:41Z	Added do-while loops to DECORATE	pending		/
-d0b953cbb7ea855f5bf596e9ec6cbc3cb9309b16	2016-07-29T22:26:42Z	Added for loops to DECORATE	pending		/
+c4eafc1c38c9da6502a3971c2e379821673d3bc8	2016-07-29T22:26:41Z	DECORATE can now handle jump statements	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: break and continue.	6203da08c
+d1749233ec64983e2baa278d75174149f7656f45	2016-07-29T22:26:41Z	Added while loops to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: while, within a 1,048,576-step budget per run.	6203da08c
+e2fa8c2257244283afa13793844d50c3b1fcea2a	2016-07-29T22:26:41Z	Added do-while loops to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: do-while, within the step budget.	6203da08c
+d0b953cbb7ea855f5bf596e9ec6cbc3cb9309b16	2016-07-29T22:26:42Z	Added for loops to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: for, within the step budget.	6203da08c
 167cb285635b136d89a92bf95ecb768f72dfc34d	2016-07-29T22:26:55Z	Added GetProximity(classname, distance, flags, ptr).	pending		/
 13fa06fe7a4c9c3d97a89bdb43175c960f710153	2016-07-29T22:27:12Z	Renamed GetProximity to CountProximity.	pending		/
 f4cbde856b6479b8a1f74f5d6942fb6899bcc699	2016-07-29T22:30:27Z	Merge branch 'bloom' of https://github.com/dpjudas/zdoom	pending		/
@@ -4436,14 +4436,14 @@ d4615861aef3655156ae11142765ff8ec311ae1b	2016-08-06T22:41:17Z	Fix missing FGLRen
 5b079dd40bbbd83617e62b66c62a04c26dd57023	2016-08-07T09:32:55Z	Fixed wrong height of player coordinates text	pending		/
 5a66fdf9be3f2dfac07d80b7761b82a8802ef76d	2016-08-07T18:55:16Z	- Hide Clang -Winconsistent-missing-override warnings in non-Apple targets, too.	pending		/
 ab837b608d2ad3dba4f9be2a1749a53f8048d0c9	2016-08-07T20:04:16Z	- compatibility optioned triggering sector actions by indirectly initiated teleports	pending		/
-078881a941958b92d76e10d87370fdc00971801d	2016-08-07T20:09:59Z	Parse statements as expressions in sequences	pending		/
+078881a941958b92d76e10d87370fdc00971801d	2016-08-07T20:09:59Z	Parse statements as expressions in sequences	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: calls with or without parentheses and assignments as statements.	6203da08c
 a4142ad9fba4fb26eea2b60277012d6f78dc7766	2016-08-07T20:09:59Z	Re-allow action function calls with no argument list in sequences	pending		/
 db9f4c13857f785b589bfdb01684c38557611a79	2016-08-07T20:10:00Z	Re-allow indexes as state parameter in sequences	adapted	jump offsets in thingdef_parse via CreateJumpOffset (features/decorate-uzdoom decorateexpr)	708187d12
-2ef51d0d501dccf4d2151f0a2cc85802e7758153	2016-08-07T20:10:00Z	Re-allow casts in sequences	pending		/
-8437313e7c2d5d8c2db8419da8c00cf4b0759cdf	2016-08-07T20:10:01Z	Added post/pre increment/decrement operators to DECORATE	pending		/
-90cc79a902002c68f5a910dccee1b9e018024459	2016-08-07T20:10:01Z	Added the direct assignment operator to DECORATE	pending		/
-e79c0225ed7a635870f1d22e31cc9ad45be5fb2f	2016-08-07T20:10:02Z	Added all compound assignment operators to DECORATE	pending		/
-b97024b710ff796391f0c7dda9606b38d8e4608b	2016-08-07T20:10:02Z	The return statement now accepts any expression as its return value	pending		/
+2ef51d0d501dccf4d2151f0a2cc85802e7758153	2016-08-07T20:10:00Z	Re-allow casts in sequences	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: bool(), int() and float() casts.	6203da08c
+8437313e7c2d5d8c2db8419da8c00cf4b0759cdf	2016-08-07T20:10:01Z	Added post/pre increment/decrement operators to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: ++ and -- on the same targets.	6203da08c
+90cc79a902002c68f5a910dccee1b9e018024459	2016-08-07T20:10:01Z	Added the direct assignment operator to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: = on user variables and arrays, and on angle, pitch, roll, alpha, scalex, scaley through their A_ setters; other native fields are a load error.	6203da08c
+e79c0225ed7a635870f1d22e31cc9ad45be5fb2f	2016-08-07T20:10:02Z	Added all compound assignment operators to DECORATE	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: compound assignments on the same targets.	6203da08c
+b97024b710ff796391f0c7dda9606b38d8e4608b	2016-08-07T20:10:02Z	The return statement now accepts any expression as its return value	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: return takes any expression: a state, a state call, or a value for CallStateChain.	6203da08c
 9a5cbbe6d8d49740caa94f17eb9eca0bc19e0f5a	2016-08-07T20:13:55Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 def3ad7533693978b9a546967219e0c900af94c4	2016-08-08T10:13:09Z	- refactored all 2D drawing to use its own vertex buffer which does not need to be mapped permanently.	pending		/
 9ab9548723e1c258cfa713799b9c6cf12ccc927d	2016-08-08T10:19:37Z	Additional fix for splitting of complex wall in compatibility renderer	pending		/
@@ -5260,7 +5260,7 @@ cfbcfc440d134f6ed6642b45456bce449b6c0864	2016-10-19T11:07:44Z	- 'fixed' local va
 6a7bb43ce1853b95c970bae02d9581c6d4454123	2016-10-19T12:32:28Z	Fix clipping bug	pending		/
 458c68775f4adee9df0f57081296c6d1c0d4e67e	2016-10-19T12:36:54Z	- fixed handling of loop statements.	pending		/
 ea72152c312842d7b59e30a0286e69a6b0de05af	2016-10-19T13:43:10Z	Add doom style column clipping to triangle drawer	pending		/
-8a6230d64a23a8c51e5dc519322ceddc0ca51032	2016-10-19T14:15:02Z	- Renamed FxSequence to FxCompoundStatement. - fixed: The state parser was unable to accept empty anonymous functions, which should be treated as if there is none at all.	pending		/
+8a6230d64a23a8c51e5dc519322ceddc0ca51032	2016-10-19T14:15:02Z	- Renamed FxSequence to FxCompoundStatement. - fixed: The state parser was unable to accept empty anonymous functions, which should be treated as if there is none at all.	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: empty blocks load; the FxCompoundStatement rename is VM-only.	6203da08c
 d5865a46a0684420df276fb9d95ccc66eefb953e	2016-10-19T15:44:50Z	Move triangle drawer into a command and change the sky code to use it if r_cubesky is enabled	pending		/
 2d85efce2ad0ae4150223979e26997f8d11e3f87	2016-10-19T17:05:48Z	- added processing of compound statements to the compiler. This means that anonymous functions without control statements are generating code now. - added local variable declarations to the code generator. This is not tested yet, that will come with the next commit.	pending		/
 4ccb69fa614ebb9a276a4e093022de44db31466c	2016-10-19T21:21:09Z	Palette version of sky drawers	pending		/
