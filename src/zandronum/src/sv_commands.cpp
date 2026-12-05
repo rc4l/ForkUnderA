@@ -536,6 +536,39 @@ void SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *ps
 
 //*****************************************************************************
 //
+// [MGOOOOOO] features/burrow: a missile's burrow, the run the server follows, so a client's copy follows the same tunnel.
+void SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingBurrow command;
+	command.SetActor( pActor );
+	command.SetX( run.x );
+	command.SetY( run.y );
+	command.SetZ( run.z );
+	command.SetVelX( run.vx );
+	command.SetVelY( run.vy );
+	command.SetVelZ( run.vz );
+	command.SetGravity( run.gravity );
+	command.SetOutcome( run.outcome );
+	command.SetFaces( run.faces );
+	command.SetSides( run.sides );
+	command.SetUEntry( run.uEntry );
+	command.SetUIn( run.uIn );
+	command.SetUOutStart( run.uOutStart );
+	command.SetUOut( run.uOut );
+	command.SetUExit( run.uExit );
+	command.SetTIn( run.tIn );
+	command.SetTOutStart( run.tOutStart );
+	command.SetTOut( run.tOut );
+	command.SetT( run.t );
+	command.SetFlags( run.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 // [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

@@ -1,0 +1,191 @@
+// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, and still inside the wall when a client joins, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out) and the struck monster's health agrees.
+//
+// usage:  node scenarios/netburrow.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
+import { THING } from "../src/doomnums.mjs";
+import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
+import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import * as cap from "../src/capture.mjs";
+
+const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+const WALL = { texturemiddle: "STARTAN2" };
+const SPOT_TID = 10;
+
+// [MGOOOOOO] Each map: the actors puke 1 spawns at spots SPOT_TID.. (class, x, y, z), and whether a client joins while the drill is inside the wall, read as it flies out.
+export const MAPS = {
+  MAP01: { title: "Through a wall", spawn: [["ZXNetDrill", 496, 128, 64]] },
+  MAP02: { title: "Strikes coming out", spawn: [["ZXNetDummy", 600, 128, 0], ["ZXNetDrillStrike", 496, 128, 32]] },
+  // [MGOOOOOO] A joiner's copy arrives inside the wall and could not plan the rest itself; without the server's run it is still in the wall when the server's flies out.
+  MAP03: { title: "Joined mid-burrow", spawn: [["ZXNetDrillSlow", 496, 128, 64]], lateJoin: true },
+};
+
+// [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, with player starts in the west.
+export function buildMap(map) {
+  const m = new UdmfMap();
+  m.room(0, 0, 512, 256, ROOM, () => ({ side: WALL }));
+  m.room(576, 0, 1024, 256, ROOM, () => ({ side: WALL }));
+  MAPS[map].spawn.forEach(([, x, y, height], i) => m.thing({ x, y, height, angle: 0, type: THING.MapSpot, id: SPOT_TID + i }));
+  for (const [type, y] of [[1, 32], [2, 224], [3, 192]]) m.thing({ x: 64, y, angle: 0, type });
+  return m;
+}
+
+export const DECORATE = `
+Actor ZXNetDrill
+{
+  Projectile
+  Radius 8
+  Height 8
+  Damage 0
+  +CANBURROW
+  BurrowCount 1
+  States
+  {
+  Spawn:
+    BAL1 A -1 NoDelay A_ChangeVelocity(10, 0, 0, CVF_REPLACE)
+    Stop
+  Death:
+    BAL1 A -1
+    Stop
+  }
+}
+
+Actor ZXNetDrillSlow : ZXNetDrill
+{
+  BurrowEnterTime 1050
+}
+
+Actor ZXNetDrillStrike : ZXNetDrill
+{
+  Damage 5
+}
+
+Actor ZXNetDummy
+{
+  Monster
+  Radius 16
+  Height 56
+  Health 1000
+  PainChance 0
+  States
+  {
+  Spawn:
+    TROO A -1
+    Stop
+  }
+}
+`;
+
+// [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east.
+export function behavior(map) {
+  const { spawn } = MAPS[map];
+  const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [i, SPOT_TID + i, 0, 0]), PCD.DROP]);
+  return acsScripts([{ code: [...code, PCD.TERMINATE], open: false, number: 1 }], spawn.map(([cls]) => cls), { enhanced: true });
+}
+
+export function buildNetBurrowPk3() {
+  const maps = Object.keys(MAPS);
+  return pk3([
+    ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), { behavior: behavior(map) })) })),
+    { name: "decorate.txt", data: DECORATE },
+    { name: "mapinfo.txt", data: maps.map((map) => `map ${map} "${MAPS[map].title}"\n{\n}\n`).join("") },
+  ]);
+}
+
+// [MGOOOOOO] How far a client's copy may rest from the server's; each drill ends in an explosion, whose command carries the server's place.
+export const REST_UNITS = 2;
+// [MGOOOOOO] How far a copy read mid-flight may trail the server's: 10 a tic over a 100 ms ping's few tics and the reads' spread; one left in the wall trails by over a hundred.
+export const FLIGHT_UNITS = 80;
+// [MGOOOOOO] How far a copy read while the drill sinks in (24 units over 30 seconds) may sit from the server's; one that never had the server's run flew on at 10 a tic.
+export const DIG_UNITS = 8;
+
+// [MGOOOOOO] What is wrong with one machine's actors of these classes against the server's: missing, more than `units` elsewhere, or (for a monster) a different health.
+export function judgeCopies(server, client, classes, units = REST_UNITS) {
+  const faults = [];
+  for (const cls of classes) {
+    const s = server.find((a) => a.c === cls), c = client.find((a) => a.c === cls);
+    if (!s) { faults.push(`the server holds no ${cls}`); continue; }
+    if (!c) { faults.push(`holds no ${cls}`); continue; }
+    const apart = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z);
+    if (apart > units) faults.push(`its ${cls} rests at (${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}), ${apart.toFixed(1)} from the server's`);
+    if (s.health !== undefined && s.player === -1 && cls === "ZXNetDummy" && s.health !== c.health) faults.push(`its ${cls} has ${c.health} health where the server's has ${s.health}`);
+  }
+  return faults;
+}
+
+// [MGOOOOOO] The server's own outcome: a drill through the wall, its one burrow spent, explodes on the east room's far wall, and the struck monster lost health.
+export function judgeServer(map, actors) {
+  const drill = actors.find((a) => /^ZXNetDrill/.test(a.c));
+  if (!drill) return ["the server holds no drill"];
+  if (MAPS[map].lateJoin)
+    return drill.x > 640 && drill.x < 1000 ? [] : [`the server's drill was at x ${drill.x.toFixed(1)} when read, not flying out of the wall`];
+  if (map === "MAP02") {
+    const dummy = actors.find((a) => a.c === "ZXNetDummy");
+    if (!dummy || dummy.health >= 1000) return ["the server's monster was never struck"];
+    return drill.x > 576 && drill.x < 600 ? [] : [`the server's drill exploded at x ${drill.x.toFixed(1)}, not at the far face`];
+  }
+  return drill.x > 1000 ? [] : [`the server's drill ended at x ${drill.x.toFixed(1)}, short of the east room's far wall`];
+}
+
+const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+
+// [MGOOOOOO] Polls the server until its drill is past x, or two minutes of play have gone by.
+async function waitServerDrillPast(sc, x) {
+  for (let i = 0; i < 1400; i++) {
+    const drill = (await actorsOf(sc)).find((a) => /^ZXNetDrill/.test(a.c));
+    if (drill && drill.x > x) return;
+    await cap.waitTics(sc, 3);
+  }
+}
+
+export async function judgeNetplay(set, label, { map }) {
+  const sc = set.server.c;
+  let joinedLate = "";
+  if (MAPS[map].lateJoin) {
+    // [MGOOOOOO] The drill is fired a second into the join, so it is digging while the joiner connects and takes its full update.
+    const joining = addClient(set, { role: "player" });
+    await cap.waitTics(sc, 35);
+    await cap.exec(sc, "puke 1");
+    await joining;
+    // [MGOOOOOO] The 30-second dig outlasts a join, but a joiner that arrived with the drill already out tested nothing.
+    const drill = (await actorsOf(sc)).find((a) => /^ZXNetDrill/.test(a.c));
+    if (!drill || drill.x > 584) joinedLate = `the joiner arrived with the drill ${drill ? `already out at x ${drill.x.toFixed(1)}` : "gone"}`;
+  }
+  else await cap.exec(sc, "puke 1");
+  // [MGOOOOOO] The joined drill is read as soon as the server's is out past x 650 and flying, the rest once their drills have ended.
+  const midFlight = !!MAPS[map].lateJoin;
+  const dig = [];
+  if (midFlight) {
+    await cap.waitTics(sc, 35);
+    const digging = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+    for (const [i, c] of set.clients.entries()) {
+      const faults = judgeCopies(digging[0], digging[i + 1], MAPS[map].spawn.map(([cls]) => cls), DIG_UNITS);
+      if (faults.length) dig.push(`${c.role} player ${c.player} while digging: ${faults.join("; ")}`);
+    }
+    await waitServerDrillPast(sc, 650);
+  }
+  else await cap.waitTics(sc, 105);
+  const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  const server = reads[0];
+  const classes = MAPS[map].spawn.map(([cls]) => cls);
+  const lines = [];
+  let failed = 0;
+  const own = [...(joinedLate ? [joinedLate] : []), ...dig, ...judgeServer(map, server)];
+  lines.push(own.length ? `FAIL ${label} server: ${own.join("; ")}` : `PASS ${label} server: burrowed as offline`);
+  if (own.length) failed++;
+  for (const [i, c] of set.clients.entries()) {
+    const faults = judgeCopies(server, reads[i + 1], classes, midFlight ? FLIGHT_UNITS : REST_UNITS);
+    const name = `${label} ${c.role} player ${c.player}`;
+    lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: where the server's are`);
+    if (faults.length) failed++;
+  }
+  return { lines, failed };
+}
+
+export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
+];
+
+runScenarioIfMain(import.meta.url, () => ({ name: "netburrow", wad: buildNetBurrowPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -552,9 +552,74 @@ bool ComputeBurrowSpent(int burrowCount, int burrowsDone)
 	return burrowCount > 0 && burrowsDone >= burrowCount;
 }
 
-bool ComputeClientHoldsForBurrow(bool serverOwned, bool isMissile, int surfaces, bool spent)
+int ComputeToRaw16(double v)
 {
-	return serverOwned && isMissile && surfaces != SURF_None && !spent;
+	const double raw = std::round(v * 65536.0);
+	return (int)std::max(-2147483648.0, std::min(raw, 2147483647.0));
+}
+
+namespace
+{
+double FromRaw16(int raw)
+{
+	return raw / 65536.0;
+}
+} // namespace
+
+WireRun ComputeRunToWire(const BurrowRun &run)
+{
+	WireRun w;
+	w.x = ComputeToRaw16(run.flight.x);
+	w.y = ComputeToRaw16(run.flight.y);
+	w.z = ComputeToRaw16(run.flight.z);
+	w.vx = ComputeToRaw16(run.flight.vx);
+	w.vy = ComputeToRaw16(run.flight.vy);
+	w.vz = ComputeToRaw16(run.flight.vz);
+	w.gravity = ComputeToRaw16(run.flight.gravity);
+	w.outcome = run.plan.outcome;
+	w.faces = (run.plan.entrySurface & SURF_All) | ((run.plan.exitSurface & SURF_All) << 4);
+	w.sides = (run.plan.entrySide & 3) | ((run.plan.exitSide & 3) << 2);
+	w.uEntry = ComputeToRaw16(run.plan.uEntry);
+	w.uIn = ComputeToRaw16(run.plan.uIn);
+	w.uOutStart = ComputeToRaw16(run.plan.uOutStart);
+	w.uOut = ComputeToRaw16(run.plan.uOut);
+	w.uExit = ComputeToRaw16(run.plan.uExit);
+	w.tIn = ComputeToRaw16(run.timeline.tIn);
+	w.tOutStart = ComputeToRaw16(run.timeline.tOutStart);
+	w.tOut = ComputeToRaw16(run.timeline.tOut);
+	w.t = ComputeToRaw16(run.t);
+	w.flags = run.flags & 0xFF;
+	return w;
+}
+
+BurrowRun ComputeRunFromWire(const WireRun &w, double radius, double height)
+{
+	BurrowRun run;
+	run.flight.x = FromRaw16(w.x);
+	run.flight.y = FromRaw16(w.y);
+	run.flight.z = FromRaw16(w.z);
+	run.flight.vx = FromRaw16(w.vx);
+	run.flight.vy = FromRaw16(w.vy);
+	run.flight.vz = FromRaw16(w.vz);
+	run.flight.gravity = FromRaw16(w.gravity);
+	run.flight.radius = radius;
+	run.flight.height = height;
+	run.plan.outcome = (Outcome)w.outcome;
+	run.plan.entrySurface = w.faces & SURF_All;
+	run.plan.exitSurface = (w.faces >> 4) & SURF_All;
+	run.plan.entrySide = w.sides & 3;
+	run.plan.exitSide = (w.sides >> 2) & 3;
+	run.plan.uEntry = FromRaw16(w.uEntry);
+	run.plan.uIn = FromRaw16(w.uIn);
+	run.plan.uOutStart = FromRaw16(w.uOutStart);
+	run.plan.uOut = FromRaw16(w.uOut);
+	run.plan.uExit = FromRaw16(w.uExit);
+	run.timeline.tIn = FromRaw16(w.tIn);
+	run.timeline.tOutStart = FromRaw16(w.tOutStart);
+	run.timeline.tOut = FromRaw16(w.tOut);
+	run.t = FromRaw16(w.t);
+	run.flags = w.flags;
+	return run;
 }
 
 }} // namespace zx::burrow

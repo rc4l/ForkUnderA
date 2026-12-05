@@ -10,6 +10,7 @@
 #include "p_local.h"
 #include "p_lnspec.h"
 #include "r_sky.h"
+#include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
 
 #include <algorithm>
@@ -247,26 +248,40 @@ void Start(AActor *mo, const Flight &f, const Plan &p, bool retrace, FTextureID 
 {
 	ZxActorExt &ext = mo->ExtW();
 	const int kept = retrace ? (ext.BurrowRun.flags & RUN_InBurrowState) : 0;
-	ext.BurrowRun = ComputeRunStart(f, p, retrace ? 0 : ext.BurrowEnterTime, ext.BurrowExitTime);
-	ext.BurrowRun.flags = kept;
+	BurrowRun run = ComputeRunStart(f, p, retrace ? 0 : ext.BurrowEnterTime, ext.BurrowExitTime);
+	run.flags = kept;
 	if (retrace)
-		ext.BurrowRun.t = ext.BurrowRun.timeline.tIn;
+		run.t = run.timeline.tIn;
 	else
 	{
 		ext.BurrowsDone++;
 		ext.BurrowEntryTexture = entryTex;
 	}
+	// [MGOOOOOO] Rounded as the wire rounds it, so a client rebuilding the run from the server's record steps the very same path.
+	ext.BurrowRun = ComputeRunFromWire(ComputeRunToWire(run), f.radius, f.height);
 	ext.BurrowExitTexture = exitTex;
 	double x, y, z;
 	ComputeFlightPos(f, p.uOut, x, y, z);
 	ext.BurrowExitX = Fix(x);
 	ext.BurrowExitY = Fix(y);
 	ext.BurrowExitZ = Fix(z);
-	Place(mo, f, retrace ? p.uIn : 0);
+	Place(mo, ext.BurrowRun.flight, ComputeBurrowStep(ext.BurrowRun.plan, ext.BurrowRun.timeline, ext.BurrowRun.t));
 	mo->velx = mo->vely = mo->velz = 0;
 	Show(ext, ComputeRunTic(ext.BurrowRun));
+	zx::netreplication::SendThingBurrow(mo, -1);
 	if (!retrace)
 		EnterState(mo, false);
+}
+
+// [MGOOOOOO] A client's hold: a run refused, so it stays at the face, its velocity spent, until the server's burrow or explosion replaces it.
+void Hold(AActor *mo, const Flight &f)
+{
+	ZxActorExt &ext = mo->ExtW();
+	ext.BurrowRun = BurrowRun();
+	ext.BurrowRun.flight = f;
+	ext.BurrowRun.plan.outcome = OUT_Refused;
+	Place(mo, f, 0);
+	mo->velx = mo->vely = mo->velz = 0;
 }
 
 // [MGOOOOOO] Ends a burrow at its dead end, or wherever its way out is gone: the missile explodes there, into Burrow.DeadEnd when it has one.
@@ -274,6 +289,22 @@ void DieInside(AActor *mo)
 {
 	mo->ExtW().BurrowRun.flags |= RUN_DiesInside;
 	P_ExplodeMissile(mo, NULL, NULL);
+}
+
+// [MGOOOOOO] Ends the run where the missile is, its Burrow.Exit state entered if it never was and its Spawn state back if a Burrow state took it and no exit state did.
+void EndRun(AActor *mo)
+{
+	ZxActorExt &ext = mo->ExtW();
+	if (ext.BurrowRun.plan.outcome == OUT_Tunnel && !(ext.BurrowRun.flags & RUN_ExitChecked))
+	{
+		ext.BurrowRun.flags |= RUN_ExitChecked;
+		if (!EnterState(mo, true))
+			return;
+	}
+	const int flags = ext.BurrowRun.flags;
+	Clear(ext);
+	if ((flags & RUN_InBurrowState) && !(flags & RUN_InExitState))
+		mo->SetState(mo->SpawnState);
 }
 
 // [MGOOOOOO] Out of the solid: the missile flies on from its way out with the velocity it would have there, back in its Spawn state if a Burrow state took it and no Burrow.Exit did.
@@ -288,6 +319,9 @@ void Finish(AActor *mo)
 	mo->vely = Fix(vy);
 	mo->velz = Fix(vz);
 	Clear(ext);
+	// [MGOOOOOO] The cleared run first, which ends a client's own however far behind it runs, then the place it came out at.
+	zx::netreplication::SendThingBurrow(mo, -1);
+	zx::netreplication::SendBurrowedOut(mo);
 	if ((run.flags & RUN_InBurrowState) && !(run.flags & RUN_InExitState))
 		mo->SetState(mo->SpawnState);
 }
@@ -378,7 +412,13 @@ bool TryBegin(AActor *mo)
 	BuildCells(mo->x, mo->y, mo->Sector, f, uMax, cells, crossings);
 	const Plan p = ComputeBurrowPath(f, cells, uMax, r);
 	if (p.outcome != OUT_Tunnel && !(p.outcome == OUT_DeadEnd && (mo->fua_flags & FUAF_BURROWDEADENDS)))
-		return false;
+	{
+		if (Authority(mo))
+			return false;
+		// [MGOOOOOO] A client that sees no way in for the server's missile holds it at the face for the server's word, a burrow or the explosion, as it may see the map a moment apart.
+		Hold(mo, f);
+		return true;
+	}
 	Start(mo, f, p, false, FaceTexture(f, cells, crossings, p.entrySurface, p.entrySide, p.uEntry, false),
 		FaceTexture(f, cells, crossings, p.exitSurface, p.exitSide, p.uExit, true));
 	return true;
@@ -388,11 +428,6 @@ bool Tick(AActor *mo)
 {
 	ZxActorExt &ext = mo->ExtW();
 	BurrowRun &run = ext.BurrowRun;
-	if (run.flags & RUN_Held)
-	{
-		mo->velx = mo->vely = mo->velz = 0;
-		return true;
-	}
 	run.t += 1;
 	const RunTic rt = ComputeRunTic(run);
 	const bool authority = Authority(mo);
@@ -415,6 +450,45 @@ bool Tick(AActor *mo)
 	else if (rt.finished && run.plan.outcome == OUT_DeadEnd && authority)
 		DieInside(mo);
 	return !(mo->ObjectFlags & OF_EuthanizeMe);
+}
+
+void ApplyFromServer(AActor *mo, const WireRun &w)
+{
+	if (mo == NULL || !(mo->flags & MF_MISSILE))
+		return;
+	// [MGOOOOOO] No run is the server's word that its missile came out: this client's ends now, wherever it got to, and the exact move after it places the missile.
+	if (w.outcome == OUT_NothingSolid)
+	{
+		if (Running(mo))
+			EndRun(mo);
+		return;
+	}
+	ZxActorExt &ext = mo->ExtW();
+	// [MGOOOOOO] A burrow this client already foresaw keeps the states it entered, so none runs twice; one it held at the face, or never saw, starts here.
+	const bool foresaw = Running(mo) && ext.BurrowRun.plan.outcome != OUT_Refused;
+	const int kept = foresaw ? (ext.BurrowRun.flags & (RUN_InBurrowState | RUN_InExitState | RUN_ExitChecked)) : 0;
+	ext.BurrowRun = ComputeRunFromWire(w, Dbl(mo->radius), Dbl(mo->height));
+	ext.BurrowRun.flags = kept | (w.flags & RUN_DiesInside);
+	const bool fresh = !foresaw && ext.BurrowRun.t == 0;
+	if (fresh)
+		ext.BurrowsDone++;
+	double x, y, z;
+	ComputeFlightPos(ext.BurrowRun.flight, ext.BurrowRun.plan.uOut, x, y, z);
+	ext.BurrowExitX = Fix(x);
+	ext.BurrowExitY = Fix(y);
+	ext.BurrowExitZ = Fix(z);
+	const RunTic rt = ComputeRunTic(ext.BurrowRun);
+	Place(mo, ext.BurrowRun.flight, rt.u);
+	mo->velx = mo->vely = mo->velz = 0;
+	Show(ext, rt);
+	if (fresh)
+		EnterState(mo, false);
+}
+
+void SendToJoiner(AActor *mo, int client)
+{
+	if (Running(mo))
+		zx::netreplication::SendThingBurrow(mo, client);
 }
 
 FState *EndForExplosion(AActor *mo)

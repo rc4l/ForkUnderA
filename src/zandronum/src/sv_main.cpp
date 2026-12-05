@@ -153,6 +153,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SendActorMaterialTo
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] ComputeCheatAmountFromWire
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
+#include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2968,6 +2969,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		if ( pActor->flags & MF_MISSILE )
 		{
 			SERVERCOMMANDS_SpawnMissileExact( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+			// [MGOOOOOO] features/burrow: one mid-burrow follows its tunnel on the joiner too.
+			zx::burrow::SendToJoiner( pActor, ulClient );
 		}
 		// Tell the client to spawn this thing.
 		else

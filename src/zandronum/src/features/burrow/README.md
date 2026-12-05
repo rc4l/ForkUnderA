@@ -30,10 +30,29 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   sub-labels, never the bare `Burrow`) on starting out, `Burrow.DeadEnd` (else `Death`) when it dies inside. Without
   a `Burrow.Exit`, a missile a `Burrow` state took returns to `Spawn` when it is out.
 
+## Netplay
+
+- **The server decides.** Its run, rounded through the wire's 16.16 (`ComputeRunToWire`, `ComputeRunFromWire`)
+  so both ends step the very same path, goes to every client in `SVC2_FUATHINGBURROW` when a burrow starts or
+  is re-traced, and to a joiner after its `SpawnMissileExact`. Coming out, the missile's place and velocity go
+  exactly (`SendBurrowedOut`); its hits and its death inside go as any missile's, by `MissileExplode`.
+- **What a client does.** A client does not clip a server's non-bouncing missile against walls, so its copy
+  flies on into the wall until the server's run arrives and puts it on the tunnel. One it does clip (a
+  bouncer) asks to burrow as the server does: it follows a tunnel it sees, and holds the copy at the face when
+  it sees none (`Hold`, a refused run), until the server's run or explosion arrives, as it may see the map a
+  moment apart. Only the server strikes anything and only the server kills a missile inside the wall.
+- **Between commands** a burrowing missile's velocity is the step it takes each tic, constant within a phase,
+  so a copy with no run (a joiner before the run arrives) moves with it.
+- `SetActorProperty` changes to the four properties are not sent: they only feed the server's decision.
+- Under the snapshot netcode a client draws mirrors that follow the server's positions; the run reaches the
+  hidden legacy copy all the same.
+
 ## Files
 
-- `computation/burrow_compute.{h,cpp}`: the pure rules, 100% covered by `burrow_compute_test.cpp`.
-- `burrow.{h,cpp}`: the trace, the run's tics, its end, and its savegame.
+- `computation/burrow_compute.{h,cpp}`: the pure rules and the run's wire form, 100% covered by
+  `burrow_compute_test.cpp`.
+- `burrow.{h,cpp}`: the trace, the run's tics, its end, a client's copy, and its savegame.
+- `burrow_wire_nettest.cpp`: `SVC2_FUATHINGBURROW`'s id, golden bytes, round trip and every truncation.
 
 ## In-engine hooks
 
@@ -48,6 +67,10 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `g_shared/a_fastprojectile.cpp`: the run in place of the sub-steps, and the three explode sites.
 - `version.h`: SAVEVER 4569.
 - `tools/data/flag-bits-snapshot.txt`: the new bits.
+- `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: `FuaThingBurrow`,
+  appended last; `tools/data/protocol-snapshot.txt` holds it.
+- `features/net-replication/actorstate.{h,cpp}`: `SendThingBurrow` and `SendBurrowedOut`.
+- `sv_main.cpp`: a joiner's full update sends a burrowing missile's run.
 
 ## Known limits
 
@@ -64,3 +87,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   out timed, a dead end dug into, a burrow-proof wall refused and then opened by `Line_SetBlocking`, a monster at
   the far face struck (and ripped by a ripper), two gravity arcs leaving at their own heights, a bouncer that
   burrows once and then bounces, `BurrowCount 1`, and a door shut while a drill is inside.
+- `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
+- `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, and one
+  still digging when a client joins (read as it flies out), each on a server with a player and an observer
+  on the legacy and snapshot netcodes and at 100 ms of ping: every copy where the server's is, the struck
+  monster's health the same everywhere.

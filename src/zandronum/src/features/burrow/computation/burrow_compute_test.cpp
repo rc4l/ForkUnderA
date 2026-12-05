@@ -825,14 +825,68 @@ TEST(ComputeBurrowSpent, ZeroIsUnlimited)
 	EXPECT_TRUE(ComputeBurrowSpent(2, 2));
 }
 
-// [MGOOOOOO] Only a server's missile that may still burrow is held; a client's own, a spent one or a non-burrower explodes there as before.
-TEST(ComputeClientHoldsForBurrow, ServersBurrowersOnly)
+// [MGOOOOOO] Raw 16.16 rounds to nearest and is held to 32 bits rather than wrapping.
+TEST(ComputeToRaw16, RoundsAndClamps)
 {
-	EXPECT_TRUE(ComputeClientHoldsForBurrow(true, true, SURF_Wall, false));
-	EXPECT_FALSE(ComputeClientHoldsForBurrow(false, true, SURF_Wall, false));
-	EXPECT_FALSE(ComputeClientHoldsForBurrow(true, false, SURF_Wall, false));
-	EXPECT_FALSE(ComputeClientHoldsForBurrow(true, true, SURF_None, false));
-	EXPECT_FALSE(ComputeClientHoldsForBurrow(true, true, SURF_Wall, true));
+	EXPECT_EQ(ComputeToRaw16(1.0), 65536);
+	EXPECT_EQ(ComputeToRaw16(-2.5), -163840);
+	EXPECT_EQ(ComputeToRaw16(1.0 / 131072 + 1e-9), 1);
+	EXPECT_EQ(ComputeToRaw16(1e9), 2147483647);
+	EXPECT_EQ(ComputeToRaw16(-1e9), (-2147483647 - 1));
+}
+
+// [MGOOOOOO] A gravity run through the wall survives the wire to within a 16.16 step, its faces and sides whole.
+TEST(ComputeRunWire, RoundTrip)
+{
+	const Flight f = Missile(123.25, 32.5, 10, 4, 0.25);
+	BurrowRun run = ComputeRunStart(f, ComputeBurrowPath(f, { Room(0, 0, 128), Void(1.2), Room(7.6, 0, 128) }, 30, Asks(SURF_Wall)), 20, 3);
+	run.t = 7.25;
+	run.flags = RUN_InBurrowState | RUN_ExitChecked;
+	run.plan.exitSide = SIDE_Ceiling;
+	const WireRun w = ComputeRunToWire(run);
+	EXPECT_EQ(w.faces, SURF_Wall | (SURF_Wall << 4));
+	EXPECT_EQ(w.sides, SIDE_Ceiling << 2);
+	const BurrowRun back = ComputeRunFromWire(w, 8, 16);
+	const double step = 1.0 / 65536;
+	EXPECT_NEAR(back.flight.x, run.flight.x, step);
+	EXPECT_NEAR(back.flight.y, run.flight.y, step);
+	EXPECT_NEAR(back.flight.z, run.flight.z, step);
+	EXPECT_NEAR(back.flight.vx, run.flight.vx, step);
+	EXPECT_NEAR(back.flight.vy, run.flight.vy, step);
+	EXPECT_NEAR(back.flight.vz, run.flight.vz, step);
+	EXPECT_NEAR(back.flight.gravity, run.flight.gravity, step);
+	EXPECT_EQ(back.flight.radius, 8);
+	EXPECT_EQ(back.flight.height, 16);
+	EXPECT_EQ(back.plan.outcome, OUT_Tunnel);
+	EXPECT_EQ(back.plan.entrySurface, SURF_Wall);
+	EXPECT_EQ(back.plan.exitSurface, SURF_Wall);
+	EXPECT_EQ(back.plan.entrySide, SIDE_Wall);
+	EXPECT_EQ(back.plan.exitSide, SIDE_Ceiling);
+	EXPECT_NEAR(back.plan.uEntry, run.plan.uEntry, step);
+	EXPECT_NEAR(back.plan.uIn, run.plan.uIn, step);
+	EXPECT_NEAR(back.plan.uOutStart, run.plan.uOutStart, step);
+	EXPECT_NEAR(back.plan.uOut, run.plan.uOut, step);
+	EXPECT_NEAR(back.plan.uExit, run.plan.uExit, step);
+	EXPECT_NEAR(back.timeline.tIn, 20, step);
+	EXPECT_NEAR(back.timeline.tOutStart, run.timeline.tOutStart, step);
+	EXPECT_NEAR(back.timeline.tOut, run.timeline.tOut, step);
+	EXPECT_EQ(back.t, 7.25);
+	EXPECT_EQ(back.flags, RUN_InBurrowState | RUN_ExitChecked);
+}
+
+// [MGOOOOOO] A run the server rounds through the wire is the run its clients rebuild, value for value, so both step the same path.
+TEST(ComputeRunWire, RoundedRunIsStable)
+{
+	const Flight f = Missile(100.3, 40.7, 9.3, -1.1, 0.37);
+	const BurrowRun run = ComputeRunStart(f, ComputeBurrowPath(f, { Room(0, 0, 128), Void(1.2), Room(7.6, 0, 128) }, 30, Asks(SURF_Wall)), 5, 0);
+	const BurrowRun once = ComputeRunFromWire(ComputeRunToWire(run), 8, 16);
+	const BurrowRun twice = ComputeRunFromWire(ComputeRunToWire(once), 8, 16);
+	EXPECT_EQ(once.flight.x, twice.flight.x);
+	EXPECT_EQ(once.flight.vz, twice.flight.vz);
+	EXPECT_EQ(once.flight.gravity, twice.flight.gravity);
+	EXPECT_EQ(once.plan.uOut, twice.plan.uOut);
+	EXPECT_EQ(once.timeline.tOut, twice.timeline.tOut);
+	EXPECT_EQ(ComputeRunTic(once).u, ComputeRunTic(twice).u);
 }
 
 } // namespace

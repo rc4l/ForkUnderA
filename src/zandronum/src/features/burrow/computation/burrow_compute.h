@@ -170,8 +170,8 @@ struct BurrowRun
 	int flags = 0;
 };
 
-// [MGOOOOOO] A run's flags: in a Burrow state it entered, in its Burrow.Exit state, its way out checked again, dying at its dead end, or a client holding it for the server.
-enum { RUN_InBurrowState = 1, RUN_InExitState = 2, RUN_ExitChecked = 4, RUN_DiesInside = 8, RUN_Held = 16 };
+// [MGOOOOOO] A run's flags: in a Burrow state it entered, in its Burrow.Exit state, its way out checked again, or dying at its dead end.
+enum { RUN_InBurrowState = 1, RUN_InExitState = 2, RUN_ExitChecked = 4, RUN_DiesInside = 8 };
 
 // [MGOOOOOO] A run starting at the impact with this plan and the author's enter and exit times.
 BurrowRun ComputeRunStart(const Flight &f, const Plan &p, int enterTics, int exitTics);
@@ -190,8 +190,24 @@ RunTic ComputeRunTic(const BurrowRun &run);
 // [MGOOOOOO] Whether a BurrowCount is spent; 0 is unlimited.
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone);
 
-// [MGOOOOOO] Whether a client keeps a missile at the geometry it hit until the server says burrow or explode: a server's missile that may still burrow.
-bool ComputeClientHoldsForBurrow(bool serverOwned, bool isMissile, int surfaces, bool spent);
+// [MGOOOOOO] A run as SVC2_FUATHINGBURROW carries it: each value as raw 16.16, the two faces' surfaces and sides packed a byte each.
+struct WireRun
+{
+	int x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0, gravity = 0;
+	int outcome = 0, faces = 0, sides = 0;
+	int uEntry = 0, uIn = 0, uOutStart = 0, uOut = 0, uExit = 0;
+	int tIn = 0, tOutStart = 0, tOut = 0, t = 0;
+	int flags = 0;
+};
+
+// [MGOOOOOO] A value as the nearest raw 16.16, held to what 32 bits carry.
+int ComputeToRaw16(double v);
+
+// [MGOOOOOO] The run for the wire.
+WireRun ComputeRunToWire(const BurrowRun &run);
+
+// [MGOOOOOO] The run a client follows from the wire, with its own actor's box.
+BurrowRun ComputeRunFromWire(const WireRun &w, double radius, double height);
 
 }} // namespace zx::burrow
 
