@@ -11,7 +11,12 @@ double ComputeHudSnappedStart(double start, double cornerOffset, double artPixel
 {
 	if (!(artPixels > virtualUnits))
 		return start;
-	return std::floor(start - cornerOffset + 0.5) + cornerOffset;
+	return std::ceil(start - cornerOffset - 0.5) + cornerOffset;
+}
+
+double ComputeHudSnappedClip(double edge, bool set, double oldStart, double newStart)
+{
+	return set ? edge + (newStart - oldStart) : edge;
 }
 
 }} // namespace zx::sbar

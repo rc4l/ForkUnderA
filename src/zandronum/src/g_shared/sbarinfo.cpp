@@ -1263,7 +1263,13 @@ public:
 				if(cr != 0 || cb != 0 || clearDontDraw)
 					screen->VirtualToRealCoords(dcr, dcb, tmp, tmp, script->resW, script->resH, true);
 				screen->VirtualToRealCoords(dx, dy, w, h, script->resW, script->resH, true);
+				// [MGOOOOOO] The clip edges were placed before the snap, so they move with the image to keep cutting the same art.
+				double unsnappedX = dx, unsnappedY = dy;
 				SnapFineArtStart(texture, dx, dy, w, h, forceWidth, forceHeight, offsetflags);
+				dcx = zx::sbar::ComputeHudSnappedClip(dcx, cx != 0, unsnappedX, dx);
+				dcr = zx::sbar::ComputeHudSnappedClip(dcr, cr != 0, unsnappedX, dx);
+				dcy = zx::sbar::ComputeHudSnappedClip(dcy, cy != 0, unsnappedY, dy);
+				dcb = zx::sbar::ComputeHudSnappedClip(dcb, cb != 0, unsnappedY, dy);
 			}
 			else
 			{
