@@ -423,6 +423,12 @@ static void DeriveModel(const ActorRecord *thing, const Subject &s, const Look &
 	zx::levelmesh::ModelCaptureEnd();
 }
 
+// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the angle its rotation is picked by from the view's angle to it, turned by its SpriteRotation or fixed at its SpriteAngle.
+static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t viewToActor)
+{
+	return zx::sprites::ComputeSpriteViewAngle(viewToActor, thing->angle, thing->spriteAngleLock, thing->spriteAngle, thing->spriteRotation);
+}
+
 // [rc4l] Derive an actor's sprite as GLSprite::Process and Draw do: the pieces drawn, 0 for none; on a worker thread (`lane`), -1 when its material is not made yet, which only the main thread may do.
 static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece *out, int max, bool lane = false)
 {
@@ -433,7 +439,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	// [rc4l] The rotation the viewer sees, as GL picks it.
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, R_PointToAngle(s.rotx, s.roty) - thing->angle, thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, R_PointToAngle(s.rotx, s.roty)), thing->renderflags, &mirror);
 	if (!patch.isValid()) return 0;
 	const int type = thing->renderflags & RF_SPRITETYPEMASK;
 	// [rc4l] A floor sprite leaves GL's quad unset, so it is not drawn here either.
@@ -1343,7 +1349,7 @@ static bool TicPieceHolds(const ActorRecord *thing, const MeshPiece &p)
 	const fixed_t ry = thing->PrevY + FixedMul(r_ActorFrac, thing->y - thing->PrevY);
 	if (ViewRejects(thing, thing->shownSprite, rx, ry)) return false;
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, R_PointToAngle(rx, ry) - thing->angle, thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, SpriteViewAngle(thing, R_PointToAngle(rx, ry)), thing->renderflags, &mirror);
 	return patch.GetIndex() * 2 + (mirror ? 1 : 0) == p.gpuPatch;
 }
 

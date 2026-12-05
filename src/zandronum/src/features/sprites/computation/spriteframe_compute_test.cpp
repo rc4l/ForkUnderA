@@ -87,3 +87,15 @@ TEST(SpriteFrame, MasterNoSeeHidesFromTheMastersView)
 	EXPECT_EQ(ComputeViewHider(&self, &master, true), &master) << "MASTERNOSEE hides it from its master's view";
 	EXPECT_EQ(ComputeViewHider(&self, NULL, true), &self) << "with no master it is its own again";
 }
+
+TEST(SpriteFrame, SpriteRotationTurnsTheAngleTheRotationIsPickedBy)
+{
+	EXPECT_EQ(0x40000000u, ComputeSpriteViewAngle(0x50000000u, 0x10000000u, false, 0x20000000u, 0u)) << "no rotation leaves the view's angle less its own";
+	EXPECT_EQ(0x20000000u, ComputeSpriteViewAngle(0x50000000u, 0x10000000u, false, 0x70000000u, 0x20000000u)) << "SpriteRotation turns the sprite as if the actor faced further round";
+	EXPECT_EQ(0xF0000000u, ComputeSpriteViewAngle(0u, 0x10000000u, false, 0u, 0u)) << "the angle wraps";
+}
+
+TEST(SpriteFrame, SpriteAngleLocksTheRotationUnderTheFlag)
+{
+	EXPECT_EQ(0x70000000u, ComputeSpriteViewAngle(0x50000000u, 0x10000000u, true, 0x70000000u, 0x20000000u)) << "+SPRITEANGLE draws the rotation at SpriteAngle whatever the view";
+}

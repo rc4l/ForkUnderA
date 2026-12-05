@@ -66,7 +66,8 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + ",\"alpha\":" + Num(row.alpha) + ",\"style\":" + std::to_string(row.style) +
 		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
-		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") + "}";
+		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
+		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }
@@ -118,6 +119,15 @@ std::string ComputeQuakeRowJson(const QuakeRow &row)
 		+ ",\"roll\":" + Num(row.rollIntensity) + ",\"rollwave\":" + Num(row.rollWave) + ",\"damrad\":" + Num(row.damageRadius)
 		+ ",\"tremrad\":" + Num(row.tremorRadius) + ",\"damagemul\":" + Num(row.damageMultiplier) + ",\"thrustmul\":" + Num(row.thrustMultiplier)
 		+ ",\"damage\":" + std::to_string(row.damage) + "}";
+}
+
+std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)
+{
+	return "{\"layer\":" + std::to_string(row.layer) + ",\"owner\":" + Quoted(row.owner) + ",\"offset\":" + std::to_string(row.offset)
+		+ ",\"sprite\":" + Quoted(row.sprite) + ",\"frame\":" + std::to_string(row.frame) + ",\"tics\":" + std::to_string(row.tics)
+		+ ",\"sx\":" + Num(row.sx) + ",\"sy\":" + Num(row.sy) + ",\"scalex\":" + Num(row.scaleX) + ",\"scaley\":" + Num(row.scaleY)
+		+ ",\"rotation\":" + Num(row.rotation) + ",\"pivotx\":" + Num(row.pivotX) + ",\"pivoty\":" + Num(row.pivotY) + ",\"alpha\":" + Num(row.alpha)
+		+ ",\"flags\":" + std::to_string(row.flags) + ",\"translation\":" + std::to_string(row.translation) + "}";
 }
 
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count)

@@ -49,6 +49,8 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
   clients with each one's slot state, ping and last confirmed tic.
 - `rpc player.camera` on a client: where its player stands, and its `fov` and `desiredFov`, which a server's
   `sv_minfov` and `sv_maxfov` bound.
+- `rpc player.layers '{"player":N}'`: every weapon layer of a player (default the console player), each with its
+  state's owner and offset, sprite, frame, tics, offsets, scale, rotation, pivot, alpha, flags and translation.
 - `rpc world.actors` lists synced actors by network id, each with its `fz` floor, `clip` floorclip and
   `px`/`py`/`pz`, where it was when its tic began, which the renderer interpolates from
   (carried inventory left out, `owned: 1` keeps it), and its `rf`/`rf2` render words. On a snapshot

@@ -42,6 +42,9 @@ void SendSpriteOffset(AActor *actor);
 // [Doruk-Aksoy] features/decorate-uzdoom: a networked actor's view angles, to every client but, when ownerRan, a player's own, which ran the action itself.
 void SendViewAngles(AActor *actor, bool ownerRan);
 
+// [Doruk-Aksoy] features/decorate-uzdoom: a networked actor's SpriteAngle and SpriteRotation, to every client.
+void SendSpriteAngles(AActor *actor);
+
 // [Doruk-Aksoy] features/line-specials: Line_SetAutomapFlags marking a line mapped or not, one change each client makes to its own mapped lines.
 void SendLineMapped(int line);
 

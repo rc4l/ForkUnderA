@@ -456,6 +456,8 @@ ACTOR Actor native //: Thinker
 	action native A_SetViewAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
 	action native A_SetViewPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetViewRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
+	action native A_SetSpriteAngle(float angle = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
+	action native A_SetSpriteRotation(float angle = 0, int ptr = AAPTR_DEFAULT);
 
 	action native ACS_NamedExecute(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
 	action native ACS_NamedSuspend(string script, int mapnum=0);

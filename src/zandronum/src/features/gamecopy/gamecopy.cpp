@@ -1095,6 +1095,9 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.viewPitch = ext.ViewPitch;
 	out.viewRoll = ext.ViewRoll;
 	out.absViewAngles = (live.flags8 & MF8_ABSVIEWANGLES) != 0;
+	out.spriteAngleLock = (live.flags7 & MF7_SPRITEANGLE) != 0;
+	out.spriteAngle = FLOAT2ANGLE(ext.SpriteAngle);
+	out.spriteRotation = FLOAT2ANGLE(ext.SpriteRotation);
 }
 
 const ActorRecord *Actors(int &count)

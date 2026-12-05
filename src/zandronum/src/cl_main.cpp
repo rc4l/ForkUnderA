@@ -5010,37 +5010,56 @@ static void client_SetPlayerPieces( BYTESTREAM_s *pByteStream )
 
 //*****************************************************************************
 //
-void ServerCommands::SetPlayerPSprite::Execute()
+// [Doruk-Aksoy] The weapon state a psprite command names, NULL (with a warning) when this client cannot take it; SetPlayerPSprite's and FuaSetPlayerPSpriteLayer's.
+static FState *client_PSpriteState( player_t *player, const PClass *stateOwner, int offset, const char *command )
 {
 	// Not in a level; nothing to do (shouldn't happen!)
 	if ( gamestate != GS_LEVEL )
-		return;
+		return NULL;
 
 	if ( player->ReadyWeapon == NULL )
-		return;
+		return NULL;
 
 	if ( stateOwner->ActorInfo == NULL )
-		return;
+		return NULL;
 
 	FState *pNewState = stateOwner->ActorInfo->OwnedStates + offset;
 
 	// [BB] The offset is only guaranteed to work if the actor owns the state.
 	if ( stateOwner->ActorInfo->OwnsState( pNewState ) == false )
 	{
-		CLIENT_PrintWarning( "SetPlayerPSprite: %s does not own its state at offset %d\n",
-		                     stateOwner->TypeName.GetChars(), offset );
+		CLIENT_PrintWarning( "%s: %s does not own its state at offset %d\n",
+		                     command, stateOwner->TypeName.GetChars(), offset );
+		return NULL;
 	}
 	// [BB] Don't switch to a state belonging to a completely unrelated actor.
-	else if ( player->ReadyWeapon->GetClass()->IsDescendantOf ( stateOwner ) == false )
+	if ( player->ReadyWeapon->GetClass()->IsDescendantOf ( stateOwner ) == false )
 	{
-		CLIENT_PrintWarning( "SetPlayerPSprite: %s is not a descendant of %s\n",
-		                     player->ReadyWeapon->GetClass()->TypeName.GetChars(), stateOwner->TypeName.GetChars() );
+		CLIENT_PrintWarning( "%s: %s is not a descendant of %s\n",
+		                     command, player->ReadyWeapon->GetClass()->TypeName.GetChars(), stateOwner->TypeName.GetChars() );
+		return NULL;
 	}
-	else
-	{
-		// [overlay] Decode the compact wire position back into a reserved layer id.
+	return pNewState;
+}
+
+//*****************************************************************************
+//
+void ServerCommands::SetPlayerPSprite::Execute()
+{
+	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "SetPlayerPSprite" );
+	// [overlay] Decode the compact wire position back into a reserved layer id.
+	if ( pNewState != NULL )
 		P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, pNewState );
-	}
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] A jump on one of the player's overlay layers.
+void ServerCommands::FuaSetPlayerPSpriteLayer::Execute()
+{
+	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "FuaSetPlayerPSpriteLayer" );
+	if ( pNewState != NULL )
+		P_SetPsprite( player, layer, pNewState );
 }
 
 //*****************************************************************************
@@ -6429,6 +6448,11 @@ void ServerCommands::SetThingSpriteOrientation::Execute()
 	{
 		actor->SetExt( &ZxActorExt::SpriteOffsetX, offsetx );
 		actor->SetExt( &ZxActorExt::SpriteOffsetY, offsety );
+	}
+	if ( ContainsSpriteAngles() )
+	{
+		actor->SetExt( &ZxActorExt::SpriteAngle, spriteangle );
+		actor->SetExt( &ZxActorExt::SpriteRotation, spriterotation );
 	}
 }
 

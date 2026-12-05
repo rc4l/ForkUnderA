@@ -13,11 +13,10 @@ whatever ids it likes, and the [`A_Overlay` family](#see-also) manipulates them.
 
 > **ZandroX only.** Neither the layer model nor the `A_Overlay` family exists in Zandronum 3.2.
 >
-> **Single-player only.** Overlay layers are **not replicated to clients**. In a netgame, an
-> overlay a weapon creates is visible only to the player running that code, and only if they are
-> the host of a local game. Do not build multiplayer content on overlays. The two reserved
-> layers below (weapon and flash) are networked exactly as they always were, so ordinary weapons
-> are unaffected.
+> **Works in netgames.** A player's client runs its own weapon's states, overlays included, as it
+> always ran the weapon layer. A jump only the server can decide (`A_Jump`, `A_JumpIf` and the
+> like) reaches the client from the server, on any layer. Other players' layers are never sent,
+> since nobody sees another player's weapon.
 
 ## Layer ids
 
@@ -91,18 +90,22 @@ Beyond the sprite and frame every psprite has always had, each layer owns:
 |---|---|---|
 | Offset (`x`, `y`) | [`A_OverlayOffset`](A_OverlayOffset.md) | `(0, 0)` |
 | Scale (`x`, `y`) | [`A_OverlayScale`](A_OverlayScale.md) | `(1, 1)` |
+| Turn | [`A_OverlayRotate`](A_OverlayRotate.md) | `0` |
+| Pivot and its corner | [`A_OverlayPivot`](A_OverlayPivot.md), [`A_OverlayPivotAlign`](A_OverlayPivotAlign.md) | `(0, 0)` from the top left |
+| Corner shifts | [`A_OverlayVertexOffset`](A_OverlayVertexOffset.md) | none |
+| Translation | [`A_OverlayTranslation`](A_OverlayTranslation.md) | none |
 | Alpha | [`A_OverlayAlpha`](A_OverlayAlpha.md) | `1.0`, but unused — the weapon's alpha is drawn |
 | Render style | [`A_OverlayRenderStyle`](A_OverlayRenderStyle.md) | unset — the weapon's style is drawn |
-| `PSPF_` flags | [`A_OverlayFlags`](A_OverlayFlags.md) | `PSPF_ADDWEAPON \| PSPF_ADDBOB` |
+| `PSPF_` flags | [`A_OverlayFlags`](A_OverlayFlags.md) | `PSPF_ADDWEAPON`, `PSPF_ADDBOB`, `PSPF_POWDOUBLE`, `PSPF_CVARFAST`, `PSPF_PIVOTPERCENT` |
 
 A new overlay therefore **follows the weapon by default**: `PSPF_ADDWEAPON` and `PSPF_ADDBOB`
 are already set, so it moves with the gun and sways with the player's bob, sitting at the
-weapon's position until [`A_OverlayOffset`](A_OverlayOffset.md) moves it. This matches GZDoom.
-Clear those two flags if you want an overlay pinned to the screen instead.
+weapon's position until [`A_OverlayOffset`](A_OverlayOffset.md) moves it. It also speeds up
+with `PowerDoubleFiringSpeed` and `sv_fastweapons`, as the weapon does. This matches UZDoom.
+Clear `PSPF_ADDWEAPON` and `PSPF_ADDBOB` if you want an overlay pinned to the screen instead.
 
-Everything else is opt-in and starts off: the overlay is **not** sped up by `sv_fastweapons` or
-`PowerDoubleFiringSpeed`, and it is drawn with the weapon's alpha and render style rather than
-its own. Each is enabled with a `PSPF_` flag.
+The overlay is drawn with the weapon's alpha and render style rather than its own until
+`PSPF_ALPHA` or `PSPF_RENDERSTYLE` is set.
 
 The reserved weapon and flash layers ignore the flags entirely and behave exactly as they always
 have, which is why adding this feature changed nothing about existing weapons.
@@ -112,10 +115,13 @@ have, which is why adding this feature changed nothing about existing weapons.
 The layer container, the reserved-id remapping, and the per-layer render state are in
 [`p_pspr.cpp`](../../../src/zandronum/src/p_pspr.cpp) and
 [`p_pspr.h`](../../../src/zandronum/src/p_pspr.h); the drawing pass is in
-[`gl/scene/gl_weapon.cpp`](../../../src/zandronum/src/gl/scene/gl_weapon.cpp). The branch-heavy
-decisions are extracted into
+[`features/sprites/pspritebuild.cpp`](../../../src/zandronum/src/features/sprites/pspritebuild.cpp), its
+corners from
+[`features/sprites/computation/pspritequad_compute.cpp`](../../../src/zandronum/src/features/sprites/computation/pspritequad_compute.cpp).
+The branch-heavy decisions are extracted into
 [`computation/psprite_overlay_compute.cpp`](../../../src/zandronum/src/computation/psprite_overlay_compute.cpp)
-with colocated tests.
+with colocated tests. A jump on an overlay reaches clients as `FuaSetPlayerPSpriteLayer`
+([`protocolspec/spec.misc.txt`](../../../src/zandronum/protocolspec/spec.misc.txt)).
 
 Introduced in [#44](https://github.com/rc4l/ZandroX/pull/44).
 
@@ -128,3 +134,8 @@ Introduced in [#44](https://github.com/rc4l/ZandroX/pull/44).
 | [OverlayID](OverlayID.md) | [A_OverlayScale](A_OverlayScale.md) |
 | | [A_OverlayAlpha](A_OverlayAlpha.md) |
 | | [A_OverlayRenderStyle](A_OverlayRenderStyle.md) |
+| | [A_OverlayRotate](A_OverlayRotate.md) |
+| | [A_OverlayPivot](A_OverlayPivot.md) |
+| | [A_OverlayPivotAlign](A_OverlayPivotAlign.md) |
+| | [A_OverlayVertexOffset](A_OverlayVertexOffset.md) |
+| | [A_OverlayTranslation](A_OverlayTranslation.md) |
