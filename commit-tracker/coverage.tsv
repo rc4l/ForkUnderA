@@ -17667,7 +17667,7 @@ e562111a514d41cb237c968b891f9d3a5ede9528	2024-10-12T05:25:21Z	- don't show iwad 
 573cd2f12c7549ebe323366f0dcd8642614f9abb	2024-10-12T05:30:20Z	g4.14pre	pending		/
 de64ffbf117e0c0e342398088a4bdb71adb7ca7a	2024-10-12T08:22:45Z	- define dither shader in a way that is compatible with Apple's GLSL-to-metal compiler	pending		/
 8e4080f8d16695b9c26475a1732feda2c7efe7f8	2024-10-12T15:00:32Z	Resolve compiler warning about destructor syntax	pending		/
-12d1afcc4eb027acb81af8babb9f78882c7d9643	2024-10-14T07:47:02Z	Fixed WalkStepTics & RunStepTics in terrain parser	pending		/
+12d1afcc4eb027acb81af8babb9f78882c7d9643	2024-10-14T07:47:02Z	Fixed WalkStepTics & RunStepTics in terrain parser	adapted	MAKEFOOTSTEPS (PPF bit 5), StepSounds, WalkStepTics/RunStepTics in tics, THW_SMALL/NOVEL; old WalkingStepTime/RunningStepTime kept in seconds (unknown keyword stops a lump); steps derived on each client, server sends nothing, splash via our THW_FUA_LOCAL	025893d0d
 c60349405772f311f3b416ebb5430732e076d803	2024-10-14T07:47:41Z	Interpolate non-Burn screen wipes	pending		/
 9df656a9cf32c8ed746367ceb12ced255cf3b7a7	2024-10-14T07:47:53Z	Added LookForEnemiesEx() for returning all enemies in an area. (#2753)	pending		/
 3e33e31d1961f366229d5b4848fa29d2d797b8c3	2024-10-14T07:48:02Z	- simplify and deconstruct logic for applying sector damage - also fixes voodoo doll sector damage in TNT MAP30	pending		/
@@ -17695,10 +17695,10 @@ c5da81763d41222dc91ea561f58b5a33851748bf	2024-10-19T14:31:50Z	Fully revert #2479
 12c6d1361adc6594f356ee5c99e0502574302240	2024-10-19T22:35:54Z	Move no-mipmapping from actor renderflag/particle flag, to a material property in GLDEFS, where it makes more sense. The feature was introduced in the short-lived engine version of 4.13 which was deemed too broken and needed to be replaced with a newer version anyway, so might as well perform an API-breaking change at this point in time. Note that this currently only works for sprites (its primary targeted use case) -- walls, flats and models can be patched in later.	pending		/
 34dc204517a21dd4eab3a627435fca4b8397f9fb	2024-10-20T11:51:36Z	Re-added sector damage for non-players. (#2773)	adapted	P_IsUnderDamage hunk taken in 06f54c86b (features/mbf21); monster sector damage partly in features/sector-damage; monsters and voodoo dolls take hurtmonsters sector, 3D floor and TERRAIN damage; NOSECTORDAMAGE/FORCESECTORDAMAGE (ComputeSectorDamages); a NOSECTORDAMAGE player still finds secrets	c499997a1
 40546420b0d93f2e4c72c59d4efd865d7ecc0838	2024-10-21T15:22:20Z	fixed UMAPINFO's label field to allow 'clear' as argument.	ported	label = clear	57a06aa9b
-3a88281c10e9f81b70c33e704a4689d021643b6b	2024-10-21T17:53:53Z	time footsteps with duration of movement, not with actor age	pending		/
+3a88281c10e9f81b70c33e704a4689d021643b6b	2024-10-21T17:53:53Z	time footsteps with duration of movement, not with actor age	ported	footstep counter timed by movement (ComputeFootstepTic)	025893d0d
 7b59642844080da8eb3a77ab63b16e5fa69b3644	2024-10-21T17:53:53Z	make sure WalkStepTics and RunStepTics read ints, not floats	pending		/
-d07d08ce9f280954880cce0610a9728370931847	2024-10-21T17:53:53Z	Add velocity/distance based footsteps	pending		/
-d0e6bce4e675464cadd8c56471358caeebb97a49	2024-10-21T17:53:53Z	add CVar to control footstep volume	pending		/
+d07d08ce9f280954880cce0610a9728370931847	2024-10-21T17:53:53Z	Add velocity/distance based footsteps	ported	StepDistance/StepDistanceMinVel, distance steps; at most 8 a tic	025893d0d
+d0e6bce4e675464cadd8c56471358caeebb97a49	2024-10-21T17:53:53Z	add CVar to control footstep volume	ported	snd_footstepvolume in features/decorate-uzdoom/footsteps.cpp	025893d0d
 6ed8aa6d695ad63028f5b1bc2d28697c30de8722	2024-10-22T04:45:48Z	Removed debug line	pending		/
 a0b0db6f648e6b79c7b03ad86dbf51374de3bc87	2024-10-22T04:51:05Z	- change order for Kex edition wads to appear last since they were most recent	pending		/
 8e16822ef9814f2d157851cfebce3cc7191544df	2024-10-23T00:51:56Z	- error out if destroying a canvas object	pending		/
@@ -17756,7 +17756,7 @@ c31f45c6533e0ffb3acaff6543dacc07d287e1ae	2024-11-19T13:00:37Z	Fixed view for fro
 99c058d168d0e840ed51eca8d06a2266796a38c5	2024-11-20T15:26:00Z	Added WorldHitscanFired and WorldHitscanPreFired (#2432)	pending		/
 1825c8ba77f660bb98c14f49238d5c7555593b50	2024-11-21T15:32:47Z	Fixed poison not clearing on revive	pending		/
 878c5f08575279171dbeb8403d2638660e3dace1	2024-11-22T11:23:53Z	Fixed missing checks in P_TestMobjZ (#2827)	adapted	features/testmobjz: PIT_CheckThing's order and missile rules via ComputeMissilePassesThing; no CanCollideWith or SPECTRAL here, as our PIT_CheckThing has neither	d79505a71
-f2b52f620b64c6a9164f7bd3ae84bb7ee9e4659a	2024-11-23T19:39:22Z	move game-specific CVAR out of low level system code.	pending		/
+f2b52f620b64c6a9164f7bd3ae84bb7ee9e4659a	2024-11-23T19:39:22Z	move game-specific CVAR out of low level system code.	ported	the cvar lives in game code (footsteps.cpp)	025893d0d
 2dcd0fcda49192720b1587770e634e57807dd14f	2024-11-23T19:39:23Z	moved another declaration out of a global header.	pending		/
 ca3b0737ea3cc2b11c7e1e2670dd56073cb4a096	2024-11-23T19:39:23Z	contain the statnum hack for visual thinkers on the game side.	pending		/
 e0778e23eb3115e623bac212366981680c6c051c	2024-11-23T19:39:23Z	M_SaveDefaults is also not part of the common engine backend.	pending		/
@@ -17794,7 +17794,7 @@ d61ec1722a4015c41153fe7a4b5b314e38241589	2024-12-16T20:12:25Z	Fix damage being s
 0a375f2a6d3292520c8c1822ac81fcaa05676428	2024-12-19T10:55:11Z	- add menu option for new 1:1.2 minimal scaling mode	pending		/
 62381cc7dedecd47e270c6c9241dd14bec79fa8f	2024-12-19T11:47:07Z	- fix 1:1.2 minimizer function to work with actual 4:3 screens	pending		/
 023328da047af49882481cabd6a715ee8c8ab895	2024-12-21T01:23:49Z	allow summon to work with visual thinkers	pending		/
-b7c9675c9d84aaebe2f68d2c15e0c34005e2d062	2024-12-21T09:33:25Z	add snd_footstepvolume to sound options menu	pending		/
+b7c9675c9d84aaebe2f68d2c15e0c34005e2d062	2024-12-21T09:33:25Z	add snd_footstepvolume to sound options menu	ported	Footstep volume slider in SOUND OPTIONS	025893d0d
 eefad0764e6a55bdc4837215c0a75ed732823e28	2024-12-21T09:33:25Z	fix TranslationID casting	pending		/
 d36fa3c36b54aa0d848657dcfe9355a844491409	2024-12-21T09:33:25Z	add helper methods to Sound/SpriteID/TranslationID	pending		/
 bdddfcc80ad2168dd451f0b78a4234e08f5e7842	2024-12-21T09:33:25Z	allow nullptr with spriteid/textureid/translationid (for default parameters/etc)	pending		/
