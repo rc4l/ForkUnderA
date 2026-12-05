@@ -1665,6 +1665,7 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/decorateexpr.cpp
 	features/decorate-uzdoom/uservars.cpp
 	features/decorate-uzdoom/vanillatrans.cpp
+	features/decorate-uzdoom/exactvalues.cpp
 	features/decorate-uzdoom/renderfeatures.cpp
 	features/decorate-uzdoom/mugshot.cpp
 	features/decorate-uzdoom/footsteps.cpp

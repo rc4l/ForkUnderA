@@ -36,6 +36,7 @@
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"
+#include "features/decorate-uzdoom/exactvalues.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
 
@@ -736,6 +737,9 @@ void AActor::Serialize (FArchive &arc)
 		ArcExt(arc, this, &ZxActorExt::SpriteAngle);
 		ArcExt(arc, this, &ZxActorExt::SpriteRotation);
 	}
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the values DECORATE last wrote exactly, from 4569 on.
+	if (SaveVersion >= 4569)
+		zx::decorateuzdoom::SerializeExact(arc, this);
 
 	{
 		FString tagstr;

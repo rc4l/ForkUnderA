@@ -57,7 +57,18 @@ none of them, and stops loading a mod that uses one. They all work in netgames.<
 </table>
 <p>User variables can be <code>var float</code>, arrays included, set with <code>A_SetUserVarFloat</code> and <code>A_SetUserArrayFloat</code>.
 ACS reads and writes them as fixed point. A constant index past an array, as <code>user_a[3]</code> on <code>var int user_a[3];</code>,
-stops the load with &quot;Array index out of bounds&quot;, as in UZDoom.</p>
+stops the load with &quot;Array index out of bounds&quot;, as in UZDoom. An index past the array while the game runs, or a division
+by 0, prints the class it happened in and the file and line of the expression, such as
+<code>Division by 0 in class ZxGun (&quot;mod.pk3:actors/gun.txt&quot; line 12)</code>.</p>
+<p><code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code> read back as UZDoom's doubles do: what
+an anonymous function, <code>A_SetAngle</code>, <code>A_SetPitch</code>, <code>A_SetRoll</code>, <code>A_SetScale</code>, <code>A_SetRenderStyle</code> or
+<code>A_SetTranslucent</code> wrote, so <code>angle = -10;</code> reads -10 and <code>angle = 370;</code> reads 370, until the engine turns or
+changes the actor itself. Every other fraction, and these once the engine has changed them, read as the shortest decimal the stored
+value stands for, so <code>Speed 0.3</code> reads 0.3 and an angle of 10 reads 10.</p>
+<p>A second class of a name already defined is renamed <code>name@file</code>, so the first keeps the name, with the warning
+&quot;Tried to define class 'X' more than once. Renaming class to 'X@mod.pk3@decorate.txt'&quot;, as in UZDoom. A mod written for
+Zandronum, where the later class takes the name, keeps that with <code>fua_duplicateclasses = &quot;last&quot;</code> in its
+<a href="../lumps/MAPINFO.html#gameinfo">MAPINFO <code>gameinfo</code></a> block.</p>
 <p>A weapon's or a <code>CustomInventory</code>'s states run with the player as <code>self</code>, so a variable declared on the weapon or item
 itself, named in one of its states, gets UZDoom's load warning &quot;Self pointer used in ambiguous context; VM execution
 may abort!&quot;. It reads the player's own variable of that name and shape, or 0 when the player has none. <code>States(Actor)</code>
@@ -2337,6 +2348,8 @@ load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, howev
 warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe state call&quot;.</li>
 <li>An anonymous function may write only the native fields <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code>;
 writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
+<li>An angle the engine set itself, as <code>A_FaceTarget</code> does, reads from 0 up to 360; UZDoom reads one from <code>A_FaceTarget</code>
+from -180 up to 180.</li>
 </ul>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-uzdoom/README.md"><code>src/zandronum/src/features/decorate-uzdoom/</code></a>.</p>

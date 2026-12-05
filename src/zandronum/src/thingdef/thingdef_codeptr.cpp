@@ -69,6 +69,7 @@
 #include "doomerrors.h"
 #include "a_sharedglobal.h"
 #include "thingdef/thingdef.h"
+#include "thingdef/thingdef_exp.h"	// [Doruk-Aksoy] a call's script position
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/net-session/netrole.h"
 #include "features/acs-parity/acsparity.h"
@@ -77,6 +78,8 @@
 #include "features/decorate-uzdoom/computation/radiusgive_compute.h"
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-uzdoom/exactvalues.h"
 #include "features/decals/decals.h"	// [Doruk-Aksoy] MarkActorSpray
 #include "v_video.h"
 #include "v_font.h"
@@ -3833,11 +3836,12 @@ static void SetActorStyleAndAlpha(AActor *self, fixed_t alpha, ERenderStyle styl
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTranslucent)
 {
 	ACTION_PARAM_START(2);
-	ACTION_PARAM_FIXED(alpha, 0);
+	ACTION_PARAM_DOUBLE(alpha, 0);
 	ACTION_PARAM_INT(mode, 1);
 
 	mode = mode == 0 ? STYLE_Translucent : mode == 2 ? STYLE_Fuzzy : STYLE_Add;
-	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
+	SetActorStyleAndAlpha(self, FLOAT2FIXED(alpha), ERenderStyle(mode));
+	zx::decorateuzdoom::KeepExactWrite(self, zx::decorateblocks::kNativeFieldAlpha, alpha);
 }
 
 //===========================================================================
@@ -3849,10 +3853,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTranslucent)
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRenderStyle)
 {
 	ACTION_PARAM_START(2);
-	ACTION_PARAM_FIXED(alpha, 0);
+	ACTION_PARAM_DOUBLE(alpha, 0);
 	ACTION_PARAM_INT(mode, 1);
 
-	SetActorStyleAndAlpha(self, alpha, ERenderStyle(mode));
+	SetActorStyleAndAlpha(self, FLOAT2FIXED(alpha), ERenderStyle(mode));
+	zx::decorateuzdoom::KeepExactWrite(self, zx::decorateblocks::kNativeFieldAlpha, alpha);
 }
 
 //===========================================================================
@@ -4085,8 +4090,8 @@ static void SetActorScale(AActor *ref, fixed_t scalex, fixed_t scaley);
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 {
 	ACTION_PARAM_START(4);
-	ACTION_PARAM_FIXED(scalex, 0);
-	ACTION_PARAM_FIXED(scaley, 1);
+	ACTION_PARAM_DOUBLE(scalex, 0);
+	ACTION_PARAM_DOUBLE(scaley, 1);
 	ACTION_PARAM_INT(ptr, 2);	// [rc4l] uzdoom@19b43d475
 	ACTION_PARAM_BOOL(usezero, 3);	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a vertical 0 kept rather than taken from scalex
 
@@ -4100,7 +4105,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetScale)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	SetActorScale(ref, scalex, FLOAT2FIXED(zx::decorateuzdoom::ComputeSetScaleY(FIXED2DBL(scalex), FIXED2DBL(scaley), usezero)));
+	const double scaleY = zx::decorateuzdoom::ComputeSetScaleY(scalex, scaley, usezero);
+	SetActorScale(ref, FLOAT2FIXED(scalex), FLOAT2FIXED(scaleY));
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldScaleX, scalex);
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldScaleY, scaleY);
 }
 
 // [Doruk-Aksoy] A_SetScale's write of ref's scale, set on the server (or an actor of this client's own) and sent when it changed.
@@ -6669,7 +6677,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterRefire)
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 {
 	ACTION_PARAM_START(3);
-	ACTION_PARAM_ANGLE(angle, 0);
+	ACTION_PARAM_DOUBLE(degrees, 0);
+	const angle_t angle = FLOAT2ANGLE(degrees);
 	ACTION_PARAM_INT(flags, 1)
 	ACTION_PARAM_INT(ptr, 2);	// [rc4l] uzdoom@19b43d475
 
@@ -6684,6 +6693,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 		return;
 	}
 	ref->SetAngle(angle, !!(flags & kSpfInterpolate));
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldAngle, degrees);
 }
 
 //===========================================================================
@@ -6697,7 +6707,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetAngle)
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 {
 	ACTION_PARAM_START(3);
-	ACTION_PARAM_ANGLE(pitch, 0);
+	ACTION_PARAM_DOUBLE(degrees, 0);
+	angle_t pitch = FLOAT2ANGLE(degrees);
 	ACTION_PARAM_INT(flags, 1);
 	ACTION_PARAM_INT(ptr, 2);	// [rc4l] uzdoom@19b43d475
 
@@ -6712,10 +6723,11 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPitch)
 		return;
 	}
 
-	// [Doruk-Aksoy] A player's pitch within its limits, another's under SPF_FORCECLAMP within a step of straight up or down.
-	const int limit = ANGLE_90 - (1 << ANGLETOFINESHIFT);
+	// [Doruk-Aksoy] uzdoom@eaba63e13b: a player's pitch within its limits, another's under SPF_FORCECLAMP within 89 degrees of level (ClampPitch).
+	const int limit = (int)FLOAT2ANGLE(89.);
 	pitch = ComputeSetPitchClamp(pitch, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
 	ref->SetPitch(pitch, !!(flags & kSpfInterpolate));
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldPitch, degrees);
 }
 
 //===========================================================================
@@ -6765,7 +6777,7 @@ static void SetActorRoll(AActor *ref, angle_t roll, bool interpolate);
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 {
 	ACTION_PARAM_START(3);
-	ACTION_PARAM_ANGLE(roll, 0);
+	ACTION_PARAM_DOUBLE(degrees, 0);
 	ACTION_PARAM_INT(flags, 1);
 	ACTION_PARAM_INT(ptr, 2);	// [rc4l] uzdoom@301c061ec
 
@@ -6776,7 +6788,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetRoll)
 		ACTION_SET_RESULT(false);
 		return;
 	}
-	SetActorRoll(ref, roll, !!(flags & kSpfInterpolate));
+	SetActorRoll(ref, FLOAT2ANGLE(degrees), !!(flags & kSpfInterpolate));
+	zx::decorateuzdoom::KeepExactWrite(ref, zx::decorateblocks::kNativeFieldRoll, degrees);
 }
 
 // [Doruk-Aksoy] A_SetRoll's write of ref's roll, sent by the server.
@@ -6818,6 +6831,7 @@ void zx::decorateblocks::WriteNativeField(AActor *self, int field, double value)
 			zx::netreplication::SendThingProperty(self, APROP_Alpha);
 		break;
 	}
+	zx::decorateuzdoom::KeepExactWrite(self, NativeField(field), value);
 }
 
 //===========================================================================
@@ -6835,7 +6849,7 @@ static bool SetViewAngleAction(AActor *self, AActor *stateowner, int ZxActorExt:
 		return false;
 	if (field == &ZxActorExt::ViewPitch)
 	{
-		const int limit = int(ANGLE_1 * 89);
+		const int limit = (int)FLOAT2ANGLE(89.);
 		value = ComputeSetPitchClamp(value, ref->player != NULL, flags, ref->player != NULL ? ref->player->MinPitch : -limit, ref->player != NULL ? ref->player->MaxPitch : limit);
 	}
 	// [Doruk-Aksoy] A player's own client runs its weapon's states itself, so it alone is not sent what one of them set on it.
@@ -7090,20 +7104,21 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpecial)
 //===========================================================================
 
 template <class T>
-static void SetUserVarFrom(AActor *self, FName varname, bool array, int pos, T value)
+static void SetUserVarFrom(AActor *self, int paramIndex, FName varname, bool array, int pos, T value)
 {
 	const zx::decorateuzdoom::UserVarSlot slot = zx::decorateuzdoom::FindUserVar(self, varname,
 		array ? zx::decorateuzdoom::kUserVarArray : zx::decorateuzdoom::kUserVarScalar, pos);
-	if (slot.miss == zx::decorateuzdoom::kUserVarOutOfBounds)
-	{
-		Printf("%d is out of bounds in array %s in class %s\n", pos, varname.GetChars(),
-			self->GetClass()->TypeName.GetChars());
-		return;
-	}
 	if (slot.miss != zx::decorateuzdoom::kUserVarFound)
 	{
-		Printf("%s is not a user %s in class %s\n", varname.GetChars(), array ? "array" : "variable",
-			self->GetClass()->TypeName.GetChars());
+		FString what;
+		if (slot.miss == zx::decorateuzdoom::kUserVarOutOfBounds)
+			what.Format("%d is out of bounds in array %s", pos, varname.GetChars());
+		else
+			what.Format("%s is not a user %s", varname.GetChars(), array ? "array" : "variable");
+		// [Doruk-Aksoy] The call's first argument carries the script line the call was written on.
+		const FxExpression *call = StateParams.Get(paramIndex);
+		Printf("%s\n", zx::decorateuzdoom::ComputeRuntimeFaultText(what.GetChars(), self->GetClass()->TypeName.GetChars(),
+			call != NULL ? call->ScriptPosition.FileName.GetChars() : NULL, call != NULL ? call->ScriptPosition.ScriptLine : 0).c_str());
 		return;
 	}
 	zx::decorateuzdoom::StoreUserVar(slot, value);
@@ -7114,7 +7129,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVar)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(value, 1);
-	SetUserVarFrom(self, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
@@ -7122,7 +7137,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserVarFloat)
 	ACTION_PARAM_START(2);
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_DOUBLE(value, 1);
-	SetUserVarFrom(self, varname, false, 0, value);
+	SetUserVarFrom(self, ParameterIndex, varname, false, 0, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
@@ -7131,7 +7146,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArray)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_INT(value, 2);
-	SetUserVarFrom(self, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
@@ -7140,7 +7155,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetUserArrayFloat)
 	ACTION_PARAM_NAME(varname, 0);
 	ACTION_PARAM_INT(pos, 1);
 	ACTION_PARAM_DOUBLE(value, 2);
-	SetUserVarFrom(self, varname, true, pos, value);
+	SetUserVarFrom(self, ParameterIndex, varname, true, pos, value);
 }
 
 //===========================================================================

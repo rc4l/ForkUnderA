@@ -50,6 +50,7 @@
 #include "doomstat.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-uzdoom/exactvalues.h"
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "m_fixed.h"
@@ -273,12 +274,13 @@ static ExpVal GetVariableValue (void *address, FExpressionType &type)
 
 	case VAL_Fixed:
 		ret.Type = VAL_Float;
-		ret.Float = (double)(double((*(fixed_t*)address)) / 65536.);
+		// [Doruk-Aksoy] The shortest decimal within the engine's unit, as UZDoom's double of what was written reads, so 0.3 reads 0.3, not 0.300003.
+		ret.Float = zx::decorateuzdoom::ComputeShortestDecimal((double)(double((*(fixed_t*)address)) / 65536.), 1. / 65536.);
 		break;
 
 	case VAL_Angle:
 		ret.Type = VAL_Float;
-		ret.Float = (*(angle_t*)address) * 90./ANGLE_90;	// intentionally not using ANGLE_1
+		ret.Float = zx::decorateuzdoom::ComputeShortestDecimal((*(angle_t*)address) * 90./ANGLE_90, 90./ANGLE_90);	// intentionally not using ANGLE_1
 		break;
 
 	case VAL_Object:
@@ -1127,19 +1129,25 @@ FxExpression *FxMulDiv::Resolve(FCompileContext& ctx)
 }
 
 
+// [Doruk-Aksoy] A fault met while an expression runs, named with the class it ran in and its script line.
+static std::string RuntimeFault(const char *what, const FScriptPosition &pos, AActor *self)
+{
+	return zx::decorateuzdoom::ComputeRuntimeFaultText(what, self != NULL ? self->GetClass()->TypeName.GetChars() : NULL, pos.FileName.GetChars(), pos.ScriptLine);
+}
+
 // [BB]
-static inline ExpVal handleClientDivisionByZero ( void )
+static inline ExpVal handleClientDivisionByZero ( const FScriptPosition &pos, AActor *self )
 {
 	ExpVal ret;
 
 	static bool clientDivisionByZeroWarningPrinted = false;
 	if ( clientDivisionByZeroWarningPrinted == false )
 	{
-		Printf ( PRINT_BOLD, "WARNING: Division by 0 encountered on the client!\n" );
+		Printf ( PRINT_BOLD, "WARNING: %s encountered on the client!\n", RuntimeFault( "Division by 0", pos, self ).c_str( ) );
 		clientDivisionByZeroWarningPrinted = true;
 	}
 	ret.Type = VAL_Int;
-	ret.Int = 0; 
+	ret.Int = 0;
 	return ret;
 }
 
@@ -1162,9 +1170,9 @@ ExpVal FxMulDiv::EvalExpression (AActor *self)
 		{
 			// [BB] Due to Zandronum's jump handling, valid code can cause this on the clients.
 			if ( NETWORK_GetState( ) == NETSTATE_CLIENT )
-				return handleClientDivisionByZero();
+				return handleClientDivisionByZero(ScriptPosition, self);
 
-			I_Error("Division by 0");
+			I_Error("%s", RuntimeFault("Division by 0", ScriptPosition, self).c_str());
 		}
 
 		ret.Type = VAL_Float;
@@ -1181,9 +1189,9 @@ ExpVal FxMulDiv::EvalExpression (AActor *self)
 		{
 			// [BB] Due to Zandronum's jump handling, valid code can cause this on the clients.
 			if ( NETWORK_GetState( ) == NETSTATE_CLIENT )
-				return handleClientDivisionByZero();
+				return handleClientDivisionByZero(ScriptPosition, self);
 
-			I_Error("Division by 0");
+			I_Error("%s", RuntimeFault("Division by 0", ScriptPosition, self).c_str());
 		}
 
 		ret.Type = VAL_Int;
@@ -2284,6 +2292,7 @@ FxClassMember::FxClassMember(FxExpression *x, PSymbolVariable* mem, const FScrip
 	membervar = mem;
 	AddressRequested = false;
 	ownerCheck = owner;
+	exactField = zx::decorateblocks::ComputeNativeField(mem->SymbolName.GetChars());
 	//if (classx->IsDefaultObject()) Readonly=true;
 }
 
@@ -2437,6 +2446,9 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 		// [Doruk-Aksoy] uzdoom@62afe5f0a9: a pitch reads signed as UZDoom holds it, so one 10 degrees up reads -10, not 350.
 		if (membervar->SymbolName == NAME_Pitch)
 			ret.Float = zx::decorateblocks::ComputeSignedDegrees(ret.Float);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: UZDoom keeps these as the doubles written, so angle = -10 reads -10, not 350.
+		if (exactField != zx::decorateblocks::kNativeFieldNone)
+			ret.Float = zx::decorateuzdoom::ReadExact(reinterpret_cast<AActor *>(object), zx::decorateblocks::NativeField(exactField), ret.Float);
 	}
 	else
 	{
@@ -2557,7 +2569,7 @@ ExpVal FxArrayElement::EvalExpression (AActor *self)
 
 	if (!zx::decorateuzdoom::ComputeArrayIndexInBounds(indexval, Array->ValueType.size))
 	{
-		I_Error("Array index out of bounds");
+		I_Error("%s", RuntimeFault("Array index out of bounds", ScriptPosition, self).c_str());
 	}
 
 	ExpVal ret;

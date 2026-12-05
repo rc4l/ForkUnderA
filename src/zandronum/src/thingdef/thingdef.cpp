@@ -64,6 +64,9 @@
 #include "thingdef_exp.h"
 #include "a_sharedglobal.h"
 #include "features/decorate-uzdoom/vanillatrans.h"
+#include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
+
+#include <string>
 
 // EXTERNAL FUNCTION PROTOTYPES --------------------------------------------
 void InitThingdef();
@@ -72,6 +75,25 @@ void ParseDecorate (FScanner &sc);
 // STATIC FUNCTION PROTOTYPES --------------------------------------------
 const PClass *QuestItemClasses[31];
 PSymbolTable		 GlobalSymbols;
+
+//==========================================================================
+//
+// [Doruk-Aksoy] uzdoom@d819aafcf3: a second class of a name is renamed name@file so the first keeps it, unless GAMEINFO's
+// fua_duplicateclasses keeps Zandronum's way, where the later one takes the name.
+//
+//==========================================================================
+PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeName)
+{
+	using namespace zx::decorateuzdoom;
+	const PClass *existing = PClass::FindClass(typeName);
+	if (!ComputeRenameDuplicateClass(existing != NULL && existing->Size != (unsigned)-1, gameinfo.fua_duplicateClasses))
+		return parent->CreateDerivedClass(typeName, parent->Size);
+	const std::string renamed = ComputeDuplicateClassName(typeName.GetChars(), sc.FileName.GetChars());
+	if (PClass::FindClass(renamed.c_str()) != NULL)
+		sc.Message(MSG_FATAL, "Tried to define class '%s' more than twice in the same file.", typeName.GetChars());
+	sc.Message(MSG_WARNING, "Tried to define class '%s' more than once. Renaming class to '%s'", typeName.GetChars(), renamed.c_str());
+	return parent->CreateDerivedClass(renamed.c_str(), parent->Size);
+}
 
 //==========================================================================
 //
@@ -143,7 +165,7 @@ FActorInfo *CreateNewActor(const FScriptPosition &sc, FName typeName, FName pare
 	else
 	{
 	create:
-		ti = parent->CreateDerivedClass (typeName, parent->Size);
+		ti = DecoDerivedClass(sc, parent, typeName);
 		info = ti->ActorInfo;
 	}
 

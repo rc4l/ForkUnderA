@@ -356,7 +356,14 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `SHADOW` style and `TRANSLUCENT` check.
 - `computation/footsteps_compute` — `MAKEFOOTSTEPS`' cadence and feet, a ticcmd's running, and a remote pawn's stride.
 - `footsteps.{h,cpp}` — `MakeFootsteps` and `DoFootstep`, and `snd_footstepvolume`.
-- `computation/decorateexpr_compute` — which comparison `==` takes, text equality, and the frame a jump offset reaches.
+- `computation/decorateexpr_compute` — which comparison `==` takes, text equality, the frame a jump offset reaches, and a
+  runtime fault's text with its class and script line.
+- `computation/duplicateclass_compute` — `fua_duplicateclasses`' word, whether a second class of a name is renamed, and
+  its `name@file`.
+- `computation/exactvalue_compute` — the shortest decimal a fixed-point or BAM value stands for, and when a read gives
+  back the double DECORATE wrote.
+- `exactvalues.{h,cpp}` — the doubles DECORATE wrote to `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`, read
+  and saved.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
   `ResolveState` and jump offsets.
 - `pspritelayer_wire_nettest.cpp` — `FuaSetPlayerPSpriteLayer`'s bytes.
@@ -508,9 +515,20 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
 - `thingdef/thingdef_function.cpp`: `FxGlobalFunctionCall::StaticCreate` asks `CreateGlobalCall` for a name it lacks.
 - `thingdef/thingdef_expression.cpp`: the new `DEFINE_MEMBER_VARIABLE`s; `FxFunctionCall::Resolve` no longer resolves a
   null call; `FxArrayElement` reads float arrays, and refuses a constant index past the array at load
-  (`ComputeArrayIndexInBounds`).
+  (`ComputeArrayIndexInBounds`); `GetVariableValue` reads fixed-point and BAM values as their shortest decimal and
+  `FxClassMember` (`exactField`) the doubles written; division by 0 and an index past an array name their class and
+  line (`RuntimeFault`).
+- `thingdef/thingdef.cpp` (`DecoDerivedClass`), `thingdef/olddecorations.cpp`, `gi.{h,cpp}` and `g_mapinfo.cpp`
+  (`fua_duplicateclasses`): a second class of a name renamed as UZDoom does, unless GAMEINFO keeps the later one;
+  `d_dehacked.cpp` (`FinishDehPatch`) skips a `DehackedPickupN` name a mod holds.
+- Exact values: `actor.h` (`ZxActorExt::FuaExact`), `p_mobj.cpp` and `version.h` (SAVEVER 4569),
+  `thingdef/thingdef_codeptr.cpp` (`WriteNativeField`, `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_SetScale`,
+  `A_SetRenderStyle`, `A_SetTranslucent`; `A_SetPitch`'s `SPF_FORCECLAMP` stops at UZDoom's 89 degrees, uzdoom@eaba63e13b),
+  `features/decorate-blocks/computation/blocks_compute.h` (`kNativeFields`).
+- `thingdef/thingdef_parse.cpp` (`ParseActionDef`): a mod's `action native` line stops the load whatever it names, as
+  UZDoom's does.
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
-- `thingdef/thingdef_codeptr.cpp`: the user-variable setters, `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
+- `thingdef/thingdef_codeptr.cpp`: the user-variable setters (a miss named with its class and line), `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and
   setters, `A_SetTranslation` and `A_fua_ResetTranslation`.
 - `thingdef/thingdef_properties.cpp`: the new properties.
