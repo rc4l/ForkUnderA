@@ -1280,6 +1280,12 @@ success is its value, so <code>if (A_GiveInventory(&quot;Key&quot;))</code> asks
 weapon's and a variable or inventory count is the player's. A native field is written as its action writes it, so
 <code>angle += 45;</code> is <code>A_SetAngle(angle + 45);</code> and <code>scalex *= 2;</code> reaches every player as <code>A_SetScale</code> does; a <code>pitch</code>
 reads signed, -10 for 10 degrees up.</p>
+<p>As in UZDoom, every <code>return</code> in a block gives the same kind: nothing, a state, or a value. A block that does not end
+in a <code>return</code> (or in an <code>if</code> and <code>else</code> that both do) ends in a bare one. So a block that returns a state on some
+paths must return one on every path, or the load stops with &quot;Return type mismatch&quot;. <code>break</code> or <code>continue</code> outside a
+loop stops the load. An <code>if</code> with nothing on either side is dropped with its condition, so
+<code>if (A_GiveInventory(&quot;Key&quot;)) { }</code> gives nothing. On a line of several frames, such as <code>TNT1 AB 0 { ... }</code>, the
+block runs on each frame, and a jump offset or <code>state(N)</code> counts from the line's first frame.</p>
 <pre><code>// A cacodemon that bursts into a ring of eight balls when it dies.
 actor RingCacodemon : Cacodemon
 {
@@ -2323,8 +2329,6 @@ load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, howev
 <li>An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.</li>
 <li>An anonymous function may write only the native fields <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code>;
 writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
-<li>An anonymous function that returns a state on some paths and runs off its end on others loads here, the end
-being no jump; UZDoom refuses it, so a mod meant for both returns on every path.</li>
 </ul>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-uzdoom/README.md"><code>src/zandronum/src/features/decorate-uzdoom/</code></a>.</p>
