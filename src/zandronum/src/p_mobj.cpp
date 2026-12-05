@@ -728,6 +728,12 @@ void AActor::Serialize (FArchive &arc)
 		ArcExt(arc, this, &ZxActorExt::ViewPitch);
 		ArcExt(arc, this, &ZxActorExt::ViewRoll);
 	}
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: its SpriteAngle and SpriteRotation from 4567 on.
+	if (SaveVersion >= 4567)
+	{
+		ArcExt(arc, this, &ZxActorExt::SpriteAngle);
+		ArcExt(arc, this, &ZxActorExt::SpriteRotation);
+	}
 
 	{
 		FString tagstr;

@@ -12,6 +12,9 @@ namespace zx { namespace sprites {
 // [Doruk-Aksoy] With spriteFlip (RF_SPRITEFLIP) the angle is turned the other way round first, as UZDoom's spritedef_t::GetSpriteFrame does for flipagain.
 int ComputeSpriteRotation(unsigned int angle, bool symmetric, unsigned int flipMask, bool &mirror, bool spriteFlip = false);
 
+// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the angle (BAM) an actor's rotation is picked by, its SpriteAngle under +SPRITEANGLE, else the view's angle to it less its angle and SpriteRotation.
+unsigned int ComputeSpriteViewAngle(unsigned int viewToActor, unsigned int actorAngle, bool locked, unsigned int spriteAngle, unsigned int spriteRotation);
+
 // [Doruk-Aksoy] Whether an actor's rotation is drawn mirrored once its RF_XFLIP and RF_SPRITEFLIP each turn it over, as UZDoom's HWSprite::Process.
 bool ComputeSpriteDrawnMirror(bool rotationMirror, bool xflip, bool spriteFlip);
 

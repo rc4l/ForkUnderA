@@ -17,10 +17,10 @@ using zx::nettest::Wire;
 namespace {
 
 // [Doruk-Aksoy] network.h's SpriteOrientationFlag, which this test cannot include without the engine.
-enum { kOrientRoll = 1, kOrientOffset = 2 };
+enum { kOrientRoll = 1, kOrientOffset = 2, kOrientSpriteAngles = 4 };
 
 struct SentViewAngles { int netId; int yaw; int pitch; int roll; };
-struct SentOrientation { int netId; int flags; int roll; float offsetX; float offsetY; };
+struct SentOrientation { int netId; int flags; int roll; float offsetX; float offsetY; float spriteAngle; float spriteRotation; };
 
 // [Doruk-Aksoy] What the generated SetThingViewAngles::BuildNetCommand writes: an Actor is its net id as a short, each angle a Long.
 void WriteViewAngles(Wire &wire, const SentViewAngles &c) {
@@ -44,6 +44,10 @@ void WriteOrientation(Wire &wire, const SentOrientation &c) {
 		wire.w.WriteFloat(c.offsetX);
 		wire.w.WriteFloat(c.offsetY);
 	}
+	if (c.flags & kOrientSpriteAngles) {
+		wire.w.WriteFloat(c.spriteAngle);
+		wire.w.WriteFloat(c.spriteRotation);
+	}
 }
 
 // [Doruk-Aksoy] What the generated parsers read after the header; false when they ran past the packet.
@@ -61,6 +65,8 @@ bool ReadOrientation(BYTESTREAM_s &r, SentOrientation &c) {
 	c.roll = (c.flags & kOrientRoll) ? r.ReadShort() : 0;
 	c.offsetX = (c.flags & kOrientOffset) ? r.ReadFloat() : 0.f;
 	c.offsetY = (c.flags & kOrientOffset) ? r.ReadFloat() : 0.f;
+	c.spriteAngle = (c.flags & kOrientSpriteAngles) ? r.ReadFloat() : 0.f;
+	c.spriteRotation = (c.flags & kOrientSpriteAngles) ? r.ReadFloat() : 0.f;
 	return !(r.pbStream > r.pbStreamEnd);
 }
 
@@ -143,6 +149,44 @@ TEST(SpriteOffsetWire, RollAndOffsetRoundTripTogether) {
 TEST(SpriteOffsetWire, AnOffsetCutInsideItsSecondFloatIsCaught) {
 	Wire wire;
 	WriteOrientation(wire, { 5, kOrientOffset, 0, 1.f, 2.f });
+	wire.openReader(10);
+	ASSERT_EQ(SVC_EXTENDEDCOMMAND, wire.r.ReadByte());
+	ASSERT_EQ(SVC2_SETTHINGSPRITEORIENTATION, wire.r.ReadByte());
+	SentOrientation got;
+	EXPECT_FALSE(ReadOrientation(wire.r, got));
+}
+
+TEST(SpriteAnglesWire, GoldenTheSpriteAnglesAlone) {
+	Wire wire;
+	WriteOrientation(wire, { 0x0010, kOrientSpriteAngles, 0, 0.f, 0.f, 90.f, -45.f });
+	const BYTE bytes[] = {
+		232, 72,                       // SVC_EXTENDEDCOMMAND, SVC2_SETTHINGSPRITEORIENTATION
+		0x10, 0x00,                    // the thing's net id
+		kOrientSpriteAngles,           // SPRITEORIENT_SPRITEANGLES alone
+		0x00, 0x00, 0xB4, 0x42,        // SpriteAngle 90.0
+		0x00, 0x00, 0x34, 0xC2,        // SpriteRotation -45.0
+	};
+	ASSERT_EQ(sizeof(bytes), wire.written());
+	EXPECT_EQ(0, std::memcmp(wire.buf.data(), bytes, sizeof(bytes)));
+}
+
+TEST(SpriteAnglesWire, FollowTheOffsetAndRoundTripWithIt) {
+	Wire wire;
+	WriteOrientation(wire, { 9, kOrientOffset | kOrientSpriteAngles, 0, 3.f, 4.f, 270.5f, 12.25f });
+	wire.openReader();
+	ASSERT_EQ(SVC_EXTENDEDCOMMAND, wire.r.ReadByte());
+	ASSERT_EQ(SVC2_SETTHINGSPRITEORIENTATION, wire.r.ReadByte());
+	SentOrientation got;
+	ASSERT_TRUE(ReadOrientation(wire.r, got));
+	EXPECT_EQ(3.f, got.offsetX);
+	EXPECT_EQ(4.f, got.offsetY);
+	EXPECT_EQ(270.5f, got.spriteAngle);
+	EXPECT_EQ(12.25f, got.spriteRotation);
+}
+
+TEST(SpriteAnglesWire, ARotationCutShortIsCaught) {
+	Wire wire;
+	WriteOrientation(wire, { 5, kOrientSpriteAngles, 0, 0.f, 0.f, 1.f, 2.f });
 	wire.openReader(10);
 	ASSERT_EQ(SVC_EXTENDEDCOMMAND, wire.r.ReadByte());
 	ASSERT_EQ(SVC2_SETTHINGSPRITEORIENTATION, wire.r.ReadByte());

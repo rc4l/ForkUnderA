@@ -202,7 +202,7 @@
 149 SVC_SETDOMINATIONPOINTOWNER            : Byte Byte Bool
  42 SVC2_SETDOMINATIONPOINTSTATE           [Extended] : Byte Bool Array<Byte>{Byte}
  43 SVC2_DEBUGEXPLOSION                    [Extended] : AproxFixed AproxFixed AproxFixed Short Short
- 44 SVC2_SETTHINGSPRITEORIENTATION         [Extended] : Actor Byte AproxAngle?{orientflags & SPRITEORIENT_ROLL} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_OFFSET}
+ 44 SVC2_SETTHINGSPRITEORIENTATION         [Extended] : Actor Byte AproxAngle?{orientflags & SPRITEORIENT_ROLL} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_SPRITEANGLES} Float?{orientflags & SPRITEORIENT_SPRITEANGLES}
  45 SVC2_FUADAMAGETAKEN                    [Extended] : Variable Variable Variable Variable Byte Class Class String Bool
  46 SVC2_FUASETMUSICVOLUME                 [Extended] : Float
  47 SVC2_FUASETSHADERENABLED               [Extended] : String Bool Bool Variable Variable
@@ -232,6 +232,7 @@
  71 SVC2_SETTHINGVIEWANGLES                [Extended] : Actor Long Long Long
  72 SVC2_FUASOUNDPITCH                     [Extended] : Actor Short Short
  73 SVC2_FUASOUNDACTORAT                   [Extended] : Actor Short String Byte Byte Short Float Bool
+ 74 SVC2_FUASETPLAYERPSPRITELAYER          [Extended] : Player Class<AActor> Short Long
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -702,7 +703,8 @@ SVC_VOTEENDED                          : Byte
 108 SVC2_SETTHINGVIEWANGLES
 109 SVC2_FUASOUNDPITCH
 110 SVC2_FUASOUNDACTORAT
-111 NUM_SVC2_COMMANDS
+111 SVC2_FUASETPLAYERPSPRITELAYER
+112 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

@@ -9,19 +9,18 @@
 > **ZandroX only.** Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
 > `A_OverlayScale`.
 >
-> **Single-player only.** Overlay layers are not replicated — see
-> [Psprite layers](Psprite_layers.md#availability).
+> **Works in netgames.** A player's client runs its own layers and takes each layer's jumps from
+> the server — see [Psprite layers](Psprite_layers.md#availability).
 
 ## Usage
 
 Resizes a [layer](Psprite_layers.md). `1.0` is the sprite's authored size; `2.0` is double,
-`0.5` is half. Scaling is applied about the sprite's own origin, and it scales the layer's
-offset along with its pixels, so a scaled overlay stays anchored where it was rather than
-drifting.
+`0.5` is half. Scaling is about the layer's pivot, the top left corner of its frame unless
+[`A_OverlayPivot`](A_OverlayPivot.md) or [`A_OverlayPivotAlign`](A_OverlayPivotAlign.md) moved it,
+and the layer's offset is not scaled, as in UZDoom.
 
-Negative scales are accepted and flip the sprite along that axis. For a horizontal flip that
-does not also invert the offset, prefer `PSPF_FLIP` — see
-[`A_OverlayFlags`](A_OverlayFlags.md).
+Negative scales are accepted and flip the sprite about its pivot along that axis. For a
+horizontal flip in place, prefer `PSPF_FLIP` — see [`A_OverlayFlags`](A_OverlayFlags.md).
 
 Scale persists on the layer until changed; it is not reset by a state change.
 
@@ -38,11 +37,10 @@ Scale persists on the layer until changed; it is not reset by a state change.
 
 - `float scaley`
 
-  Vertical scale factor. **A value of `0` means "square": copy `scalex`.** This is a
-  convenience, not a degenerate case — `A_OverlayScale(5, 2.0)` doubles the layer in both
-  directions, which is what you almost always want. There is consequently no way to scale a
-  layer to zero height; use [`A_OverlayAlpha`](A_OverlayAlpha.md) or remove the layer to hide
-  it.
+  Vertical scale factor. **A value of `0` means "square": copy `scalex`**, unless `WOF_ZEROY` is
+  given. This is a convenience, not a degenerate case — `A_OverlayScale(5, 2.0)` doubles the
+  layer in both directions, which is what you almost always want. A layer scaled to `0` on
+  either axis is not drawn.
 
   The substitution happens before `WOF_ADD` is applied, so
   `A_OverlayScale(5, 0.1, 0, WOF_ADD)` adds `0.1` to **both** axes.
@@ -58,9 +56,12 @@ Scale persists on the layer until changed; it is not reset by a state change.
 
   - **WOF_ADD** — add to the current scale instead of replacing it.
 
-  - **WOF_INTERPOLATE** — accepted, but scale is not interpolated between tics; only the offset
-    is. Passing it here affects the layer's *offset* interpolation state, so avoid it on scale
-    calls unless that is what you want.
+  - **WOF_INTERPOLATE** — eases the change over the tic, as `WOF_ADD` does too; without either,
+    the new scale shows at once.
+
+  - **WOF_ZEROY** — a `scaley` of `0` stays `0` instead of copying `scalex`.
+
+  Setting both `WOF_KEEPX` and `WOF_KEEPY` makes the call do nothing.
 
   Note that `WOF_KEEPY` is applied **after** the square-scale substitution, so
   `A_OverlayScale(5, 2.0, 0, WOF_KEEPY)` sets the horizontal scale to `2.0` and leaves the

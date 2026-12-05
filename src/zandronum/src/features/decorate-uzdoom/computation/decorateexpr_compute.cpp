@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+
+#include <cstring>
+
+namespace zx { namespace decorateuzdoom {
+
+EqKind ComputeEqualityKind(EqOperand left, EqOperand right)
+{
+	const bool leftNumber = left == kEqInt || left == kEqFloat;
+	const bool rightNumber = right == kEqInt || right == kEqFloat;
+	if (leftNumber && rightNumber)
+		return (left == kEqFloat || right == kEqFloat) ? kEqCompareFloat : kEqCompareInt;
+	const bool leftText = left == kEqName || left == kEqString;
+	const bool rightText = right == kEqName || right == kEqString;
+	if (leftText && rightText)
+		return (left == kEqName && right == kEqName) ? kEqCompareName : kEqCompareText;
+	if (left == right && (left == kEqSound || left == kEqColor))
+		return kEqCompareRaw;
+	return kEqCompareInvalid;
+}
+
+bool ComputeTextEquals(const char *left, const char *right)
+{
+	return strcmp(left != nullptr ? left : "", right != nullptr ? right : "") == 0;
+}
+
+int ComputeStateByOffset(int baseIndex, int offset, int ownedStates)
+{
+	const int held = offset < 0 ? 0 : offset > 32767 ? 32767 : offset;
+	const int target = baseIndex + held;
+	return (baseIndex >= 0 && target < ownedStates) ? target : -1;
+}
+
+}} // namespace zx::decorateuzdoom

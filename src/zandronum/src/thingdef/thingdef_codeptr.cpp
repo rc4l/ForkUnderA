@@ -954,11 +954,10 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 	// pointer with the weapon layer can no longer hijack it (which fired the weapon early).
 	else if (pspLayerPtr != NULL && pspLayerPtr->state == CallingState)
 	{
-		// [BB] If we're the server, tell clients to change the thing's state. Only the reserved
-		// weapon/flash layers are replicated; overlays are single-player only for now.
+		// [BB] If we're the server, tell clients to change the thing's state.
+		// [Doruk-Aksoy] Every layer's, an overlay's by FuaSetPlayerPSpriteLayer, since a client skips the jump itself.
 		if (( clientUpdateFlags & CLIENTUPDATE_FRAME ) &&
-			( NETWORK_GetState( ) == NETSTATE_SERVER ) &&
-			( pspLayer == ps_weapon || pspLayer == ps_flash ))
+			( NETWORK_GetState( ) == NETSTATE_SERVER ))
 		{
 			SERVER_HandleWeaponStateJump ( static_cast<ULONG>( self->player - players ), jumpto, pspLayer );
 		}
@@ -6780,6 +6779,38 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetViewRoll)
 // [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset shifts the caller's sprite, +X right and +Y down as A_OverlayOffset's, sent when changed.
 //
 //===========================================================================
+
+// [Doruk-Aksoy] uzdoom@dfed6ac1fb: A_SetSpriteAngle and A_SetSpriteRotation set one of the pointed actor's sprite angles, sent when changed, false with no actor.
+static bool SetSpriteAngleAction(AActor *self, double ZxActorExt::*field, double value, int ptr)
+{
+	AActor *ref = COPY_AAPTR(self, ptr);
+	if (ref == NULL)
+		return false;
+	if (ref->Ext().*field != value)
+	{
+		ref->SetExt(field, value);
+		zx::netreplication::SendSpriteAngles(ref);
+	}
+	return true;
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpriteAngle)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_DOUBLE(angle, 0);
+	ACTION_PARAM_INT(ptr, 1);
+	if (!SetSpriteAngleAction(self, &ZxActorExt::SpriteAngle, angle, ptr))
+		ACTION_SET_RESULT(false);
+}
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSpriteRotation)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_DOUBLE(angle, 0);
+	ACTION_PARAM_INT(ptr, 1);
+	if (!SetSpriteAngleAction(self, &ZxActorExt::SpriteRotation, angle, ptr))
+		ACTION_SET_RESULT(false);
+}
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpriteOffset)
 {

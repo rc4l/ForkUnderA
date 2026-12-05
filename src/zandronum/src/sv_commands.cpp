@@ -1120,7 +1120,17 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned,
 		owned && players[ulPlayer].ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ), dehFrame >= 0 );
 
-	if ( wire == zx::mbf21::kFrameWireClassOffset )
+	if ( wire == zx::mbf21::kFrameWireClassOffset && !P_IsReservedPSpriteLayer( lPosition ))
+	{
+		// [Doruk-Aksoy] An overlay's layer id, which the byte position cannot hold.
+		ServerCommands::FuaSetPlayerPSpriteLayer command;
+		command.SetPlayer( &players[ulPlayer] );
+		command.SetStateOwner( stateOwner );
+		command.SetOffset( pState - stateOwner->ActorInfo->OwnedStates );
+		command.SetLayer( lPosition );
+		command.sendCommandToClients( ulPlayerExtra, flags );
+	}
+	else if ( wire == zx::mbf21::kFrameWireClassOffset )
 	{
 		ServerCommands::SetPlayerPSprite command;
 		command.SetPlayer( &players[ulPlayer] );
@@ -1130,6 +1140,10 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 		// Only the two reserved weapon layers are replicated, so encode them compactly (0/1).
 		command.SetPosition( lPosition == ps_flash ? 1 : 0 );
 		command.sendCommandToClients( ulPlayerExtra, flags );
+	}
+	else if ( wire == zx::mbf21::kFrameWireDehNumber && !P_IsReservedPSpriteLayer( lPosition ))
+	{
+		// [Doruk-Aksoy] An overlay's frame by DeHackEd number has no command, as DeHackEd makes no overlays.
 	}
 	else if ( wire == zx::mbf21::kFrameWireDehNumber )
 	{
@@ -4959,6 +4973,11 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	{
 		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
 		command.SetOffsety( mobj->Ext().SpriteOffsetY );
+	}
+	if ( orientFlags & SPRITEORIENT_SPRITEANGLES )
+	{
+		command.SetSpriteangle( mobj->Ext().SpriteAngle );
+		command.SetSpriterotation( mobj->Ext().SpriteRotation );
 	}
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }

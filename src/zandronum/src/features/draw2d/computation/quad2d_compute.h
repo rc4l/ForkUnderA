@@ -30,6 +30,8 @@ struct Quad2D
 	float       lx2, ly2;
 	// [rc4l] A triangle's third corner and its texture coordinate; its first is (x, y) at (u1, v1) and its second (lx2, ly2) at (u2, v2).
 	float       x3, y3, u3, v3;
+	// [Doruk-Aksoy] A free quad's fourth corner (kQuadFree): its corners are (x, y), (lx2, ly2), (x3, y3) and this, top left, bottom left, top right, bottom right, at the rectangle's (u1, v1) to (u2, v2).
+	float       x4, y4;
 	// [rc4l] Which window it is for, a k2D target, stamped by Record2D from Set2DTarget.
 	int         target;
 	// [rc4l] The fixed colormap (gl_fixedcolormap) a weapon layer is drawn under, as GL draws the weapon before resetting it for the HUD; 0 for everything else.
@@ -56,7 +58,8 @@ enum { kStyleOpAdd = 1, kStyleAlphaOne = 1 };
 // [rc4l] The 2D capture's blends: GL's usual source-alpha over, source-alpha added, and the screen tint's multiply.
 enum { kBlend2DAlpha = 0, kBlend2DAdditive = 1, kBlend2DMultiply = 2 };
 // [rc4l] What a record is: a textured or solid rectangle, a line, or one triangle of a polygon, whose texture repeats.
-enum { kQuadRect = 0, kQuadLine = 1, kQuadTri = 2 };
+// [Doruk-Aksoy] Or a rectangle's texture on four free corners (a turned or bent weapon layer), drawn as a rectangle is.
+enum { kQuadRect = 0, kQuadLine = 1, kQuadTri = 2, kQuadFree = 3 };
 
 // [rc4l] An untextured rectangle at (x, y), w by h, in 0xRRGGBB at `alpha`, with no scissor.
 zx::draw2d::Quad2D ComputeFillQuad(float x, float y, float w, float h, unsigned rgb, float alpha);

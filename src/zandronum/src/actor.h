@@ -1026,6 +1026,7 @@ struct ZxActorExt
 	int TorqueGear = 0;		// [Doruk-Aksoy] MBF's gear for a corpse sliding off a ledge (features/corpse-slide), unsaved, as a load only restarts its slide at full strength
 	float SpriteOffsetX = 0.f, SpriteOffsetY = 0.f;	// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset's shift of its sprite, +X right and +Y down
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
+	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
 
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; }
 

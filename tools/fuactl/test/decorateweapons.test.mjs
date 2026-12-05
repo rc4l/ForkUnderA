@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECORATE, STEPS, GIVES, GO_TID, POOL, CLIMB_Z, giveScript, behavior, buildMap, buildDecorateWeaponsPk3, count, listed, stepFault, camFault, heardFault, judgeStep,
-  observerFaults, uzdoomChain, judgeUzdoomLog, runInUzdoom, turnedFrom } from "../scenarios/decorateweapons.mjs";
+  observerFaults, uzdoomChain, judgeUzdoomLog, runInUzdoom, turnedFrom, steadyUntilGone } from "../scenarios/decorateweapons.mjs";
 
 // [Doruk-Aksoy] The steps an inventory listing judges, which UZDoom's log judges too; the rest are judged by the view or the sounds playing.
 const LISTED = STEPS.filter(listed);
@@ -136,7 +136,7 @@ test("each step gives its weapons by pukeing their NET script, whose string is t
 
 test("each view-judged step passes on its reading and names what it read otherwise", () => {
   const good = { weaponoffset: { wsx: 15, wsy: 42 }, blendfadein: { blendA: 0.25 }, blendclears: { blendA: 0 }, mugshot: { mugshot: "Grin" },
-    powerblinks: [{ invBlendA: 63 }, { invBlendA: 0 }], noscreenblink: [{ invBlendA: 63 }, { invBlendA: 63 }],
+    powerblinks: [{ invBlendA: 63 }, { invBlendA: 0 }], noscreenblink: Array.from({ length: 12 }, () => ({ invBlendA: 63 })),
     camerafov: { viewFov: 45 }, camerafovback: { viewFov: 90 }, viewbob: [{ viewz: 45, z: 0 }, { viewz: 41, z: 0 }],
     viewbobspeed: [{ viewz: 41, z: 0, y: 100 }, { viewz: 41, z: 0, y: 150 }], flybob: [{ z: 60 }, { z: 60 }], lookscale: 10 };
   const bad = { weaponoffset: { wsx: 0, wsy: 32 }, blendfadein: { blendA: 0 }, blendclears: { blendA: 0.5 }, mugshot: { mugshot: "" },
@@ -151,6 +151,14 @@ test("each view-judged step passes on its reading and names what it read otherwi
   }
   assert.match(camFault(viewed[0], bad.weaponoffset), /0,32\)$/);
   assert.ok(!judgeUzdoomLog("").some((f) => viewed.some((s) => f.startsWith(s.id))), "UZDoom's log cannot show a view");
+});
+
+test("a steady glow may run out before its samples end, but never blinks and is seen long enough", () => {
+  const lit = (n) => Array(n).fill(63);
+  assert.ok(steadyUntilGone([...lit(20), 0, 0, 0, 0]), "an OpenGL run whose powerup ran out under its last samples");
+  assert.ok(!steadyUntilGone([...lit(10), 0, ...lit(13)]), "a blink");
+  assert.ok(!steadyUntilGone([...lit(11), 0, 0]), "too few lit samples to rule a blink out");
+  assert.ok(!steadyUntilGone([0, 0]));
 });
 
 test("an observer whose mugshot the player's item set is a fault, and one with its own, or none read, is not", async () => {

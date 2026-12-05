@@ -72,6 +72,12 @@ void SendSpriteOffset(AActor *actor)
 		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_OFFSET);
 }
 
+void SendSpriteAngles(AActor *actor)
+{
+	if (SendsActor(actor))
+		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_SPRITEANGLES);
+}
+
 void SendViewAngles(AActor *actor, bool ownerRan)
 {
 	if (!SendsActor(actor))

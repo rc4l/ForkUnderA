@@ -9,29 +9,28 @@
 > **ZandroX only.** Does not exist in Zandronum 3.2. Behaviour follows GZDoom's DECORATE
 > `A_OverlayFlags`.
 >
-> **Single-player only.** Overlay layers are not replicated — see
-> [Psprite layers](Psprite_layers.md#availability).
+> **Works in netgames.** A player's client runs its own layers and takes each layer's jumps from
+> the server — see [Psprite layers](Psprite_layers.md#availability).
 
 ## Usage
 
 Sets or clears `PSPF_` flags on a [layer](Psprite_layers.md). These flags control how closely an
 overlay is tied to the weapon that created it.
 
-A new overlay starts with **`PSPF_ADDWEAPON | PSPF_ADDBOB` already set**, so out of the box it
-moves and bobs with the gun. Every other flag starts off: the overlay is not sped up by the
-weapon speed modifiers, and it is drawn with the weapon's alpha and render style rather than its
-own.
+A new layer starts with **`PSPF_ADDWEAPON`, `PSPF_ADDBOB`, `PSPF_POWDOUBLE`, `PSPF_CVARFAST` and
+`PSPF_PIVOTPERCENT` set**, as in UZDoom, so out of the box it moves, bobs and speeds up with the
+gun, and pivots by a share of its frame. Every other flag starts off: it is drawn with the
+weapon's alpha and render style rather than its own.
 
 Flags persist on the layer until changed. They are not reset when the layer's state changes, so
 setting them once on the layer's first frame is the normal pattern.
 
-The five reserved layers ignore `PSPF_` flags entirely. Setting flags on `PSP_WEAPON` or
-`PSP_FLASH` is accepted and does nothing — that is deliberate, and it is why existing weapons
-were unaffected by this feature.
+The weapon and flash layers (`PSP_WEAPON`, `PSP_FLASH`) take every flag, as any other layer does,
+except that they always bob and speed up as they always did.
 
-> **Differs from GZDoom.** There, `PSP_WEAPON` accepts flag changes like any other layer.
-> A GZDoom mod that configures the main weapon layer through `A_OverlayFlags` will load here
-> but that call will have no effect.
+> **Differs from UZDoom.** There, clearing `PSPF_ADDBOB`, `PSPF_POWDOUBLE` or `PSPF_CVARFAST` on
+> `PSP_WEAPON` stops the weapon's own bob or speed-up. Here those three are ignored on the weapon
+> and flash layers.
 
 ### Parameters
 
@@ -53,12 +52,12 @@ were unaffected by this feature.
     the overlay sways with the player's movement. Clear it for an overlay that should stay
     pinned to the screen — a HUD panel or a reticle — while the gun bobs underneath it.
 
-  - **PSPF_POWDOUBLE** — the layer's state durations are halved while the player has
+  - **PSPF_POWDOUBLE** — *(on by default)* the layer's state durations are halved while the player has
     `PowerDoubleFiringSpeed` (or the Skulltag double-firing-speed effect). Without it, a
     speed-boosted weapon would animate at double rate while its overlays crawled along at normal
     speed and fell out of sync.
 
-  - **PSPF_CVARFAST** — the layer obeys the `sv_fastweapons` server variable, the same way the
+  - **PSPF_CVARFAST** — *(on by default)* the layer obeys the `sv_fastweapons` server variable, the same way the
     weapon layer does. Without it, overlays keep their authored timing regardless of the CVar.
 
   - **PSPF_ALPHA** — the layer is drawn with its own alpha, as set by
@@ -93,14 +92,13 @@ were unaffected by this feature.
 
   - **PSPF_INTERPOLATE** — smooths the layer's movement between tics rather than snapping it to
     each new offset, so motion driven by [`A_OverlayOffset`](A_OverlayOffset.md) is fluid at
-    frame rates above 35 fps. Note that an `A_OverlayOffset` call with neither `WOF_ADD` nor
-    `WOF_INTERPOLATE` turns interpolation off for that tic, so a deliberate instant jump still
-    reads as instant.
+    frame rates above 35 fps. Its scale, turn and corners are eased too. Note that an
+    `A_OverlayOffset` call with neither `WOF_ADD` nor `WOF_INTERPOLATE` turns interpolation off
+    for that tic, so a deliberate instant jump still reads as instant, and clearing this flag
+    ends the tic's easing at once.
 
-  **Not available in ZandroX:** GZDoom's `PSPF_PIVOTPERCENT` has no counterpart here, because
-  the `A_OverlayPivot` / `A_OverlayRotate` / `A_OverlayVertexOffset` functions it configures were
-  deliberately left out of the port — this renderer draws psprites in an anisotropic pixel space,
-  so faithful rotation needs work of its own.
+  - **PSPF_PIVOTPERCENT** — *(on by default)* [`A_OverlayPivot`](A_OverlayPivot.md) reads its
+    pivot as a share of the frame's width and height. Clear it to give the pivot in pixels.
 
 - `bool set`
 

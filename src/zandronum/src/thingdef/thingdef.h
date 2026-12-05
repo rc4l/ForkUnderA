@@ -439,6 +439,7 @@ fixed_t EvalExpressionFix (DWORD x, AActor *self);
 FState *EvalExpressionState (DWORD x, AActor *self);
 const PClass *EvalExpressionClass (DWORD x, AActor *self);
 FName EvalExpressionName (DWORD x, AActor *self);
+FString EvalExpressionString (DWORD x, AActor *self);
 
 #define ACTION_PARAM_START(count)
 
@@ -461,7 +462,8 @@ FName EvalExpressionName (DWORD x, AActor *self);
 #define ACTION_PARAM_SOUND(var,i) \
 	FSoundID var = EvalExpressionSnd(ParameterIndex+i, self);
 #define ACTION_PARAM_STRING(var,i) \
-	const char *var = EvalExpressionName(ParameterIndex+i, self);
+	const FString var##_zxText = EvalExpressionString(ParameterIndex+i, self); \
+	const char *var = var##_zxText.GetChars();
 #define ACTION_PARAM_NAME(var,i) \
 	FName var = EvalExpressionName(ParameterIndex+i, self);
 #define ACTION_PARAM_ANGLE(var,i) \
