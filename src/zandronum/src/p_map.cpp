@@ -107,6 +107,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
 #include "features/testmobjz/computation/testmobjz_compute.h"   // [rc4l] a missile's clip height and what it passes
+#include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -2335,7 +2336,8 @@ static void CheckForPushSpecial(line_t *line, int side, AActor *mobj, bool windo
 		{
 			P_ActivateLine(line, mobj, side, SPAC_Push);
 		}
-		else if (mobj->flags2 & MF2_IMPACT)
+		// [Doruk-Aksoy] uzdoom@6a91a4320b: under compat_hitscanswitches a projectile never activates an impact line.
+		else if ((mobj->flags2 & MF2_IMPACT) && zx::compatrules::ComputeImpactActivates((mobj->flags & MF_MISSILE) != 0, (i_compatflags2 & COMPATF2_HITSCANSWITCHES) != 0))
 		{
 			if ((level.flags2 & LEVEL2_MISSILESACTIVATEIMPACT) ||
 				!(mobj->flags & MF_MISSILE) ||
@@ -2349,6 +2351,33 @@ static void CheckForPushSpecial(line_t *line, int side, AActor *mobj, bool windo
 			}
 		}
 	}
+}
+
+//==========================================================================
+//
+// [Doruk-Aksoy] uzdoom@39f01620e9: a projectile crossing a line, which under compat_monsterprojlines triggers Doom II's monster lines.
+//
+//==========================================================================
+
+// [Doruk-Aksoy] ComputeMonsterProjSpecial numbers the specials as the engine does.
+static_assert(Door_Raise == zx::compatrules::kDoorRaise && Plat_DownWaitUpStay == zx::compatrules::kPlatDownWaitUpStay &&
+	Plat_DownWaitUpStayLip == zx::compatrules::kPlatDownWaitUpStayLip && Teleport == zx::compatrules::kTeleport &&
+	Teleport_NoFog == zx::compatrules::kTeleportNoFog && Teleport_Line == zx::compatrules::kTeleportLine, "line special numbers");
+
+static void P_ActivateProjectileCross(line_t *ld, AActor *thing, int oldside)
+{
+	const bool activated = P_ActivateLine(ld, thing, oldside, SPAC_PCross);
+	if (!zx::compatrules::ComputeMonsterProjCrosses(activated, (i_compatflags2 & COMPATF2_MONSTERPROJLINES) != 0, (gameinfo.gametype & GAME_DoomChex) != 0,
+		(thing->flags & MF_MISSILE) != 0, (ld->activation & SPAC_AnyCross) != 0, ld->special))
+		return;
+	// [Doruk-Aksoy] The projectiles UZDoom names (the player weapons', the imp's, the cacodemon's and the baron's) stay out.
+	static const char *const kOwnRules[] = { "Rocket", "PlasmaBall", "BFGBall", "DoomImpBall", "CacodemonBall", "BaronBall" };
+	for (const char *name : kOwnRules)
+	{
+		const PClass *cls = PClass::FindClass(name);
+		if (cls != NULL && thing->IsKindOf(cls)) return;
+	}
+	P_ActivateLine(ld, thing, oldside, SPAC_MCross);
 }
 
 //==========================================================================
@@ -2674,7 +2703,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 				}
 				else if (thing->flags2 & MF2_PCROSS)
 				{
-					P_ActivateLine(ld, thing, oldside, SPAC_PCross);
+					P_ActivateProjectileCross(ld, thing, oldside);
 				}
 				else if ((ld->special == Teleport ||
 					ld->special == Teleport_NoFog ||
@@ -2909,7 +2938,7 @@ bool P_OldTryMove (AActor *thing, fixed_t x, fixed_t y,
 				}
 				else if (thing->flags2 & MF2_PCROSS)
 				{
-					P_ActivateLine (ld, thing, oldside, SPAC_PCross);
+					P_ActivateProjectileCross(ld, thing, oldside);
 				}
 				else if ((ld->special == Teleport ||
 						  ld->special == Teleport_NoFog ||
@@ -6009,8 +6038,10 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 				P_LineOpening(open, NULL, in->d.line, it.Trace().x + FixedMul(it.Trace().dx, in->frac),
 					it.Trace().y + FixedMul(it.Trace().dy, in->frac));
 			}
+			// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking blocks at a special line, one the load cleared included, unless Boom's PassUse is set.
 			if (open.range <= 0 ||
-				(in->d.line->special != 0 && (i_compatflags & COMPATF_USEBLOCKING)))
+				zx::compatrules::ComputeUseBlocks(in->d.line->special != 0 || (in->d.line->flags2 & ML2_STATIC_SPECIAL),
+					(i_compatflags & COMPATF_USEBLOCKING) != 0, (i_compatflags2 & COMPATF2_BOOMUSEBLOCKING) != 0, (in->d.line->flags2 & ML2_PASSUSE) != 0))
 			{
 				// [RH] Give sector a chance to intercept the use
 
@@ -6076,9 +6107,9 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			//[RH] And now I've changed it again. If the line is of type
 			//	   SPAC_USE, then it eats the use. Everything else passes
 			//	   it through, including SPAC_USETHROUGH.
-			if (i_compatflags & COMPATF_USEBLOCKING)
+			if (zx::compatrules::ComputeStrictUse((i_compatflags & COMPATF_USEBLOCKING) != 0, (i_compatflags2 & COMPATF2_BOOMUSEBLOCKING) != 0))
 			{
-				if (in->d.line->activation & SPAC_UseThrough) continue;
+				if (zx::compatrules::ComputeUsePassesThrough((in->d.line->activation & SPAC_UseThrough) != 0, (in->d.line->flags2 & ML2_PASSUSE) != 0)) continue;
 				else return true;
 			}
 			else

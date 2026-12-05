@@ -2200,6 +2200,7 @@ void P_FinishLoadingLineDef(line_t *ld, int alpha)
 				}
 			}
 		}
+		ld->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 		ld->special = 0;
 
 		// [BC] Erase the line's backed up special.

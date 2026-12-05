@@ -437,6 +437,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"map\":\"" + zx::json::ComputeJsonEscape( level.MapName.GetChars() ) + "\"";
 		// [rc4l] The level's effective compat flags (the cvars with MAPINFO, COMPLVL and the per-map table applied), for compat parity tests.
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
+		// [Doruk-Aksoy] The level's monster count, which compat_nocountlost changes.
+		body += ",\"totalmonsters\":" + I( level.total_monsters );
 		// [rc4l] The level's name and the title the automap draws, for MAPINFO and UMAPINFO parity tests.
 		FString title;
 		ST_FormatMapName( title );

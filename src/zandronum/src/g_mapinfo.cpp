@@ -1720,6 +1720,13 @@ MapFlagHandlers[] =
 	{ "compat_novdolllockmsg",			MITYPE_COMPATFLAG, 0, COMPATF2_NOVDOLLLOCKMSG },	// [rc4l] uzdoom@7d2d874af
 	{ "compat_reservedlineflag",		MITYPE_COMPATFLAG, 0, COMPATF2_RESERVEDLINEFLAG },	// [rc4l] uzdoom@e38d46f3d
 	{ "compat_emulatemikoportals",		MITYPE_COMPATFLAG, 0, COMPATF2_EMULATEMIKOPORTALS },	// [rc4l] uzdoom@70ec7b64a
+	{ "compat_nosoulceilbounce",		MITYPE_COMPATFLAG, 0, COMPATF2_NOSOULCEILBOUNCE },	// [Doruk-Aksoy] uzdoom@51d3520eb3
+	{ "compat_hitscanswitches",			MITYPE_COMPATFLAG, 0, COMPATF2_HITSCANSWITCHES },	// [Doruk-Aksoy] uzdoom@6a91a4320b
+	{ "compat_monsterprojlines",		MITYPE_COMPATFLAG, 0, COMPATF2_MONSTERPROJLINES },	// [Doruk-Aksoy] uzdoom@39f01620e9
+	{ "compat_infinitemelee",			MITYPE_COMPATFLAG, 0, COMPATF2_INFINITEMELEE },	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a
+	{ "compat_boomuseblocking",			MITYPE_COMPATFLAG, 0, COMPATF2_BOOMUSEBLOCKING },	// [Doruk-Aksoy] uzdoom@4776da4b70
+	{ "compat_boomscrollstrict",		MITYPE_COMPATFLAG, 0, COMPATF2_BOOMSCROLLSTRICT },	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
+	{ "compat_nocountlost",				MITYPE_COMPATFLAG, 0, COMPATF2_NOCOUNTLOST },	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 	{ "cd_start_track",					MITYPE_EATNEXT,	0, 0 },
 	{ "cd_end1_track",					MITYPE_EATNEXT,	0, 0 },
 	{ "cd_end2_track",					MITYPE_EATNEXT,	0, 0 },
@@ -2557,7 +2564,7 @@ static void ClearMapinfo()
 
 //==========================================================================
 //
-// [rc4l] uzdoom@fb6e4beca: COMPLVL's compat flags join the defaults after the base MAPINFO, so only maps a later MAPINFO defines take them, as in UZDoom.
+// [rc4l] uzdoom@fb6e4beca: COMPLVL's compat flags join the defaults after the base MAPINFO, and reach the base MAPINFO's maps too (uzdoom@a241ab97f8).
 //
 //==========================================================================
 
@@ -2576,25 +2583,29 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 			COMPATF_TRACE | COMPATF_MISSILECLIP | COMPATF_SOUNDTARGET | COMPATF_DEHHEALTH | COMPATF_CROSSDROPOFF |
 			COMPATF_LIGHT | COMPATF_MASKEDMIDTEX | COMPATF_LIMITPAIN | COMPATF_INVISIBILITY | COMPATF_CORPSEGIBS;
 		flags2 = COMPATF2_FLOORMOVE | COMPATF2_EXPLODE1 | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
-			COMPATF2_EMULATEMIKOPORTALS;	// [rc4l] uzdoom@cedc14d1d
+			COMPATF2_EMULATEMIKOPORTALS |	// [rc4l] uzdoom@cedc14d1d
+			COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE | COMPATF2_NOSOULCEILBOUNCE;
 		break;
 	case zx::mbf21::Complevel::Boom:
 		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MASKEDMIDTEX |
 			COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG | COMPATF2_EMULATEMIKOPORTALS |
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_NOSOULCEILBOUNCE;
 		break;
 	case zx::mbf21::Complevel::Mbf:
 		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
 			COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_NOSOULCEILBOUNCE | COMPATF2_EMULATEMIKOPORTALS;
 		break;
 	case zx::mbf21::Complevel::Mbf21:
-		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
-			COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
+		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_CROSSDROPOFF |
+			COMPATF_MUSHROOM | COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_EMULATEMIKOPORTALS;
 		break;
 	default:
 		return;
@@ -2603,6 +2614,14 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 	gamedefaults.compatmask |= flags1;
 	gamedefaults.compatflags2 |= flags2;
 	gamedefaults.compatmask2 |= flags2;
+	// [Doruk-Aksoy] uzdoom@a241ab97f8: the maps the base MAPINFO already defined take the level too.
+	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)
+	{
+		wadlevelinfos[i].compatflags |= flags1;
+		wadlevelinfos[i].compatmask |= flags1;
+		wadlevelinfos[i].compatflags2 |= flags2;
+		wadlevelinfos[i].compatmask2 |= flags2;
+	}
 }
 
 //==========================================================================

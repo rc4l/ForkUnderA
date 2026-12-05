@@ -119,6 +119,13 @@ player only.</p>
 <tr><td><code>compat_noacsargcheck</code></td><td>An ACS call with too few arguments is not reported.</td></tr>
 <tr><td><code>compat_scriptwait</code></td><td>ACS's <code>ScriptWait</code> on a numbered script that is not running goes on at once, instead of waiting for that script to start and finish.</td></tr>
 <tr><td><code>compat_explode1</code></td><td>Explosions push things only sideways, never up.</td></tr>
+<tr><td><code>compat_nosoulceilbounce</code></td><td>A charging lost soul that hits the ceiling stops rising instead of bouncing down.</td></tr>
+<tr><td><code>compat_hitscanswitches</code></td><td>Shootable switches answer bullets alone; no projectile activates them.</td></tr>
+<tr><td><code>compat_monsterprojlines</code></td><td>In Doom, a monster's projectile crossing a door, lift or teleport line triggers it, as Doom II's did; projectiles no longer use player teleports.</td></tr>
+<tr><td><code>compat_infinitemelee</code></td><td>Melee attacks reach any height.</td></tr>
+<tr><td><code>compat_boomuseblocking</code></td><td>A use stops at any line with a special unless the line has Boom's PassUse flag.</td></tr>
+<tr><td><code>compat_boomscrollstrict</code></td><td>Scrolling floors carry things by Boom's rule.</td></tr>
+<tr><td><code>compat_nocountlost</code></td><td>Lost souls do not count towards the level's kills.</td></tr>
 </tbody>
 </table></div>
 <p><code>compat_soundcutoff</code> is accepted, but only the server's setting of the same name takes effect for now.

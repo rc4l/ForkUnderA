@@ -21,6 +21,7 @@ ACTOR LostSoul
 	Obituary "$OB_SKULL"	// [Doruk-Aksoy] Opaque by default, no SoulTrans, as uzdoom@a245e4fa.
 	+ZDOOMTRANS
 	+RETARGETAFTERSLAM	// [Doruk-Aksoy] uzdoom@cf74118d5: back to idle after a slam, as vanilla's Lost Souls
+	+COMPATSOULCOUNT	// [Doruk-Aksoy] uzdoom@4b3f20bdab: compat_nocountlost leaves it out of the kill count
 	States
 	{
 	Spawn:
