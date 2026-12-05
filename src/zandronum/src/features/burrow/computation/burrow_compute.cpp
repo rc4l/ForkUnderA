@@ -1,0 +1,523 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 MGOOOOOO
+
+#include "features/burrow/computation/burrow_compute.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace zx { namespace burrow {
+
+namespace
+{
+// [MGOOOOOO] One 16.16 step, below which two heights or parameters count as the same.
+const double kEps = 1.0 / 65536.0;
+// [MGOOOOOO] Stands for "never" where a parameter or a time has no finite value.
+const double kNever = 1e30;
+// [MGOOOOOO] How far behind the impact the analysis starts, so a box already resting on the face it burrows meets that face at 0.
+const double kBack = 1.0;
+// [MGOOOOOO] How many points the search for room to come out tries before it gives up on a gap.
+const int kFitSamples = 4096;
+
+// [MGOOOOOO] What a segment's starting boundary is: the start of the analysis, a line the path crosses, or a plane its column passes.
+enum Cause { CAUSE_Start, CAUSE_Line, CAUSE_Plane };
+
+// [MGOOOOOO] A plane the column passes at u: 0 the floor, 1 the ceiling, 2 + 2k slab k's bottom and 3 + 2k its top.
+struct Event { double u; int plane; };
+
+const Plane &PlaneOf(const Cell &c, int plane)
+{
+	if (plane == 0)
+		return c.floor;
+	if (plane == 1)
+		return c.ceiling;
+	const Slab &s = c.slabs[(plane - 2) / 2];
+	return (plane % 2 == 0) ? s.bottom : s.top;
+}
+
+// [MGOOOOOO] The parameters strictly inside (lo, hi) where the box's bottom (off 0) or top (off its height) is level with p.
+void AddPlaneRoots(const Flight &f, const Plane &p, double off, int plane, double lo, double hi, std::vector<Event> &out)
+{
+	double r[2];
+	const int n = ComputeQuadraticRoots(-f.gravity / 2, f.vz + f.gravity / 2 - p.a * f.vx - p.b * f.vy,
+		f.z + off - p.a * f.x - p.b * f.y - p.c, r);
+	for (int i = 0; i < n; i++)
+	{
+		if (r[i] > lo && r[i] < hi)
+			out.push_back({ r[i], plane });
+	}
+}
+
+Face MakeFace(Cause cause, int plane, const Cell &c, Material before, Material after)
+{
+	Face face;
+	if (cause == CAUSE_Line)
+	{
+		face.surface = (before == MAT_Slab || after == MAT_Slab) ? SURF_3DFloor : SURF_Wall;
+		face.sealed = c.sealed || (after == MAT_Floor && c.skyFloor) || (after == MAT_Ceiling && c.skyCeiling);
+		face.nx = c.nx;
+		face.ny = c.ny;
+	}
+	else if (cause == CAUSE_Plane)
+	{
+		// [MGOOOOOO] The surface is the solid's, not the plane's, so two planes at one height still name the material entered or left.
+		const Material solid = (after == MAT_Open) ? before : after;
+		const Plane &p = PlaneOf(c, plane);
+		const double len = std::sqrt(p.a * p.a + p.b * p.b + 1);
+		face.surface = (solid == MAT_Floor) ? SURF_Floor : (solid == MAT_Ceiling) ? SURF_Ceiling : SURF_3DFloor;
+		face.sealed = (solid == MAT_Floor && c.skyFloor) || (solid == MAT_Ceiling && c.skyCeiling);
+		face.nx = -p.a / len;
+		face.ny = -p.b / len;
+		face.nz = 1 / len;
+	}
+	return face;
+}
+
+void Append(std::vector<Segment> &out, double u0, double u1, Material m, bool wholly, Cause cause, int plane, const Cell &c)
+{
+	if (!out.empty() && out.back().material == m && out.back().wholly == wholly)
+	{
+		out.back().u1 = u1;
+		return;
+	}
+	Segment s;
+	s.u0 = u0;
+	s.u1 = u1;
+	s.material = m;
+	s.wholly = wholly;
+	if (!out.empty())
+		s.face = MakeFace(cause, plane, c, out.back().material, m);
+	out.push_back(s);
+}
+
+// [MGOOOOOO] Whether a burrow-proof line or plane lies on the path after the analysis start and at or before limit.
+bool SealedUpTo(const std::vector<Cell> &cells, const std::vector<Segment> &segs, double limit)
+{
+	for (size_t i = 1; i < cells.size(); i++)
+	{
+		if (cells[i].sealed && cells[i].u0 <= limit)
+			return true;
+	}
+	for (size_t i = 1; i < segs.size(); i++)
+	{
+		if (segs[i].face.sealed && segs[i].u0 <= limit)
+			return true;
+	}
+	return false;
+}
+
+// [MGOOOOOO] The first parameter in [lo, hi] at which the box fits, stepping about a map unit of path at a time.
+bool FindFit(const Flight &f, const std::vector<Cell> &cells, double lo, double hi, double &out)
+{
+	double dx, dy, dz;
+	ComputePathSlope(f, lo, dx, dy, dz);
+	const double du = 1 / std::max(std::sqrt(dx * dx + dy * dy + dz * dz), 1.0);
+	for (int k = 0; k < kFitSamples && lo + k * du <= hi; k++)
+	{
+		const double u = lo + k * du;
+		if (ComputeBoxFits(f, cells[ComputeCellAt(cells, u)], u))
+		{
+			out = u;
+			return true;
+		}
+	}
+	return false;
+}
+
+// [MGOOOOOO] The integral of sqrt(h*h + w*w) dw, which the arc length of a parabola reduces to.
+double ArcPrimitive(double h, double w)
+{
+	if (h == 0)
+		return w * std::fabs(w) / 2;
+	return (w * std::sqrt(h * h + w * w) + h * h * std::asinh(w / h)) / 2;
+}
+
+// [MGOOOOOO] Ends the plan as a dead end at the end of the solid it may cross from a, or refuses it when a burrow-proof face comes first.
+Plan DeadEnd(Plan p, const Flight &f, const std::vector<Cell> &cells, const std::vector<Segment> &segs, double a, double uIn,
+	double budget, double uMax)
+{
+	const double uEnd = std::min(ComputeParamAtLength(f, a, budget), uMax);
+	if (SealedUpTo(cells, segs, uEnd))
+	{
+		p.outcome = OUT_Refused;
+		return p;
+	}
+	p.outcome = OUT_DeadEnd;
+	p.uIn = std::max(0.0, std::min(uIn, uEnd));
+	p.uOutStart = p.uOut = p.uExit = uEnd;
+	return p;
+}
+} // namespace
+
+double ComputePlaneZ(const Plane &p, double x, double y)
+{
+	return p.a * x + p.b * y + p.c;
+}
+
+Plane ComputePlaneFromFixed(double a, double b, double ic, double d)
+{
+	const double k = 1.0 / 65536.0;
+	Plane p;
+	p.a = -(a * k) * (ic * k);
+	p.b = -(b * k) * (ic * k);
+	p.c = -(d * k) * (ic * k);
+	return p;
+}
+
+void ComputeFlightPos(const Flight &f, double u, double &x, double &y, double &z)
+{
+	x = f.x + f.vx * u;
+	y = f.y + f.vy * u;
+	z = f.z + f.vz * u - f.gravity * u * (u - 1) / 2;
+}
+
+void ComputeFlightVel(const Flight &f, double u, double &vx, double &vy, double &vz)
+{
+	vx = f.vx;
+	vy = f.vy;
+	vz = f.vz - f.gravity * u;
+}
+
+void ComputePathSlope(const Flight &f, double u, double &dx, double &dy, double &dz)
+{
+	dx = f.vx;
+	dy = f.vy;
+	dz = f.vz + f.gravity / 2 - f.gravity * u;
+}
+
+double ComputeArcLength(const Flight &f, double u1, double u2)
+{
+	const double h = std::sqrt(f.vx * f.vx + f.vy * f.vy);
+	if (f.gravity == 0)
+		return std::sqrt(h * h + f.vz * f.vz) * (u2 - u1);
+	const double p = f.vz + f.gravity / 2;
+	return (ArcPrimitive(h, p - f.gravity * u1) - ArcPrimitive(h, p - f.gravity * u2)) / f.gravity;
+}
+
+double ComputeParamAtLength(const Flight &f, double from, double length)
+{
+	if (length <= 0)
+		return from;
+	if (f.gravity == 0)
+	{
+		const double s = std::sqrt(f.vx * f.vx + f.vy * f.vy + f.vz * f.vz);
+		return s > 0 ? from + length / s : from;
+	}
+	double hi = 1;
+	while (ComputeArcLength(f, from, from + hi) < length)
+		hi *= 2;
+	double lo = 0;
+	for (int i = 0; i < 64; i++)
+	{
+		const double mid = (lo + hi) / 2;
+		if (ComputeArcLength(f, from, from + mid) < length)
+			lo = mid;
+		else
+			hi = mid;
+	}
+	return from + hi;
+}
+
+int ComputeQuadraticRoots(double a, double b, double c, double out[2])
+{
+	if (std::fabs(a) < 1e-12)
+	{
+		if (std::fabs(b) < 1e-12)
+			return 0;
+		out[0] = -c / b;
+		return 1;
+	}
+	const double disc = b * b - 4 * a * c;
+	if (disc < 0)
+		return 0;
+	const double sq = std::sqrt(disc);
+	const double q = -0.5 * (b + (b >= 0 ? sq : -sq));
+	out[0] = q / a;
+	if (q == 0)
+		return 1;
+	out[1] = c / q;
+	return 2;
+}
+
+Material ComputeMaterial(const Cell &c, double x, double y, double zb, double height)
+{
+	if (c.isVoid)
+		return MAT_Void;
+	if (zb < ComputePlaneZ(c.floor, x, y) - kEps)
+		return MAT_Floor;
+	if (zb + height > ComputePlaneZ(c.ceiling, x, y) + kEps)
+		return MAT_Ceiling;
+	for (const Slab &s : c.slabs)
+	{
+		if (zb < ComputePlaneZ(s.top, x, y) - kEps && zb + height > ComputePlaneZ(s.bottom, x, y) + kEps)
+			return MAT_Slab;
+	}
+	return MAT_Open;
+}
+
+bool ComputeWhollyInside(const Cell &c, double x, double y, double zb, double height)
+{
+	if (c.isVoid)
+		return true;
+	if (zb + height <= ComputePlaneZ(c.floor, x, y) + kEps)
+		return true;
+	if (zb >= ComputePlaneZ(c.ceiling, x, y) - kEps)
+		return true;
+	for (const Slab &s : c.slabs)
+	{
+		if (zb >= ComputePlaneZ(s.bottom, x, y) - kEps && zb + height <= ComputePlaneZ(s.top, x, y) + kEps)
+			return true;
+	}
+	return false;
+}
+
+std::vector<Segment> ComputeSegments(const Flight &f, const std::vector<Cell> &cells, double uMin, double uMax)
+{
+	std::vector<Segment> out;
+	for (size_t i = 0; i < cells.size(); i++)
+	{
+		const Cell &c = cells[i];
+		const bool crossed = i > 0 && c.u0 >= uMin;
+		const double lo = crossed ? c.u0 : uMin;
+		const double hi = (i + 1 < cells.size()) ? std::min(cells[i + 1].u0, uMax) : uMax;
+		if (hi - lo <= kEps)
+			continue;
+		std::vector<Event> events;
+		if (!c.isVoid)
+		{
+			for (int plane = 0; plane < 2 + 2 * (int)c.slabs.size(); plane++)
+			{
+				AddPlaneRoots(f, PlaneOf(c, plane), 0, plane, lo, hi, events);
+				AddPlaneRoots(f, PlaneOf(c, plane), f.height, plane, lo, hi, events);
+			}
+			std::sort(events.begin(), events.end(), [](const Event &x, const Event &y) { return x.u < y.u; });
+		}
+		events.push_back({ hi, -1 });
+		double prev = lo;
+		Cause cause = crossed ? CAUSE_Line : CAUSE_Start;
+		int plane = -1;
+		for (const Event &e : events)
+		{
+			if (e.u - prev > kEps)
+			{
+				double x, y, z;
+				ComputeFlightPos(f, (prev + e.u) / 2, x, y, z);
+				const Material m = ComputeMaterial(c, x, y, z, f.height);
+				Append(out, prev, e.u, m, m != MAT_Open && ComputeWhollyInside(c, x, y, z, f.height), cause, plane, c);
+				prev = e.u;
+			}
+			cause = CAUSE_Plane;
+			plane = e.plane;
+		}
+	}
+	return out;
+}
+
+size_t ComputeCellAt(const std::vector<Cell> &cells, double u)
+{
+	size_t at = 0;
+	for (size_t i = 1; i < cells.size(); i++)
+	{
+		if (cells[i].u0 <= u)
+			at = i;
+	}
+	return at;
+}
+
+bool ComputeBoxFits(const Flight &f, const Cell &c, double u)
+{
+	if (c.isVoid)
+		return false;
+	double x, y, zb;
+	ComputeFlightPos(f, u, x, y, zb);
+	double floorTop = -kNever, ceilBottom = kNever;
+	std::vector<double> slabTop(c.slabs.size(), -kNever), slabBottom(c.slabs.size(), kNever);
+	for (int corner = 0; corner < 4; corner++)
+	{
+		const double cx = x + ((corner & 1) ? f.radius : -f.radius);
+		const double cy = y + ((corner & 2) ? f.radius : -f.radius);
+		floorTop = std::max(floorTop, ComputePlaneZ(c.floor, cx, cy));
+		ceilBottom = std::min(ceilBottom, ComputePlaneZ(c.ceiling, cx, cy));
+		for (size_t s = 0; s < c.slabs.size(); s++)
+		{
+			slabTop[s] = std::max(slabTop[s], ComputePlaneZ(c.slabs[s].top, cx, cy));
+			slabBottom[s] = std::min(slabBottom[s], ComputePlaneZ(c.slabs[s].bottom, cx, cy));
+		}
+	}
+	if (zb < floorTop - kEps || zb + f.height > ceilBottom + kEps)
+		return false;
+	for (size_t s = 0; s < c.slabs.size(); s++)
+	{
+		if (zb < slabTop[s] - kEps && zb + f.height > slabBottom[s] + kEps)
+			return false;
+	}
+	return true;
+}
+
+double ComputeFaceClearance(const Flight &f, const Face &face)
+{
+	if (face.surface == SURF_None || face.nz != 0)
+		return 0;
+	const double across = std::fabs(f.vx * face.nx + f.vy * face.ny);
+	if (across < 1e-9)
+		return kNever;
+	return f.radius * (std::fabs(face.nx) + std::fabs(face.ny)) / across;
+}
+
+double ComputeBudget(const Request &r)
+{
+	const double cap = (r.maxDistance > 0) ? std::min(r.maxDistance, (double)TRACE_CAP) : (double)TRACE_CAP;
+	return std::max(cap - r.distanceUsed, 0.0);
+}
+
+double ComputeTraceReach(const Flight &f, const Request &r)
+{
+	double dx, dy, dz;
+	ComputePathSlope(f, 0, dx, dy, dz);
+	const double margin = std::sqrt(dx * dx + dy * dy + dz * dz) + 2 * (f.radius + f.height) + 32;
+	return ComputeParamAtLength(f, 0, ComputeBudget(r) + margin);
+}
+
+Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double uMax, const Request &r)
+{
+	Plan p;
+	if (cells.empty() || uMax <= 0)
+		return p;
+	const std::vector<Segment> segs = ComputeSegments(f, cells, r.alreadyInside ? 0 : -kBack, uMax);
+	if (segs.empty())
+		return p;
+	const double budget = ComputeBudget(r);
+	size_t j = 0;
+	double a = 0, entryClear = 0;
+	if (!r.alreadyInside)
+	{
+		if (segs[0].material != MAT_Open)
+		{
+			p.outcome = OUT_Refused;
+			return p;
+		}
+		if (segs.size() == 1)
+			return p;
+		j = 1;
+		const Face &entry = segs[1].face;
+		a = segs[1].u0;
+		entryClear = ComputeFaceClearance(f, entry);
+		p.entrySurface = entry.surface;
+		p.uEntry = a;
+		if (a - entryClear > TOUCH_TICS)
+			return p;
+		if (entry.sealed || !(r.surfaces & entry.surface))
+		{
+			p.outcome = OUT_Refused;
+			return p;
+		}
+	}
+	double firstWholly = kNever, lastWhollyEnd = kNever;
+	for (;;)
+	{
+		while (j < segs.size() && segs[j].material != MAT_Open)
+		{
+			if (segs[j].wholly)
+			{
+				firstWholly = std::min(firstWholly, segs[j].u0);
+				lastWhollyEnd = segs[j].u1;
+			}
+			j++;
+		}
+		const double uIn = r.alreadyInside ? 0 : (firstWholly < kNever ? std::max(firstWholly, a + entryClear) : kNever);
+		if (j == segs.size())
+			return DeadEnd(p, f, cells, segs, a, uIn, budget, uMax);
+		const double b = segs[j].u0;
+		if (ComputeArcLength(f, a, b) > budget)
+			return DeadEnd(p, f, cells, segs, a, uIn, budget, uMax);
+		const Face &exit = segs[j].face;
+		const double exitClear = ComputeFaceClearance(f, exit);
+		const double hi = (j + 1 < segs.size()) ? segs[j].u1 - ComputeFaceClearance(f, segs[j + 1].face) : segs[j].u1;
+		double fit = 0;
+		if (FindFit(f, cells, b + exitClear, hi, fit))
+		{
+			p.exitSurface = exit.surface;
+			p.uExit = b;
+			if ((exit.surface != SURF_None && !(r.surfaces & exit.surface)) || SealedUpTo(cells, segs, b))
+			{
+				p.outcome = OUT_Refused;
+				return p;
+			}
+			double outStart = (lastWhollyEnd < kNever) ? std::min(lastWhollyEnd, b - exitClear) : (r.alreadyInside ? 0 : kNever);
+			double in = uIn;
+			// [MGOOOOOO] Never wholly in (a step lower than the box), or a wall thinner than the box: in and out meet halfway.
+			if (in == kNever || in > outStart)
+			{
+				const double mid = (in < kNever) ? (in + outStart) / 2 : (a + b) / 2;
+				in = outStart = mid;
+			}
+			p.outcome = OUT_Tunnel;
+			p.uOut = fit;
+			p.uIn = std::max(0.0, std::min(in, fit));
+			p.uOutStart = std::max(p.uIn, std::min(outStart, fit));
+			return p;
+		}
+		j++;
+	}
+}
+
+Timeline ComputeBurrowSchedule(const Plan &p, int enterTics, int exitTics)
+{
+	Timeline tl;
+	tl.tIn = (enterTics > 0) ? enterTics : p.uIn;
+	tl.tOutStart = tl.tIn + (p.uOutStart - p.uIn);
+	tl.tOut = tl.tOutStart;
+	if (p.outcome != OUT_DeadEnd)
+		tl.tOut += (exitTics > 0) ? exitTics : (p.uOut - p.uOutStart);
+	return tl;
+}
+
+double ComputeBurrowStep(const Plan &p, const Timeline &tl, double t)
+{
+	if (t <= 0)
+		return 0;
+	if (t < tl.tIn)
+		return p.uIn * t / tl.tIn;
+	if (t < tl.tOutStart)
+		return p.uIn + (t - tl.tIn);
+	if (t < tl.tOut)
+		return p.uOutStart + (p.uOut - p.uOutStart) * (t - tl.tOutStart) / (tl.tOut - tl.tOutStart);
+	return p.uOut;
+}
+
+Phase ComputeBurrowPhase(const Timeline &tl, double t)
+{
+	if (t < tl.tIn)
+		return PHASE_Entering;
+	if (t < tl.tOutStart)
+		return PHASE_Inside;
+	if (t < tl.tOut)
+		return PHASE_Emerging;
+	return PHASE_None;
+}
+
+double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u)
+{
+	if (phase == PHASE_Entering || phase == PHASE_Inside)
+		return ComputeArcLength(f, p.uEntry, u);
+	if (phase == PHASE_Emerging)
+		return ComputeArcLength(f, u, p.uExit);
+	return 0;
+}
+
+bool ComputeBurrowChecksThings(Phase phase)
+{
+	return phase == PHASE_Entering || phase == PHASE_Emerging;
+}
+
+bool ComputeBurrowSpent(int burrowCount, int burrowsDone)
+{
+	return burrowCount > 0 && burrowsDone >= burrowCount;
+}
+
+bool ComputeClientHoldsForBurrow(bool serverOwned, bool isMissile, int surfaces, bool spent)
+{
+	return serverOwned && isMissile && surfaces != SURF_None && !spent;
+}
+
+}} // namespace zx::burrow
