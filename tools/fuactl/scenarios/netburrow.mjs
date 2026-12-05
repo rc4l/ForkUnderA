@@ -1,4 +1,4 @@
-// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, and still inside the wall when a client joins, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out) and the struck monster's health agrees.
+// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, and a bouncer whose BurrowDistance ACS cuts short, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncer as it flies back) and the struck monster's health agrees.
 //
 // usage:  node scenarios/netburrow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -11,13 +11,18 @@ import * as cap from "../src/capture.mjs";
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
 const SPOT_TID = 10;
+const ACTOR_TID = 100;
+const isDrill = (a) => /^ZXNet(Drill|Bouncer)/.test(a.c);
 
-// [MGOOOOOO] Each map: the actors puke 1 spawns at spots SPOT_TID.. (class, x, y, z), and whether a client joins while the drill is inside the wall, read as it flies out.
+// [MGOOOOOO] Each map: the actors puke 1 spawns at spots SPOT_TID.. with tids from ACTOR_TID (class, x, y, z), ACS run after them, and whether a client joins while the drill is inside the wall (read as it flies out) or the drill is read flying back.
 export const MAPS = {
   MAP01: { title: "Through a wall", spawn: [["ZXNetDrill", 496, 128, 64]] },
   MAP02: { title: "Strikes coming out", spawn: [["ZXNetDummy", 600, 128, 0], ["ZXNetDrillStrike", 496, 128, 32]] },
   // [MGOOOOOO] A joiner's copy arrives inside the wall and could not plan the rest itself; without the server's run it is still in the wall when the server's flies out.
   MAP03: { title: "Joined mid-burrow", spawn: [["ZXNetDrillSlow", 496, 128, 64]], lateJoin: true },
+  // [MGOOOOOO] The server's script cuts the bouncer's BurrowDistance to 16, so it bounces off the 64 wall: a client's copy held at the face, or burrowing on the class's 128, is far from it.
+  MAP04: { title: "A bouncer cut short by ACS", spawn: [["ZXNetBouncer", 496, 128, 64]], flyingBack: true,
+    after: [PCD.PUSHNUMBER, ACTOR_TID, PCD.PUSHNUMBER, 57, PCD.PUSHNUMBER, 16 * 65536, PCD.SETACTORPROPERTY] },
 };
 
 // [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, with player starts in the west.
@@ -60,6 +65,14 @@ Actor ZXNetDrillStrike : ZXNetDrill
   Damage 5
 }
 
+Actor ZXNetBouncer : ZXNetDrill
+{
+  +BOUNCEONWALLS
+  BounceFactor 1.0
+  WallBounceFactor 1.0
+  BounceCount 2
+}
+
 Actor ZXNetDummy
 {
   Monster
@@ -76,11 +89,11 @@ Actor ZXNetDummy
 }
 `;
 
-// [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east.
+// [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east, then runs its after code.
 export function behavior(map) {
-  const { spawn } = MAPS[map];
-  const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [i, SPOT_TID + i, 0, 0]), PCD.DROP]);
-  return acsScripts([{ code: [...code, PCD.TERMINATE], open: false, number: 1 }], spawn.map(([cls]) => cls), { enhanced: true });
+  const { spawn, after = [] } = MAPS[map];
+  const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [i, SPOT_TID + i, ACTOR_TID + i, 0]), PCD.DROP]);
+  return acsScripts([{ code: [...code, ...after, PCD.TERMINATE], open: false, number: 1 }], spawn.map(([cls]) => cls), { enhanced: true });
 }
 
 export function buildNetBurrowPk3() {
@@ -115,8 +128,10 @@ export function judgeCopies(server, client, classes, units = REST_UNITS) {
 
 // [MGOOOOOO] The server's own outcome: a drill through the wall, its one burrow spent, explodes on the east room's far wall, and the struck monster lost health.
 export function judgeServer(map, actors) {
-  const drill = actors.find((a) => /^ZXNetDrill/.test(a.c));
+  const drill = actors.find(isDrill);
   if (!drill) return ["the server holds no drill"];
+  if (MAPS[map].flyingBack)
+    return drill.x > 100 && drill.x < 480 && drill.vx < 0 ? [] : [`the server's bouncer was at x ${drill.x.toFixed(1)} moving ${drill.vx.toFixed(1)} a tic when read, not bounced back off the wall`];
   if (MAPS[map].lateJoin)
     return drill.x > 640 && drill.x < 1000 ? [] : [`the server's drill was at x ${drill.x.toFixed(1)} when read, not flying out of the wall`];
   if (map === "MAP02") {
@@ -132,7 +147,7 @@ const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.
 // [MGOOOOOO] Polls the server until its drill is past x, or two minutes of play have gone by.
 async function waitServerDrillPast(sc, x) {
   for (let i = 0; i < 1400; i++) {
-    const drill = (await actorsOf(sc)).find((a) => /^ZXNetDrill/.test(a.c));
+    const drill = (await actorsOf(sc)).find(isDrill);
     if (drill && drill.x > x) return;
     await cap.waitTics(sc, 3);
   }
@@ -148,14 +163,15 @@ export async function judgeNetplay(set, label, { map }) {
     await cap.exec(sc, "puke 1");
     await joining;
     // [MGOOOOOO] The 30-second dig outlasts a join, but a joiner that arrived with the drill already out tested nothing.
-    const drill = (await actorsOf(sc)).find((a) => /^ZXNetDrill/.test(a.c));
+    const drill = (await actorsOf(sc)).find(isDrill);
     if (!drill || drill.x > 584) joinedLate = `the joiner arrived with the drill ${drill ? `already out at x ${drill.x.toFixed(1)}` : "gone"}`;
   }
   else await cap.exec(sc, "puke 1");
-  // [MGOOOOOO] The joined drill is read as soon as the server's is out past x 650 and flying, the rest once their drills have ended.
-  const midFlight = !!MAPS[map].lateJoin;
+  // [MGOOOOOO] The joined drill is read as soon as the server's is out past x 650 and flying, the bouncer 20 tics after its bounce, the rest once their drills have ended.
+  const midFlight = !!MAPS[map].lateJoin || !!MAPS[map].flyingBack;
   const dig = [];
-  if (midFlight) {
+  if (MAPS[map].flyingBack) await cap.waitTics(sc, 20);
+  else if (midFlight) {
     await cap.waitTics(sc, 35);
     const digging = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
     for (const [i, c] of set.clients.entries()) {

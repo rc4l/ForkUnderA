@@ -18,7 +18,10 @@ special
 	-24070:fua_Random(3),
 	-24071:fua_FRandom(3),
 	-24072:fua_SetRandomSeed(2),
-	-24080:fua_SetHudHidden(1);
+	-24080:fua_SetHudHidden(1),
+	-24090:fua_BurrowProbe(2,5),
+	-24091:fua_BurrowTexture(2),
+	-24092:fua_BurrowAbort(1,2);
 
 // [Doruk-Aksoy] HudMessage's layer drawn over the co-op info and the target's name, and under the scoreboard, menus and console.
 #define HUDMSG_LAYER_FUA_TOP 0x00003000
@@ -26,3 +29,20 @@ special
 // [Doruk-Aksoy] The engine's HUD parts fua_SetHudHidden hides: the co-op info, and the name of what is under the crosshair.
 #define FUA_HUD_COOPINFO 1
 #define FUA_HUD_TARGETNAME 2
+
+// [MGOOOOOO] Burrowing: the four properties, fua_BurrowProbe's surfaces and answers, fua_BurrowTexture's faces and fua_BurrowAbort's ways to end.
+#define APROP_FUA_BurrowDistance 57
+#define APROP_FUA_BurrowEnterTime 58
+#define APROP_FUA_BurrowExitTime 59
+#define APROP_FUA_BurrowCount 60
+#define FUA_BURROW_WALLS 1
+#define FUA_BURROW_FLOORS 2
+#define FUA_BURROW_CEILINGS 4
+#define FUA_BURROW_3DFLOORS 8
+#define FUA_BURROW_ALL 15
+#define FUA_BURROW_DEADEND -1.0
+#define FUA_BURROW_REFUSED -2.0
+#define FUA_BURROW_ENTRY 0
+#define FUA_BURROW_EXIT 1
+#define FUA_BURROW_DIE 0
+#define FUA_BURROW_COMEOUT 1

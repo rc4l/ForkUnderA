@@ -164,3 +164,17 @@ TEST(BurrowWire, EveryTruncationIsCaughtByTheParsersEndCheck) {
 		EXPECT_FALSE(ReadCommand(wire.r, netId, got)) << "cut at " << cut << " of " << size;
 	}
 }
+
+TEST(BurrowWire, ThePropertiesRideSetThingProperty) {
+	// [MGOOOOOO] SVC_SETTHINGPROPERTY carries the property in a Byte and its value in a Long: BurrowDistance 96.0 arrives as raw 16.16.
+	for (int property : { kAPropBurrowDistance, kAPropBurrowEnterTime, kAPropBurrowExitTime, kAPropBurrowCount })
+		EXPECT_LT(property, 256);
+	Wire wire;
+	wire.w.WriteByte(SVC_SETTHINGPROPERTY);
+	wire.w.WriteShort(0x0123);
+	wire.w.WriteByte(kAPropBurrowDistance);
+	wire.w.WriteLong(96 * 65536);
+	const BYTE expected[] = { SVC_SETTHINGPROPERTY, 0x23, 0x01, 57, 0x00, 0x00, 0x60, 0x00 };
+	ASSERT_EQ(sizeof(expected), wire.written());
+	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
+}

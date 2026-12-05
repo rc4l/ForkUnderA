@@ -374,7 +374,7 @@ double ComputeBudget(const Request &r)
 
 double ComputeTraceReach(const Flight &f, const Request &r)
 {
-	const double from = r.alreadyInside ? r.startU : 0;
+	const double from = r.alreadyInside ? r.startU : r.approach;
 	double dx, dy, dz;
 	ComputePathSlope(f, from, dx, dy, dz);
 	const double margin = std::sqrt(dx * dx + dy * dy + dz * dz) + 2 * (f.radius + f.height) + 32;
@@ -410,7 +410,7 @@ Plan ComputeBurrowPath(const Flight &f, const std::vector<Cell> &cells, double u
 		double dx, dy, dz;
 		ComputePathSlope(f, a, dx, dy, dz);
 		p.entrySide = ComputeFaceSide(entry, dz, false);
-		if (a - entryClear > TOUCH_TICS)
+		if (a - entryClear > r.approach)
 			return p;
 		if (entry.sealed || !(r.surfaces & entry.surface))
 		{
@@ -550,6 +550,45 @@ RunTic ComputeRunTic(const BurrowRun &run)
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone)
 {
 	return burrowCount > 0 && burrowsDone >= burrowCount;
+}
+
+Flight ComputeProbeFlight(double x, double y, double z, double radius, double height, double angle, double pitch)
+{
+	const double turn = 2 * std::acos(-1.0), a = angle * turn, p = pitch * turn;
+	Flight f;
+	f.x = x;
+	f.y = y;
+	f.z = z;
+	f.vx = std::cos(a) * std::cos(p);
+	f.vy = std::sin(a) * std::cos(p);
+	f.vz = -std::sin(p);
+	f.radius = radius;
+	f.height = height;
+	return f;
+}
+
+Request ComputeProbeRequest(double distance, int surfaces)
+{
+	Request r;
+	r.surfaces = surfaces & SURF_All;
+	r.maxDistance = (distance > 0 && distance < TRACE_CAP) ? distance : (double)TRACE_CAP;
+	r.approach = r.maxDistance;
+	return r;
+}
+
+double ComputeProbeAnswer(const Flight &f, const Plan &p)
+{
+	switch (p.outcome)
+	{
+	case OUT_Tunnel:
+		return ComputeArcLength(f, p.uEntry, p.uExit);
+	case OUT_DeadEnd:
+		return PROBE_DeadEnd;
+	case OUT_Refused:
+		return PROBE_Refused;
+	default:
+		return PROBE_NothingSolid;
+	}
 }
 
 int ComputeToRaw16(double v)

@@ -396,11 +396,15 @@ TEST(ComputeBudget, CapAndUsed)
 	EXPECT_EQ(ComputeBudget(r), 0);
 }
 
-// [MGOOOOOO] The reach covers the budget, a tic of travel and twice the box's size, plus a margin.
+// [MGOOOOOO] The reach covers the way to a face it may still touch, the budget, a tic of travel and twice the box's size, plus a margin.
 TEST(ComputeTraceReach, BudgetPlusRoom)
 {
 	const Flight f = Missile(0, 32, 10, 0);
-	EXPECT_NEAR(ComputeTraceReach(f, Asks(SURF_All, 64)), (64 + 10 + 48 + 32) / 10.0, kTol);
+	EXPECT_NEAR(ComputeTraceReach(f, Asks(SURF_All, 64)), TOUCH_TICS + (64 + 10 + 48 + 32) / 10.0, kTol);
+	// [MGOOOOOO] A probe looking further ahead reaches that much further.
+	Request probe = Asks(SURF_All, 64);
+	probe.approach = 30;
+	EXPECT_NEAR(ComputeTraceReach(f, probe), 30 + (64 + 10 + 48 + 32) / 10.0, kTol);
 	// [MGOOOOOO] A re-trace reaches on from where it is, with what it has left.
 	Request r = Asks(SURF_All, 64);
 	r.alreadyInside = true;
@@ -624,6 +628,10 @@ TEST(ComputeBurrowPath, NothingSolid)
 	const Plan far = ComputeBurrowPath(f, { Room(0, 0, 128), Void(10) }, 20, Asks(SURF_All));
 	EXPECT_EQ(far.outcome, OUT_NothingSolid);
 	EXPECT_EQ(far.entrySurface, SURF_Wall);
+	// [MGOOOOOO] A probe looking 10 tics ahead does reach it, and finds no way out.
+	Request probe = Asks(SURF_All);
+	probe.approach = 10;
+	EXPECT_EQ(ComputeBurrowPath(f, { Room(0, 0, 128), Void(10) }, 20, probe).outcome, OUT_DeadEnd);
 	Request inside = Asks(SURF_All);
 	inside.alreadyInside = true;
 	EXPECT_EQ(ComputeBurrowPath(f, { Room(0, 0, 128) }, 1e-6, inside).outcome, OUT_NothingSolid);
@@ -823,6 +831,54 @@ TEST(ComputeBurrowSpent, ZeroIsUnlimited)
 	EXPECT_FALSE(ComputeBurrowSpent(0, 100));
 	EXPECT_FALSE(ComputeBurrowSpent(2, 1));
 	EXPECT_TRUE(ComputeBurrowSpent(2, 2));
+}
+
+// [MGOOOOOO] A probe moves a unit a tic: east at angle 0, north at a quarter turn, and 45 degrees down at an eighth turn of pitch.
+TEST(ComputeProbeFlight, UnitStepAlongAngleAndPitch)
+{
+	const Flight east = ComputeProbeFlight(5, 6, 7, 16, 56, 0, 0);
+	EXPECT_EQ(east.x, 5);
+	EXPECT_EQ(east.y, 6);
+	EXPECT_EQ(east.z, 7);
+	EXPECT_EQ(east.radius, 16);
+	EXPECT_EQ(east.height, 56);
+	EXPECT_EQ(east.gravity, 0);
+	EXPECT_NEAR(east.vx, 1, kTol);
+	EXPECT_NEAR(east.vy, 0, kTol);
+	EXPECT_NEAR(east.vz, 0, kTol);
+	const Flight north = ComputeProbeFlight(0, 0, 0, 8, 16, 0.25, 0);
+	EXPECT_NEAR(north.vx, 0, kTol);
+	EXPECT_NEAR(north.vy, 1, kTol);
+	const Flight down = ComputeProbeFlight(0, 0, 0, 8, 16, 0, 0.125);
+	EXPECT_NEAR(down.vx, std::sqrt(0.5), kTol);
+	EXPECT_NEAR(down.vz, -std::sqrt(0.5), kTol);
+}
+
+// [MGOOOOOO] The distance bounds both how far the face may be and how thick the solid; 0 or past the cap is the cap, and only the four surfaces count.
+TEST(ComputeProbeRequest, DistanceIsReachAndThickness)
+{
+	const Request r = ComputeProbeRequest(100, 0xFF);
+	EXPECT_EQ(r.surfaces, SURF_All);
+	EXPECT_EQ(r.maxDistance, 100);
+	EXPECT_EQ(r.approach, 100);
+	EXPECT_FALSE(r.alreadyInside);
+	EXPECT_EQ(ComputeProbeRequest(0, SURF_Wall).maxDistance, TRACE_CAP);
+	EXPECT_EQ(ComputeProbeRequest(-5, SURF_Wall).approach, TRACE_CAP);
+	EXPECT_EQ(ComputeProbeRequest(5000, SURF_Wall).maxDistance, TRACE_CAP);
+}
+
+// [MGOOOOOO] A probe 4 units short of a 64-thick wall: 64 through it, a dead end with too short a distance, refused to floors only, nothing in an empty room.
+TEST(ComputeProbeAnswer, ThicknessOrCode)
+{
+	const Flight f = ComputeProbeFlight(0, 0, 32, 8, 16, 0, 0);
+	const std::vector<Cell> wall = { Room(0, 0, 128), Void(12), Room(76, 0, 128) };
+	const auto answer = [&](const std::vector<Cell> &cells, const Request &r) { return ComputeProbeAnswer(f, ComputeBurrowPath(f, cells, ComputeTraceReach(f, r), r)); };
+	EXPECT_NEAR(answer(wall, ComputeProbeRequest(128, SURF_All)), 64, kTol);
+	EXPECT_EQ(answer(wall, ComputeProbeRequest(32, SURF_All)), PROBE_DeadEnd);
+	EXPECT_EQ(answer(wall, ComputeProbeRequest(128, SURF_Floor)), PROBE_Refused);
+	EXPECT_EQ(answer({ Room(0, 0, 128) }, ComputeProbeRequest(128, SURF_All)), PROBE_NothingSolid);
+	// [MGOOOOOO] A wall further off than the distance is not reached.
+	EXPECT_EQ(answer({ Room(0, 0, 128), Void(60), Room(70, 0, 128) }, ComputeProbeRequest(40, SURF_All)), PROBE_NothingSolid);
 }
 
 // [MGOOOOOO] Raw 16.16 rounds to nearest and is held to 32 bits rather than wrapping.

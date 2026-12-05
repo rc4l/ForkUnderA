@@ -3986,6 +3986,10 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
 	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] features/burrow: and burrows a bouncer on the server's properties.
+	for ( int property = APROP_FUA_BurrowDistance; property <= APROP_FUA_BurrowCount; property++ )
+		if ( zx::burrow::GetProperty( pActor, property ) != zx::burrow::GetProperty( pActor->GetDefault( ), property ))
+			SERVERCOMMANDS_SetThingProperty( pActor, property, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's species if it's changed.
 	if ( strcmp( pActor->Species, pActor->GetDefault()->Species ) != 0 )

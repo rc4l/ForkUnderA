@@ -6196,6 +6196,14 @@ void ServerCommands::SetThingProperty::Execute()
 		actor->ThruBits = static_cast<DWORD>( value );
 		break;
 
+	// [MGOOOOOO] features/burrow: the client burrows its own copy of a bouncer on the server's properties.
+	case APROP_FUA_BurrowDistance:
+	case APROP_FUA_BurrowEnterTime:
+	case APROP_FUA_BurrowExitTime:
+	case APROP_FUA_BurrowCount:
+		zx::burrow::SetProperty( actor, property, value );
+		break;
+
 	// [rc4l] features/quake-movement. Range-checked on receipt too: the server is trusted, but a
 	// value outside the enum would put local prediction on a movement model that doesn't exist.
 	case APROP_MvType:

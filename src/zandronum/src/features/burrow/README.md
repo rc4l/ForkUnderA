@@ -37,13 +37,16 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   is re-traced, and to a joiner after its `SpawnMissileExact`. Coming out, the missile's place and velocity go
   exactly (`SendBurrowedOut`); its hits and its death inside go as any missile's, by `MissileExplode`.
 - **What a client does.** A client does not clip a server's non-bouncing missile against walls, so its copy
-  flies on into the wall until the server's run arrives and puts it on the tunnel. One it does clip (a
-  bouncer) asks to burrow as the server does: it follows a tunnel it sees, and holds the copy at the face when
-  it sees none (`Hold`, a refused run), until the server's run or explosion arrives, as it may see the map a
-  moment apart. Only the server strikes anything and only the server kills a missile inside the wall.
+  flies on into the wall until the server's run arrives and puts it on the tunnel. A bouncer it does clip,
+  and asks to burrow as the server does: it follows a tunnel it sees and bounces where it sees none, as the
+  server sends no word of a wall bounce; the server's run corrects a burrow it did not foresee. Any other
+  clipped missile (a fast projectile's floor, a step-climber) that sees no way in is held at the face (`Hold`,
+  a refused run) until the server's run or explosion arrives. Only the server strikes anything and only the
+  server kills a missile inside the wall.
 - **Between commands** a burrowing missile's velocity is the step it takes each tic, constant within a phase,
   so a copy with no run (a joiner before the run arrives) moves with it.
-- `SetActorProperty` changes to the four properties are not sent: they only feed the server's decision.
+- **The four properties** set by `SetActorProperty` go to every client and to joiners on `SetThingProperty`, so
+  a client's bouncer decides on the server's values; clients trace the faces' textures from the run themselves.
 - Under the snapshot netcode a client draws mirrors that follow the server's positions; the run reaches the
   hidden legacy copy all the same.
 
@@ -51,8 +54,9 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 
 - `computation/burrow_compute.{h,cpp}`: the pure rules and the run's wire form, 100% covered by
   `burrow_compute_test.cpp`.
-- `burrow.{h,cpp}`: the trace, the run's tics, its end, a client's copy, and its savegame.
-- `burrow_wire_nettest.cpp`: `SVC2_FUATHINGBURROW`'s id, golden bytes, round trip and every truncation.
+- `burrow.{h,cpp}`: the trace, the run's tics, its end, a client's copy, its savegame, and what ACS asks of it.
+- `burrow_wire_nettest.cpp`: `SVC2_FUATHINGBURROW`'s id, golden bytes, round trip and every truncation, and the
+  properties on `SetThingProperty`.
 
 ## In-engine hooks
 
@@ -70,7 +74,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: `FuaThingBurrow`,
   appended last; `tools/data/protocol-snapshot.txt` holds it.
 - `features/net-replication/actorstate.{h,cpp}`: `SendThingBurrow` and `SendBurrowedOut`.
-- `sv_main.cpp`: a joiner's full update sends a burrowing missile's run.
+- `sv_main.cpp`: a joiner's full update sends a burrowing missile's run and the properties a script changed.
+- `p_acs.{h,cpp}`: `APROP_FUA_Burrow*` (57-60) and `fua_BurrowProbe`, `fua_BurrowTexture`, `fua_BurrowAbort`
+  (24090-24092), with `static_assert`s on their numbers; `sv_commands.cpp` and `cl_main.cpp` carry the properties
+  on `SetThingProperty`.
+- `features/acs-argcount`: the three functions' least arguments; `docs/modding/acs/fua.acs`: ACC's declarations.
 
 ## Known limits
 
@@ -86,9 +94,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   floors-only drill), a solid 3D floor passed upward (and refused with `-CANBURROW3DFLOORS`), 20 tics in and 3
   out timed, a dead end dug into, a burrow-proof wall refused and then opened by `Line_SetBlocking`, a monster at
   the far face struck (and ripped by a ripper), two gravity arcs leaving at their own heights, a bouncer that
-  burrows once and then bounces, `BurrowCount 1`, and a door shut while a drill is inside.
+  burrows once and then bounces, `BurrowCount 1`, a door shut while a drill is inside, and from ACS: four
+  probes, the faces' textures, a drill cut short by `APROP_FUA_BurrowDistance`, and two burrows ended early.
 - `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
-- `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, and one
-  still digging when a client joins (read as it flies out), each on a server with a player and an observer
-  on the legacy and snapshot netcodes and at 100 ms of ping: every copy where the server's is, the struck
-  monster's health the same everywhere.
+- `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, one still
+  digging when a client joins (read as it flies out), and a bouncer whose distance the server's script cuts
+  short (read as it flies back), each on a server with a player and an observer on the legacy and snapshot
+  netcodes and at 100 ms of ping: every copy where the server's is, the struck monster's health the same
+  everywhere.

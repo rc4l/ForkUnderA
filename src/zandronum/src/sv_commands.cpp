@@ -102,6 +102,7 @@
 #include "computation/psprite_overlay_compute.h"	// [Doruk-Aksoy] whose state line an overlay command takes
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
+#include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -2410,6 +2411,14 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 	// [Doruk-Aksoy] features/thru-bits.
 	case APROP_FUA_ThruBits:
 		value = static_cast<int>( pActor->ThruBits );
+		break;
+
+	// [MGOOOOOO] features/burrow.
+	case APROP_FUA_BurrowDistance:
+	case APROP_FUA_BurrowEnterTime:
+	case APROP_FUA_BurrowExitTime:
+	case APROP_FUA_BurrowCount:
+		value = zx::burrow::GetProperty( pActor, ulProperty );
 		break;
 
 	// [rc4l] features/quake-movement.

@@ -104,11 +104,12 @@ double ComputeFaceClearance(const Flight &f, const Face &face);
 enum { TRACE_CAP = 4096 };
 const double TOUCH_TICS = 2.0;
 
-// [MGOOOOOO] What the missile asks of a burrow: the surfaces it may pass, the solid it may cross (0 for the cap), and for a re-trace from inside, where on the path it is and how much it crossed already.
+// [MGOOOOOO] What the missile asks of a burrow: the surfaces it may pass, the solid it may cross (0 for the cap), how soon the face must touch it, and for a re-trace from inside, where on the path it is and how much it crossed already.
 struct Request
 {
 	int surfaces = SURF_None;
 	double maxDistance = 0;
+	double approach = TOUCH_TICS;
 	bool alreadyInside = false;
 	double startU = 0;
 	double distanceUsed = 0;
@@ -189,6 +190,24 @@ RunTic ComputeRunTic(const BurrowRun &run);
 
 // [MGOOOOOO] Whether a BurrowCount is spent; 0 is unlimited.
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone);
+
+// [MGOOOOOO] The ACS functions' and properties' numbers, which mods compile in.
+enum : int { kBurrowProbe = 24090, kBurrowTexture = 24091, kBurrowAbort = 24092 };
+enum : int { kAPropBurrowDistance = 57, kAPropBurrowEnterTime = 58, kAPropBurrowExitTime = 59, kAPropBurrowCount = 60 };
+
+// [MGOOOOOO] fua_BurrowProbe's answers other than a thickness, fua_BurrowTexture's faces and fua_BurrowAbort's ways to end.
+enum { PROBE_NothingSolid = 0, PROBE_DeadEnd = -1, PROBE_Refused = -2 };
+enum { FACE_Entry = 0, FACE_Exit = 1 };
+enum { ABORT_DieInside = 0, ABORT_ComeOut = 1 };
+
+// [MGOOOOOO] A probe's flight: the box at (x, y, z) moving a unit a tic along an angle and a pitch in turns, as ACS gives them (pitch down positive).
+Flight ComputeProbeFlight(double x, double y, double z, double radius, double height, double angle, double pitch);
+
+// [MGOOOOOO] A probe's request: a face within distance of the box, a solid at most distance thick (0 or past the cap for the cap), on these surfaces.
+Request ComputeProbeRequest(double distance, int surfaces);
+
+// [MGOOOOOO] What a probe answers for its plan: the solid's thickness along the path from face to face, or a PROBE_ code.
+double ComputeProbeAnswer(const Flight &f, const Plan &p);
 
 // [MGOOOOOO] A run as SVC2_FUATHINGBURROW carries it: each value as raw 16.16, the two faces' surfaces and sides packed a byte each.
 struct WireRun

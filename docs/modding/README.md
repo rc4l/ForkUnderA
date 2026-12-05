@@ -80,6 +80,21 @@ falloff, a tier system, and a state that fires on each rip. Previously ripping w
 [A_SetRipMin](decorate/A_SetRipMin.md) · [A_SetRipMax](decorate/A_SetRipMax.md) ·
 [A_ResetRipCounters](decorate/A_ResetRipCounters.md)
 
+### DECORATE — burrowing
+
+Projectiles that go into a wall, floor, ceiling or 3D floor and come out the far side, with flags for
+which surfaces, times for going in and coming out, a distance limit, and states for their debris.
+
+- [Burrowing](decorate/Burrowing.md) — how a burrow moves, what is never burrowed, netplay. **Start here.**
+
+*Properties* — [BurrowDistance](decorate/BurrowDistance.md) · [BurrowEnterTime](decorate/BurrowEnterTime.md) ·
+[BurrowExitTime](decorate/BurrowExitTime.md) · [BurrowCount](decorate/BurrowCount.md)
+
+*Flags* — [+CANBURROW and its four surfaces](decorate/CANBURROW.md) ·
+[+BURROWDEADENDS](decorate/BURROWDEADENDS.md) · [+BURROWGRAVITY](decorate/BURROWGRAVITY.md)
+
+*States* — [Burrow, Burrow.Exit, Burrow.DeadEnd](decorate/Burrow.md)
+
 ### DECORATE — actor properties
 
 Attack hitboxes independent of the collision box
@@ -136,6 +151,8 @@ than only at class-definition time.
   so a menu built from them covers it.
 - [Hiding HUD parts](acs/Hiding_HUD_parts.md) — `fua_SetHudHidden`: the co-op info and the target's name hidden
   on the player's own screen while a script's menu is open.
+- [Burrowing](acs/Burrowing.md) — `fua_BurrowProbe`, `fua_BurrowTexture` and `fua_BurrowAbort`: whether there is a
+  way through a wall, the textures a burrow goes in and out by, ending one; and the four burrow properties.
 
 ### GLDEFS
 

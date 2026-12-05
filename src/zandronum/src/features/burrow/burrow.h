@@ -38,6 +38,21 @@ FState *EndForExplosion(AActor *mo);
 // [MGOOOOOO] Saves and loads a running burrow, leaving an actor that has none reading its class's block.
 void SerializeRun(FArchive &arc, AActor *mo);
 
+// [MGOOOOOO] fua_BurrowProbe: the solid the actor's box would tunnel through along an angle and pitch in turns, as a thickness or a PROBE_ code.
+double Probe(AActor *mo, double distance, double angle, double pitch, int surfaces);
+
+// [MGOOOOOO] fua_BurrowTexture: the face its last burrow went in by (FACE_Entry) or comes out by (FACE_Exit), a null texture for none.
+FTextureID TextureOf(const AActor *mo, int face);
+
+// [MGOOOOOO] fua_BurrowAbort: ends a running burrow where this machine decides it, dying inside or coming out at once; false when it ended none.
+bool Abort(AActor *mo, int how);
+
+// [MGOOOOOO] One of the four properties by its APROP number (kAPropBurrow*), 0 for any other.
+int GetProperty(const AActor *mo, int property);
+
+// [MGOOOOOO] Sets one of the four, at 0 or more, and a server tells its clients of a change, so a client's copy of a bouncer burrows as the server's does.
+void SetProperty(AActor *mo, int property, int value);
+
 }} // namespace zx::burrow
 
 #endif // ZX_BURROW_H

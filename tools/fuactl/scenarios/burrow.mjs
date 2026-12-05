@@ -1,8 +1,8 @@
-// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended, timed, striking, on gravity arcs, bouncing, counted and re-routed round a shut door: exit 0 when each does what its flags and properties say.
+// [MGOOOOOO] Burrowing missiles (features/burrow) through walls, floors and a 3D floor, refused, dead-ended, timed, striking, on gravity arcs, bouncing, counted, re-routed round a shut door, and probed, read and ended from ACS: exit 0 when each does what its flags, properties and scripts say.
 //
 // usage:  node scenarios/burrow.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, addToCVar, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
+import { acsScripts, addToCVar, callFunc, callSpecial, AcsScript, ACSF, PCD } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareCounter, MUTE } from "../src/template.mjs";
 
@@ -10,6 +10,8 @@ export const COUNTER_CVAR = "zx_burrow_wrong";
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
 const SPOT_TID = 10;
+// [MGOOOOOO] The tid script 1 gives the map's n-th spawned actor.
+const ACTOR_TID = 100;
 // [MGOOOOOO] The west room's east wall, the face most drills burrow, and the x past which a drill came through a 64-thick wall.
 export const FACE_X = 512;
 const THROUGH_X = 600;
@@ -31,6 +33,52 @@ function arcHeights() {
 }
 export const ARC = arcHeights();
 
+// [MGOOOOOO] The burrow functions' and properties' numbers, stricmp's, and comparisons as p-codes.
+export const BURROW = { Probe: 24090, Texture: 24091, Abort: 24092, Distance: 57, Count: 60 };
+const STRICMP = 64;
+const ONE = 65536;
+const OP = { "==": PCD.EQ, "<": PCD.LT, ">": 22 };
+const handle = (tid) => callFunc(ACSF.fua_GetActorHandle, [tid]);
+const setProperty = (tid, property, value) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, property, PCD.PUSHNUMBER, value, PCD.SETACTORPROPERTY];
+const getProperty = (tid, property) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, property, PCD.GETACTORPROPERTY];
+
+// [MGOOOOOO] Steps of a script run after the spawns: a { delay }, words to { run }, or a check counted in and out again when { words } op want holds, so the counter ends at 0 only if every check held.
+function scriptChecks(steps) {
+  return (at) => {
+    const s = new AcsScript();
+    steps.forEach((st, k) => {
+      if (st.delay) s.emit(PCD.DELAYDIRECT, st.delay);
+      else if (st.run) s.emit(...st.run);
+      else s.emit(...addToCVar(0, 1), ...st.words, PCD.PUSHNUMBER, st.want, OP[st.op]).jump(PCD.IFNOTGOTO, `no${k}`).emit(...addToCVar(0, -1)).label(`no${k}`);
+    });
+    return s.words(at);
+  };
+}
+
+// [MGOOOOOO] MAP14's script, its activator the player at the west end facing the 64 wall: four probes and an abort of nothing, the short drill's distance and count set and read, then 8 tics in the textures read and two drills ended.
+function acsMapChecks(strings) {
+  const me = handle(0);
+  const texture = (tid, face) => callFunc(STRICMP, [callFunc(BURROW.Texture, [handle(tid), face]), strings.indexOf("STARTAN2")]);
+  return scriptChecks([
+    { words: callFunc(BURROW.Probe, [me, 512 * ONE]), op: ">", want: 63.5 * ONE },
+    { words: callFunc(BURROW.Probe, [me, 512 * ONE]), op: "<", want: 64.5 * ONE },
+    { words: callFunc(BURROW.Probe, [me, 128 * ONE, 0, ONE / 4]), op: "==", want: -ONE },
+    { words: callFunc(BURROW.Probe, [me, 128 * ONE, 0, ONE / 4, 1]), op: "==", want: -2 * ONE },
+    { words: callFunc(BURROW.Probe, [me, 32 * ONE, ONE / 2, 0]), op: "==", want: 0 },
+    { words: callFunc(BURROW.Abort, [me]), op: "==", want: 0 },
+    { run: setProperty(ACTOR_TID, BURROW.Distance, 32 * ONE) },
+    { words: getProperty(ACTOR_TID, BURROW.Distance), op: "==", want: 32 * ONE },
+    { words: callFunc(ACSF.CheckActorProperty, [ACTOR_TID, BURROW.Distance, 32 * ONE]), op: "==", want: 1 },
+    { run: setProperty(ACTOR_TID, BURROW.Count, -3) },
+    { words: getProperty(ACTOR_TID, BURROW.Count), op: "==", want: 0 },
+    { delay: 8 },
+    { words: texture(ACTOR_TID + 1, 0), op: "==", want: 0 },
+    { words: texture(ACTOR_TID + 1, 1), op: "==", want: 0 },
+    { words: callFunc(BURROW.Abort, [handle(ACTOR_TID + 2), 1]), op: "==", want: 1 },
+    { words: callFunc(BURROW.Abort, [handle(ACTOR_TID + 3), 0]), op: "==", want: 1 },
+  ]);
+}
+
 // [MGOOOOOO] Each map: its title, the actors puke 1 spawns at spots SPOT_TID.. (class, x, y, z), how the map is built, and ACS run before and after the spawns.
 export const MAPS = {
   MAP01: { title: "Through a wall", spawn: [["ZXDrill", 496, 128, 64]], build: (m) => twoRooms(m, 64) },
@@ -51,6 +99,8 @@ export const MAPS = {
   MAP12: { title: "BurrowCount 1", spawn: [["ZXDrillOnce", 496, 128, 64]], build: threeRooms },
   MAP13: { title: "Door shuts on the way out", spawn: [["ZXDrillDoor", 496, 128, 64]], build: doorMap,
     after: [PCD.DELAYDIRECT, 5, ...callSpecial(SPECIAL.Door_Close, [DOOR_TAG, 255, 0])] },
+  MAP14: { title: "From ACS", spawn: [["ZXDrillShortened", 496, 32, 64], ["ZXDrillRead", 496, 96, 64], ["ZXDrillCalledOut", 496, 160, 64], ["ZXDrillEnded", 496, 224, 64]],
+    build: (m) => twoRooms(m, 64), strings: ["STARTAN2"], after: acsMapChecks },
 };
 
 // [MGOOOOOO] A west room to FACE_X and an east room `gap` past it, with nothing between them, so the gap is solid wall; eastLine styles the west room's east wall.
@@ -167,6 +217,15 @@ export const DECORATE = [
   // [MGOOOOOO] Shut out at 584, it comes out past the door instead, starting out beyond x 600.
   drill("ZXDrillDoor", "  +CANBURROW\n  BurrowDistance 160\n  BurrowEnterTime 30", [spawn(2), fly("x > 650", "Through"), reached("Through"),
     `  Burrow:\n${STAY}`, when("Burrow.Exit", "x > 600", "Fly"), DEAD].join("\n")),
+  // [MGOOOOOO] MAP14: cut to BurrowDistance 32 by ACS, it stops at the 64 wall; read while it sinks in; called out early; ended inside.
+  drill("ZXDrillShortened", "  +CANBURROW\n  BurrowDistance 128", [spawn(1), fly(`x > ${THROUGH_X}`, "Wrong"), forbidden("Wrong"),
+    forbidden("Burrow"), when("Death", `x < ${FACE_X}`)].join("\n")),
+  drill("ZXDrillRead", "  +CANBURROW\n  BurrowEnterTime 20", [spawn(3), fly(`x > ${THROUGH_X}`, "Through"), reached("Through"),
+    reached("Burrow", "Dig"), `  Dig:\n${STAY}`, reached("Burrow.Exit", "Fly"), DEAD].join("\n")),
+  drill("ZXDrillCalledOut", "  +CANBURROW\n  BurrowEnterTime 20\n  var int user_t;", [spawn(3), fly(`x > ${THROUGH_X}`, "Through"), reached("Through"),
+    reached("Burrow", "Dig"), `  Dig:\n    BAL1 A 1 A_SetUserVar("user_t", user_t + 1)\n    Loop`, when("Burrow.Exit", "user_t <= 12", "Fly"), DEAD].join("\n")),
+  drill("ZXDrillEnded", "  +CANBURROW\n  BurrowEnterTime 20", [spawn(2), fly(), reached("Burrow", "Dig"), `  Dig:\n${STAY}`,
+    when("Burrow.DeadEnd", `x > ${FACE_X - 8}`), forbidden("Burrow.Exit"), forbidden("Death")].join("\n")),
   `
 Actor ZXBurrowDummy
 {
@@ -194,13 +253,15 @@ Actor ZXBurrowDummy
 `,
 ].join("");
 
-// [MGOOOOOO] Script 1, puked once the level is up, runs the map's before code, spawns its actors facing east, then runs its after code; scripts 2 and 3 add to and take from the counter.
+// [MGOOOOOO] Script 1, puked once the level is up, runs the map's before code, spawns its actors facing east with tids from ACTOR_TID, then runs its after code (or the words after(strings) gives for where they start); scripts 2 and 3 add to and take from the counter.
 export function behavior(map) {
-  const { spawn, before = [], after = [] } = MAPS[map];
-  const strings = [COUNTER_CVAR, ...spawn.map(([cls]) => cls)];
-  const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [1 + i, SPOT_TID + i, 0, 0]), PCD.DROP]);
+  const { spawn, before = [], after = [], strings: extra = [] } = MAPS[map];
+  const strings = [COUNTER_CVAR, ...spawn.map(([cls]) => cls), ...extra];
+  const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [1 + i, SPOT_TID + i, ACTOR_TID + i, 0]), PCD.DROP]);
+  const head = [...before, ...code];
+  const tail = typeof after === "function" ? after(strings)(head.length) : after;
   return acsScripts([
-    { code: [...before, ...code, ...after, PCD.TERMINATE], open: false, number: 1 },
+    { code: [...head, ...tail, PCD.TERMINATE], open: false, number: 1 },
     { code: [...addToCVar(0, 1), PCD.TERMINATE], open: false, number: 2 },
     { code: [...addToCVar(0, -1), PCD.TERMINATE], open: false, number: 3 },
   ], strings);

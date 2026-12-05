@@ -387,6 +387,20 @@ bool Retrace(AActor *mo, double u)
 	Start(mo, run.flight, p, true, ext.BurrowEntryTexture, FaceTexture(run.flight, cells, crossings, p.exitSurface, p.exitSide, p.uExit, true));
 	return !(mo->ObjectFlags & OF_EuthanizeMe);
 }
+
+// [MGOOOOOO] The run's two faces' textures, traced on this machine, as a client learns a burrow from the server's run.
+void TraceTextures(ZxActorExt &ext)
+{
+	// [MGOOOOOO] Past each face by a hair, as the wire's rounding may put the face a hair short of the line this trace crosses there.
+	const double nudge = 1.0 / 64;
+	const BurrowRun &run = ext.BurrowRun;
+	const fixed_t x = Fix(run.flight.x), y = Fix(run.flight.y);
+	std::vector<Cell> cells;
+	std::vector<Crossing> crossings;
+	BuildCells(x, y, P_PointInSector(x, y), run.flight, std::max(run.plan.uExit, run.plan.uOut) + 1, cells, crossings);
+	ext.BurrowEntryTexture = FaceTexture(run.flight, cells, crossings, run.plan.entrySurface, run.plan.entrySide, run.plan.uEntry + nudge, false);
+	ext.BurrowExitTexture = FaceTexture(run.flight, cells, crossings, run.plan.exitSurface, run.plan.exitSide, run.plan.uExit + nudge, true);
+}
 } // namespace
 
 int Surfaces(const AActor *mo)
@@ -473,6 +487,7 @@ void ApplyFromServer(AActor *mo, const WireRun &w)
 	const bool fresh = !foresaw && ext.BurrowRun.t == 0;
 	if (fresh)
 		ext.BurrowsDone++;
+	TraceTextures(ext);
 	double x, y, z;
 	ComputeFlightPos(ext.BurrowRun.flight, ext.BurrowRun.plan.uOut, x, y, z);
 	ext.BurrowExitX = Fix(x);
@@ -516,6 +531,80 @@ void SerializeRun(FArchive &arc, AActor *mo)
 	run.plan.outcome = (Outcome)outcome;
 	if (arc.IsLoading() && (outcome != OUT_NothingSolid || run.flags != 0 || mo->Ext().BurrowRun.plan.outcome != OUT_NothingSolid))
 		mo->ExtW().BurrowRun = run;
+}
+
+double Probe(AActor *mo, double distance, double angle, double pitch, int surfaces)
+{
+	const double height = Dbl(mo->height);
+	const double z = std::max(Dbl(mo->floorz), std::min(Dbl(mo->z), Dbl(mo->ceilingz) - height));
+	const Flight f = ComputeProbeFlight(Dbl(mo->x), Dbl(mo->y), z, Dbl(mo->radius), height, angle, pitch);
+	const Request r = ComputeProbeRequest(distance, surfaces);
+	const double uMax = ComputeTraceReach(f, r);
+	std::vector<Cell> cells;
+	std::vector<Crossing> crossings;
+	BuildCells(mo->x, mo->y, mo->Sector, f, uMax, cells, crossings);
+	return ComputeProbeAnswer(f, ComputeBurrowPath(f, cells, uMax, r));
+}
+
+FTextureID TextureOf(const AActor *mo, int face)
+{
+	return (face == FACE_Exit) ? mo->Ext().BurrowExitTexture : mo->Ext().BurrowEntryTexture;
+}
+
+bool Abort(AActor *mo, int how)
+{
+	if (!Running(mo) || !Authority(mo))
+		return false;
+	BurrowRun &run = mo->ExtW().BurrowRun;
+	if (how != ABORT_ComeOut || run.plan.outcome != OUT_Tunnel)
+	{
+		DieInside(mo);
+		return true;
+	}
+	// [MGOOOOOO] Out at once, as at the end of its way out: the way checked again if it was not yet, its Burrow.Exit state entered, then flying on.
+	if (!(run.flags & RUN_ExitChecked))
+	{
+		run.flags |= RUN_ExitChecked;
+		if (!ExitFits(mo, run))
+		{
+			DieInside(mo);
+			return true;
+		}
+		if (!EnterState(mo, true))
+			return true;
+	}
+	if (Running(mo))
+		Finish(mo);
+	return true;
+}
+
+int GetProperty(const AActor *mo, int property)
+{
+	const ZxActorExt &ext = mo->Ext();
+	switch (property)
+	{
+	case kAPropBurrowDistance: return (int)ext.BurrowDistance;
+	case kAPropBurrowEnterTime: return ext.BurrowEnterTime;
+	case kAPropBurrowExitTime: return ext.BurrowExitTime;
+	case kAPropBurrowCount: return ext.BurrowCount;
+	default: return 0;
+	}
+}
+
+void SetProperty(AActor *mo, int property, int value)
+{
+	value = std::max(value, 0);
+	if (GetProperty(mo, property) == value)
+		return;
+	switch (property)
+	{
+	case kAPropBurrowDistance: mo->SetExt(&ZxActorExt::BurrowDistance, fixed_t::FromRaw(value)); break;
+	case kAPropBurrowEnterTime: mo->SetExt(&ZxActorExt::BurrowEnterTime, value); break;
+	case kAPropBurrowExitTime: mo->SetExt(&ZxActorExt::BurrowExitTime, value); break;
+	case kAPropBurrowCount: mo->SetExt(&ZxActorExt::BurrowCount, value); break;
+	default: return;
+	}
+	zx::netreplication::SendThingProperty(mo, property);
 }
 
 }} // namespace zx::burrow
