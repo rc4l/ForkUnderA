@@ -82,7 +82,13 @@ enum ETerrainKeywords
 	TR_RIGHTSTEPSOUNDS,
 	TR_LIQUID,
 	TR_FRICTION,
-	TR_ALLOWPROTECTION
+	TR_ALLOWPROTECTION,
+	// [Doruk-Aksoy] uzdoom@12d1afcc4e and d07d08ce9f: the footstep keywords, the older step times kept for the lumps that use them.
+	TR_WALKSTEPTICS,
+	TR_RUNSTEPTICS,
+	TR_STEPSOUNDS,
+	TR_STEPDISTANCE,
+	TR_STEPDISTANCEMINVEL
 };
 
 enum EGenericType
@@ -98,6 +104,8 @@ enum EGenericType
 	GEN_Bool,
 	GEN_Int,
 	GEN_Custom,
+	GEN_Tics,	// [Doruk-Aksoy] uzdoom@12d1afcc4e: a time in tics, where GEN_Time's is in seconds.
+	GEN_Double,
 };
 
 struct FGenericParse
@@ -185,6 +193,11 @@ static const char *TerrainKeywords[] =
 	"liquid",
 	"friction",
 	"allowprotection",
+	"walksteptics",
+	"runsteptics",
+	"stepsounds",
+	"stepdistance",
+	"stepdistanceminvel",
 	NULL
 };
 
@@ -220,6 +233,11 @@ static FGenericParse TerrainParser[] =
 	{ GEN_Bool,   {myoffsetof(FTerrainDef, IsLiquid)} },
 	{ GEN_Custom, {(size_t)ParseFriction} },
 	{ GEN_Bool,   {myoffsetof(FTerrainDef, AllowProtection)} },
+	{ GEN_Tics,   {myoffsetof(FTerrainDef, WalkStepTics)} },
+	{ GEN_Tics,   {myoffsetof(FTerrainDef, RunStepTics)} },
+	{ GEN_Sound,  {myoffsetof(FTerrainDef, StepSound)} },
+	{ GEN_Double, {myoffsetof(FTerrainDef, StepDistance)} },
+	{ GEN_Double, {myoffsetof(FTerrainDef, StepDistanceMinVel)} },
 };
 
 
@@ -597,6 +615,16 @@ static void GenericParse (FScanner &sc, FGenericParse *parser, const char **keyw
 		case GEN_Time:
 			sc.MustGetFloat ();
 			SET_FIELD (int, (int)(sc.Float * TICRATE));
+			break;
+
+		case GEN_Tics:
+			sc.MustGetFloat ();
+			SET_FIELD (int, (int)(sc.Float));
+			break;
+
+		case GEN_Double:
+			sc.MustGetFloat ();
+			SET_FIELD (double, sc.Float);
 			break;
 
 		case GEN_Bool:

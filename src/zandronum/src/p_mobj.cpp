@@ -7545,7 +7545,16 @@ int P_GetThingFloorType (AActor *thing)
 // Returns true if hit liquid and splashed, false if not.
 //---------------------------------------------------------------------------
 
-bool P_HitWater (AActor * thing, sector_t * sec, fixed_t x, fixed_t y, fixed_t z, bool checkabove, bool alert)
+// [Doruk-Aksoy] A splash piece, kept to this client when THW_FUA_LOCAL asks for one nobody is sent.
+static AActor *P_SpawnSplashPiece (const PClass *type, fixed_t x, fixed_t y, fixed_t z, int flags)
+{
+	AActor *mo = Spawn (type, x, y, z, ALLOW_REPLACE);
+	if (mo != NULL && (flags & THW_FUA_LOCAL) && zx::net::InClientMode())
+		mo->NetworkFlags |= NETFL_CLIENTSIDEONLY;
+	return mo;
+}
+
+bool P_HitWater (AActor * thing, sector_t * sec, fixed_t x, fixed_t y, fixed_t z, bool checkabove, bool alert, int flags)
 {
 	if (thing->flags3 & MF3_DONTSPLASH)
 		return false;
@@ -7555,7 +7564,8 @@ bool P_HitWater (AActor * thing, sector_t * sec, fixed_t x, fixed_t y, fixed_t z
 		return false;
 
 	// [BC] Let the server handle splashes.
-	if ((NETWORK_InClientMode()) && ((thing->NetworkFlags & NETFL_CLIENTSIDEONLY) == false))
+	// [Doruk-Aksoy] A client's own footstep splash is its to make.
+	if ((NETWORK_InClientMode()) && ((thing->NetworkFlags & NETFL_CLIENTSIDEONLY) == false) && ((flags & THW_FUA_LOCAL) == 0))
 		return false;
 /*
 	if (thing->player && (thing->player->cheats & CF_PREDICTING))
@@ -7640,18 +7650,19 @@ foundone:
 
 	// Don't splash for living things with small vertical velocities.
 	// There are levels where the constant splashing from the monsters gets extremely annoying
-	if ((thing->flags3&MF3_ISMONSTER || thing->player) && thing->velz >= -6*FRACUNIT)
+	// [Doruk-Aksoy] uzdoom@12d1afcc4e: THW_NOVEL splashes whatever the speed, as a footstep does.
+	if (!(flags & THW_NOVEL) && (thing->flags3&MF3_ISMONSTER || thing->player) && thing->velz >= -6*FRACUNIT)
 		return Terrains[terrainnum].IsLiquid;
 
 	splash = &Splashes[splashnum];
 
 	// Small splash for small masses
-	if (thing->Mass < 10)
+	if ((flags & THW_SMALL) || thing->Mass < 10)
 		smallsplash = true;
 
 	if (smallsplash && splash->SmallSplash)
 	{
-		mo = Spawn (splash->SmallSplash, x, y, z, ALLOW_REPLACE);
+		mo = P_SpawnSplashPiece (splash->SmallSplash, x, y, z, flags);
 		// [rc4l] Ported from zandronum@7e0d5383e6ab5f7ca2f27f26989c2a9bda059ef1: the server sends a small splash's SmallClip, which clients never applied.
 		// [RK] Save the current floorclip before adding SmallClip.
 		if (mo)
@@ -7674,7 +7685,7 @@ foundone:
 	{
 		if (splash->SplashChunk)
 		{
-			mo = Spawn (splash->SplashChunk, x, y, z, ALLOW_REPLACE);
+			mo = P_SpawnSplashPiece (splash->SplashChunk, x, y, z, flags);
 			mo->target = thing;
 			if (splash->ChunkXVelShift != 255)
 			{
@@ -7695,7 +7706,7 @@ foundone:
 		}
 		if (splash->SplashBase)
 		{
-			mo = Spawn (splash->SplashBase, x, y, z, ALLOW_REPLACE);
+			mo = P_SpawnSplashPiece (splash->SplashBase, x, y, z, flags);
 
 			// [BC/BB] Tell clients to spawn the splash.
 			if ( mo && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )

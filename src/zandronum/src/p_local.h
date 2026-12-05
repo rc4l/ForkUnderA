@@ -592,7 +592,14 @@ void	P_TraceBleed (int damage, AActor *target, angle_t angle, int pitch);
 void	P_TraceBleed (int damage, AActor *target, AActor *missile);		// missile version
 void	P_TraceBleed (int damage, AActor *target);		// random direction version
 bool	P_HitFloor (AActor *thing);
-bool	P_HitWater (AActor *thing, sector_t *sec, fixed_t splashx = FIXED_MIN, fixed_t splashy = FIXED_MIN, fixed_t splashz=FIXED_MIN, bool checkabove = false, bool alert = true);
+// [Doruk-Aksoy] uzdoom@12d1afcc4e: P_HitWater's flags, and ours for a splash a client makes for itself and nobody is sent.
+enum EHitWaterFlags
+{
+	THW_SMALL		= 1 << 0,
+	THW_NOVEL		= 1 << 1,
+	THW_FUA_LOCAL	= 1 << 2,
+};
+bool	P_HitWater (AActor *thing, sector_t *sec, fixed_t splashx = FIXED_MIN, fixed_t splashy = FIXED_MIN, fixed_t splashz=FIXED_MIN, bool checkabove = false, bool alert = true, int flags = 0);
 void	P_CheckSplash(AActor *self, fixed_t distance);
 // [Doruk-Aksoy] uzdoom@f76524f459: a railgun's parameters as one struct, fixed-point here.
 struct FRailParams

@@ -112,6 +112,9 @@ struct FTerrainDef
 	int RunStepTics;
 	FSoundID LeftStepSound;
 	FSoundID RightStepSound;
+	FSoundID StepSound;	// [Doruk-Aksoy] uzdoom@12d1afcc4e: a step sound for either foot, played before the feet's own.
+	double StepDistance;	// [Doruk-Aksoy] uzdoom@d07d08ce9f: a step each this far walked, in place of the step tics.
+	double StepDistanceMinVel;
 	bool IsLiquid;
 	bool AllowProtection;
 	fixed_t Friction;

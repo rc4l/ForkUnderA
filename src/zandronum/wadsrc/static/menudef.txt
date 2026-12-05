@@ -2002,6 +2002,7 @@ OptionMenu SoundOptions
 	Slider "Sounds volume",		"snd_sfxvolume", 0, 1, 0.05
 	Slider "Menu volume",		"snd_menuvolume", 0, 1, 0.05
 	Slider "Music volume",		"snd_musicvolume", 0, 1, 0.05
+	Slider "Footstep volume",	"snd_footstepvolume", 0, 1, 0.05 // [Doruk-Aksoy] uzdoom@b7c9675c9d
 	Slider "Announcer volume",	"snd_announcervolume", 0, 1, 0.05 // [TP]
 	Option "Announcer",			"cl_announcer", "ZA_Announcers" // [TP]
 	Option "MIDI device",		"snd_mididevice", "MidiDevices"

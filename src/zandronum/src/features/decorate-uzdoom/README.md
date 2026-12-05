@@ -126,6 +126,22 @@ copy's bob), the inventory
 - `NOSAVEGAME` (uzdoom@58ec0e4594, e61ab4cbe2) is `OF_Transient`, bit 12 since our bit 11 is `OF_FuaSoundChannel`: a new
   object takes it from its class's defaults, `DThinker::SaveList` leaves it out, and `FArchive::WriteObject` saves a
   pointer to it as NULL. The object flags are not saved, so no SAVEVER.
+- `PLAYERPAWN.MAKEFOOTSTEPS` (uzdoom@12d1afcc4e, 3a88281c10, d07d08ce9f) is `PPF_MAKEFOOTSTEPS`, UZDoom's bit 5.
+  `MakeFootsteps` runs in `P_PlayerThink` after the view height, once a real tic (never while predicting). It reads the
+  floor's TERRAIN `StepSounds`, `Left`/`RightStepSounds`, `WalkStepTics`/`RunStepTics`, `StepDistance` and
+  `StepDistanceMinVel`. The cadence is `ComputeFootstepTic` and the feet `ComputeFootstepSound`.
+  A step has no gameplay here: UZDoom's splash raises no alert, and our TERRAIN has no `DamageOnLand` yet. So a server
+  does nothing and sends nothing, and every other machine sounds and splashes each pawn's steps itself (user's choice:
+  everyone hears, derived, no traffic). The splash is `P_HitWater`'s `THW_SMALL | THW_NOVEL | THW_FUA_LOCAL`, the last
+  ours: a client's own, flagged `NETFL_CLIENTSIDEONLY`.
+  Our own player steps from its ticcmd, running when a move passes the walk table (`ComputeCommandRunning`, since our
+  `BT_SPEED` misses `cl_run`). Another player steps from their speed (`ComputeRemoteStride`): moving while not coasting
+  down by friction, running past the midpoint of the class's top walk and run speeds (`ComputeSteadyMoveSpeed`).
+  The cadence lives on the pawn and is not saved, and a tic sounds at most 8 steps.
+  `snd_footstepvolume` (uzdoom@d0e6bce4e6, f2b52f620b) scales every step, with a slider in the sound options
+  (uzdoom@b7c9675c9d).
+  TERRAIN's `WalkingStepTime`/`RunningStepTime` still load in seconds beside UZDoom's `WalkStepTics`/`RunStepTics`,
+  since an unknown keyword stops a lump loading. Our Quake-movement footsteps (`features/quake-movement`) are separate.
 - `A_SetBlend`'s fade clears when it ends (`DFlashFader::Terminate`, `ComputeFlashFaderEndAlpha`), saved from SAVEVER
   4563 and sent as `DoFlashFader`'s last byte; ACS fades keep their last colour. `ComputeBlendKeepsFirstColor` keeps
   Zandronum's colour for a fade with neither `color2` nor `alpha2`.
@@ -307,6 +323,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   factor, the view bob's angle and height, `WeaponScaleY`'s reading and `LookScale`'s turn.
 - `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
   `SHADOW` style and `TRANSLUCENT` check.
+- `computation/footsteps_compute` — `MAKEFOOTSTEPS`' cadence and feet, a ticcmd's running, and a remote pawn's stride.
+- `footsteps.{h,cpp}` — `MakeFootsteps` and `DoFootstep`, and `snd_footstepvolume`.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
 - `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
@@ -401,6 +419,10 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `tests/CMakeLists.txt` (the net tests link `actionparams_compute`), `tools/data/protocol-snapshot.txt`.
 - `NOSAVEGAME`: `dobject.h` (`OF_Transient`), `dobjtype.cpp` (`CreateNew`), `dthinker.cpp` (`SaveList`), `farchive.cpp`
   (`WriteObject`), `thingdef/thingdef_data.cpp`, `tools/data/flag-bits-snapshot.txt`.
+- `MAKEFOOTSTEPS`: `d_player.h` (`PPF_MAKEFOOTSTEPS`, the pawn's `TerrainSteps`), `p_user.cpp` (`P_PlayerThink`),
+  `p_terrain.{h,cpp}` (the step keywords, `GEN_Tics`, `GEN_Double`), `p_local.h` and `p_mobj.cpp` (`P_HitWater`'s
+  `THW_` flags, `P_SpawnSplashPiece`), `thingdef/thingdef_data.cpp`, `wadsrc/static/menudef.txt`, `CMakeLists.txt`,
+  `tools/data/flag-bits-snapshot.txt`.
 - Sprite offsets and view angles: `thingdef/thingdef_codeptr.cpp` (`A_SpriteOffset`, `SetViewAngleAction`,
   `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetPitch`'s clamp), `thingdef/thingdef_data.cpp` (the
   `FLIPSPRITEOFFSETX`, `FLIPSPRITEOFFSETY` and `ABSVIEWANGLES` rows), `actor.h` and `p_mobj.cpp` (the `ZxActorExt` fields,
@@ -602,3 +624,10 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - `fuactl scenarios mbfdehsounds` plays a DEH frame's `WeaponSound` and wants the pistol heard offline and on each
   client, and `tools/mbf21_params_check.py` (CI) holds every MBF21 codepointer's parameter count to its function's
   declaration, failing on A_WeaponSound's old 5.
+- `fuactl scenarios decoratefootsteps` (`tools/fuactl/scenarios/decoratefootsteps.mjs`): a `MAKEFOOTSTEPS` player walks
+  35 tics on one TERRAIN a map (step tics; left and right feet under the seconds keywords; step distance), each judged
+  by `listsoundchannels` (the sounds at `StepVolume` times `snd_footstepvolume`, none after standing) and by the
+  splashes a script counts, held to UZDoom's 4, 4 and 5 (`--uzdoom` walks the same maps there). Online, the server
+  makes nothing while the player and the observer, who judges from speed, both step and splash alike, on legacy
+  and snapshot netcode. A variant with remote steps off, the local splash refused, the cvar unused and the seconds
+  keywords read as tics fails the observer, the clients' splashes, every volume and MAP02 respectively.
