@@ -1759,35 +1759,24 @@ static const ZXUnhandledMapInfoKey ZXUnhandledMapKeys[] =
 {
 	// --- map flags: GL-renderer / portal state (parse-only) ---
 	{ "forceworldpanning",		ZXUH_PARSEONLY,   "74ea9143e" },	// our GL caches bWorldPanning in the per-texture material (no per-wall read); true per-level forcing needs a render-path refactor
-	{ "compat_emulatemikoportals",ZXUH_PARSEONLY, "70ec7b64a" },
 	{ "disableshadowmap",		ZXUH_PARSEONLY,   "0cffeef2c" },
 	{ "enableshadowmap",		ZXUH_PARSEONLY,   "0cffeef2c" },
 	{ "disableskyboxao",		ZXUH_PARSEONLY,   "df4f41f4e" },
 	{ "enableskyboxao",			ZXUH_PARSEONLY,   "df4f41f4e" },
 	{ "noambientocclusion",		ZXUH_PARSEONLY,   "29b5fe903" },
 	{ "forcefakecontrast",		ZXUH_PARSEONLY,   "4f383e5aa" },
-	{ "nocoloredspritelighting",ZXUH_PARSEONLY,   "3aa7687d9" },
 	{ "nofogofwar",				ZXUH_PARSEONLY,   "95b264bdb" },
 	{ "nolightfade",			ZXUH_PARSEONLY,   "d86bd470e" },
 	{ "useskymist",				ZXUH_PARSEONLY,   "e9a067dd6" },
 	// --- map value-options: GL-renderer state (parse-only) ---
-	{ "brightfog",				ZXUH_PARSEONLY,   "65e7b6dfa" },
-	{ "fogdensity",				ZXUH_PARSEONLY,   "44a087554" },
-	{ "outsidefogdensity",		ZXUH_PARSEONLY,   "44a087554" },
-	{ "skyfog",					ZXUH_PARSEONLY,   "44a087554" },
 	{ "skymist",				ZXUH_PARSEONLY,   "e9a067dd6" },
 	{ "skymistyscale",			ZXUH_PARSEONLY,   "091432532" },
-	{ "skyrotate",				ZXUH_PARSEONLY,   "65e7b6dfa" },
-	{ "skyrotate2",				ZXUH_PARSEONLY,   "65e7b6dfa" },
 	{ "lightadditivesurfaces",	ZXUH_PARSEONLY,   "65e7b6dfa" },
 	{ "lightblendmode",			ZXUH_PARSEONLY,   "8e7897233" },
-	{ "lightmode",				ZXUH_PARSEONLY,   "65e7b6dfa" },
-	{ "notexturefill",			ZXUH_PARSEONLY,   "65e7b6dfa" },
 	{ "thickfogdistance",		ZXUH_PARSEONLY,   "c6a6ae23a" },
 	{ "thickfogmultiplier",		ZXUH_PARSEONLY,   "c6a6ae23a" },
 	// --- map value-options: no display consumer in this base (parse-only) ---
 	{ "colormap",				ZXUH_PARSEONLY,   "e12f2ce0f" },	// Boom whole-level fixed colormap; the GL renderer applies per-sector Colormap fades, not a global Boom COLORMAP index
-	{ "pixelratio",				ZXUH_PARSEONLY,   "d86bd470e" },	// per-level pixel aspect override; this base has no pixelstretch/aspect-override plumbing to feed
 	{ "fs_nocheckposition",		ZXUH_PARSEONLY,   "6ae417725" },	// FraggleScript compat flag; FraggleScript is not implemented in this base
 	// --- map flags: deep savegame/hub-snapshot hook, flagged divergence (parse-only) ---
 	{ "resetitems",				ZXUH_PARSEONLY,   "d80dc098b" },	// re-placing items on hub re-entry means mixing fresh spawns into the savegamerestore snapshot path (p_setup.cpp savegamerestore gate); regression-prone save-adjacent change, no target content uses it
@@ -2512,23 +2501,6 @@ void FMapInfoParser::ParseMapInfo (int lump, level_info_t &gamedefaults, level_i
 			format_type = FMT_New;
 			ParseDamageDefinition();
 		}
-		// [ZandroX] Editor-number / spawn-number / conversation-id maps
-		// (uzdoom doomednums@15dbbc913, spawnnums@2ec8e2c2a,
-		// conversationids@b6a4511dd): these require GZDoom's deferred
-		// class-resolution machinery (SpawnMap/InitClassMap), which this base
-		// lacks. Skip the block and warn, so wads using them still load.
-		else if (sc.Compare("doomednums") || sc.Compare("spawnnums") || sc.Compare("conversationids"))
-		{
-			static const char *shas[] = { "15dbbc913", "2ec8e2c2a", "b6a4511dd" };
-			const char *sha = sc.Compare("doomednums") ? shas[0] : (sc.Compare("spawnnums") ? shas[1] : shas[2]);
-			Printf(TEXTCOLOR_ORANGE "MAPINFO '%s' block needs deferred class resolution not present in this port; skipped (uzdoom@%s)\n", sc.String, sha);
-			format_type = FMT_New;
-			ParseOpenBrace();
-			while (sc.GetString())
-			{
-				if (ParseCloseBrace()) break;
-			}
-		}
 		else
 		{
 			sc.ScriptError("%s: Unknown top level keyword", sc.String);
@@ -2621,6 +2593,7 @@ void G_ParseMapInfo (FString basemapinfo)
 	ClearMapinfo();
 	atterm(ClearMapinfo);
 	zx::monsterstairs::ResetGameInfo();	// [Doruk-Aksoy] GAMEINFO's choice is read again below, never inherited from the last wad set
+	GI_ResetMoveSpeeds();
 
 	// Parse the default MAPINFO for the current game. This lump *MUST* come from zdoom.pk3.
 	if (basemapinfo.IsNotEmpty())

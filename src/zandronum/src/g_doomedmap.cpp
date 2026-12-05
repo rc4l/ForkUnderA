@@ -46,6 +46,11 @@
 // number still overrides the MAPINFO one, which is what keeps Zandronum's own actors working.
 #include "v_text.h"
 #include "i_system.h"
+#include "features/mapinfo-mapthings/computation/mapthings_compute.h"
+
+#include <string>
+#include <cstring>
+#include <vector>
 
 // [rc4l] uzdoom@9e5bf3812 -- the names MAPINFO uses for the special mapthings; the index into
 // this table plus one is the ESpecialMapthings code.
@@ -89,7 +94,8 @@ struct MapinfoEdMapItem
 {
 	FName classname;	// DECORATE is read after MAPINFO so we do not have the actual classes available here yet.
 	short special;
-	bool argsdefined;
+	int argsdefined;	// [Doruk-Aksoy] how many args replace the map thing's, as UZDoom counts them
+	bool noskillflags;
 	int args[5];
 	// These are for error reporting. We must store the file information because it's no longer available when these items get resolved.
 	FString filename;
@@ -191,54 +197,43 @@ void FMapInfoParser::ParseDoomEdNums()
 				editem.classname = sc.String;
 				editem.special = -1;
 			}
-			memset(editem.args, 0, sizeof(editem.args));
-			editem.argsdefined = false;
+			editem.linenum = sc.Line;
 
-			int minargs = 0;
-			int maxargs = 5;
-			FString specialname;
-			if (sc.CheckString(","))
+			// [Doruk-Aksoy] The comma-separated items after the class, read by ComputeDoomEdTail as UZDoom reads them (features/mapinfo-mapthings).
+			std::vector<zx::mapthings::Token> tokens;
+			while (sc.CheckString(","))
 			{
-				// mark args as used - if this is done we need to prevent assignment of map args in P_SpawnMapThing.
-				editem.argsdefined = true;
-				if (editem.special < 0) editem.special = 0;
-				if (!sc.CheckNumber())
+				if (sc.CheckNumber()) tokens.push_back(zx::mapthings::Token{ true, sc.Number, std::string() });
+				else
 				{
 					sc.MustGetString();
-					specialname = sc.String;	// save for later error reporting.
-					editem.special = P_FindLineSpecial(sc.String, &minargs, &maxargs);
-					if (editem.special == 0 || minargs == -1)
-					{
-						sc.ScriptMessage("Invalid special %s for Editor Number %d", sc.String, ednum);
-						error++;
-						minargs = 0;
-						maxargs = 5;
-					}
-					if (!sc.CheckString(","))
-					{
-						// special case: Special without arguments
-						if (minargs != 0)
-						{
-							sc.ScriptMessage("Incorrect number of args for special %s, min = %d, max = %d, found = 0", specialname.GetChars(), minargs, maxargs);
-							error++;
-						}
-						DoomEdFromMapinfo.Insert(ednum, editem);
-						continue;
-					}
-					sc.MustGetStringName(",");
-					sc.MustGetNumber();
+					tokens.push_back(zx::mapthings::Token{ false, 0, std::string(sc.String) });
 				}
-				int i = 0;
-				while (i < 5)
+			}
+			const zx::mapthings::Tail tail = zx::mapthings::ComputeDoomEdTail(tokens);
+			if (!tail.error.empty())
+			{
+				sc.ScriptMessage("%s for Editor Number %d", tail.error.c_str(), ednum);
+				error++;
+			}
+			memcpy(editem.args, tail.args, sizeof(editem.args));
+			editem.argsdefined = tail.argsDefined;
+			editem.noskillflags = tail.noSkillFlags;
+			// mark args as used - if this is done we need to prevent assignment of map args in P_SpawnMapThing.
+			if (tail.argsDefined > 0 && editem.special < 0) editem.special = 0;
+			if (!tail.specialName.empty())
+			{
+				int minargs = 0;
+				int maxargs = 5;
+				editem.special = P_FindLineSpecial(tail.specialName.c_str(), &minargs, &maxargs);
+				if (editem.special == 0 || minargs == -1)
 				{
-					editem.args[i++] = sc.Number;
-					i++;
-					if (!sc.CheckString(",")) break;
-					sc.MustGetNumber();
+					sc.ScriptMessage("Invalid special %s for Editor Number %d", tail.specialName.c_str(), ednum);
+					error++;
 				}
-				if (specialname.IsNotEmpty() && (i < minargs || i > maxargs))
+				else if (tail.argCount < minargs || tail.argCount > maxargs)
 				{
-					sc.ScriptMessage("Incorrect number of args for special %s, min = %d, max = %d, found = %d", specialname.GetChars(), minargs, maxargs, i);
+					sc.ScriptMessage("Incorrect number of args for special %s, min = %d, max = %d, found = %d", tail.specialName.c_str(), minargs, maxargs, tail.argCount);
 					error++;
 				}
 			}
@@ -251,7 +246,7 @@ void FMapInfoParser::ParseDoomEdNums()
 	}
 	if (error > 0)
 	{
-		sc.ScriptError("%d errors encountered in DoomEdNum definition");
+		sc.ScriptError("%d errors encountered in DoomEdNum definition", error);
 	}
 }
 
@@ -279,6 +274,7 @@ void InitActorNumsFromMapinfo()
 		ent.Type = cls;
 		ent.Special = pair->Value.special;
 		ent.ArgsDefined = pair->Value.argsdefined;
+		ent.NoSkillFlags = pair->Value.noskillflags;
 		memcpy(ent.Args, pair->Value.args, sizeof(ent.Args));
 		DoomEdMap.Insert(pair->Key, ent);
 	}

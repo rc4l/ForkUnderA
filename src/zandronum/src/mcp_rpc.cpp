@@ -72,6 +72,9 @@
 #include "g_shared/sbar.h"	// [rc4l] ST_FormatMapName
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
+#include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
+
+extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
 // From mcp_bridge.cpp -- send one framed NDJSON line to every connected client (thread-safe).
 void MCP_Bridge_SendJson( const char *json );
@@ -437,6 +440,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"map\":\"" + zx::json::ComputeJsonEscape( level.MapName.GetChars() ) + "\"";
 		// [rc4l] The level's effective compat flags (the cvars with MAPINFO, COMPLVL and the per-map table applied), for compat parity tests.
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
+		// [Doruk-Aksoy] The map's MAPINFO brightfog (-1 when it leaves it to the player) and the one in effect, for MAPINFO parity tests.
+		body += ",\"mapbrightfog\":" + I( glset.map_brightfog ) + ",\"brightfog\":" + B( glset.brightfog );
+		// [Doruk-Aksoy] The walk and run moves the player sends, which GAMEINFO's normforwardmove and normsidemove set (features/gameinfo-movespeed).
+		body += ",\"forwardmove\":[" + I( (int)forwardmove[0] ) + "," + I( (int)forwardmove[1] ) + "],\"sidemove\":[" + I( (int)sidemove[0] ) + "," + I( (int)sidemove[1] ) + "]";
 		// [rc4l] The level's name and the title the automap draws, for MAPINFO and UMAPINFO parity tests.
 		FString title;
 		ST_FormatMapName( title );

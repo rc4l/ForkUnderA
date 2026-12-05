@@ -99,6 +99,7 @@ player only.</p>
 <tr><td><code>hazardflash</code></td><td>as <code>hazardcolor</code></td><td>The colour of the flash when they hurt.</td></tr>
 <tr><td><code>lightningsound</code></td><td><code>= "sound"</code></td><td>The thunder on a lightning level, <code>world/thunder</code> by default.</td></tr>
 <tr><td><code>attenuatelights</code></td><td>flag</td><td>GLDEFS lights that do not say <code>attenuate</code> fade with the angle they hit a surface at.</td></tr>
+<tr><td><code>brightfog</code></td><td><code>= 1</code> or <code>= 0</code></td><td>Fog does not darken bright sprites and the weapon, or does. Unset, the player's <code>r_brightfog</code> decides. A map takes <code>defaultmap</code>'s value.</td></tr>
 <tr><td><code>pixelratio</code> (<strong>new</strong>)</td><td><code>= 1.2</code></td><td>How tall a pixel is drawn, 1.2 by default.</td></tr>
 <tr><td><code>fua_monsterstairs</code>, <code>fua_nomonsterstairs</code> (<strong>new</strong>)</td><td>flag</td><td><strong>ZandroX only.</strong> Monsters climb and descend stairs narrower than themselves on this level, or do not. Without either, GAMEINFO's <code>fua_monsterstairs</code> decides, then the server's <code>sv_fua_monsterstairs</code>.</td></tr>
 </tbody>
@@ -119,10 +120,10 @@ player only.</p>
 <tr><td><code>compat_noacsargcheck</code></td><td>An ACS call with too few arguments is not reported.</td></tr>
 <tr><td><code>compat_scriptwait</code></td><td>ACS's <code>ScriptWait</code> on a numbered script that is not running goes on at once, instead of waiting for that script to start and finish.</td></tr>
 <tr><td><code>compat_explode1</code></td><td>Explosions push things only sideways, never up.</td></tr>
+<tr><td><code>compat_soundcutoff</code></td><td>A thing's sound stops when the thing is removed, instead of playing on where it was. A level's flag works here; in UZDoom only the console setting does.</td></tr>
 </tbody>
 </table></div>
-<p><code>compat_soundcutoff</code> is accepted, but only the server's setting of the same name takes effect for now.
-<code>compat_explode2</code>, <code>compat_teleport</code>, <code>compat_railing</code>, <code>compat_pointonline</code>,
+<p><code>compat_explode2</code>, <code>compat_teleport</code>, <code>compat_railing</code>, <code>compat_pointonline</code>,
 <code>compat_voodoozombies</code>, <code>compat_novdolllockmsg</code> and <code>compat_nombf21</code> are accepted and do nothing: this engine
 already behaves the way each would ask for.</p>
 <h2 id="skills">Skills</h2>
@@ -135,6 +136,8 @@ already behaves the way each would ask for.</p>
 <tr><td><code>NoInfighting</code>, <code>TotalInfighting</code></td><td>flag</td><td>Monsters never fight each other, or fight on any hit. A monster's own <code>+NOINFIGHTING</code> or <code>+FORCEINFIGHTING</code> still wins.</td></tr>
 <tr><td><code>InstantReaction</code></td><td>flag</td><td>Monsters attack without their first reaction delay.</td></tr>
 <tr><td><code>NoMenu</code></td><td>flag</td><td>The skill is not offered in the New Game menu.</td></tr>
+<tr><td><code>SpawnMulti</code></td><td>flag</td><td>A single-player game also spawns the things meant for cooperative play.</td></tr>
+<tr><td><code>SpawnMultiCoopOnly</code> (<strong>new</strong>)</td><td>flag</td><td>A single-player game spawns the cooperative things and leaves out those meant only for single player.</td></tr>
 </tbody>
 </table></div>
 <h2 id="gameinfo">GAMEINFO</h2>
@@ -145,6 +148,7 @@ already behaves the way each would ask for.</p>
 <tr><td><code>hidepartimes</code></td><td><code>= true</code></td><td>The intermission shows no par times.</td></tr>
 <tr><td><code>dontcrunchcorpses</code></td><td><code>= true</code></td><td>A crusher leaves corpses whole instead of turning them into gibs.</td></tr>
 <tr><td><code>cheatkey</code>, <code>easykey</code></td><td><code>= "lump"</code></td><td>The automap's key markers, shown with the map cheat and on the easiest skills.</td></tr>
+<tr><td><code>normforwardmove</code>, <code>normsidemove</code></td><td><code>= 25, 50</code></td><td>The walk and run speeds forward and sideways, Doom's <code>25, 50</code> and <code>24, 40</code> by default. <code>turbo</code> scales them, and a server allows the faster speeds without taking them for a turbo cheat.</td></tr>
 <tr><td><code>correctprintbold</code></td><td><code>= true</code></td><td>ACS <code>PrintBold</code> uses the bold message colour.</td></tr>
 <tr><td><code>fua_monsterstairs</code></td><td><code>= true</code></td><td><strong>ZandroX only.</strong> The game's default for <a href="#gameplay-and-environment"><code>fua_monsterstairs</code></a>.</td></tr>
 </tbody>
@@ -155,13 +159,12 @@ already behaves the way each would ask for.</p>
 <thead><tr><th>Block</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>DamageType Name { factor = 0.5 replacefactor noarmor }</code></td><td>A damage type's settings for every actor: its factor, whether that factor replaces an actor's own, and whether armour absorbs it. <code>factor = 0</code> implies <code>replacefactor</code>. Any other key stops the game from loading.</td></tr>
-<tr><td><code>DoomEdNums { 31000 = MyImp }</code></td><td>Editor numbers for map things. A DECORATE editor number for the same number wins. <code>dumpmapthings</code> lists them all.</td></tr>
+<tr><td><code>DoomEdNums { 31000 = MyImp }</code></td><td>Editor numbers for map things. A DECORATE editor number for the same number wins. <code>dumpmapthings</code> lists them all. After the class an entry can take up to five arguments, or a special by name and its arguments, which replace the map thing's (<code>31001 = MyImp, Door_Open, 7, 16</code>). <code>+</code> after an argument keeps the map thing's later arguments, as the stock <code>AmbientSound, 1, +</code> entries do. <code>noskillflags</code> first spawns the thing on every skill (<code>31002 = MyImp, noskillflags</code>).</td></tr>
 <tr><td><code>SpawnNums { 250 = MyImp }</code></td><td>Spawn numbers, as <code>Thing_Spawn</code> takes them.</td></tr>
 <tr><td><code>ConversationIDs { 900 = MyNpc }</code></td><td>Strife conversation numbers.</td></tr>
 </tbody>
 </table></div>
-<p>A class these blocks name that does not exist stops the game from loading. Give <code>DoomEdNums</code> a class only, for now, not a
-special with arguments.</p>
+<p>A class these blocks name that does not exist stops the game from loading.</p>
 <h2 id="accepted-and-ignored">Accepted and ignored</h2>
 <p>UZDoom keywords this engine reads past, so a mod using them still loads. Each prints one line in the console.</p>
 <ul>
@@ -172,7 +175,6 @@ special with arguments.</p>
 <code>skymist</code>, <code>skymistyscale</code>, <code>thickfogdistance</code>, <code>thickfogmultiplier</code>, <code>nofogofwar</code>,
 <code>colormap</code>.</li>
 <li><strong>Cluster:</strong> <code>intro</code>, <code>outro</code>, <code>gameover</code>.</li>
-<li><strong>Skill:</strong> <code>SpawnMulti</code>.</li>
 <li><strong>GAMEINFO:</strong> <code>usepausestring</code>, <code>menuslidercolor</code>, <code>menusliderbackcolor</code>,
 <code>statscreen_authorfont</code>, <code>statscreen_contentfont</code>, <code>bloodsplatdecaldistance</code>, <code>bluramount</code>,
 <code>forcenogfxsubstitution</code>, <code>forcetextinmenus</code>, <code>nomergepickupmsg</code>, <code>fullscreenautoaspect</code>,
@@ -204,6 +206,14 @@ skill fuadocs_brutal
 	TotalInfighting
 	InstantReaction
 	NoMenu
+	SpawnMulti
+}
+
+DoomEdNums
+{
+	31000 = DoomImp, noskillflags
+	31001 = DoomImp, Thing_ChangeTID, 0, 5
+	31002 = AmbientSound, 2, +
 }
 
 DamageType FuaDocsFrost
