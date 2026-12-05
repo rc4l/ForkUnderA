@@ -65,6 +65,27 @@ AActor *HostOf(const AActor *mo);
 // [MGOOOOOO] fua_StickInfo: one of the INFO_ answers, -1 for a line, sector or polyobject it has none of.
 int Info(const AActor *mo, int what);
 
+// [MGOOOOOO] The stick as the wire carries it, its host by net id.
+WireStick WireOf(const AActor *mo);
+
+// [MGOOOOOO] On a client, the server's stick for its copy, or its release (into Stick.Lost with STICK_Lost).
+void ApplyFromServer(AActor *mo, const WireStick &w);
+
+// [MGOOOOOO] On a server, every stuck actor's stick to a client joining now, entering no state, with the frame it is in.
+void SendToJoiner(int client);
+
+// [MGOOOOOO] On a snapshot client, the place and last place to draw the mirror of copy (its legacy copy) at when it is stuck to this client's own body; false leaves them as they are.
+bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
+
+// [MGOOOOOO] The alpha a camera sees it at: its own, times its StickHostAlpha when it is stuck to that camera's body.
+fixed_t ViewerAlpha(const AActor *mo, const AActor *camera);
+
+// [MGOOOOOO] APROP_FUA_StickHostAlpha as raw 16.16.
+int HostAlpha(const AActor *mo);
+
+// [MGOOOOOO] Sets it, held between 0 and 1, and a server tells its clients of a change.
+void SetHostAlpha(AActor *mo, int value);
+
 }} // namespace zx::sticky
 
 #endif // ZX_STICKY_H

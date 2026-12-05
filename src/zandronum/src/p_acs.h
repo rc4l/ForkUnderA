@@ -459,6 +459,7 @@ enum
 	APROP_FUA_BurrowEnterTime	= 58,
 	APROP_FUA_BurrowExitTime	= 59,
 	APROP_FUA_BurrowCount	= 60,
+	APROP_FUA_StickHostAlpha	= 61,	// [MGOOOOOO] features/sticky: the alpha a stuck actor shows its host's own view
 
 	// [rc4l] Ported from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: Zandronum's own actor properties, numbered as theirs.
 	APROP_RejumpDelay	= 150,

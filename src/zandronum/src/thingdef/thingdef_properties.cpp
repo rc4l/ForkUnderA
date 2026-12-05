@@ -1417,6 +1417,17 @@ DEFINE_PROPERTY(burrowcount, I, Actor)
 
 //==========================================================================
 //
+// [MGOOOOOO] features/sticky: the alpha a stuck actor shows its host's own view, held between 0 and 1.
+//
+//==========================================================================
+DEFINE_PROPERTY(stickhostalpha, F, Actor)
+{
+	PROP_FIXED_PARM(id, 0);
+	defaults->ExtW().StickHostAlpha = clamp<fixed_t>(id, 0, FRACUNIT);
+}
+
+//==========================================================================
+//
 // [rc4l] uzdoom@30acb7200 + dcab57b23: per-actor teleport fog. An empty string,
 // "none" or "null" means spawn nothing at all, which the original could not say.
 //

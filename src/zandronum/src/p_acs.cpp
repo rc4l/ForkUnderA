@@ -5256,6 +5256,11 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		zx::burrow::SetProperty( actor, property, value );
 		break;
 
+	// [MGOOOOOO] features/sticky: sent when it changed, since each client draws it for its own view.
+	case APROP_FUA_StickHostAlpha:
+		zx::sticky::SetHostAlpha( actor, value );
+		break;
+
 	// [Doruk-Aksoy] uzdoom@d09ec5a930, kept on the server since only it deals damage.
 	case APROP_DamageType:
 		actor->DamageType = FBehavior::StaticLookupString(value);
@@ -5403,6 +5408,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FUA_BurrowEnterTime:
 	case APROP_FUA_BurrowExitTime:
 	case APROP_FUA_BurrowCount:	return zx::burrow::GetProperty(actor, property);
+	case APROP_FUA_StickHostAlpha:	return zx::sticky::HostAlpha(actor);
 
 	default:				return 0;
 	}
@@ -5465,6 +5471,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_BurrowEnterTime:
 		case APROP_FUA_BurrowExitTime:
 		case APROP_FUA_BurrowCount:
+		case APROP_FUA_StickHostAlpha:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 
@@ -6101,7 +6108,7 @@ static_assert(ACSF_fua_BurrowProbe == zx::burrow::kBurrowProbe && ACSF_fua_Burro
 	&& APROP_FUA_BurrowDistance == zx::burrow::kAPropBurrowDistance && APROP_FUA_BurrowEnterTime == zx::burrow::kAPropBurrowEnterTime
 	&& APROP_FUA_BurrowExitTime == zx::burrow::kAPropBurrowExitTime && APROP_FUA_BurrowCount == zx::burrow::kAPropBurrowCount, "the burrow functions and properties keep their numbers");
 static_assert(ACSF_fua_Stick == zx::sticky::kStick && ACSF_fua_Unstick == zx::sticky::kUnstick && ACSF_fua_StickHost == zx::sticky::kStickHost
-	&& ACSF_fua_StickInfo == zx::sticky::kStickInfo, "the sticky functions keep their numbers");
+	&& ACSF_fua_StickInfo == zx::sticky::kStickInfo && APROP_FUA_StickHostAlpha == zx::sticky::kAPropStickHostAlpha, "the sticky functions and property keep their numbers");
 static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_SpawnParticle == zx::acsparity::kSpawnParticle && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
 	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore

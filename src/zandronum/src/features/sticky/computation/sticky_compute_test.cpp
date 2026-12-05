@@ -479,11 +479,13 @@ TEST(StickyWire, OutOfRangeOrMismatchedFieldsAreRefused)
 	EXPECT_FALSE(ComputeWireValid(w));
 	w.stuckTo = -1;
 	EXPECT_FALSE(ComputeWireValid(w));
-	// [MGOOOOOO] A hold and a pending send are the machine's own, never sent.
+	// [MGOOOOOO] A hold, a pending send and a pending host are the machine's own, never sent.
 	w.stuckTo = STUCK_Actor;
 	w.flags = STICK_Held;
 	EXPECT_FALSE(ComputeWireValid(w));
 	w.flags = STICK_SendPending;
+	EXPECT_FALSE(ComputeWireValid(w));
+	w.flags = STICK_HostPending;
 	EXPECT_FALSE(ComputeWireValid(w));
 	// [MGOOOOOO] An anchor with nothing struck, or something struck with no anchor.
 	w.flags = 0;

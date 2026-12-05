@@ -10,7 +10,9 @@
 #include "p_local.h"
 #include "po_man.h"
 #include "features/burrow/burrow.h"
+#include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"
 
 #include <algorithm>
 #include <cmath>
@@ -75,6 +77,45 @@ int Surfaces(const AActor *mo)
 bool Authority(const AActor *mo)
 {
 	return !zx::net::InClientMode() || NETWORK_IsActorClientHandled(mo);
+}
+
+// [MGOOOOOO] A server tells its clients of a stick now, or at the tic's end when it began at a spawn its caller has yet to send.
+void Send(AActor *mo)
+{
+	if (!zx::net::IsServer())
+		return;
+	if (g_impactAtSpawn && g_impactOf == mo)
+		mo->ExtW().StickFlags |= STICK_SendPending;
+	else
+		zx::netreplication::SendThingStick(mo, WireOf(mo), -1);
+}
+
+// [MGOOOOOO] A server tells its clients an actor was let go, with Stick.Lost's flag when its host was lost, then where it is.
+void SendRelease(AActor *mo, bool lost)
+{
+	WireStick w;
+	w.flags = lost ? STICK_Lost : 0;
+	zx::netreplication::SendThingStick(mo, w, -1);
+	if (!lost)
+		zx::netreplication::SendUnstuck(mo);
+}
+
+// [MGOOOOOO] The host a client's copy rides, the actor holding the net id or a snapshot mirror standing in for it.
+AActor *HostFor(int netId)
+{
+	return netId > 0 ? zx::netsnapshot::ActorForNetID(unsigned(netId)) : NULL;
+}
+
+// [MGOOOOOO] A client's copy whose host had not arrived takes it once it has.
+void ResolveHost(AActor *mo)
+{
+	ZxActorExt &e = mo->ExtW();
+	AActor *host = HostFor(e.StickRef);
+	if (host == NULL)
+		return;
+	e.StickHost = host;
+	e.StickFlags &= ~STICK_HostPending;
+	host->SetExt(&ZxActorExt::StuckCount, host->Ext().StuckCount + 1);
 }
 
 // [MGOOOOOO] The plane a plane anchor rides, NULL when its sector is out of range.
@@ -350,16 +391,21 @@ bool HostLost(const AActor *mo)
 	return ComputeHostLost(h != NULL, dead, spectating, (mo->fua_flags & FUAF_STICKPASTDEATH) != 0);
 }
 
-// [MGOOOOOO] Its host lost: into Stick.Lost when it has one, else a missile explodes and anything else stays where it is.
+// [MGOOOOOO] Its host lost: into Stick.Lost when it has one, else a missile explodes (which its clients hear of) and anything else stays where it is.
 bool Lose(AActor *mo)
 {
 	FName names[] = { NAME_Stick, NAME_Lost };
 	FState *lost = mo->FindState(2, names, true);
 	End(mo);
 	if (lost != NULL)
+	{
+		SendRelease(mo, true);
 		mo->SetState(lost);
+	}
 	else if (mo->flags & MF_MISSILE)
 		P_ExplodeMissile(mo, NULL, NULL);
+	else
+		SendRelease(mo, false);
 	return !(mo->ObjectFlags & OF_EuthanizeMe);
 }
 
@@ -459,6 +505,12 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 	}
 	if (!ComputeStickAllowed(a) || (a.stuckTo == STUCK_Actor && Loops(mo, target)))
 		return false;
+	// [MGOOOOOO] A client's copy of the server's missile stays where it struck, in its state, until the server's stick or explosion arrives.
+	if (!Authority(mo))
+	{
+		Attach(mo, ANCHOR_Static, -1, STICK_Held, NULL, -1, STUCK_None);
+		return true;
+	}
 
 	// [MGOOOOOO] A burrow it struck from inside ends, as its explosion would have ended it.
 	zx::burrow::EndForExplosion(mo);
@@ -479,6 +531,7 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 		mo->angle = Bam(ComputeFaceAngle(a.stuckTo, Radians(mo->angle), dx, dy, front, fromX, fromY));
 	}
 	Attach(mo, anchor, ref, flags, a.stuckTo == STUCK_Actor ? target : NULL, line != NULL ? int(line - lines) : -1, a.stuckTo);
+	Send(mo);
 	EnterState(mo, a.stuckTo);
 	return true;
 }
@@ -486,8 +539,11 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 bool Tick(AActor *mo)
 {
 	ZxActorExt &e = mo->ExtW();
+	if (e.StickFlags & STICK_HostPending)
+		ResolveHost(mo);
 	e.StuckTics++;
-	if (e.StickAnchor == ANCHOR_Actor && HostLost(mo))
+	// [MGOOOOOO] Only where the stick is decided is its host lost; a client hears of it.
+	if (Authority(mo) && e.StickAnchor == ANCHOR_Actor && HostLost(mo))
 		return Lose(mo);
 	Place(mo, false);
 	return true;
@@ -501,6 +557,15 @@ void EndOfTic()
 	for (size_t i = 0; i < g_stuck.size(); i++)
 	{
 		AActor *mo = g_stuck[i];
+		ZxActorExt &e = mo->ExtW();
+		if (e.StickFlags & STICK_HostPending)
+			ResolveHost(mo);
+		// [MGOOOOOO] A stick made at a spawn goes out now its caller has sent the spawn.
+		if (e.StickFlags & STICK_SendPending)
+		{
+			e.StickFlags &= ~STICK_SendPending;
+			zx::netreplication::SendThingStick(mo, WireOf(mo), -1);
+		}
 		// [MGOOOOOO] A legacy copy hidden behind its snapshot mirror takes the mirror's pose instead.
 		if (mo->STFlags & STFL_SNAPGHOSTHIDDEN)
 			continue;
@@ -536,6 +601,7 @@ bool StickTo(AActor *mo, AActor *host, int flags, double x, double y, double z)
 	}
 	const bool states = (flags & GIVEN_States) != 0;
 	Attach(mo, ANCHOR_Actor, -1, (turns ? STICK_Turns : 0) | (states ? 0 : STICK_Quiet), host, -1, STUCK_Actor);
+	Send(mo);
 	if (states)
 		EnterState(mo, STUCK_Actor);
 	return true;
@@ -547,6 +613,7 @@ bool Unstick(AActor *mo)
 		return false;
 	End(mo);
 	mo->velx = mo->vely = mo->velz = 0;
+	SendRelease(mo, false);
 	return true;
 }
 
@@ -570,6 +637,123 @@ int Info(const AActor *mo, int what)
 	case INFO_Count: return e.StuckCount;
 	case INFO_Polyobj: return (e.StickAnchor == ANCHOR_Poly) ? e.StickRef : -1;
 	default: return 0;
+	}
+}
+
+WireStick WireOf(const AActor *mo)
+{
+	const ZxActorExt &e = mo->Ext();
+	WireStick w;
+	w.anchor = e.StickAnchor;
+	w.stuckTo = e.StuckTo;
+	w.flags = e.StickFlags & STICK_WireFlags;
+	w.line = e.StickLine;
+	const AActor *host = HostOf(mo);
+	w.ref = (e.StickAnchor == ANCHOR_Actor) ? (host != NULL ? int(host->NetID) : 0) : e.StickRef;
+	w.ox = ComputeToWire16(e.StuckOffsetX.Raw());
+	w.oy = ComputeToWire16(e.StuckOffsetY.Raw());
+	w.oz = ComputeToWire16(e.StuckOffsetZ.Raw());
+	w.angle = e.StickAngle;
+	w.tics = e.StuckTics;
+	return w;
+}
+
+void ApplyFromServer(AActor *mo, const WireStick &w)
+{
+	if (mo == NULL || !ComputeWireValid(w))
+		return;
+	// [MGOOOOOO] The server's word replaces whatever this client held or foresaw.
+	if (Stuck(mo))
+		End(mo);
+	if (w.anchor == ANCHOR_None)
+	{
+		FName names[] = { NAME_Stick, NAME_Lost };
+		FState *lost = (w.flags & STICK_Lost) ? mo->FindState(2, names, true) : NULL;
+		if (lost != NULL)
+			mo->SetState(lost);
+		return;
+	}
+	zx::burrow::EndForExplosion(mo);
+	ZxActorExt &e = mo->ExtW();
+	AActor *host = (w.anchor == ANCHOR_Actor) ? HostFor(w.ref) : NULL;
+	e.StickAnchor = w.anchor;
+	e.StickRef = w.ref;
+	e.StickFlags = w.flags | ((w.anchor == ANCHOR_Actor && host == NULL) ? STICK_HostPending : 0);
+	e.StickHost = host;
+	e.StickLine = w.line;
+	e.StickAngle = w.angle;
+	e.StuckTo = w.stuckTo;
+	e.StuckTics = w.tics;
+	e.StuckOffsetX = fixed_t::FromRaw(w.ox);
+	e.StuckOffsetY = fixed_t::FromRaw(w.oy);
+	e.StuckOffsetZ = fixed_t::FromRaw(w.oz);
+	if (host != NULL)
+		host->SetExt(&ZxActorExt::StuckCount, host->Ext().StuckCount + 1);
+	Register(mo);
+	Place(mo, false);
+	if (!(w.flags & STICK_Quiet))
+		EnterState(mo, w.stuckTo);
+}
+
+bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
+{
+	if (copy == NULL || copy->Ext().StickAnchor != ANCHOR_Actor || consoleplayer < 0 || consoleplayer >= MAXPLAYERS)
+		return false;
+	const AActor *host = HostOf(copy);
+	if (host == NULL || host != players[consoleplayer].mo)
+		return false;
+	const ZxActorExt &e = copy->Ext();
+	Vec offset;
+	offset.x = Dbl(e.StuckOffsetX);
+	offset.y = Dbl(e.StuckOffsetY);
+	offset.z = Dbl(e.StuckOffsetZ);
+	const Vec hostAt = PosOf(host);
+	const Vec at = ComputeStickPlace(hostAt, Radians(host->angle), offset, (e.StickFlags & STICK_Turns) != 0);
+	Vec hostPrev;
+	hostPrev.x = Dbl(host->PrevX);
+	hostPrev.y = Dbl(host->PrevY);
+	hostPrev.z = Dbl(host->PrevZ);
+	const Vec before = ComputeStickPrev(at, hostAt, hostPrev);
+	pos[0] = Fix(at.x);
+	pos[1] = Fix(at.y);
+	pos[2] = Fix(at.z);
+	prev[0] = Fix(before.x);
+	prev[1] = Fix(before.y);
+	prev[2] = Fix(before.z);
+	return true;
+}
+
+fixed_t ViewerAlpha(const AActor *mo, const AActor *camera)
+{
+	const ZxActorExt &e = mo->Ext();
+	if (e.StickAnchor != ANCHOR_Actor || camera == NULL)
+		return mo->alpha;
+	return fixed_t::FromRaw(ComputeViewerAlpha(int(mo->alpha.Raw()), HostOf(mo) == camera, int(e.StickHostAlpha.Raw())));
+}
+
+int HostAlpha(const AActor *mo)
+{
+	return int(mo->Ext().StickHostAlpha.Raw());
+}
+
+void SetHostAlpha(AActor *mo, int value)
+{
+	value = std::max(0, std::min(value, 65536));
+	if (HostAlpha(mo) == value)
+		return;
+	mo->SetExt(&ZxActorExt::StickHostAlpha, fixed_t::FromRaw(value));
+	zx::netreplication::SendThingProperty(mo, kAPropStickHostAlpha);
+}
+
+void SendToJoiner(int client)
+{
+	for (AActor *mo : g_stuck)
+	{
+		if (mo->Ext().StickFlags & STICK_Held)
+			continue;
+		WireStick w = WireOf(mo);
+		w.flags |= STICK_Quiet;
+		zx::netreplication::SendThingStick(mo, w, client);
 	}
 }
 

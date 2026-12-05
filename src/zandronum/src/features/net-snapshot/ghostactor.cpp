@@ -39,6 +39,7 @@
 #include "features/framephase/framephase.h"	// [Kaori-Chani] the loop's own sim and display times
 #include "network.h"
 #include "cl_main.h"		// CLIENT_MoveThing, for the real player actors
+#include "features/sticky/sticky.h"	// [MGOOOOOO] MirrorPose, for a mirror stuck to this client's own body
 #include "tables.h"
 #include "tarray.h"
 #include "zstring.h"
@@ -3167,6 +3168,8 @@ void zx::netsnapshot::GhostFrame()
 				(double)hereNow[2] };
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
+		// [MGOOOOOO] features/sticky: one stuck to this client's own body is drawn on the body it predicts, not a ping behind it.
+		zx::sticky::MirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{

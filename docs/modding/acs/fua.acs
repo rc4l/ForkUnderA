@@ -51,7 +51,8 @@ special
 #define FUA_BURROW_DIE 0
 #define FUA_BURROW_COMEOUT 1
 
-// [MGOOOOOO] Sticking: fua_Stick's flags, what FUA_STICKINFO_STUCKTO reads, fua_StickInfo's questions, and the query filter for what is stuck to an actor.
+// [MGOOOOOO] Sticking: StickHostAlpha, fua_Stick's flags, what FUA_STICKINFO_STUCKTO reads, fua_StickInfo's questions, and the query filter for what is stuck to an actor.
+#define APROP_FUA_StickHostAlpha 61
 #define FUA_STICK_OFFSET 1
 #define FUA_STICK_RELATIVE 2
 #define FUA_STICK_TURNS 4

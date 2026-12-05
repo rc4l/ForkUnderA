@@ -106,7 +106,7 @@ int ComputeViewerAlpha(int alpha, bool stuckToViewer, int hostAlpha);
 // [MGOOOOOO] What holds a stick: nothing, an actor, a fixed place, a sector's floor or ceiling, or a polyobject.
 enum Anchor { ANCHOR_None = 0, ANCHOR_Actor = 1, ANCHOR_Static = 2, ANCHOR_Plane = 3, ANCHOR_Poly = 4 };
 
-// [MGOOOOOO] A stick's flags: it turns with its host, its plane is a ceiling, its host was lost (wire), a client holds it for the server's word, it enters no Stick state (a script's, or one a joiner hears of), or its send waits for the tic's end.
+// [MGOOOOOO] A stick's flags: it turns with its host, its plane is a ceiling, its host was lost (wire), a client holds it for the server's word, it enters no Stick state (a script's, or one a joiner hears of), its send waits for the tic's end, or a client has not got its host yet.
 enum
 {
 	STICK_Turns = 1,
@@ -115,9 +115,10 @@ enum
 	STICK_Held = 8,
 	STICK_Quiet = 16,
 	STICK_SendPending = 32,
+	STICK_HostPending = 64,
 };
 
-// [MGOOOOOO] The flags the wire carries; a hold and a pending send are the machine's own.
+// [MGOOOOOO] The flags the wire carries; a hold, a pending send and a pending host are the machine's own.
 enum { STICK_WireFlags = STICK_Turns | STICK_Ceiling | STICK_Lost | STICK_Quiet };
 
 // [MGOOOOOO] A stick as SVC2_FUATHINGSTICK carries it: its anchor and what it struck, the host's net id, sector, line or polyobject, the offset as raw 16.16, the angle it keeps, and its tics so far.

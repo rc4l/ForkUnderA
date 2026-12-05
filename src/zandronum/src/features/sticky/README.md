@@ -30,11 +30,36 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   sticking; with none the missile stays in its state. A script's stick enters none unless asked to.
 - **The registry** of stuck actors is the end-of-tic pass's list; `AActor::Destroy` takes an actor off it and its
   host's `StuckCount` down, and a savegame puts it back (`Loaded`).
+- **StickHostAlpha** multiplies the alpha a stuck actor is drawn at for the view from its host's own body
+  (`ViewerAlpha`, in the game copy's `TakeActor`), so a bomb on a player does not hide their view.
+
+## Netplay
+
+- **The server decides.** A stick goes to every client once, in `SVC2_FUATHINGSTICK` (`WireStick`: the anchor, what
+  it struck, the host's net id or the sector, line or polyobject, the offset as raw 16.16, the kept angle and its
+  tics), and each client places its copy from its own copy of the host every tic: no traffic while it rides. A
+  release goes the same way with no anchor, then the place it was let go at exactly (`SendUnstuck`); a lost host's
+  release carries `STICK_Lost`, and its copy enters `Stick.Lost` too. An explosion goes as any missile's.
+- **A stick made at a spawn** waits for the tic's end (`STICK_SendPending`), since the spawn's caller sends the
+  spawn after it.
+- **A client's copy** of a server's missile that strikes something it would stick to stays there (`STICK_Held`) for
+  the server's stick or explosion; it never sticks by itself, nor decides a lost host.
+- **A host the client has not got yet** is kept by net id (`STICK_HostPending`) and taken once it arrives.
+- **A joiner** hears every stuck actor's stick after all actors, entering no state (`STICK_Quiet`), with the frame
+  it is in; `StickHostAlpha` goes on `SetThingProperty` when a script changed it.
+- **Under the snapshot netcode** the stick reaches the hidden legacy copy, and the mirror drawn in its place follows
+  the server's positions as the host's mirror does; one stuck to this client's own body is drawn on the body it
+  predicts (`MirrorPose`), not a ping behind it. At `fua_snap_nolegacy 3`, with no legacy copy, the command finds
+  no actor and every mirror follows the server.
 
 ## Files
 
-- `computation/sticky_compute.{h,cpp}`: the pure rules, 100% covered by `sticky_compute_test.cpp`.
-- `sticky.{h,cpp}`: the stick at an impact or a call, its place each tic, its end, its savegame, and what ACS asks.
+- `computation/sticky_compute.{h,cpp}`: the pure rules and the stick's wire form, 100% covered by
+  `sticky_compute_test.cpp`.
+- `sticky.{h,cpp}`: the stick at an impact or a call, its place each tic, its end, its savegame, what ACS asks, a
+  client's copy and a snapshot mirror on this client's own body.
+- `sticky_wire_nettest.cpp`: `SVC2_FUATHINGSTICK`'s id, golden bytes, round trip, every truncation, and a damaged
+  command refused.
 
 ## In-engine hooks
 
@@ -51,6 +76,13 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `p_acs.cpp`: `fua_Stick`, `fua_Unstick`, `fua_StickHost`, `fua_StickInfo` (24100-24103), with a `static_assert`
   on their numbers; `features/acs-argcount`: their least arguments; `docs/modding/acs/fua.acs`: ACC's declarations.
 - `features/acs-queries`: `FQ_FUA_STUCKTO` (64), actors stuck to a handle's actor.
+- `thingdef/thingdef_properties.cpp`: `StickHostAlpha`; `p_acs.{h,cpp}`: `APROP_FUA_StickHostAlpha` (61);
+  `features/gamecopy/gamecopy.cpp`: `ViewerAlpha` in `TakeActor`.
+- `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: `FuaThingStick`, appended
+  last, and `StickHostAlpha` on `SetThingProperty`; `tools/data/protocol-snapshot.txt` holds it.
+- `features/net-replication/actorstate.{h,cpp}`: `SendThingStick` and `SendUnstuck`.
+- `sv_main.cpp`: a joiner's full update sends every stick after every actor, and a changed `StickHostAlpha`.
+- `features/net-snapshot/ghostactor.cpp`: `MirrorPose` where `GhostFrame` places a mirror.
 - `version.h`: SAVEVER 4570; `tools/data/flag-bits-snapshot.txt`: the new bits.
 
 ## Known limits
@@ -58,6 +90,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - Nothing clips a stuck actor: one on a player walking under a low ceiling pokes into it.
 - One stuck at its own spawn never runs its Spawn state, as one exploding there never did.
 - A polyobject slides it a hair short, as the fine cosine of 0 is just under one.
+- A client's copy held at an impact the server's missile flew past stays held until the missile dies.
+- `StickHostAlpha` shows only under a render style that draws alpha (`Translucent`, `Add`).
 
 ## Tests
 
@@ -70,3 +104,11 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   bounce, a burrower's far wall and a point-blank spawn; ACS's stick, reads, refusals, query and release, a
   no-interaction follower from `A_fua_Stick`, a drill let go by `A_fua_Unstick` and stuck again; and a savegame
   loaded halfway through a hold. It fails with `EndOfTic` taken out.
+- `sticky_wire_nettest.cpp` (`zandrox_tests_net`).
+- `fuactl scenarios netsticky`: on a walker, on the player's own body as they walk (read mid-walk as their client
+  draws it), joined while stuck, a host the server kills, let go, and on a lift the server raises, each with a
+  player and an observer on the legacy and snapshot netcodes and at 100 ms: every copy at the server's offset from
+  its own host, where the server's rests, in its frame. It fails with `fua_debug_netdrop=232/113`, and its
+  mid-walk read fails on the snapshot netcode without `MirrorPose`.
+- `fuactl scenarios stickyalpha`: a drill on the player's own body fades at `StickHostAlpha` 0.25, and one on
+  another actor does not.
