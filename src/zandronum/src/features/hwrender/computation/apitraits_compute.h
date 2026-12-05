@@ -32,6 +32,8 @@ struct ApiTraits
 	bool rawStorageBuffers;
 	// [Doruk-Aksoy] Whether a level's textures are made on several threads, as Direct3D 12's driver waits on each texture's own allocation, waits that overlap there.
 	bool makesTexturesInParallel;
+	// [Doruk-Aksoy] Whether a draw's vertex id starts at 0 rather than at its first vertex (Direct3D's SV_VertexID), so the dynamic stream hands its first vertex over as an instance attribute.
+	bool vertexIdFromZero;
 };
 
 // [Doruk-Aksoy] An API's row of traits.
@@ -46,7 +48,10 @@ bool ComputeRayTracingUsable(const ApiTraits &traits, bool deviceHasIt);
 // [Doruk-Aksoy] Whether each layer texture gets an immutable sampler named after it: only where GL's combined samplers take their texture's name, as elsewhere every layer reads uTex's and Direct3D 11 would spend one of its sixteen slots on each unused one.
 bool ComputeLayerSamplersEach(const ApiTraits &traits);
 
-// [Doruk-Aksoy] The defines every shader is given for its device, so one source can keep what only some need: the present flip (FUA_API_GL) where rows count from the bottom, and the layers bound one by one (FUA_LAYER_BINDINGS) where there is no material array.
+// [Doruk-Aksoy] The first instance a dynamic-stream draw from vertex `first` asks for: `first` where vertex ids start at 0, so its instance attribute hands the shader that vertex, else 0.
+unsigned ComputeDrawFirstInstance(const ApiTraits &traits, unsigned first);
+
+// [Doruk-Aksoy] The defines every shader is given for its device, so one source can keep what only some need: the present flip (FUA_API_GL) where rows count from the bottom, the layers bound one by one (FUA_LAYER_BINDINGS) where there is no material array, and the draw's first vertex added back (FUA_VERTEX_ID_FROM_ZERO) where vertex ids start at 0.
 std::string ComputeApiShaderDefines(const ApiTraits &traits);
 
 }} // namespace zx::hwrender

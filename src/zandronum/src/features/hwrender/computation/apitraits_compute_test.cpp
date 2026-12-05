@@ -49,6 +49,24 @@ TEST(ApiTraits, Direct3DTakesHLSLInVulkansRows)
 	EXPECT_TRUE(d12.rawStorageBuffers && d11.rawStorageBuffers);
 }
 
+// [Doruk-Aksoy] Direct3D's vertex id counts from the draw's first vertex, where Vulkan's, GL's and WebGPU's count from the buffer's start.
+TEST(ApiTraits, OnlyDirect3DCountsVertexIdsFromTheDrawsFirst)
+{
+	EXPECT_TRUE(ComputeApiTraits(kBackendApiD3D12).vertexIdFromZero);
+	EXPECT_TRUE(ComputeApiTraits(kBackendApiD3D11).vertexIdFromZero);
+	for (const BackendApi api : { kBackendApiVulkan, kBackendApiWebGPU, kBackendApiOpenGL })
+		EXPECT_FALSE(ComputeApiTraits(api).vertexIdFromZero) << (int)api;
+}
+
+// [Doruk-Aksoy] A draw from vertex 37 starts its instances at 37 where the shader adds that back to a vertex id from 0, and at 0 elsewhere.
+TEST(ApiTraits, ADrawsFirstVertexIsItsFirstInstanceOnlyWhereVertexIdsStartAtZero)
+{
+	EXPECT_EQ(37u, ComputeDrawFirstInstance(ComputeApiTraits(kBackendApiD3D11), 37u));
+	EXPECT_EQ(37u, ComputeDrawFirstInstance(ComputeApiTraits(kBackendApiD3D12), 37u));
+	EXPECT_EQ(0u, ComputeDrawFirstInstance(ComputeApiTraits(kBackendApiVulkan), 37u));
+	EXPECT_EQ(0u, ComputeDrawFirstInstance(ComputeApiTraits(kBackendApiOpenGL), 37u));
+}
+
 // [Doruk-Aksoy] Only Direct3D 12 makes a level's textures on several threads, as its driver waits on each one's own allocation.
 TEST(ApiTraits, OnlyDirect3D12MakesTexturesInParallel)
 {
@@ -78,8 +96,8 @@ TEST(ApiTraits, OnlyHLSLIsAlwaysCompiledOptimized)
 TEST(ApiTraits, TheDefinesFollowTheTraits)
 {
 	EXPECT_EQ("#define FUA_API_GL 1\n#define FUA_LAYER_BINDINGS 1\n", ComputeApiShaderDefines(ComputeApiTraits(kBackendApiOpenGL)));
-	EXPECT_EQ("#define FUA_LAYER_BINDINGS 1\n", ComputeApiShaderDefines(ComputeApiTraits(kBackendApiD3D11)));
-	EXPECT_EQ("", ComputeApiShaderDefines(ComputeApiTraits(kBackendApiD3D12)));
+	EXPECT_EQ("#define FUA_LAYER_BINDINGS 1\n#define FUA_VERTEX_ID_FROM_ZERO 1\n", ComputeApiShaderDefines(ComputeApiTraits(kBackendApiD3D11)));
+	EXPECT_EQ("#define FUA_VERTEX_ID_FROM_ZERO 1\n", ComputeApiShaderDefines(ComputeApiTraits(kBackendApiD3D12)));
 	EXPECT_EQ("", ComputeApiShaderDefines(ComputeApiTraits(kBackendApiVulkan)));
 }
 

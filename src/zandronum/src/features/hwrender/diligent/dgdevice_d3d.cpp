@@ -156,8 +156,8 @@ static void CreateSwapChainD3D12(Diligent::IRenderDevice *device, Diligent::IDev
 
 const DeviceApi *D3D12DeviceApi()
 {
-	// [Doruk-Aksoy] Diligent frees a released Direct3D 12 object once the GPU is done with it, so nothing is kept.
-	static const DeviceApi api = { "Direct3D 12", CreateDeviceD3D12, CreateSwapChainD3D12, true, false, nullptr, nullptr, nullptr, false, true, false, false };
+	// [Doruk-Aksoy] Diligent frees a released Direct3D 12 object once the GPU is done with it, so nothing is kept, and a DXGI swapchain takes a new window size only when told.
+	static const DeviceApi api = { "Direct3D 12", CreateDeviceD3D12, CreateSwapChainD3D12, true, false, nullptr, nullptr, nullptr, false, true, true, false };
 	return &api;
 }
 
@@ -211,8 +211,8 @@ static void CreateSwapChainD3D11(Diligent::IRenderDevice *device, Diligent::IDev
 
 const DeviceApi *D3D11DeviceApi()
 {
-	// [Doruk-Aksoy] Diligent's Direct3D 11 objects are counted by the runtime, which frees each once the GPU is done with it, so nothing is kept.
-	static const DeviceApi api = { "Direct3D 11", CreateDeviceD3D11, CreateSwapChainD3D11, true, false, nullptr, nullptr, nullptr, false, true, false, false };
+	// [Doruk-Aksoy] Diligent's Direct3D 11 objects are counted by the runtime, which frees each once the GPU is done with it, so nothing is kept, a DXGI swapchain takes a new window size only when told, and a binding's resources go to the context only at its commit.
+	static const DeviceApi api = { "Direct3D 11", CreateDeviceD3D11, CreateSwapChainD3D11, true, false, nullptr, nullptr, nullptr, false, true, true, true };
 	return &api;
 }
 

@@ -161,7 +161,14 @@ static const std::string kSceneVS = std::string(
 // [rc4l] The dynamic stream's vertex shader: each vertex a 32-bit reference, to a corner of a packed sprite (ComputeSpritePack) or to a general vertex, both in the frame's dynamic words (ComputeSpriteRef, ComputeGeneralRef).
 static const std::string kDynamicVS = std::string(
 	"#version 450\n"
-	"layout(location = 0) in uint aRef;\n") + kSceneVSCommon +
+	"layout(location = 0) in uint aRef;\n"
+	// [Doruk-Aksoy] Direct3D's vertex id starts at 0 in each draw, so the draw's first vertex comes as an instance attribute, FirstInstanceLocation indexing a buffer of 0, 1, 2...
+	"#ifdef FUA_VERTEX_ID_FROM_ZERO\n"
+	"layout(location = 1) in uint aFirst;\n"
+	"#define FUA_VERTEX_ID (uint(gl_VertexIndex) + aFirst)\n"
+	"#else\n"
+	"#define FUA_VERTEX_ID uint(gl_VertexIndex)\n"
+	"#endif\n") + kSceneVSCommon +
 	"layout(std430, binding = 12) readonly buffer DynData { uint words[]; } DynDataIn;\n"
 	"float fuaWordF(uint i) { return uintBitsToFloat(DynDataIn.words[i]); }\n"
 	"float fuaByte(uint w, int at) { return float((w >> uint(at)) & 255u) / 255.0; }\n"
@@ -187,7 +194,7 @@ static const std::string kDynamicVS = std::string(
 	// [Doruk-Aksoy] ComputeModelCorner, word for word: a model surface's corner gl_VertexIndex less its run's first, its two keyframes blended and placed by its matrix.
 	"    if ((aRef & 0xC0000000u) == 0x40000000u) {\n"
 	"        uint r = aRef & 0x3fffffffu;\n"
-	"        uint i = uint(gl_VertexIndex) - fuaDynHeld(r);\n"
+	"        uint i = FUA_VERTEX_ID - fuaDynHeld(r);\n"
 	"        uint idx = fuaDynHeld(r + 5u);\n"
 	"        uint vi = (idx & 0x80000000u) != 0u ? (idx & 0x7fffffffu) + i : fuaGeoHeld(idx + i);\n"
 	"        uint a = fuaDynHeld(r + 2u) + vi * 6u, b = fuaDynHeld(r + 3u) + vi * 6u;\n"

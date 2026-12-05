@@ -1111,7 +1111,7 @@ void LevelBuffersReplaced()
 		ReleaseLevelBindings();
 		return;
 	}
-	// [Doruk-Aksoy] On OpenGL each material's binding, textures and layer row kept, takes the new buffers in place, since remaking them all stalled each growth (hundreds in Complex Doom); the atlas pages' few go.
+	// [Doruk-Aksoy] On OpenGL and Direct3D 11 each material's binding, textures and layer row kept, takes the new buffers in place, since remaking them all stalled each growth (hundreds in Complex Doom); the atlas pages' few go.
 	ReleaseLevelBindingsBesideMaterials();
 	ReleaseAtlasSRBs();
 	for (const auto &e : g_matSRBs) BindLevelBuffers(e.second, Diligent::SET_SHADER_RESOURCE_FLAG_ALLOW_OVERWRITE);
@@ -1280,6 +1280,8 @@ static const Diligent::LayoutElement kSceneLayout[] = {
 // [rc4l] The dynamic stream's one attribute, a reference into its words (ComputeSpriteRef, ComputeGeneralRef).
 static const Diligent::LayoutElement kDynLayout[] = {
 	Diligent::LayoutElement{0, 0, 1, Diligent::VT_UINT32, false},
+	// [Doruk-Aksoy] Where vertex ids start at 0 (vertexIdFromZero), the draw's first vertex: FirstInstanceLocation's place in a buffer of 0, 1, 2... (dgdynamic.cpp g_dynFirstVB).
+	Diligent::LayoutElement{1, 1, 1, Diligent::VT_UINT32, false, Diligent::INPUT_ELEMENT_FREQUENCY_PER_INSTANCE},
 };
 
 static const Diligent::ShaderResourceVariableDesc kSceneVars[] = {
@@ -1349,7 +1351,7 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 	if (blended) SetBlendEquation(pci.GraphicsPipeline.BlendDesc.RenderTargets[0], premul ? kWpBlendPremul : d.blend);
 	// [rc4l] The level's pipelines read its vertices; the others draw the dynamic stream.
 	pci.GraphicsPipeline.InputLayout.LayoutElements = d.level ? kSceneLayout : kDynLayout;
-	pci.GraphicsPipeline.InputLayout.NumElements = d.level ? 3 : 1;
+	pci.GraphicsPipeline.InputLayout.NumElements = d.level ? 3 : DeviceTraits().vertexIdFromZero ? 2 : 1;
 	pci.PSODesc.ResourceLayout.DefaultVariableType = Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC;
 	// [rc4l] Per call, never static: the filter is the engine's at this rebuild, and a static array would keep the first one forever.
 	const Diligent::ImmutableSamplerDesc samplers[] = {
