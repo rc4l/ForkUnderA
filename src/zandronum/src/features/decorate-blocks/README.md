@@ -52,8 +52,18 @@ a first gun the server raises ahead of the client keeps the frames before its ju
 A block that loops more than 1,048,576 times in one run is stopped with one console error naming its frame
 (`ComputeLoopBudgetSpend`), where UZDoom's VM would hang.
 
-A block that returns a state on some paths and runs off its end on others loads, the end being no jump; UZDoom
-refuses it with "Return type mismatch".
+## Where a block follows UZDoom's compiler
+
+Each of these was checked by loading the same block in UZDoom (`decorateblocks --uzdoom` runs them there too).
+
+- Every return gives the same kind, nothing, a state or a value, a block that does not end in a return counting as a
+  bare one at its end, as UZDoom's `ParseActions` adds it; otherwise the load stops with "Return type mismatch"
+  (`ComputeReturnsAgree`). Ending in a return means a `return`, or an `if` and `else` that both end in one.
+- `break` or `continue` outside a loop stops the load (`ComputeLoopJumpError`).
+- An `if` with nothing on either side is dropped, its condition never run, as UZDoom's `FxIfStatement` folds it with
+  the warning "empty if statement"; an `else if` counts as something (`ComputeIfDropped`).
+- On a line of several frames the block runs on each, and a jump offset or `state(N)` counts from the line's first
+  frame, as UZDoom's `StateIndex` does; a frame's plain action still may not take an offset there.
 
 ## Netplay
 

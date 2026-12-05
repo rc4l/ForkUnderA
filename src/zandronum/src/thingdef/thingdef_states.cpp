@@ -458,7 +458,7 @@ do_stop:
 				// [Doruk-Aksoy] features/decorate-blocks: a { } block, its brace on this line or the next (uzdoom@99fc685a01).
 				if (sc.Compare("{"))
 				{
-					zx::decorateblocks::ParseBlockState(sc, bag.Info->Class, state, statestring);
+					zx::decorateblocks::ParseBlockState(sc, bag.Info->Class, state);
 					goto endofstate;
 				}
 
