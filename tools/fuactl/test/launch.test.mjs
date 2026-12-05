@@ -95,6 +95,14 @@ test("a driven launch keeps its user folder beside its config, a hands-on one th
   assert.equal(valueOf(engineArgs({ allowOsInput: true, userDir: "mine" }, "x.ini")), "mine");
 });
 
+// [Doruk-Aksoy] On Linux an unfocused window's first level stayed paused (leveltime 1) until a map command, so dbedge's first scripts never ran.
+test("a driven launch never pauses in the background unless its cvars say so, and a hands-on one does as players' do", () => {
+  const last = (args) => { let v = null; for (let i = 0; i < args.length - 2; i++) if (args[i] === "+set" && args[i + 1] === "i_pauseinbackground") v = args[i + 2]; return v; };
+  assert.equal(last(engineArgs({}, "x.ini")), "0");
+  assert.equal(last(engineArgs({ cvars: { i_pauseinbackground: 1 } }, "x.ini")), "1");
+  assert.equal(last(engineArgs({ allowOsInput: true }, "x.ini")), null);
+});
+
 // [Doruk-Aksoy] acsshaders and acsshadersopt saved one name into the shared save folder at once on Linux, so a load brought in the other's save.
 test("a driven launch saves beside its config, a hands-on one where the player's saves go, and saveDir names another", () => {
   const valueOf = (args) => { const i = args.indexOf("-savedir"); return i < 0 ? null : args[i + 1]; };
