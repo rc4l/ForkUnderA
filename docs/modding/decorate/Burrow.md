@@ -31,6 +31,9 @@ Notes:
 - Without a `Burrow.Exit` state, a projectile a `Burrow` state took returns to `Spawn` once it is out.
 - `BurrowDepth` is how far its centre is past the face it went in by (coming out, short of the face it
   leaves), so `A_SpawnItemEx("Chip", -BurrowDepth)` spawns on the face for a straight shot at a wall.
+- For a mark on the wall it goes into, call [`A_SprayDecal`](UZDoom_features.md#sounds-the-view-and-the-status-bar) in the first frame of
+  `Burrow.Wall`, while its front is still at the face: `BAL1 A 0 A_SprayDecal("Scorch", 32)`. It traces
+  along the projectile's angle, so it marks walls only, and each machine draws its own.
 - The state changes are made on each machine and not sent, as `Bounce` states are not.
 
 ## Examples
