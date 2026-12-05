@@ -63,6 +63,8 @@
 #include "gamemode.h"
 #include "team.h"
 #include "features/damage-tint/damagetint.h"	// [rc4l] mugshot damage tint
+#include "features/sbarinfo-flow/computation/sbarinfoflow_compute.h"	// [Doruk-Aksoy] IfCVarInt, IfWaterLevel, IfInvulnerable
+#include "c_cvars.h"	// [Doruk-Aksoy] IfCVarInt
 
 #define ARTIFLASH_OFFSET (statusBar->invBarOffset+6)
 enum

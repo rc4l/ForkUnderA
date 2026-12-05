@@ -379,6 +379,7 @@ enum
 	MDL_FORCECULLBACKFACES			= 2048,	// [Doruk-Aksoy] UZDoom's 1<<14, renumbered likewise.
 	MDL_FUA_FLATSURFACE				= 4096,	// [Doruk-Aksoy] FUAMODEL's FlatSurface: the backend orders it as a floor or ceiling over its footprint.
 	MDL_NOPERPIXELLIGHTING			= 8192,	// [Doruk-Aksoy] UZDoom's 1<<10, renumbered: lit by the CPU's light for the whole actor rather than per pixel.
+	MDL_USEACTORPITCH				= 16384,	// [Doruk-Aksoy] UZDoom's 1<<5 without MDL_BADROTATION: the actor's pitch the right way round.
 };
 
 struct FSpriteModelFrame

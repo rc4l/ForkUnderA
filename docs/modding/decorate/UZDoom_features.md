@@ -110,26 +110,25 @@ actor SlowFallSoul : LostSoul
 }
 ```
 
-`GetCVarString("name")` gives a CVar's value as text, which a string parameter takes as it is. `==` and `!=` compare
-it with a quoted string by its text, case and all; two quoted strings are names, compared regardless of case. A jump's
-target can be an expression instead of a quoted label: a number of frames on from the jumping one, worked out when
-the jump runs.
+`GetCVarString("name")` gives a CVar's value as text. A quoted string in an expression is a name, so `==` and `!=`
+compare the CVar's text with one regardless of case, as they compare two quoted strings. A jump's target can be an
+expression instead of a quoted label: a number of frames on from the jumping one, worked out when the jump runs.
 
 ```
 // CVARINFO
-server string zx_doc_huntvar = "user_hunts";
+server string zx_doc_huntmode = "Hunting";
 ```
 
 ```
-// A zombieman that counts its hunts in the user variable a server CVar names, and skips ahead one frame per hunt.
+// A zombieman that, while a server CVar says Hunting, counts its hunts and skips ahead one frame per hunt.
 actor CountingZombie : ZombieMan
 {
     var int user_hunts;
     States
     {
     See:
-        POSS A 0 A_JumpIf(GetCVarString("zx_doc_huntvar") != "user_hunts", "Plain")
-        POSS A 0 A_SetUserVar(GetCVarString("zx_doc_huntvar"), Min(user_hunts + 1, 3))
+        POSS A 0 A_JumpIf(GetCVarString("zx_doc_huntmode") != "Hunting", "Plain")
+        POSS A 0 A_SetUserVar("user_hunts", Min(user_hunts + 1, 3))
         POSS A 0 A_Jump(256, user_hunts)
         POSS AA 2 A_Chase
         POSS BB 2 A_Chase
@@ -1280,6 +1279,38 @@ actor LaggingTurret
 }
 ```
 
+### Warping and particles
+
+`A_Warp` takes UZDoom's last three parameters, `heightoffset`, `radiusoffset` and `pitch`:
+`A_Warp(ptr, xofs, yofs, zofs, angle, flags, success_state, heightoffset, radiusoffset, pitch)`. The height offset adds
+that many of the reference's heights to `zofs`, the radius offset puts the caller that many of the reference's radii
+further along the angle, and `pitch` sets or, with `WARPF_COPYPITCH`, adds to the pitch. `WARPF_COPYVELOCITY` gives the
+caller the reference's velocity, and `WARPF_USETID` reads `ptr` as a TID (0 is the caller). `AAPTR_LINETARGET` is the
+actor the caller aims at, for any function that takes a pointer.
+
+`A_SpawnParticle(color, flags, lifetime, size, angle, xoff, yoff, zoff, velx, vely, velz, accelx, accely, accelz,
+startalphaf, fadestepf, sizestep)` spawns one particle: `SPF_FULLBRIGHT`, `SPF_RELPOS`, `SPF_RELVEL`, `SPF_RELACCEL`
+and `SPF_RELANG` (or `SPF_RELATIVE` for all four turns) take the offsets and the angle from the caller's, and
+`SPF_NOTIMEFREEZE` keeps it moving while time is frozen. A negative `fadestepf` fades it out over its lifetime. In a
+netgame each client spawns its own, as for every particle; the server spawns none.
+
+```
+// A wisp that trails glowing sparks and stays at its master's eye level, a little ahead of it.
+actor TrailWisp
+{
+    Radius 4
+    Height 8
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        TNT1 A 1 A_SpawnParticle("Gold", SPF_FULLBRIGHT|SPF_RELATIVE, 20, 3, 0, -4, 0, 0, -1, 0, 0.5)
+        TNT1 A 0 A_Warp(AAPTR_MASTER, 0, 0, 0, 0, WARPF_INTERPOLATE|WARPF_NOCHECKPOSITION, "", 0.75, 1.5)
+        Loop
+    }
+}
+```
+
 ## Anonymous functions
 
 A frame's action can be a `{ }` block of statements instead of one call, as in UZDoom.
@@ -2182,6 +2213,11 @@ actor PowerQuietSpeed : PowerSpeed
 - Dropping Strife's gold never gives a piece worth more than the dropper holds, and an `amount` of 0 drops none.
   UZDoom drops a 10 or 25 piece for less, such as a 10 for 5 gold, and a coin for 0.
 - A sprite shifted by `A_SpriteOffset` is drawn unshifted by the legacy OpenGL renderer; Vulkan and OpenGL shift it.
+- A particle from `A_SpawnParticle` lives at most 255 tics.
+- A string or name parameter takes a call here, such as `A_SetUserVar(GetCVarString("myvar"), 1)`; UZDoom's DECORATE
+  takes only a quoted string there and stops loading.
+- `GetSpriteAngle` and `GetSpriteRotation` read in DECORATE here, as GZDoom's DECORATE read them before ZScript;
+  UZDoom has them only in ZScript and stops loading DECORATE that calls them.
 - A view pitched past 90 degrees up or down by `A_SetViewPitch` (a camera without `SPF_FORCECLAMP`) is drawn at 90.
 - `+INVENTORY.NEVERLOCAL` is not here: it serves UZDoom's `sv_nolocaldrops`, which has no counterpart.
 - Footsteps: another player's walking and running are judged from their speed, since only the server has their

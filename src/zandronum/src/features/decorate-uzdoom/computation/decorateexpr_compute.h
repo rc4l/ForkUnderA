@@ -25,7 +25,8 @@ enum EqKind
 	kEqCompareInt,
 	kEqCompareFloat,
 	kEqCompareName,	// [Doruk-Aksoy] Two names, by name, so case-insensitively.
-	kEqCompareText,	// [Doruk-Aksoy] A string with a string or name, by text, case-sensitively as UZDoom's string ==.
+	kEqCompareText,	// [Doruk-Aksoy] Two strings, by text, case-sensitively as UZDoom's string ==.
+	kEqCompareNameText,	// [Doruk-Aksoy] A string with a name, the string made a name as UZDoom's compare makes it, so case-insensitively.
 	kEqCompareRaw,	// [Doruk-Aksoy] Two sounds or two colours, by their numbers.
 };
 
@@ -34,6 +35,9 @@ EqKind ComputeEqualityKind(EqOperand left, EqOperand right);
 
 // [Doruk-Aksoy] Whether the two texts are equal, case-sensitively.
 bool ComputeTextEquals(const char *left, const char *right);
+
+// [Doruk-Aksoy] Whether the two texts are the same name, case-insensitively as FName holds them.
+bool ComputeNameTextEquals(const char *left, const char *right);
 
 // [Doruk-Aksoy] Which of its class's states state(N) gives from the frame at baseIndex, N held to 0..32767 as UZDoom's
 // FxRuntimeStateIndex holds it, or -1 past the class's own states, where UZDoom's VerifyJumpTarget refuses it.

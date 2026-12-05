@@ -510,3 +510,71 @@ TEST(AcsParticle, ASendGoesOnlyNearAndUnderTheTicsCap)
 	EXPECT_TRUE(ComputeSendsParticle(10, 10, 10, kParticlesPerTic - 1));
 	EXPECT_FALSE(ComputeSendsParticle(10, 10, 10, kParticlesPerTic));
 }
+
+// [Doruk-Aksoy] UZDoom's A_SpawnParticle with its defaults: TICRATE tics fading over its life, size 1, opaque, at the actor.
+TEST(ActorParticle, DefaultsFadeOverTheLifetime)
+{
+	ActorParticleArgs a;
+	a.color = 0x7F00FF00;
+	const ParticleSpawn p = ComputeActorParticle(a, 90);
+	EXPECT_TRUE(p.spawn);
+	EXPECT_EQ(0x00FF00, p.color);
+	EXPECT_EQ(35, p.ttl);
+	EXPECT_EQ(1.f / 35, p.fadestep);
+	EXPECT_EQ(1.f, p.size);
+	EXPECT_EQ(0.f, p.sizestep);
+	EXPECT_FALSE(p.bright);
+	EXPECT_FALSE(p.notimefreeze);
+	for (int k = 0; k < 3; k++) { EXPECT_EQ(0, p.pos[k]); EXPECT_EQ(0, p.vel[k]); EXPECT_EQ(0, p.acc[k]); }
+}
+
+TEST(ActorParticle, ClampsAsUZDoomAndHoldsTheLifetimeTo255)
+{
+	ActorParticleArgs a;
+	a.lifetime = 0;
+	EXPECT_FALSE(ComputeActorParticle(a, 0).spawn);
+	EXPECT_EQ(0.f, ComputeActorParticle(a, 0).fadestep);
+	a.lifetime = 1000; a.size = -6; a.startalpha = 3; a.fadestep = 2; a.sizestep = -0.5;
+	ParticleSpawn p = ComputeActorParticle(a, 0);
+	EXPECT_EQ(255, p.ttl);
+	EXPECT_EQ(6.f, p.size);
+	EXPECT_EQ(1.f, p.alpha);
+	EXPECT_EQ(1.f, p.fadestep);
+	EXPECT_EQ(-0.5f, p.sizestep);
+	a.lifetime = -4; a.startalpha = -1; a.fadestep = 0.25;
+	p = ComputeActorParticle(a, 0);
+	EXPECT_EQ(1, p.ttl);
+	EXPECT_EQ(0.f, p.alpha);
+	EXPECT_EQ(0.25f, p.fadestep);
+}
+
+TEST(ActorParticle, FlagsTurnTheOffsetsByTheAngle)
+{
+	ActorParticleArgs a;
+	a.flags = kSpfFullBright | kSpfNoTimeFreeze;
+	a.angle = 90;
+	a.off[0] = 10; a.off[1] = 4; a.off[2] = 2;
+	a.vel[0] = 1; a.acc[1] = 1;
+	ParticleSpawn p = ComputeActorParticle(a, 0);
+	EXPECT_TRUE(p.bright);
+	EXPECT_TRUE(p.notimefreeze);
+	EXPECT_EQ(10 << 16, p.pos[0]); EXPECT_EQ(4 << 16, p.pos[1]); EXPECT_EQ(2 << 16, p.pos[2]);
+	a.flags = kSpfRelPos | kSpfRelVel | kSpfRelAccel;
+	p = ComputeActorParticle(a, 180);
+	EXPECT_EQ(4 << 16, p.pos[0]); EXPECT_EQ(10 << 16, p.pos[1]); EXPECT_EQ(2 << 16, p.pos[2]);
+	EXPECT_EQ(0, p.vel[0]); EXPECT_EQ(1 << 16, p.vel[1]);
+	EXPECT_EQ(1 << 16, p.acc[0]); EXPECT_EQ(0, p.acc[1]);
+	a.flags = kSpfRelPos | kSpfRelAng;
+	a.angle = 0;
+	p = ComputeActorParticle(a, 90);
+	EXPECT_EQ(4 << 16, p.pos[0]); EXPECT_EQ(10 << 16, p.pos[1]);
+	a.off[0] = 1e9;
+	EXPECT_EQ(int32_t(32767) << 16, ComputeActorParticle(a, 0).pos[0]);
+}
+
+TEST(ActorParticle, OnlyNoTimeFreezeMovesThroughAFreeze)
+{
+	EXPECT_TRUE(ComputeParticleHeld(true, false));
+	EXPECT_FALSE(ComputeParticleHeld(true, true));
+	EXPECT_FALSE(ComputeParticleHeld(false, false));
+}

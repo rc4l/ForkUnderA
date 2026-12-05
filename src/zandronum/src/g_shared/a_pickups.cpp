@@ -40,6 +40,7 @@
 #include "features/net-replication/playerstate.h"	// [Doruk-Aksoy] SendPlayerArmor
 #include "features/acs-parity/computation/acsolder_compute.h"	// [Doruk-Aksoy] ComputeDepletes
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeTossAmount
+#include "features/mapinfo-skill-healthfactor/computation/healthfactor_compute.h"	// [Doruk-Aksoy] ComputeHealthPickupAmount
 
 // [Doruk-Aksoy] A state name found in the name table once for its call site, as every pickup and give looks its states up by name.
 #define ZX_STATE_NAME(name) ([]() -> FName { static const FName found (name); return found; }())
@@ -284,11 +285,12 @@ bool P_GiveBody (AActor *actor, int num, int max)
 				return true;
 			}
 		}
-		else
+		// [Doruk-Aksoy] Ported from uzdoom@f7cdb28eac: skill HealthFactor scales what a player's pickup heals, and a zero heals nothing.
+		else if (num > 0)
 		{
 			if (player->health < max)
 			{
-				player->health += num;
+				player->health += zx::ComputeHealthPickupAmount(num, G_SkillProperty(SKILLP_HealthFactor));
 				if (player->health > max)
 				{
 					player->health = max;

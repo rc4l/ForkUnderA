@@ -3,6 +3,7 @@
 
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 
+#include <cctype>
 #include <cstring>
 
 namespace zx { namespace decorateuzdoom {
@@ -16,7 +17,7 @@ EqKind ComputeEqualityKind(EqOperand left, EqOperand right)
 	const bool leftText = left == kEqName || left == kEqString;
 	const bool rightText = right == kEqName || right == kEqString;
 	if (leftText && rightText)
-		return (left == kEqName && right == kEqName) ? kEqCompareName : kEqCompareText;
+		return (left == kEqName && right == kEqName) ? kEqCompareName : (left == kEqString && right == kEqString) ? kEqCompareText : kEqCompareNameText;
 	if (left == right && (left == kEqSound || left == kEqColor))
 		return kEqCompareRaw;
 	return kEqCompareInvalid;
@@ -25,6 +26,15 @@ EqKind ComputeEqualityKind(EqOperand left, EqOperand right)
 bool ComputeTextEquals(const char *left, const char *right)
 {
 	return strcmp(left != nullptr ? left : "", right != nullptr ? right : "") == 0;
+}
+
+bool ComputeNameTextEquals(const char *left, const char *right)
+{
+	const unsigned char *l = reinterpret_cast<const unsigned char *>(left != nullptr ? left : "");
+	const unsigned char *r = reinterpret_cast<const unsigned char *>(right != nullptr ? right : "");
+	for (; *l != 0 && std::tolower(*l) == std::tolower(*r); l++, r++)
+		;
+	return std::tolower(*l) == std::tolower(*r);
 }
 
 int ComputeStateByOffset(int baseIndex, int offset, int ownedStates)
