@@ -422,6 +422,12 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// for a player and 0 below level 3, where the hidden legacy copy holds it.
 	out.tid = SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) ? QuantTid(pActor->tid) : 0;
 
+	// [Kaori-Chani] The size off the class's at every level, since no mirror reads its hidden
+	// legacy copy's, and never a player's, whose live height is its crouch.
+	const AActor* const pDef = pActor->GetDefault();
+	out.sizeR = (pActor->player == NULL) ? QuantSize(pActor->radius, pDef->radius) : 0;
+	out.sizeH = (pActor->player == NULL) ? QuantSize(pActor->height, pDef->height) : 0;
+
 	// [Kaori-Chani] The flag words off the class's where SetThingFlags is suppressed, under the
 	// carried mask at an enter as later, kept beside the state, which holds their summary.
 	out.flagMask = 0;
@@ -2854,7 +2860,7 @@ static void snap_TallyGroups(WORD mask, const SnapEntityState& st)
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC, SNAPGRP_APPEAR, SNAPGRP_RENDER,
-		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS
+		SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS, SNAPGRP_SIZE
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{

@@ -966,14 +966,15 @@ TEST(SnapshotFormat, HealthIsDiffedEnteredOffTheBaseAndSummedOnlyWhenSet)
 	SnapEntityState a, b;
 	memset(&a, 0, sizeof(a));
 	b = a;
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS),
-		EnterMask(a));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+		& ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE), EnterMask(a));
 	const BYTE before = StateChecksum(a);
 	b.health = -40;
 	EXPECT_EQ((WORD)SNAPGRP_HEALTH, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_TID | SNAPGRP_FLAGS), EnterMask(b));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE),
+		EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_HEALTH));
-	EXPECT_EQ(9, SNAP_GROUP_COUNT);
+	EXPECT_EQ(10, SNAP_GROUP_COUNT);
 	b.health = 0;
 	EXPECT_EQ(before, StateChecksum(b));
 
@@ -1078,8 +1079,8 @@ TEST(SnapshotFormat, ATidIsDiffedEnteredWhenSetAndSummedOnlyWhenSet)
 	const BYTE before = StateChecksum(a);
 	b.tid = 42;
 	EXPECT_EQ((WORD)SNAPGRP_TID, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_FLAGS),
-		EnterMask(b));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
+		& ~(SNAPGRP_HEALTH | SNAPGRP_FLAGS | SNAPGRP_SIZE), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXTKNOWN & SNAPGRP_TID));
 	b.tid = 0;
 	EXPECT_EQ(before, StateChecksum(b));
@@ -1284,7 +1285,8 @@ TEST(SnapshotFormat, FlagsAreDiffedEnteredOffTheClassAndSummedOnlyWhenSet)
 	SnapFlagWords fw;
 	b = formattest_FlagState(fw);
 	EXPECT_EQ((WORD)SNAPGRP_FLAGS, DiffMask(a, b));
-	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID), EnterMask(b));
+	EXPECT_EQ((WORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_SIZE),
+		EnterMask(b));
 	SnapEntityState unset = a;
 	unset.flagDigest = 0x1234u;
 	EXPECT_EQ(before, StateChecksum(unset)) << "a digest with no word set is not summed";
@@ -1382,10 +1384,11 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.tid = 100000;
 	e.qtics = 200;
 	e.qstate = 0x1234;
+	e.sizeR = -96;
 	SummarizeFlagWords(fw, e.flagMask, e.flagDigest);
 	const WORD masks[] = { (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
-		(WORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC) };
-	for (unsigned int i = 0; i < 4; ++i)
+		(WORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE) };
+	for (unsigned int i = 0; i < 5; ++i)
 	{
 		for (WORD target = 0; target < 2; ++target)
 		{
@@ -1397,7 +1400,158 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	}
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
 		RecordBodyBytes(f, (WORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1))
-		<< "every flag word set, a wide APPEAR, HEALTH and TID: the worst case";
+		<< "every flag word set, a wide APPEAR, HEALTH and TID, and SIZE: the worst case";
+}
+
+// [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
+static fixed_t formattest_Units(double u)
+{
+	return (fixed_t)(long long)(u * 65536.0);
+}
+
+// [Kaori-Chani] An update carrying only SIZE, the second byte's bit 5, writes radius then height as
+// signed words and reads back through the mask and the group codec with nothing else moved.
+TEST(SnapshotFormat, AnUpdateCarryingOnlySizeRoundTrips)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.sizeR = -96;
+	e.sizeH = 480;
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, SNAPGRP_SIZE, 0, e);
+	EXPECT_EQ(2u + 4u, n);
+	EXPECT_EQ((BYTE)SNAPGRP_EXT, rec[0]);
+	EXPECT_EQ((BYTE)0x20, rec[1]) << "bit 5, bit 4 kept for FLOORCLIP";
+	EXPECT_EQ((WORD)(SWORD)-96, Read16(rec + 2));
+	EXPECT_EQ((WORD)480, Read16(rec + 4));
+	EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_SIZE, e, 0));
+
+	WORD mask = 0;
+	ASSERT_EQ(1, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, mask));
+	const WORD groups = (WORD)(mask & SNAPGRP_GROUPMASK);
+	EXPECT_EQ((WORD)SNAPGRP_SIZE, groups);
+	unsigned int need = 0;
+	ASSERT_TRUE(GroupBytesRead(f, groups, rec + 2, n - 2, need));
+	EXPECT_EQ(n - 2, need);
+	EXPECT_EQ(n - 2, GroupBytesFor(f, groups, e));
+	EXPECT_EQ((unsigned int)SNAP_GRPB_SIZE, GroupBytes(f, groups));
+	EXPECT_FALSE(GroupBytesRead(f, groups, rec + 2, n - 3, need)) << "one byte short";
+
+	SnapEntityState back;
+	memset(&back, 0x5A, sizeof(back));
+	SnapEntityState want;
+	memcpy(&want, &back, sizeof(want));
+	ReadGroups(rec + 2, f, back, groups);
+	want.sizeR = -96;
+	want.sizeH = 480;
+	EXPECT_EQ(0, memcmp(&want, &back, sizeof(back))) << "only the size moved";
+}
+
+// [Kaori-Chani] SIZE follows FLAGS, whose word mask sizes it, and both read back in write order.
+TEST(SnapshotFormat, SizeReadsBackAfterTheFlagWords)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapFlagWords fw;
+	SnapEntityState e = formattest_FlagState(fw);
+	e.sizeR = 7;
+	e.sizeH = -32768;
+	const WORD groups = (WORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE);
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, groups, 0, e, NULL, 0, &fw);
+	EXPECT_EQ(2u + 2u + 3u * 4u + 4u, n);
+	EXPECT_EQ((WORD)7, Read16(rec + n - 4)) << "the last four bytes";
+	unsigned int need = 0;
+	ASSERT_TRUE(GroupBytesRead(f, groups, rec + 2, n - 2, need));
+	EXPECT_EQ(n - 2, need);
+	SnapEntityState back;
+	memset(&back, 0, sizeof(back));
+	SnapFlagWords got;
+	ReadGroups(rec + 2, f, back, groups, &got);
+	EXPECT_EQ(e.flagDigest, back.flagDigest);
+	EXPECT_EQ(7, back.sizeR);
+	EXPECT_EQ(-32768, back.sizeH);
+}
+
+// [Kaori-Chani] SIZE is a group like FLAGS: DiffMask flags either word, an enter carries it only
+// off the class's, a state at the class's size sums as it did, and MergeGroups takes it by codec.
+TEST(SnapshotFormat, SizeIsDiffedEnteredOffTheClassAndSummedOnlyWhenSet)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState a, b;
+	memset(&a, 0, sizeof(a));
+	const BYTE before = StateChecksum(a);
+	b = a;
+	b.sizeH = -480;
+	EXPECT_EQ((WORD)SNAPGRP_SIZE, DiffMask(a, b));
+	EXPECT_NE(0, EnterMask(b) & SNAPGRP_SIZE) << "a height alone";
+	b.sizeH = 0;
+	b.sizeR = 3;
+	EXPECT_EQ((WORD)SNAPGRP_SIZE, DiffMask(a, b)) << "a radius alone";
+	EXPECT_NE(0, EnterMask(b) & SNAPGRP_SIZE);
+	EXPECT_EQ(0, EnterMask(a) & SNAPGRP_SIZE) << "the class's size costs a joiner nothing";
+	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXTKNOWN & SNAPGRP_SIZE));
+	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_SIZE));
+
+	// [Kaori-Chani] Either word alone is summed, so some of 16 values moves the 4-bit sum.
+	unsigned int movedR = 0, movedH = 0;
+	for (SWORD v = 1; v <= 16; ++v)
+	{
+		SnapEntityState r = a, h = a;
+		r.sizeR = v;
+		h.sizeH = v;
+		movedR += (StateChecksum(r) != before) ? 1u : 0u;
+		movedH += (StateChecksum(h) != before) ? 1u : 0u;
+	}
+	EXPECT_GT(movedR, 0u);
+	EXPECT_GT(movedH, 0u);
+
+	SnapEntityState dst;
+	memset(&dst, 0, sizeof(dst));
+	b.qx = 32;
+	MergeGroups(dst, f, b, SNAPGRP_POS);
+	EXPECT_EQ(0, dst.sizeR);
+	MergeGroups(dst, f, b, (WORD)(SNAPGRP_POS | SNAPGRP_SIZE));
+	EXPECT_EQ(3, dst.sizeR);
+	EXPECT_EQ(0, DiffMask(dst, b));
+
+	// [Kaori-Chani] A reused id: the stale size is StartEnter's zero, which the client sums alike.
+	SnapEntityState willHold = b;
+	StartEnter(willHold, 9, 1234);
+	EXPECT_EQ(0, willHold.sizeR);
+	EXPECT_EQ(before, StateChecksum(willHold));
+}
+
+// [Kaori-Chani] QuantSize rounds the difference to the nearest sixteenth, half up, and clamps it to
+// a signed word; SizeFromWire adds it back to the class's, never below 0.
+TEST(SnapshotFormat, ASizeIsQuantizedOffTheClassAndRebuiltFromIt)
+{
+	const fixed_t cls = formattest_Units(10.0);
+	EXPECT_EQ(0, QuantSize(cls, cls));
+	EXPECT_EQ(-96, QuantSize(formattest_Units(4.0), cls));
+	EXPECT_EQ(formattest_Units(4.0), SizeFromWire(cls, -96)) << "a whole unit comes back exact";
+	EXPECT_EQ(cls, SizeFromWire(cls, 0));
+
+	const long long raw = (long long)cls;
+	EXPECT_EQ(1, QuantSize((fixed_t)(raw + 0x800), cls)) << "half a sixteenth rounds up";
+	EXPECT_EQ(0, QuantSize((fixed_t)(raw + 0x7FF), cls));
+	EXPECT_EQ(0, QuantSize((fixed_t)(raw - 0x800), cls));
+	EXPECT_EQ(-1, QuantSize((fixed_t)(raw - 0x801), cls));
+
+	EXPECT_EQ(SNAP_SIZE_MAX, QuantSize(formattest_Units(5000.0), formattest_Units(0.0)));
+	EXPECT_EQ(-SNAP_SIZE_MAX - 1, QuantSize(formattest_Units(0.0), formattest_Units(5000.0)));
+	EXPECT_EQ(formattest_Units(0.0), SizeFromWire(formattest_Units(1.0), -32768))
+		<< "a class narrower than the difference clamps to 0";
+
+	// [Kaori-Chani] Every size within range comes back within half a sixteenth of the server's.
+	const fixed_t odd = formattest_Units(20.3);
+	for (int s = 0; s < 4000; s += 7)
+	{
+		const fixed_t v = (fixed_t)(long long)(s * 1021);
+		const long long err = (long long)SizeFromWire(odd, QuantSize(v, odd)) - (long long)v;
+		EXPECT_LE(err, 0x800) << s;
+		EXPECT_GE(err, -0x800) << s;
+	}
 }
 
 // [Kaori-Chani] A .csnap's payloads are read at the wire its version recorded them in, the current

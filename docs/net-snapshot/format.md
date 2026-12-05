@@ -35,9 +35,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, held in a 16-bit mask:
-  `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH` bit 9, `SNAPGRP_TID` bit 10
-  and `SNAPGRP_FLAGS` bit 11, the only four so far (`SNAPGRP_EXTKNOWN`), so only an enter or a
-  health, TID or flags change pays the byte.
+  `SNAPGRP_ENTER` (a `classId` follows) is bit 8, `SNAPGRP_HEALTH` bit 9, `SNAPGRP_TID` bit 10,
+  `SNAPGRP_FLAGS` bit 11 and `SNAPGRP_SIZE` bit 13, the only five so far (`SNAPGRP_EXTKNOWN`; bit
+  12 is kept for FLOORCLIP), so only an enter or a health, TID, flags or size change pays the byte.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
   from 4 by the low bit of HEALTH's first byte** (`SNAP_HEALTH_WIDE_FLAG`): clear, it is a
@@ -58,7 +58,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   costs nothing, and no dirty mark is needed: the capture's diff sees every change, the paths
   legacy never sends included. A record carrying TID is never held out of view or past the cull,
   so a client script finds a retagged actor at once.
-- FLAGS, the last group (from v38), is the actor's 14 flag words (legacy's flagsets less
+- FLAGS, after TID (from v38), is the actor's 14 flag words (legacy's flagsets less
   `STFlags`, in `flags_compute.h`'s order) each as its difference from the class's: a 16-bit
   word mask, then 4 bytes for each word it sets, so a reader sizes it from its first two bytes
   (`FlagGroupBytes`) and skips a word past the 14 it knows. Only the carried bits ride: the
@@ -69,6 +69,14 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   words' mask and digest (`SummarizeFlagWords`), which `DiffMask` compares and `StateChecksum`
   sums when a word is set; the words themselves are held per id beside it, on the server by the
   capture and on the client by the decode, and `WriteGroups` and `ReadGroups` take them apart.
+- SIZE, the last group (within v38), is the actor's radius and height, each as its difference from
+  the class's in sixteenths of a unit: two little-endian signed 16-bit words, radius first, rounded
+  to nearest and clamped to +-2,048 units (`QuantSize`); `SizeFromWire` adds the difference back to
+  the class's, never below 0. Unlike HEALTH, TID and FLAGS it is captured at every level, since a
+  mirror never reads its hidden legacy copy's size, and it is never captured for a player, whose
+  live height is its crouch. An enter carries it only off the class's. A death's height (a quarter
+  of the live one, or the class's death height) and a crush's zero are such changes, one record
+  each, as is a corpse's raise back to the class's.
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1_______]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -102,7 +110,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   each event's flags byte and body. Generic: class, x y z, an angle byte, velocity, then the state
   and extras by flag. Blood: x y z, a direction byte, a damage byte, the originator. Splatter: x y
   z, the originator.
-- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (101 narrow, as
+- Sizes that bound buffers, in the widest frame: `SNAP_MAX_RECORD_BYTES` (105 narrow, as
   `SNAP_MAX_RECORD_BYTES_NARROW`; `RecordBytesMax` for a frame), `SNAP_MAX_EVENT_BYTES`,
   `SNAP_MAX_EMIT_BYTES`, `SNAPMV_BODY_MAX`, `ZSNAP_MAX_RAWSIZE`. A compile-time assertion holds
   `SNAP_EVBYTES_MAX` above every type's payload, so a new one cannot undersize an event buffer.
@@ -132,8 +140,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     (`ZSNAP_VERSION_MASKEXT`), and carries no health.
   - v37: `SNAPGRP_TID` is the second byte's bit 2, after HEALTH. A record without it is v36's,
     byte for byte, and a v36 stream never sets the bit, so the oldest readable version stays.
-  - v38: `SNAPGRP_FLAGS` is the second byte's bit 3, after TID. A record without it is v37's,
-    byte for byte, as above.
+  - v38: `SNAPGRP_FLAGS` is the second byte's bit 3, after TID, and `SNAPGRP_SIZE` its bit 5,
+    after FLAGS. A record without either is v37's, byte for byte, as above.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -189,6 +197,7 @@ Entity records:
 - `VarIsNarrow`, `VarBytes`, `VarBytesAt`, `PutVar`, `ReadVar`: the 2- or 4-byte form HEALTH and
   TID share.
 - `QuantTid`: a TID as TID carries it.
+- `QuantSize`, `SizeFromWire`: a radius or height as SIZE carries it, and back from the class's.
 - `FlagGroupBytes`, `SummarizeFlagWords`: FLAGS' size from its word mask, and a state's mask and
   digest of its flag words.
 - `RecordBodyBytes`: what `WriteRecordBody` writes for a record, which the emitter's budget takes.

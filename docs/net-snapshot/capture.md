@@ -32,6 +32,8 @@ In order:
    `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`), and where it stops
    `SERVERCOMMANDS_SetThingFlags` the 14 flag words' difference from the class's under the carried
    mask (`ComputeFlagCapture`), kept per id beside the state, which holds their mask and digest.
+   A non-player's radius and height are captured at every level, as their difference from the
+   class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size.
    The capture tallies each FLAGS record's changed bits for the `[snap] flags` line. At every
    level it also packs a non-player actor's forced bits (`ComputeForcedPack`) and, from the
    capture after its enter, counts each one that changes by class for the `[snap] flags forced`

@@ -283,6 +283,9 @@ static const SDWORD SNAP_TID_UNTAKEN = (SDWORD)0x80000000;
 // holds until the server's next one, as the TID's does.
 struct SnapMirrorFlagsTaken { bool taken; WORD mask; DWORD digest; };
 static SnapMirrorFlagsTaken* g_mirrorWireFlags = NULL;
+// [Kaori-Chani] The size each mirror last took, so it is set only when the server's changes.
+struct SnapMirrorSizeTaken { bool taken; SWORD r; SWORD h; };
+static SnapMirrorSizeTaken* g_mirrorWireSize = NULL;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -390,6 +393,8 @@ static void ghost_Init()
 			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
 		g_mirrorWireFlags = new SnapMirrorFlagsTaken[SNAP_MAXID];
 		memset(g_mirrorWireFlags, 0, SNAP_MAXID * sizeof(SnapMirrorFlagsTaken));
+		g_mirrorWireSize = new SnapMirrorSizeTaken[SNAP_MAXID];
+		memset(g_mirrorWireSize, 0, SNAP_MAXID * sizeof(SnapMirrorSizeTaken));
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -1461,6 +1466,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
 	if (g_mirrorWireFlags != NULL)
 		g_mirrorWireFlags[id].taken = false;
+	if (g_mirrorWireSize != NULL)
+		g_mirrorWireSize[id].taken = false;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -2244,7 +2251,8 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 	const double F = 65536.0;
 	const AActor * const def = pActor->GetDefault();
 	SnapWallPath path;
-	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, def->radius, pose.ox, pose.oy, path)
+	// [Kaori-Chani] The mirror's own size, which SIZE and a crouch set, not the class's.
+	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, pActor->radius, pose.ox, pose.oy, path)
 		== false)
 		return -1.0f;
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
@@ -2259,7 +2267,7 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 	body.bFloorHugger = (def->flags3 & MF3_FLOORHUGGER) != 0;
 	body.bMissile = (def->flags & MF_MISSILE) != 0;
 	body.bStepMissile = (def->flags6 & MF6_STEPMISSILE) != 0;
-	body.height = (double)def->height;
+	body.height = (double)pActor->height;
 	body.maxStep = (double)def->MaxStepHeight;
 
 	++g_wallTraces;
@@ -2418,14 +2426,54 @@ static void ghost_TakeFlags(unsigned int id)
 		pActor->LinkToWorld();
 }
 
-// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY and
-// the flag words.
+// [Kaori-Chani] A player's legacy pawn where it is not the mirror itself, whose size SetThingSize
+// keeps, since a player's record carries no SIZE; NULL for none.
+static const APlayerPawn* ghost_PlayerPawn(int player, const AActor* pMirror)
+{
+	if ((player < 0) || (player >= MAXPLAYERS) || (playeringame[player] == false))
+		return NULL;
+	const APlayerPawn* const pPawn = players[player].mo;
+	return (pPawn != pMirror) ? pPawn : NULL;
+}
+
+// [Kaori-Chani] A mirror's size through SetSize, a non-player's the class's plus the wire's when
+// that changes or the mirror is new, a player's radius its legacy pawn's (its height the crouch's).
+static void ghost_TakeSize(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirror == NULL) || (g_mirrorWireSize == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor == NULL)
+		return;
+	if (id <= MAXPLAYERS)
+	{
+		const APlayerPawn* const pPawn = ghost_PlayerPawn((int)id - 1, pActor);
+		if ((pPawn != NULL) && (pPawn->radius != pActor->radius))
+			pActor->SetSize(pPawn->radius, pActor->height);
+		return;
+	}
+	SnapMirrorSizeTaken& was = g_mirrorWireSize[id];
+	if (was.taken && (was.r == pose.sizeR) && (was.h == pose.sizeH))
+		return;
+	was.taken = true;
+	was.r = pose.sizeR;
+	was.h = pose.sizeH;
+	const AActor* const def = pActor->GetDefault();
+	const fixed_t r = SizeFromWire(def->radius, pose.sizeR);
+	const fixed_t h = SizeFromWire(def->height, pose.sizeH);
+	if ((r != pActor->radius) || (h != pActor->height))
+		pActor->SetSize(r, h);
+}
+
+// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
+// flag words and its size.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
 	ghost_TakeFlags(id);
+	ghost_TakeSize(id, pose);
 }
 
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
@@ -3515,7 +3563,10 @@ void zx::netsnapshot::GhostFrame()
 					(WORD)((pose.misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT),
 					(int)FRACUNIT);	// [Kaori-Chani] the raw unit, as the codec wants
 				players[crouchPlayer].crouchfactor = cf;
-				pActor->height = FixedMul(pActor->GetDefault()->height, cf);
+				// [Kaori-Chani] From the legacy pawn's standing height, which SetThingSize keeps.
+				const APlayerPawn* const pPawn = ghost_PlayerPawn(crouchPlayer, pActor);
+				pActor->height = FixedMul((pPawn != NULL) ? pPawn->FullHeight
+					: pActor->GetDefault()->height, cf);
 			}
 		}
 

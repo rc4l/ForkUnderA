@@ -456,6 +456,9 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 					fprintf(g_out, " f%u=0x%08x", k, (unsigned int)fw.w[k]);
 			}
 		}
+		// [Kaori-Chani] Radius and height less the class's, in sixteenths as the wire has them.
+		if (mask & SNAPGRP_SIZE)
+			fprintf(g_out, " size=%d,%d", (int)st.sizeR, (int)st.sizeH);
 		fprintf(g_out, "\n");
 		off += need;
 	}

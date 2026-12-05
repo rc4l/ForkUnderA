@@ -117,12 +117,16 @@ rather than the previous frame's:
    the bits the module sets itself and `MF_FRIENDLY` stay as the mirror holds them
    (`ComputeFlagApply`), unlinking and relinking round a `MF_NOSECTOR` change as legacy's
    `SetThingFlags` does. They are taken from the newest record rather than the drawn pose, as
-   RENDER is. `ghost_TakeCarried` takes all four.
+   RENDER is. At every level the mirror's size is taken through `SetSize` (`ghost_TakeSize`), the
+   class's plus SIZE's difference, only when the wire's changes or the mirror is new; a player
+   mirror takes its legacy pawn's radius instead, which `SetThingSize` keeps, as a player's record
+   carries no SIZE. `ghost_TakeCarried` takes all five.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
-7. Places the mirror. The pose of an extrapolated ghost stops at the first line that blocks its
-   class along its path (`ghost_WallStop`, traced once per record); every pose then passes through
+7. Places the mirror. The pose of an extrapolated ghost stops at the first line that blocks it
+   along its path, a body of the mirror's own radius and height with its class's flags
+   (`ghost_WallStop`, traced once per record); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling. A ghost the smoothing leaves alone (held, outside the smoothed
@@ -139,11 +143,13 @@ rather than the previous frame's:
    The wall clamp's arithmetic and the smoothing are pure units. `wall_compute` gives the path
    (`ComputeWallPath`), where it first touches each line the trace returns (`ComputeWallContact`, on
    `ComputeSweepLine`), and whether that line's flags or opening stop a body with the class's
-   defaults (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines and
-   `ghost_LineBlocks` reads their flags, the opening and the railing hack. `smooth_compute` is the
+   flags and the mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`);
+   `ghost_WallStop` walks the lines and `ghost_LineBlocks` reads their flags, the opening and the
+   railing hack. `smooth_compute` is the
    smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
 8. Writes velocity (for particle trails only), the appearance (below), render style, effects, the
-   misc bits, a player mirror's crouch, the property set the wire last named, and the client's own
+   misc bits, a player mirror's crouch (its legacy pawn's standing height, `FullHeight`, by the
+   wire's factor), the property set the wire last named, and the client's own
    rocket-trail choice.
 9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, and moves pending point
    sounds onto mirrors that now exist.

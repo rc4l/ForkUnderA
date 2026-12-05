@@ -539,6 +539,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     counts records per flag bit over each window, and `[snap] flags forced` the forced bits a
     non-player actor changed after its enter, by class, at any level; no fuactl parser reads
     either.
+  - **A mirror is as big as the server's actor** at every level: the record's SIZE group carries
+    a non-player's radius and height off the class's, which the mirror takes through `SetSize`, so
+    its wall clamp and collision read the server's size, not its class's. A player mirror takes
+    its legacy pawn's radius, and its crouch that pawn's standing height (`netacsposition`, which
+    fails at level 2 with `fua_debug_netdrop=232/70` without it).
   - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
     the mirror is destroyed and its id marked, so none is made for it again, whatever records
     arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,
@@ -584,9 +589,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
       class change under an id is another actor, or a player's body behind its pawn.
   - Senders now suppressed at level 3, of those this section once listed: `SetThingFrame` and
     `SetThingFrameNF` (the record's `qstate` and `qtics` decide the frame), and the five
-    properties no record field carries yet -- `SetThingSize`, `SetThingScale`,
-    `SetThingSpriteOrientation`, `FuaSetActorMaterial` and `FuaSetActorUniform` -- which a gated
-    client loses until the props event carries them (Phase 6 step 3).
+    properties no record field carries yet -- `SetThingSize` (SIZE carries it now),
+    `SetThingScale`, `SetThingSpriteOrientation`, `FuaSetActorMaterial` and
+    `FuaSetActorUniform` -- which a gated client loses until the props event carries them
+    (Phase 6 step 3).
   - The other misses are **deliberate**, because the snapshot already carries the effect:
     `ThingActivate` and `ThingDeactivate` on the actor (activation moves the server's actor, and
     the record carries the state and position that follow). `DamagePlayer`,
