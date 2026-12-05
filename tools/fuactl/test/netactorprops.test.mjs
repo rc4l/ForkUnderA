@@ -27,9 +27,18 @@ test("a stencil, a gravity and an alpha are held, the alpha exactly only where t
   assert.deepEqual(judgeProps(plain, set), ["actor 2: stencil 0x0, not 0xff8000", "actor 2: gravity 1, not 0.25", "actor 2: alpha 1, not 0.300"]);
   const word = held(set, true);
   word[1] = { ...word[1], alpha: Number(sixtyThirds(0.3).toFixed(3)) };
-  assert.deepEqual(judgeProps(word, set, { mirror: true }), ["actor 2: alpha 0.302, not 0.300"]);
+  word[2] = { ...word[2], alpha: Number(sixtyThirds(0.6).toFixed(3)) };
+  assert.deepEqual(judgeProps(word, set, { mirror: true }), ["actor 2: alpha 0.302, not 0.300", "actor 3: alpha 0.603, not 0.600"]);
   assert.deepEqual(judgeProps(word, set, { mirror: true, exactAlpha: false }), []);
-  assert.deepEqual(judgeProps(held(set, true), set, { mirror: true, exactAlpha: false }), ["actor 2: alpha 0.3, not 0.302"]);
+  assert.deepEqual(judgeProps(held(set, true), set, { mirror: true, exactAlpha: false }),
+    ["actor 2: alpha 0.3, not 0.302", "actor 3: alpha 0.6, not 0.603"]);
+});
+
+// [Kaori-Chani] Actor 3's alpha is its only change, so a level-3 mirror never told its set draws the render word's 63rd.
+test("an alpha alone, a set with nothing in its first flags byte, is held exactly at level 3", () => {
+  const untold = held(set, true);
+  untold[2] = { ...row(768, "zxglow", undefined, true), alpha: Number(sixtyThirds(0.6).toFixed(3)) };
+  assert.deepEqual(judgeProps(untold, set, { mirror: true }), ["actor 3: alpha 0.603, not 0.600"]);
 });
 
 // [Kaori-Chani] A snapshot client is held to its mirrors, and a legacy copy at the same x does not stand in for one.

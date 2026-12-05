@@ -109,8 +109,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   each set arg as four signed bytes, `SNAP_PROPS_ARG_COUNT` of them; a mask bit past them is a bad
   body), `SNAP_PROPS_STENCIL` (three RGB bytes), `SNAP_PROPS_GRAVITY` (a signed 8.8) and
   `SNAP_PROPS_MORE`, a second flags byte after every first-byte field, whose `SNAP_PROPS2_ALPHA`
-  carries an exact alpha in 16 bits. The writer sets `SNAP_PROPS_MORE` from that byte alone and the
-  reader strips it. The length byte bounds the body at 255, 229 used. `SNAP_EVBYTES_PROPS` is the
+  carries an exact alpha in 16 bits, `SNAP_PROPS2_SPRITE` a copied sprite, its frame and the qstate
+  it is drawn in (5 bytes), `SNAP_PROPS2_OFFSET` the sprite offset as two floats, and
+  `SNAP_PROPS2_VIEW` and `SNAP_PROPS2_SPRITEANGLES` the three view angles and the two sprite angles
+  in signed 1/64ths of a degree. The writer sets `SNAP_PROPS_MORE` from that byte alone and the
+  reader strips it; `SNAP_PROPS2_KNOWN` is what this build writes. The length byte bounds the body
+  at 255, 252 used, so the next field needs the length widened. `SNAP_EVBYTES_PROPS` is the
   longest event payload there is, so it, not the mover's, is what `SNAP_EVBYTES_MAX` follows.
 - `SnapIdCursor`: the previous record's id while one payload is written or read.
 - Mover bodies: `SnapMoverPlat`, `SnapMoverCeiling`, `SnapMoverFloor` (two shapes, `SNAPMVF_STAIR`),
@@ -167,16 +171,20 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   reader that does not know it, which is what the version rule below means by not a break.
   `SNAP_PROPS_ARGS` is appended after the uniforms within v37 for the same reason: a reader
   without it stops at the uniforms and the length byte skips the rest. The stencil, the gravity and
-  the second flags byte are appended after the args within v38 by the same rule.
+  the second flags byte are appended after the args within v38 by the same rule, and the second
+  byte's fields after the alpha.
 
 ## Public functions
 
 Quantizers and packing:
 - `QuantHealth`: health less its class base, as HEALTH carries it.
-- `QuantPos`, `QuantPosIn`, `QuantAngle`, `QuantPitch`, `QuantVel`, `QuantAlpha`, `QuantGravity`
-  and `Dequant*` (7): position (one unit, rounded, into a given frame or the narrow one at origin
-  0), angle (12 bits), pitch (10 bits), velocity (1/4 unit, clamped, rounded), alpha (1/63rds, so
-  opaque round-trips) and a gravity factor (a signed 8.8, truncated and clamped).
+- `QuantPos`, `QuantPosIn`, `QuantAngle`, `QuantPitch`, `QuantVel`, `QuantAlpha`, `QuantGravity`,
+  `QuantDegrees`, `QuantViewAngle` and `Dequant*` (9): position (one unit, rounded, into a given
+  frame or the narrow one at origin 0), angle (12 bits), pitch (10 bits), velocity (1/4 unit,
+  clamped, rounded), alpha (1/63rds, so opaque round-trips), a gravity factor (a signed 8.8,
+  truncated and clamped), degrees (signed 1/64ths, clamped at 512 either way) and a view angle's
+  BAM through those degrees, so a whole degree comes back exact where the BAM's top 16 bits would
+  not keep 30 or -15.
 - `ExactAlphaOf`, `HeldAlpha`: an alpha off the 63rds in 16 bits, 0 for one the 63rds hold (0,
   opaque, past it, or on a 63rd); and the alpha a 63rd draws at, the exact one while it rounds
   there.
@@ -264,7 +272,7 @@ Events:
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag. `PropsCarry` is whether a set
   names anything in either flags byte, an exact alpha alone included. `QuantScale` is a scale at
   1/256 in two bytes, `PropsUniformCount` the slots a set mask names, and `PutFloat32` and
-  `ReadFloat32` one uniform's float, the only float on the wire.
+  `ReadFloat32` one uniform's or sprite offset's float, the only floats on the wire.
 
 Movers:
 - `WriteMover*` (9) and `ReadMover*` (8): the envelope, one per class, and on the write side the

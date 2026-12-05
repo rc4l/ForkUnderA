@@ -53,15 +53,17 @@ const material = (tid, name) => drop(callFunc(F.material, [tid, s(name)]));
 const APROP = { Alpha: 3, Gravity: 15, StencilColor: 41 };
 const setProperty = (tid, prop, value) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, prop, PCD.PUSHNUMBER, value, PCD.SETACTORPROPERTY];
 export const STENCIL = 0xff8000, GRAVITY = 0.25, ALPHA = 0.3;
+// [Kaori-Chani] Actor 3's alpha, its only change: a set of a second-byte field alone, which a capture reading the first flags byte never told.
+export const ALONE_ALPHA = 0.6;
 
 // [Kaori-Chani] Script 1 gives actor 1 a tint of its own, takes actor 2's material away and sets its stencil colour,
-// gravity and an alpha off the render word's 63rds, and spawns actor 4 to take its material away in the same tic,
+// gravity and an alpha off the render word's 63rds, gives actor 3 such an alpha alone, and spawns actor 4 to take its material away in the same tic,
 // before any capture has seen it; script 2 moves actor 1 to zxred and back in one tic, which lets its own values go on
 // the same material.
 export const SCRIPTS = [
   { open: false, number: 1, code: [...drop(callFunc(F.uniform3f, [1, s("tint"), 0, 65536, 0])), ...material(2, "none"),
     ...setProperty(2, APROP.StencilColor, STENCIL), ...setProperty(2, APROP.Gravity, GRAVITY * 65536),
-    ...setProperty(2, APROP.Alpha, Math.round(ALPHA * 65536)),
+    ...setProperty(2, APROP.Alpha, Math.round(ALPHA * 65536)), ...setProperty(3, APROP.Alpha, Math.round(ALONE_ALPHA * 65536)),
     ...drop(callFunc(ACSF.SpawnSpotForced, [s("ZXPropsGlow"), SPOT, 4, 0])), ...material(4, "none"), PCD.TERMINATE] },
   { open: false, number: 2, code: [...material(1, "zxred"), ...material(1, "zxglow"), PCD.TERMINATE] },
 ];
@@ -79,9 +81,10 @@ export function buildNetActorPropsPk3() {
 // [Kaori-Chani] What each actor holds after each script: its material's name and own uniform mask, absent for none,
 // and its stencil colour, gravity and alpha, absent for the class's 0, 1 and 1.
 const ACTOR2 = { fill: STENCIL, grav: GRAVITY, alpha: ALPHA };
+const ACTOR3 = { mat: "zxglow", alpha: ALONE_ALPHA };
 export const PHASES = [
-  { name: "set", script: 1, want: [{ mat: "zxglow", uni: 1 }, ACTOR2, { mat: "zxglow" }, {}] },
-  { name: "dropped", script: 2, want: [{ mat: "zxglow" }, ACTOR2, { mat: "zxglow" }, {}] },
+  { name: "set", script: 1, want: [{ mat: "zxglow", uni: 1 }, ACTOR2, ACTOR3, {}] },
+  { name: "dropped", script: 2, want: [{ mat: "zxglow" }, ACTOR2, ACTOR3, {}] },
 ];
 
 // [Kaori-Chani] What is wrong with one instance's actors against `want`; with `mirror`, a snapshot client's, the

@@ -555,6 +555,11 @@ void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, i
 //
 void SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry the copied sprite.
+	if ( zx::netsnapshot::SuppressesLegacySprite( pActor, ( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
+		return;
+
 	if ( EnsureActorHasNetID( pActor ) == false )
 		return;
 

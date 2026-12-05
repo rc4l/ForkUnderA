@@ -888,6 +888,18 @@ Each hook is one call from a stock file into the module, listed here as it lands
     rounds to. Below level 3 legacy still sends it to the hidden copy and the mirror draws 63rds.
     `A_FadeIn`, `A_FadeOut` and `A_FadeTo` send through `zx::netreplication::SendFadedAlpha`,
     which forgets the mark, since a fade's every tic is the render word's.
+  - `A_CopySpriteFrame`'s sprite travels in the second byte too, with its frame and the qstate it
+    was copied in, so a mirror draws it only in that state: `SetThingSpriteFrame` marks the id at
+    any level (`SuppressesLegacySprite`), since a mirror takes its sprite from its state, and is
+    suppressed at level 3. The capture lets it go when the entity leaves the state.
+  - So do `A_SpriteOffset`'s offset as two floats, `A_SetViewAngle`, `Pitch` and `Roll`'s view
+    angles, and `A_SetSpriteAngle` and `A_SetSpriteRotation`'s angles, each off its class as
+    legacy's joiner sends them. The angles go in signed 1/64ths of a degree, 16 bits each, which
+    keep a whole degree exact; the BAM's top 16 bits would draw 30 as 30.001. A child that sets
+    them through `AAPTR_MASTER` reaches the mirror this way, a pointer no client holds
+    (`decorateuzdoom`'s `ZxLiveViewMaster` and `ZxLiveSpriteMaster`).
+  - With these the body is at 252 of the 255 its length byte counts: a further field needs the
+    length widened first.
   - Only what the entity holds away from its class travels: a flag left out means the class
     default, which a mirror spawned from that class already has. A class's material is the one
     its DECORATE `fua_Material` names, resolved as `InitActor` resolves it, on both ends: the
@@ -909,7 +921,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - A material or a uniform only ACS sets, so the codec is covered by `format_test`'s cases and
     by `fua_snap_selftest`'s `entity properties` block, which puts a whole event through
     `ApplyDelta` as a datagram carries it, and the path end to end by `netactorprops`, whose
-    scripts fuactl assembles: a uniform set and then dropped, and a class material cleared.
+    scripts fuactl assembles: a uniform set and then dropped, and a class material cleared, and
+    an exact alpha alone, a set with nothing in its first flags byte, which a capture reading
+    that byte alone would never tell.
 - `info.h`, `FState::CallAction`: `g_pSnapActionSelf` saved, set to `self` and restored around
   the action call, so a cosmetic spawned inside an action knows what spawned it. Two stores and
   no call, this being the hottest path in the engine, and the pointer is read only by the

@@ -3260,6 +3260,19 @@ static BYTE			g_propArgsMarked[SNAP_MAXID];
 // alpha each was told at, ExactAlphaOf's (0 for none), kept while its 63rd is the live one.
 static BYTE			g_propAlphaMarked[SNAP_MAXID];
 static WORD			g_propAlpha[SNAP_MAXID];
+// [Kaori-Chani] Ids a one-shot SetThingSpriteFrame was sent or suppressed for, and the sprite each
+// copied, held while the entity stays in that qstate with that sprite and frame.
+namespace {
+struct SnapPropSprite
+{
+	WORD	sprite;
+	BYTE	frame;
+	BYTE	held;
+	WORD	state;
+};
+}
+static BYTE			g_propSpriteMarked[SNAP_MAXID];
+static SnapPropSprite	g_propSprite[SNAP_MAXID];
 static unsigned int	g_propLive = 0, g_propChanges = 0;
 static unsigned int	g_propOverflow = 0, g_propTruncated = 0;
 static WORD			g_propPass = 0;
@@ -3302,11 +3315,19 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| (pActor->fua_materialSlot != 0)
 		|| (memcmp(pActor->args, pDef->args, sizeof(pActor->args)) != 0)
 		|| (pActor->Ext().fillcolor != pDef->Ext().fillcolor) || (pActor->gravity != pDef->gravity)
-		|| ((id < SNAP_MAXID) && (g_propAlpha[id] != 0));
+		|| ((id < SNAP_MAXID) && ((g_propAlpha[id] != 0) || (g_propSprite[id].held != 0)))
+		|| (pActor->Ext().SpriteOffsetX != pDef->Ext().SpriteOffsetX)
+		|| (pActor->Ext().SpriteOffsetY != pDef->Ext().SpriteOffsetY)
+		|| (pActor->Ext().ViewYaw != pDef->Ext().ViewYaw)
+		|| (pActor->Ext().ViewPitch != pDef->Ext().ViewPitch)
+		|| (pActor->Ext().ViewRoll != pDef->Ext().ViewRoll)
+		|| (pActor->Ext().SpriteAngle != pDef->Ext().SpriteAngle)
+		|| (pActor->Ext().SpriteRotation != pDef->Ext().SpriteRotation);
 }
 
 // What this actor carries away from its class: scale, roll, a material and args.
-// [Kaori-Chani] Then its stencil colour, its gravity and an exact alpha it was told.
+// [Kaori-Chani] Then its stencil colour, its gravity, an exact alpha it was told, a copied sprite,
+// and its sprite offset, view angles and sprite angles.
 static SnapProps snap_PropsOf(const AActor * pActor)
 {
 	SnapProps p;
@@ -3382,6 +3403,37 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.flags2 |= SNAP_PROPS2_ALPHA;
 		p.alpha = g_propAlpha[id];
 	}
+	// [Kaori-Chani] A sprite a one-shot sender copied, with the state it is drawn in.
+	if ((id < SNAP_MAXID) && (g_propSprite[id].held != 0))
+	{
+		p.flags2 |= SNAP_PROPS2_SPRITE;
+		p.sprite = g_propSprite[id].sprite;
+		p.frame = g_propSprite[id].frame;
+		p.spriteState = g_propSprite[id].state;
+	}
+	// [Kaori-Chani] The look an action sets once, each off its class as legacy's joiner sends it.
+	const ZxActorExt & ext = pActor->Ext();
+	const ZxActorExt & def = pDef->Ext();
+	if ((ext.SpriteOffsetX != def.SpriteOffsetX) || (ext.SpriteOffsetY != def.SpriteOffsetY))
+	{
+		p.flags2 |= SNAP_PROPS2_OFFSET;
+		p.offsetX = ext.SpriteOffsetX;
+		p.offsetY = ext.SpriteOffsetY;
+	}
+	if ((ext.ViewYaw != def.ViewYaw) || (ext.ViewPitch != def.ViewPitch)
+		|| (ext.ViewRoll != def.ViewRoll))
+	{
+		p.flags2 |= SNAP_PROPS2_VIEW;
+		p.viewYaw = QuantViewAngle(ext.ViewYaw);
+		p.viewPitch = QuantViewAngle(ext.ViewPitch);
+		p.viewRoll = QuantViewAngle(ext.ViewRoll);
+	}
+	if ((ext.SpriteAngle != def.SpriteAngle) || (ext.SpriteRotation != def.SpriteRotation))
+	{
+		p.flags2 |= SNAP_PROPS2_SPRITEANGLES;
+		p.spriteAngle = QuantDegrees(ext.SpriteAngle);
+		p.spriteRotation = QuantDegrees(ext.SpriteRotation);
+	}
 	return p;
 }
 
@@ -3391,7 +3443,11 @@ static bool snap_PropsDiffer(const SnapProps & a, const SnapProps & b)
 	if (((a.flags | SNAP_PROPS_ARGS) != (b.flags | SNAP_PROPS_ARGS)) || (a.scaleX != b.scaleX)
 		|| (a.scaleY != b.scaleY) || (a.roll != b.roll) || (a.matLen != b.matLen)
 		|| (a.uniSet != b.uniSet) || (a.stencil != b.stencil) || (a.gravity != b.gravity)
-		|| (a.flags2 != b.flags2) || (a.alpha != b.alpha))
+		|| (a.flags2 != b.flags2) || (a.alpha != b.alpha) || (a.sprite != b.sprite)
+		|| (a.frame != b.frame) || (a.spriteState != b.spriteState) || (a.offsetX != b.offsetX)
+		|| (a.offsetY != b.offsetY) || (a.viewYaw != b.viewYaw) || (a.viewPitch != b.viewPitch)
+		|| (a.viewRoll != b.viewRoll) || (a.spriteAngle != b.spriteAngle)
+		|| (a.spriteRotation != b.spriteRotation))
 		return true;
 	if (memcmp(a.material, b.material, a.matLen) != 0)
 		return true;
@@ -3453,6 +3509,31 @@ static bool snap_PropTakeSlot(WORD id, const SnapProps & live)
 	return true;
 }
 
+// [Kaori-Chani] A marked copy is taken while it differs from its state's sprite and frame, and goes
+// once the entity leaves that state or its sprite or frame moves.
+static void snap_PropSpriteNote(const AActor * pActor, WORD id)
+{
+	SnapPropSprite & s = g_propSprite[id];
+	if ((g_propSpriteMarked[id] == 0) && (s.held == 0))
+		return;
+	FState * pState = pActor->state;
+	const bool differs = (pState != NULL)
+		&& ((pActor->sprite != pState->sprite) || (pActor->frame != pState->GetFrame()));
+	const WORD q = (pState != NULL) ? QStateForState(pActor->GetClass(), pState)
+		: (WORD)SNAP_STATE_UNKNOWN;
+	if (g_propSpriteMarked[id] != 0)
+	{
+		g_propSpriteMarked[id] = 0;
+		s.held = (differs && (q != SNAP_STATE_UNKNOWN)) ? 1 : 0;
+		s.sprite = (WORD)pActor->sprite;
+		s.frame = (BYTE)pActor->frame;
+		s.state = q;
+	}
+	else if ((s.held != 0) && ((differs == false) || (q != s.state)
+		|| (pActor->sprite != s.sprite) || (pActor->frame != s.frame)))
+		s.held = 0;
+}
+
 // One captured entity, from the sweep. A slot is kept while the entity lives, since a set
 // going back to the class defaults has to travel as well.
 static void snap_PropCapture(const AActor * pActor)
@@ -3472,6 +3553,8 @@ static void snap_PropCapture(const AActor * pActor)
 	else if ((id != 0) && (g_propAlpha[id] != 0)
 		&& (QuantAlpha(pActor->alpha) != QuantAlpha((fixed_t)(long long)g_propAlpha[id])))
 		g_propAlpha[id] = 0;
+	if (id != 0)
+		snap_PropSpriteNote(pActor, id);
 	// [Kaori-Chani] The index answers in one step, so an entity already in the table costs the
 	// same whatever the table holds.
 	const WORD at = (id != 0) ? g_propByID[id] : (WORD)0;
@@ -3583,6 +3666,8 @@ void zx::netsnapshot::PropForget()
 	memset(g_propArgsMarked, 0, sizeof(g_propArgsMarked));
 	memset(g_propAlphaMarked, 0, sizeof(g_propAlphaMarked));
 	memset(g_propAlpha, 0, sizeof(g_propAlpha));
+	memset(g_propSpriteMarked, 0, sizeof(g_propSpriteMarked));
+	memset(g_propSprite, 0, sizeof(g_propSprite));
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
 }
@@ -3897,6 +3982,8 @@ static void snap_CaptureAndMeasure()
 			g_propMark[id] = SNAPPROP_MARK_NONE;
 			g_propAlphaMarked[id] = 0;
 			g_propAlpha[id] = 0;
+			g_propSpriteMarked[id] = 0;
+			g_propSprite[id].held = 0;
 		}
 	}
 
@@ -4425,6 +4512,15 @@ bool zx::netsnapshot::SuppressesLegacyAlpha( const AActor *pActor, bool bEveryon
 		&& (pActor->NetID < SNAP_MAXID))
 		g_propAlphaMarked[pActor->NetID] = 1;
 	return bSuppressed;
+}
+
+bool zx::netsnapshot::SuppressesLegacySprite( const AActor *pActor, bool bEveryone )
+{
+	// At any level, since a level-2 mirror draws from its state as a level-3 one does.
+	if (bEveryone && (pActor != NULL) && (pActor->player == NULL) && (pActor->NetID > 0)
+		&& (pActor->NetID < SNAP_MAXID))
+		g_propSpriteMarked[pActor->NetID] = 1;
+	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }
 
 void zx::netsnapshot::ForgetAlphaMark( const AActor *pActor )

@@ -125,6 +125,17 @@ static TMap<unsigned int, SnapProps> g_ghostProps;
 static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
 // [Kaori-Chani] Each id's told exact alpha, ExactAlphaOf's, for the render word's HeldAlpha.
 static WORD g_ghostAlpha[SNAP_MAXID];
+// [Kaori-Chani] Each id's told copied sprite, drawn while the pose is in the qstate it names.
+namespace {
+struct SnapGhostSprite
+{
+	WORD	sprite;
+	BYTE	frame;
+	BYTE	held;
+	WORD	state;
+};
+}
+static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
 
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
@@ -150,6 +161,21 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		? DequantGravity(props.gravity) : pDef->gravity;
 	pMirror->alpha = HeldAlpha(QuantAlpha(pMirror->alpha),
 		(props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0);
+	// [Kaori-Chani] The sprite offset, view angles and sprite angles, the class's where not told.
+	const ZxActorExt & def = pDef->Ext();
+	const bool bOffset = (props.flags2 & SNAP_PROPS2_OFFSET) != 0;
+	pMirror->SetExt(&ZxActorExt::SpriteOffsetX, bOffset ? props.offsetX : def.SpriteOffsetX);
+	pMirror->SetExt(&ZxActorExt::SpriteOffsetY, bOffset ? props.offsetY : def.SpriteOffsetY);
+	const bool bView = (props.flags2 & SNAP_PROPS2_VIEW) != 0;
+	pMirror->SetExt(&ZxActorExt::ViewYaw, bView ? DequantViewAngle(props.viewYaw) : def.ViewYaw);
+	pMirror->SetExt(&ZxActorExt::ViewPitch,
+		bView ? DequantViewAngle(props.viewPitch) : def.ViewPitch);
+	pMirror->SetExt(&ZxActorExt::ViewRoll, bView ? DequantViewAngle(props.viewRoll) : def.ViewRoll);
+	const bool bAngles = (props.flags2 & SNAP_PROPS2_SPRITEANGLES) != 0;
+	pMirror->SetExt(&ZxActorExt::SpriteAngle,
+		bAngles ? DequantDegrees(props.spriteAngle) : def.SpriteAngle);
+	pMirror->SetExt(&ZxActorExt::SpriteRotation,
+		bAngles ? DequantDegrees(props.spriteRotation) : def.SpriteRotation);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -182,7 +208,14 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 {
 	g_ghostProps[id] = props;
 	if (id < SNAP_MAXID)
+	{
 		g_ghostAlpha[id] = (props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0;
+		SnapGhostSprite & told = g_ghostSprite[id];
+		told.held = ((props.flags2 & SNAP_PROPS2_SPRITE) != 0) ? 1 : 0;
+		told.sprite = props.sprite;
+		told.frame = props.frame;
+		told.state = props.spriteState;
+	}
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
 		ghost_ApplyPropsTo(g_mirror[id], props);
@@ -1148,6 +1181,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
+	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
@@ -1314,6 +1348,7 @@ void zx::netsnapshot::GhostClearAll()
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
+	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
 	if (g_mirror == NULL)
@@ -3583,6 +3618,13 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] The word's 63rd, or the exact alpha told for it while it is that 63rd.
 		pActor->alpha = HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT)
 			& SNAP_RS_ALPHA_MASK), g_ghostAlpha[id]);
+		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it names.
+		const SnapGhostSprite & told = g_ghostSprite[id];
+		if ((told.held != 0) && (pose.stateIdx == told.state) && (told.sprite < sprites.Size()))
+		{
+			pActor->sprite = told.sprite;
+			pActor->frame = told.frame;
+		}
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate
@@ -3699,6 +3741,7 @@ void zx::netsnapshot::GhostFrame()
 			// takes it next.
 			g_ghostProps.Remove(id);
 			g_ghostAlpha[id] = 0;
+			g_ghostSprite[id].held = 0;
 			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.

@@ -588,8 +588,8 @@ export const LIVE = [
   { cls: "ZxLiveCount", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)"], expect: (r) => (r.fl & (MF.COUNTITEM | MF.COUNTKILL)) === MF.COUNTITEM,
     what: "COUNTITEM alone", same: ["fl"], bits: { fl: MF.COUNTITEM | MF.COUNTKILL } },
   // [Doruk-Aksoy] A_CopySpriteFrame's look must reach every legacy client.
-  // [Doruk-Aksoy] A snapshot client's mirror draws its state's sprite, since no other crosses the snapshot wire, so it is not held to this until the snapshot carries one.
-  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"], snapshot: false,
+  // [Kaori-Chani] And a snapshot client's mirror, whose props carry the copied sprite with the state it is drawn in.
+  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"],
     states: ["TNT1 A 2", spawn("ZxLiveCopySrc", 0, 0, 0, asTarget), "TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)"], expect: (r) => r.sprite === "BON2C" },
   // [Doruk-Aksoy] A_SpriteOffset's shift and the view angles A_SetView* set, which world.actors lists as sox, soy and vyaw, vpitch, vroll.
   { cls: "ZxLiveOffset", states: ["TNT1 A 2", "TNT1 A 0 A_SpriteOffset(12, -6)"], what: "sprite offset 12, -6", same: ["sox", "soy"],

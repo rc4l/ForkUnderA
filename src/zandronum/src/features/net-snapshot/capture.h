@@ -59,6 +59,10 @@ bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
 
+// [Kaori-Chani] SetThingSpriteFrame's test: a send to everyone marks the id for the props' copied
+// sprite at any level, as args; answers as SuppressesLegacy's existence class.
+bool SuppressesLegacySprite( const AActor *pActor, bool bEveryone );
+
 // Called by SERVER_SendClientPacket once an unreliable datagram is launched,
 // with its payload size, its size on the wire and the launch's time on the raw
 // counter (compression included), which only that site sees.

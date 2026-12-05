@@ -123,7 +123,7 @@ test("the live judge wants each change held and a client's rows like the server'
   assert.ok(judgeLive(good, unfriendly).some((f) => /ZxLiveFriend: unlike the server's \(fl 134217728, server 0\)/.test(f)));
   const uncopied = good.map((r) => (r.c === "ZxLiveCopy" ? { ...r, sprite: "TNT1A" } : r));
   assert.ok(judgeLive(uncopied, good).some((f) => /ZxLiveCopy: sprite TNT1A, not sprite BON2C/.test(f)));
-  assert.deepEqual(judgeLive(uncopied, good, { snapshot: true }), [], "a snapshot client is not held to a copied sprite");
+  assert.ok(judgeLive(uncopied, good, { snapshot: true }).some((f) => /ZxLiveCopy: sprite TNT1A, not sprite BON2C/.test(f)), "a snapshot client is held to a copied sprite, which its props carry");
   const unturned = good.map((r) => (r.c === "ZxLiveViewMaster" ? { c: r.c } : r.c === "ZxLiveOffset" ? { ...r, soy: 6 } : r));
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveViewMaster: .*not view angles -40, 0, -15/.test(f)));
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveOffset: .*not sprite offset 12, -6/.test(f)));

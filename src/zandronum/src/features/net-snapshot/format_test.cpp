@@ -2553,8 +2553,10 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	// sized for and what a buffer must hold.
 	a.flags = SNAP_PROPS_SCALE | SNAP_PROPS_ROLL | SNAP_PROPS_MATERIAL | SNAP_PROPS_UNIFORMS
 		| SNAP_PROPS_ARGS | SNAP_PROPS_STENCIL | SNAP_PROPS_GRAVITY;
-	a.flags2 = SNAP_PROPS2_ALPHA;
+	a.flags2 = SNAP_PROPS2_KNOWN;
 	a.alpha = 0x4000;
+	a.sprite = 0x0123;
+	a.spriteRotation = -3840;
 	a.uniSet = 0xFF;
 	a.argSet = 0x1F;
 	a.matLen = SNAP_PROPS_MATNAME_MAX;
@@ -2567,6 +2569,8 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
 	EXPECT_EQ(0x1F, b.argSet);
 	EXPECT_EQ(0x4000, b.alpha);
+	EXPECT_EQ(0x0123, b.sprite);
+	EXPECT_EQ(-3840, b.spriteRotation);
 	EXPECT_EQ((unsigned int)(SNAP_EVBYTES_PROPS - 1), (unsigned int)body[1]);
 }
 
@@ -2644,6 +2648,68 @@ TEST(SnapshotFormat, APropsBodyShortOfItsSecondByteIsRefused)
 	ASSERT_TRUE(ReadProps(body + 2, len + 1, b)) << "an unknown flag and its byte are skipped";
 	EXPECT_EQ(0x1234, b.alpha);
 	EXPECT_EQ(0x123456u, b.stencil);
+}
+
+// [Kaori-Chani] The sprite, its offset, the view angles and the sprite angles come back as written,
+// and a set of them alone, its first byte 0, is a whole body.
+TEST(SnapshotFormat, APropsCarriesTheSpriteItsOffsetAndItsAngles)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0xEE, sizeof(b));
+	a.flags2 = SNAP_PROPS2_SPRITE | SNAP_PROPS2_OFFSET | SNAP_PROPS2_VIEW
+		| SNAP_PROPS2_SPRITEANGLES;
+	a.sprite = 0x0456;
+	a.frame = 2;
+	a.spriteState = 0x0789;
+	a.offsetX = 12.5f;
+	a.offsetY = -6.f;
+	a.viewYaw = QuantDegrees(-40);
+	a.viewPitch = QuantDegrees(-20);
+	a.viewRoll = QuantDegrees(-15);
+	a.spriteAngle = QuantDegrees(225);
+	a.spriteRotation = QuantDegrees(-60);
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 5 + 8 + 6 + 4), n);
+	EXPECT_EQ(SNAP_PROPS_MORE, body[2]) << "the first byte announces the second alone";
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(0, b.flags);
+	EXPECT_EQ(a.flags2, b.flags2);
+	EXPECT_EQ(0x0456, b.sprite);
+	EXPECT_EQ(2, b.frame);
+	EXPECT_EQ(0x0789, b.spriteState);
+	EXPECT_EQ(12.5f, b.offsetX);
+	EXPECT_EQ(-6.f, b.offsetY);
+	EXPECT_EQ(-40.0, DequantDegrees(b.viewYaw));
+	EXPECT_EQ(-20.0, DequantDegrees(b.viewPitch));
+	EXPECT_EQ(-15.0, DequantDegrees(b.viewRoll));
+	EXPECT_EQ(225.0, DequantDegrees(b.spriteAngle));
+	EXPECT_EQ(-60.0, DequantDegrees(b.spriteRotation));
+	EXPECT_EQ(0, b.alpha) << "a field whose flag is clear is not read";
+
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+}
+
+// [Kaori-Chani] Degrees cross in 1/64ths, so a whole degree comes back exact where BAM's top 16
+// bits would not, and a view angle's BAM comes back as the one a script set.
+TEST(SnapshotFormat, DegreesCrossInSixtyFourthsAndViewAnglesKeepTheirBam)
+{
+	EXPECT_EQ(-3840, QuantDegrees(-60));
+	EXPECT_EQ(30.0, DequantDegrees(QuantDegrees(30)));
+	EXPECT_EQ(270.5, DequantDegrees(QuantDegrees(270.5)));
+	EXPECT_EQ(64, QuantDegrees(1.0 + 1.0 / 256)) << "below a 64th rounds";
+	EXPECT_EQ(32767, QuantDegrees(100000));
+	EXPECT_EQ(-32768, QuantDegrees(-100000));
+
+	const double degrees[] = { -40, -20, -15, 0, 30, 45, 89, 179.5, -180 };
+	for (double d : degrees)
+	{
+		const int bam = (int)(DWORD)(long long)floor(d * (4294967296.0 / 360.0) + 0.5);
+		EXPECT_EQ(QuantDegrees(d), QuantViewAngle(bam)) << d;
+		EXPECT_EQ(bam, DequantViewAngle(QuantViewAngle(bam))) << d;
+	}
 }
 
 // [Kaori-Chani] Gravity at 8.8 clamps rather than wrapping; exact alpha is told only off the

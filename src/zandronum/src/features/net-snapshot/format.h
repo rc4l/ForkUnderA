@@ -20,6 +20,7 @@
 #include "basictypes.h"		// fixed_t, WORD, DWORD, ...
 #include "tables.h"			// angle_t
 #include <string.h>			// memcpy, memset, for the property and uniform codecs
+#include <math.h>			// [Kaori-Chani] floor, for the props' degrees
 
 //*****************************************************************************
 //	QUANTIZERS
@@ -481,10 +482,11 @@ typedef char snap_assert_selfdesc_range[
 // An entity's properties: the length byte, the flags, scale, roll, a material name with
 // its own length byte, the uniform mask with four floats a set slot, and the args mask
 // with four bytes a set arg.
-// [Kaori-Chani] Then stencil and gravity, and a second flags byte with exact alpha.
+// [Kaori-Chani] Then stencil and gravity, and a second flags byte with exact alpha, the sprite,
+// the sprite offset, the view angles and the sprite angles.
 #define SNAP_PROPS_MATNAME_MAX	63
 #define SNAP_EVBYTES_PROPS	( 1 + 1 + 4 + 2 + 1 + SNAP_PROPS_MATNAME_MAX \
-	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 )
+	+ 1 + 8 * 4 * 4 + 1 + 5 * 4 + 3 + 2 + 1 + 2 + 5 + 8 + 6 + 4 )
 // [Kaori-Chani] The length byte counts the rest of the body, so the body past it fits a byte.
 typedef char snap_assert_props_length_byte[(SNAP_EVBYTES_PROPS - 1 <= 255) ? 1 : -1];
 
@@ -1691,6 +1693,12 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 
 // [Kaori-Chani] The second flags byte's: alpha below 1 in its 16.16 low word, exact.
 #define SNAP_PROPS2_ALPHA	0x01
+#define SNAP_PROPS2_SPRITE	0x02	// [Kaori-Chani] sprite, frame and the qstate it was set in
+#define SNAP_PROPS2_OFFSET	0x04	// [Kaori-Chani] the sprite offset, two floats
+#define SNAP_PROPS2_VIEW	0x08	// [Kaori-Chani] view yaw, pitch and roll, QuantDegrees's
+#define SNAP_PROPS2_SPRITEANGLES	0x10	// [Kaori-Chani] sprite angle and rotation, the same
+// [Kaori-Chani] The second byte's flags this build writes.
+#define SNAP_PROPS2_KNOWN	0x1F
 
 // Uniform slots an actor can hold values of its own in; capture.cpp asserts this against
 // the materials feature's own kActorUniformVec4s, which is where it comes from.
@@ -1718,6 +1726,12 @@ struct SnapProps
 	SWORD	gravity;			// [Kaori-Chani] 8.8, QuantGravity's
 	BYTE	flags2;				// [Kaori-Chani] SNAP_PROPS2_*; never SNAP_PROPS_MORE in flags
 	WORD	alpha;				// [Kaori-Chani] ExactAlphaOf's, never 0 under SNAP_PROPS2_ALPHA
+	WORD	sprite;				// [Kaori-Chani] a sprite copied over its state's, and its frame,
+	BYTE	frame;				// drawn only while the entity is in that qstate
+	WORD	spriteState;
+	float	offsetX, offsetY;	// [Kaori-Chani] A_SpriteOffset's
+	SWORD	viewYaw, viewPitch, viewRoll;	// [Kaori-Chani] QuantDegrees's of the view angles
+	SWORD	spriteAngle, spriteRotation;	// [Kaori-Chani] and of #578's sprite angles
 };
 
 namespace zx { namespace netsnapshot {
@@ -1757,7 +1771,7 @@ inline WORD QuantScale(fixed_t v)
 }
 inline fixed_t DequantScale(WORD q) { return (fixed_t)(((long long)q) << 8); }
 
-// [Kaori-Chani] Gravity to and from signed 8.8, clamped: 0.125 and 2 are exact, 0.3 is 0.30078.
+// [Kaori-Chani] Gravity to and from signed 8.8, clamped: 0.125 and 2 are exact, 0.3 is 0.297.
 inline SWORD QuantGravity(fixed_t v)
 {
 	const long long q = ((long long)v) >> 8;
@@ -1782,20 +1796,36 @@ inline fixed_t HeldAlpha(BYTE a6, WORD exact)
 	return ((exact != 0) && (QuantAlpha(told) == a6)) ? told : DequantAlpha(a6);
 }
 
-// Body only; see WriteEventBody. The length byte counts everything after it.
+// [Kaori-Chani] Degrees in signed 1/64ths, clamped to 512 either way: a whole degree is exact,
+// which BAM's top 16 bits would not keep for 30 or -15.
+inline SWORD QuantDegrees(double deg)
+{
+	const double q = floor(deg * 64.0 + 0.5);
+	return (SWORD)((q < -32768.0) ? -32768 : ((q > 32767.0) ? 32767 : (int)q));
+}
+inline double DequantDegrees(SWORD q) { return (double)q / 64.0; }
+
+// [Kaori-Chani] A view angle's BAM, as ZxActorExt holds it, through the same 1/64ths, signed.
+inline SWORD QuantViewAngle(int bam) { return QuantDegrees((double)bam * (360.0 / 4294967296.0)); }
+inline int DequantViewAngle(SWORD q)
+{
+	return (int)(DWORD)(long long)floor(DequantDegrees(q) * (4294967296.0 / 360.0) + 0.5);
+}
+
 // [Kaori-Chani] Whether a set carries anything in either flags byte, an exact alpha alone included.
 inline bool PropsCarry(const SnapProps& s)
 {
 	return (s.flags | s.flags2) != 0;
 }
 
+// Body only; see WriteEventBody. The length byte counts everything after it.
 inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 {
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
 	// [Kaori-Chani] MORE is the writer's own: set exactly when a second-byte flag is.
-	const BYTE flags2 = (BYTE)(s.flags2 & SNAP_PROPS2_ALPHA);
+	const BYTE flags2 = (BYTE)(s.flags2 & SNAP_PROPS2_KNOWN);
 	p[n++] = (BYTE)((flags2 != 0) ? (s.flags | SNAP_PROPS_MORE) : (s.flags & ~SNAP_PROPS_MORE));
 	if (s.flags & SNAP_PROPS_SCALE)
 	{
@@ -1859,6 +1889,28 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s)
 		if (flags2 & SNAP_PROPS2_ALPHA)
 		{
 			Put16(p + n, s.alpha);	n += 2;
+		}
+		if (flags2 & SNAP_PROPS2_SPRITE)
+		{
+			Put16(p + n, s.sprite);	n += 2;
+			p[n++] = s.frame;
+			Put16(p + n, s.spriteState);	n += 2;
+		}
+		if (flags2 & SNAP_PROPS2_OFFSET)
+		{
+			PutFloat32(p + n, s.offsetX);	n += 4;
+			PutFloat32(p + n, s.offsetY);	n += 4;
+		}
+		if (flags2 & SNAP_PROPS2_VIEW)
+		{
+			Put16(p + n, (WORD)s.viewYaw);	n += 2;
+			Put16(p + n, (WORD)s.viewPitch);	n += 2;
+			Put16(p + n, (WORD)s.viewRoll);	n += 2;
+		}
+		if (flags2 & SNAP_PROPS2_SPRITEANGLES)
+		{
+			Put16(p + n, (WORD)s.spriteAngle);	n += 2;
+			Put16(p + n, (WORD)s.spriteRotation);	n += 2;
 		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
@@ -1961,6 +2013,36 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s)
 			if ((n + 2) > len)
 				return false;
 			s.alpha = Read16(p + n);	n += 2;
+		}
+		if (s.flags2 & SNAP_PROPS2_SPRITE)
+		{
+			if ((n + 5) > len)
+				return false;
+			s.sprite = Read16(p + n);	n += 2;
+			s.frame = p[n++];
+			s.spriteState = Read16(p + n);	n += 2;
+		}
+		if (s.flags2 & SNAP_PROPS2_OFFSET)
+		{
+			if ((n + 8) > len)
+				return false;
+			s.offsetX = ReadFloat32(p + n);	n += 4;
+			s.offsetY = ReadFloat32(p + n);	n += 4;
+		}
+		if (s.flags2 & SNAP_PROPS2_VIEW)
+		{
+			if ((n + 6) > len)
+				return false;
+			s.viewYaw = (SWORD)Read16(p + n);	n += 2;
+			s.viewPitch = (SWORD)Read16(p + n);	n += 2;
+			s.viewRoll = (SWORD)Read16(p + n);	n += 2;
+		}
+		if (s.flags2 & SNAP_PROPS2_SPRITEANGLES)
+		{
+			if ((n + 4) > len)
+				return false;
+			s.spriteAngle = (SWORD)Read16(p + n);	n += 2;
+			s.spriteRotation = (SWORD)Read16(p + n);	n += 2;
 		}
 	}
 	return true;

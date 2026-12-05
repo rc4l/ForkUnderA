@@ -269,6 +269,15 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 			fprintf(g_out, " propflags2=%u", (unsigned int)s.flags2);
 		if (s.flags2 & SNAP_PROPS2_ALPHA)
 			fprintf(g_out, " alpha=%u", (unsigned int)s.alpha);
+		if (s.flags2 & SNAP_PROPS2_SPRITE)
+			fprintf(g_out, " sprite=%u/%u@%u", (unsigned int)s.sprite, (unsigned int)s.frame,
+				(unsigned int)s.spriteState);
+		if (s.flags2 & SNAP_PROPS2_OFFSET)
+			fprintf(g_out, " offset=%g,%g", (double)s.offsetX, (double)s.offsetY);
+		if (s.flags2 & SNAP_PROPS2_VIEW)
+			fprintf(g_out, " view=%d,%d,%d", (int)s.viewYaw, (int)s.viewPitch, (int)s.viewRoll);
+		if (s.flags2 & SNAP_PROPS2_SPRITEANGLES)
+			fprintf(g_out, " spriteangles=%d,%d", (int)s.spriteAngle, (int)s.spriteRotation);
 		break;
 	}
 	case SNAPEV_PSPRITE:
