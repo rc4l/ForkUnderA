@@ -13,6 +13,7 @@ import { launchInstance, stopInstance } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { waitForFile } from "../src/fixtures.mjs";
 import * as cap from "../src/capture.mjs";
+import { scaled } from "../src/timeouts.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const FN = { Random: 24070, FRandom: 24071, SetRandomSeed: 24072 };
@@ -102,6 +103,11 @@ async function stepsLaunch(c, save) {
   return l;
 }
 
+// [Doruk-Aksoy] How long a playback may take to reach the pukes: the time its recording took to make them, as playback runs the recorded tics in real time, and 10 s more, stretched by scale.
+export function playbackWaitMs(recordMs, scale) {
+  return scale(10000 + recordMs);
+}
+
 // [Doruk-Aksoy] Every check: one launch, a fresh launch loading its save, and a demo recorded and played back.
 export async function compareRandom({ port = 7796, engine } = {}, deps = {}) {
   const { launch = launchInstance, stop = stopInstance, connect = attach } = deps;
@@ -123,9 +129,12 @@ export async function compareRandom({ port = 7796, engine } = {}, deps = {}) {
   const fresh = await run({ map: "MAP01" }, async (c) => { await enter(c, `load "${save}"`); return logged(await exec(c, "puke 2"), "r2"); });
   if (!fresh || !l.afterSave || fresh.join() !== l.afterSave.join()) faults.push(`a freshly started engine loading the save gave ${fresh}, not ${l.afterSave}`);
   // [Doruk-Aksoy] The demo records the pukes, so playback runs the same scripts at the same tics.
+  let recordMs = 0;
   const recorded = await run({ map: "MAP01", record: demo }, async (c) => {
+    const start = Date.now();
     await cap.waitTics(c, 10);
     const out = (await exec(c, "puke 1")) + (await exec(c, "puke 2")) + (await exec(c, "puke 4"));
+    recordMs = Date.now() - start;
     await cap.waitTics(c, 10);
     await exec(c, "stop");
     await waitForFile(demo.replace(/\//g, path.sep), 30000);
@@ -133,7 +142,8 @@ export async function compareRandom({ port = 7796, engine } = {}, deps = {}) {
   });
   const played = await run({ playdemo: demo }, async (c) => {
     const heard = cap.listen(c);
-    for (let i = 0; i < 40 && !logged(heard.text(), "g"); i++) await cap.sleep(250);
+    const until = Date.now() + playbackWaitMs(recordMs, (ms) => c.scaled?.(ms) ?? scaled(ms));
+    while (Date.now() < until && !logged(heard.text(), "g")) await cap.sleep(250);
     heard.off();
     return heard.text();
   });
