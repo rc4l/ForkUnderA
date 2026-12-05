@@ -705,6 +705,7 @@ enum ESkillProperty
 	SKILLP_KickbackFactor,	// [rc4l] uzdoom@7267e608c: damage-kickback scale
 	SKILLP_Infight,			// [rc4l] uzdoom@1ad02a6ce: -1 no infight / 0 default / 1 total
 	SKILLP_NoMenu,			// [rc4l] uzdoom@80e9763d6: hide skill from the menu
+	SKILLP_SpawnMultiCoopOnly,	// [Doruk-Aksoy] uzdoom@afcd38907c: spawn only the cooperative things in singleplayer
 };
 int G_SkillProperty(ESkillProperty prop);
 const char * G_SkillName();
@@ -721,6 +722,7 @@ struct FSkillInfo
 	bool FastMonsters;
 	bool SlowMonsters;
 	bool SpawnMulti;		// [rc4l] spawn multiplayer things in singleplayer (uzdoom)
+	bool SpawnMultiCoopOnly;	// [Doruk-Aksoy] uzdoom@afcd38907c: spawn only the cooperative things in singleplayer
 	bool InstantReaction;	// [rc4l] monsters react instantly (uzdoom)
 	bool NoMenu;			// [rc4l] uzdoom@80e9763d6: hide this skill from the menu
 	fixed_t HealthFactor;	// [rc4l] uzdoom@f7cdb28ea: monster spawn-health scale (default FRACUNIT)
