@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/visibility/viswalk.h"
+#include <cstddef>
 #include "features/gamecopy/decals.h"   // [rc4l] which sides carry decals
 #include "features/gamecopy/polyobjs.h"   // [rc4l] the polyobject BSPs the fill copied
 #include "features/gamecopy/seen.h"   // [rc4l] the seen bits the walk marks

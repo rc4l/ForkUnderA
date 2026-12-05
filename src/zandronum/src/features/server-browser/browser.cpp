@@ -49,6 +49,7 @@
 //-----------------------------------------------------------------------------
 
 #include "features/net/zx_offline.h"   // [rc4l] OfflineLaunch
+#include <cstdint>
 #include <map>
 #include "networkheaders.h"
 #include "features/server-browser/browser.h"
