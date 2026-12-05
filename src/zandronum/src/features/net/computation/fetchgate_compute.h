@@ -13,7 +13,8 @@ namespace zx { namespace net {
 class FetchGate
 {
 public:
-	static const int kPollMs = 10;
+	// [Doruk-Aksoy] constexpr, so a test taking it by reference needs no definition out of the class, which clang's linker would want.
+	static constexpr int kPollMs = 10;
 
 	// [Doruk-Aksoy] Whether a fetch may start, then counted as running until Leave; false once the gate is closed.
 	bool Enter();
