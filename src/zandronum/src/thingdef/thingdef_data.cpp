@@ -511,6 +511,7 @@ static FFlagDef PlayerPawnFlagDefs[] =
 	DEFINE_FLAG(PPF, CANSUPERMORPH, APlayerPawn, PlayerFlags),
 	DEFINE_FLAG(PPF, CROUCHABLEMORPH, APlayerPawn, PlayerFlags),
 	DEFINE_FLAG(PPF, NOMORPHLIMITATIONS, APlayerPawn, PlayerFlags), // [Binary] Define +NOMORPHLIMITATIONS flag.
+	DEFINE_FLAG(PPF, MAKEFOOTSTEPS, APlayerPawn, PlayerFlags), // [Doruk-Aksoy] uzdoom@12d1afcc4e
 };
 
 static FFlagDef PowerSpeedFlagDefs[] =
