@@ -7,6 +7,7 @@
 #include "actor.h"
 #include "campaign.h"
 #include "doomstat.h"
+#include "dsectoreffect.h"
 #include "m_random.h"
 #include "network.h"
 #include "p_tags.h"
