@@ -43,6 +43,12 @@ bool ComputeNameTextEquals(const char *left, const char *right);
 // FxRuntimeStateIndex holds it, or -1 past the class's own states, where UZDoom's VerifyJumpTarget refuses it.
 int ComputeStateByOffset(int baseIndex, int offset, int ownedStates);
 
+// [Doruk-Aksoy] Whether name is one of ZDoom's older expression functions that UZDoom's Actor has as a method, which its DECORATE calls when named without parentheses.
+bool ComputeIsOldActorMethod(const char *name);
+
+// [Doruk-Aksoy] Whether index lies inside an array of size elements, the check UZDoom makes on a constant index at load.
+bool ComputeArrayIndexInBounds(int index, int size);
+
 }} // namespace zx::decorateuzdoom
 
 #endif // ZX_DECORATEEXPR_COMPUTE_H

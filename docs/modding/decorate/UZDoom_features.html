@@ -56,7 +56,13 @@ none of them, and stops loading a mod that uses one. They all work in netgames.<
 </tbody>
 </table>
 <p>User variables can be <code>var float</code>, arrays included, set with <code>A_SetUserVarFloat</code> and <code>A_SetUserArrayFloat</code>.
-ACS reads and writes them as fixed point.</p>
+ACS reads and writes them as fixed point. A constant index past an array, as <code>user_a[3]</code> on <code>var int user_a[3];</code>,
+stops the load with &quot;Array index out of bounds&quot;, as in UZDoom.</p>
+<p>A weapon's or a <code>CustomInventory</code>'s states run with the player as <code>self</code>, so a variable declared on the weapon or item
+itself, named in one of its states, gets UZDoom's load warning &quot;Self pointer used in ambiguous context; VM execution
+may abort!&quot;. It reads the player's own variable of that name and shape, or 0 when the player has none. <code>States(Actor)</code>
+says a block's states run only for the class itself, as on a weapon's spawn states, and takes the warning away;
+<code>States(...)</code> names any of <code>Actor</code>, <code>Overlay</code>, <code>Weapon</code> and <code>Item</code>, as in UZDoom.</p>
 <pre><code>// An imp whose throws spread wider the farther its target stands, and which wanders off when below half health.
 actor SkirmishImp : DoomImp
 {
@@ -2327,6 +2333,8 @@ input. A savegame does not keep the step rhythm. TERRAIN's older <code>WalkingSt
 load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short <code>StepDistance</code> is.</li>
 <li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement and shadow flags.</li>
 <li>An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.</li>
+<li>A weapon's or item's own variable read in a state that a weapon or pickup state chain reaches loads here, with the
+warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe state call&quot;.</li>
 <li>An anonymous function may write only the native fields <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code>;
 writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
 </ul>
