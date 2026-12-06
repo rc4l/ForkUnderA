@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp
 
 ## Responsibility
 
@@ -292,6 +292,50 @@ an event a window total.
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
   animation ran ahead or a resync picked the wrong sequence.
 
+## The missile probe
+
+`fua_csnap_missileprobe` (dev mode, off) follows each missile mirror, one with `MF_MISSILE` or of a
+class with it, from its first frame until it goes, for 3b2's question of how a missile mirror takes
+its death. It prints its lines each report window (`fua_snap_stats` seconds, else 5) whatever
+`fua_snap_stats` says. Only at level 3 does it see an `MF_MISSILE` clear, since below it the flags
+group isn't taken.
+- **A stop** is a mirror's first fresh record with no velocity after a moving one, a fresh record
+  being one with a new server tic (`GhostDebug`), read before the animation runs its spawners.
+  **Death** is the first record naming a state in the class's `Death` or `Death.*` sequence, or in
+  `Burrow.DeadEnd`. The probe also notes how `ms_RecordSet` first set a Death state on the mirror
+  (by an event, a record or a hard resync) and the verdict it gave, the `MF_MISSILE` clear as
+  `ghost_TakeFlags` takes it, and the trail: the spawns the mirror's own actions make from the stop
+  until its state is in Death.
+- **A stop is judged** when its mirror goes (`ms_Forget`), or 70 client tics after the stop
+  (`SNAP_PROBE_SETTLE_TICS`). `[snap] missile stops` counts Death with the stop (at or before its
+  tic), after it or never; the routes and verdicts (`unset` where none was set on the mirror); the
+  `MF_MISSILE` clear against the stop; and the trail, with the classes most often late, missing or
+  trailing. Up to 8 stops a window with a late or missing Death or a trail get a
+  `[snap] missile stop` line of their own, each server tic beside the client tic it arrived on.
+- **`[snap] missile gravity`** counts the mirrors, those whose props gravity is off their class's,
+  and those whose records' law bits disagree with the class's `MF_NOGRAVITY`: gravity bits on a
+  class without gravity, or straight bits on one with it. At each flight record it reads the place
+  the mirror was drawn for the record's tic against the record's. It keeps the last 16 places drawn
+  at least half a tic apart (`ComputeProbeDrawnKeep`), about 8 tics, since an extrapolated mirror
+  is drawn a ping ahead of its newest record. Each place carries the server tic it stood for (the
+  pose's tic plus its age), and the read interpolates between two within two tics around the
+  record's tic, else takes the nearer within a tic.
+- **`[snap] missile seekers`** counts turns: records whose velocity differs from the last one's,
+  carried on by the law, by more than a quantum. The drawn place is read after a turn (the turn's
+  own record aside) and in straight flight.
+
+`ComputeProbeRecord` takes a record into the track, with `ComputeProbeTurned` for a turn.
+`ComputeProbeDeathSet`, `ComputeProbeMissileClear` and `ComputeProbeTrailSpawn` mark it, and
+`ComputeProbeSettled` and `ComputeProbeFinish` judge it. `ComputeProbeDrawnOff` reads the drawn
+place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravityText` and
+`ComputeProbeSeekersText` write the lines.
+
+On the server, `fua_snap_missileturns start` counts missile turns in flight from then, and
+`fua_snap_missileturns` prints them with the cost of re-sending their remainders, before markers
+(`ComputeFlightTurnsText`, `SNAP_ENTER_VELFRAC_BYTES` each). A turn (`ComputeFlightTurn`) is any
+velocity change other than the steady Z change of the tics before, while the missile moved on
+both; a bounce counts once.
+
 ## Data structures
 
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
@@ -478,8 +522,9 @@ off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still 
 its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to a client recording;
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_mirror_link` (on: a standing mirror is in the blockmap as its class is; 0 the band-only
-link, for the relink A/B). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus` and
-`fua_csnap_mirror_link` are dev-mode tools; the rest set how the game
+link, for the relink A/B), `fua_csnap_missileprobe` (off; the missile probe). Of these only
+`fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_mirror_link` and `fua_csnap_missileprobe`
+are dev-mode tools; the rest set how the game
 looks, which is a player's choice on any server. Stock's
 `nomonsterinterpolation` draws a walking monster's steps as they land, and `cl_capfps` draws every
 actor at its tic's end; the recorder logs both.
@@ -566,8 +611,16 @@ cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which 
 
 ## Tests
 
-No self-test block for the mirrors: they need a level. The six units are GoogleTest files under
+No self-test block for the mirrors: they need a level. The seven units are GoogleTest files under
 the 100% line gate:
+- `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
+  a stop as the first still record after a moving one, with nothing after it; Death taken once;
+  gravity counted once a mirror, the law bits either way; flight records read straight, off-class
+  and after a turn, the turn's own aside; the marks taken once; a trail only from the stop to
+  Death; settling; finishing with Death with the stop, after it or never, each clear and a trail;
+  the drawn places kept half a tic apart, the oldest out; the drawn place interpolated, exact, the
+  nearer within a tic, or none; the server's turn test
+  (straight, falling, a change, the first, a stop, a bounce once); and the five lines.
 - `computation/shot_compute_test.cpp`: a server spawn counted only when its class was predicted in
   the window (`ComputeShotPuffCandidate`), a server puff doubling the predicted one it lands on,
   class, place and time each refusing a pair at its edge, and each predicted puff pairing once,
