@@ -64,6 +64,7 @@
 #include "thingdef_exp.h"
 #include "a_sharedglobal.h"
 #include "features/decorate-uzdoom/vanillatrans.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 // EXTERNAL FUNCTION PROTOTYPES --------------------------------------------
 void InitThingdef();
@@ -342,6 +343,7 @@ static void FinishThingdef()
 
 void LoadActors ()
 {
+	ZX_ZONE("load/startup_actors");   // [Doruk-Aksoy] DECORATE read.
 	int lastlump, lump;
 
 	StateParams.Clear();

@@ -108,6 +108,11 @@ The FON2 header is followed by variable length data:
 #include <string>
 #include <vector>
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] a font's colour tables made on the pool
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] OnMainThread, the one thread the pool takes jobs from
+#include <cstddef>
+#include <functional>
 
 // MACROS ------------------------------------------------------------------
 
@@ -821,29 +826,38 @@ void FFont::MakeGlyphs (FTexture **charlumps, int count)
 // [Doruk-Aksoy] Ported from uzdoom@5f02b92cd0843026a6bc20743915333041c96cd7: Untranslated is an inactive table, so the glyphs draw their own pixels, and each other colour is its brightness ramp stretched over the font's texels.
 void FFont::LoadLuminosityTranslations ()
 {
+	// [Doruk-Aksoy] Each colour's parameters, NULL for Untranslated's grey ramp, walked in order since each colour starts where the last one ended.
+	const int colors = NumTextColors;
+	std::vector<const TranslationParm *> parms(colors, nullptr);
 	const TranslationParm *parmstart = &TranslationParms[0][0];
-	FRemapTable remap(256);
-	uint32_t ramp[256], table[256];
+	for (int i = 0; i < colors; i++)
+	{
+		if (i == CR_UNTRANSLATED) continue;
+		parms[i] = parmstart;
+		parmstart = zx::truecolorfont::ComputeNextColorParms(parmstart);
+	}
 
+	// [Doruk-Aksoy] The colours' tables and palette indices, on the job pool's threads when the main thread loads the font, as a mod's many colours times its fonts came to seconds.
+	std::vector<uint32_t> tables(size_t(colors) * 256);
+	std::vector<uint8_t> indices(size_t(colors) * 256);
+	const int minLum = MinLum, maxLum = MaxLum;
+	const std::function<uint8_t(uint32_t)> pick = [](uint32_t c) { return ColorMatcher.Pick(PalEntry(c)); };
+	auto make = [&](int i, int) {
+		zx::truecolorfont::ComputeLuminosityColorTable(parms[i], minLum, maxLum, &tables[size_t(i) * 256]);
+		zx::truecolorfont::ComputePaletteIndices(&tables[size_t(i) * 256], &indices[size_t(i) * 256], pick);
+	};
+	if (zx::handoff::OnMainThread()) zx::jobs::Pool().ParallelFor(colors, make);
+	else for (int i = 0; i < colors; i++) make(i, 0);
+
+	FRemapTable remap(256);
 	Ranges.Clear();
-	for (int i = 0; i < NumTextColors; i++)
+	for (int i = 0; i < colors; i++)
 	{
 		const bool untranslated = i == CR_UNTRANSLATED;
-		if (untranslated)
-		{
-			// [Doruk-Aksoy] A grey ramp, as UZDoom keeps for Untranslated, for any caller that reads a colour off the table.
-			for (int j = 0; j < 256; j++) table[j] = MAKEARGB(255, j, j, j);
-		}
-		else
-		{
-			zx::truecolorfont::ComputeLuminosityRamp(parmstart, ramp);
-			zx::truecolorfont::ComputeLuminosityTable(ramp, MinLum, MaxLum, table);
-			parmstart = zx::truecolorfont::ComputeNextColorParms(parmstart);
-		}
 		for (int j = 0; j < 256; j++)
 		{
-			remap.Palette[j] = table[j];
-			remap.Remap[j] = ColorMatcher.Pick(remap.Palette[j].r, remap.Palette[j].g, remap.Palette[j].b);
+			remap.Palette[j] = tables[size_t(i) * 256 + j];
+			remap.Remap[j] = indices[size_t(i) * 256 + j];
 		}
 		remap.Inactive = untranslated;
 		remap.ByLuminance = !untranslated;
@@ -2763,6 +2777,7 @@ EColorRange V_ParseFontColor (const BYTE *&color_value, int normalcolor, int bol
 
 void V_InitFonts()
 {
+	ZX_ZONE("load/startup_fonts");   // [Doruk-Aksoy] Every font loaded, its colour tables made.
 	V_InitCustomFonts ();
 
 	// load the heads-up font

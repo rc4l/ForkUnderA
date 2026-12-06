@@ -77,6 +77,7 @@
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/frame/computation/frameclock_compute.h"   // [Doruk-Aksoy] ComputePinnedTicFrac
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 EXTERN_CVAR(Int, fua_debug_ticfrac)
 EXTERN_CVAR(Int, fua_debug_viewyaw)
 EXTERN_CVAR(Int, fua_debug_viewdx)
@@ -575,6 +576,7 @@ subsector_t *R_PointInSubsector (fixed_t x, fixed_t y)
 
 void R_Init ()
 {
+	ZX_ZONE("load/startup_render");   // [Doruk-Aksoy] The renderer's data set up, fonts included.
 	atterm (R_Shutdown);
 
 	StartScreen->Progress();

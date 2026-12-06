@@ -5,6 +5,8 @@
 
 #include <deque>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "features/hwrender/computation/userpipelines_compute.h"
 
@@ -102,6 +104,24 @@ TEST(UserPipelines, LandingAllWaitsForEachPendingOne)
 	EXPECT_EQ(3, n.finishes);
 }
 
+// [Doruk-Aksoy] Landing the level's own keys waits for those alone, leaving one the frames' queue has in flight to compile on, as a level start once waited a second for those.
+TEST(UserPipelines, LandingKeysLeavesOthersCompiling)
+{
+	UserPipelines<Pso> table;
+	Counts n;
+	auto start = []() { return std::make_shared<int>(kUserPipelineCompiling); };
+	auto finish = [&](const std::pair<int, int> &, Pso &) { n.finishes++; return true; };
+	ComputeUserPipeline(table, std::make_pair(0, 1), false, start, StatusOf, finish);
+	ComputeUserPipeline(table, std::make_pair(3, 7), false, start, StatusOf, finish);
+	const std::vector<std::pair<int, int>> asked = { std::make_pair(0, 1), std::make_pair(5, 5) };
+	ComputeLandUserPipelines(table, asked, StatusOf, finish);
+	EXPECT_EQ(1, n.finishes);
+	EXPECT_FALSE(table.made[std::make_pair(0, 1)].pending);
+	EXPECT_TRUE(table.made[std::make_pair(3, 7)].pending);
+	EXPECT_EQ(kUserPipelineCompiling, *table.made[std::make_pair(3, 7)].pso);
+	EXPECT_EQ(0u, table.made.count(std::make_pair(5, 5)));
+}
+
 // [Doruk-Aksoy] A kept pipeline made from a source since read again is started again, failed or not, and the new one kept at its version.
 TEST(UserPipelines, AStaleVersionIsMadeAgain)
 {
@@ -152,4 +172,41 @@ TEST(UserPipelines, AQueuedKeyAlreadyMadeIsSkipped)
 	EXPECT_EQ(1, ComputeStepQueuedPipelines(table, queue, 4, start, StatusOf, finish));
 	EXPECT_EQ(1, starts);
 	EXPECT_TRUE(queue.empty());
+}
+
+// [Doruk-Aksoy] A queued key whose programs are not in yet goes behind the rest and starts on a later frame, never holding up one behind it that is ready.
+TEST(UserPipelines, AQueuedOneWaitsBehindTheRestUntilItsProgramsAreIn)
+{
+	UserPipelines<Pso> table;
+	std::deque<std::pair<int, int>> queue = { { 1, 0 }, { 1, 1 }, { 1, 2 } };
+	std::vector<int> started;
+	bool shaderZeroIn = false;
+	auto ready = [&](const std::pair<int, int> &key) { return key.second != 0 || shaderZeroIn; };
+	auto start = [&](const std::pair<int, int> &key) { started.push_back(key.second); table.made[key].pso = std::make_shared<int>(kUserPipelineReady); };
+	auto finish = [](const std::pair<int, int> &, Pso &) { return true; };
+	EXPECT_EQ(2, ComputeStepQueuedPipelines(table, queue, 4, ready, start, StatusOf, finish));
+	EXPECT_EQ(std::vector<int>({ 1, 2 }), started);
+	EXPECT_EQ((std::deque<std::pair<int, int>>({ { 1, 0 } })), queue);
+	EXPECT_EQ(0, ComputeStepQueuedPipelines(table, queue, 4, ready, start, StatusOf, finish));
+	EXPECT_EQ(1u, queue.size());
+	shaderZeroIn = true;
+	EXPECT_EQ(1, ComputeStepQueuedPipelines(table, queue, 4, ready, start, StatusOf, finish));
+	EXPECT_EQ(std::vector<int>({ 1, 2, 0 }), started);
+	EXPECT_TRUE(queue.empty());
+}
+
+// [Doruk-Aksoy] Keys not ready still count against nothing in flight, and a full flight stops the step before it looks at them.
+TEST(UserPipelines, AFullFlightLeavesTheQueueAlone)
+{
+	UserPipelines<Pso> table;
+	table.made[std::make_pair(9, 9)].pso = std::make_shared<int>(kUserPipelineCompiling);
+	table.made[std::make_pair(9, 9)].pending = true;
+	std::deque<std::pair<int, int>> queue = { { 1, 0 } };
+	int asked = 0;
+	auto ready = [&](const std::pair<int, int> &) { asked++; return true; };
+	auto start = [](const std::pair<int, int> &) {};
+	auto finish = [](const std::pair<int, int> &, Pso &) { return true; };
+	EXPECT_EQ(0, ComputeStepQueuedPipelines(table, queue, 1, ready, start, StatusOf, finish));
+	EXPECT_EQ(0, asked);
+	EXPECT_EQ(1u, queue.size());
 }

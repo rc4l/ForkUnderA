@@ -109,6 +109,26 @@ void ComputeLuminosityTable(const uint32_t ramp[256], int minlum, int maxlum, ui
 	}
 }
 
+void ComputeLuminosityColorTable(const TranslationParm *parms, int minlum, int maxlum, uint32_t table[256])
+{
+	if (parms == nullptr)
+	{
+		for (int j = 0; j < 256; j++) table[j] = Argb(j, j, j);
+		return;
+	}
+	uint32_t ramp[256];
+	ComputeLuminosityRamp(parms, ramp);
+	ComputeLuminosityTable(ramp, minlum, maxlum, table);
+}
+
+void ComputePaletteIndices(const uint32_t table[256], uint8_t indices[256], const std::function<uint8_t(uint32_t)> &pick)
+{
+	for (int j = 0; j < 256; j++)
+	{
+		indices[j] = j > 0 && table[j] == table[j - 1] ? indices[j - 1] : pick(table[j]);
+	}
+}
+
 void ComputeLuminanceRecolor(uint8_t *pixels, int count, PixelOrder order, const uint32_t table[256])
 {
 	const int r = RedAt(order);

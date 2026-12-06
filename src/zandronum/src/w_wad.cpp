@@ -61,6 +61,7 @@
 // [TP]
 #include "c_cvars.h"
 #include "computation/wadinfo_compute.h"   // [rc4l] ComputeIndexInRange
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 // [BB]
 extern TArray<FString> allwads;
@@ -181,6 +182,7 @@ void FWadCollection::DeleteAll ()
 
 void FWadCollection::InitMultipleFiles (/*TArray<FString> &filenames*/) // [BB] Removed argument.
 {
+	ZX_ZONE("load/startup_wads");   // [Doruk-Aksoy] Every file opened and its lumps listed.
 	int numfiles;
 
 	// open all the files, load headers, and count lumps

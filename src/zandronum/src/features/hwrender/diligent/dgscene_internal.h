@@ -32,7 +32,7 @@
 
 #include "features/levelmesh/staticmesh.h"
 #include "features/hwrender/diligent/dgplatform.h"   // [rc4l] the backend window on this platform
-#include "features/hwrender/diligent/dgdevice.h"   // [Doruk-Aksoy] SetViewport, SetScissor, OnOpenGL
+#include "features/hwrender/diligent/dgdevice.h"   // [Doruk-Aksoy] SetViewport, SetScissor, DeviceTraits
 #include "features/hwrender/computation/stereo_compute.h"   // [rc4l] StereoMode
 #include "features/hwrender/computation/backendview_compute.h"   // [rc4l] BackendCamera
 #include "features/surfaces/surfacebuild.h"
@@ -254,7 +254,7 @@ struct DynRun
 // [rc4l] The array's size on this device (ComputeMaterialSlotCapacity), which CompileShader hands every shader as FUA_MAT_SLOTS; 0 means a binding per material.
 unsigned MaterialSlotCapacity();
 
-// [Doruk-Aksoy] Whether the scene stages bind each GLDEFS material's layers and row with it (FUA_LAYER_BINDINGS), which GL does as it has no array.
+// [Doruk-Aksoy] Whether the scene stages bind each GLDEFS material's layers and row with it (FUA_LAYER_BINDINGS), where there is no material array (GL, Direct3D 11).
 bool LayersBoundWithMaterial();
 
 // [rc4l] The walk slot the pass being drawn draws alone (ComputePassWalkSlot), which the scene shader culls by, or -1 for one that draws everything.

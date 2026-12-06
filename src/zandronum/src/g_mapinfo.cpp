@@ -62,6 +62,7 @@
 #include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
 #include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
 #include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeComplevel
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 TArray<cluster_info_t> wadclusterinfos;
 TArray<level_info_t> wadlevelinfos;
@@ -2606,6 +2607,7 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 
 void G_ParseMapInfo (FString basemapinfo)
 {
+	ZX_ZONE("load/startup_mapinfo");   // [Doruk-Aksoy] MAPINFO read.
 	int lump, lastlump = 0;
 	level_info_t gamedefaults;
 

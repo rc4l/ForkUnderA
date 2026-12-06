@@ -119,12 +119,6 @@ TEST(GLApi, TheFrontFaceIsTurnedBackOnlyOnGL)
 	EXPECT_TRUE(ComputeApiFrontCounterClockwise(true, false));
 }
 
-TEST(GLApi, OnlyGLShadersAreToldTheirApi)
-{
-	EXPECT_EQ("#define FUA_API_GL 1\n#define FUA_LAYER_BINDINGS 1\n", ComputeApiShaderDefines(true));
-	EXPECT_EQ("", ComputeApiShaderDefines(false));
-}
-
 TEST(GLApi, OnlyX11PresentsTheLinuxGLDevice)
 {
 	std::string why = "stale";

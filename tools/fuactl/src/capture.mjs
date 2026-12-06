@@ -15,7 +15,7 @@
 // are only testable apart.
 import fs from "node:fs";
 import path from "node:path";
-import { scaled } from "./timeouts.mjs";
+import { scaled, levelLoadScale } from "./timeouts.mjs";
 
 // [rc4l] Waits ms milliseconds; every module that waits on an engine takes it from here.
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,10 +71,14 @@ export function launchRenderer(text) {
 }
 
 // [rc4l] The API `dumprenderer` says the backend's device runs on ("Vulkan", "WebGPU"), or null when it printed none.
+// [Doruk-Aksoy] A word, or "Direct3D" and its version, which has a space.
 export function launchBackendApi(text) {
-  const m = /backend_api=(\w+)/.exec(String(text || ""));
+  const m = /backend_api=(Direct3D \d+|\w+)/.exec(String(text || ""));
   return m ? m[1] : null;
 }
+
+// [Doruk-Aksoy] Each backend API's word on fuactl's command line (and the engine's, after a dash) and the name `dumprenderer` gives it.
+export const BACKEND_API_NAMES = Object.freeze({ vulkan: "Vulkan", webgpu: "WebGPU", opengl: "OpenGL", d3d12: "Direct3D 12", d3d11: "Direct3D 11" });
 
 // [rc4l] A cvar's value as the console echoes it ("name" is "value"), or null when it was not echoed.
 export function echoedCvar(text, name) {
@@ -88,7 +92,8 @@ export const RENDERER_PROBE = "dumprenderer";
 // [Doruk-Aksoy] The API play.mjs names that a launch reports running, from RENDERER_PROBE's answer; null when it said nothing.
 export function launchModeOf(text) {
   if (launchRenderer(text) !== "vulkan") return null;
-  return { WebGPU: "webgpu", OpenGL: "opengl" }[launchBackendApi(text)] || "vulkan";
+  const name = launchBackendApi(text);
+  return Object.keys(BACKEND_API_NAMES).find((api) => BACKEND_API_NAMES[api] === name) || "vulkan";
 }
 
 // [rc4l] Wait until the instance is playing a level, which a map change leaves for a while; returns the sim.tic reply.
@@ -103,7 +108,7 @@ export async function capturePerf(c, { frames = 300, warmup = 0 } = {}) {
 export const GS_INTERMISSION = 1;
 
 // [rc4l] Waits for the instance to be in a level; pressThrough presses use at an intermission, as a player leaves the tally, which a level change by an exit waits on.
-export async function waitInLevel(c, timeoutMs = c.scaled?.(20000) ?? scaled(20000), { pressThrough = false, pollMs = 200 } = {}) {
+export async function waitInLevel(c, timeoutMs = (c.scaled?.(20000) ?? scaled(20000)) * levelLoadScale(), { pressThrough = false, pollMs = 200 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const t = await c.rpc("sim.tic").catch(() => ({}));

@@ -4794,6 +4794,7 @@ void P_SetupLevel (const char *lumpname, int position)
 //
 void P_Init ()
 {
+	ZX_ZONE("load/startup_playloop");   // [Doruk-Aksoy] The playloop's tables set up.
 	atterm (P_Shutdown);
 
 	P_InitEffects ();		// [RH]

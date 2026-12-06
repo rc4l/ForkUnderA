@@ -69,8 +69,8 @@ void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<uns
 // [Doruk-Aksoy] The atlas's page size and most pages on a device.
 struct AtlasLayout { int pageSize, maxPages; };
 
-// [Doruk-Aksoy] One large page on OpenGL, whose sorted sprites merge into one draw only while neighbours share a page, else two smaller ones.
-AtlasLayout ComputeAtlasLayout(bool openGL);
+// [Doruk-Aksoy] One large page where each material is bound with its draw (OpenGL, Direct3D 11), whose sorted sprites merge into one draw only while neighbours share a page, else two smaller ones.
+AtlasLayout ComputeAtlasLayout(bool bindsEachMaterial);
 
 // [Doruk-Aksoy] An image's key: its texture with its translation as the slot table files it (ComputeSlotTranslation), so a translation's changed colours make a new image.
 unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation);

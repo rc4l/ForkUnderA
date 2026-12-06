@@ -8,12 +8,14 @@ import { percentile, refreshBoundHz, refreshNote } from "./stats.mjs";
 import { sampleProcess } from "./sample.mjs";
 import { enginePid } from "./launch.mjs";
 
-// [Doruk-Aksoy] Each mode's launch: the backend on Vulkan as players run it, and on OpenGL.
-export const FPS_MODES = { vulkan: {}, opengl: { api: "opengl" } };
+// [Doruk-Aksoy] Each mode's launch: the backend on Vulkan as players run it, on OpenGL, and on Direct3D 11 and 12 where the build has them.
+export const FPS_MODES = { vulkan: {}, opengl: { api: "opengl" }, d3d11: { api: "d3d11" }, d3d12: { api: "d3d12" } };
+const DEFAULT_FPS_MODES = ["vulkan", "opengl"];
 
 // [rc4l] The modes a --modes flag names, in its order and under their own names, or every mode when it names none.
+// [Doruk-Aksoy] ...every mode but Direct3D's, which only a Windows build with it has.
 export function fpsModes(flag) {
-  const modes = flag && flag !== true ? String(flag).split(",").map((s) => s.trim()).filter(Boolean) : Object.keys(FPS_MODES);
+  const modes = flag && flag !== true ? String(flag).split(",").map((s) => s.trim()).filter(Boolean) : DEFAULT_FPS_MODES;
   const bad = modes.filter((m) => !(m in FPS_MODES));
   if (bad.length) throw new Error(`unknown fps mode ${bad.join(", ")} (modes: ${Object.keys(FPS_MODES).join(", ")})`);
   return modes;

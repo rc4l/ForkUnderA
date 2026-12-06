@@ -46,6 +46,21 @@ int ComputeSettleAll(int count, Settled settled, Idle idle)
 	return rounds;
 }
 
+// [Doruk-Aksoy] The first place at or after `from` of `count` that `ready(i)` says is not ready yet, so a batch is made in order as far as its inputs have come.
+template <class Ready>
+int ComputeReadyPrefix(int count, int from, Ready ready)
+{
+	int i = from < 0 ? 0 : from;
+	while (i < count && ready(i)) i++;
+	return i;
+}
+
+// [Doruk-Aksoy] Workers for a pool translating `shaders` at once beside the thread that makes them, one per spare hardware thread as Diligent's compile pool has, none past the shaders' count.
+int ComputeTranslateWorkers(int hardwareThreads, int shaders);
+
+// [Doruk-Aksoy] Which of `shaders` GLDEFS shaders have every program in, given each program's shader in `owner` (-1 for one they all share, such as a vertex stage) and whether it has `settled` (one past its end has); none while a shared one is still out.
+std::vector<bool> ComputeUserShadersSettled(int shaders, const std::vector<int> &owner, const std::vector<bool> &settled);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_HWRENDER_SHADERBATCH_COMPUTE_H
