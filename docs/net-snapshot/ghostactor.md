@@ -322,7 +322,9 @@ group isn't taken.
   at least half a tic apart (`ComputeProbeDrawnKeep`), about 8 tics, since an extrapolated mirror
   is drawn a ping ahead of its newest record. Each place carries the server tic it stood for (the
   pose's tic plus its age), and the read interpolates between two within two tics around the
-  record's tic, else takes the nearer within a tic.
+  record's tic, else takes the nearer within a tic. The read is split by props gravity, and by the
+  law bits of the record before it, which the client drew the flight by, with the classes whose
+  bits disagree as `law top`.
 - **`[snap] missile seekers`** counts turns: records whose velocity differs from the last one's,
   carried on by the law, by more than a quantum. The drawn place is read after a turn (the turn's
   own record aside) and in straight flight.

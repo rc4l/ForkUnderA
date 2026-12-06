@@ -117,12 +117,14 @@ TEST(ProbeRecord, GravityIsCountedOncePerMirror)
 	EXPECT_EQ(1u, tot.gravMirrors);
 	EXPECT_EQ(1u, tot.gravOffClass);
 	EXPECT_EQ(1u, tot.gravLawBits);
+	EXPECT_EQ(1u, tot.gravLawGrav);
 	// [Kaori-Chani] Straight bits on a class with gravity are off the law too.
 	SnapProbeTrack u, w;
 	SnapProbeRecord s = probetest_Rec(1, 10);
 	s.classNoGravity = false;
 	ComputeProbeRecord(u, s, tot);
 	EXPECT_EQ(2u, tot.gravLawBits);
+	EXPECT_EQ(1u, tot.gravLawGrav);
 	s.straightBits = false;
 	s.gravBits = true;
 	ComputeProbeRecord(w, s, tot);
@@ -153,6 +155,32 @@ TEST(ProbeRecord, FlightRecordsAreReadAgainstTheDrawnPlace)
 	EXPECT_EQ(2u, tot.offN);
 	EXPECT_DOUBLE_EQ(10.0, tot.offSum);
 	EXPECT_DOUBLE_EQ(6.0, tot.offMax);
+}
+
+TEST(ProbeRecord, AFlightIsReadByTheBitsOfTheRecordBeforeIt)
+{
+	SnapProbeTrack t;
+	SnapProbeTotals tot;
+	SnapProbeRecord grav = probetest_Drawn(1, 10, 0);
+	grav.gravBits = true;
+	grav.straightBits = false;
+	ComputeProbeRecord(t, grav, tot);
+	// [Kaori-Chani] Agreeing bits now, but the flight up to them was drawn by gravity on none.
+	ComputeProbeRecord(t, probetest_Drawn(2, 10, 40), tot);
+	ComputeProbeRecord(t, probetest_Drawn(3, 10, 2), tot);
+	SnapProbeRecord st = probetest_Drawn(4, 10, 6);
+	st.classNoGravity = false;
+	ComputeProbeRecord(t, st, tot);
+	st.tic = 5;
+	st.drawnOff = 8;
+	ComputeProbeRecord(t, st, tot);
+	EXPECT_EQ(1u, tot.lawN[SNAPPROBE_LAW_GRAV]);
+	EXPECT_DOUBLE_EQ(40.0, tot.lawMax[SNAPPROBE_LAW_GRAV]);
+	EXPECT_EQ(2u, tot.lawN[SNAPPROBE_LAW_AGREE]);
+	EXPECT_DOUBLE_EQ(8.0, tot.lawSum[SNAPPROBE_LAW_AGREE]);
+	EXPECT_DOUBLE_EQ(6.0, tot.lawMax[SNAPPROBE_LAW_AGREE]);
+	EXPECT_EQ(1u, tot.lawN[SNAPPROBE_LAW_STRAIGHT]);
+	EXPECT_DOUBLE_EQ(8.0, tot.lawMax[SNAPPROBE_LAW_STRAIGHT]);
 }
 
 TEST(ProbeRecord, ATurnIsCountedAndTheRecordsAfterItAreReadApart)
@@ -418,11 +446,22 @@ TEST(ProbeText, TheGravityAndSeekerLines)
 	tot.turnMax = 22.5;
 	tot.straightN = 2;
 	tot.straightSum = 1;
-	char text[512];
-	ComputeProbeGravityText(tot, " none", text, sizeof(text));
+	tot.gravLawBits = 7;
+	tot.gravLawGrav = 5;
+	tot.lawN[SNAPPROBE_LAW_AGREE] = 4;
+	tot.lawSum[SNAPPROBE_LAW_AGREE] = 10;
+	tot.lawMax[SNAPPROBE_LAW_AGREE] = 6;
+	tot.lawN[SNAPPROBE_LAW_GRAV] = 2;
+	tot.lawSum[SNAPPROBE_LAW_GRAV] = 900;
+	tot.lawMax[SNAPPROBE_LAW_GRAV] = 820;
+	char text[768];
+	ComputeProbeGravityText(tot, " none", " MagmaBall 5", text, sizeof(text));
 	EXPECT_STREQ("[snap] missile gravity: 96 mirrors | props gravity off the class 4 | law bits"
-		" against the class's NOGRAVITY 0 | drawn place off the server's at a fresh record:"
-		" on-class avg 0.6 max 3.1, off-class avg 5.2 max 19.0 units | top: none", text);
+		" against the class's NOGRAVITY 7 (gravity on none 5, straight on gravity 2) | drawn"
+		" place off the server's at a fresh record: on-class avg 0.6 max 3.1, off-class avg 5.2"
+		" max 19.0 units; by the bits before it, agreeing avg 2.5 max 6.0, gravity on none avg"
+		" 450.0 max 820.0, straight on gravity avg 0.0 max 0.0 | top: none | law top: MagmaBall 5",
+		text);
 	ComputeProbeSeekersText(tot, " Tracer 38", text, sizeof(text));
 	EXPECT_STREQ("[snap] missile seekers: 38 mirrors turned in flight (210 turns) | drawn place"
 		" off the server's at a fresh record after a turn: avg 4.1, max 22.5 units, straight"

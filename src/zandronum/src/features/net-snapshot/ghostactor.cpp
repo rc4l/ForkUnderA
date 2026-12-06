@@ -795,7 +795,7 @@ struct GhostProbe
 static TMap<unsigned int, GhostProbe>		g_probes;
 static SnapProbeTotals						g_probeTot;
 static TMap<const PClass*, unsigned int>	g_probeLateByClass, g_probeOffByClass;
-static TMap<const PClass*, unsigned int>	g_probeTurnByClass;
+static TMap<const PClass*, unsigned int>	g_probeTurnByClass, g_probeLawByClass;
 static TArray<FString>						g_probeStopLines;
 
 // [Kaori-Chani] Every track and count dropped, as the probe is turned off.
@@ -807,6 +807,7 @@ static void probe_Clear()
 	g_probeLateByClass.Clear();
 	g_probeOffByClass.Clear();
 	g_probeTurnByClass.Clear();
+	g_probeLawByClass.Clear();
 }
 
 // [Kaori-Chani] Whether pState is reached from pStart within a run of states, a loop ending it.
@@ -2978,10 +2979,13 @@ static void probe_Record(unsigned int id, AActor* pActor, const SnapGhostPose& p
 	r.hasDrawnOff = ComputeProbeDrawnOff(pP->drawn, pP->nDrawn, r.tic, dbg.x, dbg.y, dbg.z,
 		r.drawnOff);
 	const bool bWasOff = pP->t.offCounted;
+	const bool bWasLaw = pP->t.lawCounted;
 	if (ComputeProbeRecord(pP->t, r, g_probeTot) & SNAPPROBE_TURNED)
 		ghost_CountClass(g_probeTurnByClass, pP->pType);
 	if (pP->t.offCounted && (bWasOff == false))
 		ghost_CountClass(g_probeOffByClass, pP->pType);
+	if (pP->t.lawCounted && (bWasLaw == false))
+		ghost_CountClass(g_probeLawByClass, pP->pType);
 }
 
 // [Kaori-Chani] Keeps where id's mirror was drawn and the server tic it stood for, for the next
@@ -3042,8 +3046,8 @@ static void probe_Report()
 	Printf("%s\n", text);
 	for (unsigned int i = 0; i < g_probeStopLines.Size(); ++i)
 		Printf("%s\n", g_probeStopLines[i].GetChars());
-	ComputeProbeGravityText(g_probeTot, ghost_TopClasses(g_probeOffByClass).GetChars(), text,
-		sizeof(text));
+	ComputeProbeGravityText(g_probeTot, ghost_TopClasses(g_probeOffByClass).GetChars(),
+		ghost_TopClasses(g_probeLawByClass).GetChars(), text, sizeof(text));
 	Printf("%s\n", text);
 	ComputeProbeSeekersText(g_probeTot, ghost_TopClasses(g_probeTurnByClass).GetChars(), text,
 		sizeof(text));

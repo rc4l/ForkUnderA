@@ -49,6 +49,15 @@ enum
 	SNAPPROBE_VERDICTS
 };
 
+// [Kaori-Chani] How a record's law bits read against its class's MF_NOGRAVITY, or agree with it.
+enum
+{
+	SNAPPROBE_LAW_AGREE,
+	SNAPPROBE_LAW_GRAV,		// gravity bits on a class without gravity
+	SNAPPROBE_LAW_STRAIGHT,	// straight bits on a class with gravity
+	SNAPPROBE_LAWS
+};
+
 // [Kaori-Chani] What ComputeProbeRecord saw in a record, as bits.
 #define SNAPPROBE_STOPPED	1u
 #define SNAPPROBE_TURNED	2u
@@ -87,6 +96,8 @@ struct SnapProbeTrack
 	bool	counted = false;	// counted as a mirror on the gravity line
 	bool	offCounted = false;
 	bool	lawCounted = false;
+	// [Kaori-Chani] The last record's law bits, which the flight after it is drawn by.
+	int		lastLaw = SNAPPROBE_LAW_AGREE;
 };
 
 // A window's totals, the lines' numbers.
@@ -99,9 +110,11 @@ struct SnapProbeTotals
 	unsigned int	verdict[SNAPPROBE_VERDICTS] = { 0 };
 	unsigned int	clearWith = 0, clearBefore = 0, clearAfter = 0, clearNever = 0;
 	unsigned int	trailMirrors = 0, trailSpawns = 0;
-	unsigned int	gravMirrors = 0, gravOffClass = 0, gravLawBits = 0;
+	unsigned int	gravMirrors = 0, gravOffClass = 0, gravLawBits = 0, gravLawGrav = 0;
 	unsigned int	onN = 0, offN = 0;
 	double			onSum = 0, onMax = 0, offSum = 0, offMax = 0;
+	unsigned int	lawN[SNAPPROBE_LAWS] = { 0 };	// [Kaori-Chani] by the bits before the record
+	double			lawSum[SNAPPROBE_LAWS] = { 0 }, lawMax[SNAPPROBE_LAWS] = { 0 };
 	unsigned int	turnMirrors = 0, turns = 0;
 	unsigned int	turnN = 0, straightN = 0;
 	double			turnSum = 0, turnMax = 0, straightSum = 0;
@@ -181,9 +194,10 @@ void ComputeProbeStopsText(const SnapProbeTotals &tot, const char *top, char *te
 void ComputeProbeStopText(const SnapProbeTrack &t, unsigned int id, const char *cls, char *text,
 	unsigned int size);
 
-// [Kaori-Chani] The window's gravity line, with `top` the classes whose gravity was off theirs.
-void ComputeProbeGravityText(const SnapProbeTotals &tot, const char *top, char *text,
-	unsigned int size);
+// [Kaori-Chani] The window's gravity line, with `top` the classes whose gravity was off theirs and
+// `lawTop` those whose law bits disagreed with their class.
+void ComputeProbeGravityText(const SnapProbeTotals &tot, const char *top, const char *lawTop,
+	char *text, unsigned int size);
 
 // [Kaori-Chani] The window's seekers line, with `top` the classes that turned most.
 void ComputeProbeSeekersText(const SnapProbeTotals &tot, const char *top, char *text,

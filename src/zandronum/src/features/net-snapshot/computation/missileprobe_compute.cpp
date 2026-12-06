@@ -23,6 +23,16 @@ static double probe_Avg(double sum, unsigned int n)
 	return (n > 0) ? (sum / (double)n) : 0.0;
 }
 
+// [Kaori-Chani] A record's law bits against its class: gravity on none, or straight on gravity.
+static int probe_Law(const SnapProbeRecord &r)
+{
+	if (r.gravBits && r.classNoGravity)
+		return SNAPPROBE_LAW_GRAV;
+	if (r.straightBits && (r.classNoGravity == false))
+		return SNAPPROBE_LAW_STRAIGHT;
+	return SNAPPROBE_LAW_AGREE;
+}
+
 bool zx::netsnapshot::ComputeProbeTurned(const fixed_t last[3], const fixed_t now[3], int tics,
 	double lawG)
 {
@@ -48,12 +58,13 @@ unsigned int zx::netsnapshot::ComputeProbeRecord(SnapProbeTrack &t, const SnapPr
 		t.offCounted = true;
 		++tot.gravOffClass;
 	}
-	// [Kaori-Chani] The law's bits say gravity where the class has none, or none where it has.
-	const bool bLawOff = (r.gravBits && r.classNoGravity) || (r.straightBits && !r.classNoGravity);
-	if (bLawOff && (t.lawCounted == false))
+	const int law = probe_Law(r);
+	if ((law != SNAPPROBE_LAW_AGREE) && (t.lawCounted == false))
 	{
 		t.lawCounted = true;
 		++tot.gravLawBits;
+		if (law == SNAPPROBE_LAW_GRAV)
+			++tot.gravLawGrav;
 	}
 
 	if (t.stopped == false)
@@ -96,6 +107,11 @@ unsigned int zx::netsnapshot::ComputeProbeRecord(SnapProbeTrack &t, const SnapPr
 					if (r.drawnOff > tot.onMax)
 						tot.onMax = r.drawnOff;
 				}
+				// [Kaori-Chani] The flight up to this record was drawn by the last one's bits.
+				++tot.lawN[t.lastLaw];
+				tot.lawSum[t.lastLaw] += r.drawnOff;
+				if (r.drawnOff > tot.lawMax[t.lastLaw])
+					tot.lawMax[t.lastLaw] = r.drawnOff;
 			}
 			t.moved = true;
 		}
@@ -116,6 +132,7 @@ unsigned int zx::netsnapshot::ComputeProbeRecord(SnapProbeTrack &t, const SnapPr
 		t.lastV[k] = r.v[k];
 	t.hasLast = true;
 	t.lastTic = r.tic;
+	t.lastLaw = law;
 	return bits;
 }
 
@@ -317,13 +334,20 @@ void zx::netsnapshot::ComputeProbeStopText(const SnapProbeTrack &t, unsigned int
 }
 
 void zx::netsnapshot::ComputeProbeGravityText(const SnapProbeTotals &tot, const char *top,
-	char *text, unsigned int size)
+	const char *lawTop, char *text, unsigned int size)
 {
+	const unsigned int a = SNAPPROBE_LAW_AGREE, g = SNAPPROBE_LAW_GRAV;
+	const unsigned int s = SNAPPROBE_LAW_STRAIGHT;
 	snprintf(text, size, "[snap] missile gravity: %u mirrors | props gravity off the class %u"
-		" | law bits against the class's NOGRAVITY %u | drawn place off the server's at a fresh"
-		" record: on-class avg %.1f max %.1f, off-class avg %.1f max %.1f units | top:%s",
-		tot.gravMirrors, tot.gravOffClass, tot.gravLawBits, probe_Avg(tot.onSum, tot.onN),
-		tot.onMax, probe_Avg(tot.offSum, tot.offN), tot.offMax, top);
+		" | law bits against the class's NOGRAVITY %u (gravity on none %u, straight on gravity %u)"
+		" | drawn place off the server's at a fresh record: on-class avg %.1f max %.1f, off-class"
+		" avg %.1f max %.1f units; by the bits before it, agreeing avg %.1f max %.1f, gravity on"
+		" none avg %.1f max %.1f, straight on gravity avg %.1f max %.1f | top:%s | law top:%s",
+		tot.gravMirrors, tot.gravOffClass, tot.gravLawBits, tot.gravLawGrav,
+		tot.gravLawBits - tot.gravLawGrav, probe_Avg(tot.onSum, tot.onN), tot.onMax,
+		probe_Avg(tot.offSum, tot.offN), tot.offMax, probe_Avg(tot.lawSum[a], tot.lawN[a]),
+		tot.lawMax[a], probe_Avg(tot.lawSum[g], tot.lawN[g]), tot.lawMax[g],
+		probe_Avg(tot.lawSum[s], tot.lawN[s]), tot.lawMax[s], top, lawTop);
 }
 
 void zx::netsnapshot::ComputeProbeSeekersText(const SnapProbeTotals &tot, const char *top,
