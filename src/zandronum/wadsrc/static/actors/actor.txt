@@ -104,6 +104,18 @@ ACTOR Actor native //: Thinker
 	native int RipLevelMax;
 	native int RipperDamageDone;
 	native int RipperHitsDone;
+	// [MGOOOOOO] Burrow properties and a running burrow's phase, depth, surface and way out (features/burrow).
+	native fixed_t BurrowDistance;
+	native int BurrowEnterTime;
+	native int BurrowExitTime;
+	native int BurrowCount;
+	native int BurrowPhase;
+	native int BurrowSurface;
+	native int BurrowsDone;
+	native fixed_t BurrowDepth;
+	native fixed_t BurrowExitX;
+	native fixed_t BurrowExitY;
+	native fixed_t BurrowExitZ;
 
 	// Meh, MBF redundant functions. Only for DeHackEd support.
 	action native A_Turn(float angle = 0);

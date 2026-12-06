@@ -118,6 +118,7 @@
 #include "features/playerclass-fallback/zx_playerclassfallback.h" // [rc4l]
 #include "features/compat-oldnodelay/computation/oldnodelay_compute.h" // [Doruk-Aksoy] compat_fua_oldnodelay's tics
 #include "features/bounce/computation/bounce_compute.h" // [Doruk-Aksoy] how bounces end
+#include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "computation/mapangle_compute.h" // [rc4l] ComputeMapThingAngle
 #include "computation/rejumpdelay_compute.h" // [rc4l] ComputeLandingDelaysJump, ComputeRisingDelaysJump
 #include "features/actormaterials/actormaterials.h" // [Doruk-Aksoy] an actor's fua_Material
@@ -735,6 +736,24 @@ void AActor::Serialize (FArchive &arc)
 	{
 		ArcExt(arc, this, &ZxActorExt::SpriteAngle);
 		ArcExt(arc, this, &ZxActorExt::SpriteRotation);
+	}
+	// [MGOOOOOO] features/burrow: its burrow controls, what a running burrow shows, and the run itself, from 4569 on.
+	if (SaveVersion >= 4569)
+	{
+		ArcExt(arc, this, &ZxActorExt::BurrowDistance);
+		ArcExt(arc, this, &ZxActorExt::BurrowEnterTime);
+		ArcExt(arc, this, &ZxActorExt::BurrowExitTime);
+		ArcExt(arc, this, &ZxActorExt::BurrowCount);
+		ArcExt(arc, this, &ZxActorExt::BurrowPhase);
+		ArcExt(arc, this, &ZxActorExt::BurrowSurface);
+		ArcExt(arc, this, &ZxActorExt::BurrowsDone);
+		ArcExt(arc, this, &ZxActorExt::BurrowDepth);
+		ArcExt(arc, this, &ZxActorExt::BurrowExitX);
+		ArcExt(arc, this, &ZxActorExt::BurrowExitY);
+		ArcExt(arc, this, &ZxActorExt::BurrowExitZ);
+		ArcExt(arc, this, &ZxActorExt::BurrowEntryTexture);
+		ArcExt(arc, this, &ZxActorExt::BurrowExitTexture);
+		zx::burrow::SerializeRun(arc, this);
 	}
 
 	{
@@ -1933,8 +1952,9 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	mo->velx = mo->vely = mo->velz = 0;
 	mo->effects = 0;		// [RH]
 	mo->flags &= ~MF_SHOOTABLE;
-	
-	FState *nextstate=NULL;
+
+	// [MGOOOOOO] features/burrow: an explosion ends any burrow, and one dying at its dead end takes its Burrow.DeadEnd state.
+	FState *nextstate = zx::burrow::EndForExplosion (mo);
 	
 	// [BB] If a missile hits and kills a player, it removes the SHOOTABLE flag from
 	// the killed player. Therefore, the SHOOTABLE check below is never fulfilled.
@@ -2731,6 +2751,10 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 				}
 				else
 				{
+					// [MGOOOOOO] features/burrow: a missile that can burrow the geometry it struck goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW tries the bounce first.
+					const bool fuaBounceFirst = zx::burrow::BounceFirst (mo, BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings);
+					if (!fuaBounceFirst && zx::burrow::TryBegin (mo))
+						return oldfloorz;
 					// Struck a wall
 					if (P_BounceWall (mo))
 					{
@@ -2742,6 +2766,9 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 						}
 						return oldfloorz;
 					}
+					// [MGOOOOOO] features/burrow: what it tried to bounce off first but does not, it may still burrow.
+					if (fuaBounceFirst && zx::burrow::TryBegin (mo))
+						return oldfloorz;
 				}
 				if (BlockingMobj && (BlockingMobj->flags2 & MF2_REFLECTIVE))
 				{
@@ -3535,6 +3562,9 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 			{
 				mo->z = mo->floorz;
+				// [MGOOOOOO] features/burrow: a missile that can burrow the floor goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
+				if (!zx::burrow::BounceFirst (mo, BOUNCE_Floors) && zx::burrow::TryBegin (mo))
+					return;
 				if (mo->BounceFlags & BOUNCE_Floors)
 				{
 					mo->FloorBounceMissile (mo->floorsector->floorplane);
@@ -3704,6 +3734,9 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			}
 
 			mo->z = mo->ceilingz - mo->height;
+			// [MGOOOOOO] features/burrow: a missile that can burrow the ceiling goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
+			if (!zx::burrow::BounceFirst (mo, BOUNCE_Ceilings) && zx::burrow::TryBegin (mo))
+				return;
 			if (mo->BounceFlags & BOUNCE_Ceilings)
 			{	// ceiling bounce
 				mo->FloorBounceMissile (mo->ceilingsector->ceilingplane);
@@ -4953,12 +4986,17 @@ void AActor::Tick ()
 			velx = 1;
 		}
 
+		// [MGOOOOOO] features/burrow: a burrowing missile follows its tunnel this tic, and the movers below leave it be.
+		const bool fuaBurrowing = zx::burrow::Running (this);
+		if (fuaBurrowing && !zx::burrow::Tick (this))
+			return;
+
 		// Handle X and Y velocities
 		BlockingMobj = NULL;
 		fixed_t oldfloorz = 0;
 		if ( player && ( player->bSpectating == false ) && ( zacompatflags & ZACOMPATF_PLASMA_BUMP_BUG ))
 			oldfloorz = P_OldXYMovement( this );
-		else
+		else if (!fuaBurrowing)
 			oldfloorz = P_XYMovement (this, cummx, cummy);
 		if (ObjectFlags & OF_EuthanizeMe)
 		{ // actor was destroyed
@@ -4976,7 +5014,8 @@ void AActor::Tick ()
 			}
 
 		}
-		if (velz || BlockingMobj || z != floorz)
+		// [MGOOOOOO] features/burrow: nor the Z movers, for one that burrowed this tic, began to in its XY move, or died inside.
+		if ((velz || BlockingMobj || z != floorz) && !fuaBurrowing && !zx::burrow::Running (this) && !zx::burrow::Buried (this))
 		{	// Handle Z velocity and gravity
 			if (((flags2 & MF2_PASSMOBJ) || (flags & MF_SPECIAL)) && !(i_compatflags & COMPATF_NO_PASSMOBJ))
 			{
@@ -7884,6 +7923,10 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 	// killough 3/15/98: no dropoff (really = don't care for missiles)
 	if (!(P_TryMove (th, th->x, th->y, false, NULL, tm, true)))
 	{
+		// [MGOOOOOO] features/burrow: fired point-blank into geometry it can burrow, it goes in and lives on, unless +BOUNCEBEFOREBURROW lets an MBF bouncer's bounce below go first.
+		const int fuaSpawnBounces = (MBFGrenade && th->BlockingLine != NULL) ? static_cast<int> (BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings) : 0;
+		if (th->BlockingMobj == NULL && !zx::burrow::BounceFirst (th, fuaSpawnBounces) && zx::burrow::TryBegin (th))
+			return true;
 		// [RH] Don't explode ripping missiles that spawn inside something
 		if (th->BlockingMobj == NULL || !(th->flags2 & MF2_RIP) || (th->BlockingMobj->flags5 & MF5_DONTRIP))
 		{

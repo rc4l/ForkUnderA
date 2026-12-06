@@ -57,6 +57,12 @@ void SendSpawnedMissile(AActor *missile);
 // [Doruk-Aksoy] A mover P_XYMovement stopped dead against a block, on a server: its place and velocity exactly to every client when it was moving (ComputeSendsBlockedStop).
 void SendBlockedStop(AActor *actor, bool wasMoving);
 
+// [MGOOOOOO] features/burrow: a missile's burrow, on a server: the run to every client, or to `client` alone when it is not negative, so their copies follow the same tunnel.
+void SendThingBurrow(AActor *actor, int client);
+
+// [MGOOOOOO] features/burrow: a missile out of its tunnel, on a server: its place and velocity exactly to every client.
+void SendBurrowedOut(AActor *actor);
+
 // [Doruk-Aksoy] A walker whose direction a server's AI dropped (MBF's smart move), on a server: its place and direction to every client.
 void SendWalkerTurned(AActor *actor);
 

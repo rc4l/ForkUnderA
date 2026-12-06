@@ -711,3 +711,7 @@ xx(ceilingterrain)
 
 // [Doruk-Aksoy] features/quake: UZDoom's damage type for a quake's hits, appended for the same reason.
 xx(Quake)
+
+// [MGOOOOOO] features/burrow: the Burrow states' labels, appended for the same reason.
+xx(Burrow)
+xx(DeadEnd)
