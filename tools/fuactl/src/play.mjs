@@ -138,8 +138,9 @@ export async function ensureCheat(c, { command, onText, offText }, { exec }, wan
   return { command, on: null, flipped: false };   // engine said neither; report it rather than guess
 }
 
+// [MGOOOOOO] Freedoom's language lump says "God mode on." where Doom's says "Degreelessness Mode ON", so god is read in either wording.
 export const CHEATS = [
-  { command: "god", onText: /Degreelessness Mode ON/i, offText: /Degreelessness Mode OFF/i },
+  { command: "god", onText: /Degreelessness Mode ON|God mode on/i, offText: /Degreelessness Mode OFF|God mode off/i },
   { command: "notarget", onText: /MDK Mode ON|notarget.*ON/i, offText: /MDK Mode OFF|notarget.*OFF/i },
 ];
 
