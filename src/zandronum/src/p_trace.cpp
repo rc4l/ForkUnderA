@@ -548,6 +548,8 @@ cont:
 		// wider/taller extent than its movement box. Non-attack traces keep the physical box.
 		fixed_t thingtopz = in->d.thing->z + (usePassWidth ? in->d.thing->GetAttackHeight() : in->d.thing->height);
 		fixed_t thingradius = usePassWidth ? in->d.thing->GetAttackRadius() : in->d.thing->radius;
+		// [MGOOOOOO] features/hitshape: an attack trace entering through the top or bottom also misses a polygon hit shape's trimmed corners.
+		const int thingsides = usePassWidth ? in->d.thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
 
 		if (hitz > thingtopz)
 		{ // trace enters above actor
@@ -566,6 +568,8 @@ cont:
 			// calculated coordinate is outside the actor's bounding box
 			if (abs(hitx - in->d.thing->x) > thingradius ||
 				abs(hity - in->d.thing->y) > thingradius) continue;
+			if (thingsides > zx::hitshape::kHitSidesBox &&
+				zx::hitshape::ComputeHitGauge((hitx - in->d.thing->x).Raw(), (hity - in->d.thing->y).Raw(), thingsides) > thingradius.Raw()) continue;
 		}
 		else if (hitz < in->d.thing->z)
 		{ // trace enters below actor
@@ -583,6 +587,8 @@ cont:
 			// calculated coordinate is outside the actor's bounding box
 			if (abs(hitx - in->d.thing->x) > thingradius ||
 				abs(hity - in->d.thing->y) > thingradius) continue;
+			if (thingsides > zx::hitshape::kHitSidesBox &&
+				zx::hitshape::ComputeHitGauge((hitx - in->d.thing->x).Raw(), (hity - in->d.thing->y).Raw(), thingsides) > thingradius.Raw()) continue;
 		}
 
 		// [MGOOOOOO] Anti-bleed: a widened attack box (usePassWidth) can poke through thin geometry,

@@ -52,6 +52,7 @@
 #include "g_level.h"
 #include "tflags.h"
 #include "p_attackextent.h"
+#include "features/hitshape/computation/hitshape_compute.h"
 
 // [AK] Needed for std::numeric_limits in the IDList class.
 #include <cstdint>
@@ -1047,6 +1048,7 @@ struct ZxActorExt
 	int TorqueGear = 0;		// [Doruk-Aksoy] MBF's gear for a corpse sliding off a ledge (features/corpse-slide), unsaved, as a load only restarts its slide at full strength
 	float SpriteOffsetX = 0.f, SpriteOffsetY = 0.f;	// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset's shift of its sprite, +X right and +Y down
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
+	int HitSides = 0;		// [MGOOOOOO] features/hitshape: fua_HitSides, its attack hitbox's side count, 0 for the box
 	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
 
 	// [MGOOOOOO] features/burrow: the four properties (BurrowDistance's base default of 128 as raw 16.16), what DECORATE and ACS read of a running burrow, and the run itself.
@@ -1491,6 +1493,8 @@ public:
 	// [MGOOOOOO] True when the attack hitbox is larger than the physical box, so an occlusion check
 	// is needed to stop the widened box hitting through thin geometry. Smaller/equal boxes skip it.
 	bool AttackHitboxEnlarged() const { return AttackHitboxIsEnlarged(GetAttackRadius(), radius, GetAttackHeight(), height); }
+	// [MGOOOOOO] features/hitshape: how many sides its attack hitbox has across the map, 4 for the box.
+	int GetAttackSides() const { return zx::hitshape::ComputeHitSides(Ext().HitSides); }
 	int				projectileKickback;
 	ActorFlags8		flags8;			// [Doruk-Aksoy] UZDoom's flags8 (see MF8_* above).
 	ActorFlags9		flags9;			// [Doruk-Aksoy] UZDoom's flags9 (see MF9_* above).
@@ -1662,6 +1666,8 @@ public:
 	// projectilepassradius/height) at runtime. Relinks because the blockmap link
 	// radius is MAX(radius, GetAttackRadius()); the extent itself is server-authoritative.
 	void SetHitSize (fixed_t hitradius, fixed_t hitheight);
+	// [MGOOOOOO] features/hitshape: changes its attack hitbox's side count, server-authoritative like the extent and needing no relink.
+	void SetHitSides (int hitsides);
 	void AdjustFloorClip ();
 	virtual void SetOrigin (fixed_t x, fixed_t y, fixed_t z);
 	bool InStateSequence(FState * newstate, FState * basestate);

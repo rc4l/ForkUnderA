@@ -6515,6 +6515,10 @@ void ServerCommands::SetThingSize::Execute()
 		fixed_t newhitheight = ContainsHitheight() ? hitheight : actor->projectilepassheight;
 		actor->SetHitSize( newhitradius, newhitheight );
 	}
+
+	// [MGOOOOOO] features/hitshape: the side count, present only while the server has debug explosions enabled.
+	if ( ContainsHitsides() )
+		actor->SetHitSides( hitsides );
 }
 
 //*****************************************************************************

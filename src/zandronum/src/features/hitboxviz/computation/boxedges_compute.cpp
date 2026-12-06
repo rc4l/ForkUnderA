@@ -7,10 +7,6 @@ namespace zx { namespace hitboxviz {
 
 namespace
 {
-	// The four horizontal corners, walked as a loop so consecutive entries share an edge.
-	const float CORNER_X[4] = { -1.f,  1.f, 1.f, -1.f };
-	const float CORNER_Y[4] = { -1.f, -1.f, 1.f,  1.f };
-
 	inline void Emit(Vertex3 *&out, float x, float y, float z)
 	{
 		out->x = x;
@@ -22,20 +18,28 @@ namespace
 
 unsigned int BuildBoxEdges(float centerX, float centerY, float bottomZ, float radius, float height, Vertex3 *out)
 {
+	return BuildPrismEdges(centerX, centerY, bottomZ, radius, height, zx::hitshape::kHitSidesBox, out);
+}
+
+unsigned int BuildPrismEdges(float centerX, float centerY, float bottomZ, float radius, float height, int sides, Vertex3 *out)
+{
 	if (radius <= 0.f || height <= 0.f)
 		return 0;
 
+	sides = zx::hitshape::ComputeHitSides(sides);
 	const float topZ = bottomZ + height;
 	Vertex3 *const start = out;
 
-	for (int i = 0; i < 4; ++i)
+	// [MGOOOOOO] Walked from the corner past the face looking down -x, which for the box is (-r, -r) as its corners always began.
+	for (int i = 0; i < sides; ++i)
 	{
-		const int next = (i + 1) & 3;
+		const zx::hitshape::HitCorner c0 = zx::hitshape::ComputeHitCorner(sides, sides / 2 + i);
+		const zx::hitshape::HitCorner c1 = zx::hitshape::ComputeHitCorner(sides, sides / 2 + i + 1);
 
-		const float x0 = centerX + radius * CORNER_X[i];
-		const float y0 = centerY + radius * CORNER_Y[i];
-		const float x1 = centerX + radius * CORNER_X[next];
-		const float y1 = centerY + radius * CORNER_Y[next];
+		const float x0 = centerX + radius * static_cast<float>(c0.x);
+		const float y0 = centerY + radius * static_cast<float>(c0.y);
+		const float x1 = centerX + radius * static_cast<float>(c1.x);
+		const float y1 = centerY + radius * static_cast<float>(c1.y);
 
 		// bottom face
 		Emit(out, x0, y0, bottomZ);
@@ -49,6 +53,11 @@ unsigned int BuildBoxEdges(float centerX, float centerY, float bottomZ, float ra
 	}
 
 	return static_cast<unsigned int>(out - start);
+}
+
+bool ComputeAttackPrismShown(float radius, float height, float attackRadius, float attackHeight, int attackSides)
+{
+	return attackRadius != radius || attackHeight != height || zx::hitshape::ComputeHitSides(attackSides) != zx::hitshape::kHitSidesBox;
 }
 
 unsigned int BuildPlaneMarker(float centerX, float centerY, float planeZ, float radius, Vertex3 *out)

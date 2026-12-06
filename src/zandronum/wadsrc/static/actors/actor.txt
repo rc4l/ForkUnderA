@@ -344,7 +344,7 @@ ACTOR Actor native //: Thinker
 	action native A_SetScale(float scalex, float scaley = 0, int ptr = AAPTR_DEFAULT, bool usezero = false);
 	action native A_SetMass(int mass);
 	action native A_SetSize(float newradius = -1, float newheight = -1, bool testpos = false);
-	action native A_SetHitSize(float hitradius = -1, float hitheight = -1);
+	action native A_SetHitSize(float hitradius = -1, float hitheight = -1, int hitsides = -1);
 	// [MGOOOOOO] Ripper controls (features/ripper). A_SetRipperLevel/A_SetRipMin/A_SetRipMax match
 	// GZDoom/UZDoom; A_ResetRipCounters clears this projectile's spent budgets and victim ledger.
 	action native A_SetRipperLevel(int level);

@@ -251,7 +251,8 @@ enum ActorSizeFlag
 	// so the client-side hitbox overlay can draw a truthful attack box; ordinary play never sets
 	// them and the wire format is unchanged for every existing sender.
 	ACTORSIZE_HITRADIUS = 4,
-	ACTORSIZE_HITHEIGHT = 8
+	ACTORSIZE_HITHEIGHT = 8,
+	ACTORSIZE_HITSIDES = 16	// [MGOOOOOO] features/hitshape: the attack hitbox's side count, debug-only like the two above
 };
 
 enum SetPlayerStatusFlag

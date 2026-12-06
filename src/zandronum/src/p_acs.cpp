@@ -5161,6 +5161,12 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 			actor->SetHitSize( actor->projectilepassradius, value );
 		break;
 
+	// [MGOOOOOO] features/hitshape: server-authoritative like the extent above.
+	case APROP_FUA_HitSides:
+		if ( actor->GetAttackSides() != zx::hitshape::ComputeHitSides( value ))
+			actor->SetHitSides( value );
+		break;
+
 	case APROP_ReactionTime:
 		actor->reactiontime = value;
 		break;
@@ -5409,6 +5415,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FUA_BurrowExitTime:
 	case APROP_FUA_BurrowCount:	return zx::burrow::GetProperty(actor, property);
 	case APROP_FUA_StickHostAlpha:	return zx::sticky::HostAlpha(actor);
+	case APROP_FUA_HitSides:	return actor->GetAttackSides();	// [MGOOOOOO] features/hitshape
 
 	default:				return 0;
 	}
@@ -5472,6 +5479,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_BurrowExitTime:
 		case APROP_FUA_BurrowCount:
 		case APROP_FUA_StickHostAlpha:
+		case APROP_FUA_HitSides:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 

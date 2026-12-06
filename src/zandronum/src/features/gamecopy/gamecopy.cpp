@@ -1088,6 +1088,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.fillcolor = (live.RenderStyle.Flags & STYLEF_ColorIsFixed) ? live.Ext().fillcolor : 0;
 	out.attackRadius = live.GetAttackRadius();
 	out.attackHeight = live.GetAttackHeight();
+	out.attackSides = live.GetAttackSides();
 	const zx::gamecopy::TintSubject tint = zx::gamecopy::TintSubjectOf(&live);
 	out.playerBody = tint.playerBody;
 	out.tintActive = tint.active;
