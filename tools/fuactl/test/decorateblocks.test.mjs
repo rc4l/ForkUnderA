@@ -99,6 +99,8 @@ test("every refusal is one actor of its own in a pk3, and UZDoom shares all but 
     assert.deepEqual(readPk3(refusalPk3(r)).map((f) => f.name), ["decorate.txt"], r.id);
   }
   assert.match(refusalDecorate(REFUSALS.find((r) => r.id === "somepaths")), /\{ if \(health > 0\) \{ return state\("Spawn"\); \} \}/);
+  // [Doruk-Aksoy] A refusal's own properties, such as the array it indexes past, go in its actor.
+  assert.match(refusalDecorate(REFUSALS.find((r) => r.id === "constindexwrite")), /\tvar int user_a\[3\];\n[^]*\{ user_a\[3\] = 1; \}/);
 });
 
 test("runInUzdoom runs UZDoom on OpenGL unless asked for another backend, the checks and then each shared refusal", () => {

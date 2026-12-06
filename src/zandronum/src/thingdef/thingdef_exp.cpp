@@ -117,6 +117,7 @@ FxExpression *ParseFunctionCall (FScanner &sc, PClass *cls, FName name)
 {
 	FxExpression *data = ParseCallArguments (sc, cls, name);
 	FCompileContext ctx(cls, true);
+	ctx.selfAmbiguous = StateParams.ParsingSelfAmbiguous();
 	return data->Resolve(ctx);
 }
 
@@ -127,6 +128,8 @@ FxExpression *ParseExpression (FScanner &sc, PClass *cls)
 	FCompileContext ctx;
 	ctx.cls = cls;
 	ctx.lax = true;
+	// [Doruk-Aksoy] A state's parameter resolves as it is parsed, in the use of the States block around it.
+	ctx.selfAmbiguous = StateParams.ParsingSelfAmbiguous();
 	data = data->Resolve(ctx);
 
 	return data;
@@ -583,6 +586,11 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		if (sc.CheckToken('('))
 		{
 			return zx::decorateblocks::GateSpecialCall(identifier, ParseCallArguments(sc, cls, identifier));
+		}
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor method named without parentheses is a call with none, as in GetSpawnHealth/2.
+		else if (zx::decorateuzdoom::IsActorMethodName(identifier))
+		{
+			return new FxFunctionCall(NULL, identifier, new FArgumentList, sc);
 		}
 		else
 		{
