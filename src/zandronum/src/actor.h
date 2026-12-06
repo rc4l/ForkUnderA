@@ -52,6 +52,7 @@
 #include "g_level.h"
 #include "tflags.h"
 #include "p_attackextent.h"
+#include "features/hitshape/computation/hitshape_compute.h"
 
 // [AK] Needed for std::numeric_limits in the IDList class.
 #include <cstdint>
@@ -704,6 +705,17 @@ enum
 	FUAF_BURROWDEADENDS	= 0x00000200,	// with no way out in reach, digs in and dies there instead of exploding at the face
 	FUAF_BURROWGRAVITY	= 0x00000400,	// keeps its gravity arc inside the solid instead of a straight line
 	FUAF_BOUNCEBEFOREBURROW = 0x00000800,	// bounces where it can, burrowing only where it would not bounce or its last bounce would end it
+	// [MGOOOOOO] The sticky set (features/sticky): four surfaces in zx::sticky::Surface's order, then whom it spares, how it rides, and the victim's refusal.
+	FUAF_STICKTOWALLS	= 0x00001000,	// sticks to a wall it strikes
+	FUAF_STICKTOFLOORS	= 0x00002000,	// sticks to a floor it falls onto
+	FUAF_STICKTOCEILINGS	= 0x00004000,	// sticks to a ceiling it rises into
+	FUAF_STICKTOACTORS	= 0x00008000,	// sticks to an actor it strikes
+	FUAF_STICKY			= 0x0000F000,	// all four surfaces
+	FUAF_STICKENEMIESONLY = 0x00010000,	// explodes on the shooter's allies, sticking to enemies alone
+	FUAF_STICKFOLLOWANGLE = 0x00020000,	// its offset and facing turn with its host
+	FUAF_STICKPASTDEATH	= 0x00040000,	// stays on a host that died, until the body is gone
+	FUAF_STICKFACESURFACE = 0x00080000,	// turns to face out of what it stuck to
+	FUAF_STICKPROOF		= 0x00100000,	// on the victim: nothing sticks to it
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -1037,6 +1049,7 @@ struct ZxActorExt
 	int TorqueGear = 0;		// [Doruk-Aksoy] MBF's gear for a corpse sliding off a ledge (features/corpse-slide), unsaved, as a load only restarts its slide at full strength
 	float SpriteOffsetX = 0.f, SpriteOffsetY = 0.f;	// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset's shift of its sprite, +X right and +Y down
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
+	int HitSides = 0;		// [MGOOOOOO] features/hitshape: fua_HitSides, its attack hitbox's side count, 0 for the box
 	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
 
 	// [MGOOOOOO] features/burrow: the four properties (BurrowDistance's base default of 128 as raw 16.16), what DECORATE and ACS read of a running burrow, and the run itself.
@@ -1046,6 +1059,15 @@ struct ZxActorExt
 	fixed_t BurrowDepth = 0, BurrowExitX = 0, BurrowExitY = 0, BurrowExitZ = 0;
 	FTextureID BurrowEntryTexture, BurrowExitTexture;
 	zx::burrow::BurrowRun BurrowRun;
+
+	// [MGOOOOOO] features/sticky: what DECORATE and ACS read of a stick, how many are stuck to this actor, its StickHostAlpha, and the stick itself (its host, anchor, flags, sector or polyobject, line and kept angle).
+	int StuckTo = 0, StuckTics = 0, StuckCount = 0;
+	fixed_t StuckOffsetX = 0, StuckOffsetY = 0, StuckOffsetZ = 0;
+	fixed_t StickHostAlpha = 65536;
+	mutable TObjPtr<AActor> StickHost = nullptr;
+	int StickAnchor = 0, StickFlags = 0, StickRef = -1, StickLine = -1;
+	angle_t StickAngle = 0;
+	int StickPass = 0;	// [MGOOOOOO] The last end-of-tic pass that placed it, unsaved, so a chain places each host once and first.
 
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; BurrowEntryTexture.SetNull(); BurrowExitTexture.SetNull(); }
 
@@ -1469,6 +1491,8 @@ public:
 	// [MGOOOOOO] True when the attack hitbox is larger than the physical box, so an occlusion check
 	// is needed to stop the widened box hitting through thin geometry. Smaller/equal boxes skip it.
 	bool AttackHitboxEnlarged() const { return AttackHitboxIsEnlarged(GetAttackRadius(), radius, GetAttackHeight(), height); }
+	// [MGOOOOOO] features/hitshape: how many sides its attack hitbox has across the map, 4 for the box.
+	int GetAttackSides() const { return zx::hitshape::ComputeHitSides(Ext().HitSides); }
 	int				projectileKickback;
 	ActorFlags8		flags8;			// [Doruk-Aksoy] UZDoom's flags8 (see MF8_* above).
 	ActorFlags9		flags9;			// [Doruk-Aksoy] UZDoom's flags9 (see MF9_* above).
@@ -1640,6 +1664,8 @@ public:
 	// projectilepassradius/height) at runtime. Relinks because the blockmap link
 	// radius is MAX(radius, GetAttackRadius()); the extent itself is server-authoritative.
 	void SetHitSize (fixed_t hitradius, fixed_t hitheight);
+	// [MGOOOOOO] features/hitshape: changes its attack hitbox's side count, server-authoritative like the extent and needing no relink.
+	void SetHitSides (int hitsides);
 	void AdjustFloorClip ();
 	virtual void SetOrigin (fixed_t x, fixed_t y, fixed_t z);
 	bool InStateSequence(FState * newstate, FState * basestate);

@@ -504,3 +504,19 @@ Command FuaThingBurrow
 	Long t
 	Byte flags
 EndCommand
+
+# [MGOOOOOO] features/sticky: an actor's stick as the server decided it (zx::sticky::WireStick), its host by net id and its offset as raw 16.16, or its release; its id is appended last.
+Command FuaThingStick
+	ExtendedCommand
+	Actor actor
+	Byte anchor
+	Byte stuckTo
+	Byte flags
+	Long ref
+	Long line
+	Long offsetX
+	Long offsetY
+	Long offsetZ
+	Long angle
+	Long tics
+EndCommand

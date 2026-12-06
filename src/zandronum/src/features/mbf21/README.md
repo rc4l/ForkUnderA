@@ -341,7 +341,8 @@ infighting setting. Saves before 4560 are converted when loaded.
 - `fuactl scenarios mbfdehflags` (`tools/fuactl/scenarios/mbfdehflags.mjs`): two missiles a script drops, given
   `BOUNCES` by `A_AddFlags`, must rebound to MBF's factor squared of their drop (plain and FLOAT with DROPOFF). The
   colour bits must give the standard translation and read back, and MISSILE added after BOUNCES must make the bounce
-  classic. Checked offline and on a server and its clients, the legacy netcode and snapshots.
+  classic. Checked offline and on a server and its clients, the legacy netcode and snapshots, and at
+  snapshot level 3 on each client's mirrors, since a level-3 client holds no legacy actor.
 - `fuactl scenarios mbfdehpatch` (`tools/fuactl/scenarios/mbfdehpatch.mjs`): a patch and ACS checks, on the game's own
   side, offline and on a server:
   - BOSS's splash immunity, and HIGHERMPROB not setting MISSILEEVENMORE;

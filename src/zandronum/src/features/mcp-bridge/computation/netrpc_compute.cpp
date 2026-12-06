@@ -67,7 +67,12 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
 		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
-		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") + "}";
+		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
+		(row.material.empty() ? "" : ",\"mat\":" + Quoted(row.material)) +
+		(row.ownUniforms != 0 ? ",\"uni\":" + std::to_string(row.ownUniforms) : "") +
+		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
+		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +
+		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }

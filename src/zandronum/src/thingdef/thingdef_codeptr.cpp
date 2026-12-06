@@ -116,6 +116,7 @@
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
+#include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
 
 static FRandom pr_camissile ("CustomActorfire");
@@ -3878,6 +3879,39 @@ DEFINE_ACTION_FUNCTION(AActor, A_fua_ResetTranslation)
 
 //===========================================================================
 //
+// A_fua_Stick, A_fua_Unstick
+//
+// [MGOOOOOO] features/sticky: sticks the caller to the actor a pointer names, where it is or at an offset (FUA_STICK_ flags), and lets it go.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_fua_Stick)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_INT(ptr, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_FIXED(xofs, 2);
+	ACTION_PARAM_FIXED(yofs, 3);
+	ACTION_PARAM_FIXED(zofs, 4);
+
+	// [MGOOOOOO] The server decides a stick and tells its clients.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	ACTION_SET_RESULT(zx::sticky::StickTo(self, COPY_AAPTR(self, ptr), flags, FIXED2DBL(xofs), FIXED2DBL(yofs), FIXED2DBL(zofs)));
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_fua_Unstick)
+{
+	// [MGOOOOOO] The server decides a release and tells its clients.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	ACTION_SET_RESULT(zx::sticky::Unstick(self));
+}
+
+//===========================================================================
+//
 // A_FadeIn
 //
 // Fades the actor in
@@ -3916,7 +3950,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeIn)
 	{
 		if ( renderStyleChanged )
 			SERVERCOMMANDS_SetThingProperty( self, APROP_RenderStyle );
-		SERVERCOMMANDS_SetThingProperty( self, APROP_Alpha );
+		zx::netreplication::SendFadedAlpha( self );
 	}
 
 	// [rc4l] uzdoom@08570ec48: FTF_CLAMP pins alpha at 1.0, FTF_REMOVE destroys once opaque.
@@ -3972,7 +4006,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeOut)
 	{
 		if ( renderStyleChanged )
 			SERVERCOMMANDS_SetThingProperty( self, APROP_RenderStyle );
-		SERVERCOMMANDS_SetThingProperty( self, APROP_Alpha );
+		zx::netreplication::SendFadedAlpha( self );
 	}
 
 	// [BB] Only destroy the actor if it's not needed for a map reset. Otherwise just hide it.
@@ -4045,7 +4079,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FadeTo)
 		if ( self->RenderStyle.Flags != oldrenderstyleflags )
 			SERVERCOMMANDS_SetThingProperty( self, APROP_RenderStyle );
 		if ( self->alpha != oldalpha )
-			SERVERCOMMANDS_SetThingProperty( self, APROP_Alpha );
+			zx::netreplication::SendFadedAlpha( self );
 	}
 
 	// [EP] Only destroy the actor if it's not needed for a map reset. Otherwise just hide it.
@@ -4181,7 +4215,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSize)
 
 //===========================================================================
 //
-// A_SetHitSize(float hitradius = -1, float hitheight = -1)
+// A_SetHitSize(float hitradius = -1, float hitheight = -1, int hitsides = -1)
 //
 // Changes the actor's attack extent (HitRadius / HitHeight) at runtime. A
 // negative value keeps the current dimension; 0 clears it so the extent falls
@@ -4190,12 +4224,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSize)
 // [ZandroX] The attack extent is server-authoritative (see AActor::SetHitSize),
 // so -- like the HitRadius/HitHeight DECORATE properties -- it is not broadcast.
 //
+// [MGOOOOOO] features/hitshape: hitsides sets fua_HitSides the same way, -1 keeping it and 0 returning to the box.
+//
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetHitSize)
 {
-	ACTION_PARAM_START(2);
+	ACTION_PARAM_START(3);
 	ACTION_PARAM_FIXED(hitradius, 0);
 	ACTION_PARAM_FIXED(hitheight, 1);
+	ACTION_PARAM_INT(hitsides, 2);
 
 	// [ZandroX] Server-authoritative: pure clients keep the class default.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
@@ -4206,6 +4243,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetHitSize)
 	hitheight = ActorResize::ComputeResolvedDimension( hitheight, self->projectilepassheight );
 
 	self->SetHitSize( hitradius, hitheight );
+	if ( hitsides >= 0 )
+		self->SetHitSides( hitsides );
 }
 
 //===========================================================================

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 MobiusU9B
 #include "features/crosshair/computation/viewsweep_compute.h"
+#include "features/hitshape/computation/hitshape_compute.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,21 @@ namespace
 		return tEnter <= tExit;
 	}
 
+	// [MGOOOOOO] Sets [tEnter, tExit] to where the whole line is inside the box's hit shape across the map, false when it never is.
+	bool ClipAcross(const SweepRay &ray, const SweepBox &box, double &tEnter, double &tExit)
+	{
+		tEnter = -std::numeric_limits<double>::infinity();
+		tExit = std::numeric_limits<double>::infinity();
+		if (zx::hitshape::ComputeHitSides(box.sides) == zx::hitshape::kHitSidesBox) {
+			return ClipAxis(ray.x, ray.dx, box.x - box.radius, box.x + box.radius, tEnter, tExit)
+				&& ClipAxis(ray.y, ray.dy, box.y - box.radius, box.y + box.radius, tEnter, tExit);
+		}
+		const zx::hitshape::HitSpan span = zx::hitshape::ComputeHitRaySpan(ray.x - box.x, ray.y - box.y, ray.dx, ray.dy, box.radius, box.sides);
+		tEnter = span.enter;
+		tExit = span.exit;
+		return span.hit;
+	}
+
 	// [MobiusU9B] The span [tEnter, tExit] of the whole line that lies inside box, false when none does or the box has no size.
 	bool ClipBox(const SweepRay &ray, const SweepBox &box, double &tEnter, double &tExit)
 	{
@@ -37,10 +53,7 @@ namespace
 		if (!(box.radius > 0.0) || !(box.height > 0.0)) {
 			return false;
 		}
-		tEnter = -std::numeric_limits<double>::infinity();
-		tExit = std::numeric_limits<double>::infinity();
-		return ClipAxis(ray.x, ray.dx, box.x - box.radius, box.x + box.radius, tEnter, tExit)
-			&& ClipAxis(ray.y, ray.dy, box.y - box.radius, box.y + box.radius, tEnter, tExit)
+		return ClipAcross(ray, box, tEnter, tExit)
 			&& ClipAxis(ray.z, ray.dz, box.z, box.z + box.height, tEnter, tExit);
 	}
 }

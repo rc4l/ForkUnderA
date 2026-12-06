@@ -116,6 +116,13 @@ ACTOR Actor native //: Thinker
 	native fixed_t BurrowExitX;
 	native fixed_t BurrowExitY;
 	native fixed_t BurrowExitZ;
+	// [MGOOOOOO] What holds a stuck actor, for how long and where, and how many are stuck to this one (features/sticky).
+	native int StuckTo;
+	native int StuckTics;
+	native int StuckCount;
+	native fixed_t StuckOffsetX;
+	native fixed_t StuckOffsetY;
+	native fixed_t StuckOffsetZ;
 
 	// Meh, MBF redundant functions. Only for DeHackEd support.
 	action native A_Turn(float angle = 0);
@@ -328,13 +335,16 @@ ACTOR Actor native //: Thinker
 	action native A_SetRenderStyle(float alpha, int style);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 	action native A_SetTranslation(name transname);
 	action native A_fua_ResetTranslation();
+	// [MGOOOOOO] Sticks the caller to the actor a pointer names, and lets it go (features/sticky).
+	action native A_fua_Stick(int ptr = AAPTR_TRACER, int flags = 0, float x = 0, float y = 0, float z = 0);
+	action native A_fua_Unstick();
 	action native A_FadeIn(float reduce = 0.1, int flags = 0);
 	action native A_FadeOut(float reduce = 0.1, int flags = 1); //bool remove == true
 	action native A_FadeTo(float target, float amount = 0.1, int flags = 0);
 	action native A_SetScale(float scalex, float scaley = 0, int ptr = AAPTR_DEFAULT, bool usezero = false);
 	action native A_SetMass(int mass);
 	action native A_SetSize(float newradius = -1, float newheight = -1, bool testpos = false);
-	action native A_SetHitSize(float hitradius = -1, float hitheight = -1);
+	action native A_SetHitSize(float hitradius = -1, float hitheight = -1, int hitsides = -1);
 	// [MGOOOOOO] Ripper controls (features/ripper). A_SetRipperLevel/A_SetRipMin/A_SetRipMax match
 	// GZDoom/UZDoom; A_ResetRipCounters clears this projectile's spent budgets and victim ledger.
 	action native A_SetRipperLevel(int level);

@@ -82,13 +82,14 @@ static void fuzz_Finding(const char* tag, const char* what)
 // is visible.
 enum
 {
-	R_RECORD, R_LEAVE, R_ENTER, R_TARGET, R_GROUPS, R_APPEARWIDE, R_BRANCH, R_PSPRITE,
-	R_LOCAL, R_SKIP, R_MOVERHDR, R_MOVERBODY, R_POLY, R_COSGENERIC, R_COSBLOOD,
+	R_RECORD, R_LEAVE, R_ENTER, R_TARGET, R_VELFRAC, R_GROUPS, R_APPEARWIDE, R_BRANCH,
+	R_PSPRITE, R_LOCAL, R_SKIP, R_MOVERHDR, R_MOVERBODY, R_POLY, R_COSGENERIC, R_COSBLOOD,
 	R_ZSNAPOPEN, R_ZSNAPRECORD, R_CSNAPOPEN, R_CSNAPRECORD, R_WIDEFRAME, R_COUNT
 };
 static const char* const g_reachName[R_COUNT] =
 {
-	"records", "leaves", "enters", "targets", "groups", "wide appear", "branch",
+	"records", "leaves", "enters", "targets", "velocity remainders", "groups", "wide appear",
+	"branch",
 	"psprite", "local", "skipped", "mover header", "mover body", "poly",
 	"cosmetic generic", "cosmetic blood", "zsnap open", "zsnap record", "csnap open",
 	"csnap record", "walks in a wide frame"
@@ -281,6 +282,14 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 				off += 2;
 				++g_reach[R_TARGET];
 			}
+			if (fullMask & SNAPGRP_EXACTVEL)
+			{
+				SnapVelFrac frac;
+				if (!ReadVelFrac(pData + off, size - off, frac))
+					return;
+				off += SNAP_ENTER_VELFRAC_BYTES;
+				++g_reach[R_VELFRAC];
+			}
 		}
 		unsigned int need = 0;
 		if (!GroupBytesRead(g_frame, mask, pData + off, size - off, need))
@@ -292,7 +301,7 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 			+ ((mask & SNAPGRP_RENDER) ? SNAP_GRPB_RENDER : 0))
 			++g_reach[R_APPEARWIDE];
 		fuzz_Read<SnapEntityState>("groups", pData + off, need, [&](const BYTE* q, SnapEntityState& o)
-			{ ReadGroups(q, g_frame, o, mask); });
+			{ SnapFlagWords fw; ReadGroups(q, g_frame, o, mask, &fw); });
 		off += need;
 	}
 }

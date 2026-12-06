@@ -34,6 +34,7 @@ struct SweepBox
 	double z;
 	double radius;
 	double height;
+	int sides = 0;	// [MGOOOOOO] its hit shape's side count (features/hitshape), 0 or 4 for the box
 };
 
 // [MobiusU9B] Where a ray enters a box, in lengths of its direction, which are map units for a unit direction.

@@ -65,14 +65,19 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   with its colocated `*_test.cpp`.
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
-    `ComputeMirrorRenderWord`), all but `RF_INVISIBLE`, which `SNAPMISC_INVISIBLE` and the trail-smoke
-    rule set just after. `decorateflags`' snapshot config compares each client's mirrors with the
-    server's render words and fails without it. Level 3 needs the record to carry the words.
+    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set
+    `RF_INVISIBLE` just after, and `RF_FULLBRIGHT` is the mirror's own `SetState`'s, as the copy's
+    state is assigned, not entered. `decorateflags`' snapshot config compares each client's mirrors
+    with the server's render words and fails without the rule, and its bright-cycling actor holds
+    each mirror's bright bit to the frame it draws at levels 2 and 3. At level 3 the record's FLAGS
+    group carries the flag words instead (`decorateflags`' level-3 config, `netdehflags`' `level3`).
   - The record carries velocity in quarter units (`QuantVel`). A legacy copy keeps the exact
     velocity its spawn command gave it while that rounds to the record's step, and its mirror
     takes it the same way (`ComputeHeldVelocity`), so a client's scripts and particle trails read
-    the server's velocity. `netmissiles` fails on both copies without it. Level 3, with no legacy
-    spawn, still holds the step.
+    the server's velocity. `netmissiles` fails on both copies without it. At level 3, with no
+    legacy spawn, a missile's enter carries each axis's remainder below its step, from which the
+    mirror takes the exact velocity to keep (`netmissiles` and `mbfuzalign` at level 3, which read
+    1.5 for 1.375 without it).
   - `ComputeAnchorStart`, in the smoothing unit, is the mirror interpolation rule's start pose, and
     both the live frame and the replay's analysis call it so that `fua_csnap_analyze ... anchor`
     measures what a client actually draws. Two things about it are deliberate and easy to undo by
@@ -531,6 +536,22 @@ Each hook is one call from a stock file into the module, listed here as it lands
     part L).
   - **A mirror is friendly as the server's actor is** at level 3: `misc` bit 7 carries
     `MF_FRIENDLY`, so the queries' `FQ_FRIENDLY` and `FQ_HOSTILE` read it (`netacsqueries`).
+  - **A mirror's flag words are the server's** at level 3, where the legacy `SetThingFlags` is
+    suppressed: the record's FLAGS group carries each word's difference from the class's, but for
+    the bits the module sets on a mirror, `MF_FRIENDLY` and the engine-internal list in
+    `computation/flags_compute.cpp`, the one place to edit it. The server's `[snap] flags` line
+    counts records per flag bit over each window, and `[snap] flags forced` the forced bits a
+    non-player actor changed after its enter, by class, at any level; no fuactl parser reads
+    either.
+  - **A mirror is as big as the server's actor** at every level: the record's SIZE group carries
+    a non-player's radius and height off the class's, which the mirror takes through `SetSize`, so
+    its wall clamp and collision read the server's size, not its class's. A player mirror takes
+    its legacy pawn's radius, and its crouch that pawn's standing height (`netacsposition`, which
+    fails at level 2 with `fua_debug_netdrop=232/70` without it).
+  - **A mirror sinks as far as the server's actor** at every level: the record's FLOORCLIP group
+    carries every actor's floorclip, which the mirror takes on every take, since no mirror runs
+    `P_HitWater` or the sinking actions (`netsmallclip`, whose splash mirror sinks 0 units, not
+    12, at levels 2 and 3 without it).
   - **A client script's removal hides a standing mirror** as it removes a stock client's copy:
     the mirror is destroyed and its id marked, so none is made for it again, whatever records
     arrive, until the entity leaves or a new one takes the id (`netacsqueries`, `netacstraces`,
@@ -576,9 +597,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
       class change under an id is another actor, or a player's body behind its pawn.
   - Senders now suppressed at level 3, of those this section once listed: `SetThingFrame` and
     `SetThingFrameNF` (the record's `qstate` and `qtics` decide the frame), and the five
-    properties no record field carries yet -- `SetThingSize`, `SetThingScale`,
-    `SetThingSpriteOrientation`, `FuaSetActorMaterial` and `FuaSetActorUniform` -- which a gated
-    client loses until the props event carries them (Phase 6 step 3).
+    properties no record field carries yet -- `SetThingSize` (SIZE carries it now),
+    `SetThingScale`, `SetThingSpriteOrientation`, `FuaSetActorMaterial` and
+    `FuaSetActorUniform` -- which a gated client loses until the props event carries them
+    (Phase 6 step 3).
   - The other misses are **deliberate**, because the snapshot already carries the effect:
     `ThingActivate` and `ThingDeactivate` on the actor (activation moves the server's actor, and
     the record carries the state and position that follow). `DamagePlayer`,
@@ -857,8 +879,37 @@ Each hook is one call from a stock file into the module, listed here as it lands
     after that is re-sent only where legacy sent `SetThingArguments` (`SuppressesLegacyArgs`
     marks the id), never for an actor rewriting its own, as Hexen's bats do (`netmirrorworld`
     part M).
+  - A stencil colour and a gravity travel there too, each off its class as legacy's joiner sends
+    them: three RGB bytes, and a signed 8.8, so a gravity of 0.3 arrives as 0.297. Neither is read
+    by the ballistic law, which keeps the class's gravity and `NOGRAVITY` (`LawGravity`).
+  - An exact alpha travels behind a second flags byte (`SNAP_PROPS_MORE`, `SNAP_PROPS2_ALPHA`) in
+    sixteen bits, only where `SetThingProperty`'s `APROP_Alpha` to everyone is suppressed
+    (`SuppressesLegacyAlpha` marks the id), and is drawn while the render word's 63rd is the one it
+    rounds to. Below level 3 legacy still sends it to the hidden copy and the mirror draws 63rds.
+    A stealth actor's flash is the render word's alone at level 3, where `FlashStealthMonster` is
+    suppressed, and is checked end to end by `netstealthflash`: a script hurts one, and each
+    client's mirror reads invisible, then flashed, then faded back within two seconds.
+    `A_FadeIn`, `A_FadeOut` and `A_FadeTo` send through `zx::netreplication::SendFadedAlpha`,
+    which forgets the mark, since a fade's every tic is the render word's.
+  - `A_CopySpriteFrame`'s sprite travels in the second byte too, with its frame and the qstate it
+    was copied in, so a mirror draws it only in that state: `SetThingSpriteFrame` marks the id at
+    any level (`SuppressesLegacySprite`), since a mirror takes its sprite from its state, and is
+    suppressed at level 3. The capture lets it go when the entity leaves the state. `GhostFrame`
+    draws it before `fua_csnap_recmirror` reads what the mirror draws, so a recording holds it.
+  - So do `A_SpriteOffset`'s offset as two floats, `A_SetViewAngle`, `Pitch` and `Roll`'s view
+    angles, and `A_SetSpriteAngle` and `A_SetSpriteRotation`'s angles, each off its class as
+    legacy's joiner sends them. The angles go in signed 1/64ths of a degree, 16 bits each, which
+    keep a whole degree exact; the BAM's top 16 bits would draw 30 as 30.001. A child that sets
+    them through `AAPTR_MASTER` reaches the mirror this way, a pointer no client holds
+    (`decorateuzdoom`'s `ZxLiveViewMaster` and `ZxLiveSpriteMaster`).
+  - With these the body is at 252 of the 255 its length byte counts: a further field needs the
+    length widened first.
   - Only what the entity holds away from its class travels: a flag left out means the class
-    default, which a mirror spawned from that class already has. The server keeps one slot an
+    default, which a mirror spawned from that class already has. A class's material is the one
+    its DECORATE `fua_Material` names, resolved as `InitActor` resolves it, on both ends: the
+    class defaults hold only the name, so comparing their `fua_material`, always 0, told every
+    actor of a material class its own material and never told one a script had cleared. The
+    server keeps one slot an
     entity in a table of 256, swept against the capture pass, with a generation from a single
     counter -- never from the slot, or a slot freed and taken by another entity could reuse a
     number a client had already been sent. Each client holds two bytes a slot, sent and
@@ -866,12 +917,17 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - The client keeps each set by NetID rather than applying and forgetting it, because the
     clients that need it never saw the change: a joiner and a re-enter. A mirror is built with
     what is known, and a set goes when its entity leaves or the map changes, since an id is
-    handed out again.
+    handed out again. A set replaces the mirror's own uniform values whole: they are let go
+    before its rows are applied, so a slot the set leaves out is the material's default, as on
+    a server that moved the actor off its material and back.
   - Radius and height are deliberately not carried: a mirror is `MF5_NOINTERACTION`, so its
     size changes nothing it draws or collides with, and the server owns every real collision.
-  - A material or a uniform only ACS sets, and no ACS compiler ships here, so the path is
-    covered by `format_test`'s codec cases and by `fua_snap_selftest`'s `entity properties`
-    block, which puts a whole event through `ApplyDelta` as a datagram carries it.
+  - A material or a uniform only ACS sets, so the codec is covered by `format_test`'s cases and
+    by `fua_snap_selftest`'s `entity properties` block, which puts a whole event through
+    `ApplyDelta` as a datagram carries it, and the path end to end by `netactorprops`, whose
+    scripts fuactl assembles: a uniform set and then dropped, with a roll, a class material
+    cleared, and an exact alpha alone, a set with nothing in its first flags byte, which a
+    capture reading that byte alone would never tell.
 - `info.h`, `FState::CallAction`: `g_pSnapActionSelf` saved, set to `self` and restored around
   the action call, so a cosmetic spawned inside an action knows what spawned it. Two stores and
   no call, this being the hottest path in the engine, and the pointer is read only by the
