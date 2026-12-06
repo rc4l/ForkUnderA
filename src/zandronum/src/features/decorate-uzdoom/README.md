@@ -603,7 +603,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 114 of 114 pass there.
+  log, so each expectation is UZDoom's own: 128 of 128 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -629,7 +629,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (114 of 114 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (128 of 128 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
