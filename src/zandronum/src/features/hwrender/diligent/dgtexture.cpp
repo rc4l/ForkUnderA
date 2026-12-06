@@ -39,6 +39,7 @@
 #include "tarray.h"
 #include "c_cvars.h"
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 
@@ -333,9 +334,12 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 	const size_t kBatch = 512;
 	std::vector<MaterialMake> batch;
 	batch.reserve(kBatch);
+	// [Doruk-Aksoy] Where the precache's time goes: pixels made, textures made, pixels sent and mipped.
+	int64_t pixelsNs = 0, createNs = 0, sendNs = 0;
 	for (size_t at = 0; at < asks.size(); at += kBatch)
 	{
 		batch.clear();
+		const int64_t t0 = zx::telemetry::NowNs();
 		zx::hwrender::MaterialIndex begun;
 		for (size_t i = at; i < asks.size() && i < at + kBatch; i++)
 		{
@@ -346,13 +350,21 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 			if (!BeginMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); continue; }
 			zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normal, (int)batch.size() - 1);
 		}
+		const int64_t t1 = zx::telemetry::NowNs();
 		std::vector<DeviceTextureAsk> made;
 		made.reserve(batch.size());
 		// [Doruk-Aksoy] RawDblPtr, as operator& hands back a proxy that dies before the textures are made.
 		for (MaterialMake &m : batch) made.push_back({ &m.td, m.name.GetChars(), m.tex.RawDblPtr() });
 		CreateDeviceTextures(made);
+		const int64_t t2 = zx::telemetry::NowNs();
 		for (MaterialMake &m : batch) FinishMaterial(m);
+		pixelsNs += t1 - t0;
+		createNs += t2 - t1;
+		sendNs += zx::telemetry::NowNs() - t2;
 	}
+	ZX_COUNT("load/precache_pixels", "ms", pixelsNs / 1e6);
+	ZX_COUNT("load/precache_create", "ms", createNs / 1e6);
+	ZX_COUNT("load/precache_send", "ms", sendNs / 1e6);
 }
 
 // [rc4l] What TexMan.PrecacheLevel marked, waiting for the level's set-up, which comes after it.
