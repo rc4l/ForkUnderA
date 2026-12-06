@@ -219,7 +219,7 @@ namespace
 	zx::crosshair::SweepBox AttackBox(AActor *actor)
 	{
 		return zx::crosshair::SweepBox{ FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z),
-			FIXED2DBL(actor->GetAttackRadius()), FIXED2DBL(actor->GetAttackHeight()) };
+			FIXED2DBL(actor->GetAttackRadius()), FIXED2DBL(actor->GetAttackHeight()), actor->GetAttackSides() };
 	}
 
 	zx::crosshair::SweepActor DescribeForSweep(AActor *actor, AActor *viewer)

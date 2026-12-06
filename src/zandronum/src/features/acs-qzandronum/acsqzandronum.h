@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Q-Zandronum's standalone ACS functions (24100-24106), by their Q-Zandronum names: footing, the network state, a script's unlagged rewind,
+// [Doruk-Aksoy] Q-Zandronum's standalone ACS functions (24110-24116), by their Q-Zandronum names: footing, the network state, a script's unlagged rewind,
 // moving sectors by tag, the campaign check and a projectile's lead.
 
 #ifndef ZX_ACSQZANDRONUM_H

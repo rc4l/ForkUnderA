@@ -13,13 +13,13 @@ namespace zx { namespace acsqz {
 // [Doruk-Aksoy] Our numbers for them; Q-Zandronum's own (149, 150, 154, 155, 157, 158, 168) are Zandronum's other functions here.
 enum
 {
-	kCheckSolidFooting = 24100,
-	kGetNetworkState = 24101,
-	kUnlaggedReconcile = 24102,
-	kUnlaggedRestore = 24103,
-	kTagActive = 24104,
-	kInCampaign = 24105,
-	kVelIntercept = 24106,
+	kCheckSolidFooting = 24110,
+	kGetNetworkState = 24111,
+	kUnlaggedReconcile = 24112,
+	kUnlaggedRestore = 24113,
+	kTagActive = 24114,
+	kInCampaign = 24115,
+	kVelIntercept = 24116,
 };
 
 // [Doruk-Aksoy] CheckSolidFooting's answers, as Q-Zandronum's CSF_ constants number them.

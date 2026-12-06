@@ -62,6 +62,11 @@ struct WorldActorRow
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
+	std::string material;   // [Kaori-Chani] its fua_Material's name, listed only when it has one
+	unsigned ownUniforms = 0;   // [Kaori-Chani] its own uniform values' mask, listed when set
+	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0
+	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
+	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

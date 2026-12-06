@@ -124,6 +124,7 @@ ZX_ACTOR_DERIVED(fixed_t, bobStrength)       // [Doruk-Aksoy] its class's FloatB
 ZX_ACTOR_DERIVED(DWORD, fillcolor)            // [Doruk-Aksoy] the stencil colour, read only for a style that draws with it (STYLEF_ColorIsFixed), since it sits in the cold fields
 ZX_ACTOR_DERIVED(fixed_t, attackRadius)
 ZX_ACTOR_DERIVED(fixed_t, attackHeight)
+ZX_ACTOR_DERIVED(int, attackSides)           // [MGOOOOOO] its hit shape's side count (features/hitshape), from the cold fields
 ZX_ACTOR_DERIVED(bool, playerBody)           // [rc4l] a player's own body, the only actor its floor tints
 ZX_ACTOR_DERIVED(bool, tintActive)           // [rc4l] its floor hurts it and nothing protects it
 ZX_ACTOR_DERIVED(FTextureID, tintTexture)    // [rc4l] the floor whose colour tints it

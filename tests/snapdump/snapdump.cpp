@@ -261,6 +261,23 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 				if ((s.argSet & (1u << a)) != 0)
 					fprintf(g_out, " a%u=%d", a, s.args[a]);
 		}
+		if (s.flags & SNAP_PROPS_STENCIL)
+			fprintf(g_out, " stencil=%06x", (unsigned int)s.stencil);
+		if (s.flags & SNAP_PROPS_GRAVITY)
+			fprintf(g_out, " gravity=%d", (int)s.gravity);
+		if (s.flags2 != 0)
+			fprintf(g_out, " propflags2=%u", (unsigned int)s.flags2);
+		if (s.flags2 & SNAP_PROPS2_ALPHA)
+			fprintf(g_out, " alpha=%u", (unsigned int)s.alpha);
+		if (s.flags2 & SNAP_PROPS2_SPRITE)
+			fprintf(g_out, " sprite=%u/%u@%u", (unsigned int)s.sprite, (unsigned int)s.frame,
+				(unsigned int)s.spriteState);
+		if (s.flags2 & SNAP_PROPS2_OFFSET)
+			fprintf(g_out, " offset=%g,%g", (double)s.offsetX, (double)s.offsetY);
+		if (s.flags2 & SNAP_PROPS2_VIEW)
+			fprintf(g_out, " view=%d,%d,%d", (int)s.viewYaw, (int)s.viewPitch, (int)s.viewRoll);
+		if (s.flags2 & SNAP_PROPS2_SPRITEANGLES)
+			fprintf(g_out, " spriteangles=%d,%d", (int)s.spriteAngle, (int)s.spriteRotation);
 		break;
 	}
 	case SNAPEV_PSPRITE:
@@ -402,6 +419,18 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 				fprintf(g_out, " target=%u", (unsigned int)Read16(pData + off));
 				off += 2;
 			}
+			// [Kaori-Chani] The velocity remainders, in 16.16 units as the wire has them.
+			if ((fullMask & SNAPGRP_EXACTVEL) != 0)
+			{
+				SnapVelFrac frac;
+				if (!ReadVelFrac(pData + off, size - off, frac))
+				{
+					fprintf(g_out, "\n");
+					return dump_Error("velfrac", off);
+				}
+				fprintf(g_out, " velfrac=%d,%d,%d", (int)frac.v[0], (int)frac.v[1], (int)frac.v[2]);
+				off += SNAP_ENTER_VELFRAC_BYTES;
+			}
 			++g_totals.enters;
 		}
 		else
@@ -417,7 +446,8 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 		}
 		SnapEntityState st;
 		memset(&st, 0, sizeof(st));
-		ReadGroups(pData + off, f, st, mask);
+		SnapFlagWords fw;
+		ReadGroups(pData + off, f, st, mask, &fw);
 
 		// Groups print in write order, each only where the mask carries it.
 		if (mask & SNAPGRP_POS)
@@ -445,6 +475,22 @@ static void dump_Walk(const SnapFrame& f, const BYTE* pData, unsigned int size,
 			fprintf(g_out, " health=%d", (int)st.health);
 		if (mask & SNAPGRP_TID)
 			fprintf(g_out, " tid=%d", (int)st.tid);
+		// [Kaori-Chani] The word mask, then each word it sets by its flags_compute.h place.
+		if (mask & SNAPGRP_FLAGS)
+		{
+			fprintf(g_out, " flags=0x%04x", (unsigned int)st.flagMask);
+			for (unsigned int k = 0; k < SNAP_FLAGWORDS; ++k)
+			{
+				if (st.flagMask & (1u << k))
+					fprintf(g_out, " f%u=0x%08x", k, (unsigned int)fw.w[k]);
+			}
+		}
+		// [Kaori-Chani] Radius and height less the class's, in sixteenths as the wire has them.
+		if (mask & SNAPGRP_SIZE)
+			fprintf(g_out, " size=%d,%d", (int)st.sizeR, (int)st.sizeH);
+		// [Kaori-Chani] The floorclip, in sixteenths as the wire has it.
+		if (mask & SNAPGRP_FLOORCLIP)
+			fprintf(g_out, " clip=%d", (int)st.floorclip);
 		fprintf(g_out, "\n");
 		off += need;
 	}

@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Q-Zandronum's standalone ACS functions at 24100-24106 (features/acs-qzandronum), offline: exit 0 when CheckSolidFooting tells the floor, an
+// [Doruk-Aksoy] Q-Zandronum's standalone ACS functions at 24110-24116 (features/acs-qzandronum), offline: exit 0 when CheckSolidFooting tells the floor, an
 // actor stood on, the air and a missing actor apart, GetNetworkState, UnlaggedReconcile, UnlaggedRestore and InCampaign give 0, TagActive sees a floor
 // mover start and finish, and VelIntercept aims straight at a still target, leads a crossing one by the law of sines, aims straight at one moving along
 // the line of fire (Q-Zandronum's NaN), and finds its target through an actor pointer.
@@ -10,8 +10,8 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 
-export const FN = { CheckSolidFooting: 24100, GetNetworkState: 24101, UnlaggedReconcile: 24102, UnlaggedRestore: 24103, TagActive: 24104, InCampaign: 24105,
-  VelIntercept: 24106, SetActorVelocity: 23 };
+export const FN = { CheckSolidFooting: 24110, GetNetworkState: 24111, UnlaggedReconcile: 24112, UnlaggedRestore: 24113, TagActive: 24114, InCampaign: 24115,
+  VelIntercept: 24116, SetActorVelocity: 23 };
 const ONE = 65536, LSPEC3 = 6, AAPTR_PLAYER1 = 0x40;
 export const TID = { box: 31, rider: 32, float: 33, missing: 99, shooter: 40, runner: 41 };
 export const MOVER_TAG = 5;

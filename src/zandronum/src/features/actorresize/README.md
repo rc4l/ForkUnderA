@@ -23,8 +23,10 @@ The [projectile-pass] `HitRadius`/`HitHeight` properties (`projectilepassradius`
 `projectilepassheight`) are runtime-adjustable the same way:
 
 - **ACS**: `SetActorProperty(tid, APROP_HitRadius/APROP_HitHeight, v)` (+ get/check).
-- **DECORATE**: `A_SetHitSize(hitradius, hitheight)` — `-1` keeps the current value, `0`
-  clears it so the extent falls back to the physical radius/height.
+- **DECORATE**: `A_SetHitSize(hitradius, hitheight, hitsides)` — `-1` keeps the current value, `0`
+  clears it so the extent falls back to the physical radius/height (and the shape to the box);
+  `hitsides` is [`features/hitshape`](../hitshape/README.md)'s `fua_HitSides`, which
+  `AActor::SetHitSides` sets without a relink and `ACTORSIZE_HITSIDES` carries in debug.
 - `AActor::SetHitSize` relinks, because the blockmap link radius is
   `MAX(radius, GetAttackRadius())` (`p_maputl.cpp`). Unlike the physical size, the attack
   extent is **server-authoritative** and not networked — matching the existing property. The

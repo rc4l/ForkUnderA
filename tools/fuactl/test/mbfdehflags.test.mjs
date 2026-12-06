@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The MBF21 flag-handling scenario: its pk3, its rebound tracking and its judges.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BALLS, DROP, CLASSIC, BOTH_COLOURS, buildMbfDehFlagsPk3, buildDehFlagsMap, trackApex, judgeApex, judgeFlags, judgeLaunch, judgeNetplay, DECORATE } from "../scenarios/mbfdehflags.mjs";
+import { BALLS, DROP, CLASSIC, GRENADE, BOTH_COLOURS, buildMbfDehFlagsPk3, buildDehFlagsMap, trackApex, judgeApex, judgeFlags, judgeLaunch, judgeNetplay, DECORATE } from "../scenarios/mbfdehflags.mjs";
 
 test("the pk3 holds the map, its drop script and the actors, the balls tagged where the script finds them", () => {
   const text = buildMbfDehFlagsPk3().toString("latin1");
@@ -38,13 +38,24 @@ test("judgeFlags reads the translation, the switched bounce and the markers off 
   assert.deepEqual(judgeFlags([], { markers: false }), ["ZxColour's translation missing, not " + BOTH_COLOURS, "ZxSwitch's bounce flags missing, not Doom's classic " + CLASSIC]);
 });
 
+// [Kaori-Chani] A level-3 client's rows: its mirrors, holding the server's translation and bounce flags.
+const mirrorsOk = [{ c: "ZxColour", tr: BOTH_COLOURS, mirror: 1 }, { c: "ZxSwitch", bounce: CLASSIC, mirror: 1 }];
+
+test("judgeFlags reads a level-3 client's mirrors, and nothing else, with mirrors", () => {
+  assert.deepEqual(judgeFlags(mirrorsOk, { markers: false, mirrors: true }), []);
+  assert.deepEqual(judgeFlags(mirrorsOk, { markers: false }), ["ZxColour's translation missing, not " + BOTH_COLOURS, "ZxSwitch's bounce flags missing, not Doom's classic " + CLASSIC]);
+  const stale = [{ c: "ZxColour", tr: 0, mirror: 1 }, { c: "ZxSwitch", bounce: GRENADE, mirror: 1 }, ...rowsOk];
+  assert.deepEqual(judgeFlags(stale, { markers: false, mirrors: true }), [`ZxColour's translation 0, not ${BOTH_COLOURS}`, `ZxSwitch's bounce flags ${GRENADE}, not Doom's classic ${CLASSIC}`]);
+});
+
 // [Doruk-Aksoy] A fake engine: each rows call steps both balls one sample through a fall to the given rebounds.
-function fake(apexLow, apexFloat) {
+// [Kaori-Chani] `after` gives each instance's rows once the falls are done.
+function fake(apexLow, apexFloat, after = () => rowsOk) {
   const low = fall("ZxBounceLow", apexLow), flt = fall("ZxBounceFloat", apexFloat);
   const at = new Map();
   return {
     waitTics: async () => {}, sleep: async () => {}, samples: low.length, exec: async () => "",
-    rows: async (c) => { const i = at.get(c) || 0; at.set(c, i + 1); return i < low.length ? [...low[i], ...flt[i]] : rowsOk; },
+    rows: async (c) => { const i = at.get(c) || 0; at.set(c, i + 1); return i < low.length ? [...low[i], ...flt[i]] : after(c); },
   };
 }
 
@@ -57,6 +68,16 @@ test("judgeLaunch passes MBF's rebounds and names the old build's", async () => 
 
 test("judgeNetplay judges the server and each client, the markers on the server alone", async () => {
   const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player", player: 0 }] };
-  const r = await judgeNetplay(set, "MAP01 lan", fake(DROP * 0.2, DROP * 0.72));
+  const r = await judgeNetplay(set, "MAP01 lan", {}, fake(DROP * 0.2, DROP * 0.72));
   assert.equal(r.failed, 0, r.line);
+});
+
+test("judgeNetplay at level 3 reads each client's mirrors, and the server's own actors", async () => {
+  const set = { server: { c: "s", role: "server" }, clients: [{ c: "p", role: "player", player: 0 }] };
+  const snap3 = { config: { serverCvars: { fua_snap_nolegacy: 3 } } };
+  const after = (c) => (c === "s" ? rowsOk : mirrorsOk);
+  const r = await judgeNetplay(set, "MAP01 snap3", snap3, fake(DROP * 0.2, DROP * 0.72, after));
+  assert.equal(r.failed, 0, r.line);
+  const below = await judgeNetplay(set, "MAP01 snap", { config: { serverCvars: { fua_snap_nolegacy: 2 } } }, fake(DROP * 0.2, DROP * 0.72, after));
+  assert.match(below.line, /^FAIL MAP01 snap: .*ZxColour's translation missing/);
 });

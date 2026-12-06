@@ -145,7 +145,8 @@
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] fua_SetHudHidden, 24080
 #include "features/burrow/burrow.h"   // [MGOOOOOO] fua_BurrowProbe, fua_BurrowTexture, fua_BurrowAbort, 24090-24092
-#include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24100-24106
+#include "features/sticky/sticky.h"   // [MGOOOOOO] fua_Stick, fua_Unstick, fua_StickHost, fua_StickInfo, 24100-24103
+#include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24110-24116
 #include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include <cstddef>
@@ -5162,6 +5163,12 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 			actor->SetHitSize( actor->projectilepassradius, value );
 		break;
 
+	// [MGOOOOOO] features/hitshape: server-authoritative like the extent above.
+	case APROP_FUA_HitSides:
+		if ( actor->GetAttackSides() != zx::hitshape::ComputeHitSides( value ))
+			actor->SetHitSides( value );
+		break;
+
 	case APROP_ReactionTime:
 		actor->reactiontime = value;
 		break;
@@ -5255,6 +5262,11 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 	case APROP_FUA_BurrowExitTime:
 	case APROP_FUA_BurrowCount:
 		zx::burrow::SetProperty( actor, property, value );
+		break;
+
+	// [MGOOOOOO] features/sticky: sent when it changed, since each client draws it for its own view.
+	case APROP_FUA_StickHostAlpha:
+		zx::sticky::SetHostAlpha( actor, value );
 		break;
 
 	// [Doruk-Aksoy] uzdoom@d09ec5a930, kept on the server since only it deals damage.
@@ -5404,6 +5416,8 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FUA_BurrowEnterTime:
 	case APROP_FUA_BurrowExitTime:
 	case APROP_FUA_BurrowCount:	return zx::burrow::GetProperty(actor, property);
+	case APROP_FUA_StickHostAlpha:	return zx::sticky::HostAlpha(actor);
+	case APROP_FUA_HitSides:	return actor->GetAttackSides();	// [MGOOOOOO] features/hitshape
 
 	default:				return 0;
 	}
@@ -5466,6 +5480,8 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_BurrowEnterTime:
 		case APROP_FUA_BurrowExitTime:
 		case APROP_FUA_BurrowCount:
+		case APROP_FUA_StickHostAlpha:
+		case APROP_FUA_HitSides:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 
@@ -6078,8 +6094,13 @@ enum EACSFunctions
 	ACSF_fua_BurrowProbe = 24090,		// (int h, fixed distance [, fixed angle [, fixed pitch [, int surfaces]]])
 	ACSF_fua_BurrowTexture,				// (int h, int face)
 	ACSF_fua_BurrowAbort,				// (int h [, int how])
+	// [MGOOOOOO] features/sticky: sticking an actor to another and letting it go, its host, and what holds it.
+	ACSF_fua_Stick = 24100,				// (int h, int host [, int flags [, fixed x, fixed y, fixed z]])
+	ACSF_fua_Unstick,					// (int h)
+	ACSF_fua_StickHost,					// (int h)
+	ACSF_fua_StickInfo,					// (int h, int what)
 	// [Doruk-Aksoy] features/acs-qzandronum: Q-Zandronum's standalone functions by their names, at numbers of ours since theirs are Zandronum's other functions.
-	ACSF_CheckSolidFooting = 24100,		// (int tid [, fixed threshold])
+	ACSF_CheckSolidFooting = 24110,		// (int tid [, fixed threshold])
 	ACSF_GetNetworkState,				// ()
 	ACSF_UnlaggedReconcile,				// (int tid)
 	ACSF_UnlaggedRestore,				// (int tid)
@@ -6104,6 +6125,8 @@ static_assert(ACSF_fua_SetHudHidden == zx::hudhidden::kSetHudHidden, "fua_SetHud
 static_assert(ACSF_fua_BurrowProbe == zx::burrow::kBurrowProbe && ACSF_fua_BurrowTexture == zx::burrow::kBurrowTexture && ACSF_fua_BurrowAbort == zx::burrow::kBurrowAbort
 	&& APROP_FUA_BurrowDistance == zx::burrow::kAPropBurrowDistance && APROP_FUA_BurrowEnterTime == zx::burrow::kAPropBurrowEnterTime
 	&& APROP_FUA_BurrowExitTime == zx::burrow::kAPropBurrowExitTime && APROP_FUA_BurrowCount == zx::burrow::kAPropBurrowCount, "the burrow functions and properties keep their numbers");
+static_assert(ACSF_fua_Stick == zx::sticky::kStick && ACSF_fua_Unstick == zx::sticky::kUnstick && ACSF_fua_StickHost == zx::sticky::kStickHost
+	&& ACSF_fua_StickInfo == zx::sticky::kStickInfo && APROP_FUA_StickHostAlpha == zx::sticky::kAPropStickHostAlpha, "the sticky functions and property keep their numbers");
 static_assert(ACSF_CheckSolidFooting == zx::acsqz::kCheckSolidFooting && ACSF_GetNetworkState == zx::acsqz::kGetNetworkState && ACSF_UnlaggedReconcile == zx::acsqz::kUnlaggedReconcile
 	&& ACSF_UnlaggedRestore == zx::acsqz::kUnlaggedRestore && ACSF_TagActive == zx::acsqz::kTagActive && ACSF_InCampaign == zx::acsqz::kInCampaign && ACSF_VelIntercept == zx::acsqz::kVelIntercept,
 	"the Q-Zandronum functions keep their numbers");
@@ -7658,6 +7681,27 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		{
 			AActor *actor = zx::acshandles::ActorOf( args[0] );
 			return actor != NULL && zx::burrow::Abort( actor, argCount > 1 ? args[1] : zx::burrow::ABORT_DieInside );
+		}
+
+		// [MGOOOOOO] features/sticky: a stick and a release only where it is decided, the host and what holds it read on each machine.
+		case ACSF_fua_Stick:
+			return zx::sticky::StickTo( zx::acshandles::ActorOf( args[0] ), zx::acshandles::ActorOf( args[1] ), argCount > 2 ? args[2] : 0,
+				argCount > 3 ? FIXED2DBL( args[3] ) : 0, argCount > 4 ? FIXED2DBL( args[4] ) : 0, argCount > 5 ? FIXED2DBL( args[5] ) : 0 );
+
+		case ACSF_fua_Unstick:
+			return zx::sticky::Unstick( zx::acshandles::ActorOf( args[0] ));
+
+		case ACSF_fua_StickHost:
+		{
+			AActor *actor = zx::acshandles::ActorOf( args[0] );
+			AActor *host = actor != NULL ? zx::sticky::HostOf( actor ) : NULL;
+			return host != NULL ? zx::acshandles::HandleFor( host ) : 0;
+		}
+
+		case ACSF_fua_StickInfo:
+		{
+			AActor *actor = zx::acshandles::ActorOf( args[0] );
+			return actor != NULL ? zx::sticky::Info( actor, args[1] ) : 0;
 		}
 
 		// [Doruk-Aksoy] features/acs-qzandronum: Q-Zandronum's standalone functions.

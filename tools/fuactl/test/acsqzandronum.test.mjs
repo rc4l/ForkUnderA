@@ -6,9 +6,9 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 const GOOD = WANT.map((w) => (Array.isArray(w) ? w[0] : w));
 
-test("the Q-Zandronum functions sit at 24100-24106 and every check has its answer", () => {
+test("the Q-Zandronum functions sit at 24110-24116 and every check has its answer", () => {
   assert.deepEqual(["CheckSolidFooting", "GetNetworkState", "UnlaggedReconcile", "UnlaggedRestore", "TagActive", "InCampaign", "VelIntercept"].map((n) => FN[n]),
-    [24100, 24101, 24102, 24103, 24104, 24105, 24106]);
+    [24110, 24111, 24112, 24113, 24114, 24115, 24116]);
   assert.equal(CHECKS.length, WANT.length);
 });
 

@@ -9,6 +9,7 @@
 class AActor;
 struct FState;
 struct MoveThingData;
+namespace zx { namespace sticky { struct WireStick; } }
 
 namespace zx { namespace netreplication {
 
@@ -29,6 +30,9 @@ void SendThingAngle(AActor *actor, bool evenZero = false);
 
 // [rc4l] An actor property a script changed, on a server: the new value to every client (SVC_SETTHINGPROPERTY).
 void SendThingProperty(AActor *actor, int property);
+
+// [Kaori-Chani] A fade's alpha, sent every tic: the snapshot's props leave it to the render word.
+void SendFadedAlpha(AActor *actor);
 
 // [Doruk-Aksoy] A player pawn's field a script wrote (features/acs-player-fields), on a server: to every client, or to `client` alone when it is not negative.
 void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client);
@@ -60,6 +64,12 @@ void SendThingBurrow(AActor *actor, int client);
 // [MGOOOOOO] features/burrow: a missile out of its tunnel, on a server: its place and velocity exactly to every client.
 void SendBurrowedOut(AActor *actor);
 
+// [MGOOOOOO] features/sticky: an actor's stick or release, on a server: to every client, or to `client` alone with the frame it is in when it is not negative.
+void SendThingStick(AActor *actor, const zx::sticky::WireStick &stick, int client);
+
+// [MGOOOOOO] features/sticky: an actor let go, on a server: its place and velocity exactly to every client.
+void SendUnstuck(AActor *actor);
+
 // [Doruk-Aksoy] A walker whose direction a server's AI dropped (MBF's smart move), on a server: its place and direction to every client.
 void SendWalkerTurned(AActor *actor);
 
@@ -74,6 +84,9 @@ void SendMovedThing(AActor *actor, const MoveThingData &before);
 
 // [Doruk-Aksoy] An actor a script or a state resized, on a server: the dimensions that changed to every client (SVC2_SETTHINGSIZE), unless only its own client handles it.
 void SendThingSize(AActor *actor, bool radius, bool height);
+
+// [MGOOOOOO] An actor's attack box changed on a server: the ACTORSIZE_HIT* parts in sizeflags to every client, only while the hitbox overlay's debug feed is on.
+void SendAttackBox(AActor *actor, int sizeflags);
 
 // [rc4l] A puff a server spawned, to its clients in state (STATE_SPAWN or the one it jumped to) as ComputePuffSend says, flags its P_SpawnPuff flags.
 void SendPuff(AActor *puff, AActor *source, unsigned state, int flags);

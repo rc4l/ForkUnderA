@@ -15,6 +15,7 @@ struct TicBoxRecord
 	float x, y, z;
 	float radius, height;
 	float attackRadius, attackHeight;
+	int attackSides;	// [MGOOOOOO] its hit shape's side count (features/hitshape)
 	bool missile;
 	int expiryTic;
 };

@@ -133,10 +133,14 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24090), 2);   // [MGOOOOOO] fua_BurrowProbe
 	EXPECT_EQ(Needed(24091), 2);   // [MGOOOOOO] fua_BurrowTexture
 	EXPECT_EQ(Needed(24092), 1);   // [MGOOOOOO] fua_BurrowAbort
-	EXPECT_EQ(Needed(24100), 1);   // [Doruk-Aksoy] CheckSolidFooting
-	EXPECT_EQ(Needed(24101), 0);   // [Doruk-Aksoy] GetNetworkState
-	EXPECT_EQ(Needed(24103), 0);   // [Doruk-Aksoy] UnlaggedRestore reads none
-	EXPECT_EQ(Needed(24106), 3);   // [Doruk-Aksoy] VelIntercept
+	EXPECT_EQ(Needed(24100), 2);   // [MGOOOOOO] fua_Stick
+	EXPECT_EQ(Needed(24101), 1);   // [MGOOOOOO] fua_Unstick
+	EXPECT_EQ(Needed(24102), 1);   // [MGOOOOOO] fua_StickHost
+	EXPECT_EQ(Needed(24103), 2);   // [MGOOOOOO] fua_StickInfo
+	EXPECT_EQ(Needed(24110), 1);   // [Doruk-Aksoy] CheckSolidFooting
+	EXPECT_EQ(Needed(24111), 0);   // [Doruk-Aksoy] GetNetworkState
+	EXPECT_EQ(Needed(24113), 0);   // [Doruk-Aksoy] UnlaggedRestore reads none
+	EXPECT_EQ(Needed(24116), 3);   // [Doruk-Aksoy] VelIntercept
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)
