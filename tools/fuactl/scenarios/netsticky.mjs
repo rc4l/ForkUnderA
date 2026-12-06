@@ -7,7 +7,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
-import { drawnRows, snapLevel } from "./netburrow.mjs";
+import { drawnRows } from "./netburrow.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
@@ -239,8 +239,8 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: on its own host at the server's offset`);
     if (faults.length) failed++;
   }
-  // [Kaori-Chani] At level 3 the StickHostAlpha reaches the mirror itself, as no legacy copy holds it.
-  if (MAPS[map].viewAlpha && snapLevel(config) >= 3) {
+  // [Kaori-Chani] Under the snapshot the drawn mirror's view alpha reads the stick, which the hidden legacy copy holds at level 2 and the mirror itself at level 3.
+  if (MAPS[map].viewAlpha && readsMirrors(config)) {
     const faults = judgeViewAlpha(set.clients, reads.slice(1));
     lines.push(faults.length ? `FAIL ${label} view alpha: ${faults.join("; ")}` : `PASS ${label} view alpha: the player's own view draws its drill at ${VIEW_ALPHA}, the observer's at 1`);
     if (faults.length) failed++;

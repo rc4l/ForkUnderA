@@ -733,10 +733,14 @@ static const bool s_posesMirrors = (zx::netsnapshot::SetMirrorPose(&MirrorPose),
 
 fixed_t ViewerAlpha(const AActor *mo, const AActor *camera)
 {
-	const ZxActorExt &e = mo->Ext();
+	// [Kaori-Chani] A mirror's stick is read from the hidden legacy copy behind it, which holds it.
+	const AActor *behind = zx::netsnapshot::ActorBehindMirror(mo);
+	const AActor *stuck = behind != NULL ? behind : mo;
+	const ZxActorExt &e = stuck->Ext();
 	if (e.StickAnchor != ANCHOR_Actor || camera == NULL)
 		return mo->alpha;
-	return fixed_t::FromRaw(ComputeViewerAlpha(int(mo->alpha.Raw()), HostOf(mo) == camera, int(e.StickHostAlpha.Raw())));
+	return fixed_t::FromRaw(ComputeViewerAlpha(int(mo->alpha.Raw()), HostOf(stuck) == camera,
+		int(e.StickHostAlpha.Raw())));
 }
 
 int HostAlpha(const AActor *mo)
