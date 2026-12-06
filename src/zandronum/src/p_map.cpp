@@ -1115,6 +1115,14 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 	if (abs(thing->x - tm.x) >= blockdist || abs(thing->y - tm.y) >= blockdist)
 		return true;
 
+	// [MGOOOOOO] features/hitshape: a missile also misses a polygon hit shape's trimmed corners, its own radius widening that polygon evenly.
+	if (tm.thing->flags & MF_MISSILE)
+	{
+		const int hitsides = thing->GetAttackSides();
+		if (hitsides > zx::hitshape::kHitSidesBox && zx::hitshape::ComputeHitGauge((thing->x - tm.x).Raw(), (thing->y - tm.y).Raw(), hitsides) >= blockdist.Raw())
+			return true;
+	}
+
 	// don't clip against self
 	if (thing == tm.thing)
 		return true;
@@ -2097,8 +2105,23 @@ void AActor::SetHitSize (fixed_t hitradius, fixed_t hitheight)
 	// [MGOOOOOO] Debug-only replication: without this a netgame client would draw the class-default
 	// attack box and silently miss every runtime change. Costs production servers nothing, since
 	// ServerDebugActive() is false unless an admin has explicitly turned the debug feed on.
-	if ( ( NETWORK_GetState( ) == NETSTATE_SERVER ) && zx::hitboxviz::ServerDebugActive( ) )
-		SERVERCOMMANDS_SetThingSize( this, ACTORSIZE_HITRADIUS | ACTORSIZE_HITHEIGHT );
+	zx::netreplication::SendAttackBox( this, ACTORSIZE_HITRADIUS | ACTORSIZE_HITHEIGHT );
+}
+
+//----------------------------------------------------------------------------
+//
+// AActor :: SetHitSides
+//
+// [MGOOOOOO] features/hitshape: the polygon lies inside the square the blockmap link already covers, so unlike SetHitSize nothing is relinked.
+//
+//----------------------------------------------------------------------------
+
+void AActor::SetHitSides (int hitsides)
+{
+	SetExt(&ZxActorExt::HitSides, zx::hitshape::ComputeHitSides(hitsides));
+
+	// [MGOOOOOO] Replicated only for the debug overlay, as SetHitSize's extent is.
+	zx::netreplication::SendAttackBox( this, ACTORSIZE_HITSIDES );
 }
 
 
@@ -6344,6 +6367,15 @@ static_assert(RADF_NODAMAGE == zx::decorateuzdoom::kRadfNoDamage && RADF_THRUSTZ
 	&& RADF_CIRCULAR == zx::decorateuzdoom::kRadfCircular && RADF_CIRCULARTHRUST == zx::decorateuzdoom::kRadfCircularThrust,
 	"RADF_ mirror out of step with radiusattack_compute");	// [Doruk-Aksoy]
 
+// [MGOOOOOO] features/hitshape: how far a blast's offsets dx and dy put it from an actor's hit shape, the larger of the two for the box.
+static fixed_t BlastSpread(const AActor *thing, fixed_t dx, fixed_t dy)
+{
+	const int hitsides = thing->GetAttackSides();
+	if (hitsides > zx::hitshape::kHitSidesBox)
+		return fixed_t::FromRaw(zx::hitshape::ComputeHitGauge(dx.Raw(), dy.Raw(), hitsides));
+	return dx > dy ? dx : dy;
+}
+
 void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bombdistance, FName bombmod,
 	int flags, int fulldamagedistance, FName species)
 {
@@ -6451,7 +6483,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			fixed_t attackheight = thing->GetAttackHeight();
 
 			// The damage pattern is square, not circular.
-			len = double(dx > dy ? dx : dy);
+			len = double(BlastSpread(thing, dx, dy));
 
 			if (rules.circularDistance)
 			{
@@ -6621,7 +6653,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			dx = abs(thing->x - bombspot->x);
 			dy = abs(thing->y - bombspot->y);
 
-			dist = dx>dy ? dx : dy;
+			dist = BlastSpread(thing, dx, dy);
 			// [MGOOOOOO] Use the attack radius (ProjectilePassRadius) for splash exposure parity.
 			dist = (dist - thing->GetAttackRadius()) >> FRACBITS;
 

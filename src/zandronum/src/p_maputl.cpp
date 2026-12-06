@@ -1171,6 +1171,24 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 		// everything else keeps using the physical movement radius.
 		fixed_t thingradius = usePassWidth ? thing->GetAttackRadius() : thing->radius;
 
+		// [MGOOOOOO] features/hitshape: an attack trace meets a polygon hit shape at its faces, or with compatible where it passes level with its centre.
+		const int hitsides = usePassWidth ? thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
+		if (hitsides > zx::hitshape::kHitSidesBox)
+		{
+			const zx::hitshape::HitMeet meet = zx::hitshape::ComputeHitTraceMeet(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
+				double(trace.dx.Raw()), double(trace.dy.Raw()), double(thingradius.Raw()), hitsides, compatible);
+			if (meet.hit)
+			{
+				intercept_t newintercept;
+				newintercept.frac = FLOAT2FIXED(meet.frac);
+				newintercept.isaline = false;
+				newintercept.done = false;
+				newintercept.d.thing = thing;
+				intercepts.Push (newintercept);
+			}
+			continue;
+		}
+
 		if (!compatible)
 		{
 			// [RH] Don't check a corner to corner crossection for hit.

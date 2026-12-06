@@ -776,6 +776,9 @@ void AActor::Serialize (FArchive &arc)
 		if (arc.IsLoading())
 			zx::sticky::Loaded(this);
 	}
+	// [MGOOOOOO] features/hitshape: its fua_HitSides from 4571 on, its class's before.
+	if (SaveVersion >= 4571)
+		ArcExt(arc, this, &ZxActorExt::HitSides);
 
 	{
 		FString tagstr;

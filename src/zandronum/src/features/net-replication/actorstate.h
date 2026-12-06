@@ -85,6 +85,9 @@ void SendMovedThing(AActor *actor, const MoveThingData &before);
 // [Doruk-Aksoy] An actor a script or a state resized, on a server: the dimensions that changed to every client (SVC2_SETTHINGSIZE), unless only its own client handles it.
 void SendThingSize(AActor *actor, bool radius, bool height);
 
+// [MGOOOOOO] An actor's attack box changed on a server: the ACTORSIZE_HIT* parts in sizeflags to every client, only while the hitbox overlay's debug feed is on.
+void SendAttackBox(AActor *actor, int sizeflags);
+
 // [rc4l] A puff a server spawned, to its clients in state (STATE_SPAWN or the one it jumped to) as ComputePuffSend says, flags its P_SpawnPuff flags.
 void SendPuff(AActor *puff, AActor *source, unsigned state, int flags);
 

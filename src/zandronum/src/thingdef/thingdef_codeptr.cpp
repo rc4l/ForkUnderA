@@ -4215,7 +4215,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSize)
 
 //===========================================================================
 //
-// A_SetHitSize(float hitradius = -1, float hitheight = -1)
+// A_SetHitSize(float hitradius = -1, float hitheight = -1, int hitsides = -1)
 //
 // Changes the actor's attack extent (HitRadius / HitHeight) at runtime. A
 // negative value keeps the current dimension; 0 clears it so the extent falls
@@ -4224,12 +4224,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetSize)
 // [ZandroX] The attack extent is server-authoritative (see AActor::SetHitSize),
 // so -- like the HitRadius/HitHeight DECORATE properties -- it is not broadcast.
 //
+// [MGOOOOOO] features/hitshape: hitsides sets fua_HitSides the same way, -1 keeping it and 0 returning to the box.
+//
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetHitSize)
 {
-	ACTION_PARAM_START(2);
+	ACTION_PARAM_START(3);
 	ACTION_PARAM_FIXED(hitradius, 0);
 	ACTION_PARAM_FIXED(hitheight, 1);
+	ACTION_PARAM_INT(hitsides, 2);
 
 	// [ZandroX] Server-authoritative: pure clients keep the class default.
 	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
@@ -4240,6 +4243,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetHitSize)
 	hitheight = ActorResize::ComputeResolvedDimension( hitheight, self->projectilepassheight );
 
 	self->SetHitSize( hitradius, hitheight );
+	if ( hitsides >= 0 )
+		self->SetHitSides( hitsides );
 }
 
 //===========================================================================
