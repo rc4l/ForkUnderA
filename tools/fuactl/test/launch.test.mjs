@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, slashed } from "../src/launch.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions } from "../src/shot.mjs";
 
 // Run `fn` with cwd moved to `dir` and FUACTL_ENGINE cleared, then put both back.
@@ -524,9 +524,10 @@ test("a spot's mode is the API it saved, Vulkan for a record from GL (Legacy), a
 });
 
 // [rc4l] The staged binary's symbols went stale while its exe moved on, so samples and crashes of it named no function.
-test("the pk3s and the symbols are staged beside the exe, and nothing else from the build", () => {
-  assert.deepEqual(stageCompanions(["forkundera.exe", "forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "zdoom.ilk", "other.pdb"]),
-    ["forkundera.pdb", "fua_core.pk3", "brightmaps.pk3"]);
+// [Doruk-Aksoy] And DXC's two DLLs, without which a staged Direct3D 12 compiles with FXC.
+test("the pk3s, the symbols and DXC are staged beside the exe, and nothing else from the build", () => {
+  assert.deepEqual(stageCompanions(["forkundera.exe", "forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "zdoom.ilk", "other.pdb", "dxcompiler.dll", "dxil.dll", "other.dll"]),
+    ["forkundera.pdb", "fua_core.pk3", "brightmaps.pk3", "dxcompiler.dll", "dxil.dll"]);
 });
 
 // [rc4l] A process that has not gone yet, which says what it was asked and leaves when told.
@@ -579,6 +580,26 @@ test("a hidden instance is stopped by ending its engine, then waiting for hidden
   const early = fakeProc();
   assert.equal(await stopInstance({ proc: early, hidden: true }, 10, { read: () => "", killPid: () => assert.fail("no pid to kill") }), "forced");
   assert.deepEqual(early.asked, ["SIGTERM", "SIGKILL"], "before hiddenrun names its engine, hiddenrun is ended as before");
+});
+
+// [Doruk-Aksoy] gpusprites timed out between its launch and its try, and its engine ran on for an hour holding the port every later scenario wanted.
+test("a run's launches still running when it returns or throws are stopped, and its last line is kept after saying so", async () => {
+  const stopped = [];
+  const stop = async (inst) => { stopped.push(inst.name); inst.proc.exitCode = 0; };
+  const running = (name) => noteLaunch({ name, proc: { exitCode: null, signalCode: null } });
+  const out = await stoppingLeftInstances(async () => { running("left"); const done = running("done"); done.proc.exitCode = 0; return { lines: ["FAIL a", "1 failed"], code: 1 }; }, stop);
+  assert.deepEqual(stopped, ["left"]);
+  assert.deepEqual(out.lines, ["FAIL a", "stopped 1 engine it left running", "1 failed"]);
+  stopped.length = 0;
+  await assert.rejects(stoppingLeftInstances(async () => { running("thrown"); throw new Error("rpc timeout"); }, stop), /rpc timeout/);
+  assert.deepEqual(stopped, ["thrown"]);
+  // [Doruk-Aksoy] A run that stops its own leaves its lines alone, and a launch outside any run is nobody's to stop.
+  assert.deepEqual(await stoppingLeftInstances(async () => ({ lines: ["ok"], code: 0 }), stop), { lines: ["ok"], code: 0 });
+  running("outside");
+  assert.deepEqual(stopped, ["thrown"]);
+  // [Doruk-Aksoy] One that will not stop is named rather than ending the run.
+  const out2 = await stoppingLeftInstances(async () => { running("a"); running("b"); return { lines: ["x"], code: 0 }; }, async (inst) => { if (inst.name === "a") throw new Error("gone"); });
+  assert.deepEqual(out2.lines, ["stopped 2 engines it left running", "x"]);
 });
 
 // [rc4l] The engine's console reads a backslash as an escape, so every path fuactl hands it goes forward.

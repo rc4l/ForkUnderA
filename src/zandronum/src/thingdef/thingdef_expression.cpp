@@ -133,6 +133,25 @@ DEFINE_EXT_MEMBER_VARIABLE(RipLevelMin)
 DEFINE_EXT_MEMBER_VARIABLE(RipLevelMax)
 DEFINE_EXT_MEMBER_VARIABLE(RipperDamageDone)
 DEFINE_EXT_MEMBER_VARIABLE(RipperHitsDone)
+// [MGOOOOOO] Burrow properties and what a running burrow shows, so its states can place their debris (features/burrow).
+DEFINE_EXT_MEMBER_VARIABLE(BurrowDistance)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowEnterTime)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitTime)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowCount)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowPhase)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowSurface)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowsDone)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowDepth)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitX)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitY)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitZ)
+// [MGOOOOOO] What a stick shows and how many are stuck to an actor, so its states can tell what holds it (features/sticky).
+DEFINE_EXT_MEMBER_VARIABLE(StuckTo)
+DEFINE_EXT_MEMBER_VARIABLE(StuckTics)
+DEFINE_EXT_MEMBER_VARIABLE(StuckCount)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetX)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetY)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetZ)
 
 
 //==========================================================================

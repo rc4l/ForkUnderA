@@ -54,6 +54,8 @@
 #include "features/net-snapshot/computation/anim_compute.h"
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/flags_compute.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] ReadFlagWords, the words' one reader
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
@@ -121,6 +123,19 @@ static TObjPtr<AActor>* g_mirror = NULL;
 // and forgotten, so a mirror made later is built with them.
 static TMap<unsigned int, SnapProps> g_ghostProps;
 static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
+// [Kaori-Chani] Each id's told exact alpha, ExactAlphaOf's, for the render word's HeldAlpha.
+static WORD g_ghostAlpha[SNAP_MAXID];
+// [Kaori-Chani] Each id's told copied sprite, drawn while the pose is in the qstate it names.
+namespace {
+struct SnapGhostSprite
+{
+	WORD	sprite;
+	BYTE	frame;
+	BYTE	held;
+	WORD	state;
+};
+}
+static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
 
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
@@ -137,6 +152,30 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		? (((angle_t)props.roll) << 16) : pDef->roll;
 	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
 		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
+	// [Kaori-Chani] SetShade picks the palette index from the colour, as the server's did.
+	if (props.flags & SNAP_PROPS_STENCIL)
+		pMirror->SetShade(props.stencil);
+	else
+		pMirror->SetExt(&ZxActorExt::fillcolor, pDef->Ext().fillcolor);
+	pMirror->gravity = (props.flags & SNAP_PROPS_GRAVITY)
+		? DequantGravity(props.gravity) : pDef->gravity;
+	pMirror->alpha = HeldAlpha(QuantAlpha(pMirror->alpha),
+		(props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0);
+	// [Kaori-Chani] The sprite offset, view angles and sprite angles, the class's where not told.
+	const ZxActorExt & def = pDef->Ext();
+	const bool bOffset = (props.flags2 & SNAP_PROPS2_OFFSET) != 0;
+	pMirror->SetExt(&ZxActorExt::SpriteOffsetX, bOffset ? props.offsetX : def.SpriteOffsetX);
+	pMirror->SetExt(&ZxActorExt::SpriteOffsetY, bOffset ? props.offsetY : def.SpriteOffsetY);
+	const bool bView = (props.flags2 & SNAP_PROPS2_VIEW) != 0;
+	pMirror->SetExt(&ZxActorExt::ViewYaw, bView ? DequantViewAngle(props.viewYaw) : def.ViewYaw);
+	pMirror->SetExt(&ZxActorExt::ViewPitch,
+		bView ? DequantViewAngle(props.viewPitch) : def.ViewPitch);
+	pMirror->SetExt(&ZxActorExt::ViewRoll, bView ? DequantViewAngle(props.viewRoll) : def.ViewRoll);
+	const bool bAngles = (props.flags2 & SNAP_PROPS2_SPRITEANGLES) != 0;
+	pMirror->SetExt(&ZxActorExt::SpriteAngle,
+		bAngles ? DequantDegrees(props.spriteAngle) : def.SpriteAngle);
+	pMirror->SetExt(&ZxActorExt::SpriteRotation,
+		bAngles ? DequantDegrees(props.spriteRotation) : def.SpriteRotation);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
@@ -145,11 +184,12 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 		zx::actormaterials::ApplyActorMaterial(pMirror, name);
 	}
 	else
-		zx::actormaterials::ApplyActorMaterial(pMirror,
-			zx::actormaterials::MaterialName(pDef->fua_material - 1));
+		zx::actormaterials::ApplyActorMaterial(pMirror, pDef->Ext().fua_MaterialName.GetChars());
 
 	// After the material, which is what decides whether a uniform index exists at
 	// all; kind 4, as the joiner path sends an actor's own rows.
+	// [Kaori-Chani] Its own values let go first, so a slot the set leaves out is the material's.
+	zx::actormaterials::ReleaseActor(pMirror);
 	if (props.flags & SNAP_PROPS_UNIFORMS)
 	{
 		for (unsigned int u = 0; u < SNAP_PROPS_UNIFORM_SLOTS; ++u)
@@ -167,6 +207,15 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
 static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 {
 	g_ghostProps[id] = props;
+	if (id < SNAP_MAXID)
+	{
+		g_ghostAlpha[id] = (props.flags2 & SNAP_PROPS2_ALPHA) ? props.alpha : (WORD)0;
+		SnapGhostSprite & told = g_ghostSprite[id];
+		told.held = ((props.flags2 & SNAP_PROPS2_SPRITE) != 0) ? 1 : 0;
+		told.sprite = props.sprite;
+		told.frame = props.frame;
+		told.state = props.spriteState;
+	}
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
 		ghost_ApplyPropsTo(g_mirror[id], props);
@@ -277,6 +326,13 @@ static WORD* g_mirrorAnimTic = NULL;
 // given any, so a client script's own change holds until the server's next one.
 static SDWORD* g_mirrorWireTid = NULL;
 static const SDWORD SNAP_TID_UNTAKEN = (SDWORD)0x80000000;
+// [Kaori-Chani] The flag words' summary each mirror last took, so a client script's own change
+// holds until the server's next one, as the TID's does.
+struct SnapMirrorFlagsTaken { bool taken; WORD mask; DWORD digest; };
+static SnapMirrorFlagsTaken* g_mirrorWireFlags = NULL;
+// [Kaori-Chani] The size each mirror last took, so it is set only when the server's changes.
+struct SnapMirrorSizeTaken { bool taken; SWORD r; SWORD h; };
+static SnapMirrorSizeTaken* g_mirrorWireSize = NULL;
 
 // The server tic of each id's previous APPEAR record, for the gap census.
 static int * g_stLastAppearTic = NULL;
@@ -382,6 +438,10 @@ static void ghost_Init()
 		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
 			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
+		g_mirrorWireFlags = new SnapMirrorFlagsTaken[SNAP_MAXID];
+		memset(g_mirrorWireFlags, 0, SNAP_MAXID * sizeof(SnapMirrorFlagsTaken));
+		g_mirrorWireSize = new SnapMirrorSizeTaken[SNAP_MAXID];
+		memset(g_mirrorWireSize, 0, SNAP_MAXID * sizeof(SnapMirrorSizeTaken));
 		g_stLastAppearTic = new int[SNAP_MAXID];
 		memset(g_stLastAppearTic, 0, SNAP_MAXID * sizeof(int));
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
@@ -1120,6 +1180,8 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
+	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
+	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
@@ -1285,6 +1347,8 @@ void zx::netsnapshot::GhostClearAll()
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
+	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
+	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
 	if (g_mirror == NULL)
@@ -1451,6 +1515,10 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
 	if (g_mirrorWireTid != NULL)
 		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
+	if (g_mirrorWireFlags != NULL)
+		g_mirrorWireFlags[id].taken = false;
+	if (g_mirrorWireSize != NULL)
+		g_mirrorWireSize[id].taken = false;
 	// Instruments have lifetimes too: a gap differenced across a slot reuse
 	// describes two unrelated actors.
 	if (g_stLastAppearTic != NULL)
@@ -1654,7 +1722,10 @@ static void ghost_FollowRenderFlags(unsigned int id, AActor* pMirror)
 	const AActor* pReal = g_ActorNetIDList.findPointerByID((unsigned short)id);
 	if ((pReal == NULL) || (pReal == pMirror) || (pReal->player != NULL))
 		return;
-	pMirror->renderflags = ActorRenderFlags::FromInt(ComputeMirrorRenderWord(pMirror->renderflags, pReal->renderflags, RF_INVISIBLE));
+	// [Kaori-Chani] RF_FULLBRIGHT kept too: the copy's state is assigned, not entered, so only the
+	// mirror's own SetState derives it.
+	pMirror->renderflags = ActorRenderFlags::FromInt(ComputeMirrorRenderWord(pMirror->renderflags,
+		pReal->renderflags, RF_INVISIBLE | RF_FULLBRIGHT));
 	pMirror->renderflags2 = ActorRenderFlags2::FromInt(ComputeMirrorRenderWord(pMirror->renderflags2, pReal->renderflags2, 0));
 }
 
@@ -1693,6 +1764,16 @@ int zx::netsnapshot::MirrorPlayerNum(const AActor* pActor)
 			return (int)p;
 	}
 	return -1;
+}
+
+AActor* zx::netsnapshot::DrawnPlayerActor(int player)
+{
+	if ((player < 0) || (player >= MAXPLAYERS))
+		return NULL;
+	AActor* const pMirror = (g_mirror != NULL)
+		? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(player)] : NULL;
+	return ComputeReadsPlayerMirror(LegacyLevel(), SNAPLEGACY_EXISTENCE, pMirror != NULL)
+		? pMirror : players[player].mo;
 }
 
 unsigned int zx::netsnapshot::MirrorCount()
@@ -2234,7 +2315,8 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 	const double F = 65536.0;
 	const AActor * const def = pActor->GetDefault();
 	SnapWallPath path;
-	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, def->radius, pose.ox, pose.oy, path)
+	// [Kaori-Chani] The mirror's own size, which SIZE and a crouch set, not the class's.
+	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, pActor->radius, pose.ox, pose.oy, path)
 		== false)
 		return -1.0f;
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
@@ -2249,7 +2331,7 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 	body.bFloorHugger = (def->flags3 & MF3_FLOORHUGGER) != 0;
 	body.bMissile = (def->flags & MF_MISSILE) != 0;
 	body.bStepMissile = (def->flags6 & MF6_STEPMISSILE) != 0;
-	body.height = (double)def->height;
+	body.height = (double)pActor->height;
 	body.maxStep = (double)def->MaxStepHeight;
 
 	++g_wallTraces;
@@ -2351,12 +2433,123 @@ static void ghost_TakeFriendly(unsigned int id, const SnapGhostPose& pose)
 		(uint32_t)MF_FRIENDLY, bCarried, (pose.misc & SNAPMISC_FRIENDLY) != 0));
 }
 
-// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID and MF_FRIENDLY.
+// [Kaori-Chani] Writes an actor's 14 flag words, in ReadFlagWords' order.
+static void ghost_WriteFlagWords(AActor* pActor, const DWORD words[SNAP_FLAGWORDS])
+{
+	pActor->flags = ActorFlags::FromInt(words[SNAPFW_FLAGS]);
+	pActor->flags2 = ActorFlags2::FromInt(words[SNAPFW_FLAGS2]);
+	pActor->flags3 = ActorFlags3::FromInt(words[SNAPFW_FLAGS3]);
+	pActor->flags4 = ActorFlags4::FromInt(words[SNAPFW_FLAGS4]);
+	pActor->flags5 = ActorFlags5::FromInt(words[SNAPFW_FLAGS5]);
+	pActor->flags6 = ActorFlags6::FromInt(words[SNAPFW_FLAGS6]);
+	pActor->flags7 = ActorFlags7::FromInt(words[SNAPFW_FLAGS7]);
+	pActor->flags8 = ActorFlags8::FromInt(words[SNAPFW_FLAGS8]);
+	pActor->flags9 = ActorFlags9::FromInt(words[SNAPFW_FLAGS9]);
+	pActor->mvFlags = words[SNAPFW_MVFLAGS];
+	pActor->fua_flags = words[SNAPFW_FUAFLAGS];
+	pActor->renderflags = ActorRenderFlags::FromInt(words[SNAPFW_RENDERFLAGS]);
+	pActor->BounceFlags = words[SNAPFW_BOUNCEFLAGS];
+	pActor->renderflags2 = ActorRenderFlags2::FromInt(words[SNAPFW_RENDERFLAGS2]);
+}
+
+// [Kaori-Chani] The flag words where the server carries them (level 3), taken when the newest FLAGS
+// changes them, the module's own bits and MF_FRIENDLY kept (ComputeFlagApply).
+static void ghost_TakeFlags(unsigned int id)
+{
+	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirror == NULL)
+		|| (g_mirrorWireFlags == NULL) || (LegacyLevel() < SNAPLEGACY_EXISTENCE))
+		return;
+	AActor* const pActor = g_mirror[id];
+	const SnapFlagWords* const pWire = GhostFlagWords(id);
+	if ((pActor == NULL) || (pWire == NULL))
+		return;
+	WORD mask = 0;
+	DWORD digest = 0;
+	SummarizeFlagWords(*pWire, mask, digest);
+	SnapMirrorFlagsTaken& was = g_mirrorWireFlags[id];
+	if (was.taken && (was.mask == mask) && (was.digest == digest))
+		return;
+	was.taken = true;
+	was.mask = mask;
+	was.digest = digest;
+
+	DWORD cls[SNAP_FLAGWORDS], now[SNAP_FLAGWORDS], next[SNAP_FLAGWORDS];
+	ReadFlagWords(pActor->GetDefault(), cls);
+	ReadFlagWords(pActor, now);
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		next[k] = ComputeFlagApply(k, now[k], cls[k], pWire->w[k]);
+	if (memcmp(next, now, sizeof(next)) == 0)
+		return;
+	// [Kaori-Chani] Unlinked by the old flags and linked by the new, as legacy's SetThingFlags is.
+	const bool relink = ((next[SNAPFW_FLAGS] ^ now[SNAPFW_FLAGS])
+		& (MF_NOBLOCKMAP | MF_NOSECTOR)) != 0;
+	if (relink)
+		pActor->UnlinkFromWorld();
+	ghost_WriteFlagWords(pActor, next);
+	if (relink)
+		pActor->LinkToWorld();
+}
+
+// [Kaori-Chani] A player's legacy pawn where it is not the mirror itself, whose size SetThingSize
+// keeps, since a player's record carries no SIZE; NULL for none.
+static const APlayerPawn* ghost_PlayerPawn(int player, const AActor* pMirror)
+{
+	if ((player < 0) || (player >= MAXPLAYERS) || (playeringame[player] == false))
+		return NULL;
+	const APlayerPawn* const pPawn = players[player].mo;
+	return (pPawn != pMirror) ? pPawn : NULL;
+}
+
+// [Kaori-Chani] A mirror's size through SetSize, a non-player's the class's plus the wire's when
+// that changes or the mirror is new, a player's radius its legacy pawn's (its height the crouch's).
+static void ghost_TakeSize(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirror == NULL) || (g_mirrorWireSize == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor == NULL)
+		return;
+	if (id <= MAXPLAYERS)
+	{
+		const APlayerPawn* const pPawn = ghost_PlayerPawn((int)id - 1, pActor);
+		if ((pPawn != NULL) && (pPawn->radius != pActor->radius))
+			pActor->SetSize(pPawn->radius, pActor->height);
+		return;
+	}
+	SnapMirrorSizeTaken& was = g_mirrorWireSize[id];
+	if (was.taken && (was.r == pose.sizeR) && (was.h == pose.sizeH))
+		return;
+	was.taken = true;
+	was.r = pose.sizeR;
+	was.h = pose.sizeH;
+	const AActor* const def = pActor->GetDefault();
+	const fixed_t r = SizeFromWire(def->radius, pose.sizeR);
+	const fixed_t h = SizeFromWire(def->height, pose.sizeH);
+	if ((r != pActor->radius) || (h != pActor->height))
+		pActor->SetSize(r, h);
+}
+
+// [Kaori-Chani] A mirror's floorclip, the server's, over any its sector's AdjustFloorClip gave it,
+// since no mirror runs P_HitWater or the sinking actions.
+static void ghost_TakeFloorClip(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirror == NULL))
+		return;
+	AActor* const pActor = g_mirror[id];
+	if (pActor != NULL)
+		pActor->floorclip = FloorClipFromWire(pose.floorclip);
+}
+
+// [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
+// flag words, its size and its floorclip.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
+	ghost_TakeFlags(id);
+	ghost_TakeSize(id, pose);
+	ghost_TakeFloorClip(id, pose);
 }
 
 // [Kaori-Chani] features/net-snapshot: the fold, on the packet clock. Every id this
@@ -2728,6 +2921,14 @@ static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
 static void ghost_Report();
+
+// [MGOOOOOO] Who poses a mirror whose legacy copy is held in place (SetMirrorPose).
+static zx::netsnapshot::MirrorPoseFn g_mirrorPose = NULL;
+
+void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
+{
+	g_mirrorPose = pose;
+}
 
 void zx::netsnapshot::GhostFrame()
 {
@@ -3167,6 +3368,9 @@ void zx::netsnapshot::GhostFrame()
 				(double)hereNow[2] };
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
+		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
+		if (g_mirrorPose != NULL)
+			g_mirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
@@ -3198,6 +3402,14 @@ void zx::netsnapshot::GhostFrame()
 		const AActor *pExactVel = g_ActorNetIDList.findPointerByID((unsigned short)id);
 		if ((pExactVel == NULL) || (pExactVel == pActor) || (pExactVel->player != NULL))
 			pExactVel = pActor;
+		// [Kaori-Chani] A missile's enter at level 3 gives the mirror the exact velocity to keep.
+		fixed_t exact[3];
+		if (TakeGhostExactVelocity(id, exact[0], exact[1], exact[2]))
+		{
+			pActor->velx = exact[0];
+			pActor->vely = exact[1];
+			pActor->velz = exact[2];
+		}
 		pActor->velx = ComputeHeldVelocity(pExactVel->velx, pose.vx);
 		pActor->vely = ComputeHeldVelocity(pExactVel->vely, pose.vy);
 		pActor->velz = ComputeHeldVelocity(pExactVel->velz, pose.vz);
@@ -3396,6 +3608,15 @@ void zx::netsnapshot::GhostFrame()
 			g_mirrorSyncedState[id] = pose.stateIdx;
 		}
 
+		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
+		// names, before a recording reads what the mirror draws.
+		const SnapGhostSprite & told = g_ghostSprite[id];
+		if ((told.held != 0) && (pose.stateIdx == told.state) && (told.sprite < sprites.Size()))
+		{
+			pActor->sprite = told.sprite;
+			pActor->frame = told.frame;
+		}
+
 		// What the mirror draws after the advance and resync, on change.
 		if ((g_recLastDrawn != NULL) && (fua_csnap_recmirror > 0)
 			&& ((id % (unsigned int)(int)fua_csnap_recmirror) == 0))
@@ -3414,7 +3635,9 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		pActor->Translation = TranslationFromState(pose.renderstate);
-		pActor->alpha = AlphaFromState(pose.renderstate);
+		// [Kaori-Chani] The word's 63rd, or the exact alpha told for it while it is that 63rd.
+		pActor->alpha = HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT)
+			& SNAP_RS_ALPHA_MASK), g_ghostAlpha[id]);
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate
@@ -3446,7 +3669,10 @@ void zx::netsnapshot::GhostFrame()
 					(WORD)((pose.misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT),
 					(int)FRACUNIT);	// [Kaori-Chani] the raw unit, as the codec wants
 				players[crouchPlayer].crouchfactor = cf;
-				pActor->height = FixedMul(pActor->GetDefault()->height, cf);
+				// [Kaori-Chani] From the legacy pawn's standing height, which SetThingSize keeps.
+				const APlayerPawn* const pPawn = ghost_PlayerPawn(crouchPlayer, pActor);
+				pActor->height = FixedMul((pPawn != NULL) ? pPawn->FullHeight
+					: pActor->GetDefault()->height, cf);
 			}
 		}
 
@@ -3527,6 +3753,8 @@ void zx::netsnapshot::GhostFrame()
 			// An id is handed out again, so a set left here would dress whatever
 			// takes it next.
 			g_ghostProps.Remove(id);
+			g_ghostAlpha[id] = 0;
+			g_ghostSprite[id].held = 0;
 			g_mirrorIdOf.Remove(g_mirror[id]);
 			// Unpin before destroying (see ghost_CreateMirror): a mirror whose
 			// ghost has genuinely left should be collectable again.

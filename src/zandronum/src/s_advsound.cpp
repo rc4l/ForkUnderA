@@ -55,6 +55,7 @@
 #include "network.h"
 #include "cl_demo.h"
 #include "features/music-cache/musiccache.h"   // [Doruk-Aksoy] let go of with the sound data
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 // MACROS ------------------------------------------------------------------
 
@@ -919,6 +920,7 @@ void S_LockLocalSndinfo ()
 
 void S_ParseSndInfo (bool redefine)
 {
+	ZX_ZONE("load/startup_sndinfo");   // [Doruk-Aksoy] SNDINFO read.
 	int lump;
 
 	// [Doruk-Aksoy] A locked table keeps the patches' sounds; the initial parse (a restart's too) starts unlocked.

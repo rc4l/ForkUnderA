@@ -18,6 +18,11 @@ bool ComputeLeaveDestroysLegacy(bool isInventory) { return !isInventory; }
 
 bool ComputeMirrorMayCollide(bool legacyHidden) { return !legacyHidden; }
 
+bool ComputeReadsPlayerMirror(int level, int existence, bool hasMirror)
+{
+	return hasMirror && (level >= existence);
+}
+
 bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool solid)
 {
 	return (linkRule && standsIn) ? classLinks : solid;

@@ -16,7 +16,8 @@ export const COMPATF = Object.freeze({ SHORTTEX: 0, STAIRINDEX: 1, LIMITPAIN: 2,
   MUSHROOM: 23, MBFMONSTERMOVE: 24, VILEGHOSTS: 25, NOBLOCKFRIENDS: 26, SPRITESORT: 27, HITSCAN: 28, LIGHT: 29, POLYOBJ: 30, MASKEDMIDTEX: 31 });
 export const COMPATF2 = Object.freeze({ BADANGLES: 0, FLOORMOVE: 1, SOUNDCUTOFF: 2, POINTONLINE: 3, MULTIEXIT: 4, TELEPORT: 5, PUSHWINDOW: 6,
   CHECKSWITCHRANGE: 7, EXPLODE1: 8, EXPLODE2: 9, RAILING: 10, SCRIPTWAIT: 11, AVOID_HAZARDS: 12, STAYONLIFT: 13, NOMBF21: 14, VOODOO_ZOMBIES: 15,
-  NOACSARGCHECK: 17, NOVDOLLLOCKMSG: 18, EMULATEMIKOPORTALS: 19, RESERVEDLINEFLAG: 20, TRANSFERSECRET: 21 });
+  NOACSARGCHECK: 17, NOVDOLLLOCKMSG: 18, EMULATEMIKOPORTALS: 19, RESERVEDLINEFLAG: 20, TRANSFERSECRET: 21, NOSOULCEILBOUNCE: 22,
+  HITSCANSWITCHES: 23, MONSTERPROJLINES: 24, INFINITEMELEE: 25, BOOMUSEBLOCKING: 26, BOOMSCROLLSTRICT: 27, NOCOUNTLOST: 28 });
 
 // [rc4l] A flag word as the engines print it, a signed 32-bit int, from the names of its bits.
 export function word(bits, names) {
@@ -28,40 +29,48 @@ export function word(bits, names) {
 
 const flags = (v, w) => ({ compatflags: word(COMPATF, v), compatflags2: word(COMPATF2, w) });
 
-// [rc4l] UZDoom's compatmode presets (d_main.cpp at 62afe5f0a9).
+// [rc4l] UZDoom's compatmode presets (d_main.cpp at a8e7a7c9c9, after uzdoom@bc76062a78).
+const BOOM2 = ["HITSCANSWITCHES", "INFINITEMELEE", "BOOMUSEBLOCKING", "BOOMSCROLLSTRICT"];
 export const PRESETS = [
   flags([], []),
   flags(["SHORTTEX", "STAIRINDEX", "USEBLOCKING", "NODOORLIGHT", "SPRITESORT", "TRACE", "MISSILECLIP", "SOUNDTARGET", "DEHHEALTH", "CROSSDROPOFF", "LIGHT", "MASKEDMIDTEX"],
-    ["FLOORMOVE", "EXPLODE1", "RESERVEDLINEFLAG"]),
+    ["FLOORMOVE", "EXPLODE1", "RESERVEDLINEFLAG", "HITSCANSWITCHES", "INFINITEMELEE", "NOSOULCEILBOUNCE"]),
   flags(["SHORTTEX", "STAIRINDEX", "USEBLOCKING", "NODOORLIGHT", "SPRITESORT", "TRACE", "MISSILECLIP", "SOUNDTARGET", "NO_PASSMOBJ", "LIMITPAIN", "DEHHEALTH",
     "INVISIBILITY", "CROSSDROPOFF", "VILEGHOSTS", "HITSCAN", "WALLRUN", "NOTOSSDROPS", "LIGHT", "MASKEDMIDTEX"],
-    ["BADANGLES", "FLOORMOVE", "POINTONLINE", "EXPLODE2", "VOODOO_ZOMBIES", "EMULATEMIKOPORTALS", "RESERVEDLINEFLAG"]),
-  flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "MASKEDMIDTEX"], ["EXPLODE1", "RESERVEDLINEFLAG", "TRANSFERSECRET"]),
+    ["BADANGLES", "FLOORMOVE", "POINTONLINE", "EXPLODE2", "VOODOO_ZOMBIES", "EMULATEMIKOPORTALS", "RESERVEDLINEFLAG", "HITSCANSWITCHES", "MONSTERPROJLINES",
+      "INFINITEMELEE", "NOSOULCEILBOUNCE"]),
+  flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "MASKEDMIDTEX"], ["EXPLODE1", "RESERVEDLINEFLAG", "TRANSFERSECRET", ...BOOM2, "NOSOULCEILBOUNCE"]),
   flags(["SOUNDTARGET", "LIGHT"], ["MULTIEXIT", "TELEPORT", "PUSHWINDOW", "CHECKSWITCHRANGE", "RESERVEDLINEFLAG", "TRANSFERSECRET"]),
   flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "MUSHROOM", "MBFMONSTERMOVE", "NOBLOCKFRIENDS", "MASKEDMIDTEX"],
-    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG"]),
+    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "TRANSFERSECRET", ...BOOM2, "NOSOULCEILBOUNCE"]),
   flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "NO_PASSMOBJ", "INVISIBILITY", "HITSCAN", "WALLRUN", "NOTOSSDROPS", "MASKEDMIDTEX"],
-    ["POINTONLINE", "EXPLODE2", "EMULATEMIKOPORTALS", "RESERVEDLINEFLAG", "TRANSFERSECRET"]),
+    ["POINTONLINE", "EXPLODE2", "EMULATEMIKOPORTALS", "RESERVEDLINEFLAG", "TRANSFERSECRET", "MONSTERPROJLINES", ...BOOM2, "NOSOULCEILBOUNCE"]),
   flags(["NOBLOCKFRIENDS", "MBFMONSTERMOVE", "INVISIBILITY", "NOTOSSDROPS", "MUSHROOM", "NO_PASSMOBJ", "BOOMSCROLL", "WALLRUN", "TRACE", "HITSCAN", "MISSILECLIP",
-    "MASKEDMIDTEX", "SOUNDTARGET"], ["POINTONLINE", "EXPLODE1", "EXPLODE2", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "TRANSFERSECRET"]),
+    "MASKEDMIDTEX", "SOUNDTARGET"], ["POINTONLINE", "EXPLODE1", "EXPLODE2", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "EMULATEMIKOPORTALS", "TRANSFERSECRET",
+    "MONSTERPROJLINES", ...BOOM2, "NOSOULCEILBOUNCE"]),
   flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "CROSSDROPOFF", "MUSHROOM", "MBFMONSTERMOVE", "NOBLOCKFRIENDS", "MASKEDMIDTEX"],
-    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "TRANSFERSECRET"]),
+    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "TRANSFERSECRET", ...BOOM2]),
   flags(["NOBLOCKFRIENDS", "MBFMONSTERMOVE", "INVISIBILITY", "NOTOSSDROPS", "MUSHROOM", "NO_PASSMOBJ", "BOOMSCROLL", "WALLRUN", "TRACE", "HITSCAN", "MISSILECLIP",
     "CROSSDROPOFF", "MASKEDMIDTEX", "SOUNDTARGET"],
-    ["POINTONLINE", "EXPLODE1", "EXPLODE2", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "EMULATEMIKOPORTALS", "TRANSFERSECRET"]),
+    ["POINTONLINE", "EXPLODE1", "EXPLODE2", "AVOID_HAZARDS", "STAYONLIFT", "RESERVEDLINEFLAG", "EMULATEMIKOPORTALS", "TRANSFERSECRET", "MONSTERPROJLINES", ...BOOM2]),
 ];
 
-// [rc4l] UZDoom's COMPLVL sets (g_mapinfo.cpp at 62afe5f0a9), which a map the wad's MAPINFO defines takes.
+// [rc4l] UZDoom's COMPLVL sets (g_mapinfo.cpp at a8e7a7c9c9), which every map takes, the base game's too since uzdoom@a241ab97f8.
+const BOOM_COMPLVL2 = ["HITSCANSWITCHES", "MONSTERPROJLINES", "INFINITEMELEE", "BOOMUSEBLOCKING", "BOOMSCROLLSTRICT"];
 export const COMPLVLS = {
   vanilla: flags(["SHORTTEX", "STAIRINDEX", "USEBLOCKING", "NODOORLIGHT", "SPRITESORT", "TRACE", "MISSILECLIP", "SOUNDTARGET", "DEHHEALTH", "CROSSDROPOFF", "LIGHT",
-    "MASKEDMIDTEX", "LIMITPAIN", "INVISIBILITY", "VILEGHOSTS"], ["FLOORMOVE", "EXPLODE1", "POINTONLINE", "EMULATEMIKOPORTALS", "RESERVEDLINEFLAG"]),
+    "MASKEDMIDTEX", "LIMITPAIN", "INVISIBILITY", "VILEGHOSTS"],
+    ["FLOORMOVE", "EXPLODE1", "POINTONLINE", "EMULATEMIKOPORTALS", "RESERVEDLINEFLAG", "HITSCANSWITCHES", "MONSTERPROJLINES", "INFINITEMELEE", "NOSOULCEILBOUNCE"]),
   boom: flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "MASKEDMIDTEX", "INVISIBILITY"],
-    ["EXPLODE1", "POINTONLINE", "EMULATEMIKOPORTALS", "TRANSFERSECRET", "RESERVEDLINEFLAG"]),
+    ["EXPLODE1", "POINTONLINE", "EMULATEMIKOPORTALS", "TRANSFERSECRET", "RESERVEDLINEFLAG", ...BOOM_COMPLVL2, "NOSOULCEILBOUNCE"]),
   mbf: flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "MUSHROOM", "MBFMONSTERMOVE", "NOBLOCKFRIENDS", "MASKEDMIDTEX", "INVISIBILITY"],
-    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "POINTONLINE", "TRANSFERSECRET", "RESERVEDLINEFLAG"]),
-  mbf21: flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "MUSHROOM", "MASKEDMIDTEX", "INVISIBILITY"],
-    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "POINTONLINE", "TRANSFERSECRET", "RESERVEDLINEFLAG"]),
+    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "POINTONLINE", "TRANSFERSECRET", "RESERVEDLINEFLAG", ...BOOM_COMPLVL2, "NOSOULCEILBOUNCE", "EMULATEMIKOPORTALS"]),
+  mbf21: flags(["TRACE", "SOUNDTARGET", "BOOMSCROLL", "MISSILECLIP", "CROSSDROPOFF", "MUSHROOM", "MBFMONSTERMOVE", "NOBLOCKFRIENDS", "MASKEDMIDTEX", "INVISIBILITY"],
+    ["EXPLODE1", "AVOID_HAZARDS", "STAYONLIFT", "POINTONLINE", "TRANSFERSECRET", "RESERVEDLINEFLAG", ...BOOM_COMPLVL2, "EMULATEMIKOPORTALS"]),
 };
+
+// [Doruk-Aksoy] uzdoom@a241ab97f8: a lump saved with its line end, on a map only the base game defines, which takes the level as well.
+export const BASE_COMPLVL = { lump: "mbf21\r\n", level: "mbf21" };
 
 // [rc4l] A bare room, so no per-map compatibility entry matches it.
 export function buildMap() {
@@ -75,8 +84,8 @@ export function buildMap() {
 // [rc4l] UZDoom's probe: the level's effective flags each time a map loads.
 export const PROBE = `version "4.10"\nclass ZxCompatProbe : StaticEventHandler { override void WorldLoaded(WorldEvent e) { Console.Printf("zxcompat %d %d", level.compatflags, level.compatflags2); } }\n`;
 
-export function buildPk3({ complvl = null, probe = false } = {}) {
-  const mapinfo = (probe ? 'GameInfo { AddEventHandlers = "ZxCompatProbe" }\n' : "") + (complvl ? 'map MAP01 "Compat" { }\n' : "");
+export function buildPk3({ complvl = null, probe = false, defineMap = true } = {}) {
+  const mapinfo = (probe ? 'GameInfo { AddEventHandlers = "ZxCompatProbe" }\n' : "") + (complvl && defineMap ? 'map MAP01 "Compat" { }\n' : "");
   return pk3([
     { name: "maps/MAP01.wad", data: wad(doomMapLumps("MAP01", buildMap())) },
     ...(complvl ? [{ name: "complvl.txt", data: complvl }] : []),
@@ -130,6 +139,8 @@ export async function compareCases(opts) {
   await run("presets", buildPk3(), judgePresets);
   for (const [level, want] of Object.entries(COMPLVLS))
     await run(`complvl-${level}`, buildPk3({ complvl: level }), async (c, label) => verdict(label, [judgeFlags(`COMPLVL ${level}`, await readLevel(c), want)].filter(Boolean), `COMPLVL ${level}`));
+  await run("complvl-base", buildPk3({ complvl: BASE_COMPLVL.lump, defineMap: false }), async (c, label) =>
+    verdict(label, [judgeFlags("COMPLVL on a base map", await readLevel(c), COMPLVLS[BASE_COMPLVL.level])].filter(Boolean), "COMPLVL on a base map"));
   return { lines, failed };
 }
 
@@ -153,8 +164,10 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "compa
   const faults = PRESETS.map((want, mode) => judgeFlags(`compatmode ${mode}`, presets[mode], want));
   for (const [level, want] of Object.entries(COMPLVLS))
     faults.push(judgeFlags(`COMPLVL ${level}`, readProbe(launch(`complvl-${level}`, buildPk3({ complvl: level, probe: true }), "wait 3;quit"))[0], want));
+  faults.push(judgeFlags("COMPLVL on a base map", readProbe(launch("complvl-base", buildPk3({ complvl: BASE_COMPLVL.lump, probe: true, defineMap: false }), "wait 3;quit"))[0],
+    COMPLVLS[BASE_COMPLVL.level]));
   const bad = faults.filter(Boolean);
-  return { line: bad.length ? `FAIL uzdoom: ${bad.join("; ")}` : `PASS uzdoom: ${PRESETS.length} compatmodes and ${Object.keys(COMPLVLS).length} COMPLVLs as expected`, failed: bad.length ? 1 : 0 };
+  return { line: bad.length ? `FAIL uzdoom: ${bad.join("; ")}` : `PASS uzdoom: ${PRESETS.length} compatmodes and ${Object.keys(COMPLVLS).length + 1} COMPLVLs as expected`, failed: bad.length ? 1 : 0 };
 }
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {

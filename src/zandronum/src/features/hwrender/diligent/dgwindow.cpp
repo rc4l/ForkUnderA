@@ -75,6 +75,7 @@ static void ShutdownBackend()
 	ReleaseScenePipelines();
 	ResetAtlas();
 	ReleasePostProcess();
+	ReleaseGLHelpers();
 	ReleaseShaderCache();
 	ReportHeldDeviceObjects("at shutdown, after the level's resources were released");
 	ReleaseGpuPasses();

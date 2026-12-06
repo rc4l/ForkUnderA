@@ -56,18 +56,35 @@ const BuiltApis &BuiltBackendApis()
 #else
 		false,
 #endif
+#ifdef FUA_DILIGENT_D3D12
+		true,
+#else
+		false,
+#endif
+#ifdef FUA_DILIGENT_D3D11
+		true,
+#else
+		false,
+#endif
 	} };
 	return built;
 }
 
 int ArgBackendApi()
 {
-	return ComputeArgBackendApi(Args->CheckParm("-vulkan") != 0, Args->CheckParm("-opengl") != 0, Args->CheckParm("-webgpu") != 0, Args->CheckParm("-gl") != 0);
+	AskedApis asked;
+	for (int api = 0; api < kBackendApiCount; api++)
+	{
+		FString arg;
+		arg.Format("-%s", ComputeBackendApiArgName((BackendApi)api));
+		asked.named[api] = Args->CheckParm(arg.GetChars()) != 0;
+	}
+	return ComputeArgBackendApi(asked, Args->CheckParm("-gl") != 0);
 }
 
 }} // namespace zx::hwrender
 
-// [rc4l] The API a launch draws with: 1 Vulkan (Recommended), 2 WebGPU and 3 OpenGL where built, 0 the retired GL (Legacy) read as OpenGL; -vulkan, -opengl (or -gl) and -webgpu override it for one launch, and ComputeVidBackendFor keeps it to what the build can honour.
+// [rc4l] The API a launch draws with: 1 Vulkan (Recommended), 2 WebGPU, 3 OpenGL, 4 Direct3D 12 and 5 Direct3D 11 where built, 0 the retired GL (Legacy) read as OpenGL; -vulkan, -opengl (or -gl), -d3d12, -d3d11 and -webgpu override it for one launch, and ComputeVidBackendFor keeps it to what the build can honour.
 CUSTOM_CVAR(Int, vid_backend, zx::hwrender::ComputeVidBackendFor(zx::hwrender::kVidBackendVulkan, zx::hwrender::BuiltBackendApis()), CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 {
 	const int honoured = zx::hwrender::ComputeVidBackendFor(self, zx::hwrender::BuiltBackendApis());

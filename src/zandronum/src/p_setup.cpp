@@ -2203,6 +2203,7 @@ void P_FinishLoadingLineDef(line_t *ld, int alpha)
 				}
 			}
 		}
+		ld->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 		ld->special = 0;
 
 		// [BC] Erase the line's backed up special.
@@ -4793,6 +4794,7 @@ void P_SetupLevel (const char *lumpname, int position)
 //
 void P_Init ()
 {
+	ZX_ZONE("load/startup_playloop");   // [Doruk-Aksoy] The playloop's tables set up.
 	atterm (P_Shutdown);
 
 	P_InitEffects ();		// [RH]

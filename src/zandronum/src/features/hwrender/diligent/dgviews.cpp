@@ -70,7 +70,7 @@ static unsigned g_spriteCapacity = 0, g_spriteCount = 0, g_spriteStepCapacity = 
 bool RayTracingAvailable()
 {
 	auto *dev = GetDevice();
-	return dev != NULL && dev->GetDeviceInfo().Features.RayTracing;
+	return dev != NULL && zx::hwrender::ComputeRayTracingUsable(DeviceTraits(), dev->GetDeviceInfo().Features.RayTracing != Diligent::DEVICE_FEATURE_STATE_DISABLED);
 }
 
 void ReleaseAccelerationStructures()

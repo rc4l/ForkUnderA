@@ -3,6 +3,7 @@
 // Copyright (C) 2026 MGOOOOOO
 #include "gtest/gtest.h"
 
+#include <cmath>
 #include <set>
 #include <utility>
 
@@ -156,6 +157,81 @@ TEST(HitboxVizBoxEdges, DoesNotWriteBeyondReportedCount)
 	EXPECT_FLOAT_EQ(1234.f, verts[0].x);
 	EXPECT_FLOAT_EQ(5678.f, verts[0].y);
 	EXPECT_FLOAT_EQ(9012.f, verts[0].z);
+}
+
+// ---- BuildPrismEdges -------------------------------------------------------
+
+TEST(HitboxVizPrismEdges, FourSidesIsTheBoxVertexForVertex)
+{
+	Vertex3 box[BOX_EDGE_VERTS];
+	Vertex3 prism[PRISM_EDGE_VERTS_MAX];
+	ASSERT_EQ(24u, BuildBoxEdges(5.f, -7.f, 3.f, 12.f, 24.f, box));
+	ASSERT_EQ(24u, BuildPrismEdges(5.f, -7.f, 3.f, 12.f, 24.f, 4, prism));
+	for (int i = 0; i < BOX_EDGE_VERTS; ++i)
+	{
+		EXPECT_EQ(box[i].x, prism[i].x) << i;
+		EXPECT_EQ(box[i].y, prism[i].y) << i;
+		EXPECT_EQ(box[i].z, prism[i].z) << i;
+	}
+	// [MGOOOOOO] The box still starts at its (-r, -r) corner.
+	EXPECT_EQ(-7.f, box[0].x);
+	EXPECT_EQ(-19.f, box[0].y);
+}
+
+TEST(HitboxVizPrismEdges, AnOctagonHasTwentyFourEdgesOnSixteenCorners)
+{
+	Vertex3 verts[PRISM_EDGE_VERTS_MAX];
+	const unsigned int count = BuildPrismEdges(0.f, 0.f, 0.f, 64.f, 56.f, 8, verts);
+	ASSERT_EQ(48u, count);
+
+	const std::set<std::pair<std::pair<float, float>, float> > corners = CornerSet(verts, count);
+	EXPECT_EQ(16u, corners.size());
+	EXPECT_EQ(24u, EdgeSet(verts, count, corners).size());
+}
+
+TEST(HitboxVizPrismEdges, EveryCornerIsWhereTheHitShapesFacesMeet)
+{
+	const int allSides[] = { 4, 8, 12, 16, 20, 24, 28, 32 };
+	for (int sides : allSides)
+	{
+		Vertex3 verts[PRISM_EDGE_VERTS_MAX];
+		const unsigned int count = BuildPrismEdges(100.f, 200.f, 0.f, 64.f, 56.f, sides, verts);
+		ASSERT_EQ(static_cast<unsigned int>(6 * sides), count) << sides;
+		const double reach = 64.0 / std::cos(3.14159265358979323846 / sides);
+		for (unsigned int i = 0; i < count; ++i)
+			EXPECT_NEAR(reach, std::hypot(verts[i].x - 100.0, verts[i].y - 200.0), 1e-3) << sides << " sides, vertex " << i;
+	}
+}
+
+TEST(HitboxVizPrismEdges, AnUnevenCountDrawsTheShapeItRoundsTo)
+{
+	Vertex3 verts[PRISM_EDGE_VERTS_MAX];
+	EXPECT_EQ(48u, BuildPrismEdges(0.f, 0.f, 0.f, 16.f, 16.f, 9, verts));
+	EXPECT_EQ(24u, BuildPrismEdges(0.f, 0.f, 0.f, 16.f, 16.f, 0, verts));
+	EXPECT_EQ(static_cast<unsigned int>(PRISM_EDGE_VERTS_MAX), BuildPrismEdges(0.f, 0.f, 0.f, 16.f, 16.f, 1000, verts));
+}
+
+TEST(HitboxVizPrismEdges, DegeneratePrismEmitsNothing)
+{
+	Vertex3 verts[PRISM_EDGE_VERTS_MAX];
+	EXPECT_EQ(0u, BuildPrismEdges(0.f, 0.f, 0.f, 0.f, 56.f, 8, verts));
+	EXPECT_EQ(0u, BuildPrismEdges(0.f, 0.f, 0.f, 16.f, -1.f, 8, verts));
+}
+
+// ---- ComputeAttackPrismShown -----------------------------------------------
+
+TEST(HitboxVizAttackPrism, HiddenWhenItIsTheCollisionBox)
+{
+	EXPECT_FALSE(ComputeAttackPrismShown(16.f, 56.f, 16.f, 56.f, 0));
+	EXPECT_FALSE(ComputeAttackPrismShown(16.f, 56.f, 16.f, 56.f, 4));
+	EXPECT_FALSE(ComputeAttackPrismShown(16.f, 56.f, 16.f, 56.f, 7));
+}
+
+TEST(HitboxVizAttackPrism, ShownWhenItsSizeOrShapeDiffers)
+{
+	EXPECT_TRUE(ComputeAttackPrismShown(16.f, 56.f, 24.f, 56.f, 4));
+	EXPECT_TRUE(ComputeAttackPrismShown(16.f, 56.f, 16.f, 40.f, 4));
+	EXPECT_TRUE(ComputeAttackPrismShown(16.f, 56.f, 16.f, 56.f, 8));
 }
 
 // ---- BuildPlaneMarker ------------------------------------------------------

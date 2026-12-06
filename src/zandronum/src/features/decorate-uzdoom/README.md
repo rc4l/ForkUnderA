@@ -521,7 +521,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
 - `thingdef/thingdef.cpp` (`DecoDerivedClass`), `thingdef/olddecorations.cpp`, `gi.{h,cpp}` and `g_mapinfo.cpp`
   (`fua_duplicateclasses`): a second class of a name renamed as UZDoom does, unless GAMEINFO keeps the later one;
   `d_dehacked.cpp` (`FinishDehPatch`) skips a `DehackedPickupN` name a mod holds.
-- Exact values: `actor.h` (`ZxActorExt::FuaExact`), `p_mobj.cpp` and `version.h` (SAVEVER 4569),
+- Exact values: `actor.h` (`ZxActorExt::FuaExact`), `p_mobj.cpp` and `version.h` (SAVEVER 4572),
   `thingdef/thingdef_codeptr.cpp` (`WriteNativeField`, `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_SetScale`,
   `A_SetRenderStyle`, `A_SetTranslucent`; `A_SetPitch`'s `SPF_FORCECLAMP` stops at UZDoom's 89 degrees, uzdoom@eaba63e13b),
   `features/decorate-blocks/computation/blocks_compute.h` (`kNativeFields`).

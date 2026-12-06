@@ -264,6 +264,31 @@ TEST(ComputeRayBoxEntry, MissesForAZeroLengthLine)
 	EXPECT_FALSE(ComputeRayBoxEntry(still, kImpAhead, kFar).hit);
 }
 
+TEST(ComputeRayBoxEntry, EntersAnOctagonAtItsFlatSideHeadOn)
+{
+	SweepBox octagon = kImpAhead;
+	octagon.sides = 8;
+	const SweepEntry entry = ComputeRayBoxEntry(kLookEast, octagon, kFar);
+	EXPECT_TRUE(entry.hit);
+	EXPECT_DOUBLE_EQ(80.0, entry.distance);
+}
+
+TEST(ComputeRayBoxEntry, MissesAnOctagonWhereTheBoxCornerIsHit)
+{
+	// [MGOOOOOO] A diagonal line passing 26 from the centre of a radius-20 shape clips the box's corner, which reaches 28.3, but not the octagon's side at 20.
+	const double h = std::sqrt(0.5);
+	const SweepRay past{100.0 + 26.0 * h - 200.0 * h, 26.0 * h + 200.0 * h, 41.0, h, -h, 0.0};
+	SweepBox octagon = kImpAhead;
+	octagon.sides = 8;
+	EXPECT_TRUE(ComputeRayBoxEntry(past, kImpAhead, kFar).hit);
+	EXPECT_FALSE(ComputeRayBoxEntry(past, octagon, kFar).hit);
+
+	// [MGOOOOOO] 15 from the centre meets both.
+	const SweepRay through{100.0 + 15.0 * h - 200.0 * h, 15.0 * h + 200.0 * h, 41.0, h, -h, 0.0};
+	EXPECT_TRUE(ComputeRayBoxEntry(through, kImpAhead, kFar).hit);
+	EXPECT_TRUE(ComputeRayBoxEntry(through, octagon, kFar).hit);
+}
+
 TEST(ComputeRayBoxExit, LeavesADoomPlayersBodyAtItsRadiusLookingStraight)
 {
 	EXPECT_DOUBLE_EQ(16.0, ComputeRayBoxExit(kLookEast, kPlayerBody));
@@ -274,6 +299,15 @@ TEST(ComputeRayBoxExit, LeavesThroughACornerFurtherOut)
 	const double half = std::sqrt(0.5);
 	const SweepRay diagonal{0.0, 0.0, 41.0, half, half, 0.0};
 	EXPECT_NEAR(16.0 * std::sqrt(2.0), ComputeRayBoxExit(diagonal, kPlayerBody), 1e-9);
+}
+
+TEST(ComputeRayBoxExit, LeavesAnOctagonAtItsFlatSideEvenDiagonally)
+{
+	const double half = std::sqrt(0.5);
+	const SweepRay diagonal{0.0, 0.0, 41.0, half, half, 0.0};
+	SweepBox body = kPlayerBody;
+	body.sides = 8;
+	EXPECT_NEAR(16.0, ComputeRayBoxExit(diagonal, body), 1e-3);
 }
 
 TEST(ComputeRayBoxExit, LeavesThroughTheFeetLookingSteeplyDown)

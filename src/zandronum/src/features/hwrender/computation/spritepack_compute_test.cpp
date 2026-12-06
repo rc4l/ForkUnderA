@@ -287,8 +287,8 @@ TEST(PassDrawsRun, ACameraPassLeavesOutTheTicStream)
 	EXPECT_TRUE(ComputePassDrawsRun(0, 0, true));
 }
 
-// [Doruk-Aksoy] Vulkan's bindless table and OpenGL's atlas or per-material bindings carry a tic stream; WebGPU without bindless keeps the CPU path.
-TEST(TicSpritesSupported, BindlessOrOpenGL)
+// [Doruk-Aksoy] A bindless table, or the atlas and per-material bindings of OpenGL and Direct3D 11, carry a tic stream; WebGPU without bindless keeps the CPU path.
+TEST(TicSpritesSupported, BindlessOrBindingEachMaterial)
 {
 	EXPECT_TRUE(ComputeTicSpritesSupported(true, false));
 	EXPECT_TRUE(ComputeTicSpritesSupported(false, true));

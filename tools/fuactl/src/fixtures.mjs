@@ -9,7 +9,7 @@ import { launchInstance, resolveEngine, stopInstance } from "./launch.mjs";
 import { FREEDOOM2 } from "./template.mjs";
 import { fileURLToPath } from "node:url";
 import { attach } from "./session.mjs";
-import { exec as execOut, sleep, waitInLevel } from "./capture.mjs";
+import { exec as execOut, sleep, waitInLevel, waitLevelTime } from "./capture.mjs";
 import { captureVulkan, standAt } from "./shot.mjs";
 import { boxDiff, boxDiffMax, decodePNG } from "./pngcore.mjs";
 import { describeSimTraceDiff, diffSimTraces, parseSimTrace } from "./simtrace.mjs";
@@ -451,16 +451,6 @@ async function playTo(f, { engine, store, dir, cvars }) {
   const c = await attach(inst);
   await waitInLevel(c, scaled(60000));
   return { inst, c };
-}
-
-async function waitLevelTime(c, tic, { paused = false, timeoutMs = scaled(120000) } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const t = await c.rpc("sim.tic");
-    if (t.leveltime >= tic && (!paused || t.paused)) return t;
-    await sleep(100);
-  }
-  throw new Error(`the demo never reached tic ${tic}`);
 }
 
 // [rc4l] A fixture's views captured at its picture tic and held to their baselines under dir/pictures; one result per view.

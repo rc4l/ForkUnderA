@@ -403,7 +403,7 @@ void Step2DPrewarm()
 	for (int slot = 0; slot < 2; slot++)
 	{
 		if (g_user2DQueued[slot].empty()) continue;
-		ComputeStepQueuedPipelines(g_user2D[slot], g_user2DQueued[slot], kUserPrewarmInFlight,
+		ComputeStepQueuedPipelines(g_user2D[slot], g_user2DQueued[slot], kUserPrewarmInFlight, UserProgramsInFor,
 			[slot](const std::pair<int, int> &key) { Pso2D(key.first, key.second, slot, false); }, UserPipelineStatus,
 			[slot](const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso) { return Finish2D(slot, key, pso); });
 	}

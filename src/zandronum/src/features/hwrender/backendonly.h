@@ -20,7 +20,7 @@ namespace zx { namespace hwrender {
 // [Doruk-Aksoy] The backend's graphics APIs this build has (Vulkan, WebGPU, OpenGL).
 const BuiltApis &BuiltBackendApis();
 
-// [Doruk-Aksoy] The API -vulkan, -opengl (or the retired -gl) or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
+// [Doruk-Aksoy] The API -vulkan, -opengl (or the retired -gl), -d3d12, -d3d11 or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
 int ArgBackendApi();
 
 // [rc4l] Whether the backend draws this launch, its device started on first ask; always false in a build without the backend (the dedicated server).
@@ -53,6 +53,8 @@ void ForgetBackendWindow(void *window);
 bool BackendWindowNeedsGL();
 // [Doruk-Aksoy] Whether a window carries the backend's GL context, so a remade frame buffer keeps it rather than destroying it, Diligent swapping on the window its device was made with.
 bool BackendKeepsWindow(void *window);
+// [Doruk-Aksoy] Where this launch is a helper linking OpenGL programs for another (ComputeGLWarmArgs), links them and gives its exit code; false for any other launch, before anything of the engine has started.
+bool RunAsGLHelper(int &code);
 // [Doruk-Aksoy] Every GLDEFS shader's programs compiled now, at launch once GLDEFS is read, as UZDoom compiles its own at startup; a no-op before the device is up, once done, or with fua_dg_precompile_shaders off.
 void PrecompileUserShaders();
 

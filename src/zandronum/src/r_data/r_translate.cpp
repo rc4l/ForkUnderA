@@ -55,6 +55,7 @@
 #include "features/trnslate/computation/trnslate_compute.h"
 #include "v_text.h"
 #include "stats.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 TAutoGrowArray<FRemapTablePtr, FRemapTable *> translationtables[NUM_TRANSLATION_TABLES];
 
@@ -804,6 +805,7 @@ static void PushIdentityTable(int slot)
 
 void R_InitTranslationTables ()
 {
+	ZX_ZONE("load/startup_translations");   // [Doruk-Aksoy] The translation tables made.
 	int i;
 
 	// Each player gets two translations. Doom and Strife don't use the

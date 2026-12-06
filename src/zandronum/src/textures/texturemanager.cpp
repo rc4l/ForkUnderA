@@ -994,6 +994,7 @@ void FTextureManager::SortTexturesByType(int start, int end)
 
 void FTextureManager::Init()
 {
+	ZX_ZONE("load/startup_textures");   // [Doruk-Aksoy] Every texture found and registered.
 	DeleteAll();
 	// Init Build Tile data if it hasn't been done already
 	if (BuildTileFiles.Size() == 0) CountBuildTiles ();

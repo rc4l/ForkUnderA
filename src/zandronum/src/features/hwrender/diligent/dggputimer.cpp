@@ -86,8 +86,8 @@ bool Ready(PassTimer &t)
 		zx::telemetry::Set(t.counter, -1.0);
 		return false;
 	}
-	// [Doruk-Aksoy] GL's elapsed queries cannot nest, so its passes share the chain's segments.
-	t.chained = OnOpenGL();
+	// [Doruk-Aksoy] Where elapsed queries cannot nest (GL), the passes share the chain's segments.
+	t.chained = DeviceTraits().chainsTimerQueries;
 	if (!t.chained)
 		for (int i = 0; i < QueryRing::kSlots; i++) device->CreateQuery(DurationDesc(t.name), &t.queries[i]);
 	t.made = true;

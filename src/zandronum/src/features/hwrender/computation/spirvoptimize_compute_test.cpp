@@ -25,10 +25,13 @@ TEST(SpirvOptimize, OneAndZeroHoldOnVulkanAndWebGPU)
 	EXPECT_FALSE(ComputeOptimizeSpirv(0, SpirvDevice::WebGPU));
 }
 
-// [Doruk-Aksoy] OpenGL never optimizes, whatever the setting.
-TEST(SpirvOptimize, OpenGLIgnoresTheSetting)
+// [Doruk-Aksoy] OpenGL and Direct3D, whose SPIR-V is translated to text their own compilers optimize, never optimize, whatever the setting.
+TEST(SpirvOptimize, TranslatedDevicesIgnoreTheSetting)
 {
-	EXPECT_FALSE(ComputeOptimizeSpirv(1, SpirvDevice::OpenGL));
-	EXPECT_FALSE(ComputeOptimizeSpirv(0, SpirvDevice::OpenGL));
-	EXPECT_FALSE(ComputeOptimizeSpirv(-1, SpirvDevice::OpenGL));
+	for (const SpirvDevice device : { SpirvDevice::OpenGL, SpirvDevice::Direct3D })
+	{
+		EXPECT_FALSE(ComputeOptimizeSpirv(1, device));
+		EXPECT_FALSE(ComputeOptimizeSpirv(0, device));
+		EXPECT_FALSE(ComputeOptimizeSpirv(-1, device));
+	}
 }

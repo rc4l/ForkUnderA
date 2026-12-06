@@ -149,6 +149,13 @@ static FCompatOption Options[] =
 	{ "noacsargcheck",			COMPATF2_NOACSARGCHECK, SLOT_COMPAT2 },	// [Doruk-Aksoy] UZDoom's, for maps that call ACS functions short.
 	{ "emulatemikoportals",		COMPATF2_EMULATEMIKOPORTALS, SLOT_COMPAT2 },	// [rc4l] uzdoom@70ec7b64a
 	{ "transfersecret",			COMPATF2_TRANSFERSECRET, SLOT_COMPAT2 },	// [rc4l] uzdoom@cedc14d1d
+	{ "nosoulceilbounce",		COMPATF2_NOSOULCEILBOUNCE, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@51d3520eb3
+	{ "hitscanswitches",		COMPATF2_HITSCANSWITCHES, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@6a91a4320b
+	{ "monsterprojlines",		COMPATF2_MONSTERPROJLINES, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@39f01620e9
+	{ "infinitemelee",		COMPATF2_INFINITEMELEE, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a
+	{ "boomuseblocking",		COMPATF2_BOOMUSEBLOCKING, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@4776da4b70
+	{ "boomscrollstrict",		COMPATF2_BOOMSCROLLSTRICT, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
+	{ "nocountlost",		COMPATF2_NOCOUNTLOST, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 	{ "reservedlineflag",		COMPATF2_RESERVEDLINEFLAG, SLOT_COMPAT2 },	// [Doruk-Aksoy] uzdoom@c48de5d8d, for maps that set MBF21's reserved line bit by accident
 
 	{ NULL, 0, 0 }

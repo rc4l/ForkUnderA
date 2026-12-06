@@ -78,6 +78,7 @@
 
 // [TP] New includes.
 #include "cl_commands.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 
 FRenderer *Renderer;
@@ -1671,6 +1672,7 @@ CCMD (vid_setmode)
 
 void V_Init (bool restart) 
 { 
+	ZX_ZONE("load/startup_video");   // [Doruk-Aksoy] The screen and its device made.
 	const char *i;
 	int width, height, bits;
 

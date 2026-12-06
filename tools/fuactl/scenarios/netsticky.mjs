@@ -1,0 +1,228 @@
+// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, and on a lift's riser the server raises, hosted with a player and an observer on the legacy and snapshot netcodes and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
+//
+// usage:  node scenarios/netsticky.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
+import { SPECIAL, THING } from "../src/doomnums.mjs";
+import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
+import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import * as cap from "../src/capture.mjs";
+
+const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+const WALL = { texturemiddle: "STARTAN2" };
+const SPOT_TID = 10;
+const ACTOR_TID = 100;
+const LIFT_TAG = 7;
+const isDrill = (a) => /^ZXNetStick/.test(a.c);
+
+// [MGOOOOOO] Each map: the actors puke 1 spawns at spots SPOT_TID.. with tids from ACTOR_TID (class, x, y, z), ACS run after them, the host each drill is judged against (a class, or the first player), and whether a client joins once the drill stuck or the player walks.
+export const MAPS = {
+  MAP01: { title: "On a walker", spawn: [["ZXNetStick", 100, 256, 24], ["ZXNetWalker", 300, 256, 0]], host: "ZXNetWalker" },
+  // [MGOOOOOO] Fired into the first player's start from behind; the player then walks, so each client places it from its own copy of the body, the player's client from its prediction.
+  MAP02: { title: "On the player", spawn: [["ZXNetStick", 16, 64, 24]], host: "player", walks: true },
+  MAP03: { title: "Joined while stuck", spawn: [["ZXNetStick", 100, 256, 24], ["ZXNetWalker", 300, 256, 0]], host: "ZXNetWalker", lateJoin: true },
+  // [MGOOOOOO] The server kills the host 40 tics in: every copy goes to Stick.Lost (BAL2).
+  MAP04: { title: "Host killed", spawn: [["ZXNetStick", 100, 256, 24], ["ZXNetStill", 300, 256, 0]],
+    after: [PCD.DELAYDIRECT, 40, ...callSpecial(SPECIAL.Thing_Damage, [ACTOR_TID + 1, 200000, 0])] },
+  // [MGOOOOOO] Let go 20 tics after sticking, it rests where the server's let go, in its released frame (BAL1 C).
+  MAP05: { title: "Let go", spawn: [["ZXNetStickRelease", 100, 256, 24], ["ZXNetWalker", 300, 256, 0]] },
+  // [MGOOOOOO] On a lift's riser 40 tics in, the lift raised 32: every copy rides its own lift to z 56.
+  MAP06: { title: "On a lift", spawn: [["ZXNetStick", 500, 256, 24]], lift: true,
+    after: [PCD.DELAYDIRECT, 40, ...callSpecial(SPECIAL.Floor_RaiseByValue, [LIFT_TAG, 64, 32])] },
+};
+
+// [MGOOOOOO] One room, a lift standing 64 high at x 600-700 on MAP06, and player starts in the west.
+export function buildMap(map) {
+  const m = new UdmfMap();
+  const room = m.room(0, 0, 1024, 512, ROOM, () => ({ side: WALL }));
+  if (MAPS[map].lift) m.block(600, 192, 700, 320, { ...ROOM, heightfloor: 64, id: LIFT_TAG }, room, () => ({ texturebottom: "STEP1" }));
+  MAPS[map].spawn.forEach(([, x, y, height], i) => m.thing({ x, y, height, angle: 0, type: THING.MapSpot, id: SPOT_TID + i }));
+  for (const [type, y] of [[1, 64], [2, 448], [3, 384]]) m.thing({ x: 64, y, angle: 0, type });
+  return m;
+}
+
+export const DECORATE = `
+Actor ZXNetStick
+{
+  Projectile
+  Radius 4
+  Height 8
+  Damage 1
+  +STICKY
+  States
+  {
+  Spawn:
+    BAL1 A -1 NoDelay A_ChangeVelocity(16, 0, 0, CVF_REPLACE)
+    Stop
+  Stick:
+    BAL1 B -1
+    Stop
+  Stick.Lost:
+    BAL2 A -1
+    Stop
+  Death:
+    BAL1 E -1
+    Stop
+  }
+}
+
+Actor ZXNetStickRelease : ZXNetStick
+{
+  States
+  {
+  Stick:
+    BAL1 B 20
+    BAL1 C -1 A_fua_Unstick
+    Stop
+  }
+}
+
+Actor ZXNetWalker
+{
+  Radius 16
+  Height 56
+  Health 100000
+  +SOLID
+  +SHOOTABLE
+  +NOGRAVITY
+  States
+  {
+  Spawn:
+    TROO A 1 A_ChangeVelocity(2, 0, 0, CVF_REPLACE)
+    Loop
+  Death:
+    TROO N -1
+    Stop
+  }
+}
+
+Actor ZXNetStill : ZXNetWalker
+{
+  States
+  {
+  Spawn:
+    TROO A -1
+    Stop
+  }
+}
+`;
+
+// [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east, then runs its after code.
+export function behavior(map) {
+  const { spawn, after = [] } = MAPS[map];
+  const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [i, SPOT_TID + i, ACTOR_TID + i, 0]), PCD.DROP]);
+  return acsScripts([{ code: [...code, ...after, PCD.TERMINATE], open: false, number: 1 }], spawn.map(([cls]) => cls), { enhanced: true });
+}
+
+export function buildNetStickyPk3() {
+  const maps = Object.keys(MAPS);
+  return pk3([
+    ...maps.map((map) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMap(map), { behavior: behavior(map) })) })),
+    { name: "decorate.txt", data: DECORATE },
+    { name: "mapinfo.txt", data: maps.map((map) => `map ${map} "${MAPS[map].title}"\n{\n}\n`).join("") },
+  ]);
+}
+
+// [MGOOOOOO] How far a copy's offset from its own host may differ from the server's: a rounding, as both place it from a host by the same offset.
+export const OFFSET_UNITS = 1;
+// [MGOOOOOO] How far a resting copy may sit from the server's.
+export const REST_UNITS = 2;
+// [MGOOOOOO] How far a copy on a moving host may sit from the server's, as the hosts' copies differ by up to a few tics of a 2-a-tic walk.
+export const HOST_UNITS = 24;
+
+// [MGOOOOOO] The host a drill is judged against on one machine: the map's host class, or the first player's body.
+const hostIn = (actors, map) => (MAPS[map].host === "player" ? actors.find((a) => a.player === 0) : actors.find((a) => a.c === MAPS[map].host));
+
+// [MGOOOOOO] What is wrong with one machine's drill against the server's: missing, its offset from its own host not the server's, elsewhere, or in another frame.
+export function judgeCopy(map, server, client) {
+  const s = server.find(isDrill), c = client.find(isDrill);
+  if (!s) return ["the server holds no drill"];
+  if (!c) return ["holds no drill"];
+  const faults = [];
+  const sh = MAPS[map].host ? hostIn(server, map) : null, ch = MAPS[map].host ? hostIn(client, map) : null;
+  if (MAPS[map].host && (!sh || !ch)) return [`${sh ? "holds" : "the server holds"} no host`];
+  if (sh) {
+    const apart = Math.hypot(c.x - ch.x - (s.x - sh.x), c.y - ch.y - (s.y - sh.y), c.z - ch.z - (s.z - sh.z));
+    if (apart > OFFSET_UNITS) faults.push(`its drill sits (${(c.x - ch.x).toFixed(1)}, ${(c.y - ch.y).toFixed(1)}, ${(c.z - ch.z).toFixed(1)}) from its host, ${apart.toFixed(1)} off the server's (${(s.x - sh.x).toFixed(1)}, ${(s.y - sh.y).toFixed(1)}, ${(s.z - sh.z).toFixed(1)})`);
+  }
+  const apart = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z);
+  const units = sh ? HOST_UNITS : REST_UNITS;
+  if (apart > units) faults.push(`its drill rests at (${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}), ${apart.toFixed(1)} from the server's`);
+  if (s.sprite !== c.sprite) faults.push(`its drill shows ${c.sprite} where the server's shows ${s.sprite}`);
+  return faults;
+}
+
+// [MGOOOOOO] The server's own outcome: stuck (B), lost (BAL2), let go (C), or on the lift at z 56.
+export function judgeServer(map, actors) {
+  const drill = actors.find(isDrill);
+  if (!drill) return ["the server holds no drill"];
+  const want = map === "MAP04" ? "BAL2A" : map === "MAP05" ? "BAL1C" : "BAL1B";
+  if (drill.sprite !== want) return [`the server's drill shows ${drill.sprite}, not ${want}`];
+  if (MAPS[map].lift && Math.abs(drill.z - 56) > 0.01) return [`the server's drill rests at z ${drill.z.toFixed(2)}, not 56 on the raised lift`];
+  return [];
+}
+
+const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+// [MGOOOOOO] A client's actors as it draws them: a snapshot mirror listed beside the hidden copy it stands for.
+const drawnOf = async (c) => (await c.rpc("world.actors", { limit: 100000, mirrors: 1 }))?.actors || [];
+
+// [MGOOOOOO] The player's own client mid-walk: the drill it draws (its mirror when it has one) at the server's offset from the body it predicts, not a ping behind it.
+export function judgeWalking(map, server, drawn) {
+  const sd = server.find(isDrill), sh = hostIn(server, map);
+  const drills = drawn.filter(isDrill);
+  const d = drills.find((a) => a.mirror) || drills[0];
+  const body = drawn.find((a) => a.player === 0 && !a.mirror);
+  if (!sd || !sh || !d || !body) return ["mid-walk the player's client held no drill or no body"];
+  const apart = Math.hypot(d.x - body.x - (sd.x - sh.x), d.y - body.y - (sd.y - sh.y), d.z - body.z - (sd.z - sh.z));
+  return apart > OFFSET_UNITS ? [`mid-walk the player's client drew its drill ${apart.toFixed(1)} off the server's offset from the body it predicts`] : [];
+}
+
+export async function judgeNetplay(set, label, { map }) {
+  const sc = set.server.c;
+  await cap.exec(sc, "puke 1");
+  let joinedLate = "";
+  if (MAPS[map].lateJoin) {
+    await cap.waitTics(sc, 30);
+    await addClient(set, { role: "player" });
+    const drill = (await actorsOf(sc)).find(isDrill);
+    if (!drill || drill.sprite !== "BAL1B") joinedLate = "the joiner arrived before the drill stuck";
+  }
+  let walking = null;
+  if (MAPS[map].walks) {
+    // [MGOOOOOO] The player walks once struck, read mid-walk as its own client draws it, then stands, so every copy is read at rest beside the server's.
+    await cap.waitTics(sc, 30);
+    const walker = set.clients.find((c) => c.role === "player").c;
+    await cap.exec(walker, "+forward", { quietMs: 60 });
+    await cap.waitTics(sc, 12);
+    walking = await drawnOf(walker);
+    await cap.waitTics(sc, 8);
+    await cap.exec(walker, "-forward", { quietMs: 60 });
+  }
+  await cap.waitTics(sc, 90);
+  const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  const lines = [];
+  let failed = 0;
+  const own = [...(joinedLate ? [joinedLate] : []), ...judgeServer(map, reads[0])];
+  lines.push(own.length ? `FAIL ${label} server: ${own.join("; ")}` : `PASS ${label} server: stuck as offline`);
+  if (own.length) failed++;
+  if (walking) {
+    const drawn = judgeWalking(map, reads[0], walking);
+    lines.push(drawn.length ? `FAIL ${label} walking: ${drawn.join("; ")}` : `PASS ${label} walking: drawn on the body the player's client predicts`);
+    if (drawn.length) failed++;
+  }
+  for (const [i, c] of set.clients.entries()) {
+    const faults = judgeCopy(map, reads[0], reads[i + 1]);
+    const name = `${label} ${c.role} player ${c.player}`;
+    lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: on its own host at the server's offset`);
+    if (faults.length) failed++;
+  }
+  return { lines, failed };
+}
+
+export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
+];
+
+runScenarioIfMain(import.meta.url, () => ({ name: "netsticky", wad: buildNetStickyPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

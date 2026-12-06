@@ -498,6 +498,18 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 				bel.health = rec.state.health;
 			if ((rec.sentMask & SNAPGRP_TID) != 0)
 				bel.tid = rec.state.tid;
+			if ((rec.sentMask & SNAPGRP_FLAGS) != 0)
+			{
+				bel.flagMask = rec.state.flagMask;
+				bel.flagDigest = rec.state.flagDigest;
+			}
+			if ((rec.sentMask & SNAPGRP_SIZE) != 0)
+			{
+				bel.sizeR = rec.state.sizeR;
+				bel.sizeH = rec.state.sizeH;
+			}
+			if ((rec.sentMask & SNAPGRP_FLOORCLIP) != 0)
+				bel.floorclip = rec.state.floorclip;
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}
@@ -1650,7 +1662,8 @@ static void snapcl_CensusRecord(unsigned int tier, WORD id, WORD mask,
 	static const WORD bits[SNAP_GROUP_COUNT] =
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID
+		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
+		SNAPGRP_SIZE, SNAPGRP_FLOORCLIP
 	};
 	for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 	{
@@ -2708,7 +2721,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		static const WORD owedBits[SNAP_GROUP_COUNT] =
 		{
 			SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
-			SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID
+			SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
+			SNAPGRP_SIZE, SNAPGRP_FLOORCLIP
 		};
 		++g_owedTotal;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
@@ -2969,7 +2983,14 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 						break;
 				}
 
-				if (emitBytes + RecordBytesMax(ServerMapFrame()) > cap)
+				// [Kaori-Chani] The record's own bytes, with the widest id, as FLAGS's worst case
+				// would stop most records short.
+				const WORD classId = (mask & SNAPGRP_ENTER) ? cur.classId : 0;
+				const WORD targetId = (mask & SNAPGRP_ENTER) ? EnterTarget(cur.id) : 0;
+				const SnapVelFrac* const pFrac = (mask & SNAPGRP_ENTER)
+					? EnterVelFrac(cur.id) : NULL;
+				if (emitBytes + SNAP_IDGAP_MAXBYTES
+					+ RecordBodyBytes(ServerMapFrame(), mask, cur, targetId, pFrac) > cap)
 				{
 					// Each cap means what clienttrack.md's rule says, the
 					// budget alone stopping everything.
@@ -2994,8 +3015,6 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				if ((priority != NULL) && (priority[i] & SNAPPRI_TERMINAL))
 					++g_terminalEmitted;
 
-				const WORD classId = (mask & SNAPGRP_ENTER) ? cur.classId : 0;
-				const WORD targetId = (mask & SNAPGRP_ENTER) ? EnterTarget(cur.id) : 0;
 				if (targetId != 0)
 					++g_targetEnters;
 
@@ -3026,7 +3045,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				// until emission order is fixed, so it is patched at layout.
 				SnapEmitRec er;
 				const unsigned int n = WriteRecordBody(er.bytes, ServerMapFrame(),
-					mask, classId, cur, &willHold, targetId);
+					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac);
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (BYTE)n;

@@ -22,6 +22,7 @@
 #include "i_tictime.h"	// TIC_ScaleRaw: every figure in the report passes through it
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"	// the events note's rows
+#include "features/net-snapshot/computation/flags_compute.h"	// SnapForcedTally, the census
 #include "features/net-snapshot/clienttrack.h"	// SNAPCL_TIERS_REPORT, the bands it prints
 
 class AActor;
@@ -42,6 +43,11 @@ enum
 // round trip being a large share of the budget.
 #define SNAP_ENTERCLASS_REPORT		6
 
+// [Kaori-Chani] How many flag bits the [snap] flags line names, the most changed first.
+#define SNAP_FLAGS_REPORT_BITS		16
+// [Kaori-Chani] How many classes the forced-bit census names for each bit, the most first.
+#define SNAP_FORCED_REPORT_CLASSES	3
+
 namespace zx { namespace netsnapshot {
 
 // Accumulated over the reporting window.
@@ -57,6 +63,12 @@ struct SnapStats
 	// order (POS, POSZ, ANG, VELMISC, APPEAR, RENDER).
 	QWORD grpRecs[SNAP_GROUP_COUNT];
 	QWORD grpBytes[SNAP_GROUP_COUNT];
+
+	// [Kaori-Chani] FLAGS records, enters included, and how many changed each word's each bit.
+	QWORD flagRecs;
+	uint64_t flagBitRecs[SNAP_FLAGWORDS][32];
+	// [Kaori-Chani] The forced bits a non-player actor changed after its enter, by bit and class.
+	SnapForcedTally forced;
 
 	unsigned int peakDelta, peakZstd, peakEntities;
 

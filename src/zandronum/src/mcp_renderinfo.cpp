@@ -34,6 +34,8 @@ CCMD( dumprenderer )
 	Printf( "renderer=%s\n", zx::mcp::ComputeRendererName( zx::hwrender::BackendOnly( ), currentrenderer ) );
 	// [rc4l] Which API that backend's device runs on, so a -webgpu launch that came up on Vulkan says so.
 	Printf( "backend_api=%s\n", zx::hwrender::BackendApiName( ) );
+	// [Doruk-Aksoy] Every API this build has, so a test knows which fallbacks it can walk.
+	Printf( "backend_apis_built=%s\n", zx::hwrender::ComputeBuiltApiList( zx::hwrender::BuiltBackendApis( ) ).c_str( ) );
 	// [Doruk-Aksoy] The most vertices the backend's per-frame stream holds, set from the device's storage buffers; models past it are counted in levelmesh/dyn_dropped.
 	Printf( "dyn_vertex_ceiling=%u\n", zx::levelmesh::DynVertexCeiling( ) );
 

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 // [rc4l] Every wait fuactl makes, stretched by FUACTL_TIMEOUT_SCALE for an engine that runs slower than usual, such as one built with ThreadSanitizer.
 export function timeoutScale(env = process.env) {
   const s = Number(env.FUACTL_TIMEOUT_SCALE);
@@ -29,4 +30,18 @@ export function slowCvarsSet(text, slow = SLOW_CVARS) {
     if (value !== undefined && Object.hasOwn(slow, name)) out[name] = value.replace(/^"|"$/g, "");
   }
   return out;
+}
+
+// [Doruk-Aksoy] How many times as long a level load is waited on by a scenario running beside others (--jobs), whose engines load slower on a shared machine.
+export const BESIDE_LOAD_SCALE = 2;
+const besideOthers = new AsyncLocalStorage();
+
+// [Doruk-Aksoy] Runs fn, and everything it awaits, as a scenario beside others.
+export function runBeside(fn) {
+  return besideOthers.run(true, fn);
+}
+
+// [Doruk-Aksoy] BESIDE_LOAD_SCALE inside runBeside, else 1.
+export function levelLoadScale() {
+  return besideOthers.getStore() ? BESIDE_LOAD_SCALE : 1;
 }

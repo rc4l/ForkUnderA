@@ -47,11 +47,8 @@ float ComputeApiViewportTop(float top, float height, float targetHeight, bool ro
 // [Doruk-Aksoy] The name a texture's combined sampler takes in GL's GLSL: the texture's own, as Diligent finds a combined sampler by its texture's name.
 std::string ComputeCombinedSamplerName(const std::string &image, const std::string &sampler, bool imageNamedAlready);
 
-// [Doruk-Aksoy] A pipeline's front-face winding as the device must be given it: turned over on GL, whose vertex stage flips y and so every triangle's winding.
-bool ComputeApiFrontCounterClockwise(bool asked, bool opengl);
-
-// [Doruk-Aksoy] The defines every shader is given for its API, so one source can keep what only one API needs: the present flip on GL, and its layers bound one by one, as GL has no material array.
-std::string ComputeApiShaderDefines(bool opengl);
+// [Doruk-Aksoy] A pipeline's front-face winding as the device must be given it: turned over where rows count from the bottom (GL), whose vertex stage flips y and so every triangle's winding.
+bool ComputeApiFrontCounterClockwise(bool asked, bool rowsFromBottom);
 
 }} // namespace zx::hwrender
 

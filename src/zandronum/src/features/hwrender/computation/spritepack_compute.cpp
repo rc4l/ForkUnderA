@@ -203,9 +203,9 @@ bool ComputePassDrawsRun(unsigned run, unsigned ticRuns, bool cameraPass)
 	return !cameraPass || run >= ticRuns;
 }
 
-bool ComputeTicSpritesSupported(bool bindless, bool openGL)
+bool ComputeTicSpritesSupported(bool bindless, bool bindsEachMaterial)
 {
-	return bindless || openGL;
+	return bindless || bindsEachMaterial;
 }
 
 bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, bool active)
