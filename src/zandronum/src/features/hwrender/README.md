@@ -1,6 +1,6 @@
 # features/hwrender
 
-The Diligent backend, the engine's only renderer (Vulkan, OpenGL, or WebGPU in a browser), and the pure
+The Diligent backend, the engine's only renderer (Vulkan, OpenGL, Direct3D 12 and 11 on Windows, or WebGPU in a browser), and the pure
 `computation/` helpers it is built from. `diligent/` holds the backend itself; `backendonly.h` is the
 Diligent-free interface the engine and the other features call it through.
 
@@ -19,15 +19,18 @@ picture; framed from the frame's shape, the screen's edges past the walk drew sk
 ## A launch
 
 Every client build draws with the backend alone. The API is `vid_backend` (the video mode menu's Renderer,
-"Vulkan (Recommended)" or "OpenGL", read at startup), with `-vulkan` and `-opengl` overriding it for one launch
+"Vulkan (Recommended)", "OpenGL", "Direct3D 12" or "Direct3D 11", read at startup), with `-vulkan`, `-opengl`,
+`-d3d12` and `-d3d11` overriding it for one launch
 (`computation/backendchoice_compute`); the retired GL (Legacy) value 0 and `-gl` read as OpenGL.
 `ComputeVidBackendFor` keeps it to what the build can honour: a browser's build, whose only renderer is WebGPU,
 always reads WebGPU, and `vid_backend_choosable` is false there, which greys the menu's Renderer out. The
 value the renderer was chosen from is kept in `vid_backend_launched`, and the menu's `RestartOption` row says beside
 its value that the game must restart once the two differ (`menu/restartnote_compute`). When
 the chosen API's device does not start, the launch says why on the console and tries the build's others in turn
-(Vulkan, then OpenGL), and stops with "No renderer could start" when none does (`BackendDeviceStarts`,
-`ComputeFallbackApis`).
+(Vulkan, OpenGL, Direct3D 12, then Direct3D 11), and stops with "No renderer could start" when none does (`BackendDeviceStarts`,
+`ComputeFallbackApis`). The dev-mode `fua_dev_fail_apis` (switch names, as `vulkan,d3d12`) and `fua_dev_opengl_version`
+make devices pretend they cannot start, set in the ini before video starts, and `dumprenderer`'s `backend_apis_built`
+names the build's APIs, so scenario `devicefallback` walks every step of the chain on any machine.
 `I_CreateRenderer` installs `features/frame`'s `FBackendRenderer` (`features/frame/backendrenderer.cpp`), whose
 `RenderView` is `RenderPlayerView`. Each platform's video keeps the window and modes and makes
 `DiligentFrameBuffer` (`backendvideo.cpp`, over that platform's frame buffer); the backend draws into a child of
@@ -60,6 +63,17 @@ draws on it.
   Each texture's sampler is combined under the texture's own name (`ComputeCombinedSamplerName`), so
   every binding keeps the name it is set by. Every shader gets `ComputeApiShaderDefines`, so the rare
   line that only one API needs is kept in the one source (`#ifdef FUA_API_GL`).
+- **First launch.** NVIDIA's driver links a program only on the thread that asks for its status, one at a
+  time, and its disk cache never passes one process's links to another running one. So a launch with
+  GLDEFS programs no earlier launch kept hands them to helper processes: the exe itself with
+  `-fua_glwarm <batch> <begin> <end>` (`glwarm_compute`, `dgwin32.cpp`), hidden, below normal priority,
+  in a kill-on-close job so none outlives the engine. Each helper keeps every program's
+  `glProgramBinary` under the cache path's `opengl/<driver version and renderer>/` folder
+  (`glbinary_compute`), and the engine's GL device loads that instead of linking
+  (`deps/patches/DiligentCore/0003-gl-program-binaries.patch`), keeping its own links the same way. Each
+  chunk's shaders are compiled in the engine as the chunk ends, two a frame. A level's own GLDEFS shaders
+  go first and the level start waits for them alone. `fua_dg_gl_helpers 0` links in the engine instead, and
+  `fua_dev_gl_binary_salt` starts a new binary folder, for timing a cold launch.
 - **Rows.** A picture lands in memory exactly as it does on Vulkan: row 0 is the top.
   - Diligent's Vulkan device flips every viewport so that NDC +1 is row 0. Its GL device does not, so
     each translated vertex stage flips y itself (`flip_vert_y`).
@@ -76,6 +90,47 @@ draws on it.
   no ray queries, so mirrors use the raster path.
 - **Platforms.** Linux needs its SDL window made with a GL context first. A Mac's GL 4.1 has no storage
   buffers, so it is not built there.
+
+What differs between the APIs is one row of `computation/apitraits_compute` (`ComputeApiTraits`): how the
+shaders reach the device, which rows a rect counts from, whether materials bind one at a time, whether timer
+queries chain, and whether storage buffers are raw. The backend asks `DeviceTraits()`, never which API it is on.
+
+## The backend on Direct3D
+
+Windows builds (`FUA_DIRECT3D`, on with MSVC) also run on Direct3D 12 and 11 (`vid_backend` 4 and 5,
+`-d3d12`, `-d3d11`, the welcome dialog's radios, `fuactl play --d3d12`). `dgdevice_d3d.cpp` makes both
+devices; each asks for every feature as optional, so a device starts with what the card has.
+
+- **Shaders.** `dgglsl.cpp` compiles each Vulkan GLSL shader to SPIR-V with glslang and writes it out as
+  HLSL with SPIRV-Cross. Direct3D 12 compiles that with DXC (shader model 6.0) when `dxcompiler.dll` loads,
+  else with FXC (5.1, for the material array); Direct3D 11 always uses FXC (5.0) (`ComputeHlslShaderModel`).
+  No registers are written, so Diligent binds every resource by name; storage blocks are renamed to their
+  block's name, as Vulkan's reflection names them, and vertex inputs take the `ATTRIB<n>` semantics Diligent's
+  input layouts use (`ComputeHlslAttribSemantic`). FXC's lowest level skips optimization, so HLSL is always
+  compiled optimized and the SPIR-V optimizer never runs. A level's shaders compile on all cores, and each
+  one's bytecode is kept on disk under the cache path's API and build folder (`shaderbytecode_compute`), so a
+  second launch of the same build compiles nothing; other builds' folders are removed after 14 unused days.
+  A launch's GLDEFS shaders are made by workers below the frames' priority (`StartHlslJobs`,
+  `shaderjob_compute`), the level's own first. A compile that needs one now makes it on the spot, or
+  waits for the worker making it.
+- **Rows.** Diligent's Direct3D devices take rects and NDC as its Vulkan device does, so nothing is flipped.
+- **Storage buffers** are ByteAddressBuffers, made raw (`rawStorageBuffers`).
+- **Vertex and instance ids.** `SV_VertexID` and `SV_InstanceID` count from 0 in every draw, not from its
+  first vertex or instance. The decals read their record from an instance-rate attribute, and the dynamic
+  stream's draws pass their first vertex as their first instance, read back from a buffer of 0, 1, 2…
+  (`vertexIdFromZero`, `ComputeDrawFirstInstance`, `FUA_VERTEX_ID_FROM_ZERO` in `kDynamicVS`).
+- **Gating.** Direct3D 11 binds each material, as OpenGL does, and like OpenGL reads a binding only at its
+  commit, so a level buffer's growth rebinds the materials in place (`bindingsReadAtCommit`); 12 keeps the
+  material array when its binding tier allows. Neither has ray queries through FXC, so mirrors use the raster
+  path.
+- **Swapchain.** A DXGI swapchain takes a new window size only when told (`swapChainSizedOnce`).
+- **Textures.** Direct3D 12 waits on each texture's own allocation, so a level's precache makes its textures
+  on all cores in batches (`makesTexturesInParallel`, `CreateDeviceTextures`); `load/precache_pixels`,
+  `load/precache_create` and `load/precache_send` say where a level start's texture time goes.
+
+Vulkan's vsync off asks for the immediate present mode before mailbox
+(`deps/patches/DiligentCore/0002-vulkan-vsync-off-prefers-immediate.patch`), as NVIDIA held mailbox to the
+refresh in a fullscreen window while Direct3D and OpenGL ran uncapped.
 
 ## The frame
 
@@ -261,6 +316,7 @@ ones. A build without the backend (`FUA_DILIGENT` off, a dedicated server) takes
 | `v_video.cpp` | `BackendRateLive`, `BackendRateShown`, `ComputeRateText`, `ComputeRateBox` | `vid_fps` shows the backend's frame time, `fua_fps_scale` times larger |
 | `win32/hardware.cpp`, `posix/sdl/hardware.cpp`, `posix/cocoa/i_video.mm` `I_CreateRenderer` | `CreateLaunchRenderer` | the backend's renderer, on every client build |
 | `win32/win32video_backend.cpp` | `CreateBackendFrameBuffer` | the backend's frame buffer over the engine's window |
+| `win32/i_main.cpp` `WinMain` | `RunAsGLHelper` | a launch with `-fua_glwarm` links an OpenGL batch and exits before the engine starts |
 | `posix/sdl/sdlvideo.cpp` | `CreateBackendFrameBuffer`, `ForgetBackendWindow`, `BackendKeepsWindow`, `I_EngineWindow` | the backend's frame buffer, its swapchain dropped before a mode change destroys the window, and on OpenGL the window kept, since it carries the GLX context Diligent swaps on |
 | `features/hwrender/backendvideo.cpp` | `BackendWindowNeedsGL` | the engine's window made for GL on Linux, where the backend's OpenGL device attaches to a context the engine makes |
 | `posix/sdl/i_input.cpp` | `I_EngineWindow` | the window mouse warps and grabs |

@@ -1,0 +1,17 @@
+diff --git a/Graphics/GraphicsEngineVulkan/src/SwapChainVkImpl.cpp b/Graphics/GraphicsEngineVulkan/src/SwapChainVkImpl.cpp
+index 8b6e5bb30..a05c8beaa 100644
+--- a/Graphics/GraphicsEngineVulkan/src/SwapChainVkImpl.cpp
++++ b/Graphics/GraphicsEngineVulkan/src/SwapChainVkImpl.cpp
+@@ -342,9 +342,10 @@ void SwapChainVkImpl::CreateVulkanSwapChain()
+         }
+         else
+         {
+-            // Mailbox is the lowest latency non-tearing presentation mode.
+-            PreferredPresentModes.push_back(VK_PRESENT_MODE_MAILBOX_KHR);
++            // Immediate first: NVIDIA's mailbox in a fullscreen window still waits for the refresh,
++            // so vsync off was capped at the refresh rate there while Direct3D and OpenGL were not.
+             PreferredPresentModes.push_back(VK_PRESENT_MODE_IMMEDIATE_KHR);
++            PreferredPresentModes.push_back(VK_PRESENT_MODE_MAILBOX_KHR);
+             PreferredPresentModes.push_back(VK_PRESENT_MODE_FIFO_KHR);
+         }
+ 

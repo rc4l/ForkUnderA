@@ -1,0 +1,435 @@
+diff --git a/Graphics/GraphicsEngineOpenGL/include/GLProgramCache.hpp b/Graphics/GraphicsEngineOpenGL/include/GLProgramCache.hpp
+index 99b52355d..6a9cc2194 100644
+--- a/Graphics/GraphicsEngineOpenGL/include/GLProgramCache.hpp
++++ b/Graphics/GraphicsEngineOpenGL/include/GLProgramCache.hpp
+@@ -29,6 +29,7 @@
+ #include <memory>
+ #include <unordered_map>
+ #include <mutex>
++#include <string>
+ #include <vector>
+ 
+ #include "GraphicsTypesX.hpp"
+@@ -63,6 +64,10 @@ public:
+         PipelineResourceLayoutDesc*  pResourceLayout    = nullptr;
+         IPipelineResourceSignature** ppSignatures       = nullptr;
+         Uint32                       NumSignatures      = 0;
++
++        // Every binding the program will be given (PipelineStateGLImpl::GetProgramBindingsKey); when set,
++        // the program is keyed by it in place of the signatures or resource layout.
++        const std::string* pBindingsKey = nullptr;
+     };
+ 
+     SharedGLProgramObjPtr GetProgram(const GetProgramAttribs& Attribs);
+@@ -85,6 +90,8 @@ private:
+         std::vector<UniqueIdentifier> SignatureUIDs;
+ 
+         PipelineResourceLayoutDescX ResourceLayout;
++
++        std::string BindingsKey;
+     };
+ 
+     struct ProgramCacheKeyHasher
+diff --git a/Graphics/GraphicsEngineOpenGL/include/PipelineResourceSignatureGLImpl.hpp b/Graphics/GraphicsEngineOpenGL/include/PipelineResourceSignatureGLImpl.hpp
+index 81361a802..46f575683 100644
+--- a/Graphics/GraphicsEngineOpenGL/include/PipelineResourceSignatureGLImpl.hpp
++++ b/Graphics/GraphicsEngineOpenGL/include/PipelineResourceSignatureGLImpl.hpp
+@@ -32,6 +32,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <string>
+ 
+ #include "EngineGLImplTraits.hpp"
+ #include "PipelineResourceAttribsGL.hpp"
+@@ -115,6 +116,12 @@ public:
+                        class GLContextState&           State,
+                        const TBindings&                BaseBindings) const;
+ 
++    // Appends to Key every binding ApplyBindings would assign to a program with these resources,
++    // so that programs given equal keys can be shared by pipelines whatever their other stages are.
++    void AppendBindingsKey(const ShaderResourcesGL& Resources,
++                           const TBindings&         BaseBindings,
++                           std::string&             Key) const;
++
+     __forceinline void ShiftBindings(TBindings& Bindings) const
+     {
+         for (Uint32 i = 0; i < Bindings.size(); ++i)
+@@ -165,6 +172,12 @@ public:
+ private:
+     void CreateLayout(bool IsSerialized);
+ 
++    // The binding ApplyBindings assigns to a program resource, or InvalidPipelineResourceIndex
++    // when the resource is defined in another signature.
++    Uint32 FindBinding(const ShaderResourcesGL::GLResourceAttribs& Attribs,
++                       BINDING_RANGE                               Range,
++                       const TBindings&                            BaseBindings) const;
++
+ private:
+     TBindings m_BindingCount = {};
+ 
+diff --git a/Graphics/GraphicsEngineOpenGL/include/PipelineStateGLImpl.hpp b/Graphics/GraphicsEngineOpenGL/include/PipelineStateGLImpl.hpp
+index 2b948212b..94200eead 100644
+--- a/Graphics/GraphicsEngineOpenGL/include/PipelineStateGLImpl.hpp
++++ b/Graphics/GraphicsEngineOpenGL/include/PipelineStateGLImpl.hpp
+@@ -27,6 +27,7 @@
+ 
+ #pragma once
+ 
++#include <string>
+ #include <vector>
+ 
+ #include "EngineGLImplTraits.hpp"
+@@ -104,6 +105,14 @@ private:
+                             const TShaderStages&      ShaderStages,
+                             SHADER_TYPE               ActiveStages);
+ 
++    // Creates the implicit signature once; a separable pipeline needs it before linking to key its programs.
++    void InitImplicitSignature(PSO_CREATE_INTERNAL_FLAGS InternalFlags,
++                               const TShaderStages&      ShaderStages,
++                               SHADER_TYPE               ActiveStages);
++
++    // Every binding the signatures will assign to the separable program of Shader.
++    std::string GetProgramBindingsKey(const ShaderGLImpl& Shader) const;
++
+     PipelineResourceSignatureDescWrapper GetDefaultSignatureDesc(
+         const TShaderStages& ShaderStages,
+         SHADER_TYPE          ActiveStages);
+@@ -132,6 +141,7 @@ private:
+ 
+     Uint8        m_NumPrograms                = 0;
+     bool         m_IsProgramPipelineSupported = false;
++    bool         m_ImplicitSignatureReady     = false;
+     SHADER_TYPE* m_ShaderTypes                = nullptr; // [m_NumPrograms]
+ 
+     TBindings* m_BaseBindings = nullptr; // [m_SignatureCount]
+diff --git a/Graphics/GraphicsEngineOpenGL/include/ShaderGLImpl.hpp b/Graphics/GraphicsEngineOpenGL/include/ShaderGLImpl.hpp
+index db0ae2ad2..2acb63e52 100644
+--- a/Graphics/GraphicsEngineOpenGL/include/ShaderGLImpl.hpp
++++ b/Graphics/GraphicsEngineOpenGL/include/ShaderGLImpl.hpp
+@@ -32,9 +32,14 @@
+ #include "GLObjectWrapper.hpp"
+ #include "ShaderResourcesGL.hpp"
+ 
++#include <atomic>
++#include <memory>
++
+ namespace Diligent
+ {
+ 
++class GLProgram;
++
+ /// Shader object implementation in OpenGL backend.
+ class ShaderGLImpl final : public ShaderBase<EngineGLImplTraits>
+ {
+@@ -85,6 +90,10 @@ public:
+ 
+     virtual SHADER_STATUS DILIGENT_CALL_TYPE GetStatus(bool WaitForCompletion) override final;
+ 
++    /// Hands the separable program linked to reflect this shader's resources to the first
++    /// program cache entry that asks for it, so that it is not linked again; null after that.
++    std::shared_ptr<GLProgram> AdoptSeparableProgram();
++
+ private:
+     void CompileShader() noexcept;
+     bool GetCompileStatus(IDataBlob** ppCompilerOutput, bool ThrowOnError) noexcept(false);
+@@ -95,6 +104,9 @@ private:
+     GLObjectWrappers::GLShaderObj            m_GLShaderObj;
+     std::shared_ptr<const ShaderResourcesGL> m_pShaderResources;
+ 
++    std::shared_ptr<GLProgram> m_SeparableProgram;
++    std::atomic<bool>          m_SeparableProgramAdopted{false};
++
+     class ShaderBuilder;
+     std::unique_ptr<ShaderBuilder> m_Builder;
+ };
+diff --git a/Graphics/GraphicsEngineOpenGL/src/GLProgramCache.cpp b/Graphics/GraphicsEngineOpenGL/src/GLProgramCache.cpp
+index 7bfd66049..f3a092d57 100644
+--- a/Graphics/GraphicsEngineOpenGL/src/GLProgramCache.cpp
++++ b/Graphics/GraphicsEngineOpenGL/src/GLProgramCache.cpp
+@@ -56,7 +56,13 @@ GLProgramCache::ProgramCacheKey::ProgramCacheKey(const GetProgramAttribs& Attrib
+         ShaderUIDs.push_back(ShaderUID);
+     }
+ 
+-    if (Attribs.NumSignatures != 0)
++    if (Attribs.pBindingsKey != nullptr)
++    {
++        // The bindings the program will be given decide everything else the program holds.
++        BindingsKey = *Attribs.pBindingsKey;
++        HashCombine(Hash, std::hash<std::string>{}(BindingsKey));
++    }
++    else if (Attribs.NumSignatures != 0)
+     {
+         SignatureUIDs.reserve(Attribs.NumSignatures);
+         for (Uint32 i = 0; i < Attribs.NumSignatures; ++i)
+@@ -73,7 +79,21 @@ GLProgramCache::ProgramCacheKey::ProgramCacheKey(const GetProgramAttribs& Attrib
+     {
+         VERIFY_EXPR(Attribs.pResourceLayout != nullptr);
+         ResourceLayout = *Attribs.pResourceLayout;
+-        HashCombine(Hash, static_cast<const PipelineResourceLayoutDesc&>(ResourceLayout));
++
++        // Names are hashed by their contents, as operator== compares them: the layout copy above owns
++        // its strings, so hashing their pointers would give every key a hash of its own.
++        HashCombine(Hash, ResourceLayout.DefaultVariableType, ResourceLayout.DefaultVariableMergeStages,
++                    ResourceLayout.NumVariables, ResourceLayout.NumImmutableSamplers);
++        for (Uint32 i = 0; i < ResourceLayout.NumVariables; ++i)
++        {
++            const ShaderResourceVariableDesc& Var = ResourceLayout.Variables[i];
++            HashCombine(Hash, CStringHash<Char>{}(Var.Name), Var.ShaderStages, Var.Type, Var.Flags);
++        }
++        for (Uint32 i = 0; i < ResourceLayout.NumImmutableSamplers; ++i)
++        {
++            const ImmutableSamplerDesc& Sam = ResourceLayout.ImmutableSamplers[i];
++            HashCombine(Hash, CStringHash<Char>{}(Sam.SamplerOrTextureName), Sam.ShaderStages, Sam.Desc);
++        }
+     }
+ }
+ 
+@@ -84,6 +104,7 @@ bool GLProgramCache::ProgramCacheKey::operator==(const ProgramCacheKey& Key) con
+             IsSeparableProgram == Key.IsSeparableProgram &&
+             ShaderUIDs         == Key.ShaderUIDs         &&
+             SignatureUIDs       == Key.SignatureUIDs       &&
++            BindingsKey        == Key.BindingsKey        &&
+             (!SignatureUIDs.empty() || ResourceLayout == Key.ResourceLayout));
+     // clang-format on
+ }
+@@ -116,7 +137,13 @@ GLProgramCache::SharedGLProgramObjPtr GLProgramCache::GetProgram(const GetProgra
+     // and the rest will be destroyed.
+ 
+     // Linking the program may take a considerable amount of time.
+-    std::shared_ptr<GLProgram> NewProgram = std::make_shared<GLProgram>(Attribs.ppShaders, Attribs.NumShaders, Attribs.IsSeparableProgram);
++    // A separable program of one shader takes the one linked for that shader's reflection the first time
++    // one is asked for, so each key still has a program of its own, as bindings are applied per program.
++    std::shared_ptr<GLProgram> NewProgram;
++    if (Attribs.IsSeparableProgram && Attribs.NumShaders == 1)
++        NewProgram = Attribs.ppShaders[0]->AdoptSeparableProgram();
++    if (!NewProgram)
++        NewProgram = std::make_shared<GLProgram>(Attribs.ppShaders, Attribs.NumShaders, Attribs.IsSeparableProgram);
+ 
+     std::lock_guard<std::mutex> Lock{m_CacheMtx};
+ 
+diff --git a/Graphics/GraphicsEngineOpenGL/src/PipelineResourceSignatureGLImpl.cpp b/Graphics/GraphicsEngineOpenGL/src/PipelineResourceSignatureGLImpl.cpp
+index d5a235d9b..3b88346ff 100644
+--- a/Graphics/GraphicsEngineOpenGL/src/PipelineResourceSignatureGLImpl.cpp
++++ b/Graphics/GraphicsEngineOpenGL/src/PipelineResourceSignatureGLImpl.cpp
+@@ -346,6 +346,49 @@ inline void ApplySSBOBindings(GLuint glProg, const char* SBName, Uint32 BaseBind
+ 
+ } // namespace
+ 
++Uint32 PipelineResourceSignatureGLImpl::FindBinding(const ShaderResourcesGL::GLResourceAttribs& Attribs,
++                                                    BINDING_RANGE                               Range,
++                                                    const TBindings&                            BaseBindings) const
++{
++    const Uint32 ResIdx = FindResource(Attribs.ShaderStages, Attribs.Name);
++    if (ResIdx == InvalidPipelineResourceIndex)
++        return InvalidPipelineResourceIndex; // The resource is defined in another signature
++
++    const PipelineResourceDesc& ResDesc = m_Desc.Resources[ResIdx];
++    const ResourceAttribs&      ResAttr = m_pResourceAttribs[ResIdx];
++
++    VERIFY_EXPR(strcmp(ResDesc.Name, Attribs.Name) == 0);
++    VERIFY_EXPR(ResDesc.ResourceType != SHADER_RESOURCE_TYPE_SAMPLER);
++    VERIFY_EXPR(Attribs.ArraySize <= ResDesc.ArraySize);
++
++    VERIFY_EXPR(Range == PipelineResourceToBindingRange(ResDesc));
++    return BaseBindings[Range] + ResAttr.CacheOffset;
++}
++
++void PipelineResourceSignatureGLImpl::AppendBindingsKey(const ShaderResourcesGL& ProgResources,
++                                                        const TBindings&         BaseBindings,
++                                                        std::string&             Key) const
++{
++    auto AppendBinding = [&](const ShaderResourcesGL::GLResourceAttribs& Attribs, BINDING_RANGE Range) //
++    {
++        const Uint32 BindingIndex = FindBinding(Attribs, Range, BaseBindings);
++        if (BindingIndex == InvalidPipelineResourceIndex)
++            return;
++        Key += Attribs.Name;
++        Key += '\0';
++        Key += std::to_string(static_cast<Uint32>(Range));
++        Key += ':';
++        Key += std::to_string(BindingIndex);
++        Key += '\0';
++    };
++
++    ProgResources.ProcessConstResources(
++        std::bind(AppendBinding, std::placeholders::_1, BINDING_RANGE_UNIFORM_BUFFER),
++        std::bind(AppendBinding, std::placeholders::_1, BINDING_RANGE_TEXTURE),
++        std::bind(AppendBinding, std::placeholders::_1, BINDING_RANGE_IMAGE),
++        std::bind(AppendBinding, std::placeholders::_1, BINDING_RANGE_STORAGE_BUFFER));
++}
++
+ void PipelineResourceSignatureGLImpl::ApplyBindings(GLObjectWrappers::GLProgramObj& GLProgram,
+                                                     const ShaderResourcesGL&        ProgResources,
+                                                     GLContextState&                 State,
+@@ -356,40 +399,30 @@ void PipelineResourceSignatureGLImpl::ApplyBindings(GLObjectWrappers::GLProgramO
+ 
+     auto AssignBinding = [&](const ShaderResourcesGL::GLResourceAttribs& Attribs, BINDING_RANGE Range) //
+     {
+-        const Uint32 ResIdx = FindResource(Attribs.ShaderStages, Attribs.Name);
+-        if (ResIdx == InvalidPipelineResourceIndex)
++        const Uint32 BindingIndex = FindBinding(Attribs, Range, BaseBindings);
++        if (BindingIndex == InvalidPipelineResourceIndex)
+             return; // The resource is defined in another signature
+ 
+-        const PipelineResourceDesc& ResDesc = m_Desc.Resources[ResIdx];
+-        const ResourceAttribs&      ResAttr = m_pResourceAttribs[ResIdx];
+-
+-        VERIFY_EXPR(strcmp(ResDesc.Name, Attribs.Name) == 0);
+-        VERIFY_EXPR(ResDesc.ResourceType != SHADER_RESOURCE_TYPE_SAMPLER);
+-        VERIFY_EXPR(Attribs.ArraySize <= ResDesc.ArraySize);
+-
+-        VERIFY_EXPR(Range == PipelineResourceToBindingRange(ResDesc));
+-        const Uint32 BindingIndex = BaseBindings[Range] + ResAttr.CacheOffset;
+-
+         static_assert(BINDING_RANGE_COUNT == 4, "Please update the switch below to handle the new shader resource range");
+         switch (Range)
+         {
+             case BINDING_RANGE_UNIFORM_BUFFER:
+-                ApplyUBBindigs(GLProgram, ResDesc.Name, BindingIndex, Attribs.ArraySize);
++                ApplyUBBindigs(GLProgram, Attribs.Name, BindingIndex, Attribs.ArraySize);
+                 break;
+ 
+             case BINDING_RANGE_TEXTURE:
+-                ApplyTextureBindings(GLProgram, ResDesc.Name, BindingIndex, Attribs.ArraySize);
++                ApplyTextureBindings(GLProgram, Attribs.Name, BindingIndex, Attribs.ArraySize);
+                 break;
+ 
+ #if GL_ARB_shader_image_load_store
+             case BINDING_RANGE_IMAGE:
+-                ApplyImageBindings(GLProgram, ResDesc.Name, BindingIndex, Attribs.ArraySize);
++                ApplyImageBindings(GLProgram, Attribs.Name, BindingIndex, Attribs.ArraySize);
+                 break;
+ #endif
+ 
+ #if GL_ARB_shader_storage_buffer_object
+             case BINDING_RANGE_STORAGE_BUFFER:
+-                ApplySSBOBindings(GLProgram, ResDesc.Name, BindingIndex, Attribs.ArraySize);
++                ApplySSBOBindings(GLProgram, Attribs.Name, BindingIndex, Attribs.ArraySize);
+                 break;
+ #endif
+ 
+diff --git a/Graphics/GraphicsEngineOpenGL/src/PipelineStateGLImpl.cpp b/Graphics/GraphicsEngineOpenGL/src/PipelineStateGLImpl.cpp
+index e38705fd6..8b3383248 100644
+--- a/Graphics/GraphicsEngineOpenGL/src/PipelineStateGLImpl.cpp
++++ b/Graphics/GraphicsEngineOpenGL/src/PipelineStateGLImpl.cpp
+@@ -174,27 +174,51 @@ PipelineResourceSignatureDescWrapper PipelineStateGLImpl::GetDefaultSignatureDes
+     return SignDesc;
+ }
+ 
+-void PipelineStateGLImpl::InitResourceLayout(PSO_CREATE_INTERNAL_FLAGS InternalFlags,
+-                                             const TShaderStages&      ShaderStages,
+-                                             SHADER_TYPE               ActiveStages)
++void PipelineStateGLImpl::InitImplicitSignature(PSO_CREATE_INTERNAL_FLAGS InternalFlags,
++                                                const TShaderStages&      ShaderStages,
++                                                SHADER_TYPE               ActiveStages)
+ {
+-    if (m_UsingImplicitSignature)
++    if (!m_UsingImplicitSignature || m_ImplicitSignatureReady)
++        return;
++
++    if ((InternalFlags & PSO_CREATE_INTERNAL_FLAG_IMPLICIT_SIGNATURE0) != 0)
+     {
+-        if ((InternalFlags & PSO_CREATE_INTERNAL_FLAG_IMPLICIT_SIGNATURE0) != 0)
+-        {
+-            // Release deserialized default signature as it is empty in OpenGL.
+-            // We need to create a new one from scratch.
+-            m_Signatures[0].Release();
+-        }
++        // Release deserialized default signature as it is empty in OpenGL.
++        // We need to create a new one from scratch.
++        m_Signatures[0].Release();
++    }
++
++    const PipelineResourceSignatureDescWrapper SignDesc = GetDefaultSignatureDesc(ShaderStages, ActiveStages);
++    // Always initialize default resource signature as internal device object.
++    // This is necessary to avoid cyclic references from TexRegionRenderer.
++    // This may never be a problem as the PSO keeps the reference to the device if necessary.
++    constexpr bool bIsDeviceInternal = true;
++    InitDefaultSignature(SignDesc, GetActiveShaderStages(), bIsDeviceInternal);
++    VERIFY_EXPR(m_Signatures[0]);
++    m_ImplicitSignatureReady = true;
++}
++
++std::string PipelineStateGLImpl::GetProgramBindingsKey(const ShaderGLImpl& Shader) const
++{
++    std::string                                Key;
++    PipelineResourceSignatureGLImpl::TBindings Bindings = {};
++    for (Uint32 s = 0; s < m_SignatureCount; ++s)
++    {
++        const SignatureAutoPtrType& pSignature = m_Signatures[s];
++        if (pSignature == nullptr)
++            continue;
+ 
+-        const PipelineResourceSignatureDescWrapper SignDesc = GetDefaultSignatureDesc(ShaderStages, ActiveStages);
+-        // Always initialize default resource signature as internal device object.
+-        // This is necessary to avoid cyclic references from TexRegionRenderer.
+-        // This may never be a problem as the PSO keeps the reference to the device if necessary.
+-        constexpr bool bIsDeviceInternal = true;
+-        InitDefaultSignature(SignDesc, GetActiveShaderStages(), bIsDeviceInternal);
+-        VERIFY_EXPR(m_Signatures[0]);
++        pSignature->AppendBindingsKey(*Shader.GetShaderResources(), Bindings, Key);
++        pSignature->ShiftBindings(Bindings);
+     }
++    return Key;
++}
++
++void PipelineStateGLImpl::InitResourceLayout(PSO_CREATE_INTERNAL_FLAGS InternalFlags,
++                                             const TShaderStages&      ShaderStages,
++                                             SHADER_TYPE               ActiveStages)
++{
++    InitImplicitSignature(InternalFlags, ShaderStages, ActiveStages);
+ 
+     DeviceContextGLImpl* pImmediateCtx = m_pDevice->GetImmediateContext(0);
+     VERIFY_EXPR(pImmediateCtx != nullptr);
+@@ -393,10 +417,14 @@ private:
+         // Linking programs may be epxensive, so we cache programs keyed by shader IDs and resource signature IDs or resource layout.
+         if (m_Pipeline.m_IsProgramPipelineSupported)
+         {
++            // A separable program's bindings depend on the other stages' resources too, so each is keyed by
++            // the bindings it will be given, which the signatures, made from the shaders' reflection, already tell.
++            m_Pipeline.InitImplicitSignature(GetInternalCreateFlags(m_CreateInfo), m_Shaders, ActiveStages);
+             for (size_t i = 0; i < m_Shaders.size(); ++i)
+             {
+                 if (!m_Pipeline.m_GLPrograms[i])
+                 {
++                    const std::string                 BindingsKey = m_Pipeline.GetProgramBindingsKey(*m_Shaders[i]);
+                     GLProgramCache::GetProgramAttribs ProgAttribs{
+                         &m_Shaders[i],
+                         1,
+@@ -404,6 +432,7 @@ private:
+                         m_CreateInfo.ResourceSignaturesCount == 0 ? &m_CreateInfo.PSODesc.ResourceLayout : nullptr,
+                         m_CreateInfo.ppResourceSignatures,
+                         m_CreateInfo.ResourceSignaturesCount,
++                        &BindingsKey,
+                     };
+                     m_Pipeline.m_GLPrograms[i]  = m_Pipeline.GetDevice()->GetProgramCache().GetProgram(ProgAttribs);
+                     m_Pipeline.m_ShaderTypes[i] = m_Shaders[i]->GetDesc().ShaderType;
+diff --git a/Graphics/GraphicsEngineOpenGL/src/ShaderGLImpl.cpp b/Graphics/GraphicsEngineOpenGL/src/ShaderGLImpl.cpp
+index c801632a8..b891f4520 100644
+--- a/Graphics/GraphicsEngineOpenGL/src/ShaderGLImpl.cpp
++++ b/Graphics/GraphicsEngineOpenGL/src/ShaderGLImpl.cpp
+@@ -150,6 +150,9 @@ private:
+                     m_LoadConstantBufferReflection,
+                     m_Shader.m_SourceLanguage);
+ 
++                // Kept for the first pipeline that uses this shader, which would otherwise link the same program again.
++                m_Shader.m_SeparableProgram = std::move(m_Program);
++
+                 m_State = State::Complete;
+             }
+             else if (LinkStatus == GLProgram::LinkStatus::Failed)
+@@ -388,6 +391,13 @@ SHADER_STATUS ShaderGLImpl::GetStatus(bool WaitForCompletion)
+     return m_Builder ? SHADER_STATUS_COMPILING : (m_GLShaderObj ? SHADER_STATUS_READY : SHADER_STATUS_FAILED);
+ }
+ 
++std::shared_ptr<GLProgram> ShaderGLImpl::AdoptSeparableProgram()
++{
++    if (!m_SeparableProgram || m_SeparableProgramAdopted.exchange(true))
++        return {};
++    return m_SeparableProgram;
++}
++
+ Uint32 ShaderGLImpl::GetResourceCount() const
+ {
+     DEV_CHECK_ERR(!m_Builder, "Shader resources are not available until the shader is compiled. Use GetStatus() to check the shader status.");

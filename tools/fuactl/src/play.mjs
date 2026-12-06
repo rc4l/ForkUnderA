@@ -12,7 +12,7 @@ import path from "node:path";
 import { launchInstance, stopInstance, describeExit } from "./launch.mjs";
 import { crashHeadline, quitOutcome, recentCrashes, summarizeCrash } from "./crashes.mjs";
 import { sessionFileFor, clearPortSessions, standAt, holdingLaunchFile } from "./shot.mjs";
-import { sleep } from "./capture.mjs";
+import { sleep, BACKEND_API_NAMES } from "./capture.mjs";
 
 
 // [rc4l] Every one of these is set at LAUNCH, not from the console afterwards.
@@ -25,19 +25,19 @@ import { sleep } from "./capture.mjs";
 // freelook OFF. It is `2` that enables it. sv_nofreeaim decides whether a projectile follows the
 // crosshair or is auto-aimed at whatever is nearest -- the difference between hitting a wall/floor
 // join on purpose and hitting it by luck.
-// [Doruk-Aksoy] A launch's backend API: Vulkan as players run it, or OpenGL or WebGPU when asked.
-export const MODES = Object.freeze({ vulkan: "vulkan", webgpu: "webgpu", opengl: "opengl" });
-// [Doruk-Aksoy] The backend's graphics APIs a launch can ask for, Vulkan the default as players run it.
-export const BACKEND_APIS = Object.freeze(["vulkan", "opengl", "webgpu"]);
+// [Doruk-Aksoy] A launch's backend API: Vulkan as players run it, or OpenGL, Direct3D 12 or 11, or WebGPU when asked.
+export const MODES = Object.freeze({ vulkan: "vulkan", webgpu: "webgpu", opengl: "opengl", d3d12: "d3d12", d3d11: "d3d11" });
+// [Doruk-Aksoy] The backend's graphics APIs a launch can ask for, in the engine's order of preference, Vulkan the default as players run it.
+export const BACKEND_APIS = Object.freeze(["vulkan", "opengl", "d3d12", "d3d11", "webgpu"]);
 export function launchMode({ api = "vulkan" } = {}) {
-  return api === MODES.webgpu || api === MODES.opengl ? MODES[api] : MODES.vulkan;
+  return MODES[api] || MODES.vulkan;
 }
 
 // [rc4l] How a mode is said at launch, so a session never leaves which renderers it runs to be guessed.
 export function describeMode(mode) {
-  if (mode === MODES.opengl) return "OpenGL";
   if (mode === MODES.webgpu) return "WebGPU, as the browser runs it";
-  return "Vulkan, as players run it";
+  if (!MODES[mode] || mode === MODES.vulkan) return "Vulkan, as players run it";
+  return BACKEND_API_NAMES[mode];
 }
 
 export function playCvars({ rt = false, monsters = false, lock = false, extra = {} } = {}) {
@@ -232,13 +232,17 @@ export async function fitView(c, view, cap, { tries = 20, now = null } = {}) {
 // [rc4l] The engine arguments past the cvars: each wad as -file, then the mode's own, so the launch never rests on the engine's default or the config's vid_backend.
 // [Doruk-Aksoy] The word that asks for a backend API other than Vulkan, none for Vulkan, which a launch reaches by the config's default.
 export function apiArgs(api = "vulkan") {
-  return api === MODES.webgpu || api === MODES.opengl ? [`-${api}`] : [];
+  return MODES[api] && api !== MODES.vulkan ? [`-${api}`] : [];
+}
+
+// [Doruk-Aksoy] The API a command line's flags ask for (--webgpu, --opengl, --d3d12, --d3d11, the first set in that order), or null for none.
+export function apiFromFlags(flags = {}) {
+  return ["webgpu", "opengl", "d3d12", "d3d11"].find((api) => flags[api]) || null;
 }
 
 // [Doruk-Aksoy] With offline, -offline too, so a launch that never needs the network sends no registry query or update check whose late console line lands in what it reads.
 export function playArgs(files, mode = MODES.vulkan, { offline = false } = {}) {
-  const own = { [MODES.vulkan]: "-vulkan", [MODES.webgpu]: "-webgpu", [MODES.opengl]: "-opengl" }[mode];
-  return [...files.flatMap((f) => ["-file", f]), own, ...(offline ? ["-offline"] : [])];
+  return [...files.flatMap((f) => ["-file", f]), `-${launchMode({ api: mode })}`, ...(offline ? ["-offline"] : [])];
 }
 
 // [rc4l] Whether an engine still answers on port once a closing one has had graceMs to go.

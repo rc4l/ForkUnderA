@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ensureCheat, verifyWorld, playCvars, playArgs, launchMode, describeMode, MODES, BACKEND_APIS, apiArgs, sameCvarValue, CHEATS, playCheats, readView, windowForView, viewForWindow, sameView, fitView } from "../src/play.mjs";
+import { ensureCheat, verifyWorld, playCvars, playArgs, launchMode, describeMode, MODES, BACKEND_APIS, apiArgs, apiFromFlags, sameCvarValue, CHEATS, playCheats, readView, windowForView, viewForWindow, sameView, fitView } from "../src/play.mjs";
 import { engineArgs } from "../src/launch.mjs";
 
 // A stand-in engine: answers console commands from a script of replies, and records what it was asked.
@@ -112,20 +112,37 @@ test("every launch names its API after the wads: -vulkan by default, -opengl or 
   assert.deepEqual(playArgs(["a.pk3"], MODES.vulkan, { offline: true }), ["-file", "a.pk3", "-vulkan", "-offline"]);
 });
 
-test("a launch is Vulkan unless it asks for OpenGL or WebGPU", () => {
-  assert.deepEqual(Object.keys(MODES), ["vulkan", "webgpu", "opengl"]);
+test("a launch is Vulkan unless it asks for OpenGL, Direct3D or WebGPU", () => {
+  assert.deepEqual(Object.keys(MODES), ["vulkan", "webgpu", "opengl", "d3d12", "d3d11"]);
   assert.equal(launchMode({}), MODES.vulkan);
   assert.equal(launchMode({ api: "webgpu" }), MODES.webgpu);
   assert.equal(launchMode({ api: "opengl" }), MODES.opengl);
+  assert.equal(launchMode({ api: "d3d12" }), MODES.d3d12);
+  assert.equal(launchMode({ api: "d3d11" }), MODES.d3d11);
   assert.equal(launchMode({ api: "vulkan", gl: true }), MODES.vulkan, "the old GL flags ask for nothing");
   assert.equal(launchMode({ api: "metal" }), MODES.vulkan);
-  assert.deepEqual(BACKEND_APIS, ["vulkan", "opengl", "webgpu"]);
+  assert.deepEqual(BACKEND_APIS, ["vulkan", "opengl", "d3d12", "d3d11", "webgpu"]);
   assert.deepEqual(apiArgs("opengl"), ["-opengl"]);
   assert.deepEqual(apiArgs("webgpu"), ["-webgpu"]);
+  assert.deepEqual(apiArgs("d3d12"), ["-d3d12"]);
+  assert.deepEqual(apiArgs("d3d11"), ["-d3d11"]);
+  assert.deepEqual(apiArgs("metal"), []);
   assert.deepEqual(apiArgs(), []);
   assert.equal(describeMode(MODES.vulkan), "Vulkan, as players run it");
   assert.equal(describeMode(MODES.opengl), "OpenGL");
+  assert.equal(describeMode(MODES.d3d12), "Direct3D 12");
+  assert.equal(describeMode(MODES.d3d11), "Direct3D 11");
   assert.match(describeMode(MODES.webgpu), /^WebGPU, as the browser runs it/);
+  assert.deepEqual(playArgs(["a.pk3"], MODES.d3d11), ["-file", "a.pk3", "-d3d11"]);
+});
+
+// [Doruk-Aksoy] One API from a command line's flags, WebGPU first as the scenario passes take it.
+test("a command line's API flag names one API, and none names none", () => {
+  assert.equal(apiFromFlags({ d3d12: true }), "d3d12");
+  assert.equal(apiFromFlags({ d3d11: true, opengl: true }), "opengl");
+  assert.equal(apiFromFlags({ webgpu: true, d3d11: true }), "webgpu");
+  assert.equal(apiFromFlags({ port: 7870 }), null);
+  assert.equal(apiFromFlags(), null);
 });
 
 test("cheats run AFTER the map, cvars BEFORE it", () => {

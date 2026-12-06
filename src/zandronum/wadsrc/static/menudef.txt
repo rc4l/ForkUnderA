@@ -2195,11 +2195,18 @@ OptionValue Renderers
 	1.0, "OpenGL"
 }
 
-// [Doruk-Aksoy] The renderer the next launch draws with (vid_backend, features/hwrender): Vulkan or OpenGL (3), and on a Mac Vulkan alone, on Metal through MoltenVK.
+// [Doruk-Aksoy] The renderer the next launch draws with (vid_backend, features/hwrender): Vulkan or OpenGL (3), Direct3D 12 (4) and 11 (5) on Windows besides, and on a Mac Vulkan alone, on Metal through MoltenVK.
 OptionValue Backends
 {
 	1, "Vulkan (Recommended)"
 	3, "OpenGL"
+}
+OptionValue BackendsWindows
+{
+	1, "Vulkan (Recommended)"
+	3, "OpenGL"
+	4, "Direct3D 12"
+	5, "Direct3D 11"
 }
 OptionValue BackendsMac
 {
@@ -2308,7 +2315,7 @@ OptionMenu VideoModeMenu
 	}
 	IfOption(Windows)
 	{
-		RestartOption "Renderer",		"vid_backend", "Backends", "vid_backend_launched"
+		RestartOption "Renderer",		"vid_backend", "BackendsWindows", "vid_backend_launched"
 	}
 	IfOption(Unix)
 	{

@@ -1,5 +1,6 @@
 // Launch a bridge-enabled engine instance under fuactl's supervision.
 import { spawn, spawnSync } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
 import net from "node:net";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -374,7 +375,32 @@ export async function launchInstance(opts = {}) {
   if (!opts.logDir && proc.pid) {
     try { writeLogDirOwner(logDir, { enginePid: proc.pid }); } catch { /* [Doruk-Aksoy] Without it the folder is kept a day, as an older launch's is. */ }
   }
-  return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden, cvars: { ...opts.cvars } };
+  return noteLaunch({ proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden, cvars: { ...opts.cvars } });
+}
+
+// [Doruk-Aksoy] The launches of the stoppingLeftInstances call they run under, so scenarios side by side each stop only their own.
+const launchScope = new AsyncLocalStorage();
+
+// [Doruk-Aksoy] Records inst with the run it was launched under, if any, and hands it back.
+export function noteLaunch(inst) {
+  const mine = launchScope.getStore();
+  if (mine) mine.push(inst);
+  return inst;
+}
+
+// [Doruk-Aksoy] fn's value once every instance it launched and left running is stopped, which a throw between a launch and its finally would leave holding its port; its last line stays last.
+export async function stoppingLeftInstances(fn, stop = stopInstance) {
+  const mine = [];
+  const stopLeft = async () => {
+    const left = mine.filter((i) => i.proc && i.proc.exitCode == null && !i.proc.signalCode);
+    for (const i of left) { try { await stop(i); } catch { /* [Doruk-Aksoy] One that cannot be stopped is still counted. */ } }
+    return left.length;
+  };
+  let out;
+  try { out = await launchScope.run(mine, fn); } catch (e) { await stopLeft(); throw e; }
+  const left = await stopLeft();
+  if (!left || !out || !Array.isArray(out.lines) || !out.lines.length) return out;
+  return { ...out, lines: [...out.lines.slice(0, -1), `stopped ${left} engine${left === 1 ? "" : "s"} it left running`, out.lines.at(-1)] };
 }
 
 // [Doruk-Aksoy] Resolves once proc has started, and rejects naming what could not start when it never does.

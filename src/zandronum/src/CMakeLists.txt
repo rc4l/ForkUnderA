@@ -2114,11 +2114,11 @@ endif()
 # The probe is the only consumer today; it proves the library links and a device creates in-process.
 if( FUA_DILIGENT )
 	# [rc4l] The sources that include Diligent's headers, listed once for the build and the C++17 flag below.
-	set( FUA_DILIGENT_SOURCES features/hwrender/diligent/dgprobe.cpp features/hwrender/diligent/dgmemory.cpp features/hwrender/diligent/dggputimer.cpp features/hwrender/diligent/dggpuload.cpp features/hwrender/diligent/dgdevice_vk.cpp features/hwrender/diligent/dgdevice_wgpu.cpp features/hwrender/diligent/dgdevice_gl.cpp features/hwrender/diligent/dgglsl.cpp features/hwrender/diligent/dgwindow.cpp features/hwrender/diligent/dgscene.cpp features/hwrender/diligent/dg2d.cpp features/hwrender/diligent/dglights.cpp features/hwrender/diligent/dgsky.cpp features/hwrender/diligent/dgskyportal.cpp features/hwrender/diligent/dgskylooks.cpp features/hwrender/diligent/dgpipelines.cpp features/hwrender/diligent/dgdynamic.cpp features/hwrender/diligent/dgmodelgeo.cpp features/hwrender/diligent/dgatlas.cpp features/hwrender/diligent/dgupload.cpp features/hwrender/diligent/dgviews.cpp features/hwrender/diligent/dgviewtargets.cpp features/hwrender/diligent/dgcamera.cpp features/hwrender/diligent/dgframe.cpp features/hwrender/diligent/dgdiag.cpp features/hwrender/diligent/dgdecals.cpp features/hwrender/diligent/dghorizon.cpp features/hwrender/diligent/dgtexture.cpp features/hwrender/diligent/dgtarget.cpp features/hwrender/diligent/dgwipe.cpp features/hwrender/diligent/dglines.cpp features/hwrender/diligent/dgstereo.cpp features/hwrender/diligent/dgpostprocess.cpp )
+	set( FUA_DILIGENT_SOURCES features/hwrender/diligent/dgprobe.cpp features/hwrender/diligent/dgmemory.cpp features/hwrender/diligent/dggputimer.cpp features/hwrender/diligent/dggpuload.cpp features/hwrender/diligent/dgdevice_vk.cpp features/hwrender/diligent/dgdevice_wgpu.cpp features/hwrender/diligent/dgdevice_gl.cpp features/hwrender/diligent/dgdevice_d3d.cpp features/hwrender/diligent/dgglsl.cpp features/hwrender/diligent/dgwindow.cpp features/hwrender/diligent/dgscene.cpp features/hwrender/diligent/dg2d.cpp features/hwrender/diligent/dglights.cpp features/hwrender/diligent/dgsky.cpp features/hwrender/diligent/dgskyportal.cpp features/hwrender/diligent/dgskylooks.cpp features/hwrender/diligent/dgpipelines.cpp features/hwrender/diligent/dgdynamic.cpp features/hwrender/diligent/dgmodelgeo.cpp features/hwrender/diligent/dgatlas.cpp features/hwrender/diligent/dgupload.cpp features/hwrender/diligent/dgviews.cpp features/hwrender/diligent/dgviewtargets.cpp features/hwrender/diligent/dgcamera.cpp features/hwrender/diligent/dgframe.cpp features/hwrender/diligent/dgdiag.cpp features/hwrender/diligent/dgdecals.cpp features/hwrender/diligent/dghorizon.cpp features/hwrender/diligent/dgtexture.cpp features/hwrender/diligent/dgtarget.cpp features/hwrender/diligent/dgwipe.cpp features/hwrender/diligent/dglines.cpp features/hwrender/diligent/dgstereo.cpp features/hwrender/diligent/dgpostprocess.cpp )
 	# [rc4l] Each platform's window for it: Win32, Cocoa with a Metal layer through MoltenVK, or SDL2 on X11 and Wayland.
 	if( EMSCRIPTEN )
 		# [rc4l] The browser's canvas, drawn on through WebGPU alone.
-		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgweb.cpp )
+		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgweb.cpp features/hwrender/diligent/dghelpers_none.cpp )
 		set( FUA_DILIGENT_PLATFORM PLATFORM_WEB=1 PLATFORM_EMSCRIPTEN=1 )
 		set( FUA_DILIGENT_PLATFORM_DIR Emscripten )
 	elseif( WIN32 )
@@ -2129,13 +2129,13 @@ if( FUA_DILIGENT )
 		if( NOT ZX_COCOA_BACKEND )
 			message( FATAL_ERROR "The Vulkan backend on macOS draws through the Cocoa backend: configure with -DZX_COCOA_BACKEND=ON." )
 		endif()
-		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgcocoa.mm )
+		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgcocoa.mm features/hwrender/diligent/dghelpers_none.cpp )
 		set( FUA_DILIGENT_PLATFORM PLATFORM_MACOS=1 PLATFORM_APPLE=1 )
 		set( FUA_DILIGENT_PLATFORM_DIR Apple )
 		set_source_files_properties( features/hwrender/diligent/dgcocoa.mm PROPERTIES COMPILE_OPTIONS "-fno-objc-arc" )
 		target_link_libraries( zdoom "-framework QuartzCore" "-framework Metal" )
 	else()
-		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgsdl.cpp )
+		set( FUA_DILIGENT_PLATFORM_SOURCES features/hwrender/diligent/dgsdl.cpp features/hwrender/diligent/dghelpers_none.cpp )
 		set( FUA_DILIGENT_PLATFORM PLATFORM_LINUX=1 )
 		set( FUA_DILIGENT_PLATFORM_DIR Linux )
 	endif()
@@ -2169,6 +2169,31 @@ if( FUA_DILIGENT )
 		target_compile_definitions( zdoom PRIVATE FUA_DILIGENT_OPENGL )
 		target_link_libraries( zdoom Diligent-GraphicsEngineOpenGL-static Diligent-ShaderTools spirv-cross-glsl )
 		target_include_directories( zdoom PRIVATE "${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineOpenGL/interface" )
+	endif()
+	# [Doruk-Aksoy] Direct3D 12 and 11 beside Vulkan on Windows, with glslang and SPIRV-Cross for dgglsl.cpp's translation of the backend's Vulkan GLSL into HLSL.
+	if( FUA_DIRECT3D )
+		target_compile_definitions( zdoom PRIVATE FUA_DILIGENT_D3D FUA_DILIGENT_D3D12 FUA_DILIGENT_D3D11 )
+		target_link_libraries( zdoom Diligent-GraphicsEngineD3D12-static Diligent-GraphicsEngineD3D11-static Diligent-ShaderTools spirv-cross-hlsl spirv-cross-glsl )
+		target_include_directories( zdoom PRIVATE
+			"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineD3D12/interface"
+			"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineD3D11/interface"
+			"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineD3DBase/interface" )
+		# [Doruk-Aksoy] DXC beside the exe as one matched pair from the newest SDK bin folder holding both, since Redist/D3D pairs a 2019 dxcompiler.dll with a newer dxil.dll that rejects its output.
+		set( FUA_DXC_DIR "" )
+		file( GLOB FUA_DXC_CANDIDATES LIST_DIRECTORIES true "C:/Program Files (x86)/Windows Kits/10/bin/10.*" )
+		list( SORT FUA_DXC_CANDIDATES COMPARE NATURAL ORDER DESCENDING )
+		foreach( candidate ${FUA_DXC_CANDIDATES} )
+			if( NOT FUA_DXC_DIR AND EXISTS "${candidate}/x64/dxcompiler.dll" AND EXISTS "${candidate}/x64/dxil.dll" )
+				set( FUA_DXC_DIR "${candidate}/x64" )
+			endif()
+		endforeach()
+		if( FUA_DXC_DIR )
+			message( STATUS "Direct3D 12 compiles with DXC from ${FUA_DXC_DIR}" )
+			add_custom_command( TARGET zdoom POST_BUILD
+				COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FUA_DXC_DIR}/dxcompiler.dll" "${FUA_DXC_DIR}/dxil.dll" "$<TARGET_FILE_DIR:zdoom>" )
+		else()
+			message( STATUS "No dxcompiler.dll and dxil.dll pair in the Windows SDK's bin folders: Direct3D 12 compiles with FXC" )
+		endif()
 	endif()
 	target_include_directories( zdoom PRIVATE
 		"${CMAKE_SOURCE_DIR}/../../deps/DiligentCore/Graphics/GraphicsEngineVulkan/interface"

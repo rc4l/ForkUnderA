@@ -6,6 +6,7 @@
 #ifndef ZX_HWRENDER_USERPIPELINES_COMPUTE_H
 #define ZX_HWRENDER_USERPIPELINES_COMPUTE_H
 
+#include <cstddef>
 #include <deque>
 #include <map>
 #include <memory>
@@ -67,24 +68,44 @@ void ComputeLandAllUserPipelines(UserPipelines<Pso> &table, Status status, Finis
 	for (auto &m : table.made) ComputeLandUserPipeline<Pso>(m.first, m.second, true, status, finish);
 }
 
-// [Doruk-Aksoy] One frame's share of the pipelines queued ahead of their first draw: each finished one landed without a wait, then the oldest queued started by `start` (which adds it to the table) while fewer than `inFlight` compile, any the table holds already skipped; returns how many it started.
-template <class Pso, class Start, class Status, class Finish>
-int ComputeStepQueuedPipelines(UserPipelines<Pso> &table, std::deque<std::pair<int, int>> &queue, int inFlight, Start start, Status status, Finish finish)
+// [Doruk-Aksoy] Only the pipelines of `keys` the table holds, waited for and landed, so a level waits for what it asked for and not for those the frames' queue has in flight.
+template <class Pso, class Keys, class Status, class Finish>
+void ComputeLandUserPipelines(UserPipelines<Pso> &table, const Keys &keys, Status status, Finish finish)
+{
+	for (const std::pair<int, int> &key : keys)
+	{
+		auto found = table.made.find(key);
+		if (found != table.made.end()) ComputeLandUserPipeline<Pso>(found->first, found->second, true, status, finish);
+	}
+}
+
+// [Doruk-Aksoy] One frame's share of the pipelines queued ahead of their first draw: each finished one landed without a wait, then the oldest queued whose programs `ready(key)` says are in started by `start` (which adds it to the table) while fewer than `inFlight` compile, one not ready put behind the rest and any the table holds already skipped; returns how many it started.
+template <class Pso, class Ready, class Start, class Status, class Finish>
+int ComputeStepQueuedPipelines(UserPipelines<Pso> &table, std::deque<std::pair<int, int>> &queue, int inFlight, Ready ready, Start start, Status status, Finish finish)
 {
 	int compiling = 0;
 	for (auto &m : table.made)
 		if (!ComputeLandUserPipeline<Pso>(m.first, m.second, false, status, finish)) compiling++;
 	int started = 0;
-	while (!queue.empty() && compiling < inFlight)
+	for (size_t looked = 0, waiting = queue.size(); looked < waiting && compiling < inFlight; looked++)
 	{
 		const std::pair<int, int> key = queue.front();
 		queue.pop_front();
 		if (table.made.count(key) != 0) continue;
+		if (!ready(key)) { queue.push_back(key); continue; }
 		start(key);
 		compiling++;
 		started++;
 	}
 	return started;
+}
+
+// [Doruk-Aksoy] The same where every queued pipeline's programs are in from the start.
+struct UserProgramsAlwaysIn { bool operator()(const std::pair<int, int> &) const { return true; } };
+template <class Pso, class Start, class Status, class Finish>
+int ComputeStepQueuedPipelines(UserPipelines<Pso> &table, std::deque<std::pair<int, int>> &queue, int inFlight, Start start, Status status, Finish finish)
+{
+	return ComputeStepQueuedPipelines(table, queue, inFlight, UserProgramsAlwaysIn(), start, status, finish);
 }
 
 }} // namespace zx::hwrender

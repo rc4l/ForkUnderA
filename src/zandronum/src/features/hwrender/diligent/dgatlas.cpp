@@ -37,7 +37,7 @@ const int kMaxSide = 512;     // [rc4l] a larger sprite (a boss, a HUD weapon) k
 // [Doruk-Aksoy] The device's pages (ComputeAtlasLayout): a 2048 page is 16 MB and as much again for its brightmaps once one has any, a 4096 one four times that.
 AtlasLayout Layout()
 {
-	return ComputeAtlasLayout(OnOpenGL());
+	return ComputeAtlasLayout(DeviceTraits().bindsEachMaterial);
 }
 
 struct Page

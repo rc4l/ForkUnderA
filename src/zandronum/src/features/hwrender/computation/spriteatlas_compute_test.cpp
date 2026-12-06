@@ -117,7 +117,7 @@ TEST(SpriteAtlasCompute, AnImageIsFramedInTransparentTexels)
 	for (int i = 32; i < 48; i++) EXPECT_EQ(0, out[i]) << "the bottom row is border";
 }
 
-TEST(SpriteAtlasCompute, OpenGLDrawsFromOneLargePageAndTheRestFromTwo)
+TEST(SpriteAtlasCompute, BindingEachMaterialDrawsFromOneLargePageAndTheRestFromTwo)
 {
 	const AtlasLayout gl = ComputeAtlasLayout(true), other = ComputeAtlasLayout(false);
 	EXPECT_EQ(4096, gl.pageSize);

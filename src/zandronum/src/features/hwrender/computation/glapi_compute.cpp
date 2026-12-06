@@ -91,14 +91,9 @@ std::string ComputeCombinedSamplerName(const std::string &image, const std::stri
 	return imageNamedAlready ? image + "_" + sampler : image;
 }
 
-bool ComputeApiFrontCounterClockwise(bool asked, bool opengl)
+bool ComputeApiFrontCounterClockwise(bool asked, bool rowsFromBottom)
 {
-	return asked != opengl;
-}
-
-std::string ComputeApiShaderDefines(bool opengl)
-{
-	return opengl ? "#define FUA_API_GL 1\n#define FUA_LAYER_BINDINGS 1\n" : "";
+	return asked != rowsFromBottom;
 }
 
 }} // namespace zx::hwrender

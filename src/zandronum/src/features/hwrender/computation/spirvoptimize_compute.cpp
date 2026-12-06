@@ -7,7 +7,7 @@ namespace zx { namespace hwrender {
 
 bool ComputeOptimizeSpirv(int setting, SpirvDevice device)
 {
-	if (device == SpirvDevice::OpenGL) return false;
+	if (device == SpirvDevice::OpenGL || device == SpirvDevice::Direct3D) return false;
 	if (setting == 0 || setting == 1) return setting == 1;
 	return device == SpirvDevice::WebGPU;
 }

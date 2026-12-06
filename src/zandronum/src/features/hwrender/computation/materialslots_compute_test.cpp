@@ -123,22 +123,28 @@ TEST(MaterialSlots, APresenceRowMarksEachLayerAMaterialHas)
 	EXPECT_EQ(0x00010000u, row[7]);
 }
 
-// [Doruk-Aksoy] Layers bound one by one: the row block first, then a texture per entry but the spare on the bindings after it, each sampled, sized and fetched by its layer and read by fuaLayerKeep.
+// [Doruk-Aksoy] Layers bound one by one: the row block first, then a texture per entry but the spare on the bindings after it, each sampled, sized and fetched by its layer through uTex's sampler and read by fuaLayerKeep.
 TEST(MaterialSlots, LayersBoundOneByOneDeclareEveryEntryButTheSpare)
 {
 	EXPECT_EQ("uLayer3", ComputeLayerBindingName(3));
 	const std::string g = ComputeLayerBindingsGlsl(16);
 	EXPECT_EQ(0u, g.find("layout(std140, binding = 16) uniform MaterialLayers { uvec4 uLayerRow0; uvec4 uLayerRow1; };\n"));
-	EXPECT_NE(std::string::npos, g.find("layout(binding = 17) uniform texture2D uLayer0; uniform sampler uLayer0_sampler;\n"));
-	EXPECT_NE(std::string::npos, g.find("layout(binding = 23) uniform texture2D uLayer6; uniform sampler uLayer6_sampler;\n"));
-	EXPECT_NE(std::string::npos, g.find("layout(binding = 24) uniform texture2D uLayer8; uniform sampler uLayer8_sampler;\n"));
-	EXPECT_NE(std::string::npos, g.find("layout(binding = 31) uniform texture2D uLayer15; uniform sampler uLayer15_sampler;\n"));
+	EXPECT_NE(std::string::npos, g.find("layout(binding = 17) uniform texture2D uLayer0;\n"));
+	EXPECT_NE(std::string::npos, g.find("layout(binding = 23) uniform texture2D uLayer6;\n"));
+	EXPECT_NE(std::string::npos, g.find("layout(binding = 24) uniform texture2D uLayer8;\n"));
+	EXPECT_NE(std::string::npos, g.find("layout(binding = 31) uniform texture2D uLayer15;\n"));
 	EXPECT_EQ(std::string::npos, g.find("uLayer7"));
-	EXPECT_NE(std::string::npos, g.find("    case 0: return texture(sampler2D(uLayer0, uLayer0_sampler), uv);\n"));
-	EXPECT_NE(std::string::npos, g.find("    case 15: return textureSize(sampler2D(uLayer15, uLayer15_sampler), lod);\n"));
-	EXPECT_NE(std::string::npos, g.find("    case 8: return texelFetch(sampler2D(uLayer8, uLayer8_sampler), p, lod);\n"));
+	EXPECT_NE(std::string::npos, g.find("    case 0: return texture(sampler2D(uLayer0, uTex_sampler), uv);\n"));
+	EXPECT_NE(std::string::npos, g.find("    case 15: return textureSize(sampler2D(uLayer15, uTex_sampler), lod);\n"));
+	EXPECT_NE(std::string::npos, g.find("    case 8: return texelFetch(sampler2D(uLayer8, uTex_sampler), p, lod);\n"));
 	EXPECT_EQ(std::string::npos, g.find("case 7:"));
 	EXPECT_NE(std::string::npos, g.find("    }\n    return ivec2(1);\n}\n"));
-	EXPECT_NE(std::string::npos, g.find("vec4 fuaLayerKeep(vec2 uv) {\n    vec4 k = vec4(uLayerRow0 + uLayerRow1);\n    k += texture(sampler2D(uLayer0, uLayer0_sampler), uv);\n"));
-	EXPECT_NE(std::string::npos, g.find("    k += texture(sampler2D(uLayer15, uLayer15_sampler), uv);\n    return k;\n}\n"));
+	EXPECT_NE(std::string::npos, g.find("vec4 fuaLayerKeep(vec2 uv) {\n    vec4 k = vec4(uLayerRow0 + uLayerRow1);\n    k += texture(sampler2D(uLayer0, uTex_sampler), uv);\n"));
+	EXPECT_NE(std::string::npos, g.find("    k += texture(sampler2D(uLayer15, uTex_sampler), uv);\n    return k;\n}\n"));
+}
+
+// [Doruk-Aksoy] One sampler serves every layer, as Direct3D's sixteen sampler slots cannot hold one each beside the scene's own.
+TEST(MaterialSlots, LayersBoundOneByOneDeclareNoSamplerOfTheirOwn)
+{
+	EXPECT_EQ(std::string::npos, ComputeLayerBindingsGlsl(16).find("uniform sampler"));
 }

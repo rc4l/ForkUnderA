@@ -327,6 +327,7 @@ test("a run-wide side change skips a scenario without that side instead of endin
 
 test("the backend's API is read from dumprenderer", () => {
   assert.equal(launchBackendApi("MCP_RENDERER\nrenderer=vulkan\nbackend_api=WebGPU\n"), "WebGPU");
+  assert.equal(launchBackendApi("renderer=vulkan backend_api=Direct3D 11 dyn_vertex_ceiling=5"), "Direct3D 11");
   assert.equal(launchBackendApi("renderer=opengl\n"), null);
   assert.equal(launchBackendApi(undefined), null);
 });
@@ -457,6 +458,19 @@ test("a suite runs each scenario as written and on OpenGL by default", () => {
   assert.deepEqual(scenarioApiPasses({ opengl: true }), ["opengl"]);
   assert.deepEqual(scenarioApiPasses({ webgpu: true, opengl: true }), ["webgpu"]);
   assert.deepEqual(scenarioApiPasses({ noOpengl: true }), [null]);
+  assert.deepEqual(scenarioApiPasses({ d3d12: true, d3d11: true }), ["d3d12", "d3d11"]);
+  assert.deepEqual(scenarioApiPasses({ opengl: true, d3d11: true }), ["opengl", "d3d11"]);
+});
+
+// [Doruk-Aksoy] Direct3D 12 skips only what needs ray queries, and Direct3D 11 what needs a material array too, as OpenGL does.
+test("a Direct3D pass skips what its API lacks and judges the rest against Vulkan", () => {
+  const rt = { needs: ["raytracing"], sides: [{ name: "vk" }] };
+  const bindless = { needs: ["bindless"], sides: [{ name: "vk" }] };
+  assert.match(apiOptions("d3d12")(rt).skip, /ray tracing, which Direct3D 12 lacks/);
+  assert.equal(apiOptions("d3d12")(bindless).skip, undefined);
+  assert.match(apiOptions("d3d11")(bindless).skip, /bindless texture table, which Direct3D 11 lacks/);
+  const o = apiOptions("d3d11")({ sides: [{ name: "vk" }], boxes: { MAP01: { wall: { box: [0, 0, 8, 8], vantage: "a" } } } });
+  assert.deepEqual(o.sides.map((s) => [s.name, s.api]), [["vk", undefined], ["d11_vk", "d3d11"]]);
 });
 
 test("a WebGPU run of a scenario judged against itself runs on WebGPU alone with its own limits", () => {
