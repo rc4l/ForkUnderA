@@ -38,7 +38,8 @@ export const SLOW_COMMAND = { quietMs: 400, maxMs: 20000 };
 // listen while the command runs. Quiet time rather than a fixed sleep, because a dump of two
 // hundred lines arrives over several frames and a fixed wait either truncates it or wastes a
 // second on every one-line command.
-export async function exec(c, text, { quietMs = 220, maxMs = 4000 } = {}) {
+// [MGOOOOOO] With `until`, a command whose answer is known waits for that answer (up to maxMs) rather than for quiet, which a loaded machine's slow frame outlasts.
+export async function exec(c, text, { quietMs = 220, maxMs = 4000, until = null } = {}) {
   let out = "";
   let last = Date.now();
   const off = c.onEvent((ev, data) => {
@@ -49,7 +50,7 @@ export async function exec(c, text, { quietMs = 220, maxMs = 4000 } = {}) {
     await c.rpc("console.exec", { text });
     for (;;) {
       await sleep(40);
-      if (Date.now() - last >= quietMs) break;
+      if (until ? until.test(out) : Date.now() - last >= quietMs) break;
       if (Date.now() - started >= maxMs) break;
     }
   } finally { off(); }
@@ -132,6 +133,17 @@ export async function waitTics(c, n, { timeoutMs = 30000 } = {}) {
     const now = await tic(c);
     if (now - start >= n) return now - start;
     if (Date.now() > deadline) throw new Error(`waited ${timeoutMs}ms for ${n} tics and never got there`);
+  }
+}
+
+// [MGOOOOOO] Waits for the level's own clock (leveltime, which a savegame restores) to reach tic, and with paused for the sim to be held there; returns sim.tic's answer.
+export async function waitLevelTime(c, tic, { paused = false, timeoutMs = scaled(120000), pollMs = 30 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const t = await c.rpc("sim.tic", {});
+    if (Number(t.leveltime) >= tic && (!paused || t.paused)) return t;
+    if (Date.now() > deadline) throw new Error(`the level never reached tic ${tic} (it is at ${t.leveltime})`);
+    await sleep(pollMs);
   }
 }
 

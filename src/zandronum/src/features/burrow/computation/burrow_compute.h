@@ -164,8 +164,17 @@ double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u)
 // [MGOOOOOO] Whether the missile strikes what it touches in this phase: in every phase of a run, as part of it is in the open sinking in, coming out, or crossing a gap too narrow for it.
 bool ComputeBurrowChecksThings(Phase phase);
 
-// [MGOOOOOO] Where a struck missile explodes: the parameter between its impact and its way out at which its box's middle passes nearest the middle (x, y, z) of what it struck.
-double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z);
+// [MGOOOOOO] Whether a mover passes a thing because both are burrowing: wherever two burrowers meet, one of them is inside the solid, and nothing there strikes or is struck.
+bool ComputeRunsPass(bool moverBurrows, bool thingBurrows);
+
+// [MGOOOOOO] How far past a face, in tics of the path, a point is taken to be on its far side, as the wire's rounding may put the face a hair short of its line.
+const double kFaceNudge = 1.0 / 64;
+
+// [MGOOOOOO] Whether the box's column at its centre has no open part: outside the map, or its height between the floor and ceiling all within solid 3D floors.
+bool ComputeEnclosed(const Cell &c, double x, double y, double zb, double height);
+
+// [MGOOOOOO] Where a struck missile explodes: the parameter between its impact and its way out, along the cells its path crosses, at which its box's middle passes nearest the middle (x, y, z) of what it struck with its column not enclosed, a hair into the open when that is at a face, or the nearest of all when no point is open.
+double ComputeStrikeParam(const Flight &f, const Plan &p, const std::vector<Cell> &cells, double x, double y, double z);
 
 // [MGOOOOOO] A running burrow as its actor keeps it: the flight and plan it follows, its timeline and time on it, and its RUN_ flags.
 struct BurrowRun
@@ -179,6 +188,9 @@ struct BurrowRun
 
 // [MGOOOOOO] A run's flags: in a Burrow state it entered, in its Burrow.Exit state, its way out checked again, or dying at its dead end.
 enum { RUN_InBurrowState = 1, RUN_InExitState = 2, RUN_ExitChecked = 4, RUN_DiesInside = 8 };
+
+// [MGOOOOOO] Whether a run that ends with its missile in the open (out of the solid, or stuck where it struck) puts it back in its Spawn state: a Burrow state took it and no Burrow.Exit state did.
+bool ComputeBackToSpawn(int runFlags);
 
 // [MGOOOOOO] A run starting at the impact with this plan and the author's enter and exit times.
 BurrowRun ComputeRunStart(const Flight &f, const Plan &p, int enterTics, int exitTics);

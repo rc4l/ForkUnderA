@@ -36,9 +36,14 @@ int ComputeImpactStuckTo(const Impact &i)
 	return STUCK_Wall;
 }
 
+bool ComputeTakesSpawnLine(bool toldOfLine, bool hasSpawnLine, bool pastFloor, bool pastCeiling)
+{
+	return !toldOfLine && hasSpawnLine && !pastFloor && !pastCeiling;
+}
+
 bool ComputeStickAllowed(const StickAsk &a)
 {
-	if (a.alreadyStuck || a.diesInside || !(a.surfaces & ComputeSurfaceOf(a.stuckTo)))
+	if (a.alreadyStuck || a.destroyed || a.diesInside || !(a.surfaces & ComputeSurfaceOf(a.stuckTo)))
 		return false;
 	if (a.stuckTo != STUCK_Actor)
 		return true;
@@ -172,6 +177,38 @@ bool ComputeStickLoops(int self, int host, const std::function<int(int)> &hostOf
 		at = hostOf(at);
 	}
 	return false;
+}
+
+int ComputePendingWireFlags(int stickFlags)
+{
+	return (stickFlags & STICK_WireFlags) | ((stickFlags & STICK_Rehosted) ? STICK_Quiet : 0);
+}
+
+int ComputeRehostFlags(int stickFlags)
+{
+	return stickFlags | STICK_SendPending | ((stickFlags & STICK_SendPending) ? 0 : STICK_Rehosted);
+}
+
+bool ComputeStickFollowsSubstitute(bool respawn, bool hasSubstitute)
+{
+	return !hasSubstitute || !respawn;
+}
+
+int ComputeStickRoot(int a, const std::function<int(int)> &hostOf)
+{
+	for (int depth = 0; depth < kMaxChain; depth++)
+	{
+		const int up = hostOf(a);
+		if (up < 0)
+			return a;
+		a = up;
+	}
+	return a;
+}
+
+bool ComputeOneBody(int a, int b, const std::function<int(int)> &hostOf)
+{
+	return a != b && ComputeStickRoot(a, hostOf) == ComputeStickRoot(b, hostOf);
 }
 
 int ComputeViewerAlpha(int alpha, bool stuckToViewer, int hostAlpha)

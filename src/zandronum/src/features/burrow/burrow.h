@@ -44,6 +44,9 @@ bool Tick(AActor *mo);
 // [MGOOOOOO] Ends any burrow as the missile explodes, handing back its Burrow.DeadEnd state when it dies at its dead end, else NULL.
 FState *EndForExplosion(AActor *mo);
 
+// [MGOOOOOO] Ends any burrow as the missile sticks, back in its Spawn state as when it comes out (ComputeBackToSpawn): false when that state ended it.
+bool EndForStick(AActor *mo);
+
 // [MGOOOOOO] Saves and loads a running burrow, leaving an actor that has none reading its class's block.
 void SerializeRun(FArchive &arc, AActor *mo);
 

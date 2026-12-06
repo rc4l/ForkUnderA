@@ -129,17 +129,20 @@ export async function waitInLevel(inst, { timeoutMs = 90000, pollMs = 250, conne
 // [Doruk-Aksoy] `want` false turns the cheat off the same way, as a scenario whose player must take damage needs of a launch that turned god on.
 export async function ensureCheat(c, { command, onText, offText }, { exec }, want = true) {
   const [wanted, other] = want ? [onText, offText] : [offText, onText];
-  const first = await exec(c, command, { quietMs: 120 });
+  // [MGOOOOOO] Each answer is waited for, as on a loaded machine it can come after any quiet window.
+  const until = new RegExp(`${onText.source}|${offText.source}`, "i");
+  const first = await exec(c, command, { quietMs: 120, until });
   if (wanted.test(first)) return { command, on: want, flipped: false };
   if (other.test(first)) {
-    const second = await exec(c, command, { quietMs: 120 });
+    const second = await exec(c, command, { quietMs: 120, until });
     return { command, on: onText.test(second), flipped: true };
   }
   return { command, on: null, flipped: false };   // engine said neither; report it rather than guess
 }
 
+// [MGOOOOOO] Freedoom's language lump says "God mode on." where Doom's says "Degreelessness Mode ON", so god is read in either wording.
 export const CHEATS = [
-  { command: "god", onText: /Degreelessness Mode ON/i, offText: /Degreelessness Mode OFF/i },
+  { command: "god", onText: /Degreelessness Mode ON|God mode on/i, offText: /Degreelessness Mode OFF|God mode off/i },
   { command: "notarget", onText: /MDK Mode ON|notarget.*ON/i, offText: /MDK Mode OFF|notarget.*OFF/i },
 ];
 

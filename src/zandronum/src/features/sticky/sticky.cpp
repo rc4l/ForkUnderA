@@ -29,9 +29,13 @@ namespace
 // [MGOOOOOO] Every actor a stick holds, for the end-of-tic pass.
 std::vector<AActor *> g_stuck;
 
-// [MGOOOOOO] The actor whose own movement (or spawn) is running, so its explosions are impacts.
+// [MGOOOOOO] The actor whose own movement (or spawn) is running, so its explosions are impacts, and the line its spawn ran into.
 AActor *g_impactOf = NULL;
 bool g_impactAtSpawn = false;
+line_t *g_impactLine = NULL;
+
+// [MGOOOOOO] Whether a respawn's pointer substitution is running (RespawnScope).
+bool g_respawning = false;
 
 // [MGOOOOOO] The end-of-tic pass's number, which each actor it placed keeps.
 int g_pass = 0;
@@ -449,10 +453,11 @@ bool IsAlly(AActor *shooter, AActor *host)
 }
 } // namespace
 
-ImpactScope::ImpactScope(AActor *mo, bool atSpawn) : previous(g_impactOf), previousAtSpawn(g_impactAtSpawn), open(true)
+ImpactScope::ImpactScope(AActor *mo, bool atSpawn, line_t *spawnLine) : previous(g_impactOf), previousAtSpawn(g_impactAtSpawn), previousLine(g_impactLine), open(true)
 {
 	g_impactOf = mo;
 	g_impactAtSpawn = atSpawn;
+	g_impactLine = spawnLine;
 }
 
 void ImpactScope::Close()
@@ -462,6 +467,17 @@ void ImpactScope::Close()
 	open = false;
 	g_impactOf = previous;
 	g_impactAtSpawn = previousAtSpawn;
+	g_impactLine = previousLine;
+}
+
+RespawnScope::RespawnScope() : previous(g_respawning)
+{
+	g_respawning = true;
+}
+
+RespawnScope::~RespawnScope()
+{
+	g_respawning = previous;
 }
 
 bool Struck(AActor *mo, AActor *target)
@@ -486,6 +502,9 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 	}
 	if (!(mo->fua_flags & FUAF_STICKY) || !(mo->flags & MF_MISSILE))
 		return false;
+	// [MGOOOOOO] Fired point-blank into a line, it sticks to the line its spawn ran into, so a door or lift carries it as one it flew into would.
+	if (ComputeTakesSpawnLine(line != NULL, g_impactOf == mo && g_impactLine != NULL, mo->z < mo->floorz, mo->z + mo->height > mo->ceilingz))
+		line = g_impactLine;
 	Impact i;
 	i.inMover = g_impactOf == mo;
 	i.hasActor = target != NULL;
@@ -496,6 +515,7 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 	StickAsk a;
 	a.stuckTo = ComputeImpactStuckTo(i);
 	a.surfaces = Surfaces(mo);
+	a.destroyed = (mo->ObjectFlags & OF_EuthanizeMe) != 0;
 	a.diesInside = zx::burrow::Running(mo) && (mo->Ext().BurrowRun.flags & zx::burrow::RUN_DiesInside);
 	if (target != NULL)
 	{
@@ -512,8 +532,9 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 		return true;
 	}
 
-	// [MGOOOOOO] A burrow it struck from inside ends, as its explosion would have ended it.
-	zx::burrow::EndForExplosion(mo);
+	// [MGOOOOOO] A burrow it struck from ends as one coming out does, its Burrow state left for Spawn.
+	if (!zx::burrow::EndForStick(mo))
+		return true;
 	Struck(mo, target);
 	int ref = -1, flags = 0, anchor = ANCHOR_Actor;
 	if (a.stuckTo == STUCK_Actor)
@@ -560,11 +581,13 @@ void EndOfTic()
 		ZxActorExt &e = mo->ExtW();
 		if (e.StickFlags & STICK_HostPending)
 			ResolveHost(mo);
-		// [MGOOOOOO] A stick made at a spawn goes out now its caller has sent the spawn.
+		// [MGOOOOOO] A stick made at a spawn goes out now its caller has sent the spawn, and one whose host took a new body goes out quietly.
 		if (e.StickFlags & STICK_SendPending)
 		{
-			e.StickFlags &= ~STICK_SendPending;
-			zx::netreplication::SendThingStick(mo, WireOf(mo), -1);
+			WireStick w = WireOf(mo);
+			w.flags = ComputePendingWireFlags(e.StickFlags);
+			e.StickFlags &= ~(STICK_SendPending | STICK_Rehosted);
+			zx::netreplication::SendThingStick(mo, w, -1);
 		}
 		// [MGOOOOOO] A legacy copy hidden behind its snapshot mirror takes the mirror's pose instead.
 		if (mo->STFlags & STFL_SNAPGHOSTHIDDEN)
@@ -591,7 +614,8 @@ bool StickTo(AActor *mo, AActor *host, int flags, double x, double y, double z)
 		return false;
 	if (Stuck(mo))
 		End(mo);
-	zx::burrow::EndForExplosion(mo);
+	if (!zx::burrow::EndForStick(mo))
+		return false;
 	const bool turns = (flags & GIVEN_Turns) != 0;
 	if (flags & GIVEN_Offset)
 	{
@@ -620,6 +644,44 @@ bool Unstick(AActor *mo)
 AActor *HostOf(const AActor *mo)
 {
 	return (mo->Ext().StickAnchor == ANCHOR_Actor) ? (AActor *)mo->Ext().StickHost : NULL;
+}
+
+bool OneBody(const AActor *a, const AActor *b)
+{
+	const auto inChain = [](const AActor *x) { return x != NULL && (HostOf(x) != NULL || x->Ext().StuckCount > 0); };
+	if (a == b || !inChain(a) || !inChain(b))
+		return false;
+	// [MGOOOOOO] The actors met along both chains stand in for ids, as in Loops.
+	std::vector<const AActor *> seen;
+	const auto idOf = [&seen](const AActor *x) -> int {
+		const auto it = std::find(seen.begin(), seen.end(), x);
+		if (it != seen.end())
+			return int(it - seen.begin());
+		seen.push_back(x);
+		return int(seen.size()) - 1;
+	};
+	const int ia = idOf(a), ib = idOf(b);
+	return ComputeOneBody(ia, ib, [&seen, &idOf](int at) -> int {
+		const AActor *host = HostOf(seen[at]);
+		return host != NULL ? idOf(host) : -1;
+	});
+}
+
+bool Rehost(AActor *mo, AActor *old, AActor *now)
+{
+	if (!ComputeStickFollowsSubstitute(g_respawning, now != NULL))
+		return false;
+	ZxActorExt &e = mo->ExtW();
+	e.StickHost = now;
+	if (old != NULL && old->Ext().StuckCount > 0)
+		old->SetExt(&ZxActorExt::StuckCount, old->Ext().StuckCount - 1);
+	if (now == NULL)
+		return true;
+	now->SetExt(&ZxActorExt::StuckCount, now->Ext().StuckCount + 1);
+	// [MGOOOOOO] Clients hear of the new body at the tic's end, once it holds the net id it keeps (a player's), without entering a Stick state again.
+	if (zx::net::IsServer())
+		e.StickFlags = ComputeRehostFlags(e.StickFlags);
+	return true;
 }
 
 int Info(const AActor *mo, int what)
@@ -673,7 +735,8 @@ void ApplyFromServer(AActor *mo, const WireStick &w)
 			mo->SetState(lost);
 		return;
 	}
-	zx::burrow::EndForExplosion(mo);
+	if (!zx::burrow::EndForStick(mo))
+		return;
 	ZxActorExt &e = mo->ExtW();
 	AActor *host = (w.anchor == ANCHOR_Actor) ? HostFor(w.ref) : NULL;
 	e.StickAnchor = w.anchor;
