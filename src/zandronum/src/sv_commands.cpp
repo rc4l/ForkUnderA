@@ -102,6 +102,7 @@
 #include "computation/psprite_overlay_compute.h"	// [Doruk-Aksoy] whose state line an overlay command takes
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
+#include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -531,6 +532,39 @@ void SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *ps
 	command.SetPitch( pitch );
 	command.SetStartTime( startTime );
 	command.SetIfNotPlaying( bIfNotPlaying );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] features/burrow: a missile's burrow, the run the server follows, so a client's copy follows the same tunnel.
+void SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingBurrow command;
+	command.SetActor( pActor );
+	command.SetX( run.x );
+	command.SetY( run.y );
+	command.SetZ( run.z );
+	command.SetVelX( run.vx );
+	command.SetVelY( run.vy );
+	command.SetVelZ( run.vz );
+	command.SetGravity( run.gravity );
+	command.SetOutcome( run.outcome );
+	command.SetFaces( run.faces );
+	command.SetSides( run.sides );
+	command.SetUEntry( run.uEntry );
+	command.SetUIn( run.uIn );
+	command.SetUOutStart( run.uOutStart );
+	command.SetUOut( run.uOut );
+	command.SetUExit( run.uExit );
+	command.SetTIn( run.tIn );
+	command.SetTOutStart( run.tOutStart );
+	command.SetTOut( run.tOut );
+	command.SetT( run.t );
+	command.SetFlags( run.flags );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -2377,6 +2411,14 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 	// [Doruk-Aksoy] features/thru-bits.
 	case APROP_FUA_ThruBits:
 		value = static_cast<int>( pActor->ThruBits );
+		break;
+
+	// [MGOOOOOO] features/burrow.
+	case APROP_FUA_BurrowDistance:
+	case APROP_FUA_BurrowEnterTime:
+	case APROP_FUA_BurrowExitTime:
+	case APROP_FUA_BurrowCount:
+		value = zx::burrow::GetProperty( pActor, ulProperty );
 		break;
 
 	// [rc4l] features/quake-movement.

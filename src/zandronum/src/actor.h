@@ -61,6 +61,7 @@
 #include "features/netids/computation/netidsearch_compute.h"   // [rc4l] IDList's bitmap of free ids
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
+#include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 
 struct subsector_t;
 //
@@ -693,6 +694,15 @@ enum
 	FUAF_RIPPERNOPAIN	= 0x00000004,	// rips never induce pain; the terminal explosion still can
 	FUAF_RIPSOUNDNORESTART = 0x00000008,	// let the rip sound finish instead of restarting it every tic
 	FUAF_USERIPSTATE		= 0x00000010,	// enter the Rip state after ripping, like +USEBOUNCESTATE
+	// [MGOOOOOO] The burrow set (features/burrow): four surfaces in zx::burrow::Surface's order, then how it ends and the path it takes.
+	FUAF_CANBURROWWALLS	= 0x00000020,	// burrows through walls, a line's face
+	FUAF_CANBURROWFLOORS	= 0x00000040,	// burrows down through floors
+	FUAF_CANBURROWCEILINGS = 0x00000080,	// burrows up through ceilings
+	FUAF_CANBURROW3DFLOORS = 0x00000100,	// burrows through solid 3D floors, their sides, tops and bottoms
+	FUAF_CANBURROW		= 0x000001E0,	// all four surfaces
+	FUAF_BURROWDEADENDS	= 0x00000200,	// with no way out in reach, digs in and dies there instead of exploding at the face
+	FUAF_BURROWGRAVITY	= 0x00000400,	// keeps its gravity arc inside the solid instead of a straight line
+	FUAF_BOUNCEBEFOREBURROW = 0x00000800,	// bounces where it can, burrowing only where it would not bounce or its last bounce would end it
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -1028,7 +1038,15 @@ struct ZxActorExt
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
 	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
 
-	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; }
+	// [MGOOOOOO] features/burrow: the four properties (BurrowDistance's base default of 128 as raw 16.16), what DECORATE and ACS read of a running burrow, and the run itself.
+	fixed_t BurrowDistance = 128 * 65536;
+	int BurrowEnterTime = 0, BurrowExitTime = 0, BurrowCount = 0;
+	int BurrowPhase = 0, BurrowSurface = 0, BurrowsDone = 0;
+	fixed_t BurrowDepth = 0, BurrowExitX = 0, BurrowExitY = 0, BurrowExitZ = 0;
+	FTextureID BurrowEntryTexture, BurrowExitTexture;
+	zx::burrow::BurrowRun BurrowRun;
+
+	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; BurrowEntryTexture.SetNull(); BurrowExitTexture.SetNull(); }
 
 	// [Doruk-Aksoy] The block an actor without one reads when its class has none either.
 	static const ZxActorExt &None() { static const ZxActorExt none; return none; }

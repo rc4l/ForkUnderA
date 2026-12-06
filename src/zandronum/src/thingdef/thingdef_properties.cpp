@@ -1388,6 +1388,35 @@ DEFINE_PROPERTY(ripperdamagefactor, F, Actor)
 
 //==========================================================================
 //
+// [MGOOOOOO] Burrow controls -- see features/burrow/README.md. Clamped non-negative, as 0 already means no limit or flight speed.
+//
+//==========================================================================
+DEFINE_PROPERTY(burrowdistance, F, Actor)
+{
+	PROP_FIXED_PARM(id, 0);
+	defaults->ExtW().BurrowDistance = MAX<fixed_t>(0, id);
+}
+
+DEFINE_PROPERTY(burrowentertime, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowEnterTime = MAX<int>(0, id);
+}
+
+DEFINE_PROPERTY(burrowexittime, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowExitTime = MAX<int>(0, id);
+}
+
+DEFINE_PROPERTY(burrowcount, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowCount = MAX<int>(0, id);
+}
+
+//==========================================================================
+//
 // [rc4l] uzdoom@30acb7200 + dcab57b23: per-actor teleport fog. An empty string,
 // "none" or "null" means spawn nothing at all, which the original could not say.
 //

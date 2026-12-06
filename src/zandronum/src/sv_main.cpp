@@ -153,6 +153,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SendActorMaterialTo
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] ComputeCheatAmountFromWire
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
+#include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2968,6 +2969,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		if ( pActor->flags & MF_MISSILE )
 		{
 			SERVERCOMMANDS_SpawnMissileExact( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+			// [MGOOOOOO] features/burrow: one mid-burrow follows its tunnel on the joiner too.
+			zx::burrow::SendToJoiner( pActor, ulClient );
 		}
 		// Tell the client to spawn this thing.
 		else
@@ -3983,6 +3986,10 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
 	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] features/burrow: and burrows a bouncer on the server's properties.
+	for ( int property = APROP_FUA_BurrowDistance; property <= APROP_FUA_BurrowCount; property++ )
+		if ( zx::burrow::GetProperty( pActor, property ) != zx::burrow::GetProperty( pActor->GetDefault( ), property ))
+			SERVERCOMMANDS_SetThingProperty( pActor, property, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's species if it's changed.
 	if ( strcmp( pActor->Species, pActor->GetDefault()->Species ) != 0 )

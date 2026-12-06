@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burrowing in ACS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html" class="active" aria-current="page">Burrowing in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="burrowing-in-acs">Burrowing in ACS</h1>
+<p>What a script can do with <a href="../decorate/Burrowing.html">burrowing projectiles</a>: ask whether there is a way
+through a wall, read which textures a burrow goes in and comes out by, end a burrow, and change the four
+burrow properties at runtime.</p>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> Elsewhere the functions do nothing and return 0, and the properties read 0.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24090</td>
+<td><code>fua_BurrowProbe(int h, fixed distance [, fixed angle [, fixed pitch [, int surfaces]]])</code></td>
+<td>the solid's thickness, or a code below</td>
+</tr>
+<tr>
+<td>24091</td>
+<td><code>fua_BurrowTexture(int h, int face)</code></td>
+<td>a texture name, <code>&quot;&quot;</code> for none</td>
+</tr>
+<tr>
+<td>24092</td>
+<td><code>fua_BurrowAbort(int h [, int how])</code></td>
+<td>true when it ended a burrow</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Id</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APROP_FUA_BurrowDistance</code></td>
+<td>57</td>
+<td><a href="../decorate/BurrowDistance.html"><code>BurrowDistance</code></a>, fixed point (<code>96.0</code>)</td>
+</tr>
+<tr>
+<td><code>APROP_FUA_BurrowEnterTime</code></td>
+<td>58</td>
+<td><a href="../decorate/BurrowEnterTime.html"><code>BurrowEnterTime</code></a>, tics</td>
+</tr>
+<tr>
+<td><code>APROP_FUA_BurrowExitTime</code></td>
+<td>59</td>
+<td><a href="../decorate/BurrowExitTime.html"><code>BurrowExitTime</code></a>, tics</td>
+</tr>
+<tr>
+<td><code>APROP_FUA_BurrowCount</code></td>
+<td>60</td>
+<td><a href="../decorate/BurrowCount.html"><code>BurrowCount</code></a></td>
+</tr>
+</tbody>
+</table>
+<p>The functions take an <a href="Actor_handles.html">actor handle</a>. Neither <a href="fua.acs"><code>fua.acs</code></a> nor zt-bcc's
+<code>zcommon.bcs</code> declares them yet, so a script declares them itself, after including either. With ACC:</p>
+<pre><code class="language-c">special
+   -24090:fua_BurrowProbe(2,5),
+   -24091:fua_BurrowTexture(2),
+   -24092:fua_BurrowAbort(1,2);
+</code></pre>
+<p>With zt-bcc:</p>
+<pre><code class="language-c">special
+   -24090:fua_BurrowProbe(int, fixed; fixed, fixed, int):fixed,
+   -24091:fua_BurrowTexture(int, int):str,
+   -24092:fua_BurrowAbort(int; int):bool;
+</code></pre>
+<p>And the constants this page uses, for either:</p>
+<pre><code class="language-c">#define APROP_FUA_BurrowDistance 57
+#define APROP_FUA_BurrowEnterTime 58
+#define APROP_FUA_BurrowExitTime 59
+#define APROP_FUA_BurrowCount 60
+#define FUA_BURROW_WALLS 1
+#define FUA_BURROW_FLOORS 2
+#define FUA_BURROW_CEILINGS 4
+#define FUA_BURROW_3DFLOORS 8
+#define FUA_BURROW_ALL 15
+#define FUA_BURROW_DEADEND -1.0
+#define FUA_BURROW_REFUSED -2.0
+#define FUA_BURROW_ENTRY 0
+#define FUA_BURROW_EXIT 1
+#define FUA_BURROW_DIE 0
+#define FUA_BURROW_COMEOUT 1
+</code></pre>
+<p>The DECORATE expressions (<code>BurrowPhase</code>, <code>BurrowDepth</code>, <code>BurrowSurface</code>, <code>BurrowExitX</code>, <code>BurrowExitY</code>,
+<code>BurrowExitZ</code>, <code>BurrowsDone</code>) read through <a href="Actor_fields.html"><code>fua_GetField</code></a>, and the burrow flags through
+<code>CheckFlag</code> and <code>SetActorFlag</code> by name (<code>&quot;CANBURROWWALLS&quot;</code>).</p>
+<h2 id="fua_burrowprobe">fua_BurrowProbe</h2>
+<pre><code class="language-c">fixed fua_BurrowProbe(int h, fixed distance [, fixed angle [, fixed pitch [, int surfaces]]])
+</code></pre>
+<p>Moves the actor's box, as it stands, along <code>angle</code> and <code>pitch</code> (default: its own) and says what a burrow
+would meet there. It works on any actor, so a player's ability or a monster's AI can ask &quot;is there a way
+through this wall?&quot; before firing anything.</p>
+<table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>greater than 0</td>
+<td>a way through: the solid's thickness face to face, in map units</td>
+</tr>
+<tr>
+<td><code>0</code></td>
+<td>nothing solid within <code>distance</code></td>
+</tr>
+<tr>
+<td><code>FUA_BURROW_DEADEND</code> (<code>-1.0</code>)</td>
+<td>solid with no way out within <code>distance</code></td>
+</tr>
+<tr>
+<td><code>FUA_BURROW_REFUSED</code> (<code>-2.0</code>)</td>
+<td>a face it may not burrow: a surface left out of <code>surfaces</code>, a burrow-proof line, the sky</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>distance</code> bounds both how far ahead the face may be and how thick the solid may be. <code>0</code> means the
+trace's cap of 4096.</li>
+<li><code>surfaces</code> is any of <code>FUA_BURROW_WALLS</code> (1), <code>FUA_BURROW_FLOORS</code> (2), <code>FUA_BURROW_CEILINGS</code> (4) and
+<code>FUA_BURROW_3DFLOORS</code> (8); the default is all four. Both faces count, as for a projectile.</li>
+<li>The path is straight, and the box is the actor's own: a probe from a player asks whether a box the
+player's size would fit through, so a script asking on a projectile's behalf should probe from the
+projectile or a stand-in of its size.</li>
+<li>It changes nothing, so it runs on any machine against its own copy of the map.</li>
+</ul>
+<pre><code class="language-c">// A drill gun that only fires where there's a way through within 96 units.
+script &quot;CanDrill&quot; (void)
+{
+    int t = fua_BurrowProbe( fua_GetActorHandle( 0 ), 96.0 );
+    if ( t == FUA_BURROW_DEADEND )
+        Print( s:&quot;Too thick.&quot; );
+    SetResultValue( t &gt; 0 );
+}
+</code></pre>
+<pre><code>Fire:
+    DRLG A 0 A_JumpIf(ACS_NamedExecuteWithResult(&quot;CanDrill&quot;) == 0, &quot;Ready&quot;)
+    DRLG B 4 A_FireCustomMissile(&quot;Drill&quot;)
+    Goto Ready
+</code></pre>
+<h2 id="fua_burrowtexture">fua_BurrowTexture</h2>
+<pre><code class="language-c">str fua_BurrowTexture(int h, int face)
+</code></pre>
+<p>The texture of the face the actor's last burrow went in by (<code>FUA_BURROW_ENTRY</code>, 0) or comes out by
+(<code>FUA_BURROW_EXIT</code>, 1): the wall's texture where its box meets it, a floor's or ceiling's flat, or a 3D
+floor's side, top or bottom. <code>&quot;&quot;</code> for none: never burrowed, a dead end's way out, or the outside of the
+map.</p>
+<p>The texture is known from the moment the burrow starts, so a <code>Burrow</code> state can call a script to choose
+its debris:</p>
+<pre><code class="language-c">script &quot;DrillChips&quot; (void)
+{
+    str tex = StrLeft( fua_BurrowTexture( fua_GetActorHandle( 0 ), FUA_BURROW_ENTRY ), 4 );
+    SetResultValue( StrICmp( tex, &quot;META&quot; ) == 0 || StrICmp( tex, &quot;SUPP&quot; ) == 0 );   // 1 sparks, 0 rock
+}
+</code></pre>
+<pre><code>Burrow:
+    DRIL A 0 A_JumpIf(ACS_NamedExecuteWithResult(&quot;DrillChips&quot;) == 1, &quot;Sparks&quot;)
+    DRIL A 2 A_SpawnItemEx(&quot;RockChip&quot;, -BurrowDepth, 0, 4, -2, frandom(-2, 2), 3)
+    Loop
+</code></pre>
+<p>Clients trace the faces themselves from the server's burrow, so a <code>CLIENTSIDE</code> script reads the same
+names.</p>
+<h2 id="fua_burrowabort">fua_BurrowAbort</h2>
+<pre><code class="language-c">bool fua_BurrowAbort(int h [, int how])
+</code></pre>
+<p>Ends a running burrow now.</p>
+<table>
+<thead>
+<tr>
+<th><code>how</code></th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_BURROW_DIE</code> (0, default)</td>
+<td>it dies where it is, in its <code>Burrow.DeadEnd</code> state (else <code>Death</code>)</td>
+</tr>
+<tr>
+<td><code>FUA_BURROW_COMEOUT</code> (1)</td>
+<td>it comes out at its way out at once and flies on, through its <code>Burrow.Exit</code> state if it has one</td>
+</tr>
+</tbody>
+</table>
+<p>A projectile told to come out from a dead end, or whose way out a door has closed since, dies instead.
+Returns false, doing nothing, when the actor isn't burrowing, and on a client for the server's
+projectile: only the machine that decides a burrow ends it, and the server tells every client.</p>
+<h2 id="the-properties">The properties</h2>
+<p><code>SetActorProperty</code> changes one projectile's property from then on: its next burrow uses it. A running
+burrow keeps the path it was given. In a netgame the server's change reaches every client, joiners
+included, so a client's copy of a bouncing burrower decides as the server's does:</p>
+<pre><code class="language-c">// Overcharged: this shot digs through twice as much and grinds in slowly.
+SetActorProperty( tid, APROP_FUA_BurrowDistance, 256.0 );
+SetActorProperty( tid, APROP_FUA_BurrowEnterTime, 12 );
+</code></pre>
+<p><code>BurrowCount</code> lowered to what it has already used, or below, spends it at once; raised, it gets more.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../decorate/Burrowing.html">Burrowing</a> and its flags, properties and <a href="../decorate/Burrow.html">states</a></li>
+<li><a href="Actor_handles.html">Actor handles</a> · <a href="Actor_fields.html">Actor fields</a></li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Hiding_HUD_parts.html"><span>Previous</span>Hiding HUD parts</a><a class="pn next" href="../decorate/Psprite_layers.html"><span>Next</span>Psprite layers</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Burrowing.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#fua_burrowprobe">fua_BurrowProbe</a></li><li class="l2"><a href="#fua_burrowtexture">fua_BurrowTexture</a></li><li class="l2"><a href="#fua_burrowabort">fua_BurrowAbort</a></li><li class="l2"><a href="#the-properties">The properties</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>
