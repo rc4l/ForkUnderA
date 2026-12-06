@@ -3369,8 +3369,12 @@ void zx::netsnapshot::GhostFrame()
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
 		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
+		// [Kaori-Chani] At level 3 there is no legacy copy, and the mirror holds the stick itself.
 		if (g_mirrorPose != NULL)
-			g_mirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
+		{
+			const AActor *pHeld = g_ActorNetIDList.findPointerByID((unsigned short)id);
+			g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
+		}
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
@@ -4005,11 +4009,25 @@ static bool ghost_CommandAcceptsGhost( const char *commandName )
 		|| ( stricmp( commandName, "StartConversation" ) == 0 );
 }
 
+// [Kaori-Chani] The commands a standing mirror takes when its id has no legacy copy: a stick, and
+// a property set, which level 3 sends only for StickHostAlpha (SuppressesLegacyProperty).
+static bool ghost_MirrorHoldsCommand( const char *commandName )
+{
+	return ( commandName != NULL ) && (( stricmp( commandName, "FuaThingStick" ) == 0 )
+		|| ( stricmp( commandName, "SetThingProperty" ) == 0 ));
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
 	if ( ghost_CommandAcceptsGhost( commandName ))
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
+	else if (( actor == NULL ) && ghost_MirrorHoldsCommand( commandName ))
+	{
+		AActor *pMirror = MirrorForNetID( netID, false );
+		if ( MirrorStandsIn( pMirror ) && pMirror->IsKindOf( subclass ))
+			actor = pMirror;
+	}
 	else if ( ghost_StandInCommand( commandName ))
 	{
 		AActor *pFound = ghost_ResolveStandIn( netID, actor );

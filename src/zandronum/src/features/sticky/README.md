@@ -49,8 +49,10 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   it is in; `StickHostAlpha` goes on `SetThingProperty` when a script changed it.
 - **Under the snapshot netcode** the stick reaches the hidden legacy copy, and the mirror drawn in its place follows
   the server's positions as the host's mirror does; one stuck to this client's own body is drawn on the body it
-  predicts (`MirrorPose`), not a ping behind it. At `fua_snap_nolegacy 3`, with no legacy copy, the command finds
-  no actor and every mirror follows the server.
+  predicts (`MirrorPose`), not a ping behind it.
+- **At `fua_snap_nolegacy 3`** there is no legacy copy, so the stick and `StickHostAlpha` reach the
+  mirror itself, which keeps the stick's fields alone: the snapshot places it and sets its states,
+  and `GhostFrame` asks `MirrorPose` about the mirror.
 
 ## Files
 
@@ -93,6 +95,9 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - A polyobject slides it a hair short, as the fine cosine of 0 is just under one.
 - A client's copy held at an impact the server's missile flew past stays held until the missile dies.
 - `StickHostAlpha` shows only under a render style that draws alpha (`Translucent`, `Add`).
+- At `fua_snap_nolegacy 3` a stick or `StickHostAlpha` that arrives before its mirror (a joiner's,
+  with its full update) is dropped, and a recreated mirror holds none, as does one whose host had
+  not arrived: such a mirror is drawn where the server's is and at its own alpha (step 5's join).
 
 ## Tests
 
@@ -110,6 +115,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   draws it), joined while stuck, a host the server kills, let go, and on a lift the server raises, each with a
   player and an observer on the legacy and snapshot netcodes and at 100 ms: every copy at the server's offset from
   its own host, where the server's rests, in its frame. It fails with `fua_debug_netdrop=232/113`, and its
-  mid-walk read fails on the snapshot netcode without `MirrorPose`.
+  mid-walk read fails on the snapshot netcode without `MirrorPose`. Under the snapshot each
+  client is read through its mirrors, at levels 2 and 3, and at level 3 the mid-walk read fails
+  unless the stick reaches the mirror.
 - `fuactl scenarios stickyalpha`: a drill on the player's own body fades at `StickHostAlpha` 0.25, and one on
   another actor does not.

@@ -7,6 +7,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
+import { drawnRows } from "./netburrow.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
@@ -177,8 +178,12 @@ export function judgeWalking(map, server, drawn) {
   return apart > OFFSET_UNITS ? [`mid-walk the player's client drew its drill ${apart.toFixed(1)} off the server's offset from the body it predicts`] : [];
 }
 
-export async function judgeNetplay(set, label, { map }) {
+// [Kaori-Chani] Whether a config's clients draw mirrors: the snapshot is on unless a config turns it off, as the engine's own default is.
+export const readsMirrors = (config) => (config.serverCvars || {}).fua_snap !== 0;
+
+export async function judgeNetplay(set, label, { map, config = {} }) {
   const sc = set.server.c;
+  const mirrors = readsMirrors(config);
   await cap.exec(sc, "puke 1");
   let joinedLate = "";
   if (MAPS[map].lateJoin) {
@@ -199,7 +204,7 @@ export async function judgeNetplay(set, label, { map }) {
     await cap.exec(walker, "-forward", { quietMs: 60 });
   }
   await cap.waitTics(sc, 90);
-  const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map(async (c) => drawnRows(mirrors ? await drawnOf(c.c) : await actorsOf(c.c), mirrors))))];
   const lines = [];
   let failed = 0;
   const own = [...(joinedLate ? [joinedLate] : []), ...judgeServer(map, reads[0])];
@@ -219,9 +224,11 @@ export async function judgeNetplay(set, label, { map }) {
   return { lines, failed };
 }
 
+// [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
 ];
 

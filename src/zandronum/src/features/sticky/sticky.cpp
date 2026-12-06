@@ -662,13 +662,16 @@ void ApplyFromServer(AActor *mo, const WireStick &w)
 {
 	if (mo == NULL || !ComputeWireValid(w))
 		return;
+	// [Kaori-Chani] A snapshot mirror (level 3) keeps the stick's fields alone, for its pose and
+	// its view alpha, as the snapshot places it and sets its states.
+	const bool mirror = (mo->NetworkFlags & NETFL_MIRROR) != 0;
 	// [MGOOOOOO] The server's word replaces whatever this client held or foresaw.
 	if (Stuck(mo))
 		End(mo);
 	if (w.anchor == ANCHOR_None)
 	{
 		FName names[] = { NAME_Stick, NAME_Lost };
-		FState *lost = (w.flags & STICK_Lost) ? mo->FindState(2, names, true) : NULL;
+		FState *lost = ((w.flags & STICK_Lost) && !mirror) ? mo->FindState(2, names, true) : NULL;
 		if (lost != NULL)
 			mo->SetState(lost);
 		return;
@@ -689,6 +692,8 @@ void ApplyFromServer(AActor *mo, const WireStick &w)
 	e.StuckOffsetZ = fixed_t::FromRaw(w.oz);
 	if (host != NULL)
 		host->SetExt(&ZxActorExt::StuckCount, host->Ext().StuckCount + 1);
+	if (mirror)
+		return;
 	Register(mo);
 	Place(mo, false);
 	if (!(w.flags & STICK_Quiet))

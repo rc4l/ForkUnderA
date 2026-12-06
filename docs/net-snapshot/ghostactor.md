@@ -128,7 +128,9 @@ rather than the previous frame's:
    phase keeps its last pose and frame.
 7. Places the mirror. A mirror whose legacy copy is stuck takes its pose from its host's drawn actor
    instead, through the hook features/sticky installs (`SetMirrorPose`), so one on the local
-   player's predicted body does not trail it by the ping. The pose of an extrapolated ghost stops at
+   player's predicted body does not trail it by the ping. At level 3, with no legacy copy, the hook
+   is asked about the mirror, which holds the stick itself.
+   The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its class's flags (`ghost_WallStop`, traced once per record); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
@@ -320,7 +322,8 @@ Lookups:
   keeps a per-tic retry out of the lookup line.
 - `ResolveThroughMirror`: the client's actor lookup for a command that may address a mirrored
   entity, counted by command name, so a command arriving for a hidden actor is answered with its
-  mirror rather than dropped.
+  mirror rather than dropped. A stick and a property set (`ghost_MirrorHoldsCommand`) take a
+  standing mirror, uncounted, when no legacy actor holds the id.
 - `MirrorPlayerNum`: the player a mirror stands in for, or -1, since a mirror's NetID is 0. The
   game copy's sprite path reads it for a player mirror's skin, a mirror carrying no `player_t`.
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the

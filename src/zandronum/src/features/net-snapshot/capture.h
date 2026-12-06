@@ -56,6 +56,10 @@ bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 // everyone, marks the id for the props' exact alpha; answers as SuppressesLegacy's existence class.
 bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
 
+// [Kaori-Chani] SetThingProperty's test: APROP_Alpha's as SuppressesLegacyAlpha, StickHostAlpha
+// never, and any other property as SuppressesLegacy's existence class.
+bool SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone );
+
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
 

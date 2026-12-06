@@ -4571,6 +4571,15 @@ bool zx::netsnapshot::SuppressesLegacySprite( const AActor *pActor, bool bEveryo
 	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }
 
+bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone )
+{
+	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.
+	if (property == APROP_FUA_StickHostAlpha)
+		return false;
+	return (property == APROP_Alpha) ? SuppressesLegacyAlpha(pActor, bEveryone)
+		: SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+}
+
 void zx::netsnapshot::ForgetAlphaMark( const AActor *pActor )
 {
 	if ((pActor != NULL) && (pActor->NetID > 0) && (pActor->NetID < SNAP_MAXID))

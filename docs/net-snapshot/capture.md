@@ -167,6 +167,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   `APROP_Alpha`, the same answer; a suppressed send to everyone marks the id, and the next capture
   keeps its `ExactAlphaOf` for the props until the live alpha's 63rd moves. A fade sends every tic
   through `SendFadedAlpha`, which forgets the mark, so a fading alpha is the render word's alone.
+- `SuppressesLegacyProperty`: `SERVERCOMMANDS_SetThingProperty`'s one test: `APROP_Alpha` as
+  `SuppressesLegacyAlpha`, features/sticky's `StickHostAlpha` never, since no props carry it and a
+  level-3 mirror holds it from this command, and any other property as the existence class.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
   The next capture keeps the sprite and frame with the qstate while they differ from that state's,
