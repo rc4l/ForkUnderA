@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The DECORATE-gap scenario: one check actor and two markers per check, and the judge's reading of a world.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
+import { CHECKS, LIVE, LIVE_SPOT, liveFor, checkClass, checksFor, buildDecorate, buildMap, checkSpot, judgeWorld, judgeLive, judgeSave, actorDef, judgeUzdoomLog, judgeWarnings, runInUzdoom, NEW_FLAGS, checkDecorate, ROOM_SIZE, ROOM_HEIGHT } from "../scenarios/decorateuzdoom.mjs";
 import { compareOfflineAndOnline } from "../src/template.mjs";
 
 test("every check has its actor, both markers and a doomednum the map places", () => {
@@ -123,12 +123,27 @@ test("the live judge wants each change held and a client's rows like the server'
   assert.ok(judgeLive(good, unfriendly).some((f) => /ZxLiveFriend: unlike the server's \(fl 134217728, server 0\)/.test(f)));
   const uncopied = good.map((r) => (r.c === "ZxLiveCopy" ? { ...r, sprite: "TNT1A" } : r));
   assert.ok(judgeLive(uncopied, good).some((f) => /ZxLiveCopy: sprite TNT1A, not sprite BON2C/.test(f)));
-  assert.deepEqual(judgeLive(uncopied, good, { snapshot: true }), [], "a snapshot client is not held to a copied sprite");
+  assert.ok(judgeLive(uncopied, good, { snapshot: true }).some((f) => /ZxLiveCopy: sprite TNT1A, not sprite BON2C/.test(f)), "a snapshot client is held to a copied sprite, which its props carry");
   const unturned = good.map((r) => (r.c === "ZxLiveViewMaster" ? { c: r.c } : r.c === "ZxLiveOffset" ? { ...r, soy: 6 } : r));
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveViewMaster: .*not view angles -40, 0, -15/.test(f)));
   assert.ok(judgeLive(unturned, good).some((f) => /ZxLiveOffset: .*not sprite offset 12, -6/.test(f)));
   const unspun = good.map((r) => (r.c === "ZxLiveSpriteMaster" ? { c: r.c } : r));
   assert.ok(judgeLive(unspun, good).some((f) => /ZxLiveSpriteMaster: .*not sprite rotation -60/.test(f)));
+});
+
+// [Kaori-Chani] At level 3 a client's ZxLiveLink is a mirror, held to the server's NOSECTOR and not to the NOBLOCKMAP the module sets.
+test("the live judge at level 3 holds a client's linked actor to NOSECTOR alone", () => {
+  const good = [{ c: "ZxLiveNone", tr: 0, sx: 1, sy: 1 }, { c: "ZxLiveReset", tr: 0x30007, sx: 1, sy: 1 }, { c: "ZxLiveScale", tr: 0, sx: 2, sy: 0 },
+    { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x218 },
+    { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
+    { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 },
+    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }];
+  const mirror = good.map((r) => (r.c === "ZxLiveLink" ? { ...r, fl: 0x1208 } : r));
+  assert.deepEqual(judgeLive(mirror, good, { level: 3 }), []);
+  assert.ok(judgeLive(mirror, good).some((f) => /ZxLiveLink: fl 4616, not NOBLOCKMAP and NOSECTOR/.test(f)), "below level 3 the row is the legacy copy's");
+  const unhidden = good.map((r) => (r.c === "ZxLiveLink" ? { ...r, fl: 0x1200 } : r));
+  assert.deepEqual(judgeLive(unhidden, good, { level: 3 }), ["ZxLiveLink: fl 4608, not NOSECTOR", "ZxLiveLink: unlike the server's (fl 4608, server 536)"]);
+  assert.deepEqual(judgeLive(good, null, { level: 3 }), [], "the server's own world keeps the full check");
 });
 
 test("UZDoom's log judge wants a pass line for every shared check", () => {
@@ -141,11 +156,34 @@ test("UZDoom's log judge wants a pass line for every shared check", () => {
   assert.equal(judgeUzdoomLog("").length, shared.length);
 });
 
+// [Doruk-Aksoy] A log with UZDoom's ambiguous-self warning on every line of decorate marked for one.
+const warningsFor = (decorate) => decorate.split("\n").flatMap((line, i) => (line.includes("// zxwarn ambiguous")
+  ? [`Script warning, "decorateuzdoom-uz.pk3:decorate.txt" line ${i + 1}:`, "Self pointer used in ambiguous context; VM execution may abort!"] : [])).join("\n");
+
+test("the warning judge wants UZDoom's warning on each line marked ambiguous and none on a line marked none", () => {
+  const decorate = buildDecorate();
+  const lines = decorate.split("\n");
+  const ambiguous = lines.filter((l) => l.includes("// zxwarn ambiguous")).length;
+  assert.ok(ambiguous > 0);
+  const log = warningsFor(decorate);
+  assert.deepEqual(judgeWarnings(decorate, log), []);
+  assert.deepEqual(judgeWarnings(decorate, log.replace("Script", "\x1cGScript")), []);
+  const first = lines.findIndex((l) => l.includes("// zxwarn ambiguous")) + 1;
+  assert.match(judgeWarnings(decorate, log.replace(`line ${first}:`, "line 0:")).join(), new RegExp(`line ${first} has no ambiguous-self warning`));
+  assert.equal(judgeWarnings(decorate, "").length, ambiguous);
+  // [Doruk-Aksoy] A line marked none must stay unwarned, and an unmarked line is never judged.
+  const marked = `${decorate}\n${"\t"}A_Log("x") // zxwarn none\n`;
+  const none = marked.split("\n").length - 1;
+  const extra = `${log}\nScript warning, "x.pk3:decorate.txt" line ${none}:\nSelf pointer used in ambiguous context; VM execution may abort!`;
+  assert.match(judgeWarnings(marked, extra).join(), new RegExp(`line ${none} has an ambiguous-self warning it should not`));
+  assert.deepEqual(judgeWarnings(decorate, `${log}\nScript warning, "x.pk3:decorate.txt" line 1:\nSelf pointer used in ambiguous context`), []);
+});
+
 test("the UZDoom run hands it the pk3 without our checks and judges its log", async () => {
   const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "duz-test-"));
   let asked = null;
-  const pass = runInUzdoom({ dir, run: (o) => { asked = o; return checksFor(false).map((c) => `zxcheck ${c.id} pass`).join("\n"); } });
+  const pass = runInUzdoom({ dir, run: (o) => { asked = o; return [...checksFor(false).map((c) => `zxcheck ${c.id} pass`), warningsFor(buildDecorate({ withFua: false }))].join("\n"); } });
   assert.equal(pass.failed, 0);
   assert.match(pass.line, /^PASS uzdoom: \d+ shared checks pass in UZDoom$/);
   assert.equal(asked.map, "MAP01");

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stick · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html" class="active" aria-current="page">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<p><strong><a href="https://zdoom.org/wiki/Classes:Actor">Actor</a></strong> states</p>
+<p><code>Stick:</code> · <code>Stick.Actor:</code> · <code>Stick.Wall:</code> · <code>Stick.Floor:</code> · <code>Stick.Ceiling:</code> · <code>Stick.Lost:</code></p>
+<h1 id="stick">Stick</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> Does not exist in Zandronum 3.2.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>The states a <a href="Sticking.html">sticky</a> projectile enters.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Entered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Stick.Actor</code></td>
+<td>when it sticks to an actor</td>
+</tr>
+<tr>
+<td><code>Stick.Wall</code></td>
+<td>when it sticks to a wall</td>
+</tr>
+<tr>
+<td><code>Stick.Floor</code></td>
+<td>when it sticks to a floor</td>
+</tr>
+<tr>
+<td><code>Stick.Ceiling</code></td>
+<td>when it sticks to a ceiling</td>
+</tr>
+<tr>
+<td><code>Stick</code></td>
+<td>when it sticks and the sub-label for what it struck is missing</td>
+</tr>
+<tr>
+<td><code>Stick.Lost</code></td>
+<td>when the actor it rides is removed, becomes a spectator, or dies (without <a href="STICKPASTDEATH.html"><code>+STICKPASTDEATH</code></a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Notes:</p>
+<ul>
+<li>With no <code>Stick</code> state at all it stays in the state it was flying in, stuck.</li>
+<li>The engine moves it with its host, so these states need not move it. They may loop forever, or end it:
+<code>Stop</code> removes it, and <a href="A_fua_Unstick.html"><code>A_fua_Unstick</code></a> lets it go first.</li>
+<li>In <code>Stick.Lost</code> it is no longer stuck. Without a <code>Stick.Lost</code> state a projectile explodes into its
+<code>Death</code> state, and anything else stays where it was.</li>
+<li>A stick made by <a href="A_fua_Stick.html"><code>A_fua_Stick</code></a> or ACS enters no state unless it asks to.</li>
+<li>In a netgame each client enters the state when the server's stick reaches it, as it enters <code>Death</code> when
+the server's explosion does.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>A charge that ticks louder on a living target than on a wall:</p>
+<pre><code>ACTOR Charge
+{
+    Radius 4
+    Height 6
+    Speed 30
+    Projectile
+    +STICKY
+    States
+    {
+    Spawn:
+        BAL1 A 1
+        Loop
+    Stick:
+        BAL1 A 35 A_PlaySound(&quot;misc/i_pkup&quot;)
+        Goto Blow
+    Stick.Actor:
+        BAL1 AB 5 A_PlaySound(&quot;misc/i_pkup&quot;)
+        BAL1 AB 5 A_PlaySound(&quot;misc/i_pkup&quot;)
+        Goto Blow
+    Stick.Lost:
+    Blow:
+        BAL1 C 0 A_fua_Unstick
+        BAL1 C 4 A_Explode(48, 80)
+        BAL1 DE 4
+        Stop
+    }
+}
+</code></pre>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="Sticking.html">Sticking</a></li>
+<li><a href="STICKY.html">+STICKY</a></li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/StickHostAlpha.html"><span>Previous</span>StickHostAlpha</a><a class="pn next" href="../decorate/A_fua_Stick.html"><span>Next</span>A_fua_Stick</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/Stick.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

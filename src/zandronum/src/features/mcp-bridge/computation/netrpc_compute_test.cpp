@@ -125,6 +125,44 @@ TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":90.000,\"srot\":0.000}"));
 }
 
+// [Kaori-Chani] A material and a mask of its own uniform values are listed only when it has them.
+TEST(ComputeWorldActorJson, AMaterialAndItsOwnUniformsAreListedWhenSet)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"mat\""));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"uni\""));
+	r.material = "zxglow";
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mat\":\"zxglow\"}"));
+	r.ownUniforms = 5;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mat\":\"zxglow\",\"uni\":5}"));
+	r.material.clear();
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"uni\":5}"));
+}
+
+// [Kaori-Chani] A stencil colour and a gravity are listed only off their defaults, 0 and 1.
+TEST(ComputeWorldActorJson, AStencilAndAGravityAreListedOffTheirDefaults)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"fill\""));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"grav\""));
+	r.stencil = 0xFF8000;
+	r.gravity = 0.25;
+	EXPECT_NE(std::string::npos,
+		ComputeWorldActorJson(r).find(",\"fill\":16744448,\"grav\":0.250}"));
+	r.stencil = 0;
+	r.gravity = 0;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"grav\":0.000}"));
+}
+
+// [Kaori-Chani] A roll is listed only off 0, in degrees.
+TEST(ComputeWorldActorJson, ARollIsListedOffZero)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"roll\""));
+	r.roll = 45;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"roll\":45.000}"));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {

@@ -23,6 +23,7 @@
 #include "thingdef/thingdef.h"
 #include "features/acs-handles/acshandles.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/sticky/sticky.h"   // [MGOOOOOO] FQ_FUA_STUCKTO's host
 
 // [Doruk-Aksoy] The SAVEVER from which scripts save their queries.
 static const int kQuerySaveVersion = 4540;
@@ -149,6 +150,7 @@ bool ActorFilters::Test(size_t i, AActor *actor)
 	case kFqHostile: return refs[i]->IsHostile(actor);
 	case kFqSight: return P_CheckSight(refs[i], actor);
 	case kFqExclude: return actor != refs[i];
+	case kFqFuaStuckTo: return sticky::HostOf(actor) == refs[i];
 	default: return true;
 	}
 }

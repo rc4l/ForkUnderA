@@ -51,6 +51,7 @@
 #include "g_shared/a_sharedglobal.h" // [Doruk-Aksoy] DEarthquake, for world.quakes
 #include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
+#include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/net-session/netrole.h"
@@ -822,6 +823,15 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
 				r.spriteAngle = mo->Ext().SpriteAngle; r.spriteRotation = mo->Ext().SpriteRotation;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
+				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.
+				r.material = zx::actormaterials::MaterialName( mo->fua_material - 1 );
+				unsigned uniSet = 0;
+				float uniValues[zx::actormaterials::kActorUniformVec4s][4];
+				zx::actormaterials::ActorUniforms( mo, uniSet, uniValues );
+				r.ownUniforms = uniSet;
+				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
+				r.gravity = FIXED2DBL( mo->gravity );
+				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
 				rows.push_back( r );
 		};
 		if ( InLevel() )

@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The flag-word scenario: its actors, script 1's checks, the log judge, and the offline flow's order.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACTORS, CHECKS, STRINGS, buildDecorate, buildMap, checkWords, judgeFlags, compareOffline, oldEngine, FIRST_TID, judgeMirrorFlags, judgeNetplay } from "../scenarios/decorateflags.mjs";
+import { ACTORS, CHECKS, STRINGS, buildDecorate, buildMap, checkWords, judgeFlags, compareOffline, oldEngine, FIRST_TID, judgeMirrorFlags, judgeNetplay, BRIGHT, BRIGHT_MAX_SAMPLES, buildBrightDecorate, judgeBright, sampleBright } from "../scenarios/decorateflags.mjs";
 import { PCD } from "../src/acs.mjs";
 
 test("every actor's flags and changes are written, and every check names a string", () => {
@@ -18,6 +18,7 @@ test("every actor's flags and changes are written, and every check names a strin
 test("the map places each actor at its tid and script 1 logs one line a check", () => {
   const m = buildMap();
   ACTORS.forEach((_, i) => assert.ok(m.things.some((t) => t.id === FIRST_TID + i && t.type === 31500 + i)));
+  assert.ok(m.things.some((t) => t.id === BRIGHT.tid && t.type === BRIGHT.ednum));
   const words = checkWords();
   assert.equal(words.filter((w, i) => w === PCD.ENDLOG && words[i - 1] === PCD.PRINTNUMBER).length, CHECKS.length);
   assert.equal(words[words.length - 1], PCD.TERMINATE);
@@ -96,11 +97,64 @@ test("judgeNetplay adds the mirrors only under the snapshot netcode, on every cl
   const good = [{ netid: 5, rf: 1, rf2: 0, mirror: 1 }], bad = [{ netid: 5, rf: 0, rf2: 0, mirror: 1 }];
   const set = (rowsByClient) => ({ server: { c: "s" }, clients: rowsByClient.map((r, i) => ({ c: r, role: i ? "observer" : "player", player: i })) });
   const rows = async (c) => (c === "s" ? server : c);
-  assert.deepEqual(await judgeNetplay(set([bad]), "lan", { config: {} }, { flags, rows }), { line: "PASS lan: flags", failed: 0 });
-  assert.equal((await judgeNetplay(set([good, good]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows })).failed, 0);
-  const r = await judgeNetplay(set([good, bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows });
+  const bright = async () => [];
+  assert.deepEqual(await judgeNetplay(set([bad]), "legacy", { config: { serverCvars: { fua_snap: 0 } } }, { flags, rows, bright }), { line: "PASS legacy: flags", failed: 0 });
+  // [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot, so its mirrors are judged too.
+  assert.match((await judgeNetplay(set([bad]), "lan", { config: {} }, { flags, rows, bright })).line, /^FAIL lan: mirrors: player player 0: /);
+  assert.equal((await judgeNetplay(set([good, good]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright })).failed, 0);
+  const r = await judgeNetplay(set([good, bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright });
   assert.equal(r.failed, 1);
   assert.match(r.line, /^FAIL snap: mirrors: observer player 1: /);
-  const both = await judgeNetplay(set([bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags: async () => ({ line: "FAIL snap: flags", failed: 1 }), rows });
+  const both = await judgeNetplay(set([bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags: async () => ({ line: "FAIL snap: flags", failed: 1 }), rows, bright });
   assert.match(both.line, /^FAIL snap: flags; mirrors: player player 0: /);
+  const dark = await judgeNetplay(set([good]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright: async () => ["player player 0: ZxBrightCycle draws frame B dark"] });
+  assert.deepEqual(dark, { line: "FAIL snap: mirrors: player player 0: ZxBrightCycle draws frame B dark", failed: 1 });
+});
+
+// [Kaori-Chani] One row of the bright-cycling actor, on the frame given, with its bright bit set or clear.
+const brightRow = (frame, bright, more = {}) => ({ netid: 9, c: BRIGHT.cls, sprite: `TROO${frame}`, rf: bright ? 0x10 : 0, ...more });
+
+test("the bright-cycling actor is placed and cycles a dark frame then a bright one", () => {
+  const d = buildBrightDecorate();
+  assert.match(d, new RegExp(`^actor ${BRIGHT.cls} ${BRIGHT.ednum}\n`));
+  assert.ok(d.includes(`\tTROO ${BRIGHT.dark} 13\n`) && d.includes(`\tTROO ${BRIGHT.bright} 13 Bright\n`));
+});
+
+test("judgeBright wants each frame drawn with its own bright bit, and both frames drawn", () => {
+  assert.deepEqual(judgeBright([[brightRow("A", false)], [brightRow("B", true)]]), []);
+  assert.deepEqual(judgeBright([[brightRow("A", true)], [brightRow("B", true)], [brightRow("A", true)]]), ["draws frame A bright"]);
+  assert.deepEqual(judgeBright([[brightRow("A", false)], [brightRow("B", false)]]), ["draws frame B dark"]);
+  assert.deepEqual(judgeBright([[brightRow("A", false)], []]), ["never drew frame B"]);
+  assert.deepEqual(judgeBright([]), ["never drew frame A", "never drew frame B"]);
+});
+
+// [Kaori-Chani] sampleBright on fake machines: each answers its n-th sample with `frames[n]`, and the waits are counted.
+async function runBright(frames) {
+  const asked = Object.fromEntries(Object.keys(frames).map((k) => [k, []]));
+  const rows = async (c, opts = {}) => {
+    asked[c].push(opts);
+    return frames[c][asked[c].length - 1] || [];
+  };
+  let waits = 0;
+  const set = { server: { c: "s" }, clients: [{ c: "p", role: "player", player: 0 }, { c: "o", role: "observer", player: 1 }] };
+  const faults = await sampleBright(set, { rows, waitTics: async (c, n) => { assert.equal(c, "s"); assert.ok(n > 0); ++waits; } });
+  return { faults, waits, asked };
+}
+
+test("sampleBright stops once every machine has drawn both frames, and reads only the clients' mirrors", async () => {
+  const cycle = (more) => [[brightRow("A", false, more)], [brightRow("B", true, more)]];
+  const hidden = brightRow("A", true, { mirror: 0 });
+  const r = await runBright({ s: cycle({}), p: cycle({ mirror: 1 }).map((s) => [hidden, ...s]), o: [[], ...cycle({ mirror: 1 })] });
+  assert.deepEqual(r.faults, []);
+  assert.equal(r.waits, 3);
+  assert.deepEqual(r.asked.s[0], {});
+  assert.deepEqual(r.asked.p[0], { mirrors: 1 });
+});
+
+test("sampleBright names the machine whose mirror draws the wrong bit, and gives up after its last sample", async () => {
+  const stuck = [brightRow("A", false, { mirror: 1 })];
+  const good = [[brightRow("A", false)], [brightRow("B", true)]];
+  const r = await runBright({ s: good, p: [[brightRow("A", false, { mirror: 1 })], [brightRow("B", false, { mirror: 1 })]], o: Array(BRIGHT_MAX_SAMPLES).fill(stuck) });
+  assert.equal(r.waits, BRIGHT_MAX_SAMPLES);
+  assert.deepEqual(r.faults, [`player player 0: ${BRIGHT.cls} draws frame B dark`, `observer player 1: ${BRIGHT.cls} never drew frame B`]);
 });

@@ -47,6 +47,7 @@
 #include "features/gameloop/computation/tickerpause_compute.h"   // [rc4l] ComputeMenuPausesTicker
 #include "features/net-session/computation/movebuffer_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
+#include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
 
 extern gamestate_t wipegamestate;
 
@@ -438,6 +439,8 @@ void P_Ticker (void)
 			const zx::netsnapshot::CensusScope think( zx::netsnapshot::SNAPCENSUS_THINKERS );
 			DThinker::RunThinkers ();
 		}
+		// [MGOOOOOO] features/sticky: each stuck actor on its host where every mover left it, whatever order they thought in.
+		zx::sticky::EndOfTic ();
 	}
 
 	// Don't do this stuff while in freeze mode.

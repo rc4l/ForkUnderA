@@ -452,7 +452,10 @@ public:
 	FxExpression *Resolve(FCompileContext &ctx)
 	{
 		CHECKRESOLVED();
-		if (!body->Resolve(ctx))
+		// [Doruk-Aksoy] A block resolves after the parse's error count is checked, so an error inside it fails the block itself.
+		const int errorsBefore = FScriptPosition::ErrorCounter;
+		const bool statementsResolved = body->Resolve(ctx);
+		if (!ComputeBlockResolved(statementsResolved, errorsBefore, FScriptPosition::ErrorCounter))
 		{
 			delete this;
 			return nullptr;

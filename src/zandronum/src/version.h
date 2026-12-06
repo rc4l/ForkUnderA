@@ -214,7 +214,10 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4566: actors save their A_SpriteOffset shift and their A_SetViewAngle, A_SetViewPitch and A_SetViewRoll angles (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4567: actors save their SpriteAngle and SpriteRotation (features/decorate-uzdoom, guarded in AActor::Serialize).
 // [Doruk-Aksoy] 4568: psprite layers save whether the player's own states made them, which keeps them past weapon changes (features/decorate-blocks, guarded in the pspdef_t serializer).
-#define SAVEVER 4568
+// [MGOOOOOO] 4569: actors save their burrow controls, what a running burrow shows, and the run itself (features/burrow, guarded in AActor::Serialize).
+// [MGOOOOOO] 4570: actors save their stick, what it shows, how many are stuck to them and their StickHostAlpha (features/sticky, guarded in AActor::Serialize).
+// [MGOOOOOO] 4571: actors save their fua_HitSides, the attack hitbox's side count (features/hitshape, guarded in AActor::Serialize).
+#define SAVEVER 4571
 
 
 #define SAVEVERSTRINGIFY2(x) #x

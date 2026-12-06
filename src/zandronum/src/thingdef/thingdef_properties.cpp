@@ -830,6 +830,17 @@ DEFINE_PROPERTY(projectilepassradius, F, Actor)
 
 //==========================================================================
 //
+// [MGOOOOOO] features/hitshape: how many sides the attack hitbox has across the map, 4 (the box) to 32.
+//
+//==========================================================================
+DEFINE_PROPERTY(fua_hitsides, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().HitSides = zx::hitshape::ComputeHitSides(id);
+}
+
+//==========================================================================
+//
 // [Doruk-Aksoy] Ported from uzdoom@87b23d160bcbfe8ed35d6ff0921b72f54109ae41: how far round itself an actor is drawn from, for a model wider than its radius; features/modelreach.
 //
 //==========================================================================
@@ -1384,6 +1395,46 @@ DEFINE_PROPERTY(ripperdamagefactor, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
 	defaults->RipperDamageFactor = MAX<fixed_t>(0, id);
+}
+
+//==========================================================================
+//
+// [MGOOOOOO] Burrow controls -- see features/burrow/README.md. Clamped non-negative, as 0 already means no limit or flight speed.
+//
+//==========================================================================
+DEFINE_PROPERTY(burrowdistance, F, Actor)
+{
+	PROP_FIXED_PARM(id, 0);
+	defaults->ExtW().BurrowDistance = MAX<fixed_t>(0, id);
+}
+
+DEFINE_PROPERTY(burrowentertime, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowEnterTime = MAX<int>(0, id);
+}
+
+DEFINE_PROPERTY(burrowexittime, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowExitTime = MAX<int>(0, id);
+}
+
+DEFINE_PROPERTY(burrowcount, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowCount = MAX<int>(0, id);
+}
+
+//==========================================================================
+//
+// [MGOOOOOO] features/sticky: the alpha a stuck actor shows its host's own view, held between 0 and 1.
+//
+//==========================================================================
+DEFINE_PROPERTY(stickhostalpha, F, Actor)
+{
+	PROP_FIXED_PARM(id, 0);
+	defaults->ExtW().StickHostAlpha = clamp<fixed_t>(id, 0, FRACUNIT);
 }
 
 //==========================================================================

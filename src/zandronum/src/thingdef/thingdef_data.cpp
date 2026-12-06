@@ -321,6 +321,26 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(FUAF, RIPPERNOPAIN, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, RIPSOUNDNORESTART, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, USERIPSTATE, AActor, fua_flags),
+	// [MGOOOOOO] The burrow set (features/burrow); CANBURROW sets and clears all four surfaces at once.
+	DEFINE_FLAG(FUAF, CANBURROW, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROWWALLS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROWFLOORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROWCEILINGS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROW3DFLOORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BURROWDEADENDS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BURROWGRAVITY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BOUNCEBEFOREBURROW, AActor, fua_flags),
+	// [MGOOOOOO] The sticky set (features/sticky); STICKY sets and clears all four surfaces at once.
+	DEFINE_FLAG(FUAF, STICKY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOWALLS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOFLOORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOCEILINGS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOACTORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKENEMIESONLY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKFOLLOWANGLE, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKPASTDEATH, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKFACESURFACE, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKPROOF, AActor, fua_flags),
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: movement-model flags.
 	// Inert unless the pawn sets Player.MvType 1 -- see features/quake-movement/README.md.

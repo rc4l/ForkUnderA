@@ -7,6 +7,8 @@
 // [BB] New #includes.
 #include "network.h"
 #include "features/swept-missiles/sweptmove.h" // [Doruk-Aksoy] quiet steps skipped
+#include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
+#include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
 
 
 IMPLEMENT_CLASS(AFastProjectile)
@@ -59,8 +61,21 @@ void AFastProjectile::Tick ()
 		}
 	}
 
+	// [MGOOOOOO] features/sticky: a stuck fast projectile is placed on its host instead of its sub-steps.
+	const bool fuaStuck = zx::sticky::Stuck(this);
+	if (fuaStuck && !zx::sticky::Tick(this))
+		return;
+	// [MGOOOOOO] features/sticky: what its sub-steps strike, a burrow's tic included, may stick it.
+	zx::sticky::ImpactScope fuaImpact(this);
+
+	// [MGOOOOOO] features/burrow: a burrowing fast projectile follows its tunnel instead of its sub-steps.
+	const bool fuaBurrowing = zx::burrow::Running(this);
+	if (fuaBurrowing && !zx::burrow::Tick(this))
+		return;
+
 	// Handle movement
-	if (velx || vely || (z != floorz) || velz)
+	// [MGOOOOOO] features/burrow: one that died inside stays there, rather than exploding again on the floor or ceiling.
+	if (!fuaStuck && !fuaBurrowing && !zx::burrow::Buried(this) && (velx || vely || (z != floorz) || velz))
 	{
 		xfrac = velx >> shift;
 		yfrac = vely >> shift;
@@ -106,6 +121,10 @@ void AFastProjectile::Tick ()
 						}
 					}
 
+					// [MGOOOOOO] features/burrow: one that can burrow the geometry it struck goes in.
+					if (BlockingMobj == NULL && zx::burrow::TryBegin(this))
+						return;
+
 					// [AK] Potentially reward the player who shot this missile with an accuracy/precision medal.
 					if (( STFlags & STFL_EXPLODEONDEATH ) == false )
 						PLAYER_CheckStruckPlayer( target );
@@ -128,6 +147,10 @@ void AFastProjectile::Tick ()
 					return;
 				}
 
+				// [MGOOOOOO] features/burrow: one that can burrow the floor goes in from its surface.
+				if (zx::burrow::TryBegin(this))
+					return;
+
 				// [AK] Potentially reward the player who shot this missile with an accuracy/precision medal.
 				if (( STFlags & STFL_EXPLODEONDEATH ) == false )
 					PLAYER_CheckStruckPlayer( target );
@@ -146,6 +169,10 @@ void AFastProjectile::Tick ()
 					return;
 				}
 
+				// [MGOOOOOO] features/burrow: one that can burrow the ceiling goes in from its surface.
+				if (zx::burrow::TryBegin(this))
+					return;
+
 				// [AK] Potentially reward the player who shot this missile with an accuracy/precision medal.
 				if (( STFlags & STFL_EXPLODEONDEATH ) == false )
 					PLAYER_CheckStruckPlayer( target );
@@ -162,6 +189,9 @@ void AFastProjectile::Tick ()
 			if (changexy && i == plan.loudAt) zx::sweptmove::PlanFast(this, plan, i + 1, count, xfrac, yfrac, zfrac);
 		}
 	}
+
+	// [MGOOOOOO] features/sticky: its movement is done, so its states' actions below raise no impact.
+	fuaImpact.Close();
 
 	// [MGOOOOOO] +USERIPSTATE (features/ripper): applied here, outside the sub-step loop and so
 	// outside the blockmap iterator, for the same reason as in P_XYMovement. A fast projectile

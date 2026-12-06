@@ -35,6 +35,26 @@ test("judgeAgreement names each field a client holds unlike its server, a mirror
   assert.deepEqual(judgeAgreement(AFTER, [AFTER[0], { ...AFTER[1], alpha: 32 / 63 }]).length, 1);
 });
 
+// [Kaori-Chani] At level 3 the mirror is held to every field, its first word less the bits the module sets on a mirror itself.
+test("judgeAgreement at level 3 holds a mirror to the flag words, the module's own bits aside", () => {
+  const mirror = (r, o = {}) => ({ ...r, mirror: 1, ...o });
+  assert.deepEqual(judgeAgreement(AFTER, AFTER.map((r) => mirror(r, { fl: r.fl | 0x1210 })), 3), []);
+  assert.deepEqual(judgeAgreement(AFTER, AFTER, 3), ["no ZxDehShadow mirror", "no ZxDehTrans mirror"]);
+  assert.deepEqual(judgeAgreement(AFTER, [mirror(AFTER[0], { fl: 0 }), mirror(AFTER[1], { fl8: 0, bounce: 0 })], 3),
+    ["ZxDehShadow's mirror fl 0, the server's 262144", "ZxDehTrans's mirror fl8 0, the server's 4194304", "ZxDehTrans's mirror bounce 0, the server's 3"]);
+  assert.deepEqual(judgeAgreement(AFTER, [mirror(AFTER[0]), mirror(AFTER[1], { rf: RF_ZDOOMTRANS })], 3), [`ZxDehTrans's mirror rf ${RF_ZDOOMTRANS}, the server's 0`]);
+});
+
+test("judgeNetplay at level 3 judges the mirrors, which the configuration's legacy level says", async () => {
+  const server = { role: "server", c: "s" }, player = { role: "player", c: "p" }, joiner = { role: "latejoin", c: "j" };
+  let changed = false;
+  const held = { s: () => (changed ? AFTER : BEFORE), p: () => AFTER, j: () => AFTER.map((r) => ({ ...r, mirror: 1 })) };
+  const r = await judgeNetplay({ server, clients: [player] }, "level3", {
+    waitTics: async () => {}, join: async () => joiner, run: async () => { changed = true; }, rows: async (c) => held[c](), config: { serverCvars: { fua_snap_nolegacy: 3 } },
+  });
+  assert.equal(r.line, "FAIL level3: the player's client: no ZxDehShadow mirror; the player's client: no ZxDehTrans mirror");
+});
+
 test("judgeNetplay changes the actors on the server, then holds every client and a late joiner to it", async () => {
   const server = { role: "server", c: "s" }, player = { role: "player", c: "p" }, joiner = { role: "latejoin", c: "j" };
   let changed = false;

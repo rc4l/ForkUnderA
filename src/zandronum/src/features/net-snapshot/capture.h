@@ -52,6 +52,17 @@ bool SuppressesLegacy( const AActor *pActor, int updateClass );
 // property capture when sent to everyone, and answers as SuppressesLegacy's existence class.
 bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
 
+// [Kaori-Chani] SetThingProperty's test for APROP_Alpha: where it is suppressed and sent to
+// everyone, marks the id for the props' exact alpha; answers as SuppressesLegacy's existence class.
+bool SuppressesLegacyAlpha( const AActor *pActor, bool bEveryone );
+
+// [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
+void ForgetAlphaMark( const AActor *pActor );
+
+// [Kaori-Chani] SetThingSpriteFrame's test: a send to everyone marks the id for the props' copied
+// sprite at any level, as args; answers as SuppressesLegacy's existence class.
+bool SuppressesLegacySprite( const AActor *pActor, bool bEveryone );
+
 // Called by SERVER_SendClientPacket once an unreliable datagram is launched,
 // with its payload size, its size on the wire and the launch's time on the raw
 // counter (compression included), which only that site sees.
@@ -84,6 +95,12 @@ namespace zx { namespace netsnapshot {
 // The loaded map's position frame, which SnapJoin carries and every position
 // written for the map is relative to, computed on first use after a map change.
 const SnapFrame& ServerMapFrame();
+
+// [Kaori-Chani] An actor's 14 flag words in flags_compute.h's order, for the capture and a mirror.
+void ReadFlagWords(const AActor *pActor, DWORD words[SNAP_FLAGWORDS]);
+
+// [Kaori-Chani] The flag words the last capture took for an id, which FLAGS writes, NULL for none.
+const SnapFlagWords* CapturedFlagWords(unsigned int id);
 
 // The end of a map reset: counts it and sends DestroyAllSectorMovers with the
 // count, or leaves that to the pump under fua_snap_debug_resetsplit.
@@ -242,6 +259,8 @@ int HealthBase(const PClass *pType);
 int MissileNeedsAim(const AActor *pSelf, const FState *pState);
 // The shooter NetID the capture holds for a spawner missile, 0 for none.
 WORD EnterTarget(unsigned int id);
+// [Kaori-Chani] The velocity remainders the capture holds for a missile's enter, NULL for none.
+const SnapVelFrac* EnterVelFrac(unsigned int id);
 
 }} // namespace zx::netsnapshot
 

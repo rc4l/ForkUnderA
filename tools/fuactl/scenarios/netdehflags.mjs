@@ -57,28 +57,34 @@ export function judgeServer(before, after) {
 export const MIRROR_FIELDS = ["style", "alpha", "rf"];
 // [Doruk-Aksoy] The bits of a field a client must hold as its server does: of the first flag word only SHADOW, since a snapshot client hides its legacy copy with NOSECTOR.
 const MASKS = { fl: SHADOW };
+// [Kaori-Chani] At level 3 a mirror is all a client holds and the FLAGS group carries its flag words, so it is held to every field, its first word
+// less the bits the module sets on a mirror itself (SOLID, SHOOTABLE, NOBLOCKMAP, NOGRAVITY, NOCLIP) and the engine-internal INCHASE.
+export const MIRROR3_MASKS = { fl: ~(0x2 | 0x4 | 0x10 | 0x200 | 0x1000 | 0x2000) };
 // [Doruk-Aksoy] A mirror's alpha is in 63rds (net-snapshot's QuantAlpha), so it may be a step from the server's.
-const differs = (f, a, b, mirror) => (f === "alpha" ? Math.abs(a - b) > (mirror ? 1 / 63 : 0.001) : f in MASKS ? (a & MASKS[f]) !== (b & MASKS[f]) : a !== b);
+const differs = (f, a, b, mirror, masks = MASKS) => (f === "alpha" ? Math.abs(a - b) > (mirror ? 1 / 63 : 0.001) : f in masks ? (a & masks[f]) !== (b & masks[f]) : a !== b);
 
 // [Doruk-Aksoy] Each field of the two actors where a client's row, or a mirror's, differs from its server's.
-export function judgeAgreement(server, client) {
+// [Kaori-Chani] At `level` 3 there is no legacy copy, so the mirror is the row judged, on every field.
+export function judgeAgreement(server, client, level = 2) {
+  const at3 = level >= 3;
   return ["ZxDehShadow", "ZxDehTrans"].flatMap((cls) => {
     const s = rowOf(server, cls), mine = client.filter((r) => r.c === cls);
-    if (!mine.some((r) => !r.mirror)) return [`no ${cls}`];
-    return mine.flatMap((c) => (c.mirror ? MIRROR_FIELDS : FIELDS).filter((f) => differs(f, s[f], c[f], !!c.mirror))
+    if (!mine.some((r) => (at3 ? r.mirror : !r.mirror))) return [`no ${cls}${at3 ? " mirror" : ""}`];
+    return mine.flatMap((c) => (c.mirror && !at3 ? MIRROR_FIELDS : FIELDS).filter((f) => differs(f, s[f], c[f], !!c.mirror, c.mirror && at3 ? MIRROR3_MASKS : MASKS))
       .map((f) => `${cls}${c.mirror ? "'s mirror" : ""} ${f} ${c[f]}, the server's ${s[f]}`));
   });
 }
 
 export async function judgeNetplay(set, label, deps = {}) {
-  const { waitTics = cap.waitTics, join = addClient, run = runSteps, rows = actorRows } = deps;
+  const { waitTics = cap.waitTics, join = addClient, run = runSteps, rows = actorRows, config = {} } = deps;
+  const level = Number(config.serverCvars?.fua_snap_nolegacy ?? 0);
   await waitTics(set.server.c, 35);
   const before = await rows(set.server.c);
   await run(set, [{ script: 1, tags: ["df"], clients: false }]);
   await waitTics(set.server.c, 35);
   const after = await rows(set.server.c);
   const faults = judgeServer(before, after);
-  const agree = async (members) => { for (const m of members) faults.push(...judgeAgreement(after, await rows(m.c, { mirrors: 1 })).map((f) => `${who(m)}: ${f}`)); };
+  const agree = async (members) => { for (const m of members) faults.push(...judgeAgreement(after, await rows(m.c, { mirrors: 1 }), level).map((f) => `${who(m)}: ${f}`)); };
   await agree(set.clients);
   const joiner = await join(set, { role: "latejoin" });
   await waitTics(set.server.c, 35);
@@ -86,6 +92,7 @@ export async function judgeNetplay(set, label, deps = {}) {
   return result(label, faults, "every client and a late joiner hold the style, alpha, render flags, flags8 and bounce flags A_AddFlags gave on the server");
 }
 
-export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }]);
+// [Kaori-Chani] And at legacy level 3, judged on the mirrors' flag words.
+export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }, { name: "level3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netdehflags", wad: buildDehFlagsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

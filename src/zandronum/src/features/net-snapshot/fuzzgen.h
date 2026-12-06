@@ -178,12 +178,26 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 		{
 			SnapEntityState e;
 			FuzzFill(r, &e, sizeof(e));
+			// [Kaori-Chani] Flag words, about half set, which the state's mask and digest sum.
+			SnapFlagWords fw;
+			FuzzFill(r, &fw, sizeof(fw));
+			for (unsigned int k = 0; k < SNAP_FLAGWORDS; ++k)
+			{
+				if (FuzzRand(r) & 1)
+					fw.w[k] = 0;
+			}
+			SummarizeFlagWords(fw, e.flagMask, e.flagDigest);
 			const WORD groups = (WORD)((FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS);
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
 			const WORD mask = (WORD)(groups | (bEnter ? SNAPGRP_ENTER : 0));
+			// [Kaori-Chani] Remainders on about half the enters, which VELMISC lets through.
+			SnapVelFrac frac;
+			FuzzFill(r, &frac, sizeof(frac));
+			const SnapVelFrac* const pFrac = (bEnter && (FuzzRand(r) & 1)) ? &frac : NULL;
 			n = WriteRecordBody(rec, f, mask,
-				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target);
+				(WORD)(FuzzRand(r) & SNAP_CLASS_MASK), e, NULL, target, &fw, pFrac);
+			const unsigned int vf = CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0;
 			// [Kaori-Chani] The mask's bytes, an enter's second byte among them, then the classId's
 			// target bit and APPEAR's wide flag past them.
 			const unsigned int mb = RecordMaskBytes(mask);
@@ -192,14 +206,25 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			if (bEnter)
 				s.hot.push_back(at + mb + 1);
 			if (groups & SNAPGRP_APPEAR)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
 					+ GroupBytesBeforeAppear(f, groups));
 			if (groups & SNAPGRP_HEALTH)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
-					+ GroupBytesFor(f, (WORD)(groups & ~(SNAPGRP_HEALTH | SNAPGRP_TID)), e));
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+					+ GroupBytesFor(f, (WORD)(groups & ~(SNAPGRP_HEALTH | SNAPGRP_TID
+						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP)), e));
 			if (groups & SNAPGRP_TID)
-				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0)
-					+ GroupBytesFor(f, (WORD)(groups & ~SNAPGRP_TID), e));
+				s.hot.push_back(at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+					+ GroupBytesFor(f, (WORD)(groups
+						& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP)), e));
+			// [Kaori-Chani] FLAGS' word mask, both bytes, which size the rest of the group.
+			if (groups & SNAPGRP_FLAGS)
+			{
+				const unsigned int at0 = at + mb + (bEnter ? 2 : 0) + (target ? 2 : 0) + vf
+					+ GroupBytesFor(f,
+						(WORD)(groups & ~(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP)), e);
+				s.hot.push_back(at0);
+				s.hot.push_back(at0 + 1);
+			}
 		}
 		else if (kind == 4)
 		{
