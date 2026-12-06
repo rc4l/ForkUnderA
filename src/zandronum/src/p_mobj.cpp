@@ -288,7 +288,7 @@ size_t AActor::PointerSubstitution (DObject *old, DObject *notOld)
 	if (OwnsExt ())
 	{
 		DObject **const fields[] = { (DObject **)&FuaExt->LastLookActor, (DObject **)&FuaExt->Poisoner, (DObject **)&FuaExt->Rune,
-			(DObject **)&FuaExt->pMonsterSpot, (DObject **)&FuaExt->pPickupSpot, (DObject **)&FuaExt->StickHost };
+			(DObject **)&FuaExt->pMonsterSpot, (DObject **)&FuaExt->pPickupSpot };
 		for (DObject **field : fields)
 		{
 			if (*field == old)
@@ -297,6 +297,9 @@ size_t AActor::PointerSubstitution (DObject *old, DObject *notOld)
 				changed++;
 			}
 		}
+		// [MGOOOOOO] features/sticky: a stick follows its host into a new body, its count with it, but stays on a corpse a respawn leaves (the raw pointer, as a host being freed reads NULL).
+		if (*(DObject **)&FuaExt->StickHost == old && zx::sticky::Rehost(this, static_cast<AActor *>(old), static_cast<AActor *>(notOld)))
+			changed++;
 	}
 	changed += zx::chasetrim::SubstituteMemo (this, old, notOld);
 	return changed;
@@ -7992,8 +7995,8 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 				// [WS] Can we explode the missile?
 				if (bExplode)
 				{
-					// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, a spawn whose stick is sent once its caller sends the spawn.
-					zx::sticky::ImpactScope fuaImpact (th, true);
+					// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, a spawn whose stick is sent once its caller sends the spawn, anchored to the line it ran into.
+					zx::sticky::ImpactScope fuaImpact (th, true, th->BlockingLine);
 					P_ExplodeMissile (th, NULL, th->BlockingMobj, bClientHasMissile);
 					if (zx::sticky::Stuck (th))
 						return true;
@@ -8454,8 +8457,8 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		return MissileActor;
 	}
 	// [WS] We are handling the explosion of the missile here instead of in P_CheckMissileSpawn.
-	// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, its spawn already sent.
-	zx::sticky::ImpactScope fuaImpact (MissileActor);
+	// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, its spawn already sent, anchored to the line it ran into.
+	zx::sticky::ImpactScope fuaImpact (MissileActor, false, MissileActor->BlockingLine);
 	P_ExplodeMissile(MissileActor, NULL, MissileActor->BlockingMobj);
 	return zx::sticky::Stuck (MissileActor) ? MissileActor : NULL;
 }

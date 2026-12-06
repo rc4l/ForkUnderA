@@ -12,6 +12,7 @@ namespace
 using namespace zx::burrow;
 
 const double kTol = 1e-6;
+const double kPi = 3.14159265358979323846;
 
 Plane Flat(double h)
 {
@@ -780,16 +781,75 @@ TEST(ComputeBurrowChecksThings, InEveryPhaseOfARun)
 	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_None));
 }
 
+// [MGOOOOOO] Two burrowers pass each other; a burrower and a flier, either way round, meet as any two missiles do.
+TEST(ComputeRunsPass, OnlyBothBurrowing)
+{
+	EXPECT_TRUE(ComputeRunsPass(true, true));
+	EXPECT_FALSE(ComputeRunsPass(true, false));
+	EXPECT_FALSE(ComputeRunsPass(false, true));
+	EXPECT_FALSE(ComputeRunsPass(false, false));
+}
+
 // [MGOOOOOO] Struck by what stands in a gap it crosses it explodes level with it, and by what is behind its impact or past its way out at those ends of its run.
 TEST(ComputeStrikeParam, NearestPointOfTheRun)
 {
 	const Flight f = Missile(480, 32, 4, 0);
 	Plan p;
 	p.uOut = 62;
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 588, 0, 40), 27, kTol);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 620, 20, 68), 35, kTol);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 400, 0, 40), 0, kTol);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 900, 0, 40), 62, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 588, 0, 40, PHASE_Inside), 27, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 620, 20, 68, PHASE_Inside), 35, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 400, 0, 40, PHASE_Inside), 0, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 900, 0, 40, PHASE_Inside), 62, kTol);
+}
+
+// [MGOOOOOO] A radius-4 missile heading 70 degrees, and the middle of what stands `right` units right of its path level with its middle u tics in.
+Flight Steep()
+{
+	Flight f;
+	f.vx = 10 * std::cos(70 * kPi / 180);
+	f.vy = 10 * std::sin(70 * kPi / 180);
+	f.radius = 4;
+	f.height = 8;
+	return f;
+}
+
+void BesideThePath(const Flight &f, double u, double right, double &x, double &y)
+{
+	const double len = std::sqrt(f.vx * f.vx + f.vy * f.vy);
+	x = f.vx * u + right * f.vy / len;
+	y = f.vy * u - right * f.vx / len;
+}
+
+// [MGOOOOOO] What stands beside its way out is nearest a point the centre has not yet come out at: coming out it explodes a hair past the face it leaves, in the open, but no further than its way out.
+TEST(ComputeStrikeParam, ComingOutItExplodesPastTheFace)
+{
+	const Flight f = Steep();
+	Plan p;
+	p.uEntry = 3;
+	p.uExit = 22;
+	p.uOut = 23.5;
+	double x, y;
+	BesideThePath(f, 21, 18, x, y);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Inside), 21, 1e-6);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Emerging), 22 + kFaceNudge, 1e-9);
+	p.uOut = 22;
+	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Emerging), 22, 1e-9);
+}
+
+// [MGOOOOOO] Sinking in, what stands beside the face it entered is struck from short of that face, never from inside the wall.
+TEST(ComputeStrikeParam, SinkingInItExplodesShortOfTheFace)
+{
+	const Flight f = Steep();
+	Plan p;
+	p.uEntry = 3;
+	p.uExit = 22;
+	p.uOut = 23.5;
+	double x, y;
+	BesideThePath(f, 5, -18, x, y);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Inside), 5, 1e-6);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Entering), 3 - kFaceNudge, 1e-9);
+	p.uEntry = 0;
+	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Entering), 0, 1e-9);
 }
 
 // [MGOOOOOO] On a gravity arc the nearest point is the one a fine walk along the run finds.
@@ -811,13 +871,13 @@ TEST(ComputeStrikeParam, NearestPointOfAnArc)
 			best = u;
 		}
 	}
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 40, 0, 60), best, 1e-3);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, 40, 0, 60, PHASE_Inside), best, 1e-3);
 }
 
 // [MGOOOOOO] A run with no way out to go to explodes at the impact.
 TEST(ComputeStrikeParam, NoRunIsTheImpact)
 {
-	EXPECT_EQ(ComputeStrikeParam(Missile(0, 0, 4, 0), Plan(), 100, 0, 8), 0);
+	EXPECT_EQ(ComputeStrikeParam(Missile(0, 0, 4, 0), Plan(), 100, 0, 8, PHASE_Emerging), 0);
 }
 
 // [MGOOOOOO] A line is a wall; a plane is a floor when the missile is on its upper side and a ceiling when it is below it.
@@ -884,6 +944,17 @@ TEST(ComputeRunTic, DeadEndNeverEmerges)
 	const RunTic rt = ComputeRunTic(run);
 	EXPECT_TRUE(rt.finished);
 	EXPECT_FALSE(rt.emerging);
+}
+
+// [MGOOOOOO] Back to Spawn only from a Burrow state that no Burrow.Exit state replaced, whatever else the run did.
+TEST(ComputeBackToSpawn, ABurrowStateWithNoExitState)
+{
+	EXPECT_TRUE(ComputeBackToSpawn(RUN_InBurrowState));
+	EXPECT_TRUE(ComputeBackToSpawn(RUN_InBurrowState | RUN_ExitChecked));
+	EXPECT_FALSE(ComputeBackToSpawn(RUN_InBurrowState | RUN_InExitState));
+	EXPECT_FALSE(ComputeBackToSpawn(RUN_InExitState));
+	EXPECT_FALSE(ComputeBackToSpawn(0));
+	EXPECT_FALSE(ComputeBackToSpawn(RUN_ExitChecked | RUN_DiesInside));
 }
 
 TEST(ComputeBurrowSpent, ZeroIsUnlimited)

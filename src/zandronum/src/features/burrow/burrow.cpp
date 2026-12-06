@@ -308,7 +308,7 @@ void EndRun(AActor *mo)
 	}
 	const int flags = ext.BurrowRun.flags;
 	Clear(ext);
-	if ((flags & RUN_InBurrowState) && !(flags & RUN_InExitState))
+	if (ComputeBackToSpawn(flags))
 		mo->SetState(mo->SpawnState);
 }
 
@@ -327,12 +327,12 @@ void Finish(AActor *mo)
 	// [MGOOOOOO] The cleared run first, which ends a client's own however far behind it runs, then the place it came out at.
 	zx::netreplication::SendThingBurrow(mo, -1);
 	zx::netreplication::SendBurrowedOut(mo);
-	if ((run.flags & RUN_InBurrowState) && !(run.flags & RUN_InExitState))
+	if (ComputeBackToSpawn(run.flags))
 		mo->SetState(mo->SpawnState);
 }
 
-// [MGOOOOOO] The part of the missile in the open strikes what it touches, as a flying missile would, exploding at the point of its run nearest what it struck: true when it did.
-bool Strike(AActor *mo)
+// [MGOOOOOO] The part of the missile in the open strikes what it touches, as a flying missile would, exploding at the point of its run nearest what it struck on that open side: true when it did.
+bool Strike(AActor *mo, Phase phase)
 {
 	FCheckPosition tm(!!(mo->flags2 & MF2_RIP));
 	mo->BlockingMobj = NULL;
@@ -340,7 +340,7 @@ bool Strike(AActor *mo)
 		return false;
 	AActor *hit = mo->BlockingMobj;
 	const BurrowRun &run = mo->Ext().BurrowRun;
-	Place(mo, run.flight, ComputeStrikeParam(run.flight, run.plan, Dbl(hit->x), Dbl(hit->y), Dbl(hit->z) + Dbl(hit->height) / 2));
+	Place(mo, run.flight, ComputeStrikeParam(run.flight, run.plan, Dbl(hit->x), Dbl(hit->y), Dbl(hit->z) + Dbl(hit->height) / 2, phase));
 	if ((mo->STFlags & STFL_EXPLODEONDEATH) == false)
 		PLAYER_CheckStruckPlayer(mo->target);
 	P_ExplodeMissile(mo, NULL, hit);
@@ -415,7 +415,7 @@ bool Retrace(AActor *mo, double u)
 void TraceTextures(ZxActorExt &ext)
 {
 	// [MGOOOOOO] Past each face by a hair, as the wire's rounding may put the face a hair short of the line this trace crosses there.
-	const double nudge = 1.0 / 64;
+	const double nudge = kFaceNudge;
 	const BurrowRun &run = ext.BurrowRun;
 	const fixed_t x = Fix(run.flight.x), y = Fix(run.flight.y);
 	std::vector<Cell> cells;
@@ -485,7 +485,7 @@ bool Tick(AActor *mo)
 	}
 	Place(mo, run.flight, rt.u);
 	Show(ext, rt);
-	if (authority && ComputeBurrowChecksThings(rt.phase) && Strike(mo))
+	if (authority && ComputeBurrowChecksThings(rt.phase) && Strike(mo, rt.phase))
 		return !(mo->ObjectFlags & OF_EuthanizeMe);
 	if (startsOut && !EnterState(mo, true))
 		return false;
@@ -547,6 +547,17 @@ FState *EndForExplosion(AActor *mo)
 	mo->ExtW().BurrowRun.flags = RUN_DiesInside;
 	FName names[] = { NAME_Burrow, NAME_DeadEnd };
 	return mo->FindState(2, names, true);
+}
+
+bool EndForStick(AActor *mo)
+{
+	if (!Running(mo))
+		return true;
+	const int flags = mo->Ext().BurrowRun.flags;
+	Clear(mo->ExtW());
+	if (ComputeBackToSpawn(flags))
+		mo->SetState(mo->SpawnState);
+	return !(mo->ObjectFlags & OF_EuthanizeMe);
 }
 
 void SerializeRun(FArchive &arc, AActor *mo)
