@@ -7,7 +7,7 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
-  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B, K_C,
   K_BLOCK_X, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove, judgeNServer, N_SPOT,
   N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
@@ -32,6 +32,9 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data),
     /BAL1 A 1 A_CustomMissile\("MwBallTrail", 0, 0, 0, 0\)\n {4}BAL1 B 1/,
     "two flight frames, so a ball's records change state in flight");
+  assert.match(String(files[1].data),
+    /actor MwBallLoop : MwBall\n\{\n {2}States\n {2}\{\n {2}Spawn:\n {4}BAL1 A 1 [^\n]*\n {4}Loop\n/,
+    "ball C flies one looping state, so no record takes its ring out of its first seed");
   assert.match(String(files[1].data), /actor MwBallTrail\n\{[^}]*\+MISSILE\n {2}\+NOCLIP\n/,
     "a trail at the stop survives its spawn move against the block");
   assert.match(String(files[1].data), /A_CustomMissile\("MwTrail", 0, 0, 0, 0\)/);
@@ -191,6 +194,7 @@ test("netmirrorworld's part K wants no ball trail run after the server's ball st
   assert.deepEqual(judgeK([]), ["K: logged nothing"]);
   assert.deepEqual(judgeK([[1, 9]]), ["K: 9 MwBallTrail at ball B's stop, not 1 at most"]);
   assert.deepEqual(judgeK([[2, 1]]), ["K: 2 MwBallTrail at ball A's stop, not 1 at most"]);
+  assert.deepEqual(judgeK([[1, 1, 3]]), ["K: 3 MwBallTrail at ball C's stop, not 1 at most"]);
   const line = (n) => `[snap] missile target: resolved at enter 1, late 0, never 0 | fell back 0`
     + ` | a missile action with nothing to aim at that would spawn: missile caster ${n}, other 0`;
   assert.equal(castersOf(`${line(3)}\nx\n${line(5)}\n`), 8);
@@ -200,7 +204,7 @@ test("netmirrorworld's part K wants no ball trail run after the server's ball st
 test("netmirrorworld's balls fly clear of everything an earlier part places", () => {
   const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT,
     ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
-  for (const [sx, sy] of [K_A, K_B])
+  for (const [sx, sy] of [K_A, K_B, K_C])
     for (const [x, y] of things)
       assert.ok((x < K_BLOCK_X - 64) || (x > sx + 64) || (Math.abs(y - sy) > 64),
         `${x}, ${y} in ${sx}, ${sy}'s path`);
@@ -221,7 +225,7 @@ test("netmirrorworld's part L post stands clear of every other part's things and
   for (const [x, y] of things)
     assert.ok(Math.hypot(x - L_SPOT[0], y - L_SPOT[1]) > 64, `${x}, ${y}`);
   assert.ok(Math.abs(L_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
-  for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(L_SPOT[1] - y) > 64, "off the balls' lanes");
+  for (const [, y] of [K_A, K_B, K_C]) assert.ok(Math.abs(L_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's part M wants the args the second SetThingSpecial left", () => {

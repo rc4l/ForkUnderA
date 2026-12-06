@@ -196,7 +196,10 @@ behind, undecidable or a jump; of these only a jump runs the new state's spawner
 age up to 8 tics, with the mirror placed where it was then. A record naming a state the mirror's run
 can't reach, as a missile's Death after a hit, holds back the spawners of the advance before it
 (`ComputeMsAdvanceSpawns`, each reach widened by the advance's tics in `ComputeMsEarlyBudget`),
-counted as `after a jump` beside the early test's runs and time. A missile action that would spawn
+counted as `after a jump` beside the early test's runs and time. The early test reads a ring as
+seeded only when it is empty or a gap re-seeded it (`ComputeMsEarlySeeded`): a new ring's seed is
+its start, which a missile flying one looping state never leaves, as no record changes its state
+before Death. A missile action that would spawn
 on the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
 (`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
 snapshot never carries. A moving missile with no target aims back along its velocity instead:
@@ -652,7 +655,8 @@ the 100% line gate:
   the snap distance at and past its edge, and a walker at four frames a tic updating every tic and
   every two).
 - `computation/anim_compute_test.cpp`, keyed by int: the mirror spawn ring (an empty ring, re-entry,
-  the wrap, the window and an endless state) and the shadow verdict (each bucket's edges, and each
+  the wrap, the window and an endless state), a fresh ring not seeded to the early test where a
+  gap's re-seed and an empty ring are, and the shadow verdict (each bucket's edges, and each
   verdict over a loop, a chain that ends, a state with no successor and the walk's last step).
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors

@@ -2668,7 +2668,9 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
   replay its flight loop's spawns at the impact point, which the server never made. That advance
   runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,
   as a record's age is in server tics, not the client's, and a mirror whose velocity the hit zeroed
-  would stand any earlier tic's trail at the impact point anyway.
+  would stand any earlier tic's trail at the impact point anyway. A ring made with its mirror isn't
+  read as seeded (`ComputeMsEarlySeeded`), or a missile flying one looping state, whose ring no
+  record takes out of its first seed, would never be held.
 - A missile mirror's target: a reflected missile keeps its first target; a shooter whose NetID is
   reused inside the enter's re-send window gives the trail an unrelated target; a recreated mirror
   keeps none; and a shooter's mirror destroyed while the server's shooter lives leaves the target

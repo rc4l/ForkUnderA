@@ -26,6 +26,11 @@ bool zx::netsnapshot::ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown,
 		|| reachable;
 }
 
+bool zx::netsnapshot::ComputeMsEarlySeeded(bool seed, bool fresh, unsigned int count)
+{
+	return (count == 0) || (seed && (fresh == false));
+}
+
 unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)
 {
 	const int gapMS = (int)((double)gapTics * 28.57);

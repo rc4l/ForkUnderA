@@ -582,6 +582,7 @@ struct MsRing : SnapMsRing<const FState*>
 	const PClass*	type;
 	int				lastAnim;		// gametic of the last per-frame advance
 	bool			bSeed;			// not animating until now: the next record seeds
+	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
@@ -699,6 +700,7 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 	memset(&ring, 0, sizeof(ring));
 	ring.type = pType;
 	ring.bSeed = true;
+	ring.bFresh = true;
 	return &ring;
 }
 
@@ -2861,7 +2863,8 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 		}
 	}
 	const bool bSpawns = ComputeMsAdvanceSpawns(true, pWire != NULL,
-		pRing->bSeed || (pRing->count == 0), ghost_RestsAhead(pActor, pWire), bResyncs, bReach);
+		ComputeMsEarlySeeded(pRing->bSeed, pRing->bFresh, pRing->count),
+		ghost_RestsAhead(pActor, pWire), bResyncs, bReach);
 	++g_msEarlyTests;
 	g_msEarlyRaw += (QWORD)(TIC_GetRawCounter() - start);
 	return bSpawns == false;
@@ -3712,6 +3715,8 @@ void zx::netsnapshot::GhostFrame()
 			{
 				if ((pRing->lastAnim == 0) || (gametic - pRing->lastAnim > 16) || (bWasAnimating == false))
 				{
+					// [Kaori-Chani] Only a gap's re-seed is a loss, not a new ring's first.
+					pRing->bFresh = pRing->bFresh && (pRing->lastAnim == 0);
 					pRing->count = 0;
 					pRing->bSeed = true;
 				}
