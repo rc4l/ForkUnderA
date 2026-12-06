@@ -2321,6 +2321,9 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 		return -1.0f;
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
 		return -1.0f;
+	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does.
+	if (def->fua_flags & FUAF_CANBURROWWALLS)
+		return -1.0f;
 	// A projectile by default or by the wire's bits, except a monster.
 	const bool bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
 		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
@@ -3321,10 +3324,13 @@ void zx::netsnapshot::GhostFrame()
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 		}
 
+		// [Kaori-Chani] Neither clamp below holds a class that burrows that plane, as the
+		// server's goes through it.
+		const int burrows = pActor->GetDefault()->fua_flags;
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;
-		if (pose.extrapolated && (pose.z < pActor->z))
+		if (pose.extrapolated && (pose.z < pActor->z) && !(burrows & FUAF_CANBURROWFLOORS))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
@@ -3335,7 +3341,7 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 		// And the ceiling, for a rising one: the floor clamp mirrored.
-		else if (pose.extrapolated && (pose.z > pActor->z))
+		else if (pose.extrapolated && (pose.z > pActor->z) && !(burrows & FUAF_CANBURROWCEILINGS))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)

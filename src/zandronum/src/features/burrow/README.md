@@ -64,7 +64,9 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - Under the snapshot netcode a client draws mirrors that follow the server's positions; the run reaches the
   hidden legacy copy all the same. At snapshot level 3 a client holds no legacy copy, so
   neither the run nor `SendBurrowedOut` is sent, and the mirror takes the tunnel's places and
-  states from the snapshot.
+  states from the snapshot. A mirror's extrapolation doesn't stop at a wall, floor or ceiling its
+  class burrows, since the server holds a straight flight's positions back and the mirror must
+  follow it through.
 
 ## Files
 

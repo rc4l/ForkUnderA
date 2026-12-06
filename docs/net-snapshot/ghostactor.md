@@ -132,10 +132,12 @@ rather than the previous frame's:
    is asked about the mirror, which holds the stick itself.
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
-   its class's flags (`ghost_WallStop`, traced once per record); every pose then passes through
+   its class's flags (`ghost_WallStop`, traced once per record), except a class that burrows walls
+   (`FUAF_CANBURROWWALLS`), as the server's missile goes through; every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
-   its rise to the ceiling. A ghost the smoothing leaves alone (held, outside the smoothed
+   its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
+   `FUAF_CANBURROWCEILINGS`). A ghost the smoothing leaves alone (held, outside the smoothed
    population) moves only on its first frame of each tic and the engine's tic interpolation slides
    it over the tic from where it stood, as stock slides an actor its tic moved; on every other ghost
    that interpolation is neutralised. The relink is skipped when nothing moved, and a relink, like
