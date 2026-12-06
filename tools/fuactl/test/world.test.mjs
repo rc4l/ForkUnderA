@@ -34,6 +34,21 @@ test("a cheat that lands OFF is issued again until it is on", () => {
   });
 });
 
+test("god is read in Freedoom's wording too, so a launch on freedoom2 knows its state", async () => {
+  let n = 0;
+  const eng = fakeEngine({ god: () => (++n === 1 ? "God mode on.\n" : "God mode off.\n") });
+  assert.deepEqual(await ensureCheat({}, CHEATS[0], eng, false), { command: "god", on: false, flipped: true });
+  assert.deepEqual(eng.asked, ["god", "god"]);
+  assert.deepEqual(await ensureCheat({}, CHEATS[0], fakeEngine({ god: "God mode on.\n" })), { command: "god", on: true, flipped: false });
+});
+
+test("each answer a cheat is read from is waited for, as a slow frame can bring it after a quiet window", async () => {
+  const asked = [];
+  const eng = { exec: async (_c, text, opts) => { asked.push(opts.until); return "God mode off.\n"; } };
+  assert.deepEqual(await ensureCheat({}, CHEATS[0], eng, false), { command: "god", on: false, flipped: false });
+  assert.ok(asked[0].test("God mode on.") && asked[0].test("Degreelessness Mode OFF") && !asked[0].test("MDK Mode ON"));
+});
+
 test("a cheat wanted off is left off when it lands off, and issued again when it lands on", async () => {
   const off = fakeEngine({ god: "Degreelessness Mode OFF\n" });
   assert.deepEqual(await ensureCheat({}, CHEATS[0], off, false), { command: "god", on: false, flipped: false });

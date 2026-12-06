@@ -19,10 +19,11 @@ inline bool Stuck(const AActor *mo)
 }
 
 // [MGOOOOOO] While open, explosions of this actor are impacts its own movement raised (or its spawn, whose sends wait for the tic's end), so they may stick.
+// [MGOOOOOO] spawnLine is the line a spawn ran into, which a stick there anchors to though the explosion is told of no line.
 class ImpactScope
 {
 public:
-	explicit ImpactScope(AActor *mo, bool atSpawn = false);
+	explicit ImpactScope(AActor *mo, bool atSpawn = false, line_t *spawnLine = NULL);
 	~ImpactScope() { Close(); }
 	// [MGOOOOOO] Ends the scope before the actor's own actions run, so an A_Die is no impact.
 	void Close();
@@ -32,7 +33,21 @@ public:
 private:
 	AActor *previous;
 	bool previousAtSpawn;
+	line_t *previousLine;
 	bool open;
+};
+
+// [MGOOOOOO] While open, pointer substitutions are a respawn's, from the old body (left as a corpse) to the new one, which a stick does not follow.
+class RespawnScope
+{
+public:
+	RespawnScope();
+	~RespawnScope();
+	RespawnScope(const RespawnScope &) = delete;
+	RespawnScope &operator=(const RespawnScope &) = delete;
+
+private:
+	bool previous;
 };
 
 // [MGOOOOOO] Whether the struck target counts as struck (shootable, a corpse, just killed or a player), copying it into the missile's +HIT* pointers when it does.
@@ -61,6 +76,12 @@ bool Unstick(AActor *mo);
 
 // [MGOOOOOO] The actor it is stuck to, NULL for none or for geometry.
 AActor *HostOf(const AActor *mo);
+
+// [MGOOOOOO] Whether a and b are one body (ComputeOneBody), so one's attacks and moves pass the other: false at once for any actor that neither rides nor carries another.
+bool OneBody(const AActor *a, const AActor *b);
+
+// [MGOOOOOO] From AActor::PointerSubstitution, for mo stuck to old: true when the stick moved to now (ComputeStickFollowsSubstitute, never in a RespawnScope), the host count with it and a server's clients told at the tic's end.
+bool Rehost(AActor *mo, AActor *old, AActor *now);
 
 // [MGOOOOOO] fua_StickInfo: one of the INFO_ answers, -1 for a line, sector or polyobject it has none of.
 int Info(const AActor *mo, int what);

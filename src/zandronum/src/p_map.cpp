@@ -108,6 +108,8 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/autocompat/autocompat.h"   // [rc4l] MissileShouldClip
 #include "features/testmobjz/computation/testmobjz_compute.h"   // [rc4l] a missile's clip height and what it passes
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
+#include "features/burrow/burrow.h"   // [MGOOOOOO] burrowing missiles pass each other
+#include "features/sticky/sticky.h"   // [MGOOOOOO] an actor and what rides it are one body
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -1126,6 +1128,14 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 
 	// don't clip against self
 	if (thing == tm.thing)
+		return true;
+
+	// [MGOOOOOO] features/burrow: two burrowing missiles pass each other, as wherever they meet one is inside the solid.
+	if (zx::burrow::ComputeRunsPass(zx::burrow::Running(tm.thing), zx::burrow::Running(thing)))
+		return true;
+
+	// [MGOOOOOO] features/sticky: an actor and what rides it are one body, and a missile passes its shooter's body as it does its shooter, unless +HITOWNER.
+	if (zx::sticky::OneBody(tm.thing, thing) || ((tm.thing->flags & MF_MISSILE) && !(tm.thing->flags8 & MF8_HITOWNER) && zx::sticky::OneBody(thing, tm.thing->target)))
 		return true;
 
 	if ((thing->flags2 | tm.thing->flags2) & MF2_THRUACTORS)
@@ -2197,6 +2207,11 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 			continue;
 		}
 		if (ActorsPass(actor, thing))
+		{
+			continue;
+		}
+		// [MGOOOOOO] features/sticky: an actor and what rides it are one body, which stands on no part of itself.
+		if (zx::sticky::OneBody(actor, thing))
 		{
 			continue;
 		}
@@ -4447,7 +4462,8 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 
 		// shoot a thing
 		th = in->d.thing;
-		if (th == shootthing)
+		// [MGOOOOOO] features/sticky: nor what rides it, nor what it rides.
+		if (th == shootthing || zx::sticky::OneBody(th, shootthing))
 			continue;					// can't shoot self
 
 		if (target != NULL && th != target)
