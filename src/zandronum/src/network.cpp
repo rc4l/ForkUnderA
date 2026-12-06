@@ -129,6 +129,7 @@
 #include <vector>
 #include "computation/inbackground_compute.h"   // [Doruk-Aksoy] the loaded files hashed on threads of their own
 #include "features/wad-download/zx_filehash.h"   // [Doruk-Aksoy] Md5OfFile, safe off the main thread
+#include "features/mainloop/mainloop.h"   // [Doruk-Aksoy] Stepped, a main thread that may not wait
 
 enum LumpAuthenticationMode {
 	LAST_LUMP,
@@ -2463,17 +2464,20 @@ static void network_InitPWADList( void )
 	std::lock_guard<std::mutex> lock( g_PWADHashesLock );
 	g_PWADHashWads = hashWads;
 	g_PWADHashPaths = hashPaths;
-#ifdef __EMSCRIPTEN__
-	// [Doruk-Aksoy] A browser's main thread may not wait on another, so there the files are hashed here.
-	for ( const std::string &path : hashPaths )
+	if ( zx::mainloop::Stepped( ))
 	{
-		std::promise<std::string> done;
-		done.set_value( md5( path ));
-		g_PWADHashes.push_back( done.get_future( ));
+		// [Doruk-Aksoy] A stepped loop's main thread (a browser's) may not wait on another, so there the files are hashed here.
+		for ( const std::string &path : hashPaths )
+		{
+			std::promise<std::string> done;
+			done.set_value( md5( path ));
+			g_PWADHashes.push_back( done.get_future( ));
+		}
 	}
-#else
-	g_PWADHashes = zx::ComputeInBackground( hashPaths, md5 );
-#endif
+	else
+	{
+		g_PWADHashes = zx::ComputeInBackground( hashPaths, md5 );
+	}
 }
 
 //*****************************************************************************
