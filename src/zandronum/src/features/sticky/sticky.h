@@ -37,6 +37,19 @@ private:
 	bool open;
 };
 
+// [MGOOOOOO] While open, pointer substitutions are a respawn's, from the old body (left as a corpse) to the new one, which a stick does not follow.
+class RespawnScope
+{
+public:
+	RespawnScope();
+	~RespawnScope();
+	RespawnScope(const RespawnScope &) = delete;
+	RespawnScope &operator=(const RespawnScope &) = delete;
+
+private:
+	bool previous;
+};
+
 // [MGOOOOOO] Whether the struck target counts as struck (shootable, a corpse, just killed or a player), copying it into the missile's +HIT* pointers when it does.
 bool Struck(AActor *mo, AActor *target);
 
@@ -67,7 +80,7 @@ AActor *HostOf(const AActor *mo);
 // [MGOOOOOO] Whether a and b are one body (ComputeOneBody), so one's attacks and moves pass the other: false at once for any actor that neither rides nor carries another.
 bool OneBody(const AActor *a, const AActor *b);
 
-// [MGOOOOOO] From AActor::PointerSubstitution, for mo stuck to old: true when the stick moved to now (ComputeStickFollowsSubstitute), the host count with it and a server's clients told at the tic's end.
+// [MGOOOOOO] From AActor::PointerSubstitution, for mo stuck to old: true when the stick moved to now (ComputeStickFollowsSubstitute, never in a RespawnScope), the host count with it and a server's clients told at the tic's end.
 bool Rehost(AActor *mo, AActor *old, AActor *now);
 
 // [MGOOOOOO] fua_StickInfo: one of the INFO_ answers, -1 for a line, sector or polyobject it has none of.

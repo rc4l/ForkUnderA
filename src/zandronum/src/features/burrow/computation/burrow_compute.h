@@ -170,8 +170,11 @@ bool ComputeRunsPass(bool moverBurrows, bool thingBurrows);
 // [MGOOOOOO] How far past a face, in tics of the path, a point is taken to be on its far side, as the wire's rounding may put the face a hair short of its line.
 const double kFaceNudge = 1.0 / 64;
 
-// [MGOOOOOO] Where a struck missile explodes: the parameter between its impact and its way out at which its box's middle passes nearest the middle (x, y, z) of what it struck, past the face it leaves when struck coming out and short of the one it entered when struck sinking in, so it explodes in the open.
-double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z, Phase phase);
+// [MGOOOOOO] Whether the box's column at its centre has no open part: outside the map, or its height between the floor and ceiling all within solid 3D floors.
+bool ComputeEnclosed(const Cell &c, double x, double y, double zb, double height);
+
+// [MGOOOOOO] Where a struck missile explodes: the parameter between its impact and its way out, along the cells its path crosses, at which its box's middle passes nearest the middle (x, y, z) of what it struck with its column not enclosed, a hair into the open when that is at a face, or the nearest of all when no point is open.
+double ComputeStrikeParam(const Flight &f, const Plan &p, const std::vector<Cell> &cells, double x, double y, double z);
 
 // [MGOOOOOO] A running burrow as its actor keeps it: the flight and plan it follows, its timeline and time on it, and its RUN_ flags.
 struct BurrowRun

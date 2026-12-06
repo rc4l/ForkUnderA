@@ -331,8 +331,8 @@ void Finish(AActor *mo)
 		mo->SetState(mo->SpawnState);
 }
 
-// [MGOOOOOO] The part of the missile in the open strikes what it touches, as a flying missile would, exploding at the point of its run nearest what it struck on that open side: true when it did.
-bool Strike(AActor *mo, Phase phase)
+// [MGOOOOOO] The part of the missile in the open strikes what it touches, as a flying missile would, exploding at the point of its run nearest what it struck where its column is not enclosed: true when it did.
+bool Strike(AActor *mo)
 {
 	FCheckPosition tm(!!(mo->flags2 & MF2_RIP));
 	mo->BlockingMobj = NULL;
@@ -340,7 +340,11 @@ bool Strike(AActor *mo, Phase phase)
 		return false;
 	AActor *hit = mo->BlockingMobj;
 	const BurrowRun &run = mo->Ext().BurrowRun;
-	Place(mo, run.flight, ComputeStrikeParam(run.flight, run.plan, Dbl(hit->x), Dbl(hit->y), Dbl(hit->z) + Dbl(hit->height) / 2, phase));
+	const fixed_t x = Fix(run.flight.x), y = Fix(run.flight.y);
+	std::vector<Cell> cells;
+	std::vector<Crossing> crossings;
+	BuildCells(x, y, P_PointInSector(x, y), run.flight, run.plan.uOut, cells, crossings);
+	Place(mo, run.flight, ComputeStrikeParam(run.flight, run.plan, cells, Dbl(hit->x), Dbl(hit->y), Dbl(hit->z) + Dbl(hit->height) / 2));
 	if ((mo->STFlags & STFL_EXPLODEONDEATH) == false)
 		PLAYER_CheckStruckPlayer(mo->target);
 	P_ExplodeMissile(mo, NULL, hit);
@@ -485,7 +489,7 @@ bool Tick(AActor *mo)
 	}
 	Place(mo, run.flight, rt.u);
 	Show(ext, rt);
-	if (authority && ComputeBurrowChecksThings(rt.phase) && Strike(mo, rt.phase))
+	if (authority && ComputeBurrowChecksThings(rt.phase) && Strike(mo))
 		return !(mo->ObjectFlags & OF_EuthanizeMe);
 	if (startsOut && !EnterState(mo, true))
 		return false;

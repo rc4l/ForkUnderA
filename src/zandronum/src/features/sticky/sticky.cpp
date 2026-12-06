@@ -34,6 +34,9 @@ AActor *g_impactOf = NULL;
 bool g_impactAtSpawn = false;
 line_t *g_impactLine = NULL;
 
+// [MGOOOOOO] Whether a respawn's pointer substitution is running (RespawnScope).
+bool g_respawning = false;
+
 // [MGOOOOOO] The end-of-tic pass's number, which each actor it placed keeps.
 int g_pass = 0;
 
@@ -467,6 +470,16 @@ void ImpactScope::Close()
 	g_impactLine = previousLine;
 }
 
+RespawnScope::RespawnScope() : previous(g_respawning)
+{
+	g_respawning = true;
+}
+
+RespawnScope::~RespawnScope()
+{
+	g_respawning = previous;
+}
+
 bool Struck(AActor *mo, AActor *target)
 {
 	if (target == NULL || !((target->flags & (MF_SHOOTABLE | MF_CORPSE)) || (target->flags6 & MF6_KILLED) || target->player))
@@ -490,7 +503,7 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 	if (!(mo->fua_flags & FUAF_STICKY) || !(mo->flags & MF_MISSILE))
 		return false;
 	// [MGOOOOOO] Fired point-blank into a line, it sticks to the line its spawn ran into, so a door or lift carries it as one it flew into would.
-	if (line == NULL && g_impactOf == mo)
+	if (ComputeTakesSpawnLine(line != NULL, g_impactOf == mo && g_impactLine != NULL, mo->z < mo->floorz, mo->z + mo->height > mo->ceilingz))
 		line = g_impactLine;
 	Impact i;
 	i.inMover = g_impactOf == mo;
@@ -502,6 +515,7 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 	StickAsk a;
 	a.stuckTo = ComputeImpactStuckTo(i);
 	a.surfaces = Surfaces(mo);
+	a.destroyed = (mo->ObjectFlags & OF_EuthanizeMe) != 0;
 	a.diesInside = zx::burrow::Running(mo) && (mo->Ext().BurrowRun.flags & zx::burrow::RUN_DiesInside);
 	if (target != NULL)
 	{
@@ -655,8 +669,7 @@ bool OneBody(const AActor *a, const AActor *b)
 
 bool Rehost(AActor *mo, AActor *old, AActor *now)
 {
-	const bool oldDead = old != NULL && (old->health <= 0 || (old->flags & MF_CORPSE));
-	if (!ComputeStickFollowsSubstitute(oldDead, now != NULL))
+	if (!ComputeStickFollowsSubstitute(g_respawning, now != NULL))
 		return false;
 	ZxActorExt &e = mo->ExtW();
 	e.StickHost = now;
@@ -667,7 +680,7 @@ bool Rehost(AActor *mo, AActor *old, AActor *now)
 	now->SetExt(&ZxActorExt::StuckCount, now->Ext().StuckCount + 1);
 	// [MGOOOOOO] Clients hear of the new body at the tic's end, once it holds the net id it keeps (a player's), without entering a Stick state again.
 	if (zx::net::IsServer())
-		e.StickFlags |= STICK_SendPending | STICK_Rehosted;
+		e.StickFlags = ComputeRehostFlags(e.StickFlags);
 	return true;
 }
 

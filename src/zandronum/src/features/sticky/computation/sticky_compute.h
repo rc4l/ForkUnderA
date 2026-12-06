@@ -32,19 +32,23 @@ struct Impact
 // [MGOOOOOO] What an explosion struck: an actor, a line, the floor or ceiling it moved into, a wall with no line (a 3D floor's side, a step), or nothing for one its movement did not raise (a timer, A_Die, a kill).
 int ComputeImpactStuckTo(const Impact &i);
 
-// [MGOOOOOO] What decides whether an impact sticks: what it struck, the missile's STICKTO* bits, and what refuses it.
+// [MGOOOOOO] Whether an explosion told of no line takes the line its spawn ran into: not when the spawn left the box past its floor or ceiling, as that plane stopped it and the line named is only the last one the check met.
+bool ComputeTakesSpawnLine(bool toldOfLine, bool hasSpawnLine, bool pastFloor, bool pastCeiling);
+
+// [MGOOOOOO] What decides whether an impact sticks: what it struck, the missile's STICKTO* bits, and what refuses it, a destroyed missile (a spawn on a horizon line) included.
 struct StickAsk
 {
 	int stuckTo = STUCK_None;
 	int surfaces = SURF_None;
 	bool alreadyStuck = false;
+	bool destroyed = false;
 	bool diesInside = false;
 	bool hostProof = false;
 	bool enemiesOnly = false;
 	bool hostIsAlly = false;
 };
 
-// [MGOOOOOO] Whether it sticks: a surface its flags allow, not stuck already nor dying inside a burrow, and an actor that is neither +STICKPROOF nor, under +STICKENEMIESONLY, the shooter's ally.
+// [MGOOOOOO] Whether it sticks: a surface its flags allow, not stuck already, destroyed nor dying inside a burrow, and an actor that is neither +STICKPROOF nor, under +STICKENEMIESONLY, the shooter's ally.
 bool ComputeStickAllowed(const StickAsk &a);
 
 // [MGOOOOOO] What tells the shooter's allies from its enemies: the engine's own IsTeammate and IsFriend, who is a player or friendly, deathmatch, and a friendly monster that belongs to the other.
@@ -131,8 +135,11 @@ enum { STICK_WireFlags = STICK_Turns | STICK_Ceiling | STICK_Lost | STICK_Quiet 
 // [MGOOOOOO] The wire's flags for a stick sent at the tic's end: a new body for its host goes quietly, as the stick itself is no new one.
 int ComputePendingWireFlags(int stickFlags);
 
-// [MGOOOOOO] Whether a stick follows its host's pointers to a substitute: into a new body (a morph or an unmorph), or to nothing as the host goes, but not off a dead host a respawn leaves behind as a corpse.
-bool ComputeStickFollowsSubstitute(bool hostDead, bool hasSubstitute);
+// [MGOOOOOO] A stick's flags once its host has a new body: a send at the tic's end, quiet unless the stick's own first send is still waiting, which must enter the clients' Stick states.
+int ComputeRehostFlags(int stickFlags);
+
+// [MGOOOOOO] Whether a stick follows its host's pointers to a substitute: into a new body (a morph or an unmorph, a death's unmorph too), or to nothing as the host goes, but not off the body a respawn leaves behind as a corpse.
+bool ComputeStickFollowsSubstitute(bool respawn, bool hasSubstitute);
 
 // [MGOOOOOO] A stick as SVC2_FUATHINGSTICK carries it: its anchor and what it struck, the host's net id, sector, line or polyobject, the offset as raw 16.16, the angle it keeps, and its tics so far.
 struct WireStick

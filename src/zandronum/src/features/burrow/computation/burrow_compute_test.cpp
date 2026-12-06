@@ -790,16 +790,52 @@ TEST(ComputeRunsPass, OnlyBothBurrowing)
 	EXPECT_FALSE(ComputeRunsPass(false, false));
 }
 
+// [MGOOOOOO] A 16-high column in a room from 0 to 128: enclosed outside the map, under the floor, over the ceiling, in a closed sector, or with its open height all within solid 3D floors.
+TEST(ComputeEnclosed, EachKind)
+{
+	const Cell room = Room(0, 0, 128);
+	EXPECT_TRUE(ComputeEnclosed(Void(0), 0, 0, 32, 16));
+	EXPECT_TRUE(ComputeEnclosed(room, 0, 0, -16, 16));
+	EXPECT_FALSE(ComputeEnclosed(room, 0, 0, -15, 16));
+	EXPECT_TRUE(ComputeEnclosed(room, 0, 0, 128, 16));
+	EXPECT_FALSE(ComputeEnclosed(room, 0, 0, 127, 16));
+	EXPECT_FALSE(ComputeEnclosed(room, 0, 0, 32, 16));
+	EXPECT_TRUE(ComputeEnclosed(Room(0, 64, 64), 0, 0, 56, 16));
+	Cell slab = room;
+	slab.slabs.push_back({ Flat(64), Flat(96) });
+	EXPECT_TRUE(ComputeEnclosed(slab, 0, 0, 70, 16));
+	EXPECT_FALSE(ComputeEnclosed(slab, 0, 0, 90, 16));
+	EXPECT_FALSE(ComputeEnclosed(slab, 0, 0, 40, 16));
+}
+
+// [MGOOOOOO] A slab resting on the floor covers what the floor leaves open, two slabs meeting cover one column between them, and a gap between them is open.
+TEST(ComputeEnclosed, SlabsTogether)
+{
+	Cell onFloor = Room(0, 0, 128);
+	onFloor.slabs.push_back({ Flat(0), Flat(64) });
+	EXPECT_TRUE(ComputeEnclosed(onFloor, 0, 0, -8, 16));
+	Cell meeting = Room(0, 0, 128);
+	meeting.slabs.push_back({ Flat(80), Flat(128) });
+	meeting.slabs.push_back({ Flat(32), Flat(80) });
+	meeting.slabs.push_back({ Flat(100), Flat(110) });
+	EXPECT_TRUE(ComputeEnclosed(meeting, 0, 0, 70, 16));
+	Cell gap = Room(0, 0, 128);
+	gap.slabs.push_back({ Flat(32), Flat(72) });
+	gap.slabs.push_back({ Flat(80), Flat(128) });
+	EXPECT_FALSE(ComputeEnclosed(gap, 0, 0, 66, 16));
+	EXPECT_TRUE(ComputeEnclosed(gap, 0, 0, 56, 16));
+}
+
 // [MGOOOOOO] Struck by what stands in a gap it crosses it explodes level with it, and by what is behind its impact or past its way out at those ends of its run.
 TEST(ComputeStrikeParam, NearestPointOfTheRun)
 {
 	const Flight f = Missile(480, 32, 4, 0);
 	Plan p;
 	p.uOut = 62;
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 588, 0, 40, PHASE_Inside), 27, kTol);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 620, 20, 68, PHASE_Inside), 35, kTol);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 400, 0, 40, PHASE_Inside), 0, kTol);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 900, 0, 40, PHASE_Inside), 62, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, 588, 0, 40), 27, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, 620, 20, 68), 35, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, 400, 0, 40), 0, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, 900, 0, 40), 62, kTol);
 }
 
 // [MGOOOOOO] A radius-4 missile heading 70 degrees, and the middle of what stands `right` units right of its path level with its middle u tics in.
@@ -820,36 +856,99 @@ void BesideThePath(const Flight &f, double u, double right, double &x, double &y
 	y = f.vy * u - right * f.vx / len;
 }
 
-// [MGOOOOOO] What stands beside its way out is nearest a point the centre has not yet come out at: coming out it explodes a hair past the face it leaves, in the open, but no further than its way out.
-TEST(ComputeStrikeParam, ComingOutItExplodesPastTheFace)
+// [MGOOOOOO] The steep path through a one-sided wall whose faces it crosses 3 and 22 tics in.
+std::vector<Cell> SteepWall()
+{
+	return { Room(0, 0, 128), Void(3), Room(22, 0, 128) };
+}
+
+// [MGOOOOOO] What stands beside its way out is nearest a point inside the wall: it explodes a hair past the face it leaves, in the open, but no further than its way out.
+TEST(ComputeStrikeParam, BesideTheWayOutItExplodesPastTheFace)
 {
 	const Flight f = Steep();
 	Plan p;
-	p.uEntry = 3;
-	p.uExit = 22;
 	p.uOut = 23.5;
 	double x, y;
 	BesideThePath(f, 21, 18, x, y);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Inside), 21, 1e-6);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Emerging), 22 + kFaceNudge, 1e-9);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, x, y, 4), 21, 1e-6);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, SteepWall(), x, y, 4), 22 + kFaceNudge, 1e-9);
 	p.uOut = 22;
-	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Emerging), 22, 1e-9);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, SteepWall(), x, y, 4), 22, 1e-9);
 }
 
-// [MGOOOOOO] Sinking in, what stands beside the face it entered is struck from short of that face, never from inside the wall.
-TEST(ComputeStrikeParam, SinkingInItExplodesShortOfTheFace)
+// [MGOOOOOO] What stands beside the face it entered is struck from short of that face, never from inside the wall.
+TEST(ComputeStrikeParam, BesideTheWayInItExplodesShortOfTheFace)
 {
 	const Flight f = Steep();
 	Plan p;
-	p.uEntry = 3;
-	p.uExit = 22;
 	p.uOut = 23.5;
 	double x, y;
 	BesideThePath(f, 5, -18, x, y);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Inside), 5, 1e-6);
-	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Entering), 3 - kFaceNudge, 1e-9);
-	p.uEntry = 0;
-	EXPECT_NEAR(ComputeStrikeParam(f, p, x, y, 4, PHASE_Entering), 0, 1e-9);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, x, y, 4), 5, 1e-6);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, SteepWall(), x, y, 4), 3 - kFaceNudge, 1e-9);
+}
+
+// [MGOOOOOO] A step lower than the box is never wholly in: what stands on it is struck level with it however far along the step, its top in the open.
+TEST(ComputeStrikeParam, OnALowStepItExplodesLevelWithIt)
+{
+	const Flight f = Missile(0, 4, 10, 0);
+	const std::vector<Cell> cells = { Room(0, 0, 128), Room(1.2, 12, 128), Room(21.2, 0, 128) };
+	const Plan p = ComputeBurrowPath(f, cells, 40, Asks(SURF_Wall, 256));
+	ASSERT_EQ(p.outcome, OUT_Tunnel);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, cells, 100, 0, 40), 10, kTol);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, cells, 150, 0, 40), 15, kTol);
+}
+
+// [MGOOOOOO] A wall thinner than the box: what stands past it, touched before the centre is through, is struck level with it, not from the near face.
+TEST(ComputeStrikeParam, PastAThinWallItExplodesLevelWithIt)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	const std::vector<Cell> cells = { Room(0, 0, 128), Void(1.2), Room(2.0, 0, 128) };
+	const Plan p = ComputeBurrowPath(f, cells, 20, Asks(SURF_Wall));
+	ASSERT_EQ(p.outcome, OUT_Tunnel);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, cells, 28, 0, 40), 2.8, kTol);
+}
+
+// [MGOOOOOO] Grazing down into a block's top, its top half still in the open: what stands on the block is struck from the nearest point, not where it first touched.
+TEST(ComputeStrikeParam, GrazingAFloorItExplodesNearest)
+{
+	const Flight f = Missile(0, 64, 10, -1);
+	const std::vector<Cell> cells = { Room(0, 64, 256), Room(20, 0, 256) };
+	Plan p;
+	p.uOut = 30;
+	EXPECT_NEAR(ComputeStrikeParam(f, p, cells, 60, 0, 92), 1160.0 / 202, kTol);
+}
+
+// [MGOOOOOO] Through a closed sector (floor and ceiling meeting) the nearest open point is its far face; with nothing open anywhere it is the nearest of all.
+TEST(ComputeStrikeParam, ClosedSectorAndNothingOpen)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	Plan p;
+	p.uOut = 9;
+	const std::vector<Cell> door = { Room(0, 0, 128), Room(1.2, 64, 64), Room(7.6, 0, 128) };
+	EXPECT_NEAR(ComputeStrikeParam(f, p, door, 70, 30, 40), 7.6 + kFaceNudge, 1e-9);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, { Void(0) }, 50, 0, 40), 5, kTol);
+}
+
+// [MGOOOOOO] Inside a solid 3D floor its column is enclosed, so what stands over it is struck from where the box clears the slab's top.
+TEST(ComputeStrikeParam, ThroughA3DFloorItExplodesAboveIt)
+{
+	Cell c = Room(0, 0, 256);
+	c.slabs.push_back({ Flat(64), Flat(96) });
+	const Flight f = Missile(0, 40, 0, 10);
+	Plan p;
+	p.uOut = 6;
+	EXPECT_NEAR(ComputeStrikeParam(f, p, { c }, 24, 0, 88), 4 + kFaceNudge, 1e-5);
+}
+
+// [MGOOOOOO] An open stretch narrower than the nudge between two walls keeps the face itself, as a hair further is inside the next wall.
+TEST(ComputeStrikeParam, NarrowOpeningKeepsTheFace)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	Plan p;
+	p.uOut = 2;
+	const std::vector<Cell> cells = { Room(0, 0, 128), Void(1.0), Room(1.5, 0, 128), Void(1.51) };
+	EXPECT_NEAR(ComputeStrikeParam(f, p, cells, 14, 0, 40), 1.5, 1e-9);
 }
 
 // [MGOOOOOO] On a gravity arc the nearest point is the one a fine walk along the run finds.
@@ -871,13 +970,13 @@ TEST(ComputeStrikeParam, NearestPointOfAnArc)
 			best = u;
 		}
 	}
-	EXPECT_NEAR(ComputeStrikeParam(f, p, 40, 0, 60, PHASE_Inside), best, 1e-3);
+	EXPECT_NEAR(ComputeStrikeParam(f, p, {}, 40, 0, 60), best, 1e-3);
 }
 
 // [MGOOOOOO] A run with no way out to go to explodes at the impact.
 TEST(ComputeStrikeParam, NoRunIsTheImpact)
 {
-	EXPECT_EQ(ComputeStrikeParam(Missile(0, 0, 4, 0), Plan(), 100, 0, 8, PHASE_Emerging), 0);
+	EXPECT_EQ(ComputeStrikeParam(Missile(0, 0, 4, 0), Plan(), {}, 100, 0, 8), 0);
 }
 
 // [MGOOOOOO] A line is a wall; a plane is a floor when the missile is on its upper side and a ceiling when it is below it.

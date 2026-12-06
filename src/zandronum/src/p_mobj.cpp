@@ -297,7 +297,7 @@ size_t AActor::PointerSubstitution (DObject *old, DObject *notOld)
 				changed++;
 			}
 		}
-		// [MGOOOOOO] features/sticky: a stick follows its host into a new body, its count with it, but stays on a corpse a respawn leaves (the raw pointer, as a host being freed reads NULL).
+		// [MGOOOOOO] features/sticky: a stick follows its host into a new body, its count with it, but not out of a respawn's corpse (the raw pointer, as a host being freed reads NULL).
 		if (*(DObject **)&FuaExt->StickHost == old && zx::sticky::Rehost(this, static_cast<AActor *>(old), static_cast<AActor *>(notOld)))
 			changed++;
 	}
@@ -6612,6 +6612,8 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 					if (sectors[i].SoundTarget == oldactor) sectors[i].SoundTarget = NULL;
 				}
 
+				// [MGOOOOOO] features/sticky: what is stuck to the old body stays on the corpse.
+				zx::sticky::RespawnScope fuaRespawn;
 				DObject::StaticPointerSubstitution (oldactor, p->mo);
 				// PointerSubstitution() will also affect the bodyque, so undo that now.
 				for (int ii=0; ii < BODYQUESIZE; ++ii)

@@ -4340,6 +4340,8 @@ void ServerCommands::SpawnPlayer::Execute()
 	{
 		if ( pOldActor != NULL )
 		{
+			// [MGOOOOOO] features/sticky: what is stuck to the old body stays on the corpse.
+			zx::sticky::RespawnScope fuaRespawn;
 			DObject::StaticPointerSubstitution (pOldActor, pPlayer->mo);
 			// PointerSubstitution() will also affect the bodyque, so undo that now.
 			for (int ii=0; ii < BODYQUESIZE; ++ii)

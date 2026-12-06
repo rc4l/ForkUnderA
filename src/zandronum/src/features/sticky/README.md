@@ -11,14 +11,17 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   `ComputeImpactStuckTo` names what it struck: the actor, the line, the floor or ceiling it moved into, or a
   wall with no line (a 3D floor's side, a step), which holds still. A spawn's scope carries the line the spawn
   ran into (`ImpactScope`'s `spawnLine`), which those calls do not pass to `P_ExplodeMissile`, so one fired
-  point-blank into a door or lift rides it; the explosion is still told of no line, as UZDoom's.
+  point-blank into a door or lift rides it; the explosion is still told of no line, as UZDoom's. A spawn that left
+  the box past its own floor or ceiling takes no line (`ComputeTakesSpawnLine`), as that plane stopped it and the
+  line the check names then is only the last one it met.
 - **A burrow it struck from** ends with `zx::burrow::EndForStick`, as coming out does: back to `Spawn` if a
   `Burrow` state took it, before any `Stick` state.
-- **Who it sticks to** (`ComputeStickAllowed`): a surface its flags allow, not one dying inside a burrow, and an
-  actor that is neither `+STICKPROOF` nor, under `+STICKENEMIESONLY`, the shooter's ally (`ComputeIsAlly`: the
-  engine's `IsTeammate` and `IsFriend`, monsters with monsters, a friendly monster with a player in co-op or its
-  own). `+HITTRACER`, `+HITMASTER` and `+HITTARGET` take what it stuck to, through `Struck`, the test
-  `P_ExplodeMissile` shares.
+- **Who it sticks to** (`ComputeStickAllowed`): a surface its flags allow, not one dying inside a burrow nor one
+  its spawn destroyed (on a horizon line, where `P_SpawnPlayerMissile` still explodes it), and an actor that is
+  neither `+STICKPROOF` nor, under `+STICKENEMIESONLY`, the shooter's ally (`ComputeIsAlly`: the engine's
+  `IsTeammate` and `IsFriend`, monsters with monsters, a friendly monster with a player in co-op or its own).
+  `+HITTRACER`, `+HITMASTER` and `+HITTARGET` take what it stuck to, through `Struck`, the test `P_ExplodeMissile`
+  shares.
 - **What carries it** (`ComputeWallPart`, `RestingPlane`): an actor, a polyobject (its start spot and angle), a
   sector's floor or ceiling (a riser rides the far sector's floor, a lintel or door face its ceiling, a 3D floor's
   side or top its control sector's plane), or nothing.
@@ -33,9 +36,11 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - **Its host's new body.** A morph or an unmorph moves every pointer to the old body onto the new one
   (`DObject::StaticPointerSubstitution`), and `AActor::PointerSubstitution` hands a stick's to `Rehost`: the stick
   follows into the new body with its host count, and a server sends it again at the tic's end, quietly, by the net
-  id the body keeps then (`STICK_Rehosted`, `ComputePendingWireFlags`), as the clients' copy of the old body is gone.
-  A respawn makes the same substitution from the corpse, which `ComputeStickFollowsSubstitute` refuses, so a
-  `+STICKPASTDEATH` actor stays on the corpse.
+  id the body keeps then (`STICK_Rehosted`, `ComputePendingWireFlags`), as the clients' copy of the old body is gone;
+  a stick whose own first send still waits goes out loud (`ComputeRehostFlags`).
+  A death's unmorph (`MRF_UNDOBYDEATH`) carries it the same way. A respawn makes the same substitution from the
+  corpse inside a `RespawnScope`, which `ComputeStickFollowsSubstitute` refuses, so a `+STICKPASTDEATH` actor stays
+  on the corpse.
 - **States.** `Stick.Actor`, `Stick.Wall`, `Stick.Floor`, `Stick.Ceiling`, falling back to `Stick`, are entered on
   sticking; with none the missile stays in its state. A script's stick enters none unless asked to.
 - **The registry** of stuck actors is the end-of-tic pass's list; `AActor::Destroy` takes an actor off it and its
@@ -43,10 +48,10 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - **StickHostAlpha** multiplies the alpha a stuck actor is drawn at for the view from its host's own body
   (`ViewerAlpha`, in the game copy's `TakeActor`), so a bomb on a player does not hide their view.
 - **One body.** An actor and what rides it, through any chain of sticks (`ComputeStickRoot`, `ComputeOneBody`,
-  `OneBody`), pass each other: `PIT_CheckThing` lets them move through each other and a missile pass its shooter's
-  body as it does its shooter (unless `+HITOWNER`), and a trace and an aim pass the body of the actor they leave
-  out, so a shootable bomb on a player never catches that player's own fire. `OneBody` answers at once for an
-  actor that neither rides nor carries another.
+  `OneBody`), pass each other: `PIT_CheckThing` lets them move through each other, `P_TestMobjZ` stands neither
+  on the other, a missile passes its shooter's body as it does its shooter (unless `+HITOWNER`), and a trace and an
+  aim pass the body of the actor they leave out, so a shootable bomb on a player never catches that player's own
+  fire. `OneBody` answers at once for an actor that neither rides nor carries another.
 
 ## Netplay
 
@@ -86,9 +91,9 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `p_mobj.cpp`: `P_ExplodeMissile` (`TryBegin`, and `Struck` for the `+HIT*` pointers), `AActor::Tick` (the stick's
   tic in both branches, no movers, and the impact scope), `P_CheckMissileSpawn` and `P_SpawnPlayerMissile` (the
   spawn's scope and the line it ran into), `AActor::Destroy`, `AActor::Serialize`, `MarkPooled` and
-  `PointerSubstitution` (`Rehost` for the host).
-- `p_map.cpp`: `PIT_CheckThing` and `P_AimLineAttack`'s walk (one body); `p_trace.cpp`: the actor a trace leaves out
-  and its body.
+  `PointerSubstitution` (`Rehost` for the host), and `P_SpawnPlayer`'s respawn substitution (`RespawnScope`).
+- `p_map.cpp`: `PIT_CheckThing`, `P_TestMobjZ` and `P_AimLineAttack`'s walk (one body); `p_trace.cpp`: the actor a
+  trace leaves out and its body.
 - `g_shared/a_fastprojectile.cpp`: the stick's tic in place of the sub-steps, and the impact scope.
 - `dthinker.cpp`: the pass before the scripts' list; `p_tick.cpp`: the pass after `RunThinkers`.
 - `p_acs.cpp`: `fua_Stick`, `fua_Unstick`, `fua_StickHost`, `fua_StickInfo` (24100-24103), with a `static_assert`
@@ -97,7 +102,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `thingdef/thingdef_properties.cpp`: `StickHostAlpha`; `p_acs.{h,cpp}`: `APROP_FUA_StickHostAlpha` (61);
   `features/gamecopy/gamecopy.cpp`: `ViewerAlpha` in `TakeActor`.
 - `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: `FuaThingStick`, appended
-  last, and `StickHostAlpha` on `SetThingProperty`; `tools/data/protocol-snapshot.txt` holds it.
+  last, and `StickHostAlpha` on `SetThingProperty`; `tools/data/protocol-snapshot.txt` holds it. `cl_main.cpp`'s
+  respawn substitution too (`RespawnScope`).
 - `features/net-replication/actorstate.{h,cpp}`: `SendThingStick` and `SendUnstuck`.
 - `sv_main.cpp`: a joiner's full update sends every stick after every actor, and a changed `StickHostAlpha`.
 - `features/net-snapshot/ghostactor.{h,cpp}`: `GhostFrame` asks the pose hook `sticky.cpp` installs (`SetMirrorPose`)
@@ -127,13 +133,18 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `fuactl scenarios hitcombo`, with burrowing missiles and polygon hit shapes: darts on polygon dummies (a flat
   side, past a trimmed corner, down a diagonal), on the player's polygon body, sticky drills stuck in the open
   beside the way out and leaving their `Burrow` state, point-blank into a door that then opens, a dummy and a wall,
-  shootable mines missed past their octagon's corner and riding a burrowing carrier on its back and its nose, a
-  shootable mine on the player's front that the player's own bullet and rocket pass, all of it saved and loaded
-  mid-way, a dart on a monster morphed and unmorphed (counted on each body) and a mine on a morphed player, and
-  `+STICKFOLLOWANGLE` on octagons and a 16-gon turned 45, 90 and 180 degrees.
+  the player's own point-blank darts into a shut door (rides it open) and a horizon (never sticks), one fired under
+  its floor beside a doorway (sticks to the floor, not the doorway's line), shootable mines missed past their
+  octagon's corner and riding a burrowing carrier on its back and its nose, a shootable mine on the player's front
+  that the player's own bullet and rocket pass and their autoaim looks past, a solid rider that never holds the
+  player up off a ledge, all of it saved and loaded mid-way, a dart on a monster morphed and unmorphed (counted on
+  each body), a mine on a morphed player, morphs undone by death (a dart rides the saved original, a
+  `+STICKPASTDEATH` dart stays on the corpse, a mine on the saved player), and `+STICKFOLLOWANGLE` on octagons and a
+  16-gon turned 45, 90 and 180 degrees.
 - `fuactl scenarios nethitcombo`: the same combinations on a server with a player and an observer on the legacy and
-  snapshot netcodes and at 100 ms, a monster the server morphs and unmorphs and a `+STICKPASTDEATH` dart through
-  the player's respawn among them: every copy at the server's offset from its own host, where the server's rests.
+  snapshot netcodes and at 100 ms, a monster the server morphs and unmorphs (by script and by its death) and a
+  `+STICKPASTDEATH` dart through the player's respawn among them: every copy at the server's offset from its own
+  host, where the server's rests.
 - `fuactl scenarios netsticky`: on a walker, on the player's own body as they walk (read mid-walk as their client
   draws it), joined while stuck, a host the server kills, let go, and on a lift the server raises, each with a
   player and an observer on the legacy and snapshot netcodes and at 100 ms: every copy at the server's offset from

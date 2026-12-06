@@ -81,4 +81,5 @@ at all, so the overlay there draws class defaults (see `net-snapshot`).
 - `tools/fuactl/scenarios/hitcombo.mjs`: polygons met by sticky and burrowing missiles: darts stuck on an
   octagon's flat side and diagonal face and past its corner, drills coming out past an octagon's corner beside
   the way out, the player's 24-radius 16-sided body, a stuck mine's octagon missed by a hitscan, and
-  `+STICKFOLLOWANGLE` riders on octagons and a 16-gon turned round; `nethitcombo.mjs` the same on a server.
+  `+STICKFOLLOWANGLE` riders on octagons and a 16-gon turned round. `nethitcombo.mjs` meets its octagons only
+  along an axis, where an octagon and a box are one, so it checks the sticks on them online, not their shape.

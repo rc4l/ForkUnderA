@@ -526,6 +526,27 @@ bool ComputeRunsPass(bool moverBurrows, bool thingBurrows)
 	return moverBurrows && thingBurrows;
 }
 
+bool ComputeEnclosed(const Cell &c, double x, double y, double zb, double height)
+{
+	if (c.isVoid)
+		return true;
+	const double lo = std::max(zb, ComputePlaneZ(c.floor, x, y));
+	const double hi = std::min(zb + height, ComputePlaneZ(c.ceiling, x, y));
+	std::vector<std::pair<double, double>> solid;
+	for (const Slab &s : c.slabs)
+		solid.push_back({ ComputePlaneZ(s.bottom, x, y), ComputePlaneZ(s.top, x, y) });
+	std::sort(solid.begin(), solid.end());
+	// [MGOOOOOO] Up from the lowest open height, each slab that starts at or below it covers it up to the slab's top; a slab starting higher leaves a gap.
+	double covered = lo;
+	for (const std::pair<double, double> &s : solid)
+	{
+		if (covered >= hi - kEps || s.first > covered + kEps)
+			break;
+		covered = std::max(covered, s.second);
+	}
+	return covered >= hi - kEps;
+}
+
 namespace
 {
 // [MGOOOOOO] The squared distance from the box's middle at u to the point (x, y, z).
@@ -536,27 +557,21 @@ double MiddleDistanceSq(const Flight &f, double u, double x, double y, double z)
 	pz += f.height / 2;
 	return (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z);
 }
-} // namespace
 
-double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z, Phase phase)
+// [MGOOOOOO] Whether the box's column at u is enclosed in the cell its centre is in; with no cells, nothing is.
+bool EnclosedAt(const Flight &f, const std::vector<Cell> &cells, double u)
 {
-	const double lo = 0, hi = p.uOut;
-	if (hi <= lo)
-		return lo;
-	// [MGOOOOOO] Sampled along the run for the nearest stretch, then narrowed down within it, as an arc's distance is no simple quadratic.
-	const double step = (hi - lo) / kStrikeSamples;
-	double best = lo, bestD = MiddleDistanceSq(f, lo, x, y, z);
-	for (int k = 1; k <= kStrikeSamples; k++)
-	{
-		const double u = lo + step * k;
-		const double d = MiddleDistanceSq(f, u, x, y, z);
-		if (d < bestD)
-		{
-			best = u;
-			bestD = d;
-		}
-	}
-	double a = std::max(lo, best - step), b = std::min(hi, best + step);
+	if (cells.empty())
+		return false;
+	double x, y, z;
+	ComputeFlightPos(f, u, x, y, z);
+	return ComputeEnclosed(cells[ComputeCellAt(cells, u)], x, y, z, f.height);
+}
+
+// [MGOOOOOO] The nearest point within one sample step either side of u, narrowed down as an arc's distance is no simple quadratic.
+double NarrowNearest(const Flight &f, double lo, double hi, double u, double step, double x, double y, double z)
+{
+	double a = std::max(lo, u - step), b = std::min(hi, u + step);
 	for (int i = 0; i < 64; i++)
 	{
 		const double m1 = a + (b - a) / 3, m2 = b - (b - a) / 3;
@@ -565,13 +580,50 @@ double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, do
 		else
 			a = m1;
 	}
-	const double nearest = (a + b) / 2;
-	// [MGOOOOOO] What it struck coming out or sinking in stands past that face, where its blast must go off to reach it.
-	if (phase == PHASE_Emerging)
-		return std::min(hi, std::max(nearest, p.uExit + kFaceNudge));
-	if (phase == PHASE_Entering)
-		return std::max(lo, std::min(nearest, p.uEntry - kFaceNudge));
-	return nearest;
+	return (a + b) / 2;
+}
+} // namespace
+
+double ComputeStrikeParam(const Flight &f, const Plan &p, const std::vector<Cell> &cells, double x, double y, double z)
+{
+	const double lo = 0, hi = p.uOut;
+	if (hi <= lo)
+		return lo;
+	// [MGOOOOOO] Sampled along the run for the nearest stretch, the nearest open one first, then narrowed down within it.
+	const double step = (hi - lo) / kStrikeSamples;
+	double best = lo, bestD = kNever, open = lo, openD = kNever;
+	for (int k = 0; k <= kStrikeSamples; k++)
+	{
+		const double u = lo + step * k;
+		const double d = MiddleDistanceSq(f, u, x, y, z);
+		if (d < bestD)
+		{
+			best = u;
+			bestD = d;
+		}
+		if (d < openD && !EnclosedAt(f, cells, u))
+		{
+			open = u;
+			openD = d;
+		}
+	}
+	if (openD == kNever)
+		return NarrowNearest(f, lo, hi, best, step, x, y, z);
+	const double nearest = NarrowNearest(f, lo, hi, open, step, x, y, z);
+	if (!EnclosedAt(f, cells, nearest))
+		return nearest;
+	// [MGOOOOOO] The nearest point is enclosed, so the nearest open one is the face between it and the open sample, then a hair into the open unless that is enclosed again.
+	double a = open, b = nearest;
+	for (int i = 0; i < 64; i++)
+	{
+		const double m = (a + b) / 2;
+		if (EnclosedAt(f, cells, m))
+			b = m;
+		else
+			a = m;
+	}
+	const double nudged = std::max(lo, std::min(hi, (a > b) ? a + kFaceNudge : a - kFaceNudge));
+	return EnclosedAt(f, cells, nudged) ? a : nudged;
 }
 
 int ComputeFaceSide(const Face &face, double dz, bool leaving)

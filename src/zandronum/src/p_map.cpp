@@ -2209,6 +2209,11 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 		{
 			continue;
 		}
+		// [MGOOOOOO] features/sticky: an actor and what rides it are one body, which stands on no part of itself.
+		if (zx::sticky::OneBody(actor, thing))
+		{
+			continue;
+		}
 		if (!(thing->flags & MF_SOLID))
 		{ // Can't hit thing
 			continue;

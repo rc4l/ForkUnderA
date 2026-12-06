@@ -146,6 +146,24 @@ TEST(StickyAllowed, AStuckOneOrOneDyingInsideABurrowNeverSticksAgain)
 	EXPECT_FALSE(ComputeStickAllowed(a));
 }
 
+// [MGOOOOOO] A missile its spawn already destroyed (on a horizon line) sticks to nothing, so nothing keeps it once it is freed.
+TEST(StickyAllowed, ADestroyedMissileNeverSticks)
+{
+	StickAsk a = Ask(STUCK_Wall, SURF_All);
+	a.destroyed = true;
+	EXPECT_FALSE(ComputeStickAllowed(a));
+}
+
+// [MGOOOOOO] Fired point-blank into a line it takes that line; told of one already, or stopped by its own floor or ceiling, it does not.
+TEST(StickySpawnLine, OnlyWhenNoPlaneStoppedIt)
+{
+	EXPECT_TRUE(ComputeTakesSpawnLine(false, true, false, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(true, true, false, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(false, false, false, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(false, true, true, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(false, true, false, true));
+}
+
 TEST(StickyAllowed, AStickproofActorRefusesIt)
 {
 	StickAsk a = Ask(STUCK_Actor, SURF_All);
@@ -438,7 +456,16 @@ TEST(StickyRehost, ANewBodyGoesQuietly)
 	EXPECT_EQ(ComputePendingWireFlags(STICK_Quiet | STICK_Held | STICK_HostPending), STICK_Quiet);
 }
 
-// [MGOOOOOO] A morph or an unmorph carries the stick to the new body, a host going takes it to nothing, but a respawn leaves it on the corpse.
+// [MGOOOOOO] A new body's send goes quietly, but a stick whose own first send still waits keeps it loud so clients enter its Stick state.
+TEST(StickyRehost, ANewBodyIsQuietUnlessTheFirstSendWaits)
+{
+	EXPECT_EQ(ComputeRehostFlags(STICK_Turns), STICK_Turns | STICK_SendPending | STICK_Rehosted);
+	EXPECT_EQ(ComputeRehostFlags(STICK_Turns | STICK_SendPending), STICK_Turns | STICK_SendPending);
+	EXPECT_EQ(ComputePendingWireFlags(ComputeRehostFlags(STICK_SendPending)), 0);
+	EXPECT_EQ(ComputeRehostFlags(STICK_SendPending | STICK_Rehosted), STICK_SendPending | STICK_Rehosted);
+}
+
+// [MGOOOOOO] A morph or an unmorph (a dead host's too) carries the stick to the new body, a host going takes it to nothing, but a respawn leaves it on the corpse.
 TEST(StickyRehost, ItFollowsANewBodyNotARespawn)
 {
 	EXPECT_TRUE(ComputeStickFollowsSubstitute(false, true));
