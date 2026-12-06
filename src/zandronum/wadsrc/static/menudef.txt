@@ -1918,6 +1918,14 @@ OptionMenu "CompatibilityOptions"
 	Option "Non-blocking lines can be pushed",			"compat_pushwindow", "YesNo"
 	Option "Emulate mikoportals",						"compat_emulatemikoportals", "YesNo"	// [rc4l] uzdoom@70ec7b64a
 	Option "Transfer specials carry secrets",			"compat_transfersecret", "YesNo"	// [rc4l] uzdoom@c2200d678
+	// [Doruk-Aksoy] uzdoom@51d3520eb3 to uzdoom@4b3f20bdab.
+	Option "Lost souls don't bounce off ceilings",	"compat_nosoulceilbounce", "YesNo"
+	Option "Only hitscans trigger shootable switches",	"compat_hitscanswitches", "YesNo"
+	Option "Monster projectiles trigger some lines",	"compat_monsterprojlines", "YesNo"
+	Option "Melee attacks ignore height",				"compat_infinitemelee", "YesNo"
+	Option "Boom: special lines block use",			"compat_boomuseblocking", "YesNo"
+	Option "Boom: strict scroller physics",			"compat_boomscrollstrict", "YesNo"
+	Option "Lost souls don't count as kills",		"compat_nocountlost", "YesNo"
 
 	// [TP] Zandronum compatibility settings
 	StaticText " "

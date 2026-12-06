@@ -99,6 +99,7 @@
 #include "features/net-replication/mapstate.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the sector damage model
 #include "features/mbf21/computation/smartmove_compute.h"	// [Doruk-Aksoy] lift sectors for MBF's AI
+#include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 
 // [Doruk-Aksoy] The compute unit's lift specials are p_lnspec.h's.
 static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21::kPlatUpWaitDownStay == Plat_UpWaitDownStay
@@ -374,13 +375,16 @@ bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	{
 		lineActivation |= SPAC_Use;
 	}
-	else if (line->special == Teleport &&
-		(lineActivation & SPAC_Cross) &&
-		activationType == SPAC_PCross &&
-		mo != NULL &&
-		mo->flags & MF_MISSILE)
+	else if (zx::compatrules::ComputeLetsMissileTeleport(line->special == Teleport, (lineActivation & SPAC_Cross) != 0, activationType == SPAC_PCross,
+		mo != NULL && (mo->flags & MF_MISSILE), (i_compatflags2 & COMPATF2_MONSTERPROJLINES) != 0))
 	{ // Let missiles use regular player teleports
 		lineActivation |= SPAC_PCross;
+	}
+	// [Doruk-Aksoy] uzdoom@6a91a4320b: under compat_hitscanswitches shootable switches answer only hitscans, not projectiles.
+	if (zx::compatrules::ComputeRefusesProjectileSwitch((i_compatflags2 & COMPATF2_HITSCANSWITCHES) != 0, activationType == SPAC_PCross,
+		(lineActivation & SPAC_Impact) != 0, mo != NULL && (mo->flags & MF_MISSILE)))
+	{
+		return false;
 	}
 	// BOOM's generalized line types that allow monster use can actually be
 	// activated by anything except projectiles.
@@ -2078,6 +2082,7 @@ static void P_SpawnScrollers(void)
 			{
 				copyscrollers.Push(i);
 			}
+			lines[i].flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 			lines[i].special = 0;
 		}
 	}
@@ -2341,6 +2346,10 @@ static void P_SpawnScrollers(void)
 			l->special = special;
 			break;
 		}
+		if (special != 0 && l->special == 0)
+		{
+			l->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
+		}
 	}
 }
 
@@ -2420,6 +2429,7 @@ static void P_SpawnFriction(void)
 			}
 
 			P_SetSectorFriction (l->args[0], length, false);
+			l->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 			l->special = 0;
 		}
 	}
@@ -2580,6 +2590,13 @@ int DPusher::CheckForSectorMatch (EPusher type, int tag)
 // T_Pusher looks for all objects that are inside the radius of
 // the effect.
 //
+// [Doruk-Aksoy] Whether a pusher moves this thing (ComputePusherMoves); `constantPusher` for wind and currents.
+static bool P_PusherMoves(AActor *thing, bool constantPusher)
+{
+	return zx::compatrules::ComputePusherMoves((thing->flags2 & MF2_WINDTHRUST) != 0, (thing->flags & MF_NOCLIP) != 0, thing->IsSentient(),
+		(thing->flags & MF_SHOOTABLE) != 0, thing->player != NULL && (thing->flags & MF_NOGRAVITY), (i_compatflags & COMPATF_MBFMONSTERMOVE) != 0, constantPusher);
+}
+
 void DPusher::Tick ()
 {
 	sector_t *sec;
@@ -2646,16 +2663,9 @@ void DPusher::Tick ()
 				continue;
 
 			// Normal ZDoom is based only on the WINDTHRUST flag, with the noclip cheat as an exemption.
-			bool pusharound = ((thing->flags2 & MF2_WINDTHRUST) && !(thing->flags & MF_NOCLIP));
-					
 			// MBF allows any sentient or shootable thing to be affected, but players with a fly cheat aren't.
-			if (compatflags & COMPATF_MBFMONSTERMOVE)
-			{
-				pusharound = ((pusharound || (thing->IsSentient()) || (thing->flags & MF_SHOOTABLE)) // Add categories here
-					&& (!(thing->player && (thing->flags & (MF_NOGRAVITY))))); // Exclude flying players here
-			}
-
-			if ((pusharound) )
+			// [Doruk-Aksoy] The level's compat flags, as UZDoom reads them, so MAPINFO's compat_mbfmonstermove counts.
+			if (P_PusherMoves(thing, false))
 			{
 				fixed_t sx = m_X;
 				fixed_t sy = m_Y;
@@ -2688,7 +2698,8 @@ void DPusher::Tick ()
 	for ( ; node ; node = node->m_snext)
 	{
 		thing = node->m_thing;
-		if (!(thing->flags2 & MF2_WINDTHRUST) || (thing->flags & MF_NOCLIP))
+		// [Doruk-Aksoy] uzdoom@bc76062a78: under compat_mbfmonstermove wind and currents push monsters too.
+		if (!P_PusherMoves(thing, true))
 			continue;
 
 		// [BB] While predicting, only handle the body of the predicted player.
@@ -2807,6 +2818,7 @@ static void P_SpawnPushers ()
 			FSectorTagIterator itr(l->args[0]);
 			while ((s = itr.Next()) >= 0)
 				new DPusher(DPusher::p_wind, l->args[3] ? l : NULL, l->args[1], l->args[2], NULL, s);
+			l->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 			l->special = 0;
 			break;
 		}
@@ -2816,6 +2828,7 @@ static void P_SpawnPushers ()
 			FSectorTagIterator itr(l->args[0]);
 			while ((s = itr.Next()) >= 0)
 				new DPusher(DPusher::p_current, l->args[3] ? l : NULL, l->args[1], l->args[2], NULL, s);
+			l->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 			l->special = 0;
 			break;
 		}
@@ -2847,6 +2860,7 @@ static void P_SpawnPushers ()
 					}
 				}
 			}
+			l->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 			l->special = 0;
 			break;
 		}

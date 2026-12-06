@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cctype>
 #include <cstring>
 
 namespace zx { namespace mbf21 {
@@ -23,10 +24,20 @@ bool IsName(const char *data, size_t length, const char *name)
 	return true;
 }
 
+bool IsSpace(char c)
+{
+	return (signed char)c >= 0 && isspace((unsigned char)c) != 0;
+}
+
 } // namespace
 
 Complevel ComputeComplevel(const char *data, size_t length)
 {
+	// [Doruk-Aksoy] uzdoom@a241ab97f8: whitespace around the name is stripped, and the name ends at a NUL as a C string compare does.
+	while (length > 0 && IsSpace(data[0])) { data++; length--; }
+	while (length > 0 && IsSpace(data[length - 1])) length--;
+	const void *nul = memchr(data, 0, length);
+	if (nul != NULL) length = size_t(static_cast<const char *>(nul) - data);
 	if (IsName(data, length, "vanilla")) return Complevel::Vanilla;
 	if (IsName(data, length, "boom")) return Complevel::Boom;
 	if (IsName(data, length, "mbf")) return Complevel::Mbf;
