@@ -3,6 +3,7 @@ export const SPECIAL = Object.freeze({
   Polyobj_StartLine: 1,
   Polyobj_RotateLeft: 2,
   Polyobj_Move: 4,
+  Polyobj_ExplicitLine: 5,
   Line_Horizon: 9,
   Door_Open: 11,
   Door_Raise: 12,

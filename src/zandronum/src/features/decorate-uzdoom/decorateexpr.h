@@ -12,6 +12,9 @@ namespace zx { namespace decorateuzdoom {
 // [Doruk-Aksoy] A call to one of UZDoom's DECORATE math builtins or actor queries that ours lacked, or NULL when the name is none of them.
 FxExpression *CreateGlobalCall(FName name, FArgumentList *args, const FScriptPosition &pos);
 
+// [Doruk-Aksoy] Whether name is an expression function UZDoom's Actor has as a method, which its DECORATE calls when named without parentheses.
+bool IsActorMethodName(FName name);
+
 // [Doruk-Aksoy] Whether a call's first argument names a class or a cvar, which UZDoom reads as a string, a bare word included.
 bool TakesNameFirst(FName name);
 
