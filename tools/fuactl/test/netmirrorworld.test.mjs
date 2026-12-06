@@ -7,8 +7,8 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
-  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
-  K_C, K_D,
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf,
+  gameThreadOn, K_A, K_B, K_C, K_D,
   K_BLOCK_X, K_STACK, K_STACK_MAX, K_SPEED, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove,
   judgeNServer, N_SPOT, N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
@@ -226,6 +226,9 @@ test("netmirrorworld's part K wants no ball trail stacked where a ball stopped",
     + ` | a missile action with nothing to aim at that would spawn: missile caster ${n}, other 0`;
   assert.equal(castersOf(`${line(3)}\nx\n${line(5)}\n`), 8);
   assert.equal(castersOf(undefined), 0);
+  assert.equal(gameThreadOn('"fua_gamethread" is "true"'), true);
+  assert.equal(gameThreadOn('"fua_gamethread" is "false"'), false);
+  assert.equal(gameThreadOn(undefined), null);
 });
 
 test("netmirrorworld's balls fly clear of everything an earlier part places", () => {

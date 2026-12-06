@@ -551,6 +551,11 @@ export function judgeK(rows) {
 const K_CLASSES = ["MwBall", "MwBallLoop", "MwBallTrail"];
 const ballRows = async (m) => (await actorRows(m.c, { all: true }))
   .filter((a) => K_CLASSES.includes(a.c));
+// [Kaori-Chani] Whether a console's fua_gamethread answer says it is on, null if neither.
+export const gameThreadOn = (text) => {
+  const on = /"fua_gamethread" is "(true|false)"/.exec(String(text));
+  return on ? on[1] === "true" : null;
+};
 
 // [Kaori-Chani] Part G's faults: what the sparker's mirror spawned by A_SpawnObject and
 // A_SpawnProjectile, and by A_SpawnItemEx, the control, without which mirror spawns ran at all.
@@ -849,12 +854,22 @@ export async function judgeNetplay(set, label, { config }) {
   for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
   const beforeK = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   const casters = [];
-  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US over part K, so each owes 5 or 6
-  // tics, a catch-up frame one more, under the advance's 8-tic cap and the ring's 16-tic re-seed.
-  for (const m of set.clients) await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
+  // [Kaori-Chani] Each client's own fua_gamethread, given back after part K, on if unread.
+  const threaded = new Map();
+  for (const m of set.clients)
+    threaded.set(m, gameThreadOn(await cap.exec(m.c, "fua_gamethread", { quietMs: 200 })));
+  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US, owing 5 to 7 tics under the
+  // 8-tic cap, with fua_gamethread off, which on a client holds input to 3 tics ahead.
+  for (const m of set.clients) {
+    await cap.exec(m.c, "fua_gamethread 0");
+    await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
+  }
   await cap.exec(sc, `puke ${N.K}`, { quietMs: 300 });
   await cap.waitTics(sc, K_READ + 35);
-  for (const m of set.clients) await cap.exec(m.c, "fua_debug_framestall_us 0");
+  for (const m of set.clients) {
+    await cap.exec(m.c, "fua_debug_framestall_us 0");
+    await cap.exec(m.c, `fua_gamethread ${threaded.get(m) === false ? 0 : 1}`);
+  }
   await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) {
     add(m, judgeK(await ballRows(m)));
