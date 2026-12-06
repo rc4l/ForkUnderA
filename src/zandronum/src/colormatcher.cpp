@@ -40,6 +40,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <cstdint>
 
 #include "doomtype.h"
 #include "colormatcher.h"
@@ -63,12 +64,22 @@ FColorMatcher::FColorMatcher (const FColorMatcher &other)
 FColorMatcher &FColorMatcher::operator= (const FColorMatcher &other)
 {
 	Pal = other.Pal;
+	Table = other.Table;
+	// [Doruk-Aksoy] A copy keeps answers of its own, as either may later take another palette.
+	Cache.reset(other.Cache ? new zx::palette::BestColorCache : NULL);
 	return *this;
 }
 
 void FColorMatcher::SetPalette (const DWORD *palette)
 {
 	Pal = (const PalEntry *)palette;
+	// [Doruk-Aksoy] The table and an empty cache for Pick, the cache made once and cleared for each palette after.
+	if (palette != NULL)
+	{
+		zx::palette::ComputeBestColorTable((const uint32_t *)palette, Table);
+		if (Cache) Cache->Clear();
+		else Cache.reset(new zx::palette::BestColorCache);
+	}
 }
 
 BYTE FColorMatcher::Pick (int r, int g, int b)
@@ -76,5 +87,6 @@ BYTE FColorMatcher::Pick (int r, int g, int b)
 	if (Pal == NULL)
 		return 1;
 
-	return (BYTE)BestColor ((uint32 *)Pal, r, g, b);
+	// [Doruk-Aksoy] BestColor's answer over its default range, four colours at a time.
+	return (BYTE)zx::palette::ComputeBestColorCached(*Cache, Table, r, g, b, 1, 255);
 }

@@ -182,3 +182,35 @@ TEST(TrueColorFont, AFontKeepsTrueColorOnlyWhenEveryGlyphItHasIsTrueColor)
 	EXPECT_FALSE(ComputeFontKeepsTrueColor(mixed, 2));
 	EXPECT_FALSE(ComputeFontKeepsTrueColor(paletted, 1));
 }
+
+// [Doruk-Aksoy] A colour's table is its ramp stretched over the font's range, as the two steps make it.
+TEST(TrueColorFont, AColoursTableIsItsRampStretched)
+{
+	uint32_t ramp[256], expected[256], table[256];
+	ComputeLuminosityRamp(kColorB, ramp);
+	ComputeLuminosityTable(ramp, 40, 200, expected);
+	ComputeLuminosityColorTable(kColorB, 40, 200, table);
+	for (int j = 0; j < 256; j++) EXPECT_EQ(expected[j], table[j]) << j;
+}
+
+// [Doruk-Aksoy] Untranslated, which has no parameters, is the grey ramp whatever the font's range.
+TEST(TrueColorFont, UntranslatedsTableIsTheGreyRamp)
+{
+	uint32_t table[256];
+	ComputeLuminosityColorTable(nullptr, 40, 200, table);
+	for (int j = 0; j < 256; j++) EXPECT_EQ(Argb(j, j, j), table[j]) << j;
+}
+
+// [Doruk-Aksoy] A colour equal to the one before it takes its index unasked; any other is asked for.
+TEST(TrueColorFont, PaletteIndicesAskOncePerRunOfAColour)
+{
+	uint32_t table[256];
+	for (int j = 0; j < 256; j++) table[j] = Argb(j / 4, 0, 0);
+	table[255] = table[0];
+	uint8_t indices[256];
+	int asked = 0;
+	ComputePaletteIndices(table, indices, [&](uint32_t c) { asked++; return uint8_t((c >> 16) & 0xff); });
+	EXPECT_EQ(65, asked);
+	for (int j = 0; j < 255; j++) EXPECT_EQ(j / 4, indices[j]) << j;
+	EXPECT_EQ(0, indices[255]);
+}

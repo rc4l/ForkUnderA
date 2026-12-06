@@ -417,6 +417,7 @@ void S_AddLocalSndInfo(int lump);
 
 void S_Init ()
 {
+	ZX_ZONE("load/startup_sound");   // [Doruk-Aksoy] The sound system set up at startup.
 	int curvelump;
 
 	// [BC] Server doesn't use music/sound.
@@ -479,6 +480,7 @@ void S_Init ()
 
 void S_InitData ()
 {
+	ZX_ZONE("load/startup_sound_data");   // [Doruk-Aksoy] Sound definitions read at startup.
 	LastLocalSndInfo = LastLocalSndSeq = "";
 	S_ParseSndInfo (false);
 	S_ParseSndSeq (-1);
