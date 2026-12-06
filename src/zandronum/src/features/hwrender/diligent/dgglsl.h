@@ -15,6 +15,9 @@ namespace zx { namespace hwrender {
 bool TranslateShaderForGL(Diligent::SHADER_TYPE type, const char *name, const std::string &vulkanGlsl, int glslVersion,
 	Diligent::SHADER_OPTIMIZATION_LEVEL optimization, std::string &out, std::string &error);
 
+// [Doruk-Aksoy] GL's GLSL as the GL device hands it to the driver, with the source-language note Diligent appends to a verbatim source.
+std::string GLDriverText(const std::string &glsl);
+
 // [Doruk-Aksoy] HLSL at shaderModel (times ten) for one stage, its entry point main, or "" with the compiler's message in error; false in a build without a Direct3D device.
 bool TranslateShaderForHLSL(Diligent::SHADER_TYPE type, const char *name, const std::string &vulkanGlsl, unsigned shaderModel,
 	Diligent::SHADER_OPTIMIZATION_LEVEL optimization, std::string &out, std::string &error);

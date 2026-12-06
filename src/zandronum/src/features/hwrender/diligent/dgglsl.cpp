@@ -10,6 +10,7 @@
 #include "features/hwrender/computation/glapi_compute.h"
 #include "features/hwrender/computation/d3dapi_compute.h"
 #include "GLSLangUtils.hpp"
+#include "ShaderToolsCommon.hpp"   // [Doruk-Aksoy] AppendShaderSourceLanguageDefinition
 #include "DataBlob.h"
 #include "RefCntAutoPtr.hpp"
 #ifdef FUA_DILIGENT_OPENGL
@@ -96,6 +97,13 @@ bool TranslateShaderForGL(Diligent::SHADER_TYPE type, const char *name, const st
 	return true;
 }
 
+std::string GLDriverText(const std::string &glsl)
+{
+	std::string out = glsl;
+	Diligent::AppendShaderSourceLanguageDefinition(out, Diligent::SHADER_SOURCE_LANGUAGE_GLSL_VERBATIM);
+	return out;
+}
+
 #else
 
 bool TranslateShaderForGL(Diligent::SHADER_TYPE, const char *, const std::string &, int, Diligent::SHADER_OPTIMIZATION_LEVEL, std::string &, std::string &error)
@@ -103,6 +111,8 @@ bool TranslateShaderForGL(Diligent::SHADER_TYPE, const char *, const std::string
 	error = "this build has no OpenGL device";
 	return false;
 }
+
+std::string GLDriverText(const std::string &glsl) { return glsl; }
 
 #endif // FUA_DILIGENT_OPENGL
 

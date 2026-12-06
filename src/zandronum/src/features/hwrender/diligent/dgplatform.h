@@ -77,6 +77,21 @@ std::vector<std::pair<std::string, double>> Fua_SubfolderAges(const std::string 
 // [Doruk-Aksoy] Removes dir's files and then dir, which holds no folders of its own (Windows only, for Direct3D's bytecode cache).
 void Fua_RemoveFlatFolder(const std::string &dir);
 
+// [Doruk-Aksoy] Bytes kept in a new temporary file for helpers to read, its UTF-8 path or "" where none could be written (Windows only, for OpenGL's helpers).
+std::string Fua_WriteHelperFile(const std::string &bytes);
+
+// [Doruk-Aksoy] A temporary file Fua_WriteHelperFile wrote, removed.
+void Fua_RemoveHelperFile(const std::string &path);
+
+// [Doruk-Aksoy] This exe started again with `args`, hidden, below normal priority and bound to end with this process however it ends; NULL where it could not be (Windows only, for OpenGL's helpers).
+void *Fua_StartHelper(const std::vector<std::string> &args);
+
+// [Doruk-Aksoy] Whether a helper has ended, with its exit code.
+bool Fua_HelperEnded(void *helper, int &code);
+
+// [Doruk-Aksoy] A helper let go of, ended first if it still runs.
+void Fua_LetGoOfHelper(void *helper);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_DGPLATFORM_H

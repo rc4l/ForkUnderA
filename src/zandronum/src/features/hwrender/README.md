@@ -63,6 +63,17 @@ draws on it.
   Each texture's sampler is combined under the texture's own name (`ComputeCombinedSamplerName`), so
   every binding keeps the name it is set by. Every shader gets `ComputeApiShaderDefines`, so the rare
   line that only one API needs is kept in the one source (`#ifdef FUA_API_GL`).
+- **First launch.** NVIDIA's driver links a program only on the thread that asks for its status, one at a
+  time, and its disk cache never passes one process's links to another running one. So a launch with
+  GLDEFS programs no earlier launch kept hands them to helper processes: the exe itself with
+  `-fua_glwarm <batch> <begin> <end>` (`glwarm_compute`, `dgwin32.cpp`), hidden, below normal priority,
+  in a kill-on-close job so none outlives the engine. Each helper keeps every program's
+  `glProgramBinary` under the cache path's `opengl/<driver version and renderer>/` folder
+  (`glbinary_compute`), and the engine's GL device loads that instead of linking
+  (`deps/patches/DiligentCore/0003-gl-program-binaries.patch`), keeping its own links the same way. Each
+  chunk's shaders are compiled in the engine as the chunk ends, two a frame. A level's own GLDEFS shaders
+  go first and the level start waits for them alone. `fua_dg_gl_helpers 0` links in the engine instead, and
+  `fua_dev_gl_binary_salt` starts a new binary folder, for timing a cold launch.
 - **Rows.** A picture lands in memory exactly as it does on Vulkan: row 0 is the top.
   - Diligent's Vulkan device flips every viewport so that NDC +1 is row 0. Its GL device does not, so
     each translated vertex stage flips y itself (`flip_vert_y`).
@@ -99,6 +110,9 @@ devices; each asks for every feature as optional, so a device starts with what t
   compiled optimized and the SPIR-V optimizer never runs. A level's shaders compile on all cores, and each
   one's bytecode is kept on disk under the cache path's API and build folder (`shaderbytecode_compute`), so a
   second launch of the same build compiles nothing; other builds' folders are removed after 14 unused days.
+  A launch's GLDEFS shaders are made by workers below the frames' priority (`StartHlslJobs`,
+  `shaderjob_compute`), the level's own first. A compile that needs one now makes it on the spot, or
+  waits for the worker making it.
 - **Rows.** Diligent's Direct3D devices take rects and NDC as its Vulkan device does, so nothing is flipped.
 - **Storage buffers** are ByteAddressBuffers, made raw (`rawStorageBuffers`).
 - **Vertex and instance ids.** `SV_VertexID` and `SV_InstanceID` count from 0 in every draw, not from its
@@ -302,6 +316,7 @@ ones. A build without the backend (`FUA_DILIGENT` off, a dedicated server) takes
 | `v_video.cpp` | `BackendRateLive`, `BackendRateShown`, `ComputeRateText`, `ComputeRateBox` | `vid_fps` shows the backend's frame time, `fua_fps_scale` times larger |
 | `win32/hardware.cpp`, `posix/sdl/hardware.cpp`, `posix/cocoa/i_video.mm` `I_CreateRenderer` | `CreateLaunchRenderer` | the backend's renderer, on every client build |
 | `win32/win32video_backend.cpp` | `CreateBackendFrameBuffer` | the backend's frame buffer over the engine's window |
+| `win32/i_main.cpp` `WinMain` | `RunAsGLHelper` | a launch with `-fua_glwarm` links an OpenGL batch and exits before the engine starts |
 | `posix/sdl/sdlvideo.cpp` | `CreateBackendFrameBuffer`, `ForgetBackendWindow`, `BackendKeepsWindow`, `I_EngineWindow` | the backend's frame buffer, its swapchain dropped before a mode change destroys the window, and on OpenGL the window kept, since it carries the GLX context Diligent swaps on |
 | `features/hwrender/backendvideo.cpp` | `BackendWindowNeedsGL` | the engine's window made for GL on Linux, where the backend's OpenGL device attaches to a context the engine makes |
 | `posix/sdl/i_input.cpp` | `I_EngineWindow` | the window mouse warps and grabs |

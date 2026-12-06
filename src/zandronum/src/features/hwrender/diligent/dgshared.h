@@ -318,6 +318,13 @@ struct ShaderAsk
 };
 // [Doruk-Aksoy] CompileShaderAsync for each of a batch, GL's translations made side by side on the job pool first.
 std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(const std::vector<ShaderAsk> &asks);
+// [Doruk-Aksoy] Each of a batch's GL texts as the driver is handed it, translated side by side and the translations kept for its compile, "" for one this process made already or that did not translate.
+std::vector<std::string> GLDriverTexts(const std::vector<ShaderAsk> &asks);
+// [Doruk-Aksoy] Direct3D's batch made by workers behind the frames, each ask's job returned (-1 for one made already), compiled on the spot or waited for by any compile of its text, wanted ones first (WantHlslJobs: those of `wantedShader`'s GLDEFS shaders and the vertex stages), and the workers ended (ReleaseHlslJobs).
+std::vector<int> StartHlslJobs(const std::vector<ShaderAsk> &asks);
+bool HlslJobMade(int job);
+void WantHlslJobs(const std::vector<bool> &wantedShader);
+void ReleaseHlslJobs();
 // [Doruk-Aksoy] Every shader given waited for until none still compiles, each moved on as soon as it can (SettleShaders in dgscene.cpp says why).
 void SettleShaders(const std::vector<Diligent::IShader *> &shaders);
 // [Doruk-Aksoy] A batch compiled side by side and waited for, each one that did not compile null, as CompileShader answers one.
@@ -343,6 +350,8 @@ void Queue2DUserPipelines();
 void Step2DPrewarm();
 // [Doruk-Aksoy] Whether the programs of a queued twin's GLDEFS shader (key.second) are in, so the queue starts it without waiting on the driver (dgpipelines.cpp).
 bool UserProgramsInFor(const std::pair<int, int> &key);
+// [Doruk-Aksoy] Any helpers still linking a launch's GLDEFS programs ended and let go of, at shutdown (dgpipelines.cpp).
+void ReleaseGLHelpers();
 // [rc4l] Every backend pipeline is made here, its shaders' storage buffers marked as never bound with a dynamic offset (none is), since WebGPU allows a pipeline only 8 that are.
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso);
 

@@ -53,6 +53,8 @@ void ForgetBackendWindow(void *window);
 bool BackendWindowNeedsGL();
 // [Doruk-Aksoy] Whether a window carries the backend's GL context, so a remade frame buffer keeps it rather than destroying it, Diligent swapping on the window its device was made with.
 bool BackendKeepsWindow(void *window);
+// [Doruk-Aksoy] Where this launch is a helper linking OpenGL programs for another (ComputeGLWarmArgs), links them and gives its exit code; false for any other launch, before anything of the engine has started.
+bool RunAsGLHelper(int &code);
 // [Doruk-Aksoy] Every GLDEFS shader's programs compiled now, at launch once GLDEFS is read, as UZDoom compiles its own at startup; a no-op before the device is up, once done, or with fua_dg_precompile_shaders off.
 void PrecompileUserShaders();
 

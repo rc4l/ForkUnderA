@@ -10,7 +10,9 @@
 #include "DeviceContext.h"
 #include "SwapChain.h"
 #include "NativeWindow.h"
+#include <cstddef>
 #include <functional>
+#include <string>
 #include <vector>
 #include "features/hwrender/computation/materialslots_compute.h"   // [rc4l] DescriptorLimits
 #include "features/hwrender/computation/apitraits_compute.h"   // [Doruk-Aksoy] ApiTraits
@@ -61,6 +63,10 @@ bool D3D12CompilesWithDxc();
 const char *ShaderBuildTag();
 // [Doruk-Aksoy] Removes other builds' bytecode folders in apiFolder untouched for two weeks, never build's own (a no-op without Direct3D).
 void PruneShaderBytecode(const char *apiFolder, const char *build);
+// [Doruk-Aksoy] Writes key's record of `bytes` beside path and moves it there, so an engine or helper reading at the same time never sees half a file; one kept first by another stays (dgscene.cpp).
+void KeepShaderRecord(const std::string &path, const std::string &key, const void *bytes, size_t size);
+// [Doruk-Aksoy] Where an OpenGL program's binary for `stage` and the driver's exact text is kept, and its key; false where binaries are not kept this launch (dgdevice_gl.cpp).
+bool GLBinaryRecord(int stage, const std::string &driverText, std::string &path, std::string &key);
 
 // [Doruk-Aksoy] The backend's window, made now if it is not yet, and the swapchain's description for it; false with the reason (dgwindow.cpp).
 bool BackendSwapChainTarget(Diligent::SwapChainDesc &desc, Diligent::NativeWindow &window, FString &report);

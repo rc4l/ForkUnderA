@@ -186,7 +186,7 @@ TEST(UserPipelines, AQueuedOneWaitsBehindTheRestUntilItsProgramsAreIn)
 	auto finish = [](const std::pair<int, int> &, Pso &) { return true; };
 	EXPECT_EQ(2, ComputeStepQueuedPipelines(table, queue, 4, ready, start, StatusOf, finish));
 	EXPECT_EQ(std::vector<int>({ 1, 2 }), started);
-	EXPECT_EQ(std::deque<std::pair<int, int>>({ { 1, 0 } }), queue);
+	EXPECT_EQ((std::deque<std::pair<int, int>>({ { 1, 0 } })), queue);
 	EXPECT_EQ(0, ComputeStepQueuedPipelines(table, queue, 4, ready, start, StatusOf, finish));
 	EXPECT_EQ(1u, queue.size());
 	shaderZeroIn = true;

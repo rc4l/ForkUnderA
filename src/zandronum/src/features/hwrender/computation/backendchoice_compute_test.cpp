@@ -231,3 +231,13 @@ TEST(BackendChoice, TheDevListFailsTheApisItNames)
 	EXPECT_FALSE(ComputeDevApiFails("", kBackendApiVulkan));
 	EXPECT_FALSE(ComputeDevApiFails(nullptr, kBackendApiVulkan));
 }
+
+// [Doruk-Aksoy] A device that failed to start is let go of, so the next API tried never finds it and draws on another renderer's device.
+TEST(BackendChoice, AFailedDeviceLeavesNothingBehind)
+{
+	int released = 0;
+	EXPECT_TRUE(ComputeDeviceOrNothing([]() { return true; }, [&]() { released++; }));
+	EXPECT_EQ(0, released);
+	EXPECT_FALSE(ComputeDeviceOrNothing([]() { return false; }, [&]() { released++; }));
+	EXPECT_EQ(1, released);
+}

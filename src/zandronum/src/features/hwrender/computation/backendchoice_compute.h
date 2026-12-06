@@ -44,6 +44,15 @@ BackendApi ComputeBackendApi(int vidBackend, int argApi, const BuiltApis &built)
 // [Doruk-Aksoy] The APIs a launch tries in turn into out, returning how many: the chosen one, then whichever of Vulkan, OpenGL, Direct3D 12 and Direct3D 11 the build has besides, WebGPU never standing in for another.
 int ComputeFallbackApis(BackendApi chosen, const BuiltApis &built, BackendApi out[kBackendApiCount]);
 
+// [Doruk-Aksoy] Whether `make` started an API's device, what it left behind on failing let go of by `release`, so the next API tried starts from no device.
+template <class Make, class Release>
+bool ComputeDeviceOrNothing(Make make, Release release)
+{
+	if (make()) return true;
+	release();
+	return false;
+}
+
 // [rc4l] vid_backend as this build can honour it: WebGPU in a build whose only renderer it is (a browser's), OpenGL for the retired GL (Legacy), Vulkan for an API not built, else as asked.
 int ComputeVidBackendFor(int wanted, const BuiltApis &built);
 
