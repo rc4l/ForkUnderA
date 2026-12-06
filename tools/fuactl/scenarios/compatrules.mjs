@@ -85,11 +85,14 @@ function skullMap() {
   return { map: m };
 }
 
+// [Doruk-Aksoy] Boom's sector type bit that lets a pusher act on its sector.
+export const BOOM_PUSH = 0x200;
+
 // [Doruk-Aksoy] A deaf zombieman in a windy room the player never sees.
 function windMap() {
   const m = new UdmfMap();
   m.room(0, 0, 256, 256, HALL, walls());
-  m.room(1024, 0, 1536, 256, { ...HALL, id: 7 }, walls());
+  m.room(1024, 0, 1536, 256, { ...HALL, id: 7, special: BOOM_PUSH }, walls());
   m.room(2048, 0, 2112, 64, HALL, walls({ north: { special: LINE.wind, tag: 7 } }));
   m.thing({ x: 128, y: 128, angle: 0, type: PLAYER1 });
   m.thing({ x: WIND_ZOMBIE_X, y: 128, angle: 0, type: THING.Zombieman, ambush: true });
@@ -125,7 +128,7 @@ export const KINDS = {
   skull: { map: "MAP07", build: skullMap, flag: "compat_nosoulceilbounce", on: false, off: true, yes: "the skull bounced off the ceiling", no: "the skull stayed at the ceiling",
     outcome: (v) => v === 1, steps: [], read: readSkull },
   wind: { map: "MAP08", build: windMap, flag: "compat_mbfmonstermove", on: true, off: false, yes: "the wind pushed the zombieman", no: "the wind left the zombieman",
-    outcome: (v) => v > 4, steps: [[70]], read: async (c) => { const z = (await actors(c)).find((a) => a.c === "ZombieMan"); return z ? Math.abs(z.x - WIND_ZOMBIE_X) : undefined; } },
+    outcome: (v) => v > 4, steps: [[70]], read: async (c) => { const z = (await actors(c)).find((a) => a.c.toLowerCase() === "zombieman"); return z ? Math.abs(z.x - WIND_ZOMBIE_X) : undefined; } },
   melee: { map: "MAP09", build: meleeMap, flag: "compat_infinitemelee", on: true, off: false, yes: "the demon bit from the pit", no: "the demon never bit",
     outcome: (v) => v > 0, oursOff: ["notarget"], steps: [[200]], read: async (c) => (await actors(c)).filter((a) => a.c === "ZxBiteMark").length },
 };
@@ -144,9 +147,8 @@ export const CASES = Object.entries(KINDS).flatMap(([kind, k]) => [
 // [Doruk-Aksoy] The tic UZDoom's probe reports at, after every kind's steps have played out.
 export const PROBE_TIC = 400;
 
-// [Doruk-Aksoy] The weapons the player fires with, an impact rocket and Doom II's FatShot; the skull and the demon whose bites leave a mark.
-export const DECORATE = `actor ZxImpactBall : Rocket { +IMPACT }
-actor ZxGun : Weapon
+// [Doruk-Aksoy] A weapon firing one projectile; DECORATE ends a state at its line, so each is on its own.
+const gun = (name, missile) => `actor ${name} : Weapon
 {
 	Weapon.SelectionOrder 1
 	Weapon.AmmoUse 0
@@ -162,13 +164,19 @@ actor ZxGun : Weapon
 		PISG A 1 A_Raise
 		Loop
 	Fire:
+		PISG A 4 A_FireCustomMissile("${missile}")
 		PISG A 20
 		Goto Ready
 	}
 }
-actor ${SHOOTER_GUN} : ZxGun { States { Fire: PISG A 4 A_FireCustomMissile("ZxImpactBall") PISG A 20 Goto Ready } }
-actor ${FAT_GUN} : ZxGun { States { Fire: PISG A 4 A_FireCustomMissile("FatShot") PISG A 20 Goto Ready } }
-actor ZxSkull ${SKULL}
+`;
+
+// [Doruk-Aksoy] The weapons the player fires with, an impact rocket and Doom II's FatShot; the skull and the demon whose bites leave a mark.
+export const DECORATE = `actor ZxImpactBall : Rocket
+{
+	+ACTIVATEIMPACT
+}
+${gun(SHOOTER_GUN, "ZxImpactBall")}${gun(FAT_GUN, "FatShot")}actor ZxSkull ${SKULL}
 {
 	Radius 8
 	Height 16
@@ -182,7 +190,16 @@ actor ZxSkull ${SKULL}
 		Stop
 	}
 }
-actor ZxBiteMark { +NOINTERACTION States { Spawn: TNT1 A -1 Stop } }
+actor ZxBiteMark
+{
+	+NOINTERACTION
+	States
+	{
+	Spawn:
+		TNT1 A -1
+		Stop
+	}
+}
 actor ZxBiter : Demon ${BITER}
 {
 	States
@@ -205,7 +222,6 @@ export function probeScript() {
 class ZxCompatRulesProbe : StaticEventHandler
 {
 	double doorTop, scrollFrom, scrollTo;
-	bool skullReached, skullBounced;
 	override void WorldTick()
 	{
 ${doors}
@@ -216,18 +232,13 @@ ${doors}
 			if (level.maptime == 105) scrollTo = p.pos.x;
 			if (level.maptime == ${PROBE_TIC}) Console.Printf("zxscroll %f", abs(scrollTo - scrollFrom) / 70.0);
 		}
+		if (level.maptime != ${PROBE_TIC}) return;
 		if (level.MapName ~== "${KINDS.skull.map}")
 		{
 			let it = ThinkerIterator.Create("ZxSkull");
 			Actor a;
-			while (a = Actor(it.Next()))
-			{
-				if (a.pos.z + a.height >= a.ceilingz - 1) skullReached = true;
-				else if (skullReached && a.pos.z + a.height < a.ceilingz - 8) skullBounced = true;
-			}
-			if (level.maptime == ${PROBE_TIC}) Console.Printf("zxskull %d", int(skullBounced));
+			while (a = Actor(it.Next())) Console.Printf("zxskull %d", int(a.pos.z + a.height < a.ceilingz - 8));
 		}
-		if (level.maptime != ${PROBE_TIC}) return;
 		if (level.MapName ~== "${KINDS.count.map}") Console.Printf("zxcount %d", level.total_monsters);
 		if (level.MapName ~== "${KINDS.wind.map}")
 		{
@@ -286,19 +297,10 @@ async function readScroll(c) {
   return a.x === undefined || b.x === undefined ? undefined : Math.abs(b.x - a.x) / Math.max(1, b.t - a.t);
 }
 
-// [Doruk-Aksoy] Whether the skull, once seen at the ceiling of its 64 high room, is later seen 8 below it.
+// [Doruk-Aksoy] Whether the skull, which rose into the ceiling of its 64 high room at once, has come back down more than 8 below it.
 async function readSkull(c) {
-  let reached = false, bounced = 0, seen = false;
-  for (let i = 0; i < 40; i++) {
-    const s = (await actors(c)).find((a) => a.c === "ZxSkull");
-    if (s) {
-      seen = true;
-      if (s.z + s.hgt >= 63) reached = true;
-      else if (reached && s.z + s.hgt < 56) bounced = 1;
-    }
-    await cap.waitTics(c, 2);
-  }
-  return seen ? bounced : undefined;
+  const s = (await actors(c)).find((a) => a.c === "ZxSkull");
+  return s ? Number(s.z + s.hgt < 56) : undefined;
 }
 
 // [Doruk-Aksoy] Ours turns notarget off by toggling it until it says so, since every scenario launch starts with it on.

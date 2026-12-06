@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { KINDS, CASES, DOORS, LINE, PASSUSE, SCROLL_SPEED, PROBE_TIC, DECORATE, probeScript, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom } from "../scenarios/compatrules.mjs";
+import { KINDS, CASES, DOORS, LINE, PASSUSE, BOOM_PUSH, SCROLL_SPEED, PROBE_TIC, DECORATE, probeScript, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom } from "../scenarios/compatrules.mjs";
 
 const byName = Object.fromEntries(CASES.map((c) => [c.name, c]));
 
@@ -27,6 +27,11 @@ test("the use maps differ only in the walk line's PassUse bit", () => {
   const walk = (m) => m.lines.find((l) => l.special === LINE.walkOpen);
   assert.equal(walk(KINDS.use.build().map).doomflags, 0);
   assert.equal(walk(KINDS.usepass.build().map).doomflags, PASSUSE);
+});
+
+test("the windy room carries Boom's push bit, without which no pusher acts on it", () => {
+  const { map } = KINDS.wind.build();
+  assert.ok(map.sectors.some((s) => s.id === 7 && (s.special & BOOM_PUSH)));
 });
 
 test("the demon stands in a pit deeper than it is tall, facing the player on its edge", () => {
