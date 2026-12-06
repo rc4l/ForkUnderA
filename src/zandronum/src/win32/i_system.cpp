@@ -106,6 +106,7 @@
 #include "campaign.h"
 #include "serverconsole/serverconsole.h"
 #include "features/fatallog/fatallog.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 // MACROS ------------------------------------------------------------------
 
@@ -721,6 +722,7 @@ void CalculateCPUSpeed()
 
 void I_Init()
 {
+	ZX_ZONE("load/startup_system");   // [Doruk-Aksoy] The machine state set up.
 	CheckCPUID(&CPU);
 	CalculateCPUSpeed();
 	DumpCPUInfo(&CPU);

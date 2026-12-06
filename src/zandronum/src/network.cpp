@@ -122,8 +122,13 @@
 #include "features/net-transport/computation/zstdwire_compute.h"   // [KI] the pure zstd wire decisions
 #include "features/dev-mode/devmode.h"   // [rc4l] a change of role opens or closes the dev-mode gate
 #include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] stock extras hash apart in the join checksum
+#include <cstddef>
+#include <future>
+#include <mutex>
 #include <string>
 #include <vector>
+#include "computation/inbackground_compute.h"   // [Doruk-Aksoy] the loaded files hashed on threads of their own
+#include "features/wad-download/zx_filehash.h"   // [Doruk-Aksoy] Md5OfFile, safe off the main thread
 
 enum LumpAuthenticationMode {
 	LAST_LUMP,
@@ -192,6 +197,11 @@ void SERVERCONSOLE_UpdateIP( NETADDRESS_s LocalAddress );
 
 static	TArray<NetworkPWAD>	g_PWADs;
 static	TArray<NetworkPWAD>	g_AuthenticatedWADs; // [SB] All authenticated WAD files, including IWAD and engine PK3
+// [Doruk-Aksoy] The listed files' hashes still being worked out, with each one's wad number and path, guarded by the lock.
+static	std::vector<std::future<std::string>>	g_PWADHashes;
+static	std::vector<int>	g_PWADHashWads;
+static	std::vector<std::string>	g_PWADHashPaths;
+static	std::mutex	g_PWADHashesLock;
 static	FString		g_IWAD; // [RC/BB] Which IWAD are we using?
 
 // [rc4l] And how big it is, for SQF2_FUA_WAD_SIZES. Measured where the PWAD sizes are, and for the
@@ -312,6 +322,7 @@ static	void			network_DestructZstd( void );
 static	ULONG			network_DecodeDatagram( LONG lNumBytes );
 static	int				network_TakeDatagram( LONG lNumBytes, const sockaddr_storage &SocketFrom );
 static	void			network_InitPWADList( void );
+static	void			network_TakePWADHashes( void );
 static	void			network_Error( const char *pszError );
 static	SOCKET			network_AllocateSocket( bool bWantDualStack, bool &bGotDualStack );
 static	bool			network_BindSocketToPort( SOCKET Socket, ULONG ulInAddr, USHORT usPort, bool bReUse, bool bDualStack );
@@ -890,6 +901,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 //
 void NETWORK_Destruct( void )
 {
+	// [Doruk-Aksoy] The hashing threads finish before the process does.
+	network_TakePWADHashes( );
+
 	// [rc4l] features/net-transport: the receive thread stops before anything it reads into goes.
 	zx::nettransport::StopReceiveThread( );
 
@@ -1761,6 +1775,7 @@ const char *NETWORK_GetCountryNameFromIndex( ULONG ulIndex )
 //
 const TArray<NetworkPWAD>& NETWORK_GetPWADList( void )
 {
+	network_TakePWADHashes( );
 	return g_PWADs;
 }
 
@@ -1768,6 +1783,7 @@ const TArray<NetworkPWAD>& NETWORK_GetPWADList( void )
 //
 const TArray<NetworkPWAD>& NETWORK_GetAuthenticatedWADsList( void )
 {
+	network_TakePWADHashes( );
 	return g_AuthenticatedWADs;
 }
 
@@ -2359,6 +2375,11 @@ static unsigned int network_FileSize( const char *pszPath )
 //
 static void network_InitPWADList( void )
 {
+	ZX_ZONE("load/startup_wad_hashes");   // [Doruk-Aksoy] Every loaded file listed and its hash started.
+	// [Doruk-Aksoy] A rebuild first takes the last build's hashes, so no thread is left reading the old files.
+	network_TakePWADHashes( );
+	std::vector<int> hashWads;
+	std::vector<std::string> hashPaths;
 	g_PWADs.Clear();
 
 	// [rc4l] PROVENANCE: NO UPSTREAM COMMIT -- ours.
@@ -2409,27 +2430,74 @@ static void network_InitPWADList( void )
 		const bool bIsIwad = ( ulIdx == ulRealIWADIdx );
 		const bool bIsBaseWad = ( stricmp( Wads.GetWadName( ulIdx ), BASEWAD ) == 0 ); // [SB] Corrected to use BASEWAD instead of GAMENAMELOWERCASE ".pk3"
 
-		char MD5Sum[33];
-		MD5SumOfFile ( Wads.GetWadFullName( ulIdx ), MD5Sum );
-
+		// [Doruk-Aksoy] The checksum is left empty here and written in by network_TakePWADHashes before any reader sees the list.
 		NetworkPWAD pwad;
 		pwad.name = Wads.GetWadName( ulIdx );
-		pwad.checksum = MD5Sum;
 		pwad.wadnum = ulIdx;
 		pwad.size = network_FileSize( Wads.GetWadFullName( ulIdx ));
 
 		// Skip the IWAD, zandronum.pk3, files that were automatically loaded from subdirectories (such as skin files), and WADs loaded automatically within pk3 files.
 		// [BB] The latter are marked as being loaded automatically.
-		if ( !bIsIwad && !bIsBaseWad && !Wads.GetLoadedAutomatically( ulIdx ) )
+		const bool bListed = !bIsIwad && !bIsBaseWad && !Wads.GetLoadedAutomatically( ulIdx );
+		if ( bListed )
 		{
 			g_PWADs.Push( pwad );
 		}
 
 		// [SB] Only add files that contain protected lumps or levels.
-		if ( Wads.WadContainsAuthenticatedLumps( ulIdx ) )
+		const bool bAuthenticated = Wads.WadContainsAuthenticatedLumps( ulIdx );
+		if ( bAuthenticated )
 		{
 			g_AuthenticatedWADs.Push( pwad );
-		}	}
+		}
+
+		if ( bListed || bAuthenticated )
+		{
+			hashWads.push_back( ulIdx );
+			hashPaths.push_back( Wads.GetWadFullName( ulIdx ));
+		}
+	}
+
+	// [Doruk-Aksoy] Each file hashed from its bytes on disk on a thread of its own, as reading a mod's hundreds of megabytes held the startup for a second; nothing is remembered between launches, so a checksum is always the file's own.
+	const auto md5 = []( const std::string &path ) { char hex[33]; return zx::Md5OfFile( path.c_str( ), hex, sizeof( hex )) ? std::string( hex ) : std::string( ); };
+	std::lock_guard<std::mutex> lock( g_PWADHashesLock );
+	g_PWADHashWads = hashWads;
+	g_PWADHashPaths = hashPaths;
+#ifdef __EMSCRIPTEN__
+	// [Doruk-Aksoy] A browser's main thread may not wait on another, so there the files are hashed here.
+	for ( const std::string &path : hashPaths )
+	{
+		std::promise<std::string> done;
+		done.set_value( md5( path ));
+		g_PWADHashes.push_back( done.get_future( ));
+	}
+#else
+	g_PWADHashes = zx::ComputeInBackground( hashPaths, md5 );
+#endif
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] Waits for the loaded files' hashes still being worked out and writes each into both lists, so a reader never sees a list without its checksums.
+static void network_TakePWADHashes( void )
+{
+	std::lock_guard<std::mutex> lock( g_PWADHashesLock );
+	if ( g_PWADHashes.empty( ))
+		return;
+
+	ZX_ZONE( "load/wad_hash_wait" );   // [Doruk-Aksoy] a reader waiting for the hashes
+	const std::vector<std::string> sums = zx::ComputeTakeResults( g_PWADHashes );
+	for ( size_t i = 0; i < sums.size( ); i++ )
+	{
+		if ( sums[i].empty( ))
+			Printf( "%s: could not be read for its checksum\n", g_PWADHashPaths[i].c_str( ));
+		for ( unsigned j = 0; j < g_PWADs.Size( ); j++ )
+			if ( g_PWADs[j].wadnum == g_PWADHashWads[i] ) g_PWADs[j].checksum = sums[i].c_str( );
+		for ( unsigned j = 0; j < g_AuthenticatedWADs.Size( ); j++ )
+			if ( g_AuthenticatedWADs[j].wadnum == g_PWADHashWads[i] ) g_AuthenticatedWADs[j].checksum = sums[i].c_str( );
+	}
+	g_PWADHashWads.clear( );
+	g_PWADHashPaths.clear( );
 }
 
 void network_Error( const char *pszError )

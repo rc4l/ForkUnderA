@@ -72,6 +72,7 @@
 #include "features/server-hosting/zx_hosting.h" // [rc4l] starting a game closes a server we are running
 #include "features/global-header/zx_globalheader.h" // [rc4l] the tab bar drawn over every menu
 #include "features/global-header/computation/globalheader_compute.h" // [Doruk-Aksoy] ComputeHeaderKeyRoute
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 //
 // Todo: Move these elsewhere
@@ -1217,6 +1218,7 @@ static void PruneHqResizeModes()
 
 void M_Init (void)
 {
+	ZX_ZONE("load/startup_menus");   // [Doruk-Aksoy] The menus set up.
 	M_ParseMenuDefs();
 	PruneHqResizeModes();
 	M_CreateMenus();
