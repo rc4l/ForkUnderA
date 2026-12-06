@@ -4340,6 +4340,8 @@ void ServerCommands::SpawnPlayer::Execute()
 	{
 		if ( pOldActor != NULL )
 		{
+			// [MGOOOOOO] features/sticky: what is stuck to the old body stays on the corpse.
+			zx::sticky::RespawnScope fuaRespawn;
 			DObject::StaticPointerSubstitution (pOldActor, pPlayer->mo);
 			// PointerSubstitution() will also affect the bodyque, so undo that now.
 			for (int ii=0; ii < BODYQUESIZE; ++ii)
@@ -6515,6 +6517,10 @@ void ServerCommands::SetThingSize::Execute()
 		fixed_t newhitheight = ContainsHitheight() ? hitheight : actor->projectilepassheight;
 		actor->SetHitSize( newhitradius, newhitheight );
 	}
+
+	// [MGOOOOOO] features/hitshape: the side count, present only while the server has debug explosions enabled.
+	if ( ContainsHitsides() )
+		actor->SetHitSides( hitsides );
 }
 
 //*****************************************************************************

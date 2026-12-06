@@ -117,7 +117,7 @@
  84 SVC_SETTHINGFRAMENF                    : Actor Class<AActor> Short
  85 SVC_SETWEAPONAMMOGIVE                  : Actor<AWeapon> Short Short
  22 SVC2_SETTHINGSCALE                     [Extended] : Actor Byte Long?{scaleflags & ACTORSCALE_X} Long?{scaleflags & ACTORSCALE_Y}
- 23 SVC2_SETTHINGSIZE                      [Extended] : Actor Byte Long?{sizeflags & ACTORSIZE_RADIUS} Long?{sizeflags & ACTORSIZE_HEIGHT} Long?{sizeflags & ACTORSIZE_HITRADIUS} Long?{sizeflags & ACTORSIZE_HITHEIGHT}
+ 23 SVC2_SETTHINGSIZE                      [Extended] : Actor Byte Long?{sizeflags & ACTORSIZE_RADIUS} Long?{sizeflags & ACTORSIZE_HEIGHT} Long?{sizeflags & ACTORSIZE_HITRADIUS} Long?{sizeflags & ACTORSIZE_HITHEIGHT} Byte?{sizeflags & ACTORSIZE_HITSIDES}
  24 SVC2_SETTHINGFLOORCLIP                 [Extended] : Actor Fixed
  86 SVC_THINGISCORPSE                      : Actor Bool
  87 SVC_HIDETHING                          : Actor<AInventory>
@@ -263,7 +263,7 @@ SVC2_SETPLAYERVIEWHEIGHT               : Byte Long
 SVC2_SETPOWERUPBLENDCOLOR              : Byte Short Long
 SVC2_SETTHINGHEALTH                    : Short Long
 SVC2_SETTHINGSCALE                     : Short Byte Long? Long?
-SVC2_SETTHINGSIZE                      : Short Byte Long? Long? Long? Long?
+SVC2_SETTHINGSIZE                      : Short Byte Long? Long? Long? Long? Byte?
 SVC2_SETTHINGSPECIAL                   : Short Short
 SVC2_SHOOTDECAL                        : Name Short Short Short Long Byte
 SVC2_SNAPCOSMETIC                      [Unreliable] : Byte Short Buffer

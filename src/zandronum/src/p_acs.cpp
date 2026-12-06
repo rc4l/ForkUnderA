@@ -146,6 +146,8 @@
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] fua_SetHudHidden, 24080
 #include "features/burrow/burrow.h"   // [MGOOOOOO] fua_BurrowProbe, fua_BurrowTexture, fua_BurrowAbort, 24090-24092
 #include "features/sticky/sticky.h"   // [MGOOOOOO] fua_Stick, fua_Unstick, fua_StickHost, fua_StickInfo, 24100-24103
+#include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24110-24116
+#include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
 #include <cstddef>
 
@@ -5161,6 +5163,12 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 			actor->SetHitSize( actor->projectilepassradius, value );
 		break;
 
+	// [MGOOOOOO] features/hitshape: server-authoritative like the extent above.
+	case APROP_FUA_HitSides:
+		if ( actor->GetAttackSides() != zx::hitshape::ComputeHitSides( value ))
+			actor->SetHitSides( value );
+		break;
+
 	case APROP_ReactionTime:
 		actor->reactiontime = value;
 		break;
@@ -5409,6 +5417,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FUA_BurrowExitTime:
 	case APROP_FUA_BurrowCount:	return zx::burrow::GetProperty(actor, property);
 	case APROP_FUA_StickHostAlpha:	return zx::sticky::HostAlpha(actor);
+	case APROP_FUA_HitSides:	return actor->GetAttackSides();	// [MGOOOOOO] features/hitshape
 
 	default:				return 0;
 	}
@@ -5472,6 +5481,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_BurrowExitTime:
 		case APROP_FUA_BurrowCount:
 		case APROP_FUA_StickHostAlpha:
+		case APROP_FUA_HitSides:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 
@@ -6089,6 +6099,14 @@ enum EACSFunctions
 	ACSF_fua_Unstick,					// (int h)
 	ACSF_fua_StickHost,					// (int h)
 	ACSF_fua_StickInfo,					// (int h, int what)
+	// [Doruk-Aksoy] features/acs-qzandronum: Q-Zandronum's standalone functions by their names, at numbers of ours since theirs are Zandronum's other functions.
+	ACSF_CheckSolidFooting = 24110,		// (int tid [, fixed threshold])
+	ACSF_GetNetworkState,				// ()
+	ACSF_UnlaggedReconcile,				// (int tid)
+	ACSF_UnlaggedRestore,				// (int tid)
+	ACSF_TagActive,						// (int tag)
+	ACSF_InCampaign,					// ()
+	ACSF_VelIntercept,					// (int tid, int targettid, fixed speed [, bool useptr])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6109,6 +6127,9 @@ static_assert(ACSF_fua_BurrowProbe == zx::burrow::kBurrowProbe && ACSF_fua_Burro
 	&& APROP_FUA_BurrowExitTime == zx::burrow::kAPropBurrowExitTime && APROP_FUA_BurrowCount == zx::burrow::kAPropBurrowCount, "the burrow functions and properties keep their numbers");
 static_assert(ACSF_fua_Stick == zx::sticky::kStick && ACSF_fua_Unstick == zx::sticky::kUnstick && ACSF_fua_StickHost == zx::sticky::kStickHost
 	&& ACSF_fua_StickInfo == zx::sticky::kStickInfo && APROP_FUA_StickHostAlpha == zx::sticky::kAPropStickHostAlpha, "the sticky functions and property keep their numbers");
+static_assert(ACSF_CheckSolidFooting == zx::acsqz::kCheckSolidFooting && ACSF_GetNetworkState == zx::acsqz::kGetNetworkState && ACSF_UnlaggedReconcile == zx::acsqz::kUnlaggedReconcile
+	&& ACSF_UnlaggedRestore == zx::acsqz::kUnlaggedRestore && ACSF_TagActive == zx::acsqz::kTagActive && ACSF_InCampaign == zx::acsqz::kInCampaign && ACSF_VelIntercept == zx::acsqz::kVelIntercept,
+	"the Q-Zandronum functions keep their numbers");
 static_assert(ACSF_GetMaxInventory == zx::acsparity::kGetMaxInventory && ACSF_SetSectorDamage == zx::acsparity::kSetSectorDamage && ACSF_SetSectorTerrain == zx::acsparity::kSetSectorTerrain && ACSF_SpawnParticle == zx::acsparity::kSpawnParticle && ACSF_CheckProximity == zx::acsparity::kCheckProximity && ACSF_CheckActorState == zx::acsparity::kCheckActorState
 	&& ACSF_GetActorFloorTerrain == zx::acsparity::kGetActorFloorTerrain && ACSF_Ceil == zx::acsparity::kCeil && ACSF_SetActivatorByNetID == zx::acsparity::kSetActivatorByNetID
 	&& ACSF_GetLineY == zx::acsparity::kGetLineY && ACSF_SetActorFlag == zx::acsparity::kSetActorFlag && ACSF_SetTranslation == zx::acsparity::kSetTranslation && ACSF_SetTeamScore == zx::acsparity::kSetTeamScore
@@ -7681,6 +7702,35 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		{
 			AActor *actor = zx::acshandles::ActorOf( args[0] );
 			return actor != NULL ? zx::sticky::Info( actor, args[1] ) : 0;
+		}
+
+		// [Doruk-Aksoy] features/acs-qzandronum: Q-Zandronum's standalone functions.
+		case ACSF_CheckSolidFooting:
+			return zx::acsqz::CheckSolidFooting( SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : 0 );
+
+		case ACSF_GetNetworkState:
+			return zx::acsqz::GetNetworkState( );
+
+		case ACSF_UnlaggedReconcile:
+			return zx::acsqz::UnlaggedReconcile( SingleActorFromTID( args[0], activator ) );
+
+		// [Doruk-Aksoy] Puts back the script's own rewind whichever actor it names, as only one can be held.
+		case ACSF_UnlaggedRestore:
+			zx::acsqz::UnlaggedRestore( );
+			return 0;
+
+		case ACSF_TagActive:
+			return zx::acsqz::TagActive( args[0] );
+
+		case ACSF_InCampaign:
+			return zx::acsqz::InCampaign( );
+
+		case ACSF_VelIntercept:
+		{
+			AActor *mobj = SingleActorFromTID( args[0], activator );
+			if ( mobj == NULL )
+				return 0;
+			return zx::acsqz::VelIntercept( mobj, ( argCount > 3 && args[3] ) ? COPY_AAPTR( mobj, args[1] ) : SingleActorFromTID( args[1], NULL ), args[2] );
 		}
 
 		// [Doruk-Aksoy] features/acs-queries: read-only, so each machine's scripts query their own world.
@@ -9885,6 +9935,7 @@ static void AddScriptTranslationRange( FRemapTable *translation, const zx::trnsl
 
 int DLevelScript::RunScript ()
 {
+	zx::acsqz::ScriptRun qzRun;	// [Doruk-Aksoy] puts back an unlagged rewind this run took and left held
 	DACSThinker *controller = DACSThinker::ActiveThinker;
 	ACSLocalVariables locals(localvars, numlocalvars);
 	ACSLocalArrays noarrays;

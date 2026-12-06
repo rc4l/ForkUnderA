@@ -24,8 +24,14 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - **Hits.** Each tic of a run runs `P_CheckPosition`'s things-only walk, which finds nothing while the box is
   wholly in the solid but whatever the part of it in the open touches: sinking in, coming out, or crossing a gap
   narrower than itself. `PIT_CheckThing` damages, rips or blocks as for a flying missile; a block puts the
-  missile at the point of its run nearest what it struck (`ComputeStrikeParam`) and explodes it there. A
-  reflective actor explodes it rather than turning it.
+  missile at the point of its run nearest what it struck whose column has some open height (`ComputeStrikeParam`
+  over the cells `BuildCells` finds again, `ComputeEnclosed`), `kFaceNudge` into the open when that point is at a
+  face, and explodes it there, where its blast reaches what it struck. A reflective actor explodes it rather than
+  turning it.
+- **Two burrowers** pass each other (`ComputeRunsPass`, in `PIT_CheckThing`), as wherever they meet one of them is
+  inside the solid.
+- **A stick ends a run** (`EndForStick`, from `features/sticky`) as coming out does: back to `Spawn` if a `Burrow`
+  state took the missile and no `Burrow.Exit` did (`ComputeBackToSpawn`, which `EndRun` and `Finish` share).
 - **Room on the map itself.** The cells see only what the path crosses, so the search for a way out also asks
   `RoomAt` (`P_CheckPosition` with actors left out, through `Request::roomAt`), which sees a line beside the path
   and every sector the box overlaps: a corridor narrower than the box is passed by like any gap too narrow.
@@ -83,6 +89,7 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `thingdef/thingdef_data.cpp`, `thingdef_properties.cpp`, `thingdef_expression.cpp`,
   `wadsrc/static/actors/actor.txt`: the flags, the four properties and the natives.
 - `namedef.h`: `Burrow` and `DeadEnd`, appended.
+- `p_map.cpp`: `PIT_CheckThing`, where two burrowers pass each other.
 - `p_mobj.cpp`: `AActor::Tick` (the run in place of the movers, and no Z movers once buried), `P_XYMovement`'s
   wall branch (before `P_BounceWall`, or after it when the bounce goes first), `P_ZMovement`'s floor and ceiling
   hits, `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
@@ -125,6 +132,13 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   burrows the next on its last bounce, a floors-only bouncer that burrows a wall, and one that bounces off the top
   of a block it could burrow.
 - `burrow_wire_nettest.cpp` (`zandrox_tests_net`).
+- `fuactl scenarios hitcombo`, with sticky missiles and polygon hit shapes: drills coming out beside polygon
+  dummies (an octagon's trimmed corner passed, a box struck, the blast in the open beside the way out on a 45 and a
+  70 degree path), sticky drills stuck in the open and leaving their `Burrow` state, the player's polygon body
+  struck through a wall and from under a 3D floor, a dart and shootable mines riding a burrowing carrier, and two
+  shootable drills crossing inside a wall, the carrier, a steep drill and the crossing drills saved inside their
+  walls (checked as the save is made) and loaded; `fuactl scenarios nethitcombo` the struck drill, the carrier and
+  the crossing on the legacy and snapshot netcodes and at 100 ms.
 - `fuactl scenarios netburrow`: a drill through a wall, one striking a monster at the far face, one still
   digging when a client joins (read as it flies out), a bouncer whose distance the server's script cuts
   short (read as it flies back), one dead under the floor (in its `Burrow.DeadEnd` frame), and a

@@ -5109,14 +5109,19 @@ void SERVERCOMMANDS_UpdateThingScaleNotAtDefault( AActor* pActor, ULONG ulPlayer
 //
 void SERVERCOMMANDS_SetThingSize( AActor* pActor, unsigned int sizeFlags, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
+	// [MGOOOOOO] The attack box's bits go out only while the hitbox overlay's debug feed is on, since the server alone decides hits.
+	if ( !zx::hitboxviz::ServerDebugActive( ))
+		sizeFlags &= ~( ACTORSIZE_HITRADIUS | ACTORSIZE_HITHEIGHT | ACTORSIZE_HITSIDES );
+
+	// [MGOOOOOO] Nothing left to send gives the actor no net id.
+	if ( sizeFlags == 0 )
+		return;
+
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
 	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	if ( !EnsureActorHasNetID( pActor ) )
-		return;
-
-	if ( sizeFlags == 0 )
 		return;
 
 	// [ZandroX] For a player pawn the live height is re-derived from the base
@@ -5140,6 +5145,9 @@ void SERVERCOMMANDS_SetThingSize( AActor* pActor, unsigned int sizeFlags, ULONG 
 		command.addLong( (SDWORD)( pActor->projectilepassradius ) );
 	if ( sizeFlags & ACTORSIZE_HITHEIGHT )
 		command.addLong( (SDWORD)( pActor->projectilepassheight ) );
+	// [MGOOOOOO] features/hitshape: debug-only, as the extent is.
+	if ( sizeFlags & ACTORSIZE_HITSIDES )
+		command.addByte( pActor->GetAttackSides( ));
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -5185,13 +5193,14 @@ void SERVERCOMMANDS_UpdateThingSizeNotAtDefault( AActor* pActor, ULONG ulPlayerE
 
 	// [MGOOOOOO] Debug-only: carry the attack extent too, so a client connecting *after* a
 	// SetHitSize still draws the right attack box instead of the class default.
-	if ( zx::hitboxviz::ServerDebugActive( ) )
-	{
-		if ( pActor->projectilepassradius != pActor->GetDefault()->projectilepassradius )
-			sizeFlags |= ACTORSIZE_HITRADIUS;
-		if ( pActor->projectilepassheight != pActor->GetDefault()->projectilepassheight )
-			sizeFlags |= ACTORSIZE_HITHEIGHT;
-	}
+
+	// [MGOOOOOO] SERVERCOMMANDS_SetThingSize drops these bits while the debug feed is off.
+	if ( pActor->projectilepassradius != pActor->GetDefault()->projectilepassradius )
+		sizeFlags |= ACTORSIZE_HITRADIUS;
+	if ( pActor->projectilepassheight != pActor->GetDefault()->projectilepassheight )
+		sizeFlags |= ACTORSIZE_HITHEIGHT;
+	if ( pActor->GetAttackSides( ) != pActor->GetDefault()->GetAttackSides( ))
+		sizeFlags |= ACTORSIZE_HITSIDES;
 
 	if ( sizeFlags != 0 )
 		SERVERCOMMANDS_SetThingSize( pActor, sizeFlags, ulPlayerExtra, flags );

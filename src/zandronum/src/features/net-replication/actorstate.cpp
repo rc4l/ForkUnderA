@@ -47,13 +47,13 @@ void SendFloorClip(AActor *actor)
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFloorClip(actor);
 }
 
-void SendThingAngle(AActor *actor)
+void SendThingAngle(AActor *actor, bool evenZero)
 {
 	if (actor == NULL || !zx::net::IsServer())
 		return;
 	if (ComputeAngleNeedsExact(actor->angle))
 		SERVERCOMMANDS_SetThingAngleExact(actor);
-	else if (actor->angle != 0)
+	else if (evenZero || actor->angle != 0)
 		SERVERCOMMANDS_SetThingAngle(actor);
 }
 
@@ -204,6 +204,13 @@ void SendThingSize(AActor *actor, bool radius, bool height)
 	if (actor == NULL || !zx::net::IsServer() || NETWORK_IsActorClientHandled(actor) || !(radius || height))
 		return;
 	SERVERCOMMANDS_SetThingSize(actor, (radius ? ACTORSIZE_RADIUS : 0) | (height ? ACTORSIZE_HEIGHT : 0));
+}
+
+void SendAttackBox(AActor *actor, int sizeflags)
+{
+	// [MGOOOOOO] SERVERCOMMANDS_SetThingSize drops these bits unless the debug feed is on, so ordinary play never sends them.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_SetThingSize(actor, sizeflags);
 }
 
 // [rc4l] Ported from zandronum@7d12f80d364050901f782f5e013f780956202611: the send P_SpawnPuff made, on its own so a rail sends its puff once the puff survived the sky.

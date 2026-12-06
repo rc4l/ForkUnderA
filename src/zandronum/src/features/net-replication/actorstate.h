@@ -25,8 +25,8 @@ void SendWoundedHealth();
 // [rc4l] An actor whose floorclip changed after its spawn went out, on a server: the clip to every client (SVC2_SETTHINGFLOORCLIP).
 void SendFloorClip(AActor *actor);
 
-// [Doruk-Aksoy] An actor a script spawned facing some angle, on a server: the angle to every client, exactly when the approximate command would round it.
-void SendThingAngle(AActor *actor);
+// [Doruk-Aksoy] An actor's angle a script set, on a server: to every client, exactly when the approximate command would round it, and a 0 only with `evenZero` (a spawn starts at 0).
+void SendThingAngle(AActor *actor, bool evenZero = false);
 
 // [rc4l] An actor property a script changed, on a server: the new value to every client (SVC_SETTHINGPROPERTY).
 void SendThingProperty(AActor *actor, int property);
@@ -85,6 +85,9 @@ void SendMovedThing(AActor *actor, const MoveThingData &before);
 
 // [Doruk-Aksoy] An actor a script or a state resized, on a server: the dimensions that changed to every client (SVC2_SETTHINGSIZE), unless only its own client handles it.
 void SendThingSize(AActor *actor, bool radius, bool height);
+
+// [MGOOOOOO] An actor's attack box changed on a server: the ACTORSIZE_HIT* parts in sizeflags to every client, only while the hitbox overlay's debug feed is on.
+void SendAttackBox(AActor *actor, int sizeflags);
 
 // [rc4l] A puff a server spawned, to its clients in state (STATE_SPAWN or the one it jumped to) as ComputePuffSend says, flags its P_SpawnPuff flags.
 void SendPuff(AActor *puff, AActor *source, unsigned state, int flags);

@@ -31,6 +31,7 @@ void NoteDestroyed(const AActor *thing)
 	box.height = FIXED2FLOAT(thing->height);
 	box.attackRadius = FIXED2FLOAT(thing->GetAttackRadius());
 	box.attackHeight = FIXED2FLOAT(thing->GetAttackHeight());
+	box.attackSides = thing->GetAttackSides();
 	box.missile = !!(thing->flags & MF_MISSILE);
 	box.expiryTic = ComputeTicBoxExpiry(level.time);
 	PushTicBox(box);

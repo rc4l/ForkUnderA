@@ -146,6 +146,24 @@ TEST(StickyAllowed, AStuckOneOrOneDyingInsideABurrowNeverSticksAgain)
 	EXPECT_FALSE(ComputeStickAllowed(a));
 }
 
+// [MGOOOOOO] A missile its spawn already destroyed (on a horizon line) sticks to nothing, so nothing keeps it once it is freed.
+TEST(StickyAllowed, ADestroyedMissileNeverSticks)
+{
+	StickAsk a = Ask(STUCK_Wall, SURF_All);
+	a.destroyed = true;
+	EXPECT_FALSE(ComputeStickAllowed(a));
+}
+
+// [MGOOOOOO] Fired point-blank into a line it takes that line; told of one already, or stopped by its own floor or ceiling, it does not.
+TEST(StickySpawnLine, OnlyWhenNoPlaneStoppedIt)
+{
+	EXPECT_TRUE(ComputeTakesSpawnLine(false, true, false, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(true, true, false, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(false, false, false, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(false, true, true, false));
+	EXPECT_FALSE(ComputeTakesSpawnLine(false, true, false, true));
+}
+
 TEST(StickyAllowed, AStickproofActorRefusesIt)
 {
 	StickAsk a = Ask(STUCK_Actor, SURF_All);
@@ -428,6 +446,66 @@ TEST(StickyLoops, AChainPastItsLimitIsRefused)
 {
 	EXPECT_FALSE(ComputeStickLoops(-5, 0, [](int a) { return a + 1 < kMaxChain ? a + 1 : -1; }));
 	EXPECT_TRUE(ComputeStickLoops(-5, 0, [](int a) { return a + 1; }));
+}
+
+// [MGOOOOOO] A stick sent for a new body goes quietly with its own wire flags, the machine's own flags left off; any other keeps its quiet as it was.
+TEST(StickyRehost, ANewBodyGoesQuietly)
+{
+	EXPECT_EQ(ComputePendingWireFlags(STICK_Turns | STICK_SendPending | STICK_Rehosted), STICK_Turns | STICK_Quiet);
+	EXPECT_EQ(ComputePendingWireFlags(STICK_Ceiling | STICK_SendPending), STICK_Ceiling);
+	EXPECT_EQ(ComputePendingWireFlags(STICK_Quiet | STICK_Held | STICK_HostPending), STICK_Quiet);
+}
+
+// [MGOOOOOO] A new body's send goes quietly, but a stick whose own first send still waits keeps it loud so clients enter its Stick state.
+TEST(StickyRehost, ANewBodyIsQuietUnlessTheFirstSendWaits)
+{
+	EXPECT_EQ(ComputeRehostFlags(STICK_Turns), STICK_Turns | STICK_SendPending | STICK_Rehosted);
+	EXPECT_EQ(ComputeRehostFlags(STICK_Turns | STICK_SendPending), STICK_Turns | STICK_SendPending);
+	EXPECT_EQ(ComputePendingWireFlags(ComputeRehostFlags(STICK_SendPending)), 0);
+	EXPECT_EQ(ComputeRehostFlags(STICK_SendPending | STICK_Rehosted), STICK_SendPending | STICK_Rehosted);
+}
+
+// [MGOOOOOO] A morph or an unmorph (a dead host's too) carries the stick to the new body, a host going takes it to nothing, but a respawn leaves it on the corpse.
+TEST(StickyRehost, ItFollowsANewBodyNotARespawn)
+{
+	EXPECT_TRUE(ComputeStickFollowsSubstitute(false, true));
+	EXPECT_FALSE(ComputeStickFollowsSubstitute(true, true));
+	EXPECT_TRUE(ComputeStickFollowsSubstitute(true, false));
+	EXPECT_TRUE(ComputeStickFollowsSubstitute(false, false));
+}
+
+// [MGOOOOOO] 3 rides 2, which rides 1; 4 rides 1 too; 5 rides nothing.
+std::map<int, int> BodyHosts()
+{
+	return { { 3, 2 }, { 2, 1 }, { 4, 1 } };
+}
+
+TEST(StickyBody, TheRootIsTheTopOfTheChain)
+{
+	const std::map<int, int> hosts = BodyHosts();
+	const auto hostOf = [&hosts](int a) { const auto it = hosts.find(a); return it == hosts.end() ? -1 : it->second; };
+	EXPECT_EQ(ComputeStickRoot(3, hostOf), 1);
+	EXPECT_EQ(ComputeStickRoot(4, hostOf), 1);
+	EXPECT_EQ(ComputeStickRoot(1, hostOf), 1);
+	EXPECT_EQ(ComputeStickRoot(5, hostOf), 5);
+}
+
+TEST(StickyBody, AChainPastItsLimitStopsThere)
+{
+	EXPECT_EQ(ComputeStickRoot(0, [](int a) { return a + 1; }), kMaxChain);
+}
+
+TEST(StickyBody, RidersAndTheirHostsAreOneBody)
+{
+	const std::map<int, int> hosts = BodyHosts();
+	const auto hostOf = [&hosts](int a) { const auto it = hosts.find(a); return it == hosts.end() ? -1 : it->second; };
+	EXPECT_TRUE(ComputeOneBody(3, 1, hostOf));
+	EXPECT_TRUE(ComputeOneBody(1, 3, hostOf));
+	EXPECT_TRUE(ComputeOneBody(3, 4, hostOf));
+	EXPECT_TRUE(ComputeOneBody(2, 1, hostOf));
+	EXPECT_FALSE(ComputeOneBody(3, 5, hostOf));
+	EXPECT_FALSE(ComputeOneBody(5, 6, hostOf));
+	EXPECT_FALSE(ComputeOneBody(3, 3, hostOf));
 }
 
 TEST(StickyViewerAlpha, OnlyTheHostsViewerSeesItFaded)
