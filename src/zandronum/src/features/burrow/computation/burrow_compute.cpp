@@ -521,6 +521,11 @@ bool ComputeBurrowChecksThings(Phase phase)
 	return phase != PHASE_None;
 }
 
+bool ComputeRunsPass(bool moverBurrows, bool thingBurrows)
+{
+	return moverBurrows && thingBurrows;
+}
+
 namespace
 {
 // [MGOOOOOO] The squared distance from the box's middle at u to the point (x, y, z).
@@ -533,7 +538,7 @@ double MiddleDistanceSq(const Flight &f, double u, double x, double y, double z)
 }
 } // namespace
 
-double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z)
+double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, double z, Phase phase)
 {
 	const double lo = 0, hi = p.uOut;
 	if (hi <= lo)
@@ -560,7 +565,13 @@ double ComputeStrikeParam(const Flight &f, const Plan &p, double x, double y, do
 		else
 			a = m1;
 	}
-	return (a + b) / 2;
+	const double nearest = (a + b) / 2;
+	// [MGOOOOOO] What it struck coming out or sinking in stands past that face, where its blast must go off to reach it.
+	if (phase == PHASE_Emerging)
+		return std::min(hi, std::max(nearest, p.uExit + kFaceNudge));
+	if (phase == PHASE_Entering)
+		return std::max(lo, std::min(nearest, p.uEntry - kFaceNudge));
+	return nearest;
 }
 
 int ComputeFaceSide(const Face &face, double dz, bool leaving)
@@ -589,6 +600,11 @@ RunTic ComputeRunTic(const BurrowRun &run)
 	rt.emerging = run.plan.outcome == OUT_Tunnel && (rt.phase == PHASE_Emerging || rt.finished);
 	rt.depth = ComputeBurrowDepth(run.flight, run.plan, rt.phase, rt.u);
 	return rt;
+}
+
+bool ComputeBackToSpawn(int runFlags)
+{
+	return (runFlags & RUN_InBurrowState) && !(runFlags & RUN_InExitState);
 }
 
 bool ComputeBurrowSpent(int burrowCount, int burrowsDone)

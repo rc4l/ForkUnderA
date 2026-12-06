@@ -174,6 +174,33 @@ bool ComputeStickLoops(int self, int host, const std::function<int(int)> &hostOf
 	return false;
 }
 
+int ComputePendingWireFlags(int stickFlags)
+{
+	return (stickFlags & STICK_WireFlags) | ((stickFlags & STICK_Rehosted) ? STICK_Quiet : 0);
+}
+
+bool ComputeStickFollowsSubstitute(bool hostDead, bool hasSubstitute)
+{
+	return !hasSubstitute || !hostDead;
+}
+
+int ComputeStickRoot(int a, const std::function<int(int)> &hostOf)
+{
+	for (int depth = 0; depth < kMaxChain; depth++)
+	{
+		const int up = hostOf(a);
+		if (up < 0)
+			return a;
+		a = up;
+	}
+	return a;
+}
+
+bool ComputeOneBody(int a, int b, const std::function<int(int)> &hostOf)
+{
+	return a != b && ComputeStickRoot(a, hostOf) == ComputeStickRoot(b, hostOf);
+}
+
 int ComputeViewerAlpha(int alpha, bool stuckToViewer, int hostAlpha)
 {
 	if (!stuckToViewer)

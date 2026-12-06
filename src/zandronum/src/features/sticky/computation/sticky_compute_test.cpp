@@ -430,6 +430,57 @@ TEST(StickyLoops, AChainPastItsLimitIsRefused)
 	EXPECT_TRUE(ComputeStickLoops(-5, 0, [](int a) { return a + 1; }));
 }
 
+// [MGOOOOOO] A stick sent for a new body goes quietly with its own wire flags, the machine's own flags left off; any other keeps its quiet as it was.
+TEST(StickyRehost, ANewBodyGoesQuietly)
+{
+	EXPECT_EQ(ComputePendingWireFlags(STICK_Turns | STICK_SendPending | STICK_Rehosted), STICK_Turns | STICK_Quiet);
+	EXPECT_EQ(ComputePendingWireFlags(STICK_Ceiling | STICK_SendPending), STICK_Ceiling);
+	EXPECT_EQ(ComputePendingWireFlags(STICK_Quiet | STICK_Held | STICK_HostPending), STICK_Quiet);
+}
+
+// [MGOOOOOO] A morph or an unmorph carries the stick to the new body, a host going takes it to nothing, but a respawn leaves it on the corpse.
+TEST(StickyRehost, ItFollowsANewBodyNotARespawn)
+{
+	EXPECT_TRUE(ComputeStickFollowsSubstitute(false, true));
+	EXPECT_FALSE(ComputeStickFollowsSubstitute(true, true));
+	EXPECT_TRUE(ComputeStickFollowsSubstitute(true, false));
+	EXPECT_TRUE(ComputeStickFollowsSubstitute(false, false));
+}
+
+// [MGOOOOOO] 3 rides 2, which rides 1; 4 rides 1 too; 5 rides nothing.
+std::map<int, int> BodyHosts()
+{
+	return { { 3, 2 }, { 2, 1 }, { 4, 1 } };
+}
+
+TEST(StickyBody, TheRootIsTheTopOfTheChain)
+{
+	const std::map<int, int> hosts = BodyHosts();
+	const auto hostOf = [&hosts](int a) { const auto it = hosts.find(a); return it == hosts.end() ? -1 : it->second; };
+	EXPECT_EQ(ComputeStickRoot(3, hostOf), 1);
+	EXPECT_EQ(ComputeStickRoot(4, hostOf), 1);
+	EXPECT_EQ(ComputeStickRoot(1, hostOf), 1);
+	EXPECT_EQ(ComputeStickRoot(5, hostOf), 5);
+}
+
+TEST(StickyBody, AChainPastItsLimitStopsThere)
+{
+	EXPECT_EQ(ComputeStickRoot(0, [](int a) { return a + 1; }), kMaxChain);
+}
+
+TEST(StickyBody, RidersAndTheirHostsAreOneBody)
+{
+	const std::map<int, int> hosts = BodyHosts();
+	const auto hostOf = [&hosts](int a) { const auto it = hosts.find(a); return it == hosts.end() ? -1 : it->second; };
+	EXPECT_TRUE(ComputeOneBody(3, 1, hostOf));
+	EXPECT_TRUE(ComputeOneBody(1, 3, hostOf));
+	EXPECT_TRUE(ComputeOneBody(3, 4, hostOf));
+	EXPECT_TRUE(ComputeOneBody(2, 1, hostOf));
+	EXPECT_FALSE(ComputeOneBody(3, 5, hostOf));
+	EXPECT_FALSE(ComputeOneBody(5, 6, hostOf));
+	EXPECT_FALSE(ComputeOneBody(3, 3, hostOf));
+}
+
 TEST(StickyViewerAlpha, OnlyTheHostsViewerSeesItFaded)
 {
 	EXPECT_EQ(ComputeViewerAlpha(65536, false, 32768), 65536);

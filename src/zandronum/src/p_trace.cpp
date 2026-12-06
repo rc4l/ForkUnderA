@@ -39,6 +39,7 @@
 #include "doomstat.h"
 // [BB] New #includes.
 #include "unlagged.h"
+#include "features/sticky/sticky.h"	// [MGOOOOOO] an actor and what rides it are one body
 
 struct FTraceInfo
 {
@@ -534,7 +535,8 @@ cont:
 		}
 
 		// Encountered an actor
-		if (!(in->d.thing->flags & ActorMask) || in->d.thing == IgnoreThis)
+		// [MGOOOOOO] features/sticky: the trace passes what rides the actor it ignores, and what that actor rides.
+		if (!(in->d.thing->flags & ActorMask) || in->d.thing == IgnoreThis || zx::sticky::OneBody(in->d.thing, IgnoreThis))
 		{
 			continue;
 		}
