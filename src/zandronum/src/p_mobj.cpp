@@ -7963,7 +7963,7 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 	if (!(P_TryMove (th, th->x, th->y, false, NULL, tm, true)))
 	{
 		// [MGOOOOOO] features/burrow: fired point-blank into geometry it can burrow, it goes in and lives on, unless +BOUNCEBEFOREBURROW lets an MBF bouncer's bounce below go first.
-		const int fuaSpawnBounces = (MBFGrenade && th->BlockingLine != NULL) ? (BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings) : 0;
+		const int fuaSpawnBounces = (MBFGrenade && th->BlockingLine != NULL) ? static_cast<int> (BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings) : 0;
 		if (th->BlockingMobj == NULL && !zx::burrow::BounceFirst (th, fuaSpawnBounces) && zx::burrow::TryBegin (th))
 			return true;
 		// [RH] Don't explode ripping missiles that spawn inside something
