@@ -68,6 +68,10 @@ CVAR( Bool, sv_unlagged_debugactors, false, 0 )
 bool reconciledGame = false;
 int reconciliationBlockers = 0;
 
+// [Doruk-Aksoy] The shooter and tic slot Reconcile rewound for, so Restore puts the world back after a script's shooter left the game.
+static player_t *reconciledPlayer = NULL;
+static int reconciledIndex = 0;
+
 // To keep track of the shooter's height adjustement.
 fixed_t reconcilledZ;
 
@@ -158,6 +162,8 @@ void UNLAGGED_Reconcile( AActor *actor )
 
 	//find the index
 	const int unlaggedIndex = unlaggedGametic % UNLAGGEDTICS;
+	reconciledPlayer = actor->player;
+	reconciledIndex = unlaggedIndex;
 
 	//reconcile the sectors
 	for (int i = 0; i < numsectors; ++i)
@@ -267,14 +273,15 @@ void UNLAGGED_Restore( AActor *actor )
 		sectors[i].ceilingplane.d = sectors[i].ceilingplane.restoreD;
 	}
 
-	const int unlaggedIndex = UNLAGGED_Gametic( actor->player ) % UNLAGGEDTICS;
+	// [Doruk-Aksoy] Reconcile's shooter and slot, the same as `actor`'s within its tic, and kept when a script's shooter is gone (`actor` NULL).
+	const int unlaggedIndex = reconciledIndex;
 
 	//restore the players
 	for (int i = 0; i < MAXPLAYERS; ++i)
 	{
 		if (playeringame[i] && players[i].mo && !players[i].bSpectating)
 		{
-			if ( players + i != actor->player )
+			if ( players + i != reconciledPlayer )
 			{
 				// [AK] Always restore their height unless it changed during reconciliation (e.g. the player died).
 				if ( players[i].mo->height == players[i].unlaggedHeight[unlaggedIndex] )
@@ -288,7 +295,7 @@ void UNLAGGED_Restore( AActor *actor )
 					continue;
 				}
 			}
-			else if ( actor->x != players[i].restorePos[0] || actor->y != players[i].restorePos[1] || actor->z != reconcilledZ )
+			else if ( actor == NULL || actor->x != players[i].restorePos[0] || actor->y != players[i].restorePos[1] || actor->z != reconcilledZ )
 			{
 				continue;
 			}
