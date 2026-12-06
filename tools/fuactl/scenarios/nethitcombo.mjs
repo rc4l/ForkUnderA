@@ -23,10 +23,10 @@ const DEG = Math.PI / 180;
 const velocity = (deg, speed) => `A_ChangeVelocity(${(speed * Math.cos(deg * DEG)).toFixed(4)}, ${(speed * Math.sin(deg * DEG)).toFixed(4)}, 0, CVF_REPLACE)`;
 const walk = (tid, vx, vy) => [...callFunc(ACSF.SetActorVelocity, [tid, fx(vx), fx(vy), 0, 0, 0]), PCD.DROP];
 
-// [MGOOOOOO] A west room to 512 and an east room from 512 + thick, burrowed only through the wall between them.
-function lane(m, thick = 64) {
+// [MGOOOOOO] A west room to 512 and an east room from 512 + thick to east, burrowed only through the wall between them.
+function lane(m, thick = 64, east = 1088) {
   m.room(0, 0, 512, 512, ROOM, (edge) => ({ side: WALL, line: edge === "east" ? {} : SEALED }));
-  m.room(512 + thick, 0, 1088, 512, ROOM, (edge) => ({ side: WALL, line: edge === "west" ? {} : SEALED }));
+  m.room(512 + thick, 0, east, 512, ROOM, (edge) => ({ side: WALL, line: edge === "west" ? {} : SEALED }));
 }
 const room = (m) => m.room(0, 0, 1088, 512, ROOM, () => ({ side: WALL }));
 
@@ -35,8 +35,9 @@ export const MAPS = {
   // [MGOOOOOO] A sticky drill heading 70 degrees comes out beside a box 18 south of its way out, and sticks to it in the open.
   MAP01: { title: "Struck beside the way out", build: lane, spawn: [["ZXNetBox", FAR + 16, 282, 0], ["ZXNetDrillSteep", ...pathAt(FAR, 300, 70, 500), 32]],
     starts: [[64, 448, 0], [64, 400, 0]], tracked: [["ZXNetDrillSteep", "ZXNetBox"]], server: (a) => stuckAt(a, "ZXNetDrillSteep", (d) => d.x >= FAR, "in the open past x 576") },
-  // [MGOOOOOO] A shootable mine strikes a burrowing carrier's nose and rides it through the wall, the carrier never striking it.
-  MAP02: { title: "On a carrier's nose", build: lane, spawn: [["ZXNetMineHeadOn", 480, 256, 24], ["ZXNetCarrier", 300, 256, 20]],
+  // [MGOOOOOO] A shootable mine strikes a burrowing carrier's nose and rides it through the wall, the carrier never striking it, to the east room's near wall.
+  // [MGOOOOOO] The mine thinks first and the carrier comes at 4, so the mine reaches the nose before the carrier's wider reach of the mine's HitRadius reaches it.
+  MAP02: { title: "On a carrier's nose", build: (m) => lane(m, 64, 720), spawn: [["ZXNetMineHeadOn", 480, 256, 24], ["ZXNetCarrier", 300, 256, 20]],
     starts: [[64, 448, 0], [64, 400, 0]], tracked: [["ZXNetMineHeadOn", "ZXNetCarrier"]],
     server: (a) => [...stuckAt(a, "ZXNetMineHeadOn", (d) => d.x > 620, "through the wall"), ...healthOf(a, "ZXNetMineHeadOn", 10)] },
   // [MGOOOOOO] The server morphs the monster a dart is stuck to, then walks the morphed one north: the dart rides it, on every machine.
@@ -179,7 +180,7 @@ ${body}
 export const DECORATE = [
   flier("ZXNetDrillSteep", `${PROJECTILE}\n  Damage (5)\n  +STICKY\n  +CANBURROW\n  BurrowDistance 256\n  BurrowExitTime 8`, velocity(70, 10)),
   flier("ZXNetMineHeadOn", MINE, velocity(180, 16)),
-  flier("ZXNetCarrier", "  Projectile\n  -NOBLOCKMAP\n  +SHOOTABLE\n  +NOBLOOD\n  +CANBURROW\n  Radius 8\n  Height 16\n  Health 100\n  Damage (1)\n  BurrowDistance 128", velocity(0, 8)),
+  flier("ZXNetCarrier", "  Projectile\n  -NOBLOCKMAP\n  +SHOOTABLE\n  +NOBLOOD\n  +CANBURROW\n  Radius 8\n  Height 16\n  Health 100\n  Damage (1)\n  BurrowDistance 128", velocity(0, 4)),
   flier("ZXNetDart", `${PROJECTILE}\n  +STICKY`, velocity(0, 16)),
   flier("ZXNetDartTurns", `${PROJECTILE}\n  +STICKY\n  +STICKFOLLOWANGLE`, velocity(0, 16)),
   flier("ZXNetDartPastDeath", `${PROJECTILE}\n  +STICKY\n  +STICKPASTDEATH`, velocity(0, 16)),
