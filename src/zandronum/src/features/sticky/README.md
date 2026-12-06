@@ -82,7 +82,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   last, and `StickHostAlpha` on `SetThingProperty`; `tools/data/protocol-snapshot.txt` holds it.
 - `features/net-replication/actorstate.{h,cpp}`: `SendThingStick` and `SendUnstuck`.
 - `sv_main.cpp`: a joiner's full update sends every stick after every actor, and a changed `StickHostAlpha`.
-- `features/net-snapshot/ghostactor.cpp`: `MirrorPose` where `GhostFrame` places a mirror.
+- `features/net-snapshot/ghostactor.{h,cpp}`: `GhostFrame` asks the pose hook `sticky.cpp` installs (`SetMirrorPose`)
+  where it places a mirror, so net-snapshot does not include sticky.
 - `version.h`: SAVEVER 4570; `tools/data/flag-bits-snapshot.txt`: the new bits.
 
 ## Known limits

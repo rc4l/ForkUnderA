@@ -723,6 +723,9 @@ bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
 	return true;
 }
 
+// [MGOOOOOO] net-snapshot asks this for a stuck mirror's pose, so it need not know sticky.
+static const bool s_posesMirrors = (zx::netsnapshot::SetMirrorPose(&MirrorPose), true);
+
 fixed_t ViewerAlpha(const AActor *mo, const AActor *camera)
 {
 	const ZxActorExt &e = mo->Ext();

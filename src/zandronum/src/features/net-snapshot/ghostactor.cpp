@@ -39,7 +39,6 @@
 #include "features/framephase/framephase.h"	// [Kaori-Chani] the loop's own sim and display times
 #include "network.h"
 #include "cl_main.h"		// CLIENT_MoveThing, for the real player actors
-#include "features/sticky/sticky.h"	// [MGOOOOOO] MirrorPose, for a mirror stuck to this client's own body
 #include "tables.h"
 #include "tarray.h"
 #include "zstring.h"
@@ -2730,6 +2729,14 @@ static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it w
 
 static void ghost_Report();
 
+// [MGOOOOOO] Who poses a mirror whose legacy copy is held in place (SetMirrorPose).
+static zx::netsnapshot::MirrorPoseFn g_mirrorPose = NULL;
+
+void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
+{
+	g_mirrorPose = pose;
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -3168,8 +3175,9 @@ void zx::netsnapshot::GhostFrame()
 				(double)hereNow[2] };
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
-		// [MGOOOOOO] features/sticky: one stuck to this client's own body is drawn on the body it predicts, not a ping behind it.
-		zx::sticky::MirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
+		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
+		if (g_mirrorPose != NULL)
+			g_mirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{

@@ -116,7 +116,7 @@ rather than the previous frame's:
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
 7. Places the mirror. A mirror whose legacy copy is stuck takes its pose from its host's drawn actor
-   instead (`zx::sticky::MirrorPose`), so one on the local player's predicted body does not trail
+   instead, through the hook features/sticky installs (`SetMirrorPose`), so one on the local player's predicted body does not trail
    it by the ping. The pose of an extrapolated ghost stops at the first line that blocks its
    class along its path (`ghost_WallStop`, traced once per record); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
@@ -513,7 +513,8 @@ files call this header:
   `ACSScriptExecute` and `ACSSendString`; `RespawnBehindMirror` for an item respawn behind a
   mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
-  host's legacy actor or, without one, its mirror (a `[MGOOOOOO]` line).
+  host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
+  `[MGOOOOOO]` line).
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
