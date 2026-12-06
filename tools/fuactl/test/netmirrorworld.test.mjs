@@ -8,8 +8,8 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B, K_C,
-  K_BLOCK_X, K_STACK, K_SPEED, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove, judgeNServer,
-  N_SPOT, N_TRACE, N_SHIFT }
+  K_BLOCK_X, K_STACK, K_STACK_MAX, K_SPEED, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove,
+  judgeNServer, N_SPOT, N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
 
 test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
@@ -190,22 +190,30 @@ test("netmirrorworld's part J wants trail on a client after the seeker's launche
 });
 
 test("netmirrorworld's part K wants no ball trail stacked where a ball stopped", () => {
+  const trail = (x, y) => ({ c: "MwBallTrail", x, y });
   // [Kaori-Chani] Each lane's flight, a trail a tic from the launcher to the block, then n more
   // at the last one's place.
   const flight = ([sx, sy], n = 0) => [
-    ...Array.from({ length: (sx - K_BLOCK_X) / K_SPEED }, (_, k) => [sx - k * K_SPEED, sy + 0.4]),
-    ...Array.from({ length: n }, () => [K_BLOCK_X + K_SPEED, sy + 0.4])];
-  assert.deepEqual(judgeK([...flight(K_A), ...flight(K_B), ...flight(K_C)]), []);
-  assert.deepEqual(judgeK([...flight(K_A), ...flight(K_B), ...flight(K_C, 2)]),
-    [`K: 3 MwBallTrail within ${K_STACK} of one in ball C's lane, not 1 at most`]);
-  assert.deepEqual(judgeK([...flight(K_A, 1), ...flight(K_C)]), [
-    `K: 2 MwBallTrail within ${K_STACK} of one in ball A's lane, not 1 at most`,
-    "K: no MwBallTrail in ball B's lane"]);
-  // [Kaori-Chani] Two trails K_STACK apart are a stack, and a bit further apart are not.
-  const pair = (gap) => [...flight(K_A), ...flight(K_B), ...flight(K_C), [1500, K_A[1]],
-    [1500 + gap, K_A[1]]];
-  assert.equal(judgeK(pair(K_STACK)).length, 1);
-  assert.deepEqual(judgeK(pair(K_STACK + 0.1)), []);
+    ...Array.from({ length: (sx - K_BLOCK_X) / K_SPEED },
+      (_, k) => trail(sx - k * K_SPEED, sy + 0.4)),
+    ...Array.from({ length: n }, () => trail(K_BLOCK_X + K_SPEED, sy + 0.4))];
+  const lanes = [...flight(K_A), ...flight(K_B), ...flight(K_C)];
+  assert.deepEqual(judgeK(lanes), []);
+  // [Kaori-Chani] A catch-up frame's stack of 2 in flight, or now and then 3, passes.
+  assert.deepEqual(judgeK([...lanes, trail(1000, K_A[1] + 0.4), trail(900, K_B[1] + 0.4),
+    trail(900, K_B[1] + 0.4)]), []);
+  assert.deepEqual(judgeK([...flight(K_A), ...flight(K_B), ...flight(K_C, K_STACK_MAX)]),
+    [`K: 4 MwBallTrail at x 404 in ball C's lane, not 3 at most (its trail from x 1400 to 404,`
+      + " the ball gone)"]);
+  assert.deepEqual(judgeK([...flight(K_A, 5), ...flight(K_C),
+    { c: "MwBall", x: 410.04, y: K_A[1] }]), [
+    "K: 6 MwBallTrail at x 404 in ball A's lane, not 3 at most (its trail from x 1400 to 404,"
+      + " the ball drawn at x 410)", "K: no MwBallTrail in ball B's lane"]);
+  // [Kaori-Chani] A fourth trail K_STACK from three is a stack, and a bit further off is not.
+  const four = (gap) => [...lanes, trail(1500, K_A[1]), trail(1500, K_A[1]), trail(1500, K_A[1]),
+    trail(1500 + gap, K_A[1])];
+  assert.equal(judgeK(four(K_STACK)).length, 1);
+  assert.deepEqual(judgeK(four(K_STACK + 0.1)), []);
   assert.deepEqual(judgeK([]), ["K: no MwBallTrail in ball A's lane",
     "K: no MwBallTrail in ball B's lane", "K: no MwBallTrail in ball C's lane"]);
   const line = (n) => `[snap] missile target: resolved at enter 1, late 0, never 0 | fell back 0`

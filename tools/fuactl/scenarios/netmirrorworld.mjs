@@ -146,10 +146,11 @@ export const SMOKE_LIFE = 20;
 export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
 // [Kaori-Chani] Part K's launchers, the blocks the balls fly west into, near enough the players
 // that a client animates the balls itself, their speed, the tics to A's launcher going and to
-// each stop being read, how near two trails stand to be a stack, how far off a lane a trail is
-// still its ball's, and the stall that makes a frame owe about three tics (86 ms).
+// each stop being read, how near two trails stand to be a stack, the most a lane may stack, how
+// far off a lane a trail is still its ball's, and the stall that makes a frame owe about five and
+// a half tics (156 ms).
 export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4, K_LEAD = 20,
-  K_READ = 350, K_STACK = 0.5, K_LANE = 32, K_STALL_US = 80000;
+  K_READ = 350, K_STACK = 0.5, K_STACK_MAX = 3, K_LANE = 32, K_STALL_US = 150000;
 // [Kaori-Chani] Ball C's launcher, kept as B's is, south of A's lane and of part I's tracers.
 export const K_C = [1400, 70];
 // [Kaori-Chani] Part L's post, near the starts and clear of every other part, and the tics it
@@ -513,26 +514,38 @@ export function castersOf(log) {
   return n;
 }
 
-// [Kaori-Chani] Part K's faults from a client's MwBallTrail places: a burst the advance ran where a
-// mirror stopped stands at one place, where flight trails, even overshot ones, stand apart.
-export function judgeK(trails) {
+// [Kaori-Chani] Part K's faults from a client's rows of its balls and their trail: a stop's burst
+// stacks the tics a frame owes at one place, where a catch-up frame stacks two, now and then three.
+export function judgeK(rows) {
   const faults = [];
+  const at = (x) => Math.round(x * 10) / 10;
   [K_A, K_B, K_C].forEach(([, laneY], i) => {
-    const lane = trails.filter(([, y]) => Math.abs(y - laneY) <= K_LANE);
-    const stack = Math.max(0, ...lane.map(([x, y]) =>
-      lane.filter(([u, v]) => Math.hypot(u - x, v - y) <= K_STACK).length));
-    if (lane.length === 0) faults.push(`K: no MwBallTrail in ball ${"ABC"[i]}'s lane`);
-    else if (stack > 1) {
-      faults.push(`K: ${stack} MwBallTrail within ${K_STACK} of one in ball ${"ABC"[i]}'s lane,`
-        + " not 1 at most");
+    const inLane = (r) => Math.abs(r.y - laneY) <= K_LANE;
+    const lane = rows.filter((r) => (r.c === "MwBallTrail") && inLane(r));
+    const ball = rows.find((r) => (r.c !== "MwBallTrail") && inLane(r));
+    if (lane.length === 0) {
+      faults.push(`K: no MwBallTrail in ball ${"ABC"[i]}'s lane`);
+      return;
+    }
+    let top = { n: 0, x: 0 };
+    for (const t of lane) {
+      const n = lane.filter((u) => Math.hypot(u.x - t.x, u.y - t.y) <= K_STACK).length;
+      if (n > top.n) top = { n, x: t.x };
+    }
+    if (top.n > K_STACK_MAX) {
+      const xs = lane.map((t) => t.x);
+      faults.push(`K: ${top.n} MwBallTrail at x ${at(top.x)} in ball ${"ABC"[i]}'s lane, not`
+        + ` ${K_STACK_MAX} at most (its trail from x ${at(Math.max(...xs))} to`
+        + ` ${at(Math.min(...xs))}, the ball ${ball ? `drawn at x ${at(ball.x)}` : "gone"})`);
     }
   });
   return faults;
 }
 
-// [Kaori-Chani] Where a client's MwBallTrail stand, its own spawns included.
-const ballTrails = async (m) => (await actorRows(m.c, { all: true }))
-  .filter((a) => a.c === "MwBallTrail").map((a) => [a.x, a.y]);
+// [Kaori-Chani] A client's rows of part K's balls and their trail, its own spawns included.
+const K_CLASSES = ["MwBall", "MwBallLoop", "MwBallTrail"];
+const ballRows = async (m) => (await actorRows(m.c, { all: true }))
+  .filter((a) => K_CLASSES.includes(a.c));
 
 // [Kaori-Chani] Part G's faults: what the sparker's mirror spawned by A_SpawnObject and
 // A_SpawnProjectile, and by A_SpawnItemEx, the control, without which mirror spawns ran at all.
@@ -831,15 +844,15 @@ export async function judgeNetplay(set, label, { config }) {
   for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
   const beforeK = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   const casters = [];
-  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US over part K, so each owes the
-  // few tics a busy client's catch-up runs at the stop, well under the ring's 16-tic re-seed.
+  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US over part K, so each owes 5 or 6
+  // tics, a catch-up frame one more, under the advance's 8-tic cap and the ring's 16-tic re-seed.
   for (const m of set.clients) await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
   await cap.exec(sc, `puke ${N.K}`, { quietMs: 300 });
   await cap.waitTics(sc, K_READ + 35);
   for (const m of set.clients) await cap.exec(m.c, "fua_debug_framestall_us 0");
   await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) {
-    add(m, judgeK(await ballTrails(m)));
+    add(m, judgeK(await ballRows(m)));
     casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
     await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   }
