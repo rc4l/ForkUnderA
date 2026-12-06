@@ -2845,7 +2845,7 @@ static QWORD g_msEarlyRaw = 0;
 // [Kaori-Chani] Whether the record waiting to be set is a jump: today's later verdict, taken
 // before the advance with every reach widened by the tics it owes (ComputeMsEarlyBudget).
 static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, unsigned int age,
-	int owed)
+	int owed, int& earlyCase)
 {
 	if ((pRing == NULL) || (pActor->state == NULL))
 		return false;
@@ -2863,9 +2863,14 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget);
 		}
 	}
+	const bool bRests = ghost_RestsAhead(pActor, pWire);
 	const bool bSpawns = ComputeMsAdvanceSpawns(true, pWire != NULL,
-		ComputeMsEarlySeeded(pRing->bSeed, pRing->bFresh, pRing->count),
-		ghost_RestsAhead(pActor, pWire), bResyncs, bReach);
+		ComputeMsEarlySeeded(pRing->bSeed, pRing->bFresh, pRing->count), bRests, bResyncs, bReach);
+	if (fua_csnap_missileprobe)
+	{
+		earlyCase = ComputeProbeEarlyCase(bSpawns, pWire != NULL, pRing->count, bRests, bResyncs,
+			bReach);
+	}
 	++g_msEarlyTests;
 	g_msEarlyRaw += (QWORD)(TIC_GetRawCounter() - start);
 	return bSpawns == false;
@@ -2949,6 +2954,7 @@ static void probe_Record(unsigned int id, AActor* pActor, const SnapGhostPose& p
 		fresh.bMissile = (pActor->flags & MF_MISSILE) != 0;
 		fresh.bDone = false;
 		fresh.nDrawn = 0;
+		fresh.t.bornClientTic = gametic;
 		g_probes[id] = fresh;
 		pP = g_probes.CheckKey(id);
 	}
@@ -3023,6 +3029,16 @@ static void probe_DeathSet(const AActor* pActor, const FState* pState, int route
 	GhostProbe* const pP = (pId != NULL) ? g_probes.CheckKey(*pId) : NULL;
 	if ((pP != NULL) && (pP->pMirror == pActor) && probe_InDeath(pActor, pState))
 		ComputeProbeDeathSet(pP->t, route, verdict);
+}
+
+// [Kaori-Chani] The early test's case for id's probe, taken at the first frame its record names
+// Death.
+static void probe_Early(unsigned int id, const AActor* pActor, const FState* pWire, int earlyCase)
+{
+	GhostProbe* const pP = g_probes.CheckKey(id);
+	if ((pP != NULL) && (pP->pMirror == pActor) && (pP->bDone == false)
+		&& probe_InDeath(pActor, pWire))
+		ComputeProbeEarly(pP->t, earlyCase);
 }
 
 // [Kaori-Chani] The probe's lines for the window, each settled stop judged first; they print
@@ -3726,10 +3742,13 @@ void zx::netsnapshot::GhostFrame()
 				}
 				pRing->lastAnim = gametic;
 			}
+			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.
 			const bool bHold = (pose.stateIdx != g_mirrorSyncedState[id]) && (animTics > 0)
-				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics);
+				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics, earlyCase);
+			if (fua_csnap_missileprobe)
+				probe_Early(id, pActor, pWireState, earlyCase);
 			ghost_AdvanceAnim(pActor, animTics, pRing, bHold);
 
 			// A resync only on a server animation change or an event.

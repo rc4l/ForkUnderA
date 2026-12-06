@@ -33,6 +33,26 @@ static int probe_Law(const SnapProbeRecord &r)
 	return SNAPPROBE_LAW_AGREE;
 }
 
+// [Kaori-Chani] The early test's cases as the lines name them.
+static const char *const g_probeEarly[SNAPPROBE_EARLIES] = {
+	"held", "empty ring", "re-seeded", "explained", "untested", "unseen" };
+
+int zx::netsnapshot::ComputeProbeEarlyCase(bool spawns, bool wireKnown, unsigned int count,
+	bool restsAhead, bool resyncs, bool reachable)
+{
+	if (spawns == false)
+		return SNAPPROBE_EARLY_HELD;
+	if ((wireKnown == false) || restsAhead || resyncs || reachable)
+		return SNAPPROBE_EARLY_EXPLAINED;
+	return (count == 0) ? SNAPPROBE_EARLY_EMPTY : SNAPPROBE_EARLY_RESEEDED;
+}
+
+void zx::netsnapshot::ComputeProbeEarly(SnapProbeTrack &t, int earlyCase)
+{
+	if (t.early == SNAPPROBE_EARLY_UNSEEN)
+		t.early = earlyCase;
+}
+
 bool zx::netsnapshot::ComputeProbeTurned(const fixed_t last[3], const fixed_t now[3], int tics,
 	double lawG)
 {
@@ -195,10 +215,13 @@ bool zx::netsnapshot::ComputeProbeFinish(const SnapProbeTrack &t, SnapProbeTotal
 		++tot.clearBefore;
 	else
 		++tot.clearAfter;
+	++tot.earlyStops[t.early];
 	if (t.trail > 0)
 	{
 		++tot.trailMirrors;
 		tot.trailSpawns += t.trail;
+		++tot.earlyTrails[t.early];
+		tot.earlySpawns[t.early] += t.trail;
 		bLine = true;
 	}
 	return bLine;
@@ -297,11 +320,17 @@ int zx::netsnapshot::ComputeFlightTurn(SnapTurnTrack &t, fixed_t vx, fixed_t vy,
 void zx::netsnapshot::ComputeProbeStopsText(const SnapProbeTotals &tot, const char *top,
 	char *text, unsigned int size)
 {
+	char early[320];
+	int at = 0;
+	for (int k = 0; k < SNAPPROBE_EARLIES; ++k)
+		at += snprintf(early + at, sizeof(early) - at, "%s %s %u/%u/%u", (k == 0) ? "" : ",",
+			g_probeEarly[k], tot.earlyStops[k], tot.earlyTrails[k], tot.earlySpawns[k]);
 	snprintf(text, size, "[snap] missile stops: %u | Death with the stop %u, after it %u"
 		" (avg %.1f, max %u tics), never %u | by event %u, record %u, hard resync %u, unset %u"
 		" | verdict jump %u, seed %u, resync %u, behind %u, undecided %u, hard %u, unnamed %u"
 		" | MF_MISSILE clear with the stop %u, before %u, after %u, never %u"
-		" | trail at the stop %u mirrors, %u spawns | top:%s",
+		" | trail at the stop %u mirrors, %u spawns | early test at Death, stops/trailing/spawns:%s"
+		" | top:%s",
 		tot.stops, tot.deathWith, tot.deathAfter, probe_Avg((double)tot.afterSum, tot.deathAfter),
 		tot.afterMax, tot.deathNever, tot.route[SNAPPROBE_ROUTE_EVENT],
 		tot.route[SNAPPROBE_ROUTE_RECORD], tot.route[SNAPPROBE_ROUTE_HARD],
@@ -309,7 +338,8 @@ void zx::netsnapshot::ComputeProbeStopsText(const SnapProbeTotals &tot, const ch
 		tot.verdict[SNAPPROBE_V_SEED], tot.verdict[SNAPPROBE_V_RESYNC],
 		tot.verdict[SNAPPROBE_V_BEHIND], tot.verdict[SNAPPROBE_V_UNDECIDED],
 		tot.verdict[SNAPPROBE_V_HARD], tot.verdict[SNAPPROBE_V_UNNAMED], tot.clearWith,
-		tot.clearBefore, tot.clearAfter, tot.clearNever, tot.trailMirrors, tot.trailSpawns, top);
+		tot.clearBefore, tot.clearAfter, tot.clearNever, tot.trailMirrors, tot.trailSpawns, early,
+		top);
 }
 
 void zx::netsnapshot::ComputeProbeStopText(const SnapProbeTrack &t, unsigned int id,
@@ -319,7 +349,7 @@ void zx::netsnapshot::ComputeProbeStopText(const SnapProbeTrack &t, unsigned int
 		"not set on the mirror", "by event", "by record", "by hard resync" };
 	static const char *const verdicts[SNAPPROBE_VERDICTS] = {
 		"none", "jump", "seed", "resync", "behind", "undecided", "hard", "unnamed" };
-	char death[96], clear[48];
+	char death[96], clear[48], age[32];
 	if (t.deathTic < 0)
 		snprintf(death, sizeof(death), "no Death");
 	else
@@ -329,8 +359,13 @@ void zx::netsnapshot::ComputeProbeStopText(const SnapProbeTrack &t, unsigned int
 		snprintf(clear, sizeof(clear), "MF_MISSILE never clear");
 	else
 		snprintf(clear, sizeof(clear), "MF_MISSILE clear tic %d", t.clearTic);
+	if (t.bornClientTic < 0)
+		snprintf(age, sizeof(age), "unknown");
+	else
+		snprintf(age, sizeof(age), "%d client tics", t.stopClientTic - t.bornClientTic);
 	snprintf(text, size, "[snap] missile stop %u %s: zero vel tic %d client tic %d | %s | %s"
-		" | trail %u spawns", id, cls, t.stopTic, t.stopClientTic, death, clear, t.trail);
+		" | trail %u spawns | early test %s | age at the stop %s", id, cls, t.stopTic,
+		t.stopClientTic, death, clear, t.trail, g_probeEarly[t.early], age);
 }
 
 void zx::netsnapshot::ComputeProbeGravityText(const SnapProbeTotals &tot, const char *top,

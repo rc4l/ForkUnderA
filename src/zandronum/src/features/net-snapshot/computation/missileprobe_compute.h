@@ -58,6 +58,18 @@ enum
 	SNAPPROBE_LAWS
 };
 
+// [Kaori-Chani] The early test at the frame Death's record reached the advance, and why it spawned.
+enum
+{
+	SNAPPROBE_EARLY_HELD,
+	SNAPPROBE_EARLY_EMPTY,		// the ring was empty
+	SNAPPROBE_EARLY_RESEEDED,	// a gap had re-seeded the ring
+	SNAPPROBE_EARLY_EXPLAINED,	// reachable, a resync, a rest ahead, or not on the wire
+	SNAPPROBE_EARLY_UNTESTED,	// not run: no state change that frame, or no tics owed
+	SNAPPROBE_EARLY_UNSEEN,		// no Death record reached an animating frame
+	SNAPPROBE_EARLIES
+};
+
 // [Kaori-Chani] What ComputeProbeRecord saw in a record, as bits.
 #define SNAPPROBE_STOPPED	1u
 #define SNAPPROBE_TURNED	2u
@@ -98,6 +110,8 @@ struct SnapProbeTrack
 	bool	lawCounted = false;
 	// [Kaori-Chani] The last record's law bits, which the flight after it is drawn by.
 	int		lastLaw = SNAPPROBE_LAW_AGREE;
+	int		early = SNAPPROBE_EARLY_UNSEEN;	// [Kaori-Chani] the early test's case at Death
+	int		bornClientTic = -1;				// [Kaori-Chani] the client tic the probe began it
 };
 
 // A window's totals, the lines' numbers.
@@ -110,6 +124,9 @@ struct SnapProbeTotals
 	unsigned int	verdict[SNAPPROBE_VERDICTS] = { 0 };
 	unsigned int	clearWith = 0, clearBefore = 0, clearAfter = 0, clearNever = 0;
 	unsigned int	trailMirrors = 0, trailSpawns = 0;
+	// [Kaori-Chani] The stops, trailing mirrors and their spawns, by the early test's case.
+	unsigned int	earlyStops[SNAPPROBE_EARLIES] = { 0 };
+	unsigned int	earlyTrails[SNAPPROBE_EARLIES] = { 0 }, earlySpawns[SNAPPROBE_EARLIES] = { 0 };
 	unsigned int	gravMirrors = 0, gravOffClass = 0, gravLawBits = 0, gravLawGrav = 0;
 	unsigned int	onN = 0, offN = 0;
 	double			onSum = 0, onMax = 0, offSum = 0, offMax = 0;
@@ -146,6 +163,14 @@ enum
 };
 
 namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] The early test's case from its inputs and its decision, spawns: held, else what
+// besides the ring let it spawn, else the ring, empty or re-seeded.
+int ComputeProbeEarlyCase(bool spawns, bool wireKnown, unsigned int count, bool restsAhead,
+	bool resyncs, bool reachable);
+
+// [Kaori-Chani] Notes the early test's case on a track, the first frame's alone.
+void ComputeProbeEarly(SnapProbeTrack &t, int earlyCase);
 
 // [Kaori-Chani] Whether a velocity differs by more than a QuantVel step from the last one's carried
 // `tics` on by the law, whose Z change per tic is lawG.

@@ -225,6 +225,28 @@ TEST(ProbeMarks, ATrailCountsOnlyFromTheStopUntilDeath)
 	EXPECT_EQ(1u, t.trail);
 }
 
+TEST(ProbeEarly, TheCaseFollowsTheDecisionAndTheRingComesLast)
+{
+	EXPECT_EQ(SNAPPROBE_EARLY_HELD, ComputeProbeEarlyCase(false, true, 2, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EMPTY, ComputeProbeEarlyCase(true, true, 0, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_RESEEDED, ComputeProbeEarlyCase(true, true, 3, false, false, false));
+	// [Kaori-Chani] Anything besides the ring that let it spawn comes first.
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED,
+		ComputeProbeEarlyCase(true, false, 0, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED, ComputeProbeEarlyCase(true, true, 0, true, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED, ComputeProbeEarlyCase(true, true, 3, false, true, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED, ComputeProbeEarlyCase(true, true, 0, false, false, true));
+}
+
+TEST(ProbeEarly, OnlyTheFirstFramesCaseIsKept)
+{
+	SnapProbeTrack t;
+	EXPECT_EQ(SNAPPROBE_EARLY_UNSEEN, t.early);
+	ComputeProbeEarly(t, SNAPPROBE_EARLY_UNTESTED);
+	ComputeProbeEarly(t, SNAPPROBE_EARLY_HELD);
+	EXPECT_EQ(SNAPPROBE_EARLY_UNTESTED, t.early);
+}
+
 TEST(ProbeMarks, AStopSettlesAfterItsTics)
 {
 	SnapProbeTrack t;
@@ -263,6 +285,8 @@ TEST(ProbeFinish, DeathWithTheStopEarnsNoLine)
 	EXPECT_EQ(2u, tot.verdict[SNAPPROBE_V_JUMP]);
 	EXPECT_EQ(1u, tot.clearWith);
 	EXPECT_EQ(1u, tot.clearBefore);
+	EXPECT_EQ(2u, tot.earlyStops[SNAPPROBE_EARLY_UNSEEN]);
+	EXPECT_EQ(0u, tot.earlyTrails[SNAPPROBE_EARLY_UNSEEN]);
 }
 
 TEST(ProbeFinish, ALateOrMissingDeathOrATrailEarnsALine)
@@ -288,9 +312,14 @@ TEST(ProbeFinish, ALateOrMissingDeathOrATrailEarnsALine)
 	EXPECT_EQ(3u, tot.route[SNAPPROBE_ROUTE_NONE]);
 	t.deathTic = 10;
 	t.trail = 3;
+	t.early = SNAPPROBE_EARLY_RESEEDED;
 	EXPECT_TRUE(ComputeProbeFinish(t, tot));
 	EXPECT_EQ(1u, tot.trailMirrors);
 	EXPECT_EQ(3u, tot.trailSpawns);
+	EXPECT_EQ(1u, tot.earlyStops[SNAPPROBE_EARLY_RESEEDED]);
+	EXPECT_EQ(1u, tot.earlyTrails[SNAPPROBE_EARLY_RESEEDED]);
+	EXPECT_EQ(3u, tot.earlySpawns[SNAPPROBE_EARLY_RESEEDED]);
+	EXPECT_EQ(3u, tot.earlyStops[SNAPPROBE_EARLY_UNSEEN]);
 }
 
 TEST(ProbeDrawnOff, BetweenTwoPlacesItIsInterpolated)
@@ -392,6 +421,13 @@ TEST(ProbeText, TheStopsLineCarriesEveryCount)
 	tot.clearWith = 395;
 	tot.trailMirrors = 12;
 	tot.trailSpawns = 31;
+	tot.earlyStops[SNAPPROBE_EARLY_HELD] = 300;
+	tot.earlyStops[SNAPPROBE_EARLY_EMPTY] = 9;
+	tot.earlyTrails[SNAPPROBE_EARLY_EMPTY] = 8;
+	tot.earlySpawns[SNAPPROBE_EARLY_EMPTY] = 20;
+	tot.earlyStops[SNAPPROBE_EARLY_UNSEEN] = 103;
+	tot.earlyTrails[SNAPPROBE_EARLY_UNSEEN] = 4;
+	tot.earlySpawns[SNAPPROBE_EARLY_UNSEEN] = 11;
 	char text[1024];
 	ComputeProbeStopsText(tot, " BaronBall 9", text, sizeof(text));
 	const std::string s(text);
@@ -400,7 +436,9 @@ TEST(ProbeText, TheStopsLineCarriesEveryCount)
 		" | verdict jump 301, seed 0,"));
 	EXPECT_NE(std::string::npos, s.find("| MF_MISSILE clear with the stop 395, before 0, after 0"));
 	EXPECT_NE(std::string::npos,
-		s.find("| trail at the stop 12 mirrors, 31 spawns | top: BaronBall 9"));
+		s.find("| trail at the stop 12 mirrors, 31 spawns | early test at Death,"
+		" stops/trailing/spawns: held 300/0/0, empty ring 9/8/20, re-seeded 0/0/0, explained 0/0/0,"
+		" untested 0/0/0, unseen 103/4/11 | top: BaronBall 9"));
 	SnapProbeTotals none;
 	ComputeProbeStopsText(none, " none", text, sizeof(text));
 	EXPECT_NE(std::string::npos, std::string(text).find("(avg 0.0, max 0 tics)"));
@@ -417,11 +455,16 @@ TEST(ProbeText, AStopsOwnLineSaysWhatCameAndHow)
 	t.verdict = SNAPPROBE_V_SEED;
 	t.clearTic = 50;
 	t.trail = 3;
+	t.early = SNAPPROBE_EARLY_EMPTY;
+	t.bornClientTic = 148;
 	char text[512];
 	ComputeProbeStopText(t, 812, "Rocket", text, sizeof(text));
 	EXPECT_STREQ("[snap] missile stop 812 Rocket: zero vel tic 50 client tic 160 | Death tic 52"
-		" client tic 161, by record, verdict seed | MF_MISSILE clear tic 50 | trail 3 spawns",
-		text);
+		" client tic 161, by record, verdict seed | MF_MISSILE clear tic 50 | trail 3 spawns"
+		" | early test empty ring | age at the stop 12 client tics", text);
+	t.bornClientTic = -1;
+	ComputeProbeStopText(t, 812, "Rocket", text, sizeof(text));
+	EXPECT_NE(std::string::npos, std::string(text).find("| age at the stop unknown"));
 	t.deathTic = -1;
 	t.clearTic = -1;
 	ComputeProbeStopText(t, 812, "Rocket", text, sizeof(text));

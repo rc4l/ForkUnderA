@@ -315,6 +315,13 @@ group isn't taken.
   `MF_MISSILE` clear against the stop; and the trail, with the classes most often late, missing or
   trailing. Up to 8 stops a window with a late or missing Death or a trail get a
   `[snap] missile stop` line of their own, each server tic beside the client tic it arrived on.
+- **The early test's case** is taken at the first frame the mirror's record names Death, and the
+  stops line splits its stops, trailing mirrors and their spawns by it, as does each stop's line,
+  with the mirror's age at the stop in client tics since the probe began it. The case is `held`,
+  or, when the advance spawned, `explained` (the state was reachable, a resync, a rest ahead, or
+  not on the wire), else `empty ring` or `re-seeded`, a gap's re-seed. It is `untested` when the
+  test didn't run that frame, with no state change or no tics owed, and `unseen` when no Death
+  record reached an animating frame.
 - **`[snap] missile gravity`** counts the mirrors, those whose props gravity is off their class's,
   and those whose records' law bits disagree with the class's `MF_NOGRAVITY`: gravity bits on a
   class without gravity, or straight bits on one with it. At each flight record it reads the place
@@ -330,6 +337,7 @@ group isn't taken.
   own record aside) and in straight flight.
 
 `ComputeProbeRecord` takes a record into the track, with `ComputeProbeTurned` for a turn.
+`ComputeProbeEarlyCase` reads the early test's case and `ComputeProbeEarly` notes it.
 `ComputeProbeDeathSet`, `ComputeProbeMissileClear` and `ComputeProbeTrailSpawn` mark it, and
 `ComputeProbeSettled` and `ComputeProbeFinish` judge it. `ComputeProbeDrawnOff` reads the drawn
 place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravityText` and
