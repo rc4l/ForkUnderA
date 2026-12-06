@@ -37,14 +37,14 @@ static int probe_Law(const SnapProbeRecord &r)
 static const char *const g_probeEarly[SNAPPROBE_EARLIES] = {
 	"held", "empty ring", "re-seeded", "explained", "untested", "unseen" };
 
-int zx::netsnapshot::ComputeProbeEarlyCase(bool spawns, bool wireKnown, unsigned int count,
+int zx::netsnapshot::ComputeProbeEarlyCase(bool spawns, bool wireKnown, bool fresh,
 	bool restsAhead, bool resyncs, bool reachable)
 {
 	if (spawns == false)
 		return SNAPPROBE_EARLY_HELD;
 	if ((wireKnown == false) || restsAhead || resyncs || reachable)
 		return SNAPPROBE_EARLY_EXPLAINED;
-	return (count == 0) ? SNAPPROBE_EARLY_EMPTY : SNAPPROBE_EARLY_RESEEDED;
+	return fresh ? SNAPPROBE_EARLY_EMPTY : SNAPPROBE_EARLY_RESEEDED;
 }
 
 void zx::netsnapshot::ComputeProbeEarly(SnapProbeTrack &t, int earlyCase)

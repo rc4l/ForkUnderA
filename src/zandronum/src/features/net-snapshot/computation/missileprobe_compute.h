@@ -62,7 +62,7 @@ enum
 enum
 {
 	SNAPPROBE_EARLY_HELD,
-	SNAPPROBE_EARLY_EMPTY,		// the ring was empty
+	SNAPPROBE_EARLY_EMPTY,		// a fresh ring, read as seeded while empty before the fix
 	SNAPPROBE_EARLY_RESEEDED,	// a gap had re-seeded the ring
 	SNAPPROBE_EARLY_EXPLAINED,	// reachable, a resync, a rest ahead, or not on the wire
 	SNAPPROBE_EARLY_UNTESTED,	// not run: no state change that frame, or no tics owed
@@ -165,9 +165,9 @@ enum
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] The early test's case from its inputs and its decision, spawns: held, else what
-// besides the ring let it spawn, else the ring, empty or re-seeded.
-int ComputeProbeEarlyCase(bool spawns, bool wireKnown, unsigned int count, bool restsAhead,
-	bool resyncs, bool reachable);
+// besides the ring let it spawn, else the ring, fresh (empty) or re-seeded.
+int ComputeProbeEarlyCase(bool spawns, bool wireKnown, bool fresh, bool restsAhead, bool resyncs,
+	bool reachable);
 
 // [Kaori-Chani] Notes the early test's case on a track, the first frame's alone.
 void ComputeProbeEarly(SnapProbeTrack &t, int earlyCase);

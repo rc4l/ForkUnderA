@@ -52,7 +52,7 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
   hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
   ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47, argsPost: 48, hidden: 49,
-  launcherC: 50, ballC: 51, blockC: 52 };
+  launcherC: 50, ballC: 51, blockC: 52, launcherD: 53, ballD: 54, blockD: 55 };
 // [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
 // fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
 export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
@@ -153,6 +153,9 @@ export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4,
   K_READ = 350, K_STACK = 0.5, K_STACK_MAX = 3, K_LANE = 32, K_STALL_US = 150000;
 // [Kaori-Chani] Ball C's launcher, kept as B's is, south of A's lane and of part I's tracers.
 export const K_C = [1400, 70];
+// [Kaori-Chani] Ball D's launcher, 42 from its block, so it flies 4 tics and hits on the 5th: about
+// one stalled frame, so the frame making its mirror sees it fly and the next sees its Death.
+export const K_D = [442, 600];
 // [Kaori-Chani] Part L's post, near the starts and clear of every other part, and the tics it
 // stands under its first TID before the server changes it.
 export const L_SPOT = [500, 900], L_LEAD = 35;
@@ -264,7 +267,7 @@ const serverJ = () => [...callFunc(ACSF.SpawnForced, [S.MwLauncher, ...J_SPOT.ma
   .flatMap(num), SPAWN_PROJECTILE, PCD.DELAYDIRECT, J_LEAD,
   ...callSpecial(SPECIAL.Thing_Remove, [TID.launcher]), ...executeAlways(N.CL_J, num(0), num(0)),
   PCD.DELAYDIRECT, J_TICS + 35, ...callSpecial(SPECIAL.Thing_Remove, [TID.seeker]), PCD.TERMINATE];
-// [Kaori-Chani] Part K: three balls fired west into their blocks, A's launcher removed in flight so
+// [Kaori-Chani] Part K: four balls fired west into their blocks, A's launcher removed in flight so
 // A hits with no target, the rest removed once each client has read its lanes.
 const WEST = 128;
 const fireBall = (launcher, block, spot, ball, cls = S.MwBall) => [...callFunc(ACSF.SpawnForced,
@@ -273,9 +276,10 @@ const fireBall = (launcher, block, spot, ball, cls = S.MwBall) => [...callFunc(A
   ...[launcher, cls, WEST, K_SPEED * 8, 0, 0, ball].flatMap(num), SPAWN_PROJECTILE];
 const serverK = () => [...fireBall(TID.launcherA, TID.blockA, K_A, TID.ballA),
   ...fireBall(TID.launcherB, TID.blockB, K_B, TID.ballB),
-  ...fireBall(TID.launcherC, TID.blockC, K_C, TID.ballC, S.MwBallLoop), PCD.DELAYDIRECT, K_LEAD,
+  ...fireBall(TID.launcherC, TID.blockC, K_C, TID.ballC, S.MwBallLoop),
+  ...fireBall(TID.launcherD, TID.blockD, K_D, TID.ballD), PCD.DELAYDIRECT, K_LEAD,
   ...callSpecial(SPECIAL.Thing_Remove, [TID.launcherA]), PCD.DELAYDIRECT, K_READ - K_LEAD + 70,
-  ...[TID.launcherB, TID.launcherC, TID.blockA, TID.blockB, TID.blockC]
+  ...[TID.launcherB, TID.launcherC, TID.launcherD, TID.blockA, TID.blockB, TID.blockC, TID.blockD]
   .flatMap((tid) => callSpecial(SPECIAL.Thing_Remove, [tid])), PCD.TERMINATE];
 // [Kaori-Chani] Part L: a post spawned under one TID and moved to another by Thing_ChangeTID, a
 // TID changed after spawn, which no other netplay scenario does; its read counts by each TID.
@@ -515,16 +519,17 @@ export function castersOf(log) {
 }
 
 // [Kaori-Chani] Part K's faults from a client's rows of its balls and their trail: a stop's burst
-// stacks the tics a frame owes at one place, where a catch-up frame stacks two, now and then three.
+// stacks the tics a frame owes at one place, where a catch-up frame stacks two, now and then three;
+// held, ball D lays none, so its lane alone may be empty.
 export function judgeK(rows) {
   const faults = [];
   const at = (x) => Math.round(x * 10) / 10;
-  [K_A, K_B, K_C].forEach(([, laneY], i) => {
+  [K_A, K_B, K_C, K_D].forEach(([, laneY], i) => {
     const inLane = (r) => Math.abs(r.y - laneY) <= K_LANE;
     const lane = rows.filter((r) => (r.c === "MwBallTrail") && inLane(r));
     const ball = rows.find((r) => (r.c !== "MwBallTrail") && inLane(r));
     if (lane.length === 0) {
-      faults.push(`K: no MwBallTrail in ball ${"ABC"[i]}'s lane`);
+      if (i < 3) faults.push(`K: no MwBallTrail in ball ${"ABCD"[i]}'s lane`);
       return;
     }
     let top = { n: 0, x: 0 };
@@ -534,7 +539,7 @@ export function judgeK(rows) {
     }
     if (top.n > K_STACK_MAX) {
       const xs = lane.map((t) => t.x);
-      faults.push(`K: ${top.n} MwBallTrail at x ${at(top.x)} in ball ${"ABC"[i]}'s lane, not`
+      faults.push(`K: ${top.n} MwBallTrail at x ${at(top.x)} in ball ${"ABCD"[i]}'s lane, not`
         + ` ${K_STACK_MAX} at most (its trail from x ${at(Math.max(...xs))} to`
         + ` ${at(Math.min(...xs))}, the ball ${ball ? `drawn at x ${at(ball.x)}` : "gone"})`);
     }

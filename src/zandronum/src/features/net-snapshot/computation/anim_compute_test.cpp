@@ -76,11 +76,10 @@ TEST(SnapshotAnim, AnAdvanceKeepsItsSpawnersUnlessAJumpWaits)
 // re-seed reads as seeded to the early test.
 TEST(SnapshotAnim, AFreshRingIsNotSeededToTheEarlyTest)
 {
-	EXPECT_FALSE(ComputeMsEarlySeeded(true, true, 1)) << "one looping state, never left";
-	EXPECT_TRUE(ComputeMsEarlySeeded(true, false, 1)) << "re-seeded by a gap";
-	EXPECT_TRUE(ComputeMsEarlySeeded(true, true, 0));
-	EXPECT_TRUE(ComputeMsEarlySeeded(false, false, 0));
-	EXPECT_FALSE(ComputeMsEarlySeeded(false, false, 3));
+	EXPECT_FALSE(ComputeMsEarlySeeded(true, true)) << "a new mirror's, or one looping state's";
+	EXPECT_TRUE(ComputeMsEarlySeeded(true, false)) << "re-seeded by a gap";
+	EXPECT_FALSE(ComputeMsEarlySeeded(false, false)) << "a record has set its state";
+	EXPECT_FALSE(ComputeMsEarlySeeded(false, true));
 }
 
 TEST(SnapshotAnim, AnEmptyMirrorSpawnRingNeverResyncs)

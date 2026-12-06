@@ -227,15 +227,19 @@ TEST(ProbeMarks, ATrailCountsOnlyFromTheStopUntilDeath)
 
 TEST(ProbeEarly, TheCaseFollowsTheDecisionAndTheRingComesLast)
 {
-	EXPECT_EQ(SNAPPROBE_EARLY_HELD, ComputeProbeEarlyCase(false, true, 2, false, false, false));
-	EXPECT_EQ(SNAPPROBE_EARLY_EMPTY, ComputeProbeEarlyCase(true, true, 0, false, false, false));
-	EXPECT_EQ(SNAPPROBE_EARLY_RESEEDED, ComputeProbeEarlyCase(true, true, 3, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_HELD, ComputeProbeEarlyCase(false, true, true, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EMPTY, ComputeProbeEarlyCase(true, true, true, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_RESEEDED,
+		ComputeProbeEarlyCase(true, true, false, false, false, false));
 	// [Kaori-Chani] Anything besides the ring that let it spawn comes first.
 	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED,
-		ComputeProbeEarlyCase(true, false, 0, false, false, false));
-	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED, ComputeProbeEarlyCase(true, true, 0, true, false, false));
-	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED, ComputeProbeEarlyCase(true, true, 3, false, true, false));
-	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED, ComputeProbeEarlyCase(true, true, 0, false, false, true));
+		ComputeProbeEarlyCase(true, false, true, false, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED,
+		ComputeProbeEarlyCase(true, true, true, true, false, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED,
+		ComputeProbeEarlyCase(true, true, false, false, true, false));
+	EXPECT_EQ(SNAPPROBE_EARLY_EXPLAINED,
+		ComputeProbeEarlyCase(true, true, true, false, false, true));
 }
 
 TEST(ProbeEarly, OnlyTheFirstFramesCaseIsKept)

@@ -197,9 +197,11 @@ age up to 8 tics, with the mirror placed where it was then. A record naming a st
 can't reach, as a missile's Death after a hit, holds back the spawners of the advance before it
 (`ComputeMsAdvanceSpawns`, each reach widened by the advance's tics in `ComputeMsEarlyBudget`),
 counted as `after a jump` beside the early test's runs and time. The early test reads a ring as
-seeded only when it is empty or a gap re-seeded it (`ComputeMsEarlySeeded`): a new ring's seed is
-its start, which a missile flying one looping state never leaves, as no record changes its state
-before Death. A missile action that would spawn
+seeded only when a gap re-seeded it (`ComputeMsEarlySeeded`): a new ring's seed is its start. It is
+still empty on a new mirror's first frames, made on a frame that owes no tics, so a missile that
+hits before the mirror's next frame is tested from its spawn state alone. A missile flying one
+looping state never leaves it, as no record changes its state before Death. A missile action that
+would spawn
 on the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
 (`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
 snapshot never carries. A moving missile with no target aims back along its velocity instead:
@@ -319,7 +321,8 @@ group isn't taken.
   stops line splits its stops, trailing mirrors and their spawns by it, as does each stop's line,
   with the mirror's age at the stop in client tics since the probe began it. The case is `held`,
   or, when the advance spawned, `explained` (the state was reachable, a resync, a rest ahead, or
-  not on the wire), else `empty ring` or `re-seeded`, a gap's re-seed. It is `untested` when the
+  not on the wire), else `empty ring`, a fresh ring, which the rule no longer reads as seeded,
+  or `re-seeded`, a gap's re-seed. It is `untested` when the
   test didn't run that frame, with no state change or no tics owed, and `unseen` when no Death
   record reached an animating frame.
 - **`[snap] missile gravity`** counts the mirrors, those whose props gravity is off their class's,
@@ -665,8 +668,8 @@ the 100% line gate:
   the snap distance at and past its edge, and a walker at four frames a tic updating every tic and
   every two).
 - `computation/anim_compute_test.cpp`, keyed by int: the mirror spawn ring (an empty ring, re-entry,
-  the wrap, the window and an endless state), a fresh ring not seeded to the early test where a
-  gap's re-seed and an empty ring are, and the shadow verdict (each bucket's edges, and each
+  the wrap, the window and an endless state), a fresh ring not seeded to the early test, empty or
+  not, where a gap's re-seed is, and the shadow verdict (each bucket's edges, and each
   verdict over a loop, a chain that ends, a state with no successor and the walk's last step).
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors

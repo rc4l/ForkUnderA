@@ -2865,10 +2865,10 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 	}
 	const bool bRests = ghost_RestsAhead(pActor, pWire);
 	const bool bSpawns = ComputeMsAdvanceSpawns(true, pWire != NULL,
-		ComputeMsEarlySeeded(pRing->bSeed, pRing->bFresh, pRing->count), bRests, bResyncs, bReach);
+		ComputeMsEarlySeeded(pRing->bSeed, pRing->bFresh), bRests, bResyncs, bReach);
 	if (fua_csnap_missileprobe)
 	{
-		earlyCase = ComputeProbeEarlyCase(bSpawns, pWire != NULL, pRing->count, bRests, bResyncs,
+		earlyCase = ComputeProbeEarlyCase(bSpawns, pWire != NULL, pRing->bFresh, bRests, bResyncs,
 			bReach);
 	}
 	++g_msEarlyTests;

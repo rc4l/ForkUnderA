@@ -26,9 +26,9 @@ bool zx::netsnapshot::ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown,
 		|| reachable;
 }
 
-bool zx::netsnapshot::ComputeMsEarlySeeded(bool seed, bool fresh, unsigned int count)
+bool zx::netsnapshot::ComputeMsEarlySeeded(bool seed, bool fresh)
 {
-	return (count == 0) || (seed && (fresh == false));
+	return seed && (fresh == false);
 }
 
 unsigned int zx::netsnapshot::ComputeShadowBucket(int gapTics)

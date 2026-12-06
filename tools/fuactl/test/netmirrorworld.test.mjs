@@ -7,7 +7,8 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeFServer, J_SPOT, J_SPEED, J_LEAD, J_TICS,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
-  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B, K_C,
+  serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf, K_A, K_B,
+  K_C, K_D,
   K_BLOCK_X, K_STACK, K_STACK_MAX, K_SPEED, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove,
   judgeNServer, N_SPOT, N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
@@ -209,6 +210,11 @@ test("netmirrorworld's part K wants no ball trail stacked where a ball stopped",
     { c: "MwBall", x: 410.04, y: K_A[1] }]), [
     "K: 6 MwBallTrail at x 404 in ball A's lane, not 3 at most (its trail from x 1400 to 404,"
       + " the ball drawn at x 410)", "K: no MwBallTrail in ball B's lane"]);
+  // [Kaori-Chani] Ball D may lay nothing, held, but not its first frame's tics at its stop.
+  assert.deepEqual(judgeK([...lanes, ...Array.from({ length: 5 }, () => trail(420, K_D[1]))]),
+    ["K: 5 MwBallTrail at x 420 in ball D's lane, not 3 at most (its trail from x 420 to 420,"
+      + " the ball gone)"]);
+  assert.deepEqual(judgeK([...lanes, trail(438, K_D[1]), trail(434, K_D[1])]), []);
   // [Kaori-Chani] A fourth trail K_STACK from three is a stack, and a bit further off is not.
   const four = (gap) => [...lanes, trail(1500, K_A[1]), trail(1500, K_A[1]), trail(1500, K_A[1]),
     trail(1500 + gap, K_A[1])];
@@ -225,11 +231,12 @@ test("netmirrorworld's part K wants no ball trail stacked where a ball stopped",
 test("netmirrorworld's balls fly clear of everything an earlier part places", () => {
   const things = [B_SPOT, ...BARRELS, LANE_BARREL, VICTIM, SPARKER, TRACER_SPOT,
     ...ZOMBIES.map((x) => [x, SHOOTER_Y])];
-  for (const [sx, sy] of [K_A, K_B, K_C])
+  for (const [sx, sy] of [K_A, K_B, K_C, K_D])
     for (const [x, y] of things)
       assert.ok((x < K_BLOCK_X - 64) || (x > sx + 64) || (Math.abs(y - sy) > 64),
         `${x}, ${y} in ${sx}, ${sy}'s path`);
   assert.ok(Math.hypot(K_BLOCK_X - SHOOTER_X, K_A[1] - SHOOTER_Y) < 500, "near the players");
+  assert.ok(Math.hypot(K_D[0] - SHOOTER_X, K_D[1] - SHOOTER_Y) < 500, "D near the players");
 });
 
 test("netmirrorworld's part L wants the retagged post by its new TID alone", () => {
@@ -246,7 +253,8 @@ test("netmirrorworld's part L post stands clear of every other part's things and
   for (const [x, y] of things)
     assert.ok(Math.hypot(x - L_SPOT[0], y - L_SPOT[1]) > 64, `${x}, ${y}`);
   assert.ok(Math.abs(L_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
-  for (const [, y] of [K_A, K_B, K_C]) assert.ok(Math.abs(L_SPOT[1] - y) > 64, "off the balls' lanes");
+  for (const [, y] of [K_A, K_B, K_C, K_D])
+    assert.ok(Math.abs(L_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's part M wants the args the second SetThingSpecial left", () => {
@@ -262,7 +270,8 @@ test("netmirrorworld's part M post stands clear of every other part's things and
   for (const [x, y] of things)
     assert.ok(Math.hypot(x - M_SPOT[0], y - M_SPOT[1]) > 64, `${x}, ${y}`);
   assert.ok(Math.abs(M_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
-  for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(M_SPOT[1] - y) > 64, "off the balls' lanes");
+  for (const [, y] of [K_A, K_B, K_D])
+    assert.ok(Math.abs(M_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's part N wants the post gone by every route on its remover alone", () => {
@@ -306,7 +315,8 @@ test("netmirrorworld's part N post and its trace stand clear of every other part
   }
   assert.ok(N_SHIFT < N_TRACE / 2, "the shaken post stays on the trace");
   assert.ok(Math.abs(N_SPOT[1] - J_SPOT[1]) > 64, "off the seeker's lane");
-  for (const [, y] of [K_A, K_B]) assert.ok(Math.abs(N_SPOT[1] - y) > 64, "off the balls' lanes");
+  for (const [, y] of [K_A, K_B, K_D])
+    assert.ok(Math.abs(N_SPOT[1] - y) > 64, "off the balls' lanes");
 });
 
 test("netmirrorworld's seeker flies clear of everything an earlier part places", () => {
