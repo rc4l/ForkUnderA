@@ -1,9 +1,9 @@
-// [MGOOOOOO] Burrowing, sticky and polygon-hit projectiles together on a server (features/burrow, features/sticky, features/hitshape): a sticky drill struck beside its way out, a shootable mine on a burrowing carrier's nose, a dart on a monster the server morphs and unmorphs, a dart turning with an octagon, two shootable drills crossing in a wall, a dart kept on the player's corpse through a respawn, and a mine on the player's front their own bullet passes, hosted with a player and an observer on the legacy and snapshot netcodes and at 100 ms: exit 0 when the server's own outcome is right and every client's copy keeps the server's offset from its own copy of its host and rests where the server's does.
+// [MGOOOOOO] Burrowing, sticky and polygon-hit projectiles together on a server (features/burrow, features/sticky, features/hitshape): a sticky drill struck beside its way out, a shootable mine on a burrowing carrier's nose, a dart on a monster the server morphs and unmorphs (by script and by its death, and one stuck at its spawn the tic the monster is morphed), a dart turning with an octagon, two shootable drills crossing in a wall, a dart kept on the player's corpse through a respawn, and a mine on the player's front their own bullet passes, hosted with a player and an observer on the legacy and snapshot netcodes and at 100 ms: exit 0 when the server's own outcome is right and every client's copy keeps the server's offset from its own copy of its host and rests where the server's does.
 //
 // usage:  node scenarios/nethitcombo.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { acsScripts, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
+import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { pathAt } from "./hitcombo.mjs";
@@ -13,6 +13,8 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", tex
 const WALL = { texturemiddle: "STARTAN2" };
 const SEALED = { blockprojectiles: true };
 const SPOT_TID = 10;
+// [MGOOOOOO] The tid of a map's first spot that nothing is spawned at.
+const EXTRA_SPOT_TID = 60;
 const ACTOR_TID = 100;
 const T = (n) => ACTOR_TID + n;
 const ONE = 65536;
@@ -22,6 +24,9 @@ const FAR = 576;
 const DEG = Math.PI / 180;
 const velocity = (deg, speed) => `A_ChangeVelocity(${(speed * Math.cos(deg * DEG)).toFixed(4)}, ${(speed * Math.sin(deg * DEG)).toFixed(4)}, 0, CVF_REPLACE)`;
 const walk = (tid, vx, vy) => [...callFunc(ACSF.SetActorVelocity, [tid, fx(vx), fx(vy), 0, 0, 0]), PCD.DROP];
+// [MGOOOOOO] MorphActor's styles undoing a morph when the morphed body dies, and the original living on.
+const MRF_UNDOBYDEATH = 0x200;
+const MRF_UNDOBYDEATHSAVES = 0x800;
 
 // [MGOOOOOO] A west room to 512 and an east room from 512 + thick to east, burrowed only through the wall between them.
 function lane(m, thick = 64, east = 1088) {
@@ -62,11 +67,21 @@ export const MAPS = {
   // [MGOOOOOO] A shootable mine stuck on the player's front; the player's own bullet passes it.
   MAP08: { title: "The player's own bullet", build: room, spawn: [["ZXNetTurret", 200, 256, 0]], starts: [[512, 256, 180], [64, 448, 0]], fires: true,
     tracked: [["ZXNetMinePlayer", "player"]], server: (a) => [...stuckAt(a, "ZXNetMinePlayer", () => true, "on the player"), ...healthOf(a, "ZXNetMinePlayer", 10)] },
+  // [MGOOOOOO] Morphed by a morph its death undoes and survives, then killed and the original walked east: the dart rides the original again.
+  MAP09: { title: "Unmorphed by death", build: room, spawn: [["ZXNetMonster", 300, 256, 0], ["ZXNetDart", 100, 256, 24]], starts: [[64, 448, 0], [64, 400, 0]],
+    after: [PCD.DELAYDIRECT, 30, ...morph(T(0), MRF_UNDOBYDEATH | MRF_UNDOBYDEATHSAVES), PCD.DELAYDIRECT, 30, ...callSpecial(SPECIAL.Thing_Damage, [T(0), 100000, 0]),
+      PCD.DELAYDIRECT, 5, ...walk(T(0), 4, 0)],
+    tracked: [["ZXNetDart", "ZXNetMonster"]], server: (a) => onHostAt(a, "ZXNetDart", "ZXNetMonster", (dx, dy) => Math.abs(dy) < 1 && dx < -19 && dx > -24) },
+  // [MGOOOOOO] The server's script fires a dart from a spot touching the monster, so it sticks at its spawn, and morphs the monster in the same tic: the stick's first send, not a quiet one, puts every copy in its Stick state on the morphed body.
+  MAP10: { title: "Stuck at its spawn, then morphed", build: room, spawn: [["ZXNetMonster", 300, 256, 0]], spots: [[274, 256, 24]], strings: ["ZXNetDart"],
+    starts: [[64, 448, 0], [64, 400, 0]], after: (strings) => [...push(EXTRA_SPOT_TID, strings.indexOf("ZXNetDart"), 0, 16 * 8, 0, 0, 0), PCD.SPAWNPROJECTILE, ...morph(T(0))],
+    tracked: [["ZXNetDart", "ZXNetMorphed"]], stuckOnEvery: ["ZXNetDart"],
+    server: (a) => onHostAt(a, "ZXNetDart", "ZXNetMorphed", (dx, dy) => Math.abs(dy) < 1 && dx < -10 && dx > -24) },
 };
 
-// [MGOOOOOO] ACS MorphActor turning tid into ZXNetMorphed, by the string table's indices.
-function morph(tid) {
-  return [...push(tid, 0, 1, 0, 0, 0, 0), PCD.MORPHACTOR, PCD.DROP];
+// [MGOOOOOO] ACS MorphActor turning tid into ZXNetMorphed in style, by the string table's indices.
+function morph(tid, style = 0) {
+  return [...push(tid, 0, 1, 0, style, 0, 0), PCD.MORPHACTOR, PCD.DROP];
 }
 
 // [MGOOOOOO] The script's strings: an empty class name, then the morph's monster class.
@@ -137,6 +152,10 @@ export function judgeCopies(map, server, client) {
     const apart = Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z);
     if (apart > REST_UNITS) faults.push(`its ${cls} rests at (${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}), ${apart.toFixed(1)} from the server's`);
   }
+  for (const cls of MAPS[map].stuckOnEvery || []) {
+    const c = one(client, cls);
+    if (c && c.sprite !== STUCK) faults.push(`its ${cls} shows ${c.sprite}, not its Stick state`);
+  }
   return faults;
 }
 
@@ -144,6 +163,7 @@ export function buildMap(map) {
   const m = new UdmfMap();
   MAPS[map].build(m);
   MAPS[map].spawn.forEach(([, x, y, height], i) => m.thing({ x, y, height, angle: 0, type: THING.MapSpot, id: SPOT_TID + i }));
+  (MAPS[map].spots || []).forEach(([x, y, height], i) => m.thing({ x, y, height, angle: 0, type: THING.MapSpot, id: EXTRA_SPOT_TID + i }));
   MAPS[map].starts.forEach(([x, y, angle], i) => m.thing({ x, y, angle, type: i + 1 }));
   return m;
 }
@@ -260,12 +280,13 @@ Actor ZXNetFireBullet : CustomInventory
 `,
 ].join("");
 
-// [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east with tids from ACTOR_TID, then runs its after code.
+// [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east with tids from ACTOR_TID, then runs its after code (or the code after(strings) gives).
 export function behavior(map) {
-  const { spawn, after = [] } = MAPS[map];
-  const strings = [...MORPH_STRINGS, ...spawn.map(([cls]) => cls)];
+  const { spawn, after = [], strings: extra = [] } = MAPS[map];
+  const strings = [...MORPH_STRINGS, ...spawn.map(([cls]) => cls), ...extra];
   const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [MORPH_STRINGS.length + i, SPOT_TID + i, T(i), 0]), PCD.DROP]);
-  return acsScripts([{ code: [...code, ...after, PCD.TERMINATE], open: false, number: 1 }], strings, { enhanced: true });
+  const tail = typeof after === "function" ? after(strings) : after;
+  return acsScripts([{ code: [...code, ...tail, PCD.TERMINATE], open: false, number: 1 }], strings, { enhanced: true });
 }
 
 export function buildNetHitComboPk3() {

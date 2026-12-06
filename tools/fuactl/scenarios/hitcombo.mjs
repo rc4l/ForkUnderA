@@ -1,4 +1,4 @@
-// [MGOOOOOO] Burrowing, sticky and polygon-hit projectiles together (features/burrow, features/sticky, features/hitshape): darts stuck to polygon dummies past a box's corner and on a flat side, drills coming out beside polygon dummies, sticky drills striking as they come out, the player's polygon body struck in the open, through a wall and from under a 3D floor, shootable projectiles' own polygon hit boxes, riders on a burrowing carrier, and point-blank spawns into a door, a dummy and a wall: exit 0 when each does what the three features' rules say together.
+// [MGOOOOOO] Burrowing, sticky and polygon-hit projectiles together (features/burrow, features/sticky, features/hitshape): darts stuck to polygon dummies past a box's corner and on a flat side, drills coming out beside polygon dummies, sticky drills striking as they come out, the player's polygon body struck in the open, through a wall and from under a 3D floor, shootable projectiles' own polygon hit boxes, riders on a burrowing carrier, point-blank spawns into a door, a dummy, a wall, a horizon and a floor, saves mid-tunnel, morphs undone by death, and riders the player's autoaim and fall pass: exit 0 when each does what the three features' rules say together.
 //
 // usage:  node scenarios/hitcombo.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -32,6 +32,10 @@ const health = (tid) => [...push(tid, APROP.Health), PCD.GETACTORPROPERTY];
 // [MGOOOOOO] The tid MAP10's mine takes once it sticks to the player.
 const MINE_TID = 150;
 const setPosition = (tid, x, y, z) => [...push(tid, fx(x), fx(y), fx(z), 0), PCD.SETACTORPOSITION, PCD.DROP];
+// [MGOOOOOO] MorphActor's styles undoing a morph when the morphed body dies, the original dying too or living on.
+const MRF = { UNDOBYDEATH: 0x200, UNDOBYDEATHSAVES: 0x800 };
+const give = (strings, name) => [...push(strings.indexOf(name), 1), PCD.GIVEINVENTORY];
+const kill = (tid) => callSpecial(SPECIAL.Thing_Damage, [tid, 100000, 0]);
 
 // [MGOOOOOO] A number as DECORATE reads it, to four places.
 const num = (v) => (Math.abs(v) < 5e-5 ? "0" : String(Number(v.toFixed(4))));
@@ -134,7 +138,9 @@ export const MAPS = {
     player: { x: 64, y: 1400, angle: 0 }, spawn: [["ZXDummy", 200, 200, 0], ["ZXNetStickyDrill", ...startFor(200, 200, 45, 24, 150), 24]],
     after: [...push(T(0), APROP.HitSides, 8), PCD.SETACTORPROPERTY] },
   // [MGOOOOOO] Saved at tic 60 and loaded mid-combination: a dart on a carrier inside a wall, a steep sticky drill mid-tunnel beside a box, two shootable drills crossing inside a wall, a mine on the player's front that their bullet and rocket pass after the load, and a dart riding an octagon turned before the save and after it.
-  MAP12: { title: "Saved mid-combination", saveAt: 60, build: savedMap, player: { x: 512, y: laneY(3) + 256, angle: 180 }, before: playerBody(),
+  // [MGOOOOOO] midRun: each burrower's spawn index and the x it must stand between, inside its wall, as the save is made.
+  MAP12: { title: "Saved mid-combination", saveAt: 60, midRun: [[0, 512, 576], [3, 512, 576], [4, 512, 640], [5, 512, 640]],
+    build: savedMap, player: { x: 512, y: laneY(3) + 256, angle: 180 }, before: playerBody(),
     strings: ["ZXFireBullet", "ZXFireRocket"], spawn: [
       ["ZXCarrier", 300, laneY(0) + 192, 20], ["ZXDartRider", 100, laneY(0) + 192, 24],
       ["ZXDummy", ...besideDummy(laneY(1), BESIDE_70), 0], ["ZXStickyDrillSteepLate", ...besideStart(laneY(1), BESIDE_70, 500), 32],
@@ -155,7 +161,33 @@ export const MAPS = {
     ["ZXDummyWide", 576 + 300, 256, 0], ["ZXMineTurns", 576 + 100, 256, 24],
     ["ZXDummyOct", 1152 + 300, 256, 0], ["ZXDartFaces", 1152 + 100, 256, 24],
   ], after: (strings) => scriptChecks(turnSteps(strings)) },
+  // [MGOOOOOO] Morphs undone by death: a dart on a monster whose morph saves it rides the living original, a +STICKPASTDEATH dart stays on the corpse of one whose morph does not, and a mine on a morphed player saved by it is on the player's own body again.
+  MAP15: { title: "Unmorphed by death", build: deathMorphMap, player: { x: 1088, y: 256, angle: 180 }, before: playerBody(),
+    strings: ["ZXMorphedDummy", "ZXMorphedPlayer", ""], spawn: [
+      ["ZXMorphTarget", 300, 256, 0], ["ZXDartAtMorph", 100, 256, 24],
+      ["ZXMorphTargetMortal", 300, laneY(1) + 256, 0], ["ZXDartPastDeath", 100, laneY(1) + 256, 24],
+      ["ZXTurretMine", 776, 256, 0],
+    ], after: (strings) => scriptChecks(deathMorphSteps(strings)) },
+  // [MGOOOOOO] The player fires point-blank (the player-missile spawn): a sticky dart into a shut door rides it as it opens, and one against a horizon, which its spawn destroys, never sticks.
+  MAP16: { title: "The player point-blank", build: playerBlankMap, player: { x: 495, y: 128, angle: 0 }, strings: ["ZXFireDartDoor", "ZXFireDartHorizon"], spawn: [],
+    after: (strings) => scriptChecks([{ delay: 10 }, { run: give(strings, "ZXFireDartDoor") }, { delay: 10 }, { run: callSpecial(SPECIAL.Door_Open, [DOOR_TAG, 64, 0]) },
+      { delay: 10 }, { run: setPosition(0, 495, laneY(1) + 128, 0) }, { delay: 2 }, { run: give(strings, "ZXFireDartHorizon") }]) },
+  // [MGOOOOOO] Fired steeply down beside a doorway that lowers the ceiling, its spawn step 7.5 east and 13 down to under the floor with its box over the doorway's line but its centre short of it: it sticks to the floor, not to that line.
+  MAP17: { title: "Point-blank into the floor", build: (m) => doorLane(m, 0, 72, 0), spawn: [["ZXShooterDown", 502, 128, 0]] },
+  // [MGOOOOOO] With autoaim on, a shootable mine stuck low on the player's front is passed by their aim, which finds the dummy beyond it.
+  MAP18: { title: "Autoaim past a rider", console: ["autoaim 35"], build: (m) => m.room(0, 0, 1024, 512, ROOM, () => ({ side: WALL })),
+    player: { x: 512, y: 256, angle: 180 }, before: playerBody(), strings: ["ZXFireBullet"], spawn: [["ZXDummy", 64, 256, 0], ["ZXTurretMineLow", 200, 256, 0]],
+    after: (strings) => scriptChecks([{ delay: 40 }, { run: give(strings, "ZXFireBullet") }, { delay: 3 }, { words: health(MINE_TID), op: "==", want: 10 }]) },
+  // [MGOOOOOO] A solid rider stuck just ahead of the player, who is pushed off a ledge toward it each tic: they fall to the floor below, standing on no part of their own body.
+  MAP19: { title: "A solid rider off a ledge", build: ledgeMap, player: { x: 492, y: 256, angle: 0 }, before: playerBody(), spawn: [["ZXSolidRider", 300, 256, 0]],
+    after: () => scriptChecks([{ delay: 10 }, ...Array.from({ length: 20 }, () => [{ run: pushEast(12) }, { delay: 1 }]).flat(), { delay: 2 },
+      { words: [...push(0), PCD.GETACTORZ], op: "==", want: 0 }]) },
 };
+
+// [MGOOOOOO] The player's velocity set to speed east, keeping what they fall at.
+function pushEast(speed) {
+  return [...callFunc(ACSF.SetActorVelocity, [0, fx(speed), 0, callFunc(ACSF.GetActorVelZ, [0]), 0, 0]), PCD.DROP];
+}
 
 function shift(dx, [x, y]) {
   return [x + dx, y];
@@ -225,6 +257,18 @@ function morphSteps(strings) {
     { run: [...unmorph(T(0)), ...unmorph(0)] }, { delay: 3 }, ...bodyChecks(4, 0)];
 }
 
+// [MGOOOOOO] MAP15's script: once the darts and the mine have stuck, the monsters and the player morphed to be undone by death (the first monster and the player saved by it), killed, and each stick checked on the body it is on now.
+function deathMorphSteps(strings) {
+  const S = (name) => strings.indexOf(name);
+  const morph = (tid, player, monster, style) => [...push(tid, S(player), S(monster), 0, style, S(""), S("")), PCD.MORPHACTOR, PCD.DROP];
+  const saves = MRF.UNDOBYDEATH | MRF.UNDOBYDEATHSAVES;
+  const walk = callFunc(ACSF.SetActorVelocity, [T(0), 0, fx(4), 0, 0, 0]).concat(PCD.DROP);
+  return [{ delay: 35 }, { run: [...morph(T(0), "", "ZXMorphedDummy", saves), ...morph(T(2), "", "ZXMorphedDummy", MRF.UNDOBYDEATH), ...morph(0, "ZXMorphedPlayer", "", saves)] },
+    { delay: 3 }, { run: [...kill(T(0)), ...kill(T(2)), ...kill(0)] }, { delay: 3 },
+    { words: kept(T(0), INFO.Count), op: "==", want: 1 }, { words: kept(T(2), INFO.Count), op: "==", want: 1 }, { words: kept(0, INFO.Count), op: "==", want: 1 },
+    { words: health(T(0)), op: ">", want: 0 }, { words: health(T(2)), op: "<", want: 1 }, { run: walk }, onOffset(T(1), T(0), 15)];
+}
+
 // [MGOOOOOO] MAP14's script: the first octagon turned 45 then 180 degrees, its dart checked at each; the 16-gon turned round and shot from where its mine was, then from where it went.
 function turnSteps(strings) {
   const { spot, shoot } = shooting(strings);
@@ -251,6 +295,45 @@ function savedMap(m) {
 function morphMap(m) {
   m.room(0, 0, 512, 512, ROOM, () => ({ side: WALL }));
   m.room(576, 0, 1600, 512, ROOM, () => ({ side: WALL }));
+}
+
+// [MGOOOOOO] MAP15's rooms: MAP13's, and a second monster's room north of the first.
+function deathMorphMap(m) {
+  morphMap(m);
+  m.room(0, laneY(1), 512, laneY(1) + 512, ROOM, () => ({ side: WALL }));
+}
+
+// [MGOOOOOO] A west room, a doorway sector from 512 to 576 whose ceiling is at ceiling (0 for a shut door), and a room past it, 256 tall from y0.
+function doorLane(m, y0, ceiling, tag) {
+  const west = m.sector(ROOM), door = m.sector({ ...ROOM, heightceiling: ceiling, ...(tag ? { id: tag } : {}) }), east = m.sector(ROOM);
+  m.wall(0, y0, 0, y0 + 256, west, WALL);
+  m.wall(0, y0 + 256, 512, y0 + 256, west, WALL);
+  m.opening(512, y0 + 256, 512, y0, west, door, { texturetop: "BIGDOOR2" }, { texturetop: "BIGDOOR2" });
+  m.wall(512, y0, 0, y0, west, WALL);
+  m.wall(512, y0 + 256, 576, y0 + 256, door, WALL);
+  m.opening(576, y0 + 256, 576, y0, door, east, { texturetop: "BIGDOOR2" }, { texturetop: "BIGDOOR2" });
+  m.wall(576, y0, 512, y0, door, WALL);
+  m.wall(576, y0 + 256, 1088, y0 + 256, east, WALL);
+  m.wall(1088, y0 + 256, 1088, y0, east, WALL);
+  m.wall(1088, y0, 576, y0, east, WALL);
+}
+
+// [MGOOOOOO] MAP16's rooms: a shut door's lane, and a room whose east wall is a horizon.
+function playerBlankMap(m) {
+  doorLane(m, laneY(0), 0, DOOR_TAG);
+  m.room(0, laneY(1), 512, laneY(1) + 256, ROOM, (edge) => ({ side: WALL, line: edge === "east" ? { special: SPECIAL.Line_Horizon } : {} }));
+}
+
+// [MGOOOOOO] MAP19's rooms: a ledge 64 high to x 512, the floor below it on to 1024.
+function ledgeMap(m) {
+  const ledge = m.sector({ ...ROOM, heightfloor: 64 }), below = m.sector(ROOM);
+  m.wall(0, 0, 0, 512, ledge, WALL);
+  m.wall(0, 512, 512, 512, ledge, WALL);
+  m.opening(512, 512, 512, 0, ledge, below, {}, { texturebottom: "STARTAN2" });
+  m.wall(512, 0, 0, 0, ledge, WALL);
+  m.wall(512, 512, 1024, 512, below, WALL);
+  m.wall(1024, 512, 1024, 0, below, WALL);
+  m.wall(1024, 0, 512, 0, below, WALL);
 }
 
 // [MGOOOOOO] count rooms 512 square in a row, 64 apart.
@@ -348,16 +431,17 @@ const onActor = (vel, cond = "StuckTo == 1") => [spawn(1, vel), fly(), when("Sti
 // [MGOOOOOO] Past every actor, stuck to a wall as cond says.
 const onWall = (vel, cond) => [spawn(1, vel), fly(), when("Stick.Wall", cond, "Hold"), HOLD, forbidden("Stick.Actor"), forbidden("Death")];
 
-// [MGOOOOOO] A shooter (not a monster, nor friendly) firing one missile east at once, counting it in need times first, as one stuck or burrowing at its spawn never runs its Spawn state.
-const shooter = (name, missile, need = 1) => actor(name, "  Radius 4\n  Height 16\n  +NOGRAVITY", [
-  `  Spawn:\n${Array.from({ length: need }, (_, i) => `    TNT1 A 0 ${i ? "" : "NoDelay "}${IN}`).join("\n")}\n    TNT1 A 0 A_CustomMissile("${missile}", 32, 0, 0, CMF_AIMDIRECTION)\n    TNT1 A -1\n    Stop`]);
+// [MGOOOOOO] A shooter (not a monster, nor friendly) firing one missile east at once from height up, pitch degrees up, counting it in need times first, as one stuck or burrowing at its spawn never runs its Spawn state.
+// [MGOOOOOO] Its radius is how far its missile's spawn may step it forward.
+const shooter = (name, missile, need = 1, { radius = 4, height = 32, pitch = 0 } = {}) => actor(name, `  Radius ${radius}\n  Height 16\n  +NOGRAVITY`, [
+  `  Spawn:\n${Array.from({ length: need }, (_, i) => `    TNT1 A 0 ${i ? "" : "NoDelay "}${IN}`).join("\n")}\n    TNT1 A 0 A_CustomMissile("${missile}", ${height}, 0, 0, CMF_AIMDIRECTION, ${pitch})\n    TNT1 A -1\n    Stop`]);
 
-// [MGOOOOOO] A dummy 16 wide and 56 high that no shot moves; one that must be hit counts out at its first pain (and walks east after it when it walks), one that must not counts in at each.
-function dummy(name, extra, { hit = true, walks = false } = {}) {
+// [MGOOOOOO] A dummy 16 wide and 56 high that no shot moves; one that must be hit counts out at its first pain (and walks east after it when it walks), one that must not counts in at each; a mortal one leaves a corpse.
+function dummy(name, extra, { hit = true, walks = false, mortal = false } = {}) {
   const pain = hit ? `    TROO A 0 A_JumpIf(user_hit, "Hurt")\n    TROO A 0 A_SetUserVar("user_hit", 1)\n    TROO A 0 ${OUT}` : `    TROO A 0 ${IN}`;
   const hurt = walks ? "    TROO A 1 A_ChangeVelocity(2, 0, 0, CVF_REPLACE)\n    Loop" : "    TROO A -1\n    Stop";
   return actor(name, `  Radius 16\n  Height 56\n  Health 1000\n  Mass 100000\n  PainChance 256\n  +SOLID\n  +SHOOTABLE\n  +NOBLOOD\n  +DONTTHRUST\n${extra}  var int user_hit;`, [
-    `  Spawn:\n${hit ? `    TROO A 0 NoDelay ${IN}\n` : ""}    TROO A -1\n    Stop`, `  Pain:\n${pain}`, `  Hurt:\n${hurt}`]);
+    `  Spawn:\n${hit ? `    TROO A 0 NoDelay ${IN}\n` : ""}    TROO A -1\n    Stop`, `  Pain:\n${pain}`, `  Hurt:\n${hurt}`, ...(mortal ? ["  Death:\n    TROO M -1\n    Stop"] : [])]);
 }
 
 // [MGOOOOOO] A flight counted by nothing of its own, what it strikes judging it.
@@ -411,7 +495,8 @@ export const DECORATE = [
   actor("ZXMineShot", MINE, [spawn(2, velocity(0, 16)), fly(), when("Stick.Wall", "x > 1000", "Hold"), HOLD, reached("Death")]),
   actor("ZXMineWest", MINE, [spawn(2, velocity(180, 16)), fly(), when("Stick.Wall", `x < ${FAR + 16}`, "Hold"), HOLD, reached("Pain", "Hold"), forbidden("Death")]),
   actor("ZXDrillAtMine", DRILL, [later(1, 40, velocity(0, 10)), fly(), when("Death", `x >= ${FAR}`)]),
-  actor("ZXCarrier", CARRIER, [spawn(1, velocity(0, 4)), fly("x > 640", "Through"), reached("Through", "Flown"), `  Flown:\n${STAY}`]),
+  // [MGOOOOOO] It explodes on its lane's sealed far wall and stays there, so what rides its nose keeps a host.
+  actor("ZXCarrier", CARRIER, [spawn(1, velocity(0, 4)), fly("x > 640", "Through"), reached("Through", "Flown"), `  Flown:\n${STAY}`, "  Death:\n    BAL1 C -1\n    Stop"]),
   actor("ZXDartRider", `${DART}`, [spawn(1, velocity(0, 16)), fly(), `  Stick.Actor:\n    BAL1 A 1 A_JumpIf(x > 620 && StuckTo == 1, "Through")\n    Loop`, reached("Through"), forbidden("Stick.Wall")]),
   actor("ZXMineRider", MINE, [spawn(1, velocity(0, 16)), fly(), `  Stick.Actor:\n    BAL1 A 1 A_JumpIf(x > 620 && StuckTo == 1, "Through")\n    Loop`, reached("Through"), forbidden("Stick.Wall")]),
   // [MGOOOOOO] Stuck on the nose of the carrier coming at it, it rides through the wall ahead of it, the carrier never striking it.
@@ -449,6 +534,58 @@ export const DECORATE = [
   actor("ZXNetStickyDrill", `${STICKY_DRILL}\n  Speed 20`, [go(velocity(45, 20)), fly(), HOLD.replace("Hold", "Stick")]),
   // [MGOOOOOO] MAP09: the player's sticky drill, counted in by the trigger that fires it.
   actor("ZXPlayerStickyDrill", STICKY_DRILL, ["  Spawn:\n    BAL1 A -1\n    Stop", when("Stick.Actor", `x >= ${FAR - 4}`, "Hold"), HOLD, forbidden("Death")]),
+  // [MGOOOOOO] MAP15: a monster whose morph does not save it, leaving a corpse, and a dart kept on that corpse.
+  dummy("ZXMorphTargetMortal", "  Monster\n  fua_HitSides 8\n", { mortal: true }),
+  actor("ZXDartPastDeath", `${DART}\n  +STICKPASTDEATH`, onActor(velocity(0, 16))),
+  // [MGOOOOOO] MAP16: against a horizon its spawn destroys it, so it explodes there and never sticks; counted in by the trigger that fires it.
+  actor("ZXDartHorizon", `${DART}\n  Radius 12`, ["  Spawn:\n    BAL1 A -1\n    Stop", forbidden("Stick"), reached("Death")]),
+  // [MGOOOOOO] MAP17: fired 60 degrees down from 8 up by a shooter of radius 16, whose spawn step puts it under the floor.
+  shooter("ZXShooterDown", "ZXDartDown", 1, { radius: 16, height: 8, pitch: -60 }),
+  actor("ZXDartDown", "  Projectile\n  Radius 4\n  Height 8\n  Speed 30\n  Damage (1)\n  +STICKY", ["  Spawn:\n    BAL1 A -1\n    Stop", when("Stick.Floor", "StuckTo == 3", "Hold"), HOLD,
+    forbidden("Stick.Wall"), forbidden("Death")]),
+  // [MGOOOOOO] MAP19: a solid rider stuck 30 ahead of the player and 24 up, 6 short of their box.
+  actor("ZXSolidRider", "  Radius 8\n  Height 16\n  +SOLID\n  +NOGRAVITY", [spawn(1, "A_fua_Stick(AAPTR_PLAYER1, FUA_STICK_OFFSET, 30, 0, 24)"), fly("StuckTo == 1", "Stuck"),
+    reached("Stuck")]),
+  `
+Actor ZXFireDartDoor : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 ${IN}
+    TNT1 A 0 ${IN}
+    TNT1 A 0 A_FireCustomMissile("ZXDartBlankDoor", 0, 0)
+    Stop
+  }
+}
+
+Actor ZXFireDartHorizon : CustomInventory
+{
+  States
+  {
+  Pickup:
+    TNT1 A 0 ${IN}
+    TNT1 A 0 A_FireCustomMissile("ZXDartHorizon", 0, 0)
+    Stop
+  }
+}
+
+// [MGOOOOOO] MAP18: a turret whose mine sticks on the player's front from 20 up, where autoaim would find it.
+Actor ZXTurretMineLow
+{
+  Radius 8
+  Height 32
+  +NOGRAVITY
+  States
+  {
+  Spawn:
+    TNT1 A 5
+    TNT1 A 0 A_CustomMissile("ZXMinePlayer", 20, 0, 0, CMF_AIMDIRECTION)
+    TNT1 A -1
+    Stop
+  }
+}
+`,
   `
 Actor ZXFireStickyDrill : CustomInventory
 {
@@ -603,7 +740,7 @@ export function buildHitComboPk3(maps = Object.keys(MAPS)) {
 export const COUNTER = { command: COUNTER_CVAR, label: "projectiles, dummies and checks that did not burrow, stick, strike or ride right",
   pattern: `"${COUNTER_CVAR}" is "(-?\\d+)"`, ceiling: 0, floor: 0 };
 
-// [MGOOOOOO] Past the slowest map: the carriers through MAP07's walls by tic 100, MAP06's second drill, check and 30-tic hold by 110.
+// [MGOOOOOO] Past the slowest map: the carriers through MAP07's walls by tic 100, MAP06's second drill, check and 30-tic hold by 110, MAP15's checks by 110.
 export const HOLD_TICS = 180;
 
 // [MGOOOOOO] The maps the run judges; one played by hand is left out.
@@ -611,26 +748,42 @@ export const JUDGED = Object.keys(MAPS).filter((map) => !MAPS[map].manual);
 
 export const SIDES = [{ name: "hitcombo", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
 
-// [MGOOOOOO] Each map's script run with god mode off, which the launch's sandbox turned on and the player's body must take hits without, then held while its actors and checks run and judged by its counter, naming its script's failed checks.
+// [MGOOOOOO] The burrowers of a map's midRun that do not stand inside their walls now, by state.actors, as the save is about to be made.
+async function notMidRun(c, map) {
+  const { actors } = await c.rpc("state.actors", { limit: 100000 });
+  return (MAPS[map].midRun || []).flatMap(([i, lo, hi]) => {
+    const a = actors.find((x) => x.tid === T(i));
+    return a && a.x > lo && a.x < hi ? [] : [`${MAPS[map].spawn[i][0]} at x ${a ? a.x : "(gone)"} when saved, not inside ${lo}-${hi}`];
+  });
+}
+
+// [MGOOOOOO] Each map's console lines and script run with god mode off, which the launch's sandbox turned on and the player's body must take hits without, then judged by its counter HOLD_TICS after the puke went in, naming its script's failed checks.
 export async function judgeLaunch(c, inst, label) {
   const map = label.split(" ")[0];
   const exec = (text) => cap.exec(c, text, { quietMs: 400 });
   const god = await ensureCheat(c, CHEATS.find((ch) => ch.command === "god"), cap, false);
   if (god.on !== false) return { line: `FAIL ${map}: god mode could not be turned off (${JSON.stringify(god)})`, failed: 1 };
+  for (const line of MAPS[map].console || []) await exec(line);
+  // [MGOOOOOO] Waits count on the map's own clock from where the puke went in, as the puke's wait for quiet lets the world run on and a load restores the clock.
+  const start = Number((await c.rpc("sim.tic", {})).leveltime);
   await exec("puke 1");
   // [MGOOOOOO] A map saved mid-combination is loaded back a few tics after the save, its scripts and actors going on from there.
   const saveAt = MAPS[map].saveAt || 0;
+  let late = [];
   if (saveAt) {
-    await cap.waitTics(c, saveAt);
+    await cap.waitLevelTime(c, start + saveAt);
+    late = await notMidRun(c, map);
     await exec("save fuactl_hitcombo.zds");
     await cap.waitTics(c, 5);
     await exec("load fuactl_hitcombo.zds");
     await cap.waitInLevel(c, undefined, { pressThrough: true });
   }
-  await cap.waitTics(c, HOLD_TICS - saveAt, { timeoutMs: holdWaitMs(HOLD_TICS) });
+  await cap.waitLevelTime(c, start + HOLD_TICS, { timeoutMs: holdWaitMs(HOLD_TICS) });
   const verdict = judgeCounter(map, await exec(COUNTER.command), COUNTER);
   const failures = Number(new RegExp(`"${FAILURES_CVAR}" is "(-?\\d+)"`).exec(await exec(FAILURES_CVAR))?.[1] ?? 0);
-  return failures ? { ...verdict, line: `${verdict.line}; script checks failed: ${failedChecks(failures).join(", ")}` } : verdict;
+  const notes = [...(failures ? [`script checks failed: ${failedChecks(failures).join(", ")}`] : []), ...late];
+  if (!notes.length) return verdict;
+  return { line: `${late.length ? verdict.line.replace(/^PASS/, "FAIL") : verdict.line}; ${notes.join("; ")}`, failed: late.length ? 1 : verdict.failed };
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "hitcombo", wad: buildHitComboPk3(), maps: JUDGED, sides: SIDES, judgeLaunch }), compareEachLaunch);
