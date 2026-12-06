@@ -62,12 +62,15 @@ struct FCompileContext
 	const PClass *cls;
 	bool lax;
 	bool isconst;
+	// [Doruk-Aksoy] In a weapon's or an item's state, where self is the player and cls only the state's owner.
+	bool selfAmbiguous;
 
 	FCompileContext(const PClass *_cls = NULL, bool _lax = false, bool _isconst = false)
 	{
 		cls = _cls;
 		lax = _lax;
 		isconst = _isconst;
+		selfAmbiguous = false;
 	}
 
 	PSymbol *FindInClass(FName identifier)
@@ -674,8 +677,10 @@ public:
 	FxExpression *classx;
 	PSymbolVariable *membervar;
 	bool AddressRequested;
+	// [Doruk-Aksoy] The class self must be of for membervar's offset to hold, set where self is ambiguous, else NULL.
+	const PClass *ownerCheck;
 
-	FxClassMember(FxExpression*, PSymbolVariable*, const FScriptPosition&);
+	FxClassMember(FxExpression*, PSymbolVariable*, const FScriptPosition&, const PClass *owner = NULL);
 	~FxClassMember();
 	FxClassMember *AsClassMember() { return this; }
 	FxExpression *Resolve(FCompileContext&);

@@ -50,6 +50,7 @@
 #include "doomstat.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "m_fixed.h"
 // [BB] New #includes
@@ -2087,7 +2088,14 @@ FxExpression *FxIdentifier::Resolve(FCompileContext& ctx)
 		{
 			PSymbolVariable *vsym = static_cast<PSymbolVariable*>(sym);
 			ScriptPosition.Message(MSG_DEBUGLOG, "Resolving name '%s' as member variable, index %d\n", Identifier.GetChars(), vsym->offset);
-			newex = new FxClassMember((new FxSelf(ScriptPosition))->Resolve(ctx), vsym, ScriptPosition);
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a weapon's or an item's own variable in its state warns as UZDoom's FxIdentifier does, and reads checked, as self is the player there.
+			const PClass *ownerCheck = NULL;
+			if (ctx.selfAmbiguous && RUNTIME_CLASS(AActor)->Symbols.FindSymbol(Identifier, true) == NULL)
+			{
+				ScriptPosition.Message(MSG_WARNING, "Self pointer used in ambiguous context; VM execution may abort!");
+				ownerCheck = ctx.cls;
+			}
+			newex = new FxClassMember((new FxSelf(ScriptPosition))->Resolve(ctx), vsym, ScriptPosition, ownerCheck);
 		}
 		else
 		{
@@ -2281,12 +2289,13 @@ ExpVal FxGlobalVariable::EvalExpression (AActor *self)
 //
 //==========================================================================
 
-FxClassMember::FxClassMember(FxExpression *x, PSymbolVariable* mem, const FScriptPosition &pos)
+FxClassMember::FxClassMember(FxExpression *x, PSymbolVariable* mem, const FScriptPosition &pos, const PClass *owner)
 : FxExpression(pos)
 {
 	classx = x;
 	membervar = mem;
 	AddressRequested = false;
+	ownerCheck = owner;
 	//if (classx->IsDefaultObject()) Readonly=true;
 }
 
@@ -2362,6 +2371,33 @@ FxExpression *FxClassMember::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] A member's value as zero, or the address of as many zeros as it holds, for a variable self does not have.
+static ExpVal ZeroMemberValue(const FExpressionType &type, bool address)
+{
+	static TArray<double> zeros;
+	ExpVal ret;
+	if (address)
+	{
+		const unsigned count = type.size > 0 ? type.size : 1;
+		while (zeros.Size() < count)
+			zeros.Push(0);
+		ret.Type = VAL_Pointer;
+		ret.pointer = &zeros[0];
+		return ret;
+	}
+	if (type.Type == VAL_Float || type.Type == VAL_Fixed || type.Type == VAL_Angle)
+	{
+		ret.Type = VAL_Float;
+		ret.Float = 0;
+	}
+	else
+	{
+		ret.Type = VAL_Int;
+		ret.Int = 0;
+	}
+	return ret;
+}
+
 ExpVal FxClassMember::EvalExpression (AActor *self)
 {
 	char *object = NULL;
@@ -2380,6 +2416,25 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 
 	ExpVal ret;
 	intptr_t offset = membervar->offset;
+	if (ownerCheck != NULL)
+	{
+		using namespace zx::decorateuzdoom;
+		const PClass *selfClass = reinterpret_cast<DObject *>(object)->GetClass();
+		const PSymbol *own = selfClass->Symbols.FindSymbol(membervar->SymbolName, true);
+		const PSymbolVariable *ownVar = (own != NULL && own->SymbolType == SYM_Variable) ? static_cast<const PSymbolVariable *>(own) : NULL;
+		const FExpressionType &want = membervar->ValueType;
+		const bool same = ownVar != NULL && ComputeSameVariableShape(ownVar->ValueType.Type, ownVar->ValueType.BaseType, ownVar->ValueType.size, want.Type, want.BaseType, want.size);
+		switch (ComputeAmbiguousRead(selfClass->IsDescendantOf(ownerCheck), same))
+		{
+		case kReadDeclared:
+			break;
+		case kReadSelfsOwn:
+			offset = ownVar->offset;
+			break;
+		case kReadZero:
+			return ZeroMemberValue(want, AddressRequested);
+		}
+	}
 	// [Doruk-Aksoy] features/actor-layout: a member of the rare-field block is read in the block the actor reads, and written in its own.
 	if (zx::actorlayout::ComputeIsExtMember(offset))
 	{
@@ -2481,6 +2536,14 @@ FxExpression *FxArrayElement::Resolve(FCompileContext &ctx)
 		return NULL;
 	}
 
+	// [Doruk-Aksoy] uzdoom codegen.cpp FxArrayElement::Resolve: a constant index past the array is refused at load.
+	if (index->isConstant() && !zx::decorateuzdoom::ComputeArrayIndexInBounds(index->EvalExpression(NULL).GetInt(), Array->ValueType.size))
+	{
+		ScriptPosition.Message(MSG_ERROR, "Array index out of bounds");
+		delete this;
+		return NULL;
+	}
+
 	ValueType = Array->ValueType.GetBaseType();
 	// [Doruk-Aksoy] Float user arrays too, as UZDoom's (features/decorate-uzdoom).
 	if (ValueType != VAL_Int && ValueType != VAL_Float)
@@ -2504,7 +2567,7 @@ ExpVal FxArrayElement::EvalExpression (AActor *self)
 	char * arraystart = Array->EvalExpression(self).GetPointer<char>();
 	int indexval = index->EvalExpression(self).GetInt();
 
-	if (indexval < 0 || indexval >= Array->ValueType.size)
+	if (!zx::decorateuzdoom::ComputeArrayIndexInBounds(indexval, Array->ValueType.size))
 	{
 		I_Error("Array index out of bounds");
 	}
@@ -2823,8 +2886,9 @@ FxExpression *FxClassTypeCast::Resolve(FCompileContext &ctx)
 					return NULL;
 				}
 				// Since this happens in released WADs it must pass without a terminal error... :(
+				// [Doruk-Aksoy] uzdoom@62afe5f0a9: worded as UZDoom's, with the type the class should have been.
 				ScriptPosition.Message(MSG_WARNING,
-					"Unknown class name '%s'", 
+					"Unknown class name '%s' of type '%s'",
 					clsname.GetChars(), desttype->TypeName.GetChars());
 			}
 			else 
@@ -3058,6 +3122,7 @@ int FStateExpressions::Add(FxExpression *x, const PClass *o, bool c)
 	exp.owner = o;
 	exp.constant = c;
 	exp.cloned = false;
+	exp.selfAmbiguous = parsingSelfAmbiguous && !c;
 	return idx;
 }
 
@@ -3077,6 +3142,7 @@ int FStateExpressions::Reserve(int num, const PClass *cls)
 		exp[i].owner = cls;
 		exp[i].constant = false;
 		exp[i].cloned = false;
+		exp[i].selfAmbiguous = parsingSelfAmbiguous;
 	}
 	return idx;
 }
@@ -3138,6 +3204,7 @@ int FStateExpressions::ResolveAll()
 		{
 			ctx.cls = expressions[i].owner;
 			ctx.isconst = expressions[i].constant;
+			ctx.selfAmbiguous = expressions[i].selfAmbiguous;
 			const unsigned int specialsBefore = g_ActionSpecialResolves;	// [Kaori-Chani]
 			expressions[i].expr = expressions[i].expr->Resolve(ctx);
 			expressions[i].callsSpecial = ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
