@@ -5,18 +5,18 @@ Q-Zandronum's standalone ACS functions, under their Q-Zandronum names, adapted f
 [`docs/modding/acs/Q-Zandronum_functions.html`](../../../../../docs/modding/acs/Q-Zandronum_functions.html).
 
 Q-Zandronum's own numbers (149, 150, 154, 155, 157, 158, 168) are other Zandronum functions here, so these take
-24090-24096, which neither Zandronum nor UZDoom uses. 24097-24099 stay free for Q-Zandronum's prediction functions
+24100-24106, which neither Zandronum nor UZDoom uses. 24107-24109 stay free for Q-Zandronum's prediction functions
 (`SetActionScript`, `SetPredictableValue`, `GetPredictableValue`), which need client prediction of scripts first.
 
 | Number | Function | Returns |
 |---|---|---|
-| 24090 | `CheckSolidFooting(tid [, fixed threshold])` | `CSF_SOLIDGROUND` within `threshold` of the floor, else `CSF_SOLIDACTORS` on another actor, else `CSF_INAIR` (also for no actor) |
-| 24091 | `GetNetworkState()` | `NETSTATE_SINGLE`, `NETSTATE_SINGLE_MULTIPLAYER`, `NETSTATE_CLIENT` or `NETSTATE_SERVER` |
-| 24092 | `UnlaggedReconcile(tid)` | on a server, rewinds the world to what the actor's player saw; the tics it went back, 0 when it did not |
-| 24093 | `UnlaggedRestore(tid)` | puts the script's rewind back |
-| 24094 | `TagActive(tag)` | 1 when a sector with the tag has a floor or ceiling mover |
-| 24095 | `InCampaign()` | 1 in a campaign's map |
-| 24096 | `VelIntercept(tid, targettid, fixed speed [, bool useptr])` | 0; turns the actor to meet the target with a shot of that speed, leading a moving one (`useptr`: `targettid` is an `AAPTR_` of the actor) |
+| 24100 | `CheckSolidFooting(tid [, fixed threshold])` | `CSF_SOLIDGROUND` within `threshold` of the floor, else `CSF_SOLIDACTORS` on another actor, else `CSF_INAIR` (also for no actor) |
+| 24101 | `GetNetworkState()` | `NETSTATE_SINGLE`, `NETSTATE_SINGLE_MULTIPLAYER`, `NETSTATE_CLIENT` or `NETSTATE_SERVER` |
+| 24102 | `UnlaggedReconcile(tid)` | on a server, rewinds the world to what the actor's player saw; the tics it went back, 0 when it did not |
+| 24103 | `UnlaggedRestore(tid)` | puts the script's rewind back |
+| 24104 | `TagActive(tag)` | 1 when a sector with the tag has a floor or ceiling mover |
+| 24105 | `InCampaign()` | 1 in a campaign's map |
+| 24106 | `VelIntercept(tid, targettid, fixed speed [, bool useptr])` | 0; turns the actor to meet the target with a shot of that speed, leading a moving one (`useptr`: `targettid` is an `AAPTR_` of the actor) |
 
 Where ours differs from Q-Zandronum's:
 

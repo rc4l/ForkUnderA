@@ -167,6 +167,7 @@
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"   // [Doruk-Aksoy] A_SoundPitch's and startTime's wire values
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
+#include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
@@ -6195,6 +6196,14 @@ void ServerCommands::SetThingProperty::Execute()
 		actor->ThruBits = static_cast<DWORD>( value );
 		break;
 
+	// [MGOOOOOO] features/burrow: the client burrows its own copy of a bouncer on the server's properties.
+	case APROP_FUA_BurrowDistance:
+	case APROP_FUA_BurrowEnterTime:
+	case APROP_FUA_BurrowExitTime:
+	case APROP_FUA_BurrowCount:
+		zx::burrow::SetProperty( actor, property, value );
+		break;
+
 	// [rc4l] features/quake-movement. Range-checked on receipt too: the server is trusted, but a
 	// value outside the enum would put local prediction on a movement model that doesn't exist.
 	case APROP_MvType:
@@ -8427,6 +8436,22 @@ void ServerCommands::FuaSoundActorAt::Execute()
 	if ( ifNotPlaying && S_IsActorPlayingSomething( actor, channel & 7, S_FindSound( sound )))
 		return;
 	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ), false, pitch, ComputeStartTimeFromWire( startTime ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingBurrow::Execute()
+{
+	// [MGOOOOOO] features/burrow: the server's burrow for this missile, which the client's copy follows from here.
+	zx::burrow::WireRun run;
+	run.x = x; run.y = y; run.z = z;
+	run.vx = velX; run.vy = velY; run.vz = velZ;
+	run.gravity = gravity;
+	run.outcome = outcome; run.faces = faces; run.sides = sides;
+	run.uEntry = uEntry; run.uIn = uIn; run.uOutStart = uOutStart; run.uOut = uOut; run.uExit = uExit;
+	run.tIn = tIn; run.tOutStart = tOutStart; run.tOut = tOut; run.t = t;
+	run.flags = flags;
+	zx::burrow::ApplyFromServer( actor, run );
 }
 
 //*****************************************************************************

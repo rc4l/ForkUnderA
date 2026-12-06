@@ -119,6 +119,24 @@ void SendBlockedStop(AActor *actor, bool wasMoving)
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_VELX | CM_VELY);
 }
 
+void SendThingBurrow(AActor *actor, int client)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	const zx::burrow::WireRun run = zx::burrow::ComputeRunToWire(actor->Ext().BurrowRun);
+	if (client < 0)
+		SERVERCOMMANDS_FuaThingBurrow(actor, run);
+	else
+		SERVERCOMMANDS_FuaThingBurrow(actor, run, ULONG(client), SVCF_ONLYTHISCLIENT);
+}
+
+void SendBurrowedOut(AActor *actor)
+{
+	// [MGOOOOOO] Whole, as a client whose copy came out on its own may have come out a rounding apart.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY | CM_VELZ);
+}
+
 void SendWalkerTurned(AActor *actor)
 {
 	// [Doruk-Aksoy] As every other dropped direction in P_Move's callers, so a client stops walking the old way.
