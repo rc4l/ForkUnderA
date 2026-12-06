@@ -163,6 +163,19 @@ TEST(ComputeWorldActorJson, ARollIsListedOffZero)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"roll\":45.000}"));
 }
 
+// [Kaori-Chani] A view alpha is listed only where it is given and differs from the actor's alpha.
+TEST(ComputeWorldActorJson, AViewAlphaIsListedOffTheAlpha)
+{
+	WorldActorRow r;
+	r.alpha = 0.5;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"valpha\""));
+	r.alpha = 1;
+	r.viewAlpha = 0.25;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"valpha\":0.250}"));
+	r.alpha = 0.25;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"valpha\""));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {

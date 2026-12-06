@@ -117,6 +117,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   its own host, where the server's rests, in its frame. It fails with `fua_debug_netdrop=232/113`, and its
   mid-walk read fails on the snapshot netcode without `MirrorPose`. Under the snapshot each
   client is read through its mirrors, at levels 2 and 3, and at level 3 the mid-walk read fails
-  unless the stick reaches the mirror.
+  unless the stick reaches the mirror. At level 3 the server's script sets the player's drill's
+  `StickHostAlpha` to 0.25, which the player's own view draws and the observer's does not, read as
+  `world.actors`' `valpha`, the alpha `ViewerAlpha` gives for the client's camera.
 - `fuactl scenarios stickyalpha`: a drill on the player's own body fades at `StickHostAlpha` 0.25, and one on
   another actor does not.
