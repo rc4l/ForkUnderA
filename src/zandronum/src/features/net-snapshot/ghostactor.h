@@ -104,6 +104,9 @@ bool MirrorStandsIn(const AActor *pActor);
 // [Kaori-Chani] The actor a script's net id names, the legacy actor holding it, else a mirror that
 // stands in, each counted on the [snap] netid line.
 AActor* ActorForNetID(unsigned int netID);
+// [Kaori-Chani] The actor this client draws for `player`: at level 3 its mirror, where it has one,
+// else its pawn (player->mo), as levels 1 and 2 keep; NULL for none.
+AActor* DrawnPlayerActor(int player);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);

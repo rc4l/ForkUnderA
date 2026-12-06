@@ -318,13 +318,15 @@ CCMD(fua_csnap_record)
 	// A self-contained baseline first, as the server's recorder writes one.
 	{
 		// Sized for the worst case, as a truncated baseline would look fine.
+		// [Kaori-Chani] The worst case of the ghosts present, not of every id, which FLAGS
+		// would make several megabytes.
 		static TArray<BYTE> s_baseline;
-		const unsigned int need = SNAP_MAXID * SNAP_MAX_RECORD_BYTES;
+		const unsigned int present = PresentCount();
+		const unsigned int need = ((present > 0) ? present : 1) * SNAP_MAX_RECORD_BYTES;
 		if (s_baseline.Size() < need)
 			s_baseline.Resize(need);
 
 		int baseTic = 0;
-		const unsigned int present = PresentCount();
 		const unsigned int n = ExportBaseline(&s_baseline[0], s_baseline.Size(), baseTic);
 		if (n > 0)
 		{

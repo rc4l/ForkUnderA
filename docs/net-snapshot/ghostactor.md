@@ -111,14 +111,26 @@ rather than the previous frame's:
    way (`ghost_TakeTID`), through the TID hash as `SetThingTID`'s `Execute` does, but only when
    the wire's changes or the mirror is new, so a client script's own change holds until the
    server's next one. `MF_FRIENDLY` follows the wire's `misc` bit 7 at level 3 and keeps the
-   class's own below it (`ComputeMirrorCarriedFlag`); `ghost_TakeCarried` takes all three.
+   class's own below it (`ComputeMirrorCarriedFlag`). At level 3 the flag words are taken the
+   same way (`ghost_TakeFlags`), from the newest FLAGS the decode took, only when they change or
+   the mirror is new: each carried bit is the class's with the wire's difference applied, and
+   the bits the module sets itself and `MF_FRIENDLY` stay as the mirror holds them
+   (`ComputeFlagApply`), unlinking and relinking round a `MF_NOSECTOR` change as legacy's
+   `SetThingFlags` does. They are taken from the newest record rather than the drawn pose, as
+   RENDER is. At every level the mirror's size is taken through `SetSize` (`ghost_TakeSize`), the
+   class's plus SIZE's difference, only when the wire's changes or the mirror is new; a player
+   mirror takes its legacy pawn's radius instead, which `SetThingSize` keeps, as a player's record
+   carries no SIZE. At every level, too, the mirror's floorclip is set to FLOORCLIP's on every take
+   (`ghost_TakeFloorClip`), over whatever its sector's `AdjustFloorClip` gave it, players included.
+   `ghost_TakeCarried` takes all six.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
 7. Places the mirror. A mirror whose legacy copy is stuck takes its pose from its host's drawn actor
-   instead, through the hook features/sticky installs (`SetMirrorPose`), so one on the local player's predicted body does not trail
-   it by the ping. The pose of an extrapolated ghost stops at the first line that blocks its
-   class along its path (`ghost_WallStop`, traced once per record); every pose then passes through
+   instead, through the hook features/sticky installs (`SetMirrorPose`), so one on the local
+   player's predicted body does not trail it by the ping. The pose of an extrapolated ghost stops at
+   the first line that blocks it along its path, a body of the mirror's own radius and height with
+   its class's flags (`ghost_WallStop`, traced once per record); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling. A ghost the smoothing leaves alone (held, outside the smoothed
@@ -135,12 +147,15 @@ rather than the previous frame's:
    The wall clamp's arithmetic and the smoothing are pure units. `wall_compute` gives the path
    (`ComputeWallPath`), where it first touches each line the trace returns (`ComputeWallContact`, on
    `ComputeSweepLine`), and whether that line's flags or opening stop a body with the class's
-   defaults (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines and
-   `ghost_LineBlocks` reads their flags, the opening and the railing hack. `smooth_compute` is the
+   flags and the mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`);
+   `ghost_WallStop` walks the lines and `ghost_LineBlocks` reads their flags, the opening and the
+   railing hack. `smooth_compute` is the
    smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
-8. Writes velocity (for particle trails only), the appearance (below), render style, effects, the
-   misc bits, a player mirror's crouch, the property set the wire last named, and the client's own
-   rocket-trail choice.
+8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
+   velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
+   (below), render style, effects, the misc bits, a player mirror's crouch (its legacy pawn's
+   standing height, `FullHeight`, by the wire's factor), the property set the wire last named,
+   and the client's own rocket-trail choice.
 9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, and moves pending point
    sounds onto mirrors that now exist.
 10. Every `fua_snap_stats` seconds, prints the `[snap]` report and clears its counts; with it at 0
@@ -199,7 +214,11 @@ destroyed actor's debt.
 
 The property sink takes a `SNAPEV_PROPS` payload and keeps it by NetID, so a set survives the frames
 between its arrival and the mirror's creation; the frame then writes scale, roll, the material,
-its uniforms and its args onto the mirror, so a client script reads the server's args.
+its uniforms, its args, its stencil colour and its gravity onto the mirror, so a client script reads
+the server's args, and the sprite offset, view angles and sprite angles. A told exact alpha is kept
+by NetID too, and each frame draws it while the render word's 63rd is the one it rounds to, the 63rd
+itself otherwise; a told copied sprite likewise, drawn over the state's while the pose is in the
+qstate it names, and before the recorder reads what the mirror draws.
 `PropsKept` is how many sets this client holds and `PropsStats` where they went -- onto a
 mirror, or held for one that does not exist yet. `LevelUnloaded` and `GhostClearAll` clear them
 with the mirrors, since the next map reissues the ids.
@@ -335,6 +354,9 @@ Lookups:
   that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID` and
   `client_EarthQuake`'s centre resolve through it, and a server or single player keeps the
   legacy lookup.
+- `DrawnPlayerActor`: the actor this client draws for a player, at level 3 its mirror where it has
+  one (`ComputeReadsPlayerMirror`), else its pawn, as levels 1 and 2 keep. The local player and the
+  one viewed through never have a mirror, so their own client reads the pawn.
 - `SpeedForClass`: a class's default speed in units per tic, for the replay's glide census.
 
 Sounds, spawns and respawns:
@@ -486,7 +508,7 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's. Fifteen
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's. Sixteen
 files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
@@ -516,6 +538,8 @@ files call this header:
   host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
   `[MGOOOOOO]` line).
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
+- `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
+  speed and floor contact, which at level 3 only the mirror holds.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`

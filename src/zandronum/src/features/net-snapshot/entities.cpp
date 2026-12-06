@@ -46,10 +46,11 @@ typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 #define CLENT_GROUPS SNAP_GROUP_COUNT
 static const WORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
-	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID };
+	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
+	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
-	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID)
-	== SNAPGRP_ALL)
+	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID
+	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP) == SNAPGRP_ALL)
 	? 1 : -1];
 
 struct SnapGhost
@@ -105,6 +106,12 @@ struct SnapGhost
 	WORD			targetNetID;
 	bool			targetResolved;
 	bool			targetChanged;	// one-shot: the mirror drops its old target
+
+	// [Kaori-Chani] The exact velocity the enter's remainders gave, and whether the mirror has yet
+	// to take it.
+	fixed_t			exactVel[3];
+	bool			haveExactVel;
+	bool			exactVelFresh;
 
 	// The frame that last wrote each group, which an older record leaves
 	// alone; a leave sets all seven.
@@ -168,6 +175,9 @@ static unsigned int* g_enteredIds = NULL;
 // enter, since a mirror's smoothing folds the same either way.
 static unsigned int* g_touchedIds = NULL;
 static unsigned int  g_touchedCount = 0;
+// [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
+// holds their summary, one entry since a mirror takes them from the newest record.
+static SnapFlagWords* g_flagWords = NULL;
 // Each id's last leave and the newest packet time on the arrival clock, the
 // stamp cleared on enter.
 static unsigned int* g_leftAtMS = NULL;
@@ -592,6 +602,8 @@ static void clent_Init()
 		g_presentSlot = new int[SNAP_MAXID];
 		g_enteredIds = new unsigned int[SNAP_MAXID];
 		g_touchedIds = new unsigned int[SNAP_MAXID];
+		g_flagWords = new SnapFlagWords[SNAP_MAXID];
+		memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 		g_leftAtMS = new unsigned int[SNAP_MAXID];
 		memset(g_leftAtMS, 0, SNAP_MAXID * sizeof(unsigned int));
 		memset(g_presentSlot, 0xFF, SNAP_MAXID * sizeof(int));	// all -1
@@ -603,6 +615,7 @@ void zx::netsnapshot::ClientReset()
 	clent_Init();
 	memset(g_ghosts, 0, SNAP_MAXID * sizeof(SnapGhost));
 	memset(g_presentSlot, 0xFF, SNAP_MAXID * sizeof(int));
+	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 	if (g_leftAtMS != NULL)
 		memset(g_leftAtMS, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_presentCount = 0;
@@ -973,15 +986,30 @@ unsigned int zx::netsnapshot::ExportBaseline(BYTE * pOut, unsigned int maxBytes,
 				break;
 			
 			const SnapGhostSample & newest = g.hist[g.head];
+			// [Kaori-Chani] The exact velocity on each axis whose step still holds it.
+			SnapVelFrac frac;
+			const SWORD steps[3] = { newest.state.qvx, newest.state.qvy, newest.state.qvz };
+			bool anyFrac = false;
+			for (unsigned int k = 0; k < 3; ++k)
+			{
+				const bool held = g.haveExactVel && (QuantVel(g.exactVel[k]) == steps[k]);
+				frac.v[k] = held ? QuantVelFrac(g.exactVel[k]) : (SWORD)0;
+				anyFrac = anyFrac || (frac.v[k] != 0);
+			}
 			written += WriteRecord(pOut + written, g_mapFrame, (WORD)id, ids,
 			EnterMask(newest.state), newest.state.classId, newest.state,
-			NULL, g.targetNetID);
+			NULL, g.targetNetID, &g_flagWords[id], anyFrac ? &frac : NULL);
 			// The newest server tic seen, so the replay's first record carries a
 			// plausible frame number rather than zero.
 			if (newest.serverTic > serverTic)
 				serverTic = newest.serverTic;
 	}
 	return written;
+}
+
+const SnapFlagWords* zx::netsnapshot::GhostFlagWords(unsigned int id)
+{
+	return ((g_flagWords != NULL) && (id < SNAP_MAXID)) ? &g_flagWords[id] : NULL;
 }
 
 const unsigned int* zx::netsnapshot::PresentIds(unsigned int& count)
@@ -1122,6 +1150,18 @@ unsigned short zx::netsnapshot::GhostTarget(unsigned int id, bool& resolved, boo
 	changed = g_ghosts[id].targetChanged;
 	g_ghosts[id].targetChanged = false;
 	return g_ghosts[id].targetNetID;
+}
+
+bool zx::netsnapshot::TakeGhostExactVelocity(unsigned int id, fixed_t& vx, fixed_t& vy,
+	fixed_t& vz)
+{
+	if ((id >= SNAP_MAXID) || (g_ghosts == NULL) || (g_ghosts[id].exactVelFresh == false))
+		return false;
+	g_ghosts[id].exactVelFresh = false;
+	vx = g_ghosts[id].exactVel[0];
+	vy = g_ghosts[id].exactVel[1];
+	vz = g_ghosts[id].exactVel[2];
+	return true;
 }
 
 void zx::netsnapshot::GhostTargetResolved(unsigned int id)
@@ -1709,6 +1749,16 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		// Whether a record carries a classId has ONE rule, shared with the
 		// writer, or the parse misaligns: the SNAPGRP_ENTER flag.
 		const bool entering = (fullMask & SNAPGRP_ENTER) != 0;
+		// [Kaori-Chani] Remainders complete an enter's VELMISC steps, so on any other record the
+		// parse would misalign.
+		if (((fullMask & SNAPGRP_EXACTVEL) != 0)
+			&& ((entering == false) || ((mask & SNAPGRP_VELMISC) == 0)))
+		{
+			clent_SetError(pszError, errorLen, errors,
+				"velocity remainders without an enter's VELMISC for id %u", id, 0);
+			++errors;
+			return errors;
+		}
 
 		// The wire id indexes g_ghosts directly, which snap_assert_id_space
 		// guarantees, this net acting only on a shrunk table.
@@ -1798,6 +1848,17 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 						}
 						off += 2;
 					}
+					if (fullMask & SNAPGRP_EXACTVEL)
+					{
+						if (off + SNAP_ENTER_VELFRAC_BYTES > size)
+						{
+							clent_SetError(pszError, errorLen, errors,
+								"truncated velocity remainders for id %u", id, 0);
+							++errors;
+							return errors;
+						}
+						off += SNAP_ENTER_VELFRAC_BYTES;
+					}
 				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
@@ -1832,6 +1893,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 		SnapEntityState st;
 		WORD targetId = 0;
+		SnapVelFrac frac;
+		const bool hasFrac = (fullMask & SNAPGRP_EXACTVEL) != 0;
 
 		if (entering)
 		{
@@ -1855,6 +1918,17 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				targetId = Read16(pData + off);
 				off += 2;
 			}
+			if (hasFrac)
+			{
+				if (!ReadVelFrac(pData + off, size - off, frac))
+				{
+					clent_SetError(pszError, errorLen, errors,
+						"truncated velocity remainders for id %u", id, 0);
+					++errors;
+					return errors;
+				}
+				off += SNAP_ENTER_VELFRAC_BYTES;
+			}
 		}
 		else
 		{
@@ -1871,7 +1945,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			++errors;
 			return errors;
 		}
-		ReadGroups(pData + off, g_mapFrame, st, mask);
+		SnapFlagWords fw;
+		ReadGroups(pData + off, g_mapFrame, st, mask, &fw);
 		off += need;
 
 		// The checksum, stashed for after the merge, as it is checked against
@@ -1895,6 +1970,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			{
 				MergeGroups(g.nextState, g_mapFrame, st, taken);
 				clent_StampGroups(g, taken, serverTic);
+				if (taken & SNAPGRP_FLAGS)
+					g_flagWords[id] = fw;
 
 				SnapGhostSample& h = g.hist[g.head];
 				WORD shown = taken;
@@ -1929,6 +2006,11 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 		// Not late: every carried group is taken, an enter defining all.
 		clent_StampGroups(g, g.present ? mask : (WORD)SNAPGRP_ALL, serverTic);
+		// [Kaori-Chani] The flag words with them, an enter's from none, as StartEnter's state is.
+		if (entering)
+			memset(&g_flagWords[id], 0, sizeof(SnapFlagWords));
+		if (mask & SNAPGRP_FLAGS)
+			g_flagWords[id] = fw;
 
 		// The previous occupant's render history clears on `entering`, which
 		// a lost leave would skip inside the branch below.
@@ -1944,6 +2026,15 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				g.targetChanged = true;
 			}
 			g.targetNetID = targetId;
+			// [Kaori-Chani] The exact velocity, each step its remainder completes, for the mirror.
+			g.haveExactVel = hasFrac;
+			g.exactVelFresh = hasFrac;
+			if (hasFrac)
+			{
+				g.exactVel[0] = VelFromWire(st.qvx, frac.v[0]);
+				g.exactVel[1] = VelFromWire(st.qvy, frac.v[1]);
+				g.exactVel[2] = VelFromWire(st.qvz, frac.v[2]);
+			}
 		}
 
 		// [Kaori-Chani] Past every guard, so this id is one the fold must visit.
