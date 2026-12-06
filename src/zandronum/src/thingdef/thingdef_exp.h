@@ -110,7 +110,8 @@ struct ExpVal
 
 	int GetInt() const
 	{
-		return Type == VAL_Int? Int : Type == VAL_Float? int(Float) : 0;
+		// [Doruk-Aksoy] A pointer gives its truth, so A_JumpIf(stateinfo, ...) jumps as if (stateinfo) does.
+		return Type == VAL_Int? Int : Type == VAL_Float? int(Float) : Type == VAL_Object? int(pointer != NULL) : 0;
 	}
 
 	double GetFloat() const
