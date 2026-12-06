@@ -173,6 +173,13 @@ enum ELineFlags
 	ML_REVEALED					= 0x40000000,	// [Doruk-Aksoy] UZDoom's: drawn on the automap as not yet seen (UZDoom's 0x20000000 is MBF21's here)
 };
 
+// [Doruk-Aksoy] uzdoom@4776da4b70's line_t::flags2 bits, which the map load derives and so neither savegames nor the network carry.
+enum ELineFlags2
+{
+	ML2_PASSUSE					= 0x00000004,	// Boom's PassUse, kept for every special line type
+	ML2_STATIC_SPECIAL			= 0x00000008,	// the line had a map-load special the load cleared
+};
+
 
 // Special activation types
 enum SPAC

@@ -134,6 +134,7 @@
 #include "features/mbf21/computation/damage_groups_compute.h"	// [Doruk-Aksoy] old saves' MBF21 groups
 #include "features/acs-parity/computation/acsolder_compute.h"   // [Doruk-Aksoy] ComputeClearsItem
 #include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
+#include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include <cstring>
 
@@ -1105,6 +1106,11 @@ void AActor::PrepareForHiding ()
 // [BC] AActor::InSpawnState
 //
 //----------------------------------------------------------------------------
+
+bool AActor::CountsAsKill() const
+{
+	return zx::compatrules::ComputeCountsAsKill((flags & MF_COUNTKILL) != 0, (flags & MF_FRIENDLY) != 0, (flags9 & MF9_COMPATSOULCOUNT) != 0, (i_compatflags2 & COMPATF2_NOCOUNTLOST) != 0);
+}
 
 bool AActor::InSpawnState( )
 {
@@ -2508,21 +2514,18 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 	// because BOOM relied on the speed being fast enough to accumulate
 	// despite friction. If the speed is too low, then its movement will get
 	// cancelled, and it won't accumulate to the desired speed.
-	mo->flags4 &= ~MF4_SCROLLMOVE;
-	if (abs(scrollx) > CARRYSTOPSPEED)
+	// [Doruk-Aksoy] uzdoom@7c9ffd69e5: compat_boomscrollstrict carries any scroll and moves by the clamped velocity.
 	{
-		scrollx = FixedMul (scrollx, CARRYFACTOR);
-		mo->velx += scrollx;
-		mo->flags4 |= MF4_SCROLLMOVE;
+		const zx::compatrules::ScrollCarry carry = zx::compatrules::ComputeScrollCarry(mo->velx.Raw(), mo->vely.Raw(), xmove.Raw(), ymove.Raw(),
+			scrollx.Raw(), scrolly.Raw(), FixedMul(scrollx, CARRYFACTOR).Raw(), FixedMul(scrolly, CARRYFACTOR).Raw(),
+			fixed_t(CARRYSTOPSPEED).Raw(), maxmove.Raw(), (i_compatflags2 & COMPATF2_BOOMSCROLLSTRICT) != 0);
+		mo->velx = fixed_t::FromRaw(carry.velx);
+		mo->vely = fixed_t::FromRaw(carry.vely);
+		xmove = fixed_t::FromRaw(carry.movex);
+		ymove = fixed_t::FromRaw(carry.movey);
+		if (carry.scrollMove) mo->flags4 |= MF4_SCROLLMOVE;
+		else mo->flags4 &= ~MF4_SCROLLMOVE;
 	}
-	if (abs(scrolly) > CARRYSTOPSPEED)
-	{
-		scrolly = FixedMul (scrolly, CARRYFACTOR);
-		mo->vely += scrolly;
-		mo->flags4 |= MF4_SCROLLMOVE;
-	}
-	xmove += scrollx;
-	ymove += scrolly;
 
 	if ((xmove | ymove) == 0)
 	{
@@ -3770,12 +3773,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 				mo->FloorBounceMissile (mo->ceilingsector->ceilingplane);
 				/*if (!(mo->flags6 & MF6_CANJUMP))*/ return;
 			}
-			if (mo->flags & MF_SKULLFLY)
-			{	// the skull slammed into something
-				mo->velz = -mo->velz;
-			}
-			if (mo->velz > 0)
-				mo->velz = 0;
+			// [Doruk-Aksoy] uzdoom@51d3520eb3: the skull slammed into something, and bounces down unless compat_nosoulceilbounce holds it.
+			mo->velz = fixed_t::FromRaw(zx::compatrules::ComputeSkullCeilingVelZ(mo->velz.Raw(), (mo->flags & MF_SKULLFLY) != 0, (i_compatflags2 & COMPATF2_NOSOULCEILBOUNCE) != 0));
 			if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 			{
 				if (mo->flags3 & MF3_CEILINGHUGGER)
@@ -4933,7 +4932,7 @@ void AActor::Tick ()
 					}
 
 					waterheight = heightsec->floorplane.ZatPoint (x, y);
-					if (waterheight > height && z >= waterheight)
+					if (zx::compatrules::ComputeScrollSkipsAboveFloor((i_compatflags2 & COMPATF2_BOOMSCROLLSTRICT) != 0, waterheight.Raw(), height.Raw(), z.Raw()))	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
 					{
 						continue;
 					}
@@ -4946,9 +4945,9 @@ void AActor::Tick ()
 			}
 
 			// Some levels designed with Boom in mind actually want things to accelerate
-			// at neighboring scrolling sector boundaries. But it is only important for
-			// non-player objects.
-			if (player != NULL || !(i_compatflags & COMPATF_BOOMSCROLL))
+			// at neighboring scrolling sector boundaries. Under strict Boom scroller
+			// compatibility, scrollers are additive for players and voodoo dolls as well.
+			if (zx::compatrules::ComputeAveragesScrollers((i_compatflags2 & COMPATF2_BOOMSCROLLSTRICT) != 0, player != NULL, (i_compatflags & COMPATF_BOOMSCROLL) != 0))	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
 			{
 				if (countx > 1)
 				{

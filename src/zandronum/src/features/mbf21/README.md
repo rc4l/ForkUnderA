@@ -177,10 +177,10 @@ infighting setting. Saves before 4560 are converted when loaded.
 
 ## COMPLVL, compatibility modes and the reserved line flag
 
-- A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, exactly, in any case) adds that level's
-  compat flags to the game defaults after the base MAPINFO. As in UZDoom, only maps a later MAPINFO (or UMAPINFO)
-  defines take them; the base game's own maps keep theirs. The sets include `compat_emulatemikoportals` and
-  `compat_transfersecret` as UZDoom's do (features/autocompat).
+- A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, in any case, whitespace around it ignored and
+  ending at a NUL) adds that level's compat flags to the game defaults after the base MAPINFO and to every map
+  defined by then, the base game's included (uzdoom@a241ab97f8). The sets are UZDoom a8e7a7c9c9's, with
+  features/autocompat's and features/compat-rules' flags.
 - `compatmode` 7 (MBF strict), 8 (MBF21) and 9 (MBF21 strict) are UZDoom's presets.
   Every preset but Default sets `compat_reservedlineflag`.
 - A Doom-format line with bit 11 (0x800) set keeps only its vanilla flags under `compat_reservedlineflag`, so a

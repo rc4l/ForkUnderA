@@ -47,6 +47,7 @@
 #include "xlat/xlat.h"
 #include "doomstat.h"	// [rc4l] i_compatflags2
 #include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeReservedLineFlags
+#include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] ComputePassUse
 
 // [rc4l] The pure rule names the engine's line bits by value, so they must stay these.
 static_assert(zx::mbf21::kVanillaLineFlags == (ML_BLOCKING|ML_BLOCKMONSTERS|ML_TWOSIDED|ML_DONTPEGTOP|ML_DONTPEGBOTTOM|ML_SECRET|ML_SOUNDBLOCK|ML_DONTDRAW|ML_MAPPED), "vanilla line flags");
@@ -104,6 +105,8 @@ void P_TranslateLineDef (line_t *ld, maplinedef_t *mld, int lineindexforid)
 	}
 	// [rc4l] uzdoom@e38d46f3d: MBF21's reserved bit leaves a line only its vanilla flags under comp_reservedlineflag.
 	flags = zx::mbf21::ComputeReservedLineFlags(newflags, ( i_compatflags2 & COMPATF2_RESERVEDLINEFLAG ) != 0);
+	// [Doruk-Aksoy] uzdoom@4776da4b70: Boom's PassUse stays on the line for compat_boomuseblocking, lost with the reserved bit's other flags.
+	ld->flags2 = zx::compatrules::ComputePassUse(passthrough != 0, (newflags & ML_RESERVED_ETERNITY) != 0, ( i_compatflags2 & COMPATF2_RESERVEDLINEFLAG ) != 0) ? ML2_PASSUSE : 0;
 
 	if (lineindexforid >= 0)
 	{

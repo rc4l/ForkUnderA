@@ -25,8 +25,8 @@ void SendWoundedHealth();
 // [rc4l] An actor whose floorclip changed after its spawn went out, on a server: the clip to every client (SVC2_SETTHINGFLOORCLIP).
 void SendFloorClip(AActor *actor);
 
-// [Doruk-Aksoy] An actor a script spawned facing some angle, on a server: the angle to every client, exactly when the approximate command would round it.
-void SendThingAngle(AActor *actor);
+// [Doruk-Aksoy] An actor's angle a script set, on a server: to every client, exactly when the approximate command would round it, and a 0 only with `evenZero` (a spawn starts at 0).
+void SendThingAngle(AActor *actor, bool evenZero = false);
 
 // [rc4l] An actor property a script changed, on a server: the new value to every client (SVC_SETTHINGPROPERTY).
 void SendThingProperty(AActor *actor, int property);
