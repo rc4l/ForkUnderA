@@ -9,6 +9,7 @@
 class AActor;
 struct FState;
 struct MoveThingData;
+namespace zx { namespace sticky { struct WireStick; } }
 
 namespace zx { namespace netreplication {
 
@@ -59,6 +60,12 @@ void SendThingBurrow(AActor *actor, int client);
 
 // [MGOOOOOO] features/burrow: a missile out of its tunnel, on a server: its place and velocity exactly to every client.
 void SendBurrowedOut(AActor *actor);
+
+// [MGOOOOOO] features/sticky: an actor's stick or release, on a server: to every client, or to `client` alone with the frame it is in when it is not negative.
+void SendThingStick(AActor *actor, const zx::sticky::WireStick &stick, int client);
+
+// [MGOOOOOO] features/sticky: an actor let go, on a server: its place and velocity exactly to every client.
+void SendUnstuck(AActor *actor);
 
 // [Doruk-Aksoy] A walker whose direction a server's AI dropped (MBF's smart move), on a server: its place and direction to every client.
 void SendWalkerTurned(AActor *actor);

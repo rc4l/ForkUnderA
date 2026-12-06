@@ -234,6 +234,7 @@
  73 SVC2_FUASOUNDACTORAT                   [Extended] : Actor Short String Byte Byte Short Float Bool
  74 SVC2_FUASETPLAYERPSPRITELAYER          [Extended] : Player Class<AActor> Short Long Short
  75 SVC2_FUATHINGBURROW                    [Extended] : Actor Long Long Long Long Long Long Long Byte Byte Byte Long Long Long Long Long Long Long Long Long Byte
+ 76 SVC2_FUATHINGSTICK                     [Extended] : Actor Byte Byte Byte Long Long Long Long Long Long Long
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -706,7 +707,8 @@ SVC_VOTEENDED                          : Byte
 110 SVC2_FUASOUNDACTORAT
 111 SVC2_FUASETPLAYERPSPRITELAYER
 112 SVC2_FUATHINGBURROW
-113 NUM_SVC2_COMMANDS
+113 SVC2_FUATHINGSTICK
+114 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

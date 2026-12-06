@@ -51,6 +51,7 @@
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] ComputeListBucket
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] a thinker's first tick, either side
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the next thinker's hot lines fetched while one ticks
+#include "features/sticky/sticky.h"   // [MGOOOOOO] stuck actors placed before the scripts' list
 
 #include <cstddef>
 #include <cstdint>
@@ -432,6 +433,9 @@ void DThinker::RunThinkers ()
 	// Tick every thinker left from last time
 	for (i = STAT_FIRST_THINKING; i <= MAX_STATNUM; ++i)
 	{
+		// [MGOOOOOO] features/sticky: every actor, lift and polyobject has moved, so stuck actors go onto their hosts before scripts read them.
+		if (i == STAT_SCRIPTS)
+			zx::sticky::EndOfTic ();
 		TickThinkers (&Thinkers[i], NULL);
 	}
 

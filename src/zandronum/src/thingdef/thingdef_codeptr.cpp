@@ -116,6 +116,7 @@
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
+#include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
 
 static FRandom pr_camissile ("CustomActorfire");
@@ -3874,6 +3875,39 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetTranslation)
 DEFINE_ACTION_FUNCTION(AActor, A_fua_ResetTranslation)
 {
 	zx::trnslate::SetActorTranslation(self, true, INVALID_TRANSLATION, false);
+}
+
+//===========================================================================
+//
+// A_fua_Stick, A_fua_Unstick
+//
+// [MGOOOOOO] features/sticky: sticks the caller to the actor a pointer names, where it is or at an offset (FUA_STICK_ flags), and lets it go.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_fua_Stick)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_INT(ptr, 0);
+	ACTION_PARAM_INT(flags, 1);
+	ACTION_PARAM_FIXED(xofs, 2);
+	ACTION_PARAM_FIXED(yofs, 3);
+	ACTION_PARAM_FIXED(zofs, 4);
+
+	// [MGOOOOOO] The server decides a stick and tells its clients.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	ACTION_SET_RESULT(zx::sticky::StickTo(self, COPY_AAPTR(self, ptr), flags, FIXED2DBL(xofs), FIXED2DBL(yofs), FIXED2DBL(zofs)));
+}
+
+DEFINE_ACTION_FUNCTION(AActor, A_fua_Unstick)
+{
+	// [MGOOOOOO] The server decides a release and tells its clients.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	ACTION_SET_RESULT(zx::sticky::Unstick(self));
 }
 
 //===========================================================================

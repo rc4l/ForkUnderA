@@ -73,6 +73,8 @@ namespace zx { namespace acsparity { struct ParticleSpawn; } }
 namespace zx { namespace quake { struct QuakeWire; } }
 // [MGOOOOOO] See features/burrow/computation/burrow_compute.h.
 namespace zx { namespace burrow { struct WireRun; } }
+// [MGOOOOOO] See features/sticky/computation/sticky_compute.h.
+namespace zx { namespace sticky { struct WireStick; } }
 
 //*****************************************************************************
 //	DEFINES
@@ -389,6 +391,7 @@ void	SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, U
 void	SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SoundPitch
 void	SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying = false, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_StartSound's startTime
 void	SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/burrow
+void	SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/sticky
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
 void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SetViewAngle and the rest

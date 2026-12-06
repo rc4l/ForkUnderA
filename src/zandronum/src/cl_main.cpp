@@ -168,6 +168,7 @@
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"   // [Doruk-Aksoy] A_SoundPitch's and startTime's wire values
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
 #include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
+#include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
@@ -6204,6 +6205,11 @@ void ServerCommands::SetThingProperty::Execute()
 		zx::burrow::SetProperty( actor, property, value );
 		break;
 
+	// [MGOOOOOO] features/sticky: the client draws it for its own view at the server's StickHostAlpha.
+	case APROP_FUA_StickHostAlpha:
+		zx::sticky::SetHostAlpha( actor, value );
+		break;
+
 	// [rc4l] features/quake-movement. Range-checked on receipt too: the server is trusted, but a
 	// value outside the enum would put local prediction on a movement model that doesn't exist.
 	case APROP_MvType:
@@ -8452,6 +8458,19 @@ void ServerCommands::FuaThingBurrow::Execute()
 	run.tIn = tIn; run.tOutStart = tOutStart; run.tOut = tOut; run.t = t;
 	run.flags = flags;
 	zx::burrow::ApplyFromServer( actor, run );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingStick::Execute()
+{
+	// [MGOOOOOO] features/sticky: the server's stick (or release) for this actor, which the client's copy rides on its own copy of the host.
+	zx::sticky::WireStick stick;
+	stick.anchor = anchor; stick.stuckTo = stuckTo; stick.flags = flags;
+	stick.ref = ref; stick.line = line;
+	stick.ox = offsetX; stick.oy = offsetY; stick.oz = offsetZ;
+	stick.angle = static_cast<uint32_t>( angle ); stick.tics = tics;
+	zx::sticky::ApplyFromServer( actor, stick );
 }
 
 //*****************************************************************************

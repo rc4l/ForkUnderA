@@ -115,7 +115,9 @@ rather than the previous frame's:
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
-7. Places the mirror. The pose of an extrapolated ghost stops at the first line that blocks its
+7. Places the mirror. A mirror whose legacy copy is stuck takes its pose from its host's drawn actor
+   instead, through the hook features/sticky installs (`SetMirrorPose`), so one on the local player's predicted body does not trail
+   it by the ping. The pose of an extrapolated ghost stops at the first line that blocks its
    class along its path (`ghost_WallStop`, traced once per record); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
@@ -484,8 +486,8 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's and ACS handles'. Fourteen files
-call this header:
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's. Fifteen
+files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
@@ -510,6 +512,9 @@ call this header:
   `ActorForNetID` for `client_EarthQuake`'s centre; `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute` and `ACSSendString`; `RespawnBehindMirror` for an item respawn behind a
   mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and `SpawnPuffNoNetID`.
+- `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
+  host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
+  `[MGOOOOOO]` line).
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.

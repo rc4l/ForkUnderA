@@ -705,3 +705,14 @@ const int CBF_ABSOLUTEANGLE = 256;
 // [Doruk-Aksoy] Flags for A_CopySpriteFrame, as UZDoom's.
 const int CPSF_NOSPRITE = 1;
 const int CPSF_NOFRAME = 2;
+
+// [MGOOOOOO] features/sticky: A_fua_Stick's flags, and what StuckTo reads.
+const int FUA_STICK_OFFSET = 1;
+const int FUA_STICK_RELATIVE = 2;
+const int FUA_STICK_TURNS = 4;
+const int FUA_STICK_STATES = 8;
+const int FUA_STUCK_NONE = 0;
+const int FUA_STUCK_ACTOR = 1;
+const int FUA_STUCK_WALL = 2;
+const int FUA_STUCK_FLOOR = 3;
+const int FUA_STUCK_CEILING = 4;
