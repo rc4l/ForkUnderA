@@ -20,6 +20,8 @@ EqKind ComputeEqualityKind(EqOperand left, EqOperand right)
 		return (left == kEqName && right == kEqName) ? kEqCompareName : (left == kEqString && right == kEqString) ? kEqCompareText : kEqCompareNameText;
 	if (left == right && (left == kEqSound || left == kEqColor))
 		return kEqCompareRaw;
+	if (left == kEqObject && right == kEqObject)
+		return kEqComparePointer;
 	return kEqCompareInvalid;
 }
 

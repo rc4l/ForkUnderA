@@ -44,6 +44,10 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
   only the weapon or item declares warns as UZDoom's `FxIdentifier` does, and reads checked: the declared slot when self
   is of the class, else self's own variable of that name and shape, else zeros, never the weapon's offset on the player
   (`computation/stateusage_compute`). UZDoom also stops loading when a weapon or pickup chain reaches such a read.
+- `self`, `invoker` and `stateinfo` are UZDoom's action pointers: true when set, compared with `==` and `!=`, held by
+  `CallAction` for the action it runs (`actioncontext.h`). Ours also reads them in any expression, not only a `{ }`
+  block, and through a `.`, so `invoker.user_x` is a weapon's or item's own variable, read and written, and
+  `stateinfo.mStateType` and `mPSPIndex` are UZDoom's numbers; UZDoom's DECORATE stops loading at the `.`.
 
 `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors, since our `P_CheckMove` takes no `PCM_` flags. `GetZAt`
 does not pass through portals.
@@ -364,6 +368,10 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   back the double DECORATE wrote.
 - `exactvalues.{h,cpp}` — the doubles DECORATE wrote to `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`, read
   and saved.
+- `computation/actioncontext_compute` — the names `invoker` and `stateinfo`, stateinfo's fields, how an action was
+  reached, and the context an expression for an actor reads.
+- `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
+- `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
   `ResolveState` and jump offsets.
 - `pspritelayer_wire_nettest.cpp` — `FuaSetPlayerPSpriteLayer`'s bytes.
@@ -527,6 +535,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `features/decorate-blocks/computation/blocks_compute.h` (`kNativeFields`).
 - `thingdef/thingdef_parse.cpp` (`ParseActionDef`): a mod's `action native` line stops the load whatever it names, as
   UZDoom's does.
+- `self`, `invoker` and `stateinfo`: `info.h` (`CallAction` holds the action's context), `p_pspr.cpp` (`P_SetPsprite`
+  passes its layer), `thingdef/thingdef_exp.cpp` (`ParseExpression0`'s `self` and names, `ParseExpressionA`'s `.`),
+  `thingdef/thingdef_exp.h` (`AsImplicitPointer`, a pointer's truth), `thingdef/thingdef_expression.cpp` (`FxCompareEq`
+  on pointers), `features/decorate-blocks/blocks.cpp` (`FxBlockAssign` writes the target's own object).
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
 - `thingdef/thingdef_codeptr.cpp`: the user-variable setters (a miss named with its class and line), `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and

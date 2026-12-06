@@ -1297,6 +1297,36 @@ success is its value, so <code>if (A_GiveInventory(&quot;Key&quot;))</code> asks
 weapon's and a variable or inventory count is the player's. A native field is written as its action writes it, so
 <code>angle += 45;</code> is <code>A_SetAngle(angle + 45);</code> and <code>scalex *= 2;</code> reaches every player as <code>A_SetScale</code> does; a <code>pitch</code>
 reads signed, -10 for 10 degrees up.</p>
+<p><code>self</code>, <code>invoker</code> and <code>stateinfo</code> are the pointers UZDoom's actions take. <code>self</code> is the actor the action runs on,
+the player in a weapon's or an item's states. <code>invoker</code> is the actor whose state it is: the weapon or item there, and
+<code>self</code> anywhere else. Each is true when it points at something and compares with <code>==</code> and <code>!=</code>, so
+<code>if (invoker != self)</code> asks whether a weapon or an item runs the state.</p>
+<p>A dot reads through them, as in ZScript, which UZDoom's DECORATE cannot do. <code>invoker.user_shots</code> is the weapon's own
+variable, to read or to write, where a bare <code>user_shots</code> is the player's; <code>invoker.angle</code> and the other fields read the
+same way. <code>self.x</code> is <code>x</code>. <code>stateinfo.mStateType</code> is 0 in an actor's state, 1 on a weapon layer and 2 in an item's
+chain, and <code>stateinfo.mPSPIndex</code> is the layer's number, 1 for the weapon's own, and 0 off a layer.</p>
+<pre><code>// A pistol that counts its own shots and calls for a reload every sixth, each copy counting for its own holder.
+actor CountingPistol : Pistol
+{
+    var int user_shots;
+    States
+    {
+    Fire:
+        PISG A 4
+        {
+            invoker.user_shots++;
+            if (invoker.user_shots % 6 == 0)
+            {
+                A_Print(&quot;Reload!&quot;);
+            }
+        }
+        PISG B 6 A_FirePistol
+        PISG C 4
+        PISG B 5 A_ReFire
+        Goto Ready
+    }
+}
+</code></pre>
 <p>As in UZDoom, every <code>return</code> in a block gives the same kind: nothing, a state, or a value. A block that does not end
 in a <code>return</code> (or in an <code>if</code> and <code>else</code> that both do) ends in a bare one. So a block that returns a state on some
 paths must return one on every path, or the load stops with &quot;Return type mismatch&quot;. <code>break</code> or <code>continue</code> outside a
@@ -2345,7 +2375,10 @@ load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, howev
 <li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement and shadow flags.</li>
 <li>An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.</li>
 <li>A weapon's or item's own variable read in a state that a weapon or pickup state chain reaches loads here, with the
-warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe state call&quot;.</li>
+warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe state call&quot;. <code>invoker.user_x</code> reads the
+weapon's or item's own.</li>
+<li><code>self</code>, <code>invoker</code> and <code>stateinfo</code> read in any expression of a frame, such as <code>A_JumpIf(invoker == self, 2)</code>;
+UZDoom's DECORATE knows them only in a <code>{ }</code> block. A damage expression's <code>invoker</code> is the actor itself.</li>
 <li>An anonymous function may write only the native fields <code>angle</code>, <code>pitch</code>, <code>roll</code>, <code>alpha</code>, <code>scalex</code> and <code>scaley</code>;
 writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
 <li>An angle the engine set itself, as <code>A_FaceTarget</code> does, reads from 0 up to 360; UZDoom reads one from <code>A_FaceTarget</code>

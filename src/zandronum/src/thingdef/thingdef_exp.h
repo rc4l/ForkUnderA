@@ -120,7 +120,8 @@ struct ExpVal
 
 	bool GetBool() const
 	{
-		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : false;
+		// [Doruk-Aksoy] A pointer is true when it points at something, as UZDoom's if (invoker) reads.
+		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : Type == VAL_Object? pointer != NULL : false;
 	}
 	
 	template<class T> T *GetPointer() const
@@ -162,6 +163,9 @@ struct ExpVal
 //
 //==========================================================================
 
+// [Doruk-Aksoy] self, invoker or stateinfo (features/decorate-uzdoom/implicitpointers).
+namespace zx { namespace decorateuzdoom { class FxImplicitPointer; } }
+
 class FxExpression
 {
 protected:
@@ -181,6 +185,7 @@ public:
 	// [Doruk-Aksoy] The node as a class member or an array element, for a { } block's assignments (the engine has no RTTI).
 	virtual class FxClassMember *AsClassMember() { return NULL; }
 	virtual class FxArrayElement *AsArrayElement() { return NULL; }
+	virtual zx::decorateuzdoom::FxImplicitPointer *AsImplicitPointer() { return NULL; }
 
 	FScriptPosition ScriptPosition;
 	FExpressionType ValueType;

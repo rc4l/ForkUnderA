@@ -53,6 +53,9 @@ const ownVarItem = (name, id, qualified) => [`actor ${name} : CustomInventory`, 
   "\tSpawn:", ...["TNT1 A 1", 'TNT1 A 0 A_SetUserVar("user_c", 5)', `TNT1 A 0 A_JumpIf(user_c == 5, "Right") ${warnMark(qualified ? "none" : "ambiguous")}`,
     ...verdictFrom("fail", id)].map((st) => `\t\t${st}`), "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
 // [Doruk-Aksoy] A CustomInventory whose Pickup state, run with its taker as self, reads its own variable, which must give the taker's `want`.
+// [Doruk-Aksoy] A CustomInventory whose Pickup chain, run with its taker as self and itself as invoker, runs `pre` and passes on reaching Right.
+const invokerPickup = (name, id, pre) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\tStates", "\t{", "\tPickup:",
+  ...[...pre, ...verdictFrom("fail", id)].map((st) => `\t\t${st}`), "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
 const ambiguousPickup = (name, id, want) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\tStates", "\t{", "\tPickup:",
   ...[`TNT1 A 0 A_JumpIf(user_c == ${want}, "Right") ${warnMark("ambiguous")}`, ...verdictFrom("fail", id)].map((st) => `\t\t${st}`),
   "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
@@ -585,6 +588,23 @@ export const CHECKS = [
   { id: "exactfractions", what: "alpha 0.3, scale 1.1, A_SetScale(1.3, 0.7) and Speed 0.3 read back as written", props: ["Speed 0.3"],
     states: ["TNT1 A 0 { scalex = 1.1; }", need("scalex == 1.1"), "TNT1 A 0 A_SetRenderStyle(0.3, STYLE_Translucent)", need("alpha == 0.3"),
       "TNT1 A 0 A_SetScale(1.3, 0.7)", need("scalex == 1.3 && scaley == 0.7"), jumpIf("speed == 0.3")] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor's own state is its own invoker, and self, invoker and stateinfo are set, in a { } block.
+  { id: "invokerself", what: "invoker == self, and self, invoker and stateinfo true, in an actor's block", vars: ["var int user_n;"],
+    states: ["TNT1 A 0 { if (invoker == self) { user_n = 1; } if (!(invoker != self)) { user_n += 2; } if (self && invoker && stateinfo) { user_n += 4; } }", jumpIf("user_n == 7")] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: an item's Pickup chain runs with its taker as self and the item as invoker.
+  { id: "invokeritem", what: "invoker != self in an item's Pickup chain",
+    defs: invokerPickup("ZxInvItem", "invokeritem", ['TNT1 A 0 { return A_JumpIf(invoker != self && stateinfo, "Right"); }']),
+    states: ['TNT1 A 0 A_GiveInventory("ZxInvItem")', "TNT1 A -1", "Stop"], verdictBy: "ZxInvItem" },
+  // [Doruk-Aksoy] Ours only: invoker and stateinfo in any expression, and invoker.x, self.x and stateinfo.x, which UZDoom's DECORATE has no '.' for.
+  { id: "invokerdot", what: "invoker.x and self.x read and written, stateinfo's fields in an actor's state, invoker in A_JumpIf", fua: true, vars: ["var int user_n;", "var int user_a[3];"],
+    states: ["TNT1 A 0 { user_n = 3; invoker.user_n += 2; self.user_n++; invoker.user_a[1] = 9; angle = 30; }", need("user_n == 6 && invoker.user_n == 6 && self.user_n == 6"),
+      need("invoker.user_a[1] == 9 && user_a[1] == 9 && invoker.angle == 30 && self.angle == 30"), need("stateinfo.mStateType == 0 && stateinfo.mPSPIndex == 0"),
+      'TNT1 A 0 A_JumpIf(invoker == self && stateinfo, "Passed")'] },
+  // [Doruk-Aksoy] Ours only: an item's chain writes and reads its own variable through invoker, leaving its taker's of that name alone, and reads as a chain.
+  { id: "invokeritemdot", what: "invoker.user_c written and read in an item's Pickup chain, the taker's own untouched", fua: true, vars: ["var int user_c;"],
+    defs: invokerPickup("ZxInvDotItem", "invokeritemdot", ["TNT1 A 0 { invoker.user_c = 4; invoker.user_c *= 2; }",
+      'TNT1 A 0 A_JumpIf(invoker.user_c == 8 && stateinfo.mStateType == 2 && stateinfo.mPSPIndex == 0 && invoker != self, "Right")']),
+    states: ['TNT1 A 0 A_GiveInventory("ZxInvDotItem")', need("user_c == 0"), "TNT1 A -1", "Stop"], verdictBy: "ZxInvDotItem" },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

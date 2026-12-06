@@ -50,6 +50,7 @@
 #include "doomstat.h"
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
+#include "features/decorate-uzdoom/implicitpointers.h"
 #include "features/decorate-blocks/blocks.h"
 
 FRandom pr_exrandom ("EX_Random");
@@ -344,6 +345,13 @@ static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls)
 	{
 		FScriptPosition pos(sc);
 
+		// [Doruk-Aksoy] self.x, invoker.x and stateinfo.x, as ZScript reads them; UZDoom's DECORATE has no '.' after a value.
+		if (sc.CheckToken('.'))
+		{
+			sc.MustGetToken(TK_Identifier);
+			base_expr = zx::decorateuzdoom::CreateImplicitMember(base_expr, FName(sc.String), pos);
+		}
+		else
 #if 0
 		if (sc.CheckToken('.'))
 		{
@@ -592,10 +600,19 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		{
 			return new FxFunctionCall(NULL, identifier, new FArgumentList, sc);
 		}
+		// [Doruk-Aksoy] invoker and stateinfo, the pointers UZDoom's action functions take, read in any expression of a state.
+		else if (FxExpression *implicit = zx::decorateuzdoom::CreateImplicitPointer(identifier, sc))
+		{
+			return implicit;
+		}
 		else
 		{
 			return new FxIdentifier(identifier, sc);
 		}
+	}
+	else if (sc.CheckToken(TK_Self))
+	{
+		return zx::decorateuzdoom::CreateSelfPointer(sc);
 	}
 	else
 	{
