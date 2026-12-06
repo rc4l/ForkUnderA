@@ -685,6 +685,7 @@ enum ActorFlag9
 	MF9_ISPUFF				= 0x00000040,	// [AA] Set on actors by P_SpawnPuff
 	MF9_FORCESECTORDAMAGE	= 0x00000080,	// [inkoalawetrust] Actor ALWAYS takes hurt floor damage if there's any.
 	MF9_NOAUTOOFFSKULLFLY	= 0x00000100,	// Don't automatically disable MF_SKULLFLY if velocity is 0.
+	MF9_COMPATSOULCOUNT		= 0x00000200,	// [Doruk-Aksoy] uzdoom@4b3f20bdab: compat_nocountlost leaves it out of the kill count
 };
 
 // [MGOOOOOO] ZandroX-owned actor flags, in fua_flags since upstream took flags9. See features/ripper/README.md for the ripper set.
@@ -1288,10 +1289,7 @@ public:
 	}
 
 	// Check for monsters that count as kill but excludes all friendlies.
-	bool CountsAsKill() const
-	{
-		return (flags & MF_COUNTKILL) && !(flags & MF_FRIENDLY);
-	}
+	bool CountsAsKill() const;	// [Doruk-Aksoy] uzdoom@4b3f20bdab: and compat_nocountlost's +COMPATSOULCOUNT monsters
 
 	bool intersects(AActor *other) const
 	{

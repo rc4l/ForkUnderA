@@ -1272,6 +1272,7 @@ struct line_t
 	vertex_t	*v1, *v2;	// vertices, from v1 to v2
 	fixed_t 	dx, dy;		// precalculated v2 - v1 for side checking
 	DWORD		flags;
+	DWORD		flags2;		// [Doruk-Aksoy] ML2_ bits the map load derives (doomdata.h)
 	DWORD		activation;	// activation type
 	int			special;
 	fixed_t		Alpha;		// <--- translucency (0=invisibile, FRACUNIT=opaque)

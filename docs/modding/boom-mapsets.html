@@ -38,8 +38,8 @@ differs from ZDoom's defaults. ZandroX reads what such a mapset ships and has th
 <ul>
 <li><strong><code>UMAPINFO</code></strong> sets level names, exits, endings, music, par times and episodes, as in UZDoom. A wad's
 own <code>MAPINFO</code> or <code>ZMAPINFO</code> takes precedence.</li>
-<li><strong><code>COMPLVL</code></strong> (<code>vanilla</code>, <code>boom</code>, <code>mbf</code> or <code>mbf21</code>) turns on that engine's compat flags for the
-maps the mapset's <code>MAPINFO</code> or <code>UMAPINFO</code> defines. The base game's own maps keep theirs.</li>
+<li><strong><code>COMPLVL</code></strong> (<code>vanilla</code>, <code>boom</code>, <code>mbf</code> or <code>mbf21</code>) turns on that engine's compat flags for
+every map, the base game's included. The lump holds the name alone; spaces and line breaks around it are ignored.</li>
 <li><strong><code>compatmode</code></strong> has a preset for each: 3 (Boom), 5 (MBF), 7 (MBF strict), 8 (MBF21) and
 9 (MBF21 strict).</li>
 </ul>
@@ -62,6 +62,20 @@ changes nothing on UDMF or Hexen-format maps, nor in Heretic, Hexen or Strife.</
 sector. Some maps use this as a &quot;mikoportal&quot;: a pit that drops the player back in from the ceiling.
 <code>compat_emulatemikoportals 1</code> (or the MAPINFO key of the same name) keeps that working. The
 <code>vanilla</code> and <code>boom</code> COMPLVLs and compatmodes 2, 6 and 9 turn it on.</p>
+<h3 id="vanilla-and-boom-rules">Vanilla and Boom rules</h3>
+<p>Each of these is a <code>compat_</code> setting and a MAPINFO key of the same name, as in UZDoom. The COMPLVLs and
+compatmodes turn them on where UZDoom's do.</p>
+<ul>
+<li><code>compat_nosoulceilbounce</code>: a charging lost soul that hits the ceiling stops rising instead of bouncing down.</li>
+<li><code>compat_hitscanswitches</code>: shootable switches answer bullets alone.</li>
+<li><code>compat_monsterprojlines</code>: in Doom, a monster's projectile crossing a door, lift or teleport line triggers it, as
+Doom II's did.</li>
+<li><code>compat_infinitemelee</code>: melee attacks reach any height.</li>
+<li><code>compat_boomuseblocking</code>: a use stops at any line with a special unless the line has Boom's PassUse flag.</li>
+<li><code>compat_boomscrollstrict</code>: scrolling floors carry things by Boom's rule.</li>
+<li><code>compat_nocountlost</code>: lost souls do not count towards the level's kills.</li>
+<li><code>compat_mbfmonstermove</code> also lets wind, currents and push points move monsters, as MBF did.</li>
+</ul>
 <h2 id="examples">Examples</h2>
 <p>A server hosting a Boom or MBF21 megawad:</p>
 <pre><code>sv_autocompat 1
@@ -75,6 +89,7 @@ join and whenever they change, since a client predicts its own movement and miss
 <ul>
 <li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/autocompat/README.md">features/autocompat</a>: <code>sv_autocompat</code>,
 <code>compat_transfersecret</code>, <code>compat_emulatemikoportals</code>.</li>
+<li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/compat-rules/README.md">features/compat-rules</a>: the vanilla and Boom rules.</li>
 <li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/umapinfo/README.md">features/umapinfo</a>: <code>UMAPINFO</code>.</li>
 <li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/mbf21/README.md">features/mbf21</a>: <code>COMPLVL</code> and the compatmode presets.</li>
 </ul>
@@ -82,7 +97,7 @@ join and whenever they change, since a client predicts its own movement and miss
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="models/FUAMODEL.html"><span>Previous</span>FUAMODEL</a><a class="pn next" href="MBF21.html"><span>Next</span>MBF21</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/boom-mapsets.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#sv_autocompat">sv_autocompat</a></li><li class="l3"><a href="#compat_emulatemikoportals">compat_emulatemikoportals</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#sv_autocompat">sv_autocompat</a></li><li class="l3"><a href="#compat_emulatemikoportals">compat_emulatemikoportals</a></li><li class="l3"><a href="#vanilla-and-boom-rules">Vanilla and Boom rules</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="assets/search.js"></script>
 <script src="assets/app.js"></script>

@@ -23,11 +23,16 @@ TEST(Complevel, EachNameInAnyCase)
 	EXPECT_EQ(Complevel::Mbf21, Of("mbf21"));
 }
 
-TEST(Complevel, TheLumpMustBeExactlyTheName)
+TEST(Complevel, TheLumpMustBeTheNameAlone)
 {
-	// [rc4l] A trailing newline or space makes the lump name nothing, as UZDoom and DSDA compare lengths.
-	EXPECT_EQ(Complevel::None, Of("mbf21\n"));
-	EXPECT_EQ(Complevel::None, Of(" boom"));
+	// [Doruk-Aksoy] uzdoom@a241ab97f8: whitespace around the name is stripped, so a lump saved with a newline names its level.
+	EXPECT_EQ(Complevel::Mbf21, Of("mbf21\n"));
+	EXPECT_EQ(Complevel::Boom, Of(" boom"));
+	EXPECT_EQ(Complevel::Vanilla, Of("\t vanilla\r\n"));
+	EXPECT_EQ(Complevel::None, Of("   "));
+	EXPECT_EQ(Complevel::Boom, ComputeComplevel("boom\0x", 6));
+	EXPECT_EQ(Complevel::None, Of("mbf 21"));
+	EXPECT_EQ(Complevel::None, Of("\xa0mbf"));
 	EXPECT_EQ(Complevel::None, Of("mbf2"));
 	EXPECT_EQ(Complevel::None, Of("vanillaz"));
 	EXPECT_EQ(Complevel::None, Of("doom2"));

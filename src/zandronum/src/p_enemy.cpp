@@ -78,6 +78,7 @@
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
 #include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
+#include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] compat_infinitemelee
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -309,7 +310,8 @@ bool AActor::CheckMeleeRange (fixed_t range)
 		return true;
 
 	// [RH] Don't melee things too far above or below actor.
-	if (!(flags5 & MF5_NOVERTICALMELEERANGE))
+	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a: nor under compat_nopassover or compat_infinitemelee.
+	if (zx::compatrules::ComputeMeleeChecksHeight((flags5 & MF5_NOVERTICALMELEERANGE) != 0, (i_compatflags & COMPATF_NO_PASSMOBJ) != 0, (i_compatflags2 & COMPATF2_INFINITEMELEE) != 0))
 	{
 		if (pl->z > z + height)
 			return false;
