@@ -7,6 +7,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
+#include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
 #include "features/gamecopy/level.h"
 #include "features/gamecopy/particles.h"
 #include "features/gamecopy/decals.h"
@@ -1078,6 +1079,8 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.inventory = live.IsKindOf(RUNTIME_CLASS(AInventory));
 	player_t &me = players[consoleplayer];
 	out.cameraIcon = !(me.cheats & CF_CHASECAM) && me.camera != NULL && me.camera->player != NULL && &live == me.camera->player->pIcon;
+	// [MGOOOOOO] features/sticky: one stuck to the body the view is from is drawn at its StickHostAlpha there.
+	out.alpha = zx::sticky::ViewerAlpha(&live, me.camera);
 	// [Doruk-Aksoy] Its class's bob is read only for an actor that bobs, since that is a meta lookup.
 	const bool bobs = (live.flags2 & MF2_FLOATBOB) != 0;
 	out.bobPosition = bobs ? live.BobPosition() : 0;

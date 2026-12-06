@@ -2922,6 +2922,14 @@ static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it w
 
 static void ghost_Report();
 
+// [MGOOOOOO] Who poses a mirror whose legacy copy is held in place (SetMirrorPose).
+static zx::netsnapshot::MirrorPoseFn g_mirrorPose = NULL;
+
+void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
+{
+	g_mirrorPose = pose;
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -3360,6 +3368,9 @@ void zx::netsnapshot::GhostFrame()
 				(double)hereNow[2] };
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
+		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
+		if (g_mirrorPose != NULL)
+			g_mirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{

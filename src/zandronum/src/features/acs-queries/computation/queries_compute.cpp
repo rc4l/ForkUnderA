@@ -50,6 +50,7 @@ ArgKind ComputeFilterArg(int kind)
 	case kFqHostile:
 	case kFqSight:
 	case kFqExclude:
+	case kFqFuaStuckTo:
 		return kArgHandle;
 	case kFqTid:
 		return kArgNumber;

@@ -15,6 +15,7 @@
 #include "features/net-replication/computation/actorstate_compute.h"
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/capture.h"   // [Doruk-Aksoy] SuppressesLegacy, for SendDeathHealth
+#include "features/sticky/computation/sticky_compute.h"   // [MGOOOOOO] WireStick, for SendThingStick
 
 #include <vector>
 
@@ -137,6 +138,26 @@ void SendThingBurrow(AActor *actor, int client)
 		SERVERCOMMANDS_FuaThingBurrow(actor, run);
 	else
 		SERVERCOMMANDS_FuaThingBurrow(actor, run, ULONG(client), SVCF_ONLYTHISCLIENT);
+}
+
+void SendThingStick(AActor *actor, const zx::sticky::WireStick &stick, int client)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	if (client < 0)
+	{
+		SERVERCOMMANDS_FuaThingStick(actor, stick);
+		return;
+	}
+	// [MGOOOOOO] A joiner's copy was spawned in its first state, so it is shown the one the server's is in.
+	SERVERCOMMANDS_FuaThingStick(actor, stick, ULONG(client), SVCF_ONLYTHISCLIENT);
+	SERVERCOMMANDS_SetThingFrame(actor, actor->state, ULONG(client), SVCF_ONLYTHISCLIENT, false);
+}
+
+void SendUnstuck(AActor *actor)
+{
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY | CM_VELZ);
 }
 
 void SendBurrowedOut(AActor *actor)

@@ -103,6 +103,7 @@
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
 #include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
+#include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -565,6 +566,29 @@ void SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &r
 	command.SetTOut( run.tOut );
 	command.SetT( run.t );
 	command.SetFlags( run.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] features/sticky: an actor's stick or release, the server's word, which a client's copy follows from its own copy of the host.
+void SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingStick command;
+	command.SetActor( pActor );
+	command.SetAnchor( stick.anchor );
+	command.SetStuckTo( stick.stuckTo );
+	command.SetFlags( stick.flags );
+	command.SetRef( stick.ref );
+	command.SetLine( stick.line );
+	command.SetOffsetX( stick.ox );
+	command.SetOffsetY( stick.oy );
+	command.SetOffsetZ( stick.oz );
+	command.SetAngle( static_cast<int>( stick.angle ));
+	command.SetTics( stick.tics );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -2427,6 +2451,11 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 	case APROP_FUA_BurrowExitTime:
 	case APROP_FUA_BurrowCount:
 		value = zx::burrow::GetProperty( pActor, ulProperty );
+		break;
+
+	// [MGOOOOOO] features/sticky.
+	case APROP_FUA_StickHostAlpha:
+		value = zx::sticky::HostAlpha( pActor );
 		break;
 
 	// [rc4l] features/quake-movement.

@@ -13,6 +13,7 @@ export const SPECIAL = Object.freeze({
   Floor_LowerToLowest: 21,
   Floor_RaiseByValue: 23,
   Ceiling_LowerByValue: 40,
+  Ceiling_RaiseByValue: 41,
   Scroll_Wall: 52,
   Sector_CopyScroller: 58,
   Line_SetTextureOffset: 53,

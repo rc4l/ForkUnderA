@@ -715,3 +715,7 @@ xx(Quake)
 // [MGOOOOOO] features/burrow: the Burrow states' labels, appended for the same reason.
 xx(Burrow)
 xx(DeadEnd)
+
+// [MGOOOOOO] features/sticky: the Stick states' labels, appended for the same reason.
+xx(Stick)
+xx(Lost)

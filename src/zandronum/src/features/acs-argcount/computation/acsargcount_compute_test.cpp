@@ -133,6 +133,10 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24090), 2);   // [MGOOOOOO] fua_BurrowProbe
 	EXPECT_EQ(Needed(24091), 2);   // [MGOOOOOO] fua_BurrowTexture
 	EXPECT_EQ(Needed(24092), 1);   // [MGOOOOOO] fua_BurrowAbort
+	EXPECT_EQ(Needed(24100), 2);   // [MGOOOOOO] fua_Stick
+	EXPECT_EQ(Needed(24101), 1);   // [MGOOOOOO] fua_Unstick
+	EXPECT_EQ(Needed(24102), 1);   // [MGOOOOOO] fua_StickHost
+	EXPECT_EQ(Needed(24103), 2);   // [MGOOOOOO] fua_StickInfo
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)
