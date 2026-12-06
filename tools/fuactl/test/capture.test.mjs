@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { viewpoint, SANDBOX, HOLD_TICS, ticOf, sleep, SLOW_COMMAND, launchModeOf, echoedCvar, RENDERER_PROBE, waitInLevel, GS_INTERMISSION, listen } from "../src/capture.mjs";
+import { viewpoint, SANDBOX, HOLD_TICS, ticOf, sleep, SLOW_COMMAND, launchModeOf, echoedCvar, RENDERER_PROBE, waitInLevel, GS_INTERMISSION, listen, exec } from "../src/capture.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // This tool's own directory -- NOT tools/, which holds unrelated CI tripwires that drive nothing.
@@ -96,6 +96,24 @@ function answering(answer) {
 }
 
 const REPORT = (renderer, api) => `MCP_RENDERER\nrenderer=${renderer}\nbackend_api=${api}\n"vid_backend" is "1"\n`;
+
+// [MGOOOOOO] An engine whose answer comes late, after a slow frame, as on a loaded machine.
+function answeringLate(answer, lateMs) {
+  let handler = null;
+  return {
+    onEvent(h) { handler = h; return () => { handler = null; }; },
+    async rpc(_method, { text }) { setTimeout(() => handler && handler("out", { text: answer(text) }), lateMs); return {}; },
+  };
+}
+
+test("a known answer is waited for past the quiet window, and a quiet window alone gives up on a late one", async () => {
+  const late = () => answeringLate(() => "God mode off.\n", 300);
+  assert.equal(await exec(late(), "god", { quietMs: 120 }), "", "the quiet window closes before a late answer");
+  assert.equal(await exec(late(), "god", { quietMs: 120, until: /God mode/ }), "God mode off.\n");
+  const started = Date.now();
+  assert.equal(await exec(answeringLate(() => "", 0), "god", { quietMs: 120, until: /God mode/, maxMs: 200 }), "");
+  assert.ok(Date.now() - started >= 200, "an answer that never comes is waited for until maxMs");
+});
 
 test("a launch's mode is read from dumprenderer: the backend's API names it, and a launch that named none has no mode", () => {
   assert.equal(launchModeOf(REPORT("vulkan", "Vulkan")), "vulkan");
