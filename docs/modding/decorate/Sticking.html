@@ -101,7 +101,11 @@ monster or a player it rides along with them; if they die first it blows up at o
 <p>It sticks where it would have exploded, and only there: an <code>A_Die</code>, a countdown or anything else that
 explodes it without an impact explodes it as before. Where a surface's flag is missing it explodes as before.
 A bouncer sticks where its last bounce would have ended it, and a <a href="Burrowing.html">burrowing</a> projectile
-sticks to what it cannot burrow through.</p>
+sticks to what it cannot burrow through. One fired point-blank into a door or a lift rides it as one that flew
+into it would.</p>
+<p>A burrowing projectile that sticks to what it strikes on its way through sticks in the open, just outside the
+face it came out of, and leaves its <code>Burrow</code> state as it would on coming out: back to <code>Spawn</code> if a
+<code>Burrow</code> state took it, then into its <code>Stick</code> state if it has one.</p>
 <p>These refuse it, and it explodes instead:</p>
 <ul>
 <li>an actor with <a href="STICKPROOF.html"><code>+STICKPROOF</code></a>;</li>
@@ -118,11 +122,16 @@ with it too). A floor or ceiling it stuck to carries it up and down.</li>
 <li>Each tic the engine places it on its host after everything has moved, so it never trails a tic behind, and
 a script reading it sees it on its host.</li>
 <li>It is never clipped while stuck: on a player walking under a low ceiling it pokes into the ceiling.</li>
+<li>An actor and what rides it are one body. The actor's own shots, projectiles and moves pass what is stuck to
+it, and what is stuck to it passes the actor, so a shootable bomb on a player is never set off by that
+player's own fire, while anyone else can still shoot it. A projectile with <code>+HITOWNER</code> can hit its
+shooter's riders as it can its shooter.</li>
 </ul>
 <h2 id="losing-its-host">Losing its host</h2>
 <p>When the actor it rides is removed, becomes a spectator or dies, it goes to its
 <a href="Stick.html"><code>Stick.Lost</code></a> state; without one it explodes as it would have on impact. With
-<a href="STICKPASTDEATH.html"><code>+STICKPASTDEATH</code></a> it stays on the body until the body is removed.</p>
+<a href="STICKPASTDEATH.html"><code>+STICKPASTDEATH</code></a> it stays on the body until the body is removed, even when the
+player respawns elsewhere. An actor that morphs, or turns back, carries it into its new body.</p>
 <h2 id="states-and-calls">States and calls</h2>
 <ul>
 <li><a href="Stick.html"><code>Stick</code></a>, <code>Stick.Actor</code>, <code>Stick.Wall</code>, <code>Stick.Floor</code>, <code>Stick.Ceiling</code> are entered on
