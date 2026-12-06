@@ -6,7 +6,7 @@ import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const POOL = { heightfloor: 0, heightceiling: 256, texturefloor: "FWATER1", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
@@ -100,7 +100,8 @@ const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 
 
 export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, deps = {}) {
   const { rows = actorsOf } = deps;
-  const mirror = !!(config.serverCvars && config.serverCvars.fua_snap);
+  // [Kaori-Chani] The snapshot is on unless a config turns it off, as the engine's own default is: a config with no cvars is not legacy.
+  const mirror = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
   await cap.exec(sc, "puke 1");
   await cap.waitTics(sc, SETTLE_TICS);
@@ -115,8 +116,8 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
   return { lines, failed };
 }
 
-// [Kaori-Chani] And under the snapshot netcode at levels 2 and 3, where the splash a client draws is a mirror.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+// [Kaori-Chani] Legacy, and the snapshot netcode at levels 2 and 3, where the splash a client draws is a mirror.
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsmallclip", wad: buildNetSmallClipPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -98,7 +98,9 @@ test("judgeNetplay adds the mirrors only under the snapshot netcode, on every cl
   const set = (rowsByClient) => ({ server: { c: "s" }, clients: rowsByClient.map((r, i) => ({ c: r, role: i ? "observer" : "player", player: i })) });
   const rows = async (c) => (c === "s" ? server : c);
   const bright = async () => [];
-  assert.deepEqual(await judgeNetplay(set([bad]), "lan", { config: {} }, { flags, rows, bright }), { line: "PASS lan: flags", failed: 0 });
+  assert.deepEqual(await judgeNetplay(set([bad]), "legacy", { config: { serverCvars: { fua_snap: 0 } } }, { flags, rows, bright }), { line: "PASS legacy: flags", failed: 0 });
+  // [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot, so its mirrors are judged too.
+  assert.match((await judgeNetplay(set([bad]), "lan", { config: {} }, { flags, rows, bright })).line, /^FAIL lan: mirrors: player player 0: /);
   assert.equal((await judgeNetplay(set([good, good]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright })).failed, 0);
   const r = await judgeNetplay(set([good, bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright });
   assert.equal(r.failed, 1);
