@@ -38,6 +38,11 @@ unsigned ComputeDrawFirstInstance(const ApiTraits &traits, unsigned first)
 	return traits.vertexIdFromZero ? first : 0u;
 }
 
+bool ComputeUserProgramsInBackground(const ApiTraits &traits, bool queuePipelines, bool precompileAsync)
+{
+	return traits.shaders == ShaderText::TranslatedGLSL && queuePipelines && precompileAsync;
+}
+
 std::string ComputeApiShaderDefines(const ApiTraits &traits)
 {
 	std::string out;

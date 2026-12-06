@@ -51,6 +51,9 @@ bool ComputeLayerSamplersEach(const ApiTraits &traits);
 // [Doruk-Aksoy] The first instance a dynamic-stream draw from vertex `first` asks for: `first` where vertex ids start at 0, so its instance attribute hands the shader that vertex, else 0.
 unsigned ComputeDrawFirstInstance(const ApiTraits &traits, unsigned first);
 
+// [Doruk-Aksoy] Whether a launch's GLDEFS programs are left to finish behind the frames, each pipeline queued until its own are in: only where the driver compiles GLSL itself (OpenGL, whose link of a mod's programs held a first launch for a minute), and only where pipelines are queued and the programs started asynchronously.
+bool ComputeUserProgramsInBackground(const ApiTraits &traits, bool queuePipelines, bool precompileAsync);
+
 // [Doruk-Aksoy] The defines every shader is given for its device, so one source can keep what only some need: the present flip (FUA_API_GL) where rows count from the bottom, the layers bound one by one (FUA_LAYER_BINDINGS) where there is no material array, and the draw's first vertex added back (FUA_VERTEX_ID_FROM_ZERO) where vertex ids start at 0.
 std::string ComputeApiShaderDefines(const ApiTraits &traits);
 

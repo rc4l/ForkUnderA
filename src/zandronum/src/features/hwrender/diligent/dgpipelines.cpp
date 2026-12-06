@@ -30,6 +30,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include "w_wad.h"   // [rc4l] the shader lumps
 
 // [rc4l] Off makes every commit in a draw loop check every resource again, the old cost, for an A/B in one session.
@@ -1430,31 +1431,97 @@ Diligent::IPipelineState *ScenePSO(int pipeline, int userShader)
 	return UserScenePSO(pipeline, userShader, true);
 }
 
+// [Doruk-Aksoy] The GLDEFS programs a launch started, with what each was asked as, kept until every one is in so their note and any left out wait for the last.
+static struct
+{
+	std::vector<ShaderAsk> asks;
+	std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> made;
+	size_t firstProgram = 0;
+	int count = 0;
+	double startedMs = 0;
+	int64_t started = 0;
+	// [Doruk-Aksoy] By GLDEFS shader, whether all its programs and the shared vertex stages are in.
+	std::vector<bool> shadersIn;
+} g_userPrograms;
+
+// [Doruk-Aksoy] Each started program asked after without a wait, which moves a GL one from its compile on to its link, and the GLDEFS shaders with all theirs in noted; true once none is still compiling.
+static bool PollUserPrograms()
+{
+	std::vector<int> owner;
+	std::vector<bool> settled;
+	bool all = true;
+	for (size_t i = 0; i < g_userPrograms.made.size(); i++)
+	{
+		const Diligent::RefCntAutoPtr<Diligent::IShader> &s = g_userPrograms.made[i];
+		const bool in = !s || s->GetStatus(false) != Diligent::SHADER_STATUS_COMPILING;
+		owner.push_back(i < g_userPrograms.firstProgram ? -1 : g_userPrograms.asks[i].userShader);
+		settled.push_back(in);
+		all = all && in;
+	}
+	g_userPrograms.shadersIn = zx::hwrender::ComputeUserShadersSettled(g_userPrograms.count, owner, settled);
+	return all;
+}
+
+// [Doruk-Aksoy] Once every started program is in: a GLDEFS shader with a failed one is left out, as GL notes its own, the launch's note is printed and the programs let go of (the shader cache keeps them).
+static void FinishUserPrograms()
+{
+	int leftOut = 0, programs = 0;
+	for (int i = 0; i < g_userPrograms.count; i++) leftOut += UserShaderUsable(i) ? 0 : 1;
+	for (size_t i = g_userPrograms.firstProgram; i < g_userPrograms.made.size(); i++)
+	{
+		const Diligent::RefCntAutoPtr<Diligent::IShader> &s = g_userPrograms.made[i];
+		const bool ok = s && s->GetStatus(false) == Diligent::SHADER_STATUS_READY;
+		programs += ok ? 1 : 0;
+		const int shader = g_userPrograms.asks[i].userShader;
+		if (!ok && UserShaderUsable(shader)) { BreakUserShader(UserSource(shader), ""); leftOut++; }
+	}
+	const double ms = g_userPrograms.startedMs + (zx::telemetry::NowNs() - g_userPrograms.started) / 1e6;
+	Printf("%s", zx::hwshaders::ComputePrecompileNote(g_userPrograms.count, programs, leftOut, ms).c_str());
+	g_userPrograms.asks.clear();
+	g_userPrograms.made.clear();
+	g_userPrograms.shadersIn.clear();
+}
+
+// [Doruk-Aksoy] Whether GLDEFS shader `shader`'s programs are in, so a queued pipeline of it starts without waiting on the driver; true once all a launch started are, and for a shader that launch did not start.
+static bool UserProgramsIn(int shader)
+{
+	const std::vector<bool> &in = g_userPrograms.shadersIn;
+	return g_userPrograms.made.empty() || shader < 0 || (size_t)shader >= in.size() || in[(size_t)shader];
+}
+
+bool UserProgramsInFor(const std::pair<int, int> &key)
+{
+	return UserProgramsIn(key.second);
+}
+
 void PrewarmUserPipelines()
 {
 	const size_t before = g_userPSOs.made.size();
 	cycle_t clock;
 	clock.Reset();
 	clock.Clock();
-	// [Doruk-Aksoy] Every one the level's surfaces take started first, so the pool makes them side by side, then all waited for.
+	// [Doruk-Aksoy] Every one the level's surfaces take started first, so the pool makes them side by side, then those waited for.
+	std::set<std::pair<int, int>> asked;
+	auto ask = [&](int pipeline, int shader) { UserScenePSO(pipeline, shader, false); asked.emplace(pipeline, shader); };
 	for (unsigned i = 0; i < g_scene.batches.Size(); i++)
 	{
 		const SceneBatch &b = g_scene.batches[i];
 		if (b.userShader < 0) continue;
-		if (b.blend != 0) { UserScenePSO(ComputeBatchPipeline(b.blend), b.userShader, false); continue; }
-		UserScenePSO(kWpMasked, b.userShader, false);
-		UserScenePSO(kWpMaskedGBuffer, b.userShader, false);
+		if (b.blend != 0) { ask(ComputeBatchPipeline(b.blend), b.userShader); continue; }
+		ask(kWpMasked, b.userShader);
+		ask(kWpMaskedGBuffer, b.userShader);
 	}
-	// [Doruk-Aksoy] Every GLDEFS shader's sprite and model twins too, as a spawned actor's is not known before it draws: queued for the frames to start where that is free (QueuePipelines), or made now, as GL links its programs before play.
+	// [Doruk-Aksoy] Every GLDEFS shader's sprite and model twins too, as a spawned actor's is not known before it draws: queued for the frames to start where that is next to free (QueuePipelines), or made now where it is not.
 	g_userQueued.clear();
 	for (int s = 0; s < zx::hwshaders::UserShaderCount(); s++)
 		for (int p = 0; p < kWorldPipelines; p++)
 		{
 			if (!ComputeDynamicUserPrewarm(p) || !UserShaderUsable(s)) continue;
 			if (QueuePipelines()) g_userQueued.emplace_back(p, s);
-			else UserScenePSO(p, s, false);
+			else ask(p, s);
 		}
-	LandUserScenePSOs();
+	// [Doruk-Aksoy] Not those the frames' queue has in flight, which the level does not draw with: waiting for them held a level start up to a second.
+	zx::hwrender::ComputeLandUserPipelines(g_userPSOs, asked, UserPipelineStatus, FinishUserScenePSO);
 	clock.Unclock();
 	if (g_userPSOs.made.size() > before || !g_userQueued.empty())
 		Printf("vulkan: %d GLDEFS shader pipelines made ahead in %.0f ms, %d queued\n", (int)(g_userPSOs.made.size() - before), clock.TimeMS(), (int)g_userQueued.size());
@@ -1464,8 +1531,9 @@ void StepUserPrewarm()
 {
 	// [Doruk-Aksoy] Made on the pool while frames go on, so none is one a frame waited on.
 	NoteMadeAhead(true);
+	if (!g_userPrograms.made.empty() && PollUserPrograms()) FinishUserPrograms();
 	if (!g_userQueued.empty())
-		ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight,
+		ComputeStepQueuedPipelines(g_userPSOs, g_userQueued, kUserPrewarmInFlight, UserProgramsInFor,
 			[](const std::pair<int, int> &key) { UserScenePSO(key.first, key.second, false); }, UserPipelineStatus, FinishUserScenePSO);
 	Step2DPrewarm();
 	NoteMadeAhead(false);
@@ -1477,23 +1545,25 @@ CVAR(Bool, fua_dg_precompile_shaders, true, CVAR_ARCHIVE)
 CVAR(Bool, fua_dg_precompile_async, true, CVAR_ARCHIVE)
 
 // [Doruk-Aksoy] The fragment stages a GLDEFS shader's pieces draw with (ComputeWorldPipelineDesc's, the opaque one never asked for), compiled ahead with the 2D layer's.
-static const int kUserStages[] = { kWpStageMasked, kWpStageTrans, kWpStageGBuffer };
+static const int kUserStages[] = { kWpStageMasked, kWpStageGBuffer, kWpStageTrans };
 
-// [Doruk-Aksoy] Each fragment program a usable GLDEFS shader is compiled into ahead of its first draw: its scene stages and its 2D one, by name and source.
+// [Doruk-Aksoy] Each fragment program a usable GLDEFS shader is compiled into ahead of its first draw, by name and source, a kind at a time: every 2D one first (a HUD draws in the first frame), then each scene stage, as a driver finishing them behind the frames takes them in that order.
 template <class Each> static void ForEachUserProgram(Each each)
 {
+	FString name;
 	for (int i = 0; i < zx::hwshaders::UserShaderCount(); i++)
 	{
 		if (!UserShaderUsable(i)) continue;
-		FString name;
-		for (const int stage : kUserStages)
-		{
-			name.Format("%s %s", kStageNames[stage], UserShaderName(i));
-			each(i, name.GetChars(), kStageSources[stage]);
-		}
 		name.Format("fua 2D PS %s", UserShaderName(i));
 		each(i, name.GetChars(), Ps2DSource());
 	}
+	for (const int stage : kUserStages)
+		for (int i = 0; i < zx::hwshaders::UserShaderCount(); i++)
+		{
+			if (!UserShaderUsable(i)) continue;
+			name.Format("%s %s", kStageNames[stage], UserShaderName(i));
+			each(i, name.GetChars(), kStageSources[stage]);
+		}
 }
 
 void PrecompileUserShaders()
@@ -1519,21 +1589,21 @@ void PrecompileUserShaders()
 	std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> made;
 	if (fua_dg_precompile_async) made = CompileShadersAsync(asks);
 	else for (const ShaderAsk &a : asks) made.push_back(CompileShader(a.type, a.name.c_str(), a.source, a.userShader));
-	std::vector<Diligent::IShader *> pending;
-	for (auto &m : made) pending.push_back(m.RawPtr());
-	SettleShaders(pending);
-	int leftOut = 0, programs = 0;
-	for (int i = 0; i < count; i++) leftOut += UserShaderUsable(i) ? 0 : 1;
-	for (size_t i = firstProgram; i < made.size(); i++)
-	{
-		const bool ok = made[i] && made[i]->GetStatus(false) == Diligent::SHADER_STATUS_READY;
-		programs += ok ? 1 : 0;
-		// [Doruk-Aksoy] Noted now, at launch, as GL notes its own.
-		const int shader = asks[i].userShader;
-		if (!ok && UserShaderUsable(shader)) { BreakUserShader(UserSource(shader), ""); leftOut++; }
-	}
 	clock.Unclock();
-	Printf("%s", zx::hwshaders::ComputePrecompileNote(count, programs, leftOut, clock.TimeMS()).c_str());
+	g_userPrograms.asks = asks;
+	g_userPrograms.made = made;
+	g_userPrograms.firstProgram = firstProgram;
+	g_userPrograms.count = count;
+	g_userPrograms.startedMs = clock.TimeMS();
+	g_userPrograms.started = zx::telemetry::NowNs();
+	if (!zx::hwrender::ComputeUserProgramsInBackground(DeviceTraits(), QueuePipelines(), fua_dg_precompile_async))
+	{
+		std::vector<Diligent::IShader *> pending;
+		for (auto &m : made) pending.push_back(m.RawPtr());
+		SettleShaders(pending);
+	}
+	// [Doruk-Aksoy] Settled ones are finished now; any left are asked after each frame (StepUserPrewarm).
+	if (PollUserPrograms()) FinishUserPrograms();
 	// [Doruk-Aksoy] Their 2D pipelines then, so a HUD graphic's first frame draws shaded.
 	Queue2DUserPipelines();
 }

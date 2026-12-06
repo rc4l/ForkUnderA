@@ -220,6 +220,7 @@
 #include "RefCntAutoPtr.hpp"
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CreateDeviceTexture, CreateDeviceBuffer
 #include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] UploadShadow
@@ -340,6 +341,8 @@ const int kUserPrewarmInFlight = 4;
 // [Doruk-Aksoy] Every usable GLDEFS shader's 2D twins ComputeUser2DPrewarm names, queued where starting one is free (QueuePipelines) or made now, and a frame's share of the queued ones started (dg2d.cpp).
 void Queue2DUserPipelines();
 void Step2DPrewarm();
+// [Doruk-Aksoy] Whether the programs of a queued twin's GLDEFS shader (key.second) are in, so the queue starts it without waiting on the driver (dgpipelines.cpp).
+bool UserProgramsInFor(const std::pair<int, int> &key);
 // [rc4l] Every backend pipeline is made here, its shaders' storage buffers marked as never bound with a dynamic offset (none is), since WebGPU allows a pipeline only 8 that are.
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso);
 

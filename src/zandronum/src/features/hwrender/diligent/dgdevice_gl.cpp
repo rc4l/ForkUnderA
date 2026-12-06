@@ -112,8 +112,8 @@ static void CreateSwapChain(Diligent::IRenderDevice *, Diligent::IDeviceContext 
 
 const DeviceApi *OpenGLDeviceApi()
 {
-	// [Doruk-Aksoy] Diligent frees a released GL object at once, so nothing is kept; vsync is each present's interval, so the swapchain is never remade.
-	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true, false, true, true };
+	// [Doruk-Aksoy] Diligent frees a released GL object at once, so nothing is kept; vsync is each present's interval, so the swapchain is never remade; a pipeline of programs already linked starts in well under a millisecond (deps/patches 0001), so the frames start them.
+	static const DeviceApi api = { "OpenGL", CreateDevice, CreateSwapChain, true, false, nullptr, nullptr, Probe, true, true, true, true };
 	return &api;
 }
 

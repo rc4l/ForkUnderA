@@ -75,6 +75,16 @@ TEST(ApiTraits, OnlyDirect3D12MakesTexturesInParallel)
 		EXPECT_FALSE(ComputeApiTraits(api).makesTexturesInParallel) << (int)api;
 }
 
+// [Doruk-Aksoy] Only OpenGL leaves its GLDEFS programs to finish behind the frames, and only where those queue pipelines and compile asynchronously.
+TEST(ApiTraits, OnlyOpenGLFinishesItsProgramsBehindTheFrames)
+{
+	EXPECT_TRUE(ComputeUserProgramsInBackground(ComputeApiTraits(kBackendApiOpenGL), true, true));
+	EXPECT_FALSE(ComputeUserProgramsInBackground(ComputeApiTraits(kBackendApiOpenGL), false, true));
+	EXPECT_FALSE(ComputeUserProgramsInBackground(ComputeApiTraits(kBackendApiOpenGL), true, false));
+	for (const BackendApi api : { kBackendApiVulkan, kBackendApiWebGPU, kBackendApiD3D11, kBackendApiD3D12 })
+		EXPECT_FALSE(ComputeUserProgramsInBackground(ComputeApiTraits(api), true, true)) << (int)api;
+}
+
 // [Doruk-Aksoy] An API out of range reads as Vulkan.
 TEST(ApiTraits, AnUnknownApiIsVulkan)
 {

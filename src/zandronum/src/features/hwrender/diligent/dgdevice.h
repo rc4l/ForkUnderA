@@ -42,7 +42,7 @@ struct DeviceApi
 	bool (*probe)(FString &report);
 	// [Doruk-Aksoy] Whether createDevice made the swapchain too, which createSwapChain then hands over once and a vsync change never remakes (OpenGL's).
 	bool swapChainWithDevice;
-	// [Doruk-Aksoy] Whether starting a pipeline on the device's pool costs the frame that starts it nothing (Vulkan's), so ones wanted later are started from the frames (QueuePipelines).
+	// [Doruk-Aksoy] Whether starting a pipeline costs the frame that starts it next to nothing (all but WebGPU's), so ones wanted later are started from the frames (QueuePipelines).
 	bool startsPipelinesFree;
 	// [Doruk-Aksoy] Whether the swapchain takes its window's size only when made or told (OpenGL's, DXGI's), so each new size of the window's client area is passed on to it.
 	bool swapChainSizedOnce;

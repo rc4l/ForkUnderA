@@ -8,8 +8,9 @@
 #include "features/hwrender/computation/shaderdump_compute.h"
 #include "features/hwrender/computation/layoutvars_compute.h"
 #include "features/hwrender/computation/shadercache_compute.h"   // [Doruk-Aksoy] ComputeCachedShader
-#include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll
-#include "features/jobs/jobs.h"   // [Doruk-Aksoy] GL translations on the pool
+#include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll, ComputeReadyPrefix
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] Direct3D's batches on the pool
+#include "features/jobs/computation/jobpool_compute.h"   // [Doruk-Aksoy] a GL batch's translations on a pool of their own
 #include "features/hwrender/computation/spirvoptimize_compute.h"   // [Doruk-Aksoy] ComputeOptimizeSpirv
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLSLVersion
 #include "features/hwrender/computation/d3dapi_compute.h"   // [Doruk-Aksoy] ComputeHlslShaderModel
@@ -35,6 +36,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <chrono>
 #include <thread>
@@ -499,17 +501,35 @@ std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(cons
 		const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
 		ForEachOnAllCores((int)todo.size(), [&](int k) { const int i = todo[k]; MakeHlslShader(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]); });
 	}
-	else if (DeviceTraits().shaders != zx::hwrender::ShaderText::Native)
-	{
-		const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
-		auto translate = [&](int k, int) { const int i = todo[k]; Translate(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]); };
-		zx::jobs::Pool().ParallelFor((int)todo.size(), translate);
-	}
-	for (size_t i = 0; i < asks.size(); i++)
-		out[i] = zx::hwrender::ComputeCachedShader(s_shaderCache, stages[i], texts[i], [&]() {
-			DumpShader(asks[i].type, asks[i].name.c_str(), texts[i]);
-			return CompileShaderText(asks[i].type, asks[i].name.c_str(), texts[i], true, &translated[i]);
+	const int count = (int)asks.size();
+	std::unique_ptr<std::atomic<bool>[]> ready(new std::atomic<bool>[asks.size()]);
+	for (int i = 0; i < count; i++) ready[i].store(true);
+	const bool translates = DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedGLSL;
+	const std::vector<int> todo = translates ? zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts) : std::vector<int>();
+	for (const int i : todo) ready[i].store(false);
+	// [Doruk-Aksoy] GL's texts translated on a pool of their own as wide as Diligent's, fed from a thread of its own, while this one hands each to the driver as it comes in.
+	zx::jobs::JobPool pool(zx::hwrender::ComputeTranslateWorkers((int)std::thread::hardware_concurrency(), (int)todo.size()));
+	std::thread feeder;
+	if (!todo.empty())
+		feeder = std::thread([&]() {
+			auto translate = [&](int k, int) {
+				const int i = todo[k];
+				Translate(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]);
+				ready[i].store(true, std::memory_order_release);
+			};
+			pool.ParallelFor((int)todo.size(), translate);
 		});
+	for (int made = 0; made < count;)
+	{
+		const int upTo = zx::hwrender::ComputeReadyPrefix(count, made, [&](int i) { return ready[i].load(std::memory_order_acquire); });
+		for (; made < upTo; made++)
+			out[made] = zx::hwrender::ComputeCachedShader(s_shaderCache, stages[made], texts[made], [&]() {
+				DumpShader(asks[made].type, asks[made].name.c_str(), texts[made]);
+				return CompileShaderText(asks[made].type, asks[made].name.c_str(), texts[made], true, &translated[made]);
+			});
+		if (made < count) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	if (feeder.joinable()) feeder.join();
 	return out;
 }
 

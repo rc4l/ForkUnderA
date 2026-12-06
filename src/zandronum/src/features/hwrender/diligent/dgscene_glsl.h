@@ -658,16 +658,18 @@ static const std::string kDynamicVS = std::string(
 	"}\n" \
 	"vec4 fuaTexel(vec2 uvIn) {\n" \
 	"    vec2 uv = fuaWarp(fuaFloodUV(uvIn));\n" \
-	/* [Doruk-Aksoy] Never taken (the slot count is never negative), but it keeps every layer binding in every stage, so a GLDEFS pipeline takes the plain one's bindings. */ \
-	"#ifdef FUA_LAYER_BINDINGS\n" \
-	"    if (uSkyColor.w < -0.5) return fuaLayerKeep(uv);\n" \
-	"#endif\n" \
 	"#ifdef FUA_BINDLESS\n" \
 	"    if (uSkyColor.w > 0.5 && vLightIndex > 0)\n" \
 	"        return texture(sampler2D(uMaterials[nonuniformEXT(vLightIndex)], uMaterials_sampler), uv);\n" \
 	"#endif\n" \
 	"    return texture(sampler2D(uTex, uTex_sampler), uv);\n" \
 	"}\n" \
+	/* [Doruk-Aksoy] Never taken (the slot count is never negative), but it keeps every layer binding in every stage, so a GLDEFS pipeline takes the plain one's bindings; first in each main, as in fuaTexel a GLDEFS shader's every getTexel copied its fifteen samples and cost GL's and FXC's compiles a quarter more. */ \
+	"#ifdef FUA_LAYER_BINDINGS\n" \
+	"#define FUA_LAYER_KEEP if (uSkyColor.w < -0.5) { outColor = fuaLayerKeep(vUV); return; }\n" \
+	"#else\n" \
+	"#define FUA_LAYER_KEEP\n" \
+	"#endif\n" \
 	FUA_MATERIAL_GLSL \
 	"layout(std430, binding = 2) readonly buffer LightBuffer { vec4 lights[]; } LightBufferIn;\n" \
 	/* [rc4l] ComputeBehindSkyHole, line for line: whether the eye's line to this fragment passes through one of the player's sky holes (two vec4s each, ComputeSkyHoleRecord) first. */ \
@@ -974,6 +976,7 @@ static const char *kScenePSOpaque =
 	"#version 450\n"
 	FUA_LIGHT_GLSL
 	"void main() {\n"
+	"    FUA_LAYER_KEEP\n"
 	"    FUA_GATHER_EARLY\n"
 	"    vec4 t = fuaSurfaceTexel(vUV);\n"
 	"    FUA_GATHER_LATE\n"
@@ -985,6 +988,7 @@ static const char *kScenePS =
 	"#version 450\n"
 	FUA_LIGHT_GLSL
 	"void main() {\n"
+	"    FUA_LAYER_KEEP\n"
 	"    FUA_GATHER_EARLY\n"
 	"    vec4 t = fuaSurfaceTexel(vUV);\n"
 	/* [rc4l] GL's solid pass tests no alpha, so an upper, lower or one-sided middle shows its see-through texels in their own colour. */
@@ -1019,6 +1023,7 @@ static const char *kScenePSGBuffer =
 	FUA_LIGHT_GLSL
 	"layout(location = 1) out vec4 outNormal;\n"
 	"void main() {\n"
+	"    FUA_LAYER_KEEP\n"
 	"    FUA_GATHER_EARLY\n"
 	"    vec4 t = fuaSurfaceTexel(vUV);\n"
 	/* [rc4l] GL's solid pass tests no alpha, so an upper, lower or one-sided middle shows its see-through texels in their own colour. */
@@ -1043,6 +1048,7 @@ static const char *kScenePSTrans =
 	"vec4 fuaBlendOut(vec4 c) { return c; }\n"
 	"#endif\n"
 	"void main() {\n"
+	"    FUA_LAYER_KEEP\n"
 	"    FUA_GATHER_EARLY\n"
 	/* [rc4l] A fog boundary sheet (texFlags 1024) is fogboundary.fp: its fog's colour at the fog's opacity there, none with fog off or under a fixed colormap, as gl_CheckFog and RenderFogBoundary decide. */
 	"    if ((int(vTexFlags + 0.5) & 1024) != 0) {\n"
@@ -1085,6 +1091,7 @@ static const char *kScenePSRedAlpha =
 	"#version 450\n"
 	FUA_LIGHT_GLSL
 	"void main() {\n"
+	"    FUA_LAYER_KEEP\n"
 	"    float a = fuaTexel(vUV).r * vLightParm.z;\n"
 	"    if (a <= 0.0) discard;\n"
 	/* [Doruk-Aksoy] Gathered only for the debug view of the dynamic lights (uCameraPos.w 11), since a decal takes none. */
