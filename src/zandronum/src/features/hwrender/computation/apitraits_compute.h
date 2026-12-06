@@ -36,8 +36,8 @@ struct ApiTraits
 	bool vertexIdFromZero;
 };
 
-// [Doruk-Aksoy] An API's row of traits.
-ApiTraits ComputeApiTraits(BackendApi api);
+// [Doruk-Aksoy] An API's row of traits, taken as a number so one out of range is read as Vulkan without leaving the enum's values.
+ApiTraits ComputeApiTraits(int api);
 
 // [Doruk-Aksoy] Whether the device's own compile of a shader optimizes it: as the SPIR-V is where the device takes the backend's GLSL, always where it takes HLSL, which FXC would otherwise leave unoptimized for every frame.
 bool ComputeDeviceCompileOptimized(const ApiTraits &traits, bool spirvOptimized);

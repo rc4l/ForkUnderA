@@ -89,7 +89,7 @@ TEST(ApiTraits, OnlyOpenGLFinishesItsProgramsBehindTheFrames)
 TEST(ApiTraits, AnUnknownApiIsVulkan)
 {
 	EXPECT_EQ(SpirvDevice::Vulkan, ComputeApiTraits(kBackendApiCount).spirv);
-	EXPECT_EQ(SpirvDevice::Vulkan, ComputeApiTraits((BackendApi)-1).spirv);
+	EXPECT_EQ(SpirvDevice::Vulkan, ComputeApiTraits(-1).spirv);
 }
 
 // [Doruk-Aksoy] FXC always optimizes HLSL, and every other device's compile follows the SPIR-V setting.

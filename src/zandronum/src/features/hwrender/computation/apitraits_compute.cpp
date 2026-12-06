@@ -5,7 +5,7 @@
 
 namespace zx { namespace hwrender {
 
-ApiTraits ComputeApiTraits(BackendApi api)
+ApiTraits ComputeApiTraits(int api)
 {
 	// [Doruk-Aksoy] Indexed by BackendApi; Direct3D flips nothing, as Diligent's Vulkan device already draws in Direct3D's rows, and Direct3D 11 has no array to hold the materials.
 	static const ApiTraits kRows[kBackendApiCount] = {
