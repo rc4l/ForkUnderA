@@ -1918,6 +1918,14 @@ OptionMenu "CompatibilityOptions"
 	Option "Non-blocking lines can be pushed",			"compat_pushwindow", "YesNo"
 	Option "Emulate mikoportals",						"compat_emulatemikoportals", "YesNo"	// [rc4l] uzdoom@70ec7b64a
 	Option "Transfer specials carry secrets",			"compat_transfersecret", "YesNo"	// [rc4l] uzdoom@c2200d678
+	// [Doruk-Aksoy] uzdoom@51d3520eb3 to uzdoom@4b3f20bdab.
+	Option "Lost souls don't bounce off ceilings",	"compat_nosoulceilbounce", "YesNo"
+	Option "Only hitscans trigger shootable switches",	"compat_hitscanswitches", "YesNo"
+	Option "Monster projectiles trigger some lines",	"compat_monsterprojlines", "YesNo"
+	Option "Melee attacks ignore height",				"compat_infinitemelee", "YesNo"
+	Option "Boom: special lines block use",			"compat_boomuseblocking", "YesNo"
+	Option "Boom: strict scroller physics",			"compat_boomscrollstrict", "YesNo"
+	Option "Lost souls don't count as kills",		"compat_nocountlost", "YesNo"
 
 	// [TP] Zandronum compatibility settings
 	StaticText " "
@@ -2187,11 +2195,18 @@ OptionValue Renderers
 	1.0, "OpenGL"
 }
 
-// [Doruk-Aksoy] The renderer the next launch draws with (vid_backend, features/hwrender): Vulkan or OpenGL (3), and on a Mac Vulkan alone, on Metal through MoltenVK.
+// [Doruk-Aksoy] The renderer the next launch draws with (vid_backend, features/hwrender): Vulkan or OpenGL (3), Direct3D 12 (4) and 11 (5) on Windows besides, and on a Mac Vulkan alone, on Metal through MoltenVK.
 OptionValue Backends
 {
 	1, "Vulkan (Recommended)"
 	3, "OpenGL"
+}
+OptionValue BackendsWindows
+{
+	1, "Vulkan (Recommended)"
+	3, "OpenGL"
+	4, "Direct3D 12"
+	5, "Direct3D 11"
 }
 OptionValue BackendsMac
 {
@@ -2300,7 +2315,7 @@ OptionMenu VideoModeMenu
 	}
 	IfOption(Windows)
 	{
-		RestartOption "Renderer",		"vid_backend", "Backends", "vid_backend_launched"
+		RestartOption "Renderer",		"vid_backend", "BackendsWindows", "vid_backend_launched"
 	}
 	IfOption(Unix)
 	{

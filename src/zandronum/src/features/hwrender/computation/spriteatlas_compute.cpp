@@ -94,9 +94,9 @@ void ComputeAtlasFramed(const unsigned char *rgba, int w, int h, std::vector<uns
 	for (int y = 0; y < h; y++) memcpy(&out[((size_t)(y + 1) * fw + 1) * 4], rgba + (size_t)y * w * 4, (size_t)w * 4);
 }
 
-AtlasLayout ComputeAtlasLayout(bool openGL)
+AtlasLayout ComputeAtlasLayout(bool bindsEachMaterial)
 {
-	return openGL ? AtlasLayout{ 4096, 1 } : AtlasLayout{ 2048, 2 };
+	return bindsEachMaterial ? AtlasLayout{ 4096, 1 } : AtlasLayout{ 2048, 2 };
 }
 
 unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation)

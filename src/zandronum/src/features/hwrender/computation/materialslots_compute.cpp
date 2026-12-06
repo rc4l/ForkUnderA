@@ -44,10 +44,10 @@ std::string ComputeLayerBindingName(int layer)
 	return "uLayer" + std::to_string(layer);
 }
 
+// [Doruk-Aksoy] Every layer reads through uTex's sampler, the same one the pipeline gives them all, since Direct3D's sixteen sampler slots cannot hold one each.
 static std::string LayerSampler(int layer)
 {
-	const std::string n = ComputeLayerBindingName(layer);
-	return "sampler2D(" + n + ", " + n + "_sampler)";
+	return "sampler2D(" + ComputeLayerBindingName(layer) + ", uTex_sampler)";
 }
 
 // [Doruk-Aksoy] A GLSL function switching on `layer`, each bound layer's case returning `call` on its sampler and `args`, `fallback` past them.
@@ -67,8 +67,7 @@ std::string ComputeLayerBindingsGlsl(int firstBinding)
 	for (int l = 0; l < kLayerRowEntries; l++)
 	{
 		if (l == kLayerSpareEntry) continue;
-		const std::string n = ComputeLayerBindingName(l);
-		s += "layout(binding = " + std::to_string(binding++) + ") uniform texture2D " + n + "; uniform sampler " + n + "_sampler;\n";
+		s += "layout(binding = " + std::to_string(binding++) + ") uniform texture2D " + ComputeLayerBindingName(l) + ";\n";
 		keep += "    k += texture(" + LayerSampler(l) + ", uv);\n";
 	}
 	return s + LayerSwitch("vec4 fuaLayerSample(int layer, vec2 uv)", "texture", ", uv", "vec4(0.0)") +

@@ -447,6 +447,8 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUASOUNDPITCH ),	// [Doruk-Aksoy] A_SoundPitch: an actor's channel pitch (features/decorate-uzdoom)
 	ENUM_ELEMENT ( SVC2_FUASOUNDACTORAT ),	// [Doruk-Aksoy] A_StartSound's startTime: an actor sound started partway in (features/decorate-uzdoom)
 	ENUM_ELEMENT ( SVC2_FUASETPLAYERPSPRITELAYER ),	// [Doruk-Aksoy] a jump on a player's overlay layer (features/decorate-uzdoom)
+	ENUM_ELEMENT ( SVC2_FUATHINGBURROW ),	// [MGOOOOOO] a missile's burrow as the server decided it (features/burrow)
+	ENUM_ELEMENT ( SVC2_FUATHINGSTICK ),	// [MGOOOOOO] an actor's stick or release as the server decided it (features/sticky)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

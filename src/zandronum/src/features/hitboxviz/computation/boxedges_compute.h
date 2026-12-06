@@ -11,6 +11,8 @@
 #ifndef ZX_HITBOXVIZ_BOXEDGES_COMPUTE_H
 #define ZX_HITBOXVIZ_BOXEDGES_COMPUTE_H
 
+#include "features/hitshape/computation/hitshape_compute.h"
+
 namespace zx { namespace hitboxviz {
 
 struct Vertex3
@@ -24,7 +26,15 @@ enum
 	BOX_EDGE_VERTS    = 24,
 	// 2 crossing diagonals marking a horizontal plane.
 	PLANE_MARKER_VERTS = 4,
+	// [MGOOOOOO] 3 edges per side (bottom, top and the post between them) of the most sided hit shape.
+	PRISM_EDGE_VERTS_MAX = 6 * zx::hitshape::kHitSidesMax,
 };
+
+// [MGOOOOOO] Emits the edges of an actor's hit shape (features/hitshape) as a prism from bottomZ up by height, 6 vertices per side, or nothing when radius or height is not positive; `out` needs PRISM_EDGE_VERTS_MAX.
+unsigned int BuildPrismEdges(float centerX, float centerY, float bottomZ, float radius, float height, int sides, Vertex3 *out);
+
+// [MGOOOOOO] Whether the attack prism is worth drawing beside the collision box: only where its size or shape differs, or every actor would be outlined twice.
+bool ComputeAttackPrismShown(float radius, float height, float attackRadius, float attackHeight, int attackSides);
 
 // Emits the 12 edges of the axis-aligned box centred on (centerX, centerY), spanning
 // [bottomZ, bottomZ + height], extending `radius` along both horizontal axes. This is exactly the

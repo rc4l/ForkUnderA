@@ -25,7 +25,7 @@ from snap_payload import (DELTA, FRAME, RESET, MIRROR, MAP, G_POS, G_POSZ, G_ANG
 
 # The container versions read, CSNAP_VERSION_MIN to CSNAP_VERSION
 # (docs/net-snapshot/record.md, docs/net-snapshot/tools.md).
-CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21)
+CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21, 22)
 RINGS = [512, 1024, 2048, 4096, 8192]
 NAMES = ['<512', '512-1k', '1k-2k', '2k-4k', '4k-8k', '>8k']
 

@@ -12,7 +12,7 @@ namespace zx { namespace mbf21 {
 // [rc4l] The compatibility level a COMPLVL lump names.
 enum class Complevel { None, Vanilla, Boom, Mbf, Mbf21 };
 
-// [rc4l] The level a COMPLVL lump names, any case, the lump being exactly the name as UZDoom (after DSDA) reads it.
+// [rc4l] The level a COMPLVL lump names, any case, with whitespace around it stripped as UZDoom reads it (uzdoom@a241ab97f8).
 Complevel ComputeComplevel(const char *data, size_t length);
 
 // [rc4l] Doom-format line bit 11, which the Doom translator passes on as this internal bit for the reserved-flag rule.

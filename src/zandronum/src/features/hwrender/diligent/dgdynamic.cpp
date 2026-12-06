@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <map>
+#include <numeric>   // [Doruk-Aksoy] std::iota
 #include <string>
 #include <utility>
 #include <vector>
@@ -181,6 +182,28 @@ static const int kDynChunk = 64;
 // [rc4l] The per-frame sprite geometry: uploaded fresh every frame, never cached.
 static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_dynVB;
 static unsigned int g_dynVBCapacity = 0;
+
+// [Doruk-Aksoy] Instance numbers 0, 1, 2... for every reference, read at a draw's first instance where vertex ids start at 0 (kDynamicVS aFirst).
+static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_dynFirstVB;
+static unsigned int g_dynFirstCapacity = 0, g_dynFirstFilled = 0;
+
+// [Doruk-Aksoy] Numbers as many instances as the references' buffer holds, only where the device needs them.
+static void EnsureDynFirstVB(Diligent::IDeviceContext *ctx)
+{
+	if (!DeviceTraits().vertexIdFromZero || g_dynFirstFilled >= g_dynVBCapacity) return;
+	std::vector<unsigned> numbers(g_dynVBCapacity);
+	std::iota(numbers.begin(), numbers.end(), 0u);
+	g_dynFirstFilled = UploadGrowingVB(ctx, g_dynFirstVB, g_dynFirstCapacity, numbers.data(), (unsigned)numbers.size(), sizeof(unsigned), 0, "fua dynamic first vertices") ? g_dynVBCapacity : 0;
+}
+
+// [Doruk-Aksoy] Binds the references, and the instance numbers beside them where vertex ids start at 0.
+static void BindDynamicStream(Diligent::IDeviceContext *ctx)
+{
+	Diligent::IBuffer *vbs[] = { g_dynVB, g_dynFirstVB };
+	const Diligent::Uint64 offsets[] = { 0, 0 };
+	const Diligent::Uint32 n = DeviceTraits().vertexIdFromZero && g_dynFirstVB ? 2 : 1;
+	ctx->SetVertexBuffers(0, n, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
+}
 
 // [rc4l] The SORTED ORDER, as an index buffer, so back-to-front costs one draw instead of hundreds.
 //
@@ -902,6 +925,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 		const bool whole = ticRebuild || refs.Size() > g_dynVBCapacity;
 		if (whole) { if (!UploadGrowingVB(ctx, g_dynVB, g_dynVBCapacity, &refs[0], refs.Size(), sizeof(unsigned), 1024, "fua dynamic refs")) return; }
 		else if (refs.Size() > refBase) UpdateBufferInPages(ctx, g_dynVB, (unsigned long long)refBase * sizeof(unsigned), (size_t)(refs.Size() - refBase) * sizeof(unsigned), &refs[refBase]);
+		EnsureDynFirstVB(ctx);
 		// [rc4l] The words EnsureDynamicRecords made room for; a frame past them draws no dynamic piece rather than read past the buffer.
 		if (!g_scene.dynDataBuf || words.Size() > g_scene.dynDataCapacity) { ZX_COUNT("gpu/dyn_words_short", "frames", 1); g_tic.built = false; return; }
 		const unsigned wordsFrom = whole ? 0u : std::min(frameBase, words.Size());
@@ -955,8 +979,6 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 {
 	if (!g_dynVB || g_scene.dynRuns.Size() == 0 || !g_pso.world[kWpMaskedNoCull]) return;
 
-	Diligent::IBuffer *vbs[] = { g_dynVB };
-	const Diligent::Uint64 offsets[] = { 0 };
 	bool started = false;
 	Diligent::IPipelineState *bound = NULL;
 	Diligent::IShaderResourceBinding *committed = NULL;
@@ -973,8 +995,7 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 		if (!srb) continue;
 		if (!started)
 		{
-			ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
-				Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
+			BindDynamicStream(ctx);
 			started = true;
 		}
 		// [Doruk-Aksoy] A run's own program, committed with the plain pipeline's binding (ScenePSO).
@@ -984,6 +1005,7 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 		Diligent::DrawAttribs dr;
 		dr.NumVertices = r.count;
 		dr.StartVertexLocation = r.first;
+		dr.FirstInstanceLocation = ComputeDrawFirstInstance(DeviceTraits(), r.first);
 		dr.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
 		ctx->Draw(dr);
 		g_stats.dynDraws++;
@@ -1017,10 +1039,7 @@ void DrawMirrorFaceDecals(Diligent::IDeviceContext *ctx, int line)
 				WriteSceneConstants(&cb[0], nullptr, (float)PassWidth(), (float)PassHeight(),
 					BindlessActive() ? (float)MaterialSlotCount() : 0.f);
 			}
-			Diligent::IBuffer *vbs[] = { g_dynVB };
-			const Diligent::Uint64 offsets[] = { 0 };
-			ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
-				Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
+			BindDynamicStream(ctx);
 			started = true;
 		}
 		Diligent::IPipelineState *run = ScenePSO(pipeline, r.userShader);
@@ -1029,6 +1048,7 @@ void DrawMirrorFaceDecals(Diligent::IDeviceContext *ctx, int line)
 		Diligent::DrawAttribs dr;
 		dr.NumVertices = r.count;
 		dr.StartVertexLocation = r.first;
+		dr.FirstInstanceLocation = ComputeDrawFirstInstance(DeviceTraits(), r.first);
 		dr.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
 		ctx->Draw(dr);
 		g_stats.dynDraws++;
@@ -1315,7 +1335,8 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		{
 			Diligent::IBuffer *vbs[] = { d.dyn ? g_dynVB.RawPtr() : g_scene.vb.RawPtr() };
 			if (!vbs[0]) continue;
-			ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
+			if (d.dyn) BindDynamicStream(ctx);
+			else ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
 				Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
 			boundVB = want;
 		}
@@ -1371,6 +1392,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 			Diligent::DrawAttribs draw;
 			draw.NumVertices = d.count;
 			draw.StartVertexLocation = d.first;
+			if (d.dyn) draw.FirstInstanceLocation = ComputeDrawFirstInstance(DeviceTraits(), d.first);
 			draw.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
 			ctx->Draw(draw);
 		}

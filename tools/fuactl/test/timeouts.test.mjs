@@ -34,3 +34,12 @@ test("a console line's slow cvar sets are read, in every form a scenario writes 
   assert.deepEqual(slowCvarsSet(""), {});
   assert.deepEqual(slowCvarsSet(undefined), {});
 });
+
+test("a level load beside other scenarios waits twice as long, through every await, and alone as usual", async () => {
+  const { levelLoadScale, runBeside, BESIDE_LOAD_SCALE } = await import("../src/timeouts.mjs");
+  assert.equal(BESIDE_LOAD_SCALE, 2);
+  assert.equal(levelLoadScale(), 1);
+  const inside = await runBeside(async () => { await new Promise((r) => setTimeout(r, 1)); return levelLoadScale(); });
+  assert.equal(inside, 2);
+  assert.equal(levelLoadScale(), 1);
+});

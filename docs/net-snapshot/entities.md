@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all eight groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all eleven groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -54,7 +54,9 @@ and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApp
      an id this client does not hold.
    - **an enter** onto an absent ghost: seeds the ring with the state, notes the id for
      `EnteredIds`, and records the shooter NetID. A different shooter on a present id is a new
-     missile in a reused slot.
+     missile in a reused slot. An enter with velocity remainders keeps the exact velocity they give
+     with its steps, for the mirror to take once (`TakeGhostExactVelocity`); remainders on any
+     other record are an error.
    - **an update**: pushes a new sample built from the model, keeping position and appearance from
      the previous sample where the record did not carry them, and measures Z acceleration when
      velocity arrives (adopted only when two readings agree).
@@ -201,6 +203,8 @@ The table and the stream:
   ([apply.md](apply.md)).
 - `TouchedIds`: the ids the latest `ApplyDelta` applied a record to, which the mirrors' fold walks
   once per packet.
+- `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
+  the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
 
 The map stamp, frame and sound table:
 - `AcceptMapStamp`, `MapStampCurrent` (the same test, uncounted), `ResetMapStamp`, `AnchorMapStamp`,
@@ -224,6 +228,8 @@ Ghost lookups:
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
 - `GhostTarget`, `GhostTargetResolved`: the shooter NetID the enter carried, kept after the leave.
+- `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
+  recording's baseline writes the remainders again on each axis whose step still holds it.
 
 Sampling and the clock:
 - `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, raised to the server's bridge), and
@@ -295,8 +301,8 @@ The sampler (`computation/sample_compute.h`):
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
-  keeps its exact one, from the legacy spawn command, while that rounds to the record's
-  quarter-unit step, and otherwise takes the step's.
+  keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
+  that rounds to the record's quarter-unit step, and otherwise takes the step's.
 
 Which map a stream belongs to (`computation/join_compute.h`):
 - `ComputeMapStampAhead`: how many map loads a stamp is past the joined map's, -128 to 127 through

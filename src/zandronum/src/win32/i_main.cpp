@@ -75,6 +75,7 @@
 #include "features/fua-branding/computation/fua_version_compute.h"
 #include "features/crashreport/zx_crashreport.h"
 #include "features/fatallog/fatallog.h"
+#include "features/hwrender/backendonly.h"   // [Doruk-Aksoy] RunAsGLHelper
 #include "i_video.h"
 #include "i_sound.h"
 #include "i_input.h"
@@ -1145,6 +1146,10 @@ void DoMain (HINSTANCE hInstance)
 
 int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE nothing, LPSTR cmdline, int nCmdShow)
 {
+	// [Doruk-Aksoy] A helper linking OpenGL programs for a running engine does only that and ends, its links kept in the driver's disk cache as it exits.
+	int helperCode = 0;
+	if (zx::hwrender::RunAsGLHelper(helperCode)) ExitProcess((UINT)helperCode);
+
 	g_hInst = hInstance;
 
 	InitCommonControls ();			// Load some needed controls and be pretty under XP

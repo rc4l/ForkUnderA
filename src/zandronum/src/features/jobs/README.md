@@ -39,6 +39,8 @@ The engine's one pool of worker threads, for work a frame splits across cores.
   other threads busy: frames over 8.5 ms in 20 s went from 262 (normal priority, 200 µs spin) to 1, and a
   quiet run used 0.9-1.1 cores instead of 1.2-1.6 at the same frame times. The spin held cores for a next job
   that never came sooner, and a worker preempted mid-slice held up the whole frame.
+- Work behind the frames lowers itself instead (`LowerThisThread`, Windows only): Direct3D's GLDEFS shader
+  workers (`features/hwrender`) give way to the frame, game and pool threads.
 
 ## In-engine hooks
 

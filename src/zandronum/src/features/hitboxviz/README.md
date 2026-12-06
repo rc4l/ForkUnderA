@@ -4,8 +4,10 @@ Client-side debug overlay drawing collision volumes in the 3D view:
 
 - **Collision box** (blue) — `radius` / `height`, the volume the blockmap tests.
 - **Hurtbox / attack box** (green) — `GetAttackRadius()` / `GetAttackHeight()` (i.e.
-  `HitRadius` / `HitHeight`), the extent at which the actor can actually be hit. Drawn **only
-  when it differs** from the collision box, so ordinary actors aren't outlined twice.
+  `HitRadius` / `HitHeight`), the extent at which the actor can actually be hit, in its hit
+  shape (`fua_HitSides`, [`features/hitshape`](../hitshape/README.md)): a prism of up to 32 sides
+  where it has one. Drawn **only when its size or shape differs** from the collision box, so
+  ordinary actors aren't outlined twice.
 - **Explosion regions** (red) — the area `P_RadiusAttack` actually tested, plus the inner
   full-damage region and a cross marking the blast's own height.
 
@@ -118,8 +120,9 @@ so existing traffic is byte-for-byte unchanged. See also
 
 `computation/` is engine-free and unit-tested (`tests/coverage.sh --auto`):
 
-- `boxedges_compute` — box edges as a `GL_LINES` vertex list, the blast prism, and the
-  `fulldamagedistance` clamp mirrored from `P_RadiusAttack`.
+- `boxedges_compute` — box and hit-shape prism edges as a `GL_LINES` vertex list (the box is the
+  4-sided prism, its corners where `hitshape`'s faces meet), whether the attack prism is drawn, the
+  blast prism, and the `fulldamagedistance` clamp mirrored from `P_RadiusAttack`.
 - `recordstore_compute` — the bounded, insertion-ordered store of expiring events.
 - `blastrecords_compute` — a blast's record and the blasts' store.
 - `ticboxes_compute` — a one-tic actor's record, which going actors are kept and which frames show them.

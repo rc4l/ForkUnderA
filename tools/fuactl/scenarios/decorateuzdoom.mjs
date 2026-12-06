@@ -636,13 +636,15 @@ export const LIVE = [
   { cls: "ZxLiveStyle", states: ["TNT1 A 2", "TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)"], what: "alpha 0.25 drawn as Add", same: ["alpha", "style"],
     expect: (r, actors) => Math.abs(r.alpha - 0.25) < 1e-6 && r.style === actors.find((a) => a.c === "ZxLiveAddRef")?.style },
   { cls: "ZxLiveFriend", states: ["TNT1 A 2", "TNT1 A 0 A_SetFriendly(true)"], expect: (r) => (r.fl & MF.FRIENDLY) !== 0, what: "FRIENDLY", same: ["fl"], bits: { fl: MF.FRIENDLY } },
+  // [Kaori-Chani] At level 3 a client holds only the mirror, whose NOBLOCKMAP is the snapshot module's own, so there only the NOSECTOR the FLAGS group carries is held.
   { cls: "ZxLiveLink", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeLinkFlags(1, 1)"], expect: (r) => (r.fl & (MF.NOBLOCKMAP | MF.NOSECTOR)) === (MF.NOBLOCKMAP | MF.NOSECTOR),
-    what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP } },
+    what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP },
+    mirror3: { expect: (r) => (r.fl & MF.NOSECTOR) !== 0, what: "NOSECTOR", bits: { fl: MF.NOSECTOR } } },
   { cls: "ZxLiveCount", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)"], expect: (r) => (r.fl & (MF.COUNTITEM | MF.COUNTKILL)) === MF.COUNTITEM,
     what: "COUNTITEM alone", same: ["fl"], bits: { fl: MF.COUNTITEM | MF.COUNTKILL } },
   // [Doruk-Aksoy] A_CopySpriteFrame's look must reach every legacy client.
-  // [Doruk-Aksoy] A snapshot client's mirror draws its state's sprite, since no other crosses the snapshot wire, so it is not held to this until the snapshot carries one.
-  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"], snapshot: false,
+  // [Kaori-Chani] And a snapshot client's mirror, whose props carry the copied sprite with the state it is drawn in.
+  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"],
     states: ["TNT1 A 2", spawn("ZxLiveCopySrc", 0, 0, 0, asTarget), "TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)"], expect: (r) => r.sprite === "BON2C" },
   // [Doruk-Aksoy] A_SpriteOffset's shift and the view angles A_SetView* set, which world.actors lists as sox, soy and vyaw, vpitch, vroll.
   { cls: "ZxLiveOffset", states: ["TNT1 A 2", "TNT1 A 0 A_SpriteOffset(12, -6)"], what: "sprite offset 12, -6", same: ["sox", "soy"],
@@ -752,9 +754,11 @@ async function worldOf(c) {
 export const SETTLE_TICS = 70;
 
 // [Doruk-Aksoy] What is wrong with the live actors in one world, and with each against the server's when a server's world is given.
-export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false } = {}) {
+// [Kaori-Chani] A client's world at `level` 3 is judged by each change's `mirror3` where it has one.
+export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false, level = 0 } = {}) {
   const faults = [];
-  for (const l of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
+  for (const base of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
+    const l = serverActors && level >= 3 && base.mirror3 ? { ...base, ...base.mirror3 } : base;
     const r = actors.find((a) => a.c === l.cls);
     if (!r) { faults.push(`${l.cls}: not held`); continue; }
     const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
@@ -830,6 +834,7 @@ export async function judgeLaunch(c, inst, label) {
 export async function judgeNetplay(set, label, { config = {} } = {}) {
   const snapshot = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
+  const level = Number(config.serverCvars?.fua_snap_nolegacy ?? 0);
   await cap.waitTics(sc, SETTLE_TICS);
   const instances = [["server", sc], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])];
   const joined = [];
@@ -840,7 +845,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0 })];
+    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0, level })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }

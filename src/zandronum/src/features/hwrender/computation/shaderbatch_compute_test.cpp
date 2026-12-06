@@ -18,6 +18,29 @@ TEST(ShaderBatch, EachUnkeptShaderIsMadeOnce)
 	EXPECT_TRUE(ComputeShadersToMake(cache, {}, {}).empty());
 }
 
+// [Doruk-Aksoy] Making stops at the first input not in yet, however many after it are.
+TEST(ShaderBatch, ReadyPrefixStopsAtTheFirstNotReady)
+{
+	const std::vector<int> ready = { 1, 1, 0, 1 };
+	auto isReady = [&](int i) { return ready[i] != 0; };
+	EXPECT_EQ(2, ComputeReadyPrefix(4, 0, isReady));
+	EXPECT_EQ(2, ComputeReadyPrefix(4, 2, isReady));
+	EXPECT_EQ(4, ComputeReadyPrefix(4, 3, isReady));
+	EXPECT_EQ(2, ComputeReadyPrefix(4, -5, isReady));
+	EXPECT_EQ(0, ComputeReadyPrefix(0, 0, isReady));
+}
+
+// [Doruk-Aksoy] One worker per spare hardware thread, two kept back, never more than the shaders need nor fewer than none.
+TEST(ShaderBatch, TranslateWorkersFollowTheMachineAndTheBatch)
+{
+	EXPECT_EQ(30, ComputeTranslateWorkers(32, 200));
+	EXPECT_EQ(9, ComputeTranslateWorkers(32, 10));
+	EXPECT_EQ(0, ComputeTranslateWorkers(32, 1));
+	EXPECT_EQ(0, ComputeTranslateWorkers(32, 0));
+	EXPECT_EQ(0, ComputeTranslateWorkers(2, 200));
+	EXPECT_EQ(0, ComputeTranslateWorkers(1, 200));
+}
+
 // [Doruk-Aksoy] Every item is asked each round until it settles, never again after, with an idle between rounds only while any is left.
 TEST(ShaderBatch, ItemsSettleSideBySide)
 {
@@ -36,4 +59,19 @@ TEST(ShaderBatch, NothingToSettle)
 	EXPECT_EQ(0, ComputeSettleAll(0, [](int) { return true; }, [&]() { idles++; }));
 	EXPECT_EQ(0, ComputeSettleAll(-1, [](int) { return true; }, [&]() { idles++; }));
 	EXPECT_EQ(0, idles);
+}
+
+// [Doruk-Aksoy] A GLDEFS shader is in once each of its own programs and every shared one (-1) has settled, and none is while a shared one compiles.
+TEST(ShaderBatch, AShaderIsInOnceItsOwnAndTheSharedProgramsAre)
+{
+	const std::vector<int> owner = { -1, -1, 0, 0, 1, 1, 2 };
+	std::vector<bool> settled = { true, true, true, false, true, true, true };
+	EXPECT_EQ(std::vector<bool>({ false, true, true }), ComputeUserShadersSettled(3, owner, settled));
+	settled[1] = false;
+	EXPECT_EQ(std::vector<bool>({ false, false, false }), ComputeUserShadersSettled(3, owner, settled));
+	settled = std::vector<bool>(7, true);
+	EXPECT_EQ(std::vector<bool>({ true, true, true, true }), ComputeUserShadersSettled(4, owner, settled));
+	EXPECT_EQ(std::vector<bool>({ true }), ComputeUserShadersSettled(1, { 5, -1 }, { false, true }));
+	EXPECT_EQ(std::vector<bool>(), ComputeUserShadersSettled(0, owner, settled));
+	EXPECT_EQ(std::vector<bool>({ true, true }), ComputeUserShadersSettled(2, { 0, 1, 1 }, { true }));
 }

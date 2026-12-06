@@ -95,6 +95,7 @@ TEST(HitboxVizTicBoxes, StoreRoundTripsEveryField)
 	box.x = 4.f; box.y = 5.f; box.z = 6.f;
 	box.radius = 32.f; box.height = 8.f;
 	box.attackRadius = 40.f; box.attackHeight = 12.f;
+	box.attackSides = 8;
 	box.missile = true;
 	box.expiryTic = 9;
 
@@ -105,6 +106,7 @@ TEST(HitboxVizTicBoxes, StoreRoundTripsEveryField)
 	EXPECT_FLOAT_EQ(4.f, got.x); EXPECT_FLOAT_EQ(5.f, got.y); EXPECT_FLOAT_EQ(6.f, got.z);
 	EXPECT_FLOAT_EQ(32.f, got.radius); EXPECT_FLOAT_EQ(8.f, got.height);
 	EXPECT_FLOAT_EQ(40.f, got.attackRadius); EXPECT_FLOAT_EQ(12.f, got.attackHeight);
+	EXPECT_EQ(8, got.attackSides);
 	EXPECT_TRUE(got.missile);
 	EXPECT_EQ(9, got.expiryTic);
 

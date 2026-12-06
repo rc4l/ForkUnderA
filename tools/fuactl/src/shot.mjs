@@ -467,8 +467,9 @@ export const PK3_TARGETS = ["pk3", "brightmaps_pk3", "lights_pk3", "skulltag_act
 export const BUILD_TARGETS = ["zdoom", ...PK3_TARGETS, "forkundera-server-registry"];
 
 // [rc4l] What is staged beside the exe from the build's output: the data pk3s it loads and its symbols, without which a sample or a crash of the staged binary names no function.
+// [Doruk-Aksoy] And DXC's DLLs, which Direct3D 12 compiles with where they load.
 export function stageCompanions(names) {
-  return names.filter((f) => f.endsWith(".pk3") || f === "forkundera.pdb");
+  return names.filter((f) => f.endsWith(".pk3") || f === "forkundera.pdb" || f === "dxcompiler.dll" || f === "dxil.dll");
 }
 
 // [rc4l] Compile the engine, and with tests the unit tests too and run them; then stage it unless stage is false, which leaves the user's binary alone mid-investigation.

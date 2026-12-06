@@ -222,6 +222,8 @@ $out = Join-Path $BuildDir $Configuration
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 Copy-Item "$out\$ExeName.exe" $DistDir\
 Copy-Item "$out\*.pk3" $DistDir\ -ErrorAction SilentlyContinue
+# [Doruk-Aksoy] DXC's DLLs, which the build copies beside the exe, for Direct3D 12's shader compiles (FXC without them).
+Copy-Item "$out\dxcompiler.dll", "$out\dxil.dll" $DistDir\ -ErrorAction SilentlyContinue
 
 # [rc4l] BOTH phases are required, not just the second. Phase 1 is what stands in for doom.wad, and
 # the substitute table has named it since it was written -- so shipping without it means every Doom 1

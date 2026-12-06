@@ -33,7 +33,12 @@
 #include "features/hwrender/backendonly.h"   // [rc4l] PrintDiligentMessages
 #include "features/handoff/seam.h"   // [rc4l] OnMainThread
 #include "features/handoff/computation/queue_compute.h"
+#include <algorithm>
+#include <atomic>
+#include <functional>
 #include <string>
+#include <thread>
+#include <vector>
 #include "features/hwrender/diligent/dgdevice.h"
 #include "features/hwrender/diligent/dgmemory.h"   // [rc4l] every texture and buffer counted by tag
 #include "features/telemetry/telemetry.h"   // [rc4l] gpu/make_texture, gpu/make_buffer
@@ -41,8 +46,8 @@
 EXTERN_CVAR(Int, vid_backend)
 EXTERN_CVAR(Bool, fua_dg_async_pipelines)
 
-// [Doruk-Aksoy] Makes the Vulkan device fail to start, read from the ini before video starts, to try the fallback to OpenGL on a machine whose Vulkan works.
-CVAR(Bool, fua_dev_vulkan_fail, false, CVAR_FUA_DEV_MODE)
+// [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
+CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace hwrender {
 
@@ -81,7 +86,7 @@ BackendApi ChosenBackendApi()
 const DeviceApi *ChosenDeviceApi()
 {
 	// [Doruk-Aksoy] Indexed by BackendApi, each NULL in a build without it.
-	static const DeviceApi *const apis[kBackendApiCount] = { VulkanDeviceApi(), WebGPUDeviceApi(), OpenGLDeviceApi() };
+	static const DeviceApi *const apis[kBackendApiCount] = { VulkanDeviceApi(), WebGPUDeviceApi(), OpenGLDeviceApi(), D3D12DeviceApi(), D3D11DeviceApi() };
 	return apis[ChosenBackendApi()];
 }
 
@@ -187,12 +192,7 @@ bool ProbeVulkan(FString &report)
 	Diligent::SetDebugMessageCallback(DiligentDebugMessage);
 
 	const DeviceApi *api = ChosenDeviceApi();
-	if (fua_dev_vulkan_fail && api == VulkanDeviceApi())
-	{
-		report = "fua_dev_vulkan_fail pretends no Vulkan device can be made";
-		return false;
-	}
-	if (!api->createDevice(&g_device, &g_context, g_limits, report)) return false;
+	if (!ComputeDeviceOrNothing([&]() { return api->createDevice(&g_device, &g_context, g_limits, report); }, []() { g_context.Release(); g_device.Release(); })) return false;
 	atterm(DetachDeviceAtExit);
 	RefreshSlotCapacity();
 	// [rc4l] A reference never let go, so the device outlives exit: destroying it finalizes glslang, whose global mutex is gone by then on macOS and whose lock aborts the quit, and the dozens of static objects that each hold the device make releasing it any sooner impossible.
@@ -237,18 +237,18 @@ bool QueuePipelines() { return zx::hwrender::ComputeQueuePipelines(AsyncPipeline
 
 bool PagePaced() { return ChosenDeviceApi()->pagePaced; }
 
-bool OnOpenGL() { return g_device && g_device->GetDeviceInfo().IsGLDevice(); }
+ApiTraits DeviceTraits() { return ComputeApiTraits(g_device ? ChosenBackendApi() : kBackendApiVulkan); }
 
 void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH)
 {
 	Diligent::Viewport api = vp;
-	api.TopLeftY = ComputeApiViewportTop(vp.TopLeftY, vp.Height, (float)targetH, OnOpenGL());
+	api.TopLeftY = ComputeApiViewportTop(vp.TopLeftY, vp.Height, (float)targetH, DeviceTraits().rowsFromBottom);
 	ctx->SetViewports(1, &api, targetW, targetH);
 }
 
 void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH)
 {
-	const RowSpan rows = ComputeApiRows(rect.top, rect.bottom, (int)targetH, OnOpenGL());
+	const RowSpan rows = ComputeApiRows(rect.top, rect.bottom, (int)targetH, DeviceTraits().rowsFromBottom);
 	const Diligent::Rect api(rect.left, rows.top, rect.right, rows.bottom);
 	ctx->SetScissorRects(1, &api, targetW, targetH);
 }
@@ -260,6 +260,37 @@ void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::Text
 	if (ChosenDeviceApi()->keep != nullptr) ChosenDeviceApi()->keep(*out);
 	TrackDeviceTexture(*out, desc);
 	NoteMadeInPlay("texture", madeName != nullptr ? madeName : desc.Name);
+}
+
+void ForEachOnAllCores(int n, const std::function<void(int)> &fn)
+{
+	std::atomic<int> next{ 0 };
+	auto run = [&]() { for (int i = next.fetch_add(1); i < n; i = next.fetch_add(1)) fn(i); };
+	const int helpers = std::min(n, std::max(1, (int)std::thread::hardware_concurrency() - 1)) - 1;
+	std::vector<std::thread> threads;
+	for (int k = 0; k < helpers; k++) threads.emplace_back(run);
+	run();
+	for (std::thread &th : threads) th.join();
+}
+
+void CreateDeviceTextures(const std::vector<DeviceTextureAsk> &asks)
+{
+	if (!DeviceTraits().makesTexturesInParallel)
+	{
+		for (const DeviceTextureAsk &a : asks) CreateDeviceTexture(*a.desc, nullptr, a.out, a.madeName);
+		return;
+	}
+	{
+		ZX_ZONE("gpu/make_textures_parallel");   // [Doruk-Aksoy] a batch of empty textures made across the cores
+		ForEachOnAllCores((int)asks.size(), [&](int i) { g_device->CreateTexture(*asks[i].desc, nullptr, asks[i].out); });
+	}
+	// [Doruk-Aksoy] What CreateDeviceTexture does beside the making stays on this thread.
+	for (const DeviceTextureAsk &a : asks)
+	{
+		if (ChosenDeviceApi()->keep != nullptr) ChosenDeviceApi()->keep(*a.out);
+		TrackDeviceTexture(*a.out, *a.desc);
+		NoteMadeInPlay("texture", a.madeName != nullptr ? a.madeName : a.desc->Name);
+	}
 }
 
 void CreateDeviceBuffer(const Diligent::BufferDesc &desc, const Diligent::BufferData *data, Diligent::IBuffer **out)
@@ -293,8 +324,10 @@ bool BackendDeviceStarts()
 		g_startedApi = order[i];
 		const DeviceApi *api = ChosenDeviceApi();
 		FString report;
+		const bool pretendsFailing = ComputeDevApiFails(fua_dev_fail_apis, order[i]);
+		if (pretendsFailing) report.Format("fua_dev_fail_apis pretends no %s device can be made", api->name);
 		// [Doruk-Aksoy] A device made on the backend's window is only asked now, and made with that window.
-		if (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report))
+		if (!pretendsFailing && (api->probe != nullptr ? api->probe(report) : ProbeVulkan(report)))
 		{
 			if (i > 0) Printf(TEXTCOLOR_ORANGE "%s; drawing with %s instead.\n", failed.GetChars(), api->name);
 			return true;

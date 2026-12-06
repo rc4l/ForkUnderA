@@ -35,4 +35,7 @@ Modder reference: [`docs/modding/acs/Actor_size_properties.html`](../../../../..
   `world.actors`' previous place, a resize into a wall that `testpos` refuses, a kept dimension and a set one; it fails
   on a build without them.
 - `fuactl scenarios netacsposition`: the server's move and resize on every client and a late joiner, and a player's own
-  script putting its pawn somewhere; dropping `SVC2_SETTHINGSIZE` (`fua_debug_netdrop=232/70`) fails every client.
+  script putting its pawn somewhere; dropping `SVC2_SETTHINGSIZE` (`fua_debug_netdrop=232/70`) failed every client
+  until the record's SIZE group carried the size to each mirror, which it does at every level.
+  Its legacy config, the snapshot netcode off, keeps `SetThingSize` tested alone: with the
+  client's `SetSize` call removed, it fails every client while lan and ping100 pass.

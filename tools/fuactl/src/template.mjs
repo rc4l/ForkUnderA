@@ -315,6 +315,9 @@ export const OPENGL_CEILING = 0.5;
 export const API_RUNS = Object.freeze({
   webgpu: { side: "wgpu", label: "WebGPU", aLaunch: "a WebGPU launch", ceiling: WEBGPU_CEILING, readsBackAtOnce: false, netgames: false, lacks: ["raytracing"] },
   opengl: { side: "ogl", label: "OpenGL", aLaunch: "an OpenGL launch", ceiling: OPENGL_CEILING, readsBackAtOnce: true, netgames: true, lacks: ["raytracing", "bindless"] },
+  // [Doruk-Aksoy] Direct3D draws in Vulkan's rows as OpenGL is laid out to, so it is held as close; neither has ray queries through FXC, and Direct3D 11 has no material array.
+  d3d12: { side: "d12", label: "Direct3D 12", aLaunch: "a Direct3D 12 launch", ceiling: OPENGL_CEILING, readsBackAtOnce: true, netgames: true, lacks: ["raytracing"] },
+  d3d11: { side: "d11", label: "Direct3D 11", aLaunch: "a Direct3D 11 launch", ceiling: OPENGL_CEILING, readsBackAtOnce: true, netgames: true, lacks: ["raytracing", "bindless"] },
 });
 
 // [Doruk-Aksoy] What a scenario's `needs` names, as its skip on an API lacking it says.
@@ -393,10 +396,11 @@ export function picturesAsTemplate(compare) {
   return compare === compareTemplate || compare.sidesFromOpts === true;
 }
 
-// [Doruk-Aksoy] The passes a suite runs, null being each scenario as written: that and OpenGL against Vulkan by default, one API alone when asked, or as written alone.
-export function scenarioApiPasses({ webgpu = false, opengl = false, noOpengl = false } = {}) {
+// [Doruk-Aksoy] The passes a suite runs, null being each scenario as written: that and OpenGL against Vulkan by default, WebGPU alone when asked, else each of OpenGL and the Direct3D APIs asked for, or as written alone.
+export function scenarioApiPasses({ webgpu = false, opengl = false, d3d12 = false, d3d11 = false, noOpengl = false } = {}) {
   if (webgpu) return ["webgpu"];
-  if (opengl) return ["opengl"];
+  const asked = [opengl && "opengl", d3d12 && "d3d12", d3d11 && "d3d11"].filter(Boolean);
+  if (asked.length) return asked;
   return noOpengl ? [null] : [null, "opengl"];
 }
 

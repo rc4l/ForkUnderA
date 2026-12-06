@@ -6,7 +6,7 @@
 import { ACSF, PCD, SCRIPT, SCRIPTF, callFunc } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { who, result, NET_CONFIGS, addPlayerStarts } from "../src/netacs.mjs";
-import { addClient } from "../src/netplay.mjs";
+import { addClient, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import { buildPositionWad, judgeChecks, AT } from "./acsposition.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -53,6 +53,7 @@ export async function judgeNetplay(set, label, opts, deps = {}) {
   return result(label, faults, "the server answers as single player does, every client and a late joiner hold the forced and resized barrels, and the player's client its pawn where the server put it");
 }
 
-export const CONFIGS = NET_CONFIGS;
+// [Kaori-Chani] And the legacy commands alone, since under the snapshot netcode a client's mirror takes the resized barrel's size from the record's SIZE group, not from SetThingSize.
+export const CONFIGS = [...NET_CONFIGS, { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netacsposition", wad: buildNetPositionWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

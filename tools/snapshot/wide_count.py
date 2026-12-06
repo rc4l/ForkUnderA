@@ -25,7 +25,7 @@ import snap_payload
 from snap_payload import (G_POS, G_POSZ, DELTA, FRAME, RESET, MIRROR, MAP, EV_MOVER,
                           EV_BRANCH, EV_LOCAL)
 
-CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21)
+CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21, 22)
 
 
 def count(path):

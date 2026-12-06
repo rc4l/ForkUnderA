@@ -11,6 +11,10 @@ test("the modes default to both APIs in order, keep a flag's order, and refuse o
   assert.throws(() => fpsModes("vulkan,gl"), /unknown fps mode gl/, "GL (Legacy) is gone");
   assert.deepEqual(FPS_MODES.vulkan, {});   // [rc4l] a launch runs as players do
   assert.deepEqual(FPS_MODES.opengl, { api: "opengl" });
+  // [Doruk-Aksoy] Direct3D only where named, since only a Windows build with it has the modes.
+  assert.deepEqual(fpsModes("d3d11,d3d12,vulkan"), ["d3d11", "d3d12", "vulkan"]);
+  assert.deepEqual(FPS_MODES.d3d11, { api: "d3d11" });
+  assert.deepEqual(FPS_MODES.d3d12, { api: "d3d12" });
 });
 
 test("a row is the median round, its frame rate, and the refresh it sits on", () => {

@@ -75,6 +75,7 @@
 // [BB] New #includes.
 #include "network.h"
 #include "features/net-session/netrole.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 using zx::gldefs::LightBlock;
 using zx::gldefs::LightTag;
@@ -1181,6 +1182,7 @@ const char *gl_GameDefsLump()
 
 void gl_ParseDefs()
 {
+	ZX_ZONE("load/startup_gldefs");   // [Doruk-Aksoy] GLDEFS read.
 	const char *defsLump = gl_GameDefsLump();
 
 	atterm( gl_ReleaseLights );

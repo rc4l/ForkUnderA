@@ -86,6 +86,7 @@
 #include "p_tick.h"
 #include "c_consolebuffer.h"	// [rc4l] uzdoom@9d846395b
 #include "computation/midmessagelog_compute.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 #define LEFTMARGIN 8
 #define RIGHTMARGIN 8
@@ -447,6 +448,7 @@ void C_InitConback()
 
 void C_InitConsole (int width, int height, bool ingame)
 {
+	ZX_ZONE("load/startup_console");   // [Doruk-Aksoy] The console set up.
 	int cwidth, cheight;
 
 	vidactive = ingame;

@@ -34,6 +34,10 @@
 #ifndef __COLORMATCHER_H__
 #define __COLORMATCHER_H__
 
+#include <memory>
+
+#include "computation/bestcolor_compute.h"   // [Doruk-Aksoy] the palette laid out for the four-at-a-time search
+
 class FColorMatcher
 {
 public:
@@ -47,11 +51,15 @@ public:
 	{
 		return Pick(pe.r, pe.g, pe.b);
 	}
+	// [Doruk-Aksoy] Whether Pick searches this palette, so BestColor over Pick's range can ask Pick instead.
+	bool Searches (const void *palette) const { return Pal != NULL && (const void *)Pal == palette; }
 
 	FColorMatcher &operator= (const FColorMatcher &other);
 
 private:
 	const PalEntry *Pal;
+	zx::palette::BestColorTable Table;   // [Doruk-Aksoy] Pal laid out once, as Pick searches it
+	std::unique_ptr<zx::palette::BestColorCache> Cache;   // [Doruk-Aksoy] Pick's answers so far for Pal, cleared in place and never freed while the matcher lives
 };
 
 extern FColorMatcher ColorMatcher;

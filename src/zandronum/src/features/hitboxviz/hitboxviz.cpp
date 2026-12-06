@@ -96,10 +96,15 @@ namespace
 			dest.Push(verts[i]);
 	}
 
+	void AppendPrism(TArray<Vertex3> &dest, float cx, float cy, float bottomZ, float radius, float height, int sides)
+	{
+		Vertex3 verts[PRISM_EDGE_VERTS_MAX];
+		AppendVerts(dest, verts, BuildPrismEdges(cx, cy, bottomZ, radius, height, sides, verts));
+	}
+
 	void AppendBox(TArray<Vertex3> &dest, float cx, float cy, float bottomZ, float radius, float height)
 	{
-		Vertex3 verts[BOX_EDGE_VERTS];
-		AppendVerts(dest, verts, BuildBoxEdges(cx, cy, bottomZ, radius, height, verts));
+		AppendPrism(dest, cx, cy, bottomZ, radius, height, zx::hitshape::kHitSidesBox);
 	}
 
 	// [MGOOOOOO] Whether a missile, or any other actor, gets boxes at all.
@@ -108,13 +113,13 @@ namespace
 		return missile ? !!cl_fua_hitbox_missiles : !!cl_fua_hitbox_actors;
 	}
 
-	// [MGOOOOOO] An actor's collision box, and its attack box only where that differs, or every actor would be outlined twice.
-	void AppendBoxes(float cx, float cy, float cz, float radius, float height, float attackRadius, float attackHeight,
+	// [MGOOOOOO] An actor's collision box, and its attack prism in its hit shape only where that differs, or every actor would be outlined twice.
+	void AppendBoxes(float cx, float cy, float cz, float radius, float height, float attackRadius, float attackHeight, int attackSides,
 		TArray<Vertex3> &physical, TArray<Vertex3> &attack)
 	{
 		AppendBox(physical, cx, cy, cz, radius, height);
-		if (cl_fua_hitbox_attackbox && (attackRadius != radius || attackHeight != height))
-			AppendBox(attack, cx, cy, cz, attackRadius, attackHeight);
+		if (cl_fua_hitbox_attackbox && ComputeAttackPrismShown(radius, height, attackRadius, attackHeight, attackSides))
+			AppendPrism(attack, cx, cy, cz, attackRadius, attackHeight, attackSides);
 	}
 
 	// Turns the surviving blast records into wireframe: the outer region actually tested by
@@ -165,7 +170,7 @@ void AppendActor(const zx::gamecopy::ActorRecord &record, const void *viewActor,
 
 	AppendBoxes(FIXED2FLOAT(thingx), FIXED2FLOAT(thingy), FIXED2FLOAT(thingz),
 		FIXED2FLOAT(thing->radius), FIXED2FLOAT(thing->height),
-		FIXED2FLOAT(thing->attackRadius), FIXED2FLOAT(thing->attackHeight), physical, attack);
+		FIXED2FLOAT(thing->attackRadius), FIXED2FLOAT(thing->attackHeight), thing->attackSides, physical, attack);
 }
 
 void CollectTicBoxes(TArray<Vertex3> &physical, TArray<Vertex3> &attack)
@@ -183,7 +188,7 @@ void CollectTicBoxes(TArray<Vertex3> &physical, TArray<Vertex3> &attack)
 			continue;
 		// [MGOOOOOO] Interpolated from where its tic began to where it went, as a live actor's box is.
 		AppendBoxes(box.prevX + frac * (box.x - box.prevX), box.prevY + frac * (box.y - box.prevY),
-			box.prevZ + frac * (box.z - box.prevZ), box.radius, box.height, box.attackRadius, box.attackHeight,
+			box.prevZ + frac * (box.z - box.prevZ), box.radius, box.height, box.attackRadius, box.attackHeight, box.attackSides,
 			physical, attack);
 	}
 }
