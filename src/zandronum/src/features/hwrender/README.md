@@ -91,17 +91,32 @@ Windows builds (`FUA_DIRECT3D`, on with MSVC) also run on Direct3D 12 and 11 (`v
 devices; each asks for every feature as optional, so a device starts with what the card has.
 
 - **Shaders.** `dgglsl.cpp` compiles each Vulkan GLSL shader to SPIR-V with glslang and writes it out as
-  HLSL with SPIRV-Cross, which FXC then compiles: shader model 5.0 on 11, 5.1 on 12 for the material array
-  (`ComputeHlslShaderModel`). No registers are written, so Diligent binds every resource by name; storage
-  blocks are renamed to their block's name, as Vulkan's reflection names them, and vertex inputs take the
-  `ATTRIB<n>` semantics Diligent's input layouts use (`ComputeHlslAttribSemantic`). FXC's lowest level skips
-  optimization, so HLSL is always compiled at the default level and the SPIR-V optimizer never runs.
+  HLSL with SPIRV-Cross. Direct3D 12 compiles that with DXC (shader model 6.0) when `dxcompiler.dll` loads,
+  else with FXC (5.1, for the material array); Direct3D 11 always uses FXC (5.0) (`ComputeHlslShaderModel`).
+  No registers are written, so Diligent binds every resource by name; storage blocks are renamed to their
+  block's name, as Vulkan's reflection names them, and vertex inputs take the `ATTRIB<n>` semantics Diligent's
+  input layouts use (`ComputeHlslAttribSemantic`). FXC's lowest level skips optimization, so HLSL is always
+  compiled optimized and the SPIR-V optimizer never runs. A level's shaders compile on all cores, and each
+  one's bytecode is kept on disk under the cache path's API and build folder (`shaderbytecode_compute`), so a
+  second launch of the same build compiles nothing; other builds' folders are removed after 14 unused days.
 - **Rows.** Diligent's Direct3D devices take rects and NDC as its Vulkan device does, so nothing is flipped.
 - **Storage buffers** are ByteAddressBuffers, made raw (`rawStorageBuffers`).
-- **Instances.** `SV_InstanceID` does not count from the draw's first instance, so the decals read their
-  record from an instance-rate vertex attribute rather than `gl_InstanceIndex`.
-- **Gating.** Direct3D 11 binds each material, as OpenGL does; 12 keeps the material array when its
-  binding tier allows. Neither has ray queries through FXC, so mirrors use the raster path.
+- **Vertex and instance ids.** `SV_VertexID` and `SV_InstanceID` count from 0 in every draw, not from its
+  first vertex or instance. The decals read their record from an instance-rate attribute, and the dynamic
+  stream's draws pass their first vertex as their first instance, read back from a buffer of 0, 1, 2…
+  (`vertexIdFromZero`, `ComputeDrawFirstInstance`, `FUA_VERTEX_ID_FROM_ZERO` in `kDynamicVS`).
+- **Gating.** Direct3D 11 binds each material, as OpenGL does, and like OpenGL reads a binding only at its
+  commit, so a level buffer's growth rebinds the materials in place (`bindingsReadAtCommit`); 12 keeps the
+  material array when its binding tier allows. Neither has ray queries through FXC, so mirrors use the raster
+  path.
+- **Swapchain.** A DXGI swapchain takes a new window size only when told (`swapChainSizedOnce`).
+- **Textures.** Direct3D 12 waits on each texture's own allocation, so a level's precache makes its textures
+  on all cores in batches (`makesTexturesInParallel`, `CreateDeviceTextures`); `load/precache_pixels`,
+  `load/precache_create` and `load/precache_send` say where a level start's texture time goes.
+
+Vulkan's vsync off asks for the immediate present mode before mailbox
+(`deps/patches/DiligentCore/0002-vulkan-vsync-off-prefers-immediate.patch`), as NVIDIA held mailbox to the
+refresh in a fullscreen window while Direct3D and OpenGL ran uncapped.
 
 ## The frame
 
