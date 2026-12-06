@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burrowing · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html" class="active" aria-current="page">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="burrowing">Burrowing</h1>
+<p>A <strong>burrowing</strong> projectile goes into the wall, floor or ceiling it hits and comes out the far side,
+instead of exploding on it or bouncing off it. A drill through a wall, a mole round dug down through a
+ledge, a spike that pokes up through a 3D floor.</p>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> Does not exist in Zandronum 3.2 or in any other port.</p>
+<p>Projectiles only (<code>+MISSILE</code>, which <code>Projectile</code> sets). <strong>Works in netgames</strong>: the server decides every
+burrow, and clients see the server's missile go in and come out.</p>
+</blockquote>
+<h2 id="the-short-version">The short version</h2>
+<pre><code>ACTOR Drill
+{
+    Radius 6
+    Height 8
+    Speed 20
+    Damage 10
+    Projectile
+    +CANBURROW
+    BurrowDistance 96
+    States
+    {
+    Spawn:
+        BAL1 A 1
+        Loop
+    Death:
+        BAL1 CDE 4
+        Stop
+    }
+}
+</code></pre>
+<p>Fired at a wall up to 96 units thick, this drill goes in, crosses it at its own speed and comes out the
+other side still flying. Against anything thicker it explodes at the face as it always did.</p>
+<h2 id="what-it-can-burrow">What it can burrow</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Lets it burrow</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="CANBURROW.html"><code>+CANBURROW</code></a></td>
+<td>all four below at once</td>
+</tr>
+<tr>
+<td><code>+CANBURROWWALLS</code></td>
+<td>a wall: any line's face, a step's riser and a lintel included</td>
+</tr>
+<tr>
+<td><code>+CANBURROWFLOORS</code></td>
+<td>down through a floor</td>
+</tr>
+<tr>
+<td><code>+CANBURROWCEILINGS</code></td>
+<td>up through a ceiling</td>
+</tr>
+<tr>
+<td><code>+CANBURROW3DFLOORS</code></td>
+<td>a solid 3D floor, through its side, top or bottom</td>
+</tr>
+</tbody>
+</table>
+<p><code>+CANBURROW</code> then <code>-CANBURROW3DFLOORS</code> gives everything but 3D floors. A burrow must be allowed <strong>both
+faces</strong>: the one it goes in by and the one it comes out of. A walls-only drill that would come up out of
+the top of a ledge stays out.</p>
+<p>These are never burrowed, whatever the flags:</p>
+<ul>
+<li>a line that blocks projectiles or everything (<code>blockprojectiles</code>, <code>blockeverything</code>), one-sided walls
+included, so a mapper protects a wall with a flag that already exists and ACS's <code>Line_SetBlocking</code>
+turns it on and off;</li>
+<li>a horizon line or a polyobject's line;</li>
+<li>a sky: a sky floor or ceiling, or the space above a sky ceiling a line leads into.</li>
+</ul>
+<h2 id="how-it-moves">How it moves</h2>
+<ol>
+<li><strong>Sinking in.</strong> It meets the face and sinks in until its whole box is inside, over
+<a href="BurrowEnterTime.html"><code>BurrowEnterTime</code></a> tics (0: at its own speed). Its sprite really is half in the
+wall meanwhile, and the walls hide the part that is inside.</li>
+<li><strong>Inside.</strong> It crosses the solid at its own flight speed. It touches nothing in there but what stands
+in a gap too narrow for it to come out into (see below).</li>
+<li><strong>Coming out.</strong> It emerges over <a href="BurrowExitTime.html"><code>BurrowExitTime</code></a> tics (0: at its own speed) and
+flies on.</li>
+</ol>
+<p>So <code>BurrowEnterTime 20</code> and <code>BurrowExitTime 3</code> grind slowly in and punch quickly out. A wall thinner
+than the projectile itself is never wholly around it: the two halves meet in the middle.</p>
+<p><strong>The path is decided at the impact.</strong> It follows the line it was flying along, or with
+<a href="BURROWGRAVITY.html"><code>+BURROWGRAVITY</code></a> the arc it would have flown had the solid not been there. Without
+that flag gravity stops inside the solid and it comes out with exactly the velocity it went in with, so
+a lobbed shot's arc carries on from where it left off.</p>
+<p><strong>Where it comes out</strong> is the first place past a face where its whole box fits again: a gap or corridor
+too narrow or too low for it is passed by, and the solid on both sides of it counts as one.</p>
+<p><a href="BurrowDistance.html"><code>BurrowDistance</code></a> (default 128) is the thickest solid it gets through, face to face
+along its path. With no way out in reach it never goes in and explodes at the face, unless it has
+<a href="BURROWDEADENDS.html"><code>+BURROWDEADENDS</code></a>, which makes it dig in that far and die there.
+<a href="BurrowCount.html"><code>BurrowCount</code></a> limits how many burrows it gets in its life.</p>
+<h2 id="bouncers">Bouncers</h2>
+<p>A projectile with bounce flags too burrows where it can and bounces off the rest: a solid too thick,
+burrow-proof, or not among its <code>CANBURROW</code> surfaces. <a href="BOUNCEBEFOREBURROW.html"><code>+BOUNCEBEFOREBURROW</code></a>
+turns that round: it bounces off every surface its bounce flags cover, and burrows only a surface they
+leave out, or one where its last bounce of a <code>BounceCount</code> would explode it.</p>
+<h2 id="hitting-things">Hitting things</h2>
+<p>Any part of it out in the open strikes what that part touches, just as a flying projectile would:
+while it sinks in, while it comes out, and while it crosses a gap too narrow for it to come out into
+(a long projectile through a thin wall between two thick ones fills both gaps beside it). The hit
+lands, a <code>+RIPPER</code> rips on through, and anything else makes it explode at the point of its path
+nearest what it struck: at the face it went in by, just outside the one it came out of, or in the gap,
+so the explosion is where the hit was and not swallowed by the wall. Wholly inside, its box touches
+nothing.</p>
+<h2 id="states-and-effects">States and effects</h2>
+<p>The engine spawns no debris. The projectile's own states do, so a drill can throw rock chips and a
+plasma bolt metal sparks:</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Entered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="Burrow.html"><code>Burrow</code></a>, with <code>Burrow.Wall</code>, <code>Burrow.Floor</code> and <code>Burrow.Ceiling</code></td>
+<td>when it starts to sink in</td>
+</tr>
+<tr>
+<td><code>Burrow.Exit</code>, with the same three</td>
+<td>when it starts to come out</td>
+</tr>
+<tr>
+<td><code>Burrow.DeadEnd</code></td>
+<td>when it dies inside (else <code>Death</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><code>Floor</code> means the face is below the projectile (a floor, or a 3D floor's top) and <code>Ceiling</code> above it.
+Without a <code>Burrow.Exit</code> state, a projectile a <code>Burrow</code> state took returns to <code>Spawn</code> once it is out.</p>
+<p>The states can read where it is:</p>
+<table>
+<thead>
+<tr>
+<th>Expression</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BurrowPhase</code></td>
+<td>0 not burrowing, 1 sinking in, 2 inside, 3 coming out</td>
+</tr>
+<tr>
+<td><code>BurrowDepth</code></td>
+<td>how far its centre is past the face it went in by (coming out: short of the face it leaves), negative on the open side</td>
+</tr>
+<tr>
+<td><code>BurrowSurface</code></td>
+<td>the face in use: 1 wall, 2 floor, 4 ceiling, 8 3D floor</td>
+</tr>
+<tr>
+<td><code>BurrowExitX</code>, <code>BurrowExitY</code>, <code>BurrowExitZ</code></td>
+<td>where it will be when it is out</td>
+</tr>
+<tr>
+<td><code>BurrowsDone</code></td>
+<td>how many burrows it has started</td>
+</tr>
+</tbody>
+</table>
+<p>To pick debris by material, a state can ask ACS for the texture of the face:
+<a href="../acs/Burrowing.html#fua_burrowtexture"><code>fua_BurrowTexture</code></a>.</p>
+<h2 id="from-acs">From ACS</h2>
+<p><a href="../acs/Burrowing.html">Burrowing in ACS</a>: <code>fua_BurrowProbe</code> asks whether there is a way through a wall
+before anything is fired, <code>fua_BurrowTexture</code> reads the faces' textures, <code>fua_BurrowAbort</code> ends a burrow,
+and <code>SetActorProperty</code> changes the four properties on one projectile.</p>
+<h2 id="netplay">Netplay</h2>
+<p>The server decides every burrow. Clients draw the server's missile going in and coming out, and only the
+server's copy strikes anything.</p>
+<h2 id="known-limits">Known limits</h2>
+<ul>
+<li>With <code>gl_spriteclip</code> (<code>r_spriteclip</code>) at 2 or 3 the renderer lifts a projectile's sprite out of a
+floor it sinks into. At the default 1 it is drawn where it is.</li>
+<li>A bouncer touching an actor while half in a wall explodes rather than bouncing off it.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="Burrow.html">Burrow states</a> · <a href="CANBURROW.html">+CANBURROW</a> · <a href="BURROWDEADENDS.html">+BURROWDEADENDS</a> ·
+<a href="BURROWGRAVITY.html">+BURROWGRAVITY</a> · <a href="BOUNCEBEFOREBURROW.html">+BOUNCEBEFOREBURROW</a></li>
+<li><a href="BurrowDistance.html">BurrowDistance</a> · <a href="BurrowEnterTime.html">BurrowEnterTime</a> ·
+<a href="BurrowExitTime.html">BurrowExitTime</a> · <a href="BurrowCount.html">BurrowCount</a></li>
+<li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li>
+<li><em>Implementation notes</em>: <a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/burrow/README.md"><code>features/burrow</code></a></li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_ResetRipCounters.html"><span>Previous</span>A_ResetRipCounters</a><a class="pn next" href="../decorate/BurrowDistance.html"><span>Next</span>BurrowDistance</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/Burrowing.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#the-short-version">The short version</a></li><li class="l2"><a href="#what-it-can-burrow">What it can burrow</a></li><li class="l2"><a href="#how-it-moves">How it moves</a></li><li class="l2"><a href="#bouncers">Bouncers</a></li><li class="l2"><a href="#hitting-things">Hitting things</a></li><li class="l2"><a href="#states-and-effects">States and effects</a></li><li class="l2"><a href="#from-acs">From ACS</a></li><li class="l2"><a href="#netplay">Netplay</a></li><li class="l2"><a href="#known-limits">Known limits</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>
