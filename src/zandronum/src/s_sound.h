@@ -300,6 +300,8 @@ unsigned int S_SoundStarts ();
 
 int S_PickReplacement (int refid);
 void S_CacheRandomSound (sfxinfo_t *sfx);
+// [Doruk-Aksoy] The sounds a random header picks from, and how many, as S_CacheRandomSound caches them.
+const WORD *S_RandomSoundChoices (const sfxinfo_t *sfx, int &count);
 
 // Checks if a copy of this sound is already playing.
 bool S_CheckSingular (int sound_id, const FSoundChan *starting = NULL);   // [Doruk-Aksoy] starting: the channel being started, which does not count
