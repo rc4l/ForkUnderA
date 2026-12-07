@@ -39,6 +39,7 @@
 #include "features/decorate-uzdoom/computation/movementflags_compute.h"
 #include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
+#include "features/decorate-uzdoom/spritelook.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
 
@@ -4618,6 +4619,8 @@ void AActor::Tick ()
 		PrevAngle = angle;
 	}
 	PrevRoll = roll;	// [rc4l]
+	// [Doruk-Aksoy] And the pitch, scale and alpha an interpolating sprite blends from this tic (features/decorate-uzdoom/spritelook).
+	zx::decorateuzdoom::SaveShownStart(*this);
 
 	// [BC] There are times when we don't want to tick this actor if it's a player.
 	// [BB] Voodoo dolls are an exemption.

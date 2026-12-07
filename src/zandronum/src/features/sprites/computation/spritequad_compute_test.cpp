@@ -99,6 +99,61 @@ TEST(SpriteQuad, ARollTurnsAboutTheOriginUnlessAboutTheMiddle)
 	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
 }
 
+// [Doruk-Aksoy] The map y of a rolled sprite's top edge's middle, seen by a viewer at viewX on the x axis looking along it.
+static float TopLeanY(float viewX, const AngledRoll *angled)
+{
+	const float viewYaw = viewX < 0.f ? 270.f : 90.f;   // [Doruk-Aksoy] GL's yaw, 270 less the view's
+	const float dirX = viewX < 0.f ? 1.f : -1.f;
+	const SpriteRect r = { -8.f, 32.f, 16.f, 32.f };
+	const SpriteEdges e = ComputeSpriteEdges(0.f, 0.f, 0.f, r, false, dirX, 0.f);
+	const float origin[3] = { 0.f, 0.f, 0.f };
+	float c[4][3];
+	ComputeSpriteCorners(e, false, true, viewYaw, 0.f, 30.f, origin, 1.f, nullptr, c, angled);
+	return (c[0][2] + c[1][2]) * 0.5f;
+}
+
+// [Doruk-Aksoy] uzdoom@19291c5e5c: a plain roll leans toward the same side of each viewer's screen, so the two sides of the actor see opposite leans; +ANGLEDROLL leans the same way on the map for both.
+TEST(SpriteQuad, AnAngledRollLeansTheSameWayFromEitherSide)
+{
+	EXPECT_LT(TopLeanY(-100.f, nullptr) * TopLeanY(100.f, nullptr), 0.f);
+	const AngledRoll front = { 0.0, -100.f, 0.f, 16.f }, back = { 0.0, 100.f, 0.f, 16.f };
+	const float a = TopLeanY(-100.f, &front), b = TopLeanY(100.f, &back);
+	EXPECT_GT(fabsf(a), 1.f);
+	EXPECT_GT(a * b, 0.f);
+}
+
+TEST(SpriteQuad, AnAngledRollIsIgnoredByAnXYBillboardAndWithoutARoll)
+{
+	const SpriteEdges e = { -8.f, 0.f, 8.f, 0.f, 32.f, 0.f };
+	const AngledRoll angled = { 45.0, -100.f, 0.f, 16.f };
+	float c[4][3], d[4][3];
+	ComputeSpriteCorners(e, true, true, 180.f, 20.f, 30.f, nullptr, 1.f, nullptr, c, &angled);
+	ComputeSpriteCorners(e, true, true, 180.f, 20.f, 30.f, nullptr, 1.f, nullptr, d);
+	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
+	ComputeSpriteCorners(e, false, false, 180.f, 0.f, 30.f, nullptr, 1.f, nullptr, c, &angled);
+	ComputeSpriteCorners(e, false, false, 180.f, 0.f, 30.f, nullptr, 1.f, nullptr, d);
+	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) EXPECT_EQ(c[i][k], d[i][k]);
+}
+
+// [Doruk-Aksoy] Upside down about its own axis, it shows its back to a viewer off to its side and its front to one along the axis.
+TEST(SpriteQuad, AnAngledRollIsBackfacedOnlyWhenTurnedAwayFromTheViewer)
+{
+	EXPECT_FALSE(ComputeAngledRollBackfaced(0.0, 100.0, 0.0, 0.0, 0.0));
+	EXPECT_TRUE(ComputeAngledRollBackfaced(0.0, 100.0, 0.0, 0.0, 180.0));
+	EXPECT_FALSE(ComputeAngledRollBackfaced(100.0, 0.0, 0.0, 0.0, 180.0));
+}
+
+TEST(SpriteQuad, AnAngledRollSortsByWhereTheLeaningSpriteReaches)
+{
+	float dx = 1.f, dy = 1.f;
+	ComputeAngledRollSortShift(32.f, 0.f, 0.0, 0.0, dx, dy);
+	EXPECT_NEAR(dx, 0.f, 1e-6f); EXPECT_NEAR(dy, 0.f, 1e-6f);
+	ComputeAngledRollSortShift(32.f, 0.f, 0.0, 90.0, dx, dy);
+	EXPECT_NEAR(dx, 0.f, 1e-4f); EXPECT_NEAR(dy, -16.f, 1e-4f);
+	ComputeAngledRollSortShift(32.f, 0.f, 0.0, -90.0, dx, dy);
+	EXPECT_NEAR(dx, 0.f, 1e-4f); EXPECT_NEAR(dy, 16.f, 1e-4f);
+}
+
 // [Doruk-Aksoy] uzdoom@7ef6fa97, cf8a04c4, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite is widened by the root of the stretch and shortened by it, keeping its area, unless +STRETCHPIXELS.
 TEST(SpriteQuad, RolledAndSquarePixelSpritesUndoThePixelStretch)
 {

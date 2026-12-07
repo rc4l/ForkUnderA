@@ -1054,6 +1054,11 @@ struct ZxActorExt
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
 	int HitSides = 0;		// [MGOOOOOO] features/hitshape: fua_HitSides, its attack hitbox's side count, 0 for the box
 	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
+	float VisibleStartAngle = 0.f, VisibleEndAngle = 0.f, VisibleStartPitch = 0.f, VisibleEndPitch = 0.f;	// [Doruk-Aksoy] UZDoom's VisibleAngles and VisiblePitch, the degrees +MASKROTATION draws it within
+	int LightLevel = -1;	// [Doruk-Aksoy] uzdoom@3d14cec191: its sprite's own light, -1 for its sector's, added to the sector's under +ADDLIGHTLEVEL
+	double AngledRollOffset = 0;	// [Doruk-Aksoy] uzdoom@19291c5e5c: the turn from its angle that +ANGLEDROLL rolls about, in degrees
+	fixed_t PrevPitch = 0, PrevScaleX = 65536, PrevScaleY = 65536, PrevAlpha = 65536;	// [Doruk-Aksoy] Its pitch, scale and alpha at the start of tic ShownStartTic, kept unsaved only while a flag interpolates them (features/decorate-uzdoom/spritelook)
+	int ShownStartTic = -2;
 	TArray<zx::decorateuzdoom::ExactValue> FuaExact;	// [Doruk-Aksoy] What DECORATE last wrote to each block-assignable NativeField, empty until it writes one (features/decorate-uzdoom/exactvalues)
 
 	// [MGOOOOOO] features/burrow: the four properties (BurrowDistance's base default of 128 as raw 16.16), what DECORATE and ACS read of a running burrow, and the run itself.
