@@ -31,8 +31,8 @@ Actor ZxSupDie ${DIE}
   States
   {
   Spawn:
-    TROO A -1
-    Stop
+    TROO A 10
+    Loop
   Death:
     TROO I -1
     Stop
@@ -63,6 +63,7 @@ Actor ZxSupBouncer
   Height 8
   Damage 0
   +BOUNCEONWALLS
+  +ALLOWBOUNCEONACTORS
   +BOUNCEONACTORS
   BounceFactor 1.0
   WallBounceFactor 1.0
@@ -146,6 +147,12 @@ const WHAT = { death: "exact moves at the death", bounce: "bounce sounds",
 // goes as a sound event, the others where the client holds only the mirror.
 export const STOPS_AT = { death: 3, bounce: 2, activation: 3 };
 
+// [Kaori-Chani] A fixture monster the server no longer lists, whose commands would go uncounted.
+export function missingFaults(ids) {
+  return Object.entries(ids).filter(([, id]) => id < 0)
+    .map(([k]) => `the server lists no ${CLASSES[k]}`);
+}
+
 export function sendFaults(level, sends) {
   const faults = [];
   for (const [k, from] of Object.entries(STOPS_AT)) {
@@ -175,9 +182,10 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     .map(([k, c]) => [k, rows.find((a) => a.c === c)?.netid ?? -2]));
   const text = fs.existsSync(capFile) ? fs.readFileSync(capFile, "utf8") : "";
   const sends = sendsOf(parseCapture(text), commandNames(fs.readFileSync(ENUMS, "utf8")), ids);
-  const faults = sendFaults(level, sends);
-  return result(label, faults, `level ${level} sent ${sends.death} exact moves at the death, `
-    + `${sends.bounce} bounce sounds and ${sends.activation} activations`);
+  const counts = `level ${level} sent ${sends.death} exact moves at the death, `
+    + `${sends.bounce} bounce sounds and ${sends.activation} activations`;
+  const faults = [...missingFaults(ids), ...sendFaults(level, sends)];
+  return result(label, faults.length ? [...faults, counts] : faults, counts);
 }
 
 // [Kaori-Chani] Legacy proves the fixture provokes every send, which levels 2 and 3 then stop.

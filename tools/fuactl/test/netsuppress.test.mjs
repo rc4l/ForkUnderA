@@ -7,7 +7,8 @@ import { SCRIPT } from "../src/acs.mjs";
 import { commandNames, ENUMS } from "../src/netcap.mjs";
 import { snapLevel } from "../scenarios/netburrow.mjs";
 import { DECORATE, SCRIPTS, CONFIGS, STOPS_AT, DIE, TOGGLE, DORMANT, PILLAR, DIE_TID, TOGGLE_TID,
-  DORMANT_TID, SPOT_TID, buildSuppressMap, buildSuppressPk3, actorIdOf, sendsOf, sendFaults }
+  DORMANT_TID, SPOT_TID, buildSuppressMap, buildSuppressPk3, actorIdOf, sendsOf, sendFaults,
+  missingFaults }
   from "../scenarios/netsuppress.mjs";
 
 const names = commandNames(fs.readFileSync(ENUMS, "utf8"));
@@ -26,7 +27,10 @@ test("the monsters, the pillar and the spot, with the dormant one flagged", () =
   for (const [cls, num] of [["ZxSupDie", DIE], ["ZxSupToggle", TOGGLE], ["ZxSupDormant", DORMANT],
     ["ZxSupPillar", PILLAR]])
     assert.ok(DECORATE.includes(`Actor ${cls}`) && DECORATE.includes(` ${num}`), cls);
-  assert.match(DECORATE, /\+BOUNCEONACTORS/);
+  // [Kaori-Chani] BOUNCEONACTORS needs ALLOWBOUNCEONACTORS, or the bouncer explodes on the pillar.
+  assert.match(DECORATE, /\+ALLOWBOUNCEONACTORS[\s\S]*\+BOUNCEONACTORS/);
+  // [Kaori-Chani] Activating a dormant monster sets its tics to 1, so its Spawn state must loop.
+  assert.match(DECORATE, /Spawn:\s+TROO A 10\s+Loop/);
   const things = buildSuppressMap().things;
   for (const [type, id] of [[DIE, DIE_TID], [TOGGLE, TOGGLE_TID], [DORMANT, DORMANT_TID]])
     assert.ok(things.some((t) => t.type === type && t.id === id), `${type}`);
@@ -68,4 +72,10 @@ test("the bounce sound stops from level 2, the death's move and activations at l
 test("the configs are legacy and the snapshot at levels 2 and 3", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
   assert.deepEqual(CONFIGS.map(snapLevel), [0, 2, 3]);
+});
+
+test("a fixture monster the server no longer lists is a fault", () => {
+  assert.deepEqual(missingFaults({ die: 5, toggle: 6, dormant: 7 }), []);
+  assert.deepEqual(missingFaults({ die: 5, toggle: -2, dormant: 7 }),
+    ["the server lists no ZxSupToggle"]);
 });
