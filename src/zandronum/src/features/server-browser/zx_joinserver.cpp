@@ -39,6 +39,7 @@
 #include "features/server-browser/browser.h"
 #include "features/server-browser/zx_joinserver.h"
 #include "features/server-browser/computation/joinplan_compute.h"
+#include "features/server-browser/computation/joinrecheck_compute.h"
 #include "features/server-browser/computation/joinresume_compute.h"
 #include "features/server-browser/computation/stableline_compute.h"
 #include "features/server-browser/computation/downloadbar_compute.h"
@@ -361,9 +362,7 @@ bool AttemptJoin(const JoinPlan &plan, bool mayDownload)
 		}
 	}
 
-	// Resolve every name to a real file. D_AddFile pushes the RESOLVED path, so `resolved` ends up
-	// being what we hand the loader -- no second lookup, and no chance of resolving to a different
-	// file than the one we checked.
+	// [Doruk-Aksoy] Resolve every name to a real file the same way hosting does, so the player's WAD folders count on a join too.
 	TArray<FString> resolved;
 	for (size_t i = 0; i < plan.wads.size(); ++i)
 	{
@@ -372,56 +371,33 @@ bool AttemptJoin(const JoinPlan &plan, bool mayDownload)
 		std::map<std::string, std::string>::const_iterator it = plan.wadHashes.find(plan.wads[i]);
 		const std::string md5 = ( it != plan.wadHashes.end( )) ? it->second : std::string( );
 
-		// [rc4l] Ask for the CONTENT before asking for the name. When the server told us a digest, a
-		// copy we already hold with that digest is the right answer by definition, and going through
-		// the name search instead is how a player's own test.wad -- earlier in
-		// FileSearch.Directories than our download folder -- shadows the copy we just fetched for
-		// this server. That path ends in "can't join" with the correct file sitting on disk.
-		if (!md5.empty())
+		// [Doruk-Aksoy] Content before name: with a digest, every copy (store, download folder, search paths, WAD folders) is checked against it.
+		const FString verified = md5.empty() ? FString()
+			: zx::waddownload::FindVerifiedCopy(plan.wads[i].c_str(), md5.c_str());
+
+		std::vector<std::string> named;
+		if (verified.IsEmpty())
 		{
-			const FString exact = zx::waddownload::FindLocalCopy(plan.wads[i].c_str(), md5.c_str());
-			if (exact.IsNotEmpty())
-			{
-				resolved.Push(exact);
-				continue;					// already known to be the right bytes; nothing to check
-			}
+			zx::wadfolders::PrepareLookup(plan.wads[i].c_str());
+			TArray<FString> byName;
+			zx::FindAllFilesInEngineSearchPaths(plan.wads[i].c_str(), byName);
+			for (unsigned j = 0; j < byName.Size(); ++j)
+				named.push_back(byName[j].GetChars());
 		}
 
-		const unsigned beforeAdd = resolved.Size();
-		if (D_AddFile(resolved, plan.wads[i].c_str()) == false)
+		const zx::JoinWadPick pick = zx::ComputeJoinWadPick(!md5.empty(), verified.GetChars(), named);
+		if (pick.outcome == zx::JoinWadOutcome::Use)
 		{
-			missing.push_back(zx::waddownload::WantedFile(plan.wads[i], false, md5));
+			resolved.Push(FString(pick.path.c_str()));
 			continue;
 		}
 
-		// [rc4l] Having a file by that name is not the same as having THAT file, and the difference
-		// is what makes iterating on a WAD work more than once. Edit test.wad, restart the server,
-		// and the name has not changed -- so a check that stops at "found it" loads yesterday's
-		// bytes and fails level authentication with a message about nothing that is wrong.
-		//
-		// Only checked when the server actually published a digest (SQF2_PWAD_HASHES); an older
-		// server that sent none leaves this empty, which means "cannot compare", never "matches".
-		if (md5.empty() || resolved.Size() <= beforeAdd)
-			continue;
-
-		const FString path = resolved[resolved.Size() - 1];
-		char hex[33];
-		if (zx::Md5OfFile(path.GetChars(), hex, sizeof hex) == false)
-			continue;					// unreadable: let the loader be the one to complain
-
-		if (join_HexEquals(hex, md5))
-			continue;
-
-		// Stale. Roll `resolved` back to where it was before this file so the loader never sees the
-		// old copy -- truncating rather than popping once, because D_AddFile is free to have pushed
-		// more than one entry for a single name.
-		//
-		// This cannot loop: OnDownloadFinished retries with downloading OFF, so a file that is still
-		// wrong after a successful fetch ends as a plain "can't join" instead of a second attempt.
-		Printf(TEXTCOLOR_GOLD "%s is not the copy this server is running; fetching it again.\n"
-			TEXTCOLOR_NORMAL, plan.wads[i].c_str());
-		while (resolved.Size() > beforeAdd)
-			resolved.Pop();
+		// [Doruk-Aksoy] A same-named copy of other bytes (an edited test.wad, another release) is fetched again rather than loaded.
+		if (pick.outcome == zx::JoinWadOutcome::Stale)
+		{
+			Printf(TEXTCOLOR_GOLD "%s is not the copy this server is running; fetching it again.\n"
+				TEXTCOLOR_NORMAL, plan.wads[i].c_str());
+		}
 		missing.push_back(zx::waddownload::WantedFile(plan.wads[i], false, md5));
 	}
 
@@ -511,15 +487,9 @@ bool AttemptJoin(const JoinPlan &plan, bool mayDownload)
 namespace zx
 {
 
-bool JoinSelectedServer()
+// [Doruk-Aksoy] Joins the row on what it says now; JoinSelectedServer asks the server again before this runs.
+static bool JoinServerNow(LONG lServer)
 {
-	const LONG lServer = BROWSER_GetSelectedServer();
-	if (lServer < 0)
-	{
-		zx::ShowBrowserNotice("No server selected.");
-		return false;
-	}
-
 	// [rc4l] A transfer already running is no longer a refusal. It used to be -- "still downloading,
 	// use fua_download_stop" -- which is what made picking a second server a dead end, and worse, the
 	// FIRST download would then finish and drag the player onto the server they had moved away from.
@@ -591,6 +561,47 @@ bool JoinSelectedServer()
 
 	plan.valid = true;
 	return AttemptJoin(plan, true);
+}
+
+// [Doruk-Aksoy] The row a join is asking again, or -1, and when it asked: the browser lists a server as it first answered this session.
+static LONG g_recheckSlot = -1;
+static unsigned int g_recheckStartMS = 0;
+static const int kJoinRecheckTimeoutMS = 5000;
+
+bool JoinSelectedServer()
+{
+	const LONG lServer = BROWSER_GetSelectedServer();
+	if (lServer < 0)
+	{
+		zx::ShowBrowserNotice("No server selected.");
+		return false;
+	}
+
+	// [Doruk-Aksoy] Asked again first, so a server restarted onto other files is joined on those; JoinTick joins on the answer.
+	BROWSER_RecheckServer((ULONG)lServer);
+	g_recheckSlot = lServer;
+	g_recheckStartMS = I_MSTime();
+	Printf("Asking %s what it is running...\n", BROWSER_GetHostName((ULONG)lServer));
+	return true;
+}
+
+// [Doruk-Aksoy] Joins a server JoinSelectedServer asked again, once it answers or the wait runs out.
+static void StepJoinRecheck()
+{
+	if (g_recheckSlot < 0)
+		return;
+
+	const LONG lServer = g_recheckSlot;
+	const JoinRecheckStep step = ComputeJoinRecheckStep(BROWSER_IsRechecking((ULONG)lServer),
+		BROWSER_IsActive((ULONG)lServer), static_cast<int>(I_MSTime() - g_recheckStartMS), kJoinRecheckTimeoutMS);
+	if (step == JoinRecheckStep::Wait)
+		return;
+
+	g_recheckSlot = -1;
+	if (step == JoinRecheckStep::Gone)
+		ShowBrowserNotice("That server is no longer answering.");
+	else
+		JoinServerNow(lServer);
 }
 
 //*****************************************************************************
@@ -681,6 +692,8 @@ void JoinTick()
 {
 	if ( zx::net::IsServer() )
 		return;
+
+	StepJoinRecheck( );
 
 	// Connected and playing -- whatever happens from here is not a failed join.
 	if ( g_joinInFlight && ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ))

@@ -38,6 +38,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *, bool ) {}
 void BROWSER_ParseServerQuerySegment( BYTESTREAM_s *, bool ) {}
 bool BROWSER_GetServerList( BYTESTREAM_s * ) { return false; }
 bool BROWSER_IsActive( ULONG ) { return false; }
+bool BROWSER_IsRechecking( ULONG ) { return false; }
 bool BROWSER_IsAwaitingReplyFrom( const NETADDRESS_s & ) { return false; }
 bool BROWSER_IsServerRegistryAddress( const NETADDRESS_s & ) { return false; }
 LONG BROWSER_GetListIDByAddress( const NETADDRESS_s & ) { return -1; }
