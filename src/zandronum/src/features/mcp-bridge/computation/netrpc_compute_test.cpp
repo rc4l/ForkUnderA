@@ -338,6 +338,13 @@ TEST(ComputeCameraTexRowJson, TheTextureItsFieldOfViewAndItsCamera)
 		ComputeCameraTexRowJson(row));
 }
 
+TEST(ComputeThinkerCountJson, TheClassAndItsCount)
+{
+	ThinkerCountRow row;
+	row.cls = "Strobe"; row.count = 2;
+	EXPECT_EQ("{\"class\":\"Strobe\",\"count\":2}", ComputeThinkerCountJson(row));
+}
+
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)
 {
 	PSpriteLayerRow row;

@@ -135,6 +135,11 @@ std::string ComputeCameraTexRowJson(const CameraTexRow &row)
 		+ ",\"netid\":" + std::to_string(row.netId) + (row.mirror ? ",\"mirror\":1" : "") + "}";
 }
 
+std::string ComputeThinkerCountJson(const ThinkerCountRow &row)
+{
+	return "{\"class\":" + Quoted(row.cls) + ",\"count\":" + std::to_string(row.count) + "}";
+}
+
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)
 {
 	return "{\"layer\":" + std::to_string(row.layer) + ",\"owner\":" + Quoted(row.owner) + ",\"offset\":" + std::to_string(row.offset)

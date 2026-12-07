@@ -173,6 +173,16 @@ struct CameraTexRow
 // [Kaori-Chani] A camera texture's world.cameratextures row, `"mirror":1` only for a mirror.
 std::string ComputeCameraTexRowJson(const CameraTexRow &row);
 
+// [Kaori-Chani] How many live thinkers one class has, by its type name.
+struct ThinkerCountRow
+{
+	std::string cls;
+	int count = 0;
+};
+
+// [Kaori-Chani] A class's world.thinkers row.
+std::string ComputeThinkerCountJson(const ThinkerCountRow &row);
+
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow
 {
