@@ -67,6 +67,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
     name, so without the leave a client's mirror holds its last frame for good (`netresethide`).
+    Since Phase 6 step 3c2 it leaves out a level-spawned `ALLOWCLIENTSPAWN` thing too, which every
+    client spawns itself and stock's full update skips (`sv_main.cpp`): a sky viewpoint's mirror ran
+    `ASkyViewpoint::BeginPlay` with tid 0 and took the client's default skybox where the map's
+    viewpoints all carry a tid (`netskybox`, read through the bridge's `world.skybox`). The skip
+    covers map-placed dynamic lights too, whose mirrors never ran `PostBeginPlay` and so never lit.
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
     `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set

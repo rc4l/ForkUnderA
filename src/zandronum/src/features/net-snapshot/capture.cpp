@@ -3921,7 +3921,10 @@ static void snap_CaptureAndMeasure()
 			const SnapCensusAbsence absence = ComputeCensusAbsence(
 				(pActor->player != NULL) && pActor->player->bSpectating,
 				pActor->IsKindOf(RUNTIME_CLASS(AInventory)) && (static_cast<AInventory *>(pActor)->Owner != NULL),
-				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0);
+				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0,
+				// [Kaori-Chani] And a map thing each client spawns itself.
+				((pActor->STFlags & STFL_LEVELSPAWNED) != 0)
+					&& ((pActor->NetworkFlags & NETFL_ALLOWCLIENTSPAWN) != 0));
 			if (absence == SNAPCENSUS_OWNED)
 				++g_ownedSkipped;
 			if (absence != SNAPCENSUS_PRESENT)
@@ -4664,6 +4667,8 @@ bool zx::netsnapshot::SuppressesLegacy( const AActor *pActor, int updateClass )
 
 	// No net id means the capture sweep never sees it, so no snapshot record
 	// will ever replace what we would be suppressing here.
+	// [Kaori-Chani] A map thing each client spawns itself is uncaptured too, but its commands
+	// name a net id no client's own copy holds, so stopping them loses nothing.
 	if (pActor->NetID == 0)
 		return false;
 

@@ -18,10 +18,13 @@ enum SnapCensusAbsence
 	SNAPCENSUS_SPECTATOR,		// a spectator's pawn, which a mirror would draw as a body
 	SNAPCENSUS_OWNED,			// carried inventory, which the inventory commands carry
 	SNAPCENSUS_HIDDEN,			// hidden instead of destroyed where the map resets, never shown again
+	// [Kaori-Chani] A map thing each client spawns itself, which stock's full update skips too.
+	SNAPCENSUS_CLIENTSPAWNED,
 };
 
 // [Doruk-Aksoy] Whether and why the census leaves an actor out, the first reason that holds winning.
-SnapCensusAbsence ComputeCensusAbsence(bool spectatorPawn, bool ownedInventory, bool hiddenInsteadOfDestroyed);
+SnapCensusAbsence ComputeCensusAbsence(bool spectatorPawn, bool ownedInventory,
+	bool hiddenInsteadOfDestroyed, bool clientSpawnedMapThing);
 
 }} // namespace zx::netsnapshot
 
