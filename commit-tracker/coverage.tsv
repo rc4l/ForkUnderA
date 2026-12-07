@@ -3209,7 +3209,7 @@ f4f489b33d08bdc77ed9dcc0fac22fa3cf61ff6b	2016-03-14T21:02:58Z	Merge branch 'mast
 c64eee5b1594d4e5eed9f6f97b7707e75a36c3ca	2016-03-14T23:16:13Z	Merge branch 'master' into float	pending		/
 1f64d7ee2281d02dfb9ae19064f8bc4aeb367b76	2016-03-15T10:49:56Z	Fixed wrong starting frame for wipe animation	pending		/
 91ad7f5f2e2883f1cac6399332858d9a32e53548	2016-03-16T10:37:41Z	Fixed broken Strife conversations	pending		/
-671291227e588746e5eb6239e729a30054c4a49c	2016-03-16T11:41:26Z	- first stage of converting actor angles to float complete	pending		/
+671291227e588746e5eb6239e729a30054c4a49c	2016-03-16T11:41:26Z	- first stage of converting actor angles to float complete	pending	A_CustomRailgun's restored angle and CRF_AIMDIRECT fine index taken in eb9fef473; the float angle conversion not	/
 29a7fe33f3a17a49ee655c8b46e43c24b97a552f	2016-03-16T13:10:13Z	- fixed some minor issues found during reviewing the code.	pending		/
 b20956e2070a71f0581348838a7666c80db45767	2016-03-16T20:15:13Z	Made FMOD Ex stream buffer size customizable	pending		/
 b140d71c491e4ceab4c5bb7d1d4348488876ad2e	2016-03-16T21:29:35Z	- several fixes.	pending		/
@@ -16734,12 +16734,12 @@ ca1f3ac580f4fc0519ce1026a8aaa4f81e7dec27	2023-08-02T04:37:58Z	Added (XF/RADF)_NO
 8d95138735f6e527b7da826056f2e30c96fdf7a6	2023-08-02T04:38:24Z	Added QF_DAMAGEFALLOFF.	pending		/
 a38b151940e754b6ff03a07c95b8e2d04b232f74	2023-08-02T04:38:24Z	Added damage and thrust multipliers to quakes.	pending		/
 a7f76fe8b967168489aad8ecbffd37cb3fb36832	2023-08-02T04:38:24Z	Added damage property to earthquakes.	pending		/
-5b98eade9101c49de56a97980e7a2fd6f87b8fdb	2023-08-02T04:39:35Z	Moved all the handling of MF_SHADOW for attacks into its' own file.	pending		/
+5b98eade9101c49de56a97980e7a2fd6f87b8fdb	2023-08-02T04:39:35Z	Moved all the handling of MF_SHADOW for attacks into its' own file.	ported		eb9fef473
 d882a41824ded32d978370ed9b3fd6a7aa1ea2e1	2023-08-02T04:39:35Z	Added a ninth actor flag field.	pending		/
-162dbf0554907a3f5988c7f9a1c7cfcf10b47425	2023-08-02T04:39:35Z	Added MF9_SHADOWAIM.	pending		/
-c729b831afb4cee81f5de78aa477f671dda82d98	2023-08-02T04:39:35Z	Added MF9_SHADOWBLOCK.	pending		/
-814c6f2188b86ea62c538d21683f5e99eec92298	2023-08-02T04:39:35Z	Added MF9_SHADOWAIMVERT.	pending		/
-150e893c677498dab432bf2953bf80c378044de2	2023-08-02T04:39:35Z	Added ShadowAimFactor and ShadowPenaltyFactor.	pending		/
+162dbf0554907a3f5988c7f9a1c7cfcf10b47425	2023-08-02T04:39:35Z	Added MF9_SHADOWAIM.	ported		eb9fef473
+c729b831afb4cee81f5de78aa477f671dda82d98	2023-08-02T04:39:35Z	Added MF9_SHADOWBLOCK.	ported		eb9fef473
+814c6f2188b86ea62c538d21683f5e99eec92298	2023-08-02T04:39:35Z	Added MF9_SHADOWAIMVERT.	ported		eb9fef473
+150e893c677498dab432bf2953bf80c378044de2	2023-08-02T04:39:35Z	Added ShadowAimFactor and ShadowPenaltyFactor.	ported		eb9fef473
 239a288a9a445267a98072027b7972565688f368	2023-08-02T04:40:01Z	Exported reflection functionality	pending		/
 793d6af5d1974e1ed3f2e9797931a45df267d91a	2023-08-02T04:41:10Z	add CountSectorTags/CountSectorTags/CountLineIDs/GetLineID	pending		/
 0149940a2a3b27b4a33581d59ed52887d5c00e87	2023-08-02T04:41:10Z	Add missing returns for untagged lines/sectors	pending		/
@@ -16751,14 +16751,14 @@ eec08f0e24dc7d8b280e6b82c3aa5baf10902c44	2023-08-02T04:42:40Z	- hopefully fixed 
 e6124627e4b92ebccf904240284aae70e39813d9	2023-08-02T05:05:24Z	allow explicit casts between vectors of different underlying types	pending		/
 bcbb85b1dd0d049c4744e9d5c02d5dd02d1bfcff	2023-08-02T05:05:24Z	Add Weapon::ModifyBobLayer , Weapon::ModifyBobLayer3D and Weapon::ModifyBobPivotLayer3D	skip	ModifyBob* virtuals are ZScript only	/
 1852f14f30347847bda89a49cb7946da243888ec	2023-08-02T05:05:24Z	fix rare crash due to null caller	pending		/
-5e5315a9b395c6d165635a76faec83e972c5b919	2023-08-03T17:13:40Z	- silence warnings in shadowinlines.h line 88	pending		/
+5e5315a9b395c6d165635a76faec83e972c5b919	2023-08-03T17:13:40Z	- silence warnings in shadowinlines.h line 88	ported		eb9fef473
 d4a18f3f4be3607b6c0aae6df6f833e01aac90e0	2023-08-03T17:21:20Z	- repeat work from https://github.com/ZDoom/Raze/commit/165c7b248f8c8e644272f44bdff78098cd54becb	pending		/
 7d16452a3f9f606b74082fcf7aa4e4c2280faa98	2023-08-03T17:21:20Z	- correct the folder entry for the icon in the appimage workflow	pending		/
 f4dc16b27a1df3d8717b316276b8cac1ce323a17	2023-08-03T17:21:20Z	- add recipe files for appimagebuilder	pending		/
 ea4ffa10e5fd1dea9cf8a7035a63e7b2376c17c9	2023-08-07T15:31:08Z	A_Chase CHF_DONTLOOKALLAROUND	adapted	CHF_ flags through chaseflags_compute (features/decorate-uzdoom)	0b5fdff0f
 979f4311fa0088ac60c2d0ffbbad3654e7fc0de9	2023-08-09T06:22:47Z	- moved stb_image.h to third party folder.	pending		/
 d3fa699782293ff55097a74a6a4ca749781bc54c	2023-08-09T06:25:04Z	- updated stb_image.h.	pending		/
-479795abe28066f359db31f25ec31446a0f70ba2	2023-08-09T08:12:16Z	- fix duplicated variable resulting in an assert on startup.	pending		/
+479795abe28066f359db31f25ec31446a0f70ba2	2023-08-09T08:12:16Z	- fix duplicated variable resulting in an assert on startup.	ported		eb9fef473
 fdad3186a6c15180c04e10d2da8f9ad3e3e8b3df	2023-08-09T09:51:46Z	- replaced zstrformat with stb_sprintf.	pending		/
 a46c0a52b67fcae14e1e7d389a1e010645abcebb	2023-08-09T09:52:08Z	- re-added the UTF-8 char formatter which is needed for ZScript.	pending		/
 1e0309ea10317a4c9d739d7ea80dc8b51e589c4d	2023-08-09T13:17:20Z	- block the centerview CCMD if the player has TOTALLYFROZEN. This is deliberately done this way, instead of placing the check inside PlayerPawn::CheckPitch, because there may be other situations where we don't want to block the centering function (APowerFlight::EndEffect being one such case) - also while I'm in this file, fix code styling for another one of my previous submissions	pending		/
@@ -17316,7 +17316,7 @@ e1f585f6fd4d0f2cec95c21bc8232ba56cf28a78	2024-01-25T19:17:16Z	Exposed FindStateB
 58acf528bf3b18c28377a6961cc1375049ca2a2d	2024-01-26T03:50:20Z	Update to latest ZVulkan	pending		/
 9ff1193dabacbee5d6d8b310c932575f31ccd049	2024-01-26T03:50:20Z	Update backend to use ColorBlendAttachmentBuilder	pending		/
 f2451ff44b09f30b0e12a1c1b384959aac4d5e1f	2024-01-26T05:59:52Z	Made the damage of polyobjects customizable..	pending		/
-f369cd7f6d8c4e6dc339e51d645f410c8fc897e2	2024-01-26T06:00:57Z	Exposed PerformShadowChecks() to ZScript.	pending		/
+f369cd7f6d8c4e6dc339e51d645f410c8fc897e2	2024-01-26T06:00:57Z	Exposed PerformShadowChecks() to ZScript.	adapted	PerformShadowChecks takes the shooting position; no ZScript export	eb9fef473
 dbd605989460d40179e50bea3d53b7440a34e3b3	2024-01-28T14:48:11Z	Fixed player sprites not showing up in chasecam mode.	pending		/
 b3fabb0a7e2808fa37e47440c4fb2981dca9d5a2	2024-01-28T14:48:41Z	Made the automap account for SpriteRotation.	pending		/
 56803317f50916f9680235329b8b083c357ed055	2024-01-28T14:48:41Z	Added new AutomapOffsets property.	skip	AutomapOffsets is a Vector2, which UZDoom's DECORATE cannot parse	/
@@ -17524,7 +17524,7 @@ da4752d7ec74534c4de3618894447f9fbcd58d06	2024-05-11T10:37:37Z	Fixed unmorphed Ac
 1dedcee7391370f919b38ce2a5c95728ba1a9d4e	2024-05-18T11:48:20Z	Provide a diagnostic message for the two 32-bit related static_asserts	pending		/
 ffbbe0a4c6b155db91c0160ce47a63588b43a4ed	2024-05-20T19:08:13Z	partial fix for `FString::IsInt()`	pending		/
 cf8a04c457988b4cf01626802fe6e6490931b7a6	2024-05-21T07:09:47Z	- simplify squishing to square pixels for particles and rollsprites	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; 1/sqrt(ps) for roll sprites; the particle part waits with 4bf2fb0e, our particles keep Zandronum's size; particle part: 1/sqrt(ps) in ComputeParticleExtents	97dbb95e0
-3bc54d3757dc866d1509f29dd4bc3e4614441d53	2024-05-22T20:25:18Z	Fix invisibility affect on enemies	pending		/
+3bc54d3757dc866d1509f29dd4bc3e4614441d53	2024-05-22T20:25:18Z	Fix invisibility affect on enemies	ported		eb9fef473
 d02f79d4be457667000756496742b16f57625648	2024-05-26T23:29:01Z	Added subclassing for use commands	pending		/
 4c191f4bf525cf8b0a36d5644266df57466bad5d	2024-05-26T23:29:14Z	Inventory item spawn fixes	pending		/
 3d6e508d678b139646c185f7ff63e3ea502a6fa2	2024-05-26T23:29:23Z	Network messages will now show usernames instead of just numbers	pending		/
@@ -17627,7 +17627,7 @@ bbeaea1ea75ef466b2f0e08b433af43bb8d89f45	2024-09-29T22:09:07Z	- implement anamor
 8e1b25803e6c65630b06be8d39188f9eafeb2564	2024-09-30T06:21:52Z	Fix for NoLocalRender not snapshotting between hub levels	pending		/
 18c068fd1f803e97d96224994145f950bd78b82e	2024-09-30T07:28:15Z	Revert "- fix some issues with ClearInventory() that sometimes caused script errors"	pending		/
 568a39d20335cc4c6b1260f8a5102e1fec028166	2024-09-30T14:16:50Z	Removing pre-clipping of Frustum if pitch > 46 degrees and viewpoint is not allowed out of bounds. This is like old behavior.	pending		/
-2c9b8f4eec82e32b0b7771048b3027e213fe5c5e	2024-10-01T14:47:33Z	Fixed problem in CheckForShadows().	pending		/
+2c9b8f4eec82e32b0b7771048b3027e213fe5c5e	2024-10-01T14:47:33Z	Fixed problem in CheckForShadows().	ported		eb9fef473
 e88d912892646e8048131fd2d3555a6b87d1f5b9	2024-10-01T14:48:07Z	ID24 interlevel lumps implementation	pending		/
 59b567689a8cc971c43e513fc5ae5a692516b441	2024-10-01T14:48:07Z	make the broken ID24 levelnums work somehow so that Legacy of Rust's intermissions play.	pending		/
 f13bc09840c1c215587fba2fd40e22f16a9c076b	2024-10-01T14:53:11Z	Add bIsPuff flag	pending		/
