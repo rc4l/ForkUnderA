@@ -1,12 +1,16 @@
 // [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, a bouncer whose BurrowDistance ACS cuts short, one dead and buried under the floor, and a +BOUNCEBEFOREBURROW bouncer, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncers as they fly back, the buried one in its frame too) and the struck monster's health agrees.
 //
 // usage:  node scenarios/netburrow.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
+import { parseCapture, commandNames, countByName, ENUMS } from "../src/netcap.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
@@ -27,6 +31,8 @@ export const MAPS = {
   MAP05: { title: "Buried in the floor", spawn: [["ZXNetDrillBuried", 256, 128, 64]], buried: true },
   // [MGOOOOOO] +BOUNCEBEFOREBURROW bounces it off the 64 wall it could burrow: a client's copy that burrowed first is in the east room.
   MAP06: { title: "Bounces before it burrows", spawn: [["ZXNetBouncerFirst", 496, 128, 64]], flyingBack: true },
+  // [Kaori-Chani] Read every tic as it flies out: a mirror whose last record left it inside the wall must not wait there for the server's next position.
+  MAP07: { title: "Read as it flies out", spawn: [["ZXNetDrill", 496, 128, 64]], flyingOut: true },
 };
 
 // [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, with player starts in the west.
@@ -169,9 +175,23 @@ export function judgeServer(map, actors) {
   return drill.x > 1000 ? [] : [`the server's drill ended at x ${drill.x.toFixed(1)}, short of the east room's far wall`];
 }
 
-const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 // [MGOOOOOO] A machine's game tic, so a failure can say whether a client simply ran slow.
 const ticOf = async (c) => (await c.rpc("world.actors", { limit: 1 }))?.tic ?? null;
+
+// [Kaori-Chani] Each client's worst lag behind the server's drill, read every tic from the server's past x `from` until it is past `until`.
+async function worstLags(sc, clients, drawnOf, from, until) {
+  await waitServerDrillPast(sc, from);
+  const worst = clients.map(() => 0);
+  for (let i = 0; i < 200; i++) {
+    const [server, ...reads] = await Promise.all([actorsOf(sc), ...clients.map((c) => drawnOf(c))]);
+    const drill = server.find(isDrill);
+    if (!drill || drill.x > until) break;
+    reads.forEach((rows, k) => { worst[k] = Math.max(worst[k], drillLag(server, rows)); });
+    await cap.waitTics(sc, 1);
+  }
+  return worst;
+}
 
 // [MGOOOOOO] Polls the server until its drill is past x, or two minutes of play have gone by.
 async function waitServerDrillPast(sc, x) {
@@ -182,8 +202,47 @@ async function waitServerDrillPast(sc, x) {
   }
 }
 
-export async function judgeNetplay(set, label, { map }) {
+// [Kaori-Chani] A config's snapshot level, the engine's default of 2 when it sets none, and 0 when it turns the snapshot off.
+export function snapLevel(config) {
+  const cvars = config.serverCvars || {};
+  return cvars.fua_snap === 0 ? 0 : (cvars.fua_snap_nolegacy ?? 2);
+}
+
+// [Kaori-Chani] A client's actors as it draws them: under the snapshot a mirror in place of the hidden legacy copy listed beside it with its net id below level 3, with that copy's health, which a mirror below level 3 doesn't take.
+export function drawnRows(actors, mirrors) {
+  if (!mirrors) return actors;
+  const legacy = new Map(actors.filter((a) => !a.mirror && a.health !== undefined).map((a) => [a.netid, a]));
+  const mirrored = new Set(actors.filter((a) => a.mirror).map((a) => a.netid));
+  return actors.filter((a) => a.mirror || !mirrored.has(a.netid))
+    .map((a) => (a.mirror && legacy.has(a.netid) ? { ...a, health: legacy.get(a.netid).health } : a));
+}
+
+// [Kaori-Chani] How far east of a client's drill the server's is, 0 when either holds none.
+export function drillLag(server, client) {
+  const s = server.find(isDrill), c = client.find(isDrill);
+  return s && c ? s.x - c.x : 0;
+}
+
+// [Kaori-Chani] How many FuaThingBurrow commands a server's netcap holds, for any client.
+export function burrowSends(text, names) {
+  return countByName(parseCapture(text), names).SVC2_FUATHINGBURROW || 0;
+}
+
+// [Kaori-Chani] The server's own line on its sends: at level 3 a client holds the drill only as a mirror the snapshot places, so no burrow command goes out.
+export function judgeSends(label, level, sent) {
+  if (level < 3) return null;
+  return sent ? `FAIL ${label} sends: the server sent ${sent} FuaThingBurrow at level 3` : `PASS ${label} sends: no burrow command at level 3`;
+}
+
+export async function judgeNetplay(set, label, { map, config = {} }) {
   const sc = set.server.c;
+  const level = snapLevel(config);
+  const mirrors = level > 0;
+  const drawnOf = async (c) => drawnRows(await actorsOf(c, mirrors ? { mirrors: 1 } : {}), mirrors);
+  // [Kaori-Chani] The server's netcap runs from before the drill is fired, so a joiner's copy of the run is counted too.
+  const capFile = path.join(os.tmpdir(), `fua-netburrow-${label.replace(/\W+/g, "-")}.netcap`).replace(/\\/g, "/");
+  fs.rmSync(capFile, { force: true });
+  if (level >= 3) await cap.exec(sc, `fua_netcap_start "${capFile}"`);
   let joinedLate = "";
   if (MAPS[map].lateJoin) {
     // [MGOOOOOO] The drill is fired a second into the join, so it is digging while the joiner connects and takes its full update.
@@ -200,11 +259,16 @@ export async function judgeNetplay(set, label, { map }) {
   const midFlight = !!MAPS[map].lateJoin || !!MAPS[map].flyingBack;
   const dig = [];
   let ticsAtDig = null;
-  if (MAPS[map].flyingBack) await cap.waitTics(sc, 20);
+  let lags = null;
+  if (MAPS[map].flyingOut) {
+    lags = await worstLags(sc, set.clients.map((c) => c.c), drawnOf, 580, 800);
+    await cap.waitTics(sc, 60);
+  }
+  else if (MAPS[map].flyingBack) await cap.waitTics(sc, 20);
   else if (midFlight) {
     await cap.waitTics(sc, 35);
     ticsAtDig = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(ticOf));
-    const digging = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+    const digging = [await actorsOf(sc), ...(await Promise.all(set.clients.map((c) => drawnOf(c.c))))];
     for (const [i, c] of set.clients.entries()) {
       const faults = judgeCopies(digging[0], digging[i + 1], MAPS[map].spawn.map(([cls]) => cls), DIG_UNITS);
       if (faults.length) dig.push(`${c.role} player ${c.player} while digging: ${faults.join("; ")}`);
@@ -212,7 +276,8 @@ export async function judgeNetplay(set, label, { map }) {
     await waitServerDrillPast(sc, 650);
   }
   else await cap.waitTics(sc, 105);
-  const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map((c) => drawnOf(c.c))))];
+  if (level >= 3) await cap.exec(sc, "fua_netcap_stop");
   const ticsAtEnd = ticsAtDig ? await Promise.all([sc, ...set.clients.map((c) => c.c)].map(ticOf)) : null;
   // [MGOOOOOO] How many tics machine k ran since the dig was read, beside the server's.
   const ran = (k) => (ticsAtDig && ticsAtDig[k] !== null && ticsAtEnd[k] !== null ? ` (it ran ${ticsAtEnd[k] - ticsAtDig[k]} tics since the dig read, the server ${ticsAtEnd[0] - ticsAtDig[0]})` : "");
@@ -223,8 +288,12 @@ export async function judgeNetplay(set, label, { map }) {
   const own = [...(joinedLate ? [joinedLate] : []), ...dig, ...judgeServer(map, server)];
   lines.push(own.length ? `FAIL ${label} server: ${own.join("; ")}` : `PASS ${label} server: burrowed as offline`);
   if (own.length) failed++;
+  const sends = judgeSends(label, level, level >= 3 ? burrowSends(fs.existsSync(capFile) ? fs.readFileSync(capFile, "utf8") : "", commandNames(fs.readFileSync(ENUMS, "utf8"))) : 0);
+  if (sends) lines.push(sends);
+  if (sends && sends.startsWith("FAIL")) failed++;
   for (const [i, c] of set.clients.entries()) {
     const faults = judgeCopies(server, reads[i + 1], classes, midFlight ? FLIGHT_UNITS : REST_UNITS, { frames: !!MAPS[map].buried });
+    if (lags && lags[i] > FLIGHT_UNITS) faults.push(`as it flew out its drill trailed the server's by up to ${lags[i].toFixed(1)}`);
     const name = `${label} ${c.role} player ${c.player}`;
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}${ran(i + 1)}` : `PASS ${name}: where the server's are`);
     if (faults.length) failed++;
@@ -232,9 +301,11 @@ export async function judgeNetplay(set, label, { map }) {
   return { lines, failed };
 }
 
+// [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
 ];
 

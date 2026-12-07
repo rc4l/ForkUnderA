@@ -131,7 +131,9 @@ void SendBlockedStop(AActor *actor, bool wasMoving)
 
 void SendThingBurrow(AActor *actor, int client)
 {
-	if (actor == NULL || !zx::net::IsServer())
+	// [Kaori-Chani] Not at level 3, where a client holds the missile only as a mirror.
+	if (actor == NULL || !zx::net::IsServer()
+		|| zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_EXISTENCE))
 		return;
 	const zx::burrow::WireRun run = zx::burrow::ComputeRunToWire(actor->Ext().BurrowRun);
 	if (client < 0)
@@ -163,7 +165,9 @@ void SendUnstuck(AActor *actor)
 void SendBurrowedOut(AActor *actor)
 {
 	// [MGOOOOOO] Whole, as a client whose copy came out on its own may have come out a rounding apart.
-	if (actor != NULL && zx::net::IsServer())
+	// [Kaori-Chani] Not at level 3, where no copy burrowed and the snapshot places the mirror.
+	if (actor != NULL && zx::net::IsServer()
+		&& !zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_EXISTENCE))
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY | CM_VELZ);
 }
 

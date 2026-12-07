@@ -1769,6 +1769,7 @@ add_executable( zdoom WIN32
 	features/rendersettings/computation/forcedvideo_compute.cpp
 	features/display/computation/display_compute.cpp
 	features/draw2d/computation/flatfill_compute.cpp
+	features/sbarinfo-snap/computation/hudsnap_compute.cpp
 	features/levelmesh/computation/shading_compute.cpp
 	features/levelmesh/computation/surfacebudget_compute.cpp
 	features/levelmesh/computation/lightband_compute.cpp

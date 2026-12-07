@@ -67,6 +67,7 @@ struct WorldActorRow
 	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
 	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
+	double viewAlpha = -1;   // [Kaori-Chani] its alpha in this client's own view, listed off alpha
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

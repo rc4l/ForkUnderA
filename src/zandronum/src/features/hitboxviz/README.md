@@ -30,7 +30,7 @@ under Customize Controls → FUA.
 | `cl_fua_hitbox_attackbox` | on | draw the attack box when it differs |
 | `cl_fua_hitbox_explosions` | on | draw explosion regions |
 | `cl_fua_hitbox_self` | on | include the camera's actor — your own body, or the player you are spectating |
-| `cl_fua_hitbox_xray` | off | ignore the depth buffer — see boxes through walls |
+| `cl_fua_hitbox_xray` | off | ignore the depth buffer and take every sector's actors, not only those of the sectors the view reaches — see every box on the map through walls |
 | `cl_fua_hitbox_linewidth` | 2 | clamped to `GL_ALIASED_LINE_WIDTH_RANGE` |
 | `cl_fua_hitbox_color` / `_attackcolor` / `_blastcolor` | blue / green / red | collision box / hurtbox / explosion |
 | `sv_debugexplosions` | off | **server**: broadcast explosion regions (`CVAR_SERVERINFO`). Works only while `sv_cheats` is also true. Off by default because every explosion then goes as a reliable command to every client, whether it draws boxes or not: about 20 kB/s on a crowded map. |
@@ -82,9 +82,11 @@ arrived but nothing was drawn".
 **The damage region is a square prism, not a sphere.** `p_map.cpp` computes
 `len = max(dx, dy)` under the comment *"The damage pattern is square, not circular."* The
 overlay draws that square region; a circle would report actors in the corners as safe when
-they are not. Two things the wireframe deliberately cannot show: the `P_CheckSight`
-requirement, and that the effective radius is per-target (each target's own attack radius is
-subtracted from the distance).
+they are not. Three things the wireframe deliberately cannot show: the `P_CheckSight`
+requirement, that the effective radius is per-target (each target's own attack radius is
+subtracted from the distance), and that a target with a polygon hit shape (`fua_HitSides`) is
+reached only within the same polygon around the blast (`BlastSpread`), so one whose hurtbox
+touches only a corner of the red square is out of reach.
 
 ## One-tic actors are events too
 
@@ -126,7 +128,7 @@ so existing traffic is byte-for-byte unchanged. See also
 - `recordstore_compute` — the bounded, insertion-ordered store of expiring events.
 - `blastrecords_compute` — a blast's record and the blasts' store.
 - `ticboxes_compute` — a one-tic actor's record, which going actors are kept and which frames show them.
-- `vizgate_compute` — `ResolveLineWidth`.
+- `vizgate_compute` — `ResolveLineWidth`, and `ComputeBoxSectors`, the sectors whose actors get boxes.
 
 `hitboxviz.{h,cpp}` is the engine glue every build has:
 - the cvars and the `fua_hitbox` CCMD;
@@ -140,9 +142,17 @@ and hands a plain record to `PushTicBox`, so the renderer's files never read the
 
 `hitboxviz_internal.h` is what the overlay's files share.
 
+## Scenarios
+
+- `tools/fuactl/scenarios/hitbox.mjs` — the boxes over still decorations, the view with the overlay against the view without.
+- `hitboxonetic.mjs` — a weapon's one-tic box drawn with `cl_fua_hitbox_onetic` on and not with it off.
+- `hitboxxray.mjs` — a pillar's box in a sealed room behind the player's wall, drawn with `cl_fua_hitbox_xray` on and hidden
+  with it off; an engine that took only the walk's sectors drew nothing there.
+
 ## In-engine hooks (edits to existing files, not part of this folder)
 
-- `features/frame/standaloneframe.cpp` — `CollectBackendFrame` with the player's walk's sectors,
+- `features/frame/standaloneframe.cpp` — `CollectBackendFrame` with the player's walk's sectors
+  (every sector with xray, since a box drawn through walls may stand where the walk never went),
   for the Vulkan backend, whose `features/hwrender/diligent/dglines.cpp` draws `BackendLines`
   after the mirrors and before the 2D. It draws the player's view only, and each edge is a screen-space quad `cl_fua_hitbox_linewidth` pixels wide
   (`wideline_compute`), so the width is not clamped to a driver's line range.

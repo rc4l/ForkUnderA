@@ -63,6 +63,7 @@
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
 #include "features/net-snapshot/computation/shot_compute.h"	// [Kaori-Chani] the [snap] shots line
+#include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the probe
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -581,6 +582,7 @@ struct MsRing : SnapMsRing<const FState*>
 	const PClass*	type;
 	int				lastAnim;		// gametic of the last per-frame advance
 	bool			bSeed;			// not animating until now: the next record seeds
+	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
@@ -698,6 +700,7 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 	memset(&ring, 0, sizeof(ring));
 	ring.type = pType;
 	ring.bSeed = true;
+	ring.bFresh = true;
 	return &ring;
 }
 
@@ -773,10 +776,112 @@ static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owe
 	return bAlive;
 }
 
+// [Kaori-Chani] A dev-mode probe of missile mirrors, their stops, Death, MF_MISSILE clear, trail,
+// gravity and turns, on the [snap] missile lines (ghostactor.md, The missile probe).
+CVAR(Bool, fua_csnap_missileprobe, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+
+// [Kaori-Chani] One missile mirror's probe: its track, the mirror and class it follows, the
+// MF_MISSILE the last frame left it, and the places it was drawn at.
+struct GhostProbe
+{
+	SnapProbeTrack	t;
+	const AActor*	pMirror;
+	const PClass*	pType;
+	bool			bMissile;
+	bool			bDone;		// [Kaori-Chani] judged, its mirror perhaps still standing
+	SnapProbeDrawn	drawn[SNAP_PROBE_DRAWN];
+	unsigned int	nDrawn;
+};
+static TMap<unsigned int, GhostProbe>		g_probes;
+static SnapProbeTotals						g_probeTot;
+static TMap<const PClass*, unsigned int>	g_probeLateByClass, g_probeOffByClass;
+static TMap<const PClass*, unsigned int>	g_probeTurnByClass, g_probeLawByClass;
+static TArray<FString>						g_probeStopLines;
+
+// [Kaori-Chani] Every track and count dropped, as the probe is turned off.
+static void probe_Clear()
+{
+	g_probes.Clear();
+	g_probeTot = SnapProbeTotals();
+	g_probeStopLines.Clear();
+	g_probeLateByClass.Clear();
+	g_probeOffByClass.Clear();
+	g_probeTurnByClass.Clear();
+	g_probeLawByClass.Clear();
+}
+
+// [Kaori-Chani] Whether pState is reached from pStart within a run of states, a loop ending it.
+static bool probe_InRun(FState* pStart, const FState* pState)
+{
+	FState* p = pStart;
+	for (int n = 0; (n < 64) && (p != NULL); ++n)
+	{
+		if (p == pState)
+			return true;
+		p = p->GetNextState();
+		if (p == pStart)
+			break;
+	}
+	return false;
+}
+
+// [Kaori-Chani] Whether pState is in the class's Death sequence, a Death.* one, or Burrow.DeadEnd.
+static bool probe_InDeath(const AActor* pActor, const FState* pState)
+{
+	if ((pActor == NULL) || (pState == NULL) || (pActor->GetClass()->ActorInfo == NULL))
+		return false;
+	FStateLabels* const pList = pActor->GetClass()->ActorInfo->StateList;
+	FStateLabel* const pDeath = (pList != NULL) ? pList->FindLabel(NAME_Death) : NULL;
+	if (pDeath != NULL)
+	{
+		if (probe_InRun(pDeath->State, pState))
+			return true;
+		for (int i = 0; (pDeath->Children != NULL) && (i < pDeath->Children->NumLabels); ++i)
+			if (probe_InRun(pDeath->Children->Labels[i].State, pState))
+				return true;
+	}
+	FName names[] = { NAME_Burrow, NAME_DeadEnd };
+	return probe_InRun(pActor->FindState(2, names, true), pState);
+}
+
+// [Kaori-Chani] A spawn by a probed mirror's own action, its trail when it stopped short of Death.
+static void probe_TrailSpawn(const AActor* pSelf)
+{
+	const unsigned int* const pId = (pSelf != NULL) ? g_mirrorIdOf.CheckKey(pSelf) : NULL;
+	GhostProbe* const pP = (pId != NULL) ? g_probes.CheckKey(*pId) : NULL;
+	if ((pP != NULL) && (pP->pMirror == pSelf))
+		ComputeProbeTrailSpawn(pP->t, probe_InDeath(pSelf, pSelf->state));
+}
+
+// [Kaori-Chani] Adds id's stop to the window once, with its own line for a late or missing Death
+// or a trail.
+static void probe_Judge(unsigned int id, GhostProbe& p)
+{
+	if (p.bDone)
+		return;
+	p.bDone = true;
+	if (ComputeProbeFinish(p.t, g_probeTot) == false)
+		return;
+	ghost_CountClass(g_probeLateByClass, p.pType);
+	if (g_probeStopLines.Size() >= SNAP_PROBE_STOP_LINES)
+		return;
+	char text[512];
+	ComputeProbeStopText(p.t, id, p.pType->TypeName.GetChars(), text, sizeof(text));
+	g_probeStopLines.Push(text);
+}
+
 static void ms_Forget(unsigned int id)
 {
 	if (g_msRings.CountUsed() > 0)
 		g_msRings.Remove(id);
+	// [Kaori-Chani] Every way a mirror goes forgets its ring, so its probe is judged and dropped
+	// here.
+	GhostProbe* const pP = (g_probes.CountUsed() > 0) ? g_probes.CheckKey(id) : NULL;
+	if (pP != NULL)
+	{
+		probe_Judge(id, *pP);
+		g_probes.Remove(id);
+	}
 }
 
 // [Doruk-Aksoy] The class id's mirror is made of: the legacy actor's holding the id, which the legacy spawns keep current below level 3 when a new body takes a player's id, else the wire's, which an entity's enter alone carries.
@@ -821,6 +926,9 @@ void zx::netsnapshot::CosmeticSpawn(AActor* pActor)
 		++g_msSpawned;
 		g_msOwedTics += g_cosOwedNext;
 		ghost_CountClass(g_msByClass, pActor->GetClass());
+		// [Kaori-Chani] The probe counts a stopped missile mirror's trail.
+		if (fua_csnap_missileprobe)
+			probe_TrailSpawn(g_msSelf);
 	}
 	cos_Owe(pActor, g_cosOwedNext);
 }
@@ -1185,6 +1293,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
+	g_probes.Clear();
 	g_msAimPoint = NULL;
 
 	// The teardown goes into any recording first (9.2).
@@ -1351,6 +1460,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
+	g_probes.Clear();
 	if (g_mirror == NULL)
 		return;
 
@@ -2321,6 +2431,9 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 		return -1.0f;
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
 		return -1.0f;
+	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does.
+	if (def->fua_flags & FUAF_CANBURROWWALLS)
+		return -1.0f;
 	// A projectile by default or by the wire's bits, except a monster.
 	const bool bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
 		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
@@ -2732,7 +2845,7 @@ static QWORD g_msEarlyRaw = 0;
 // [Kaori-Chani] Whether the record waiting to be set is a jump: today's later verdict, taken
 // before the advance with every reach widened by the tics it owes (ComputeMsEarlyBudget).
 static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, unsigned int age,
-	int owed)
+	int owed, int& earlyCase)
 {
 	if ((pRing == NULL) || (pActor->state == NULL))
 		return false;
@@ -2750,8 +2863,14 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget);
 		}
 	}
+	const bool bRests = ghost_RestsAhead(pActor, pWire);
 	const bool bSpawns = ComputeMsAdvanceSpawns(true, pWire != NULL,
-		pRing->bSeed || (pRing->count == 0), ghost_RestsAhead(pActor, pWire), bResyncs, bReach);
+		ComputeMsEarlySeeded(pRing->bSeed, pRing->bFresh), bRests, bResyncs, bReach);
+	if (fua_csnap_missileprobe)
+	{
+		earlyCase = ComputeProbeEarlyCase(bSpawns, pWire != NULL, pRing->bFresh, bRests, bResyncs,
+			bReach);
+	}
 	++g_msEarlyTests;
 	g_msEarlyRaw += (QWORD)(TIC_GetRawCounter() - start);
 	return bSpawns == false;
@@ -2813,12 +2932,155 @@ static void ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHol
 	}
 }
 
+// [Kaori-Chani] Takes id's fresh record into its probe before the animation runs its spawners, a
+// missile mirror's probe begun at its first frame.
+static void probe_Record(unsigned int id, AActor* pActor, const SnapGhostPose& pose)
+{
+	GhostProbe* pP = g_probes.CheckKey(id);
+	if ((pP != NULL) && (pP->pMirror != pActor))
+	{
+		probe_Judge(id, *pP);
+		g_probes.Remove(id);
+		pP = NULL;
+	}
+	if (pP == NULL)
+	{
+		if (((pActor->flags & MF_MISSILE) == 0)
+			&& ((pActor->GetDefault()->flags & MF_MISSILE) == 0))
+			return;
+		GhostProbe fresh;
+		fresh.pMirror = pActor;
+		fresh.pType = pActor->GetClass();
+		fresh.bMissile = (pActor->flags & MF_MISSILE) != 0;
+		fresh.bDone = false;
+		fresh.nDrawn = 0;
+		fresh.t.bornClientTic = gametic;
+		g_probes[id] = fresh;
+		pP = g_probes.CheckKey(id);
+	}
+	if (pP->bDone)
+		return;
+	// [Kaori-Chani] The flags group's MF_MISSILE clear, which ghost_TakeFlags has just taken.
+	const bool bMissile = (pActor->flags & MF_MISSILE) != 0;
+	if (pP->bMissile && (bMissile == false))
+		ComputeProbeMissileClear(pP->t, pose.serverTic);
+	pP->bMissile = bMissile;
+	SnapGhostDebug dbg;
+	if ((GhostDebug(id, dbg) == false) || (dbg.nextTic == pP->t.lastTic))
+		return;
+	const AActor* const pDef = pActor->GetDefault();
+	SnapProbeRecord r;
+	r.tic = dbg.nextTic;
+	r.clientTic = gametic;
+	r.v[0] = dbg.velX;
+	r.v[1] = dbg.velY;
+	r.v[2] = dbg.velZ;
+	r.gravBits = IsGravBallistic(dbg.misc);
+	r.straightBits = IsSuppressible(dbg.misc);
+	r.classNoGravity = (pDef->flags & MF_NOGRAVITY) != 0;
+	r.lawG = r.gravBits ? LawGravity(pActor->GetClass(), P_PointInSector(dbg.x, dbg.y)) : 0.0;
+	r.offClassGravity = (pActor->gravity != pDef->gravity);
+	r.inDeath = probe_InDeath(pActor, ghost_StateFromIndex(pActor, pose.stateIdx));
+	r.drawnOff = 0;
+	r.hasDrawnOff = ComputeProbeDrawnOff(pP->drawn, pP->nDrawn, r.tic, dbg.x, dbg.y, dbg.z,
+		r.drawnOff);
+	const bool bWasOff = pP->t.offCounted;
+	const bool bWasLaw = pP->t.lawCounted;
+	if (ComputeProbeRecord(pP->t, r, g_probeTot) & SNAPPROBE_TURNED)
+		ghost_CountClass(g_probeTurnByClass, pP->pType);
+	if (pP->t.offCounted && (bWasOff == false))
+		ghost_CountClass(g_probeOffByClass, pP->pType);
+	if (pP->t.lawCounted && (bWasLaw == false))
+		ghost_CountClass(g_probeLawByClass, pP->pType);
+}
+
+// [Kaori-Chani] Keeps where id's mirror was drawn and the server tic it stood for, for the next
+// record to be read against.
+static void probe_Drawn(unsigned int id, const AActor* pActor, const SnapGhostPose& pose)
+{
+	GhostProbe* const pP = g_probes.CheckKey(id);
+	if ((pP == NULL) || (pP->pMirror != pActor) || pP->bDone)
+		return;
+	SnapProbeDrawn d;
+	d.tic = (double)pose.serverTic + ((double)pose.ageMS * TICRATE / 1000.0);
+	d.x = pActor->x;
+	d.y = pActor->y;
+	d.z = pActor->z;
+	ComputeProbeDrawnKeep(pP->drawn, pP->nDrawn, d);
+}
+
+// [Kaori-Chani] The probe's name for an ms_Classify verdict.
+static int probe_Verdict(int verdict)
+{
+	switch (verdict)
+	{
+	case MS_JUMP:		return SNAPPROBE_V_JUMP;
+	case MS_RESYNC:		return SNAPPROBE_V_RESYNC;
+	case MS_BEHIND:		return SNAPPROBE_V_BEHIND;
+	case MS_UNDECIDED:	return SNAPPROBE_V_UNDECIDED;
+	default:			return SNAPPROBE_V_SEED;
+	}
+}
+
+// [Kaori-Chani] Notes a Death state set on a probed mirror, by its route and its verdict.
+static void probe_DeathSet(const AActor* pActor, const FState* pState, int route, int verdict)
+{
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	GhostProbe* const pP = (pId != NULL) ? g_probes.CheckKey(*pId) : NULL;
+	if ((pP != NULL) && (pP->pMirror == pActor) && probe_InDeath(pActor, pState))
+		ComputeProbeDeathSet(pP->t, route, verdict);
+}
+
+// [Kaori-Chani] The early test's case for id's probe, taken at the first frame its record names
+// Death.
+static void probe_Early(unsigned int id, const AActor* pActor, const FState* pWire, int earlyCase)
+{
+	GhostProbe* const pP = g_probes.CheckKey(id);
+	if ((pP != NULL) && (pP->pMirror == pActor) && (pP->bDone == false)
+		&& probe_InDeath(pActor, pWire))
+		ComputeProbeEarly(pP->t, earlyCase);
+}
+
+// [Kaori-Chani] The probe's lines for the window, each settled stop judged first; they print
+// whatever fua_snap_stats says, since the probe was asked for.
+static void probe_Report()
+{
+	if (fua_csnap_missileprobe == false)
+	{
+		if (g_probes.CountUsed() > 0)
+			probe_Clear();
+		return;
+	}
+	TMapIterator<unsigned int, GhostProbe> it(g_probes);
+	TMap<unsigned int, GhostProbe>::Pair* pPair;
+	while (it.NextPair(pPair))
+		if (ComputeProbeSettled(pPair->Value.t, gametic))
+			probe_Judge(pPair->Key, pPair->Value);
+	char text[1024];
+	ComputeProbeStopsText(g_probeTot, ghost_TopClasses(g_probeLateByClass).GetChars(), text,
+		sizeof(text));
+	Printf("%s\n", text);
+	for (unsigned int i = 0; i < g_probeStopLines.Size(); ++i)
+		Printf("%s\n", g_probeStopLines[i].GetChars());
+	ComputeProbeGravityText(g_probeTot, ghost_TopClasses(g_probeOffByClass).GetChars(),
+		ghost_TopClasses(g_probeLawByClass).GetChars(), text, sizeof(text));
+	Printf("%s\n", text);
+	ComputeProbeSeekersText(g_probeTot, ghost_TopClasses(g_probeTurnByClass).GetChars(), text,
+		sizeof(text));
+	Printf("%s\n", text);
+	g_probeTot = SnapProbeTotals();
+	g_probeStopLines.Clear();
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
-	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics)
+	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
 {
 	if (pRing == NULL)
 	{
+		// [Kaori-Chani] With no ring there is no verdict, only the route.
+		if (fua_csnap_missileprobe)
+			probe_DeathSet(pActor, pState, route, SNAPPROBE_V_NONE);
 		ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics, ageTics);
 		return;
 	}
@@ -2842,6 +3104,11 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	case MS_UNDECIDED:	++g_msUndecided;	break;
 	case MS_JUMP:		++g_msJump;			break;
 	}
+	// [Kaori-Chani] The probe takes the verdict, a hard or unnamed record's as its own.
+	if (fua_csnap_missileprobe)
+		probe_DeathSet(pActor, pState, route, bHard ? SNAPPROBE_V_HARD
+			: ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
+			? SNAPPROBE_V_UNNAMED : probe_Verdict(verdict));
 	g_msSetOwed = (verdict == MS_JUMP) ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
 	ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics, ageTics);
 	g_msSetOwed = -1;
@@ -3216,6 +3483,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		ghost_TakeCarried(id, pose);
+		// [Kaori-Chani] The missile probe reads a fresh record before the animation runs its
+		// spawners.
+		if (fua_csnap_missileprobe)
+			probe_Record(id, pActor, pose);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;
@@ -3321,10 +3592,13 @@ void zx::netsnapshot::GhostFrame()
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 		}
 
+		// [Kaori-Chani] Neither clamp below holds a class that burrows that plane, as the
+		// server's goes through it.
+		const int burrows = pActor->GetDefault()->fua_flags;
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;
-		if (pose.extrapolated && (pose.z < pActor->z))
+		if (pose.extrapolated && (pose.z < pActor->z) && !(burrows & FUAF_CANBURROWFLOORS))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
@@ -3335,7 +3609,7 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 		// And the ceiling, for a rising one: the floor clamp mirrored.
-		else if (pose.extrapolated && (pose.z > pActor->z))
+		else if (pose.extrapolated && (pose.z > pActor->z) && !(burrows & FUAF_CANBURROWCEILINGS))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
@@ -3369,8 +3643,12 @@ void zx::netsnapshot::GhostFrame()
 			ComputeAnchorStart(want, here, ticFrac, prev);
 		}
 		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
+		// [Kaori-Chani] At level 3 there is no legacy copy, and the mirror holds the stick itself.
 		if (g_mirrorPose != NULL)
-			g_mirrorPose(g_ActorNetIDList.findPointerByID((unsigned short)id), pos, prev);
+		{
+			const AActor *pHeld = g_ActorNetIDList.findPointerByID((unsigned short)id);
+			g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
+		}
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
@@ -3396,6 +3674,9 @@ void zx::netsnapshot::GhostFrame()
 
 		pActor->angle = pose.angle;
 		pActor->pitch = pose.pitch;
+		// [Kaori-Chani] Where the probe's mirror was drawn, for the next record to be read against.
+		if (fua_csnap_missileprobe)
+			probe_Drawn(id, pActor, pose);
 
 		// Velocity, which only particle trails read.
 		// [Doruk-Aksoy] The hidden legacy copy's exact one where the wire's quarter-unit step agrees, else the mirror's own kept the same way.
@@ -3454,15 +3735,20 @@ void zx::netsnapshot::GhostFrame()
 			{
 				if ((pRing->lastAnim == 0) || (gametic - pRing->lastAnim > 16) || (bWasAnimating == false))
 				{
+					// [Kaori-Chani] Only a gap's re-seed is a loss, not a new ring's first.
+					pRing->bFresh = pRing->bFresh && (pRing->lastAnim == 0);
 					pRing->count = 0;
 					pRing->bSeed = true;
 				}
 				pRing->lastAnim = gametic;
 			}
+			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.
 			const bool bHold = (pose.stateIdx != g_mirrorSyncedState[id]) && (animTics > 0)
-				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics);
+				&& ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics, earlyCase);
+			if (fua_csnap_missileprobe)
+				probe_Early(id, pActor, pWireState, earlyCase);
 			ghost_AdvanceAnim(pActor, animTics, pRing, bHold);
 
 			// A resync only on a server animation change or an event.
@@ -3528,7 +3814,7 @@ void zx::netsnapshot::GhostFrame()
 						// The APPEARANCE clock: qtics is as old as the thing that
 						// carried it, not as old as the last record of any kind.
 						ms_RecordSet(pRing, pActor, pEvWire, true, false, wantSprite, wantFrame,
-							pose.tics, pose.appearAgeTics);
+							pose.tics, pose.appearAgeTics, SNAPPROBE_ROUTE_EVENT);
 						++g_evPhaseForced;
 					}
 				}
@@ -3572,7 +3858,8 @@ void zx::netsnapshot::GhostFrame()
 
 					// ghost_SetStateSafe takes a NULL match and a dead end.
 					ms_RecordSet(pRing, pActor, (pWire != NULL) ? pWire : pMatch, pWire != NULL, false,
-						wantSprite, wantFrame, pose.tics, pose.appearAgeTics);
+						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
+						SNAPPROBE_ROUTE_RECORD);
 				}
 			}
 
@@ -3595,7 +3882,8 @@ void zx::netsnapshot::GhostFrame()
 				else
 					ms_RecordSet(pRing, pActor, (pHardWire != NULL) ? pHardWire
 						: ghost_FindState(pActor, wantSprite, wantFrame), pHardWire != NULL, true,
-						wantSprite, wantFrame, pose.tics, pose.appearAgeTics);
+						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
+						SNAPPROBE_ROUTE_HARD);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 			}
 		}
@@ -4005,11 +4293,25 @@ static bool ghost_CommandAcceptsGhost( const char *commandName )
 		|| ( stricmp( commandName, "StartConversation" ) == 0 );
 }
 
+// [Kaori-Chani] The commands a standing mirror takes when its id has no legacy copy: a stick, and
+// a property set, which level 3 sends only for StickHostAlpha (SuppressesLegacyProperty).
+static bool ghost_MirrorHoldsCommand( const char *commandName )
+{
+	return ( commandName != NULL ) && (( stricmp( commandName, "FuaThingStick" ) == 0 )
+		|| ( stricmp( commandName, "SetThingProperty" ) == 0 ));
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
 	if ( ghost_CommandAcceptsGhost( commandName ))
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
+	else if (( actor == NULL ) && ghost_MirrorHoldsCommand( commandName ))
+	{
+		AActor *pMirror = MirrorForNetID( netID, false );
+		if ( MirrorStandsIn( pMirror ) && pMirror->IsKindOf( subclass ))
+			actor = pMirror;
+	}
 	else if ( ghost_StandInCommand( commandName ))
 	{
 		AActor *pFound = ghost_ResolveStandIn( netID, actor );
@@ -4092,6 +4394,8 @@ void zx::netsnapshot::RunEarlyCalls( )
 // The [snap] report, which clears the counts behind each line it prints.
 static void ghost_Report()
 {
+	// [Kaori-Chani] The missile probe's lines, which print whatever fua_snap_stats says.
+	probe_Report();
 	// Read and reset once: the frame-order and movers lines both print it,
 	// so neither may depend on which prints first.
 	const unsigned int mvStale = MoverStaleRecords(true);

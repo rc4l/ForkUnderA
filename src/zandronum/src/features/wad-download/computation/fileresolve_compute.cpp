@@ -107,4 +107,29 @@ bool ComputeSamePath(const std::string &a, const std::string &b)
 	return PathKey(a) == PathKey(b);
 }
 
+JoinWadPick ComputeJoinWadPick(bool haveDigest, const std::string &verified,
+	const std::vector<std::string> &named)
+{
+	JoinWadPick pick;
+	if (haveDigest && !verified.empty())
+	{
+		pick.outcome = JoinWadOutcome::Use;
+		pick.path = verified;
+	}
+	else if (named.empty())
+	{
+		pick.outcome = JoinWadOutcome::Missing;
+	}
+	else if (haveDigest)
+	{
+		pick.outcome = JoinWadOutcome::Stale;
+	}
+	else
+	{
+		pick.outcome = JoinWadOutcome::Use;
+		pick.path = named[0];
+	}
+	return pick;
+}
+
 } // namespace zx

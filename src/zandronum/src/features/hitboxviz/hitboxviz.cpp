@@ -209,8 +209,9 @@ void CollectBackendFrame(const void *viewActor, const int *sectorList, int count
 		return;
 	int records;
 	const zx::gamecopy::ActorRecord *actors = zx::gamecopy::Actors(records);
-	for (int i = 0; i < count; i++)
-		for (int r = zx::gamecopy::FirstActorIn(&sectors[sectorList[i]]); r >= 0; r = actors[r].nextInSector)
+	const BoxSectors from = ComputeBoxSectors(!!cl_fua_hitbox_xray, sectorList, count, numsectors);
+	for (int i = 0; i < from.count; i++)
+		for (int r = zx::gamecopy::FirstActorIn(&sectors[from.At(i)]); r >= 0; r = actors[r].nextInSector)
 			AppendActor(actors[r], viewActor, s_backendVerts[0], s_backendVerts[1]);
 	CollectTicBoxes(s_backendVerts[0], s_backendVerts[1]);
 	CollectBlasts(s_backendVerts[2]);

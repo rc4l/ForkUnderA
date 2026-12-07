@@ -7,6 +7,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
+import { drawnRows } from "./netburrow.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" };
@@ -14,12 +15,17 @@ const SPOT_TID = 10;
 const ACTOR_TID = 100;
 const LIFT_TAG = 7;
 const isDrill = (a) => /^ZXNetStick/.test(a.c);
+const APROP_STICKHOSTALPHA = 61;
+// [Kaori-Chani] The StickHostAlpha MAP02's script gives the drill in the player's body.
+export const VIEW_ALPHA = 0.25;
 
 // [MGOOOOOO] Each map: the actors puke 1 spawns at spots SPOT_TID.. with tids from ACTOR_TID (class, x, y, z), ACS run after them, the host each drill is judged against (a class, or the first player), and whether a client joins once the drill stuck or the player walks.
 export const MAPS = {
   MAP01: { title: "On a walker", spawn: [["ZXNetStick", 100, 256, 24], ["ZXNetWalker", 300, 256, 0]], host: "ZXNetWalker" },
   // [MGOOOOOO] Fired into the first player's start from behind; the player then walks, so each client places it from its own copy of the body, the player's client from its prediction.
-  MAP02: { title: "On the player", spawn: [["ZXNetStick", 16, 64, 24]], host: "player", walks: true },
+  MAP02: { title: "On the player", spawn: [["ZXNetStick", 16, 64, 24]], host: "player", walks: true, viewAlpha: true,
+    // [Kaori-Chani] Once it has stuck, the server's script sets its StickHostAlpha, which only the player's own view draws.
+    after: [PCD.DELAYDIRECT, 20, PCD.PUSHNUMBER, ACTOR_TID, PCD.PUSHNUMBER, APROP_STICKHOSTALPHA, PCD.PUSHNUMBER, VIEW_ALPHA * 65536, PCD.SETACTORPROPERTY] },
   MAP03: { title: "Joined while stuck", spawn: [["ZXNetStick", 100, 256, 24], ["ZXNetWalker", 300, 256, 0]], host: "ZXNetWalker", lateJoin: true },
   // [MGOOOOOO] The server kills the host 40 tics in: every copy goes to Stick.Lost (BAL2).
   MAP04: { title: "Host killed", spawn: [["ZXNetStick", 100, 256, 24], ["ZXNetStill", 300, 256, 0]],
@@ -177,8 +183,25 @@ export function judgeWalking(map, server, drawn) {
   return apart > OFFSET_UNITS ? [`mid-walk the player's client drew its drill ${apart.toFixed(1)} off the server's offset from the body it predicts`] : [];
 }
 
-export async function judgeNetplay(set, label, { map }) {
+// [Kaori-Chani] Whether a config's clients draw mirrors: the snapshot is on unless a config turns it off, as the engine's own default is.
+export const readsMirrors = (config) => (config.serverCvars || {}).fua_snap !== 0;
+
+// [Kaori-Chani] What is wrong with each client's own view of the drill in the player's body: the player's client draws it at VIEW_ALPHA, any other at its alpha of 1.
+export function judgeViewAlpha(clients, reads) {
+  const faults = [];
+  for (const [i, c] of clients.entries()) {
+    const d = (reads[i] || []).find(isDrill);
+    if (!d) { faults.push(`${c.role} player ${c.player} holds no drill`); continue; }
+    const drawn = d.valpha ?? d.alpha;
+    const want = c.role === "player" ? VIEW_ALPHA : 1;
+    if (Math.abs(drawn - want) > 0.01) faults.push(`${c.role} player ${c.player}'s own view draws its drill at ${drawn}, not ${want}`);
+  }
+  return faults;
+}
+
+export async function judgeNetplay(set, label, { map, config = {} }) {
   const sc = set.server.c;
+  const mirrors = readsMirrors(config);
   await cap.exec(sc, "puke 1");
   let joinedLate = "";
   if (MAPS[map].lateJoin) {
@@ -199,7 +222,7 @@ export async function judgeNetplay(set, label, { map }) {
     await cap.exec(walker, "-forward", { quietMs: 60 });
   }
   await cap.waitTics(sc, 90);
-  const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map(async (c) => drawnRows(mirrors ? await drawnOf(c.c) : await actorsOf(c.c), mirrors))))];
   const lines = [];
   let failed = 0;
   const own = [...(joinedLate ? [joinedLate] : []), ...judgeServer(map, reads[0])];
@@ -216,12 +239,20 @@ export async function judgeNetplay(set, label, { map }) {
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: on its own host at the server's offset`);
     if (faults.length) failed++;
   }
+  // [Kaori-Chani] Under the snapshot the drawn mirror's view alpha reads the stick, which the hidden legacy copy holds at level 2 and the mirror itself at level 3.
+  if (MAPS[map].viewAlpha && readsMirrors(config)) {
+    const faults = judgeViewAlpha(set.clients, reads.slice(1));
+    lines.push(faults.length ? `FAIL ${label} view alpha: ${faults.join("; ")}` : `PASS ${label} view alpha: the player's own view draws its drill at ${VIEW_ALPHA}, the observer's at 1`);
+    if (faults.length) failed++;
+  }
   return { lines, failed };
 }
 
+// [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
 ];
 

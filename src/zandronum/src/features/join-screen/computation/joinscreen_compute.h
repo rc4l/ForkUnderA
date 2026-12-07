@@ -6,6 +6,7 @@
 #define ZX_JOINSCREEN_COMPUTE_H
 
 #include <string>
+#include <vector>
 
 namespace zx
 {
@@ -66,6 +67,16 @@ JoinScreenLayout ComputeJoinScreenLayout(int screenW, int screenH, int lineH);
 
 // [Doruk-Aksoy] Whether text on a band of this colour should be dark, since STARTUPCOLORS backgrounds run from black to near white.
 bool ComputeJoinTextIsDark(int r, int g, int b);
+
+// [Doruk-Aksoy] A font colour range by its id, and the colour it reads as.
+struct JoinTextColor
+{
+	int id;
+	int r, g, b;
+};
+
+// [Doruk-Aksoy] The range nearest the title's STARTUPCOLORS colour, since a solid overlay flattens the font's shading into a stencil; `fallback` with none to pick.
+int ComputeJoinTitleColor(const std::vector<JoinTextColor> &choices, int r, int g, int b, int fallback);
 
 } // namespace zx
 

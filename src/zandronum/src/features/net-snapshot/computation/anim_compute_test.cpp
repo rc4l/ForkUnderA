@@ -72,6 +72,16 @@ TEST(SnapshotAnim, AnAdvanceKeepsItsSpawnersUnlessAJumpWaits)
 	EXPECT_TRUE(ComputeMsAdvanceSpawns(true, true, false, false, false, true)) << "a loop's wrap";
 }
 
+// [Kaori-Chani] A fresh ring's seed is its start, not a loss: only an empty ring or a gap's
+// re-seed reads as seeded to the early test.
+TEST(SnapshotAnim, AFreshRingIsNotSeededToTheEarlyTest)
+{
+	EXPECT_FALSE(ComputeMsEarlySeeded(true, true)) << "a new mirror's, or one looping state's";
+	EXPECT_TRUE(ComputeMsEarlySeeded(true, false)) << "re-seeded by a gap";
+	EXPECT_FALSE(ComputeMsEarlySeeded(false, false)) << "a record has set its state";
+	EXPECT_FALSE(ComputeMsEarlySeeded(false, true));
+}
+
 TEST(SnapshotAnim, AnEmptyMirrorSpawnRingNeverResyncs)
 {
 	SnapMsRing<int> ring;

@@ -88,6 +88,10 @@ int ComputeMsEarlyBudget(int ageTics, int owedTics);
 bool ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown, bool seeded, bool restsAhead,
 	bool resyncs, bool reachable);
 
+// [Kaori-Chani] Whether the early test reads a ring as seeded: re-seeded by a gap, as a fresh
+// ring's seed is its start, empty on a new mirror's first frames or never left by one loop.
+bool ComputeMsEarlySeeded(bool seed, bool fresh);
+
 }} // namespace zx::netsnapshot
 
 //*****************************************************************************

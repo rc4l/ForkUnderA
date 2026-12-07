@@ -53,12 +53,14 @@
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
+#include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/cosmetic_compute.h"
+#include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
@@ -2692,6 +2694,65 @@ static void snap_NoteTerminal(AActor * pActor)
 
 
 
+// [Kaori-Chani] The missile turns fua_snap_missileturns counts once started: each id's missile and
+// the velocity it last saw, the turns, the missiles that made them, and the tic counting began.
+struct SnapTurnSeen
+{
+	SnapTurnTrack	t;
+	const AActor*	pActor;
+};
+static TMap<unsigned int, SnapTurnSeen>	g_turnSeen;
+static unsigned int						g_turns = 0, g_turnMissiles = 0;
+static int								g_turnSince = -1;
+
+// [Kaori-Chani] One missile's velocity this tic against its last, a turn in flight counted.
+static void snap_NoteTurn(AActor* pActor)
+{
+	if ((g_turnSince < 0) || ((pActor->flags & MF_MISSILE) == 0) || (pActor->NetID == 0))
+		return;
+	SnapTurnSeen* pSeen = g_turnSeen.CheckKey(pActor->NetID);
+	if ((pSeen == NULL) || (pSeen->pActor != pActor))
+	{
+		SnapTurnSeen fresh;
+		fresh.pActor = pActor;
+		g_turnSeen[pActor->NetID] = fresh;
+		pSeen = g_turnSeen.CheckKey(pActor->NetID);
+	}
+	const int turn = ComputeFlightTurn(pSeen->t, pActor->velx, pActor->vely, pActor->velz);
+	if (turn != SNAPTURN_NONE)
+		++g_turns;
+	if (turn == SNAPTURN_FIRST)
+		++g_turnMissiles;
+}
+
+// [Kaori-Chani] The re-send's cost: with `start`, counts missile turns in flight from now, and
+// without, prints them since the start (ghostactor.md, The missile probe).
+DEV_MODE_CCMD(fua_snap_missileturns)
+{
+	if (NETWORK_GetState() != NETSTATE_SERVER)
+	{
+		Printf("fua_snap_missileturns is only available on a server.\n");
+		return;
+	}
+	if ((argv.argc() > 1) && (stricmp(argv[1], "start") == 0))
+	{
+		g_turnSeen.Clear();
+		g_turns = g_turnMissiles = 0;
+		g_turnSince = gametic;
+		Printf("[snap] missile turns: counting from tic %d\n", gametic);
+		return;
+	}
+	if (g_turnSince < 0)
+	{
+		Printf("fua_snap_missileturns: not counting; start it with fua_snap_missileturns start.\n");
+		return;
+	}
+	char text[256];
+	ComputeFlightTurnsText(g_turns, g_turnMissiles, (unsigned int)(gametic - g_turnSince), text,
+		sizeof(text));
+	Printf("%s\n", text);
+}
+
 static void snap_NoteStraightness(AActor* pActor)
 {
 	if ((pActor == NULL) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
@@ -3856,24 +3917,21 @@ static void snap_CaptureAndMeasure()
 			if (pActor->NetID == 0)
 				continue;
 
-			// A spectator's pawn is left out, since a mirror would draw it as a
-			// body; spectating is a leave and unspectating an enter.
-			if ((pActor->player != NULL) && pActor->player->bSpectating)
-				continue;
-
-			// Owned inventory reaches the client through the inventory
-			// commands, so a pickup is a leave and a drop an enter.
-			if (pActor->IsKindOf(RUNTIME_CLASS(AInventory))
-				&& (static_cast<AInventory *>(pActor)->Owner != NULL))
-			{
+			// [Doruk-Aksoy] Spectating, a pickup and a hide where the map resets are leaves (ComputeCensusAbsence).
+			const SnapCensusAbsence absence = ComputeCensusAbsence(
+				(pActor->player != NULL) && pActor->player->bSpectating,
+				pActor->IsKindOf(RUNTIME_CLASS(AInventory)) && (static_cast<AInventory *>(pActor)->Owner != NULL),
+				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0);
+			if (absence == SNAPCENSUS_OWNED)
 				++g_ownedSkipped;
+			if (absence != SNAPCENSUS_PRESENT)
 				continue;
-			}
 
 			// Before capture, so both compare against what this actor held on
 			// the PREVIOUS tic.
 			snap_NoteBranch(pActor);
 			snap_NoteStraightness(pActor);
+			snap_NoteTurn(pActor);
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
@@ -4569,6 +4627,15 @@ bool zx::netsnapshot::SuppressesLegacySprite( const AActor *pActor, bool bEveryo
 		&& (pActor->NetID < SNAP_MAXID))
 		g_propSpriteMarked[pActor->NetID] = 1;
 	return SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
+}
+
+bool zx::netsnapshot::SuppressesLegacyProperty( const AActor *pActor, int property, bool bEveryone )
+{
+	// [Kaori-Chani] StickHostAlpha rides no props, so it goes at any level for the mirror to hold.
+	if (property == APROP_FUA_StickHostAlpha)
+		return false;
+	return (property == APROP_Alpha) ? SuppressesLegacyAlpha(pActor, bEveryone)
+		: SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE);
 }
 
 void zx::netsnapshot::ForgetAlphaMark( const AActor *pActor )
