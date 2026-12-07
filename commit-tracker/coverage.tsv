@@ -10038,7 +10038,7 @@ b1d33d1bbafa26f81452c516667d88af73e3f2a6	2018-04-04T23:40:58Z	- Fix mid texture 
 7bd281ddc9cfcf934c65dd1bd039760ee9fc7180	2018-04-05T09:22:41Z	Added zero initialization of implicit dynamic array items	pending		/
 51778687731a0b1db8c528071e5119abf19ec0e5	2018-04-07T05:05:50Z	Revert "Removed workaround for MSVC 2017 compiler bug"	pending		/
 b34d7f9e086693e20ec703ceb07d3fe6e3e3c5fd	2018-04-07T08:20:59Z	- added a software scene drawer to the GL renderer.	pending		/
-211a7f2569215559c4f1b896664b300c51b1009c	2018-04-07T08:53:20Z	- made the screen blend work for the software renderer.	pending		/
+211a7f2569215559c4f1b896664b300c51b1009c	2018-04-07T08:53:20Z	- made the screen blend work for the software renderer.	adapted	the styles, colour factors and GetAlpha's half; the 2D screen blend is not ours	760e8da39
 3239a9eaa64dc21d3373607f01044eda8e49ebf1	2018-04-07T09:43:10Z	Added loading of ZSDF lumps by full paths	pending		/
 cb3650ed9e1fa69541573ff7893ff45023a68d42	2018-04-07T09:52:38Z	Added message for absent explicitly referenced dialog file	pending		/
 221beec979a3e85ba6ff2d2fd878cbbf091ddc94	2018-04-07T10:17:23Z	- added palette shader and fixed a few things.	pending		/
@@ -10209,7 +10209,7 @@ fc0d6739351dc1992bb3c83deada6db44d871542	2018-04-26T22:28:30Z	- moved the files	
 9d13e6b7eca7c687af6d8154a711066ed8e395fe	2018-04-26T22:31:00Z	- gl_colormap.h is no longer needed.	pending		/
 0dc82fe75556ddfb5cd4a4d1eadcdde523660cb7	2018-04-26T22:53:58Z	- header cleanup for gl_swscene.	pending		/
 286846a8ec7ab33e69ea25abc285a8048ac7f5f9	2018-04-27T06:59:59Z	2D must consider brightmaps.	pending		/
-fbcf2033c609134b4a445e32a4d233ca7cd8dd84	2018-04-27T07:34:02Z	Corrected render style definition	pending		/
+fbcf2033c609134b4a445e32a4d233ca7cd8dd84	2018-04-27T07:34:02Z	Corrected render style definition	ported	STYLE_ColorAdd's definition	760e8da39
 90a1614ac8e7e3f19c865f4eb2b9676d79acb502	2018-04-27T07:34:43Z	The intermission drawer doesn't need to check the return of Begin2D anymore	pending		/
 bbea6e7e3ca2aab2cfbd6a4f0fa7309845ecfdf8	2018-04-27T07:58:19Z	Begin2D doesn't need a return type anymore	pending		/
 8dfd1e6490f0a4dcc9213bbbeab4c280bda6a161	2018-04-27T08:04:19Z	Removed unsupported versions of macOS from detection list	pending		/
@@ -11059,7 +11059,7 @@ a4f7fd2e4676871073a37eeae4e879f46d1e5a71	2018-10-20T11:34:29Z	- started splittin
 e2f6fa95d43437c4d703ecbe8761c1e96a259a1d	2018-10-20T17:22:11Z	- fixed: attaching a new status bar to a player now calls 'setsizeneeded' - fixes an issue where the screen geometry is out of sync with the characteristics of the new status bar.	pending		/
 3c3be0d3492ce3507dccce3bf4c93481bf09caef	2018-10-20T19:08:24Z	- started with an abstract render interface, most importantly handle the stencil for plane flooding through the render state object instead of changing GL state directly.	pending		/
 9ef5e00cdf7cf78d1fa2c1cee69d6cd209f0d565	2018-10-20T19:36:50Z	- some cleanup and preparation on RenderState interface.	pending		/
-fac7c7a31c37bade31f629e9aac1ffc3294654c6	2018-10-20T21:14:57Z	- abstraction of render style in render state.	pending		/
+fac7c7a31c37bade31f629e9aac1ffc3294654c6	2018-10-20T21:14:57Z	- abstraction of render style in render state.	adapted	its factor mapping, as the Diligent backend's blend equations (ComputeBlendEquation)	760e8da39
 e8f48e7535208212f159e665231d448aededfe44	2018-10-20T21:33:07Z	- moved the color/fog setters to hwrenderer.	pending		/
 d45f6b9bea4af0ff4304feabdf94117a40460cfe	2018-10-20T22:35:39Z	- moved the flat drawer to hwrenderer.	pending		/
 3b7a5da83e547b679ab2a8872245f94be9a36fa4	2018-10-20T22:38:56Z	- moved AddFlat to gl_drawinfo.cpp and deleted gl_flats.cpp.	pending		/
@@ -11467,7 +11467,7 @@ d195efc4315b8837553cbc1814a1f896d105e797	2018-11-27T14:38:10Z	Merge remote-track
 9dbb1d77ce95484dac36f71ad8f8b446833fd7c5	2018-11-27T16:02:51Z	- fix compile error	pending		/
 d5b9b8e57aa8b1f804bbe57b8745ff85b96168da	2018-11-27T16:10:20Z	- fixed missing setRet call for REGT_POINTER return types	pending		/
 3d3a00fd0dbf0258f9c90e2189adae08bd5542eb	2018-11-27T16:49:10Z	- fixed: The flat drawer did not check for full brightness before processing dynamic lights.	pending		/
-59b4e297c0ef20fcb008c3f0b94e67a3a1be9cdd	2018-11-27T18:43:10Z	- fixed the mapping of additive translucency to color-based translucency.	pending		/
+59b4e297c0ef20fcb008c3f0b94e67a3a1be9cdd	2018-11-27T18:43:10Z	- fixed the mapping of additive translucency to color-based translucency.	adapted	names, UDMF and actor info; r_usecolorblending already drew ColorAdd through its own path	760e8da39
 4a85e242286f67111f1aeabc511e7d73003009be	2018-11-27T18:44:06Z	fixed spelling (mostly comments)	pending		/
 5e4e9e2c2bd51ce2bef4239f5de8e757eff1e552	2018-11-27T18:53:22Z	Merge branch 'master' into asmjit	pending		/
 3202c86ea7db83daffbc1db2c86dee8fcc4362e6	2018-11-27T18:56:39Z	- use the OP_PARAM and OP_RESULT opcodes to build the function signature	pending		/
@@ -14049,7 +14049,7 @@ d73a5f5e169d54c509b04dada518d56e1b2dfbb4	2020-01-11T12:24:02Z	Use != 0 after AND
 1d0ece26b68465d9c2be5896e958af166a3b6018	2020-01-12T07:26:07Z	- missed a warning.	pending		/
 d636acb0026ff2fa890f9a4993a4c4c9f2f62ae5	2020-01-12T08:43:47Z	- GAMESIG was never supposed to be used in printed output. Replaced all occurences with GAMENAME.	pending		/
 f32aff339657a3e43ed0b016ca5a887a5e90be80	2020-01-12T09:48:45Z	- fixed A_PlaySound() called from Dehacked	pending		/
-3e9a43d7f0b0cd9b2e08fd2742062bf0fabed983	2020-01-12T11:02:26Z	- added missing render style constants to ZScript.	pending		/
+3e9a43d7f0b0cd9b2e08fd2742062bf0fabed983	2020-01-12T11:02:26Z	- added missing render style constants to ZScript.	adapted	no-file-overlap: the constants land in DECORATE's constants.txt, as ZScript is not ours	760e8da39
 e3eae62af225351478de8ec0b4d2178a5c2f05c7	2020-01-12T11:59:08Z	- store CVARs non-destructively in savegames.	pending		/
 583734861ed49d22ba7d147c1601070ccd8496a9	2020-01-12T12:21:15Z	- compatibility workaround for using Scroll_Texture_Model with a line id of 0.	pending		/
 c466422095ba47582911b099772a11542f16c5b6	2020-01-12T16:02:26Z	- fixed uninitialized variable in OPL song	pending		/
