@@ -136,8 +136,9 @@ Scrollers and pushers:
   id holds another class.
 - `SpecialSendJoinState`, `SpecialApplyJoinState`: the scrollers, pushers and waggles a joining
   client is told about, and the client's side of it.
-- `SpecialClearForFullUpdate`: destroys scrollers, pushers and waggles before a repeated full update
-  re-sends them.
+- `SpecialClearForFullUpdate`: destroys scrollers, pushers, waggles and sector light thinkers
+  (`DLighting`'s seven) before a full update re-sends them, as each re-send makes another; one a
+  CLIENTSIDE script made goes too.
 - `SpecialCountScroller`, `SpecialCountPointPusher`, `SpecialClientStats`: what DoScroller and
   DoPusher carried.
 

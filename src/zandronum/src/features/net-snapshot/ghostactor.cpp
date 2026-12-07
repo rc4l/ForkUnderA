@@ -5448,11 +5448,11 @@ static void ghost_Report()
 		ghost_Print("[snap] scrollers: %u joined (%u controlled, %u accelerative,"
 			" %u moving) | point pushers: %u joined (%u no source),"
 			" %u resolved (%u mirror), %u again, %u unresolved tics, %u gone"
-			" | full update replaced %u scrollers, %u pushers, %u waggles\n",
+			" | full update replaced %u scrollers, %u pushers, %u waggles, %u lights\n",
 			sp.scrollers, sp.controlled, sp.accelerative, sp.moving,
 			sp.points, sp.noSource, sp.resolved, sp.resolvedMirror,
 			sp.reresolved, sp.unresolved, sp.gone, sp.replacedScrollers,
-			sp.replacedPushers, sp.replacedWaggles);
+			sp.replacedPushers, sp.replacedWaggles, sp.replacedLights);
 
 		// The join's own command, where every record must land on a mover.
 		ghost_Print("[snap] special state: %u chunks | %u scroller + %u pusher records applied"

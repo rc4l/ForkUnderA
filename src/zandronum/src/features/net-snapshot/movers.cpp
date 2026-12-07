@@ -2526,8 +2526,8 @@ AActor *zx::netsnapshot::SpecialResolveSource( unsigned short &netID, bool &bSee
 	return pActor;
 }
 
-// Destroys every scroller, pusher and waggle ahead of a repeated full update,
-// which re-sends them (a CLIENTSIDE script's scroller going for good).
+// Destroys every scroller, pusher, waggle and sector light ahead of a repeated full
+// update, which re-sends them (a CLIENTSIDE script's scroller or light going for good).
 void zx::netsnapshot::SpecialClearForFullUpdate( )
 {
 	g_scrollerClaimed.Clear( );
@@ -2555,6 +2555,16 @@ void zx::netsnapshot::SpecialClearForFullUpdate( )
 	{
 		pWaggle->Destroy( );
 		++g_snapSP.replacedWaggles;
+	}
+
+	// [Kaori-Chani] SERVER_UpdateSectors re-sends every sector light thinker, and a client's
+	// handler makes a new one each time, so a repeated update stacked two on a sector.
+	TThinkerIterator<DLighting> lights;
+	DLighting *pLight;
+	while (( pLight = lights.Next( )) != NULL )
+	{
+		pLight->Destroy( );
+		++g_snapSP.replacedLights;
 	}
 }
 

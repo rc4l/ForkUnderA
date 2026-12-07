@@ -27,6 +27,8 @@ export const SPECIAL = Object.freeze({
   Scroll_Texture_Left: 100,
   Light_ChangeToValue: 112,
   Light_Glow: 114,
+  Light_Flicker: 115,
+  Light_Strobe: 116,
   Thing_Damage: 119,
   Radius_Quake: 120,
   Line_SetIdentification: 121,
