@@ -4,8 +4,25 @@
 #include "features/materials/computation/texturepixels_compute.h"
 
 #include <string.h>
+#include <cstddef>
 
 namespace zx { namespace materials {
+
+size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget)
+{
+	size_t total = 0, n = 0;
+	for (; n < count; n++)
+	{
+		if (n > 0 && bytes[n] > budget - total) break;
+		total += bytes[n] < budget - total ? bytes[n] : budget - total;
+	}
+	return n;
+}
+
+bool ComputeReadsTrueColor(bool complex, int translation, bool luminance)
+{
+	return complex || luminance || translation <= 0;
+}
 
 unsigned int ComputeAverageColor(const unsigned char *rgba, int count, bool scale, int maxOut)
 {

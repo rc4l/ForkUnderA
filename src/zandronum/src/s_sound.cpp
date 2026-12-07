@@ -90,8 +90,7 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the sound hooks
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
 #include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
-#include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the pools
-#include "features/handoff/seam.h"   // [Doruk-Aksoy] OnMainThread/OnGameThread, which pool the loading thread may use
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
 
 // MACROS ------------------------------------------------------------------
 
@@ -703,9 +702,7 @@ static void S_PredecodeSounds ()
 	auto decodeRest = [&](int i, int lane) { decode(i + 1, lane); };
 	if (made[0] && rest > 0)
 	{
-		if (zx::handoff::OnMainThread()) zx::jobs::Pool().ParallelFor(rest, decodeRest);
-		else if (zx::handoff::OnGameThread()) zx::jobs::TicPool().ParallelFor(rest, decodeRest);
-		else for (int i = 0; i < rest; i++) decodeRest(i, 0);
+		zx::jobs::ParallelForHere(rest, decodeRest);
 	}
 	for (size_t i = 0; i < lumps.size(); i++)
 	{

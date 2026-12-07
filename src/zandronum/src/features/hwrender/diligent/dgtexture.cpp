@@ -38,6 +38,7 @@
 #include "features/telemetry/telemetry.h"
 #include "tarray.h"
 #include "c_cvars.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -328,12 +329,23 @@ struct MaterialAsk
 	int translation;
 };
 
+// [Doruk-Aksoy] The most pixel bytes the precache decodes ahead at once.
+static const size_t kAheadBytes = size_t(128) << 20;
+
 // [Doruk-Aksoy] Each ask's texture made as GetMaterialSRV makes it, a batch's pixels first and then its textures together (CreateDeviceTextures), so a device that waits on each texture waits on a batch's at once.
 static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 {
 	const size_t kBatch = 512;
 	std::vector<MaterialMake> batch;
 	batch.reserve(kBatch);
+	// [Doruk-Aksoy] Each ask's translation as BeginMaterial reads it, and the texture its pixels come from when it is not made already, to decode ahead.
+	std::vector<const void *> sources(asks.size(), NULL);
+	std::vector<int> normals(asks.size());
+	for (size_t i = 0; i < asks.size(); i++)
+	{
+		normals[i] = zx::materials::MaterialTranslation(asks[i].translation);
+		if (zx::hwrender::ComputeMaterialIndexFind(g_textureIndex, asks[i].material, normals[i]) < 0) sources[i] = zx::materials::MaterialPixelSource(asks[i].material);
+	}
 	// [Doruk-Aksoy] Where the precache's time goes: pixels made, textures made, pixels sent and mipped.
 	int64_t pixelsNs = 0, createNs = 0, sendNs = 0;
 	for (size_t at = 0; at < asks.size(); at += kBatch)
@@ -341,15 +353,15 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks)
 		batch.clear();
 		const int64_t t0 = zx::telemetry::NowNs();
 		zx::hwrender::MaterialIndex begun;
-		for (size_t i = at; i < asks.size() && i < at + kBatch; i++)
-		{
-			const int normal = zx::materials::MaterialTranslation(asks[i].translation);
-			if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normal) >= 0) continue;
+		const size_t count = (std::min)(asks.size() - at, kBatch);
+		zx::materials::ForEachDecodedAhead(&sources[at], &normals[at], count, kAheadBytes, [&](size_t j) {
+			const size_t i = at + j;
+			if (zx::hwrender::ComputeMaterialIndexFind(begun, asks[i].material, normals[i]) >= 0) return;
 			batch.emplace_back();
 			Diligent::ITextureView *have = nullptr;
-			if (!BeginMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); continue; }
-			zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normal, (int)batch.size() - 1);
-		}
+			if (!BeginMaterial(asks[i].material, asks[i].translation, batch.back(), have)) { batch.pop_back(); return; }
+			zx::hwrender::ComputeMaterialIndexInsert(begun, asks[i].material, normals[i], (int)batch.size() - 1);
+		});
 		const int64_t t1 = zx::telemetry::NowNs();
 		std::vector<DeviceTextureAsk> made;
 		made.reserve(batch.size());
@@ -395,8 +407,17 @@ void PrecacheQueuedMaterials()
 	size_t spent = 0;
 	int made = 0, skipped = 0;
 	std::vector<MaterialAsk> asks;
-	for (const PrecacheEntry &e : ComputePrecacheQueueTake(g_precache))
+	const std::vector<PrecacheEntry> entries = ComputePrecacheQueueTake(g_precache);
+	// [Doruk-Aksoy] The pixels each sprite material still to be made trims its borders from, decoded ahead.
+	std::vector<const void *> trims(entries.size(), NULL);
+	const std::vector<int> untranslated(entries.size(), 0);
+	for (size_t i = 0; i < entries.size(); i++)
 	{
+		zx::materials::MaterialRef have = NULL;
+		if (ComputePrecacheAsk(entries[i].hits, mode).expanded && !zx::materials::MaterialIfMade(entries[i].texture, true, have)) trims[i] = zx::materials::TexturePixelSource(entries[i].texture, true);
+	}
+	zx::materials::ForEachDecodedAhead(trims.data(), untranslated.data(), entries.size(), kAheadBytes, [&](size_t i) {
+		const PrecacheEntry &e = entries[i];
 		const PrecacheAsk ask = ComputePrecacheAsk(e.hits, mode);
 		for (int expand = 0; expand < 2; expand++)
 		{
@@ -411,7 +432,7 @@ void PrecacheQueuedMaterials()
 			if (bm != NULL && bm != mat) asks.push_back({ bm, 0 });
 			made++;
 		}
-	}
+	});
 	// [rc4l] A decal's graphic as a wall mark asks for it, and as a floor mark does when that differs.
 	for (const DecalPrecache &d : ComputePrecacheQueueTakeDecals(g_precache))
 	{

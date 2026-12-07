@@ -11,6 +11,7 @@ struct FTexCoordInfo;
 class FNativePalette;
 struct FRemapTable;
 #include "textures/textures.h"   // [rc4l] FTextureID
+#include <cstddef>
 
 namespace zx { namespace materials {
 
@@ -139,6 +140,29 @@ bool MaterialCorners(MaterialRef m, float &ul, float &vt, float &ur, float &vb);
 
 // [rc4l] RGBA pixels under a palette index from MaterialTranslation, edge-smoothed where GL's upload smooths them; the caller deletes[] them, NULL when there are none.
 unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &height);
+
+// [Doruk-Aksoy] The texture whose pixels a material of texture would copy, as FMaterial picks it; NULL for none.
+const void *TexturePixelSource(const void *texture, bool expand);
+
+// [Doruk-Aksoy] The texture whose pixels MaterialPixels copies for m; NULL for none.
+const void *MaterialPixelSource(MaterialRef m);
+
+// [Doruk-Aksoy] From the start of textures (FTexture pointers, NULL skipped), as many as fit budget bytes of pixels have their files read here and decoded on the calling thread's pool for their next true-colour copy under that translation; returns how many, at least one when count is not 0.
+size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget);
+
+// [Doruk-Aksoy] Frees what DecodeTexturesAhead decoded and no copy took.
+void DropTexturesAhead();
+
+// [Doruk-Aksoy] body(i) for each i in [0, count), each window of textures decoded ahead before its bodies run and dropped after them.
+template <class F> void ForEachDecodedAhead(const void *const *textures, const int *translations, size_t count, size_t budget, F &&body)
+{
+	for (size_t i = 0; i < count;)
+	{
+		const size_t window = DecodeTexturesAhead(textures + i, translations + i, count - i, budget);
+		for (const size_t stop = i + window; i < stop; i++) body(i);
+		DropTexturesAhead();
+	}
+}
 
 }} // namespace zx::materials
 
