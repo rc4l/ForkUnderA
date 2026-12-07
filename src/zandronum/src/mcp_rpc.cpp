@@ -54,6 +54,7 @@
 #include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
+#include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
 #include "features/net-session/netrole.h"
 #include "features/net-protocol/lineflags.h"
 #include "mcp_sample.h"
@@ -794,6 +795,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		// [Doruk-Aksoy] mirrors: every snapshot mirror too, beside the legacy copy that holds its id below level 3.
 		GetBool( args, "mirrors", allMirrors );
 		std::vector<zx::mcp::WorldActorRow> rows;
+		// [Kaori-Chani] The view a client draws from, for each row's view alpha; a server has none.
+		const AActor *viewCamera = ( !zx::net::IsServer() && consoleplayer >= 0
+			&& consoleplayer < MAXPLAYERS ) ? players[consoleplayer].camera : NULL;
 		// [Doruk-Aksoy] One actor's row under `id`, its player `playerNum`, a mirror marked.
 		auto take = [&]( AActor *mo, unsigned id, int playerNum, bool mirror )
 		{
@@ -834,6 +838,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
 				r.gravity = FIXED2DBL( mo->gravity );
 				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
+				r.viewAlpha = FIXED2DBL( zx::sticky::ViewerAlpha( mo, viewCamera ));
 				rows.push_back( r );
 		};
 		if ( InLevel() )

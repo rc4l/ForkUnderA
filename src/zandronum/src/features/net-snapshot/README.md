@@ -475,7 +475,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `SpawnBlood`, `SpawnBloodSplatter`,
   `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
   and `ACSSendString` and a monster's `WeaponRailgun` (`ghost_StandInCommand`), to a mirror that
-  stands in for its actor. `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54
+  stands in for its actor. `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take
+  such a mirror too, uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
+  `SuppressesLegacyProperty` lets through at level 3.
+  `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54
   commands that resolve an actor by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still
   arrive at nolegacy 3 and must resolve an id whose actor the snapshot owns and `SpawnThing` never
   made. Sound, blood, conversation and scripts keep separate counters, so one window's figures

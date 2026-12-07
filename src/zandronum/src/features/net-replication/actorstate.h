@@ -59,6 +59,7 @@ void SendSpawnedMissile(AActor *missile);
 void SendBlockedStop(AActor *actor, bool wasMoving);
 
 // [MGOOOOOO] features/burrow: a missile's burrow, on a server: the run to every client, or to `client` alone when it is not negative, so their copies follow the same tunnel.
+// [Kaori-Chani] Neither burrow send goes out at snapshot level 3, where a client holds no copy.
 void SendThingBurrow(AActor *actor, int client);
 
 // [MGOOOOOO] features/burrow: a missile out of its tunnel, on a server: its place and velocity exactly to every client.

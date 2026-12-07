@@ -2393,9 +2393,8 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 {
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
 	// whose props carry an alpha sent to everyone exactly.
-	if (( ulProperty == APROP_Alpha )
-		? zx::netsnapshot::SuppressesLegacyAlpha( pActor, ( flags & SVCF_ONLYTHISCLIENT ) == 0 )
-		: zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	if ( zx::netsnapshot::SuppressesLegacyProperty( pActor, ulProperty,
+		( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )

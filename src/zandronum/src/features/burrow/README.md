@@ -68,7 +68,11 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - **The four properties** set by `SetActorProperty` go to every client and to joiners on `SetThingProperty`, so
   a client's bouncer decides on the server's values; clients trace the faces' textures from the run themselves.
 - Under the snapshot netcode a client draws mirrors that follow the server's positions; the run reaches the
-  hidden legacy copy all the same.
+  hidden legacy copy all the same. At snapshot level 3 a client holds no legacy copy, so
+  neither the run nor `SendBurrowedOut` is sent, and the mirror takes the tunnel's places and
+  states from the snapshot. A mirror's extrapolation doesn't stop at a wall, floor or ceiling its
+  class burrows, since the server holds a straight flight's positions back and the mirror must
+  follow it through.
 
 ## Files
 
@@ -140,4 +144,5 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   short (read as it flies back), one dead under the floor (in its `Burrow.DeadEnd` frame), and a
   `+BOUNCEBEFOREBURROW` bouncer off a wall it could burrow (read as it flies back), each on a server with a player and an observer on the legacy and snapshot
   netcodes and at 100 ms of ping: every copy where the server's is, the struck monster's health the same
-  everywhere.
+  everywhere. Under the snapshot each client is read through its mirrors, at levels 2 and 3, and at
+  level 3 the server sends no `SVC2_FUATHINGBURROW`.

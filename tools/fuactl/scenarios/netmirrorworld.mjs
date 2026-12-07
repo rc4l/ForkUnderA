@@ -18,7 +18,7 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
 export const STRINGS = ["mwa", "mwb", "mwc", "mwd", "mwe1", "mwe2", " ", "ExplosiveBarrel",
   "MwSoundPistol", "MwLanePost", "MwPlainPistol", "mwf", "MwVictim", "mwg", "MwSparker",
   "MwSpark", "MwShot", "MwExSpark", "mwh", "mwi", "mwis", "RevenantTracer", "RevenantTracerSmoke",
-  "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "mwk",
+  "mwfs", "MwLauncher", "MwSeeker", "MwTrail", "mwj", "MwBall", "MwBallTrail", "MwBallLoop",
   "MwBlock", "mwl", "mwm", "args", "mwn", "mwnr", "mwns", "MwHidePost"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Kaori-Chani] fua_ handles, queries and traces (acshandles, acsqueries, acstraces).
@@ -28,7 +28,6 @@ const FN = { GetActorHandle: 24020, HandleValid: 24021, QueryCreate: 24040, Quer
 // [Kaori-Chani] PCD_SETTHINGSPECIAL, which acs.mjs does not name.
 const SETTHINGSPECIAL = 180;
 const SET_ACTIVATOR = 12, FQ_CLASS = 1, FQ_DEAD = 4, TRF_ABSPOSITION = 1, HIT_ACTOR = 4;
-const FQ_2D = 15;
 const APROP_HEALTH = 0, ACTOR_MONSTER = 0x10, ACTOR_DEAD = 0x40;
 const fx = (n) => Math.round(n * 65536);
 const fn = (name, ...args) => callFunc(FN[name], args);
@@ -41,8 +40,8 @@ const keptN = [PCD.PUSHGLOBALVAR, 2];
 const netOf = (tid) => callFunc(ACSF.GetNetID, [tid, 0]);
 const activator = (tid) => [...callFunc(SET_ACTIVATOR, [tid]), PCD.DROP];
 const isBarrel = callFunc(ACSF.CheckActorClass, [0, S.ExplosiveBarrel]);
-const executeAlways = (script, a1, a2) => [...num(script), ...num(0), ...a1, ...a2, ...num(0),
-  PCD.LSPEC1 + 4, SPECIAL.ACS_ExecuteAlways];
+const executeAlways = (script, a1, a2, a3 = num(0)) => [...num(script), ...num(0), ...a1, ...a2,
+  ...a3, PCD.LSPEC1 + 4, SPECIAL.ACS_ExecuteAlways];
 const value = (v) => [PCD.PUSHNUMBER, S[" "], PCD.PRINTSTRING, ...v, PCD.PRINTNUMBER];
 const logWords = (tag, values) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, S[tag], PCD.PRINTSTRING,
   ...values.flatMap(value), PCD.ENDLOG];
@@ -52,7 +51,8 @@ const logScript = (tag, values, before = []) => [...before, ...logWords(tag, val
 // [Kaori-Chani] Tids only the server's scripts read: A, C and D's barrels, E's, and B's spawn.
 export const TID = { a: 11, b: 12, c: 13, removed: 14, spawned: 20, lane: 21, victim: 30,
   hurt: 32, tracer: 33, launcher: 34, seeker: 35, launcherA: 40, launcherB: 41, ballA: 42,
-  ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47, argsPost: 48, hidden: 49 };
+  ballB: 43, blockA: 44, blockB: 45, tagged: 46, retagged: 47, argsPost: 48, hidden: 49,
+  launcherC: 50, ballC: 51, blockC: 52, launcherD: 53, ballD: 54, blockD: 55 };
 // [Kaori-Chani] Each inside part C's area, and barrel a, read by parts A and F after the lane's
 // fire, 30 degrees or more off each lane zombieman's line to the shooter, past its 22.4 spread.
 export const BARRELS = [[1000, 1000, TID.a], [1000, 700, TID.b], [1100, 900, TID.c],
@@ -91,6 +91,9 @@ const BALL_DECORATE = "actor MwBall\n{\n  Radius 6\n  Height 8\n  Speed 4\n  Dam
   + "    BAL1 A 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n"
   + "    BAL1 B 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n    Loop\n"
   + "  Death:\n    BAL1 C 700\n    Stop\n  }\n}\n"
+  // [Kaori-Chani] Ball C flies one looping state, so no record takes its ring out of its first seed.
+  + "actor MwBallLoop : MwBall\n{\n  States\n  {\n  Spawn:\n"
+  + "    BAL1 A 1 A_CustomMissile(\"MwBallTrail\", 0, 0, 0, 0)\n    Loop\n  }\n}\n"
   + "actor MwBlock\n{\n  Radius 16\n  Height 64\n  +SOLID\n  States\n  {\n  Spawn:\n"
   + "    BAR1 A -1\n    Stop\n  }\n}\n";
 const pistol = (name, puff) => `actor ${name} : Pistol\n{\n  +WEAPON.NOAUTOFIRE\n`
@@ -117,7 +120,7 @@ export const N = { A: 1, C: 3, D: 4, E_KEEP: 5, E_REMOVE: 6, E_READ: 7, B: 8, LA
   I_SERVER: 19, I_REMOVE: 20, J: 21, K: 22, L: 23, L_READ: 24, M: 25, M_READ: 26, N: 27,
   N_SHAKE: 28, N_READ: 29, N_REPLACE: 30,
   CL_A: 101, CL_E_KEEP: 105, CL_E_READ: 107, CL_B: 108, CL_F: 112, CL_G: 114, CL_H: 116,
-  CL_I: 120, CL_J: 121, CL_K: 122, CL_L: 123, CL_M: 124, CL_N_REMOVE: 125, CL_N: 126 };
+  CL_I: 120, CL_J: 121, CL_L: 123, CL_M: 124, CL_N_REMOVE: 125, CL_N: 126 };
 // [Kaori-Chani] Part F's victim, inside part C's area and out of the lane, and what the server
 // does: barrel a hurt to 10, the victim overkilled past what two bytes of health hold.
 export const VICTIM = [1200, 450], VICTIM_HEALTH = 20, OVERKILL = 100000, A_HEALTH = 10,
@@ -143,10 +146,16 @@ export const SMOKE_LIFE = 20;
 export const J_SPOT = [300, 700], J_SPEED = 2, J_LEAD = 35, J_TICS = 140;
 // [Kaori-Chani] Part K's launchers, the blocks the balls fly west into, near enough the players
 // that a client animates the balls itself, their speed, the tics to A's launcher going and to
-// each stop being read, how near a stop a client counts trail, and the stall that makes a frame
-// owe about three tics (86 ms).
+// each stop being read, how near two trails stand to be a stack, the most a lane may stack, how
+// far off a lane a trail is still its ball's, and the stall that makes a frame owe about five and
+// a half tics (156 ms).
 export const K_A = [1400, 225], K_B = [1400, 380], K_BLOCK_X = 400, K_SPEED = 4, K_LEAD = 20,
-  K_READ = 350, K_NEAR = 2, K_STALL_US = 80000;
+  K_READ = 350, K_STACK = 0.5, K_STACK_MAX = 3, K_LANE = 32, K_STALL_US = 150000;
+// [Kaori-Chani] Ball C's launcher, kept as B's is, south of A's lane and of part I's tracers.
+export const K_C = [1400, 70];
+// [Kaori-Chani] Ball D's launcher, 42 from its block, so it flies 4 tics and hits on the 5th: about
+// one stalled frame, so the frame making its mirror sees it fly and the next sees its Death.
+export const K_D = [442, 600];
 // [Kaori-Chani] Part L's post, near the starts and clear of every other part, and the tics it
 // stands under its first TID before the server changes it.
 export const L_SPOT = [500, 900], L_LEAD = 35;
@@ -258,20 +267,20 @@ const serverJ = () => [...callFunc(ACSF.SpawnForced, [S.MwLauncher, ...J_SPOT.ma
   .flatMap(num), SPAWN_PROJECTILE, PCD.DELAYDIRECT, J_LEAD,
   ...callSpecial(SPECIAL.Thing_Remove, [TID.launcher]), ...executeAlways(N.CL_J, num(0), num(0)),
   PCD.DELAYDIRECT, J_TICS + 35, ...callSpecial(SPECIAL.Thing_Remove, [TID.seeker]), PCD.TERMINATE];
-// [Kaori-Chani] Part K: two balls fired west into their blocks, A's launcher removed in flight so A
-// hits with no target, then each ball's stop read by the server and sent to every client.
+// [Kaori-Chani] Part K: four balls fired west into their blocks, A's launcher removed in flight so
+// A hits with no target, the rest removed once each client has read its lanes.
 const WEST = 128;
-const fireBall = (launcher, block, spot, ball) => [...callFunc(ACSF.SpawnForced, [S.MwBlock,
-  fx(K_BLOCK_X), fx(spot[1]), 0, block, 0]), PCD.DROP, ...callFunc(ACSF.SpawnForced,
+const fireBall = (launcher, block, spot, ball, cls = S.MwBall) => [...callFunc(ACSF.SpawnForced,
+  [S.MwBlock, fx(K_BLOCK_X), fx(spot[1]), 0, block, 0]), PCD.DROP, ...callFunc(ACSF.SpawnForced,
   [S.MwLauncher, ...spot.map(fx), 0, launcher, 0]), PCD.DROP,
-  ...[launcher, S.MwBall, WEST, K_SPEED * 8, 0, 0, ball].flatMap(num), SPAWN_PROJECTILE];
-const actorX = (tid) => [...num(tid), PCD.GETACTORX];
+  ...[launcher, cls, WEST, K_SPEED * 8, 0, 0, ball].flatMap(num), SPAWN_PROJECTILE];
 const serverK = () => [...fireBall(TID.launcherA, TID.blockA, K_A, TID.ballA),
-  ...fireBall(TID.launcherB, TID.blockB, K_B, TID.ballB), PCD.DELAYDIRECT, K_LEAD,
-  ...callSpecial(SPECIAL.Thing_Remove, [TID.launcherA]), PCD.DELAYDIRECT, K_READ - K_LEAD,
-  ...executeAlways(N.CL_K, actorX(TID.ballA), actorX(TID.ballB)), PCD.DELAYDIRECT, 70,
-  ...[TID.launcherB, TID.blockA, TID.blockB].flatMap((tid) => callSpecial(SPECIAL.Thing_Remove,
-  [tid])), PCD.TERMINATE];
+  ...fireBall(TID.launcherB, TID.blockB, K_B, TID.ballB),
+  ...fireBall(TID.launcherC, TID.blockC, K_C, TID.ballC, S.MwBallLoop),
+  ...fireBall(TID.launcherD, TID.blockD, K_D, TID.ballD), PCD.DELAYDIRECT, K_LEAD,
+  ...callSpecial(SPECIAL.Thing_Remove, [TID.launcherA]), PCD.DELAYDIRECT, K_READ - K_LEAD + 70,
+  ...[TID.launcherB, TID.launcherC, TID.launcherD, TID.blockA, TID.blockB, TID.blockC, TID.blockD]
+  .flatMap((tid) => callSpecial(SPECIAL.Thing_Remove, [tid])), PCD.TERMINATE];
 // [Kaori-Chani] Part L: a post spawned under one TID and moved to another by Thing_ChangeTID, a
 // TID changed after spawn, which no other netplay scenario does; its read counts by each TID.
 const serverL = () => [...callFunc(ACSF.SpawnForced, [S.MwLanePost, ...L_SPOT.map(fx), 0,
@@ -313,14 +322,6 @@ const clientN = () => logScript("mwn", [countByTid(TID.hidden),
   fn("Trace", sv(1), fx(N_SPOT[0] - N_TRACE / 2), fx(N_SPOT[1]), fx(16), fx(1), 0, 0,
     fx(N_TRACE), 0), fn("HandleValid", keptN)],
   [...setSv(0, fn("QueryCreate")), ...setSv(1, fn("TracerCreate"))]);
-// [Kaori-Chani] The ball trail within K_NEAR of a stop, height aside: its last flight tic's at
-// most, as a burst's earlier spawns stand back along its velocity.
-const trailAt = (x, y) => [...fn("QueryClear", sv(2)), PCD.DROP,
-  ...fn("QueryFilter", sv(2), FQ_CLASS, S.MwBallTrail), PCD.DROP,
-  ...fn("QueryFilter", sv(2), FQ_2D, 0), PCD.DROP,
-  ...fn("FindActors", sv(2), x, fx(y), 0, fx(K_NEAR))];
-const clientK = () => logScript("mwk", [trailAt(sv(0), K_A[1]), trailAt(sv(1), K_B[1])],
-  setSv(2, fn("QueryCreate")));
 // [Kaori-Chani] The trail a client holds as the launcher goes, and J_TICS tics on.
 const clientJ = () => logScript("mwj", [sv(0), counted("MwTrail")],
   [...setSv(0, counted("MwTrail")), PCD.DELAYDIRECT, J_TICS]);
@@ -349,8 +350,8 @@ export function buildNetMirrorWorldPk3() {
     clientside(N.CL_H, clientH()), closed(N.I, serverI()), closed(N.I_READ, serverIRead()),
     closed(N.I_SERVER, serverISum()), closed(N.I_REMOVE, serverIRemove()),
     clientside(N.CL_I, smokeSum("mwi")), closed(N.J, serverJ()), clientside(N.CL_J, clientJ()),
-    closed(N.K, serverK()), clientside(N.CL_K, clientK()), closed(N.L, serverL()),
-    closed(N.L_READ, serverLRead()), clientside(N.CL_L, clientL()), closed(N.M, serverM()),
+    closed(N.K, serverK()), closed(N.L, serverL()), closed(N.L_READ, serverLRead()),
+    clientside(N.CL_L, clientL()), closed(N.M, serverM()),
     closed(N.M_READ, serverMRead()), clientside(N.CL_M, clientM()), closed(N.N, serverN()),
     closed(N.N_SHAKE, serverNShake()), closed(N.N_READ, serverNRead()),
     closed(N.N_REPLACE, serverNReplace()), clientside(N.CL_N, clientN()),
@@ -517,17 +518,44 @@ export function castersOf(log) {
   return n;
 }
 
-// [Kaori-Chani] Part K's faults: a ball's flight trail run on its mirror after the server's ball
-// had stopped, a burst at its stop where it had a target (B); a stop holds one trail at most.
+// [Kaori-Chani] Part K's faults from a client's rows of its balls and their trail: a stop's burst
+// stacks the tics a frame owes at one place, where a catch-up frame stacks two, now and then three;
+// held, ball D lays none, so its lane alone may be empty.
 export function judgeK(rows) {
-  const r = rows[0];
-  if (!r) return ["K: logged nothing"];
   const faults = [];
-  r.forEach((n, i) => {
-    if (n > 1) faults.push(`K: ${n} MwBallTrail at ball ${"AB"[i]}'s stop, not 1 at most`);
+  const at = (x) => Math.round(x * 10) / 10;
+  [K_A, K_B, K_C, K_D].forEach(([, laneY], i) => {
+    const inLane = (r) => Math.abs(r.y - laneY) <= K_LANE;
+    const lane = rows.filter((r) => (r.c === "MwBallTrail") && inLane(r));
+    const ball = rows.find((r) => (r.c !== "MwBallTrail") && inLane(r));
+    if (lane.length === 0) {
+      if (i < 3) faults.push(`K: no MwBallTrail in ball ${"ABCD"[i]}'s lane`);
+      return;
+    }
+    let top = { n: 0, x: 0 };
+    for (const t of lane) {
+      const n = lane.filter((u) => Math.hypot(u.x - t.x, u.y - t.y) <= K_STACK).length;
+      if (n > top.n) top = { n, x: t.x };
+    }
+    if (top.n > K_STACK_MAX) {
+      const xs = lane.map((t) => t.x);
+      faults.push(`K: ${top.n} MwBallTrail at x ${at(top.x)} in ball ${"ABCD"[i]}'s lane, not`
+        + ` ${K_STACK_MAX} at most (its trail from x ${at(Math.max(...xs))} to`
+        + ` ${at(Math.min(...xs))}, the ball ${ball ? `drawn at x ${at(ball.x)}` : "gone"})`);
+    }
   });
   return faults;
 }
+
+// [Kaori-Chani] A client's rows of part K's balls and their trail, its own spawns included.
+const K_CLASSES = ["MwBall", "MwBallLoop", "MwBallTrail"];
+const ballRows = async (m) => (await actorRows(m.c, { all: true }))
+  .filter((a) => K_CLASSES.includes(a.c));
+// [Kaori-Chani] Whether a console's fua_gamethread answer says it is on, null if neither.
+export const gameThreadOn = (text) => {
+  const on = /"fua_gamethread" is "(true|false)"/.exec(String(text));
+  return on ? on[1] === "true" : null;
+};
 
 // [Kaori-Chani] Part G's faults: what the sparker's mirror spawned by A_SpawnObject and
 // A_SpawnProjectile, and by A_SpawnItemEx, the control, without which mirror spawns ran at all.
@@ -826,14 +854,25 @@ export async function judgeNetplay(set, label, { config }) {
   for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 60", { quietMs: 120 });
   const beforeK = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
   const casters = [];
-  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US over part K, so each owes the
-  // few tics a busy client's catch-up runs at the stop, well under the ring's 16-tic re-seed.
-  for (const m of set.clients) await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
-  const stops = await all(`puke ${N.K}`, K_READ + 35, "mwk");
-  for (const m of set.clients) await cap.exec(m.c, "fua_debug_framestall_us 0");
+  // [Kaori-Chani] Each client's own fua_gamethread, given back after part K, on if unread.
+  const threaded = new Map();
+  for (const m of set.clients)
+    threaded.set(m, gameThreadOn(await cap.exec(m.c, "fua_gamethread", { quietMs: 200 })));
+  // [Kaori-Chani] Each client's frames slowed to about K_STALL_US, owing 5 to 7 tics under the
+  // 8-tic cap, with fua_gamethread off, which on a client holds input to 3 tics ahead.
+  for (const m of set.clients) {
+    await cap.exec(m.c, "fua_gamethread 0");
+    await cap.exec(m.c, `fua_debug_framestall_us ${K_STALL_US}`);
+  }
+  await cap.exec(sc, `puke ${N.K}`, { quietMs: 300 });
+  await cap.waitTics(sc, K_READ + 35);
+  for (const m of set.clients) {
+    await cap.exec(m.c, "fua_debug_framestall_us 0");
+    await cap.exec(m.c, `fua_gamethread ${threaded.get(m) === false ? 0 : 1}`);
+  }
   await reportNow(set, "fua_snap_stats 1");
   for (const m of set.clients) {
-    add(m, judgeK(rowsOf(stops.get(m), "mwk")));
+    add(m, judgeK(await ballRows(m)));
     casters.push(`${who(m)} ${castersOf(readEngineLog(m.inst).slice(beforeK.get(m)))}`);
     await cap.exec(m.c, `fua_snap_stats ${clientStats(config)}`, { quietMs: 120 });
   }
