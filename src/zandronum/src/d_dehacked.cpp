@@ -3949,7 +3949,14 @@ void FinishDehPatch ()
 
 		// Create a new class that will serve as the actual pickup
 		char typeNameBuilder[32];
-		mysnprintf (typeNameBuilder, countof(typeNameBuilder), "DehackedPickup%d", touchedIndex);
+		// [Doruk-Aksoy] uzdoom@d819aafcf3: a name a mod's class holds is skipped, stepping past every touched index so saved names stay as they were.
+		unsigned int nameIndex = touchedIndex;
+		mysnprintf (typeNameBuilder, countof(typeNameBuilder), "DehackedPickup%u", nameIndex);
+		while (PClass::FindClass (typeNameBuilder) != NULL)
+		{
+			nameIndex += TouchedActors.Size();
+			mysnprintf (typeNameBuilder, countof(typeNameBuilder), "DehackedPickup%u", nameIndex);
+		}
 		PClass *subclass = RUNTIME_CLASS(ADehackedPickup)->CreateDerivedClass
 			(typeNameBuilder, sizeof(ADehackedPickup));
 		AActor *defaults2 = GetDefaultByType (subclass);

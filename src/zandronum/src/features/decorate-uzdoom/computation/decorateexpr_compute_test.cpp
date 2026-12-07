@@ -33,6 +33,14 @@ TEST(EqualityKind, SoundsAndColoursCompareOnlyWithTheirOwnKind)
 	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqOther, kEqOther));
 }
 
+TEST(EqualityKind, TwoPointersCompareByWhatTheyPointAtAndNotWithANumber)
+{
+	EXPECT_EQ(kEqComparePointer, ComputeEqualityKind(kEqObject, kEqObject));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqObject, kEqInt));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqFloat, kEqObject));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqObject, kEqOther));
+}
+
 TEST(StateByOffset, CountsOnFromTheFrameWithinTheClassStates)
 {
 	EXPECT_EQ(5, ComputeStateByOffset(3, 2, 10));
@@ -85,4 +93,12 @@ TEST(ArrayIndex, InsideFromZeroToOneBeforeTheSize)
 	EXPECT_FALSE(ComputeArrayIndexInBounds(3, 3));
 	EXPECT_FALSE(ComputeArrayIndexInBounds(-1, 3));
 	EXPECT_FALSE(ComputeArrayIndexInBounds(0, 0));
+}
+
+TEST(RuntimeFault, NamesTheClassAndTheScriptLineWhenKnown)
+{
+	EXPECT_EQ("Division by 0 in class ZxProbe (\"mod.pk3:decorate.txt\" line 12)", ComputeRuntimeFaultText("Division by 0", "ZxProbe", "mod.pk3:decorate.txt", 12));
+	EXPECT_EQ("Division by 0 in class ZxProbe", ComputeRuntimeFaultText("Division by 0", "ZxProbe", "", 0));
+	EXPECT_EQ("Division by 0 (\"a.txt\" line 3)", ComputeRuntimeFaultText("Division by 0", nullptr, "a.txt", 3));
+	EXPECT_EQ("Division by 0", ComputeRuntimeFaultText("Division by 0", "", nullptr, 0));
 }

@@ -217,7 +217,8 @@ int GetRevisionNumber();
 // [MGOOOOOO] 4569: actors save their burrow controls, what a running burrow shows, and the run itself (features/burrow, guarded in AActor::Serialize).
 // [MGOOOOOO] 4570: actors save their stick, what it shows, how many are stuck to them and their StickHostAlpha (features/sticky, guarded in AActor::Serialize).
 // [MGOOOOOO] 4571: actors save their fua_HitSides, the attack hitbox's side count (features/hitshape, guarded in AActor::Serialize).
-#define SAVEVER 4571
+// [Doruk-Aksoy] 4572: actors save the values DECORATE last wrote to angle, pitch, roll, alpha and scale, which reads give back as written (features/decorate-uzdoom, guarded in AActor::Serialize).
+#define SAVEVER 4572
 
 
 #define SAVEVERSTRINGIFY2(x) #x

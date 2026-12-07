@@ -165,7 +165,7 @@ void ParseOldDecoration(FScanner &sc, EDefinitionType def)
 
 	sc.MustGetString();
 	typeName = FName(sc.String);
-	type = parent->CreateDerivedClass (typeName, parent->Size);
+	type = DecoDerivedClass(FScriptPosition(sc), parent, typeName);	// [Doruk-Aksoy] uzdoom@d819aafcf3
 	ResetBaggage(&bag, parent);
 	info = bag.Info = type->ActorInfo;
 #ifdef _DEBUG

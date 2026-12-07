@@ -5046,7 +5046,7 @@ aae4571c95c52feab20172ecf5a39b21327cac01	2016-10-07T10:45:21Z	Changed column dra
 b30a3552d1cb8b9c5ab1d764926d80843600e938	2016-10-07T10:45:29Z	Merge branch 'master' of https://github.com/raa-eruanna/qzdoom into qzdoom	pending		/
 06ca41f8b51572717fd7b78a907bb8b9390b0b35	2016-10-07T11:59:29Z	- do not declare PNamedType::Outer as DObject.	pending		/
 a2551ce95e5cfb78401778409089930254720aae	2016-10-07T12:30:25Z	Merge http://github.com/rheit/zdoom	pending		/
-d819aafcf309dcce2caff2215a7c8b108f9abc27	2016-10-07T13:28:25Z	- changed handling of duplicate classes in DECORATE.	pending		/
+d819aafcf309dcce2caff2215a7c8b108f9abc27	2016-10-07T13:28:25Z	- changed handling of duplicate classes in DECORATE.	adapted	DECORATE's second class of a name renamed name@file (DecoDerivedClass, olddecorations, DehackedPickup names skip taken ones); GAMEINFO fua_duplicateclasses = "last" keeps Zandronum's later-wins; strictdecorate not ported	8229a443d4
 6487681736ab205a6c99df5e91b2f59456914692	2016-10-07T15:49:00Z	- started porting constants.txt	pending		/
 04d4bda2621eda7562f70df7906681b9f67f1421	2016-10-07T16:09:28Z	- converted all constants to enums and gave the enums names.	pending		/
 994bb4fc7ab6f6c4f5b5567c63125bb711105f98	2016-10-07T23:05:27Z	- started to make ZScript parser work on real-life data. It will now read a lump named ZSCRIPT which is a list of filenames to be compiled. - place generated symbols into GlobalSymbols instead of a scratch table that will be discarded right away. - allow the state object to change source file scanners (I hope this works, but the old implementation was unable to do more than one with with a parse state so I had to change it.) - It can now parse constants.txt and insert everything in it into the global symbol table and make subsequent DECORATE compile properly.	pending		/
@@ -14742,7 +14742,7 @@ c20a7f53c9810d93b770aa8ed5de98633ddb2c35	2020-08-27T08:57:25Z	- do not report mi
 85759e3bd0437757d185c6856956ba1dd332ccbe	2020-08-27T16:43:09Z	Added A_SpriteOffset. (#895)	adapted	A_SpriteOffset shifts along the view's side and up (ComputeSpriteOffsetShift); rare fields, SAVEVER 4566, sent under SPRITEORIENT_OFFSET	3a2c6f733
 5803b7814787d4f2f351aed253a590a902207936	2020-08-27T16:43:50Z	Implemented Clock Class (#977)	pending		/
 c57e669044f62cd5944eeae705dab15ce97a9ae2	2020-08-27T16:49:59Z	Added an optional extra float parameter to $pitchshift. (#1150)	pending		/
-eaba63e13b268c751d11b85d5ec0c94606e63396	2020-08-27T17:03:06Z	View Angles (Part 1 - Redux) (#1002)	adapted	A_SetViewAngle/Pitch/Roll and ABSVIEWANGLES (ComputeViewAngleBase/Offset), SetThingViewAngles SVC2 108, a joiner gets them	3a2c6f733
+eaba63e13b268c751d11b85d5ec0c94606e63396	2020-08-27T17:03:06Z	View Angles (Part 1 - Redux) (#1002)	adapted	A_SetViewAngle/Pitch/Roll and ABSVIEWANGLES (ComputeViewAngleBase/Offset), SetThingViewAngles SVC2 108, a joiner gets them; A_SetPitch's SPF_FORCECLAMP limit at ClampPitch's 89 degrees (8229a443d4)	3a2c6f733
 fb20730960221deae908874f622921fc11068e4c	2020-08-29T07:36:29Z	- fixed compilation warnings introduced recently	pending		/
 f46e3bacb204f658ef14acf2d5fb71202fec05e3	2020-08-29T08:08:31Z	- fixed getting state name with incomplete list of actor classes	pending		/
 60886f389cf55a5046da1c42621709c33432748b	2020-08-29T10:06:46Z	- fill array of objects with nulls on reserve	pending		/

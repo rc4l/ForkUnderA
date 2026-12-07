@@ -36,6 +36,7 @@
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"
+#include "features/decorate-uzdoom/exactvalues.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
 
@@ -783,6 +784,9 @@ void AActor::Serialize (FArchive &arc)
 	// [MGOOOOOO] features/hitshape: its fua_HitSides from 4571 on, its class's before.
 	if (SaveVersion >= 4571)
 		ArcExt(arc, this, &ZxActorExt::HitSides);
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the values DECORATE last wrote exactly, from 4572 on.
+	if (SaveVersion >= 4572)
+		zx::decorateuzdoom::SerializeExact(arc, this);
 
 	{
 		FString tagstr;

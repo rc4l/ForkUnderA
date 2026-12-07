@@ -5,6 +5,7 @@
 
 #include "features/decorate-blocks/blocks.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/net-snapshot/capture.h"
@@ -321,21 +322,23 @@ class FxBlockAssign : public FxExpression
 	bool isArray;
 	bool givesOld;
 	NativeField field;
+	// [Doruk-Aksoy] The target's object, self or invoker, owned by the target.
+	FxExpression *object;
 public:
 	double current;
 
 	FxBlockAssign(FxExpression *t, FxExpression *v, bool old, const FScriptPosition &pos)
-		: FxExpression(pos), target(t), value(v), index(nullptr), name(NAME_None), isArray(false), givesOld(old), field(kNativeFieldNone), current(0) {}
+		: FxExpression(pos), target(t), value(v), index(nullptr), name(NAME_None), isArray(false), givesOld(old), field(kNativeFieldNone), object(nullptr), current(0) {}
 	~FxBlockAssign() { SAFE_DELETE(target); SAFE_DELETE(value); }
 	void SetValue(FxExpression *v) { value = v; }
 
 	// [Doruk-Aksoy] A native field's write through its setter, giving the field as it reads after, or before for a postfix ++/--.
-	ExpVal AssignField(AActor *self)
+	ExpVal AssignField(AActor *self, AActor *obj)
 	{
 		current = target->EvalExpression(self).GetFloat();
 		const double old = current;
 		const ExpVal v = value->EvalExpression(self);
-		WriteNativeField(self, field, v.Type == VAL_Float ? v.Float : v.GetInt());
+		WriteNativeField(obj, field, v.Type == VAL_Float ? v.Float : v.GetInt());
 		ExpVal ret;
 		ret.Type = VAL_Float;
 		ret.Float = givesOld ? old : target->EvalExpression(self).GetFloat();
@@ -375,6 +378,7 @@ public:
 			}
 		}
 		name = member->membervar->SymbolName;
+		object = member->classx;
 		ValueType = target->ValueType.Type == VAL_Float ? VAL_Float : VAL_Int;
 		SAFE_RESOLVE(value, ctx);
 		return this;
@@ -383,19 +387,28 @@ public:
 	ExpVal EvalExpression(AActor *self)
 	{
 		using namespace zx::decorateuzdoom;
-		if (field != kNativeFieldNone)
-			return AssignField(self);
+		AActor *const obj = object->EvalExpression(self).GetPointer<AActor>();
 		ExpVal ret;
 		ret.Type = static_cast<ExpValType>(ValueType.Type);
 		ret.Int = 0;
+		if (obj == nullptr)
+		{
+			if (ret.Type == VAL_Float)
+				ret.Float = 0;
+			return ret;
+		}
+		if (field != kNativeFieldNone)
+			return AssignField(self, obj);
 		const int at = index != nullptr ? index->EvalExpression(self).GetInt() : 0;
-		const UserVarSlot slot = FindUserVar(self, name, isArray ? kUserVarArray : kUserVarScalar, at);
+		const UserVarSlot slot = FindUserVar(obj, name, isArray ? kUserVarArray : kUserVarScalar, at);
 		if (slot.miss != kUserVarFound)
 		{
+			FString what;
 			if (slot.miss == kUserVarOutOfBounds)
-				Printf("%d is out of bounds in array %s in class %s\n", at, name.GetChars(), self->GetClass()->TypeName.GetChars());
+				what.Format("%d is out of bounds in array %s", at, name.GetChars());
 			else
-				Printf("%s is not a user %s in class %s\n", name.GetChars(), isArray ? "array" : "variable", self->GetClass()->TypeName.GetChars());
+				what.Format("%s is not a user %s", name.GetChars(), isArray ? "array" : "variable");
+			Printf("%s\n", zx::decorateuzdoom::ComputeRuntimeFaultText(what.GetChars(), obj->GetClass()->TypeName.GetChars(), ScriptPosition.FileName.GetChars(), ScriptPosition.ScriptLine).c_str());
 			if (ret.Type == VAL_Float)
 				ret.Float = 0;
 			return ret;
