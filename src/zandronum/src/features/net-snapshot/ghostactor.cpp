@@ -4290,13 +4290,25 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 }
 
 // [Kaori-Chani] The commands whose actor a standing mirror may be: a script's activator, a
-// monster's rail and a camera; below level 3 the hidden legacy copy holds the id and stays it.
+// monster's rail, a camera and what hurt or killed a player; below level 3 a hidden copy is it.
 static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
 		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 )
-		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 ));
+		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 )
+		|| ( stricmp( commandName, "DamagePlayer" ) == 0 )
+		|| ( stricmp( commandName, "DamagePlayerWithType" ) == 0 )
+		|| ( stricmp( commandName, "KillPlayer" ) == 0 ));
+}
+
+// [Kaori-Chani] The stand-ins whose Execute waits for a mirror yet to enter, a script's and a
+// camera's; a rail, a hurt and a death run at once with what they find, as legacy's do.
+static bool ghost_StandInWaits( const char *commandName )
+{
+	return ( stricmp( commandName, "ACSScriptExecute" ) == 0 )
+		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 );
 }
 
 // [Kaori-Chani] A net id a standing mirror may answer: the legacy actor holding it, else that
@@ -4394,7 +4406,7 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
 		// [Kaori-Chani] A script's or a camera's id naming an actor not here yet, nor just gone,
 		// is noted for its Execute where a mirror may still enter; other parses clear it.
-		const bool bWaits = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
+		const bool bWaits = ghost_StandInWaits( commandName );
 		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
 }

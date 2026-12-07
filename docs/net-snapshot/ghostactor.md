@@ -279,9 +279,9 @@ an event a window total.
   are flat, it is elsewhere, and the frame phases (sim, render, the ghost frame) say where.
 - `[snap] netid` counts the net ids a standing mirror may answer: the activator of a CLIENTSIDE
   script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun`, a player's
-  `SetPlayerCamera`, the centre `client_EarthQuake` finds and the camera
-  `client_SetCameraToTexture` finds, to a mirror, legacy, and lost by the sound line's three
-  causes.
+  `SetPlayerCamera`, a player's attacker in `DamagePlayer`, `DamagePlayerWithType` and
+  `KillPlayer`, the centre `client_EarthQuake` finds and the camera `client_SetCameraToTexture`
+  finds, to a mirror, legacy, and lost by the sound line's three causes.
   Below level 3 every resolved one reads legacy.
 - `[snap] early calls` counts the calls that waited for their actor's mirror, a script's activator,
   a camera, a quake's centre or a camera texture's camera: queued, still waiting, found (the
@@ -394,7 +394,7 @@ Lookups:
 - `ResolveThroughMirror`: the client's actor lookup for a command that may address a mirrored
   entity, counted by command name, so a command arriving for a hidden actor is answered with its
   mirror rather than dropped: the ten sound, blood and conversation commands
-  `ghost_CommandAcceptsGhost` admits, and the four stand-ins (`ghost_StandInCommand`). A stick
+  `ghost_CommandAcceptsGhost` admits, and the seven stand-ins (`ghost_StandInCommand`). A stick
   and a property set (`ghost_MirrorHoldsCommand`) take a standing mirror, uncounted, when no
   legacy actor holds the id.
 - `MirrorPlayerNum`: the player a mirror stands in for, or -1, since a mirror's NetID is 0. The

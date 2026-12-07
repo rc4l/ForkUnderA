@@ -480,10 +480,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MirrorForNetID`, for the ten commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `FuaSoundPitch`, `FuaSoundActorAt`,
   `SpawnBlood`, `SpawnBloodSplatter`, `SpawnBloodSplatter2` and `StartConversation` -- and, for the
-  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun` and a player's
-  `SetPlayerCamera` (`ghost_StandInCommand`), to a mirror that stands in for its actor.
-  `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too,
-  uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
+  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun`, a player's
+  `SetPlayerCamera`, and the attacker `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` name,
+  with `KillPlayer`'s inflictor (`ghost_StandInCommand`), to a mirror that stands in for its actor.
+  Only a script's and a camera's wait for a mirror yet to enter (`ghost_StandInWaits`); a rail, a
+  hurt and a death run at once with what they find, as legacy's do. Since Phase 6 step 3c2, a
+  level-3 client's dying view turns to a monster that killed it (`P_DeathThink` reads
+  `player->attacker`), and `ClientObituary` prints that monster's obituary rather than the generic
+  death (`netobituary`). `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take
+  such a mirror too, uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
   `SuppressesLegacyProperty` lets through at level 3. `client_EarthQuake` and
   `client_SetCameraToTexture` find their actor through `ActorForNetID`, and
   `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from level 2 an
@@ -491,7 +496,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   NetID (62 with an actor field of their own, and `SoundActorIfNotPlaying`, which inherits
   `SoundActor`'s), 41 have senders that stop at nolegacy 3 for an actor the snapshot carries,
   `SetWeaponAmmoGive` is never sent, and 21 still arrive there, where `SpawnThing` never made the
-  actor: the ten above, the four stand-ins, the two a mirror holds, and five that name a player (the
+  actor: the ten above, the seven stand-ins, the two a mirror holds, and two that name a player (the
   misses below). One of the 41, `FuaThingBurrow`, stops in its one caller, `SendThingBurrow`, rather
   than in `SERVERCOMMANDS_FuaThingBurrow`. Sound, blood, conversation and scripts keep separate
   counters, so one window's figures stay comparable across them, and a miss records which of three
@@ -507,9 +512,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     the other way (`g_mirrorIdOf`), so `NetIDOf` and `ActorBehindMirror` take one read. A
     mirror never enters `g_ActorNetIDList`, where every hand-written resolver would find it,
     some to destroy or replace what holds the id. The `[snap] netid` line counts the net ids a
-    standing mirror may answer, scripts', a monster's rail and a quake's centre: to a mirror,
-    legacy, and lost by the three causes. The bridge's `world.quakes` lists a quake on a mirror
-    under its snapshot id (`NetIDOf`).
+    standing mirror may answer, scripts', a monster's rail, a player's attacker and a quake's
+    centre: to a mirror, legacy, and lost by the three causes. The bridge's `world.quakes` lists a
+    quake on a mirror under its snapshot id (`NetIDOf`).
   - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
     `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
     (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
@@ -656,11 +661,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
       the hidden copy plays its own beside them. This is read from the code, not yet heard;
       Phase 6 step 3c2 takes it, with a fail-first on a client's channels on the actor after a
       server `Thing_Deactivate`.
-  - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the five commands
+  - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the two commands
     that name a player, whose id is never mirrored:
-    - `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` pass `allowNull`, so only the
-      attacker is lost: a level-3 client's dying view doesn't turn to a monster that killed it
-      (`P_DeathThink` reads `player->attacker`).
     - `FuaSetPlayerField` names the player's pawn.
     - `SecretFound` resolves a player, but a monster or a script's activator gets only a
       warning, the count coming from `SetMapNumFoundSecrets`.
