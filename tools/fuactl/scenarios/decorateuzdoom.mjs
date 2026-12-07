@@ -662,6 +662,37 @@ export const CHECKS = [
     defs: invokerPickup("ZxInvDotItem", "invokeritemdot", ["TNT1 A 0 { invoker.user_c = 4; invoker.user_c *= 2; }",
       'TNT1 A 0 A_JumpIf(invoker.user_c == 8 && stateinfo.mStateType == 2 && stateinfo.mPSPIndex == 0 && invoker != self, "Right")']),
     states: ['TNT1 A 0 A_GiveInventory("ZxInvDotItem")', need("user_c == 0"), "TNT1 A -1", "Stop"], verdictBy: "ZxInvDotItem" },
+  { id: "constnumbers", what: "UZDoom's plain numbers, layer ids and the newer flag constants",
+    states: [need(all("MAXPLAYERS == 64", "DEFMELEERANGE == 64", near("SAWRANGE", 64), "WEAPONBOTTOM == 128", "WEAPONTOP == 32")),
+      need(all(near("M_PI", 3.14159), near("M_E", 2.71828), near("M_SQRT2", 1.41421), near("M_LN2", 0.69315))),
+      need(all("PSP_TARGETCENTER == 2147483645", "PSP_TARGETLEFT == 2147483646", "PSP_TARGETRIGHT == 2147483647")),
+      need(all("MRF_UNDOBYTIMEOUT == 4096", "MRF_UNDOALWAYS == 8192", "MRF_TRANSFERTRANSLATION == 16384", "MRF_KEEPARMOR == 32768",
+        "MRF_IGNOREINVULN == 65536", "MRF_STANDARDUNDOING == 4108", "MRF_OLDEFFECTS == 0")),
+      jumpIf(all("SF_STEALARMOR == 128", "SF_NORANDOMPUFFZ == 256", "BF_ONLYVISIBLETHINGS == 16", "TF_OVERRIDE == 1024", "TF_SENSITIVEZ == 2048",
+        "TF_KEEPORIENTATION == 24", "TF_NOFOG == 192"))] },
+  // [Doruk-Aksoy] A morph style property names MRF_TRANSFERTRANSLATION, which a build without it refuses to load.
+  { id: "morphstylename", what: "PowerMorph.MorphStyle takes MRF_TRANSFERTRANSLATION",
+    defs: actorDef("ZxStylePower : PowerMorph", ['PowerMorph.PlayerClass "DoomPlayer"', "PowerMorph.MorphStyle MRF_FULLHEALTH|MRF_TRANSFERTRANSLATION"]),
+    states: [jumpIf("MRF_TRANSFERTRANSLATION == 16384")] },
+  // [Doruk-Aksoy] A +NOTELEPORT target stays put without TF_OVERRIDE and goes to the spot with it, each refusal or move read by its distance.
+  { id: "teleportoverride", what: "A_Teleport's TF_OVERRIDE moves a NOTELEPORT actor",
+    defs: actorDef("ZxTeleSpotO : BossSpot", ["+NOGRAVITY"]) + actorDef("ZxNoTelee", ["+NOTELEPORT", "+NOGRAVITY", "Radius 8", "Height 16"]),
+    states: [spawn("ZxNoTelee", 0, 64, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxTeleSpotO", 96, 0, 0), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("Failed", "ZxTeleSpotO", "", TF_NOFOG, 0, 0, AAPTR_TARGET)', need(near("GetDistance(false)", 64)),
+      'TNT1 A 0 A_Teleport("Moved", "ZxTeleSpotO", "", TF_OVERRIDE|TF_NOFOG, 0, 0, AAPTR_TARGET)', "Goto Failed", "Moved:", jumpIf(near("GetDistance(false)", 96))] },
+  // [Doruk-Aksoy] A spot 248 up leaves a 16-tall actor through the 256 ceiling, which TF_SENSITIVEZ refuses and a plain TF_USESPOTZ fits under.
+  { id: "teleportsensitivez", what: "A_Teleport's TF_SENSITIVEZ fails where the actor would not fit",
+    defs: actorDef("ZxTeleSpotZ : BossSpot", ["+NOGRAVITY", "Height 1"]) + actorDef("ZxTallTelee", ["+NOGRAVITY", "Radius 8", "Height 16"]),
+    states: [spawn("ZxTallTelee", 0, 64, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxTeleSpotZ", 96, 0, 248), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("Failed", "ZxTeleSpotZ", "", TF_SENSITIVEZ|TF_USESPOTZ|TF_NOFOG, 0, 0, AAPTR_TARGET)', need(near("GetDistance(false)", 64)),
+      'TNT1 A 0 A_Teleport("Moved", "ZxTeleSpotZ", "", TF_USESPOTZ|TF_NOFOG, 0, 0, AAPTR_TARGET)', "Goto Failed", "Moved:", jumpIf(near("GetDistance(false)", 96))] },
+  // [Doruk-Aksoy] Of two monsters beside the blaster, the +MVISBLOCKED one it cannot see stays and the other is pushed away.
+  { id: "blastvisible", what: "A_Blast's BF_ONLYVISIBLETHINGS leaves what the blaster cannot see",
+    defs: actorDef("ZxBlastHidden", ["+ISMONSTER", "+MVISBLOCKED", "+NOGRAVITY", "Health 100", "Radius 8", "Height 16"])
+      + actorDef("ZxBlastSeen", ["+ISMONSTER", "+NOGRAVITY", "Health 100", "Radius 8", "Height 16"]),
+    states: [spawn("ZxBlastHidden", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxBlastSeen", -32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISMASTER"), "TNT1 A 1",
+      'TNT1 A 0 A_Blast(BF_ONLYVISIBLETHINGS|BF_DONTWARN, 255, 48, 20)', "TNT1 A 4",
+      jumpIf(all(near("GetDistance(false, AAPTR_TARGET)", 32, 0.5), "GetDistance(false, AAPTR_MASTER) > 48"))] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -722,6 +753,12 @@ export const LIVE = [
   { cls: "ZxLiveSpriteMaster", states: ["TNT1 A 2", spawn("ZxLiveSpriteSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
     defs: actorDef("ZxLiveSpriteSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetSpriteRotation(-60, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
     what: "sprite rotation -60", same: ["srot"], expect: (r) => close(r.srot, -60) },
+  // [Doruk-Aksoy] An Ice-translated monster morphed with MRF_TRANSFERTRANSLATION, its beast's `row` judged against an unchanged Ice actor's, on every client too.
+  { cls: "ZxLiveIceRef", props: ['Translation "Ice"'], states: ["TNT1 A 2"], expect: () => true, what: "the Ice translation", same: ["tr"] },
+  { cls: "ZxLiveMorphee", row: "ZxLiveBeast", props: ['Translation "Ice"', "+ISMONSTER", "-COUNTKILL", "Health 100", "Radius 8", "Height 16"],
+    defs: actorDef("ZxLiveBeast : MorphedMonster", ["-SOLID", "-COUNTKILL", "Radius 8", "Height 16"]),
+    states: ["TNT1 A 2", 'TNT1 A 0 A_Morph("ZxLiveBeast", 35000, MRF_TRANSFERTRANSLATION)'], what: "the morphee's Ice translation", same: ["tr"],
+    expect: (r, actors) => r.tr !== 0 && r.tr === actors.find((a) => a.c === "ZxLiveIceRef")?.tr },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -816,14 +853,15 @@ export function judgeLive(actors, serverActors = null, { withFua = true, snapsho
   const faults = [];
   for (const base of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
     const l = serverActors && level >= 3 && base.mirror3 ? { ...base, ...base.mirror3 } : base;
-    const r = actors.find((a) => a.c === l.cls);
-    if (!r) { faults.push(`${l.cls}: not held`); continue; }
+    const name = l.row || l.cls;
+    const r = actors.find((a) => a.c === name);
+    if (!r) { faults.push(`${name}: not held`); continue; }
     const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
-    if (!l.expect(r, actors)) faults.push(`${l.cls}: ${held}, not ${l.what}`);
-    const s = serverActors && serverActors.find((a) => a.c === l.cls);
+    if (!l.expect(r, actors)) faults.push(`${name}: ${held}, not ${l.what}`);
+    const s = serverActors && serverActors.find((a) => a.c === name);
     const part = (row, k) => (l.bits && l.bits[k] !== undefined ? row[k] & l.bits[k] : row[k]);
     const differ = s ? (l.same || ["tr", "sx", "sy"]).filter((k) => part(s, k) !== part(r, k)) : [];
-    if (serverActors && (!s || differ.length)) faults.push(`${l.cls}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
+    if (serverActors && (!s || differ.length)) faults.push(`${name}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
   }
   return faults;
 }

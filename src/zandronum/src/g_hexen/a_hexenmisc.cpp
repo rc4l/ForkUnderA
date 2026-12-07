@@ -25,6 +25,7 @@
 #include "deathmatch.h"
 #include "sv_commands.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
+#include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Blast's BF_ONLYVISIBLETHINGS
 
 // Include all the Hexen stuff here to reduce compile time
 #include "a_bats.cpp"

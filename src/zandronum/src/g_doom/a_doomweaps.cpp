@@ -19,6 +19,7 @@
 #include "features/mbf21/computation/dehframes_compute.h"
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net roles, for A_RadiusDamageSelf
 #include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendSpawnedThing
+#include "features/decorate-uzdoom/computation/actionflags_compute.h"
 
 static FRandom pr_punch ("Punch");
 static FRandom pr_saw ("Saw");
@@ -208,7 +209,9 @@ enum SAW_Flags
 	SF_NOPULLIN = 32,
 	SF_NOTURN = 64,
 	SF_STEALARMOR = 128,	// [rc4l] uzdoom@a150e0686
+	SF_NORANDOMPUFFZ = 256,	// [Doruk-Aksoy] uzdoom@ffb4c52c96
 };
+static_assert(SF_NORANDOMPUFFZ == zx::decorateuzdoom::kSfNoRandomPuffZ && LAF_NORANDOMPUFFZ == zx::decorateuzdoom::kLafNoRandomPuffZ, "A_Saw's puff flags must match the compute unit's");
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Saw)
 {
@@ -275,18 +278,20 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Saw)
 		}
 	}
 
-	P_LineAttack (self, angle, Range, slope, damage, NAME_Melee, pufftype, false, &linetarget, &actualdamage);
+	// [Doruk-Aksoy] uzdoom@ffb4c52c96: SF_NORANDOMPUFFZ keeps the puff at the hit's height.
+	const int puffFlags = zx::decorateuzdoom::ComputeSawLineAttackFlags(Flags);
+	P_LineAttack (self, angle, Range, slope, damage, NAME_Melee, pufftype, puffFlags, &linetarget, &actualdamage);
 
 	// [BC] Apply spread.
 	if ( player->cheats2 & CF2_SPREAD )
 	{
 		P_LineAttack( self, angle + ( ANGLE_45 / 3 ), Range,
 					  (int)P_AimLineAttack( self, angle + ( ANGLE_45 / 3 ), Range, &linetarget ), damage,
-					  NAME_Melee, pufftype, false );
+					  NAME_Melee, pufftype, puffFlags );
 
 		P_LineAttack( self, angle - ( ANGLE_45 / 3 ), Range,
 					  (int)P_AimLineAttack( self, angle - ( ANGLE_45 / 3 ), Range, &linetarget ), damage,
-					  NAME_Melee, pufftype, false );
+					  NAME_Melee, pufftype, puffFlags );
 	}
 
 	// [BC] If the player hit a player with his attack, potentially give him a medal.

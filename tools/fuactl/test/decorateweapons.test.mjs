@@ -38,9 +38,9 @@ test("each step's expectation holds on a listing that has its mark and fails on 
     setinvraise: "ZxSetTok #4 (8/10)", setinvtake: "ZxSetTok #4 (2/10)", userstate: "ZxUserMark #5 (1/100)", raillimit: "ZxRailHit #7 (2/10)", bulletmissile: "ZxBulletMark #8 (1/10)",
     telefreeze: "ZxFreezeA #10 (19/100)", telenofreeze: "ZxFreezeB #11 (1/100)", deathready: "ZxDeadUp #12 (10/10)", deathinput: "ZxDeadUser #13 (1/10)",
     numbready: "ZxNumbUp #14 (10/10)", morphplayer: "ZxPigGun #6 (1/1)", morphfreeze: "ZxFreezeC #15 (8/100)", reflecttype: "ZxMirrorMark #17 (1/10)",
-    dropammo: "ZxDropAmmo #18 (10/100)", waterclimb: "ZxClimbMark #19 (1/1)" };
+    dropammo: "ZxDropAmmo #18 (10/100)", waterclimb: "ZxClimbMark #19 (1/1)", sawpuffz: "ZxSawMark #20 (1/10)", morphkeeparmor: "BasicArmor #1 (100/200)" };
   // [Doruk-Aksoy] The one step that passes on a missing mark, a dead holder's unread button, fails on its mark instead.
-  const absentOk = ["numbinput"];
+  const absentOk = ["numbinput", "morphinvuln"];
   for (const s of LISTED.filter((x) => !absentOk.includes(x.id))) {
     assert.equal(stepFault(s, marks[s.id]), null, s.id);
     assert.match(stepFault(s, "Fist #9 (1/1)"), new RegExp(`^${s.id} \\(.*; ${s.mark} 0\\)$`), s.id);
@@ -101,11 +101,12 @@ test("UZDoom's chain plays every step, names each listing, and quits", () => {
 test("the UZDoom log judge reads each step's listing and names a missing or failed one", () => {
   const good = "zxstep punchsteal\nBasicArmor #1 (20/200)\nzxstep refirekeep\nZxReKept #2 (1/10)\nzxstep selectbest\nZxBestReady #3 (4/1000)\n"
     + "zxstep setinvraise\nZxSetTok #4 (8/10)\nzxstep setinvtake\nZxSetTok #4 (2/10)\nzxstep userstate\nZxUserMark #5 (1/100)\nzxstep raillimit\nZxRailHit #7 (2/10)\nzxstep bulletmissile\nZxBulletMark #8 (1/10)\n"
+    + "zxstep sawpuffz\nZxSawMark #20 (1/10)\nzxstep morphinvuln\nFist #1 (1/1)\nzxstep morphkeeparmor\nBasicArmor #1 (100/200)\n"
     + "zxstep telefreeze\nZxFreezeA #10 (19/100)\nzxstep telenofreeze\nZxFreezeB #11 (1/100)\nzxstep reflecttype\nZxMirrorMark #17 (1/10)\nzxstep dropammo\nZxDropAmmo #18 (10/100)\n"
     + "zxstep waterclimb\nZxClimbMark #19 (1/1)\nzxstep deathready\nZxDeadUp #12 (10/10)\nzxstep deathinput\nZxDeadUser #13 (1/10)\n"
     + "zxstep numbready\nZxNumbUp #14 (10/10)\nzxstep numbinput\nFist #1 (1/1)\nzxstep morphplayer\nZxPigGun #6 (1/1)\nzxstep morphfreeze\nZxFreezeC #15 (8/100)\n";
   assert.deepEqual(judgeUzdoomLog(good), []);
-  const faults = judgeUzdoomLog("zxstep punchsteal\nFist #1 (1/1)\nzxstep refirekeep\nZxReKept #2 (1/10)\n");
+  const faults = judgeUzdoomLog("zxstep punchsteal\nFist #1 (1/1)\nzxstep sawpuffz\nZxSawMark #20 (1/10)\n");
   assert.equal(faults.length, LISTED.length - 1);
   assert.match(faults[0], /^punchsteal \(/);
   assert.deepEqual(faults.slice(1), LISTED.slice(2).map((s) => `${s.id} printed nothing`));
