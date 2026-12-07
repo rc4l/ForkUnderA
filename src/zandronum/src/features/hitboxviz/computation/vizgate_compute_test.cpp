@@ -50,3 +50,31 @@ TEST(HitboxVizLineWidth, SupportsFractionalRanges)
 	EXPECT_FLOAT_EQ(7.5f, ResolveLineWidth(9.f, 0.5f, 7.5f));
 	EXPECT_FLOAT_EQ(2.5f, ResolveLineWidth(2.5f, 0.5f, 7.5f));
 }
+
+// ---- ComputeBoxSectors -----------------------------------------------------
+
+TEST(HitboxVizBoxSectors, WithoutXrayTakesTheSectorsTheWalkReached)
+{
+	const int walked[] = { 7, 2, 40 };
+	const BoxSectors from = ComputeBoxSectors(false, walked, 3, 100);
+	ASSERT_EQ(3, from.count);
+	EXPECT_EQ(7, from.At(0));
+	EXPECT_EQ(2, from.At(1));
+	EXPECT_EQ(40, from.At(2));
+}
+
+TEST(HitboxVizBoxSectors, XrayTakesEverySectorThoughTheWalkMissedThem)
+{
+	// [MGOOOOOO] Doom 2 MAP01's imps behind the start room's walls were in sectors the walk never reached, so xray drew none of them.
+	const int walked[] = { 7 };
+	const BoxSectors from = ComputeBoxSectors(true, walked, 1, 5);
+	ASSERT_EQ(5, from.count);
+	for (int i = 0; i < 5; i++)
+		EXPECT_EQ(i, from.At(i));
+}
+
+TEST(HitboxVizBoxSectors, NothingWalkedAndNoSectorsTakeNothing)
+{
+	EXPECT_EQ(0, ComputeBoxSectors(false, 0, 0, 12).count);
+	EXPECT_EQ(0, ComputeBoxSectors(true, 0, 0, 0).count);
+}
