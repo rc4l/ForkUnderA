@@ -67,6 +67,12 @@ void ForgetSlots()
 	TThinkerIterator<AActor> it;
 	for (AActor *actor = it.Next(); actor != NULL; actor = it.Next())
 		actor->fua_handleSlot = 0;
+	// [Kaori-Chani] And every snapshot mirror, in STAT_INFO where that walk never looks, whose kept
+	// slot the new table would give another actor.
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < netsnapshot::MirrorCount(); ++k)
+		if (AActor *mirror = netsnapshot::MirrorAt(k, id))
+			mirror->fua_handleSlot = 0;
 }
 
 } // namespace

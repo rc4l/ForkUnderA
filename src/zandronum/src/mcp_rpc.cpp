@@ -65,6 +65,7 @@
 
 #include <string>
 #include <vector>
+#include <map>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -413,6 +414,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
 			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			// [Kaori-Chani] And the camera textures' cameras.
+			",\"world.cameratextures\""
+			// [Kaori-Chani] And the live thinkers by class.
+			",\"world.thinkers\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -804,6 +809,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				zx::mcp::WorldActorRow r;
 				r.netId = id;
 				r.mirror = mirror;
+				r.dormant = ( mo->flags2 & MF2_DORMANT ) != 0;
 				r.cls = ( mo->GetClass() != NULL ) ? mo->GetClass()->TypeName.GetChars() : "?";
 				r.x = FIXED2DBL( mo->x ); r.y = FIXED2DBL( mo->y ); r.z = FIXED2DBL( mo->z );
 				r.prevX = FIXED2DBL( mo->PrevX ); r.prevY = FIXED2DBL( mo->PrevY ); r.prevZ = FIXED2DBL( mo->PrevZ );
@@ -1203,6 +1209,62 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			row.damageRadius = q->m_DamageRadius; row.tremorRadius = q->m_TremorRadius;
 			row.damageMultiplier = q->m_DamageMultiplier; row.thrustMultiplier = q->m_ThrustMultiplier;
 			body += ( first ? "" : "," ) + zx::mcp::ComputeQuakeRowJson( row );
+			first = false;
+		}
+		SendOk( id, body + "]}" );
+	}
+	else if ( cmd == "world.cameratextures" )
+	{
+		// [Kaori-Chani] Every camera texture (SetCameraToTexture), its camera by the net id scripts
+		// see, so a scenario can hold a client's to the server's.
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"textures\":[";
+		bool first = true;
+		FCanvasTextureInfo *info = InLevel() ? FCanvasTextureInfo::GetList() : NULL;
+		for ( ; info != NULL; info = info->Next )
+		{
+			zx::mcp::CameraTexRow row;
+			const FTexture *tex = TexMan[info->PicNum];
+			row.texture = ( tex != NULL ) ? tex->Name.GetChars() : "";
+			row.fov = info->FOV;
+			const AActor *camera = info->Viewpoint;
+			row.netId = ( camera != NULL ) ? zx::netsnapshot::NetIDOf( camera ) : 0;
+			row.mirror = ( camera != NULL ) && (( camera->NetworkFlags & NETFL_MIRROR ) != 0 );
+			body += ( first ? "" : "," ) + zx::mcp::ComputeCameraTexRowJson( row );
+			first = false;
+		}
+		SendOk( id, body + "]}" );
+	}
+	else if ( cmd == "world.thinkers" )
+	{
+		// [Kaori-Chani] How many thinkers of each class are live, args.class keeping that class and
+		// its subclasses, so a scenario can hold a client's count to the server's.
+		std::string name;
+		const PClass *type = RUNTIME_CLASS( DThinker );
+		if ( GetStr( args, "class", name ) && !name.empty() )
+		{
+			type = PClass::FindClass( FName( name.c_str( ), true ));
+			if (( type == NULL ) || ( type->IsDescendantOf( RUNTIME_CLASS( DThinker )) == false ))
+			{
+				SendErr( id, "world.thinkers: no such thinker class" );
+				return;
+			}
+		}
+		std::map<std::string, int> counts;
+		if ( InLevel() )
+		{
+			FThinkerIterator it( type );
+			DThinker *thinker;
+			while (( thinker = it.Next( )) != NULL )
+				++counts[thinker->GetClass( )->TypeName.GetChars( )];
+		}
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"thinkers\":[";
+		bool first = true;
+		for ( const auto &count : counts )
+		{
+			zx::mcp::ThinkerCountRow row;
+			row.cls = count.first;
+			row.count = count.second;
+			body += ( first ? "" : "," ) + zx::mcp::ComputeThinkerCountJson( row );
 			first = false;
 		}
 		SendOk( id, body + "]}" );

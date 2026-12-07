@@ -63,6 +63,9 @@ export async function judgeNetplay(set, label, deps = {}) {
   return result(label, faults, `the server hid the dead ${VANISHER} and no client holds it`);
 }
 
-export const CONFIGS = [{ name: "snap-survival", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, survival: 1 } }];
+// [Kaori-Chani] A countdown that outlasts the run, as survival's 10 s one could end mid-test, and
+// the round's map reset brought the vanisher back.
+export const CONFIGS = [{ name: "snap-survival", players: 1, observers: 1,
+  serverCvars: { ...SNAP_SERVER_CVARS, survival: 1, sv_survivalcountdowntime: 600 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netresethide", wad: buildResetHidePk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

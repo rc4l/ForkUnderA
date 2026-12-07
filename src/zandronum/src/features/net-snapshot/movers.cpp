@@ -23,6 +23,7 @@
 #include "s_sndseq.h"
 #include "r_state.h"
 #include "c_console.h"
+#include "c_dispatch.h"
 #include "network.h"
 #include "sv_commands.h"
 #include "cl_demo.h"
@@ -2526,8 +2527,8 @@ AActor *zx::netsnapshot::SpecialResolveSource( unsigned short &netID, bool &bSee
 	return pActor;
 }
 
-// Destroys every scroller, pusher and waggle ahead of a repeated full update,
-// which re-sends them (a CLIENTSIDE script's scroller going for good).
+// Destroys every scroller, pusher, waggle and sector light ahead of a repeated full
+// update, which re-sends them (a CLIENTSIDE script's scroller or light going for good).
 void zx::netsnapshot::SpecialClearForFullUpdate( )
 {
 	g_scrollerClaimed.Clear( );
@@ -2556,6 +2557,29 @@ void zx::netsnapshot::SpecialClearForFullUpdate( )
 		pWaggle->Destroy( );
 		++g_snapSP.replacedWaggles;
 	}
+
+	// [Kaori-Chani] SERVER_UpdateSectors re-sends every sector light thinker, and a client's
+	// handler makes a new one each time, so a repeated update stacked two on a sector.
+	TThinkerIterator<DLighting> lights;
+	DLighting *pLight;
+	while (( pLight = lights.Next( )) != NULL )
+	{
+		pLight->Destroy( );
+		++g_snapSP.replacedLights;
+	}
+}
+
+// [Kaori-Chani] A client in the game asks for its full update again, as one whose request went
+// unanswered for 3 seconds does, so a test repeats an update without timing a fake ping.
+DEV_MODE_CCMD(fua_dev_requestsnapshot)
+{
+	if (( NETWORK_GetState( ) != NETSTATE_CLIENT )
+		|| ( CLIENT_GetConnectionState( ) != CTS_ACTIVE ))
+	{
+		Printf( "fua_dev_requestsnapshot: only a client in the game asks for a full update.\n" );
+		return;
+	}
+	CLIENT_RequestSnapshotNow( );
 }
 
 void DScroller::SnapDump () const

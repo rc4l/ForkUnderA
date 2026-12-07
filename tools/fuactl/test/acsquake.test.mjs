@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FULL, QF, PUSH, START, MAX_TRAVEL, UZDOOM_SPEEDS, AT, ROLL, QUAKER, DECORATE, judgeQuaker, SCRIPT_FULL, SCRIPT_BARRELS, SCRIPT_STATUS, SCRIPT_ROLL, UZDOOM_CHAIN, pushScript, buildQuakeWad,
   judgeFull, parsePush, judgePush, parseStatus, judgeBarrels, judgeRoll } from "../scenarios/acsquake.mjs";
-import { NET_QUAKE, SCRIPT_NET, STARTS, CARRIED, buildNetQuakeWad, judgeQuake, judgeNetplay } from "../scenarios/netacsquake.mjs";
+import { NET_QUAKE, SCRIPT_NET, STARTS, CARRIED, buildNetQuakeWad, judgeQuake, judgeNetplay,
+  SAME_TIC, SAME_TID, SAME_SPOT, NET_STRINGS, QUAKE_SOUND, THING_SPAWN, BARREL_SPAWN,
+  SCRIPT_SAME_TIC, quakeChannels, CONFIGS } from "../scenarios/netacsquake.mjs";
 import { ACSF, PCD } from "../src/acs.mjs";
 
 const fx = (v) => Math.round(v * 65536);
@@ -76,13 +78,39 @@ test("the netgame: each client's quake on the server's barrel, every carried fie
   const member = (role, rows) => ({ role, c: { rpc: async () => ({ quakes: rows }) } });
   const sent = [];
   const deps = { exec: async (c, t) => { sent.push(t); return ""; }, waitTics: async () => {} };
-  const good = await judgeNetplay({ server: member("server", [server]), clients: [member("player", [server]), member("observer", [server])] }, "MAP01 lan", {}, deps);
+  // [Kaori-Chani] Script 6's quake on the barrel, and script 7's on the barrel it spawned.
+  const same = row({ start: SAME_TIC.duration, netid: 90 });
+  const both = [server, same];
+  const good = await judgeNetplay({ server: member("server", both),
+    clients: [member("player", both), member("observer", both)] }, "MAP01 lan", {}, deps);
   assert.equal(good.failed, 0, good.line);
-  assert.deepEqual(sent, ["puke 6"]);
-  const bad = await judgeNetplay({ server: member("server", [server]), clients: [member("player", [server]), member("observer", [])] }, "MAP01 lan", {}, deps);
+  assert.deepEqual(sent, ["puke 6", "puke 7", "listsoundchannels", "listsoundchannels"]);
+  assert.equal(good.lines[1], `NOTE MAP01 lan: channels playing ${QUAKE_SOUND}: `
+    + "the player's client 0, the observer's client 0");
+  const bad = await judgeNetplay({ server: member("server", both),
+    clients: [member("player", both), member("observer", [])] }, "MAP01 lan", {}, deps);
   assert.match(bad.line, /the observer's client: no quake on the barrel's net id 7/);
+  const late = await judgeNetplay({ server: member("server", both),
+    clients: [member("player", both), member("observer", [server])] }, "MAP01 lan", {}, deps);
+  assert.match(late.line,
+    /the observer's client: the same-tic quake: no quake on the barrel's net id 90/);
   const none = await judgeNetplay({ server: member("server", []), clients: [] }, "MAP01 lan", {}, deps);
   assert.match(none.line, /the server: no quake of the script's length/);
+});
+
+test("script 7 spawns a barrel and quakes on it in one tic, with the stock sound", () => {
+  assert.deepEqual(SCRIPT_SAME_TIC.slice(0, 10), [PCD.PUSHNUMBER, SAME_SPOT, PCD.PUSHNUMBER,
+    BARREL_SPAWN, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, SAME_TID, PCD.LSPEC1 + 3, THING_SPAWN]);
+  assert.ok(SCRIPT_SAME_TIC.includes(ACSF.QuakeEx) && SCRIPT_SAME_TIC.includes(SAME_TID));
+  assert.equal(NET_STRINGS[NET_STRINGS.length - 1], "world/quake");
+  assert.ok(buildNetQuakeWad().toString("latin1").includes("world/quake"));
+  assert.notEqual(SAME_TIC.duration, NET_QUAKE.duration);
+  assert.equal(quakeChannels("world/quake at (1.0, 2.0, 3.0), channel 2\n"
+    + "world/quake at (4.0, 5.0, 6.0), channel 2\n"
+    + "plats/pt1_mid at (0.0, 0.0, 0.0), channel 1\n3 sounds playing\n"), 2);
+  assert.equal(quakeChannels(""), 0);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100", "snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 2, 3]);
 });
 
 test("the DECORATE actor calls A_QuakeEx with every newer parameter, and its quake is held to them", () => {

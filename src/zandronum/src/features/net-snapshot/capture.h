@@ -129,6 +129,9 @@ void CountLegacySendRaw(QWORD raw);
 bool BroadcastActorSound(AActor *pActor, int channel, int soundId,
 	float volume, float attenuation, bool bSoundOnClient = true, bool bNoStop = false,
 	int pitch = -1);
+// [Kaori-Chani] Whether BroadcastActorSound sends this actor's sounds as sound events, so that
+// a legacy command playing the same sound would double it.
+bool SoundEventsCarry(const AActor *pActor);
 
 // True, and counted, for a sound no client can play (no sound, or no volume).
 bool SoundUnplayable(int soundId, float volume);

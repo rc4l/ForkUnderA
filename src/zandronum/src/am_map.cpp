@@ -82,6 +82,7 @@
 #include "scoreboard.h"
 #include "d_dehacked.h"	// [Doruk-Aksoy] ADehackedPickup, for patched keys
 #include "features/mbf21/computation/dehthing_compute.h"
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] the automap's key mirrors
 
 //=============================================================================
 //
@@ -2666,42 +2667,57 @@ static bool AM_IsDrawnKey (AInventory *item)
 		replacee != NULL && replacee->Class->IsDescendantOf (RUNTIME_CLASS(AKey)));
 }
 
-void AM_drawKeys ()
+// [Kaori-Chani] One key for AM_drawKeys, from its thinker walk or a client's mirror.
+static void AM_drawKey (AInventory *key)
 {
 	AMColor color;
 	mpoint_t p;
 	angle_t	 angle;
 
+	if (!AM_IsDrawnKey (key))
+		return;
+	p.x = key->x >> FRACTOMAPBITS;
+	p.y = key->y >> FRACTOMAPBITS;
+	angle = key->angle;
+
+	if (am_rotate == 1 || (am_rotate == 2 && viewactive))
+	{
+		AM_rotatePoint (&p.x, &p.y);
+		angle += ANG90 - players[consoleplayer].camera->angle;
+	}
+
+	if (key->flags & MF_SPECIAL)
+	{
+		// Find the key's own color.
+		// Only works correctly if single-key locks have lower numbers than any-key locks.
+		// That is the case for all default keys, however.
+		int P_GetMapColorForKey (AInventory * key);
+		int c = P_GetMapColorForKey(key);
+
+		if (c >= 0)	color.FromRGB(RPART(c), GPART(c), BPART(c));
+		else color = AMColors[AMColors.ThingColor_CountItem];
+		AM_drawLineCharacter(&EasyKey[0], EasyKey.Size(), 0, 0, color, p.x, p.y);
+	}
+}
+
+// [Kaori-Chani] A client's standing mirror as an inventory item, else NULL.
+static AInventory *AM_MirrorItem (AActor *mo)
+{
+	return mo->IsKindOf (RUNTIME_CLASS(AInventory)) ? static_cast<AInventory *> (mo) : NULL;
+}
+
+void AM_drawKeys ()
+{
 	TThinkerIterator<AInventory> it;
 	AInventory *key;
 
 	while ((key = it.Next()) != NULL)
-	{
-		if (!AM_IsDrawnKey (key))
-			continue;
-		p.x = key->x >> FRACTOMAPBITS;
-		p.y = key->y >> FRACTOMAPBITS;
-		angle = key->angle;
-
-		if (am_rotate == 1 || (am_rotate == 2 && viewactive))
-		{
-			AM_rotatePoint (&p.x, &p.y);
-			angle += ANG90 - players[consoleplayer].camera->angle;
-		}
-
-		if (key->flags & MF_SPECIAL)
-		{
-			// Find the key's own color.
-			// Only works correctly if single-key locks have lower numbers than any-key locks.
-			// That is the case for all default keys, however.
-			int P_GetMapColorForKey (AInventory * key);
-			int c = P_GetMapColorForKey(key);
-
-			if (c >= 0)	color.FromRGB(RPART(c), GPART(c), BPART(c));
-			else color = AMColors[AMColors.ThingColor_CountItem];
-			AM_drawLineCharacter(&EasyKey[0], EasyKey.Size(), 0, 0, color, p.x, p.y);
-		}
-	}
+		AM_drawKey (key);
+	// [Kaori-Chani] A client's key mirrors too, in STAT_INFO where the walk above never looks.
+	zx::netsnapshot::CountStandingMirrors ([] (AActor *mo) {
+		if (AInventory *item = AM_MirrorItem (mo)) AM_drawKey (item);
+		return false;
+	});
 }
 
 // [Doruk-Aksoy] Dev tool: the keys the automap draws on easy-key skills, each with the colour its lock gives.
@@ -2719,6 +2735,15 @@ DEV_MODE_CCMD (fua_dev_automapkeys)
 		++count;
 		listed.AppendFormat (" %s=%06x", item->GetClass ()->TypeName.GetChars (), P_GetMapColorForKey (item) & 0xffffff);
 	}
+	// [Kaori-Chani] And a client's key mirrors, from the module walk AM_drawKeys takes them by.
+	count += zx::netsnapshot::CountStandingMirrors ([&] (AActor *mo) {
+		AInventory *const key = AM_MirrorItem (mo);
+		if (key == NULL || !AM_IsDrawnKey (key) || !(key->flags & MF_SPECIAL))
+			return false;
+		const int c = P_GetMapColorForKey (key) & 0xffffff;
+		listed.AppendFormat (" %s=%06x", key->GetClass ()->TypeName.GetChars (), c);
+		return true;
+	});
 	Printf ("automapkeys %d%s\n", count, listed.GetChars ());
 }
 

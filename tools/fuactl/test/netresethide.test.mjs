@@ -16,6 +16,8 @@ test("the vanisher is a shootable level thing whose death ends in Stop, and the 
   assert.ok(buildResetHidePk3().toString("latin1").includes("decorate.txt"));
   assert.equal(CONFIGS[0].serverCvars.survival, 1);
   assert.equal(CONFIGS[0].serverCvars.fua_snap, 1);
+  // [Kaori-Chani] No survival round starts, and resets the map, while the test runs.
+  assert.ok(CONFIGS[0].serverCvars.sv_survivalcountdowntime >= 600);
 });
 
 const HIDDEN = { c: VANISHER, netid: 7, health: -10, sprite: HIDDEN_SPRITE };

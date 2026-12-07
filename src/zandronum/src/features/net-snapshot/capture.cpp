@@ -4933,6 +4933,12 @@ bool zx::netsnapshot::snap_ClientInMap(unsigned int client)
 	return (pClient != NULL) && (pClient->State == CLS_SPAWNED);
 }
 
+bool zx::netsnapshot::SoundEventsCarry(const AActor *pActor)
+{
+	return fua_snap_soundevents && (pActor != NULL) && (pActor->NetID != 0)
+		&& SuppressesLegacy(pActor, SNAPLEGACY_ANIM);
+}
+
 bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int soundId,
 	float volume, float attenuation, bool bSoundOnClient, bool bNoStop, int pitch)
 {
@@ -4953,7 +4959,7 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		++g_soundRoutedPoint;
 	}
 	// From level 2, where SetThingState and KillThing stop and no client copy plays a state sound.
-	else if (SuppressesLegacy(pActor, SNAPLEGACY_ANIM) == false)
+	else if (SoundEventsCarry(pActor) == false)
 		return false;
 
 	const char *pszName = S_GetName(FSoundID(soundId));

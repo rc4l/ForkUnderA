@@ -2,12 +2,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEHACKED, BLUE_CARD, RED_CARD, buildKeysMap, buildKeysPk3, automapKeys, judgeKeys, judgeLaunch, judgeNetplay } from "../scenarios/mbfdehkeys.mjs";
+import { CONFIGS } from "../scenarios/mbfdehkeys.mjs";
 
 test("the patch touches thing 48 and the map holds both cards", () => {
   assert.ok(DEHACKED.includes("Thing 48"));
   const m = buildKeysMap();
   assert.ok(m.things.some((t) => t.type === BLUE_CARD) && m.things.some((t) => t.type === RED_CARD));
   assert.ok(buildKeysPk3().toString("latin1").includes("dehacked.txt"));
+});
+
+// [Kaori-Chani] Level 3 too, where the client's automap has only the cards' mirrors to take.
+test("the configs run lan, level 2 and level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap", "snap3"]);
+  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 2);
+  assert.equal(CONFIGS[2].serverCvars.fua_snap_nolegacy, 3);
 });
 
 test("automapKeys reads the dev tool's line", () => {

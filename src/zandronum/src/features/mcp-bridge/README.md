@@ -69,13 +69,20 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   thousandth of a map unit and both render words, so two instances of one netgame can be compared actor by actor.
   A snapshot client's mirrors, parked in `STAT_INFO` with NetID 0, are listed under their snapshot id
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
-  (`ComputeListsMirror`).
+  (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
+  from a drawn one.
   `world.sectorstate {first, count}`, `world.sidestate {first, count}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
   flags clients move by (`features/net-protocol/lineflags.h`).
   `world.translation {translation | name}` reads one translation table, by an actor's translation value or a
   TRNSLATE name: its remap and colours, with the game palette's colours and order (`ComputeIntListJson`).
+  `world.cameratextures` lists every camera texture (`SetCameraToTexture`): its texture, field of
+  view and camera by the net id scripts see, marked `mirror` for a snapshot mirror
+  (`ComputeCameraTexRowJson`).
+  `world.thinkers {class}` counts the live thinkers of each class by type name (`Strobe` for
+  `DStrobe`), `class` keeping that class and its subclasses (`ComputeThinkerCountJson`); it walks
+  the thinking lists only, as `FThinkerIterator` does, so `STAT_INFO`'s mirrors aren't counted.
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
   server tic it last heard of and its ping, and a server's clients with each one's ping and the last
   server tic it said it saw. `fuactl netdiff` and `netplay` read it.
