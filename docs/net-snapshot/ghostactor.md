@@ -277,14 +277,15 @@ an event a window total.
   are flat, it is elsewhere, and the frame phases (sim, render, the ghost frame) say where.
 - `[snap] netid` counts the net ids a standing mirror may answer: the activator of a CLIENTSIDE
   script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun`, a player's
-  `SetPlayerCamera` and the centre `client_EarthQuake` finds, to a mirror, legacy, and lost by the
-  sound line's three causes.
+  `SetPlayerCamera`, the centre `client_EarthQuake` finds and the camera
+  `client_SetCameraToTexture` finds, to a mirror, legacy, and lost by the sound line's three
+  causes.
   Below level 3 every resolved one reads legacy.
-- `[snap] early calls` counts the calls that waited for their actor's mirror, a script's activator
-  or a camera: queued, still waiting, found (the longest wait in tics and stream frames), left,
-  expired, refused at the cap, dropped at a map change, hidden by a script (dropped at once, as
-  no mirror will come) and superseded by a later call of their key, and the remade mirrors whose
-  old actor held an ACS handle.
+- `[snap] early calls` counts the calls that waited for their actor's mirror, a script's activator,
+  a camera, a quake's centre or a camera texture's camera: queued, still waiting, found (the
+  longest wait in tics and stream frames), left, expired, refused at the cap, dropped at a map
+  change, hidden by a script (dropped at once, as no mirror will come) and superseded by a later
+  call of their key, and the remade mirrors whose old actor held an ACS handle.
 - `[snap] shots` follows this client's own hitscans: its traces, those that hit an actor and a
   mirror, the puffs it predicted on an actor (`cl_clientsidepuffs`) and on a mirror, the server's
   puffs: a puff, cosmetic copy or new mirror of a kept predicted puff's class within its window
@@ -429,6 +430,13 @@ Lookups:
   command when the parse found nothing for a named id; the call waits and runs later with the
   actor (README). `SetPlayerCamera` passes `kSnapEarlyKeyCamera`, so each camera command drops a
   camera call still waiting and the last one wins.
+- `DeferUntilMirrorFor`: the same for a hand-written command that looks its actor up itself,
+  `client_EarthQuake` and `client_SetCameraToTexture`, deciding from the id what the parse decides
+  for the others (`ghost_EarlyPendingFor`). A camera texture's key is the texture's index with
+  `kSnapEarlyKeyCameraTexture`, so the last command for each texture wins.
+- `StopMirrorSounds`: stops every sound on an id's mirror, for `SVC2_STOPALLSOUNDSONTHING`, since
+  from level 2 an actor's sounds play on its mirror. A sound still waiting at a point for a mirror
+  not yet entered isn't reached.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
@@ -623,7 +631,9 @@ Twenty files call this header:
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
-  `ActorForNetID` for `client_EarthQuake`'s centre; `DeferUntilMirror` in the `Execute` of
+  `ActorForNetID` and `DeferUntilMirrorFor` for `client_EarthQuake`'s centre and
+  `client_SetCameraToTexture`'s camera; `StopMirrorSounds` for `SVC2_STOPALLSOUNDSONTHING`;
+  `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
   `SpawnPuffNoNetID`.

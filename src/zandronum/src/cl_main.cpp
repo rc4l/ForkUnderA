@@ -2707,12 +2707,17 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 			case SVC2_STOPALLSOUNDSONTHING:
 				{
-					AActor* actor = CLIENT_FindThingByNetID( pByteStream->ReadShort());
+					// [Kaori-Chani] The id is kept, as the mirror is stopped below too.
+					const unsigned short netID = pByteStream->ReadShort();
+					AActor* actor = CLIENT_FindThingByNetID( netID );
 
 					if ( actor )
 					{
 						S_StopAllSoundsFromActor( actor );
 					}
+					// [Kaori-Chani] features/net-snapshot: and its mirror's, where from level 2
+					// its sounds play.
+					zx::netsnapshot::StopMirrorSounds( netID );
 				}
 				break;
 
@@ -10477,15 +10482,27 @@ static void client_EarthQuake( BYTESTREAM_s *pByteStream )
 	zx::quake::QuakeWire q;
 	zx::quake::ComputeReadQuake( source, q );
 
+	// Create the earthquake. Since this is client-side, damage is always 0.
+	const auto start = [quakesound, q]( AActor *pCenter )
+	{
+		new DEarthquake( pCenter, q.intensity[0] / 256.0, q.intensity[1] / 256.0,
+			q.intensity[2] / 256.0, q.duration, 0, q.tremorRadius, quakesound, q.flags,
+			q.waveSpeed[0], q.waveSpeed[1], q.waveSpeed[2], q.falloff, q.highpoint,
+			q.rollIntensity, q.rollWave, 0, 0, 0 );
+	};
+
 	// Find the actor that represents the center of the quake based on the network
 	// ID sent. If we can't find the actor, then the quake has no center.
 	AActor *pCenter = zx::netsnapshot::ActorForNetID( netID ); // [Kaori-Chani] or its mirror
+	// [Kaori-Chani] features/net-snapshot: a centre spawned in the quake's own tic, whose mirror
+	// hasn't entered yet, is waited for, and the quake started on it once found.
+	if ( zx::netsnapshot::DeferUntilMirrorFor( netID, pCenter, [start]( AActor *pFound )
+		{ if ( pFound != NULL ) start( pFound ); } ))
+		return;
 	if ( pCenter == NULL )
 		return;
 
-	// Create the earthquake. Since this is client-side, damage is always 0.
-	new DEarthquake( pCenter, q.intensity[0] / 256.0, q.intensity[1] / 256.0, q.intensity[2] / 256.0, q.duration, 0, q.tremorRadius, quakesound, q.flags,
-		q.waveSpeed[0], q.waveSpeed[1], q.waveSpeed[2], q.falloff, q.highpoint, q.rollIntensity, q.rollWave, 0, 0, 0 );
+	start( pCenter );
 }
 
 //*****************************************************************************
@@ -10672,18 +10689,24 @@ static void client_SetCameraToTexture( BYTESTREAM_s *pByteStream )
 	// Read in the FOV of the camera.
 	lFOV = pByteStream->ReadByte();
 
-	// Find the actor that represents the camera. If we can't find the actor, then
-	// break out.
-	pCamera = CLIENT_FindThingByNetID( netID );
-	if ( pCamera == NULL )
-		return;
-
 	picNum = TexMan.CheckForTexture( pszTexture, FTexture::TEX_Wall, FTextureManager::TEXMAN_Overridable );
 	if ( !picNum.Exists() )
 	{
 		CLIENT_PrintWarning( "client_SetCameraToTexture: %s is not a texture\n", pszTexture );
 		return;
 	}
+
+	// Find the actor that represents the camera. If we can't find the actor, then
+	// break out.
+	// [Kaori-Chani] features/net-snapshot: or its mirror, waited for when it hasn't entered yet,
+	// the last command for each texture winning.
+	pCamera = zx::netsnapshot::ActorForNetID( netID );
+	if ( zx::netsnapshot::DeferUntilMirrorFor( netID, pCamera, [picNum, lFOV]( AActor *pFound )
+		{ if ( pFound != NULL ) FCanvasTextureInfo::Add( pFound, picNum, lFOV ); },
+		zx::netsnapshot::kSnapEarlyKeyCameraTexture | (unsigned int)picNum.GetIndex( )))
+		return;
+	if ( pCamera == NULL )
+		return;
 
 	FCanvasTextureInfo::Add( pCamera, picNum, lFOV );
 }

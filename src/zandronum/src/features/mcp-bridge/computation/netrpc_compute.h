@@ -160,6 +160,19 @@ struct QuakeRow
 // [Doruk-Aksoy] A quake's world.quakes row, its fractions to a thousandth.
 std::string ComputeQuakeRowJson(const QuakeRow &row);
 
+// [Kaori-Chani] One camera texture (SetCameraToTexture): its texture's name, its field of view,
+// and its camera's net id, which may be a snapshot mirror's.
+struct CameraTexRow
+{
+	std::string texture;
+	int fov = 0;
+	unsigned netId = 0;
+	bool mirror = false;
+};
+
+// [Kaori-Chani] A camera texture's world.cameratextures row, `"mirror":1` only for a mirror.
+std::string ComputeCameraTexRowJson(const CameraTexRow &row);
+
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow
 {

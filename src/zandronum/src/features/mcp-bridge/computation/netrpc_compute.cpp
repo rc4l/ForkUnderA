@@ -129,6 +129,12 @@ std::string ComputeQuakeRowJson(const QuakeRow &row)
 		+ ",\"damage\":" + std::to_string(row.damage) + "}";
 }
 
+std::string ComputeCameraTexRowJson(const CameraTexRow &row)
+{
+	return "{\"texture\":" + Quoted(row.texture) + ",\"fov\":" + std::to_string(row.fov)
+		+ ",\"netid\":" + std::to_string(row.netId) + (row.mirror ? ",\"mirror\":1" : "") + "}";
+}
+
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)
 {
 	return "{\"layer\":" + std::to_string(row.layer) + ",\"owner\":" + Quoted(row.owner) + ",\"offset\":" + std::to_string(row.offset)

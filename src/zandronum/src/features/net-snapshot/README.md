@@ -479,14 +479,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too, uncounted, for
   features/sticky's stick and `StickHostAlpha`, the one property `SuppressesLegacyProperty` lets
   through at level 3.
-  `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54
-  commands that resolve an actor by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still
-  arrive at nolegacy 3 and must resolve an id whose actor the snapshot owns and `SpawnThing` never
-  made. Sound, blood, conversation and scripts keep separate counters, so one window's figures
-  stay comparable across them, and a miss records which of three causes it was: `LeftWithin`
-  (the client dropped the entity and the server's ack has not caught up), else `GhostPresent`
-  (the ghost is here without a mirror), else never known -- in that order, a departed ghost
-  being absent too.
+  `client_EarthQuake` and `client_SetCameraToTexture` find their actor through `ActorForNetID`,
+  and `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from
+  level 2 an actor's sounds play there (`netresetsound`). Of the 54 commands that resolve an actor
+  by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still arrive at nolegacy 3 and must
+  resolve an id whose actor the snapshot owns and `SpawnThing` never made. Sound, blood,
+  conversation and scripts keep separate counters, so one window's figures stay comparable across
+  them, and a miss records which of three causes it was: `LeftWithin` (the client dropped the
+  entity and the server's ack has not caught up), else `GhostPresent` (the ghost is here without a
+  mirror), else never known -- in that order, a departed ghost being absent too.
   - **A mirror stands in for its actor** (`MirrorStandsIn`) when no legacy actor holds its id on
     this client, `ComputeMirrorMayCollide`'s rule: at level 3, and never where a hidden legacy
     copy holds the id, which stays the actor below it. Such a mirror is what scripts' net ids
@@ -603,6 +604,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     that can't come runs with none, that view. The last camera command wins: each, 0 included,
     passes `kSnapEarlyKeyCamera`, and drops any camera call still waiting
     (`ComputeEarlyCallSuperseded`), so a camera set and cleared within the wait stays cleared.
+    The hand-written `client_EarthQuake` and `client_SetCameraToTexture` wait the same way
+    through `DeferUntilMirrorFor`, which makes the parse's decision itself, so a quake or a camera
+    texture on an actor spawned in the command's own tic finds its mirror (`netacsquake`'s
+    `snap3`, `netcameratex`). The last command for a texture wins, its key the texture's index
+    with `kSnapEarlyKeyCameraTexture`. A quake that waited starts when the mirror enters, a tic
+    or two after the server's.
     - **Where the waiting calls run:** `RunEarlyCalls`, at the start of the client's tic in
       `P_Ticker`, before `DThinker::RunThinkers`. A mirror made at a fill is there by the next
       tic, and a script started before the thinkers starts in that tic, as one taken in the

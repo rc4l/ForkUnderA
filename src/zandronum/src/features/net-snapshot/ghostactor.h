@@ -83,6 +83,16 @@ constexpr unsigned int kSnapEarlyKeyCamera = 1;
 // [Kaori-Chani] For a script or camera command's Execute: true when its parse found nothing yet for
 // a named id, so `run` is called with the actor once found (RunEarlyCalls); a `key` drops its own.
 bool DeferUntilMirror(const std::function<void(AActor*)> &run, unsigned int key = 0);
+// [Kaori-Chani] The key bit a camera texture's command sets on its texture's index, so the last
+// command for each texture wins.
+constexpr unsigned int kSnapEarlyKeyCameraTexture = 0x80000000u;
+// [Kaori-Chani] DeferUntilMirror for a hand-written command that looks its actor up itself: true
+// when `pFound` is NULL and `netID` may still enter as a mirror, so `run` waits for it.
+bool DeferUntilMirrorFor(unsigned int netID, const AActor *pFound,
+	const std::function<void(AActor*)> &run, unsigned int key = 0);
+// [Kaori-Chani] Stops every sound on `netID`'s mirror, where from level 2 its sounds play, for
+// StopAllSoundsOnThing.
+void StopMirrorSounds(unsigned int netID);
 // [Kaori-Chani] The client tic's drain, before the thinkers: a waiting call runs on its actor once
 // found, else with none once its id left, traffic stopped, or 35 tics and 35 frames passed.
 void RunEarlyCalls();

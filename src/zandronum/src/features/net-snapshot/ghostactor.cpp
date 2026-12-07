@@ -4348,6 +4348,22 @@ static bool ghost_MirrorHoldsCommand( const char *commandName )
 		|| ( stricmp( commandName, "SetThingProperty" ) == 0 ));
 }
 
+// [Kaori-Chani] The id a call that found no actor waits on, else 0: a named id not just gone, at
+// level 3 with snapshot traffic flowing, so a mirror may still enter for it.
+static unsigned int ghost_EarlyPendingFor( unsigned int netID )
+{
+	if ( netID == 0 )
+		return 0;
+	// [Kaori-Chani] An id a client script removed gets no mirror to wait for, so it is dropped.
+	if ( GhostHiddenByScript( netID ))
+	{
+		++g_earlyHidden;
+		return 0;
+	}
+	const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
+	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
@@ -4366,15 +4382,21 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		// [Kaori-Chani] A script's or a camera's id naming an actor not here yet, nor just gone,
 		// is noted for its Execute where a mirror may still enter; other parses clear it.
 		const bool bWaits = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
-		const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
-		// [Kaori-Chani] An id a client script removed gets no mirror to wait for, so it is dropped.
-		const bool bHidden = ( pFound == NULL ) && GhostHiddenByScript( netID );
-		if ( bWaits && bHidden )
-			++g_earlyHidden;
-		g_earlyPendingID = ( bWaits && bMirrors && ( pFound == NULL ) && ( netID != 0 )
-			&& ( bHidden == false )
-			&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
+}
+
+bool zx::netsnapshot::DeferUntilMirrorFor( unsigned int netID, const AActor *pFound,
+	const std::function<void(AActor*)> &run, unsigned int key )
+{
+	g_earlyPendingID = ( pFound == NULL ) ? ghost_EarlyPendingFor( netID ) : 0;
+	return DeferUntilMirror( run, key );
+}
+
+void zx::netsnapshot::StopMirrorSounds( unsigned int netID )
+{
+	if ( AActor *pMirror = MirrorForNetID( netID, false ))
+		S_StopAllSoundsFromActor( pMirror );
 }
 
 bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run, unsigned int key )

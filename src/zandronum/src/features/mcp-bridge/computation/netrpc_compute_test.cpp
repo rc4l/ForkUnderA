@@ -328,6 +328,16 @@ TEST(ComputeQuakeRowJson, EveryFieldWithFractionsToAThousandth)
 		"\"damagemul\":1.000,\"thrustmul\":0.500,\"damage\":5}", ComputeQuakeRowJson(row));
 }
 
+TEST(ComputeCameraTexRowJson, TheTextureItsFieldOfViewAndItsCamera)
+{
+	CameraTexRow row;
+	row.texture = "ZXCAMTEX"; row.fov = 90; row.netId = 70;
+	EXPECT_EQ("{\"texture\":\"ZXCAMTEX\",\"fov\":90,\"netid\":70}", ComputeCameraTexRowJson(row));
+	row.mirror = true;
+	EXPECT_EQ("{\"texture\":\"ZXCAMTEX\",\"fov\":90,\"netid\":70,\"mirror\":1}",
+		ComputeCameraTexRowJson(row));
+}
+
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)
 {
 	PSpriteLayerRow row;
