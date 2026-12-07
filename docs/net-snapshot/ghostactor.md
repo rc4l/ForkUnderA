@@ -398,13 +398,17 @@ Lookups:
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the
   bridge's `world.actors`, which lists them under that id: a mirror sits in `STAT_INFO`, below where a
   default `TThinkerIterator` starts. `features/gldefs`' walks that drop and remake every actor's
-  lights (`r_lights`, a save) take them too, standing or not.
+  lights (`r_lights`, a save) take them too, standing or not, and so does `features/acs-handles`'
+  `ForgetSlots` when the handle table starts over.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
   search adds after its thinker walk: ACS `ThingCount` with tid 0 and the automap's easy keys
   (`CountStandingMirrors`, which takes only living ones), `CheckProximity`, the class query,
   `fua_actormaterials`' listing (installed through `actormaterials::SetExtraActorWalk`,
   actormaterials sitting below this module), and the bridge's `state.actors` and
   `perf.counters`. Mirrors stay in `STAT_INFO`, so no other walk and no thinker run visits them.
+  A map reset's `ResetRound` calls `ghost_RedressMirrors`, installed the same way through
+  `SetExtraActorReset`, which puts every mirror back on its class's material and reapplies the
+  props held for its id (`g_ghostProps`), since unchanged props are not sent again.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
   the server's `MF_CORPSE`, whose record also carries the health that agrees with it.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
@@ -592,7 +596,8 @@ Eighteen files call this header:
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
-  the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself.
+  the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself;
+  `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot.
 - `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
   `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`; `StandingMirrorAt` and
   `MirrorIsDead` in `Proximity`, after its thinker walk.

@@ -510,6 +510,13 @@ Each hook is one call from a stock file into the module, listed here as it lands
     so one light is drawn at every level (`netmirrorlights`). Moving mirrors to a thinking
     statnum was weighed and left: every default walk on a client would then see them, some acting
     on what they find, and the thinker loop would visit each every tic.
+  - **A map reset's clears reach every mirror,** which survives it when its actor does, keeping
+    its net id. Where the reset starts the ACS handle table over, `features/acs-handles`'
+    `ForgetSlots` clears each mirror's slot. Where `ResetRound` lets every material instance go,
+    `ghost_RedressMirrors` (installed through `actormaterials::SetExtraActorReset`) puts each
+    mirror back on its class's material and applies the props last held for its id again: the
+    server sends props only when they change, so an unchanged tint would not come again
+    (`netresetslots`).
   - **Traces see a standing mirror, which is in the blockmap as its class is** and blocks only
     in the collide band, `MF_NOCLIP` its switch (`ComputeMirrorLinked`); its corpse, by the wire's
     bit, is neither shootable nor solid (`ComputeMirrorLifeFlags`). A client's hitscan, autoaim,

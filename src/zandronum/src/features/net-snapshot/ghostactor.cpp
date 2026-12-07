@@ -1933,6 +1933,25 @@ static void ghost_ListStandingMirrors(std::vector<AActor*>& out)
 static const bool s_listsMirrors =
 	(zx::actormaterials::SetExtraActorWalk(&ghost_ListStandingMirrors), true);
 
+// [Kaori-Chani] A round reset let every material instance go: each mirror forgets its slot, which
+// would name another's, and takes its props again, the server's word that may not come again.
+static void ghost_RedressMirrors()
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+	{
+		AActor* const pMirror = zx::netsnapshot::MirrorAt(k, id);
+		if (pMirror == NULL)
+			continue;
+		zx::actormaterials::InitActor(pMirror);
+		const SnapProps* const pProps = g_ghostProps.CheckKey(id);
+		if (pProps != NULL)
+			ghost_ApplyPropsTo(pMirror, *pProps);
+	}
+}
+static const bool s_redressesMirrors =
+	(zx::actormaterials::SetExtraActorReset(&ghost_RedressMirrors), true);
+
 bool zx::netsnapshot::MirrorIsDead(const AActor* pActor)
 {
 	if ((pActor == NULL) || ((pActor->NetworkFlags & NETFL_MIRROR) == 0))

@@ -284,11 +284,18 @@ void SerializeActor(FArchive &arc, AActor *actor)
 
 void ResetLevelInstances() { ComputeClearInstances(level.fua_actorMaterials); }
 
+// [Kaori-Chani] Who dresses again what it holds outside the thinker statnums (SetExtraActorReset).
+static ExtraActorReset g_extraReset = NULL;
+
+void SetExtraActorReset(ExtraActorReset reset) { g_extraReset = reset; }
+
 void ResetRound()
 {
 	ResetLevelInstances();
 	TThinkerIterator<AActor> it;
 	for (AActor *a; (a = it.Next()) != NULL;) InitActor(a);
+	// [Kaori-Chani] Then those, whose slots the clear left naming whatever takes them next.
+	if (g_extraReset != NULL) g_extraReset();
 }
 
 }} // namespace zx::actormaterials

@@ -22,9 +22,13 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
   (`netsnapshot::ActorBehindMirror`). A mirror that stands in for its actor
   (`netsnapshot::MirrorStandsIn`, no legacy actor holding its id, as at level 3) is named itself,
   and its handle goes stale when the server removes the actor and the mirror is destroyed.
+- When the table starts over, every mirror forgets its slot too (`ForgetSlots`, through
+  `netsnapshot::MirrorCount` and `MirrorAt`), since mirrors sit in `STAT_INFO` where the thinker
+  walk never looks. A mirror survives a map reset when its actor does, and the slot it kept would
+  name whatever actor the new table gives it to next (`netresetslots`).
 - Leaving a map destroys its actors, so their handles go stale and carried handles read 0; generations
   keep running across map changes. A new game, where `P_ClearACSVars(true)` clears world and global
-  variables, starts the table over.
+  variables, starts the table over, and so does a map reset with `compat_resetglobalvarsonmapreset`.
 - Leaving a hub map for another of its hub parks its actors' slots (`G_SnapshotLevel`, then the level's
   actors are destroyed); a player's pawn and its inventory travel and stay live. Coming back, each
   actor rebuilt from the snapshot claims its slot again. `G_ClearSnapshots` releases every parked slot.
@@ -43,7 +47,8 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 - `p_mobj.cpp`: `AActor::Destroy` releases the slot, `AActor::Serialize` saves and claims it.
 - `g_level.cpp`: `ParkLevel` after a hub map's snapshot, `EnterLevel` after a level loads.
 - `g_mapinfo.cpp`: `G_ClearSnapshots` releases the parked slots.
-- `features/net-snapshot`: `ActorBehindMirror`, the actor a mirror draws, and `MirrorStandsIn`.
+- `features/net-snapshot`: `ActorBehindMirror`, the actor a mirror draws, and `MirrorStandsIn`;
+  `MirrorCount` and `MirrorAt` in `ForgetSlots`.
 - `g_game.cpp`: the savegame chunk, and `FinishLoad` after the level is rebuilt.
 - `p_acs.cpp`: the eight functions, and `P_ClearACSVars(true)` resetting the table.
 - `version.h`: SAVEVER 4533.

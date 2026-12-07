@@ -88,6 +88,11 @@ void ResetRound();
 typedef void (*ExtraActorWalk)(std::vector<AActor *> &out);
 void SetExtraActorWalk(ExtraActorWalk walk);
 
+// [Kaori-Chani] Dresses again the actors a higher feature holds outside the thinker statnums once
+// ResetRound has let every instance go; features/net-snapshot installs it for its mirrors.
+typedef void (*ExtraActorReset)();
+void SetExtraActorReset(ExtraActorReset reset);
+
 }} // namespace zx::actormaterials
 
 #endif // ZX_ACTORMATERIALS_H
