@@ -418,6 +418,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			",\"world.cameratextures\""
 			// [Kaori-Chani] And the live thinkers by class.
 			",\"world.thinkers\""
+			// [Kaori-Chani] And the default skybox.
+			",\"world.skybox\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -1268,6 +1270,18 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			first = false;
 		}
 		SendOk( id, body + "]}" );
+	}
+	else if ( cmd == "world.skybox" )
+	{
+		// [Kaori-Chani] The level's default skybox, its class and whether it is a mirror, so a
+		// scenario can hold a client's to the server's.
+		zx::mcp::SkyboxRow row;
+		const ASkyViewpoint *box = InLevel() ? (ASkyViewpoint *)level.DefaultSkybox : NULL;
+		row.present = ( box != NULL );
+		row.cls = ( box != NULL ) ? box->GetClass()->TypeName.GetChars() : "";
+		row.mirror = ( box != NULL ) && (( box->NetworkFlags & NETFL_MIRROR ) != 0 );
+		const std::string value = zx::mcp::ComputeSkyboxJson( row );
+		SendOk( id, "{\"tic\":" + I( gametic ) + ",\"default\":" + value + "}" );
 	}
 	else if ( cmd == "world.translation" )
 	{

@@ -345,6 +345,16 @@ TEST(ComputeThinkerCountJson, TheClassAndItsCount)
 	EXPECT_EQ("{\"class\":\"Strobe\",\"count\":2}", ComputeThinkerCountJson(row));
 }
 
+TEST(ComputeSkyboxJson, NoneThenItsClassThenAMirror)
+{
+	SkyboxRow row;
+	EXPECT_EQ("null", ComputeSkyboxJson(row));
+	row.present = true; row.cls = "SkyViewpoint";
+	EXPECT_EQ("{\"class\":\"SkyViewpoint\"}", ComputeSkyboxJson(row));
+	row.mirror = true;
+	EXPECT_EQ("{\"class\":\"SkyViewpoint\",\"mirror\":1}", ComputeSkyboxJson(row));
+}
+
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)
 {
 	PSpriteLayerRow row;

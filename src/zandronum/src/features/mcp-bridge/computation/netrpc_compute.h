@@ -183,6 +183,19 @@ struct ThinkerCountRow
 // [Kaori-Chani] A class's world.thinkers row.
 std::string ComputeThinkerCountJson(const ThinkerCountRow &row);
 
+// [Kaori-Chani] The level's default skybox: whether there is one, its class, and whether it is a
+// snapshot mirror.
+struct SkyboxRow
+{
+	bool present = false;
+	std::string cls;
+	bool mirror = false;
+};
+
+// [Kaori-Chani] The default skybox's world.skybox value, null for none and `"mirror":1` only for a
+// mirror.
+std::string ComputeSkyboxJson(const SkyboxRow &row);
+
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow
 {
