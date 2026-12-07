@@ -106,6 +106,12 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     phase count is two, not the reference's eight, because the reference advanced per drawn
     frame at around 140 fps and so refreshed a far mirror about 18 times a second; eight
     phases off a 35 Hz tic clock would give 4.4, where two give 17.5.
+  - A mirror resting in a final state that the wire's state leads to stays there only while the
+    wire runs forward toward it (`ghost_HoldsTerminal`, `ComputeTerminalHold`). A server that went
+    back up that chain entered the sequence again in code, as a walking player's `PlayRunning`
+    enters See from Spawn, so the mirror takes the record, even on the rest's own frame. ZDoom
+    Wars' players, whose See runs once into `PLAY A -1`, otherwise slid on frame A on every other
+    client at levels 2 and 3 (`netrunanim`).
 - `localpred.{h,cpp}`: the local player's block read against the prediction it replaces —
   the shadow of each block, the comparison at the slot the replay is about to read, the
   reconciliation error and correction arrival censuses, and their report. `cl_pred.cpp` and

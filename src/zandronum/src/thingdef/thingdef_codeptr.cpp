@@ -71,6 +71,7 @@
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"	// [Doruk-Aksoy] a call's script position
 #include "features/decorate-uzdoom/uservars.h"
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "features/net-session/netrole.h"
 #include "features/acs-parity/acsparity.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
@@ -2703,8 +2704,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 		{
 			// Tricky: We must offset to the angle of the current position
 			// but then change the angle again to ensure proper aim.
-			self->x += Spawnofs_XY * finecosine[self->angle];
-			self->y += Spawnofs_XY * finesine[self->angle];
+			// [Doruk-Aksoy] The fine index of the angle, as uzdoom@671291227e's float angles have it: the whole angle read far past the tables.
+			self->x += Spawnofs_XY * finecosine[self->angle >> ANGLETOFINESHIFT];
+			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
 			self->angle = R_PointToAngle2 (self->x, self->y,
@@ -2712,11 +2714,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 											self->target->y - FixedMul(self->target->vely, VelEffect));
 		}
 
-		if (self->target->flags & MF_SHADOW)
+		// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where the rail fires; the angle is restored afterwards, not set to the spread (uzdoom@671291227e).
+		const angle_t shootAngle = (self->angle + Spread_XY - ANG90) >> ANGLETOFINESHIFT;
+		fixed_t shadowPenalty;
+		if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x + Spawnofs_XY * finecosine[shootAngle],
+			self->y + Spawnofs_XY * finesine[shootAngle], P_RailShootZ(self, Spawnofs_Z, Flags), shadowPenalty))
 		{
-			angle_t rnd = pr_crailgun.Random2() << 21;
-			self->angle += rnd;
-			saved_angle = rnd;
+			self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_crailgun.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
+			if (self->flags9 & MF9_SHADOWAIMVERT)
+				self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_crailgun.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
 		}
 	}
 
@@ -7609,7 +7615,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 	hitchance -= (int)(dist * (dodge ? 16 : 8));
 
 	// While we're here, we may as well do something for this:
-	if (self->target->flags & MF_SHADOW)
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, which SEEINVISIBLE now passes as it does for every other attack.
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x, self->y, self->z + self->height / 2, shadowPenalty))
 	{
 		hitchance >>= 2;
 	}

@@ -20,6 +20,14 @@ test("every check has its actor, both markers and a doomednum the map places", (
   }
 });
 
+// [Doruk-Aksoy] UZDoom renames a second class of a name and stopped loading on the shadow checks' repeated ones, so only dupclass's twin may repeat.
+test("no class is defined twice but dupclass's twin, in either build", () => {
+  for (const withFua of [true, false]) {
+    const names = [...buildDecorate({ withFua }).matchAll(/^actor (\S+)/gm)].map((m) => m[1]);
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), ["ZxDupTwin"], `withFua ${withFua}`);
+  }
+});
+
 test("check ids are unique and every spot is inside the room", () => {
   assert.equal(new Set(CHECKS.map((c) => c.id)).size, CHECKS.length);
   CHECKS.forEach((_, i) => {

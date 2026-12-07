@@ -2384,6 +2384,14 @@ static bool ghost_RestsAhead(const AActor * pActor, const FState * pWire)
 	return false;
 }
 
+// [Doruk-Aksoy] ghost_RestsAhead, let go once the wire went back up the chain the previous wire state was on toward the rest (ComputeTerminalHold).
+static bool ghost_HoldsTerminal(const AActor * pActor, const FState * pPrevWire, const FState * pWire)
+{
+	return ComputeTerminalHold(ghost_RestsAhead(pActor, pWire), (const FState *)pActor->state, pPrevWire, pWire,
+		[](const FState * p) { return (const FState *)p->GetNextState(); },
+		[](const FState * p) { return p->Tics < 0; });
+}
+
 // Advances a mirror's animation, with a ring as the per-frame advance.
 static void ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false);
 
@@ -3758,6 +3766,7 @@ void zx::netsnapshot::GhostFrame()
 			if ((pose.stateIdx != g_mirrorSyncedState[id]) || promotedToNear
 				|| bEvent)
 			{
+				const FState * const pPrevWire = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 
 				// If local animation already arrived at the same frame, it is
@@ -3771,7 +3780,11 @@ void zx::netsnapshot::GhostFrame()
 
 				// Not pulled back from a final state the wire's leads to, which
 				// replayed the last transition, an event's included.
-				const bool bHoldTerminal = ghost_RestsAhead(pActor, pWireState);
+				const bool bHoldTerminal = ghost_HoldsTerminal(pActor, pPrevWire, pWireState);
+				// [Doruk-Aksoy] A rest the server went back from is left on the wire's state, even on the rest's own frame (a See whose first frame is Spawn's).
+				if (bAgreed && (bHoldTerminal == false) && (pActor->state != pWireState)
+					&& ghost_RestsAhead(pActor, pWireState))
+					bAgreed = false;
 				if (bHoldTerminal && ((bAgreed == false) || bEvent))
 				{
 					++g_animTerminalHeld;

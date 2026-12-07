@@ -1561,6 +1561,14 @@ actor StalkerCyber : Cyberdemon
 <td>How fast an actor must land, as a negative speed, for a player's view to squat and an <code>Ice</code> actor to stop dead. -8 by default.</td>
 </tr>
 <tr>
+<td><code>ShadowAimFactor</code></td>
+<td>Scales how far this actor's aim at a shadowed target misses. 1 by default; 0 aims exactly.</td>
+</tr>
+<tr>
+<td><code>ShadowPenaltyFactor</code></td>
+<td>Scales how far an aim at this shadowed actor, or through this <code>+SHADOWBLOCK</code> one, misses. 1 by default.</td>
+</tr>
+<tr>
 <td><code>FloatBobStrength</code></td>
 <td>Scales a <code>+FLOATBOB</code> actor's bob. 1 by default, 0 for none.</td>
 </tr>
@@ -1936,6 +1944,22 @@ actor ModelLamp
 <tr>
 <td><code>+CROSSLINECHECK</code></td>
 <td>Accepted, as UZDoom's DECORATE accepts it; it only turns on ZScript's <code>CanCrossLine</code>.</td>
+</tr>
+<tr>
+<td><code>+SHADOWAIM</code></td>
+<td>The actor's aim at a <code>+SHADOW</code> target is spoilt even when it has <code>+SEEINVISIBLE</code>.</td>
+</tr>
+<tr>
+<td><code>+DOSHADOWBLOCK</code></td>
+<td>The actor's aim through a <code>+SHADOWBLOCK</code> actor is spoilt as if its target were shadowed.</td>
+</tr>
+<tr>
+<td><code>+SHADOWBLOCK</code></td>
+<td>Spoils the aim of a <code>+DOSHADOWBLOCK</code> shooter through it, and of any shooter at a shadowed target behind it; its <code>ShadowPenaltyFactor</code> scales the miss.</td>
+</tr>
+<tr>
+<td><code>+SHADOWAIMVERT</code></td>
+<td>A spoilt aim misses up and down too: missiles, <code>A_FaceTarget</code>, railguns and a monster's hitscan pitch.</td>
 </tr>
 <tr>
 <td><code>+DONTBOUNCEONSHOOTABLES</code></td>
