@@ -403,6 +403,11 @@ uzdoom@211a7f2569, fbcf2033c6, fac7c7a31c) with their colour blend factors, `Ren
 - A weapon sprite or overlay layer is drawn in 2D, which has alpha and additive blends only, so it falls back as the
   subtract styles do.
 
+## Sprite shadows
+
+`+CASTSPRITESHADOW`, `+NOSPRITESHADOW` and the `r_actorspriteshadow` settings (uzdoom@5446a1a355): drawn by
+`features/sprites`, whose README has them.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
