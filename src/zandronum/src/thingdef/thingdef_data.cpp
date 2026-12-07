@@ -315,6 +315,10 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF9, COMPATSOULCOUNT, AActor, flags9),	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 	DEFINE_FLAG(MF9, NOSECTORDAMAGE, AActor, flags9),	// [Doruk-Aksoy] uzdoom@34dc20451
 	DEFINE_FLAG(MF9, FORCESECTORDAMAGE, AActor, flags9),
+	DEFINE_FLAG(MF9, SHADOWAIM, AActor, flags9),	// [Doruk-Aksoy] uzdoom@162dbf05, features/decorate-uzdoom/shadowaim
+	DEFINE_FLAG(MF9, DOSHADOWBLOCK, AActor, flags9),	// [Doruk-Aksoy] uzdoom@c729b831
+	DEFINE_FLAG(MF9, SHADOWBLOCK, AActor, flags9),
+	DEFINE_FLAG(MF9, SHADOWAIMVERT, AActor, flags9),	// [Doruk-Aksoy] uzdoom@814c6f21
 
 	// [MGOOOOOO] ZandroX's own fua_flags word. The ripper set -- see features/ripper/README.md.
 	DEFINE_FLAG(FUAF, NORIPSOUND, AActor, fua_flags),

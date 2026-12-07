@@ -669,6 +669,20 @@ DEFINE_PROPERTY(landingspeed, F, Actor)
 	info->Class->Meta.SetMetaFixed(AMETA_LandingSpeed, i);
 }
 
+// [Doruk-Aksoy] uzdoom@150e893c: how much a shadow spoils this shooter's aim.
+DEFINE_PROPERTY(shadowaimfactor, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_ShadowAimFactor, i);
+}
+
+// [Doruk-Aksoy] uzdoom@150e893c: how much this actor's shadow, or its SHADOWBLOCK, spoils an aim at it.
+DEFINE_PROPERTY(shadowpenaltyfactor, F, Actor)
+{
+	PROP_FIXED_PARM(i, 0);
+	info->Class->Meta.SetMetaFixed(AMETA_ShadowPenaltyFactor, i);
+}
+
 // [Doruk-Aksoy] uzdoom@2c7a0c87: how far a FLOATBOB actor bobs, 1.0 being 8 units.
 DEFINE_PROPERTY(floatbobstrength, F, Actor)
 {

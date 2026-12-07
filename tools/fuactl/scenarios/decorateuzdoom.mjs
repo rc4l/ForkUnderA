@@ -14,7 +14,7 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3584, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 4096, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -78,7 +78,8 @@ const flagsState = (want) => Object.entries(want).flatMap(([f, on]) => {
 // [Doruk-Aksoy] UZDoom's gameplay flags now at its bits (features/decorate-uzdoom).
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
-  "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH"];
+  "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH",
+  "SHADOWAIM", "DOSHADOWBLOCK", "SHADOWBLOCK", "SHADOWAIMVERT"];
 const solidBox = (name, extra = []) => actorDef(name, ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56", ...extra]);
 // [Doruk-Aksoy] n tics of A_Chase with no attack states and the given CHF_ flags.
 const chaseTics = (n, flags) => Array(n).fill(`TNT1 A 1 A_Chase("None", "None", ${flags})`);
@@ -107,6 +108,13 @@ const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 1
 // [Doruk-Aksoy] A target as tall as a player, which a level rail from a check hits.
 const tallTarget = (name) => actorDef(name, [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 56"]);
 const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
+// [Doruk-Aksoy] The shadow aim checks' marks, blockers and target, defined once with shadowaim, and four A_FaceTarget calls each followed by `after`.
+const SHADOW_DEFS = dummy("ZxShadowMark", ["+SHADOW"]) + dummy("ZxPlainMark") + actorDef("ZxShadowWall", ["+NOGRAVITY", "+SHADOWBLOCK", "Radius 8", "Height 56"])
+  + actorDef("ZxShadowWallFree", ["+NOGRAVITY", "+SHADOWBLOCK", "ShadowPenaltyFactor 0", "Radius 8", "Height 56"]) + bfgTarget("ZxShadowTarget", ["+SHADOW", "+NOBLOOD"]);
+const shadowFaces = (args, after) => [0, 1, 2, 3].flatMap(() => [`TNT1 A 0 A_FaceTarget(${args})`, after()]);
+// [Doruk-Aksoy] A face's angle off its target, and its pitch off level, where ours reads pitch from 0 to 360 and UZDoom from -90 to 90.
+const SHADOW_OFF_ANGLE = "abs(GetAngle(GAF_RELATIVE)) > 0.01", SHADOW_OFF_PITCH = "pitch < -0.01 || (pitch > 0.01 && pitch < 359.99)";
+const SHADOW_BULLET = 'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 10, "BulletPuff", 0, CBAF_AIMFACING|CBAF_NORANDOM)';
 // [Doruk-Aksoy] Goes to Failed unless an expression holds.
 const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
 // [Doruk-Aksoy] A still missile that passes when it starts at `want`, and how a check fires it straight ahead from 40 up.
@@ -451,6 +459,31 @@ export const CHECKS = [
     states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
       'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
       "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] uzdoom@5b98eade's shadow aim: four faces each, as one random step in 256 is zero.
+  { id: "shadowaim", what: "+SHADOWAIM spoils a SEEINVISIBLE looker's aim at a shadowed target", props: ["+SHADOWAIM", "+SEEINVISIBLE"], defs: SHADOW_DEFS,
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 180", () => jumpIf(SHADOW_OFF_ANGLE))] },
+  { id: "shadowaimfactor", what: "ShadowAimFactor 0 aims exactly at a shadowed target", props: ["ShadowAimFactor 0"],
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 180", () => need(`!(${SHADOW_OFF_ANGLE})`)), "Goto Passed"] },
+  { id: "shadowblock", what: "+DOSHADOWBLOCK's aim through a +SHADOWBLOCK actor is spoilt", props: ["+DOSHADOWBLOCK"],
+    states: [spawn("ZxShadowWall", 32, 0, 0), pointAt("ZxPlainMark", 96, 0, 0), ...shadowFaces("0, 180", () => jumpIf(SHADOW_OFF_ANGLE))] },
+  // [Doruk-Aksoy] The blocker's penalty replaces the shadowed target's, so a zero one in front of it makes the aim exact where the target alone spoils it.
+  { id: "shadowpenalty", what: "a SHADOWBLOCK actor's ShadowPenaltyFactor 0 in front of a shadowed target leaves the aim exact",
+    states: [spawn("ZxShadowWallFree", 32, 0, 0), pointAt("ZxShadowMark", 96, 0, 0), ...shadowFaces("0, 180", () => need(`!(${SHADOW_OFF_ANGLE})`)), "Goto Passed"] },
+  { id: "shadowaimvert", what: "+SHADOWAIMVERT spoils A_FaceTarget's pitch at a shadowed target", props: ["+SHADOWAIMVERT"],
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 0", () => jumpIf(SHADOW_OFF_PITCH))] },
+  // [Doruk-Aksoy] Aimed, the missile climbs at 8.3 to a mark 96 above it; a shadowed pitch of at most 22.4 degrees climbs at 3.8.
+  { id: "shadowmissilevert", what: "+SHADOWAIMVERT gives a missile at a shadowed target a random pitch", props: ["+SHADOWAIMVERT"], verdictBy: "ZxShadowShot",
+    defs: actorDef("ZxShadowShot", ["Projectile", "Speed 10", "Radius 2", "Height 2", "Damage 0"],
+      ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(abs(velz) < 5, "Low")', ...verdictFrom("fail", "shadowmissilevert"), "Low:", ...verdictFrom("pass", "shadowmissilevert")]),
+    states: [pointAt("ZxShadowMark", 64, 0, 128), 'TNT1 A 0 A_CustomMissile("ZxShadowShot", 32)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] The mark is 30 degrees up, which the aim reaches and a quarter of a shadowed pitch (at most 7 degrees) never does.
+  { id: "shadowbulletvert", what: "+SHADOWAIMVERT spoils a monster's hitscan pitch, and clearing it hits", props: ["+SHADOWAIMVERT", "ShadowAimFactor 0.25"],
+    states: [spawn("ZxShadowTarget", 128, 0, 82, asTarget), "TNT1 A 1", SHADOW_BULLET, ...hurt("AAPTR_TARGET", "Failed"),
+      'TNT1 A 0 A_ChangeFlag("SHADOWAIMVERT", false)', SHADOW_BULLET, ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] uzdoom@671291227e: aim 2 (CRF_AIMDIRECT, which DECORATE has no name for) read the cosine table at the whole angle for its offset, past its end for a target to the north.
+  { id: "railaimdirect", what: "A_CustomRailgun's CRF_AIMDIRECT with an offset at a target north of it", defs: tallTarget("ZxRailNorth"),
+    states: [spawn("ZxRailNorth", 0, -64, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 8, "ff 00 00", "ff 00 00", RGF_SILENT, 2, 0, "BulletPuff", 0, 0, 128)', ...hurt("AAPTR_TARGET", "Passed")] },
   { id: "setfriendly", what: "A_SetFriendly sets and clears FRIENDLY",
     states: ["TNT1 A 0 A_SetFriendly(true)", 'TNT1 A 0 A_CheckFlag("FRIENDLY", "Friend")', "Goto Failed", "Friend:", "TNT1 A 0 A_SetFriendly(false)",
       'TNT1 A 0 A_CheckFlag("FRIENDLY", "Failed")', "Goto Passed"] },

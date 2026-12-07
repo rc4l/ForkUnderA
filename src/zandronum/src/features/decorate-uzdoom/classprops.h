@@ -26,6 +26,8 @@ inline int RespawnDice(AActor *a) { return a->GetClass()->Meta.GetMetaInt(AMETA_
 inline int PushSound(const AActor *a) { return a->GetClass()->Meta.GetMetaInt(AMETA_PushSound, 0); }
 inline fixed_t MaxSlopeSteepness(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_MaxSlopeSteepness, STEEPSLOPE); }
 inline fixed_t LandingSpeed(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_LandingSpeed, -8 * FRACUNIT); }
+inline fixed_t ShadowAimFactor(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_ShadowAimFactor, FRACUNIT); }
+inline fixed_t ShadowPenaltyFactor(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_ShadowPenaltyFactor, FRACUNIT); }
 inline fixed_t FloatBobStrength(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_FloatBobStrength, FRACUNIT); }
 inline fixed_t FloatBobFactor(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_FloatBobFactor, FRACUNIT); }
 inline fixed_t DropAmmoFactorMultiplier(const AActor *a) { return a->GetClass()->Meta.GetMetaFixed(AMETA_DropAmmoFactorMultiplier, FRACUNIT); }

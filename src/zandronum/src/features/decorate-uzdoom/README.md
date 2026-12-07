@@ -265,6 +265,17 @@ server's world: what they change reaches clients as any damage, state or movemen
 `MASTERNOSEE` hides an actor from its master's own view: the render copy keeps each actor's `viewHider`
 (`ComputeViewHider`, the master when flagged, else the actor) and the sprite builder skips one whose hider is the view.
 
+## Shadow aim
+
+Every aim a shadowed target spoils asks `PerformShadowChecks` (`shadowaim.{h,cpp}`, UZDoom's `shadowinlines.h`,
+uzdoom@5b98eade91): `SHADOWAIM` spoils a `SEEINVISIBLE` shooter's aim too, and a `DOSHADOWBLOCK` shooter's aim through
+a `SHADOWBLOCK` actor is spoilt as a shadowed target's is (`ComputeAffectedByShadows`, `ComputeShadowTraces`,
+`ComputeShadowSeen`). `ShadowAimFactor` (the shooter's) and `ShadowPenaltyFactor` (the target's or blocker's) scale the
+random step (`ComputeShadowSpread`). `SHADOWAIMVERT` spoils the pitch as well: a missile's, `A_Face`'s, a rail's, and a
+monster's hitscan aim (`P_AimLineAttack`). The sites are `P_SpawnMissileXYZ`, `P_SpawnMissileZAimed`, `A_Face`,
+`A_MonsterRail`, `A_CustomRailgun` and `A_WolfAttack`'s hit chance; the steps stay Zandronum's (`1 << 20` a missile,
+`1 << 21` a face or rail). All of it runs on the server, its random numbers from the sync streams.
+
 ## Item and weapon flags
 
 - `INVENTORY.NOTELEPORTFREEZE` on a held powerup stops a teleport freezing its holder (`ComputeTeleportFreezeTics`);
@@ -370,6 +381,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   and saved.
 - `computation/actioncontext_compute` — the names `invoker` and `stateinfo`, stateinfo's fields, how an action was
   reached, and the context an expression for an actor reads.
+- `computation/shadowaim_compute` — who shadow aim affects, when it traces for a blocker, what it saw, and the scaled step.
+- `shadowaim.{h,cpp}` — `PerformShadowChecks`, the blocker trace and `ShadowSpread`.
 - `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
 - `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
@@ -431,6 +444,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `thingdef/thingdef_codeptr.cpp` (`A_CheckLOF`, `A_SelectWeapon`, `A_CustomPunch`), `features/net-replication/playerstate`
   (`SendPlayerArmor`); `g_strife/a_strifestuff.cpp` and `g_doom/a_doommisc.cpp` include the compute header for the
   files they build.
+- Shadow aim: `actor.h` (`AMETA_ShadowAimFactor`, `AMETA_ShadowPenaltyFactor`), `thingdef/thingdef_properties.cpp`,
+  `thingdef/thingdef_data.cpp` (the four flags' names), `p_mobj.cpp` (`P_SpawnMissileXYZ`, `P_SpawnMissileZAimed`),
+  `p_enemy.cpp` (`A_Face`, `A_MonsterRail`), `p_map.cpp` (`P_AimLineAttack`, `P_RailShootZ` out of `P_RailAttack`),
+  `p_local.h` (`P_RailShootZ`), `thingdef/thingdef_codeptr.cpp` (`A_CustomRailgun`, whose `CRF_AIMDIRECT` offset now
+  reads the fine tables at the fine angle, and `A_WolfAttack`), `CMakeLists.txt` (`shadowaim.cpp`).
 - Railguns: `p_local.h` (`FRailParams`, `RAF_NORANDOMPUFFZ`), `p_map.cpp` (`ProcessRailHit`'s limit, `P_RailAttack`,
   `P_RailAttackWithPossibleSpread`), `p_effect.{h,cpp}` (`P_DrawRailTrail`'s spiral), `p_enemy.cpp` (`A_Railgun`),
   `g_doom/a_doomweaps.cpp` (`A_FireRailgun`), `thingdef/thingdef_codeptr.cpp` (`A_RailAttack`, `A_CustomRailgun`),
@@ -641,8 +659,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (130 of 130 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (138 of 138 pass there); each
   behaviour check fails with its flag taken out.
+- The shadow aim checks (`shadowaim`, `shadowaimfactor`, `shadowblock`, `shadowpenalty`, `shadowaimvert`,
+  `shadowmissilevert`, `shadowbulletvert`) each fail with the shadow checks taken out, and `railaimdirect` crashes that
+  build at the old table read. The random ones face four times, so a false result is one in 2^32.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
   syntax. The inventory, morph and monster checks (`setinventory`, `radiusdamageself`, `painshootskull`,
