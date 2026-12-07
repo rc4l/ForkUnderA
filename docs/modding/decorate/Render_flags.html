@@ -30,7 +30,7 @@
 <code>+BILLBOARDNOFACECAMERA</code>, <code>+INVISIBLEINMIRRORS</code>, <code>+ONLYVISIBLEINMIRRORS</code>, <code>+NODYNAMICLIGHTING</code>, <code>+LIGHTMULTALPHA</code>,
 <code>+ZDOOMTRANS</code>, <code>+FLIPSPRITEOFFSETX</code>, <code>+FLIPSPRITEOFFSETY</code>, <code>+FLATSPRITE</code>, <code>+WALLSPRITE</code>,
 <code>+INTERPOLATEANGLES</code>, <code>+DONTINTERPOLATE</code>, <code>+INTERPOLATESCALE</code>, <code>+INTERPOLATEALPHA</code>, <code>+MASKROTATION</code>,
-<code>+ABSMASKANGLE</code>, <code>+ABSMASKPITCH</code>, <code>+ANGLEDROLL</code></p>
+<code>+ABSMASKANGLE</code>, <code>+ABSMASKPITCH</code>, <code>+ANGLEDROLL</code>, <code>+CASTSPRITESHADOW</code>, <code>+NOSPRITESHADOW</code></p>
 <h1 id="render-flags">Render flags</h1>
 <h2 id="availability">Availability</h2>
 <blockquote>
@@ -151,6 +151,14 @@ reaches every client and players who join later.</p>
 <td><code>+ANGLEDROLL</code></td>
 <td>A <code>+ROLLSPRITE</code> roll leans the sprite toward the actor's angle plus <code>AngledRollOffset</code>, the same way from every side, rather than about the line of sight. <code>LeanRoll</code> sets it with <code>+ROLLSPRITE</code> and <code>+STRETCHPIXELS</code>.</td>
 </tr>
+<tr>
+<td><code>+CASTSPRITESHADOW</code></td>
+<td>The actor casts a sprite shadow on the floor under it unless <code>r_actorspriteshadow</code> is <code>0</code>, whatever its render style.</td>
+</tr>
+<tr>
+<td><code>+NOSPRITESHADOW</code></td>
+<td>A monster or player casts no sprite shadow when <code>r_actorspriteshadow 2</code> gives one to every other.</td>
+</tr>
 </tbody>
 </table>
 <p><code>VisibleAngles</code> takes two angles in degrees and <code>VisiblePitch</code> two pitches, the view's direction to the actor
@@ -160,6 +168,12 @@ read the other way round.</p>
 <code>hw_force_cambbpref</code>, under either name. <code>r_force_cambbpref 1</code> ignores both billboard flags.</p>
 <p><code>r_vanillatrans</code>: <code>0</code> never draws a <code>ZDOOMTRANS</code> actor opaque, <code>1</code> always does, <code>-1</code> only the engine's own, <code>2</code> when a
 DEHACKED patch kept the flag on a thing it changed, and <code>3</code> unless a mod's own class has it.</p>
+<p>A sprite shadow is the actor's sprite squashed flat and drawn black on the floor under it, at <code>r_actorspriteshadowalpha</code>
+(0.5) times the actor's alpha. <code>r_actorspriteshadow</code> (&quot;Sprite shadows&quot; in the display options) is <code>0</code> for none, <code>1</code>
+(the default) for <code>+CASTSPRITESHADOW</code> actors only, and <code>2</code> for every monster and player too, unless one is
+<code>+NOSPRITESHADOW</code> or drawn in an additive, subtractive or colour style. Shadows are drawn within
+<code>r_actorspriteshadowdist</code> (1500) of the view. Above <code>0</code>, <code>r_actorspriteshadowfadeheight</code> fades a shadow out as its actor
+rises that far above the floor. Neither a model, a flat sprite nor a wall sprite casts one.</p>
 <h2 id="examples">Examples</h2>
 <pre><code>// A signpost seen only from the front half, leaning forward the way it faces whichever side it is seen from.
 actor LeaningSign
@@ -291,6 +305,22 @@ actor StandingBanner
     Spawn:
         COLU A -1
         Stop
+    }
+}
+</code></pre>
+<pre><code>// A hovering drone whose shadow follows it along the floor and fades as it climbs, with r_actorspriteshadowfadeheight above 0.
+actor ShadowDrone
+{
+    Radius 12
+    Height 16
+    +NOGRAVITY
+    +FLOAT
+    +CASTSPRITESHADOW
+    States
+    {
+    Spawn:
+        SKUL AB 6 Bright
+        Loop
     }
 }
 </code></pre>

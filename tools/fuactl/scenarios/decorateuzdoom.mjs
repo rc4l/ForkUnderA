@@ -205,6 +205,7 @@ export const CHECKS = [
   renderFlagCheck("maskrotation", "UZDoom's masked rotation flags", ["MASKROTATION", "ABSMASKANGLE", "ABSMASKPITCH"], "ABSMASKPITCH"),
   renderFlagCheck("angledroll", "UZDoom's ANGLEDROLL", ["ROLLSPRITE", "ANGLEDROLL"], "ANGLEDROLL"),
   renderFlagCheck("addlightlevel", "UZDoom's ADDLIGHTLEVEL", ["ADDLIGHTLEVEL"], "ADDLIGHTLEVEL"),
+  renderFlagCheck("spriteshadowflags", "UZDoom's sprite shadow flags", ["CASTSPRITESHADOW", "NOSPRITESHADOW"], "NOSPRITESHADOW"),
   { id: "spritelookprops", what: "VisibleAngles, VisiblePitch, LightLevel and AngledRollOffset load, and LeanRoll sets its three flags",
     props: ["VisibleAngles -45, 45", "VisiblePitch -30, 30", "LightLevel 255", "AngledRollOffset 90", "LeanRoll"], states: allFlagsSet(["ROLLSPRITE", "STRETCHPIXELS", "ANGLEDROLL"]) },
   { id: "laxtelefrag", what: "+LAXTELEFRAGDMG lets DamageFactor cut telefrag damage", props: ["Health 1500000", "+SHOOTABLE", "PainChance 0", "DamageFactor 0.5", "+LAXTELEFRAGDMG"],

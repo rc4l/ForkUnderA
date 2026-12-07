@@ -953,6 +953,14 @@ OptionValue VanillaTrans
 	3.0, "Auto (Vanilla Preferred)"
 }
 
+// [Doruk-Aksoy] uzdoom@57e6d84d46: r_actorspriteshadow.
+OptionValue SpriteShadowModes
+{
+	0, "Off"
+	1, "Default"
+	2, "Monsters and players"
+}
+
 // [TP]
 OptionValue ZA_RespawnInvulEffects
 {
@@ -1008,6 +1016,7 @@ OptionMenu "VideoOptions"
 	Option "Stretch short skies",		"r_stretchsky", "OnOff"
 	Option "Use fuzz effect",			"r_drawfuzz", "Fuzziness"
 	Option "Classic Transparency",		"r_vanillatrans", "VanillaTrans"	// [Doruk-Aksoy] uzdoom@e1bb44a9
+	Option "Sprite shadows",		"r_actorspriteshadow", "SpriteShadowModes"	// [Doruk-Aksoy] uzdoom@57e6d84d46
 	Option "Respawn invul effect",		"cl_respawninvuleffect", "ZA_RespawnInvulEffects" // [TP]
 	Option "Use fake contrast",			"r_fakecontrast", "Contrast"
 	Option "Rocket Trails",				"cl_rockettrails", "RocketTrailTypes"

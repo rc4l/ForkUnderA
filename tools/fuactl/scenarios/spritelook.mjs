@@ -37,13 +37,13 @@ export function stationsDecorate(stations, prefix, firstNum, plain = false) {
   })).join("");
 }
 
-// [Doruk-Aksoy] A room with each station's pillars in a row before its own vantage.
+// [Doruk-Aksoy] A room with each station's pillars in a row before its own vantage, a pillar with a `height` placed that far above the floor.
 export function buildStationsWad(stations, { prefix, firstNum, plain = false, lightlevel = 160 }) {
   const m = new UdmfMap();
   m.room(0, 0, stations.length * STATION_WIDTH, 768, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel },
     () => ({ side: { texturemiddle: "STARTAN2" } }));
   stations.forEach((st, s) => st.pillars.forEach((pl, p) =>
-    m.thing({ x: stationX(s) + (p - 1) * SPREAD, y: ROW_Y, angle: pl.angle ?? 270, type: firstNum + s * 3 + p })));
+    m.thing({ x: stationX(s) + (p - 1) * SPREAD, y: ROW_Y, angle: pl.angle ?? 270, type: firstNum + s * 3 + p, ...(pl.height ? { height: pl.height } : {}) })));
   m.thing({ x: stationX(0), y: VIEW_Y, angle: 90, type: 1 });
   return wad([...mapLumps("MAP01", m), { name: "DECORATE", data: stationsDecorate(stations, prefix, firstNum, plain) }]);
 }

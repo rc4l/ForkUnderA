@@ -15230,9 +15230,9 @@ de0361842fb9b086c092650ae02a2acbaefbd273	2021-04-19T15:05:52Z	- removed useless 
 cf30982ddfa935a68079400216501f71be1a112b	2021-04-24T18:31:04Z	Add Polyobj_StopSound special	pending		/
 90381c4ad6020916e669d701b941355c5136a5aa	2021-04-24T18:37:20Z	Allow ACS SpawnDecal zoffset and distance args to be fixed point	pending		/
 a172513535486e870baf2d0328d11bbba32042f7	2021-04-25T02:37:50Z	Expose level_info_t to scripting + helper functions.	pending		/
-5446a1a355077ab95b7abe788eb14a4c38018b8a	2021-04-25T02:40:54Z	Add sprite shadows for the software renderer	pending		/
-15159a3c19ab83b782f6f2211ce05f179d5ada92	2021-04-25T02:40:54Z	Add sprite shadows for the hardware renderer	pending		/
-57e6d84d465bb859aed629a86c96d73e579cd300	2021-04-25T02:40:54Z	Expose sprite shadow options to the Display menu	pending		/
+5446a1a355077ab95b7abe788eb14a4c38018b8a	2021-04-25T02:40:54Z	Add sprite shadows for the software renderer	adapted	flags, cvars and R_ShouldDrawSpriteShadow (ComputeSpriteShadowCast); no software renderer here, so its sprite shadow is our backend's (features/sprites)	b7b6bb90c
+15159a3c19ab83b782f6f2211ce05f179d5ada92	2021-04-25T02:40:54Z	Add sprite shadows for the hardware renderer	adapted	no-file-overlap: hw_sprites.cpp's shadow lives in our backend's features/sprites/spritebuild.cpp DeriveActorSprite: floor z, 0.15 squash, black stencil, no alpha test; casters off the tic stream	b7b6bb90c
+57e6d84d465bb859aed629a86c96d73e579cd300	2021-04-25T02:40:54Z	Expose sprite shadow options to the Display menu	adapted	menudef.txt literal strings (no LANGUAGE ids here): Sprite shadows, SpriteShadowModes	b7b6bb90c
 bfb83abbc2eee0d8473be45243b515307599baf4	2021-04-25T02:46:03Z	Default Heretic's, Hexen's and Strife's default screen wipe styles to match their original counterparts.	pending		/
 a2d3dbf74e3cb6e56437548e20b6f622dbe657a0	2021-04-25T06:06:40Z	- Change `VKHardwareTexture::CreateTexture` to allow a null buffer to be passed. This is used by the software renderer to create an arbitrary texture for screen rendering.	pending		/
 869532538325c27b4226644ff0991c4feee466ad	2021-04-26T06:46:20Z	- fixed saving game to wrong save slot	pending		/
@@ -15555,7 +15555,7 @@ b4d03501aff8b7ff8318f562a00a6ef89adb9eb1	2021-10-03T12:01:27Z	- be a bit more ag
 d35cd9549f3188d8e772c0a10bab8bd3429daff1	2021-10-05T04:53:05Z	Merge branch 'master' of https://github.com/coelckers/gzdoom into lightmaps2	pending		/
 52004f36b4d54d1c2d295a9981485ae87bbaea79	2021-10-05T10:09:00Z	Add sunlight actor for ZDRay	pending		/
 82a303642947fca3128d300820fe84b7940b5aff	2021-10-05T10:17:28Z	Set the ZDRay-specific things to not spawn in the MAPINFO	pending		/
-8d9d56c339c5ac0b9efdee583b684498e74e531b	2021-10-05T11:57:31Z	- push sprite shadows a little back for distance sorting	pending		/
+8d9d56c339c5ac0b9efdee583b684498e74e531b	2021-10-05T11:57:31Z	- push sprite shadows a little back for distance sorting	adapted	no-file-overlap: our sort is features/sprites' sortWho -1 at its actor's height, which ties it just behind its actor	b7b6bb90c
 a8ea5bef00ba3a22c4f05fad1e583843b65c2722	2021-10-06T12:10:22Z	- removed unused static array.	pending		/
 60bf096912952d00988eb825f7f84a33ad2519e4	2021-10-06T18:30:29Z	- fixed palette initialization for single lump fonts (FON2 and BMF)	pending		/
 19aac25f1922f624f19cf0953e3a823a331ea679	2021-10-06T22:13:34Z	- fixed some imprecisions in font luminosity calculation.	pending		/
@@ -16607,7 +16607,7 @@ e97ec4f16741e9edacfb4c5bbee559c8e3188de5	2023-01-24T20:05:56Z	- Greek characters
 1e39202484c18c6d95a9f68d6c880b725a66e565	2023-01-24T21:10:34Z	Added check for invalid class on in-VM instantiation	pending		/
 4c7e9c61938a511210fab5b7844f5b63b2a1e069	2023-01-25T16:32:54Z	Change `CheckValue` to multi-return, due to unsupported out int/bool	pending		/
 2d943218873b53fd7dd818e6a1ef620698152439	2023-01-25T22:41:48Z	Added OnEngineInitialize() for static event handlers	pending		/
-ad49d52b1cae31f8ed8beecfdb1ace69a9b109a5	2023-01-25T22:43:04Z	Add cvars to sprite shadows progressively according to thing <-> floor distance	pending		/
+ad49d52b1cae31f8ed8beecfdb1ace69a9b109a5	2023-01-25T22:43:04Z	Add cvars to sprite shadows progressively according to thing <-> floor distance	adapted	no-file-overlap: r_utility.cpp and hw_sprites.cpp's cvars and fade are spritebuild.cpp's cvars and ComputeSpriteShadowAlpha	b7b6bb90c
 10b6d21ba2ca2b3f9628d8d3c72d75e585e209fa	2023-01-25T22:43:57Z	- new characters for Hexen's BigFont and all of Strife's fonts.	pending		/
 70d355cfa39ecc95b754190213b937819632f43e	2023-01-26T13:52:23Z	Fixed a bug where calling an invalid virtual function would cause a crash.	pending		/
 ec04a959294b166a7f6216fc2170d8a46958c5ca	2023-01-27T17:25:13Z	- validate the buffer size in HWViewpointBuffer::Set2D.	pending		/
