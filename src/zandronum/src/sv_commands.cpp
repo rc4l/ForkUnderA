@@ -2102,6 +2102,10 @@ void SERVERCOMMANDS_MoveThingExact( AActor *actor, ULONG bits, ULONG ulPlayerExt
 // [Doruk-Aksoy] A death's place: a client walks a monster itself between updates and keeps a walking update's rounded coordinates as its last, so one left out or reused put a corpse a unit, or a step of narrow stairs, from the server's.
 void SERVERCOMMANDS_MoveThingExactWhole( AActor *actor, ULONG bits )
 {
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( actor, SNAPLEGACY_EXISTENCE ))
+		return;
+
 	MoveThingExactCommand( actor, bits, MAXPLAYERS, 0, false );
 }
 
@@ -2834,6 +2838,10 @@ void SERVERCOMMANDS_ThingActivate( AActor *pActor, AActor *pActivator, ULONG ulP
 	if ( !EnsureActorHasNetID (pActor) )
 		return;
 
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
 	ServerCommands::ThingActivate command;
 	command.SetActor( pActor );
 	command.SetActivator( pActivator );
@@ -2845,6 +2853,10 @@ void SERVERCOMMANDS_ThingActivate( AActor *pActor, AActor *pActivator, ULONG ulP
 void SERVERCOMMANDS_ThingDeactivate( AActor *pActor, AActor *pActivator, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	if ( !EnsureActorHasNetID (pActor) )
+		return;
+
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	ServerCommands::ThingDeactivate command;
@@ -5288,6 +5300,10 @@ void SERVERCOMMANDS_CancelFade( const ULONG ulPlayer, ULONG ulPlayerExtra, Serve
 //
 void SERVERCOMMANDS_PlayBounceSound( const AActor *pActor, const bool bOnfloor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
+	// [Kaori-Chani] features/net-snapshot: the bounce's own sound already goes as a sound event.
+	if ( zx::netsnapshot::SoundEventsCarry( pActor ))
+		return;
+
 	if ( !EnsureActorHasNetID (pActor) )
 		return;
 

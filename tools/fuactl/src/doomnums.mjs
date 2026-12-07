@@ -33,6 +33,7 @@ export const SPECIAL = Object.freeze({
   Autosave: 15,
   Thing_SetSpecial: 127,
   Thing_Activate: 130,
+  Thing_Deactivate: 131,
   Thing_Remove: 132,
   Thing_Destroy: 133,
   Sector_SetPlaneReflection: 159,

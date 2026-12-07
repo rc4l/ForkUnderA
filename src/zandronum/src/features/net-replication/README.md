@@ -48,6 +48,9 @@ off on a flat floor and a step off on narrow stairs (`netmonsterstairs`). A walk
 floor, before the next tic's `P_ZMovement` raised it there, is first stood on that floor (`ComputeSettledDeathZ`, on a
 server only): the raise came after the send, and every client kept the corpse a step low.
 
+At snapshot level 3 no whole exact move goes out for an actor the snapshot carries, as the
+client holds only its mirror (`netsuppress`).
+
 A moving non-player that `P_XYMovement` stops dead against a block sends its place and velocity whole
 (`SendBlockedStop`, `ComputeSendsBlockedStop`). A joiner whose start is blocked spawns on another and telefrags what
 stands there, and the kickback throws the corpse up to 32 units a tic in a random direction. The server's corpse is

@@ -482,7 +482,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `client_EarthQuake` and `client_SetCameraToTexture` find their actor through `ActorForNetID`,
   and `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from
   level 2 an actor's sounds play there (`netresetsound`). Of the 54 commands that resolve an actor
-  by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still arrive at nolegacy 3 and must
+  by NetID, 39 have senders the snapshot stops (`SuppressesLegacy`, and `SoundEventsCarry` for
+  `PlayBounceSound` while sound events are on), so 15 still arrive at nolegacy 3 and must
   resolve an id whose actor the snapshot owns and `SpawnThing` never made. Sound, blood,
   conversation and scripts keep separate counters, so one window's figures stay comparable across
   them, and a miss records which of three causes it was: `LeftWithin` (the client dropped the
@@ -634,11 +635,20 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `SetThingScale`, `SetThingSpriteOrientation`, `FuaSetActorMaterial` and
     `FuaSetActorUniform` -- which a gated client loses until the props event carries them
     (Phase 6 step 3).
-  - The other misses are **deliberate**, because the snapshot already carries the effect:
-    `ThingActivate` and `ThingDeactivate` on the actor (activation moves the server's actor, and
-    the record carries the state and position that follow). `DamagePlayer`,
-    `DamagePlayerWithType`, `KillPlayer` and `SetPlayerCamera` pass `allowNull`, so only the
-    attacker or camera is lost, not the command; Phase 6 step 3's sweep decides each.
+  - Phase 6 step 3c stops three more where a level-3 client holds no copy for them to reach,
+    the record carrying what follows: `ThingActivate` and `ThingDeactivate` (the full update's
+    too) and `MoveThingExactWhole` (a death's place among its callers) at level 3, and
+    `PlayBounceSound` wherever `SoundEventsCarry` says the bounce's own sound goes as a sound
+    event, from level 2, where the command played it again on the hidden copy (`netsuppress`).
+    - **Not mirrored:** what an `AmbientSound` or `SoundSequence` actor's own `Activate` and
+      `Deactivate` do on a client. From level 2 the server's sounds for it reach the mirror as
+      sound events, and its stop reaches no client, since `S_StopSound` sends one for a player
+      alone (`SendPlayerStopSound`), so a looping sound switched off would play on; at level 2
+      the hidden copy plays its own beside them. This is read from the code, not yet heard, and
+      left to Phase 6 step 3c2's native effects.
+  - The other misses: `DamagePlayer`, `DamagePlayerWithType`, `KillPlayer` and `SetPlayerCamera`
+    pass `allowNull`, so only the attacker or camera is lost, not the command; Phase 6 step 3's
+    sweep decides each.
     `SecretFound` and `SetWeaponAmmoGive` name a player or an inventory item, and a player id
     is excluded from mirroring.
 - `po_man.cpp`, `cl_main.cpp` and `sv_commands.cpp`, the polyobject unit. `DPolyAction::Tick`
