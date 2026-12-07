@@ -4074,7 +4074,8 @@ void SERVERCOMMANDS_DoSectorLightFlicker( ULONG ulSector, LONG lMaxLight, LONG l
 	if ( ulSector >= (ULONG)numsectors )
 		return;
 
-	ServerCommands::DoSectorLightFireFlicker command;
+	// [Kaori-Chani] Stock built a fire flicker, so a client ran one where the server flickered.
+	ServerCommands::DoSectorLightFlicker command;
 	command.SetSector( &sectors[ulSector] );
 	command.SetMaxLight( lMaxLight );
 	command.SetMinLight( lMinLight );
