@@ -11836,7 +11836,7 @@ a40c617478d2fa912bc6e8abb996ba6d8b397f2e	2018-12-24T12:44:08Z	- initialize the i
 dc05220abc7063c7be9cfff2d946bc42275f46e0	2018-12-25T05:18:44Z	- set vid_scalefactor to 1 when using vid_setscale	pending		/
 0584ecf65e04bbae24619d713ca665775c9525c7	2018-12-25T14:27:33Z	- declared Actor's Morph() and UnMorph() functions virtual	pending		/
 1bb2bb31d453ed3f8d144589ace65150f7b834f4	2018-12-25T15:50:11Z	- fix first softpoly frame being empty	pending		/
-d2d684a35a66132473c25b3b7cdde093c4d78f46	2018-12-26T10:49:17Z	Add NOFRICTION and NOFRICTIONBOUNCE flags	pending		/
+d2d684a35a66132473c25b3b7cdde093c4d78f46	2018-12-26T10:49:17Z	Add NOFRICTION and NOFRICTIONBOUNCE flags	ported	also in Zandronum's P_OldXYMovement friction	2421a9f26
 2f7fae2fb043ff9146ba6a9dd48e97be325ec0b4	2018-12-26T10:55:42Z	DamageMobj Refactor	pending		/
 6372cdaa4182d4f9c21f0f359d8e5f95ba20d979	2018-12-26T10:55:42Z	Split off pain chance triggering from ReactToDamage into its own function and gave ZScript access to it.	pending		/
 1e741446d7e15ce91562a7554743b7e88cbfe7dc	2018-12-26T10:55:42Z	Reduced redundancy by putting all function aftermath handling in a subfunction.	pending		/
@@ -11856,7 +11856,7 @@ e04fc026ffdb670ed4d01bf222dd0fe008add40f	2018-12-26T15:58:27Z	Expand UDMF and ZS
 b31f284e289e370f2de49b884b07f932e4cfbcb0	2018-12-27T07:28:09Z	- fixed 3D floor initialization for actor spawning.	pending		/
 f3ae61a2d3ccadc8991077c4d3cdd03f0f8db6aa	2018-12-27T07:49:34Z	- remove some obsolete bit of cruft from the class type system.	pending		/
 23f2a3a7fcc0f413cbf7844ce6553cb4fe607225	2018-12-27T11:01:42Z	- fixed crash  in Actor.Warp() with null destination	pending		/
-071347d7fbdfff87e521ab39409902d73f3efdde	2018-12-27T11:26:33Z	NOFRICTION now applies to Z friction when flying or swimming	pending		/
+071347d7fbdfff87e521ab39409902d73f3efdde	2018-12-27T11:26:33Z	NOFRICTION now applies to Z friction when flying or swimming	ported		2421a9f26
 2e22c01d45cf4231b39017d2798881afb955353a	2018-12-27T11:33:17Z	- moved most content of p_setup.cpp into a MapLoader class.	pending		/
 89ba7236091340012f4078d4e9405cc9ef6b35ef	2018-12-27T11:33:17Z	- moved the content from p_glnodes into the MapLoader class.	pending		/
 733cd5260ab713733cbaa57f097c2c2d0566f0f1	2018-12-27T11:33:18Z	- moved slope creation functions and most initialize-time variables into MapLoader class.	pending		/
@@ -14773,7 +14773,7 @@ b11298afd5c73d62e43cad4e77015f398bde0d75	2020-09-08T03:30:40Z	- rename 'AlwaysCe
 e9af7e7096196a5d88659617d99f8832b6b45f34	2020-09-11T06:36:24Z	Add string table lookup to SECRETS lump handling	pending		/
 e281f992afd84b0c4b4c53c8a47d37258a09b6af	2020-09-12T19:38:56Z	Disallow sound to be played on destroyed actors	pending		/
 776e3b10daedef6d9c7fa23fb5fcf255702d8ed3	2020-09-14T07:47:29Z	- fixed setting of skill level via action special	pending		/
-e74b9f195543ec9d6c114b8d09fb6ce80f7ac908	2020-09-15T13:38:51Z	Add FALLDAMAGE flag and add property to properly apply falling damage… (#1153)	pending		/
+e74b9f195543ec9d6c114b8d09fb6ce80f7ac908	2020-09-15T13:38:51Z	Add FALLDAMAGE flag and add property to properly apply falling damage… (#1153)	ported	flag half; the propermonsterfallingdamage MAPINFO half came earlier (features/mapinfo-propermonsterfallingdamage)	2421a9f26
 0adbb8d631b95f174a5a86224f66c076a63fd119	2020-09-18T18:07:41Z	pass ScriptPosition down to color parser functions	pending		/
 7073bd8f5f4650a56e291096ed9b6f9830251d24	2020-09-18T23:52:03Z	- add missing SPAC constants	pending		/
 89b28911dd75daa10de8321c0923e0ea214583d6	2020-09-19T18:17:40Z	Fixed inability to achieve 100% kills in BTSX E2 MAP06	pending		/
@@ -15109,7 +15109,7 @@ ad6606335486fdc9a27becf477e7f3bb87afd4fb	2021-01-31T11:24:43Z	- oops this was no
 9bd07e5c83ccb50c1d2a3499079c04663a8ff3d0	2021-01-31T12:47:33Z	- improved JIT simple frame error message	pending		/
 421b6a0343d2e3c268fb83a1e8c83db5d2ac8f85	2021-02-02T08:31:20Z	- Fixed "Messages ON" not being printed.	pending		/
 3c5f5f392f22b643d39e9caf43f07958f69b8957	2021-02-02T08:32:40Z	Add progress bar for SDL backend	pending		/
-b5f80bb69c63c09491845851f339639ad47af3da	2021-02-02T08:33:23Z	Hitscan attacks can now hit SPECTRAL actors if the hitscan puff has SPECTRAL flag set	pending		/
+b5f80bb69c63c09491845851f339639ad47af3da	2021-02-02T08:33:23Z	Hitscan attacks can now hit SPECTRAL actors if the hitscan puff has SPECTRAL flag set	ported		2421a9f26
 a2f8b7d0dfe0b901d883d8517c8409abcc48b839	2021-02-02T08:36:06Z	add "hidepartimes" MAPINFO/GameInfo property	pending		/
 ff1b31b10a67b12475028937f650bb21784ba2cd	2021-02-02T09:29:50Z	- fixed continuous integration with Clang	pending		/
 3fe8c4e14385e0765b449e44e2c7d593ea171d3a	2021-02-02T10:52:45Z	- fixed continuous integration on Ubuntu 20.04	pending		/
@@ -15952,7 +15952,7 @@ bc8046ac1ab7f1f07bf0c78c60a56511698e68f6	2022-05-31T08:05:25Z	- fix bad MP start
 a98c1efc2609da0ea4d7c9449957b098e3d3c2f7	2022-05-31T08:14:32Z	Add WorldOffset field	pending		/
 b5b2dd090385ec1f40b45c3e346fe86dbb280c62	2022-05-31T08:46:06Z	Added CanCrossLine virtual for actors.	pending		/
 5afd14fd4d072d7f4c810a32bcb4a15c7a9fdc19	2022-05-31T08:46:06Z	Added a vector to CanCrossLine to indicate the next position the actor will be in if the move succeeds.	pending		/
-748156c846fe4c9d09dfa810bb89ca8e8558e5fa	2022-05-31T08:46:06Z	Optimized CanCrossLine.	pending		/
+748156c846fe4c9d09dfa810bb89ca8e8558e5fa	2022-05-31T08:46:06Z	Optimized CanCrossLine.	adapted	MF8_CROSSLINECHECK's DECORATE name only: it gates ZScript's CanCrossLine virtual, which DECORATE cannot override	2421a9f26
 2c69afa1187f55c2634c67c3ece47d89fd1b4f67	2022-05-31T09:00:10Z	- fixed SDL version check	pending		/
 bb42e541e9b321d9fe705033d896e556772264d6	2022-05-31T10:34:15Z	MASTERNOSEE flag (#1601)	adapted	MASTERNOSEE on the Diligent renderers (gamecopy viewHider); legacy src/gl not touched	bb4fde64c
 cda6394a950df55bffec177f5d46e9c7b16ae956	2022-05-31T13:02:52Z	- added cutscene data  parser	pending		/
@@ -17630,7 +17630,7 @@ bbeaea1ea75ef466b2f0e08b433af43bb8d89f45	2024-09-29T22:09:07Z	- implement anamor
 2c9b8f4eec82e32b0b7771048b3027e213fe5c5e	2024-10-01T14:47:33Z	Fixed problem in CheckForShadows().	pending		/
 e88d912892646e8048131fd2d3555a6b87d1f5b9	2024-10-01T14:48:07Z	ID24 interlevel lumps implementation	pending		/
 59b567689a8cc971c43e513fc5ae5a692516b441	2024-10-01T14:48:07Z	make the broken ID24 levelnums work somehow so that Legacy of Rust's intermissions play.	pending		/
-f13bc09840c1c215587fba2fd40e22f16a9c076b	2024-10-01T14:53:11Z	Add bIsPuff flag	pending		/
+f13bc09840c1c215587fba2fd40e22f16a9c076b	2024-10-01T14:53:11Z	Add bIsPuff flag	ported		2421a9f26
 83165dccbf345172464c677391b2dc530f277e1e	2024-10-01T14:53:11Z	Add damagesource	pending		/
 f8b68a692768a3eb91b9a4c49fef473aa6255d0f	2024-10-01T14:53:11Z	Serialize damagesource, fix bad character in actor.zs	pending		/
 1392db2f5bd9e821aefcb174a7438592c8633d43	2024-10-01T14:53:11Z	Made DamageSource and bIsPuff readonly	pending		/
@@ -17788,7 +17788,7 @@ fb660fa3c196754393b437ac26bd451a1699b07c	2024-12-05T09:14:46Z	- allow forks to s
 325817afdfef647a206488b7ee4a08d4eb3da299	2024-12-12T20:18:53Z	remove version check for array type fix, to prevent crashes/etc with bad types	pending		/
 e82c7d242825a746fa4bd10cdf14aeefa1ebcac3	2024-12-13T19:46:48Z	remove "DECORATE" from error string	pending		/
 5b38eb5fc51caeb2e6cccbe08eb4476e20c682e8	2024-12-16T09:39:44Z	g4.15pre	pending		/
-d61ec1722a4015c41153fe7a4b5b314e38241589	2024-12-16T20:12:25Z	Fix damage being skipped for spectral puffs	pending		/
+d61ec1722a4015c41153fe7a4b5b314e38241589	2024-12-16T20:12:25Z	Fix damage being skipped for spectral puffs	ported		2421a9f26
 1d7763864ba4c4bb772a67c9a0c1371e736aba88	2024-12-17T19:18:30Z	- language update	pending		/
 4963aea0e822adcb3fc60d6d641d20885fc16f79	2024-12-19T10:53:50Z	- add a 1:1.2 ratio min-scale mode	pending		/
 0a375f2a6d3292520c8c1822ac81fcaa05676428	2024-12-19T10:55:11Z	- add menu option for new 1:1.2 minimal scaling mode	pending		/

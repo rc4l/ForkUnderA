@@ -315,6 +315,11 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF9, COMPATSOULCOUNT, AActor, flags9),	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 	DEFINE_FLAG(MF9, NOSECTORDAMAGE, AActor, flags9),	// [Doruk-Aksoy] uzdoom@34dc20451
 	DEFINE_FLAG(MF9, FORCESECTORDAMAGE, AActor, flags9),
+	DEFINE_FLAG(MF8, NOFRICTION, AActor, flags8),	// [Doruk-Aksoy] uzdoom@d2d684a3
+	DEFINE_FLAG(MF8, NOFRICTIONBOUNCE, AActor, flags8),
+	DEFINE_FLAG(MF8, FALLDAMAGE, AActor, flags8),	// [Doruk-Aksoy] uzdoom@e74b9f19
+	DEFINE_FLAG(MF8, CROSSLINECHECK, AActor, flags8),	// [Doruk-Aksoy] uzdoom@748156c8: it turns on ZScript's CanCrossLine, which DECORATE cannot override.
+	DEFINE_FLAG(MF9, ISPUFF, AActor, flags9),	// [Doruk-Aksoy] uzdoom@f13bc098
 
 	// [MGOOOOOO] ZandroX's own fua_flags word. The ripper set -- see features/ripper/README.md.
 	DEFINE_FLAG(FUAF, NORIPSOUND, AActor, fua_flags),
