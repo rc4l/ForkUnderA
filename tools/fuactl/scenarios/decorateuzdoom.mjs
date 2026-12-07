@@ -599,7 +599,7 @@ export const CHECKS = [
   { id: "invokerdot", what: "invoker.x and self.x read and written, stateinfo's fields in an actor's state, invoker in A_JumpIf", fua: true, vars: ["var int user_n;", "var int user_a[3];"],
     states: ["TNT1 A 0 { user_n = 3; invoker.user_n += 2; self.user_n++; invoker.user_a[1] = 9; angle = 30; }", need("user_n == 6 && invoker.user_n == 6 && self.user_n == 6"),
       need("invoker.user_a[1] == 9 && user_a[1] == 9 && invoker.angle == 30 && self.angle == 30"), need("stateinfo.mStateType == 0 && stateinfo.mPSPIndex == 0"),
-      "TNT1 A 0 A_JumpIf(stateinfo, 1)", 'TNT1 A 0 A_Jump(256, "Failed")', 'TNT1 A 0 A_JumpIf(invoker == self && stateinfo, "Passed")'] },
+      "TNT1 A 0 A_JumpIf(stateinfo, 2)", 'TNT1 A 0 A_Jump(256, "Failed")', 'TNT1 A 0 A_JumpIf(invoker == self && stateinfo, "Passed")'] },
   // [Doruk-Aksoy] Ours only: an item's chain writes and reads its own variable through invoker, leaving its taker's of that name alone, and reads as a chain.
   { id: "invokeritemdot", what: "invoker.user_c written and read in an item's Pickup chain, the taker's own untouched", fua: true, vars: ["var int user_c;"],
     defs: invokerPickup("ZxInvDotItem", "invokeritemdot", ["TNT1 A 0 { invoker.user_c = 4; invoker.user_c *= 2; }",
