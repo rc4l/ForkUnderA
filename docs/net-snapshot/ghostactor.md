@@ -391,8 +391,10 @@ Lookups:
   keeps a per-tic retry out of the lookup line.
 - `ResolveThroughMirror`: the client's actor lookup for a command that may address a mirrored
   entity, counted by command name, so a command arriving for a hidden actor is answered with its
-  mirror rather than dropped. A stick and a property set (`ghost_MirrorHoldsCommand`) take a
-  standing mirror, uncounted, when no legacy actor holds the id.
+  mirror rather than dropped: the ten sound, blood and conversation commands
+  `ghost_CommandAcceptsGhost` admits, and the four stand-ins (`ghost_StandInCommand`). A stick
+  and a property set (`ghost_MirrorHoldsCommand`) take a standing mirror, uncounted, when no
+  legacy actor holds the id.
 - `MirrorPlayerNum`: the player a mirror stands in for, or -1, since a mirror's NetID is 0. The
   game copy's sprite path reads it for a player mirror's skin, a mirror carrying no `player_t`.
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the
@@ -441,9 +443,9 @@ Lookups:
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
 - `ActorForNetID`: the actor a script's net id names, the legacy actor holding it, else a mirror
-  that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID` and
-  `client_EarthQuake`'s centre resolve through it, and a server or single player keeps the
-  legacy lookup.
+  that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID`,
+  `client_EarthQuake`'s centre and `client_SetCameraToTexture`'s camera resolve through it, and
+  a server or single player keeps the legacy lookup.
 - `DrawnPlayerActor`: the actor this client draws for a player, at level 3 its mirror where it has
   one (`ComputeReadsPlayerMirror`), else its pawn, as levels 1 and 2 keep. The local player and the
   one viewed through never have a mirror, so their own client reads the pawn.

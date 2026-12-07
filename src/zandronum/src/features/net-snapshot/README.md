@@ -471,24 +471,27 @@ Each hook is one call from a stock file into the module, listed here as it lands
     must mask the kind: counting every `SVC2_MOVERSOUND` counts the ceiling's too, which made
     four plat sends read as eighteen.
 - `cl_main.cpp`, `CLIENT_ReadActorFromNetID`: an id with no legacy actor falls back to
-  `MirrorForNetID`, for the eight commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
-  `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `SpawnBlood`, `SpawnBloodSplatter`,
-  `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
-  and `ACSSendString`, a monster's `WeaponRailgun` and a player's `SetPlayerCamera`
-  (`ghost_StandInCommand`), to a mirror that stands in for its actor. `FuaThingStick` and
-  `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too, uncounted, for
-  features/sticky's stick and `StickHostAlpha`, the one property `SuppressesLegacyProperty` lets
-  through at level 3.
-  `client_EarthQuake` and `client_SetCameraToTexture` find their actor through `ActorForNetID`,
-  and `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from
-  level 2 an actor's sounds play there (`netresetsound`). Of the 54 commands that resolve an actor
-  by NetID, 39 have senders the snapshot stops (`SuppressesLegacy`, and `SoundEventsCarry` for
-  `PlayBounceSound` while sound events are on), so 15 still arrive at nolegacy 3 and must
-  resolve an id whose actor the snapshot owns and `SpawnThing` never made. Sound, blood,
-  conversation and scripts keep separate counters, so one window's figures stay comparable across
-  them, and a miss records which of three causes it was: `LeftWithin` (the client dropped the
-  entity and the server's ack has not caught up), else `GhostPresent` (the ghost is here without a
-  mirror), else never known -- in that order, a departed ghost being absent too.
+  `MirrorForNetID`, for the ten commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
+  `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `FuaSoundPitch`, `FuaSoundActorAt`,
+  `SpawnBlood`, `SpawnBloodSplatter`, `SpawnBloodSplatter2` and `StartConversation` -- and, for the
+  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun` and a player's
+  `SetPlayerCamera` (`ghost_StandInCommand`), to a mirror that stands in for its actor.
+  `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too,
+  uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
+  `SuppressesLegacyProperty` lets through at level 3. `client_EarthQuake` and
+  `client_SetCameraToTexture` find their actor through `ActorForNetID`, and
+  `SVC2_STOPALLSOUNDSONTHING` stops the mirror's sounds too (`StopMirrorSounds`), as from level 2 an
+  actor's sounds play there (`netresetsound`). Of the 63 generated commands that resolve an actor by
+  NetID (62 with an actor field of their own, and `SoundActorIfNotPlaying`, which inherits
+  `SoundActor`'s), 41 have senders that stop at nolegacy 3 for an actor the snapshot carries,
+  `SetWeaponAmmoGive` is never sent, and 21 still arrive there, where `SpawnThing` never made the
+  actor: the ten above, the four stand-ins, the two a mirror holds, and five that name a player (the
+  misses below). One of the 41, `FuaThingBurrow`, stops in its one caller, `SendThingBurrow`, rather
+  than in `SERVERCOMMANDS_FuaThingBurrow`. Sound, blood, conversation and scripts keep separate
+  counters, so one window's figures stay comparable across them, and a miss records which of three
+  causes it was: `LeftWithin` (the client dropped the entity and the server's ack has not caught
+  up), else `GhostPresent` (the ghost is here without a mirror), else never known -- in that order,
+  a departed ghost being absent too.
   - **A mirror stands in for its actor** (`MirrorStandsIn`) when no legacy actor holds its id on
     this client, `ComputeMirrorMayCollide`'s rule: at level 3, and never where a hidden legacy
     copy holds the id, which stays the actor below it. Such a mirror is what scripts' net ids
@@ -644,13 +647,17 @@ Each hook is one call from a stock file into the module, listed here as it lands
       `Deactivate` do on a client. From level 2 the server's sounds for it reach the mirror as
       sound events, and its stop reaches no client, since `S_StopSound` sends one for a player
       alone (`SendPlayerStopSound`), so a looping sound switched off would play on; at level 2
-      the hidden copy plays its own beside them. This is read from the code, not yet heard, and
-      left to Phase 6 step 3c2's native effects.
-  - The other misses: `DamagePlayer`, `DamagePlayerWithType`, `KillPlayer` and `SetPlayerCamera`
-    pass `allowNull`, so only the attacker or camera is lost, not the command; Phase 6 step 3's
-    sweep decides each.
-    `SecretFound` and `SetWeaponAmmoGive` name a player or an inventory item, and a player id
-    is excluded from mirroring.
+      the hidden copy plays its own beside them. This is read from the code, not yet heard;
+      Phase 6 step 3c2 takes it, with a fail-first on a client's channels on the actor after a
+      server `Thing_Deactivate`.
+  - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the five commands
+    that name a player, whose id is never mirrored:
+    - `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` pass `allowNull`, so only the
+      attacker is lost: a level-3 client's dying view doesn't turn to a monster that killed it
+      (`P_DeathThink` reads `player->attacker`).
+    - `FuaSetPlayerField` names the player's pawn.
+    - `SecretFound` resolves a player, but a monster or a script's activator gets only a
+      warning, the count coming from `SetMapNumFoundSecrets`.
 - `po_man.cpp`, `cl_main.cpp` and `sv_commands.cpp`, the polyobject unit. `DPolyAction::Tick`
   becomes a wrapper -- `SnapCapture`, the class's `TickPoly`, then `SnapCapture` unless
   euthanized -- and each of the four classes' `Tick` is now `TickPoly`, which is the whole of
