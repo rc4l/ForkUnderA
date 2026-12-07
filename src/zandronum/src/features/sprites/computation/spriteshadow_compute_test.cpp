@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include "features/sprites/computation/spriteshadow_compute.h"
 #include "features/sprites/computation/spritestyle_compute.h"
 
@@ -108,4 +110,29 @@ TEST(SpriteShadow, AlphaFadesWithHeightAboveTheFloor)
 	EXPECT_FLOAT_EQ(0.25f, ComputeSpriteShadowAlpha(1.f, 0.5f, 100.f, 25.0));
 	EXPECT_FLOAT_EQ(0.f, ComputeSpriteShadowAlpha(1.f, 0.5f, 100.f, 80.0));
 	EXPECT_FLOAT_EQ(0.6f, ComputeSpriteShadowAlpha(1.f, 0.5f, 100.f, -10.0)) << "below its floor, darker than the cap";
+}
+
+// [Doruk-Aksoy] The shadow must land just behind its actor in a back-to-front sort, however far away the pair stands.
+TEST(SpriteShadowCompute, ShadowSortsJustBeyondItsActor)
+{
+	for (float far : { 10.f, 1000.f, 30000.f })
+	{
+		float x = far, y = 0.f, z = 0.f;
+		ComputeSpriteShadowSortPoint(0.f, 0.f, 0.f, x, y, z);
+		EXPECT_GT(x * x, far * far);
+		EXPECT_NEAR(x - far, kSpriteShadowSortPush, far * 1e-6f + 1e-4f);
+	}
+	float x = 3.f, y = 4.f, z = 0.f;
+	ComputeSpriteShadowSortPoint(0.f, 0.f, 0.f, x, y, z);
+	EXPECT_NEAR(std::sqrt(x * x + y * y), 5.f + kSpriteShadowSortPush, 1e-5f);
+}
+
+// [Doruk-Aksoy] An actor at the view itself has no beyond, and its shadow stays put rather than taking a NaN.
+TEST(SpriteShadowCompute, ShadowAtTheViewStaysPut)
+{
+	float x = 7.f, y = -2.f, z = 1.f;
+	ComputeSpriteShadowSortPoint(7.f, -2.f, 1.f, x, y, z);
+	EXPECT_EQ(x, 7.f);
+	EXPECT_EQ(y, -2.f);
+	EXPECT_EQ(z, 1.f);
 }

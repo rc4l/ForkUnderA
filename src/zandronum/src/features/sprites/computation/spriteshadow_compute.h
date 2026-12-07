@@ -35,6 +35,12 @@ bool ComputeSpriteShadowInRange(double dx, double dy, double dz, double maxDist)
 // [Doruk-Aksoy] uzdoom@ad49d52b1c: the shadow's alpha, the actor's times r_actorspriteshadowalpha, thinned over r_actorspriteshadowfadeheight above the floor when that is above 0.
 float ComputeSpriteShadowAlpha(float trans, float shadowAlpha, float fadeHeight, double heightAboveFloor);
 
+// [Doruk-Aksoy] How far beyond its actor a shadow sorts, enough to tell apart in a squared distance across a map.
+const float kSpriteShadowSortPush = 0.0625f;
+
+// [Doruk-Aksoy] uzdoom@8d9d56c339: a shadow's sort point, its actor's (x, y, z) moved kSpriteShadowSortPush away from the view, unmoved at the view itself.
+void ComputeSpriteShadowSortPoint(float viewX, float viewY, float viewZ, float &x, float &y, float &z);
+
 }} // namespace zx::sprites
 
 #endif // ZX_SPRITESHADOW_COMPUTE_H
