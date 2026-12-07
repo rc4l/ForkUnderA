@@ -1337,6 +1337,7 @@ static zx::decorateuzdoom::EqOperand EqOperandOf(int type)
 	case VAL_String:	return zx::decorateuzdoom::kEqString;
 	case VAL_Sound:		return zx::decorateuzdoom::kEqSound;
 	case VAL_Color:		return zx::decorateuzdoom::kEqColor;
+	case VAL_Object:	return zx::decorateuzdoom::kEqObject;
 	default:			return zx::decorateuzdoom::kEqOther;
 	}
 }
@@ -1400,6 +1401,7 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 	case zx::decorateuzdoom::kEqCompareText:	equal = zx::decorateuzdoom::ComputeTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
 	case zx::decorateuzdoom::kEqCompareNameText:	equal = zx::decorateuzdoom::ComputeNameTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
 	case zx::decorateuzdoom::kEqCompareRaw:		equal = l.Int == r.Int; break;
+	case zx::decorateuzdoom::kEqComparePointer:	equal = l.pointer == r.pointer; break;
 	default:
 		// Implement pointer comparison
 		ret.Int = 0;

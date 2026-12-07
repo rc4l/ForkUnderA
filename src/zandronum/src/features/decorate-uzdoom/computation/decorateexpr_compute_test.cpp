@@ -33,6 +33,14 @@ TEST(EqualityKind, SoundsAndColoursCompareOnlyWithTheirOwnKind)
 	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqOther, kEqOther));
 }
 
+TEST(EqualityKind, TwoPointersCompareByWhatTheyPointAtAndNotWithANumber)
+{
+	EXPECT_EQ(kEqComparePointer, ComputeEqualityKind(kEqObject, kEqObject));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqObject, kEqInt));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqFloat, kEqObject));
+	EXPECT_EQ(kEqCompareInvalid, ComputeEqualityKind(kEqObject, kEqOther));
+}
+
 TEST(StateByOffset, CountsOnFromTheFrameWithinTheClassStates)
 {
 	EXPECT_EQ(5, ComputeStateByOffset(3, 2, 10));

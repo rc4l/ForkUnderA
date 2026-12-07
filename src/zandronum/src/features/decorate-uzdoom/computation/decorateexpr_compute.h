@@ -17,6 +17,7 @@ enum EqOperand
 	kEqString,
 	kEqSound,
 	kEqColor,
+	kEqObject,	// [Doruk-Aksoy] A pointer: self, invoker or stateinfo.
 	kEqOther,
 };
 
@@ -30,6 +31,7 @@ enum EqKind
 	kEqCompareText,	// [Doruk-Aksoy] Two strings, by text, case-sensitively as UZDoom's string ==.
 	kEqCompareNameText,	// [Doruk-Aksoy] A string with a name, the string made a name as UZDoom's compare makes it, so case-insensitively.
 	kEqCompareRaw,	// [Doruk-Aksoy] Two sounds or two colours, by their numbers.
+	kEqComparePointer,	// [Doruk-Aksoy] Two pointers, by what they point at.
 };
 
 // [Doruk-Aksoy] The comparison two sides take, invalid where UZDoom's DECORATE has none.

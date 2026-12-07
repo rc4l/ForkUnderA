@@ -422,7 +422,7 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 			// [overlay] Track the executing layer so A_Overlay(0, ...) / OverlayID() resolve.
 			int savedLayer = g_currentPSpriteLayer;
 			g_currentPSpriteLayer = position;
-			bool actionResult = state->CallAction(player->mo, layerOwner);
+			bool actionResult = state->CallAction(player->mo, layerOwner, NULL, true, position);
 			g_currentPSpriteLayer = savedLayer;
 
 			// [overlay] The action may have destroyed this very layer (e.g. A_ClearOverlays);
