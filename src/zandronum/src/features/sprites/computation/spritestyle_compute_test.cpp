@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <math.h>
+
 using namespace zx::sprites;
 
 namespace {
@@ -132,6 +134,35 @@ TEST(SpriteStyle, OnlyAnOpaqueParticleThatIsNotSmoothIsAlphaTested)
 	EXPECT_TRUE(ComputeParticleAlphaTested(1, 1.f));
 	EXPECT_FALSE(ComputeParticleAlphaTested(2, 1.f));
 	EXPECT_FALSE(ComputeParticleAlphaTested(0, 0.5f));
+}
+
+// [Doruk-Aksoy] A square particle with the sprite border would draw a smaller, soft-edged square than UZDoom's solid one.
+TEST(SpriteStyle, ASquareParticleKeepsItsEdgesWhereRoundAndSmoothOnesTakeTheBorder)
+{
+	EXPECT_FALSE(ComputeParticleTextureExpanded(0));
+	EXPECT_TRUE(ComputeParticleTextureExpanded(1));
+	EXPECT_TRUE(ComputeParticleTextureExpanded(2));
+}
+
+// [Doruk-Aksoy] Old GL's size/4 drew a square particle 1.75 times UZDoom's.
+TEST(SpriteStyle, AParticleIsSizedPerStyleAsUZDoomSizesIt)
+{
+	EXPECT_FLOAT_EQ(ComputeParticleExtents(7.f, 0, 1.f, 0.f, 1.f).dz, 1.f);
+	EXPECT_FLOAT_EQ(ComputeParticleExtents(7.f, 1, 1.f, 0.f, 1.f).dz, 1.3f);
+	EXPECT_FLOAT_EQ(ComputeParticleExtents(7.f, 2, 1.f, 0.f, 1.f).dz, 2.5f);
+	EXPECT_FLOAT_EQ(ComputeParticleExtents(7.f, 5, 1.f, 0.f, 1.f).dz, 1.f);
+}
+
+// [Doruk-Aksoy] Its width runs across the view, the y reach stretched and the whole shrunk by the root of the stretch.
+TEST(SpriteStyle, AParticleSpansAcrossTheViewAndShrinksForStretchedPixels)
+{
+	const ParticleExtents flat = ComputeParticleExtents(7.f, 0, 1.f, 0.6f, 0.8f);
+	EXPECT_FLOAT_EQ(flat.dx, 0.8f);
+	EXPECT_FLOAT_EQ(flat.dy, 0.6f);
+	const ParticleExtents tall = ComputeParticleExtents(7.f, 0, 1.2f, 1.f, 0.f);
+	EXPECT_FLOAT_EQ(tall.dz, 1.f / sqrtf(1.2f));
+	EXPECT_FLOAT_EQ(tall.dy, 1.2f / sqrtf(1.2f));
+	EXPECT_FLOAT_EQ(tall.dx, 0.f);
 }
 
 TEST(SpriteStyle, BlendModesAsTheBackendDrawsThem)

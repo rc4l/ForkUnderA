@@ -1608,52 +1608,60 @@ SoundHandle OpenALSoundRenderer::LoadSoundRaw(BYTE *sfxdata, int length, int fre
 
 SoundHandle OpenALSoundRenderer::LoadSound(BYTE* sfxdata, int length)
 {
+    // [Doruk-Aksoy] Decoded and then made into a buffer, the two halves the level's precache runs on different threads.
+    DecodedSound decoded;
+    DecodeSound(sfxdata, length, decoded);
+    return LoadDecodedSound(decoded);
+}
+
+bool OpenALSoundRenderer::DecodeSound(const BYTE* sfxdata, int length, DecodedSound &out)
+{
     // [OpenAL] ZandroX's 3.2.1 SoundRenderer interface has no explicit default
     // loop points, so always derive them from the sample's own loop tags.
-    const int def_loop_start = -1, def_loop_end = -1;
-    SoundHandle retval = { NULL };
     MemoryReader reader((const char*)sfxdata, length);
-    ALenum format = AL_NONE;
+    FindLoopTags(sfxdata, length, &out.loopStart, &out.loopStartSet, &out.loopEnd, &out.loopEndSet);
+
+    out.state = DecodedSound::Failed;
+    SoundDecoder* decoder = CreateDecoder(&reader);
+    if (!decoder) return true;
+
     ChannelConfig chans;
     SampleType type;
-    int srate;
-    unsigned int loop_start = 0, loop_end = ~0u;
-    bool startass = false, endass = false;
-    
-	if (def_loop_start < 0)
-	{
-		FindLoopTags(sfxdata, length, &loop_start, &startass, &loop_end, &endass);
-	}
-	else
-	{
-		loop_start = def_loop_start;
-		loop_end = def_loop_end;
-		startass = endass = true;
-	}
+    decoder->getInfo(&out.rate, &chans, &type);
+    const ZxSampleFormat sf = ComputeSampleFormat(chans, type);
+    out.format = sf.format;
+    out.sampleSize = sf.sampleSize;
+    out.channels = chans;
+    out.sampleType = type;
+    if (out.format == AL_NONE)
+    {
+        out.state = DecodedSound::Unsupported;
+        delete decoder;
+        return true;
+    }
 
-    SoundDecoder* decoder = CreateDecoder(&reader);
-    if (!decoder) return retval;
+    out.samples = decoder->readAll();
+    out.state = DecodedSound::Ready;
+    delete decoder;
+    return true;
+}
 
-    decoder->getInfo(&srate, &chans, &type);
-    ZxSampleFormat sf = ComputeSampleFormat(chans, type);
-    format = sf.format;
-    int samplesize = sf.sampleSize;
-
-    if (format == AL_NONE)
+SoundHandle OpenALSoundRenderer::LoadDecodedSound(DecodedSound &decoded)
+{
+    SoundHandle retval = { NULL };
+    if (decoded.state == DecodedSound::Unsupported)
     {
         /*Printf("Unsupported audio format: %s, %s\n", GetChannelConfigName(chans),
                GetSampleTypeName(type));*/
-        Printf("Unsupported audio format: %d, %d\n", chans, type);
-
-        delete decoder;
+        Printf("Unsupported audio format: %d, %d\n", decoded.channels, decoded.sampleType);
         return retval;
     }
+    if (decoded.state != DecodedSound::Ready) return retval;
 
-    TArray<char> data = decoder->readAll();
-
+    const TArray<char> &data = decoded.samples;
     ALuint buffer = 0;
     alGenBuffers(1, &buffer);
-    alBufferData(buffer, format, &data[0], data.Size(), srate);
+    alBufferData(buffer, decoded.format, &data[0], data.Size(), decoded.rate);
 
     ALenum err;
     if ((err = getALError()) != AL_NO_ERROR)
@@ -1661,14 +1669,13 @@ SoundHandle OpenALSoundRenderer::LoadSound(BYTE* sfxdata, int length)
         Printf("Failed to buffer data: %s\n", alGetString(err));
         alDeleteBuffers(1, &buffer);
         getALError();
-        delete decoder;
         return retval;
     }
-    
-	const unsigned int samples = data.Size() / samplesize;
-	ZxLoopPoints lp = ComputeLoopPoints(loop_start, loop_end, startass, endass, srate, samples);
-	loop_start = lp.start;
-	loop_end = lp.end;
+
+	const unsigned int samples = data.Size() / decoded.sampleSize;
+	ZxLoopPoints lp = ComputeLoopPoints(decoded.loopStart, decoded.loopEnd, decoded.loopStartSet, decoded.loopEndSet, decoded.rate, samples);
+	const unsigned int loop_start = lp.start;
+	const unsigned int loop_end = lp.end;
 
 	if (ComputeShouldSetLoopPoints(loop_start, loop_end, !!AL.SOFT_loop_points))
 	{
@@ -1679,7 +1686,6 @@ SoundHandle OpenALSoundRenderer::LoadSound(BYTE* sfxdata, int length)
 	}
 
     retval.data = MAKE_PTRID(buffer);
-    delete decoder;
     return retval;
 }
 

@@ -110,7 +110,6 @@ The FON2 header is followed by variable length data:
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a font's colour tables made on the pool
-#include "features/handoff/seam.h"   // [Doruk-Aksoy] OnMainThread, the one thread the pool takes jobs from
 #include <cstddef>
 #include <functional>
 
@@ -846,8 +845,7 @@ void FFont::LoadLuminosityTranslations ()
 		zx::truecolorfont::ComputeLuminosityColorTable(parms[i], minLum, maxLum, &tables[size_t(i) * 256]);
 		zx::truecolorfont::ComputePaletteIndices(&tables[size_t(i) * 256], &indices[size_t(i) * 256], pick);
 	};
-	if (zx::handoff::OnMainThread()) zx::jobs::Pool().ParallelFor(colors, make);
-	else for (int i = 0; i < colors; i++) make(i, 0);
+	zx::jobs::ParallelForHere(colors, make);
 
 	FRemapTable remap(256);
 	Ranges.Clear();

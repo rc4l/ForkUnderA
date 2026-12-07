@@ -81,6 +81,7 @@ static_assert(ZX_CHAN_OVERLAP == CHAN_OVERLAP, "channel mirror out of sync");
 static_assert(ZX_CHAN_EVICTED == CHAN_EVICTED && ZX_CHAN_QUEUED == CHAN_QUEUED, "channel mirror out of sync");
 static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 
+#include <cstddef>
 #include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
@@ -88,6 +89,8 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include <vector>
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the sound hooks
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
+#include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
 
 // MACROS ------------------------------------------------------------------
 
@@ -641,6 +644,82 @@ void S_Start ()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Each lump's samples decoded ahead by S_PredecodeSounds for S_LoadSound to make into its buffer, kept for one precache only.
+static std::unordered_map<int, SoundRenderer::DecodedSound> s_predecoded;
+
+// [Doruk-Aksoy] The sounds S_CacheSound would load for sfx: each of a random header's choices, or the end of its links, and none for a player's reserved name.
+static void S_CollectCachedSounds (sfxinfo_t *sfx, std::vector<sfxinfo_t *> &out)
+{
+	if (sfx->bPlayerReserve) return;
+	if (sfx->bRandomHeader)
+	{
+		int count = 0;
+		const WORD *choices = S_RandomSoundChoices(sfx, count);
+		for (int i = 0; i < count; ++i) S_CollectCachedSounds(&S_sfx[choices[i]], out);
+		return;
+	}
+	while (sfx->link != sfxinfo_t::NO_LINK) sfx = &S_sfx[sfx->link];
+	out.push_back(sfx);
+}
+
+// [Doruk-Aksoy] The level's unloaded sound files decoded on the loading thread's pool before the precache loads them one by one, as decoding them in turn took a second of DnD's level start.
+static void S_PredecodeSounds ()
+{
+	s_predecoded.clear();
+	if (GSnd == NULL || GSnd->IsNull()) return;
+
+	std::vector<sfxinfo_t *> cached;
+	for (unsigned int i = 1; i < S_sfx.Size(); ++i)
+	{
+		if (S_sfx[i].bUsed) S_CollectCachedSounds(&S_sfx[i], cached);
+	}
+
+	// [Doruk-Aksoy] Each lump once, read here as S_LoadSound reads it, and only those its decoder would take.
+	std::vector<int> lumps;
+	std::vector<std::vector<BYTE>> bytes;
+	for (sfxinfo_t *sfx : cached)
+	{
+		const int lump = sfx->lumpnum;
+		if (sfx->data.isValid() || lump < 0 || s_predecoded.count(lump)) continue;
+		const int size = Wads.LumpLength(lump);
+		if (size <= 0) continue;
+		std::vector<BYTE> data(size);
+		Wads.OpenLumpNum(lump).Read(data.data(), size);
+		s_predecoded[lump];
+		if (zx::sound::ComputeSoundLumpKind(data.data(), size, sfx->bLoadRAW) != zx::sound::SoundLumpKind::Decoded) continue;
+		lumps.push_back(lump);
+		bytes.push_back(std::move(data));
+	}
+	s_predecoded.clear();
+	if (lumps.empty()) return;
+
+	std::vector<SoundRenderer::DecodedSound> decoded(lumps.size());
+	std::vector<char> made(lumps.size(), 0);
+	auto decode = [&](int i, int) { made[i] = GSnd->DecodeSound(bytes[i].data(), (int)bytes[i].size(), decoded[i]); };
+	// [Doruk-Aksoy] The first on this thread, so the decoders' libraries start here in their usual order before the pool's threads open files.
+	decode(0, 0);
+	const int rest = (int)lumps.size() - 1;
+	auto decodeRest = [&](int i, int lane) { decode(i + 1, lane); };
+	if (made[0] && rest > 0)
+	{
+		zx::jobs::ParallelForHere(rest, decodeRest);
+	}
+	for (size_t i = 0; i < lumps.size(); i++)
+	{
+		if (made[i]) s_predecoded[lumps[i]] = std::move(decoded[i]);
+	}
+}
+
+// [Doruk-Aksoy] A decoder's sound made into its buffer, from the precache's decode of the lump when there is one, else decoded here.
+static SoundHandle S_LoadPredecoded (int lump, BYTE *sfxdata, int size)
+{
+	auto it = s_predecoded.find(lump);
+	if (it == s_predecoded.end()) return GSnd->LoadSound(sfxdata, size);
+	const SoundHandle handle = GSnd->LoadDecodedSound(it->second);
+	s_predecoded.erase(it);
+	return handle;
+}
+
 void S_PrecacheLevel ()
 {
 	ZX_ZONE("load/precache_sounds");   // [rc4l] the level's sounds loaded ahead
@@ -672,6 +751,7 @@ void S_PrecacheLevel ()
 		// Must run before the cache/unload loops below.
 		FUA_MarkCachedSounds();
 
+		S_PredecodeSounds();
 		unsigned int cached = 0;
 		for (i = 1; i < S_sfx.Size(); ++i)
 		{
@@ -681,6 +761,7 @@ void S_PrecacheLevel ()
 				cached++;
 			}
 		}
+		s_predecoded.clear();
 		// [ForkUnderA]
 		if (FUA_CachingMode() > 0)
 			Printf ("FUA caching: %u sounds precached\n", cached);
@@ -1615,22 +1696,23 @@ sfxinfo_t *S_LoadSound(sfxinfo_t *sfx)
 			BYTE *sfxdata = new BYTE[size];
 			sfxstart = sfxdata;
 			wlump.Read(sfxdata, size);
-			SDWORD dmxlen = LittleLong(((SDWORD *)sfxdata)[1]);
+			// [Doruk-Aksoy] Told apart by the helper the level's precache also asks, so it decodes ahead only what reaches the decoder here.
+			const zx::sound::SoundLumpKind kind = zx::sound::ComputeSoundLumpKind(sfxdata, size, sfx->bLoadRAW);
 
 			// If the sound is voc, use the custom loader.
 			// [rc4l] uzdoom@d55dfcdb1: size, not len. A Creative Voice File has no DMX length field,
 			// so `len` here was four bytes of VOC header text read as an integer.
-			if (strncmp ((const char *)sfxdata, "Creative Voice File", 19) == 0)
+			if (kind == zx::sound::SoundLumpKind::Voc)
 			{
 				sfx->data = GSnd->LoadSoundVoc(sfxdata, size);
 			}
 			// If the sound is raw, just load it as such.
 			// Otherwise, try the sound as DMX format.
 			// If that fails, let FMOD try and figure it out.
-			else if (sfx->bLoadRAW ||
-				(((BYTE *)sfxdata)[0] == 3 && ((BYTE *)sfxdata)[1] == 0 && dmxlen <= size - 8))
+			else if (kind == zx::sound::SoundLumpKind::Raw)
 			{
 				int frequency;
+				SDWORD dmxlen;
 
 				if (sfx->bLoadRAW)
 				{
@@ -1639,6 +1721,7 @@ sfxinfo_t *S_LoadSound(sfxinfo_t *sfx)
 				}
 				else
 				{
+					dmxlen = LittleLong(((SDWORD *)sfxdata)[1]);
 					frequency = LittleShort(((WORD *)sfxdata)[1]);
 					if (frequency == 0)
 					{
@@ -1651,7 +1734,8 @@ sfxinfo_t *S_LoadSound(sfxinfo_t *sfx)
 			else
 			{
 				// [rc4l] uzdoom@a630c47e6: `size` already is Wads.LumpLength(sfx->lumpnum).
-				sfx->data = GSnd->LoadSound(sfxdata, size);
+				// [Doruk-Aksoy] Made from the level precache's decode of this lump when it has one.
+				sfx->data = S_LoadPredecoded(sfx->lumpnum, sfxdata, size);
 			}
 			
 			if (sfxdata != NULL)

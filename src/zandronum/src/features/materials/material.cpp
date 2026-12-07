@@ -295,13 +295,8 @@ FMaterial::FMaterial(FTexture * tx, bool expanded)
 		break;
 	}
 	mBaseLayer = ValidateSysTexture(tx, expanded);
-
-	FTexture *basetex = tx->GetRedirect(false);
-	// allow the redirect only if the textute is not expanded or the scale matches.
-	if (!expanded || (tx->xScale == basetex->xScale && tx->yScale == basetex->yScale))
-	{
-		mBaseLayer = ValidateSysTexture(basetex, expanded);
-	}
+	FTexture *basetex = PixelSource(tx, expanded);
+	if (basetex != tx) mBaseLayer = ValidateSysTexture(basetex, expanded);
 
 	// [rc4l] A sprite's frame and trim are worked out from its unframed picture.
 	int trim[4] = { 0, 0, 0, 0 };

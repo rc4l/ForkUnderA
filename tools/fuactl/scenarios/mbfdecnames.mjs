@@ -6,7 +6,7 @@
 //
 // usage:  node scenarios/mbfdecnames.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, checksScript, counterValue, judgeChecksCounter, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, checksScript, counterValue, judgeChecksCounter, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
@@ -78,8 +78,9 @@ export const CHECKS = [
   ["and takes the patch's health", "prop", [TID.dsd, APROP_Health], DSD_CLASS.health],
 ];
 
-// [Doruk-Aksoy] Script 2, ENTER: each player is given the alert item, so it alerts as that player.
-export const ENTER_SCRIPT = [PCD.DELAYDIRECT, 10, PCD.PUSHNUMBER, S.ZxAlertItem, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE];
+// [Doruk-Aksoy] Script 2, puked once the side's notarget is off: the alert item goes to the activator, or with the server's world activator to every player.
+export const ALERT_SCRIPT_NUMBER = 2;
+export const ALERT_SCRIPT = [PCD.PUSHNUMBER, S.ZxAlertItem, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.TERMINATE];
 
 export function buildDecNamesMap() {
   const m = new UdmfMap();
@@ -100,7 +101,7 @@ export function buildDecNamesMap() {
 }
 
 export function buildDecNamesPk3() {
-  const scripts = [{ code: checksScript(CHECKS, READ), open: false, number: 1 }, { code: ENTER_SCRIPT, type: SCRIPT.ENTER, number: 2 }];
+  const scripts = [{ code: checksScript(CHECKS, READ), open: false, number: 1 }, { code: ALERT_SCRIPT, open: false, number: ALERT_SCRIPT_NUMBER }];
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildDecNamesMap(), { behavior: acsScripts(scripts, STRINGS) })) },
     { name: "decorate.txt", data: DECORATE },
@@ -109,9 +110,10 @@ export function buildDecNamesPk3() {
   ]);
 }
 
-// [Doruk-Aksoy] Waits out the jumps, the sight checks and the alert, then pukes the checks and reads the counter.
+// [Doruk-Aksoy] Alerts only now, since the launch hands over past tic 60 with notarget on until the side's toggle, then waits it out and pukes the checks.
 async function runChecks(c, deps) {
   const { waitTics = cap.waitTics, exec = (cc, text) => cap.exec(cc, text, { quietMs: 400 }) } = deps;
+  await exec(c, `puke ${ALERT_SCRIPT_NUMBER}`);
   await waitTics(c, 70);
   await exec(c, "puke 1");
   await waitTics(c, 3);

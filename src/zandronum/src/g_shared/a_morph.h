@@ -25,6 +25,9 @@ enum
 	MORPH_UNDOBYDEATHSAVES	= 0x00000800,	// Actor (if unmorphed when killed) regains their health and doesn't die
 	MORPH_UNDOBYTIMEOUT		= 0x00001000,	// Player unmorphs once countdown expires
 	MORPH_UNDOALWAYS		= 0x00002000,	// Powerups must always unmorph, no matter what.
+	MORPH_TRANSFERTRANSLATION	= 0x00004000,	// [Doruk-Aksoy] uzdoom@69a00ddabb: the morphed actor takes the original's translation.
+	MORPH_KEEPARMOR			= 0x00008000,	// [Doruk-Aksoy] uzdoom@6c64a4403c: a morphed player keeps their armor.
+	MORPH_IGNOREINVULN		= 0x00010000,	// [Doruk-Aksoy] uzdoom@3033fafaa7: invulnerability stops no morph or unmorph.
 
 	MORPH_STANDARDUNDOING	= MORPH_UNDOBYTOMEOFPOWER | MORPH_UNDOBYCHAOSDEVICE | MORPH_UNDOBYTIMEOUT,
 };

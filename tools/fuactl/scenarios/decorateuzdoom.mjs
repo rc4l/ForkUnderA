@@ -14,7 +14,7 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3584, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 4096, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -78,7 +78,9 @@ const flagsState = (want) => Object.entries(want).flatMap(([f, on]) => {
 // [Doruk-Aksoy] UZDoom's gameplay flags now at its bits (features/decorate-uzdoom).
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
-  "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH"];
+  "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH",
+  "NOFRICTION", "NOFRICTIONBOUNCE", "FALLDAMAGE", "CROSSLINECHECK", "ISPUFF",
+  "SHADOWAIM", "DOSHADOWBLOCK", "SHADOWBLOCK", "SHADOWAIMVERT"];
 const solidBox = (name, extra = []) => actorDef(name, ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56", ...extra]);
 // [Doruk-Aksoy] n tics of A_Chase with no attack states and the given CHF_ flags.
 const chaseTics = (n, flags) => Array(n).fill(`TNT1 A 1 A_Chase("None", "None", ${flags})`);
@@ -107,6 +109,13 @@ const bfgSpray = (spray, flags = null) => `TNT1 A 0 A_BFGSpray("${spray}", 40, 1
 // [Doruk-Aksoy] A target as tall as a player, which a level rail from a check hits.
 const tallTarget = (name) => actorDef(name, [...TARGET_PROPS.filter((p) => !p.startsWith("Height")), "Height 56"]);
 const hurt = (ptr, to) => [`TNT1 A 0 A_JumpIfHealthLower(1000, "${to}", ${ptr})`];
+// [Doruk-Aksoy] The shadow aim checks' marks, blockers and target, defined once with shadowaim, and four A_FaceTarget calls each followed by `after`.
+const SHADOW_DEFS = dummy("ZxShadowMark", ["+SHADOW"]) + dummy("ZxPlainMark") + actorDef("ZxShadowWall", ["+NOGRAVITY", "+SHADOWBLOCK", "Radius 8", "Height 56"])
+  + actorDef("ZxShadowWallFree", ["+NOGRAVITY", "+SHADOWBLOCK", "ShadowPenaltyFactor 0", "Radius 8", "Height 56"]) + bfgTarget("ZxShadowTarget", ["+SHADOW", "+NOBLOOD"]);
+const shadowFaces = (args, after) => [0, 1, 2, 3].flatMap(() => [`TNT1 A 0 A_FaceTarget(${args})`, after()]);
+// [Doruk-Aksoy] A face's angle off its target, and its pitch off level, where ours reads pitch from 0 to 360 and UZDoom from -90 to 90.
+const SHADOW_OFF_ANGLE = "abs(GetAngle(GAF_RELATIVE)) > 0.01", SHADOW_OFF_PITCH = "pitch < -0.01 || (pitch > 0.01 && pitch < 359.99)";
+const SHADOW_BULLET = 'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 10, "BulletPuff", 0, CBAF_AIMFACING|CBAF_NORANDOM)';
 // [Doruk-Aksoy] Goes to Failed unless an expression holds.
 const need = (expr) => `TNT1 A 0 A_JumpIf(!(${expr}), "Failed")`;
 // [Doruk-Aksoy] A still missile that passes when it starts at `want`, and how a check fires it straight ahead from 40 up.
@@ -220,6 +229,29 @@ export const CHECKS = [
   { id: "smashable", what: "+SMASHABLE dies landing", verdictBy: "ZxSmash",
     defs: actorDef("ZxSmash", ["Health 10", "+SHOOTABLE", "+SMASHABLE", "Radius 8", "Height 8"], ["TNT1 A -1", "Stop", "Death:", ...verdictFrom("pass", "smashable")]),
     states: [spawn("ZxSmash", 0, 0, 64), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A slide of 2 a tic: friction leaves a plain actor about 0.5 after 14 tics, +NOFRICTION all of it.
+  { id: "nofriction", what: "+NOFRICTION keeps a slide's speed on the floor", verdictBy: "ZxNoFriction",
+    defs: actorDef("ZxNoFriction", ["Radius 8", "Height 16", "+NOFRICTION"],
+      ["TNT1 A 14", 'TNT1 A 0 A_JumpIf(abs(velx) > 1.99, "Right")', ...verdictFrom("fail", "nofriction"), "Right:", ...verdictFrom("pass", "nofriction")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxNoFriction", 24, 0, 0, 2, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  { id: "friction", what: "and a plain actor's slide slows", verdictBy: "ZxFriction",
+    defs: actorDef("ZxFriction", ["Radius 8", "Height 16"],
+      ["TNT1 A 14", 'TNT1 A 0 A_JumpIf(abs(velx) < 1, "Right")', ...verdictFrom("fail", "friction"), "Right:", ...verdictFrom("pass", "friction")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxFriction", 24, 0, 0, 2, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] Thrown down at 30 a tic from 128, past the 23 that hurts, which kills a monster outright on a map without propermonsterfallingdamage.
+  { id: "falldamage", what: "+FALLDAMAGE kills a monster's hard landing where the map gives monsters none", verdictBy: "ZxFaller",
+    defs: actorDef("ZxFaller", ["Monster", "-COUNTKILL", "Health 1000", "+FALLDAMAGE", "Radius 8", "Height 16"], ["TNT1 A -1", "Stop", "Death:", ...verdictFrom("pass", "falldamage")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxFaller", 0, 0, 128, 0, 0, -30, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  { id: "nofalldamage", what: "and a plain monster lands unhurt", defs: actorDef("ZxPlainFaller", ["Monster", "-COUNTKILL", "Health 1000", "Radius 8", "Height 16"], ["TNT1 A -1", "Stop", "Death:", "TNT1 A -1", "Stop"]),
+    states: [`TNT1 A 0 A_SpawnItemEx("ZxPlainFaller", 0, 0, 128, 0, 0, -30, 0, ${asTracer})`, "TNT1 A 20", ...hurt("AAPTR_TRACER", "Failed"), "Goto Passed"] },
+  { id: "ispuff", what: "a hitscan's puff carries +ISPUFF", verdictBy: "ZxIsPuff",
+    defs: actorDef("ZxIsPuff", ["+ALWAYSPUFF", "+NOGRAVITY"],
+      ["TNT1 A 1", 'TNT1 A 0 A_CheckFlag("ISPUFF", "Right")', ...verdictFrom("fail", "ispuff"), "Right:", ...verdictFrom("pass", "ispuff")]),
+    states: ['TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxIsPuff", 32, CBAF_AIMFACING|CBAF_NORANDOM)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A spectral puff against a spectral target of no side was skipped as a spectral inflictor before uzdoom@d61ec172.
+  { id: "spectralpuff", what: "a +SPECTRAL puff hurts a +SPECTRAL target", defs: actorDef("ZxSpectralPuff", ["+PUFFONACTORS", "+SPECTRAL", "+NOGRAVITY"]) + bfgTarget("ZxSpectralTarget", ["+SPECTRAL"]),
+    states: [spawn("ZxSpectralTarget", 48, 0, 0, asTracer), "TNT1 A 1", 'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 5, "ZxSpectralPuff", 128, CBAF_AIMFACING|CBAF_NORANDOM)',
+      "TNT1 A 2", ...hurt("AAPTR_TRACER", "Passed")] },
   { id: "noautooffskullfly", what: "+NOAUTOOFFSKULLFLY keeps a charge on at rest", props: ["+SKULLFLY", "+NOAUTOOFFSKULLFLY"],
     states: ["TNT1 A 3", 'TNT1 A 0 A_CheckFlag("SKULLFLY", "Passed")'] },
   // [Doruk-Aksoy] A user variable tells the second pass through Spawn, where a slam that goes idle lands, from the first; the charge starts with its velocity, since one at rest turns itself off.
@@ -451,6 +483,31 @@ export const CHECKS = [
     states: [spawn("ZxBulletTarget", 64, 0, 0, asTarget), "TNT1 A 1",
       'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxBulletPuff", 0, CBAF_NORANDOM|CBAF_NOPITCH|CBAF_NORANDOMPUFFZ|CBAF_PUFFTRACER, AAPTR_TARGET, "ZxBulletMissile", 32, 16)',
       "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] uzdoom@5b98eade's shadow aim: four faces each, as one random step in 256 is zero.
+  { id: "shadowaim", what: "+SHADOWAIM spoils a SEEINVISIBLE looker's aim at a shadowed target", props: ["+SHADOWAIM", "+SEEINVISIBLE"], defs: SHADOW_DEFS,
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 180", () => jumpIf(SHADOW_OFF_ANGLE))] },
+  { id: "shadowaimfactor", what: "ShadowAimFactor 0 aims exactly at a shadowed target", props: ["ShadowAimFactor 0"],
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 180", () => need(`!(${SHADOW_OFF_ANGLE})`)), "Goto Passed"] },
+  { id: "shadowblock", what: "+DOSHADOWBLOCK's aim through a +SHADOWBLOCK actor is spoilt", props: ["+DOSHADOWBLOCK"],
+    states: [spawn("ZxShadowWall", 32, 0, 0), pointAt("ZxPlainMark", 96, 0, 0), ...shadowFaces("0, 180", () => jumpIf(SHADOW_OFF_ANGLE))] },
+  // [Doruk-Aksoy] The blocker's penalty replaces the shadowed target's, so a zero one in front of it makes the aim exact where the target alone spoils it.
+  { id: "shadowpenalty", what: "a SHADOWBLOCK actor's ShadowPenaltyFactor 0 in front of a shadowed target leaves the aim exact",
+    states: [spawn("ZxShadowWallFree", 32, 0, 0), pointAt("ZxShadowMark", 96, 0, 0), ...shadowFaces("0, 180", () => need(`!(${SHADOW_OFF_ANGLE})`)), "Goto Passed"] },
+  { id: "shadowaimvert", what: "+SHADOWAIMVERT spoils A_FaceTarget's pitch at a shadowed target", props: ["+SHADOWAIMVERT"],
+    states: [pointAt("ZxShadowMark", 64, 0, 0), ...shadowFaces("0, 0", () => jumpIf(SHADOW_OFF_PITCH))] },
+  // [Doruk-Aksoy] Aimed, the missile climbs at 8.3 to a mark 96 above it; a shadowed pitch of at most 22.4 degrees climbs at 3.8.
+  { id: "shadowmissilevert", what: "+SHADOWAIMVERT gives a missile at a shadowed target a random pitch", props: ["+SHADOWAIMVERT"], verdictBy: "ZxShadowShot",
+    defs: actorDef("ZxShadowShot", ["Projectile", "Speed 10", "Radius 2", "Height 2", "Damage 0"],
+      ["TNT1 A 1", 'TNT1 A 0 A_JumpIf(abs(velz) < 5, "Low")', ...verdictFrom("fail", "shadowmissilevert"), "Low:", ...verdictFrom("pass", "shadowmissilevert")]),
+    states: [pointAt("ZxShadowMark", 64, 0, 128), 'TNT1 A 0 A_CustomMissile("ZxShadowShot", 32)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] The mark is 30 degrees up, which the aim reaches and a quarter of a shadowed pitch (at most 7 degrees) never does.
+  { id: "shadowbulletvert", what: "+SHADOWAIMVERT spoils a monster's hitscan pitch, and clearing it hits", props: ["+SHADOWAIMVERT", "ShadowAimFactor 0.25"],
+    states: [spawn("ZxShadowTarget", 128, 0, 82, asTarget), "TNT1 A 1", SHADOW_BULLET, ...hurt("AAPTR_TARGET", "Failed"),
+      'TNT1 A 0 A_ChangeFlag("SHADOWAIMVERT", false)', SHADOW_BULLET, ...hurt("AAPTR_TARGET", "Passed")] },
+  // [Doruk-Aksoy] uzdoom@671291227e: aim 2 (CRF_AIMDIRECT, which DECORATE has no name for) read the cosine table at the whole angle for its offset, past its end for a target to the north.
+  { id: "railaimdirect", what: "A_CustomRailgun's CRF_AIMDIRECT with an offset at a target north of it", defs: tallTarget("ZxRailNorth"),
+    states: [spawn("ZxRailNorth", 0, -64, 0, asTarget), "TNT1 A 1",
+      'TNT1 A 0 A_CustomRailgun(10, 8, "ff 00 00", "ff 00 00", RGF_SILENT, 2, 0, "BulletPuff", 0, 0, 128)', ...hurt("AAPTR_TARGET", "Passed")] },
   { id: "setfriendly", what: "A_SetFriendly sets and clears FRIENDLY",
     states: ["TNT1 A 0 A_SetFriendly(true)", 'TNT1 A 0 A_CheckFlag("FRIENDLY", "Friend")', "Goto Failed", "Friend:", "TNT1 A 0 A_SetFriendly(false)",
       'TNT1 A 0 A_CheckFlag("FRIENDLY", "Failed")', "Goto Passed"] },
@@ -605,6 +662,37 @@ export const CHECKS = [
     defs: invokerPickup("ZxInvDotItem", "invokeritemdot", ["TNT1 A 0 { invoker.user_c = 4; invoker.user_c *= 2; }",
       'TNT1 A 0 A_JumpIf(invoker.user_c == 8 && stateinfo.mStateType == 2 && stateinfo.mPSPIndex == 0 && invoker != self, "Right")']),
     states: ['TNT1 A 0 A_GiveInventory("ZxInvDotItem")', need("user_c == 0"), "TNT1 A -1", "Stop"], verdictBy: "ZxInvDotItem" },
+  { id: "constnumbers", what: "UZDoom's plain numbers, layer ids and the newer flag constants",
+    states: [need(all("MAXPLAYERS == 64", "DEFMELEERANGE == 64", near("SAWRANGE", 64), "WEAPONBOTTOM == 128", "WEAPONTOP == 32")),
+      need(all(near("M_PI", 3.14159), near("M_E", 2.71828), near("M_SQRT2", 1.41421), near("M_LN2", 0.69315))),
+      need(all("PSP_TARGETCENTER == 2147483645", "PSP_TARGETLEFT == 2147483646", "PSP_TARGETRIGHT == 2147483647")),
+      need(all("MRF_UNDOBYTIMEOUT == 4096", "MRF_UNDOALWAYS == 8192", "MRF_TRANSFERTRANSLATION == 16384", "MRF_KEEPARMOR == 32768",
+        "MRF_IGNOREINVULN == 65536", "MRF_STANDARDUNDOING == 4108", "MRF_OLDEFFECTS == 0")),
+      jumpIf(all("SF_STEALARMOR == 128", "SF_NORANDOMPUFFZ == 256", "BF_ONLYVISIBLETHINGS == 16", "TF_OVERRIDE == 1024", "TF_SENSITIVEZ == 2048",
+        "TF_KEEPORIENTATION == 24", "TF_NOFOG == 192"))] },
+  // [Doruk-Aksoy] A morph style property names MRF_TRANSFERTRANSLATION, which a build without it refuses to load.
+  { id: "morphstylename", what: "PowerMorph.MorphStyle takes MRF_TRANSFERTRANSLATION",
+    defs: actorDef("ZxStylePower : PowerMorph", ['PowerMorph.PlayerClass "DoomPlayer"', "PowerMorph.MorphStyle MRF_FULLHEALTH|MRF_TRANSFERTRANSLATION"]),
+    states: [jumpIf("MRF_TRANSFERTRANSLATION == 16384")] },
+  // [Doruk-Aksoy] A +NOTELEPORT target stays put without TF_OVERRIDE and goes to the spot with it, each refusal or move read by its distance.
+  { id: "teleportoverride", what: "A_Teleport's TF_OVERRIDE moves a NOTELEPORT actor",
+    defs: actorDef("ZxTeleSpotO : BossSpot", ["+NOGRAVITY"]) + actorDef("ZxNoTelee", ["+NOTELEPORT", "+NOGRAVITY", "Radius 8", "Height 16"]),
+    states: [spawn("ZxNoTelee", 0, 64, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxTeleSpotO", 96, 0, 0), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("Failed", "ZxTeleSpotO", "", TF_NOFOG, 0, 0, AAPTR_TARGET)', need(near("GetDistance(false)", 64)),
+      'TNT1 A 0 A_Teleport("Moved", "ZxTeleSpotO", "", TF_OVERRIDE|TF_NOFOG, 0, 0, AAPTR_TARGET)', "Goto Failed", "Moved:", jumpIf(near("GetDistance(false)", 96))] },
+  // [Doruk-Aksoy] A spot 248 up leaves a 16-tall actor through the 256 ceiling, which TF_SENSITIVEZ refuses and a plain TF_USESPOTZ fits under.
+  { id: "teleportsensitivez", what: "A_Teleport's TF_SENSITIVEZ fails where the actor would not fit",
+    defs: actorDef("ZxTeleSpotZ : BossSpot", ["+NOGRAVITY", "Height 1"]) + actorDef("ZxTallTelee", ["+NOGRAVITY", "Radius 8", "Height 16"]),
+    states: [spawn("ZxTallTelee", 0, 64, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxTeleSpotZ", 96, 0, 248), "TNT1 A 1",
+      'TNT1 A 0 A_Teleport("Failed", "ZxTeleSpotZ", "", TF_SENSITIVEZ|TF_USESPOTZ|TF_NOFOG, 0, 0, AAPTR_TARGET)', need(near("GetDistance(false)", 64)),
+      'TNT1 A 0 A_Teleport("Moved", "ZxTeleSpotZ", "", TF_USESPOTZ|TF_NOFOG, 0, 0, AAPTR_TARGET)', "Goto Failed", "Moved:", jumpIf(near("GetDistance(false)", 96))] },
+  // [Doruk-Aksoy] Of two monsters beside the blaster, the +MVISBLOCKED one it cannot see stays and the other is pushed away.
+  { id: "blastvisible", what: "A_Blast's BF_ONLYVISIBLETHINGS leaves what the blaster cannot see",
+    defs: actorDef("ZxBlastHidden", ["+ISMONSTER", "+MVISBLOCKED", "+NOGRAVITY", "Health 100", "Radius 8", "Height 16"])
+      + actorDef("ZxBlastSeen", ["+ISMONSTER", "+NOGRAVITY", "Health 100", "Radius 8", "Height 16"]),
+    states: [spawn("ZxBlastHidden", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxBlastSeen", -32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISMASTER"), "TNT1 A 1",
+      'TNT1 A 0 A_Blast(BF_ONLYVISIBLETHINGS|BF_DONTWARN, 255, 48, 20)', "TNT1 A 4",
+      jumpIf(all(near("GetDistance(false, AAPTR_TARGET)", 32, 0.5), "GetDistance(false, AAPTR_MASTER) > 48"))] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -665,6 +753,12 @@ export const LIVE = [
   { cls: "ZxLiveSpriteMaster", states: ["TNT1 A 2", spawn("ZxLiveSpriteSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
     defs: actorDef("ZxLiveSpriteSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetSpriteRotation(-60, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
     what: "sprite rotation -60", same: ["srot"], expect: (r) => close(r.srot, -60) },
+  // [Doruk-Aksoy] An Ice-translated monster morphed with MRF_TRANSFERTRANSLATION, its beast's `row` judged against an unchanged Ice actor's, on every client too.
+  { cls: "ZxLiveIceRef", props: ['Translation "Ice"'], states: ["TNT1 A 2"], expect: () => true, what: "the Ice translation", same: ["tr"] },
+  { cls: "ZxLiveMorphee", row: "ZxLiveBeast", props: ['Translation "Ice"', "+ISMONSTER", "-COUNTKILL", "Health 100", "Radius 8", "Height 16"],
+    defs: actorDef("ZxLiveBeast : MorphedMonster", ["-SOLID", "-COUNTKILL", "Radius 8", "Height 16"]),
+    states: ["TNT1 A 2", 'TNT1 A 0 A_Morph("ZxLiveBeast", 35000, MRF_TRANSFERTRANSLATION)'], what: "the morphee's Ice translation", same: ["tr"],
+    expect: (r, actors) => r.tr !== 0 && r.tr === actors.find((a) => a.c === "ZxLiveIceRef")?.tr },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -759,14 +853,15 @@ export function judgeLive(actors, serverActors = null, { withFua = true, snapsho
   const faults = [];
   for (const base of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
     const l = serverActors && level >= 3 && base.mirror3 ? { ...base, ...base.mirror3 } : base;
-    const r = actors.find((a) => a.c === l.cls);
-    if (!r) { faults.push(`${l.cls}: not held`); continue; }
+    const name = l.row || l.cls;
+    const r = actors.find((a) => a.c === name);
+    if (!r) { faults.push(`${name}: not held`); continue; }
     const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
-    if (!l.expect(r, actors)) faults.push(`${l.cls}: ${held}, not ${l.what}`);
-    const s = serverActors && serverActors.find((a) => a.c === l.cls);
+    if (!l.expect(r, actors)) faults.push(`${name}: ${held}, not ${l.what}`);
+    const s = serverActors && serverActors.find((a) => a.c === name);
     const part = (row, k) => (l.bits && l.bits[k] !== undefined ? row[k] & l.bits[k] : row[k]);
     const differ = s ? (l.same || ["tr", "sx", "sy"]).filter((k) => part(s, k) !== part(r, k)) : [];
-    if (serverActors && (!s || differ.length)) faults.push(`${l.cls}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
+    if (serverActors && (!s || differ.length)) faults.push(`${name}: unlike the server's${differ.map((k) => ` (${k} ${r[k]}, server ${s[k]})`).join("")}`);
   }
   return faults;
 }

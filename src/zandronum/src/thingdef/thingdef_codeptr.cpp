@@ -71,6 +71,7 @@
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"	// [Doruk-Aksoy] a call's script position
 #include "features/decorate-uzdoom/uservars.h"
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "features/net-session/netrole.h"
 #include "features/acs-parity/acsparity.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
@@ -121,6 +122,7 @@
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
+#include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -2702,8 +2704,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 		{
 			// Tricky: We must offset to the angle of the current position
 			// but then change the angle again to ensure proper aim.
-			self->x += Spawnofs_XY * finecosine[self->angle];
-			self->y += Spawnofs_XY * finesine[self->angle];
+			// [Doruk-Aksoy] The fine index of the angle, as uzdoom@671291227e's float angles have it: the whole angle read far past the tables.
+			self->x += Spawnofs_XY * finecosine[self->angle >> ANGLETOFINESHIFT];
+			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
 			self->angle = R_PointToAngle2 (self->x, self->y,
@@ -2711,11 +2714,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 											self->target->y - FixedMul(self->target->vely, VelEffect));
 		}
 
-		if (self->target->flags & MF_SHADOW)
+		// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where the rail fires; the angle is restored afterwards, not set to the spread (uzdoom@671291227e).
+		const angle_t shootAngle = (self->angle + Spread_XY - ANG90) >> ANGLETOFINESHIFT;
+		fixed_t shadowPenalty;
+		if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x + Spawnofs_XY * finecosine[shootAngle],
+			self->y + Spawnofs_XY * finesine[shootAngle], P_RailShootZ(self, Spawnofs_Z, Flags), shadowPenalty))
 		{
-			angle_t rnd = pr_crailgun.Random2() << 21;
-			self->angle += rnd;
-			saved_angle = rnd;
+			self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_crailgun.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
+			if (self->flags9 & MF9_SHADOWAIMVERT)
+				self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_crailgun.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
 		}
 	}
 
@@ -7221,7 +7228,10 @@ enum T_Flags
 	TF_NODESTFOG =		0x00000080, // Don't spawn any fog at the arrival position.
 	TF_USEACTORFOG =	0x00000100, // Use the actor's TeleFogSourceType/TeleFogDestType.
 	TF_NOJUMP =			0x00000200, // Don't jump after teleporting.
+	TF_OVERRIDE =		0x00000400, // [Doruk-Aksoy] uzdoom@dc00d61f4d: ignore NOTELEPORT.
+	TF_SENSITIVEZ =		0x00000800, // [Doruk-Aksoy] uzdoom@452c82cbe2: fail if the actor would not fit at the spot's height.
 };
+static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ, "A_Teleport's flags must match the compute unit's");
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 {
@@ -7249,8 +7259,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	}
 
 	// [rc4l] uzdoom@1799ae91c: NOTELEPORT was being ignored here.
-	if (ref->flags2 & MF2_NOTELEPORT)
+	// [Doruk-Aksoy] uzdoom@dc00d61f4d: TF_OVERRIDE teleports it anyway, and each early failure reports false.
+	if (zx::decorateuzdoom::ComputeTeleportRefused(!!(ref->flags2 & MF2_NOTELEPORT), Flags))
+	{
+		ACTION_SET_RESULT(false);
 		return;
+	}
 
 	// Randomly choose not to teleport like A_Srcr2Decide.
 	if (Flags & TF_RANDOMDECIDE)
@@ -7279,12 +7293,27 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	}
 
 	DSpotState *state = DSpotState::GetSpotState();
-	if (state == NULL) return;
+	if (state == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
 
 	if (!TargetType) TargetType = PClass::FindClass("BossSpot");
 
 	AActor * spot = state->GetSpotWithMinMaxDistance(TargetType, ref->x, ref->y, MinDist, MaxDist);
-	if (spot == NULL) return;
+	if (spot == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+
+	// [Doruk-Aksoy] uzdoom@452c82cbe2: TF_SENSITIVEZ fails rather than squeeze the actor into a spot it does not fit.
+	if (zx::decorateuzdoom::ComputeTeleportMisfits(Flags, (int64_t)spot->z, (int64_t)spot->floorz, (int64_t)spot->ceilingz, (int64_t)ref->height))
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
 
 	fixed_t prevX = ref->x;
 	fixed_t prevY = ref->y;
@@ -7586,7 +7615,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 	hitchance -= (int)(dist * (dodge ? 16 : 8));
 
 	// While we're here, we may as well do something for this:
-	if (self->target->flags & MF_SHADOW)
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, which SEEINVISIBLE now passes as it does for every other attack.
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x, self->y, self->z + self->height / 2, shadowPenalty))
 	{
 		hitchance >>= 2;
 	}

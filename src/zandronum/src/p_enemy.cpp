@@ -32,6 +32,7 @@
 #include <stdlib.h>
 
 #include "features/decorate-uzdoom/classprops.h"
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "templates.h"
 #include "m_random.h"
 #include "i_system.h"
@@ -576,7 +577,7 @@ bool P_Move (AActor *actor)
 
 	// [RH] I'm not so sure this is such a good idea
 	// [GZ] That's why it's compat-optioned.
-	if (compatflags & COMPATF_MBFMONSTERMOVE)
+	if (compatflags & COMPATF_MBFMONSTERMOVE && !(actor->flags8 & MF8_NOFRICTION))	// [Doruk-Aksoy] uzdoom@d2d684a3
 	{
 		// killough 10/98: make monsters get affected by ice and sludge too:
 		movefactor = P_GetMoveFactor (actor, &friction);
@@ -3475,12 +3476,23 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 		// [rc4l] uzdoom@10fec95cd -- the last FAF_NODISTFACTOR conditional; the offset is simply
 		// always applied now, which is what the flag was standing in the way of.
 		self->pitch += fixed_t::FromUnsignedBits(pitch_offset);
+
+		// [Doruk-Aksoy] uzdoom@814c6f21: SHADOWAIMVERT also spoils the pitch an unlimited face settles on.
+		fixed_t shadowPenalty;
+		if ((self->flags9 & MF9_SHADOWAIMVERT) && max_pitch == 0 && self->pitch == other_pitch &&
+			zx::decorateuzdoom::PerformShadowChecks(self, other, self->x, self->y, self->z + self->height / 2, shadowPenalty))
+		{
+			self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_facetarget.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
+		}
 	}
 
 	// This will never work well if the turn angle is limited.
-	if (max_turn == 0 && (self->angle == other_angle) && other->flags & MF_SHADOW && !(self->flags6 & MF6_SEEINVISIBLE) )
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check (features/decorate-uzdoom/shadowaim).
+	fixed_t shadowPenalty;
+	if (max_turn == 0 && (self->angle == other_angle) &&
+		zx::decorateuzdoom::PerformShadowChecks(self, other, self->x, self->y, self->z + self->height / 2, shadowPenalty))
     {
-		self->angle += pr_facetarget.Random2() << 21;
+		self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_facetarget.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
     }
 
 	// [BC] Update the thing's angle.
@@ -3589,9 +3601,13 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 									self->target->x - self->target->velx * 3,
 									self->target->y - self->target->vely * 3);
 
-	if (self->target->flags & MF_SHADOW && !(self->flags6 & MF6_SEEINVISIBLE))
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where P_RailAttack fires (features/decorate-uzdoom/shadowaim).
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(self, self->target, self->x, self->y, P_RailShootZ(self, 0, 0), shadowPenalty))
 	{
-		self->angle += pr_railface.Random2() << 21;
+		self->angle += zx::decorateuzdoom::ShadowSpread(self, pr_railface.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty);
+		if (self->flags9 & MF9_SHADOWAIMVERT)
+			self->pitch += fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(self, pr_railface.Random2(), zx::decorateuzdoom::SHADOW_STEP_FACE, shadowPenalty));
 	}
 
 	// [BC] Set the thing's angle.

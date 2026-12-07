@@ -19,6 +19,14 @@
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "network.h"
 #include "thingdef/thingdef.h"	// [Doruk-Aksoy] A_Morph
+#include "features/decorate-uzdoom/computation/morphflags_compute.h"
+#include "features/net-replication/actorstate.h"
+
+static_assert(MORPH_WHENINVULNERABLE == zx::decorateuzdoom::kMorphWhenInvulnerable, "MORPH_WHENINVULNERABLE mismatch");
+static_assert(MORPH_STANDARDUNDOING == zx::decorateuzdoom::kMorphStandardUndoing, "MORPH_STANDARDUNDOING mismatch");
+static_assert(MORPH_TRANSFERTRANSLATION == zx::decorateuzdoom::kMorphTransferTranslation, "MORPH_TRANSFERTRANSLATION mismatch");
+static_assert(MORPH_KEEPARMOR == zx::decorateuzdoom::kMorphKeepArmor, "MORPH_KEEPARMOR mismatch");
+static_assert(MORPH_IGNOREINVULN == zx::decorateuzdoom::kMorphIgnoreInvuln, "MORPH_IGNOREINVULN mismatch");
 
 static FRandom pr_morphmonst ("MorphMonster");
 
@@ -51,7 +59,8 @@ bool P_MorphPlayer (player_t *activator, player_t *p, const PClass *spawntype, i
 	{
 		return false;
 	}
-	if ((p->mo->flags2 & MF2_INVULNERABLE) && ((p != activator) || (!(style & MORPH_WHENINVULNERABLE))))
+	// [Doruk-Aksoy] MORPH_IGNOREINVULN (uzdoom@3033fafaa7) morphs an invulnerable player regardless.
+	if (zx::decorateuzdoom::ComputeMorphRefusedByInvuln(!!(p->mo->flags2 & MF2_INVULNERABLE), p == activator, style))
 	{ // Immune when invulnerable unless this is a power we activated
 		return false;
 	}
@@ -96,6 +105,10 @@ bool P_MorphPlayer (player_t *activator, player_t *p, const PClass *spawntype, i
 	morphed->angle = actor->angle;
 	morphed->target = actor->target;
 	morphed->tracer = actor;
+	// [Doruk-Aksoy] uzdoom@69a00ddabb's MORPH_TRANSFERTRANSLATION.
+	const bool transferTranslation = zx::decorateuzdoom::ComputeMorphTransfersTranslation(style, !!(morphed->flags2 & MF2_DONTTRANSLATE));
+	if (transferTranslation)
+		morphed->Translation = actor->Translation;
 	morphed->FriendPlayer = actor->FriendPlayer;
 	morphed->SetExt(&ZxActorExt::DesignatedTeam, actor->Ext().DesignatedTeam);
 	morphed->SetExt(&ZxActorExt::Score, actor->Ext().Score);
@@ -152,7 +165,8 @@ bool P_MorphPlayer (player_t *activator, player_t *p, const PClass *spawntype, i
 	}
 	morphed->ObtainInventory (actor);
 	// Remove all armor
-	for (item = morphed->Inventory; item != NULL; )
+	// [Doruk-Aksoy] Unless MORPH_KEEPARMOR (uzdoom@6c64a4403c).
+	for (item = zx::decorateuzdoom::ComputeMorphRemovesArmor(style) ? morphed->Inventory : NULL; item != NULL; )
 	{
 		AInventory *next = item->Inventory;
 		if (item->IsKindOf (RUNTIME_CLASS(AArmor)))
@@ -208,6 +222,8 @@ bool P_MorphPlayer (player_t *activator, player_t *p, const PClass *spawntype, i
 		SERVERCOMMANDS_SetThingFlags( morphed, FLAGSET_FLAGS3 );
 		if ( morphed->tid != 0 )
 			SERVERCOMMANDS_SetThingTID( morphed );
+		if ( transferTranslation )
+			zx::netreplication::SendThingTranslation( morphed );
 		// [Binary] Keep movement if +NOMORPHLIMITATIONS is used.
 		if ( morphed->PlayerFlags & PPF_NOMORPHLIMITATIONS )
 		{
@@ -245,13 +261,10 @@ bool P_UndoPlayerMorph (player_t *activator, player_t *player, int unmorphflag, 
 		return false;
 	}
 
-	bool DeliberateUnmorphIsOkay = !!(MORPH_STANDARDUNDOING & unmorphflag);
 	bool noMorphLimitations = !!(pmo->PlayerFlags & PPF_NOMORPHLIMITATIONS); // [AK]
 
-    if ((pmo->flags2 & MF2_INVULNERABLE) // If the player is invulnerable
-        && ((player != activator)       // and either did not decide to unmorph,
-        || (!((player->MorphStyle & MORPH_WHENINVULNERABLE)  // or the morph style does not allow it
-        || (DeliberateUnmorphIsOkay))))) // (but standard morph styles always allow it),
+	// [Doruk-Aksoy] An invulnerable player unmorphs only themself, by style or a standard undoing, or under MORPH_IGNOREINVULN (uzdoom@3033fafaa7).
+	if (zx::decorateuzdoom::ComputeUnmorphRefusedByInvuln(!!(pmo->flags2 & MF2_INVULNERABLE), player == activator, player->MorphStyle, unmorphflag))
 	{ // Then the player is immune to the unmorph.
 		return false;
 	}
@@ -494,6 +507,10 @@ bool P_MorphMonster (AActor *actor, const PClass *spawntype, int duration, int s
 	morphed->UnmorphedMe = actor;
 	morphed->alpha = actor->alpha;
 	morphed->RenderStyle = actor->RenderStyle;
+	// [Doruk-Aksoy] uzdoom@69a00ddabb's MORPH_TRANSFERTRANSLATION.
+	const bool transferTranslation = zx::decorateuzdoom::ComputeMorphTransfersTranslation(style, !!(morphed->flags2 & MF2_DONTTRANSLATE));
+	if (transferTranslation)
+		morphed->Translation = actor->Translation;
 	morphed->SetExt(&ZxActorExt::Score, actor->Ext().Score);
 
 	morphed->UnmorphTime = level.time + ((duration) ? duration : MORPHTICS) + pr_morphmonst();
@@ -518,6 +535,8 @@ bool P_MorphMonster (AActor *actor, const PClass *spawntype, int duration, int s
 	actor->renderflags |= RF_INVISIBLE;
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SpawnThing( morphed );
+	if ( transferTranslation )
+		zx::netreplication::SendThingTranslation( morphed );
 	AActor* fog = Spawn(((enter_flash) ? enter_flash : RUNTIME_CLASS(ATeleportFog)), actor->x, actor->y, actor->z + TELEFOGHEIGHT, ALLOW_REPLACE);
 	if (( NETWORK_GetState( ) == NETSTATE_SERVER )
 		&& ( zx::netsnapshot::ClientEffect( fog, true ) == false ))

@@ -32,6 +32,7 @@
 #include "features/decorate-uzdoom/classprops.h"
 #include "a_artifacts.h"	// [Doruk-Aksoy] APowerReflection's ReflectType
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
+#include "features/decorate-uzdoom/computation/movementflags_compute.h"
 #include "doomdef.h"
 #include "gstrings.h"
 
@@ -1360,7 +1361,8 @@ int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage,
 			// Special damage types
 			if (inflictor)
 			{
-				if (inflictor->flags4 & MF4_SPECTRAL)
+				// [Doruk-Aksoy] uzdoom@d61ec172: a spectral puff's damage is not skipped by the spectral rules.
+				if (zx::decorateuzdoom::ComputeSpectralInflictor(!!(inflictor->flags4 & MF4_SPECTRAL), !!(inflictor->flags9 & MF9_ISPUFF)))
 				{
 					if (player != NULL)
 					{

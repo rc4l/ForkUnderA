@@ -12,6 +12,9 @@
 #include "features/materials/computation/texturepixels_compute.h"   // [Doruk-Aksoy] ComputeTextureMasked
 #include "features/materials/translationpalette.h"   // [rc4l] FTranslationPalette
 #include "r_data/r_translate.h"         // [rc4l] FRemapTable
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] pictures decoded ahead on the loading thread's pool
+#include <cstddef>
+#include <vector>
 
 namespace zx { namespace materials {
 
@@ -136,27 +139,28 @@ bool MaterialTransparent(MaterialRef m)
 }
 
 // [rc4l] glstuff's particle and mirror pictures, which FGLRenderer::Initialize created for itself before.
-static FTexture *g_special[3] = { NULL, NULL, NULL };
+static FTexture *g_special[4] = { NULL, NULL, NULL, NULL };
 static bool g_specialLoaded = false;
 
 static void LoadSpecialTextures()
 {
 	if (g_specialLoaded) return;
 	g_specialLoaded = true;
-	static const char *names[3] = { "glstuff/glpart2.png", "glstuff/glpart.png", "glstuff/mirror.png" };
-	for (int i = 0; i < 3; i++) g_special[i] = FTexture::CreateTexture(Wads.GetNumForFullName(names[i]), FTexture::TEX_MiscPatch);
+	// [Doruk-Aksoy] glsquare.png is plain white, so a square particle shows its own colour as UZDoom's untextured one does.
+	static const char *names[4] = { "glstuff/glsquare.png", "glstuff/glpart2.png", "glstuff/glpart.png", "glstuff/mirror.png" };
+	for (int i = 0; i < 4; i++) g_special[i] = FTexture::CreateTexture(Wads.GetNumForFullName(names[i]), FTexture::TEX_MiscPatch);
 }
 
 FTexture *ParticleTexture(int style)
 {
 	LoadSpecialTextures();
-	return (style == 1 || style == 2) ? g_special[style - 1] : NULL;
+	return (style >= 0 && style <= 2) ? g_special[style] : NULL;
 }
 
 FTexture *MirrorSheenTexture()
 {
 	LoadSpecialTextures();
-	return g_special[2];
+	return g_special[3];
 }
 
 MaterialRef MaterialForTexture(const void *texture, bool expand)
@@ -306,6 +310,48 @@ unsigned char *MaterialPixels(MaterialRef m, int translation, int &width, int &h
 	// [Doruk-Aksoy] It also drops the masked flag of a texture with no hole, which lets a 3D floor's face take decals as UZDoom's does.
 	mat->tex->bMasked = ComputeTextureMasked(mat->tex->bMasked, mat->tex->bHasCanvas, buf, width, height);
 	return buf;
+}
+
+const void *TexturePixelSource(const void *texture, bool expand)
+{
+	return texture != NULL ? FMaterial::PixelSource((FTexture *)texture, expand) : NULL;
+}
+
+const void *MaterialPixelSource(MaterialRef m)
+{
+	return m != NULL && Mat(m)->GetBaseLayer() != NULL ? Mat(m)->GetBaseLayer()->tex : NULL;
+}
+
+// [Doruk-Aksoy] The textures DecodeTexturesAhead read, until DropTexturesAhead frees what was not taken.
+static std::vector<FTexture *> s_ahead;
+
+size_t DecodeTexturesAhead(const void *const *textures, const int *translations, size_t count, size_t budget)
+{
+	DropTexturesAhead();
+	std::vector<size_t> bytes(count, 0);
+	for (size_t i = 0; i < count; i++)
+	{
+		FTexture *tex = (FTexture *)textures[i];
+		if (tex != NULL) bytes[i] = (size_t)tex->GetWidth() * tex->GetHeight() * 4;
+	}
+	const size_t window = ComputeDecodeWindow(bytes.data(), count, budget);
+	for (size_t i = 0; i < window; i++)
+	{
+		FTexture *tex = (FTexture *)textures[i];
+		if (tex == NULL) continue;
+		const bool luminance = FTranslationPalette::GetLuminanceTable(translations[i]) != NULL;
+		if (!ComputeReadsTrueColor(tex->bComplex, translations[i], luminance)) continue;
+		if (tex->ReadAhead()) s_ahead.push_back(tex);
+	}
+	auto decode = [](int i, int) { s_ahead[i]->DecodeAhead(); };
+	zx::jobs::ParallelForHere((int)s_ahead.size(), decode);
+	return window;
+}
+
+void DropTexturesAhead()
+{
+	for (FTexture *tex : s_ahead) tex->DropAhead();
+	s_ahead.clear();
 }
 
 }} // namespace zx::materials

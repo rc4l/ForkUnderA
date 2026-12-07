@@ -28,7 +28,8 @@ export const CASES = [
   { name: "plain", kept: true },
   { name: "compatmode8", compatmode: 8, kept: false },
   { name: "complvl", complvl: "mbf21", define: true, kept: false },
-  { name: "complvl-basemap", complvl: "mbf21", kept: true },
+  // [Doruk-Aksoy] COMPLVL reaches a map only the base MAPINFO defines as well, since uzdoom@a241ab97.
+  { name: "complvl-basemap", complvl: "mbf21", kept: false },
 ];
 
 // [rc4l] UZDoom's probe: a ZScript handler logging the test line's flags as the level loads.

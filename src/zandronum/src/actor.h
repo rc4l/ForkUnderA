@@ -957,6 +957,8 @@ enum
 	AMETA_WeaponScaleX,			// fixed, 1.0 by default
 	AMETA_WeaponScaleY,			// fixed, 1.2 by default
 	AMETA_LookScale,			// fixed, 0 (no adjustment) by default
+	AMETA_ShadowAimFactor,		// fixed, 1.0 by default
+	AMETA_ShadowPenaltyFactor,	// fixed, 1.0 by default
 };
 
 struct FDropItem 
