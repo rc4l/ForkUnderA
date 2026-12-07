@@ -96,7 +96,9 @@ using zx::levelmesh::MeshVertex;
 static_assert(STYLEOP_Add == zx::sprites::kOpAdd && STYLEOP_Sub == zx::sprites::kOpSub && STYLEOP_Fuzz == zx::sprites::kOpFuzz &&
               STYLEOP_Shadow == zx::sprites::kOpShadow, "ERenderOp must match spritestyle_compute.h");
 static_assert(STYLEALPHA_Zero == zx::sprites::kAlphaZero && STYLEALPHA_One == zx::sprites::kAlphaOne &&
-              STYLEALPHA_Src == zx::sprites::kAlphaSrc && STYLEALPHA_InvSrc == zx::sprites::kAlphaInvSrc, "ERenderAlpha must match");
+              STYLEALPHA_Src == zx::sprites::kAlphaSrc && STYLEALPHA_InvSrc == zx::sprites::kAlphaInvSrc &&
+              STYLEALPHA_SrcCol == zx::sprites::kAlphaSrcCol && STYLEALPHA_InvSrcCol == zx::sprites::kAlphaInvSrcCol &&
+              STYLEALPHA_DstCol == zx::sprites::kAlphaDstCol && STYLEALPHA_InvDstCol == zx::sprites::kAlphaInvDstCol, "ERenderAlpha must match");
 static_assert(STYLEF_TransSoulsAlpha == zx::sprites::kFlagTransSouls && STYLEF_Alpha1 == zx::sprites::kFlagAlpha1 &&
               STYLEF_RedIsAlpha == zx::sprites::kFlagRedIsAlpha && STYLEF_FadeToBlack == zx::sprites::kFlagFadeToBlack, "ERenderFlags must match");
 
@@ -139,7 +141,7 @@ FRenderStyle RenderStyleOf(const SpriteStyle &s)
 
 int StyleBlendMode(const FRenderStyle &s, float alpha)
 {
-	return ComputeSpriteBlendMode(s.BlendOp, s.DestAlpha, alpha);
+	return ComputeSpriteBlendMode(s.BlendOp, s.SrcAlpha, s.DestAlpha, alpha);
 }
 
 // [rc4l] The lower edge of each light list entry at the actor, as SplitSprite and SetSpriteColor measure it.
@@ -422,7 +424,7 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 	DrawLight(thing, l, dyn);
 	zx::levelmesh::ModelPieceLook(lightlevel, foglevel, l.fullbright ? 0 : getExtraLight(), cm, l.fullbright, dyn, ThingColorOf(thing).d,
 		SpriteDrawLookAt(l.so.style, l.so.trans, cm, lightlevel, s.x, s.y, true),
-		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
+		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.srcAlpha, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
 	look.inverse = l.inverse;
 	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
 	const FModel *const first = s.model->models[0];
@@ -729,7 +731,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.cpuLight = true;
 		mp.normX = mp.normY = mp.normZ = 0.f;
 		mp.translation = thing->Translation;
-		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.destAlpha, so.trans);
+		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.srcAlpha, so.style.destAlpha, so.trans);
 		mp.sortX = x + sortShift[0]; mp.sortY = y + sortShift[1]; mp.sortZ = z;
 		mp.quad = true;
 		// [Doruk-Aksoy] uzdoom@a3ae05299b: a flat sprite takes the depth bias a decal does, off the floor it lies on.

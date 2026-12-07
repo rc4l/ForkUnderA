@@ -106,7 +106,7 @@ void BuildDecal(const zx::gamecopy::DecalRecord *decal, side_t *side, const seg_
 	for (int i = 0; i < 4; i++) quad[i].Set(dv[i].x, dv[i].z, dv[i].y, dv[i].u, dv[i].v);
 	const FRenderStyle &style = decal->RenderStyle;
 	const bool redAlpha = (style.Flags & STYLEF_RedIsAlpha) != 0;
-	RegisterDecal(quad, mat, decal->Translation, zx::sprites::ComputeSpriteBlendMode(style.BlendOp, style.DestAlpha, FIXED2FLOAT(decal->Alpha)), FIXED2FLOAT(decal->Alpha),
+	RegisterDecal(quad, mat, decal->Translation, zx::sprites::ComputeSpriteBlendMode(style.BlendOp, style.SrcAlpha, style.DestAlpha, FIXED2FLOAT(decal->Alpha)), FIXED2FLOAT(decal->Alpha),
 		light, rel, cm, redAlpha, redAlpha ? (unsigned int)decal->AlphaColor : 0xffffffu,
 		(quad[0].x + quad[3].x) * 0.5f, (quad[0].z + quad[3].z) * 0.5f, (quad[0].y + quad[3].y) * 0.5f, lit ? dyn : NULL, onMirror);
 }

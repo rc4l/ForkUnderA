@@ -21,9 +21,10 @@ TEST(WorldPipelines, EachPipelineIsBuiltForWhatItDraws)
 		EXPECT_EQ(p <= kWpAdd || p == kWpMaskedGBuffer, d.level) << d.name;
 		EXPECT_EQ((p >= kWpMaskedDecal && p <= kWpAddRedAlpha) || p == kWpFuzzDecal, d.depthBias) << d.name;
 		EXPECT_EQ(p == kWpFuzzNoCull || p == kWpFuzzDecal || p == kWpFuzzHud, d.blend == kWpBlendFuzz) << d.name;
-		EXPECT_EQ(p >= kWpTransHud && p <= kWpSubHud, d.depthWrite) << d.name;
+		EXPECT_EQ((p >= kWpTransHud && p <= kWpSubHud) || p >= kWpMultiplyHud, d.depthWrite) << d.name;
 		EXPECT_EQ(p == kWpRevSubNoCull || p == kWpSubNoCull || p == kWpRevSubHud || p == kWpSubHud,
 			d.blend == kWpBlendRevSub || d.blend == kWpBlendSub) << d.name;
+		EXPECT_EQ(p >= kWpMultiplyNoCull, d.blend >= kWpBlendMultiply) << d.name;
 	}
 	EXPECT_EQ((size_t)kWorldPipelines, names.size());
 	EXPECT_EQ(kWpStageOpaque, ComputeWorldPipelineDesc(kWpOpaque).stage);
@@ -114,8 +115,15 @@ TEST(WorldPipelines, ADynamicDrawTakesItsMaskDecalOrSpritePipeline)
 	EXPECT_EQ(kWpSubNoCull, ComputeDynamicPipeline(5, false, false, false));
 	EXPECT_EQ(kWpTransDecal, ComputeDynamicPipeline(4, false, true, false));
 	EXPECT_EQ(kWpTransRedAlpha, ComputeDynamicPipeline(5, true, false, false));
+	// [Doruk-Aksoy] The colour styles have sprite pipelines of their own, and a decal in one draws translucent.
+	EXPECT_EQ(kWpMultiplyNoCull, ComputeDynamicPipeline(6, false, false, false));
+	EXPECT_EQ(kWpInvMultiplyNoCull, ComputeDynamicPipeline(7, false, false, false));
+	EXPECT_EQ(kWpColorBlendNoCull, ComputeDynamicPipeline(8, false, false, false));
+	EXPECT_EQ(kWpSourceNoCull, ComputeDynamicPipeline(9, false, false, false));
+	EXPECT_EQ(kWpColorAddNoCull, ComputeDynamicPipeline(10, false, false, false));
+	EXPECT_EQ(kWpTransDecal, ComputeDynamicPipeline(6, false, true, false));
 	// [rc4l] An unknown mode draws translucent rather than reading past the table.
-	EXPECT_EQ(kWpTransNoCull, ComputeDynamicPipeline(9, false, false, false));
+	EXPECT_EQ(kWpTransNoCull, ComputeDynamicPipeline(11, false, false, false));
 }
 
 // [rc4l] The world pipelines and the projected decals draw a style with one equation, the one GL's gl_GetRenderStyle sets.
@@ -128,6 +136,15 @@ TEST(WorldPipelines, EachBlendIsGLsEquation)
 		{ kWpBlendSub, kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpSubtract },
 		{ kWpBlendFuzz, kBlendFactorDestColor, kBlendFactorInvSrcAlpha, kBlendOpAdd },
 		{ kWpBlendPremul, kBlendFactorOne, kBlendFactorInvSrcAlpha, kBlendOpAdd },
+		// [Doruk-Aksoy] UZDoom's colour styles' factors, each blended by addition.
+		{ kWpBlendMultiply, kBlendFactorDestColor, kBlendFactorZero, kBlendOpAdd },
+		{ kWpBlendInvMultiply, kBlendFactorInvDestColor, kBlendFactorZero, kBlendOpAdd },
+		{ kWpBlendColorBlend, kBlendFactorSrcColor, kBlendFactorInvSrcColor, kBlendOpAdd },
+		{ kWpBlendSource, kBlendFactorOne, kBlendFactorZero, kBlendOpAdd },
+		{ kWpBlendColorAdd, kBlendFactorSrcColor, kBlendFactorOne, kBlendOpAdd },
+		// [Doruk-Aksoy] Outside the table reads as none's rather than past it.
+		{ -1, kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpAdd },
+		{ kWpBlends, kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpAdd },
 	};
 	for (const auto &w : want)
 	{
@@ -149,6 +166,11 @@ TEST(WorldPipelines, AHudModelTakesItsDepthWritingBlend)
 	EXPECT_EQ(kWpFuzzHud, ComputeDynamicPipeline(3, false, false, true));
 	EXPECT_EQ(kWpRevSubHud, ComputeDynamicPipeline(4, false, false, true));
 	EXPECT_EQ(kWpSubHud, ComputeDynamicPipeline(5, false, false, true));
+	EXPECT_EQ(kWpMultiplyHud, ComputeDynamicPipeline(6, false, false, true));
+	EXPECT_EQ(kWpInvMultiplyHud, ComputeDynamicPipeline(7, false, false, true));
+	EXPECT_EQ(kWpColorBlendHud, ComputeDynamicPipeline(8, false, false, true));
+	EXPECT_EQ(kWpSourceHud, ComputeDynamicPipeline(9, false, false, true));
+	EXPECT_EQ(kWpColorAddHud, ComputeDynamicPipeline(10, false, false, true));
 	EXPECT_EQ(kWpTransHud, ComputeDynamicPipeline(-1, false, false, true));
 }
 

@@ -19,6 +19,8 @@ enum WorldPipeline
 	kWpRevSubNoCull, kWpSubNoCull,                   // [rc4l] sprites in the subtract styles, the screen less the sprite and the sprite less the screen
 	kWpFuzzNoCull, kWpFuzzDecal,                     // [rc4l] shadows and fuzzy decals, the screen multiplied by the source
 	kWpTransHud, kWpAddHud, kWpFuzzHud, kWpRevSubHud, kWpSubHud,   // [rc4l] a blended HUD model, writing depth as GL's HUD step does so it hides its own far side
+	kWpMultiplyNoCull, kWpInvMultiplyNoCull, kWpColorBlendNoCull, kWpSourceNoCull, kWpColorAddNoCull,   // [Doruk-Aksoy] sprites and models in UZDoom's colour styles
+	kWpMultiplyHud, kWpInvMultiplyHud, kWpColorBlendHud, kWpSourceHud, kWpColorAddHud,                  // [Doruk-Aksoy] and HUD models in them
 	kWorldPipelines
 };
 
@@ -27,7 +29,9 @@ enum { kWpStageOpaque, kWpStageMasked, kWpStageTrans, kWpStageRedAlpha, kWpStage
 
 // [rc4l] Their blends: none, which writes depth, source alpha over, source alpha added, source alpha taken from the screen or the screen from it, and GL's DST_COLOR / ONE_MINUS_SRC_ALPHA fuzz fallback.
 // [Doruk-Aksoy] kWpBlendPremul is a colour already multiplied by its alpha over the screen, which draws translucent and additive alike (fua_dg_premulblend).
-enum { kWpBlendNone, kWpBlendAlpha, kWpBlendAdd, kWpBlendRevSub, kWpBlendSub, kWpBlendFuzz, kWpBlendPremul };
+// [Doruk-Aksoy] Then UZDoom's colour styles as GL blends them: the screen times the source, times its inverse, the source over the screen by its own colour, the source alone, and the source times itself added.
+enum { kWpBlendNone, kWpBlendAlpha, kWpBlendAdd, kWpBlendRevSub, kWpBlendSub, kWpBlendFuzz, kWpBlendPremul,
+       kWpBlendMultiply, kWpBlendInvMultiply, kWpBlendColorBlend, kWpBlendSource, kWpBlendColorAdd, kWpBlends };
 
 struct WorldPipelineDesc
 {
@@ -54,14 +58,15 @@ bool ComputeUser2DPrewarm(int mode, int slot, bool scene16);
 // [rc4l] A level batch's pipeline from its blend mode (MeshPiece::blendMode): 0 masked, 2 additive, anything else translucent.
 int ComputeBatchPipeline(int blendMode);
 
-// [rc4l] A sprite's, model's or decal's pipeline in the translucent pass, from its blend mode (2 additive, 3 fuzz, 4 and 5 the subtract styles), whether its texture is a red-channel mask, whether it is a decal and whether it is a HUD model's; DECALDEF has no subtract style, so a decal never asks for one.
+// [rc4l] A sprite's, model's or decal's pipeline in the translucent pass, from its blend mode (2 additive, 3 fuzz, 4 and 5 the subtract styles, 6 to 10 the colour styles), whether its texture is a red-channel mask, whether it is a decal and whether it is a HUD model's; DECALDEF has no subtract style, so a decal never asks for one.
 int ComputeDynamicPipeline(int blendMode, bool redAlpha, bool depthBias, bool hud);
 
 // [Doruk-Aksoy] Under `premul` (fua_dg_premulblend) a plain additive sprite's pipeline is the premultiplied translucent one; a GLDEFS-shaded one (userShader 0 or more) and every other keeps its own.
 int ComputePremulPipeline(int pipeline, bool premul, int userShader);
 
 // [rc4l] A blend's source and destination factors and its operation, apart from any graphics API.
-enum { kBlendFactorSrcAlpha, kBlendFactorInvSrcAlpha, kBlendFactorOne, kBlendFactorDestColor };
+enum { kBlendFactorSrcAlpha, kBlendFactorInvSrcAlpha, kBlendFactorOne, kBlendFactorDestColor,
+       kBlendFactorZero, kBlendFactorSrcColor, kBlendFactorInvSrcColor, kBlendFactorInvDestColor };
 enum { kBlendOpAdd, kBlendOpSubtract, kBlendOpRevSubtract };
 struct BlendEquation { int src, dst, op; };
 
@@ -71,7 +76,7 @@ BlendEquation ComputeBlendEquation(int blend);
 // [rc4l] The kWpBlend* a projected decal's pass draws with: fuzz's fallback, additive, or alpha over.
 int ComputeDecalPassBlend(bool fuzzPass, bool additivePass);
 
-// [Doruk-Aksoy] The first pipeline before `pipeline` whose binding it can take (`compatible(earlier)`), or -1 for one that needs its own; the world's 22 pipelines take 2 layouts between them.
+// [Doruk-Aksoy] The first pipeline before `pipeline` whose binding it can take (`compatible(earlier)`), or -1 for one that needs its own; the world's 32 pipelines take 2 layouts between them.
 template <class Compatible> int ComputeSharedWorldBinding(int pipeline, Compatible compatible)
 {
 	for (int earlier = 0; earlier < pipeline; earlier++)

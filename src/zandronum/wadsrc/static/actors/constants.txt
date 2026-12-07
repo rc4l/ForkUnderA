@@ -222,6 +222,11 @@ const int STYLE_Shadow = 10;
 const int STYLE_Subtract = 11;
 const int STYLE_AddStencil = 12;	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the two styles UZDoom names after Subtract
 const int STYLE_AddShaded = 13;
+const int STYLE_Multiply = 14;	// [Doruk-Aksoy] uzdoom@3e9a43d7f0: UZDoom's colour styles
+const int STYLE_InverseMultiply = 15;
+const int STYLE_ColorBlend = 16;
+const int STYLE_Source = 17;
+const int STYLE_ColorAdd = 18;
 
 // Morph constants
 // [Doruk-Aksoy] uzdoom@24a505ed36: the engine's own MORPH_ values, where UNDOALWAYS was 4096, the engine's UNDOBYTIMEOUT.

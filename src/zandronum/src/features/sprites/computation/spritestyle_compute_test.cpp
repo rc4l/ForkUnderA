@@ -167,27 +167,48 @@ TEST(SpriteStyle, AParticleSpansAcrossTheViewAndShrinksForStretchedPixels)
 
 TEST(SpriteStyle, BlendModesAsTheBackendDrawsThem)
 {
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpShadow, kAlphaInvSrc, 1.f), 3);
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaOne, 1.f), 2);
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaInvSrc, 0.5f), 1);
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaInvSrc, 1.f), 0);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpShadow, kAlphaSrc, kAlphaInvSrc, 1.f), 3);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaOne, 1.f), 2);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaInvSrc, 0.5f), 1);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaInvSrc, 1.f), 0);
 	// [rc4l] The subtract styles subtract whatever their alpha, as GL's blend equation does.
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpSub, kAlphaInvSrc, 1.f), kBlendSubtract);
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpRevSub, kAlphaOne, 0.5f), kBlendRevSubtract);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpSub, kAlphaSrc, kAlphaInvSrc, 1.f), kBlendSubtract);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpRevSub, kAlphaSrc, kAlphaOne, 0.5f), kBlendRevSubtract);
 	// [rc4l] Shadow wins over an additive destination, and a decal fading out over its life is translucent.
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpShadow, kAlphaOne, 0.5f), 3);
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaInvSrc, 0.4f), 1);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpShadow, kAlphaSrc, kAlphaOne, 0.5f), 3);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaInvSrc, 0.4f), 1);
 	// [rc4l] One 8-bit step: 255/255 is opaque and 254/255 is not.
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaInvSrc, 255.f / 255.f), 0);
-	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaInvSrc, 254.f / 255.f), 1);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaInvSrc, 255.f / 255.f), 0);
+	EXPECT_EQ(ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaInvSrc, 254.f / 255.f), 1);
+}
+
+// [Doruk-Aksoy] UZDoom's colour styles keep their own blend at full alpha, where drawing them opaque would hide the screen they multiply or tint.
+TEST(SpriteStyle, ColourStylesTakeTheirOwnBlendAtAnyAlpha)
+{
+	for (float trans : { 1.f, 0.5f })
+	{
+		EXPECT_EQ(kBlendMultiply, ComputeSpriteBlendMode(kOpAdd, kAlphaDstCol, kAlphaZero, trans));
+		EXPECT_EQ(kBlendInvMultiply, ComputeSpriteBlendMode(kOpAdd, kAlphaInvDstCol, kAlphaZero, trans));
+		EXPECT_EQ(kBlendColorBlend, ComputeSpriteBlendMode(kOpAdd, kAlphaSrcCol, kAlphaInvSrcCol, trans));
+		EXPECT_EQ(kBlendColorAdd, ComputeSpriteBlendMode(kOpAdd, kAlphaSrcCol, kAlphaOne, trans));
+	}
+	// [Doruk-Aksoy] Source at full alpha is STYLE_Normal's equivalent and draws solid; below it, GL's (one, zero) overwrites the screen.
+	EXPECT_EQ(kBlendOpaque, ComputeSpriteBlendMode(kOpAdd, kAlphaOne, kAlphaZero, 1.f));
+	EXPECT_EQ(kBlendSource, ComputeSpriteBlendMode(kOpAdd, kAlphaOne, kAlphaZero, 0.5f));
+	// [Doruk-Aksoy] A colour factor paired with anything else, or under another op, is no colour style.
+	EXPECT_EQ(kBlendTranslucent, ComputeSpriteBlendMode(kOpAdd, kAlphaSrcCol, kAlphaZero, 0.5f));
+	EXPECT_EQ(kBlendOpaque, ComputeSpriteBlendMode(kOpAdd, kAlphaSrc, kAlphaInvSrcCol, 1.f));
+	EXPECT_EQ(kBlendOpaque, ComputeSpriteBlendMode(kOpAdd, kAlphaDstCol, kAlphaInvSrc, 1.f));
+	EXPECT_EQ(kBlendSubtract, ComputeSpriteBlendMode(kOpSub, kAlphaDstCol, kAlphaZero, 1.f));
+	EXPECT_EQ(kBlendOpaque, ComputeSpriteBlendMode(kOpNone, kAlphaDstCol, kAlphaZero, 1.f));
 }
 
 // [rc4l] A fuzzy decal keeps the raw fuzz op, and GL draws it and every op past it with the DST_COLOR fallback.
 TEST(SpriteStyle, EveryFuzzOpTakesTheFuzzBlend)
 {
-	EXPECT_EQ(kBlendFuzz, ComputeSpriteBlendMode(kOpFuzz, kAlphaInvSrc, 1.f));
-	EXPECT_EQ(kBlendFuzz, ComputeSpriteBlendMode(kOpFuzz + 3, kAlphaInvSrc, 0.5f));
-	EXPECT_EQ(kBlendRevSubtract, ComputeSpriteBlendMode(kOpRevSub, kAlphaOne, 1.f));
+	EXPECT_EQ(kBlendFuzz, ComputeSpriteBlendMode(kOpFuzz, kAlphaSrc, kAlphaInvSrc, 1.f));
+	EXPECT_EQ(kBlendFuzz, ComputeSpriteBlendMode(kOpFuzz + 3, kAlphaSrc, kAlphaInvSrc, 0.5f));
+	EXPECT_EQ(kBlendRevSubtract, ComputeSpriteBlendMode(kOpRevSub, kAlphaSrc, kAlphaOne, 1.f));
 }
 
 // [rc4l] An actor in STYLE_Normal draws its model whole; any other culls, clockwise front faces in the world and counter-clockwise on the HUD.
