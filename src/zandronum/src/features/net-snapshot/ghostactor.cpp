@@ -44,6 +44,7 @@
 #include "zstring.h"
 #include "s_sound.h"	// the respawn sound a mirrored item makes at its ghost
 #include "a_pickups.h"	// AInventory::DoRespawn, for the same
+#include "r_renderer.h"	// [Kaori-Chani] StateChanged, for a hidden copy's lights
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
@@ -1693,6 +1694,9 @@ static void ghost_ShowLegacy(unsigned int id, bool reveal)
 			pReal->flags &= ~ActorFlags::FromInt(added);
 			pReal->LinkToWorld();
 		}
+		// [Kaori-Chani] Its lights wake with it, as ghost_HideLegacy left them dormant.
+		if (Renderer != NULL)
+			Renderer->StateChanged(pReal);
 	}
 	if (g_hidAddedFlags != NULL)
 		g_hidAddedFlags[id] = 0;
@@ -1728,9 +1732,16 @@ static void ghost_HideLegacy(unsigned int id, const AActor* pMirror, bool allowR
 
 	// [Doruk-Aksoy] Hidden by STFL_SNAPGHOSTHIDDEN alone, which the draw paths skip: an RF_INVISIBLE here read as the actor's own to every CheckFlag and A_CheckFlag on a client.
 
+	// [Kaori-Chani] Whether this call hides it, so its lights go dormant once, below.
+	const bool bNewlyHidden = (pReal->STFlags & STFL_SNAPGHOSTHIDDEN) == 0;
+
 	// Stop it ticking: the mirror carries its motion and animation,
 	// so its own Tick is pure cost.
 	pReal->STFlags |= STFL_SNAPGHOSTHIDDEN;
+
+	// [Kaori-Chani] Its lights go dormant, as the mirror attaches its own (netmirrorlights).
+	if (bNewlyHidden && (Renderer != NULL))
+		Renderer->StateChanged(pReal);
 
 	if (g_hidLegacy[id] == 0)
 	{

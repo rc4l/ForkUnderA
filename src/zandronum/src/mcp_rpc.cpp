@@ -804,6 +804,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				zx::mcp::WorldActorRow r;
 				r.netId = id;
 				r.mirror = mirror;
+				r.dormant = ( mo->flags2 & MF2_DORMANT ) != 0;
 				r.cls = ( mo->GetClass() != NULL ) ? mo->GetClass()->TypeName.GetChars() : "?";
 				r.x = FIXED2DBL( mo->x ); r.y = FIXED2DBL( mo->y ); r.z = FIXED2DBL( mo->z );
 				r.prevX = FIXED2DBL( mo->PrevX ); r.prevY = FIXED2DBL( mo->PrevY ); r.prevZ = FIXED2DBL( mo->PrevZ );

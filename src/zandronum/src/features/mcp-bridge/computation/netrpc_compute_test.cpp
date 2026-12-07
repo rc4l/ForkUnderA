@@ -102,6 +102,17 @@ TEST(ComputeWorldActorJson, AMirrorIsMarked)
 	EXPECT_NE(std::string::npos, json.find(",\"mirror\":1}"));
 }
 
+// [Kaori-Chani] A dormant actor, an undrawn light among them, is marked, and an awake one is not.
+TEST(ComputeWorldActorJson, ADormantActorIsMarked)
+{
+	WorldActorRow r;
+	r.cls = "PointLight";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("dormant"));
+	r.dormant = true;
+	r.mirror = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
+}
+
 // [Doruk-Aksoy] A sprite offset and view angles are listed only when set, each pair or triple whole once any of it is.
 TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 {

@@ -924,7 +924,10 @@ void gl_SetActorLights(AActor *actor)
 	if (actor->state == NULL) return;
 	// [Doruk-Aksoy] Nothing to attach and none held, decided without reading the actor's own light list.
 	if (zx::gldefs::ComputeActorLightsIdle(l != NULL && l->Size() > 0, actor->state->Light, info->FuaLightsAttached)) return;
-	if (l)
+	// [Kaori-Chani] A snapshot client's hidden legacy copy attaches none, its own going dormant
+	// below, as its mirror draws them (netmirrorlights).
+	const bool hidden = (actor->STFlags & STFL_SNAPGHOSTHIDDEN) != 0;
+	if (l && !hidden)
 	{
 		TArray<FInternalLightAssociation *> & LightAssociations=*l;
 		ADynamicLight *lights, *tmpLight;
@@ -945,7 +948,7 @@ void gl_SetActorLights(AActor *actor)
 			}
 		}
 	}
-	if (count == 0 && actor->state->Light > 0)
+	if (count == 0 && !hidden && actor->state->Light > 0)
 	{
 		for(int i= actor->state->Light; StateLights[i] != NULL; i++)
 		{
@@ -992,9 +995,6 @@ void gl_DeleteAllAttachedLights()
 	{
 		if (a->Ext().dynamiclights.Size() > 0) a->ExtW().dynamiclights.Clear();
 	}
-	// [Kaori-Chani] The mirrors' lists too, or their next state change reads a light freed below.
-	for (AActor *mirror : gldefs_Mirrors())
-		if (mirror->Ext().dynamiclights.Size() > 0) mirror->ExtW().dynamiclights.Clear();
 
 	TThinkerIterator<ADynamicLight> it2;
 

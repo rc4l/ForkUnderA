@@ -57,6 +57,11 @@ flags, and `P_DelSector_List` frees the `touching_sectorlist` the unlink saved: 
 `MF_NOSECTOR` makes skip the sector lists would otherwise leave the actor in every sector's touching
 list, where a later sweep still finds it.
 
+The hide and the reveal each call `Renderer->StateChanged` on the copy, as `SetState` does, so
+`gl_SetActorLights` puts its lights to sleep while it is hidden and wakes them with it: the mirror
+attaches its own, and a level-2 client drew both. A departed item's copy, which goes back to
+ticking but invisible, is left dark until its next state change.
+
 Its render flags stay the server's: an `RF_INVISIBLE` set to hide it read as the actor's own to every
 client `CheckFlag` and `A_CheckFlag` (decorateflags' snapshot config).
 

@@ -504,10 +504,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     its health: `MirrorIsDead`), `CheckProximity`, the class query, `fua_actormaterials`'
     listing, the automap's easy-key pass and `fua_dev_automapkeys` (`CountStandingMirrors`,
     `mbfdehkeys`' `snap3`), and the bridge's `state.actors` and `perf.counters`. The `r_lights`
-    walks (`features/gldefs`) take every mirror, standing or not, since a level-2 mirror holds
-    lights too (`netmirrorlights`). Moving mirrors to a thinking statnum was weighed and left:
-    every default walk on a client would then see them, some acting on what they find, and the
-    thinker loop would visit each every tic.
+    remake walk (`features/gldefs`) takes every mirror, standing or not, since a level-2 mirror
+    holds lights too; a hidden legacy copy's own go dormant at the hide and wake at the reveal,
+    so one light is drawn at every level (`netmirrorlights`). Moving mirrors to a thinking
+    statnum was weighed and left: every default walk on a client would then see them, some acting
+    on what they find, and the thinker loop would visit each every tic.
   - **Traces see a standing mirror, which is in the blockmap as its class is** and blocks only
     in the collide band, `MF_NOCLIP` its switch (`ComputeMirrorLinked`); its corpse, by the wire's
     bit, is neither shootable nor solid (`ComputeMirrorLifeFlags`). A client's hitscan, autoaim,
