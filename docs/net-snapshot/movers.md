@@ -136,8 +136,11 @@ Scrollers and pushers:
   id holds another class.
 - `SpecialSendJoinState`, `SpecialApplyJoinState`: the scrollers, pushers and waggles a joining
   client is told about, and the client's side of it.
-- `SpecialClearForFullUpdate`: destroys scrollers, pushers and waggles before a repeated full update
-  re-sends them.
+- `SpecialClearForFullUpdate`: destroys scrollers, pushers, waggles and sector light thinkers
+  (`DLighting`'s seven) before a full update re-sends them, as each re-send makes another; one a
+  CLIENTSIDE script made goes too.
+- `fua_dev_requestsnapshot` (dev mode): a client in the game asks for its full update again, at
+  once, as one whose request went unanswered for 3 seconds does (`CLIENT_RequestSnapshotNow`).
 - `SpecialCountScroller`, `SpecialCountPointPusher`, `SpecialClientStats`: what DoScroller and
   DoPusher carried.
 
@@ -227,13 +230,14 @@ installed, not a feature that is off, and `crushes survived` must read 0. The tw
 every mover class and the crush count only `DPlat`, so neither is taken from the other. On the
 scroller line, `unresolved` is tics a point pusher went without its source (expected before the
 first snapshot and while its ghost is out of view), `again` a new mirror, `gone` a source dropped
-because another class holds its id, and `replaced` is nonzero only after a repeated full update or
-for a scroller a CLIENTSIDE script made before the first. Scrollers arrive at join, so their counts
-show in the first report only. On the gate line, `refused` needs a reordered frame landing after the
-gate turned off, `refused with legacy live` counts the sector records the sink turned away below the
-gate, and `kept for a gate-on` the newest of those per plane. A keep from before a gate-off is below
-the floor and is dropped at the next gate-on rather than applied, which leaves the keep for what it
-is there for: a re-send that beat the reliable `SnapMoverGate(true)`. `left running` counts the
-legacy-made sector movers a gate-on left for the records to adopt or evict, and `dropped:
-legacy-made` those still legacy-made at the deadline, 70 frames of the stream and 70 tics of
-the client's after the notice; it reads none when a record reached every one in time.
+because another class holds its id, and `replaced` (scrollers, pushers, waggles and lights) is
+nonzero only after a repeated full update or for one a CLIENTSIDE script made before the first.
+Scrollers arrive at join, so their counts show in the first report only. On the gate line, `refused`
+needs a reordered frame landing after the gate turned off, `refused with legacy live` counts the
+sector records the sink turned away below the gate, and `kept for a gate-on` the newest of those per
+plane. A keep from before a gate-off is below the floor and is dropped at the next gate-on rather
+than applied, which leaves the keep for what it is there for: a re-send that beat the reliable
+`SnapMoverGate(true)`. `left running` counts the legacy-made sector movers a gate-on left for the
+records to adopt or evict, and `dropped: legacy-made` those still legacy-made at the deadline, 70
+frames of the stream and 70 tics of the client's after the notice; it reads none when a record
+reached every one in time.

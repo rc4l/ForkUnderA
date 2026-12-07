@@ -398,6 +398,7 @@ infighting setting. Saves before 4560 are converted when loaded.
   `+BLOCKASPLAYER` one must stay in.
 - `fuactl scenarios mbfdehkeys` (`tools/fuactl/scenarios/mbfdehkeys.mjs`), offline and on a server and its clients: a
   patched blue keycard beside an unpatched red one; `fua_dev_automapkeys` must list both, the patched one with a colour.
+  Its `snap3` config is level 3, where a client holds both cards only as mirrors.
 - `fuactl scenarios mbfdehpatches` (`tools/fuactl/scenarios/mbfdehpatches.mjs`), offline and on a server and its clients:
   one DEHACKED lump renames sprite 145 and another gives a thing a frame on it, which must draw the renamed sprite.
 - `fuactl scenarios mbfdecnames` (`tools/fuactl/scenarios/mbfdecnames.mjs`), offline and on a server: the `MBF21_` names,

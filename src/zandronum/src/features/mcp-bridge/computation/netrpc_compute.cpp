@@ -65,6 +65,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		",\"dsx\":" + Num(row.drawnScaleX) + ",\"dsy\":" + Num(row.drawnScaleY) + ",\"sprite\":" + Quoted(row.sprite) + ",\"tr\":" + std::to_string(row.translation) +
 		",\"rf\":" + std::to_string(row.renderFlags) + ",\"rf2\":" + std::to_string(row.renderFlags2) + ",\"alpha\":" + Num(row.alpha) + ",\"style\":" + std::to_string(row.style) +
 		",\"fl\":" + std::to_string(row.flags) + ",\"fl8\":" + std::to_string(row.flags8) + ",\"bounce\":" + std::to_string(row.bounceFlags) + (row.mirror ? ",\"mirror\":1" : "") +
+		(row.dormant ? ",\"dormant\":1" : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
 		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
@@ -126,6 +127,17 @@ std::string ComputeQuakeRowJson(const QuakeRow &row)
 		+ ",\"roll\":" + Num(row.rollIntensity) + ",\"rollwave\":" + Num(row.rollWave) + ",\"damrad\":" + Num(row.damageRadius)
 		+ ",\"tremrad\":" + Num(row.tremorRadius) + ",\"damagemul\":" + Num(row.damageMultiplier) + ",\"thrustmul\":" + Num(row.thrustMultiplier)
 		+ ",\"damage\":" + std::to_string(row.damage) + "}";
+}
+
+std::string ComputeCameraTexRowJson(const CameraTexRow &row)
+{
+	return "{\"texture\":" + Quoted(row.texture) + ",\"fov\":" + std::to_string(row.fov)
+		+ ",\"netid\":" + std::to_string(row.netId) + (row.mirror ? ",\"mirror\":1" : "") + "}";
+}
+
+std::string ComputeThinkerCountJson(const ThinkerCountRow &row)
+{
+	return "{\"class\":" + Quoted(row.cls) + ",\"count\":" + std::to_string(row.count) + "}";
 }
 
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)

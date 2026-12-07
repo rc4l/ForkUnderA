@@ -59,6 +59,7 @@ struct WorldActorRow
 	double alpha = 1;   // [Doruk-Aksoy] its alpha, which DEHACKED's flag codepointers change
 	uint32_t style = 0, flags = 0, flags8 = 0, bounceFlags = 0;   // [Doruk-Aksoy] its render style as a DWORD, its first and MBF21 flag words and its bounce flags
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
+	bool dormant = false;   // [Kaori-Chani] MF2_DORMANT, a light's undrawn, listed when set
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
@@ -158,6 +159,29 @@ struct QuakeRow
 
 // [Doruk-Aksoy] A quake's world.quakes row, its fractions to a thousandth.
 std::string ComputeQuakeRowJson(const QuakeRow &row);
+
+// [Kaori-Chani] One camera texture (SetCameraToTexture): its texture's name, its field of view,
+// and its camera's net id, which may be a snapshot mirror's.
+struct CameraTexRow
+{
+	std::string texture;
+	int fov = 0;
+	unsigned netId = 0;
+	bool mirror = false;
+};
+
+// [Kaori-Chani] A camera texture's world.cameratextures row, `"mirror":1` only for a mirror.
+std::string ComputeCameraTexRowJson(const CameraTexRow &row);
+
+// [Kaori-Chani] How many live thinkers one class has, by its type name.
+struct ThinkerCountRow
+{
+	std::string cls;
+	int count = 0;
+};
+
+// [Kaori-Chani] A class's world.thinkers row.
+std::string ComputeThinkerCountJson(const ThinkerCountRow &row);
 
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow

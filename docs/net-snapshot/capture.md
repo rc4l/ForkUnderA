@@ -351,6 +351,8 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   positional as `SVC2_SNAPSOUND` through the shared codec (`computation/sound_compute.h`),
   carrying the NetID for a client matched on the sound table, which moves it onto the mirror once
   one exists.
+- `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
+  2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendPlayerStopSound`: whether a mirror's own copy has taken a sound, and a
   player's channel stop for the gated client.
@@ -394,7 +396,9 @@ Master switches, server only: `fua_snap` (the capture), `fua_snap_send` (send de
 The legacy mover gate also needs `fua_snap_movers`. Each level stops what the one below does and
 more, by the class each command in `sv_commands.cpp` tests: 1 motion (the MoveThing commands and
 SetThingAngle), 2 animation (SetThingFrame, SetThingState, deaths and missile explosions), 3
-existence and the other per-actor commands (spawns, DestroyThing, the SetThing property commands).
+existence and the other per-actor commands (spawns, DestroyThing, the SetThing property commands,
+ThingActivate, ThingDeactivate and the whole exact move). PlayBounceSound stops wherever the
+bounce's own sound goes as a sound event (`SoundEventsCarry`), so from level 2.
 At 1 and 2 the client keeps a real actor that has stopped moving, a marker of where the entity was;
 at 3 the mirror is the only one.
 
@@ -509,8 +513,9 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `CountLegacySendRaw`); the mover gate at a join (`SendMoverGateTo`); and the catch-up clamp
   (`CatchUpTics`).
 - `sv_commands.cpp`: the legacy suppression tests in the actor and local-player commands
-  (`SuppressesLegacy`, `SuppressesLegacyLocal`), `GateOn`, the mover gate's stops, the reset count,
-  map stamp and frame on `DestroyAllSectorMovers` and `SnapJoin`.
+  (`SuppressesLegacy`, `SuppressesLegacyLocal`, and `SoundEventsCarry` on the bounce sound),
+  `GateOn`, the mover gate's stops, the reset count, map stamp and frame on
+  `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line.

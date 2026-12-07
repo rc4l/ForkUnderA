@@ -102,6 +102,17 @@ TEST(ComputeWorldActorJson, AMirrorIsMarked)
 	EXPECT_NE(std::string::npos, json.find(",\"mirror\":1}"));
 }
 
+// [Kaori-Chani] A dormant actor, an undrawn light among them, is marked, and an awake one is not.
+TEST(ComputeWorldActorJson, ADormantActorIsMarked)
+{
+	WorldActorRow r;
+	r.cls = "PointLight";
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("dormant"));
+	r.dormant = true;
+	r.mirror = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
+}
+
 // [Doruk-Aksoy] A sprite offset and view angles are listed only when set, each pair or triple whole once any of it is.
 TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 {
@@ -315,6 +326,23 @@ TEST(ComputeQuakeRowJson, EveryFieldWithFractionsToAThousandth)
 	EXPECT_EQ("{\"netid\":9,\"countdown\":30,\"start\":70,\"flags\":577,\"intensity\":[2.000,1.500,0.000],\"wave\":[0.000,0.000,0.250],"
 		"\"falloff\":128.000,\"highpoint\":20,\"minicount\":0,\"roll\":3.000,\"rollwave\":1.500,\"damrad\":256.000,\"tremrad\":640.000,"
 		"\"damagemul\":1.000,\"thrustmul\":0.500,\"damage\":5}", ComputeQuakeRowJson(row));
+}
+
+TEST(ComputeCameraTexRowJson, TheTextureItsFieldOfViewAndItsCamera)
+{
+	CameraTexRow row;
+	row.texture = "ZXCAMTEX"; row.fov = 90; row.netId = 70;
+	EXPECT_EQ("{\"texture\":\"ZXCAMTEX\",\"fov\":90,\"netid\":70}", ComputeCameraTexRowJson(row));
+	row.mirror = true;
+	EXPECT_EQ("{\"texture\":\"ZXCAMTEX\",\"fov\":90,\"netid\":70,\"mirror\":1}",
+		ComputeCameraTexRowJson(row));
+}
+
+TEST(ComputeThinkerCountJson, TheClassAndItsCount)
+{
+	ThinkerCountRow row;
+	row.cls = "Strobe"; row.count = 2;
+	EXPECT_EQ("{\"class\":\"Strobe\",\"count\":2}", ComputeThinkerCountJson(row));
 }
 
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)

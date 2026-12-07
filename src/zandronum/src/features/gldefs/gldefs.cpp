@@ -72,6 +72,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ClearDeclarations, as GLDEFS is read again
 #include "features/hwrender/backendonly.h"   // [Doruk-Aksoy] BackendOnly, for the post-process note
 #include "features/materials/skyboxtexture.h"
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAt, the mirrors' lights
 // [BB] New #includes.
 #include "network.h"
 #include "features/net-session/netrole.h"
@@ -923,7 +924,10 @@ void gl_SetActorLights(AActor *actor)
 	if (actor->state == NULL) return;
 	// [Doruk-Aksoy] Nothing to attach and none held, decided without reading the actor's own light list.
 	if (zx::gldefs::ComputeActorLightsIdle(l != NULL && l->Size() > 0, actor->state->Light, info->FuaLightsAttached)) return;
-	if (l)
+	// [Kaori-Chani] A snapshot client's hidden legacy copy attaches none, its own going dormant
+	// below, as its mirror draws them (netmirrorlights).
+	const bool hidden = (actor->STFlags & STFL_SNAPGHOSTHIDDEN) != 0;
+	if (l && !hidden)
 	{
 		TArray<FInternalLightAssociation *> & LightAssociations=*l;
 		ADynamicLight *lights, *tmpLight;
@@ -944,7 +948,7 @@ void gl_SetActorLights(AActor *actor)
 			}
 		}
 	}
-	if (count == 0 && actor->state->Light > 0)
+	if (count == 0 && !hidden && actor->state->Light > 0)
 	{
 		for(int i= actor->state->Light; StateLights[i] != NULL; i++)
 		{
@@ -962,6 +966,17 @@ void gl_SetActorLights(AActor *actor)
 		barrier_cast<ADynamicLight*>(actor->Ext().dynamiclights[count])->appliedDef = NULL;
 		memset(actor->Ext().dynamiclights[count]->args, 0, sizeof(actor->args));
 	}
+}
+
+// [Kaori-Chani] Every mirror, standing or not, as no thinker walk reaches STAT_INFO where they sit.
+static std::vector<AActor *> gldefs_Mirrors()
+{
+	std::vector<AActor *> out;
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+		if (AActor *mirror = zx::netsnapshot::MirrorAt(k, id))
+			out.push_back(mirror);
+	return out;
 }
 
 //==========================================================================
@@ -1025,6 +1040,9 @@ void gl_RecreateAllAttachedLights()
 	{
 		gl_SetActorLights(a);
 	}
+	// [Kaori-Chani] And the mirrors, whose lights would otherwise wait for their next state change.
+	for (AActor *mirror : gldefs_Mirrors())
+		gl_SetActorLights(mirror);
 }
 
 

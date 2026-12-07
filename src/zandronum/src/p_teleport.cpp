@@ -44,6 +44,7 @@
 #include "sv_commands.h"
 #include "network.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] FirstStandingMirrorIn
 #include "d_player.h"
 #include "a_artifacts.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
@@ -383,6 +384,12 @@ static AActor *SelectTeleDest (int tid, int tag, bool norandom)
 					return searcher;
 				}
 			}
+			// [Kaori-Chani] features/net-snapshot: a spectator's own teleport, on a level-3 client
+			// holding the destination only as a mirror, in STAT_INFO where that walk never looks.
+			searcher = zx::netsnapshot::FirstStandingMirrorIn(
+				PClass::FindClass( NAME_TeleportDest ), sectors + secnum );
+			if ( searcher != NULL )
+				return searcher;
 		}
 	}
 

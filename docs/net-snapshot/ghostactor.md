@@ -57,6 +57,11 @@ flags, and `P_DelSector_List` frees the `touching_sectorlist` the unlink saved: 
 `MF_NOSECTOR` makes skip the sector lists would otherwise leave the actor in every sector's touching
 list, where a later sweep still finds it.
 
+The hide and the reveal each call `Renderer->StateChanged` on the copy, as `SetState` does, so
+`gl_SetActorLights` puts its lights to sleep while it is hidden and wakes them with it: the mirror
+attaches its own, and a level-2 client drew both. A departed item's copy, which goes back to
+ticking but invisible, is left dark until its next state change.
+
 Its render flags stay the server's: an `RF_INVISIBLE` set to hide it read as the actor's own to every
 client `CheckFlag` and `A_CheckFlag` (decorateflags' snapshot config).
 
@@ -203,12 +208,11 @@ seeded only when a gap re-seeded it (`ComputeMsEarlySeeded`): a new ring's seed 
 still empty on a new mirror's first frames, made on a frame that owes no tics, so a missile that
 hits before the mirror's next frame is tested from its spawn state alone. A missile flying one
 looping state never leaves it, as no record changes its state before Death. A missile action that
-would spawn
-on the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
-(`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
-snapshot never carries. A moving missile with no target aims back along its velocity instead:
-`ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim` for a hidden point there
-(`ComputeTrailFallback`), counted as `fell back`.
+would spawn on the server but lacks what it aims at on the mirror is counted on the
+`[snap] missile target` line (`MissileNeedsAim`): no target, or `never held` for a master, tracer
+or friend player, which the snapshot never carries. A moving missile with no target aims back
+along its velocity instead: `ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim`
+for a hidden point there (`ComputeTrailFallback`), counted as `fell back`.
 
 ## Cosmetic events
 
@@ -274,13 +278,16 @@ an event a window total.
 - If the frame rate slides while the near and mid counts climb, the render set is the cost; if they
   are flat, it is elsewhere, and the frame phases (sim, render, the ghost frame) say where.
 - `[snap] netid` counts the net ids a standing mirror may answer: the activator of a CLIENTSIDE
-  script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun` and the centre
-  `client_EarthQuake` finds, to a mirror, legacy, and lost by the sound line's three causes.
+  script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun`, a player's
+  `SetPlayerCamera`, the centre `client_EarthQuake` finds and the camera
+  `client_SetCameraToTexture` finds, to a mirror, legacy, and lost by the sound line's three
+  causes.
   Below level 3 every resolved one reads legacy.
-- `[snap] early calls` counts the script calls that waited for their activator's mirror: queued,
-  still waiting, found (the longest wait in tics and stream frames), left, expired, refused at the
-  cap, dropped at a map change and hidden by a script (dropped at once, as no mirror will come),
-  and the remade mirrors whose old actor held an ACS handle.
+- `[snap] early calls` counts the calls that waited for their actor's mirror, a script's activator,
+  a camera, a quake's centre or a camera texture's camera: queued, still waiting, found (the
+  longest wait in tics and stream frames), left, expired, refused at the cap, dropped at a map
+  change, hidden by a script (dropped at once, as no mirror will come) and superseded by a later
+  call of their key, and the remade mirrors whose old actor held an ACS handle.
 - `[snap] shots` follows this client's own hitscans: its traces, those that hit an actor and a
   mirror, the puffs it predicted on an actor (`cl_clientsidepuffs`) and on a mirror, the server's
   puffs: a puff, cosmetic copy or new mirror of a kept predicted puff's class within its window
@@ -386,19 +393,30 @@ Lookups:
   keeps a per-tic retry out of the lookup line.
 - `ResolveThroughMirror`: the client's actor lookup for a command that may address a mirrored
   entity, counted by command name, so a command arriving for a hidden actor is answered with its
-  mirror rather than dropped. A stick and a property set (`ghost_MirrorHoldsCommand`) take a
-  standing mirror, uncounted, when no legacy actor holds the id.
+  mirror rather than dropped: the ten sound, blood and conversation commands
+  `ghost_CommandAcceptsGhost` admits, and the four stand-ins (`ghost_StandInCommand`). A stick
+  and a property set (`ghost_MirrorHoldsCommand`) take a standing mirror, uncounted, when no
+  legacy actor holds the id.
 - `MirrorPlayerNum`: the player a mirror stands in for, or -1, since a mirror's NetID is 0. The
   game copy's sprite path reads it for a player mirror's skin, a mirror carrying no `player_t`.
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the
   bridge's `world.actors`, which lists them under that id: a mirror sits in `STAT_INFO`, below where a
-  default `TThinkerIterator` starts.
+  default `TThinkerIterator` starts. `features/gldefs`' walks that drop and remake every actor's
+  lights (`r_lights`, a save) take them too, standing or not, and so does `features/acs-handles`'
+  `ForgetSlots` when the handle table starts over.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
-  search adds after its thinker walk: ACS `ThingCount` with tid 0 (`CountStandingMirrors`, which
-  counts only living ones), `CheckProximity`, the class query, `fua_actormaterials`' listing
-  (installed through `actormaterials::SetExtraActorWalk`, actormaterials sitting below this
-  module), and the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no
-  other walk and no thinker run visits them.
+  search adds after its thinker walk: ACS `ThingCount` with tid 0 and the automap's easy keys
+  (`CountStandingMirrors`, which takes only living ones), `CheckProximity`, the class query,
+  `fua_actormaterials`' listing (installed through `actormaterials::SetExtraActorWalk`,
+  actormaterials sitting below this module), and the bridge's `state.actors` and
+  `perf.counters`. Mirrors stay in `STAT_INFO`, so no other walk and no thinker run visits them.
+  A map reset's `ResetRound` calls `ghost_RedressMirrors`, installed the same way through
+  `SetExtraActorReset`, which puts every mirror back on its class's material and reapplies the
+  props held for its id (`g_ghostProps`), since unchanged props are not sent again.
+- `FirstStandingMirrorIn`: the first standing mirror of a class or a subclass in a sector, which
+  `SelectTeleDest` adds after its walk of a tagged sector. A client teleports only its own
+  spectator, and at level 3 holds the destination only as a mirror; a teleport to a tid already
+  finds one through the TID hash.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
   the server's `MF_CORPSE`, whose record also carries the health that agrees with it.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
@@ -412,15 +430,24 @@ Lookups:
   mirror for the actor: an ACS handle names the mirror itself.
 - `NetIDOf`: the net id scripts and tools see, a mirror's snapshot id (the server's NetID), else the
   actor's own; ACS's `GetNetID` answers with it.
-- `DeferUntilMirror`: a script command's `Execute` hands it a copy of the command when the parse
-  found nothing for a named id; the call waits and runs later with the actor (README).
+- `DeferUntilMirror`: a script command's or `SetPlayerCamera`'s `Execute` hands it a copy of the
+  command when the parse found nothing for a named id; the call waits and runs later with the
+  actor (README). `SetPlayerCamera` passes `kSnapEarlyKeyCamera`, so each camera command drops a
+  camera call still waiting and the last one wins.
+- `DeferUntilMirrorFor`: the same for a hand-written command that looks its actor up itself,
+  `client_EarthQuake` and `client_SetCameraToTexture`, deciding from the id what the parse decides
+  for the others (`ghost_EarlyPendingFor`). A camera texture's key is the texture's index with
+  `kSnapEarlyKeyCameraTexture`, so the last command for each texture wins.
+- `StopMirrorSounds`: stops every sound on an id's mirror, for `SVC2_STOPALLSOUNDSONTHING`, since
+  from level 2 an actor's sounds play on its mirror. A sound still waiting at a point for a mirror
+  not yet entered isn't reached.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
 - `ActorForNetID`: the actor a script's net id names, the legacy actor holding it, else a mirror
-  that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID` and
-  `client_EarthQuake`'s centre resolve through it, and a server or single player keeps the
-  legacy lookup.
+  that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID`,
+  `client_EarthQuake`'s centre and `client_SetCameraToTexture`'s camera resolve through it, and
+  a server or single player keeps the legacy lookup.
 - `DrawnPlayerActor`: the actor this client draws for a player, at level 3 its mirror where it has
   one (`ComputeReadsPlayerMirror`), else its pawn, as levels 1 and 2 keep. The local player and the
   one viewed through never have a mirror, so their own client reads the pawn.
@@ -580,21 +607,30 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's. Sixteen
-files call this header:
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
+Twenty files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
-  the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself.
+  the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself;
+  `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot.
 - `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
   `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`; `StandingMirrorAt` and
   `MirrorIsDead` in `Proximity`, after its thinker walk.
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
+  thinker walks.
+- `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
+  sector.
+- `thingdef/thingdef_codeptr.cpp`: `MirrorTrailAim` in `ZX_SpawnProjectile`, for a moving missile
+  mirror with no target.
+- `features/gldefs/gldefs.cpp`: `MirrorCount` and `MirrorAt` in `gl_DeleteAllAttachedLights` and
+  `gl_RecreateAllAttachedLights`, after their thinker walks.
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
@@ -603,9 +639,12 @@ files call this header:
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
-  `ActorForNetID` for `client_EarthQuake`'s centre; `DeferUntilMirror` in the `Execute` of
-  `ACSScriptExecute` and `ACSSendString`; `RespawnBehindMirror` for an item respawn behind a
-  mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and `SpawnPuffNoNetID`.
+  `ActorForNetID` and `DeferUntilMirrorFor` for `client_EarthQuake`'s centre and
+  `client_SetCameraToTexture`'s camera; `StopMirrorSounds` for `SVC2_STOPALLSOUNDSONTHING`;
+  `DeferUntilMirror` in the `Execute` of
+  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
+  respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
+  `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
   host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
   `[MGOOOOOO]` line).
@@ -657,7 +696,8 @@ the 100% line gate:
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it
-  (`ComputeEarlyCallFate`).
+  (`ComputeEarlyCallFate`), and a keyed call dropping only waiting calls of its own key
+  (`ComputeEarlyCallSuperseded`).
 - `computation/wall_compute_test.cpp`: the wall sweep (a long wall, a jamb passed, a segment's edge
   and miss, a reversed, slanted or zero-length segment), the path and contact, and the line and
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only

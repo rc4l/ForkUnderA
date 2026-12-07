@@ -50,3 +50,13 @@ TEST(SnapshotEarlyCall, BothBoundsMustPass)
 	EXPECT_EQ(kSnapEarlyKeep, ComputeEarlyCallFate(false, false, true, T - 1, F));
 	EXPECT_EQ(kSnapEarlyExpired, ComputeEarlyCallFate(false, false, true, T, F));
 }
+
+// [Kaori-Chani] A keyed call drops only waiting calls of its own key, and an unkeyed one none.
+TEST(SnapshotEarlyCall, TheLastCallOfAKeyWins)
+{
+	EXPECT_TRUE(ComputeEarlyCallSuperseded(1, 1));
+	EXPECT_FALSE(ComputeEarlyCallSuperseded(2, 1));
+	EXPECT_FALSE(ComputeEarlyCallSuperseded(0, 1));
+	EXPECT_FALSE(ComputeEarlyCallSuperseded(0, 0));
+	EXPECT_FALSE(ComputeEarlyCallSuperseded(1, 0));
+}
