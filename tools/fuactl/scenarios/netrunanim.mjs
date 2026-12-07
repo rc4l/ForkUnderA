@@ -10,16 +10,17 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", tex
 const WALL = { texturemiddle: "STARTAN2" };
 export const CLASS = "ZxRunOnce";
 
+// [Doruk-Aksoy] Spawn's rest as ZDoom Wars writes it, looping back on itself, or ending in Stop, which leaves the rest no successor.
+export const RESTS = { loop: "    PLAY A 0\n    PLAY A -1\n    Goto Spawn", stop: "    PLAY A -1\n    Stop" };
+
 // [Doruk-Aksoy] See does not loop: it ends in Spawn's final frame, and only the player's movement code enters it again.
-export const DECORATE = `actor ${CLASS} : DoomPlayer
+export const decorate = (rest = "loop") => `actor ${CLASS} : DoomPlayer
 {
   Player.DisplayName "${CLASS}"
   States
   {
   Spawn:
-    PLAY A 0
-    PLAY A -1
-    Goto Spawn
+${RESTS[rest]}
   See:
     PLAY A 6
     PLAY B 6
@@ -38,10 +39,10 @@ export function buildMap() {
   return m;
 }
 
-export function buildRunAnimPk3() {
+export function buildRunAnimPk3(rest = "loop") {
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap())) },
-    { name: "decorate.txt", data: DECORATE },
+    { name: "decorate.txt", data: decorate(rest) },
     { name: "keyconf.txt", data: KEYCONF },
     { name: "mapinfo.txt", data: `map MAP01 "Run room"\n{\n}\n` },
   ]);
@@ -107,6 +108,9 @@ export async function judgeNetplay(set, label) {
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: { fua_snap: 0 } },
   ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
+  // [Doruk-Aksoy] The rest ending in Stop, where the server sat in the rest itself before PlayRunning entered See again.
+  ...onSnapshots([{ name: "snap2stop", players: 1, observers: 1, wad: buildRunAnimPk3("stop") },
+    { name: "snap3stop", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, wad: buildRunAnimPk3("stop") }]),
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netrunanim", wad: buildRunAnimPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

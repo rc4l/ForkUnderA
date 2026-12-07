@@ -2387,7 +2387,7 @@ static bool ghost_RestsAhead(const AActor * pActor, const FState * pWire)
 // [Doruk-Aksoy] ghost_RestsAhead, let go once the wire went back up the chain the previous wire state was on toward the rest (ComputeTerminalHold).
 static bool ghost_HoldsTerminal(const AActor * pActor, const FState * pPrevWire, const FState * pWire)
 {
-	return ComputeTerminalHold(ghost_RestsAhead(pActor, pWire), ghost_RestsAhead(pActor, pPrevWire), pPrevWire, pWire,
+	return ComputeTerminalHold(ghost_RestsAhead(pActor, pWire), (const FState *)pActor->state, pPrevWire, pWire,
 		[](const FState * p) { return (const FState *)p->GetNextState(); },
 		[](const FState * p) { return p->Tics < 0; });
 }

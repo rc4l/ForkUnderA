@@ -518,7 +518,8 @@ state pointer:
   and counts.
 - `ComputeTerminalHold`: whether a mirror resting in a final state the wire's leads to holds there:
   only while the wire moved forward from the last record's state toward the rest, walked
-  `SNAP_TERMINAL_WALK` steps.
+  `SNAP_TERMINAL_WALK` steps. A last record's state that was the rest itself counts as on its chain,
+  so a rest ending in `Stop` lets go when the server enters See again.
 
 The wall clamp (`computation/wall_compute.h`):
 - `ComputeSweepLine`: `PIT_CheckLine`'s contact test swept along a path: the box overlaps the

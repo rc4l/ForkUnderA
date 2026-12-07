@@ -152,14 +152,23 @@ inline int ComputeShadowVerdict(State shadow, State wire, Next next)
 
 // [Doruk-Aksoy] Whether a mirror resting in a final state the wire's leads to holds there, which it does while the wire runs forward along the chain the server was already on toward that rest, and not once the server went back up it (code re-entering a sequence, as a walking player's PlayRunning enters See again from Spawn).
 template <typename State, typename Next, typename Final>
-inline bool ComputeTerminalHold(bool restsAhead, bool prevLeadsToRest, State prevWire, State wire, Next next,
-	Final isFinal)
+inline bool ComputeTerminalHold(bool restsAhead, State rest, State prevWire, State wire, Next next, Final isFinal)
 {
 	if (restsAhead == false)
 		return false;
-	if ((prevLeadsToRest == false) || (prevWire == wire))
+	if (prevWire == wire)
 		return true;
+	// [Doruk-Aksoy] The previous wire was on the rest's chain if it was the rest itself, which a rest ending in Stop never reaches again, or led to it.
+	bool bPrevLeads = (prevWire == rest);
 	State p = prevWire;
+	for (unsigned int k = 0; (bPrevLeads == false) && (k < SNAP_TERMINAL_WALK) && (p != State()); ++k)
+	{
+		p = next(p);
+		bPrevLeads = (p == rest);
+	}
+	if (bPrevLeads == false)
+		return true;
+	p = prevWire;
 	for (unsigned int k = 0; (k < SNAP_TERMINAL_WALK) && (p != State()) && (isFinal(p) == false); ++k)
 	{
 		p = next(p);
