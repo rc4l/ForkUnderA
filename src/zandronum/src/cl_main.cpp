@@ -4896,6 +4896,12 @@ void ServerCommands::SetPlayerTeam::Execute()
 //
 void ServerCommands::SetPlayerCamera::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: a camera whose mirror hasn't entered yet is waited for,
+	// and this runs again with it, or with none, unless a later camera command came first.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetCamera( pActor ); copy.Execute( ); }, zx::netsnapshot::kSnapEarlyKeyCamera ))
+		return;
+
 	AActor *oldcamera = players[consoleplayer].camera;
 
 	if ( camera == NULL )

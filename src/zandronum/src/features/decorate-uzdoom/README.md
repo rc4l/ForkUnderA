@@ -715,7 +715,8 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   lump's name (`// CVARINFO`) is packed as that lump beside them.
 - The view, weapon and drawing properties: decorateweapons's `camerafov`, `camerafovback`, `viewbob`, `viewbobspeed`,
   `flybob` and `lookscale` steps read `player.camera` offline and on the player's client (`lookscale` turns through
-  `input.look`), and each fails with its property stripped. `node uzdoom/althudiconparity.mjs`,
+  `input.look`), and each fails with its property stripped; its `snap3` config, level 3, holds
+  the camera as a mirror (features/net-snapshot). `node uzdoom/althudiconparity.mjs`,
   `camerafovparity.mjs`, `weaponscaleparity.mjs`, `distancecheckparity.mjs` and `renderfeatureparity.mjs` read the
   icons, a block's width, the weapon's size and which blocks draw against UZDoom's picture on each API; the last two
   share `uzdoom/blocks.mjs`. A netgame client draws each alike, a weapon scaled without UZDoom's bottom anchor failed first,

@@ -12,6 +12,11 @@ SnapEarlyCallQueue ComputeEarlyCallQueue(bool unresolved, unsigned int queued)
 	return (queued < kSnapEarlyCallMax) ? kSnapEarlyWait : kSnapEarlyRefused;
 }
 
+bool ComputeEarlyCallSuperseded(unsigned int waitingKey, unsigned int newKey)
+{
+	return (newKey != 0) && (waitingKey == newKey);
+}
+
 SnapEarlyCallFate ComputeEarlyCallFate(bool found, bool left, bool streaming, unsigned int tics,
 	unsigned int frames)
 {

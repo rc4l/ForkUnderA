@@ -277,13 +277,15 @@ an event a window total.
 - If the frame rate slides while the near and mid counts climb, the render set is the cost; if they
   are flat, it is elsewhere, and the frame phases (sim, render, the ghost frame) say where.
 - `[snap] netid` counts the net ids a standing mirror may answer: the activator of a CLIENTSIDE
-  script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun` and the centre
-  `client_EarthQuake` finds, to a mirror, legacy, and lost by the sound line's three causes.
+  script the server runs, `SetActivatorByNetID`, a monster's `WeaponRailgun`, a player's
+  `SetPlayerCamera` and the centre `client_EarthQuake` finds, to a mirror, legacy, and lost by the
+  sound line's three causes.
   Below level 3 every resolved one reads legacy.
-- `[snap] early calls` counts the script calls that waited for their activator's mirror: queued,
-  still waiting, found (the longest wait in tics and stream frames), left, expired, refused at the
-  cap, dropped at a map change and hidden by a script (dropped at once, as no mirror will come),
-  and the remade mirrors whose old actor held an ACS handle.
+- `[snap] early calls` counts the calls that waited for their actor's mirror, a script's activator
+  or a camera: queued, still waiting, found (the longest wait in tics and stream frames), left,
+  expired, refused at the cap, dropped at a map change, hidden by a script (dropped at once, as
+  no mirror will come) and superseded by a later call of their key, and the remade mirrors whose
+  old actor held an ACS handle.
 - `[snap] shots` follows this client's own hitscans: its traces, those that hit an actor and a
   mirror, the puffs it predicted on an actor (`cl_clientsidepuffs`) and on a mirror, the server's
   puffs: a puff, cosmetic copy or new mirror of a kept predicted puff's class within its window
@@ -416,8 +418,10 @@ Lookups:
   mirror for the actor: an ACS handle names the mirror itself.
 - `NetIDOf`: the net id scripts and tools see, a mirror's snapshot id (the server's NetID), else the
   actor's own; ACS's `GetNetID` answers with it.
-- `DeferUntilMirror`: a script command's `Execute` hands it a copy of the command when the parse
-  found nothing for a named id; the call waits and runs later with the actor (README).
+- `DeferUntilMirror`: a script command's or `SetPlayerCamera`'s `Execute` hands it a copy of the
+  command when the parse found nothing for a named id; the call waits and runs later with the
+  actor (README). `SetPlayerCamera` passes `kSnapEarlyKeyCamera`, so each camera command drops a
+  camera call still waiting and the last one wins.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
@@ -608,8 +612,9 @@ Eighteen files call this header:
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
   `ActorForNetID` for `client_EarthQuake`'s centre; `DeferUntilMirror` in the `Execute` of
-  `ACSScriptExecute` and `ACSSendString`; `RespawnBehindMirror` for an item respawn behind a
-  mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and `SpawnPuffNoNetID`.
+  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
+  respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
+  `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
   host's legacy actor or, without one, its mirror, and `SetMirrorPose` to pose a stuck mirror (each a
   `[MGOOOOOO]` line).
@@ -661,7 +666,8 @@ the 100% line gate:
 - `computation/earlycall_compute_test.cpp`: a resolved call running now, an unresolved one waiting
   up to the cap (`ComputeEarlyCallQueue`), and a waiting call's fate: an actor found winning, a
   departed id or stopped traffic running with none, and neither bound alone expiring it
-  (`ComputeEarlyCallFate`).
+  (`ComputeEarlyCallFate`), and a keyed call dropping only waiting calls of its own key
+  (`ComputeEarlyCallSuperseded`).
 - `computation/wall_compute_test.cpp`: the wall sweep (a long wall, a jamb passed, a segment's edge
   and miss, a reversed, slanted or zero-length segment), the path and contact, and the line and
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only

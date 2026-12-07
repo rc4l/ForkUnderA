@@ -76,9 +76,11 @@ AActor* MirrorForNetID(unsigned int id, bool bCount = true);
 // few commands that may use one, each resolution counted; a no-op for any other command.
 void ResolveThroughMirror(unsigned short netID, const PClass *subclass, AActor *&actor,
 	const char *commandName);
-// [Kaori-Chani] For a script command's Execute: true when its parse found nothing yet for a named
-// id, so the call waits and `run` is called with the actor once found (RunEarlyCalls).
-bool DeferUntilMirror(const std::function<void(AActor*)> &run);
+// [Kaori-Chani] The key a camera command passes DeferUntilMirror, so the last one wins; 0 is none.
+constexpr unsigned int kSnapEarlyKeyCamera = 1;
+// [Kaori-Chani] For a script or camera command's Execute: true when its parse found nothing yet for
+// a named id, so `run` is called with the actor once found (RunEarlyCalls); a `key` drops its own.
+bool DeferUntilMirror(const std::function<void(AActor*)> &run, unsigned int key = 0);
 // [Kaori-Chani] The client tic's drain, before the thinkers: a waiting call runs on its actor once
 // found, else with none once its id left, traffic stopped, or 35 tics and 35 frames passed.
 void RunEarlyCalls();

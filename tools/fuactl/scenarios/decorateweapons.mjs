@@ -655,7 +655,11 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
 
 export const SIDES = [{ name: "vk" }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, a player who fires and an observer.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And level 3, where the client holds the CameraFOV step's camera only as a mirror.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {
   const r = runInUzdoom();

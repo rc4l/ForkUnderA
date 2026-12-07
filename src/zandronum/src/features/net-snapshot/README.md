@@ -474,10 +474,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MirrorForNetID`, for the eight commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `SpawnBlood`, `SpawnBloodSplatter`,
   `SpawnBloodSplatter2` and `StartConversation` -- and, for the activator of `ACSScriptExecute`
-  and `ACSSendString` and a monster's `WeaponRailgun` (`ghost_StandInCommand`), to a mirror that
-  stands in for its actor. `FuaThingStick` and `SetThingProperty` (`ghost_MirrorHoldsCommand`) take
-  such a mirror too, uncounted, for features/sticky's stick and `StickHostAlpha`, the one property
-  `SuppressesLegacyProperty` lets through at level 3.
+  and `ACSSendString`, a monster's `WeaponRailgun` and a player's `SetPlayerCamera`
+  (`ghost_StandInCommand`), to a mirror that stands in for its actor. `FuaThingStick` and
+  `SetThingProperty` (`ghost_MirrorHoldsCommand`) take such a mirror too, uncounted, for
+  features/sticky's stick and `StickHostAlpha`, the one property `SuppressesLegacyProperty` lets
+  through at level 3.
   `client_EarthQuake` finds its centre through `ActorForNetID`. Of the 54
   commands that resolve an actor by NetID, 36 have senders `SuppressesLegacy` stops, so 18 still
   arrive at nolegacy 3 and must resolve an id whose actor the snapshot owns and `SpawnThing` never
@@ -587,7 +588,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     just left, at level 3 with snapshot traffic flowing (`fua_csnap_ghosts`), so a mirror may
     still enter for it, `ACSScriptExecute` and `ACSSendString` hand `DeferUntilMirror` a copy of
     themselves and return, and the copy runs later with the actor as activator. Anywhere else
-    a call runs at once, as before.
+    a call runs at once, as before. `SetPlayerCamera` waits the same way for its camera, so a
+    level-3 client looks through a camera the server just spawned (`decorateweapons`' `snap3`
+    `camerafov`), where the miss read as no camera and kept the player's own view. A camera
+    that can't come runs with none, that view. The last camera command wins: each, 0 included,
+    passes `kSnapEarlyKeyCamera`, and drops any camera call still waiting
+    (`ComputeEarlyCallSuperseded`), so a camera set and cleared within the wait stays cleared.
     - **Where the waiting calls run:** `RunEarlyCalls`, at the start of the client's tic in
       `P_Ticker`, before `DThinker::RunThinkers`. A mirror made at a fill is there by the next
       tic, and a script started before the thinkers starts in that tic, as one taken in the

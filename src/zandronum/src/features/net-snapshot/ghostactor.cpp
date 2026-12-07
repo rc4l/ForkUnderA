@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
 #include <utility>
 #include <vector>
@@ -256,6 +257,7 @@ struct GhostEarlyCall
 	int tic;
 	unsigned int frame;
 	std::function<void(AActor*)> run;
+	unsigned int key;	// [Kaori-Chani] what a later call drops it by, 0 for none
 };
 static std::vector<GhostEarlyCall> g_earlyCalls;
 // [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
@@ -268,6 +270,8 @@ static unsigned int g_earlyQueued = 0, g_earlyFound = 0, g_earlyLeft = 0, g_earl
 static unsigned int g_earlyRefused = 0, g_earlyDropped = 0;
 // [Kaori-Chani] Calls for an id a client script removed, dropped rather than held for a mirror.
 static unsigned int g_earlyHidden = 0;
+// [Kaori-Chani] Waiting calls a later one of their key dropped, a camera's.
+static unsigned int g_earlySuperseded = 0;
 static unsigned int g_earlyWaitTics = 0, g_earlyWaitFrames = 0;
 // [Kaori-Chani] Remade mirrors whose old actor held an ACS handle, and with it any actor data.
 static unsigned int g_recreateHandles = 0;
@@ -4241,13 +4245,14 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 		++g_ghostSndMirror;
 }
 
-// [Kaori-Chani] The commands whose actor a mirror that stands in may be: a script's activator and
-// a monster's rail; below level 3 the hidden legacy copy holds the id and stays the actor.
+// [Kaori-Chani] The commands whose actor a standing mirror may be: a script's activator, a
+// monster's rail and a camera; below level 3 the hidden legacy copy holds the id and stays it.
 static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
-		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 ));
+		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 )
+		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 ));
 }
 
 // [Kaori-Chani] A net id a standing mirror may answer: the legacy actor holding it, else that
@@ -4327,28 +4332,34 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 	{
 		AActor *pFound = ghost_ResolveStandIn( netID, actor );
 		actor = (( pFound != NULL ) && pFound->IsKindOf( subclass )) ? pFound : actor;
-		// [Kaori-Chani] A script command's id naming an actor not here yet, nor just gone, is
-		// noted for its Execute where a mirror may still enter for it; other parses clear it.
-		const bool bScript = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
+		// [Kaori-Chani] A script's or a camera's id naming an actor not here yet, nor just gone,
+		// is noted for its Execute where a mirror may still enter; other parses clear it.
+		const bool bWaits = ( stricmp( commandName, "WeaponRailgun" ) != 0 );
 		const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
 		// [Kaori-Chani] An id a client script removed gets no mirror to wait for, so it is dropped.
 		const bool bHidden = ( pFound == NULL ) && GhostHiddenByScript( netID );
-		if ( bScript && bHidden )
+		if ( bWaits && bHidden )
 			++g_earlyHidden;
-		g_earlyPendingID = ( bScript && bMirrors && ( pFound == NULL ) && ( netID != 0 )
+		g_earlyPendingID = ( bWaits && bMirrors && ( pFound == NULL ) && ( netID != 0 )
 			&& ( bHidden == false )
 			&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
 	}
 }
 
-bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run )
+bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run, unsigned int key )
 {
+	// [Kaori-Chani] A keyed call drops any of its key still waiting, whether it waits or runs now.
+	const size_t waiting = g_earlyCalls.size( );
+	g_earlyCalls.erase( std::remove_if( g_earlyCalls.begin( ), g_earlyCalls.end( ),
+		[key]( const GhostEarlyCall &call )
+		{ return ComputeEarlyCallSuperseded( call.key, key ); } ), g_earlyCalls.end( ));
+	g_earlySuperseded += (unsigned int)( waiting - g_earlyCalls.size( ));
 	const unsigned int netID = g_earlyReplaying ? 0 : g_earlyPendingID;
 	g_earlyPendingID = 0;
 	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -4797,13 +4808,13 @@ static void ghost_Report()
 			g_netidLegacy = g_netidMirror = g_netidLost = 0;
 			g_netidLostLeft = g_netidLostNoMirror = g_netidLostNoGhost = 0;
 			if (( g_earlyQueued | g_earlyFound | g_earlyLeft | g_earlyExpired | g_earlyRefused
-				| g_earlyDropped | g_earlyHidden | g_recreateHandles ) != 0 )
+				| g_earlyDropped | g_earlyHidden | g_earlySuperseded | g_recreateHandles ) != 0 )
 				ghost_Print("[snap] early calls: %u queued, %u waiting, %u found (longest %u tics,"
 					" %u frames), %u left, %u expired, %u refused, %u dropped, %u hidden by a"
-					" script | %u recreates held a handle\n", g_earlyQueued,
+					" script, %u superseded | %u recreates held a handle\n", g_earlyQueued,
 					(unsigned int)g_earlyCalls.size(), g_earlyFound, g_earlyWaitTics,
 					g_earlyWaitFrames, g_earlyLeft, g_earlyExpired, g_earlyRefused, g_earlyDropped,
-					g_earlyHidden, g_recreateHandles);
+					g_earlyHidden, g_earlySuperseded, g_recreateHandles);
 			if (( g_shotTraces | g_shotPredicted[0] | g_shotPredicted[1] | g_shotDoubles[0]
 				| g_shotDoubles[1] ) != 0 )
 				ghost_Print("[snap] shots: %u traced, %u hit an actor (%u a mirror)"
@@ -4817,7 +4828,7 @@ static void ghost_Report()
 			g_shotDoubles[0] = g_shotDoubles[1] = 0;
 			g_earlyQueued = g_earlyFound = g_earlyLeft = g_earlyExpired = 0;
 			g_earlyRefused = g_earlyDropped = g_earlyWaitTics = g_earlyWaitFrames = 0;
-			g_earlyHidden = 0;
+			g_earlyHidden = g_earlySuperseded = 0;
 			g_recreateHandles = 0;
 			g_ghostBloodLegacy = g_ghostBloodMirror = g_ghostBloodLost = 0;
 			g_ghostConvLegacy = g_ghostConvMirror = g_ghostConvLost = 0;
