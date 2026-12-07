@@ -17,6 +17,8 @@
 #include <functional>
 
 class AActor;	// declared here so an includer needs no particular header order
+struct PClass;
+struct sector_t;
 
 // Each present ghost is drawn by a client-side actor of its class that never
 // ticks, written from the sampler each frame (ghostactor.md).
@@ -170,6 +172,9 @@ bool MirrorIsDead(const AActor* pActor);
 // [Kaori-Chani] How many living mirrors that stand in for their actors `counts` keeps, for ACS
 // ThingCount's walk with tid 0.
 int CountStandingMirrors(const std::function<bool(AActor*)>& counts);
+// [Kaori-Chani] The first mirror standing in for an actor of `type` or a subclass in `pSector`, in
+// the table's order, else NULL: what a search for the first such actor adds after its walk.
+AActor* FirstStandingMirrorIn(const PClass* type, const sector_t* pSector);
 // [Kaori-Chani] A client's own trace and its hit, counted for the [snap] shots line, and the id
 // its shot log records: a mirror's snapshot id, else the NetID, -1 for no actor.
 int ClientShotHit(const AActor* pShooter, const AActor* pHit);

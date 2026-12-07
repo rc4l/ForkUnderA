@@ -206,12 +206,11 @@ seeded only when a gap re-seeded it (`ComputeMsEarlySeeded`): a new ring's seed 
 still empty on a new mirror's first frames, made on a frame that owes no tics, so a missile that
 hits before the mirror's next frame is tested from its spawn state alone. A missile flying one
 looping state never leaves it, as no record changes its state before Death. A missile action that
-would spawn
-on the server but lacks what it aims at on the mirror is counted on the `[snap] missile target` line
-(`MissileNeedsAim`): no target, or `never held` for a master, tracer or friend player, which the
-snapshot never carries. A moving missile with no target aims back along its velocity instead:
-`ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim` for a hidden point there
-(`ComputeTrailFallback`), counted as `fell back`.
+would spawn on the server but lacks what it aims at on the mirror is counted on the
+`[snap] missile target` line (`MissileNeedsAim`): no target, or `never held` for a master, tracer
+or friend player, which the snapshot never carries. A moving missile with no target aims back
+along its velocity instead: `ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim`
+for a hidden point there (`ComputeTrailFallback`), counted as `fell back`.
 
 ## Cosmetic events
 
@@ -409,6 +408,10 @@ Lookups:
   A map reset's `ResetRound` calls `ghost_RedressMirrors`, installed the same way through
   `SetExtraActorReset`, which puts every mirror back on its class's material and reapplies the
   props held for its id (`g_ghostProps`), since unchanged props are not sent again.
+- `FirstStandingMirrorIn`: the first standing mirror of a class or a subclass in a sector, which
+  `SelectTeleDest` adds after its walk of a tagged sector. A client teleports only its own
+  spectator, and at level 3 holds the destination only as a mirror; a teleport to a tid already
+  finds one through the TID hash.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
   the server's `MF_CORPSE`, whose record also carries the health that agrees with it.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
@@ -589,7 +592,7 @@ ghost of one class.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Eighteen files call this header:
+Twenty files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
@@ -606,6 +609,10 @@ Eighteen files call this header:
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
+- `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
+  sector.
+- `thingdef/thingdef_codeptr.cpp`: `MirrorTrailAim` in `ZX_SpawnProjectile`, for a moving missile
+  mirror with no target.
 - `features/gldefs/gldefs.cpp`: `MirrorCount` and `MirrorAt` in `gl_DeleteAllAttachedLights` and
   `gl_RecreateAllAttachedLights`, after their thinker walks.
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule

@@ -504,12 +504,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
     (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
     its health: `MirrorIsDead`), `CheckProximity`, the class query, `fua_actormaterials`'
     listing, the automap's easy-key pass and `fua_dev_automapkeys` (`CountStandingMirrors`,
-    `mbfdehkeys`' `snap3`), and the bridge's `state.actors` and `perf.counters`. The `r_lights`
-    remake walk (`features/gldefs`) takes every mirror, standing or not, since a level-2 mirror
-    holds lights too; a hidden legacy copy's own go dormant at the hide and wake at the reveal,
-    so one light is drawn at every level (`netmirrorlights`). Moving mirrors to a thinking
-    statnum was weighed and left: every default walk on a client would then see them, some acting
-    on what they find, and the thinker loop would visit each every tic.
+    `mbfdehkeys`' `snap3`), the bridge's `state.actors` and `perf.counters`, and a teleport to a
+    tagged sector, which a client runs only for its own spectator and the server never corrects
+    (`SelectTeleDest`, `FirstStandingMirrorIn`, `netspecteleport`). The `r_lights` remake walk
+    (`features/gldefs`) takes every mirror, standing or not, since a level-2 mirror holds lights
+    too; a hidden legacy copy's own go dormant at the hide and wake at the reveal, so one light
+    is drawn at every level (`netmirrorlights`). Moving mirrors to a thinking statnum was weighed
+    and left: every default walk on a client would then see them, some acting on what they find,
+    and the thinker loop would visit each every tic.
   - **A map reset's clears reach every mirror,** which survives it when its actor does, keeping
     its net id. Where the reset starts the ACS handle table over, `features/acs-handles`'
     `ForgetSlots` clears each mirror's slot. Where `ResetRound` lets every material instance go,

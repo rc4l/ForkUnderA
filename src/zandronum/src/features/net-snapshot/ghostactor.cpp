@@ -1973,6 +1973,18 @@ int zx::netsnapshot::CountStandingMirrors(const std::function<bool(AActor*)>& co
 	return n;
 }
 
+AActor* zx::netsnapshot::FirstStandingMirrorIn(const PClass* type, const sector_t* pSector)
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < MirrorCount(); ++k)
+	{
+		AActor* const pMirror = StandingMirrorAt(k, id);
+		if ((pMirror != NULL) && (pMirror->Sector == pSector) && pMirror->IsKindOf(type))
+			return pMirror;
+	}
+	return NULL;
+}
+
 // [Kaori-Chani] The [snap] shots line: this client's own traces and predicted puffs against the
 // server's puffs, copies and new mirrors, [0] on legacy actors and [1] on mirrors.
 static SnapShotPuff g_shotPuffs[kSnapShotPuffs];
