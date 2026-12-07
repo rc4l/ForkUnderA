@@ -6,6 +6,7 @@
 #include "features/server-browser/computation/colortext_compute.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace zx
 {
@@ -92,6 +93,23 @@ bool ComputeJoinTextIsDark(int r, int g, int b)
 {
 	// [Doruk-Aksoy] Rec. 601 luma, the same weighting the engine's palette code uses for brightness.
 	return (r * 299 + g * 587 + b * 114) > 128 * 1000;
+}
+
+int ComputeJoinTitleColor(const std::vector<JoinTextColor> &choices, int r, int g, int b, int fallback)
+{
+	int best = fallback;
+	long bestDistance = -1;
+	for (size_t i = 0; i < choices.size(); ++i)
+	{
+		const long dr = choices[i].r - r, dg = choices[i].g - g, db = choices[i].b - b;
+		const long distance = dr * dr + dg * dg + db * db;
+		if ((bestDistance < 0) || (distance < bestDistance))
+		{
+			best = choices[i].id;
+			bestDistance = distance;
+		}
+	}
+	return best;
 }
 
 } // namespace zx

@@ -248,3 +248,34 @@ TEST(ComputeSamePath, OnePathSpelledTwoWays)
 	EXPECT_TRUE(ComputeSamePath("C:\\x\\a.wad", "c:/x/a.wad"));
 	EXPECT_FALSE(ComputeSamePath("C:/x/a.wad", "C:/y/a.wad"));
 }
+
+TEST(ComputeJoinWadPick, TheVerifiedCopyWinsOverEarlierNamedOnes)
+{
+	// [Doruk-Aksoy] A WAD-folder copy with the server's digest beats a stale one earlier in the search paths.
+	const std::vector<std::string> named = { "C:/pwads/Eviternity II.wad", "C:/Stuffz/Eviternity II.wad" };
+	const JoinWadPick pick = ComputeJoinWadPick(true, "C:/Stuffz/Eviternity II.wad", named);
+	EXPECT_EQ(JoinWadOutcome::Use, pick.outcome);
+	EXPECT_EQ("C:/Stuffz/Eviternity II.wad", pick.path);
+}
+
+TEST(ComputeJoinWadPick, NamedCopiesWithoutTheDigestAreStale)
+{
+	const JoinWadPick pick = ComputeJoinWadPick(true, "", std::vector<std::string>{ "C:/pwads/a.wad" });
+	EXPECT_EQ(JoinWadOutcome::Stale, pick.outcome);
+	EXPECT_TRUE(pick.path.empty());
+}
+
+TEST(ComputeJoinWadPick, NoCopyAtAllIsMissingWithOrWithoutADigest)
+{
+	EXPECT_EQ(JoinWadOutcome::Missing, ComputeJoinWadPick(true, "", std::vector<std::string>()).outcome);
+	EXPECT_EQ(JoinWadOutcome::Missing, ComputeJoinWadPick(false, "", std::vector<std::string>()).outcome);
+}
+
+TEST(ComputeJoinWadPick, WithoutADigestTheFirstNamedCopyIsUsed)
+{
+	// [Doruk-Aksoy] An older server sends no digest, so a stray verified path is ignored and search order decides.
+	const std::vector<std::string> named = { "C:/pwads/a.wad", "C:/Stuffz/a.wad" };
+	const JoinWadPick pick = ComputeJoinWadPick(false, "C:/elsewhere/a.wad", named);
+	EXPECT_EQ(JoinWadOutcome::Use, pick.outcome);
+	EXPECT_EQ("C:/pwads/a.wad", pick.path);
+}

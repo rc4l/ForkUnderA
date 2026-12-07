@@ -109,4 +109,24 @@ TEST(JoinScreen, TextGoesDarkOnALightBand)
 	EXPECT_TRUE(ComputeJoinTextIsDark(129, 129, 129));
 }
 
+TEST(JoinScreen, TheTitleTakesTheNearestFontColour)
+{
+	// [Doruk-Aksoy] Doom 2's red and Eviternity II's white each land on a shaded range, not a flat overlay.
+	const std::vector<JoinTextColor> ranges = { { 6, 255, 0, 0 }, { 9, 255, 255, 255 }, { 5, 230, 190, 60 } };
+	EXPECT_EQ(6, ComputeJoinTitleColor(ranges, 200, 20, 20, -1));
+	EXPECT_EQ(9, ComputeJoinTitleColor(ranges, 240, 240, 250, -1));
+	EXPECT_EQ(5, ComputeJoinTitleColor(ranges, 220, 180, 70, -1));
+}
+
+TEST(JoinScreen, TheFirstOfTwoEquallyNearColoursWins)
+{
+	const std::vector<JoinTextColor> ranges = { { 1, 0, 0, 0 }, { 2, 0, 0, 0 } };
+	EXPECT_EQ(1, ComputeJoinTitleColor(ranges, 0, 0, 0, -1));
+}
+
+TEST(JoinScreen, NoFontColoursKeepsTheFallback)
+{
+	EXPECT_EQ(9, ComputeJoinTitleColor(std::vector<JoinTextColor>(), 255, 0, 0, 9));
+}
+
 } // namespace

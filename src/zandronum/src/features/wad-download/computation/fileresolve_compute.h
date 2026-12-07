@@ -71,6 +71,24 @@ bool ComputeFileIsNamed(const std::string &path, const std::string &name);
 // [rc4l] Whether two spellings name one path, ignoring case and separators as PlanFileResolve's dedupe does.
 bool ComputeSamePath(const std::string &a, const std::string &b);
 
+// [Doruk-Aksoy] What a join does with one of the server's PWADs.
+enum class JoinWadOutcome
+{
+	Use,		// load `path`
+	Stale,		// copies by that name exist, none with the server's digest: fetch it
+	Missing,	// no copy by that name anywhere: fetch it
+};
+
+struct JoinWadPick
+{
+	JoinWadOutcome outcome;
+	std::string path;
+};
+
+// [Doruk-Aksoy] Picks a join's copy: the digest-verified one when the server sent a digest, else the first found by name.
+JoinWadPick ComputeJoinWadPick(bool haveDigest, const std::string &verified,
+	const std::vector<std::string> &named);
+
 } // namespace zx
 
 #endif // ZX_FILERESOLVE_COMPUTE_H

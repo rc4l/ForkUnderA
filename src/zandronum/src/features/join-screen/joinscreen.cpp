@@ -19,6 +19,7 @@
 #include "v_video.h"
 
 #include <string>
+#include <vector>
 
 CVAR( Bool, fua_joinscreen, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG )
 
@@ -70,6 +71,20 @@ void DrawCentered( const char *text, int y, EColorRange color, uint32 overlay = 
 	screen->DrawText( SmallFont, color, x, y, text, DTA_CleanNoMove_1, true, DTA_ColorOverlay, overlay, TAG_DONE );
 }
 
+// [Doruk-Aksoy] The font colour nearest the STARTUPCOLORS text colour, which keeps the font's own shading.
+EColorRange TitleColor( PalEntry fg )
+{
+	std::vector<JoinTextColor> choices;
+	for ( int i = 0; i < NUM_TEXT_COLORS; ++i )
+	{
+		if ( i == CR_UNTRANSLATED )
+			continue;
+		const PalEntry c = V_LogColorFromColorRange( static_cast<EColorRange>( i ));
+		choices.push_back( JoinTextColor{ i, c.r, c.g, c.b } );
+	}
+	return static_cast<EColorRange>( ComputeJoinTitleColor( choices, fg.r, fg.g, fg.b, CR_WHITE ));
+}
+
 // [Doruk-Aksoy] The mod's title page filling the window, the same way the title loop shows it, or black when it has none.
 void DrawBackground( )
 {
@@ -113,7 +128,7 @@ bool JoinScreen_Draw( )
 	DrawBackground( );
 	screen->Dim( bk, 0.85f, 0, l.bandY, w, l.bandH );
 
-	DrawCentered( DoomStartupInfo.Name.GetChars( ), l.titleY, CR_WHITE, MAKEARGB( 255, fg.r, fg.g, fg.b ));
+	DrawCentered( DoomStartupInfo.Name.GetChars( ), l.titleY, TitleColor( fg ));
 	const bool bDarkText = ComputeJoinTextIsDark( bk.r, bk.g, bk.b );
 	DrawCentered( ComputeJoinStatus( stage, ServerName( )).c_str( ), l.statusY, bDarkText ? CR_BLACK : CR_WHITE );
 

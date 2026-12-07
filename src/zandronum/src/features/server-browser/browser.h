@@ -276,6 +276,8 @@ void			BROWSER_Construct( void );
 void			BROWSER_Destruct( void );
 
 bool			BROWSER_IsActive( ULONG ulServer );
+// [Doruk-Aksoy] Whether a re-check of the row is still waiting on the server's answer.
+bool			BROWSER_IsRechecking( ULONG ulServer );
 // [rc4l] Everything worth DRAWING, which is wider than what can be joined: a server on another
 // engine version answered us perfectly, it just is not one we can play on today.
 bool			BROWSER_IsListable( ULONG ulServer );

@@ -414,6 +414,13 @@ bool BROWSER_IsActive( ULONG ulServer )
 
 //*****************************************************************************
 //
+bool BROWSER_IsRechecking( ULONG ulServer )
+{
+	return ( ulServer < MAX_BROWSER_SERVERS ) && g_BrowserServerList[ulServer].bRefreshing;
+}
+
+//*****************************************************************************
+//
 bool BROWSER_IsListable( ULONG ulServer )
 {
 	if ( ulServer >= MAX_BROWSER_SERVERS )
@@ -1704,12 +1711,10 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	if ( ulFlags & SQF_PWADS )
 	{
 		ULONG ulNumPWADs = static_cast<ULONG>( pByteStream->ReadByte() );
-		if ( ulNumPWADs > 0 )
-		{
-			g_BrowserServerList[lServer].PWADNames.Resize( ulNumPWADs );
-			for ( ulIdx = 0; ulIdx < ulNumPWADs; ulIdx++ )
-				g_BrowserServerList[lServer].PWADNames[ulIdx] = pByteStream->ReadString();
-		}
+		// [Doruk-Aksoy] Sized even to none, so a server restarted without its PWADs stops listing the old ones.
+		g_BrowserServerList[lServer].PWADNames.Resize( ulNumPWADs );
+		for ( ulIdx = 0; ulIdx < ulNumPWADs; ulIdx++ )
+			g_BrowserServerList[lServer].PWADNames[ulIdx] = pByteStream->ReadString();
 	}
 
 	if ( ulFlags & SQF_GAMETYPE )
