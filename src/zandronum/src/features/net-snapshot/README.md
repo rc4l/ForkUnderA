@@ -501,12 +501,13 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **Searches add the standing mirrors after their thinker walk**, since a mirror stays in
     `STAT_INFO` where no default walk looks (`StandingMirrorAt`): ACS `ThingCount` with tid 0
     (`CountStandingMirrors`, living ones only, a corpse told by the wire's bit, which lands with
-    its health: `MirrorIsDead`), `CheckProximity`, the class query,
-    `fua_actormaterials`' listing and the bridge's `state.actors` and `perf.counters`. The
-    `r_lights` walks (`features/gldefs`) take every mirror, standing or not, since a level-2 mirror
-    holds lights too (`netmirrorlights`). Moving mirrors to a thinking statnum was weighed and
-    left: every default walk on a client would then see them, some acting on what they find, and
-    the thinker loop would visit each every tic.
+    its health: `MirrorIsDead`), `CheckProximity`, the class query, `fua_actormaterials`'
+    listing, the automap's easy-key pass and `fua_dev_automapkeys` (`CountStandingMirrors`,
+    `mbfdehkeys`' `snap3`), and the bridge's `state.actors` and `perf.counters`. The `r_lights`
+    walks (`features/gldefs`) take every mirror, standing or not, since a level-2 mirror holds
+    lights too (`netmirrorlights`). Moving mirrors to a thinking statnum was weighed and left:
+    every default walk on a client would then see them, some acting on what they find, and the
+    thinker loop would visit each every tic.
   - **Traces see a standing mirror, which is in the blockmap as its class is** and blocks only
     in the collide band, `MF_NOCLIP` its switch (`ComputeMirrorLinked`); its corpse, by the wire's
     bit, is neither shootable nor solid (`ComputeMirrorLifeFlags`). A client's hitscan, autoaim,

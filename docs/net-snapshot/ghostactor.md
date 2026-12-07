@@ -393,11 +393,11 @@ Lookups:
   default `TThinkerIterator` starts. `features/gldefs`' walks that drop and remake every actor's
   lights (`r_lights`, a save) take them too, standing or not.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
-  search adds after its thinker walk: ACS `ThingCount` with tid 0 (`CountStandingMirrors`, which
-  counts only living ones), `CheckProximity`, the class query, `fua_actormaterials`' listing
-  (installed through `actormaterials::SetExtraActorWalk`, actormaterials sitting below this
-  module), and the bridge's `state.actors` and `perf.counters`. Mirrors stay in `STAT_INFO`, so no
-  other walk and no thinker run visits them.
+  search adds after its thinker walk: ACS `ThingCount` with tid 0 and the automap's easy keys
+  (`CountStandingMirrors`, which takes only living ones), `CheckProximity`, the class query,
+  `fua_actormaterials`' listing (installed through `actormaterials::SetExtraActorWalk`,
+  actormaterials sitting below this module), and the bridge's `state.actors` and
+  `perf.counters`. Mirrors stay in `STAT_INFO`, so no other walk and no thinker run visits them.
 - `MirrorIsDead`: a mirror's actor dead on the server, by the wire's corpse bit (`GhostCorpse`),
   the server's `MF_CORPSE`, whose record also carries the health that agrees with it.
 - `ActorBehindMirror`: the client's own actor a mirror draws (its legacy copy, or a player's pawn at the
@@ -576,7 +576,7 @@ ghost of one class.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Seventeen files call this header:
+Eighteen files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
@@ -590,6 +590,8 @@ Seventeen files call this header:
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
+  thinker walks.
 - `features/gldefs/gldefs.cpp`: `MirrorCount` and `MirrorAt` in `gl_DeleteAllAttachedLights` and
   `gl_RecreateAllAttachedLights`, after their thinker walks.
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule

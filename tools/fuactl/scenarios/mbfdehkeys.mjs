@@ -69,7 +69,12 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And level 3, where a client holds the keys only as mirrors, which the key pass's
+// thinker walk never reaches.
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 },
+  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehkeys", wad: buildKeysPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);
