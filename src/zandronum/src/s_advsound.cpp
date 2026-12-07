@@ -415,6 +415,13 @@ unsigned int S_GetMSLength(FSoundID sound)
 //
 //==========================================================================
 
+const WORD *S_RandomSoundChoices (const sfxinfo_t *sfx, int &count)
+{
+	const FRandomSoundList *list = &S_rnd[sfx->link];
+	count = list->NumSounds;
+	return list->Sounds;
+}
+
 void S_CacheRandomSound (sfxinfo_t *sfx)
 {
 	if (sfx->bRandomHeader)

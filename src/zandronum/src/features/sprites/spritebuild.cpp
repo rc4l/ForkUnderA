@@ -715,9 +715,9 @@ struct ParticleLook
 // [Doruk-Aksoy] The particle style's look, false when the style has no texture.
 static bool ParticleLookOf(ParticleLook &look)
 {
-	// [rc4l] Only a round or smooth particle has a texture, and the backend draws no sprite without one.
-	FTexture *lump = r_particles_style ? zx::materials::ParticleTexture(r_particles_style) : NULL;
-	look.material = lump != NULL ? zx::materials::MaterialForTexture(lump, true) : NULL;
+	// [Doruk-Aksoy] The backend draws no sprite without a texture, so a square particle takes a plain white one.
+	FTexture *lump = zx::materials::ParticleTexture(r_particles_style);
+	look.material = lump != NULL ? zx::materials::MaterialForTexture(lump, ComputeParticleTextureExpanded(r_particles_style)) : NULL;
 	if (look.material == NULL) return false;
 	look.ul = 0.f; look.vt = 0.f; look.ur = 1.f; look.vb = 1.f;
 	zx::materials::MaterialCorners(look.material, look.ul, look.vt, look.ur, look.vb);
@@ -745,7 +745,7 @@ static ParticleSector CaptureParticleSector(const sector_t *sector)
 	return s;
 }
 
-// [rc4l] Derive a particle as GLSprite::ProcessParticle and Draw do: false when it draws nothing, as an untextured square does not reach the backend.
+// [rc4l] Derive a particle as GLSprite::ProcessParticle and Draw do: false when it draws nothing.
 static bool DeriveParticle(particle_t *particle, const ParticleSector &room, const ParticleLook &look, SpritePiece &p)
 {
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
@@ -785,12 +785,11 @@ static bool DeriveParticle(particle_t *particle, const ParticleSector &room, con
 	const float ul = look.ul, vt = look.vt, ur = look.ur, vb = look.vb;
 
 	const float x = FIXED2FLOAT(particle->x), y = FIXED2FLOAT(particle->y), z = FIXED2FLOAT(particle->z);
-	float scalefac = particle->size / 4.0f;
-	// [BB] The smooth particles are smaller than the other ones.
-	if (r_particles_style == 2) scalefac *= 1.7;
 	float vx, vy;
 	view.ViewVector(vx, vy);
-	const SpriteEdges e = { x + vy * scalefac, y - vx * scalefac, x - vy * scalefac, y + vx * scalefac, z - scalefac, z + scalefac };
+	// [Doruk-Aksoy] uzdoom@fc0855fac7 and uzdoom@cf8a04c457: UZDoom's size per style, shrunk for stretched pixels.
+	const ParticleExtents ext = ComputeParticleExtents(particle->size, r_particles_style, glset.pixelstretch, vx, vy);
+	const SpriteEdges e = { x + ext.dx, y - ext.dy, x - ext.dx, y + ext.dy, z - ext.dz, z + ext.dz };
 	float viewYaw = 0.f, viewPitch = 0.f;
 	if (r_billboard_particles || r_billboard_faces_camera) view.ViewAngles(viewYaw, viewPitch);
 	// [Doruk-Aksoy] An untextured particle faces the camera by the setting alone, as UZDoom's.

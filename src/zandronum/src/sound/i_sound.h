@@ -95,6 +95,23 @@ public:
 	virtual void SetSfxVolume (float volume) = 0;
 	virtual void SetMusicVolume (float volume) = 0;
 	virtual SoundHandle LoadSound(BYTE *sfxdata, int length) = 0;
+
+	// [Doruk-Aksoy] A sound file's samples, decoded on any thread for LoadDecodedSound to make into a buffer.
+	struct DecodedSound
+	{
+		enum State { Failed, Unsupported, Ready };
+		State state = Failed;
+		TArray<char> samples;
+		int format = 0, sampleSize = 0, rate = 0;
+		int channels = 0, sampleType = 0;   // [Doruk-Aksoy] the decoder's own, named when the renderer has no format for them
+		unsigned int loopStart = 0, loopEnd = ~0u;
+		bool loopStartSet = false, loopEndSet = false;
+	};
+	// [Doruk-Aksoy] Decodes a sound file as LoadSound would without touching the device, so any thread may; false where the renderer decodes nothing ahead.
+	virtual bool DecodeSound(const BYTE *sfxdata, int length, DecodedSound &out) { return false; }
+	// [Doruk-Aksoy] A decoded sound made into a buffer, as LoadSound makes one.
+	virtual SoundHandle LoadDecodedSound(DecodedSound &decoded) { SoundHandle none = { NULL }; return none; }
+
 	SoundHandle LoadSoundVoc(BYTE *sfxdata, int length);
 	virtual SoundHandle LoadSoundRaw(BYTE *sfxdata, int length, int frequency, int channels, int bits, int loopstart, int loopend = -1) = 0;
 	virtual void UnloadSound (SoundHandle sfx) = 0;	// unloads a sound from memory

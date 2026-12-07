@@ -200,3 +200,25 @@ TEST(TexturePixels, FullbrightEntriesKeepTheirIndexAtEveryLevel)
 	EXPECT_FALSE(lit[6]);
 	EXPECT_FALSE(lit[0]);
 }
+
+// [Doruk-Aksoy] Pictures join a window while their bytes fit the budget, and the first always joins.
+TEST(TexturePixels, DecodeWindowFillsTheBudget)
+{
+	const size_t bytes[] = { 40, 50, 20, 5 };
+	EXPECT_EQ(2u, ComputeDecodeWindow(bytes, 4, 100));
+	EXPECT_EQ(4u, ComputeDecodeWindow(bytes, 4, 115));
+	EXPECT_EQ(1u, ComputeDecodeWindow(bytes, 4, 10));
+	EXPECT_EQ(0u, ComputeDecodeWindow(bytes, 0, 100));
+	const size_t empty[] = { 200, 0, 1 };
+	EXPECT_EQ(2u, ComputeDecodeWindow(empty, 3, 100));
+}
+
+// [Doruk-Aksoy] Only a translation that is not by luminance, on a texture that is not complex, leaves the true colours unread.
+TEST(TexturePixels, ReadsTrueColorUnlessPaletteTranslated)
+{
+	EXPECT_TRUE(ComputeReadsTrueColor(false, 0, false));
+	EXPECT_TRUE(ComputeReadsTrueColor(false, -3, false));
+	EXPECT_TRUE(ComputeReadsTrueColor(true, 5, false));
+	EXPECT_TRUE(ComputeReadsTrueColor(false, 5, true));
+	EXPECT_FALSE(ComputeReadsTrueColor(false, 5, false));
+}

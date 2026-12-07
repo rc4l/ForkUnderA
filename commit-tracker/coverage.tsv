@@ -8610,7 +8610,7 @@ aff9205057368492d799d73f3ad47be065d5fcc7	2017-05-21T09:01:37Z	- Fix mipmap filte
 3955b7a4f828d130e7f42550c910b75a4d197a79	2017-05-21T09:52:27Z	Merge https://github.com/coelckers/gzdoom	pending		/
 e27e89b57d46a2582183762afcb34aca7f9f0a1b	2017-05-21T10:03:12Z	- Make sure a hung worker thread always crashes the application	pending		/
 be2cfddb1701548281202fa5c75148587ba053a4	2017-05-21T10:06:22Z	- handle the case where SBARINFO only contains a mugshot definition and fall back to the current statusbarclass if creating an SBARINFO-based statusbar fails.	pending		/
-fc0855fac7a26ba37ac9aa0d7e2f573e48bc72df	2017-05-21T10:36:34Z	- fixed size of particles in the hardware renderer.	pending		/
+fc0855fac7a26ba37ac9aa0d7e2f573e48bc72df	2017-05-21T10:36:34Z	- fixed size of particles in the hardware renderer.	adapted	no-file-overlap: gl_sprite.cpp's ProcessParticle is features/sprites here; ComputeParticleExtents takes UZDoom's per-style factor, square particles drawn with glstuff/glsquare.png	97dbb95e0
 7bc5573baabcde11195a95ad819ca9b89ba578d3	2017-05-21T10:45:49Z	- call P_FindParticleSubsectors before rendering a save picture in OpenGL.	pending		/
 42e62d90053cffd89dd9e7133c92ec0cc8315773	2017-05-21T19:30:46Z	- fixed: Harmony requires special scaling treatment for the fullscreen HUD's icons.	pending		/
 bdfc42182f08f2a979fac81ae1aaf5d518c71d54	2017-05-22T07:15:02Z	OPLsynth: Default to center panning.	pending		/
@@ -17511,7 +17511,7 @@ f2d582f680b72eb50480e7c704f90b9bd38c7529	2024-05-01T07:50:19Z	fixed: The savegam
 3a5838c8f5a24bbe198faa41574736694848992e	2024-05-01T10:20:06Z	don't abort when parsing the Steam config fails.	pending		/
 370bec6c559ec3b3be2552ae4cf829750599f915	2024-05-01T15:57:11Z	fixed GL nodes loader for maps loaded from mounted folders.	pending		/
 a6e1114d3cea82cf9aeaa74f36eea7f94a544e67	2024-05-02T05:46:34Z	add mbf21 and mbf21 (strict) compatibility presets	adapted	compatmode 8 and 9 (MBF21, MBF21 strict) less the same two bits	623f87f20
-4bf2fb0ef89582f54d87613253b48440b7e86b37	2024-05-03T06:04:29Z	- make particles square	pending	waits for a particle pass: our particles keep Zandronum's size/4, and UZDoom's squaring stretches map y only, so a particle's width turns with the view	/
+4bf2fb0ef89582f54d87613253b48440b7e86b37	2024-05-03T06:04:29Z	- make particles square	adapted	no-file-overlap: hw_sprites.cpp's ProcessParticle is features/sprites here; ComputeParticleExtents stretches the y reach by pixelstretch	97dbb95e0
 bcad040fd341e78f1f32c83d0ad8b0143dd4aa51	2024-05-03T14:14:29Z	- always show iwad picker, offer option for forks to hide picker by default. this commit was intentionally done in a way to cause merge conflicts so as to force fork maintainers to pay attention to the new option in version.h	pending		/
 7ef6fa97a776c0285334cd16daa9186524a92cb0	2024-05-03T18:32:53Z	- make roll and flat sprites square	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; roll sprites squared; flat sprites are not drawn here and VisualThinkers do not exist	a3220a237
 35f5e0498eda6871f30386d977953fe5d2e25abd	2024-05-03T18:45:41Z	- fix always show iwad box - don't show if queryiwad is false, or if -iwad parameter is used	pending		/
@@ -17523,7 +17523,7 @@ da4752d7ec74534c4de3618894447f9fbcd58d06	2024-05-11T10:37:37Z	Fixed unmorphed Ac
 6d8bee9316223dee577239975168a7308afc454c	2024-05-16T06:12:39Z	don't show secret-flagged linedefs with special color on am_cheat 4 and above	pending		/
 1dedcee7391370f919b38ce2a5c95728ba1a9d4e	2024-05-18T11:48:20Z	Provide a diagnostic message for the two 32-bit related static_asserts	pending		/
 ffbbe0a4c6b155db91c0160ce47a63588b43a4ed	2024-05-20T19:08:13Z	partial fix for `FString::IsInt()`	pending		/
-cf8a04c457988b4cf01626802fe6e6490931b7a6	2024-05-21T07:09:47Z	- simplify squishing to square pixels for particles and rollsprites	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; 1/sqrt(ps) for roll sprites; the particle part waits with 4bf2fb0e, our particles keep Zandronum's size	a3220a237
+cf8a04c457988b4cf01626802fe6e6490931b7a6	2024-05-21T07:09:47Z	- simplify squishing to square pixels for particles and rollsprites	adapted	no-file-overlap: hw_sprites.cpp is GLSprite (gl/scene/gl_sprite.cpp) and features/sprites here; 1/sqrt(ps) for roll sprites; the particle part waits with 4bf2fb0e, our particles keep Zandronum's size; particle part: 1/sqrt(ps) in ComputeParticleExtents	97dbb95e0
 3bc54d3757dc866d1509f29dd4bc3e4614441d53	2024-05-22T20:25:18Z	Fix invisibility affect on enemies	pending		/
 d02f79d4be457667000756496742b16f57625648	2024-05-26T23:29:01Z	Added subclassing for use commands	pending		/
 4c191f4bf525cf8b0a36d5644266df57466bad5d	2024-05-26T23:29:14Z	Inventory item spawn fixes	pending		/

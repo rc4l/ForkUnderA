@@ -6,7 +6,15 @@
 #ifndef ZX_TEXTUREPIXELS_COMPUTE_H
 #define ZX_TEXTUREPIXELS_COMPUTE_H
 
+#include <cstddef>
+
 namespace zx { namespace materials {
+
+// [Doruk-Aksoy] How many of the next count pictures, at least one, are decoded ahead together with their bytes summing to no more than budget.
+size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget);
+
+// [Doruk-Aksoy] Whether FTexturePixels::CreateTexBuffer copies the texture's own true colours, which a translation not by luminance replaces with its paletted pixels.
+bool ComputeReadsTrueColor(bool complex, int translation, bool luminance);
 
 // [rc4l] The average colour of `count` RGBA texels as 0xFFRRGGBB, scaled so its brightest channel reaches `maxOut` when `scale`; white for no texels.
 unsigned int ComputeAverageColor(const unsigned char *rgba, int count, bool scale, int maxOut);

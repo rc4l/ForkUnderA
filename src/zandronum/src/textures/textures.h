@@ -232,6 +232,12 @@ public:
 	virtual const BYTE *GetPixels () = 0;
 	
 	virtual int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate=0, FCopyInfo *inf = NULL);
+	// [Doruk-Aksoy] Reads the picture's file on the calling thread for DecodeAhead, true when something was read; only a PNG reads ahead.
+	virtual bool ReadAhead() { return false; }
+	// [Doruk-Aksoy] Decodes what ReadAhead read, on any thread, for the next CopyTrueColorPixels to take.
+	virtual void DecodeAhead() {}
+	// [Doruk-Aksoy] Frees a decode CopyTrueColorPixels did not take.
+	virtual void DropAhead() {}
 	int CopyTrueColorTranslated(FBitmap *bmp, int x, int y, int rotate, FRemapTable *remap, FCopyInfo *inf = NULL);
 	virtual bool UseBasePalette();
 	virtual int GetSourceLump() { return SourceLump; }

@@ -11,6 +11,7 @@
 #include <thread>
 #include "features/telemetry/telemetry.h"
 #include "features/jobs/threadpriority.h"
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] OnMainThread/OnGameThread, which pool PoolHere hands out
 
 // [rc4l] Workers beside the main thread for a frame's parallel work: -1 picks by the machine, 0 runs everything on the main thread.
 CVAR(Int, fua_jobs_threads, -1, CVAR_FUA_DEV_MODE)
@@ -128,6 +129,13 @@ JobPool &TicPool()
 	int want = fua_jobs_tic_threads;
 	if (want < 0) want = ComputeAutoWorkers((int)std::thread::hardware_concurrency(), kTicWorkersCap, 1);
 	return Sized(g_ticPool, want, kTicObserver);
+}
+
+JobPool *PoolHere()
+{
+	if (zx::handoff::OnMainThread()) return &Pool();
+	if (zx::handoff::OnGameThread()) return &TicPool();
+	return NULL;
 }
 
 }} // namespace zx::jobs
