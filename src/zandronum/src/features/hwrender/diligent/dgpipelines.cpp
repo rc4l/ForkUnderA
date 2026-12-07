@@ -219,7 +219,8 @@ Diligent::IShaderResourceBinding *GetMaterialSRB(Diligent::IPipelineState *pso,
 void SetBlendEquation(Diligent::RenderTargetBlendDesc &rt, int blend)
 {
 	static const Diligent::BLEND_FACTOR kFactor[] = { Diligent::BLEND_FACTOR_SRC_ALPHA, Diligent::BLEND_FACTOR_INV_SRC_ALPHA,
-		Diligent::BLEND_FACTOR_ONE, Diligent::BLEND_FACTOR_DEST_COLOR };
+		Diligent::BLEND_FACTOR_ONE, Diligent::BLEND_FACTOR_DEST_COLOR, Diligent::BLEND_FACTOR_ZERO, Diligent::BLEND_FACTOR_SRC_COLOR,
+		Diligent::BLEND_FACTOR_INV_SRC_COLOR, Diligent::BLEND_FACTOR_INV_DEST_COLOR };
 	static const Diligent::BLEND_OPERATION kOp[] = { Diligent::BLEND_OPERATION_ADD, Diligent::BLEND_OPERATION_SUBTRACT,
 		Diligent::BLEND_OPERATION_REV_SUBTRACT };
 	const zx::hwrender::BlendEquation e = zx::hwrender::ComputeBlendEquation(blend);

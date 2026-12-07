@@ -1770,8 +1770,53 @@ actor PowerFireMirror : PowerReflection
 <td><code>LeanRoll</code></td>
 <td>Sets <code>+ROLLSPRITE</code>, <code>+STRETCHPIXELS</code> and <code>+ANGLEDROLL</code>, for a roll that leans with the actor's angle.</td>
 </tr>
+<tr>
+<td><code>RenderStyle</code></td>
+<td>Also takes UZDoom's colour styles: <code>Multiply</code>, the screen darkened by the sprite's colour; <code>ColorBlend</code>, the sprite laid
+over the screen by its own colour, so dark parts let the screen through; and <code>ColorAdd</code>, the sprite's colour times itself
+added to the screen, a softer <code>Add</code>. The actor's alpha does not change how they draw.</td>
+</tr>
 </tbody>
 </table>
+<p><code>A_SetRenderStyle</code> sets those three as <code>STYLE_Multiply</code>, <code>STYLE_ColorBlend</code> and <code>STYLE_ColorAdd</code>, and two more that
+have no DECORATE name: <code>STYLE_InverseMultiply</code>, the screen darkened by the sprite's inverted colour, and <code>STYLE_Source</code>,
+the sprite drawn whole over the screen at any alpha.</p>
+<pre><code>// A stained-glass pane that tints whatever is behind it, a negative of it, and a ghost light that softly brightens the wall it floats by.
+actor StainedPane
+{
+    RenderStyle Multiply
+    +NOGRAVITY
+    States
+    {
+    Spawn:
+        BAR1 A -1
+        Stop
+    }
+}
+
+actor NegativePane : StainedPane
+{
+    States
+    {
+    Spawn:
+        BAR1 A -1 NoDelay A_SetRenderStyle(1, STYLE_InverseMultiply)
+        Stop
+    }
+}
+
+actor SoftGhostLight
+{
+    RenderStyle ColorAdd
+    +NOGRAVITY
+    +NOINTERACTION
+    States
+    {
+    Spawn:
+        BON2 A -1 Bright
+        Stop
+    }
+}
+</code></pre>
 <p>The features, as numbers, since DECORATE has no names for them: flat sprites 1, models 2, sloped 3D floors 4, full freelook 8,
 roll sprites 16, unclipped sprites 32, material shaders 64, post-processing shaders 128, brightmaps 256, custom COLORMAP lumps 512,
 polygon rendering 1024, truecolor 2048, voxels 4096. Our renderers have all but unclipped sprites (32) and custom COLORMAP
@@ -2465,6 +2510,8 @@ UZDoom has them only in ZScript and stops loading DECORATE that calls them.</li>
 input. A savegame does not keep the step rhythm. TERRAIN's older <code>WalkingStepTime</code> and <code>RunningStepTime</code> still
 load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short <code>StepDistance</code> is.</li>
 <li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement and shadow flags.</li>
+<li>A weapon sprite or <code>A_Overlay</code> layer in a colour style is drawn <code>Translucent</code>, or <code>Add</code> for <code>ColorAdd</code>, as one in
+<code>Subtract</code> is; UZDoom draws it in its style.</li>
 <li>An anonymous function that loops more than 1,048,576 times in one run stops with a console error; UZDoom's hangs.</li>
 <li>A weapon's or item's own variable read in a state that a weapon or pickup state chain reaches loads here, with the
 warning, and reads the player's variable. UZDoom stops loading with &quot;Unsafe state call&quot;. <code>invoker.user_x</code> reads the

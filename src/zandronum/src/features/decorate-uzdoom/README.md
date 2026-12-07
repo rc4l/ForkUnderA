@@ -389,6 +389,20 @@ time, so they are neither saved nor sent.
 - Each of these but the light level and the absolute masks keeps an actor off the tic stream (`ComputeLooksPerFrame`),
   since they change within a tic or with the view.
 
+## Colour render styles
+
+UZDoom's `STYLE_Multiply`, `STYLE_InverseMultiply`, `STYLE_ColorBlend`, `STYLE_Source` and `STYLE_ColorAdd` (14 to 18,
+uzdoom@211a7f2569, fbcf2033c6, fac7c7a31c) with their colour blend factors, `RenderStyle Multiply`, `ColorBlend` and
+`ColorAdd` in DECORATE and UDMF (uzdoom@59b4e297c0), and the `STYLE_` constants (uzdoom@3e9a43d7f0).
+
+- A style is saved and sent whole, as every style is; the snapshot's 5-bit style index holds 18.
+- `ComputeSpriteBlendMode` gives each its blend mode at any alpha, and Source's only below full alpha, where it is no
+  longer `STYLE_Normal`'s equal; each has a sprite and a HUD-model pipeline (`ComputeDynamicPipeline`) blending as
+  UZDoom's `ApplyBlendMode` does (`ComputeBlendEquation`).
+- `FRenderStyle::GetAlpha` reads half for a colour factor, as UZDoom does, so `IsVisible` keeps a ColorAdd actor.
+- A weapon sprite or overlay layer is drawn in 2D, which has alpha and additive blends only, so it falls back as the
+  subtract styles do.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -591,6 +605,12 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   and `gamecopy.cpp` (`TakeActor`'s blend starts, light and masks), `features/sprites/spritebuild.cpp` (`SubjectOf`'s
   shown turn, scale, alpha and position, `NeverDrawn`, the mask, the light, the angled roll and the tic stream's
   eligibility), `features/sprites/computation/spritequad_compute`, `features/sprites/modelbuild.{h,cpp}` (`ShownTurn`).
+- Colour render styles: `r_data/renderstyle.{h,cpp}` (the styles, factors, `LegacyRenderStyles` and `GetAlpha`),
+  `thingdef/thingdef_properties.cpp`, `p_udmf.cpp` and `namedef.h` (the names), `p_mobj.cpp` (`PrintMiscActorInfo`'s
+  name past the list), `wadsrc/static/actors/constants.txt`, `features/sprites/computation/spritestyle_compute` and
+  `spritebuild.cpp`, `features/levelmesh/projdecals.cpp` and `walldecals.cpp` (the blend mode's source factor),
+  `features/hwrender/computation/worldpipelines_compute`, `features/hwrender/diligent/dgpipelines.cpp`
+  (`SetBlendEquation`'s factors).
 - Weapon layers: `p_pspr.{h,cpp}` (the `PSPF_` values, the fields and their save, the new actions, `OverlayOffset`'s
   `WOF_RELATIVE`, `A_OverlayScale`'s `WOF_ZEROY`), `computation/psprite_overlay_compute`,
   `features/sprites/computation/pspritequad_compute`, `features/sprites/pspritebuild.cpp` (`LayerQuad`'s corners and

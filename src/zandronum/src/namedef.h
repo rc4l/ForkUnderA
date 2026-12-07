@@ -719,3 +719,8 @@ xx(DeadEnd)
 // [MGOOOOOO] features/sticky: the Stick states' labels, appended for the same reason.
 xx(Stick)
 xx(Lost)
+
+// [Doruk-Aksoy] uzdoom@59b4e297c0: the colour render styles' UDMF names, appended for the same reason.
+xx(ColorBlend)
+xx(ColorAdd)
+xx(Multiply)

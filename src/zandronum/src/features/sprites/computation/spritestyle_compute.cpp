@@ -110,13 +110,21 @@ WeaponStyleOut ComputeWeaponStyle(const SpriteStyle &style, bool fuzzStyle, floa
 	return out;
 }
 
-int ComputeSpriteBlendMode(int blendOp, int destAlpha, float trans)
+int ComputeSpriteBlendMode(int blendOp, int srcAlpha, int destAlpha, float trans)
 {
 	if (blendOp >= kOpFuzz) return kBlendFuzz;
 	if (blendOp == kOpRevSub) return kBlendRevSubtract;
 	if (blendOp == kOpSub) return kBlendSubtract;
-	if (blendOp == kOpAdd && destAlpha == kAlphaOne) return kBlendAdditive;
-	return trans < 1.f - 1.f / 256.f ? kBlendTranslucent : kBlendOpaque;
+	const bool translucent = trans < 1.f - 1.f / 256.f;
+	if (blendOp == kOpAdd)
+	{
+		if (destAlpha == kAlphaOne) return srcAlpha == kAlphaSrcCol ? kBlendColorAdd : kBlendAdditive;
+		if (srcAlpha == kAlphaSrcCol && destAlpha == kAlphaInvSrcCol) return kBlendColorBlend;
+		if (destAlpha == kAlphaZero && srcAlpha == kAlphaDstCol) return kBlendMultiply;
+		if (destAlpha == kAlphaZero && srcAlpha == kAlphaInvDstCol) return kBlendInvMultiply;
+		if (destAlpha == kAlphaZero && srcAlpha == kAlphaOne && translucent) return kBlendSource;
+	}
+	return translucent ? kBlendTranslucent : kBlendOpaque;
 }
 
 int ComputeModelBlendOp(int drawOp, int actorOp, int fuzzOp)

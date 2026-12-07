@@ -30,6 +30,16 @@ WorldPipelineDesc ComputeWorldPipelineDesc(int pipeline)
 		{ "fua HUD model PSO fuzz",             kWpStageTrans,    kWpBlendFuzz,  false, false, true },
 		{ "fua HUD model PSO reverse subtract", kWpStageTrans,    kWpBlendRevSub, false, false, true },
 		{ "fua HUD model PSO subtract",         kWpStageTrans,    kWpBlendSub,   false, false, true },
+		{ "fua sprite PSO multiply",            kWpStageTrans,    kWpBlendMultiply,    false, false },
+		{ "fua sprite PSO inverse multiply",    kWpStageTrans,    kWpBlendInvMultiply, false, false },
+		{ "fua sprite PSO colour blend",        kWpStageTrans,    kWpBlendColorBlend,  false, false },
+		{ "fua sprite PSO source",              kWpStageTrans,    kWpBlendSource,      false, false },
+		{ "fua sprite PSO colour add",          kWpStageTrans,    kWpBlendColorAdd,    false, false },
+		{ "fua HUD model PSO multiply",         kWpStageTrans,    kWpBlendMultiply,    false, false, true },
+		{ "fua HUD model PSO inverse multiply", kWpStageTrans,    kWpBlendInvMultiply, false, false, true },
+		{ "fua HUD model PSO colour blend",     kWpStageTrans,    kWpBlendColorBlend,  false, false, true },
+		{ "fua HUD model PSO source",           kWpStageTrans,    kWpBlendSource,      false, false, true },
+		{ "fua HUD model PSO colour add",       kWpStageTrans,    kWpBlendColorAdd,    false, false, true },
 	};
 	return kDescs[(pipeline >= 0 && pipeline < kWorldPipelines) ? pipeline : kWpOpaque];
 }
@@ -61,12 +71,15 @@ int ComputeDynamicPipeline(int blendMode, bool redAlpha, bool depthBias, bool hu
 	if (redAlpha) return add ? kWpAddRedAlpha : kWpTransRedAlpha;
 	if (blendMode == 3 && depthBias) return kWpFuzzDecal;
 	if (depthBias) return add ? kWpAddDecal : kWpTransDecal;
-	// [rc4l] Sprites and models by blend mode 0 to 5, in the world and on the HUD.
-	static const int kByBlend[6][2] = {
+	// [rc4l] Sprites and models by blend mode 0 to 10, in the world and on the HUD.
+	static const int kByBlend[][2] = {
 		{ kWpTransNoCull, kWpTransHud }, { kWpTransNoCull, kWpTransHud }, { kWpAddNoCull, kWpAddHud },
 		{ kWpFuzzNoCull, kWpFuzzHud }, { kWpRevSubNoCull, kWpRevSubHud }, { kWpSubNoCull, kWpSubHud },
+		{ kWpMultiplyNoCull, kWpMultiplyHud }, { kWpInvMultiplyNoCull, kWpInvMultiplyHud }, { kWpColorBlendNoCull, kWpColorBlendHud },
+		{ kWpSourceNoCull, kWpSourceHud }, { kWpColorAddNoCull, kWpColorAddHud },
 	};
-	return kByBlend[(blendMode >= 0 && blendMode < 6) ? blendMode : 1][hud ? 1 : 0];
+	const int modes = (int)(sizeof(kByBlend) / sizeof(kByBlend[0]));
+	return kByBlend[(blendMode >= 0 && blendMode < modes) ? blendMode : 1][hud ? 1 : 0];
 }
 
 int ComputePremulPipeline(int pipeline, bool premul, int userShader)
@@ -76,11 +89,22 @@ int ComputePremulPipeline(int pipeline, bool premul, int userShader)
 
 BlendEquation ComputeBlendEquation(int blend)
 {
-	BlendEquation e;
-	e.src = blend == kWpBlendFuzz ? kBlendFactorDestColor : blend == kWpBlendPremul ? kBlendFactorOne : kBlendFactorSrcAlpha;
-	e.dst = (blend == kWpBlendAlpha || blend == kWpBlendFuzz || blend == kWpBlendPremul) ? kBlendFactorInvSrcAlpha : kBlendFactorOne;
-	e.op = blend == kWpBlendRevSub ? kBlendOpRevSubtract : blend == kWpBlendSub ? kBlendOpSubtract : kBlendOpAdd;
-	return e;
+	// [Doruk-Aksoy] Indexed by kWpBlend*, the colour styles' factors as UZDoom's ApplyBlendMode maps them.
+	static const BlendEquation kEquations[kWpBlends] = {
+		{ kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpAdd },               // [rc4l] none, never blended
+		{ kBlendFactorSrcAlpha, kBlendFactorInvSrcAlpha, kBlendOpAdd },
+		{ kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpAdd },
+		{ kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpRevSubtract },
+		{ kBlendFactorSrcAlpha, kBlendFactorOne, kBlendOpSubtract },
+		{ kBlendFactorDestColor, kBlendFactorInvSrcAlpha, kBlendOpAdd },
+		{ kBlendFactorOne, kBlendFactorInvSrcAlpha, kBlendOpAdd },
+		{ kBlendFactorDestColor, kBlendFactorZero, kBlendOpAdd },
+		{ kBlendFactorInvDestColor, kBlendFactorZero, kBlendOpAdd },
+		{ kBlendFactorSrcColor, kBlendFactorInvSrcColor, kBlendOpAdd },
+		{ kBlendFactorOne, kBlendFactorZero, kBlendOpAdd },
+		{ kBlendFactorSrcColor, kBlendFactorOne, kBlendOpAdd },
+	};
+	return kEquations[(blend >= 0 && blend < kWpBlends) ? blend : kWpBlendNone];
 }
 
 int ComputeDecalPassBlend(bool fuzzPass, bool additivePass)
