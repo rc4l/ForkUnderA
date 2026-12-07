@@ -1673,6 +1673,7 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/renderfeatures.cpp
 	features/decorate-uzdoom/mugshot.cpp
 	features/decorate-uzdoom/footsteps.cpp
+	features/decorate-uzdoom/spritelook.cpp
 	features/decorate-blocks/blocks.cpp
 	features/acs-handles/acshandles.cpp
 	features/acs-fields/acsfields.cpp

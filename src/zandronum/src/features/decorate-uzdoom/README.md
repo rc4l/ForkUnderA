@@ -367,6 +367,28 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   server sends each change and a joiner's in `SetThingSpriteOrientation`'s `SPRITEORIENT_SPRITEANGLES` block; a
   snapshot client runs them on its mirror itself.
 
+## Sprite looks
+
+The flags travel in their flag words like the others; the properties are class defaults, which nothing changes at run
+time, so they are neither saved nor sent.
+
+- `LightLevel` draws a sprite or model at that light in place of its sector's, `-1` for the sector's; `+ADDLIGHTLEVEL`
+  adds it to the sector's instead, `-1` included as UZDoom does (`ComputeActorLightLevel`, uzdoom@3d14cec191).
+- `+MASKROTATION` draws it only from view angles within `VisibleAngles` and pitches within `VisiblePitch`, both relative
+  to its own angle and pitch unless `+ABSMASKANGLE` or `+ABSMASKPITCH` (`ComputeInsideVisibleAngles`, uzdoom@dfa4f38c8f).
+- `+ANGLEDROLL` rolls a `ROLLSPRITE` about the axis of its angle plus `AngledRollOffset` rather than the view's, so a
+  roll leans the same way from every side, its rotation turned round when it leans away (`ComputeSpriteCorners`'
+  `AngledRoll`, `ComputeAngledRollBackfaced`, `ComputeAngledRollSortShift`, uzdoom@19291c5e5c); `LeanRoll` sets
+  `ROLLSPRITE`, `STRETCHPIXELS` and `ANGLEDROLL`.
+- `+INTERPOLATEANGLES` blends a sprite's and model's angle, pitch and roll across the tic, and only then; a `ROLLSPRITE`
+  roll blended always before (uzdoom@39fcea9176, 6bfbff2a69). `+INTERPOLATESCALE` and `+INTERPOLATEALPHA` blend its
+  scale and alpha (uzdoom@7d1f2df404), a player's scale never; `+DONTINTERPOLATE` draws it where it stands at the tic's
+  end (uzdoom@7a1f36bfb0). `SaveShownStart` keeps the pitch, scale and alpha at a tic's start for a flagged actor only,
+  in its `ZxActorExt` block, and the render copy blends from them only when they are this tic's (`ShownStartFresh`);
+  an actor that did not tick, such as a snapshot client's mirror, is drawn at its values.
+- Each of these but the light level and the absolute masks keeps an actor off the tic stream (`ComputeLooksPerFrame`),
+  since they change within a tic or with the view.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -415,6 +437,9 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   reached, and the context an expression for an actor reads.
 - `computation/shadowaim_compute` — who shadow aim affects, when it traces for a blocker, what it saw, and the scaled step.
 - `shadowaim.{h,cpp}` — `PerformShadowChecks`, the blocker trace and `ShadowSpread`.
+- `computation/spritelook_compute` — which flags keep a tic's start or draw per frame, UZDoom's `deltaangle`, the masked
+  rotation's angles, the blended angle, scale and alpha, and an actor's own light.
+- `spritelook.{h,cpp}` — `SaveShownStart` and `ShownStartFresh`.
 - `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
 - `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
 - `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
@@ -561,6 +586,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `cl_main.cpp`, `sv_main.cpp` (`server_SendSetLookTo`), `features/net-replication/effects` (`SendSpriteAngles`),
   `features/net-snapshot/capture.cpp`, `mcp_rpc.cpp` and `features/mcp-bridge`'s `WorldActorRow` (`sang`, `srot`),
   `wadsrc/static/actors/actor.txt`, `tools/data/flag-bits-snapshot.txt`.
+- Sprite looks: `actor.h` (the `ZxActorExt` fields), `p_mobj.cpp` (`AActor::Tick` calls `SaveShownStart`),
+  `thingdef/thingdef_data.cpp` (the eight flags' names), `thingdef/thingdef_properties.cpp`, `features/gamecopy/fields.h`
+  and `gamecopy.cpp` (`TakeActor`'s blend starts, light and masks), `features/sprites/spritebuild.cpp` (`SubjectOf`'s
+  shown turn, scale, alpha and position, `NeverDrawn`, the mask, the light, the angled roll and the tic stream's
+  eligibility), `features/sprites/computation/spritequad_compute`, `features/sprites/modelbuild.{h,cpp}` (`ShownTurn`).
 - Weapon layers: `p_pspr.{h,cpp}` (the `PSPF_` values, the fields and their save, the new actions, `OverlayOffset`'s
   `WOF_RELATIVE`, `A_OverlayScale`'s `WOF_ZEROY`), `computation/psprite_overlay_compute`,
   `features/sprites/computation/pspritequad_compute`, `features/sprites/pspritebuild.cpp` (`LayerQuad`'s corners and

@@ -27,12 +27,26 @@ bool ComputeSpriteFacesCamera(bool facesCamera, bool forcePreference, bool flagF
 // [rc4l] Edges for a sprite facing along (dirX, dirY): the view vector for a face sprite, the actor's angle for a wall sprite.
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY);
 
+// [Doruk-Aksoy] uzdoom@19291c5e5c's +ANGLEDROLL: the actor's yaw with its AngledRollOffset added, and the viewer's map position, which turn a roll's axis with the actor instead of the view.
+struct AngledRoll
+{
+	double yawDeg;
+	float viewX, viewY, viewZ;
+};
+
 // [rc4l] The four corners GLSprite::Draw hands GL as (x, height, y), top left to bottom right, an XY billboard tilted by the camera's pitch and a rolled sprite turned about the sight line, both about the quad's centre.
 // [Doruk-Aksoy] With rollOrigin (map x, map y, height: the actor's origin) a roll turns, and an XY billboard's tilt with it, about that point instead, as UZDoom does unless +ROLLCENTER.
 // [Doruk-Aksoy] Both turn with the map's pixel stretch undone, as UZDoom's do, the tilt inside the origin's offset and a roll alone outside it.
 // [Doruk-Aksoy] With faceFrom (the camera's map x, y) the quad also turns about its middle to face that point, as UZDoom's gl_billboard_faces_camera, in the XY billboard's order.
+// [Doruk-Aksoy] With angled, a Y-billboarded roll turns about the actor's own axis and is then billboarded about the rolled axis, as UZDoom's +ANGLEDROLL.
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
-	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3]);
+	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3], const AngledRoll *angled = nullptr);
+
+// [Doruk-Aksoy] uzdoom@19291c5e5c: whether the viewer, (dx, dy, dz) from the viewer to the actor, sees an +ANGLEDROLL sprite rolled by rollDeg from behind, so its rotation is picked as if seen from 180 degrees less the angle.
+bool ComputeAngledRollBackfaced(double dx, double dy, double dz, double yawDeg, double rollDeg);
+
+// [Doruk-Aksoy] uzdoom@19291c5e5c: how far an +ANGLEDROLL sprite's sort point moves along the map, half the rolled sprite's lean from its height (z1 top, z2 bottom).
+void ComputeAngledRollSortShift(float z1, float z2, double yawDeg, double rollDeg, float &dx, float &dy);
 
 // [Doruk-Aksoy] uzdoom@66d20726c2 CalculateVertices for +FLATSPRITE: the frame laid flat at the origin's height, turned by yaw, tilted by pitch and rolled about the origin (or the middle with rollCenter), corners in the quad's (ul vt, ur vt, ul vb, ur vb) order as (x, height, y).
 void ComputeFlatSpriteCorners(float x, float y, float z, const SpriteRect &r, float yawDegrees, float pitchDegrees, float rollDegrees, bool rollCenter, float out[4][3]);

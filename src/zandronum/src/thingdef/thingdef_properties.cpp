@@ -1712,6 +1712,60 @@ DEFINE_PROPERTY(spriterotation, F, Actor)
 //==========================================================================
 //
 //==========================================================================
+DEFINE_PROPERTY(visibleangles, FF, Actor)
+{
+	PROP_FLOAT_PARM(start, 0);
+	PROP_FLOAT_PARM(end, 1);
+	// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the band of view angles +MASKROTATION shows it from.
+	defaults->ExtW().VisibleStartAngle = start;
+	defaults->ExtW().VisibleEndAngle = end;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(visiblepitch, FF, Actor)
+{
+	PROP_FLOAT_PARM(start, 0);
+	PROP_FLOAT_PARM(end, 1);
+	// [Doruk-Aksoy] uzdoom@dfa4f38c8f: the band of view pitches +MASKROTATION shows it from.
+	defaults->ExtW().VisibleStartPitch = start;
+	defaults->ExtW().VisibleEndPitch = end;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(lightlevel, I, Actor)
+{
+	PROP_INT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@3d14cec191: the light it is drawn at in place of its sector's, kept as UZDoom's int16_t field keeps it.
+	defaults->ExtW().LightLevel = (int16_t)i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(angledrolloffset, F, Actor)
+{
+	PROP_FLOAT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@19291c5e5c: the turn +ANGLEDROLL takes off its angle before leaning.
+	defaults->ExtW().AngledRollOffset = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(leanroll, 0, Actor)
+{
+	// [Doruk-Aksoy] uzdoom@19291c5e5c: the standard flags for a roll that leans with its angle.
+	defaults->renderflags |= RF_ROLLSPRITE;
+	defaults->renderflags2 |= RF2_STRETCHPIXELS | RF2_ANGLEDROLL;
+}
+
+//==========================================================================
+//
+//==========================================================================
 DEFINE_PROPERTY(gravity, F, Actor)
 {
 	PROP_FIXED_PARM(i, 0);

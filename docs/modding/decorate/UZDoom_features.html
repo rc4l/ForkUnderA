@@ -1754,6 +1754,22 @@ actor PowerFireMirror : PowerReflection
 <td><code>SpriteRotation</code></td>
 <td>Degrees added to the actor's angle when its rotation, model or automap arrow is picked. 0 by default.</td>
 </tr>
+<tr>
+<td><code>LightLevel</code></td>
+<td>The light its sprite or model is drawn at in place of its sector's, or with <code>+ADDLIGHTLEVEL</code> added to the sector's. -1 by default, the sector's light.</td>
+</tr>
+<tr>
+<td><code>VisibleAngles</code>, <code>VisiblePitch</code></td>
+<td>The view angles and pitches, in degrees, from which a <code>+MASKROTATION</code> actor is drawn (<a href="Render_flags.html">render flags</a>). <code>0, 0</code> by default.</td>
+</tr>
+<tr>
+<td><code>AngledRollOffset</code></td>
+<td>Degrees added to the actor's angle for the way a <code>+ANGLEDROLL</code> roll leans. 0 by default.</td>
+</tr>
+<tr>
+<td><code>LeanRoll</code></td>
+<td>Sets <code>+ROLLSPRITE</code>, <code>+STRETCHPIXELS</code> and <code>+ANGLEDROLL</code>, for a roll that leans with the actor's angle.</td>
+</tr>
 </tbody>
 </table>
 <p>The features, as numbers, since DECORATE has no names for them: flat sprites 1, models 2, sloped 3D floors 4, full freelook 8,
@@ -1968,6 +1984,10 @@ actor ModelLamp
 <tr>
 <td><code>+SPRITEANGLE</code></td>
 <td>The actor is drawn with the rotation for its <code>SpriteAngle</code>, whichever way it and the view face.</td>
+</tr>
+<tr>
+<td><code>+ADDLIGHTLEVEL</code></td>
+<td>The actor's <code>LightLevel</code> is added to its sector's light rather than replacing it.</td>
 </tr>
 <tr>
 <td><code>+BOUNCEONUNRIPPABLES</code></td>

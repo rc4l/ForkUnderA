@@ -319,6 +319,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF8, NOFRICTIONBOUNCE, AActor, flags8),
 	DEFINE_FLAG(MF8, FALLDAMAGE, AActor, flags8),	// [Doruk-Aksoy] uzdoom@e74b9f19
 	DEFINE_FLAG(MF8, CROSSLINECHECK, AActor, flags8),	// [Doruk-Aksoy] uzdoom@748156c8: it turns on ZScript's CanCrossLine, which DECORATE cannot override.
+	DEFINE_FLAG(MF8, ADDLIGHTLEVEL, AActor, flags8),	// [Doruk-Aksoy] uzdoom@3d14cec191
 	DEFINE_FLAG(MF9, ISPUFF, AActor, flags9),	// [Doruk-Aksoy] uzdoom@f13bc098
 	DEFINE_FLAG(MF9, SHADOWAIM, AActor, flags9),	// [Doruk-Aksoy] uzdoom@162dbf05, features/decorate-uzdoom/shadowaim
 	DEFINE_FLAG(MF9, DOSHADOWBLOCK, AActor, flags9),	// [Doruk-Aksoy] uzdoom@c729b831
@@ -422,6 +423,14 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF2, BILLBOARDNOFACECAMERA, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@b4d5c7d6
 	DEFINE_FLAG(RF2, FLIPSPRITEOFFSETX, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@278ebf3202
 	DEFINE_FLAG(RF2, FLIPSPRITEOFFSETY, AActor, renderflags2),
+	DEFINE_FLAG(RF, INTERPOLATEANGLES, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@39fcea9176, named by uzdoom@6bfbff2a69
+	DEFINE_FLAG(RF, DONTINTERPOLATE, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@7a1f36bfb0
+	DEFINE_FLAG(RF2, INTERPOLATESCALE, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@7d1f2df404
+	DEFINE_FLAG(RF2, INTERPOLATEALPHA, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@7d1f2df404
+	DEFINE_FLAG(RF, MASKROTATION, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@dfa4f38c8f, tested first by uzdoom@3532e50575
+	DEFINE_FLAG(RF, ABSMASKANGLE, AActor, renderflags),
+	DEFINE_FLAG(RF, ABSMASKPITCH, AActor, renderflags),
+	DEFINE_FLAG(RF2, ANGLEDROLL, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@19291c5e5c
 
 	// Bounce flags
 	DEFINE_FLAG2(BOUNCE_Walls, BOUNCEONWALLS, AActor, BounceFlags),

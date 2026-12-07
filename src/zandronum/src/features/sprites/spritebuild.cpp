@@ -64,6 +64,7 @@
 #include "features/decorate-uzdoom/vanillatrans.h"   // [Doruk-Aksoy] r_vanillatrans
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the floor's glow
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"   // [Doruk-Aksoy] ComputeDistanceCheckHides
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"   // [Doruk-Aksoy] the shown angles, scale, alpha and light, and the visible angles
 #include "features/decorate-uzdoom/renderfeatures.h"   // [Doruk-Aksoy] RenderFeatureHides
 
 // [Doruk-Aksoy] Face sprites built once a tic and turned and interpolated by the vertex shader (the tic stream), off only to compare against the CPU path.
@@ -174,6 +175,8 @@ struct Subject
 	sector_t *rendersector;
 	float x, y, z;
 	FSpriteModelFrame *model;
+	uint32_t yaw, pitch, roll;   // [Doruk-Aksoy] the angles (BAM) it shows this frame, blended under +INTERPOLATEANGLES (features/decorate-uzdoom/spritelook)
+	fixed_t alpha;               // [Doruk-Aksoy] and its alpha, blended under +INTERPOLATEALPHA
 };
 
 // [Doruk-Aksoy] While true, actors are derived for the tic stream: at the tic's end, only those the shader draws as the CPU would, the rest returning nothing.
@@ -210,34 +213,64 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 	return view.PortalRejectsPoint(x, y);
 }
 
+// [rc4l] Whether night vision shows a stealthy actor its alpha or style would hide.
+static bool StealthShown(const ActorRecord *thing)
+{
+	return (thing->flags & MF_STEALTH) && gl_fixedcolormap && r_enhanced_nightvision;
+}
+
 // [rc4l] An actor no view draws as it stands: the view's own, without a sprite or hidden, or invisible unless night vision shows it.
-// [Doruk-Aksoy] None of it changes within a tic, so the tic stream's split asks it once a tic.
+// [Doruk-Aksoy] None of it changes within a tic, so the tic stream's split asks it once a tic, an alpha +INTERPOLATEALPHA blends hiding it only when both its ends do.
 static bool NeverDrawn(const ActorRecord *thing)
 {
 	if (thing->viewHider == zx::viewsetup::SpriteView().ViewActor()) return true;
 	if (thing->sprite == 0 || !thing->visible) return true;
 	// [Doruk-Aksoy] RenderRequired and RenderHidden against our renderers' features (uzdoom@712d21e26a).
 	if (zx::decorateuzdoom::RenderFeatureHides(thing->type)) return true;
-	return (thing->renderflags & RF_INVISIBLE || !thing->RenderStyle.IsVisible(thing->alpha)) &&
-		(!(thing->flags & MF_STEALTH) || !gl_fixedcolormap || !r_enhanced_nightvision);
+	const bool alphaHides = !thing->RenderStyle.IsVisible(thing->alpha) &&
+		(!(thing->renderflags2 & RF2_INTERPOLATEALPHA) || !thing->RenderStyle.IsVisible(thing->prevAlpha));
+	return (thing->renderflags & RF_INVISIBLE || alphaHides) && !StealthShown(thing);
+}
+
+// [Doruk-Aksoy] uzdoom IsInsideVisibleAngles: whether a +MASKROTATION actor is seen from the view within its VisibleAngles and VisiblePitch.
+static bool InsideVisibleAngles(const ActorRecord *thing)
+{
+	const zx::decorateuzdoom::VisibleRange range = { thing->visibleStartAngle, thing->visibleEndAngle, thing->visibleStartPitch, thing->visibleEndPitch };
+	return zx::decorateuzdoom::ComputeInsideVisibleAngles(range, FIXED2DBL(viewx - thing->x), FIXED2DBL(viewy - thing->y), FIXED2DBL(viewz - thing->z),
+		zx::SpriteRollToDegrees(thing->angle), zx::SpriteRollToDegrees((uint32_t)thing->pitch.Raw()),
+		(thing->renderflags & RF_ABSMASKANGLE) != 0, (thing->renderflags & RF_ABSMASKPITCH) != 0);
 }
 
 static bool SubjectOf(const ActorRecord *thing, Subject &s)
 {
 	if (NeverDrawn(thing)) return false;
 	s.spritenum = thing->shownSprite;
-	s.scaleX = thing->shownScaleX; s.scaleY = thing->shownScaleY;
+	// [Doruk-Aksoy] features/decorate-uzdoom/spritelook: the angles, scale and alpha it shows this frame, each blended from the tic's start only under its flag.
+	const int32_t ticFrac = (int32_t)r_ActorFrac.Raw();
+	const bool turns = (thing->renderflags & RF_INTERPOLATEANGLES) != 0;
+	s.yaw = zx::decorateuzdoom::ComputeShownAngle(thing->PrevAngle, thing->angle, ticFrac, turns);
+	s.pitch = zx::decorateuzdoom::ComputeShownAngle((uint32_t)thing->prevPitch.Raw(), (uint32_t)thing->pitch.Raw(), ticFrac, turns);
+	s.roll = zx::decorateuzdoom::ComputeShownAngle(thing->PrevRoll, thing->roll, ticFrac, turns);
+	const bool grows = (thing->renderflags2 & RF2_INTERPOLATESCALE) != 0;
+	s.scaleX = fixed_t::FromRaw(zx::decorateuzdoom::ComputeShownFixed(thing->prevScaleX.Raw(), thing->shownScaleX.Raw(), ticFrac, grows));
+	s.scaleY = fixed_t::FromRaw(zx::decorateuzdoom::ComputeShownFixed(thing->prevScaleY.Raw(), thing->shownScaleY.Raw(), ticFrac, grows));
+	const bool fades = (thing->renderflags2 & RF2_INTERPOLATEALPHA) != 0;
+	s.alpha = fixed_t::FromRaw(zx::decorateuzdoom::ComputeShownFixed(thing->prevAlpha.Raw(), thing->alpha.Raw(), ticFrac, fades));
+	if (fades && !(thing->renderflags & RF_INVISIBLE) && !thing->RenderStyle.IsVisible(s.alpha) && !StealthShown(thing)) return false;
 	// [Doruk-Aksoy] The tic stream carries neither a player, whose damage tint keeps per-actor state, nor a bobbing actor, whose bob is no straight line.
 	if (g_ticDerive && (thing->isPlayer || (thing->flags2 & MF2_FLOATBOB))) { NoteTicWhy(kWhyPlayerOrBob); return false; }
 
 	// [Doruk-Aksoy] The tic stream takes the tic's own position, which the shader slides back by the part of the tic not yet shown; the view's tests always take this frame's.
-	s.frac = g_ticDerive ? FRACUNIT : r_ActorFrac;
+	// [Doruk-Aksoy] uzdoom@7a1f36bfb0: +DONTINTERPOLATE stands it where the tic left it.
+	const fixed_t posFrac = fixed_t::FromRaw(zx::decorateuzdoom::ComputePositionFrac(ticFrac, (thing->renderflags & RF_DONTINTERPOLATE) != 0));
+	s.frac = g_ticDerive ? FRACUNIT : posFrac;
 	s.thingx = thing->PrevX + FixedMul(s.frac, thing->x - thing->PrevX);
 	s.thingy = thing->PrevY + FixedMul(s.frac, thing->y - thing->PrevY);
 	s.thingz = thing->PrevZ + FixedMul(s.frac, thing->z - thing->PrevZ);
-	s.rotx = thing->PrevX + FixedMul(r_ActorFrac, thing->x - thing->PrevX);
-	s.roty = thing->PrevY + FixedMul(r_ActorFrac, thing->y - thing->PrevY);
+	s.rotx = thing->PrevX + FixedMul(posFrac, thing->x - thing->PrevX);
+	s.roty = thing->PrevY + FixedMul(posFrac, thing->y - thing->PrevY);
 	if (ViewRejects(thing, s.spritenum, s.rotx, s.roty)) return false;
+	if ((thing->renderflags & RF_MASKROTATION) && !InsideVisibleAngles(thing)) return false;
 
 	// [rc4l] The sweep hands each actor its own sector, so GL never fakes the flat here.
 	s.rendersector = thing->Sector;
@@ -274,8 +307,9 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	// [rc4l] Fullbright unless GLDEFS turns it off for this frame, the sky-aware sector light, and a glowing floor.
 	l.fullbright = (thing->flags5 & MF5_BRIGHT) || ((thing->renderflags & RF_FULLBRIGHT) && !disableFullbright);
 	sector_t *rendersector = s.rendersector;
-	l.light = l.fullbright ? 255 : gl_ClampLight(rendersector->rc.GetTexture(sector_t::ceiling) == skyflatnum ?
-		rendersector->rc.GetCeilingLight() : rendersector->rc.GetFloorLight());
+	// [Doruk-Aksoy] uzdoom@3d14cec191: its own LightLevel over the sector's, or added to it under +ADDLIGHTLEVEL.
+	l.light = l.fullbright ? 255 : gl_ClampLight(zx::decorateuzdoom::ComputeActorLightLevel(rendersector->rc.GetTexture(sector_t::ceiling) == skyflatnum ?
+		rendersector->rc.GetCeilingLight() : rendersector->rc.GetFloorLight(), thing->lightLevel, thing->addLightLevel));
 	l.sectorLight = rendersector->rc.lightlevel;
 	{
 		// [Doruk-Aksoy] features/sector-glow: the floor's own glow over its flat's.
@@ -312,7 +346,7 @@ static bool LookOf(const ActorRecord *thing, const Subject &s, bool disableFullb
 	if (style.BlendOp >= STYLEOP_Fuzz && style.BlendOp <= STYLEOP_FuzzOrRevSub) style.CheckFuzz();
 	SpriteStyleIn si;
 	si.style = StyleOf(style);
-	si.alpha = FIXED2FLOAT(thing->alpha);
+	si.alpha = FIXED2FLOAT(s.alpha);
 	si.transSouls = transsouls;
 	si.fuzzType = r_fuzztype;
 	si.spriteBlend = r_sprite_blend;
@@ -399,7 +433,9 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 	look.flatSurface = (s.model->flags & MDL_FUA_FLATSURFACE) != 0;
 
 	ModelPose pose;
-	ModelPoseFor(*thing, s.model, s.x, s.y, s.z, pose);
+	// [Doruk-Aksoy] A model takes the actor's own scale, not a player's skin-scaled sprite's, blended as its sprite's.
+	const ShownTurn shown = { s.yaw, s.pitch, s.roll, FIXED2FLOAT(thing->isPlayer ? thing->scaleX : s.scaleX), FIXED2FLOAT(thing->isPlayer ? thing->scaleY : s.scaleY) };
+	ModelPoseFor(*thing, s.model, s.x, s.y, s.z, shown, pose);
 	ComputeModelMatrix(pose, modelToWorld);
 }
 
@@ -420,9 +456,21 @@ static void DeriveModel(const ActorRecord *thing, const Subject &s, const Look &
 }
 
 // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the angle its rotation is picked by from the view's angle to it, turned by its SpriteRotation or fixed at its SpriteAngle.
-static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t viewToActor)
+// [Doruk-Aksoy] Its angle, yaw, the one it shows this frame (features/decorate-uzdoom/spritelook).
+static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t yaw, angle_t viewToActor)
 {
-	return zx::sprites::ComputeSpriteViewAngle(viewToActor, thing->angle, thing->spriteAngleLock, thing->spriteAngle, thing->spriteRotation);
+	return zx::sprites::ComputeSpriteViewAngle(viewToActor, yaw, thing->spriteAngleLock, thing->spriteAngle, thing->spriteRotation);
+}
+
+// [Doruk-Aksoy] The view's angle to it the rotation is picked from, turned to 180 less it when an +ANGLEDROLL sprite is seen from behind (uzdoom@19291c5e5c).
+static angle_t RotationViewAngle(const ActorRecord *thing, const Subject &s)
+{
+	const angle_t toActor = R_PointToAngle(s.rotx, s.roty);
+	if (!(thing->renderflags2 & RF2_ANGLEDROLL)) return toActor;
+	const double yaw = zx::SpriteRollToDegrees(thing->angle) + thing->angledRollOffset;
+	const bool back = zx::sprites::ComputeAngledRollBackfaced(FIXED2DBL(s.rotx - viewx), FIXED2DBL(s.roty - viewy), FIXED2DBL(s.thingz - viewz),
+		yaw, zx::SpriteRollToDegrees(thing->roll));
+	return back ? ANGLE_180 - toActor : toActor;
 }
 
 // [rc4l] Derive an actor's sprite as GLSprite::Process and Draw do: the pieces drawn, 0 for none; on a worker thread (`lane`), -1 when its material is not made yet, which only the main thread may do.
@@ -430,7 +478,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 {
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
 	const int spritenum = s.spritenum;
-	const fixed_t scaleX = s.scaleX, scaleY = s.scaleY, thingx = s.thingx, thingy = s.thingy, frac = s.frac;
+	const fixed_t scaleX = s.scaleX, scaleY = s.scaleY, thingx = s.thingx, thingy = s.thingy;
 	const int type = thing->renderflags & RF_SPRITETYPEMASK;
 	if (type != RF_FACESPRITE && type != RF_WALLSPRITE && type != RF_FLOORSPRITE) return 0;
 	const bool flat = type == RF_FLOORSPRITE;
@@ -440,18 +488,19 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	// [rc4l] The rotation the viewer sees, as GL picks it.
 	// [Doruk-Aksoy] uzdoom@d3ef3b585b: a flat sprite always takes its first rotation unless +SPRITEANGLE.
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, R_PointToAngle(s.rotx, s.roty)), thing->renderflags, &mirror,
+	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, s.yaw, RotationViewAngle(thing, s)), thing->renderflags, &mirror,
 		flat && !thing->spriteAngleLock ? 0 : -1);
 	if (!patch.isValid()) return 0;
 	// [Doruk-Aksoy] Whether the tic stream may carry it, a face sprite of one band whose picture only the shader's turn and slide change within the tic; the tic derive draws nothing else.
 	const extsector_t::xfloorcopy &xfloors = thing->Sector->e->rcXFloor;
 	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
-	bool eligible = (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !thing->isPlayer &&
+	const bool perFrame = zx::decorateuzdoom::ComputeLooksPerFrame(thing->renderflags, thing->renderflags2);
+	bool eligible = (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !perFrame && !thing->isPlayer &&
 		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL &&
 		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && zx::levelmesh::MirrorCaptureView() < 0 && zx::levelmesh::StackCaptureSlot() < 0;
 	if (g_ticDerive && !eligible)
 	{
-		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
+		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || perFrame || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
 			zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) >= 0 ? kWhyShader : kWhySector);
 		return 0;
 	}
@@ -476,8 +525,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	if (type == RF_FACESPRITE) view.ViewVector(dirX, dirY);
 	else
 	{
-		dirX = FIXED2FLOAT(finecosine[thing->angle >> ANGLETOFINESHIFT]);
-		dirY = FIXED2FLOAT(finesine[thing->angle >> ANGLETOFINESHIFT]);
+		dirX = FIXED2FLOAT(finecosine[s.yaw >> ANGLETOFINESHIFT]);
+		dirY = FIXED2FLOAT(finesine[s.yaw >> ANGLETOFINESHIFT]);
 	}
 	SpriteEdges e = ComputeSpriteEdges(x, y, z, r, type == RF_WALLSPRITE, dirX, dirY);
 
@@ -599,7 +648,13 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	// [rc4l] Draw: the actor's dynamic light, and the corners an XY billboard or a roll turns.
 	float dyn[3];
 	DrawLight(thing, look, dyn);
-	const bool xyDraw = !(thing->renderflags & RF_FORCEYBILLBOARD) && (r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
+	// [Doruk-Aksoy] uzdoom@19291c5e5c: an +ANGLEDROLL sprite is never XY-billboarded, its roll turning about its own axis and sorted by where its lean reaches unless +ROLLCENTER.
+	const bool angledRoll = (thing->renderflags2 & RF2_ANGLEDROLL) != 0;
+	const zx::sprites::AngledRoll angled = { zx::SpriteRollToDegrees(thing->angle) + thing->angledRollOffset, FIXED2FLOAT(viewx), FIXED2FLOAT(viewy), FIXED2FLOAT(viewz) };
+	float sortShift[2] = { 0.f, 0.f };
+	if (angledRoll && !(thing->renderflags & RF_ROLLCENTER))
+		ComputeAngledRollSortShift(e.z1, e.z2, angled.yawDeg, zx::SpriteRollToDegrees(thing->roll), sortShift[0], sortShift[1]);
+	const bool xyDraw = !angledRoll && !(thing->renderflags & RF_FORCEYBILLBOARD) && (r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
 	const bool roll = (thing->renderflags & RF_ROLLSPRITE) != 0;
 	// [Doruk-Aksoy] uzdoom@b3207871: a face sprite turned to the camera's bearing, a wall sprite never.
 	const bool face = type == RF_FACESPRITE && FacesCamera(thing);
@@ -611,7 +666,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	if (offset)
 		ComputeSpriteOffsetShift(thing->spriteOffsetX, thing->spriteOffsetY, (thing->renderflags2 & RF2_FLIPSPRITEOFFSETX) != 0, (thing->renderflags2 & RF2_FLIPSPRITEOFFSETY) != 0,
 			viewYaw, viewPitch, xyDraw || face || type == RF_WALLSPRITE, glset.pixelstretch, shift);
-	const float rollDegrees = roll ? zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()) : 0.f;
+	// [Doruk-Aksoy] The roll it shows, blended only under +INTERPOLATEANGLES as UZDoom's.
+	const float rollDegrees = roll ? zx::SpriteRollToDegrees(s.roll) : 0.f;
 	const int rel = fullbright ? 0 : getExtraLight();
 	const zx::gamecopy::TintSubject tint = { thing->id, thing->playerBody, thing->tintActive, thing->tintTexture };
 
@@ -632,11 +688,11 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const float rollOrigin[3] = { x, y, z };
 		// [Doruk-Aksoy] uzdoom@66d20726c2: a flat sprite turns by its own yaw, pitch and roll and takes no sprite offset.
 		if (flat)
-			ComputeFlatSpriteCorners(x, y, z, r, zx::SpriteRollToDegrees(thing->angle), zx::SpriteRollToDegrees((uint32_t)thing->pitch.Raw()),
-				zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()), (thing->renderflags & RF_ROLLCENTER) != 0, c);
+			ComputeFlatSpriteCorners(x, y, z, r, zx::SpriteRollToDegrees(s.yaw), zx::SpriteRollToDegrees(s.pitch),
+				zx::SpriteRollToDegrees(s.roll), (thing->renderflags & RF_ROLLCENTER) != 0, c);
 		else
 			ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
-				face && !gpuMove ? camera : nullptr, c);
+				face && !gpuMove ? camera : nullptr, c, angledRoll ? &angled : nullptr);
 		for (int k = 0; k < 4 && offset && !flat; k++)
 			for (int a = 0; a < 3; a++) c[k][a] += shift[a];
 
@@ -674,7 +730,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.normX = mp.normY = mp.normZ = 0.f;
 		mp.translation = thing->Translation;
 		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.destAlpha, so.trans);
-		mp.sortX = x; mp.sortY = y; mp.sortZ = z;
+		mp.sortX = x + sortShift[0]; mp.sortY = y + sortShift[1]; mp.sortZ = z;
 		mp.quad = true;
 		// [Doruk-Aksoy] uzdoom@a3ae05299b: a flat sprite takes the depth bias a decal does, off the floor it lies on.
 		mp.depthBias = flat;
@@ -1225,7 +1281,7 @@ static bool TicPieceHolds(const ActorRecord *thing, const MeshPiece &p)
 	const fixed_t ry = thing->PrevY + FixedMul(r_ActorFrac, thing->y - thing->PrevY);
 	if (ViewRejects(thing, thing->shownSprite, rx, ry)) return false;
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, SpriteViewAngle(thing, R_PointToAngle(rx, ry)), thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, SpriteViewAngle(thing, thing->angle, R_PointToAngle(rx, ry)), thing->renderflags, &mirror);
 	return patch.GetIndex() * 2 + (mirror ? 1 : 0) == p.gpuPatch;
 }
 
