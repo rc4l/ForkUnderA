@@ -5,6 +5,7 @@
 
 #include "features/decorate-blocks/blocks.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/decorateexpr.h"
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/net-snapshot/capture.h"
@@ -392,10 +393,12 @@ public:
 		const UserVarSlot slot = FindUserVar(self, name, isArray ? kUserVarArray : kUserVarScalar, at);
 		if (slot.miss != kUserVarFound)
 		{
+			FString what;
 			if (slot.miss == kUserVarOutOfBounds)
-				Printf("%d is out of bounds in array %s in class %s\n", at, name.GetChars(), self->GetClass()->TypeName.GetChars());
+				what.Format("%d is out of bounds in array %s", at, name.GetChars());
 			else
-				Printf("%s is not a user %s in class %s\n", name.GetChars(), isArray ? "array" : "variable", self->GetClass()->TypeName.GetChars());
+				what.Format("%s is not a user %s", name.GetChars(), isArray ? "array" : "variable");
+			Printf("%s\n", zx::decorateuzdoom::ComputeRuntimeFaultText(what.GetChars(), self->GetClass()->TypeName.GetChars(), ScriptPosition.FileName.GetChars(), ScriptPosition.ScriptLine).c_str());
 			if (ret.Type == VAL_Float)
 				ret.Float = 0;
 			return ret;

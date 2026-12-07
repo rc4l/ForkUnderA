@@ -60,4 +60,14 @@ bool ComputeArrayIndexInBounds(int index, int size)
 	return index >= 0 && index < size;
 }
 
+std::string ComputeRuntimeFaultText(const char *what, const char *className, const char *file, int line)
+{
+	std::string text = what;
+	if (className != nullptr && className[0] != 0)
+		text += std::string(" in class ") + className;
+	if (file != nullptr && file[0] != 0)
+		text += std::string(" (\"") + file + "\" line " + std::to_string(line) + ")";
+	return text;
+}
+
 }} // namespace zx::decorateuzdoom

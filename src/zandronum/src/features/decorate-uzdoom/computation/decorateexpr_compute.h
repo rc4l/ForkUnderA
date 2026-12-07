@@ -4,6 +4,8 @@
 #ifndef ZX_DECORATEEXPR_COMPUTE_H
 #define ZX_DECORATEEXPR_COMPUTE_H
 
+#include <string>
+
 namespace zx { namespace decorateuzdoom {
 
 // [Doruk-Aksoy] What one side of an == or != holds, as the comparison sees it.
@@ -48,6 +50,9 @@ bool ComputeIsOldActorMethod(const char *name);
 
 // [Doruk-Aksoy] Whether index lies inside an array of size elements, the check UZDoom makes on a constant index at load.
 bool ComputeArrayIndexInBounds(int index, int size);
+
+// [Doruk-Aksoy] A fault met while a script runs, as printed: what went wrong, the class it ran in and the script line it came from.
+std::string ComputeRuntimeFaultText(const char *what, const char *className, const char *file, int line);
 
 }} // namespace zx::decorateuzdoom
 

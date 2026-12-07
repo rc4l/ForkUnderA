@@ -679,6 +679,8 @@ public:
 	bool AddressRequested;
 	// [Doruk-Aksoy] The class self must be of for membervar's offset to hold, set where self is ambiguous, else NULL.
 	const PClass *ownerCheck;
+	// [Doruk-Aksoy] The NativeField membervar is, read as the double UZDoom keeps of what was written, else kNativeFieldNone (features/decorate-uzdoom/exactvalues).
+	int exactField;
 
 	FxClassMember(FxExpression*, PSymbolVariable*, const FScriptPosition&, const PClass *owner = NULL);
 	~FxClassMember();

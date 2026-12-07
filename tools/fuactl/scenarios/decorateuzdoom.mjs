@@ -573,6 +573,18 @@ export const CHECKS = [
   { id: "ambiguouspickup", what: "an item's own variable read where self is its taker reads the taker's", fua: true, vars: ["var int user_c;"],
     defs: ambiguousPickup("ZxAmbigPickup", "ambiguouspickup", 3),
     states: ['TNT1 A 0 A_SetUserVar("user_c", 3)', 'TNT1 A 0 A_GiveInventory("ZxAmbigPickup")', "TNT1 A -1", "Stop"], verdictBy: "ZxAmbigPickup" },
+  // [Doruk-Aksoy] uzdoom@d819aafcf3: a second class of a name is renamed, so the name spawns the first one (health 11, not 22).
+  { id: "dupclass", what: "the first of two classes of one name keeps it", defs: actorDef("ZxDupTwin", ["Health 11", "+NOGRAVITY"]) + actorDef("ZxDupTwin", ["Health 22", "+NOGRAVITY"]),
+    states: [spawn("ZxDupTwin", 64, 0, 0, asTracer), 'TNT1 A 0 A_JumpIfHealthLower(20, "Passed", AAPTR_TRACER)'] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: UZDoom keeps angles as the doubles written, so each reads back as written, a negative one and one past a turn included.
+  { id: "exactangles", what: "angle 10, -10, 370, A_SetAngle(-45), pitch -10, A_SetPitch(-20) and roll -5 read back as written, and SPF_FORCECLAMP stops at -89",
+    states: ["TNT1 A 0 { angle = 10; }", need("angle == 10"), "TNT1 A 0 { angle = -10; }", need("angle == -10"), "TNT1 A 0 { angle = 370; }", need("angle == 370"),
+      "TNT1 A 0 A_SetAngle(-45)", need("angle == -45"), "TNT1 A 0 { pitch = -10; }", need("pitch == -10"), "TNT1 A 0 A_SetPitch(-20)", need("pitch == -20"), "TNT1 A 0 A_SetPitch(-120, SPF_FORCECLAMP)", need("pitch == -89"),
+      "TNT1 A 0 { roll = -5; }", jumpIf("roll == -5")] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: and alpha, scale and every other fraction as the doubles written, so 0.3 is 0.3, not 0.300003.
+  { id: "exactfractions", what: "alpha 0.3, scale 1.1, A_SetScale(1.3, 0.7) and Speed 0.3 read back as written", props: ["Speed 0.3"],
+    states: ["TNT1 A 0 { scalex = 1.1; }", need("scalex == 1.1"), "TNT1 A 0 A_SetRenderStyle(0.3, STYLE_Translucent)", need("alpha == 0.3"),
+      "TNT1 A 0 A_SetScale(1.3, 0.7)", need("scalex == 1.3 && scaley == 0.7"), jumpIf("speed == 0.3")] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

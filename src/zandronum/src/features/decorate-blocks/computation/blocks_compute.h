@@ -71,6 +71,7 @@ enum NativeField
 	kNativeFieldAlpha,
 	kNativeFieldScaleX,
 	kNativeFieldScaleY,
+	kNativeFields,	// [Doruk-Aksoy] How many there are, kNativeFieldNone counted.
 };
 
 // [Doruk-Aksoy] Which assignable native field a name is, ignoring case, or kNativeFieldNone.
