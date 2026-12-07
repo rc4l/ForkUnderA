@@ -4860,7 +4860,7 @@ c21090333fd1f65bccb0e9bc3621942012b502a9	2016-09-24T06:17:49Z	Merge remote-track
 fa52c9d098a04e3d2585edef6b2cb61097885181	2016-09-24T07:17:17Z	Add first level folder contents to SOURCES for PK3 targets, so I can open the files from Visual Studio.	pending		/
 19c3529d32f467ca0bec0344c450b8c89a9085f0	2016-09-24T07:17:17Z	Add a comment describing my enhancement to the CMake PK3 target rule.	pending		/
 e9f31e5f95c6a24040567f58fa8440d46387f4aa	2016-09-24T07:17:18Z	Fix tabbing of recent change to CMakeLists.txt to match previous version.	pending		/
-dfa4f38c8ffafdb9dc5b36d4badd2315f00a7f7d	2016-09-24T07:17:18Z	Updated to new save game code.	pending		/
+dfa4f38c8ffafdb9dc5b36d4badd2315f00a7f7d	2016-09-24T07:17:18Z	Updated to new save game code.	pending	MASKROTATION, ABSMASKANGLE/PITCH, VisibleAngles/VisiblePitch ported in cb32ba207; A_SetVisibleRotation and VRF_ wait for the functions PR (the fields then need saving and sending)	/
 3862c77b4b70fdb213478f52e04228a0a7259f5e	2016-09-24T07:18:25Z	- undid savegame version bump because it's not needed.	pending		/
 6b02ea9871bc39680966602576b8b5f7bd11441d	2016-09-24T07:28:09Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 561edd31eca39b8e6b3f0bf77cbd4a8454b9ff99	2016-09-24T07:29:00Z	Added check for angle visibility for GZDoom.	pending		/
@@ -7165,9 +7165,9 @@ bc29f61bfd6c4f5f313b06f9c294ae8ee44d366d	2017-02-01T10:25:28Z	- set the default 
 b77a0eb7cf9eab87aa9abfa3b7789af7c8a67571	2017-02-01T10:44:13Z	- let D_PageDrawer always clear the background.	pending		/
 e78e76a593760b34dbba83822a94b1e367277d3e	2017-02-01T15:02:21Z	Move r_viewport variables into a class	pending		/
 04988a331bfc57189e6674bc3b0e755f676748a5	2017-02-01T18:07:41Z	- fixed warning.	pending		/
-39fcea91763d55999c055c7b46d5fc8848a7307d	2017-02-01T18:09:18Z	Added INTERPOLATE actor flag, allowing the previously reverted interpolation code to be toggleable.	pending		/
-d55f1d3f6ff43b6850ba07d1d7caf5d397c05ad8	2017-02-01T18:09:18Z	- Adopted Nash's code for handling models with INTERPOLATE.	pending		/
-6bfbff2a6950d1d3d660842630799f7a4a9da8d9	2017-02-01T18:11:14Z	- renamed RF_INTERPOLATE to RF_INTERPOLATEANGLES to avoid confusion about its meaning.	pending		/
+39fcea91763d55999c055c7b46d5fc8848a7307d	2017-02-01T18:09:18Z	Added INTERPOLATE actor flag, allowing the previously reverted interpolation code to be toggleable.	ported	INTERPOLATEANGLES blends angle, pitch and roll (ComputeShownAngle); ROLLSPRITE roll no longer blends without it	cb32ba207
+d55f1d3f6ff43b6850ba07d1d7caf5d397c05ad8	2017-02-01T18:09:18Z	- Adopted Nash's code for handling models with INTERPOLATE.	ported	models take the shown angle, pitch and roll; no-file-overlap: upstream's gl_models.cpp is our features/sprites modelbuild (ShownTurn)	cb32ba207
+6bfbff2a6950d1d3d660842630799f7a4a9da8d9	2017-02-01T18:11:14Z	- renamed RF_INTERPOLATE to RF_INTERPOLATEANGLES to avoid confusion about its meaning.	ported	named INTERPOLATEANGLES	cb32ba207
 a59a9e7420223d84401d4e6330882afa5e4b59e5	2017-02-01T18:17:56Z	- missed one.	pending		/
 d663f31e77bca7b6404c450730fb766064658b65	2017-02-01T18:24:05Z	- removed the annoying assert in the dynamic light code.	pending		/
 becc00a8be579bc7610aafe69d4d5b7199561ac3	2017-02-01T20:40:47Z	- added a check to P_VerifyBlockmap to discard all blockmap with blocks whose first entry is not 0.	pending		/
@@ -7652,7 +7652,7 @@ b0eb19bbc8b80f3ab6f20a3ff57e9ca739fa5252	2017-02-26T18:29:27Z	- added an option 
 7a5df2bc28deed3caf61397a948907e931fb3adb	2017-02-26T18:41:02Z	Merge commit 'b0eb19b'	pending		/
 4d043f086e494bf249a3122affd4ec1681401798	2017-02-26T18:41:39Z	- missed a spot.	pending		/
 8c46ab40b146a20b8ea18dea0cdc3e6170098a58	2017-02-26T18:42:12Z	Merge https://github.com/coelckers/gzdoom	pending		/
-7a1f36bfb00f4f243886874f0a2e0d412f35242a	2017-02-26T19:01:39Z	- added RF_DONTINTERPOLATE flag.	pending		/
+7a1f36bfb00f4f243886874f0a2e0d412f35242a	2017-02-26T19:01:39Z	- added RF_DONTINTERPOLATE flag.	ported	DONTINTERPOLATE draws at the tic's end (ComputePositionFrac)	cb32ba207
 0eebaf9f6b65561b9cfdecdebe822bfaa2d32a0c	2017-02-26T19:06:16Z	- allow nightmare respawn if the current state has the 'canraise' flag.	pending		/
 9aff224891bf2948c59b97a5105a988c75fc320e	2017-02-26T19:11:24Z	- allow a link between the same sector's floor and ceiling.	pending		/
 8cac2d8c849cb7333d54d2c41ecd53e4ffaf9eb1	2017-02-26T19:27:02Z	- added a NOATTACK sector flag which prevents monsters from going to their attack states if present.	pending		/
@@ -7726,7 +7726,7 @@ d84ba4b953c78a808f05f8ca7529cf9cd4b11185	2017-03-02T09:22:32Z	Merge https://gith
 00dc59ebdce8405578e950324028ddef505ccb11	2017-03-02T09:26:23Z	- separated the blood translation index from the BloodColor variable to allow more than 255 blood translations and as a prerequisite for allowing to change the blood color.	pending		/
 b194ba205ac8752593b4101bc3c7cbd0e9f72a99	2017-03-02T10:39:52Z	- backported Zandronum's MaxHealth base class for the MaxHealthBonus item.	pending		/
 cfda1a49d427918ad94d873ac477a3fa5734694a	2017-03-02T10:58:30Z	- forgot to save the last fix for the previous commit. - let the script compiler also output the size of the allocated data for the script functions in addition to the actual code size.	pending		/
-3532e5057548497c1aa964f6e410217e5a6f6aa4	2017-03-02T11:14:00Z	- check for RF_MASKROTATION before calling IsInsideVisibleAngles, because it is a bit faster this way.	pending		/
+3532e5057548497c1aa964f6e410217e5a6f6aa4	2017-03-02T11:14:00Z	- check for RF_MASKROTATION before calling IsInsideVisibleAngles, because it is a bit faster this way.	ported	MASKROTATION checked before ComputeInsideVisibleAngles; no-file-overlap: upstream's gl_sprite.cpp is our features/sprites spritebuild	cb32ba207
 4dc0599a6c63a1c40fc854d2abe1f825aed0135b	2017-03-02T11:37:25Z	- did a bit of reordering AActor's variables to group the ones together which are accessed by the renderer. Tested with some actor-heavy maps this does provide a small, approx 3-4% speedup in the OpenGL sprite processing function.	pending		/
 ff88ecd3f00f4e8822cc1f10c4afd8eeadec841b	2017-03-02T11:55:04Z	- a bit more reordering for another minor performance gain.	pending		/
 26f7902c3f5f9f6c007a2ce6731e31a877e31291	2017-03-02T12:02:25Z	- fixed: If player is killed by world, attacker was not checked for nullptr, causing a crash.	pending		/
@@ -15957,9 +15957,9 @@ b5b2dd090385ec1f40b45c3e346fe86dbb280c62	2022-05-31T08:46:06Z	Added CanCrossLine
 bb42e541e9b321d9fe705033d896e556772264d6	2022-05-31T10:34:15Z	MASTERNOSEE flag (#1601)	adapted	MASTERNOSEE on the Diligent renderers (gamecopy viewHider); legacy src/gl not touched	bb4fde64c
 cda6394a950df55bffec177f5d46e9c7b16ae956	2022-05-31T13:02:52Z	- added cutscene data  parser	pending		/
 f235dcc38ec7c85c9550fefa38538f27d08a305b	2022-05-31T16:57:38Z	Squashed commit of the following:	pending		/
-d5e448671d1c5f7da2e9c7904966717e224c0856	2022-05-31T19:00:31Z	Added LightLevel.	pending		/
+d5e448671d1c5f7da2e9c7904966717e224c0856	2022-05-31T19:00:31Z	Added LightLevel.	ported	LightLevel property in ZxActorExt, drawn by features/sprites LookOf via ComputeActorLightLevel (features/decorate-uzdoom spritelook); software renderer n/a	cb32ba207
 9ef202db26767e28dab57f2d8126606f74d9c413	2022-05-31T19:00:31Z	LightLevel now works with fog.	pending		/
-3d14cec1910d50bb8b80d5a54ce31fbf08bba560	2022-05-31T19:00:31Z	Added ADDLIGHTLEVEL to add the sector light level to an actor's own defined light level, if desired.	pending		/
+3d14cec1910d50bb8b80d5a54ce31fbf08bba560	2022-05-31T19:00:31Z	Added ADDLIGHTLEVEL to add the sector light level to an actor's own defined light level, if desired.	ported	ADDLIGHTLEVEL adds LightLevel to the sector's (ComputeActorLightLevel); fog keeps the sector's light as UZDoom HEAD	cb32ba207
 6670bc09b9658604a4cc77b778ef3fed3774df97	2022-06-01T06:36:59Z	Create a MainWindow class that manages the main win32 window of the application	pending		/
 3b3a3a31e85818562350013e8406fea634ad0528	2022-06-01T06:36:59Z	- Win32 i_main.cpp cleanup	pending		/
 e42256c7a8d9f3c3023833160a29d276fc06c0a8	2022-06-01T06:36:59Z	- added texture class for handling the start. screen	pending		/
@@ -18184,14 +18184,14 @@ b2c57b6656b6fc5d40c7ee9f2985a64500be5e30	2025-07-19T14:23:52Z	Fixed invalid name
 3121214091b3a243ca086fccf6fbe7e0db5f125d	2025-07-19T14:40:02Z	Added mime type associations and quick launch options	pending		/
 53ffe3ddda489a16fdb92a4d083ac532da72ef11	2025-07-20T08:41:50Z	Stopped save games from being deleteable outside menus	pending		/
 da13a7e839e75f31e2e1a948681f379cf67ac08d	2025-07-21T02:48:47Z	Stencil broke stacked sectors. Fixing.	pending		/
-19291c5e5c060d4be7dbb0ace8d2f735211764dc	2025-07-22T13:36:07Z	Sprite lean/angled roll with geometric consistency in multiplayer and mirrors. An ANGLEDROLL flag ties actor's sprite-rolling axis to physical direction instead of viewpoint. Y-Billboarding occurs about a rolled axis (unlike flatsprites which don't billboard). This makes roll consistent when viewed from all angles and in reflections. Useful for sprite-based laser beams and lean mechanics with third-person cameras and/or multiplayer mods.	pending		/
+19291c5e5c060d4be7dbb0ace8d2f735211764dc	2025-07-22T13:36:07Z	Sprite lean/angled roll with geometric consistency in multiplayer and mirrors. An ANGLEDROLL flag ties actor's sprite-rolling axis to physical direction instead of viewpoint. Y-Billboarding occurs about a rolled axis (unlike flatsprites which don't billboard). This makes roll consistent when viewed from all angles and in reflections. Useful for sprite-based laser beams and lean mechanics with third-person cameras and/or multiplayer mods.	ported	ANGLEDROLL, LeanRoll, AngledRollOffset: ComputeSpriteCorners AngledRoll, backface and sort shift (features/sprites spritequad_compute)	cb32ba207
 d17a4fd221699126bb93b70f571696a522d6189f	2025-07-22T13:36:07Z	fix angled roll if xy billboard is enabled	pending		/
 7d2d874afbe5d6b465e6279595862fc1ded6ed29	2025-07-22T13:36:16Z	- allow voodoo dolls to trigger lock messages	pending		/
 47f6f4cb1c38eda51c4787f2f0371701a0c44cb7	2025-07-22T13:37:22Z	Allow the blood splat decal distance to be customizable in MAPINFO's GameInfo block	pending		/
 c5910976d2064642d09e525fe3b515422b722245	2025-07-22T14:21:18Z	Use the new ZMusic_GetStreamInfoEx function	pending		/
 e902ad62faa753d2873706418ef3b1d1e4500234	2025-07-22T14:21:18Z	Consolidate code to get the OpenAL format	pending		/
 f17f732b7af67fcb3e2ac049dcb233f61e983482	2025-07-22T14:21:18Z	Handle the sample type passed to S_CreateCustomStream	pending		/
-7d1f2df404711986a3cc742dad1f9e6e0ac69cde	2025-07-22T14:35:20Z	Added scale and alpha interpolation	pending		/
+7d1f2df404711986a3cc742dad1f9e6e0ac69cde	2025-07-22T14:35:20Z	Added scale and alpha interpolation	ported	INTERPOLATESCALE/ALPHA blend from the tic start SaveShownStart keeps in ZxActorExt (features/decorate-uzdoom spritelook)	cb32ba207
 9731a82b7c4648131727378999179cad4c75ed7b	2025-07-23T03:40:36Z	Added ability to stop PWADs from autoloading IWADs	pending		/
 f0283a77737605e1f109e3ef94e50b1033d281e6	2025-07-23T04:03:02Z	Added -optfile argument	pending		/
 9b44f2315d54a0f92b664f6a19306938f40ed6a4	2025-07-24T09:23:32Z	fix BlockingMobj ignoring the GC and possibly becoming a stale pointer	pending		/
