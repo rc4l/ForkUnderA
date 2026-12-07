@@ -399,6 +399,13 @@ void FMapInfoParser::ParseGameInfo()
 				sc.MustGetToken(TK_True);
 			gameinfo.fua_monsterStairs = zx::monsterstairs::ComputeSettingFromBool(on);
 		}
+		// [Doruk-Aksoy] Which of two DECORATE classes of one name keeps it, read before DECORATE so every machine loading the mod agrees (features/decorate-uzdoom).
+		else if(nextKey.CompareNoCase("fua_duplicateclasses") == 0)
+		{
+			sc.MustGetToken(TK_StringConst);
+			if (!zx::decorateuzdoom::ComputeDuplicateClassesFromText(sc.String, &gameinfo.fua_duplicateClasses))
+				sc.ScriptError("fua_duplicateclasses is \"first\" or \"last\", not \"%s\"", sc.String);
+		}
 		// [AK] Adds or removes a set of custom data that will be used by a custom column.
 		else if (( nextKey.CompareNoCase( "addcustomdata" ) == 0 ) || ( nextKey.CompareNoCase( "removecustomdata" ) == 0 ))
 		{

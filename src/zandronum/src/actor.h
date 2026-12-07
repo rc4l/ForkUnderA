@@ -62,6 +62,7 @@
 #include "features/netids/computation/netidsearch_compute.h"   // [rc4l] IDList's bitmap of free ids
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
+#include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 
 struct subsector_t;
@@ -1051,6 +1052,7 @@ struct ZxActorExt
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
 	int HitSides = 0;		// [MGOOOOOO] features/hitshape: fua_HitSides, its attack hitbox's side count, 0 for the box
 	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
+	TArray<zx::decorateuzdoom::ExactValue> FuaExact;	// [Doruk-Aksoy] What DECORATE last wrote to each block-assignable NativeField, empty until it writes one (features/decorate-uzdoom/exactvalues)
 
 	// [MGOOOOOO] features/burrow: the four properties (BurrowDistance's base default of 128 as raw 16.16), what DECORATE and ACS read of a running burrow, and the run itself.
 	fixed_t BurrowDistance = 128 * 65536;

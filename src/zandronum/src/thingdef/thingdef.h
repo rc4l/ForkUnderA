@@ -230,6 +230,7 @@ PSymbolActionFunction *FindGlobalActionFunction(const char *name);
 //==========================================================================
 
 FActorInfo *CreateNewActor(const FScriptPosition &sc, FName typeName, FName parentName, bool native);
+PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeName);	// [Doruk-Aksoy] a class of a name already defined is renamed (uzdoom@d819aafcf3)
 void SetReplacement(FScanner &sc, FActorInfo *info, FName replaceName);
 
 void HandleActorFlag(FScanner &sc, Baggage &bag, const char *part1, const char *part2, int mod);

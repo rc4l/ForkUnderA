@@ -46,6 +46,7 @@
 
 #include "m_fixed.h"
 #include "m_random.h"
+#include "features/decorate-uzdoom/actioncontext.h"
 
 struct Baggage;
 class FScanner;
@@ -138,7 +139,8 @@ struct FState
 			if (setdefaultparams) ParameterIndex = 0;
 		}
 	}
-	inline bool CallAction(AActor *self, AActor *stateowner, StateCallData *statecall = NULL)
+	// [Doruk-Aksoy] psprite and pspIndex say a weapon layer runs the state, which DECORATE's stateinfo reads.
+	inline bool CallAction(AActor *self, AActor *stateowner, StateCallData *statecall = NULL, bool psprite = false, int pspIndex = 0)
 	{
 		if (ActionFunc != NULL)
 		{
@@ -147,7 +149,11 @@ struct FState
 			extern AActor *g_pSnapActionSelf;
 			AActor *const pPrevSelf = g_pSnapActionSelf;
 			g_pSnapActionSelf = self;
-			ActionFunc(self, stateowner, this, ParameterIndex-1, statecall);
+			{
+				// [Doruk-Aksoy] The invoker, the state and how it was reached, which DECORATE's invoker and stateinfo read while it runs.
+				const zx::decorateuzdoom::ActionContextScope context(self, stateowner, this, psprite, statecall != NULL, pspIndex);
+				ActionFunc(self, stateowner, this, ParameterIndex-1, statecall);
+			}
 			g_pSnapActionSelf = pPrevSelf;
 			return true;
 		}

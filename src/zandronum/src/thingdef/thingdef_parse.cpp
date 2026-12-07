@@ -1012,7 +1012,8 @@ static void ParseActionDef (FScanner &sc, PClass *cls)
 	TArray<FxExpression *> DefaultParams;
 	bool hasdefaults = false;
 	
-	if (sc.LumpNum == -1 || Wads.GetLumpFile(sc.LumpNum) > 0)
+	const bool fromMod = sc.LumpNum == -1 || Wads.GetLumpFile(sc.LumpNum) > 0;
+	if (fromMod)
 	{
 		sc.ScriptMessage ("Action functions can only be imported by internal class and actor definitions!");
 		++error;
@@ -1117,6 +1118,11 @@ static void ParseActionDef (FScanner &sc, PClass *cls)
 		}
 	}
 	sc.MustGetToken(';');
+	// [Doruk-Aksoy] A mod declaring a function the engine lacks stops the load too, as UZDoom refuses every native declaration outside the engine.
+	if (afd == NULL && fromMod)
+	{
+		FScriptPosition::ErrorCounter += error;
+	}
 	if (afd != NULL)
 	{
 		PSymbolActionFunction *sym = new PSymbolActionFunction(funcname);
