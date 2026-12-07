@@ -511,8 +511,8 @@ DEV_MODE_CCMD(fua_dg_ticstats)
 	zx::hwrender::g_cameraTicDraws = 0;
 	int why[zx::sprites::kTicWhyReasons];
 	zx::sprites::LastTicWhy(why);
-	Printf("ticwhy never %d nosubject %d playerbob %d model %d shape %d sector %d shader %d clip %d glow %d shadowfog %d lane %d pieces %d spriteshadow %d\n",
-		why[0], why[1], why[2], why[3], why[4], why[5], why[6], why[7], why[8], why[9], why[10], why[11], why[12]);
+	Printf("ticwhy never %d nosubject %d playerbob %d model %d shape %d sector %d shader %d clip %d glow %d shadowfog %d lane %d pieces %d\n",
+		why[0], why[1], why[2], why[3], why[4], why[5], why[6], why[7], why[8], why[9], why[10], why[11]);
 }
 namespace zx { namespace hwrender {
 

@@ -5,6 +5,7 @@
 #include "features/sprites/computation/spritestyle_compute.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace zx { namespace sprites {
 
@@ -34,6 +35,15 @@ float ComputeSpriteShadowAlpha(float trans, float shadowAlpha, float fadeHeight,
 	const float faded = float(shadowAlpha - heightAboveFloor * (1.0 / fadeHeight));
 	// [Doruk-Aksoy] UZDoom's clamp(0, faded, shadowAlpha) as its clamp computes it, max(min(0, shadowAlpha), faded), so faded is never capped above.
 	return trans * std::max(std::min(0.f, shadowAlpha), faded);
+}
+
+void ComputeSpriteShadowSortPoint(float viewX, float viewY, float viewZ, float &x, float &y, float &z)
+{
+	const float dx = x - viewX, dy = y - viewY, dz = z - viewZ;
+	const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+	if (len <= 0.f) return;
+	const float k = kSpriteShadowSortPush / len;
+	x += dx * k; y += dy * k; z += dz * k;
 }
 
 }} // namespace zx::sprites

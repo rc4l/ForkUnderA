@@ -206,7 +206,7 @@ struct Subject
 // [Doruk-Aksoy] While true, actors are derived for the tic stream: at the tic's end, only those the shader draws as the CPU would, the rest returning nothing.
 static bool g_ticDerive = false;
 // [Doruk-Aksoy] Why the last tic derive left actors out of the tic stream, for fua_dg_ticstats.
-enum TicWhy { kWhyNever, kWhyNoSubject, kWhyPlayerOrBob, kWhyModel, kWhyShape, kWhySector, kWhyShader, kWhyClip, kWhyGlow, kWhyShadowOrFog, kWhyLane, kWhyPieces, kWhySpriteShadow, kWhyCount };
+enum TicWhy { kWhyNever, kWhyNoSubject, kWhyPlayerOrBob, kWhyModel, kWhyShape, kWhySector, kWhyShader, kWhyClip, kWhyGlow, kWhyShadowOrFog, kWhyLane, kWhyPieces, kWhyCount };
 static_assert(kWhyCount == kTicWhyReasons, "LastTicWhy's reasons");
 static std::atomic<int> g_ticWhy[kWhyCount];
 static void NoteTicWhy(int why) { if (g_ticDerive) g_ticWhy[why].fetch_add(1, std::memory_order_relaxed); }
@@ -556,14 +556,12 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const extsector_t::xfloorcopy &xfloors = thing->Sector->e->rcXFloor;
 	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
 	const bool perFrame = zx::decorateuzdoom::ComputeLooksPerFrame(thing->renderflags, thing->renderflags2);
-	// [Doruk-Aksoy] Nor an actor casting a sprite shadow, which the frame derives beside it.
-	const bool caster = (g_ticDerive || fua_dg_gpuview != 0) && CastsShadow(thing);
-	bool eligible = !shadow && !caster && (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !perFrame && !thing->isPlayer &&
+	bool eligible = !shadow && (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !perFrame && !thing->isPlayer &&
 		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL &&
 		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && zx::levelmesh::MirrorCaptureView() < 0 && zx::levelmesh::StackCaptureSlot() < 0;
 	if (g_ticDerive && !eligible)
 	{
-		NoteTicWhy(caster ? kWhySpriteShadow : type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || perFrame || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
+		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || perFrame || thing->isPlayer || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
 			zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) >= 0 ? kWhyShader : kWhySector);
 		return 0;
 	}
@@ -797,8 +795,9 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.normX = mp.normY = mp.normZ = 0.f;
 		mp.translation = thing->Translation;
 		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.srcAlpha, so.style.destAlpha, so.trans);
-		// [Doruk-Aksoy] uzdoom@8d9d56c339: a shadow sorts at its actor's height and, owning no record, just behind it.
+		// [Doruk-Aksoy] uzdoom@8d9d56c339: a shadow sorts at its actor's place pushed just beyond it, owning no record, so it lands behind the actor whichever stream draws that.
 		mp.sortX = x + sortShift[0]; mp.sortY = y + sortShift[1]; mp.sortZ = shadow ? s.z : z;
+		if (shadow) ComputeSpriteShadowSortPoint(FIXED2FLOAT(viewx), FIXED2FLOAT(viewy), FIXED2FLOAT(viewz), mp.sortX, mp.sortY, mp.sortZ);
 		mp.quad = true;
 		// [Doruk-Aksoy] uzdoom@a3ae05299b: a flat sprite takes the depth bias a decal does, off the floor it lies on.
 		mp.depthBias = flat;
@@ -970,7 +969,8 @@ static bool DeriveParticle(particle_t *particle, const ParticleSector &room, con
 	return true;
 }
 
-void BuildSprite(const ActorRecord &record)
+// [Doruk-Aksoy] With `shadowOnly`, only its sprite shadow, for an actor the tic stream draws.
+static void BuildActor(const ActorRecord &record, bool shadowOnly)
 {
 	const ActorRecord *thing = &record;
 	Subject s;
@@ -978,15 +978,17 @@ void BuildSprite(const ActorRecord &record)
 	if (s.model != NULL)
 	{
 		Look l;
-		if (LookOf(thing, s, false, false, l)) DeriveModel(thing, s, l);
+		if (!shadowOnly && LookOf(thing, s, false, false, l)) DeriveModel(thing, s, l);
 		return;
 	}
 	// [rc4l] Kept between actors: constructing sixteen records an actor cost more than deriving it.
 	static SpritePiece pieces[kMaxActorPieces];
-	const int n = DeriveActorSprite(thing, s, pieces);
+	const int n = shadowOnly ? DeriveSprite(thing, s, pieces, kMaxPieces, false, true) : DeriveActorSprite(thing, s, pieces);
 	if (!zx::levelmesh::DynamicCaptureActive()) return;
 	for (int i = 0; i < n; i++) zx::levelmesh::DynAppend(pieces[i].quad, 4, pieces[i].piece);
 }
+
+void BuildSprite(const ActorRecord &record) { BuildActor(record, false); }
 
 // [rc4l] An actor a lane derived: its pieces in the lane's list, or that the main thread derives it.
 // [Doruk-Aksoy] `model` is its derived model among the chunk's, or -1.
@@ -1059,7 +1061,8 @@ static std::vector<zx::jobs::Padded<SpriteChunk>> g_spriteChunks;
 // [rc4l] Actors a lane derives at a time: enough that a chunk outweighs taking it, few enough to spread a frame's actors.
 static const int kSpriteChunk = 32;
 
-static void DeriveChunk(const ActorRecord *const *things, int count, int chunk)
+// [Doruk-Aksoy] With `shadowsOnly`, only the actors' sprite shadows, for actors the tic stream draws.
+static void DeriveChunk(const ActorRecord *const *things, int count, int chunk, bool shadowsOnly)
 {
 	SpriteChunk &c = g_spriteChunks[chunk].value;
 	c.used = 0;
@@ -1078,12 +1081,12 @@ static void DeriveChunk(const ActorRecord *const *things, int count, int chunk)
 		if (SubjectOf(things[i], s))
 		{
 			if (things[i]->isPlayer) ls.onGameThread = true;   // [rc4l] a player's damage tint keeps per-actor state
-			else if (s.model != NULL) ls.onGameThread = !DeriveLaneModel(things[i], s, c, ls);
+			else if (s.model != NULL) { if (!shadowsOnly) ls.onGameThread = !DeriveLaneModel(things[i], s, c, ls); }
 			else
 			{
 				// [Doruk-Aksoy] DeriveSprite writes every piece it draws afresh, so last frame's records are reused as they stand.
 				if ((int)c.pieces.size() < c.used + kMaxActorPieces) c.pieces.resize(c.used + kMaxActorPieces);
-				const int n = DeriveActorSprite(things[i], s, &c.pieces[c.used], true);
+				const int n = shadowsOnly ? DeriveSprite(things[i], s, &c.pieces[c.used], kMaxPieces, true, true) : DeriveActorSprite(things[i], s, &c.pieces[c.used], true);
 				ls.onGameThread = n < 0;
 				ls.count = n < 0 ? 0 : n;
 				c.used += ls.count;
@@ -1204,7 +1207,8 @@ static void PlaceItems(std::vector<PlaceItem> &items)
 	zx::jobs::Pool().ParallelChunks((int)n, kPlaceChunk, place);
 }
 
-void BuildSprites(const ActorRecord *const *things, int count)
+// [Doruk-Aksoy] BuildSprites, or with `shadowsOnly` only the sprite shadows of actors the tic stream draws.
+static void DeriveActors(const ActorRecord *const *things, int count, bool shadowsOnly)
 {
 	ZX_ZONE("scene/sprites");   // [rc4l] the actors in view derived as sprites
 	if (count <= 0) return;
@@ -1214,8 +1218,9 @@ void BuildSprites(const ActorRecord *const *things, int count)
 	{
 		const ActorRecord *const *things;
 		int count;
-		void operator()(int chunk, int) const { DeriveChunk(things, count, chunk); }
-	} derive = { things, count };
+		bool shadowsOnly;
+		void operator()(int chunk, int) const { DeriveChunk(things, count, chunk, shadowsOnly); }
+	} derive = { things, count, shadowsOnly };
 	zx::jobs::Pool().ParallelFor(chunks, derive);
 	const bool capture = zx::levelmesh::DynamicCaptureActive();
 	// [Doruk-Aksoy] The lanes' quads and models gathered in order, each run put on the stream before an actor the main thread derives, so the stream keeps the sweep's order.
@@ -1231,7 +1236,7 @@ void BuildSprites(const ActorRecord *const *things, int count)
 			{
 				PlaceItems(run);
 				run.clear();
-				BuildSprite(*things[c * kSpriteChunk + (int)k]);
+				BuildActor(*things[c * kSpriteChunk + (int)k], shadowsOnly);
 			}
 			else if (!capture) continue;
 			else if (ls.model >= 0) run.push_back(PlaceItem{ NULL, chunk.models.get(), ls.model, 0, 0, -1, 0, 0, 0 });
@@ -1240,6 +1245,8 @@ void BuildSprites(const ActorRecord *const *things, int count)
 	}
 	PlaceItems(run);
 }
+
+void BuildSprites(const ActorRecord *const *things, int count) { DeriveActors(things, count, false); }
 
 // [Doruk-Aksoy] One chunk of the tic derive, each actor's piece in the chunk's list, -1 for none, or -2 when only the main thread may derive it.
 struct TicChunk
@@ -1384,12 +1391,14 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 	// [Doruk-Aksoy] Checked across the pool: each actor holds at most one tic piece, so lanes clear different flags, and each chunk lists its frame actors to be joined in order.
 	zx::jobs::JobPool &pool = zx::jobs::Pool();
 	const int chunk = zx::jobs::ComputeChunkFor(count, 256, pool.Workers());
-	static std::vector<zx::jobs::Part<const ActorRecord *>> parts;
+	static std::vector<zx::jobs::Part<const ActorRecord *>> parts, shadowParts;
 	zx::jobs::ComputeEmptyParts(parts, zx::jobs::ComputeChunkCount(count, chunk));
+	zx::jobs::ComputeEmptyParts(shadowParts, zx::jobs::ComputeChunkCount(count, chunk));
 	std::atomic<int> shownAll(0);
 	auto check = [&](int lo, int hi, int)
 	{
 		std::vector<const ActorRecord *> &into = parts[lo / chunk].items;
+		std::vector<const ActorRecord *> &shadows = shadowParts[lo / chunk].items;
 		int shownHere = 0;
 		for (int i = lo; i < hi; i++)
 		{
@@ -1397,7 +1406,13 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 			const int at = zx::gamecopy::IndexOf(thing);
 			const int t = at >= 0 && at < (int)g_ticPieceOf.size() ? g_ticPieceOf[at] : -1;
 			if (t == -2) continue;   // [Doruk-Aksoy] drawn by no view this tic
-			if (t >= 0 && t < hiddenCount && t < ticCount && TicPieceHolds(thing, tic[t])) { hidden[t] = 0; shownHere++; }
+			if (t >= 0 && t < hiddenCount && t < ticCount && TicPieceHolds(thing, tic[t]))
+			{
+				hidden[t] = 0;
+				shownHere++;
+				// [Doruk-Aksoy] Its sprite shadow is the frame's to draw, the shadow lying on the floor where the shader slides the actor.
+				if (ShadowThisFrame(thing)) shadows.push_back(thing);
+			}
 			else into.push_back(thing);
 		}
 		shownAll.fetch_add(shownHere, std::memory_order_relaxed);
@@ -1411,6 +1426,11 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 	ZX_COUNT("ticstream/tic_shown", "sprites", shown);
 	ZX_COUNT("ticstream/frame_derived", "actors", (double)frame.size());
 	if (!frame.empty()) BuildSprites(&frame[0], (int)frame.size());
+	static std::vector<const ActorRecord *> shadowed;
+	static std::vector<int> shadowStarts;
+	zx::jobs::ComputeJoinParts(shadowParts, shadowed, shadowStarts);
+	ZX_COUNT("ticstream/frame_shadows", "actors", (double)shadowed.size());
+	if (!shadowed.empty()) DeriveActors(&shadowed[0], (int)shadowed.size(), true);
 }
 
 // [Doruk-Aksoy] A particle the walk reached, waiting for BuildQueuedParticles, with what it reads of its sector taken while that sector lived.
