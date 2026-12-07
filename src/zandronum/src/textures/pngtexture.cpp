@@ -41,6 +41,10 @@
 #include "bitmap.h"
 #include "v_palette.h"
 #include "textures/textures.h"
+#include "computation/pngdecode_compute.h"   // [Doruk-Aksoy] the palette from the file in memory
+#include <cstddef>
+#include <memory>
+#include <vector>
 
 //==========================================================================
 //
@@ -60,8 +64,30 @@ public:
 	FTextureFormat GetFormat ();
 	int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf = NULL);
 	bool UseBasePalette();
+	bool ReadAhead();
+	void DecodeAhead();
+	void DropAhead();
 
 protected:
+	// [Doruk-Aksoy] A picture decoded for CopyTrueColorPixels: its palette, its rows as the file stores them, and whether the palette has partial alpha.
+	struct TrueColorDecode
+	{
+		PalEntry palette[256];
+		std::vector<BYTE> pixels;
+		int transpal = 0;
+	};
+
+	// [Doruk-Aksoy] ReadAhead's file, then DecodeAhead's picture once ready is set.
+	struct Ahead
+	{
+		std::vector<BYTE> source;
+		TrueColorDecode decoded;
+		bool ready = false;
+	};
+	std::unique_ptr<Ahead> Pending;
+
+	bool ReadSource(std::vector<BYTE> &out) const;
+	void DecodeTrueColor(const std::vector<BYTE> &source, TrueColorDecode &out) const;
 
 	FString SourceFile;
 	BYTE *Pixels;
@@ -583,69 +609,82 @@ void FPNGTexture::MakeTexture ()
 //
 //===========================================================================
 
-int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf)
+// [Doruk-Aksoy] The whole file, from its lump or its path, as DecodeTrueColor reads it from memory.
+bool FPNGTexture::ReadSource(std::vector<BYTE> &out) const
 {
-	// Parse pre-IDAT chunks. I skip the CRCs. Is that bad?
-	PalEntry pe[256];
-	DWORD len, id;
-	FileReader *lump;
-	static char bpp[] = {1, 0, 3, 1, 2, 0, 4};
-	int pixwidth = Width * bpp[ColorType];
-	int transpal = false;
-
 	if (SourceLump >= 0)
 	{
-		lump = new FWadLump(Wads.OpenLumpNum(SourceLump));
+		FWadLump lump = Wads.OpenLumpNum(SourceLump);
+		out.resize(lump.GetLength());
+		return out.empty() || lump.Read(out.data(), (long)out.size()) == (long)out.size();
 	}
-	else
+	FileReader file(SourceFile.GetChars());
+	out.resize(file.GetLength());
+	return out.empty() || file.Read(out.data(), (long)out.size()) == (long)out.size();
+}
+
+// [Doruk-Aksoy] The palette from the chunks before the pixels (their CRCs skipped, as before) and the rows inflated, touching nothing shared so any thread may run it.
+void FPNGTexture::DecodeTrueColor(const std::vector<BYTE> &source, TrueColorDecode &out) const
+{
+	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
+	const int pixwidth = Width * bpp[ColorType];
+	zx::png::PngColor colors[256];
+	out.transpal = zx::png::ComputePngTrueColorPalette(source.data(), source.size(), colors);
+	for (int i = 0; i < 256; i++) out.palette[i] = PalEntry(colors[i].a, colors[i].r, colors[i].g, colors[i].b);
+
+	out.pixels.assign((size_t)pixwidth * Height, 0);
+	MemoryReader lump((const char *)source.data(), (long)source.size());
+	DWORD len = 0, id = 0;
+	lump.Seek (StartOfIDAT, SEEK_SET);
+	lump.Read(&len, 4);
+	lump.Read(&id, 4);
+	M_ReadIDAT (&lump, out.pixels.data(), Width, Height, pixwidth, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
+}
+
+bool FPNGTexture::ReadAhead()
+{
+	if (Pending != nullptr) return false;
+	Pending.reset(new Ahead);
+	if (!ReadSource(Pending->source))
 	{
-		lump = new FileReader(SourceFile.GetChars());
+		Pending.reset();
+		return false;
 	}
+	return true;
+}
 
-	lump->Seek(33, SEEK_SET);
-	for(int i = 0; i < 256; i++)	// default to a gray map
-		pe[i] = PalEntry(255,i,i,i);
+void FPNGTexture::DecodeAhead()
+{
+	if (Pending == nullptr || Pending->ready) return;
+	DecodeTrueColor(Pending->source, Pending->decoded);
+	std::vector<BYTE>().swap(Pending->source);
+	Pending->ready = true;
+}
 
-	lump->Read(&len, 4);
-	lump->Read(&id, 4);
-	while (id != MAKE_ID('I','D','A','T') && id != MAKE_ID('I','E','N','D'))
+void FPNGTexture::DropAhead()
+{
+	Pending.reset();
+}
+
+int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf)
+{
+	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
+	const int pixwidth = Width * bpp[ColorType];
+
+	// [Doruk-Aksoy] The picture DecodeAhead made, taken once, else read and decoded here.
+	std::unique_ptr<Ahead> ahead(Pending.release());
+	const bool took = ahead != nullptr && ahead->ready;
+	TrueColorDecode own;
+	if (!took)
 	{
-		len = BigLong((unsigned int)len);
-		switch (id)
-		{
-		default:
-			lump->Seek (len, SEEK_CUR);
-			break;
-
-		case MAKE_ID('P','L','T','E'):
-			for(int i = 0; i < PaletteSize; i++)
-			{
-				(*lump) >> pe[i].r >> pe[i].g >> pe[i].b;
-			}
-			break;
-
-		case MAKE_ID('t','R','N','S'):
-			for(DWORD i = 0; i < len; i++)
-			{
-				(*lump) >> pe[i].a;
-				if (pe[i].a != 0 && pe[i].a != 255)
-					transpal = true;
-			}
-			break;
-		}
-		lump->Seek(4, SEEK_CUR);		// Skip CRC
-		lump->Read(&len, 4);
-		id = MAKE_ID('I','E','N','D');
-		lump->Read(&id, 4);
+		std::vector<BYTE> source;
+		ReadSource(source);
+		DecodeTrueColor(source, own);
 	}
-
-	BYTE * Pixels = new BYTE[pixwidth * Height];
-
-	lump->Seek (StartOfIDAT, SEEK_SET);
-	lump->Read(&len, 4);
-	lump->Read(&id, 4);
-	M_ReadIDAT (lump, Pixels, Width, Height, pixwidth, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
-	delete lump;
+	TrueColorDecode &decoded = took ? ahead->decoded : own;
+	PalEntry *pe = decoded.palette;
+	BYTE *Pixels = decoded.pixels.data();
+	int transpal = decoded.transpal;
 
 	switch (ColorType)
 	{
@@ -672,7 +711,6 @@ int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCo
 		break;
 
 	}
-	delete[] Pixels;
 	return transpal;
 }
 

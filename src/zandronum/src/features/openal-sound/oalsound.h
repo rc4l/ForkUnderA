@@ -139,6 +139,8 @@ public:
 	void SetSfxVolume(float volume);
 	void SetMusicVolume(float volume);
 	SoundHandle LoadSound(BYTE *sfxdata, int length);
+	bool DecodeSound(const BYTE *sfxdata, int length, DecodedSound &out);
+	SoundHandle LoadDecodedSound(DecodedSound &decoded);
 	SoundHandle LoadSoundRaw(BYTE *sfxdata, int length, int frequency, int channels, int bits, int loopstart, int loopend);
 	void UnloadSound(SoundHandle sfx);
 	unsigned int GetMSLength(SoundHandle sfx);

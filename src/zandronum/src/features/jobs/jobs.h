@@ -16,6 +16,16 @@ JobPool &Pool();
 // [Doruk-Aksoy] The game thread's own pool, its workers set by fua_jobs_tic_threads (-1 picks by the machine, at most 3), for reads a tic splits beside the frames; call it only from the thread running tics, between jobs.
 JobPool &TicPool();
 
+// [Doruk-Aksoy] The calling thread's pool, Pool on the main thread and TicPool on the game thread, or NULL on any other thread.
+JobPool *PoolHere();
+
+// [Doruk-Aksoy] f(index, lane) for each index in [0, count) on PoolHere's threads, or in turn on a thread with no pool.
+template <class F> void ParallelForHere(int count, F &f)
+{
+	if (JobPool *pool = PoolHere()) pool->ParallelFor(count, f);
+	else for (int i = 0; i < count; i++) f(i, 0);
+}
+
 }} // namespace zx::jobs
 
 #endif // ZX_JOBS_H

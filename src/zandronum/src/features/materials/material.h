@@ -112,6 +112,12 @@ public:
 	int GetShaderIndex() const { return mShaderIndex; }
 	bool IsExpanded() const { return mExpanded; }
 	FTexturePixels *GetBaseLayer() const { return mBaseLayer; }
+	// [Doruk-Aksoy] The texture a material of tx takes its pixels from: its redirect, unless expanded at another scale.
+	static FTexture *PixelSource(FTexture *tx, bool expanded)
+	{
+		FTexture *basetex = tx->GetRedirect(false);
+		return !expanded || (tx->xScale == basetex->xScale && tx->yScale == basetex->yScale) ? basetex : tx;
+	}
 	// [rc4l] The pixels of layer `layer` (1 up to GetLayers()-1) as it shows now, an animated layer through its animation.
 	FTexturePixels *GetLayerPixels(int layer) const;
 

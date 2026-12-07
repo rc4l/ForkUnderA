@@ -10,7 +10,20 @@
 #include <utility>
 
 #ifdef HAVE_MPG123
-static bool inited = false;
+// [Doruk-Aksoy] Starts mpg123, or reports that its delay-loaded library is missing.
+static bool StartMPG123()
+{
+#ifdef _MSC_VER
+    __try {
+#endif
+        return mpg123_init() == MPG123_OK;
+#ifdef _MSC_VER
+    } __except (CheckException(GetExceptionCode())) {
+        // this means that the delay loaded decoder DLL was not found.
+        return false;
+    }
+#endif
+}
 
 
 off_t MPG123Decoder::file_lseek(void *handle, off_t offset, int whence)
@@ -52,21 +65,10 @@ MPG123Decoder::~MPG123Decoder()
 
 bool MPG123Decoder::open(FileReader *reader)
 {
-    if(!inited)
-    {
-#ifdef _MSC_VER
-        __try {
-#endif
-            if(mpg123_init() != MPG123_OK)
-                return false;
-            inited = true;
-#ifdef _MSC_VER
-        } __except (CheckException(GetExceptionCode())) {
-            // this means that the delay loaded decoder DLL was not found.
-            return false;
-        }
-#endif
-    }
+    // [Doruk-Aksoy] Started once by whichever thread opens an MP3 first, as a level's sounds are decoded on several threads.
+    static const bool started = StartMPG123();
+    if(!started)
+        return false;
 
     Reader = reader;
 
