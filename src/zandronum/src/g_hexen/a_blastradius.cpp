@@ -100,7 +100,9 @@ enum
 	BF_DONTWARN = 2,
 	BF_AFFECTBOSSES = 4,
 	BF_NOIMPACTDAMAGE = 8,
+	BF_ONLYVISIBLETHINGS = 16,	// [Doruk-Aksoy] uzdoom@65d9d83ddd
 };
+static_assert(BF_ONLYVISIBLETHINGS == zx::decorateuzdoom::kBfOnlyVisibleThings, "A_Blast's flags must match the compute unit's");
 
 //==========================================================================
 //
@@ -171,6 +173,9 @@ DEFINE_ACTION_FUNCTION_PARAMS (AActor, A_Blast)
 		{ // Out of range
 			continue;
 		}
+		// [Doruk-Aksoy] uzdoom@65d9d83ddd: BF_ONLYVISIBLETHINGS leaves what the blaster cannot see.
+		if (zx::decorateuzdoom::ComputeBlastNeedsSight(blastflags) && !P_IsVisible(self, mo, true, NULL))
+			continue;
 		BlastActor (mo, strength, speed, self, blasteffect, !!(blastflags & BF_NOIMPACTDAMAGE));
 	}
 }

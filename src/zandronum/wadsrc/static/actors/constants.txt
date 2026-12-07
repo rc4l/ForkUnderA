@@ -16,6 +16,8 @@ const int SF_NOUSEAMMOMISS = 8;
 const int SF_NOUSEAMMO = 16;
 const int SF_NOPULLIN = 32;
 const int SF_NOTURN = 64;
+const int SF_STEALARMOR = 128;	// [Doruk-Aksoy] uzdoom@a150e0686, which the engine already reads
+const int SF_NORANDOMPUFFZ = 256;	// [Doruk-Aksoy] uzdoom@ffb4c52c96
 
 // Flags for A_SpawnProjectile (and its deprecated predecessor A_CustomMissile)
 const int CMF_AIMOFFSET = 1;
@@ -164,6 +166,9 @@ const int WRF_ALLOWUSER4 = 1024;
 // [overlay] Reserved psprite layer ids for the A_Overlay family.
 const int PSP_WEAPON = 1;
 const int PSP_FLASH = 1000;
+const int PSP_TARGETCENTER = 2147483645;	// [Doruk-Aksoy] uzdoom@2f5ae3b51e: the targeter's layers, INT_MAX - 2 to INT_MAX as ours are
+const int PSP_TARGETLEFT = 2147483646;
+const int PSP_TARGETRIGHT = 2147483647;
 
 // [overlay] Flags for A_OverlayFlags.
 // [Doruk-Aksoy] At UZDoom's values.
@@ -219,6 +224,8 @@ const int STYLE_AddStencil = 12;	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the two sty
 const int STYLE_AddShaded = 13;
 
 // Morph constants
+// [Doruk-Aksoy] uzdoom@24a505ed36: the engine's own MORPH_ values, where UNDOALWAYS was 4096, the engine's UNDOBYTIMEOUT.
+const int MRF_OLDEFFECTS = 0;
 const int MRF_ADDSTAMINA = 1;
 const int MRF_FULLHEALTH = 2;
 const int MRF_UNDOBYTOMEOFPOWER = 4;
@@ -231,7 +238,12 @@ const int MRF_NEWTIDBEHAVIOUR = 256;
 const int MRF_UNDOBYDEATH = 512;
 const int MRF_UNDOBYDEATHFORCED = 1024;
 const int MRF_UNDOBYDEATHSAVES = 2048;
-const int MRF_UNDOALWAYS = 4096;
+const int MRF_UNDOBYTIMEOUT = 4096;
+const int MRF_UNDOALWAYS = 8192;
+const int MRF_TRANSFERTRANSLATION = 16384;	// [Doruk-Aksoy] uzdoom@69a00ddabb
+const int MRF_KEEPARMOR = 32768;	// [Doruk-Aksoy] uzdoom@6c64a4403c
+const int MRF_IGNOREINVULN = 65536;	// [Doruk-Aksoy] uzdoom@3033fafaa7
+const int MRF_STANDARDUNDOING = 4108;
 
 // Flags for A_RailAttack and A_CustomRailgun
 const int RGF_SILENT = 1;
@@ -273,6 +285,7 @@ const int BF_USEAMMO = 1;
 const int BF_DONTWARN = 2;
 const int BF_AFFECTBOSSES = 4;
 const int BF_NOIMPACTDAMAGE = 8;
+const int BF_ONLYVISIBLETHINGS = 16;	// [Doruk-Aksoy] uzdoom@65d9d83ddd
 
 // Flags for A_SeekerMissile
 const int SMF_LOOK = 1;
@@ -308,6 +321,10 @@ const int TF_NOSRCFOG = 64;
 const int TF_NODESTFOG = 128;
 const int TF_USEACTORFOG = 256;
 const int TF_NOJUMP = 512;
+const int TF_OVERRIDE = 1024;	// [Doruk-Aksoy] uzdoom@dc00d61f4d
+const int TF_SENSITIVEZ = 2048;	// [Doruk-Aksoy] uzdoom@452c82cbe2
+const int TF_KEEPORIENTATION = 24;	// [Doruk-Aksoy] uzdoom@86b0065c0b: KEEPVELOCITY and KEEPANGLE
+const int TF_NOFOG = 192;	// [Doruk-Aksoy] NOSRCFOG and NODESTFOG
 
 // Flags for A_WolfAttack
 const int WAF_NORANDOM = 1;
@@ -655,6 +672,26 @@ const int RMVF_EITHER =			64;
 // [Doruk-Aksoy] uzdoom@62afe5f0a9 constants.zs: what the expression functions and A_Explode take (features/decorate-uzdoom).
 const int MISSILERANGE = 2048;
 const int PLAYERMISSILERANGE = 8192;
+// [Doruk-Aksoy] UZDoom's constants.zs numbers that mods pass as arguments.
+const int MAXPLAYERS = 64;
+const int DEFMELEERANGE = 64;
+// [Doruk-Aksoy] UZDoom adds a double's epsilon so a saw's puff plays its flash; ours adds the least fixed-point step, as A_Saw's own default does.
+const float SAWRANGE = 64.0000152587890625;
+const int WEAPONBOTTOM = 128;
+const int WEAPONTOP = 32;
+const float M_E = 2.7182818284590452354;
+const float M_LOG2E = 1.4426950408889634074;
+const float M_LOG10E = 0.43429448190325182765;
+const float M_LN2 = 0.69314718055994530942;
+const float M_LN10 = 2.30258509299404568402;
+const float M_PI = 3.14159265358979323846;
+const float M_PI_2 = 1.57079632679489661923;
+const float M_PI_4 = 0.78539816339744830962;
+const float M_1_PI = 0.31830988618379067154;
+const float M_2_PI = 0.63661977236758134308;
+const float M_2_SQRTPI = 1.12837916709551257390;
+const float M_SQRT2 = 1.41421356237309504880;
+const float M_SQRT1_2 = 0.70710678118654752440;
 const int GAF_RELATIVE = 1;
 const int GAF_SWITCH = 2;
 const int GZF_ABSOLUTEPOS = 1;

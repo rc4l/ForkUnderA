@@ -121,6 +121,7 @@
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
+#include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -7221,7 +7222,10 @@ enum T_Flags
 	TF_NODESTFOG =		0x00000080, // Don't spawn any fog at the arrival position.
 	TF_USEACTORFOG =	0x00000100, // Use the actor's TeleFogSourceType/TeleFogDestType.
 	TF_NOJUMP =			0x00000200, // Don't jump after teleporting.
+	TF_OVERRIDE =		0x00000400, // [Doruk-Aksoy] uzdoom@dc00d61f4d: ignore NOTELEPORT.
+	TF_SENSITIVEZ =		0x00000800, // [Doruk-Aksoy] uzdoom@452c82cbe2: fail if the actor would not fit at the spot's height.
 };
+static_assert(TF_USESPOTZ == zx::decorateuzdoom::kTfUseSpotZ && TF_OVERRIDE == zx::decorateuzdoom::kTfOverride && TF_SENSITIVEZ == zx::decorateuzdoom::kTfSensitiveZ, "A_Teleport's flags must match the compute unit's");
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 {
@@ -7249,8 +7253,12 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	}
 
 	// [rc4l] uzdoom@1799ae91c: NOTELEPORT was being ignored here.
-	if (ref->flags2 & MF2_NOTELEPORT)
+	// [Doruk-Aksoy] uzdoom@dc00d61f4d: TF_OVERRIDE teleports it anyway, and each early failure reports false.
+	if (zx::decorateuzdoom::ComputeTeleportRefused(!!(ref->flags2 & MF2_NOTELEPORT), Flags))
+	{
+		ACTION_SET_RESULT(false);
 		return;
+	}
 
 	// Randomly choose not to teleport like A_Srcr2Decide.
 	if (Flags & TF_RANDOMDECIDE)
@@ -7279,12 +7287,27 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	}
 
 	DSpotState *state = DSpotState::GetSpotState();
-	if (state == NULL) return;
+	if (state == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
 
 	if (!TargetType) TargetType = PClass::FindClass("BossSpot");
 
 	AActor * spot = state->GetSpotWithMinMaxDistance(TargetType, ref->x, ref->y, MinDist, MaxDist);
-	if (spot == NULL) return;
+	if (spot == NULL)
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
+
+	// [Doruk-Aksoy] uzdoom@452c82cbe2: TF_SENSITIVEZ fails rather than squeeze the actor into a spot it does not fit.
+	if (zx::decorateuzdoom::ComputeTeleportMisfits(Flags, (int64_t)spot->z, (int64_t)spot->floorz, (int64_t)spot->ceilingz, (int64_t)ref->height))
+	{
+		ACTION_SET_RESULT(false);
+		return;
+	}
 
 	fixed_t prevX = ref->x;
 	fixed_t prevY = ref->y;

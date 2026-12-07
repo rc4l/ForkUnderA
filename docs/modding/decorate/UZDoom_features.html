@@ -512,7 +512,8 @@ actor SoulMark : Inventory
 <p><code>A_CustomPunch(damage, norandom, flags, pufftype, range, lifesteal, lifestealmax, armorbonustype, meleesound, misssound)</code> caps what a punch steals at <code>lifestealmax</code>. <code>CPF_STEALARMOR</code> turns the steal into armour, given as
 <code>armorbonustype</code>, and the last two sounds play on a hit and on a miss. <code>A_ReFire(flash, autoswitch)</code> with
 <code>autoswitch</code> false keeps an empty weapon up rather than switching away. <code>A_SelectWeapon(weapon, SWF_SELECTPRIORITY)</code>
-picks the best weapon the player holds when they lack the named one.</p>
+picks the best weapon the player holds when they lack the named one. <code>A_Saw</code>'s <code>SF_NORANDOMPUFFZ</code> spawns its puff at
+the height of the hit, rather than up to 4 units above or below it.</p>
 <pre><code>// A fist that turns half of each hit into armour, up to 150, with sounds of its own for a hit and a miss.
 actor VampireFist : Fist
 {
@@ -757,7 +758,34 @@ actor TippingPistol : Pistol
 <p><code>A_SetInventory(item, amount, ptr, beyondMax)</code> sets how many of an item an actor holds, giving or taking the
 difference. It stops at the item's most unless <code>beyondMax</code> is true, and 0 removes the item. A voodoo doll sets its
 player's. <code>A_Morph(type, duration, flags, enter_flash, exit_flash)</code> morphs its caller: a player into a player class,
-a monster into a <code>MorphedMonster</code>, with the <code>MRF_</code> flags and flashes <code>MorphActor</code> takes.</p>
+a monster into a <code>MorphedMonster</code>, with the <code>MRF_</code> flags and flashes <code>MorphActor</code> takes.
+<code>MRF_TRANSFERTRANSLATION</code> gives the morphed actor the original's translation, and <code>MorphStyle</code> properties take
+it too; <code>MRF_KEEPARMOR</code> leaves a player
+their armor, and <code>MRF_IGNOREINVULN</code> morphs or unmorphs an invulnerable player whoever asks. <code>MRF_UNDOALWAYS</code> is
+8192 as in UZDoom; 4096, its old value, is <code>MRF_UNDOBYTIMEOUT</code>, which is what it always did.</p>
+<p><code>A_Teleport</code>'s <code>TF_OVERRIDE</code> moves a <code>+NOTELEPORT</code> actor, and <code>TF_SENSITIVEZ</code> fails where the actor
+would not fit at its landing height, instead of moving it up or down to fit. <code>TF_KEEPORIENTATION</code> is
+<code>TF_KEEPVELOCITY|TF_KEEPANGLE</code> and <code>TF_NOFOG</code> is <code>TF_NOSRCFOG|TF_NODESTFOG</code>. <code>A_Blast</code>'s
+<code>BF_ONLYVISIBLETHINGS</code> pushes only what the blaster can see.</p>
+<pre><code>// A spectre that no teleporter moves but which blinks to a spot when hurt, only where it fits.
+actor Blinker : Spectre
+{
+    +NOTELEPORT
+    States
+    {
+    Pain:
+        SARG H 2 A_Teleport(&quot;Blinked&quot;, &quot;BossSpot&quot;, &quot;&quot;, TF_OVERRIDE|TF_SENSITIVEZ|TF_KEEPORIENTATION, 128, 1024)
+        SARG H 2 A_Pain
+        Goto See
+    Blinked:
+        SARG H 2 A_Pain
+        Goto See
+    }
+}
+</code></pre>
+<p>UZDoom's plain numbers are constants too: <code>MAXPLAYERS</code>, <code>DEFMELEERANGE</code>, <code>SAWRANGE</code>, <code>WEAPONBOTTOM</code>,
+<code>WEAPONTOP</code>, the <code>M_</code> math numbers (<code>M_PI</code>, <code>M_E</code>, <code>M_SQRT2</code> and the rest), and the targeter's layer ids
+<code>PSP_TARGETCENTER</code>, <code>PSP_TARGETLEFT</code> and <code>PSP_TARGETRIGHT</code>.</p>
 <pre><code>// A pickup that leaves the player holding exactly 100 cells, whatever they had.
 actor CellReset : CustomInventory
 {

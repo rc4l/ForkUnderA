@@ -75,6 +75,8 @@ does not pass through portals.
   testing the shooter's species (uzdoom@85449a6b8a) and, with `BFGF_MISSILEORIGIN`, aiming and hurting from the ball.
 - `A_CustomPunch` and `A_Saw` steal through `P_StealLife`: health as before, or with `CPF_STEALARMOR`/`SF_STEALARMOR` an
   `armorbonustype` scaled to the steal, whose armour the server sends at once (`SendPlayerArmor`).
+- `A_Saw`'s `SF_NORANDOMPUFFZ` (uzdoom@ffb4c52c96) keeps its puff at the hit's height (`ComputeSawLineAttackFlags`), the
+  spread cheat's two extra cuts too.
 - `A_CustomPunch`'s sounds go through `ComputePunchSound`, and `A_SelectWeapon`'s choice through `ComputeSelectWeapon`.
 - `A_WeaponReady` allows reload, zoom and the four user states from one table (uzdoom@1d759283c0), whose bits
   `ComputeReadyButtonStates` sets and `P_CheckWeaponButtons` reads in `ComputeNextButtonCheck`'s order: zoom, reload,
@@ -112,6 +114,13 @@ does not pass through portals.
   sides; anything else runs it on the server, which sends a take through `P_TakeItemBy` (ACS `TakeInventory`'s body,
   now shared) and a raise or a gift as `A_GiveInventory` does.
 - `A_Morph` calls `P_MorphPlayer` or `P_MorphMonster` on the server, as ACS `MorphActor` does; both check the class.
+- The `MRF_` constants are the engine's `MORPH_` values (uzdoom@24a505ed36): `MRF_UNDOALWAYS` was 4096, the engine's
+  `UNDOBYTIMEOUT`, and is now 8192, beside `MRF_UNDOBYTIMEOUT`. `MRF_TRANSFERTRANSLATION` (uzdoom@69a00ddabb) gives the
+  morphed actor the original's translation unless it is `DONTTRANSLATE`, sent with its spawn, and is a name the
+  `MorphStyle` properties take; `MRF_KEEPARMOR`
+  (uzdoom@6c64a4403c) leaves a player their armor; `MRF_IGNOREINVULN` (uzdoom@3033fafaa7) morphs or unmorphs an
+  invulnerable player whoever asks (`computation/morphflags_compute`). UZDoom also strips a morphed monster's armor
+  without `MRF_KEEPARMOR`; ours leaves it, since no monster wears any.
 - `A_SetChaseThreshold` floors a negative value at 0 (`ComputeChaseThreshold`) and sets `threshold` or `DefThreshold`
   on the server, whose AI alone reads them.
 - `A_PainShootSkull` takes an absolute angle (`a_painelemental.cpp`), `A_M_Refire` its `jumpto` state, and
@@ -126,6 +135,17 @@ does not pass through portals.
   `ComputeTossAmount`, and ammo and weapons pass it on. The server sends it as `PlayerDropInventory`'s new `amount`, so a
   client drops the same count. Strife's gold (`g_strife/a_coin.cpp`) picks its piece through `ComputeCoinToss`, which
   never drops a piece worth more than is held and drops nothing for 0, where UZDoom does both.
+
+## Constants and action flags
+
+- `A_Teleport`'s `TF_OVERRIDE` (uzdoom@dc00d61f4d) moves a `NOTELEPORT` actor, and `TF_SENSITIVEZ` (uzdoom@452c82cbe2)
+  fails where the actor would not fit at its landing height instead of moving it to fit (`computation/actionflags_compute`);
+  each early failure reports false.
+- `A_Blast`'s `BF_ONLYVISIBLETHINGS` (uzdoom@65d9d83ddd) pushes only what the blaster can see (`P_IsVisible`, so a
+  `+MVISBLOCKED` actor stays).
+- `constants.txt` takes UZDoom's `MAXPLAYERS`, `DEFMELEERANGE`, `SAWRANGE` (64 and the least fixed-point step),
+  `WEAPONBOTTOM`, `WEAPONTOP`, the `M_` math numbers, the `PSP_TARGET*` layer ids (uzdoom@2f5ae3b51e),
+  `TF_KEEPORIENTATION`, `TF_NOFOG` and `SF_STEALARMOR`, which the engine already read.
 
 ## Sounds, the view and the status bar
 
@@ -349,6 +369,10 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - `computation/radiusattack_compute` — `P_RadiusAttack`'s `RADF_` rules, the ally test and the circular push.
 - `computation/raiseflags_compute` — `P_Thing_Raise`'s room check and side for its `RF_` flags.
 - `computation/radiusgive_compute` — who `A_RadiusGive` gives to, its range and its limit.
+- `computation/actionflags_compute` — `A_Saw`'s puff flags, `A_Teleport`'s `TF_OVERRIDE` and `TF_SENSITIVEZ`, and when
+  `A_Blast` checks sight.
+- `computation/morphflags_compute` — when invulnerability refuses a morph or an unmorph, and the armor and translation a
+  morph takes.
 - `computation/weaponparams_compute` — `A_Tracer2`'s turn, the BFG ray's skip, `A_SelectWeapon`'s choice,
   `A_CustomPunch`'s sound, where a rail stops and when its trail command is extended, a bullet missile's pointers
   and where a stand-in puff goes.
@@ -566,6 +590,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `CountProximity` share with ACS.
 - `features/net-snapshot/capture.cpp`: `A_SetUserVarFloat` is cosmetic-safe as `A_SetUserVar` is.
 - `wadsrc/static/actors/actor.txt`, `constants.txt`: the declarations, fields and constants.
+- Constants and action flags: `g_doom/a_doomweaps.cpp` (`A_Saw`), `thingdef/thingdef_codeptr.cpp` (`A_Teleport`),
+  `g_hexen/a_blastradius.cpp` (`A_Blast`) and `a_hexenmisc.cpp`, `p_enemy.h` (`P_IsVisible`), `g_shared/a_morph.{h,cpp}`
+  (the new `MORPH_` values, `P_MorphPlayer`, `P_UndoPlayerMorph`, `P_MorphMonster`), `thingdef/thingdef_parse.cpp`
+  (`ParseMorphStyle`).
 - Flag words: `actor.h` (UZDoom's `MF7_`/`MF8_`/`MF9_`, `FUAF_`, `fua_flags`), `p_mobj.cpp` (`AActor::Serialize`'s remap
   and the asserts tying it to the enums), `version.h` (SAVEVER 4538), `network.h` (`FLAGSET_FUAFLAGS`), `cl_main.cpp`,
   `sv_commands.cpp`, `thingdef/thingdef_codeptr.cpp` (`A_ChangeFlag`), `thingdef/thingdef_data.cpp`,
@@ -627,7 +655,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 136 of 136 pass there.
+  log, so each expectation is UZDoom's own: 141 of 141 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -653,7 +681,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (136 of 136 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (141 of 141 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -676,6 +704,13 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   fails the stops on a snapshot client, and dropping `FuaSoundVolume` (`232/103`) the volume. decorateweapons's
   `weaponoffset`, `blendfadein`, `blendclears` and `mugshot` steps read `player.camera`, and its observer must keep its
   own face; dropping `SetMugShotState` (`232/22`) fails the player. `FlashFaderWire` holds the fade's last byte.
+- `constnumbers`, `morphstylename`, `teleportoverride`, `teleportsensitivez` and `blastvisible` are shared checks, and
+  the live `ZxLiveBeast` (an Ice monster morphed with `MRF_TRANSFERTRANSLATION`) is held to `ZxLiveIceRef`'s
+  translation on the server and every client. decorateweapons's `sawpuffz` marks only a puff at the attack's height of 36, `morphinvuln` refuses an
+  invulnerable player's own plain morph, and `morphplayer` and `morphkeeparmor` morph them under
+  `MRF_IGNOREINVULN|MRF_KEEPARMOR`, keeping 100 armor. With the new constants but none of the engine changes, all of
+  them fail offline and on legacy and snapshot clients, `morphkeeparmor` fails alone with only the armor kept out, and
+  `morphstylename`'s property stops the load without its name.
 - `dropamount` (shared) drops 3, then one, then 40 of 10 held. The live `ZxLiveCopy` copies a spawned source's sprite
   and is judged on the server and on legacy clients. A snapshot client draws its state's sprite, since only the state
   crosses the snapshot wire, so it is not held to the copy. `SpriteFrameWire` holds `SetThingSpriteFrame`'s bytes and

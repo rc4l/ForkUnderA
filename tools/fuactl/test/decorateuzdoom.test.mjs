@@ -105,8 +105,13 @@ test("the live judge wants each change held and a client's rows like the server'
     { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x18 },
     { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
     { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 },
-    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }];
+    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }, { c: "ZxLiveIceRef", tr: 0x30007 }, { c: "ZxLiveBeast", tr: 0x30007 }];
   assert.deepEqual(judgeLive(good), []);
+  // [Doruk-Aksoy] The morph row is judged by its beast, which must hold the Ice reference's translation on the server and every client.
+  const plainBeast = good.map((r) => (r.c === "ZxLiveBeast" ? { ...r, tr: 0 } : r));
+  assert.ok(judgeLive(plainBeast).some((f) => /^ZxLiveBeast: tr 0, not the morphee's Ice translation$/.test(f)));
+  assert.ok(judgeLive(plainBeast, good).some((f) => /^ZxLiveBeast: unlike the server's \(tr 0, server 196615\)$/.test(f)));
+  assert.ok(judgeLive(good.filter((r) => r.c !== "ZxLiveBeast")).some((f) => /^ZxLiveBeast: not held$/.test(f)));
   assert.deepEqual(judgeLive(good, good), []);
   const stale = good.map((r) => (r.c === "ZxLiveNone" ? { ...r, tr: 0x30007 } : r));
   assert.ok(judgeLive(stale, good).some((f) => /ZxLiveNone: translation 196615, scale 1x1, not translation 0/.test(f)));
@@ -137,7 +142,7 @@ test("the live judge at level 3 holds a client's linked actor to NOSECTOR alone"
     { c: "ZxLiveAddRef", style: 5 }, { c: "ZxLiveStyle", alpha: 0.25, style: 5 }, { c: "ZxLiveFriend", fl: 0x8000000 }, { c: "ZxLiveLink", fl: 0x218 },
     { c: "ZxLiveCount", fl: 0x800000 }, { c: "ZxLiveCopy", sprite: "BON2C" }, { c: "ZxLiveOffset", sox: 12, soy: -6 },
     { c: "ZxLiveView", vyaw: 30, vpitch: -20, vroll: 45 }, { c: "ZxLiveViewMaster", vyaw: 320, vroll: 345 }, { c: "ZxLiveViewClamp", vpitch: 89 },
-    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }];
+    { c: "ZxLiveSpriteAngle", sang: 225, srot: 30 }, { c: "ZxLiveSpriteMaster", srot: -60 }, { c: "ZxLiveIceRef", tr: 0x30007 }, { c: "ZxLiveBeast", tr: 0x30007 }];
   const mirror = good.map((r) => (r.c === "ZxLiveLink" ? { ...r, fl: 0x1208 } : r));
   assert.deepEqual(judgeLive(mirror, good, { level: 3 }), []);
   assert.ok(judgeLive(mirror, good).some((f) => /ZxLiveLink: fl 4616, not NOBLOCKMAP and NOSECTOR/.test(f)), "below level 3 the row is the legacy copy's");
