@@ -52,6 +52,12 @@ static bool animtest_RunFinal(int s)
 	return (s == 61) || (s == 72);
 }
 
+// [Doruk-Aksoy] No state is final, a plain function so every call shares one instantiation, as CI's coverage counts.
+static bool animtest_NeverFinal(int)
+{
+	return false;
+}
+
 // [Kaori-Chani] Fills a ring with 22 states, state s entered at tic s + 10.
 static void animtest_Fill(SnapMsRing<int>& ring)
 {
@@ -212,7 +218,7 @@ TEST(SnapshotAnim, TerminalHoldLetsGoWhenTheServerWentBack)
 TEST(SnapshotAnim, TerminalHoldWalkStopsAtAChainEnd)
 {
 	// [Doruk-Aksoy] 72's chain ends at 0 before any wire past it, so the server went elsewhere.
-	EXPECT_FALSE(ComputeTerminalHold(true, true, 72, 99, animtest_RunNext, [](int) { return false; }));
+	EXPECT_FALSE(ComputeTerminalHold(true, true, 72, 99, animtest_RunNext, animtest_NeverFinal));
 	// [Doruk-Aksoy] A loop with no final state stops at the walk's bound, as ghost_RestsAhead does.
-	EXPECT_FALSE(ComputeTerminalHold(true, true, 1, 99, animtest_Next, [](int) { return false; }));
+	EXPECT_FALSE(ComputeTerminalHold(true, true, 1, 99, animtest_Next, animtest_NeverFinal));
 }

@@ -179,7 +179,9 @@ agrees on the frame still sets the phase. The state the wire names is preferred 
 search finds, its remaining tics come from the wire, and the record's age in tics is run forward.
 Two exceptions hold the mirror: a state whose chain dead-ends in destruction is shown frame-only and
 held (`ghost_SetStateSafe`), and a mirror resting in a final state the wire's state leads to is not
-pulled back. When the wire has been quiet past 1 s and the mirror disagrees, the wire's frame is
+pulled back while the wire runs forward toward that rest (`ghost_HoldsTerminal`). A wire that went
+back up the chain, as a player's `PlayRunning` entering See again from a one-shot run, is taken.
+When the wire has been quiet past 1 s and the mirror disagrees, the wire's frame is
 taken once per wire frame.
 
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
@@ -514,6 +516,9 @@ state pointer:
   behind, ahead or off-chain, each chain walked `SNAP_SHADOW_WALK` steps by the caller's successor
   function. `ComputeShadowBucket`: the census's gap bucket. `ghost_ShadowScore` advances the shadow
   and counts.
+- `ComputeTerminalHold`: whether a mirror resting in a final state the wire's leads to holds there:
+  only while the wire moved forward from the last record's state toward the rest, walked
+  `SNAP_TERMINAL_WALK` steps.
 
 The wall clamp (`computation/wall_compute.h`):
 - `ComputeSweepLine`: `PIT_CheckLine`'s contact test swept along a path: the box overlaps the
