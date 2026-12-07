@@ -43,7 +43,7 @@ and `CreateTranslationPalette`, and the backend's sky reads a GLDEFS sky box's f
 `MaterialIfMade` answers without making a material, so a worker thread may ask; the sprite batch hands a
 sprite whose material is not made yet back to the main thread.
 
-It also keeps glstuff's round and smooth particle pictures and the mirror sheen
+It also keeps glstuff's square (plain white `glsquare.png`), round and smooth particle pictures and the mirror sheen
 (`ParticleTexture`, `MirrorSheenTexture`).
 
 ## In-engine hooks

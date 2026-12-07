@@ -160,4 +160,24 @@ bool ComputeParticleAlphaTested(int particlesStyle, float trans)
 	return particlesStyle != 2 && trans >= 1.0f - FLT_EPSILON;
 }
 
+bool ComputeParticleTextureExpanded(int particlesStyle)
+{
+	return particlesStyle != 0;
+}
+
+ParticleExtents ComputeParticleExtents(float size, int particlesStyle, float pixelStretch, float viewX, float viewY)
+{
+	float factor;
+	if (particlesStyle == 1) factor = 1.3f / 7.f;
+	else if (particlesStyle == 2) factor = 2.5f / 7.f;
+	else factor = 1 / 7.f;
+	// [Doruk-Aksoy] UZDoom's floats throughout, its sqrt of a float a float.
+	const float scalefac = size * factor / sqrtf(pixelStretch);
+	ParticleExtents e;
+	e.dx = viewY * scalefac;
+	e.dy = viewX * scalefac * pixelStretch;
+	e.dz = scalefac;
+	return e;
+}
+
 }} // namespace zx::sprites
