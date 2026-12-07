@@ -1,4 +1,4 @@
-// [rc4l] A sprite in the Subtract style against a bright wall, GL against Vulkan: exit 0 when Vulkan takes the sprite away from the screen as GL's GL_FUNC_REVERSE_SUBTRACT does, not over it as alpha, and in coloured fog lays GL's fog layer over it rather than subtracting the fog.
+// [rc4l] A sprite in the Subtract style against a bright wall, UZDoom against ours: exit 0 when Vulkan takes the sprite away from the screen as UZDoom's GL_FUNC_REVERSE_SUBTRACT does, not over it as alpha, and in coloured fog lays UZDoom's fog layer over it rather than subtracting the fog.
 //
 // usage:  node scenarios/subtract.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

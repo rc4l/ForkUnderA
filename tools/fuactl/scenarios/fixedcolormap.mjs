@@ -1,8 +1,8 @@
-// [rc4l] Invulnerability's inverse colormap, GL against Vulkan: exit 0 when Vulkan greys and inverts the world, the sky, a sprite and the weapon as GL's main.fp does, a dark alcove and a bright room alike.
+// [rc4l] Invulnerability's inverse colormap, UZDoom against ours: exit 0 when Vulkan greys and inverts the world, the sky, a sprite and the weapon as UZDoom's main.fp does, a dark alcove and a bright room alike.
 //
 // usage:  node scenarios/fixedcolormap.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, GL_VS_VULKAN } from "../src/template.mjs";
+import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
 
 const TECH_PILLAR = 48;
 const MEDIKIT = 2012;
@@ -26,7 +26,7 @@ export const VANTAGES = [{ name: "alcove", at: { x: 256, y: 64, z: 0, angle: 90,
 // [rc4l] Each part a fixed colormap changes, with the weapon drawn, since GL draws it under the colormap too.
 export function fixedColormapSides(power) {
   const commands = ["r_drawplayersprites 1", `give ${power}`];
-  return GL_VS_VULKAN.map((s) => ({ ...s, commands }));
+  return UZDOOM_VS_OURS.map((s) => ({ ...s, commands }));
 }
 
 // [rc4l] At 1280x720, clear of the paused Vulkan frame's PAUSE: the sky over the alcove, its floor, the pillar, the weapon and the medikit (inverted under night vision), each at most 0.31 against GL and 16-184 before Vulkan had fixed colormaps.

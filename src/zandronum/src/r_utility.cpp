@@ -75,7 +75,9 @@
 #include "cl_demo.h"
 #include "g_game.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
+#include "features/frame/computation/frameclock_compute.h"   // [Doruk-Aksoy] ComputePinnedTicFrac
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 EXTERN_CVAR(Int, fua_debug_ticfrac)
 EXTERN_CVAR(Int, fua_debug_viewyaw)
 EXTERN_CVAR(Int, fua_debug_viewdx)
@@ -574,6 +576,7 @@ subsector_t *R_PointInSubsector (fixed_t x, fixed_t y)
 
 void R_Init ()
 {
+	ZX_ZONE("load/startup_render");   // [Doruk-Aksoy] The renderer's data set up, fonts included.
 	atterm (R_Shutdown);
 
 	StartScreen->Progress();
@@ -967,7 +970,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 	r_ActorFrac = C_ShouldForceInterpolation () ? FRACUNIT : r_TicFrac;
 	// [Doruk-Aksoy] A pinned fraction holds for actors too, paused or not.
-	if (fua_debug_ticfrac >= 0) r_ActorFrac = r_TicFrac = (fixed_t)((long long)fua_debug_ticfrac * FRACUNIT / 1000);
+	if (fua_debug_ticfrac >= 0) r_ActorFrac = r_TicFrac = fixed_t::FromRaw (zx::frame::ComputePinnedTicFrac (fua_debug_ticfrac, r_TicFrac.Raw ()));
 
 	R_InterpolateView (player, cam, camIndex, r_TicFrac, iview);
 	// [Doruk-Aksoy] A dev camera nudge on the interpolated view.

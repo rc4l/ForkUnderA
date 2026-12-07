@@ -111,6 +111,9 @@
 #include "features/net-session/netrole.h"
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputeDmflagsRemovesItem
+#include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] ComputeGameTypeMask
+
+static_assert( zx::mapthings::kMtfSingle == MTF_SINGLE && zx::mapthings::kMtfCooperative == MTF_COOPERATIVE && zx::mapthings::kMtfDeathmatch == MTF_DEATHMATCH, "[Doruk-Aksoy] mapthings_compute's game-type bits are doomdata.h's" );
 
 #define MISSING_TEXTURE_WARN_LIMIT		20
 
@@ -2200,6 +2203,7 @@ void P_FinishLoadingLineDef(line_t *ld, int alpha)
 				}
 			}
 		}
+		ld->flags2 |= ML2_STATIC_SPECIAL;	// [Doruk-Aksoy] uzdoom@4776da4b70: compat_boomuseblocking still sees it
 		ld->special = 0;
 
 		// [BC] Erase the line's backed up special.
@@ -3629,21 +3633,10 @@ void P_RemoveThings( void )
 
 		// check for appropriate game type
 		{
-			LONG	lMask;
-
-			if ( deathmatch )
-			{
-				lMask = MTF_DEATHMATCH;
-			}
 			// [TIHan/BB] only spawn single-player actors in coop if desired.
-			else if ( ( NETWORK_GetState( ) != NETSTATE_SINGLE ) && !(zadmflags & ZADF_COOP_SP_ACTOR_SPAWN) )
-			{
-				lMask = MTF_COOPERATIVE;
-			}
-			else
-			{
-				lMask = MTF_SINGLE;
-			}
+			// [Doruk-Aksoy] And a singleplayer skill's SpawnMulti or SpawnMultiCoopOnly spawns the cooperative things, as in UZDoom.
+			const LONG lMask = zx::mapthings::ComputeGameTypeMask( { deathmatch != 0, NETWORK_GetState( ) != NETSTATE_SINGLE,
+				( zadmflags & ZADF_COOP_SP_ACTOR_SPAWN ) != 0, G_SkillProperty( SKILLP_SpawnMulti ) != 0, G_SkillProperty( SKILLP_SpawnMultiCoopOnly ) != 0 } );
 
 			// If an object was spawned from a mapthing, mapflags will be > 0.
 			if (( pActor->SpawnFlags > 0 ) && (( pActor->SpawnFlags & lMask ) == false ))
@@ -4801,6 +4794,7 @@ void P_SetupLevel (const char *lumpname, int position)
 //
 void P_Init ()
 {
+	ZX_ZONE("load/startup_playloop");   // [Doruk-Aksoy] The playloop's tables set up.
 	atterm (P_Shutdown);
 
 	P_InitEffects ();		// [RH]

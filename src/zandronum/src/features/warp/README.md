@@ -15,8 +15,8 @@ the two with `WARPF_MOVEPTR`), as UZDoom's ACS and DECORATE both call it.
 - `p_acs.cpp`: `ACSF_Warp`, which fails first on a missing activator, reads its angle and pitch as ACS angles and arguments
   8 to 10 as the height, radius and pitch offsets, and enters a named state (exact or not) after a warp.
 - `features/net-replication/actorstate.h`: `SendMovedThing`.
-
-DECORATE's `A_Warp` (thingdef_codeptr.cpp) keeps its own copy for now; moving it onto `ThingWarp` is the DECORATE work's.
+- `thingdef/thingdef_codeptr.cpp`: DECORATE's `A_Warp`, with UZDoom's height, radius and pitch offsets, its pointer a TID
+  under `WARPF_USETID`, and its success state entered after a warp.
 
 ## Tests
 

@@ -18,9 +18,7 @@
 #include "g_shared/a_pickups.h"
 #include "g_shared/sbar.h"
 #include "g_shared/st_hud.h"
-#ifndef NO_GL
-#include "gl/data/gl_data.h"
-#endif
+#include "features/rendersettings/rendersettings.h"   // [Doruk-Aksoy] glset
 
 #include "features/crosshair/crosshair.h"
 #include "features/crosshair/computation/targetinfo_compute.h"
@@ -184,14 +182,11 @@ namespace
 	// [MobiusU9B] How the running renderer maps the screen to the world, so a line can be aimed through any pixel of the view.
 	zx::crosshair::ReticleProjection ReadProjection()
 	{
-		// [MobiusU9B] A NO_GL build (the headless server) has no glset to read, and no GL renderer to match.
-#ifndef NO_GL
 		if (currentrenderer == 1)
 		{
 			return zx::crosshair::ComputeGLReticleProjection(FOV_InterpolatedForFrame(consoleplayer), WidescreenRatio,
 				viewwidth, zx::crosshair::ComputeGLViewportHeight(screenblocks, SCREENHEIGHT), glset.pixelstretch);
 		}
-#endif
 		return zx::crosshair::ReticleProjection{ FIXED2DBL(FocalLengthX), FIXED2DBL(FocalLengthY), 1.0, true };
 	}
 
@@ -224,7 +219,7 @@ namespace
 	zx::crosshair::SweepBox AttackBox(AActor *actor)
 	{
 		return zx::crosshair::SweepBox{ FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z),
-			FIXED2DBL(actor->GetAttackRadius()), FIXED2DBL(actor->GetAttackHeight()) };
+			FIXED2DBL(actor->GetAttackRadius()), FIXED2DBL(actor->GetAttackHeight()), actor->GetAttackSides() };
 	}
 
 	zx::crosshair::SweepActor DescribeForSweep(AActor *actor, AActor *viewer)

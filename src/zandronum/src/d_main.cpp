@@ -198,6 +198,8 @@
 #include "win32/g15/g15.h"
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
+#include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
+#include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -638,10 +640,8 @@ CVAR (Flag, sv_shotgunstart,		dmflags2, DF2_SHOTGUNSTART);
 //==========================================================================
 
 // [BB/EP] Only necessary to handle ZADF_FORCE_VIDEO_DEFAULTS.
-#ifndef NO_GL
 EXTERN_CVAR(Int, r_lightmode)
 EXTERN_CVAR(Int, r_distfog)
-#endif
 
 // [AK] Added CVAR_CAMPAIGNLOCK and CVAR_GAMEPLAYFLAGSET.
 CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEPLAYFLAGSET)
@@ -685,15 +685,12 @@ CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEP
 	// [AK] Moved everything into a separate function to avoid code duplication.
 	SERVER_FlagsetChanged( self );
 
-#ifndef NO_GL
 	// [BB/EP] This makes r_lightmode and r_distfog handle ZADF_FORCE_VIDEO_DEFAULTS.
-	// [BB] Don't do this on startup since gl.flags is not properly initialized yet.
 	if ( gamestate != GS_STARTUP )
 	{
 		r_lightmode.Callback();
 		r_distfog.Callback();
 	}
-#endif
 }
 
 CVAR (Flag, sv_noidentifytarget,			zadmflags, ZADF_NO_IDENTIFY_TARGET);
@@ -805,12 +802,13 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 		v = 0;
 		break;
 
-	// [rc4l] Presets 1-6 are UZDoom's (d_main.cpp at 62afe5f0a9), whose COMPATF_VILEGHOSTS is our COMPATF_CORPSEGIBS bit.
+	// [rc4l] Presets 1-9 are UZDoom's (d_main.cpp at a8e7a7c9c9, after uzdoom@bc76062a78), whose COMPATF_VILEGHOSTS is our COMPATF_CORPSEGIBS bit.
 	case 1:	// Doom2.exe compatible with a few relaxed settings
 		v = COMPATF_SHORTTEX|COMPATF_STAIRINDEX|COMPATF_USEBLOCKING|COMPATF_NODOORLIGHT|COMPATF_SPRITESORT|
 			COMPATF_TRACE|COMPATF_MISSILECLIP|COMPATF_SOUNDTARGET|COMPATF_DEHHEALTH|COMPATF_CROSSDROPOFF|
 			COMPATF_LIGHT|COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_FLOORMOVE|COMPATF2_EXPLODE1|COMPATF2_RESERVEDLINEFLAG;
+		w = COMPATF2_FLOORMOVE|COMPATF2_EXPLODE1|COMPATF2_RESERVEDLINEFLAG|COMPATF2_HITSCANSWITCHES|
+			COMPATF2_INFINITEMELEE|COMPATF2_NOSOULCEILBOUNCE;
 		break;
 
 	case 2:	// same as 1 but stricter (NO_PASSMOBJ and INVISIBILITY are also set)
@@ -819,12 +817,14 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 			COMPATF_DEHHEALTH|COMPATF_INVISIBILITY|COMPATF_CROSSDROPOFF|COMPATF_CORPSEGIBS|COMPATF_HITSCAN|
 			COMPATF_WALLRUN|COMPATF_NOTOSSDROPS|COMPATF_LIGHT|COMPATF_MASKEDMIDTEX;
 		w = COMPATF2_BADANGLES|COMPATF2_FLOORMOVE|COMPATF2_POINTONLINE|COMPATF2_EXPLODE2|COMPATF2_VOODOOZOMBIES|
-			COMPATF2_EMULATEMIKOPORTALS|COMPATF2_RESERVEDLINEFLAG;
+			COMPATF2_EMULATEMIKOPORTALS|COMPATF2_RESERVEDLINEFLAG|COMPATF2_HITSCANSWITCHES|
+			COMPATF2_MONSTERPROJLINES|COMPATF2_INFINITEMELEE|COMPATF2_NOSOULCEILBOUNCE;
 		break;
 
 	case 3: // Boom compat mode
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1|COMPATF2_RESERVEDLINEFLAG|COMPATF2_TRANSFERSECRET;
+		w = COMPATF2_EXPLODE1|COMPATF2_RESERVEDLINEFLAG|COMPATF2_TRANSFERSECRET|COMPATF2_HITSCANSWITCHES|
+			COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT|COMPATF2_NOSOULCEILBOUNCE;
 		break;
 
 	case 4: // Old ZDoom compat mode
@@ -836,14 +836,17 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 	case 5: // MBF compat mode
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_MUSHROOM|
 			COMPATF_MBFMONSTERMOVE|COMPATF_NOBLOCKFRIENDS|COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG;	// [Doruk-Aksoy] uzdoom@196a4c0b3, and e38d46f3d's reserved line flag
+		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG|	// [Doruk-Aksoy] uzdoom@196a4c0b3, and e38d46f3d's reserved line flag
+			COMPATF2_TRANSFERSECRET|COMPATF2_HITSCANSWITCHES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|
+			COMPATF2_BOOMSCROLLSTRICT|COMPATF2_NOSOULCEILBOUNCE;
 		break;
 
 	case 6:	// Boom with some added settings to reenable some 'broken' behavior
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_NO_PASSMOBJ|
 			COMPATF_INVISIBILITY|COMPATF_HITSCAN|COMPATF_WALLRUN|COMPATF_NOTOSSDROPS|COMPATF_MASKEDMIDTEX;
 		w = COMPATF2_POINTONLINE|COMPATF2_EXPLODE2|COMPATF2_EMULATEMIKOPORTALS|COMPATF2_RESERVEDLINEFLAG|
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET|COMPATF2_HITSCANSWITCHES|COMPATF2_MONSTERPROJLINES|COMPATF2_INFINITEMELEE|
+			COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT|COMPATF2_NOSOULCEILBOUNCE;
 		break;
 
 	// [rc4l] uzdoom@52f1c8a0, uzdoom@a6e1114d and uzdoom@cedc14d1d's presets.
@@ -852,13 +855,16 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 			COMPATF_NO_PASSMOBJ|COMPATF_BOOMSCROLL|COMPATF_WALLRUN|COMPATF_TRACE|COMPATF_HITSCAN|COMPATF_MISSILECLIP|
 			COMPATF_MASKEDMIDTEX|COMPATF_SOUNDTARGET;
 		w = COMPATF2_POINTONLINE|COMPATF2_EXPLODE1|COMPATF2_EXPLODE2|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|
-			COMPATF2_RESERVEDLINEFLAG|COMPATF2_TRANSFERSECRET;
+			COMPATF2_RESERVEDLINEFLAG|COMPATF2_EMULATEMIKOPORTALS|COMPATF2_TRANSFERSECRET|COMPATF2_HITSCANSWITCHES|
+			COMPATF2_MONSTERPROJLINES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT|
+			COMPATF2_NOSOULCEILBOUNCE;
 		break;
 
 	case 8: // MBF21 compat mode
 		v = COMPATF_TRACE|COMPATF_SOUNDTARGET|COMPATF_BOOMSCROLL|COMPATF_MISSILECLIP|COMPATF_CROSSDROPOFF|
 			COMPATF_MUSHROOM|COMPATF_MBFMONSTERMOVE|COMPATF_NOBLOCKFRIENDS|COMPATF_MASKEDMIDTEX;
-		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG|COMPATF2_TRANSFERSECRET;
+		w = COMPATF2_EXPLODE1|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|COMPATF2_RESERVEDLINEFLAG|COMPATF2_TRANSFERSECRET|
+			COMPATF2_HITSCANSWITCHES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT;
 		break;
 
 	case 9: // Stricter MBF21 compatibility
@@ -866,7 +872,8 @@ CUSTOM_CVAR(Int, compatmode, 0, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_SERVERINFO)
 			COMPATF_NO_PASSMOBJ|COMPATF_BOOMSCROLL|COMPATF_WALLRUN|COMPATF_TRACE|COMPATF_HITSCAN|COMPATF_MISSILECLIP|
 			COMPATF_CROSSDROPOFF|COMPATF_MASKEDMIDTEX|COMPATF_SOUNDTARGET;
 		w = COMPATF2_POINTONLINE|COMPATF2_EXPLODE1|COMPATF2_EXPLODE2|COMPATF2_AVOIDHAZARDS|COMPATF2_STAYONLIFT|
-			COMPATF2_RESERVEDLINEFLAG|COMPATF2_EMULATEMIKOPORTALS|COMPATF2_TRANSFERSECRET;
+			COMPATF2_RESERVEDLINEFLAG|COMPATF2_EMULATEMIKOPORTALS|COMPATF2_TRANSFERSECRET|COMPATF2_HITSCANSWITCHES|
+			COMPATF2_MONSTERPROJLINES|COMPATF2_INFINITEMELEE|COMPATF2_BOOMUSEBLOCKING|COMPATF2_BOOMSCROLLSTRICT;
 		break;
 	}
 	// [rc4l] Ported from zandronum@0f0415a6f289e72638ed8fc76799fc712976ff92: the role asked through netrole.h.
@@ -922,6 +929,13 @@ CVAR (Flag, compat_vileghosts,			compatflags,  COMPATF_CORPSEGIBS);	// [rc4l] uz
 CVAR (Flag, compat_emulatemikoportals,	compatflags2, COMPATF2_EMULATEMIKOPORTALS);	// [rc4l] uzdoom@70ec7b64a
 CVAR (Flag, compat_transfersecret,		compatflags2, COMPATF2_TRANSFERSECRET);	// [rc4l] uzdoom@c2200d678
 CVAR (Flag, compat_reservedlineflag,	compatflags2, COMPATF2_RESERVEDLINEFLAG);	// [Doruk-Aksoy] uzdoom@c48de5d8d
+CVAR (Flag, compat_nosoulceilbounce,	compatflags2, COMPATF2_NOSOULCEILBOUNCE);	// [Doruk-Aksoy] uzdoom@51d3520eb3
+CVAR (Flag, compat_hitscanswitches,	compatflags2, COMPATF2_HITSCANSWITCHES);	// [Doruk-Aksoy] uzdoom@6a91a4320b
+CVAR (Flag, compat_monsterprojlines,	compatflags2, COMPATF2_MONSTERPROJLINES);	// [Doruk-Aksoy] uzdoom@39f01620e9
+CVAR (Flag, compat_infinitemelee,		compatflags2, COMPATF2_INFINITEMELEE);	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a
+CVAR (Flag, compat_boomuseblocking,	compatflags2, COMPATF2_BOOMUSEBLOCKING);	// [Doruk-Aksoy] uzdoom@4776da4b70
+CVAR (Flag, compat_boomscrollstrict,	compatflags2, COMPATF2_BOOMSCROLLSTRICT);	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
+CVAR (Flag, compat_nocountlost,		compatflags2, COMPATF2_NOCOUNTLOST);	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 // [BB] Skulltag compat flags.
 CVAR (Flag, compat_limited_airmovement, zacompatflags, ZACOMPATF_LIMITED_AIRMOVEMENT);
 CVAR (Flag, compat_plasmabump,	zacompatflags, ZACOMPATF_PLASMA_BUMP_BUG);
@@ -1107,7 +1121,7 @@ void D_Display ()
 	// Dropped here rather than after the render so that everything drawn this frame, including the
 	// console and menus which are drawn late, is captured. See features/draw2d/record.h.
 	zx::draw2d::Clear2D();
-	zx::hwrender::FrameTimingBegin();   // [rc4l] vid_fps per renderer, split at LiveFrame
+	zx::hwrender::FrameTimingBegin();   // [rc4l] vid_fps, split where the backend starts drawing
 
 	cycle_t cycles;
 	
@@ -1392,17 +1406,6 @@ drawfullconsole:
 			const zx::framephase::Scope flipPhase( zx::framephase::kPhaseFlip );
 			screen->Update ();		// page flip or blit buffer
 		}
-
-		// [rc4l] features/hwrender: mirror the frame into the Diligent backend window.
-		//
-		// Until now the backend drew a snapshot taken at upload time, which is enough to benchmark
-		// and to check a screenshot but is not a renderer -- you cannot tell whether geometry, depth
-		// or the camera are right from one still frame. Driving it from the real frame loop with the
-		// live camera is what turns it into something you can walk around in and see wrong.
-		//
-		// Deliberately AFTER screen->Update: the GL frame is the one the player is playing, and the
-		// backend must not be able to stall or corrupt it.
-		zx::hwrender::LiveFrame ();
 	}
 	else
 	{
@@ -2097,44 +2100,25 @@ void ParseCVarInfo()
 			FString cvarname;
 			char *cvardefault = NULL;
 			ECVarType cvartype = CVAR_Dummy;
-			int cvarflags = CVAR_MOD|CVAR_ARCHIVE;
+			int cvarflags = CVAR_MOD;
 			FBaseCVar *cvar;
-			bool local = false; // [TP] true for local cvars
+			int attributes = 0;
 
-			// Check for flag tokens.
+			// [Doruk-Aksoy] Check for flag tokens, uzdoom's nosave, cheat and latch among them (uzdoom@7973ab9c6b, uzdoom@6225f60eb2, uzdoom@cdf0733c8b).
 			while (sc.TokenType == TK_Identifier)
 			{
-				if (stricmp(sc.String, "server") == 0)
-				{
-					cvarflags |= CVAR_SERVERINFO;
-				}
-				else if (stricmp(sc.String, "user") == 0)
-				{
-					cvarflags |= CVAR_USERINFO;
-				}
-				else if (stricmp(sc.String, "noarchive") == 0)
-				{
-					cvarflags &= ~CVAR_ARCHIVE;
-				}
-				// [TP]
-				else if ( stricmp(sc.String, "local" ) == 0 )
-				{
-					local = true;
-				}
-				else
-				{
+				const int attribute = zx::ComputeCVarInfoAttribute(sc.String);
+				if (attribute == 0)
 					sc.ScriptError("Unknown cvar attribute '%s'", sc.String);
-				}
+				attributes |= attribute;
 				sc.MustGetAnyToken();
 			}
 			// Do some sanity checks.
-			if ((cvarflags & (CVAR_SERVERINFO|CVAR_USERINFO)) == 0 ||
-				(cvarflags & (CVAR_SERVERINFO|CVAR_USERINFO)) == (CVAR_SERVERINFO|CVAR_USERINFO))
-			{
-				// [TP] Allow local cvars if given explicitly
-				if ( local == false )
-					sc.ScriptError("One of 'server', 'user' or 'local' must be specified");
-			}
+			const zx::CVarInfoKind kind = zx::ComputeCVarInfoKind(attributes);
+			if (!kind.valid)
+				sc.ScriptError("One of 'server', 'user', 'local' or 'nosave' must be specified");
+			cvarflags |= (kind.server ? CVAR_SERVERINFO : 0) | (kind.user ? CVAR_USERINFO : 0) | (kind.archive ? CVAR_ARCHIVE : 0)
+				| (kind.cheat ? CVAR_CHEAT : 0) | (kind.latch ? CVAR_LATCH : 0);
 			// The next token must be the cvar type.
 			if (sc.TokenType == TK_Bool)
 			{
@@ -2748,6 +2732,17 @@ static FString ParseGameInfo(TArray<FString> &pwads, const char *fn, const char 
 			sc.MustGetString();
 			DoomStartupInfo.Song = sc.String;
 		}
+		// [Doruk-Aksoy] uzdoom@c471be4409 -- a mod turns the stock lights or brightmaps on or off over the player's setting.
+		else if (!nextKey.CompareNoCase("LOADLIGHTS"))
+		{
+			sc.MustGetNumber();
+			DoomStartupInfo.LoadLights = !!sc.Number;
+		}
+		else if (!nextKey.CompareNoCase("LOADBRIGHTMAPS"))
+		{
+			sc.MustGetNumber();
+			DoomStartupInfo.LoadBrightmaps = !!sc.Number;
+		}
 		else
 		{
 			// Silently ignore unknown properties
@@ -2941,11 +2936,37 @@ static void D_DoomInit()
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@3810328193 -- the player's settings for the stock lights.pk3 and brightmaps.pk3.
+CVAR(Bool, autoloadlights, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
+CVAR(Bool, autoloadbrightmaps, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
+
+// [Doruk-Aksoy] Loads one stock extra pk3 found beside the engine, marked as loaded automatically so a netgame never lists it.
+static void AddStockExtra(const char *pk3, int gameInfoSays, bool autoload, const char *offSwitch)
+{
+	zx::stockextras::StockExtraIn in;
+	in.gameInfoSays = gameInfoSays;
+	in.autoload = autoload;
+	in.switchedOff = Args->CheckParm(offSwitch) != 0;
+	in.noExtras = Args->CheckParm("-noextras") != 0;
+	in.shareware = (gameinfo.flags & GI_SHAREWARE) != 0;
+	in.dedicated = zx::net::IsServer();
+	if (!zx::stockextras::ComputeLoadStockExtra(in)) return;
+	const char *file = BaseFileSearch(pk3, NULL, true);
+	if (file != NULL && D_AddFile(allwads, file, true, -1))
+	{
+		autoloadedwads.Push(allwads[allwads.Size() - 1]);
+	}
+}
+
 static void AddAutoloadFiles(const char *autoname)
 {
 	// [rc4l] uzdoom@258822ef3 -- the Autoname is a dotted hierarchy now, walked prefix by
 	// prefix, so the separate Group mechanism is gone. The trailing dot simplifies that walk.
 	LumpFilterIWAD.Format("%s.", autoname);
+
+	// [Doruk-Aksoy] uzdoom@3810328193, uzdoom@c471be4409 -- UZDoom's stock lights and brightmaps, from their own pk3s beside the core pk3.
+	AddStockExtra("lights.pk3", DoomStartupInfo.LoadLights, autoloadlights, "-nolights");
+	AddStockExtra("brightmaps.pk3", DoomStartupInfo.LoadBrightmaps, autoloadbrightmaps, "-nobrightmaps");
 
 	if (!(gameinfo.flags & GI_SHAREWARE) && !Args->CheckParm("-noautoload"))
 	{

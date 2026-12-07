@@ -1,16 +1,14 @@
 # features/frame
 
-The frame, driven the same way whichever renderers are drawing it.
+The frame, driven around the backend's renderer.
 
-`framedriver` is the engine's renderer (`CreateFrameDriver`). It owns a list of renderers, each with its
-kind (GL or the backend; another renderer is another kind), any of which may be missing. Each frame it runs
-the drawing renderers' `BeginFrame`, then `BeginPlayerFrame` once, then their `RenderView`, as the frame
-route says for each kind (`computation/frameroute_compute`, which also decides whether GL presents and
-whose picture a save takes). The save picture, camera textures, `ClearBuffer` and `Init` go to whichever renderer
-draws them. So neither renderer drives the other, and the frame's shared state is set up once:
-`r_viewLens`, the player's field of view and aspect, and `r_frameSerial`, which `P_BobWeapon` steps
-`curbob` by, so a frame both renderers draw bobs once. Its `Init`, which every start runs (a `wad_reload` restart's too),
-first has the backend forget its textures (`ForgetBackendTextures`), since the start makes them all again.
+`framedriver` is the engine's renderer (`CreateFrameDriver`), wrapping the backend's (`CreateBackendRenderer`)
+and forwarding every call to it. Each frame it runs the backend's `BeginFrame`, then `BeginPlayerFrame`, then its
+`RenderView`, so the frame's shared state is set up once: `r_viewLens`, the player's field of view and aspect,
+and `r_frameSerial`, which `P_BobWeapon` steps `curbob` by, so a frame bobs once. Its `Init`, which every start
+runs (a `wad_reload` restart's too), first has the backend forget its textures (`ForgetBackendTextures`), since
+the start makes them all again. `computation/overlaypicture_compute` decides whether a frame whose 2D is empty
+keeps the offscreen picture already painted.
 
 `StandaloneScene` is the backend's scene for the view set up now:
 
@@ -37,7 +35,7 @@ stream, so the view clears the stream and fills it alone, with the camera's own 
 `cameraactors` scenario (a camera aimed at columns and a particle fountain in a room the player never sees) fails on a
 build whose camera picture draws the player's last frame instead.
 
-`playerview` is the player's view, shared by GL and the backend:
+`playerview` is the player's view:
 
 - `BeginPlayerFrame`: a new camera's interpolation reset, the tic fraction and clock, particles, last
   frame's camera textures, the fixed colormap and the lens;
@@ -47,17 +45,15 @@ build whose camera picture draws the player's last frame instead.
 - `MarkMapSection`.
 
 `RenderPlayerView` is the backend's frame: those, then `StandaloneScene`, then the weapon, the targeter
-and the screen tint into the 2D capture. A frame's sprites are checked against GL's after its scene,
-when `fua_sprite_check` is on.
+and the screen tint into the 2D capture.
 
 `levelrenderer` is the half of the renderer interface that is the level, its lights, fog and pitch
-limits. GL's `FGLInterface` and the backend's renderer both derive from `FLevelRenderer` and override
-only what they draw with. Its `PreprocessLevel` and `CleanLevelData` also set up and free the backend's
-mesh, bake state and walks. `RenderBackendCamera` hands a camera texture's view to the backend.
+limits. The backend's renderer and the frame driver derive from `FLevelRenderer`. Its `PreprocessLevel` and
+`CleanLevelData` also set up and free the backend's mesh, bake state and walks. `RenderBackendCamera` hands a
+camera texture's view to the backend.
 
-`computation/oracle_compute` is the tally every check against GL keeps (`fua_vis_check`,
-`fua_sprite_check`, `fua_psprite_check`, `fua_shading_check`): comparisons, differences and the first
-few described.
+`computation/oracle_compute` is the tally `features/gamecopy`'s copy checks keep: comparisons, differences and
+the first few described.
 
 ## Diagnostics
 
@@ -78,19 +74,15 @@ screen itself):
 ## In-engine hooks
 
 - `win32/hardware.cpp`, `posix/sdl/hardware.cpp` and `posix/cocoa/i_video.mm` `I_CreateRenderer`:
-  `CreateLaunchRenderer` (`backendrenderer.cpp`), GL's renderer and the backend's under `CreateFrameDriver`,
-  or the backend's alone in a launch without GL.
-- `r_renderer.h` `FRenderer::BeginFrame`: GL's frame prologue, which the driver runs once a frame.
+  `CreateLaunchRenderer` (`backendrenderer.cpp`), the backend's renderer under `CreateFrameDriver`.
+- `r_renderer.h` `FRenderer::BeginFrame`: the frame prologue, which the driver runs once a frame.
 - `r_utility.h`/`.cpp`: `r_viewLens` and `r_frameSerial`; `p_pspr.cpp` `P_BobWeapon` steps `curbob` once
   per `r_frameSerial`.
-- `gl/scene/gl_scene.cpp` `FGLRenderer::RenderView`, `RenderViewpoint` and `ProcessScene`: `BeginViewpoint`,
-  `EndViewpoint` and `MarkMapSection`. `FGLInterface` derives from `FLevelRenderer`.
 - `backendrenderer.cpp` `FBackendRenderer`, moved from `features/hwrender` so the backend does not call the
   frame: an `FLevelRenderer` whose `RenderView` is
   `RenderPlayerView`. Its `RenderTextureView` is a camera's viewpoint, `StandaloneScene` and
   `RenderBackendCamera`.
-- `features/levelmesh/captureshading.cpp`, `features/sprites/spritebuild.cpp`, `pspritebuild.cpp` and
-  `features/visibility/viswalk.cpp`: an `OracleTally` each for their check against GL.
+- `features/gamecopy/gamecopy.cpp`: an `OracleTally` for each copy check.
 - `d_main.cpp` `D_DoomLoop`: `DebugFrameStall` after the tics run, `DebugOrbit` before the frame is drawn.
 - `d_main.cpp` `D_Display`: `FrameClock` for the animated textures and sky scroll, so `fua_debug_frameclock` pins
   them with the warps and a capture does not depend on when it was taken.

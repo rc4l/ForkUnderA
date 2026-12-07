@@ -106,6 +106,16 @@ TEST(SnapshotFollow, AMirrorsMissileAimNeedsItsTargetOrWhatIsNeverCarried)
 	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeAimNeed(true, 0, true, SNAP_AAPTR_NULL | 0x40));
 }
 
+// [Doruk-Aksoy] A { } block's missile calls together need the most any one of them needs.
+TEST(SnapshotFollow, ABlocksMissileCallsNeedTheMostAnyOneNeeds)
+{
+	EXPECT_EQ(SNAP_AIM_NONE, ComputeCombinedAimNeed(SNAP_AIM_NONE, SNAP_AIM_NONE));
+	EXPECT_EQ(SNAP_AIM_TARGET, ComputeCombinedAimNeed(SNAP_AIM_NONE, SNAP_AIM_TARGET));
+	EXPECT_EQ(SNAP_AIM_TARGET, ComputeCombinedAimNeed(SNAP_AIM_TARGET, SNAP_AIM_NONE));
+	EXPECT_EQ(SNAP_AIM_NEVER, ComputeCombinedAimNeed(SNAP_AIM_TARGET, SNAP_AIM_NEVER));
+	EXPECT_EQ(SNAP_AIM_UNKNOWN, ComputeCombinedAimNeed(SNAP_AIM_UNKNOWN, SNAP_AIM_NEVER));
+}
+
 // [Kaori-Chani] A mirror missile whose target is gone aims its trail back along its velocity, a
 // reach away, so the trail leaves it as it would toward the shooter behind it.
 TEST(SnapshotFollow, ATrailWithItsTargetGoneAimsBackAlongTheMissile)
@@ -198,6 +208,16 @@ TEST(SnapshotFollow, ARaiseRestoresOnlyTheClearedBitsTheClassHas)
 	EXPECT_EQ(other | shootable, ComputeLegacyRaisedFlags(other | corpse, shootable, corpse, shootable | solid));
 }
 
+// [Kaori-Chani] Seen 2026-12-04 at level 3: an observer's legacy pawn of a walking player stood
+// still while its mirror walked, so the observer's step code heard no steps.
+TEST(SnapshotFollow, APlayerIsReadThroughItsMirrorAtLevel3Alone)
+{
+	EXPECT_TRUE(ComputeReadsPlayerMirror(3, 3, true));
+	EXPECT_FALSE(ComputeReadsPlayerMirror(3, 3, false));
+	EXPECT_FALSE(ComputeReadsPlayerMirror(2, 3, true));
+	EXPECT_FALSE(ComputeReadsPlayerMirror(0, 3, true));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-27 at level 2: A_ChangeFlag("XFLIP") reached the hidden legacy copy, and the mirror a client draws kept the class's render flags.
 TEST(SnapshotFollow, AMirrorTakesItsCopysRenderBitsButTheKeptOnes)
 {
@@ -206,4 +226,8 @@ TEST(SnapshotFollow, AMirrorTakesItsCopysRenderBitsButTheKeptOnes)
 	EXPECT_EQ(xflip | invisible, ComputeMirrorRenderWord(invisible, xflip, invisible));
 	EXPECT_EQ(0u, ComputeMirrorRenderWord(yflip, invisible, invisible));
 	EXPECT_EQ(yflip, ComputeMirrorRenderWord(xflip, yflip, 0));
+	// [Kaori-Chani] With RF_FULLBRIGHT kept too, the mirror's bright bit outlasts its copy's.
+	const uint32_t bright = 0x10;
+	EXPECT_EQ(xflip | bright, ComputeMirrorRenderWord(bright, xflip, invisible | bright));
+	EXPECT_EQ(yflip, ComputeMirrorRenderWord(0, bright | invisible | yflip, invisible | bright));
 }

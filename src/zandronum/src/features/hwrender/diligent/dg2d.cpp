@@ -403,7 +403,7 @@ void Step2DPrewarm()
 	for (int slot = 0; slot < 2; slot++)
 	{
 		if (g_user2DQueued[slot].empty()) continue;
-		ComputeStepQueuedPipelines(g_user2D[slot], g_user2DQueued[slot], kUserPrewarmInFlight,
+		ComputeStepQueuedPipelines(g_user2D[slot], g_user2DQueued[slot], kUserPrewarmInFlight, UserProgramsInFor,
 			[slot](const std::pair<int, int> &key) { Pso2D(key.first, key.second, slot, false); }, UserPipelineStatus,
 			[slot](const std::pair<int, int> &key, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso) { return Finish2D(slot, key, pso); });
 	}
@@ -482,6 +482,14 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 				v[1].x = q.lx2; v[1].y = q.ly2; v[1].u = q.u2; v[1].v = q.v2;
 				v[2].x = q.x3;  v[2].y = q.y3;  v[2].u = q.u3; v[2].v = q.v3;
 				v[3] = v[2];
+			}
+			else if (q.kind == zx::draw2d::kQuadFree)
+			{
+				// [Doruk-Aksoy] A rectangle's texture on four free corners, in the rectangle's order.
+				v[0].x = q.x;   v[0].y = q.y;   v[0].u = q.u1; v[0].v = q.v1;
+				v[1].x = q.lx2; v[1].y = q.ly2; v[1].u = q.u1; v[1].v = q.v2;
+				v[2].x = q.x3;  v[2].y = q.y3;  v[2].u = q.u2; v[2].v = q.v1;
+				v[3].x = q.x4;  v[3].y = q.y4;  v[3].u = q.u2; v[3].v = q.v2;
 			}
 			else
 			{
@@ -564,8 +572,6 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 	for (unsigned i = (unsigned)first; i < (unsigned)last; i++)
 	{
 		const zx::draw2d::Quad2D &q = quads[i];
-		// [rc4l] GL's own vid_fps line; this window shows the backend's (zx::draw2d::k2DBackendOnly).
-		if (q.target == zx::draw2d::k2DGLOnly) continue;
 		// [rc4l] A polygon's triangles take the repeating pipeline, numbered past the three blends.
 		const int blendMode = q.kind == zx::draw2d::kQuadTri ? 3 : (q.blend >= 0 && q.blend < 3) ? q.blend : 0;
 		Diligent::IPipelineState *pso = Plain2D(blendMode, slot);

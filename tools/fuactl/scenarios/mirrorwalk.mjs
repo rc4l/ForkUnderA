@@ -1,4 +1,4 @@
-// [rc4l] A model in a room whose sky and floor patch are GL portals, against the same room with neither: exit 0 when the portals' walks leave the model in the frame.
+// [rc4l] A model in a room whose sky and floor patch are UZDoom portals, against the same room with neither: exit 0 when the portals' walks leave the model in the frame.
 //
 // usage:  node scenarios/mirrorwalk.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

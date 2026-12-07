@@ -27,6 +27,7 @@
 
 EXTERN_CVAR(Bool, r_interpolate_model_frames)
 EXTERN_CVAR(Int, fua_debug_frameclock)
+EXTERN_CVAR(Int, fua_debug_ticfrac)
 
 namespace zx { namespace sprites {
 
@@ -39,11 +40,13 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &a, const FSpriteModelFrame *s
 		pitch = ComputeMomentumPitch(static_cast<double>(actor->velx), static_cast<double>(actor->vely), static_cast<double>(actor->velz), angle);
 	// [rc4l] With both flags the actor's pitch adds to the momentum's.
 	if (smf->flags & MDL_INHERITACTORPITCH) pitch += ComputeInheritedDegrees(actor->pitch.Raw());
+	if (smf->flags & MDL_USEACTORPITCH) pitch -= ComputeInheritedDegrees(actor->pitch.Raw());
 	if (smf->flags & MDL_INHERITACTORROLL) roll += ComputeInheritedDegrees((long long)actor->roll);
 
 	// [rc4l] Model space is GL's (x, up, y).
 	p.position[0] = x; p.position[1] = z; p.position[2] = y;
-	p.yaw = (smf->flags & MDL_ALIGNANGLE) ? -ANGLE2FLOAT(R_PointToAngle(actor->x, actor->y)) : -angle;
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: [Nash] its SpriteRotation turns its model too.
+	p.yaw = ((smf->flags & MDL_ALIGNANGLE) ? -ANGLE2FLOAT(R_PointToAngle(actor->x, actor->y)) : -angle) - ANGLE2FLOAT(actor->spriteRotation);
 	if (smf->flags & MDL_ALIGNPITCH)
 		p.pitch = ComputeAlignPitch(FIXED2FLOAT(actor->z - viewz), FIXED2FLOAT(R_PointToDist2(actor->x - viewx, actor->y - viewy)));
 	else p.pitch = pitch;
@@ -77,8 +80,9 @@ FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *cu
 	FState *nextState = curState->GetNextState();
 	if (curState == nextState || !nextState) return NULL;
 	// [rc4l] [BB]/[JM] Tic fractions blend past 35 fps, but not while the tic counter is frozen.
-	float ticFraction = 0.;
-	if (ConsoleState == c_up && menuactive != MENU_On && !(zx::gamecopy::Level().flags2 & LEVEL2_FROZEN)) ticFraction = FIXED2FLOAT(I_GetTimeFrac(NULL));
+	// [Doruk-Aksoy] The frame's own fraction, as UZDoom takes it, not the clock's, which a paused frame read anew each draw.
+	const bool still = paused || ConsoleState != c_up || menuactive == MENU_On || (zx::gamecopy::Level().flags2 & LEVEL2_FROZEN);
+	const float ticFraction = ComputeModelTicFraction(FIXED2FLOAT(r_TicFrac), still, fua_debug_ticfrac >= 0);
 	// [rc4l] [BB] Most Doom monsters show a frame twice in a row in their see state.
 	bool before = false, after = false;
 	if (smf->flags & MDL_INTERPOLATEDOUBLEDFRAMES)
@@ -121,11 +125,11 @@ void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, in
 
 // [Doruk-Aksoy] One slot's surfaces into surfaces and verts, false when the slot's geometry or a skin's material is not made yet.
 static bool ResolveModelSlot(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, int translation, const float *modelToWorld,
-	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool drawnOnly, bool flatSurface)
+	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool flatSurface)
 {
 	const FModelGeometry &g = smf->models[i]->mGeometry;
 	if (!g.built) return false;
-	const bool gpu = zx::levelmesh::GpuModelWanted(&g, drawnOnly ? zx::levelmesh::kModelDraw : zx::levelmesh::kModelChecked, flatSurface);
+	const bool gpu = zx::levelmesh::GpuModelWanted(&g, flatSurface);
 	FModelSurface surfs[MD3_MAX_SURFACES];
 	float blend;
 	const int n = ModelSlotSurfaces(smf, i, smfNext, inter, surfs, blend);
@@ -157,14 +161,14 @@ static bool ResolveModelSlot(const FSpriteModelFrame *smf, int i, const FSpriteM
 }
 
 bool ResolveModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, int translation, const float *modelToWorld,
-	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool drawnOnly, bool flatSurface)
+	std::vector<ResolvedModelSurface> &surfaces, std::vector<zx::levelmesh::MeshVertex> &verts, bool flatSurface)
 {
 	const size_t surfacesBefore = surfaces.size(), vertsBefore = verts.size();
 	double inter = 0.;
 	const FSpriteModelFrame *smfNext = NextModelFrame(smf, curState, curTics, ti, inter);
 	for (int i = 0; i < MAX_MODELS_PER_FRAME; i++)
 	{
-		if (smf->models[i] == NULL || ResolveModelSlot(smf, i, smfNext, inter, translation, modelToWorld, surfaces, verts, drawnOnly, flatSurface)) continue;
+		if (smf->models[i] == NULL || ResolveModelSlot(smf, i, smfNext, inter, translation, modelToWorld, surfaces, verts, flatSurface)) continue;
 		surfaces.resize(surfacesBefore);
 		verts.resize(vertsBefore);
 		return false;

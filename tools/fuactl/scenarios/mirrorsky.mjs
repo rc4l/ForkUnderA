@@ -1,4 +1,4 @@
-// [rc4l] A mirror beside a window onto a low sky-roofed yard behind its wall, GL against Vulkan: exit 0 when Vulkan reflects the room as GL does, with no sky painted over it.
+// [rc4l] A mirror beside a window onto a low sky-roofed yard behind its wall, UZDoom against ours: exit 0 when Vulkan reflects the room as UZDoom does, with no sky painted over it.
 //
 // usage:  node scenarios/mirrorsky.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

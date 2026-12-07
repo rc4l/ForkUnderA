@@ -46,6 +46,8 @@ enum FilterKind
 	kFq2D,
 	kFqEdges,
 	kFqLastKind = kFqEdges,
+	// [MGOOOOOO] features/sticky: actors stuck to a handle's actor, numbered apart from zcommon.bcs's kinds so one it adds never collides.
+	kFqFuaStuckTo = 64,
 };
 
 // [Doruk-Aksoy] The FQ_ sort modes, numbered apart from the filter kinds so one passed for the other is refused.

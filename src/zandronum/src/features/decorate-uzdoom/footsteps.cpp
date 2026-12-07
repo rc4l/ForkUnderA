@@ -10,6 +10,7 @@
 #include "doomstat.h"
 #include "m_fixed.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"
 #include "p_local.h"
 #include "p_terrain.h"
 #include "r_defs.h"
@@ -48,10 +49,15 @@ void MakeFootsteps(player_t *player)
 		return;
 
 	const FTerrainDef &ground = Terrains[P_GetThingFloorType(mo)];
-	const double speed = std::sqrt(FIXED2DBL(mo->velx) * FIXED2DBL(mo->velx) + FIXED2DBL(mo->vely) * FIXED2DBL(mo->vely));
+	// [Kaori-Chani] Speed and floor contact from the actor this client draws for the player, at
+	// level 3 its mirror, since the legacy pawn there stands still.
+	const AActor *const drawn = zx::netsnapshot::DrawnPlayerActor((int)(player - players));
+	const AActor *const body = (drawn != NULL) ? drawn : mo;
+	const double speed = std::sqrt(FIXED2DBL(body->velx) * FIXED2DBL(body->velx)
+		+ FIXED2DBL(body->vely) * FIXED2DBL(body->vely));
 
 	ZxFootstepTic tic;
-	tic.onFloor = mo->z <= mo->floorz;
+	tic.onFloor = body->z <= body->floorz;
 	tic.speed = speed;
 	tic.stepDistance = ground.StepDistance;
 	tic.stepDistanceMinVel = ground.StepDistanceMinVel;

@@ -230,6 +230,17 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24071, 3, "fua_FRandom" },
 	{ 24072, 2, "fua_SetRandomSeed" },
 	{ 24080, 1, "fua_SetHudHidden" },
+	{ 24090, 2, "fua_BurrowProbe" },
+	{ 24091, 2, "fua_BurrowTexture" },
+	{ 24092, 1, "fua_BurrowAbort" },
+	{ 24100, 2, "fua_Stick" },
+	{ 24101, 1, "fua_Unstick" },
+	{ 24102, 1, "fua_StickHost" },
+	{ 24103, 2, "fua_StickInfo" },
+	{ 24110, 1, "CheckSolidFooting" },
+	{ 24112, 1, "UnlaggedReconcile" },
+	{ 24114, 1, "TagActive" },
+	{ 24116, 3, "VelIntercept" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

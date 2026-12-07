@@ -62,6 +62,7 @@
 #include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
 #include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
 #include "features/mbf21/computation/complvl_compute.h"	// [rc4l] ComputeComplevel
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 TArray<cluster_info_t> wadclusterinfos;
 TArray<level_info_t> wadlevelinfos;
@@ -1720,6 +1721,13 @@ MapFlagHandlers[] =
 	{ "compat_novdolllockmsg",			MITYPE_COMPATFLAG, 0, COMPATF2_NOVDOLLLOCKMSG },	// [rc4l] uzdoom@7d2d874af
 	{ "compat_reservedlineflag",		MITYPE_COMPATFLAG, 0, COMPATF2_RESERVEDLINEFLAG },	// [rc4l] uzdoom@e38d46f3d
 	{ "compat_emulatemikoportals",		MITYPE_COMPATFLAG, 0, COMPATF2_EMULATEMIKOPORTALS },	// [rc4l] uzdoom@70ec7b64a
+	{ "compat_nosoulceilbounce",		MITYPE_COMPATFLAG, 0, COMPATF2_NOSOULCEILBOUNCE },	// [Doruk-Aksoy] uzdoom@51d3520eb3
+	{ "compat_hitscanswitches",			MITYPE_COMPATFLAG, 0, COMPATF2_HITSCANSWITCHES },	// [Doruk-Aksoy] uzdoom@6a91a4320b
+	{ "compat_monsterprojlines",		MITYPE_COMPATFLAG, 0, COMPATF2_MONSTERPROJLINES },	// [Doruk-Aksoy] uzdoom@39f01620e9
+	{ "compat_infinitemelee",			MITYPE_COMPATFLAG, 0, COMPATF2_INFINITEMELEE },	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a
+	{ "compat_boomuseblocking",			MITYPE_COMPATFLAG, 0, COMPATF2_BOOMUSEBLOCKING },	// [Doruk-Aksoy] uzdoom@4776da4b70
+	{ "compat_boomscrollstrict",		MITYPE_COMPATFLAG, 0, COMPATF2_BOOMSCROLLSTRICT },	// [Doruk-Aksoy] uzdoom@7c9ffd69e5
+	{ "compat_nocountlost",				MITYPE_COMPATFLAG, 0, COMPATF2_NOCOUNTLOST },	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 	{ "cd_start_track",					MITYPE_EATNEXT,	0, 0 },
 	{ "cd_end1_track",					MITYPE_EATNEXT,	0, 0 },
 	{ "cd_end2_track",					MITYPE_EATNEXT,	0, 0 },
@@ -1759,35 +1767,24 @@ static const ZXUnhandledMapInfoKey ZXUnhandledMapKeys[] =
 {
 	// --- map flags: GL-renderer / portal state (parse-only) ---
 	{ "forceworldpanning",		ZXUH_PARSEONLY,   "74ea9143e" },	// our GL caches bWorldPanning in the per-texture material (no per-wall read); true per-level forcing needs a render-path refactor
-	{ "compat_emulatemikoportals",ZXUH_PARSEONLY, "70ec7b64a" },
 	{ "disableshadowmap",		ZXUH_PARSEONLY,   "0cffeef2c" },
 	{ "enableshadowmap",		ZXUH_PARSEONLY,   "0cffeef2c" },
 	{ "disableskyboxao",		ZXUH_PARSEONLY,   "df4f41f4e" },
 	{ "enableskyboxao",			ZXUH_PARSEONLY,   "df4f41f4e" },
 	{ "noambientocclusion",		ZXUH_PARSEONLY,   "29b5fe903" },
 	{ "forcefakecontrast",		ZXUH_PARSEONLY,   "4f383e5aa" },
-	{ "nocoloredspritelighting",ZXUH_PARSEONLY,   "3aa7687d9" },
 	{ "nofogofwar",				ZXUH_PARSEONLY,   "95b264bdb" },
 	{ "nolightfade",			ZXUH_PARSEONLY,   "d86bd470e" },
 	{ "useskymist",				ZXUH_PARSEONLY,   "e9a067dd6" },
 	// --- map value-options: GL-renderer state (parse-only) ---
-	{ "brightfog",				ZXUH_PARSEONLY,   "65e7b6dfa" },
-	{ "fogdensity",				ZXUH_PARSEONLY,   "44a087554" },
-	{ "outsidefogdensity",		ZXUH_PARSEONLY,   "44a087554" },
-	{ "skyfog",					ZXUH_PARSEONLY,   "44a087554" },
 	{ "skymist",				ZXUH_PARSEONLY,   "e9a067dd6" },
 	{ "skymistyscale",			ZXUH_PARSEONLY,   "091432532" },
-	{ "skyrotate",				ZXUH_PARSEONLY,   "65e7b6dfa" },
-	{ "skyrotate2",				ZXUH_PARSEONLY,   "65e7b6dfa" },
 	{ "lightadditivesurfaces",	ZXUH_PARSEONLY,   "65e7b6dfa" },
 	{ "lightblendmode",			ZXUH_PARSEONLY,   "8e7897233" },
-	{ "lightmode",				ZXUH_PARSEONLY,   "65e7b6dfa" },
-	{ "notexturefill",			ZXUH_PARSEONLY,   "65e7b6dfa" },
 	{ "thickfogdistance",		ZXUH_PARSEONLY,   "c6a6ae23a" },
 	{ "thickfogmultiplier",		ZXUH_PARSEONLY,   "c6a6ae23a" },
 	// --- map value-options: no display consumer in this base (parse-only) ---
 	{ "colormap",				ZXUH_PARSEONLY,   "e12f2ce0f" },	// Boom whole-level fixed colormap; the GL renderer applies per-sector Colormap fades, not a global Boom COLORMAP index
-	{ "pixelratio",				ZXUH_PARSEONLY,   "d86bd470e" },	// per-level pixel aspect override; this base has no pixelstretch/aspect-override plumbing to feed
 	{ "fs_nocheckposition",		ZXUH_PARSEONLY,   "6ae417725" },	// FraggleScript compat flag; FraggleScript is not implemented in this base
 	// --- map flags: deep savegame/hub-snapshot hook, flagged divergence (parse-only) ---
 	{ "resetitems",				ZXUH_PARSEONLY,   "d80dc098b" },	// re-placing items on hub re-entry means mixing fresh spawns into the savegamerestore snapshot path (p_setup.cpp savegamerestore gate); regression-prone save-adjacent change, no target content uses it
@@ -2512,23 +2509,6 @@ void FMapInfoParser::ParseMapInfo (int lump, level_info_t &gamedefaults, level_i
 			format_type = FMT_New;
 			ParseDamageDefinition();
 		}
-		// [ZandroX] Editor-number / spawn-number / conversation-id maps
-		// (uzdoom doomednums@15dbbc913, spawnnums@2ec8e2c2a,
-		// conversationids@b6a4511dd): these require GZDoom's deferred
-		// class-resolution machinery (SpawnMap/InitClassMap), which this base
-		// lacks. Skip the block and warn, so wads using them still load.
-		else if (sc.Compare("doomednums") || sc.Compare("spawnnums") || sc.Compare("conversationids"))
-		{
-			static const char *shas[] = { "15dbbc913", "2ec8e2c2a", "b6a4511dd" };
-			const char *sha = sc.Compare("doomednums") ? shas[0] : (sc.Compare("spawnnums") ? shas[1] : shas[2]);
-			Printf(TEXTCOLOR_ORANGE "MAPINFO '%s' block needs deferred class resolution not present in this port; skipped (uzdoom@%s)\n", sc.String, sha);
-			format_type = FMT_New;
-			ParseOpenBrace();
-			while (sc.GetString())
-			{
-				if (ParseCloseBrace()) break;
-			}
-		}
 		else
 		{
 			sc.ScriptError("%s: Unknown top level keyword", sc.String);
@@ -2557,7 +2537,7 @@ static void ClearMapinfo()
 
 //==========================================================================
 //
-// [rc4l] uzdoom@fb6e4beca: COMPLVL's compat flags join the defaults after the base MAPINFO, so only maps a later MAPINFO defines take them, as in UZDoom.
+// [rc4l] uzdoom@fb6e4beca: COMPLVL's compat flags join the defaults after the base MAPINFO, and reach the base MAPINFO's maps too (uzdoom@a241ab97f8).
 //
 //==========================================================================
 
@@ -2576,25 +2556,29 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 			COMPATF_TRACE | COMPATF_MISSILECLIP | COMPATF_SOUNDTARGET | COMPATF_DEHHEALTH | COMPATF_CROSSDROPOFF |
 			COMPATF_LIGHT | COMPATF_MASKEDMIDTEX | COMPATF_LIMITPAIN | COMPATF_INVISIBILITY | COMPATF_CORPSEGIBS;
 		flags2 = COMPATF2_FLOORMOVE | COMPATF2_EXPLODE1 | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
-			COMPATF2_EMULATEMIKOPORTALS;	// [rc4l] uzdoom@cedc14d1d
+			COMPATF2_EMULATEMIKOPORTALS |	// [rc4l] uzdoom@cedc14d1d
+			COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE | COMPATF2_NOSOULCEILBOUNCE;
 		break;
 	case zx::mbf21::Complevel::Boom:
 		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MASKEDMIDTEX |
 			COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG | COMPATF2_EMULATEMIKOPORTALS |
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_NOSOULCEILBOUNCE;
 		break;
 	case zx::mbf21::Complevel::Mbf:
 		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
 			COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_NOSOULCEILBOUNCE | COMPATF2_EMULATEMIKOPORTALS;
 		break;
 	case zx::mbf21::Complevel::Mbf21:
-		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_MUSHROOM |
-			COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
+		flags1 = COMPATF_TRACE | COMPATF_SOUNDTARGET | COMPATF_BOOMSCROLL | COMPATF_MISSILECLIP | COMPATF_CROSSDROPOFF |
+			COMPATF_MUSHROOM | COMPATF_MBFMONSTERMOVE | COMPATF_NOBLOCKFRIENDS | COMPATF_MASKEDMIDTEX | COMPATF_INVISIBILITY;
 		flags2 = COMPATF2_EXPLODE1 | COMPATF2_AVOIDHAZARDS | COMPATF2_STAYONLIFT | COMPATF2_POINTONLINE | COMPATF2_RESERVEDLINEFLAG |
-			COMPATF2_TRANSFERSECRET;
+			COMPATF2_TRANSFERSECRET | COMPATF2_HITSCANSWITCHES | COMPATF2_MONSTERPROJLINES | COMPATF2_INFINITEMELEE |
+			COMPATF2_BOOMUSEBLOCKING | COMPATF2_BOOMSCROLLSTRICT | COMPATF2_EMULATEMIKOPORTALS;
 		break;
 	default:
 		return;
@@ -2603,6 +2587,14 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 	gamedefaults.compatmask |= flags1;
 	gamedefaults.compatflags2 |= flags2;
 	gamedefaults.compatmask2 |= flags2;
+	// [Doruk-Aksoy] uzdoom@a241ab97f8: the maps the base MAPINFO already defined take the level too.
+	for (unsigned int i = 0; i < wadlevelinfos.Size(); i++)
+	{
+		wadlevelinfos[i].compatflags |= flags1;
+		wadlevelinfos[i].compatmask |= flags1;
+		wadlevelinfos[i].compatflags2 |= flags2;
+		wadlevelinfos[i].compatmask2 |= flags2;
+	}
 }
 
 //==========================================================================
@@ -2615,12 +2607,15 @@ static void G_ApplyComplevel(level_info_t &gamedefaults)
 
 void G_ParseMapInfo (FString basemapinfo)
 {
+	ZX_ZONE("load/startup_mapinfo");   // [Doruk-Aksoy] MAPINFO read.
 	int lump, lastlump = 0;
 	level_info_t gamedefaults;
 
 	ClearMapinfo();
 	atterm(ClearMapinfo);
 	zx::monsterstairs::ResetGameInfo();	// [Doruk-Aksoy] GAMEINFO's choice is read again below, never inherited from the last wad set
+	gameinfo.fua_duplicateClasses = zx::decorateuzdoom::kDuplicateFirstWins;	// [Doruk-Aksoy] likewise read again below
+	GI_ResetMoveSpeeds();
 
 	// Parse the default MAPINFO for the current game. This lump *MUST* come from zdoom.pk3.
 	if (basemapinfo.IsNotEmpty())

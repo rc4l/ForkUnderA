@@ -240,11 +240,39 @@ struct ParticleSpawn
 	int ttl = 0;				// [Doruk-Aksoy] Tics, 1 to 255.
 	float alpha = 1, fadestep = 0, size = 1, sizestep = 0;
 	int32_t pos[3] = {}, vel[3] = {}, acc[3] = {};
+	bool notimefreeze = false;	// [Doruk-Aksoy] Moves on while the level is frozen (A_SpawnParticle's SPF_NOTIMEFREEZE).
 };
 
 // [Doruk-Aksoy] UZDoom's ACS SpawnParticle for its `count` arguments, clamped as UZDoom's are, which hands its end size to the particle as the fade step and its
 // fade step / 255 as the size step: an end size under 0 fades over the lifetime, 0 never fades, and more ends the particle at its first tic.
 ParticleSpawn ComputeAcsParticle(const int32_t *args, int count);
+
+// [Doruk-Aksoy] A_SpawnParticle's SPF flags, at UZDoom's numbers (uzdoom@c099cd4581, uzdoom@f787056198).
+enum ActorParticleFlags
+{
+	kSpfFullBright = 1 << 0,
+	kSpfRelPos = 1 << 1,
+	kSpfRelVel = 1 << 2,
+	kSpfRelAccel = 1 << 3,
+	kSpfRelAng = 1 << 4,
+	kSpfNoTimeFreeze = 1 << 5,
+};
+
+// [Doruk-Aksoy] A_SpawnParticle's arguments in map units, degrees and 0-to-1 alphas.
+struct ActorParticleArgs
+{
+	int color = 0, flags = 0, lifetime = 35;
+	double size = 1, angle = 0;
+	double off[3] = {}, vel[3] = {}, acc[3] = {};
+	double startalpha = 1, fadestep = -1, sizestep = 0;
+};
+
+// [Doruk-Aksoy] UZDoom's A_SpawnParticle for an actor facing actorAngle degrees: the offset, velocity and acceleration turned as SPF_REL* asks, a fade under 0 spread over the
+// lifetime, its place relative to the actor; the lifetime is held to 255 tics as ACS's is.
+ParticleSpawn ComputeActorParticle(const ActorParticleArgs &args, double actorAngle);
+
+// [Doruk-Aksoy] Whether a frozen level holds a particle still this tic: every one but those spawned with SPF_NOTIMEFREEZE (uzdoom@f787056198).
+bool ComputeParticleHeld(bool levelFrozen, bool notimefreeze);
 
 // [Doruk-Aksoy] UZDoom's alpha a particle loses each tic to fade out over `ttl` tics.
 float ComputeFadeFromTtl(int ttl);

@@ -1,5 +1,6 @@
 // Launch a bridge-enabled engine instance under fuactl's supervision.
 import { spawn, spawnSync } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
 import net from "node:net";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -209,6 +210,9 @@ export function engineArgs(opts = {}, configPath) {
   // [Doruk-Aksoy] A driven launch keeps its identity keys, Continue records and wad stores in a folder beside its config, never the player's (features/userdir), unless opts.userDir names one.
   const userDir = opts.userDir ?? (opts.allowOsInput ? null : path.join(path.dirname(configPath), "profile"));
   if (userDir) args.push("-fua_userdir", userDir);
+  // [Doruk-Aksoy] Its saves too, so two launches saving one name at once (a scenario and its variant, or both API passes) never load each other's.
+  const saveDir = opts.saveDir ?? (opts.allowOsInput ? null : path.join(path.dirname(configPath), "saves"));
+  if (saveDir) args.push("-savedir", saveDir);
   args.push(
     "-skill", String(opts.skill ?? 3),
     "+set", "fullscreen", "0",
@@ -230,6 +234,8 @@ export function engineArgs(opts = {}, configPath) {
     ...(opts.allowOsInput ? [] : ["+set", "vid_fua_dynres", "0"]),
     // [Doruk-Aksoy] A driven launch is silent, netplay's server and client and the MCP's included, unless its own cvars (set after) raise a volume, as a song that must start does.
     ...(opts.allowOsInput ? [] : ["+set", "snd_sfxvolume", "0", "+set", "snd_musicvolume", "0"]),
+    // [Doruk-Aksoy] Nor does it pause when its window has no focus, which it never has, since Linux's first level otherwise stayed frozen until a map command.
+    ...(opts.allowOsInput ? [] : ["+set", "i_pauseinbackground", "0"]),
     // [rc4l] m_use_mouse is deliberately LEFT ALONE. It used to be forced to 0 here to silence the
     // menu cursor, but menu.cpp:859 drops every GUI mouse event when it is 0 -- including the ones
     // the harness injects. So `ui click`, `ui rightclick` and `ui drag` returned {"clicked":[x,y]}
@@ -250,8 +256,6 @@ export function engineArgs(opts = {}, configPath) {
   args.push(...loopbackArgs(opts));
   args.push(...gamePortArgs(opts));
   args.push(...envEngineArgs(opts.env));
-  // [rc4l] A harness launch runs as players do, the engine's own choice (Vulkan alone), unless it asks for GL (gl), alone or with the backend beside it as fua_vulkan says.
-  if (opts.gl && !args.includes("-gl")) args.push("-gl");
 
   // [rc4l] The map goes LAST, because the engine runs `+` commands in the order they appear.
   //
@@ -366,10 +370,45 @@ export async function launchInstance(opts = {}) {
       ZANDRONUM_BRIDGE_NO_FOCUS: launchesWithoutFocus(opts) ? "1" : "",
     },
   });
+  // [Doruk-Aksoy] A binary that cannot start fails this launch, where its unheard 'error' event ended the whole suite.
+  try { await started(proc, command.exe); } finally { if (!proc.pid) fs.closeSync(stdioFd); }
   if (!opts.logDir && proc.pid) {
     try { writeLogDirOwner(logDir, { enginePid: proc.pid }); } catch { /* [Doruk-Aksoy] Without it the folder is kept a day, as an older launch's is. */ }
   }
-  return { proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden, cvars: { ...opts.cvars } };
+  return noteLaunch({ proc, pid: proc.pid, port, token, host: opts.host || "127.0.0.1", log, stdioLog, logDir, engine: bin, validate, hidden, cvars: { ...opts.cvars } });
+}
+
+// [Doruk-Aksoy] The launches of the stoppingLeftInstances call they run under, so scenarios side by side each stop only their own.
+const launchScope = new AsyncLocalStorage();
+
+// [Doruk-Aksoy] Records inst with the run it was launched under, if any, and hands it back.
+export function noteLaunch(inst) {
+  const mine = launchScope.getStore();
+  if (mine) mine.push(inst);
+  return inst;
+}
+
+// [Doruk-Aksoy] fn's value once every instance it launched and left running is stopped, which a throw between a launch and its finally would leave holding its port; its last line stays last.
+export async function stoppingLeftInstances(fn, stop = stopInstance) {
+  const mine = [];
+  const stopLeft = async () => {
+    const left = mine.filter((i) => i.proc && i.proc.exitCode == null && !i.proc.signalCode);
+    for (const i of left) { try { await stop(i); } catch { /* [Doruk-Aksoy] One that cannot be stopped is still counted. */ } }
+    return left.length;
+  };
+  let out;
+  try { out = await launchScope.run(mine, fn); } catch (e) { await stopLeft(); throw e; }
+  const left = await stopLeft();
+  if (!left || !out || !Array.isArray(out.lines) || !out.lines.length) return out;
+  return { ...out, lines: [...out.lines.slice(0, -1), `stopped ${left} engine${left === 1 ? "" : "s"} it left running`, out.lines.at(-1)] };
+}
+
+// [Doruk-Aksoy] Resolves once proc has started, and rejects naming what could not start when it never does.
+export function started(proc, what) {
+  return new Promise((resolve, reject) => {
+    proc.once("spawn", resolve);
+    proc.once("error", (e) => reject(new Error(`${what} could not start: ${e.code || e.message}`)));
+  });
 }
 
 // [rc4l] How proc ended ({ code, signal }) once it has, or null when it is still running after timeoutMs.
@@ -389,12 +428,13 @@ export async function stopInstance(inst, graceMs = 4000, deps = {}) {
   return how;
 }
 
-async function endInstance(inst, graceMs, { killPid = (pid) => process.kill(pid), read = readStdioLog } = {}) {
+// [Doruk-Aksoy] `signal` SIGKILL ends the engine without its shutdown handlers on every platform, where the SIGTERM default is a clean quit on Linux and macOS.
+async function endInstance(inst, graceMs, { killPid = (pid, sig) => process.kill(pid, sig), read = readStdioLog, signal = "SIGTERM" } = {}) {
   if (!inst.proc || inst.proc.exitCode != null || inst.proc.signalCode) return "already-exited";
   const gone = exited(inst.proc, graceMs);
   // [Doruk-Aksoy] A hidden instance's engine is ended itself: hiddenrun, waiting on it, exits once Windows has closed the engine's files and sockets, where ending hiddenrun left them held for a while after (a database still locked, a game port still bound).
   const engine = inst.hidden ? hiddenEnginePid(read(inst)) : null;
-  try { if (engine) killPid(engine); else inst.proc.kill("SIGTERM"); } catch { /* ignore */ }
+  try { if (engine) killPid(engine, signal); else inst.proc.kill(signal); } catch { /* ignore */ }
   let how = "clean";
   if (!(await gone)) {
     try { inst.proc.kill("SIGKILL"); } catch { /* ignore */ }

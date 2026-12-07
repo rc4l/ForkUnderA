@@ -81,6 +81,14 @@
 #include "w_wad.h" // [rc4l] the shipped country table is a lump in zandronum.pk3
 #include "features/server-browser/computation/geoiptable_compute.h"
 #include "features/net/computation/v6mapped_compute.h"
+#include "features/federated-server-registry/computation/lanbroadcast_compute.h"   // [Doruk-Aksoy] where the LAN socket listens
+
+// [Doruk-Aksoy] Windows hands a broadcast to a socket bound to one address; Linux and macOS only to one bound to every address.
+#ifdef _WIN32
+#define NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS true
+#else
+#define NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS false
+#endif
 
 #include "c_console.h"
 #include "c_dispatch.h"
@@ -113,6 +121,15 @@
 #include "features/net-transport/recvthread.h"   // [rc4l] a server's receive thread
 #include "features/net-transport/computation/zstdwire_compute.h"   // [KI] the pure zstd wire decisions
 #include "features/dev-mode/devmode.h"   // [rc4l] a change of role opens or closes the dev-mode gate
+#include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] stock extras hash apart in the join checksum
+#include <cstddef>
+#include <future>
+#include <mutex>
+#include <string>
+#include <vector>
+#include "computation/inbackground_compute.h"   // [Doruk-Aksoy] the loaded files hashed on threads of their own
+#include "features/wad-download/zx_filehash.h"   // [Doruk-Aksoy] Md5OfFile, safe off the main thread
+#include "features/mainloop/mainloop.h"   // [Doruk-Aksoy] Stepped, a main thread that may not wait
 
 enum LumpAuthenticationMode {
 	LAST_LUMP,
@@ -181,6 +198,11 @@ void SERVERCONSOLE_UpdateIP( NETADDRESS_s LocalAddress );
 
 static	TArray<NetworkPWAD>	g_PWADs;
 static	TArray<NetworkPWAD>	g_AuthenticatedWADs; // [SB] All authenticated WAD files, including IWAD and engine PK3
+// [Doruk-Aksoy] The listed files' hashes still being worked out, with each one's wad number and path, guarded by the lock.
+static	std::vector<std::future<std::string>>	g_PWADHashes;
+static	std::vector<int>	g_PWADHashWads;
+static	std::vector<std::string>	g_PWADHashPaths;
+static	std::mutex	g_PWADHashesLock;
 static	FString		g_IWAD; // [RC/BB] Which IWAD are we using?
 
 // [rc4l] And how big it is, for SQF2_FUA_WAD_SIZES. Measured where the PWAD sizes are, and for the
@@ -188,7 +210,11 @@ static	FString		g_IWAD; // [RC/BB] Which IWAD are we using?
 static	unsigned int	g_IWADSize = 0;
 
 FString g_lumpsAuthenticationChecksum;
+FString g_lumpsAuthenticationMainChecksum;
 FString g_MapCollectionChecksum;
+
+// [Doruk-Aksoy] features/stock-extras -- the checksums a joining client may send: the main lumps with any subset of the stock extras this side loaded.
+static TArray<FString> g_lumpsAuthenticationAccepted;
 
 static TArray<LONG> g_LumpNumsToAuthenticate ( 0 );
 
@@ -297,10 +323,12 @@ static	void			network_DestructZstd( void );
 static	ULONG			network_DecodeDatagram( LONG lNumBytes );
 static	int				network_TakeDatagram( LONG lNumBytes, const sockaddr_storage &SocketFrom );
 static	void			network_InitPWADList( void );
+static	void			network_TakePWADHashes( void );
 static	void			network_Error( const char *pszError );
 static	SOCKET			network_AllocateSocket( bool bWantDualStack, bool &bGotDualStack );
 static	bool			network_BindSocketToPort( SOCKET Socket, ULONG ulInAddr, USHORT usPort, bool bReUse, bool bDualStack );
 static	bool			network_GenerateLumpMD5HashAndWarnIfNeeded( const int LumpNum, const char *LumpName, FString &MD5Hash );
+static	bool			network_HashStockExtraLump( const int LumpNum, std::vector<std::string> &ExtraChecksums );
 static	void			network_CheckIfDuplicateLump( const int LumpNum ); // [AK]
 static	void			network_AddSpritesToList( std::set<AUTHENTICATELUMP_s> &list, const char *name, const std::set<char> frames, const LumpAuthenticationMode mode ); // [AK]
 static	void			network_ParseLumpAuthenticationMode( FScanner &sc, LumpAuthenticationMode &mode );
@@ -418,7 +446,7 @@ static void network_OpenSockets( USHORT usPort, bool bAllocateLANSocket )
 		// different address. A dual-stack socket here simply never sees a LAN server.
 		bool bLANDualStack = false;
 		g_LANSocket = network_AllocateSocket( false, bLANDualStack );
-		if ( network_BindSocketToPort( g_LANSocket, ulInAddr, DEFAULT_BROADCAST_PORT, true, bLANDualStack ) == false )
+		if ( network_BindSocketToPort( g_LANSocket, zx::ComputeLanListenInAddr( ulInAddr, NETWORK_HEARS_BROADCASTS_ON_BOUND_ADDRESS ), DEFAULT_BROADCAST_PORT, true, bLANDualStack ) == false )
 		{
 			sprintf( szString, "network_BindSocketToPort: Couldn't bind LAN socket to port: %d. You will not be able to see LAN servers in the browser.", DEFAULT_BROADCAST_PORT );
 			network_Error( szString );
@@ -653,6 +681,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 
 	FString checksum, longChecksum;
 	bool noProtectedLumpsAutoloaded = true;
+	// [Doruk-Aksoy] features/stock-extras -- each stock extra's protected lumps hash apart from the rest, so a client may leave it out but never change it.
+	std::vector<std::string> extraChecksums( zx::stockextras::kStockExtraCount );
 
 	// [BB] All precompiled ACS libraries need to be authenticated. The only way to find all of them
 	// at this point is to parse all LOADACS lumps.
@@ -674,6 +704,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 	// the DECORATE lumps directly.
 	for ( unsigned int i = 0; i < g_LumpNumsToAuthenticate.Size(); ++i )
 	{
+		if ( network_HashStockExtraLump( g_LumpNumsToAuthenticate[i], extraChecksums ))
+			continue;
 		if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( g_LumpNumsToAuthenticate[i], Wads.GetLumpFullName (g_LumpNumsToAuthenticate[i]), checksum ) )
 			noProtectedLumpsAutoloaded = false;
 		longChecksum += checksum;
@@ -699,6 +731,8 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 					Printf ( PRINT_BOLD, "Warning: Can't find lump %s for authentication!\n", it->Name.c_str() );
 					continue;
 				}
+				if ( network_HashStockExtraLump( lump, extraChecksums ))
+					continue;
 				if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( lump, it->Name.c_str(), checksum ) )
 					noProtectedLumpsAutoloaded = false;
 
@@ -732,6 +766,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 					if ( Wads.GetLumpNamespace( workingLump ) != it->NameSpace )
 						continue;
 
+					if ( network_HashStockExtraLump( workingLump, extraChecksums ))
+						continue;
+
 					if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( workingLump, it->Name.c_str(), checksum ) )
 						noProtectedLumpsAutoloaded = false;
 
@@ -751,7 +788,16 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 				break;
 		}
 	}
-	CMD5Checksum::GetMD5( reinterpret_cast<const BYTE *>(longChecksum.GetChars()), longChecksum.Len(), g_lumpsAuthenticationChecksum );
+	// [Doruk-Aksoy] features/stock-extras -- demos judge the main lumps alone, and a join any of the strings with the extras this side loaded, its own first.
+	CMD5Checksum::GetMD5( reinterpret_cast<const BYTE *>(longChecksum.GetChars()), longChecksum.Len(), g_lumpsAuthenticationMainChecksum );
+	g_lumpsAuthenticationAccepted.Clear( );
+	for ( const std::string &accepted : zx::stockextras::ComputeStockExtraAuthStrings( longChecksum.GetChars( ), extraChecksums ))
+	{
+		FString md5;
+		CMD5Checksum::GetMD5( reinterpret_cast<const BYTE *>( accepted.c_str( )), static_cast<int>( accepted.size( )), md5 );
+		g_lumpsAuthenticationAccepted.Push( md5 );
+	}
+	g_lumpsAuthenticationChecksum = g_lumpsAuthenticationAccepted[0];
 
 	// [AK] If we needed to authenticate any duplicate lumps, either throw a fatal error if we're
 	// the server, or just print a warning message that urges modders to fix them.
@@ -856,6 +902,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 //
 void NETWORK_Destruct( void )
 {
+	// [Doruk-Aksoy] The hashing threads finish before the process does.
+	network_TakePWADHashes( );
+
 	// [rc4l] features/net-transport: the receive thread stops before anything it reads into goes.
 	zx::nettransport::StopReceiveThread( );
 
@@ -1727,6 +1776,7 @@ const char *NETWORK_GetCountryNameFromIndex( ULONG ulIndex )
 //
 const TArray<NetworkPWAD>& NETWORK_GetPWADList( void )
 {
+	network_TakePWADHashes( );
 	return g_PWADs;
 }
 
@@ -1734,6 +1784,7 @@ const TArray<NetworkPWAD>& NETWORK_GetPWADList( void )
 //
 const TArray<NetworkPWAD>& NETWORK_GetAuthenticatedWADsList( void )
 {
+	network_TakePWADHashes( );
 	return g_AuthenticatedWADs;
 }
 
@@ -1780,6 +1831,35 @@ void NETWORK_GenerateLumpMD5Hash( const int LumpNum, FString &MD5Hash )
 	// Perform the checksum on our buffer, and free it.
 	CMD5Checksum::GetMD5( pbData, lumpSize, MD5Hash );
 	delete[] pbData;
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/stock-extras -- hashes a lump of an autoloaded stock extra into that extra's own string, false for any other lump.
+static bool network_HashStockExtraLump( const int LumpNum, std::vector<std::string> &ExtraChecksums )
+{
+	const int wadNum = Wads.GetParentWad( Wads.GetWadnumFromLumpnum( LumpNum ));
+	if (( wadNum < 0 ) || !Wads.GetLoadedAutomatically( wadNum ))
+		return false;
+	const int extra = zx::stockextras::ComputeStockExtraIndex( Wads.GetWadFullName( wadNum ));
+	if ( extra < 0 )
+		return false;
+	FString md5;
+	NETWORK_GenerateLumpMD5Hash( LumpNum, md5 );
+	ExtraChecksums[extra] += md5.GetChars( );
+	return true;
+}
+
+//*****************************************************************************
+//
+bool NETWORK_IsAcceptedLumpChecksum( const char *Checksum )
+{
+	for ( unsigned int i = 0; i < g_lumpsAuthenticationAccepted.Size( ); i++ )
+	{
+		if ( g_lumpsAuthenticationAccepted[i].Compare( Checksum ) == 0 )
+			return true;
+	}
+	return false;
 }
 
 //*****************************************************************************
@@ -2296,6 +2376,11 @@ static unsigned int network_FileSize( const char *pszPath )
 //
 static void network_InitPWADList( void )
 {
+	ZX_ZONE("load/startup_wad_hashes");   // [Doruk-Aksoy] Every loaded file listed and its hash started.
+	// [Doruk-Aksoy] A rebuild first takes the last build's hashes, so no thread is left reading the old files.
+	network_TakePWADHashes( );
+	std::vector<int> hashWads;
+	std::vector<std::string> hashPaths;
 	g_PWADs.Clear();
 
 	// [rc4l] PROVENANCE: NO UPSTREAM COMMIT -- ours.
@@ -2346,27 +2431,77 @@ static void network_InitPWADList( void )
 		const bool bIsIwad = ( ulIdx == ulRealIWADIdx );
 		const bool bIsBaseWad = ( stricmp( Wads.GetWadName( ulIdx ), BASEWAD ) == 0 ); // [SB] Corrected to use BASEWAD instead of GAMENAMELOWERCASE ".pk3"
 
-		char MD5Sum[33];
-		MD5SumOfFile ( Wads.GetWadFullName( ulIdx ), MD5Sum );
-
+		// [Doruk-Aksoy] The checksum is left empty here and written in by network_TakePWADHashes before any reader sees the list.
 		NetworkPWAD pwad;
 		pwad.name = Wads.GetWadName( ulIdx );
-		pwad.checksum = MD5Sum;
 		pwad.wadnum = ulIdx;
 		pwad.size = network_FileSize( Wads.GetWadFullName( ulIdx ));
 
 		// Skip the IWAD, zandronum.pk3, files that were automatically loaded from subdirectories (such as skin files), and WADs loaded automatically within pk3 files.
 		// [BB] The latter are marked as being loaded automatically.
-		if ( !bIsIwad && !bIsBaseWad && !Wads.GetLoadedAutomatically( ulIdx ) )
+		const bool bListed = !bIsIwad && !bIsBaseWad && !Wads.GetLoadedAutomatically( ulIdx );
+		if ( bListed )
 		{
 			g_PWADs.Push( pwad );
 		}
 
 		// [SB] Only add files that contain protected lumps or levels.
-		if ( Wads.WadContainsAuthenticatedLumps( ulIdx ) )
+		const bool bAuthenticated = Wads.WadContainsAuthenticatedLumps( ulIdx );
+		if ( bAuthenticated )
 		{
 			g_AuthenticatedWADs.Push( pwad );
-		}	}
+		}
+
+		if ( bListed || bAuthenticated )
+		{
+			hashWads.push_back( ulIdx );
+			hashPaths.push_back( Wads.GetWadFullName( ulIdx ));
+		}
+	}
+
+	// [Doruk-Aksoy] Each file hashed from its bytes on disk on a thread of its own, as reading a mod's hundreds of megabytes held the startup for a second; nothing is remembered between launches, so a checksum is always the file's own.
+	const auto md5 = []( const std::string &path ) { char hex[33]; return zx::Md5OfFile( path.c_str( ), hex, sizeof( hex )) ? std::string( hex ) : std::string( ); };
+	std::lock_guard<std::mutex> lock( g_PWADHashesLock );
+	g_PWADHashWads = hashWads;
+	g_PWADHashPaths = hashPaths;
+	if ( zx::mainloop::Stepped( ))
+	{
+		// [Doruk-Aksoy] A stepped loop's main thread (a browser's) may not wait on another, so there the files are hashed here.
+		for ( const std::string &path : hashPaths )
+		{
+			std::promise<std::string> done;
+			done.set_value( md5( path ));
+			g_PWADHashes.push_back( done.get_future( ));
+		}
+	}
+	else
+	{
+		g_PWADHashes = zx::ComputeInBackground( hashPaths, md5 );
+	}
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] Waits for the loaded files' hashes still being worked out and writes each into both lists, so a reader never sees a list without its checksums.
+static void network_TakePWADHashes( void )
+{
+	std::lock_guard<std::mutex> lock( g_PWADHashesLock );
+	if ( g_PWADHashes.empty( ))
+		return;
+
+	ZX_ZONE( "load/wad_hash_wait" );   // [Doruk-Aksoy] a reader waiting for the hashes
+	const std::vector<std::string> sums = zx::ComputeTakeResults( g_PWADHashes );
+	for ( size_t i = 0; i < sums.size( ); i++ )
+	{
+		if ( sums[i].empty( ))
+			Printf( "%s: could not be read for its checksum\n", g_PWADHashPaths[i].c_str( ));
+		for ( unsigned j = 0; j < g_PWADs.Size( ); j++ )
+			if ( g_PWADs[j].wadnum == g_PWADHashWads[i] ) g_PWADs[j].checksum = sums[i].c_str( );
+		for ( unsigned j = 0; j < g_AuthenticatedWADs.Size( ); j++ )
+			if ( g_AuthenticatedWADs[j].wadnum == g_PWADHashWads[i] ) g_AuthenticatedWADs[j].checksum = sums[i].c_str( );
+	}
+	g_PWADHashWads.clear( );
+	g_PWADHashPaths.clear( );
 }
 
 void network_Error( const char *pszError )

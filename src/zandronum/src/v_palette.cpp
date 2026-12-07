@@ -59,6 +59,8 @@
 #include "r_data/colormaps.h"
 // [BB] New #includes.
 #include "deathmatch.h"
+#include <cstdint>
+#include "computation/bestcolor_compute.h"   // [Doruk-Aksoy] ComputeBestColor
 
 FPalette GPalette;
 FColorMatcher ColorMatcher;
@@ -88,6 +90,17 @@ CUSTOM_CVAR (Float, Gamma, 1.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 	}
 }
 
+// [Doruk-Aksoy] Brightness and contrast fold into the same gamma ramp (zx::display::CurrentGammaRamp), so a change sets it again as Gamma's does.
+CUSTOM_CVAR (Float, vid_brightness, 0.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+{
+	if (screen != NULL) screen->SetGamma(Gamma);
+}
+
+CUSTOM_CVAR (Float, vid_contrast, 1.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+{
+	if (screen != NULL) screen->SetGamma(Gamma);
+}
+
 CCMD (bumpgamma)
 {
 	// [RH] Gamma correction tables are now generated
@@ -112,6 +125,9 @@ extern "C" BYTE BestColor_MMX (DWORD rgb, const DWORD *pal);
 
 int BestColor (const uint32 *pal_in, int r, int g, int b, int first, int num)
 {
+	// [Doruk-Aksoy] The game palette over Pick's range is Pick's own search, answered from its table and cache, as a mod's paletted PNGs spent a second here at startup.
+	if (first == 1 && num == 255 && ColorMatcher.Searches(pal_in))
+		return ColorMatcher.Pick(r, g, b);
 #ifdef X86_ASM
 	if (CPU.bMMX)
 	{
@@ -119,26 +135,7 @@ int BestColor (const uint32 *pal_in, int r, int g, int b, int first, int num)
 		return BestColor_MMX (((first+pre)<<24)|(r<<16)|(g<<8)|b, pal_in-pre) - pre;
 	}
 #endif
-	const PalEntry *pal = (const PalEntry *)pal_in;
-	int bestcolor = first;
-	int bestdist = 257*257+257*257+257*257;
-
-	for (int color = first; color < num; color++)
-	{
-		int x = r - pal[color].r;
-		int y = g - pal[color].g;
-		int z = b - pal[color].b;
-		int dist = x*x + y*y + z*z;
-		if (dist < bestdist)
-		{
-			if (dist == 0)
-				return color;
-
-			bestdist = dist;
-			bestcolor = color;
-		}
-	}
-	return bestcolor;
+	return zx::palette::ComputeBestColor((const uint32_t *)pal_in, r, g, b, first, num);   // [Doruk-Aksoy] the search, tested beside its four-at-a-time twin
 }
 
 FPalette::FPalette ()

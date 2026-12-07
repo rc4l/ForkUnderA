@@ -34,6 +34,11 @@
 	"vec3 fuaFixedColormap(vec3 c) {\n" \
 	"    if (uFixedColormap.w < 1.5) return clamp(uFixedColormap.rgb + dot(c, vec3(0.3, 0.56, 0.14)) * uFixedRange.rgb, 0.0, 1.0);\n" \
 	"    return c * uFixedColormap.rgb;\n" \
+	"}\n" \
+	/* [Doruk-Aksoy] What colour c added over an already mapped scene adds, as UZDoom's colormap postprocess maps the sum: the ramp's share of its grey, without the ramp's start a second time. */ \
+	"vec3 fuaFixedColormapAdded(vec3 c) {\n" \
+	"    if (uFixedColormap.w < 1.5) return dot(c, vec3(0.3, 0.56, 0.14)) * uFixedRange.rgb;\n" \
+	"    return c * uFixedColormap.rgb;\n" \
 	"}\n"
 
 // [rc4l] GL's fuzz shaders, line for line with fuzz_compute: fuaFuzzSplat is where the jagged kind (5) samples, fuaFuzz what a kind (1-7) leaves of the texel at tc, `timer` seconds in.
@@ -215,6 +220,7 @@
 #include "RefCntAutoPtr.hpp"
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CreateDeviceTexture, CreateDeviceBuffer
 #include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] UploadShadow
@@ -289,15 +295,19 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderAsync(Diligent::SHADER_T
 void ReleaseShaderCache();
 // [Doruk-Aksoy] Whether `dev`'s shaders go through SPIRV-Tools' optimizer, from fua_dg_spirv_optimize and the device (ComputeOptimizeSpirv).
 bool SpirvOptimizeOn(Diligent::IRenderDevice *dev);
-// [Doruk-Aksoy] A shader's GL text as translated ahead of its compile: whether it was, whether that worked, and the text or why not.
-struct GLTranslation
+// [Doruk-Aksoy] A shader's GL or HLSL text as translated ahead of its compile: whether it was, whether that worked, and the text or why not.
+struct ShaderTranslation
 {
 	bool done = false, ok = false;
 	std::string text, error;
+	// [Doruk-Aksoy] Direct3D's shader made with it off the main thread, whether from bytecode kept on disk, and a note for the console the main thread prints.
+	Diligent::RefCntAutoPtr<Diligent::IShader> made;
+	bool fromDisk = false;
+	std::string note;
 };
-// [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`, from `translated`'s GL text where it was translated ahead.
+// [Doruk-Aksoy] CompileShader's final text for a source and GLDEFS shader (its defines and program block), and that text compiled with no cache, in the background with `async`, from `translated`'s GL or HLSL text where it was translated ahead.
 std::string ShaderText(const char *source, int userShader);
-Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, GLTranslation *translated = nullptr);
+Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, ShaderTranslation *translated = nullptr);
 // [Doruk-Aksoy] One shader of a batch: its stage, name, source and GLDEFS shader (-1 for none).
 struct ShaderAsk
 {
@@ -308,8 +318,17 @@ struct ShaderAsk
 };
 // [Doruk-Aksoy] CompileShaderAsync for each of a batch, GL's translations made side by side on the job pool first.
 std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(const std::vector<ShaderAsk> &asks);
+// [Doruk-Aksoy] Each of a batch's GL texts as the driver is handed it, translated side by side and the translations kept for its compile, "" for one this process made already or that did not translate.
+std::vector<std::string> GLDriverTexts(const std::vector<ShaderAsk> &asks);
+// [Doruk-Aksoy] Direct3D's batch made by workers behind the frames, each ask's job returned (-1 for one made already), compiled on the spot or waited for by any compile of its text, wanted ones first (WantHlslJobs: those of `wantedShader`'s GLDEFS shaders and the vertex stages), and the workers ended (ReleaseHlslJobs).
+std::vector<int> StartHlslJobs(const std::vector<ShaderAsk> &asks);
+bool HlslJobMade(int job);
+void WantHlslJobs(const std::vector<bool> &wantedShader);
+void ReleaseHlslJobs();
 // [Doruk-Aksoy] Every shader given waited for until none still compiles, each moved on as soon as it can (SettleShaders in dgscene.cpp says why).
 void SettleShaders(const std::vector<Diligent::IShader *> &shaders);
+// [Doruk-Aksoy] A batch compiled side by side and waited for, each one that did not compile null, as CompileShader answers one.
+std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersNow(const std::vector<ShaderAsk> &asks);
 // [Doruk-Aksoy] The 2D layer's fragment source (dg2d.cpp), for compiling its GLDEFS programs outside it.
 const char *Ps2DSource();
 // [Doruk-Aksoy] Whether GLDEFS shader `shader` may have programs made: its lump read and none of them failed; and its lump's name (dgpipelines.cpp).
@@ -329,6 +348,10 @@ const int kUserPrewarmInFlight = 4;
 // [Doruk-Aksoy] Every usable GLDEFS shader's 2D twins ComputeUser2DPrewarm names, queued where starting one is free (QueuePipelines) or made now, and a frame's share of the queued ones started (dg2d.cpp).
 void Queue2DUserPipelines();
 void Step2DPrewarm();
+// [Doruk-Aksoy] Whether the programs of a queued twin's GLDEFS shader (key.second) are in, so the queue starts it without waiting on the driver (dgpipelines.cpp).
+bool UserProgramsInFor(const std::pair<int, int> &key);
+// [Doruk-Aksoy] Any helpers still linking a launch's GLDEFS programs ended and let go of, at shutdown (dgpipelines.cpp).
+void ReleaseGLHelpers();
 // [rc4l] Every backend pipeline is made here, its shaders' storage buffers marked as never bound with a dynamic offset (none is), since WebGPU allows a pipeline only 8 that are.
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso);
 

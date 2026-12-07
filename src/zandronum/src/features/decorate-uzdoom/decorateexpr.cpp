@@ -19,6 +19,7 @@
 #include "r_defs.h"
 #include "thingdef/thingdef.h"
 #include "features/acs-parity/acsparity.h"
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
 
 namespace zx { namespace decorateuzdoom {
@@ -139,6 +140,15 @@ ExpVal GetCVarValue(AActor *self, const QueryArgs &a)
 	return FloatVal(cvar != NULL ? cvar->GetGenericRep(CVAR_Float).Float : 0);
 }
 
+ExpVal GetCVarString(AActor *self, const QueryArgs &a)
+{
+	FBaseCVar *cvar = P_FindScriptCVar(self, a.v[0].GetName().GetChars());
+	ExpVal r;
+	r.Type = VAL_String;
+	r.String = cvar != NULL ? cvar->GetGenericRep(CVAR_String).String : "";
+	return r;
+}
+
 ExpVal GetDistance(AActor *self, const QueryArgs &a)
 {
 	AActor *target = COPY_AAPTR(self, a.Int(1));
@@ -224,31 +234,35 @@ ExpVal GetPlayerInput(AActor *self, const QueryArgs &a)
 	return IntVal(mobj != NULL ? P_PlayerInputValue(mobj->player, a.Int(0)) : 0);
 }
 
-// [Doruk-Aksoy] A layer's offset on self's player, layer 0 being the one whose state runs, as UZDoom's GetOverlayPosition.
-double OverlayPosition(AActor *self, int layer, bool y)
+// [Doruk-Aksoy] uzdoom@dfed6ac1fb: GetSpriteAngle and GetSpriteRotation, the pointed actor's in degrees, 0 with none.
+template<double ZxActorExt::*Field> ExpVal SpriteAngleField(AActor *self, const QueryArgs &a)
+{
+	AActor *mobj = COPY_AAPTR(self, a.Int(0));
+	return FloatVal(mobj != NULL ? mobj->Ext().*Field : 0);
+}
+
+// [Doruk-Aksoy] Self's player's layer, 0 being the one whose state runs, as UZDoom's overlay queries find it.
+const pspdef_t *OverlayLayer(AActor *self, int layer)
 {
 	if (self->player == NULL)
-		return 0;
+		return NULL;
 	if (layer == 0)
 		layer = P_GetCurrentPSpriteLayer();
-	const pspdef_t *psp = layer != 0 ? self->player->psprites.Find(layer) : NULL;
-	return psp != NULL ? FIXED2DBL(y ? psp->sy : psp->sx) : 0;
+	return layer != 0 ? self->player->psprites.Find(layer) : NULL;
 }
 
-ExpVal OverlayX(AActor *self, const QueryArgs &a)
+// [Doruk-Aksoy] One fixed-point field of that layer, 0 when there is none.
+template<fixed_t pspdef_t::*Field> ExpVal OverlayField(AActor *self, const QueryArgs &a)
 {
-	return FloatVal(OverlayPosition(self, a.Int(0), false));
-}
-
-ExpVal OverlayY(AActor *self, const QueryArgs &a)
-{
-	return FloatVal(OverlayPosition(self, a.Int(0), true));
+	const pspdef_t *psp = OverlayLayer(self, a.Int(0));
+	return FloatVal(psp != NULL ? FIXED2DBL(psp->*Field) : 0);
 }
 
 // [Doruk-Aksoy] uzdoom@62afe5f0a9: actor.zs, compatibility.zs and inventory_util.zs, with each one's defaults.
 const QuerySpec kQueries[] = {
 	{ "CountInv", 1, 2, true, VAL_Int, { 0, AAPTR_DEFAULT }, CountInv },
 	{ "GetCVar", 1, 1, true, VAL_Float, { 0 }, GetCVarValue },
+	{ "GetCVarString", 1, 1, true, VAL_String, { 0 }, GetCVarString },
 	{ "GetDistance", 1, 2, false, VAL_Float, { 0, AAPTR_TARGET }, GetDistance },
 	{ "GetAngle", 1, 2, false, VAL_Float, { 0, AAPTR_TARGET }, GetAngle },
 	{ "GetZAt", 0, 5, false, VAL_Float, { 0, 0, 0, 0, AAPTR_DEFAULT }, GetZAt },
@@ -258,8 +272,11 @@ const QuerySpec kQueries[] = {
 	{ "GetCrouchFactor", 0, 1, false, VAL_Float, { AAPTR_PLAYER1 }, GetCrouchFactor },
 	{ "CountProximity", 2, 4, true, VAL_Int, { 0, 0, 0, AAPTR_DEFAULT }, CountProximity },
 	{ "GetPlayerInput", 1, 2, false, VAL_Int, { 0, AAPTR_DEFAULT }, GetPlayerInput },
-	{ "OverlayX", 0, 1, false, VAL_Float, { 0 }, OverlayX },
-	{ "OverlayY", 0, 1, false, VAL_Float, { 0 }, OverlayY },
+	{ "GetSpriteAngle", 0, 1, false, VAL_Float, { AAPTR_DEFAULT }, SpriteAngleField<&ZxActorExt::SpriteAngle> },
+	{ "GetSpriteRotation", 0, 1, false, VAL_Float, { AAPTR_DEFAULT }, SpriteAngleField<&ZxActorExt::SpriteRotation> },
+	{ "OverlayX", 0, 1, false, VAL_Float, { 0 }, OverlayField<&pspdef_t::sx> },
+	{ "OverlayY", 0, 1, false, VAL_Float, { 0 }, OverlayField<&pspdef_t::sy> },
+	{ "OverlayAlpha", 0, 1, false, VAL_Float, { 0 }, OverlayField<&pspdef_t::alpha> },
 };
 
 const QuerySpec *FindQuery(FName name)
@@ -313,15 +330,179 @@ public:
 		for (unsigned i = 0; i < count; i++)
 			a.v[i] = (*ArgList)[i]->EvalExpression(self);
 		if (self == NULL)
-			return Spec->result == VAL_Int ? IntVal(0) : FloatVal(0);
+		{
+			ExpVal none = Spec->result == VAL_Int ? IntVal(0) : FloatVal(0);
+			none.Type = Spec->result;
+			return none;
+		}
 		return Spec->eval(self, a);
+	}
+};
+
+// [Doruk-Aksoy] The frame being parsed, for state(N).
+int g_parsingStateIndex = -1;
+
+// [Doruk-Aksoy] state(N): read when it runs, as the class's states are laid out only after its actions are parsed.
+class FxStateByOffset : public FxExpression
+{
+	FxExpression *Index;
+	const PClass *Cls;
+	int Base;
+
+public:
+	FxStateByOffset(FxExpression *index, int base, const FScriptPosition &pos)
+	: FxExpression(pos), Index(index), Cls(NULL), Base(base)
+	{
+	}
+
+	~FxStateByOffset()
+	{
+		SAFE_DELETE(Index);
+	}
+
+	FxExpression *Resolve(FCompileContext &ctx)
+	{
+		CHECKRESOLVED();
+		SAFE_RESOLVE(Index, ctx);
+		if (!Index->ValueType.isNumeric())
+		{
+			ScriptPosition.Message(MSG_ERROR, "state() expects a label or a number");
+			delete this;
+			return NULL;
+		}
+		Cls = ctx.cls;
+		ValueType = VAL_State;
+		return this;
+	}
+
+	ExpVal EvalExpression(AActor *self)
+	{
+		ExpVal r;
+		r.Type = VAL_State;
+		r.pointer = NULL;
+		const FActorInfo *info = Cls != NULL ? Cls->ActorInfo : NULL;
+		if (info == NULL)
+			return r;
+		const int at = ComputeStateByOffset(Base, Index->EvalExpression(self).GetInt(), info->NumOwnedStates);
+		if (at >= 0)
+			r.pointer = info->OwnedStates + at;
+		return r;
+	}
+};
+
+// [Doruk-Aksoy] ResolveState("Label"): the label as a state parameter reads it, from the actor or its weapon.
+class FxResolveState : public FxGlobalFunctionCall
+{
+public:
+	FxResolveState(FName name, FArgumentList *args, const FScriptPosition &pos)
+	: FxGlobalFunctionCall(name, args, pos)
+	{
+	}
+
+	FxExpression *Resolve(FCompileContext &ctx)
+	{
+		CHECKRESOLVED();
+		if (!ResolveArgs(ctx, 1, 1, false))
+			return NULL;
+		FxExpression *label = (*ArgList)[0];
+		const int t = label->ValueType.Type;
+		if (t == VAL_State)
+		{
+			(*ArgList)[0] = NULL;
+			delete this;
+			return label;
+		}
+		if (!label->isConstant() || (t != VAL_Name && t != VAL_String))
+		{
+			ScriptPosition.Message(MSG_ERROR, "ResolveState expects a state label");
+			delete this;
+			return NULL;
+		}
+		const FString text = label->EvalExpression(NULL).GetString();
+		FxExpression *x = (text.IsEmpty() || text.CompareNoCase("None") == 0)
+			? static_cast<FxExpression *>(new FxConstant((FState *)NULL, ScriptPosition))
+			: static_cast<FxExpression *>(new FxMultiNameState(text, ScriptPosition));
+		delete this;
+		return x->Resolve(ctx);
 	}
 };
 
 } // namespace
 
+bool TakesNameFirst(FName name)
+{
+	// [Doruk-Aksoy] CheckClass's class<Actor> parameter is read as UZDoom's ParseParameter reads it, a bare word included.
+	if (name == NAME_CheckClass)
+	{
+		return true;
+	}
+	const QuerySpec *spec = FindQuery(name);
+	return spec != NULL && spec->firstIsName;
+}
+
+void SetParsingStateIndex(int index)
+{
+	g_parsingStateIndex = index;
+}
+
+int ParsingStateIndex()
+{
+	return g_parsingStateIndex;
+}
+
+FxExpression *CreateStateByOffset(FxExpression *index, const FScriptPosition &pos)
+{
+	if (g_parsingStateIndex < 0)
+	{
+		delete index;
+		return NULL;
+	}
+	if (index->isConstant() && index->EvalExpression(NULL).GetInt() == 0)
+	{
+		delete index;
+		return new FxConstant((FState *)NULL, pos);
+	}
+	return new FxStateByOffset(index, g_parsingStateIndex, pos);
+}
+
+FxExpression *CreateJumpOffset(FxExpression *index, const FScriptPosition &pos)
+{
+	if (index == NULL)
+		return new FxConstant((FState *)NULL, pos);
+	if (index->ValueType.Type == VAL_State)
+		return index;
+	if (g_parsingStateIndex < 0)
+	{
+		delete index;
+		return NULL;
+	}
+	if (!index->ValueType.isNumeric())
+	{
+		pos.Message(MSG_ERROR, "A jump offset must be a number");
+		delete index;
+		return new FxConstant((FState *)NULL, pos);
+	}
+	if (!index->isConstant())
+		return new FxStateByOffset(index, g_parsingStateIndex, pos);
+	const int offset = index->EvalExpression(NULL).GetInt();
+	delete index;
+	if (offset < 0)
+		pos.Message(MSG_ERROR, "State index must be positive");
+	// [Doruk-Aksoy] A constant past 0 is the frame that many on, checked against the class's states once they are laid out, as a bare number is.
+	if (offset <= 0)
+		return new FxConstant((FState *)NULL, pos);
+	return new FxStateByIndex(g_parsingStateIndex + offset, pos);
+}
+
+bool IsActorMethodName(FName name)
+{
+	return FindQuery(name) != NULL || ComputeIsOldActorMethod(name.GetChars());
+}
+
 FxExpression *CreateGlobalCall(FName name, FArgumentList *args, const FScriptPosition &pos)
 {
+	if (stricmp(name.GetChars(), "ResolveState") == 0)
+		return new FxResolveState(name, args, pos);
 	const MathSpec math = ComputeMathSpec(name.GetChars());
 	if (math.op != kMathNone)
 		return new FxUZDoomMath(name, args, pos, math);

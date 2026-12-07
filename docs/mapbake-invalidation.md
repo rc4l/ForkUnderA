@@ -91,7 +91,8 @@ deserves its own investigation.
 
 - **`fuactl launch` does not set `fua_vulkan`.** An instance launched without
   `--cvar fua_vulkan=1` runs pure GL, `fua_frametimes` reports "not enough frames", and every
-  backend counter sits frozen at zero while the engine looks perfectly healthy.
+  backend counter sits frozen at zero while the engine looks perfectly healthy. (Gone with GL (Legacy):
+  every launch now runs the backend, and `fua_vulkan` no longer exists.)
 - **`sim.pause {"on":false}` used to pause.** `sim.pause` ignored its argument and always set
   `paused = 1`, answering `{"paused":1}` -- and `GetInt` cannot parse `false` anyway. A frozen sim is
   exactly the state in which moving sectors and animated lights read as "no difference". Both halves

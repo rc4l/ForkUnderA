@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Psprite layers · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html" class="active" aria-current="page">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="psprite-layers">Psprite layers</h1>
+<p>A <strong>psprite</strong> (&quot;player sprite&quot;) is one of the sprites drawn in front of the player's view — the
+weapon in their hands, its muzzle flash, the Strife targeter reticles. Each psprite lives on a
+numbered <strong>layer</strong>.</p>
+<p>Stock Zandronum has exactly five psprites, in a fixed array: the weapon, its flash, and three
+targeter slots. There is no way for a mod to add a sixth. ZandroX replaces that array with a
+container addressed by <strong>layer id</strong>, so a weapon can create as many layers as it wants at
+whatever ids it likes, and the <a href="#see-also"><code>A_Overlay</code> family</a> manipulates them.</p>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX only.</strong> Neither the layer model nor the <code>A_Overlay</code> family exists in Zandronum 3.2.</p>
+<p><strong>Works in netgames.</strong> A player's client runs its own weapon's states, overlays included, as it
+always ran the weapon layer. A jump only the server can decide (<code>A_Jump</code>, <code>A_JumpIf</code> and the
+like) reaches the client from the server, on any layer; a client still behind the server first
+runs its layer up to the frame that jumped, so it skips none of the frames before it. Other
+players' layers are never sent, since nobody sees another player's weapon.</p>
+</blockquote>
+<h2 id="layer-ids">Layer ids</h2>
+<p>A layer id is any <code>int</code>. Five ids are reserved by the engine:</p>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Layer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PSP_WEAPON</code></td>
+<td><code>1</code></td>
+<td>The ready weapon's own sprite.</td>
+</tr>
+<tr>
+<td><code>PSP_FLASH</code></td>
+<td><code>1000</code></td>
+<td>The weapon's muzzle flash (what <code>A_GunFlash</code> sets).</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>2147483645</code></td>
+<td>Strife targeter, centre.</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>2147483646</code></td>
+<td>Strife targeter, left.</td>
+</tr>
+<tr>
+<td>—</td>
+<td><code>2147483647</code></td>
+<td>Strife targeter, right. The highest layer number there is.</td>
+</tr>
+</tbody>
+</table>
+<p>These values match GZDoom's, so a layer number copied out of a GZDoom mod lands in the same
+place relative to the weapon.</p>
+<p><strong>Use ids <code>2</code> and up, or <code>-2</code> and down.</strong> This is GZDoom's recommendation and it applies here
+too: it keeps clear of the reserved ids, including <code>-1</code>, which GZDoom reserves as
+<code>PSP_STRIFEHANDS</code> for Strife's burning-hands effect. ZandroX does <strong>not</strong> reserve <code>-1</code> — its
+<code>A_ItBurnsItBurns</code> drives the weapon layer directly — so <code>-1</code> works in this engine, but a mod
+that uses it will misbehave if it is ever run under GZDoom.</p>
+<p>Layer <code>0</code> is not a real layer. Passing <code>0</code> as the <code>layer</code> argument of any <code>A_Overlay</code> function
+means <strong>&quot;the layer whose state is currently executing&quot;</strong> — see
+<a href="OverlayID.html">OverlayID</a>. Outside a psprite state action there is no such layer, and the call
+does nothing.</p>
+<h2 id="draw-order">Draw order</h2>
+<p>Layers are drawn in <strong>ascending id order</strong>, so a higher id draws <em>in front of</em> a lower one:</p>
+<ul>
+<li>An overlay at id <code>2</code>..<code>999</code> draws <strong>in front of the weapon</strong> but <strong>behind the flash</strong>.</li>
+<li>An overlay at id <code>1001</code> or above draws <strong>in front of the flash</strong>.</li>
+<li>A <strong>negative</strong> id draws <strong>behind the weapon</strong> — useful for a left hand, a shield, or a
+backdrop the weapon sits on top of.</li>
+</ul>
+<p>The three targeter layers are drawn in a separate later pass and always sit in front of
+everything else.</p>
+<h2 id="layer-lifetime">Layer lifetime</h2>
+<p>A layer is created by <a href="A_Overlay.html"><code>A_Overlay</code></a> and disappears on any of these:</p>
+<ul>
+<li>
+<p><strong>Its state chain ends.</strong> An overlay whose state sequence reaches <code>Stop</code> removes itself. This
+is the normal way to end an overlay, and it is the difference between an overlay and a
+reserved layer: the weapon and flash layers persist with no state.</p>
+</li>
+<li>
+<p><strong><a href="A_Overlay.html"><code>A_Overlay</code></a> is called on it with no state</strong>, which removes it explicitly.</p>
+</li>
+<li>
+<p><strong><a href="A_ClearOverlays.html"><code>A_ClearOverlays</code></a></strong> removes it as part of a range.</p>
+</li>
+<li>
+<p><strong>The weapon goes away.</strong> Switching weapons, dropping the weapon, and dying clear every
+overlay but the ones the player class's own states made, which last until they end or are
+cleared, and run with no weapon up. Overlays are cleared <em>before</em> the incoming weapon's Select
+state runs, so a weapon may create overlays from Select.</p>
+<blockquote>
+<p><strong>Differs from UZDoom.</strong> There, an overlay a <code>CustomInventory</code> item created persists until the
+item goes away. ZandroX clears it on weapon switch like a weapon's.</p>
+</blockquote>
+</li>
+</ul>
+<h2 id="where-these-functions-can-be-called-from">Where these functions can be called from</h2>
+<p>The <code>A_Overlay</code> family is defined on <code>Actor</code>, as in UZDoom, so it can be called from the states of
+a weapon, any other inventory item, including <code>CustomInventory</code>, or the player class itself. It
+does nothing when the calling actor has no player attached.</p>
+<h2 id="what-a-layer-carries">What a layer carries</h2>
+<p>Beyond the sprite and frame every psprite has always had, each layer owns:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Set by</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Offset (<code>x</code>, <code>y</code>)</td>
+<td><a href="A_OverlayOffset.html"><code>A_OverlayOffset</code></a></td>
+<td><code>(0, 0)</code></td>
+</tr>
+<tr>
+<td>Scale (<code>x</code>, <code>y</code>)</td>
+<td><a href="A_OverlayScale.html"><code>A_OverlayScale</code></a></td>
+<td><code>(1, 1)</code></td>
+</tr>
+<tr>
+<td>Turn</td>
+<td><a href="A_OverlayRotate.html"><code>A_OverlayRotate</code></a></td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td>Pivot and its corner</td>
+<td><a href="A_OverlayPivot.html"><code>A_OverlayPivot</code></a>, <a href="A_OverlayPivotAlign.html"><code>A_OverlayPivotAlign</code></a></td>
+<td><code>(0, 0)</code> from the top left</td>
+</tr>
+<tr>
+<td>Corner shifts</td>
+<td><a href="A_OverlayVertexOffset.html"><code>A_OverlayVertexOffset</code></a></td>
+<td>none</td>
+</tr>
+<tr>
+<td>Translation</td>
+<td><a href="A_OverlayTranslation.html"><code>A_OverlayTranslation</code></a></td>
+<td>none</td>
+</tr>
+<tr>
+<td>Alpha</td>
+<td><a href="A_OverlayAlpha.html"><code>A_OverlayAlpha</code></a></td>
+<td><code>1.0</code>, but unused — the weapon's alpha is drawn</td>
+</tr>
+<tr>
+<td>Render style</td>
+<td><a href="A_OverlayRenderStyle.html"><code>A_OverlayRenderStyle</code></a></td>
+<td>unset — the weapon's style is drawn</td>
+</tr>
+<tr>
+<td><code>PSPF_</code> flags</td>
+<td><a href="A_OverlayFlags.html"><code>A_OverlayFlags</code></a></td>
+<td><code>PSPF_ADDWEAPON</code>, <code>PSPF_ADDBOB</code>, <code>PSPF_POWDOUBLE</code>, <code>PSPF_CVARFAST</code>, <code>PSPF_PIVOTPERCENT</code></td>
+</tr>
+</tbody>
+</table>
+<p>A new overlay therefore <strong>follows the weapon by default</strong>: <code>PSPF_ADDWEAPON</code> and <code>PSPF_ADDBOB</code>
+are already set, so it moves with the gun and sways with the player's bob, sitting at the
+weapon's position until <a href="A_OverlayOffset.html"><code>A_OverlayOffset</code></a> moves it. It also speeds up
+with <code>PowerDoubleFiringSpeed</code> and <code>sv_fastweapons</code>, as the weapon does. This matches UZDoom.
+Clear <code>PSPF_ADDWEAPON</code> and <code>PSPF_ADDBOB</code> if you want an overlay pinned to the screen instead.</p>
+<p>The overlay is drawn with the weapon's alpha and render style rather than its own until
+<code>PSPF_ALPHA</code> or <code>PSPF_RENDERSTYLE</code> is set.</p>
+<p>The reserved weapon and flash layers ignore the flags entirely and behave exactly as they always
+have, which is why adding this feature changed nothing about existing weapons.</p>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p>The layer container, the reserved-id remapping, and the per-layer render state are in
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/p_pspr.cpp"><code>p_pspr.cpp</code></a> and
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/p_pspr.h"><code>p_pspr.h</code></a>; the drawing pass is in
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/sprites/pspritebuild.cpp"><code>features/sprites/pspritebuild.cpp</code></a>, its
+corners from
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/sprites/computation/pspritequad_compute.cpp"><code>features/sprites/computation/pspritequad_compute.cpp</code></a>.
+The branch-heavy decisions are extracted into
+<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/computation/psprite_overlay_compute.cpp"><code>computation/psprite_overlay_compute.cpp</code></a>
+with colocated tests. A jump on an overlay reaches clients as <code>FuaSetPlayerPSpriteLayer</code>
+(<a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/protocolspec/spec.misc.txt"><code>protocolspec/spec.misc.txt</code></a>).</p>
+<p>Introduced in <a href="https://github.com/rc4l/ZandroX/pull/44">#44</a>.</p>
+<h2 id="see-also">See also</h2>
+<table>
+<thead>
+<tr>
+<th>The <code>A_Overlay</code> family</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="A_Overlay.html">A_Overlay</a></td>
+<td><a href="A_OverlayFlags.html">A_OverlayFlags</a></td>
+</tr>
+<tr>
+<td><a href="A_ClearOverlays.html">A_ClearOverlays</a></td>
+<td><a href="A_OverlayOffset.html">A_OverlayOffset</a></td>
+</tr>
+<tr>
+<td><a href="OverlayID.html">OverlayID</a></td>
+<td><a href="A_OverlayScale.html">A_OverlayScale</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayAlpha.html">A_OverlayAlpha</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayRotate.html">A_OverlayRotate</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayPivot.html">A_OverlayPivot</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></td>
+</tr>
+<tr>
+<td></td>
+<td><a href="A_OverlayTranslation.html">A_OverlayTranslation</a></td>
+</tr>
+</tbody>
+</table>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Sticking.html"><span>Previous</span>Sticking in ACS</a><a class="pn next" href="../decorate/A_Overlay.html"><span>Next</span>A_Overlay</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/Psprite_layers.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#layer-ids">Layer ids</a></li><li class="l2"><a href="#draw-order">Draw order</a></li><li class="l2"><a href="#layer-lifetime">Layer lifetime</a></li><li class="l2"><a href="#where-these-functions-can-be-called-from">Where these functions can be called from</a></li><li class="l2"><a href="#what-a-layer-carries">What a layer carries</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

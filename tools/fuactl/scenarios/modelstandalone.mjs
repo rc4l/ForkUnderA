@@ -1,4 +1,4 @@
-// [rc4l] A voxel model straight ahead and two more seen only in a line mirror, GL against Vulkan in standalone mode: exit 0 when standalone draws all three as GL does, rather than leaving solid models to a GL list it never draws.
+// [rc4l] A voxel model straight ahead and two more seen only in a line mirror, UZDoom against ours: exit 0 when ours draws all three as UZDoom does.
 //
 // usage:  node scenarios/modelstandalone.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -53,7 +53,7 @@ export const BOXES = { MAP01: {
   mirrorRight: { box: [0.552, 0.48, 0.595, 0.56], ceiling: 3 },
 } };
 
-export const SIDES = [{ name: "gl", gl: true }, { name: "standalone", cvars: { fua_dg_standalone: 1 } }];
+export const SIDES = [{ name: "uz", uzdoom: true }, { name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "modelstandalone", wad: buildModelStandaloneWad(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

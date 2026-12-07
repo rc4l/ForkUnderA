@@ -1,4 +1,4 @@
-// [rc4l] A double sky (MAPINFO doublesky), GL against Vulkan: exit 0 when Vulkan draws sky2 with sky1 over it as a second layer, its see-through texels showing sky2, as GL's sky portal does.
+// [rc4l] A double sky (MAPINFO doublesky), UZDoom against ours: exit 0 when Vulkan draws sky2 with sky1 over it as a second layer, its see-through texels showing sky2, as UZDoom's sky portal does.
 //
 // usage:  node scenarios/skydouble.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

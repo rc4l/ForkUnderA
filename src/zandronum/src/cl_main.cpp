@@ -167,6 +167,8 @@
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"   // [Doruk-Aksoy] A_SoundPitch's and startTime's wire values
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
+#include "features/burrow/burrow.h"   // [MGOOOOOO] FuaThingBurrow's run
+#include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's stick
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
@@ -186,6 +188,7 @@
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
+#include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -4337,6 +4340,8 @@ void ServerCommands::SpawnPlayer::Execute()
 	{
 		if ( pOldActor != NULL )
 		{
+			// [MGOOOOOO] features/sticky: what is stuck to the old body stays on the corpse.
+			zx::sticky::RespawnScope fuaRespawn;
 			DObject::StaticPointerSubstitution (pOldActor, pPlayer->mo);
 			// PointerSubstitution() will also affect the bodyque, so undo that now.
 			for (int ii=0; ii < BODYQUESIZE; ++ii)
@@ -5010,37 +5015,79 @@ static void client_SetPlayerPieces( BYTESTREAM_s *pByteStream )
 
 //*****************************************************************************
 //
-void ServerCommands::SetPlayerPSprite::Execute()
+// [Doruk-Aksoy] The weapon's or, on an overlay, the player class's state a psprite command names, NULL (with a warning) when this client cannot take it; SetPlayerPSprite's and FuaSetPlayerPSpriteLayer's.
+static FState *client_PSpriteState( player_t *player, const PClass *stateOwner, int offset, const char *command, int layer, PSpriteLine *line = NULL )
 {
 	// Not in a level; nothing to do (shouldn't happen!)
 	if ( gamestate != GS_LEVEL )
-		return;
-
-	if ( player->ReadyWeapon == NULL )
-		return;
+		return NULL;
 
 	if ( stateOwner->ActorInfo == NULL )
-		return;
+		return NULL;
+
+	const PSpriteLine taken = ComputePSpriteLine( P_IsReservedPSpriteLayer( layer ),
+		player->ReadyWeapon != NULL && player->ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ),
+		player->mo != NULL && player->mo->GetClass()->IsDescendantOf( stateOwner ));
+	if ( player->ReadyWeapon == NULL && taken != kPSpriteLinePawn )
+		return NULL;
+	if ( line != NULL )
+		*line = taken;
 
 	FState *pNewState = stateOwner->ActorInfo->OwnedStates + offset;
 
 	// [BB] The offset is only guaranteed to work if the actor owns the state.
 	if ( stateOwner->ActorInfo->OwnsState( pNewState ) == false )
 	{
-		CLIENT_PrintWarning( "SetPlayerPSprite: %s does not own its state at offset %d\n",
-		                     stateOwner->TypeName.GetChars(), offset );
+		CLIENT_PrintWarning( "%s: %s does not own its state at offset %d\n",
+		                     command, stateOwner->TypeName.GetChars(), offset );
+		return NULL;
 	}
 	// [BB] Don't switch to a state belonging to a completely unrelated actor.
-	else if ( player->ReadyWeapon->GetClass()->IsDescendantOf ( stateOwner ) == false )
+	if ( taken == kPSpriteLineNone )
 	{
-		CLIENT_PrintWarning( "SetPlayerPSprite: %s is not a descendant of %s\n",
-		                     player->ReadyWeapon->GetClass()->TypeName.GetChars(), stateOwner->TypeName.GetChars() );
+		CLIENT_PrintWarning( "%s: %s is not a descendant of %s\n",
+		                     command, player->ReadyWeapon->GetClass()->TypeName.GetChars(), stateOwner->TypeName.GetChars() );
+		return NULL;
 	}
-	else
+	return pNewState;
+}
+
+//*****************************************************************************
+//
+void ServerCommands::SetPlayerPSprite::Execute()
+{
+	// [overlay] Decode the compact wire position back into a reserved layer id.
+	const int layer = position == 1 ? ps_flash : ps_weapon;
+	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "SetPlayerPSprite", layer );
+	if ( pNewState != NULL )
+		P_SetPsprite( player, layer, pNewState );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] A jump on one of the player's overlay layers.
+void ServerCommands::FuaSetPlayerPSpriteLayer::Execute()
+{
+	PSpriteLine line = kPSpriteLineNone;
+	FState *pNewState = client_PSpriteState( player, stateOwner, offset, "FuaSetPlayerPSpriteLayer", layer, &line );
+	if ( pNewState == NULL )
+		return;
+	// [Doruk-Aksoy] A layer this client has not made yet takes its owner from the state's line, as the server's A_Overlay did.
+	pspdef_t *psp = player->psprites.Find( layer );
+	if ( psp == NULL )
+		player->psprites[layer].pawnOwned = line == kPSpriteLinePawn;
+	// [Doruk-Aksoy] A client behind the server walks its layer to the state that jumped, running the frames between as the server did, before it jumps.
+	FState *pFrom = fromOffset >= 0 ? stateOwner->ActorInfo->OwnedStates + fromOffset : NULL;
+	if ( pFrom != NULL && stateOwner->ActorInfo->OwnsState( pFrom ))
 	{
-		// [overlay] Decode the compact wire position back into a reserved layer id.
-		P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, pNewState );
+		const auto next = []( const FState *s ) { return s->GetNextState(); };
+		for ( int i = 0; i < 64 && psp != NULL && psp->state != NULL && ComputeStepsToState( psp->state, pFrom, next, 64 ) > 0; i++ )
+		{
+			P_SetPsprite( player, layer, psp->state->GetNextState() );
+			psp = player->psprites.Find( layer );
+		}
 	}
+	P_SetPsprite( player, layer, pNewState );
 }
 
 //*****************************************************************************
@@ -6152,6 +6199,19 @@ void ServerCommands::SetThingProperty::Execute()
 		actor->ThruBits = static_cast<DWORD>( value );
 		break;
 
+	// [MGOOOOOO] features/burrow: the client burrows its own copy of a bouncer on the server's properties.
+	case APROP_FUA_BurrowDistance:
+	case APROP_FUA_BurrowEnterTime:
+	case APROP_FUA_BurrowExitTime:
+	case APROP_FUA_BurrowCount:
+		zx::burrow::SetProperty( actor, property, value );
+		break;
+
+	// [MGOOOOOO] features/sticky: the client draws it for its own view at the server's StickHostAlpha.
+	case APROP_FUA_StickHostAlpha:
+		zx::sticky::SetHostAlpha( actor, value );
+		break;
+
 	// [rc4l] features/quake-movement. Range-checked on receipt too: the server is trusted, but a
 	// value outside the enum would put local prediction on a movement model that doesn't exist.
 	case APROP_MvType:
@@ -6430,6 +6490,11 @@ void ServerCommands::SetThingSpriteOrientation::Execute()
 		actor->SetExt( &ZxActorExt::SpriteOffsetX, offsetx );
 		actor->SetExt( &ZxActorExt::SpriteOffsetY, offsety );
 	}
+	if ( ContainsSpriteAngles() )
+	{
+		actor->SetExt( &ZxActorExt::SpriteAngle, spriteangle );
+		actor->SetExt( &ZxActorExt::SpriteRotation, spriterotation );
+	}
 }
 
 //*****************************************************************************
@@ -6452,6 +6517,10 @@ void ServerCommands::SetThingSize::Execute()
 		fixed_t newhitheight = ContainsHitheight() ? hitheight : actor->projectilepassheight;
 		actor->SetHitSize( newhitradius, newhitheight );
 	}
+
+	// [MGOOOOOO] features/hitshape: the side count, present only while the server has debug explosions enabled.
+	if ( ContainsHitsides() )
+		actor->SetHitSides( hitsides );
 }
 
 //*****************************************************************************
@@ -8379,6 +8448,35 @@ void ServerCommands::FuaSoundActorAt::Execute()
 	if ( ifNotPlaying && S_IsActorPlayingSomething( actor, channel & 7, S_FindSound( sound )))
 		return;
 	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ), false, pitch, ComputeStartTimeFromWire( startTime ));
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingBurrow::Execute()
+{
+	// [MGOOOOOO] features/burrow: the server's burrow for this missile, which the client's copy follows from here.
+	zx::burrow::WireRun run;
+	run.x = x; run.y = y; run.z = z;
+	run.vx = velX; run.vy = velY; run.vz = velZ;
+	run.gravity = gravity;
+	run.outcome = outcome; run.faces = faces; run.sides = sides;
+	run.uEntry = uEntry; run.uIn = uIn; run.uOutStart = uOutStart; run.uOut = uOut; run.uExit = uExit;
+	run.tIn = tIn; run.tOutStart = tOutStart; run.tOut = tOut; run.t = t;
+	run.flags = flags;
+	zx::burrow::ApplyFromServer( actor, run );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingStick::Execute()
+{
+	// [MGOOOOOO] features/sticky: the server's stick (or release) for this actor, which the client's copy rides on its own copy of the host.
+	zx::sticky::WireStick stick;
+	stick.anchor = anchor; stick.stuckTo = stuckTo; stick.flags = flags;
+	stick.ref = ref; stick.line = line;
+	stick.ox = offsetX; stick.oy = offsetY; stick.oz = offsetZ;
+	stick.angle = static_cast<uint32_t>( angle ); stick.tics = tics;
+	zx::sticky::ApplyFromServer( actor, stick );
 }
 
 //*****************************************************************************

@@ -66,6 +66,7 @@ void FMapInfoParser::ParseSkill ()
 	skill.FastMonsters = false;
 	skill.SlowMonsters = false;
 	skill.SpawnMulti = false;		// [rc4l] uzdoom skill flag
+	skill.SpawnMultiCoopOnly = false;	// [Doruk-Aksoy] uzdoom@afcd38907c
 	skill.InstantReaction = false;	// [rc4l] uzdoom skill flag
 	skill.NoMenu = false;			// [rc4l] uzdoom@80e9763d6
 	skill.HealthFactor = FRACUNIT;	// [rc4l] uzdoom@f7cdb28ea
@@ -129,6 +130,10 @@ void FMapInfoParser::ParseSkill ()
 		{
 			skill.SpawnMulti = true;
 		}
+		else if (sc.Compare ("spawnmulticooponly"))	// [Doruk-Aksoy] uzdoom@afcd38907c
+		{
+			skill.SpawnMultiCoopOnly = true;
+		}
 		else if (sc.Compare ("instantreaction"))	// [rc4l] uzdoom skill flag
 		{
 			skill.InstantReaction = true;
@@ -139,11 +144,14 @@ void FMapInfoParser::ParseSkill ()
 		}
 		else if (sc.Compare ("healthfactor"))		// [rc4l] uzdoom@f7cdb28ea
 		{
+			// [Doruk-Aksoy] Read after its '=', as uzdoom@f7cdb28eac and every other key here do.
+			ParseAssign();
 			sc.MustGetFloat ();
 			skill.HealthFactor = FLOAT2FIXED(sc.Float);
 		}
 		else if (sc.Compare ("kickbackfactor"))		// [rc4l] uzdoom@7267e608c
 		{
+			ParseAssign();
 			sc.MustGetFloat ();
 			skill.KickbackFactor = FLOAT2FIXED(sc.Float);
 		}
@@ -383,6 +391,9 @@ int G_SkillProperty(ESkillProperty prop)
 		case SKILLP_SpawnMulti:		// [rc4l] uzdoom skill flag
 			return AllSkills[gameskill].SpawnMulti;
 
+		case SKILLP_SpawnMultiCoopOnly:	// [Doruk-Aksoy] uzdoom@afcd38907c
+			return AllSkills[gameskill].SpawnMultiCoopOnly;
+
 		case SKILLP_InstantReaction:	// [rc4l] uzdoom skill flag
 			return AllSkills[gameskill].InstantReaction;
 
@@ -499,6 +510,7 @@ FSkillInfo &FSkillInfo::operator=(const FSkillInfo &other)
 	FastMonsters = other.FastMonsters;
 	SlowMonsters = other.SlowMonsters;
 	SpawnMulti = other.SpawnMulti;			// [rc4l] uzdoom skill flag
+	SpawnMultiCoopOnly = other.SpawnMultiCoopOnly;	// [Doruk-Aksoy] uzdoom@afcd38907c
 	InstantReaction = other.InstantReaction;	// [rc4l] uzdoom skill flag
 	NoMenu = other.NoMenu;					// [rc4l] uzdoom@80e9763d6
 	HealthFactor = other.HealthFactor;		// [rc4l] uzdoom@f7cdb28ea

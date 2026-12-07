@@ -41,6 +41,7 @@
 */
 
 #include "m_random.h"
+#include "zstring.h"
 
 #define CHECKRESOLVED() if (isresolved) return this; isresolved=true;
 #define SAFE_DELETE(p) if (p!=NULL) { delete p; p=NULL; }
@@ -61,12 +62,15 @@ struct FCompileContext
 	const PClass *cls;
 	bool lax;
 	bool isconst;
+	// [Doruk-Aksoy] In a weapon's or an item's state, where self is the player and cls only the state's owner.
+	bool selfAmbiguous;
 
 	FCompileContext(const PClass *_cls = NULL, bool _lax = false, bool _isconst = false)
 	{
 		cls = _cls;
 		lax = _lax;
 		isconst = _isconst;
+		selfAmbiguous = false;
 	}
 
 	PSymbol *FindInClass(FName identifier)
@@ -94,10 +98,20 @@ struct ExpVal
 		double Float;
 		void *pointer;
 	};
+	FString String;	// [Doruk-Aksoy] VAL_String's text.
+
+	// [Doruk-Aksoy] A string's text, or a name's as written, None being empty.
+	FString GetString() const
+	{
+		if (Type == VAL_String || (Type == VAL_Name && String.IsNotEmpty()))
+			return String;
+		return (Type == VAL_Name && ENamedName(Int) != NAME_None) ? FString(FName(ENamedName(Int)).GetChars()) : FString();
+	}
 
 	int GetInt() const
 	{
-		return Type == VAL_Int? Int : Type == VAL_Float? int(Float) : 0;
+		// [Doruk-Aksoy] A pointer gives its truth, so A_JumpIf(stateinfo, ...) jumps as if (stateinfo) does.
+		return Type == VAL_Int? Int : Type == VAL_Float? int(Float) : Type == VAL_Object? int(pointer != NULL) : 0;
 	}
 
 	double GetFloat() const
@@ -107,7 +121,8 @@ struct ExpVal
 
 	bool GetBool() const
 	{
-		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : false;
+		// [Doruk-Aksoy] A pointer is true when it points at something, as UZDoom's if (invoker) reads.
+		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : Type == VAL_Object? pointer != NULL : false;
 	}
 	
 	template<class T> T *GetPointer() const
@@ -127,7 +142,7 @@ struct ExpVal
 
 	FName GetName() const
 	{
-		return Type == VAL_Name? ENamedName(Int) : NAME_None;
+		return Type == VAL_Name? ENamedName(Int) : (Type == VAL_String && String.IsNotEmpty()) ? FName(String) : NAME_None;
 	}
 	
 	FState *GetState() const
@@ -149,6 +164,9 @@ struct ExpVal
 //
 //==========================================================================
 
+// [Doruk-Aksoy] self, invoker or stateinfo (features/decorate-uzdoom/implicitpointers).
+namespace zx { namespace decorateuzdoom { class FxImplicitPointer; } }
+
 class FxExpression
 {
 protected:
@@ -165,6 +183,10 @@ public:
 	virtual ExpVal EvalExpression (AActor *self);
 	virtual bool isConstant() const;
 	virtual void RequestAddress();
+	// [Doruk-Aksoy] The node as a class member or an array element, for a { } block's assignments (the engine has no RTTI).
+	virtual class FxClassMember *AsClassMember() { return NULL; }
+	virtual class FxArrayElement *AsArrayElement() { return NULL; }
+	virtual zx::decorateuzdoom::FxImplicitPointer *AsImplicitPointer() { return NULL; }
 
 	FScriptPosition ScriptPosition;
 	FExpressionType ValueType;
@@ -470,6 +492,7 @@ public:
 
 class FxCompareEq : public FxBinary
 {
+	int Kind;	// [Doruk-Aksoy] A zx::decorateuzdoom::EqKind.
 public:
 
 	FxCompareEq(int, FxExpression*, FxExpression*);
@@ -660,9 +683,14 @@ public:
 	FxExpression *classx;
 	PSymbolVariable *membervar;
 	bool AddressRequested;
+	// [Doruk-Aksoy] The class self must be of for membervar's offset to hold, set where self is ambiguous, else NULL.
+	const PClass *ownerCheck;
+	// [Doruk-Aksoy] The NativeField membervar is, read as the double UZDoom keeps of what was written, else kNativeFieldNone (features/decorate-uzdoom/exactvalues).
+	int exactField;
 
-	FxClassMember(FxExpression*, PSymbolVariable*, const FScriptPosition&);
+	FxClassMember(FxExpression*, PSymbolVariable*, const FScriptPosition&, const PClass *owner = NULL);
 	~FxClassMember();
+	FxClassMember *AsClassMember() { return this; }
 	FxExpression *Resolve(FCompileContext&);
 	void RequestAddress();
 	ExpVal EvalExpression (AActor *self);
@@ -697,6 +725,7 @@ public:
 
 	FxArrayElement(FxExpression*, FxExpression*);
 	~FxArrayElement();
+	FxArrayElement *AsArrayElement() { return this; }
 	FxExpression *Resolve(FCompileContext&);
 	//void RequestAddress();
 	ExpVal EvalExpression (AActor *self);
@@ -847,6 +876,9 @@ public:
 
 
 FxExpression *ParseExpression (FScanner &sc, PClass *cls);
+// [Doruk-Aksoy] An expression parsed but left unresolved, for a { } block that resolves its tree with the class's other expressions.
+FxExpression *ParseExpressionUnresolved (FScanner &sc, PClass *cls);
+FxExpression *ParseFunctionCall (FScanner &sc, PClass *cls, FName name);
 
 
 #endif

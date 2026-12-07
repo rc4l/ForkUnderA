@@ -64,6 +64,8 @@
 #include "team.h"
 #include "features/damage-tint/damagetint.h"	// [rc4l] mugshot damage tint
 #include "features/sbarinfo-snap/computation/hudsnap_compute.h"	// [MGOOOOOO] fine art starts on a whole pixel
+#include "features/sbarinfo-flow/computation/sbarinfoflow_compute.h"	// [Doruk-Aksoy] IfCVarInt, IfWaterLevel, IfInvulnerable
+#include "c_cvars.h"	// [Doruk-Aksoy] IfCVarInt
 
 #define ARTIFLASH_OFFSET (statusBar->invBarOffset+6)
 enum

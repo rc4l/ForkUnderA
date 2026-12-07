@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texture shaders in GLDEFS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html" class="active" aria-current="page">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="texture-shaders-in-gldefs">Texture shaders in GLDEFS</h1>
+<pre><code>HardwareShader [Texture | Flat | Sprite] &lt;name&gt;
+{
+	Shader &quot;&lt;lump&gt;&quot;
+	Speed &lt;float&gt;
+	Texture &lt;name&gt; &quot;&lt;texture&gt;&quot;
+	Define &lt;NAME&gt; [= &quot;&lt;value&gt;&quot;]
+	DisableAlphaTest
+	Material &lt;normal | specular | pbr | ...&gt;
+	fua_ProcessLighting &lt;zandronum | uzdoom&gt;
+	fua_Name &quot;&lt;set&gt;&quot;
+	fua_Uniform &lt;type&gt; &lt;name&gt; [= &lt;values&gt; | = cvar &lt;cvar&gt;]
+}
+
+Material [Texture | Flat | Sprite] &lt;name&gt;
+{
+	Brightmap &lt;texture&gt;
+	Normal &lt;texture&gt;
+	Specular &lt;texture&gt;
+	Metallic &lt;texture&gt;
+	Roughness &lt;texture&gt;
+	AO &lt;texture&gt;
+	Glossiness &lt;float&gt;
+	SpecularLevel &lt;float&gt;
+	Shader &quot;&lt;lump&gt;&quot;
+	Speed, Texture, Define, DisableAlphaTest, DisableFullbright, NoMipmap, ThisWad, IWad
+}
+</code></pre>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><code>Shader</code> and <code>Speed</code> are Zandronum's. <code>Texture</code>, <code>Define</code>, <code>DisableAlphaTest</code>, <code>Material</code> and the
+<code>Material</code> block are UZDoom's. <strong><code>fua_ProcessLighting</code>, <code>fua_Name</code> and <code>fua_Uniform</code> are ZandroX only</strong>.</p>
+<p>Zandronum 3.3's <code>Process</code> and GZDoom's <code>ProcessTexel</code> draw on GL and Vulkan. Everything else UZDoom
+added (<code>SetupMaterial</code>, <code>ProcessMaterial</code>, <code>GetTexCoord</code>, <code>Texture</code> lines, <code>Material</code> blocks and their
+light models) and <code>fua_Uniform</code> draw on Vulkan only; GL draws those textures without their shader.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>A texture shader replaces how a texture, flat or sprite is coloured. Its lump defines one of these, and
+the first found, in this order, is the one called:</p>
+<table>
+<thead>
+<tr>
+<th>Entry</th>
+<th>Written for</th>
+<th>What the engine does with it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>void SetupMaterial(inout Material material)</code></td>
+<td>UZDoom</td>
+<td>Fills the material (colour, normal, bright, glow, the type's maps); the engine lights it.</td>
+</tr>
+<tr>
+<td><code>Material ProcessMaterial()</code></td>
+<td>GZDoom 3.x</td>
+<td>Returns the material; lit without its glow or bright layer, as UZDoom does.</td>
+</tr>
+<tr>
+<td><code>vec2 GetTexCoord()</code></td>
+<td>UZDoom</td>
+<td>Where the texture and its maps are read; the engine fills the material there.</td>
+</tr>
+<tr>
+<td><code>vec4 ProcessTexel()</code></td>
+<td>GZDoom and UZDoom</td>
+<td>Returns the surface's colour, and the engine lights it afterwards like any texture.</td>
+</tr>
+<tr>
+<td><code>vec4 Process(vec4 color)</code></td>
+<td>Zandronum 3.3 and GZDoom 1.x</td>
+<td>Depends on <code>fua_ProcessLighting</code>, below.</td>
+</tr>
+</tbody>
+</table>
+<p>A shader may also define UZDoom's <code>ProcessLight(Material, vec4)</code> or the older <code>ProcessLight(vec4)</code>,
+which receives the light before dynamic lights are added.</p>
+<p>The shader reads UZDoom's names: <code>getTexel</code>, <code>desaturate</code>, <code>SetMaterialProps</code>, <code>ApplyNormalMap</code>,
+<code>vTexCoord</code>, <code>timer</code>, <code>pixelpos</code>, <code>vWorldNormal</code>, <code>uCameraPos</code>, <code>vColor</code>, <code>uSpecularMaterial</code>, and the
+samplers <code>tex</code>, <code>texture2</code> onward, <code>brighttexture</code>, <code>normaltexture</code>, <code>speculartexture</code>,
+<code>metallictexture</code>, <code>roughnesstexture</code>, <code>aotexture</code> and each <code>Texture</code> line's name. <code>texture</code>,
+<code>texture2D</code>, <code>textureSize</code> and <code>texelFetch</code> all work on them.</p>
+<h3 id="material-blocks"><code>Material</code> blocks</h3>
+<p>A <code>Material</code> block gives a texture its maps, as UZDoom's does. The maps decide its light model:</p>
+<ul>
+<li><strong>Normal and specular:</strong> Blinn-Phong highlights from dynamic lights, shaped by <code>Glossiness</code> (default 10)
+and <code>SpecularLevel</code> (default 0.1).</li>
+<li><strong>Normal, metallic, roughness and AO:</strong> physically based light.</li>
+<li><strong>Anything less:</strong> the usual light. <code>Brightmap</code> works like a GLDEFS <code>brightmap</code> block.</li>
+</ul>
+<p>A shader given in the block is of the type its maps give. A <code>HardwareShader</code> on a texture whose maps give
+another type than its <code>Material</code> line is not used, and the texture draws with the built-in shader for its
+maps, as on UZDoom. Maps need a GPU with bindless textures; without one, a texture keeps the usual light.</p>
+<h3 id="fua_processlighting"><code>fua_ProcessLighting</code></h3>
+<p>Zandronum 3.3 and UZDoom both accept <code>Process(vec4 color)</code>, but they light it differently:</p>
+<ul>
+<li><strong><code>zandronum</code></strong> (the default): <code>color.rgb</code> is the light at this pixel, made up of the sector's light, wall
+glow and dynamic lights; <code>color.a</code> is the surface's alpha. The engine does not light the result again;
+it only adds coloured fog, and the colours of a fixed colormap such as invulnerability. So the shader
+chooses what is lit: <code>getTexel(uv) * color</code> darkens with the room, and anything added without <code>color</code>
+glows in the dark.</li>
+<li><strong><code>uzdoom</code></strong>: <code>color</code> is white, and the engine lights the result afterwards, so everything the shader
+returns darkens with the room.</li>
+</ul>
+<p>A shader made for Zandronum 3.3 needs nothing. Give <code>uzdoom</code> to a shader that was tuned on UZDoom and
+returns colour without multiplying by <code>color</code>.</p>
+<p><code>fua_ProcessLighting</code> has no effect on a <code>ProcessTexel</code> shader or on HUD images. A value other than the two
+above is noted in the console, and the default is kept.</p>
+<h3 id="uniforms-scripts-set">Uniforms scripts set</h3>
+<pre><code>HardwareShader Texture &quot;LAVA1&quot;
+{
+	Shader &quot;shaders/lava.fp&quot;
+	fua_Name &quot;lava&quot;
+	fua_Uniform float heat = 1.0
+	fua_Uniform vec3 tint = cvar my_lava_tint
+}
+</code></pre>
+<p><strong>ZandroX only, Vulkan only.</strong> <code>fua_Name</code> names a set of uniforms, and <code>fua_Uniform</code> declares one, with the
+syntax of a <a href="Post-process_shaders.html">post-process shader's <code>Uniform</code></a>. ACS sets them with
+<a href="../acs/Post-process_shaders.html"><code>fua_SetShaderUniform*</code></a>, by the set's name, for everyone or for one
+player, until the level ends; savegames and netgames keep them.</p>
+<ul>
+<li>Every block giving the same <code>fua_Name</code> shares its uniforms, so ten lava textures heat up together. A
+block may name a set without declaring anything, and reads the uniforms other blocks declared.</li>
+<li>The shader reads each uniform by its name. Declaring it in the shader too (<code>uniform float heat;</code>) is
+allowed and ignored.</li>
+<li><code>fua_Uniform</code> comes after <code>fua_Name</code> in its block. A name declared again with another type is an error.</li>
+<li>All texture shaders share 64 uniforms between them.</li>
+<li>GL draws such a shader's textures without it.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>GLDEFS:</p>
+<pre><code>HardwareShader Texture &quot;LAVA1&quot;
+{
+	Shader &quot;shaders/lava.fp&quot;
+	Speed 1.0
+}
+</code></pre>
+<p><code>shaders/lava.fp</code>, crust lit by the room with glowing cracks that stay bright in the dark:</p>
+<pre><code class="language-glsl">uniform float timer;
+
+vec4 Process(vec4 color)
+{
+	vec4 crust = getTexel(gl_TexCoord[0].st);
+	float crack = smoothstep(0.6, 0.9, crust.r) * (0.75 + 0.25 * sin(timer * 3.0));
+	return vec4(crust.rgb * color.rgb + vec3(1.0, 0.45, 0.1) * crack, crust.a * color.a);
+}
+</code></pre>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/hwshaders/README.md"><code>features/hwshaders</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/RejumpDelay.html"><span>Previous</span>RejumpDelay</a><a class="pn next" href="../gldefs/Post-process_shaders.html"><span>Next</span>Post-process shaders in GLDEFS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/gldefs/Texture_shaders.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#material-blocks">Material blocks</a></li><li class="l3"><a href="#fua_processlighting">fua_ProcessLighting</a></li><li class="l3"><a href="#uniforms-scripts-set">Uniforms scripts set</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

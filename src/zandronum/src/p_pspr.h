@@ -95,7 +95,8 @@ inline FArchive &operator<< (FArchive &arc, psprnum_t &i)
 }
 */
 
-// [overlay] PSPF_* per-layer flags (matching GZDoom names/values).
+// [overlay] PSPF_* per-layer flags.
+// [Doruk-Aksoy] At UZDoom's values (constants.zs), which saves from before 4567 are moved to (ComputePSpriteFlagsFromSave).
 enum
 {
 	PSPF_ADDWEAPON			= 1 << 0,	// offsets are added to the weapon layer's offsets
@@ -104,12 +105,13 @@ enum
 	PSPF_CVARFAST			= 1 << 3,	// obey sv_fastweapons for this layer
 	PSPF_ALPHA				= 1 << 4,	// use this layer's alpha
 	PSPF_RENDERSTYLE		= 1 << 5,	// use this layer's render style
-	PSPF_FORCEALPHA			= 1 << 6,	// alpha even overrides some render styles
-	PSPF_FORCESTYLE			= 1 << 7,	// render style overrides even opaque weapons
-	PSPF_FLIP				= 1 << 8,	// mirror the sprite pixels horizontally
+	PSPF_FLIP				= 1 << 6,	// mirror the sprite pixels horizontally
+	PSPF_FORCEALPHA			= 1 << 7,	// alpha even overrides some render styles
+	PSPF_FORCESTYLE			= 1 << 8,	// render style overrides even opaque weapons
 	PSPF_MIRROR				= 1 << 9,	// mirror the sprite's horizontal offset (not the pixels)
 	PSPF_PLAYERTRANSLATED	= 1 << 10,	// apply the player's translation
-	PSPF_INTERPOLATE		= 1 << 11,	// smooth this layer's offset between tics
+	PSPF_PIVOTPERCENT		= 1 << 11,	// [Doruk-Aksoy] the pivot is a share of the frame's size, not pixels
+	PSPF_INTERPOLATE		= 1 << 12,	// smooth this layer's offset between tics
 };
 
 // [overlay] WOF_* flags for A_OverlayOffset / A_OverlayScale.
@@ -119,6 +121,18 @@ enum
 	WOF_KEEPY		= 1 << 1,	// leave the Y value unchanged
 	WOF_ADD			= 1 << 2,	// add to the current value instead of setting it
 	WOF_INTERPOLATE	= 1 << 3,	// interpolate from the previous value
+	WOF_RELATIVE	= 1 << 4,	// [Doruk-Aksoy] an offset or pivot turned with the layer's rotation
+	WOF_ZEROY		= 1 << 5,	// [Doruk-Aksoy] A_OverlayScale's Y of 0 stays 0 instead of copying X
+};
+
+// [Doruk-Aksoy] PSPA_* corners A_OverlayPivotAlign anchors a layer's pivot at.
+enum
+{
+	PSPA_TOP = 0,
+	PSPA_CENTER,
+	PSPA_BOTTOM,
+	PSPA_LEFT = PSPA_TOP,
+	PSPA_RIGHT = 2
 };
 
 struct pspdef_t
@@ -140,15 +154,25 @@ struct pspdef_t
 	fixed_t		oldx;		// sx at the start of this tic, for interpolation
 	fixed_t		oldy;		// sy at the start of this tic, for interpolation
 	bool		bInterpolate;	// interpolate this tic (per-tic, not saved)
+	// [Doruk-Aksoy] uzdoom@ A_OverlayRotate, A_OverlayPivot, A_OverlayPivotAlign, A_OverlayVertexOffset and A_OverlayTranslation's per-layer state.
+	double		rotation;		// [Doruk-Aksoy] degrees, counter-clockwise on the screen
+	double		pivotx, pivoty;	// [Doruk-Aksoy] the turn's and scale's centre from the aligned corner, a share of the frame under PSPF_PIVOTPERCENT
+	int			HAlign, VAlign;	// [Doruk-Aksoy] PSPA_* corner the pivot is measured from
+	double		coordx[4], coordy[4];	// [Doruk-Aksoy] each corner's own shift: top left, bottom left, top right, bottom right
+	int			Translation;	// [Doruk-Aksoy] a TRNSLATE translation the layer is drawn in, 0 for none
+	bool		pawnOwned;		// [Doruk-Aksoy] made by the player's own states (UZDoom's Caller is the pawn): runs them as its owner and outlives weapon changes
 
-	// [overlay] Defaults matter now that layers are created on demand. New overlays follow the
-	// weapon offset and bob by default, matching GZDoom (reserved layers ignore these flags).
+	// [overlay] Defaults matter now that layers are created on demand.
+	// [Doruk-Aksoy] UZDoom's flags for a weapon's layers: following the weapon and bob, fast under a powerup and sv_fastweapons, pivots by share (reserved layers ignore the first four).
 	pspdef_t()
 	: state(NULL), tics(0), sx(0), sy(0), sprite(0), frame(0), processPending(false),
-	  layer(0), Flags(PSPF_ADDWEAPON | PSPF_ADDBOB), alpha(FRACUNIT),
-	  scalex(FRACUNIT), scaley(FRACUNIT), oldx(0), oldy(0), bInterpolate(false)
+	  layer(0), Flags(PSPF_ADDWEAPON | PSPF_ADDBOB | PSPF_POWDOUBLE | PSPF_CVARFAST | PSPF_PIVOTPERCENT), alpha(FRACUNIT),
+	  scalex(FRACUNIT), scaley(FRACUNIT), oldx(0), oldy(0), bInterpolate(false),
+	  rotation(0), pivotx(0), pivoty(0), HAlign(PSPA_LEFT), VAlign(PSPA_TOP), Translation(0), pawnOwned(false)
 	{
 		RenderStyle.AsDWORD = 0;
+		for (int i = 0; i < 4; i++)
+			coordx[i] = coordy[i] = 0;
 	}
 };
 
@@ -175,8 +199,8 @@ struct FPSpriteLayers
 	pspdef_t &operator[](int layer);
 	pspdef_t *Find(int layer) const;			// NULL if the layer is not active
 	void RemoveLayer(int layer);				// no-op on reserved layers
-	void ClearRange(int start, int stop, bool safety);
-	void ClearOverlays();						// remove every non-reserved layer
+	int ClearRange(int start, int stop, bool safety);		// [Doruk-Aksoy] how many active layers it removed
+	void ClearOverlays();						// [Doruk-Aksoy] remove every layer its weapon made (ComputeWeaponChangeRemovesLayer)
 	void ResetToReserved();						// drop everything, recreate the 5 reserved (inactive)
 
 	unsigned int Size() const { return list.Size(); }
@@ -186,6 +210,7 @@ struct FPSpriteLayers
 private:
 	pspdef_t *CreateSorted(int layer);
 	void DeleteAll();
+	template <typename Removes> int RemoveIf(Removes removes);	// [Doruk-Aksoy] removes each layer the test picks, counting the active ones
 };
 
 FArchive &operator<< (FArchive &, FPSpriteLayers &);

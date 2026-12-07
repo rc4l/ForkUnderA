@@ -49,6 +49,9 @@
 #include "p_lnspec.h"
 #include "doomstat.h"
 #include "thingdef_exp.h"
+#include "features/decorate-uzdoom/decorateexpr.h"
+#include "features/decorate-uzdoom/implicitpointers.h"
+#include "features/decorate-blocks/blocks.h"
 
 FRandom pr_exrandom ("EX_Random");
 
@@ -72,6 +75,53 @@ static FxExpression *ParseExpressionB (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls);
 static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls);
 
+// [Doruk-Aksoy] A call's arguments, its '(' already read, through its ')'.
+static FxExpression *ParseCallArguments (FScanner &sc, const PClass *cls, FName identifier)
+{
+	FArgumentList *args = NULL;
+	try
+	{
+		if (!sc.CheckToken(')'))
+		{
+			args = new FArgumentList;
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a class or cvar name is read as UZDoom's ParseParameter reads one, so GetCVar(name) is GetCVar("name").
+			if (zx::decorateuzdoom::TakesNameFirst(identifier))
+			{
+				sc.SetEscape(true);
+				sc.MustGetString();
+				sc.SetEscape(false);
+				args->Push(new FxConstant(FName(sc.String), sc));
+				if (!sc.CheckToken(','))
+				{
+					sc.MustGetToken(')');
+					return new FxFunctionCall(NULL, identifier, args, sc);
+				}
+			}
+			do
+			{
+				args->Push(ParseExpressionM (sc, cls));
+			}
+			while (sc.CheckToken(','));
+			sc.MustGetToken(')');
+		}
+		return new FxFunctionCall(NULL, identifier, args, sc);
+	}
+	catch (...)
+	{
+		delete args;
+		throw;
+	}
+}
+
+// [Doruk-Aksoy] A call whose name and '(' a parameter parser has read already, resolved as ParseExpression resolves.
+FxExpression *ParseFunctionCall (FScanner &sc, PClass *cls, FName name)
+{
+	FxExpression *data = ParseCallArguments (sc, cls, name);
+	FCompileContext ctx(cls, true);
+	ctx.selfAmbiguous = StateParams.ParsingSelfAmbiguous();
+	return data->Resolve(ctx);
+}
+
 FxExpression *ParseExpression (FScanner &sc, PClass *cls)
 {
 	FxExpression *data = ParseExpressionM (sc, cls);
@@ -79,9 +129,16 @@ FxExpression *ParseExpression (FScanner &sc, PClass *cls)
 	FCompileContext ctx;
 	ctx.cls = cls;
 	ctx.lax = true;
+	// [Doruk-Aksoy] A state's parameter resolves as it is parsed, in the use of the States block around it.
+	ctx.selfAmbiguous = StateParams.ParsingSelfAmbiguous();
 	data = data->Resolve(ctx);
 
 	return data;
+}
+
+FxExpression *ParseExpressionUnresolved (FScanner &sc, PClass *cls)
+{
+	return ParseExpressionM (sc, cls);
 }
 
 static FxExpression *ParseExpressionM (FScanner &sc, const PClass *cls)
@@ -95,10 +152,18 @@ static FxExpression *ParseExpressionM (FScanner &sc, const PClass *cls)
 		FxExpression *falsex = ParseExpressionM (sc, cls);
 		return new FxConditional(condition, truex, falsex);
 	}
-	else
+	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a { } block assigns, right to left, at the lowest precedence.
+	if (zx::decorateblocks::InBlock() && sc.GetToken())
 	{
-		return condition;
+		if (zx::decorateblocks::IsAssignToken(sc.TokenType))
+		{
+			const int token = sc.TokenType;
+			FScriptPosition pos(sc);
+			return zx::decorateblocks::MakeAssignment(condition, token, ParseExpressionM (sc, cls), pos);
+		}
+		sc.UnGet();
 	}
+	return condition;
 }
 
 static FxExpression *ParseExpressionL (FScanner &sc, const PClass *cls)
@@ -248,6 +313,18 @@ static FxExpression *ParseExpressionB (FScanner &sc, const PClass *cls)
 	case '+':
 		return new FxPlusSign(ParseExpressionA (sc, cls));
 
+	case TK_Incr:
+	case TK_Decr:
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: ++ and -- before a user variable in a { } block.
+		if (zx::decorateblocks::InBlock())
+		{
+			const int token = sc.TokenType;
+			FScriptPosition pos(sc);
+			return zx::decorateblocks::MakeIncrDecr(ParseExpressionA (sc, cls), token, true, pos);
+		}
+		sc.UnGet();
+		return ParseExpressionA (sc, cls);
+
 	default:
 		sc.UnGet();
 		return ParseExpressionA (sc, cls);
@@ -268,6 +345,13 @@ static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls)
 	{
 		FScriptPosition pos(sc);
 
+		// [Doruk-Aksoy] self.x, invoker.x and stateinfo.x, as ZScript reads them; UZDoom's DECORATE has no '.' after a value.
+		if (sc.CheckToken('.'))
+		{
+			sc.MustGetToken(TK_Identifier);
+			base_expr = zx::decorateuzdoom::CreateImplicitMember(base_expr, FName(sc.String), pos);
+		}
+		else
 #if 0
 		if (sc.CheckToken('.'))
 		{
@@ -303,6 +387,11 @@ static FxExpression *ParseExpressionA (FScanner &sc, const PClass *cls)
 			sc.MustGetToken(']');
 			base_expr = new FxArrayElement(base_expr, index);
 		}
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: ++ and -- after a user variable in a { } block.
+		else if (zx::decorateblocks::InBlock() && (sc.CheckToken(TK_Incr) || sc.CheckToken(TK_Decr)))
+		{
+			base_expr = zx::decorateblocks::MakeIncrDecr(base_expr, sc.TokenType, false, pos);
+		}
 		else break;
 	} 
 
@@ -336,6 +425,19 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 	{
 		return new FxConstant(sc.Float, scpos);
 	}
+	// [Doruk-Aksoy] uzdoom@2ef51d0d50: bool(x), int(x) and float(x) casts, a bool one being !!x.
+	else if (sc.CheckToken(TK_Bool) || sc.CheckToken(TK_Int) || sc.CheckToken(TK_Float))
+	{
+		const int type = sc.TokenType;
+		sc.MustGetToken('(');
+		FxExpression *exp = ParseExpressionM(sc, cls);
+		sc.MustGetToken(')');
+		if (type == TK_Bool)
+			return new FxUnaryNotBoolean(new FxUnaryNotBoolean(exp));
+		if (type == TK_Int)
+			return new FxIntCast(exp);
+		return new FxFloatCast(exp);
+	}
 	else if (sc.CheckToken(TK_NameConst))
 	{
 		return new FxConstant(sc.Name, scpos);
@@ -346,7 +448,12 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		// done at a higher level, as needed, but since no functions take string
 		// arguments and ACS_NamedExecuteWithResult/CallACS need names, this is
 		// a cheap way to get them working when people use "name" instead of 'name'.
-		return new FxConstant(FName(sc.String), scpos);
+		// [Doruk-Aksoy] It keeps its own spelling too, for a string comparison.
+		ExpVal literal;
+		literal.Type = VAL_Name;
+		literal.Int = FName(sc.String);
+		literal.String = sc.String;
+		return new FxConstant(literal, scpos);
 	}
 	else if (sc.CheckToken(TK_Random))
 	{
@@ -457,37 +564,55 @@ static FxExpression *ParseExpression0 (FScanner &sc, const PClass *cls)
 		sc.MustGetToken(')');
 		return new FxAbs(x); 
 	}
+	else if (sc.CheckToken(TK_State))
+	{
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: state("Label"), state("") or state("None") for none, or state(N) frames on.
+		sc.MustGetToken('(');
+		FxExpression *exp;
+		if (sc.CheckToken(TK_StringConst))
+		{
+			exp = (sc.String[0] == 0 || sc.Compare("None")) ? static_cast<FxExpression *>(new FxConstant((FState *)NULL, sc))
+				: static_cast<FxExpression *>(new FxMultiNameState(sc.String, sc));
+		}
+		else
+		{
+			exp = zx::decorateuzdoom::CreateStateByOffset(ParseExpressionM(sc, cls), sc);
+			if (exp == NULL)
+				sc.ScriptError("state(N) is only allowed in a frame's action");
+		}
+		sc.MustGetToken(')');
+		return exp;
+	}
 	else if (sc.CheckToken(TK_Identifier))
 	{
 		FName identifier = FName(sc.String);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an action function named in a { } block is a call, with or without its parentheses.
+		if (FxExpression *action = zx::decorateblocks::ParseActionCall(sc, cls, identifier))
+		{
+			return action;
+		}
 		if (sc.CheckToken('('))
 		{
-			FArgumentList *args = NULL;
-			try
-			{
-				if (!sc.CheckToken(')'))
-				{
-					args = new FArgumentList;
-					do
-					{
-						args->Push(ParseExpressionM (sc, cls));
-
-					}
-					while (sc.CheckToken(','));
-					sc.MustGetToken(')');
-				}
-				return new FxFunctionCall(NULL, identifier, args, sc);
-			}
-			catch (...)
-			{
-				delete args;
-				throw;
-			}
-		}	
+			return zx::decorateblocks::GateSpecialCall(identifier, ParseCallArguments(sc, cls, identifier));
+		}
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor method named without parentheses is a call with none, as in GetSpawnHealth/2.
+		else if (zx::decorateuzdoom::IsActorMethodName(identifier))
+		{
+			return new FxFunctionCall(NULL, identifier, new FArgumentList, sc);
+		}
+		// [Doruk-Aksoy] invoker and stateinfo, the pointers UZDoom's action functions take, read in any expression of a state.
+		else if (FxExpression *implicit = zx::decorateuzdoom::CreateImplicitPointer(identifier, sc))
+		{
+			return implicit;
+		}
 		else
 		{
 			return new FxIdentifier(identifier, sc);
 		}
+	}
+	else if (sc.CheckToken(TK_Self))
+	{
+		return zx::decorateuzdoom::CreateSelfPointer(sc);
 	}
 	else
 	{

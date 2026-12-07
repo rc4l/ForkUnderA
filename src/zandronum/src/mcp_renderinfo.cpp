@@ -1,6 +1,6 @@
 //
 // mcp_renderinfo.cpp -- console command dumping renderer / video / HUD state
-// (overlay file). Read-only inspection: active backend, GL info, screen size,
+// (overlay file). Read-only inspection: active backend, screen size,
 // 3D viewport rect, status bar Y, plus a few render/HUD cvars. Output is one
 // key=value per line (values may contain spaces), captured by the MCP bridge.
 //
@@ -15,15 +15,9 @@
 #include "r_main.h"
 #include "r_state.h"
 #include "st_stuff.h"
-#include "gl/system/gl_interface.h"
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
 #include "features/levelmesh/staticmesh.h"   // [Doruk-Aksoy] DynVertexCeiling
-#include "features/mcp-bridge/computation/renderinfo_compute.h"   // [rc4l] ComputeRendererName, ComputeGlLive
-#if defined( ZX_COCOA_BACKEND ) && !defined( NO_GL )
-#include "gl/system/gl_system.h"
-#include "sdlglvideo.h"
-void I_DumpWindowGeometry();
-#endif
+#include "features/mcp-bridge/computation/renderinfo_compute.h"   // [rc4l] ComputeRendererName
 
 extern int currentrenderer;
 
@@ -37,11 +31,11 @@ static void PrintCVar( const char *name )
 CCMD( dumprenderer )
 {
 	Printf( "MCP_RENDERER\n" );
-	// [rc4l] A launch without GL (-vulkan) still has vid_renderer 1, so it is asked directly.
-	const bool glLive = zx::mcp::ComputeGlLive( currentrenderer, zx::hwrender::BackendOnly( ) );
 	Printf( "renderer=%s\n", zx::mcp::ComputeRendererName( zx::hwrender::BackendOnly( ), currentrenderer ) );
 	// [rc4l] Which API that backend's device runs on, so a -webgpu launch that came up on Vulkan says so.
 	Printf( "backend_api=%s\n", zx::hwrender::BackendApiName( ) );
+	// [Doruk-Aksoy] Every API this build has, so a test knows which fallbacks it can walk.
+	Printf( "backend_apis_built=%s\n", zx::hwrender::ComputeBuiltApiList( zx::hwrender::BuiltBackendApis( ) ).c_str( ) );
 	// [Doruk-Aksoy] The most vertices the backend's per-frame stream holds, set from the device's storage buffers; models past it are counted in levelmesh/dyn_dropped.
 	Printf( "dyn_vertex_ceiling=%u\n", zx::levelmesh::DynVertexCeiling( ) );
 
@@ -51,46 +45,11 @@ CCMD( dumprenderer )
 		Printf( "screen_height=%d\n", screen->GetHeight() );
 	}
 
-	// [rc4l] The DRAWABLE size in backing pixels, which on a Retina display is not the same
-	// number as screen_width/height. When these two disagree the scene renders into a corner of
-	// the window at a fraction of its size -- see the invariant in posix/README.md -- and there
-	// was no way to see that from inside the engine, which is why it is reported here.
-#if defined( ZX_COCOA_BACKEND ) && !defined( NO_GL )
-	// [rc4l] A Vulkan-alone launch keeps currentrenderer at 1 but has no GL framebuffer or context, so these casts and GL calls segfault there.
-	if ( screen != NULL && glLive )
-	{
-		SDLGLFB *const fb = static_cast<SDLGLFB *>( screen );
-		Printf( "client_width=%d\n", fb->GetClientWidth() );
-		Printf( "client_height=%d\n", fb->GetClientHeight() );
-
-		// What GL is ACTUALLY scissored to, as opposed to what the engine believes. A viewport
-		// smaller than the drawable puts the scene in the bottom-left corner (GL's origin).
-		GLint vp[4] = { 0, 0, 0, 0 };
-		glGetIntegerv( GL_VIEWPORT, vp );
-		Printf( "gl_viewport=%d %d %d %d\n", vp[0], vp[1], vp[2], vp[3] );
-
-		I_DumpWindowGeometry();
-		extern void ZX_DumpScaleState();
-		ZX_DumpScaleState();
-	}
-#endif
-
 	Printf( "view_x=%d\n", viewwindowx );
 	Printf( "view_y=%d\n", viewwindowy );
 	Printf( "view_width=%d\n", viewwidth );
 	Printf( "view_height=%d\n", viewheight );
 	Printf( "statusbar_y=%d\n", ST_Y );
-
-	// [rc4l] The gl RenderContext lives in gl/system/gl_interface.cpp, which SERVERONLY does not
-	// compile (it implies NO_GL), so referencing it unconditionally fails the server link.
-#ifndef NO_GL
-	if ( glLive && gl.vendorstring != NULL )
-	{
-		Printf( "gl_vendor=%s\n", gl.vendorstring );
-		Printf( "gl_shadermodel=%u\n", gl.shadermodel );
-		Printf( "gl_maxtexsize=%d\n", gl.max_texturesize );
-	}
-#endif
 
 	static const char *const cvars[] = {
 		"vid_renderer", "fullscreen", "vid_vsync", "vid_defwidth", "vid_defheight",

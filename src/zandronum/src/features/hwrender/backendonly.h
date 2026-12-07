@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] A launch with no GL at all (-vulkan): the backend's own frame buffer and renderer, chosen at startup, so no GL context is ever made.
+// [rc4l] The backend's entry points for the engine: its frame buffer, its device and its frames.
 
 #ifndef ZX_BACKENDONLY_H
 #define ZX_BACKENDONLY_H
@@ -12,7 +12,6 @@ class DFrameBuffer;
 struct FRenderer;   // [rc4l] a struct, as r_renderer.h defines it, or MSVC links a different name
 
 #include "basictypes.h"   // [rc4l] fixed_t
-#include "features/frame/computation/frameroute_compute.h"
 #include "features/hwrender/computation/backendchoice_compute.h"   // [Doruk-Aksoy] BuiltApis
 #include <functional>
 
@@ -21,23 +20,24 @@ namespace zx { namespace hwrender {
 // [Doruk-Aksoy] The backend's graphics APIs this build has (Vulkan, WebGPU, OpenGL).
 const BuiltApis &BuiltBackendApis();
 
-// [Doruk-Aksoy] The API -vulkan, -opengl or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
+// [Doruk-Aksoy] The API -vulkan, -opengl (or the retired -gl), -d3d12, -d3d11 or -webgpu asks for (ComputeArgBackendApi), or -1 for none.
 int ArgBackendApi();
 
-// [rc4l] Whether this launch runs without GL (Legacy), decided once on first ask from vid_backend, a backend argument and -gl (ComputeWantsBackendOnly) and whether the device starts; always false in a build without the backend.
+// [rc4l] Whether the backend draws this launch, its device started on first ask; always false in a build without the backend (the dedicated server).
 bool BackendOnly();
 
-// [rc4l] Whether the backend's device comes up, saying why on the console when it does not, so the launch falls back to GL (Legacy).
+// [Doruk-Aksoy] Whether the backend's device comes up on the chosen API or, failing that, another (ComputeFallbackApis), saying why on the console; a fatal error naming each failure when none does.
 bool BackendDeviceStarts();
+
+// [Doruk-Aksoy] The API the backend's device is on: the one that started once BackendDeviceStarts has run, else the launch's choice.
+BackendApi ChosenBackendApi();
 
 // [rc4l] What Diligent's own threads reported, put on the console by the main thread; each frame does it.
 void PrintDiligentMessages();
 
-// [rc4l] Set the launch up for it before any video exists: the backend switched on, standalone and embedded, and GL's capability flags as a modern card has them.
+// [rc4l] Set the launch up before any video exists: the texture capabilities as a modern card has them.
 void BeginBackendOnly();
 
-// [rc4l] Which renderer draws this frame and whose picture shows, from the launch's renderers and the backend's state and cvars.
-zx::frame::FrameRoute FrameRouteNow(bool hasGL, bool hasBackend);
 
 // [rc4l] The frame buffer it draws the screen with, on the engine's own window.
 DFrameBuffer *CreateBackendFrameBuffer(void *hMonitor, int width, int height, int bits, int refreshHz, bool fullscreen);
@@ -49,11 +49,13 @@ int BackendPaletteBrightness();
 bool OpenBackendOutput(int width, int height);
 // [rc4l] A window is about to be destroyed (an SDL frame buffer's, on a mode change): the swapchain made on it goes first, and the next OpenBackendOutput makes one on the new window.
 void ForgetBackendWindow(void *window);
-// [Doruk-Aksoy] Whether the engine's window for a launch without GL is made able to carry a GL context, as the backend's OpenGL device on Linux attaches to one made on it (ComputeBackendWindowNeedsGL).
+// [Doruk-Aksoy] Whether the engine's window is made able to carry a GL context, as the backend's OpenGL device on Linux attaches to one made on it (ComputeBackendWindowNeedsGL).
 bool BackendWindowNeedsGL();
 // [Doruk-Aksoy] Whether a window carries the backend's GL context, so a remade frame buffer keeps it rather than destroying it, Diligent swapping on the window its device was made with.
 bool BackendKeepsWindow(void *window);
-// [Doruk-Aksoy] Every GLDEFS shader's programs compiled now, at launch once GLDEFS is read, as GL compiles its own at startup; a no-op before the device is up, once done, or with fua_dg_precompile_shaders off.
+// [Doruk-Aksoy] Where this launch is a helper linking OpenGL programs for another (ComputeGLWarmArgs), links them and gives its exit code; false for any other launch, before anything of the engine has started.
+bool RunAsGLHelper(int &code);
+// [Doruk-Aksoy] Every GLDEFS shader's programs compiled now, at launch once GLDEFS is read, as UZDoom compiles its own at startup; a no-op before the device is up, once done, or with fua_dg_precompile_shaders off.
 void PrecompileUserShaders();
 
 // [rc4l] The largest 2D texture the device takes, which camera textures are sized against; 0 before the device is up.
@@ -67,7 +69,7 @@ void NoteWorldView();
 void ForgetBackendTextures();
 // [rc4l] A texture the engine marked for this level's precache with its hit bits, which the backend makes when it sets the level up (precache_compute).
 void QueueMaterialPrecache(const void *texture, int hits);
-// [rc4l] Step the level's set-up through at once before its first view, which a launch without GL can since the map bakes the level whole, so that view, and a wipe's new screen, are drawn rather than black.
+// [rc4l] Step the level's set-up through at once before its first view, since the map bakes the level whole, so that view, and a wipe's new screen, are drawn rather than black.
 void SettleLevelScene();
 
 // [rc4l] Advance the level's scene, and with `present` draw and present the frame: the world when a view of it was drawn and the level is baked, else the 2D layer alone.
@@ -85,29 +87,25 @@ void WipeEnd();
 bool WipeTic(int ticks);
 void WipeCleanup();
 
-// [rc4l] vid_fps per renderer: GL's frame runs from D_Display's start to the backend's LiveFrame, the backend's from there until it has drawn.
+// [rc4l] vid_fps: the engine's part of a frame runs from D_Display's start until the backend starts drawing, the backend's from there until it has drawn.
 void FrameTimingBegin();
-void GLFrameDone();
+void EngineFrameDone();
 void BackendFrameDone();
-// [rc4l] Whether the backend drew within the last second, and a renderer's last whole second as vid_fps shows it.
+// [rc4l] Whether the backend drew within the last second, and its last whole second as vid_fps shows it.
 bool BackendRateLive();
-void RendererRateShown(bool backend, int &ms, int &fps);
+void BackendRateShown(int &ms, int &fps);
 
-// [rc4l] The backend's frame, drawn after GL's once the engine has drawn its own (D_Display).
-void LiveFrame();
 
 // [rc4l] One camera texture, the world from another viewpoint into the backend's own target, w by h in pixels framed to aspect.
 void RenderCameraTexture(const void *material, int w, int h, float aspect,
                          fixed_t px, fixed_t py, fixed_t pz, unsigned int pangle, int ppitch, float fovDeg);
 
-// [rc4l] True once the backend's scene is up (switched on, the level baked and uploaded), whatever fua_dg_standalone says.
+// [rc4l] True once the backend's scene is up (the level baked and uploaded).
 bool StandaloneActive();
 
 // [Doruk-Aksoy] Whether the backend draws a tic stream of sprites: on bindless material slots, or on OpenGL from the sprite atlas and per-material bindings.
 bool TicSpritesSupported();
 
-// [rc4l] Whether the backend's window is the picture the player sees, which decides who presents, where StandaloneActive decides who builds.
-bool BackendPresenting();
 
 // [rc4l] The camera the backend draws with, column-major, so a standalone frame culls against the same matrix rather than deriving the camera again.
 const float *SceneMVP();

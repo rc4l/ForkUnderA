@@ -49,7 +49,7 @@ export function buildFlashBringUpWad() {
   return wad([...mapLumps("MAP01", m), { name: "DECORATE", data: DECORATE }]);
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 
 // [MGOOOOOO] How many tics the flash has run, from printinv's line for ZXFlashTic, 0 when it never ran.
 export function flashTics(text) {

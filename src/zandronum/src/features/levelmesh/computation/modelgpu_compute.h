@@ -7,8 +7,8 @@
 
 namespace zx { namespace levelmesh {
 
-// [Doruk-Aksoy] Whether a model surface goes to the GPU: the switch is on, the device takes it, the surface is only drawn (not compared, which needs its corners), it is no flat surface (whose corners the backend reads) and its geometry was not refused (state 2, kModelGpuRefused).
-bool ComputeGpuModelWanted(bool enabled, bool supported, bool drawnOnly, bool flatSurface, int gpuState);
+// [Doruk-Aksoy] Whether a model surface goes to the GPU: the switch is on, the device takes it, it is no flat surface (whose corners the backend reads) and its geometry was not refused (state 2, kModelGpuRefused).
+bool ComputeGpuModelWanted(bool enabled, bool supported, bool flatSurface, int gpuState);
 
 // [Doruk-Aksoy] Words a resident vertex takes, FModelVertex's x, y, z, u, v and packed normal.
 const unsigned kModelVertexWords = 6;

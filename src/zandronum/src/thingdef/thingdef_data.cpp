@@ -263,6 +263,7 @@ static FFlagDef ActorFlagDefs[]=
 	// [BB] Out of order ZDoom backport.
 	DEFINE_FLAG(MF7, USEKILLSCRIPTS, AActor, flags7),
 	DEFINE_FLAG(MF7, NOKILLSCRIPTS, AActor, flags7),
+	DEFINE_FLAG(MF7, SPRITEANGLE, AActor, flags7),	// [Doruk-Aksoy] uzdoom@dfed6ac1fb
 
 	// [rc4l] MBF21 flags8, exposed to DECORATE. The flag and its behavior already exist from the
 	// MBF21 port (actor.h MF8_FULLVOLSEE; p_enemy.cpp plays the see sound at ATTN_NONE when set) --
@@ -311,6 +312,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF7, ALLOWTHRUFLAGS, AActor, flags7),
 	DEFINE_FLAG(MF8, ALLOWTHRUBITS, AActor, flags8),
 	DEFINE_FLAG(MF9, NOAUTOOFFSKULLFLY, AActor, flags9),
+	DEFINE_FLAG(MF9, COMPATSOULCOUNT, AActor, flags9),	// [Doruk-Aksoy] uzdoom@4b3f20bdab
 	DEFINE_FLAG(MF9, NOSECTORDAMAGE, AActor, flags9),	// [Doruk-Aksoy] uzdoom@34dc20451
 	DEFINE_FLAG(MF9, FORCESECTORDAMAGE, AActor, flags9),
 
@@ -320,6 +322,26 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(FUAF, RIPPERNOPAIN, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, RIPSOUNDNORESTART, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, USERIPSTATE, AActor, fua_flags),
+	// [MGOOOOOO] The burrow set (features/burrow); CANBURROW sets and clears all four surfaces at once.
+	DEFINE_FLAG(FUAF, CANBURROW, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROWWALLS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROWFLOORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROWCEILINGS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, CANBURROW3DFLOORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BURROWDEADENDS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BURROWGRAVITY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, BOUNCEBEFOREBURROW, AActor, fua_flags),
+	// [MGOOOOOO] The sticky set (features/sticky); STICKY sets and clears all four surfaces at once.
+	DEFINE_FLAG(FUAF, STICKY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOWALLS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOFLOORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOCEILINGS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKTOACTORS, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKENEMIESONLY, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKFOLLOWANGLE, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKPASTDEATH, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKFACESURFACE, AActor, fua_flags),
+	DEFINE_FLAG(FUAF, STICKPROOF, AActor, fua_flags),
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: movement-model flags.
 	// Inert unless the pawn sets Player.MvType 1 -- see features/quake-movement/README.md.
@@ -374,6 +396,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF, FORCEXYBILLBOARD, AActor, renderflags),
 	DEFINE_FLAG(RF, ROLLSPRITE, AActor, renderflags),	// [rc4l] uzdoom
 	DEFINE_FLAG(RF, ROLLCENTER, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@7ded355d, a roll about the sprite's middle (uzdoom@cc8d84cd turns it about the origin)
+	DEFINE_FLAG2(RF_FLOORSPRITE, FLATSPRITE, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@a8248433e9, laid flat as uzdoom@66d20726c2 draws it
+	DEFINE_FLAG(RF, WALLSPRITE, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@a8248433e9
 	DEFINE_FLAG(RF, DONTFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@53837de1, read by no hardware renderer there either
 	DEFINE_FLAG(RF, XFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d
 	DEFINE_FLAG(RF, YFLIP, AActor, renderflags),	// [Doruk-Aksoy] uzdoom@c880b26d

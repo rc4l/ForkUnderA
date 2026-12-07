@@ -1,6 +1,6 @@
 # join-screen
 
-A loading screen while joining a server, in place of the bare full console. It shows the joined mod's title page (`gameinfo.TitlePage`) with a band along the bottom in its GAMEINFO `STARTUPCOLORS`. The band holds the `STARTUPTITLE`, a status line and a progress bar, the same title and colours the Win32 startup window uses.
+A loading screen while joining a server, in place of the bare full console. It shows the joined mod's title page (`gameinfo.TitlePage`) with a band along the bottom in its GAMEINFO `STARTUPCOLORS`. The band holds the `STARTUPTITLE`, a status line and a progress bar, the same title and colours the Win32 startup window uses. The title is drawn in the font colour nearest the text colour, since a solid overlay flattens the font's shading.
 
 | Stage | Shown while | Says |
 |---|---|---|

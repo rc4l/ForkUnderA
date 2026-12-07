@@ -476,7 +476,7 @@ export const STEPS = [
   { id: "powerblinks", what: "a running-out powerup's blend blinks", play: [`puke ${giveScript("ZxBlinkGiver")}`, "wait 5"], samples: 24,
     cam: (vs) => vs.some((v) => v.invBlendA === 0) && vs.some((v) => v.invBlendA > 0), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
   { id: "noscreenblink", what: "INVENTORY.NOSCREENBLINK keeps a running-out powerup's blend steady", play: ["wait 60", `puke ${giveScript("ZxGlowGiver")}`, "wait 5"],
-    samples: 24, cam: (vs) => vs.every((v) => v.invBlendA > 0), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
+    samples: 24, cam: (vs) => steadyUntilGone(vs.map((v) => v.invBlendA)), shows: (vs) => `blend alphas ${vs.map((v) => v.invBlendA).join(",")}` },
   { id: "reflecttype", what: "PowerReflection.ReflectType reflects an attack with its own damage type",
     play: [...giveAndUse("ZxMirrorTest"), "wait 10"], mark: "ZxMirrorMark", ok: (n) => n === 1 },
   { id: "dropammo", what: "Ammo.DropAmmoFactorMultiplier doubles the half of its amount a monster drops",
@@ -590,6 +590,13 @@ async function turnedBy(c, yaw) {
   return turnedFrom(before.yaw, after.yaw);
 }
 
+// [Doruk-Aksoy] A glow lit through at least a blink's 8-tic phase and every sample before it ran out, since a slow frame's tics can outlast the powerup.
+export function steadyUntilGone(alphas, least = 12) {
+  let end = alphas.length;
+  while (end > 0 && alphas[end - 1] === 0) end--;
+  return end >= least && alphas.slice(0, end).every((a) => a > 0);
+}
+
 // [Doruk-Aksoy] The view once, or a tic apart `samples` times for a step judged over time.
 async function readViews(c, samples) {
   if (!samples) return c.rpc("player.camera", {});
@@ -646,7 +653,7 @@ export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decor
   return { line: verdict("uzdoom", faults, `${STEPS.filter(listed).length} weapon steps pass in UZDoom`), failed: faults.length ? 1 : 0 };
 }
 
-export const SIDES = [{ name: "vk", noGl: true }];
+export const SIDES = [{ name: "vk" }];
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, a player who fires and an observer.
 export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
 

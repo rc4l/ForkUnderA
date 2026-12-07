@@ -3,7 +3,9 @@ export const SPECIAL = Object.freeze({
   Polyobj_StartLine: 1,
   Polyobj_RotateLeft: 2,
   Polyobj_Move: 4,
+  Polyobj_ExplicitLine: 5,
   Line_Horizon: 9,
+  Door_Close: 10,
   Door_Open: 11,
   Door_Raise: 12,
   Transfer_WallLight: 16,
@@ -11,6 +13,7 @@ export const SPECIAL = Object.freeze({
   Floor_LowerToLowest: 21,
   Floor_RaiseByValue: 23,
   Ceiling_LowerByValue: 40,
+  Ceiling_RaiseByValue: 41,
   Scroll_Wall: 52,
   Sector_CopyScroller: 58,
   Line_SetTextureOffset: 53,
@@ -100,6 +103,7 @@ export const THING = Object.freeze({
 
 // [rc4l] Sector types (UDMF's sector special), named as p_lnspec.h's enum names them and checked against it.
 export const SECTOR_TYPE = Object.freeze({
+  Scroll_East_Slow: 204,
   Scroll_East_Fast: 206,
 });
 

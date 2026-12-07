@@ -203,6 +203,14 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 		RenameSection("Doom2.Autoload", "doom.doom2.commercial.Autoload");
 	}
 
+	// [Doruk-Aksoy] uzdoom@8b0dd1376 -- Doom IWADs file under doom.id, keyed by Version-fua (features/config-migrate) as our LASTRUNVERSION stays 211.
+	int fuaLast = 0;
+	if (SetSection ("LastRun")) fuaLast = zx::configmigrate::ComputeConfigLastVersion(GetValueForKey ("Version-fua"));
+	for (const zx::configmigrate::ConfigRename &rename : zx::configmigrate::ComputeConfigRenames(fuaLast))
+	{
+		RenameSection(rename.from, rename.to);
+	}
+
 	// don't create the autoload section if we are about to migrate an old config because it'd mess up the upcoming migration step.
 	// This will be taken care of once the game runs again with the migrated config file.
 	if (last >= 211)
@@ -258,9 +266,9 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 		"# playing.  You may have have files that are loaded for all similar IWADs\n"
 		"# (the game) and files that are only loaded for particular IWADs. For example,\n"
 		"# any files listed under 'doom.Autoload' will be loaded for any version of Doom,\n"
-		"# but files listed under 'doom.doom2.Autoload' will only load when you are\n"
+		"# but files listed under 'doom.id.doom2.Autoload' will only load when you are\n"
 		"# playing a Doom 2 based game (doom2.wad, tnt.wad or plutonia.wad), and files listed under\n"
-		"# 'doom.doom2.commercial.Autoload' only when playing doom2.wad.\n\n");
+		"# 'doom.id.doom2.commercial.Autoload' only when playing doom2.wad.\n\n");
 }
 
 FGameConfigFile::~FGameConfigFile ()

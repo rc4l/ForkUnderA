@@ -45,6 +45,7 @@
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] ViewBob
+#include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] R_FindCustomTranslation, for A_OverlayTranslation
 
 enum EWRF_Options
 {
@@ -288,12 +289,14 @@ void FPSpriteLayers::RemoveLayer(int layer)
 	}
 }
 
-void FPSpriteLayers::ClearRange(int start, int stop, bool safety)
+template <typename Removes> int FPSpriteLayers::RemoveIf(Removes removes)
 {
+	int active = 0;
 	for (unsigned int i = 0; i < list.Size(); )
 	{
-		if (ComputeClearOverlayShouldRemove(list[i]->layer, start, stop, safety))
+		if (removes(*list[i]))
 		{
+			active += list[i]->state != NULL;
 			delete list[i];
 			list.Delete(i);
 		}
@@ -302,12 +305,18 @@ void FPSpriteLayers::ClearRange(int start, int stop, bool safety)
 			i++;
 		}
 	}
+	return active;
+}
+
+int FPSpriteLayers::ClearRange(int start, int stop, bool safety)
+{
+	return RemoveIf([=](const pspdef_t &p) { return ComputeClearOverlayShouldRemove(p.layer, start, stop, safety); });
 }
 
 void FPSpriteLayers::ClearOverlays()
 {
-	// Remove every non-reserved layer (start==stop==0 means "all"; safety keeps the reserved).
-	ClearRange(0, 0, true);
+	// [Doruk-Aksoy] The weapon's overlays go; reserved layers and the player's own overlays stay, as UZDoom's TickPSprites keeps a layer whose Caller is the pawn.
+	RemoveIf([](const pspdef_t &p) { return ComputeWeaponChangeRemovesLayer(p.layer, p.pawnOwned); });
 }
 
 void FPSpriteLayers::ResetToReserved()
@@ -406,12 +415,14 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 		}
 
 		// [BB] Some action functions rely on the fact that ReadyWeapon is not NULL.
-		if (!nofunction && player->mo != NULL && player->ReadyWeapon)
+		// [Doruk-Aksoy] A layer the player's own states made runs them with the pawn as their owner, weapon or not, as UZDoom's Caller.
+		AActor *const layerOwner = psp->pawnOwned ? static_cast<AActor *>(player->mo) : static_cast<AActor *>(player->ReadyWeapon);
+		if (!nofunction && player->mo != NULL && layerOwner != NULL)
 		{
 			// [overlay] Track the executing layer so A_Overlay(0, ...) / OverlayID() resolve.
 			int savedLayer = g_currentPSpriteLayer;
 			g_currentPSpriteLayer = position;
-			bool actionResult = state->CallAction(player->mo, player->ReadyWeapon);
+			bool actionResult = state->CallAction(player->mo, layerOwner, NULL, true, position);
 			g_currentPSpriteLayer = savedLayer;
 
 			// [overlay] The action may have destroyed this very layer (e.g. A_ClearOverlays);
@@ -1450,47 +1461,43 @@ static int P_ResolveOverlayLayer(int layer)
 // A_Overlay(int layer, state st, bool nooverride = false)
 // Place (or replace) a psprite on an arbitrary layer.
 //
-DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_Overlay)
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Overlay)
 {
 	ACTION_PARAM_START(3);
 	ACTION_PARAM_INT(layer, 0);
 	ACTION_PARAM_STATE(st, 1);
 	ACTION_PARAM_BOOL(nooverride, 2);
 
+	// [Doruk-Aksoy] uzdoom: true when the layer was set, false without a player or when nooverride kept a layer.
 	player_t *player = self->player;
-	if (player == NULL)
-		return;
-
-	layer = P_ResolveOverlayLayer(layer);
-	if (layer == 0)
-		return; // layer 0 is not a valid target
-
-	if (nooverride)
+	layer = player != NULL ? P_ResolveOverlayLayer(layer) : 0;
+	pspdef_t *existing = layer != 0 ? player->psprites.Find(layer) : NULL;
+	if (layer == 0 || (nooverride && existing != NULL && existing->state != NULL))
 	{
-		pspdef_t *existing = player->psprites.Find(layer);
-		if (existing != NULL && existing->state != NULL)
-			return;
+		ACTION_SET_RESULT(false);
+		return;
 	}
 
+	// [Doruk-Aksoy] uzdoom: the layer's Caller is whoever's state called it, the pawn when the player's own states did, and a reserved layer stays the weapon's.
+	player->psprites[layer].pawnOwned = stateowner == self && !P_IsReservedPSpriteLayer(layer);
 	P_SetPsprite(player, layer, st);
+	ACTION_SET_RESULT(true);
 }
 
 //
 // A_ClearOverlays(int start = 0, int stop = 0, bool safety = true)
 // Remove overlay layers in [start, stop] (or all when both are 0).
 //
-DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_ClearOverlays)
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClearOverlays)
 {
 	ACTION_PARAM_START(3);
 	ACTION_PARAM_INT(start, 0);
 	ACTION_PARAM_INT(stop, 1);
 	ACTION_PARAM_BOOL(safety, 2);
 
+	// [Doruk-Aksoy] uzdoom: how many layers it cleared.
 	player_t *player = self->player;
-	if (player == NULL)
-		return;
-
-	player->psprites.ClearRange(start, stop, safety);
+	ACTION_SET_RESULT_INT(player != NULL ? player->psprites.ClearRange(start, stop, safety) : 0);
 }
 
 //
@@ -1513,6 +1520,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayFlags)
 		return;
 
 	psp->Flags = ComputeOverlayFlags((unsigned int)psp->Flags, (unsigned int)flags, set);
+	// [Doruk-Aksoy] uzdoom@18e7b56bdc: clearing PSPF_INTERPOLATE also ends this tic's interpolation.
+	if (!set && (flags & PSPF_INTERPOLATE))
+		psp->bInterpolate = false;
 }
 
 //
@@ -1527,12 +1537,21 @@ static void OverlayOffset(AActor *self, int layer, fixed_t wx, fixed_t wy, int f
 		return;
 
 	pspdef_t *psp = player->psprites.Find(layer);
-	if (psp == NULL)
+	if (psp == NULL || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
 		return;
 
 	bool keepx = (flags & WOF_KEEPX) != 0;
 	bool keepy = (flags & WOF_KEEPY) != 0;
 	bool add = (flags & WOF_ADD) != 0;
+
+	// [Doruk-Aksoy] uzdoom@06b3e384a8: WOF_RELATIVE moves along the layer's rotation.
+	if (flags & WOF_RELATIVE)
+	{
+		double rx = FIXED2DBL(wx), ry = FIXED2DBL(wy);
+		ComputeOverlayRelative(psp->rotation, rx, ry);
+		wx = FLOAT2FIXED(rx);
+		wy = FLOAT2FIXED(ry);
+	}
 
 	// [overlay] WOF_INTERPOLATE forces smoothing for this tic; a plain move (no ADD and no
 	// INTERPOLATE) snaps instead, matching GZDoom's backwards-compatible behaviour. oldx/oldy
@@ -1634,11 +1653,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayScale)
 		return;
 
 	pspdef_t *psp = player->psprites.Find(P_ResolveOverlayLayer(layer));
-	if (psp == NULL)
+	if (psp == NULL || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
 		return;
 
 	// [overlay] Raw 48.16 fixed values through the pure helpers (fixed_t is now zx::Fixed).
-	scaley = fixed_t::FromRaw(ComputeOverlaySquareScaleY(scalex.Raw(), scaley.Raw()));
+	// [Doruk-Aksoy] uzdoom@f9f6e896f3: WOF_ZEROY keeps a Y of 0.
+	if (!(flags & WOF_ZEROY))
+		scaley = fixed_t::FromRaw(ComputeOverlaySquareScaleY(scalex.Raw(), scaley.Raw()));
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
 
 	bool keepx = (flags & WOF_KEEPX) != 0;
 	bool keepy = (flags & WOF_KEEPY) != 0;
@@ -1646,6 +1669,109 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayScale)
 
 	psp->scalex = fixed_t::FromRaw(ComputeOverlayAxis(psp->scalex.Raw(), scalex.Raw(), keepx, add));
 	psp->scaley = fixed_t::FromRaw(ComputeOverlayAxis(psp->scaley.Raw(), scaley.Raw(), keepy, add));
+}
+
+// [Doruk-Aksoy] The layer an overlay action names, NULL without a player or that layer.
+static pspdef_t *OverlayActionLayer(AActor *self, int layer)
+{
+	return self->player != NULL ? self->player->psprites.Find(P_ResolveOverlayLayer(layer)) : NULL;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@8f74cebd44 and 7477dfa922: A_OverlayRotate(int layer, float degrees = 0, int flags = 0) turns a layer about its pivot.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayRotate)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_DOUBLE(degrees, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	psp->rotation = ComputeOverlayAxisF(psp->rotation, degrees, false, (flags & WOF_ADD) != 0);
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@8f74cebd44, f9f6e896f3 and 42902959a8: A_OverlayPivot(int layer, float wx = 0.5, float wy = 0.5, int flags = 0) sets where a layer turns and scales about.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayPivot)
+{
+	ACTION_PARAM_START(4);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_DOUBLE(wx, 1);
+	ACTION_PARAM_DOUBLE(wy, 2);
+	ACTION_PARAM_INT(flags, 3);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
+		return;
+	if (flags & WOF_RELATIVE)
+		ComputeOverlayRelative(psp->rotation, wx, wy);
+	psp->pivotx = ComputeOverlayAxisF(psp->pivotx, wx, (flags & WOF_KEEPX) != 0, (flags & WOF_ADD) != 0);
+	psp->pivoty = ComputeOverlayAxisF(psp->pivoty, wy, (flags & WOF_KEEPY) != 0, (flags & WOF_ADD) != 0);
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@7c4c0163a3 and b20f09a910: A_OverlayPivotAlign(int layer, int halign, int valign) sets the corner a layer's pivot is measured from.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayPivotAlign)
+{
+	ACTION_PARAM_START(3);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_INT(halign, 1);
+	ACTION_PARAM_INT(valign, 2);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	psp->HAlign = ComputeOverlayAlign(psp->HAlign, halign);
+	psp->VAlign = ComputeOverlayAlign(psp->VAlign, valign);
+}
+
+//
+// [Doruk-Aksoy] uzdoom@7c4c0163a3: A_OverlayVertexOffset(int layer, int index, float x, float y, int flags = 0) shifts one corner of a layer (0 top left, 1 bottom left, 2 top right, 3 bottom right).
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayVertexOffset)
+{
+	ACTION_PARAM_START(5);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_INT(index, 1);
+	ACTION_PARAM_DOUBLE(x, 2);
+	ACTION_PARAM_DOUBLE(y, 3);
+	ACTION_PARAM_INT(flags, 4);
+
+	if (index < 0 || index > 3 || ((flags & WOF_KEEPX) && (flags & WOF_KEEPY)))
+		return;
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	psp->coordx[index] = ComputeOverlayAxisF(psp->coordx[index], x, (flags & WOF_KEEPX) != 0, (flags & WOF_ADD) != 0);
+	psp->coordy[index] = ComputeOverlayAxisF(psp->coordy[index], y, (flags & WOF_KEEPY) != 0, (flags & WOF_ADD) != 0);
+	if (flags & (WOF_ADD | WOF_INTERPOLATE))
+		psp->bInterpolate = true;
+}
+
+//
+// [Doruk-Aksoy] uzdoom@7bea14e6b2 and cfbf115c4b: A_OverlayTranslation(int layer, name trname) draws a layer in a named translation, an empty name clearing it and an unknown one ignored.
+//
+DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayTranslation)
+{
+	ACTION_PARAM_START(2);
+	ACTION_PARAM_INT(layer, 0);
+	ACTION_PARAM_NAME(trname, 1);
+
+	pspdef_t *psp = OverlayActionLayer(self, layer);
+	if (psp == NULL)
+		return;
+	const int tnum = R_FindCustomTranslation(trname);
+	if (tnum != INVALID_TRANSLATION)
+		psp->Translation = tnum;
 }
 
 
@@ -1783,11 +1909,55 @@ void P_SetupPsprites(player_t *player, bool startweaponup)
 //
 //------------------------------------------------------------------------
 
-void P_MovePsprites (player_t *player)
+// [Doruk-Aksoy] Steps each layer's tics and states, only the player's own layers when no weapon is up, as UZDoom ticks a layer whose Caller is the pawn.
+static void P_TickPSpriteLayers (player_t *player, bool pawnOnly)
 {
 	pspdef_t *psp;
 	FState *state;
 
+	// [overlay] Snapshot the layer ids up front: advancing a state runs its action,
+	// which may add or remove layers, so a live iteration could be invalidated.
+	TArray<int> ids;
+	for (unsigned int n = 0; n < player->psprites.Size(); n++)
+		ids.Push(player->psprites.Element(n).layer);
+
+	for (unsigned int n = 0; n < ids.Size(); n++)
+	{
+		psp = player->psprites.Find(ids[n]);
+		if (psp == NULL || (pawnOnly && !psp->pawnOwned))
+			continue; // removed by an earlier action this tick, or the weapon's while none is up
+
+		// [overlay] Snapshot this tic's starting offset so the renderer can interpolate
+		// towards whatever the state actions set below. PSPF_INTERPOLATE opts in; an
+		// A_OverlayOffset without ADD/INTERPOLATE turns it back off for this tic.
+		psp->oldx = psp->sx;
+		psp->oldy = psp->sy;
+		psp->bInterpolate = (psp->Flags & PSPF_INTERPOLATE) != 0;
+
+		if ((state = psp->state) != NULL && psp->processPending) // a null state means not active
+		{
+			// drop tic count and possibly change state
+			if (psp->tics != -1)	// a -1 tic count never changes
+			{
+				psp->tics--;
+
+				// [BC] Apply double firing speed.
+				// [overlay] Reserved layers always; overlays only with PSPF_POWDOUBLE.
+				if ( psp->tics && (player->cheats & CF_DOUBLEFIRINGSPEED) &&
+					 (P_IsReservedPSpriteLayer(ids[n]) || (psp->Flags & PSPF_POWDOUBLE)))
+					psp->tics--;
+
+				if(!psp->tics)
+				{
+					P_SetPsprite (player, ids[n], psp->state->GetNextState());
+				}
+			}
+		}
+	}
+}
+
+void P_MovePsprites (player_t *player)
+{
 	// [RH] If you don't have a weapon, then the psprites should be NULL.
 	if (player->ReadyWeapon == NULL && (player->health > 0 || player->mo->DamageType != NAME_Fire))
 	{
@@ -1797,48 +1967,11 @@ void P_MovePsprites (player_t *player)
 		{
 			P_BringUpWeapon (player);
 		}
+		P_TickPSpriteLayers (player, true);
 	}
 	else
 	{
-		// [overlay] Snapshot the layer ids up front: advancing a state runs its action,
-		// which may add or remove layers, so a live iteration could be invalidated.
-		TArray<int> ids;
-		for (unsigned int n = 0; n < player->psprites.Size(); n++)
-			ids.Push(player->psprites.Element(n).layer);
-
-		for (unsigned int n = 0; n < ids.Size(); n++)
-		{
-			psp = player->psprites.Find(ids[n]);
-			if (psp == NULL)
-				continue; // this layer was removed by an earlier action this tick
-
-			// [overlay] Snapshot this tic's starting offset so the renderer can interpolate
-			// towards whatever the state actions set below. PSPF_INTERPOLATE opts in; an
-			// A_OverlayOffset without ADD/INTERPOLATE turns it back off for this tic.
-			psp->oldx = psp->sx;
-			psp->oldy = psp->sy;
-			psp->bInterpolate = (psp->Flags & PSPF_INTERPOLATE) != 0;
-
-			if ((state = psp->state) != NULL && psp->processPending) // a null state means not active
-			{
-				// drop tic count and possibly change state
-				if (psp->tics != -1)	// a -1 tic count never changes
-				{
-					psp->tics--;
-
-					// [BC] Apply double firing speed.
-					// [overlay] Reserved layers always; overlays only with PSPF_POWDOUBLE.
-					if ( psp->tics && (player->cheats & CF_DOUBLEFIRINGSPEED) &&
-						 (P_IsReservedPSpriteLayer(ids[n]) || (psp->Flags & PSPF_POWDOUBLE)))
-						psp->tics--;
-
-					if(!psp->tics)
-					{
-						P_SetPsprite (player, ids[n], psp->state->GetNextState());
-					}
-				}
-			}
-		}
+		P_TickPSpriteLayers (player, false);
 		player->psprites[ps_flash].sx = player->psprites[ps_weapon].sx;
 		player->psprites[ps_flash].sy = player->psprites[ps_weapon].sy;
 		// [Doruk-Aksoy] A dead holder's input reaches only a weapon without NODEATHINPUT, as UZDoom's TickPSprites.
@@ -1860,6 +1993,18 @@ FArchive &operator<< (FArchive &arc, pspdef_t &def)
 		<< def.sprite << def.frame
 		// [overlay] Per-layer overlay state. oldx/oldy are transient (rebuilt each tic).
 		<< def.layer << def.Flags << def.alpha << def.RenderStyle.AsDWORD << def.scalex << def.scaley;
+	// [Doruk-Aksoy] From 4567: UZDoom's PSPF_ numbering and the layer's rotation, pivot, corners and translation.
+	if (SaveVersion >= 4567)
+	{
+		arc << def.rotation << def.pivotx << def.pivoty << def.HAlign << def.VAlign << def.Translation;
+		for (int i = 0; i < 4; i++)
+			arc << def.coordx[i] << def.coordy[i];
+	}
+	else if (arc.IsLoading())
+		def.Flags = ComputePSpriteFlagsFromSave(def.Flags);
+	// [Doruk-Aksoy] From 4568: whether the player's own states made the layer.
+	if (SaveVersion >= 4568)
+		arc << def.pawnOwned;
 	return arc;
 }
 

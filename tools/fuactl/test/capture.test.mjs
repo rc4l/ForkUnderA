@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { viewpoint, SANDBOX, HOLD_TICS, ticOf, sleep, SLOW_COMMAND, launchModeOf, glFrameOf, glFrameFor, echoedCvar, rendererReport, RENDERER_PROBE, waitInLevel, GS_INTERMISSION, listen } from "../src/capture.mjs";
+import { viewpoint, SANDBOX, HOLD_TICS, ticOf, sleep, SLOW_COMMAND, launchModeOf, echoedCvar, RENDERER_PROBE, waitInLevel, GS_INTERMISSION, listen, exec } from "../src/capture.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // This tool's own directory -- NOT tools/, which holds unrelated CI tripwires that drive nothing.
@@ -95,48 +95,38 @@ function answering(answer) {
   };
 }
 
-const REPORT = (renderer, api, vulkan, standalone) =>
-  `MCP_RENDERER\nrenderer=${renderer}\nbackend_api=${api}\n"fua_vulkan" is "${vulkan}"\n"fua_dg_standalone" is "${standalone}"\n`;
+const REPORT = (renderer, api) => `MCP_RENDERER\nrenderer=${renderer}\nbackend_api=${api}\n"vid_backend" is "1"\n`;
 
-test("a launch's mode is read from dumprenderer and fua_vulkan: no GL is Vulkan or WebGPU alone, GL with the backend on is GL beside", () => {
-  assert.equal(launchModeOf(REPORT("vulkan", "Vulkan", "true", "true")), "vulkan");
-  assert.equal(launchModeOf(REPORT("vulkan", "WebGPU", "true", "true")), "webgpu");
-  assert.equal(launchModeOf(REPORT("vulkan", "OpenGL", "true", "true")), "opengl");
-  assert.equal(launchModeOf(REPORT("opengl", "Vulkan", "true", "false")), "beside");
-  assert.equal(launchModeOf(REPORT("opengl", "Vulkan", "false", "true")), "gl");
+// [MGOOOOOO] An engine whose answer comes late, after a slow frame, as on a loaded machine.
+function answeringLate(answer, lateMs) {
+  let handler = null;
+  return {
+    onEvent(h) { handler = h; return () => { handler = null; }; },
+    async rpc(_method, { text }) { setTimeout(() => handler && handler("out", { text: answer(text) }), lateMs); return {}; },
+  };
+}
+
+test("a known answer is waited for past the quiet window, and a quiet window alone gives up on a late one", async () => {
+  const late = () => answeringLate(() => "God mode off.\n", 300);
+  assert.equal(await exec(late(), "god", { quietMs: 120 }), "", "the quiet window closes before a late answer");
+  assert.equal(await exec(late(), "god", { quietMs: 120, until: /God mode/ }), "God mode off.\n");
+  const started = Date.now();
+  assert.equal(await exec(answeringLate(() => "", 0), "god", { quietMs: 120, until: /God mode/, maxMs: 200 }), "");
+  assert.ok(Date.now() - started >= 200, "an answer that never comes is waited for until maxMs");
+});
+
+test("a launch's mode is read from dumprenderer: the backend's API names it, and a launch that named none has no mode", () => {
+  assert.equal(launchModeOf(REPORT("vulkan", "Vulkan")), "vulkan");
+  assert.equal(launchModeOf(REPORT("vulkan", "WebGPU")), "webgpu");
+  assert.equal(launchModeOf(REPORT("vulkan", "OpenGL")), "opengl");
+  assert.equal(launchModeOf(REPORT("vulkan", "Direct3D 12")), "d3d12");
+  assert.equal(launchModeOf(REPORT("vulkan", "Direct3D 11")), "d3d11");
+  assert.equal(launchModeOf(REPORT("vulkan", "Metal")), "vulkan", "an API play.mjs has no mode for reads as the backend's own");
+  assert.equal(launchModeOf(REPORT("software", "Vulkan")), null);
   assert.equal(launchModeOf("Unknown command"), null);
-  assert.equal(echoedCvar(REPORT("opengl", "Vulkan", "1", "0"), "fua_dg_standalone"), "0");
-  assert.equal(echoedCvar("", "fua_vulkan"), null);
-  assert.equal(RENDERER_PROBE, "dumprenderer; fua_vulkan; fua_dg_standalone");
-});
-
-test("a GL frame exists for GL alone or GL drawing beside the backend, and otherwise the reason says how to get one", () => {
-  assert.deepEqual(glFrameOf(REPORT("opengl", "Vulkan", "false", "true")), { ok: true, why: "" });
-  assert.deepEqual(glFrameOf(REPORT("opengl", "Vulkan", "true", "false")), { ok: true, why: "" });
-  const standalone = glFrameOf(REPORT("opengl", "Vulkan", "true", "true"));
-  assert.equal(standalone.ok, false);
-  assert.match(standalone.why, /fua_dg_standalone 1/);
-  const none = glFrameOf(REPORT("vulkan", "Vulkan", "true", "true"));
-  assert.equal(none.ok, false);
-  assert.match(none.why, /no GL \(vulkan alone\).*--gl-beside/);
-  assert.match(glFrameFor(null, false).why, /no renderer reported/);
-});
-
-test("a connection's mode is asked once, except GL beside, whose standalone cvar can change", async () => {
-  const vk = answering(() => REPORT("vulkan", "Vulkan", "true", "true"));
-  assert.equal((await rendererReport(vk)).mode, "vulkan");
-  assert.equal((await rendererReport(vk)).gl.ok, false);
-  assert.equal(vk.asked(), 1);
-  let standalone = "true";
-  const beside = answering(() => REPORT("opengl", "Vulkan", "true", standalone));
-  assert.equal((await rendererReport(beside)).gl.ok, false);
-  standalone = "false";
-  assert.equal((await rendererReport(beside)).gl.ok, true);
-  assert.equal(beside.asked(), 2);
-  const silent = answering(() => "");
-  assert.equal((await rendererReport(silent)).mode, null);
-  await rendererReport(silent);
-  assert.equal(silent.asked(), 2, "an engine that named no renderer is asked again");
+  assert.equal(echoedCvar(REPORT("vulkan", "Vulkan"), "vid_backend"), "1");
+  assert.equal(echoedCvar("", "vid_backend"), null);
+  assert.equal(RENDERER_PROBE, "dumprenderer");
 });
 
 // [rc4l] A bridge that reports each sim.tic in turn, the last one for good, and keeps every console line it is sent.

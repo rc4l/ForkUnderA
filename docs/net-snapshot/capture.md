@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp
 
 ## Responsibility
 
@@ -28,8 +28,17 @@ In order:
    and leaves are written to the world diff with `WriteRecord`. Health is captured as its
    difference from `HealthBase` only where `SuppressesLegacy` stops the legacy
    `SERVERCOMMANDS_SetThingHealth`, never for a player, and an enter carries it only when nonzero;
-   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`), and
-   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`).
+   the TID likewise where `SuppressesLegacy` stops `SERVERCOMMANDS_SetThingTID` (`QuantTid`),
+   `MF_FRIENDLY` as `misc` bit 7 (`SNAPMISC_FRIENDLY`), and where it stops
+   `SERVERCOMMANDS_SetThingFlags` the 14 flag words' difference from the class's under the carried
+   mask (`ComputeFlagCapture`), kept per id beside the state, which holds their mask and digest.
+   A non-player's radius and height are captured at every level, as their difference from the
+   class's (`QuantSize`), since a mirror never reads its hidden legacy copy's size. Every actor's
+   floorclip is too (`QuantFloorClip`), since no mirror runs `P_HitWater` or the sinking actions.
+   The capture tallies each FLAGS record's changed bits for the `[snap] flags` line. At every
+   level it also packs a non-player actor's forced bits (`ComputeForcedPack`) and, from the
+   capture after its enter, counts each one that changes by class for the `[snap] flags forced`
+   line, less what a mirror's corpse rule makes (`ComputeForcedChanged`).
    Branch detection, the straightness
    tracker that sets the missile bits, the priority hints and the property capture run here, and the
    property sweep closes behind the pass.
@@ -112,6 +121,23 @@ The pump and the client lifecycle:
   the old map's ids to the new map's actors.
 - `ResetEnd`, `MapStamp`, `MapResetCount*` (2): the map reset's count and stamp, sent with
   `DestroyAllSectorMovers` and `SnapJoin`.
+- `ReadFlagWords`, `CapturedFlagWords`: an actor's 14 flag words in `flags_compute.h`'s order,
+  which the capture and a mirror both read, and the words the last capture took for an id, which
+  the emitter's FLAGS writes.
+- `ComputeFlagForced`, `ComputeFlagInternal`, `ComputeFlagCarried` (`computation/flags_compute.h`):
+  a word's bits the module sets on a mirror itself, its engine-internal list, and the carried mask,
+  which leaves out both and, in the first word, `MF_FRIENDLY`.
+- `ComputeFlagCapture`, `ComputeFlagApply` (`computation/flags_compute.h`): an actor's words as
+  their carried difference from the class's, and a mirror's word with that difference applied.
+- `ComputeFlagBitTally`, `ComputeFlagBitTop`, `ComputeFlagWordName`
+  (`computation/flags_compute.h`): the `[snap] flags` line's count of records per changed bit,
+  its most-changed bits, and a word's name.
+- `ComputeForcedPack`, `ComputeForcedChanged`, `ComputeForcedTally`, `ComputeForcedTop`,
+  `ComputeForcedBitName` (`computation/flags_compute.h`): the forced-bit census, which measures
+  how often content changes a bit a mirror takes from its class (decision 12 of step 3): an
+  actor's seven forced bits, those that changed less `SOLID` and `SHOOTABLE` cleared on a corpse
+  or set back by a raise, each change counted against its class, a bit's most-counted classes,
+  and a bit's name.
 - `ServerMapFrame`: the loaded map's position frame, which `SnapJoin` carries and every position
   written for the map is relative to. It is computed on first use in a level after `MapChanged`,
   from the map's vertices, the sector heights at each line's ends, the polyobjects' start spots and
@@ -137,6 +163,14 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
 - `SuppressesLegacyArgs`: `SERVERCOMMANDS_SetThingArguments`' test, the existence class's answer;
   a send to everyone also marks the id's args to re-send with its props, a joiner's own send not.
+- `SuppressesLegacyAlpha`, `ForgetAlphaMark`: `SERVERCOMMANDS_SetThingProperty`'s test for
+  `APROP_Alpha`, the same answer; a suppressed send to everyone marks the id, and the next capture
+  keeps its `ExactAlphaOf` for the props until the live alpha's 63rd moves. A fade sends every tic
+  through `SendFadedAlpha`, which forgets the mark, so a fading alpha is the render word's alone.
+- `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
+  to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
+  The next capture keeps the sprite and frame with the qstate while they differ from that state's,
+  and lets them go once the entity leaves the state or its sprite or frame moves.
 - `SuppressesLegacyPlayer`, `LegacyPlayerSkips`: the per-client gate on `MovePlayer` for other
   players, at level 3, and how many client-frames it skipped.
 - `SuppressesLegacyLocal`: the gate on a client's own `MoveLocalPlayer` and
@@ -175,7 +209,8 @@ Capture helpers the per-client pass and the client use:
 - `OwnMissile*` (2): the first enter of a player-fired missile to its shooter, and the ring's
   counters.
 - `LawGravity`, `LawAt`: the gravity class's acceleration from the class defaults and the sector at
-  a record's position, with the compat order. Both ends call `LawAt`.
+  a record's position, with the compat order. Both ends call `LawAt`. The props' gravity is not
+  read here: a script's gravity on a ballistic thing reaches the mirror, not its law.
 
 The property slots:
 - `PropSlotId`, `PropSlotRead`, `PropSlots`: how the per-client pass reads the table -- a
@@ -208,11 +243,19 @@ The property slots:
   no generation, so the repair clears `propsTold` and the walk tells it again.
 - `fua_snap_propclasses`: which classes hold the slots, run while the table is full. It reads
   the table as it stands and tallies it with `ComputePropClassCensus` -- most slots first, the
-  lower class id breaking a tie -- naming each class, how many slots it holds and which of scale,
-  roll, material, uniforms and args those slots carry. On demand, not kept per window, so a pump
-  pays nothing for it; during a fight the table is at its peak anyway. A slot whose entity has
-  gone since the capture is counted as `(gone)` rather than skipped, and `PropStats` is read
-  without its reset so the report's window is left alone.
+  lower class id breaking a tie -- naming each class, how many slots it holds and which fields of
+  either flags byte those slots carry. On demand, not kept per window, so a pump pays nothing for
+  it; during a fight the table is at its peak anyway. A slot whose entity has gone since the
+  capture is counted as `(gone)` rather than skipped, and `PropStats` is read without its reset
+  so the report's window is left alone.
+  - It then prints the sends from the table since it last ran, by class
+    (`ComputePropSendNote` at each send, `ComputePropSendCensus` to order them): the slots taken,
+    the sets re-sent, the body bytes they came to, and which fields each re-send moved
+    (`PropsMoved`, which also decides whether a slot's generation moves). A re-sent set goes whole
+    to each client holding the entity, where legacy sent the one property that moved, so a class
+    that changes its sprite offset or view angles every tic shows here. The capture notes a send
+    only when a slot is taken or moves, and the command opens a new window, so run it once to
+    start one and again to read it.
 
 Mirror spawns (the client reads these too):
 - `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the nine spawner actions (`A_SpawnItem`,
@@ -221,6 +264,9 @@ Mirror spawns (the client reads these too):
   `A_BrainScream`'s and `A_BrainExplode`'s rockets), a class with a spawner state anywhere up its
   chain (cached by class index), and a class whose parameter expression runs a special. A missile
   of such a class sends its shooter on its enter.
+- `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
+  `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
+  and a cosmetic's spawner is judged by the call running rather than the frame's own action.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -228,6 +274,10 @@ Mirror spawns (the client reads these too):
   mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
   pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a
   missile's enter.
+- `EnterVelFrac`: a missile's velocity remainders (`QuantVelFrac`) the capture holds for its
+  enter, where `SuppressesLegacy` stops its spawn at existence, which sent the exact velocity, and
+  only when one is nonzero; NULL otherwise. The per-client emitter attaches them to every enter it
+  writes for the id, a late joiner's and a re-sent one's too, from the newest capture.
 
 The module's own files:
 - `SnapFilePath`, `SnapFileFind`, `SnapFileNameBad`: a name resolved inside
@@ -458,6 +508,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   map stamp and frame on `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
+- `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, and `ForgetCosmetic` from `AActor::Destroy`.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
@@ -482,7 +533,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 
 ## Tests
 
-The four units are GoogleTest files under the 100% line gate, and each takes all of its unit's
+The five units are GoogleTest files under the 100% line gate, and each takes all of its unit's
 lines and branches. `computation/law_compute_test.cpp` takes the gravity law at `GetGravity`'s
 values, truncation included, and the run step through a stop, a first moving tic, held headings,
 turns either way, velz changing, constant acceleration, each ended run's bucket, the caps, the wrap
@@ -494,7 +545,13 @@ run's start, its break on a clean pump and its dilation, and the warning's three
 run's length, a level load's grace and the rate limit -- with the millisecond counter wrapping under
 it. `computation/cosmetic_compute_test.cpp` takes a fixed action run by a networked actor, which a
 client makes alone, and each other case, which stays the server's, and each row by flags and
-verdict, an unflagged inert class networked.
+verdict, an unflagged inert class networked. `computation/flags_compute_test.cpp` takes the carried
+mask, which leaves out the module's own bits and `MF_FRIENDLY`, the internal list word by word, a
+capture holding only the carried difference, a bright state's bit left to the mirror's own state,
+the apply rule keeping the forced bits and `MF_FRIENDLY`, the summary's zero for no words, the
+report's per-bit tally and its ranking, and the census: its seven bits being exactly the forced
+ones, the corpse rule's changes left out and every other counted, and the tally by class, its
+overflow and its ranking.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;

@@ -1,8 +1,8 @@
-// [rc4l] Decals the map glues to a wall, GL against Vulkan from one frame: exit 0 when Vulkan draws the marks GL draws, a shaded scorch and an additive glow.
+// [rc4l] Decals the map glues to a wall, UZDoom against ours: exit 0 when Vulkan draws the marks UZDoom draws, a shaded scorch and an additive glow.
 //
 // usage:  node scenarios/walldecal.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain } from "../src/template.mjs";
 
 // [rc4l] The Decal thing, which glues its decal to the wall behind it at spawn.
 const DECAL_THING = 9200;
@@ -49,4 +49,4 @@ export const BOXES = { MAP01: {
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "walldecal", wad: buildWallDecalWad(), maps: ["MAP01"],
-  vantages: VANTAGES, boxes: BOXES }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, pinTics: true }));

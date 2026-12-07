@@ -482,6 +482,13 @@ enum : unsigned int
 	COMPATF2_EMULATEMIKOPORTALS	= 1 << 19,	// [rc4l] uzdoom@70ec7b64a: an actor below -32768 lands at its sector's ceiling, as vanilla's height wrap did
 	COMPATF2_RESERVEDLINEFLAG	= 1 << 20,	// uzdoom@e38d46f3d: disable reserved-line-flag features (NoMBF21 fix)
 	COMPATF2_TRANSFERSECRET		= 1 << 21,	// [rc4l] uzdoom@c2200d678: Boom's special transfers also carry the model sector's secret
+	COMPATF2_NOSOULCEILBOUNCE	= 1 << 22,	// [Doruk-Aksoy] uzdoom@51d3520eb3: charging lost souls do not bounce off ceilings
+	COMPATF2_HITSCANSWITCHES	= 1 << 23,	// [Doruk-Aksoy] uzdoom@6a91a4320b: only hitscans trigger shootable switches
+	COMPATF2_MONSTERPROJLINES	= 1 << 24,	// [Doruk-Aksoy] uzdoom@39f01620e9: Doom II monster projectiles trigger some walkover lines
+	COMPATF2_INFINITEMELEE		= 1 << 25,	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a: melee attacks ignore height
+	COMPATF2_BOOMUSEBLOCKING	= 1 << 26,	// [Doruk-Aksoy] uzdoom@4776da4b70: special lines block use unless Boom's PassUse is set
+	COMPATF2_BOOMSCROLLSTRICT	= 1 << 27,	// [Doruk-Aksoy] uzdoom@7c9ffd69e5: Boom's scroller physics, additive for players too
+	COMPATF2_NOCOUNTLOST		= 1 << 28,	// [Doruk-Aksoy] uzdoom@4b3f20bdab: +COMPATSOULCOUNT monsters leave the kill count
 };
 
 // [BB] Zandronum compatibility flags.

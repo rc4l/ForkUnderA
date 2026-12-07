@@ -166,24 +166,35 @@ const int PSP_WEAPON = 1;
 const int PSP_FLASH = 1000;
 
 // [overlay] Flags for A_OverlayFlags.
+// [Doruk-Aksoy] At UZDoom's values.
 const int PSPF_ADDWEAPON = 1;
 const int PSPF_ADDBOB = 2;
 const int PSPF_POWDOUBLE = 4;
 const int PSPF_CVARFAST = 8;
 const int PSPF_ALPHA = 16;
 const int PSPF_RENDERSTYLE = 32;
-const int PSPF_FORCEALPHA = 64;
-const int PSPF_FORCESTYLE = 128;
-const int PSPF_FLIP = 256;
+const int PSPF_FLIP = 64;
+const int PSPF_FORCEALPHA = 128;
+const int PSPF_FORCESTYLE = 256;
 const int PSPF_MIRROR = 512;
 const int PSPF_PLAYERTRANSLATED = 1024;
-const int PSPF_INTERPOLATE = 2048;
+const int PSPF_PIVOTPERCENT = 2048;
+const int PSPF_INTERPOLATE = 4096;
 
 // [overlay] Flags for A_OverlayOffset / A_OverlayScale.
 const int WOF_KEEPX = 1;
 const int WOF_KEEPY = 2;
 const int WOF_ADD = 4;
 const int WOF_INTERPOLATE = 8;
+const int WOF_RELATIVE = 16;	// [Doruk-Aksoy] uzdoom
+const int WOF_ZEROY = 32;
+
+// [Doruk-Aksoy] Corners for A_OverlayPivotAlign, as UZDoom's.
+const int PSPA_TOP = 0;
+const int PSPA_CENTER = 1;
+const int PSPA_BOTTOM = 2;
+const int PSPA_LEFT = 0;
+const int PSPA_RIGHT = 2;
 
 // [overlay] Render styles for A_OverlayRenderStyle (values match the engine ERenderStyle enum).
 // [rc4l] A mod defining its own STYLE_* no longer fails to load: a duplicate global constant is a
@@ -428,6 +439,8 @@ Const Int AAPTR_PLAYER8 = 8192;
 
 Const Int AAPTR_FRIENDPLAYER = 16384;
 Const Int AAPTR_GET_LINETARGET = 32768;
+// [Doruk-Aksoy] UZDoom's DECORATE name for it (uzdoom@c4f0f95ec8).
+Const Int AAPTR_LINETARGET = 32768;
 
 // Pointer operation flags
 
@@ -478,6 +491,10 @@ Const Int WARPF_TESTONLY = 0x200;
 Const Int WARPF_ABSOLUTEPOSITION = 0x400;
 Const Int WARPF_BOB = 0x800;
 Const Int WARPF_MOVEPTR = 0x1000;
+// [Doruk-Aksoy] uzdoom@efce2a200c and uzdoom@af9478f818: A_Warp by TID, and the reference's velocity and pitch copied.
+Const Int WARPF_USETID = 0x2000;
+Const Int WARPF_COPYVELOCITY = 0x4000;
+Const Int WARPF_COPYPITCH = 0x8000;
 // [rc4l] uzdoom@364d9069b: the original misspelling, kept as an alias so a mod written
 // against it still parses. Upstream carries it to this day (zscript/constants.zs).
 Const Int WAPRF_ABSOLUTEPOSITION = 0x400;
@@ -491,6 +508,15 @@ Const Int FAF_NODISTFACTOR = 8;
 // flags for A_SetPitch/SetAngle/SetRoll
 const int SPF_FORCECLAMP = 1;
 const int SPF_INTERPOLATE = 2;
+
+// [Doruk-Aksoy] flags for A_SpawnParticle (uzdoom@c099cd4581, uzdoom@f787056198)
+const int SPF_FULLBRIGHT = 1;
+const int SPF_RELPOS = 2;
+const int SPF_RELVEL = 4;
+const int SPF_RELACCEL = 8;
+const int SPF_RELANG = 16;
+const int SPF_NOTIMEFREEZE = 32;
+const int SPF_RELATIVE = 30;
 
 // [Doruk-Aksoy] uzdoom@62afe5f0a9: A_ChangeCountFlags and A_ChangeLinkFlags leave a flag alone when given this.
 const int FLAG_NO_CHANGE = -1;
@@ -679,3 +705,14 @@ const int CBF_ABSOLUTEANGLE = 256;
 // [Doruk-Aksoy] Flags for A_CopySpriteFrame, as UZDoom's.
 const int CPSF_NOSPRITE = 1;
 const int CPSF_NOFRAME = 2;
+
+// [MGOOOOOO] features/sticky: A_fua_Stick's flags, and what StuckTo reads.
+const int FUA_STICK_OFFSET = 1;
+const int FUA_STICK_RELATIVE = 2;
+const int FUA_STICK_TURNS = 4;
+const int FUA_STICK_STATES = 8;
+const int FUA_STUCK_NONE = 0;
+const int FUA_STUCK_ACTOR = 1;
+const int FUA_STUCK_WALL = 2;
+const int FUA_STUCK_FLOOR = 3;
+const int FUA_STUCK_CEILING = 4;

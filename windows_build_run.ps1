@@ -149,8 +149,6 @@ if (-not (Test-Path $Exe)) {
 }
 
 # --- 2. pk3 freshness. Repack any pk3 that is missing or older than wadsrc/. ---
-# [rc4l] wadsrc_lights is commented out of src/zandronum/CMakeLists.txt, so lights.pk3
-# is deliberately absent -- do not add it here expecting a fourth file.
 # [rc4l] The core pk3's name carries this build's release key, so it is discovered rather than
 # named. Hard-coding it here would send the script hunting a file no build produces the moment the
 # version moves. See src/zandronum/src/features/core-pk3.
@@ -163,6 +161,7 @@ if (-not $coreName) {
 $pk3Pairs = @(
     @{ Dir = "wadsrc";     Name = $coreName },
     @{ Dir = "wadsrc_bm";  Name = "brightmaps.pk3" },
+    @{ Dir = "wadsrc_lights"; Name = "lights.pk3" },
     @{ Dir = "wadsrc_st";  Name = "skulltag_actors.pk3" }
 )
 foreach ($pair in $pk3Pairs) {

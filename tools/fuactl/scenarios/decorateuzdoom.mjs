@@ -14,10 +14,18 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3072, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 3584, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
+// [Doruk-Aksoy] The string CVar the cvarstring check reads, with the user variable's name it holds.
+export const CVARINFO_NAME = "zx_varname";
+export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar";
+export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\nserver string ${CVARINFO_MIXED} = "MixedVal";\nserver string ${CVARINFO_FLAG} = "NOGRAVITY";\n`
+  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\n`;
+// [Doruk-Aksoy] A skill with UZDoom's HealthFactor and ArmorFactor, each read after its '=' (uzdoom@f7cdb28eac), and a list menu of UZDoom's Size and coloured StaticText.
+export const MAPINFO = 'skill zxfactors\n{\n\tName = "ZX factors"\n\tHealthFactor = 0.5\n\tArmorFactor = 0.5\n}\n';
+export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
 
 // [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
 export function actorDef(name, props = [], states = ["TNT1 A -1", "Stop"], num = null) {
@@ -38,6 +46,19 @@ const all = (...parts) => parts.join(" && ");
 const close = (got, want) => got !== undefined && Math.abs(got - want) < 0.01;
 // [Doruk-Aksoy] The states with which an actor other than the check gives check `id` its verdict.
 const verdictFrom = (kind, id) => [`TNT1 A 0 A_Log("zxcheck ${id} ${kind}")`, spawn(`Zx${kind === "pass" ? "Pass" : "Fail"}_${id}`, 0, 0, 0), "TNT1 A -1", "Stop"];
+// [Doruk-Aksoy] The comment that marks a line UZDoom's ambiguous-self warning must name ("ambiguous") or must not ("none").
+const warnMark = (kind) => `// zxwarn ${kind}`;
+// [Doruk-Aksoy] A CustomInventory whose spawn states, run as the item itself, set and read its own variable, under States(Actor) when qualified.
+const ownVarItem = (name, id, qualified) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\t+NOGRAVITY", `\tStates${qualified ? "(Actor)" : ""}`, "\t{",
+  "\tSpawn:", ...["TNT1 A 1", 'TNT1 A 0 A_SetUserVar("user_c", 5)', `TNT1 A 0 A_JumpIf(user_c == 5, "Right") ${warnMark(qualified ? "none" : "ambiguous")}`,
+    ...verdictFrom("fail", id)].map((st) => `\t\t${st}`), "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
+// [Doruk-Aksoy] A CustomInventory whose Pickup state, run with its taker as self, reads its own variable, which must give the taker's `want`.
+// [Doruk-Aksoy] A CustomInventory whose Pickup chain, run with its taker as self and itself as invoker, runs `pre` and passes on reaching Right.
+const invokerPickup = (name, id, pre) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\tStates", "\t{", "\tPickup:",
+  ...[...pre, ...verdictFrom("fail", id)].map((st) => `\t\t${st}`), "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
+const ambiguousPickup = (name, id, want) => [`actor ${name} : CustomInventory`, "{", "\tvar int user_c;", "\tStates", "\t{", "\tPickup:",
+  ...[`TNT1 A 0 A_JumpIf(user_c == ${want}, "Right") ${warnMark("ambiguous")}`, ...verdictFrom("fail", id)].map((st) => `\t\t${st}`),
+  "\tRight:", ...verdictFrom("pass", id).map((st) => `\t\t${st}`), "\t}", "}"].join("\n") + "\n";
 // [Doruk-Aksoy] A_CheckFlag on each flag in turn, any one unset going to Failed.
 // [Doruk-Aksoy] The sprite flip render flags (renderflags at UZDoom's bits).
 const FLIP_FLAGS = ["XFLIP", "YFLIP", "SPRITEFLIP", "DONTFLIP"];
@@ -503,6 +524,87 @@ export const CHECKS = [
         "Held:", 'TNT1 A 0 A_Log("zxcheck nosavegame pass")', spawn("ZxPass_nosavegame", 0, 0, 0),
         "Watch:", "TNT1 A 1", 'TNT1 A 0 A_CheckFlag("NOSAVEGAME", "Watch", AAPTR_TRACER)', spawn("ZxNoSaveFreed", 0, 0, 0), "TNT1 A -1", "Stop"]),
     states: [spawn("ZxNoSaveHolder", 0, 0, 0), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: a quoted string is a name, so a CVar's text compares with one regardless of case, as two names do.
+  { id: "cvarstring", what: "GetCVarString compared with quoted strings, and two quoted strings, regardless of case",
+    vars: ["var int user_n;"], states: [jumpIf(all(`GetCVarString("${CVARINFO_NAME}") == "user_n"`, `GetCVarString("${CVARINFO_NAME}") == "USER_N"`, '"Abc" == "aBC"',
+      `GetCVarString("${CVARINFO_MIXED}") == "mixedval"`, `GetCVarString("${CVARINFO_MIXED}") != "mixedvar"`))] },
+  // [Doruk-Aksoy] uzdoom@db9f4c1385: a jump's target as an expression counts frames on from its own, by a user variable when it runs and a constant one now.
+  { id: "jumpoffset", what: "a jump target given as a user variable and as a constant expression in parentheses", vars: ["var int user_n;"],
+    states: ['TNT1 A 0 A_SetUserVar("user_n", 2)', "TNT1 A 0 A_Jump(256, user_n)", "TNT1 A 0", "Goto Failed",
+      "TNT1 A 0 A_JumpIf(user_n == 2, (1 + 1))", "TNT1 A 0", "Goto Failed", "TNT1 A 0", "Goto Passed"] },
+  // [Doruk-Aksoy] uzdoom@dfed6ac1fb: the class's sprite angles, then the setters', each read back by its query; ours only, as UZDoom reads them only from ZScript.
+  { id: "spriteangle", fua: true, what: "SpriteAngle, SpriteRotation and +SPRITEANGLE, A_SetSpriteAngle and A_SetSpriteRotation, read by GetSpriteAngle and GetSpriteRotation",
+    props: ["+SPRITEANGLE", "SpriteAngle 90", "SpriteRotation 45"], states: [need(all(near("GetSpriteAngle()", 90), near("GetSpriteRotation()", 45))),
+      "TNT1 A 0 A_SetSpriteAngle(200)", "TNT1 A 0 A_SetSpriteRotation(-30)", 'TNT1 A 0 A_CheckFlag("SPRITEANGLE", "Locked")', "Goto Failed",
+      "Locked:", jumpIf(all(near("GetSpriteAngle()", 200), near("GetSpriteRotation()", -30)))] },
+  // [Doruk-Aksoy] uzdoom@b6a4511dd1: a SpawnID past 255, spawned by Thing_SpawnNoFog at the TID the check gives itself.
+  { id: "spawnid", what: "a SpawnID past 255 spawned by Thing_SpawnNoFog", defs: dummy("ZxSpawnId300", ["SpawnID 300"]),
+    states: ["TNT1 A 0 Thing_ChangeTID(0, 9301)", "TNT1 A 0 Thing_SpawnNoFog(9301, 300, 0, 0)", 'TNT1 A 0 A_CheckProximity("Passed", "ZxSpawnId300", 16)'] },
+  // [Doruk-Aksoy] uzdoom@c4f0f95ec8: what a monster-less check aims at, the only actor near it with NOBLOOD.
+  { id: "linetarget", what: "AAPTR_LINETARGET names the actor a non-player aims at", defs: actorDef("ZxAimTarget", [...TARGET_PROPS, "+NOBLOOD"]),
+    states: [spawn("ZxAimTarget", 64, 0, 0), 'TNT1 A 0 A_CheckFlag("NOBLOOD", "Passed", AAPTR_LINETARGET)'] },
+  // [Doruk-Aksoy] uzdoom@ad14caa800, uzdoom@af9478f818: half the reference's 40 height up, its 10 radius ahead, its velocity, and its 20 pitch plus 10.
+  { id: "warpoffsets", what: "A_Warp's height, radius and pitch offsets with WARPF_COPYVELOCITY and WARPF_COPYPITCH", vars: ["var float user_x;"],
+    defs: actorDef("ZxWarpRef", ["+NOGRAVITY", "+NOINTERACTION", "Radius 10", "Height 40"], ["TNT1 A 1", "Stop"]),
+    states: ['TNT1 A 0 A_SetUserVarFloat("user_x", x)', "TNT1 A 0 A_SetPitch(20)",
+      'TNT1 A 0 A_SpawnItemEx("ZxWarpRef", 64, 0, 0, 2, 0, 1, 0, SXF_NOCHECKPOSITION|SXF_ISTARGET|SXF_TRANSFERPITCH)', "TNT1 A 0 A_SetPitch(0)",
+      'TNT1 A 0 A_Warp(AAPTR_TARGET, 0, 0, 0, 0, WARPF_NOCHECKPOSITION|WARPF_COPYVELOCITY|WARPF_COPYPITCH, "", 0.5, 1, 10)',
+      need(all(near("velx", 2), near("velz", 1))), "TNT1 A 0 A_Stop", jumpIf(all(near("x - user_x", 74), near("z", 20), near("pitch", 30)))] },
+  // [Doruk-Aksoy] uzdoom@efce2a200c: WARPF_USETID takes the reference by its TID, 96 to the check's right.
+  { id: "warptid", what: "A_Warp's WARPF_USETID", defs: dummy("ZxWarpTidRef"),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxWarpTidRef", 0, 96, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION|SXF_ISTARGET, 0, 9302)', need(near("GetDistance(true)", 96)),
+      "TNT1 A 0 A_Warp(9302, 0, 0, 0, 0, WARPF_USETID|WARPF_NOCHECKPOSITION)", jumpIf(near("GetDistance(true)", 0))] },
+  // [Doruk-Aksoy] uzdoom@c099cd4581, uzdoom@f787056198: A_SpawnParticle with every argument and flag runs, its particles each machine's own and read by no rpc.
+  { id: "spawnparticle", what: "A_SpawnParticle with every argument and SPF_ flag",
+    states: ['TNT1 A 0 A_SpawnParticle("Red", SPF_FULLBRIGHT|SPF_RELATIVE|SPF_NOTIMEFREEZE, 20, 4, 90, 8, 0, 16, 1, 0, 0.5, 0, 0, -0.05, 0.75, 0.05, 0.1)',
+      "Goto Passed"] },
+  // [Doruk-Aksoy] uzdoom@7973ab9c6b and CVARINFO's cheat: this pk3's CVars of both read their defaults.
+  { id: "cvarkinds", what: "CVARINFO's nosave and cheat CVars", states: [jumpIf(all(`GetCVar("${CVARINFO_NOSAVE}") == 4`, `GetCVar("${CVARINFO_CHEAT}") == 3`))] },
+  // [Doruk-Aksoy] Ours only: UZDoom's DECORATE takes no call where a string or name parameter is wanted, and stops loading.
+  { id: "cvarstringname", what: "a name and a string parameter given by GetCVarString", vars: ["var int user_n;"], fua: true,
+    states: [`TNT1 A 0 A_SetUserVar(GetCVarString("${CVARINFO_NAME}"), 7)`, need("user_n == 7"), `TNT1 A 0 A_CheckFlag(GetCVarString("${CVARINFO_FLAG}"), "Passed")`] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor method named without parentheses is a call, as ICantBelieveItsNotVanilla's GetSpawnHealth/2.
+  { id: "baremethod", what: "an actor method named without parentheses", props: ["Health 77"],
+    states: [jumpIf(all("GetSpawnHealth == 77", "GetSpawnHealth/7 == 11"))] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: States(Actor) on an item, whose spawn states read its own variable with no warning, and an item without it, which warns as UZDoom does.
+  { id: "statequalifier", what: "States(Actor), and an item's own variable read in its own spawn states", defs: ownVarItem("ZxQualItem", "statequalifier", true),
+    states: [spawn("ZxQualItem", 0, 0, 0), "TNT1 A -1", "Stop"], verdictBy: "ZxQualItem" },
+  { id: "ambiguousread", what: "an item's own variable read in its spawn states without States(Actor)", defs: ownVarItem("ZxAmbigItem", "ambiguousread", false),
+    states: [spawn("ZxAmbigItem", 0, 0, 0), "TNT1 A -1", "Stop"], verdictBy: "ZxAmbigItem" },
+  // [Doruk-Aksoy] Ours only: an item's own variable read in its Pickup state, where self is the check that took it, reads the check's variable of that name, not
+  // [Doruk-Aksoy] the check's memory at the item's offset; UZDoom refuses the load ("Unsafe state call").
+  { id: "ambiguouspickup", what: "an item's own variable read where self is its taker reads the taker's", fua: true, vars: ["var int user_c;"],
+    defs: ambiguousPickup("ZxAmbigPickup", "ambiguouspickup", 3),
+    states: ['TNT1 A 0 A_SetUserVar("user_c", 3)', 'TNT1 A 0 A_GiveInventory("ZxAmbigPickup")', "TNT1 A -1", "Stop"], verdictBy: "ZxAmbigPickup" },
+  // [Doruk-Aksoy] uzdoom@d819aafcf3: a second class of a name is renamed, so the name spawns the first one (health 11, not 22).
+  { id: "dupclass", what: "the first of two classes of one name keeps it", defs: actorDef("ZxDupTwin", ["Health 11", "+NOGRAVITY"]) + actorDef("ZxDupTwin", ["Health 22", "+NOGRAVITY"]),
+    states: [spawn("ZxDupTwin", 64, 0, 0, asTracer), 'TNT1 A 0 A_JumpIfHealthLower(20, "Passed", AAPTR_TRACER)'] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: UZDoom keeps angles as the doubles written, so each reads back as written, a negative one and one past a turn included.
+  { id: "exactangles", what: "angle 10, -10, 370, A_SetAngle(-45), pitch -10, A_SetPitch(-20) and roll -5 read back as written, and SPF_FORCECLAMP stops at -89",
+    states: ["TNT1 A 0 { angle = 10; }", need("angle == 10"), "TNT1 A 0 { angle = -10; }", need("angle == -10"), "TNT1 A 0 { angle = 370; }", need("angle == 370"),
+      "TNT1 A 0 A_SetAngle(-45)", need("angle == -45"), "TNT1 A 0 { pitch = -10; }", need("pitch == -10"), "TNT1 A 0 A_SetPitch(-20)", need("pitch == -20"), "TNT1 A 0 A_SetPitch(-120, SPF_FORCECLAMP)", need("pitch == -89"),
+      "TNT1 A 0 { roll = -5; }", jumpIf("roll == -5")] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: and alpha, scale and every other fraction as the doubles written, so 0.3 is 0.3, not 0.300003.
+  { id: "exactfractions", what: "alpha 0.3, scale 1.1, A_SetScale(1.3, 0.7) and Speed 0.3 read back as written", props: ["Speed 0.3"],
+    states: ["TNT1 A 0 { scalex = 1.1; }", need("scalex == 1.1"), "TNT1 A 0 A_SetRenderStyle(0.3, STYLE_Translucent)", need("alpha == 0.3"),
+      "TNT1 A 0 A_SetScale(1.3, 0.7)", need("scalex == 1.3 && scaley == 0.7"), jumpIf("speed == 0.3")] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: an actor's own state is its own invoker, and self, invoker and stateinfo are set, in a { } block.
+  { id: "invokerself", what: "invoker == self, and self, invoker and stateinfo true, in an actor's block", vars: ["var int user_n;"],
+    states: ["TNT1 A 0 { if (invoker == self) { user_n = 1; } if (!(invoker != self)) { user_n += 2; } if (self && invoker && stateinfo) { user_n += 4; } }", jumpIf("user_n == 7")] },
+  // [Doruk-Aksoy] uzdoom@62afe5f0a9: an item's Pickup chain runs with its taker as self and the item as invoker.
+  { id: "invokeritem", what: "invoker != self in an item's Pickup chain",
+    defs: invokerPickup("ZxInvItem", "invokeritem", ['TNT1 A 0 { return A_JumpIf(invoker != self && stateinfo, "Right"); }']),
+    states: ['TNT1 A 0 A_GiveInventory("ZxInvItem")', "TNT1 A -1", "Stop"], verdictBy: "ZxInvItem" },
+  // [Doruk-Aksoy] Ours only: invoker and stateinfo in any expression, and invoker.x, self.x and stateinfo.x, which UZDoom's DECORATE has no '.' for.
+  { id: "invokerdot", what: "invoker.x and self.x read and written, stateinfo's fields in an actor's state, invoker in A_JumpIf", fua: true, vars: ["var int user_n;", "var int user_a[3];"],
+    states: ["TNT1 A 0 { user_n = 3; invoker.user_n += 2; self.user_n++; invoker.user_a[1] = 9; angle = 30; }", need("user_n == 6 && invoker.user_n == 6 && self.user_n == 6"),
+      need("invoker.user_a[1] == 9 && user_a[1] == 9 && invoker.angle == 30 && self.angle == 30"), need("stateinfo.mStateType == 0 && stateinfo.mPSPIndex == 0"),
+      "TNT1 A 0 A_JumpIf(stateinfo, 2)", 'TNT1 A 0 A_Jump(256, "Failed")', 'TNT1 A 0 A_JumpIf(invoker == self && stateinfo, "Passed")'] },
+  // [Doruk-Aksoy] Ours only: an item's chain writes and reads its own variable through invoker, leaving its taker's of that name alone, and reads as a chain.
+  { id: "invokeritemdot", what: "invoker.user_c written and read in an item's Pickup chain, the taker's own untouched", fua: true, vars: ["var int user_c;"],
+    defs: invokerPickup("ZxInvDotItem", "invokeritemdot", ["TNT1 A 0 { invoker.user_c = 4; invoker.user_c *= 2; }",
+      'TNT1 A 0 A_JumpIf(invoker.user_c == 8 && stateinfo.mStateType == 2 && stateinfo.mPSPIndex == 0 && invoker != self, "Right")']),
+    states: ['TNT1 A 0 A_GiveInventory("ZxInvDotItem")', need("user_c == 0"), "TNT1 A -1", "Stop"], verdictBy: "ZxInvDotItem" },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -534,13 +636,15 @@ export const LIVE = [
   { cls: "ZxLiveStyle", states: ["TNT1 A 2", "TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)"], what: "alpha 0.25 drawn as Add", same: ["alpha", "style"],
     expect: (r, actors) => Math.abs(r.alpha - 0.25) < 1e-6 && r.style === actors.find((a) => a.c === "ZxLiveAddRef")?.style },
   { cls: "ZxLiveFriend", states: ["TNT1 A 2", "TNT1 A 0 A_SetFriendly(true)"], expect: (r) => (r.fl & MF.FRIENDLY) !== 0, what: "FRIENDLY", same: ["fl"], bits: { fl: MF.FRIENDLY } },
+  // [Kaori-Chani] At level 3 a client holds only the mirror, whose NOBLOCKMAP is the snapshot module's own, so there only the NOSECTOR the FLAGS group carries is held.
   { cls: "ZxLiveLink", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeLinkFlags(1, 1)"], expect: (r) => (r.fl & (MF.NOBLOCKMAP | MF.NOSECTOR)) === (MF.NOBLOCKMAP | MF.NOSECTOR),
-    what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP } },
+    what: "NOBLOCKMAP and NOSECTOR", same: ["fl"], bits: { fl: MF.NOBLOCKMAP },
+    mirror3: { expect: (r) => (r.fl & MF.NOSECTOR) !== 0, what: "NOSECTOR", bits: { fl: MF.NOSECTOR } } },
   { cls: "ZxLiveCount", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeCountFlags(FLAG_NO_CHANGE, 1)"], expect: (r) => (r.fl & (MF.COUNTITEM | MF.COUNTKILL)) === MF.COUNTITEM,
     what: "COUNTITEM alone", same: ["fl"], bits: { fl: MF.COUNTITEM | MF.COUNTKILL } },
   // [Doruk-Aksoy] A_CopySpriteFrame's look must reach every legacy client.
-  // [Doruk-Aksoy] A snapshot client's mirror draws its state's sprite, since no other crosses the snapshot wire, so it is not held to this until the snapshot carries one.
-  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"], snapshot: false,
+  // [Kaori-Chani] And a snapshot client's mirror, whose props carry the copied sprite with the state it is drawn in.
+  { cls: "ZxLiveCopy", defs: actorDef("ZxLiveCopySrc", ["+NOGRAVITY", "+NOINTERACTION"], ["BON2 C -1", "Stop"]), what: "sprite BON2C", same: ["sprite"],
     states: ["TNT1 A 2", spawn("ZxLiveCopySrc", 0, 0, 0, asTarget), "TNT1 A -1 A_CopySpriteFrame(AAPTR_TARGET, AAPTR_DEFAULT)"], expect: (r) => r.sprite === "BON2C" },
   // [Doruk-Aksoy] A_SpriteOffset's shift and the view angles A_SetView* set, which world.actors lists as sox, soy and vyaw, vpitch, vroll.
   { cls: "ZxLiveOffset", states: ["TNT1 A 2", "TNT1 A 0 A_SpriteOffset(12, -6)"], what: "sprite offset 12, -6", same: ["sox", "soy"],
@@ -554,6 +658,13 @@ export const LIVE = [
   // [Doruk-Aksoy] SPF_FORCECLAMP keeps a non-player's view pitch within UZDoom's 89 degrees.
   { cls: "ZxLiveViewClamp", states: ["TNT1 A 2", "TNT1 A 0 A_SetViewPitch(120, SPF_FORCECLAMP)"], what: "view pitch 89", same: ["vpitch"],
     expect: (r) => close(r.vpitch, 89) },
+  // [Doruk-Aksoy] A_SetSpriteAngle and A_SetSpriteRotation, which world.actors lists as sang and srot.
+  { cls: "ZxLiveSpriteAngle", props: ["+SPRITEANGLE"], states: ["TNT1 A 2", "TNT1 A 0 A_SetSpriteAngle(225)", "TNT1 A 0 A_SetSpriteRotation(30)"],
+    what: "sprite angle 225 and rotation 30", same: ["sang", "srot"], expect: (r) => close(r.sang, 225) && close(r.srot, 30) },
+  // [Doruk-Aksoy] A child sets its master's, a pointer no client holds, so only the server's send reaches them.
+  { cls: "ZxLiveSpriteMaster", states: ["TNT1 A 2", spawn("ZxLiveSpriteSetter", 0, 0, 0, "SXF_NOCHECKPOSITION|SXF_SETMASTER")],
+    defs: actorDef("ZxLiveSpriteSetter", ["+NOGRAVITY", "+NOINTERACTION"], ["TNT1 A 1", "TNT1 A 0 A_SetSpriteRotation(-60, AAPTR_MASTER)", "TNT1 A -1", "Stop"]),
+    what: "sprite rotation -60", same: ["srot"], expect: (r) => close(r.srot, -60) },
 ];
 export const LIVE_SPOT = 50, LIVE_SCRIPT = 1;
 export const liveFor = (withFua = true) => LIVE.filter((l) => withFua || !l.fua);
@@ -604,7 +715,8 @@ export function buildMap({ withFua = true } = {}) {
 
 export function buildDecorateUzdoomPk3({ withFua = true } = {}) {
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap({ withFua }), { behavior: behavior({ withFua }) })) },
-    { name: "decorate.txt", data: buildDecorate({ withFua }) }]);
+    { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }, { name: "mapinfo.txt", data: MAPINFO },
+    { name: "menudef.txt", data: MENUDEF }]);
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors: a check with no marker or a fail marker, and the translation and scale checks read off their rows.
@@ -642,9 +754,11 @@ async function worldOf(c) {
 export const SETTLE_TICS = 70;
 
 // [Doruk-Aksoy] What is wrong with the live actors in one world, and with each against the server's when a server's world is given.
-export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false } = {}) {
+// [Kaori-Chani] A client's world at `level` 3 is judged by each change's `mirror3` where it has one.
+export function judgeLive(actors, serverActors = null, { withFua = true, snapshot = false, level = 0 } = {}) {
   const faults = [];
-  for (const l of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
+  for (const base of liveFor(withFua).filter((e) => !snapshot || e.snapshot !== false)) {
+    const l = serverActors && level >= 3 && base.mirror3 ? { ...base, ...base.mirror3 } : base;
     const r = actors.find((a) => a.c === l.cls);
     if (!r) { faults.push(`${l.cls}: not held`); continue; }
     const held = l.same ? l.same.map((k) => `${k} ${r[k]}`).join(", ") : `translation ${r.tr}, scale ${r.sx}x${r.sy}`;
@@ -690,9 +804,25 @@ async function saveAndLoad(c, inst) {
   return { before, after };
 }
 
+// [Doruk-Aksoy] What is wrong with the ambiguous-self warnings a log holds for decorate.txt: none on a line marked ambiguous, or one on a line marked none.
+export function judgeWarnings(decorate, log) {
+  const text = String(log).replace(/\x1c./g, "");
+  const warned = new Set([...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*Self pointer used in ambiguous context/g)].map((m) => Number(m[1])));
+  return String(decorate).split("\n").flatMap((line, i) => {
+    const mark = /\/\/ zxwarn (\w+)/.exec(line);
+    if (!mark) return [];
+    if (mark[1] === "ambiguous" && !warned.has(i + 1)) return [`line ${i + 1} has no ambiguous-self warning: ${line.trim()}`];
+    if (mark[1] === "none" && warned.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
+    return [];
+  });
+}
+
+const readLog = (f) => (f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
+
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, SETTLE_TICS);
   const faults = judgeWorld(await worldOf(c));
+  faults.push(...judgeWarnings(buildDecorate(), readLog(inst.log) + "\n" + readLog(inst.stdioLog)));
   await spawnLive(c);
   faults.push(...judgeLive(await worldOf(c)));
   const { before, after } = await saveAndLoad(c, inst);
@@ -704,6 +834,7 @@ export async function judgeLaunch(c, inst, label) {
 export async function judgeNetplay(set, label, { config = {} } = {}) {
   const snapshot = (config.serverCvars || {}).fua_snap !== 0;
   const sc = set.server.c;
+  const level = Number(config.serverCvars?.fua_snap_nolegacy ?? 0);
   await cap.waitTics(sc, SETTLE_TICS);
   const instances = [["server", sc], ...set.clients.map((cl) => [`${cl.role} player ${cl.player}`, cl.c])];
   const joined = [];
@@ -714,7 +845,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const lines = [];
   let failed = 0;
   for (const [i, [name, c]] of instances.entries()) {
-    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0 })];
+    const faults = [...joined[i][1], ...judgeLive(await worldOf(c), i === 0 ? null : serverWorld, { snapshot: snapshot && i > 0, level })];
     lines.push(verdict(`${label} ${name}`, faults, `${CHECKS.length} checks and ${LIVE.length} live changes pass`));
     if (faults.length) failed++;
   }
@@ -739,7 +870,8 @@ export function judgeUzdoomLog(log) {
 export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateuzdoom-uz-")), run = runUzdoom } = {}) {
   const file = path.join(dir, "decorateuzdoom-uz.pk3");
   fs.writeFileSync(file, buildDecorateUzdoomPk3({ withFua: false }));
-  const faults = judgeUzdoomLog(run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 }));
+  const log = run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 });
+  const faults = [...judgeUzdoomLog(log), ...judgeWarnings(buildDecorate({ withFua: false }), log)];
   return { line: verdict("uzdoom", faults, `${checksFor(false).length} shared checks pass in UZDoom`), failed: faults.length ? 1 : 0 };
 }
 

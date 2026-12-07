@@ -129,13 +129,19 @@ struct FStateExpression
 	// or a script from one that does not. Defaulted here rather than at the two sites that
 	// build an entry, so every construction path starts false, including any added since.
 	bool callsSpecial = false;
+	// [Doruk-Aksoy] Parsed in a weapon's or an item's state, where self is the player and not the owner.
+	bool selfAmbiguous = false;
 };
 
 class FStateExpressions
 {
 	TArray<FStateExpression> expressions;
+	bool parsingSelfAmbiguous = false;
 
 public:
+	// [Doruk-Aksoy] Whether the States block being parsed is a weapon's or an item's, which stamps every entry added until it ends.
+	void SetParsingSelfAmbiguous(bool ambiguous) { parsingSelfAmbiguous = ambiguous; }
+	bool ParsingSelfAmbiguous() const { return parsingSelfAmbiguous; }
 	~FStateExpressions() { Clear(); }
 	void Clear();
 	int Add(FxExpression *x, const PClass *o, bool c);
@@ -224,11 +230,14 @@ PSymbolActionFunction *FindGlobalActionFunction(const char *name);
 //==========================================================================
 
 FActorInfo *CreateNewActor(const FScriptPosition &sc, FName typeName, FName parentName, bool native);
+PClass *DecoDerivedClass(const FScriptPosition &sc, PClass *parent, FName typeName);	// [Doruk-Aksoy] a class of a name already defined is renamed (uzdoom@d819aafcf3)
 void SetReplacement(FScanner &sc, FActorInfo *info, FName replaceName);
 
 void HandleActorFlag(FScanner &sc, Baggage &bag, const char *part1, const char *part2, int mod);
 void FinishActor(const FScriptPosition &sc, FActorInfo *info, Baggage &bag);
 FxExpression *ParseParameter(FScanner &sc, PClass *cls, char type, bool constant);
+// [Doruk-Aksoy] Parses an action's argument list into StateParams, returning its index + 1, or 0 when it takes none.
+int ParseActionParameters(FScanner &sc, PClass *cls, PSymbolActionFunction *afd, const FString &statestring, int stateCount);
 
 
 enum 
@@ -439,6 +448,7 @@ fixed_t EvalExpressionFix (DWORD x, AActor *self);
 FState *EvalExpressionState (DWORD x, AActor *self);
 const PClass *EvalExpressionClass (DWORD x, AActor *self);
 FName EvalExpressionName (DWORD x, AActor *self);
+FString EvalExpressionString (DWORD x, AActor *self);
 
 #define ACTION_PARAM_START(count)
 
@@ -461,14 +471,18 @@ FName EvalExpressionName (DWORD x, AActor *self);
 #define ACTION_PARAM_SOUND(var,i) \
 	FSoundID var = EvalExpressionSnd(ParameterIndex+i, self);
 #define ACTION_PARAM_STRING(var,i) \
-	const char *var = EvalExpressionName(ParameterIndex+i, self);
+	const FString var##_zxText = EvalExpressionString(ParameterIndex+i, self); \
+	const char *var = var##_zxText.GetChars();
 #define ACTION_PARAM_NAME(var,i) \
 	FName var = EvalExpressionName(ParameterIndex+i, self);
 #define ACTION_PARAM_ANGLE(var,i) \
 	angle_t var = FLOAT2ANGLE(EvalExpressionF(ParameterIndex+i, self));
 
 // [Doruk-Aksoy] Evaluates its argument once, always, so an action whose result nothing reads still runs the call it wraps.
-#define ACTION_SET_RESULT(v) do { const bool zx_result_ = !!(v); if (statecall != NULL) statecall->Result = zx_result_; } while (0)
+namespace zx { namespace decorateblocks { void NoteResult(const AActor *self, int result); } }
+#define ACTION_SET_RESULT(v) do { const bool zx_result_ = !!(v); if (statecall != NULL) statecall->Result = zx_result_; zx::decorateblocks::NoteResult(self, zx_result_); } while (0)
+// [Doruk-Aksoy] A count UZDoom's action returns, which a { } block reads whole and a state chain as nonzero.
+#define ACTION_SET_RESULT_INT(n) do { const int zx_count_ = (n); if (statecall != NULL) statecall->Result = zx_count_ != 0; zx::decorateblocks::NoteResult(self, zx_count_); } while (0)
 
 // Checks to see what called the current action function
 #define ACTION_CALL_FROM_ACTOR() (CallingState == self->state)

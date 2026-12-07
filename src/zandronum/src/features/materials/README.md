@@ -1,8 +1,7 @@
 # features/materials
 
 Textures for every renderer: a texture's pixels, its layout as a material, and what it is (size, mask,
-warp, palette). GL and the Vulkan backend both read them from here; GL keeps only binding them
-(`gl/textures/gl_material.cpp`) and its own filtering and formats (`gl/textures/gl_texture.cpp`).
+warp, palette), which the backend reads from here.
 
 ## What lives here
 
@@ -38,27 +37,18 @@ warp, palette). GL and the Vulkan backend both read them from here; GL keeps onl
   texture coordinates scale on it (`MaterialTexCoordInfo`).
 
 The texture system keeps its own limits (`SetTextureLimits`: whether a side may be any size, and the
-largest), which GL sets from its context and a launch without GL from the backend's
-(`AssumeBackendTextures`). Such a launch also sets the texture system up through `GenerateGlobalBrightmap`
+largest), which the backend sets (`AssumeBackendTextures`). A launch also sets the texture system up through `GenerateGlobalBrightmap`
 and `CreateTranslationPalette`, and the backend's sky reads a GLDEFS sky box's faces from it (`SkyBoxFacesOf`).
 
 `MaterialIfMade` answers without making a material, so a worker thread may ask; the sprite batch hands a
 sprite whose material is not made yet back to the main thread.
 
 It also keeps glstuff's round and smooth particle pictures and the mirror sheen
-(`ParticleTexture`, `MirrorSheenTexture`), which GL created for itself at startup.
+(`ParticleTexture`, `MirrorSheenTexture`).
 
 ## In-engine hooks
 
-- `gl/textures/gl_material.h/.cpp`: includes `material.h`; `gl_BindMaterial`, `gl_PrecacheMaterial`,
-  `gl_BindMaterialToFrameBuffer` and `gl_ClearLastMaterial` replace `FMaterial::Bind`, `Precache`,
-  `BindToFrameBuffer` and `ClearLastTexture`, called from `gl_renderstate.h` (`SetMaterial`),
-  `gl_texture.cpp` (`PrecacheGL`), `gl_scene.cpp`, `gl_wipe.cpp` and `gl_hwtexture.cpp`.
-- `gl/textures/gl_hwtexture.h`: `FHardwareTexture` implements `IHardwareTexture`.
-- `gl/system/gl_interface.cpp` `gl_LoadExtensions`: `SetTextureLimits` from GL's context.
-- `gl/renderer/gl_renderer.cpp` `FGLRenderer::Initialize`: `glpart`, `glpart2` and `mirrortexture` are
-  taken from here, and no longer freed by GL.
 - `textures/textures.h`: `gl_info.SystemTexture` holds `FTexturePixels`.
-- `win32/win32gliface.cpp`, `posix/sdl/sdlglvideo.cpp`: `FMaterial::FlushAll` on a mode change.
+- `win32/win32video_backend.cpp`, `posix/sdl/sdlvideo.cpp`: `FMaterial::FlushAll` on a mode change.
 
-`materials.cpp` reads `FMaterial`, `FTexture`, `TexMan` and `FTranslationPalette`, and nothing in `gl/`.
+`materials.cpp` reads `FMaterial`, `FTexture`, `TexMan` and `FTranslationPalette`.

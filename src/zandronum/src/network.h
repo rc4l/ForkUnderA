@@ -238,6 +238,7 @@ enum SpriteOrientationFlag
 {
 	SPRITEORIENT_ROLL = 1,
 	SPRITEORIENT_OFFSET = 2,	// [Doruk-Aksoy] A_SpriteOffset's shift
+	SPRITEORIENT_SPRITEANGLES = 4,	// [Doruk-Aksoy] SpriteAngle and SpriteRotation
 };
 
 // [ZandroX] Which dimensions a SetThingSize command carries.
@@ -250,7 +251,8 @@ enum ActorSizeFlag
 	// so the client-side hitbox overlay can draw a truthful attack box; ordinary play never sets
 	// them and the wire format is unchanged for every existing sender.
 	ACTORSIZE_HITRADIUS = 4,
-	ACTORSIZE_HITHEIGHT = 8
+	ACTORSIZE_HITHEIGHT = 8,
+	ACTORSIZE_HITSIDES = 16	// [MGOOOOOO] features/hitshape: the attack hitbox's side count, debug-only like the two above
 };
 
 enum SetPlayerStatusFlag
@@ -377,6 +379,8 @@ struct NetworkPWAD
 unsigned int	NETWORK_GetIWADSize( void );
 
 extern FString g_lumpsAuthenticationChecksum;
+// [Doruk-Aksoy] features/stock-extras -- the protected lumps without the stock extras, which demos record and check.
+extern FString g_lumpsAuthenticationMainChecksum;
 extern FString g_MapCollectionChecksum;
 
 //*****************************************************************************
@@ -425,6 +429,8 @@ const TArray<NetworkPWAD>&	NETWORK_GetAuthenticatedWADsList( void ); // [SB]
 const char		*NETWORK_GetIWAD( void );
 void			NETWORK_AddLumpForAuthentication( const LONG LumpNumber );
 void			NETWORK_GenerateLumpMD5Hash( const int LumpNum, FString &MD5Hash );
+// [Doruk-Aksoy] features/stock-extras -- whether a joining client's lump checksum is ours with any subset of our stock extras.
+bool			NETWORK_IsAcceptedLumpChecksum( const char *Checksum );
 FString			NETWORK_MapCollectionChecksum( ); // [Dusk]
 void			NETWORK_MakeMapCollectionChecksum( ); // [Dusk]
 

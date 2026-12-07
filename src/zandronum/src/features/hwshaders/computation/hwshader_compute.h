@@ -20,9 +20,6 @@ int ComputePieceShader(int warp, int userShader);
 // [Doruk-Aksoy] The GLDEFS shader a piece's shader slot (ComputePieceShader) names, or -1 for a warp or none.
 int ComputeUserShaderOf(int pieceShader);
 
-// [Doruk-Aksoy] The shader GL's 2D draw asks SetMaterial for, given the material's: -1 (the material's own) for a GLDEFS shader, which Zandronum 3.3 ran on a HUD image too, else 0, the default.
-int ComputeDrawTextureShader(int materialShader);
-
 // [Doruk-Aksoy] source with every whole-word `name[expr]`, its brackets matched, written as `func(expr)`.
 std::string ComputeRewriteIndexedName(const std::string &source, const std::string &name, const std::string &func);
 
@@ -46,9 +43,6 @@ ProgramEntry ComputeProgramEntry(const ShaderEntries &entries, ProcessLighting l
 // [Doruk-Aksoy] How a program hands its shader's ProcessLight the light: no ProcessLight, UZDoom's old ProcessLight(color), or ProcessLight(Material, color).
 enum LightHook { kLightNone, kLightOld, kLightMaterial };
 LightHook ComputeLightHook(const ShaderEntries &entries);
-
-// [Doruk-Aksoy] The line GL's main.fp is given ahead of it for an entry, empty for ProcessTexel.
-const char *ComputeGLEntryDefine(ProgramEntry entry);
 
 // [Doruk-Aksoy] UZDoom's shader types (GLDEFS `Material`), which pick the light model and how its textureN samplers are numbered.
 enum MaterialType { kMaterialDefault, kMaterialSpecular, kMaterialPBR };
@@ -138,9 +132,6 @@ std::string ComputeUnuniformLines(const std::vector<ShaderUniform> &uniforms);
 
 // [Doruk-Aksoy] source without its own `uniform <type> <name>;` lines for the given uniforms, which the program declares.
 std::string ComputeDropUniformDeclarations(const std::string &source, const std::vector<ShaderUniform> &uniforms);
-
-// [Doruk-Aksoy] Why GL, kept only as a test fixture, leaves a shader out, or null when it runs it: GL runs the old entries and defines, not UZDoom's materials, texture coordinates or textures.
-const char *ComputeGLRefusal(const UserShaderKey &key, ProgramEntry entry);
 
 // [rc4l] A GLDEFS shader's GL source made to sit in the backend's: #version lines and the loose `uniform float timer;` and `uniform sampler2D tex;` dropped, legacy names adapted (ComputeLegacyShaderNames), gl_TexCoord[0] read as vTexCoord as GL's loader does, and its entry points renamed with `index`; returns them (ComputeShaderEntries).
 ShaderEntries ComputeAdaptUserShader(const std::string &source, int index, std::string &out);

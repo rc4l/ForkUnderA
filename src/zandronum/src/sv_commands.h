@@ -71,6 +71,10 @@ namespace zx { namespace trnslate { struct TranslationRange; } }
 namespace zx { namespace acsparity { struct ParticleSpawn; } }
 // [Doruk-Aksoy] features/quake's SVC_EARTHQUAKE fields.
 namespace zx { namespace quake { struct QuakeWire; } }
+// [MGOOOOOO] See features/burrow/computation/burrow_compute.h.
+namespace zx { namespace burrow { struct WireRun; } }
+// [MGOOOOOO] See features/sticky/computation/sticky_compute.h.
+namespace zx { namespace sticky { struct WireStick; } }
 
 //*****************************************************************************
 //	DEFINES
@@ -148,7 +152,7 @@ void	SERVERCOMMANDS_SetPlayerCheats( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPL
 void	SERVERCOMMANDS_SetPlayerPendingWeapon( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 // [BB] Does not work with the latest ZDoom changes. Check if it's still necessary.
 //void	SERVERCOMMANDS_SetPlayerPieces( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
-void	SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosition, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
+void	SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosition, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0, FState *pFrom = NULL );
 void	SERVERCOMMANDS_SetPlayerBlend( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetPlayerMaxHealth( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetPlayerLivesLeft( ULONG ulPlayer, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
@@ -386,6 +390,8 @@ void	SERVERCOMMANDS_FuaSetMusicVolume( float volume, ULONG ulPlayerExtra = MAXPL
 void	SERVERCOMMANDS_FuaSoundVolume( AActor *pActor, int channel, float volume, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] ACS SoundVolume
 void	SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SoundPitch
 void	SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying = false, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_StartSound's startTime
+void	SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/burrow
+void	SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/sticky
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
 void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SetViewAngle and the rest

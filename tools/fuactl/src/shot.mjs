@@ -1,17 +1,11 @@
-// [rc4l] Matched GL/Vulkan pairs, and the build that produces them.
-//
-// The comparison that matters is the SAME CAMERA in both renderers. Doing it by hand meant a dozen
-// ordered calls every time, which is how a stale binary and a wrong-camera comparison both slipped
-// through -- and each of those cost a diagnosis, because a pair taken at two cameras disagrees
-// everywhere and looks like a renderer that has gone completely wrong.
+// [Doruk-Aksoy] Backend captures at a camera held still, and the build that produces them.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import * as ui from "./ui.mjs";
-import { exec, waitTics, sleep, rendererReport } from "./capture.mjs";
+import { exec, waitTics, sleep } from "./capture.mjs";
 import { engineProcessCount, slashed } from "./launch.mjs";
-import { decodePNG, isBlankImage, boxMean, pngSize } from "./pngcore.mjs";
+import { decodePNG, boxMean, pngSize } from "./pngcore.mjs";
 
 
 // [rc4l] Find the running hands-on instance without depending on a pipe still existing.
@@ -58,21 +52,14 @@ export function parseCvarFlag(text) {
   return out;
 }
 
-// [rc4l] Whether a renderer record's backend window was its own, beside GL's rather than embedded in it.
-const unembedded = (renderer) => ["false", "0"].includes(String((renderer && renderer.fua_dg_embed) ?? ""));
 
-// [rc4l] The mode a spot's launch ran (play.mjs's MODES) from its renderer record: the mode it saved, else no GL as Vulkan alone, else GL beside the backend while its window was its own or fua_vulkan was on, else GL alone; null with no record.
+// [Doruk-Aksoy] The backend API a spot's launch ran on from its renderer record, Vulkan for a record from before OpenGL or from GL (Legacy), which is gone; null with no record or one naming neither.
 export function spotMode(renderer) {
-  if (!renderer) return null;
-  if (renderer.mode) return renderer.mode;
-  if (renderer.backend === "vulkan") return "vulkan";
-  if (unembedded(renderer)) return "beside";
-  const vulkan = renderer.fua_vulkan === undefined ? null : String(renderer.fua_vulkan);
-  if (vulkan === null) return null;
-  return vulkan === "true" || vulkan === "1" ? "beside" : "gl";
+  if (!renderer || !(renderer.mode || renderer.backend)) return null;
+  return renderer.mode === "opengl" || renderer.mode === "webgpu" ? renderer.mode : "vulkan";
 }
 
-// [rc4l] The map, wads, view and mode a spot was recorded with, its wads found by name (any case) in storeDir: files in load order, the names it could not find, its view or null, its mode or null, and whether its backend window was its own.
+// [rc4l] The map, wads, view and mode a spot was recorded with, its wads found by name (any case) in storeDir: files in load order, the names it could not find, its view or null, and its mode or null.
 export function spotLaunch(spotsPath, name, storeDir, listing = fs.existsSync(storeDir) ? fs.readdirSync(storeDir) : []) {
   const db = JSON.parse(fs.readFileSync(spotsPath, "utf8"));
   const s = db.spots[name];
@@ -84,8 +71,7 @@ export function spotLaunch(spotsPath, name, storeDir, listing = fs.existsSync(st
     const hit = byName.get(wad.toLowerCase());
     if (hit) files.push(path.join(storeDir, hit)); else missing.push(wad);
   }
-  const mode = spotMode(s.renderer);
-  return { map: s.map, files, missing, view: s.view || null, mode, sideBySide: mode === "beside" && unembedded(s.renderer) };
+  return { map: s.map, files, missing, view: s.view || null, mode: spotMode(s.renderer) };
 }
 
 // [rc4l] Remove the session files that name port, since a launch there is about to mint a new token and `ready` would wait out its timeout on the old one; returns the files removed.
@@ -200,7 +186,7 @@ function pngIsUsable(file) {
   } catch { return false; }
 }
 
-// [rc4l] The engine writes its GL screenshot into sweep/ beside its own binary, so a pair lands there whichever build is running.
+// [rc4l] The sweep/ folder beside the engine's own binary, where captures land whichever build is running.
 export function sweepDirFor(engineBin) {
   return path.posix.join(slashed(path.dirname(String(engineBin))), "sweep");
 }
@@ -239,58 +225,22 @@ export async function captureVulkan(c, file) {
 // [rc4l] The camera player.camera reports, as the position standAt and a spot take.
 export function atFromCamera(cam) { return { x: cam.x, y: cam.y, z: cam.z, angle: cam.yaw, pitch: cam.pitch }; }
 
-// [rc4l] The console line that captures both renderers in one engine frame, for a picture that changes between two (an ANIMDEFS texture runs on the clock, paused or not).
-export function sameFrameCommand(tag, vkFile) { return `screenshot sweep/${tag}_gl; fua_diligent_shot ${vkFile}`; }
-
-// [rc4l] Throws the reason a launch has no GL frame to read, so a GL capture refuses instead of reading a dead buffer.
-export async function requireGlFrame(c) {
-  const frame = (await rendererReport(c)).gl;
-  if (!frame.ok) throw new Error(frame.why);
-}
-
-// [rc4l] Both renderers' frames into outDir as <tag>_gl.png and <tag>_vk.png, the sim already paused; sameFrame takes them from one engine frame.
-async function capturePausedPair(c, tag, { engineBin, outDir, sameFrame = false }) {
-  const gl = path.posix.join(outDir, `${tag}_gl.png`);
-  const vk = path.posix.join(outDir, `${tag}_vk.png`);
-  for (const f of [gl, vk]) { try { fs.rmSync(f, { force: true }); } catch { /* fine */ } }
-  // [rc4l] A launch with no GL frame gives its Vulkan half and says why there is no GL one, rather than reading a dead buffer as GL.
-  const frame = (await rendererReport(c)).gl;
-  if (!frame.ok) return { gl: null, vk: await captureVulkan(c, vk), glWhy: frame.why };
-  if (sameFrame) {
-    await exec(c, sameFrameCommand(tag, vk));
-    const gotGl = await waitForFile(gl);
-    return { gl: gotGl ? gl : null, vk: (await waitForFile(vk)) && pngIsUsable(vk) ? vk : null };
-  }
-
-  // [rc4l] A blank GL frame is the readback's fault, not the renderer's, and a second ask inside the same pause comes back whole.
-  let gotGl = false;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try { fs.rmSync(gl, { force: true }); } catch { /* fine */ }
-    await ui.screenshot(c, engineBin, `sweep/${tag}_gl`).catch(() => {});
-    gotGl = await waitForFile(gl);
-    if (!gotGl || !isBlankImage(decodePNG(gl))) break;
-    // [rc4l] A minimized window reads back blank every time, so un-minimize it and let a frame draw before asking again.
-    if ((await exec(c, "fua_window_restore")).includes("restored")) await sleep(300);
-  }
-  const gotVk = await captureVulkan(c, vk);
-  return { gl: gotGl ? gl : null, vk: gotVk };
-}
-
-// [rc4l] One camera, both renderers, one paused frame; `frozen` commands run inside the pause, since anything asked after it describes a later world.
-export async function shotPair(c, tag, {
-  at = null, engineBin, outDir = null, frozen = [], sameFrame = false,
+// [Doruk-Aksoy] One camera, one paused frame of the backend's as <tag>_vk.png; `frozen` commands run inside the pause, since anything asked after it describes a later world.
+// [Doruk-Aksoy] `resume` false leaves the sim paused, for a caller that steps to its next tic itself.
+export async function shotFrozen(c, tag, {
+  at = null, engineBin, outDir = null, frozen = [], resume = true,
 } = {}) {
   outDir = outDir || sweepDirFor(engineBin);
   fs.mkdirSync(outDir, { recursive: true });
   if (at) await moveTo(c, at);
   await c.rpc("sim.pause", {}).catch(() => {});
-  const pair = await capturePausedPair(c, tag, { engineBin, outDir, sameFrame });
+  const vk = await captureVulkan(c, path.posix.join(outDir, `${tag}_vk.png`));
 
   const said = [];
   for (const cmd of frozen) said.push(await exec(c, cmd));
 
-  await c.rpc("sim.resume", {}).catch(() => {});
-  return { ...pair, frozen: said };
+  if (resume) await c.rpc("sim.resume", {}).catch(() => {});
+  return { vk, frozen: said };
 }
 
 // [rc4l] The command that lets go of a held action, "-crouch" for "+crouch".
@@ -299,7 +249,7 @@ export function releaseOf(hold) { return String(hold).replace(/^\+/, "-"); }
 // [rc4l] One tic's name in a stepped series, zero-padded so the files sort in order.
 export function stepTag(tag, i) { return `${tag}_${String(i).padStart(2, "0")}`; }
 
-// [rc4l] An action held from a settled start and stepped one tic at a time, a pair and the eye height each tic, for a fault that shows for a tic or two of a transition.
+// [rc4l] An action held from a settled start and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows for a tic or two of a transition.
 export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir = null, settleTics = 35 }) {
   outDir = outDir || sweepDirFor(engineBin);
   fs.mkdirSync(outDir, { recursive: true });
@@ -314,7 +264,7 @@ export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir 
       await c.rpc("sim.step", { tics: 1 });
       const cam = await c.rpc("player.camera", {});
       const name = stepTag(tag, i);
-      steps.push({ name, viewz: cam.viewz, ...(await capturePausedPair(c, name, { engineBin, outDir })) });
+      steps.push({ name, viewz: cam.viewz, vk: await captureVulkan(c, path.posix.join(outDir, `${name}_vk.png`)) });
     }
   } finally {
     await exec(c, releaseOf(hold));
@@ -323,9 +273,8 @@ export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir 
   return steps;
 }
 
-// [rc4l] count captures from one renderer as fast as it gives them, sim RUNNING, each with its time and box mean: an animation's rate, or a light a pause would hide.
-export async function captureBurst(c, { side = "vk", count = 8, box = [0, 0, 1, 1], engineBin, outDir = null, tag = "burst" }) {
-  if (side === "gl") await requireGlFrame(c);
+// [rc4l] count backend captures as fast as it gives them, sim RUNNING, each with its time and box mean: an animation's rate, or a light a pause would hide.
+export async function captureBurst(c, { count = 8, box = [0, 0, 1, 1], engineBin, outDir = null, tag = "burst" }) {
   outDir = outDir || sweepDirFor(engineBin);
   fs.mkdirSync(outDir, { recursive: true });
   await c.rpc("sim.resume", {}).catch(() => {});
@@ -333,9 +282,7 @@ export async function captureBurst(c, { side = "vk", count = 8, box = [0, 0, 1, 
   const t0 = Date.now();
   for (let i = 0; i < count; i++) {
     const t = Date.now() - t0;
-    const file = side === "gl"
-      ? (await ui.screenshot(c, engineBin, `sweep/${tag}_gl${i}`)).path
-      : await captureVulkan(c, path.posix.join(outDir, `${tag}_vk${i}.png`));
+    const file = await captureVulkan(c, path.posix.join(outDir, `${tag}_vk${i}.png`));
     out.push({ i, t, file, mean: file ? boxMean(decodePNG(file), box) : NaN });
   }
   for (const i of repeatedCaptures(out.map((r) => (r.file ? fs.readFileSync(r.file) : null)))) out[i].repeat = true;
@@ -352,11 +299,10 @@ export function repeatedCaptures(contents) {
 }
 
 // [MGOOOOOO] What a burst says when captures repeat: which ones, then the causes seen so far, none of them a stall (Windows marks healthy engine windows NOT RESPONDING too).
-export function repeatNote(repeated, { side = "vk" } = {}) {
+export function repeatNote(repeated) {
   if (!repeated.length) return null;
   const which = `capture${repeated.length > 1 ? "s" : ""} ${repeated.join(", ")} repeat${repeated.length > 1 ? "" : "s"} the one before byte for byte`;
-  const vk = side === "vk" ? "; a Vulkan capture also shows a HUD animation slower than the window does, which `fuactl window --shot gl` reads itself" : "";
-  return `${which}: a still scene does that, and so does a window that lost the focus with fua_render_in_background 0, which keeps its last picture${vk}`;
+  return `${which}: a still scene does that, and so does a window that lost the focus with fua_render_in_background 0, which keeps its last picture`;
 }
 
 // [Doruk-Aksoy] Advances a paused sim n tics and waits until the engine says it froze again.
@@ -369,16 +315,15 @@ export async function stepPausedTics(c, n, timeoutMs = 20000) {
 // [Doruk-Aksoy] How long a stepped capture waits for frames to draw the tic it stepped to, since a capture redraws what the last frame uploaded.
 export const STEP_SETTLE_MS = 250;
 
-// [rc4l] At `at` with the sim RUNNING, a capture after each step in turn, once its commands have run and its waitMs passed: Vulkan's, and GL's too when gl is set, by the step's name; a command is a console line, a number of ms to wait, or a camera ({x, y, z, angle, pitch}) to stand at.
+// [rc4l] At `at` with the sim RUNNING, a capture after each step in turn, once its commands have run and its waitMs passed, by the step's name; a command is a console line, a number of ms to wait, or a camera ({x, y, z, angle, pitch}) to stand at.
 // [Doruk-Aksoy] A step with stepTics holds the sim paused for the whole sequence instead and advances it that many tics before its capture.
-export async function captureSequence(c, { at = null, engineBin, outDir, tag = "sequence", steps, gl = false }) {
-  if (gl) await requireGlFrame(c);
+export async function captureSequence(c, { at = null, engineBin, outDir, tag = "sequence", steps }) {
   outDir = outDir || sweepDirFor(engineBin);
   fs.mkdirSync(outDir, { recursive: true });
   if (at) await moveTo(c, at);
   const stepped = steps.some((s) => s.stepTics > 0);
   await c.rpc(stepped ? "sim.pause" : "sim.resume", {}).catch(() => {});
-  const vk = {}, glFiles = {};
+  const vk = {};
   try {
     for (const step of steps) {
       for (const command of step.commands || []) {
@@ -389,12 +334,11 @@ export async function captureSequence(c, { at = null, engineBin, outDir, tag = "
       if (step.waitMs) await sleep(step.waitMs);
       if (step.stepTics > 0) { await stepPausedTics(c, step.stepTics); await sleep(STEP_SETTLE_MS); }
       vk[step.name] = await captureVulkan(c, path.posix.join(outDir, `${tag}_${step.name}_vk.png`));
-      if (gl) glFiles[step.name] = (await ui.screenshot(c, engineBin, `sweep/${tag}_${step.name}_gl`).catch(() => ({ path: null }))).path;
     }
   } finally {
     if (stepped) await c.rpc("sim.resume", {}).catch(() => {});
   }
-  return { vk, gl: gl ? glFiles : null };
+  return { vk };
 }
 
 // [Doruk-Aksoy] An over-time pair's steps: intervalMs apart with the sim running, or stepTics tics apart with it paused, which a motion with a period (a flat scrolled a whole tile) cannot alias.
@@ -402,12 +346,12 @@ export function overTimeSteps({ intervalMs = 600, stepTics = 0 } = {}) {
   return stepTics > 0 ? [{ name: "0" }, { name: "1", stepTics }] : [{ name: "0" }, { name: "1", waitMs: intervalMs }];
 }
 
-// [rc4l] Two captures intervalMs apart with the sim RUNNING, Vulkan and optionally GL, for what must move: a warp, a scroller, an animation.
+// [rc4l] Two captures intervalMs apart with the sim RUNNING, for what must move: a warp, a scroller, an animation.
 // [Doruk-Aksoy] Or stepTics tics apart in a paused sim, for a motion whose period an interval can land on.
-export async function captureOverTime(c, { at = null, engineBin, outDir, tag = "motion", intervalMs = 600, stepTics = 0, gl = false }) {
-  const got = await captureSequence(c, { at, engineBin, outDir, tag, gl, steps: overTimeSteps({ intervalMs, stepTics }) });
+export async function captureOverTime(c, { at = null, engineBin, outDir, tag = "motion", intervalMs = 600, stepTics = 0 }) {
+  const got = await captureSequence(c, { at, engineBin, outDir, tag, steps: overTimeSteps({ intervalMs, stepTics }) });
   const pair = (files) => [files["0"], files["1"]];
-  return { vk: pair(got.vk), gl: gl ? pair(got.gl) : null };
+  return { vk: pair(got.vk) };
 }
 
 // [rc4l] A cvar's two values in ONE paused frame, then the first again, so animated lights cannot pass for a difference; the cvar is left as found.
@@ -518,13 +462,14 @@ export function compile(cm, root, dir, target, log, config = "Release", run = sp
 }
 
 // [rc4l] The data pk3s the engine loads from beside its binary, as the build names their targets.
-export const PK3_TARGETS = ["pk3", "brightmaps_pk3", "skulltag_actors_pk3"];
+export const PK3_TARGETS = ["pk3", "brightmaps_pk3", "lights_pk3", "skulltag_actors_pk3"];
 // [rc4l] Every target a build compiles: the engine, its data pk3s, and the server registry, which scenarios/registryhost.mjs runs from beside the engine.
 export const BUILD_TARGETS = ["zdoom", ...PK3_TARGETS, "forkundera-server-registry"];
 
 // [rc4l] What is staged beside the exe from the build's output: the data pk3s it loads and its symbols, without which a sample or a crash of the staged binary names no function.
+// [Doruk-Aksoy] And DXC's DLLs, which Direct3D 12 compiles with where they load.
 export function stageCompanions(names) {
-  return names.filter((f) => f.endsWith(".pk3") || f === "forkundera.pdb");
+  return names.filter((f) => f.endsWith(".pk3") || f === "forkundera.pdb" || f === "dxcompiler.dll" || f === "dxil.dll");
 }
 
 // [rc4l] Compile the engine, and with tests the unit tests too and run them; then stage it unless stage is false, which leaves the user's binary alone mid-investigation.

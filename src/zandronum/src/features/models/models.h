@@ -321,7 +321,7 @@ protected:
 	TArray<unsigned int> mIndices;
 
 	void MakeSlabPolys(int x, int y, kvxslab_t *voxptr, FVoxelMap &check);
-	void AddFace(int x1, int y1, int z1, int x2, int y2, int z2, int x3, int y3, int z3, int x4, int y4, int z4, BYTE color, FVoxelMap &check);
+	void AddFace(const int corners[4][3], BYTE color, FVoxelMap &check);
 	unsigned int AddVertex(FModelVertex &vert, FVoxelMap &check);
 
 public:
@@ -379,6 +379,7 @@ enum
 	MDL_FORCECULLBACKFACES			= 2048,	// [Doruk-Aksoy] UZDoom's 1<<14, renumbered likewise.
 	MDL_FUA_FLATSURFACE				= 4096,	// [Doruk-Aksoy] FUAMODEL's FlatSurface: the backend orders it as a floor or ceiling over its footprint.
 	MDL_NOPERPIXELLIGHTING			= 8192,	// [Doruk-Aksoy] UZDoom's 1<<10, renumbered: lit by the CPU's light for the whole actor rather than per pixel.
+	MDL_USEACTORPITCH				= 16384,	// [Doruk-Aksoy] UZDoom's 1<<5 without MDL_BADROTATION: the actor's pitch the right way round.
 };
 
 struct FSpriteModelFrame

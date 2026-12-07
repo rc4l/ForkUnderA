@@ -153,6 +153,8 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SendActorMaterialTo
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] ComputeCheatAmountFromWire
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
+#include "features/burrow/burrow.h"   // [MGOOOOOO] SendToJoiner, for a missile mid-burrow
+#include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -2232,7 +2234,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// would short-circuit it away and leave everything after it reading from the wrong offset.
 	const FString clientLumpChecksum = pByteStream->ReadString();
 
-	if ( sv_pure && strcmp ( clientLumpChecksum.GetChars(), g_lumpsAuthenticationChecksum.GetChars() ) )
+	if ( sv_pure && !NETWORK_IsAcceptedLumpChecksum( clientLumpChecksum.GetChars() ))
 	{
 		// Client fails the lump authentication.
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_PROTECTED_LUMP_AUTHENTICATIONFAILED );
@@ -2714,6 +2716,10 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 	const ZxActorExt &ext = pActor->Ext( );
 	if ( ext.SpriteOffsetX != 0 || ext.SpriteOffsetY != 0 )
 		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_OFFSET, ulClient, SVCF_ONLYTHISCLIENT );
+	// [Doruk-Aksoy] Its sprite angles only where they are not its class's, which the joiner has.
+	const ZxActorExt &def = pActor->GetDefault( )->Ext( );
+	if ( ext.SpriteAngle != def.SpriteAngle || ext.SpriteRotation != def.SpriteRotation )
+		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_SPRITEANGLES, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
 }
@@ -2964,6 +2970,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		if ( pActor->flags & MF_MISSILE )
 		{
 			SERVERCOMMANDS_SpawnMissileExact( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+			// [MGOOOOOO] features/burrow: one mid-burrow follows its tunnel on the joiner too.
+			zx::burrow::SendToJoiner( pActor, ulClient );
 		}
 		// Tell the client to spawn this thing.
 		else
@@ -3133,6 +3141,9 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 				SERVERCOMMANDS_SetThingFrame( pActor, pActor->state, ulClient, SVCF_ONLYTHISCLIENT, false );
 		}
 	}
+
+	// [MGOOOOOO] features/sticky: every stuck actor's stick, once the joiner holds every actor a stick may name.
+	zx::sticky::SendToJoiner( ulClient );
 
 	// Tell clients the found/total item/secrets count.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
@@ -3979,6 +3990,13 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 	// [Doruk-Aksoy] features/thru-bits: and passes through what the server's actor does.
 	if ( pActor->ThruBits != pActor->GetDefault( )->ThruBits )
 		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_ThruBits, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] features/burrow: and burrows a bouncer on the server's properties.
+	for ( int property = APROP_FUA_BurrowDistance; property <= APROP_FUA_BurrowCount; property++ )
+		if ( zx::burrow::GetProperty( pActor, property ) != zx::burrow::GetProperty( pActor->GetDefault( ), property ))
+			SERVERCOMMANDS_SetThingProperty( pActor, property, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] features/sticky: and draws a stuck actor for its own view at the server's StickHostAlpha.
+	if ( zx::sticky::HostAlpha( pActor ) != zx::sticky::HostAlpha( pActor->GetDefault( )))
+		SERVERCOMMANDS_SetThingProperty( pActor, APROP_FUA_StickHostAlpha, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's species if it's changed.
 	if ( strcmp( pActor->Species, pActor->GetDefault()->Species ) != 0 )
@@ -5668,18 +5686,19 @@ void SERVER_GiveInventoryToPlayer( const player_t *player, AInventory *pInventor
 
 //*****************************************************************************
 // [BB]
-void SERVER_HandleWeaponStateJump( ULONG ulPlayer, FState *pState, LONG lPosition )
+void SERVER_HandleWeaponStateJump( ULONG ulPlayer, FState *pState, LONG lPosition, FState *pFrom )
 {
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
 
 	AWeapon *pReadyWeapon = players[ulPlayer].ReadyWeapon;
 
+	// [BB] First set the weapon sprite of the player according to the jump.
+	// [Doruk-Aksoy] An overlay of the player's own states jumps with or without a weapon up, which SERVERCOMMANDS_SetPlayerPSprite decides.
+	SERVERCOMMANDS_SetPlayerPSprite( ulPlayer, pState, lPosition, MAXPLAYERS, 0, pFrom );
+
 	if ( pReadyWeapon == NULL )
 		return;
-
-	// [BB] First set the weapon sprite of the player according to the jump.
-	SERVERCOMMANDS_SetPlayerPSprite( ulPlayer, pState, lPosition );
 
 	// [BB] During the time it takes for the server to instruct the client to do the jump
 	// the client possible executes code pointers it shouldn't because the client just ignores

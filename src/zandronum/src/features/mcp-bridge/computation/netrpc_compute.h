@@ -61,6 +61,12 @@ struct WorldActorRow
 	bool mirror = false;   // [Doruk-Aksoy] a snapshot client's mirror, listed under its snapshot id
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
+	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
+	std::string material;   // [Kaori-Chani] its fua_Material's name, listed only when it has one
+	unsigned ownUniforms = 0;   // [Kaori-Chani] its own uniform values' mask, listed when set
+	unsigned stencil = 0;   // [Kaori-Chani] its stencil colour's rgb, listed when not 0
+	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
+	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);
@@ -151,6 +157,18 @@ struct QuakeRow
 
 // [Doruk-Aksoy] A quake's world.quakes row, its fractions to a thousandth.
 std::string ComputeQuakeRowJson(const QuakeRow &row);
+
+// [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
+struct PSpriteLayerRow
+{
+	int layer = 0, offset = -1, frame = 0, tics = 0, flags = 0, translation = 0;
+	bool pawnOwned = false;
+	std::string owner, sprite;
+	double sx = 0, sy = 0, scaleX = 1, scaleY = 1, rotation = 0, pivotX = 0, pivotY = 0, alpha = 1;
+};
+
+// [Doruk-Aksoy] A layer's player.layers row, its fractions to a thousandth.
+std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row);
 
 // [Doruk-Aksoy] `"key":[v0,v1,...]`, a JSON member of `count` whole numbers.
 std::string ComputeIntListJson(const char *key, const int64_t *values, int count);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The backend's device and swapchain made on one graphics API: Vulkan (dgdevice_vk.cpp), WebGPU (dgdevice_wgpu.cpp) or OpenGL (dgdevice_gl.cpp), each NULL in a build without it.
+// [rc4l] The backend's device and swapchain made on one graphics API: Vulkan (dgdevice_vk.cpp), WebGPU (dgdevice_wgpu.cpp), OpenGL (dgdevice_gl.cpp) or Direct3D 12 and 11 (dgdevice_d3d.cpp), each NULL in a build without it.
 
 #ifndef ZX_DGDEVICE_H
 #define ZX_DGDEVICE_H
@@ -10,7 +10,12 @@
 #include "DeviceContext.h"
 #include "SwapChain.h"
 #include "NativeWindow.h"
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <vector>
 #include "features/hwrender/computation/materialslots_compute.h"   // [rc4l] DescriptorLimits
+#include "features/hwrender/computation/apitraits_compute.h"   // [Doruk-Aksoy] ApiTraits
 
 namespace Diligent { struct IMemoryAllocator; }
 
@@ -39,21 +44,33 @@ struct DeviceApi
 	bool (*probe)(FString &report);
 	// [Doruk-Aksoy] Whether createDevice made the swapchain too, which createSwapChain then hands over once and a vsync change never remakes (OpenGL's).
 	bool swapChainWithDevice;
-	// [Doruk-Aksoy] Whether starting a pipeline on the device's pool costs the frame that starts it nothing (Vulkan's), so ones wanted later are started from the frames (QueuePipelines).
+	// [Doruk-Aksoy] Whether starting a pipeline costs the frame that starts it next to nothing (all but WebGPU's), so ones wanted later are started from the frames (QueuePipelines).
 	bool startsPipelinesFree;
-	// [Doruk-Aksoy] Whether the swapchain takes its window's size only when made (OpenGL's), so each new size of the window's client area is passed on to it.
+	// [Doruk-Aksoy] Whether the swapchain takes its window's size only when made or told (OpenGL's, DXGI's), so each new size of the window's client area is passed on to it.
 	bool swapChainSizedOnce;
-	// [Doruk-Aksoy] Whether a binding's resources are read only when it is committed (OpenGL's), so one no frame in flight holds can take a new buffer in place.
+	// [Doruk-Aksoy] Whether a binding's resources are read only when it is committed (OpenGL's, Direct3D 11's), so one no frame in flight holds can take a new buffer in place.
 	bool bindingsReadAtCommit;
 };
 
 const DeviceApi *VulkanDeviceApi();
 const DeviceApi *WebGPUDeviceApi();
 const DeviceApi *OpenGLDeviceApi();
+const DeviceApi *D3D12DeviceApi();
+const DeviceApi *D3D11DeviceApi();
+// [Doruk-Aksoy] Whether this launch's Direct3D 12 device compiles its HLSL with DXC, its DLLs having loaded beside the exe (dgdevice_d3d.cpp).
+bool D3D12CompilesWithDxc();
+// [Doruk-Aksoy] What names this build in the key of Direct3D bytecode kept on disk, empty without Direct3D.
+const char *ShaderBuildTag();
+// [Doruk-Aksoy] Removes other builds' bytecode folders in apiFolder untouched for two weeks, never build's own (a no-op without Direct3D).
+void PruneShaderBytecode(const char *apiFolder, const char *build);
+// [Doruk-Aksoy] Writes key's record of `bytes` beside path and moves it there, so an engine or helper reading at the same time never sees half a file; one kept first by another stays (dgscene.cpp).
+void KeepShaderRecord(const std::string &path, const std::string &key, const void *bytes, size_t size);
+// [Doruk-Aksoy] Where an OpenGL program's binary for `stage` and the driver's exact text is kept, and its key; false where binaries are not kept this launch (dgdevice_gl.cpp).
+bool GLBinaryRecord(int stage, const std::string &driverText, std::string &path, std::string &key);
 
 // [Doruk-Aksoy] The backend's window, made now if it is not yet, and the swapchain's description for it; false with the reason (dgwindow.cpp).
 bool BackendSwapChainTarget(Diligent::SwapChainDesc &desc, Diligent::NativeWindow &window, FString &report);
-// [rc4l] The API this launch's device is made on (ComputeBackendApi over vid_backend, -vulkan, -opengl and -webgpu), from those the build has.
+// [rc4l] The API this launch's device is made on (ComputeBackendApi over vid_backend and the command line's -vulkan, -opengl, -d3d12, -d3d11 or -webgpu), from those the build has.
 const DeviceApi *ChosenDeviceApi();
 
 // [rc4l] ChosenDeviceApi's canWaitForGPU, for the readbacks and idle waits that need it.
@@ -68,10 +85,10 @@ bool QueuePipelines();
 // [rc4l] ChosenDeviceApi's pagePaced, for the present interval.
 bool PagePaced();
 
-// [Doruk-Aksoy] Whether the device is OpenGL's, whose shaders are translated and whose viewports, scissors and window rows count from the bottom.
-bool OnOpenGL();
+// [Doruk-Aksoy] What the started device's API does its own way (ComputeApiTraits), Vulkan's before a device starts.
+ApiTraits DeviceTraits();
 
-// [Doruk-Aksoy] A viewport or scissor set on the context with its rows mirrored on OpenGL (ComputeApiRows), so it covers the rows Vulkan's would; a whole target's needs neither.
+// [Doruk-Aksoy] A viewport or scissor set on the context with its rows mirrored where they count from the bottom (ComputeApiRows), so it covers the rows Vulkan's would; a whole target's needs neither.
 void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
 void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
 
@@ -79,6 +96,17 @@ void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Dilig
 // [rc4l] madeName names it in fua_dg_made where desc.Name is a tag many share, as every material's is.
 void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::TextureData *data, Diligent::ITexture **out, const char *madeName = nullptr);
 void CreateDeviceBuffer(const Diligent::BufferDesc &desc, const Diligent::BufferData *data, Diligent::IBuffer **out);
+// [Doruk-Aksoy] One empty texture CreateDeviceTextures makes: its description, its fua_dg_made name and where it goes.
+struct DeviceTextureAsk
+{
+	const Diligent::TextureDesc *desc;
+	const char *madeName;
+	Diligent::ITexture **out;
+};
+// [Doruk-Aksoy] Each ask's texture made as CreateDeviceTexture makes it, on several threads where the device's traits say so (makesTexturesInParallel).
+void CreateDeviceTextures(const std::vector<DeviceTextureAsk> &asks);
+// [Doruk-Aksoy] fn for 0..n-1 across every core but one, this thread among them, as Diligent's own compile pool spreads its compiles.
+void ForEachOnAllCores(int n, const std::function<void(int)> &fn);
 // [rc4l] A GPU object made under kind and name, counted when the level is being played rather than loaded (dgframe.cpp, fua_dg_made).
 void NoteMadeInPlay(const char *kind, const char *name);
 // [Doruk-Aksoy] While on, what is made is made ahead on the device's pool, which no frame waits on, so NoteMadeInPlay counts none of it.

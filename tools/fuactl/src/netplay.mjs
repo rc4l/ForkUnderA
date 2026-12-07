@@ -104,10 +104,11 @@ export async function joinThroughBrowser(c, address, deps = {}, { lan = false } 
 // [rc4l] Launches one client into a set, joins it to the game and waits until the server holds it playing; via "browser" joins from the browser by address and "lan" from its LAN listing, and files replaces the set's wads, empty for a client that has to fetch them.
 // [Doruk-Aksoy] userDir names the client's user folder (features/userdir), for a client that has to find what an earlier launch left there.
 // [Doruk-Aksoy] The launch of the set's client in slot index, connecting on its command line unless it joins from the browser.
-export function clientLaunch(set, index, { lag = 0, loss = 0, jitter = 0, cvars = set.clientCvars || {}, forUser = false, files = set.files, via = "connect", args = [], userDir } = {}) {
+// [Doruk-Aksoy] engine runs one client from another binary, and startCvars go in its ini for settings read before the files load (features/stock-extras).
+export function clientLaunch(set, index, { lag = 0, loss = 0, jitter = 0, cvars = set.clientCvars || {}, forUser = false, files = set.files, via = "connect", args = [], userDir, engine, startCvars } = {}) {
   // [rc4l] -record starts a clientside demo only beside -connect on the command line, so a recording client connects that way.
   const reach = via === "browser" || via === "lan" ? {} : { connect: `127.0.0.1:${set.gamePort}`, connectArg: via === "launch" || args.includes("-record") };
-  return { port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}), ...reach };
+  return { port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}), ...(engine ? { engine } : {}), ...(startCvars ? { startCvars } : {}), ...reach };
 }
 
 // [Doruk-Aksoy] booted is the slot's instance when it was launched already (clientLaunch), as a set's first client is beside its server.

@@ -104,6 +104,25 @@ ACTOR Actor native //: Thinker
 	native int RipLevelMax;
 	native int RipperDamageDone;
 	native int RipperHitsDone;
+	// [MGOOOOOO] Burrow properties and a running burrow's phase, depth, surface and way out (features/burrow).
+	native fixed_t BurrowDistance;
+	native int BurrowEnterTime;
+	native int BurrowExitTime;
+	native int BurrowCount;
+	native int BurrowPhase;
+	native int BurrowSurface;
+	native int BurrowsDone;
+	native fixed_t BurrowDepth;
+	native fixed_t BurrowExitX;
+	native fixed_t BurrowExitY;
+	native fixed_t BurrowExitZ;
+	// [MGOOOOOO] What holds a stuck actor, for how long and where, and how many are stuck to this one (features/sticky).
+	native int StuckTo;
+	native int StuckTics;
+	native int StuckCount;
+	native fixed_t StuckOffsetX;
+	native fixed_t StuckOffsetY;
+	native fixed_t StuckOffsetZ;
 
 	// Meh, MBF redundant functions. Only for DeHackEd support.
 	action native A_Turn(float angle = 0);
@@ -316,13 +335,16 @@ ACTOR Actor native //: Thinker
 	action native A_SetRenderStyle(float alpha, int style);	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 	action native A_SetTranslation(name transname);
 	action native A_fua_ResetTranslation();
+	// [MGOOOOOO] Sticks the caller to the actor a pointer names, and lets it go (features/sticky).
+	action native A_fua_Stick(int ptr = AAPTR_TRACER, int flags = 0, float x = 0, float y = 0, float z = 0);
+	action native A_fua_Unstick();
 	action native A_FadeIn(float reduce = 0.1, int flags = 0);
 	action native A_FadeOut(float reduce = 0.1, int flags = 1); //bool remove == true
 	action native A_FadeTo(float target, float amount = 0.1, int flags = 0);
 	action native A_SetScale(float scalex, float scaley = 0, int ptr = AAPTR_DEFAULT, bool usezero = false);
 	action native A_SetMass(int mass);
 	action native A_SetSize(float newradius = -1, float newheight = -1, bool testpos = false);
-	action native A_SetHitSize(float hitradius = -1, float hitheight = -1);
+	action native A_SetHitSize(float hitradius = -1, float hitheight = -1, int hitsides = -1);
 	// [MGOOOOOO] Ripper controls (features/ripper). A_SetRipperLevel/A_SetRipMin/A_SetRipMax match
 	// GZDoom/UZDoom; A_ResetRipCounters clears this projectile's spent budgets and victim ledger.
 	action native A_SetRipperLevel(int level);
@@ -370,7 +392,7 @@ ACTOR Actor native //: Thinker
 	action native A_PlayerSkinCheck(state label);
 	action native A_BasicAttack(int meleedamage, sound meleesound, class<actor> missiletype, float missileheight);
 	action native A_Teleport(state teleportstate = "", class<SpecialSpot> targettype = "BossSpot", class<Actor> fogtype = "TeleportFog", int flags = 0, float mindist = 0, float maxdist = 0, int ptr = AAPTR_DEFAULT);
-	action native A_Warp(int ptr_destination, float xofs = 0, float yofs = 0, float zofs = 0, float angle = 0, int flags = 0, state success_state = "");
+	action native A_Warp(int ptr_destination, float xofs = 0, float yofs = 0, float zofs = 0, float angle = 0, int flags = 0, state success_state = "", float heightoffset = 0, float radiusoffset = 0, float pitch = 0);
 	action native A_ThrowGrenade(class<Actor> itemtype, float zheight = 0, float xyvel = 0, float zvel = 0, bool useammo = true);
 	action native A_Weave(int xspeed, int yspeed, float xdist, float ydist);
 
@@ -452,10 +474,13 @@ ACTOR Actor native //: Thinker
 	action native A_CopyFriendliness(int ptr_source = AAPTR_MASTER);
 	action native A_CopySpriteFrame(int from, int to, int flags = 0);	// [Doruk-Aksoy] uzdoom
 	action native A_SprayDecal(string decalname, float dist = 172);	// [Doruk-Aksoy] uzdoom: what its DECORATE can pass
+	action native A_SpawnParticle(color color1, int flags = 0, int lifetime = 35, float size = 1, float angle = 0, float xoff = 0, float yoff = 0, float zoff = 0, float velx = 0, float vely = 0, float velz = 0, float accelx = 0, float accely = 0, float accelz = 0, float startalphaf = 1, float fadestepf = -1, float sizestep = 0);	// [Doruk-Aksoy] uzdoom@c099cd4581
 	action native A_SpriteOffset(float ox = 0, float oy = 0);	// [Doruk-Aksoy] uzdoom
 	action native A_SetViewAngle(float angle = 0, int flags = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
 	action native A_SetViewPitch(float pitch, int flags = 0, int ptr = AAPTR_DEFAULT);
 	action native A_SetViewRoll(float roll, int flags = 0, int ptr = AAPTR_DEFAULT);
+	action native A_SetSpriteAngle(float angle = 0, int ptr = AAPTR_DEFAULT);	// [Doruk-Aksoy] uzdoom
+	action native A_SetSpriteRotation(float angle = 0, int ptr = AAPTR_DEFAULT);
 
 	action native ACS_NamedExecute(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
 	action native ACS_NamedSuspend(string script, int mapnum=0);
@@ -464,6 +489,20 @@ ACTOR Actor native //: Thinker
 	action native ACS_NamedLockedExecuteDoor(string script, int mapnum=0, int arg1=0, int arg2=0, int lock=0);
 	action native ACS_NamedExecuteWithResult(string script, int arg1=0, int arg2=0, int arg3=0, int arg4=0);
 	action native ACS_NamedExecuteAlways(string script, int mapnum=0, int arg1=0, int arg2=0, int arg3=0);
+	// [Doruk-Aksoy] uzdoom actor.zs declares the overlay family on Actor, so a player class's own states can call it.
+	// [overlay] A_Overlay family (restored from GZDoom).
+	action native A_Overlay(int layer, state st = "", bool nooverride = false);
+	action native A_ClearOverlays(int start = 0, int stopindex = 0, bool safety = true);
+	action native A_OverlayFlags(int layer, int flags, bool set);
+	action native A_OverlayOffset(int layer = 1, float wx = 0, float wy = 32, int flags = 0);
+	action native A_OverlayAlpha(int layer, float alpha);
+	action native A_OverlayRenderStyle(int layer, int style);
+	action native A_OverlayScale(int layer, float scalex = 1, float scaley = 0, int flags = 0);
+	action native A_OverlayRotate(int layer, float degrees = 0, int flags = 0);	// [Doruk-Aksoy] uzdoom
+	action native A_OverlayPivot(int layer, float wx = 0.5, float wy = 0.5, int flags = 0);
+	action native A_OverlayPivotAlign(int layer, int halign, int valign);
+	action native A_OverlayVertexOffset(int layer, int index, float x, float y, int flags = 0);
+	action native A_OverlayTranslation(int layer, name trname);
 
 	States
 	{

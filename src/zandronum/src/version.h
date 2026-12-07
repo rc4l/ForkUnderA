@@ -212,7 +212,13 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4564: items from older saves take their class's new UZDoom item flags (NOTELEPORTFREEZE, NOSCREENBLINK, ISARMOR, ISHEALTH, ISKEYITEM), guarded in AInventory::Serialize.
 // [Doruk-Aksoy] 4565: player pawns save the fields ACS may write that no save held, from ViewHeight to the Quake-movement tuning (features/acs-player-fields, in APlayerPawn::Serialize).
 // [Doruk-Aksoy] 4566: actors save their A_SpriteOffset shift and their A_SetViewAngle, A_SetViewPitch and A_SetViewRoll angles (features/decorate-uzdoom, guarded in AActor::Serialize).
-#define SAVEVER 4566
+// [Doruk-Aksoy] 4567: actors save their SpriteAngle and SpriteRotation (features/decorate-uzdoom, guarded in AActor::Serialize).
+// [Doruk-Aksoy] 4568: psprite layers save whether the player's own states made them, which keeps them past weapon changes (features/decorate-blocks, guarded in the pspdef_t serializer).
+// [MGOOOOOO] 4569: actors save their burrow controls, what a running burrow shows, and the run itself (features/burrow, guarded in AActor::Serialize).
+// [MGOOOOOO] 4570: actors save their stick, what it shows, how many are stuck to them and their StickHostAlpha (features/sticky, guarded in AActor::Serialize).
+// [MGOOOOOO] 4571: actors save their fua_HitSides, the attack hitbox's side count (features/hitshape, guarded in AActor::Serialize).
+// [Doruk-Aksoy] 4572: actors save the values DECORATE last wrote to angle, pitch, roll, alpha and scale, which reads give back as written (features/decorate-uzdoom, guarded in AActor::Serialize).
+#define SAVEVER 4572
 
 
 #define SAVEVERSTRINGIFY2(x) #x

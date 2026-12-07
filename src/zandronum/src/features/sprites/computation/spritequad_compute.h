@@ -34,6 +34,9 @@ SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, b
 void ComputeSpriteCorners(const SpriteEdges &e, bool xyBillboard, bool roll, float viewYaw, float viewPitch,
 	float rollDegrees, const float *rollOrigin, float pixelStretch, const float *faceFrom, float out[4][3]);
 
+// [Doruk-Aksoy] uzdoom@66d20726c2 CalculateVertices for +FLATSPRITE: the frame laid flat at the origin's height, turned by yaw, tilted by pitch and rolled about the origin (or the middle with rollCenter), corners in the quad's (ul vt, ur vt, ul vb, ur vb) order as (x, height, y).
+void ComputeFlatSpriteCorners(float x, float y, float z, const SpriteRect &r, float yawDegrees, float pitchDegrees, float rollDegrees, bool rollCenter, float out[4][3]);
+
 // [Doruk-Aksoy] uzdoom@85759e3bd0's A_SpriteOffset (+X right, +Y down, each reversed by +FLIPSPRITEOFFSETX/Y) as the (x, height, y) shift every corner takes, up the view's tilted up when pitched, the height then unstretched.
 void ComputeSpriteOffsetShift(float offsetX, float offsetY, bool flipX, bool flipY, float viewYaw, float viewPitch, bool pitched,
 	float pixelStretch, float out[3]);

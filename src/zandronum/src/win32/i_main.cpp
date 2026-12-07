@@ -75,6 +75,7 @@
 #include "features/fua-branding/computation/fua_version_compute.h"
 #include "features/crashreport/zx_crashreport.h"
 #include "features/fatallog/fatallog.h"
+#include "features/hwrender/backendonly.h"   // [Doruk-Aksoy] RunAsGLHelper
 #include "i_video.h"
 #include "i_sound.h"
 #include "i_input.h"
@@ -1029,7 +1030,7 @@ void DoMain (HINSTANCE hInstance)
 			/* create window */
 			char caption[100];
 			// [rc4l] Window/taskbar title names OUR build -- see the matching change in
-			// sdl/sdlglvideo.cpp, which must stay in step with this. An experimental build also
+			// sdl/sdlvideo.cpp, which must stay in step with this. An experimental build also
 			// carries its commit, because those are the ones handed round for testing and the title
 			// alone has to identify exactly which build someone is running. GAMESIG stays as-is; it
 			// identifies the engine inside savegames.
@@ -1145,6 +1146,10 @@ void DoMain (HINSTANCE hInstance)
 
 int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE nothing, LPSTR cmdline, int nCmdShow)
 {
+	// [Doruk-Aksoy] A helper linking OpenGL programs for a running engine does only that and ends, its links kept in the driver's disk cache as it exits.
+	int helperCode = 0;
+	if (zx::hwrender::RunAsGLHelper(helperCode)) ExitProcess((UINT)helperCode);
+
 	g_hInst = hInstance;
 
 	InitCommonControls ();			// Load some needed controls and be pretty under XP

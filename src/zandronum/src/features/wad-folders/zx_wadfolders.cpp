@@ -119,6 +119,8 @@ void WriteFolders(const std::vector<std::string> &folders)
 	GameConfig->ClearCurrentSection();
 	for (size_t i = 0; i < folders.size(); ++i)
 		GameConfig->SetValueForKey("Path", folders[i].c_str(), true);
+	// [Doruk-Aksoy] Written now rather than at a clean exit, so a crash in the session that added a folder does not forget it.
+	GameConfig->WriteConfigFile();
 }
 
 double IndexAgeSeconds()

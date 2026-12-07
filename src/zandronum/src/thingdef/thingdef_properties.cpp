@@ -415,11 +415,12 @@ DEFINE_INFO_PROPERTY(game, S, Actor)
 DEFINE_INFO_PROPERTY(spawnid, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
-	if (id<0 || id>255)
+	// [Doruk-Aksoy] Ported from uzdoom@b6a4511dd1e74440fad99bc673c1f2b3680dba48: the full WORD range.
+	if (id<0 || id>65535)
 	{
-		I_Error ("SpawnID must be in the range [0,255]");
+		I_Error ("SpawnID must be in the range [0,65535]");
 	}
-	else info->SpawnID=(BYTE)id;
+	else info->SpawnID=(WORD)id;
 }
 
 //==========================================================================
@@ -825,6 +826,17 @@ DEFINE_PROPERTY(projectilepassradius, F, Actor)
 {
 	PROP_FIXED_PARM(id, 0);
 	defaults->projectilepassradius=id;
+}
+
+//==========================================================================
+//
+// [MGOOOOOO] features/hitshape: how many sides the attack hitbox has across the map, 4 (the box) to 32.
+//
+//==========================================================================
+DEFINE_PROPERTY(fua_hitsides, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().HitSides = zx::hitshape::ComputeHitSides(id);
 }
 
 //==========================================================================
@@ -1387,6 +1399,46 @@ DEFINE_PROPERTY(ripperdamagefactor, F, Actor)
 
 //==========================================================================
 //
+// [MGOOOOOO] Burrow controls -- see features/burrow/README.md. Clamped non-negative, as 0 already means no limit or flight speed.
+//
+//==========================================================================
+DEFINE_PROPERTY(burrowdistance, F, Actor)
+{
+	PROP_FIXED_PARM(id, 0);
+	defaults->ExtW().BurrowDistance = MAX<fixed_t>(0, id);
+}
+
+DEFINE_PROPERTY(burrowentertime, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowEnterTime = MAX<int>(0, id);
+}
+
+DEFINE_PROPERTY(burrowexittime, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowExitTime = MAX<int>(0, id);
+}
+
+DEFINE_PROPERTY(burrowcount, I, Actor)
+{
+	PROP_INT_PARM(id, 0);
+	defaults->ExtW().BurrowCount = MAX<int>(0, id);
+}
+
+//==========================================================================
+//
+// [MGOOOOOO] features/sticky: the alpha a stuck actor shows its host's own view, held between 0 and 1.
+//
+//==========================================================================
+DEFINE_PROPERTY(stickhostalpha, F, Actor)
+{
+	PROP_FIXED_PARM(id, 0);
+	defaults->ExtW().StickHostAlpha = clamp<fixed_t>(id, 0, FRACUNIT);
+}
+
+//==========================================================================
+//
 // [rc4l] uzdoom@30acb7200 + dcab57b23: per-actor teleport fog. An empty string,
 // "none" or "null" means spawn nothing at all, which the original could not say.
 //
@@ -1621,6 +1673,26 @@ DEFINE_PROPERTY(vspeed, F, Actor)
 {
 	PROP_FIXED_PARM(i, 0);
 	defaults->velz = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(spriteangle, F, Actor)
+{
+	PROP_FLOAT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation +SPRITEANGLE draws.
+	defaults->ExtW().SpriteAngle = i;
+}
+
+//==========================================================================
+//
+//==========================================================================
+DEFINE_PROPERTY(spriterotation, F, Actor)
+{
+	PROP_FLOAT_PARM(i, 0);
+	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the turn its sprite's rotation takes beyond its angle.
+	defaults->ExtW().SpriteRotation = i;
 }
 
 //==========================================================================

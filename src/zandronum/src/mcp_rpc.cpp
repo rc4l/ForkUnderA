@@ -33,7 +33,6 @@
 #include "d_protocol.h"
 #include "v_video.h"   // [rc4l] screen, for input.windowpoint
 #include "mcp_hud.h"
-#include "mcp_glperf.h"
 #include "mcp_ticprof.h"
 #include "mcp_simtrace.h"
 #include "features/server-browser/browser.h"
@@ -52,6 +51,7 @@
 #include "g_shared/a_sharedglobal.h" // [Doruk-Aksoy] DEarthquake, for world.quakes
 #include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
+#include "features/actormaterials/actormaterials.h" // [Kaori-Chani] for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/net-session/netrole.h"
@@ -73,6 +73,9 @@
 #include "g_shared/sbar.h"	// [rc4l] ST_FormatMapName
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
+#include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
+
+extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
 // From mcp_bridge.cpp -- send one framed NDJSON line to every connected client (thread-safe).
 void MCP_Bridge_SendJson( const char *json );
@@ -257,6 +260,13 @@ void MCP_SimPreTic()
 {
 	g_ticsThisFrame++; // frame-composition accounting for perf.capture's worst-frame report
 
+	// [Doruk-Aksoy] A step stops at its target here, as the frame's own check let a frame that ran several tics pass it; MCP_RPC_Tick still reports it.
+	if ( zx::mcp::ComputeStepHoldsTic( g_stepping, gamestate == GS_LEVEL, level.time, g_stepTarget ) )
+	{
+		paused = 1;
+		g_bridgePaused = true;
+	}
+
 	if ( g_pauseAtArmed && gamestate == GS_LEVEL && level.time >= g_pauseAtTic )
 	{
 		g_pauseAtArmed = false;
@@ -341,15 +351,6 @@ void MCP_RPC_Tick()
 	for ( std::string &text : zx::mcp::ComputeReleaseCommands( s_heldCommands, gamestate == GS_STARTUP ) )
 		AddCommandString( const_cast<char *>( text.c_str() ), 0 );
 
-	// GPU profiler (gl.timers): the render-thread anchors accumulate timer-query results across frames;
-	// when a capture completes, its report is waiting here and goes out as a "glperf" event, mirroring
-	// the "perf" event above. Poll is cheap (a bool) when nothing is capturing.
-	{
-		std::string glperf;
-		if ( MCP_GLPerf_ReportReady( glperf ) )
-			EmitEvent( "glperf", glperf );
-	}
-
 	// Per-tic sim profiler (perf.ticprof): when the armed tic count completes, the per-tic report
 	// goes out as a "ticprof" event.
 	{
@@ -409,9 +410,9 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"ping\",\"capabilities\",\"console.exec\","
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
-			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\",\"gl.timers\",\"renderer.info\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
-			"],\"events\":[\"out\",\"stepped\",\"perf\",\"glperf\",\"ticprof\",\"trace\"]}" );
+			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
 	{
@@ -440,6 +441,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"map\":\"" + zx::json::ComputeJsonEscape( level.MapName.GetChars() ) + "\"";
 		// [rc4l] The level's effective compat flags (the cvars with MAPINFO, COMPLVL and the per-map table applied), for compat parity tests.
 		body += ",\"compatflags\":" + I( i_compatflags ) + ",\"compatflags2\":" + I( i_compatflags2 );
+		// [Doruk-Aksoy] The level's monster count, which compat_nocountlost changes.
+		body += ",\"totalmonsters\":" + I( level.total_monsters );
+		// [Doruk-Aksoy] The map's MAPINFO brightfog (-1 when it leaves it to the player) and the one in effect, for MAPINFO parity tests.
+		body += ",\"mapbrightfog\":" + I( glset.map_brightfog ) + ",\"brightfog\":" + B( glset.brightfog );
+		// [Doruk-Aksoy] The walk and run moves the player sends, which GAMEINFO's normforwardmove and normsidemove set (features/gameinfo-movespeed).
+		body += ",\"forwardmove\":[" + I( (int)forwardmove[0] ) + "," + I( (int)forwardmove[1] ) + "],\"sidemove\":[" + I( (int)sidemove[0] ) + "," + I( (int)sidemove[1] ) + "]";
 		// [rc4l] The level's name and the title the automap draws, for MAPINFO and UMAPINFO parity tests.
 		FString title;
 		ST_FormatMapName( title );
@@ -816,7 +823,17 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				// [Doruk-Aksoy] A_SpriteOffset's shift and the view angles, pitch read signed.
 				r.spriteOffsetX = mo->Ext().SpriteOffsetX; r.spriteOffsetY = mo->Ext().SpriteOffsetY;
 				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
+				r.spriteAngle = mo->Ext().SpriteAngle; r.spriteRotation = mo->Ext().SpriteRotation;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
+				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.
+				r.material = zx::actormaterials::MaterialName( mo->fua_material - 1 );
+				unsigned uniSet = 0;
+				float uniValues[zx::actormaterials::kActorUniformVec4s][4];
+				zx::actormaterials::ActorUniforms( mo, uniSet, uniValues );
+				r.ownUniforms = uniSet;
+				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
+				r.gravity = FIXED2DBL( mo->gravity );
+				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
 				rows.push_back( r );
 		};
 		if ( InLevel() )
@@ -1264,6 +1281,44 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		arr += "]";
 		SendOk( id, "{\"count\":" + I( n ) + ",\"sectors\":" + arr + "}" );
 	}
+	else if ( cmd == "player.layers" )
+	{
+		// [Doruk-Aksoy] A player's weapon layers in draw order (args.player, else the console player's), each one's state named by owner and offset as the server sends it, so a client's can be held to the server's.
+		long who = consoleplayer;
+		GetInt( args, "player", who );
+		if ( !InLevel() || who < 0 || who >= MAXPLAYERS || !playeringame[who] )
+		{
+			SendErr( id, "player.layers: no such player in a level" );
+			return;
+		}
+		const player_t &player = players[who];
+		std::string body = "{\"layers\":[";
+		for ( unsigned i = 0; i < player.psprites.Size(); i++ )
+		{
+			const pspdef_t &psp = player.psprites.Element( i );
+			zx::mcp::PSpriteLayerRow row;
+			row.layer = psp.layer;
+			const PClass *owner = psp.state != NULL ? FState::StaticFindStateOwner( psp.state ) : NULL;
+			if ( owner != NULL && owner->ActorInfo != NULL )
+			{
+				row.owner = owner->TypeName.GetChars();
+				row.offset = (int)( psp.state - owner->ActorInfo->OwnedStates );
+			}
+			if ( psp.sprite >= 0 && (unsigned)psp.sprite < sprites.Size() )
+				row.sprite = std::string( sprites[psp.sprite].name, strnlen( sprites[psp.sprite].name, 4 ));
+			row.frame = psp.frame;
+			row.tics = psp.tics;
+			row.sx = FIXED2FLOAT( psp.sx ); row.sy = FIXED2FLOAT( psp.sy );
+			row.scaleX = FIXED2FLOAT( psp.scalex ); row.scaleY = FIXED2FLOAT( psp.scaley );
+			row.rotation = psp.rotation; row.pivotX = psp.pivotx; row.pivotY = psp.pivoty;
+			row.alpha = FIXED2FLOAT( psp.alpha );
+			row.flags = (int)psp.Flags;
+			row.translation = psp.Translation;
+			row.pawnOwned = psp.pawnOwned;
+			body += ( i ? "," : "" ) + zx::mcp::ComputePSpriteLayerJson( row );
+		}
+		SendOk( id, body + "]}" );
+	}
 	else if ( cmd == "player.camera" )
 	{
 		// [rc4l] Where the player is and what they are looking at, in the units setpos takes.
@@ -1445,24 +1500,6 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			(double)mo->angle * 360.0 / 4294967296.0,
 			(double)(signed int)mo->pitch * 360.0 / 4294967296.0 );
 		SendOk( id, body.GetChars() );
-	}
-	else if ( cmd == "gl.timers" )
-	{
-		// Arm a GPU-time capture. The per-zone breakdown (opaque scene / translucent / 2D) + whole-frame
-		// GPU ms arrive asynchronously as a "glperf" event once `frames` frames are timed, exactly like
-		// perf.capture's "perf" event. Warmup frames are discarded to drop scene-change one-time costs.
-		long frames = 120, warmup = 3;
-		GetInt( args, "frames", frames );
-		GetInt( args, "warmup", warmup );
-		if ( frames < 1 ) frames = 1;
-		MCP_GLPerf_BeginCapture( (int)frames, warmup > 0 ? (int)warmup : 0 );
-		SendOk( id, std::string( "{\"capturing\":true,\"frames\":" ) + I( frames ) + ",\"warmup\":" + I( warmup ) + "}" );
-	}
-	else if ( cmd == "renderer.info" )
-	{
-		// Renderer identity + whether GL timer queries are usable on this driver (so a caller knows
-		// whether gl.timers will return real numbers before arming a capture).
-		SendOk( id, MCP_GLPerf_RendererInfo() );
 	}
 	else if ( cmd == "net.bandwidth" )
 	{

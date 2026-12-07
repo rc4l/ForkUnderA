@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-process shaders in GLDEFS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html" class="active" aria-current="page">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="post-process-shaders-in-gldefs">Post-process shaders in GLDEFS</h1>
+<pre><code>HardwareShader PostProcess &lt;beforebloom | scene | screen&gt;
+{
+	Name &quot;&lt;name&gt;&quot;
+	Shader &quot;&lt;lump&gt;&quot; &lt;330..450&gt;
+	Uniform &lt;int | float | vec2 | vec3 | vec4&gt; &lt;name&gt; [= &lt;values&gt; | = cvar &lt;cvar&gt;]
+	Texture &lt;name&gt; &quot;&lt;texture&gt;&quot;
+	Enabled
+}
+</code></pre>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>New in ZandroX; UZDoom's syntax.</strong> Zandronum has no post-process shaders. ZandroX reads UZDoom's
+<code>HardwareShader PostProcess</code> blocks as UZDoom writes them, so a block written for UZDoom works here, and
+the console commands are UZDoom's too.</p>
+<p>They draw on the Vulkan and WebGPU renderers. GL Legacy parses them and draws without them, and says so
+once at launch.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>Each block is a full-screen fragment shader run over the picture. Every shader that is on runs, in GLDEFS
+order within its stage. Turn them on and off with <a href="../acs/Post-process_shaders.html"><code>fua_SetShaderEnabled</code></a>
+from ACS, or <code>shaderenable</code> from the console.</p>
+<h3 id="stages">Stages</h3>
+<p>There is no bloom, so the stages run in this order:</p>
+<ol>
+<li><code>beforebloom</code>: the 3D view without the weapon.</li>
+<li>The weapon and the screen's tint (pain, pickups) are drawn.</li>
+<li><code>scene</code>: the 3D view with the weapon.</li>
+<li>The HUD, the menus and the console are drawn.</li>
+<li><code>screen</code>: the whole screen, HUD and all.</li>
+</ol>
+<p><code>beforebloom</code> and <code>scene</code> run over the 3D view at the size dynamic resolution draws it, so they get
+cheaper when the scale drops.</p>
+<h3 id="the-block">The block</h3>
+<ul>
+<li><code>Name</code>: what ACS and the console call it. ACS matches it in any case; the console commands match it
+exactly.</li>
+<li><code>Shader</code>: the lump holding the program, and a GLSL version from 330 to 450. Any <code>#version</code> line in the
+lump is dropped.</li>
+<li><code>Uniform</code>: a value the program reads by that name.
+<ul>
+<li>Give <code>= &lt;values&gt;</code> as one number per component, separated by spaces (<code>= 1.0 0.4 0.1</code> for a <code>vec3</code>).
+Without one, every component starts at 0 except a <code>vec4</code>'s w, which starts at 1.</li>
+<li><code>= cvar &lt;name&gt;</code> reads that cvar each frame instead. An <code>int</code> or <code>float</code> cvar fits an <code>int</code> or <code>float</code>
+uniform, and a <code>color</code> cvar fits a <code>vec3</code> or <code>vec4</code>; anything else is an error. A cvar that doesn't
+exist is a warning, and the uniform starts at 0.</li>
+<li>The block needs a <code>Name</code> before any cvar uniform.</li>
+</ul>
+</li>
+<li><code>Texture</code>: a picture the program reads by that name, given by its texture name (<code>&quot;STARTAN2&quot;</code>). One the
+game doesn't have reads white, with a note in the console.</li>
+<li><code>Enabled</code>: the shader starts on. Without it, it starts off. Every level starts from this.</li>
+</ul>
+<p>An unknown keyword or stage, an unknown uniform type, or a version outside 330–450 stops GLDEFS loading
+with an error, as on UZDoom.</p>
+<h3 id="the-program">The program</h3>
+<p>Write <code>void main()</code>. The engine declares everything else, so don't declare these yourself:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TexCoord</code></td>
+<td>This pixel's place on the picture, 0 to 1, with y up as on GL.</td>
+</tr>
+<tr>
+<td><code>InputTexture</code></td>
+<td>The picture so far: the stage's input, or the previous shader's result. Read it with <code>texture(InputTexture, TexCoord)</code>.</td>
+</tr>
+<tr>
+<td><code>LastInputTexture</code></td>
+<td>The previous frame's 3D view, as the <code>beforebloom</code> and <code>scene</code> stages left it. It is kept only when some shader's text mentions it.</td>
+</tr>
+<tr>
+<td>your <code>Uniform</code>s</td>
+<td>By the names you gave them.</td>
+</tr>
+<tr>
+<td>your <code>Texture</code>s</td>
+<td>By the names you gave them, read with <code>texture(name, uv)</code>, the first row at y 0, the bottom.</td>
+</tr>
+<tr>
+<td><code>InputTime</code></td>
+<td>Real seconds, from the engine's clock.</td>
+</tr>
+<tr>
+<td><code>InputTimeDelta</code></td>
+<td>Real seconds since the previous frame.</td>
+</tr>
+<tr>
+<td><code>InputTimeGame</code></td>
+<td>Game seconds in this level. It stops when the game pauses.</td>
+</tr>
+<tr>
+<td><code>fua_EnabledTime</code></td>
+<td>Game seconds since this shader went on. <strong>ZandroX only.</strong></td>
+</tr>
+<tr>
+<td><code>FragColor</code></td>
+<td>What you write: this pixel's colour.</td>
+</tr>
+</tbody>
+</table>
+<p><code>gl_FragCoord</code> and <code>textureSize(InputTexture, 0)</code> count the input's pixels, y up, whatever size the pass
+draws at. <code>texelFetch</code>, <code>textureLod</code> and <code>textureOffset</code> work on <code>InputTexture</code> and <code>LastInputTexture</code> too.</p>
+<h3 id="precision">Precision</h3>
+<p>Everything a shader reads and writes is 16-bit float, as on UZDoom:</p>
+<ul>
+<li>additive light past 1 and subtractive light below 0 reach the shader instead of being clipped;</li>
+<li>a chain of shaders hands those values on;</li>
+<li>a frame fed back through <code>LastInputTexture</code> fades all the way to black.</li>
+</ul>
+<p>What the screen finally shows is clipped to 0–1.</p>
+<h3 id="cost">Cost</h3>
+<ul>
+<li><strong>None declared:</strong> nothing.</li>
+<li><strong>Declared but off:</strong> a target of its own for the 3D view and two frame-sized pictures, plus one more
+if any shader reads <code>LastInputTexture</code> (15.5 MB each at 1920×1080). They are made at load, so turning a shader on in play stutters nothing.</li>
+<li><strong>On:</strong> one full-screen pass each, plus a copy per stage. Three shaders at 1080p cost about 0.25 ms of a
+desktop GPU's time.</li>
+</ul>
+<h3 id="console">Console</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>shaderenable &lt;name&gt; &lt;1 | 0 | -1&gt;</code></td>
+<td>Turns one on, off, or toggles it, for everyone, until the level ends.</td>
+</tr>
+<tr>
+<td><code>shaderuniform &lt;name&gt; &lt;uniform&gt; &lt;values...&gt;</code></td>
+<td>Sets a uniform for everyone.</td>
+</tr>
+<tr>
+<td><code>listshaders</code> / <code>listuniforms &lt;name&gt;</code></td>
+<td>What GLDEFS declared.</td>
+</tr>
+<tr>
+<td><code>fua_postshaders</code></td>
+<td>Each shader as this machine draws it now: on or off, since which tic, and every uniform's value.</td>
+</tr>
+<tr>
+<td><code>gl_custompost 0</code></td>
+<td>Turns them all off, for players who don't want them.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="examples">Examples</h2>
+<p>GLDEFS:</p>
+<pre><code>HardwareShader PostProcess scene
+{
+	Name &quot;heatwave&quot;
+	Shader &quot;shaders/heatwave.fp&quot; 330
+	Uniform float strength = 0.004
+}
+</code></pre>
+<p><code>shaders/heatwave.fp</code>, a shimmer that grows over the first two seconds after it is switched on:</p>
+<pre><code class="language-glsl">void main()
+{
+	float ramp = min(fua_EnabledTime / 2.0, 1.0);
+	vec2 uv = TexCoord;
+	uv.x += sin(uv.y * 60.0 + InputTimeGame * 8.0) * strength * ramp;
+	FragColor = texture(InputTexture, uv);
+}
+</code></pre>
+<p>It starts off. ACS turns it on, for everyone or for one player:</p>
+<pre><code class="language-c">fua_SetShaderEnabled(&quot;heatwave&quot;, true);
+</code></pre>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/postprocess/README.md"><code>features/postprocess</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Texture_shaders.html"><span>Previous</span>Texture shaders in GLDEFS</a><a class="pn next" href="../lumps/MAPINFO.html"><span>Next</span>MAPINFO</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/gldefs/Post-process_shaders.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#stages">Stages</a></li><li class="l3"><a href="#the-block">The block</a></li><li class="l3"><a href="#the-program">The program</a></li><li class="l3"><a href="#precision">Precision</a></li><li class="l3"><a href="#cost">Cost</a></li><li class="l3"><a href="#console">Console</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

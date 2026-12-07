@@ -10,13 +10,14 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 | Area | Added |
 |---|---|
 | Expression math | `Min`, `Max` (int when every argument is), `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ASin`, `ACos`, `ATan`, `ATan2`, `VectorAngle`, `SinH`, `CosH`, `TanH`, angles in degrees |
-| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY` |
+| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY`, `OverlayAlpha`, `GetCVarString`, `GetSpriteAngle`, `GetSpriteRotation` |
+| Strings and states | `==` and `!=` on strings by text and on names regardless of case; a string parameter given by a call; `state("Label")`, `state(N)`, `ResolveState`; a jump target given as an expression |
 | Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
 | Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory`; `startTime` on `A_StartSound` and `A_StartSoundIfNotSame` |
-| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_fua_ResetTranslation` (ours) |
-| Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice` |
-| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded`, `CPSF_NOSPRITE`, `CPSF_NOFRAME` |
+| Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetSpriteAngle`, `A_SetSpriteRotation`, `A_OverlayRotate`, `A_OverlayPivot`, `A_OverlayPivotAlign`, `A_OverlayVertexOffset`, `A_OverlayTranslation`, `A_fua_ResetTranslation` (ours) |
+| Properties | `Threshold`, `DefThreshold`, `InfightingGroup`, `ProjectileGroup`, `SplashGroup`, `MissileChanceMult`, `SelfDamageFactor`, `StealthAlpha`, `FriendlySeeBlocks`, `MinRespawnTics`, `RespawnDice`, `SpriteAngle`, `SpriteRotation` |
+| Constants | `GAF_`, `GZF_`, `INPUT_`, `MODINPUT_`, `CPXF_`, `CBF_`, `MISSILERANGE`, `PLAYERMISSILERANGE`, `RDSF_BFGDAMAGE`, `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4`, `RGF_NORANDOMPUFFZ`, `FBF_PUFFTARGET`, `FBF_PUFFMASTER`, `FBF_PUFFTRACER`, `CBAF_PUFFTARGET`, `CBAF_PUFFMASTER`, `CBAF_PUFFTRACER`, `FLAG_NO_CHANGE`, `FMDF_`, `STYLE_AddStencil`, `STYLE_AddShaded`, `CPSF_NOSPRITE`, `CPSF_NOFRAME`, `PSPA_`, `WOF_RELATIVE`, `WOF_ZEROY`, `PSPF_PIVOTPERCENT` and UZDoom's `PSPF_` values |
 
 - A field a mod's global constant shares a name with now resolves to the field, as in UZDoom; none of the user's mods
   define one.
@@ -31,12 +32,25 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 - `A_SetTranslation("None")` (and `""`, which DECORATE hands over as `None`, as UZDoom's DECORATE does) clears the
   translation; `A_fua_ResetTranslation()` restores the class's, which UZDoom's DECORATE cannot ask for.
 - An unknown function in a DECORATE expression is a script error. It crashed while resolving.
+- A string literal is a name, as UZDoom's DECORATE makes it, so two compare regardless of case, and a string from
+  `GetCVarString` compared with one is made a name as UZDoom does, also regardless of case; two strings compare by
+  text, case and all (`ComputeEqualityKind`, `ComputeTextEquals`, `ComputeNameTextEquals`, uzdoom@62afe5f0a9). A
+  string parameter takes a call's string, which UZDoom's DECORATE refuses; a bare word stays the text it always was.
+- A jump target that is no quoted label (uzdoom@db9f4c1385) is a state as it is, or a frame offset from the jumping
+  frame: a constant one placed when the class's states are, any other counted when it runs and held to 0..32767
+  (`CreateJumpOffset`, `ComputeStateByOffset`). `state(N)` counts the same way.
+- `States(Actor, Overlay, Weapon, Item)` names who a block's states run for, else a weapon's run for the weapon and a
+  CustomInventory's for the item, as UZDoom's `DefaultStateUsage`. In such a state self is the player, so a variable
+  only the weapon or item declares warns as UZDoom's `FxIdentifier` does, and reads checked: the declared slot when self
+  is of the class, else self's own variable of that name and shape, else zeros, never the weapon's offset on the player
+  (`computation/stateusage_compute`). UZDoom also stops loading when a weapon or pickup chain reaches such a read.
+- `self`, `invoker` and `stateinfo` are UZDoom's action pointers: true when set, compared with `==` and `!=`, held by
+  `CallAction` for the action it runs (`actioncontext.h`). Ours also reads them in any expression, not only a `{ }`
+  block, and through a `.`, so `invoker.user_x` is a weapon's or item's own variable, read and written, and
+  `stateinfo.mStateType` and `mPSPIndex` are UZDoom's numbers; UZDoom's DECORATE stops loading at the `.`.
 
-Not here yet, since each needs more than a flag or a parameter: `FloatBobStrength`/`FloatBobFactor` (the render
-copy's bob), the inventory
-`ISARMOR`/`ISHEALTH`/`ISKEYITEM` flags, `GetCVarString` (DECORATE has no string expressions) and `GetSpriteAngle`/
-`GetSpriteRotation` (no sprite angle here). `A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors, since our
-`P_CheckMove` takes no `PCM_` flags. `GetZAt` does not pass through portals.
+`A_CheckBlock`'s `CBF_DROPOFF` still tests lines and actors, since our `P_CheckMove` takes no `PCM_` flags. `GetZAt`
+does not pass through portals.
 
 ## Chasing, explosions and raising
 
@@ -80,6 +94,17 @@ copy's bob), the inventory
   `ComputeNoInteractPuff` picks, which the missile aims at and which is then destroyed, never sent.
 - `A_Face` takes UZDoom's pitch fixes (uzdoom@d46ceafd35, uzdoom@69cbb7a38): a target above gives a negative pitch,
   and a caller shorter than 32 measures from its middle. Only a `max_pitch` of 180 or less sets pitch at all.
+- Weapon layers take UZDoom's transform (uzdoom@8f74cebd44 and its follow-ups): a turn, a pivot measured from a
+  `PSPA_` corner, by share under `PSPF_PIVOTPERCENT` or in pixels, a shift per corner and a TRNSLATE translation, each
+  a `pspdef_t` field saved from SAVEVER 4567. `ComputePSpriteCorners` places the frame's corners as `GetWeaponRect`
+  does, scale and turn about the pivot, and `ComputePSpriteCornerStep` eases them from the last tic's when the layer
+  interpolates; a turned or skewed layer is drawn as a free quad (`kQuadFree`). `WOF_RELATIVE` moves along the turn
+  (`ComputeOverlayRelative`), `WOF_ZEROY` keeps a 0 height, and `WOF_KEEPX|WOF_KEEPY` does nothing.
+- The `PSPF_` values are UZDoom's, `PSPF_PIVOTPERCENT` among them, and a layer starts with its flags; an older save's
+  flags move to the new bits (`ComputePSpriteFlagsFromSave`).
+- A client runs its own layers. A jump on any layer runs on the server and reaches the client as
+  `FuaSetPlayerPSpriteLayer` (SVC2 111), which carries the layer's id, where `SetPlayerPSprite` had a byte for the
+  weapon and flash alone.
 
 ## Inventory, morphing and monsters
 
@@ -207,7 +232,12 @@ when `r_billboard_faces_camera` (UZDoom's `gl_billboard_faces_camera`) turns eve
 `r_force_cambbpref` (`hw_force_cambbpref`) ignores both flags (`ComputeSpriteFacesCamera`). The turn takes the XY
 billboard's matrix order, the tic stream's shader turns a sprite to `uCameraPos` itself, a sprite facing the camera is
 never blended, and legacy GL puts such a sprite, an XY billboard and a rolled, wall or floor sprite wholly on one side
-of a wall it would split. The other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
+of a wall it would split. `FLATSPRITE` (our `RF_FLOORSPRITE` bit, UZDoom's `RF_FLATSPRITE`) and `WALLSPRITE` are
+settable: the backend lays a flat sprite at its origin's height by UZDoom's `CalculateVertices` (`ComputeFlatSpriteCorners`),
+turned by the actor's angle, tilted by its pitch and rolled about its origin or, with `ROLLCENTER`, its middle; it shows
+its first rotation unless `SPRITEANGLE`, takes a decal's depth bias and the one light band at its height, and takes no
+sprite offset. Wall and flat sprites are not sunk by the floor clip, as UZDoom's. Legacy GL draws no flat sprite. The
+other `RF_`/`RF2_` names are declared but not yet settable: each comes with its renderer work.
 
 `ZDOOMTRANS` marks an actor translucent only since ZDoom, which the 75 stock actors UZDoom marks carry here too (its four
 ID24 actors we lack). `r_vanillatrans` ("Classic Transparency" in the display options) draws them opaque as vanilla Doom
@@ -294,6 +324,11 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   lists them and the dev-mode `r_debug_disable_vis_filter` draws what lacks a feature (uzdoom@1bfc2faa49, b6c15b997a).
   UZDoom's DECORATE has no `RFF_` names, so neither has ours.
 - `AutomapOffsets` and `Weapon.BobPivot3D` are left out: UZDoom's DECORATE cannot parse their vectors.
+- `SpriteAngle`, `SpriteRotation` and `+SPRITEANGLE` (uzdoom@dfed6ac1fb, 36705b0f04) are `ZxActorExt` fields saved from
+  SAVEVER 4567, which the render copy carries; `ComputeSpriteViewAngle` picks the rotation drawn, a model turns by the
+  rotation and the automap's arrow too. `A_SetSpriteAngle` and `A_SetSpriteRotation` run where the caller does, and the
+  server sends each change and a joiner's in `SetThingSpriteOrientation`'s `SPRITEORIENT_SPRITEANGLES` block; a
+  snapshot client runs them on its mirror itself.
 
 ## Files
 
@@ -325,7 +360,21 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `SHADOW` style and `TRANSLUCENT` check.
 - `computation/footsteps_compute` — `MAKEFOOTSTEPS`' cadence and feet, a ticcmd's running, and a remote pawn's stride.
 - `footsteps.{h,cpp}` — `MakeFootsteps` and `DoFootstep`, and `snd_footstepvolume`.
-- `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table.
+- `computation/decorateexpr_compute` — which comparison `==` takes, text equality, the frame a jump offset reaches, and a
+  runtime fault's text with its class and script line.
+- `computation/duplicateclass_compute` — `fua_duplicateclasses`' word, whether a second class of a name is renamed, and
+  its `name@file`.
+- `computation/exactvalue_compute` — the shortest decimal a fixed-point or BAM value stands for, and when a read gives
+  back the double DECORATE wrote.
+- `exactvalues.{h,cpp}` — the doubles DECORATE wrote to `angle`, `pitch`, `roll`, `alpha`, `scalex` and `scaley`, read
+  and saved.
+- `computation/actioncontext_compute` — the names `invoker` and `stateinfo`, stateinfo's fields, how an action was
+  reached, and the context an expression for an actor reads.
+- `actioncontext.h` — the running action's context, held by `CallAction` while the action runs.
+- `implicitpointers.{h,cpp}` — `self`, `invoker` and `stateinfo` as expressions, and `.` after them.
+- `decorateexpr.{h,cpp}` — the expression calls, one class for the math table and one for the query table, `state(N)`,
+  `ResolveState` and jump offsets.
+- `pspritelayer_wire_nettest.cpp` — `FuaSetPlayerPSpriteLayer`'s bytes.
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
 - `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
 - `classprops.h` — the class properties' values.
@@ -334,6 +383,17 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
 - `flashfader_wire_nettest.cpp` — `DoFlashFader`'s bytes with its last one.
 - `spriteframe_wire_nettest.cpp` — `SetThingSpriteFrame`'s bytes and `PlayerDropInventory`'s amount.
+
+## Warping, particles, CVARINFO and spawn ids
+
+`A_Warp` runs on `features/warp`'s `ThingWarp`, UZDoom's `P_Thing_Warp`, with its height, radius and pitch offsets,
+`WARPF_COPYVELOCITY`, `WARPF_COPYPITCH` and `WARPF_USETID` (uzdoom@efce2a200c, ad14caa800, af9478f818);
+`AAPTR_LINETARGET` is the existing `AAPTR_GET_LINETARGET` under UZDoom's name. `A_SpawnParticle` (uzdoom@c099cd4581)
+turns its offsets as `A_SpawnItemEx` does (`ComputeActorParticle`) and spawns through ACS's particle path; the server
+spawns none, each client its own, and the snapshot mirror runs it as a cosmetic action. `SPF_NOTIMEFREEZE`
+(uzdoom@f787056198) keeps a particle moving while the level is frozen (`ComputeParticleHeld`), the freeze now checked
+per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `cheat` (refused without `sv_cheats`) and
+`latch` (`ComputeCVarInfoAttribute`, `ComputeCVarInfoKind`). `SpawnID` takes UZDoom's 0 to 65535.
 
 ## In-engine hooks
 
@@ -435,12 +495,52 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   (`SendSpriteOffset`, `SendViewAngles`), `features/net-snapshot/capture.cpp`, `mcp_rpc.cpp` and `features/mcp-bridge`'s
   `WorldActorRow` (`sox`, `soy`, `vyaw`, `vpitch`, `vroll`; `view.angle`'s roll), `wadsrc/static/actors/actor.txt`,
   `tools/data/protocol-snapshot.txt`.
+- Strings and states: `thingdef/thingdef_type.h` (`VAL_String`), `thingdef/thingdef_exp.{h,cpp}` (`ExpVal`'s string, the
+  literal's text, `FxCompareEq`'s kind, `ParseFunctionCall`, `state()`), `thingdef/thingdef_expression.cpp`
+  (`EvalExpressionString`, `FxCompareEq`), `thingdef/thingdef.h` (`ACTION_PARAM_STRING`), `thingdef/thingdef_parse.cpp`
+  (a string parameter's call, a jump target's expression), `thingdef/thingdef_states.cpp` (`SetParsingStateIndex`).
+- Sprite angles: `actor.h` and `p_mobj.cpp` (the `ZxActorExt` fields and their save), `version.h` (SAVEVER 4567),
+  `thingdef/thingdef_data.cpp` (`SPRITEANGLE`), `thingdef/thingdef_properties.cpp`, `thingdef/thingdef_codeptr.cpp`
+  (`SetSpriteAngleAction`), `features/sprites/computation/spriteframe_compute` (`ComputeSpriteViewAngle`),
+  `features/sprites/spritebuild.cpp`, `features/sprites/modelbuild.cpp`, `am_map.cpp`, `features/gamecopy/fields.h` and
+  `gamecopy.cpp`, `network.h` (`SPRITEORIENT_SPRITEANGLES`), `protocolspec/spec.misc.txt`, `sv_commands.cpp`,
+  `cl_main.cpp`, `sv_main.cpp` (`server_SendSetLookTo`), `features/net-replication/effects` (`SendSpriteAngles`),
+  `features/net-snapshot/capture.cpp`, `mcp_rpc.cpp` and `features/mcp-bridge`'s `WorldActorRow` (`sang`, `srot`),
+  `wadsrc/static/actors/actor.txt`, `tools/data/flag-bits-snapshot.txt`.
+- Weapon layers: `p_pspr.{h,cpp}` (the `PSPF_` values, the fields and their save, the new actions, `OverlayOffset`'s
+  `WOF_RELATIVE`, `A_OverlayScale`'s `WOF_ZEROY`), `computation/psprite_overlay_compute`,
+  `features/sprites/computation/pspritequad_compute`, `features/sprites/pspritebuild.cpp` (`LayerQuad`'s corners and
+  history, `LayerTranslation`), `features/draw2d/computation/quad2d_compute.h` (`kQuadFree`),
+  `features/hwrender/diligent/dg2d.cpp`, `thingdef/thingdef_codeptr.cpp` (`DoJump` sends every layer's jump),
+  `protocolspec/spec.misc.txt`, `network_enums.h` (SVC2 111), `sv_commands.cpp` (`SERVERCOMMANDS_SetPlayerPSprite`),
+  `cl_main.cpp` (`client_PSpriteState`), `mcp_rpc.cpp` and `features/mcp-bridge`'s `PSpriteLayerRow` (`player.layers`),
+  `wadsrc/static/actors/shared/inventory.txt`, `constants.txt`, `tools/data/protocol-snapshot.txt`.
 
+- State use: `thingdef/thingdef_states.cpp` (`ParseStates`'s qualifier and use), `thingdef/thingdef.h` and
+  `thingdef/thingdef_expression.cpp` (`FStateExpression::selfAmbiguous`, `ResolveAll`, `FxIdentifier::Resolve`'s
+  warning, `FxClassMember`'s `ownerCheck`), `thingdef/thingdef_exp.{h,cpp}` (`FCompileContext::selfAmbiguous`,
+  `ParseExpression`, `ParseFunctionCall`).
 - `thingdef/thingdef_function.cpp`: `FxGlobalFunctionCall::StaticCreate` asks `CreateGlobalCall` for a name it lacks.
 - `thingdef/thingdef_expression.cpp`: the new `DEFINE_MEMBER_VARIABLE`s; `FxFunctionCall::Resolve` no longer resolves a
-  null call; `FxArrayElement` reads float arrays.
+  null call; `FxArrayElement` reads float arrays, and refuses a constant index past the array at load
+  (`ComputeArrayIndexInBounds`); `GetVariableValue` reads fixed-point and BAM values as their shortest decimal and
+  `FxClassMember` (`exactField`) the doubles written; division by 0 and an index past an array name their class and
+  line (`RuntimeFault`).
+- `thingdef/thingdef.cpp` (`DecoDerivedClass`), `thingdef/olddecorations.cpp`, `gi.{h,cpp}` and `g_mapinfo.cpp`
+  (`fua_duplicateclasses`): a second class of a name renamed as UZDoom does, unless GAMEINFO keeps the later one;
+  `d_dehacked.cpp` (`FinishDehPatch`) skips a `DehackedPickupN` name a mod holds.
+- Exact values: `actor.h` (`ZxActorExt::FuaExact`), `p_mobj.cpp` and `version.h` (SAVEVER 4572),
+  `thingdef/thingdef_codeptr.cpp` (`WriteNativeField`, `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_SetScale`,
+  `A_SetRenderStyle`, `A_SetTranslucent`; `A_SetPitch`'s `SPF_FORCECLAMP` stops at UZDoom's 89 degrees, uzdoom@eaba63e13b),
+  `features/decorate-blocks/computation/blocks_compute.h` (`kNativeFields`).
+- `thingdef/thingdef_parse.cpp` (`ParseActionDef`): a mod's `action native` line stops the load whatever it names, as
+  UZDoom's does.
+- `self`, `invoker` and `stateinfo`: `info.h` (`CallAction` holds the action's context), `p_pspr.cpp` (`P_SetPsprite`
+  passes its layer), `thingdef/thingdef_exp.cpp` (`ParseExpression0`'s `self` and names, `ParseExpressionA`'s `.`),
+  `thingdef/thingdef_exp.h` (`AsImplicitPointer`, a pointer's truth), `thingdef/thingdef_expression.cpp` (`FxCompareEq`
+  on pointers), `features/decorate-blocks/blocks.cpp` (`FxBlockAssign` writes the target's own object).
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
-- `thingdef/thingdef_codeptr.cpp`: the user-variable setters, `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
+- `thingdef/thingdef_codeptr.cpp`: the user-variable setters (a miss named with its class and line), `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and
   setters, `A_SetTranslation` and `A_fua_ResetTranslation`.
 - `thingdef/thingdef_properties.cpp`: the new properties.
@@ -465,11 +565,20 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
 - Render words: `actor.h` (UZDoom's `RF_`/`RF2_`, `renderflags2`), `p_mobj.cpp` (`AActor::Serialize`'s `renderflags2` and
   its remap), `version.h` (4539), `network.h` (`FLAGSET_RENDERFLAGS2`), `cl_main.cpp`, `sv_commands.cpp`,
   `thingdef/thingdef_codeptr.cpp`, `thingdef/thingdef_data.cpp` (`LIGHTMULTALPHA`), `features/gamecopy/lights.cpp`.
+- Flat and wall sprites: `thingdef/thingdef_data.cpp` (`FLATSPRITE`, `WALLSPRITE`), `features/sprites/spritebuild.cpp`
+  (`DeriveSprite`), `features/sprites/computation/spritequad_compute` (`ComputeFlatSpriteCorners`) and
+  `features/materials/spriteframe` (`gl_GetActorSpriteFrame`'s fixed rotation).
+- Warping, particles, CVARINFO and spawn ids: `thingdef/thingdef_codeptr.cpp` (`A_Warp`, `A_SpawnParticle`),
+  `wadsrc/static/actors/actor.txt` and `constants.txt`, `features/acs-parity/computation/acsparity_compute`
+  (`ComputeActorParticle`, `ComputeParticleHeld`), `p_effect.{h,cpp}` (`notimefreeze`, the per-particle freeze),
+  `p_tick.cpp`, `features/net-snapshot/capture.cpp` (the cosmetic list), `features/net-replication/actorstate.cpp`
+  (`SendMovedThing` skips a client-handled actor), `d_main.cpp` (`ParseCVarInfo`), `computation/cvarinfo_compute`,
+  `c_cvars.{h,cpp}` (`CVAR_CHEAT`), `thingdef/thingdef_properties.cpp` (`SpawnID`).
 - Roll pivot: `features/sprites/computation/spritequad_compute` (`ComputeSpriteCorners`' roll origin),
-  `features/sprites/spritebuild.cpp`, `gl/scene/gl_sprite.cpp` (`GLSprite::Draw`), and the `ROLLCENTER` row in
+  `features/sprites/spritebuild.cpp`, and the `ROLLCENTER` row in
   `thingdef/thingdef_data.cpp`.
 - Square pixels: `features/sprites/computation/spritequad_compute` (`ComputeSpriteSquarePixels`, the stretch in
-  `ComputeSpriteCorners`), `features/sprites/spritebuild.cpp`, `gl/scene/gl_sprite.cpp` (`Process`, `Draw`),
+  `ComputeSpriteCorners`), `features/sprites/spritebuild.cpp`,
   `features/hwrender/computation/spritepack_compute` and `sceneconstants_compute` (`spriteStretch` in `uFixedRange.w`),
   `features/hwrender/diligent/dgscene_glsl.h` (`kDynamicVS`), `dgdynamic.cpp`, `dgviews.cpp`, and the `SQUAREPIXELS` and
   `STRETCHPIXELS` rows in `thingdef/thingdef_data.cpp`.
@@ -477,21 +586,20 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `ComputeSpriteCorners`) and `spritestyle_compute` (`faceCamera`), `features/sprites/spritebuild.cpp`,
   `features/hwrender/computation/spritepack_compute` (`SpriteFrameView`, the face bit in word 27),
   `features/hwrender/diligent/dgscene_glsl.h` (`kDynamicVS`), `dgdynamic.cpp`, `features/levelmesh/staticmesh.h` (`gpuFace`),
-  `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `gl/scene/gl_sprite.cpp`
-  (`Draw`, `Process`), `gl/scene/gl_drawinfo.cpp` (`SortSpriteIntoWall`), `wadsrc/static/menudef.z`, and the two rows in
+  `features/rendersettings/rendersettings.cpp` and `features/cvar-alias` (the two settings), `wadsrc/static/menudef.z`, and the two rows in
   `thingdef/thingdef_data.cpp`.
 - Classic transparency: `thingdef/thingdef.cpp` (`LoadActors`), `d_dehacked.cpp` (`PatchThing`, `DEH_ChangeVanillaFlags`,
   `DEH_CheckVanillaFlags`), `thingdef/thingdef_codeptr.cpp` (`MBF21_ChangeFlags`' sends),
   `features/sprites/computation/spritestyle_compute` (`vanillaSolid`), `features/sprites/spritebuild.cpp`,
-  `gl/scene/gl_sprite.cpp` (`Process`), `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
+  `wadsrc/static/menudef.txt`, the stock actors in `wadsrc/static/actors` (the
   Lost Soul's style among them), the
   `ZDOOMTRANS` row in `thingdef/thingdef_data.cpp`, and `mcp_rpc.cpp` with `features/mcp-bridge`'s `WorldActorRow`
   (alpha, style, flags, flags8, bounce flags).
 - Mirror and light flags: `actor.h` (`renderflags2` and `fillcolor` swap places), `features/gamecopy/fields.h` and
   `gamecopy.cpp` (`renderflags2`, and `fillcolor` read only for a stencil style), `features/sprites/spritebuild.cpp` (`ViewRejects`),
-  `features/levelmesh/pointlight.cpp` (`ActorLight`), `gl/scene/gl_sprite.cpp`, `gl/scene/gl_spritelight.cpp`, and their rows
+  `features/levelmesh/pointlight.cpp` (`ActorLight`), and their rows
   in `thingdef/thingdef_data.cpp`.
-- Sprite flips: `features/materials/spriteframe.{h,cpp}` (`gl_GetActorSpriteFrame`), `gl/scene/gl_sprite.cpp`,
+- Sprite flips: `features/materials/spriteframe.{h,cpp}` (`gl_GetActorSpriteFrame`),
   `features/sprites/spritebuild.cpp` (`DeriveSprite`, `TicPieceHolds`), `features/sprites/computation/spriteframe_compute`,
   and their rows in `thingdef/thingdef_data.cpp`.
 - Gameplay flags: `p_interaction.cpp` (`P_DamageMobj`, `P_PoisonDamage`, `OkayToSwitchTarget`), `p_map.cpp`
@@ -507,7 +615,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 114 of 114 pass there.
+  log, so each expectation is UZDoom's own: 130 of 130 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -533,7 +641,7 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (114 of 114 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (130 of 130 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
@@ -631,3 +739,15 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   makes nothing while the player and the observer, who judges from speed, both step and splash alike, on legacy
   and snapshot netcode. A variant with remote steps off, the local splash refused, the cvar unused and the seconds
   keywords read as tics fails the observer, the clients' splashes, every volume and MAP02 respectively.
+- Strings and jump offsets: decorateuzdoom's `cvarstring` names a user variable through a CVARINFO string and compares
+  literals as UZDoom does, and `jumpoffset` jumps by a variable and by a sum; a build reading a string parameter as the
+  token after it failed dozens of checks. `TextEquals`, `EqualityKind` and `StateByOffset` hold the comparisons and the
+  offsets' clamps.
+- Sprite angles: decorateuzdoom's `spriteangle` reads and sets both properties and the flag, and the live
+  `ZxLiveSpriteAngle` and `ZxLiveSpriteMaster` rows hold `world.actors`' `sang` and `srot` on every client, and `SpriteAnglesWire` holds the command's bytes.
+  `node uzdoom/spriteangleparity.mjs` matches UZDoom's frames on each API.
+- Weapon layers: `fuactl scenarios decorateoverlays` reads `player.layers` after a layer's whole transform and a
+  layer's jump, offline and on the player's client and the server in legacy and snapshot netgames, and dropping
+  `FuaSetPlayerPSpriteLayer` (`fua_debug_netdrop=232/111`) fails the jump online. `node uzdoom/overlayparity.mjs`
+  matches UZDoom's picture of eleven layer cases on each API, and `PSpriteOverlay`, `PSpriteQuad`, `PSpriteCorners`,
+  `Quad2D` and `FuaPSpriteLayerWire` hold the maths, the free quad and the command's bytes.

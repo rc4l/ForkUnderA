@@ -44,6 +44,7 @@
 #include "sc_man.h"
 #include "thingdef.h"
 #include "features/decorate-uzdoom/computation/uservar_compute.h"
+#include "features/decorate-uzdoom/decorateexpr.h"	// [Doruk-Aksoy] CreateJumpOffset
 #include "features/dupconst/computation/dup_const_compute.h"
 #include "a_morph.h"
 #include "cmdlib.h"
@@ -95,7 +96,22 @@ FxExpression *ParseParameter(FScanner &sc, PClass *cls, char type, bool constant
 		sc.SetEscape(true);
 		sc.MustGetString();
 		sc.SetEscape(false);
-		x = new FxConstant(sc.String[0]? FName(sc.String) : NAME_None, sc);
+		{
+			// [Doruk-Aksoy] Kept before looking ahead, since CheckString leaves the next token in sc.String even when it puts it back.
+			const FString text = sc.String;
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a call such as GetCVarString("name") gives the string; a bare word stays the string it always was.
+			if (!constant && sc.CheckString("("))
+			{
+				const FName name(text);
+				x = ParseFunctionCall(sc, cls, name);
+				if (x != NULL && x->ValueType.Type != VAL_String && x->ValueType.Type != VAL_Name)
+				{
+					sc.ScriptError("'%s' does not give a string", name.GetChars());
+				}
+				break;
+			}
+			x = new FxConstant(text[0]? FName(text) : NAME_None, sc);
+		}
 		break;
 
 	case 'C':
@@ -126,8 +142,17 @@ FxExpression *ParseParameter(FScanner &sc, PClass *cls, char type, bool constant
 	case 'L':
 	case 'l':
 	{
+		// [Doruk-Aksoy] uzdoom@db9f4c1385: in a frame's action, a jump target that is no quoted label is an expression, a frame offset or a state.
+		if (!constant && !sc.CheckToken(TK_StringConst))
+		{
+			x = zx::decorateuzdoom::CreateJumpOffset(ParseExpression(sc, cls), sc);
+			if (x == NULL)
+				sc.ScriptError("A jump offset is only allowed in a frame's action");
+			break;
+		}
 		// This forces quotation marks around the state name.
-		sc.MustGetToken(TK_StringConst);
+		if (constant)
+			sc.MustGetToken(TK_StringConst);
 		if (sc.String[0] == 0 || sc.Compare("None"))
 		{
 			x = new FxConstant((FState*)NULL, sc);
@@ -987,7 +1012,8 @@ static void ParseActionDef (FScanner &sc, PClass *cls)
 	TArray<FxExpression *> DefaultParams;
 	bool hasdefaults = false;
 	
-	if (sc.LumpNum == -1 || Wads.GetLumpFile(sc.LumpNum) > 0)
+	const bool fromMod = sc.LumpNum == -1 || Wads.GetLumpFile(sc.LumpNum) > 0;
+	if (fromMod)
 	{
 		sc.ScriptMessage ("Action functions can only be imported by internal class and actor definitions!");
 		++error;
@@ -1092,6 +1118,11 @@ static void ParseActionDef (FScanner &sc, PClass *cls)
 		}
 	}
 	sc.MustGetToken(';');
+	// [Doruk-Aksoy] A mod declaring a function the engine lacks stops the load too, as UZDoom refuses every native declaration outside the engine.
+	if (afd == NULL && fromMod)
+	{
+		FScriptPosition::ErrorCounter += error;
+	}
 	if (afd != NULL)
 	{
 		PSymbolActionFunction *sym = new PSymbolActionFunction(funcname);

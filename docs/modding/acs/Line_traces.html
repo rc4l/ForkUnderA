@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Line traces in ACS · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html" class="active" aria-current="page">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="line-traces-in-acs">Line traces in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These functions exist only on ZandroX; elsewhere they return 0. A hit actor
+comes back as an <a href="Actor_handles.html">actor handle</a>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24050</td>
+<td><code>fua_TracerCreate()</code></td>
+<td>a tracer id, or 0 when the script already holds 16</td>
+</tr>
+<tr>
+<td>24051</td>
+<td><code>fua_TracerFree(int t)</code></td>
+<td>nothing; also happens when the script ends</td>
+</tr>
+<tr>
+<td>24052</td>
+<td><code>fua_TracerClear(int t)</code></td>
+<td>nothing; drops the tracer's rules, callback and hits</td>
+</tr>
+<tr>
+<td>24053</td>
+<td><code>fua_TraceRule(int t, int hit, int action [, int filter [, a [, b]]])</code></td>
+<td>1 once added; 0 for a bad call, an unknown class, flag or texture, or a handle to no actor</td>
+</tr>
+<tr>
+<td>24054</td>
+<td><code>fua_TraceCallback(int t, int function(int, int)? fn [, int ctx])</code></td>
+<td>1 once set; <code>null</code> clears it; 0 for no tracer</td>
+</tr>
+<tr>
+<td>24055</td>
+<td><code>fua_LineTrace(int t, int h, fixed angle, fixed distance, fixed pitch [, int flags [, fixed offsetz [, fixed offsetforward [, fixed offsetside]]]])</code></td>
+<td>the hit type, <code>TRACE_HitNone</code> (0) for nothing</td>
+</tr>
+<tr>
+<td>24056</td>
+<td><code>fua_Trace(int t, fixed x, fixed y, fixed z, fixed dx, fixed dy, fixed dz, fixed distance [, int flags [, int ignore]])</code></td>
+<td>how many hits the rules kept</td>
+</tr>
+<tr>
+<td>24057</td>
+<td><code>fua_TraceHitCount(int t)</code></td>
+<td>how many hits the tracer kept from its last trace</td>
+</tr>
+<tr>
+<td>24058</td>
+<td><code>fua_TraceResult(int t, int prop [, int hit])</code></td>
+<td>a <code>TR_</code> property of a hit, or of the trace's end with no <code>hit</code></td>
+</tr>
+<tr>
+<td>24059</td>
+<td><code>fua_TraceResultStr(int t, int prop [, int hit])</code></td>
+<td>the hit texture's name for <code>TR_HitTexture</code>, &quot;&quot; otherwise</td>
+</tr>
+<tr>
+<td>24060</td>
+<td><code>fua_LineInfo(int line, int prop)</code></td>
+<td>an <code>LI_</code> property of a line by index, 0 for none</td>
+</tr>
+<tr>
+<td>24061</td>
+<td><code>fua_SectorInfo(int sector, int prop)</code></td>
+<td>an <code>SI_</code> property of a sector by index, 0 for none</td>
+</tr>
+</tbody>
+</table>
+<h2 id="usage">Usage</h2>
+<p><code>fua_LineTrace</code> is ZScript's <code>Actor.LineTrace</code>, with a tracer <code>t</code> in front that keeps the result. It
+traces from the actor <code>h</code> (0 for the activator), at its feet plus <code>offsetz</code>, with <code>offsetforward</code> and
+<code>offsetside</code> turned by <code>angle</code>. Angles and pitches are ACS angles (1.0 a full turn); a positive pitch
+looks down.</p>
+<pre><code>int t = fua_TracerCreate();
+if( fua_LineTrace( t, 0, GetActorAngle( 0 ), 2048.0, GetActorPitch( 0 ), 0, 41.0 ) == TRACE_HitWall )
+{
+    int x = fua_TraceResult( t, TR_HitX );
+    int y = fua_TraceResult( t, TR_HitY );
+    int line = fua_TraceResult( t, TR_HitLine );
+    Log( s: &quot;wall &quot;, s: fua_TraceResultStr( t, TR_HitTexture ), s: &quot; of line &quot;, d: line,
+         s: &quot;, special &quot;, d: fua_LineInfo( line, LI_SPECIAL ) );
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TRF_ABSPOSITION</code></td>
+<td>1</td>
+<td>start at (<code>offsetforward</code>, <code>offsetside</code>, <code>offsetz</code>) on the map</td>
+</tr>
+<tr>
+<td><code>TRF_ABSOFFSET</code></td>
+<td>2</td>
+<td>offsets along the map's axes, not turned by <code>angle</code></td>
+</tr>
+<tr>
+<td><code>TRF_THRUSPECIES</code></td>
+<td>4</td>
+<td>pass actors of the tracing actor's species</td>
+</tr>
+<tr>
+<td><code>TRF_THRUACTORS</code></td>
+<td>8</td>
+<td>pass every actor</td>
+</tr>
+<tr>
+<td><code>TRF_THRUBLOCK</code></td>
+<td>16</td>
+<td>pass lines that block everything</td>
+</tr>
+<tr>
+<td><code>TRF_THRUHITSCAN</code></td>
+<td>32</td>
+<td>pass lines that block hitscans</td>
+</tr>
+<tr>
+<td><code>TRF_NOSKY</code></td>
+<td>64</td>
+<td>a sky hit counts as nothing</td>
+</tr>
+<tr>
+<td><code>TRF_ALLACTORS</code></td>
+<td>128</td>
+<td>stop at any actor, not only shootable ones</td>
+</tr>
+<tr>
+<td><code>TRF_SOLIDACTORS</code></td>
+<td>256</td>
+<td>stop at solid actors too</td>
+</tr>
+<tr>
+<td><code>TRF_BLOCKUSE</code></td>
+<td>512</td>
+<td>stop at lines that block use</td>
+</tr>
+<tr>
+<td><code>TRF_BLOCKSELF</code></td>
+<td>1024</td>
+<td>stop at lines that would block the tracing actor's own movement</td>
+</tr>
+<tr>
+<td><code>TRF_FUA_PHYSICALSIZE</code></td>
+<td>1048576</td>
+<td>measure actors by their size, not their hit size</td>
+</tr>
+<tr>
+<td><code>TRF_FUA_NOUNLAGGED</code></td>
+<td>4194304</td>
+<td>trace the server's world as it is now, even for a player (see Online)</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TR_HitType</code></td>
+<td><code>TRACE_HitNone</code>, <code>_HitFloor</code>, <code>_HitCeiling</code>, <code>_HitWall</code> or <code>_HitActor</code> (0-4)</td>
+</tr>
+<tr>
+<td><code>TR_HitActor</code></td>
+<td>the hit actor's handle, 0 once it is gone</td>
+</tr>
+<tr>
+<td><code>TR_HitX</code>, <code>TR_HitY</code>, <code>TR_HitZ</code></td>
+<td>where the trace stopped (its end for nothing)</td>
+</tr>
+<tr>
+<td><code>TR_DirX</code>, <code>TR_DirY</code>, <code>TR_DirZ</code></td>
+<td>the trace's direction, unit length</td>
+</tr>
+<tr>
+<td><code>TR_Distance</code>, <code>TR_Fraction</code></td>
+<td>how far it went, and that as a fraction of <code>distance</code></td>
+</tr>
+<tr>
+<td><code>TR_HitLine</code>, <code>TR_LineId</code></td>
+<td>the wall's line index (-1 for none) and its first line ID</td>
+</tr>
+<tr>
+<td><code>TR_LineSide</code>, <code>TR_LinePart</code></td>
+<td>front 0 or back 1; upper 0, middle 1 or lower 2</td>
+</tr>
+<tr>
+<td><code>TR_HitSector</code>, <code>TR_SectorTag</code></td>
+<td>the sector index where it stopped (-1 for none) and its first tag</td>
+</tr>
+<tr>
+<td><code>TR_SectorPlane</code></td>
+<td>1 for a ceiling, 0 otherwise</td>
+</tr>
+<tr>
+<td><code>TR_Hit3DFloor</code></td>
+<td>the hit 3D floor's control sector, -1 for none</td>
+</tr>
+<tr>
+<td><code>TR_CrossedWater</code>, <code>TR_Crossed3DWater</code></td>
+<td>the Boom deep-water sector, or the swimmable 3D floor's control sector, passed on the way; -1 for none</td>
+</tr>
+<tr>
+<td><code>TR_HitTexture</code></td>
+<td>the texture hit, through <code>fua_TraceResultStr</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>LI_</code></th>
+<th></th>
+<th><code>SI_</code></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LI_FLAGS</code></td>
+<td>the line's flags</td>
+<td><code>SI_FLOOR</code></td>
+<td>floor height</td>
+</tr>
+<tr>
+<td><code>LI_SPECIAL</code>, <code>LI_ARG0</code>-<code>LI_ARG4</code></td>
+<td>its special and arguments</td>
+<td><code>SI_CEILING</code></td>
+<td>ceiling height</td>
+</tr>
+<tr>
+<td><code>LI_ID</code></td>
+<td>its first line ID</td>
+<td><code>SI_LIGHT</code></td>
+<td>light level</td>
+</tr>
+<tr>
+<td><code>LI_FRONTSECTOR</code>, <code>LI_BACKSECTOR</code></td>
+<td>its sectors' indices, -1 for none</td>
+<td><code>SI_SPECIAL</code></td>
+<td>special</td>
+</tr>
+<tr>
+<td><code>LI_ACTIVATION</code></td>
+<td>how its special is set off</td>
+<td><code>SI_TAG</code></td>
+<td>first tag</td>
+</tr>
+<tr>
+<td><code>LI_ALPHA</code></td>
+<td>its translucency (1.0 opaque)</td>
+<td><code>SI_FLAGS</code></td>
+<td>sector flags</td>
+</tr>
+<tr>
+<td><code>LI_X1</code>, <code>LI_Y1</code>, <code>LI_X2</code>, <code>LI_Y2</code></td>
+<td>its ends</td>
+<td><code>SI_DAMAGE</code></td>
+<td>damage a tic</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>ACS names lines and sectors by ID and tag,</strong> which needn't be unique or set, so traces give the index
+too, for <code>fua_LineInfo</code>, <code>fua_SectorInfo</code> and the existing line and sector functions through the ID
+and tag.</li>
+<li><strong>Actors are hit at their hit size,</strong> the extent hitscans use, so a trace hits what a bullet would.
+<code>TRF_FUA_PHYSICALSIZE</code> measures them by their movement size instead.</li>
+<li><strong>A trace never sets off a line's special.</strong></li>
+<li><strong>Positions past ±32767 units lose their high bits,</strong> as <code>GetActorX</code> does.</li>
+<li><strong>A tracer belongs to its script.</strong> Each script holds up to 16; another script's id, or a freed one,
+reads nothing. Tracers are saved with their script, hits included. Tracer and query ids come from one
+counter, so they never meet.</li>
+<li><strong>Each machine traces its own world;</strong> nothing is sent.</li>
+<li>Left out of UZDoom's <code>LineTrace</code>: <code>TRF_BLOCKSELF</code>'s test of <code>BLOCKASPLAYER</code>, a flag ZandroX doesn't have,
+and the portal count, as ZandroX has no line portals.</li>
+</ul>
+<h2 id="tracer-rules">Tracer rules</h2>
+<p><code>fua_Trace</code> is ZScript's <code>LineTracer.Trace</code>: a trace from a map point along a direction (any length, made
+unit length), where the tracer's rules decide each hit in place of a <code>TraceCallback</code>. Each hit is checked
+against the rules in the order they were added and the first match decides; with no match the trace
+stops there, as ZScript's default callback does. It returns how many hits the rules kept.</p>
+<pre><code>int t = fua_TracerCreate();
+fua_TraceRule( t, TR_ACTOR, TRACE_Record, FQ_SHOOTABLE ); // keep every shootable actor and go on
+fua_TraceRule( t, TR_ACTOR, TRACE_Skip );                 // pass anything else
+fua_TraceRule( t, TR_WALL, TRACE_Stop );                  // the first wall ends it
+int n = fua_Trace( t, x, y, z, dx, dy, dz, 4096.0, 0, fua_GetActorHandle( 0 ) );
+for( int i = 0; i &lt; n; i++ )
+    if( fua_TraceResult( t, TR_HitType, i ) == TRACE_HitActor )
+    {
+        fua_SetActivatorHandle( fua_TraceResult( t, TR_HitActor, i ) );
+        Thing_Damage2( 0, 20, &quot;Normal&quot; );
+    }
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Hit kind</th>
+<th>Matches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TR_ANY</code> (64)</td>
+<td>every hit</td>
+</tr>
+<tr>
+<td><code>TR_FLOOR</code>, <code>TR_CEILING</code> (65, 66)</td>
+<td>a floor or ceiling</td>
+</tr>
+<tr>
+<td><code>TR_WALL</code> (67)</td>
+<td>a wall, a line that blocks the trace, or with <code>TRF_FUA_ALLLINES</code> any line crossed</td>
+</tr>
+<tr>
+<td><code>TR_ACTOR</code> (68)</td>
+<td>an actor</td>
+</tr>
+<tr>
+<td><code>TR_3DFLOOR</code> (69)</td>
+<td>a 3D floor's side, which is not a <code>TR_WALL</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Value</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TRACE_Stop</code></td>
+<td>0</td>
+<td>keep the hit and end the trace there</td>
+</tr>
+<tr>
+<td><code>TRACE_Continue</code></td>
+<td>1</td>
+<td>go on; the trace ends on this hit if nothing follows</td>
+</tr>
+<tr>
+<td><code>TRACE_Skip</code></td>
+<td>2</td>
+<td>go on as if it weren't there</td>
+</tr>
+<tr>
+<td><code>TRACE_Abort</code></td>
+<td>3</td>
+<td>end the trace with nothing, every kept hit dropped</td>
+</tr>
+<tr>
+<td><code>TRACE_Record</code></td>
+<td>4</td>
+<td>keep the hit and go on</td>
+</tr>
+<tr>
+<td><code>TRACE_Callback</code></td>
+<td>5</td>
+<td>let the tracer's callback function decide</td>
+</tr>
+</tbody>
+</table>
+<p>A rule's filter is any <code>FQ_</code> actor filter of <a href="Actor_queries.html">queries</a> but <code>FQ_2D</code> and <code>FQ_EDGES</code>, or one
+of these for lines, floors and ceilings; <code>b</code> 0 turns a <code>TQ_</code> filter round:</p>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Argument</th>
+<th>Matches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TQ_LINEFLAG</code> (48)</td>
+<td>line flags</td>
+<td>a line with all of them set</td>
+</tr>
+<tr>
+<td><code>TQ_SPECIAL</code> (49)</td>
+<td>special</td>
+<td>a line with that special</td>
+</tr>
+<tr>
+<td><code>TQ_TEXTURE</code> (50)</td>
+<td>texture name</td>
+<td>a wall, floor or ceiling showing that texture</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>A floor or ceiling always ends the trace,</strong> since nothing lies past it; <code>TRACE_Stop</code> and
+<code>TRACE_Record</code> keep it, and <code>TRACE_Abort</code> still drops everything.</li>
+<li><strong>With <code>TRF_NOSKY</code>, the sky ends the trace and is never kept.</strong></li>
+<li><strong><code>flags</code> takes the <code>TRF_</code> flags that choose what is hit:</strong> <code>TRF_ALLACTORS</code>, <code>TRF_SOLIDACTORS</code>,
+<code>TRF_BLOCKUSE</code>, <code>TRF_THRUBLOCK</code>, <code>TRF_THRUHITSCAN</code>, <code>TRF_NOSKY</code>, <code>TRF_FUA_PHYSICALSIZE</code>, and
+<code>TRF_FUA_ALLLINES</code> (2097152), which reports every line crossed so <code>TQ_</code> filters can pick them out, and
+<code>TRF_FUA_NOUNLAGGED</code>.
+<code>TRF_BLOCKSELF</code> counts only with an <code>ignore</code> actor to be blocked as; the rules do what
+<code>TRF_THRUACTORS</code> and <code>TRF_THRUSPECIES</code> do.</li>
+<li><strong><code>ignore</code> is a handle the trace passes through,</strong> such as the shooter, which a trace started inside it
+would otherwise hit first.</li>
+<li><strong>A tracer holds up to 32 rules,</strong> kept until <code>fua_TracerClear</code> and saved with it. <code>fua_LineTrace</code>
+ignores them and keeps them for the next <code>fua_Trace</code>.</li>
+</ul>
+<h2 id="callback-functions">Callback functions</h2>
+<p>A rule's <code>TRACE_Callback</code> hands its hits to a function the script names with <code>fua_TraceCallback</code>, for
+decisions rules can't express. The function takes the tracer and <code>ctx</code> and returns an action;
+<code>fua_TraceResult( t, prop )</code> with no hit reads the hit it decides, and <code>fua_TraceHitCount</code> the hits kept
+so far. zt-bcc checks the function's shape. Callbacks need zt-bcc: ACC has no function references, so
+<a href="fua.acs"><code>fua.acs</code></a> leaves <code>fua_TraceCallback</code> out.</p>
+<pre><code>int power;
+
+int Pierce( int t, int ctx )
+{
+    power -= fua_GetField( fua_TraceResult( t, TR_HitActor ), &quot;health&quot; );
+    return power &gt; 0 ? TRACE_Record : TRACE_Stop;
+}
+
+script &quot;PierceShot&quot; ( void )
+{
+    int t = fua_TracerCreate();
+    fua_TraceRule( t, TR_ACTOR, TRACE_Callback );
+    fua_TraceRule( t, TR_WALL, TRACE_Stop );
+    fua_TraceCallback( t, Pierce );
+    power = 100;
+    int n = fua_Trace( t, x, y, z, dx, dy, dz, 4096.0, 0, fua_GetActorHandle( 0 ) );
+}
+</code></pre>
+<ul>
+<li><strong>Rules come first.</strong> Only the hits a <code>TRACE_Callback</code> rule hands over call the function, one ACS
+function call each, so cheap cases stay with the rules.</li>
+<li><strong>The function runs inside the trace,</strong> as the calling script's activator, with its own module's
+variables. <code>ctx</code> carries the caller's state, such as an index or a static struct, since functions
+have no closures.</li>
+<li><strong>A callback that waits</strong> (only other compilers allow <code>Delay</code> in a function), or returns anything
+but an action from <code>TRACE_Stop</code> to <code>TRACE_Record</code>, stops the trace on that hit; a wait also warns
+once a map.</li>
+<li><strong>A callback can't start a trace;</strong> <code>fua_Trace</code> and <code>fua_LineTrace</code> return 0 inside one.</li>
+<li><strong>An actor a callback removes</strong> is passed by if the trace reaches it.</li>
+<li>Many decisions need no callback: record every hit with a rule and walk the list after the trace.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
+<code>pukename</code>.</p>
+<p>A laser sight: where the player's aim meets a wall, and how far it is:</p>
+<pre><code class="language-bcs">#library &quot;fualaser&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Laser&quot; ( void ) {
+   int t = fua_TracerCreate();
+   int hit = fua_LineTrace( t, 0, GetActorAngle( 0 ), 4096.0, GetActorPitch( 0 ), 0, 41.0 );
+   if ( hit == TRACE_HitWall ) {
+      Log( s: &quot;wall &quot;, s: fua_TraceResultStr( t, TR_HitTexture ), s: &quot; at &quot;, d: fua_TraceResult( t, TR_Distance ) &gt;&gt; 16 );
+   }
+   else if ( hit == TRACE_HitActor ) {
+      Log( s: &quot;aiming at tid &quot;, d: fua_GetField( fua_TraceResult( t, TR_HitActor ), &quot;tid&quot; ) );
+   }
+}
+</code></pre>
+<!-- example
+pukename Laser => /wall STARTAN2 at 960/
+pukename Place 100 680 0
+pukename Laser => /aiming at tid 31/
+-->
+<p>A rail that goes through every monster in its path and stops at the first wall, hurting each one it
+passed:</p>
+<pre><code class="language-bcs">#library &quot;fuarail&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Rail&quot; ( void ) {
+   int me = fua_GetActorHandle( 0 );
+   int t = fua_TracerCreate();
+   fua_TraceRule( t, TR_ACTOR, TRACE_Record, FQ_SHOOTABLE );
+   fua_TraceRule( t, TR_ACTOR, TRACE_Skip );
+   fua_TraceRule( t, TR_WALL, TRACE_Stop );
+   int n = fua_Trace( t, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ) + 32.0, 1.0, 0.0, 0.0, 4096.0, 0, me );
+   int monsters = 0;
+   for ( int i = 0; i &lt; n; ++i ) {
+      if ( fua_TraceResult( t, TR_HitType, i ) == TRACE_HitActor &amp;&amp; fua_SetActivatorHandle( fua_TraceResult( t, TR_HitActor, i ) ) ) {
+         Thing_Damage2( 0, 20, &quot;Normal&quot; );
+         ++monsters;
+      }
+   }
+   fua_SetActivatorHandle( me );
+   Log( s: &quot;rail hit &quot;, d: monsters );
+}
+</code></pre>
+<!-- example
+pukename Place 100 680 0
+pukename Rail => /rail hit 3/
+pukename Health => /drv imps 40 40 40/
+-->
+<p>A shot whose power each monster's health uses up, decided hit by hit in a callback:</p>
+<pre><code class="language-bcs">#library &quot;fuapierc&quot;
+#import &quot;zcommon.bcs&quot;
+
+int power;
+
+int Pierce( int t, int ctx ) {
+   power -= fua_GetField( fua_TraceResult( t, TR_HitActor ), &quot;health&quot; );
+   return power &gt; 0 ? TRACE_Record : TRACE_Stop;
+}
+
+script &quot;PierceShot&quot; ( int strength ) {
+   int t = fua_TracerCreate();
+   fua_TraceRule( t, TR_ACTOR, TRACE_Callback );
+   fua_TraceRule( t, TR_WALL, TRACE_Stop );
+   fua_TraceCallback( t, Pierce );
+   power = strength;
+   int n = fua_Trace( t, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ) + 32.0, 1.0, 0.0, 0.0, 4096.0, 0, fua_GetActorHandle( 0 ) );
+   Log( s: &quot;pierced &quot;, d: n );
+}
+</code></pre>
+<!-- example
+pukename Place 100 680 0
+pukename PierceShot 100 => /pierced 2/
+pukename PierceShot 200 => /pierced 4/
+-->
+<h3 id="with-acc">With ACC</h3>
+<p>ACC compiles every function here but <code>fua_TraceCallback</code>, and the <code>TR_</code>, <code>TRACE_</code> and <code>FQ_</code> constants, with
+<a href="fua.acs"><code>fua.acs</code></a> included in place of <code>zcommon.acs</code> (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>).
+For callbacks, and for type checks on every argument, use zt-bcc. The rail, for ACC:</p>
+<pre><code class="language-acs">#library &quot;accrail&quot;
+#include &quot;fua.acs&quot;
+
+script &quot;AccRail&quot; (void)
+{
+    int me = fua_GetActorHandle(0);
+    int t = fua_TracerCreate();
+    fua_TraceRule(t, TR_ACTOR, TRACE_Record, FQ_SHOOTABLE);
+    fua_TraceRule(t, TR_ACTOR, TRACE_Skip);
+    fua_TraceRule(t, TR_WALL, TRACE_Stop);
+    int n = fua_Trace(t, GetActorX(0), GetActorY(0), GetActorZ(0) + 32.0, 1.0, 0.0, 0.0, 4096.0, 0, me);
+    int monsters = 0;
+    for (int i = 0; i &lt; n; i++)
+    {
+        if (fua_TraceResult(t, TR_HitType, i) == TRACE_HitActor &amp;&amp; fua_SetActivatorHandle(fua_TraceResult(t, TR_HitActor, i)))
+        {
+            Thing_Damage2(0, 20, &quot;Normal&quot;);
+            monsters++;
+        }
+    }
+    fua_SetActivatorHandle(me);
+    Log(s: &quot;rail hit &quot;, d: monsters);
+}
+</code></pre>
+<!-- example
+pukename Place 100 680 0
+pukename AccRail => /rail hit 3/
+pukename Health => /drv imps 40 40 40/
+-->
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>Rules before callbacks.</strong> A rule decides in the engine; a callback is an ACS call per hit it gets.
+Give the callback only the hits rules can't decide, and record the rest.</li>
+<li><strong>Pass the shooter as <code>ignore</code>,</strong> or a trace started inside it hits it first.</li>
+<li><strong>One tracer per job, kept.</strong> A tracer keeps its rules across traces, so a weapon script that fires
+every tic sets them once; a script holds at most 16 tracers.</li>
+<li><strong>Read results right after the trace,</strong> or check handles before use: an actor a trace hit can be gone a
+few tics later.</li>
+<li><strong>Hit size, not body size.</strong> Actors are hit where hitscans would hit them; add <code>TRF_FUA_PHYSICALSIZE</code>
+when a trace should see their movement box.</li>
+</ul>
+<h2 id="online">Online</h2>
+<p>Each machine traces its own copy of the map and its actors, so a clientside trace (a laser dot, a
+footstep's surface) sees what that client draws, and nothing is sent. Damage a trace decides on belongs
+in a server script, which holds every actor's health.</p>
+<p>A server's trace from a player is <strong>unlagged</strong>, as that player's hitscans are: the other players are put back
+where that player's screen showed them when the shot was fired, and the trace runs on that world. A weapon
+built in ACS then hits what its player aimed at, even at a high ping. <code>fua_LineTrace</code> takes the player it
+traces from; <code>fua_Trace</code> takes its <code>ignore</code> actor when that is a player, else the script's activator.</p>
+<ul>
+<li>Monsters, map spots and clientside scripts trace the world as it is; so does a server with
+<code>sv_nounlagged</code>, or a player whose <code>cl_unlagged</code> is off.</li>
+<li><code>TRF_FUA_NOUNLAGGED</code> traces the world as it is now, for a check that isn't a shot, such as whether a
+player can see something at this moment.</li>
+<li>A <code>fua_TraceCallback</code> callback runs inside the trace, so it sees the players where the shooter saw them.
+An attack it makes (a <code>LineAttack</code>) isn't rewound a second time.</li>
+</ul>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acs-traces/README.md"><code>src/zandronum/src/features/acs-traces/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Actor_queries.html"><span>Previous</span>Finding actors in ACS</a><a class="pn next" href="../acs/Random_streams.html"><span>Next</span>Named random streams in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Line_traces.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#tracer-rules">Tracer rules</a></li><li class="l2"><a href="#callback-functions">Callback functions</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

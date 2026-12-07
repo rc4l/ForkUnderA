@@ -125,6 +125,13 @@ Command SetThingSpriteOrientation
 		Float offsetx
 		Float offsety
 	EndIf
+
+	# [Doruk-Aksoy] SpriteAngle and SpriteRotation (uzdoom@dfed6ac1fb), which A_SetSpriteAngle and A_SetSpriteRotation set.
+	If (orientflags & SPRITEORIENT_SPRITEANGLES)
+		CheckFunction ContainsSpriteAngles
+		Float spriteangle
+		Float spriterotation
+	EndIf
 EndCommand
 
 # [MobiusU9B] fua_damagetaken: one damage roll, sent only to the player who took it; appended last so no existing id moves.
@@ -459,4 +466,57 @@ Command FuaSoundActorAt
 	Short pitch
 	Float startTime
 	Bool ifNotPlaying
+EndCommand
+
+# [Doruk-Aksoy] features/decorate-uzdoom: a jump on a player's overlay layer (A_Overlay's), which SetPlayerPSprite's byte position cannot name; its id is appended last.
+# [Doruk-Aksoy] fromOffset is the state that jumped, in stateOwner, or -1, which a client behind the server walks its layer to before it jumps.
+Command FuaSetPlayerPSpriteLayer
+	ExtendedCommand
+	Player player
+	Class<AActor> stateOwner
+	Short offset
+	Long layer
+	Short fromOffset
+EndCommand
+
+# [MGOOOOOO] features/burrow: a missile's burrow as the server decided it, each value raw 16.16 (zx::burrow::WireRun), so a client's copy follows the same tunnel; its id is appended last.
+Command FuaThingBurrow
+	ExtendedCommand
+	Actor actor
+	Long x
+	Long y
+	Long z
+	Long velX
+	Long velY
+	Long velZ
+	Long gravity
+	Byte outcome
+	Byte faces
+	Byte sides
+	Long uEntry
+	Long uIn
+	Long uOutStart
+	Long uOut
+	Long uExit
+	Long tIn
+	Long tOutStart
+	Long tOut
+	Long t
+	Byte flags
+EndCommand
+
+# [MGOOOOOO] features/sticky: an actor's stick as the server decided it (zx::sticky::WireStick), its host by net id and its offset as raw 16.16, or its release; its id is appended last.
+Command FuaThingStick
+	ExtendedCommand
+	Actor actor
+	Byte anchor
+	Byte stuckTo
+	Byte flags
+	Long ref
+	Long line
+	Long offsetX
+	Long offsetY
+	Long offsetZ
+	Long angle
+	Long tics
 EndCommand

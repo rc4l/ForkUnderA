@@ -18,6 +18,11 @@ int ComputeSpriteRotation(unsigned int angle, bool symmetric, unsigned int flipM
 	return rot;
 }
 
+unsigned int ComputeSpriteViewAngle(unsigned int viewToActor, unsigned int actorAngle, bool locked, unsigned int spriteAngle, unsigned int spriteRotation)
+{
+	return locked ? spriteAngle : viewToActor - (actorAngle + spriteRotation);
+}
+
 bool ComputeSpriteDrawnMirror(bool rotationMirror, bool xflip, bool spriteFlip)
 {
 	return rotationMirror != (xflip != spriteFlip);
@@ -39,6 +44,13 @@ bool ComputeMirrorHidesSprite(bool inMirror, bool invisibleInMirrors, bool onlyV
 const void *ComputeViewHider(const void *self, const void *master, bool masterNoSee)
 {
 	return masterNoSee && master != NULL ? master : self;
+}
+
+int ComputeFirstRotation(unsigned int validMask)
+{
+	for (int rot = 0; rot < 16; ++rot)
+		if (validMask & (1u << rot)) return rot;
+	return -1;
 }
 
 }} // namespace zx::sprites

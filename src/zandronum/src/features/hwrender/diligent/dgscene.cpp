@@ -8,10 +8,17 @@
 #include "features/hwrender/computation/shaderdump_compute.h"
 #include "features/hwrender/computation/layoutvars_compute.h"
 #include "features/hwrender/computation/shadercache_compute.h"   // [Doruk-Aksoy] ComputeCachedShader
-#include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll
-#include "features/jobs/jobs.h"   // [Doruk-Aksoy] GL translations on the pool
+#include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll, ComputeReadyPrefix
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] Direct3D's batches on the pool
+#include "features/jobs/threadpriority.h"   // [Doruk-Aksoy] LowerThisThread, Direct3D's workers behind the frames
+#include "features/hwrender/computation/shaderjob_compute.h"   // [Doruk-Aksoy] Direct3D's shaders made by workers behind the frames
+#include "features/jobs/computation/jobpool_compute.h"   // [Doruk-Aksoy] a GL batch's translations on a pool of their own
 #include "features/hwrender/computation/spirvoptimize_compute.h"   // [Doruk-Aksoy] ComputeOptimizeSpirv
-#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiShaderDefines, ComputeGLSLVersion
+#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLSLVersion
+#include "features/hwrender/computation/d3dapi_compute.h"   // [Doruk-Aksoy] ComputeHlslShaderModel
+#include "features/hwrender/computation/shaderbytecode_compute.h"   // [Doruk-Aksoy] Direct3D's bytecode kept on disk
+#include "features/fileio/computation/readfile_compute.h"   // [Doruk-Aksoy] ComputeReadWholeFile
+#include "m_misc.h"   // [Doruk-Aksoy] M_GetCachePath
 #include "features/hwrender/diligent/dgglsl.h"   // [Doruk-Aksoy] TranslateShaderForGL
 #include "v_text.h"   // [Doruk-Aksoy] TEXTCOLOR_ORANGE
 #include "features/mainloop/mainloop.h"   // [rc4l] Stepped, a browser pacing the frames
@@ -26,7 +33,13 @@
 #include "features/hwrender/diligent/dgscene_internal.h"
 #include "features/telemetry/telemetry.h"
 #include "features/hwrender/computation/uploadtally_compute.h"
+#include <algorithm>
+#include <atomic>
 #include <cstddef>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <chrono>
 #include <thread>
@@ -62,25 +75,6 @@ static const bool s_vsyncCounted = (zx::telemetry::Register(zx::telemetry::Count
 CVAR(Int, fua_dg_lightmode, 1, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE)
 namespace zx { namespace hwrender { PassContext g_pass; }}
 using zx::hwrender::g_pass;
-// [rc4l] Mirror every engine frame into the backend window, from the live camera. Off by default:
-// it costs a second render of the scene, and while the backend is incomplete (no sky, no HUD, no
-// dynamic lights) it is a development view, not the game.
-CVAR(Bool, fua_diligent_live, false, CVAR_FUA_DEV_MODE)
-// [rc4l] One switch that means "render this game in Vulkan", as opposed to the three console
-// commands and a fixed order that it used to take.
-//
-// Setting up the backend by hand was fine while the only thing anyone did with it was measure one
-// map: bake, upload, go live, in that order, from a script. It falls apart the moment you change
-// level -- the mesh is still the old map's, so the new one renders as the previous one's geometry --
-// which is exactly what browsing a wad does forty times an hour. This re-arms itself per level.
-CVAR(Bool, fua_vulkan, false, CVAR_ARCHIVE)
-// [rc4l] Embed the backend in the engine's window (the default), or give it one of its own beside it.
-//
-// Embedded is how you PLAY in Vulkan: input goes to the parent as normal and the only pixels are the
-// backend's. A separate window is how you SHOW someone a difference -- both renderers on screen at
-// once, same camera, no toggling back and forth and trying to remember what the other one looked
-// like. Read once, when the window is created.
-CVAR(Bool, fua_dg_embed, true, CVAR_ARCHIVE)
 
 // [rc4l] Backface culling mode for the world: 0 none, 1 back, 2 front. DEFAULT 0, measured.
 //
@@ -147,23 +141,6 @@ CVAR(Bool, fua_dg_lightlinks, true, CVAR_FUA_DEV_MODE)
 // binning pass and the shader, which is the one failure mode this design has.
 CVAR(Bool, fua_dg_clusters, true, CVAR_FUA_DEV_MODE)
 
-// [rc4l] Cut the cord: the backend renders and GL stops deriving the scene.
-//
-// GL walks the BSP, builds a GLWall per visible seg and fills draw lists every frame; the backend
-// renders from geometry that is already resident. On Sunder MAP16 that is ~7 ms of GL working out
-// a picture the backend draws in 0.4. This switch stops GL doing it.
-//
-// ON by default now. The three things that kept it off are done: the level is baked when it loads,
-// sectors that move are re-baked (InvalidateMovedSectors), and sprites are registered rather than
-// rasterised twice. StandaloneActive() reports whether it is really carrying the frame, which is
-// not the same as the cvar being set.
-//
-// What the switch is worth, Sunder MAP10's arena with monsters live: 12.1 ms a frame became 2.1,
-// and the p99 16.8 ms became 4.9. What it costs in accuracy, measured against the GL-driven picture
-// on dbab01..dbab05 with the world settled: four maps at 0.0%, and dbab04 at 0.5% -- one wall band
-// that comes out grey where GL tints it, geometry and texture both already right. That band is the
-// only known difference and it is written up in features/surfaces/README.md.
-CVAR(Bool, fua_dg_standalone, true, CVAR_ARCHIVE)
 
 // [rc4l] Bindless materials: every texture in the level reachable from one descriptor set.
 //
@@ -205,6 +182,9 @@ CVAR(String, fua_dg_shaderdump, "", CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
 // [Doruk-Aksoy] Whether a shader's SPIR-V goes through SPIRV-Tools' optimizer before its pipeline is made: 1 always, 0 never, -1 only on WebGPU, ignored on OpenGL (ComputeOptimizeSpirv).
 CVAR(Int, fua_dg_spirv_optimize, -1, CVAR_ARCHIVE)
+
+// [Doruk-Aksoy] Whether Direct3D's FXC or DXC optimizes: 1 always, 0 never, -1 the default (ComputeHlslOptimized), for measuring the two against each other.
+CVAR(Int, fua_dg_hlsl_optimize, -1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace hwrender {
 
@@ -273,7 +253,10 @@ static double ShaderHits() { return (double)s_shaderCache.hits; }
 static const bool s_shaderHitsCounted = (zx::telemetry::Register(
 	zx::telemetry::CounterSpec{ "gpu/made/shader_hits", "shaders", zx::telemetry::CounterKind::Gauge, 500 }, ShaderHits), true);
 
-void ReleaseShaderCache() { s_shaderCache.kept.clear(); }
+// [Doruk-Aksoy] GL translations made ahead for programs a launch's helpers link (GLDriverTexts), by stage and final text, each taken by the compile that makes its shader; the main thread's alone.
+static std::map<std::pair<int, std::string>, ShaderTranslation> s_translatedAhead;
+
+void ReleaseShaderCache() { ReleaseHlslJobs(); s_shaderCache.kept.clear(); s_translatedAhead.clear(); }
 
 std::string ShaderText(const char *source, int userShader)
 {
@@ -281,7 +264,7 @@ std::string ShaderText(const char *source, int userShader)
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
 	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
 	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity()) +
-		zx::hwrender::ComputeApiShaderDefines(OnOpenGL()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
+		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
 	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
 	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
 	// [rc4l] A scene shader takes GLDEFS' hardware shaders at its marker; nothing else has one.
@@ -293,32 +276,271 @@ std::string ShaderText(const char *source, int userShader)
 }
 
 // [Doruk-Aksoy] Off skips SPIRV-Tools' performance passes after glslang, which the driver's own compile of the pipeline repeats.
-bool SpirvOptimizeOn(Diligent::IRenderDevice *dev)
+bool SpirvOptimizeOn(Diligent::IRenderDevice *)
 {
-	const Diligent::RenderDeviceInfo &info = dev->GetDeviceInfo();
-	const zx::hwrender::SpirvDevice device = info.IsGLDevice() ? zx::hwrender::SpirvDevice::OpenGL :
-		info.Type == Diligent::RENDER_DEVICE_TYPE_WEBGPU ? zx::hwrender::SpirvDevice::WebGPU : zx::hwrender::SpirvDevice::Vulkan;
-	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, device);
+	return zx::hwrender::ComputeOptimizeSpirv(fua_dg_spirv_optimize, DeviceTraits().spirv);
 }
 
+static Diligent::SHADER_OPTIMIZATION_LEVEL Optimization(bool on)
+{
+	return on ? Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+}
+
+// [Doruk-Aksoy] The SPIR-V's optimization, for the device's own compile or a translation's glslang half.
 static Diligent::SHADER_OPTIMIZATION_LEVEL ShaderOptimization(Diligent::IRenderDevice *dev)
 {
-	return SpirvOptimizeOn(dev) ? Diligent::SHADER_OPTIMIZATION_LEVEL_DEFAULT : Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+	return Optimization(SpirvOptimizeOn(dev));
 }
 
-// [Doruk-Aksoy] A shader's GL text, made from the same SPIR-V the Vulkan device compiles, at the same optimization; safe on any thread.
-static void TranslateForGL(Diligent::IRenderDevice *dev, GLTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
+// [Doruk-Aksoy] The compiler this launch's HLSL takes, and the shader model it is translated for.
+static zx::hwrender::HlslCompiler HlslCompilerNow() { return zx::hwrender::ComputeHlslCompiler(ChosenBackendApi(), D3D12CompilesWithDxc()); }
+static unsigned HlslModelNow() { return zx::hwrender::ComputeHlslShaderModel(ChosenBackendApi(), HlslCompilerNow()); }
+
+// [Doruk-Aksoy] A shader's GL or HLSL text, made from the same SPIR-V the Vulkan device compiles, at the same optimization; safe on any thread.
+static void Translate(Diligent::IRenderDevice *dev, ShaderTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
 {
-	const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
-	t.ok = TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ShaderOptimization(dev), t.text, t.error);
+	if (DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedHLSL)
+		t.ok = TranslateShaderForHLSL(type, name, text, HlslModelNow(), ShaderOptimization(dev), t.text, t.error);
+	else
+	{
+		const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
+		t.ok = TranslateShaderForGL(type, name, text, ComputeGLSLVersion((int)api.Major, (int)api.Minor), ShaderOptimization(dev), t.text, t.error);
+	}
 	t.done = true;
 }
 
-Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, GLTranslation *translated)
+// [Doruk-Aksoy] Shaders made from bytecode kept on disk, which skip both the translation and FXC or DXC.
+static std::atomic<int> s_bytecodeHits{ 0 };
+static double BytecodeHits() { return (double)s_bytecodeHits.load(); }
+static const bool s_bytecodeHitsCounted = (zx::telemetry::Register(
+	zx::telemetry::CounterSpec{ "gpu/made/shader_bytecode_hits", "shaders", zx::telemetry::CounterKind::Gauge, 500 }, BytecodeHits), true);
+
+// [Doruk-Aksoy] This build's folder name for Direct3D's bytecode.
+static const std::string &BytecodeBuild()
+{
+	static const std::string build = zx::hwrender::ComputeBytecodeBuildFolder(ShaderBuildTag());
+	return build;
+}
+
+// [Doruk-Aksoy] The cache folder Direct3D's bytecode is kept under, this build's folder made and other builds' long unused ones removed, first asked on the main thread before any worker asks.
+static const std::string &BytecodeRoot()
+{
+	static std::string root;
+	if (root.empty())
+	{
+		root = M_GetCachePath(true).GetChars();
+		const std::string api = zx::hwrender::ComputeBytecodeApiFolder(root, zx::hwrender::ComputeBackendApiArgName(ChosenBackendApi()));
+		CreatePath((api + "/" + BytecodeBuild()).c_str());
+		PruneShaderBytecode(api.c_str(), BytecodeBuild().c_str());
+	}
+	return root;
+}
+
+void KeepShaderRecord(const std::string &path, const std::string &key, const void *bytes, size_t size)
+{
+	const unsigned char *p = (const unsigned char *)bytes;
+	const std::string record = zx::hwrender::ComputeBytecodeRecord(key, std::vector<unsigned char>(p, p + size));
+	const std::string tmp = path + "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
+		std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
+	FILE *f = fopen(tmp.c_str(), "wb");
+	if (f == NULL) return;
+	const bool written = fwrite(record.data(), 1, record.size(), f) == record.size();
+	fclose(f);
+	if (!written || rename(tmp.c_str(), path.c_str()) != 0) remove(tmp.c_str());
+}
+
+// [Doruk-Aksoy] Direct3D's shader for `text` on any thread: from the bytecode kept on disk, else translated and compiled now, FXC retried unoptimized where its optimizer faults, and the bytecode kept for the next launch.
+static void MakeHlslShader(Diligent::IRenderDevice *dev, ShaderTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
+{
+	const zx::hwrender::HlslCompiler compiler = HlslCompilerNow();
+	const unsigned model = zx::hwrender::ComputeHlslShaderModel(ChosenBackendApi(), compiler);
+	const bool optimized = zx::hwrender::ComputeHlslOptimized(fua_dg_hlsl_optimize, compiler);
+	const zx::hwrender::BytecodeAsk ask = { (int)type, text, model, (int)compiler, optimized ? 1 : 0, ShaderBuildTag() };
+	const std::string key = zx::hwrender::ComputeBytecodeCacheKey(ask);
+	const std::string path = zx::hwrender::ComputeBytecodeCachePath(BytecodeRoot(), zx::hwrender::ComputeBackendApiArgName(ChosenBackendApi()), BytecodeBuild(), key);
+	Diligent::ShaderCreateInfo ci;
+	ci.Desc.UseCombinedTextureSamplers = true;
+	ci.Desc.ShaderType = type;
+	ci.Desc.Name = name;
+	std::string file;
+	std::vector<unsigned char> code;
+	if (zx::ComputeReadWholeFile(path.c_str(), file) && zx::hwrender::ComputeParseBytecodeRecord(file, key, code))
+	{
+		ci.ByteCode = code.data();
+		ci.ByteCodeSize = code.size();
+		dev->CreateShader(ci, &t.made);
+		if (t.made) { t.fromDisk = t.done = t.ok = true; return; }
+		ci.ByteCode = nullptr;
+		ci.ByteCodeSize = 0;
+	}
+	if (!t.done) Translate(dev, t, type, name, text);
+	if (!t.ok) return;
+	ci.Source = t.text.c_str();
+	ci.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_HLSL;
+	ci.EntryPoint = "main";
+	if (compiler == zx::hwrender::HlslCompiler::DXC) ci.ShaderCompiler = Diligent::SHADER_COMPILER_DXC;
+	// [Doruk-Aksoy] From shader model 5.1 the material array is declared unbounded, which the compiler takes only when told to.
+	if (zx::hwrender::ComputeHlslUnboundedArrays(model)) ci.CompileFlags |= Diligent::SHADER_COMPILE_FLAG_ENABLE_UNBOUNDED_ARRAYS;
+	ci.ShaderOptimizationLevel = Optimization(optimized);
+	dev->CreateShader(ci, &t.made);
+	// [Doruk-Aksoy] FXC's optimizer faults on some shaders ("argument pulled into unrelated predicate"), which then compile unoptimized.
+	if (!t.made && compiler == zx::hwrender::HlslCompiler::FXC && ci.ShaderOptimizationLevel != Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED)
+	{
+		ci.ShaderOptimizationLevel = Diligent::SHADER_OPTIMIZATION_LEVEL_DISABLED;
+		dev->CreateShader(ci, &t.made);
+		if (t.made) t.note = "compiled unoptimized, FXC's optimizer having failed on it";
+	}
+	if (!t.made) return;
+	const void *bytes = nullptr;
+	Diligent::Uint64 size = 0;
+	t.made->GetBytecode(&bytes, size);
+	if (bytes != nullptr && size > 0) KeepShaderRecord(path, key, bytes, (size_t)size);
+}
+
+// [Doruk-Aksoy] The shader MakeHlslShader made for `t`, made here when it was not tried, said on the console when it failed or took a second try.
+static Diligent::RefCntAutoPtr<Diligent::IShader> TakeHlslShader(Diligent::IRenderDevice *dev, ShaderTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text)
+{
+	if (!t.made && !t.done)
+	{
+		BytecodeRoot();
+		MakeHlslShader(dev, t, type, name, text);
+	}
+	if (!t.made)
+	{
+		Printf(TEXTCOLOR_ORANGE "%s: shader '%s' did not %s%s%s\n", BackendApiName(), name, t.ok ? "compile" : "translate", t.error.empty() ? "" : ": ", t.error.c_str());
+		return t.made;
+	}
+	if (!t.note.empty()) Printf("%s: shader '%s' %s\n", BackendApiName(), name, t.note.c_str());
+	if (t.fromDisk) s_bytecodeHits++;
+	else DumpShader(type, (std::string(name) + " hlsl").c_str(), t.text);
+	s_shadersMade += 1.0;
+	NoteMadeInPlay("shader", name);
+	return t.made;
+}
+
+// [Doruk-Aksoy] One HLSL shader a launch's workers make behind the frames.
+struct HlslJob
+{
+	Diligent::SHADER_TYPE type;
+	std::string name, text;
+	int userShader;
+	ShaderTranslation t;
+};
+
+// [Doruk-Aksoy] The launch's HLSL jobs, each by stage and final text, the workers making them and each job's state, never freed so a quit mid-compile ends the workers with the process.
+struct HlslJobs
+{
+	Diligent::IRenderDevice *dev = nullptr;
+	std::vector<std::unique_ptr<HlslJob>> jobs;
+	std::unique_ptr<std::atomic<int>[]> state;
+	std::unique_ptr<std::atomic<bool>[]> wanted;
+	std::map<std::pair<int, std::string>, int> of;
+	std::vector<std::thread> workers;
+	std::atomic<bool> stop{ false };
+};
+static HlslJobs &s_hlsl = *new HlslJobs;
+
+void ReleaseHlslJobs()
+{
+	s_hlsl.stop.store(true, std::memory_order_release);
+	for (std::thread &w : s_hlsl.workers) w.join();
+	s_hlsl.workers.clear();
+	s_hlsl.jobs.clear();
+	s_hlsl.state.reset();
+	s_hlsl.wanted.reset();
+	s_hlsl.of.clear();
+	s_hlsl.stop.store(false, std::memory_order_release);
+}
+
+// [Doruk-Aksoy] Job `i` made on whichever thread claimed it.
+static void MakeHlslJob(int i)
+{
+	HlslJob &j = *s_hlsl.jobs[(size_t)i];
+	MakeHlslShader(s_hlsl.dev, j.t, j.type, j.name.c_str(), j.text);
+}
+
+// [Doruk-Aksoy] A worker below the frames' priority taking queued jobs, the level's wanted ones first, until none is queued or the jobs are let go of.
+static void HlslWorker()
+{
+	zx::jobs::LowerThisThread();
+	const int n = (int)s_hlsl.jobs.size();
+	while (!s_hlsl.stop.load(std::memory_order_acquire))
+	{
+		const int i = zx::hwrender::ComputeNextShaderJob(s_hlsl.state.get(), s_hlsl.wanted.get(), n);
+		if (i < 0) break;
+		zx::hwrender::ComputeShaderJobInTurn(s_hlsl.state[i], [i]() { MakeHlslJob(i); });
+	}
+}
+
+std::vector<int> StartHlslJobs(const std::vector<ShaderAsk> &asks)
+{
+	ReleaseHlslJobs();
+	std::vector<int> jobOf(asks.size(), -1);
+	s_hlsl.dev = GetDevice();
+	if (s_hlsl.dev == NULL) return jobOf;
+	BytecodeRoot();
+	std::vector<int> stages;
+	std::vector<std::string> texts;
+	for (const ShaderAsk &a : asks)
+	{
+		stages.push_back((int)a.type);
+		texts.push_back(ShaderText(a.source, a.userShader));
+	}
+	for (const int i : zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts))
+	{
+		const auto key = std::make_pair(stages[(size_t)i], texts[(size_t)i]);
+		auto found = s_hlsl.of.find(key);
+		if (found != s_hlsl.of.end()) { jobOf[(size_t)i] = found->second; continue; }
+		jobOf[(size_t)i] = (int)s_hlsl.jobs.size();
+		s_hlsl.of.emplace(key, jobOf[(size_t)i]);
+		s_hlsl.jobs.emplace_back(new HlslJob{ asks[(size_t)i].type, asks[(size_t)i].name, texts[(size_t)i], asks[(size_t)i].userShader, ShaderTranslation() });
+	}
+	const int n = (int)s_hlsl.jobs.size();
+	s_hlsl.state.reset(new std::atomic<int>[(size_t)n]);
+	s_hlsl.wanted.reset(new std::atomic<bool>[(size_t)n]);
+	for (int k = 0; k < n; k++) { s_hlsl.state[k].store(zx::hwrender::kShaderJobQueued); s_hlsl.wanted[k].store(false); }
+	for (int w = zx::hwrender::ComputeShaderJobWorkers((int)std::thread::hardware_concurrency(), n); w > 0; w--) s_hlsl.workers.emplace_back(HlslWorker);
+	return jobOf;
+}
+
+bool HlslJobMade(int job)
+{
+	return job < 0 || (size_t)job >= s_hlsl.jobs.size() || zx::hwrender::ComputeShaderJobMade(s_hlsl.state[job]);
+}
+
+void WantHlslJobs(const std::vector<bool> &wantedShader)
+{
+	for (size_t k = 0; k < s_hlsl.jobs.size(); k++)
+	{
+		const HlslJob &j = *s_hlsl.jobs[k];
+		const bool wanted = j.type == Diligent::SHADER_TYPE_VERTEX || (j.userShader >= 0 && (size_t)j.userShader < wantedShader.size() && wantedShader[(size_t)j.userShader]);
+		if (wanted) s_hlsl.wanted[k].store(true, std::memory_order_release);
+	}
+}
+
+// [Doruk-Aksoy] The shader of a launch's job for `type` and `text`, made here if no worker took it yet or waited for if one did; false where no job has the text.
+static bool TakeHlslJob(Diligent::SHADER_TYPE type, const char *name, const std::string &text, Diligent::RefCntAutoPtr<Diligent::IShader> &out)
+{
+	auto found = s_hlsl.of.find(std::make_pair((int)type, text));
+	if (found == s_hlsl.of.end()) return false;
+	const int i = found->second;
+	zx::hwrender::ComputeShaderJobNow(s_hlsl.state[i], [i]() { MakeHlslJob(i); }, []() { std::this_thread::sleep_for(std::chrono::milliseconds(1)); });
+	out = TakeHlslShader(s_hlsl.dev, s_hlsl.jobs[(size_t)i]->t, type, name, text);
+	return true;
+}
+
+Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool async, ShaderTranslation *translated)
 {
 	Diligent::RefCntAutoPtr<Diligent::IShader> shader;
 	auto *dev = GetDevice();
 	if (dev == NULL) return shader;
+	if (DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedHLSL)
+	{
+		ZX_ZONE("gpu/make_shader_hlsl");   // [Doruk-Aksoy] a Direct3D shader made, unless a batch made it ahead
+		if (translated == NULL && TakeHlslJob(type, name, text, shader)) return shader;
+		ShaderTranslation own;
+		return TakeHlslShader(dev, translated != NULL ? *translated : own, type, name, text);
+	}
 	Diligent::ShaderCreateInfo ci;
 	ci.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_GLSL_VERBATIM;
 	// [rc4l] Each texture's sampler is declared apart as <texture>_sampler, since WGSL has no combined sampler, and this pairs the two for the bindings and immutable samplers named by texture.
@@ -328,17 +550,23 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TY
 	ci.Source = text.c_str();
 	// [Doruk-Aksoy] Asked for, compiled on the device's pool and waited for later; ignored by a device without the pool.
 	if (async) ci.CompileFlags |= Diligent::SHADER_COMPILE_FLAG_ASYNCHRONOUS;
-	ci.ShaderOptimizationLevel = ShaderOptimization(dev);
+	const zx::hwrender::ApiTraits traits = DeviceTraits();
+	ci.ShaderOptimizationLevel = Optimization(zx::hwrender::ComputeDeviceCompileOptimized(traits, SpirvOptimizeOn(dev)));
 	ZX_ZONE("gpu/make_shader");   // [rc4l] a shader compiled
-	// [Doruk-Aksoy] GL takes GL's GLSL, translated here unless the caller translated it ahead.
-	GLTranslation own;
-	if (OnOpenGL())
+	// [Doruk-Aksoy] GL takes GL's GLSL, translated here unless the caller or a launch's helpers' batch translated it ahead.
+	ShaderTranslation own;
+	if (translated == NULL)
 	{
-		GLTranslation &t = translated != NULL ? *translated : own;
-		if (!t.done) TranslateForGL(dev, t, type, name, text);
+		auto ahead = s_translatedAhead.find(std::make_pair((int)type, text));
+		if (ahead != s_translatedAhead.end()) { own = std::move(ahead->second); s_translatedAhead.erase(ahead); }
+	}
+	if (traits.shaders != zx::hwrender::ShaderText::Native)
+	{
+		ShaderTranslation &t = translated != NULL ? *translated : own;
+		if (!t.done) Translate(dev, t, type, name, text);
 		if (!t.ok)
 		{
-			Printf(TEXTCOLOR_ORANGE "OpenGL: shader '%s' did not translate: %s\n", name, t.error.c_str());
+			Printf(TEXTCOLOR_ORANGE "%s: shader '%s' did not translate: %s\n", BackendApiName(), name, t.error.c_str());
 			return shader;
 		}
 		ci.Source = t.text.c_str();
@@ -385,19 +613,82 @@ std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(cons
 		stages.push_back((int)a.type);
 		texts.push_back(ShaderText(a.source, a.userShader));
 	}
-	// [Doruk-Aksoy] On GL each new text is translated on the job pool first, glslang and SPIRV-Cross being the CPU half of a GL compile.
-	std::vector<GLTranslation> gl(asks.size());
-	if (OnOpenGL())
+	// [Doruk-Aksoy] Where shaders are translated (GL, Direct3D) each new text is translated on the job pool first, glslang and SPIRV-Cross being the CPU half of the compile.
+	std::vector<ShaderTranslation> translated(asks.size());
+	if (DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedHLSL)
 	{
-		const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
-		auto translate = [&](int k, int) { const int i = todo[k]; TranslateForGL(dev, gl[i], asks[i].type, asks[i].name.c_str(), texts[i]); };
-		zx::jobs::Pool().ParallelFor((int)todo.size(), translate);
+		// [Doruk-Aksoy] Direct3D's are made whole on every core, from disk or through FXC or DXC, since its compile is most of the cost and Diligent's pool would run it after the translation anyway.
+		ZX_ZONE("gpu/make_shader_batch");   // [Doruk-Aksoy] a batch of Direct3D shaders made across the cores
+		BytecodeRoot();
+		// [Doruk-Aksoy] Not one a launch's workers have as a job, which its compile below takes from them (TakeHlslJob).
+		std::vector<int> todo;
+		for (const int i : zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts))
+			if (s_hlsl.of.find(std::make_pair(stages[i], texts[i])) == s_hlsl.of.end()) todo.push_back(i);
+		ForEachOnAllCores((int)todo.size(), [&](int k) { const int i = todo[k]; MakeHlslShader(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]); });
 	}
-	for (size_t i = 0; i < asks.size(); i++)
-		out[i] = zx::hwrender::ComputeCachedShader(s_shaderCache, stages[i], texts[i], [&]() {
-			DumpShader(asks[i].type, asks[i].name.c_str(), texts[i]);
-			return CompileShaderText(asks[i].type, asks[i].name.c_str(), texts[i], true, &gl[i]);
+	const int count = (int)asks.size();
+	std::unique_ptr<std::atomic<bool>[]> ready(new std::atomic<bool>[asks.size()]);
+	for (int i = 0; i < count; i++) ready[i].store(true);
+	const bool translates = DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedGLSL;
+	std::vector<int> todo;
+	for (const int i : translates ? zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts) : std::vector<int>())
+	{
+		// [Doruk-Aksoy] One a launch's helpers' batch translated ahead (GLDriverTexts) is taken, not translated again while this thread waits.
+		auto ahead = s_translatedAhead.find(std::make_pair(stages[i], texts[i]));
+		if (ahead != s_translatedAhead.end()) { translated[i] = std::move(ahead->second); s_translatedAhead.erase(ahead); continue; }
+		todo.push_back(i);
+		ready[i].store(false);
+	}
+	// [Doruk-Aksoy] GL's texts translated on a pool of their own as wide as Diligent's, fed from a thread of its own, while this one hands each to the driver as it comes in.
+	zx::jobs::JobPool pool(zx::hwrender::ComputeTranslateWorkers((int)std::thread::hardware_concurrency(), (int)todo.size()));
+	std::thread feeder;
+	if (!todo.empty())
+		feeder = std::thread([&]() {
+			auto translate = [&](int k, int) {
+				const int i = todo[k];
+				Translate(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]);
+				ready[i].store(true, std::memory_order_release);
+			};
+			pool.ParallelFor((int)todo.size(), translate);
 		});
+	for (int made = 0; made < count;)
+	{
+		const int upTo = zx::hwrender::ComputeReadyPrefix(count, made, [&](int i) { return ready[i].load(std::memory_order_acquire); });
+		for (; made < upTo; made++)
+			out[made] = zx::hwrender::ComputeCachedShader(s_shaderCache, stages[made], texts[made], [&]() {
+				DumpShader(asks[made].type, asks[made].name.c_str(), texts[made]);
+				return CompileShaderText(asks[made].type, asks[made].name.c_str(), texts[made], true, translated[made].done ? &translated[made] : nullptr);
+			});
+		if (made < count) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	if (feeder.joinable()) feeder.join();
+	return out;
+}
+
+std::vector<std::string> GLDriverTexts(const std::vector<ShaderAsk> &asks)
+{
+	std::vector<std::string> out(asks.size());
+	auto *dev = GetDevice();
+	if (dev == NULL) return out;
+	std::vector<int> stages;
+	std::vector<std::string> texts;
+	for (const ShaderAsk &a : asks)
+	{
+		stages.push_back((int)a.type);
+		texts.push_back(ShaderText(a.source, a.userShader));
+	}
+	// [Doruk-Aksoy] Those this process made already are left out, as their links are done.
+	const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
+	std::vector<ShaderTranslation> translated(asks.size());
+	zx::jobs::JobPool pool(zx::hwrender::ComputeTranslateWorkers((int)std::thread::hardware_concurrency(), (int)todo.size()));
+	auto translate = [&](int k, int) { const int i = todo[k]; Translate(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]); };
+	pool.ParallelFor((int)todo.size(), translate);
+	for (const int i : todo)
+	{
+		if (!translated[i].ok) continue;
+		out[i] = GLDriverText(translated[i].text);
+		s_translatedAhead[std::make_pair(stages[i], texts[i])] = std::move(translated[i]);
+	}
 	return out;
 }
 
@@ -407,6 +698,17 @@ void SettleShaders(const std::vector<Diligent::IShader *> &shaders)
 	zx::hwrender::ComputeSettleAll((int)shaders.size(),
 		[&](int i) { return shaders[i] == NULL || shaders[i]->GetStatus(false) != Diligent::SHADER_STATUS_COMPILING; },
 		[]() { std::this_thread::sleep_for(std::chrono::milliseconds(1)); });
+}
+
+std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersNow(const std::vector<ShaderAsk> &asks)
+{
+	std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> made = CompileShadersAsync(asks);
+	std::vector<Diligent::IShader *> waiting;
+	for (const Diligent::RefCntAutoPtr<Diligent::IShader> &s : made) waiting.push_back(s);
+	SettleShaders(waiting);
+	for (Diligent::RefCntAutoPtr<Diligent::IShader> &s : made)
+		if (s && s->GetStatus(false) != Diligent::SHADER_STATUS_READY) s.Release();
+	return made;
 }
 
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso)
@@ -438,7 +740,7 @@ void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Dilige
 	flagged.PSODesc.ResourceLayout.NumVariables = (Diligent::Uint32)descs.size();
 	// [Doruk-Aksoy] GL's vertex stage flips y (dgglsl.cpp), turning every triangle's winding over, so every pipeline's front face, and gl_FrontFacing with it, is turned back.
 	flagged.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise =
-		zx::hwrender::ComputeApiFrontCounterClockwise(pci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise, OnOpenGL());
+		zx::hwrender::ComputeApiFrontCounterClockwise(pci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise, DeviceTraits().rowsFromBottom);
 	ZX_ZONE("gpu/make_pipeline");   // [rc4l] a pipeline made, which the driver may compile then
 	GetDevice()->CreateGraphicsPipelineState(flagged, pso);
 	s_pipelinesMade += 1.0;
@@ -1056,7 +1358,8 @@ bool CreateStructuredBuffer(const char *name, unsigned stride, unsigned long lon
 	bd.Size = (Diligent::Uint64)count * stride;
 	bd.Usage = Diligent::USAGE_DEFAULT;
 	bd.BindFlags = Diligent::BIND_SHADER_RESOURCE;
-	bd.Mode = Diligent::BUFFER_MODE_STRUCTURED;
+	// [Doruk-Aksoy] Raw where the translated shaders read a ByteAddressBuffer (Direct3D), its views then 4 bytes an element.
+	bd.Mode = DeviceTraits().rawStorageBuffers ? Diligent::BUFFER_MODE_RAW : Diligent::BUFFER_MODE_STRUCTURED;
 	bd.ElementByteStride = stride;
 	Diligent::BufferData init;
 	init.pData = data;

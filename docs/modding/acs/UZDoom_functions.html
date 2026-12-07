@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UZDoom's ACS functions · ZandroX modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">ZandroX modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html" class="active" aria-current="page">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="uzdooms-acs-functions">UZDoom's ACS functions</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These are UZDoom's (and GZDoom's) ACS functions and actor properties, at
+UZDoom's numbers, so a script compiled for UZDoom calls them unchanged. Zandronum 3.3 has none of
+them: there, each function returns 0 and each property reads 0.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Number</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GetMaxInventory(tid, item)</code></td>
+<td>93</td>
+<td>the most of <code>item</code> the actor can carry; <code>&quot;Health&quot;</code> gives its maximum health</td>
+</tr>
+<tr>
+<td><code>SetSectorDamage(tag, amount [, damagetype [, interval [, leakiness]]])</code></td>
+<td>94</td>
+<td>nothing; players in the tagged sectors take <code>amount</code> of <code>damagetype</code> damage</td>
+</tr>
+<tr>
+<td><code>SpawnParticle(color [, fullbright [, lifetime [, size [, x, y, z [, xvel, yvel, zvel [, accelx, accely, accelz [, startalpha [, fadestep [, endsize]]]]]]]]])</code></td>
+<td>96</td>
+<td>nothing; one particle, as UZDoom's (see below)</td>
+</tr>
+<tr>
+<td><code>SetSectorTerrain(tag, plane, terrain)</code></td>
+<td>95</td>
+<td>nothing; the tagged sectors' floor (0) or ceiling (1) takes the named TERRAIN, a name no TERRAIN defines giving back the flat's</td>
+</tr>
+<tr>
+<td><code>CheckProximity(tid, class, distance [, count [, flags [, ptr]]])</code></td>
+<td>98</td>
+<td>whether <code>count</code> actors of <code>class</code> stand within <code>distance</code>, by <code>CPXF_</code> flags</td>
+</tr>
+<tr>
+<td><code>CheckActorState(tid, state [, exact])</code></td>
+<td>99</td>
+<td>whether the actor's class has the state</td>
+</tr>
+<tr>
+<td><code>CheckClass(class)</code></td>
+<td>200</td>
+<td>whether an actor class of that name exists</td>
+</tr>
+<tr>
+<td><code>DamageActor(tid, ptr, inflictor, ptr, amount, damagetype)</code></td>
+<td>201</td>
+<td>the damage dealt, or -1 when none was</td>
+</tr>
+<tr>
+<td><code>SetActorFlag(tid, flag, on)</code></td>
+<td>202</td>
+<td>how many actors have the flag (<code>&quot;SHOOTABLE&quot;</code>, <code>&quot;Inventory.UNDROPPABLE&quot;</code>), set or cleared as <code>A_ChangeFlag</code> does</td>
+</tr>
+<tr>
+<td><code>SetTranslation(tid, name)</code></td>
+<td>203</td>
+<td>1; the actors take the named translation (TRNSLATE, <code>Ice</code>, <code>Player1</code>..), <code>&quot;&quot;</code> their class's own</td>
+</tr>
+<tr>
+<td><code>GetActorFloorTerrain(tid)</code></td>
+<td>205</td>
+<td>the name of the TERRAIN under the actor</td>
+</tr>
+<tr>
+<td><code>StrArg(string)</code></td>
+<td>206</td>
+<td>a name an action special takes, such as a named script for <code>ACS_Execute</code></td>
+</tr>
+<tr>
+<td><code>Floor(x)</code>, <code>Round(x)</code>, <code>Ceil(x)</code></td>
+<td>207-209</td>
+<td>a fixed-point value made whole</td>
+</tr>
+<tr>
+<td><code>GetSectorHealth(tag, part)</code></td>
+<td>212</td>
+<td>the first tagged sector's floor (0), ceiling (1) or controlled 3D floor (2) health, its health group's where it has one; 0 is not destructible</td>
+</tr>
+<tr>
+<td><code>GetLineHealth(lineid)</code></td>
+<td>213</td>
+<td>the first line with that id's health, its health group's where it has one</td>
+</tr>
+<tr>
+<td><code>GetNetID(tid, index [, ptr])</code></td>
+<td>215</td>
+<td>the actor's net id, the same on a server and its clients, or 0</td>
+</tr>
+<tr>
+<td><code>SetActivatorByNetID(netid [, ptr])</code></td>
+<td>216</td>
+<td>1 after making that actor the activator, else 0</td>
+</tr>
+<tr>
+<td><code>GetLineX(lineid, along, offset)</code>, <code>GetLineY(...)</code></td>
+<td>300, 301</td>
+<td>a point <code>along</code> the line (0 to 1.0), moved <code>offset</code> units off its front side</td>
+</tr>
+<tr>
+<td><code>SetSectorGlow(tag, plane, r, g, b, height)</code></td>
+<td>400</td>
+<td>nothing; the tagged sectors' floor (0) or ceiling (1) glows that colour up to <code>height</code> units off it, an <code>r</code> of -1 turning the glow off and black (0, 0, 0) giving back the flat's GLDEFS glow</td>
+</tr>
+<tr>
+<td><code>SetFogDensity(tag, density)</code></td>
+<td>401</td>
+<td>nothing; the tagged sectors fog at half <code>density</code> (held to 0 to 255) whatever their fog's colour, black included, beating the level's and the outside fog's densities; 0 gives back the level's rules, and DoomLegacy light mode (4) ignores it, as in UZDoom</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Actor property</th>
+<th>Number</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APROP_MaxStepHeight</code></td>
+<td>44</td>
+<td>fixed; how high the actor steps up</td>
+</tr>
+<tr>
+<td><code>APROP_MaxDropOffHeight</code></td>
+<td>45</td>
+<td>fixed; how far a monster walks down</td>
+</tr>
+<tr>
+<td><code>APROP_DamageType</code></td>
+<td>46</td>
+<td>string; the damage type the actor deals</td>
+</tr>
+<tr>
+<td><code>APROP_SoundClass</code></td>
+<td>47</td>
+<td>string; the sound class a player's sounds come from, a script's own over its skin's and class's, <code>&quot;&quot;</code> giving them back</td>
+</tr>
+<tr>
+<td><code>APROP_FriendlySeeBlocks</code></td>
+<td>48</td>
+<td>how many blockmap blocks a friendly monster looks for enemies across; its class's (10) until set</td>
+</tr>
+<tr>
+<td><code>APROP_WaterDepth</code></td>
+<td>49</td>
+<td>fixed, read only; how deep in water the actor stands</td>
+</tr>
+</tbody>
+</table>
+<p>A sector's terrain sets its friction, splashes, footclip and floor damage, and what <code>GetActorFloorTerrain</code>
+reads, as the flat's TERRAIN does. A UDMF map gives a sector its own with UZDoom's <code>floorterrain</code> and
+<code>ceilingterrain</code> keys, which a map restart (<code>ResetMap</code>) gives back after a script's change.</p>
+<p><code>CreateTranslation</code> takes UZDoom's two newer range forms, which zt-bcc and ACC compile to p-codes 383 and 384, and TRNSLATE
+and DECORATE's <code>Translation</code> take them too:</p>
+<pre><code class="language-bcs">#library &quot;fuaembr&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Embers&quot; ( void ) {
+   // Colourise: each entry's brightness times the colour.
+   CreateTranslation( 1, 16:48 = #[ 255, 128, 0 ] );
+   // Tint: each entry 40% of the way to the colour.
+   CreateTranslation( 2, 16:48 = @40[ 0, 64, 255 ] );
+   Thing_SetTranslation( 0, 1 );
+   Log( s: &quot;embers lit&quot; );
+}
+</code></pre>
+<!-- example
+pukename Embers => /embers lit/
+-->
+<p>Unlike the other range forms, these two leave the last index (48 here) unchanged, as UZDoom does. A range naming an index
+outside 0 to 255 changes nothing and prints a warning. In a netgame the server sends each range to its clients, and to
+a player who joins later.</p>
+<p><code>SpawnParticle</code> takes its arguments as UZDoom's does, swap included: <code>fadestep</code> sets how fast the particle <em>grows</em>
+(<code>fadestep</code>/255 units a tic; the default, -1, shrinks it slowly) and <code>endsize</code> how fast it <em>fades</em>: below 0 it fades over
+its lifetime, 0 never, and anything above ends it at once. <code>size</code> is in whole units, not fixed point. In a netgame a
+server's script sends each particle to the players near it (up to 64 a tic each); a CLIENTSIDE script's particles
+stay on its machine.</p>
+<pre><code class="language-bcs">#library &quot;fuaspark&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Spark&quot; ( void ) {
+   // A fullbright orange spark 32 units above the activator, rising, that never fades and grows a unit a tic.
+   SpawnParticle( 0xFF8000, true, 70, 4, GetActorX( 0 ), GetActorY( 0 ), GetActorZ( 0 ) + 32.0,
+      0, 0, 1.0, 0, 0, 0, 255, 255, 0 );
+   Log( s: &quot;spark&quot; );
+}
+</code></pre>
+<!-- example
+pukename Spark => /spark/
+-->
+<p><code>QuakeEx</code> takes UZDoom's arguments past the wave speeds: <code>falloff</code> (12, whole units: past it the shake fades to none at the
+tremor radius), <code>highpoint</code> (13, the tic a scaled quake peaks at), <code>rollIntensity</code> and <code>rollWave</code> (14 and 15, fixed: a roll
+of the view in degrees, and its waves a second under <code>QF_WAVE</code>), <code>damageMultiplier</code> (16, default 1.0), <code>thrustMultiplier</code>
+(17, default 0.5) and <code>damage</code> (18, each hit's damage; 0 rolls the dice as before). Its flags gain <code>QF_3D</code>,
+<code>QF_GROUNDONLY</code>, <code>QF_AFFECTACTORS</code> (hit every actor in the damage radius, not only players), <code>QF_SHAKEONLY</code> and
+<code>QF_DAMAGEFALLOFF</code>, and DECORATE's <code>A_QuakeEx</code> takes the same. A quake's push is now half its intensity, as in Hexen and
+UZDoom; earlier builds threw a player in the damage radius across the room. In a netgame each client's view shakes and
+rolls as the server's.</p>
+<pre><code class="language-bcs">#library &quot;fuaquake&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Tremor&quot; ( void ) {
+   // Two seconds of waves on the activator, fading past 128 units of a 640-unit tremor, rolling the view, hurting nothing.
+   QuakeEx( 0, 2, 2, 0, 70, 0, 640, &quot;&quot;, QF_WAVE | QF_SHAKEONLY, 1.0, 1.0, 1.0, 128, 0, 3.0, 1.5 );
+   Log( s: &quot;tremor&quot; );
+}
+</code></pre>
+<!-- example
+pukename Tremor => /tremor/
+-->
+<p><code>GetPlayerInfo(player, PLAYERINFO_FVIEWBOB)</code> (10) reads the player's <code>fviewbob</code>, UZDoom's userinfo setting: with it
+off a flying player neither bobs up and down nor sways its view, as in UZDoom.</p>
+<p>ZDaemon's <code>SetTeamScore(team, score)</code> (19621), which earlier builds declared without code, sets the score
+<code>GetTeamScore</code> reads: frags in team deathmatch, wins in team LMS, points otherwise, announced as
+<code>ChangeTeamScore</code> does. It returns 1 when the score changed, 0 when it didn't or the team doesn't exist.</p>
+<p>An action special numbered 256 or more is called by a p-code that carries its whole number. UZDoom numbers it
+381, which here is Zandronum's <code>GetTeamPlayerCount</code>, so ForkUnderA runs it as 385: build a library calling such
+a special with zt-bcc's <code>-target fua</code>. ACC has no such target, so a library calling a special past 255 needs
+zt-bcc. A special used for its value is 382 everywhere. Specials past 255 this build doesn't have yet do nothing
+and return 0.</p>
+<h2 id="usage">Usage</h2>
+<p>zt-bcc's <code>zcommon.bcs</code> declares all of them, naming the rounding functions <code>ZDoom_Floor</code>, <code>ZDoom_Round</code>
+and <code>ZDoom_Ceil</code>. For ACC, <a href="fua.acs"><code>fua.acs</code></a> declares them all too, the rounding functions under both those
+names and ACC's <code>Floor</code>, <code>Round</code> and <code>Ceil</code> (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>). Builds of zt-bcc older than its UZDoom declarations lack <code>GetNetID</code> and
+<code>SetActivatorByNetID</code>, which a script built with one declares itself:</p>
+<pre><code>special -215:GetNetID(int, int; int): int;
+special -216:SetActivatorByNetID(int; int): bool;
+</code></pre>
+<pre><code>// The barrel nearest the player becomes its target, then takes 10 fire damage from it.
+if (CheckProximity(0, &quot;ExplosiveBarrel&quot;, 300.0, 1, CPXF_SETTARGET | CPXF_CLOSEST))
+    DamageActor(0, AAPTR_TARGET, 0, AAPTR_DEFAULT, 10, &quot;Fire&quot;);
+SetActorProperty(0, APROP_MaxStepHeight, 40.0);
+</code></pre>
+<p>In a netgame:</p>
+<ul>
+<li>A step or drop-off height a server script sets reaches every client, and players who join later,
+since a client moves its own player and walking monsters itself.</li>
+<li>A damage type stays on the server, which deals all damage, and so does <code>APROP_FriendlySeeBlocks</code>,
+since only the server's monsters look for enemies.</li>
+<li>A translation a server script sets reaches every client and players who join later; a clientside
+script's <code>SetTranslation</code> changes that client's copy alone.</li>
+<li>Team scores a server script sets reach every client.</li>
+<li>A sound class a server script gives a player reaches every client, which pick that player's sounds
+themselves, and players who join later; it stays through death and respawn, as UZDoom's does, and beats a
+player's <code>cl_skins</code> choice, since the mod asked for it.</li>
+<li>A flag a server script sets reaches every client, as <code>A_ChangeFlag</code>'s do, with the map's kill, item and secret
+totals; a clientside script's <code>SetActorFlag</code> changes that client's copy alone and leaves the totals.</li>
+<li>A player's <code>fviewbob</code> reaches the server with its other userinfo, so the server moves a flying player's pawn
+as that player's own setting says, and the player's client predicts it the same.</li>
+<li>Every machine works out <code>APROP_WaterDepth</code> from its own world.</li>
+<li>A net id names the same actor on the server and on each client, so a script can pass one to a
+clientside script.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
+<code>pukename</code>.</p>
+<p>The closest barrel within 200 units becomes the player's target and takes fire damage from it:</p>
+<pre><code class="language-bcs">#library &quot;fuaburn&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;BurnNearest&quot; ( void ) {
+   if ( CheckProximity( 0, &quot;ExplosiveBarrel&quot;, 200.0, 1, CPXF_SETTARGET | CPXF_CLOSEST ) ) {
+      int dealt = DamageActor( 0, AAPTR_TARGET, 0, AAPTR_DEFAULT, 5, &quot;Fire&quot; );
+      Log( s: &quot;burned for &quot;, d: dealt );
+   }
+   else {
+      Log( s: &quot;nothing to burn&quot; );
+   }
+}
+</code></pre>
+<!-- example
+pukename BurnNearest => /nothing to burn/
+pukename Place 250 250 0
+pukename BurnNearest => /burned for 5/
+-->
+<p>Footsteps by what the player stands on, from TERRAIN:</p>
+<pre><code class="language-bcs">#library &quot;fuastep&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Footstep&quot; ( void ) {
+   str terrain = GetActorFloorTerrain( 0 );
+   if ( StrCmp( terrain, &quot;Water&quot; ) == 0 ) {
+      Log( s: &quot;splash&quot; );
+   }
+   else {
+      Log( s: &quot;step on &quot;, s: terrain );
+   }
+}
+</code></pre>
+<!-- example
+pukename Footstep => /step on Solid/
+-->
+<p>A server script hands an actor to every client's clientside script by its net id, the one name for an
+actor every machine shares:</p>
+<pre><code class="language-bcs">#library &quot;fuaflash&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;FlashActor&quot; ( int tid ) {
+   ACS_NamedExecuteAlways( &quot;FlashOnClients&quot;, 0, GetNetID( tid, 0 ) );
+}
+
+script &quot;FlashOnClients&quot; ( int netid ) clientside {
+   if ( SetActivatorByNetID( netid ) ) {
+      // The actor is this script's activator now: spawn a client-only effect at it, change its look.
+      Log( s: &quot;flashing a &quot;, s: GetActorClass( 0 ) );
+   }
+}
+</code></pre>
+<!-- example
+pukename FlashActor 31 => /flashing a DoomImp/
+-->
+<p>The burning barrel, for ACC, with <code>fua.acs</code> included in place of <code>zcommon.acs</code>:</p>
+<pre><code class="language-acs">#library &quot;accburn&quot;
+#include &quot;fua.acs&quot;
+
+script &quot;AccBurnNearest&quot; (void)
+{
+    if (CheckProximity(0, &quot;ExplosiveBarrel&quot;, 200.0, 1, CPXF_SETTARGET | CPXF_CLOSEST))
+        Log(s: &quot;burned for &quot;, d: DamageActor(0, AAPTR_TARGET, 0, AAPTR_DEFAULT, 5, &quot;Fire&quot;), s: &quot;, floor &quot;, d: Floor(2.75) &gt;&gt; 16);
+    else
+        Log(s: &quot;nothing to burn&quot;);
+}
+</code></pre>
+<!-- example
+pukename AccBurnNearest => /nothing to burn/
+pukename Place 250 250 0
+pukename AccBurnNearest => /burned for 5, floor 2/
+-->
+<h2 id="the-older-functions">The older functions</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> The functions and p-codes Zandronum already had answer as UZDoom's too. Zandronum 3.3
+answers the old way: the rows below say what changed.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>As UZDoom</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FixedDiv(a, b)</code></td>
+<td>a quotient past 32 bits, or a zero divisor, gives <code>0x7FFFFFFF</code> or <code>-0x80000000</code> by sign, not a wrapped value</td>
+</tr>
+<tr>
+<td><code>Sin</code>, <code>Cos</code>, <code>VectorAngle</code></td>
+<td>exact maths: <code>Sin(1)</code> is 6, not the table's 25</td>
+</tr>
+<tr>
+<td><code>GetPolyobjX/Y</code> of a missing polyobject</td>
+<td><code>0x7FFFFFFF</code></td>
+</tr>
+<tr>
+<td><code>GetLineRowOffset()</code></td>
+<td>the mid offset truncated toward zero (-1.5 gives -1)</td>
+</tr>
+<tr>
+<td><code>SetLineActivation(lineid, activation [, repeat])</code></td>
+<td><code>repeat</code> above 0 makes the line repeatable, 0 one-shot</td>
+</tr>
+<tr>
+<td><code>SetActorRoll(tid, angle)</code></td>
+<td>every actor with the tid</td>
+</tr>
+<tr>
+<td><code>GetPlayerInfo(p, PLAYERINFO_NEVERSWITCH)</code></td>
+<td>1 only for <code>switchonpickup 0</code></td>
+</tr>
+<tr>
+<td><code>Spawn</code>, <code>SpawnSpot</code>, <code>SpawnForced</code>, ...</td>
+<td>0 for a monster while <code>sv_nomonsters</code> (or the level) has none, and for a class that is no actor's; <code>SpawnSpotFacing</code> faces the spot's exact angle</td>
+</tr>
+<tr>
+<td><code>DropItem</code>, <code>SetActorTeleFog</code>, <code>MorphActor</code></td>
+<td>only actor classes; <code>MorphActor</code>/<code>UnmorphActor</code> with a tid change every actor holding it</td>
+</tr>
+<tr>
+<td><code>TakeInventory(item, n)</code></td>
+<td><code>&quot;armor&quot;</code> in any case is the basic armour; taking the last of an item that keeps when out (ammo, armour) leaves it at 0, and Hexen armour loses its slots</td>
+</tr>
+<tr>
+<td><code>ClearInventory()</code></td>
+<td>leaves undroppable items and those with <code>+INVENTORY.UNCLEARABLE</code> whole; ammo and armour stay at 0</td>
+</tr>
+<tr>
+<td><code>GetArmorInfo(ARMORINFO_ACTUALSAVEAMOUNT)</code> (5)</td>
+<td>the save amount of the armour last put on</td>
+</tr>
+<tr>
+<td><code>PlayerArmorPoints</code>, <code>GetArmorInfo</code></td>
+<td>a <code>BasicArmor</code> subclass counts</td>
+</tr>
+<tr>
+<td><code>GetActorProperty(tid, APROP_SpawnHealth)</code></td>
+<td>a player class without its own <code>Player.MaxHealth</code> gives Dehacked's maximum</td>
+</tr>
+<tr>
+<td><code>GetActorProperty(tid, APROP_Damage)</code></td>
+<td>a damage expression evaluated, as <code>Damage (7)</code> gives 7</td>
+</tr>
+<tr>
+<td><code>GetActorProperty(tid, APROP_ViewHeight)</code></td>
+<td>the player's own pawn's; a pawn with no player gives 0</td>
+</tr>
+<tr>
+<td><code>GetUserVariable(tid, name)</code></td>
+<td>any field by name, <code>&quot;health&quot;</code> among them</td>
+</tr>
+<tr>
+<td><code>PrintName(PRINTNAME_NEXTLEVEL)</code> (-4), <code>PrintName(PRINTNAME_NEXTSECRET)</code> (-5)</td>
+<td>the next and secret maps; map names come upper-cased</td>
+</tr>
+<tr>
+<td><code>PrintBold</code></td>
+<td>the bold colour with GAMEINFO's <code>correctprintbold</code> or a Hexen-style MAPINFO</td>
+</tr>
+<tr>
+<td><code>HudMessage</code> with <code>HUDMSG_LOG</code></td>
+<td>logged in any text colour; <code>CR_ICE</code> (22), <code>CR_FIRE</code>, <code>CR_SAPPHIRE</code>, <code>CR_TEAL</code> (25) exist</td>
+</tr>
+<tr>
+<td><code>SetHUDClipRect(x, y, w, h [, wrap [, aspect]])</code></td>
+<td><code>aspect</code> 0 keeps the rectangle at 4:3</td>
+</tr>
+<tr>
+<td><code>SpawnDecal(tid, decal, flags, ...)</code></td>
+<td><code>SDF_FIXED_ZOFF</code> (4) and <code>SDF_FIXED_DISTANCE</code> (8) read the offset and distance as fixed point</td>
+</tr>
+<tr>
+<td><code>PlaySound(tid, sound, channel, volume, loop, atten, local)</code></td>
+<td><code>local</code> plays it unplaced for whoever views from the actor alone</td>
+</tr>
+<tr>
+<td><code>StopSound(tid, channel)</code>, <code>SoundVolume(tid, channel, v)</code></td>
+<td>a channel of -1 means every channel</td>
+</tr>
+<tr>
+<td><code>SectorDamage(tag, amount, type, protection, flags)</code></td>
+<td><code>DAMAGE_NO_ARMOR</code> (16) skips armour</td>
+</tr>
+<tr>
+<td><code>Warp(tid, x, y, z, angle, flags [, state [, exact [, heightoffset [, radiusoffset [, pitch]]]]])</code></td>
+<td>the angle is an ACS angle that turns the offset; <code>WARPF_TOFLOOR</code> takes the floor under the new spot; <code>WARPF_INTERPOLATE</code> keeps the move interpolated (without it the actor snaps); <code>WARPF_COPYVELOCITY</code>, <code>WARPF_COPYPITCH</code>, <code>WARPF_BOB</code> work; a named state is entered without <code>exact</code></td>
+</tr>
+<tr>
+<td><code>GetActorFloorTerrain</code>, <code>GetActorLightLevel</code>, <code>CheckActorFloorTexture</code></td>
+<td>on a 3D floor: its model sector's terrain, its light layer, the floor within a step of the feet</td>
+</tr>
+</tbody>
+</table>
+<p><code>compat_scriptwait</code> and <code>compat_noacsargcheck</code> (MAPINFO, compatibility.txt) work as in UZDoom.</p>
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>Deal damage from server scripts.</strong> In a clientside script <code>DamageActor</code> only hurts actors that exist
+on that client alone (and returns -1 for the rest), since the server holds every other actor's health.</li>
+<li><strong>Pass net ids to clientside scripts,</strong> not tids or handles: a tid can name several actors, and each
+machine has its own handle table. <code>GetNetID( tid, 0 )</code> on the server, <code>SetActivatorByNetID</code> on the client.</li>
+<li><strong>Prefer <code>CheckProximity</code> to a loop over tids</strong> for &quot;is there one near&quot;: it walks the blockmap around
+the actor rather than every actor with a tid.</li>
+<li><strong>Round only what you show.</strong> <code>ZDoom_Round</code> and the others drop the fraction a position or speed keeps
+in its low 16 bits, so movement built on rounded values drifts.</li>
+</ul>
+<h2 id="differences-from-uzdoom">Differences from UZDoom</h2>
+<ul>
+<li><code>Ceil</code> of a whole number returns it unchanged. UZDoom's adds one, so <code>Ceil(2.0)</code> is 3.0 there.</li>
+<li><code>DamageActor</code> on a tid no actor holds returns -1. UZDoom crashes.</li>
+<li>The default terrain's name is <code>Solid</code>; UZDoom spells it <code>SOLID</code>.</li>
+<li><code>SetSectorTerrain</code> reaches an actor at once. UZDoom's actors keep the terrain they last moved onto, so one
+standing still there reads, takes floor damage and steps by the old terrain until it moves.</li>
+<li><code>SetSectorDamage</code> sets a sector's own damage beside what its special does, so a nukage floor given 5 more
+hurts by both; UZDoom's replaces the special's. Only the UDMF <code>damageamount</code> key takes the special's place,
+as in UZDoom.</li>
+<li>A friendly monster's search covers 128 blockmap blocks at most, whatever <code>APROP_FriendlySeeBlocks</code> or
+its class says, so a script can't make every look scan a whole map; the property reads back what was set.</li>
+<li><code>SetTranslation</code> knows no <code>RainPillar1</code>..<code>8</code>, which need tables this engine doesn't have.</li>
+<li>A floor or ceiling mark (a decal) refuses liquid by the plane's terrain, but the renderer's screen-space
+marks still go by the flat's.</li>
+<li><code>SetSkyScrollSpeed(3, ...)</code> does nothing: this engine draws no mist sky.</li>
+<li><code>APROP_SoundClass</code> on an actor that is no player reads <code>&quot;player&quot;</code>; UZDoom stops the game.</li>
+<li><code>PlayMovie</code> plays the movie; UZDoom's always returns -1.</li>
+<li>Hexen's own maps print their English text; UZDoom can show its translations of them.</li>
+<li><code>PlayActorSound(tid, SOUND_Push)</code> plays nothing yet: actors have no <code>PushSound</code> property here.</li>
+</ul>
+<h2 id="implementation-notes">Implementation notes</h2>
+<p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acs-parity/README.md"><code>src/zandronum/src/features/acs-parity/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Function_references.html"><span>Previous</span>Function references in ACS</a><a class="pn next" href="../acs/Q-Zandronum_functions.html"><span>Next</span>Q-Zandronum's ACS functions</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/UZDoom_functions.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#the-older-functions">The older functions</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#differences-from-uzdoom">Differences from UZDoom</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

@@ -43,6 +43,7 @@
 #include "gameconfigfile.h"
 #include "w_wad.h"
 #include <cstddef>
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 TArray<FKeySection> KeySections;
 extern TArray<FString> KeyConfWeapons;
@@ -165,6 +166,7 @@ CCMD (addmenukey)
 
 void D_LoadWadSettings ()
 {
+	ZX_ZONE("load/startup_wadsettings");   // [Doruk-Aksoy] KEYCONF read.
 	char cmd[4096];
 	int lump, lastlump = 0;
 

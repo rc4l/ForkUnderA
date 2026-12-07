@@ -99,8 +99,11 @@
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for frames sent by DeHackEd number
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "computation/psprite_overlay_compute.h"	// [Doruk-Aksoy] whose state line an overlay command takes
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] a HudMessage's layer bits
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
+#include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
+#include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -535,6 +538,62 @@ void SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *ps
 
 //*****************************************************************************
 //
+// [MGOOOOOO] features/burrow: a missile's burrow, the run the server follows, so a client's copy follows the same tunnel.
+void SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingBurrow command;
+	command.SetActor( pActor );
+	command.SetX( run.x );
+	command.SetY( run.y );
+	command.SetZ( run.z );
+	command.SetVelX( run.vx );
+	command.SetVelY( run.vy );
+	command.SetVelZ( run.vz );
+	command.SetGravity( run.gravity );
+	command.SetOutcome( run.outcome );
+	command.SetFaces( run.faces );
+	command.SetSides( run.sides );
+	command.SetUEntry( run.uEntry );
+	command.SetUIn( run.uIn );
+	command.SetUOutStart( run.uOutStart );
+	command.SetUOut( run.uOut );
+	command.SetUExit( run.uExit );
+	command.SetTIn( run.tIn );
+	command.SetTOutStart( run.tOutStart );
+	command.SetTOut( run.tOut );
+	command.SetT( run.t );
+	command.SetFlags( run.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] features/sticky: an actor's stick or release, the server's word, which a client's copy follows from its own copy of the host.
+void SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingStick command;
+	command.SetActor( pActor );
+	command.SetAnchor( stick.anchor );
+	command.SetStuckTo( stick.stuckTo );
+	command.SetFlags( stick.flags );
+	command.SetRef( stick.ref );
+	command.SetLine( stick.line );
+	command.SetOffsetX( stick.ox );
+	command.SetOffsetY( stick.oy );
+	command.SetOffsetZ( stick.oz );
+	command.SetAngle( static_cast<int>( stick.angle ));
+	command.SetTics( stick.tics );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 // [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
@@ -554,6 +613,11 @@ void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, i
 //
 void SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry the copied sprite.
+	if ( zx::netsnapshot::SuppressesLegacySprite( pActor, ( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
+		return;
+
 	if ( EnsureActorHasNetID( pActor ) == false )
 		return;
 
@@ -1105,22 +1169,39 @@ void SERVERCOMMANDS_SetPlayerPieces( ULONG ulPlayer, ULONG ulPlayerExtra, Server
 
 //*****************************************************************************
 //
-void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosition, ULONG ulPlayerExtra, ServerCommandFlags flags )
+void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosition, ULONG ulPlayerExtra, ServerCommandFlags flags, FState *pFrom )
 {
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
 
-	if ( players[ulPlayer].ReadyWeapon == NULL )
-		return;
-
 	const PClass *stateOwner = FState::StaticFindStateOwner( pState );
 	const bool owned = stateOwner && stateOwner->ActorInfo && stateOwner->ActorInfo->OwnsState( pState );
-	const int dehFrame = DEH_FrameNumber( pState );
-	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's line) goes by its DeHackEd number.
-	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned,
-		owned && players[ulPlayer].ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ), dehFrame >= 0 );
+	// [Doruk-Aksoy] An overlay may run the player class's own states, which UZDoom's player pawn calls with or without a weapon up.
+	const player_t &player = players[ulPlayer];
+	const PSpriteLine line = ComputePSpriteLine( P_IsReservedPSpriteLayer( lPosition ),
+		owned && player.ReadyWeapon != NULL && player.ReadyWeapon->GetClass()->IsDescendantOf( stateOwner ),
+		owned && player.mo != NULL && player.mo->GetClass()->IsDescendantOf( stateOwner ));
+	if ( player.ReadyWeapon == NULL && line != kPSpriteLinePawn )
+		return;
 
-	if ( wire == zx::mbf21::kFrameWireClassOffset )
+	const int dehFrame = DEH_FrameNumber( pState );
+	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's or the player's line) goes by its DeHackEd number.
+	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned, line != kPSpriteLineNone, dehFrame >= 0 );
+
+	if ( wire == zx::mbf21::kFrameWireClassOffset && !P_IsReservedPSpriteLayer( lPosition ))
+	{
+		// [Doruk-Aksoy] An overlay's layer id, which the byte position cannot hold.
+		ServerCommands::FuaSetPlayerPSpriteLayer command;
+		command.SetPlayer( &players[ulPlayer] );
+		command.SetStateOwner( stateOwner );
+		command.SetOffset( pState - stateOwner->ActorInfo->OwnedStates );
+		command.SetLayer( lPosition );
+		// [Doruk-Aksoy] The state that jumped, when the target's owner holds it, so a client behind the server can walk its layer there first.
+		const bool fromOwned = pFrom != NULL && stateOwner->ActorInfo->OwnsState( pFrom );
+		command.SetFromOffset( fromOwned ? static_cast<int>( pFrom - stateOwner->ActorInfo->OwnedStates ) : -1 );
+		command.sendCommandToClients( ulPlayerExtra, flags );
+	}
+	else if ( wire == zx::mbf21::kFrameWireClassOffset )
 	{
 		ServerCommands::SetPlayerPSprite command;
 		command.SetPlayer( &players[ulPlayer] );
@@ -1130,6 +1211,10 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 		// Only the two reserved weapon layers are replicated, so encode them compactly (0/1).
 		command.SetPosition( lPosition == ps_flash ? 1 : 0 );
 		command.sendCommandToClients( ulPlayerExtra, flags );
+	}
+	else if ( wire == zx::mbf21::kFrameWireDehNumber && !P_IsReservedPSpriteLayer( lPosition ))
+	{
+		// [Doruk-Aksoy] An overlay's frame by DeHackEd number has no command, as DeHackEd makes no overlays.
 	}
 	else if ( wire == zx::mbf21::kFrameWireDehNumber )
 	{
@@ -2306,8 +2391,11 @@ void SERVERCOMMANDS_SetThingTranslation( AActor *pActor, ULONG ulPlayerExtra, Se
 //
 void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
-	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
+	// whose props carry an alpha sent to everyone exactly.
+	if (( ulProperty == APROP_Alpha )
+		? zx::netsnapshot::SuppressesLegacyAlpha( pActor, ( flags & SVCF_ONLYTHISCLIENT ) == 0 )
+		: zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2355,6 +2443,19 @@ void SERVERCOMMANDS_SetThingProperty( AActor *pActor, ULONG ulProperty, ULONG ul
 	// [Doruk-Aksoy] features/thru-bits.
 	case APROP_FUA_ThruBits:
 		value = static_cast<int>( pActor->ThruBits );
+		break;
+
+	// [MGOOOOOO] features/burrow.
+	case APROP_FUA_BurrowDistance:
+	case APROP_FUA_BurrowEnterTime:
+	case APROP_FUA_BurrowExitTime:
+	case APROP_FUA_BurrowCount:
+		value = zx::burrow::GetProperty( pActor, ulProperty );
+		break;
+
+	// [MGOOOOOO] features/sticky.
+	case APROP_FUA_StickHostAlpha:
+		value = zx::sticky::HostAlpha( pActor );
 		break;
 
 	// [rc4l] features/quake-movement.
@@ -4960,6 +5061,11 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
 		command.SetOffsety( mobj->Ext().SpriteOffsetY );
 	}
+	if ( orientFlags & SPRITEORIENT_SPRITEANGLES )
+	{
+		command.SetSpriteangle( mobj->Ext().SpriteAngle );
+		command.SetSpriterotation( mobj->Ext().SpriteRotation );
+	}
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -5004,14 +5110,19 @@ void SERVERCOMMANDS_UpdateThingScaleNotAtDefault( AActor* pActor, ULONG ulPlayer
 //
 void SERVERCOMMANDS_SetThingSize( AActor* pActor, unsigned int sizeFlags, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
+	// [MGOOOOOO] The attack box's bits go out only while the hitbox overlay's debug feed is on, since the server alone decides hits.
+	if ( !zx::hitboxviz::ServerDebugActive( ))
+		sizeFlags &= ~( ACTORSIZE_HITRADIUS | ACTORSIZE_HITHEIGHT | ACTORSIZE_HITSIDES );
+
+	// [MGOOOOOO] Nothing left to send gives the actor no net id.
+	if ( sizeFlags == 0 )
+		return;
+
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead.
 	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
 		return;
 
 	if ( !EnsureActorHasNetID( pActor ) )
-		return;
-
-	if ( sizeFlags == 0 )
 		return;
 
 	// [ZandroX] For a player pawn the live height is re-derived from the base
@@ -5035,6 +5146,9 @@ void SERVERCOMMANDS_SetThingSize( AActor* pActor, unsigned int sizeFlags, ULONG 
 		command.addLong( (SDWORD)( pActor->projectilepassradius ) );
 	if ( sizeFlags & ACTORSIZE_HITHEIGHT )
 		command.addLong( (SDWORD)( pActor->projectilepassheight ) );
+	// [MGOOOOOO] features/hitshape: debug-only, as the extent is.
+	if ( sizeFlags & ACTORSIZE_HITSIDES )
+		command.addByte( pActor->GetAttackSides( ));
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -5080,13 +5194,14 @@ void SERVERCOMMANDS_UpdateThingSizeNotAtDefault( AActor* pActor, ULONG ulPlayerE
 
 	// [MGOOOOOO] Debug-only: carry the attack extent too, so a client connecting *after* a
 	// SetHitSize still draws the right attack box instead of the class default.
-	if ( zx::hitboxviz::ServerDebugActive( ) )
-	{
-		if ( pActor->projectilepassradius != pActor->GetDefault()->projectilepassradius )
-			sizeFlags |= ACTORSIZE_HITRADIUS;
-		if ( pActor->projectilepassheight != pActor->GetDefault()->projectilepassheight )
-			sizeFlags |= ACTORSIZE_HITHEIGHT;
-	}
+
+	// [MGOOOOOO] SERVERCOMMANDS_SetThingSize drops these bits while the debug feed is off.
+	if ( pActor->projectilepassradius != pActor->GetDefault()->projectilepassradius )
+		sizeFlags |= ACTORSIZE_HITRADIUS;
+	if ( pActor->projectilepassheight != pActor->GetDefault()->projectilepassheight )
+		sizeFlags |= ACTORSIZE_HITHEIGHT;
+	if ( pActor->GetAttackSides( ) != pActor->GetDefault()->GetAttackSides( ))
+		sizeFlags |= ACTORSIZE_HITSIDES;
 
 	if ( sizeFlags != 0 )
 		SERVERCOMMANDS_SetThingSize( pActor, sizeFlags, ulPlayerExtra, flags );

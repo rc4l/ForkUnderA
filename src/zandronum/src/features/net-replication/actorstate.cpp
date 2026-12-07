@@ -7,6 +7,7 @@
 #include "d_netinf.h"
 #include "d_player.h"
 #include "network.h"
+#include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
 #include "sv_commands.h"
 #include "sv_main.h"
@@ -14,6 +15,7 @@
 #include "features/net-replication/computation/actorstate_compute.h"
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/capture.h"   // [Doruk-Aksoy] SuppressesLegacy, for SendDeathHealth
+#include "features/sticky/computation/sticky_compute.h"   // [MGOOOOOO] WireStick, for SendThingStick
 
 #include <vector>
 
@@ -45,19 +47,27 @@ void SendFloorClip(AActor *actor)
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingFloorClip(actor);
 }
 
-void SendThingAngle(AActor *actor)
+void SendThingAngle(AActor *actor, bool evenZero)
 {
 	if (actor == NULL || !zx::net::IsServer())
 		return;
 	if (ComputeAngleNeedsExact(actor->angle))
 		SERVERCOMMANDS_SetThingAngleExact(actor);
-	else if (actor->angle != 0)
+	else if (evenZero || actor->angle != 0)
 		SERVERCOMMANDS_SetThingAngle(actor);
 }
 
 void SendThingProperty(AActor *actor, int property)
 {
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingProperty(actor, property);
+}
+
+void SendFadedAlpha(AActor *actor)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	SERVERCOMMANDS_SetThingProperty(actor, APROP_Alpha);
+	zx::netsnapshot::ForgetAlphaMark(actor);
 }
 
 void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client)
@@ -119,6 +129,44 @@ void SendBlockedStop(AActor *actor, bool wasMoving)
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_VELX | CM_VELY);
 }
 
+void SendThingBurrow(AActor *actor, int client)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	const zx::burrow::WireRun run = zx::burrow::ComputeRunToWire(actor->Ext().BurrowRun);
+	if (client < 0)
+		SERVERCOMMANDS_FuaThingBurrow(actor, run);
+	else
+		SERVERCOMMANDS_FuaThingBurrow(actor, run, ULONG(client), SVCF_ONLYTHISCLIENT);
+}
+
+void SendThingStick(AActor *actor, const zx::sticky::WireStick &stick, int client)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	if (client < 0)
+	{
+		SERVERCOMMANDS_FuaThingStick(actor, stick);
+		return;
+	}
+	// [MGOOOOOO] A joiner's copy was spawned in its first state, so it is shown the one the server's is in.
+	SERVERCOMMANDS_FuaThingStick(actor, stick, ULONG(client), SVCF_ONLYTHISCLIENT);
+	SERVERCOMMANDS_SetThingFrame(actor, actor->state, ULONG(client), SVCF_ONLYTHISCLIENT, false);
+}
+
+void SendUnstuck(AActor *actor)
+{
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY | CM_VELZ);
+}
+
+void SendBurrowedOut(AActor *actor)
+{
+	// [MGOOOOOO] Whole, as a client whose copy came out on its own may have come out a rounding apart.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY | CM_VELZ);
+}
+
 void SendWalkerTurned(AActor *actor)
 {
 	// [Doruk-Aksoy] As every other dropped direction in P_Move's callers, so a client stops walking the old way.
@@ -142,7 +190,8 @@ void SendThingOrigin(AActor *actor)
 
 void SendMovedThing(AActor *actor, const MoveThingData &before)
 {
-	if (actor != NULL && zx::net::IsServer())
+	// [Doruk-Aksoy] A client-handled actor moves on each client by itself, as DECORATE's A_Warp always left it.
+	if (actor != NULL && zx::net::IsServer() && !NETWORK_IsActorClientHandled(actor))
 		SERVERCOMMANDS_MoveThingIfChanged(actor, before);
 }
 
@@ -151,6 +200,13 @@ void SendThingSize(AActor *actor, bool radius, bool height)
 	if (actor == NULL || !zx::net::IsServer() || NETWORK_IsActorClientHandled(actor) || !(radius || height))
 		return;
 	SERVERCOMMANDS_SetThingSize(actor, (radius ? ACTORSIZE_RADIUS : 0) | (height ? ACTORSIZE_HEIGHT : 0));
+}
+
+void SendAttackBox(AActor *actor, int sizeflags)
+{
+	// [MGOOOOOO] SERVERCOMMANDS_SetThingSize drops these bits unless the debug feed is on, so ordinary play never sends them.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_SetThingSize(actor, sizeflags);
 }
 
 // [rc4l] Ported from zandronum@7d12f80d364050901f782f5e013f780956202611: the send P_SpawnPuff made, on its own so a rail sends its puff once the puff survived the sky.

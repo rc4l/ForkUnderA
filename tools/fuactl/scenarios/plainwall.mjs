@@ -1,4 +1,4 @@
-// [rc4l] A one-sided wall wearing a see-through texture with a bright room behind it, GL against Vulkan: exit 0 when Vulkan draws the texture's holes in their own colour, as GL's solid pass does, instead of opening them onto the room.
+// [rc4l] A one-sided wall wearing a see-through texture with a bright room behind it, UZDoom against ours: exit 0 when Vulkan draws the texture's holes in their own colour, as UZDoom's solid pass does, instead of opening them onto the room.
 //
 // usage:  node scenarios/plainwall.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

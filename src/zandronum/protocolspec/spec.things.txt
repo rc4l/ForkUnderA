@@ -321,6 +321,11 @@ Command SetThingSize
 	If (sizeflags & ACTORSIZE_HITHEIGHT)
 		Long hitheight
 	EndIf
+
+	# [MGOOOOOO] features/hitshape: the attack hitbox's side count, debug-only like the extent above.
+	If (sizeflags & ACTORSIZE_HITSIDES)
+		Byte hitsides
+	EndIf
 EndCommand
 
 Command SetThingFloorClip

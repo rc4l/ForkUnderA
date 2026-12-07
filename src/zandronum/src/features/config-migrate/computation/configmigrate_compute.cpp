@@ -19,21 +19,48 @@ namespace
 		{ 2, "net_zstd_level" },   // [Doruk-Aksoy] Packet compression dropped from 12 to 1, so configs that saved 12 take the cheaper level.
 	};
 	const size_t kResetCount = sizeof(kResets) / sizeof(kResets[0]);
+
+	// [Doruk-Aksoy] One row per renamed section; a new row takes the next version.
+	const ConfigRename kRenames[] =
+	{
+		// [Doruk-Aksoy] uzdoom@8b0dd1376 -- Doom's IWADs file under doom.id, so their autoload sections move there.
+		{ 3, "doom.doom1.bfg.Autoload", "doom.id.doom1.bfg.Autoload" },
+		{ 3, "doom.doom1.ultimate.Autoload", "doom.id.doom1.ultimate.Autoload" },
+		{ 3, "doom.doom1.registered.Autoload", "doom.id.doom1.registered.Autoload" },
+		{ 3, "doom.doom2.tnt.Autoload", "doom.id.doom2.tnt.Autoload" },
+		{ 3, "doom.doom2.plutonia.Autoload", "doom.id.doom2.plutonia.Autoload" },
+		{ 3, "doom.doom2.bfg.Autoload", "doom.id.doom2.bfg.Autoload" },
+		{ 3, "doom.doom2.commercial.Autoload", "doom.id.doom2.commercial.Autoload" },
+	};
+	const size_t kRenameCount = sizeof(kRenames) / sizeof(kRenames[0]);
+
+	// [Doruk-Aksoy] The highest version among a table's rows.
+	template <class Row> int MaxVersion(const Row *table, size_t count)
+	{
+		int version = 0;
+		for (size_t i = 0; i < count; i++)
+		{
+			if (table[i].version > version) version = table[i].version;
+		}
+		return version;
+	}
 }
 
 int ComputeConfigVersion()
 {
-	return ComputeConfigVersion(kResets, kResetCount);
+	const int resets = ComputeConfigVersion(kResets, kResetCount);
+	const int renames = ComputeConfigVersion(kRenames, kRenameCount);
+	return resets > renames ? resets : renames;
 }
 
 int ComputeConfigVersion(const ConfigReset *table, size_t count)
 {
-	int version = 0;
-	for (size_t i = 0; i < count; i++)
-	{
-		if (table[i].version > version) version = table[i].version;
-	}
-	return version;
+	return MaxVersion(table, count);
+}
+
+int ComputeConfigVersion(const ConfigRename *table, size_t count)
+{
+	return MaxVersion(table, count);
 }
 
 int ComputeConfigLastVersion(const char *saved)
@@ -62,6 +89,21 @@ std::vector<const char *> ComputeConfigResets(const ConfigReset *table, size_t c
 			if (strcmp(name, table[i].cvar) == 0) { seen = true; break; }
 		}
 		if (!seen) out.push_back(table[i].cvar);
+	}
+	return out;
+}
+
+std::vector<ConfigRename> ComputeConfigRenames(int lastVersion)
+{
+	return ComputeConfigRenames(kRenames, kRenameCount, lastVersion);
+}
+
+std::vector<ConfigRename> ComputeConfigRenames(const ConfigRename *table, size_t count, int lastVersion)
+{
+	std::vector<ConfigRename> out;
+	for (size_t i = 0; i < count; i++)
+	{
+		if (table[i].version > lastVersion) out.push_back(table[i]);
 	}
 	return out;
 }

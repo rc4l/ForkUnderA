@@ -6,8 +6,9 @@
 #include "features/gamecopy/players.h"   // [rc4l] CameraOf
 #include "features/gamecopy/tintsubject.h"   // [rc4l] TintSubject
 #include "features/levelmesh/levelmesh.h"   // [rc4l] LightListBottom
-#include "features/frame/computation/oracle_compute.h"   // [rc4l] OracleTally
 #include <atomic>
+#include <cfloat>   // [Doruk-Aksoy] FLT_MAX
+#include <cstdint>  // [Doruk-Aksoy] uint32_t
 #include "features/jobs/jobs.h"   // [rc4l] the pool BuildSprites derives on
 #include "features/jobs/computation/joinparts_compute.h"   // [Doruk-Aksoy] Padded, each lane's chunk on lines of its own
 
@@ -56,9 +57,6 @@
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeModelPerPixelLight
 
 #include <string.h>
-#include <map>
-#include <set>
-#include <tuple>
 #include <vector>
 #include "features/telemetry/telemetry.h"
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] an actor's fua_Material row
@@ -90,8 +88,6 @@ EXTERN_CVAR(Bool, r_billboard_faces_camera)
 EXTERN_CVAR(Bool, r_force_cambbpref)
 EXTERN_CVAR(Float, transsouls)
 
-// [rc4l] Derive every sprite beside GL's and compare them bit for bit, counting what differs for fua_sprite_report.
-CVAR(Bool, fua_sprite_check, false, CVAR_FUA_DEV_MODE)
 
 using zx::levelmesh::MeshPiece;
 using zx::levelmesh::MeshVertex;
@@ -413,14 +409,20 @@ static int ModelTranslationOf(const ActorRecord *thing, const FSpriteModelFrame 
 	return (model->flags & MDL_IGNORETRANSLATION) ? 0 : int(thing->Translation);
 }
 
-static void DeriveModel(const ActorRecord *thing, const Subject &s, const Look &l, bool checked)
+static void DeriveModel(const ActorRecord *thing, const Subject &s, const Look &l)
 {
 	MeshPiece look;
 	float modelToWorld[16];
 	ModelLookOf(thing, s, l, look, modelToWorld);
-	zx::levelmesh::ModelCaptureBegin(look, modelToWorld, thing->who, checked ? zx::levelmesh::kModelChecked : zx::levelmesh::kModelDraw);
+	zx::levelmesh::ModelCaptureBegin(look, modelToWorld);
 	CaptureModelFrames(s.model, thing->state, thing->tics, thing->type, ModelTranslationOf(thing, s.model));
 	zx::levelmesh::ModelCaptureEnd();
+}
+
+// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the angle its rotation is picked by from the view's angle to it, turned by its SpriteRotation or fixed at its SpriteAngle.
+static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t viewToActor)
+{
+	return zx::sprites::ComputeSpriteViewAngle(viewToActor, thing->angle, thing->spriteAngleLock, thing->spriteAngle, thing->spriteRotation);
 }
 
 // [rc4l] Derive an actor's sprite as GLSprite::Process and Draw do: the pieces drawn, 0 for none; on a worker thread (`lane`), -1 when its material is not made yet, which only the main thread may do.
@@ -429,15 +431,18 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const zx::viewsetup::SpriteViewProvider &view = zx::viewsetup::SpriteView();
 	const int spritenum = s.spritenum;
 	const fixed_t scaleX = s.scaleX, scaleY = s.scaleY, thingx = s.thingx, thingy = s.thingy, frac = s.frac;
-	const float x = s.x, y = s.y, z = s.z;
+	const int type = thing->renderflags & RF_SPRITETYPEMASK;
+	if (type != RF_FACESPRITE && type != RF_WALLSPRITE && type != RF_FLOORSPRITE) return 0;
+	const bool flat = type == RF_FLOORSPRITE;
+	// [Doruk-Aksoy] UZDoom sinks only a face sprite by its floor clip, wall and flat sprites being level geometry.
+	const float x = s.x, y = s.y, z = type == RF_FACESPRITE ? s.z : s.z + FIXED2FLOAT(thing->floorclip);
 
 	// [rc4l] The rotation the viewer sees, as GL picks it.
+	// [Doruk-Aksoy] uzdoom@d3ef3b585b: a flat sprite always takes its first rotation unless +SPRITEANGLE.
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, R_PointToAngle(s.rotx, s.roty) - thing->angle, thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(spritenum, thing->frame, SpriteViewAngle(thing, R_PointToAngle(s.rotx, s.roty)), thing->renderflags, &mirror,
+		flat && !thing->spriteAngleLock ? 0 : -1);
 	if (!patch.isValid()) return 0;
-	const int type = thing->renderflags & RF_SPRITETYPEMASK;
-	// [rc4l] A floor sprite leaves GL's quad unset, so it is not drawn here either.
-	if (type != RF_FACESPRITE && type != RF_WALLSPRITE) return 0;
 	// [Doruk-Aksoy] Whether the tic stream may carry it, a face sprite of one band whose picture only the shader's turn and slide change within the tic; the tic derive draws nothing else.
 	const extsector_t::xfloorcopy &xfloors = thing->Sector->e->rcXFloor;
 	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
@@ -562,16 +567,17 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const TArray<lightlist_t> &lightlist = thing->Sector->e->rcXFloor.lightlist;
 	const bool xyProcess = !(thing->renderflags & RF_FORCEYBILLBOARD) && type == RF_FACESPRITE && zx::gamecopy::CameraOf(consoleplayer) != NULL &&
 		(r_billboard_mode == 1 || thing->renderflags & RF_FORCEXYBILLBOARD);
-	if (xyProcess || lightlist.Size() == 0 || gl_fixedcolormap || fullbright)
+	// [Doruk-Aksoy] A flat sprite lies at one height, so it takes the one band holding it.
+	if (xyProcess || flat || lightlist.Size() == 0 || gl_fixedcolormap || fullbright)
 	{
 		Band &b = bands[nbands++];
 		b.z1 = e.z1; b.z2 = e.z2; b.vt = fi.vt; b.vb = fi.vb; b.light = lightlevel; b.cm = cm;
-		if (xyProcess && !gl_fixedcolormap && !fullbright)
+		if ((xyProcess || flat) && !gl_fixedcolormap && !fullbright)
 		{
 			float bottoms[kMaxBands];
 			const int n = LightListBottoms(thing, thing->Sector, bottoms, kMaxBands);
 			// [rc4l] GL measures from the actor's y, not its z, and in raw 16.16 units; kept so the two agree.
-			const int entry = ComputeSpriteColorEntry(e.z2, float(thing->y + (thing->height >> 1)), bottoms, n);
+			const int entry = flat ? ComputeSpriteColorEntry(-FLT_MAX, z, bottoms, n) : ComputeSpriteColorEntry(e.z2, float(thing->y + (thing->height >> 1)), bottoms, n);
 			if (entry >= 0) TakeListLight(lightlist[entry], false, b.light, b.cm);
 		}
 	}
@@ -624,9 +630,14 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		const bool gpuMove = g_ticDerive;
 		// [Doruk-Aksoy] A roll turns about the actor's origin, as UZDoom's, unless +ROLLCENTER keeps it about the sprite's middle.
 		const float rollOrigin[3] = { x, y, z };
-		ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
-			face && !gpuMove ? camera : nullptr, c);
-		for (int k = 0; k < 4 && offset; k++)
+		// [Doruk-Aksoy] uzdoom@66d20726c2: a flat sprite turns by its own yaw, pitch and roll and takes no sprite offset.
+		if (flat)
+			ComputeFlatSpriteCorners(x, y, z, r, zx::SpriteRollToDegrees(thing->angle), zx::SpriteRollToDegrees((uint32_t)thing->pitch.Raw()),
+				zx::ComputeSpriteRollDegrees(thing->PrevRoll, thing->roll, frac.Raw()), (thing->renderflags & RF_ROLLCENTER) != 0, c);
+		else
+			ComputeSpriteCorners(be, xyDraw && !gpuMove, roll, viewYaw, viewPitch, rollDegrees, (thing->renderflags & RF_ROLLCENTER) ? nullptr : rollOrigin, glset.pixelstretch,
+				face && !gpuMove ? camera : nullptr, c);
+		for (int k = 0; k < 4 && offset && !flat; k++)
 			for (int a = 0; a < 3; a++) c[k][a] += shift[a];
 
 		SpritePiece &p = out[drawn++];
@@ -665,6 +676,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.blendMode = ComputeSpriteBlendMode(so.style.blendOp, so.style.destAlpha, so.trans);
 		mp.sortX = x; mp.sortY = y; mp.sortZ = z;
 		mp.quad = true;
+		// [Doruk-Aksoy] uzdoom@a3ae05299b: a flat sprite takes the depth bias a decal does, off the floor it lies on.
+		mp.depthBias = flat;
 		mp.gpuEligible = eligible;
 		mp.sortWho = zx::gamecopy::IndexOf(thing);
 		if (gpuMove)
@@ -818,131 +831,6 @@ static bool DeriveParticle(particle_t *particle, const ParticleSector &room, con
 	return true;
 }
 
-// [rc4l] The check against GL.
-
-struct Noted
-{
-	const void *who;
-	bool particle;
-	MeshPiece piece;
-	std::vector<MeshVertex> verts;
-};
-static std::vector<Noted> g_gl, g_ours;
-static zx::frame::OracleTally g_check;   // [rc4l] actors compared, and how many differed
-static int g_onlyGL = 0, g_onlyOurs = 0;
-// [rc4l] Model surfaces among the pieces compared, so a clean report is known to have had models in it.
-static int g_checkedModelSurfaces = 0;
-
-static void Note(std::vector<Noted> &list, const void *who, bool particle, const MeshPiece &piece, const MeshVertex *verts, int count)
-{
-	Noted n;
-	n.who = who;
-	n.particle = particle;
-	n.piece = piece;
-	n.verts.assign(verts, verts + count);
-	list.push_back(n);
-}
-
-void NoteGLSprite(const void *who, bool particle, const MeshPiece &piece, const MeshVertex *verts, int count)
-{
-	if (fua_sprite_check) Note(g_gl, who, particle, piece, verts, count);
-}
-
-void NoteDerivedSprite(const void *who, const MeshPiece &piece, const MeshVertex *verts, int count)
-{
-	if (fua_sprite_check) Note(g_ours, who, false, piece, verts, count);
-}
-
-static bool Same(float a, float b) { return memcmp(&a, &b, sizeof(float)) == 0; }
-
-// [rc4l] The fields the backend reads from a sprite piece or model surface, compared bit for bit; the first that differs, or NULL.
-static const char *Differs(const Noted &a, const Noted &b)
-{
-	const MeshPiece &x = a.piece, &y = b.piece;
-	if (x.material != y.material) return "material";
-	if (a.verts.size() != b.verts.size()) return "vertex count";
-	for (size_t i = 0; i < a.verts.size(); i++)
-		if (!Same(a.verts[i].x, b.verts[i].x) || !Same(a.verts[i].y, b.verts[i].y) || !Same(a.verts[i].z, b.verts[i].z)) return "corner";
-	for (size_t i = 0; i < a.verts.size(); i++)
-		if (!Same(a.verts[i].u, b.verts[i].u) || !Same(a.verts[i].v, b.verts[i].v)) return "uv";
-	if (x.lightLevel != y.lightLevel || x.lightColor != y.lightColor || x.fadeColor != y.fadeColor) return "light";
-	if (!Same(x.colorR, y.colorR) || !Same(x.colorG, y.colorG) || !Same(x.colorB, y.colorB) || !Same(x.softLight, y.softLight) ||
-	    !Same(x.fogDensity, y.fogDensity) || x.fogColor != y.fogColor || x.fogMode != y.fogMode || x.desaturation != y.desaturation) return "shading";
-	if (!Same(x.dynR, y.dynR) || !Same(x.dynG, y.dynG) || !Same(x.dynB, y.dynB)) return "dynamic light";
-	if (x.translation != y.translation) return "translation";
-	if (!Same(x.alpha, y.alpha) || x.blendMode != y.blendMode) return "style";
-	if (!Same(x.sortX, y.sortX) || !Same(x.sortY, y.sortY) || !Same(x.sortZ, y.sortZ)) return "sort point";
-	if (x.mirrorView != y.mirrorView || x.stackSlot != y.stackSlot) return "walk";
-	if (x.solid != y.solid) return "solid";
-	if (x.cullFace != y.cullFace) return "cull";
-	if (x.stencil != y.stencil) return "stencil";
-	if (x.alphaTest != y.alphaTest) return "alpha test";
-	return NULL;
-}
-
-// [rc4l] The record of the actor the check noted, for its report.
-static const ActorRecord *RecordOf(const void *who)
-{
-	int count;
-	const ActorRecord *recs = zx::gamecopy::Actors(count);
-	for (int i = 0; i < count; i++) if (recs[i].who == who) return &recs[i];
-	return NULL;
-}
-
-void CheckFrameSprites()
-{
-	if (!fua_sprite_check) { g_gl.clear(); g_ours.clear(); return; }
-	// [rc4l] Both lists are in actor order within an actor and a walk; match each actor's run of pieces in one walk against the other's in the same walk, so a mirror's view of an actor is not held against the player's.
-	typedef std::tuple<const void *, int, int> RunKey;
-	const auto keyOf = [](const Noted &n) { return RunKey(n.who, n.piece.mirrorView, n.piece.stackSlot); };
-	std::map<RunKey, unsigned> glFirst;
-	for (unsigned i = 0; i < g_gl.size(); i++) glFirst.insert(std::make_pair(keyOf(g_gl[i]), i));
-	std::set<RunKey> seen;
-	for (unsigned i = 0; i < g_ours.size(); i++) if (!g_ours[i].piece.quad) g_checkedModelSurfaces++;
-	for (unsigned i = 0; i < g_ours.size(); )
-	{
-		const RunKey key = keyOf(g_ours[i]);
-		const void *a = g_ours[i].who;
-		unsigned j = i;
-		while (j < g_ours.size() && keyOf(g_ours[j]) == key) j++;
-		seen.insert(key);
-		const auto first = glFirst.find(key);
-		// [rc4l] An actor GL's walk did not reach but the frustum sweep did is not GL's to compare, so it is only counted.
-		if (first == glFirst.end()) { g_onlyOurs++; i = j; continue; }
-		g_check.checked++;
-		unsigned k = first->second, n = 0;
-		const char *why = NULL;
-		for (; k < g_gl.size() && keyOf(g_gl[k]) == key; k++, n++)
-		{
-			if (i + n >= j) { why = "piece count"; break; }
-			why = Differs(g_gl[k], g_ours[i + n]);
-			if (why) break;
-		}
-		if (!why && i + n != j) why = "piece count";
-		if (why)
-		{
-			if (zx::frame::ComputeOracleDiffer(g_check, 12))
-			{
-				const MeshVertex none = {};
-				const MeshVertex &gp = g_gl[first->second].verts.empty() ? none : g_gl[first->second].verts[0];
-				const MeshVertex &op = g_ours[i].verts.empty() ? none : g_ours[i].verts[0];
-				const bool part = g_ours[i].particle;
-				const ActorRecord *rec = part ? NULL : RecordOf(a);
-				zx::frame::ComputeOracleNote(g_check, "  %s at (%.0f, %.0f): %s; GL corner %.9g %.9g %.9g, ours %.9g %.9g %.9g\n",
-					part ? "particle" : rec != NULL ? rec->type->TypeName.GetChars() : "actor",
-					FIXED2FLOAT(part ? ((const particle_t *)a)->x : rec != NULL ? rec->x : 0),
-					FIXED2FLOAT(part ? ((const particle_t *)a)->y : rec != NULL ? rec->y : 0), why,
-					gp.x, gp.z, gp.y, op.x, op.z, op.y);
-			}
-		}
-		i = j;
-	}
-	for (unsigned i = 0; i < g_gl.size(); i++)
-		if (seen.insert(keyOf(g_gl[i])).second) g_onlyGL++;
-	g_gl.clear();
-	g_ours.clear();
-}
-
 void BuildSprite(const ActorRecord &record)
 {
 	const ActorRecord *thing = &record;
@@ -951,15 +839,12 @@ void BuildSprite(const ActorRecord &record)
 	if (s.model != NULL)
 	{
 		Look l;
-		if (LookOf(thing, s, false, false, l)) DeriveModel(thing, s, l, fua_sprite_check);
+		if (LookOf(thing, s, false, false, l)) DeriveModel(thing, s, l);
 		return;
 	}
 	// [rc4l] Kept between actors: constructing sixteen records an actor cost more than deriving it.
 	static SpritePiece pieces[kMaxPieces];
 	const int n = DeriveSprite(thing, s, pieces, kMaxPieces);
-	// [rc4l] GL reports a sprite once, before its fog layer, so the check compares that piece alone.
-	if (fua_sprite_check)
-		for (int i = 0; i < n; i++) if (!pieces[i].piece.fogPass) Note(g_ours, thing->who, false, pieces[i].piece, pieces[i].quad, 4);
 	if (!zx::levelmesh::DynamicCaptureActive()) return;
 	for (int i = 0; i < n; i++) zx::levelmesh::DynAppend(pieces[i].quad, 4, pieces[i].piece);
 }
@@ -1009,7 +894,7 @@ static bool DeriveLaneModel(const ActorRecord *thing, const Subject &s, SpriteCh
 	ModelLookOf(thing, s, l, m.look, m.matrix);
 	m.firstSurface = (unsigned)store.surfaces.size();
 	if (!ResolveModelFrames(s.model, thing->state, thing->tics, thing->type, ModelTranslationOf(thing, s.model), m.matrix, store.surfaces, store.verts,
-		!fua_sprite_check, m.look.flatSurface)) return false;
+		m.look.flatSurface)) return false;
 	m.surfaces = (unsigned)store.surfaces.size() - m.firstSurface;
 	ls.model = (int)store.models.size();
 	store.models.push_back(m);
@@ -1017,9 +902,9 @@ static bool DeriveLaneModel(const ActorRecord *thing, const Subject &s, SpriteCh
 }
 
 // [Doruk-Aksoy] A lane's model handed to the capture as DeriveModel hands its own.
-static void EmitLaneModel(const LaneModels &c, const LaneModel &m, const void *who)
+static void EmitLaneModel(const LaneModels &c, const LaneModel &m)
 {
-	zx::levelmesh::ModelCaptureBegin(m.look, m.matrix, who, fua_sprite_check ? zx::levelmesh::kModelChecked : zx::levelmesh::kModelDraw);
+	zx::levelmesh::ModelCaptureBegin(m.look, m.matrix);
 	for (unsigned k = 0; k < m.surfaces; k++)
 	{
 		const ResolvedModelSurface &f = c.surfaces[m.firstSurface + k];
@@ -1080,7 +965,6 @@ struct PlaceItem
 	const SpritePiece *quad;   // [Doruk-Aksoy] NULL for a model
 	const LaneModels *store;
 	int model;
-	const void *who;
 	unsigned piece, vert;
 	int matrix;
 	unsigned surfaces, verts, triangles;   // [Doruk-Aksoy] a model's, from ModelExtent
@@ -1162,13 +1046,12 @@ static void PlaceItems(std::vector<PlaceItem> &items)
 	}
 	const zx::levelmesh::ModelPlacing placing = zx::levelmesh::ModelPlacingNow();
 	zx::levelmesh::DynQuadRun at;
-	// [Doruk-Aksoy] fua_sprite_check notes each model surface as the capture hands it over, so it keeps the one-at-a-time path.
-	if (n < kPlaceAlone || (models && (fua_sprite_check || !placing.active)) || !zx::levelmesh::DynReserve(verts, pieces, at))
+	if (n < kPlaceAlone || (models && !placing.active) || !zx::levelmesh::DynReserve(verts, pieces, at))
 	{
 		for (const PlaceItem &it : items)
 		{
 			if (it.quad != NULL) zx::levelmesh::DynAppend(it.quad->quad, 4, it.quad->piece);
-			else EmitLaneModel(*it.store, it.store->models[it.model], it.who);
+			else EmitLaneModel(*it.store, it.store->models[it.model]);
 		}
 		return;
 	}
@@ -1212,8 +1095,8 @@ void BuildSprites(const ActorRecord *const *things, int count)
 				BuildSprite(*things[c * kSpriteChunk + (int)k]);
 			}
 			else if (!capture) continue;
-			else if (ls.model >= 0) run.push_back(PlaceItem{ NULL, chunk.models.get(), ls.model, things[c * kSpriteChunk + (int)k]->who, 0, 0, -1, 0, 0, 0 });
-			else for (int i = 0; i < ls.count; i++) run.push_back(PlaceItem{ &chunk.pieces[ls.first + i], NULL, -1, NULL, 0, 0, -1, 0, 0, 0 });
+			else if (ls.model >= 0) run.push_back(PlaceItem{ NULL, chunk.models.get(), ls.model, 0, 0, -1, 0, 0, 0 });
+			else for (int i = 0; i < ls.count; i++) run.push_back(PlaceItem{ &chunk.pieces[ls.first + i], NULL, -1, 0, 0, -1, 0, 0, 0 });
 		}
 	}
 	PlaceItems(run);
@@ -1343,7 +1226,7 @@ static bool TicPieceHolds(const ActorRecord *thing, const MeshPiece &p)
 	const fixed_t ry = thing->PrevY + FixedMul(r_ActorFrac, thing->y - thing->PrevY);
 	if (ViewRejects(thing, thing->shownSprite, rx, ry)) return false;
 	bool mirror = false;
-	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, R_PointToAngle(rx, ry) - thing->angle, thing->renderflags, &mirror);
+	const FTextureID patch = gl_GetActorSpriteFrame(thing->shownSprite, thing->frame, SpriteViewAngle(thing, R_PointToAngle(rx, ry)), thing->renderflags, &mirror);
 	return patch.GetIndex() * 2 + (mirror ? 1 : 0) == p.gpuPatch;
 }
 
@@ -1395,7 +1278,6 @@ void SplitFrameSprites(const ActorRecord *const *things, int count)
 struct QueuedParticle
 {
 	particle_t *particle;
-	const void *who;
 	ParticleSector sector;
 };
 
@@ -1405,9 +1287,9 @@ static std::vector<unsigned char> g_particleDrawn;
 // [Doruk-Aksoy] Particles a lane derives at a time.
 static const int kParticleChunk = 64;
 
-void QueueParticle(particle_t *particle, const void *who, sector_t *sector)
+void QueueParticle(particle_t *particle, sector_t *sector)
 {
-	const QueuedParticle q = { particle, who, CaptureParticleSector(sector) };
+	const QueuedParticle q = { particle, CaptureParticleSector(sector) };
 	g_queuedParticles.push_back(q);
 }
 
@@ -1434,35 +1316,12 @@ void BuildQueuedParticles()
 		{
 			if (!g_particleDrawn[i]) continue;
 			const SpritePiece &p = g_particlePieces[i];
-			if (fua_sprite_check) Note(g_ours, g_queuedParticles[i].who, true, p.piece, p.quad, 4);
-			if (capture) run.push_back(PlaceItem{ &p, NULL, -1, NULL, 0, 0, -1, 0, 0, 0 });
+			if (capture) run.push_back(PlaceItem{ &p, NULL, -1, 0, 0, -1, 0, 0, 0 });
 		}
 		PlaceItems(run);
 		for (size_t i = 0; i < run.size(); i++) zx::levelmesh::CountParticle();
 	}
 	g_queuedParticles.clear();
 }
-
-}} // namespace zx::sprites
-
-DEV_MODE_CCMD( fua_sprite_report )
-{
-	const zx::frame::OracleTally &t = zx::sprites::g_check;
-	Printf( "sprites: %d actors derived beside GL (%d model surfaces), %d differed (%d only ours, %d only GL's)\n%s",
-		t.checked, zx::sprites::g_checkedModelSurfaces, t.differed, zx::sprites::g_onlyOurs, zx::sprites::g_onlyGL, t.firsts.c_str( ) );
-	zx::frame::ComputeOracleReset( zx::sprites::g_check );
-	zx::sprites::g_onlyOurs = zx::sprites::g_onlyGL = 0;
-	zx::sprites::g_checkedModelSurfaces = 0;
-}
-
-namespace zx { namespace sprites {
-
-// [rc4l] The model capture's pieces reach fua_sprite_check through its listener, since the capture is below the sprites.
-static void HearModelPiece(const void *who, bool fromGL, const MeshPiece &piece, const MeshVertex *verts, int count)
-{
-	if (fromGL) NoteGLSprite(who, false, piece, verts, count);
-	else NoteDerivedSprite(who, piece, verts, count);
-}
-static const bool s_hearingModels = (zx::levelmesh::SetModelPieceListener(&HearModelPiece), true);
 
 }} // namespace zx::sprites

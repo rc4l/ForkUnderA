@@ -54,6 +54,10 @@ Game data:
                                lineage. Script and definition lumps are GPL v3
                                unless a lump states otherwise.
 
+  lights.pk3                   UZDoom's stock dynamic light definitions, text
+                               GLDEFS lumps from the GZDoom/UZDoom lineage under
+                               GPL v3, plus ours for Skulltag's actors.
+
   skulltag_actors.pk3          Skulltag-derived actor definitions and sprites.
                                The Skulltag licence above covers "source and
                                binary form" and does not explicitly reach

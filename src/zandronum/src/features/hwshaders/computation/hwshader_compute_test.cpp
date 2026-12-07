@@ -158,12 +158,13 @@ TEST(HwShader, AProgramBlockGivesGLsNamesAndFillsItsMaterial)
 	EXPECT_TRUE(Has(b, "layout(location = 23) flat in vec4 vModel0;\n"));
 	EXPECT_TRUE(Has(b, "layout(location = 26) flat in vec4 vModel3;\n"));
 	EXPECT_TRUE(Has(b, "#define uSpecularMaterial fuaSpecularMaterial()\n#define vWorldNormal vec4(fuaWorldNormal(), 0.0)\nA\n#undef texture2D\n"));
-	EXPECT_TRUE(Has(b, "    if (vWarp.x < 2.5) return fuaTexMode(fuaTexel(fuaUV));\n"));
+	EXPECT_TRUE(Has(b, "    if (vWarp.x < 2.5 || fuaPlainShade) return fuaTexMode(fuaTexel(fuaUV));\n"));
 	EXPECT_TRUE(Has(b, "    timer = uFrame.x * vWarp.y;\n"));
 	EXPECT_TRUE(Has(b, "    material.Base = fuaProcessTexel_4();\n    material.Normal = ApplyNormalMap(vTexCoord.st);\n    material.Bright = fuaBrightTexel(vTexCoord.st);\n"));
 	EXPECT_TRUE(Has(b, "    fuaMat = fuaMaterialOf(fuaUV);\n    return fuaMat.Base;\n"));
 	EXPECT_TRUE(Has(b, "float fuaSurfaceAlpha() { return vLightParm.z; }\n"));
-	EXPECT_TRUE(Has(b, "vec3 fuaSurfaceShade(vec4 t) { if (vWarp.x < 2.5) return fuaShade(t.rgb); fuaMat.Base = t; return fuaShadeMaterial(fuaMat, 0, true); }\n"));
+	// [Doruk-Aksoy] A warped piece, or a jagged-fuzz one (fuaPlainShade), shades plain through the program's one fuaShade.
+	EXPECT_TRUE(Has(b, "vec3 fuaSurfaceShade(vec4 t) { if (vWarp.x < 2.5 || fuaPlainShade) return fuaShade(t.rgb); fuaMat.Base = t; return fuaShadeMaterial(fuaMat, 0, true); }\n"));
 	// [Doruk-Aksoy] Without a ProcessLight the hook hands the light back as it came.
 	EXPECT_TRUE(Has(b, "vec4 fuaLight4(vec4 color) { return color; }\n"));
 	EXPECT_TRUE(Has(b, "vec3 fuaUserLight(vec3 color) { return fuaLight4(vec4(color, vLightParm.z)).rgb; }\n"));
@@ -176,10 +177,10 @@ TEST(HwShader, AProgramBlockGivesGLsNamesAndFillsItsMaterial)
 TEST(HwShader, AZandronumProcessIsHandedTheLightAndIsFinal)
 {
 	const std::string old = ComputeUserProgramBlock(kSceneProgram, "B\n", SpecOf(kEntryProcessFinal, kLightOld), 0);
-	EXPECT_TRUE(Has(old, "    if (vWarp.x < 2.5) return fuaTexMode(fuaTexel(fuaUV));\n"));
+	EXPECT_TRUE(Has(old, "    if (vWarp.x < 2.5 || fuaPlainShade) return fuaTexMode(fuaTexel(fuaUV));\n"));
 	EXPECT_TRUE(Has(old, "    return fuaProcess_0(vec4(fuaProcessLight(), vLightParm.z));\n"));
 	EXPECT_TRUE(Has(old, "float fuaSurfaceAlpha() { return vWarp.x < 2.5 ? vLightParm.z : 1.0; }\n"));
-	EXPECT_TRUE(Has(old, "vec3 fuaSurfaceShade(vec4 t) { return vWarp.x < 2.5 ? fuaShade(t.rgb) : fuaShadeFinal(t.rgb); }\n"));
+	EXPECT_TRUE(Has(old, "vec3 fuaSurfaceShade(vec4 t) { return vWarp.x < 2.5 || fuaPlainShade ? fuaShade(t.rgb) : fuaShadeFinal(t.rgb); }\n"));
 	// [Doruk-Aksoy] Its ProcessLight is handed the light, as 3.3's main.fp called it before the dynamic lights.
 	EXPECT_TRUE(Has(old, "vec4 fuaLight4(vec4 color) { return fuaProcessLight_0(color); }\n"));
 	EXPECT_FALSE(Has(old, "fuaProcessTexel_"));
@@ -329,16 +330,6 @@ TEST(HwShader, EachKindHasItsOwnMarker)
 	EXPECT_FALSE(Has(twoD, scene));
 }
 
-// [Doruk-Aksoy] GL's 2D draw takes a GLDEFS shader's material shader and the default for anything else, a warp or a brightmap included.
-TEST(HwShader, A2DDrawTakesOnlyAUserShader)
-{
-	EXPECT_EQ(-1, ComputeDrawTextureShader(kFirstUserShader));
-	EXPECT_EQ(-1, ComputeDrawTextureShader(kFirstUserShader + 5));
-	EXPECT_EQ(0, ComputeDrawTextureShader(0));
-	EXPECT_EQ(0, ComputeDrawTextureShader(3));
-	EXPECT_EQ(0, ComputeDrawTextureShader(kFirstUserShader - 1));
-}
-
 TEST(HwShader, TheBlockReplacesTheMarkersLine)
 {
 	EXPECT_EQ("a\nBLOCK\nc\n", ComputeSpliceShaderBlock("a\n  //MARK x\nc\n", "//MARK", "BLOCK\n"));
@@ -423,35 +414,6 @@ TEST(HwShader, AProcessLightingValueIsReadInAnyCase)
 	EXPECT_EQ(kLightingUZDoom, l);
 }
 
-// [Doruk-Aksoy] GL's main.fp is told an old entry's lighting by a define, and nothing for the rest.
-TEST(HwShader, GLIsToldAnOldEntrysLightingByADefine)
-{
-	EXPECT_STREQ("", ComputeGLEntryDefine(kEntryTexel));
-	EXPECT_STREQ("#define FUA_PROCESS_UZDOOM\n", ComputeGLEntryDefine(kEntryProcessLit));
-	EXPECT_STREQ("#define FUA_PROCESS_ZANDRONUM\n", ComputeGLEntryDefine(kEntryProcessFinal));
-	EXPECT_STREQ("", ComputeGLEntryDefine(kEntrySetupMaterial));
-}
-
-// [Doruk-Aksoy] GL, a test fixture now, runs the old entries and defines but refuses UZDoom's materials, texture coordinates, textures and types.
-TEST(HwShader, GLRefusesWhatOnlyVulkanRuns)
-{
-	const UserShaderKey plain = KeyOf("a.fp");
-	for (ProgramEntry e : { kEntryTexel, kEntryProcessLit, kEntryProcessFinal }) EXPECT_EQ(nullptr, ComputeGLRefusal(plain, e)) << e;
-	for (ProgramEntry e : { kEntryTexCoord, kEntrySetupMaterial, kEntryProcessMaterial }) EXPECT_NE(nullptr, ComputeGLRefusal(plain, e)) << e;
-	UserShaderKey textured = plain;
-	textured.textures = { "noise" };
-	EXPECT_NE(nullptr, ComputeGLRefusal(textured, kEntryTexel));
-	UserShaderKey typed = plain;
-	typed.type = kMaterialPBR;
-	EXPECT_NE(nullptr, ComputeGLRefusal(typed, kEntryTexel));
-	UserShaderKey defined = plain;
-	defined.defines = { { "A", "1" } };
-	EXPECT_EQ(nullptr, ComputeGLRefusal(defined, kEntryTexel));
-	UserShaderKey uniformed = plain;
-	uniformed.uniforms.push_back(ShaderUniform());
-	EXPECT_NE(nullptr, ComputeGLRefusal(uniformed, kEntryTexel));
-}
-
 namespace {
 
 // [Doruk-Aksoy] A uniform as a set gives it.
@@ -484,7 +446,7 @@ TEST(HwShader, AUniformNamesItsSharedVec4)
 	EXPECT_STREQ("float", ComputeUniformTypeName(UniformOf("z", 0, false, 0)));
 }
 
-// [Doruk-Aksoy] An actor's uniform reads its row, an int as a float, and a fua_Material's key is its own, refused on GL.
+// [Doruk-Aksoy] An actor's uniform reads its row, an int as a float, and a fua_Material's key is its own.
 TEST(HwShader, AnActorsUniformReadsItsRow)
 {
 	ShaderUniform level = UniformOf("level", 1, false, 0), mode = UniformOf("mode", 1, true, 2), tint = UniformOf("tint", 3, false, 1);
@@ -493,7 +455,6 @@ TEST(HwShader, AnActorsUniformReadsItsRow)
 	UserShaderKey a = KeyOf("a.fp"), b = a;
 	b.actorMaterial = 0;
 	EXPECT_FALSE(ComputeSameUserShader(a, b));
-	EXPECT_NE(nullptr, ComputeGLRefusal(b, kEntryTexel));
 	a.uniforms = { UniformOf("level", 1, false, 0) };
 	b = a;
 	b.uniforms[0].perActor = true;

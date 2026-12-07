@@ -1,4 +1,4 @@
-// [rc4l] modelstandalone's room at screenblocks 8, GL against Vulkan: exit 0 when Vulkan frames the view inside the view window above the status bar as GL's SetViewport does, rather than drawing the whole screen's view behind the border.
+// [rc4l] modelstandalone's room at screenblocks 8, UZDoom against ours: exit 0 when Vulkan frames the view inside the view window above the status bar as UZDoom's SetViewport does, rather than drawing the whole screen's view behind the border.
 //
 // usage:  node scenarios/viewwindow.mjs [port]
 import { runScenarioIfMain } from "../src/template.mjs";
@@ -11,7 +11,7 @@ export const BOXES = { MAP01: {
 } };
 
 const SMALL = ["screenblocks 8"];
-export const SIDES = [{ name: "gl", gl: true, commands: SMALL }, { name: "vk", commands: SMALL }];
+export const SIDES = [{ name: "uz", uzdoom: true, commands: SMALL }, { name: "vk", commands: SMALL }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "viewwindow", wad: buildModelStandaloneWad(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

@@ -1,10 +1,10 @@
-// [rc4l] The pistol as a HUD model (a voxel box through MODELDEF), GL against Vulkan beside GL, standalone and with no GL: exit 0 when each draws the box over the world where GL does, rather than dropping the weapon because only GL's own HUD model path drew it.
+// [rc4l] The pistol as a HUD model (a voxel box through MODELDEF), UZDoom against ours: exit 0 when ours draws the box over the world where UZDoom does.
 //
 // usage:  node scenarios/hudmodel.mjs [port]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { kvxBox } from "../src/kvx.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
-import { runScenarioIfMain } from "../src/template.mjs";
+import { runScenarioIfMain, uzdoomVsOurs } from "../src/template.mjs";
 
 // [rc4l] A plain room and a MODELDEF that puts a 16-unit voxel box, skinned plain green, on every frame of the pistol, 64 units ahead of the eye and below it.
 // [Doruk-Aksoy] `flags` are MODELDEF flag lines added to the model, and `behavior` the map's ACS.
@@ -35,8 +35,7 @@ export const BOXES = { MAP01: {
 
 // [rc4l] The harness hides the weapon everywhere, so each side shows it again.
 const WEAPON = ["r_drawplayersprites 1"];
-export const SIDES = [{ name: "gl", gl: true, commands: WEAPON }, { name: "vk", commands: WEAPON },
-  { name: "standalone", cvars: { fua_dg_standalone: 1 }, commands: WEAPON }, { name: "nogl", noGl: true, commands: WEAPON }];
+export const SIDES = uzdoomVsOurs({ commands: WEAPON });
 
 runScenarioIfMain(import.meta.url, () => ({ name: "hudmodel", wad: buildHudModelPk3(), maps: ["MAP01"],
   vantages: VANTAGES, boxes: BOXES, sides: SIDES }));

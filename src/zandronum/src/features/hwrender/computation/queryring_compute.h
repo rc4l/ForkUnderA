@@ -37,9 +37,6 @@ private:
 // [rc4l] A duration query's ticks at frequency as milliseconds, or -1 for a frequency of 0, which a query that never ran reports.
 double ComputeQueryMs(unsigned long long ticks, unsigned long long frequency);
 
-// [Doruk-Aksoy] A pass timed by a timestamp at each end, as on GL, whose duration queries cannot nest: the ticks between them, 0 where the end reads before the begin.
-unsigned long long ComputeStampTicks(unsigned long long begin, unsigned long long end);
-
 }} // namespace zx::hwrender
 
 #endif // ZX_QUERYRING_COMPUTE_H

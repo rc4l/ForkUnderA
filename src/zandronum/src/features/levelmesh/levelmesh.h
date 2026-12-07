@@ -23,8 +23,8 @@ namespace zx { namespace levelmesh {
 const int kVertexStrideBytes = 5 * 4;
 
 // Walk the loaded level and collect the static budget inputs, one per sidedef. Empty if no level is
-// loaded. Requires gl_PreprocessLevel to have run: side_t::numsegs comes from PrepareSegs and
-// vertex_t::numsectors from InitVertexData, so on a dedicated server (which skips PreprocessLevel)
+// loaded. Requires PrepareLevel (features/levelprep) to have run: side_t::numsegs comes from PrepareSegs and
+// vertex_t::numsectors from InitVertexData, so on a dedicated server (which skips PrepareLevel)
 // both read zero and the result understates -- CollectSideBudgets reports that via `preprocessed`.
 struct Collected
 {

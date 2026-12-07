@@ -235,6 +235,43 @@ ParticleSpawn ComputeAcsParticle(const int32_t *args, int count)
 	return p;
 }
 
+// [Doruk-Aksoy] Map units as 16.16 raw, held within an ACS fixed's range.
+static int32_t ParticleRaw(double units)
+{
+	return int32_t(std::lround(std::max(-32767.0, std::min(32767.0, units)) * 65536.0));
+}
+
+ParticleSpawn ComputeActorParticle(const ActorParticleArgs &args, double actorAngle)
+{
+	ParticleSpawn p;
+	p.spawn = args.lifetime != 0;
+	p.ttl = p.spawn ? std::max(1, std::min(255, args.lifetime)) : 0;
+	p.color = args.color & 0xFFFFFF;
+	p.bright = (args.flags & kSpfFullBright) != 0;
+	p.notimefreeze = (args.flags & kSpfNoTimeFreeze) != 0;
+	p.alpha = float(std::max(0.0, std::min(1.0, args.startalpha)));
+	p.fadestep = args.fadestep < 0 ? (p.spawn ? ComputeFadeFromTtl(p.ttl) : 0.f) : float(std::min(1.0, args.fadestep));
+	p.size = float(std::fabs(args.size));
+	p.sizestep = float(args.sizestep);
+	const double angle = (args.angle + ((args.flags & kSpfRelAng) ? actorAngle : 0)) * (3.14159265358979323846 / 180.0);
+	const double c = std::cos(angle), s = std::sin(angle);
+	// [Doruk-Aksoy] In relative mode a negative y is to the left, the inverse of absolute mode, as A_SpawnItemEx turns it.
+	const auto place = [c, s](const double *in, int32_t *out, bool relative) {
+		out[0] = ParticleRaw(relative ? in[0] * c + in[1] * s : in[0]);
+		out[1] = ParticleRaw(relative ? in[0] * s - in[1] * c : in[1]);
+		out[2] = ParticleRaw(in[2]);
+	};
+	place(args.off, p.pos, (args.flags & kSpfRelPos) != 0);
+	place(args.vel, p.vel, (args.flags & kSpfRelVel) != 0);
+	place(args.acc, p.acc, (args.flags & kSpfRelAccel) != 0);
+	return p;
+}
+
+bool ComputeParticleHeld(bool levelFrozen, bool notimefreeze)
+{
+	return levelFrozen && !notimefreeze;
+}
+
 bool ComputeParticleTic(ParticleLife &life)
 {
 	life.alpha -= life.fadestep;

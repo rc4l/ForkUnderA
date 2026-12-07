@@ -7,6 +7,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
+#include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
 #include "features/gamecopy/level.h"
 #include "features/gamecopy/particles.h"
 #include "features/gamecopy/decals.h"
@@ -20,6 +21,7 @@
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [rc4l] kTorchPower, kLightAmpPower
 #include "features/gamecopy/computation/recordlinks_compute.h"
 #include "features/gamecopy/computation/actorchains_compute.h"   // [Doruk-Aksoy] sector links from the walk of the actor list
+#include "features/gamecopy/computation/elementindex_compute.h"   // [Doruk-Aksoy] ComputeIndexIn, a sector pointer's index by address
 #include "features/gamecopy/computation/filldue_compute.h"
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/gamecopy/computation/prescan_compute.h"
@@ -1077,6 +1079,8 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.inventory = live.IsKindOf(RUNTIME_CLASS(AInventory));
 	player_t &me = players[consoleplayer];
 	out.cameraIcon = !(me.cheats & CF_CHASECAM) && me.camera != NULL && me.camera->player != NULL && &live == me.camera->player->pIcon;
+	// [MGOOOOOO] features/sticky: one stuck to the body the view is from is drawn at its StickHostAlpha there.
+	out.alpha = zx::sticky::ViewerAlpha(&live, me.camera);
 	// [Doruk-Aksoy] Its class's bob is read only for an actor that bobs, since that is a meta lookup.
 	const bool bobs = (live.flags2 & MF2_FLOATBOB) != 0;
 	out.bobPosition = bobs ? live.BobPosition() : 0;
@@ -1084,6 +1088,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.fillcolor = (live.RenderStyle.Flags & STYLEF_ColorIsFixed) ? live.Ext().fillcolor : 0;
 	out.attackRadius = live.GetAttackRadius();
 	out.attackHeight = live.GetAttackHeight();
+	out.attackSides = live.GetAttackSides();
 	const zx::gamecopy::TintSubject tint = zx::gamecopy::TintSubjectOf(&live);
 	out.playerBody = tint.playerBody;
 	out.tintActive = tint.active;
@@ -1095,6 +1100,9 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.viewPitch = ext.ViewPitch;
 	out.viewRoll = ext.ViewRoll;
 	out.absViewAngles = (live.flags8 & MF8_ABSVIEWANGLES) != 0;
+	out.spriteAngleLock = (live.flags7 & MF7_SPRITEANGLE) != 0;
+	out.spriteAngle = FLOAT2ANGLE(ext.SpriteAngle);
+	out.spriteRotation = FLOAT2ANGLE(ext.SpriteRotation);
 }
 
 const ActorRecord *Actors(int &count)
@@ -1228,7 +1236,8 @@ void AddScreenBlend(const ScreenBlendLayers &s, float blend[4])
 
 int SkyBoxOf(const sector_t *sector, int plane)
 {
-	const ptrdiff_t i = sector - sectors;
+	// [Doruk-Aksoy] By address, so a sector from outside sectors is none rather than an index GCC's division made up.
+	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
 	return i >= 0 && i * 2 + 1 < (ptrdiff_t)g_skyBoxes.size() ? g_skyBoxes[i * 2 + plane] : -1;
 }
 
@@ -1250,7 +1259,7 @@ const int *WideActors(int &count)
 
 int FirstActorIn(const sector_t *sector)
 {
-	const ptrdiff_t i = sector - sectors;
+	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
 	return i >= 0 && i < (ptrdiff_t)g_firstIn.size() ? g_firstIn[i] : -1;
 }
 

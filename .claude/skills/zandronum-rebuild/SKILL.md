@@ -7,7 +7,8 @@ description: Recompile the ForkUnderA engine (forkundera) after a C++ change and
 
 fuactl needs a **bridge-enabled** build (`FUA_MCP_BRIDGE=ON`). The Vulkan/Diligent backend
 (`FUA_DILIGENT`) is ON by default for every client build on Windows, Linux and macOS, and OFF for a
-dedicated server; `-DFUA_DILIGENT=OFF` builds GL (Legacy) alone.
+dedicated server. GL (Legacy) is gone: a client build with `-DFUA_DILIGENT=OFF` stops at configure, and only
+`-DSERVERONLY=ON` turns it off.
 
 | platform | build | staged binary fuactl runs |
 |---|---|---|

@@ -37,6 +37,3 @@ from a room of its own, in GL and Vulkan.
   `modelReach`, and the walks' sectors marked before the sweep.
 - `features/sprites/spritebuild.cpp` `SubjectOf`: a reached footprint stands in for the centre's map section.
 - `features/visibility/viswalk.cpp` `PortalSprites`: the view's sectors marked, and its missed wide actors handed out.
-- `gl/scene/gl_scene.cpp` `CreateScene`: `PrepareWide`, then `gl_RenderWideThings` (`gl/scene/gl_bsp.cpp`)
-  right after the walk, while the sectors it reached still carry its `validcount`; `GLSprite::Process` takes
-  `footprint` to skip the centre's map section, and hides a negative `RenderRadius`.

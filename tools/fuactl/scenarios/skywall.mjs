@@ -1,4 +1,4 @@
-// [rc4l] A plain-sky room with a taller room behind its wall, GL against Vulkan: exit 0 when Vulkan's sky above the wall hides what stands behind it, as GL's sky walls (up to 32768) do.
+// [rc4l] A plain-sky room with a taller room behind its wall, UZDoom against ours: exit 0 when Vulkan's sky above the wall hides what stands behind it, as UZDoom's sky walls (up to 32768) do.
 //
 // usage:  node scenarios/skywall.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

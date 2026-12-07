@@ -2,7 +2,7 @@
 
 FUA ACS functions that control GLDEFS post-process shaders (`features/postprocess`), the way UZDoom's
 ZScript `PPShader` does. A change can apply to everyone or only to the script's activator, and an enable
-can be timed. Modder reference: [`docs/modding/acs/Post-process_shaders.md`](../../../../../docs/modding/acs/Post-process_shaders.md).
+can be timed. Modder reference: [`docs/modding/acs/Post-process_shaders.html`](../../../../../docs/modding/acs/Post-process_shaders.html).
 
 ```
 fua_SetShaderEnabled(str shader, bool enable [, bool activatorOnly [, int durationTics]])   24000

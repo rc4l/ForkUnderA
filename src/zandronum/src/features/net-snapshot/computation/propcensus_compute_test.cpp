@@ -7,7 +7,8 @@
 //
 // Description: Tests for propcensus_compute: the tally by class, the order
 // (most slots first, the lower class id breaking a tie), the per-bit counts,
-// an unnamed class, and what happens with no room and no input.
+// an unnamed class, and what happens with no room and no input; and the sends
+// by class, noted and ordered.
 //
 //-----------------------------------------------------------------------------
 
@@ -19,11 +20,21 @@ using namespace zx::netsnapshot;
 namespace
 {
 
-SnapPropSlotSeen Slot( unsigned short classId, unsigned char flags )
+SnapPropSlotSeen Slot( unsigned short classId, unsigned short flags )
 {
 	SnapPropSlotSeen s;
 	s.classId = classId;
 	s.flags = flags;
+	return s;
+}
+
+// [Kaori-Chani] A class's sends, with nothing moved by bit.
+SnapPropClassSends Sends( unsigned short classId, unsigned int resent, unsigned int taken )
+{
+	SnapPropClassSends s = {};
+	s.classId = classId;
+	s.resent = resent;
+	s.taken = taken;
 	return s;
 }
 
@@ -49,10 +60,10 @@ TEST( ComputePropClassCensus, NoSlotsNameNoClass )
 
 TEST( ComputePropClassCensus, OneClassCountsItsSlotsAndItsBits )
 {
-	// Bits 0 and 3 on one slot, bit 0 alone on another, bit 4 (args) on a third, and bit 5
-	// above the five counted.
+	// [Kaori-Chani] Bits 0 and 3 on one slot, bit 0 alone on another, bit 4 (args) on a third,
+	// and bits 10 and 15 of the high byte on a fourth.
 	const SnapPropSlotSeen seen[] = { Slot( 12, 0x09 ), Slot( 12, 0x01 ), Slot( 12, 0x10 ),
-		Slot( 12, 0x20 ) };
+		Slot( 12, 0x8400 ) };
 	SnapPropClassCount out[4];
 	unsigned int n = 0;
 	ComputePropClassCensus( seen, 4, out, 4, n );
@@ -64,6 +75,9 @@ TEST( ComputePropClassCensus, OneClassCountsItsSlotsAndItsBits )
 	EXPECT_EQ( 0u, out[0].byBit[2] );
 	EXPECT_EQ( 1u, out[0].byBit[3] );
 	EXPECT_EQ( 1u, out[0].byBit[4] );
+	EXPECT_EQ( 0u, out[0].byBit[5] );
+	EXPECT_EQ( 1u, out[0].byBit[10] );
+	EXPECT_EQ( 1u, out[0].byBit[15] );
 }
 
 TEST( ComputePropClassCensus, TheClassWithTheMostSlotsComesFirst )
@@ -116,4 +130,71 @@ TEST( ComputePropClassCensus, AClassThatDoesNotFitIsDroppedAndTheRestStillCount 
 	EXPECT_EQ( 1u, out[0].byBit[1] );
 	EXPECT_EQ( 1, out[1].classId );
 	EXPECT_EQ( 1u, out[1].slots );
+}
+
+// [Kaori-Chani] A slot taken counts its bytes and no bits; a re-send counts its bytes and each
+// bit it moved.
+TEST( ComputePropSendNote, ATakenSlotAndAReSendCountTheirBytesAndOnlyAReSendItsBits )
+{
+	SnapPropClassSends c = Sends( 4, 0, 0 );
+	ComputePropSendNote( c, true, 0x0400, 30 );
+	EXPECT_EQ( 1u, c.taken );
+	EXPECT_EQ( 0u, c.resent );
+	EXPECT_EQ( 30u, c.bytes );
+	EXPECT_EQ( 0u, c.byBit[10] );
+	ComputePropSendNote( c, false, 0x0401, 40 );
+	ComputePropSendNote( c, false, 0x0400, 40 );
+	EXPECT_EQ( 1u, c.taken );
+	EXPECT_EQ( 2u, c.resent );
+	EXPECT_EQ( 110u, c.bytes );
+	EXPECT_EQ( 1u, c.byBit[0] );
+	EXPECT_EQ( 2u, c.byBit[10] );
+	EXPECT_EQ( 0u, c.byBit[15] );
+}
+
+TEST( ComputePropSendCensus, NoInputOrNoRoomNamesNoClass )
+{
+	const SnapPropClassSends byClass[] = { Sends( 1, 1, 0 ) };
+	SnapPropClassSends out[2];
+	unsigned int n = 99;
+	ComputePropSendCensus( nullptr, 1, out, 2, n );
+	EXPECT_EQ( 0u, n );
+	n = 99;
+	ComputePropSendCensus( byClass, 1, nullptr, 2, n );
+	EXPECT_EQ( 0u, n );
+	n = 99;
+	ComputePropSendCensus( byClass, 1, out, 0, n );
+	EXPECT_EQ( 0u, n );
+}
+
+// [Kaori-Chani] A class that sent nothing is left out; the rest go most re-sends first, then most
+// taken, then by class id.
+TEST( ComputePropSendCensus, MostReSendsFirstThenMostTakenThenTheLowerClassId )
+{
+	const SnapPropClassSends byClass[] = { Sends( 0, 0, 0 ), Sends( 1, 2, 0 ), Sends( 2, 9, 1 ),
+		Sends( 3, 2, 5 ), Sends( 4, 0, 3 ), Sends( 5, 2, 0 ) };
+	SnapPropClassSends out[6];
+	unsigned int n = 0;
+	ComputePropSendCensus( byClass, 6, out, 6, n );
+	ASSERT_EQ( 5u, n );
+	EXPECT_EQ( 2, out[0].classId );
+	EXPECT_EQ( 3, out[1].classId );
+	EXPECT_EQ( 1, out[2].classId );
+	EXPECT_EQ( 5, out[3].classId );
+	EXPECT_EQ( 4, out[4].classId );
+	EXPECT_EQ( 9u, out[0].resent );
+	EXPECT_EQ( 3u, out[4].taken );
+}
+
+// [Kaori-Chani] With room for two, the two that sort first are kept whatever order they came in.
+TEST( ComputePropSendCensus, AFullListKeepsTheClassesThatSortFirst )
+{
+	const SnapPropClassSends byClass[] = { Sends( 1, 1, 0 ), Sends( 2, 5, 0 ), Sends( 3, 0, 1 ),
+		Sends( 4, 7, 0 ) };
+	SnapPropClassSends out[2];
+	unsigned int n = 0;
+	ComputePropSendCensus( byClass, 4, out, 2, n );
+	ASSERT_EQ( 2u, n );
+	EXPECT_EQ( 4, out[0].classId );
+	EXPECT_EQ( 2, out[1].classId );
 }

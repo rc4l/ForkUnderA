@@ -1,4 +1,4 @@
-// [rc4l] A polyobject wall facing the player, GL against Vulkan: exit 0 when Vulkan maps the texture across it as GL does, not one stretched column.
+// [rc4l] A polyobject wall facing the player, UZDoom against ours: exit 0 when Vulkan maps the texture across it as UZDoom does, not one stretched column.
 //
 // usage:  node scenarios/polyobjwall.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";

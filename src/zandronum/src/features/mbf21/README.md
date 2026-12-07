@@ -177,10 +177,10 @@ infighting setting. Saves before 4560 are converted when loaded.
 
 ## COMPLVL, compatibility modes and the reserved line flag
 
-- A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, exactly, in any case) adds that level's
-  compat flags to the game defaults after the base MAPINFO. As in UZDoom, only maps a later MAPINFO (or UMAPINFO)
-  defines take them; the base game's own maps keep theirs. The sets include `compat_emulatemikoportals` and
-  `compat_transfersecret` as UZDoom's do (features/autocompat).
+- A Doom game's `COMPLVL` lump (`vanilla`, `boom`, `mbf` or `mbf21`, in any case, whitespace around it ignored and
+  ending at a NUL) adds that level's compat flags to the game defaults after the base MAPINFO and to every map
+  defined by then, the base game's included (uzdoom@a241ab97f8). The sets are UZDoom a8e7a7c9c9's, with
+  features/autocompat's and features/compat-rules' flags.
 - `compatmode` 7 (MBF strict), 8 (MBF21) and 9 (MBF21 strict) are UZDoom's presets.
   Every preset but Default sets `compat_reservedlineflag`.
 - A Doom-format line with bit 11 (0x800) set keeps only its vanilla flags under `compat_reservedlineflag`, so a
@@ -341,7 +341,8 @@ infighting setting. Saves before 4560 are converted when loaded.
 - `fuactl scenarios mbfdehflags` (`tools/fuactl/scenarios/mbfdehflags.mjs`): two missiles a script drops, given
   `BOUNCES` by `A_AddFlags`, must rebound to MBF's factor squared of their drop (plain and FLOAT with DROPOFF). The
   colour bits must give the standard translation and read back, and MISSILE added after BOUNCES must make the bounce
-  classic. Checked offline and on a server and its clients, the legacy netcode and snapshots.
+  classic. Checked offline and on a server and its clients, the legacy netcode and snapshots, and at
+  snapshot level 3 on each client's mirrors, since a level-3 client holds no legacy actor.
 - `fuactl scenarios mbfdehpatch` (`tools/fuactl/scenarios/mbfdehpatch.mjs`): a patch and ACS checks, on the game's own
   side, offline and on a server:
   - BOSS's splash immunity, and HIGHERMPROB not setting MISSILEEVENMORE;

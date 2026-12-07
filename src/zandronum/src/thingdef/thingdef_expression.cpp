@@ -49,6 +49,10 @@
 #include "p_lnspec.h"
 #include "doomstat.h"
 #include "thingdef_exp.h"
+#include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
+#include "features/decorate-uzdoom/exactvalues.h"
+#include "features/decorate-uzdoom/computation/stateusage_compute.h"
+#include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "m_fixed.h"
 // [BB] New #includes
 #include "network.h"
@@ -129,6 +133,25 @@ DEFINE_EXT_MEMBER_VARIABLE(RipLevelMin)
 DEFINE_EXT_MEMBER_VARIABLE(RipLevelMax)
 DEFINE_EXT_MEMBER_VARIABLE(RipperDamageDone)
 DEFINE_EXT_MEMBER_VARIABLE(RipperHitsDone)
+// [MGOOOOOO] Burrow properties and what a running burrow shows, so its states can place their debris (features/burrow).
+DEFINE_EXT_MEMBER_VARIABLE(BurrowDistance)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowEnterTime)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitTime)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowCount)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowPhase)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowSurface)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowsDone)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowDepth)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitX)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitY)
+DEFINE_EXT_MEMBER_VARIABLE(BurrowExitZ)
+// [MGOOOOOO] What a stick shows and how many are stuck to an actor, so its states can tell what holds it (features/sticky).
+DEFINE_EXT_MEMBER_VARIABLE(StuckTo)
+DEFINE_EXT_MEMBER_VARIABLE(StuckTics)
+DEFINE_EXT_MEMBER_VARIABLE(StuckCount)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetX)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetY)
+DEFINE_EXT_MEMBER_VARIABLE(StuckOffsetZ)
 
 
 //==========================================================================
@@ -197,6 +220,16 @@ FName EvalExpressionName (DWORD xi, AActor *self)
 	return x->EvalExpression (self).GetName();
 }
 
+// [Doruk-Aksoy] A string parameter: a string's own text, anything else the name's text it always was.
+FString EvalExpressionString (DWORD xi, AActor *self)
+{
+	FxExpression *x = StateParams.Get(xi);
+	if (x == NULL) return FString(FName(NAME_None).GetChars());
+
+	const ExpVal v = x->EvalExpression (self);
+	return v.Type == VAL_String ? v.String : FString(v.GetName().GetChars());
+}
+
 const PClass * EvalExpressionClass (DWORD xi, AActor *self)
 {
 	FxExpression *x = StateParams.Get(xi);
@@ -260,12 +293,13 @@ static ExpVal GetVariableValue (void *address, FExpressionType &type)
 
 	case VAL_Fixed:
 		ret.Type = VAL_Float;
-		ret.Float = (double)(double((*(fixed_t*)address)) / 65536.);
+		// [Doruk-Aksoy] The shortest decimal within the engine's unit, as UZDoom's double of what was written reads, so 0.3 reads 0.3, not 0.300003.
+		ret.Float = zx::decorateuzdoom::ComputeShortestDecimal((double)(double((*(fixed_t*)address)) / 65536.), 1. / 65536.);
 		break;
 
 	case VAL_Angle:
 		ret.Type = VAL_Float;
-		ret.Float = (*(angle_t*)address) * 90./ANGLE_90;	// intentionally not using ANGLE_1
+		ret.Float = zx::decorateuzdoom::ComputeShortestDecimal((*(angle_t*)address) * 90./ANGLE_90, 90./ANGLE_90);	// intentionally not using ANGLE_1
 		break;
 
 	case VAL_Object:
@@ -329,6 +363,26 @@ FxExpression *FxExpression::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] uzdoom@62afe5f0a9: a state as a truth value, set or not, so !A_CheckSight("Null") in a { } block asks whether it jumped.
+class FxStateTruth : public FxExpression
+{
+	FxExpression *basex;
+public:
+	explicit FxStateTruth(FxExpression *x) : FxExpression(x->ScriptPosition), basex(x)
+	{
+		ValueType = VAL_Int;
+		isresolved = true;
+	}
+	~FxStateTruth() { SAFE_DELETE(basex); }
+	ExpVal EvalExpression(AActor *self)
+	{
+		ExpVal ret;
+		ret.Type = VAL_Int;
+		ret.Int = basex->EvalExpression(self).pointer != NULL;
+		return ret;
+	}
+};
+
 FxExpression *FxExpression::ResolveAsBoolean(FCompileContext &ctx)
 {
 	FxExpression *x = Resolve(ctx);
@@ -341,6 +395,9 @@ FxExpression *FxExpression::ResolveAsBoolean(FCompileContext &ctx)
 		case VAL_Name:
 			x->ValueType = VAL_Int;
 			break;
+
+		case VAL_State:
+			return new FxStateTruth(x);
 
 		default:
 			break;
@@ -1091,19 +1148,25 @@ FxExpression *FxMulDiv::Resolve(FCompileContext& ctx)
 }
 
 
+// [Doruk-Aksoy] A fault met while an expression runs, named with the class it ran in and its script line.
+static std::string RuntimeFault(const char *what, const FScriptPosition &pos, AActor *self)
+{
+	return zx::decorateuzdoom::ComputeRuntimeFaultText(what, self != NULL ? self->GetClass()->TypeName.GetChars() : NULL, pos.FileName.GetChars(), pos.ScriptLine);
+}
+
 // [BB]
-static inline ExpVal handleClientDivisionByZero ( void )
+static inline ExpVal handleClientDivisionByZero ( const FScriptPosition &pos, AActor *self )
 {
 	ExpVal ret;
 
 	static bool clientDivisionByZeroWarningPrinted = false;
 	if ( clientDivisionByZeroWarningPrinted == false )
 	{
-		Printf ( PRINT_BOLD, "WARNING: Division by 0 encountered on the client!\n" );
+		Printf ( PRINT_BOLD, "WARNING: %s encountered on the client!\n", RuntimeFault( "Division by 0", pos, self ).c_str( ) );
 		clientDivisionByZeroWarningPrinted = true;
 	}
 	ret.Type = VAL_Int;
-	ret.Int = 0; 
+	ret.Int = 0;
 	return ret;
 }
 
@@ -1126,9 +1189,9 @@ ExpVal FxMulDiv::EvalExpression (AActor *self)
 		{
 			// [BB] Due to Zandronum's jump handling, valid code can cause this on the clients.
 			if ( NETWORK_GetState( ) == NETSTATE_CLIENT )
-				return handleClientDivisionByZero();
+				return handleClientDivisionByZero(ScriptPosition, self);
 
-			I_Error("Division by 0");
+			I_Error("%s", RuntimeFault("Division by 0", ScriptPosition, self).c_str());
 		}
 
 		ret.Type = VAL_Float;
@@ -1145,9 +1208,9 @@ ExpVal FxMulDiv::EvalExpression (AActor *self)
 		{
 			// [BB] Due to Zandronum's jump handling, valid code can cause this on the clients.
 			if ( NETWORK_GetState( ) == NETSTATE_CLIENT )
-				return handleClientDivisionByZero();
+				return handleClientDivisionByZero(ScriptPosition, self);
 
-			I_Error("Division by 0");
+			I_Error("%s", RuntimeFault("Division by 0", ScriptPosition, self).c_str());
 		}
 
 		ret.Type = VAL_Int;
@@ -1259,8 +1322,24 @@ ExpVal FxCompareRel::EvalExpression (AActor *self)
 //==========================================================================
 
 FxCompareEq::FxCompareEq(int o, FxExpression *l, FxExpression *r)
-: FxBinary(o, l, r)
+: FxBinary(o, l, r), Kind(zx::decorateuzdoom::kEqCompareInvalid)
 {
+}
+
+// [Doruk-Aksoy] What a side's type is to ComputeEqualityKind.
+static zx::decorateuzdoom::EqOperand EqOperandOf(int type)
+{
+	switch (type)
+	{
+	case VAL_Int:		return zx::decorateuzdoom::kEqInt;
+	case VAL_Float:		return zx::decorateuzdoom::kEqFloat;
+	case VAL_Name:		return zx::decorateuzdoom::kEqName;
+	case VAL_String:	return zx::decorateuzdoom::kEqString;
+	case VAL_Sound:		return zx::decorateuzdoom::kEqSound;
+	case VAL_Color:		return zx::decorateuzdoom::kEqColor;
+	case VAL_Object:	return zx::decorateuzdoom::kEqObject;
+	default:			return zx::decorateuzdoom::kEqOther;
+	}
 }
 
 //==========================================================================
@@ -1281,44 +1360,21 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 		return NULL;
 	}
 
-	if (!ValueType.isNumeric() && !ValueType.isPointer())
+	// [Doruk-Aksoy] Names, strings, sounds and colours compare by their own kind; they once all read as 0 and so always matched.
+	Kind = zx::decorateuzdoom::ComputeEqualityKind(EqOperandOf(left->ValueType.Type), EqOperandOf(right->ValueType.Type));
+	if (Kind == zx::decorateuzdoom::kEqCompareInvalid && !ValueType.isPointer())
 	{
-		if (left->ValueType.Type == right->ValueType.Type)
-		{
-			// compare other types?
-			if (left->ValueType == VAL_Sound || left->ValueType == VAL_Color || left->ValueType == VAL_Name)
-			{
-				left->ValueType = right->ValueType = VAL_Int;
-				goto cont;
-			}
-		}
-
 		ScriptPosition.Message(MSG_ERROR, "Numeric type expected");
 		delete this;
 		return NULL;
 	}
-cont:
+	ValueType = VAL_Int;
 	if (left->isConstant() && right->isConstant())
 	{
-		int v;
-
-		if (ValueType == VAL_Float)
-		{
-			double v1 = left->EvalExpression(NULL).GetFloat();
-			double v2 = right->EvalExpression(NULL).GetFloat();
-			v = Operator == TK_Eq? v1 == v2 : v1 != v2;
-		}
-		else
-		{
-			int v1 = left->EvalExpression(NULL).GetInt();
-			int v2 = right->EvalExpression(NULL).GetInt();
-			v = Operator == TK_Eq? v1 == v2 : v1 != v2;
-		}
-		FxExpression *e = new FxConstant(v, ScriptPosition);
+		FxExpression *e = new FxConstant(EvalExpression(NULL).Int, ScriptPosition);
 		delete this;
 		return e;
 	}
-	ValueType = VAL_Int;
 	return this;
 }
 
@@ -1334,23 +1390,24 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 
 	ret.Type = VAL_Int;
 
-	if (left->ValueType == VAL_Float || right->ValueType == VAL_Float)
+	const ExpVal l = left->EvalExpression(self);
+	const ExpVal r = right->EvalExpression(self);
+	bool equal;
+	switch (Kind)
 	{
-		double v1 = left->EvalExpression(self).GetFloat();
-		double v2 = right->EvalExpression(self).GetFloat();
-		ret.Int = Operator == TK_Eq? v1 == v2 : v1 != v2;
-	}
-	else if (ValueType == VAL_Int)
-	{
-		int v1 = left->EvalExpression(self).GetInt();
-		int v2 = right->EvalExpression(self).GetInt();
-		ret.Int = Operator == TK_Eq? v1 == v2 : v1 != v2;
-	}
-	else
-	{
+	case zx::decorateuzdoom::kEqCompareFloat:	equal = l.GetFloat() == r.GetFloat(); break;
+	case zx::decorateuzdoom::kEqCompareInt:		equal = l.GetInt() == r.GetInt(); break;
+	case zx::decorateuzdoom::kEqCompareName:	equal = l.Int == r.Int; break;
+	case zx::decorateuzdoom::kEqCompareText:	equal = zx::decorateuzdoom::ComputeTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
+	case zx::decorateuzdoom::kEqCompareNameText:	equal = zx::decorateuzdoom::ComputeNameTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
+	case zx::decorateuzdoom::kEqCompareRaw:		equal = l.Int == r.Int; break;
+	case zx::decorateuzdoom::kEqComparePointer:	equal = l.pointer == r.pointer; break;
+	default:
 		// Implement pointer comparison
 		ret.Int = 0;
+		return ret;
 	}
+	ret.Int = Operator == TK_Eq ? equal : !equal;
 	return ret;
 }
 
@@ -2048,7 +2105,14 @@ FxExpression *FxIdentifier::Resolve(FCompileContext& ctx)
 		{
 			PSymbolVariable *vsym = static_cast<PSymbolVariable*>(sym);
 			ScriptPosition.Message(MSG_DEBUGLOG, "Resolving name '%s' as member variable, index %d\n", Identifier.GetChars(), vsym->offset);
-			newex = new FxClassMember((new FxSelf(ScriptPosition))->Resolve(ctx), vsym, ScriptPosition);
+			// [Doruk-Aksoy] uzdoom@62afe5f0a9: a weapon's or an item's own variable in its state warns as UZDoom's FxIdentifier does, and reads checked, as self is the player there.
+			const PClass *ownerCheck = NULL;
+			if (ctx.selfAmbiguous && RUNTIME_CLASS(AActor)->Symbols.FindSymbol(Identifier, true) == NULL)
+			{
+				ScriptPosition.Message(MSG_WARNING, "Self pointer used in ambiguous context; VM execution may abort!");
+				ownerCheck = ctx.cls;
+			}
+			newex = new FxClassMember((new FxSelf(ScriptPosition))->Resolve(ctx), vsym, ScriptPosition, ownerCheck);
 		}
 		else
 		{
@@ -2242,12 +2306,14 @@ ExpVal FxGlobalVariable::EvalExpression (AActor *self)
 //
 //==========================================================================
 
-FxClassMember::FxClassMember(FxExpression *x, PSymbolVariable* mem, const FScriptPosition &pos)
+FxClassMember::FxClassMember(FxExpression *x, PSymbolVariable* mem, const FScriptPosition &pos, const PClass *owner)
 : FxExpression(pos)
 {
 	classx = x;
 	membervar = mem;
 	AddressRequested = false;
+	ownerCheck = owner;
+	exactField = zx::decorateblocks::ComputeNativeField(mem->SymbolName.GetChars());
 	//if (classx->IsDefaultObject()) Readonly=true;
 }
 
@@ -2323,6 +2389,33 @@ FxExpression *FxClassMember::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] A member's value as zero, or the address of as many zeros as it holds, for a variable self does not have.
+static ExpVal ZeroMemberValue(const FExpressionType &type, bool address)
+{
+	static TArray<double> zeros;
+	ExpVal ret;
+	if (address)
+	{
+		const unsigned count = type.size > 0 ? type.size : 1;
+		while (zeros.Size() < count)
+			zeros.Push(0);
+		ret.Type = VAL_Pointer;
+		ret.pointer = &zeros[0];
+		return ret;
+	}
+	if (type.Type == VAL_Float || type.Type == VAL_Fixed || type.Type == VAL_Angle)
+	{
+		ret.Type = VAL_Float;
+		ret.Float = 0;
+	}
+	else
+	{
+		ret.Type = VAL_Int;
+		ret.Int = 0;
+	}
+	return ret;
+}
+
 ExpVal FxClassMember::EvalExpression (AActor *self)
 {
 	char *object = NULL;
@@ -2341,6 +2434,25 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 
 	ExpVal ret;
 	intptr_t offset = membervar->offset;
+	if (ownerCheck != NULL)
+	{
+		using namespace zx::decorateuzdoom;
+		const PClass *selfClass = reinterpret_cast<DObject *>(object)->GetClass();
+		const PSymbol *own = selfClass->Symbols.FindSymbol(membervar->SymbolName, true);
+		const PSymbolVariable *ownVar = (own != NULL && own->SymbolType == SYM_Variable) ? static_cast<const PSymbolVariable *>(own) : NULL;
+		const FExpressionType &want = membervar->ValueType;
+		const bool same = ownVar != NULL && ComputeSameVariableShape(ownVar->ValueType.Type, ownVar->ValueType.BaseType, ownVar->ValueType.size, want.Type, want.BaseType, want.size);
+		switch (ComputeAmbiguousRead(selfClass->IsDescendantOf(ownerCheck), same))
+		{
+		case kReadDeclared:
+			break;
+		case kReadSelfsOwn:
+			offset = ownVar->offset;
+			break;
+		case kReadZero:
+			return ZeroMemberValue(want, AddressRequested);
+		}
+	}
 	// [Doruk-Aksoy] features/actor-layout: a member of the rare-field block is read in the block the actor reads, and written in its own.
 	if (zx::actorlayout::ComputeIsExtMember(offset))
 	{
@@ -2352,6 +2464,12 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 	if (!AddressRequested)
 	{
 		ret = GetVariableValue(object + offset, membervar->ValueType);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: a pitch reads signed as UZDoom holds it, so one 10 degrees up reads -10, not 350.
+		if (membervar->SymbolName == NAME_Pitch)
+			ret.Float = zx::decorateblocks::ComputeSignedDegrees(ret.Float);
+		// [Doruk-Aksoy] uzdoom@62afe5f0a9: UZDoom keeps these as the doubles written, so angle = -10 reads -10, not 350.
+		if (exactField != zx::decorateblocks::kNativeFieldNone)
+			ret.Float = zx::decorateuzdoom::ReadExact(reinterpret_cast<AActor *>(object), zx::decorateblocks::NativeField(exactField), ret.Float);
 	}
 	else
 	{
@@ -2439,6 +2557,14 @@ FxExpression *FxArrayElement::Resolve(FCompileContext &ctx)
 		return NULL;
 	}
 
+	// [Doruk-Aksoy] uzdoom codegen.cpp FxArrayElement::Resolve: a constant index past the array is refused at load.
+	if (index->isConstant() && !zx::decorateuzdoom::ComputeArrayIndexInBounds(index->EvalExpression(NULL).GetInt(), Array->ValueType.size))
+	{
+		ScriptPosition.Message(MSG_ERROR, "Array index out of bounds");
+		delete this;
+		return NULL;
+	}
+
 	ValueType = Array->ValueType.GetBaseType();
 	// [Doruk-Aksoy] Float user arrays too, as UZDoom's (features/decorate-uzdoom).
 	if (ValueType != VAL_Int && ValueType != VAL_Float)
@@ -2462,9 +2588,9 @@ ExpVal FxArrayElement::EvalExpression (AActor *self)
 	char * arraystart = Array->EvalExpression(self).GetPointer<char>();
 	int indexval = index->EvalExpression(self).GetInt();
 
-	if (indexval < 0 || indexval >= Array->ValueType.size)
+	if (!zx::decorateuzdoom::ComputeArrayIndexInBounds(indexval, Array->ValueType.size))
 	{
-		I_Error("Array index out of bounds");
+		I_Error("%s", RuntimeFault("Array index out of bounds", ScriptPosition, self).c_str());
 	}
 
 	ExpVal ret;
@@ -2781,8 +2907,9 @@ FxExpression *FxClassTypeCast::Resolve(FCompileContext &ctx)
 					return NULL;
 				}
 				// Since this happens in released WADs it must pass without a terminal error... :(
+				// [Doruk-Aksoy] uzdoom@62afe5f0a9: worded as UZDoom's, with the type the class should have been.
 				ScriptPosition.Message(MSG_WARNING,
-					"Unknown class name '%s'", 
+					"Unknown class name '%s' of type '%s'",
 					clsname.GetChars(), desttype->TypeName.GetChars());
 			}
 			else 
@@ -3016,6 +3143,7 @@ int FStateExpressions::Add(FxExpression *x, const PClass *o, bool c)
 	exp.owner = o;
 	exp.constant = c;
 	exp.cloned = false;
+	exp.selfAmbiguous = parsingSelfAmbiguous && !c;
 	return idx;
 }
 
@@ -3035,6 +3163,7 @@ int FStateExpressions::Reserve(int num, const PClass *cls)
 		exp[i].owner = cls;
 		exp[i].constant = false;
 		exp[i].cloned = false;
+		exp[i].selfAmbiguous = parsingSelfAmbiguous;
 	}
 	return idx;
 }
@@ -3096,6 +3225,7 @@ int FStateExpressions::ResolveAll()
 		{
 			ctx.cls = expressions[i].owner;
 			ctx.isconst = expressions[i].constant;
+			ctx.selfAmbiguous = expressions[i].selfAmbiguous;
 			const unsigned int specialsBefore = g_ActionSpecialResolves;	// [Kaori-Chani]
 			expressions[i].expr = expressions[i].expr->Resolve(ctx);
 			expressions[i].callsSpecial = ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]

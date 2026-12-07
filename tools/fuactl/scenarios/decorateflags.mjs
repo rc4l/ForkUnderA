@@ -11,7 +11,7 @@ import { runScenarioIfMain, compareOfflineAndOnline, writeTemplateFile, FREEDOOM
 import { withLockedInstance } from "../src/play.mjs";
 import { resolveEngine } from "../src/launch.mjs";
 import { withNetCopies, addPlayerStarts, netJudge, actorRows } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
 export const FIRST_TID = 100, CHECK_SCRIPT = 1;
@@ -34,6 +34,17 @@ export const ACTORS = [
   { cls: "ZxRender2", flags: ["LIGHTMULTALPHA"], want: { LIGHTMULTALPHA: 1, INVISIBLE: 0 } },
   { cls: "ZxRender2Changed", change: { LIGHTMULTALPHA: true }, want: { LIGHTMULTALPHA: 1 } },
 ];
+
+// [Kaori-Chani] An actor cycling a dark frame and a bright one, 13 tics each, so a mirror's bright bit is held to the frame it draws; its spawn frame is the dark one, as a monster's is before a bright attack frame.
+export const BRIGHT = { cls: "ZxBrightCycle", ednum: 31600, tid: 199, at: [128, 256], dark: "A", bright: "B" };
+// [Kaori-Chani] A sample every 9 server tics, against the 26-tic cycle, until every machine has drawn both frames, which a client running its tics in bursts can take many samples to do.
+export const BRIGHT_EVERY = 9, BRIGHT_MAX_SAMPLES = 40;
+const RF_FULLBRIGHT = 0x10;
+
+export function buildBrightDecorate() {
+  return [`actor ${BRIGHT.cls} ${BRIGHT.ednum}`, "{", "\t+NOGRAVITY", "\t+NOINTERACTION", "\tStates", "\t{", "\tSpawn:",
+    `\t\tTROO ${BRIGHT.dark} 13`, `\t\tTROO ${BRIGHT.bright} 13 Bright`, "\t\tLoop", "\t}", "}"].join("\n") + "\n";
+}
 
 // [Doruk-Aksoy] Every [actor index, flag, wanted value], in the order script 1 logs them.
 export const CHECKS = ACTORS.flatMap((a, i) => Object.entries(a.want).map(([flag, want]) => ({ actor: i, flag, want })));
@@ -59,11 +70,12 @@ export function buildMap() {
   m.thing({ x: 64, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[128, 64], [192, 64], [256, 64]]);
   ACTORS.forEach((a, i) => m.thing({ x: 128 + 96 * i, y: 384, angle: 0, type: 31500 + i, id: FIRST_TID + i }));
+  m.thing({ x: BRIGHT.at[0], y: BRIGHT.at[1], angle: 0, type: BRIGHT.ednum, id: BRIGHT.tid });
   return m;
 }
 
 export function buildDecorateFlagsPk3() {
-  const decorate = buildDecorate().replace(/^actor (\w+)$/gm, (line, cls) => `${line} ${31500 + ACTORS.findIndex((a) => a.cls === cls)}`);
+  const decorate = buildDecorate().replace(/^actor (\w+)$/gm, (line, cls) => `${line} ${31500 + ACTORS.findIndex((a) => a.cls === cls)}`) + buildBrightDecorate();
   const scripts = withNetCopies([{ code: checkWords(), type: SCRIPT.CLOSED, number: CHECK_SCRIPT }], [CHECK_SCRIPT]);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(), { behavior: acsScripts(scripts, STRINGS) })) }, { name: "decorate.txt", data: decorate }]);
 }
@@ -137,7 +149,9 @@ export async function compareOffline({ name, wad: data, iwad = FREEDOOM2, port, 
 }
 
 // [Doruk-Aksoy] The legacy netcode and the snapshot overhaul, whose server cvars are its settings until they become the defaults.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+// [Kaori-Chani] And at legacy level 3, where a mirror is all a client holds, so CheckFlag reads the words the snapshot's FLAGS group gave it.
+export const CONFIGS = [{ name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] Every machine reads the flags it joined with, the late joiner too, each by script 1's CLIENTSIDE copy.
 export const judgeFlagsEverywhere = netJudge({ steps: [{ script: CHECK_SCRIPT, tags: ["flags"] }], late: [{ script: CHECK_SCRIPT, tags: ["flags"] }], by: "server",
@@ -154,15 +168,46 @@ export function judgeMirrorFlags(serverRows, clientRows) {
   });
 }
 
+// [Kaori-Chani] What is wrong with one machine's samples of the bright-cycling actor: a frame drawn with the other frame's bright bit, or a frame never drawn, which leaves that half untested.
+export function judgeBright(samples) {
+  const seen = new Set();
+  const faults = new Set();
+  for (const r of samples.flat()) {
+    const frame = r.sprite.slice(4);
+    seen.add(frame);
+    const bright = (r.rf & RF_FULLBRIGHT) !== 0;
+    if (bright !== (frame === BRIGHT.bright)) faults.add(`draws frame ${frame} ${bright ? "bright" : "dark"}`);
+  }
+  for (const f of [BRIGHT.dark, BRIGHT.bright]) if (!seen.has(f)) faults.add(`never drew frame ${f}`);
+  return [...faults];
+}
+
+// [Kaori-Chani] The server's actor and each client's mirror of the bright-cycling actor, sampled until each has drawn both frames or the samples run out, each machine judged by judgeBright.
+export async function sampleBright(set, deps = {}) {
+  const { rows = actorRows, waitTics = cap.waitTics } = deps;
+  const machines = [{ who: "the server", c: set.server.c, mirror: false }, ...set.clients.map((c) => ({ who: `${c.role} player ${c.player}`, c: c.c, mirror: true }))];
+  const samples = machines.map(() => []);
+  const drewBoth = (k) => judgeBright(samples[k]).every((f) => !f.startsWith("never drew"));
+  for (let i = 0; i < BRIGHT_MAX_SAMPLES && !machines.every((_, k) => drewBoth(k)); ++i) {
+    await waitTics(set.server.c, BRIGHT_EVERY);
+    for (const [k, m] of machines.entries())
+      samples[k].push((await rows(m.c, m.mirror ? { mirrors: 1 } : {})).filter((r) => r.c === BRIGHT.cls && (!m.mirror || r.mirror === 1)));
+  }
+  return machines.flatMap((m, k) => judgeBright(samples[k]).map((f) => `${m.who}: ${BRIGHT.cls} ${f}`));
+}
+
 // [Doruk-Aksoy] The flags on every machine, and under the snapshot netcode each client's mirrors, the late joiner's too, against the server's render words.
 export async function judgeNetplay(set, label, { config = {} } = {}, deps = {}) {
-  const { flags = judgeFlagsEverywhere, rows = actorRows } = deps;
+  const { flags = judgeFlagsEverywhere, rows = actorRows, bright = sampleBright } = deps;
   const r = await flags(set, label);
-  if (!config.serverCvars || !config.serverCvars.fua_snap) return r;
+  // [Kaori-Chani] The snapshot is on unless a config turns it off, as the engine's own default is: a config with no cvars is not legacy.
+  if ((config.serverCvars || {}).fua_snap === 0) return r;
   const server = await rows(set.server.c);
   const faults = [];
   for (const c of set.clients) faults.push(...judgeMirrorFlags(server, await rows(c.c, { mirrors: 1 })).map((f) => `${c.role} player ${c.player}: ${f}`));
-  if (!faults.length) return { line: `${r.line}, and every client's mirrors draw the server's render words`, failed: r.failed };
+  // [Kaori-Chani] And each mirror's bright bit, its own state's, over the cycle.
+  faults.push(...(await bright(set, { rows })));
+  if (!faults.length) return { line: `${r.line}, and every client's mirrors draw the server's render words and its bright frames`, failed: r.failed };
   return { line: r.failed ? `${r.line}; mirrors: ${faults.join("; ")}` : `FAIL ${label}: mirrors: ${faults.join("; ")}`, failed: 1 };
 }
 

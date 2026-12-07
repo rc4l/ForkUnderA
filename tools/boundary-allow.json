@@ -13,7 +13,7 @@
   "p_effect.cpp": 1,
   "p_glnodes.cpp": 4,
   "p_interaction.cpp": 1,
-  "p_map.cpp": 3,
+  "p_map.cpp": 2,
   "p_mobj.cpp": 1,
   "p_setup.cpp": 7,
   "p_spec.cpp": 1,
@@ -159,7 +159,7 @@
   "p_interaction.cpp": 75,
   "p_lights.cpp": 17,
   "p_lnspec.cpp": 60,
-  "p_map.cpp": 21,
+  "p_map.cpp": 20,
   "p_mobj.cpp": 83,
   "p_pillar.cpp": 4,
   "p_plats.cpp": 21,
@@ -301,7 +301,7 @@
   "p_interaction.cpp": 30,
   "p_lights.cpp": 25,
   "p_lnspec.cpp": 46,
-  "p_map.cpp": 5,
+  "p_map.cpp": 4,
   "p_mobj.cpp": 62,
   "p_pillar.cpp": 6,
   "p_plats.cpp": 20,
@@ -319,7 +319,7 @@
   "scoreboard.cpp": 2,
   "survival.cpp": 3,
   "team.cpp": 11,
-  "thingdef/thingdef_codeptr.cpp": 73
+  "thingdef/thingdef_codeptr.cpp": 69
  },
  "net-sockets-through-transport": {
   "callvote.cpp": 3,

@@ -12,7 +12,7 @@
 #include "features/levelmesh/flatmesh.h"       // [rc4l] SetMainView, EnterScene, LeaveScene
 #include "features/draw2d/record.h"
 #include "features/sprites/pspritebuild.h"
-#include "features/sprites/spritebuild.h"      // [rc4l] CheckFrameSprites
+#include "features/sprites/spritebuild.h"
 #include "features/draw2d/screenblend.h"
 #include "features/fov-interp/fovinterp.h"
 #include "features/hwrender/backendonly.h"   // [rc4l] NoteWorldView
@@ -72,7 +72,7 @@ void BeginPlayerFrame(int player)
 	if (cl_capfps || r_NoInterpolate) r_TicFrac = FRACUNIT;
 	else r_TicFrac = I_GetTimeFrac(&r_FrameTime);
 	// [Doruk-Aksoy] A pinned fraction, so two launches draw one paused moment at the same point of its tic.
-	if (fua_debug_ticfrac >= 0) r_TicFrac = (fixed_t)((long long)fua_debug_ticfrac * FRACUNIT / 1000);
+	r_TicFrac = fixed_t::FromRaw(ComputePinnedTicFrac(fua_debug_ticfrac, r_TicFrac.Raw()));
 	r_frameSerial++;
 	gl_frameMS = (long)FrameClock(I_MSTime());
 	// [rc4l] Camera textures the last frame used, each drawn from the render copy's record of its viewpoint.
@@ -123,15 +123,12 @@ void RenderPlayerView(int player, int paletteBrightness)
 	zx::viewsetup::TurnView(viewangle);
 	sector_t *const sector = viewsector;
 	StandaloneScene();
-	// [rc4l] GL drew the frame first when a check was on, so its sprites are there to compare the derived ones against.
-	zx::sprites::CheckFrameSprites();
 
 	// [rc4l] EndDrawScene: the weapon unless a HUD model replaces it, the targeter, and the screen's tint.
 	const zx::gamecopy::ActorRecord *const eye = zx::gamecopy::CameraOf(consoleplayer);
 	const zx::gamecopy::PlayerRecord *const eyePlayer = eye != NULL ? zx::gamecopy::Player(eye->playerIndex) : NULL;
 	zx::sprites::BuildPlayerSprites(sector, in_area, eyePlayer != NULL && eyePlayer->hudModel);
 	zx::sprites::BuildTargeterSprites(zx::viewsetup::CurrentView().viewActor);
-	zx::sprites::CheckFramePSprites();
 	zx::draw2d::ScreenFill fills[2];
 	const int n = zx::draw2d::ScreenBlends(sector, in_area, gl_fixedcolormap != 0, paletteBrightness, fills);
 	for (int i = 0; i < n; i++) zx::draw2d::Record2D(zx::draw2d::PrepareScreenFill(fills[i]));

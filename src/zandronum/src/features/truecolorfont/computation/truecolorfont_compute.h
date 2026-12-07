@@ -5,6 +5,7 @@
 #define ZX_TRUECOLORFONT_COMPUTE_H
 
 #include <cstdint>
+#include <functional>
 
 namespace zx { namespace truecolorfont {
 
@@ -49,6 +50,12 @@ void ComputeLuminosityRange(const uint8_t *pixels, int count, PixelOrder order, 
 
 // [Doruk-Aksoy] What UZDoom's V_ApplyLuminosityTranslation turns a texel of each brightness into, for a font whose texels range minlum..maxlum.
 void ComputeLuminosityTable(const uint32_t ramp[256], int minlum, int maxlum, uint32_t table[256]);
+
+// [Doruk-Aksoy] One colour's table for a font whose texels range minlum..maxlum: its ramp stretched over them, or with parms NULL the grey ramp Untranslated keeps.
+void ComputeLuminosityColorTable(const TranslationParm *parms, int minlum, int maxlum, uint32_t table[256]);
+
+// [Doruk-Aksoy] Each table colour's palette index by pick, a colour equal to the one before it taking that one's index without asking again.
+void ComputePaletteIndices(const uint32_t table[256], uint8_t indices[256], const std::function<uint8_t(uint32_t)> &pick);
 
 // [Doruk-Aksoy] Recolours each texel to the table entry of its brightness, keeping its alpha.
 void ComputeLuminanceRecolor(uint8_t *pixels, int count, PixelOrder order, const uint32_t table[256]);

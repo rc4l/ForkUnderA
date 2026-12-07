@@ -112,4 +112,75 @@ TEST(PSpriteOverlay, DrawOffset)
 	// Null out-pointers are ignored (no crash).
 	ComputeOverlayDrawOffset(false, 0, 1, 2, 3, 4, nullptr, nullptr);
 }
+
+TEST(PSpriteOverlay, DoubleAxisKeepsAddsOrSets)
+{
+	EXPECT_DOUBLE_EQ(2.5, ComputeOverlayAxisF(2.5, 9.0, true, true));
+	EXPECT_DOUBLE_EQ(11.5, ComputeOverlayAxisF(2.5, 9.0, false, true));
+	EXPECT_DOUBLE_EQ(9.0, ComputeOverlayAxisF(2.5, 9.0, false, false));
+}
+
+TEST(PSpriteOverlay, RelativeTurnsByTheRotationAsUZDoom)
+{
+	double x = 10, y = 4;
+	ComputeOverlayRelative(0, x, y);
+	EXPECT_NEAR(10.0, x, 1e-9);
+	EXPECT_NEAR(-4.0, y, 1e-9) << "UZDoom's turn flips y even at no rotation";
+	x = 10; y = 0;
+	ComputeOverlayRelative(90, x, y);
+	EXPECT_NEAR(0.0, x, 1e-9);
+	EXPECT_NEAR(10.0, y, 1e-9);
+}
+
+TEST(PSpriteOverlay, AlignTakesOnlyACorner)
+{
+	EXPECT_EQ(0, ComputeOverlayAlign(2, 0));
+	EXPECT_EQ(2, ComputeOverlayAlign(1, 2));
+	EXPECT_EQ(1, ComputeOverlayAlign(1, 3)) << "out of range keeps the current";
+	EXPECT_EQ(1, ComputeOverlayAlign(1, -1));
+}
+
+TEST(PSpriteOverlay, OldSaveFlagsMoveToUZDoomsBits)
+{
+	EXPECT_EQ(0x3fu | (1u << 9) | (1u << 10), ComputePSpriteFlagsFromSave(0x3fu | (1u << 9) | (1u << 10))) << "the bits in place stay";
+	EXPECT_EQ(1u << 7, ComputePSpriteFlagsFromSave(1u << 6)) << "FORCEALPHA";
+	EXPECT_EQ(1u << 8, ComputePSpriteFlagsFromSave(1u << 7)) << "FORCESTYLE";
+	EXPECT_EQ(1u << 6, ComputePSpriteFlagsFromSave(1u << 8)) << "FLIP";
+	EXPECT_EQ(1u << 12, ComputePSpriteFlagsFromSave(1u << 11)) << "INTERPOLATE";
+	EXPECT_EQ(0u, ComputePSpriteFlagsFromSave(1u << 12)) << "nothing old sat above 11";
+}
+
+TEST(PSpriteOverlay, WeaponChangeRemovesOnlyTheWeaponsOverlays)
+{
+	EXPECT_TRUE(ComputeWeaponChangeRemovesLayer(2, false)) << "the weapon's overlay goes with it";
+	EXPECT_TRUE(ComputeWeaponChangeRemovesLayer(-3, false));
+	EXPECT_FALSE(ComputeWeaponChangeRemovesLayer(2, true)) << "the player's own overlay stays";
+	EXPECT_FALSE(ComputeWeaponChangeRemovesLayer(ZX_PSP_WEAPON, false)) << "reserved layers are only deactivated";
+	EXPECT_FALSE(ComputeWeaponChangeRemovesLayer(ZX_PSP_FLASH, false));
+}
+
+struct FakeState { const FakeState *next; };
+const FakeState *NextOf(const FakeState *s) { return s->next; }
+
+TEST(PSpriteOverlay, StepsToStateWalkOnlyForward)
+{
+	FakeState d = { nullptr }, c = { &d }, b = { &c }, a = { &b };
+	EXPECT_EQ(0, ComputeStepsToState(&a, &a, NextOf, 8)) << "already there";
+	EXPECT_EQ(2, ComputeStepsToState(&a, &c, NextOf, 8));
+	EXPECT_EQ(-1, ComputeStepsToState(&c, &a, NextOf, 8)) << "a client past the jump does not walk";
+	EXPECT_EQ(-1, ComputeStepsToState(&a, &d, NextOf, 2)) << "beyond the limit";
+	EXPECT_EQ(3, ComputeStepsToState(&a, &d, NextOf, 3));
+	FakeState loop = { nullptr };
+	loop.next = &loop;
+	EXPECT_EQ(-1, ComputeStepsToState(&loop, &a, NextOf, 16)) << "a looping chain ends at the limit";
+}
+
+TEST(PSpriteOverlay, PSpriteLinePrefersTheWeaponThenThePlayerForOverlays)
+{
+	EXPECT_EQ(kPSpriteLineWeapon, ComputePSpriteLine(true, true, false));
+	EXPECT_EQ(kPSpriteLineWeapon, ComputePSpriteLine(false, true, true)) << "a state both share (Actor's Null) keeps the weapon's";
+	EXPECT_EQ(kPSpriteLinePawn, ComputePSpriteLine(false, false, true));
+	EXPECT_EQ(kPSpriteLineNone, ComputePSpriteLine(true, false, true)) << "the weapon and flash layers take only the weapon's states";
+	EXPECT_EQ(kPSpriteLineNone, ComputePSpriteLine(false, false, false));
+}
 } // namespace

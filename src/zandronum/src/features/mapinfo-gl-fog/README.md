@@ -1,10 +1,9 @@
 # mapinfo-gl-fog
 
 **Keyword(s):** fogdensity, outsidefogdensity, skyfog  
-**Provenance:** uzdoom@44a087554  **Class:** PARSE-ONLY
+**Provenance:** uzdoom@44a087554  **Class:** PORTED
 
-GL fog densities on FLevelLocals; renderer-only.
-
-Recognised by ZandroX and consumed cleanly (no parse error); logged once via the
-`ZXUnhandledMapKeys[]` manifest in `src/zandronum/src/g_mapinfo.cpp` (authoritative
-keyword→SHA tracker). Not implemented here.
+A map's fog densities and the sky's fog strength. Both renderers read them: `features/rendersettings`
+parses them (`mapoptions.cpp`) and `gl_SetFogParams` sets them at level start. The `fogdensity`
+member of the `gl_renderer` options also starts the options for a map that sets nothing else, which
+leaves `brightfog` to the player's `r_brightfog` (see `features/mapinfo-gldata-props`).

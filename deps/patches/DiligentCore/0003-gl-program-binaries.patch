@@ -1,0 +1,167 @@
+diff --git a/Graphics/GraphicsEngineOpenGL/include/GLProgram.hpp b/Graphics/GraphicsEngineOpenGL/include/GLProgram.hpp
+index 4fee37b9f..37f2d7b38 100644
+--- a/Graphics/GraphicsEngineOpenGL/include/GLProgram.hpp
++++ b/Graphics/GraphicsEngineOpenGL/include/GLProgram.hpp
+@@ -85,6 +85,11 @@ private:
+     LinkStatus m_LinkStatus      = LinkStatus::Undefined;
+     bool       m_BindingsApplied = false;
+ 
++    // A separable program of one shader whose binary is found and kept through the GLProgramBinaryHooks.
++    bool m_KeepsBinary = false;
++    // Loaded from a kept binary rather than linked, so a binary the driver rejects is linked from the source instead.
++    bool m_FromBinary = false;
++
+     std::shared_ptr<const ShaderResourcesGL> m_pResources;
+ 
+ #ifdef DILIGENT_DEBUG
+diff --git a/Graphics/GraphicsEngineOpenGL/src/GLProgram.cpp b/Graphics/GraphicsEngineOpenGL/src/GLProgram.cpp
+index 159d1d737..fb1bef9ff 100644
+--- a/Graphics/GraphicsEngineOpenGL/src/GLProgram.cpp
++++ b/Graphics/GraphicsEngineOpenGL/src/GLProgram.cpp
+@@ -27,12 +27,31 @@
+ #include "pch.h"
+ 
+ #include "GLProgram.hpp"
++#include "GLProgramBinaries.h"
+ #include "ShaderGLImpl.hpp"
+ #include "RenderDeviceGLImpl.hpp"
+ 
+ namespace Diligent
+ {
+ 
++static GLProgramBinaryHooks g_BinaryHooks;
++
++void SetGLProgramBinaryHooks(const GLProgramBinaryHooks& Hooks)
++{
++    g_BinaryHooks = Hooks;
++}
++
++// The program's one shader's type and source, which its kept binary is found by.
++static void BinarySource(const ShaderGLImpl* pShader, Uint32& ShaderType, const char*& Source, size_t& Length)
++{
++    const void* pData = nullptr;
++    Uint64      Size  = 0;
++    pShader->GetBytecode(&pData, Size);
++    ShaderType = static_cast<Uint32>(pShader->GetDesc().ShaderType);
++    Source     = static_cast<const char*>(pData);
++    Length     = static_cast<size_t>(Size);
++}
++
+ GLProgram::GLProgram(ShaderGLImpl* const* ppShaders,
+                      Uint32               NumShaders,
+                      bool                 IsSeparableProgram) noexcept :
+@@ -54,6 +73,28 @@ GLProgram::GLProgram(ShaderGLImpl* const* ppShaders,
+         DEV_CHECK_GL_ERROR("glAttachShader() failed");
+     }
+ 
++    // A separable program of one shader is loaded from a kept binary where there is one, and its binary is made retrievable to keep where there is not.
++    m_KeepsBinary = IsSeparableProgram && NumShaders == 1 && (g_BinaryHooks.Find != nullptr || g_BinaryHooks.Keep != nullptr);
++    if (m_KeepsBinary)
++    {
++        glProgramParameteri(m_GLProg, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
++        Uint32             ShaderType = 0, Format = 0;
++        const char*        Source     = nullptr;
++        size_t             Length     = 0;
++        std::vector<Uint8> Binary;
++        BinarySource(ppShaders[0], ShaderType, Source, Length);
++        if (g_BinaryHooks.Find != nullptr && Source != nullptr && g_BinaryHooks.Find(ShaderType, Source, Length, Format, Binary) && !Binary.empty())
++        {
++            glProgramBinary(m_GLProg, static_cast<GLenum>(Format), Binary.data(), static_cast<GLsizei>(Binary.size()));
++            m_FromBinary = glGetError() == GL_NO_ERROR;
++            if (m_FromBinary)
++            {
++                m_LinkStatus = LinkStatus::InProgress;
++                return;
++            }
++        }
++    }
++
+     //With separable program objects, interfaces between shader stages may
+     //involve the outputs from one program object and the inputs from a
+     //second program object. For such interfaces, it is not possible to
+@@ -98,6 +139,37 @@ GLProgram::LinkStatus GLProgram::GetLinkStatus(bool WaitForCompletion) noexcept
+     glGetProgramiv(m_GLProg, GL_LINK_STATUS, &IsLinked);
+     DEV_CHECK_GL_ERROR("glGetProgramiv(GL_LINK_STATUS) failed");
+ 
++    // A kept binary the driver no longer takes (a driver update) is linked from the source after all.
++    if (!IsLinked && m_FromBinary)
++    {
++        m_FromBinary = false;
++        glProgramParameteri(m_GLProg, GL_PROGRAM_SEPARABLE, GL_TRUE);
++        glProgramParameteri(m_GLProg, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
++        glLinkProgram(m_GLProg);
++        DEV_CHECK_GL_ERROR("glLinkProgram() failed");
++        return GetLinkStatus(WaitForCompletion);
++    }
++
++    // A program linked from its source hands its binary to the hooks to keep.
++    if (IsLinked && m_KeepsBinary && !m_FromBinary && g_BinaryHooks.Keep != nullptr && !m_AttachedShaders.empty())
++    {
++        GLint Size = 0;
++        glGetProgramiv(m_GLProg, GL_PROGRAM_BINARY_LENGTH, &Size);
++        if (Size > 0)
++        {
++            std::vector<Uint8> Binary(static_cast<size_t>(Size));
++            GLsizei            Written = 0;
++            GLenum             Format  = 0;
++            glGetProgramBinary(m_GLProg, Size, &Written, &Format, Binary.data());
++            Uint32      ShaderType = 0;
++            const char* Source     = nullptr;
++            size_t      Length     = 0;
++            BinarySource(m_AttachedShaders[0], ShaderType, Source, Length);
++            if (glGetError() == GL_NO_ERROR && Written > 0 && Source != nullptr)
++                g_BinaryHooks.Keep(ShaderType, Source, Length, static_cast<Uint32>(Format), Binary.data(), static_cast<size_t>(Written));
++        }
++    }
++
+     if (IsLinked)
+     {
+         m_LinkStatus = LinkStatus::Succeeded;
+diff --git a/Graphics/GraphicsEngineOpenGL/interface/GLProgramBinaries.h b/Graphics/GraphicsEngineOpenGL/interface/GLProgramBinaries.h
+new file mode 100644
+index 000000000..82bb89aab
+--- /dev/null
++++ b/Graphics/GraphicsEngineOpenGL/interface/GLProgramBinaries.h
+@@ -0,0 +1,42 @@
++/*
++ *  Copyright 2026 Doruk-Aksoy
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++
++#pragma once
++
++/// \file
++/// Hooks that keep separable programs' binaries between processes, so a program linked once is loaded rather than linked again.
++
++#include <vector>
++
++#include "../../../Primitives/interface/BasicTypes.h"
++
++namespace Diligent
++{
++
++/// Where the OpenGL device finds and keeps separable programs' binaries; either may be null.
++struct GLProgramBinaryHooks
++{
++    /// Fills Format and Binary for a separable program of one shader of ShaderType (a SHADER_TYPE) whose source is Source; false when none is kept.
++    bool (*Find)(Uint32 ShaderType, const char* Source, size_t Length, Uint32& Format, std::vector<Uint8>& Binary) = nullptr;
++
++    /// A separable program of one shader linked from its source, with its binary to keep.
++    void (*Keep)(Uint32 ShaderType, const char* Source, size_t Length, Uint32 Format, const void* Binary, size_t Size) = nullptr;
++};
++
++/// Sets the hooks every separable program of one shader made after this call uses; called on the thread that makes programs.
++void SetGLProgramBinaryHooks(const GLProgramBinaryHooks& Hooks);
++
++} // namespace Diligent

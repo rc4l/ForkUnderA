@@ -20,6 +20,8 @@ static const int ZX_WOF_KEEPX       = 1 << 0;
 static const int ZX_WOF_KEEPY       = 1 << 1;
 static const int ZX_WOF_ADD         = 1 << 2;
 static const int ZX_WOF_INTERPOLATE = 1 << 3;
+static const int ZX_WOF_RELATIVE    = 1 << 4;   // [Doruk-Aksoy] uzdoom@4a3a5c3877
+static const int ZX_WOF_ZEROY       = 1 << 5;   // [Doruk-Aksoy] uzdoom@f9f6e896f3
 
 // [MGOOOOOO] PSPF_* bits needed by the pure draw-offset math (must match the PSPF_ enum).
 static const int ZX_PSPF_ADDWEAPON = 1 << 0;
@@ -54,5 +56,36 @@ int64_t ComputeOverlaySquareScaleY(int64_t scaleX, int64_t scaleY);
 // are raw 48.16 fixed_t (int64_t) so a large map coordinate cannot truncate.
 void ComputeOverlayDrawOffset(bool ridesBob, int flags, int64_t weaponX, int64_t weaponY,
 	int64_t bobX, int64_t bobY, int64_t *outAddX, int64_t *outAddY);
+
+// [Doruk-Aksoy] One axis of a double-valued layer field (rotation, pivot, a corner's shift), as ComputeOverlayAxis.
+double ComputeOverlayAxisF(double oldValue, double newValue, bool keep, bool add);
+
+// [Doruk-Aksoy] uzdoom@f9f6e896f3's HandleOverlayRelative: (x, y) turned by the layer's rotation in degrees, which WOF_RELATIVE moves an offset or pivot along.
+void ComputeOverlayRelative(double rotationDegrees, double &x, double &y);
+
+// [Doruk-Aksoy] A_OverlayPivotAlign's corner: the requested one when it is a PSPA_ value (0 to 2), else the current one.
+int ComputeOverlayAlign(int current, int requested);
+
+// [Doruk-Aksoy] A layer's PSPF_ bits from a save before 4567, whose FORCEALPHA, FORCESTYLE, FLIP and INTERPOLATE sat at 6, 7, 8 and 11 rather than UZDoom's 7, 8, 6 and 12.
+unsigned int ComputePSpriteFlagsFromSave(unsigned int saved);
+
+// [Doruk-Aksoy] Whether a weapon change or drop removes a layer: an overlay its weapon made, never a reserved layer or one the player's own states made (UZDoom's Caller).
+bool ComputeWeaponChangeRemovesLayer(int layer, bool pawnOwned);
+
+// [Doruk-Aksoy] Whose state line a psprite command's state is taken from: the held weapon's for any layer, else the player class's for an overlay.
+enum PSpriteLine { kPSpriteLineNone, kPSpriteLineWeapon, kPSpriteLinePawn };
+PSpriteLine ComputePSpriteLine(bool reservedLayer, bool weaponLine, bool pawnLine);
+
+// [Doruk-Aksoy] How many next-state steps lead from `from` to `to` without a jump, 0 when they are the same, -1 when `to` is not among the next `limit`; a client walks its layer that far before taking a server's jump from `to`.
+template <typename State, typename Next>
+int ComputeStepsToState(const State *from, const State *to, Next next, int limit)
+{
+	for (int steps = 0; from != nullptr && steps <= limit; ++steps, from = next(from))
+	{
+		if (from == to)
+			return steps;
+	}
+	return -1;
+}
 
 #endif // ZX_PSPRITE_OVERLAY_COMPUTE_H

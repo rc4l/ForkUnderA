@@ -144,13 +144,4 @@ bool ComputePiecesBefore(const ScenePiece &a, const ScenePiece &b)
 	return a.baseTex < b.baseTex;
 }
 
-bool ComputeGLSpritesBefore(const GLSpriteOrder &a, const GLSpriteOrder &b, bool compatSpriteSort)
-{
-	if (a.depth != b.depth) return a.depth > b.depth;   // farthest first
-	// [rc4l] The tie-break flips with the compat flag, and it is not cosmetic: maps built against the
-	// older behaviour stack overlapping sprites the other way round, and getting it backwards puts the
-	// wrong one in front in exactly the scenes that were authored to look right.
-	return compatSpriteSort ? (a.spawnIndex < b.spawnIndex) : (a.spawnIndex > b.spawnIndex);
-}
-
 } }   // namespace zx::hwrender

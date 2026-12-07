@@ -231,6 +231,10 @@ unsigned short GhostClassId(unsigned int id);
 unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
 
+// [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
+// the mirror has taken it.
+bool TakeGhostExactVelocity(unsigned int id, fixed_t& vx, fixed_t& vy, fixed_t& vz);
+
 // How many present ghosts carry a nonzero effects byte.
 unsigned int GhostsWithEffects();
 
@@ -405,6 +409,10 @@ namespace zx { namespace netsnapshot {
 // [Kaori-Chani] The ids the latest ApplyDelta applied a record to, which the fold walks
 // once per packet; NULL before the first one, and the count is this packet's alone.
 const unsigned int* TouchedIds(unsigned int& count);
+
+// [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
+// before the first delta.
+const SnapFlagWords* GhostFlagWords(unsigned int id);
 
 ClentLocalFn SetLocalSink(ClentLocalFn fn);
 

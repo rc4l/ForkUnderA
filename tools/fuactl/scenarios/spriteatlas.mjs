@@ -49,7 +49,7 @@ export function buildSpriteAtlasWad() {
 }
 
 const AT = { x: 256, y: 48, z: 0, angle: 90, pitch: 0 };
-export const SIDES = [{ name: "per-material", noGl: true, launchCvars: { fua_dg_bindless: "0" } }];
+export const SIDES = [{ name: "per-material", launchCvars: { fua_dg_bindless: "0" } }];
 const ATLAS_DRAWS = /sprite atlas on: (\d+) draws from it/;
 
 // [rc4l] The pair's verdict: the sprites must have drawn from the atlas, and switching it may change no more than repeating a frame does.

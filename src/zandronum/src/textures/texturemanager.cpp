@@ -994,6 +994,7 @@ void FTextureManager::SortTexturesByType(int start, int end)
 
 void FTextureManager::Init()
 {
+	ZX_ZONE("load/startup_textures");   // [Doruk-Aksoy] Every texture found and registered.
 	DeleteAll();
 	// Init Build Tile data if it hasn't been done already
 	if (BuildTileFiles.Size() == 0) CountBuildTiles ();
@@ -1324,10 +1325,6 @@ void FTextureManager::PrecacheLevel (void)
 		}
 		Printf ("FUA caching: %u textures (%.1f MB) precached in %u ms\n",
 			marked, pixbytes / (1024.0 * 1024.0), I_MSTime() - precacheTime);
-
-		// Compile every reachable GPU pipeline now rather than at first draw
-		// mid-fight (once per session; see fua_warmup.cpp).
-		FUA_WarmupPipelines ();
 	}
 
 	delete[] hitlist;

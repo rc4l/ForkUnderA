@@ -80,4 +80,4 @@ export async function judgeCommandSafety(c, inst, label) {
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "commandsafety", wad: buildCommandSafetyWad(), maps: ["MAP01"],
-  sides: [{ name: "vk", noGl: true }], judgeLaunch: judgeCommandSafety }), compareEachLaunch);
+  sides: [{ name: "vk" }], judgeLaunch: judgeCommandSafety }), compareEachLaunch);

@@ -23,8 +23,10 @@ The [projectile-pass] `HitRadius`/`HitHeight` properties (`projectilepassradius`
 `projectilepassheight`) are runtime-adjustable the same way:
 
 - **ACS**: `SetActorProperty(tid, APROP_HitRadius/APROP_HitHeight, v)` (+ get/check).
-- **DECORATE**: `A_SetHitSize(hitradius, hitheight)` — `-1` keeps the current value, `0`
-  clears it so the extent falls back to the physical radius/height.
+- **DECORATE**: `A_SetHitSize(hitradius, hitheight, hitsides)` — `-1` keeps the current value, `0`
+  clears it so the extent falls back to the physical radius/height (and the shape to the box);
+  `hitsides` is [`features/hitshape`](../hitshape/README.md)'s `fua_HitSides`, which
+  `AActor::SetHitSides` sets without a relink and `ACTORSIZE_HITSIDES` carries in debug.
 - `AActor::SetHitSize` relinks, because the blockmap link radius is
   `MAX(radius, GetAttackRadius())` (`p_maputl.cpp`). Unlike the physical size, the attack
   extent is **server-authoritative** and not networked — matching the existing property. The
@@ -36,8 +38,8 @@ The [projectile-pass] `HitRadius`/`HitHeight` properties (`projectilepassradius`
 **ACS ids:** `APROP_HitRadius = 50`, `APROP_HitHeight = 51`. Ids 42–49 are left unused to
 match UZDoom/GZDoom (Friction … WaterDepth), which ZandroX does not implement yet, so ACS
 written against UZDoom's constants stays valid. `APROP_Height`/`APROP_Radius` (35/36) already
-match UZDoom. (These fork-specific constants aren't in stock `acc`; use the numeric id or a
-local `#define` in ACS.)
+match UZDoom. (zt-bcc's `zcommon.bcs` declares these fork-specific constants, and so does
+`docs/modding/acs/fua.acs` for ACC.)
 
 `resize.h`/`actorresize.cpp` hold `zx::actorresize::ResizeActor`, the resize and its broadcast that `A_SetSize`,
 `APROP_Radius`/`APROP_Height` and `fua_SetActorSize` (`features/acs-position`) share; the send goes through

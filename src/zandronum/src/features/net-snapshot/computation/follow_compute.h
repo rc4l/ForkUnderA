@@ -36,6 +36,10 @@ bool ComputeLeaveDestroysLegacy(bool isInventory);
 // [Doruk-Aksoy] Whether a mirror may turn solid and enter the blockmap: only where no hidden legacy copy holds its id (level 3), since that copy follows it, blocks the player already, and the blockmap searches would find the actor twice.
 bool ComputeMirrorMayCollide(bool legacyHidden);
 
+// [Kaori-Chani] Whether a player is read through its mirror, not its legacy pawn: at `level` 3
+// (`existence`) and up, where the pawn stands still, and only if it has one.
+bool ComputeReadsPlayerMirror(int level, int existence, bool hasMirror);
+
 // [Kaori-Chani] Whether a mirror is in the blockmap: as its class is when it stands in for its
 // actor and the link rule is on, else only while it is solid in the collide band.
 bool ComputeMirrorLinked(bool linkRule, bool standsIn, bool classLinks, bool solid);
@@ -68,6 +72,9 @@ enum { SNAP_AIM_NONE, SNAP_AIM_TARGET, SNAP_AIM_NEVER, SNAP_AIM_UNKNOWN };
 // [Kaori-Chani] What a mirror's A_CustomMissile or A_SpawnProjectile must hold to spawn, from its
 // aim mode and pointer, a computed or combined pointer being unknown.
 int ComputeAimNeed(bool flagsKnown, int aimMode, bool ptrKnown, int ptr);
+
+// [Doruk-Aksoy] What a frame making several missile calls (a { } block's) needs: unknown over never over the target over nothing.
+int ComputeCombinedAimNeed(int a, int b);
 
 // [Kaori-Chani] ComputeTrailFallback's answer: whether to aim, and the point's offset.
 struct SnapTrailAim { bool use; int64_t dx, dy, dz; };

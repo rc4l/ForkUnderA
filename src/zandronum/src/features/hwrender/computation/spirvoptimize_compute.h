@@ -9,9 +9,9 @@
 namespace zx { namespace hwrender {
 
 // [Doruk-Aksoy] The device a shader's SPIR-V is made for.
-enum class SpirvDevice { Vulkan, OpenGL, WebGPU };
+enum class SpirvDevice { Vulkan, OpenGL, WebGPU, Direct3D };
 
-// [Doruk-Aksoy] fua_dg_spirv_optimize's `setting`: 1 always, 0 never, anything else (the default) only on WebGPU, and never on OpenGL, whose GL text the optimizer's inlining grows 4.4 times for the driver to compile.
+// [Doruk-Aksoy] fua_dg_spirv_optimize's `setting`: 1 always, 0 never, anything else (the default) only on WebGPU, and never on OpenGL or Direct3D, whose translated text the optimizer's inlining grows (4.4 times on GL) for their own compiler to optimize again.
 bool ComputeOptimizeSpirv(int setting, SpirvDevice device);
 
 }} // namespace zx::hwrender

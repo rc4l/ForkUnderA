@@ -49,6 +49,7 @@
 //-----------------------------------------------------------------------------
 
 #include "features/net/zx_offline.h"   // [rc4l] OfflineLaunch
+#include <cstdint>
 #include <map>
 #include "networkheaders.h"
 #include "features/server-browser/browser.h"
@@ -56,6 +57,7 @@
 #include "features/server-browser/computation/registrystatus_compute.h"
 #include "features/server-browser/computation/querypunch_compute.h"   // [rc4l] punch-on-query schedule
 #include "features/server-browser/computation/refreshgate_compute.h"   // [Doruk-Aksoy] the registry's repeat window
+#include "features/server-browser/computation/backgroundquery_compute.h"   // [Doruk-Aksoy] who asks at startup
 #include "features/server-browser/computation/rowlifetime_compute.h"  // [rc4l] what keeps a row mortal
 #include "features/server-browser/computation/rowstep_compute.h"      // [rc4l] what to do with a row
 #include "features/net/zx_resolve.h"                            // [rc4l] the registry's AAAA
@@ -408,6 +410,13 @@ bool BROWSER_IsActive( ULONG ulServer )
 		return ( false );
 
 	return ( g_BrowserServerList[ulServer].ulActiveState == AS_ACTIVE );
+}
+
+//*****************************************************************************
+//
+bool BROWSER_IsRechecking( ULONG ulServer )
+{
+	return ( ulServer < MAX_BROWSER_SERVERS ) && g_BrowserServerList[ulServer].bRefreshing;
 }
 
 //*****************************************************************************
@@ -1702,12 +1711,10 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	if ( ulFlags & SQF_PWADS )
 	{
 		ULONG ulNumPWADs = static_cast<ULONG>( pByteStream->ReadByte() );
-		if ( ulNumPWADs > 0 )
-		{
-			g_BrowserServerList[lServer].PWADNames.Resize( ulNumPWADs );
-			for ( ulIdx = 0; ulIdx < ulNumPWADs; ulIdx++ )
-				g_BrowserServerList[lServer].PWADNames[ulIdx] = pByteStream->ReadString();
-		}
+		// [Doruk-Aksoy] Sized even to none, so a server restarted without its PWADs stops listing the old ones.
+		g_BrowserServerList[lServer].PWADNames.Resize( ulNumPWADs );
+		for ( ulIdx = 0; ulIdx < ulNumPWADs; ulIdx++ )
+			g_BrowserServerList[lServer].PWADNames[ulIdx] = pByteStream->ReadString();
 	}
 
 	if ( ulFlags & SQF_GAMETYPE )
@@ -2168,7 +2175,8 @@ void BROWSER_BackgroundTick( void )
 
 		// A server does not browse, and a client already has the list it is playing on.
 		// [rc4l] Nor does an offline launch, which has no socket to ask with.
-		if ( zx::net::IsSinglePlayer() && !zx::net::OfflineLaunch( ))
+		// [Doruk-Aksoy] Nor a launch whose socket is bound to loopback, which reaches no registry.
+		if ( zx::ComputeBackgroundRegistryQuery( zx::net::IsSinglePlayer(), zx::net::OfflineLaunch( ), static_cast<uint32_t>( NETWORK_GetBoundInAddr( ))))
 			BROWSER_QueryServerRegistry( );
 	}
 

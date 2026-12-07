@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] A view rolled by the camera's roll (SetActorRoll on the player): exit 0 when the far wall's foot, a level line square to the view, leans on the
-// screen by the roll as UZDoom's GL draws it, and lies level unrolled. The backend's camera had no roll, so Vulkan drew every roll level while GL turned.
+// screen by the roll as UZDoom's UZDoom draws it, and lies level unrolled. The backend's camera had no roll, so Vulkan drew every roll level while UZDoom turned.
 //
 // usage:  node scenarios/viewroll.mjs
 //         node scenarios/viewroll.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same wad's lean, the reference

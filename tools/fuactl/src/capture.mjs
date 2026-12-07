@@ -15,7 +15,7 @@
 // are only testable apart.
 import fs from "node:fs";
 import path from "node:path";
-import { scaled } from "./timeouts.mjs";
+import { scaled, levelLoadScale } from "./timeouts.mjs";
 
 // [rc4l] Waits ms milliseconds; every module that waits on an engine takes it from here.
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,7 +38,8 @@ export const SLOW_COMMAND = { quietMs: 400, maxMs: 20000 };
 // listen while the command runs. Quiet time rather than a fixed sleep, because a dump of two
 // hundred lines arrives over several frames and a fixed wait either truncates it or wastes a
 // second on every one-line command.
-export async function exec(c, text, { quietMs = 220, maxMs = 4000 } = {}) {
+// [MGOOOOOO] With `until`, a command whose answer is known waits for that answer (up to maxMs) rather than for quiet, which a loaded machine's slow frame outlasts.
+export async function exec(c, text, { quietMs = 220, maxMs = 4000, until = null } = {}) {
   let out = "";
   let last = Date.now();
   const off = c.onEvent((ev, data) => {
@@ -49,7 +50,7 @@ export async function exec(c, text, { quietMs = 220, maxMs = 4000 } = {}) {
     await c.rpc("console.exec", { text });
     for (;;) {
       await sleep(40);
-      if (Date.now() - last >= quietMs) break;
+      if (until ? until.test(out) : Date.now() - last >= quietMs) break;
       if (Date.now() - started >= maxMs) break;
     }
   } finally { off(); }
@@ -70,10 +71,14 @@ export function launchRenderer(text) {
 }
 
 // [rc4l] The API `dumprenderer` says the backend's device runs on ("Vulkan", "WebGPU"), or null when it printed none.
+// [Doruk-Aksoy] A word, or "Direct3D" and its version, which has a space.
 export function launchBackendApi(text) {
-  const m = /backend_api=(\w+)/.exec(String(text || ""));
+  const m = /backend_api=(Direct3D \d+|\w+)/.exec(String(text || ""));
   return m ? m[1] : null;
 }
+
+// [Doruk-Aksoy] Each backend API's word on fuactl's command line (and the engine's, after a dash) and the name `dumprenderer` gives it.
+export const BACKEND_API_NAMES = Object.freeze({ vulkan: "Vulkan", webgpu: "WebGPU", opengl: "OpenGL", d3d12: "Direct3D 12", d3d11: "Direct3D 11" });
 
 // [rc4l] A cvar's value as the console echoes it ("name" is "value"), or null when it was not echoed.
 export function echoedCvar(text, name) {
@@ -81,42 +86,14 @@ export function echoedCvar(text, name) {
   return m ? m[1] : null;
 }
 
-const on = (v) => v === "true" || v === "1";
+// [rc4l] The console line whose answer launchModeOf reads: the renderer and the backend's API.
+export const RENDERER_PROBE = "dumprenderer";
 
-// [rc4l] The console line whose answer RENDERER_REPORT reads: the renderer, the backend's API, and the two cvars that say whether GL draws beside it.
-export const RENDERER_PROBE = "dumprenderer; fua_vulkan; fua_dg_standalone";
-
-// [rc4l] The mode play.mjs names that a launch reports running, from RENDERER_PROBE's answer: no GL is the backend alone on its API, GL with the backend on is GL beside it, else GL alone; null when it said nothing.
+// [Doruk-Aksoy] The API play.mjs names that a launch reports running, from RENDERER_PROBE's answer; null when it said nothing.
 export function launchModeOf(text) {
-  const renderer = launchRenderer(text);
-  if (renderer === "vulkan") return { WebGPU: "webgpu", OpenGL: "opengl" }[launchBackendApi(text)] || "vulkan";
-  if (renderer === "opengl") return on(echoedCvar(text, "fua_vulkan")) ? "beside" : "gl";
-  return null;
-}
-
-// [rc4l] Whether a launch in mode has a GL frame to read: GL alone, or GL beside the backend while it still draws the world (standalone off); else the reason and how to get one.
-export function glFrameFor(mode, standalone) {
-  if (mode === "gl" || (mode === "beside" && !standalone)) return { ok: true, why: "" };
-  if (mode === "beside") return { ok: false, why: "GL is not drawing the world (fua_dg_standalone 1): set it to 0 for a GL frame" };
-  return { ok: false, why: `this launch has no GL (${mode ? `${mode} alone` : "no renderer reported"}): relaunch with --gl-beside for GL beside the backend` };
-}
-
-// [rc4l] glFrameFor from RENDERER_PROBE's answer.
-export function glFrameOf(text) {
-  return glFrameFor(launchModeOf(text), on(echoedCvar(text, "fua_dg_standalone")));
-}
-
-// [rc4l] Each connection's launch mode, which never changes while it runs; only GL beside is asked again, since its standalone cvar can.
-const knownModes = new WeakMap();
-
-// [rc4l] launchModeOf and glFrameOf for a running instance, from at most one console round trip.
-export async function rendererReport(c) {
-  const known = knownModes.get(c);
-  if (known && known !== "beside") return { mode: known, gl: glFrameFor(known, false) };
-  const text = await exec(c, RENDERER_PROBE, { quietMs: 300 });
-  const mode = launchModeOf(text);
-  if (mode) knownModes.set(c, mode);
-  return { mode, gl: glFrameOf(text) };
+  if (launchRenderer(text) !== "vulkan") return null;
+  const name = launchBackendApi(text);
+  return Object.keys(BACKEND_API_NAMES).find((api) => BACKEND_API_NAMES[api] === name) || "vulkan";
 }
 
 // [rc4l] Wait until the instance is playing a level, which a map change leaves for a while; returns the sim.tic reply.
@@ -131,7 +108,7 @@ export async function capturePerf(c, { frames = 300, warmup = 0 } = {}) {
 export const GS_INTERMISSION = 1;
 
 // [rc4l] Waits for the instance to be in a level; pressThrough presses use at an intermission, as a player leaves the tally, which a level change by an exit waits on.
-export async function waitInLevel(c, timeoutMs = c.scaled?.(20000) ?? scaled(20000), { pressThrough = false, pollMs = 200 } = {}) {
+export async function waitInLevel(c, timeoutMs = (c.scaled?.(20000) ?? scaled(20000)) * levelLoadScale(), { pressThrough = false, pollMs = 200 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const t = await c.rpc("sim.tic").catch(() => ({}));
@@ -156,6 +133,17 @@ export async function waitTics(c, n, { timeoutMs = 30000 } = {}) {
     const now = await tic(c);
     if (now - start >= n) return now - start;
     if (Date.now() > deadline) throw new Error(`waited ${timeoutMs}ms for ${n} tics and never got there`);
+  }
+}
+
+// [MGOOOOOO] Waits for the level's own clock (leveltime, which a savegame restores) to reach tic, and with paused for the sim to be held there; returns sim.tic's answer.
+export async function waitLevelTime(c, tic, { paused = false, timeoutMs = scaled(120000), pollMs = 30 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const t = await c.rpc("sim.tic", {});
+    if (Number(t.leveltime) >= tic && (!paused || t.paused)) return t;
+    if (Date.now() > deadline) throw new Error(`the level never reached tic ${tic} (it is at ${t.leveltime})`);
+    await sleep(pollMs);
   }
 }
 
@@ -211,10 +199,9 @@ export const SANDBOX = [
 // Reset to a known level and hold it still. A fresh level per capture because what a shot leaves
 // behind accumulates for the whole level: the second capture in a session contains the first one's
 // leavings too, and there is no telling afterwards which one was being judged.
-export async function sandbox(c, { map = null, vulkan = true } = {}) {
+export async function sandbox(c, { map = null } = {}) {
   if (map) { await exec(c, `map ${map}`); await waitTics(c, 35); }
   for (const cmd of SANDBOX) await exec(c, cmd, { quietMs: 60 });
-  if (vulkan) { await exec(c, "fua_vulkan 1"); await waitTics(c, 25); }
 }
 
 // ---------------------------------------------------------------------------------------------

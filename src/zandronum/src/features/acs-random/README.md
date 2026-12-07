@@ -1,7 +1,7 @@
 # features/acs-random
 
 Named random streams for ACS, `fua_` functions 24070-24072. Modder reference:
-[`docs/modding/acs/Random_streams.md`](../../../../../docs/modding/acs/Random_streams.md).
+[`docs/modding/acs/Random_streams.html`](../../../../../docs/modding/acs/Random_streams.html).
 
 - Each stream is an engine `FRandom` keyed `fua.acs.play:<name>`, or `fua.acs.client:<name>` for a
   CLIENTSIDE script (`ComputeStreamKey`), so no name a mod gives can be the engine's, DECORATE's or the

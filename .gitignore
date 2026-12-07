@@ -1,6 +1,7 @@
-# Build artifacts (fetched/built by mac_compile.sh), except DiligentCore, the Vulkan backend's submodule, and zstd, the network packet codec vendored as source
+# Build artifacts (fetched/built by mac_compile.sh), except DiligentCore, the Vulkan backend's submodule, our patches to it, and zstd, the network packet codec vendored as source
 deps/*
 !deps/DiligentCore
+!deps/patches
 !deps/zstd
 build/
 

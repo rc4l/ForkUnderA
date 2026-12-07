@@ -1,8 +1,8 @@
-// [rc4l] The styles GL draws with its DST_COLOR fallback blend or fogs to black, GL against Vulkan from one frame: exit 0 when Vulkan draws a fuzzy actor under r_fuzztype 0 as GL's dark shadow, a fuzzy decal as GL's multiply, and an additive actor in coloured fog as GL does.
+// [rc4l] The styles UZDoom draws with its DST_COLOR fallback blend or fogs to black, UZDoom against ours: exit 0 when Vulkan draws a fuzzy actor under r_fuzztype 0 as UZDoom's dark shadow, a fuzzy decal as UZDoom's multiply, and an additive actor in coloured fog as UZDoom does.
 //
 // usage:  node scenarios/shadowstyles.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
-import { runScenarioIfMain, compareSameFrame } from "../src/template.mjs";
+import { runScenarioIfMain, uzdoomVsOurs } from "../src/template.mjs";
 import { kvxBox } from "../src/kvx.mjs";
 
 const FUZZY_PILLAR = 15004;
@@ -54,4 +54,4 @@ export const BOXES = { MAP01: PLACES, MAP02: PLACES, MAP03: {
 } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "shadowstyles", wad: buildShadowStylesWad(), maps: ["MAP01", "MAP02", "MAP03"],
-  vantages: VANTAGES, boxes: BOXES, commands: ["r_fuzztype 0"] }), compareSameFrame);
+  vantages: VANTAGES, boxes: BOXES, sides: uzdoomVsOurs({ commands: ["r_fuzztype 0"] }), pinTics: true }));

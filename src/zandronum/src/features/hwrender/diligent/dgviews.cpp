@@ -70,7 +70,7 @@ static unsigned g_spriteCapacity = 0, g_spriteCount = 0, g_spriteStepCapacity = 
 bool RayTracingAvailable()
 {
 	auto *dev = GetDevice();
-	return dev != NULL && dev->GetDeviceInfo().Features.RayTracing;
+	return dev != NULL && zx::hwrender::ComputeRayTracingUsable(DeviceTraits(), dev->GetDeviceInfo().Features.RayTracing != Diligent::DEVICE_FEATURE_STATE_DISABLED);
 }
 
 void ReleaseAccelerationStructures()
@@ -420,8 +420,8 @@ void CollectMirrors()
 	"layout(location = 2) in vec2 vSheenUV;\n" \
 	"vec3 fuaMirrorSheen() {\n" \
 	"    vec4 texel = texture(sampler2D(uSheen, uSheen_sampler), vSheenUV);\n" \
-	/* [rc4l] Under a fixed colormap GL draws the sheen through main.fp in white light, recoloured by the colormap alone. */ \
-	"    if (uFixedColormap.w > 0.5) return fuaFixedColormap(texel.rgb) * (texel.a * uSheenColor.a);\n" \
+	/* [Doruk-Aksoy] Under a fixed colormap in white light, added as UZDoom's postprocess maps the scene and its sheen together. */ \
+	"    if (uFixedColormap.w > 0.5) return fuaFixedColormapAdded(texel.rgb * (texel.a * uSheenColor.a));\n" \
 	"    vec4 clip = uMVP * vec4(vWorld, 1.0);\n" \
 	"    float fogfactor = fuaFogFactor(uSheenLight.y, uSheenLight.z, vec4(vWorld, clip.w), uCameraPos.xyz);\n" \
 	"    vec3 light = fuaSectorLight(uSheenColor.rgb, uSheenLight.x, uSheenLight.y, fogfactor, vec4(vWorld, clip.w), uCameraPos.xyz);\n" \
@@ -645,7 +645,8 @@ static const char *kMirrorPlanarPS =
 	"    vec2 size = vec2(textureSize(sampler2D(uTex, uTex_sampler), 0));\n"
 	"    vec2 uv = gl_FragCoord.xy / size;\n"
 	/* [rc4l] Flipped across the pass's own width, uScreen.x, since below full scale the reflection fills only the left of its picture (features/dynres). */
-	"    outColor = vec4(texture(sampler2D(uTex, uTex_sampler), vec2(uScreen.x / size.x - uv.x, uv.y)).rgb + sheen, 1.0);\n"
+	/* [Doruk-Aksoy] Held at black, since a sheen under an inverting colormap takes light away, which UZDoom's postprocess clamps. */
+	"    outColor = vec4(max(texture(sampler2D(uTex, uTex_sampler), vec2(uScreen.x / size.x - uv.x, uv.y)).rgb + sheen, 0.0), 1.0);\n"
 	"}\n";
 
 // [rc4l] Which shader g_mirrorPSO was built with; the traced one only where the structure exists and fua_dg_rtmirrors asks for it.
@@ -954,7 +955,7 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	const float player[3] = { FIXED2FLOAT(viewx), FIXED2FLOAT(viewy), FIXED2FLOAT(viewz) };
 	const float portal[3] = { g_pass.skyCamX, g_pass.skyCamY, g_pass.skyCamZ };
 	float eye[3];
-	zx::hwrender::ComputePassEye(g_pass.inSkyPortal, player, portal, eye);
+	zx::hwrender::ComputePassEye(g_pass.inSkyPortal, player, portal, g_pass.hasViewEye ? g_pass.viewEye : NULL, eye);
 	in.camX = eye[0]; in.camY = eye[1]; in.camZ = eye[2];
 	in.lightMode = (float)(int)fua_dg_lightmode;
 	in.lightCount = (float)LightCount();
@@ -1166,7 +1167,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	g_mirrorPass = node;
 	g_pass.lineMirror = m.line;
 	g_pass.mirrorView = zx::levelmesh::MirrorViewOf(path.data(), (int)path.size());
-	DrawWorld(ctx);
+	WithViewEye(FIXED2FLOAT(reflected.x), FIXED2FLOAT(reflected.y), FIXED2FLOAT(reflected.z), [ctx] { DrawWorld(ctx); });
 	ForgetViewSkyLooks();
 	g_pass.mirrorView = -1;
 	g_pass.lineMirror = -1;

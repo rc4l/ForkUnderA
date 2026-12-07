@@ -10,6 +10,7 @@
 FTextureID gl_GetSpriteFrame(unsigned sprite, int frame, int rot, angle_t ang, bool *mirror, bool spriteFlip = false);
 
 // [Doruk-Aksoy] An actor's rotation for a view angle relative to it, and whether it is drawn mirrored once its XFLIP and SPRITEFLIP render flags count, as UZDoom.
-FTextureID gl_GetActorSpriteFrame(unsigned sprite, int frame, angle_t ang, DWORD renderflags, bool *mirror);
+// [Doruk-Aksoy] A rot of 0 or more takes that rotation, as UZDoom's flat sprites do.
+FTextureID gl_GetActorSpriteFrame(unsigned sprite, int frame, angle_t ang, DWORD renderflags, bool *mirror, int rot = -1);
 
 #endif // ZX_SPRITEFRAME_H
