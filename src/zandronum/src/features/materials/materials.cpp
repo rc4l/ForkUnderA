@@ -136,27 +136,28 @@ bool MaterialTransparent(MaterialRef m)
 }
 
 // [rc4l] glstuff's particle and mirror pictures, which FGLRenderer::Initialize created for itself before.
-static FTexture *g_special[3] = { NULL, NULL, NULL };
+static FTexture *g_special[4] = { NULL, NULL, NULL, NULL };
 static bool g_specialLoaded = false;
 
 static void LoadSpecialTextures()
 {
 	if (g_specialLoaded) return;
 	g_specialLoaded = true;
-	static const char *names[3] = { "glstuff/glpart2.png", "glstuff/glpart.png", "glstuff/mirror.png" };
-	for (int i = 0; i < 3; i++) g_special[i] = FTexture::CreateTexture(Wads.GetNumForFullName(names[i]), FTexture::TEX_MiscPatch);
+	// [Doruk-Aksoy] glsquare.png is plain white, so a square particle shows its own colour as UZDoom's untextured one does.
+	static const char *names[4] = { "glstuff/glsquare.png", "glstuff/glpart2.png", "glstuff/glpart.png", "glstuff/mirror.png" };
+	for (int i = 0; i < 4; i++) g_special[i] = FTexture::CreateTexture(Wads.GetNumForFullName(names[i]), FTexture::TEX_MiscPatch);
 }
 
 FTexture *ParticleTexture(int style)
 {
 	LoadSpecialTextures();
-	return (style == 1 || style == 2) ? g_special[style - 1] : NULL;
+	return (style >= 0 && style <= 2) ? g_special[style] : NULL;
 }
 
 FTexture *MirrorSheenTexture()
 {
 	LoadSpecialTextures();
-	return g_special[2];
+	return g_special[3];
 }
 
 MaterialRef MaterialForTexture(const void *texture, bool expand)

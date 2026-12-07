@@ -113,6 +113,18 @@ bool ComputeColorBlending(const SpriteStyle &style, float trans, const ColorBlen
 // [rc4l] ProcessParticle's alpha test: a fully opaque particle that is not a smooth one (r_particles_style 2).
 bool ComputeParticleAlphaTested(int particlesStyle, float trans);
 
+// [Doruk-Aksoy] Whether a particle's picture takes a sprite's see-through border: a round or smooth one does, a square (style 0) stays solid to its edges as UZDoom's untextured square is.
+bool ComputeParticleTextureExpanded(int particlesStyle);
+
+// [Doruk-Aksoy] Half a particle quad's reach from its centre, as UZDoom's ProcessParticle sizes it: dx along x, dy along y, dz up and down.
+struct ParticleExtents
+{
+	float dx, dy, dz;
+};
+
+// [Doruk-Aksoy] uzdoom@fc0855fac7's size per style (square 1/7, round 1.3/7, smooth 2.5/7) and uzdoom@cf8a04c457's square-pixel shrink, for the view vector (viewX, viewY).
+ParticleExtents ComputeParticleExtents(float size, int particlesStyle, float pixelStretch, float viewX, float viewY);
+
 }} // namespace zx::sprites
 
 #endif // ZX_SPRITESTYLE_COMPUTE_H
