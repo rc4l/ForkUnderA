@@ -37,6 +37,7 @@
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"
 #include "features/decorate-uzdoom/computation/movementflags_compute.h"
+#include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "network.h"
@@ -8151,15 +8152,24 @@ AActor *P_SpawnMissileXYZ (fixed_t x, fixed_t y, fixed_t z,
 
 	// invisible target: rotate velocity vector in 2D
 	// [RC] Now monsters can aim at invisible player as if they were fully visible.
-	if (dest->flags & MF_SHADOW && !(source->flags6 & MF6_SEEINVISIBLE))
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, with SHADOWAIM, SHADOWBLOCK, SHADOWAIMVERT and the aim factors (features/decorate-uzdoom/shadowaim).
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(source, dest, x, y, z, shadowPenalty))
 	{
-		angle_t an = pr_spawnmissile.Random2 () << 20;
+		angle_t an = zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2 (), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty);
 		an >>= ANGLETOFINESHIFT;
-		
+
 		fixed_t newx = DMulScale16 (th->velx, finecosine[an], -th->vely, finesine[an]);
 		fixed_t newy = DMulScale16 (th->velx, finesine[an], th->vely, finecosine[an]);
 		th->velx = newx;
 		th->vely = newy;
+
+		// [Doruk-Aksoy] uzdoom@814c6f21: SHADOWAIMVERT replaces the vertical speed with a random pitch's.
+		if (source->flags9 & MF9_SHADOWAIMVERT)
+		{
+			const angle_t pitch = zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2 (), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty) >> ANGLETOFINESHIFT;
+			th->velz = -FixedMul(finesine[pitch], th->Speed);
+		}
 	}
 
 	th->angle = R_PointToAngle2 (0, 0, th->velx, th->vely);
@@ -8258,14 +8268,22 @@ AActor *P_SpawnMissileZAimed (AActor *source, fixed_t z, AActor *dest, const PCl
 
 	an = source->angle;
 
-	if (dest->flags & MF_SHADOW)
-	{
-		an += pr_spawnmissile.Random2() << 20;
-	}
 	dist = P_AproxDistance (dest->x - source->x, dest->y - source->y);
 	speed = GetDefaultSpeed (type);
 	dist /= speed;
 	velz = dist != 0 ? (dest->z - source->z)/dist : speed;
+
+	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check, SHADOWAIMVERT's pitch drawn first as uzdoom@814c6f21 draws it, each step Zandronum's 1 << 20.
+	fixed_t shadowPenalty;
+	if (zx::decorateuzdoom::PerformShadowChecks(source, dest, source->x, source->y, z, shadowPenalty))
+	{
+		if (source->flags9 & MF9_SHADOWAIMVERT)
+		{
+			const angle_t pitch = zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2(), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty) >> ANGLETOFINESHIFT;
+			velz += -FixedMul(finesine[pitch], speed);
+		}
+		an += zx::decorateuzdoom::ShadowSpread(source, pr_spawnmissile.Random2(), zx::decorateuzdoom::SHADOW_STEP_MISSILE, shadowPenalty);
+	}
 	return P_SpawnMissileAngleZSpeed (source, z, type, an, velz, speed, NULL, true, bSpawnOnClient ); // [BB] Added bSpawnOnClient.
 }
 
