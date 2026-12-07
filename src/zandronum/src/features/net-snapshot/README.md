@@ -15,7 +15,7 @@ is the legacy netcode.
 
 What is in the engine's build, precisely:
 
-- The fifteen `computation/*_compute.cpp` units are compiled into the game and called by the
+- The `computation/*_compute.cpp` units are compiled into the game and called by the
   layers above them. `src/CMakeLists.txt` globs `*_compute.cpp` recursively so a new computation
   needs no CMake edit, and that glob reaches here too; `tests/CMakeLists.txt` globs the same
   pattern beside `*_test.cpp`, which is where each unit's coverage gate runs.
@@ -57,12 +57,16 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
   `report.h`, so an edit to a report line cannot move the capture loop's own code.
 - `clienttrack.{h,cpp}`: the per-client delta — what each client has been told, its ack ledger and
   the interest scheduling that decides what its next datagram carries. Was `sv_snapclient`.
-- `computation/`: seventeen pure units — the ack ledger, the animation census, the budget and chunk
-  cuts, the catch-up clamp, the clock model, the interest tiers, the join's frame and map stamp, the
+- `computation/`: the pure units — the ack ledger, the animation census, the budget and chunk
+  cuts, the capture census's leaves, the catch-up clamp, the clock model, the interest tiers, the join's frame and map stamp, the
   gravity law and run steps, the mover write order, the property census and the property telling,
   the replay's histogram, the ghost sampler, the smoothing, the snapshot sound's body, the wall sweep
   and how a hidden legacy copy follows its mirror's life, and its mirror its render words — each
   with its colocated `*_test.cpp`.
+  - The capture leaves out a spectator's pawn, carried inventory and an actor hidden instead of
+    destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
+    hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
+    name, so without the leave a client's mirror holds its last frame for good (`netresethide`).
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
     `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set

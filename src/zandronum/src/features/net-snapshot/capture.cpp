@@ -53,6 +53,7 @@
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
+#include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
@@ -3856,19 +3857,15 @@ static void snap_CaptureAndMeasure()
 			if (pActor->NetID == 0)
 				continue;
 
-			// A spectator's pawn is left out, since a mirror would draw it as a
-			// body; spectating is a leave and unspectating an enter.
-			if ((pActor->player != NULL) && pActor->player->bSpectating)
-				continue;
-
-			// Owned inventory reaches the client through the inventory
-			// commands, so a pickup is a leave and a drop an enter.
-			if (pActor->IsKindOf(RUNTIME_CLASS(AInventory))
-				&& (static_cast<AInventory *>(pActor)->Owner != NULL))
-			{
+			// [Doruk-Aksoy] Spectating, a pickup and a hide where the map resets are leaves (ComputeCensusAbsence).
+			const SnapCensusAbsence absence = ComputeCensusAbsence(
+				(pActor->player != NULL) && pActor->player->bSpectating,
+				pActor->IsKindOf(RUNTIME_CLASS(AInventory)) && (static_cast<AInventory *>(pActor)->Owner != NULL),
+				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0);
+			if (absence == SNAPCENSUS_OWNED)
 				++g_ownedSkipped;
+			if (absence != SNAPCENSUS_PRESENT)
 				continue;
-			}
 
 			// Before capture, so both compare against what this actor held on
 			// the PREVIOUS tic.
