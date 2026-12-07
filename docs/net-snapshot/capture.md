@@ -354,8 +354,8 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
   2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
-- `GhostSoundHandled`, `SendPlayerStopSound`: whether a mirror's own copy has taken a sound, and a
-  player's channel stop for the gated client.
+- `GhostSoundHandled`, `SendActorStopSound`: whether a mirror's own copy has taken a sound, and a
+  channel stop for the gated client, a player's or that of an actor whose sounds go as events.
 - `MirrorRemovedByScript`: `P_RemoveThing`'s guard, true for any mirror, which it never removes
   itself; a client script's removal of a standing one, or of the legacy copy in front of one,
   drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).
@@ -526,7 +526,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   routed-cosmetic test.
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.
 - `s_sound.cpp`: `BroadcastActorSound`, `SoundUnplayable`, `GhostSoundHandled`,
-  `SendPlayerStopSound`, and on the client `CatchUpHoldsSound`.
+  `SendActorStopSound`, and on the client `CatchUpHoldsSound`.
 - `g_doom/a_archvile.cpp`: `ServerPlaysActorSound` in `A_FireCrackle`, so a client running the
   fire leaves its crackle to the server from level 2.
 - `g_game.cpp`: `ResetEnd` at the end of a map reset.

@@ -4814,14 +4814,27 @@ unsigned int	g_soundNameOff = 0, g_soundNameUnmatched = 0;
 unsigned int	g_soundUnplayable = 0;
 }} // namespace zx::netsnapshot
 
-void zx::netsnapshot::SendPlayerStopSound(AActor *pActor, int channel)
+void zx::netsnapshot::SendActorStopSound(AActor *pActor, int channel)
 {
 	// No state record can carry a stop and a mirror runs no states, so the gate owes a player
 	// one; with the gate off stock's own sends stand and this adds nothing.
-	if ((NETWORK_GetState() != NETSTATE_SERVER) || (pActor == NULL)
-		|| (pActor->player == NULL) || (snap_GateOn() == false))
+	if ((NETWORK_GetState() != NETSTATE_SERVER) || (pActor == NULL) || (snap_GateOn() == false))
 		return;
-	SERVERCOMMANDS_StopSound(pActor, channel);
+	if (pActor->player != NULL)
+	{
+		SERVERCOMMANDS_StopSound(pActor, channel);
+		return;
+	}
+
+	// [Kaori-Chani] Another actor's sounds play on a client's mirror once they go as events, and
+	// no Deactivate runs there, so its stop goes to each client that holds it.
+	if (SoundEventsCarry(pActor) == false)
+		return;
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+	{
+		if (snap_ClientInMap(i) && Believes(i, pActor->NetID))
+			SERVERCOMMANDS_StopSound(pActor, channel, i, SVCF_ONLYTHISCLIENT);
+	}
 }
 
 bool zx::netsnapshot::SoundUnplayable(int soundId, float volume)

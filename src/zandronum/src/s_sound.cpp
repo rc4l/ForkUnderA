@@ -1886,9 +1886,9 @@ void S_StopSound (int channel)
 
 void S_StopSound (AActor *actor, int channel)
 {
-	// [Kaori-Chani] features/net-snapshot: a player's stop goes out under the gate, no record
-	// carrying a stop and a mirror running no states.
-	zx::netsnapshot::SendPlayerStopSound( actor, channel );
+	// [Kaori-Chani] features/net-snapshot: a player's stop goes out under the gate, and another
+	// actor's once its sounds go as events, since a mirror runs no states and no Deactivate.
+	zx::netsnapshot::SendActorStopSound( actor, channel );
 
 	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [rc4l] features/handoff: the channels are game data, a tic's or the handoff's
 	ForActorChannels(actor, [channel](FSoundChan *chan)

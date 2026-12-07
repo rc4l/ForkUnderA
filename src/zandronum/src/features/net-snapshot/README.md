@@ -659,13 +659,16 @@ Each hook is one call from a stock file into the module, listed here as it lands
     too) and `MoveThingExactWhole` (a death's place among its callers) at level 3, and
     `PlayBounceSound` wherever `SoundEventsCarry` says the bounce's own sound goes as a sound
     event, from level 2, where the command played it again on the hidden copy (`netsuppress`).
-    - **Not mirrored:** what an `AmbientSound` or `SoundSequence` actor's own `Activate` and
-      `Deactivate` do on a client. From level 2 the server's sounds for it reach the mirror as
-      sound events, and its stop reaches no client, since `S_StopSound` sends one for a player
-      alone (`SendPlayerStopSound`), so a looping sound switched off would play on; at level 2
-      the hidden copy plays its own beside them. This is read from the code, not yet heard;
-      Phase 6 step 3c2 takes it, with a fail-first on a client's channels on the actor after a
-      server `Thing_Deactivate`.
+    - **The ambient stop:** since Phase 6 step 3c2 `S_StopSound` sends `StopSound` for any actor
+      whose sounds go as sound events (`SoundEventsCarry`), to each client holding it, as it did for
+      a player alone (`SendActorStopSound`). From level 2 an `AmbientSound`'s or `SoundSequence`'s
+      sounds play on its mirror, which runs no `Deactivate`, so a loop switched off on the server
+      played on (`netambient`). Neither class carries `ALLOWCLIENTSPAWN`, so a client's copy is the
+      server's. A level-2 limit: a `SoundSequence`'s hidden copy runs its own sequence beside the
+      server's sound events, so it plays twice. Still open at level 3: a continuous `AmbientSound`
+      the map starts plays before any client joins and no full update sends it again, which step 3c2
+      takes with the loops at the join; and one with distances plays through `S_SoundMinMaxDist`,
+      which sends nothing (step 3d).
   - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the two commands
     that name a player, whose id is never mirrored:
     - `FuaSetPlayerField` names the player's pawn.
@@ -854,7 +857,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   age; `GhostSoundHandled( )` at the head of the actor form of `S_Sound`, the double-play guard;
   `SoundUnplayable( )` ahead of each of the three stock sends, screening out a call with no sound
   or no volume; and `BroadcastActorSound( )` on the actor send, which takes that send by table
-  index under the gate and answers true when it has. `S_StopSound` calls `SendPlayerStopSound( )`,
+  index under the gate and answers true when it has. `S_StopSound` calls `SendActorStopSound( )`,
   since no state record carries a stop and a mirror runs no states. Beside them `S_SoundStarts( )`,
   the channels `S_StartSound` has handed out, which a point sound's pending record reads to know
   whether its own sound started.

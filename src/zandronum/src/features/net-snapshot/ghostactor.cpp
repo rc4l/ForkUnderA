@@ -4224,8 +4224,8 @@ static void ghost_ResolveCounted( unsigned short netID, const PClass *subclass,
 
 	if ( actor != NULL )
 	{
-		// [Kaori-Chani] From level 2 the guard in S_Sound silences a sound on the hidden copy,
-		// so a sound command, a stop included, takes the mirror, whose net id of 0 lets it play.
+		// [Kaori-Chani] From level 2 this actor's sound events play on its mirror, the one drawn,
+		// so a sound command, a stop included, takes the mirror too and finds what plays there.
 		AActor *pMirror = (( bBlood == false ) && ( bConv == false ) && ( actor->player == NULL )
 			&& ( LegacyLevel( ) >= SNAPLEGACY_ANIM )) ? MirrorForNetID( netID, false ) : NULL;
 		if (( pMirror != NULL ) && pMirror->IsKindOf( subclass ))

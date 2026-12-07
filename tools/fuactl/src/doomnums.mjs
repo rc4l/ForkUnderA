@@ -102,6 +102,7 @@ export const THING = Object.freeze({
   SkyViewpoint: 9080,
   SkyPicker: 9081,
   PointLight: 9800,
+  AmbientSound: 14065,
 });
 
 // [rc4l] Sector types (UDMF's sector special), named as p_lnspec.h's enum names them and checked against it.

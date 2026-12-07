@@ -197,7 +197,8 @@ bool MirrorRemovedByScript(AActor *pActor);
 bool ServerPlaysActorSound(const AActor *pActor);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
-void SendPlayerStopSound(AActor *pActor, int channel);
+// [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
+void SendActorStopSound(AActor *pActor, int channel);
 
 // Both sides' hash of the first `count` names of S_sfx, in unsigned int, since
 // windows.h makes DWORD a different symbol in some units.
