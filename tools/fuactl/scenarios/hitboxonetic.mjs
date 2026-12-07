@@ -73,11 +73,13 @@ export function magentaPixels(img) {
 
 // [MGOOOOOO] Drawn with the option on (a box's edges at 160 units are hundreds of pixels), and not with it off.
 export const MIN_DRAWN = 200, MAX_HIDDEN = 20;
-export function judgeHitboxOneTic(label, { on, off }) {
-  if (on < MIN_DRAWN) return { line: `FAIL ${label}: the one-tic box is not drawn (${on} magenta pixels with cl_fua_hitbox_onetic 1)`, failed: 1 };
-  if (off > MAX_HIDDEN) return { line: `FAIL ${label}: the one-tic box is still drawn with cl_fua_hitbox_onetic 0 (${off} magenta pixels)`, failed: 1 };
-  return { line: `PASS ${label}: the one-tic box drawn (${on} magenta pixels), and hidden with the option off (${off})`, failed: 0 };
+// [MGOOOOOO] The verdict on a box, named by what, drawn with option on and hidden with it off.
+export function judgeShownByOption(label, { on, off }, what, option) {
+  if (on < MIN_DRAWN) return { line: `FAIL ${label}: ${what} is not drawn (${on} magenta pixels with ${option} 1)`, failed: 1 };
+  if (off > MAX_HIDDEN) return { line: `FAIL ${label}: ${what} is still drawn with ${option} 0 (${off} magenta pixels)`, failed: 1 };
+  return { line: `PASS ${label}: ${what} drawn (${on} magenta pixels), and hidden with the option off (${off})`, failed: 0 };
 }
+export const judgeHitboxOneTic = (label, counts) => judgeShownByOption(label, counts, "the one-tic box", "cl_fua_hitbox_onetic");
 
 export async function judgeLaunch(c, inst, label, { side } = {}) {
   const exe = slashed(resolveEngine());

@@ -215,7 +215,7 @@ void StandaloneScene()
 		zx::levelmesh::InvalidateMovedSectors(walked ? &walkedSet : NULL);
 	}
 	if (walked) MarkSeenCameraTextures(walkedSet);
-	// [rc4l] The hitbox view's boxes for the player's view, from the sectors its walk reached as GL's RenderThings takes them.
+	// [rc4l] The hitbox view's boxes for the player's view, from the sectors its walk reached as GL's RenderThings takes them, or every sector with xray.
 	if (zx::levelmesh::PlayerWalkActive()) zx::hitboxviz::CollectBackendFrame(camera, walkedSet.sectors, walkedSet.sectorCount);
 	const zx::framephase::Scope actorsPhase(zx::framephase::kPhaseActors);
 	// [Doruk-Aksoy] What the walks reached, so a wide actor whose centre is in a map section out of view is still drawn from a sector under it; a camera's walk marked its own.

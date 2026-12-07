@@ -16,4 +16,12 @@ float ResolveLineWidth(float requested, float glMin, float glMax)
 	return requested;
 }
 
+BoxSectors ComputeBoxSectors(bool xray, const int *walked, int walkedCount, int sectorCount)
+{
+	BoxSectors from;
+	from.walked = xray ? 0 : walked;
+	from.count = xray ? sectorCount : walkedCount;
+	return from;
+}
+
 }} // namespace zx::hitboxviz
