@@ -841,3 +841,19 @@ test("a Doom-format map holds the UdmfMap's geometry, a line's raw flag bits, sp
   m.lines[0].arg0 = 3;
   assert.throws(() => doomMapLumps("MAP01", m), /Doom format cannot hold arg0/);
 });
+
+// [MGOOOOOO] Both columns are the one red voxel box, only the second translated, and the texel main read for red (entry 16) is black.
+test("the voxel translation template draws two columns as the red voxel box and translates only the second", async () => {
+  const { buildVoxelTranslationWad, PLAIN, TRANSLATED } = await import("../scenarios/voxeltranslation.mjs");
+  const lumps = readWad(buildVoxelTranslationWad());
+  assert.deepEqual(lumps.map((l) => l.name), ["DECORATE", "MAP01", "TEXTMAP", "ENDMAP", "VOXELDEF", "VX_START", "ZXCUBE", "VX_END"]);
+  const dec = lumps[0].data.toString("latin1");
+  assert.match(dec, new RegExp(`actor ZXVoxelPlain : Column ${PLAIN}\n\\{\n\\}`));
+  assert.match(dec, new RegExp(`actor ZXVoxelTranslated : Column ${TRANSLATED}\n\\{\n  Translation "176:191=192:207"\n\\}`));
+  assert.match(lumps[4].data.toString("latin1"), /^COLUA = "ZXCUBE"/);
+  const palette = lumps[6].data.subarray(lumps[6].data.length - 768);
+  assert.deepEqual([...palette.subarray(3, 6)], [63, 0, 0]);
+  assert.deepEqual([...palette.subarray(48, 51)], [0, 0, 0]);
+  const textmap = lumps[2].data.toString("latin1");
+  for (const n of [PLAIN, TRANSLATED]) assert.match(textmap, new RegExp(`type = ${n};`));
+});
