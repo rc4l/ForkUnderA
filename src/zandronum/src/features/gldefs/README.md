@@ -8,6 +8,9 @@ GLDEFS for every renderer, moved from GL's `gl/dynlights/gl_dynlight.cpp` and `g
   (`features/materials/textureinfo.cpp`), and `hardwareshader` (`features/hwshaders`). It also attaches the
   defined lights to actors as their frames change (`gl_SetActorLights`), and drops and remakes them
   (`gl_DeleteAllAttachedLights`, `gl_RecreateAllAttachedLights`) around a save or a light setting change.
+  Both walks also take every snapshot mirror (`zx::netsnapshot::MirrorAt`), which sits in
+  `STAT_INFO` where no thinker walk looks: a mirror left listing the lights the drop freed read one
+  at its next state change, at levels 2 and 3 (`netmirrorlights`).
 - `computation/lighttags_compute`: which word in a light block is which tag and which blocks take it, so the
   five light blocks, `object` and `frame` share one parser (`gl_ParseLight`). It takes every tag UZDoom's
   parser takes. `intensity` multiplies the light's colour where it is drawn (`ADynamicLight::lightDefIntensity`,

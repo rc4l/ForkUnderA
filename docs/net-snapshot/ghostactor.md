@@ -390,7 +390,8 @@ Lookups:
   game copy's sprite path reads it for a player mirror's skin, a mirror carrying no `player_t`.
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the
   bridge's `world.actors`, which lists them under that id: a mirror sits in `STAT_INFO`, below where a
-  default `TThinkerIterator` starts.
+  default `TThinkerIterator` starts. `features/gldefs`' walks that drop and remake every actor's
+  lights (`r_lights`, a save) take them too, standing or not.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
   search adds after its thinker walk: ACS `ThingCount` with tid 0 (`CountStandingMirrors`, which
   counts only living ones), `CheckProximity`, the class query, `fua_actormaterials`' listing
@@ -574,8 +575,8 @@ ghost of one class.
 
 ## Engine hooks
 
-The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's. Sixteen
-files call this header:
+The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
+Seventeen files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `MirrorPlayerNum` in the sprite
   path for a player mirror's skin.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
@@ -589,6 +590,8 @@ files call this header:
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `features/gldefs/gldefs.cpp`: `MirrorCount` and `MirrorAt` in `gl_DeleteAllAttachedLights` and
+  `gl_RecreateAllAttachedLights`, after their thinker walks.
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands

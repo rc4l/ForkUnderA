@@ -72,6 +72,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ClearDeclarations, as GLDEFS is read again
 #include "features/hwrender/backendonly.h"   // [Doruk-Aksoy] BackendOnly, for the post-process note
 #include "features/materials/skyboxtexture.h"
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAt, the mirrors' lights
 // [BB] New #includes.
 #include "network.h"
 #include "features/net-session/netrole.h"
@@ -964,6 +965,17 @@ void gl_SetActorLights(AActor *actor)
 	}
 }
 
+// [Kaori-Chani] Every mirror, standing or not, as no thinker walk reaches STAT_INFO where they sit.
+static std::vector<AActor *> gldefs_Mirrors()
+{
+	std::vector<AActor *> out;
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < zx::netsnapshot::MirrorCount(); ++k)
+		if (AActor *mirror = zx::netsnapshot::MirrorAt(k, id))
+			out.push_back(mirror);
+	return out;
+}
+
 //==========================================================================
 //
 // This is called before saving the game
@@ -980,6 +992,9 @@ void gl_DeleteAllAttachedLights()
 	{
 		if (a->Ext().dynamiclights.Size() > 0) a->ExtW().dynamiclights.Clear();
 	}
+	// [Kaori-Chani] The mirrors' lists too, or their next state change reads a light freed below.
+	for (AActor *mirror : gldefs_Mirrors())
+		if (mirror->Ext().dynamiclights.Size() > 0) mirror->ExtW().dynamiclights.Clear();
 
 	TThinkerIterator<ADynamicLight> it2;
 
@@ -1025,6 +1040,9 @@ void gl_RecreateAllAttachedLights()
 	{
 		gl_SetActorLights(a);
 	}
+	// [Kaori-Chani] And the mirrors, whose lights would otherwise wait for their next state change.
+	for (AActor *mirror : gldefs_Mirrors())
+		gl_SetActorLights(mirror);
 }
 
 
