@@ -36,6 +36,7 @@
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"
+#include "features/decorate-uzdoom/computation/movementflags_compute.h"
 #include "features/decorate-uzdoom/shadowaim.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
@@ -2496,8 +2497,9 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 	// it gets blocked.
 	// [rc4l] Ported from zandronum@1b8273be433593cf9647b196ec9cc02d555e20f8: spectators keep full speed underwater.
 	// [AK] Spectators can travel underwater without reducing their speed.
-	if ((mo->player != NULL && (i_compatflags & COMPATF_WALLRUN)) || (mo->waterlevel >= 1 && !(mo->player && mo->player->bSpectating)) ||
-		(mo->player != NULL && mo->player->crouchfactor < FRACUNIT*3/4))
+	// [Doruk-Aksoy] uzdoom@d2d684a3: +NOFRICTION lifts the water and crouch caps too.
+	if (zx::decorateuzdoom::ComputeMoveSpeedCapped(mo->player != NULL && (i_compatflags & COMPATF_WALLRUN), mo->waterlevel >= 1 && !(mo->player && mo->player->bSpectating),
+		mo->player != NULL && mo->player->crouchfactor < FRACUNIT*3/4, !!(mo->flags8 & MF8_NOFRICTION)))
 	{
 		// preserve the direction instead of clamping x and y independently.
 		xmove = clamp (mo->velx, -maxmove, maxmove);
@@ -2981,7 +2983,7 @@ explode:
 		return oldfloorz;
 	}
 
-	if (mo->flags & (MF_MISSILE | MF_SKULLFLY))
+	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->flags8 & MF8_NOFRICTION)	// [Doruk-Aksoy] uzdoom@d2d684a3
 	{ // no friction for missiles
 		return oldfloorz;
 	}
@@ -3265,8 +3267,8 @@ fixed_t P_OldXYMovement( AActor *mo )
 	// slow down
 
 	/* no friction for missiles or skulls ever, no friction when airborne */
-	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->z > mo->floorz)
-		return oldfloorz; 
+	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->flags8 & MF8_NOFRICTION || mo->z > mo->floorz)	// [Doruk-Aksoy] +NOFRICTION here too, as in P_XYMovement
+		return oldfloorz;
 
 	if (mo->flags & MF_CORPSE)
 	{ // Don't stop sliding if halfway off a step with some momentum
@@ -3352,7 +3354,8 @@ void P_MonsterFallingDamage (AActor *mo)
 	int damage;
 	int vel;
 
-	if (!(level.flags2 & LEVEL2_MONSTERFALLINGDAMAGE))
+	// [Doruk-Aksoy] uzdoom@e74b9f19: +FALLDAMAGE hurts the monster whatever the map says.
+	if (!zx::decorateuzdoom::ComputeMonsterFallsHurt(!!(level.flags2 & LEVEL2_MONSTERFALLINGDAMAGE), !!(mo->flags8 & MF8_FALLDAMAGE)))
 		return;
 	if (mo->floorsector->Flags & SECF_NOFALLINGDAMAGE)
 		return;
@@ -3544,9 +3547,11 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			// [Doruk-Aksoy] uzdoom@0d23816179: Player.FlyBob scales the body's bob.
 			mo->z += FixedMul (fixed_t (finesine[(FINEANGLES/80*level.maptime)&FINEMASK]/8), zx::decorateuzdoom::FlyBob (mo));
 		}
-		mo->velz = FixedMul (mo->velz, FRICTION_FLY);
+		// [Doruk-Aksoy] uzdoom@071347d7: +NOFRICTION keeps a flyer's and a swimmer's vertical speed.
+		if (!(mo->flags8 & MF8_NOFRICTION))
+			mo->velz = FixedMul (mo->velz, FRICTION_FLY);
 	}
-	if (mo->waterlevel && !(mo->flags & MF_NOGRAVITY))
+	if (mo->waterlevel && !(mo->flags & MF_NOGRAVITY) && !(mo->flags8 & MF8_NOFRICTION))
 	{
 		mo->velz = FixedMul (mo->velz, mo->Sector->friction);
 	}
@@ -7254,6 +7259,9 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 
 
 	if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
+
+	// [Doruk-Aksoy] uzdoom@f13bc098: the spawned actor is marked a puff.
+	puff->flags9 |= MF9_ISPUFF;
 
 	// [BB] If the clients don't spawn it, make sure it doesn't have a netID.
 	if ( bTellClientToSpawn == false )

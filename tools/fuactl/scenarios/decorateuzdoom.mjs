@@ -79,6 +79,7 @@ const flagsState = (want) => Object.entries(want).flatMap(([f, on]) => {
 export const NEW_FLAGS = ["GETOWNER", "LAXTELEFRAGDMG", "ICESHATTER", "SMASHABLE", "NOSHIELDREFLECT", "FORCEZERORADIUSDMG", "NOINFIGHTSPECIES", "FORCEINFIGHTING",
   "FRIGHTENING", "DONTFACETALKER", "HITOWNER", "RETARGETAFTERSLAM", "STOPRAILS", "MINVISIBLE", "MVISBLOCKED", "DONTFOLLOWPLAYERS", "SEEFRIENDLYMONSTERS", "ONLYSLAMSOLID",
   "NOAUTOOFFSKULLFLY", "DONTBOUNCEONSHOOTABLES", "BOUNCEONUNRIPPABLES", "DONTBOUNCEONSKY", "KEEPBOUNCEANGLE", "BOUNCEMODIFIESPITCH",
+  "NOFRICTION", "NOFRICTIONBOUNCE", "FALLDAMAGE", "CROSSLINECHECK", "ISPUFF",
   "SHADOWAIM", "DOSHADOWBLOCK", "SHADOWBLOCK", "SHADOWAIMVERT"];
 const solidBox = (name, extra = []) => actorDef(name, ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56", ...extra]);
 // [Doruk-Aksoy] n tics of A_Chase with no attack states and the given CHF_ flags.
@@ -228,6 +229,29 @@ export const CHECKS = [
   { id: "smashable", what: "+SMASHABLE dies landing", verdictBy: "ZxSmash",
     defs: actorDef("ZxSmash", ["Health 10", "+SHOOTABLE", "+SMASHABLE", "Radius 8", "Height 8"], ["TNT1 A -1", "Stop", "Death:", ...verdictFrom("pass", "smashable")]),
     states: [spawn("ZxSmash", 0, 0, 64), "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A slide of 2 a tic: friction leaves a plain actor about 0.5 after 14 tics, +NOFRICTION all of it.
+  { id: "nofriction", what: "+NOFRICTION keeps a slide's speed on the floor", verdictBy: "ZxNoFriction",
+    defs: actorDef("ZxNoFriction", ["Radius 8", "Height 16", "+NOFRICTION"],
+      ["TNT1 A 14", 'TNT1 A 0 A_JumpIf(abs(velx) > 1.99, "Right")', ...verdictFrom("fail", "nofriction"), "Right:", ...verdictFrom("pass", "nofriction")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxNoFriction", 24, 0, 0, 2, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  { id: "friction", what: "and a plain actor's slide slows", verdictBy: "ZxFriction",
+    defs: actorDef("ZxFriction", ["Radius 8", "Height 16"],
+      ["TNT1 A 14", 'TNT1 A 0 A_JumpIf(abs(velx) < 1, "Right")', ...verdictFrom("fail", "friction"), "Right:", ...verdictFrom("pass", "friction")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxFriction", 24, 0, 0, 2, 0, 0, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] Thrown down at 30 a tic from 128, past the 23 that hurts, which kills a monster outright on a map without propermonsterfallingdamage.
+  { id: "falldamage", what: "+FALLDAMAGE kills a monster's hard landing where the map gives monsters none", verdictBy: "ZxFaller",
+    defs: actorDef("ZxFaller", ["Monster", "-COUNTKILL", "Health 1000", "+FALLDAMAGE", "Radius 8", "Height 16"], ["TNT1 A -1", "Stop", "Death:", ...verdictFrom("pass", "falldamage")]),
+    states: ['TNT1 A 0 A_SpawnItemEx("ZxFaller", 0, 0, 128, 0, 0, -30, 0, SXF_NOCHECKPOSITION)', "TNT1 A -1", "Stop"] },
+  { id: "nofalldamage", what: "and a plain monster lands unhurt", defs: actorDef("ZxPlainFaller", ["Monster", "-COUNTKILL", "Health 1000", "Radius 8", "Height 16"], ["TNT1 A -1", "Stop", "Death:", "TNT1 A -1", "Stop"]),
+    states: [`TNT1 A 0 A_SpawnItemEx("ZxPlainFaller", 0, 0, 128, 0, 0, -30, 0, ${asTracer})`, "TNT1 A 20", ...hurt("AAPTR_TRACER", "Failed"), "Goto Passed"] },
+  { id: "ispuff", what: "a hitscan's puff carries +ISPUFF", verdictBy: "ZxIsPuff",
+    defs: actorDef("ZxIsPuff", ["+ALWAYSPUFF", "+NOGRAVITY"],
+      ["TNT1 A 1", 'TNT1 A 0 A_CheckFlag("ISPUFF", "Right")', ...verdictFrom("fail", "ispuff"), "Right:", ...verdictFrom("pass", "ispuff")]),
+    states: ['TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 0, "ZxIsPuff", 32, CBAF_AIMFACING|CBAF_NORANDOM)', "TNT1 A -1", "Stop"] },
+  // [Doruk-Aksoy] A spectral puff against a spectral target of no side was skipped as a spectral inflictor before uzdoom@d61ec172.
+  { id: "spectralpuff", what: "a +SPECTRAL puff hurts a +SPECTRAL target", defs: actorDef("ZxSpectralPuff", ["+PUFFONACTORS", "+SPECTRAL", "+NOGRAVITY"]) + bfgTarget("ZxSpectralTarget", ["+SPECTRAL"]),
+    states: [spawn("ZxSpectralTarget", 48, 0, 0, asTracer), "TNT1 A 1", 'TNT1 A 0 A_CustomBulletAttack(0, 0, 1, 5, "ZxSpectralPuff", 128, CBAF_AIMFACING|CBAF_NORANDOM)',
+      "TNT1 A 2", ...hurt("AAPTR_TRACER", "Passed")] },
   { id: "noautooffskullfly", what: "+NOAUTOOFFSKULLFLY keeps a charge on at rest", props: ["+SKULLFLY", "+NOAUTOOFFSKULLFLY"],
     states: ["TNT1 A 3", 'TNT1 A 0 A_CheckFlag("SKULLFLY", "Passed")'] },
   // [Doruk-Aksoy] A user variable tells the second pass through Spawn, where a slam that goes idle lands, from the first; the charge starts with its velocity, since one at rest turns itself off.

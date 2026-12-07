@@ -3147,6 +3147,7 @@ void FSlide::HitSlideLine(line_t* ld)
 
 	// killough 10/98: only bounce if hit hard (prevents wobbling)
 	icyfloor =
+		!(slidemo->flags8 & MF8_NOFRICTIONBOUNCE) &&	// [Doruk-Aksoy] uzdoom@d2d684a3
 		(P_AproxDistance(tmxmove, tmymove) > 4 * FRACUNIT) &&
 		var_friction &&  // killough 8/28/98: calc friction on demand
 		slidemo->z <= slidemo->floorz &&
@@ -4784,6 +4785,7 @@ struct Origin
 	// [Doruk-Aksoy] features/thru-bits: what an ALLOWTHRUFLAGS puff lets the shot pass, and the puff's species.
 	zx::thrubits::PuffThru puffThru;
 	FName puffSpecies;
+	bool spectral;	// [Doruk-Aksoy] uzdoom@b5f80bb69c: the puff is +SPECTRAL
 
 	// [AK] Added hitscan puff and check for P_LinePickActor.
 	AActor *pPuff;
@@ -4800,7 +4802,8 @@ static ETraceStatus CheckForActor(FTraceResults &res, void *userdata)
 	Origin *data = (Origin *)userdata;
 
 	// check for physical attacks on spectrals
-	if (res.Actor->flags4 & MF4_SPECTRAL)
+	// [Doruk-Aksoy] uzdoom@b5f80bb69c: a spectral puff's shot hits spectral actors.
+	if (!data->spectral && res.Actor->flags4 & MF4_SPECTRAL)
 	{
 		return TRACE_Skip;
 	}
@@ -4918,6 +4921,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	TData.puffThru = zx::thrubits::ComputePuffThru(puffDefaults->flags2.GetValue(), puffDefaults->flags6.GetValue(), puffDefaults->flags7.GetValue(),
 		puffDefaults->flags8.GetValue(), puffDefaults->ThruBits);
 	TData.puffSpecies = TData.puffThru.thruSpecies ? AActor::SpeciesOfType(pufftype->GetReplacement()) : FName(NAME_None);
+	TData.spectral = (puffDefaults && (puffDefaults->flags4 & MF4_SPECTRAL));
 
 	// if the puff uses a non-standard damage type, this will override default, hitscan and melee damage type.
 	// All other explicitly passed damage types (currenty only MDK) will be preserved.
@@ -5308,6 +5312,7 @@ AActor *P_LinePickActor(AActor *t1, angle_t angle, fixed_t distance, int pitch,
 	TData.hitSameSpecies = false;
 	TData.puffThru = zx::thrubits::PuffThru{ false, false, false, false, 0 };
 	TData.puffSpecies = NAME_None;
+	TData.spectral = false;
 	TData.pPuff = NULL;
 	TData.bIsLinePick = true;
 
