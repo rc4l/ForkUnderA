@@ -262,6 +262,12 @@ server's world: what they change reaches clients as any damage, state or movemen
 `NOSECTORDAMAGE` and `FORCESECTORDAMAGE` live with monster sector damage in `features/sector-damage`, and
 `AVOIDHAZARDS`, `STAYONLIFT`, `BLOCKASPLAYER` and Dehacked's `RETARGETAFTERSLAM` in `features/mbf21`.
 
+`NOFRICTION` turns off ground friction, a flyer's and a swimmer's vertical friction, MBF monster-move friction and
+the water and crouch speed caps; `NOFRICTIONBOUNCE` stops a hard slide bouncing off a wall on ice; `FALLDAMAGE` gives
+a monster falling damage on any map; every puff `P_SpawnPuff` makes carries `ISPUFF`, and a spectral puff is not held
+to the spectral inflictor rules (uzdoom@d61ec172). `CROSSLINECHECK` is a name only, as in UZDoom's DECORATE: it turns
+on ZScript's `CanCrossLine`, which DECORATE cannot override.
+
 `MASTERNOSEE` hides an actor from its master's own view: the render copy keeps each actor's `viewHider`
 (`ComputeViewHider`, the master when flagged, else the actor) and the sprite builder skips one whose hider is the view.
 
@@ -356,6 +362,8 @@ Each draws or turns on the machine that shows it, so nothing new goes on the wir
   `sv_nohealth` and `sv_noarmor` remove.
 - `computation/physicsprops_compute` — the float bob's position and strength, the water climb, the ammo drop
   factor, the view bob's angle and height, `WeaponScaleY`'s reading and `LookScale`'s turn.
+- `computation/movementflags_compute` — who `FALLDAMAGE` hurts, the speed caps `NOFRICTION` lifts and the spectral
+  rule a puff skips.
 - `computation/vanillatrans_compute` — `r_vanillatrans`'s modes, which classes are the engine's own, and DEHACKED's
   `SHADOW` style and `TRANSLUCENT` check.
 - `computation/footsteps_compute` — `MAKEFOOTSTEPS`' cadence and feet, a ticcmd's running, and a remote pawn's stride.
@@ -404,6 +412,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   removal), `g_shared/a_pickups.cpp` (`AInventory::Serialize`), `version.h` (SAVEVER 4564), `mcp_rpc.cpp`
   (`player.camera`'s `invBlendA`), `wadsrc/static/actors/shared/inventory.txt`, `shared/player.txt` and
   `doom/doomartifacts.txt` (the stock flags and freeze).
+- Movement and puff flags: `thingdef/thingdef_data.cpp` (the `NOFRICTION`, `NOFRICTIONBOUNCE`, `FALLDAMAGE`,
+  `CROSSLINECHECK` and `ISPUFF` rows), `p_mobj.cpp` (`P_MonsterFallingDamage`, `P_XYMovement`'s caps and friction,
+  `P_OldXYMovement`'s friction, `P_ZMovement`'s fly and water friction, `P_SpawnPuff`), `p_map.cpp`
+  (`FSlide::HitSlideLine`), `p_enemy.cpp` (`P_Move`'s MBF friction), `p_interaction.cpp` (the spectral inflictor).
 - Movement, item and powerup properties: `actor.h` (their `AMETA_` keys, `GetBobOffset`, `BobPosition`,
   `BobStrength`, `BobOffsetAt`), `thingdef/thingdef_properties.cpp`, `p_map.cpp` (the push, `P_CheckSlopeWalk`, the
   dropoff), `p_mobj.cpp` (the water climb, the landing, the slope slide), `p_enemy.cpp` (`ModifyDropAmount`),
@@ -615,7 +627,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 130 of 130 pass there.
+  log, so each expectation is UZDoom's own: 136 of 136 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -641,7 +653,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (130 of 130 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (136 of 136 pass there); each
   behaviour check fails with its flag taken out.
 - The chase, explosion, raise, give and missile checks are decorateuzdoom checks too. Fifteen of them parse on a build
   without them once the new constants are written as numbers, and each fails there by its behaviour; the rest are new
