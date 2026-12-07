@@ -23,6 +23,7 @@
 #include "s_sndseq.h"
 #include "r_state.h"
 #include "c_console.h"
+#include "c_dispatch.h"
 #include "network.h"
 #include "sv_commands.h"
 #include "cl_demo.h"
@@ -2566,6 +2567,19 @@ void zx::netsnapshot::SpecialClearForFullUpdate( )
 		pLight->Destroy( );
 		++g_snapSP.replacedLights;
 	}
+}
+
+// [Kaori-Chani] A client in the game asks for its full update again, as one whose request went
+// unanswered for 3 seconds does, so a test repeats an update without timing a fake ping.
+DEV_MODE_CCMD(fua_dev_requestsnapshot)
+{
+	if (( NETWORK_GetState( ) != NETSTATE_CLIENT )
+		|| ( CLIENT_GetConnectionState( ) != CTS_ACTIVE ))
+	{
+		Printf( "fua_dev_requestsnapshot: only a client in the game asks for a full update.\n" );
+		return;
+	}
+	CLIENT_RequestSnapshotNow( );
 }
 
 void DScroller::SnapDump () const

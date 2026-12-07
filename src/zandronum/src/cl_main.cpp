@@ -1205,6 +1205,17 @@ void CLIENT_RequestSnapshot( void )
 
 //*****************************************************************************
 //
+// [Kaori-Chani] features/net-snapshot's fua_dev_requestsnapshot: as SVCC_MAPLOAD asks, at once
+// rather than after a countdown.
+void CLIENT_RequestSnapshotNow( void )
+{
+	g_ulRetryTicks = 0;
+	CLIENT_SetConnectionState( CTS_REQUESTINGSNAPSHOT );
+	CLIENT_RequestSnapshot( );
+}
+
+//*****************************************************************************
+//
 bool CLIENT_GetNextPacket( void )
 {
 	ULONG	ulIdx;

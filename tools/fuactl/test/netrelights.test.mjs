@@ -1,5 +1,5 @@
-// [Kaori-Chani] The relights scenario: its sectors and lights, the joiner's ping, and the judges
-// of a client's light thinkers and the full updates a capture began.
+// [Kaori-Chani] The relights scenario: its sectors and lights, its configs, and the judges of a
+// client's light thinkers and the full updates a capture began.
 import fs from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import { SCRIPT, PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { commandNames, ENUMS } from "../src/netcap.mjs";
 import { snapLevel } from "../scenarios/netburrow.mjs";
-import { SCRIPTS, CONFIGS, JOINER_PING, STROBE_TAG, GLOW_TAG, FLICKER_TAG, buildRelightsMap,
+import { SCRIPTS, CONFIGS, STROBE_TAG, GLOW_TAG, FLICKER_TAG, buildRelightsMap,
   buildRelightsPk3, countsOf, lightFaults, fullUpdates } from "../scenarios/netrelights.mjs";
 
 const names = commandNames(fs.readFileSync(ENUMS, "utf8"));
@@ -23,10 +23,6 @@ test("an OPEN script lights three tagged sectors, every word a number", () => {
   const tags = buildRelightsMap().sectors.map((s) => s.id).filter(Boolean);
   assert.deepEqual(tags, [STROBE_TAG, GLOW_TAG, FLICKER_TAG]);
   assert.ok(buildRelightsPk3().length > 0);
-});
-
-test("the joiner's ping outlasts the client's 3-second wait for its full update", () => {
-  assert.ok(JOINER_PING > 3000);
 });
 
 test("countsOf and lightFaults hold a client's counts to the server's", () => {
@@ -49,7 +45,8 @@ test("fullUpdates counts the BeginSnapshot commands a capture holds", () => {
   assert.equal(fullUpdates([end], names), 0);
 });
 
-test("the configs are legacy and the snapshot at levels 2 and 3", () => {
+test("the configs are legacy and the snapshot at levels 2 and 3, with no fake ping", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
   assert.deepEqual(CONFIGS.map(snapLevel), [0, 2, 3]);
+  assert.ok(CONFIGS.every((c) => !c.lag), "no config needs a fake ping");
 });

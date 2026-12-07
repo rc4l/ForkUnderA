@@ -1,7 +1,5 @@
-// [Kaori-Chani] Three sectors the server's OPEN script strobes, glows and flickers, and a joiner
-// whose ping outlasts the 3-second wait for its full update, so it asks again and takes a second
-// one: exit 0 when every client holds each light thinker class as many times as the server does,
-// where each re-sent light made another and the second update stacked two on a sector.
+// [Kaori-Chani] Exit 0 when a joiner that asks for its full update again holds each sector light
+// thinker as many times as the server, where each re-sent light made another.
 //
 // usage:  node scenarios/netrelights.mjs
 import fs from "node:fs";
@@ -17,8 +15,6 @@ import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netpla
 import { parseCapture, commandNames, commandName, ENUMS } from "../src/netcap.mjs";
 
 export const STROBE_TAG = 1, GLOW_TAG = 2, FLICKER_TAG = 3;
-// [Kaori-Chani] Past GAMESTATE_RESEND_TIME's 3 seconds, so the joiner's request goes again.
-export const JOINER_PING = 3500;
 
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.OPEN, code: [
@@ -69,6 +65,16 @@ export function fullUpdates(lines, names) {
 
 const lightsOf = async (c) => countsOf(await c.rpc("world.thinkers", { class: "Lighting" }));
 
+// [Kaori-Chani] Whether a client that asked for its full update again is back in the game, looked
+// at each second for up to 20.
+async function backInGame(sc, m) {
+  for (let s = 0; s < 20; s++) {
+    await cap.waitTics(sc, 35);
+    if ((await m.c.rpc("net.state", {}))?.connection === "active") return true;
+  }
+  return false;
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const capFile = path.join(os.tmpdir(), `fua-netrelights-${label.replace(/\W+/g, "-")}.netcap`)
@@ -76,15 +82,20 @@ export async function judgeNetplay(set, label) {
   fs.rmSync(capFile, { force: true });
   await cap.waitTics(sc, 35);
   await cap.exec(sc, `fua_netcap_start "${capFile}"`);
-  const joiner = await addClient(set, { role: "observer", lag: JOINER_PING });
-  // [Kaori-Chani] Long enough for the second request's update to arrive at the joiner's ping.
-  await cap.waitTics(sc, 350);
+  const joiner = await addClient(set, { role: "observer" });
+  const asked = await cap.exec(joiner.c, "fua_dev_requestsnapshot",
+    { until: /Requesting snapshot|only a client|dev-mode tool|Unknown command/ });
+  const back = await backInGame(sc, joiner);
+  await cap.waitTics(sc, 35);
   await cap.exec(sc, "fua_netcap_stop");
   const text = fs.existsSync(capFile) ? fs.readFileSync(capFile, "utf8") : "";
   const updates = fullUpdates(parseCapture(text), commandNames(fs.readFileSync(ENUMS, "utf8")));
   const server = await lightsOf(sc);
   const faults = [];
   if (Object.keys(server).length !== 3) faults.push(`the server holds ${JSON.stringify(server)}`);
+  if (!/Requesting snapshot/.test(asked))
+    faults.push(`the joiner's fua_dev_requestsnapshot said ${JSON.stringify(asked.trim())}`);
+  if (!back) faults.push("the joiner never came back from its second full update");
   if (updates < 2) faults.push(`the joiner took ${updates} full updates, so nothing was repeated`);
   for (const m of set.clients) {
     const own = lightFaults(await lightsOf(m.c), server);
@@ -94,7 +105,8 @@ export async function judgeNetplay(set, label) {
     + "light thinkers once each");
 }
 
-// [Kaori-Chani] Light thinkers are the same at every level, so legacy and the snapshot's two.
+// [Kaori-Chani] Light thinkers are the same at every level, so legacy and the snapshot's two; the
+// player's client, updated once, is the joiner's control.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 0, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 0, serverCvars: SNAP_SERVER_CVARS },

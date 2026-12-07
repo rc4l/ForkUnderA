@@ -139,6 +139,8 @@ Scrollers and pushers:
 - `SpecialClearForFullUpdate`: destroys scrollers, pushers, waggles and sector light thinkers
   (`DLighting`'s seven) before a full update re-sends them, as each re-send makes another; one a
   CLIENTSIDE script made goes too.
+- `fua_dev_requestsnapshot` (dev mode): a client in the game asks for its full update again, at
+  once, as one whose request went unanswered for 3 seconds does (`CLIENT_RequestSnapshotNow`).
 - `SpecialCountScroller`, `SpecialCountPointPusher`, `SpecialClientStats`: what DoScroller and
   DoPusher carried.
 

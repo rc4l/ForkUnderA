@@ -159,6 +159,7 @@ void				CLIENT_SendServerPacket( void );
 void				CLIENT_AttemptConnection( void );
 void				CLIENT_AttemptAuthentication( char *pszMapName );
 void				CLIENT_RequestSnapshot( void );
+void				CLIENT_RequestSnapshotNow( void );
 bool				CLIENT_GetNextPacket( void );
 void				CLIENT_GetPackets( void );
 void				CLIENT_CheckForMissingPackets( void );
