@@ -1,6 +1,6 @@
 // [Doruk-Aksoy] A sky drawn from a SkyViewpoint turned 270 degrees, as ZDoom Wars' maps place theirs: exit 0 when the viewpoint every instance draws holds the angle its tic began at equal to its angle, which a snapshot mirror that never ticks left at 0, so the skybox turned by the frame's tic fraction.
 //
-// usage:  node scenarios/netskybox.mjs
+// usage:  node scenarios/netskyspin.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { onSnapshots } from "../src/netacs.mjs";
@@ -73,4 +73,4 @@ export const CONFIGS = [
   ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
 ];
 
-runScenarioIfMain(import.meta.url, () => ({ name: "netskybox", wad: buildSkyboxPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
+runScenarioIfMain(import.meta.url, () => ({ name: "netskyspin", wad: buildSkyboxPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

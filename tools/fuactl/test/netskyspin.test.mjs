@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SKYBOX_ANGLE, SKYBOX_X, CONFIGS, buildMap, buildSkyboxPk3, skyboxRows, judgeRows } from "../scenarios/netskybox.mjs";
+import { SKYBOX_ANGLE, SKYBOX_X, CONFIGS, buildMap, buildSkyboxPk3, skyboxRows, judgeRows } from "../scenarios/netskyspin.mjs";
 
 test("the configs are legacy and the snapshot at levels 2 and 3", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["legacy", 1, 1], ["snap2", 1, 1], ["snap3", 1, 1]]);
