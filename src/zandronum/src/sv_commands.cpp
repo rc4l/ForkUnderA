@@ -5082,18 +5082,13 @@ void SERVERCOMMANDS_SetThingSpriteOrientation( AActor *mobj, unsigned int orient
 	ServerCommands::SetThingSpriteOrientation command;
 	command.SetActor( mobj );
 	command.SetOrientflags( orientFlags );
-	if ( orientFlags & SPRITEORIENT_ROLL )
-		command.SetRoll( mobj->roll );
-	if ( orientFlags & SPRITEORIENT_OFFSET )
-	{
-		command.SetOffsetx( mobj->Ext().SpriteOffsetX );
-		command.SetOffsety( mobj->Ext().SpriteOffsetY );
-	}
-	if ( orientFlags & SPRITEORIENT_SPRITEANGLES )
-	{
-		command.SetSpriteangle( mobj->Ext().SpriteAngle );
-		command.SetSpriterotation( mobj->Ext().SpriteRotation );
-	}
+	// [Kaori-Chani] Every field whatever the flags, as the generated check wants all five and warns
+	// on each send otherwise, while the build still writes only the flagged ones.
+	command.SetRoll( mobj->roll );
+	command.SetOffsetx( mobj->Ext().SpriteOffsetX );
+	command.SetOffsety( mobj->Ext().SpriteOffsetY );
+	command.SetSpriteangle( mobj->Ext().SpriteAngle );
+	command.SetSpriterotation( mobj->Ext().SpriteRotation );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

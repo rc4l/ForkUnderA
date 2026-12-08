@@ -88,19 +88,41 @@ export function buildLooksPk3() {
 export const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 const within = (x, [lo, hi]) => x >= lo && x <= hi;
 
+// [Kaori-Chani] Each of a read's values less its `from`, the shown alpha's where the row lists one,
+// or null for a row with no `from`.
+export function blendDeltas(row) {
+  const from = row?.from;
+  if (!from) return null;
+  return {
+    angle: wrap180(row.angle - from.angle),
+    roll: wrap180((row.roll ?? 0) - from.roll),
+    pitch: wrap180((row.pitch ?? 0) - from.pitch),
+    scale: row.dsx - from.sx,
+    alpha: (row.valpha ?? row.alpha) - from.alpha,
+  };
+}
+
 // [Kaori-Chani] Which of a read's values blend from one tic's step back, or null for a row with no
 // `from`; the pitch, scale and alpha by size, as they run both ways.
 export function blendsFromTicBefore(row) {
-  const from = row?.from;
-  if (!from) return null;
-  const shownAlpha = row.valpha ?? row.alpha;
+  const d = blendDeltas(row);
+  if (!d) return null;
   return {
-    angle: Math.abs(wrap180(row.angle - from.angle) - STEP.angle) <= SLACK.angle,
-    roll: Math.abs(wrap180((row.roll ?? 0) - from.roll) - STEP.roll) <= SLACK.roll,
-    pitch: Math.abs(Math.abs(wrap180((row.pitch ?? 0) - from.pitch)) - STEP.pitch) <= SLACK.pitch,
-    scale: within(Math.abs(row.dsx - from.sx), SCALE_BAND),
-    alpha: within(Math.abs(shownAlpha - from.alpha), ALPHA_BAND),
+    angle: Math.abs(d.angle - STEP.angle) <= SLACK.angle,
+    roll: Math.abs(d.roll - STEP.roll) <= SLACK.roll,
+    pitch: Math.abs(Math.abs(d.pitch) - STEP.pitch) <= SLACK.pitch,
+    scale: within(Math.abs(d.scale), SCALE_BAND),
+    alpha: within(Math.abs(d.alpha), ALPHA_BAND),
   };
+}
+
+// [Kaori-Chani] One value's current - from in each read, in order, "-" for a read with no `from`.
+export function deltaList(reads, v) {
+  const places = (v === "scale" || v === "alpha") ? 3 : 1;
+  return reads.map((r) => {
+    const d = blendDeltas(r);
+    return d ? d[v].toFixed(places) : "-";
+  }).join(" ");
 }
 
 // [Kaori-Chani] Each value's count of reads that blend from the tic before, a read with no
@@ -114,8 +136,8 @@ export function blendCounts(reads) {
   return counts;
 }
 
-// [Kaori-Chani] A client's faults: a judged value under the bar, with all five counts, and an
-// unflagged twin that lists `from` or never turned.
+// [Kaori-Chani] A client's faults: a judged value under the bar, with all five counts and its
+// current - from in each read, and an unflagged twin that lists `from` or never turned.
 export function looksFaults(flagged, plain, judged) {
   const faults = [];
   const counts = blendCounts(flagged);
@@ -124,6 +146,8 @@ export function looksFaults(flagged, plain, judged) {
     const all = VALUES.map((v) => `${v} ${counts[v]}/${flagged.length}`).join(", ");
     faults.push(`${SPINNER} blends from the tic before in ${all}; under ${BAR} in `
       + short.join(", "));
+    for (const v of short)
+      faults.push(`${SPINNER}'s ${v}, current - from by read: ${deltaList(flagged, v)}`);
   }
   if (plain.some((r) => r?.from)) faults.push(`${PLAIN} lists a \`from\`, with no blend flag`);
   for (const v of ["angle", "roll"]) {

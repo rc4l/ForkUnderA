@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SPINNER, SPINNER_ED, PLAIN, PLAIN_ED, STEP, VALUES, READS, BAR, DECORATE, CONFIGS,
   JUDGED, SPINNER_SPOT, PLAIN_SPOT, buildLooksMap, buildLooksPk3, wrap180, blendsFromTicBefore,
-  blendCounts, looksFaults } from "../scenarios/netinterplooks.mjs";
+  blendCounts, looksFaults, blendDeltas, deltaList } from "../scenarios/netinterplooks.mjs";
 
 // [Kaori-Chani] A flagged row one tic's step on from its `from`, in every value.
 const stepped = (over = {}) => ({ c: SPINNER, angle: 5, roll: -175, pitch: 30, dsx: 1.1,
@@ -72,6 +72,20 @@ test("a view alpha is what a read's alpha blends to, where the row lists one", (
   assert.equal(blendsFromTicBefore(stepped({ valpha: 0.5317 })).alpha, false);
 });
 
+test("a read's deltas are each value less its from, a turn held within a half turn", () => {
+  const d = blendDeltas(stepped());
+  assert.deepEqual([d.angle, d.roll, d.pitch].map((x) => +x.toFixed(6)), [10, 10, 3]);
+  assert.deepEqual([d.scale, d.alpha].map((x) => +x.toFixed(6)), [0.01, -0.0317]);
+  assert.equal(blendDeltas(stepped({ valpha: 0.5017 })).alpha.toFixed(4), "-0.0300");
+  assert.equal(blendDeltas({ c: SPINNER, angle: 5 }), null);
+});
+
+test("deltaList gives one value's delta in each read, a read with no from as -", () => {
+  const reads = [stepped(), null, stepped({ angle: 355, alpha: 0.6 })];
+  assert.equal(deltaList(reads, "angle"), "10.0 - 0.0");
+  assert.equal(deltaList(reads, "alpha"), "-0.032 - 0.068");
+});
+
 test("blendCounts counts each value's blends, a missing row counting for none", () => {
   const reads = [stepped(), stepped({ angle: 355 }), null, { c: SPINNER }];
   assert.deepEqual(blendCounts(reads), { angle: 1, pitch: 2, roll: 2, scale: 2, alpha: 2 });
@@ -83,7 +97,8 @@ test("a client faults a judged value under the bar, with all five counts", () =>
   assert.deepEqual(looksFaults(good, plain, VALUES), []);
   const held = good.map((r, i) => (i < READS - BAR + 1 ? stepped({ roll: 175 }) : r));
   assert.deepEqual(looksFaults(held, plain, VALUES), [`${SPINNER} blends from the tic before in `
-    + "angle 20/20, pitch 20/20, roll 15/20, scale 20/20, alpha 20/20; under 16 in roll"]);
+    + "angle 20/20, pitch 20/20, roll 15/20, scale 20/20, alpha 20/20; under 16 in roll",
+  `${SPINNER}'s roll, current - from by read: ${"0.0 ".repeat(5)}${"10.0 ".repeat(14)}10.0`]);
   assert.deepEqual(looksFaults(held, plain, ["angle", "pitch"]), []);
 });
 
