@@ -14,6 +14,7 @@
 #include "doomdef.h"			// TICRATE
 #include "features/net-snapshot/format.h"		// MissileFlagged
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/hitshape/computation/hitshape_compute.h"	// [Kaori-Chani] a polygon hit shape
 
 using namespace zx::netsnapshot;
 
@@ -136,4 +137,69 @@ bool zx::netsnapshot::ComputeOpeningBlocks(const SnapBodyFlags& b, double top, d
 			return true;
 	}
 	return false;
+}
+
+bool zx::netsnapshot::ComputeThingStops(const SnapThingHit& h)
+{
+	if (h.bSelf || h.bMayPass || h.bThruActors || h.bNonShootable)
+		return false;
+	if (h.bGhost && h.bThruGhost)
+		return false;
+	if (h.bShooter && (h.bHitOwner == false))
+		return false;
+	// [Kaori-Chani] A bouncer off actors and a reflected one turn rather than stop.
+	if (h.bBounceActors || h.bReflective)
+		return false;
+	if (h.bShootable == false)
+		return h.bSolid;
+	if (h.bSpectral && (h.bSpectralMissile == false))
+		return false;
+	return h.bRipper == false;
+}
+
+bool zx::netsnapshot::ComputeThingContact(const SnapWallPath& p, double tx, double ty,
+	double hitRadius, int sides, double bottom, double top, double best, double oz, double vz,
+	double accelZ, SnapWallContact& c)
+{
+	// [Kaori-Chani] PIT_CheckThing's blockdist: the hit shape widened by the projectile's radius.
+	const double blockdist = hitRadius + p.r;
+	double s0, s1;
+	if (sides > zx::hitshape::kHitSidesBox)
+	{
+		const zx::hitshape::HitSpan span = zx::hitshape::ComputeHitRaySpan(p.ox - tx, p.oy - ty,
+			p.dx, p.dy, blockdist, sides);
+		if (span.hit == false)
+			return false;
+		s0 = span.enter;
+		s1 = span.exit;
+	}
+	else
+	{
+		if (blockdist <= 0.0)
+			return false;
+		s0 = -1e30;
+		s1 = 1e30;
+		ComputeSweepSlab(p.ox, p.dx, tx - blockdist, tx + blockdist, s0, s1);
+		ComputeSweepSlab(p.oy, p.dy, ty - blockdist, ty + blockdist, s0, s1);
+		if (s0 >= s1)
+			return false;
+	}
+	// [Kaori-Chani] One the path starts inside is passed: the server's projectile would have
+	// stopped there already, so it is the shooter or something a rule lets through.
+	if (s0 <= 0.0)
+		return false;
+	const double s = s0;
+	if ((s > p.reach) || ((best >= 0.0) && (s >= best)))
+		return false;
+	const double t = s / p.speed;
+	const double z = oz + vz * t + 0.5 * accelZ * t * t;
+	if ((z < bottom) || (z > top))
+		return false;
+	c.s = s;
+	c.cx = p.ox + p.dx * s;
+	c.cy = p.oy + p.dy * s;
+	c.px = c.cx;
+	c.py = c.cy;
+	c.z = z;
+	return true;
 }

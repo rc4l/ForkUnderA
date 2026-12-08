@@ -8,8 +8,9 @@
 // Description: The mirrors' wall clamp: how far an extrapolated ghost may go
 // along its path before its box touches a line, and whether that line stops
 // a body of its kind, from PIT_CheckLine's flags and P_TryMove's opening
-// tests. Pure: ghostactor.cpp walks the lines, reads the flags and the
-// opening, and keeps the census.
+// tests; and for a projectile, the actors it stops at, from PIT_CheckThing's
+// missile branch. Pure: ghostactor.cpp walks the lines and actors, reads the
+// flags and the opening, and keeps the census.
 //
 //-----------------------------------------------------------------------------
 
@@ -103,6 +104,29 @@ bool ComputeLineFlagsBlock(const SnapLineFlags& l, const SnapBodyFlags& b, bool 
 // short for it, its top above the opening, or a step too high to climb (a
 // missile climbs none).
 bool ComputeOpeningBlocks(const SnapBodyFlags& b, double top, double bottom, double z);
+
+}} // namespace zx::netsnapshot
+
+// [Kaori-Chani] What PIT_CheckThing's missile branch reads of an actor in a projectile's path and
+// of the projectile, with every rule a client cannot settle (species, teams, one body) in bMayPass.
+struct SnapThingHit
+{
+	bool			bSolid, bShootable, bNonShootable, bGhost, bSpectral, bReflective;
+	bool			bSelf, bShooter, bThruActors, bMayPass;
+	bool			bThruGhost, bRipper, bBounceActors, bSpectralMissile, bHitOwner;
+};
+
+namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] Whether the server's projectile stops at the actor, shootable or else solid, unless
+// a flag or its shooter lets it pass, or it may be bounced, reflected or ripped (unsure: no stop).
+bool ComputeThingStops(const SnapThingHit& h);
+
+// [Kaori-Chani] Where the path enters an actor's box, or its polygon of `sides`, at (tx, ty), at a
+// height in bottom..top: false if it starts inside, never enters, or enters past reach or `best`.
+bool ComputeThingContact(const SnapWallPath& p, double tx, double ty, double hitRadius, int sides,
+	double bottom, double top, double best, double oz, double vz, double accelZ,
+	SnapWallContact& c);
 
 }} // namespace zx::netsnapshot
 

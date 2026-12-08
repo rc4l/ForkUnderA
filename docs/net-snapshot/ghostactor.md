@@ -604,6 +604,11 @@ The wall clamp (`computation/wall_compute.h`):
   opening point there and the body's height, or nothing nearer than the line already found.
 - `ComputeLineFlagsBlock` (`SnapLineFlags`, `SnapBodyFlags`): whether a two-sided line's flags stop
   the body, and whether it is a railing. `ComputeOpeningBlocks`: whether the opening does.
+- `ComputeThingStops` (`SnapThingHit`): whether a projectile stops at an actor in its path, by
+  `PIT_CheckThing`'s missile branch; a rule the client can't settle lets it pass.
+  `ComputeThingContact`: where the path enters the actor's box, or its polygon hit shape, at a
+  height within the actor's reach, or nothing nearer than what is already found. A path that
+  starts inside passes, as the server's projectile would have stopped there already.
 
 ## Settings
 

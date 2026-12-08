@@ -6,8 +6,9 @@
 // Filename: wall_compute_test.cpp
 //
 // Description: Tests for wall_compute: the box sweep against a line, a path's
-// reach and trace from a pose, where that path first touches a line, and
-// PIT_CheckLine's flags with P_TryMove's opening.
+// reach and trace from a pose, where that path first touches a line,
+// PIT_CheckLine's flags with P_TryMove's opening, and the actors a projectile
+// stops at.
 //
 //-----------------------------------------------------------------------------
 
@@ -271,4 +272,137 @@ TEST(SnapshotWall, TheOpeningBlocksByHeightAndStep)
 
 	b.bFloorHugger = true;
 	EXPECT_FALSE(ComputeOpeningBlocks(b, 200.0, 100.0, 0.0)) << "a floor hugger takes any step";
+}
+
+// [Kaori-Chani] A barrel: shootable and solid, before any flag says otherwise.
+static SnapThingHit walltest_Barrel()
+{
+	SnapThingHit h;
+	memset(&h, 0, sizeof(h));
+	h.bSolid = true;
+	h.bShootable = true;
+	return h;
+}
+
+// [Kaori-Chani] A shootable or solid actor stops it, and one that is only a pickup does not.
+TEST(SnapshotWall, AProjectileStopsAtWhatIsShootableOrSolid)
+{
+	SnapThingHit h = walltest_Barrel();
+	EXPECT_TRUE(ComputeThingStops(h));
+	h.bSolid = false;
+	EXPECT_TRUE(ComputeThingStops(h));
+	h.bShootable = false;
+	h.bSolid = true;
+	EXPECT_TRUE(ComputeThingStops(h));
+	h.bSolid = false;
+	EXPECT_FALSE(ComputeThingStops(h));
+}
+
+// [Kaori-Chani] Itself, a rule the client cannot settle, either side's THRUACTORS, NONSHOOTABLE,
+// a ghost to a THRUGHOST missile, and its shooter unless it hits its owner.
+TEST(SnapshotWall, AProjectilePassesWhatAFlagOrItsShooterLetsItPass)
+{
+	bool SnapThingHit::* const passes[] = { &SnapThingHit::bSelf, &SnapThingHit::bMayPass,
+		&SnapThingHit::bThruActors, &SnapThingHit::bNonShootable };
+	for (bool SnapThingHit::* const f : passes)
+	{
+		SnapThingHit h = walltest_Barrel();
+		h.*f = true;
+		EXPECT_FALSE(ComputeThingStops(h));
+	}
+	SnapThingHit h = walltest_Barrel();
+	h.bGhost = true;
+	EXPECT_TRUE(ComputeThingStops(h));
+	h.bThruGhost = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bShooter = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h.bHitOwner = true;
+	EXPECT_TRUE(ComputeThingStops(h));
+}
+
+// [Kaori-Chani] A bouncer off actors and a reflected one turn, a spectral actor stops only a
+// spectral missile, and a ripper goes through what it can hurt but not a solid it cannot.
+TEST(SnapshotWall, AProjectileThatTurnsOrRipsIsNotStopped)
+{
+	SnapThingHit h = walltest_Barrel();
+	h.bBounceActors = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bReflective = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bSpectral = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h.bSpectralMissile = true;
+	EXPECT_TRUE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bRipper = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h.bShootable = false;
+	EXPECT_TRUE(ComputeThingStops(h));
+}
+
+// [Kaori-Chani] A 16-radius actor at x = 60 is entered at 34 by the 10-radius path, at the height
+// its arc has there, and missed by one 26 or more off the line.
+TEST(SnapshotWall, AThingIsEnteredWhereTheBoxesMeet)
+{
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_NEAR(34.0, c.s, 1e-9);
+	EXPECT_NEAR(34.0, c.cx, 1e-9);
+	EXPECT_NEAR(0.0, c.cy, 1e-9);
+	EXPECT_NEAR(8.0, c.z, 1e-9);
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 25.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_NEAR(34.0, c.s, 1e-9);
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 26.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 2.0, -1.0, c));
+	const double t = 34.0 / 7.0;
+	EXPECT_NEAR(8.0 + 2.0 * t - 0.5 * t * t, c.z, 1e-6);
+}
+
+// [Kaori-Chani] Over the top or under the bottom at the entry, past the reach, no nearer than
+// what is already found, or behind the path's origin: none.
+TEST(SnapshotWall, AThingOutOfReachOrHeightIsNotEntered)
+{
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 7.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 9.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_TRUE(ComputeThingContact(p, 120.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_NEAR(94.0, c.s, 1e-9);
+	EXPECT_FALSE(ComputeThingContact(p, 130.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, 34.0, 8.0, 0.0, 0.0, c));
+	EXPECT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, 35.0, 8.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, -60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, -10.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+}
+
+// [Kaori-Chani] A path that starts inside an actor's box, or on its edge, passes it, as a missile
+// leaves its shooter; one starting just short of the edge enters it.
+TEST(SnapshotWall, AThingThePathStartsInsideIsPassed)
+{
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	EXPECT_FALSE(ComputeThingContact(p, 5.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, 26.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, 0.0, 22.0, 16.0, 8, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	ASSERT_TRUE(ComputeThingContact(p, 27.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_NEAR(1.0, c.s, 1e-9);
+}
+
+// [Kaori-Chani] An octagon's trimmed corner lets the path pass the box's edge, entering at its
+// slanted face, and a polygon the path misses is not entered.
+TEST(SnapshotWall, APolygonHitShapeIsEnteredAtItsFace)
+{
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 22.0, 16.0, 8, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	// [Kaori-Chani] To within the face normals' 16.16 steps.
+	EXPECT_NEAR(60.0 - (26.0 * sqrt(2.0) - 22.0), c.s, 1e-4);
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 8, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+	EXPECT_NEAR(34.0, c.s, 1e-4);
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 40.0, 16.0, 8, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
 }
