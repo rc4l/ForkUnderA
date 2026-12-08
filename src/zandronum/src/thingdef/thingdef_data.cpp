@@ -302,6 +302,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(MF8, STOPRAILS, AActor, flags8),
 	DEFINE_FLAG(MF8, ABSVIEWANGLES, AActor, flags8),	// [Doruk-Aksoy] uzdoom@eaba63e13b
 	DEFINE_FLAG2(OF_Transient, NOSAVEGAME, AActor, ObjectFlags),	// [Doruk-Aksoy] uzdoom@e61ab4cbe2
+	DEFINE_FLAG2(OF_ClientSide, CLIENTSIDE, AActor, ObjectFlags),	// [Doruk-Aksoy] uzdoom@69b0932f23
 	DEFINE_FLAG(MF8, MINVISIBLE, AActor, flags8),
 	DEFINE_FLAG(MF8, MVISBLOCKED, AActor, flags8),
 	DEFINE_FLAG(MF8, DONTFOLLOWPLAYERS, AActor, flags8),

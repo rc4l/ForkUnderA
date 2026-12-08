@@ -26,6 +26,16 @@ export function buildDocsPk3(examples, lumps = []) {
 
 const classesOf = (examples) => examples.flatMap((e) => e.classes);
 
+// [Doruk-Aksoy] The classes a server sends its clients: Zandronum gives a dynamic light's classes no network index (network.cpp), so no client holds a summoned one.
+export function sentClasses(examples) {
+  const parents = new Map(examples.flatMap((e) => [...e.code.matchAll(/^\s*actor\s+([A-Za-z0-9_.]+)\s*:\s*([A-Za-z0-9_.]+)/gim)].map((m) => [m[1].toLowerCase(), m[2]])));
+  const isLight = (cls, depth = 0) => {
+    const parent = parents.get(cls.toLowerCase());
+    return parent !== undefined && depth < 32 && (/Light/i.test(parent) || isLight(parent, depth + 1));
+  };
+  return classesOf(examples).filter((c) => !isLight(c));
+}
+
 // [Doruk-Aksoy] Summons each class in turn through `exec`, returning a fault for each the console calls unknown.
 export async function summonAll(classes, exec) {
   const faults = [];
@@ -62,7 +72,7 @@ export function judgeWith(examples, deps = {}) {
       for (const m of set.clients) {
         const before = await rows(set.server.c), mine = await rows(m.c, { mirrors: 1 });
         await waitTics(set.server.c, 2);
-        const missing = missingOnClient(before, mine, await rows(set.server.c), classes);
+        const missing = missingOnClient(before, mine, await rows(set.server.c), sentClasses(examples));
         if (missing.length) faults.push(`${who(m)} lacks ${missing.join(", ")}`);
       }
       return result(label, faults, `${examples.length} samples load on the server and its clients, and every client holds the summoned classes the server does`);

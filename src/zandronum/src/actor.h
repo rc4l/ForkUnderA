@@ -1652,6 +1652,7 @@ public:
 private:
 	// [Doruk-Aksoy] features/tid-hash: 16,384 buckets, not 128, so a mod tagging thousands of monsters keeps its chains short.
 	static AActor *TIDHash[kZxTidHashSize];
+	static AActor *ClientSideTIDHash[kZxTidHashSize];	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: client-side actors' TIDs, which the world never looks up
 	static inline int TIDHASH (int key) { return ComputeTidBucket (key); }
 	static FSharedStringArena mStringPropertyData;
 
@@ -1730,18 +1731,25 @@ public:
 class FActorIterator
 {
 public:
-	FActorIterator (int i) : base (NULL), id (i)
+	FActorIterator (int i) : base (NULL), id (i), hash (AActor::TIDHash)
 	{
 	}
-	FActorIterator (int i, AActor *start) : base (start), id (i)
+	FActorIterator (int i, AActor *start) : base (start), id (i), hash (AActor::TIDHash)
 	{
+	}
+	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the TID's actors on a caller's side, a client-side caller finding only client-side ones.
+	static FActorIterator OnSide (int i, bool clientSide)
+	{
+		FActorIterator it (i);
+		it.hash = clientSide ? AActor::ClientSideTIDHash : AActor::TIDHash;
+		return it;
 	}
 	AActor *Next ()
 	{
 		if (id == 0)
 			return NULL;
 		if (!base)
-			base = AActor::TIDHash[AActor::TIDHASH (id)];
+			base = hash[AActor::TIDHASH (id)];
 		else
 			base = base->inext;
 
@@ -1753,6 +1761,7 @@ public:
 private:
 	AActor *base;
 	int id;
+	AActor **hash;
 };
 
 template<class T>

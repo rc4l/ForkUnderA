@@ -149,6 +149,7 @@
 #include "features/acs-qzandronum/acsqzandronum.h"   // [Doruk-Aksoy] Q-Zandronum's standalone functions, 24110-24116
 #include "features/acs-qzandronum/computation/acsqzandronum_compute.h"
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] SetMugshotState to the activator's viewers
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include <cstddef>
 
 // [BB] A std::pair inside TArray inside TArray didn't seem to work.
@@ -4154,7 +4155,7 @@ do_count:
 			}
 			return false;
 		};
-		TThinkerIterator<AActor> iterator;
+		zx::decorateuzdoom::TSideIterator<AActor> iterator(false);	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the world's actors alone
 		while ( (actor = iterator.Next ()) )
 		{
 			if ( counts( actor ))

@@ -52,6 +52,7 @@
 #include "features/gamecopy/actorlists.h"   // [rc4l] NoteActorLists
 #include "features/relink-in-place/computation/relink_compute.h"
 #include "features/blockmap-filter/cellarrays.h"
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include <cstddef>
 
 static AActor *RoughBlockCheck (AActor *mo, int index, void *);
@@ -398,7 +399,8 @@ void AActor::LinkToWorld (sector_t *sec)
 		// at sector_t->touching_thinglist) are broken. When a node is
 		// added, new sector links are created.
 		// [Doruk-Aksoy] features/relink-in-place: client-side NOINTERACTION effects stay out of the sector lists, so the nodes their last link left are freed instead.
-		if (ComputeJoinsSectorLists((flags5 & MF5_NOINTERACTION) != 0, (NetworkFlags & NETFL_CLIENTSIDEONLY) != 0,
+		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor joins no sector's list, so no mover or crusher meets it.
+		if (!zx::decorateuzdoom::IsClientSide(this) && ComputeJoinsSectorLists((flags5 & MF5_NOINTERACTION) != 0, (NetworkFlags & NETFL_CLIENTSIDEONLY) != 0,
 			(flags5 & MF5_MOVEWITHSECTOR) || (flags2 & (MF2_FLOORCLIP | MF2_WINDTHRUST))))
 		{
 			P_CreateSecNodeList (this, x, y);
@@ -415,7 +417,8 @@ void AActor::LinkToWorld (sector_t *sec)
 
 	
 	// link into blockmap (inert things don't need to be in the blockmap)
-	if ( !(flags & MF_NOBLOCKMAP) )
+	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: nor do client-side ones, which nothing in the world may bump into or find.
+	if ( !(flags & MF_NOBLOCKMAP) && !zx::decorateuzdoom::IsClientSide(this) )
 	{
 		// [MGOOOOOO] Link on the larger of the movement radius and the attack radius so that
 		// actors with a widened ProjectilePassRadius are actually visited by attack sweeps
