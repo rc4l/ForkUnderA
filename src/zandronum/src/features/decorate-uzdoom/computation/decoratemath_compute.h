@@ -30,6 +30,10 @@ enum MathOp
 	kMathMin,
 	kMathMax,
 	kMathClamp,
+	kMathDeltaAngle,	// [Doruk-Aksoy] Actor's static angle helpers, which UZDoom's DECORATE calls as builtins.
+	kMathAbsAngle,
+	kMathNormalize180,
+	kMathBobSin,
 };
 
 // [Doruk-Aksoy] A builtin's operation and how many arguments it takes, maxArgs kAnyArgs for Min and Max.
@@ -53,6 +57,9 @@ double ComputeMath(MathOp op, const double *args, size_t count);
 
 // [Doruk-Aksoy] An angle in degrees brought into -180..180, as UZDoom's deltaangle and AngleTo give it.
 double ComputeNormalize180(double degrees);
+
+// [Doruk-Aksoy] An angle in degrees brought into -180..180 through its 32-bit binary angle, as UZDoom's DAngle::Normalized180 does, so 180 gives -180.
+double ComputeBamNormalize180(double degrees);
 
 // [Doruk-Aksoy] UZDoom's GetDistance: the 3D length from self to target, z between their middles under checkz, else the 2D one.
 double ComputeGetDistance(double dx, double dy, double dz, double selfHeight, double targetHeight, bool checkz);

@@ -43,18 +43,48 @@ none of them, and stops loading a mod that uses one. They all work in netgames.<
 <tbody>
 <tr>
 <td>Math</td>
-<td><code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceil</code>, <code>Round</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, <code>Tan</code>, <code>ACos</code>, <code>ASin</code>, <code>ATan</code>, <code>ATan2</code>, <code>VectorAngle</code>, <code>CosH</code>, <code>SinH</code>, <code>TanH</code></td>
+<td><code>Min</code>, <code>Max</code>, <code>Clamp</code>, <code>Floor</code>, <code>Ceil</code>, <code>Round</code>, <code>Exp</code>, <code>Log</code>, <code>Log10</code>, <code>Tan</code>, <code>ACos</code>, <code>ASin</code>, <code>ATan</code>, <code>ATan2</code>, <code>VectorAngle</code>, <code>CosH</code>, <code>SinH</code>, <code>TanH</code>, <code>deltaangle</code>, <code>absangle</code>, <code>Normalize180</code>, <code>BobSin</code></td>
 </tr>
 <tr>
 <td>Actor queries</td>
-<td><code>CountInv</code>, <code>GetCVar</code>, <code>GetDistance</code>, <code>GetAngle</code>, <code>GetZAt</code>, <code>GetSpawnHealth</code>, <code>GetGibHealth</code>, <code>GetMissileDamage</code>, <code>GetCrouchFactor</code>, <code>CountProximity</code>, <code>GetPlayerInput</code>, <code>OverlayX</code>, <code>OverlayY</code>, <code>OverlayAlpha</code>, <code>GetCVarString</code>, <code>GetSpriteAngle</code>, <code>GetSpriteRotation</code></td>
+<td><code>CountInv</code>, <code>GetCVar</code>, <code>GetDistance</code>, <code>GetAngle</code>, <code>GetZAt</code>, <code>GetSpawnHealth</code>, <code>GetGibHealth</code>, <code>GetMissileDamage</code>, <code>GetCrouchFactor</code>, <code>CountProximity</code>, <code>GetPlayerInput</code>, <code>OverlayX</code>, <code>OverlayY</code>, <code>OverlayAlpha</code>, <code>GetCVarString</code>, <code>GetSpriteAngle</code>, <code>GetSpriteRotation</code>, <code>GetAge</code>, <code>GetLevelSpawnTime</code>, <code>GetTag</code>, <code>GetSpecies</code>, <code>PlayerNumber</code>, <code>CountsAsKill</code>, <code>isFrozen</code>, <code>GetGravity</code>, <code>GetDefaultSpeed</code>, <code>AccuracyFactor</code></td>
+</tr>
+<tr>
+<td>True/false checks</td>
+<td><code>CheckInventory</code>, <code>CheckArmorType</code>, <code>CheckIfSeen</code>, <code>CheckSightOrRange</code>, <code>CheckRange</code>, <code>CheckLOF</code>, <code>CheckIfTargetInLOS</code>, <code>CheckIfInTargetLOS</code>, <code>CheckProximity</code>, <code>CheckBlock</code>, <code>CheckMeleeRange</code>, <code>CheckMissileRange</code>, <code>CheckKeys</code>, <code>CheckLocalView</code></td>
 </tr>
 <tr>
 <td>Actor fields</td>
-<td><code>threshold</code>, <code>DefThreshold</code>, <code>FloatSpeed</code>, <code>tics</code>, <code>gravity</code>, <code>floorclip</code>, <code>bouncefactor</code>, <code>wallbouncefactor</code>, <code>bouncecount</code>, <code>DamageFactor</code>, <code>DamageMultiply</code>, <code>MaxStepHeight</code>, <code>MaxDropOffHeight</code>, <code>projectilepassheight</code>, <code>PainThreshold</code>, <code>Friction</code>, <code>meleethreshold</code>, <code>maxtargetrange</code>, <code>DesignatedTeam</code>, <code>lastpush</code>, <code>lastbump</code>, <code>weaponspecial</code>, <code>StartHealth</code>, <code>PoisonDamage</code>, <code>PoisonDuration</code>, <code>PoisonPeriod</code>, <code>skillrespawncount</code></td>
+<td><code>threshold</code>, <code>DefThreshold</code>, <code>FloatSpeed</code>, <code>tics</code>, <code>gravity</code>, <code>floorclip</code>, <code>bouncefactor</code>, <code>wallbouncefactor</code>, <code>bouncecount</code>, <code>DamageFactor</code>, <code>DamageMultiply</code>, <code>MaxStepHeight</code>, <code>MaxDropOffHeight</code>, <code>projectilepassheight</code>, <code>PainThreshold</code>, <code>Friction</code>, <code>meleethreshold</code>, <code>maxtargetrange</code>, <code>DesignatedTeam</code>, <code>lastpush</code>, <code>lastbump</code>, <code>weaponspecial</code>, <code>StartHealth</code>, <code>PoisonDamage</code>, <code>PoisonDuration</code>, <code>PoisonPeriod</code>, <code>skillrespawncount</code>, <code>DamageType</code>, <code>Species</code>, <code>PainChance</code>, <code>PainType</code>, <code>DeathType</code>, the sounds (<code>SeeSound</code>, <code>PainSound</code> and the rest), <code>DeathHeight</code>, <code>BurnHeight</code>, <code>GibHealth</code>, <code>WoundHealth</code>, <code>ExplosionDamage</code>, <code>ExplosionRadius</code>, <code>MissileHeight</code>, <code>MeleeDamage</code>, <code>FastSpeed</code>, <code>CameraHeight</code>, <code>CameraFOV</code>, <code>BloodType</code>, <code>BloodColor</code>, <code>Obituary</code>, <code>HitObituary</code>, <code>SpawnTime</code> and more</td>
+</tr>
+<tr>
+<td>Flags and globals</td>
+<td><code>b</code> before any flag's name (<code>bSHOOTABLE</code>, <code>bNoGravity</code>), <code>gametic</code>, <code>multiplayer</code>, <code>consoleplayer</code>, <code>GameTicRate</code>, <code>demoplayback</code></td>
 </tr>
 </tbody>
 </table>
+<p>The checks answer what the <code>A_</code> jump of the same name would jump on, so <code>A_JumpIf(CheckLOF(0) &amp;&amp; !CheckRange(512), "Shoot")</code>
+needs no chain of jumps. A field the class never set reads UZDoom's own default, such as -1 for <code>DeathHeight</code> and 32 for
+<code>MissileHeight</code>. A sound or a colour compares only with another of its kind: <code>SeeSound == "imp/sight"</code> stops the
+load, as in UZDoom. Give a check with optional parameters its first argument, as <code>CheckLOF(0)</code>: UZDoom stops loading on
+<code>CheckLOF()</code>, though this engine takes it.</p>
+<pre><code>// A zombie that fires only with a clear shot, flees once it has been alive 30 seconds, and stands still while frozen.
+actor CarefulZombie : ZombieMan
+{
+    States
+    {
+    Missile:
+        POSS E 0 A_JumpIf(GetAge() &gt; 30 * GameTicRate, "Flee")
+        POSS E 0 A_JumpIf(!CheckLOF(0) || !bSHOOTABLE, "See")
+        POSS E 10 A_FaceTarget
+        POSS F 8 A_PosAttack
+        Goto See
+    Flee:
+        POSS AABBCCDD 3 A_Wander
+        Goto See
+    }
+}
+</code></pre>
 <p>User variables can be <code>var float</code>, arrays included, set with <code>A_SetUserVarFloat</code> and <code>A_SetUserArrayFloat</code>.
 ACS reads and writes them as fixed point. A constant index past an array, as <code>user_a[3]</code> on <code>var int user_a[3];</code>,
 stops the load with &quot;Array index out of bounds&quot;, as in UZDoom. An index past the array while the game runs, or a division

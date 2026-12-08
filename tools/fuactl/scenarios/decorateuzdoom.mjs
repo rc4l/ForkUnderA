@@ -14,7 +14,7 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
-export const ROOM_SIZE = 2048, ROOM_HEIGHT = 4096, SPACING = 192, FIRST_NUM = 31000;
+export const ROOM_SIZE = 2048, ROOM_HEIGHT = 5120, SPACING = 192, FIRST_NUM = 31000;
 // [Doruk-Aksoy] ACS's SetUserVariable and GetUserVariable function numbers (p_acs.cpp EACSFunctions).
 const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
@@ -700,6 +700,45 @@ export const CHECKS = [
     states: [spawn("ZxBlastHidden", 32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISTARGET"), spawn("ZxBlastSeen", -32, 0, 0, "SXF_NOCHECKPOSITION|SXF_ISMASTER"), "TNT1 A 1",
       'TNT1 A 0 A_Blast(BF_ONLYVISIBLETHINGS|BF_DONTWARN, 255, 48, 20)', "TNT1 A 4",
       jumpIf(all(near("GetDistance(false, AAPTR_TARGET)", 32, 0.5), "GetDistance(false, AAPTR_MASTER) > 48"))] },
+  // [Doruk-Aksoy] Actor's static angle helpers, through binary angles as UZDoom's, so a half turn reads -180.
+  { id: "anglehelpers", what: "deltaangle, absangle, Normalize180, BobSin",
+    states: [jumpIf(all(near("deltaangle(350, 10)", 20), near("deltaangle(10, 350)", -20), near("absangle(10, 350)", 20), near("deltaangle(0, 180)", -180),
+      near("Normalize180(570)", -150), near("BobSin(16)", 8), near("BobSin(48)", -8)))] },
+  { id: "checkinventory", what: "CheckInventory and CheckArmorType as true/false functions",
+    defs: actorDef("ZxCheckToken : Inventory", ["Inventory.MaxAmount 3"]),
+    states: ['TNT1 A 0 A_GiveInventory("ZxCheckToken", 2)', need(all('CheckInventory("ZxCheckToken", 2)', '!CheckInventory("ZxCheckToken", 3)', '!CheckInventory("ZxCheckToken", 0)',
+      '!CheckInventory("ZxCheckToken", 1, AAPTR_TARGET)', '!CheckArmorType("GreenArmor")')),
+      'TNT1 A 0 A_GiveInventory("ZxCheckToken", 1)', jumpIf('CheckInventory("ZxCheckToken", 0)')] },
+  // [Doruk-Aksoy] No player stands within a unit of the check, and every player within a hundred thousand once a server has one.
+  { id: "checkrange", what: "CheckRange and CheckSightOrRange as true/false functions",
+    states: ["NoPlayer:", "TNT1 A 1", 'TNT1 A 0 A_JumpIf(CheckRange(100000), "NoPlayer")', jumpIf(all("CheckRange(1)", "CheckRange(1, true)", "!CheckRange(100000)", "!CheckSightOrRange(100000)"))] },
+  { id: "checklos", what: "CheckLOF, CheckIfTargetInLOS and CheckIfInTargetLOS on a target in the open",
+    defs: actorDef("ZxLosTarget", [...TARGET_PROPS, "+SOLID"]),
+    states: [pointAt("ZxLosTarget", 96, 0, 0), "TNT1 A 1", jumpIf(all("CheckLOF(0)", "CheckIfTargetInLOS(0)", "CheckIfInTargetLOS(0)", "CheckIfTargetInLOS(90)",
+      "!CheckIfTargetInLOS(0, 0, 50)", "!CheckLOF(0, 50)"))] },
+  { id: "checkproximity", what: "CheckProximity as a true/false function", defs: dummy("ZxProxDummy"),
+    states: [spawn("ZxProxDummy", 64, 0, 0), jumpIf(all('CheckProximity("ZxProxDummy", 100)', '!CheckProximity("ZxProxDummy", 32)', '!CheckProximity("ZxProxDummy", 100, 2)'))] },
+  { id: "checkblockfn", what: "CheckBlock as a true/false function", props: ["+SOLID", "Radius 16", "Height 56"],
+    defs: actorDef("ZxBlockerFn", ["+SOLID", "+NOGRAVITY", "Radius 16", "Height 56"]),
+    states: [spawn("ZxBlockerFn", 40, 0, 0), jumpIf(all("CheckBlock(0, AAPTR_DEFAULT, 30, 0)", "!CheckBlock(0, AAPTR_DEFAULT, -80, 0)"))] },
+  { id: "checkmonster", what: "CheckMeleeRange and CheckKeys", defs: actorDef("ZxMeleeTarget", [...TARGET_PROPS, "+SOLID"]),
+    states: [pointAt("ZxMeleeTarget", 32, 0, 0), "TNT1 A 1", jumpIf(all("CheckMeleeRange(-1)", "!CheckMeleeRange(1)", "CheckKeys(0, false)", "!CheckKeys(1, false, true)"))] },
+  { id: "actorqueries", what: "GetAge, GetLevelSpawnTime, GetTag, GetSpecies, PlayerNumber, CountsAsKill, isFrozen, GetGravity, GetDefaultSpeed, AccuracyFactor",
+    props: ["-NOGRAVITY", "Gravity 0.5", 'Tag "Zx Tagged"', 'Species "ZxKind"', "Accuracy 40"],
+    states: ["TNT1 A 5", jumpIf(all("GetAge() >= 5", "GetAge() < 10", "GetLevelSpawnTime() >= 0", 'GetTag("") == "Zx Tagged"',
+      'GetSpecies() == "ZxKind"', "PlayerNumber() == 0", "!CountsAsKill()", "!isFrozen()", near("GetGravity()", 0.5), near('GetDefaultSpeed("DoomImpBall")', 10),
+      near("AccuracyFactor()", 0.25)))] },
+  // [Doruk-Aksoy] UZDoom's Actor fields ours keeps elsewhere, read bare: each set one, each class value's own default, and a set sound or colour against an unset one.
+  { id: "fieldreads", what: "DamageType, PainChance, Species, SeeSound, ExplosionDamage, DeathHeight, WoundHealth, Obituary and their unset defaults",
+    props: ['DamageType "ZxFire"', "PainChance 77", 'Species "ZxKind"', 'SeeSound "imp/sight"', "ExplosionDamage 33", "DeathHeight 12", "WoundHealth 9",
+      'Obituary "zx ob"', 'BloodColor "ff 00 00"'],
+    states: [jumpIf(all('DamageType == "ZxFire"', "PainChance == 77", 'Species == "ZxKind"', "SeeSound != PainSound", "SeeSound == SeeSound",
+      "ExplosionDamage == 33", near("DeathHeight", 12), near("BurnHeight", -1), "WoundHealth == 9", 'Obituary == "zx ob"', near("MissileHeight", 32),
+      near("FastSpeed", -1), near("ExplosionRadius", -1), "MeleeDamage == 0", near("pushfactor", 0.25), near("CameraFOV", 90), near("RadiusDamageFactor", 1),
+      'BloodType == "Blood"', 'PainType == "None"', "BloodColor != fillcolor"))] },
+  { id: "flagreads", what: "b<FLAG> reads", props: ["+SHOOTABLE", "+DONTTHRUST"],
+    states: [jumpIf(all("bSHOOTABLE", "bDONTTHRUST", "!bNOBLOCKMAP", "bNOGRAVITY == 1", "bSolid == 0"))] },
+  { id: "globals", what: "gametic, multiplayer, consoleplayer, GameTicRate", states: ["TNT1 A 1", jumpIf(all("gametic > 0", "multiplayer >= 0", "consoleplayer >= 0", "GameTicRate == 35"))] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;

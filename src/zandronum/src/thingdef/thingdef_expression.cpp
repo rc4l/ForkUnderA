@@ -51,6 +51,7 @@
 #include "thingdef_exp.h"
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/exactvalues.h"
+#include "features/decorate-uzdoom/fieldreads.h"
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "m_fixed.h"
@@ -2118,6 +2119,11 @@ FxExpression *FxIdentifier::Resolve(FCompileContext& ctx)
 		{
 			ScriptPosition.Message(MSG_ERROR, "Invalid member identifier '%s'\n", Identifier.GetChars());
 		}
+	}
+	// [Doruk-Aksoy] UZDoom's Actor fields ours keeps elsewhere, b<FLAG> and its globals, which UZDoom resolves before any constant.
+	else if ((newex = zx::decorateuzdoom::CreateFieldRead(Identifier, ctx.cls, ScriptPosition)) != NULL)
+	{
+		ScriptPosition.Message(MSG_DEBUGLOG, "Resolving name '%s' as a UZDoom field\n", Identifier.GetChars());
 	}
 	// now check the global identifiers.
 	else if ((sym = ctx.FindGlobal(Identifier)) != NULL)

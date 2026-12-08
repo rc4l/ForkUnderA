@@ -9,10 +9,10 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 
 | Area | Added |
 |---|---|
-| Expression math | `Min`, `Max` (int when every argument is), `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ASin`, `ACos`, `ATan`, `ATan2`, `VectorAngle`, `SinH`, `CosH`, `TanH`, angles in degrees |
-| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY`, `OverlayAlpha`, `GetCVarString`, `GetSpriteAngle`, `GetSpriteRotation` |
+| Expression math | `Min`, `Max` (int when every argument is), `Clamp`, `Floor`, `Ceil`, `Round`, `Exp`, `Log`, `Log10`, `Tan`, `ASin`, `ACos`, `ATan`, `ATan2`, `VectorAngle`, `SinH`, `CosH`, `TanH`, `deltaangle`, `absangle`, `Normalize180`, `BobSin`, angles in degrees |
+| Actor queries | `CountInv`, `GetCVar`, `GetDistance`, `GetAngle`, `GetZAt`, `GetSpawnHealth`, `GetGibHealth`, `GetMissileDamage`, `GetCrouchFactor`, `CountProximity`, `GetPlayerInput`, `OverlayX`, `OverlayY`, `OverlayAlpha`, `GetCVarString`, `GetSpriteAngle`, `GetSpriteRotation`, `CheckInventory`, `CheckArmorType`, `CheckIfSeen`, `CheckSightOrRange`, `CheckRange`, `CheckLOF`, `CheckIfTargetInLOS`, `CheckIfInTargetLOS`, `CheckProximity`, `CheckBlock`, `CheckMeleeRange`, `CheckMissileRange`, `CheckKeys`, `CheckLocalView`, `GetAge`, `GetLevelSpawnTime`, `GetTag`, `GetSpecies`, `PlayerNumber`, `CountsAsKill`, `isFrozen`, `GetGravity`, `GetDefaultSpeed`, `AccuracyFactor` |
 | Strings and states | `==` and `!=` on strings by text and on names regardless of case; a string parameter given by a call; `state("Label")`, `state(N)`, `ResolveState`; a jump target given as an expression |
-| Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount` |
+| Readable fields | `threshold`, `DefThreshold`, `FloatSpeed`, `tics`, `gravity`, `floorclip`, `bouncefactor`, `wallbouncefactor`, `bouncecount`, `DamageFactor`, `DamageMultiply`, `MaxStepHeight`, `MaxDropOffHeight`, `projectilepassheight`, `PainThreshold`, `Friction`, `meleethreshold`, `maxtargetrange`, `DesignatedTeam`, `lastpush`, `lastbump`, `weaponspecial`, `StartHealth`, `PoisonDamage`, `PoisonDuration`, `PoisonPeriod`, `skillrespawncount`, the Actor fields under "Field, flag and global reads", `b<FLAG>`, `gametic`, `multiplayer`, `consoleplayer`, `GameTicRate`, `demoplayback` |
 | User variables | `var float`, float arrays, `A_SetUserVarFloat`, `A_SetUserArrayFloat`; ACS reads and writes a float one as 16.16 |
 | Parameters | `src`, `inflict` on `A_Damage*` and `A_Kill*`, `DMSS_INFLICTORDMGTYPE`; `damagetype`, `nailrange`, `XF_EXPLICITDAMAGETYPE`, `XF_NOSPLASH` on `A_Explode`; `noz` on `A_JumpIf*Closer`; `usezero` on `A_SetScale`; `SXF_ISTARGET`, `SXF_ISMASTER`, `SXF_ISTRACER`; `local` on `A_Log`, `A_LogInt`; the `CHF_` turn, idle and look flags on `A_Chase` and `A_Wander`; `XF_THRUSTZ`, `XF_THRUSTLESS`, `XF_NOALLIES`, `XF_CIRCULAR`, `XF_CIRCULARTHRUST` on `A_Explode`; `RTF_THRUSTZ`, `RTF_CIRCULARTHRUST` and `species` on `A_RadiusThrust`; `RF_` flags on `A_Raise*` and `Thing_Raise`; `drop` on `A_NoBlocking`; `filter`, `species`, `mindist`, `limit` and `RGF_INCLUSIVE` to `RGF_EITHER` on `A_RadiusGive`; `traceang` on `A_Tracer2`; `BFGF_MISSILEORIGIN`, `BFGF_HURTSOURCE` and the shooter's species on `A_BFGSpray`; `offsetforward` on `A_CheckLOF`; `autoswitch` on `A_ReFire`; `SWF_SELECTPRIORITY` on `A_SelectWeapon`; `lifestealmax`, `armorbonustype`, `CPF_STEALARMOR`, `meleesound`, `misssound` on `A_CustomPunch`; `jumpto` on `A_M_Refire`; `gibtype`, `zofs` on `A_TossGib`; `WRF_ALLOWUSER1` to `WRF_ALLOWUSER4` on `A_WeaponReady`; `spiraloffset`, `limit` on `A_RailAttack` and `A_CustomRailgun`, `veleffect` on `A_CustomRailgun`; `missile`, `spawnheight`, `spawnofs_xy` on `A_FireBullets` and `A_CustomBulletAttack`; `A_Face*`'s pitch sign and short-caller height; `alpha2` on `A_SetBlend`; `amount` on `A_DropInventory`; `startTime` on `A_StartSound` and `A_StartSoundIfNotSame` |
 | Functions | `A_CheckSpecies`, `A_CheckProximity`, `A_CheckBlock`, `A_JumpIfHigherOrLower`, `A_SetSpecies`, `A_SetFloatSpeed`, `A_SetPainThreshold`, `A_LogFloat`, `A_RaiseSelf`, `A_SetInventory`, `A_SetChaseThreshold`, `A_Morph`, `A_RadiusDamageSelf`, `A_PainShootSkull`, `A_CheckForResurrection`, `A_SetFriendly`, `A_ChangeCountFlags`, `A_ChangeLinkFlags`, `A_SetRenderStyle`, `A_FaceMovementDirection`, `A_StopSounds`, `A_StopAllSounds`, `A_SoundVolume`, `A_SoundPitch`, `A_StartSoundIfNotSame`, `A_WeaponOffset`, `A_SetMugshotState`, `A_CopySpriteFrame`, `A_SprayDecal`, `A_SpriteOffset`, `A_SetViewAngle`, `A_SetViewPitch`, `A_SetViewRoll`, `A_SetSpriteAngle`, `A_SetSpriteRotation`, `A_OverlayRotate`, `A_OverlayPivot`, `A_OverlayPivotAlign`, `A_OverlayVertexOffset`, `A_OverlayTranslation`, `A_fua_ResetTranslation` (ours) |
@@ -428,6 +428,22 @@ uzdoom@211a7f2569, fbcf2033c6, fac7c7a31c) with their colour blend factors, `Ren
 `DONTLIGHTMAP` beside `ATTENUATE` and `SPOT` (uzdoom@31fa78d7c9): the light's own flags, in `features/dynlights`, whose
 README has them.
 
+## Field, flag and global reads
+
+- `fieldreads.cpp`'s table reads UZDoom's Actor fields that ours keeps elsewhere: the actor's own (`DamageType`,
+  `Species`, `PainChance`, the sounds), its class metadata with UZDoom's sentinel when unset (`CameraHeight`,
+  `DeathHeight`, `BurnHeight`, `GibHealth`, `ExplosionDamage`, `ExplosionRadius`, `MissileHeight`, the blood types and
+  colour, the obituaries) and `SpawnTime`, an actor field saved from SAVEVER 4573.
+- `b<FLAG>` reads any flag by its DECORATE name (`ComputeFlagFieldName`), `gametic`, `multiplayer`, `consoleplayer`,
+  `GameTicRate` and `demoplayback` read the globals, and a field resolves before a global constant of its name.
+- A sound or colour field compares only with its own kind: UZDoom's DECORATE refuses one compared with text. A set
+  `BloodColor` reads with alpha 255 (`ComputeBloodColorRead`), UZDoom's value.
+- The `Check*` functions run the body their `A_` jump runs (`checks.h`) and answer true or false; `CheckKeys` checks
+  quietly, and `GetDefaultSpeed`, `AccuracyFactor`, `GetAge`, `GetLevelSpawnTime`, `isFrozen` and `CheckLocalView` take
+  `checks_compute`'s rules.
+- Not taken: `WaterDepth`, `floorterrain`, `specialf1`/`specialf2`, `RenderHidden`/`RenderRequired` as fields,
+  `PoisonDurationReceived` and `ViewAngle`/`ViewPitch`/`ViewRoll`, which ours keeps in another shape or not at all.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -487,6 +503,9 @@ README has them.
 - `uservars.{h,cpp}` — the user-variable lookup every reader and writer shares.
 - `vanillatrans.{h,cpp}` — `r_vanillatrans`, each class's claim and what DECORATE and DEHACKED loaded.
 - `classprops.h` — the class properties' values.
+- `checks.h` — the `Check*` bodies the `A_` jumps and the expression functions share.
+- `computation/checks_compute` — the inventory goal, `AccuracyFactor`, an actor's age, `isFrozen` and `CheckLocalView`.
+- `fieldreads.{h,cpp}` and `computation/fieldreads_compute` — the field, `b<FLAG>` and global reads.
 - `renderfeatures.{h,cpp}` — our renderers' features, a class's `RenderRequired`/`RenderHidden` test, `r_showcaps` and
   `r_debug_disable_vis_filter`.
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
@@ -746,6 +765,10 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `P_ZMovement`, `AdjustReflectionAngle`, `Slam`, `CanSeek`), `p_enemy.cpp` (`P_NewChaseDir`, `P_IsVisible`,
   `LookForEnemiesInBlock`, `P_LookForPlayers`, `A_Chase`), `p_sight.cpp`, `p_conversation.cpp`,
   `g_shared/a_fastprojectile.cpp`, and their rows in `thingdef/thingdef_data.cpp`.
+- Field reads and checks: `thingdef/thingdef_expression.cpp` (`FxIdentifier::Resolve` asks `CreateFieldRead` before the
+  globals), `thingdef/thingdef_codeptr.cpp` (each `A_` check jump calls its `checks.h` body), `g_shared/a_keys.{h,cpp}`
+  (`P_CheckKeys`' `quiet`), `actor.h` and `p_mobj.cpp` (`SpawnTime`, set in `StaticSpawn`, saved from SAVEVER 4573, and
+  `GetDefaultSpeed` no longer static), `version.h` (4573).
 
 ## Tests
 
@@ -754,7 +777,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   pass or fail marker, judged offline, then on a server and on a player and an observer; translation and scale are read
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
-  log, so each expectation is UZDoom's own: 149 of 149 pass there.
+  log, so each expectation is UZDoom's own: 166 of 166 pass there.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails
@@ -780,7 +803,7 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   from this build's save, from a save an older build wrote (`--old PATH` or `FUACTL_OLD_ENGINE`), and on a server, its
   player, observer and late joiner. It fails with the remap left out, and online with `SetThingFlags` dropped.
 - `tools/flag_bits_snapshot.py` (CI): every DECORATE flag's bit, refusing a moved one until SAVEVER is bumped.
-- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (149 of 149 pass there); each
+- The gameplay flags are decorateuzdoom checks, so `--uzdoom` holds them to UZDoom too (166 of 166 pass there); each
   behaviour check fails with its flag taken out.
 - The shadow aim checks (`shadowaim`, `shadowaimfactor`, `shadowblock`, `shadowpenalty`, `shadowaimvert`,
   `shadowmissilevert`, `shadowbulletvert`) each fail with the shadow checks taken out, and `railaimdirect` crashes that
