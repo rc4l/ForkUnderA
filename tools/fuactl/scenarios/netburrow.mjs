@@ -33,13 +33,47 @@ export const MAPS = {
   MAP06: { title: "Bounces before it burrows", spawn: [["ZXNetBouncerFirst", 496, 128, 64]], flyingBack: true },
   // [Kaori-Chani] Read every tic as it flies out: a mirror whose last record left it inside the wall must not wait there for the server's next position.
   MAP07: { title: "Read as it flies out", spawn: [["ZXNetDrill", 496, 128, 64]], flyingOut: true },
+  // [MGOOOOOO] Traced maps are read every tic, each client's drill on the path the server's took and never past a face its bound names.
+  // [MGOOOOOO] Straight down (8 along, 4 down a tic) into a block's top at x 444 and out its east side at z 90, then spent on the room's floor: a mirror held to the block's top leaves the server's path.
+  MAP08: { title: "Down through a floor", build: blockRoom, spawn: [["ZXNetDrillDown", 300, 128, 200]], traced: true,
+    ends: [(d) => d.x > 700 && d.x < 720 && Math.abs(d.z) < 1, "on the room's floor past x 700"] },
+  // [MGOOOOOO] Straight up into a low ceiling, which holds it a tic's climb under its flight line from x 436 on, out its east side, then spent on the room's ceiling.
+  MAP09: { title: "Up through a ceiling", build: lowCeilingRoom, spawn: [["ZXNetDrillUp", 300, 128, 56]], traced: true,
+    ends: [(d) => d.x > 684 && d.x < 704 && Math.abs(d.z - 248) < 1, "on the room's ceiling past x 684"] },
+  // [MGOOOOOO] A walls-only drill on the same path is refused by the block's top, and no copy goes under it.
+  MAP10: { title: "Walls-only on a floor", build: blockRoom, spawn: [["ZXNetDrillWallsDown", 300, 128, 200]], traced: true,
+    bound: (d) => 127 - d.z, ends: [(d) => d.x > 430 && d.x < 450 && Math.abs(d.z - 128) < 1, "on the block's top at x 444"] },
+  // [MGOOOOOO] A floors-only drill is refused there too, as it cannot leave by the block's side, and no copy goes under the top though its class burrows floors.
+  MAP11: { title: "Floors-only, no way out", build: blockRoom, spawn: [["ZXNetDrillFloorsDown", 300, 128, 200]], traced: true,
+    bound: (d) => 127 - d.z, ends: [(d) => d.x > 430 && d.x < 450 && Math.abs(d.z - 128) < 1, "on the block's top at x 444"] },
+  // [MGOOOOOO] A drill that may burrow only 32 is refused by the 64 wall, and no copy goes into it though its class burrows walls.
+  MAP12: { title: "Too thick a wall", spawn: [["ZXNetDrillShort", 300, 128, 64]], traced: true,
+    bound: (d) => d.x - 505, ends: [(d) => d.x > 490 && d.x < 505, "at the wall's face"] },
 };
 
-// [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, with player starts in the west.
+// [MGOOOOOO] The maps read every tic.
+export const TRACED = Object.keys(MAPS).filter((map) => MAPS[map].traced);
+
+// [MGOOOOOO] One room to x 1024 with a block 128 high from x 384 to 512.
+function blockRoom(m) {
+  const r = m.room(0, 0, 1024, 256, ROOM, () => ({ side: WALL }));
+  m.block(384, 32, 512, 224, { ...ROOM, heightfloor: 128 }, r, () => ({ texturebottom: "STEP1" }));
+}
+
+// [MGOOOOOO] One room to x 1024 with its ceiling down at 128 from x 384 to 512.
+function lowCeilingRoom(m) {
+  const r = m.room(0, 0, 1024, 256, ROOM, () => ({ side: WALL }));
+  m.block(384, 32, 512, 224, { ...ROOM, heightceiling: 128 }, r, () => ({ texturetop: "STEP1" }));
+}
+
+// [MGOOOOOO] A west room to x 512, 64 of solid wall, and an east room to 1024, or the map's own build, with player starts in the west.
 export function buildMap(map) {
   const m = new UdmfMap();
-  m.room(0, 0, 512, 256, ROOM, () => ({ side: WALL }));
-  m.room(576, 0, 1024, 256, ROOM, () => ({ side: WALL }));
+  if (MAPS[map].build) MAPS[map].build(m);
+  else {
+    m.room(0, 0, 512, 256, ROOM, () => ({ side: WALL }));
+    m.room(576, 0, 1024, 256, ROOM, () => ({ side: WALL }));
+  }
   MAPS[map].spawn.forEach(([, x, y, height], i) => m.thing({ x, y, height, angle: 0, type: THING.MapSpot, id: SPOT_TID + i }));
   for (const [type, y] of [[1, 32], [2, 224], [3, 192]]) m.thing({ x: 64, y, angle: 0, type });
   return m;
@@ -103,6 +137,43 @@ Actor ZXNetDrillBuried : ZXNetDrill
   }
 }
 
+Actor ZXNetDrillDown : ZXNetDrill
+{
+  States
+  {
+  Spawn:
+    BAL1 A -1 NoDelay A_ChangeVelocity(8, 0, -4, CVF_REPLACE)
+    Stop
+  }
+}
+
+Actor ZXNetDrillUp : ZXNetDrill
+{
+  States
+  {
+  Spawn:
+    BAL1 A -1 NoDelay A_ChangeVelocity(8, 0, 4, CVF_REPLACE)
+    Stop
+  }
+}
+
+Actor ZXNetDrillWallsDown : ZXNetDrillDown
+{
+  -CANBURROW
+  +CANBURROWWALLS
+}
+
+Actor ZXNetDrillFloorsDown : ZXNetDrillDown
+{
+  -CANBURROW
+  +CANBURROWFLOORS
+}
+
+Actor ZXNetDrillShort : ZXNetDrill
+{
+  BurrowDistance 32
+}
+
 Actor ZXNetDummy
 {
   Monster
@@ -161,6 +232,10 @@ export function judgeCopies(server, client, classes, units = REST_UNITS, { frame
 export function judgeServer(map, actors) {
   const drill = actors.find(isDrill);
   if (!drill) return ["the server holds no drill"];
+  if (MAPS[map].ends) {
+    const [ok, what] = MAPS[map].ends;
+    return ok(drill) && drill.vx === 0 && drill.vz === 0 ? [] : [`the server's drill was at (${drill.x.toFixed(1)}, ${drill.z.toFixed(1)}) moving ${drill.vx.toFixed(1)}, ${drill.vz.toFixed(1)} when read, not at rest ${what}`];
+  }
   if (MAPS[map].flyingBack)
     return drill.x > 100 && drill.x < 480 && drill.vx < 0 ? [] : [`the server's bouncer was at x ${drill.x.toFixed(1)} moving ${drill.vx.toFixed(1)} a tic when read, not bounced back off the wall`];
   if (MAPS[map].lateJoin)
@@ -191,6 +266,60 @@ async function worstLags(sc, clients, drawnOf, from, until) {
     await cap.waitTics(sc, 1);
   }
   return worst;
+}
+
+// [MGOOOOOO] How far a drill sits from the path the server's took, the line through each two places it was read at in turn.
+export function offPath(path, d) {
+  if (!path.length) return 0;
+  let best = Math.hypot(d.x - path[0].x, d.y - path[0].y, d.z - path[0].z);
+  for (let k = 1; k < path.length; k++) {
+    const a = path[k - 1], b = path[k];
+    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, len2 = ux * ux + uy * uy + uz * uz;
+    const t = len2 ? Math.max(0, Math.min(1, ((d.x - a.x) * ux + (d.y - a.y) * uy + (d.z - a.z) * uz) / len2)) : 0;
+    best = Math.min(best, Math.hypot(d.x - a.x - t * ux, d.y - a.y - t * uy, d.z - a.z - t * uz));
+  }
+  return best;
+}
+
+// [MGOOOOOO] How far a copy may stray off the server's path, a tic's climb a mirror extrapolating past where a plane stopped the server's may carry until its next record, and past a face its drill was refused at.
+export const LINE_UNITS = 6;
+export const FACE_UNITS = 1;
+// [MGOOOOOO] Reads this near where the server's drill rests are left out of the path's measure, as a mirror may run on a tic past a plane's impact before the explosion's record.
+export const REST_SPAN = 16;
+
+// [MGOOOOOO] One client's worst stray off the server's path, away from where the server's drill rests, and past the bound, with where its drill was then.
+export function worstOf(drills, { bound }, path) {
+  const rest = path[path.length - 1];
+  const w = { line: 0, lineAt: null, face: 0, faceAt: null };
+  for (const d of drills) {
+    const line = rest && Math.hypot(d.x - rest.x, d.y - rest.y, d.z - rest.z) < REST_SPAN ? 0 : offPath(path, d), face = bound ? bound(d) : 0;
+    if (line > w.line) Object.assign(w, { line, lineAt: d });
+    if (face > w.face) Object.assign(w, { face, faceAt: d });
+  }
+  return w;
+}
+
+// [MGOOOOOO] The server's drill and each client's read every tic from the puke until the server's has rested 10 tics, each client's judged by worstOf against the server's path, which starts at the drill's spot, as the first read may come a few tics after its spawn.
+async function traceCopies(sc, clients, drawnOf, map) {
+  const [, x, y, z] = map.spawn[0];
+  const drills = clients.map(() => []), path = [{ x, y, z }];
+  let still = 0;
+  for (let i = 0; i < 400 && still < 10; i++) {
+    const [server, ...reads] = await Promise.all([actorsOf(sc), ...clients.map((c) => drawnOf(c))]);
+    const s = server.find(isDrill);
+    if (s) path.push(s);
+    still = s && s.vx === 0 && s.vy === 0 && s.vz === 0 ? still + 1 : 0;
+    reads.forEach((rows, k) => { const d = rows.find(isDrill); if (d) drills[k].push(d); });
+    await cap.waitTics(sc, 1);
+  }
+  return drills.map((ds) => worstOf(ds, map, path));
+}
+
+// [MGOOOOOO] What a client's worst reads say of it: off the server's path by more than LINE_UNITS, or past the face by more than FACE_UNITS.
+export function judgeTrace(w) {
+  const at = (d) => `(${d.x.toFixed(1)}, ${d.y.toFixed(1)}, ${d.z.toFixed(1)})`;
+  return [...(w.line > LINE_UNITS ? [`its drill strayed ${w.line.toFixed(1)} off the server's path, at ${at(w.lineAt)}`] : []),
+    ...(w.face > FACE_UNITS ? [`its drill went ${w.face.toFixed(1)} past the face the server's was refused at, at ${at(w.faceAt)}`] : [])];
 }
 
 // [MGOOOOOO] Polls the server until its drill is past x, or two minutes of play have gone by.
@@ -260,7 +389,9 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   const dig = [];
   let ticsAtDig = null;
   let lags = null;
-  if (MAPS[map].flyingOut) {
+  let traces = null;
+  if (MAPS[map].traced) traces = await traceCopies(sc, set.clients.map((c) => c.c), drawnOf, MAPS[map]);
+  else if (MAPS[map].flyingOut) {
     lags = await worstLags(sc, set.clients.map((c) => c.c), drawnOf, 580, 800);
     await cap.waitTics(sc, 60);
   }
@@ -294,6 +425,7 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   for (const [i, c] of set.clients.entries()) {
     const faults = judgeCopies(server, reads[i + 1], classes, midFlight ? FLIGHT_UNITS : REST_UNITS, { frames: !!MAPS[map].buried });
     if (lags && lags[i] > FLIGHT_UNITS) faults.push(`as it flew out its drill trailed the server's by up to ${lags[i].toFixed(1)}`);
+    if (traces) faults.push(...judgeTrace(traces[i]));
     const name = `${label} ${c.role} player ${c.player}`;
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}${ran(i + 1)}` : `PASS ${name}: where the server's are`);
     if (faults.length) failed++;
@@ -302,11 +434,13 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
 }
 
 // [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
+// [MGOOOOOO] And the traced maps on the snapshot at 100 ms, where a mirror extrapolates a ping past what the server's drill did.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS, maps: TRACED },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netburrow", wad: buildNetBurrowPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

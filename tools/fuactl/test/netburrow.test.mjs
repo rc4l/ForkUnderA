@@ -1,11 +1,52 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { CONFIGS, snapLevel, drawnRows, drillLag, burrowSends, judgeSends } from "../scenarios/netburrow.mjs";
+import { CONFIGS, MAPS, TRACED, snapLevel, drawnRows, drillLag, burrowSends, judgeSends, offPath, judgeTrace, judgeServer, worstOf, LINE_UNITS, FACE_UNITS } from "../scenarios/netburrow.mjs";
 import { commandNames, ENUMS } from "../src/netcap.mjs";
 
-test("the configs are legacy, the snapshot at levels 2 and 3, and legacy at 100 ms of ping", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["legacy", 0], ["snap", 2], ["snap3", 3], ["ping100", 0]]);
+test("the configs are legacy, the snapshot at levels 2 and 3, legacy at 100 ms of ping, and the traced maps on the snapshot at 100 ms", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["legacy", 0], ["snap", 2], ["snap3", 3], ["ping100", 0], ["snap100", 2]]);
+  assert.deepEqual(CONFIGS.find((c) => c.name === "snap100").maps, TRACED);
+  assert.deepEqual(TRACED, ["MAP08", "MAP09", "MAP10", "MAP11", "MAP12"]);
+});
+
+// [MGOOOOOO] A drill on the server's path is 0 off it wherever between its reads, one held up at a block's top is off by how far it was held, and one before or past its ends by its distance from the nearer end.
+test("a drill's distance from the server's path is measured to the nearest part of it", () => {
+  const path = [{ x: 300, y: 128, z: 200 }, { x: 452, y: 128, z: 128 }, { x: 460, y: 128, z: 124 }];
+  assert.equal(offPath(path, { x: 300, y: 128, z: 200 }), 0);
+  assert.ok(offPath(path, { x: 376, y: 128, z: 164 }) < 1e-9);
+  assert.ok(Math.abs(offPath(path, { x: 456, y: 128, z: 128 }) - 16 / Math.hypot(8, 4)) < 1e-9);
+  assert.equal(offPath(path, { x: 470, y: 128, z: 124 }), 10);
+  assert.equal(offPath([{ x: 1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }], { x: 4, y: 4, z: 0 }), 5);
+  assert.equal(offPath([], { x: 4, y: 4, z: 0 }), 0);
+});
+
+// [MGOOOOOO] Where the server's drill rests on a plane, a mirror's tic past it is no stray; held up at the block's top far from there it is, and past the bound anywhere.
+test("a client's worst reads leave the path's measure out near where the server's drill rests", () => {
+  const map = MAPS.MAP11, path = [{ x: 300, y: 128, z: 200 }, { x: 444, y: 128, z: 128 }];
+  const w = worstOf([{ x: 440, y: 128, z: 140 }, { x: 600, y: 128, z: 120 }, { x: 452, y: 128, z: 124 }], map, path);
+  assert.equal(w.lineAt.x, 600);
+  assert.equal(w.face, 7);
+  assert.equal(w.faceAt.x, 600);
+  assert.equal(worstOf([{ x: 452, y: 128, z: 124 }], map, path).line, 0);
+  assert.ok(worstOf([{ x: 452, y: 128, z: 124 }], map, [path[0], { x: 380, y: 128, z: 160 }]).line > 0);
+  assert.deepEqual(worstOf([], MAPS.MAP08, path), { line: 0, lineAt: null, face: 0, faceAt: null });
+  assert.deepEqual(worstOf([{ x: 1, y: 2, z: 3 }], MAPS.MAP08, []), { line: 0, lineAt: null, face: 0, faceAt: null });
+});
+
+test("a trace fails a drill off the path or past the refused face by more than their units", () => {
+  const at = { x: 1, y: 2, z: 3 };
+  assert.deepEqual(judgeTrace({ line: LINE_UNITS, lineAt: at, face: FACE_UNITS, faceAt: at }), []);
+  assert.deepEqual(judgeTrace({ line: 8, lineAt: at, face: 0, faceAt: null }), ["its drill strayed 8.0 off the server's path, at (1.0, 2.0, 3.0)"]);
+  assert.deepEqual(judgeTrace({ line: 0, lineAt: null, face: 9.5, faceAt: at }), ["its drill went 9.5 past the face the server's was refused at, at (1.0, 2.0, 3.0)"]);
+});
+
+test("a traced map's server drill must rest where its map says", () => {
+  assert.deepEqual(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 708, y: 128, z: 0, vx: 0, vz: 0 }]), []);
+  assert.match(judgeServer("MAP08", [{ c: "ZXNetDrillDown", x: 708, y: 128, z: 0, vx: 8, vz: -4 }])[0], /not at rest on the room's floor/);
+  assert.match(judgeServer("MAP12", [{ c: "ZXNetDrillShort", x: 560, y: 128, z: 64, vx: 0, vz: 0 }])[0], /at \(560\.0, 64\.0\)/);
+  assert.equal(MAPS.MAP12.bound({ x: 515 }), 10);
+  assert.equal(MAPS.MAP11.bound({ z: 120 }), 7);
 });
 
 // [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot at level 2.

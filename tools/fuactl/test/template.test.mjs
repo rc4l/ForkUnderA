@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, compareCounter, compareEachLaunch, compareNetplay, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
+import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -90,9 +90,19 @@ test("a scenario imported rather than run keeps its options for probing", () => 
 });
 
 test("a scenario run directly takes its port bare and its engine by --engine", () => {
-  assert.deepEqual(directRunArgs(["7850", "--engine", "F:/b/forkundera.exe"]), { port: 7850, engine: "F:/b/forkundera.exe" });
-  assert.deepEqual(directRunArgs(["--engine", "e.exe"]), { port: null, engine: "e.exe" });
-  assert.deepEqual(directRunArgs(["--engine"]), { port: null, engine: null });
+  assert.deepEqual(directRunArgs(["7850", "--engine", "F:/b/forkundera.exe"]), { port: 7850, engine: "F:/b/forkundera.exe", maps: null, configs: null });
+  assert.deepEqual(directRunArgs(["--engine", "e.exe"]), { port: null, engine: "e.exe", maps: null, configs: null });
+  assert.deepEqual(directRunArgs(["--engine"]), { port: null, engine: null, maps: null, configs: null });
+});
+
+test("a direct run keeps the maps and configs it names, by lists or again", () => {
+  assert.deepEqual(directRunArgs(["--map", "MAP02,MAP03", "--map", "MAP07", "--config", "snap3"]), { port: null, engine: null, maps: ["MAP02", "MAP03", "MAP07"], configs: ["snap3"] });
+  const opts = { name: "x", maps: ["MAP01", "MAP02", "MAP03"], configs: [{ name: "legacy" }, { name: "snap" }, { name: "snap3" }] };
+  assert.deepEqual(directRunPick(opts, { maps: ["MAP03", "MAP01"], configs: null }), { ...opts, maps: ["MAP01", "MAP03"] });
+  assert.deepEqual(directRunPick(opts, { maps: null, configs: ["snap3"] }).configs, [{ name: "snap3" }]);
+  assert.deepEqual(directRunPick(opts, {}), opts);
+  assert.throws(() => directRunPick(opts, { maps: ["MAP09"] }), /no map MAP09: the scenario has MAP01, MAP02, MAP03/);
+  assert.throws(() => directRunPick({ name: "y", maps: ["MAP01"] }, { configs: ["lan"] }), /no config lan: the scenario has $/);
 });
 
 test("an imported scenario runs as one call through the comparison it named", async () => {
@@ -105,6 +115,17 @@ test("an imported scenario runs as one call through the comparison it named", as
   assert.equal(scenarioRun("file:///scenarios/never.mjs"), null);
   await scenarioRun(url, (o) => ({ ...o, port: 9 }))();
   assert.deepEqual(seen, [7, 9]);
+});
+
+// [MGOOOOOO] A map a client joins late has no offline pass, and both passes' lines and failures add up.
+test("the offline pass leaves out the maps named online only", async () => {
+  const seen = {};
+  const pass = (kind) => async (o) => { seen[kind] = o.maps; return { lines: [`${kind} ${o.maps.join(",")}`], failed: 1 }; };
+  const out = await compareOfflineAndOnline({ maps: ["MAP01", "MAP02", "MAP03"], onlineOnly: ["MAP02"] }, { offline: pass("off"), online: pass("on") });
+  assert.deepEqual(seen, { off: ["MAP01", "MAP03"], on: ["MAP01", "MAP02", "MAP03"] });
+  assert.deepEqual(out, { lines: ["off MAP01,MAP03", "on MAP01,MAP02,MAP03"], failed: 2 });
+  await compareOfflineAndOnline({ maps: ["MAP01"] }, { offline: pass("off"), online: pass("on") });
+  assert.deepEqual(seen.off, ["MAP01"]);
 });
 
 test("a scenario that reads Windows' own window state is skipped elsewhere, not failed", async () => {
