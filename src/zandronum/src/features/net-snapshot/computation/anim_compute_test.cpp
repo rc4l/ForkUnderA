@@ -6,8 +6,8 @@
 // Filename: anim_compute_test.cpp
 //
 // Description: Tests for anim_compute: the mirror spawn ring's re-entry, wrap
-// and window, and the loop census's buckets and verdicts over chains of int
-// states.
+// and window, a record's seed and a death's entry, and the loop census's
+// buckets and verdicts over chains of int states.
 //
 //-----------------------------------------------------------------------------
 
@@ -228,4 +228,41 @@ TEST(SnapshotAnim, TerminalHoldWalkStopsAtAChainEnd)
 	EXPECT_FALSE(ComputeTerminalHold(true, 3, 1, 99, animtest_Next, animtest_NeverFinal));
 	// [Doruk-Aksoy] A loop that never reaches the rest stops the previous wire's walk at the same bound: held.
 	EXPECT_TRUE(ComputeTerminalHold(true, 99, 1, 2, animtest_Next, animtest_NeverFinal));
+}
+
+// [Kaori-Chani] A record reads a fresh ring as seeded only on the tic it was seeded.
+TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
+{
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, true, false)) << "a new mirror's, animated since";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, true, true)) << "a new mirror's first tic";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false)) << "re-seeded by a gap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true));
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, false, true)) << "a record has set its state";
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, true, false));
+}
+
+// [Kaori-Chani] A death entry's walk lands on the named state, passes zero-tic states, and ends at
+// a timed, held or random-duration state or past its limit.
+TEST(SnapshotAnim, ADeathEntrysWalkLandsPassesOrEnds)
+{
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 350, 0, 0)) << "the entry itself";
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 0, 0, 2));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, 0));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS - 1));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 8, 0, 1)) << "a timed state first";
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, -1, 0, 1)) << "a held state first";
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 2, 1)) << "zero tics by chance";
+}
+
+// [Kaori-Chani] A jump runs from the first listed entry whose walk lands, and from none without.
+TEST(SnapshotAnim, AJumpRunsFromTheFirstDeathEntryThatLands)
+{
+	const bool deathLands[3] = { true, true, false };
+	const bool crashLands[3] = { false, false, true };
+	const bool none[3] = { false, false, false };
+	EXPECT_EQ(0, ComputeMsDeathEntry(deathLands, 3));
+	EXPECT_EQ(2, ComputeMsDeathEntry(crashLands, 3));
+	EXPECT_EQ(-1, ComputeMsDeathEntry(none, 3));
+	EXPECT_EQ(-1, ComputeMsDeathEntry(none, 0));
 }

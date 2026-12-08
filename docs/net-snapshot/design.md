@@ -1526,8 +1526,11 @@ actions:
   classes with a spawner state: terminal hold; not animating (seed the ring); resync (in the ring,
   entered within the state's longest duration plus 4 tics of the record); behind (reachable
   forward); undecidable (reachable from the ring's oldest); otherwise a jump, which runs the
-  target's spawn owed the record's age, capped at 8. The aging advance and the hard resync never
-  spawn.
+  target's spawn owed the record's age, capped at 8. A record reads a fresh ring, made with its
+  mirror, as a seed only on the tic it was seeded, so a missile flying one looping state takes its
+  Death as a jump. A projectile class's jump to a state that a death entry's zero-tic chain lands
+  on (Death, then Death.Extreme and Crash) runs from the entry, so the spawners of those zero-tic
+  states run as the server's did. The aging advance and the hard resync never spawn.
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
@@ -2691,6 +2694,10 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 - Below ~35 fps eight frames exceed the 8-tic advance clamp, and a FAR mirror loses the tics past
   it, their spawns included.
 - A misprediction can double or miss one spawn; the jump and resync counts bound it.
+- Where two death entries' zero-tic chains land on the same state, a mirror runs Death's, then
+  Death.Extreme's, as a client can't tell which entry the server's hit took.
+- A missile whose Death reaches its mirror on the tic the mirror's ring was seeded spawns nothing
+  from it, as a record that tic is a seed.
 - A hit is a jump the mirror learns late: the tics it owes as the record naming Death arrives would
   replay its flight loop's spawns at the impact point, which the server never made. That advance
   runs no spawners (`ComputeMsAdvanceSpawns`), counted as `after a jump`. The whole advance is held,

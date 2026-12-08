@@ -204,8 +204,15 @@ jump. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state 
 special expression. For a spawner class each mirror keeps a ring of the states it entered
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump; of these only a jump runs the new state's spawners, owed the record's
-age up to 8 tics, with the mirror placed where it was then. A record naming a state the mirror's run
-can't reach, as a missile's Death after a hit, holds back the spawners of the advance before it
+age up to 8 tics, with the mirror placed where it was then. A record reads a ring as seeded only
+where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
+whose mirror has animated since an earlier tic judges its first record: a missile flying one
+looping state, as stock's Rocket does, takes its Death as a jump. A projectile class's jump to a
+state that a death entry's zero-tic chain lands on runs from that entry (`ComputeMsEntryStep`,
+`ComputeMsDeathEntry`): Death, then Death.Extreme and Crash, which an actor hit may take, so the
+spawners of the zero-tic states before the named state run as the server's did. A record
+naming a state the mirror's run can't reach, as a missile's Death after a hit, holds back the
+spawners of the advance before it
 (`ComputeMsAdvanceSpawns`, each reach widened by the advance's tics in `ComputeMsEarlyBudget`),
 counted as `after a jump` beside the early test's runs and time. The early test reads a ring as
 seeded only when a gap re-seeded it (`ComputeMsEarlySeeded`): a new ring's seed is its start. It is

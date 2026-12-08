@@ -598,6 +598,7 @@ struct MsRing : SnapMsRing<const FState*>
 	int				lastAnim;		// gametic of the last per-frame advance
 	bool			bSeed;			// not animating until now: the next record seeds
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
+	int				seedTic;		// [Kaori-Chani] gametic of its last seed
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 
@@ -768,13 +769,16 @@ static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int
 // The note's order, after the terminal hold its callers apply.
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic, int age)
 {
-	if (ring.bSeed || (ring.count == 0))
+	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic))
 		return MS_SEED;
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 	if (ComputeMsResync(ring, pWire, longest, recTic))
 		return MS_RESYNC;
 	if (ms_Reaches(pActor->state, pActor->tics, pWire, age + SNAP_MS_BEHIND))
 		return MS_BEHIND;
+	// [Kaori-Chani] A fresh ring left empty has entered only the state the behind test walked from.
+	if (ring.count == 0)
+		return MS_JUMP;
 	const SnapMsEntry<const FState*>& oldest = ComputeMsOldest(ring);
 	if (ms_Reaches(oldest.state, oldest.state->Tics, pWire, age + SNAP_MS_SLACK))
 		return MS_UNDECIDED;
@@ -3362,6 +3366,33 @@ static void probe_Report()
 	g_probeStopLines.Clear();
 }
 
+// [Kaori-Chani] Whether pEntry's default chain lands on pNamed through zero-tic states alone.
+static bool ms_LandsOn(const FState* pEntry, const FState* pNamed)
+{
+	SnapMsEntryStep step = SNAP_MS_STEP_PASSES;
+	for (int n = 0; (pEntry != NULL) && (step == SNAP_MS_STEP_PASSES); ++n)
+	{
+		step = ComputeMsEntryStep(pEntry == pNamed, pEntry->Tics, pEntry->TicRange, n);
+		pEntry = pEntry->GetNextState();
+	}
+	return step == SNAP_MS_STEP_LANDS;
+}
+
+// [Kaori-Chani] Where a projectile's jump to pState runs from: the death entry whose zero-tic chain
+// lands on it, Death, then Death.Extreme and Crash as an actor hit may take them, or pState.
+static FState* ms_DeathEntry(AActor* pActor, FState* pState)
+{
+	if ((pActor->GetDefault()->flags & MF_MISSILE) == 0)
+		return pState;
+	FState* const pEntries[3] = { pActor->FindState(NAME_Death),
+		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
+	bool lands[3];
+	for (int k = 0; k < 3; ++k)
+		lands[k] = (pState != NULL) && ms_LandsOn(pEntries[k], pState);
+	const int entry = ComputeMsDeathEntry(lands, 3);
+	return (entry >= 0) ? pEntries[entry] : pState;
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
@@ -3400,11 +3431,14 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 			: ((bNamed == false) || (pState == NULL) || (pActor->state == NULL))
 			? SNAPPROBE_V_UNNAMED : probe_Verdict(verdict));
 	g_msSetOwed = (verdict == MS_JUMP) ? (int)MIN<unsigned int>(ageTics, MS_MAXOWED) : -1;
-	ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics, ageTics);
+	// [Kaori-Chani] A projectile's jump into its death runs from the entry, so the spawners of the
+	// zero-tic states before the named state run as the server's did.
+	FState* const pFrom = (verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState;
+	ghost_SetStateSafe(pActor, pFrom, wantSprite, wantFrame, wireTics, ageTics);
 	g_msSetOwed = -1;
 	pRing->bSeed = false;
 	if (pState != NULL)
-		ms_PushChain(*pRing, pState, NULL, recTic);
+		ms_PushChain(*pRing, pFrom, NULL, recTic);
 	if (pActor->state != NULL)
 		ComputeMsPush(*pRing, pActor->state, gametic);
 }
@@ -4318,6 +4352,7 @@ void zx::netsnapshot::GhostFrame()
 					pRing->bFresh = pRing->bFresh && (pRing->lastAnim == 0);
 					pRing->count = 0;
 					pRing->bSeed = true;
+					pRing->seedTic = gametic;
 				}
 				pRing->lastAnim = gametic;
 			}

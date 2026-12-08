@@ -7,7 +7,8 @@
 //
 // Description: The client's animation decisions over states as plain keys:
 // the ring of states a mirror entered, which tells a record's resync from a
-// jump, and the loop census's verdict on a shadow against the wire's state.
+// jump, the death entry a jump runs from, and the loop census's verdict on a
+// shadow against the wire's state.
 // The ring and the verdict are templates on the state key, defined here; the
 // engine's key is a state pointer, the tests' an int. ghostactor.cpp
 // walks the real states and counts by what these return.
@@ -91,6 +92,24 @@ bool ComputeMsAdvanceSpawns(bool recordPending, bool wireKnown, bool seeded, boo
 // [Kaori-Chani] Whether the early test reads a ring as seeded: re-seeded by a gap, as a fresh
 // ring's seed is its start, empty on a new mirror's first frames or never left by one loop.
 bool ComputeMsEarlySeeded(bool seed, bool fresh);
+
+// [Kaori-Chani] Whether a record reads a ring as seeded and spawns nothing: re-seeded by a gap,
+// or seeded this tic, as a fresh ring seeded earlier has followed the server since its mirror came.
+bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic);
+
+// [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
+// on as a zero-tic state, or ends the walk as a timed state or past the step limit.
+enum SnapMsEntryStep { SNAP_MS_STEP_LANDS, SNAP_MS_STEP_PASSES, SNAP_MS_STEP_OFF };
+
+// [Kaori-Chani] The most zero-tic states a death entry's walk passes, as the dead-end test's guard.
+static const int SNAP_MS_ENTRY_STEPS = 64;
+
+// [Kaori-Chani] The walk's verdict on its step-th state, the named one or not, by its duration.
+SnapMsEntryStep ComputeMsEntryStep(bool named, int tics, int ticRange, int step);
+
+// [Kaori-Chani] Which death entry a jump to its named state runs from: the first listed whose walk
+// lands there, or -1 for none.
+int ComputeMsDeathEntry(const bool* lands, int count);
 
 }} // namespace zx::netsnapshot
 
