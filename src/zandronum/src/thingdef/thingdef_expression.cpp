@@ -52,6 +52,8 @@
 #include "features/decorate-uzdoom/computation/decorateexpr_compute.h"
 #include "features/decorate-uzdoom/exactvalues.h"
 #include "features/decorate-uzdoom/fieldreads.h"
+#include "s_sound.h"	// [Doruk-Aksoy] a sound compared with the text naming it
+#include "v_video.h"	// [Doruk-Aksoy] a colour compared with the text naming it
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "m_fixed.h"
@@ -1369,6 +1371,33 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 		delete this;
 		return NULL;
 	}
+	// [Doruk-Aksoy] Constant text beside a sound or colour becomes that sound or colour once, warning where it names none.
+	if (Kind == zx::decorateuzdoom::kEqCompareSoundText || Kind == zx::decorateuzdoom::kEqCompareColorText)
+	{
+		const bool leftIsText = left->ValueType.Type == VAL_String || left->ValueType.Type == VAL_Name;
+		FxExpression *&text = leftIsText ? left : right;
+		if (text->isConstant())
+		{
+			const FString str = text->EvalExpression(NULL).GetString();
+			ExpVal made;
+			if (Kind == zx::decorateuzdoom::kEqCompareSoundText)
+			{
+				made.Type = VAL_Sound;
+				made.Int = S_FindSound(str.GetChars());
+				if (made.Int == 0 && str.IsNotEmpty())
+					ScriptPosition.Message(MSG_WARNING, "Unknown sound '%s'", str.GetChars());
+			}
+			else
+			{
+				made.Type = VAL_Color;
+				made.Int = V_GetColor(NULL, str.GetChars());
+				if (str.IsNotEmpty() && V_GetColorStringByName(str.GetChars()).IsEmpty() && !zx::decorateuzdoom::ComputeColorDigitsReadable(str.GetChars()))
+					ScriptPosition.Message(MSG_WARNING, "'%s' is not a colour", str.GetChars());
+			}
+			delete text;
+			text = new FxConstant(made, ScriptPosition);
+		}
+	}
 	ValueType = VAL_Int;
 	if (left->isConstant() && right->isConstant())
 	{
@@ -1384,6 +1413,17 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 //
 //
 //==========================================================================
+
+// [Doruk-Aksoy] A side of a sound or colour comparison as that sound or colour, text that only a running script knows looked up now.
+static int SoundOf(const ExpVal &v)
+{
+	return v.Type == VAL_Sound ? v.Int : int(S_FindSound(v.GetString().GetChars()));
+}
+
+static uint32 ColorOf(const ExpVal &v)
+{
+	return v.Type == VAL_Color ? uint32(v.Int) : uint32(V_GetColor(NULL, v.GetString().GetChars()));
+}
 
 ExpVal FxCompareEq::EvalExpression (AActor *self)
 {
@@ -1403,6 +1443,8 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 	case zx::decorateuzdoom::kEqCompareNameText:	equal = zx::decorateuzdoom::ComputeNameTextEquals(l.GetString().GetChars(), r.GetString().GetChars()); break;
 	case zx::decorateuzdoom::kEqCompareRaw:		equal = l.Int == r.Int; break;
 	case zx::decorateuzdoom::kEqComparePointer:	equal = l.pointer == r.pointer; break;
+	case zx::decorateuzdoom::kEqCompareSoundText:	equal = SoundOf(l) == SoundOf(r); break;
+	case zx::decorateuzdoom::kEqCompareColorText:	equal = zx::decorateuzdoom::ComputeColorTextEquals(ColorOf(l), ColorOf(r)); break;
 	default:
 		// Implement pointer comparison
 		ret.Int = 0;

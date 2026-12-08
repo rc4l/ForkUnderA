@@ -436,8 +436,11 @@ README has them.
   colour, the obituaries) and `SpawnTime`, an actor field saved from SAVEVER 4573.
 - `b<FLAG>` reads any flag by its DECORATE name (`ComputeFlagFieldName`), `gametic`, `multiplayer`, `consoleplayer`,
   `GameTicRate` and `demoplayback` read the globals, and a field resolves before a global constant of its name.
-- A sound or colour field compares only with its own kind: UZDoom's DECORATE refuses one compared with text. A set
-  `BloodColor` reads with alpha 255 (`ComputeBloodColorRead`), UZDoom's value.
+- A sound or colour compares with the text naming it, as ZScript's does, where UZDoom's DECORATE stops the load since
+  its parser makes every quoted string a name. Constant text becomes the sound or colour once at load, warning on an
+  unknown sound or text no colour reads as (`ComputeColorDigitsReadable`); a colour matches by red, green and blue alone
+  (`ComputeColorTextEquals`), since `BloodColor`'s alpha byte holds its blood translation and `fillcolor`'s a palette
+  index. An unset colour reads black. A set `BloodColor` reads with alpha 255 (`ComputeBloodColorRead`), UZDoom's value.
 - The `Check*` functions run the body their `A_` jump runs (`checks.h`) and answer true or false; `CheckKeys` checks
   quietly, and `GetDefaultSpeed`, `AccuracyFactor`, `GetAge`, `GetLevelSpawnTime`, `isFrozen` and `CheckLocalView` take
   `checks_compute`'s rules.
