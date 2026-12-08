@@ -263,7 +263,7 @@ std::string ShaderText(const char *source, int userShader)
 	// [rc4l] Every shader learns the material array's size on this device, and whether it has the array at all.
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
 	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
-	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity()) +
+	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity(), BindlessWanted()) +
 		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
 	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
 	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
@@ -1167,6 +1167,7 @@ void DrawSceneOnce(bool present, bool pump)
 	// [rc4l] The pipelines follow the texture filter, anisotropy, cull mode and material array size as they change in play, not only at the next level's upload.
 	{
 		FString err;
+		LatchMaterialSlotOverflow();
 		if (!EnsureScenePipeline(err)) return;
 		// [rc4l] And the decal pass's with them, made again here when a setting released both, not by the next mark.
 		EnsureDecalPipelines();
@@ -1421,7 +1422,8 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 	UpdateSectorLightTable(ctx);
 	UploadActorUniforms(ctx);
 	// [rc4l] Before anything is recorded: rebuilding a binding that a command buffer already holds is a use-after-free, and this only works on the frames the material table changed.
-	if (fua_dg_bindless && MaterialSlotCapacity() > 0) { MeasureSlotWorkingSet(); ReserveDynamicSlots(); RefreshBindless(); }
+	// [Doruk-Aksoy] Not once the level overflowed, whose pipelines then have no array to fill.
+	if (BindlessWanted()) { MeasureSlotWorkingSet(); ReserveDynamicSlots(); RefreshBindless(); }
 	SealMaterialSlots();
 	g_phase.animation.Clock();
 	// [rc4l] Re-resolve animated textures, since a batch's material was resolved once at bake time and would freeze on its first frame.

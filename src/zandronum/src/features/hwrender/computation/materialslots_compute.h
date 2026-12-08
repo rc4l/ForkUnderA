@@ -44,7 +44,8 @@ unsigned ComputeCappedSlotCapacity(const DescriptorLimits &limits, int cap);
 std::string ComputeShaderWithDefines(const char *source, const std::string &defines);
 
 // [rc4l] The defines every backend shader is compiled with: the array's size, at least one so a declaration stays legal, and FUA_BINDLESS where the device has the array at all.
-std::string ComputeMaterialShaderDefines(unsigned slots);
+// [Doruk-Aksoy] ...and the scene draws with it (`array`), since a binding per material leaves a declared array unwritten.
+std::string ComputeMaterialShaderDefines(unsigned slots, bool array);
 
 // [Doruk-Aksoy] A material slot's layer row: sixteen 16-bit entries (a GLDEFS material's layer slots, features/hwshaders MaterialLayer), two a word, the low half first, as FUA_MATERIAL_GLSL's fuaLayerSlot unpacks them.
 enum { kLayerRowEntries = 16, kLayerRowWords = 8, kLayerSpareEntry = 7 };
