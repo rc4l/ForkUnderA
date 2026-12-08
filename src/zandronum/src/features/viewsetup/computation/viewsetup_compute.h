@@ -81,6 +81,12 @@ ViewAngleSet ComputeViewAngleBase(const ViewAngleSet &own, const ViewAngleSet &v
 // [Doruk-Aksoy] uzdoom@730ef1a23a: the view angles added on top, the shortest way between tics (frac 16.16) when interpolated, else the latest, none under +ABSVIEWANGLES.
 ViewAngleSet ComputeViewAngleOffset(const ViewAngleSet &before, const ViewAngleSet &now, bool absolute, bool interpolate, long long frac);
 
+// [Doruk-Aksoy] Whose view a camera is drawn from: its own, the player's last main view, or the player's body's.
+enum CamFollow { kCamOwnView, kCamMainView, kCamBodyView };
+
+// [Doruk-Aksoy] uzdoom@a1a916a823: a +CAMFOLLOWSPLAYER camera that is no player takes the player's main view when that was their body's, else their body's, and its own on a title level or with no body.
+CamFollow ComputeCamFollow(bool followsPlayer, bool cameraIsPlayer, bool titleLevel, bool haveBody, bool mainViewWasBody);
+
 }} // namespace zx::viewsetup
 
 #endif // ZX_VIEWSETUP_COMPUTE_H

@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] UZDoom's sprite looks from DECORATE (LightLevel and +ADDLIGHTLEVEL, +MASKROTATION with VisibleAngles and VisiblePitch, LeanRoll's angled roll), UZDoom against ours: exit 0 when each station draws as UZDoom's does.
+// [Doruk-Aksoy] UZDoom's sprite looks from DECORATE (LightLevel and +ADDLIGHTLEVEL, +MASKROTATION with VisibleAngles and VisiblePitch, LeanRoll's angled roll, +ISOMETRICSPRITES), UZDoom against ours: exit 0 when each station draws as UZDoom's does.
 //
 // usage:  node scenarios/spritelook.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -26,6 +26,11 @@ export const STATIONS = [
     { props: ["LeanRoll"], plain: PLAIN_ROLL, angle: 270, states: rolled(30) },
     { props: ["LeanRoll"], plain: PLAIN_ROLL, angle: 0, states: rolled(30), differs: true },
     { props: ["LeanRoll", "AngledRollOffset 90"], plain: PLAIN_ROLL, angle: 0, states: rolled(30), differs: true }] },
+  // [Doruk-Aksoy] +ISOMETRICSPRITES drawn its radius times the square root of two nearer the viewer, more for a wider actor, and a plain pillar as it was.
+  { name: "iso", pillars: [
+    { props: ["+ISOMETRICSPRITES"], plain: [], differs: true },
+    { props: ["+ISOMETRICSPRITES", "Radius 48"], plain: ["Radius 48"], differs: true },
+    { props: [], plain: [] }] },
 ];
 
 // [Doruk-Aksoy] Every pillar's DECORATE, a tech pillar by default, each with its `props` or, `plain`, its `plain` ones (and `plainStates` where given); numbered from `firstNum` three to a station.

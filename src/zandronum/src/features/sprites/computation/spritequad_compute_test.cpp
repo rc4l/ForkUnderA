@@ -332,3 +332,41 @@ TEST(SpriteQuad, AFlatSpriteRollsAboutItsOriginUnlessAboutTheMiddle)
 	ComputeFlatSpriteCorners(100.f, 200.f, 10.f, r, 0.f, 0.f, 90.f, true, c);
 	ExpectCorner(c[3], 100.f, 10.f, 168.f);
 }
+
+// [Doruk-Aksoy] uzdoom@95b264bdb6: an isometric sprite stands its radius times the square root of two nearer the viewer, its height and width kept.
+TEST(SpriteQuad, AnIsometricSpriteIsDrawnNearerTheViewer)
+{
+	SpriteEdges e = { -8.f, 100.f, 8.f, 100.f, 56.f, 0.f };
+	ComputeIsometricPullIn(20.f, 0.f, 1.f, e);
+	EXPECT_FLOAT_EQ(-8.f, e.x1); EXPECT_FLOAT_EQ(8.f, e.x2);
+	EXPECT_NEAR(100.f - 20.f * sqrtf(2.f), e.y1, 1e-4f); EXPECT_NEAR(e.y1, e.y2, 1e-6f);
+	EXPECT_FLOAT_EQ(56.f, e.z1); EXPECT_FLOAT_EQ(0.f, e.z2);
+	SpriteEdges side = { 0.f, -8.f, 0.f, 8.f, 1.f, 0.f };
+	ComputeIsometricPullIn(10.f, -1.f, 0.f, side);
+	EXPECT_NEAR(10.f * sqrtf(2.f), side.x1, 1e-4f); EXPECT_FLOAT_EQ(-8.f, side.y1); EXPECT_FLOAT_EQ(8.f, side.y2);
+}
+
+// [Doruk-Aksoy] uzdoom@95b264bdb6: looking level along an axis, a 16-radius sprite 32 wide and 64 tall stands sqrt(1 + s^2) taller, s its floor distance over its height.
+TEST(SpriteQuad, AnIsometricSpriteIsStretchedByItsFloorDistance)
+{
+	const double s = 16.0 * (sqrt(2.0) + 1.0) / 64.0;
+	EXPECT_NEAR(sqrt(1.0 + s * s), ComputeIsometricScaleY(16.f, 32.f, 64.f, 1.f, 0.f, 0.f, 1.f), 1e-5);
+	// [Doruk-Aksoy] Along a diagonal the floor distance takes the larger factor and loses half the width times one.
+	const float d = sqrtf(0.5f);
+	const double sd = (16.0 * (sqrt(2.0) + 1.0 / d) - 16.0) / 64.0;
+	EXPECT_NEAR(sqrt(1.0 + sd * sd), ComputeIsometricScaleY(16.f, 32.f, 64.f, d, d, 0.f, 1.f), 1e-5);
+	// [Doruk-Aksoy] Looking down 30 degrees takes the pitch out of the stretch and divides by its cosine.
+	const double down = sqrt(1.0 + s * s - 2.0 * 0.5 * s) / cos(3.14159265358979 / 6.0);
+	EXPECT_NEAR(down, ComputeIsometricScaleY(16.f, 32.f, 64.f, 1.f, 0.f, 0.5f, (float)cos(3.14159265358979 / 6.0)), 1e-4);
+}
+
+// [Doruk-Aksoy] No radius, no height, or a floor distance of nothing leaves the sprite as it is.
+TEST(SpriteQuad, AnIsometricSpriteWithNothingToStretchKeepsItsHeight)
+{
+	EXPECT_FLOAT_EQ(1.f, ComputeIsometricScaleY(0.f, 32.f, 64.f, 1.f, 0.f, 0.f, 1.f));
+	EXPECT_FLOAT_EQ(1.f, ComputeIsometricScaleY(16.f, 32.f, 0.f, 1.f, 0.f, 0.f, 1.f));
+	EXPECT_FLOAT_EQ(1.f, ComputeIsometricScaleY(1.f, 2.f * (float)(sqrt(2.0) + 1.0), 64.f, 1.f, 1.f, 0.f, 1.f));
+	// [Doruk-Aksoy] Looking straight down the cosine it divides by is held at 0.01.
+	const double s = 16.0 * (sqrt(2.0) + 1.0) / 64.0;
+	EXPECT_NEAR(sqrt(1.0 + s * s) / 0.01, ComputeIsometricScaleY(16.f, 32.f, 64.f, 1.f, 0.f, 0.f, 0.f), 1e-2);
+}
