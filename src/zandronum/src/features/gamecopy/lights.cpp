@@ -116,8 +116,9 @@ void TakeLight(ADynamicLight *light, LightRecord &r, bool findTarget)
 	r.spot = light->IsSpot();
 	if (r.spot)
 	{
-		// [Doruk-Aksoy] A spot aims where its carrier faces, as UZDoom's UpdateLocation turns it.
-		zx::dynlights::ComputeSpotDirection(ANGLE2DBL(carrier->angle), ANGLE2DBL(int(carrier->pitch)), r.spotDirection);
+		// [Doruk-Aksoy] A spot aims where its carrier faces, as UZDoom's UpdateLocation turns it, at its own pitch where A_AttachLight set one.
+		const double pitch = light->spotPitchSet ? double(light->spotPitch) : ANGLE2DBL(int(carrier->pitch));
+		zx::dynlights::ComputeSpotDirection(ANGLE2DBL(carrier->angle), pitch, r.spotDirection);
 		r.spotCosInner = float(std::cos(light->spotInner * (3.14159265358979323846 / 180.0)));
 		r.spotCosOuter = float(std::cos(light->spotOuter * (3.14159265358979323846 / 180.0)));
 	}

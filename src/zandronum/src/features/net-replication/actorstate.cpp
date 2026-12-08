@@ -16,6 +16,7 @@
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/capture.h"   // [Doruk-Aksoy] SuppressesLegacy, for SendDeathHealth
 #include "features/sticky/computation/sticky_compute.h"   // [MGOOOOOO] WireStick, for SendThingStick
+#include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight, for SendUserLight
 
 #include <vector>
 
@@ -160,6 +161,22 @@ void SendUnstuck(AActor *actor)
 {
 	if (actor != NULL && zx::net::IsServer())
 		SERVERCOMMANDS_MoveThingExactWhole(actor, CM_X | CM_Y | CM_Z | CM_VELX | CM_VELY | CM_VELZ);
+}
+
+void SendUserLight(AActor *actor, const zx::attachlight::UserLight &light, int client)
+{
+	if (actor == NULL || !zx::net::IsServer() || (actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		return;
+	if (client < 0)
+		SERVERCOMMANDS_FuaThingUserLight(actor, light);
+	else
+		SERVERCOMMANDS_FuaThingUserLight(actor, light, ULONG(client), SVCF_ONLYTHISCLIENT);
+}
+
+void SendUserLightRemoved(AActor *actor, const char *id)
+{
+	if (actor != NULL && zx::net::IsServer() && !(actor->NetworkFlags & NETFL_CLIENTSIDEONLY))
+		SERVERCOMMANDS_FuaRemoveThingUserLight(actor, id);
 }
 
 void SendBurrowedOut(AActor *actor)
