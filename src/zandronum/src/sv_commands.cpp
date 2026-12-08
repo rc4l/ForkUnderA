@@ -2125,7 +2125,7 @@ void SERVERCOMMANDS_MoveThingExactAtSpawn( AActor *actor, ULONG bits )
 void SERVERCOMMANDS_KillThing( AActor *pActor, AActor *pSource, AActor *pInflictor )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2145,7 +2145,7 @@ void SERVERCOMMANDS_KillThing( AActor *pActor, AActor *pSource, AActor *pInflict
 void SERVERCOMMANDS_SetThingState( AActor *pActor, NetworkActorState state, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2680,7 +2680,7 @@ void SERVERCOMMANDS_SetThingGravity( AActor *pActor, ULONG ulPlayerExtra, Server
 void SERVERCOMMANDS_SetThingFrame( AActor *pActor, FState *pState, ULONG ulPlayerExtra, ServerCommandFlags flags, bool bCallStateFunction )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) || (pState == NULL) )
@@ -2775,7 +2775,7 @@ void SERVERCOMMANDS_SetWeaponAmmoGive( AActor *pActor, ULONG ulPlayerExtra, Serv
 void SERVERCOMMANDS_ThingIsCorpse( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -2887,7 +2887,7 @@ void SERVERCOMMANDS_RespawnDoomThing( AActor *pActor, bool bFog, ULONG ulPlayerE
 void SERVERCOMMANDS_RespawnRavenThing( AActor *pActor, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pActor ))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -3555,7 +3555,7 @@ void SERVERCOMMANDS_SpawnMissileExact( AActor *pMissile, ULONG ulPlayerExtra, Se
 void SERVERCOMMANDS_MissileExplode( AActor *pMissile, line_t *pLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	// [Kaori-Chani] features/net-snapshot: the snapshot carries this actor's animation instead.
-	if ( zx::netsnapshot::SuppressesLegacy( pMissile, SNAPLEGACY_ANIM ))
+	if ( zx::netsnapshot::SuppressesLegacyAnim( pMissile ))
 		return;
 
 	if ( !EnsureActorHasNetID (pMissile) )

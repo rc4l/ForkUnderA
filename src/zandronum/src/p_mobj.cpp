@@ -4569,6 +4569,11 @@ void AActor::Tick ()
 	if ( STFlags & STFL_SNAPGHOSTHIDDEN )
 	{
 		++g_tickSkipped;
+		// [Doruk-Aksoy] Its tic still starts where it stands, since the renderer draws a hidden copy the server names as a skybox and would turn it from the angle it spawned with.
+		PrevX = x;
+		PrevY = y;
+		PrevZ = z;
+		PrevAngle = angle;
 		if ( measureTraffic )
 			NETWORK_StopTrafficMeasurement ( );
 		return;
@@ -6051,6 +6056,9 @@ void AActor::Destroy ()
 
 	// [Kaori-Chani] features/net-snapshot: the cosmetic events mark goes with the actor.
 	zx::netsnapshot::ForgetCosmetic( this );
+
+	// [Doruk-Aksoy] features/net-snapshot: and the mark that a capture carried it, so the next actor on its id starts uncarried.
+	zx::netsnapshot::ForgetCarried( this );
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );

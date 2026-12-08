@@ -54,6 +54,7 @@
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
+#include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
@@ -1787,6 +1788,12 @@ static void snap_CosBuildGeneric(const AActor* pActor, BYTE row, bool bActed, Sn
 	{
 		g.extras |= SNAP_COSX_STYLE;
 		g.style = pActor->RenderStyle.AsDWORD;
+	}
+	// [Doruk-Aksoy] Stock sent an ACS spawn's TID with SetThingTID, and a client-side actor's own states may read it, as ZDoom Wars' damage numbers read the damage from theirs.
+	if (pActor->tid != 0)
+	{
+		g.extras |= SNAP_COSX_TID;
+		g.tid = pActor->tid;
 	}
 	if (g.extras != 0)
 		++g_ceExtras;
@@ -3894,6 +3901,25 @@ static inline void snap_Prefetch(const void * p)
 #endif
 }
 
+// [Doruk-Aksoy] The actor each net id's capture last carried, cleared when it goes, so an actor not here was never in a snapshot.
+static const AActor** g_carriedByNetID = NULL;
+
+static void snap_NoteCarried(const AActor* pActor)
+{
+	if (g_carriedByNetID == NULL)
+	{
+		g_carriedByNetID = new const AActor*[SNAP_MAXID];
+		memset(g_carriedByNetID, 0, SNAP_MAXID * sizeof(const AActor*));
+	}
+	g_carriedByNetID[pActor->NetID] = pActor;
+}
+
+void zx::netsnapshot::ForgetCarried(const AActor* pActor)
+{
+	if ((g_carriedByNetID != NULL) && (g_carriedByNetID[pActor->NetID] == pActor))
+		g_carriedByNetID[pActor->NetID] = NULL;
+}
+
 static void snap_CaptureAndMeasure()
 {
 	// Sweep every net-visible actor into this frame's capture set.
@@ -3936,6 +3962,7 @@ static void snap_CaptureAndMeasure()
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
 			g_capture.Push(state);
+			snap_NoteCarried(pActor);
 
 			// See g_huntingMonsters: a live MF_COUNTKILL actor holding a
 			// target is awake and hunting something.
@@ -4673,6 +4700,16 @@ bool zx::netsnapshot::SuppressesLegacy( const AActor *pActor, int updateClass )
 		return false;
 
 	return true;
+}
+
+bool zx::netsnapshot::SuppressesLegacyAnim(const AActor* pActor)
+{
+	if (SuppressesLegacy(pActor, SNAPLEGACY_ANIM) == false)
+		return false;
+	// [Doruk-Aksoy] A routed cosmetic (net id 0) counts as carried, its event its one carrier.
+	const bool bCarried = (pActor->NetID == 0)
+		|| ((g_carriedByNetID != NULL) && (g_carriedByNetID[pActor->NetID] == pActor));
+	return ComputeAnimGoesBeforeCarry(fua_snap_nolegacy < SNAPLEGACY_EXISTENCE, bCarried) == false;
 }
 
 // Whether a client's periodic MovePlayer for other players is suppressed (level

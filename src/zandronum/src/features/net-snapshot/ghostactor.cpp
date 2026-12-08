@@ -1214,6 +1214,12 @@ void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 			}
 			if (g.extras & SNAP_COSX_STYLE)
 				pCopy->RenderStyle.AsDWORD = g.style;
+			// [Doruk-Aksoy] Before any of its states runs, since the first may read it.
+			if (g.extras & SNAP_COSX_TID)
+			{
+				pCopy->tid = g.tid;
+				pCopy->AddToHash();
+			}
 			// With its action, owed the copy's age, but not after a hold.
 			if (g.stateCode >= 0)
 			{
@@ -3322,6 +3328,8 @@ void zx::netsnapshot::GhostFrame()
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;
+			// [Doruk-Aksoy] And its turn, for a far mirror the frame's pose skips, which a skybox drawn from it would turn by the tic fraction.
+			pM->PrevAngle = pM->angle;
 		}
 	}
 

@@ -99,10 +99,10 @@ export class UdmfMap {
   }
 
   // [rc4l] A 512 skybox room at (x0, y0) holding the level's default SkyViewpoint, so every sky ceiling in the map shows it.
-  skyboxRoom(x0, y0) {
+  skyboxRoom(x0, y0, angle = 0) {
     this.room(x0, y0, x0 + 512, y0 + 512, { heightfloor: 0, heightceiling: 384, texturefloor: "FLOOR0_1",
       textureceiling: "CEIL5_1", lightlevel: 255 }, (edge) => ({ side: { texturemiddle: SKYBOX_WALLS[edge] } }));
-    this.thing({ x: x0 + 256, y: y0 + 256, height: 128, angle: 0, type: THING.SkyViewpoint });
+    this.thing({ x: x0 + 256, y: y0 + 256, height: 128, angle, type: THING.SkyViewpoint });
   }
 
   // [rc4l] A 512 room whose ceiling at 128 is a stacked sector opening onto a sky-lit room upperWidth wide, dx east, as WDI's towns see their rooftops; returns both sectors.

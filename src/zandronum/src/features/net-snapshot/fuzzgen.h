@@ -291,7 +291,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedCosmetic(SnapFuzzRng& r,
 			SnapCosGeneric g;
 			FuzzFill(r, &g, sizeof(g));
 			g.stateCode = (FuzzRand(r) & 1) ? (int)(FuzzRand(r) & 0xFFFF) : -1;
-			g.extras &= 0x1F;
+			g.extras &= 0x3F;
 			// [Kaori-Chani] The modulus is taken in integer arithmetic, since FRACUNIT is a Fixed
 			// on 48.16 and these are unsigned magnitudes in an actor's own range.
 			const long long fu = (long long)FRACUNIT;
