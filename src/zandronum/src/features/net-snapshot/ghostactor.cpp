@@ -147,15 +147,15 @@ struct SnapGhostSprite
 };
 }
 static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
-// [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, and the roll
-// and scale told during a tic, held for the next.
+// [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, the roll and
+// scale told in a tic, held for the next, and the pose's yaw, pitch and alpha held for this one.
 namespace {
 struct GhostShown
 {
 	const AActor *	pMirror;
-	angle_t			angle, roll, heldRoll;
-	fixed_t			pitch, scaleX, scaleY, alpha, heldScaleX, heldScaleY;
-	int				startTic;
+	angle_t			angle, roll, heldRoll, ticAngle;
+	fixed_t			pitch, scaleX, scaleY, alpha, heldScaleX, heldScaleY, ticPitch, ticAlpha;
+	int				startTic, looksTic;
 	bool			rollHeld, scaleHeld;
 };
 }
@@ -3570,6 +3570,33 @@ static bool ghost_YawStartHeld(unsigned int id, const AActor* pMirror)
 	return (pShown != NULL) && (pShown->pMirror == pMirror) && (pShown->startTic == gametic);
 }
 
+// [Kaori-Chani] A pose's alpha: its word's 63rd, or the exact alpha told for it while it is that
+// 63rd.
+static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose)
+{
+	return HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT) & SNAP_RS_ALPHA_MASK),
+		g_ghostAlpha[id]);
+}
+
+// [Kaori-Chani] A shown mirror's entry, its yaw, pitch and alpha taken from the pose at its tic's
+// first frame and held for the tic, so a record parsed mid-tic waits for the next.
+static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const SnapGhostPose& pose)
+{
+	if (g_shown.CountUsed() == 0)
+		return NULL;
+	GhostShown* const pShown = g_shown.CheckKey(id);
+	if ((pShown == NULL) || (pShown->pMirror != pMirror))
+		return NULL;
+	if (pShown->looksTic != gametic)
+	{
+		pShown->ticAngle = pose.angle;
+		pShown->ticPitch = pose.pitch;
+		pShown->ticAlpha = ghost_PoseAlpha(id, pose);
+		pShown->looksTic = gametic;
+	}
+	return pShown;
+}
+
 // [Kaori-Chani] Each blend-flagged mirror's looks as this frame shows them, the next tic's starts,
 // where one whose flag a set turned off takes what it held at once.
 static void ghost_KeepShown()
@@ -3610,6 +3637,11 @@ static void ghost_KeepShown()
 			GhostShown fresh = {};
 			fresh.pMirror = pM;
 			fresh.startTic = -1;
+			// [Kaori-Chani] Its looks as this frame shows them hold for the rest of the tic.
+			fresh.ticAngle = pM->angle;
+			fresh.ticPitch = pM->pitch;
+			fresh.ticAlpha = pM->alpha;
+			fresh.looksTic = gametic;
 			pShown = &g_shown.Insert(id, fresh);
 		}
 		pShown->angle = pM->angle;
@@ -4161,12 +4193,17 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevX = prev[0];
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
+		// [Kaori-Chani] A shown mirror's looks for the tic, held where its flags blend them.
+		const GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
+		const bool bHoldAngles = (pTicLooks != NULL)
+			&& ((pActor->renderflags & RF_INTERPOLATEANGLES) != 0);
+		const angle_t angleNow = bHoldAngles ? pTicLooks->ticAngle : pose.angle;
 		// [Kaori-Chani] Unless a flagged mirror's yaw start was set where this tic started.
 		if (ghost_YawStartHeld(id, pActor) == false)
-			pActor->PrevAngle = pose.angle;
+			pActor->PrevAngle = angleNow;
 
-		pActor->angle = pose.angle;
-		pActor->pitch = pose.pitch;
+		pActor->angle = angleNow;
+		pActor->pitch = bHoldAngles ? pTicLooks->ticPitch : pose.pitch;
 		// [Kaori-Chani] Where the probe's mirror was drawn, for the next record to be read against.
 		if (fua_csnap_missileprobe)
 			probe_Drawn(id, pActor, pose);
@@ -4421,9 +4458,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		pActor->Translation = TranslationFromState(pose.renderstate);
-		// [Kaori-Chani] The word's 63rd, or the exact alpha told for it while it is that 63rd.
-		pActor->alpha = HeldAlpha((BYTE)((pose.renderstate >> SNAP_RS_ALPHA_SHIFT)
-			& SNAP_RS_ALPHA_MASK), g_ghostAlpha[id]);
+		// [Kaori-Chani] The pose's alpha, or the tic's held one while +INTERPOLATEALPHA blends it.
+		pActor->alpha = ((pTicLooks != NULL)
+			&& ((pActor->renderflags2 & RF2_INTERPOLATEALPHA) != 0))
+			? pTicLooks->ticAlpha : ghost_PoseAlpha(id, pose);
 
 		BYTE styleIndex = StyleIndexFromState(pose.renderstate);
 		// STYLE_None means do not draw, and a mirror holds a real renderstate

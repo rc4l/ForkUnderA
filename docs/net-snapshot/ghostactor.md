@@ -266,6 +266,11 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
   become current at the next new tic, after the starts are taken. A new, remade or unflagged mirror
   takes them at once, and sets `PrevRoll` with its roll, as stock's `SetThingSpriteOrientation`
   does. A held value whose flag a set turns off is taken at once.
+- **So are the pose's angle, pitch and alpha.** A record lands on any frame's packet read too, and
+  the sample poses a still mirror from the newest. So a flagged mirror already shown takes them
+  from the pose at its tic's first frame (`ghost_TicLooks`) and holds them for the tic: angle and
+  pitch under `+INTERPOLATEANGLES`, alpha under `+INTERPOLATEALPHA`. A record parsed mid-tic
+  waits for the next tic. Unflagged mirrors, and every position, take each record as it comes.
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 

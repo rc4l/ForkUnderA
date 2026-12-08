@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SPINNER, SPINNER_ED, PLAIN, PLAIN_ED, STEP, VALUES, READS, BAR, DECORATE, CONFIGS,
   JUDGED, SPINNER_SPOT, PLAIN_SPOT, buildLooksMap, buildLooksPk3, wrap180, blendsFromTicBefore,
-  blendCounts, looksFaults, blendDeltas, deltaList } from "../scenarios/netinterplooks.mjs";
+  blendCounts, looksFaults, blendDeltas, deltaList, readOrder }
+  from "../scenarios/netinterplooks.mjs";
 
 // [Kaori-Chani] A flagged row one tic's step on from its `from`, in every value.
 const stepped = (over = {}) => ({ c: SPINNER, angle: 5, roll: -175, pitch: 30, dsx: 1.1,
@@ -46,6 +47,14 @@ test("the configs are legacy, then level 3, legacy judged on what its client run
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
   assert.deepEqual(JUDGED.legacy, ["angle", "pitch"]);
   assert.deepEqual(JUDGED.snap3, VALUES);
+});
+
+test("each read takes the clients in turn, the first changing each read", () => {
+  const clients = ["player", "observer"];
+  assert.deepEqual(readOrder(clients, 0), ["player", "observer"]);
+  assert.deepEqual(readOrder(clients, 1), ["observer", "player"]);
+  assert.deepEqual(readOrder(clients, 2), ["player", "observer"]);
+  assert.deepEqual(clients, ["player", "observer"]);
 });
 
 test("wrap180 holds a turn within a half turn either way", () => {

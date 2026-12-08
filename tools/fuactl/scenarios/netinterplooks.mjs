@@ -157,6 +157,12 @@ export function looksFaults(flagged, plain, judged) {
   return faults;
 }
 
+// [Kaori-Chani] The clients in the order a read takes them, the first changing each read, as the
+// first read after the server's tic lands with its packet.
+export function readOrder(clients, n) {
+  return (n % 2 === 0) ? clients : [...clients].reverse();
+}
+
 // [Kaori-Chani] At legacy the scale, alpha and roll a packet sets land mid-tic, so only the angle
 // and pitch, which a client runs itself, are held to the bar there.
 export const JUDGED = { legacy: ["angle", "pitch"], snap3: VALUES };
@@ -168,7 +174,7 @@ export async function judgeNetplay(set, label, { config }) {
   const reads = new Map(set.clients.map((m) => [m, { flagged: [], plain: [] }]));
   await cap.waitTics(sc, SETTLE_TICS);
   for (let n = 0; n < READS; n++) {
-    for (const m of set.clients) {
+    for (const m of readOrder(set.clients, n)) {
       const rows = await actorRows(m.c, { all: true });
       reads.get(m).flagged.push(rows.find((r) => r.c === SPINNER) ?? null);
       reads.get(m).plain.push(rows.find((r) => r.c === PLAIN) ?? null);
