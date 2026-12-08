@@ -170,7 +170,7 @@ FTextureID FaceTexture(const Flight &f, const std::vector<Cell> &cells, const st
 	return sd->GetTexture(part);
 }
 
-// [MGOOOOOO] The missile at the impact, its box put back between its floor and ceiling where a sub-step already pressed it past one.
+// [MGOOOOOO] The missile at the impact, which features/plane-impact puts where it first touched a floor or ceiling, its box put back between them where that spot was refused.
 Flight FlightOf(const AActor *mo)
 {
 	Flight f;

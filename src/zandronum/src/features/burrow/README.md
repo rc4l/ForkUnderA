@@ -6,7 +6,9 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 
 - **The path is fixed at the impact.** The missile follows its flight line, or with `+BURROWGRAVITY` the arc it
   would have flown, `ComputeFlightPos` stepping it as `P_ZMovement` does (a tic moves by `velz`, then gravity). The
-  exit is known before it goes in, so a burrow costs one trace and, online, one message.
+  exit is known before it goes in, so a burrow costs one trace and, online, one message. A floor or ceiling's
+  impact is where the box first touched the plane, on its flight line (`features/plane-impact`), not where the
+  tic's whole move across left it.
 - **The trace.** `BuildCells` walks `FPathTraverse` (lines only) along the path seen from above and records one
   cell per sector crossed: its planes, its solid 3D floors, and whether the line was crossed into its back with no
   sector there, which is outside the map. A point behind a wall still maps to a subsector, so outside-ness comes
@@ -92,7 +94,7 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `p_map.cpp`: `PIT_CheckThing`, where two burrowers pass each other.
 - `p_mobj.cpp`: `AActor::Tick` (the run in place of the movers, and no Z movers once buried), `P_XYMovement`'s
   wall branch (before `P_BounceWall`, or after it when the bounce goes first), `P_ZMovement`'s floor and ceiling
-  hits, `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
+  hits (through `zx::planeimpact::TryBurrow`), `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
   (`EndForExplosion`), and `AActor::Serialize`.
 - `g_shared/a_fastprojectile.cpp`: the run in place of the sub-steps, none once buried, and the three explode sites.
 - `version.h`: SAVEVER 4569.

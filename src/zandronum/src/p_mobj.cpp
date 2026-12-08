@@ -124,6 +124,8 @@
 #include "features/bounce/computation/bounce_compute.h" // [Doruk-Aksoy] how bounces end
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
+#include "features/plane-impact/computation/planeimpact_compute.h" // [MGOOOOOO] zx::planeimpact::ComputeEndsOnPlane
 #include "computation/mapangle_compute.h" // [rc4l] ComputeMapThingAngle
 #include "computation/rejumpdelay_compute.h" // [rc4l] ComputeLandingDelaysJump, ComputeRisingDelaysJump
 #include "features/actormaterials/actormaterials.h" // [Doruk-Aksoy] an actor's fua_Material
@@ -2137,6 +2139,16 @@ void AActor::PlayBounceSound(bool onfloor)
 	}
 }
 
+// [MGOOOOOO] features/plane-impact: a bouncer whose bounces end on the plane it struck explodes, or dies, where it first touched it.
+static void P_EndOnPlane (AActor *mo)
+{
+	zx::planeimpact::Place (mo);
+	if (mo->flags & MF_MISSILE)
+		P_ExplodeMissile (mo, NULL, NULL);
+	else
+		mo->Die (NULL, NULL);
+}
+
 //----------------------------------------------------------------------------
 //
 // PROC P_FloorBounceMissile
@@ -2152,10 +2164,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		velx = vely = velz = 0;
 		Speed = 0;
 		bouncecount = 0;
-		if (flags & MF_MISSILE)
-			P_ExplodeMissile(this, NULL, NULL);
-		else
-			Die(NULL, NULL);
+		P_EndOnPlane(this);
 		return true;
 	}
 	// [Doruk-Aksoy] uzdoom: +DONTBOUNCEONSKY vanishes on a sky floor or ceiling it would bounce off (features/decorate-uzdoom).
@@ -2167,10 +2176,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		// Landed in some sort of liquid
 		if (inLiquid && (BounceFlags & BOUNCE_ExplodeOnWater))
 		{
-			if (flags & MF_MISSILE)
-				P_ExplodeMissile(this, NULL, NULL);
-			else
-				Die(NULL, NULL);
+			P_EndOnPlane(this);
 			return true;
 		}
 		if (skyStop || !(BounceFlags & BOUNCE_CanBounceWater))
@@ -2191,10 +2197,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 	// The amount of bounces is limited
 	if (zx::bounce::ComputeBounceSpent(bouncecount))
 	{
-		if (flags & MF_MISSILE)
-			P_ExplodeMissile(this, NULL, NULL);
-		else
-			Die(NULL, NULL);
+		P_EndOnPlane(this);
 		return true;
 	}
 
@@ -3611,9 +3614,12 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 
 			if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP))
 			{
+				// [MGOOOOOO] features/plane-impact: the strike, so a flight that ends on this floor ends where the missile first touched it.
+				const zx::planeimpact::StrikeScope fuaStrike (mo, false, oldz, mo->z, mo->velx, mo->vely);
+				const bool fuaEnds = zx::planeimpact::ComputeEndsOnPlane (!!(mo->BounceFlags & BOUNCE_Floors), !!(mo->flags3 & MF3_FLOORHUGGER), !!(mo->flags3 & MF3_NOEXPLODEFLOOR));
 				mo->z = mo->floorz;
 				// [MGOOOOOO] features/burrow: a missile that can burrow the floor goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
-				if (!zx::burrow::BounceFirst (mo, BOUNCE_Floors) && zx::burrow::TryBegin (mo))
+				if (!zx::burrow::BounceFirst (mo, BOUNCE_Floors) && zx::planeimpact::TryBurrow (mo, fuaEnds))
 					return;
 				if (mo->BounceFlags & BOUNCE_Floors)
 				{
@@ -3648,6 +3654,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 						mo->Destroy ();
 						return;
 					}
+					// [MGOOOOOO] features/plane-impact: it explodes where it first touched the floor, not where its step left it.
+					zx::planeimpact::Place (mo);
 					P_HitFloor (mo);
 					// [Doruk-Aksoy] features/destructible: the floor it hit takes its damage, as UZDoom's.
 					zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartFloor);
@@ -3783,9 +3791,12 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 				return;
 			}
 
+			// [MGOOOOOO] features/plane-impact: a missile's strike, so a flight that ends on this ceiling ends where it first touched it.
+			const zx::planeimpact::StrikeScope fuaStrike (((mo->flags & MF_MISSILE) && !(mo->flags & MF_NOCLIP)) ? mo : NULL, true, oldz, mo->z, mo->velx, mo->vely);
+			const bool fuaEnds = zx::planeimpact::ComputeEndsOnPlane (!!(mo->BounceFlags & BOUNCE_Ceilings), !!(mo->flags3 & MF3_CEILINGHUGGER), false);
 			mo->z = mo->ceilingz - mo->height;
 			// [MGOOOOOO] features/burrow: a missile that can burrow the ceiling goes in, before any bounce or explosion, unless +BOUNCEBEFOREBURROW bounces it off first.
-			if (!zx::burrow::BounceFirst (mo, BOUNCE_Ceilings) && zx::burrow::TryBegin (mo))
+			if (!zx::burrow::BounceFirst (mo, BOUNCE_Ceilings) && zx::planeimpact::TryBurrow (mo, fuaEnds))
 				return;
 			if (mo->BounceFlags & BOUNCE_Ceilings)
 			{	// ceiling bounce
@@ -3810,6 +3821,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 					return;
 				}
 
+				// [MGOOOOOO] features/plane-impact: it explodes where it first touched the ceiling, not where its step left it.
+				zx::planeimpact::Place (mo);
 				// [Doruk-Aksoy] features/destructible: the ceiling it hit takes its damage, as UZDoom's.
 				zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartCeiling);
 
