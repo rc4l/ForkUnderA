@@ -13260,7 +13260,7 @@ e93de62f98ff8c18ac6b422d8f40b409941b4b8e	2019-06-26T19:28:45Z	- eliminated depen
 1b1069dc786f423af628c919df898c4621867131	2019-06-27T07:56:08Z	- made the class definitions of the MIDI devices private to the implementations.	pending		/
 80c20b6a3b73cdd4d71c7251954e749a5ee0519a	2019-06-28T09:20:52Z	- added detection of macOS Catalina	pending		/
 5c29d8805854c379ca371de38802b32e21a3f201	2019-06-28T09:24:36Z	- updated bzip2 to version 1.0.7	pending		/
-1dcbe43d95b8292f64053e8f562d627eb8686781	2019-06-28T10:35:42Z	- User definable dynamic lights	pending		/
+1dcbe43d95b8292f64053e8f562d627eb8686781	2019-06-28T10:35:42Z	- User definable dynamic lights	adapted	DECORATE A_AttachLightDef/A_AttachLight/A_RemoveLight in features/attach-light: UZDoom's DECORATE parameters, server-sent lists, saved (SAVEVER 4574)	85c85eafa
 1b7aeb35e18053d1f92e1f471e0d505447ea1dfc	2019-06-29T18:32:41Z	Fixed copy-paste typo in SphericalCoords	pending		/
 6e29d8150291a276713bf394e68c0563f0313857	2019-06-30T19:13:15Z	- remove dead code	pending		/
 259909b6dd4e537703e7d9d4334b809519d5f03a	2019-06-30T19:13:56Z	- fix querying for the wrong interface when the UNICODE define is set	pending		/
@@ -13274,7 +13274,7 @@ b66b4ae0eca41805697321d8d0bb695a829a2ac3	2019-07-03T16:01:45Z	'Fixed' spacing.	p
 1533abcb064c11efceb2731c00b8188107eb1ee2	2019-07-05T07:13:21Z	- fixed missing dive and surface player sounds	pending		/
 953e388e1cbd35ce5d4c894fe7531ea4a9c3078d	2019-07-07T06:09:14Z	Merge branch 'master' of https://github.com/coelckers/gzdoom	pending		/
 5df8919b90d260e0a3a3358f6b350950cbfbf7bc	2019-07-07T06:11:09Z	Merge branch 'master' into userlights	pending		/
-8b4d85f0d70dca6c17cfde22127e2b50b70a24b4	2019-07-07T07:50:02Z	- tested and fixed the attachable lights.	pending		/
+8b4d85f0d70dca6c17cfde22127e2b50b70a24b4	2019-07-07T07:50:02Z	- tested and fixed the attachable lights.	adapted	no-file-overlap: UZDoom's fixes to a_dynlight.cpp/actor.zs land in features/attach-light (attachlight.cpp, attachlight_compute) and gldefs.cpp	85c85eafa
 1aeef146e0e235479ffb2c379fc34f023054f230	2019-07-07T08:39:57Z	- fixed linking without DYN_FLUIDSYNTH defined	pending		/
 7d88e2ec6b077c02d38a31a6025141d5d643cdfe	2019-07-07T08:51:34Z	- fixed compilation with GCC 5 and newer	pending		/
 9332a63ce50db3af10d9941f4247b5e091cbf525	2019-07-07T12:31:06Z	- fixed LevelLocals.isFrozen() return value with JIT disabled	pending		/
@@ -18029,7 +18029,7 @@ f4ac616b5775877fe4c29d53bf4af8d846046d28	2025-05-15T23:50:22Z	save extraArgs to 
 c6a6ae23a6209467c6417c38230aa25673d44ca5	2025-05-16T02:24:49Z	ThickFogDistance and ThickFogMultiplier MAPINFO variables adds thicker fog (Vulkan and OpenGL only) beyond ThickFogDistance, as long as it is possible. But default it is -1.f (disabled).	pending		/
 f9f9fc602c8661e34a7f524967e3e695eeeed534	2025-05-16T02:24:49Z	ThickFogDistance and ThickFogMultiplier added to GLES main.fp shader file.	pending		/
 b56d184d8cdb2694fe7402ee90cbf439220eef4c	2025-05-16T02:24:49Z	Doing same thick fogdist calc for AmbientOcclusionColor.	pending		/
-b44f8f0cc985320c6760af503fa575fb9678dd5b	2025-05-17T03:42:01Z	- Add "Intensity" property for dynamic lights in GLDEFS that will multiply the brightness of the light, useful for overbrightening/underbrightening a light. - Also add an "intensity" parameter for A_AttachLight in ZScript.	pending		/
+b44f8f0cc985320c6760af503fa575fb9678dd5b	2025-05-17T03:42:01Z	- Add "Intensity" property for dynamic lights in GLDEFS that will multiply the brightness of the light, useful for overbrightening/underbrightening a light. - Also add an "intensity" parameter for A_AttachLight in ZScript.	pending	GLDEFS Intensity not ported; its A_AttachLight intensity is ZScript-only (features/attach-light)	/
 30a7ccb7da07074e26cb436b450a21d893690619	2025-05-20T19:29:23Z	Move additional includes out of the FileSys namespace.	pending		/
 706d1b6978cb579ff73410cf2181a32c5018dc7f	2025-05-21T13:50:34Z	Scriptified scoreboard drawing	pending		/
 b952e2d6fdc13fd1b52b74d6ce523c991ff90ba4	2025-05-21T13:50:34Z	remove commented out debug code	pending		/
@@ -18715,7 +18715,7 @@ e2730fdf72f0ac5950f151307336e680289501ce	2025-12-26T23:59:35Z	Compile with C++20
 4f3d04abd0c343ed3b1ac6af2a845c37d23f9527	2025-12-26T23:59:35Z	manually specify ctors for StringBuilderTmp since that is a templated type	pending		/
 1db30258b04c24cdcd0db08fd71cb30677d3446b	2025-12-26T23:59:35Z	Revert "manually specify ctors for StringBuilderTmp since that is a templated type"	pending		/
 db1f1f74d2af0dbae5ed8500248849d5d2797f14	2025-12-26T23:59:35Z	no longer use __VA_ARGS__ to pass template args to ASMJIT ctors	pending		/
-e24c9c28ea92d540f35c2fd14b2632eb8a03fc09	2025-12-27T15:39:33Z	don't allow attaching lights to destroyed actors	pending		/
+e24c9c28ea92d540f35c2fd14b2632eb8a03fc09	2025-12-27T15:39:33Z	don't allow attaching lights to destroyed actors	adapted	no-file-overlap: UZDoom's AttachLight guard in a_dynlight.cpp lands in features/attach-light/attachlight.cpp (OF_EuthanizeMe refused)	85c85eafa
 2e074e1ccf412ef66bf79fa0e277a34e2191ba03	2025-12-27T23:47:23Z	Fix crash when CurrentMenu is null in IsVideoMenuActive	pending		/
 bad525435bc5a147aa2abdecf44285caf2784ab2	2025-12-28T17:35:46Z	Added tilde-suffix regex to blocked filenames. Eases developing mods from folders when text-editors/IDEs create backup files in the root location with tilde suffix.	pending		/
 f8ecbfea008eedb9f4c044a8009482522076aa8c	2025-12-29T01:13:13Z	Hide 'Normalize Line Endings'	pending		/
