@@ -84,7 +84,9 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   `DStrobe`), `class` keeping that class and its subclasses (`ComputeThinkerCountJson`); it walks
   the thinking lists only, as `FThinkerIterator` does, so `STAT_INFO`'s mirrors aren't counted.
   `world.skybox` gives the level's default skybox, `level.DefaultSkybox`: null for none, else its
-  class, marked `mirror` for a snapshot mirror (`ComputeSkyboxJson`).
+  class and tid, marked `mirror` for a snapshot mirror (`ComputeSkyboxJson`). With `args.sector`
+  it adds that sector's ceiling and floor skyboxes in the same form, and its `noceiling` and
+  `nofloor` bits, which a `SkyPicker` with no viewpoint sets (`ComputeSectorSkyboxJson`).
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
   server tic it last heard of and its ping, and a server's clients with each one's ping and the last
   server tic it said it saw. `fuactl netdiff` and `netplay` read it.

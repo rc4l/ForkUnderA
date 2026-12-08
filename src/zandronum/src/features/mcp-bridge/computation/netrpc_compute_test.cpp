@@ -345,14 +345,28 @@ TEST(ComputeThinkerCountJson, TheClassAndItsCount)
 	EXPECT_EQ("{\"class\":\"Strobe\",\"count\":2}", ComputeThinkerCountJson(row));
 }
 
-TEST(ComputeSkyboxJson, NoneThenItsClassThenAMirror)
+TEST(ComputeSkyboxJson, NoneThenItsClassAndTidThenAMirror)
 {
 	SkyboxRow row;
 	EXPECT_EQ("null", ComputeSkyboxJson(row));
-	row.present = true; row.cls = "SkyViewpoint";
-	EXPECT_EQ("{\"class\":\"SkyViewpoint\"}", ComputeSkyboxJson(row));
+	row.present = true; row.cls = "SkyViewpoint"; row.tid = 5;
+	EXPECT_EQ("{\"class\":\"SkyViewpoint\",\"tid\":5}", ComputeSkyboxJson(row));
 	row.mirror = true;
-	EXPECT_EQ("{\"class\":\"SkyViewpoint\",\"mirror\":1}", ComputeSkyboxJson(row));
+	EXPECT_EQ("{\"class\":\"SkyViewpoint\",\"tid\":5,\"mirror\":1}", ComputeSkyboxJson(row));
+}
+
+// [Kaori-Chani] A sector with a ceiling skybox and none on its floor, then the picker's two bits.
+TEST(ComputeSectorSkyboxJson, ItsSkyboxesThenItsBits)
+{
+	SectorSkyboxRow row;
+	row.index = 3;
+	row.ceiling.present = true; row.ceiling.cls = "SkyViewpoint"; row.ceiling.tid = 5;
+	EXPECT_EQ("{\"index\":3,\"ceiling\":{\"class\":\"SkyViewpoint\",\"tid\":5},"
+		"\"floor\":null,\"noceiling\":0,\"nofloor\":0}", ComputeSectorSkyboxJson(row));
+	row.ceiling = SkyboxRow();
+	row.noCeiling = true; row.noFloor = true;
+	EXPECT_EQ("{\"index\":3,\"ceiling\":null,\"floor\":null,\"noceiling\":1,\"nofloor\":1}",
+		ComputeSectorSkyboxJson(row));
 }
 
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)

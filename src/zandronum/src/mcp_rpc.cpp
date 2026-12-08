@@ -226,6 +226,18 @@ namespace
 		s += "}";
 		return s;
 	}
+
+	// [Kaori-Chani] world.skybox's row for one skybox: its class and tid, and whether it is a
+	// snapshot mirror, or none.
+	SkyboxRow SkyboxRowOf( const ASkyViewpoint *box )
+	{
+		SkyboxRow row;
+		row.present = ( box != NULL );
+		row.cls = ( box != NULL ) ? box->GetClass()->TypeName.GetChars() : "";
+		row.tid = ( box != NULL ) ? box->tid : 0;
+		row.mirror = ( box != NULL ) && (( box->NetworkFlags & NETFL_MIRROR ) != 0 );
+		return row;
+	}
 }
 
 // Anchored right before D_Display in D_DoomLoop: marks the sim|render boundary for the coarse split.
@@ -1273,15 +1285,29 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	}
 	else if ( cmd == "world.skybox" )
 	{
-		// [Kaori-Chani] The level's default skybox, its class and whether it is a mirror, so a
-		// scenario can hold a client's to the server's.
-		zx::mcp::SkyboxRow row;
+		// [Kaori-Chani] The level's default skybox, and with args.sector that sector's skyboxes and
+		// bits, so a scenario can hold a client's to the server's.
 		const ASkyViewpoint *box = InLevel() ? (ASkyViewpoint *)level.DefaultSkybox : NULL;
-		row.present = ( box != NULL );
-		row.cls = ( box != NULL ) ? box->GetClass()->TypeName.GetChars() : "";
-		row.mirror = ( box != NULL ) && (( box->NetworkFlags & NETFL_MIRROR ) != 0 );
-		const std::string value = zx::mcp::ComputeSkyboxJson( row );
-		SendOk( id, "{\"tic\":" + I( gametic ) + ",\"default\":" + value + "}" );
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"default\":"
+			+ ComputeSkyboxJson( SkyboxRowOf( box ));
+		long sectorIndex = -1;
+		if ( GetInt( args, "sector", sectorIndex ))
+		{
+			if ( !InLevel() || ( sectorIndex < 0 ) || ( sectorIndex >= numsectors ))
+			{
+				SendErr( id, "world.skybox: args.sector is not a sector of this level" );
+				return;
+			}
+			sector_t &sec = sectors[sectorIndex];
+			SectorSkyboxRow row;
+			row.index = (int)sectorIndex;
+			row.ceiling = SkyboxRowOf( sec.CeilingSkyBox );
+			row.floor = SkyboxRowOf( sec.FloorSkyBox );
+			row.noCeiling = ( sec.MoreFlags & SECF_NOCEILINGSKYBOX ) != 0;
+			row.noFloor = ( sec.MoreFlags & SECF_NOFLOORSKYBOX ) != 0;
+			body += ",\"sector\":" + ComputeSectorSkyboxJson( row );
+		}
+		SendOk( id, body + "}" );
 	}
 	else if ( cmd == "world.translation" )
 	{

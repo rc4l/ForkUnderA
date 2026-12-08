@@ -144,7 +144,16 @@ std::string ComputeSkyboxJson(const SkyboxRow &row)
 {
 	if (!row.present)
 		return "null";
-	return "{\"class\":" + Quoted(row.cls) + (row.mirror ? ",\"mirror\":1" : "") + "}";
+	return "{\"class\":" + Quoted(row.cls) + ",\"tid\":" + std::to_string(row.tid)
+		+ (row.mirror ? ",\"mirror\":1" : "") + "}";
+}
+
+std::string ComputeSectorSkyboxJson(const SectorSkyboxRow &row)
+{
+	return "{\"index\":" + std::to_string(row.index) + ",\"ceiling\":"
+		+ ComputeSkyboxJson(row.ceiling) + ",\"floor\":" + ComputeSkyboxJson(row.floor)
+		+ ",\"noceiling\":" + (row.noCeiling ? "1" : "0") + ",\"nofloor\":"
+		+ (row.noFloor ? "1" : "0") + "}";
 }
 
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)

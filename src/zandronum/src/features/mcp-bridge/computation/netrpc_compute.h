@@ -183,18 +183,32 @@ struct ThinkerCountRow
 // [Kaori-Chani] A class's world.thinkers row.
 std::string ComputeThinkerCountJson(const ThinkerCountRow &row);
 
-// [Kaori-Chani] The level's default skybox: whether there is one, its class, and whether it is a
-// snapshot mirror.
+// [Kaori-Chani] A skybox the level or a sector points at: whether there is one, its class and tid,
+// and whether it is a snapshot mirror.
 struct SkyboxRow
 {
 	bool present = false;
 	std::string cls;
+	int tid = 0;
 	bool mirror = false;
 };
 
-// [Kaori-Chani] The default skybox's world.skybox value, null for none and `"mirror":1` only for a
-// mirror.
+// [Kaori-Chani] A skybox's world.skybox value, null for none and `"mirror":1` only for a mirror.
 std::string ComputeSkyboxJson(const SkyboxRow &row);
+
+// [Kaori-Chani] One sector's skyboxes: its ceiling's and floor's, and the two bits a SkyPicker
+// with no viewpoint sets so the sector ignores the level's default.
+struct SectorSkyboxRow
+{
+	int index = 0;
+	SkyboxRow ceiling;
+	SkyboxRow floor;
+	bool noCeiling = false;
+	bool noFloor = false;
+};
+
+// [Kaori-Chani] A sector's world.skybox value: its index, both skyboxes and both bits as 0 or 1.
+std::string ComputeSectorSkyboxJson(const SectorSkyboxRow &row);
 
 // [Doruk-Aksoy] One of a player's weapon layers: its id, its state as owner class and offset, sprite and frame, tics left, offset, scale, turn, pivot, alpha, PSPF flags, translation and whether the player's own states made it.
 struct PSpriteLayerRow
