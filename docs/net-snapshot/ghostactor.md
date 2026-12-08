@@ -227,6 +227,31 @@ no legacy copy at its id that is still a missile makes them, and an advance long
 tics' travel and one tic more is a correction, which makes none. An id's trail goes with its mirror
 (`ms_Forget`), so a mirror later made at the id starts its own.
 
+A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
+(`MakesSmokeTrails`), so each client makes its own:
+- **What smokes:** a mirror whose effects, the record's byte, carry `FX_ROCKET` or `FX_GRENADE`,
+  spawning `RocketSmokeTrail` or `GrenadeSmokeTrail` through the class's replacement at stock's
+  cadence, every 4 tics or 8, over the same drawn advance (`ghost_DeriveSmoke`,
+  `ComputeSmokePeriod`, `ComputeSmokeTics`). A fast projectile makes none, as its `Tick` never
+  reaches `AActor::Tick`'s.
+- **Where:** where stock puts it from the tic's start and velocity, each that tic's share of the
+  advance (`ComputeRocketSmokeAt`, `ComputeGrenadeSmokeAt`). Stock's own draws, a puff's lifetime
+  and a grenade puff's offset, come from a hash of the id and tic (`ComputeSmokeJitter`), so every
+  client makes the same puffs; the spawn still takes `Spawn`'s float-bob draw. It's hidden unless
+  this client's `cl_rockettrails` has bit 2, as stock's is.
+- **When:** wherever stock's `Tick` reaches its smoke (`ComputeSmokes`), standing or flying: not
+  for a `NOINTERACTION` actor or an unmorphed body, nor while this client's level is frozen, unless
+  `NOTIMEFREEZE`. The flags are the server's as the client knows them (`ghost_SmokeFlags`): the
+  hidden copy's below level 3, else the class's with the wire's changes. The wire never carries
+  `NOINTERACTION`, forced on every mirror, so at level 3 that one is the class's.
+- **Alone:** only a mirror with no legacy copy, or a hidden one, which doesn't tick, so below
+  level 3 too. A copy that ticks makes its own.
+- **Corrections:** an advance the fast trail's bound calls a correction (`ComputeTrailCorrection`)
+  runs the count but places no puff. The count starts at the mirror's first drawn tic, and is kept
+  in the trail's entry, going with it.
+- **Particle trails,** bit 1, need nothing here: `RegisterMirrorEffects` puts each mirror carrying
+  effects into `P_RunEffects`.
+
 ## Cosmetic events
 
 `CosmeticEvents` reads one `SVC2_SNAPCOSMETIC` whole and, on the joined map, makes each event: a

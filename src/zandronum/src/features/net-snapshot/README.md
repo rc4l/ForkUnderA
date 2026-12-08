@@ -86,7 +86,7 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     id and points it the same way (`TakeSectorSkybox`).
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
-    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set
+    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` sets
     `RF_INVISIBLE` just after, and `RF_FULLBRIGHT` is the mirror's own `SetState`'s, as the copy's
     state is assigned, not entered. `decorateflags`' snapshot config compares each client's mirrors
     with the server's render words and fails without the rule, and its bright-cycling actor holds
@@ -630,6 +630,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     mirror with no legacy copy runs its own `Effect` along its drawn advance at stock's spacing
     (`ComputeTrailPoints`, `netfasttrail`); below level 3 the legacy copy makes the trail, as at
     legacy.
+  - **Rocket and grenade smoke is each client's own.** A server, snapshot or not, skips
+    `AActor::Tick`'s smoke (`MakesSmokeTrails`), which reached a client as mirrors carrying the
+    server's `RF_INVISIBLE`. A mirror standing alone spawns its own wherever stock's `Tick` would
+    (`ComputeSmokes`), at its cadence along the drawn advance (`ghost_DeriveSmoke`,
+    `netsmoketrail`), at level 2 too, as the hidden copy doesn't tick, and hides it by this client's
+    `cl_rockettrails`.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
@@ -1033,6 +1039,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
+- `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
+  server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door
   spawner calls, and `g_game.cpp`, `GAME_ResetMap`: the loop that spawns them again after the
   plane writes. `SavedSpecial` cannot hold these two, the spawner zeroing `special` as it

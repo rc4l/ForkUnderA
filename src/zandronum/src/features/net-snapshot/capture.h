@@ -159,6 +159,9 @@ bool NoteCosmeticSpawn(AActor *pActor);
 // [Kaori-Chani] Runs a fast projectile's Effect; with the snapshot on, a server leaves the trail
 // it spawns to each client's copy or mirror.
 void FastProjectileEffect(AFastProjectile *pProjectile);
+// [Kaori-Chani] Whether this machine makes rocket and grenade smoke in AActor::Tick: a server never
+// does, as each client makes its own, a mirror's included.
+bool MakesSmokeTrails();
 void NoteCosmeticNetID(AActor *pActor);  // after the NetID, for report mode
 void NoteFirstTick(DThinker *pThinker);  // after PostBeginPlay, before the first Tick
 void NoteFirstTickDone(DThinker *pThinker);  // after the first Tick

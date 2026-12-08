@@ -1452,6 +1452,11 @@ void zx::netsnapshot::FastProjectileEffect(AFastProjectile* pProjectile)
 	g_pSnapTrailSelf = pOuter;
 }
 
+bool zx::netsnapshot::MakesSmokeTrails()
+{
+	return ComputeMakesSmokeTrails(NETWORK_GetState() == NETSTATE_SERVER);
+}
+
 static bool g_bSnapAcsSpawn = false;	// inside DoSpawn's Spawn
 
 static AActor* snap_CosSpawner()

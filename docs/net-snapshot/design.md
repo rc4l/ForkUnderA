@@ -1302,7 +1302,12 @@ NetID-less at the server's position. Every fog and flash goes through it: item r
 beacon, D'Sparil, the brain spawner, `A_Teleport`'s `FogType` and `PickupFlash`. A NetID-less actor
 is client-handled, so the client runs its code pointers itself; a custom flash whose states spawn
 actors therefore spawns local copies beside the server's. The Arch-vile's fire follows its target
-and stays captured. Cosmetic classes in general are §6.3.
+and stays captured. A rocket's or grenade's smoke, which stock spawns in `AActor::Tick`, is never a
+server's: each client spawns its own, a mirror wherever stock's `Tick` would, at its cadence along
+its drawn advance, hidden or shown by the client's own `cl_rockettrails`. A mirror's smoke counts
+from its first drawn tic, and its puffs' lifetimes and a grenade puff's offset come from a hash of
+the mirror's id and the tic, so every client makes the same ones. Cosmetic classes in general are
+§6.3.
 
 **The contract runs the OTHER way too, and that is easier to miss.** `CLIENT_SpawnPlayer` calls
 `G_PlayerReborn`, which calls `GiveDefaultInventory` - the client derives a respawning player's
@@ -2673,7 +2678,10 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 
 **Mirror spawns (§6.3).**
 - Only the nine spawner actions run on a mirror: client-side ACS a state starts, native `Tick`
-  effects and remote players' weapon states still have no producer.
+  effects other than a fast projectile's trail and rocket and grenade smoke, and remote players'
+  weapon states still have no producer.
+- At level 3 a mirror's smoke reads its class's `NOINTERACTION`, which the wire never carries, as
+  every mirror has it forced, so a server script's change to it neither stops nor starts the smoke.
 - A mirror never runs `A_Jump`, so it follows the default chain; a branch state's spawns come only
   from a record's jump, late, and random tail variants lean to the default branch.
 - `A_SetUserVar` never runs on a mirror, so a spawner parameter reading a user variable sees the
@@ -2718,6 +2726,11 @@ or makes one the server's missile wouldn't:
   class is, and below it the hidden legacy copy is. Only under the dev-mode
   `fua_csnap_mirror_link 0`, which links a mirror only while it is solid in the collide band, is a
   shootable actor that isn't solid, or one out of the band, passed.
+
+**Legacy, upstream's gaps (Phase 6 step 8).**
+- A legacy server never sends an `A_ChangeFlag` change to the effects byte: `FlagSetOf` has no set
+  for it, so `SERVERCOMMANDS_SetThingFlags` sends nothing, and a client's copy keeps a trail the
+  server's actor dropped. `netsmoketrail`'s cut lane shows it, unjudged at legacy.
 
 **A routed copy is told once (§6.3)**, to the clients present and in range; a joiner or a late
 arrival misses any still alive, where stock's NetID copy reached both. Complex Doom, Chillax and stock

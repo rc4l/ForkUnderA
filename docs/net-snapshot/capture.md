@@ -348,8 +348,14 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any
   events setting, as its client copy or mirror makes it. The server still spawns it, as play code
-  may find it. The unit's `ComputeTrailStep` and `ComputeTrailPoints` are the mirror's, which
-  makes the trail itself (ghostactor.md, Mirror spawns).
+  may find it. The unit's `ComputeTrailStep`, `ComputeTrailCorrection` and `ComputeTrailPoints`
+  are the mirror's, which makes the trail itself (ghostactor.md, Mirror spawns).
+- `MakesSmokeTrails`, `ComputeMakesSmokeTrails` (`computation/trail_compute.h`): a server, the
+  snapshot on or off, makes no rocket or grenade smoke in `AActor::Tick`, which each client makes
+  for itself by its own `cl_rockettrails`. Before, the server's smoke reached a client as mirrors
+  carrying the server's `RF_INVISIBLE`. The unit's `ComputeSmokePeriod`, `ComputeSmokes`,
+  `ComputeSmokeTics` (its `SnapSmokeTics`), `ComputeSmokeJitter`, `ComputeRocketSmokeAt` and
+  `ComputeGrenadeSmokeAt` are the mirror's (ghostactor.md, Mirror spawns).
 - `ComputeCosRow` (`computation/cosmetic_compute.h`): a class's row, by its flags and verdict.
   Only `+CLIENTSIDEONLY` or `+NONETID` routes it; an unflagged class keeps its NetID however
   inert the classifier finds it.
@@ -551,8 +557,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `SuppressesLegacy` stops the `KillThing` that carried it.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
-  and puffs, routed-cosmetic tests, `ClientEffect`, and `ForgetCosmetic` and `ForgetCarried` from
-  `AActor::Destroy`.
+  and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
+  smoke, and `ForgetCosmetic` and `ForgetCarried` from `AActor::Destroy`.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,

@@ -17,6 +17,12 @@ double ComputeTrailStep(double velX, double velY, double speed)
 	return ((along > 0.0) ? along : std::fabs(speed)) / 8.0;
 }
 
+bool ComputeTrailCorrection(double length, double step, int elapsedTics)
+{
+	const int tics = (elapsedTics < 1) ? 1 : (elapsedTics > 8) ? 8 : elapsedTics;
+	return length > step * 8.0 * (double)(tics + 1);
+}
+
 SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, double carry,
 	int elapsedTics)
 {
@@ -31,8 +37,7 @@ SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, doub
 		out.carry = carry;
 		return out;
 	}
-	const int tics = (elapsedTics < 1) ? 1 : (elapsedTics > 8) ? 8 : elapsedTics;
-	if (length > step * 8.0 * (double)(tics + 1))
+	if (ComputeTrailCorrection(length, step, elapsedTics))
 		return out;
 	const double first = step - carry;
 	if (first > length)
@@ -47,6 +52,70 @@ SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, doub
 	if (out.carry < 0.0)
 		out.carry = 0.0;
 	return out;
+}
+
+bool ComputeMakesSmokeTrails(bool isServer)
+{
+	return !isServer;
+}
+
+int ComputeSmokePeriod(bool rocket, bool grenade)
+{
+	return rocket ? 4 : (grenade ? 8 : 0);
+}
+
+bool ComputeSmokes(int period, bool noInteraction, bool frozen, bool noTimeFreeze, bool unmorphed)
+{
+	return (period > 0) && !noInteraction && !unmorphed && !(frozen && !noTimeFreeze);
+}
+
+SnapSmokeTics ComputeSmokeTics(int counter, int period, int elapsedTics)
+{
+	SnapSmokeTics out = { counter, (elapsedTics < 1) ? 1 : (elapsedTics > 8) ? 8 : elapsedTics, 0 };
+	if (period <= 0)
+		return out;
+	// [Kaori-Chani] A count out of range, as from a cadence that changed, starts over.
+	if ((out.counter < 0) || (out.counter >= period))
+		out.counter = 0;
+	for (int t = 0; t < out.tics; ++t)
+	{
+		if (++out.counter == period)
+		{
+			out.counter = 0;
+			out.due |= 1u << t;
+		}
+	}
+	return out;
+}
+
+unsigned int ComputeSmokeJitter(unsigned int id, int tic, unsigned int draw)
+{
+	unsigned int h = (id * 0x9E3779B1u) ^ ((unsigned int)tic * 0x85EBCA77u)
+		^ ((draw + 1u) * 0xC2B2AE3Du);
+	h ^= h >> 15;
+	h *= 0x2C1B3C6Du;
+	h ^= h >> 12;
+	h *= 0x297A2D39u;
+	h ^= h >> 15;
+	return h & 255u;
+}
+
+void ComputeRocketSmokeAt(const double start[3], const double vel[3], double out[3])
+{
+	for (int a = 0; a < 3; ++a)
+		out[a] = start[a] - vel[a];
+}
+
+void ComputeGrenadeSmokeAt(const double start[3], const double vel[3], double radius,
+	double height, unsigned int jitterX, unsigned int jitterY, double out[3])
+{
+	const double heading = std::atan2(vel[1], vel[0]);
+	out[0] = start[0] - (std::cos(heading) * radius * 2.0) + (double)(jitterX << 10);
+	out[1] = start[1] - (std::sin(heading) * radius * 2.0) + (double)(jitterY << 10);
+	// [Kaori-Chani] Stock's integer steps: an eighth of the height and the fall in whole units,
+	// each shifted down, so floored, and two thirds of the height divided, so truncated.
+	out[2] = start[2] - (std::floor(height / 8.0) * std::floor(vel[2] / 65536.0))
+		+ std::trunc((2.0 * height) / 3.0);
 }
 
 }} // namespace zx::netsnapshot

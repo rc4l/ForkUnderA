@@ -509,50 +509,6 @@ static void ghost_Init()
 	}
 }
 
-// The engine's trail smoke classes through their replacements, resolved per
-// level, as GetReplacement reads the skill.
-static const PClass * g_pTrailSmoke[4] = { NULL, NULL, NULL, NULL };
-static bool g_bTrailSmokeResolved = false;
-
-static void ghost_ResolveTrailSmoke()
-{
-	for (unsigned int i = 0; i < 4; ++i)
-		g_pTrailSmoke[i] = NULL;
-	
-	static const char* const szNames[2] = { "RocketSmokeTrail", "GrenadeSmokeTrail" };
-	for (unsigned int i = 0; i < 2; ++i)
-	{
-		const PClass * pBase = PClass::FindClass(szNames[i]);
-		g_pTrailSmoke[i * 2] = pBase;
-		if ((pBase != NULL) && (pBase->ActorInfo != NULL))
-		{
-			FActorInfo * pRepl = pBase->ActorInfo->GetReplacement();
-			if (pRepl != NULL)
-				g_pTrailSmoke[i * 2 + 1] = pRepl->Class;
-		}
-	}
-	g_bTrailSmokeResolved = true;
-}
-
-static bool ghost_IsTrailSmoke(const PClass * pCls)
-{
-	if (pCls == NULL)
-		return false;
-	
-	if (g_bTrailSmokeResolved == false)
-		ghost_ResolveTrailSmoke();
-
-	for (unsigned int i = 0; i < 4; ++i)
-	{
-		if (g_pTrailSmoke[i] == NULL)
-			continue;
-	
-		if ((pCls == g_pTrailSmoke[i]) || pCls->IsDescendantOf(g_pTrailSmoke[i]))
-			return true;
-	}
-	return false;
-}
-
 // A pending snapshot point sound, by NetID and point, never a pointer.
 struct GhostPointSound
 {
@@ -645,16 +601,17 @@ struct MsRing : SnapMsRing<const FState*>
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
 
-// [Kaori-Chani] A fast projectile mirror's trail: the mirror it is kept for, where and on which tic
-// its last drawn advance ended, and the distance past its last spawn.
+// [Kaori-Chani] A fast projectile or smoking mirror's trail: the mirror it is kept for, where and
+// on which tic its last drawn advance ended, the distance past its last spawn, and the smoke count.
 struct GhostTrail
 {
 	const AActor*	pMirror;
 	fixed_t			from[3];
 	int				tic;
 	double			carry;
+	int				smoke;
 };
-static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles only
+static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles and smoke
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
@@ -947,7 +904,7 @@ static void ms_Forget(unsigned int id)
 	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
 	if (g_shown.CountUsed() > 0)
 		g_shown.Remove(id);
-	// [Kaori-Chani] And its trail, so a fast projectile later made at the id starts its own.
+	// [Kaori-Chani] And its trail and smoke count, so a mirror later made at the id starts its own.
 	if (g_trails.CountUsed() > 0)
 		g_trails.Remove(id);
 	// [Kaori-Chani] Every way a mirror goes forgets its ring, so its probe is judged and dropped
@@ -1426,9 +1383,6 @@ void zx::netsnapshot::LevelUnloaded()
 	// The teardown goes into any recording first (9.2).
 	if (RecorderActive())
 		RecorderReset("level unloaded");
-
-	// Class replacements are skill-dependent and skill can change with the map.
-	g_bTrailSmokeResolved = false;
 
 	// Shadows are keyed by id, and must not outlive the map (9.2).
 	if (g_shadow != NULL)
@@ -2043,7 +1997,7 @@ static void ghost_FollowLegacy(unsigned int id, const AActor* pMirror, unsigned 
 	++g_legacyFollowed;
 }
 
-// [Doruk-Aksoy] Below level 3 the flag commands (A_ChangeFlag's SetThingFlags) still reach the hidden legacy copy, so the mirror the client draws takes its render words each frame, before the snapshot's own bits, keeping the RF_INVISIBLE the snapshot and the trail-smoke rule drive.
+// [Doruk-Aksoy] Below level 3 the flag commands (A_ChangeFlag's SetThingFlags) still reach the hidden legacy copy, so the mirror the client draws takes its render words each frame, before the snapshot's own bits, keeping the RF_INVISIBLE the snapshot drives.
 static void ghost_FollowRenderFlags(unsigned int id, AActor* pMirror)
 {
 	if ((g_hidLegacy == NULL) || (g_hidLegacy[id] == 0))
@@ -3656,11 +3610,90 @@ static void ghost_KeepShown()
 	}
 }
 
-// [Kaori-Chani] A lone flying fast projectile mirror runs its own Effect along the tic's drawn
-// advance at stock's spacing, as a legacy copy's Tick does along its move.
+// [Kaori-Chani] The flags the smoke's rule reads, as this client knows them: the hidden copy's
+// below level 3, else the class's with the wire's changes, which never carry NOINTERACTION.
+static void ghost_SmokeFlags(unsigned int id, const AActor* pMirror, const AActor* pLegacy,
+	bool& bNoInteraction, bool& bNoTimeFreeze, bool& bUnmorphed)
+{
+	if ((pLegacy != NULL) && (pLegacy != pMirror))
+	{
+		bNoInteraction = (pLegacy->flags5 & MF5_NOINTERACTION) != 0;
+		bNoTimeFreeze = (pLegacy->flags5 & MF5_NOTIMEFREEZE) != 0;
+		bUnmorphed = (pLegacy->flags & MF_UNMORPHED) != 0;
+		return;
+	}
+	DWORD words[SNAP_FLAGWORDS];
+	ReadFlagWords(pMirror->GetDefault(), words);
+	const SnapFlagWords* const pWire = GhostFlagWords(id);
+	if (pWire != NULL)
+	{
+		for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+			words[k] = ComputeFlagApply(k, words[k], words[k], pWire->w[k]);
+	}
+	bNoInteraction = (words[SNAPFW_FLAGS5] & MF5_NOINTERACTION) != 0;
+	bNoTimeFreeze = (words[SNAPFW_FLAGS5] & MF5_NOTIMEFREEZE) != 0;
+	bUnmorphed = (words[SNAPFW_FLAGS] & MF_UNMORPHED) != 0;
+}
+
+// [Kaori-Chani] Smoke wherever stock's Tick would reach it, at its cadence and place, each due
+// tic's start and velocity its share of the drawn advance, and hidden by this client's setting.
+static void ghost_DeriveSmoke(unsigned int id, AActor* pMirror, const AActor* pLegacy,
+	GhostTrail& trail, const fixed_t from[3], int elapsed, int period)
+{
+	bool bNoInteraction = false, bNoTimeFreeze = false, bUnmorphed = false;
+	ghost_SmokeFlags(id, pMirror, pLegacy, bNoInteraction, bNoTimeFreeze, bUnmorphed);
+	if (ComputeSmokes(period, bNoInteraction, (level.flags2 & LEVEL2_FROZEN) != 0, bNoTimeFreeze,
+		bUnmorphed) == false)
+		return;
+	const SnapSmokeTics run = ComputeSmokeTics(trail.smoke, period, elapsed);
+	trail.smoke = run.counter;
+	const double advance[3] = { (double)pMirror->x - (double)from[0],
+		(double)pMirror->y - (double)from[1], (double)pMirror->z - (double)from[2] };
+	// [Kaori-Chani] A correction, by the fast trail's bound, runs the count but places no puff.
+	const double length = sqrt((advance[0] * advance[0]) + (advance[1] * advance[1]));
+	if (ComputeTrailCorrection(length, ComputeTrailStep((double)pMirror->velx,
+		(double)pMirror->vely, (double)pMirror->Speed), elapsed))
+		return;
+	const bool bRocket = (pMirror->effects & FX_ROCKET) != 0;
+	for (int t = 0; t < run.tics; ++t)
+	{
+		if ((run.due & (1u << t)) == 0)
+			continue;
+		const int tic = gametic - run.tics + t;
+		double start[3], vel[3], at[3];
+		for (int a = 0; a < 3; ++a)
+		{
+			vel[a] = advance[a] / (double)run.tics;
+			start[a] = (double)from[a] + (vel[a] * (double)t);
+		}
+		// [Kaori-Chani] The hash gives every client the same puffs, though the spawn still takes
+		// Spawn's own float-bob draw, through the old table under compat_oldrandom.
+		if (bRocket)
+			ComputeRocketSmokeAt(start, vel, at);
+		else
+			ComputeGrenadeSmokeAt(start, vel, (double)pMirror->radius, (double)pMirror->height,
+				ComputeSmokeJitter(id, tic, 0), ComputeSmokeJitter(id, tic, 1), at);
+		AActor* const pSmoke = Spawn(bRocket ? "RocketSmokeTrail" : "GrenadeSmokeTrail",
+			(fixed_t)at[0], (fixed_t)at[1], (fixed_t)at[2], ALLOW_REPLACE);
+		if (pSmoke == NULL)
+			continue;
+		pSmoke->tics -= (SDWORD)(ComputeSmokeJitter(id, tic, 2) & 3u);
+		if (pSmoke->tics < 1)
+			pSmoke->tics = 1;
+		if ((cl_rockettrails & 2) == 0)
+			pSmoke->renderflags |= RF_INVISIBLE;
+	}
+}
+
+// [Kaori-Chani] A lone mirror makes along the tic's drawn advance what a legacy copy's Tick makes
+// along its move: a flying fast projectile its Effect at stock's spacing, else its smoke.
 static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 {
-	if (pMirror->IsKindOf(RUNTIME_CLASS(AFastProjectile)) == false)
+	const bool bFast = pMirror->IsKindOf(RUNTIME_CLASS(AFastProjectile));
+	// [Kaori-Chani] A fast projectile's Tick never reaches AActor::Tick's smoke, so it makes none.
+	const int smokePeriod = bFast ? 0 : ComputeSmokePeriod((pMirror->effects & FX_ROCKET) != 0,
+		(pMirror->effects & FX_GRENADE) != 0);
+	if ((bFast == false) && (smokePeriod == 0))
 		return;
 	GhostTrail* pTrail = g_trails.CheckKey(id);
 	if (pTrail == NULL)
@@ -3680,10 +3713,23 @@ static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 	trail.tic = gametic;
 	trail.carry = 0.0;
 	if (bKnown == false)
+	{
+		trail.smoke = 0;
 		return;
+	}
+
+	// [Kaori-Chani] The legacy copy at the id, if any, which makes its own unless hidden.
+	const AActor* const pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
+	if (smokePeriod != 0)
+	{
+		// [Kaori-Chani] A hidden copy doesn't tick, so below level 3 its mirror smokes for it.
+		if ((pLegacy == NULL) || (pLegacy == pMirror)
+			|| ((pLegacy->STFlags & STFL_SNAPGHOSTHIDDEN) != 0))
+			ghost_DeriveSmoke(id, pMirror, pLegacy, trail, from, elapsed, smokePeriod);
+		return;
+	}
 
 	// [Kaori-Chani] Beside a legacy copy, which makes its own, the mirror makes none.
-	const AActor* const pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
 	const bool bFlying = ((pLegacy == NULL) || (pLegacy == pMirror))
 		&& ((pMirror->flags & MF_MISSILE) != 0);
 	// [Kaori-Chani] In raw units throughout, the step's velocity and speed as much as the advance.
@@ -3785,7 +3831,7 @@ void zx::netsnapshot::GhostFrame()
 			AActor * const pM = g_mirror[g_mirrorIds[k]];
 			if (pM == NULL)
 				continue;
-			// [Kaori-Chani] A fast projectile's trail, along the drawn advance ending here.
+			// [Kaori-Chani] A fast trail or a rocket's smoke, along the drawn advance ending here.
 			ghost_DeriveTrail(g_mirrorIds[k], pM);
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
@@ -4502,12 +4548,6 @@ void zx::netsnapshot::GhostFrame()
 					: pActor->GetDefault()->height, cf);
 			}
 		}
-
-		// Trail smoke follows this client's cl_rockettrails bit 2, matched
-		// through the replacement and by descent.
-		if (((cl_rockettrails & 2) == 0) && ghost_IsTrailSmoke(pActor->GetClass()))
-			pActor->renderflags |= RF_INVISIBLE;
-
 	}
 
 	// Every remote player's own actor follows its ghost once a gametic, as
