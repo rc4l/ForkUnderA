@@ -66,6 +66,9 @@ bool ChangeActorFlag(AActor *actor, const char *name, bool on, bool printError, 
 			return true;
 
 		ActorFlags *flagp = (ActorFlags *)(((char *)actor) + fd->structoffset);
+		// [Doruk-Aksoy] CLIENTSIDE is a class's, settled at spawn: a live actor changing sides would hold its world links and TID on the wrong side.
+		if ((char *)flagp == (char *)&actor->ObjectFlags && fd->flagbit == OF_ClientSide)
+			return true;
 		// [EP] Store the old value in order to save bandwidth.
 		const DWORD oldflag = flagp->GetValue();
 		// If these 2 flags get changed we need to update the blockmap and sector links.

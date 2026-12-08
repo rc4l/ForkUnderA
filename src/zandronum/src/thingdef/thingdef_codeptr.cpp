@@ -123,6 +123,7 @@
 #include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
 #include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -2855,7 +2856,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToTarget)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToChildren)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	while ((mo = it.Next()))
@@ -2866,7 +2867,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToChildren)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveToSiblings)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	if (self->master != NULL)
@@ -3011,7 +3012,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromTarget)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromChildren)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	while ((mo = it.Next()))
@@ -3022,7 +3023,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromChildren)
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_TakeFromSiblings)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor * mo;
 
 	if (self->master != NULL)
@@ -5012,7 +5013,7 @@ static void ForEachRelated(AActor *self, ERelatedActors related, F act)
 	{
 		if (related == RELATED_Siblings && self->master == NULL)
 			break;
-		TThinkerIterator<AActor> it;
+		zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 		AActor *mo;
 		while ( (mo = it.Next()) )
 		{
@@ -6443,7 +6444,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveMaster)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveChildren)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 	ACTION_PARAM_START(4);
 	ACTION_PARAM_BOOL(removeall,0);
@@ -6467,7 +6468,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveChildren)
 //===========================================================================
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RemoveSiblings)
 {
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 	ACTION_PARAM_START(4);
 	ACTION_PARAM_BOOL(removeall,0);
@@ -6592,7 +6593,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseChildren)
 	if ( NETWORK_InClientMode() )
 		return;
 
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 
 	while ((mo = it.Next()) != NULL)
@@ -6618,7 +6619,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RaiseSiblings)
 	if ( NETWORK_InClientMode() )
 		return;
 
-	TThinkerIterator<AActor> it;
+	zx::decorateuzdoom::TSideIterator<AActor> it(zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *mo;
 
 	if (self->master != NULL)
@@ -7703,7 +7704,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 	AActor *reference;
 	if (flags & zx::warp::kUsePtr)
 	{
-		FActorIterator iterator(destination_selector);
+		FActorIterator iterator = FActorIterator::OnSide(destination_selector, zx::decorateuzdoom::IsClientSide(self));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a TID on the caller's side
 		reference = (destination_selector == 0) ? self : iterator.Next();
 	}
 	else
@@ -7952,7 +7953,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusGive)
 	}
 	FBlockThingsIterator it(FBoundingBox(self->x, self->y, distance));
 
-	TThinkerIterator<AActor> it_missiles; // [JM] Iterator for missiles. (Temporary, until Zandronum catches up with later ZDoom revisions.)
+	zx::decorateuzdoom::TSideIterator<AActor> it_missiles(zx::decorateuzdoom::IsClientSide(self)); // [JM] Iterator for missiles. (Temporary, until Zandronum catches up with later ZDoom revisions.)
 
 	AActor *thing;
 	int given = 0;

@@ -171,6 +171,15 @@ does not pass through portals.
 - `NOSAVEGAME` (uzdoom@58ec0e4594, e61ab4cbe2) is `OF_Transient`, bit 12 since our bit 11 is `OF_FuaSoundChannel`: a new
   object takes it from its class's defaults, `DThinker::SaveList` leaves it out, and `FArchive::WriteObject` saves a
   pointer to it as NULL. The object flags are not saved, so no SAVEVER.
+- `CLIENTSIDE` (uzdoom@f7e62a8cd6, 69b0932f23, 1c3d7f4e99, 67dde86d40) is `OF_ClientSide`, bit 13 (`clientside.h`). A
+  finished class with it is `CLIENTSIDEONLY`, so the server never spawns one and each client spawns its own through
+  Zandronum's paths; a new actor takes it from its class with `OF_Transient`, so no save keeps one. Offline the world
+  holds none, as a server holds none: no blockmap or sector-node links, a TID hash of its own (`ClientSideTIDHash`,
+  `FActorIterator::OnSide`), no noise, sector damage, ACS count or `Thing_Destroy`, and `TSideIterator` gives the
+  children, siblings, `A_RadiusGive` missiles, boss-death and monster lookups only the caller's side. Its spawn and
+  random tics draw from `SpawnClientsideActor` and `ClientsideStateTics`. A replacement across sides is refused with
+  UZDoom's message, a client-side thing hitting water uses its own sector and makes only client-side splashes, and
+  `A_ChangeFlag` leaves the flag alone. The sector thing list keeps it, since the renderer draws from it.
 - `PLAYERPAWN.MAKEFOOTSTEPS` (uzdoom@12d1afcc4e, 3a88281c10, d07d08ce9f) is `PPF_MAKEFOOTSTEPS`, UZDoom's bit 5.
   `MakeFootsteps` runs in `P_PlayerThink` after the view height, once a real tic (never while predicting). It reads the
   floor's TERRAIN `StepSounds`, `Left`/`RightStepSounds`, `WalkStepTics`/`RunStepTics`, `StepDistance` and
@@ -593,6 +602,12 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `tests/CMakeLists.txt` (the net tests link `actionparams_compute`), `tools/data/protocol-snapshot.txt`.
 - `NOSAVEGAME`: `dobject.h` (`OF_Transient`), `dobjtype.cpp` (`CreateNew`), `dthinker.cpp` (`SaveList`), `farchive.cpp`
   (`WriteObject`), `thingdef/thingdef_data.cpp`, `tools/data/flag-bits-snapshot.txt`.
+- `CLIENTSIDE`: `dobject.h` (`OF_ClientSide`), `dobjtype.cpp` (`CreateNew`), `thingdef/thingdef_data.cpp`,
+  `thingdef/thingdef.cpp` (`FinishActor`), `info.{h,cpp}` (`GetClientSideTics`, `GetReplacement`, `GetReplacee`),
+  `actor.h` and `p_mobj.cpp` (the TID hashes, `StaticSpawn`, `GetTics`, `P_HitFloor`, `P_SpawnSplashPiece`), `p_maputl.cpp`
+  (`LinkToWorld`), `p_enemy.cpp` (`P_RecursiveSound`, `P_LookForMonsters`, `CheckBossDeath`, `P_Massacre`), `p_spec.cpp`
+  (`P_SectorDamage`), `p_acs.cpp` (`ThingCount`), `p_lnspec.cpp` (`Thing_Destroy`), `thingdef/thingdef_codeptr.cpp`
+  (children, siblings, `A_RadiusGive`, `A_Warp`), `features/actor-flags/actorflags.cpp`, `tools/data/flag-bits-snapshot.txt`.
 - `MAKEFOOTSTEPS`: `d_player.h` (`PPF_MAKEFOOTSTEPS`, the pawn's `TerrainSteps`), `p_user.cpp` (`P_PlayerThink`),
   `p_terrain.{h,cpp}` (the step keywords, `GEN_Tics`, `GEN_Double`), `p_local.h` and `p_mobj.cpp` (`P_HitWater`'s
   `THW_` flags, `P_SpawnSplashPiece`), `thingdef/thingdef_data.cpp`, `wadsrc/static/menudef.txt`, `CMakeLists.txt`,
@@ -872,6 +887,11 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
 - `fuactl scenarios mbfdehsounds` plays a DEH frame's `WeaponSound` and wants the pistol heard offline and on each
   client, and `tools/mbf21_params_check.py` (CI) holds every MBF21 codepointer's parameter count to its function's
   declaration, failing on A_WeaponSound's old 5.
+- `fuactl scenarios decorateclientside` (`tools/fuactl/scenarios/decorateclientside.mjs`): ACS counts a client-side mark
+  by class and by TID, a client-side replacement of a world class is refused, `A_RemoveChildren` leaves a client-side
+  child, `A_CheckFlag` finds the flag, the player walks through a client-side wall holding a client-side item, and a
+  save keeps none; `--uzdoom` judges the same log in UZDoom. Online, the server holds no client-side actor, each client
+  its own, and the player walks through on every machine, on legacy and snapshot netcode.
 - `fuactl scenarios decoratefootsteps` (`tools/fuactl/scenarios/decoratefootsteps.mjs`): a `MAKEFOOTSTEPS` player walks
   35 tics on one TERRAIN a map (step tics; left and right feet under the seconds keywords; step distance), each judged
   by `listsoundchannels` (the sounds at `StepVolume` times `snd_footstepvolume`, none after standing) and by the

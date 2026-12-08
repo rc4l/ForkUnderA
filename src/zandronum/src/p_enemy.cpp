@@ -80,6 +80,7 @@
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] CanJump
 #include "p_setup.h"	// [rc4l] P_TranslateLineDef for UMAPINFO boss actions
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] compat_infinitemelee
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -185,7 +186,8 @@ static void NoiseMarkSector(sector_t *sec, AActor *soundtarget, bool splash, AAc
 	// [RH] Set this in the actors in the sector instead of the sector itself.
 	for (AActor *actor = sec->thinglist; actor != NULL; actor = actor->snext)
 	{
-		if (actor != soundtarget && (!splash || !(actor->flags4 & MF4_NOSPLASHALERT)) &&
+		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor is in no sector's list there, so no noise reaches it.
+		if (actor != soundtarget && !zx::decorateuzdoom::IsClientSide(actor) && (!splash || !(actor->flags4 & MF4_NOSPLASHALERT)) &&
 			(!maxdist || (P_AproxDistance(actor->x - emitter->x, actor->y - emitter->y) <= maxdist)))
 		{
 			actor->LastHeard = soundtarget;
@@ -1528,7 +1530,7 @@ bool P_LookForMonsters (AActor *actor)
 {
 	int count;
 	AActor *mo;
-	TThinkerIterator<AActor> iterator;
+	zx::decorateuzdoom::TSideIterator<AActor> iterator(zx::decorateuzdoom::IsClientSide(actor));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 
 	// [BC] This is handled server side.
 	if ( NETWORK_InClientMode() )
@@ -3959,7 +3961,7 @@ bool CheckBossDeath (AActor *actor)
 		return false; // no one left alive, so do not end game
 	
 	// Make sure all bosses are dead
-	TThinkerIterator<AActor> iterator;
+	zx::decorateuzdoom::TSideIterator<AActor> iterator(zx::decorateuzdoom::IsClientSide(actor));	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the caller's side of the world
 	AActor *other;
 
 	while ( (other = iterator.Next ()) )
@@ -4139,7 +4141,7 @@ int P_Massacre ()
 
 	int killcount = 0;
 	AActor *actor;
-	TThinkerIterator<AActor> iterator;
+	zx::decorateuzdoom::TSideIterator<AActor> iterator(false);	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: the world's actors alone
 
 	// [BC] This is handled server side.
 	if ( NETWORK_InClientMode() )

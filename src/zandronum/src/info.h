@@ -102,6 +102,15 @@ struct FState
 		}
 		return Tics + pr_statetics.GenRand32() % (TicRange + 1);
 	}
+	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor's random tics come from a stream of their own, so the world's draws stay the same online and off.
+	inline int GetClientSideTics() const
+	{
+		if (TicRange == 0)
+		{
+			return Tics;
+		}
+		return Tics + pr_csstatetics.GenRand32() % (TicRange + 1);
+	}
 	inline int GetMisc1() const
 	{
 		return Misc1;
@@ -165,6 +174,7 @@ struct FState
 	static const PClass *StaticFindStateOwner (const FState *state);
 	static const PClass *StaticFindStateOwner (const FState *state, const FActorInfo *info);
 	static FRandom pr_statetics;
+	static FRandom pr_csstatetics;
 };
 
 struct FStateLabels;

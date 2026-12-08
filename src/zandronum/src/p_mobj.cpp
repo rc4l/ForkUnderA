@@ -140,6 +140,7 @@
 #include "features/corpse-slide/corpseslide.h"   // [Doruk-Aksoy] corpses tipped off ledges
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -210,6 +211,7 @@ static	cycle_t	g_StaleSpawnCycles;
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
 FRandom pr_spawnmobj ("SpawnActor");
+FRandom pr_spawncsmobj ("SpawnClientsideActor");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 // [AK] Added CVAR_GAMEPLAYSETTING.
 CUSTOM_CVAR (Float, sv_gravity, 800.f, CVAR_SERVERINFO|CVAR_NOSAVE|CVAR_GAMEPLAYSETTING)
@@ -922,7 +924,7 @@ bool AActor::InStateSequence(FState * newstate, FState * basestate)
 
 int AActor::GetTics(FState * newstate)
 {
-	int tics = newstate->GetTics();
+	int tics = zx::decorateuzdoom::IsClientSide(this) ? newstate->GetClientSideTics() : newstate->GetTics();	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 	if (isFast() && newstate->Fast)
 	{
 		return tics - (tics>>1);
@@ -4108,6 +4110,7 @@ void P_NightmareRespawn (AActor *mobj)
 
 
 AActor *AActor::TIDHash[kZxTidHashSize];
+AActor *AActor::ClientSideTIDHash[kZxTidHashSize];
 
 //
 // P_ClearTidHashes
@@ -4118,6 +4121,7 @@ AActor *AActor::TIDHash[kZxTidHashSize];
 void AActor::ClearTIDHashes ()
 {
 	memset(TIDHash, 0, sizeof(TIDHash));
+	memset(ClientSideTIDHash, 0, sizeof(ClientSideTIDHash));
 }
 
 //
@@ -4137,10 +4141,12 @@ void AActor::AddToHash ()
 	else
 	{
 		int hash = TIDHASH (tid);
+		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor's TID is hashed apart, so the world's lookups never find it.
+		AActor **table = zx::decorateuzdoom::IsClientSide(this) ? ClientSideTIDHash : TIDHash;
 
-		inext = TIDHash[hash];
-		iprev = &TIDHash[hash];
-		TIDHash[hash] = this;
+		inext = table[hash];
+		iprev = &table[hash];
+		table[hash] = this;
 		if (inext)
 		{
 			inext->iprev = &inext;
@@ -4563,6 +4569,11 @@ void AActor::Tick ()
 	if ( STFlags & STFL_SNAPGHOSTHIDDEN )
 	{
 		++g_tickSkipped;
+		// [Doruk-Aksoy] Its tic still starts where it stands, since the renderer draws a hidden copy the server names as a skybox and would turn it from the angle it spawned with.
+		PrevX = x;
+		PrevY = y;
+		PrevZ = z;
+		PrevAngle = angle;
 		if ( measureTraffic )
 			NETWORK_StopTrafficMeasurement ( );
 		return;
@@ -5600,7 +5611,9 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	// Actors with zero gravity need the NOGRAVITY flag set.
 	if (actor->gravity == 0) actor->flags |= MF_NOGRAVITY;
 
-	FRandom &rng = pr_spawnmobj;
+	// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor draws from streams of its own, so the world's draws stay the same online and off.
+	const bool clientSide = zx::decorateuzdoom::IsClientSide(actor);
+	FRandom &rng = clientSide ? pr_spawncsmobj : pr_spawnmobj;
 
 	// [rc4l] uzdoom gates instant reaction on the InstantReaction skill flag as well as fast
 	// monsters (p_mobj.cpp), so a skill can zero reaction time without also making monsters fast.
@@ -5618,7 +5631,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	// routine, it will not be called.
 	FState *st = actor->SpawnState;
 	actor->state = st;
-	actor->tics = st->GetTics();
+	actor->tics = clientSide ? st->GetClientSideTics() : st->GetTics();
 	
 	actor->sprite = st->sprite;
 	actor->frame = st->GetFrame();
@@ -6043,6 +6056,9 @@ void AActor::Destroy ()
 
 	// [Kaori-Chani] features/net-snapshot: the cosmetic events mark goes with the actor.
 	zx::netsnapshot::ForgetCosmetic( this );
+
+	// [Doruk-Aksoy] features/net-snapshot: and the mark that a capture carried it, so the next actor on its id starts uncarried.
+	zx::netsnapshot::ForgetCarried( this );
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );
@@ -7656,8 +7672,11 @@ int P_GetThingFloorType (AActor *thing)
 //---------------------------------------------------------------------------
 
 // [Doruk-Aksoy] A splash piece, kept to this client when THW_FUA_LOCAL asks for one nobody is sent.
-static AActor *P_SpawnSplashPiece (const PClass *type, fixed_t x, fixed_t y, fixed_t z, int flags)
+static AActor *P_SpawnSplashPiece (AActor *thing, const PClass *type, fixed_t x, fixed_t y, fixed_t z, int flags)
 {
+	// [Doruk-Aksoy] uzdoom@67dde86d40: a client-side thing makes only client-side splashes.
+	if (!zx::decorateuzdoom::ComputeSplashSpawns(zx::decorateuzdoom::IsClientSide(thing), zx::decorateuzdoom::IsClientSideClass(type)))
+		return NULL;
 	AActor *mo = Spawn (type, x, y, z, ALLOW_REPLACE);
 	if (mo != NULL && (flags & THW_FUA_LOCAL) && zx::net::InClientMode())
 		mo->NetworkFlags |= NETFL_CLIENTSIDEONLY;
@@ -7772,7 +7791,7 @@ foundone:
 
 	if (smallsplash && splash->SmallSplash)
 	{
-		mo = P_SpawnSplashPiece (splash->SmallSplash, x, y, z, flags);
+		mo = P_SpawnSplashPiece (thing, splash->SmallSplash, x, y, z, flags);
 		// [rc4l] Ported from zandronum@7e0d5383e6ab5f7ca2f27f26989c2a9bda059ef1: the server sends a small splash's SmallClip, which clients never applied.
 		// [RK] Save the current floorclip before adding SmallClip.
 		if (mo)
@@ -7793,9 +7812,8 @@ foundone:
 	}
 	else
 	{
-		if (splash->SplashChunk)
+		if (splash->SplashChunk && (mo = P_SpawnSplashPiece (thing, splash->SplashChunk, x, y, z, flags)) != NULL)
 		{
-			mo = P_SpawnSplashPiece (splash->SplashChunk, x, y, z, flags);
 			mo->target = thing;
 			if (splash->ChunkXVelShift != 255)
 			{
@@ -7816,7 +7834,7 @@ foundone:
 		}
 		if (splash->SplashBase)
 		{
-			mo = P_SpawnSplashPiece (splash->SplashBase, x, y, z, flags);
+			mo = P_SpawnSplashPiece (thing, splash->SplashBase, x, y, z, flags);
 
 			// [BC/BB] Tell clients to spawn the splash.
 			if ( mo && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
@@ -7871,8 +7889,16 @@ bool P_HitFloor (AActor *thing)
 	if (thing->flags3 & MF3_DONTSPLASH)
 		return false;
 
+	// [Doruk-Aksoy] uzdoom@67dde86d40: a client-side thing joins no sector's list, so the sector it stands in is the one it lands in.
+	msecnode_t ownSector;
+	if (zx::decorateuzdoom::IsClientSide(thing))
+	{
+		ownSector.m_sector = thing->Sector;
+		ownSector.m_tnext = NULL;
+	}
+
 	// don't splash if landing on the edge above water/lava/etc....
-	for (m = thing->touching_sectorlist; m; m = m->m_tnext)
+	for (m = zx::decorateuzdoom::IsClientSide(thing) ? &ownSector : thing->touching_sectorlist; m; m = m->m_tnext)
 	{
 		if (thing->z == m->m_sector->floorplane.ZatPoint (thing->x, thing->y))
 		{

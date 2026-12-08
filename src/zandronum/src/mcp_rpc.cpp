@@ -832,6 +832,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.floorZ = FIXED2DBL( mo->floorz ); r.floorClip = FIXED2DBL( mo->floorclip );
 				r.velX = FIXED2DBL( mo->velx ); r.velY = FIXED2DBL( mo->vely ); r.velZ = FIXED2DBL( mo->velz );
 				r.angle = (double)mo->angle * ( 360.0 / 4294967296.0 );
+				r.prevAngle = (double)mo->PrevAngle * ( 360.0 / 4294967296.0 );
 				r.health = mo->health;
 				r.player = playerNum;
 				r.scaleX = FIXED2DBL( mo->scaleX ); r.scaleY = FIXED2DBL( mo->scaleY );

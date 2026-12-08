@@ -17929,8 +17929,8 @@ ce18a556b6b1829a9e9b1effed12b822648907c7	2025-03-10T06:06:50Z	remove K&R C funct
 49e47fe81c5aaa5b57e5cb1fcba3c759eb113e48	2025-03-10T06:06:50Z	fix non-void forward declarations as well	pending		/
 e2103d2508d6d784dc20ffa598a4a11ac993ae69	2025-03-10T06:06:50Z	Fix building with GCC 15	pending		/
 e4081df0db74dd012e1f1724e8c63a1a479d34ac	2025-03-10T21:59:38Z	Run net events on load barriers	pending		/
-f7e62a8cd63d03f2d437e00d7558c7d9cba3b821	2025-03-11T13:14:28Z	Added client-side Thinkers	pending		/
-69b0932f23b6f2a71fd5401e030747739795dcfc	2025-03-11T13:14:28Z	Use unique flag for clientside Actor handling in GZDoom	pending		/
+f7e62a8cd63d03f2d437e00d7558c7d9cba3b821	2025-03-11T13:14:28Z	Added client-side Thinkers	adapted	+CLIENTSIDE in DECORATE (features/decorate-uzdoom/clientside): CLIENTSIDEONLY online; offline no save, blockmap, sector nodes or world lookups; own RNG and TID hash; ZScript thinkers, behaviors and ACS scripts not taken	8f360c87bd6fb5a9c35a5734ea77ca7d7d372a12
+69b0932f23b6f2a71fd5401e030747739795dcfc	2025-03-11T13:14:28Z	Use unique flag for clientside Actor handling in GZDoom	adapted	+CLIENTSIDE in DECORATE (features/decorate-uzdoom/clientside): CLIENTSIDEONLY online; offline no save, blockmap, sector nodes or world lookups; own RNG and TID hash; ZScript thinkers, behaviors and ACS scripts not taken	8f360c87bd6fb5a9c35a5734ea77ca7d7d372a12
 a7a9cbe30ac2b81be7126312d51e70526e8ef869	2025-03-12T16:01:14Z	Move particle thinking back to server	pending		/
 b213b81c92debd98c8b91c040d3297cffcc04bb8	2025-03-12T16:05:24Z	Auto split packets in packet-server mode	pending		/
 918b4a88347d5b5e886aab3d40f907ce5456168e	2025-03-12T16:05:24Z	Fixed clients after host not getting quitters	pending		/
@@ -18582,7 +18582,7 @@ bc3d9fe751628b89896b543f5f8ec30e1949569f	2025-11-15T23:20:57Z	Add UZDoom default
 0ec7e909de705b3b5db806eb0117b8a3176ced1f	2025-11-16T15:38:49Z	Better package naming	pending		/
 7bb127d419361d2d6261872fba4cb22a4bc7d6dc	2025-11-17T07:50:01Z	Made BobWeapon functions server-side	pending		/
 c94dc43c37fa2fc109b6926d1f7cdec2df3d8221	2025-11-17T07:50:01Z	Added multiplayer support for bobbing	pending		/
-67dde86d40460d76cb64d75792cee5b6513564ce	2025-11-17T07:51:48Z	Added support for client-side Actors hitting water	pending		/
+67dde86d40460d76cb64d75792cee5b6513564ce	2025-11-17T07:51:48Z	Added support for client-side Actors hitting water	adapted	+CLIENTSIDE in DECORATE (features/decorate-uzdoom/clientside): CLIENTSIDEONLY online; offline no save, blockmap, sector nodes or world lookups; own RNG and TID hash; ZScript thinkers, behaviors and ACS scripts not taken	8f360c87bd6fb5a9c35a5734ea77ca7d7d372a12
 a7409a1ef394bef8949e1d352a7b905b696bd453	2025-11-17T11:58:54Z	Replace awk with python (#496)	pending		/
 abd9fc41a5cdccfa1096902c3bda92a381d97420	2025-11-18T00:19:15Z	Increment LASTRUNVERSION to 229	pending		/
 921f384772aaf61b38d146e7db08d29020032a24	2025-11-18T05:38:54Z	Correct iwad error path	pending		/
@@ -18614,7 +18614,7 @@ df7ff511e270dee3659478c046250a1bc175d50f	2025-11-21T03:38:34Z	Add backlinks to p
 de2d1d84062306ebada1b6abd98176eb8b2a99e1	2025-11-24T00:58:12Z	Add unique menu back button for Chex Quest	pending		/
 51fc1d0d88d1f0a492dcd9e86e9bb1d98cc28263	2025-11-25T01:07:48Z	Better crosshairs	pending		/
 cc2019fe2336c628f0f1d22a043f8f73fcb98280	2025-11-25T05:34:46Z	Defaulted WorldPaused to false	pending		/
-1c3d7f4e997f1d7e28d1bd6fa337c1dd72033159	2025-11-25T06:42:39Z	Ensured Actor replacements have matching client-side state	pending		/
+1c3d7f4e997f1d7e28d1bd6fa337c1dd72033159	2025-11-25T06:42:39Z	Ensured Actor replacements have matching client-side state	adapted	+CLIENTSIDE in DECORATE (features/decorate-uzdoom/clientside): CLIENTSIDEONLY online; offline no save, blockmap, sector nodes or world lookups; own RNG and TID hash; ZScript thinkers, behaviors and ACS scripts not taken	8f360c87bd6fb5a9c35a5734ea77ca7d7d372a12
 b013a9f4689b32d1656d5bdff873af521ca415ed	2025-11-25T21:35:53Z	Add Ninja	pending		/
 ff2f956343ac7b87e3c9e563b9aed22543abb17f	2025-11-25T21:35:53Z	Update MacOS CI	pending		/
 8d2c3fe00521e8424be3ab492c781107f731b676	2025-11-25T21:35:53Z	Fix app icon	pending		/
@@ -18638,13 +18638,13 @@ c25cf6c2ce1388f8a91bb223786e2073b97789f1	2025-12-02T00:37:41Z	Use canon Linux St
 43d1ad1e97041b561ac2df2557be6dc84961f55e	2025-12-02T19:59:01Z	move in/out checks in CalculateBonesIQM from in-loop to out-of-loop	pending		/
 f5cf4908bbf9964e4fca7eb365fe8b7912ae31e5	2025-12-02T19:59:01Z	fix some more stuff	pending		/
 8b8623903f506fc8101d0f2695df38fa0998f09e	2025-12-02T19:59:01Z	allow bone offsets to work without animations playing	pending		/
-75468a133ff9444be8066e6c280d2314ab5153e3	2025-12-02T20:13:10Z	Updated missing IsClientSide function checks	pending		/
-29b996e48045c2403c38f1f400b8ce306904d62d	2025-12-02T20:13:10Z	Prevent Inventory from being client-sided	pending		/
+75468a133ff9444be8066e6c280d2314ab5153e3	2025-12-02T20:13:10Z	Updated missing IsClientSide function checks	adapted	+CLIENTSIDE in DECORATE (features/decorate-uzdoom/clientside): CLIENTSIDEONLY online; offline no save, blockmap, sector nodes or world lookups; own RNG and TID hash; ZScript thinkers, behaviors and ACS scripts not taken	8f360c87bd6fb5a9c35a5734ea77ca7d7d372a12
+29b996e48045c2403c38f1f400b8ce306904d62d	2025-12-02T20:13:10Z	Prevent Inventory from being client-sided	skip	skip: ZScript compiler's refusal; UZDoom's DECORATE loads a client-side item, as ours does	/
 149573fcad2b4d4a94deeb89dfef33d1122d9a10	2025-12-03T16:51:15Z	Fixed death cam not working with A_SkullPop	pending		/
 4a811a7933bd7796a2a8aec626f6f079bae28b25	2025-12-04T04:08:22Z	Fix string oob in C_ParseCmdLineParams	pending		/
 f4b1532fefe2df399f5c604f1bfd6c09026b3ab1	2025-12-04T18:42:14Z	Added flags to disable dynamic lighting effects for actors, particles and vthinkers. * +NODYNAMICLIGHTING for actors, works on models and weapon sprites/models * SPF_NODYNAMICLIGHTING for particles/vthinkers	adapted	actors' sprites, models and the weapon on GL and the backend; SPF_NODYNAMICLIGHTING is for ZScript particles and vthinkers, never ours	7ac2173bd
 091432532f4582f3480e1e63219b1eb20d00eeaf	2025-12-05T06:02:38Z	Adding yscale to skymist layer. Can control through mapinfo and Level.ChangeSkyMist() zscript function.	pending		/
-4efc213be9dddca107ca9fee66e6a5dd71c43e3e	2025-12-06T15:07:43Z	Added support for client-side pointer handling in ACS functions	pending		/
+4efc213be9dddca107ca9fee66e6a5dd71c43e3e	2025-12-06T15:07:43Z	Added support for client-side pointer handling in ACS functions	pending	TID lookups from ACS find only world actors (ClientSideTIDHash, 8f360c87b); AAPTR client-side states and client-side ACS scripts not taken	/
 d0ed2705341608ef642db8a7145bfbee01dabae2	2025-12-06T21:43:07Z	Add support for new mapinfo keys `freeaim`, `jumping`, `crouching`	pending		/
 94b1433b49200f2025a53e30fee5bcc7b276d242	2025-12-07T22:12:50Z	Allow removing status screen by setting to "None"	pending		/
 eec910c21a7b3db221b4a2546b22d2780d4f3b23	2025-12-07T22:55:16Z	Reworked the scoreboard	pending		/

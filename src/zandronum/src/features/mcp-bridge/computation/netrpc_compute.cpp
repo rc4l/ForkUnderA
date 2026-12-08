@@ -74,6 +74,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.stencil != 0 ? ",\"fill\":" + std::to_string(row.stencil) : "") +
 		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +
 		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") +
+		(row.prevAngle != row.angle ? ",\"pang\":" + Num(row.prevAngle) : "") +
 		(row.viewAlpha >= 0 && row.viewAlpha != row.alpha
 			? ",\"valpha\":" + Num(row.viewAlpha) : "") +
 		(row.hasFrom ? ",\"pitch\":" + Num(row.pitch) + ",\"from\":{\"angle\":" + Num(row.fromAngle)

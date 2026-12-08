@@ -48,6 +48,9 @@ unsigned int NowMS();
 // actor, so no legacy command is sent (players: SuppressesLegacyPlayer).
 bool SuppressesLegacy( const AActor *pActor, int updateClass );
 
+// [Doruk-Aksoy] SuppressesLegacy's animation class for an actor's own frame, state, death and explosion, which still go for one no capture has carried yet (ComputeAnimGoesBeforeCarry).
+bool SuppressesLegacyAnim( const AActor *pActor );
+
 // [Kaori-Chani] SERVERCOMMANDS_SetThingArguments' test: marks the id's args as changed for the
 // property capture when sent to everyone, and answers as SuppressesLegacy's existence class.
 bool SuppressesLegacyArgs( const AActor *pActor, bool bEveryone );
@@ -165,6 +168,7 @@ void NoteScriptStart(AActor *pActivator, bool bClientSide);
 void NoteScriptStopped(AActor *pActivator);
 void NoteScriptChange(AActor *pActor);
 void ForgetCosmetic(AActor *pActor);     // AActor::Destroy
+void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its id's carried mark goes with it
 // A map thing the server spawned, counted for layer 1 (P_SpawnThings).
 void NoteMapThing(AActor *pActor);
 // DLevelScript::DoSpawn, whose Spawn has no spawner, marking the actor after.

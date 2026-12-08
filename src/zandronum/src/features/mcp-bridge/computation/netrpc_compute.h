@@ -49,6 +49,7 @@ struct WorldActorRow
 	double floorClip = 0; // [rc4l] how far it sinks into a TERRAIN floor, which a server sends for a small splash
 	double velX = 0, velY = 0, velZ = 0;
 	double angle = 0;
+	double prevAngle = 0;   // [Doruk-Aksoy] its angle when its last tic began, which the renderer turns from, listed only when it differs from angle
 	int health = 0;
 	int player = -1;     // [rc4l] the player whose pawn it is, or -1
 	double scaleX = 1, scaleY = 1;   // [rc4l] its sprite's scale, which a player's skin sets on their body

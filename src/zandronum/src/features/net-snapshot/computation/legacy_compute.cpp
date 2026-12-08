@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "legacy_compute.h"
+
+namespace zx { namespace netsnapshot {
+
+bool ComputeAnimGoesBeforeCarry(bool spawnWentLegacy, bool carried)
+{
+	return spawnWentLegacy && (carried == false);
+}
+
+}} // namespace zx::netsnapshot

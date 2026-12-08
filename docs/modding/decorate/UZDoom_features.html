@@ -2079,6 +2079,10 @@ actor ModelLamp
 <td>The actor is left out of savegames, and anything pointing at it points at nothing after a load.</td>
 </tr>
 <tr>
+<td><code>+CLIENTSIDE</code></td>
+<td>A client-side actor, only for show. Nothing in the world bumps into it, counts it, finds it by TID or hurts it, it draws from random numbers of its own, and a savegame keeps none. In a netgame the server never spawns one and each player's machine spawns its own, as for <code>+CLIENTSIDEONLY</code>.</td>
+</tr>
+<tr>
 <td><code>+PLAYERPAWN.MAKEFOOTSTEPS</code></td>
 <td>The player's steps sound, and splash, from the floor's TERRAIN while they walk.</td>
 </tr>
@@ -2095,6 +2099,22 @@ actor FireImp : DoomImp
 actor FrailZombie : ZombieMan
 {
     +FORCESECTORDAMAGE
+}
+</code></pre>
+<p>A <code>+CLIENTSIDE</code> class may not replace a world class or be replaced by one: the replacement is refused with a console message
+each time, and the class itself is spawned.</p>
+<pre><code>// Sparks only for show: nothing bumps into them or counts them, and online each player's machine makes its own.
+actor ShowSpark
+{
+    RenderStyle Add
+    +CLIENTSIDE
+    +NOGRAVITY
+    States
+    {
+    Spawn:
+        TFOG ABCD 3 Bright
+        Stop
+    }
 }
 </code></pre>
 <pre><code>// Rising embers that are only for show, so a savegame does not keep them.
@@ -2513,6 +2533,9 @@ input. A savegame does not keep the step rhythm. TERRAIN's older <code>WalkingSt
 load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short <code>StepDistance</code> is.</li>
 <li>A <code>+CAMFOLLOWSPLAYER</code> camera leaves out the player it follows, as the player's own view does; UZDoom's draws the
 player's sprite across the whole picture.</li>
+<li><code>A_ChangeFlag</code> leaves <code>CLIENTSIDE</code> as the class set it; UZDoom's turns it on a live actor.</li>
+<li>A client-side actor's <code>A_RemoveChildren</code>, <code>A_KillSiblings</code>, <code>A_GiveToChildren</code> and the like reach its client-side
+children and siblings; UZDoom's look only among the world's actors, so they reach none.</li>
 <li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement flags.</li>
 <li>A weapon sprite or <code>A_Overlay</code> layer in a colour style is drawn <code>Translucent</code>, or <code>Add</code> for <code>ColorAdd</code>, as one in
 <code>Subtract</code> is; UZDoom draws it in its style.</li>

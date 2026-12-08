@@ -78,6 +78,7 @@ TEST(ComputeWorldActorJson, PositionsToAThousandthAndEveryField)
 	r.floorClip = 10;
 	r.velX = 3;
 	r.angle = 90;
+	r.prevAngle = 90;
 	r.health = 60;
 	r.sprite = "TROOA";
 	r.translation = (9u << 16) | 2;
@@ -111,6 +112,17 @@ TEST(ComputeWorldActorJson, ADormantActorIsMarked)
 	r.dormant = true;
 	r.mirror = true;
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
+}
+
+// [Doruk-Aksoy] The angle a tic began at is listed only when it differs from the angle, as a mirror that never ticks can hold it.
+TEST(ComputeWorldActorJson, APreviousAngleIsListedOnlyWhenItDiffers)
+{
+	WorldActorRow r;
+	r.angle = 270;
+	r.prevAngle = 270;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("pang"));
+	r.prevAngle = 0;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"pang\":0.000"));
 }
 
 // [Doruk-Aksoy] A sprite offset and view angles are listed only when set, each pair or triple whole once any of it is.
