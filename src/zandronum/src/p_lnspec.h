@@ -73,7 +73,8 @@ typedef enum {
 	Init_Damage = 2,
 	Init_SectorLink = 3,
 	NUM_STATIC_INITS,
-	Init_TransferSky = 255
+	Init_TransferSky = 255,
+	Init_ID24FlatTransform = 2048,	// [Doruk-Aksoy] features/id24-specials: past a byte, so only xlat sets it
 } staticinit_t;
 
 typedef enum {

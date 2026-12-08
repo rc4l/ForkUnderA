@@ -1675,6 +1675,7 @@ add_executable( zdoom WIN32
 	features/decorate-uzdoom/footsteps.cpp
 	features/decorate-uzdoom/spritelook.cpp
 	features/decorate-uzdoom/clientside.cpp
+	features/id24-specials/id24specials.cpp
 	features/decorate-uzdoom/fieldreads.cpp
 	features/decorate-blocks/blocks.cpp
 	features/acs-handles/acshandles.cpp

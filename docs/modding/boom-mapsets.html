@@ -58,8 +58,11 @@ where UZDoom counts UMAPINFO maps in order; condition 1 means "greater than", wh
 and condition 3 finds the map by that same number, within its episode for ExMy.</li>
 <li><strong><code>A_RadiusDamage</code></strong> takes its damage and distance from the frame's MBF21 arguments when DEHACKED
 calls it <code>RadiusDamage</code>.</li>
+<li><strong>Line specials 2048 to 2056</strong> offset (by the line's direction) and turn (by its angle) the floor or ceiling
+texture of the tagged sectors as the map loads, and <strong>2082 to 2086</strong> scroll a wall's back side as well as its front, as Boom's
+48, 85 and MBF21's 1024 to 1026 scroll the front. UZDoom has none of them.</li>
 </ul>
-<p>Not supported, as in UZDoom: <code>SKYDEFS</code>, <code>SBARDEF</code>, <code>XFINALE</code>, and line specials 2048 and 2083.</p>
+<p>Not supported, as in UZDoom: <code>SKYDEFS</code>, <code>SBARDEF</code> and <code>XFINALE</code>.</p>
 <h3 id="sv_autocompat">sv_autocompat</h3>
 <p><code>sv_autocompat 1</code> turns on two behaviours Boom-era maps expect, without a compat flag each:</p>
 <ul>

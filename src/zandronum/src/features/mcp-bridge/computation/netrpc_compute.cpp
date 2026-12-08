@@ -86,6 +86,17 @@ void ComputeSortActorRows(std::vector<WorldActorRow> &rows)
 	std::stable_sort(rows.begin(), rows.end(), [](const WorldActorRow &a, const WorldActorRow &b) { return a.netId < b.netId; });
 }
 
+// [Doruk-Aksoy] A row's ",offsets:[...]" when it was asked for, else nothing.
+static std::string OffsetsField(bool wanted, const double *v, int n)
+{
+	if (!wanted)
+		return "";
+	std::string out = ",\"offsets\":[";
+	for (int k = 0; k < n; k++)
+		out += (k ? "," : "") + Num(v[k]);
+	return out + "]";
+}
+
 std::string ComputeSectorStateJson(const SectorStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"floor\":" + Num(row.floor) + ",\"ceiling\":" + Num(row.ceiling) + ",\"light\":" + std::to_string(row.light) +
@@ -96,13 +107,14 @@ std::string ComputeSectorStateJson(const SectorStateRow &row)
 		Num(row.yScaleCeiling) + "],\"rotation\":[" + Num(row.angleFloor) + "," + Num(row.angleCeiling) + "],\"damage\":[" + std::to_string(row.damageAmount) + "," +
 		std::to_string(row.damageInterval) + "," + std::to_string(row.damageLeak) + "," + std::to_string(row.damageFlags) + "],\"damageType\":" + Quoted(row.damageType) +
 		",\"glow\":[" + std::to_string(row.glowFloorColor) + "," + Num(row.glowFloorHeight) + "," + std::to_string(row.glowCeilingColor) + "," + Num(row.glowCeilingHeight) +
-		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]}";
+		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]" +
+		OffsetsField(row.offsets, row.planeOffsets, 4) + "}";
 }
 
 std::string ComputeSideStateJson(const SideStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"top\":" + Quoted(row.top) + ",\"mid\":" + Quoted(row.mid) + ",\"bottom\":" + Quoted(row.bottom) +
-		",\"light\":" + std::to_string(row.light) + ",\"flags\":" + std::to_string(row.flags) + "}";
+		",\"light\":" + std::to_string(row.light) + ",\"flags\":" + std::to_string(row.flags) + OffsetsField(row.offsets, row.partOffsets, 6) + "}";
 }
 
 std::string ComputeLineStateJson(const LineStateRow &row)
