@@ -460,7 +460,7 @@ TEST(SnapshotFormat, AWideFramesCosmeticEventsTakeThreeBytesAnAxis)
 	g.vel[0] = FRACUNIT / 2;
 	g.stateCode = 0x3005;
 	g.extras = SNAP_COSX_ACTED | SNAP_COSX_TRANSLATION | SNAP_COSX_ALPHA | SNAP_COSX_SCALE
-		| SNAP_COSX_STYLE;
+		| SNAP_COSX_STYLE | SNAP_COSX_TID;
 	const SnapFrame widest = FrameWidest();
 	EXPECT_EQ((unsigned int)SNAP_COSE_GENERIC_MAX,
 		CosWriteGeneric(buf, widest, SNAP_COSE_PLAIN, g, bBig, bSmall));
@@ -1998,20 +1998,21 @@ TEST(SnapshotFormat, TheCosmeticCodecRoundTripsItsLongestBody)
 	g.vel[2] = 100 * FRACUNIT;
 	g.stateCode = 0x3005;
 	g.extras = SNAP_COSX_ACTED | SNAP_COSX_TRANSLATION | SNAP_COSX_ALPHA | SNAP_COSX_SCALE
-		| SNAP_COSX_STYLE;
+		| SNAP_COSX_STYLE | SNAP_COSX_TID;
 	g.transType = 3;
 	g.transIndex = 0x0102;
 	g.alpha = FRACUNIT / 2;
 	g.scaleX = FRACUNIT * 3 / 2;
 	g.scaleY = FRACUNIT / 4;
 	g.style = 0xDEADBEEFu;
+	g.tid = -490;
 
 	const unsigned int len = CosWriteGeneric(buf, FORMATTEST_NARROW, SNAP_COSE_PLAIN, g,
 		bBig, bSmall);
 	SnapCosGeneric r;
 	SnapCosCursor cur = { buf + 1, buf + len };
 	CosReadGeneric(cur, FORMATTEST_NARROW, buf[0], r);
-	EXPECT_EQ(31u, len);
+	EXPECT_EQ(35u, len);
 	EXPECT_EQ(buf + len, cur.p);
 	EXPECT_TRUE(bBig);
 	EXPECT_TRUE(bSmall);
@@ -2032,6 +2033,7 @@ TEST(SnapshotFormat, TheCosmeticCodecRoundTripsItsLongestBody)
 	EXPECT_EQ(g.scaleX, r.scaleX);
 	EXPECT_EQ(g.scaleY, r.scaleY);
 	EXPECT_EQ(g.style, r.style);
+	EXPECT_EQ(-490, r.tid);
 
 	// [Kaori-Chani] One byte short: the read runs past the end, which is how the client finds a
 	// truncated event.

@@ -1788,6 +1788,12 @@ static void snap_CosBuildGeneric(const AActor* pActor, BYTE row, bool bActed, Sn
 		g.extras |= SNAP_COSX_STYLE;
 		g.style = pActor->RenderStyle.AsDWORD;
 	}
+	// [Doruk-Aksoy] Stock sent an ACS spawn's TID with SetThingTID, and a client-side actor's own states may read it, as ZDoom Wars' damage numbers read the damage from theirs.
+	if (pActor->tid != 0)
+	{
+		g.extras |= SNAP_COSX_TID;
+		g.tid = pActor->tid;
+	}
 	if (g.extras != 0)
 		++g_ceExtras;
 
