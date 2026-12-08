@@ -248,6 +248,7 @@ enum ELevelFlags : unsigned int
 	LEVEL3_E4M8SPECIAL			= 0x00002000,	// uzdoom@e2e8ec8b3: vanilla E4M8 boss action
 	LEVEL3_EXITNORMALUSED		= 0x00004000,	// [rc4l] uzdoom@49b77f3a1: this level was left by its normal exit
 	LEVEL3_EXITSECRETUSED		= 0x00008000,	// [rc4l] uzdoom@49b77f3a1: this level was left by its secret exit
+	LEVEL3_SECRET				= 0x00010000,	// [Doruk-Aksoy] uzdoom@e88d91289: some map's secret exit leads here
 
 	// [BB] Zandronum flags
 	LEVEL_ZA_NOBOTNODES			= 0x00000001,	// [BC] Level does not use bot nodes.
@@ -340,6 +341,7 @@ enum EMapType
 struct level_info_t
 {
 	int			levelnum;
+	int			id24_levelnum;	// [Doruk-Aksoy] uzdoom@61123d8cd: MAPxx's or ExMy's number for ID24 interlevels, 0 once MAPINFO gives a levelnum
 	
 	FString		MapName;
 	FString		NextMap;
@@ -406,6 +408,8 @@ struct level_info_t
 
 	FString		EnterPic;
 	FString		ExitPic;
+	FString		EnterAnim;	// [Doruk-Aksoy] uzdoom@e88d91289: ID24 interlevel lumps (features/mapinfo-id24-interlevel)
+	FString		ExitAnim;
 	FString 	InterMusic;
 	int			intermusicorder;
 
@@ -663,6 +667,7 @@ level_info_t *FindLevelByName( const char *mapname );
 cluster_info_t *FindClusterInfo (int cluster);
 level_info_t *FindLevelInfo (const char *mapname, bool allowdefault=true);
 level_info_t *FindLevelByNum (int num);
+bool SecretLevelVisited();	// [Doruk-Aksoy] uzdoom@e88d91289
 level_info_t *CheckLevelRedirect (level_info_t *info);
 
 FString CalcMapName (int episode, int level);

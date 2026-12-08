@@ -54,6 +54,16 @@ class Mbf21ParamsCheck(unittest.TestCase):
         self.assertEqual(chk.problems(rows, {}), ["A_Bad: maps parameter 3 of A_Missing, past its count 2",
                                                  "A_Bad: no `action native A_Missing` declaration found"])
 
+    def test_a_parameter_without_a_default_is_named(self):
+        text = "\taction native A_RadiusDamage(int damage, int distance = 0);\n"
+        required = chk.required_parameters([ACTOR, text])
+        self.assertEqual(required["a_radiusdamage"], ["int damage"])
+        self.assertEqual(required["a_quoted"], [])
+        self.assertEqual(required["a_noargs"], [])
+        rows = [("A_RadiusDamage", "A_RadiusDamage", 2, [0, 1])]
+        self.assertEqual(chk.problems(rows, chk.declarations([text]), required),
+                         ["A_RadiusDamage: A_RadiusDamage has no default for `int damage`, so DEHACKED refuses it; give it one"])
+
     def test_the_tree_passes(self):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):

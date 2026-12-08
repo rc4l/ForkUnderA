@@ -409,7 +409,7 @@ ACTOR Actor native //: Thinker
 	action native A_RadiusThrust(int force = 128, int distance = -1, int flags = RTF_AFFECTSOURCE, int fullthrustdistance = 0, name species = "none");	// [Doruk-Aksoy] uzdoom: species
 	action native A_Explode(int damage = -1, int distance = -1, int flags = XF_HURTSOURCE, bool alert = false, int fulldamagedistance = 0, int nails = 0, int naildamage = 10, class<Actor> pufftype = "BulletPuff", name damagetype = "none", float nailrange = MISSILERANGE);
 	action native A_NailBomb();	// [Doruk-Aksoy] uzdoom@3c961a2aa: for DeHackEd, A_Explode with 30 nails
-	action native A_RadiusDamage(int damage, int distance);	// [Doruk-Aksoy] uzdoom@3c961a2aa: for MBF21, A_Explode with its damage and distance
+	action native A_RadiusDamage(int damage = 0, int distance = 0);	// [Doruk-Aksoy] uzdoom@3c961a2aa: for MBF21, A_Explode with its damage and distance; defaults, since DEHACKED refuses a required parameter.
 	action native A_Stop();
 	action native A_Respawn(int flags = 1);
 	action native A_BarrelDestroy();

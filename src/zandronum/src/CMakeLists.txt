@@ -1865,6 +1865,7 @@ add_executable( zdoom WIN32
 	features/latency/latency.cpp
 	features/dtoa-lock/dtoalock.cpp
 	features/umapinfo/umapinfo.cpp
+	features/mapinfo-id24-interlevel/interlevel.cpp
 	features/autocompat/autocompat.cpp
 	zzautozend.cpp
 )

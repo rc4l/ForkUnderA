@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "features/umapinfo/computation/umapinfo_compute.h"
+#include "features/mapinfo-id24-interlevel/computation/interlevel_compute.h"
 #include "g_level.h"
 #include "gi.h"
 #include "i_system.h"
@@ -114,6 +115,8 @@ void Apply(level_info_t *levelinfo, const MapEntry &map)
 	if (map.parTime > 0) levelinfo->partime = map.parTime;
 	if (!map.enterPic.empty()) levelinfo->EnterPic = map.enterPic.c_str();
 	if (!map.exitPic.empty()) levelinfo->ExitPic = map.exitPic.c_str();
+	if (!map.enterAnim.empty()) levelinfo->EnterAnim = map.enterAnim.c_str();	// [Doruk-Aksoy] uzdoom@e88d91289
+	if (!map.exitAnim.empty()) levelinfo->ExitAnim = map.exitAnim.c_str();
 
 	if (!map.bossActions.empty() || map.bossCleared)
 	{
@@ -164,6 +167,7 @@ void CommitUMapInfo(level_info_t *defaultinfo)
 		{
 			levelinfo = &wadlevelinfos[wadlevelinfos.Reserve(1)];
 			*levelinfo = *defaultinfo;
+			levelinfo->id24_levelnum = zx::interlevel::ComputeId24LevelNum(map.mapName.c_str());	// [Doruk-Aksoy] a map UMAPINFO alone defines keeps its name's ID24 number
 		}
 		Apply(levelinfo, map);
 	}
