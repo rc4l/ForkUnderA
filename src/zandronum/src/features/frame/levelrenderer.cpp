@@ -10,6 +10,7 @@
 #include "features/levelmesh/staticmesh.h"                     // [rc4l] MeshInitForLevel, MeshFreeLevel
 #include "features/visibility/viswalk.h"                       // [rc4l] ForgetWalk
 #include "r_state.h"                                           // [rc4l] numsegs
+#include "r_utility.h"   // [Doruk-Aksoy] the view R_SetupFrameFromRecord set up
 
 #include "c_cvars.h"
 #include "doomstat.h"   // zadmflags
@@ -96,6 +97,7 @@ int FLevelRenderer::GetMaxViewPitch(bool down)
 
 void FLevelRenderer::Init() { gl_ParseDefs(); }
 
+// [Doruk-Aksoy] Drawn from the view R_SetupFrameFromRecord set up, as UZDoom's RenderViewpoint draws a camera texture, so its pitch, view angles and uzdoom@a1a916a823's follow show.
 void RenderBackendCamera(zx::materials::MaterialRef mat, int record, int fov)
 {
 	const zx::gamecopy::ActorRecord *const viewpoint = zx::gamecopy::Record(record);
@@ -104,7 +106,7 @@ void RenderBackendCamera(zx::materials::MaterialRef mat, int record, int fov)
 	zx::materials::MaterialRenderSize(mat, width, height);
 	zx::materials::MaterialStoredSize(mat, storedW, storedH);
 	zx::hwrender::RenderCameraTexture(mat, storedW, storedH,
-		::hwrender::ComputeCameraTextureRatio(width, height, glset.pixelstretch), viewpoint->x, viewpoint->y, viewpoint->z + (viewpoint->height >> 1), (unsigned int)viewpoint->angle, 0, (float)fov);
+		::hwrender::ComputeCameraTextureRatio(width, height, glset.pixelstretch), viewx, viewy, viewz, (unsigned int)viewangle, viewpitch, (float)fov);
 }
 
 }} // namespace zx::frame

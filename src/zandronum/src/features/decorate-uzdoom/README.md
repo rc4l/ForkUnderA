@@ -386,8 +386,13 @@ time, so they are neither saved nor sent.
   end (uzdoom@7a1f36bfb0). `SaveShownStart` keeps the pitch, scale and alpha at a tic's start for a flagged actor only,
   in its `ZxActorExt` block, and the render copy blends from them only when they are this tic's (`ShownStartFresh`);
   an actor that did not tick, such as a snapshot client's mirror, is drawn at its values.
-- Each of these but the light level and the absolute masks keeps an actor off the tic stream (`ComputeLooksPerFrame`),
-  since they change within a tic or with the view.
+- `+ISOMETRICSPRITES` draws a face sprite its radius nearer the view and stretched up by `ComputeIsometricScaleY`
+  (`ComputeIsometricPullIn`, uzdoom@95b264bdb6); the orthographic camera and its depth sort are not here.
+- `+CAMFOLLOWSPLAYER` makes a camera texture show the player's view (features/viewsetup's `ComputeCamFollow`,
+  uzdoom@a1a916a823).
+- Each of these but the light level, the absolute masks and the camera follow keeps an actor off the tic stream
+  (`ComputeLooksPerFrame`), since they change within a tic or with the view.
+- `+INVENTORY.NEVERLOCAL`, `+BASICARMOR.ALTSEMANTICS` and `+PLAYERPAWN.WEAPONLEVEL2ENDED` load as dummy flags.
 
 ## Colour render styles
 

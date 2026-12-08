@@ -27,6 +27,12 @@ bool ComputeSpriteFacesCamera(bool facesCamera, bool forcePreference, bool flagF
 // [rc4l] Edges for a sprite facing along (dirX, dirY): the view vector for a face sprite, the actor's angle for a wall sprite.
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY);
 
+// [Doruk-Aksoy] uzdoom@95b264bdb6's +ISOMETRICSPRITES: a face sprite's edges drawn toward the viewer, against the view's direction (dirX, dirY), by its radius times the square root of two.
+void ComputeIsometricPullIn(float radius, float dirX, float dirY, SpriteEdges &e);
+
+// [Doruk-Aksoy] uzdoom@95b264bdb6's isoscaleY: how much taller an +ISOMETRICSPRITES face sprite is drawn against the view's Y-billboarding, from its radius, its frame's width and height, the view's yaw (cos, sin) and pitch (sin, cos, down positive); 1 when none.
+float ComputeIsometricScaleY(float radius, float frameWidth, float frameHeight, float yawCos, float yawSin, float pitchSin, float pitchCos);
+
 // [Doruk-Aksoy] uzdoom@19291c5e5c's +ANGLEDROLL: the actor's yaw with its AngledRollOffset added, and the viewer's map position, which turn a roll's axis with the actor instead of the view.
 struct AngledRoll
 {

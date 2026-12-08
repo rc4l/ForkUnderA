@@ -55,6 +55,22 @@ const ViewSetup &CurrentView();
 // [rc4l] The current view's eye and turn as a backend's camera takes them: where it stands, its yaw, its pitch as the playsim aims it, and GL's pixel stretch; the projection is left to the caller.
 void ViewCameraFromEngine(zx::hwrender::BackendCamera &c);
 
+// [Doruk-Aksoy] A main view's eye as R_SetupFrame left it (raw fixed point, BAM), and its camera's record id, kept for a +CAMFOLLOWSPLAYER camera.
+struct KeptView
+{
+	long long x, y, z;
+	unsigned yaw, roll;
+	int pitch;
+	unsigned int camera;
+	bool valid;
+};
+
+// [Doruk-Aksoy] Keep the main view just set up, which the next frame's camera textures follow as UZDoom's follow r_viewpoint.
+void KeepMainView(const KeptView &view);
+
+// [Doruk-Aksoy] The main view last kept, `valid` false before any.
+const KeptView &MainViewKept();
+
 // [rc4l] Whether the camera differs from the last frame's, remembering it, so a new one starts uninterpolated instead of sweeping across from the old.
 bool CameraChanged(unsigned int camera);
 

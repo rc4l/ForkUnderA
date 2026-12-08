@@ -16,6 +16,7 @@ enum SpriteLookFlags : uint32_t
 	kRfAbsMaskPitch = 0x00800000,
 	kRfInterpolateAngles = 0x01000000,
 	kRfDontInterpolate = 0x04000000,
+	kRf2IsometricSprites = 0x0080,
 	kRf2AngledRoll = 0x0800,
 	kRf2InterpolateScale = 0x1000,
 	kRf2InterpolateAlpha = 0x2000,

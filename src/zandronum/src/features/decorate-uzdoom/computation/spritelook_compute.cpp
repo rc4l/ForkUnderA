@@ -20,7 +20,7 @@ bool ComputeKeepsShownStart(uint32_t renderflags, uint32_t renderflags2)
 bool ComputeLooksPerFrame(uint32_t renderflags, uint32_t renderflags2)
 {
 	return (renderflags & (kRfMaskRotation | kRfInterpolateAngles | kRfDontInterpolate)) != 0 ||
-		(renderflags2 & (kRf2AngledRoll | kRf2InterpolateScale | kRf2InterpolateAlpha)) != 0;
+		(renderflags2 & (kRf2IsometricSprites | kRf2AngledRoll | kRf2InterpolateScale | kRf2InterpolateAlpha)) != 0;
 }
 
 double ComputeUzDeltaAngle(double from, double to)

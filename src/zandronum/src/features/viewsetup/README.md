@@ -47,7 +47,12 @@ clamp and fixed colormap arithmetic, and the base and offset of a view actor's o
   backend's world and weapon, none in a camera texture as GL's `RenderTextureView` draws it.
 - `features/frame/levelrenderer.cpp` `GetMaxViewPitch`: `ComputeMaxViewPitch`.
 - `r_utility.cpp` `R_SetupFrameFromRecord` and `R_InterpolateView`: the view angles' base and their offset, and
-  `viewroll`, which `SetupView` adds to the quake's roll.
+  `viewroll`, which `SetupView` adds to the quake's roll; a `+CAMFOLLOWSPLAYER` camera's view from `ComputeCamFollow`
+  and `MainViewKept` (uzdoom@a1a916a823), and a camera's height of half its own when its class sets none, as UZDoom's.
+- `features/frame/playerview.cpp` `BeginRecordViewpoint`: `KeepMainView`, the main view a following camera takes the
+  next frame.
+- `features/frame/levelrenderer.cpp` `RenderBackendCamera`: a camera texture drawn from the view set up for it, not
+  from its actor's own place.
 - `features/frame/backendrenderer.cpp` `Init` and `features/frame/framedriver.cpp`: `InstallSpriteView`.
 - `features/visibility/viswalk.cpp`: installs a portal view's `SpriteViewProvider` for its walk.
 - `features/hwrender/diligent/dgscene.cpp` and `features/sprites/pspritebuild.cpp`: `ViewCameraFromEngine`.

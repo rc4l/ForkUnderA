@@ -6,6 +6,7 @@
 #include "features/gamecopy/players.h"   // [rc4l] CameraOf
 #include "features/gamecopy/tintsubject.h"   // [rc4l] TintSubject
 #include "features/levelmesh/levelmesh.h"   // [rc4l] LightListBottom
+#include <cmath>
 #include <atomic>
 #include <cfloat>   // [Doruk-Aksoy] FLT_MAX
 #include <cstdint>  // [Doruk-Aksoy] uint32_t
@@ -574,8 +575,17 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 
 	float ul, ur;
 	const SpriteRect frame = { fi.left, fi.top, fi.width, fi.height };
+	// [Doruk-Aksoy] uzdoom@95b264bdb6: an +ISOMETRICSPRITES face sprite drawn taller against the view's Y-billboarding, its shadow too.
+	float isoScaleY = 1.f;
+	if (type == RF_FACESPRITE && (thing->renderflags2 & RF2_ISOMETRICSPRITES))
+	{
+		float yawCos, yawSin;
+		view.ViewVector(yawCos, yawSin);
+		const double pitch = (double)(int)viewpitch * (3.14159265358979323846 / 2147483648.0);
+		isoScaleY = ComputeIsometricScaleY(FIXED2FLOAT(thing->radius), fi.width, fi.height, yawCos, yawSin, (float)sin(pitch), (float)cos(pitch));
+	}
 	// [Doruk-Aksoy] uzdoom@15159a3c19: a shadow squashed to a sliver of its sprite's height.
-	SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY) * (shadow ? kSpriteShadowScaleY : 1.f), ul, ur);
+	SpriteRect r = ComputeSpriteRect(frame, fi.ul, fi.ur, mirror, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY) * (shadow ? kSpriteShadowScaleY : 1.f) * isoScaleY, ul, ur);
 	// [Doruk-Aksoy] uzdoom@7ef6fa97, 5895f9b1, fa467073: a rolled or +SQUAREPIXELS sprite, unless +STRETCHPIXELS, with the map's pixel stretch undone.
 	float squareX, squareY;
 	if (ComputeSpriteSquarePixels((thing->renderflags & RF_ROLLSPRITE) != 0, (thing->renderflags2 & RF2_SQUAREPIXELS) != 0, (thing->renderflags2 & RF2_STRETCHPIXELS) != 0, glset.pixelstretch, squareX, squareY))
@@ -591,6 +601,8 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		dirY = FIXED2FLOAT(finesine[s.yaw >> ANGLETOFINESHIFT]);
 	}
 	SpriteEdges e = ComputeSpriteEdges(x, y, z, r, type == RF_WALLSPRITE, dirX, dirY);
+	// [Doruk-Aksoy] uzdoom@95b264bdb6: an +ISOMETRICSPRITES face sprite is drawn nearer the viewer by its radius times the square root of two.
+	if (type == RF_FACESPRITE && (thing->renderflags2 & RF2_ISOMETRICSPRITES)) ComputeIsometricPullIn(FIXED2FLOAT(thing->radius), dirX, dirY, e);
 
 	// [Doruk-Aksoy] A steady actor's clip lift and floor glow hold all through the tic, which the tic derive bakes.
 	const auto &floorPlane = thing->Sector->rc.floorplane;
@@ -599,7 +611,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		{ thing->PrevZ.Raw(), floorPlane.ZatPoint(thing->PrevX, thing->PrevY).Raw(), ceilingPlane.ZatPoint(thing->PrevX, thing->PrevY).Raw() },
 		{ thing->z.Raw(), floorPlane.ZatPoint(thing->x, thing->y).Raw(), ceilingPlane.ZatPoint(thing->x, thing->y).Raw() });
 	// [rc4l] GL scales the already scaled height once more here.
-	const float spriteheight = FIXED2FLOAT(scaleY) * r.height;
+	const float spriteheight = FIXED2FLOAT(scaleY) * r.height * isoScaleY;
 	const bool living = (thing->isPlayer || thing->flags3 & MF3_ISMONSTER || thing->inventory) &&
 		(thing->flags & MF_ICECORPSE || !(thing->flags & MF_CORPSE));
 	if (spriteheight > 0 && r_spriteclip > 0 && !(thing->flags2 & MF2_FLOATBOB) && type == RF_FACESPRITE &&
