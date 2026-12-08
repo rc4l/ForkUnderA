@@ -65,6 +65,8 @@
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
+#include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
+#include "features/testmobjz/computation/testmobjz_compute.h"	// [Kaori-Chani] its clip height
 #include "p_acs.h"	// [Kaori-Chani] ACS_IsCalledFromScript
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
@@ -2665,8 +2667,78 @@ static bool ghost_LineBlocks(const SnapBodyFlags & body, bool bProjectile, const
 	return ComputeOpeningBlocks(body, (double)open.top, bottom, z);
 }
 
+// [Kaori-Chani] A player's body: one with a player, or a mirror the wire names a player's.
+static bool ghost_PlayerBody(const AActor * pActor)
+{
+	return (pActor->player != NULL) || (zx::netsnapshot::MirrorPlayerNum(pActor) >= 0);
+}
+
+// [Kaori-Chani] Whether a projectile mirror stops at an actor as the server's missile would: their
+// flags, and itself and its shooter by pointer or by id, which a hidden legacy copy holds.
+static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const AActor * th)
+{
+	const AActor * const def = pMirror->GetDefault();
+	// [Kaori-Chani] A TObjPtr reads only on a non-const actor, as its barrier may clear it.
+	const AActor * const pShooter = const_cast<AActor *>(pMirror)->target;
+	const unsigned int * const pShooterMirror =
+		(pShooter != NULL) ? g_mirrorIdOf.CheckKey(pShooter) : NULL;
+	const unsigned int shooterId = (pShooterMirror != NULL) ? *pShooterMirror
+		: ((pShooter != NULL) ? (unsigned int)pShooter->NetID : 0);
+	SnapThingHit h;
+	memset(&h, 0, sizeof(h));
+	h.bSolid = (th->flags & MF_SOLID) != 0;
+	h.bShootable = (th->flags & MF_SHOOTABLE) != 0;
+	h.bNonShootable = (th->flags2 & MF2_NONSHOOTABLE) != 0;
+	h.bGhost = (th->flags3 & MF3_GHOST) != 0;
+	h.bSpectral = (th->flags4 & MF4_SPECTRAL) != 0;
+	h.bReflective = (th->flags2 & MF2_REFLECTIVE) != 0;
+	h.bSelf = (th == pMirror) || ((selfId != 0) && (th->NetID == selfId));
+	h.bShooter = (th == pShooter) || ((shooterId != 0) && (th->NetID == shooterId));
+	h.bThruActors = ((th->flags2 | def->flags2) & MF2_THRUACTORS) != 0;
+	// [Kaori-Chani] Unsettled here: ThruBits, a species pass, and two players' bodies while
+	// missiles pass allies.
+	const bool bThruBits = (def->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(def->ThruBits,
+		def->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
+	const bool bSpecies = (def->flags6 & (MF6_THRUSPECIES | MF6_MTHRUSPECIES)) != 0;
+	const bool bAllies = ((zadmflags & ZADF_SHOOT_THROUGH_ALLIES) != 0) && ghost_PlayerBody(th)
+		&& ((pShooter == NULL) || ghost_PlayerBody(pShooter));
+	h.bMayPass = bThruBits || bSpecies || bAllies;
+	h.bThruGhost = (def->flags2 & MF2_THRUGHOST) != 0;
+	h.bRipper = (def->flags2 & MF2_RIP) != 0;
+	h.bBounceActors = (def->BounceFlags & BOUNCE_Actors) != 0;
+	h.bSpectralMissile = (def->flags4 & MF4_SPECTRAL) != 0;
+	h.bHitOwner = (def->flags8 & MF8_HITOWNER) != 0;
+	return ComputeThingStops(h);
+}
+
+// [Kaori-Chani] A projectile mirror's path against an actor its trace returns: `best` moves to
+// where the path enters one the server's missile would stop at.
+static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
+	const AActor * th, const SnapGhostPose & pose, double & best)
+{
+	if ((th == NULL) || (ghost_ThingStops(pMirror, selfId, th) == false))
+		return;
+	const double F = 65536.0;
+	// [Kaori-Chani] A widened attack box needs a sight check the client can't make, so the body's.
+	const fixed_t hitRadius = th->AttackHitboxEnlarged() ? th->radius : th->GetAttackRadius();
+	const long long pass = th->projectilepassheight.Raw();
+	const long long attack = (pass > 0) ? th->GetAttackHeight().Raw() : 0;
+	// [Kaori-Chani] The lower of compat_missileclip's two heights, unsure being no stop.
+	const long long clipOn = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
+		th->height.Raw(), true);
+	const long long clipOff = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
+		th->height.Raw(), false);
+	const double clip = (double)((clipOn < clipOff) ? clipOn : clipOff);
+	SnapWallContact c;
+	if (ComputeThingContact(path, (double)th->x / F, (double)th->y / F, (double)hitRadius / F,
+		th->GetAttackSides(), (double)th->z - (double)pMirror->height, (double)th->z + clip, best,
+		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c))
+		best = c.s;
+}
+
 // How far an extrapolated ghost goes before its box touches a wall, negative
 // if nothing blocks within its cap (ghostactor.md).
+// [Kaori-Chani] For a projectile, or an actor the server's missile would stop at.
 static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 {
 	const double F = 65536.0;
@@ -2678,12 +2750,16 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 		return -1.0f;
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
 		return -1.0f;
-	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does.
-	if (def->fua_flags & FUAF_CANBURROWWALLS)
-		return -1.0f;
 	// A projectile by default or by the wire's bits, except a monster.
 	const bool bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
 		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
+	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does, but
+	// still stops at an actor.
+	const bool bLines = (def->fua_flags & FUAF_CANBURROWWALLS) == 0;
+	if ((bLines == false) && (bProjectile == false))
+		return -1.0f;
+	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int selfId = (pSelfId != NULL) ? *pSelfId : 0;
 	SnapBodyFlags body;
 	body.bNoBlockMonst = (def->flags3 & MF3_NOBLOCKMONST) != 0;
 	body.bFloat = (def->flags & MF_FLOAT) != 0;
@@ -2696,13 +2772,17 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 
 	++g_wallTraces;
 	FPathTraverse it(pose.ox, pose.oy, pose.ox + (fixed_t)(path.dx * path.traceLen * F),
-		pose.oy + (fixed_t)(path.dy * path.traceLen * F), PT_ADDLINES);
+		pose.oy + (fixed_t)(path.dy * path.traceLen * F),
+		(bLines ? PT_ADDLINES : 0) | (bProjectile ? PT_ADDTHINGS : 0));
 	double best = -1.0;
 	intercept_t * in;
 	while ((in = it.Next()) != NULL)
 	{
 		if (in->isaline == false)
+		{
+			ghost_ThingStop(path, pActor, selfId, in->d.thing, pose, best);
 			continue;
+		}
 		const line_t * const ld = in->d.line;
 		SnapWallContact c;
 		if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,

@@ -138,7 +138,9 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its class's flags (`ghost_WallStop`, traced once per record), except a class that burrows walls
-   (`FUAF_CANBURROWWALLS`), as the server's missile goes through; every pose then passes through
+   (`FUAF_CANBURROWWALLS`), as the server's missile goes through. A projectile's stops too where
+   its path enters an actor the server's missile would stop at (`ghost_ThingStop`), the nearest
+   the trace returns; every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
@@ -158,7 +160,9 @@ rather than the previous frame's:
    `ComputeSweepLine`), and whether that line's flags or opening stop a body with the class's
    flags and the mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`);
    `ghost_WallStop` walks the lines and `ghost_LineBlocks` reads their flags, the opening and the
-   railing hack. `smooth_compute` is the
+   railing hack. For a projectile it walks the actors too: `ghost_ThingStops` reads their flags
+   and its own into `ComputeThingStops`, and `ghost_ThingStop` their hit shapes into
+   `ComputeThingContact`. `smooth_compute` is the
    smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
 8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
