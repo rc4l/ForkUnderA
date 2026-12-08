@@ -16,16 +16,19 @@ export const GUNNER = "ZxAimGunner", GUNNER_ED = 20478, GUNNER_TID = 26;
 export const ROCKET = "ZxAimRocket", POST = "ZxAimPost", POST_ED = 20479, SHOT = "ZxAimShot";
 export const ROCKET_RADIUS = 6, POST_RADIUS = 10, SPEED = 10;
 // [Kaori-Chani] The rocket leaves SIDE units to the gunner's right and flies east to the post, so
-// from where it dies the gunner stands 45 degrees off the line back along its flight.
+// from where it dies the gunner bears 135 degrees.
 export const GUNNER_SPOT = [128, 256], SIDE = 48, POST_SPOT = [192, 208];
+// [Kaori-Chani] Where a rocket dies, short of the post by both radii, for a machine showing none.
+export const DEATH_SPOT = [POST_SPOT[0] - POST_RADIUS - ROCKET_RADIUS, POST_SPOT[1]];
+// [Kaori-Chani] The shot's speed, as P_SpawnMissileXYZ turns a missile to its velocity.
+export const SHOT_SPEED = 4;
 // [Kaori-Chani] The rockets the gunner fires, and the tics between them.
 export const VOLLEY = 4, GAP_TICS = 35;
 // [Kaori-Chani] How long a death stands, past the read, and the sprite it stands in.
 export const DEATH_TICS = 350, DEATH_SPRITE = "MISLB";
 // [Kaori-Chani] The server's tics from the wake to the read: the volley and a margin.
 export const READ_TICS = (VOLLEY - 1) * GAP_TICS + 35;
-// [Kaori-Chani] How far a shot's angle may stand off the bearing to the gunner, which a shot aimed
-// back along the flight misses by 45.
+// [Kaori-Chani] How far a shot's angle may stand off the bearing to the gunner from its death.
 export const AIM_TOLERANCE = 10;
 // [Kaori-Chani] A round trip of about 14 tics, so each hit comes while the enter is still re-sent.
 export const LAG = "200,200";
@@ -34,7 +37,7 @@ const fire = `    TROO F 1 A_SpawnProjectile("${ROCKET}", 32, ${SIDE}, 0, CMF_AI
   + `    TROO A ${GAP_TICS - 1}\n`;
 
 // [Kaori-Chani] The rocket does no damage, so the post stands for the whole volley, and its shot
-// stands where it was spawned, turned to whatever it was aimed at.
+// flies a tic, turned to whatever it was aimed at, then stops (a spawn state's action never runs).
 export const DECORATE = `
 Actor ${GUNNER} ${GUNNER_ED}
 {
@@ -95,11 +98,12 @@ Actor ${SHOT}
   +NOINTERACTION
   +MISSILE
   +NOCLIP
-  Speed 0
+  Speed ${SHOT_SPEED}
   States
   {
   Spawn:
-    TNT1 A 3000
+    TNT1 A 0
+    TNT1 A 3000 A_Stop
     Stop
   }
 }
@@ -131,27 +135,37 @@ export function buildTargetPk3() {
   ]);
 }
 
-// [Kaori-Chani] How far a shot's angle stands off the bearing from it to the gunner, in degrees.
-export function aimOff(r) {
-  const bearing = Math.atan2(GUNNER_SPOT[1] - r.y, GUNNER_SPOT[0] - r.x) * (180 / Math.PI);
-  return Math.abs((((r.angle - bearing) % 360) + 540) % 360 - 180);
+// [Kaori-Chani] How far an angle stands off the bearing to the gunner from `from`, in degrees.
+export function aimOff(angle, from) {
+  const bearing = Math.atan2(GUNNER_SPOT[1] - from[1], GUNNER_SPOT[0] - from[0]) * (180 / Math.PI);
+  return Math.abs((((angle - bearing) % 360) + 540) % 360 - 180);
 }
 
-// [Kaori-Chani] One machine's rockets standing in their death, its shots aimed at the gunner, and
-// the furthest off of those aimed elsewhere, null for none.
+// [Kaori-Chani] The death a shot was spawned at: its machine's nearest, or DEATH_SPOT for none.
+export function deathOf(shot, deaths) {
+  let from = DEATH_SPOT, nearest = Infinity;
+  for (const d of deaths) {
+    const far = Math.hypot(d.x - shot.x, d.y - shot.y);
+    if (far < nearest) [from, nearest] = [[d.x, d.y], far];
+  }
+  return from;
+}
+
+// [Kaori-Chani] One machine's rockets standing in their death, its shots aimed at the gunner from
+// theirs, and the furthest off of those aimed elsewhere, null for none.
 export function aimCounts(rows) {
-  let deaths = 0, aimed = 0, off = 0, worst = null;
+  const dead = (rows || []).filter((r) => (r.c === ROCKET) && (r.sprite === DEATH_SPRITE));
+  let aimed = 0, off = 0, worst = null;
   for (const r of rows || []) {
-    if ((r.c === ROCKET) && (r.sprite === DEATH_SPRITE)) deaths += 1;
     if (r.c !== SHOT) continue;
-    const d = aimOff(r);
+    const d = aimOff(r.angle, deathOf(r, dead));
     if (d <= AIM_TOLERANCE) aimed += 1;
     else {
       off += 1;
       worst = (worst === null) ? d : Math.max(worst, d);
     }
   }
-  return { deaths, aimed, off, worst };
+  return { deaths: dead.length, aimed, off, worst };
 }
 
 // [Kaori-Chani] The server's faults: a volley that didn't all die at the post, or a shot, which
@@ -164,8 +178,8 @@ export function serverFaults({ deaths, aimed, off }) {
   return faults;
 }
 
-// [Kaori-Chani] A client's faults: aimed shots other than one a server death, or any shot aimed
-// elsewhere, as one aimed back along its flight for a target lost.
+// [Kaori-Chani] A client's faults: aimed shots other than one a server death, as a death whose
+// target is lost spawns none, or any shot aimed elsewhere.
 export function clientFaults({ aimed, off, worst }, deaths) {
   const faults = [];
   if (aimed !== deaths)
