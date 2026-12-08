@@ -68,10 +68,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
     name, so without the leave a client's mirror holds its last frame for good (`netresethide`).
     Since Phase 6 step 3c2 it leaves out a level-spawned `ALLOWCLIENTSPAWN` thing too, which every
-    client spawns itself and stock's full update skips (`sv_main.cpp`): a stack point, and a
-    map-placed dynamic light, whose mirror stood beside the client's own and never lit, as a mirror
-    never runs `PostBeginPlay` (`netskybox`'s light, one row a machine). A sky viewpoint is not one:
-    only `StackPoint` carries the flag.
+    client spawns itself and stock's full update skips (`sv_main.cpp`): a stack point, whose mirror
+    stood beside the client's own (`netstackpoints`). A sky viewpoint is not one: only `StackPoint`
+    carries the flag. A map-placed dynamic light carries it but never had a mirror, as
+    `network.cpp` gives no `DynamicLight` class a network index, so the leave only spares its
+    capture.
   - A mirror's `BeginPlay` runs at tid 0 and net id 0, where `ASkyViewpoint::BeginPlay` takes an
     empty default skybox, so `ghost_CreateMirror` puts the default back around the spawn. Since
     Phase 6 step 3c2 the client keeps the server's default by net id (`TakeDefaultSkybox`, from
