@@ -569,6 +569,14 @@ static FFlagDef DynamicLightFlagDefs[] =
 {
 	DEFINE_FLAG(LF, ATTENUATE, ADynamicLight, lightflags),
 	DEFINE_FLAG(LF, SPOT, ADynamicLight, lightflags),
+	// [Doruk-Aksoy] The rest of UZDoom's dynlights.zs flags, the first three on the MF4 bits GLDEFS sets.
+	DEFINE_FLAG2(MF4_SUBTRACTIVE, SUBTRACTIVE, ADynamicLight, flags4),
+	DEFINE_FLAG2(MF4_ADDITIVE, ADDITIVE, ADynamicLight, flags4),
+	DEFINE_FLAG2(MF4_DONTLIGHTSELF, DONTLIGHTSELF, ADynamicLight, flags4),
+	DEFINE_FLAG(LF, NOSHADOWMAP, ADynamicLight, lightflags),
+	DEFINE_FLAG(LF, DONTLIGHTACTORS, ADynamicLight, lightflags),
+	DEFINE_FLAG(LF, DONTLIGHTOTHERS, ADynamicLight, lightflags),
+	DEFINE_FLAG(LF, DONTLIGHTMAP, ADynamicLight, lightflags),
 };
 
 static const struct FFlagList { const PClass *Type; FFlagDef *Defs; int NumDefs; } FlagLists[] =

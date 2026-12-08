@@ -22,6 +22,11 @@ export const STATIONS = [
       height: HIGH, differs: true, floor: 0.3 }] },
   // [Doruk-Aksoy] Flagged pillars at three heights, which the fade sides thin by height.
   { name: "fade", pillars: [16, 64, 112].map((height) => ({ props: [FLOAT, "+CASTSPRITESHADOW"], plain: [FLOAT], height, differs: true })) },
+  // [Doruk-Aksoy] Casters shown as nothing (a TNT1 frame, alpha 0 translucent and additive) cast nothing, where their visible twins cast one.
+  { name: "hide", pillars: [
+    { props: [FLOAT, "+CASTSPRITESHADOW"], plain: [FLOAT, "+CASTSPRITESHADOW"], states: ["TNT1 A -1", "Stop"], plainStates: ["ELEC A -1", "Stop"], height: HIGH, differs: true },
+    { props: [FLOAT, "+ISMONSTER", "RenderStyle Translucent", "Alpha 0"], plain: [FLOAT, "+ISMONSTER", "RenderStyle Translucent", "Alpha 1"], height: HIGH, differs: true },
+    { props: [FLOAT, "+CASTSPRITESHADOW", "RenderStyle Add", "Alpha 0"], plain: [FLOAT, "+CASTSPRITESHADOW", "RenderStyle Add", "Alpha 1"], height: HIGH, differs: true, floor: 0.3 }] },
 ];
 
 const LOOK = { prefix: "ZxShadow", firstNum: 15140 };
@@ -37,13 +42,14 @@ const FADE = { ...ALWAYS, r_actorspriteshadowfadeheight: 128 };
 
 // [Doruk-Aksoy] Each pillar's box and its shadow's, ours within 0.4 of UZDoom, and where a shadow `differs` UZDoom without it at least `floor` off; the fade station's shadows also between the fade sides, those fading against UZDoom's unfaded.
 function buildBoxes() {
-  const boxes = stationBoxes(STATIONS.slice(0, 2)).MAP01;
-  for (const st of STATIONS.slice(0, 2))
+  const judged = STATIONS.filter((st) => st.name !== "fade");
+  const boxes = stationBoxes(judged).MAP01;
+  for (const st of judged)
     st.pillars.forEach((pl, p) => {
       boxes[`${st.name}${p}-shadow`] = { box: shadowBox(p), vantage: st.name, ceiling: 0.4 };
       if (pl.differs) boxes[`${st.name}${p}-feat`] = { box: shadowBox(p), vantage: st.name, pair: ["uz", "plain"], floor: pl.floor ?? 0.6 };
     });
-  STATIONS[2].pillars.forEach((pl, p) => {
+  STATIONS.find((st) => st.name === "fade").pillars.forEach((pl, p) => {
     boxes[`fade${p}`] = { box: shadowBox(p), vantage: "fade", ceiling: 0.4 };
     boxes[`fade${p}-faded`] = { box: shadowBox(p), vantage: "fade", pair: ["uzfade", "vkfade"], ceiling: 0.4 };
     boxes[`fade${p}-feat`] = { box: shadowBox(p), vantage: "fade", pair: ["uz", "plain"], floor: 0.6 };

@@ -769,7 +769,8 @@ test("a template pictures UZDoom, then ours at UZDoom's tic for each vantage whe
   const asked = [], taken = [];
   const uzdoomFrames = (o) => { asked.push(o); return { files: { a: grey(10), b: grey(10) }, tics: { a: 80, b: 100 } }; };
   const pins = [], atTics = [];
-  const engine = async ({ side, pinned }, body) => { assert.deepEqual(side.launchCvars, OURS_BESIDE_UZDOOM); pins.push(pinned); return body({}); };
+  const launched = [];
+  const engine = async ({ side, pinned, wadPath }, body) => { assert.deepEqual(side.launchCvars, OURS_BESIDE_UZDOOM); pins.push(pinned); launched.push(wadPath); return body({}); };
   const take = async (c, exe, tag, at, side, tic, atTic) => { taken.push([tag, tic]); atTics.push(atTic); return tag.endsWith("_a_vk") ? grey(10) : tag.endsWith("_b_vk") ? grey(90) : null; };
   try {
     const opts = { name: "tt", wad: Buffer.from("PWAD"), maps: ["MAP01"], vantages: [{ name: "a", at: { x: 1, y: 2 } }, { name: "b", at: { x: 3, y: 4 } }],
@@ -795,6 +796,10 @@ test("a template pictures UZDoom, then ours at UZDoom's tic for each vantage whe
     assert.match(path.basename(asked[0].filePath), /^fua-tt-uz-[0-9a-f]{10}-template\.wad$/, "a UZDoom side with its own wad loads that one");
     assert.equal(fs.readFileSync(asked[0].filePath, "latin1"), "PWAD-uz");
     assert.equal(asked[0].side.wad, undefined);
+    launched.length = 0;
+    await compareTemplate({ ...opts, sides: [{ name: "uz", uzdoom: true }, { name: "vk", wad: Buffer.from("PWAD-vk") }] }, { uzdoomFrames, engine, take });
+    assert.match(path.basename(launched[0]), /^fua-tt-vk-[0-9a-f]{10}-template\.wad$/, "a side of ours with its own wad loads that one");
+    assert.equal(fs.readFileSync(launched[0], "latin1"), "PWAD-vk");
     const none = await compareTemplate(opts, { uzdoomFrames: () => { throw new Error("no UZDoom at x"); }, engine, take });
     assert.deepEqual(none, { lines: ["FAIL MAP01: no UZDoom at x"], failed: 1 });
   } finally { if (before === undefined) delete process.env.FUACTL_ENGINE; else process.env.FUACTL_ENGINE = before; }

@@ -408,6 +408,12 @@ uzdoom@211a7f2569, fbcf2033c6, fac7c7a31c) with their colour blend factors, `Ren
 `+CASTSPRITESHADOW`, `+NOSPRITESHADOW` and the `r_actorspriteshadow` settings (uzdoom@5446a1a355): drawn by
 `features/sprites`, whose README has them.
 
+## Light class flags
+
+`+DYNAMICLIGHT.SUBTRACTIVE`, `ADDITIVE`, `DONTLIGHTSELF`, `NOSHADOWMAP`, `DONTLIGHTACTORS`, `DONTLIGHTOTHERS` and
+`DONTLIGHTMAP` beside `ATTENUATE` and `SPOT` (uzdoom@31fa78d7c9): the light's own flags, in `features/dynlights`, whose
+README has them.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its

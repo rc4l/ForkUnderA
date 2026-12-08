@@ -31,6 +31,10 @@
 <code>+ZDOOMTRANS</code>, <code>+FLIPSPRITEOFFSETX</code>, <code>+FLIPSPRITEOFFSETY</code>, <code>+FLATSPRITE</code>, <code>+WALLSPRITE</code>,
 <code>+INTERPOLATEANGLES</code>, <code>+DONTINTERPOLATE</code>, <code>+INTERPOLATESCALE</code>, <code>+INTERPOLATEALPHA</code>, <code>+MASKROTATION</code>,
 <code>+ABSMASKANGLE</code>, <code>+ABSMASKPITCH</code>, <code>+ANGLEDROLL</code>, <code>+CASTSPRITESHADOW</code>, <code>+NOSPRITESHADOW</code></p>
+<p><strong>DynamicLight</strong> flags</p>
+<p><code>+DYNAMICLIGHT.SUBTRACTIVE</code>, <code>+DYNAMICLIGHT.ADDITIVE</code>, <code>+DYNAMICLIGHT.DONTLIGHTSELF</code>, <code>+DYNAMICLIGHT.ATTENUATE</code>,
+<code>+DYNAMICLIGHT.NOSHADOWMAP</code>, <code>+DYNAMICLIGHT.DONTLIGHTACTORS</code>, <code>+DYNAMICLIGHT.SPOT</code>, <code>+DYNAMICLIGHT.DONTLIGHTOTHERS</code>,
+<code>+DYNAMICLIGHT.DONTLIGHTMAP</code></p>
 <h1 id="render-flags">Render flags</h1>
 <h2 id="availability">Availability</h2>
 <blockquote>
@@ -173,7 +177,13 @@ DEHACKED patch kept the flag on a thing it changed, and <code>3</code> unless a 
 (the default) for <code>+CASTSPRITESHADOW</code> actors only, and <code>2</code> for every monster and player too, unless one is
 <code>+NOSPRITESHADOW</code> or drawn in an additive, subtractive or colour style. Shadows are drawn within
 <code>r_actorspriteshadowdist</code> (1500) of the view. Above <code>0</code>, <code>r_actorspriteshadowfadeheight</code> fades a shadow out as its actor
-rises that far above the floor. Neither a model, a flat sprite nor a wall sprite casts one.</p>
+rises that far above the floor. Neither a model, a flat sprite nor a wall sprite casts one, and an actor that shows
+nothing (a <code>TNT1</code> frame, <code>+INVISIBLE</code>, or an alpha its style draws as nothing) casts none.</p>
+<p>A class derived from <code>PointLight</code> or another light takes the <code>DYNAMICLIGHT.</code> flags, as GLDEFS light blocks
+take the tags of the same names. <code>SUBTRACTIVE</code> darkens what it reaches, <code>ADDITIVE</code> adds its light after the texture,
+<code>DONTLIGHTACTORS</code> lights walls and flats but no sprite, model or particle, <code>DONTLIGHTMAP</code> lights actors but no wall,
+flat or decal, <code>DONTLIGHTOTHERS</code> lights only the actor carrying it, and <code>DONTLIGHTSELF</code> every actor but that one.
+<code>NOSHADOWMAP</code> is kept and does nothing, since lights cast no shadow maps here.</p>
 <h2 id="examples">Examples</h2>
 <pre><code>// A signpost seen only from the front half, leaning forward the way it faces whichever side it is seen from.
 actor LeaningSign
@@ -322,6 +332,12 @@ actor ShadowDrone
         SKUL AB 6 Bright
         Loop
     }
+}
+</code></pre>
+<pre><code>// A red light for a glowing pickup: it colours monsters walking past, not the floor around it.
+actor GlowLight : PointLight 15000
+{
+    +DYNAMICLIGHT.DONTLIGHTMAP
 }
 </code></pre>
 <h2 id="implementation-notes">Implementation notes</h2>

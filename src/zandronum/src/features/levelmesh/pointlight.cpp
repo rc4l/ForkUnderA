@@ -2,7 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/levelmesh/pointlight.h"
-#include "features/dynlights/computation/shouldlight_compute.h"   // [Doruk-Aksoy] ComputeShouldLightActor
+#include "features/dynlights/computation/shouldlight_compute.h"   // [Doruk-Aksoy] ComputeShouldLightActor, ComputeShouldLightDecal
 #include "features/dynlights/computation/spotlight_compute.h"   // [Doruk-Aksoy] ComputeSpotFactor
 #include "features/gamecopy/actors.h"   // [rc4l] ActorRecord
 #include "features/gamecopy/lights.h"   // [rc4l] the light records and each subsector's light list
@@ -34,7 +34,7 @@ void PointLight(fixed_t x, fixed_t y, fixed_t z, subsector_t *subsec, const void
 		const bool carriesIt = light.target == self;
 		const bool lit = actor
 			? zx::dynlights::ComputeShouldLightActor({ light.dontLightSelf, light.dontLightOthers, light.dontLightActors }, carriesIt)
-			: !(light.dontLightSelf && carriesIt);
+			: zx::dynlights::ComputeShouldLightDecal(light.dontLightSelf, light.dontLightMap, carriesIt);
 		if (!lit) continue;
 		const float dist = FVector3(FIXED2FLOAT(x - light.x), FIXED2FLOAT(y - light.y), FIXED2FLOAT(z - light.z)).Length();
 		const float radius = light.radius * r_lights_size;

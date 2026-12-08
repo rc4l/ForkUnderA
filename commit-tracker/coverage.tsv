@@ -15933,7 +15933,7 @@ b218b8de6a71d14d7a17733bf193d519436cc18c	2022-05-23T13:52:30Z	- removed the unus
 f1ad0961be5036fd93851266c9299e72e51e3102	2022-05-29T15:58:06Z	- remove `m_filter` and simplify related code	pending		/
 0c3840fe62762d02e8fdaf5721b6aca5708a2074	2022-05-29T15:58:06Z	- remove m_filter from the menu as well	pending		/
 d6516f5c3b35d5d45cec8a79ea051a0e5d997096	2022-05-31T07:09:42Z	Relative Includes for ZScript	pending		/
-31fa78d7c9b111a341018071d42bcd7b22c0cd61	2022-05-31T07:12:59Z	Added the following GL Light flags: - `DontLightOthers`: Acts as the inverse of `DontLightSelf`, where it won't light actors that aren't the owner. - `DontLightMap`: The light doesn't affect the map.	pending		/
+31fa78d7c9b111a341018071d42bcd7b22c0cd61	2022-05-31T07:12:59Z	Added the following GL Light flags: - `DontLightOthers`: Acts as the inverse of `DontLightSelf`, where it won't light actors that aren't the owner. - `DontLightMap`: The light doesn't affect the map.	adapted	DONTLIGHTOTHERS and DONTLIGHTMAP for GLDEFS and as DECORATE +DYNAMICLIGHT. flags; DONTLIGHTMAP keeps walls, flats and decals unlit (scene shader kind bit 16)	5ebfc2d07c33c6c83f80086287f7ff28dca667c4
 bf6849d1844fe54df4c3ed057e09c36325c09a54	2022-05-31T07:12:59Z	This was missing in the commit.	pending		/
 6f4f38a34bd7055478ac9540fff77d8e209f9de0	2022-05-31T07:51:24Z	Initial work on documenting ZScript intrinsics	pending		/
 1801b2ee584f0d37a3a0d0ed705b569171ddb51c	2022-05-31T07:51:24Z	Add documentation about a few more things	pending		/

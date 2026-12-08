@@ -158,7 +158,7 @@ export function ComputeOursPinnedTics(vantages) {
 }
 
 // [rc4l] Build the wad, capture every map at every vantage from each side, and judge; returns { lines, failed }.
-// [Doruk-Aksoy] A UZDoom side is pictured by uzdoomVantageFrames, from its own `wad` when it has one, and with pinTics each of ours is pictured at UZDoom's map tic for its vantage.
+// [Doruk-Aksoy] Any side plays its own `wad` when it has one; a UZDoom side is pictured by uzdoomVantageFrames, and with pinTics each of ours is pictured at UZDoom's map tic for its vantage.
 export async function compareTemplate({ name, wad, maps, vantages, boxes, sides = UZDOOM_VS_OURS, iwad = FREEDOOM2, port = 7796,
   size = [1280, 720], pinTics = false }, { uzdoomFrames = uzdoomVantageFrames, engine = withEngine, take = grab } = {}) {
   const exe = slashed(resolveEngine());
@@ -170,14 +170,14 @@ export async function compareTemplate({ name, wad, maps, vantages, boxes, sides 
     let tics = pinTics && !sides.some((s) => s.uzdoom) ? ComputeOursPinnedTics(vantages) : null;
     try {
       for (const side of ComputeMatchedSides(sides)) {
+        const filePath = side.wad ? writeTemplateFile(`${name}-${side.name}`, side.wad) : wadPath;
         if (side.uzdoom) {
-          const filePath = side.wad ? writeTemplateFile(`${name}-${side.name}`, side.wad) : wadPath;
           const got = uzdoomFrames({ name, filePath, iwad, map, vantages, side: ComputeUzdoomSide(side, pinTics), size });
           for (const v of vantages) (frames[v.name] ||= {})[side.name] = decodePNG(got.files[v.name]);
           if (pinTics) tics = got.tics;
           continue;
         }
-        await engine({ port, map, iwad, wadPath, side, size, pinned: !!tics }, async (c) => {
+        await engine({ port, map, iwad, wadPath: filePath, side, size, pinned: !!tics }, async (c) => {
           for (const [i, v] of vantages.entries()) {
             const tic = tics ? tics[v.name] ?? null : null;
             if (tics && tic === null) throw new Error(`UZDoom logged no tic for ${v.name}`);

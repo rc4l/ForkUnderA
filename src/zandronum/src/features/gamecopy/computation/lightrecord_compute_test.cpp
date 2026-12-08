@@ -25,7 +25,7 @@ struct FakeLight
 	int red = 255, green = 128, blue = 0;
 	float intensity = 1;
 	bool active = true, subtractive = false, additive = false, dontLightSelf = false;
-	bool dontLightActors = false, dontLightOthers = false, attenuated = false, spot = true;
+	bool dontLightActors = false, dontLightOthers = false, dontLightMap = false, attenuated = false, spot = true;
 	float spotDirection[3] = { 0, 1, 0 };
 	float spotCosInner = 0.9f, spotCosOuter = 0.8f;
 	std::vector<unsigned> links = { 1, 2, 3 };
@@ -52,7 +52,7 @@ TEST(LightRecordCompute, EachMemberAChangeLeavesDifferentIsNamed)
 		{ "intensity", [](FakeLight &l) { l.intensity = 0.5f; } }, { "active", [](FakeLight &l) { l.active = false; } },
 		{ "subtractive", [](FakeLight &l) { l.subtractive = true; } }, { "additive", [](FakeLight &l) { l.additive = true; } },
 		{ "dontLightSelf", [](FakeLight &l) { l.dontLightSelf = true; } }, { "dontLightActors", [](FakeLight &l) { l.dontLightActors = true; } },
-		{ "dontLightOthers", [](FakeLight &l) { l.dontLightOthers = true; } }, { "attenuated", [](FakeLight &l) { l.attenuated = true; } },
+		{ "dontLightOthers", [](FakeLight &l) { l.dontLightOthers = true; } }, { "dontLightMap", [](FakeLight &l) { l.dontLightMap = true; } }, { "attenuated", [](FakeLight &l) { l.attenuated = true; } },
 		{ "spot", [](FakeLight &l) { l.spot = false; } }, { "links", [](FakeLight &l) { l.links.push_back(9); } },
 		{ "spotDirection[0]", [](FakeLight &l) { l.spotDirection[0] = 1; } }, { "spotDirection[1]", [](FakeLight &l) { l.spotDirection[1] = 0; } },
 		{ "spotDirection[2]", [](FakeLight &l) { l.spotDirection[2] = 1; } }, { "spotCosInner", [](FakeLight &l) { l.spotCosInner = 0.5f; } },
