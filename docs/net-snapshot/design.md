@@ -1055,28 +1055,49 @@ mirrors a frame, so 3D floors and step-ups are ignored. The POSE is clamped, not
 movement test relinks every frame. A rising pose is clamped to the ceiling plane the same way.
 
 **Walls are clamped on the extrapolation's own path.** Both wire-velocity exits put it in the pose:
-origin (the last x/y record), Z acceleration, cap. The mirror traces it once per record
-(`FPathTraverse`, cached per id on origin, velocity, acceleration and cap) over the exit's cap plus
-the box's half-diagonal, and stops the pose at the nearest contact with a line that blocks its class,
-at the height the path reaches there. **Contact is `PIT_CheckLine`'s own test swept along the path**:
-the square box overlaps the line's bounding box AND straddles the line. The infinite line alone stopped
-a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a rocket at 10°).
-Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from the class
-defaults, since the mirror is `MF_NOCLIP`; the wire's missile bits count only for a non-monster, as a
-monster's mean a skull charge. Polyobject lines are seen. Not seen, each only missing a clamp: 3D
-floors and 3D midtextures (`P_LineOpening` without an actor), lines the box clips without the centre
-crossing them, a low wall cleared at contact that the path falls into while still straddling it
-(blocking is tested once, at contact), and a door moving under a cached trace. The x/y cell branch
-carries no path; it is already bounded to half a unit. Cost on Complex Doom: ~540 traces per 5 s
-against ~850 frames of ~340 mirrors, ghost frame 0.18 ms.
+origin (the last x/y record), Z acceleration, cap. Once per record (cached per id on origin,
+velocity, acceleration and cap) the mirror walks the lines in the blockmap box its own box sweeps
+(`ComputeSweptBox`), a block's length at a time, over the exit's cap plus the box's half-diagonal,
+and stops the pose at the nearest contact with a line that blocks its class, at the height the path
+reaches there. The walk is the box's, as the server's missile finds its lines, so a line the box
+clips beside its centre counts; a zero radius takes the centre's crossing (`ComputeCentreCrossing`).
+A line the box already overlaps at the origin counts only where the centre crosses it, as a record
+leaves the server's missile clear of a line, its rounding aside, and a missile flying beside a wall
+would otherwise stop where it was last sent. **Contact is `PIT_CheckLine`'s own test swept along the
+path**: the square box overlaps the line's bounding box AND straddles the line. The infinite line
+alone stopped a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a
+rocket at 10°). Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from
+the class defaults, since the mirror is `MF_NOCLIP`; the wire's missile bits count only for a
+non-monster, as a monster's mean a skull charge. Polyobject lines are seen. Not seen, each only
+missing a clamp: 3D floors and 3D midtextures (`P_LineOpening` without an actor), a low wall cleared
+at contact that the path falls into while still straddling it (blocking is tested once, at contact),
+and a door moving under a cached trace. The x/y cell branch carries no path; it is already bounded
+to half a unit. Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost
+frame 0.18 ms, measured on the centre line's trace.
 
-**A projectile stops at actors too** (Phase 6 step 3c2). For one, the same trace walks the actors,
-and the nearest that `PIT_CheckThing`'s missile branch would stop at (`ComputeThingStops`) clamps
-the pose where the path enters its box or polygon hit shape, at a height the arc takes there
-(`ComputeThingContact`). A path that starts inside an actor passes it, since the server's missile
-would have stopped there already. Itself and its shooter are known by pointer or by id, so a hidden
-legacy copy counts as them. A speed-50 missile at 150 ms reached 40-58 units past a barrel's near
-edge before, and passes `netovershoot`'s 8 now; what it still misses is in §9.3's known limits.
+**A projectile stops at actors too** (Phase 6 step 3c2). For one, a second walk takes the actors in
+the same swept box, so one its box grazes beside its centre counts, and the nearest that
+`PIT_CheckThing`'s missile branch would stop at (`ComputeThingStops`) clamps the pose at the first
+point of the crossing where the arc's height lies within the actor's (`ComputeThingContact`,
+`ComputeBandEntry`), not only at its entry. A path that starts inside an actor passes it, since the
+server's missile would have stopped there already. Itself and its shooter are known by pointer or by
+id, so a hidden legacy copy counts as them. The actors are walked once a tic, as one may move into
+the path between records, and the one it stops at is met again each frame where it stands then, so a
+target coming toward the missile stops it where it is; the nearer of the lines' stop and the actors'
+clamps (`ComputeNearerStop`).
+
+The server's passes are followed. Two missiles that may both be burrowing pass, a mirror's class
+burrow flags standing in for its run, which never reaches the client. One body passes by
+features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
+the missile has `+HITOWNER`. Shoot-through-allies passes two players by their teams, as `IsTeammate`
+does (`ComputeAlliesPass`). A class overriding `SpecialMissileHit` flies on
+(`ComputeOverridesMissileHit`), as its override may let it. Where the client is unsure it flies on:
+with no shooter known, an actor in a stick chain, and an actor some shooter could be an ally of;
+with one player and another actor, a player on a team or two friendlies.
+
+A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
+`netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
+moving target. What it still misses is in §9.3's known limits.
 
 **Losing the bit instantly is deliberate.** Latching it cut class changes in flight from ~2,300 a
 window to ~400 and made tracers visibly worse: `A_Tracer` re-aims one tic in four, so they were
@@ -2716,25 +2737,16 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
   spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
   as stock clients had none.
 
-**A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop,
-or makes one the server's missile wouldn't:
-- **A graze is missed.** `FPathTraverse` returns an actor only where the trace line crosses its own
-  box, so a path that would touch it only within the projectile's radius flies on.
-- **The height is judged at the entry.** An arc that rises over the actor, or drops onto it, past
-  the point where it entered is judged there.
-- **The stop is per record.** An actor that moves after the record leaves the stop where it was,
-  until the next record.
-- **Rules a client can't settle let it fly on:** ThruBits, either species flag, and two players'
-  bodies while missiles pass allies. The mirror flies on until the record turns it.
-- **Two passes aren't followed:** two burrowing missiles (features/burrow), and an actor with what
-  rides it (features/sticky's one body). The server's missile passes both, but the mirror stops.
-- **A `SpecialMissileHit` override can't be read,** so the mirror takes the default.
+**A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
+makes one the server's missile wouldn't:
+- **Rules a client can't settle let it fly on:** ThruBits and either species flag. The mirror flies
+  on until the record turns it.
 - **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
   and the actor's chance, so the mirror flies on until the record turns it.
-- **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its
-  class is, and below it the hidden legacy copy is. Only under the dev-mode
-  `fua_csnap_mirror_link 0`, which links a mirror only while it is solid in the collide band, is a
-  shootable actor that isn't solid, or one out of the band, passed.
+- **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class
+  is, and below it the hidden legacy copy is. Only under the dev-mode `fua_csnap_mirror_link 0`,
+  which links a mirror only while it is solid in the collide band, is a shootable actor that isn't
+  solid, or one out of the band, passed.
 
 **Legacy, upstream's gaps (Phase 6 step 8).**
 - A legacy server never sends an `A_ChangeFlag` change to the effects byte: `FlagSetOf` has no set

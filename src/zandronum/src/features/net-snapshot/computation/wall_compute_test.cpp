@@ -110,7 +110,7 @@ TEST(SnapshotWall, ContactTouchesAWallAndTakesTheHeightOnItsArc)
 {
 	const SnapWallPath p = walltest_Path();
 	SnapWallContact c;
-	ASSERT_TRUE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, 0.4, -1.0, 8.0, 2.0, -1.0, c));
+	ASSERT_TRUE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, -1.0, 8.0, 2.0, -1.0, c));
 	EXPECT_NEAR(40.0, c.s, 1e-6);
 	EXPECT_NEAR(50.0, c.px, 1e-9);
 	EXPECT_NEAR(0.0, c.py, 1e-9);
@@ -125,41 +125,91 @@ TEST(SnapshotWall, ContactIgnoresWhatIsNoNearerOrOutOfReach)
 {
 	const SnapWallPath p = walltest_Path();
 	SnapWallContact c;
-	EXPECT_FALSE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, 0.4, 40.0, 0.0, 0.0, 0.0, c));
-	EXPECT_TRUE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, 0.4, 41.0, 0.0, 0.0, 0.0, c));
-	EXPECT_FALSE(ComputeWallContact(p, 200.0, -100.0, 0.0, 200.0, 0.4, -1.0, 0.0, 0.0, 0.0, c));
-	EXPECT_FALSE(ComputeWallContact(p, 50.0, 0.0, 0.0, 0.0, 0.4, -1.0, 0.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, 40.0, 0.0, 0.0, 0.0, c));
+	EXPECT_TRUE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, 41.0, 0.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeWallContact(p, 200.0, -100.0, 0.0, 200.0, -1.0, 0.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeWallContact(p, 50.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, c));
 }
 
-// [Kaori-Chani] A segment the box passes takes the centre's crossing, its opening point clamped
-// to the segment's end, whichever end it is seen from and whether it is reached or not.
+// [Kaori-Chani] A segment whose end the box clips beside its centre is touched where the box meets
+// it, its opening point clamped to that end whichever way the segment runs, and one beside, never.
 TEST(SnapshotWall, ContactClampsTheOpeningPointToTheSegment)
 {
 	const SnapWallPath p = walltest_Path();
 	SnapWallContact c;
-
-	ASSERT_TRUE(ComputeWallContact(p, 50.0, 20.0, 0.0, 20.0, 0.3, -1.0, 0.0, 0.0, 0.0, c));
-	EXPECT_NEAR(0.3 * p.traceLen, c.s, 1e-9);
-	EXPECT_NEAR(20.0, c.py, 1e-9);
-
-	// Seen from the far end, the clamp is to the other end.
-	ASSERT_TRUE(ComputeWallContact(p, 50.0, -20.0, 0.0, -20.0, 0.3, -1.0, 0.0, 0.0, 0.0, c));
-	EXPECT_NEAR(-20.0, c.py, 1e-9);
-
-	// Short of the segment's start, the clamp is to its far end.
-	ASSERT_TRUE(ComputeWallContact(p, 50.0, -40.0, 0.0, 20.0, 0.3, -1.0, 0.0, 0.0, 0.0, c));
-	EXPECT_NEAR(-20.0, c.py, 1e-9);
+	ASSERT_TRUE(ComputeWallContact(p, 50.0, 5.0, 0.0, 20.0, -1.0, 0.0, 0.0, 0.0, c));
+	EXPECT_NEAR(40.0, c.s, 1e-6);
+	EXPECT_NEAR(5.0, c.py, 1e-9);
+	ASSERT_TRUE(ComputeWallContact(p, 50.0, 25.0, 0.0, -20.0, -1.0, 0.0, 0.0, 0.0, c));
+	EXPECT_NEAR(40.0, c.s, 1e-6);
+	EXPECT_NEAR(5.0, c.py, 1e-9);
+	EXPECT_FALSE(ComputeWallContact(p, 50.0, 20.0, 0.0, 20.0, -1.0, 0.0, 0.0, 0.0, c));
 }
 
-// [Kaori-Chani] A line the box already overlaps is touched at once.
+// [Kaori-Chani] A zero radius leaves the box no interval, so the centre's crossing stands in,
+// within the segment and the trace.
+TEST(SnapshotWall, AZeroRadiusTouchesWhereItsCentreCrosses)
+{
+	SnapWallPath p;
+	ASSERT_TRUE(ComputeWallPath(7 * FRACUNIT, 0, 400, 0, 0, 0, p));
+	SnapWallContact c;
+	ASSERT_TRUE(ComputeWallContact(p, 50.0, -100.0, 0.0, 200.0, -1.0, 0.0, 0.0, 0.0, c));
+	EXPECT_NEAR(50.0, c.s, 1e-9);
+	EXPECT_FALSE(ComputeWallContact(p, 50.0, 20.0, 0.0, 20.0, -1.0, 0.0, 0.0, 0.0, c));
+	double s = 0.0;
+	EXPECT_FALSE(ComputeCentreCrossing(p, 0.0, 10.0, 100.0, 0.0, s)) << "parallel";
+	EXPECT_FALSE(ComputeCentreCrossing(p, 50.0, 10.0, 0.0, 20.0, s)) << "short of its start";
+	EXPECT_FALSE(ComputeCentreCrossing(p, 50.0, -30.0, 0.0, 20.0, s)) << "past its end";
+	EXPECT_FALSE(ComputeCentreCrossing(p, -50.0, -100.0, 0.0, 200.0, s)) << "behind the path";
+	EXPECT_FALSE(ComputeCentreCrossing(p, 150.0, -100.0, 0.0, 200.0, s)) << "past the trace";
+}
+
+// [Kaori-Chani] A stretch's swept box is its two ends widened by the radius, whichever way it runs,
+// the trace's end cutting a stretch that runs past it.
+TEST(SnapshotWall, TheSweptBoxHoldsAStretchWidenedByTheRadius)
+{
+	const SnapWallPath p = walltest_Path();
+	double l = 0.0, b = 0.0, r = 0.0, t = 0.0;
+	ComputeSweptBox(p, 20.0, 60.0, l, b, r, t);
+	EXPECT_NEAR(10.0, l, 1e-9);
+	EXPECT_NEAR(70.0, r, 1e-9);
+	EXPECT_NEAR(-10.0, b, 1e-9);
+	EXPECT_NEAR(10.0, t, 1e-9);
+	ComputeSweptBox(p, 100.0, 228.0, l, b, r, t);
+	EXPECT_NEAR(90.0, l, 1e-9);
+	EXPECT_NEAR(p.traceLen + 10.0, r, 1e-9);
+	SnapWallPath q;
+	ASSERT_TRUE(ComputeWallPath(-3 * FRACUNIT, -4 * FRACUNIT, 400, 5 * FRACUNIT, 100 * FRACUNIT,
+		50 * FRACUNIT, q));
+	ComputeSweptBox(q, 0.0, q.traceLen, l, b, r, t);
+	EXPECT_NEAR(100.0 - 0.6 * q.traceLen - 5.0, l, 1e-9);
+	EXPECT_NEAR(105.0, r, 1e-9);
+	EXPECT_NEAR(50.0 - 0.8 * q.traceLen - 5.0, b, 1e-9);
+	EXPECT_NEAR(55.0, t, 1e-9);
+}
+
+// [Kaori-Chani] The nearer stop of the two, either one standing alone, and none for neither.
+TEST(SnapshotWall, TheNearerOfALineAndAnActorStops)
+{
+	EXPECT_EQ(5.0f, ComputeNearerStop(-1.0f, 5.0f));
+	EXPECT_EQ(5.0f, ComputeNearerStop(5.0f, -1.0f));
+	EXPECT_EQ(-1.0f, ComputeNearerStop(-1.0f, -1.0f));
+	EXPECT_EQ(3.0f, ComputeNearerStop(5.0f, 3.0f));
+	EXPECT_EQ(3.0f, ComputeNearerStop(3.0f, 5.0f));
+}
+
+// [Kaori-Chani] A line the box already overlaps is touched at once where the centre crosses it,
+// and passed where it never does, as one running beside the path or a corner left behind.
 TEST(SnapshotWall, ContactWithAnOverlappedLineIsImmediate)
 {
 	const SnapWallPath p = walltest_Path();
 	SnapWallContact c;
-	ASSERT_TRUE(ComputeWallContact(p, 2.0, -100.0, 0.0, 200.0, 0.0, -1.0, 0.0, 0.0, 0.0, c));
+	ASSERT_TRUE(ComputeWallContact(p, 2.0, -100.0, 0.0, 200.0, -1.0, 0.0, 0.0, 0.0, c));
 	EXPECT_EQ(0.0, c.s);
-	ASSERT_TRUE(ComputeWallContact(p, 9.5, -100.0, 0.0, 200.0, 0.0, -1.0, 0.0, 0.0, 0.0, c));
+	ASSERT_TRUE(ComputeWallContact(p, 9.5, -100.0, 0.0, 200.0, -1.0, 0.0, 0.0, 0.0, c));
 	EXPECT_EQ(0.0, c.s);
+	EXPECT_FALSE(ComputeWallContact(p, -100.0, 8.0, 400.0, 0.0, -1.0, 0.0, 0.0, 0.0, c));
+	EXPECT_FALSE(ComputeWallContact(p, 5.0, 5.0, 0.0, 40.0, -1.0, 0.0, 0.0, 0.0, c));
 }
 
 // [Kaori-Chani] One touched exactly at the reach still counts.
@@ -167,7 +217,7 @@ TEST(SnapshotWall, ContactExactlyAtTheReachCounts)
 {
 	const SnapWallPath p = walltest_Path();
 	SnapWallContact c;
-	ASSERT_TRUE(ComputeWallContact(p, 108.0, -100.0, 0.0, 200.0, 0.0, -1.0, 0.0, 0.0, 0.0, c));
+	ASSERT_TRUE(ComputeWallContact(p, 108.0, -100.0, 0.0, 200.0, -1.0, 0.0, 0.0, 0.0, c));
 	EXPECT_NEAR(98.0, c.s, 1e-6);
 }
 
@@ -405,4 +455,193 @@ TEST(SnapshotWall, APolygonHitShapeIsEnteredAtItsFace)
 	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 8, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
 	EXPECT_NEAR(34.0, c.s, 1e-4);
 	EXPECT_FALSE(ComputeThingContact(p, 60.0, 40.0, 16.0, 8, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c));
+}
+
+// [Kaori-Chani] A burrowing pair, one body with the missile, one with its shooter unless it hits
+// its owner, an ally, and a class overriding SpecialMissileHit all fly on.
+TEST(SnapshotWall, AProjectilePassesWhereTheServersMayPass)
+{
+	SnapThingHit h = walltest_Barrel();
+	h.bBurrows = true;
+	EXPECT_TRUE(ComputeThingStops(h)) << "one burrower";
+	h.bThingBurrows = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bOneBody = true;
+	h.bHitOwner = true;
+	EXPECT_FALSE(ComputeThingStops(h)) << "its own body, even hitting its owner";
+	h = walltest_Barrel();
+	h.bShooterKnown = true;
+	h.bShooterBody = true;
+	h.bInChain = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h.bHitOwner = true;
+	EXPECT_TRUE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bShooterKnown = true;
+	h.bInChain = true;
+	EXPECT_TRUE(ComputeThingStops(h)) << "in a chain, but not its known shooter's";
+	h.bShooterKnown = false;
+	EXPECT_FALSE(ComputeThingStops(h)) << "in a chain, and its shooter unknown";
+	h = walltest_Barrel();
+	h.bAllies = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bSpecialHit = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+}
+
+// [Kaori-Chani] The three native overrides by name; a descendant's own name is not one of them.
+TEST(SnapshotWall, OnlyHexensThreeOverrideTheMissileHit)
+{
+	EXPECT_TRUE(ComputeOverridesMissileHit("Lightning"));
+	EXPECT_TRUE(ComputeOverridesMissileHit("LightningZap"));
+	EXPECT_TRUE(ComputeOverridesMissileHit("MageStaffFX2"));
+	EXPECT_FALSE(ComputeOverridesMissileHit("LightningFloor"));
+	EXPECT_FALSE(ComputeOverridesMissileHit("Rocket"));
+	EXPECT_FALSE(ComputeOverridesMissileHit(NULL));
+}
+
+// [Kaori-Chani] Shoot-through-allies on in co-op, from shooter to thing, neither on a team.
+static SnapAllies walltest_Allies(int shooter, int thing)
+{
+	SnapAllies a;
+	memset(&a, 0, sizeof(a));
+	a.bOn = true;
+	a.bCoop = true;
+	a.shooter = shooter;
+	a.thing = thing;
+	a.shooterTeam = -1;
+	a.thingTeam = -1;
+	return a;
+}
+
+// [Kaori-Chani] Two players pass as teammates: in co-op, or on one team, and never with the flag
+// off, a forced collision, a voodoo doll, one player's own body, or in deathmatch.
+TEST(SnapshotWall, ShootThroughAlliesPassesTwoPlayersOnOneSide)
+{
+	SnapAllies a = walltest_Allies(0, 1);
+	EXPECT_TRUE(ComputeAlliesPass(a));
+	a.bOn = false;
+	EXPECT_FALSE(ComputeAlliesPass(a));
+	a = walltest_Allies(0, 1);
+	a.bForced = true;
+	EXPECT_FALSE(ComputeAlliesPass(a));
+	a = walltest_Allies(0, 1);
+	a.bDoll = true;
+	EXPECT_FALSE(ComputeAlliesPass(a));
+	a = walltest_Allies(1, 1);
+	EXPECT_FALSE(ComputeAlliesPass(a));
+	a = walltest_Allies(0, 1);
+	a.bCoop = false;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "deathmatch";
+	a.bTeams = true;
+	a.shooterTeam = 0;
+	a.thingTeam = 0;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "one team";
+	a.thingTeam = 1;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "two teams";
+	a.shooterTeam = -1;
+	a.thingTeam = -1;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "neither on a team";
+}
+
+// [Kaori-Chani] A player and another actor pass where they may be allies: a player on a team, or
+// two friendlies; two non-players never do.
+TEST(SnapshotWall, ShootThroughAlliesPassesAPlayerAndAnotherWhereTheyMayBeAllies)
+{
+	SnapAllies a = walltest_Allies(-1, -1);
+	EXPECT_FALSE(ComputeAlliesPass(a));
+	a = walltest_Allies(0, -1);
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a co-op player and a monster";
+	a.bShooterFriendly = true;
+	a.bThingFriendly = true;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "two friendlies";
+	a = walltest_Allies(-1, 0);
+	a.bTeams = true;
+	a.thingTeam = 1;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a player on a team";
+	a.thingTeam = -1;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a player on none";
+}
+
+// [Kaori-Chani] A shooter the client doesn't know passes the actor wherever some shooter could be
+// its ally.
+TEST(SnapshotWall, ShootThroughAlliesPassesWhereAnUnknownShooterCouldBeAnAlly)
+{
+	SnapAllies a = walltest_Allies(kSnapAllyUnknown, 0);
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a co-op player";
+	a.bCoop = false;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a deathmatch player";
+	a.bThingFriendly = true;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a friendly one";
+	a = walltest_Allies(kSnapAllyUnknown, 0);
+	a.bTeams = true;
+	a.thingTeam = 2;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a player on a team";
+	a.thingTeam = -1;
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a player on none";
+	a = walltest_Allies(kSnapAllyUnknown, -1);
+	EXPECT_FALSE(ComputeAlliesPass(a)) << "a co-op monster";
+	a.bTeams = true;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a monster in team play";
+	a.bTeams = false;
+	a.bThingFriendly = true;
+	EXPECT_TRUE(ComputeAlliesPass(a)) << "a friendly monster";
+}
+
+// [Kaori-Chani] The band is entered at once from inside it, else at the first edge the height
+// crosses in time, on a line or an arc, and never by one that stays outside.
+TEST(SnapshotWall, TheBandIsEnteredAtTheFirstEdgeItCrosses)
+{
+	double t = -1.0;
+	ASSERT_TRUE(ComputeBandEntry(2.0, 10.0, 5.0, 0.0, 0.0, 0.0, 10.0, t));
+	EXPECT_EQ(2.0, t);
+	ASSERT_TRUE(ComputeBandEntry(2.0, 10.0, 20.0, -2.0, 0.0, 0.0, 10.0, t));
+	EXPECT_NEAR(5.0, t, 1e-12);
+	EXPECT_FALSE(ComputeBandEntry(2.0, 4.0, 20.0, -2.0, 0.0, 0.0, 10.0, t)) << "too late";
+	EXPECT_FALSE(ComputeBandEntry(0.0, 10.0, 20.0, 0.0, 0.0, 0.0, 10.0, t)) << "level above it";
+	EXPECT_FALSE(ComputeBandEntry(0.0, 10.0, 20.0, 1.0, 1.0, 0.0, 10.0, t)) << "rising away";
+	ASSERT_TRUE(ComputeBandEntry(0.0, 10.0, 20.0, 0.0, -2.0, 0.0, 10.0, t));
+	EXPECT_NEAR(sqrt(10.0), t, 1e-12);
+}
+
+// [Kaori-Chani] A missile under or over an actor where it enters the box stops where its height
+// reaches it later in the crossing, if that is within the reach and nearer than what was found.
+TEST(SnapshotWall, AThingIsJudgedOverTheWholeCrossing)
+{
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 6.0, 56.0, -1.0, 0.0, 1.0, 0.0, c));
+	EXPECT_NEAR(42.0, c.s, 1e-9);
+	EXPECT_NEAR(42.0, c.cx, 1e-9);
+	EXPECT_NEAR(6.0, c.z, 1e-9);
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 64.0, -1.0, 0.0, c));
+	EXPECT_NEAR(56.0, c.s, 1e-9);
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 6.0, 56.0, 40.0, 0.0, 1.0, 0.0, c));
+	EXPECT_FALSE(ComputeThingContact(p, 120.0, 0.0, 16.0, 4, 20.0, 56.0, -1.0, 0.0, 1.0, 0.0, c))
+		<< "the reach ends the crossing";
+	ASSERT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 12.0, 56.0, -1.0, 0.0, 3.0, -0.25, c));
+	EXPECT_NEAR(7.0 * (24.0 - sqrt(192.0)) / 2.0, c.s, 1e-9);
+	EXPECT_NEAR(12.0, c.z, 1e-9);
+}
+
+// [Kaori-Chani] Only a missile may be burrowing, a mirror by its class and any other by its run.
+TEST(SnapshotWall, AMissileMayBurrowByItsRunOrAMirrorsClass)
+{
+	EXPECT_FALSE(ComputeMayBurrow(false, true, true, true));
+	EXPECT_TRUE(ComputeMayBurrow(true, true, true, false));
+	EXPECT_FALSE(ComputeMayBurrow(true, true, false, true));
+	EXPECT_TRUE(ComputeMayBurrow(true, false, false, true));
+	EXPECT_FALSE(ComputeMayBurrow(true, false, true, false));
+}
+
+// [Kaori-Chani] A new record or tic walks the actors, and between them the stopper is met again,
+// or held where it has no id.
+TEST(SnapshotWall, AFrameWalksOnARecordOrTicAndElseMeetsTheStopper)
+{
+	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(true, false, true));
+	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false));
+	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true));
+	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false));
 }

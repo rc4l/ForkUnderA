@@ -1,6 +1,7 @@
-// [Kaori-Chani] A speed-50 missile fired at a barrel, the clients at 150 ms: exit 0 when no
-// machine's copy of the missile, read each tic, reaches more than 8 units past the barrel's near
-// edge, where at level 3 a mirror flew on past it until the death record came.
+// [Kaori-Chani] Speed-50 missiles fired down four lanes at a barrel, a barrel's edge, a barrel
+// rolling toward the gunner and a pillar's corner, the clients at 150 ms: exit 0 when no machine's
+// copy of a missile in flight, read each tic, reaches more than 8 units past its lane's target, as
+// at level 3 a mirror flew past the last three until the death record came.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -13,18 +14,41 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
+export const ROLLER = "ZxRollingBarrel", ROLLER_ED = 20463;
 export const ROCKET_RADIUS = 11, BARREL_RADIUS = 10;
-// [Kaori-Chani] The gunner faces the barrel east along y 256; the starts stand well off that line.
-export const GUNNER_SPOT = [128, 256], BARREL_SPOT = [1024, 256];
-export const NEAR_EDGE = BARREL_SPOT[0] - BARREL_RADIUS;
-// [Kaori-Chani] How far past the near edge a missile's front may reach, and how near it must come
-// for a read to count as the flight.
+// [Kaori-Chani] The sprite a missile flies in, the only one read, as a death stands where it hit.
+export const FLY_SPRITE = "MISLA";
+// [Kaori-Chani] Each lane's gunner faces east from x 128 toward its target, near x 1024.
+export const GUNNER_X = 128, BARREL_X = 1024;
+// [Kaori-Chani] The grazed barrel stands 16 off its lane, so the missile's box enters its 21-unit
+// reach by 5 while its centre passes 6 beside the barrel's box.
+export const GRAZE = 16;
+// [Kaori-Chani] The pillar's west face, and its south face 6 off its lane, so the missile's box
+// clips its corner by 5 while its centre crosses neither line.
+export const PILLAR_X = 1000, PILLAR_GAP = 6, PILLAR_SIZE = 64;
+// [Kaori-Chani] How fast the rolling barrel goes west once woken, in units a tic.
+export const ROLL_SPEED = 4;
+// [Kaori-Chani] The lanes by their y, each with its target's near edge, null for the rolling
+// barrel's, which each read gives.
+export const LANES = [
+  { name: "barrel", y: 256, edge: BARREL_X - BARREL_RADIUS },
+  { name: "graze", y: 448, edge: BARREL_X - BARREL_RADIUS },
+  { name: "rolling", y: 640, edge: null },
+  { name: "pillar", y: 832, edge: PILLAR_X },
+];
+// [Kaori-Chani] How far off its lane's y a row still stands on it.
+export const LANE_BAND = 64;
+// [Kaori-Chani] How far past its target's near edge a missile's front may reach, and how near it
+// must come for its reads to count as the flight.
 export const LIMIT = 8, APPROACH = 60;
-// [Kaori-Chani] Each machine's own tics read from the wake: the flight takes about 18.
+// [Kaori-Chani] Each machine's own tics read from the wake: the flights take about 18.
 export const READ_TICS = 70;
 export const LAG = "150,150";
 
-// [Kaori-Chani] The missile does no damage, so the barrel stands for the next round.
+const laneNamed = (name) => LANES.find((l) => l.name === name);
+
+// [Kaori-Chani] The missiles do no damage, so the targets stand, and the rolling barrel waits
+// dormant until the wake, then rolls west.
 export const DECORATE = `
 Actor ${GUNNER} ${GUNNER_ED}
 {
@@ -79,23 +103,53 @@ Actor ${BARREL} ${BARREL_ED}
     Loop
   }
 }
+
+Actor ${ROLLER} ${ROLLER_ED}
+{
+  Monster
+  -COUNTKILL
+  Radius ${BARREL_RADIUS}
+  Height 42
+  Health 1000
+  Speed 0
+  +NODAMAGE
+  +NOBLOOD
+  States
+  {
+  Spawn:
+    BAR1 A -1
+    Stop
+  Active:
+    BAR1 A 1 A_ChangeVelocity(-${ROLL_SPEED}, 0, 0, CVF_REPLACE)
+    Loop
+  }
+}
 `;
 
-// [Kaori-Chani] Puked on the server: the gunner wakes, sees a player and fires once.
+// [Kaori-Chani] Puked on the server: the gunners wake, each sees a player and fires once, and the
+// rolling barrel starts.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
 ];
 
+const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+  textureceiling: "CEIL3_5", lightlevel: 192 };
+
 export function buildOvershootMap() {
   const m = new UdmfMap();
-  m.room(0, 0, 1536, 512, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
-    textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const room = m.room(0, 0, 1536, 1024, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const pillarY = laneNamed("pillar").y + PILLAR_GAP;
+  m.block(PILLAR_X, pillarY, PILLAR_X + PILLAR_SIZE, pillarY + PILLAR_SIZE,
+    { ...ROOM, heightfloor: 256 }, room, () => ({ texturebottom: "STARTAN2" }));
   m.thing({ x: 448, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 64], [832, 64], [1280, 64]]);
-  m.thing({ x: GUNNER_SPOT[0], y: GUNNER_SPOT[1], angle: 0, type: GUNNER_ED, id: GUNNER_TID,
+  for (const lane of LANES)
+    m.thing({ x: GUNNER_X, y: lane.y, angle: 0, type: GUNNER_ED, id: GUNNER_TID, dormant: true });
+  m.thing({ x: BARREL_X, y: laneNamed("barrel").y, angle: 0, type: BARREL_ED });
+  m.thing({ x: BARREL_X, y: laneNamed("graze").y + GRAZE, angle: 0, type: BARREL_ED });
+  m.thing({ x: BARREL_X, y: laneNamed("rolling").y, angle: 180, type: ROLLER_ED, id: GUNNER_TID,
     dormant: true });
-  m.thing({ x: BARREL_SPOT[0], y: BARREL_SPOT[1], angle: 0, type: BARREL_ED });
   return m;
 }
 
@@ -107,41 +161,70 @@ export function buildOvershootPk3() {
   ]);
 }
 
-// [Kaori-Chani] The missile's front in one read, its centre plus its radius, or null without one.
-export function frontOf(rows) {
-  const r = (rows || []).find((a) => a.c === ROCKET);
-  return r ? r.x + ROCKET_RADIUS : null;
+// [Kaori-Chani] The lane a row stands on, by its y, null for none.
+export function laneOf(r) {
+  return LANES.find((l) => Math.abs(r.y - l.y) < LANE_BAND) || null;
 }
 
-// [Kaori-Chani] A flight's furthest front over its reads, and how many reads held the missile.
-export function furthest(reads) {
-  let front = null, seen = 0;
-  for (const rows of reads) {
-    const f = frontOf(rows);
-    if (f === null) continue;
-    seen += 1;
-    front = front === null ? f : Math.max(front, f);
+// [Kaori-Chani] A lane's target's near edge in one read: its own, or the rolling barrel's there,
+// null without it.
+export function edgeOf(lane, rows) {
+  if (lane.edge !== null) return lane.edge;
+  const r = (rows || []).find((a) => a.c === ROLLER);
+  return r ? r.x - BARREL_RADIUS : null;
+}
+
+// [Kaori-Chani] How far past its lane's target the front of each missile in flight reaches in one
+// read, by lane.
+export function pastIn(rows) {
+  const past = {};
+  for (const r of rows || []) {
+    if ((r.c !== ROCKET) || (r.sprite !== FLY_SPRITE)) continue;
+    const lane = laneOf(r);
+    const edge = lane ? edgeOf(lane, rows) : null;
+    if (edge === null) continue;
+    const p = r.x + ROCKET_RADIUS - edge;
+    past[lane.name] = (past[lane.name] === undefined) ? p : Math.max(past[lane.name], p);
   }
-  return { front, seen };
+  return past;
 }
 
-// [Kaori-Chani] A machine's faults: no missile, one that never came near the barrel, or one whose
-// front reached past the near edge by more than the limit.
-export function overshootFaults({ front, seen }, tics) {
-  if (!seen) return [`it never showed ${ROCKET} in ${tics} tics`];
-  if (front < NEAR_EDGE - APPROACH)
-    return [`${ROCKET}'s front came no nearer than ${(NEAR_EDGE - front).toFixed(1)} units short `
-      + "of the barrel"];
-  const past = front - NEAR_EDGE;
-  if (past > LIMIT)
-    return [`${ROCKET} reached ${past.toFixed(1)} units past the barrel's near edge, over the `
-      + `${LIMIT} allowed (${seen} reads held it)`];
-  return [];
+// [Kaori-Chani] Each lane's furthest reach past its target over a flight's reads, null for none,
+// and how many reads held its missile in flight.
+export function furthest(reads) {
+  const lanes = Object.fromEntries(LANES.map((l) => [l.name, { past: null, seen: 0 }]));
+  for (const rows of reads) {
+    for (const [name, p] of Object.entries(pastIn(rows))) {
+      const f = lanes[name];
+      f.seen += 1;
+      f.past = (f.past === null) ? p : Math.max(f.past, p);
+    }
+  }
+  return lanes;
 }
 
-// [Kaori-Chani] The PASS line's margins: each named machine's furthest front past the near edge.
+// [Kaori-Chani] A machine's faults by lane: no missile in flight, one that never came near its
+// target, or one whose front reached past the target's near edge by more than the limit.
+export function overshootFaults(lanes, tics) {
+  const faults = [];
+  for (const { name } of LANES) {
+    const { past, seen } = lanes[name];
+    if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
+    else if (past < -APPROACH)
+      faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
+        + "short of its target");
+    else if (past > LIMIT)
+      faults.push(`the ${name} lane's ${ROCKET} reached ${past.toFixed(1)} units past its `
+        + `target's near edge, over the ${LIMIT} allowed (${seen} reads held it)`);
+  }
+  return faults;
+}
+
+// [Kaori-Chani] The PASS and FAIL lines' margins: each named machine's furthest reach by lane.
 export function frontsText(named) {
-  return named.map(([name, { front }]) => `${name} ${(front - NEAR_EDGE).toFixed(1)}`).join(", ");
+  const reach = (p) => ((p === null) ? "none" : p.toFixed(1));
+  return named.map(([name, lanes]) => `${name} `
+    + LANES.map((l) => `${l.name} ${reach(lanes[l.name].past)}`).join(", ")).join("; ");
 }
 
 // [Kaori-Chani] One machine's world.actors on each of its own tics, from the first read for `tics`.
@@ -171,9 +254,10 @@ export async function judgeNetplay(set, label) {
   members.forEach((m, i) => {
     faults.push(...overshootFaults(flights[i], READ_TICS).map((f) => `${who(m)}: ${f}`));
   });
-  return result(label, faults, `no machine's ${ROCKET} reached more than ${LIMIT} units past `
-    + "the barrel; the furthest front past its near edge: "
-    + frontsText(members.map((m, i) => [who(m), flights[i]])));
+  const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
+    + "units past its lane's target");
+  return { ...r, line: `${r.line}; the furthest reach past each target: `
+    + frontsText(members.map((m, i) => [who(m), flights[i]])) };
 }
 
 // [Kaori-Chani] Legacy as the control, where each client's own copy is blocked, then level 3.

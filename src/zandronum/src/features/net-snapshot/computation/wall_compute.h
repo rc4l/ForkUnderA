@@ -89,11 +89,24 @@ bool ComputeWallPath(fixed_t vx, fixed_t vy, unsigned int exCapMS, fixed_t radiu
 // MBF bouncer, or a non-monster whose wire bits flag it a missile.
 bool ComputeWallProjectile(bool bMissile, bool bBounceMBF, bool bMonster, WORD misc);
 
-// The path's contact with the segment from (x1, y1) along (lx, ly), `frac` of
-// traceLen standing in for a zero radius, false for a zero-length line or one
-// touched past the reach or no nearer than `best` (negative: none yet).
+// [Kaori-Chani] Where the path's centre crosses the segment from (x1, y1) along (lx, ly), within
+// its trace, false if it never does.
+bool ComputeCentreCrossing(const SnapWallPath& p, double x1, double y1, double lx, double ly,
+	double& s);
+
+// [Kaori-Chani] The path's contact with the segment from (x1, y1) along (lx, ly), its centre's
+// crossing for a zero radius or a line the box already overlaps: false for none within the reach
+// nearer than `best` (negative: none).
 bool ComputeWallContact(const SnapWallPath& p, double x1, double y1, double lx, double ly,
-	double frac, double best, double oz, double vz, double accelZ, SnapWallContact& c);
+	double best, double oz, double vz, double accelZ, SnapWallContact& c);
+
+// [Kaori-Chani] The box the path's own box sweeps from `from` to `to` along its trace, which holds
+// every line and actor it can touch there, as the server's missile finds them by its box.
+void ComputeSweptBox(const SnapWallPath& p, double from, double to, double& left, double& bottom,
+	double& right, double& top);
+
+// [Kaori-Chani] The nearer of a line's stop and an actor's, each negative for none.
+float ComputeNearerStop(float lineStop, float thingStop);
 
 // Whether a two-sided line's flags stop the body outright; sets bRail for a
 // railing, which raises the opening's bottom instead.
@@ -108,12 +121,27 @@ bool ComputeOpeningBlocks(const SnapBodyFlags& b, double top, double bottom, dou
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] What PIT_CheckThing's missile branch reads of an actor in a projectile's path and
-// of the projectile, with every rule a client cannot settle (species, teams, one body) in bMayPass.
+// of the projectile, with the rules a client cannot settle (ThruBits, species) in bMayPass.
 struct SnapThingHit
 {
 	bool			bSolid, bShootable, bNonShootable, bGhost, bSpectral, bReflective;
 	bool			bSelf, bShooter, bThruActors, bMayPass;
 	bool			bThruGhost, bRipper, bBounceActors, bSpectralMissile, bHitOwner;
+	// [Kaori-Chani] Each may be burrowing, the actor is one body with the missile or its shooter,
+	// the missile's class overrides SpecialMissileHit, or shoot-through-allies passes the actor.
+	bool			bBurrows, bThingBurrows, bOneBody, bShooterBody, bSpecialHit, bAllies;
+	// [Kaori-Chani] Whether the client knows the shooter, and else whether the actor is in a chain.
+	bool			bShooterKnown, bInChain;
+};
+
+// [Kaori-Chani] What PLAYER_CannotAffectAllyWith reads of a missile's shooter and an actor in its
+// path: each one's player, -1 for none, the shooter kSnapAllyUnknown where the client has none.
+struct SnapAllies
+{
+	bool			bOn, bForced, bDoll, bCoop, bTeams;
+	int				shooter, thing;
+	int				shooterTeam, thingTeam;		// [Kaori-Chani] a player's team, -1 for none
+	bool			bShooterFriendly, bThingFriendly;
 };
 
 namespace zx { namespace netsnapshot {
@@ -122,8 +150,32 @@ namespace zx { namespace netsnapshot {
 // a flag or its shooter lets it pass, or it may be bounced, reflected or ripped (unsure: no stop).
 bool ComputeThingStops(const SnapThingHit& h);
 
-// [Kaori-Chani] Where the path enters an actor's box, or its polygon of `sides`, at (tx, ty), at a
-// height in bottom..top: false if it starts inside, never enters, or enters past reach or `best`.
+// [Kaori-Chani] The shooter of a missile whose enter carried none.
+const int kSnapAllyUnknown = -2;
+
+// [Kaori-Chani] Whether a missile may be burrowing: by its run, or for a mirror, which no run
+// reaches, by whether its class burrows.
+bool ComputeMayBurrow(bool bMissile, bool bMirror, bool bClassBurrows, bool bRunning);
+
+// [Kaori-Chani] What a frame does with a projectile mirror's actors: walk them on a new record or
+// tic, else meet the one it stops at again, or hold where none has an id.
+enum SnapStopperWalk { SNAPSTOP_WALK, SNAPSTOP_MEET, SNAPSTOP_HOLD };
+SnapStopperWalk ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId);
+
+// [Kaori-Chani] Whether a class of this name overrides SpecialMissileHit, as only Hexen's lightning
+// and Bloodscourge do, since DECORATE can't.
+bool ComputeOverridesMissileHit(const char* className);
+
+// [Kaori-Chani] Whether shoot-through-allies passes the actor: exact for two players, and where a
+// team or the shooter is not known, wherever it could (unsure flies on).
+bool ComputeAlliesPass(const SnapAllies& a);
+
+// [Kaori-Chani] The first time in t0..t1 the path's height lies in bottom..top, false if never.
+bool ComputeBandEntry(double t0, double t1, double oz, double vz, double accelZ, double bottom,
+	double top, double& t);
+
+// [Kaori-Chani] Where the path first stands in an actor's box, or its polygon of `sides`, at (tx,
+// ty) and in bottom..top: false if it starts inside, never does, or does past reach or `best`.
 bool ComputeThingContact(const SnapWallPath& p, double tx, double ty, double hitRadius, int sides,
 	double bottom, double top, double best, double oz, double vz, double accelZ,
 	SnapWallContact& c);

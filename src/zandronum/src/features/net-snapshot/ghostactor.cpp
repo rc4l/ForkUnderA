@@ -67,6 +67,10 @@
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
 #include "features/testmobjz/computation/testmobjz_compute.h"	// [Kaori-Chani] its clip height
+#include "deathmatch.h"	// [Kaori-Chani] the game mode, for shoot-through-allies
+#include "m_bbox.h"	// [Kaori-Chani] FBoundingBox, a swept path's box
+#include "team.h"
+#include "gamemode.h"
 #include "p_acs.h"	// [Kaori-Chani] ACS_IsCalledFromScript
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
@@ -345,6 +349,12 @@ struct GhostWallTrace
 	float	accelZ;
 	WORD	capMS;
 	float	stop;
+	// [Kaori-Chani] The lines' stop and the actors', the tic the actors were walked, and the one it
+	// stops at: a mirror's id, else a NetID, 0 for none.
+	float	lineStop, thingStop;
+	int		thingTic;
+	unsigned int	stopperId;
+	bool	bStopperMirror;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
@@ -2634,10 +2644,75 @@ static bool ghost_LineBlocks(const SnapBodyFlags & body, bool bProjectile, const
 	return ComputeOpeningBlocks(body, (double)open.top, bottom, z);
 }
 
-// [Kaori-Chani] A player's body: one with a player, or a mirror the wire names a player's.
-static bool ghost_PlayerBody(const AActor * pActor)
+// [Kaori-Chani] A body's player: its own, or the one the wire names a mirror's, else -1.
+static int ghost_PlayerOf(const AActor * pActor)
 {
-	return (pActor->player != NULL) || (zx::netsnapshot::MirrorPlayerNum(pActor) >= 0);
+	if (pActor->player != NULL)
+		return (int)(pActor->player - players);
+	return zx::netsnapshot::MirrorPlayerNum(pActor);
+}
+
+// [Kaori-Chani] A player's team, -1 for none or no player.
+static int ghost_TeamOf(int player)
+{
+	if ((player < 0) || (player >= MAXPLAYERS) || (players[player].bOnTeam == false))
+		return -1;
+	return (int)players[player].Team;
+}
+
+// [Kaori-Chani] What shoot-through-allies reads of a projectile mirror, its shooter, which a NULL
+// leaves unknown, and an actor in its path.
+static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, const AActor * th)
+{
+	SnapAllies a;
+	memset(&a, 0, sizeof(a));
+	a.bOn = (zadmflags & ZADF_SHOOT_THROUGH_ALLIES) != 0;
+	a.bForced = ((pMirror->STFlags | pMirror->GetDefault()->STFlags)
+		& STFL_FORCEALLYCOLLISION) != 0;
+	a.bDoll = (th->player != NULL) && (th->player->mo != th);
+	a.bCoop = (!deathmatch) && (!teamgame);
+	a.bTeams = (GAMEMODE_GetCurrentFlags() & GMF_PLAYERSONTEAMS) != 0;
+	a.shooter = (pShooter != NULL) ? ghost_PlayerOf(pShooter) : kSnapAllyUnknown;
+	a.thing = ghost_PlayerOf(th);
+	a.shooterTeam = ghost_TeamOf(a.shooter);
+	a.thingTeam = ghost_TeamOf(a.thing);
+	a.bShooterFriendly = (pShooter != NULL) && ((pShooter->flags & MF_FRIENDLY) != 0);
+	a.bThingFriendly = (th->flags & MF_FRIENDLY) != 0;
+	return a;
+}
+
+// [Kaori-Chani] Whether an actor may be burrowing (ComputeMayBurrow).
+static bool ghost_MayBurrow(const AActor * pActor)
+{
+	return ComputeMayBurrow((pActor->flags & MF_MISSILE) != 0,
+		g_mirrorIdOf.CheckKey(pActor) != NULL,
+		(pActor->GetDefault()->fua_flags & FUAF_CANBURROW) != 0,
+		pActor->Ext().BurrowRun.plan.outcome != zx::burrow::OUT_NothingSolid);
+}
+
+// [Kaori-Chani] Whether two actors are one body (SetOneBody), none until sticky installs it.
+static zx::netsnapshot::OneBodyFn g_oneBody = NULL;
+
+void zx::netsnapshot::SetOneBody(OneBodyFn oneBody)
+{
+	g_oneBody = oneBody;
+}
+
+// [Kaori-Chani] Whether an actor rides a host or carries a rider, so a shooter may share its body.
+static bool ghost_InChain(const AActor * pActor)
+{
+	return (pActor->Ext().StuckCount > 0) || ((AActor *)pActor->Ext().StickHost != NULL);
+}
+
+// [Kaori-Chani] Whether a class or an ancestor overrides SpecialMissileHit.
+static bool ghost_OverridesMissileHit(const PClass * pType)
+{
+	for (const PClass * p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)); p = p->ParentClass)
+	{
+		if (ComputeOverridesMissileHit(p->TypeName.GetChars()))
+			return true;
+	}
+	return false;
 }
 
 // [Kaori-Chani] Whether a projectile mirror stops at an actor as the server's missile would: their
@@ -2662,14 +2737,23 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	h.bSelf = (th == pMirror) || ((selfId != 0) && (th->NetID == selfId));
 	h.bShooter = (th == pShooter) || ((shooterId != 0) && (th->NetID == shooterId));
 	h.bThruActors = ((th->flags2 | def->flags2) & MF2_THRUACTORS) != 0;
-	// [Kaori-Chani] Unsettled here: ThruBits, a species pass, and two players' bodies while
-	// missiles pass allies.
+	// [Kaori-Chani] Unsettled here: ThruBits and a species pass.
 	const bool bThruBits = (def->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(def->ThruBits,
 		def->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
 	const bool bSpecies = (def->flags6 & (MF6_THRUSPECIES | MF6_MTHRUSPECIES)) != 0;
-	const bool bAllies = ((zadmflags & ZADF_SHOOT_THROUGH_ALLIES) != 0) && ghost_PlayerBody(th)
-		&& ((pShooter == NULL) || ghost_PlayerBody(pShooter));
-	h.bMayPass = bThruBits || bSpecies || bAllies;
+	h.bMayPass = bThruBits || bSpecies;
+	h.bBurrows = ghost_MayBurrow(pMirror);
+	h.bThingBurrows = ghost_MayBurrow(th);
+	// [Kaori-Chani] One body by sticky's chains, which a client without sticky has none of.
+	h.bShooterKnown = (pShooter != NULL);
+	if (g_oneBody != NULL)
+	{
+		h.bOneBody = g_oneBody(pMirror, th);
+		h.bShooterBody = h.bShooterKnown && g_oneBody(th, pShooter);
+		h.bInChain = ghost_InChain(th);
+	}
+	h.bSpecialHit = ghost_OverridesMissileHit(pMirror->GetClass());
+	h.bAllies = ComputeAlliesPass(ghost_Allies(pMirror, pShooter, th));
 	h.bThruGhost = (def->flags2 & MF2_THRUGHOST) != 0;
 	h.bRipper = (def->flags2 & MF2_RIP) != 0;
 	h.bBounceActors = (def->BounceFlags & BOUNCE_Actors) != 0;
@@ -2703,31 +2787,24 @@ static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 		best = c.s;
 }
 
-// How far an extrapolated ghost goes before its box touches a wall, negative
-// if nothing blocks within its cap (ghostactor.md).
-// [Kaori-Chani] For a projectile, or an actor the server's missile would stop at.
-static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
+// [Kaori-Chani] What the walks below share: the mirror's path, its body, and whether it is a
+// projectile, which stops at actors, and meets lines; false where neither walk runs.
+static bool ghost_TracePath(const AActor * pActor, const SnapGhostPose & pose, SnapWallPath & path,
+	SnapBodyFlags & body, bool & bProjectile, bool & bLines)
 {
-	const double F = 65536.0;
 	const AActor * const def = pActor->GetDefault();
-	SnapWallPath path;
 	// [Kaori-Chani] The mirror's own size, which SIZE and a crouch set, not the class's.
 	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, pActor->radius, pose.ox, pose.oy, path)
 		== false)
-		return -1.0f;
+		return false;
 	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
-		return -1.0f;
+		return false;
 	// A projectile by default or by the wire's bits, except a monster.
-	const bool bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
+	bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
 		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
 	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does, but
 	// still stops at an actor.
-	const bool bLines = (def->fua_flags & FUAF_CANBURROWWALLS) == 0;
-	if ((bLines == false) && (bProjectile == false))
-		return -1.0f;
-	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
-	const unsigned int selfId = (pSelfId != NULL) ? *pSelfId : 0;
-	SnapBodyFlags body;
+	bLines = (def->fua_flags & FUAF_CANBURROWWALLS) == 0;
 	body.bNoBlockMonst = (def->flags3 & MF3_NOBLOCKMONST) != 0;
 	body.bFloat = (def->flags & MF_FLOAT) != 0;
 	body.bCeilingHugger = (def->flags3 & MF3_CEILINGHUGGER) != 0;
@@ -2736,30 +2813,113 @@ static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
 	body.bStepMissile = (def->flags6 & MF6_STEPMISSILE) != 0;
 	body.height = (double)pActor->height;
 	body.maxStep = (double)def->MaxStepHeight;
+	return bLines || bProjectile;
+}
 
+// [Kaori-Chani] The blockmap box a path's own box sweeps over a block's length from `from`, which
+// the server's missile finds its lines and actors by, rather than its centre's line.
+static FBoundingBox ghost_SweptBox(const SnapWallPath & path, double from)
+{
+	const double F = 65536.0;
+	double left = 0.0, bottom = 0.0, right = 0.0, top = 0.0;
+	ComputeSweptBox(path, from, from + (double)MAPBLOCKUNITS, left, bottom, right, top);
+	return FBoundingBox((fixed_t)(left * F), (fixed_t)(bottom * F), (fixed_t)(right * F),
+		(fixed_t)(top * F));
+}
+
+// [Kaori-Chani] The id an actor is found by again: a mirror's own, else its NetID, 0 for neither.
+static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror)
+{
+	const unsigned int * const pId = g_mirrorIdOf.CheckKey(th);
+	bMirror = (pId != NULL);
+	id = bMirror ? *pId : (unsigned int)th->NetID;
+}
+
+// How far an extrapolated ghost goes before its box touches a wall, negative
+// if nothing blocks within its cap (ghostactor.md).
+// [Kaori-Chani] The lines come from its swept box, so one the box clips beside its centre counts.
+static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
+{
+	const double F = 65536.0;
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bLines == false))
+		return -1.0f;
 	++g_wallTraces;
-	FPathTraverse it(pose.ox, pose.oy, pose.ox + (fixed_t)(path.dx * path.traceLen * F),
-		pose.oy + (fixed_t)(path.dy * path.traceLen * F),
-		(bLines ? PT_ADDLINES : 0) | (bProjectile ? PT_ADDTHINGS : 0));
 	double best = -1.0;
-	intercept_t * in;
-	while ((in = it.Next()) != NULL)
+	// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it, not
+	// its whole bounding square; a line met twice only repeats its test.
+	for (double from = 0.0; from < path.traceLen; from += (double)MAPBLOCKUNITS)
 	{
-		if (in->isaline == false)
+		FBlockLinesIterator it(ghost_SweptBox(path, from));
+		line_t * ld;
+		while ((ld = it.Next()) != NULL)
 		{
-			ghost_ThingStop(path, pActor, selfId, in->d.thing, pose, best);
-			continue;
+			SnapWallContact c;
+			if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
+				(double)ld->dx / F, (double)ld->dy / F, best, (double)pose.oz, (double)pose.vz,
+				pose.exAccelZ, c) == false)
+				continue;
+			if (ghost_LineBlocks(body, bProjectile, ld, (fixed_t)(c.px * F), (fixed_t)(c.py * F),
+				(fixed_t)(c.cx * F), (fixed_t)(c.cy * F), c.z))
+				best = c.s;
 		}
-		const line_t * const ld = in->d.line;
-		SnapWallContact c;
-		if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
-			(double)ld->dx / F, (double)ld->dy / F, (double)in->frac / 65536.0, best,
-			(double)pose.oz, (double)pose.vz, pose.exAccelZ, c) == false)
-			continue;
-		if (ghost_LineBlocks(body, bProjectile, ld, (fixed_t)(c.px * F), (fixed_t)(c.py * F),
-			(fixed_t)(c.cx * F), (fixed_t)(c.cy * F), c.z))
-			best = c.s;
 	}
+	return (float)best;
+}
+
+// [Kaori-Chani] How far a projectile mirror goes before it stops at an actor in its swept box, so
+// one its box grazes counts, negative for none; names the actor it stops at.
+static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose,
+	unsigned int & stopId, bool & bStopMirror)
+{
+	stopId = 0;
+	bStopMirror = false;
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false))
+		return -1.0f;
+	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int selfId = (pSelfId != NULL) ? *pSelfId : 0;
+	++g_wallTraces;
+	double best = -1.0;
+	// [Kaori-Chani] A block's length at a time, as the lines are walked.
+	for (double from = 0.0; from < path.traceLen; from += (double)MAPBLOCKUNITS)
+	{
+		FBlockThingsIterator it(ghost_SweptBox(path, from));
+		AActor * th;
+		while ((th = it.Next()) != NULL)
+		{
+			const double was = best;
+			ghost_ThingStop(path, pActor, selfId, th, pose, best);
+			if (best != was)
+				ghost_StopperId(th, stopId, bStopMirror);
+		}
+	}
+	return (float)best;
+}
+
+// [Kaori-Chani] Where a projectile mirror's path meets the actor it stopped at, as that actor
+// stands now, negative if it no longer does or is gone.
+static float ghost_StopperAgain(const AActor * pActor, const SnapGhostPose & pose,
+	unsigned int stopId, bool bStopMirror)
+{
+	const AActor * const th = bStopMirror
+		? (((g_mirror != NULL) && (stopId < SNAP_MAXID)) ? (AActor*)g_mirror[stopId] : NULL)
+		: g_ActorNetIDList.findPointerByID((unsigned short)stopId);
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	if ((th == NULL) || (ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false))
+		return -1.0f;
+	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
+	double best = -1.0;
+	ghost_ThingStop(path, pActor, (pSelfId != NULL) ? *pSelfId : 0, th, pose, best);
 	return (float)best;
 }
 
@@ -4140,21 +4300,33 @@ void zx::netsnapshot::GhostFrame()
 			++nNear;
 		}
 
-		// The wall clamp on an extrapolated ghost's pose, swept once a record.
+		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines swept once a
+		// record, its actors once a tic, and the actor it stops at met again each frame.
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
 		{
 			GhostWallTrace & wt = g_wallTrace[id];
 			const float accel = (float)pose.exAccelZ;
-			if ((wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
+			const bool bRecord = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
-				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS))
+				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS);
+			if (bRecord)
 			{
 				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
 				wt.capMS = (WORD)pose.exCapMS;
-				wt.stop = ghost_WallStop(pActor, pose);
+				wt.lineStop = ghost_WallStop(pActor, pose);
 			}
+			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
+				wt.stopperId != 0);
+			if (walk == SNAPSTOP_MEET)
+				wt.thingStop = ghost_StopperAgain(pActor, pose, wt.stopperId, wt.bStopperMirror);
+			if ((walk == SNAPSTOP_WALK) || ((walk == SNAPSTOP_MEET) && (wt.thingStop < 0.0f)))
+			{
+				wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
+				wt.thingTic = gametic;
+			}
+			wt.stop = ComputeNearerStop(wt.lineStop, wt.thingStop);
 			if (wt.stop >= 0.0f)
 			{
 				const double ex = ((double)pose.x - (double)pose.ox) / 65536.0;

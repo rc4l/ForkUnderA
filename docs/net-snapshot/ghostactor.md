@@ -137,10 +137,11 @@ rather than the previous frame's:
    is asked about the mirror, which holds the stick itself.
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
-   its class's flags (`ghost_WallStop`, traced once per record), except a class that burrows walls
-   (`FUAF_CANBURROWWALLS`), as the server's missile goes through. A projectile's stops too where
-   its path enters an actor the server's missile would stop at (`ghost_ThingStop`), the nearest
-   the trace returns; every pose then passes through
+   its class's flags (`ghost_WallStop`, its swept box walked once per record), except a class that
+   burrows walls (`FUAF_CANBURROWWALLS`), as the server's missile goes through. A projectile's stops
+   too where its path first stands in an actor the server's missile would stop at
+   (`ghost_ThingStop`), the nearest in its swept box, walked once a tic and met again each frame;
+   every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
@@ -156,14 +157,17 @@ rather than the previous frame's:
    the engine's tic does for an actor that ticks.
 
    The wall clamp's arithmetic and the smoothing are pure units. `wall_compute` gives the path
-   (`ComputeWallPath`), where it first touches each line the trace returns (`ComputeWallContact`, on
-   `ComputeSweepLine`), and whether that line's flags or opening stop a body with the class's
-   flags and the mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`);
-   `ghost_WallStop` walks the lines and `ghost_LineBlocks` reads their flags, the opening and the
-   railing hack. For a projectile it walks the actors too: `ghost_ThingStops` reads their flags
-   and its own into `ComputeThingStops`, and `ghost_ThingStop` their hit shapes into
-   `ComputeThingContact`. `smooth_compute` is the
-   smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
+   (`ComputeWallPath`), the box it sweeps (`ComputeSweptBox`), where it first touches each line in
+   that box (`ComputeWallContact`, on `ComputeSweepLine`, or `ComputeCentreCrossing` for a zero
+   radius), and whether that line's flags or opening stop a body with the class's flags and the
+   mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines
+   once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
+   projectile `ghost_ThingScan` walks the box's actors once a tic, and `ghost_StopperAgain` meets
+   the one it stopped at again each frame: `ghost_ThingStops` reads their flags and its own into
+   `ComputeThingStops`, with its shooter's allies (`ghost_Allies`, `ComputeAlliesPass`), sticky's
+   one body (`SetOneBody`) and an override (`ComputeOverridesMissileHit`), and `ghost_ThingStop`
+   their hit shapes into `ComputeThingContact`; `ComputeNearerStop` takes the nearer stop.
+   `smooth_compute` is the smoothing (`ComputeSmooth`); `ghost_SmoothCfg` fills its settings.
 8. Writes velocity (for particle trails and scripts), first taking a missile enter's exact
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
    (below), render style, effects, the misc bits, a player mirror's crouch (its legacy pawn's
@@ -647,13 +651,28 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeWallProjectile`: whether the lines treat the body as a projectile.
 - `ComputeWallContact` (`SnapWallContact`): where the path first touches one line, the engine's
   opening point there and the body's height, or nothing nearer than the line already found.
+  `ComputeCentreCrossing`: where the centre crosses a line, for a zero radius, and for a line the
+  box already overlaps at the origin, which counts only there.
+- `ComputeSweptBox`: the box the path's box sweeps over a stretch of it, whose lines and actors are
+  walked a block's length at a time, as the server's missile finds them by its box.
+  `ComputeNearerStop`: the nearer of the lines' stop and the actors'. `ComputeStopperWalk`
+  (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
+  stops at again.
 - `ComputeLineFlagsBlock` (`SnapLineFlags`, `SnapBodyFlags`): whether a two-sided line's flags stop
   the body, and whether it is a railing. `ComputeOpeningBlocks`: whether the opening does.
 - `ComputeThingStops` (`SnapThingHit`): whether a projectile stops at an actor in its path, by
-  `PIT_CheckThing`'s missile branch; a rule the client can't settle lets it pass.
-  `ComputeThingContact`: where the path enters the actor's box, or its polygon hit shape, at a
-  height within the actor's reach, or nothing nearer than what is already found. A path that
-  starts inside passes, as the server's projectile would have stopped there already.
+  `PIT_CheckThing`'s missile branch, passing a burrowing pair (`ComputeMayBurrow`: a mirror by its
+  class, as no run reaches it), one body, the shooter's body or, with no shooter known, any actor in
+  a chain, allies, and a class overriding `SpecialMissileHit`; a rule the client can't settle lets
+  it pass.
+- `ComputeOverridesMissileHit`: whether a class of that name overrides `SpecialMissileHit`, which
+  only Hexen's `Lightning`, `LightningZap` and `MageStaffFX2` do. `ComputeAlliesPass` (`SnapAllies`,
+  `kSnapAllyUnknown`): whether shoot-through-allies passes the actor, exact for two players and
+  where unsure, wherever some shooter or team could make them allies.
+- `ComputeThingContact`: where the path first stands in the actor's box, or its polygon hit shape,
+  at a height within the actor's reach (`ComputeBandEntry`: the first time the arc's height lies in
+  a band), or nothing nearer than what is already found. A path that starts inside passes, as the
+  server's projectile would have stopped there already.
 
 ## Settings
 

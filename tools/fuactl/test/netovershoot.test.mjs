@@ -1,45 +1,90 @@
-// [Kaori-Chani] The overshoot scenario: its gunner, missile and barrel, its lagged configs, and the
-// judge of how far past the barrel a machine's missile reached.
+// [Kaori-Chani] The overshoot scenario: its gunners, missile, barrels and pillar, its lagged
+// configs, and the judge of how far past each lane's target a machine's missile in flight reached.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
-import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROCKET_RADIUS, BARREL_RADIUS,
-  GUNNER_SPOT, BARREL_SPOT, NEAR_EDGE, LIMIT, APPROACH, LAG, DECORATE, SCRIPTS, CONFIGS,
-  buildOvershootMap, buildOvershootPk3, frontOf, furthest, overshootFaults, frontsText }
-  from "../scenarios/netovershoot.mjs";
+import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROLLER, ROLLER_ED,
+  ROCKET_RADIUS, BARREL_RADIUS, FLY_SPRITE, GUNNER_X, BARREL_X, GRAZE, PILLAR_X, PILLAR_GAP,
+  PILLAR_SIZE, ROLL_SPEED, LANES, LANE_BAND, LIMIT, APPROACH, READ_TICS, LAG, DECORATE, SCRIPTS,
+  CONFIGS, buildOvershootMap, buildOvershootPk3, laneOf, edgeOf, pastIn, furthest,
+  overshootFaults, frontsText } from "../scenarios/netovershoot.mjs";
 
-test("the gunner faces the barrel along one line, the starts off it", () => {
-  const things = buildOvershootMap().things;
-  const [gunner] = things.filter((t) => t.type === GUNNER_ED);
-  assert.deepEqual([gunner.x, gunner.y, gunner.angle, gunner.id, gunner.dormant],
-    [...GUNNER_SPOT, 0, GUNNER_TID, true]);
-  const [barrel] = things.filter((t) => t.type === BARREL_ED);
-  assert.deepEqual([barrel.x, barrel.y], BARREL_SPOT);
-  assert.equal(GUNNER_SPOT[1], BARREL_SPOT[1]);
-  const starts = things.filter((t) => t.type >= 1 && t.type <= 4);
-  assert.equal(starts.length, 4);
-  for (const s of starts) assert.ok(Math.abs(s.y - BARREL_SPOT[1]) > 128);
-  assert.ok(buildOvershootPk3().toString("latin1").includes("decorate.txt"));
+const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
+  to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
+const laneY = (name) => LANES.find((l) => l.name === name).y;
+
+test("a dormant gunner faces east on each lane, its target ahead, and the starts off them all",
+  () => {
+    const things = buildOvershootMap().things;
+    const gunners = things.filter((t) => t.type === GUNNER_ED);
+    assert.deepEqual(gunners.map((g) => [g.x, g.y, g.angle, g.id, g.dormant]),
+      LANES.map((l) => [GUNNER_X, l.y, 0, GUNNER_TID, true]));
+    const barrels = things.filter((t) => t.type === BARREL_ED);
+    assert.deepEqual(barrels.map((b) => [b.x, b.y]),
+      [[BARREL_X, laneY("barrel")], [BARREL_X, laneY("graze") + GRAZE]]);
+    const [roller] = things.filter((t) => t.type === ROLLER_ED);
+    assert.deepEqual([roller.x, roller.y, roller.id, roller.dormant],
+      [BARREL_X, laneY("rolling"), GUNNER_TID, true]);
+    const starts = things.filter((t) => t.type >= 1 && t.type <= 4);
+    assert.equal(starts.length, 4);
+    for (const s of starts) assert.equal(laneOf(s), null);
+    assert.ok(buildOvershootPk3().toString("latin1").includes("decorate.txt"));
+  });
+
+test("the pillar is a closed block whose corner stands 6 off its lane, west face at its edge",
+  () => {
+    const m = buildOvershootMap();
+    assert.equal(m.sectors.length, 2);
+    assert.equal(m.sectors[1].heightfloor, m.sectors[1].heightceiling);
+    const xs = new Set(), ys = new Set();
+    for (const line of m.lines.filter((l) => l.twosided)) {
+      for (const v of [line.v1, line.v2]) {
+        xs.add(m.vertices[v].x);
+        ys.add(m.vertices[v].y);
+      }
+    }
+    const y0 = laneY("pillar") + PILLAR_GAP;
+    assert.deepEqual([...xs].sort((a, b) => a - b), [PILLAR_X, PILLAR_X + PILLAR_SIZE]);
+    assert.deepEqual([...ys].sort((a, b) => a - b), [y0, y0 + PILLAR_SIZE]);
+    assert.equal(LANES.find((l) => l.name === "pillar").edge, PILLAR_X);
+  });
+
+test("the graze and the pillar clip the missile's box by 5 while its centre passes beside", () => {
+  assert.equal(ROCKET_RADIUS + BARREL_RADIUS - GRAZE, 5);
+  assert.equal(GRAZE - BARREL_RADIUS, 6);
+  assert.equal(ROCKET_RADIUS - PILLAR_GAP, 5);
+  assert.ok(PILLAR_GAP > 0);
 });
 
-test("the missile flies at 50 and does no damage, and the barrel stops it", () => {
-  assert.ok(DECORATE.includes(`Actor ${GUNNER} ${GUNNER_ED}`));
-  assert.ok(DECORATE.includes(`A_SpawnProjectile("${ROCKET}", 32, 0, 0, CMF_AIMDIRECTION)`));
-  const rocket = DECORATE.slice(DECORATE.indexOf(`Actor ${ROCKET}`),
-    DECORATE.indexOf(`Actor ${BARREL}`));
-  for (const line of ["Projectile", `Radius ${ROCKET_RADIUS}`, "Speed 50", "Damage 0"])
+test("the missile flies at 50 and does no damage, and the barrels stop it", () => {
+  assert.ok(section(GUNNER, ROCKET).includes(
+    `A_SpawnProjectile("${ROCKET}", 32, 0, 0, CMF_AIMDIRECTION)`));
+  const rocket = section(ROCKET, BARREL);
+  for (const line of ["Projectile", `Radius ${ROCKET_RADIUS}`, "Speed 50", "Damage 0",
+    `${FLY_SPRITE.slice(0, 4)} ${FLY_SPRITE[4]} 1`])
     assert.ok(rocket.includes(line), line);
-  const barrel = DECORATE.slice(DECORATE.indexOf(`Actor ${BARREL}`));
-  for (const line of [`Radius ${BARREL_RADIUS}`, "+SOLID", "+SHOOTABLE", "+NODAMAGE"])
-    assert.ok(barrel.includes(line), line);
-  assert.equal(NEAR_EDGE, BARREL_SPOT[0] - BARREL_RADIUS);
+  for (const [cls, to] of [[BARREL, ROLLER], [ROLLER, null]]) {
+    for (const line of [`Radius ${BARREL_RADIUS}`, "+NODAMAGE"])
+      assert.ok(section(cls, to).includes(line), `${cls} ${line}`);
+  }
+  assert.ok(section(BARREL, ROLLER).includes("+SOLID"));
+  assert.ok(section(BARREL, ROLLER).includes("+SHOOTABLE"));
 });
 
-test("a puked script wakes the gunner", () => {
+test("the rolling barrel holds until woken, then rolls west at its speed", () => {
+  const roller = section(ROLLER);
+  for (const line of [`Actor ${ROLLER} ${ROLLER_ED}`, "Monster", "-COUNTKILL", "Speed 0",
+    "BAR1 A -1", "Active:",
+    `BAR1 A 1 A_ChangeVelocity(-${ROLL_SPEED}, 0, 0, CVF_REPLACE)\n    Loop`])
+    assert.ok(roller.includes(line), line);
+});
+
+test("a puked script wakes the gunners and the rolling barrel", () => {
   assert.deepEqual(SCRIPTS.map((s) => [s.number, s.type]), [[1, SCRIPT.CLOSED]]);
   assert.deepEqual(SCRIPTS[0].code, [PCD.PUSHNUMBER, GUNNER_TID, PCD.LSPEC1,
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
+  assert.equal(READ_TICS, 70);
 });
 
 test("the configs are legacy, then level 3, each client at 150 ms", () => {
@@ -49,33 +94,66 @@ test("the configs are legacy, then level 3, each client at 150 ms", () => {
   assert.equal(LAG, "150,150");
 });
 
-test("a read's front is the missile's centre plus its radius", () => {
-  assert.equal(frontOf([{ c: BARREL, x: 1024 }, { c: ROCKET, x: 990 }]), 990 + ROCKET_RADIUS);
-  assert.equal(frontOf([{ c: BARREL, x: 1024 }]), null);
-  assert.equal(frontOf(undefined), null);
+test("laneOf finds a row's lane inside the band, and edgeOf its target's near edge", () => {
+  assert.equal(laneOf({ y: laneY("graze") + GRAZE }).name, "graze");
+  assert.equal(laneOf({ y: laneY("pillar") - LANE_BAND + 1 }).name, "pillar");
+  assert.equal(laneOf({ y: laneY("barrel") + LANE_BAND }), null);
+  const rolling = LANES.find((l) => l.name === "rolling");
+  assert.equal(edgeOf(LANES[0], []), BARREL_X - BARREL_RADIUS);
+  assert.equal(edgeOf(rolling, [{ c: BARREL, x: 900 }, { c: ROLLER, x: 960 }]),
+    960 - BARREL_RADIUS);
+  assert.equal(edgeOf(rolling, [{ c: BARREL, x: 900 }]), null);
+  assert.equal(edgeOf(rolling, undefined), null);
 });
 
-test("furthest takes the flight's furthest front and counts the reads that held it", () => {
-  const reads = [[], [{ c: ROCKET, x: 900 }], [{ c: ROCKET, x: 1050 }], [{ c: ROCKET, x: 1003 }]];
-  assert.deepEqual(furthest(reads), { front: 1050 + ROCKET_RADIUS, seen: 3 });
-  assert.deepEqual(furthest([[], []]), { front: null, seen: 0 });
+test("pastIn reads only missiles in flight, each against its lane's target in that read", () => {
+  const rows = [
+    { c: ROCKET, sprite: FLY_SPRITE, x: 1000, y: laneY("barrel") },
+    { c: ROCKET, sprite: "MISLB", x: 1100, y: laneY("graze") },
+    { c: ROCKET, sprite: FLY_SPRITE, x: 940, y: laneY("rolling") },
+    { c: ROLLER, x: 950, y: laneY("rolling") },
+    { c: ROCKET, sprite: FLY_SPRITE, x: 990, y: laneY("pillar") },
+    { c: ROCKET, sprite: FLY_SPRITE, x: 995, y: laneY("pillar") },
+    { c: ROCKET, sprite: FLY_SPRITE, x: 2000, y: 64 },
+  ];
+  assert.deepEqual(pastIn(rows), {
+    barrel: 1000 + ROCKET_RADIUS - (BARREL_X - BARREL_RADIUS),
+    rolling: 940 + ROCKET_RADIUS - (950 - BARREL_RADIUS),
+    pillar: 995 + ROCKET_RADIUS - PILLAR_X,
+  });
+  assert.deepEqual(pastIn([{ c: ROCKET, sprite: FLY_SPRITE, x: 940, y: laneY("rolling") }]), {});
+  assert.deepEqual(pastIn(undefined), {});
 });
 
-test("a machine faults a front past the limit, and a flight that never came", () => {
-  assert.deepEqual(overshootFaults({ front: NEAR_EDGE, seen: 20 }, 70), []);
-  assert.deepEqual(overshootFaults({ front: NEAR_EDGE + LIMIT, seen: 20 }, 70), []);
-  assert.deepEqual(overshootFaults({ front: NEAR_EDGE + 55, seen: 20 }, 70),
-    [`${ROCKET} reached 55.0 units past the barrel's near edge, over the ${LIMIT} allowed `
-      + "(20 reads held it)"]);
-  assert.deepEqual(overshootFaults({ front: null, seen: 0 }, 70),
-    [`it never showed ${ROCKET} in 70 tics`]);
-  assert.deepEqual(overshootFaults({ front: NEAR_EDGE - APPROACH - 1, seen: 5 }, 70),
-    [`${ROCKET}'s front came no nearer than ${(APPROACH + 1).toFixed(1)} units short of the `
-      + "barrel"]);
+test("furthest takes each lane's furthest reach and counts the reads that held it", () => {
+  const at = (name, x) => ({ c: ROCKET, sprite: FLY_SPRITE, x, y: laneY(name) });
+  const reads = [[], [at("graze", 900)], [at("graze", 1010), at("pillar", 980)],
+    [at("graze", 1003)]];
+  const lanes = furthest(reads);
+  assert.deepEqual(lanes.graze, { past: 1010 + ROCKET_RADIUS - (BARREL_X - BARREL_RADIUS),
+    seen: 3 });
+  assert.deepEqual(lanes.pillar, { past: 980 + ROCKET_RADIUS - PILLAR_X, seen: 1 });
+  assert.deepEqual(lanes.barrel, { past: null, seen: 0 });
 });
 
-test("the PASS line gives each machine's furthest front past the edge, short as negative", () => {
-  assert.equal(frontsText([["the server", { front: NEAR_EDGE - 5 }],
-    ["the player's client", { front: NEAR_EDGE + 0.25 }]]),
-  "the server -5.0, the player's client 0.3");
+const lanesOf = (pasts) => Object.fromEntries(LANES.map((l) => [l.name,
+  pasts[l.name] === undefined ? { past: null, seen: 0 } : { past: pasts[l.name], seen: 20 }]));
+
+test("a machine faults a lane past the limit, one never near, and one with no flight", () => {
+  assert.deepEqual(overshootFaults(lanesOf({ barrel: 0, graze: LIMIT, rolling: -3,
+    pillar: -APPROACH }), 70), []);
+  assert.deepEqual(overshootFaults(lanesOf({ barrel: 0, graze: 55, rolling: -APPROACH - 1 }), 70), [
+    `the graze lane's ${ROCKET} reached 55.0 units past its target's near edge, over the `
+      + `${LIMIT} allowed (20 reads held it)`,
+    `the rolling lane's ${ROCKET} came no nearer than ${(APPROACH + 1).toFixed(1)} units short `
+      + "of its target",
+    `the pillar lane never showed ${ROCKET} in flight in 70 tics`,
+  ]);
+});
+
+test("the PASS and FAIL lines give each machine's furthest reach by lane", () => {
+  assert.equal(frontsText([["the server", lanesOf({ barrel: -5, graze: -4.25, rolling: -1,
+    pillar: -9 })], ["the player's client", lanesOf({ barrel: 0.25 })]]),
+  "the server barrel -5.0, graze -4.3, rolling -1.0, pillar -9.0; the player's client barrel 0.3, "
+    + "graze none, rolling none, pillar none");
 });
