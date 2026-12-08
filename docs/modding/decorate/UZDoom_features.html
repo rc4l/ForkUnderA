@@ -61,6 +61,10 @@ none of them, and stops loading a mod that uses one. They all work in netgames.<
 <td>Flags and globals</td>
 <td><code>b</code> before any flag's name (<code>bSHOOTABLE</code>, <code>bNoGravity</code>), <code>gametic</code>, <code>multiplayer</code>, <code>consoleplayer</code>, <code>GameTicRate</code>, <code>demoplayback</code></td>
 </tr>
+<tr>
+<td>Client random</td>
+<td><code>crandom</code>, <code>cfrandom</code>, <code>crandom2</code>, <code>crandompick</code>, <code>cfrandompick</code>, each with an optional <code>[stream]</code> as <code>random</code> takes</td>
+</tr>
 </tbody>
 </table>
 <p>The checks answer what the <code>A_</code> jump of the same name would jump on, so <code>A_JumpIf(CheckLOF(0) &amp;&amp; !CheckRange(512), "Shoot")</code>
@@ -70,6 +74,10 @@ needs no chain of jumps. A field the class never set reads UZDoom's own default,
 written <code>"ff 00 00"</code> equals <code>"red"</code>, and an unset colour reads black. A sound no SNDINFO names, or text that is
 no colour, gets a warning at load. Give a check with optional parameters its first argument, as <code>CheckLOF(0)</code>: UZDoom stops loading on
 <code>CheckLOF()</code>, though this engine takes it.</p>
+<p>The client random functions draw on streams of their own, apart from the game's: <code>crandom[Sparks](0, 3)</code> never moves
+<code>random[Sparks]</code>, and no savegame keeps them. Use them for what only looks random, such as a client-side actor's sparks
+and smoke, so its draws leave alone the numbers the game's monsters and weapons draw. They start from the game's seed, so the
+same <code>rngseed</code> repeats them.</p>
 <pre><code>// A zombie that fires only with a clear shot, flees once it has been alive 30 seconds, and stands still while frozen.
 actor CarefulZombie : ZombieMan
 {
@@ -2582,6 +2590,9 @@ UZDoom's DECORATE knows them only in a <code>{ }</code> block. A damage expressi
 writing another, such as <code>speed = 5;</code>, stops the load with the action to use instead (<code>A_SetSpeed</code>).</li>
 <li>An angle the engine set itself, as <code>A_FaceTarget</code> does, reads from 0 up to 360; UZDoom reads one from <code>A_FaceTarget</code>
 from -180 up to 180.</li>
+<li><code>cfrandompick</code> picks a float, as <code>frandompick</code> does; UZDoom's DECORATE truncates its pick to a whole number.</li>
+<li><code>crandom</code> and its family are names only where a call follows, so a constant named <code>crandom</code> still reads;
+UZDoom stops loading on one.</li>
 </ul>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-uzdoom/README.md"><code>src/zandronum/src/features/decorate-uzdoom/</code></a>.</p>

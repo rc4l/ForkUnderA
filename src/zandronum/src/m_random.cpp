@@ -70,6 +70,7 @@
 // [BB] New #includes.
 #include "m_oldrandom.h"
 #include "doomdef.h"
+#include "features/decorate-uzdoom/computation/clientrandom_compute.h"	// [Doruk-Aksoy] crandom's streams
 
 // MACROS ------------------------------------------------------------------
 
@@ -94,6 +95,9 @@ extern FRandom pr_damagemobj;
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
 FRandom M_Random;
+
+// [Doruk-Aksoy] uzdoom@597b06ae52: what crandom and its family draw on when they name no stream.
+FRandom pr_crandom(true);
 
 // Global seed. This is modified predictably to initialize every RNG.
 DWORD rngseed;
@@ -137,7 +141,9 @@ CCMD(rngseed)
 // PRIVATE DATA DEFINITIONS ------------------------------------------------
 
 FRandom *FRandom::RNGList;
+FRandom *FRandom::CRNGList;
 static TDeletingArray<FRandom *> NewRNGs;
+static TDeletingArray<FRandom *> NewCRNGs;	// [Doruk-Aksoy] the client streams DECORATE named
 
 // CODE --------------------------------------------------------------------
 
@@ -150,7 +156,7 @@ static TDeletingArray<FRandom *> NewRNGs;
 //==========================================================================
 
 FRandom::FRandom ()
-: NameCRC (0)
+: NameCRC (0), bClient (false)
 {
 #ifndef NDEBUG
 	Name = NULL;
@@ -158,6 +164,19 @@ FRandom::FRandom ()
 #endif
 	Next = RNGList;
 	RNGList = this;
+}
+
+// [Doruk-Aksoy] uzdoom@597b06ae52: a nameless stream on either list, a client one seeded with the rest but never saved.
+FRandom::FRandom (bool client)
+: NameCRC (0), bClient (client)
+{
+#ifndef NDEBUG
+	Name = NULL;
+	initialized = false;
+#endif
+	FRandom *&list = client ? CRNGList : RNGList;
+	Next = list;
+	list = this;
 }
 
 //==========================================================================
@@ -168,7 +187,8 @@ FRandom::FRandom ()
 //
 //==========================================================================
 
-FRandom::FRandom (const char *name)
+FRandom::FRandom (const char *name, bool client)
+: bClient (client)
 {
 	NameCRC = CalcCRC32 ((const BYTE *)name, (unsigned int)strlen (name));
 #ifndef NDEBUG
@@ -181,7 +201,7 @@ FRandom::FRandom (const char *name)
 #endif
 
 	// Insert the RNG in the list, sorted by CRC
-	FRandom **prev = &RNGList, *probe = RNGList;
+	FRandom **prev = client ? &CRNGList : &RNGList, *probe = *prev;
 
 	while (probe != NULL && probe->NameCRC < NameCRC)
 	{
@@ -215,8 +235,8 @@ FRandom::~FRandom ()
 
 	FRandom *last = NULL;
 
-	prev = &RNGList;
-	rng = RNGList;
+	prev = bClient ? &CRNGList : &RNGList;
+	rng = *prev;
 
 	while (rng != NULL && rng != this)
 	{
@@ -234,7 +254,7 @@ FRandom::~FRandom ()
 int FRandom::operator()()
 {
 	// [BB] Use Doom's original random numbers if the user wants it.
-	if ( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR )
+	if ( zx::decorateuzdoom::ComputeDrawsOnDoomTable( !!( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR ), bClient ) )
 		return P_Random();
 
 	return GenRand32() & 255;
@@ -244,7 +264,7 @@ int FRandom::operator()()
 int FRandom::Random2()
 {
 	// [BB] Use Doom's original random numbers if the user wants it.
-	if ( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR )
+	if ( zx::decorateuzdoom::ComputeDrawsOnDoomTable( !!( zacompatflags & ZACOMPATF_OLD_RANDOM_GENERATOR ), bClient ) )
 		return ( P_Random() - P_Random() );
 
 	return Random2(255);
@@ -264,6 +284,11 @@ void FRandom::StaticClearRandom ()
 {
 	// go through each RNG and set each starting seed differently
 	for (FRandom *rng = FRandom::RNGList; rng != NULL; rng = rng->Next)
+	{
+		rng->Init(rngseed);
+	}
+	// [Doruk-Aksoy] uzdoom@597b06ae52: the client streams start from the same seed, so a client's effects repeat with the game's.
+	for (FRandom *rng = FRandom::CRNGList; rng != NULL; rng = rng->Next)
 	{
 		rng->Init(rngseed);
 	}
@@ -437,15 +462,15 @@ bool FRandom::StaticHasCRC (DWORD crc)
 //
 //==========================================================================
 
-FRandom *FRandom::StaticFindRNG (const char *name)
+FRandom *FRandom::StaticFindRNG (const char *name, bool client)
 {
 	DWORD NameCRC = CalcCRC32 ((const BYTE *)name, (unsigned int)strlen (name));
 
 	// Use the default RNG if this one happens to have a CRC of 0.
-	if (NameCRC == 0) return &pr_exrandom;
+	if (NameCRC == 0) return client ? &pr_crandom : &pr_exrandom;
 
 	// Find the RNG in the list, sorted by CRC
-	FRandom **prev = &RNGList, *probe = RNGList;
+	FRandom **prev = client ? &CRNGList : &RNGList, *probe = *prev;
 
 	while (probe != NULL && probe->NameCRC < NameCRC)
 	{
@@ -456,10 +481,10 @@ FRandom *FRandom::StaticFindRNG (const char *name)
 	if (probe == NULL || probe->NameCRC != NameCRC)
 	{
 		// A matching RNG doesn't exist yet so create it.
-		probe = new FRandom(name);
+		probe = new FRandom(name, client);
 
 		// Store the new RNG for destruction when ZDoom quits.
-		NewRNGs.Push(probe);
+		(client ? NewCRNGs : NewRNGs).Push(probe);
 	}
 	return probe;
 }
