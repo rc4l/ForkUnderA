@@ -141,6 +141,7 @@
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/decorate-uzdoom/checks.h"   // [Doruk-Aksoy] GetDefaultSpeed, which DECORATE now reads
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -792,6 +793,11 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the values DECORATE last wrote exactly, from 4572 on.
 	if (SaveVersion >= 4572)
 		zx::decorateuzdoom::SerializeExact(arc, this);
+	// [Doruk-Aksoy] UZDoom's SpawnTime from 4573 on; an older save's actors count their age from the game's start.
+	if (SaveVersion >= 4573)
+		arc << SpawnTime;
+	else if (arc.IsLoading())
+		SpawnTime = 0;
 
 	{
 		FString tagstr;
@@ -5597,6 +5603,7 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	actor->y = actor->PrevY = iy;
 	actor->z = actor->PrevZ = iz;
 	actor->fua_spawnTic = gametic;   // [MGOOOOOO] features/hitboxviz: one gone this same tic is drawn from its record
+	actor->SpawnTime = level.totaltime;	// [Doruk-Aksoy] UZDoom's SpawnTime, for GetAge and GetLevelSpawnTime
 
 	// [CK] Desync issues occur due to not having marked spawning actors with
 	// the proper lastX/Y/Z, this will hopefully fix the floating glitch where
@@ -8083,7 +8090,7 @@ void P_PlaySpawnSound(AActor *missile, AActor *spawner)
 	}
 }
 
-static fixed_t GetDefaultSpeed(const PClass *type)
+fixed_t GetDefaultSpeed(const PClass *type)
 {
 	if (type == NULL) return 0;
 	else if (G_SkillProperty(SKILLP_FastMonsters))

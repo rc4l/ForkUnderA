@@ -28,7 +28,7 @@ double Many(MathOp op, std::initializer_list<double> args)
 TEST(DecorateMathSpec, NamesEveryBuiltinCaseInsensitively)
 {
 	const char *names[] = { "exp", "LOG", "Log10", "ceil", "Floor", "round", "acos", "ASin", "atan", "tan", "cosh", "SINH",
-		"tanh", "atan2", "vectorangle", "min", "MAX", "clamp" };
+		"tanh", "atan2", "vectorangle", "min", "MAX", "clamp", "DeltaAngle", "absangle", "normalize180", "bobsin" };
 	for (const char *n : names)
 		EXPECT_NE(ComputeMathSpec(n).op, kMathNone) << n;
 }
@@ -126,6 +126,34 @@ TEST(DecorateMath, TooFewArgumentsAnswerSafely)
 	EXPECT_EQ(ComputeMath(kMathVectorAngle, &one, 1), 0);
 	EXPECT_EQ(ComputeMath(kMathClamp, &one, 1), 3);
 	EXPECT_EQ(ComputeMath(kMathNone, &one, 1), 0);
+	EXPECT_EQ(ComputeMath(kMathDeltaAngle, &one, 1), 0);
+	EXPECT_EQ(ComputeMath(kMathAbsAngle, &one, 1), 0);
+}
+
+TEST(DecorateMath, AngleHelpersNormalizeThroughBinaryAngles)
+{
+	const double a[] = { 350, 10 };
+	EXPECT_NEAR(ComputeMath(kMathDeltaAngle, a, 2), 20, 1e-6);
+	EXPECT_NEAR(ComputeMath(kMathAbsAngle, a, 2), 20, 1e-6);
+	const double b[] = { 10, 350 };
+	EXPECT_NEAR(ComputeMath(kMathDeltaAngle, b, 2), -20, 1e-6);
+	EXPECT_NEAR(ComputeMath(kMathAbsAngle, b, 2), 20, 1e-6);
+	const double half[] = { 0, 180 };
+	EXPECT_EQ(ComputeMath(kMathDeltaAngle, half, 2), -180);
+	const double turn = 540 + 30;
+	EXPECT_NEAR(ComputeMath(kMathNormalize180, &turn, 1), -150, 1e-6);
+	const double neg = -190;
+	EXPECT_NEAR(ComputeMath(kMathNormalize180, &neg, 1), 170, 1e-6);
+	EXPECT_EQ(ComputeBamNormalize180(180), -180);
+	EXPECT_EQ(ComputeBamNormalize180(-180), -180);
+}
+
+TEST(DecorateMath, BobSinIsAnEightUnitBobOverSixtyFourSteps)
+{
+	const double steps[] = { 0, 16, 32, 48 };
+	const double want[] = { 0, 8, 0, -8 };
+	for (int i = 0; i < 4; i++)
+		EXPECT_NEAR(ComputeMath(kMathBobSin, &steps[i], 1), want[i], 1e-9) << steps[i];
 }
 
 TEST(DecorateMath, Normalize180)

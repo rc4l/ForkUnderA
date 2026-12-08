@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace zx { namespace decorateuzdoom {
 
@@ -41,6 +42,10 @@ const NamedSpec kSpecs[] = {
 	{ "Min", { kMathMin, 2, kAnyArgs } },
 	{ "Max", { kMathMax, 2, kAnyArgs } },
 	{ "Clamp", { kMathClamp, 3, 3 } },
+	{ "deltaangle", { kMathDeltaAngle, 2, 2 } },
+	{ "absangle", { kMathAbsAngle, 2, 2 } },
+	{ "Normalize180", { kMathNormalize180, 1, 1 } },
+	{ "BobSin", { kMathBobSin, 1, 1 } },
 };
 
 bool SameName(const char *a, const char *b)
@@ -118,6 +123,12 @@ double ComputeMath(MathOp op, const double *args, size_t count)
 		const double raised = v > args[1] ? v : args[1];
 		return raised < args[2] ? raised : args[2];
 	}
+	// [Doruk-Aksoy] vectors.h: deltaangle is (a2 - a1) normalized, absangle the size of the turn back.
+	case kMathDeltaAngle: return count < 2 ? 0 : ComputeBamNormalize180(args[1] - args[0]);
+	case kMathAbsAngle: return count < 2 ? 0 : std::fabs(ComputeBamNormalize180(args[0] - args[1]));
+	case kMathNormalize180: return ComputeBamNormalize180(v);
+	// [Doruk-Aksoy] actor.zs BobSin: a 64-step bob cycle, eight units each way.
+	case kMathBobSin: return std::sin(v * (180.0 / 32) * kToRadians) * 8;
 	default: return 0;
 	}
 }
@@ -130,6 +141,14 @@ double ComputeNormalize180(double degrees)
 	else if (d <= -180.0)
 		d += 360.0;
 	return d;
+}
+
+double ComputeBamNormalize180(double degrees)
+{
+	// [Doruk-Aksoy] TAngle::BAMs rounds half to even and wraps to 32 bits; Normalized180 reads those bits signed.
+	const double turns = std::fmod(degrees, 360.0) * (4294967296.0 / 360.0);
+	const std::uint32_t bams = static_cast<std::uint32_t>(static_cast<std::int64_t>(std::nearbyint(turns)));
+	return static_cast<std::int32_t>(bams) * (360.0 / 4294967296.0);
 }
 
 double ComputeGetDistance(double dx, double dy, double dz, double selfHeight, double targetHeight, bool checkz)

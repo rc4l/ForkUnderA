@@ -1488,6 +1488,7 @@ public:
 	int				fua_seeBlocks;			// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script set, its top bit flipped, or 0 to use its class's
 	int				DefThreshold;			// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
 	int				fua_spawnTic;			// [MGOOOOOO] features/hitboxviz: the gametic it was spawned in, so a box gone within that tic is still drawn
+	int				SpawnTime;				// [Doruk-Aksoy] UZDoom's SpawnTime: level.totaltime when it spawned, what GetAge and GetLevelSpawnTime count from
 
 	// [MGOOOOOO] Effective extents used when deciding whether an attack hits this actor. These are
 	// independent of the physical radius/height that govern movement, so an actor can be shot at

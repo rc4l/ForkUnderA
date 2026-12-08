@@ -419,7 +419,7 @@ void P_DeinitKeyMessages()
 //
 //===========================================================================
 
-bool P_CheckKeys (AActor *owner, int keynum, bool remote)
+bool P_CheckKeys (AActor *owner, int keynum, bool remote, bool quiet)
 {
 	const char *failtext = NULL;
 	FSoundID *failsound;
@@ -451,6 +451,9 @@ bool P_CheckKeys (AActor *owner, int keynum, bool remote)
 	}
 
 	// If we get here, that means the actor isn't holding an appropriate key.
+
+	if (quiet)
+		return false;
 
 	if (owner == players[consoleplayer].camera)
 	{

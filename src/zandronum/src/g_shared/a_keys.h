@@ -15,7 +15,7 @@ protected:
 	virtual bool ShouldStay ();
 };
 
-bool P_CheckKeys (AActor *owner, int keynum, bool remote);
+bool P_CheckKeys (AActor *owner, int keynum, bool remote, bool quiet = false);	// [Doruk-Aksoy] uzdoom: quiet tells no one of a failure
 void P_InitKeyMessages ();
 void P_DeinitKeyMessages ();
 int P_GetMapColorForLock (int lock);
