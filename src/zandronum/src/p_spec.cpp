@@ -100,6 +100,7 @@
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the sector damage model
 #include "features/mbf21/computation/smartmove_compute.h"	// [Doruk-Aksoy] lift sectors for MBF's AI
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 
 // [Doruk-Aksoy] The compute unit's lift specials are p_lnspec.h's.
 static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21::kPlatUpWaitDownStay == Plat_UpWaitDownStay
@@ -716,7 +717,9 @@ void P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass,
 		for (actor = sec->thinglist; actor != NULL; actor = next)
 		{
 			next = actor->snext;
-			DoSectorDamage(actor, sec, amount, type, protectClass, flags);
+			// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor is in no sector's list there, so no sector hurts it.
+			if (!zx::decorateuzdoom::IsClientSide(actor))
+				DoSectorDamage(actor, sec, amount, type, protectClass, flags);
 		}
 		// If this is a 3D floor control sector, also do for anything in/on
 		// those 3D floors.
@@ -727,6 +730,8 @@ void P_SectorDamage(int tag, int amount, FName type, const PClass *protectClass,
 			for (actor = sec2->thinglist; actor != NULL; actor = next)
 			{
 				next = actor->snext;
+				if (zx::decorateuzdoom::IsClientSide(actor))
+					continue;
 				// Only affect actors touching the 3D floor
 				fixed_t z1 = sec->floorplane.ZatPoint(actor->x, actor->y);
 				fixed_t z2 = sec->ceilingplane.ZatPoint(actor->x, actor->y);

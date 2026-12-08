@@ -56,12 +56,14 @@
 #include "network.h"
 #include "computation/doomednum_compute.h"
 #include "features/line-specials/computation/linespecials_compute.h"   // [Doruk-Aksoy] ComputeSpecialFitsByte
+#include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] ReplacementAllowed
 
 extern void LoadActors ();
 extern void InitBotStuff();
 extern void ClearStrifeTypes();
 
 FRandom FState::pr_statetics("StateTics");
+FRandom FState::pr_csstatetics("ClientsideStateTics");	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 //==========================================================================
 //
@@ -240,6 +242,19 @@ FActorInfo *FActorInfo::GetReplacement (bool lookskill)
 			AllSkills[gameskill].SetReplacedBy(skillrepname, NAME_None);
 			lookskill = false; skillrepname = NAME_None;
 		}
+		// [Doruk-Aksoy] uzdoom@1c3d7f4e99: a skill replacement of the other side is dropped too.
+		else if (skillrepname != NAME_None && !zx::decorateuzdoom::ComputeReplacementAllowed(zx::decorateuzdoom::IsClientSideClass(this->Class),
+			zx::decorateuzdoom::IsClientSideClass(PClass::FindClass(skillrepname))))
+		{
+			Printf("Warning: incorrect actor replacement in definition of skill %s: \n"
+				   "class %s is replaced by class %s with mismatched client-side handling\n"
+				   "Skill replacement will be ignored for this actor.\n",
+				   AllSkills[gameskill].Name.GetChars(),
+				   this->Class->TypeName.GetChars(), skillrepname.GetChars());
+			AllSkills[gameskill].SetReplacement(this->Class->TypeName, NAME_None);
+			AllSkills[gameskill].SetReplacedBy(skillrepname, NAME_None);
+			lookskill = false; skillrepname = NAME_None;
+		}
 	}
 	if (Replacement == NULL && (!lookskill || skillrepname == NAME_None))
 	{
@@ -262,7 +277,8 @@ FActorInfo *FActorInfo::GetReplacement (bool lookskill)
 	rep = rep->GetReplacement(false);
 	// Reset the temporarily NULLed field
 	Replacement = savedrep;
-	return rep;
+	// [Doruk-Aksoy] uzdoom@1c3d7f4e99: a class of the other side never replaces this one.
+	return zx::decorateuzdoom::ReplacementAllowed(this, rep) ? rep : this;
 }
 
 //==========================================================================
@@ -288,6 +304,19 @@ FActorInfo *FActorInfo::GetReplacee (bool lookskill)
 			AllSkills[gameskill].SetReplacement(skillrepname, NAME_None);
 			lookskill = false; 
 		}
+		// [Doruk-Aksoy] uzdoom@1c3d7f4e99: a skill replacement of the other side is dropped too.
+		else if (skillrepname != NAME_None && !zx::decorateuzdoom::ComputeReplacementAllowed(zx::decorateuzdoom::IsClientSideClass(PClass::FindClass(skillrepname)),
+			zx::decorateuzdoom::IsClientSideClass(this->Class)))
+		{
+			Printf("Warning: incorrect actor replacement in definition of skill %s: \n"
+				   "class %s is replaced by class %s with mismatched client-side handling\n"
+				   "Skill replacement will be ignored for this actor.\n",
+				   AllSkills[gameskill].Name.GetChars(),
+				   skillrepname.GetChars(), this->Class->TypeName.GetChars());
+			AllSkills[gameskill].SetReplacedBy(this->Class->TypeName, NAME_None);
+			AllSkills[gameskill].SetReplacement(skillrepname, NAME_None);
+			lookskill = false;
+		}
 	}
 	if (Replacee == NULL && (!lookskill || skillrepname == NAME_None))
 	{
@@ -303,7 +332,8 @@ FActorInfo *FActorInfo::GetReplacee (bool lookskill)
 		rep = PClass::FindClass(skillrepname)->ActorInfo;
 	}
 	rep = rep->GetReplacee (false);	Replacee = savedrep;
-	return rep;
+	// [Doruk-Aksoy] uzdoom@1c3d7f4e99: a class of the other side was never this one's replacee.
+	return zx::decorateuzdoom::ReplacementAllowed(rep, this) ? rep : this;
 }
 
 //==========================================================================

@@ -64,6 +64,7 @@
 #include "thingdef_exp.h"
 #include "a_sharedglobal.h"
 #include "features/decorate-uzdoom/vanillatrans.h"
+#include "features/decorate-uzdoom/clientside.h"
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
@@ -273,6 +274,7 @@ void FinishActor(const FScriptPosition &sc, FActorInfo *info, Baggage &bag)
 	{
 		defaults->flags |= MF_SPECIAL;
 	}
+	zx::decorateuzdoom::FinishClientSideClass(ti);	// [Doruk-Aksoy] uzdoom@f7e62a8cd6
 
 	// Weapons must be checked for all relevant states. They may crash the game otherwise.
 	if (ti->IsDescendantOf(RUNTIME_CLASS(AWeapon)))

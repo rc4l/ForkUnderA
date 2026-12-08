@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { codeBlocks } from "../src/docexamples.mjs";
 import { decorateExamples, allDecorateExamples, decorateExampleFaults, decorateLump, lumpExamples, allLumpExamples, sideLumps } from "../src/decoratedocs.mjs";
-import { buildDocsPk3, summonAll, missingOnClient, judgeWith, compareDocs } from "../scenarios/decoratedocs.mjs";
+import { buildDocsPk3, summonAll, missingOnClient, judgeWith, compareDocs, sentClasses } from "../scenarios/decoratedocs.mjs";
 
 const PAGE = ["intro", "<pre><code>A_Foo(int x)</code></pre>", "<pre><code>// a sample", "actor One", "{", "}", "ACTOR Two.Dot : One replaces Imp", "{", "}",
   "</code></pre>", '<pre><code class="language-bcs">actor Hidden</code></pre>', "<pre><code>  actor Three &amp;&lt;</code></pre>"].join("\r\n");
@@ -96,4 +96,9 @@ test("a block opening with a lump's name is that lump's sample, and the pk3 pack
   assert.deepEqual(allLumpExamples("d", (f) => files[f.slice(2)], () => Object.keys(files)).map((e) => e.page), ["b.html", "b.html", "b.html"]);
   const pk3 = buildDocsPk3(EXAMPLES, found).toString("latin1");
   assert.ok(pk3.includes("cvarinfo.txt") && pk3.includes("sndinfo.txt"));
+});
+
+test("a dynamic light, or a class under one, is never asked of a client, since the server sends none", () => {
+  const code = "actor Glow : PointLight 15000\n{\n}\nactor Glow2 : Glow\n{\n}\nactor Imp2 : DoomImp\n{\n}\nactor Lone\n{\n}\n";
+  assert.deepEqual(sentClasses([{ page: "p.md", line: 1, code, classes: ["Glow", "Glow2", "Imp2", "Lone"] }]), ["Imp2", "Lone"]);
 });
