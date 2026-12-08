@@ -75,7 +75,11 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.gravity != 1 ? ",\"grav\":" + Num(row.gravity) : "") +
 		(row.roll != 0 ? ",\"roll\":" + Num(row.roll) : "") +
 		(row.viewAlpha >= 0 && row.viewAlpha != row.alpha
-			? ",\"valpha\":" + Num(row.viewAlpha) : "") + "}";
+			? ",\"valpha\":" + Num(row.viewAlpha) : "") +
+		(row.hasFrom ? ",\"pitch\":" + Num(row.pitch) + ",\"from\":{\"angle\":" + Num(row.fromAngle)
+			+ ",\"pitch\":" + Num(row.fromPitch) + ",\"roll\":" + Num(row.fromRoll)
+			+ ",\"sx\":" + Num(row.fromScaleX) + ",\"sy\":" + Num(row.fromScaleY)
+			+ ",\"alpha\":" + Num(row.fromAlpha) + "}" : "") + "}";
 }
 
 bool ComputeListsMirror(bool idHasLegacy, bool allMirrors) { return allMirrors || !idHasLegacy; }

@@ -55,6 +55,7 @@
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
+#include "features/decorate-uzdoom/spritelook.h"	// [Kaori-Chani] ShownStartsOf, for world.actors
 #include "features/net-session/netrole.h"
 #include "features/net-protocol/lineflags.h"
 #include "mcp_sample.h"
@@ -858,7 +859,23 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.stencil = mo->Ext().fillcolor & 0xFFFFFF;
 				r.gravity = FIXED2DBL( mo->gravity );
 				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
-				r.viewAlpha = FIXED2DBL( zx::sticky::ViewerAlpha( mo, viewCamera ));
+				const fixed_t viewAlpha = zx::sticky::ViewerAlpha( mo, viewCamera );
+				r.viewAlpha = FIXED2DBL( viewAlpha );
+				// [Kaori-Chani] Where a flagged actor's looks start this tic, by its record's rule.
+				r.hasFrom = zx::decorateuzdoom::ComputeKeepsShownStart( mo->renderflags,
+					mo->renderflags2 );
+				if ( r.hasFrom )
+				{
+					const zx::decorateuzdoom::ShownStarts from = zx::decorateuzdoom::ShownStartsOf(
+						*mo, drawnScaleX, drawnScaleY, viewAlpha );
+					const double degrees = 360.0 / 4294967296.0;
+					r.pitch = (double)(int32_t)(uint32_t)mo->pitch.Raw() * degrees;
+					r.fromAngle = (double)mo->PrevAngle * degrees;
+					r.fromPitch = (double)(int32_t)(uint32_t)from.pitch * degrees;
+					r.fromRoll = (double)(int)mo->PrevRoll * degrees;
+					r.fromScaleX = from.scaleX / 65536.0; r.fromScaleY = from.scaleY / 65536.0;
+					r.fromAlpha = from.alpha / 65536.0;
+				}
 				rows.push_back( r );
 		};
 		if ( InLevel() )

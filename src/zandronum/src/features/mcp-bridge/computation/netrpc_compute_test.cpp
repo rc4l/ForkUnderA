@@ -187,6 +187,25 @@ TEST(ComputeWorldActorJson, AViewAlphaIsListedOffTheAlpha)
 	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"valpha\""));
 }
 
+// [Kaori-Chani] Only a row with a blend flag lists its pitch and what its looks blend from.
+TEST(ComputeWorldActorJson, ABlendFlaggedRowListsWhereItsLooksStart)
+{
+	WorldActorRow r;
+	r.pitch = -10;
+	r.fromAngle = 80;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"from\""));
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("\"pitch\""));
+	r.hasFrom = true;
+	r.fromPitch = -5;
+	r.fromRoll = -20;
+	r.fromScaleX = 1.5;
+	r.fromScaleY = 0.5;
+	r.fromAlpha = 0.75;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"pitch\":-10.000,\"from\":"
+		"{\"angle\":80.000,\"pitch\":-5.000,\"roll\":-20.000,\"sx\":1.500,\"sy\":0.500,"
+		"\"alpha\":0.750}}"));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-26: at legacy suppression 3 a client's 163 mirrors listed none, its world.actors walking only the thinking stat lists.
 TEST(ComputeListsMirror, AMirrorWithNoLegacyActorIsListed)
 {

@@ -118,3 +118,53 @@ TEST(SpriteLook, LightLevelOverridesOrAddsToTheSectors)
 	// [Doruk-Aksoy] UZDoom adds the default -1 too.
 	EXPECT_EQ(ComputeActorLightLevel(96, -1, true), 95);
 }
+
+// [Kaori-Chani] A sprite shown at pitch 1, scale 2 by 3 and alpha 4, which kept 5, 6 by 7 and 8.
+static ShownStartsIn KeptStarts(uint32_t renderflags, uint32_t renderflags2)
+{
+	ShownStartsIn in;
+	in.renderflags = renderflags;
+	in.renderflags2 = renderflags2;
+	in.keptThisTic = true;
+	in.pitch = 1; in.scaleX = 2; in.scaleY = 3; in.alpha = 4;
+	in.keptPitch = 5; in.keptScaleX = 6; in.keptScaleY = 7; in.keptAlpha = 8;
+	return in;
+}
+
+static void ExpectStarts(const ShownStarts &s, int64_t pitch, int64_t scaleX, int64_t scaleY,
+	int64_t alpha)
+{
+	EXPECT_EQ(pitch, s.pitch);
+	EXPECT_EQ(scaleX, s.scaleX);
+	EXPECT_EQ(scaleY, s.scaleY);
+	EXPECT_EQ(alpha, s.alpha);
+}
+
+TEST(SpriteLook, EachValueStartsWhereItsFlagKeptIt)
+{
+	ExpectStarts(ComputeShownStarts(KeptStarts(0, 0)), 1, 2, 3, 4);
+	ExpectStarts(ComputeShownStarts(KeptStarts(kRfInterpolateAngles, 0)), 5, 2, 3, 4);
+	ExpectStarts(ComputeShownStarts(KeptStarts(0, kRf2InterpolateScale)), 1, 6, 7, 4);
+	ExpectStarts(ComputeShownStarts(KeptStarts(0, kRf2InterpolateAlpha)), 1, 2, 3, 8);
+	ExpectStarts(ComputeShownStarts(KeptStarts(kRfInterpolateAngles,
+		kRf2InterpolateScale | kRf2InterpolateAlpha)), 5, 6, 7, 8);
+}
+
+// [Kaori-Chani] Starts kept on an earlier tic, as a mirror that never ticks holds, are not read.
+TEST(SpriteLook, StartsNotKeptThisTicAreTheShownValues)
+{
+	ShownStartsIn in = KeptStarts(kRfInterpolateAngles,
+		kRf2InterpolateScale | kRf2InterpolateAlpha);
+	in.keptThisTic = false;
+	ExpectStarts(ComputeShownStarts(in), 1, 2, 3, 4);
+}
+
+TEST(SpriteLook, APlayersScaleAndAViewsAlphaNeverBlend)
+{
+	ShownStartsIn in = KeptStarts(0, kRf2InterpolateScale | kRf2InterpolateAlpha);
+	in.isPlayer = true;
+	ExpectStarts(ComputeShownStarts(in), 1, 2, 3, 8);
+	in.isPlayer = false;
+	in.ownAlpha = false;
+	ExpectStarts(ComputeShownStarts(in), 1, 6, 7, 4);
+}

@@ -69,6 +69,11 @@ struct WorldActorRow
 	double gravity = 1;   // [Kaori-Chani] its gravity factor, listed when not 1
 	double roll = 0;   // [Kaori-Chani] its sprite roll in signed degrees, listed when not 0
 	double viewAlpha = -1;   // [Kaori-Chani] its alpha in this client's own view, listed off alpha
+	bool hasFrom = false;   // [Kaori-Chani] it has a blend flag, so its pitch and `from` are listed
+	double pitch = 0;   // [Kaori-Chani] its pitch in signed degrees
+	// [Kaori-Chani] What its angle, pitch, roll, drawn scale and view alpha blend from this tic.
+	double fromAngle = 0, fromPitch = 0, fromRoll = 0;
+	double fromScaleX = 1, fromScaleY = 1, fromAlpha = 1;
 };
 
 std::string ComputeWorldActorJson(const WorldActorRow &row);

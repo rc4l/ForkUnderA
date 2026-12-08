@@ -70,7 +70,9 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   A snapshot client's mirrors, parked in `STAT_INFO` with NetID 0, are listed under their snapshot id
   (`MirrorCount`, `MirrorAt`), marked `mirror`: where no legacy copy holds the id, or every one with `mirrors`
   (`ComputeListsMirror`). A dormant actor is marked `dormant`, so a light left undrawn can be told
-  from a drawn one.
+  from a drawn one. A row with a blend flag (`+INTERPOLATEANGLES`, `+INTERPOLATESCALE`,
+  `+INTERPOLATEALPHA`) adds its `pitch`, and under `from` the angle, pitch, roll, drawn scale and
+  view alpha the renderer blends from this tic, by the render copy's own rule (`ShownStartsOf`).
   `world.sectorstate {first, count}`, `world.sidestate {first, count}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
   reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
