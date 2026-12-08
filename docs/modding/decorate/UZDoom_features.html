@@ -65,8 +65,10 @@ none of them, and stops loading a mod that uses one. They all work in netgames.<
 </table>
 <p>The checks answer what the <code>A_</code> jump of the same name would jump on, so <code>A_JumpIf(CheckLOF(0) &amp;&amp; !CheckRange(512), "Shoot")</code>
 needs no chain of jumps. A field the class never set reads UZDoom's own default, such as -1 for <code>DeathHeight</code> and 32 for
-<code>MissileHeight</code>. A sound or a colour compares only with another of its kind: <code>SeeSound == "imp/sight"</code> stops the
-load, as in UZDoom. Give a check with optional parameters its first argument, as <code>CheckLOF(0)</code>: UZDoom stops loading on
+<code>MissileHeight</code>. A sound or a colour compares with the text naming it, as in ZScript: <code>SeeSound == "imp/sight"</code>,
+<code>SeeSound == ""</code> for none, <code>BloodColor == "red"</code>. A colour matches by red, green and blue, so a blood colour
+written <code>"ff 00 00"</code> equals <code>"red"</code>, and an unset colour reads black. A sound no SNDINFO names, or text that is
+no colour, gets a warning at load. Give a check with optional parameters its first argument, as <code>CheckLOF(0)</code>: UZDoom stops loading on
 <code>CheckLOF()</code>, though this engine takes it.</p>
 <pre><code>// A zombie that fires only with a clear shot, flees once it has been alive 30 seconds, and stands still while frozen.
 actor CarefulZombie : ZombieMan
@@ -2530,6 +2532,7 @@ actor PowerQuietSpeed : PowerSpeed
 </code></pre>
 <h2 id="differences-from-uzdoom">Differences from UZDoom</h2>
 <ul>
+<li>UZDoom's DECORATE stops loading on a sound or colour compared with text; ZScript takes it, and so does this engine.</li>
 <li><code>GetZAt</code> does not look through portals.</li>
 <li><code>A_CheckBlock</code>'s <code>CBF_DROPOFF</code> still tests lines and actors.</li>
 <li>A <code>+NOSECTORDAMAGE</code> player still finds a secret sector, where UZDoom skips the sector altogether.</li>

@@ -20,9 +20,9 @@ const ACSF_SET_USER_VAR = 24, ACSF_GET_USER_VAR = 25;
 export const STRINGS = ["user_f", "user_i", "user_h"];
 // [Doruk-Aksoy] The string CVar the cvarstring check reads, with the user variable's name it holds.
 export const CVARINFO_NAME = "zx_varname";
-export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar";
+export const CVARINFO_NOSAVE = "zx_nosavevar", CVARINFO_CHEAT = "zx_cheatvar", CVARINFO_MIXED = "zx_mixedvar", CVARINFO_FLAG = "zx_flagvar", CVARINFO_COLOUR = "zx_colourvar";
 export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\nserver string ${CVARINFO_MIXED} = "MixedVal";\nserver string ${CVARINFO_FLAG} = "NOGRAVITY";\n`
-  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\n`;
+  + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\nserver string ${CVARINFO_COLOUR} = "ff 00 00";\n`;
 // [Doruk-Aksoy] A skill with UZDoom's HealthFactor and ArmorFactor, each read after its '=' (uzdoom@f7cdb28eac), and a list menu of UZDoom's Size and coloured StaticText.
 export const MAPINFO = 'skill zxfactors\n{\n\tName = "ZX factors"\n\tHealthFactor = 0.5\n\tArmorFactor = 0.5\n}\n';
 export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
@@ -736,6 +736,12 @@ export const CHECKS = [
       "ExplosionDamage == 33", near("DeathHeight", 12), near("BurnHeight", -1), "WoundHealth == 9", 'Obituary == "zx ob"', near("MissileHeight", 32),
       near("FastSpeed", -1), near("ExplosionRadius", -1), "MeleeDamage == 0", near("pushfactor", 0.25), near("CameraFOV", 90), near("RadiusDamageFactor", 1),
       'BloodType == "Blood"', 'PainType == "None"', "BloodColor != fillcolor"))] },
+  // [Doruk-Aksoy] Ours only, as UZDoom's DECORATE refuses text there: a colour matches by red, green and blue whatever its alpha byte holds, text a script reads is looked up as it runs, and text naming nothing is warned of at load.
+  { id: "textcompare", fua: true, what: "a sound and a colour compared with the text naming them, and load warnings on text naming none",
+    props: ['SeeSound "imp/sight"', 'BloodColor "ff 00 00"', 'StencilColor "00 00 ff"'],
+    states: [need('SeeSound == "imp/sight"'), need('SeeSound != "imp/pain"'), need('PainSound == ""'), need('BloodColor == "ff 00 00"'), need('BloodColor == "red"'),
+      need('BloodColor != "00 00 fe"'), need('fillcolor == "#00f"'), need(`BloodColor == GetCVarString("${CVARINFO_COLOUR}")`),
+      `${need('SeeSound != "zx/nosuchsound"')} ${warnMark("sound")}`, `${need('BloodColor != "zxnotacolour" || 1')} ${warnMark("colour")}`, "Goto Passed"] },
   { id: "flagreads", what: "b<FLAG> reads", props: ["+SHOOTABLE", "+DONTTHRUST"],
     states: [jumpIf(all("bSHOOTABLE", "bDONTTHRUST", "!bNOBLOCKMAP", "bNOGRAVITY == 1", "bSolid == 0"))] },
   { id: "globals", what: "gametic, multiplayer, consoleplayer, GameTicRate", states: ["TNT1 A 1", jumpIf(all("gametic > 0", "multiplayer >= 0", "consoleplayer >= 0", "GameTicRate == 35"))] },
@@ -953,15 +959,20 @@ async function saveAndLoad(c, inst) {
   return { before, after };
 }
 
-// [Doruk-Aksoy] What is wrong with the ambiguous-self warnings a log holds for decorate.txt: none on a line marked ambiguous, or one on a line marked none.
+// [Doruk-Aksoy] The load warnings a line can be marked for, each by the text the warning holds and the name a fault gives it.
+const WARNINGS = { ambiguous: ["Self pointer used in ambiguous context", "ambiguous-self"], sound: ["Unknown sound", "unknown-sound"], colour: ["is not a colour", "not-a-colour"] };
+
+// [Doruk-Aksoy] What is wrong with the load warnings a log holds for decorate.txt: none on a line marked for one, or an ambiguous-self one on a line marked none.
 export function judgeWarnings(decorate, log) {
   const text = String(log).replace(/\x1c./g, "");
-  const warned = new Set([...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*Self pointer used in ambiguous context/g)].map((m) => Number(m[1])));
+  const found = [...text.matchAll(/Script warning, "[^"]*decorate\.txt" line (\d+):\s*([^\r\n]*)/g)];
+  const warnedOf = (kind) => new Set(found.filter((m) => m[2].includes(WARNINGS[kind][0])).map((m) => Number(m[1])));
+  const warned = Object.fromEntries(Object.keys(WARNINGS).map((k) => [k, warnedOf(k)]));
   return String(decorate).split("\n").flatMap((line, i) => {
     const mark = /\/\/ zxwarn (\w+)/.exec(line);
     if (!mark) return [];
-    if (mark[1] === "ambiguous" && !warned.has(i + 1)) return [`line ${i + 1} has no ambiguous-self warning: ${line.trim()}`];
-    if (mark[1] === "none" && warned.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
+    if (WARNINGS[mark[1]] && !warned[mark[1]].has(i + 1)) return [`line ${i + 1} has no ${WARNINGS[mark[1]][1]} warning: ${line.trim()}`];
+    if (mark[1] === "none" && warned.ambiguous.has(i + 1)) return [`line ${i + 1} has an ambiguous-self warning it should not: ${line.trim()}`];
     return [];
   });
 }
