@@ -136,6 +136,13 @@ export function blendCounts(reads) {
   return counts;
 }
 
+// [Kaori-Chani] A client's five counts of reads that blend from the tic before, as its FAIL and
+// PASS lines give them.
+export function countsText(flagged) {
+  const counts = blendCounts(flagged);
+  return VALUES.map((v) => `${v} ${counts[v]}/${flagged.length}`).join(", ");
+}
+
 // [Kaori-Chani] A client's faults: a judged value under the bar, with all five counts and its
 // current - from in each read, and an unflagged twin that lists `from` or never turned.
 export function looksFaults(flagged, plain, judged) {
@@ -143,8 +150,7 @@ export function looksFaults(flagged, plain, judged) {
   const counts = blendCounts(flagged);
   const short = judged.filter((v) => counts[v] < BAR);
   if (short.length) {
-    const all = VALUES.map((v) => `${v} ${counts[v]}/${flagged.length}`).join(", ");
-    faults.push(`${SPINNER} blends from the tic before in ${all}; under ${BAR} in `
+    faults.push(`${SPINNER} blends from the tic before in ${countsText(flagged)}; under ${BAR} in `
       + short.join(", "));
     for (const v of short)
       faults.push(`${SPINNER}'s ${v}, current - from by read: ${deltaList(flagged, v)}`);
@@ -185,7 +191,8 @@ export async function judgeNetplay(set, label, { config }) {
     const { flagged, plain } = reads.get(m);
     faults.push(...looksFaults(flagged, plain, judged).map((f) => `${who(m)}: ${f}`));
   }
-  return result(label, faults, "every client blends each judged value from the tic before");
+  return result(label, faults, "every client blends each judged value from the tic before: "
+    + set.clients.map((m) => `${who(m)} ${countsText(reads.get(m).flagged)}`).join("; "));
 }
 
 // [Kaori-Chani] Legacy, where each client's own copy ticks, then level 3, where a mirror never

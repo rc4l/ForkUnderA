@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SPINNER, SPINNER_ED, PLAIN, PLAIN_ED, STEP, VALUES, READS, BAR, DECORATE, CONFIGS,
   JUDGED, SPINNER_SPOT, PLAIN_SPOT, buildLooksMap, buildLooksPk3, wrap180, blendsFromTicBefore,
-  blendCounts, looksFaults, blendDeltas, deltaList, readOrder }
+  blendCounts, looksFaults, blendDeltas, deltaList, readOrder, countsText }
   from "../scenarios/netinterplooks.mjs";
 
 // [Kaori-Chani] A flagged row one tic's step on from its `from`, in every value.
@@ -117,4 +117,9 @@ test("the unflagged twin must list no from, and must turn and roll", () => {
   assert.deepEqual(looksFaults(good, still, VALUES), [`${PLAIN} lists a \`from\`, with no blend `
     + "flag", `${PLAIN}'s angle never turned across the reads`,
   `${PLAIN}'s roll never turned across the reads`]);
+});
+
+test("countsText gives a client's five counts in order, as the PASS line shows them", () => {
+  const reads = [stepped(), stepped({ angle: 355 }), null];
+  assert.equal(countsText(reads), "angle 1/3, pitch 2/3, roll 2/3, scale 2/3, alpha 2/3");
 });

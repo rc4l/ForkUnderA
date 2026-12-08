@@ -139,6 +139,11 @@ export function overshootFaults({ front, seen }, tics) {
   return [];
 }
 
+// [Kaori-Chani] The PASS line's margins: each named machine's furthest front past the near edge.
+export function frontsText(named) {
+  return named.map(([name, { front }]) => `${name} ${(front - NEAR_EDGE).toFixed(1)}`).join(", ");
+}
+
 // [Kaori-Chani] One machine's world.actors on each of its own tics, from the first read for `tics`.
 async function readEachTic(c, tics) {
   const reads = [];
@@ -162,11 +167,13 @@ export async function judgeNetplay(set, label) {
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   const members = [set.server, ...set.clients];
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
+  const flights = reads.map(furthest);
   members.forEach((m, i) => {
-    faults.push(...overshootFaults(furthest(reads[i]), READ_TICS).map((f) => `${who(m)}: ${f}`));
+    faults.push(...overshootFaults(flights[i], READ_TICS).map((f) => `${who(m)}: ${f}`));
   });
   return result(label, faults, `no machine's ${ROCKET} reached more than ${LIMIT} units past `
-    + "the barrel");
+    + "the barrel; the furthest front past its near edge: "
+    + frontsText(members.map((m, i) => [who(m), flights[i]])));
 }
 
 // [Kaori-Chani] Legacy as the control, where each client's own copy is blocked, then level 3.

@@ -947,6 +947,9 @@ static void ms_Forget(unsigned int id)
 	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
 	if (g_shown.CountUsed() > 0)
 		g_shown.Remove(id);
+	// [Kaori-Chani] And its trail, so a fast projectile later made at the id starts its own.
+	if (g_trails.CountUsed() > 0)
+		g_trails.Remove(id);
 	// [Kaori-Chani] Every way a mirror goes forgets its ring, so its probe is judged and dropped
 	// here.
 	GhostProbe* const pP = (g_probes.CountUsed() > 0) ? g_probes.CheckKey(id) : NULL;
@@ -4922,49 +4925,64 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 	}
 }
 
-// [Kaori-Chani] The id a sound command's Execute keeps for, after stock's warning, else 0: not one
-// just gone, nor one a client script removed, whose mirror would never take it.
-static unsigned int ghost_TakeKeptMiss( const char *commandName )
+// [Kaori-Chani] The id a sound command's Execute missed, and whether a mirror may still take it:
+// not one just gone, nor one a client script removed.
+static unsigned int ghost_TakeKeptMiss( bool &bKeeps )
 {
 	const unsigned int netID = g_keptMissID;
 	g_keptMissID = 0;
-	CLIENT_PrintWarning( "%s: couldn't find actor: %u\n", commandName, netID );
-	if (( netID == 0 ) || GhostHiddenByScript( netID )
-		|| LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ))
-		return 0;
+	bKeeps = ( netID != 0 ) && ( GhostHiddenByScript( netID ) == false )
+		&& ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false );
 	return netID;
+}
+
+// [Kaori-Chani] Stock's warning for a miss, which one kept for a mirror yet to enter doesn't give.
+static void ghost_WarnUnkept( const char *commandName, unsigned int netID, bool bKept )
+{
+	if ( bKept == false )
+		CLIENT_PrintWarning( "%s: couldn't find actor: %u\n", commandName, netID );
 }
 
 void zx::netsnapshot::KeepSoundStart( const char *commandName, int channel, const char *sound,
 	float volume, float attenuation, int pitch )
 {
-	const unsigned int netID = ghost_TakeKeptMiss( commandName );
-	const int soundId = ( netID != 0 ) ? S_FindSound( sound ) : 0;
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	const int soundId = bKeeps ? S_FindSound( sound ) : 0;
+	const bool bLoop = ( channel & CHAN_LOOP ) != 0;
+	// [Kaori-Chani] Only a loop is kept, so a one-shot still warns as stock's did.
+	ghost_WarnUnkept( commandName, netID, ( soundId != 0 ) && bLoop );
 	if ( soundId != 0 )
 		ComputeLoopingSoundStarted( g_keptLoops, ghost_KeptKey( netID ), channel, soundId, volume,
-			attenuation, ( channel & CHAN_LOOP ) != 0, pitch );
+			attenuation, bLoop, pitch );
 }
 
 void zx::netsnapshot::KeepSoundStop( const char *commandName, int channel )
 {
-	const unsigned int netID = ghost_TakeKeptMiss( commandName );
-	if ( netID != 0 )
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	ghost_WarnUnkept( commandName, netID, bKeeps );
+	if ( bKeeps )
 		ComputeLoopingSoundStopped( g_keptLoops, ghost_KeptKey( netID ),
 			ComputeStopSlot( channel ));
 }
 
 void zx::netsnapshot::KeepSoundVolume( const char *commandName, int channel, float volume )
 {
-	const unsigned int netID = ghost_TakeKeptMiss( commandName );
-	if ( netID != 0 )
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	ghost_WarnUnkept( commandName, netID, bKeeps );
+	if ( bKeeps )
 		ComputeLoopingSoundVolume( g_keptLoops, ghost_KeptKey( netID ), ComputeStopSlot( channel ),
 			volume );
 }
 
 void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int pitch )
 {
-	const unsigned int netID = ghost_TakeKeptMiss( commandName );
-	if ( netID != 0 )
+	bool bKeeps = false;
+	const unsigned int netID = ghost_TakeKeptMiss( bKeeps );
+	ghost_WarnUnkept( commandName, netID, bKeeps );
+	if ( bKeeps )
 		ComputeLoopingSoundPitch( g_keptLoops, ghost_KeptKey( netID ), channel, pitch );
 }
 

@@ -1011,7 +1011,7 @@ items gone from the jump list, 0 DIVERGED under 33-52% loss.
 - **Stops** - a pickup, friction reaching zero, a hit on an actor - overshoot by up to one record gap
   of travel (0.9-5 u measured) before the record pulls the body back. A projectile dying in its first
   tic on a monster is carried through it from its first record (about 150 u for a fast tracer). Walls,
-  floors and ceilings are clamped (below).
+  floors and ceilings are clamped (below), and for a projectile an actor its missile stops at.
 - **Loss.** A lost record carrying new x/y or velocity leaves the older value until repair, bounded by
   the repair round trip and the cap.
 
@@ -1070,6 +1070,14 @@ crossing them, a low wall cleared at contact that the path falls into while stil
 carries no path; it is already bounded to half a unit. Cost on Complex Doom: ~540 traces per 5 s
 against ~850 frames of ~340 mirrors, ghost frame 0.18 ms.
 
+**A projectile stops at actors too** (Phase 6 step 3c2). For one, the same trace walks the actors,
+and the nearest that `PIT_CheckThing`'s missile branch would stop at (`ComputeThingStops`) clamps
+the pose where the path enters its box or polygon hit shape, at a height the arc takes there
+(`ComputeThingContact`). A path that starts inside an actor passes it, since the server's missile
+would have stopped there already. Itself and its shooter are known by pointer or by id, so a hidden
+legacy copy counts as them. A speed-50 missile at 150 ms reached 40-58 units past a barrel's near
+edge before, and passes `netovershoot`'s 8 now; what it still misses is in §9.3's known limits.
+
 **Losing the bit instantly is deliberate.** Latching it cut class changes in flight from ~2,300 a
 window to ~400 and made tracers visibly worse: `A_Tracer` re-aims one tic in four, so they were
 extrapolated through the turn rather than stepped through it. Chatter at the threshold is the cheaper
@@ -1121,6 +1129,11 @@ carries an offset, `drawn = target + offset`:
   measure that scales with the frame rate rather than with visibility; by eye, live at a normal
   uncapped frame rate, 0 and 1 could not be told apart, so they stay at 0.
 - **Angle is not smoothed**: stock picks a sprite's rotation from `angle`, never between tics.
+- **A blend-flagged mirror's looks follow the same rule** (`+INTERPOLATEANGLES`,
+  `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`; Phase 6 step 3c2). Its angle, pitch, roll, scale and
+  alpha change only at a tic's start, and the renderer blends each from where the last tic was
+  shown (ghostactor.md's "Blended looks"). So they're drawn a tic behind the newest record and,
+  after a missed record, hold a tic and then cover two steps, as the decay does for position.
 - **Order**: sampler, wall clamp on the model, offset, then the floor and ceiling clamps on the drawn
   position.
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
@@ -2685,6 +2698,26 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
   (`ComputeTrailFallback`), counted as `fell back` on the `[snap] missile target` line; a still one
   spawns nothing, counted as `missile caster`. A monster mirror's `A_CustomMissile` has no target,
   as stock clients had none.
+
+**A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop,
+or makes one the server's missile wouldn't:
+- **A graze is missed.** `FPathTraverse` returns an actor only where the trace line crosses its own
+  box, so a path that would touch it only within the projectile's radius flies on.
+- **The height is judged at the entry.** An arc that rises over the actor, or drops onto it, past
+  the point where it entered is judged there.
+- **The stop is per record.** An actor that moves after the record leaves the stop where it was,
+  until the next record.
+- **Rules a client can't settle let it fly on:** ThruBits, either species flag, and two players'
+  bodies while missiles pass allies. The mirror flies on until the record turns it.
+- **Two passes aren't followed:** two burrowing missiles (features/burrow), and an actor with what
+  rides it (features/sticky's one body). The server's missile passes both, but the mirror stops.
+- **A `SpecialMissileHit` override can't be read,** so the mirror takes the default.
+- **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
+  and the actor's chance, so the mirror flies on until the record turns it.
+- **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its
+  class is, and below it the hidden legacy copy is. Only under the dev-mode
+  `fua_csnap_mirror_link 0`, which links a mirror only while it is solid in the collide band, is a
+  shootable actor that isn't solid, or one out of the band, passed.
 
 **A routed copy is told once (§6.3)**, to the clients present and in range; a joiner or a late
 arrival misses any still alive, where stock's NetID copy reached both. Complex Doom, Chillax and stock

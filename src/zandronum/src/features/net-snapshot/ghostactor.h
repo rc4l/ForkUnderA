@@ -213,8 +213,8 @@ void TakeDefaultSkybox(unsigned int netID);
 void TakeSectorSkybox(sector_t *pSector, unsigned int ceiling, unsigned int floor,
 	bool noCeiling, bool noFloor);
 
-// [Kaori-Chani] A sound command's Execute whose parse found no actor: stock's warning, then a
-// loop's start, stop, volume or pitch kept by that net id until its mirror enters and takes it.
+// [Kaori-Chani] A sound command's Execute whose parse found no actor: a loop's start, stop, volume
+// or pitch kept by that net id until its mirror enters, else stock's warning.
 void KeepSoundStart(const char *commandName, int channel, const char *sound, float volume,
 	float attenuation, int pitch);
 void KeepSoundStop(const char *commandName, int channel);

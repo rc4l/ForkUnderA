@@ -224,7 +224,8 @@ where `GhostFrame` ends the slide at a new tic). The spawns go stock's eighth of
 apart, a carry holding the distance past the last from one advance to the next (`ComputeTrailStep`,
 `ComputeTrailPoints`), with the mirror stood at each point and put back after. Only a mirror with
 no legacy copy at its id that is still a missile makes them, and an advance longer than the elapsed
-tics' travel and one tic more is a correction, which makes none.
+tics' travel and one tic more is a correction, which makes none. An id's trail goes with its mirror
+(`ms_Forget`), so a mirror later made at the id starts its own.
 
 ## Cosmetic events
 
@@ -274,9 +275,10 @@ A mirror never ticks, so nothing keeps the tic's starts the renderer blends a fl
 - **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
   `GhostClearAll`.
 
-Each tic then starts where the last one ended, so a tic with no newer record holds rather than
-jumps. The bridge's `world.actors` reads the starts as `from` (`ShownStartsOf`, in
-features/decorate-uzdoom).
+Each tic then starts where the last one ended, so a flagged mirror's looks follow the position's
+own rule: drawn a tic behind the newest record and, after a missed record, holding a tic and then
+covering two steps, as [error smoothing](design.md#error-smoothing) does for position. The bridge's
+`world.actors` reads the starts as `from` (`ShownStartsOf`, in features/decorate-uzdoom).
 
 ## Point sounds
 
@@ -491,11 +493,13 @@ Lookups:
   (`ComputeSkyboxPlanesOf`); an id of 0 leaves the plane as it is.
 - `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`: the `Execute` of
   `SoundActor` and `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume` and `FuaSoundPitch`
-  when the parse found no actor, which the spec lets reach `Execute`. Each prints stock's warning,
-  then keeps the loop's start, stop, volume or pitch by the net id the parse noted, under the
-  server registry's rules (`ComputeLoopingSoundStarted` and its kin). `ghost_CreateMirror` starts
-  an id's kept loops on its mirror as it enters; a leave drops them, and `LevelUnloaded` clears
-  them. A one-shot is never kept, though it clears its slot as a client's own would.
+  when the parse found no actor, which the spec lets reach `Execute`. Each keeps the loop's start,
+  stop, volume or pitch by the net id the parse noted, under the server registry's rules
+  (`ComputeLoopingSoundStarted` and its kin). Stock's warning prints only for a miss nothing is
+  kept for: a one-shot, an id just gone, or one a client script removed (`ghost_WarnUnkept`).
+  `ghost_CreateMirror` starts an id's kept loops on its mirror as it enters; a leave drops them,
+  and `LevelUnloaded` clears them. A one-shot is never kept, though it clears its slot as a
+  client's own would.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).

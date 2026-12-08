@@ -6,7 +6,7 @@ import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROCKET_RADIUS, BARREL_RADIUS,
   GUNNER_SPOT, BARREL_SPOT, NEAR_EDGE, LIMIT, APPROACH, LAG, DECORATE, SCRIPTS, CONFIGS,
-  buildOvershootMap, buildOvershootPk3, frontOf, furthest, overshootFaults }
+  buildOvershootMap, buildOvershootPk3, frontOf, furthest, overshootFaults, frontsText }
   from "../scenarios/netovershoot.mjs";
 
 test("the gunner faces the barrel along one line, the starts off it", () => {
@@ -72,4 +72,10 @@ test("a machine faults a front past the limit, and a flight that never came", ()
   assert.deepEqual(overshootFaults({ front: NEAR_EDGE - APPROACH - 1, seen: 5 }, 70),
     [`${ROCKET}'s front came no nearer than ${(APPROACH + 1).toFixed(1)} units short of the `
       + "barrel"]);
+});
+
+test("the PASS line gives each machine's furthest front past the edge, short as negative", () => {
+  assert.equal(frontsText([["the server", { front: NEAR_EDGE - 5 }],
+    ["the player's client", { front: NEAR_EDGE + 0.25 }]]),
+  "the server -5.0, the player's client 0.3");
 });
