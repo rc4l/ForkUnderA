@@ -624,6 +624,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
     ran it, a Revenant's tracer smoked on no client at either level (`netmirrorworld` part I), and
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
+  - **A fast projectile's trail is each client's own.** `AFastProjectile::Tick` runs `Effect`
+    eight times a tic, and the server's trail spawns there now take neither a net id nor an event
+    (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A level-3
+    mirror with no legacy copy runs its own `Effect` along its drawn advance at stock's spacing
+    (`ComputeTrailPoints`, `netfasttrail`); below level 3 the legacy copy makes the trail, as at
+    legacy.
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
@@ -1023,6 +1029,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
   runs and cleared after it, so a spawn from `PostBeginPlay` or `Tick` has a spawner while ACS
   and level code outside a thinker's turn have none. Read on the same terms as the pointer
   above.
+- `a_fastprojectile.cpp`, `AFastProjectile::Tick`: `FastProjectileEffect` in place of the
+  `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
+  is its trail.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door
   spawner calls, and `g_game.cpp`, `GAME_ResetMap`: the loop that spawns them again after the
   plane writes. `SavedSpecial` cannot hold these two, the spawner zeroing `special` as it

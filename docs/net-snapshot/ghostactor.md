@@ -214,6 +214,14 @@ or friend player, which the snapshot never carries. A moving missile with no tar
 along its velocity instead: `ZX_SpawnProjectile` in `thingdef_codeptr.cpp` asks `MirrorTrailAim`
 for a hidden point there (`ComputeTrailFallback`), counted as `fell back`.
 
+A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
+ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
+where `GhostFrame` ends the slide at a new tic). The spawns go stock's eighth of the xy velocity
+apart, a carry holding the distance past the last from one advance to the next (`ComputeTrailStep`,
+`ComputeTrailPoints`), with the mirror stood at each point and put back after. Only a mirror with
+no legacy copy at its id that is still a missile makes them, and an advance longer than the elapsed
+tics' travel and one tic more is a correction, which makes none.
+
 ## Cosmetic events
 
 `CosmeticEvents` reads one `SVC2_SNAPCOSMETIC` whole and, on the joined map, makes each event: a

@@ -56,6 +56,7 @@
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
+#include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/propcensus_compute.h"
 #include "features/net-snapshot/computation/proptell_compute.h"
 #include "features/net-snapshot/computation/sound_compute.h"
@@ -1439,6 +1440,17 @@ static void snap_CosAlloc()
 // Spawn's spawner: the actor in an action, else the one ticking, else none.
 DThinker* g_pSnapTickSelf = NULL;
 
+// [Kaori-Chani] The fast projectile whose Effect is running, else NULL.
+static const AActor* g_pSnapTrailSelf = NULL;
+
+void zx::netsnapshot::FastProjectileEffect(AFastProjectile* pProjectile)
+{
+	const AActor* const pOuter = g_pSnapTrailSelf;
+	g_pSnapTrailSelf = pProjectile;
+	pProjectile->Effect();
+	g_pSnapTrailSelf = pOuter;
+}
+
 static bool g_bSnapAcsSpawn = false;	// inside DoSpawn's Spawn
 
 static AActor* snap_CosSpawner()
@@ -1527,6 +1539,10 @@ bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 	// [Kaori-Chani] Whatever its class's flags and the events setting, the server's copy of what a
 	// client makes alone takes neither a NetID nor an event.
 	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_CosClientMakes(pActor))
+		return true;
+	// [Kaori-Chani] Nor does a fast projectile's trail, which its client copy or mirror makes.
+	if ((NETWORK_GetState() == NETSTATE_SERVER) && ComputeTrailLeftToClients(snap_GateOn(),
+		g_pSnapTrailSelf != NULL, (g_pSnapTrailSelf != NULL) && (g_pSnapTrailSelf->NetID != 0)))
 		return true;
 	if (snap_CosActive() == false)
 		return false;

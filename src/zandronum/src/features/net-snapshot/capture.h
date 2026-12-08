@@ -147,11 +147,15 @@ void NoteSpawnNetID(AActor *pActor);
 // Cosmetic events (fua_snap_cosmetic_events 1 reports, 2 acts).
 class DThinker;
 extern DThinker *g_pSnapTickSelf;            // the thinker ticking, for Spawn's spawner
+class AFastProjectile;
 
 namespace zx { namespace netsnapshot {
 
 // Every spawn, before its NetID; true when it must get none (mode 2, or a client makes it alone).
 bool NoteCosmeticSpawn(AActor *pActor);
+// [Kaori-Chani] Runs a fast projectile's Effect; with the snapshot on, a server leaves the trail
+// it spawns to each client's copy or mirror.
+void FastProjectileEffect(AFastProjectile *pProjectile);
 void NoteCosmeticNetID(AActor *pActor);  // after the NetID, for report mode
 void NoteFirstTick(DThinker *pThinker);  // after PostBeginPlay, before the first Tick
 void NoteFirstTickDone(DThinker *pThinker);  // after the first Tick

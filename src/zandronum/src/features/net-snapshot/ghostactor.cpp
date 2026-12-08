@@ -69,6 +69,7 @@
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
 #include "features/net-snapshot/computation/shot_compute.h"	// [Kaori-Chani] the [snap] shots line
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the probe
+#include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/sound-overlap/computation/sound_overlap_compute.h"	// [Kaori-Chani] kept loops
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
@@ -594,6 +595,17 @@ struct MsRing : SnapMsRing<const FState*>
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 };
 static TMap<unsigned int, MsRing>			g_msRings;		// by id, spawner classes only
+
+// [Kaori-Chani] A fast projectile mirror's trail: the mirror it is kept for, where and on which tic
+// its last drawn advance ended, and the distance past its last spawn.
+struct GhostTrail
+{
+	const AActor*	pMirror;
+	fixed_t			from[3];
+	int				tic;
+	double			carry;
+};
+static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles only
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
@@ -1345,6 +1357,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
 	g_msRings.Clear();
+	g_trails.Clear();
 	g_probes.Clear();
 	g_msAimPoint = NULL;
 
@@ -1512,6 +1525,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_msRings.Clear();
+	g_trails.Clear();
 	g_probes.Clear();
 	if (g_mirror == NULL)
 		return;
@@ -3378,6 +3392,67 @@ void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
 	g_mirrorPose = pose;
 }
 
+// [Kaori-Chani] A lone flying fast projectile mirror runs its own Effect along the tic's drawn
+// advance at stock's spacing, as a legacy copy's Tick does along its move.
+static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
+{
+	if (pMirror->IsKindOf(RUNTIME_CLASS(AFastProjectile)) == false)
+		return;
+	GhostTrail* pTrail = g_trails.CheckKey(id);
+	if (pTrail == NULL)
+	{
+		const GhostTrail fresh = {};
+		pTrail = &g_trails.Insert(id, fresh);
+	}
+	GhostTrail& trail = *pTrail;
+	const bool bKnown = (trail.pMirror == pMirror);
+	const fixed_t from[3] = { trail.from[0], trail.from[1], trail.from[2] };
+	const int elapsed = gametic - trail.tic;
+	const double carry = trail.carry;
+	trail.pMirror = pMirror;
+	trail.from[0] = pMirror->x;
+	trail.from[1] = pMirror->y;
+	trail.from[2] = pMirror->z;
+	trail.tic = gametic;
+	trail.carry = 0.0;
+	if (bKnown == false)
+		return;
+
+	// [Kaori-Chani] Beside a legacy copy, which makes its own, the mirror makes none.
+	const AActor* const pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
+	const bool bFlying = ((pLegacy == NULL) || (pLegacy == pMirror))
+		&& ((pMirror->flags & MF_MISSILE) != 0);
+	// [Kaori-Chani] In raw units throughout, the step's velocity and speed as much as the advance.
+	const double dx = (double)pMirror->x - (double)from[0];
+	const double dy = (double)pMirror->y - (double)from[1];
+	const double dz = (double)pMirror->z - (double)from[2];
+	const double length = sqrt((dx * dx) + (dy * dy));
+	const double step = ComputeTrailStep((double)pMirror->velx, (double)pMirror->vely,
+		(double)pMirror->Speed);
+	const SnapTrailPoints points = ComputeTrailPoints(bFlying, length, step, carry, elapsed);
+	trail.carry = points.carry;
+	if (points.count == 0)
+		return;
+
+	// [Kaori-Chani] Each Effect runs with the mirror stood at its point, then put back.
+	const fixed_t x = pMirror->x, y = pMirror->y, z = pMirror->z, floorz = pMirror->floorz;
+	for (unsigned int k = 0; k < points.count; ++k)
+	{
+		const double f = (points.first + (step * (double)k)) / length;
+		pMirror->x = from[0] + (fixed_t)(dx * f);
+		pMirror->y = from[1] + (fixed_t)(dy * f);
+		pMirror->z = from[2] + (fixed_t)(dz * f);
+		const sector_t * const pSec = P_PointInSector(pMirror->x, pMirror->y);
+		if (pSec != NULL)
+			pMirror->floorz = pSec->floorplane.ZatPoint(pMirror->x, pMirror->y);
+		static_cast<AFastProjectile*>(pMirror)->Effect();
+	}
+	pMirror->x = x;
+	pMirror->y = y;
+	pMirror->z = z;
+	pMirror->floorz = floorz;
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -3446,6 +3521,8 @@ void zx::netsnapshot::GhostFrame()
 			AActor * const pM = g_mirror[g_mirrorIds[k]];
 			if (pM == NULL)
 				continue;
+			// [Kaori-Chani] A fast projectile's trail, along the drawn advance ending here.
+			ghost_DeriveTrail(g_mirrorIds[k], pM);
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;

@@ -9,6 +9,7 @@
 #include "features/swept-missiles/sweptmove.h" // [Doruk-Aksoy] quiet steps skipped
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/net-snapshot/capture.h" // [Kaori-Chani] the trail, left to clients
 
 
 IMPLEMENT_CLASS(AFastProjectile)
@@ -184,7 +185,9 @@ void AFastProjectile::Tick ()
 			if (changexy && ripcount <= 0)
 			{
 				ripcount = count >> 3;
-				Effect();
+				// [Kaori-Chani] features/net-snapshot: through the module, which leaves a server's
+				// trail to each client's copy or mirror.
+				zx::netsnapshot::FastProjectileEffect(this);
 			}
 			if (changexy && i == plan.loudAt) zx::sweptmove::PlanFast(this, plan, i + 1, count, xfrac, yfrac, zfrac);
 		}
