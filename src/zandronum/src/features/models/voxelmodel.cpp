@@ -126,6 +126,9 @@ const BYTE *FVoxelTexture::GetPixels ()
 
 		BYTE *pp = SourceVox->Palette;
 
+		// [MGOOOOOO] PROVENANCE: NO UPSTREAM COMMIT -- ours: the translated copy reads these by columns where the untranslated one reads rows, so filling them in entry order drew each colour from the entry with its two hex digits swapped.
+		//   SUPERSEDED BY: uzdoom@357163c60d381ee444e452d87dc3d973e2277e76 (2021-03-04) "- Backend update from Raze.", whose FVoxelTexture::CreatePalettedPixels flips the filled block with ImageHelpers::FlipSquareBlock to the same effect.
+		//   ON PORT: take that commit's flip and delete ComputeVoxelPaletteColumnMajorIndex here, or the two undo each other.
 		if(pp != NULL)
 		{
 			for(int i=0;i<256;i++, pp+=3)
@@ -134,14 +137,14 @@ const BYTE *FVoxelTexture::GetPixels ()
 				pe.r = (pp[0] << 2) | (pp[0] >> 4);
 				pe.g = (pp[1] << 2) | (pp[1] >> 4);
 				pe.b = (pp[2] << 2) | (pp[2] >> 4);
-				Pixels[i] = ColorMatcher.Pick(pe);
+				Pixels[zx::models::ComputeVoxelPaletteColumnMajorIndex(i)] = ColorMatcher.Pick(pe);
 			}
 		}
 		else
 		{
 			for(int i=0;i<256;i++, pp+=3)
 			{
-				Pixels[i] = (BYTE)i;
+				Pixels[zx::models::ComputeVoxelPaletteColumnMajorIndex(i)] = (BYTE)i;
 			}
 		}
 	}

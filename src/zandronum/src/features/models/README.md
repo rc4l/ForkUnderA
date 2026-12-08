@@ -21,6 +21,11 @@ Models as game data, which the backend draws. This was all in `gl/models/`.
   does; UZDoom copies them raw, swapping y and z against the positions. This is the one deliberate divergence.
 - `computation/modelskin_compute`: the skin a surface draws with, MODELDEF's `Skin`, then `SurfaceSkin`, then the
   file's own; a MODELDEF voxel with no `Skin` takes its palette, as a VOXELDEF one does, where GL crashed on it.
+- `computation/voxelface_compute`'s `ComputeVoxelPaletteColumnMajorIndex`: where a voxel's 16x16 palette skin keeps each
+  entry for a translated copy, which reads `GetPixels` by columns (`FTexture::CopyTrueColorTranslated`) where the
+  untranslated copy reads rows. Filled in entry order, every translated voxel drew each colour from the entry with its
+  two hex digits swapped (MM8BDM's team-coloured concrete blocks: grey 0x58 drew dark green 0x85). Scenario
+  `voxeltranslation`.
 - `objmodel.cpp`, `computation/objmodel_compute`: Wavefront OBJ, ported from UZDoom's `FOBJModel` (MODELDEF names a
   `.obj`, known by its extension). One frame, a surface per `usemtl`, each the texture or graphic its material names
   (`LoadSkin` now looks a name up as a texture when no graphic file has it, as UZDoom's does). Laid out as UZDoom does

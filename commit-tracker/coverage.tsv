@@ -15162,7 +15162,7 @@ fa2058004bb3edd3fba818f726e24e9d1a249a96	2021-02-26T21:22:33Z	The two TArrays of
 c7edb9d22fbe4964c08780574897b0c735d94646	2021-02-28T19:01:59Z	Add a null check in PlayerPawn::CheckFOV	pending		/
 d6f8e8017726f714e0465ec7ec4d9c43bdc66af0	2021-03-01T01:24:15Z	Fix portals not working in softpoly (#1323)	pending		/
 996b4f9f5c55e68b16ce0fee1100852cd3f2600b	2021-03-02T02:22:18Z	Implement depth clamp	pending		/
-357163c60d381ee444e452d87dc3d973e2277e76	2021-03-04T13:45:29Z	- Backend update from Raze.	pending		/
+357163c60d381ee444e452d87dc3d973e2277e76	2021-03-04T13:45:29Z	- Backend update from Raze.	pending	pending: its FVoxelTexture::CreatePalettedPixels flips the voxel palette block (FlipSquareBlock); ours meanwhile fills GetPixels at ComputeVoxelPaletteColumnMajorIndex (features/models voxelmodel.cpp, translated voxels): on port take the flip and delete that mapping	/
 ecc4d31aa5869bc89b57034dced4b3136071cb60	2021-03-04T15:55:50Z	- fixed memory leak in UDMF loader.	pending		/
 7e74d1c4a12ff454ad226d2f7393d9f5504277d0	2021-03-04T21:54:36Z	- ported Eternity's Line_QuickPortal	pending		/
 16b0dd2fe8c37885e9d35154d1ad716d8b5849f3	2021-03-05T09:56:51Z	Fix random crash when travelling between hub maps in multiplayer.	pending		/
