@@ -246,6 +246,29 @@ qstate it names, and before the recorder reads what the mirror draws.
 mirror, or held for one that does not exist yet. `LevelUnloaded` and `GhostClearAll` clear them
 with the mirrors, since the next map reissues the ids.
 
+## Blended looks
+
+A mirror never ticks, so nothing keeps the tic's starts the renderer blends a flagged sprite from
+(`+INTERPOLATEANGLES`, `+INTERPOLATESCALE`, `+INTERPOLATEALPHA`). `GhostFrame` keeps them instead:
+- **At each frame's end,** after placement and alpha, `ghost_KeepShown` records what each flagged
+  mirror was shown with: its angle, pitch, roll, scale and alpha (`GhostShown`, by id).
+- **At a new tic,** `ghost_StartShownTic` makes those the tic's starts: `PrevAngle`, `PrevRoll`,
+  and the ext block's pitch, scale and alpha. The block is stamped with the tic just ended, since
+  `GhostFrame` runs after the ticker has moved `level.maptime` on. The placement then leaves
+  `PrevAngle` alone for the tic (`ghost_YawStartHeld`).
+- **The props' roll and scale are held.** A props set lands on any frame's packet read, not once a
+  tic, while the pose is sampled at the tic's end. So a flagged mirror already shown holds the told
+  roll (under `+INTERPOLATEANGLES`) and scale (under `+INTERPOLATESCALE`) in its entry, and they
+  become current at the next new tic, after the starts are taken. A new, remade or unflagged mirror
+  takes them at once, and sets `PrevRoll` with its roll, as stock's `SetThingSpriteOrientation`
+  does. A held value whose flag a set turns off is taken at once.
+- **An entry goes with its mirror** (`ms_Forget`), and every entry at `LevelUnloaded` and
+  `GhostClearAll`.
+
+Each tic then starts where the last one ended, so a tic with no newer record holds rather than
+jumps. The bridge's `world.actors` reads the starts as `from` (`ShownStartsOf`, in
+features/decorate-uzdoom).
+
 ## Point sounds
 
 A snapshot point sound for an id with no mirror yet is kept by NetID and point (`PointSoundPending`)
@@ -377,7 +400,8 @@ compact list of ids that have one (`g_mirrorIds`) and each mirror's id read back
 frame, the event sequence seen, the animation tic, the smoothing state (`SnapSmooth`), the cached
 wall trace (`GhostWallTrace`), the hidden legacy copy and the flags added to it, the property set
 held for the id (`g_ghostProps`), and the loop census's shadow (`GhostShadow`). Beside them: the
-mirror-spawn rings (`MsRing`, by id, for spawner classes only), the pending point sounds
+mirror-spawn rings (`MsRing`, by id, for spawner classes only), the blend-flagged mirrors' kept
+looks (`GhostShown`, by id), the pending point sounds
 (`GhostPointSound`), the actors owed a catch-up, and the script calls waiting for their
 activator's mirror (`g_earlyCalls`, at most `kSnapEarlyCallMax`).
 

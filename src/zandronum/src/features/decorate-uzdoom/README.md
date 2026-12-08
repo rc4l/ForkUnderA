@@ -385,7 +385,8 @@ time, so they are neither saved nor sent.
   scale and alpha (uzdoom@7d1f2df404), a player's scale never; `+DONTINTERPOLATE` draws it where it stands at the tic's
   end (uzdoom@7a1f36bfb0). `SaveShownStart` keeps the pitch, scale and alpha at a tic's start for a flagged actor only,
   in its `ZxActorExt` block, and the render copy blends from them only when they are this tic's (`ShownStartFresh`);
-  an actor that did not tick, such as a snapshot client's mirror, is drawn at its values.
+  a snapshot client's mirror, which never ticks, has them kept at each new tic by
+  features/net-snapshot.
   `ComputeShownStarts` is that choice for each value, and `ShownStartsOf` reads it off an actor,
   for the render copy and for the bridge's `world.actors`, whose `from` gives a flagged actor's
   starts.

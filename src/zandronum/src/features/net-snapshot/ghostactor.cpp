@@ -64,6 +64,7 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "p_acs.h"	// [Kaori-Chani] ACS_IsCalledFromScript
 #include "features/net-snapshot/computation/follow_compute.h"	// [Doruk-Aksoy] a hidden legacy copy's life
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
@@ -144,20 +145,63 @@ struct SnapGhostSprite
 };
 }
 static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
+// [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, and the roll
+// and scale told during a tic, held for the next.
+namespace {
+struct GhostShown
+{
+	const AActor *	pMirror;
+	angle_t			angle, roll, heldRoll;
+	fixed_t			pitch, scaleX, scaleY, alpha, heldScaleX, heldScaleY;
+	int				startTic;
+	bool			rollHeld, scaleHeld;
+};
+}
+static TMap<unsigned int, GhostShown> g_shown;
 
 // Scale, roll, material and args onto one mirror. A flag the set leaves out is the class
 // default, which a mirror spawned from that class already has.
-static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props)
+// [Kaori-Chani] A shown mirror's kept looks, where given, hold the scale and roll its flags blend.
+static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
+	GhostShown * pShown = NULL)
 {
 	if (pMirror == NULL)
 		return;
 	const AActor * pDef = pMirror->GetDefault();
-	pMirror->scaleX = (props.flags & SNAP_PROPS_SCALE)
+	const fixed_t scaleX = (props.flags & SNAP_PROPS_SCALE)
 		? DequantScale(props.scaleX) : pDef->scaleX;
-	pMirror->scaleY = (props.flags & SNAP_PROPS_SCALE)
+	const fixed_t scaleY = (props.flags & SNAP_PROPS_SCALE)
 		? DequantScale(props.scaleY) : pDef->scaleY;
-	pMirror->roll = (props.flags & SNAP_PROPS_ROLL)
+	const angle_t roll = (props.flags & SNAP_PROPS_ROLL)
 		? (((angle_t)props.roll) << 16) : pDef->roll;
+	// [Kaori-Chani] Each held for the next tic while its flag blends it, so it changes only where a
+	// tic starts, as the pose does; else taken at once.
+	if ((pShown != NULL) && (pMirror->renderflags2 & RF2_INTERPOLATESCALE))
+	{
+		pShown->heldScaleX = scaleX;
+		pShown->heldScaleY = scaleY;
+		pShown->scaleHeld = true;
+	}
+	else
+	{
+		pMirror->scaleX = scaleX;
+		pMirror->scaleY = scaleY;
+		if (pShown != NULL)
+			pShown->scaleHeld = false;
+	}
+	if ((pShown != NULL) && (pMirror->renderflags & RF_INTERPOLATEANGLES))
+	{
+		pShown->heldRoll = roll;
+		pShown->rollHeld = true;
+	}
+	else
+	{
+		// [Kaori-Chani] With its start, as stock's SetThingSpriteOrientation sets both.
+		pMirror->roll = roll;
+		pMirror->PrevRoll = roll;
+		if (pShown != NULL)
+			pShown->rollHeld = false;
+	}
 	for (unsigned int a = 0; a < SNAP_PROPS_ARG_COUNT; ++a)
 		pMirror->args[a] = ((props.argSet & (1u << a)) != 0) ? props.args[a] : pDef->args[a];
 	// [Kaori-Chani] SetShade picks the palette index from the colour, as the server's did.
@@ -226,7 +270,10 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props)
 	}
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
-		ghost_ApplyPropsTo(g_mirror[id], props);
+		// [Kaori-Chani] A mirror already shown holds what its flags blend for its next tic.
+		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		ghost_ApplyPropsTo(g_mirror[id], props,
+			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL);
 		++g_propsToMirror;
 	}
 	else
@@ -895,6 +942,9 @@ static void ms_Forget(unsigned int id)
 {
 	if (g_msRings.CountUsed() > 0)
 		g_msRings.Remove(id);
+	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
+	if (g_shown.CountUsed() > 0)
+		g_shown.Remove(id);
 	// [Kaori-Chani] Every way a mirror goes forgets its ring, so its probe is judged and dropped
 	// here.
 	GhostProbe* const pP = (g_probes.CountUsed() > 0) ? g_probes.CheckKey(id) : NULL;
@@ -1358,6 +1408,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_cosOwed.Clear();
 	g_msRings.Clear();
 	g_trails.Clear();
+	g_shown.Clear();
 	g_probes.Clear();
 	g_msAimPoint = NULL;
 
@@ -1526,6 +1577,7 @@ void zx::netsnapshot::GhostClearAll()
 	g_pointSounds.Clear();
 	g_msRings.Clear();
 	g_trails.Clear();
+	g_shown.Clear();
 	g_probes.Clear();
 	if (g_mirror == NULL)
 		return;
@@ -3392,6 +3444,97 @@ void zx::netsnapshot::SetMirrorPose(MirrorPoseFn pose)
 	g_mirrorPose = pose;
 }
 
+// [Kaori-Chani] A kept mirror's new tic: its yaw, roll, pitch, scale and alpha start where the last
+// tic was shown, then the roll and scale told since become current.
+static void ghost_StartShownTic(unsigned int id, AActor* pMirror)
+{
+	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+	if ((pShown == NULL) || (pShown->pMirror != pMirror))
+		return;
+	pMirror->PrevAngle = pShown->angle;
+	pMirror->PrevRoll = pShown->roll;
+	// [Kaori-Chani] Stamped with the tic just ended, which the render copy reads as this tic's
+	// start, since the ticker has already moved the map's time on.
+	ZxActorExt& ext = pMirror->ExtW();
+	ext.PrevPitch = pShown->pitch;
+	ext.PrevScaleX = pShown->scaleX;
+	ext.PrevScaleY = pShown->scaleY;
+	ext.PrevAlpha = pShown->alpha;
+	ext.ShownStartTic = level.maptime - 1;
+	pShown->startTic = gametic;
+	if (pShown->rollHeld)
+	{
+		pMirror->roll = pShown->heldRoll;
+		pShown->rollHeld = false;
+	}
+	if (pShown->scaleHeld)
+	{
+		pMirror->scaleX = pShown->heldScaleX;
+		pMirror->scaleY = pShown->heldScaleY;
+		pShown->scaleHeld = false;
+	}
+}
+
+// [Kaori-Chani] Whether a +INTERPOLATEANGLES mirror's yaw start was set where this tic started.
+static bool ghost_YawStartHeld(unsigned int id, const AActor* pMirror)
+{
+	if (((pMirror->renderflags & RF_INTERPOLATEANGLES) == 0) || (g_shown.CountUsed() == 0))
+		return false;
+	const GhostShown* const pShown = g_shown.CheckKey(id);
+	return (pShown != NULL) && (pShown->pMirror == pMirror) && (pShown->startTic == gametic);
+}
+
+// [Kaori-Chani] Each blend-flagged mirror's looks as this frame shows them, the next tic's starts,
+// where one whose flag a set turned off takes what it held at once.
+static void ghost_KeepShown()
+{
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		AActor* const pM = g_mirror[id];
+		if (pM == NULL)
+			continue;
+		GhostShown* pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		if ((pShown != NULL) && (pShown->pMirror != pM))
+		{
+			g_shown.Remove(id);
+			pShown = NULL;
+		}
+		if ((pShown != NULL) && pShown->rollHeld && ((pM->renderflags & RF_INTERPOLATEANGLES) == 0))
+		{
+			pM->roll = pShown->heldRoll;
+			pM->PrevRoll = pShown->heldRoll;
+			pShown->rollHeld = false;
+		}
+		if ((pShown != NULL) && pShown->scaleHeld
+			&& ((pM->renderflags2 & RF2_INTERPOLATESCALE) == 0))
+		{
+			pM->scaleX = pShown->heldScaleX;
+			pM->scaleY = pShown->heldScaleY;
+			pShown->scaleHeld = false;
+		}
+		if (zx::decorateuzdoom::ComputeKeepsShownStart(pM->renderflags, pM->renderflags2) == false)
+		{
+			if (pShown != NULL)
+				g_shown.Remove(id);
+			continue;
+		}
+		if (pShown == NULL)
+		{
+			GhostShown fresh = {};
+			fresh.pMirror = pM;
+			fresh.startTic = -1;
+			pShown = &g_shown.Insert(id, fresh);
+		}
+		pShown->angle = pM->angle;
+		pShown->roll = pM->roll;
+		pShown->pitch = pM->pitch;
+		pShown->scaleX = pM->scaleX;
+		pShown->scaleY = pM->scaleY;
+		pShown->alpha = pM->alpha;
+	}
+}
+
 // [Kaori-Chani] A lone flying fast projectile mirror runs its own Effect along the tic's drawn
 // advance at stock's spacing, as a legacy copy's Tick does along its move.
 static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
@@ -3526,6 +3669,8 @@ void zx::netsnapshot::GhostFrame()
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;
+			// [Kaori-Chani] A flagged mirror's looks start where its last tic was shown.
+			ghost_StartShownTic(g_mirrorIds[k], pM);
 		}
 	}
 
@@ -3928,7 +4073,9 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevX = prev[0];
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
-		pActor->PrevAngle = pose.angle;
+		// [Kaori-Chani] Unless a flagged mirror's yaw start was set where this tic started.
+		if (ghost_YawStartHeld(id, pActor) == false)
+			pActor->PrevAngle = pose.angle;
 
 		pActor->angle = pose.angle;
 		pActor->pitch = pose.pitch;
@@ -4335,6 +4482,9 @@ void zx::netsnapshot::GhostFrame()
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
 	}
+
+	// [Kaori-Chani] After placement and alpha: what each flagged mirror was shown with.
+	ghost_KeepShown();
 
 	// Which ids hold a mirror this frame, telling next frame's recreate from
 	// a new ghost.
