@@ -17361,7 +17361,7 @@ c9612b0cab0733da9e7863fbe0da539746a23a18	2024-02-19T11:45:18Z	Fix memory leak du
 144caa0902e9aeba0d9fcb1fdf9c1a2b8473ea7a	2024-02-19T11:45:30Z	Fix precache unload bug in FHardwareTextureContainer::UnmarkAll	pending		/
 d848a57bac0582ed85e34151ed8038c6707b9ee9	2024-02-23T06:07:56Z	Fix readonly for SpecialBounceHit virtual	pending		/
 e4ea5ad30783333c65c5f40eb0fd8d77f3e76605	2024-02-23T21:44:18Z	Fixes for SCALEDNOLERP	pending		/
-a1a916a82333bcb9652b1acc12623b9e8517dbf2	2024-02-24T16:57:53Z	Added real-time client camera tracking for texture cams	pending		/
+a1a916a82333bcb9652b1acc12623b9e8517dbf2	2024-02-24T16:57:53Z	Added real-time client camera tracking for texture cams	adapted	CAMFOLLOWSPLAYER: main view kept from the last frame or the body's view; the follow leaves the player's body out (UZDoom draws its sprite); camera textures drawn from the set-up view	3b56442589f97936554bf997c4ec344cb79a6e60
 4d1590ad82b3f1dcdfcafec91713291fc3aa8da4	2024-02-26T05:47:05Z	Fixed view position forcing camera interpolation	pending		/
 e37c19b5b449b1dcf594f16640b565f7b9a35d7d	2024-02-26T11:23:12Z	New API for assigning unique network ids to objects	pending		/
 49cac88c12d6af86be88dc46574fb22b50f389d2	2024-02-26T11:23:25Z	Improvements to Network Commands/Buffers	pending		/
@@ -17560,7 +17560,7 @@ bd2027ee4b44468fc78ff9674e250ca89f15dd8e	2024-08-09T17:31:48Z	Support the new Do
 01e7859e1f5224d0c9abbc179d2c87bee060aa3f	2024-08-09T17:32:35Z	fix MBF21 A_RadiusDamage crash/broken 'distance' arg	pending		/
 1655f7e3b747ca37857f907631177061bd753799	2024-08-09T21:04:51Z	Allow XInput joysticks to work while the game is unfocused	pending		/
 b044baf850eeb99f06835a223804e1d73994dc04	2024-08-09T21:04:51Z	don't change priority to idle if i_pauseinbackground is false	ported	the i_pauseinbackground guard on IDLE_PRIORITY_CLASS, faithful	a92711a
-95b264bdb6158c8e62ec2ded6c1e5ee7c0719c6c	2024-08-11T14:04:40Z	Isometric Mode and Robin (#2618)	pending		/
+95b264bdb6158c8e62ec2ded6c1e5ee7c0719c6c	2024-08-11T14:04:40Z	Isometric Mode and Robin (#2618)	pending	ISOMETRICSPRITES pull-in and height stretch ported (3b56442589f97936554bf997c4ec344cb79a6e60); left: orthographic camera, its depth sort, isotheta and the Robin actor	/
 8043370ef1868f55bf03b2123b95f691dc619f16	2024-08-11T18:34:53Z	Export PlayDiveOrSurfaceSounds to ZScript and made it virtual for mods to customize the diving and surfacing sounds	pending		/
 95f31cdd7e6f1821c810952b01a1c06ff782cb2e	2024-08-15T06:43:46Z	mingw64 requires including cstdint	pending		/
 e3795c762a4bc9c72cf7b23278897a835776132b	2024-08-15T06:43:46Z	Fix preprocessor symbol for Windows	pending		/

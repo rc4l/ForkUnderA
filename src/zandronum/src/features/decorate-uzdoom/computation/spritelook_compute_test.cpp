@@ -25,7 +25,7 @@ TEST(SpriteLook, ViewOrTicDependentLooksAreDerivedEachFrame)
 	EXPECT_FALSE(ComputeLooksPerFrame(kRfAbsMaskAngle | kRfAbsMaskPitch, 0));
 	const uint32_t flags[] = { kRfMaskRotation, kRfInterpolateAngles, kRfDontInterpolate };
 	for (uint32_t f : flags) EXPECT_TRUE(ComputeLooksPerFrame(f, 0));
-	const uint32_t flags2[] = { kRf2AngledRoll, kRf2InterpolateScale, kRf2InterpolateAlpha };
+	const uint32_t flags2[] = { kRf2IsometricSprites, kRf2AngledRoll, kRf2InterpolateScale, kRf2InterpolateAlpha };
 	for (uint32_t f : flags2) EXPECT_TRUE(ComputeLooksPerFrame(0, f));
 }
 

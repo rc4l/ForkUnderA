@@ -245,3 +245,19 @@ TEST(ViewSetup, ViewAngleOffsetsInterpolateTheShortestWay)
 	const ViewAngleSet latest = ComputeViewAngleOffset(before, now, false, false, 32768);
 	EXPECT_EQ(latest.yaw, now.yaw); EXPECT_EQ(latest.roll, now.roll);
 }
+
+// [Doruk-Aksoy] uzdoom@a1a916a823: an unflagged camera, a player's camera, a title level's or one with no body to follow keeps its own view.
+TEST(ComputeCamFollow, OnlyAFlaggedCameraOfNoPlayerFollows)
+{
+	EXPECT_EQ(zx::viewsetup::kCamOwnView, zx::viewsetup::ComputeCamFollow(false, false, false, true, true));
+	EXPECT_EQ(zx::viewsetup::kCamOwnView, zx::viewsetup::ComputeCamFollow(true, true, false, true, true));
+	EXPECT_EQ(zx::viewsetup::kCamOwnView, zx::viewsetup::ComputeCamFollow(true, false, true, true, true));
+	EXPECT_EQ(zx::viewsetup::kCamOwnView, zx::viewsetup::ComputeCamFollow(true, false, false, false, true));
+}
+
+// [Doruk-Aksoy] It takes the main view while that was the player's body's, and the body's own view while the player watches another camera.
+TEST(ComputeCamFollow, TheMainViewWhenItWasTheBodys)
+{
+	EXPECT_EQ(zx::viewsetup::kCamMainView, zx::viewsetup::ComputeCamFollow(true, false, false, true, true));
+	EXPECT_EQ(zx::viewsetup::kCamBodyView, zx::viewsetup::ComputeCamFollow(true, false, false, true, false));
+}

@@ -433,6 +433,8 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG(RF, ABSMASKANGLE, AActor, renderflags),
 	DEFINE_FLAG(RF, ABSMASKPITCH, AActor, renderflags),
 	DEFINE_FLAG(RF2, ANGLEDROLL, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@19291c5e5c
+	DEFINE_FLAG(RF2, CAMFOLLOWSPLAYER, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@a1a916a823
+	DEFINE_FLAG(RF2, ISOMETRICSPRITES, AActor, renderflags2),	// [Doruk-Aksoy] uzdoom@95b264bdb6, drawn nearer the viewer; we have no orthographic view
 
 	// Bounce flags
 	DEFINE_FLAG2(BOUNCE_Walls, BOUNCEONWALLS, AActor, BounceFlags),
@@ -488,6 +490,7 @@ static FFlagDef InventoryFlagDefs[] =
 {
 	// Inventory flags
 	DEFINE_FLAG(IF, QUIET, AInventory, ItemFlags),
+	DEFINE_DUMMY_FLAG(NEVERLOCAL),	// [Doruk-Aksoy] UZDoom's: never a local item, and we have no local items
 	DEFINE_FLAG(IF, AUTOACTIVATE, AInventory, ItemFlags),
 	DEFINE_FLAG(IF, UNDROPPABLE, AInventory, ItemFlags),
 	DEFINE_FLAG(IF, INVBAR, AInventory, ItemFlags),
@@ -556,12 +559,19 @@ static FFlagDef PlayerPawnFlagDefs[] =
 	DEFINE_FLAG(PPF, CROUCHABLEMORPH, APlayerPawn, PlayerFlags),
 	DEFINE_FLAG(PPF, NOMORPHLIMITATIONS, APlayerPawn, PlayerFlags), // [Binary] Define +NOMORPHLIMITATIONS flag.
 	DEFINE_FLAG(PPF, MAKEFOOTSTEPS, APlayerPawn, PlayerFlags), // [Doruk-Aksoy] uzdoom@12d1afcc4e
+	DEFINE_DUMMY_FLAG(WEAPONLEVEL2ENDED),	// [Doruk-Aksoy] UZDoom's tome-ending state, which APowerWeaponLevel2::EndEffect handles directly here
 };
 
 static FFlagDef PowerSpeedFlagDefs[] =
 {
 	// PowerSpeed flags
 	DEFINE_FLAG(PSF, NOTRAIL, APowerSpeed, SpeedFlags),
+};
+
+// [Doruk-Aksoy] UZDoom's BasicArmor flags: ALTSEMANTICS asks for Zandronum's armor pickup rules, which ours always follows.
+static FFlagDef BasicArmorFlagDefs[] =
+{
+	DEFINE_DUMMY_FLAG(ALTSEMANTICS),
 };
 
 // [Doruk-Aksoy] uzdoom@1e950d75bdb73ea6fcc6cd614c0deb73369393ca: a light class's own flags, as UZDoom's ZScript names them.
@@ -587,6 +597,7 @@ static const struct FFlagList { const PClass *Type; FFlagDef *Defs; int NumDefs;
 	{ RUNTIME_CLASS(APlayerPawn),	PlayerPawnFlagDefs,countof(PlayerPawnFlagDefs) },
 	{ RUNTIME_CLASS(APowerSpeed),	PowerSpeedFlagDefs,countof(PowerSpeedFlagDefs) },
 	{ RUNTIME_CLASS(ADynamicLight),	DynamicLightFlagDefs,countof(DynamicLightFlagDefs) },
+	{ RUNTIME_CLASS(ABasicArmor),	BasicArmorFlagDefs,countof(BasicArmorFlagDefs) },
 };
 #define NUM_FLAG_LISTS (countof(FlagLists))
 

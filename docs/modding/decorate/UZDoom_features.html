@@ -2505,10 +2505,14 @@ takes only a quoted string there and stops loading.</li>
 <li><code>GetSpriteAngle</code> and <code>GetSpriteRotation</code> read in DECORATE here, as GZDoom's DECORATE read them before ZScript;
 UZDoom has them only in ZScript and stops loading DECORATE that calls them.</li>
 <li>A view pitched past 90 degrees up or down by <code>A_SetViewPitch</code> (a camera without <code>SPF_FORCECLAMP</code>) is drawn at 90.</li>
-<li><code>+INVENTORY.NEVERLOCAL</code> is not here: it serves UZDoom's <code>sv_nolocaldrops</code>, which has no counterpart.</li>
+<li><code>+INVENTORY.NEVERLOCAL</code> loads and does nothing: it serves UZDoom's <code>sv_nolocaldrops</code>, which has no counterpart.
+<code>+BASICARMOR.ALTSEMANTICS</code> loads and does nothing, since armor here always works as Zandronum's, and
+<code>+PLAYERPAWN.WEAPONLEVEL2ENDED</code> loads and does nothing, since the end of a Tome of Power is handled by the powerup.</li>
 <li>Footsteps: another player's walking and running are judged from their speed, since only the server has their
 input. A savegame does not keep the step rhythm. TERRAIN's older <code>WalkingStepTime</code> and <code>RunningStepTime</code> still
 load, in seconds, where UZDoom refuses them. A tic sounds at most 8 steps, however short <code>StepDistance</code> is.</li>
+<li>A <code>+CAMFOLLOWSPLAYER</code> camera leaves out the player it follows, as the player's own view does; UZDoom's draws the
+player's sprite across the whole picture.</li>
 <li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement flags.</li>
 <li>A weapon sprite or <code>A_Overlay</code> layer in a colour style is drawn <code>Translucent</code>, or <code>Add</code> for <code>ColorAdd</code>, as one in
 <code>Subtract</code> is; UZDoom draws it in its style.</li>

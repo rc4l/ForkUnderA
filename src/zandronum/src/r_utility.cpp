@@ -77,6 +77,7 @@
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/frame/computation/frameclock_compute.h"   // [Doruk-Aksoy] ComputePinnedTicFrac
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
+#include "features/viewsetup/viewsetup.h"   // [Doruk-Aksoy] the main view a +CAMFOLLOWSPLAYER camera takes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 EXTERN_CVAR(Int, fua_debug_ticfrac)
 EXTERN_CVAR(Int, fua_debug_viewyaw)
@@ -918,7 +919,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	{
 		iview->nviewx = cam->x;
 		iview->nviewy = cam->y;
-		iview->nviewz = camPlayer != NULL ? camPlayer->viewz : cam->z + cam->type->Meta.GetMetaFixed(AMETA_CameraHeight);
+		iview->nviewz = camPlayer != NULL ? camPlayer->viewz : cam->z + cam->type->Meta.GetMetaFixed(AMETA_CameraHeight, cam->height >> 1);
 		viewsector = cam->Sector;
 		r_showviewer = false;
 	}
@@ -956,6 +957,40 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 
 	// [AK] If we're using the free chasecam, use our own angle instead of the actor's who we're spying.
 	iview->nviewangle = usingFreeChasecam ? FreeChasecam::cameraAngle : base.yaw;
+
+	// [Doruk-Aksoy] uzdoom@a1a916a823: a +CAMFOLLOWSPLAYER camera takes the player's last main view, or their body's view, uninterpolated, its own view angles still on top.
+	const zx::gamecopy::ActorRecord *const body = me != NULL ? zx::gamecopy::Record(me->mo) : NULL;
+	const zx::viewsetup::KeptView &kept = zx::viewsetup::MainViewKept();
+	const zx::viewsetup::CamFollow follow = zx::viewsetup::ComputeCamFollow((cam->renderflags2 & RF2_CAMFOLLOWSPLAYER) != 0, camPlayer != NULL,
+		gamestate == GS_TITLELEVEL, body != NULL, kept.valid && body != NULL && kept.camera == body->id);
+	if (follow == zx::viewsetup::kCamMainView)
+	{
+		iview->nviewx = fixed_t::FromRaw(kept.x);
+		iview->nviewy = fixed_t::FromRaw(kept.y);
+		iview->nviewz = fixed_t::FromRaw(kept.z);
+		iview->nviewangle = kept.yaw;
+		iview->nviewpitch = kept.pitch;
+		viewroll = kept.roll;
+	}
+	else if (follow == zx::viewsetup::kCamBodyView)
+	{
+		const zx::viewsetup::ViewAngleSet bodyOwn = { body->angle, (unsigned)(int)body->pitch, body->roll };
+		const zx::viewsetup::ViewAngleSet bodyView = { (unsigned)body->viewYaw, (unsigned)body->viewPitch, (unsigned)body->viewRoll };
+		const zx::viewsetup::ViewAngleSet from = zx::viewsetup::ComputeViewAngleBase(bodyOwn, bodyView, body->absViewAngles);
+		const zx::viewsetup::ViewAngleSet added = zx::viewsetup::ComputeViewAngleOffset(bodyView, bodyView, body->absViewAngles, false, 0);
+		iview->nviewx = body->x;
+		iview->nviewy = body->y;
+		iview->nviewz = me->viewz;
+		iview->nviewangle = from.yaw + added.yaw;
+		iview->nviewpitch = (int)(from.pitch + added.pitch);
+		viewroll = from.roll + added.roll;
+	}
+	if (follow != zx::viewsetup::kCamOwnView)
+	{
+		iview->oviewx = iview->nviewx; iview->oviewy = iview->nviewy; iview->oviewz = iview->nviewz;
+		iview->oviewangle = iview->nviewangle; iview->oviewpitch = iview->nviewpitch;
+		viewsector = R_PointInSubsector(iview->nviewx, iview->nviewy)->sector;
+	}
 
 	if (iview->otic == -1 || r_NoInterpolate)
 	{

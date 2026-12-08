@@ -30,7 +30,8 @@
 <code>+BILLBOARDNOFACECAMERA</code>, <code>+INVISIBLEINMIRRORS</code>, <code>+ONLYVISIBLEINMIRRORS</code>, <code>+NODYNAMICLIGHTING</code>, <code>+LIGHTMULTALPHA</code>,
 <code>+ZDOOMTRANS</code>, <code>+FLIPSPRITEOFFSETX</code>, <code>+FLIPSPRITEOFFSETY</code>, <code>+FLATSPRITE</code>, <code>+WALLSPRITE</code>,
 <code>+INTERPOLATEANGLES</code>, <code>+DONTINTERPOLATE</code>, <code>+INTERPOLATESCALE</code>, <code>+INTERPOLATEALPHA</code>, <code>+MASKROTATION</code>,
-<code>+ABSMASKANGLE</code>, <code>+ABSMASKPITCH</code>, <code>+ANGLEDROLL</code>, <code>+CASTSPRITESHADOW</code>, <code>+NOSPRITESHADOW</code></p>
+<code>+ABSMASKANGLE</code>, <code>+ABSMASKPITCH</code>, <code>+ANGLEDROLL</code>, <code>+CASTSPRITESHADOW</code>, <code>+NOSPRITESHADOW</code>,
+<code>+CAMFOLLOWSPLAYER</code>, <code>+ISOMETRICSPRITES</code></p>
 <p><strong>DynamicLight</strong> flags</p>
 <p><code>+DYNAMICLIGHT.SUBTRACTIVE</code>, <code>+DYNAMICLIGHT.ADDITIVE</code>, <code>+DYNAMICLIGHT.DONTLIGHTSELF</code>, <code>+DYNAMICLIGHT.ATTENUATE</code>,
 <code>+DYNAMICLIGHT.NOSHADOWMAP</code>, <code>+DYNAMICLIGHT.DONTLIGHTACTORS</code>, <code>+DYNAMICLIGHT.SPOT</code>, <code>+DYNAMICLIGHT.DONTLIGHTOTHERS</code>,
@@ -162,6 +163,14 @@ reaches every client and players who join later.</p>
 <tr>
 <td><code>+NOSPRITESHADOW</code></td>
 <td>A monster or player casts no sprite shadow when <code>r_actorspriteshadow 2</code> gives one to every other.</td>
+</tr>
+<tr>
+<td><code>+CAMFOLLOWSPLAYER</code></td>
+<td>A camera texture seen from this actor shows the player's own view, from where they see the world and the way they look, with the actor's view angles added on top. A player is never moved this way.</td>
+</tr>
+<tr>
+<td><code>+ISOMETRICSPRITES</code></td>
+<td>The sprite is drawn its radius nearer the view and stretched upward to stand above the floor it covers, as UZDoom draws it for an isometric camera. There is no orthographic camera here.</td>
 </tr>
 </tbody>
 </table>
