@@ -108,6 +108,14 @@ TEST(ComputeDynLightKind, AnAdditiveLightUnlessSubtractive)
 	EXPECT_FLOAT_EQ(7.f, zx::hwrender::ComputeDynLightKind(true, true, true, true));
 }
 
+// [Doruk-Aksoy] uzdoom@31fa78d7c9: a DONTLIGHTMAP light carries bit 16, which the shader's walls and flats skip, beside its other bits.
+TEST(ComputeDynLightKind, ALightThatLightsNoMapHasItsOwnBit)
+{
+	EXPECT_FLOAT_EQ(16.f, zx::hwrender::ComputeDynLightKind(false, false, false, false, true));
+	EXPECT_FLOAT_EQ(17.f, zx::hwrender::ComputeDynLightKind(true, false, false, true, true));
+	EXPECT_FLOAT_EQ(30.f, zx::hwrender::ComputeDynLightKind(false, true, true, true, true));
+}
+
 // [Doruk-Aksoy] uzdoom@62afe5f0 hw_dynlightdata.cpp: r, g, b become length - r, length - g, length - b, so a red light takes green and blue away and a grey one a little of each.
 TEST(ComputeSubtractiveLightColor, EachChannelFromTheColoursLength)
 {

@@ -109,8 +109,9 @@ void TakeLight(ADynamicLight *light, LightRecord &r, bool findTarget)
 	r.subtractive = light->IsSubtractive();
 	r.additive = light->IsAdditive();
 	r.dontLightSelf = (light->flags4 & MF4_DONTLIGHTSELF) != 0;
-	r.dontLightActors = light->dontLightActors;
-	r.dontLightOthers = light->dontLightOthers;
+	r.dontLightActors = light->DontLightActors();
+	r.dontLightOthers = light->DontLightOthers();
+	r.dontLightMap = light->DontLightMap();
 	r.attenuated = light->IsAttenuated();
 	r.spot = light->IsSpot();
 	if (r.spot)

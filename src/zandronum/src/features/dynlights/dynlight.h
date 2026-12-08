@@ -47,6 +47,10 @@ enum
 {
 	LF_ATTENUATE = 1,
 	LF_SPOT = 2,	// [Doruk-Aksoy] +DYNAMICLIGHT.SPOT or GLDEFS spot: lights only a cone along its aim
+	LF_DONTLIGHTACTORS = 4,	// [Doruk-Aksoy] +DYNAMICLIGHT.DONTLIGHTACTORS or GLDEFS dontlightactors: lights walls and flats but no sprite, model or particle
+	LF_DONTLIGHTOTHERS = 8,	// [Doruk-Aksoy] +DYNAMICLIGHT.DONTLIGHTOTHERS or GLDEFS dontlightothers: of actors and particles, lights only the actor carrying it
+	LF_NOSHADOWMAP = 16,	// [Doruk-Aksoy] +DYNAMICLIGHT.NOSHADOWMAP or GLDEFS noshadowmap, kept though we draw no shadow maps
+	LF_DONTLIGHTMAP = 32,	// [Doruk-Aksoy] uzdoom@31fa78d7c9 +DYNAMICLIGHT.DONTLIGHTMAP or GLDEFS dontlightmap: lights actors but no wall or flat
 };
 
 enum ELightType
@@ -115,6 +119,9 @@ public:
 	bool IsAdditive() { return !!(flags4&MF4_ADDITIVE); }
 	bool IsAttenuated() const { return !!(lightflags & LF_ATTENUATE); }
 	bool IsSpot() const { return !!(lightflags & LF_SPOT); }
+	bool DontLightActors() const { return !!(lightflags & LF_DONTLIGHTACTORS); }
+	bool DontLightOthers() const { return !!(lightflags & LF_DONTLIGHTOTHERS); }
+	bool DontLightMap() const { return !!(lightflags & LF_DONTLIGHTMAP); }
 	FState *targetState;
 	FLightNode * touching_sides;
 	FLightNode * touching_subsectors;
@@ -149,8 +156,6 @@ public:
 	int bufferindex;
 	float scale;
 	float lightDefIntensity = 1.f;	// [Doruk-Aksoy] GLDEFS intensity, which multiplies the colour where it is drawn as UZDoom's does.
-	bool dontLightActors = false;	// [Doruk-Aksoy] GLDEFS dontlightactors: lights walls and flats but no sprite, model or particle.
-	bool dontLightOthers = false;	// [Doruk-Aksoy] GLDEFS dontlightothers: of actors and particles, lights only the actor carrying it.
 	float spotInner = 0.f, spotOuter = 0.f;	// [Doruk-Aksoy] a spot's cone in degrees, full light inside the inner and none past the outer.
 	const FLightDefaults *appliedDef = nullptr;	// [Doruk-Aksoy] the GLDEFS definition last applied to this attached light, which a state change naming it again leaves alone.
 	unsigned int appliedSettings = 0;	// [Doruk-Aksoy] the generation of the light settings it was applied under (zx::gldefs::LightSettingsGeneration).
