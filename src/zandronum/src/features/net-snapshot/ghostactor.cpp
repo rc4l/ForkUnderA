@@ -3322,6 +3322,8 @@ void zx::netsnapshot::GhostFrame()
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;
+			// [Doruk-Aksoy] And its turn, for a far mirror the frame's pose skips, which a skybox drawn from it would turn by the tic fraction.
+			pM->PrevAngle = pM->angle;
 		}
 	}
 

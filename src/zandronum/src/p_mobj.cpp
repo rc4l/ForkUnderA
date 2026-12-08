@@ -4563,6 +4563,11 @@ void AActor::Tick ()
 	if ( STFlags & STFL_SNAPGHOSTHIDDEN )
 	{
 		++g_tickSkipped;
+		// [Doruk-Aksoy] Its tic still starts where it stands, since the renderer draws a hidden copy the server names as a skybox and would turn it from the angle it spawned with.
+		PrevX = x;
+		PrevY = y;
+		PrevZ = z;
+		PrevAngle = angle;
 		if ( measureTraffic )
 			NETWORK_StopTrafficMeasurement ( );
 		return;
