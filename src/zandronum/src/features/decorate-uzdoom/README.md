@@ -447,6 +447,16 @@ README has them.
 - Not taken: `WaterDepth`, `floorterrain`, `specialf1`/`specialf2`, `RenderHidden`/`RenderRequired` as fields,
   `PoisonDurationReceived` and `ViewAngle`/`ViewPitch`/`ViewRoll`, which ours keeps in another shape or not at all.
 
+## Client random
+
+`crandom`, `cfrandom`, `crandom2`, `crandompick` and `cfrandompick` (uzdoom@597b06ae52) draw on client streams, a list
+apart from the playsim's (`FRandom::CRNGList`): seeded with the rest at a new game, so the same `rngseed` repeats them,
+but never saved, summed into the consistency seed, dumped by `sim.rngdump` or found by `StaticHasCRC`. `crandom[X]` and
+`random[X]` are two streams. One parse serves the family and its playsim twins (`ComputeRandomFunction`); the client
+names are names, not keywords, so a constant called `crandom` still reads. Under `compat_oldrandom` a client stream
+never takes Doom's table (`ComputeDrawsOnDoomTable`), though no DECORATE call reaches that path, every one drawing with
+a range or a mask. `cfrandompick` picks a float, where UZDoom's DECORATE truncates it.
+
 ## Files
 
 - `computation/decoratemath_compute` — the math table and builtins, `GetDistance`, `GetAngle`, `GetZAt`'s point and its
@@ -509,6 +519,7 @@ README has them.
 - `checks.h` — the `Check*` bodies the `A_` jumps and the expression functions share.
 - `computation/checks_compute` — the inventory goal, `AccuracyFactor`, an actor's age, `isFrozen` and `CheckLocalView`.
 - `fieldreads.{h,cpp}` and `computation/fieldreads_compute` — the field, `b<FLAG>` and global reads.
+- `computation/clientrandom_compute` — which random function a name is, and whether a stream draws on Doom's table.
 - `renderfeatures.{h,cpp}` — our renderers' features, a class's `RenderRequired`/`RenderHidden` test, `r_showcaps` and
   `r_debug_disable_vis_filter`.
 - `mugshot.{h,cpp}` — the mugshot changes from ACS and DECORATE and the state `player.camera` reports.
@@ -697,6 +708,9 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   `thingdef/thingdef_exp.h` (`AsImplicitPointer`, a pointer's truth), `thingdef/thingdef_expression.cpp` (`FxCompareEq`
   on pointers), `features/decorate-blocks/blocks.cpp` (`FxBlockAssign` writes the target's own object).
 - `thingdef/thingdef_parse.cpp`: `ParseUserVariable` takes `float` and lays it out through `ComputeUserVarLayout`.
+- Client random: `m_random.{h,cpp}` (`CRNGList`, `bClient`, `pr_crandom`, the client constructors, `StaticFindRNG`'s
+  `client`, `StaticClearRandom` seeding both lists, `operator()` and `Random2` through `ComputeDrawsOnDoomTable`),
+  `thingdef/thingdef_exp.cpp` (`ParseRandomCall`, the family's keywords and the client names in `ParseExpression0`).
 - `thingdef/thingdef_codeptr.cpp`: the user-variable setters (a miss named with its class and line), `A_Damage*` and `A_Kill*` on one helper each, `A_Explode`,
   `DoJumpIfCloser`, `A_SetScale`, `InitSpawnedItem`'s `SXF_IS*`, `A_Log`, `A_LogInt`, `A_LogFloat`, the new jumps and
   setters, `A_SetTranslation` and `A_fua_ResetTranslation`.
@@ -781,6 +795,12 @@ per particle. CVARINFO takes `nosave` (no server or user bit, as `local`), `chea
   off the actors' rows. A build without this feature crashes loading it.
 - `node scenarios/decorateuzdoom.mjs --uzdoom` runs the checks without ours-only ones in a UZDoom build and judges its
   log, so each expectation is UZDoom's own: 166 of 166 pass there.
+- `fuactl scenarios decoraterandom` (`tools/fuactl/scenarios/decoraterandom.mjs`): the crandom family, 64 rounds of
+  draws each in range and `crandom(3, 5)` reaching both ends, from a world actor and a client-side one; the same
+  `rngseed` repeating `crandom[ZxSeq]`; and `sim.rngdump` holding the playsim's `ZxIso` as seeded while
+  `crandom[ZxIso]` draws every tic, after a save's load too, and on the server and every client. A build whose named
+  crandom took the playsim's stream fails it everywhere; a build without crandom stops loading it. `--uzdoom` runs the
+  shared checks in UZDoom.
 - `fuactl scenarios decorateweapons` (`tools/fuactl/scenarios/decorateweapons.mjs`): a player punches with
   `CPF_STEALARMOR`, fires an empty `A_ReFire("", false)` gun and uses an `SWF_SELECTPRIORITY` item, each judged by
   the inventory it leaves, offline and on the player's client; `--uzdoom` plays the same in UZDoom. Each step fails

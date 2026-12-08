@@ -17746,7 +17746,7 @@ e898139690d9effdc5309fc4f91753aad3577a09	2024-11-16T02:54:04Z	Fixed static error
 b6fd65988bc4ca7ae4870a2532c99c46b90985cc	2024-11-16T02:54:04Z	Added stubs for NetClose on other platforms	pending		/
 8a14497d8c3658fbcce84e5aee462297977434a2	2024-11-16T02:54:04Z	Port NCMD_EXIT to i_net file	pending		/
 4c140224a25816884e23e68fd98ef1806895dc00	2024-11-16T02:54:04Z	Removed network message entirely	pending		/
-597b06ae52f82a7d38b7887721dd998d0e443401	2024-11-16T02:56:23Z	Added CRandom functions	pending		/
+597b06ae52f82a7d38b7887721dd998d0e443401	2024-11-16T02:56:23Z	Added CRandom functions	adapted	DECORATE crandom family and the client stream list; the engine streams UZDoom moved to the client list not taken	72c61e521
 a1a4a97dcd2715ee4a1a062a0557d3d1790a1c66	2024-11-16T02:56:23Z	Added RNG snapshotting for predicting	pending		/
 3ea5be1ea7674e7945355cf4fb3caa95ca7bea8e	2024-11-16T02:56:23Z	Reworked FRandom constructors	pending		/
 268dad18f75f7cce125dfe4c31d65951f9dd1b56	2024-11-16T02:58:28Z	Discs no longer blast players with collision disabled	pending		/

@@ -45,7 +45,8 @@ class FRandom
 {
 public:
 	FRandom ();
-	FRandom (const char *name);
+	explicit FRandom (bool client);	// [Doruk-Aksoy] uzdoom@597b06ae52: a nameless client stream, never saved
+	FRandom (const char *name, bool client = false);
 	~FRandom ();
 
 	// Returns a random number in the range [0,255]
@@ -178,7 +179,7 @@ public:
 #endif
 	static void StaticReadRNGState (PNGHandle *png);
 	static void StaticWriteRNGState (FILE *file);
-	static FRandom *StaticFindRNG(const char *name);
+	static FRandom *StaticFindRNG(const char *name, bool client = false);	// [Doruk-Aksoy] client: crandom's own streams, apart from the playsim's
 	// [Doruk-Aksoy] Whether any stream has this name CRC, so features/acs-random never draws on one it didn't make.
 	static bool StaticHasCRC (DWORD crc);
 
@@ -192,8 +193,10 @@ private:
 #endif
 	FRandom *Next;
 	DWORD NameCRC;
+	bool bClient;	// [Doruk-Aksoy] uzdoom@597b06ae52: on CRNGList, so never saved, summed, dumped or drawn from Doom's table
 
 	static FRandom *RNGList;
+	static FRandom *CRNGList;	// [Doruk-Aksoy] the client streams crandom and its family draw on
 
 	/*-------------------------------------------
 	  SFMT internal state, index counter and flag 
