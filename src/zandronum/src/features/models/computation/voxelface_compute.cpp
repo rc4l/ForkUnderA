@@ -36,4 +36,9 @@ void ComputeVoxelPaletteUV(int col, float &u, float &v)
 	v = ((col / 16) + 0.5f) / 16.f;
 }
 
+int ComputeVoxelPaletteColumnMajorIndex(int col)
+{
+	return (col & 15) * 16 + col / 16;
+}
+
 }} // namespace zx::models

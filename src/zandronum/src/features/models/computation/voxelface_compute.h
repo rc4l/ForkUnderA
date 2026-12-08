@@ -18,6 +18,9 @@ void ComputeVoxelFaceTriangles(int out[6]);
 // [Doruk-Aksoy] uzdoom@cc617d908 AddFace: where palette entry `col` is read from the 16 by 16 palette skin, the centre of its texel.
 void ComputeVoxelPaletteUV(int col, float &u, float &v);
 
+// [MGOOOOOO] Where the palette skin's pixel buffer keeps entry `col` for a translated copy, which reads it by columns (FTexture::CopyTrueColorTranslated): the texel ComputeVoxelPaletteUV reads, column col & 15 and row col / 16.
+int ComputeVoxelPaletteColumnMajorIndex(int col);
+
 }} // namespace zx::models
 
 #endif // ZX_VOXELFACE_COMPUTE_H
