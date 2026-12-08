@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { GUNNER, GUNNER_ED, GUNNER_TID, ROCKET, BARREL, BARREL_ED, ROLLER, ROLLER_ED,
-  ROCKET_RADIUS, BARREL_RADIUS, FLY_SPRITE, GUNNER_X, BARREL_X, GRAZE, PILLAR_X, PILLAR_GAP,
-  PILLAR_SIZE, ROLL_SPEED, LANES, LANE_BAND, LIMIT, APPROACH, READ_TICS, LAG, DECORATE, SCRIPTS,
+  ROCKET_RADIUS, BARREL_RADIUS, SPEED, FLY_SPRITE, GUNNER_X, BARREL_X, GRAZE, PILLAR_X,
+  PILLAR_GAP, PILLAR_SIZE, ROLL_SPEED, LANES, LANE_BAND, LIMIT, APPROACH, SHORT, READ_TICS, LAG,
+  DECORATE, SCRIPTS,
   CONFIGS, buildOvershootMap, buildOvershootPk3, laneOf, edgeOf, pastIn, furthest,
   overshootFaults, frontsText } from "../scenarios/netovershoot.mjs";
 
@@ -139,7 +140,13 @@ test("furthest takes each lane's furthest reach and counts the reads that held i
 const lanesOf = (pasts) => Object.fromEntries(LANES.map((l) => [l.name,
   pasts[l.name] === undefined ? { past: null, seen: 0 } : { past: pasts[l.name], seen: 20 }]));
 
-test("a machine faults a lane past the limit, one never near, and one with no flight", () => {
+test("a stop may fall a tic's travel short, the server's of its target, a client's of the server's",
+  () => {
+    assert.ok(section(ROCKET, BARREL).includes(`Speed ${SPEED}`));
+    assert.deepEqual([SPEED, APPROACH, SHORT], [50, 100, 58]);
+  });
+
+test("the server faults a lane past the limit, one never near, and one with no flight", () => {
   assert.deepEqual(overshootFaults(lanesOf({ barrel: 0, graze: LIMIT, rolling: -3,
     pillar: -APPROACH }), 70), []);
   assert.deepEqual(overshootFaults(lanesOf({ barrel: 0, graze: 55, rolling: -APPROACH - 1 }), 70), [
@@ -150,6 +157,23 @@ test("a machine faults a lane past the limit, one never near, and one with no fl
     `the pillar lane never showed ${ROCKET} in flight in 70 tics`,
   ]);
 });
+
+test("a client faults a lane short of the server's reach by more than SHORT, not of its target",
+  () => {
+    const server = lanesOf({ barrel: -10, graze: -52.5, rolling: -48.5, pillar: 0 });
+    assert.deepEqual(overshootFaults(lanesOf({ barrel: -10 - SHORT, graze: -61, rolling: -61,
+      pillar: -APPROACH - 1 }), 70, server), [
+      `the pillar lane's ${ROCKET} stopped ${(APPROACH + 1).toFixed(1)} units short of the `
+        + `server's furthest reach, over the ${SHORT} allowed`,
+    ]);
+    assert.deepEqual(overshootFaults(lanesOf({ barrel: 20, graze: -200 }), 70,
+      lanesOf({ barrel: 0 })), [
+      `the barrel lane's ${ROCKET} reached 20.0 units past its target's near edge, over the `
+        + `${LIMIT} allowed (20 reads held it)`,
+      `the rolling lane never showed ${ROCKET} in flight in 70 tics`,
+      `the pillar lane never showed ${ROCKET} in flight in 70 tics`,
+    ]);
+  });
 
 test("the PASS and FAIL lines give each machine's furthest reach by lane", () => {
   assert.equal(frontsText([["the server", lanesOf({ barrel: -5, graze: -4.25, rolling: -1,

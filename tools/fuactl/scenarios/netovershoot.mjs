@@ -15,7 +15,7 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
 export const ROLLER = "ZxRollingBarrel", ROLLER_ED = 20463;
-export const ROCKET_RADIUS = 11, BARREL_RADIUS = 10;
+export const ROCKET_RADIUS = 11, BARREL_RADIUS = 10, SPEED = 50;
 // [Kaori-Chani] The sprite a missile flies in, the only one read, as a death stands where it hit.
 export const FLY_SPRITE = "MISLA";
 // [Kaori-Chani] Each lane's gunner faces east from x 128 toward its target, near x 1024.
@@ -38,9 +38,11 @@ export const LANES = [
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
-// [Kaori-Chani] How far past its target's near edge a missile's front may reach, and how near it
-// must come for its reads to count as the flight.
-export const LIMIT = 8, APPROACH = 60;
+// [Kaori-Chani] How far past its target's near edge a missile's front may reach.
+export const LIMIT = 8;
+// [Kaori-Chani] How near the server's missile must come, as its last read in flight can be up to a
+// tic's travel short, and how far short of that a client's may stop, as a legacy copy dies early.
+export const APPROACH = 2 * SPEED, SHORT = SPEED + LIMIT;
 // [Kaori-Chani] Each machine's own tics read from the wake: the flights take about 18.
 export const READ_TICS = 70;
 export const LAG = "150,150";
@@ -74,7 +76,7 @@ Actor ${ROCKET}
   Projectile
   Radius ${ROCKET_RADIUS}
   Height 8
-  Speed 50
+  Speed ${SPEED}
   Damage 0
   States
   {
@@ -203,16 +205,20 @@ export function furthest(reads) {
   return lanes;
 }
 
-// [Kaori-Chani] A machine's faults by lane: no missile in flight, one that never came near its
-// target, or one whose front reached past the target's near edge by more than the limit.
-export function overshootFaults(lanes, tics) {
+// [Kaori-Chani] A machine's faults by lane: no missile in flight, one that stopped short (of its
+// target for the server, else of the server's reach), or one past the target by over the limit.
+export function overshootFaults(lanes, tics, server = null) {
   const faults = [];
   for (const { name } of LANES) {
     const { past, seen } = lanes[name];
+    const reach = server ? server[name].past : null;
     if (!seen) faults.push(`the ${name} lane never showed ${ROCKET} in flight in ${tics} tics`);
-    else if (past < -APPROACH)
+    else if ((server === null) && (past < -APPROACH))
       faults.push(`the ${name} lane's ${ROCKET} came no nearer than ${(-past).toFixed(1)} units `
         + "short of its target");
+    else if ((reach !== null) && (reach - past > SHORT))
+      faults.push(`the ${name} lane's ${ROCKET} stopped ${(reach - past).toFixed(1)} units short `
+        + `of the server's furthest reach, over the ${SHORT} allowed`);
     else if (past > LIMIT)
       faults.push(`the ${name} lane's ${ROCKET} reached ${past.toFixed(1)} units past its `
         + `target's near edge, over the ${LIMIT} allowed (${seen} reads held it)`);
@@ -252,7 +258,8 @@ export async function judgeNetplay(set, label) {
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
   const flights = reads.map(furthest);
   members.forEach((m, i) => {
-    faults.push(...overshootFaults(flights[i], READ_TICS).map((f) => `${who(m)}: ${f}`));
+    const server = (i === 0) ? null : flights[0];
+    faults.push(...overshootFaults(flights[i], READ_TICS, server).map((f) => `${who(m)}: ${f}`));
   });
   const r = result(label, faults, `no machine's ${ROCKET} in flight reached more than ${LIMIT} `
     + "units past its lane's target");
