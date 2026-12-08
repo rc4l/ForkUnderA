@@ -308,3 +308,25 @@ TEST(SnapshotSound, AnUnknownWidthSkipsItsAxisAndKeepsTheRestInStep)
 	EXPECT_EQ(got.channel, 6);
 	EXPECT_EQ(got.soundId, 77);
 }
+
+// [Kaori-Chani] A loop goes by id at every belief age, believed or not; a one-shot after the grace.
+TEST(SnapshotSound, ALoopGoesByIdWhateverTheBeliefsAge)
+{
+	for (unsigned int age : { 0u, 1u, 2u, 3u, 100u })
+	{
+		EXPECT_TRUE(ComputeSoundGoesById(true, true, age, 3));
+		EXPECT_TRUE(ComputeSoundGoesById(true, false, age, 3));
+	}
+	EXPECT_FALSE(ComputeSoundGoesById(false, false, 100, 3));
+	EXPECT_FALSE(ComputeSoundGoesById(false, true, 2, 3));
+	EXPECT_TRUE(ComputeSoundGoesById(false, true, 3, 3));
+}
+
+// [Kaori-Chani] Only a one-shot out of earshot is culled; a loop goes whatever the distance.
+TEST(SnapshotSound, OnlyAnInaudibleOneShotIsCulled)
+{
+	EXPECT_TRUE(ComputeSoundCulled(false, false));
+	EXPECT_FALSE(ComputeSoundCulled(false, true));
+	EXPECT_FALSE(ComputeSoundCulled(true, false));
+	EXPECT_FALSE(ComputeSoundCulled(true, true));
+}

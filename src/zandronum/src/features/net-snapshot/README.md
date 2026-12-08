@@ -676,15 +676,19 @@ Each hook is one call from a stock file into the module, listed here as it lands
       sounds play on its mirror, which runs no `Deactivate`, so a loop switched off on the server
       played on (`netambient`). Neither class carries `ALLOWCLIENTSPAWN`, so a client's copy is the
       server's. A level-2 limit: a `SoundSequence`'s hidden copy runs its own sequence beside the
-      server's sound events, so it plays twice. Still open at level 3: a continuous `AmbientSound`
-      the map starts plays before any client joins and no full update sends it again, which step 3c2
-      takes with the loops at the join; and one with distances plays through `S_SoundMinMaxDist`,
-      which sends nothing (step 3d).
+      server's sound events, so it plays twice. Still open at level 3: an `AmbientSound` with
+      distances plays through `S_SoundMinMaxDist`, which sends nothing (step 3d).
     - **Kept loops:** since Phase 6 step 3c2 a client keeps a loop started on a net id with no
       actor here yet by that id (`KeepSoundStart`), with its later stop, volume and pitch, and the
       mirror starts it as it enters. The spec lets the actor of `SoundActor`, `StopSound`,
       `FuaSoundVolume` and `FuaSoundPitch` be null for that. The full update's looping sounds come
       before any mirror enters, so a level-3 joiner lost them (`netsoundvolume`'s `snap3`).
+    - **Loops at the join:** since Phase 6 step 3c2 `BroadcastActorSound` registers a loop on an
+      actor with a net id in the server's looping registry, which only `A_PlaySound` and ACS fed,
+      so the full update replays a continuous `AmbientSound` the map started before anyone joined.
+      It sends a loop to every client however far, since a client starts it evicted, as a legacy
+      copy does, and by id whatever the belief's age, never as a point, which drops the loop.
+      `SendActorStopSound` drops the stopped slot (`netambientjoin`).
   - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the two commands
     that name a player, whose id is never mirrored:
     - `FuaSetPlayerField` names the player's pawn.

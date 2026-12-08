@@ -4839,6 +4839,8 @@ void zx::netsnapshot::SendActorStopSound(AActor *pActor, int channel)
 		if (snap_ClientInMap(i) && Believes(i, pActor->NetID))
 			SERVERCOMMANDS_StopSound(pActor, channel, i, SVCF_ONLYTHISCLIENT);
 	}
+	// [Kaori-Chani] And its slot leaves the looping registry, as A_StopSound's does.
+	SERVER_UpdateLoopingChannels(pActor, channel, 0, 0, 0, true);
 }
 
 bool zx::netsnapshot::SoundUnplayable(int soundId, float volume)
@@ -4988,6 +4990,13 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 	if (pszName == NULL)
 		return true;				// nothing sensible to send; do not fall through
 
+	// [Kaori-Chani] A loop on an actor with a net id, registered so a joiner's full update replays
+	// it, as A_PlaySound's is; one already there replaces itself.
+	const bool bLoop = (bNoNetID == false) && ((channel & CHAN_LOOP) != 0);
+	if (bLoop)
+		SERVER_UpdateLoopingChannels(pActor, channel, FSoundID(soundId), volume, attenuation,
+			false, pitch);
+
 	// By id only below the hashed count, and when the channel fits the low
 	// byte plus CHAN_LOOP; anything else goes by name as before.
 	const bool bIdInRange = (soundId > 0) && ((unsigned int)soundId < g_soundTableCount);
@@ -5008,7 +5017,8 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		const double dz = (double)(pActor->z - pListener->z) / 65536.0;
 		const float dist = (float)sqrt(dx * dx + dy * dy + dz * dz);
 
-		if (S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist) == false)
+		// [Kaori-Chani] A loop goes out of earshot too, so a client that comes near hears it.
+		if (ComputeSoundCulled(bLoop, S_IsAudibleAtDistance(FSoundID(soundId), attenuation, dist)))
 		{
 			++g_soundCulled;
 			continue;
@@ -5033,9 +5043,10 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 
 		// Positional until the client has believed in the entity for
 		// fua_snap_sound_entergrace frames (g_snapFrame, as `enterFrame` is).
+		// [Kaori-Chani] A loop goes by id at any age, kept by the client until the mirror enters.
 		const unsigned int believedFor = bNoNetID ? 0 : BelievedFrames(i, pActor->NetID, g_snapFrame);
-		if ((bNoNetID == false) && Believes(i, pActor->NetID)
-			&& (believedFor >= (unsigned int)fua_snap_sound_entergrace))
+		if ((bNoNetID == false) && ComputeSoundGoesById(bLoop, Believes(i, pActor->NetID),
+			believedFor, (unsigned int)fua_snap_sound_entergrace))
 		{
 			if (bById)
 				snap_SendSoundId(i, pActor, false, channel, soundId, volume, attenuation);

@@ -364,12 +364,16 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   the client has believed the entity for `fua_snap_sound_entergrace` frames, and before that
   positional as `SVC2_SNAPSOUND` through the shared codec (`computation/sound_compute.h`),
   carrying the NetID for a client matched on the sound table, which moves it onto the mirror once
-  one exists.
+  one exists. A loop on an actor with a net id is different: it goes into the server's looping
+  registry (`SERVER_UpdateLoopingChannels`), which the full update replays to a joiner; it goes
+  to every client however far (`ComputeSoundCulled`); and it goes by id whatever the belief's
+  age (`ComputeSoundGoesById`), since the client keeps it until the mirror enters.
 - `SoundEventsCarry`: whether `BroadcastActorSound` takes an actor's sounds, a net id's from level
   2 with `fua_snap_soundevents` on, so `PlayBounceSound` doesn't play a bounce's sound twice.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendActorStopSound`: whether a mirror's own copy has taken a sound, and a
-  channel stop for the gated client, a player's or that of an actor whose sounds go as events.
+  channel stop for the gated client, a player's or that of an actor whose sounds go as events,
+  whose slot also leaves the looping registry.
 - `MirrorRemovedByScript`: `P_RemoveThing`'s guard, true for any mirror, which it never removes
   itself; a client script's removal of a standing one, or of the legacy copy in front of one,
   drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).
