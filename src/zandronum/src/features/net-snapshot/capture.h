@@ -202,6 +202,9 @@ bool ServerPlaysActorSound(const AActor *pActor);
 // off a client runs that player's states and stops the sound itself.
 // [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
 void SendActorStopSound(AActor *pActor, int channel);
+// [Kaori-Chani] At a join, each sector's skyboxes (FuaSectorSkybox) to a level-3 client, whose
+// mirrors run no SkyPicker.
+void SendSectorSkyboxes(unsigned int client);
 
 // Both sides' hash of the first `count` names of S_sfx, in unsigned int, since
 // windows.h makes DWORD a different symbol in some units.

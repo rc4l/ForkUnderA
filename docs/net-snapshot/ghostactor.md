@@ -444,6 +444,10 @@ Lookups:
 - `TakeDefaultSkybox`: `SVC2_SETDEFAULTSKYBOX`'s body. It keeps the server's default skybox by net
   id until the map goes, and makes the legacy copy or mirror holding it the default, or the mirror
   as it enters (`ghost_CreateMirror`), which otherwise puts the default back around its spawn.
+- `TakeSectorSkybox`: `SVC2_FUASECTORSKYBOX`'s body. It sets the sector's no-skybox bits and keeps
+  each plane's viewpoint by net id until the map goes (`ComputeKeepSkyboxPlane`), pointing the
+  plane at the legacy copy or mirror holding it now, or at the mirror as it enters
+  (`ComputeSkyboxPlanesOf`); an id of 0 leaves the plane as it is.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
@@ -644,7 +648,8 @@ Twenty files call this header:
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
   `ActorForNetID` and `DeferUntilMirrorFor` for `client_EarthQuake`'s centre and
   `client_SetCameraToTexture`'s camera; `StopMirrorSounds` for `SVC2_STOPALLSOUNDSONTHING`;
-  `TakeDefaultSkybox` for `SVC2_SETDEFAULTSKYBOX`;
+  `TakeDefaultSkybox` for `SVC2_SETDEFAULTSKYBOX`; `TakeSectorSkybox` for
+  `SVC2_FUASECTORSKYBOX`;
   `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and

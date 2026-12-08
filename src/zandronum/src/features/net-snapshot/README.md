@@ -78,7 +78,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     `SetDefaultSkybox`) and makes the legacy copy or mirror holding it the default, or the mirror as
     it enters, again after a leave, and a map reset that moves the default to a new actor sends the
     command again (`SendDefaultSkybox`). The cull never evicts a mirror: a ghost leaves only when
-    its id leaves the capture (`netskybox`, read through `world.skybox`).
+    its id leaves the capture (`netskybox`, read through `world.skybox`). A level-3 client has no
+    legacy `SkyPicker` to run, so the server sends each sector's skyboxes by net id and its
+    no-skybox bits (`SVC2_FUASECTORSKYBOX`, from `SendSectorSkyboxes`) at a join and two tics
+    after a map reset, stack points left to the client's own, and the client keeps each plane by
+    id and points it the same way (`TakeSectorSkybox`).
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
     `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set

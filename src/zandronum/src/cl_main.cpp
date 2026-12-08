@@ -8498,6 +8498,15 @@ void ServerCommands::FuaThingStick::Execute()
 
 //*****************************************************************************
 //
+void ServerCommands::FuaSectorSkybox::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: kept by net id, so a viewpoint's mirror that enters
+	// later takes its planes.
+	zx::netsnapshot::TakeSectorSkybox( sector, ceiling, floor, noCeiling, noFloor );
+}
+
+//*****************************************************************************
+//
 void ServerCommands::FuaSetPlayerField::Execute()
 {
 	// [Doruk-Aksoy] features/acs-player-fields: a server script's write to a pawn's field; a field the command never sends is refused.

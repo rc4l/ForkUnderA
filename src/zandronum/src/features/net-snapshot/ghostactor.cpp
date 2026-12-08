@@ -56,6 +56,7 @@
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the kept planes
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
@@ -1294,10 +1295,14 @@ void zx::netsnapshot::CosmeticCountsReset()
 // so a mirror that enters with it later, or again after a leave, takes it.
 static unsigned int g_defaultSkyboxID = 0;
 
+// [Kaori-Chani] The server's sector skyboxes by net id (FuaSectorSkybox), kept the same way.
+static std::vector<SkyboxPlaneKept> g_skyboxPlanes;
+
 void zx::netsnapshot::LevelUnloaded()
 {
-	// [Kaori-Chani] The next map's full update sends its own default skybox.
+	// [Kaori-Chani] The next map's full update sends its own default skybox and sector table.
 	g_defaultSkyboxID = 0;
+	g_skyboxPlanes.clear();
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
@@ -1581,6 +1586,26 @@ static void ghost_TakeSkybox(AActor* pActor)
 		level.DefaultSkybox = static_cast<ASkyViewpoint*>(pActor);
 }
 
+// [Kaori-Chani] Points one sector plane at `pActor` if it is a sky viewpoint.
+static void ghost_TakeSkyboxPlane(const SkyboxPlaneKept& plane, AActor* pActor)
+{
+	if ((pActor == NULL) || !pActor->IsKindOf(RUNTIME_CLASS(ASkyViewpoint))
+		|| (plane.sector < 0) || (plane.sector >= numsectors))
+		return;
+	ASkyViewpoint* const pBox = static_cast<ASkyViewpoint*>(pActor);
+	if (plane.ceiling)
+		sectors[plane.sector].CeilingSkyBox = pBox;
+	else
+		sectors[plane.sector].FloorSkyBox = pBox;
+}
+
+// [Kaori-Chani] The actor holding a net id: its legacy copy, else a mirror already here.
+static AActor* ghost_HolderOf(unsigned int netID)
+{
+	AActor* const pFound = g_ActorNetIDList.findPointerByID((unsigned short)netID);
+	return (pFound != NULL) ? pFound : MirrorForNetID(netID, false);
+}
+
 static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	fixed_t x, fixed_t y, fixed_t z)
 {
@@ -1664,6 +1689,14 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	if ((g_defaultSkyboxID != 0) && (g_defaultSkyboxID == id)
 		&& (g_ActorNetIDList.findPointerByID((unsigned short)id) == NULL))
 		ghost_TakeSkybox(pActor);
+	// [Kaori-Chani] And the sector planes the server points at its id, on the same terms.
+	if (!g_skyboxPlanes.empty() && (g_ActorNetIDList.findPointerByID((unsigned short)id) == NULL))
+	{
+		const std::vector<SkyboxPlaneKept> planes =
+			ComputeSkyboxPlanesOf(g_skyboxPlanes, (unsigned short)id);
+		for (const SkyboxPlaneKept& plane : planes)
+			ghost_TakeSkyboxPlane(plane, pActor);
+	}
 	++g_mirrorCount;
 	return pActor;
 }
@@ -1678,10 +1711,28 @@ void zx::netsnapshot::TakeDefaultSkybox(unsigned int netID)
 	}
 	// [Kaori-Chani] Its legacy copy where there is one, as stock found it, else a mirror already
 	// here; with neither, the mirror takes it as it enters.
-	AActor* pFound = g_ActorNetIDList.findPointerByID((unsigned short)netID);
-	if (pFound == NULL)
-		pFound = MirrorForNetID(netID, false);
-	ghost_TakeSkybox(pFound);
+	ghost_TakeSkybox(ghost_HolderOf(netID));
+}
+
+void zx::netsnapshot::TakeSectorSkybox(sector_t* pSector, unsigned int ceiling, unsigned int floor,
+	bool noCeiling, bool noFloor)
+{
+	if (pSector == NULL)
+		return;
+	const int index = (int)(pSector - sectors);
+	// [Kaori-Chani] The bits a SkyPicker with no viewpoint sets, so the sector ignores the default.
+	if (noCeiling)
+		pSector->MoreFlags |= SECF_NOCEILINGSKYBOX;
+	if (noFloor)
+		pSector->MoreFlags |= SECF_NOFLOORSKYBOX;
+	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, true, (unsigned short)ceiling);
+	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, false, (unsigned short)floor);
+	if (ceiling != 0)
+		ghost_TakeSkyboxPlane(SkyboxPlaneKept{ index, true, (unsigned short)ceiling },
+			ghost_HolderOf(ceiling));
+	if (floor != 0)
+		ghost_TakeSkyboxPlane(SkyboxPlaneKept{ index, false, (unsigned short)floor },
+			ghost_HolderOf(floor));
 }
 
 //*****************************************************************************

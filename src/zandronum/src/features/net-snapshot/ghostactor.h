@@ -208,6 +208,11 @@ void LevelUnloaded();
 // the actor holding it the default, now or as its mirror enters; 0 is none.
 void TakeDefaultSkybox(unsigned int netID);
 
+// [Kaori-Chani] FuaSectorSkybox's Execute: sets the sector's no-skybox bits and keeps each plane's
+// viewpoint by net id, pointing the plane at it now or as its mirror enters; 0 leaves a plane.
+void TakeSectorSkybox(sector_t *pSector, unsigned int ceiling, unsigned int floor,
+	bool noCeiling, bool noFloor);
+
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);

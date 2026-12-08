@@ -3,8 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { THING } from "../src/doomnums.mjs";
-import { VIEWPOINT, LIGHT, NEAR_SPOT, FAR_SPOT, LIGHT_SPOT, MAPS, CONFIGS, buildSkyboxMap,
-  buildSkyboxPk3, rowsAt, skyboxKey, skyboxFaults, serverFaults }
+import { VIEWPOINT, LIGHT, NEAR_SPOT, FAR_SPOT, LIGHT_SPOT, PICKER_SPOT, SKY_SECTOR, MAPS, CONFIGS,
+  buildSkyboxMap, buildSkyboxPk3, rowsAt, skyboxKey, sectorKey, skyboxFaults, serverFaults }
   from "../scenarios/netskybox.mjs";
 
 const things = (name, type) => buildSkyboxMap(name).things.filter((t) => t.type === type);
@@ -26,6 +26,15 @@ test("MAP02's far viewpoint has no tid, so it is the server's default, and it ha
   assert.ok(text.includes("maps/MAP01.wad") && text.includes("maps/MAP02.wad"));
 });
 
+test("each map's SkyPicker stands in the sky sector, MAP01's naming tid 5 and MAP02's none", () => {
+  for (const [name, arg0] of [["MAP01", 5], ["MAP02", undefined]]) {
+    const pickers = things(name, THING.SkyPicker);
+    assert.deepEqual(pickers.map((p) => [p.x, p.y, p.arg0]), [[...PICKER_SPOT, arg0]]);
+  }
+  const sky = buildSkyboxMap("MAP01").sectors[SKY_SECTOR];
+  assert.equal(sky.textureceiling, "F_SKY1");
+});
+
 test("the configs are legacy, then level 3", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
@@ -42,10 +51,26 @@ test("rows count by class at a spot, and a default compares by class and tid alo
   assert.equal(skyboxKey(undefined), "\"unread\"");
 });
 
+test("sectorKey keeps each plane's class and tid and both bits, a mirror or not", () => {
+  const picked = { class: VIEWPOINT, tid: 5 };
+  const server = { index: 0, ceiling: picked, floor: picked, noceiling: 0, nofloor: 0 };
+  const client = { index: 0, ceiling: { ...picked, mirror: 1 }, floor: { ...picked, mirror: 1 },
+    noceiling: 0, nofloor: 0 };
+  assert.equal(sectorKey(client), sectorKey(server));
+  assert.notEqual(sectorKey({ ...server, ceiling: null, floor: null }), sectorKey(server));
+  assert.equal(sectorKey(undefined), "\"unread\"");
+});
+
 test("skyboxFaults holds a machine to the server's default and one row each", () => {
   const one = [{ c: VIEWPOINT, x: 1408, y: 128 }, { c: VIEWPOINT, x: 6128, y: 128 },
     { c: LIGHT, x: 256, y: 256 }];
   assert.deepEqual(skyboxFaults("MAP01", { skybox: null, serverSkybox: null, rows: one }), []);
+  const bare = { index: 0, ceiling: null, floor: null, noceiling: 0, nofloor: 0 };
+  const bits = { ...bare, noceiling: 1, nofloor: 1 };
+  assert.deepEqual(skyboxFaults("MAP02", { skybox: { class: VIEWPOINT, tid: 0 },
+    serverSkybox: { class: VIEWPOINT, tid: 0 }, sector: bare, serverSector: bits,
+    rows: [{ c: VIEWPOINT, x: 1408, y: 128 }, { c: VIEWPOINT, x: 6128, y: 128 }] }),
+  [`its sector 0 skyboxes are ${sectorKey(bare)}, not ${sectorKey(bits)}`]);
   const mirrored = [...one, { c: LIGHT, x: 256, y: 256, mirror: 1 }];
   assert.deepEqual(skyboxFaults("MAP01", { skybox: { class: VIEWPOINT, tid: 5, mirror: 1 },
     serverSkybox: null, rows: mirrored }), [
@@ -56,10 +81,14 @@ test("skyboxFaults holds a machine to the server's default and one row each", ()
   [`it lists 0 ${VIEWPOINT} rows for tid 0, not 1`]);
 });
 
-test("serverFaults wants MAP01 without a default and MAP02's untidded viewpoint as it", () => {
-  assert.deepEqual(serverFaults("MAP01", null), []);
-  assert.equal(serverFaults("MAP01", { class: VIEWPOINT, tid: 5 }).length, 1);
-  assert.deepEqual(serverFaults("MAP02", { class: VIEWPOINT, tid: 0 }), []);
-  assert.equal(serverFaults("MAP02", null).length, 1);
+test("serverFaults wants each map's default and the sky sector its picker sets", () => {
+  const picked = { class: VIEWPOINT, tid: 5 };
+  const map1 = { index: 0, ceiling: picked, floor: picked, noceiling: 0, nofloor: 0 };
+  const map2 = { index: 0, ceiling: null, floor: null, noceiling: 1, nofloor: 1 };
+  assert.deepEqual(serverFaults("MAP01", null, map1), []);
+  assert.equal(serverFaults("MAP01", { class: VIEWPOINT, tid: 5 }, map1).length, 1);
+  assert.equal(serverFaults("MAP01", null, map2).length, 1);
+  assert.deepEqual(serverFaults("MAP02", { class: VIEWPOINT, tid: 0 }, map2), []);
+  assert.equal(serverFaults("MAP02", null, map2).length, 1);
   assert.deepEqual(Object.keys(MAPS), ["MAP01", "MAP02"]);
 });

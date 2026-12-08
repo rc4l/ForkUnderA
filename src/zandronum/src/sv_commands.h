@@ -392,6 +392,10 @@ void	SERVERCOMMANDS_FuaSoundPitch( AActor *pActor, int channel, int pitch, ULONG
 void	SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *pszSound, float fVolume, float fAttenuation, int pitch, float startTime, bool bIfNotPlaying = false, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_StartSound's startTime
 void	SERVERCOMMANDS_FuaThingBurrow( AActor *pActor, const zx::burrow::WireRun &run, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/burrow
 void	SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &stick, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [MGOOOOOO] features/sticky
+// [Kaori-Chani] features/net-snapshot: a sector's skyboxes by net id, for a level-3 client.
+void	SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
+	unsigned short floor, bool noCeiling, bool noFloor, ULONG ulPlayerExtra = MAXPLAYERS,
+	ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] features/acs-player-fields
 void	SERVERCOMMANDS_SetThingSpriteFrame( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_CopySpriteFrame
 void	SERVERCOMMANDS_SetThingViewAngles( AActor *pActor, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );	// [Doruk-Aksoy] A_SetViewAngle and the rest

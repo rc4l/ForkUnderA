@@ -50,6 +50,8 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/law_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
+#include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the table
+#include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint and AStackPoint
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/catchup_compute.h"
@@ -2167,6 +2169,8 @@ CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// perce
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static int g_resetSplitDue = 0;			// gametic to send it at; 0 = none pending
+// [Kaori-Chani] The gametic a reset's sector skybox table goes out at, 0 for none.
+static int g_skyboxTableDue = 0;
 
 namespace {
 struct SnapDelayedAck
@@ -5078,6 +5082,7 @@ void zx::netsnapshot::MapChanged()
 	// A pending one belongs to the map being torn down; the next map's joiners
 	// take the count as it stands.
 	g_resetSplitDue = 0;
+	g_skyboxTableDue = 0;
 	g_snapResetCountSent = g_snapResetCount;
 
 	// The branch detector's FState* per NetID, which reused ids would
@@ -5126,8 +5131,46 @@ static void snap_SendResetEnd()
 		SERVERCOMMANDS_SnapMapReset(g_snapResetCount);
 }
 
+// [Kaori-Chani] Whether a client holds no legacy copy to run a SkyPicker on: level 3, gated.
+static bool snap_SkyboxTableGated()
+{
+	return snap_GateOn() && fua_snap_send && (fua_snap_nolegacy >= SNAPLEGACY_EXISTENCE);
+}
+
+// [Kaori-Chani] A plane's skybox as FuaSectorSkybox names it.
+static unsigned short snap_SkyboxWireID(ASkyViewpoint *pBox)
+{
+	return ComputeSkyboxWireID(pBox != NULL,
+		(pBox != NULL) && pBox->IsKindOf(RUNTIME_CLASS(AStackPoint)),
+		(pBox != NULL) ? pBox->NetID : 0);
+}
+
+// [Kaori-Chani] Each sector whose planes name a sky viewpoint, or whose no-skybox bits are set.
+static void snap_SendSectorSkyboxes(ULONG ulPlayerExtra, ServerCommandFlags flags)
+{
+	for (int i = 0; i < numsectors; ++i)
+	{
+		sector_t &sec = sectors[i];
+		const unsigned short ceiling = snap_SkyboxWireID(sec.CeilingSkyBox);
+		const unsigned short floor = snap_SkyboxWireID(sec.FloorSkyBox);
+		const bool noCeiling = (sec.MoreFlags & SECF_NOCEILINGSKYBOX) != 0;
+		const bool noFloor = (sec.MoreFlags & SECF_NOFLOORSKYBOX) != 0;
+		if (ComputeSectorSkyboxSends(ceiling, floor, noCeiling, noFloor))
+			SERVERCOMMANDS_FuaSectorSkybox(&sec, ceiling, floor, noCeiling, noFloor,
+				ulPlayerExtra, flags);
+	}
+}
+
+void zx::netsnapshot::SendSectorSkyboxes(unsigned int client)
+{
+	if (snap_SkyboxTableGated())
+		snap_SendSectorSkyboxes(client, SVCF_ONLYTHISCLIENT);
+}
+
 void zx::netsnapshot::ResetEnd()
 {
+	// [Kaori-Chani] Two tics on, once the reset's new SkyPickers have run their first tic.
+	g_skyboxTableDue = gametic + 2;
 	++g_snapResetCount;
 	if ((fua_snap_debug_resetsplit > 0) && MoversOn())
 	{
@@ -5407,6 +5450,14 @@ void zx::netsnapshot::ServerTick()
 	// Above it for the same reason: fua_snap off must clear the gate.
 	if (NETWORK_GetState() == NETSTATE_SERVER)
 		snap_MoverGatePump();
+
+	// [Kaori-Chani] A reset's sector skybox table, to every client, when it falls due.
+	if ((g_skyboxTableDue != 0) && (gametic >= g_skyboxTableDue))
+	{
+		g_skyboxTableDue = 0;
+		if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_SkyboxTableGated())
+			snap_SendSectorSkyboxes(MAXPLAYERS, 0);
+	}
 
 	if ((NETWORK_GetState() != NETSTATE_SERVER) || (snap_GateOn() == false))
 		return;

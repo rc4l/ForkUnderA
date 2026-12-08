@@ -594,6 +594,22 @@ void SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &
 
 //*****************************************************************************
 //
+// [Kaori-Chani] features/net-snapshot: a sector's skyboxes by net id and its no-skybox bits.
+void SERVERCOMMANDS_FuaSectorSkybox( sector_t *pSector, unsigned short ceiling,
+	unsigned short floor, bool noCeiling, bool noFloor, ULONG ulPlayerExtra,
+	ServerCommandFlags flags )
+{
+	ServerCommands::FuaSectorSkybox command;
+	command.SetSector( pSector );
+	command.SetCeiling( ceiling );
+	command.SetFloor( floor );
+	command.SetNoCeiling( noCeiling );
+	command.SetNoFloor( noFloor );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
 // [Doruk-Aksoy] features/acs-player-fields: a pawn's field by its place in the table, to every client or, with SVCF_ONLYTHISCLIENT, a joiner.
 void SERVERCOMMANDS_FuaSetPlayerField( AActor *pActor, int field, int element, int value, const char *text, ULONG ulPlayerExtra, ServerCommandFlags flags )
 {

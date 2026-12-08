@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp
 
 ## Responsibility
 
@@ -122,7 +122,19 @@ The pump and the client lifecycle:
 - `SendDefaultSkybox`: `SERVERCOMMANDS_SetDefaultSkybox` to every client, for a map reset that
   moved the default skybox to a new actor, since a level-3 client's mirror never takes it.
 - `ResetEnd`, `MapStamp`, `MapResetCount*` (2): the map reset's count and stamp, sent with
-  `DestroyAllSectorMovers` and `SnapJoin`.
+  `DestroyAllSectorMovers` and `SnapJoin`. `ResetEnd` also sets the sector skybox table due two
+  tics on, once the reset's new pickers (`ASkyPicker`) have run, and `ServerTick` sends it to
+  every client.
+- `SendSectorSkyboxes`: the sector skybox table to a joining client, from `sv_main.cpp`'s full
+  update after `SERVERCOMMANDS_SetDefaultSkybox`: one `SERVERCOMMANDS_FuaSectorSkybox` for each
+  sector whose ceiling or floor names a sky viewpoint, or whose no-skybox bits are set, with
+  each viewpoint as its net id and a stack point as 0, since a client spawns its own. It is sent
+  only under the gate with the legacy existence commands off, the level-3 client that holds no
+  legacy `ASkyPicker`.
+- `ComputeSkyboxWireID`, `ComputeSectorSkyboxSends` (`computation/skybox_compute.h`): a plane's
+  viewpoint as the table names it, and whether a sector goes in the table; and for the client,
+  `ComputeKeepSkyboxPlane` and `ComputeSkyboxPlanesOf`: the kept planes, one viewpoint each, and
+  those one net id holds.
 - `ReadFlagWords`, `CapturedFlagWords`: an actor's 14 flag words in `flags_compute.h`'s order,
   which the capture and a mirror both read, and the words the last capture took for an id, which
   the emitter's FLAGS writes.
@@ -510,7 +522,8 @@ client's references after every ack and prints `[snap] reference check`.
 
 Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this header:
 - `sv_main.cpp`: `SERVER_Tick` calls `ServerTick`; the client connect, disconnect and ack paths; the
-  sound table after `SnapJoin` and each ack's answer; the remote `MovePlayer` gate; the unreliable
+  sound table after `SnapJoin` and each ack's answer; the sector skybox table after the default
+  skybox in the full update (`SendSectorSkyboxes`); the remote `MovePlayer` gate; the unreliable
   send's accounting; the reliable flush and its send time (`CountLegacyFlush`,
   `CountLegacySendRaw`); the mover gate at a join (`SendMoverGateTo`); and the catch-up clamp
   (`CatchUpTics`).
@@ -546,7 +559,7 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
 
 ## Tests
 
-The five units are GoogleTest files under the 100% line gate, and each takes all of its unit's
+The six units are GoogleTest files under the 100% line gate, and each takes all of its unit's
 lines and branches. `computation/law_compute_test.cpp` takes the gravity law at `GetGravity`'s
 values, truncation included, and the run step through a stop, a first moving tic, held headings,
 turns either way, velz changing, constant acceleration, each ended run's bucket, the caps, the wrap
@@ -564,7 +577,10 @@ capture holding only the carried difference, a bright state's bit left to the mi
 the apply rule keeping the forced bits and `MF_FRIENDLY`, the summary's zero for no words, the
 report's per-bit tally and its ranking, and the census: its seven bits being exactly the forced
 ones, the corpse rule's changes left out and every other counted, and the tally by class, its
-overflow and its ranking.
+overflow and its ranking. `computation/skybox_compute_test.cpp` takes the wire id, which only a
+present viewpoint with a 16-bit net id that is not a stack point carries, a sector going in the
+table for a plane or a bit, a kept plane replaced by its latest viewpoint and an id of 0 kept as
+nothing, and the planes of one net id in the order kept.
 
 No self-test block covers the rest of this file: the capture needs a running server. What checks it:
 - the `[snap]` report, whose lines each count what a mechanism did, so "on" and "ran" read apart;

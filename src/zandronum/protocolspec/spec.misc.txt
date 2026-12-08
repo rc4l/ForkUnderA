@@ -520,3 +520,14 @@ Command FuaThingStick
 	Long angle
 	Long tics
 EndCommand
+
+# [Kaori-Chani] features/net-snapshot: a sector's ceiling and floor skyboxes by net id, 0 leaving a
+# plane alone, and its two no-skybox bits, for a level-3 client, whose mirrors run no SkyPicker.
+Command FuaSectorSkybox
+	ExtendedCommand
+	Sector sector
+	UShort ceiling
+	UShort floor
+	Bool noCeiling
+	Bool noFloor
+EndCommand
