@@ -51,8 +51,12 @@ export function savedClipPath(log) {
   return all.length ? all[all.length - 1][1].trim() : null;
 }
 
-// [Doruk-Aksoy] What is wrong with a saved clip: none said, outside the launch's own folder, or not a playable H.264 MP4 of MIN_SECONDS.
-export function judgeClip(saved, userDir, facts) {
+// [Doruk-Aksoy] What the engine prints for fua_clip when it was built without FFmpeg, and so without instant replay.
+export const NO_FFMPEG = /Instant replay was not built into this binary/;
+
+// [Doruk-Aksoy] What is wrong with a saved clip: none said (naming a build without FFmpeg when its log says so), outside the launch's own folder, or not a playable H.264 MP4 of MIN_SECONDS.
+export function judgeClip(saved, userDir, facts, log = "") {
+  if (!saved && NO_FFMPEG.test(log)) return ["this binary was built without FFmpeg, so instant replay is compiled out: configure it with FFmpeg, as windows_build.ps1 does"];
   if (!saved) return ["the engine never said it saved a clip"];
   const faults = [];
   if (!path.resolve(saved).toLowerCase().startsWith(path.resolve(userDir).toLowerCase())) faults.push(`it saved to ${saved}, outside the launch's user folder ${userDir}`);
@@ -71,7 +75,7 @@ export async function judgeLaunch(c, inst, label) {
   for (const until = Date.now() + SAVE_WAIT_MS; !saved && Date.now() < until; await cap.sleep(250)) saved = savedClipPath(readEngineLog(inst));
   const userDir = path.join(path.dirname(inst.log || ""), "profile");
   const facts = saved && fs.existsSync(saved) ? mp4Facts(fs.readFileSync(saved)) : null;
-  const faults = judgeClip(saved, userDir, facts);
+  const faults = judgeClip(saved, userDir, facts, saved ? "" : readEngineLog(inst));
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")}`, failed: 1 }
     : { line: `PASS ${label}: a ${facts.seconds.toFixed(1)} s H.264 clip (${facts.brand}) saved in the launch's own folder`, failed: 0 };
 }
