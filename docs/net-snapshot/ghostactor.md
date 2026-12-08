@@ -663,12 +663,13 @@ The wall clamp (`computation/wall_compute.h`):
 - `ComputeThingStops` (`SnapThingHit`): whether a projectile stops at an actor in its path, by
   `PIT_CheckThing`'s missile branch, passing a burrowing pair (`ComputeMayBurrow`: a mirror by its
   class, as no run reaches it), one body, the shooter's body or, with no shooter known, any actor in
-  a chain, allies, and a class overriding `SpecialMissileHit`; a rule the client can't settle lets
-  it pass.
+  a chain, a species flag's species (`+MTHRUSPECIES` anything for a shooter unknown), allies, and a
+  class overriding `SpecialMissileHit`; a rule the client can't settle lets it pass.
 - `ComputeOverridesMissileHit`: whether a class of that name overrides `SpecialMissileHit`, which
   only Hexen's `Lightning`, `LightningZap` and `MageStaffFX2` do. `ComputeAlliesPass` (`SnapAllies`,
-  `kSnapAllyUnknown`): whether shoot-through-allies passes the actor, exact for two players and
-  where unsure, wherever some shooter or team could make them allies.
+  `kSnapAllyUnknown`, `kSnapAllyNone`): whether shoot-through-allies passes the actor, exact for two
+  players and for no shooter, and where unsure, wherever some shooter or team could make them
+  allies.
 - `ComputeThingContact`: where the path first stands in the actor's box, or its polygon hit shape,
   at a height within the actor's reach (`ComputeBandEntry`: the first time the arc's height lies in
   a band), or nothing nearer than what is already found. A path that starts inside passes, as the

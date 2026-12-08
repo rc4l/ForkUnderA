@@ -121,7 +121,7 @@ bool ComputeOpeningBlocks(const SnapBodyFlags& b, double top, double bottom, dou
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] What PIT_CheckThing's missile branch reads of an actor in a projectile's path and
-// of the projectile, with the rules a client cannot settle (ThruBits, species) in bMayPass.
+// of the projectile, with the rule a client cannot settle (ThruBits) in bMayPass.
 struct SnapThingHit
 {
 	bool			bSolid, bShootable, bNonShootable, bGhost, bSpectral, bReflective;
@@ -132,10 +132,13 @@ struct SnapThingHit
 	bool			bBurrows, bThingBurrows, bOneBody, bShooterBody, bSpecialHit, bAllies;
 	// [Kaori-Chani] Whether the client knows the shooter, and else whether the actor is in a chain.
 	bool			bShooterKnown, bInChain;
+	// [Kaori-Chani] +THRUSPECIES and the actor of the missile's species, +MTHRUSPECIES and of its
+	// shooter's.
+	bool			bThruSpecies, bSameSpecies, bMThruSpecies, bShooterSpecies;
 };
 
 // [Kaori-Chani] What PLAYER_CannotAffectAllyWith reads of a missile's shooter and an actor in its
-// path: each one's player, -1 for none, the shooter kSnapAllyUnknown where the client has none.
+// path: each one's player, -1 for a non-player, the shooter kSnapAllyNone or kSnapAllyUnknown.
 struct SnapAllies
 {
 	bool			bOn, bForced, bDoll, bCoop, bTeams;
@@ -150,8 +153,10 @@ namespace zx { namespace netsnapshot {
 // a flag or its shooter lets it pass, or it may be bounced, reflected or ripped (unsure: no stop).
 bool ComputeThingStops(const SnapThingHit& h);
 
-// [Kaori-Chani] The shooter of a missile whose enter carried none.
+// [Kaori-Chani] The shooter of a missile whose enter named one the client hasn't resolved.
 const int kSnapAllyUnknown = -2;
+// [Kaori-Chani] The shooter of a missile whose enter named none.
+const int kSnapAllyNone = -3;
 
 // [Kaori-Chani] Whether a missile may be burrowing: by its run, or for a mirror, which no run
 // reaches, by whether its class burrows.

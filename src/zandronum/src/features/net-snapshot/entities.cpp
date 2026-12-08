@@ -1170,6 +1170,11 @@ void zx::netsnapshot::GhostTargetResolved(unsigned int id)
 		g_ghosts[id].targetResolved = true;
 }
 
+unsigned short zx::netsnapshot::GhostShooterSent(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].targetNetID : (WORD)0;
+}
+
 //*****************************************************************************
 //	DELTA APPLICATION (the decoder state machine)
 

@@ -1089,15 +1089,20 @@ clamps (`ComputeNearerStop`).
 The server's passes are followed. Two missiles that may both be burrowing pass, a mirror's class
 burrow flags standing in for its run, which never reaches the client. One body passes by
 features/sticky's chains, which it installs (`SetOneBody`), and so does the shooter's body unless
-the missile has `+HITOWNER`. Shoot-through-allies passes two players by their teams, as `IsTeammate`
-does (`ComputeAlliesPass`). A class overriding `SpecialMissileHit` flies on
-(`ComputeOverridesMissileHit`), as its override may let it. Where the client is unsure it flies on:
-with no shooter known, an actor in a stick chain, and an actor some shooter could be an ally of;
-with one player and another actor, a player on a team or two friendlies.
+the missile has `+HITOWNER`. `+THRUSPECIES` passes the missile's own species, and `+MTHRUSPECIES`
+its shooter's. Shoot-through-allies passes two players by their teams, as `IsTeammate` does
+(`ComputeAlliesPass`), and a missile with no shooter has no allies. A class overriding
+`SpecialMissileHit` flies on (`ComputeOverridesMissileHit`), as its override may let it.
+
+The shooter is the one every missile's enter names (§6.3), so the client knows it, or knows there
+is none, except while the actor named hasn't resolved on the client. Only then is it unsure, and it
+flies on: an actor in a stick chain, an actor some shooter could be an ally of, and any actor under
+`+MTHRUSPECIES`. With one player and another actor, a player on a team or two friendlies also pass.
 
 A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
 `netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
-moving target. What it still misses is in §9.3's known limits.
+moving target, and its carried lane a monster with a dart stuck in it, which the shooter settles.
+What it still misses is in §9.3's known limits.
 
 **Losing the bit instantly is deliberate.** Latching it cut class changes in flight from ~2,300 a
 window to ~400 and made tracers visibly worse: `A_Tracer` re-aims one tic in four, so they were
@@ -1555,13 +1560,13 @@ actions:
 - **`P_RemoveThing` and `P_DamageMobj` refuse a mirror**, so a child's `A_RemoveMaster`,
   `A_KillMaster` or `A_DamageMaster` cannot reach it.
 - **The missile's target crosses the wire.** `A_CustomMissile` in aim modes 0 and 1 spawns only with
-  a target, and a mirror had none. The enter of a missile whose class has a spawner state carries
-  its shooter's NetID: `SNAP_CLASS_TARGET`, the top bit of the enter's `classId`, says a 2-byte
-  NetID follows, so the record delimits itself and every reader masks the bit. The capture keeps it
-  outside `SnapEntityState`, never compared or checksummed; the client resolves it once, mirror
-  first (`MirrorForNetID`) and then the real actor, and the pointer lives only on the mirror. It is
-  the shooter the id entered with, kept while the missile holds a target, so an enter re-sent after
-  the explosion, which clears the missile bit, still carries what the Death aims at.
+  a target, and a mirror had none. Every missile's enter carries its shooter's NetID, which the
+  spawns and the stop at actors read: `SNAP_CLASS_TARGET`, the top bit of the enter's `classId`,
+  says a 2-byte NetID follows, so the record delimits itself and every reader masks the bit. The
+  capture keeps it outside `SnapEntityState`, never compared or checksummed; the client resolves it
+  once, mirror first (`MirrorForNetID`) and then the real actor, and the pointer lives only on the
+  mirror. It is the shooter the id entered with, kept while the missile holds a target, so an enter
+  re-sent after the explosion, which clears the missile bit, still carries what the Death aims at.
 
 On Complex Doom MAP05, per 5 s: 18-90 jumps against 40-209 resyncs, undecidable 0-1.
 
@@ -2739,8 +2744,8 @@ a 2-6 tic transient can be partly missed even when the event arrives promptly.
 
 **A projectile mirror's stop at an actor (§6, Phase 6 step 3c2).** Each one either misses a stop, or
 makes one the server's missile wouldn't:
-- **Rules a client can't settle let it fly on:** ThruBits and either species flag. The mirror flies
-  on until the record turns it.
+- **Rules a client can't settle let it fly on:** ThruBits. The mirror flies on until the record
+  turns it.
 - **An `MF2_REFLECTIVE` actor stops nothing:** whether the server reflects depends on the missile
   and the actor's chance, so the mirror flies on until the record turns it.
 - **An actor outside the blockmap isn't found.** At level 3 a standing mirror is linked as its class

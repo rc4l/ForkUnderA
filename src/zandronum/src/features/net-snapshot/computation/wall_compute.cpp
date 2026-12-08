@@ -186,6 +186,11 @@ bool zx::netsnapshot::ComputeThingStops(const SnapThingHit& h)
 {
 	if (h.bSelf || h.bMayPass || h.bThruActors || h.bNonShootable)
 		return false;
+	// [Kaori-Chani] A species flag passes its species, +MTHRUSPECIES all for a shooter unknown.
+	if (h.bThruSpecies && h.bSameSpecies)
+		return false;
+	if (h.bMThruSpecies && ((h.bShooterKnown == false) || h.bShooterSpecies))
+		return false;
 	// [Kaori-Chani] Two burrowers pass, as one is inside the solid, and so do one body's parts.
 	if (zx::burrow::ComputeRunsPass(h.bBurrows, h.bThingBurrows))
 		return false;
@@ -238,7 +243,8 @@ bool zx::netsnapshot::ComputeOverridesMissileHit(const char* className)
 
 bool zx::netsnapshot::ComputeAlliesPass(const SnapAllies& a)
 {
-	if ((a.bOn == false) || a.bForced || a.bDoll)
+	// [Kaori-Chani] No shooter has no allies, as PLAYER_CannotAffectAllyWith needs both actors.
+	if ((a.bOn == false) || a.bForced || a.bDoll || (a.shooter == kSnapAllyNone))
 		return false;
 	if (a.shooter == kSnapAllyUnknown)
 	{

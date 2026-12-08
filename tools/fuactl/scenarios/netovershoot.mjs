@@ -1,7 +1,7 @@
-// [Kaori-Chani] Speed-50 missiles fired down four lanes at a barrel, a barrel's edge, a barrel
-// rolling toward the gunner and a pillar's corner, the clients at 150 ms: exit 0 when no machine's
-// copy of a missile in flight, read each tic, reaches more than 8 units past its lane's target, as
-// at level 3 a mirror flew past the last three until the death record came.
+// [Kaori-Chani] Speed-50 missiles fired at a barrel, a barrel's edge, a barrel rolling toward the
+// gunner, a pillar's corner and a monster carrying a stuck dart, the clients at 150 ms: exit 0
+// when no machine's copy of a missile in flight, read each tic, reaches more than 8 units past its
+// lane's target, as at level 3 a mirror flew past the last four until the death record came.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -15,6 +15,7 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
 export const ROLLER = "ZxRollingBarrel", ROLLER_ED = 20463;
+export const CARRIER = "ZxCarrier", CARRIER_ED = 20464, DART = "ZxStuckDart", DART_ED = 20465;
 export const ROCKET_RADIUS = 11, BARREL_RADIUS = 10, SPEED = 50;
 // [Kaori-Chani] The sprite a missile flies in, the only one read, as a death stands where it hit.
 export const FLY_SPRITE = "MISLA";
@@ -28,6 +29,9 @@ export const GRAZE = 16;
 export const PILLAR_X = 1000, PILLAR_GAP = 6, PILLAR_SIZE = 64;
 // [Kaori-Chani] How fast the rolling barrel goes west once woken, in units a tic.
 export const ROLL_SPEED = 4;
+// [Kaori-Chani] The dart starts this far east of the carrier's east face, flying west at its
+// speed, so it sticks there on its first tic, behind the carrier from the gunner.
+export const DART_GAP = 8, DART_SPEED = 16, DART_HEIGHT = 24;
 // [Kaori-Chani] The lanes by their y, each with its target's near edge, null for the rolling
 // barrel's, which each read gives.
 export const LANES = [
@@ -35,6 +39,7 @@ export const LANES = [
   { name: "graze", y: 448, edge: BARREL_X - BARREL_RADIUS },
   { name: "rolling", y: 640, edge: null },
   { name: "pillar", y: 832, edge: PILLAR_X },
+  { name: "carried", y: 1024, edge: BARREL_X - BARREL_RADIUS },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -49,8 +54,8 @@ export const LAG = "150,150";
 
 const laneNamed = (name) => LANES.find((l) => l.name === name);
 
-// [Kaori-Chani] The missiles do no damage, so the targets stand, and the rolling barrel waits
-// dormant until the wake, then rolls west.
+// [Kaori-Chani] The missiles do no damage, so the targets stand, the rolling barrel waits dormant
+// until the wake, then rolls west, and the carrier carries the dart that sticks to it at the start.
 export const DECORATE = `
 Actor ${GUNNER} ${GUNNER_ED}
 {
@@ -126,6 +131,45 @@ Actor ${ROLLER} ${ROLLER_ED}
     Loop
   }
 }
+
+Actor ${CARRIER} ${CARRIER_ED}
+{
+  Monster
+  -COUNTKILL
+  Radius ${BARREL_RADIUS}
+  Height 56
+  Health 1000
+  Speed 0
+  +NODAMAGE
+  +NOBLOOD
+  States
+  {
+  Spawn:
+    TROO A -1
+    Stop
+  }
+}
+
+Actor ${DART} ${DART_ED}
+{
+  Projectile
+  Radius 4
+  Height 8
+  Damage 1
+  +STICKY
+  States
+  {
+  Spawn:
+    BAL1 A -1 NoDelay A_ChangeVelocity(-${DART_SPEED}, 0, 0, CVF_REPLACE)
+    Stop
+  Stick:
+    BAL1 B -1
+    Stop
+  Death:
+    BAL1 E -1
+    Stop
+  }
+}
 `;
 
 // [Kaori-Chani] Puked on the server: the gunners wake, each sees a player and fires once, and the
@@ -140,7 +184,7 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
 
 export function buildOvershootMap() {
   const m = new UdmfMap();
-  const room = m.room(0, 0, 1536, 1024, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const room = m.room(0, 0, 1536, 1216, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   const pillarY = laneNamed("pillar").y + PILLAR_GAP;
   m.block(PILLAR_X, pillarY, PILLAR_X + PILLAR_SIZE, pillarY + PILLAR_SIZE,
     { ...ROOM, heightfloor: 256 }, room, () => ({ texturebottom: "STARTAN2" }));
@@ -152,6 +196,10 @@ export function buildOvershootMap() {
   m.thing({ x: BARREL_X, y: laneNamed("graze").y + GRAZE, angle: 0, type: BARREL_ED });
   m.thing({ x: BARREL_X, y: laneNamed("rolling").y, angle: 180, type: ROLLER_ED, id: GUNNER_TID,
     dormant: true });
+  const carried = laneNamed("carried").y;
+  m.thing({ x: BARREL_X, y: carried, angle: 180, type: CARRIER_ED });
+  m.thing({ x: BARREL_X + BARREL_RADIUS + DART_GAP, y: carried, height: DART_HEIGHT, angle: 180,
+    type: DART_ED });
   return m;
 }
 

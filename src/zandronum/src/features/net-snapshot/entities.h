@@ -230,6 +230,8 @@ unsigned short GhostClassId(unsigned int id);
 // whether its mirror resolved it, and whether it changed since the last read.
 unsigned short GhostTarget(unsigned int id, bool& resolved, bool& changed);
 void GhostTargetResolved(unsigned int id);
+// [Kaori-Chani] The same NetID, 0 for none, read without taking GhostTarget's change.
+unsigned short GhostShooterSent(unsigned int id);
 
 // [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
 // the mirror has taken it.

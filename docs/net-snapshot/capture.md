@@ -284,8 +284,7 @@ Mirror spawns (the client reads these too):
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets), a class with a spawner state anywhere up its
-  chain (cached by class index), and a class whose parameter expression runs a special. A missile
-  of such a class sends its shooter on its enter.
+  chain (cached by class index), and a class whose parameter expression runs a special.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action.

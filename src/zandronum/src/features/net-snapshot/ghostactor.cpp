@@ -2661,8 +2661,9 @@ static int ghost_TeamOf(int player)
 }
 
 // [Kaori-Chani] What shoot-through-allies reads of a projectile mirror, its shooter, which a NULL
-// leaves unknown, and an actor in its path.
-static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, const AActor * th)
+// leaves none where known and else unknown, and an actor in its path.
+static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, bool bShooterKnown,
+	const AActor * th)
 {
 	SnapAllies a;
 	memset(&a, 0, sizeof(a));
@@ -2672,7 +2673,8 @@ static SnapAllies ghost_Allies(const AActor * pMirror, const AActor * pShooter, 
 	a.bDoll = (th->player != NULL) && (th->player->mo != th);
 	a.bCoop = (!deathmatch) && (!teamgame);
 	a.bTeams = (GAMEMODE_GetCurrentFlags() & GMF_PLAYERSONTEAMS) != 0;
-	a.shooter = (pShooter != NULL) ? ghost_PlayerOf(pShooter) : kSnapAllyUnknown;
+	a.shooter = (pShooter != NULL) ? ghost_PlayerOf(pShooter)
+		: (bShooterKnown ? kSnapAllyNone : kSnapAllyUnknown);
 	a.thing = ghost_PlayerOf(th);
 	a.shooterTeam = ghost_TeamOf(a.shooter);
 	a.thingTeam = ghost_TeamOf(a.thing);
@@ -2737,15 +2739,21 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	h.bSelf = (th == pMirror) || ((selfId != 0) && (th->NetID == selfId));
 	h.bShooter = (th == pShooter) || ((shooterId != 0) && (th->NetID == shooterId));
 	h.bThruActors = ((th->flags2 | def->flags2) & MF2_THRUACTORS) != 0;
-	// [Kaori-Chani] Unsettled here: ThruBits and a species pass.
-	const bool bThruBits = (def->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(def->ThruBits,
+	// [Kaori-Chani] Unsettled here: ThruBits pass.
+	h.bMayPass = (def->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(def->ThruBits,
 		def->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
-	const bool bSpecies = (def->flags6 & (MF6_THRUSPECIES | MF6_MTHRUSPECIES)) != 0;
-	h.bMayPass = bThruBits || bSpecies;
 	h.bBurrows = ghost_MayBurrow(pMirror);
 	h.bThingBurrows = ghost_MayBurrow(th);
+	// [Kaori-Chani] Known once resolved, or where the enter named none, as each missile's names it.
+	h.bShooterKnown = (pShooter != NULL) || (GhostShooterSent(selfId) == 0);
+	// [Kaori-Chani] GetSpecies caches the class's species, so it reads only on a non-const actor.
+	const FName thingSpecies = const_cast<AActor *>(th)->GetSpecies();
+	h.bThruSpecies = (def->flags6 & MF6_THRUSPECIES) != 0;
+	h.bSameSpecies = (const_cast<AActor *>(pMirror)->GetSpecies() == thingSpecies);
+	h.bMThruSpecies = (def->flags6 & MF6_MTHRUSPECIES) != 0;
+	h.bShooterSpecies = (pShooter != NULL)
+		&& (const_cast<AActor *>(pShooter)->GetSpecies() == thingSpecies);
 	// [Kaori-Chani] One body by sticky's chains, which a client without sticky has none of.
-	h.bShooterKnown = (pShooter != NULL);
 	if (g_oneBody != NULL)
 	{
 		h.bOneBody = g_oneBody(pMirror, th);
@@ -2753,7 +2761,7 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 		h.bInChain = ghost_InChain(th);
 	}
 	h.bSpecialHit = ghost_OverridesMissileHit(pMirror->GetClass());
-	h.bAllies = ComputeAlliesPass(ghost_Allies(pMirror, pShooter, th));
+	h.bAllies = ComputeAlliesPass(ghost_Allies(pMirror, pShooter, h.bShooterKnown, th));
 	h.bThruGhost = (def->flags2 & MF2_THRUGHOST) != 0;
 	h.bRipper = (def->flags2 & MF2_RIP) != 0;
 	h.bBounceActors = (def->BounceFlags & BOUNCE_Actors) != 0;

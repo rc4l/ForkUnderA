@@ -372,6 +372,29 @@ TEST(SnapshotWall, AProjectilePassesWhatAFlagOrItsShooterLetsItPass)
 	EXPECT_TRUE(ComputeThingStops(h));
 }
 
+// [Kaori-Chani] +THRUSPECIES passes the missile's own species, and +MTHRUSPECIES its shooter's, or
+// any actor while the shooter is unknown.
+TEST(SnapshotWall, ASpeciesFlagPassesItsSpecies)
+{
+	SnapThingHit h = walltest_Barrel();
+	h.bThruSpecies = true;
+	EXPECT_TRUE(ComputeThingStops(h));
+	h.bSameSpecies = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bMThruSpecies = true;
+	EXPECT_FALSE(ComputeThingStops(h)) << "the shooter unknown";
+	h.bShooterKnown = true;
+	EXPECT_TRUE(ComputeThingStops(h)) << "another species, or no shooter";
+	h.bShooterSpecies = true;
+	EXPECT_FALSE(ComputeThingStops(h));
+	h = walltest_Barrel();
+	h.bShooterKnown = true;
+	h.bSameSpecies = true;
+	h.bShooterSpecies = true;
+	EXPECT_TRUE(ComputeThingStops(h)) << "neither flag";
+}
+
 // [Kaori-Chani] A bouncer off actors and a reflected one turn, a spectral actor stops only a
 // spectral missile, and a ripper goes through what it can hurt but not a solid it cannot.
 TEST(SnapshotWall, AProjectileThatTurnsOrRipsIsNotStopped)
@@ -563,6 +586,17 @@ TEST(SnapshotWall, ShootThroughAlliesPassesAPlayerAndAnotherWhereTheyMayBeAllies
 	EXPECT_TRUE(ComputeAlliesPass(a)) << "a player on a team";
 	a.thingTeam = -1;
 	EXPECT_FALSE(ComputeAlliesPass(a)) << "a player on none";
+}
+
+// [Kaori-Chani] A missile with no shooter has no allies, whatever the actor.
+TEST(SnapshotWall, ShootThroughAlliesPassesNothingForNoShooter)
+{
+	SnapAllies a = walltest_Allies(kSnapAllyNone, 0);
+	a.bThingFriendly = true;
+	EXPECT_FALSE(ComputeAlliesPass(a));
+	a = walltest_Allies(kSnapAllyNone, -1);
+	a.bTeams = true;
+	EXPECT_FALSE(ComputeAlliesPass(a));
 }
 
 // [Kaori-Chani] A shooter the client doesn't know passes the actor wherever some shooter could be

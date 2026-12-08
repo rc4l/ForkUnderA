@@ -232,8 +232,8 @@ static unsigned int g_gravClassified = 0;
 static BYTE * g_wasMissile = NULL;
 static BYTE * g_terminalSeq = NULL;
 
-// [Kaori-Chani] The shooter NetID a spawner-class missile's id entered with, 0 for none, outside
-// SnapEntityState since only an enter carries it.
+// [Kaori-Chani] The shooter NetID a missile's id entered with, 0 for none, outside SnapEntityState
+// since only an enter carries it.
 static WORD * g_targetAtId = NULL;
 // [Kaori-Chani] Which ids the previous frame's capture held, which tells an entering id.
 static BYTE* g_prevPresent = NULL;
@@ -467,12 +467,11 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 		SummarizeFlagWords(fw, out.flagMask, out.flagDigest);
 	}
 
-	// A spawner missile's shooter, for its enter.
+	// [Kaori-Chani] A missile's shooter, for its enter, which a mirror's spawns and stop read.
 	if (g_targetAtId != NULL)
 	{
 		const WORD found = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
-			&& (pActor->target->NetID != 0) && ClassSpawns(pActor->GetClass()))
-			? (WORD)pActor->target->NetID : (WORD)0;
+			&& (pActor->target->NetID != 0)) ? (WORD)pActor->target->NetID : (WORD)0;
 		// [Kaori-Chani] Kept from the capture the id entered at, so an enter re-sent after a hit
 		// keeps the shooter its Death aims at.
 		g_targetAtId[out.id] = (WORD)ComputeEnterShooter((g_prevPresent == NULL)
@@ -4078,8 +4077,7 @@ static void snap_CaptureAndMeasure()
 			const WORD target = EnterTarget(cur.id);
 			if (target != 0)
 				++g_targetEnters;
-			else if (MissileFlagged(cur.misc)
-				&& ClassSpawns(NETWORK_GetClassFromIdentification(cur.classId)))
+			else if (MissileFlagged(cur.misc))
 				++g_targetNoneEnters;
 			snap_AppendRecord(cur.id, EnterMask(cur), cur.classId, cur, target,
 				EnterVelFrac(cur.id));
