@@ -17591,7 +17591,7 @@ b2976444c95455e11bfedbb08e94361034a35e74	2024-08-25T15:18:05Z	Smaller aspect rat
 afcd38907c07848a0ab3b7e710d91bea833a5305	2024-09-08T20:10:33Z	add SpawnMultiCoopOnly mapinfo flag to spawn **only** coop spawns in single-player	pending		/
 aacc4d7278a62ad226a4aa3556df84ee42d59fc6	2024-09-10T14:58:36Z	PointToPseudoPitch() was being called even when viewpoint was not allowed out of bounds. And its sqrt was slow even when it was necessary (thanks dpjudas for the speedup code).	pending		/
 77519332e8ed232619417ebbf6eb01e4b58236f5	2024-09-11T11:18:07Z	- deactivate appimage for now, don't have enough interest looking into what's causing it to fail	pending		/
-a663d97961e736a56d362c1b09622114cb4504ed	2024-09-12T05:28:53Z	load id24res if present	pending		/
+a663d97961e736a56d362c1b09622114cb4504ed	2024-09-12T05:28:53Z	load id24res if present	adapted	SupportWAD in iwadinfo; i_loadsupportwad; never in netgames (features/support-wad)	ee92b9205
 ce24849adf2a0a94db1e073abb3e6bb67507158f	2024-09-12T06:38:19Z	Add support for fire textures in ANIMDEFS	pending		/
 38290b6615848c0c52ff8b71051869fce5153fbe	2024-09-12T06:38:19Z	Truecolor sky: Draw opaque black background on transparent texels	pending		/
 ed39413532ad13c6e875c3b9b73047cbdff2ab11	2024-09-12T06:47:00Z	Render the bottom sky layer always with full opacity in the SW true color renderer.	pending		/
@@ -17628,8 +17628,8 @@ bbeaea1ea75ef466b2f0e08b433af43bb8d89f45	2024-09-29T22:09:07Z	- implement anamor
 18c068fd1f803e97d96224994145f950bd78b82e	2024-09-30T07:28:15Z	Revert "- fix some issues with ClearInventory() that sometimes caused script errors"	pending		/
 568a39d20335cc4c6b1260f8a5102e1fec028166	2024-09-30T14:16:50Z	Removing pre-clipping of Frustum if pitch > 46 degrees and viewpoint is not allowed out of bounds. This is like old behavior.	pending		/
 2c9b8f4eec82e32b0b7771048b3027e213fe5c5e	2024-10-01T14:47:33Z	Fixed problem in CheckForShadows().	ported	no-file-overlap: no target when an unshadowed one is unblocked is ComputeShadowSeen in features/decorate-uzdoom	eb9fef473
-e88d912892646e8048131fd2d3555a6b87d1f5b9	2024-10-01T14:48:07Z	ID24 interlevel lumps implementation	pending		/
-59b567689a8cc971c43e513fc5ae5a692516b441	2024-10-01T14:48:07Z	make the broken ID24 levelnums work somehow so that Legacy of Rust's intermissions play.	pending		/
+e88d912892646e8048131fd2d3555a6b87d1f5b9	2024-10-01T14:48:07Z	ID24 interlevel lumps implementation	adapted	C++ in features/mapinfo-id24-interlevel; JSON reader in features/json; GREATER is >, VISITED within the episode	ee92b9205
+59b567689a8cc971c43e513fc5ae5a692516b441	2024-10-01T14:48:07Z	make the broken ID24 levelnums work somehow so that Legacy of Rust's intermissions play.	skip	superseded by 61123d8cd's numbering	/
 f13bc09840c1c215587fba2fd40e22f16a9c076b	2024-10-01T14:53:11Z	Add bIsPuff flag	ported		2421a9f26
 83165dccbf345172464c677391b2dc530f277e1e	2024-10-01T14:53:11Z	Add damagesource	pending		/
 f8b68a692768a3eb91b9a4c49fef473aa6255d0f	2024-10-01T14:53:11Z	Serialize damagesource, fix bad character in actor.zs	pending		/
@@ -17839,10 +17839,10 @@ aae8c12cdf5ed515aaacf9084a6d16282190e084	2025-01-29T20:00:12Z	Add a particle fla
 5bcbe1718b61b81d1db23d4cc502eb7fa9f5f161	2025-01-30T16:32:18Z	New "Translatable" property in DECALDEF which is just an alias for "OpaqueBlood" to reflect its general use, and also to support the new translation parameter of A_SprayDecal. "OpaqueBlood" should be considered deprecated. Note that specifying a translation directly in the DECALDEF will be added in future, in another commit.	pending		/
 d527829ee3fcc25dc4c78477f2fae1d2aa8da248	2025-01-30T16:33:33Z	Added NOAUTOOFFSKULLFLY flag	pending		/
 e543e26bdc1fc269a0c55721a843a4714460a41b	2025-01-30T16:34:25Z	expand deprecation allowance for gzdoom.pk3	pending		/
-987a07bcdf605f9a975a0f3190f9bd10f6f34a14	2025-01-30T16:34:25Z	add fuel/calamity blade/incinerator from id24	pending	Ammo.DropAmmoFactorMultiplier ported (2ff53875d); the id24 weapons not yet	/
+987a07bcdf605f9a975a0f3190f9bd10f6f34a14	2025-01-30T16:34:25Z	add fuel/calamity blade/incinerator from id24	adapted	DECORATE in actors/doom/id24	ee92b9205
 59ac494c1981c6d977bdd81bf3524c890b2bb2a8	2025-01-31T10:49:34Z	Make CopyBloodColor readonly	pending		/
 f21b68c8f6914f2038fb7749727331078712b50a	2025-01-31T11:07:14Z	- revamp priority changing on windows, add cvar `i_allowprioritychange` to disallow priority changing entirely, allowing batch scripts to dictate GZDoom's process priority	pending		/
-ec8e0e667c60ae0828f4d13ce11dddddc1d380e8	2025-02-01T12:38:47Z	- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told.	pending		/
+ec8e0e667c60ae0828f4d13ce11dddddc1d380e8	2025-02-01T12:38:47Z	- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told.	skip	superseded by 61123d8cd's numbering	/
 ec42c77289f8097c15568aa799e02ed6219f758b	2025-02-01T13:45:26Z	fix A_DoChase using the wrong type in non-jit	pending		/
 eb7c99b34a5a38266ffeaaeab3c3c0a7e981f097	2025-02-04T21:08:30Z	more misc animation fixes	pending		/
 a872097da11c860d27445def4ead9950a7c177dc	2025-02-04T21:08:30Z	fix out-of-bounds array access	pending		/
@@ -17852,7 +17852,7 @@ a872097da11c860d27445def4ead9950a7c177dc	2025-02-04T21:08:30Z	fix out-of-bounds 
 fcc2fc65deb174851a7e13e2cf7c10d0048edfa9	2025-02-08T15:56:55Z	change id type fixes version from 4.15 to 4.14.1	pending		/
 5bc5df842949bfe4ff81d72edb00987fd1bf5b84	2025-02-08T17:55:29Z	fix ammo give/autoaim for incinerator/calamity blade	pending		/
 fa2f03f60bcdab9d49bb6752e67554ffeccecc41	2025-02-08T18:05:16Z	replace incomplete flags from DECOHACK with projectile combo	pending		/
-f2ecdc5d96cf659f39eb94878acabaf0004867e7	2025-02-08T18:05:16Z	fix id24 weapons transparency	pending		/
+f2ecdc5d96cf659f39eb94878acabaf0004867e7	2025-02-08T18:05:16Z	fix id24 weapons transparency	adapted	no-file-overlap: upstream's ZScript render styles are DECORATE RenderStyle Add in actors/doom/id24	ee92b9205
 bfd9b6f720b61bb44522181453c276726d5b7ac7	2025-02-08T19:49:00Z	add static function to convert ints to names	pending		/
 7eaab2691bde0e5d19b48c53171570944b76155c	2025-02-08T20:55:51Z	fix out-of-bounds array access (again)	pending		/
 e12ef8074528f7e118961fcb55f55062b47e4657	2025-02-08T23:44:02Z	Add VKDoom's lm_ao and lm_bounce to the UDMF specs	pending		/
@@ -18012,11 +18012,11 @@ c0d17bbda34015b214d5c96cb141ad02d8b0ddb1	2025-04-29T18:47:28Z	limit light alpha 
 e9a067dd655fe4c17c0993a46ca6d4d1e9d892f1	2025-05-06T14:47:45Z	Skymist is a third sky layer with transparency, and adopts the fade color and skyfog density. Size not connected to SKY1 or SKY2. Works with 6-sided skyboxes. Three template pngs (skymist1, 2, & 3) all 1x544 pixels, 8-bit grayscale with transparency are part of gzdoom.pk3 for general usage. Can supply custom lump through mapinfo. Console command 'skymisttoggle' shows the effect (make sure fade has a non-zero color in mapinfo and skyfog has non-zero density). Oh, and skyfog now works with 6-sided skyboxes.	pending		/
 b68f04fa7556457866f8cd9b4cdded0ad4fb9cdf	2025-05-06T14:47:45Z	Allow skymist to animate	pending		/
 cfae4be8fb9326957d51d89b6541ddc93d023183	2025-05-06T14:47:45Z	Forgot to add the skymist lumps.	pending		/
-54a100d97556011dd23a906a293ff24dd38108db	2025-05-06T14:49:33Z	Add support for ID24 monsters and decorations	pending		/
-fc7e4c768e4fbc3c81f50162dc8fa9d1a2aae193	2025-05-06T14:49:33Z	Use correct ID24 actors ednums	pending		/
-eb22547fc9d2fbc652d68dd7a339072271ab3e4e	2025-05-06T14:50:17Z	ID24 Weapon Lights and Decals	pending		/
-d3ecb5b86ca5248ad5d596548c1315369990f86d	2025-05-07T01:02:38Z	Use old SNDINFO syntax for ID24 sounds	pending		/
-6564fa04e1b59d3a19063fa30f1b13c4c7a9c350	2025-05-07T01:05:23Z	Added obituaries to ID24 monsters	pending		/
+54a100d97556011dd23a906a293ff24dd38108db	2025-05-06T14:49:33Z	Add support for ID24 monsters and decorations	adapted	DECORATE in actors/doom/id24	ee92b9205
+fc7e4c768e4fbc3c81f50162dc8fa9d1a2aae193	2025-05-06T14:49:33Z	Use correct ID24 actors ednums	adapted	doomitems.txt -28672..-28619	ee92b9205
+eb22547fc9d2fbc652d68dd7a339072271ab3e4e	2025-05-06T14:50:17Z	ID24 Weapon Lights and Decals	adapted	decals; the lights were already in lights.pk3	ee92b9205
+d3ecb5b86ca5248ad5d596548c1315369990f86d	2025-05-07T01:02:38Z	Use old SNDINFO syntax for ID24 sounds	adapted	filter/doom/sndinfo.txt	ee92b9205
+6564fa04e1b59d3a19063fa30f1b13c4c7a9c350	2025-05-07T01:05:23Z	Added obituaries to ID24 monsters	adapted	no-file-overlap: upstream's ZScript obituaries are DECORATE Obituary properties in actors/doom/id24, strings in language.enu	ee92b9205
 9eaf47207198d375e1719f6d093dadf3f7281c41	2025-05-07T01:10:28Z	fix gldefs and decaldef being inverted	pending		/
 9e2b1f9c4ce3cce2fbbf39708542f224519016d4	2025-05-09T20:06:16Z	Bone Getters Part 2/3, plus fixed warnings for MSVC	pending		/
 78770184715d26771f665facb48d5f2eac1a1875	2025-05-09T23:39:56Z	Added CRC to packets	pending		/
@@ -18169,7 +18169,7 @@ a44632f41b87018ba977868c01c9d819e0329e3f	2025-07-17T06:19:52Z	Fixed EFX enum	pen
 f6481b2876bd8d18016aede6a870829b4ce52318	2025-07-18T02:26:25Z	Stacked-sector portal and reflective flat stencils rewrite to address rendering bug with stencil cap.	pending		/
 0909e12d621385c894e83ddce7894fee6ac1a9b3	2025-07-18T02:26:54Z	Expose m_simpleoptions_view cvar to menus	pending		/
 e2e9e76709149193bb3691c1b2cc7d51ffd8a61d	2025-07-18T02:28:10Z	Expose CloseDialog	pending		/
-0432a7b6dfbc844145b44b3b695470bdf2b1ad81	2025-07-18T02:30:14Z	Support WAD loading tweaks	pending		/
+0432a7b6dfbc844145b44b3b695470bdf2b1ad81	2025-07-18T02:30:14Z	Support WAD loading tweaks	adapted	IWAD folder first, then the WAD folders and Steam; a join keeps the loaded set when only the support wad differs	ee92b9205
 38373500a5c759b9ebefc2c383920b37314ecea7	2025-07-18T02:32:21Z	Add and install FreeDesktop metadata for Linux	pending		/
 d1304ec74f423a4e9f7a7bcc6785c0d999fa7fe9	2025-07-18T02:32:21Z	Update org.zdoom.GZDoom.metainfo.xml	pending		/
 88c2eac56bc19022b3702ec9045eddc765166080	2025-07-18T02:32:21Z	Update org.zdoom.GZDoom.metainfo.xml	pending		/
@@ -18402,14 +18402,14 @@ d5bed067b81e6875be77deb20bacc3a8d0f2c5f9	2025-10-11T15:05:51Z	Improved feature s
 b6c7c1d9050b6975a727278d245ea2de5f0077aa	2025-10-11T15:05:51Z	Added borders to tooltips	pending		/
 5342e6b7bd55d385930cf24f1f5a48442f447336	2025-10-11T15:05:51Z	Fixed improper ultrawide scaling for hover tooltips	pending		/
 82efa76e1cebebbfc63c64c2ccb2cea4afe44c15	2025-10-11T15:05:51Z	Added more dynamic scaling to hover tooltips	pending		/
-028a83093d493430715922efccd4fef27733be51	2025-10-12T07:42:48Z	Revert "- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told."	pending		/
+028a83093d493430715922efccd4fef27733be51	2025-10-12T07:42:48Z	Revert "- apparently, this was broken before which is why this neeeded this commit in the first place, but now it's been fixed in the official distribution, which makes this commit unnecessary. Or so I am told."	skip	superseded by 61123d8cd's numbering	/
 996251e9146ae282b6dc4734e1c3708a10176e4e	2025-10-12T20:08:23Z	added support for Boom's HELP01-HELP99 screens.	pending		/
 29f1f7cc2a2d5756aac1d8809b9357d3a8f29152	2025-10-12T20:41:14Z	fix subtitles in Strife intro	pending		/
 37ded64cb69ecdc71150abefa84ec05555bccf7d	2025-10-12T21:03:16Z	fixed some warnings	pending		/
 f4595456f606b517dc73ff4548492c5cc4cb99f0	2025-10-12T21:11:23Z	use the full path of the currently parsed lump for LANGUAGE lumps.	pending		/
 7cd16fbe0d0ebb2f6d94a08db5be2c97a22d0190	2025-10-12T21:54:51Z	updated the license readme.	pending		/
 e558d2be8a13f74ed16f70646bc442185e682db2	2025-10-11T22:03:10Z	properly handle reading from embedded compressed archives.	pending		/
-61123d8cdbc343b504bce7030fe501f62ba4baf6	2025-10-14T06:58:01Z	calculate ID24 levelnums the correct way.	pending		/
+61123d8cdbc343b504bce7030fe501f62ba4baf6	2025-10-14T06:58:01Z	calculate ID24 levelnums the correct way.	adapted	ComputeId24LevelNum; an explicit levelnum disables it	ee92b9205
 0891ab2c6ff5adca7fd131927be874888f12998c	2025-10-14T08:27:55Z	replaced MENUDEF with VkDoom's version that features a far better structure.	pending		/
 368d0af7ad5bbfddff29e07907eda7d4b719e097	2025-10-14T09:10:10Z	updated text files	pending		/
 af64c86077133615704f34e97da14093c1038101	2025-10-14T09:25:47Z	disabled the tooltips and gave them an off switch by setting the number of lines to 0.	pending		/
@@ -18981,7 +18981,7 @@ f11cb267eb84ad4ab1620c6cc7a8cad9c87a218f	2026-03-25T20:46:41Z	Update level_compa
 b05bf7d45e07c67cc97d07d3eb06dd6fb38c706b	2026-03-25T22:04:18Z	fix: guard against null wiper and out-of-range wipetype	pending		/
 bb2ae2c4b9fd10cfcd1ae598f48f7bd2d6d010b0	2026-03-25T22:04:18Z	Update wipe.cpp	pending		/
 6c70a7674c5cec7782240fccc84578726b015d71	2026-03-25T22:36:51Z	add sidedef alpha UDMF field; takes precedence over linedef alpha if set	pending		/
-5246069c3be40498c0a4ec359ba3990e7f227ffe	2026-03-26T00:15:31Z	Add id24's MinRespawnTics and RespawnDice	pending		/
+5246069c3be40498c0a4ec359ba3990e7f227ffe	2026-03-26T00:15:31Z	Add id24's MinRespawnTics and RespawnDice	adapted	no-file-overlap: upstream's ZScript defaults are DECORATE MinRespawnTics/RespawnDice in actors/doom/id24	ee92b9205
 06845c706ca3c4efa69c1fde2811e508c808b4fd	2026-03-26T00:15:31Z	Updated CONTRIBUTORS	pending		/
 8b16be8c8ef791b8d5129ffe6d6090e35852bc7f	2026-03-26T00:46:40Z	Allow of repo specification	pending		/
 7e40510d6e9c80aa126feab6a8115f08347f773f	2026-03-26T01:14:59Z	Updated metainfo	pending		/
