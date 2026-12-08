@@ -770,12 +770,18 @@ test("the slot-recycle template gives every pillar a class and translation of it
   // [Doruk-Aksoy] The verdict wants the table line, recycling, bindless on and every visit alike.
   const line = "material slots: 128 of 128 in the table, 4 pinned, 118 recycled since load, bindless on, past the fill (0 since load)";
   assert.match(line, SLOT_LINE);
-  assert.equal(judgeSlotRecycle("t", { stats: line, diffs: [{ visit: 0, room: 0, diff: 0 }] }).failed, 0);
-  assert.equal(judgeSlotRecycle("t", { stats: line.replace("118 recycled", "0 recycled"), diffs: [] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line.replace("bindless on", "bindless off"), diffs: [] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line.replace("(0 since", "(3 since"), diffs: [] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line, diffs: [{ visit: 5, room: 0, diff: 0.5 }] }).failed, 1);
-  assert.equal(judgeSlotRecycle("t", { stats: line, diffs: [{ visit: 5, room: 0, diff: null }] }).failed, 1);
+  // [Doruk-Aksoy] At the cut the overflowed table draws without the array, and its shaders lack it.
+  const cut = "material slots: 128 of 128 in the table, 4 pinned, 0 recycled since load, bindless off, scene array off";
+  assert.equal(judgeSlotRecycle("t", { stats: line, cut, diffs: [{ visit: 0, room: 0, diff: 0 }] }).failed, 0);
+  assert.match(judgeSlotRecycle("t", { stats: line, cut: cut.replace("array off", "array on"), diffs: [] }).line, /still carry the material array/);
+  assert.match(judgeSlotRecycle("t", { stats: line, cut: cut.replace("bindless off", "bindless on"), diffs: [] }).line, /no overflow was drawn/);
+  assert.match(judgeSlotRecycle("t", { stats: line, cut: "bindless off, past the fill (0 since load)", diffs: [] }).line, /names no scene array/);
+  assert.match(judgeSlotRecycle("t", { stats: line, diffs: [] }).line, /names no scene array/);
+  assert.equal(judgeSlotRecycle("t", { stats: line.replace("118 recycled", "0 recycled"), cut, diffs: [] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line.replace("bindless on", "bindless off"), cut, diffs: [] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line.replace("(0 since", "(3 since"), cut, diffs: [] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line, cut, diffs: [{ visit: 5, room: 0, diff: 0.5 }] }).failed, 1);
+  assert.equal(judgeSlotRecycle("t", { stats: line, cut, diffs: [{ visit: 5, room: 0, diff: null }] }).failed, 1);
   assert.equal(judgeSlotRecycle("t", { stats: "no line", diffs: [] }).failed, 1);
 });
 

@@ -51,8 +51,15 @@ TEST(MaterialSlots, DefinesGoRightAfterTheVersionLine)
 // [rc4l] A device with the array declares it at its size; one without gets a legal size and no FUA_BINDLESS, so the shaders leave the array out.
 TEST(MaterialSlots, TheShaderDefinesFollowTheArray)
 {
-	EXPECT_EQ("#define FUA_MAT_SLOTS 4096\n#define FUA_BINDLESS 1\n", ComputeMaterialShaderDefines(4096));
-	EXPECT_EQ("#define FUA_MAT_SLOTS 1\n", ComputeMaterialShaderDefines(0));
+	EXPECT_EQ("#define FUA_MAT_SLOTS 4096\n#define FUA_BINDLESS 1\n", ComputeMaterialShaderDefines(4096, true));
+	EXPECT_EQ("#define FUA_MAT_SLOTS 1\n", ComputeMaterialShaderDefines(0, true));
+	EXPECT_EQ("#define FUA_MAT_SLOTS 1\n", ComputeMaterialShaderDefines(0, false));
+}
+
+// [Doruk-Aksoy] A scene drawing with a binding per material keeps the size, which the traced mirror's own array is declared at, but not FUA_BINDLESS, so the scene shaders declare no array nothing writes.
+TEST(MaterialSlots, AScenePerMaterialLeavesTheArrayOut)
+{
+	EXPECT_EQ("#define FUA_MAT_SLOTS 4096\n", ComputeMaterialShaderDefines(4096, false));
 }
 
 // [Doruk-Aksoy] A game translation is filed under its palette, so a redefined one gets a new key while its number stays.
