@@ -62,6 +62,12 @@
 #include "actors/doom/doomspawners.txt"
 #include "actors/doom/stealthmonsters.txt"
 #include "actors/doom/scriptedmarine.txt"
+// [Doruk-Aksoy] uzdoom@54a100d975: the ID24 (Legacy of Rust) actors.
+#include "actors/doom/id24/id24ammo.txt"
+#include "actors/doom/id24/id24incinerator.txt"
+#include "actors/doom/id24/id24calamityblade.txt"
+#include "actors/doom/id24/id24monsters.txt"
+#include "actors/doom/id24/id24decorations.txt"
 
 #include "actors/raven/artiegg.txt"
 #include "actors/raven/artitele.txt"
