@@ -119,6 +119,8 @@ The pump and the client lifecycle:
 - `ClientAcknowledged`: an ack of a datagram sequence, folded by the per-client pass.
 - `MapChanged`: before a level loads, forgets presence on both sides, since `IDList::clear` hands
   the old map's ids to the new map's actors.
+- `SendDefaultSkybox`: `SERVERCOMMANDS_SetDefaultSkybox` to every client, for a map reset that
+  moved the default skybox to a new actor, since a level-3 client's mirror never takes it.
 - `ResetEnd`, `MapStamp`, `MapResetCount*` (2): the map reset's count and stamp, sent with
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `ReadFlagWords`, `CapturedFlagWords`: an actor's 14 flag words in `flags_compute.h`'s order,
@@ -529,7 +531,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `SendActorStopSound`, and on the client `CatchUpHoldsSound`.
 - `g_doom/a_archvile.cpp`: `ServerPlaysActorSound` in `A_FireCrackle`, so a client running the
   fire leaves its crackle to the server from level 2.
-- `g_game.cpp`: `ResetEnd` at the end of a map reset.
+- `g_game.cpp`: `ResetEnd` at the end of a map reset, and `SendDefaultSkybox` when the reset
+  moved the default skybox.
 - `p_plats.cpp`, `p_ceiling.cpp`, `p_floor.cpp`, `p_doors.cpp`, `p_pillar.cpp`: `MoverServerStops`
   in the legacy mover commands and the sound sender each one's own sound moved to;
   `po_man.cpp`: `MoverServerStops` alone.

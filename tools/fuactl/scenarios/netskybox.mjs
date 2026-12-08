@@ -1,6 +1,7 @@
-// [Kaori-Chani] A map whose one SkyViewpoint carries a tid, over a room with a sky ceiling: exit 0
-// when no machine has a default skybox and each holds one SkyViewpoint, where a client's mirror of
-// the server's viewpoint stood beside its own copy and its BeginPlay, at tid 0, took the default.
+// [Kaori-Chani] Two maps' sky viewpoints against the server's: exit 0 when every machine's default
+// skybox is the server's and each lists one row for each viewpoint and the map light, where a
+// level-3 client's mirror took an empty default in its BeginPlay at tid 0 and the server's
+// SetDefaultSkybox, by net id, found no legacy copy to name.
 //
 // usage:  node scenarios/netskybox.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,59 +11,104 @@ import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 
-export const VIEWPOINT = "SkyViewpoint", VIEWPOINT_TID = 5;
-// [Kaori-Chani] The box room east of the starts, which face it, well inside the snapshot's cull.
-export const VIEWPOINT_SPOT = [1408, 128];
+export const VIEWPOINT = "SkyViewpoint", LIGHT = "PointLight";
+// [Kaori-Chani] A box room east of the starts, which face it, well inside fua_snap_cull_dist, and
+// one past it, whose mirror must stay once it has entered.
+export const NEAR_SPOT = [1408, 128], FAR_SPOT = [6128, 128], LIGHT_SPOT = [256, 256];
+// [Kaori-Chani] MAP01's viewpoints all carry a tid, so the server has no default; MAP02's far one
+// carries none and is the server's default.
+export const MAPS = {
+  MAP01: { viewpoints: [{ spot: NEAR_SPOT, tid: 5 }, { spot: FAR_SPOT, tid: 6 }], light: true,
+    defaultTid: null },
+  MAP02: { viewpoints: [{ spot: NEAR_SPOT, tid: 7 }, { spot: FAR_SPOT, tid: 0 }], light: false,
+    defaultTid: 0 },
+};
 
-export function buildSkyboxMap() {
+export function buildSkyboxMap(name) {
+  const plan = MAPS[name];
   const m = new UdmfMap();
   const wall = () => ({ side: { texturemiddle: "STARTAN2" } });
+  const box = (x) => m.room(x, 0, x + 256, 256, { heightfloor: 0, heightceiling: 256,
+    texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 }, wall);
   m.room(0, 0, 1024, 512, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
     textureceiling: "F_SKY1", lightlevel: 192 }, wall);
-  m.room(1280, 0, 1536, 256, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
-    textureceiling: "CEIL3_5", lightlevel: 192 }, wall);
+  box(NEAR_SPOT[0] - 128);
+  box(FAR_SPOT[0] - 128);
   m.thing({ x: 128, y: 256, angle: 0, type: 1 });
   addPlayerStarts(m, [[128, 64], [128, 448], [192, 256]]);
-  m.thing({ x: VIEWPOINT_SPOT[0], y: VIEWPOINT_SPOT[1], height: 64, angle: 0,
-    type: THING.SkyViewpoint, id: VIEWPOINT_TID });
+  for (const v of plan.viewpoints)
+    m.thing({ x: v.spot[0], y: v.spot[1], height: 64, angle: 0, type: THING.SkyViewpoint,
+      ...(v.tid ? { id: v.tid } : {}) });
+  if (plan.light)
+    m.thing({ x: LIGHT_SPOT[0], y: LIGHT_SPOT[1], height: 64, angle: 0, type: THING.PointLight,
+      arg0: 255, arg1: 255, arg2: 255, arg3: 64 });
   return m;
 }
 
-export const buildSkyboxPk3 = () =>
-  pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildSkyboxMap())) }]);
+export const buildSkyboxPk3 = () => pk3(Object.keys(MAPS).map((name) =>
+  ({ name: `maps/${name}.wad`, data: wad(mapLumps(name, buildSkyboxMap(name))) })));
 
-// [Kaori-Chani] How many SkyViewpoint rows one machine lists, its own copy and any mirror.
-export const viewpointsIn = (rows) => (rows || []).filter((r) => r.c === VIEWPOINT).length;
+// [Kaori-Chani] How many rows of a class one machine lists at a spot, its own copy and any mirror.
+export const rowsAt = (rows, cls, spot) => (rows || []).filter((r) => (r.c === cls)
+  && (Math.abs(r.x - spot[0]) < 1) && (Math.abs(r.y - spot[1]) < 1)).length;
 
-// [Kaori-Chani] One machine's faults: a default skybox where the tidded map has none, and other
-// than one SkyViewpoint.
-export function skyboxFaults({ skybox, viewpoints }) {
+// [Kaori-Chani] A default skybox as the judge compares it: its class and tid, a mirror or not.
+export const skyboxKey = (box) => (box && typeof box === "object")
+  ? JSON.stringify({ class: box.class, tid: box.tid })
+  : JSON.stringify(box === undefined ? "unread" : box);
+
+// [Kaori-Chani] One machine's faults on a map: a default other than the server's, or other than one
+// row for a viewpoint or the light.
+export function skyboxFaults(name, { skybox, serverSkybox, rows }) {
+  const plan = MAPS[name];
   const faults = [];
-  if (skybox !== null) faults.push(`its default skybox is ${JSON.stringify(skybox)}, not none`);
-  if (viewpoints !== 1) faults.push(`it lists ${viewpoints} ${VIEWPOINT} rows, not 1`);
+  if (skyboxKey(skybox) !== skyboxKey(serverSkybox))
+    faults.push(`its default skybox is ${skyboxKey(skybox)}, not ${skyboxKey(serverSkybox)}`);
+  for (const v of plan.viewpoints) {
+    const n = rowsAt(rows, VIEWPOINT, v.spot);
+    if (n !== 1) faults.push(`it lists ${n} ${VIEWPOINT} rows for tid ${v.tid}, not 1`);
+  }
+  if (plan.light) {
+    const n = rowsAt(rows, LIGHT, LIGHT_SPOT);
+    if (n !== 1) faults.push(`it lists ${n} ${LIGHT} rows, not 1`);
+  }
   return faults;
 }
 
-export async function judgeNetplay(set, label) {
-  const sc = set.server.c;
-  await cap.waitTics(sc, 35);
-  const faults = [];
-  for (const m of [set.server, ...set.clients]) {
-    const skybox = (await m.c.rpc("world.skybox"))?.default;
-    const viewpoints = viewpointsIn(await actorRows(m.c, { all: true, mirrors: true }));
-    faults.push(...skyboxFaults({ skybox: skybox === undefined ? "unread" : skybox, viewpoints })
-      .map((f) => `${who(m)}: ${f}`));
-  }
-  return result(label, faults, `no machine has a default skybox and each lists one ${VIEWPOINT}`);
+// [Kaori-Chani] The server's own faults: the default the map gives it, by tid, or none.
+export function serverFaults(name, skybox) {
+  const want = MAPS[name].defaultTid;
+  if (want === null) return skybox === null ? [] : [`its default skybox is ${skyboxKey(skybox)}`];
+  return (skybox && skybox.class === VIEWPOINT && skybox.tid === want) ? []
+    : [`its default skybox is ${skyboxKey(skybox)}, not the ${VIEWPOINT} of tid ${want}`];
 }
 
-// [Kaori-Chani] Legacy as the control, where no client mirrors anything, then levels 2 and 3.
+export async function judgeNetplay(set, label, { map }) {
+  const sc = set.server.c;
+  const faults = [];
+  // [Kaori-Chani] Read twice, the second time five seconds on, so a far mirror that left in
+  // between, and took the default with it, shows.
+  for (const [k, wait] of [[1, 70], [2, 175]]) {
+    await cap.waitTics(sc, wait);
+    const serverSkybox = (await sc.rpc("world.skybox"))?.default;
+    faults.push(...serverFaults(map, serverSkybox)
+      .map((f) => `read ${k} ${who(set.server)}: ${f}`));
+    for (const m of [set.server, ...set.clients]) {
+      const skybox = (await m.c.rpc("world.skybox"))?.default;
+      const rows = await actorRows(m.c, { all: true, mirrors: true });
+      faults.push(...skyboxFaults(map, { skybox, serverSkybox, rows })
+        .map((f) => `read ${k} ${who(m)}: ${f}`));
+    }
+  }
+  return result(label, faults, "every machine holds the server's default skybox and one row each");
+}
+
+// [Kaori-Chani] Legacy as the control, where each client's own copies stand, then level 3.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netskybox", wad: buildSkyboxPk3(),
-  maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
+  maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

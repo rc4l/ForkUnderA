@@ -5139,6 +5139,12 @@ void zx::netsnapshot::ResetEnd()
 	snap_SendResetEnd();
 }
 
+// [Kaori-Chani] Ungated, at every level, as the full update sends it to each joiner.
+void zx::netsnapshot::SendDefaultSkybox()
+{
+	SERVERCOMMANDS_SetDefaultSkybox();
+}
+
 BYTE zx::netsnapshot::MapStamp()
 {
 	return g_snapMapStamp;

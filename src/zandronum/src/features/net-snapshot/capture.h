@@ -109,6 +109,9 @@ const SnapFlagWords* CapturedFlagWords(unsigned int id);
 // The end of a map reset: counts it and sends DestroyAllSectorMovers with the
 // count, or leaves that to the pump under fua_snap_debug_resetsplit.
 void ResetEnd();
+// [Kaori-Chani] SetDefaultSkybox to every client, for a map reset that moved the default to a
+// new actor, whose mirror on a level-3 client never takes the default itself.
+void SendDefaultSkybox();
 // For DestroyAllSectorMovers and SnapJoin.
 BYTE MapStamp();
 BYTE MapResetCount();

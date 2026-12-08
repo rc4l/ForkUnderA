@@ -68,10 +68,17 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
     name, so without the leave a client's mirror holds its last frame for good (`netresethide`).
     Since Phase 6 step 3c2 it leaves out a level-spawned `ALLOWCLIENTSPAWN` thing too, which every
-    client spawns itself and stock's full update skips (`sv_main.cpp`): a sky viewpoint's mirror ran
-    `ASkyViewpoint::BeginPlay` with tid 0 and took the client's default skybox where the map's
-    viewpoints all carry a tid (`netskybox`, read through the bridge's `world.skybox`). The skip
-    covers map-placed dynamic lights too, whose mirrors never ran `PostBeginPlay` and so never lit.
+    client spawns itself and stock's full update skips (`sv_main.cpp`): a stack point, and a
+    map-placed dynamic light, whose mirror stood beside the client's own and never lit, as a mirror
+    never runs `PostBeginPlay` (`netskybox`'s light, one row a machine). A sky viewpoint is not one:
+    only `StackPoint` carries the flag.
+  - A mirror's `BeginPlay` runs at tid 0 and net id 0, where `ASkyViewpoint::BeginPlay` takes an
+    empty default skybox, so `ghost_CreateMirror` puts the default back around the spawn. Since
+    Phase 6 step 3c2 the client keeps the server's default by net id (`TakeDefaultSkybox`, from
+    `SetDefaultSkybox`) and makes the legacy copy or mirror holding it the default, or the mirror as
+    it enters, again after a leave, and a map reset that moves the default to a new actor sends the
+    command again (`SendDefaultSkybox`). The cull never evicts a mirror: a ghost leaves only when
+    its id leaves the capture (`netskybox`, read through `world.skybox`).
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
     client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
     `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` and the trail-smoke rule set

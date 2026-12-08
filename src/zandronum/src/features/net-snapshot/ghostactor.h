@@ -204,6 +204,10 @@ unsigned int SpeedForClass(unsigned int classId);
 // as every level teardown must.
 void LevelUnloaded();
 
+// [Kaori-Chani] SetDefaultSkybox's Execute: keeps the server's default skybox by net id and makes
+// the actor holding it the default, now or as its mirror enters; 0 is none.
+void TakeDefaultSkybox(unsigned int netID);
+
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);

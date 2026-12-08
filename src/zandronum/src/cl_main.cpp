@@ -2692,14 +2692,9 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case SVC2_SETDEFAULTSKYBOX:
 				{
 					unsigned short mobjNetID = pByteStream->ReadShort();
-					if ( mobjNetID == 0  )
-						level.DefaultSkybox = NULL;
-					else
-					{
-						AActor *mo = CLIENT_FindThingByNetID( mobjNetID );
-						if ( mo && mo->GetClass()->IsDescendantOf( RUNTIME_CLASS( ASkyViewpoint ) ) )
-							level.DefaultSkybox = static_cast<ASkyViewpoint *>( mo );
-					}
+					// [Kaori-Chani] features/net-snapshot: kept by net id, so a mirror holding it
+					// takes it as it enters, as no legacy copy does at level 3.
+					zx::netsnapshot::TakeDefaultSkybox( mobjNetID );
 				}
 				break;
 

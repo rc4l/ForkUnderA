@@ -441,6 +441,9 @@ Lookups:
 - `StopMirrorSounds`: stops every sound on an id's mirror, for `SVC2_STOPALLSOUNDSONTHING`, since
   from level 2 an actor's sounds play on its mirror. A sound still waiting at a point for a mirror
   not yet entered isn't reached.
+- `TakeDefaultSkybox`: `SVC2_SETDEFAULTSKYBOX`'s body. It keeps the server's default skybox by net
+  id until the map goes, and makes the legacy copy or mirror holding it the default, or the mirror
+  as it enters (`ghost_CreateMirror`), which otherwise puts the default back around its spawn.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
@@ -641,6 +644,7 @@ Twenty files call this header:
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
   `ActorForNetID` and `DeferUntilMirrorFor` for `client_EarthQuake`'s centre and
   `client_SetCameraToTexture`'s camera; `StopMirrorSounds` for `SVC2_STOPALLSOUNDSONTHING`;
+  `TakeDefaultSkybox` for `SVC2_SETDEFAULTSKYBOX`;
   `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and

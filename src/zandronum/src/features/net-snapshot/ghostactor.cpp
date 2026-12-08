@@ -46,6 +46,8 @@
 #include "s_sound.h"	// the respawn sound a mirrored item makes at its ghost
 #include "a_pickups.h"	// AInventory::DoRespawn, for the same
 #include "r_renderer.h"	// [Kaori-Chani] StateChanged, for a hidden copy's lights
+#include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself
+#include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint, the default's class
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
@@ -1288,8 +1290,14 @@ void zx::netsnapshot::CosmeticCountsReset()
 	g_cosByClass.Clear();
 }
 
+// [Kaori-Chani] The server's default skybox by net id (SetDefaultSkybox), kept until the map goes,
+// so a mirror that enters with it later, or again after a leave, takes it.
+static unsigned int g_defaultSkyboxID = 0;
+
 void zx::netsnapshot::LevelUnloaded()
 {
+	// [Kaori-Chani] The next map's full update sends its own default skybox.
+	g_defaultSkyboxID = 0;
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
@@ -1566,6 +1574,13 @@ unsigned int zx::netsnapshot::SpeedForClass(unsigned int classId)
 
 // Creates one ghost's hollow mirror at its current position, as a far mirror
 // may wait for its pose.
+// [Kaori-Chani] Makes `pActor` the level's default skybox if it is a sky viewpoint.
+static void ghost_TakeSkybox(AActor* pActor)
+{
+	if ((pActor != NULL) && pActor->IsKindOf(RUNTIME_CLASS(ASkyViewpoint)))
+		level.DefaultSkybox = static_cast<ASkyViewpoint*>(pActor);
+}
+
 static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	fixed_t x, fixed_t y, fixed_t z)
 {
@@ -1573,7 +1588,11 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	if (pType == NULL)
 		return NULL;
 
+	// [Kaori-Chani] Its BeginPlay runs at tid 0 and net id 0, where a sky viewpoint takes an empty
+	// default skybox, so the default is put back: the server's id says which one it is.
+	ASkyViewpoint* const pDefaultSkybox = level.DefaultSkybox;
 	AActor* pActor = Spawn(pType, x, y, z, NO_REPLACE);
+	level.DefaultSkybox = pDefaultSkybox;
 	if (pActor == NULL)
 		return NULL;
 	// A new mirror, including one recreated after a hard resync, draws its
@@ -1641,8 +1660,28 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	// The spawn state is the synced one, as a state index.
 	g_mirrorSyncedState[id] = QStateForState(pActor->GetClass(), pActor->state);
+	// [Kaori-Chani] It is the default skybox when the server's has its id and no legacy copy does.
+	if ((g_defaultSkyboxID != 0) && (g_defaultSkyboxID == id)
+		&& (g_ActorNetIDList.findPointerByID((unsigned short)id) == NULL))
+		ghost_TakeSkybox(pActor);
 	++g_mirrorCount;
 	return pActor;
+}
+
+void zx::netsnapshot::TakeDefaultSkybox(unsigned int netID)
+{
+	g_defaultSkyboxID = netID;
+	if (netID == 0)
+	{
+		level.DefaultSkybox = NULL;
+		return;
+	}
+	// [Kaori-Chani] Its legacy copy where there is one, as stock found it, else a mirror already
+	// here; with neither, the mirror takes it as it enters.
+	AActor* pFound = g_ActorNetIDList.findPointerByID((unsigned short)netID);
+	if (pFound == NULL)
+		pFound = MirrorForNetID(netID, false);
+	ghost_TakeSkybox(pFound);
 }
 
 //*****************************************************************************
