@@ -448,6 +448,13 @@ Lookups:
   each plane's viewpoint by net id until the map goes (`ComputeKeepSkyboxPlane`), pointing the
   plane at the legacy copy or mirror holding it now, or at the mirror as it enters
   (`ComputeSkyboxPlanesOf`); an id of 0 leaves the plane as it is.
+- `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`: the `Execute` of
+  `SoundActor` and `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume` and `FuaSoundPitch`
+  when the parse found no actor, which the spec lets reach `Execute`. Each prints stock's warning,
+  then keeps the loop's start, stop, volume or pitch by the net id the parse noted, under the
+  server registry's rules (`ComputeLoopingSoundStarted` and its kin). `ghost_CreateMirror` starts
+  an id's kept loops on its mirror as it enters; a leave drops them, and `LevelUnloaded` clears
+  them. A one-shot is never kept, though it clears its slot as a client's own would.
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
@@ -649,7 +656,8 @@ Twenty files call this header:
   `ActorForNetID` and `DeferUntilMirrorFor` for `client_EarthQuake`'s centre and
   `client_SetCameraToTexture`'s camera; `StopMirrorSounds` for `SVC2_STOPALLSOUNDSONTHING`;
   `TakeDefaultSkybox` for `SVC2_SETDEFAULTSKYBOX`; `TakeSectorSkybox` for
-  `SVC2_FUASECTORSKYBOX`;
+  `SVC2_FUASECTORSKYBOX`; `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume` and
+  `KeepSoundPitch` in the `Execute` of those five sound commands, for an actor not found;
   `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and

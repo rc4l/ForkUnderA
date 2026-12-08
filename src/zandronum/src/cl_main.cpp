@@ -8121,6 +8121,16 @@ void ServerCommands::Sound::Execute()
 //
 void ServerCommands::SoundActor::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here, as a level-3 mirror still to enter, keeps
+	// a loop for it.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "SoundActor", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ),
+			pitch );
+		return;
+	}
+
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
 	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
@@ -8130,6 +8140,15 @@ void ServerCommands::SoundActor::Execute()
 //
 void ServerCommands::SoundActorIfNotPlaying::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: as SoundActor's, a loop kept for a mirror yet to enter.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "SoundActorIfNotPlaying", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ),
+			pitch );
+		return;
+	}
+
 	// [BB] Check whether the actor is already playing something.
 	// Note: The checking may not include CHAN_LOOP.
 	// [Doruk-Aksoy] The slot alone, since a flag left in (CHAN_OVERLAP or any other) never matches a playing sound's channel.
@@ -8171,6 +8190,13 @@ void ServerCommands::AnnouncerSound::Execute()
 //
 void ServerCommands::StopSound::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here stops the loop kept for its mirror.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStop( "StopSound", channel );
+		return;
+	}
+
 	S_StopSound( actor, channel );
 }
 
@@ -8445,6 +8471,14 @@ void ServerCommands::SetMapMusic::Execute()
 //
 void ServerCommands::FuaSoundVolume::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here sets the kept loop's volume instead.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundVolume( "FuaSoundVolume", channel,
+			ComputeSoundVolumeFromWire( volume ));
+		return;
+	}
+
 	// [Doruk-Aksoy] ACS SoundVolume, run on the server: the sounds this client plays on the actor's channel take the new volume.
 	S_ChangeSoundVolume( actor, channel, ComputeSoundVolumeFromWire( volume ));
 }
@@ -8453,6 +8487,14 @@ void ServerCommands::FuaSoundVolume::Execute()
 //
 void ServerCommands::FuaSoundPitch::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: no actor here sets the kept loop's pitch, as the
+	// server's record holds it.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundPitch( "FuaSoundPitch", channel, pitch );
+		return;
+	}
+
 	// [Doruk-Aksoy] A_SoundPitch, run on the server: the sounds this client plays on the actor's channel take the new pitch.
 	S_ChangeSoundPitch( actor, channel, ComputeChannelPitchFromWire( pitch ));
 }

@@ -213,6 +213,14 @@ void TakeDefaultSkybox(unsigned int netID);
 void TakeSectorSkybox(sector_t *pSector, unsigned int ceiling, unsigned int floor,
 	bool noCeiling, bool noFloor);
 
+// [Kaori-Chani] A sound command's Execute whose parse found no actor: stock's warning, then a
+// loop's start, stop, volume or pitch kept by that net id until its mirror enters and takes it.
+void KeepSoundStart(const char *commandName, int channel, const char *sound, float volume,
+	float attenuation, int pitch);
+void KeepSoundStop(const char *commandName, int channel);
+void KeepSoundVolume(const char *commandName, int channel, float volume);
+void KeepSoundPitch(const char *commandName, int channel, int pitch);
+
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);

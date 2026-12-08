@@ -680,6 +680,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
       the map starts plays before any client joins and no full update sends it again, which step 3c2
       takes with the loops at the join; and one with distances plays through `S_SoundMinMaxDist`,
       which sends nothing (step 3d).
+    - **Kept loops:** since Phase 6 step 3c2 a client keeps a loop started on a net id with no
+      actor here yet by that id (`KeepSoundStart`), with its later stop, volume and pitch, and the
+      mirror starts it as it enters. The spec lets the actor of `SoundActor`, `StopSound`,
+      `FuaSoundVolume` and `FuaSoundPitch` be null for that. The full update's looping sounds come
+      before any mirror enters, so a level-3 joiner lost them (`netsoundvolume`'s `snap3`).
   - The other misses, which Phase 6 step 3c's sweep leaves as they are, are the two commands
     that name a player, whose id is never mirrored:
     - `FuaSetPlayerField` names the player's pawn.

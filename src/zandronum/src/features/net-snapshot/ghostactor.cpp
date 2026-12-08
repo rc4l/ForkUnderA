@@ -69,6 +69,7 @@
 #include "features/net-snapshot/computation/earlycall_compute.h"	// [Kaori-Chani] early calls
 #include "features/net-snapshot/computation/shot_compute.h"	// [Kaori-Chani] the [snap] shots line
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the probe
+#include "features/sound-overlap/computation/sound_overlap_compute.h"	// [Kaori-Chani] kept loops
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
@@ -1298,11 +1299,44 @@ static unsigned int g_defaultSkyboxID = 0;
 // [Kaori-Chani] The server's sector skyboxes by net id (FuaSectorSkybox), kept the same way.
 static std::vector<SkyboxPlaneKept> g_skyboxPlanes;
 
+// [Kaori-Chani] Loops started on a net id with no actor here yet, kept by that id under the rules
+// of the server's own registry, for its mirror to take as it enters.
+static std::vector<ZxLoopingSound> g_keptLoops;
+
+// [Kaori-Chani] The id the last sound command's parse found no actor for, which its Execute keeps.
+static unsigned int g_keptMissID = 0;
+
+// [Kaori-Chani] A kept loop's key: its net id, where the server's registry holds an actor.
+static void* ghost_KeptKey(unsigned int netID)
+{
+	return reinterpret_cast<void*>(static_cast<size_t>(netID));
+}
+
+// [Kaori-Chani] Starts an id's kept loops on its mirror, as the full update starts the server's,
+// then forgets them, since from here the commands find the mirror.
+static void ghost_PlayKeptLoops(unsigned int netID, AActor *pMirror)
+{
+	void* const key = ghost_KeptKey(netID);
+	for (const ZxLoopingSound &loop : g_keptLoops)
+	{
+		if (loop.actor == key)
+			S_Sound(pMirror, loop.channel | loop.flags | CHAN_LOOP, FSoundID(loop.soundId),
+				loop.volume, loop.attenuation, false, loop.pitch);
+	}
+	ComputeForgetLooping(g_keptLoops, key);
+}
+
+// [Kaori-Chani] Drops the kept loops of each id that has just left, before its mirror entered.
+static void ghost_ForgetLeftLoops();
+
 void zx::netsnapshot::LevelUnloaded()
 {
 	// [Kaori-Chani] The next map's full update sends its own default skybox and sector table.
 	g_defaultSkyboxID = 0;
 	g_skyboxPlanes.clear();
+	// [Kaori-Chani] And the kept loops, whose ids the next map reissues.
+	g_keptLoops.clear();
+	g_keptMissID = 0;
 	// [Kaori-Chani] Held sets too: the next map reissues the ids, and a set kept here would
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
@@ -1697,6 +1731,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		for (const SkyboxPlaneKept& plane : planes)
 			ghost_TakeSkyboxPlane(plane, pActor);
 	}
+	// [Kaori-Chani] And the loops kept for its id, which it plays from here.
+	if (!g_keptLoops.empty())
+		ghost_PlayKeptLoops(id, pActor);
 	++g_mirrorCount;
 	return pActor;
 }
@@ -4159,6 +4196,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 	}
 
+	// [Kaori-Chani] Kept loops whose id left before its mirror entered go with it.
+	if (!g_keptLoops.empty())
+		ghost_ForgetLeftLoops();
+
 	// Destroys mirrors whose ghost has left, by swap-with-last removal.
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
@@ -4479,11 +4520,38 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
 }
 
+static void ghost_ForgetLeftLoops()
+{
+	g_keptLoops.erase(std::remove_if(g_keptLoops.begin(), g_keptLoops.end(),
+		[](const ZxLoopingSound &loop)
+		{
+			const size_t netID = reinterpret_cast<size_t>(loop.actor);
+			return LeftWithin((unsigned int)netID, CLIENT_DEPARTED_SOUND_MS);
+		}), g_keptLoops.end());
+}
+
+// [Kaori-Chani] The sound commands whose actor may be null, so that a loop's start, stop, volume
+// or pitch for a mirror yet to enter is kept for it.
+static bool ghost_CommandKeepsSound( const char *commandName )
+{
+	return ( stricmp( commandName, "SoundActor" ) == 0 )
+		|| ( stricmp( commandName, "SoundActorIfNotPlaying" ) == 0 )
+		|| ( stricmp( commandName, "StopSound" ) == 0 )
+		|| ( stricmp( commandName, "FuaSoundVolume" ) == 0 )
+		|| ( stricmp( commandName, "FuaSoundPitch" ) == 0 );
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
+	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
+	g_keptMissID = 0;
 	if ( ghost_CommandAcceptsGhost( commandName ))
+	{
 		ghost_ResolveCounted( netID, subclass, actor, commandName );
+		if (( actor == NULL ) && ghost_CommandKeepsSound( commandName ))
+			g_keptMissID = netID;
+	}
 	else if (( actor == NULL ) && ghost_MirrorHoldsCommand( commandName ))
 	{
 		AActor *pMirror = MirrorForNetID( netID, false );
@@ -4499,6 +4567,52 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		const bool bWaits = ghost_StandInWaits( commandName );
 		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
+}
+
+// [Kaori-Chani] The id a sound command's Execute keeps for, after stock's warning, else 0: not one
+// just gone, nor one a client script removed, whose mirror would never take it.
+static unsigned int ghost_TakeKeptMiss( const char *commandName )
+{
+	const unsigned int netID = g_keptMissID;
+	g_keptMissID = 0;
+	CLIENT_PrintWarning( "%s: couldn't find actor: %u\n", commandName, netID );
+	if (( netID == 0 ) || GhostHiddenByScript( netID )
+		|| LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ))
+		return 0;
+	return netID;
+}
+
+void zx::netsnapshot::KeepSoundStart( const char *commandName, int channel, const char *sound,
+	float volume, float attenuation, int pitch )
+{
+	const unsigned int netID = ghost_TakeKeptMiss( commandName );
+	const int soundId = ( netID != 0 ) ? S_FindSound( sound ) : 0;
+	if ( soundId != 0 )
+		ComputeLoopingSoundStarted( g_keptLoops, ghost_KeptKey( netID ), channel, soundId, volume,
+			attenuation, ( channel & CHAN_LOOP ) != 0, pitch );
+}
+
+void zx::netsnapshot::KeepSoundStop( const char *commandName, int channel )
+{
+	const unsigned int netID = ghost_TakeKeptMiss( commandName );
+	if ( netID != 0 )
+		ComputeLoopingSoundStopped( g_keptLoops, ghost_KeptKey( netID ),
+			ComputeStopSlot( channel ));
+}
+
+void zx::netsnapshot::KeepSoundVolume( const char *commandName, int channel, float volume )
+{
+	const unsigned int netID = ghost_TakeKeptMiss( commandName );
+	if ( netID != 0 )
+		ComputeLoopingSoundVolume( g_keptLoops, ghost_KeptKey( netID ), ComputeStopSlot( channel ),
+			volume );
+}
+
+void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int pitch )
+{
+	const unsigned int netID = ghost_TakeKeptMiss( commandName );
+	if ( netID != 0 )
+		ComputeLoopingSoundPitch( g_keptLoops, ghost_KeptKey( netID ), channel, pitch );
 }
 
 bool zx::netsnapshot::DeferUntilMirrorFor( unsigned int netID, const AActor *pFound,
