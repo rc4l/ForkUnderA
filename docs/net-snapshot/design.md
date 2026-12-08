@@ -1538,7 +1538,9 @@ actions:
   its shooter's NetID: `SNAP_CLASS_TARGET`, the top bit of the enter's `classId`, says a 2-byte
   NetID follows, so the record delimits itself and every reader masks the bit. The capture keeps it
   outside `SnapEntityState`, never compared or checksummed; the client resolves it once, mirror
-  first (`MirrorForNetID`) and then the real actor, and the pointer lives only on the mirror.
+  first (`MirrorForNetID`) and then the real actor, and the pointer lives only on the mirror. It is
+  the shooter the id entered with, kept while the missile holds a target, so an enter re-sent after
+  the explosion, which clears the missile bit, still carries what the Death aims at.
 
 On Complex Doom MAP05, per 5 s: 18-90 jumps against 40-209 resyncs, undecidable 0-1.
 

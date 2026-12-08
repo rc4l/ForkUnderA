@@ -21,4 +21,12 @@ SnapCensusAbsence ComputeCensusAbsence(bool spectatorPawn, bool ownedInventory,
 	return SNAPCENSUS_PRESENT;
 }
 
+unsigned int ComputeEnterShooter(bool entering, bool hasTarget, unsigned int kept,
+	unsigned int found)
+{
+	if (entering)
+		return found;
+	return hasTarget ? kept : 0u;
+}
+
 }} // namespace zx::netsnapshot

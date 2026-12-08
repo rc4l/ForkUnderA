@@ -295,7 +295,8 @@ Mirror spawns (the client reads these too):
 - `MissileNeedsAim`, `EnterTarget`: what a state's `A_CustomMissile` or `A_SpawnProjectile` needs a
   mirror to hold to spawn, by its aim mode and pointer (`ComputeAimNeed`: nothing, its target, a
   pointer the snapshot never carries, or unknown), and the shooter NetID the capture holds for a
-  missile's enter.
+  missile's enter, the one found at the capture its id entered at, kept while the missile holds a
+  target (`ComputeEnterShooter`), as the explosion clears the missile bit it is found by.
 - `EnterVelFrac`: a missile's velocity remainders (`QuantVelFrac`) the capture holds for its
   enter, where `SuppressesLegacy` stops its spawn at existence, which sent the exact velocity, and
   only when one is nonzero; NULL otherwise. The per-client emitter attaches them to every enter it

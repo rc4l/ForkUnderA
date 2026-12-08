@@ -232,9 +232,11 @@ static unsigned int g_gravClassified = 0;
 static BYTE * g_wasMissile = NULL;
 static BYTE * g_terminalSeq = NULL;
 
-// The shooter NetID of a spawner-class missile at the last capture, 0 for none,
-// outside SnapEntityState since only an enter carries it.
+// [Kaori-Chani] The shooter NetID a spawner-class missile's id entered with, 0 for none, outside
+// SnapEntityState since only an enter carries it.
 static WORD * g_targetAtId = NULL;
+// [Kaori-Chani] Which ids the previous frame's capture held, which tells an entering id.
+static BYTE* g_prevPresent = NULL;
 
 // [Kaori-Chani] A missile's velocity remainders at the last capture, and whether its enter carries
 // them, outside SnapEntityState as the shooter is.
@@ -468,9 +470,13 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// A spawner missile's shooter, for its enter.
 	if (g_targetAtId != NULL)
 	{
-		g_targetAtId[out.id] = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
+		const WORD found = ((pActor->flags & MF_MISSILE) && (pActor->target != NULL)
 			&& (pActor->target->NetID != 0) && ClassSpawns(pActor->GetClass()))
 			? (WORD)pActor->target->NetID : (WORD)0;
+		// [Kaori-Chani] Kept from the capture the id entered at, so an enter re-sent after a hit
+		// keeps the shooter its Death aims at.
+		g_targetAtId[out.id] = (WORD)ComputeEnterShooter((g_prevPresent == NULL)
+			|| (g_prevPresent[out.id] == 0), pActor->target != NULL, g_targetAtId[out.id], found);
 	}
 
 	// [Kaori-Chani] A missile's remainders where its legacy spawn, which sent the exact velocity,
@@ -2991,7 +2997,6 @@ static unsigned int	g_ownedSkipped = 0;
 QWORD		g_ownedAccum = 0;
 unsigned int	g_huntingFrames = 0;
 }} // namespace zx::netsnapshot
-static BYTE* g_prevPresent = NULL;
 static BYTE* g_curPresent = NULL;
 static WORD* g_idleTics = NULL;
 // Which classes are entering, by rate, since enters re-sent over the ack round

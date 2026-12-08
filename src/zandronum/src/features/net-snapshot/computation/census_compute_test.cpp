@@ -33,3 +33,13 @@ TEST(SnapshotCensus, ClientSpawnedMapThingIsLeftOut)
 	EXPECT_EQ(SNAPCENSUS_CLIENTSPAWNED, ComputeCensusAbsence(false, false, false, true));
 	EXPECT_EQ(SNAPCENSUS_HIDDEN, ComputeCensusAbsence(false, false, true, true));
 }
+
+// [Kaori-Chani] An enter carries the shooter its id entered with, and none once the target is gone.
+TEST(SnapshotCensus, AnEnterKeepsTheShooterItsIdEnteredWith)
+{
+	EXPECT_EQ(7u, ComputeEnterShooter(true, true, 3u, 7u)) << "entering takes what it finds";
+	EXPECT_EQ(0u, ComputeEnterShooter(true, false, 3u, 0u)) << "entering with none";
+	EXPECT_EQ(7u, ComputeEnterShooter(false, true, 7u, 0u)) << "the explosion cleared its bit";
+	EXPECT_EQ(7u, ComputeEnterShooter(false, true, 7u, 9u)) << "a reflection changed its target";
+	EXPECT_EQ(0u, ComputeEnterShooter(false, false, 7u, 0u)) << "its shooter is gone";
+}
