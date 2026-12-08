@@ -11,6 +11,7 @@
 #include "po_man.h"
 #include "g_shared/a_sharedglobal.h"
 #include "features/blockmap-filter/cellarrays.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] FastProjectileEffect, for the trail
 #include <algorithm>
 #include <climits>
 #include <cstddef>
@@ -175,7 +176,8 @@ bool EmulateQuietFastStep(AFastProjectile *p, FCheckPosition &tm, int &ripcount,
 	oldz = p->z;
 	if (!rip.effect) return true;
 	const unsigned int before = BlockmapSpawns;
-	p->Effect();
+	// [Kaori-Chani] features/net-snapshot: through the module, as Tick's own Effect call goes.
+	zx::netsnapshot::FastProjectileEffect(p);
 	return BlockmapSpawns == before;
 }
 

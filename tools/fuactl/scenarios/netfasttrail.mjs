@@ -137,12 +137,14 @@ export function buildTrailPk3() {
 export const onPath = (r) => (Math.abs(r.y - LINE_Y) <= PATH_SLACK)
   && (r.x >= GUNNER_SPOT[0] - PATH_SLACK) && (r.x <= WALL_X + PATH_SLACK);
 
-// [Kaori-Chani] One machine's trail: each class's rows on the path, and how many stand off it.
+// [Kaori-Chani] One machine's trail: each class's rows on the path, how many stand off it, and how
+// many are mirrors, a record spent on a trail.
 export function trailCounts(rows) {
-  const counts = { off: 0 };
+  const counts = { off: 0, mirrors: 0 };
   for (const cls of TRAILS) counts[cls] = 0;
   for (const r of rows || []) {
     if (!TRAILS.includes(r.c)) continue;
+    if (r.mirror) counts.mirrors += 1;
     if (onPath(r)) counts[r.c] += 1;
     else counts.off += 1;
   }
@@ -158,7 +160,7 @@ export function serverTrailFaults(counts) {
 }
 
 // [Kaori-Chani] A client's faults: a count outside the band about the server's, a trail actor off
-// the path, or trail events, more than a tenth of the server's trail, that reached it.
+// the path or a mirror, or trail events, more than a tenth of the server's trail, that reached it.
 export function clientTrailFaults(counts, server, received) {
   const faults = [];
   for (const cls of TRAILS) {
@@ -169,6 +171,8 @@ export function clientTrailFaults(counts, server, received) {
         + `server's ${want}`);
   }
   if (counts.off) faults.push(`${counts.off} trail actor(s) stand off the path`);
+  if (counts.mirrors) faults.push(`${counts.mirrors} trail actor(s) are mirrors, the server's `
+    + "records spent on a trail it makes itself");
   const spawned = TRAILS.reduce((n, cls) => n + (server[cls] || 0), 0);
   if (received > spawned * EVENT_SHARE)
     faults.push(`${received} cosmetic events reached it against the server's ${spawned} trail `

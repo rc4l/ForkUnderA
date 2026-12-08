@@ -21,6 +21,7 @@ hit, explosion, rip and line special, runs exactly as before.
   level and the trail, at that step's position. A trail that lands in the blockmap ends the skipping there. Past a
   loud step the projectile survives (a bullet leaving its shooter, a two-sided line), the rest of its steps are swept
   again, up to three sweeps a tic.
+  A skipped step's trail goes through net-snapshot's `FastProjectileEffect`, as Tick's own does.
 - **What a skip leaves the same.** The missile ends at the head of its blocks' and sector's lists, with the sector
   list of its own sector only, which is what the skipped relinks would have left.
 

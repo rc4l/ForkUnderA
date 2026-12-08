@@ -548,7 +548,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   and puffs, routed-cosmetic tests, `ClientEffect`, and `ForgetCosmetic` from `AActor::Destroy`.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
-  `Effect` call.
+  `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
+  which runs the trail of each quiet step the sweep skips.
 - `p_acs.cpp`: script start, stop and change on an activator, the ACS spawn scope, and the
   routed-cosmetic test.
 - `p_setup.cpp`: `MapChanged`, `TakeSoundTable`, `ServerMapFrame` and map things.

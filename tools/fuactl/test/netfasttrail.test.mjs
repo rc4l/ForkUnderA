@@ -50,12 +50,14 @@ test("onPath takes the line from the gunner to the wall, with the slack", () => 
   assert.ok(!onPath({ x: 600, y: LINE_Y + PATH_SLACK + 1 }));
 });
 
-test("trailCounts counts each trail on the path and the rest off it", () => {
+test("trailCounts counts each trail on the path, the rest off it, and the mirrors", () => {
   const rows = [{ c: FAST_TRAIL, x: 200, y: 256 }, { c: FAST_TRAIL, x: 205, y: 257 },
-    { c: FLAME_TRAIL, x: 300, y: 250 }, { c: FAST_TRAIL, x: 200, y: 64 },
-    { c: "ZxFastShot", x: 1790, y: 256 }];
-  assert.deepEqual(trailCounts(rows), { off: 1, [FAST_TRAIL]: 2, [FLAME_TRAIL]: 1 });
-  assert.deepEqual(trailCounts(undefined), { off: 0, [FAST_TRAIL]: 0, [FLAME_TRAIL]: 0 });
+    { c: FLAME_TRAIL, x: 300, y: 250, mirror: 1 }, { c: FAST_TRAIL, x: 200, y: 64 },
+    { c: "ZxFastShot", x: 1790, y: 256, mirror: 1 }];
+  assert.deepEqual(trailCounts(rows),
+    { off: 1, mirrors: 1, [FAST_TRAIL]: 2, [FLAME_TRAIL]: 1 });
+  assert.deepEqual(trailCounts(undefined),
+    { off: 0, mirrors: 0, [FAST_TRAIL]: 0, [FLAME_TRAIL]: 0 });
 });
 
 test("the server must have spawned each trail along the path", () => {
@@ -75,5 +77,8 @@ test("a client must show each trail within the band, and get under a tenth of it
     + "the trail it makes itself"]);
   assert.deepEqual(clientTrailFaults({ off: 0, [FAST_TRAIL]: 320, [FLAME_TRAIL]: 80 }, server,
     40), []);
+  assert.deepEqual(clientTrailFaults({ off: 0, mirrors: 83, [FAST_TRAIL]: 320, [FLAME_TRAIL]: 80 },
+    server, 0), ["83 trail actor(s) are mirrors, the server's records spent on a trail it makes "
+    + "itself"]);
   assert.equal(TRAILS.length, 2);
 });

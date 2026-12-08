@@ -1031,7 +1031,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
   above.
 - `a_fastprojectile.cpp`, `AFastProjectile::Tick`: `FastProjectileEffect` in place of the
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
-  is its trail.
+  is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
+  quiet steps the sweep skips, which in open space are most of them.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door
   spawner calls, and `g_game.cpp`, `GAME_ResetMap`: the loop that spawns them again after the
   plane writes. `SavedSpecial` cannot hold these two, the spawner zeroing `special` as it
