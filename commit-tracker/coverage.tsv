@@ -11214,8 +11214,8 @@ c07aeb7498d1524563b47da71b0cc1a4593c6875	2018-11-02T08:51:44Z	- use a single TAr
 53bf598aee63d6e525c5f0c8423c2bf426d77c74	2018-11-03T11:09:30Z	- restored screen clear in Cocoa backend when setting video mode	pending		/
 ce8c52942206fb3aca376c3e4d3e9bec794c7646	2018-11-03T11:11:59Z	- use Xcode 10.1 for Travis CI builds	pending		/
 b1d35eb0b32fe49743cc6149e3b75df8ded32f05	2018-11-03T14:24:30Z	Extend SKYEXPLODE flag for LineAttack	pending		/
-a6dbfcf9c2106d94b815b833eb03c1d5345cf676	2018-11-04T18:58:57Z	- Added a new field to the Actor class which stores the amount of ticks passed since the game started on the moment the actor was spawned. - Added a function to the Actor class to get its spawn time relative to the current level. - Added spawn time information to the output of the "info" console command.	pending		/
-56f76a141edbc1df423b9c441c553fca25320c49	2018-11-04T18:58:57Z	- Added a function to get the actor's age in ticks.	pending		/
+a6dbfcf9c2106d94b815b833eb03c1d5345cf676	2018-11-04T18:58:57Z	- Added a new field to the Actor class which stores the amount of ticks passed since the game started on the moment the actor was spawned. - Added a function to the Actor class to get its spawn time relative to the current level. - Added spawn time information to the output of the "info" console command.	adapted	SpawnTime and GetLevelSpawnTime in DECORATE (features/decorate-uzdoom/fieldreads, checks_compute); the info command's spawn time not taken	1708e2792
+56f76a141edbc1df423b9c441c553fca25320c49	2018-11-04T18:58:57Z	- Added a function to get the actor's age in ticks.	adapted	GetAge as a DECORATE expression (features/decorate-uzdoom, ComputeAge)	1708e2792
 9b7114a96da320307503b480b4433796978d3612	2018-11-04T18:58:57Z	- undid the save version bump	pending		/
 49bfdbef9f0643e495c80734762822f429586df5	2018-11-04T19:10:51Z	- create an intermediate structure between sectors and subsectors.	pending		/
 c847180bdc4eeca7a2ad06f01c2288d8b02048b6	2018-11-04T19:57:18Z	- reinstated the sector light clamping threshold from before version 3.3.	pending		/
