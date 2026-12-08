@@ -205,6 +205,7 @@ export const CHECKS = [
   renderFlagCheck("maskrotation", "UZDoom's masked rotation flags", ["MASKROTATION", "ABSMASKANGLE", "ABSMASKPITCH"], "ABSMASKPITCH"),
   renderFlagCheck("angledroll", "UZDoom's ANGLEDROLL", ["ROLLSPRITE", "ANGLEDROLL"], "ANGLEDROLL"),
   renderFlagCheck("addlightlevel", "UZDoom's ADDLIGHTLEVEL", ["ADDLIGHTLEVEL"], "ADDLIGHTLEVEL"),
+  renderFlagCheck("spriteshadowflags", "UZDoom's sprite shadow flags", ["CASTSPRITESHADOW", "NOSPRITESHADOW"], "NOSPRITESHADOW"),
   { id: "spritelookprops", what: "VisibleAngles, VisiblePitch, LightLevel and AngledRollOffset load, and LeanRoll sets its three flags",
     props: ["VisibleAngles -45, 45", "VisiblePitch -30, 30", "LightLevel 255", "AngledRollOffset 90", "LeanRoll"], states: allFlagsSet(["ROLLSPRITE", "STRETCHPIXELS", "ANGLEDROLL"]) },
   { id: "laxtelefrag", what: "+LAXTELEFRAGDMG lets DamageFactor cut telefrag damage", props: ["Health 1500000", "+SHOOTABLE", "PainChance 0", "DamageFactor 0.5", "+LAXTELEFRAGDMG"],
@@ -718,6 +719,13 @@ export function checkDecorate(c) {
 // [Doruk-Aksoy] The flags word's bits the live changes read (actor.h).
 const MF = { NOSECTOR: 0x8, NOBLOCKMAP: 0x10, COUNTKILL: 0x400000, COUNTITEM: 0x800000, FRIENDLY: 0x8000000 };
 
+// [Doruk-Aksoy] A colour style's DECORATE name and its STYLE_ constant must be one style, and A_SetRenderStyle's must reach every client.
+const colourStyleLive = (name) => [
+  { cls: `ZxLive${name}Ref`, props: [`RenderStyle ${name}`], states: ["TNT1 A 2"], expect: () => true, what: "the style it starts with", same: ["style"] },
+  { cls: `ZxLive${name}`, states: ["TNT1 A 2", `TNT1 A 0 A_SetRenderStyle(1, STYLE_${name})`], what: `drawn as ${name}`, same: ["style"],
+    expect: (r, actors) => r.style === actors.find((a) => a.c === `ZxLive${name}Ref`)?.style },
+];
+
 // [Doruk-Aksoy] Actors script 1 spawns once the clients are in, so their changes go out live rather than with the join: each one's class, what it does, and what a client must then hold.
 // [Doruk-Aksoy] `same` names the row fields a client must share with the server, and `bits` the only bits of one compared, since a snapshot client hides its legacy copy with NOSECTOR.
 export const LIVE = [
@@ -729,6 +737,7 @@ export const LIVE = [
   { cls: "ZxLiveAddRef", props: ["RenderStyle Add"], states: ["TNT1 A 2"], expect: () => true, what: "the style it starts with", same: ["style"] },
   { cls: "ZxLiveStyle", states: ["TNT1 A 2", "TNT1 A 0 A_SetRenderStyle(0.25, STYLE_Add)"], what: "alpha 0.25 drawn as Add", same: ["alpha", "style"],
     expect: (r, actors) => Math.abs(r.alpha - 0.25) < 1e-6 && r.style === actors.find((a) => a.c === "ZxLiveAddRef")?.style },
+  ...["Multiply", "ColorBlend", "ColorAdd"].flatMap(colourStyleLive),
   { cls: "ZxLiveFriend", states: ["TNT1 A 2", "TNT1 A 0 A_SetFriendly(true)"], expect: (r) => (r.fl & MF.FRIENDLY) !== 0, what: "FRIENDLY", same: ["fl"], bits: { fl: MF.FRIENDLY } },
   // [Kaori-Chani] At level 3 a client holds only the mirror, whose NOBLOCKMAP is the snapshot module's own, so there only the NOSECTOR the FLAGS group carries is held.
   { cls: "ZxLiveLink", states: ["TNT1 A 2", "TNT1 A 0 A_ChangeLinkFlags(1, 1)"], expect: (r) => (r.fl & (MF.NOBLOCKMAP | MF.NOSECTOR)) === (MF.NOBLOCKMAP | MF.NOSECTOR),

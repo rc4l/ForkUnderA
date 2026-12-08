@@ -1747,6 +1747,7 @@ add_executable( zdoom WIN32
 	features/decals/computation/markrules_compute.cpp
 	features/surfaces/computation/skywall_compute.cpp
 	features/sprites/computation/spritestyle_compute.cpp
+	features/sprites/computation/spriteshadow_compute.cpp
 	features/sprites/computation/spritequad_compute.cpp
 	features/sprites/computation/spritelight_compute.cpp
 	features/sprites/computation/spriteclip_compute.cpp

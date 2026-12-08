@@ -52,6 +52,12 @@ enum ERenderStyle
 	STYLE_Subtract,			// Actually this is 'reverse subtract' but this is what normal people would expect by 'subtract'.
 	STYLE_AddStencil,		// Fill image interior with alphacolor
 	STYLE_AddShaded,		// Treat patch data as alpha values for alphacolor
+	// [Doruk-Aksoy] uzdoom@211a7f2569, fbcf2033c6, fac7c7a31c and 59b4e297c0: UZDoom's colour styles, at its numbers.
+	STYLE_Multiply,			// Multiply source with destination
+	STYLE_InverseMultiply,	// Multiply source with inverse of destination
+	STYLE_ColorBlend,		// Use color intensity as transparency factor
+	STYLE_Source,			// No blending
+	STYLE_ColorAdd,			// Use color intensity as transparency factor and blend additively
 
 	STYLE_Count
 };
@@ -78,6 +84,13 @@ enum ERenderAlpha
 	STYLEALPHA_One,			// Blend factor is 1.0
 	STYLEALPHA_Src,			// Blend factor is alpha
 	STYLEALPHA_InvSrc,		// Blend factor is 1.0 - alpha
+	// [Doruk-Aksoy] uzdoom@211a7f2569: UZDoom's colour factors, at its numbers.
+	STYLEALPHA_SrcCol,		// Blend factor is color
+	STYLEALPHA_InvSrcCol,	// Blend factor is 1.0 - color
+	STYLEALPHA_DstCol,		// Blend factor is dest. color
+	STYLEALPHA_InvDstCol,	// Blend factor is 1.0 - dest. color
+	STYLEALPHA_Dst,			// Blend factor is dest. alpha
+	STYLEALPHA_InvDst,		// Blend factor is 1.0 - dest. alpha
 };
 
 enum ERenderFlags

@@ -11,6 +11,8 @@ namespace zx { namespace sprites {
 // [rc4l] The engine's ERenderOp, ERenderAlpha and ERenderFlags values this reads (spritebuild.cpp asserts they match).
 enum { kOpNone = 0, kOpAdd = 1, kOpSub = 2, kOpRevSub = 3, kOpFuzz = 4, kOpShadow = 8 };
 enum { kAlphaZero = 0, kAlphaOne = 1, kAlphaSrc = 2, kAlphaInvSrc = 3 };
+// [Doruk-Aksoy] uzdoom@211a7f2569's colour factors, which only the hardware renderer draws.
+enum { kAlphaSrcCol = 4, kAlphaInvSrcCol = 5, kAlphaDstCol = 6, kAlphaInvDstCol = 7 };
 enum { kFlagTransSouls = 1, kFlagAlpha1 = 2, kFlagRedIsAlpha = 4, kFlagFadeToBlack = 64 };
 // [rc4l] GLSprite's HWRenderStyle.
 enum { kHwNormal = 0, kHwSolid = 1, kHwNoAlphaTest = 2 };
@@ -60,10 +62,13 @@ struct WeaponStyleOut
 WeaponStyleOut ComputeWeaponStyle(const SpriteStyle &style, bool fuzzStyle, float alpha, float transSouls, int fuzzType, const SpriteStyle &translucent);
 
 // [rc4l] The backend's blends: opaque or alpha-tested, translucent, additive, fuzz, and GL_FUNC_REVERSE_SUBTRACT's and GL_FUNC_SUBTRACT's, the screen less the sprite and the sprite less the screen.
-enum { kBlendOpaque = 0, kBlendTranslucent = 1, kBlendAdditive = 2, kBlendFuzz = 3, kBlendRevSubtract = 4, kBlendSubtract = 5 };
+enum { kBlendOpaque = 0, kBlendTranslucent = 1, kBlendAdditive = 2, kBlendFuzz = 3, kBlendRevSubtract = 4, kBlendSubtract = 5,
+// [Doruk-Aksoy] UZDoom's colour styles: Multiply, InverseMultiply, ColorBlend, a translucent Source and ColorAdd, each its own GL blend.
+       kBlendMultiply = 6, kBlendInvMultiply = 7, kBlendColorBlend = 8, kBlendSource = 9, kBlendColorAdd = 10 };
 
 // [rc4l] The backend's blend (a kBlend* value) for a resolved style, for sprites, the weapon and decals alike; every op from fuzz up is GL's DST_COLOR fallback, as gl_GetRenderStyle has no equation for them.
-int ComputeSpriteBlendMode(int blendOp, int destAlpha, float trans);
+// [Doruk-Aksoy] A colour style takes its own blend at any alpha, and Source's (one, zero) one only below full alpha, where GL draws it in the translucent pass rather than solid.
+int ComputeSpriteBlendMode(int blendOp, int srcAlpha, int destAlpha, float trans);
 
 // [rc4l] Which faces of a model GL culls: none, or the back ones with its front faces clockwise (a world model) or counter-clockwise (a HUD model).
 enum { kCullNone = 0, kCullFrontClockwise = 1, kCullFrontCounterClockwise = 2 };

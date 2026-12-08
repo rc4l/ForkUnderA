@@ -11,4 +11,9 @@ bool ComputeShouldLightActor(const ActorLightFlags &flags, bool carriesIt)
 	return true;
 }
 
+bool ComputeShouldLightDecal(bool dontLightSelf, bool dontLightMap, bool carriesIt)
+{
+	return !dontLightMap && !(dontLightSelf && carriesIt);
+}
+
 } }

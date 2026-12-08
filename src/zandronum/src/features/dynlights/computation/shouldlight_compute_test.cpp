@@ -40,3 +40,18 @@ TEST(ComputeShouldLightActor, SelfAndOthersTogether)
 	EXPECT_FALSE(ComputeShouldLightActor({ true, true, false }, true));
 	EXPECT_FALSE(ComputeShouldLightActor({ true, true, false }, false));
 }
+
+// [Doruk-Aksoy] A DONTLIGHTMAP light leaves a decal unlit as it leaves the decal's wall, whoever carries it.
+TEST(ComputeShouldLightDecal, DontLightMapLeavesItUnlit)
+{
+	EXPECT_TRUE(zx::dynlights::ComputeShouldLightDecal(false, false, false));
+	EXPECT_FALSE(zx::dynlights::ComputeShouldLightDecal(false, true, false));
+	EXPECT_FALSE(zx::dynlights::ComputeShouldLightDecal(false, true, true));
+}
+
+// [Doruk-Aksoy] DONTLIGHTSELF keeps its light off a decal only where it carries it, as before.
+TEST(ComputeShouldLightDecal, DontLightSelfOnlyWhereItCarriesIt)
+{
+	EXPECT_TRUE(zx::dynlights::ComputeShouldLightDecal(true, false, false));
+	EXPECT_FALSE(zx::dynlights::ComputeShouldLightDecal(true, false, true));
+}

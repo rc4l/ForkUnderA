@@ -27,6 +27,26 @@ SpriteRect ComputeSpriteRect(const SpriteRect &frame, float ul, float ur, bool m
 	return r;
 }
 
+void ComputeIsometricPullIn(float radius, float dirX, float dirY, SpriteEdges &e)
+{
+	const float push = radius * 1.41421356237f;
+	e.x1 -= dirX * push; e.x2 -= dirX * push;
+	e.y1 -= dirY * push; e.y2 -= dirY * push;
+}
+
+float ComputeIsometricScaleY(float radius, float frameWidth, float frameHeight, float yawCos, float yawSin, float pitchSin, float pitchCos)
+{
+	if (radius <= 0.f || frameHeight <= 0.f) return 1.f;
+	const double ac = fabs((double)yawCos), as = fabs((double)yawSin);
+	const double floorDistFact = 1.4142135623730951 + (ac > as ? 1.0 / ac : 1.0 / as);
+	const double cotFloor = ac > as ? as / ac : ac / as;
+	const double sine = (radius * floorDistFact - 0.5 * frameWidth * cotFloor) / frameHeight;
+	const double scale = sqrt(1.0 + sine * sine - 2.0 * pitchSin * sine);
+	const double flat = fabs((double)pitchCos);
+	if (scale <= flat) return 1.f;
+	return (float)(scale / (flat > 0.01 ? flat : 0.01));
+}
+
 SpriteEdges ComputeSpriteEdges(float x, float y, float z, const SpriteRect &r, bool wallSprite, float dirX, float dirY)
 {
 	const float rightfac = -r.left;

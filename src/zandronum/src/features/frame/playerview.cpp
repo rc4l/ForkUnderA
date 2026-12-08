@@ -90,6 +90,9 @@ bool BeginRecordViewpoint(int record, const FViewLens &lens, bool mainview, bool
 	const bool saved = zx::levelmesh::MainView();
 	zx::levelmesh::SetMainView(mainview);
 	R_SetupFrameFromRecord(record, false);
+	// [Doruk-Aksoy] uzdoom@a1a916a823: the main view, which a +CAMFOLLOWSPLAYER camera texture takes next frame.
+	if (mainview) zx::viewsetup::KeepMainView({ viewx.Raw(), viewy.Raw(), viewz.Raw(), (unsigned)viewangle, (unsigned)viewroll, (int)viewpitch,
+		zx::gamecopy::ViewCamera() != NULL ? zx::gamecopy::ViewCamera()->id : 0u, true });
 	SetViewpointUp(lens, mainview, toscreen);
 	// [Doruk-Aksoy] The viewpoint's own map section, as GL's ProcessScene marks each view's, so a camera texture's actors are not tested against the player's.
 	MarkMapSection();

@@ -161,6 +161,8 @@ public:
    void SetLightDefIntensity(float intensity) { m_lightDefIntensity = intensity; }
    void SetDontLightActors(bool on) { m_dontLightActors = on; }
    void SetDontLightOthers(bool on) { m_dontLightOthers = on; }
+   void SetDontLightMap(bool on) { m_dontLightMap = on; }
+   void SetNoShadowmap(bool on) { m_noShadowmap = on; }
    void SetAttenuate(bool on) { m_attenuate = on ? 1 : 0; }
    void SetSpot(float inner, float outer) { m_spot = true; m_spotInner = inner; m_spotOuter = outer; }
    // [Doruk-Aksoy] The GLDEFS lightsizefactor in force where the definition ends, as UZDoom's AddLightDefaults applies it.
@@ -177,7 +179,7 @@ protected:
    ELightType m_type;
    bool m_subtractive, m_additive, m_halo, m_dontlightself;
    float m_lightDefIntensity;
-   bool m_dontLightActors, m_dontLightOthers;
+   bool m_dontLightActors, m_dontLightOthers, m_dontLightMap, m_noShadowmap;
    int m_attenuate;   // [Doruk-Aksoy] the attenuate tag, 0 or 1, or zx::gldefs::kAttenuateUnset
    bool m_spot;   // [Doruk-Aksoy] the spot tag, with its inner and outer angles in degrees
    float m_spotInner, m_spotOuter;
@@ -206,6 +208,8 @@ FLightDefaults::FLightDefaults(FName name, ELightType type)
 	m_lightDefIntensity = 1.f;
 	m_dontLightActors = false;
 	m_dontLightOthers = false;
+	m_dontLightMap = false;
+	m_noShadowmap = false;
 	m_attenuate = zx::gldefs::kAttenuateUnset;
 	m_spot = false;
 	m_spotInner = m_spotOuter = 0.f;
@@ -218,8 +222,8 @@ void FLightDefaults::ApplyProperties(ADynamicLight * light) const
 	light->SetOffset(m_X, m_Y, m_Z);
 	light->halo = m_halo;
 	light->lightDefIntensity = m_lightDefIntensity;
-	light->dontLightActors = m_dontLightActors;
-	light->dontLightOthers = m_dontLightOthers;
+	light->lightflags = (light->lightflags & ~(LF_DONTLIGHTACTORS | LF_DONTLIGHTOTHERS | LF_DONTLIGHTMAP | LF_NOSHADOWMAP)) | (m_dontLightActors ? LF_DONTLIGHTACTORS : 0) |
+		(m_dontLightOthers ? LF_DONTLIGHTOTHERS : 0) | (m_dontLightMap ? LF_DONTLIGHTMAP : 0) | (m_noShadowmap ? LF_NOSHADOWMAP : 0);
 	if (zx::gldefs::ComputeLightAttenuated(m_attenuate, (level.flags3 & LEVEL3_ATTENUATE) != 0)) light->lightflags |= LF_ATTENUATE;
 	else light->lightflags &= ~LF_ATTENUATE;
 	// [Doruk-Aksoy] A spot aims where its carrier faces (features/gamecopy), as uzdoom@62afe5f0 ApplyProperties turns it.
@@ -403,9 +407,10 @@ static void gl_ParseLight(FScanner &sc, LightBlock block, ELightType lightType, 
 			defaults->SetDontLightOthers(gl_ParseInt(sc) != 0);
 			break;
 		case LightTag::NoShadowmap:
+			defaults->SetNoShadowmap(gl_ParseInt(sc) != 0);
+			break;
 		case LightTag::DontLightMap:
-			// [Doruk-Aksoy] UZDoom's shadow map and lightmap flags, read and dropped since we have neither, so a UZDoom GLDEFS loads.
-			gl_ParseInt(sc);
+			defaults->SetDontLightMap(gl_ParseInt(sc) != 0);
 			break;
 		case LightTag::Spot:
 			{
