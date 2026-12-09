@@ -47,7 +47,7 @@ EXTERN_CVAR(Int, vid_backend)
 EXTERN_CVAR(Bool, fua_dg_async_pipelines)
 
 // [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
-CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE)
+CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace hwrender {
 
@@ -64,7 +64,7 @@ static void RefreshSlotCapacity();
 }} // namespace zx::hwrender
 
 // [rc4l] A smaller device's limits, for drawing as one would (0 is the device's own); the pipelines are rebuilt with the new array size.
-CUSTOM_CVAR(Int, fua_dg_slotcap, 0, CVAR_FUA_DEV_MODE)
+CUSTOM_CVAR(Int, fua_dg_slotcap, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 {
 	zx::hwrender::RefreshSlotCapacity();
 }
@@ -99,7 +99,7 @@ const DeviceApi *ChosenDeviceApi()
 // every Vulkan extension the device supports -- and they drown the engine console. Warnings and
 // errors always come through: a shader that fails to compile must not be silent, which is the whole
 // reason this callback exists.
-CVAR(Bool, fua_dg_verbose, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_verbose, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [rc4l] Messages from Diligent's own threads (its thread pool names each worker through this callback), kept for the main thread, whose console it is.
 static zx::Queue<std::string> &DiligentMessages()
@@ -341,7 +341,7 @@ bool BackendDeviceStarts()
 
 }} // namespace zx::hwrender
 
-DEV_MODE_CCMD( fua_diligent_probe )
+DIAG_ONLY_CCMD( fua_diligent_probe )
 {
 	FString report;
 	const bool ok = zx::hwrender::ProbeVulkan( report );
@@ -350,7 +350,7 @@ DEV_MODE_CCMD( fua_diligent_probe )
 
 #else // !FUA_DILIGENT
 
-DEV_MODE_CCMD( fua_diligent_probe )
+DIAG_ONLY_CCMD( fua_diligent_probe )
 {
 	Printf( "This build has no Diligent backend (configure with -DFUA_DILIGENT=ON).\n" );
 }

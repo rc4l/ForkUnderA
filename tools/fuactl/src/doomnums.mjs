@@ -59,6 +59,7 @@ export const SPECIAL = Object.freeze({
   Sector_SetFriction: 219,
   ChangeCamera: 237,
   Exit_Normal: 243,
+  Exit_Secret: 244,
 });
 
 // [rc4l] PointLight comes from GL's light actors rather than the DECORATE tree, so it is the one number the test cannot check.

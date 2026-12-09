@@ -75,11 +75,11 @@
 #include <vector>
 
 // [rc4l] Holds the render copy to the live game while tics run inline: before each frame's views, and after each view's interpolations.
-CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [rc4l] Holds each fill to the whole-map scan that the tic's end scan or a client's change logs spared it, counting what they missed, for fuactl fixture prescancheck and the netplay scenarios.
-CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Takes the actor records on the thread that ran the tic, at its end, so the handoff only swaps them in; 0 takes them in the handoff as before.
-CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace gamecopy {
 
@@ -1754,7 +1754,7 @@ void CheckAfterInterpolation()
 }} // namespace zx::gamecopy
 
 // [rc4l] The seen bits the walks have set on the live map, which the automap, savegames and bots read, so a renderer that stops setting them shows here.
-DEV_MODE_CCMD(fua_seen_count)
+DIAG_ONLY_CCMD(fua_seen_count)
 {
 	int mapped = 0, drawn = 0;
 	for (int i = 0; i < numlines; i++) if (lines[i].flags & ML_MAPPED) mapped++;
@@ -1763,7 +1763,7 @@ DEV_MODE_CCMD(fua_seen_count)
 }
 
 // [rc4l] What fua_copy_prescan_check found since the last report.
-DEV_MODE_CCMD(fua_copy_prescan_report)
+DIAG_ONLY_CCMD(fua_copy_prescan_report)
 {
 	using namespace zx::gamecopy;
 	Printf("prescan: %d fills checked, %d with the actor list, %d missed, %d keeping the last fill's actor list\n%s", g_prescanCheck.checked, g_prescanListed,
@@ -1774,7 +1774,7 @@ DEV_MODE_CCMD(fua_copy_prescan_report)
 }
 
 // [rc4l] What fua_copy_check found since the last report: the copy against the live game before the views, and its blends against the interpolations.
-DEV_MODE_CCMD(fua_copy_report)
+DIAG_ONLY_CCMD(fua_copy_report)
 {
 	using namespace zx::gamecopy;
 	Printf("copy before views: %d compared, %d differed\n%s", g_before.checked, g_before.differed, g_before.firsts.c_str());

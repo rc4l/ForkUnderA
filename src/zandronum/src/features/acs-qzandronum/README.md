@@ -5,8 +5,9 @@ Q-Zandronum's standalone ACS functions, under their Q-Zandronum names, adapted f
 [`docs/modding/acs/Q-Zandronum_functions.html`](../../../../../docs/modding/acs/Q-Zandronum_functions.html).
 
 Q-Zandronum's own numbers (149, 150, 154, 155, 157, 158, 168) are other Zandronum functions here, so these take
-24110-24116, which neither Zandronum nor UZDoom uses. 24117-24119 stay free for Q-Zandronum's prediction functions
-(`SetActionScript`, `SetPredictableValue`, `GetPredictableValue`), which need client prediction of scripts first.
+24110-24116, which neither Zandronum nor UZDoom uses. Q-Zandronum's prediction functions need client prediction of
+scripts first: `SetActionScript`, `SetPredictableValue` and `GetPredictableValue` keep Zandronum's reserved 141-143
+and return 0, and 24117-24119 stay free for `SetEffectActor`, `SetNetworkReplicationFlags` and `SyncPlayerNetwork`.
 
 | Number | Function | Returns |
 |---|---|---|

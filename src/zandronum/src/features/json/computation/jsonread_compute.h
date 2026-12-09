@@ -43,6 +43,18 @@ double ComputeJsonNumber(const JsonValue &obj, const char *key);
 // [Doruk-Aksoy] The array under key, or null when the key is missing, null or no array.
 const JsonValue *ComputeJsonArray(const JsonValue &obj, const char *key);
 
+// [Doruk-Aksoy] A member's boolean, or fallback when it is missing or no boolean.
+bool ComputeJsonBool(const JsonValue &obj, const char *key, bool fallback);
+
+// [Doruk-Aksoy] The number under key into out; false when it is missing or no number.
+bool ComputeJsonHasNumber(const JsonValue &obj, const char *key, double &out);
+
+// [Doruk-Aksoy] Whether key is missing or null, as ID24 lumps allow for a part they do not have.
+bool ComputeJsonAbsent(const JsonValue &obj, const char *key);
+
+// [Doruk-Aksoy] An ID24 JSON lump's data object when its type is type and its version 1.x, else null.
+const JsonValue *ComputeJsonLumpData(const JsonValue &doc, const char *type);
+
 }} // namespace zx::json
 
 #endif // ZX_JSONREAD_COMPUTE_H

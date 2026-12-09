@@ -27,12 +27,12 @@
 EXTERN_CVAR(Bool, fua_dg_validation)
 
 // [Doruk-Aksoy] Off links every program from its source on every launch, for timing kept binaries against.
-CVAR(Bool, fua_dg_gl_binaries, true, CVAR_FUA_DEV_MODE)
+CVAR(Bool, fua_dg_gl_binaries, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Text added to the driver binaries are kept for, so a measurement starts from none kept; read from the config as the device starts.
-CVAR(String, fua_dev_gl_binary_salt, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_FUA_DEV_MODE)
+CVAR(String, fua_dev_gl_binary_salt, "", CVAR_ARCHIVE | CVAR_GLOBALCONFIG | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [Doruk-Aksoy] A GL_VERSION the probe judges in place of the driver's, read from the ini before video starts, to try the fallback on a machine whose GL runs the backend.
-CVAR(String, fua_dev_opengl_version, "", CVAR_FUA_DEV_MODE)
+CVAR(String, fua_dev_opengl_version, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace hwrender {
 

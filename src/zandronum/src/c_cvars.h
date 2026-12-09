@@ -95,6 +95,9 @@ enum
 
 	// [Doruk-Aksoy] Ported from uzdoom@6225f60eb210fcdf3341b7233854a6715b241ac0: set from the console only with sv_cheats on (CVARINFO's cheat).
 	CVAR_CHEAT = 16777216,
+
+	// [Doruk-Aksoy] A dev-mode setting a public build (FUA_DIAGNOSTICS off) leaves out, as CVAR_DEBUGONLY is left out of release builds.
+	CVAR_FUA_DIAG_ONLY = 33554432,
 };
 
 union UCVarValue

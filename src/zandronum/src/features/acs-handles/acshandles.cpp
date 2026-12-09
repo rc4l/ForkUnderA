@@ -251,7 +251,7 @@ void ClearActorData(AActor *actor, const char *key)
 }} // namespace zx::acshandles
 
 // [Doruk-Aksoy] How this machine's table stands, for tests: its slots by state.
-DEV_MODE_CCMD(fua_handles)
+DIAG_ONLY_CCMD(fua_handles)
 {
 	using namespace zx::acshandles;
 	Printf("fua_handles: live %u parked %u free %u retired %u\n", unsigned(g_table.CountState(kSlotLive)), unsigned(g_table.CountState(kSlotParked)),

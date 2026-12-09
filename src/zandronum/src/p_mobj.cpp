@@ -268,7 +268,7 @@ ZxActorExt &AActor::ExtW ()
 }
 
 // [Doruk-Aksoy] Test tool (features/actor-layout): how many actor classes' defaults own their rare-field block, read another class's, or hold none; a shared one is read after its owner frees it at shutdown.
-DEV_MODE_CCMD (fua_dev_classblocks)
+DIAG_ONLY_CCMD (fua_dev_classblocks)
 {
 	int owned = 0, shared = 0, none = 0;
 	for (unsigned int i = 0; i < PClass::m_Types.Size(); ++i)
