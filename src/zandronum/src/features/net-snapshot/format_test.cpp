@@ -2621,6 +2621,7 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.thruBits = 0x80000006u;
 	a.tagLen = SNAP_PROPS_TAG_MAX;
 	memset(a.tag, 't', SNAP_PROPS_TAG_MAX);
+	a.visible[3] = -32768;
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
@@ -2640,6 +2641,7 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(SNAP_PROPS_LIGHTS_MAX, b.lightCount);
 	EXPECT_EQ(0x80000006u, b.thruBits);
 	EXPECT_EQ(SNAP_PROPS_TAG_MAX, b.tagLen);
+	EXPECT_EQ(-32768, b.visible[3]);
 	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFF << 16)) << "the lights come back as written";
 	EXPECT_EQ(0xFF, b.uniSet);
 	EXPECT_EQ(SNAP_PROPS_MATNAME_MAX, b.matLen);
@@ -2854,6 +2856,44 @@ TEST(SnapshotFormat, APropsCarriesThruBitsAndATag)
 	(void)n;
 }
 
+// [Kaori-Chani] The visible rotation comes back as written after the tag, a whole degree exact, and
+// a body cut anywhere in it is refused.
+TEST(SnapshotFormat, APropsCarriesTheVisibleRotation)
+{
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	memset(&b, 0xEE, sizeof(b));
+	a.flags3 = SNAP_PROPS3_VISIBLE;
+	a.visible[0] = QuantDegrees(-10.0);
+	a.visible[1] = QuantDegrees(45.0);
+	a.visible[2] = QuantDegrees(-5.0);
+	a.visible[3] = QuantDegrees(15.0);
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	unsigned int n = WritePropsBody(body, a);
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 8), n)
+		<< "flags, flags2, flags3 and the four angles";
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(SNAP_PROPS3_VISIBLE, b.flags3);
+	EXPECT_EQ(-10.0, DequantDegrees(b.visible[0]));
+	EXPECT_EQ(45.0, DequantDegrees(b.visible[1]));
+	EXPECT_EQ(-5.0, DequantDegrees(b.visible[2]));
+	EXPECT_EQ(15.0, DequantDegrees(b.visible[3]));
+	EXPECT_EQ(0u, PropsMoved(a, b));
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+
+	a.flags3 = SNAP_PROPS3_TAG | SNAP_PROPS3_VISIBLE;
+	a.tagLen = 3;
+	memcpy(a.tag, "abc", 3);
+	n = WritePropsBody(body, a);
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b));
+	EXPECT_EQ(3, b.tagLen);
+	EXPECT_EQ(0u, PropsMoved(a, b)) << "the angles follow the tag";
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+	(void)n;
+}
+
 // [Kaori-Chani] Stencil, gravity and exact alpha come back as written, after the args, and the
 // second flags byte is announced by MORE, which the writer sets and the reader strips.
 TEST(SnapshotFormat, APropsCarriesStencilGravityAndExactAlpha)
@@ -2945,6 +2985,7 @@ TEST(SnapshotFormat, PropsMovedNamesEachFieldThatMoves)
 		{ [](SnapProps & s) { s.lightCount = 1; }, SNAP_PROPS3_LIGHTS << 16, "light count" },
 		{ [](SnapProps & s) { s.thruBits = 2; }, SNAP_PROPS3_THRUBITS << 16, "thru bits" },
 		{ [](SnapProps & s) { s.tagLen = 1; }, SNAP_PROPS3_TAG << 16, "tag length" },
+		{ [](SnapProps & s) { s.visible[2] = 9; }, SNAP_PROPS3_VISIBLE << 16, "visible rotation" },
 	};
 	for (const Case & c : cases)
 	{

@@ -3483,6 +3483,17 @@ static bool snap_TagOff(const AActor * pActor, const AActor * pDef)
 	return pOwn->Compare(*pClass) != 0;
 }
 
+// [Kaori-Chani] Whether an actor's visible rotation, #644's four angles, is off its class's.
+static bool snap_VisibleOff(const AActor * pActor, const AActor * pDef)
+{
+	const ZxActorExt & ext = pActor->Ext();
+	const ZxActorExt & def = pDef->Ext();
+	return (ext.VisibleStartAngle != def.VisibleStartAngle)
+		|| (ext.VisibleEndAngle != def.VisibleEndAngle)
+		|| (ext.VisibleStartPitch != def.VisibleStartPitch)
+		|| (ext.VisibleEndPitch != def.VisibleEndPitch);
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -3507,7 +3518,7 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 				|| (pActor->FriendPlayer != pDef->FriendPlayer)))
 		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0)
 		|| (pActor->Ext().UserLights.Size() != 0) || (pActor->ThruBits != pDef->ThruBits)
-		|| snap_TagOff(pActor, pDef);
+		|| snap_TagOff(pActor, pDef) || snap_VisibleOff(pActor, pDef);
 }
 
 // [Kaori-Chani] One attached light as it travels, false for a name or a field it can't carry.
@@ -3709,6 +3720,14 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		}
 		else
 			++g_propTruncated;
+	}
+	if (snap_VisibleOff(pActor, pDef))
+	{
+		p.flags3 |= SNAP_PROPS3_VISIBLE;
+		p.visible[0] = QuantDegrees(ext.VisibleStartAngle);
+		p.visible[1] = QuantDegrees(ext.VisibleEndAngle);
+		p.visible[2] = QuantDegrees(ext.VisibleStartPitch);
+		p.visible[3] = QuantDegrees(ext.VisibleEndPitch);
 	}
 	return p;
 }
@@ -3981,10 +4000,10 @@ void zx::netsnapshot::PropStats(unsigned int & live, unsigned int & changes,
 static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll", "material",
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
 	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
-	"tag", NULL, NULL, NULL };
+	"tag", "visible rotation", NULL, NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
-	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x1F)) ? 1 : -1];
+	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)

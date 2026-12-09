@@ -279,6 +279,16 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 	// [Kaori-Chani] Its ThruBits groups and its name tag, the class's where not told.
 	pMirror->ThruBits = (props.flags3 & SNAP_PROPS3_THRUBITS) ? props.thruBits : pDef->ThruBits;
 	ghost_TakeTag(pMirror, props);
+	// [Kaori-Chani] Its visible rotation, #644's four angles, the class's where not told.
+	const bool bVisible = (props.flags3 & SNAP_PROPS3_VISIBLE) != 0;
+	pMirror->SetExt(&ZxActorExt::VisibleStartAngle,
+		bVisible ? (float)DequantDegrees(props.visible[0]) : def.VisibleStartAngle);
+	pMirror->SetExt(&ZxActorExt::VisibleEndAngle,
+		bVisible ? (float)DequantDegrees(props.visible[1]) : def.VisibleEndAngle);
+	pMirror->SetExt(&ZxActorExt::VisibleStartPitch,
+		bVisible ? (float)DequantDegrees(props.visible[2]) : def.VisibleStartPitch);
+	pMirror->SetExt(&ZxActorExt::VisibleEndPitch,
+		bVisible ? (float)DequantDegrees(props.visible[3]) : def.VisibleEndPitch);
 	if (props.flags & SNAP_PROPS_MATERIAL)
 	{
 		char name[SNAP_PROPS_MATNAME_MAX + 1];
