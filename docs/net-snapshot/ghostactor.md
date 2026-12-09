@@ -138,7 +138,8 @@ rather than the previous frame's:
    is asked about the mirror, which holds the stick itself.
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
-   its class's flags (`ghost_WallStop`, its swept box walked once per record), except a class that
+   its own flags (`ghost_StopWords`; `ghost_WallStop`, its swept box walked once per record, or
+   again when its flag words change), except a class that
    burrows walls (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless
    features/burrow, asked once a record through the hook `burrow.cpp` installs with
    `SetMirrorStopsAhead`, says the flight meets a face the server's stops at (refused, too thick, its
@@ -165,7 +166,7 @@ rather than the previous frame's:
    The wall clamp's arithmetic and the smoothing are pure units. `wall_compute` gives the path
    (`ComputeWallPath`), the box it sweeps (`ComputeSweptBox`), where it first touches each line in
    that box (`ComputeWallContact`, on `ComputeSweepLine`, or `ComputeCentreCrossing` for a zero
-   radius), and whether that line's flags or opening stop a body with the class's flags and the
+   radius), and whether that line's flags or opening stop a body with the mirror's flags and the
    mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines
    once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
    projectile `ghost_ThingScan` walks the box's actors once a tic, and `ghost_StopperAgain` meets

@@ -106,6 +106,12 @@ uint32_t zx::netsnapshot::ComputeFlagApply(int word, uint32_t mirror, uint32_t c
 	return (mirror & ~carried) | ((cls ^ carriedXor) & carried);
 }
 
+uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cls)
+{
+	const uint32_t carried = ComputeFlagCarried(word);
+	return (mirror & carried) | (cls & ~carried);
+}
+
 void zx::netsnapshot::ComputeFlagBitTally(const SnapFlagWords& was, const SnapFlagWords& now,
 	uint64_t counts[SNAP_FLAGWORDS][32])
 {

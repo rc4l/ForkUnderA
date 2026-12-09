@@ -407,6 +407,9 @@ struct GhostWallTrace
 	bool	stopsAhead;
 	// [Kaori-Chani] Where its box first touches the floor or ceiling under it (ghost_PlaneStop).
 	float	planeStop;
+	// [Kaori-Chani] Its flag words' summary when the stops were found (SummarizeFlagWords).
+	WORD	flagMask;
+	DWORD	flagDigest;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
@@ -2802,11 +2805,23 @@ static bool ghost_OverridesMissileHit(const PClass * pType)
 	return false;
 }
 
+// [Kaori-Chani] A mirror's flag words as its stops read them, its own where FLAGS carries a
+// script's change and its class's where the module forces a bit (ComputeStopWord).
+static void ghost_StopWords(const AActor * pMirror, DWORD words[SNAP_FLAGWORDS])
+{
+	DWORD cls[SNAP_FLAGWORDS];
+	ReadFlagWords(pMirror->GetDefault(), cls);
+	ReadFlagWords(pMirror, words);
+	for (int k = 0; k < SNAP_FLAGWORDS; ++k)
+		words[k] = ComputeStopWord(k, words[k], cls[k]);
+}
+
 // [Kaori-Chani] Whether a projectile mirror stops at an actor as the server's missile would: their
 // flags, and itself and its shooter by pointer or by id, which a hidden legacy copy holds.
 static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const AActor * th)
 {
-	const AActor * const def = pMirror->GetDefault();
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pMirror, w);
 	// [Kaori-Chani] A TObjPtr reads only on a non-const actor, as its barrier may clear it.
 	const AActor * const pShooter = const_cast<AActor *>(pMirror)->target;
 	const unsigned int * const pShooterMirror =
@@ -2823,7 +2838,7 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	h.bReflective = (th->flags2 & MF2_REFLECTIVE) != 0;
 	h.bSelf = (th == pMirror) || ((selfId != 0) && (th->NetID == selfId));
 	h.bShooter = (th == pShooter) || ((shooterId != 0) && (th->NetID == shooterId));
-	h.bThruActors = ((th->flags2 | def->flags2) & MF2_THRUACTORS) != 0;
+	h.bThruActors = ((th->flags2 | w[SNAPFW_FLAGS2]) & MF2_THRUACTORS) != 0;
 	// [Kaori-Chani] The mirror's own ThruBits, which ACS changes through SetThingProperty.
 	h.bMayPass = (pMirror->ThruBits != 0) && zx::thrubits::ComputeThruBitsPass(pMirror->ThruBits,
 		pMirror->flags8.GetValue(), th->ThruBits, th->flags8.GetValue());
@@ -2833,9 +2848,9 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	h.bShooterKnown = (pShooter != NULL) || (GhostShooterSent(selfId) == 0);
 	// [Kaori-Chani] GetSpecies caches the class's species, so it reads only on a non-const actor.
 	const FName thingSpecies = const_cast<AActor *>(th)->GetSpecies();
-	h.bThruSpecies = (def->flags6 & MF6_THRUSPECIES) != 0;
+	h.bThruSpecies = (w[SNAPFW_FLAGS6] & MF6_THRUSPECIES) != 0;
 	h.bSameSpecies = (const_cast<AActor *>(pMirror)->GetSpecies() == thingSpecies);
-	h.bMThruSpecies = (def->flags6 & MF6_MTHRUSPECIES) != 0;
+	h.bMThruSpecies = (w[SNAPFW_FLAGS6] & MF6_MTHRUSPECIES) != 0;
 	h.bShooterSpecies = (pShooter != NULL)
 		&& (const_cast<AActor *>(pShooter)->GetSpecies() == thingSpecies);
 	// [Kaori-Chani] One body by sticky's chains, which a client without sticky has none of.
@@ -2847,11 +2862,11 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	}
 	h.bSpecialHit = ghost_OverridesMissileHit(pMirror->GetClass());
 	h.bAllies = ComputeAlliesPass(ghost_Allies(pMirror, pShooter, h.bShooterKnown, th));
-	h.bThruGhost = (def->flags2 & MF2_THRUGHOST) != 0;
-	h.bRipper = (def->flags2 & MF2_RIP) != 0;
-	h.bBounceActors = (def->BounceFlags & BOUNCE_Actors) != 0;
-	h.bSpectralMissile = (def->flags4 & MF4_SPECTRAL) != 0;
-	h.bHitOwner = (def->flags8 & MF8_HITOWNER) != 0;
+	h.bThruGhost = (w[SNAPFW_FLAGS2] & MF2_THRUGHOST) != 0;
+	h.bRipper = (w[SNAPFW_FLAGS2] & MF2_RIP) != 0;
+	h.bBounceActors = (w[SNAPFW_BOUNCEFLAGS] & BOUNCE_Actors) != 0;
+	h.bSpectralMissile = (w[SNAPFW_FLAGS4] & MF4_SPECTRAL) != 0;
+	h.bHitOwner = (w[SNAPFW_FLAGS8] & MF8_HITOWNER) != 0;
 	return ComputeThingStops(h);
 }
 
@@ -2885,28 +2900,30 @@ static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 static bool ghost_TracePath(const AActor * pActor, const SnapGhostPose & pose, SnapWallPath & path,
 	SnapBodyFlags & body, bool & bProjectile, bool & bLines, bool bStopsAhead = false)
 {
-	const AActor * const def = pActor->GetDefault();
 	// [Kaori-Chani] The mirror's own size, which SIZE and a crouch set, not the class's.
 	if (ComputeWallPath(pose.vx, pose.vy, pose.exCapMS, pActor->radius, pose.ox, pose.oy, path)
 		== false)
 		return false;
-	if ((def->flags & MF_NOCLIP) || (def->flags5 & MF5_NOINTERACTION))
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pActor, w);
+	if ((w[SNAPFW_FLAGS] & MF_NOCLIP) || (w[SNAPFW_FLAGS5] & MF5_NOINTERACTION))
 		return false;
-	// A projectile by default or by the wire's bits, except a monster.
-	bProjectile = ComputeWallProjectile((def->flags & MF_MISSILE) != 0,
-		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
+	// A projectile by its flags or by the wire's bits, except a monster.
+	bProjectile = ComputeWallProjectile((w[SNAPFW_FLAGS] & MF_MISSILE) != 0,
+		(w[SNAPFW_BOUNCEFLAGS] & BOUNCE_MBF) != 0, (w[SNAPFW_FLAGS3] & MF3_ISMONSTER) != 0,
+		pose.misc);
 	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does, but
 	// still stops at an actor.
 	// [MGOOOOOO] Unless the server's stops at a face ahead (refused, too thick, its burrows spent).
-	bLines = !ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWWALLS) != 0, bStopsAhead);
-	body.bNoBlockMonst = (def->flags3 & MF3_NOBLOCKMONST) != 0;
-	body.bFloat = (def->flags & MF_FLOAT) != 0;
-	body.bCeilingHugger = (def->flags3 & MF3_CEILINGHUGGER) != 0;
-	body.bFloorHugger = (def->flags3 & MF3_FLOORHUGGER) != 0;
-	body.bMissile = (def->flags & MF_MISSILE) != 0;
-	body.bStepMissile = (def->flags6 & MF6_STEPMISSILE) != 0;
+	bLines = !ComputeMirrorBurrows((w[SNAPFW_FUAFLAGS] & FUAF_CANBURROWWALLS) != 0, bStopsAhead);
+	body.bNoBlockMonst = (w[SNAPFW_FLAGS3] & MF3_NOBLOCKMONST) != 0;
+	body.bFloat = (w[SNAPFW_FLAGS] & MF_FLOAT) != 0;
+	body.bCeilingHugger = (w[SNAPFW_FLAGS3] & MF3_CEILINGHUGGER) != 0;
+	body.bFloorHugger = (w[SNAPFW_FLAGS3] & MF3_FLOORHUGGER) != 0;
+	body.bMissile = (w[SNAPFW_FLAGS] & MF_MISSILE) != 0;
+	body.bStepMissile = (w[SNAPFW_FLAGS6] & MF6_STEPMISSILE) != 0;
 	body.height = (double)pActor->height;
-	body.maxStep = (double)def->MaxStepHeight;
+	body.maxStep = (double)pActor->GetDefault()->MaxStepHeight;
 	return bLines || bProjectile;
 }
 
@@ -2976,14 +2993,15 @@ static float ghost_PlaneStop(const AActor * pActor, const SnapGhostPose & pose, 
 		return -1.0f;
 	using zx::planeimpact::ComputeEndsOnPlane;
 	using zx::planeimpact::ComputePlaneGap;
-	const AActor * const def = pActor->GetDefault();
-	// [Kaori-Chani] Only a plane the server's flight ends on, and not one its class burrows.
-	const bool bFloor = ComputeEndsOnPlane((def->BounceFlags & BOUNCE_Floors) != 0,
-		(def->flags3 & MF3_FLOORHUGGER) != 0, (def->flags3 & MF3_NOEXPLODEFLOOR) != 0)
-		&& !ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWFLOORS) != 0, bStopsAhead);
-	const bool bCeiling = ComputeEndsOnPlane((def->BounceFlags & BOUNCE_Ceilings) != 0,
-		(def->flags3 & MF3_CEILINGHUGGER) != 0, false)
-		&& !ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead);
+	DWORD w[SNAP_FLAGWORDS];
+	ghost_StopWords(pActor, w);
+	// [Kaori-Chani] Only a plane the server's flight ends on, and not one the mirror burrows.
+	const bool bFloor = ComputeEndsOnPlane((w[SNAPFW_BOUNCEFLAGS] & BOUNCE_Floors) != 0,
+		(w[SNAPFW_FLAGS3] & MF3_FLOORHUGGER) != 0, (w[SNAPFW_FLAGS3] & MF3_NOEXPLODEFLOOR) != 0)
+		&& !ComputeMirrorBurrows((w[SNAPFW_FUAFLAGS] & FUAF_CANBURROWFLOORS) != 0, bStopsAhead);
+	const bool bCeiling = ComputeEndsOnPlane((w[SNAPFW_BOUNCEFLAGS] & BOUNCE_Ceilings) != 0,
+		(w[SNAPFW_FLAGS3] & MF3_CEILINGHUGGER) != 0, false)
+		&& !ComputeMirrorBurrows((w[SNAPFW_FUAFLAGS] & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead);
 	const int64_t height = pActor->height.Raw();
 	const double ox = (double)pose.ox, oy = (double)pose.oy, oz = (double)pose.oz;
 	const double vx = (double)pose.vx, vy = (double)pose.vy, vz = (double)pose.vz;
@@ -4154,7 +4172,9 @@ void zx::netsnapshot::SetMirrorStopsAhead(MirrorStopsAheadFn stops)
 // [MGOOOOOO] Whether an extrapolated mirror of a burrowing class meets, within its cap, a face the server's missile stops at, asked once a record.
 static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 {
-	if (!(pActor->GetDefault()->fua_flags & FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
+	// [Kaori-Chani] The mirror's own burrow flags, as its stops read them (ComputeStopWord).
+	if (!(ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags, pActor->GetDefault()->fua_flags)
+		& FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
 		return false;
 	const fixed_t pos[3] = { pose.ox, pose.oy, pose.oz };
 	const fixed_t vel[3] = { pose.vx, pose.vy, pose.vz };
@@ -4512,11 +4532,21 @@ void zx::netsnapshot::GhostFrame()
 		{
 			GhostWallTrace & wt = g_wallTrace[id];
 			const float accel = (float)pose.exAccelZ;
+			// [Kaori-Chani] A change of the mirror's flag words, as a script's, is a new record
+			// for its stops too.
+			SnapFlagWords fw;
+			ReadFlagWords(pActor, fw.w);
+			WORD flagMask = 0;
+			DWORD flagDigest = 0;
+			SummarizeFlagWords(fw, flagMask, flagDigest);
 			const bool bRecord = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
-				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS);
+				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS)
+				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest);
 			if (bRecord)
 			{
+				wt.flagMask = flagMask;
+				wt.flagDigest = flagDigest;
 				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
@@ -4579,10 +4609,11 @@ void zx::netsnapshot::GhostFrame()
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 		}
 
-		// [Kaori-Chani] Neither clamp below holds a class that burrows that plane, as the
+		// [Kaori-Chani] Neither clamp below holds a mirror that burrows that plane, as the
 		// server's goes through it.
 		// [MGOOOOOO] Unless the server's stops at a face ahead.
-		const int burrows = pActor->GetDefault()->fua_flags;
+		const int burrows = (int)ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
+			pActor->GetDefault()->fua_flags);
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;

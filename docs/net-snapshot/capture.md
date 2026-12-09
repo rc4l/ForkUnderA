@@ -144,6 +144,8 @@ The pump and the client lifecycle:
   which leaves out both and, in the first word, `MF_FRIENDLY`.
 - `ComputeFlagCapture`, `ComputeFlagApply` (`computation/flags_compute.h`): an actor's words as
   their carried difference from the class's, and a mirror's word with that difference applied.
+- `ComputeStopWord` (`computation/flags_compute.h`): the word a mirror's wall, actor and plane
+  stops read, its own carried bits and the class's forced and internal ones.
 - `ComputeFlagBitTally`, `ComputeFlagBitTop`, `ComputeFlagWordName`
   (`computation/flags_compute.h`): the `[snap] flags` line's count of records per changed bit,
   its most-changed bits, and a word's name.

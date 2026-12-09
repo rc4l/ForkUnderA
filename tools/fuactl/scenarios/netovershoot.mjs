@@ -1,14 +1,15 @@
 // [Kaori-Chani] Speed-50 missiles fired at a barrel, a barrel's edge, a barrel rolling toward the
-// gunner, a pillar's corner, a monster carrying a stuck dart and down at the floor, the clients at
+// gunner, a pillar's corner, a monster carrying a stuck dart and down at the floor, one whose
+// script stops it bouncing off floors and one whose script lets it pass a barrel, the clients at
 // 150 ms: exit 0 when no machine's copy of a missile in flight, read each tic, reaches more than 8
-// units past its lane's target, the floor's where the server's struck it, as at level 3 a mirror
-// flew past the targets, or slid along the floor, until the death record came, and every
-// machine's carrier shows the dart's stick before its missile arrives, a legacy client judged
-// only on seeing each lane's flight.
+// units past its lane's target, a floor's where the server's struck it, nor stops short of the
+// server's reach, as at level 3 a mirror flew past the targets, or slid along the floor, until the
+// death record came, and every machine's carrier shows the dart's stick before its missile
+// arrives, a legacy client judged only on seeing each lane's flight.
 //
 // usage:  node scenarios/netovershoot.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, callSpecial, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
@@ -18,7 +19,19 @@ import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
 export const GUNNER = "ZxRocketeer", GUNNER_ED = 20461, GUNNER_TID = 23;
 // [Kaori-Chani] The floor lane's gunner, which fires its missile this many degrees down.
 export const DIVER = "ZxDiver", DIVER_ED = 20465, DIVE_PITCH = 4;
+// [Kaori-Chani] The unbounce lane's gunner, firing this many degrees down a missile whose class
+// bounces off floors, and the passed lane's, whose missile's class stops at actors.
+export const BOUNCER = "ZxBouncer", BOUNCER_ED = 20466, BOUNCE_PITCH = 2;
+export const THRU_GUNNER = "ZxThruGunner", THRU_GUNNER_ED = 20467;
+export const BOUNCE_ROCKET = "ZxBounceRocket", THRU_ROCKET = "ZxThruRocket";
+// [Kaori-Chani] The flags the two missiles' scripts change, cleared and set, and how many tics into
+// the flight, well before the server's meets the floor or the barrel.
+export const UNBOUNCE_FLAG = "BOUNCEONFLOORS", THRU_FLAG = "THRUACTORS", FLAG_TICS = 3;
+// [Kaori-Chani] The room's east wall, the passed lane's target, and its north wall.
+export const EAST_X = 1536, ROOM_TOP = 1792;
 export const ROCKET = "ZxSlowRocket", BARREL = "ZxBarrel", BARREL_ED = 20462;
+// [Kaori-Chani] The missiles the judge reads, each a ZxSlowRocket in flight and death.
+export const ROCKETS = [ROCKET, BOUNCE_ROCKET, THRU_ROCKET];
 export const ROLLER = "ZxRollingBarrel", ROLLER_ED = 20463;
 export const CARRIER = "ZxCarrier", CARRIER_ED = 20464, DART = "ZxStuckDart";
 // [Kaori-Chani] The map spot the dart is fired from, a MapSpot.
@@ -43,14 +56,17 @@ export const DART_GAP = 96, DART_SPEED = 16, DART_HEIGHT = 24;
 // the clients, as a level-3 stick arriving before its mirror is dropped.
 export const WAKE_TICS = 20;
 // [Kaori-Chani] The lanes by their y, each with its target's near edge, null for the rolling
-// barrel's, which each read gives, and the floor's, which is where the server's missile struck.
+// barrel's, which each read gives, and a floor's, which is where the server's missile struck, and
+// its gunner where it isn't GUNNER.
 export const LANES = [
   { name: "barrel", y: 256, edge: BARREL_X - BARREL_RADIUS },
   { name: "graze", y: 448, edge: BARREL_X - BARREL_RADIUS },
   { name: "rolling", y: 640, edge: null },
   { name: "pillar", y: 832, edge: PILLAR_X },
   { name: "carried", y: 1024, edge: BARREL_X - BARREL_RADIUS },
-  { name: "floor", y: 1216, edge: null, struck: true },
+  { name: "floor", y: 1216, edge: null, struck: true, gunner: DIVER_ED },
+  { name: "unbounce", y: 1408, edge: null, struck: true, gunner: BOUNCER_ED },
+  { name: "passed", y: 1600, edge: EAST_X, gunner: THRU_GUNNER_ED },
 ];
 // [Kaori-Chani] How far off its lane's y a row still stands on it.
 export const LANE_BAND = 64;
@@ -102,6 +118,28 @@ Actor ${DIVER} : ${GUNNER} ${DIVER_ED}
   }
 }
 
+Actor ${BOUNCER} : ${GUNNER} ${BOUNCER_ED}
+{
+  States
+  {
+  See:
+    TROO F 1 A_SpawnProjectile("${BOUNCE_ROCKET}", 32, 0, 0, CMF_AIMDIRECTION, ${BOUNCE_PITCH})
+    TROO A -1
+    Stop
+  }
+}
+
+Actor ${THRU_GUNNER} : ${GUNNER} ${THRU_GUNNER_ED}
+{
+  States
+  {
+  See:
+    TROO F 1 A_SpawnProjectile("${THRU_ROCKET}", 32, 0, 0, CMF_AIMDIRECTION)
+    TROO A -1
+    Stop
+  }
+}
+
 Actor ${ROCKET}
 {
   Projectile
@@ -117,6 +155,33 @@ Actor ${ROCKET}
   Death:
     MISL B 8
     Stop
+  }
+}
+
+Actor ${BOUNCE_ROCKET} : ${ROCKET}
+{
+  +${UNBOUNCE_FLAG}
+  States
+  {
+  Spawn:
+    MISL A 1
+    MISL A 1 ACS_ExecuteAlways(2, 0)
+  Fly:
+    MISL A 1
+    Loop
+  }
+}
+
+Actor ${THRU_ROCKET} : ${ROCKET}
+{
+  States
+  {
+  Spawn:
+    MISL A 1
+    MISL A 1 ACS_ExecuteAlways(3, 0)
+  Fly:
+    MISL A 1
+    Loop
   }
 }
 
@@ -199,15 +264,23 @@ Actor ${DART}
 }
 `;
 
-export const STRINGS = [DART];
+export const STRINGS = [DART, UNBOUNCE_FLAG, THRU_FLAG];
+
+// [Kaori-Chani] A missile's script changing one of its own flags, the missile its activator.
+const flagScript = (number, flag, on) => ({ number, type: SCRIPT.CLOSED,
+  code: [PCD.DELAYDIRECT, FLAG_TICS - 1,
+    ...callFunc(ACSF.SetActorFlag, [0, STRINGS.indexOf(flag), on]), PCD.DROP, PCD.TERMINATE] });
 
 // [Kaori-Chani] Puked on the server once every client is in: the dart is fired west at the carrier,
-// then the gunners wake, each sees a player and fires once, and the rolling barrel starts.
+// then the gunners wake, each sees a player and fires once, and the rolling barrel starts; two
+// missiles run their own scripts in flight.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...[DART_SPOT_TID, STRINGS.indexOf(DART), 128, DART_SPEED * 8, 0, 0, 0]
       .flatMap((v) => [PCD.PUSHNUMBER, v]), PCD.SPAWNPROJECTILE, PCD.DELAYDIRECT, WAKE_TICS,
     ...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
+  flagScript(2, UNBOUNCE_FLAG, 0),
+  flagScript(3, THRU_FLAG, 1),
 ];
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
@@ -215,18 +288,20 @@ const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
 
 export function buildOvershootMap() {
   const m = new UdmfMap();
-  const room = m.room(0, 0, 1536, 1408, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const room = m.room(0, 0, EAST_X, ROOM_TOP, ROOM,
+    () => ({ side: { texturemiddle: "STARTAN2" } }));
   const pillarY = laneNamed("pillar").y + PILLAR_GAP;
   m.block(PILLAR_X, pillarY, PILLAR_X + PILLAR_SIZE, pillarY + PILLAR_SIZE,
     { ...ROOM, heightfloor: 256 }, room, () => ({ texturebottom: "STARTAN2" }));
   m.thing({ x: 448, y: 64, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 64], [832, 64], [1280, 64]]);
   for (const lane of LANES) {
-    m.thing({ x: GUNNER_X, y: lane.y, angle: 0, type: lane.struck ? DIVER_ED : GUNNER_ED,
-      id: GUNNER_TID, dormant: true });
+    m.thing({ x: GUNNER_X, y: lane.y, angle: 0, type: lane.gunner ?? GUNNER_ED, id: GUNNER_TID,
+      dormant: true });
   }
   m.thing({ x: BARREL_X, y: laneNamed("barrel").y, angle: 0, type: BARREL_ED });
   m.thing({ x: BARREL_X, y: laneNamed("graze").y + GRAZE, angle: 0, type: BARREL_ED });
+  m.thing({ x: BARREL_X, y: laneNamed("passed").y, angle: 0, type: BARREL_ED });
   m.thing({ x: BARREL_X, y: laneNamed("rolling").y, angle: 180, type: ROLLER_ED, id: GUNNER_TID,
     dormant: true });
   const carried = laneNamed("carried").y;
@@ -250,22 +325,23 @@ export function laneOf(r) {
 }
 
 // [Kaori-Chani] A lane's target's near edge in one read: its own, the rolling barrel's there, or
-// the floor's, so its missile's centre is judged past `touch`, null without it.
-export function edgeOf(lane, rows, touch = null) {
+// a floor's, so its missile's centre is judged past its lane's x in `touches`, null without it.
+export function edgeOf(lane, rows, touches = {}) {
   if (lane.edge !== null) return lane.edge;
-  if (lane.struck) return (touch === null) ? null : touch + ROCKET_RADIUS;
+  if (lane.struck)
+    return (touches[lane.name] === undefined) ? null : touches[lane.name] + ROCKET_RADIUS;
   const r = (rows || []).find((a) => a.c === ROLLER);
   return r ? r.x - BARREL_RADIUS : null;
 }
 
 // [Kaori-Chani] How far past its lane's target the front of each missile in flight reaches in one
-// read, by lane, the floor's struck at `touch`.
-export function pastIn(rows, touch = null) {
+// read, by lane, a floor's struck where `touches` says.
+export function pastIn(rows, touches = {}) {
   const past = {};
   for (const r of rows || []) {
-    if ((r.c !== ROCKET) || (r.sprite !== FLY_SPRITE)) continue;
+    if (!ROCKETS.includes(r.c) || (r.sprite !== FLY_SPRITE)) continue;
     const lane = laneOf(r);
-    const edge = lane ? edgeOf(lane, rows, touch) : null;
+    const edge = lane ? edgeOf(lane, rows, touches) : null;
     if (edge === null) continue;
     const p = r.x + ROCKET_RADIUS - edge;
     past[lane.name] = (past[lane.name] === undefined) ? p : Math.max(past[lane.name], p);
@@ -273,23 +349,27 @@ export function pastIn(rows, touch = null) {
   return past;
 }
 
-// [Kaori-Chani] Where the server's floor-lane missile struck: its x in the first read that holds
-// it out of its flying sprite, null for none.
-export function touchOf(reads) {
+// [Kaori-Chani] Where the server's missile struck each floor lane: its x in the first read that
+// holds it out of its flying sprite, by lane, none for a lane it never did.
+export function touchesOf(reads) {
+  const touches = {};
   for (const rows of reads || []) {
-    const r = (rows || []).find((a) => (a.c === ROCKET) && (a.sprite !== FLY_SPRITE)
-      && (laneOf(a)?.struck === true));
-    if (r) return r.x;
+    for (const r of rows || []) {
+      const lane = laneOf(r);
+      if (ROCKETS.includes(r.c) && (r.sprite !== FLY_SPRITE) && (lane?.struck === true)
+        && (touches[lane.name] === undefined))
+        touches[lane.name] = r.x;
+    }
   }
-  return null;
+  return touches;
 }
 
 // [Kaori-Chani] Each lane's furthest reach past its target over a flight's reads, null for none,
 // and how many reads held its missile in flight.
-export function furthest(reads, touch = null) {
+export function furthest(reads, touches = {}) {
   const lanes = Object.fromEntries(LANES.map((l) => [l.name, { past: null, seen: 0 }]));
   for (const rows of reads) {
-    for (const [name, p] of Object.entries(pastIn(rows, touch))) {
+    for (const [name, p] of Object.entries(pastIn(rows, touches))) {
       const f = lanes[name];
       f.seen += 1;
       f.past = (f.past === null) ? p : Math.max(f.past, p);
@@ -362,10 +442,10 @@ export async function judgeNetplay(set, label, { config } = {}) {
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   const members = [set.server, ...set.clients];
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
-  const touch = touchOf(reads[0]);
-  if (touch === null)
-    faults.push(`${who(set.server)}: the floor lane's ${ROCKET} never struck the floor`);
-  const flights = reads.map((r) => furthest(r, touch));
+  const touches = touchesOf(reads[0]);
+  for (const lane of LANES.filter((l) => l.struck && (touches[l.name] === undefined)))
+    faults.push(`${who(set.server)}: the ${lane.name} lane's missile never struck the floor`);
+  const flights = reads.map((r) => furthest(r, touches));
   members.forEach((m, i) => {
     const server = (i === 0) ? null : flights[0];
     // [Kaori-Chani] A legacy client's carried lane isn't judged, so neither is its chain.

@@ -1059,12 +1059,22 @@ movement test relinks every frame. A rising pose is clamped to the ceiling plane
 touches the plane under its centre at a tic's end, slopes included, as #628 ends the server's
 missile there: `ghost_PlaneStop` steps the arc a tic at a time into `ComputePlaneStop`, on
 plane-impact's `ComputeContactBack`. Before, the clamp above held a missile's height on the floor
-while x and y ran on, so it slid along until the death record came and snapped back. The class's
-flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing class goes through as
+while x and y ran on, so it slid along until the death record came and snapped back. The mirror's
+flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing one goes through as
 it does past a wall, and the stop is found once a record with the lines'. Not seen: a higher floor
 under the box but not its centre (a step-up, or a step onto a raised block, where the server's
 missile ends only if its box rests on it), and 3D floors, each needing the box's own floor scan
 along the path.
+
+**Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops,
+the floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
+(`ghost_StopsAhead`) read each flag word through `ComputeStopWord`
+(`ghost_StopWords`): the bits FLAGS carries as the mirror holds them, so a script's `SetActorFlag`
+or an `A_ChangeFlag` on the server's missile reaches its stops, and the class's for the bits the
+module forces on every mirror or never carries (`MF_NOCLIP`, `MF_NOBLOCKMAP`, `MF5_NOINTERACTION`
+among them), or every mirror would read as non-interacting. A change of the mirror's flag words is
+a new record for the cached lines and planes. Below level 3, where FLAGS isn't taken, a mirror
+holds its class's words, as before.
 
 **Walls are clamped on the extrapolation's own path.** Both wire-velocity exits put it in the pose:
 origin (the last x/y record), Z acceleration, cap. Once per record (cached per id on origin,
@@ -1079,7 +1089,7 @@ would otherwise stop where it was last sent. **Contact is `PIT_CheckLine`'s own 
 path**: the square box overlaps the line's bounding box AND straddles the line. The infinite line
 alone stopped a shallow path in open air short of a pillar or jamb it passes (90 u back-off for a
 rocket at 10°). Blocking is `PIT_CheckLine`'s flags and railing and `P_TryMove`'s opening tests from
-the class defaults, since the mirror is `MF_NOCLIP`; the wire's missile bits count only for a
+the mirror's own flags (above), since it is `MF_NOCLIP`; the wire's missile bits count only for a
 non-monster, as a monster's mean a skull charge. Polyobject lines are seen. Not seen, each only
 missing a clamp: 3D floors and 3D midtextures (`P_LineOpening` without an actor), a low wall cleared
 at contact that the path falls into while still straddling it (blocking is tested once, at contact),
@@ -1119,8 +1129,10 @@ flies on: an actor in a stick chain, an actor some shooter could be an ally of, 
 
 A speed-50 missile at 150 ms reached 40-58 units past a barrel's near edge before, and passes
 `netovershoot`'s 8 now; its graze, rolling-barrel and pillar lanes judge the box's walks and the
-moving target, its carried lane a monster with a dart stuck in it, which the shooter settles, and
-its floor lane a missile fired down at the floor, judged past where the server's struck it.
+moving target, its carried lane a monster with a dart stuck in it, which the shooter settles, its
+floor lane a missile fired down at the floor, judged past where the server's struck it, and its
+unbounce and passed lanes a missile whose script stops it bouncing off floors or lets it through
+actors in flight.
 `netmissilerules` judges a species and a group a script changed, a reflected missile's way back
 and a crash's spawn. What it still misses is in §9.3's known limits. `netthrutag` judges a post's
 groups and name tag a script changed on every machine, a late joiner's included.
