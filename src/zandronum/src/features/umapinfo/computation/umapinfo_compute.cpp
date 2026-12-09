@@ -207,6 +207,8 @@ public:
 			Advance();
 			MapEntry entry;
 			ParseEntry(entry);
+			// [Doruk-Aksoy] A finale may go on to the next map, which an end picture clears below.
+			if (!entry.endFinale.empty()) entry.finaleNextMap = entry.nextMap;
 			// [rc4l] An end picture overrides the level exits, and 'endgame = true' only clears them.
 			if (!entry.endPic.empty())
 			{
@@ -387,6 +389,7 @@ private:
 			{ "skytexture", &MapEntry::skyTexture }, { "music", &MapEntry::music }, { "endpic", &MapEntry::endPic },
 			{ "exitpic", &MapEntry::exitPic }, { "enterpic", &MapEntry::enterPic }, { "exitanim", &MapEntry::exitAnim },
 			{ "enteranim", &MapEntry::enterAnim }, { "interbackdrop", &MapEntry::interBackdrop }, { "intermusic", &MapEntry::interMusic },
+			{ "endfinale", &MapEntry::endFinale },
 		};
 		for (const LumpKey &lumpKey : lumpKeys)
 		{
@@ -556,6 +559,15 @@ EndKind ComputeUMapEndKind(const std::string &endPic)
 	if (EqualNoCase(endPic, "$CAST")) return EndKind::Cast;
 	if (EqualNoCase(endPic, "$BUNNY")) return EndKind::Bunny;
 	return EndKind::Pic;
+}
+
+UMapExit ComputeUMapExit(bool hasNextMap, bool hasEndPic, FinaleLoad finale)
+{
+	if (finale == FinaleLoad::Ending) return UMapExit::FinaleEnding;
+	if (finale == FinaleLoad::NextMap) return UMapExit::FinaleThenNextMap;
+	// [Doruk-Aksoy] Without its finale an end picture still wins over the next map, as it does with no finale named.
+	if (hasEndPic) return UMapExit::EndPic;
+	return hasNextMap ? UMapExit::NextMap : UMapExit::Default;
 }
 
 uint32_t ComputeUMapPlayerActionFlags(uint32_t flags, PlayerAction jumping, PlayerAction crouching, PlayerAction freeAim, const PlayerActionBits &bits)

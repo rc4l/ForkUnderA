@@ -42,7 +42,8 @@
 #include "network.h"
 
 
-static void ReplaceIntermission(FName intname,FIntermissionDescriptor *desc)
+// [Doruk-Aksoy] Exported so a feature can register an intermission it builds (features/id24-finale).
+void ReplaceIntermission(FName intname,FIntermissionDescriptor *desc)
 {
 	FIntermissionDescriptor ** pDesc = IntermissionDescriptors.CheckKey(intname);
 	if (pDesc != NULL && *pDesc != NULL) delete *pDesc;
@@ -900,16 +901,17 @@ void F_StartFinale (const char *music, int musicorder, int cdtrack, unsigned int
 		FIntermissionDescriptor *desc = new FIntermissionDescriptor;
 		desc->mActions.Push(textscreen);
 
+		// [Doruk-Aksoy] A sequence played before the next map (an ID24 finale's donextmap) follows the text too.
+		desc->mLink = endsequence;
 		if (ending)
 		{
-			desc->mLink = endsequence;
 			FIntermissionActionWiper *wiper = new FIntermissionActionWiper;
 			desc->mActions.Push(wiper);
 		}
 
 		F_StartIntermission(desc, true, ending? FSTATE_EndingGame : FSTATE_ChangingLevel);
 	}
-	else if (ending)
+	else if (endsequence != NAME_None)
 	{
 		FIntermissionDescriptor **pdesc = IntermissionDescriptors.CheckKey(endsequence);
 		if (pdesc != NULL)
