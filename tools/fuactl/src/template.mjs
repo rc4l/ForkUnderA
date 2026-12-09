@@ -590,12 +590,28 @@ export function templateScenarioFiles(dir, names = []) {
 }
 
 // [rc4l] A direct run's arguments: the port given bare and the engine given as --engine PATH, which a direct run ignored and so drove the staged binary.
+// [MGOOOOOO] And --map A,B and --config a,b, the maps and netgame configs a run keeps, so one case can be run again alone.
 export function directRunArgs(argv) {
-  const out = { port: null, engine: null };
+  const out = { port: null, engine: null, maps: null, configs: null };
+  const list = (v) => v.split(",").map((s) => s.trim()).filter(Boolean);
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--engine" && i + 1 < argv.length) out.engine = argv[++i];
+    else if (argv[i] === "--map" && i + 1 < argv.length) out.maps = [...(out.maps || []), ...list(argv[++i])];
+    else if (argv[i] === "--config" && i + 1 < argv.length) out.configs = [...(out.configs || []), ...list(argv[++i])];
     else if (/^\d+$/.test(argv[i])) out.port = Number(argv[i]);
   }
+  return out;
+}
+
+// [MGOOOOOO] A scenario's options cut to the maps and configs a direct run names, failing on a name the scenario does not have.
+export function directRunPick(opts, { maps = null, configs = null } = {}) {
+  const unknown = (asked, have, what) => {
+    const missing = asked.filter((n) => !have.includes(n));
+    if (missing.length) throw new Error(`no ${what} ${missing.join(", ")}: the scenario has ${have.join(", ")}`);
+  };
+  const out = { ...opts };
+  if (maps) { unknown(maps, opts.maps || [], "map"); out.maps = opts.maps.filter((m) => maps.includes(m)); }
+  if (configs) { const names = (opts.configs || []).map((c) => c.name); unknown(configs, names, "config"); out.configs = opts.configs.filter((c) => configs.includes(c.name)); }
   return out;
 }
 
@@ -639,7 +655,8 @@ export function runScenarioIfMain(metaUrl, options, compare = compareTemplate) {
   if (!isMain(metaUrl)) { registered.set(metaUrl, { options, compare }); return; }
   const direct = directRunArgs(process.argv.slice(2));
   if (direct.engine) process.env.FUACTL_ENGINE = direct.engine;
-  const opts = options();
+  let opts;
+  try { opts = directRunPick(options(), direct); } catch (e) { console.error(e.message); process.exit(2); }
   // [rc4l] Named up front, since a scenario run directly takes the staged binary unless FUACTL_ENGINE says otherwise.
   console.log(`engine ${resolveEngine()}`);
   compare({ ...opts, port: direct.port || opts.port || 7796 }).then((r) => {
@@ -809,8 +826,9 @@ compareNetplay.netgame = true;
 compareNetplay.besideOthers = compareHosted.besideOthers = true;
 
 // [Doruk-Aksoy] Offline first, each side by judgeLaunch, then hosted, each config by judgeNetplay.
+// [MGOOOOOO] A map in onlineOnly, such as one a client joins late, is left out of the offline pass.
 export async function compareOfflineAndOnline(opts, { offline = compareEachLaunch, online = compareNetplay } = {}) {
-  const a = await offline(opts);
+  const a = await offline(opts.onlineOnly ? { ...opts, maps: opts.maps.filter((m) => !opts.onlineOnly.includes(m)) } : opts);
   const b = await online(opts);
   return { lines: [...a.lines, ...b.lines], failed: a.failed + b.failed };
 }

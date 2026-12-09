@@ -775,10 +775,42 @@ TEST(ComputeBurrowDepth, FromTheFaceInUse)
 // [MGOOOOOO] Inside too, for a missile longer than a gap it crosses has part of itself out in it.
 TEST(ComputeBurrowChecksThings, InEveryPhaseOfARun)
 {
-	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Entering));
-	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Inside));
-	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Emerging));
-	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_None));
+	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Entering, true, false));
+	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Inside, true, false));
+	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Emerging, true, false));
+	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_None, true, true));
+}
+
+// [MGOOOOOO] A client walks a run's touches only for a ripper, whose rips (its Rip state, blood and counts) it runs itself as in flight; only the server strikes.
+TEST(ComputeBurrowChecksThings, OnAClientOnlyForARipper)
+{
+	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Inside, false, true));
+	EXPECT_TRUE(ComputeBurrowChecksThings(PHASE_Emerging, false, true));
+	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_Inside, false, false));
+	EXPECT_FALSE(ComputeBurrowChecksThings(PHASE_None, false, true));
+}
+
+// [MGOOOOOO] A mirror flying at a 64 wall stops there only when the server's missile would: refused by the face, or too short a BurrowDistance without +BURROWDEADENDS.
+TEST(ComputeStoppedAhead, AFaceItDoesNotGetThrough)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	EXPECT_FALSE(ComputeStoppedAhead(f, Wall64(), 20, Asks(SURF_Wall, 64), false));
+	EXPECT_TRUE(ComputeStoppedAhead(f, Wall64(), 20, Asks(SURF_Floor, 64), false));
+	EXPECT_TRUE(ComputeStoppedAhead(f, Wall64(), 20, Asks(SURF_None, 64), false));
+	EXPECT_TRUE(ComputeStoppedAhead(f, Wall64(), 20, Asks(SURF_Wall, 32), false));
+	EXPECT_FALSE(ComputeStoppedAhead(f, Wall64(), 20, Asks(SURF_Wall, 32), true));
+}
+
+// [MGOOOOOO] Nothing within its look-ahead (the box touches Wall64's face 0.4 tics on), nothing solid at all, no cells, or a path starting inside the solid (the server's mid-run): no stop.
+TEST(ComputeStoppedAhead, NothingToStopAt)
+{
+	const Flight f = Missile(0, 32, 10, 0);
+	Request soon = Asks(SURF_None, 64);
+	soon.approach = 0.3;
+	EXPECT_FALSE(ComputeStoppedAhead(f, Wall64(), 20, soon, false));
+	EXPECT_FALSE(ComputeStoppedAhead(f, { Room(0, 0, 128) }, 20, Asks(SURF_None), false));
+	EXPECT_FALSE(ComputeStoppedAhead(f, {}, 20, Asks(SURF_None), false));
+	EXPECT_FALSE(ComputeStoppedAhead(f, { Void(0), Room(5, 0, 128) }, 20, Asks(SURF_None), false));
 }
 
 // [MGOOOOOO] Two burrowers pass each other; a burrower and a flier, either way round, meet as any two missiles do.

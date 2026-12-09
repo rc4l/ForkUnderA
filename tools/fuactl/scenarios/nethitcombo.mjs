@@ -6,7 +6,8 @@ import { acsScripts, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
-import { pathAt } from "./hitcombo.mjs";
+import { snapLevel, drawnRows } from "./netburrow.mjs";
+import { pathAt, startFor } from "./hitcombo.mjs";
 import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -16,6 +17,7 @@ const SPOT_TID = 10;
 // [MGOOOOOO] The tid of a map's first spot that nothing is spawned at.
 const EXTRA_SPOT_TID = 60;
 const ACTOR_TID = 100;
+const APROP_HITSIDES = 62;
 const T = (n) => ACTOR_TID + n;
 const ONE = 65536;
 const fx = (v) => Math.round(v * ONE);
@@ -77,6 +79,11 @@ export const MAPS = {
     starts: [[64, 448, 0], [64, 400, 0]], after: (strings) => [...push(EXTRA_SPOT_TID, strings.indexOf("ZXNetDart"), 0, 16 * 8, 0, 0, 0), PCD.SPAWNPROJECTILE, ...morph(T(0))],
     tracked: [["ZXNetDart", "ZXNetMorphed"]], stuckOnEvery: ["ZXNetDart"],
     server: (a) => onHostAt(a, "ZXNetDart", "ZXNetMorphed", (dx, dy) => Math.abs(dy) < 1 && dx < -10 && dx > -24) },
+  // [MGOOOOOO] hitcombo's MAP11 played: the server makes a box an octagon, which its clients are not told, and a sticky drill passes the corner it trimmed (every client's copy too, as a probe of this map saw), burrows the east wall for 10 seconds and sticks past it, every copy digging with the server's.
+  MAP11: { title: "Held, then burrowed", build: (m) => { m.room(0, 0, 1024, 1536, ROOM, () => ({ side: WALL })); m.room(1088, 0, 1600, 1536, ROOM, () => ({ side: WALL })); },
+    spawn: [["ZXNetBox", 800, 200, 0], ["ZXNetStickyDrillSlow", ...startFor(800, 200, 45, 24, 150), 24]], starts: [[64, 448, 0], [64, 400, 0]],
+    after: [...push(T(0), APROP_HITSIDES, 8), PCD.SETACTORPROPERTY], readMid: { at: 150, classes: ["ZXNetStickyDrillSlow"], units: 8 }, settle: 520,
+    tracked: [["ZXNetStickyDrillSlow", null]], server: (a) => stuckAt(a, "ZXNetStickyDrillSlow", (d) => d.x > 1590, "on the east room's east wall") },
 };
 
 // [MGOOOOOO] ACS MorphActor turning tid into ZXNetMorphed in style, by the string table's indices.
@@ -199,6 +206,7 @@ ${body}
 
 export const DECORATE = [
   flier("ZXNetDrillSteep", `${PROJECTILE}\n  Damage (5)\n  +STICKY\n  +CANBURROW\n  BurrowDistance 256\n  BurrowExitTime 8`, velocity(70, 10)),
+  flier("ZXNetStickyDrillSlow", `${PROJECTILE}\n  +STICKY\n  +CANBURROW\n  BurrowDistance 256\n  BurrowEnterTime 350`, velocity(45, 10)),
   flier("ZXNetMineHeadOn", MINE, velocity(180, 16)),
   flier("ZXNetCarrier", "  Projectile\n  -NOBLOCKMAP\n  +SHOOTABLE\n  +NOBLOOD\n  +CANBURROW\n  Radius 8\n  Height 16\n  Health 100\n  Damage (1)\n  BurrowDistance 128", velocity(0, 4)),
   flier("ZXNetDart", `${PROJECTILE}\n  +STICKY`, velocity(0, 16)),
@@ -298,14 +306,35 @@ export function buildNetHitComboPk3() {
   ]);
 }
 
-const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 
-// [MGOOOOOO] The server's script, then the player's part: walking off, dying and respawning, or firing at the turret's mine on them; every machine read once all rests.
-export async function judgeNetplay(set, label, { map }) {
+// [MGOOOOOO] What is wrong with each client's copies of classes read mid-way: more than units from the server's.
+export function judgeMidway(server, clients, reads, { classes, units }) {
+  const faults = [];
+  for (const [i, c] of clients.entries()) for (const cls of classes) {
+    const s = one(server, cls), d = one(reads[i], cls);
+    if (!s || !d) { faults.push(`${c.role} player ${c.player} or the server holds no ${cls} mid-way`); continue; }
+    const apart = Math.hypot(s.x - d.x, s.y - d.y, s.z - d.z);
+    if (apart > units) faults.push(`mid-way ${c.role} player ${c.player}'s ${cls} was at (${d.x.toFixed(1)}, ${d.y.toFixed(1)}), ${apart.toFixed(1)} from the server's at (${s.x.toFixed(1)}, ${s.y.toFixed(1)})`);
+  }
+  return faults;
+}
+
+// [MGOOOOOO] The server's script, then the player's part: walking off, dying and respawning, or firing at the turret's mine on them; a map's mid-way read, then every machine read once all rests, a client as it draws.
+export async function judgeNetplay(set, label, { map, config = {} }) {
   const sc = set.server.c;
   const player = set.clients.find((c) => c.role === "player").c;
   const exec = (c, text) => cap.exec(c, text, { quietMs: 120 });
+  const mirrors = snapLevel(config) > 0;
+  const drawnOf = async (c) => drawnRows(await actorsOf(c, mirrors ? { mirrors: 1 } : {}), mirrors);
+  const { readMid, settle = 120 } = MAPS[map];
   await cap.exec(sc, "puke 1");
+  const midway = [];
+  if (readMid) {
+    await cap.waitTics(sc, readMid.at);
+    const [server, ...reads] = [await actorsOf(sc), ...(await Promise.all(set.clients.map((c) => drawnOf(c.c))))];
+    midway.push(...judgeMidway(server, set.clients, reads, readMid));
+  }
   if (MAPS[map].respawns) {
     // [MGOOOOOO] Struck from behind, the player walks east 15 tics, dies there, and respawns at the start.
     await cap.waitTics(sc, 20);
@@ -323,10 +352,14 @@ export async function judgeNetplay(set, label, { map }) {
     await cap.waitTics(sc, 45);
     await exec(player, "give ZXNetFireBullet");
   }
-  await cap.waitTics(sc, 120);
-  const reads = await Promise.all([sc, ...set.clients.map((c) => c.c)].map(actorsOf));
+  await cap.waitTics(sc, settle - (readMid ? readMid.at : 0));
+  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map((c) => drawnOf(c.c))))];
   const lines = [];
   let failed = 0;
+  if (readMid) {
+    lines.push(midway.length ? `FAIL ${label} mid-way: ${midway.join("; ")}` : `PASS ${label} mid-way: every copy where the server's is`);
+    if (midway.length) failed++;
+  }
   const own = MAPS[map].server(reads[0]);
   lines.push(own.length ? `FAIL ${label} server: ${own.join("; ")}` : `PASS ${label} server: as offline`);
   if (own.length) failed++;
@@ -339,9 +372,11 @@ export async function judgeNetplay(set, label, { map }) {
   return { lines, failed };
 }
 
+// [MGOOOOOO] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
 ];
 

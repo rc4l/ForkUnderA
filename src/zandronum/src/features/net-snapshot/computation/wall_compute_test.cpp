@@ -96,6 +96,15 @@ TEST(SnapshotWall, TheLinesTreatABodyAsAProjectileOnlyWhenItIsOne)
 	EXPECT_FALSE(ComputeWallProjectile(false, false, false, 0));
 }
 
+// [MGOOOOOO] A burrowing class's mirror goes through unless the server's stops at a face ahead, where it stops as any other mirror; a class that does not burrow never does.
+TEST(SnapshotWall, AMirrorBurrowsOnlyWhereTheServersMissileDoes)
+{
+	EXPECT_TRUE(ComputeMirrorBurrows(true, false));
+	EXPECT_FALSE(ComputeMirrorBurrows(true, true));
+	EXPECT_FALSE(ComputeMirrorBurrows(false, false));
+	EXPECT_FALSE(ComputeMirrorBurrows(false, true));
+}
+
 // [Kaori-Chani] 7 units a tic for 400 ms reaches 98 units, a box of half-width 10.
 static SnapWallPath walltest_Path()
 {

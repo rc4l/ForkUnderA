@@ -61,7 +61,9 @@ The state change is **deferred to the mover** rather than applied in `PIT_CheckT
 the actor from the blockmap — doing that from inside the blockmap iterator that is mid-walk is
 the same hazard the `RIP_EXPLODE` path avoids. `PIT_CheckThing` therefore only raises
 `FCheckPosition::RipStatePending`, and `P_XYMovement` / `AFastProjectile::Tick` apply it after
-the move completes. A `Rip:` state that immediately destroys the projectile is consequently
+the move completes, through `P_EnterRipState`, which a burrowing missile's run (features/burrow)
+calls after its own things-walk too, so a rip from inside a wall's gap or coming out of it enters
+`Rip:` as one in flight does. A `Rip:` state that immediately destroys the projectile is consequently
 safe (covered by a test). Every missile-explode path returns before that point, so a projectile
 that detonated during the move never has its Death state overwritten.
 
@@ -204,6 +206,20 @@ correct — servers do not play sound anyway.
   `explode:`; the budget only decides that the projectile is blocked.
 - **No ACS `APROP_` ids** for the new fields. Straightforward follow-up if wanted — ids ≥ 52,
   continuing the `actorresize` numbering.
+
+## Combination tests
+
+`fuactl scenarios ripcombo` plays rippers with burrowing, sticky and polygon-hit projectiles,
+offline (each map again through a savegame made mid-way, which must end as the plain run) and
+hosted on the legacy and snapshot (levels 2 and 3) netcodes and at 100 ms: a `+USERIPSTATE`
+ripper in flight, a wide drill ripping a box in a gap inside a wall, a drill spent
+(`RipperMaxCount 1`, `+RIPEXPLODEONLIMIT`) coming out at the far face, a `RipperCount 1` sticky
+ripper stuck to a walker whose `RipLevelMin` it is below and a spent one stuck to the walker it
+bit (both carried off), rippers past an octagon's corner (untouched) and a box's (ripped), a
+ripper drill down through a floor, a client joining while a `RipperCount 1` drill digs, the
+player's own ripper passing the mine stuck to their body, and a ripper drill crossing a
+shootable drill inside a wall. Each flier records a rip in a user variable, so a client that
+skipped one shows another exploded or stuck frame than the server's.
 
 ## Provenance
 

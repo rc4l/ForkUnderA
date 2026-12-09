@@ -61,8 +61,12 @@ calls it <code>RadiusDamage</code>.</li>
 <li><strong>Line specials 2048 to 2056</strong> offset (by the line's direction) and turn (by its angle) the floor or ceiling
 texture of the tagged sectors as the map loads, and <strong>2082 to 2086</strong> scroll a wall's back side as well as its front, as Boom's
 48, 85 and MBF21's 1024 to 1026 scroll the front. UZDoom has none of them.</li>
+<li><strong><code>SKYDEFS</code></strong> gives a sky texture its horizon (<code>mid</code>), scale and scroll, a fire (type 1: the
+texture burns in its palette's colours, everywhere it is drawn) or a foreground texture drawn over it (type 2), and maps a
+flat to a sky, so a floor or ceiling of that flat shows that sky. A lump that cannot be read prints why and changes
+nothing; an entry naming a missing texture is skipped with a warning. UZDoom has none of it.</li>
 </ul>
-<p>Not supported, as in UZDoom: <code>SKYDEFS</code>, <code>SBARDEF</code> and <code>XFINALE</code>.</p>
+<p>Not supported, as in UZDoom: <code>SBARDEF</code> and <code>XFINALE</code>.</p>
 <h3 id="sv_autocompat">sv_autocompat</h3>
 <p><code>sv_autocompat 1</code> turns on two behaviours Boom-era maps expect, without a compat flag each:</p>
 <ul>

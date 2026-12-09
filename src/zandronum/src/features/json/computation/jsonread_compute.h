@@ -34,6 +34,15 @@ const int kJsonMaxDepth = 64;
 // [Doruk-Aksoy] Reads one JSON document into out; false with error naming the line and the reason for anything that is not exactly one valid value.
 bool ComputeJsonParse(const std::string &text, JsonValue &out, std::string &error);
 
+// [Doruk-Aksoy] A member's string, or empty when it is missing or no string.
+std::string ComputeJsonString(const JsonValue &obj, const char *key);
+
+// [Doruk-Aksoy] A member's number, or 0 when it is missing or no number.
+double ComputeJsonNumber(const JsonValue &obj, const char *key);
+
+// [Doruk-Aksoy] The array under key, or null when the key is missing, null or no array.
+const JsonValue *ComputeJsonArray(const JsonValue &obj, const char *key);
+
 }} // namespace zx::json
 
 #endif // ZX_JSONREAD_COMPUTE_H

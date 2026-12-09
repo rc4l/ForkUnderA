@@ -15,27 +15,9 @@ namespace zx { namespace interlevel {
 namespace {
 
 using json::JsonValue;
-
-// [Doruk-Aksoy] A member's string, or empty when it is missing or no string.
-std::string StringOf(const JsonValue &obj, const char *key)
-{
-	const JsonValue *v = obj.Find(key);
-	return v != nullptr && v->kind == JsonValue::Kind::String ? v->text : std::string();
-}
-
-// [Doruk-Aksoy] A member's number, or 0 when it is missing or no number.
-double NumberOf(const JsonValue &obj, const char *key)
-{
-	const JsonValue *v = obj.Find(key);
-	return v != nullptr && v->kind == JsonValue::Kind::Number ? v->number : 0;
-}
-
-// [Doruk-Aksoy] The array under key, or null when the key is missing, null or no array, as UZDoom skips each of those.
-const JsonValue *ArrayOf(const JsonValue &obj, const char *key)
-{
-	const JsonValue *v = obj.Find(key);
-	return v != nullptr && v->kind == JsonValue::Kind::Array ? v : nullptr;
-}
+using json::ComputeJsonArray;
+using json::ComputeJsonNumber;
+using json::ComputeJsonString;
 
 // [Doruk-Aksoy] Reads a conditions array, whose object entries each give a condition and its parameter.
 bool ReadConditions(const JsonValue *arr, std::vector<ConditionDef> &out, std::string &error, const std::string &where)
@@ -50,8 +32,8 @@ bool ReadConditions(const JsonValue *arr, std::vector<ConditionDef> &out, std::s
 	{
 		if (c.kind != JsonValue::Kind::Object) continue;
 		ConditionDef d;
-		d.condition = int(NumberOf(c, "condition"));
-		d.param = int(NumberOf(c, "param"));
+		d.condition = int(ComputeJsonNumber(c, "condition"));
+		d.param = int(ComputeJsonNumber(c, "param"));
 		out.push_back(d);
 	}
 	return true;
@@ -60,7 +42,7 @@ bool ReadConditions(const JsonValue *arr, std::vector<ConditionDef> &out, std::s
 // [Doruk-Aksoy] Reads an anim's frames, each a picture and how long it shows.
 bool ReadFrames(const JsonValue &a, Anim &anim, int ticRate, std::string &error, const std::string &where)
 {
-	const JsonValue *frames = ArrayOf(a, "frames");
+	const JsonValue *frames = ComputeJsonArray(a, "frames");
 	if (frames == nullptr || frames->items.empty())
 	{
 		error = "No frames defined for " + where;
@@ -70,10 +52,10 @@ bool ReadFrames(const JsonValue &a, Anim &anim, int ticRate, std::string &error,
 	{
 		if (f.kind != JsonValue::Kind::Object) continue;
 		Frame frame;
-		frame.type = unsigned(NumberOf(f, "type"));
-		frame.duration = ComputeInterFrameTics(NumberOf(f, "duration"), ticRate);
-		frame.maxDuration = ComputeInterFrameTics(NumberOf(f, "maxduration"), ticRate);
-		frame.image = StringOf(f, "image");
+		frame.type = unsigned(ComputeJsonNumber(f, "type"));
+		frame.duration = ComputeInterFrameTics(ComputeJsonNumber(f, "duration"), ticRate);
+		frame.maxDuration = ComputeInterFrameTics(ComputeJsonNumber(f, "maxduration"), ticRate);
+		frame.image = ComputeJsonString(f, "image");
 		if (frame.image.empty())
 		{
 			error = "No image defined for frame " + std::to_string(anim.frames.size() + 1) + ", " + where;
@@ -105,7 +87,7 @@ bool ComputeInterlevelRead(const std::string &text, const std::string &lumpName,
 	JsonValue doc;
 	if (!json::ComputeJsonParse(text, doc, error))
 		return false;
-	if (StringOf(doc, "type") != "interlevel")
+	if (ComputeJsonString(doc, "type") != "interlevel")
 	{
 		error = "Interlevel lump " + lumpName + " is not interlevel!";
 		return false;
@@ -117,20 +99,20 @@ bool ComputeInterlevelRead(const std::string &text, const std::string &lumpName,
 		return false;
 	}
 
-	out.music = StringOf(*data, "music");
+	out.music = ComputeJsonString(*data, "music");
 	if (out.music.empty())
 	{
 		error = "No music lump specified for intermission animation " + lumpName + "!";
 		return false;
 	}
-	out.background = StringOf(*data, "backgroundimage");
+	out.background = ComputeJsonString(*data, "backgroundimage");
 	if (out.background.empty())
 	{
 		error = "No background image specified for intermission animation " + lumpName + "!";
 		return false;
 	}
 
-	const JsonValue *layers = ArrayOf(*data, "layers");
+	const JsonValue *layers = ComputeJsonArray(*data, "layers");
 	if (layers == nullptr) return true;
 	if (layers->items.empty())
 	{
@@ -143,10 +125,10 @@ bool ComputeInterlevelRead(const std::string &text, const std::string &lumpName,
 		out.layers.emplace_back();
 		Layer &layer = out.layers.back();
 		const std::string inLayer = "layer " + std::to_string(out.layers.size()) + " in lump " + lumpName;
-		if (!ReadConditions(ArrayOf(l, "conditions"), layer.conditions, error, inLayer))
+		if (!ReadConditions(ComputeJsonArray(l, "conditions"), layer.conditions, error, inLayer))
 			return false;
 
-		const JsonValue *anims = ArrayOf(l, "anims");
+		const JsonValue *anims = ComputeJsonArray(l, "anims");
 		if (anims == nullptr) continue;
 		if (anims->items.empty())
 		{
@@ -159,9 +141,9 @@ bool ComputeInterlevelRead(const std::string &text, const std::string &lumpName,
 			layer.anims.emplace_back();
 			Anim &anim = layer.anims.back();
 			const std::string inAnim = "anim " + std::to_string(layer.anims.size()) + ", " + inLayer;
-			anim.x = int(NumberOf(a, "x"));
-			anim.y = int(NumberOf(a, "y"));
-			if (!ReadConditions(ArrayOf(a, "conditions"), anim.conditions, error, inAnim))
+			anim.x = int(ComputeJsonNumber(a, "x"));
+			anim.y = int(ComputeJsonNumber(a, "y"));
+			if (!ReadConditions(ComputeJsonArray(a, "conditions"), anim.conditions, error, inAnim))
 				return false;
 			if (!ReadFrames(a, anim, ticRate, error, inAnim))
 				return false;

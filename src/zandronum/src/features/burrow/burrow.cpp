@@ -12,6 +12,7 @@
 #include "r_sky.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"
 
 #include <algorithm>
 #include <cmath>
@@ -170,7 +171,7 @@ FTextureID FaceTexture(const Flight &f, const std::vector<Cell> &cells, const st
 	return sd->GetTexture(part);
 }
 
-// [MGOOOOOO] The missile at the impact, its box put back between its floor and ceiling where a sub-step already pressed it past one.
+// [MGOOOOOO] The missile at the impact, which features/plane-impact puts where it first touched a floor or ceiling, its box put back between them where that spot was refused.
 Flight FlightOf(const AActor *mo)
 {
 	Flight f;
@@ -331,13 +332,13 @@ void Finish(AActor *mo)
 		mo->SetState(mo->SpawnState);
 }
 
-// [MGOOOOOO] The part of the missile in the open strikes what it touches, as a flying missile would, exploding at the point of its run nearest what it struck where its column is not enclosed: true when it did.
-bool Strike(AActor *mo)
+// [MGOOOOOO] The part of the missile in the open meets what it touches, as a flying missile would, a rip entering its Rip state, and on the server a strike explodes it at the point of its run nearest what it struck where its column is not enclosed: true when it exploded or its Rip state destroyed it.
+bool Strike(AActor *mo, bool authority)
 {
 	FCheckPosition tm(!!(mo->flags2 & MF2_RIP));
 	mo->BlockingMobj = NULL;
-	if (P_CheckPosition(mo, mo->x, mo->y, tm, true) || mo->BlockingMobj == NULL)
-		return false;
+	if (P_CheckPosition(mo, mo->x, mo->y, tm, true) || mo->BlockingMobj == NULL || !authority)
+		return P_EnterRipState(mo, tm);
 	AActor *hit = mo->BlockingMobj;
 	const BurrowRun &run = mo->Ext().BurrowRun;
 	const fixed_t x = Fix(run.flight.x), y = Fix(run.flight.y);
@@ -489,7 +490,7 @@ bool Tick(AActor *mo)
 	}
 	Place(mo, run.flight, rt.u);
 	Show(ext, rt);
-	if (authority && ComputeBurrowChecksThings(rt.phase) && Strike(mo))
+	if (ComputeBurrowChecksThings(rt.phase, authority, (mo->flags2 & MF2_RIP) != 0) && Strike(mo, authority))
 		return !(mo->ObjectFlags & OF_EuthanizeMe);
 	if (startsOut && !EnterState(mo, true))
 		return false;
@@ -591,6 +592,33 @@ double Probe(AActor *mo, double distance, double angle, double pitch, int surfac
 	BuildCells(mo->x, mo->y, mo->Sector, f, uMax, cells, crossings);
 	return ComputeProbeAnswer(f, ComputeBurrowPath(f, cells, uMax, r));
 }
+
+// [MGOOOOOO] A snapshot mirror's flight from pos at vel: whether it meets, within tics, a face its missile does not get through, read from the hidden legacy copy's count and properties below level 3 (ComputeStoppedAhead).
+static bool MirrorStopsAhead(AActor *mirror, const fixed_t pos[3], const fixed_t vel[3], double tics)
+{
+	const AActor *behind = zx::netsnapshot::ActorBehindMirror(mirror);
+	const ZxActorExt &ext = (behind != NULL ? behind : mirror)->Ext();
+	Flight f = FlightOf(mirror);
+	f.x = Dbl(pos[0]);
+	f.y = Dbl(pos[1]);
+	f.z = Dbl(pos[2]);
+	f.vx = Dbl(vel[0]);
+	f.vy = Dbl(vel[1]);
+	f.vz = Dbl(vel[2]);
+	Request r;
+	r.surfaces = ComputeBurrowSpent(ext.BurrowCount, ext.BurrowsDone) ? SURF_None : Surfaces(mirror);
+	r.maxDistance = Dbl(ext.BurrowDistance);
+	r.approach = tics;
+	r.roomAt = RoomAlong(mirror, f);
+	const double uMax = ComputeTraceReach(f, r);
+	std::vector<Cell> cells;
+	std::vector<Crossing> crossings;
+	BuildCells(pos[0], pos[1], P_PointInSector(pos[0], pos[1]), f, uMax, cells, crossings);
+	return ComputeStoppedAhead(f, cells, uMax, r, (mirror->fua_flags & FUAF_BURROWDEADENDS) != 0);
+}
+
+// [MGOOOOOO] net-snapshot asks this of a burrowing mirror's flight, so it need not know burrow.
+static const bool s_stopsMirrors = (zx::netsnapshot::SetMirrorStopsAhead(&MirrorStopsAhead), true);
 
 FTextureID TextureOf(const AActor *mo, int face)
 {

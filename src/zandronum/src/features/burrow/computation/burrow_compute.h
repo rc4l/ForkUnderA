@@ -161,8 +161,8 @@ Phase ComputeBurrowPhase(const Timeline &tl, double t);
 // [MGOOOOOO] How far the centre is past the face it sinks into (or, coming out, short of the face it leaves) along its path, negative on the open side.
 double ComputeBurrowDepth(const Flight &f, const Plan &p, Phase phase, double u);
 
-// [MGOOOOOO] Whether the missile strikes what it touches in this phase: in every phase of a run, as part of it is in the open sinking in, coming out, or crossing a gap too narrow for it.
-bool ComputeBurrowChecksThings(Phase phase);
+// [MGOOOOOO] Whether the missile walks what it touches in this phase: in every phase of a run, as part of it is in the open sinking in, coming out, or crossing a gap too narrow for it, on the server, which strikes, and on a client only for a ripper, whose rips there are its own as in flight.
+bool ComputeBurrowChecksThings(Phase phase, bool authority, bool rips);
 
 // [MGOOOOOO] Whether a mover passes a thing because both are burrowing: wherever two burrowers meet, one of them is inside the solid, and nothing there strikes or is struck.
 bool ComputeRunsPass(bool moverBurrows, bool thingBurrows);
@@ -175,6 +175,9 @@ bool ComputeEnclosed(const Cell &c, double x, double y, double zb, double height
 
 // [MGOOOOOO] Where a struck missile explodes: the parameter between its impact and its way out, along the cells its path crosses, at which its box's middle passes nearest the middle (x, y, z) of what it struck with its column not enclosed, a hair into the open when that is at a face, or the nearest of all when no point is open.
 double ComputeStrikeParam(const Flight &f, const Plan &p, const std::vector<Cell> &cells, double x, double y, double z);
+
+// [MGOOOOOO] Whether a missile flying f from the open meets, within r.approach tics, a face it does not get through (refused, or a dead end unless deadEnds digs it), where a snapshot mirror must stop as the server's does; false from inside the solid, where the server's is mid-run.
+bool ComputeStoppedAhead(const Flight &f, const std::vector<Cell> &cells, double uMax, const Request &r, bool deadEnds);
 
 // [MGOOOOOO] A running burrow as its actor keeps it: the flight and plan it follows, its timeline and time on it, and its RUN_ flags.
 struct BurrowRun

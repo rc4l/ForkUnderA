@@ -10,6 +10,7 @@
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
 #include "features/net-snapshot/capture.h" // [Kaori-Chani] the trail, left to clients
+#include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
 
 
 IMPLEMENT_CLASS(AFastProjectile)
@@ -148,6 +149,10 @@ void AFastProjectile::Tick ()
 					return;
 				}
 
+				// [MGOOOOOO] features/plane-impact: it ends where this sub-step first touched the floor, burrowing in or exploding.
+				const zx::planeimpact::StrikeScope fuaStrike(this, false, z - zfrac, z, xfrac, yfrac);
+				zx::planeimpact::Place(this);
+
 				// [MGOOOOOO] features/burrow: one that can burrow the floor goes in from its surface.
 				if (zx::burrow::TryBegin(this))
 					return;
@@ -169,6 +174,10 @@ void AFastProjectile::Tick ()
 					Destroy ();
 					return;
 				}
+
+				// [MGOOOOOO] features/plane-impact: it ends where this sub-step first touched the ceiling, burrowing in or exploding.
+				const zx::planeimpact::StrikeScope fuaStrike(this, true, z - zfrac, z, xfrac, yfrac);
+				zx::planeimpact::Place(this);
 
 				// [MGOOOOOO] features/burrow: one that can burrow the ceiling goes in from its surface.
 				if (zx::burrow::TryBegin(this))
@@ -200,16 +209,8 @@ void AFastProjectile::Tick ()
 	// outside the blockmap iterator, for the same reason as in P_XYMovement. A fast projectile
 	// resets tm.LastRipped each sub-step and can therefore rip several times in one tic; the
 	// state is still entered only once, and the explode paths above have all returned already.
-	if (tm.RipStatePending && !(ObjectFlags & OF_EuthanizeMe))
-	{
-		FState *ripstate = FindState(NAME_Rip);
-		if (ripstate != NULL)
-		{
-			SetState(ripstate);
-			if (ObjectFlags & OF_EuthanizeMe)
-				return;
-		}
-	}
+	if (P_EnterRipState(this, tm))
+		return;
 
 	// Advance the state
 	if (tics != -1)

@@ -370,6 +370,8 @@ struct GhostWallTrace
 	int		thingTic;
 	unsigned int	stopperId;
 	bool	bStopperMirror;
+	// [MGOOOOOO] Whether its burrowing class meets a face ahead the server's missile stops at (SetMirrorStopsAhead).
+	bool	stopsAhead;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
@@ -2846,7 +2848,7 @@ static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 // [Kaori-Chani] What the walks below share: the mirror's path, its body, and whether it is a
 // projectile, which stops at actors, and meets lines; false where neither walk runs.
 static bool ghost_TracePath(const AActor * pActor, const SnapGhostPose & pose, SnapWallPath & path,
-	SnapBodyFlags & body, bool & bProjectile, bool & bLines)
+	SnapBodyFlags & body, bool & bProjectile, bool & bLines, bool bStopsAhead = false)
 {
 	const AActor * const def = pActor->GetDefault();
 	// [Kaori-Chani] The mirror's own size, which SIZE and a crouch set, not the class's.
@@ -2860,7 +2862,8 @@ static bool ghost_TracePath(const AActor * pActor, const SnapGhostPose & pose, S
 		(def->BounceFlags & BOUNCE_MBF) != 0, (def->flags3 & MF3_ISMONSTER) != 0, pose.misc);
 	// [Kaori-Chani] A class that burrows walls goes through one, as the server's missile does, but
 	// still stops at an actor.
-	bLines = (def->fua_flags & FUAF_CANBURROWWALLS) == 0;
+	// [MGOOOOOO] Unless the server's stops at a face ahead (refused, too thick, its burrows spent).
+	bLines = !ComputeMirrorBurrows((def->fua_flags & FUAF_CANBURROWWALLS) != 0, bStopsAhead);
 	body.bNoBlockMonst = (def->flags3 & MF3_NOBLOCKMONST) != 0;
 	body.bFloat = (def->flags & MF_FLOAT) != 0;
 	body.bCeilingHugger = (def->flags3 & MF3_CEILINGHUGGER) != 0;
@@ -2894,13 +2897,13 @@ static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror
 // How far an extrapolated ghost goes before its box touches a wall, negative
 // if nothing blocks within its cap (ghostactor.md).
 // [Kaori-Chani] The lines come from its swept box, so one the box clips beside its centre counts.
-static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose)
+static float ghost_WallStop(const AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
 {
 	const double F = 65536.0;
 	SnapWallPath path;
 	SnapBodyFlags body;
 	bool bProjectile = false, bLines = false;
-	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
+	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines, bStopsAhead) == false)
 		|| (bLines == false))
 		return -1.0f;
 	++g_wallTraces;
@@ -4052,6 +4055,24 @@ static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 	pMirror->floorz = floorz;
 }
 
+// [MGOOOOOO] Who tells whether a burrowing mirror's flight meets a face the server's missile stops at (SetMirrorStopsAhead).
+static zx::netsnapshot::MirrorStopsAheadFn g_mirrorStopsAhead = NULL;
+
+void zx::netsnapshot::SetMirrorStopsAhead(MirrorStopsAheadFn stops)
+{
+	g_mirrorStopsAhead = stops;
+}
+
+// [MGOOOOOO] Whether an extrapolated mirror of a burrowing class meets, within its cap, a face the server's missile stops at, asked once a record.
+static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
+{
+	if (!(pActor->GetDefault()->fua_flags & FUAF_CANBURROW) || (g_mirrorStopsAhead == NULL))
+		return false;
+	const fixed_t pos[3] = { pose.ox, pose.oy, pose.oz };
+	const fixed_t vel[3] = { pose.vx, pose.vy, pose.vz };
+	return g_mirrorStopsAhead(pActor, pos, vel, (double)pose.exCapMS * TICRATE / 1000.0);
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -4397,6 +4418,8 @@ void zx::netsnapshot::GhostFrame()
 
 		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines swept once a
 		// record, its actors once a tic, and the actor it stops at met again each frame.
+		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
+		bool bStopsAhead = false;
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
 		{
 			GhostWallTrace & wt = g_wallTrace[id];
@@ -4410,8 +4433,10 @@ void zx::netsnapshot::GhostFrame()
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
 				wt.capMS = (WORD)pose.exCapMS;
-				wt.lineStop = ghost_WallStop(pActor, pose);
+				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
+				wt.lineStop = ghost_WallStop(pActor, pose, wt.stopsAhead);
 			}
+			bStopsAhead = wt.stopsAhead;
 			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
 				wt.stopperId != 0);
 			if (walk == SNAPSTOP_MEET)
@@ -4467,11 +4492,12 @@ void zx::netsnapshot::GhostFrame()
 
 		// [Kaori-Chani] Neither clamp below holds a class that burrows that plane, as the
 		// server's goes through it.
+		// [MGOOOOOO] Unless the server's stops at a face ahead.
 		const int burrows = pActor->GetDefault()->fua_flags;
 		// The pose of a descending extrapolated ghost stops at its sector's
 		// floor plane, 3D floors and step-ups ignored.
 		fixed_t useZ = pose.z;
-		if (pose.extrapolated && (pose.z < pActor->z) && !(burrows & FUAF_CANBURROWFLOORS))
+		if (pose.extrapolated && (pose.z < pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWFLOORS) != 0, bStopsAhead))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)
@@ -4482,7 +4508,7 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 		// And the ceiling, for a rising one: the floor clamp mirrored.
-		else if (pose.extrapolated && (pose.z > pActor->z) && !(burrows & FUAF_CANBURROWCEILINGS))
+		else if (pose.extrapolated && (pose.z > pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead))
 		{
 			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
 			if (pSec != NULL)

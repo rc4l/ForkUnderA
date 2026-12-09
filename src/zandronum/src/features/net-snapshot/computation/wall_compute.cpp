@@ -162,6 +162,11 @@ bool zx::netsnapshot::ComputeLineFlagsBlock(const SnapLineFlags& l, const SnapBo
 	return false;
 }
 
+bool zx::netsnapshot::ComputeMirrorBurrows(bool bClassBurrows, bool bStopsAhead)
+{
+	return bClassBurrows && !bStopsAhead;
+}
+
 bool zx::netsnapshot::ComputeOpeningBlocks(const SnapBodyFlags& b, double top, double bottom, double z)
 {
 	const double h = b.height;

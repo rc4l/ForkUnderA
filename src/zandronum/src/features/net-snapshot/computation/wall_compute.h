@@ -89,6 +89,9 @@ bool ComputeWallPath(fixed_t vx, fixed_t vy, unsigned int exCapMS, fixed_t radiu
 // MBF bouncer, or a non-monster whose wire bits flag it a missile.
 bool ComputeWallProjectile(bool bMissile, bool bBounceMBF, bool bMonster, WORD misc);
 
+// [MGOOOOOO] Whether an extrapolated mirror goes through a wall, floor or ceiling as the server's burrowing missile does: its class burrows that surface and no face ahead stops the server's (features/burrow).
+bool ComputeMirrorBurrows(bool bClassBurrows, bool bStopsAhead);
+
 // [Kaori-Chani] Where the path's centre crosses the segment from (x1, y1) along (lx, ly), within
 // its trace, false if it never does.
 bool ComputeCentreCrossing(const SnapWallPath& p, double x1, double y1, double lx, double ly,
