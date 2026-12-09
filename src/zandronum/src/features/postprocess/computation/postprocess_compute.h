@@ -146,9 +146,11 @@ struct DeclarationPart
 	std::string text;
 	bool texture = false;
 	std::string material;
+	std::string light;	// [Doruk-Aksoy] A light definition's name, which A_AttachLightDef may name (features/attach-light).
+	bool clearLights = false;	// [Doruk-Aksoy] A `clearlights`, which forgets every light defined before it.
 };
 
-// [Doruk-Aksoy] A GLDEFS lump's includes, post-process blocks and texture blocks' fua_ lines in order, everything else skipped, for a server that has no renderer to read the rest.
+// [Doruk-Aksoy] A GLDEFS lump's includes, post-process blocks, texture blocks' fua_ lines and light names in order, everything else skipped, for a server that has no renderer to read the rest.
 std::vector<DeclarationPart> ComputePostProcessDeclarations(const std::string &lump);
 
 // [Doruk-Aksoy] Whether `shader` runs at tic `now` for the console player, and the tic it went on: the player's own entry over everyone's, over the declaration's Enabled from the level's start.

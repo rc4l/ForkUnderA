@@ -25,6 +25,9 @@ export const CVARINFO = `server string ${CVARINFO_NAME} = "user_n";\nserver stri
   + `nosave int ${CVARINFO_NOSAVE} = 4;\nserver cheat int ${CVARINFO_CHEAT} = 3;\nserver string ${CVARINFO_COLOUR} = "ff 00 00";\n`;
 // [Doruk-Aksoy] A skill with UZDoom's HealthFactor and ArmorFactor, each read after its '=' (uzdoom@f7cdb28eac), and a list menu of UZDoom's Size and coloured StaticText.
 export const MAPINFO = 'skill zxfactors\n{\n\tName = "ZX factors"\n\tHealthFactor = 0.5\n\tArmorFactor = 0.5\n}\n';
+// [Doruk-Aksoy] The GLDEFS light the attachlight check attaches by name.
+export const ATTACH_DEF = "ZXATTACHDEF";
+export const GLDEFS = `pointlight ${ATTACH_DEF}\n{\n\tcolor 0 1 0\n\tsize 40\n}\n`;
 export const MENUDEF = 'ListMenu "ZxSizedMenu"\n{\n\tSize 640, 400\n\tStaticText 320, 40, "ZX sized", Gold\n\tPosition 260, 120\n\tTextItem "Back", "b", "MainMenu"\n}\n';
 
 // [Doruk-Aksoy] An actor written a line each: its properties, then its Spawn states, a label being a line ending in a colon.
@@ -745,6 +748,11 @@ export const CHECKS = [
   { id: "flagreads", what: "b<FLAG> reads", props: ["+SHOOTABLE", "+DONTTHRUST"],
     states: [jumpIf(all("bSHOOTABLE", "bDONTTHRUST", "!bNOBLOCKMAP", "bNOGRAVITY == 1", "bSolid == 0"))] },
   { id: "globals", what: "gametic, multiplayer, consoleplayer, GameTicRate", states: ["TNT1 A 1", jumpIf(all("gametic > 0", "multiplayer >= 0", "consoleplayer >= 0", "GameTicRate == 35"))] },
+  // [Doruk-Aksoy] uzdoom@1dcbe43d95: a GLDEFS light attached is true and an undefined one false, a direct light true, a removal true once and false for an id not attached.
+  { id: "attachlight", what: "A_AttachLightDef, A_AttachLight and A_RemoveLight's results", vars: ["var int user_n;"],
+    states: [`TNT1 A 0 { if (A_AttachLightDef("a", "${ATTACH_DEF}")) { user_n = 1; } if (!A_AttachLightDef("b", "ZXNOSUCHLIGHT")) { user_n += 2; } `
+      + 'if (A_AttachLight("c", 0, "ff 00 00", 32, 32)) { user_n += 4; } if (A_RemoveLight("a")) { user_n += 8; } if (!A_RemoveLight("a")) { user_n += 16; } '
+      + 'if (!A_RemoveLight("b")) { user_n += 32; } }', jumpIf("user_n == 63")] },
 ];
 
 export const checkClass = (c) => `ZxChk_${c.id}`;
@@ -870,7 +878,7 @@ export function buildMap({ withFua = true } = {}) {
 export function buildDecorateUzdoomPk3({ withFua = true } = {}) {
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap({ withFua }), { behavior: behavior({ withFua }) })) },
     { name: "decorate.txt", data: buildDecorate({ withFua }) }, { name: "cvarinfo.txt", data: CVARINFO }, { name: "mapinfo.txt", data: MAPINFO },
-    { name: "menudef.txt", data: MENUDEF }]);
+    { name: "menudef.txt", data: MENUDEF }, { name: "gldefs.txt", data: GLDEFS }]);
 }
 
 // [Doruk-Aksoy] What is wrong with one world's actors: a check with no marker or a fail marker, and the translation and scale checks read off their rows.

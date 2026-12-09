@@ -104,6 +104,7 @@
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] ComputeRailgunExtended
 #include "features/burrow/burrow.h"   // [MGOOOOOO] the burrow properties SetThingProperty carries
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FuaThingStick's WireStick, and StickHostAlpha on SetThingProperty
+#include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -589,6 +590,47 @@ void SERVERCOMMANDS_FuaThingStick( AActor *pActor, const zx::sticky::WireStick &
 	command.SetOffsetZ( stick.oz );
 	command.SetAngle( static_cast<int>( stick.angle ));
 	command.SetTics( stick.tics );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/attach-light: a light DECORATE attached by id, its GLDEFS name or its own type, colour, sizes and flags.
+void SERVERCOMMANDS_FuaThingUserLight( AActor *pActor, const zx::attachlight::UserLight &light, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	// [Doruk-Aksoy] features/net-snapshot: not sent for an actor the snapshot carries instead, as SetThingViewAngles.
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaThingUserLight command;
+	command.SetActor( pActor );
+	command.SetId( FName( ENamedName( light.id )).GetChars( ));
+	command.SetDef( light.def != NAME_None ? FName( ENamedName( light.def )).GetChars( ) : "" );
+	command.SetType( light.type );
+	command.SetColor( static_cast<int>( light.color ));
+	command.SetRadius1( light.radius1 );
+	command.SetRadius2( light.radius2 );
+	command.SetFlags( light.flags );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/attach-light: A_RemoveLight's id.
+void SERVERCOMMANDS_FuaRemoveThingUserLight( AActor *pActor, const char *id, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE ))
+		return;
+
+	if ( EnsureActorHasNetID( pActor ) == false )
+		return;
+
+	ServerCommands::FuaRemoveThingUserLight command;
+	command.SetActor( pActor );
+	command.SetId( id );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

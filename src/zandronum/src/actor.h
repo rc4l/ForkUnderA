@@ -63,6 +63,7 @@
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
+#include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 
 struct subsector_t;
@@ -1060,6 +1061,7 @@ struct ZxActorExt
 	fixed_t PrevPitch = 0, PrevScaleX = 65536, PrevScaleY = 65536, PrevAlpha = 65536;	// [Doruk-Aksoy] Its pitch, scale and alpha at the start of tic ShownStartTic, kept unsaved only while a flag interpolates them (features/decorate-uzdoom/spritelook)
 	int ShownStartTic = -2;
 	TArray<zx::decorateuzdoom::ExactValue> FuaExact;	// [Doruk-Aksoy] What DECORATE last wrote to each block-assignable NativeField, empty until it writes one (features/decorate-uzdoom/exactvalues)
+	TArray<zx::attachlight::UserLight> UserLights;	// [Doruk-Aksoy] uzdoom@1dcbe43d95: the lights A_AttachLightDef and A_AttachLight gave it by id, in the order they were first attached (features/attach-light)
 
 	// [MGOOOOOO] features/burrow: the four properties (BurrowDistance's base default of 128 as raw 16.16), what DECORATE and ACS read of a running burrow, and the run itself.
 	fixed_t BurrowDistance = 128 * 65536;

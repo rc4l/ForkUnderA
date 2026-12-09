@@ -310,6 +310,26 @@ TEST(PostProcess, AServerReadsAMaterialsUniformLines)
 	EXPECT_EQ("{ }", parts[1].text);
 }
 
+// [Doruk-Aksoy] Each light block gives its name alone, a clearlights marks where earlier names are forgotten, and a light word inside a block or as a quoted name is no definition.
+TEST(PostProcess, AServerReadsLightNamesAndClearLights)
+{
+	const std::vector<DeclarationPart> parts = ComputePostProcessDeclarations(
+		"PointLight ZXRED { color 1 0 0 size 64 }\nobject ZxThing { frame ZXTH { light ZXRED } }\n\"pulselight\"\n"
+		"clearlights\nFLICKERLIGHT2 zxflick { size 4 }\nsectorlight ZXSEC { }\npulselight ZXP { }\nflickerlight ZXF { }\nclearlights");
+	ASSERT_EQ(7u, parts.size());
+	EXPECT_EQ("ZXRED", parts[0].light);
+	EXPECT_FALSE(parts[0].include || parts[0].texture || parts[0].clearLights);
+	EXPECT_TRUE(parts[0].material.empty() && parts[0].text.empty());
+	EXPECT_TRUE(parts[1].clearLights);
+	EXPECT_TRUE(parts[1].light.empty());
+	EXPECT_EQ("zxflick", parts[2].light);
+	EXPECT_EQ("ZXSEC", parts[3].light);
+	EXPECT_EQ("ZXP", parts[4].light);
+	EXPECT_EQ("ZXF", parts[5].light);
+	EXPECT_TRUE(parts[6].clearLights);
+	EXPECT_TRUE(ComputePostProcessDeclarations("pointlight").empty());
+}
+
 // [Doruk-Aksoy] A texture block cut short gives what it has, and one with no brace or a name with nothing after it gives nothing.
 TEST(PostProcess, ACutTextureBlockGivesWhatItHas)
 {
@@ -330,7 +350,7 @@ TEST(PostProcess, ACutTextureBlockGivesWhatItHas)
 	EXPECT_TRUE(ComputePostProcessDeclarations("HardwareShader X { \"fua_Name\" a }").empty());
 }
 
-// [Doruk-Aksoy] A server reads a lump's includes and post-process blocks in order, skipping every other block, comments and strings with braces in them.
+// [Doruk-Aksoy] A server reads a lump's includes, light names and post-process blocks in order, skipping every other block, comments and strings with braces in them.
 TEST(PostProcess, AServerReadsOnlyThePostProcessBlocks)
 {
 	const std::string lump =
@@ -344,12 +364,13 @@ TEST(PostProcess, AServerReadsOnlyThePostProcessBlocks)
 		"}\n"
 		"hardwareshader postprocess screen { Name \"vig\" Enabled }";
 	const std::vector<DeclarationPart> parts = ComputePostProcessDeclarations(lump);
-	ASSERT_EQ(3u, parts.size());
-	EXPECT_TRUE(parts[0].include);
-	EXPECT_EQ("lights/more.txt", parts[0].text);
-	EXPECT_FALSE(parts[1].include);
-	EXPECT_EQ(" scene\n{\n\tName \"fire\" // brace } in a comment\n\tShader \"s/a\\\"b{.fp\" 330\n\tUniform vec3 c\n}", parts[1].text);
-	EXPECT_EQ(" screen { Name \"vig\" Enabled }", parts[2].text);
+	ASSERT_EQ(4u, parts.size());
+	EXPECT_EQ("L", parts[0].light);
+	EXPECT_TRUE(parts[1].include);
+	EXPECT_EQ("lights/more.txt", parts[1].text);
+	EXPECT_FALSE(parts[2].include);
+	EXPECT_EQ(" scene\n{\n\tName \"fire\" // brace } in a comment\n\tShader \"s/a\\\"b{.fp\" 330\n\tUniform vec3 c\n}", parts[2].text);
+	EXPECT_EQ(" screen { Name \"vig\" Enabled }", parts[3].text);
 }
 
 // [Doruk-Aksoy] What a broken lump leaves: an include with no name, a block cut short, an unclosed string or comment, and a last word.

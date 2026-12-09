@@ -10,6 +10,7 @@ class AActor;
 struct FState;
 struct MoveThingData;
 namespace zx { namespace sticky { struct WireStick; } }
+namespace zx { namespace attachlight { struct UserLight; } }
 
 namespace zx { namespace netreplication {
 
@@ -70,6 +71,12 @@ void SendThingStick(AActor *actor, const zx::sticky::WireStick &stick, int clien
 
 // [MGOOOOOO] features/sticky: an actor let go, on a server: its place and velocity exactly to every client.
 void SendUnstuck(AActor *actor);
+
+// [Doruk-Aksoy] features/attach-light: a light attached by id, on a server: to every client, or to `client` alone when it is not negative; never for a client-side actor.
+void SendUserLight(AActor *actor, const zx::attachlight::UserLight &light, int client);
+
+// [Doruk-Aksoy] features/attach-light: the light attached by `id` taken off, on a server: to every client.
+void SendUserLightRemoved(AActor *actor, const char *id);
 
 // [Doruk-Aksoy] A walker whose direction a server's AI dropped (MBF's smart move), on a server: its place and direction to every client.
 void SendWalkerTurned(AActor *actor);

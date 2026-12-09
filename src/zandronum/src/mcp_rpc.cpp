@@ -55,6 +55,7 @@
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
+#include "features/dynlights/dynlight.h"	// [Doruk-Aksoy] ADynamicLight, a light row's light
 #include "features/net-session/netrole.h"
 #include "features/net-protocol/lineflags.h"
 #include "mcp_sample.h"
@@ -846,6 +847,18 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.gravity = FIXED2DBL( mo->gravity );
 				r.roll = (double)(int)mo->roll * ( 360.0 / 4294967296.0 );
 				r.viewAlpha = FIXED2DBL( zx::sticky::ViewerAlpha( mo, viewCamera ));
+				// [Doruk-Aksoy] A dynamic light's own colour, sizes, type and spot (features/attach-light's tests read them).
+				if ( mo->IsKindOf( RUNTIME_CLASS( ADynamicLight )))
+				{
+					const ADynamicLight *dl = static_cast<const ADynamicLight *>( mo );
+					r.light.set = true;
+					r.light.red = dl->args[LIGHT_RED]; r.light.green = dl->args[LIGHT_GREEN]; r.light.blue = dl->args[LIGHT_BLUE];
+					r.light.size1 = dl->m_intensity[0]; r.light.size2 = dl->m_intensity[1];
+					r.light.type = dl->lighttype;
+					r.light.spot = dl->IsSpot();
+					r.light.spotPitchSet = dl->spotPitchSet;
+					r.light.spotPitch = dl->spotPitch;
+				}
 				rows.push_back( r );
 		};
 		if ( InLevel() )
