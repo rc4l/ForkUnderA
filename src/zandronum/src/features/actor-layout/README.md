@@ -43,7 +43,8 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   every spawn writes them.
 - **Rare fields** (`ZxActorExt` in `actor.h`, 232 bytes): Strife's conversation, accuracy, stamina and tag; team, score
   and invasion fields; poison; ripper levels and ledger; the decal generator, start health, respawn count, fill colour,
-  weapon special and fixed colormap; the dynamic lights and `fua_Material` name. `FuaExt` points at the class defaults'
+  weapon special and fixed colormap; the dynamic lights and `fua_Material` name; DamageFactor, DamageMultiply,
+  PainThreshold and DefThreshold, which only dealing or taking damage reads. `FuaExt` points at the class defaults'
   block until the actor writes one of them: `Ext()` reads, `ExtW()` copies the block for this actor on the first write,
   and `SetExt()` writes only a value the actor does not already read, so spawn-time writes of the default make nothing.
   Every class's defaults own their block (`OwnExt` after `dobjtype.cpp`'s copy), so a later decal or DeHackEd write to a
