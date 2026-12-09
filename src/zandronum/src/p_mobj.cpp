@@ -2454,6 +2454,17 @@ bool P_SeekerMissile (AActor *actor, angle_t thresh, angle_t turnMax, bool preci
 	return true;
 }
 
+// [MGOOOOOO] features/ripper: a +USERIPSTATE projectile's Rip state, which PIT_CheckThing leaves pending until its mover is out of the blockmap walk, entered once; true when entering it destroyed the projectile.
+bool P_EnterRipState (AActor *mo, const FCheckPosition &tm)
+{
+	if (!tm.RipStatePending || (mo->ObjectFlags & OF_EuthanizeMe))
+		return false;
+	FState *ripstate = mo->FindState(NAME_Rip);
+	if (ripstate == NULL)
+		return false;
+	mo->SetState(ripstate);
+	return (mo->ObjectFlags & OF_EuthanizeMe) != 0;
+}
 
 //
 // P_XYMovement
@@ -2973,16 +2984,8 @@ explode:
 	// several sub-steps, which matches the once-per-tic cadence of rip damage itself. Every
 	// missile-explode path above returns early, so a projectile that detonated during this move
 	// never reaches here and cannot have its Death state overwritten.
-	if (tm.RipStatePending && !(mo->ObjectFlags & OF_EuthanizeMe))
-	{
-		FState *ripstate = mo->FindState(NAME_Rip);
-		if (ripstate != NULL)
-		{
-			mo->SetState(ripstate);
-			if (mo->ObjectFlags & OF_EuthanizeMe)
-				return oldfloorz;
-		}
-	}
+	if (P_EnterRipState(mo, tm))
+		return oldfloorz;
 
 	// Friction
 

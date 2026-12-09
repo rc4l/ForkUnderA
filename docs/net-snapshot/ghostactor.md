@@ -138,11 +138,14 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its class's flags (`ghost_WallStop`, traced once per record), except a class that burrows walls
-   (`FUAF_CANBURROWWALLS`), as the server's missile goes through; every pose then passes through
+   (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless features/burrow, asked once a
+   record through the hook `burrow.cpp` installs with `SetMirrorStopsAhead`, says the flight meets a face
+   the server's stops at (refused, too thick, its burrows spent, the count read from the hidden copy through
+   `ActorBehindMirror`; `ComputeMirrorBurrows`); every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
-   `FUAF_CANBURROWCEILINGS`). A ghost the smoothing leaves alone (held, outside the smoothed
+   `FUAF_CANBURROWCEILINGS`) and that answer found no face ahead to stop at. A ghost the smoothing leaves alone (held, outside the smoothed
    population) moves only on its first frame of each tic and the engine's tic interpolation slides
    it over the tic from where it stood, as stock slides an actor its tic moved; on every other ghost
    that interpolation is neutralised. The relink is skipped when nothing moved, and a relink, like
