@@ -31,6 +31,7 @@
 #include "features/zscript/compat/engine.h"
 #include "features/zscript/compat/printf.h"
 #include "features/zscript/utility/sc_man.h"
+#include "features/zscript/interface/standins.h"
 
 namespace zs {
 
@@ -7362,6 +7363,8 @@ bool FxGlobalVariable::RequestAddress(FCompileContext &ctx, bool *writable)
 FxExpression *FxGlobalVariable::Resolve(FCompileContext &ctx)
 {
 	CHECKRESOLVED();
+	// [rc4l] A mod's use of a global FUA's engine ignores is one of its load warnings.
+	NoteShadowAccess(membervar, ctx, ScriptPosition);
 	ValueType = membervar->Type;
 	return this;
 }
@@ -7679,6 +7682,8 @@ FxExpression *FxStructMember::Resolve(FCompileContext &ctx)
 {
 	CHECKRESOLVED();
 	SAFE_RESOLVE(classx, ctx);
+	// [rc4l] A mod's use of a field FUA's engine ignores is one of its load warnings.
+	NoteShadowAccess(membervar, ctx, ScriptPosition);
 
 	if (compileEnvironment.CheckSpecialMember)
 	{
@@ -9843,6 +9848,8 @@ FxExpression *FxVMFunctionCall::Resolve(FCompileContext& ctx)
 		delete this;
 		return nullptr;
 	}
+	// [rc4l] A mod's call to a native FUA stubs or refuses is one of its load warnings.
+	if (!FnPtrCall) NoteStubCall(Function->Variants[0].Implementation, ctx, ScriptPosition);
 	// This should never happen.
 	if (Self == nullptr && (Function->Variants[0].Flags & VARF_Method))
 	{

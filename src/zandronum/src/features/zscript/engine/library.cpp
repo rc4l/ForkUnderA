@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The engine's lumps as the compiler's source, FUA's script library compiled on first use, and fua_zs_eval.
+// [rc4l] The engine's lumps as the compiler's source, the loads from LoadActors and on first use, fua_zs_eval and fua_zs_warnings.
 
 #include "c_dispatch.h"
 #include "v_text.h"
 #include "w_wad.h"
+#include "network.h"
+#include <set>
 #include "features/zscript/engine/library.h"
 #include "features/zscript/compat/filesystem.h"
 #include "features/zscript/computation/evalsource_compute.h"
 #include "features/zscript/interface/eval.h"
 #include "features/zscript/interface/loader.h"
+#include "features/zscript/interface/loadreport.h"
 
 namespace zs {
 
@@ -25,22 +28,45 @@ struct WadLumps : LumpSource
 	void Read(int lump, void *dest) const override { Wads.ReadLump(lump, dest); }
 	FString FullName(int lump) const override { return Wads.GetLumpFullName(lump); }
 	FString ContainerName(int container) const override { return Wads.GetWadFullName(container); }
+	// [rc4l] Found as UZDoom's ParseScripts finds them, by the lump name ZSCRIPT.
+	std::vector<int> ScriptRoots() const override
+	{
+		std::vector<int> roots;
+		int lastlump = 0, lump;
+		while ((lump = Wads.FindLump("ZSCRIPT", &lastlump)) != -1) roots.push_back(lump);
+		return roots;
+	}
+	// [rc4l] Each mod lump a script includes is authenticated once, however often a load that skips a mod parses it again.
+	mutable std::set<int> Authenticated;
+	void Included(int lump) const override
+	{
+		if (Wads.GetLumpFile(lump) > 0 && Authenticated.insert(lump).second) NETWORK_AddLumpForAuthentication(lump);
+	}
 };
 
 WadLumps EngineLumps;
 
 } // namespace
 
+void LoadModScripts()
+{
+	SetLumpSource(&EngineLumps);
+	EngineLumps.Authenticated.clear();
+	for (int lump : EngineLumps.ScriptRoots())
+	{
+		if (Wads.GetLumpFile(lump) > 0)
+		{
+			LoadScripts();
+			return;
+		}
+	}
+}
+
 bool EnsureScriptLibrary()
 {
-	static int errors = -1;
-	if (errors >= 0) return errors == 0;
+	if (ScriptsLoaded()) return true;
 	SetLumpSource(&EngineLumps);
-	InitScriptSystem();
-	const int root = Wads.CheckNumForFullName("zscript.txt", 0);
-	errors = root < 0 ? 1 : CompileScriptLump(root);
-	if (errors == 0) errors = BuildScriptFunctions();
-	return errors == 0;
+	return LoadScripts();
 }
 
 } // namespace zs
@@ -59,4 +85,10 @@ DEV_MODE_CCMD (fua_zs_eval)
 		return;
 	}
 	zs::EvalLine(zs::ComputeEvalCommandLine(argv.args(), argv.argc(), argv[1]).c_str());
+}
+
+// [rc4l] Lists what each mod's ZScript met that FUA stubs, refuses or left out; the load's summary asks players to run it, so it is no dev-mode tool.
+CCMD (fua_zs_warnings)
+{
+	zs::PrintLoadWarnings();
 }

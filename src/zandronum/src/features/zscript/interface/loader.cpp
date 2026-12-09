@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] The order follows uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: PType::StaticInit after the classes, InitImports before the first lump, FunctionBuildList.Build after the last.
+// [rc4l] The order follows uzdoom@da81b347eaa009b5a88a1aaf1d4b9406ffacc05f: PType::StaticInit after the classes, InitImports before the first lump, FunctionBuildList.Build after the last; the teardown follows its PClass::StaticShutdown.
+
+#include <algorithm>
 
 #include "features/zscript/interface/loader.h"
 #include "features/zscript/compat/engine.h"
@@ -10,10 +12,50 @@
 #include "features/zscript/frontend/zcc_parser.h"
 #include "features/zscript/frontend/zcc_compile.h"
 #include "features/zscript/backend/vmbuilder.h"
+#include "features/zscript/interface/loadreport.h"
+#include "features/zscript/interface/standins.h"
 
 namespace zs {
 
 void InitImports();
+void ClearImports();
+
+namespace {
+
+bool Loaded = false;
+
+// [rc4l] Compiles one root, a parse that throws counting as one error at least.
+int CompileRoot(int lump)
+{
+	try
+	{
+		return CompileScriptLump(lump);
+	}
+	catch (CRecoverableError &err)
+	{
+		Printf(TEXTCOLOR_RED "%s\n", err.GetMessage());
+		return std::max(FScriptPosition::ErrorCounter, 1);
+	}
+}
+
+// [rc4l] Frees what a load made but its classes: the values in their defaults while the types still exist, then the functions, types and symbols.
+void FreeScriptData()
+{
+	FunctionBuildList.Discard();
+	for (auto p : PClass::FunctionPtrList) *p = nullptr;
+	PClass::FunctionPtrList.Clear();
+	PClass::bVMOperational = false;
+	for (auto cls : PClass::m_Types) cls->DestroyScriptValues();
+	ClearStandIns();
+	for (auto cls : PClass::m_Types) cls->ForgetScriptData();
+	VMFunction::DeleteAll();
+	ClearImports();
+	ClearTypes();
+	Namespaces.ReleaseSymbols();
+	ClassDataAllocator.FreeAllBlocks();
+}
+
+} // namespace
 
 void InitScriptSystem()
 {
@@ -45,10 +87,10 @@ int CompileScriptLump(int lump)
 	return FScriptPosition::ErrorCounter;
 }
 
-int BuildScriptFunctions()
+int BuildScriptFunctions(bool stubModBodies)
 {
 	FScriptPosition::ResetErrorCounter();
-	FunctionBuildList.Build();
+	FunctionBuildList.Build(stubModBodies);
 	if (FScriptPosition::ErrorCounter > 0)
 	{
 		Printf(TEXTCOLOR_RED "%d errors while building script functions\n", FScriptPosition::ErrorCounter);
@@ -60,6 +102,63 @@ int BuildScriptFunctions()
 void DiscardScriptFunctions()
 {
 	FunctionBuildList.Discard();
+}
+
+bool LoadScripts()
+{
+	const LumpSource *source = GetLumpSource();
+	const std::vector<int> roots = source != nullptr ? source->ScriptRoots() : std::vector<int>();
+	const unsigned int mark = PClass::m_Types.Size();
+	std::vector<int> skipped;
+	for (;;)
+	{
+		ClearLoadWarnings();
+		for (int lump : skipped) AddLoadWarning(fileSystem.GetFileContainer(lump), WarnKind::Skipped, fileSystem.GetFileFullName(lump, false), "");
+		InitScriptSystem();
+		int libraryErrors = 0;
+		bool haveLibrary = false;
+		int failed = -1;
+		for (int lump : roots)
+		{
+			if (std::find(skipped.begin(), skipped.end(), lump) != skipped.end()) continue;
+			const int errors = CompileRoot(lump);
+			if (fileSystem.GetFileContainer(lump) == 0)
+			{
+				haveLibrary = true;
+				libraryErrors += errors;
+			}
+			else if (errors > 0) failed = lump;
+			if (errors > 0) break;
+		}
+		if (!haveLibrary) libraryErrors++;
+		if (libraryErrors == 0 && failed < 0) libraryErrors = BuildScriptFunctions(true);
+		if (libraryErrors == 0 && failed < 0) break;
+
+		FreeScriptData();
+		PClass::StaticRemoveSince(mark);
+		if (failed < 0)
+		{
+			Printf(TEXTCOLOR_RED "FUA's script library did not compile, so no mod's ZScript is loaded.\n");
+			return false;
+		}
+		Printf(TEXTCOLOR_ORANGE "zscript: %s did not compile, so FUA leaves it out.\n", fileSystem.GetFileFullPath(failed).c_str());
+		skipped.push_back(failed);
+	}
+	Loaded = true;
+	PrintLoadSummaries();
+	return true;
+}
+
+void UnloadScripts()
+{
+	if (!Loaded) return;
+	FreeScriptData();
+	Loaded = false;
+}
+
+bool ScriptsLoaded()
+{
+	return Loaded;
 }
 
 } // namespace zs

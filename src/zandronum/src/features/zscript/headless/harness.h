@@ -21,6 +21,9 @@ namespace zs_harness
 	// [rc4l] The files of a directory on disk, named by their paths inside it, for a test that compiles a trial.
 	Files ReadDirectory(const std::string &dir);
 
+	// [rc4l] Restarts as the engine does, freeing every load and class, then loads the library and each named set of files as a mod after it; false when the library fails.
+	bool Reload(const std::vector<std::pair<std::string, Files>> &mods);
+
 	// [rc4l] Adds the files as the next container and compiles the named root lumps among them in order, then builds; returns the errors.
 	int Compile(const Files &files, const std::vector<std::string> &roots);
 

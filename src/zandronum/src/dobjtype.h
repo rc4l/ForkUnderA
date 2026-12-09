@@ -149,6 +149,8 @@ struct PClass
 	static void StaticInit ();
 	static void StaticShutdown ();
 	static void StaticFreeData (PClass *type);
+	// [rc4l] Frees the classes registered after the first mark ones, as a script load that fails takes back what it made.
+	static void StaticRemoveSince (unsigned int mark);
 	static void ClearRuntimeData();
 
 	// Per-class information -------------------------------------
@@ -207,6 +209,10 @@ struct PClass
 	void InitializeSpecials (void *addr, void *defaults, TArray<zs::FTypeAndOffset> PClass::* Inits);
 	void DestroySpecials (void *addr);
 	void DestroyMeta (void *addr);
+	// [rc4l] Destroys the script values in the class's defaults and meta, before every class forgets them with ForgetScriptData.
+	void DestroyScriptValues ();
+	// [rc4l] Forgets everything a script load gave the class, so the next load starts from the engine's registration.
+	void ForgetScriptData ();
 	void BuildArrayPointers ();
 	void BuildMapPointers ();
 	void BuildScriptPointers ();

@@ -847,6 +847,9 @@ struct FTypeTable
 
 extern FTypeTable TypeTable;
 
+// [rc4l] Frees every type, those the type table holds and those PType::StaticInit keeps outside it.
+void ClearTypes();
+
 // [rc4l] UZDoom's PClass::FindVirtualIndex, a free function here because FUA's PClass cannot name PFunction::Variant.
 int FindVirtualIndex(PClass *cls, FName name, PFunction::Variant *variant, PFunction *parentfunc, bool exactReturnType, bool ignorePointerReadOnly);
 

@@ -11,6 +11,7 @@ zstracker.py -- the ZScript functionality tracker: one row per piece of UZDoom's
   show     ID                           a row, with the UZDoom commits that touched its file and their commit-tracker status
   list     [PATTERN] [--status S] [--stale]   matching ids, one per line, with their status
   mark     PATTERN STATUS [--note TEXT] [--append]   set the verdict of every row whose id matches PATTERN (fnmatch)
+  registry [--apply]                    the statuses FUA's code decides, against the rows; --apply writes them into the rows
 
 `fuactl tracker zscript ...` runs this (through commit-tracker/tracker.py).
 """
@@ -122,6 +123,10 @@ def tidy(text):
     return text.replace("\t", " ").replace("\n", " ")
 
 
+def row_id(kind, owner, name):
+    return "%s:%s" % (kind, (owner + "." if owner else "") + name)
+
+
 def sym_row(s, uz):
     """A declaration from the parser -> its tracker row (curated columns left to merge)."""
     owner, name, kind = s["owner"], s["name"], s["kind"]
@@ -140,7 +145,7 @@ def sym_row(s, uz):
         flags.append(": " + s["parent"])
     if s.get("replaces"):
         flags.append("replaces " + s["replaces"])
-    return dict(id="%s:%s" % (kind, (owner + "." if owner else "") + name), area=area_of(s["file"]),
+    return dict(id=row_id(kind, owner, name), area=area_of(s["file"]),
                 scope=s["scope"], version=s["version"], deprecated=s["deprecated"], flags=" ".join(flags),
                 sig=tidy(s["sig"]), file="%s:%d" % (s["file"], s["line"]), native=native, hash=s["hash"],
                 _sym=s)
@@ -236,6 +241,7 @@ def uzdoom_files(repo, sha):
 SYMBOL_EXES = ("build-tests/Release/zandrox_tests_zscript.exe", "build-tests/zandrox_tests_zscript.exe",
                "build-tests/zandrox_tests_zscript")
 SYMBOL_TEST = "SymbolDump.WritesTheTreeItIsPointedAt"
+REGISTRY_TEST = "Registry.WritesTheLibrarysNatives"
 
 
 def symbol_exe(root=ROOT, env=None):
@@ -254,8 +260,17 @@ def is_script(path):
     return path == "wadsrc/static/zscript.txt" or (path.startswith("wadsrc/static/zscript/") and path.endswith(".zs"))
 
 
+def run_headless(test, env, out, exe=None, run=subprocess.run):
+    """One test of the headless test binary, run with env naming out as the file it writes: that file's text."""
+    proc = run([exe or symbol_exe(), "--gtest_filter=" + test], capture_output=True, text=True, env=dict(os.environ, **env))
+    if proc.returncode != 0 or not os.path.isfile(out):
+        sys.exit("zscript tracker: the headless test binary failed %s:\n%s" % (test, (proc.stdout or "")[-3000:]))
+    with open(out, encoding="utf-8") as fh:
+        return fh.read()
+
+
 def dump_symbols(files, exe=None, run=subprocess.run):
-    """UZDoom's files -> the ported compiler's symbol dump of its script library, written by the headless test binary."""
+    """A tree's files -> the ported compiler's symbol dump of its script library, written by the headless test binary."""
     with tempfile.TemporaryDirectory() as tmp:
         tree, out = os.path.join(tmp, "tree"), os.path.join(tmp, "dump.tsv")
         for path in filter(is_script, files):
@@ -263,12 +278,7 @@ def dump_symbols(files, exe=None, run=subprocess.run):
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8", newline="") as fh:
                 fh.write(files[path])
-        proc = run([exe or symbol_exe(), "--gtest_filter=" + SYMBOL_TEST], capture_output=True, text=True,
-                   env=dict(os.environ, ZS_SYMBOLS_ROOT=tree, ZS_SYMBOLS_OUT=out))
-        if proc.returncode != 0 or not os.path.isfile(out):
-            sys.exit("zscript tracker: the ported compiler could not dump UZDoom's symbols:\n" + (proc.stdout or "")[-3000:])
-        with open(out, encoding="utf-8") as fh:
-            return fh.read()
+        return run_headless(SYMBOL_TEST, dict(ZS_SYMBOLS_ROOT=tree, ZS_SYMBOLS_OUT=out), out, exe, run)
 
 
 def extract(files, dump=None):
@@ -345,7 +355,111 @@ def build(repo, sha, old_rows, dump=None):
 
 
 # ---------------------------------------------------------------------------------------------
+# The binding registry: what FUA's code decides about each piece its script library declares
+
+# [rc4l] FUA's script library, beside its engine source.
+FUA_LIBRARY = "src/zandronum/wadsrc/static"
+# [rc4l] The statuses that say FUA's library declares a piece, which only the registry can give.
+DECLARED = ("bound", "script", "stub-cosmetic", "stub-gameplay")
+
+
+def fua_library(root=ROOT):
+    """{path as UZDoom's tree names it: text} of FUA's script library, which dump_symbols reads as it reads UZDoom's."""
+    out, base = {}, os.path.join(root, FUA_LIBRARY)
+    for dirpath, _dirs, names in os.walk(base):
+        for n in names:
+            path = "wadsrc/static/" + os.path.relpath(os.path.join(dirpath, n), base).replace(os.sep, "/")
+            if is_script(path):
+                with open(os.path.join(dirpath, n), encoding="utf-8", errors="replace") as fh:
+                    out[path] = fh.read()
+    return out
+
+
+def read_registry(text):
+    """The headless binary's registry -> {row id lowercased: (status when bound, status when not, bound in that binary)}."""
+    out = {}
+    for line in text.splitlines():
+        f = line.split("\t")
+        if len(f) == 4:
+            out[f[0]] = (f[1], f[2], f[3] == "1")
+    return out
+
+
+def registry_dump(exe=None, run=subprocess.run):
+    """FUA's library compiled by the headless test binary, with each native's statuses as the compiler's rules give them."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "registry.tsv")
+        return read_registry(run_headless(REGISTRY_TEST, dict(ZS_REGISTRY_OUT=out), out, exe, run))
+
+
+def fua_exports(files):
+    """Row ids, lowercased, of every native FUA's C++ binds, for the engine's bindings the headless binary does not link."""
+    out = set()
+    for path, text in files.items():
+        if S.binds_zscript(path, text):
+            text = S.strip_c_comments(text)
+            out.update("fn:%s.%s" % key for key in S.scan_natives(path, text) if key[0] != "*")
+            out.update("field:%s.%s" % key for key in S.scan_fields(path, text))
+    return out
+
+
+def derive(registry, exports, library, rows):
+    """{row id lowercased: status} wherever FUA's code decides it: each native of its library by the rules, bound or not,
+    and each script function of its library whose body is UZDoom's own."""
+    out = {rid: bound if here or rid in exports else unbound for rid, (bound, unbound, here) in registry.items()}
+    hashes = {r["id"].lower(): r["hash"] for r in rows}
+    for s in library:
+        rid = row_id(s["kind"], s["owner"], s["name"]).lower()
+        if s["kind"] == "fn" and "native" not in s["flags"] and hashes.get(rid) == s["hash"]:
+            out.setdefault(rid, "script")
+    return out
+
+
+def check_registry(rows, derived):
+    """Each row whose status disagrees with FUA's code, as strings; an empty list passes."""
+    errs = []
+    for r in rows:
+        want = derived.get(r["id"].lower())
+        if want is not None and r["status"] != want:
+            errs.append("%s is %s, but FUA's code makes it %s" % (r["id"], r["status"], want))
+        elif want is None and r["status"] in DECLARED and kind_of(r["id"]) in ("fn", "field"):
+            errs.append("%s is %s, but FUA's library does not declare it so" % (r["id"], r["status"]))
+    return errs
+
+
+def apply_registry(rows, derived):
+    """Give each row FUA's code decides that status, judged against its hash; returns the rows it changed."""
+    hit = []
+    for r in rows:
+        want = derived.get(r["id"].lower())
+        if want is not None and (r["status"], r["seen"]) != (want, r["hash"]):
+            r["status"], r["seen"] = want, r["hash"]
+            hit.append(r)
+    return hit
+
+
+def code_statuses(rows):
+    """What FUA's code decides now about the rows: its library compiled and dumped, and its C++ scanned."""
+    return derive(registry_dump(), fua_exports(fua_files()), S.read_dump(dump_symbols(fua_library())), rows)
+
+
+# ---------------------------------------------------------------------------------------------
 # Commands
+
+def cmd_registry(args):
+    pin, rows = read_tsv()
+    derived = code_statuses(rows)
+    if args.apply:
+        hit = apply_registry(rows, derived)
+        write_all(pin, rows)
+        print("zscript tracker: %d row%s took the status FUA's code gives" % (len(hit), "" if len(hit) == 1 else "s"))
+        return 0
+    errs = check_registry(rows, derived)
+    for e in errs:
+        print("zscript tracker: " + e)
+    print("zscript tracker: %d statuses come from FUA's code, %s" % (len(derived), "FAIL (registry --apply)" if errs else "ok"))
+    return 1 if errs else 0
+
 
 def cmd_regen(args):
     cfg = load_config()
@@ -639,9 +753,11 @@ def main(argv=None):
     p.add_argument("status", choices=STATUSES)
     p.add_argument("--note")
     p.add_argument("--append", action="store_true", help="append --note to the existing note")
+    p = sub.add_parser("registry")
+    p.add_argument("--apply", action="store_true", help="write the statuses FUA's code gives into the rows")
     args = ap.parse_args(argv)
     return {"regen": cmd_regen, "pull": cmd_pull, "progress": cmd_progress, "check": cmd_check, "next": cmd_next,
-            "show": cmd_show, "list": cmd_list, "mark": cmd_mark}[args.cmd](args)
+            "show": cmd_show, "list": cmd_list, "mark": cmd_mark, "registry": cmd_registry}[args.cmd](args)
 
 
 if __name__ == "__main__":

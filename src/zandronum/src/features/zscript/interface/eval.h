@@ -25,6 +25,7 @@ struct EvalLumpSource : LumpSource
 	void Read(int lump, void *dest) const override;
 	FString FullName(int lump) const override;
 	FString ContainerName(int container) const override;
+	std::vector<int> ScriptRoots() const override;
 };
 
 // [rc4l] Compiles the line into a class of its own after every container the lump source holds and runs it; false on an error, which is printed.

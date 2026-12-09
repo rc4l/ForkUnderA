@@ -30,6 +30,7 @@
 #include "features/zscript/frontend/zcc_compile.h"
 #include "features/zscript/compat/printf.h"
 #include "features/zscript/core/symbols.h"
+#include "features/zscript/interface/standins.h"
 
 #include <map>
 #include <vector>
@@ -909,7 +910,13 @@ void ZCCCompiler::CreateClassTypes()
 				{
 					// If this is a native class, its own type must also already exist and not be a runtime class.
 					auto me = PClass::FindClass(c->NodeName());
-					if (me == nullptr)
+					const bool standin = me == nullptr && fileSystem.GetFileContainer(Lump) == 0;
+					if (standin)
+					{
+						// [rc4l] An engine class FUA lacks: a script class of that name, which mods can extend and the engine never creates.
+						me = parent->CreateDerivedClass(c->NodeName(), TentativeClass, nullptr, AST.FileNo);
+					}
+					else if (me == nullptr)
 					{
 						Error(c->cls, "Unknown native class %s", c->NodeName().GetChars());
 						// Create a placeholder so that the compiler can continue looking for errors.
@@ -925,6 +932,7 @@ void ZCCCompiler::CreateClassTypes()
 					}
 					c->cls->Type = NewClassType(me, AST.FileNo);
 					me->SourceLumpName = *c->cls->SourceName;
+					if (standin) MarkStandIn(c->Type());
 				}
 				else
 				{
@@ -944,6 +952,7 @@ void ZCCCompiler::CreateClassTypes()
 						{
 							c->cls->Type = NewClassType(newclass, AST.FileNo);
 							newclass->SourceLumpName = *c->cls->SourceName;
+							NoteStandInParent(newclass, fileSystem.GetFileContainer(Lump), *c->cls->SourceName, c->cls->SourceLoc);
 							DPrintf(DMSG_SPAMMY, "Created class %s with parent %s\n", c->Type()->TypeName.GetChars(), c->ClassType()->ParentClass->TypeName.GetChars());
 						}
 					}
@@ -1521,6 +1530,8 @@ void ZCCCompiler::CompileAllFields()
 	{
 		Error(s->cls, "Unable to resolve all fields for class %s", FName(s->NodeName()).GetChars());
 	}
+	// [rc4l] Every type's size is known now, so the globals FUA does not export get their storage.
+	PlaceShadowGlobals();
 }
 
 //==========================================================================
@@ -1654,6 +1665,11 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 		auto name = field->Names;
 		do
 		{
+			// [rc4l] A native field FUA's library declares and FUA does not export: a type FUA lacks lays it out as script, and a global gets storage of its own.
+			const bool unexported = (varflags & VARF_Native) && !(varflags & VARF_Meta) && fileSystem.GetFileContainer(Lump) == 0 && FindField(type, FName(name->Name).GetChars()) == nullptr;
+			const bool standinfield = unexported && type != nullptr && IsStandIn(type);
+			const bool shadowglobal = unexported && type == nullptr;
+			if (standinfield) varflags &= ~VARF_Native;
 			if ((fieldtype->Size == 0 || !fieldtype->SizeKnown) && !(varflags & VARF_Native))	// Size not known yet.
 			{
 				if (type != nullptr)
@@ -1690,7 +1706,17 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 						fd = FindField(type, FName(name->Name).GetChars());
 						PType *converted = fd == nullptr ? thisfieldtype : ConvertedFieldType(thisfieldtype, fd->Convert);
 						if (converted != nullptr) thisfieldtype = converted;
-						if (fd == nullptr)
+						if (fd == nullptr && shadowglobal)
+						{
+							f = Create<PField>(name->Name, thisfieldtype, varflags | VARF_Native | VARF_Static, 0, 0);
+							MakeShadowGlobal(f);
+							if (OutNamespace->Symbols.AddSymbol(f) == nullptr)
+							{ // name is already in use
+								f->Destroy();
+								return false;
+							}
+						}
+						else if (fd == nullptr)
 						{
 							Error(field, "The member variable '%s.%s' has not been exported from the executable.", type == nullptr? "" : type->TypeName.GetChars(), FName(name->Name).GetChars());
 						}
@@ -1737,6 +1763,7 @@ bool ZCCCompiler::CompileFields(PContainerType *type, TArray<ZCC_VarDeclarator *
 				else if (type != nullptr)
 				{
 					f = type->AddField(name->Name, thisfieldtype, varflags);
+					if (standinfield && f != nullptr) MarkShadowField(f, type);
 				}
 				else
 				{
@@ -2533,6 +2560,7 @@ void ZCCCompiler::CompileFunction(ZCC_StructWork *c, ZCC_FuncDeclarator *f, bool
 		uint32_t varflags = VARF_Method;
 		int implicitargs = 1;
 		AFuncDesc *afd = nullptr;
+		VMFunction *nativeimpl = nullptr;
 		int useflags = SUF_ACTOR | SUF_OVERLAY | SUF_WEAPON | SUF_ITEM;
 		if (f->UseFlags != nullptr)
 		{
@@ -2672,14 +2700,21 @@ void ZCCCompiler::CompileFunction(ZCC_StructWork *c, ZCC_FuncDeclarator *f, bool
 
 			varflags |= VARF_Native;
 			afd = FindFunction(c->Type(), FName(f->Name).GetChars());
-			if (afd == nullptr)
+			// [rc4l] FUA's library declares UZDoom's whole API, so a native FUA does not bind, or NetsafeZScript refuses, becomes a stub.
+			const NativeStatus status = ComputeNativeStatus(c->Type()->TypeName.GetChars(), FName(f->Name).GetChars(), afd != nullptr, (varflags & VARF_UI) != 0);
+			if (status != NativeStatus::Bound && fileSystem.GetFileContainer(Lump) == 0)
+			{
+				nativeimpl = MakeNativeStub(c->Type(), FName(f->Name).GetChars(), status);
+			}
+			else if (afd == nullptr)
 			{
 				Error(f, "The function '%s.%s' has not been exported from the executable", c->Type()->TypeName.GetChars(), FName(f->Name).GetChars());
 			}
 			else
 			{
-				(*afd->VMPointer)->ImplicitArgs = uint8_t(implicitargs);
+				nativeimpl = *afd->VMPointer;
 			}
+			if (nativeimpl != nullptr) nativeimpl->ImplicitArgs = uint8_t(implicitargs);
 		}
 		SetImplicitArgs(&args, &argflags, &argnames, c->Type(), varflags, useflags);
 		argdefaults.Resize(argnames.Size());
@@ -2853,7 +2888,7 @@ void ZCCCompiler::CompileFunction(ZCC_StructWork *c, ZCC_FuncDeclarator *f, bool
 		}
 
 		PFunction *sym = Create<PFunction>(c->Type(), f->Name);
-		sym->AddVariant(NewPrototype(rets, args), argflags, argnames, afd == nullptr ? nullptr : *(afd->VMPointer), varflags, useflags);
+		sym->AddVariant(NewPrototype(rets, args), argflags, argnames, nativeimpl, varflags, useflags);
 		c->Type()->Symbols.ReplaceSymbol(sym);
 
 		if (f->DeprecationMessage != nullptr)
@@ -2908,7 +2943,7 @@ void ZCCCompiler::CompileFunction(ZCC_StructWork *c, ZCC_FuncDeclarator *f, bool
 		if (sym->Variants[0].Implementation != nullptr)
 		{
 			// [ZZ] unspecified virtual function inherits old scope. virtual function scope can't be changed.
-			sym->Variants[0].Implementation->VarFlags = sym->Variants[0].Flags;
+			sym->Variants[0].Implementation->VarFlags = StubSafeFlags(sym->Variants[0].Implementation, sym->Variants[0].Flags);
 		}
 
 		bool exactReturnType = mVersion < MakeVersion(4, 4);
@@ -2975,7 +3010,7 @@ void ZCCCompiler::CompileFunction(ZCC_StructWork *c, ZCC_FuncDeclarator *f, bool
 
 						clstype->Virtuals[virtindex] = sym->Variants[0].Implementation;
 						sym->Variants[0].Implementation->VirtualIndex = virtindex;
-						sym->Variants[0].Implementation->VarFlags = sym->Variants[0].Flags;
+						sym->Variants[0].Implementation->VarFlags = StubSafeFlags(sym->Variants[0].Implementation, sym->Variants[0].Flags);
 
 						// Defaults must be identical to parent class
 						if (parentfunc->Variants[0].Implementation->DefaultArgs.Size() > 0)

@@ -13,7 +13,16 @@ void InitScriptSystem();
 int CompileScriptLump(int lump);
 
 // [rc4l] Generates code for every function the compiled lumps declared, and lets the VM run once a build succeeds; returns the errors.
-int BuildScriptFunctions();
+int BuildScriptFunctions(bool stubModBodies = false);
+
+// [rc4l] Compiles FUA's library and every mod's ZSCRIPT lumps in load order and builds them; a mod lump that does not compile is skipped with a warning, taken back by loading again without it. False when the library fails, which leaves nothing loaded.
+bool LoadScripts();
+
+// [rc4l] Frees everything a load made but its classes, which PClass::ClearRuntimeData frees on a restart; does nothing when nothing is loaded.
+void UnloadScripts();
+
+// [rc4l] Whether a load is in place, until UnloadScripts.
+bool ScriptsLoaded();
 
 // [rc4l] Drops the functions a compile that failed declared, without generating their code.
 void DiscardScriptFunctions();

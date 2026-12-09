@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
-import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
+import { trialFiles, trialSpec, trialResults, judgeTrialLog, uzdoomScriptErrors, trialArg, runTrialInUzdoom, loadWarnings, judgeWarnings, judgeLaunchFor, TRIALS_DIR, SETTLE_TICS } from "../scenarios/zscripttrial.mjs";
 
 const spec = (checks) => ({ name: "t", checks, what: "w", map: "MAP01", settleTics: 1 });
 
@@ -17,7 +17,39 @@ test("a trial folder packs every file by its path, without trial.json", () => {
 
 test("a spec fills in its defaults", () => {
   const s = trialSpec("x", "/d", () => JSON.stringify({ checks: ["a"] }));
-  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS });
+  assert.deepEqual(s, { name: "x", dir: "/d", what: "x", checks: ["a"], map: "MAP01", settleTics: SETTLE_TICS, warnings: null, uzdoom: "loads" });
+});
+
+test("load warnings are read without the mod's name", () => {
+  const text = "zscript warning: fua-zstrial-x-0123-template.pk3: refused CVar.SaveConfig (zscript.zs:8)\r\nother\nzscript warning: m.pk3: skipped zscript.zs\n";
+  assert.deepEqual(loadWarnings(text), ["refused CVar.SaveConfig (zscript.zs:8)", "skipped zscript.zs"]);
+});
+
+test("a trial's warnings must match ours exactly, order aside", () => {
+  const s = { warnings: ["skipped zscript.zs", "shadow gameaction (a.zs:1)"] };
+  assert.deepEqual(judgeWarnings(s, "zscript warning: m.pk3: shadow gameaction (a.zs:1)\nzscript warning: m.pk3: skipped zscript.zs\n"), []);
+  assert.deepEqual(judgeWarnings(s, "zscript warning: m.pk3: skipped zscript.zs\nzscript warning: m.pk3: body F (a.zs:2)\n"), ['no warning "shadow gameaction (a.zs:1)"', 'unexpected warning "body F (a.zs:2)"']);
+  assert.deepEqual(judgeWarnings({ warnings: null }, "zscript warning: m.pk3: skipped zscript.zs"), []);
+  assert.deepEqual(judgeWarnings({ warnings: ["stub-gameplay Wads.FindLump (a.zs:3)"] }, "zscript warning: m.pk3: stub-gameplay wads.FindLump (a.zs:3)"), []);
+});
+
+test("ours is judged by its log and, when the trial expects warnings, by fua_zs_warnings", async () => {
+  const s = { ...spec([]), settleTics: 0, warnings: ["skipped zscript.zs"] };
+  const asked = [];
+  const exec = async (c, text) => { asked.push(text); return "zscript warning: m.pk3: skipped zscript.zs\n"; };
+  const c = { rpc: async () => ({ gametic: 0 }), onEvent: () => () => {} };
+  const r = await judgeLaunchFor(s, exec)(c, { log: null, stdioLog: null }, "vk");
+  assert.equal(r.failed, 0, r.line);
+  assert.deepEqual(asked, ["fua_zs_warnings"]);
+  const none = await judgeLaunchFor({ ...s, warnings: null }, exec)(c, { log: null, stdioLog: null }, "vk");
+  assert.equal(none.failed, 0, none.line);
+  assert.equal(asked.length, 1);
+});
+
+test("every trial's spec reads, and a trial UZDoom must refuse says so", () => {
+  for (const name of fs.readdirSync(TRIALS_DIR)) trialSpec(name);
+  assert.equal(trialSpec("trial_badsyntax").uzdoom, "error");
+  assert.deepEqual(trialSpec("trial_badsyntax").warnings, ["skipped zscript.zs"]);
 });
 
 test("the last verdict a check logged is its result", () => {
@@ -57,6 +89,9 @@ test("UZDoom's run is judged by its log", () => {
   const bad = runTrialInUzdoom(s, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 1:\n" });
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /never entered MAP01/);
+  const refuse = trialSpec("trial_badsyntax");
+  assert.equal(runTrialInUzdoom(refuse, { dir, run: () => "Script error, \"t.pk3:zscript.zs\" line 6:\n" }).failed, 0);
+  assert.match(runTrialInUzdoom(refuse, { dir, run: () => "\nMAP01 - Entryway\n" + entered }).line, /without a script error/);
 });
 
 test("every trial in the repository has a trial.json naming what it proves", () => {

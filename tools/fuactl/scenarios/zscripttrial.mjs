@@ -3,7 +3,8 @@
 // usage:  node scenarios/zscripttrial.mjs <trial> [--uzdoom]
 //
 // A trial is a folder packed as a pk3. Its zscript prints `zstrial <check> pass|fail` per check and `zstrial done` at
-// the end; trial.json names the checks that must pass and what the trial proves.
+// the end; trial.json names the checks that must pass and what the trial proves. A trial.json with "warnings" lists
+// the load warnings ours must give, without the mod's name, and "uzdoom": "error" says UZDoom must refuse the mod.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,7 +35,26 @@ export function trialFiles(dir, read = fs.readFileSync, list = (d) => fs.readdir
 // [rc4l] A trial's description and expectations from its trial.json, with defaults for what it leaves out.
 export function trialSpec(name, dir = path.join(TRIALS_DIR, name), read = fs.readFileSync) {
   const spec = JSON.parse(read(path.join(dir, "trial.json"), "utf8"));
-  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS };
+  return { name, dir, what: spec.what || name, checks: spec.checks || [], map: spec.map || "MAP01", settleTics: spec.settleTics || SETTLE_TICS, warnings: spec.warnings || null, uzdoom: spec.uzdoom || "loads" };
+}
+
+// [rc4l] The load warnings fua_zs_warnings printed, each without the mod's name the trial cannot know.
+export function loadWarnings(text) {
+  return [...String(text).matchAll(/zscript warning: [^:\r\n]+: ([^\r\n]+)/g)].map((m) => m[1].trim());
+}
+
+// [rc4l] What differs between the warnings a trial expects and those ours gave, order and case aside since an engine spells a name as it first met it: one fault per missing or extra warning.
+export function judgeWarnings(spec, text) {
+  if (!spec.warnings) return [];
+  const left = loadWarnings(text);
+  const faults = [];
+  for (const w of spec.warnings) {
+    const i = left.findIndex((g) => g.toLowerCase() === w.toLowerCase());
+    if (i < 0) faults.push(`no warning "${w}"`);
+    else left.splice(i, 1);
+  }
+  for (const w of left) faults.push(`unexpected warning "${w}"`);
+  return faults;
 }
 
 // [rc4l] Each check's last logged verdict, and whether the trial logged its end.
@@ -73,17 +93,19 @@ export function playModInUzdoom(spec, { dir = fs.mkdtempSync(path.join(os.tmpdir
   return { log, faults: [...(uzdoomEntered(log, spec.map) ? [] : [`UZDoom never entered ${spec.map}`]), ...uzdoomScriptErrors(log)] };
 }
 
-// [rc4l] The trial in UZDoom, judged by its log: the level must start, no script may fail, and every expected check must pass.
+// [rc4l] The trial in UZDoom, judged by its log: the level must start, no script may fail, and every expected check must pass; a trial UZDoom must refuse passes on a script error instead.
 export function runTrialInUzdoom(spec, opts = {}) {
   const { log, faults } = playModInUzdoom(spec, opts);
+  if (spec.uzdoom === "error") return verdict(`${spec.name} uzdoom`, uzdoomScriptErrors(log).length ? [] : ["UZDoom took the mod without a script error"], "UZDoom refuses the mod");
   return verdict(`${spec.name} uzdoom`, [...faults, ...judgeTrialLog(spec, log)], spec.what);
 }
 
-// [rc4l] The trial on ours: launched into its map, given its tics, then judged by the engine's log.
-export function judgeLaunchFor(spec) {
+// [rc4l] The trial on ours: launched into its map, given its tics, then judged by the engine's log and the load warnings fua_zs_warnings lists.
+export function judgeLaunchFor(spec, exec = cap.exec) {
   return async (c, inst, label) => {
     await cap.waitTics(c, spec.settleTics);
-    return verdict(`${spec.name} ${label}`, judgeTrialLog(spec, readLog(inst.log) + "\n" + readLog(inst.stdioLog)), spec.what);
+    const warnings = spec.warnings ? await exec(c, "fua_zs_warnings") : "";
+    return verdict(`${spec.name} ${label}`, [...judgeTrialLog(spec, readLog(inst.log) + "\n" + readLog(inst.stdioLog)), ...judgeWarnings(spec, warnings)], spec.what);
   };
 }
 

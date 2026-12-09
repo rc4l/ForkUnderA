@@ -71,6 +71,9 @@ PPointer *TypeVoidPtr;
 PPointer *TypeRawFunction;
 PPointer* TypeVMFunction;
 
+// [rc4l] UZDoom's engine callbacks; FUA sets none, so a saved map's translation keys load as they were written.
+SystemCallbacks sysCallbacks = {};
+
 
 // CODE --------------------------------------------------------------------
 
@@ -3747,6 +3750,15 @@ size_t FTypeTable::Hash(FName p1, intptr_t p2, intptr_t p3)
 // FTypeTable :: Clear
 //
 //==========================================================================
+
+void ClearTypes()
+{
+	TypeTable.Clear();
+	delete TypeFixed;
+	delete TypeBAM;
+	TypeFixed = nullptr;
+	TypeBAM = nullptr;
+}
 
 void FTypeTable::Clear()
 {

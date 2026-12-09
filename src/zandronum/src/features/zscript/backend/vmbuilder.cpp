@@ -28,6 +28,7 @@
 #include "features/zscript/compat/engine.h"
 #include "features/zscript/compat/jit.h"
 #include "features/zscript/compat/filesystem.h"
+#include "features/zscript/interface/standins.h"
 
 namespace zs {
 
@@ -847,7 +848,7 @@ VMFunction *FFunctionBuildList::AddFunction(PNamespace *gnspc, const VersionInfo
 }
 
 
-void FFunctionBuildList::Build()
+void FFunctionBuildList::Build(bool stubModBodies)
 {
 	VMDisassemblyDumper disasmdump(VMDisassemblyDumper::Overwrite);
 
@@ -856,6 +857,33 @@ void FFunctionBuildList::Build()
 		// [Player701] Do not emit code for abstract functions
 		bool isAbstract = item.Func->Variants[0].Implementation->VarFlags & VARF_Abstract;
 		if (isAbstract) continue;
+
+		const int errors = FScriptPosition::ErrorCounter;
+		const FScriptPosition where = item.Code->ScriptPosition;
+		BuildItem(item, disasmdump);
+		const int container = item.Lump >= 0 ? fileSystem.GetFileContainer(item.Lump) : 0;
+		if (stubModBodies && container > 0 && FScriptPosition::ErrorCounter > errors)
+		{
+			MakeBodyStub(item.Function, container, where);
+			FScriptPosition::ErrorCounter = errors;
+		}
+	}
+	VMFunction::CreateRegUseInfo();
+	FScriptPosition::StrictErrors = strictdecorate;
+
+	if (FScriptPosition::ErrorCounter == 0)
+	{
+		if (Args->CheckParm(FArg_dumpjit)) DumpJit(true);
+		else if (Args->CheckParm(FArg_dumpjitmod)) DumpJit(false);
+	}
+	mItems.Clear();
+	mItems.ShrinkToFit();
+	FxAlloc.FreeAllBlocks();
+}
+
+void FFunctionBuildList::BuildItem(Item &item, VMDisassemblyDumper &disasmdump)
+{
+	{
 
 		assert(item.Code != NULL);
 
@@ -901,7 +929,7 @@ void FFunctionBuildList::Build()
 				else
 				{
 					item.Code->ScriptPosition.Message(MSG_ERROR, "Missing return statement in %s", item.PrintableName.GetChars());
-					continue;
+					return;
 				}
 			}
 
@@ -909,7 +937,7 @@ void FFunctionBuildList::Build()
 			if (item.Proto == nullptr)
 			{
 				item.Code->ScriptPosition.Message(MSG_ERROR, "Function %s without prototype", item.PrintableName.GetChars());
-				continue;
+				return;
 			}
 
 			// Generate prototype for anonymous functions.
@@ -968,17 +996,6 @@ void FFunctionBuildList::Build()
 		delete item.Code;
 		disasmdump.Flush();
 	}
-	VMFunction::CreateRegUseInfo();
-	FScriptPosition::StrictErrors = strictdecorate;
-
-	if (FScriptPosition::ErrorCounter == 0)
-	{
-		if (Args->CheckParm(FArg_dumpjit)) DumpJit(true);
-		else if (Args->CheckParm(FArg_dumpjitmod)) DumpJit(false);
-	}
-	mItems.Clear();
-	mItems.ShrinkToFit();
-	FxAlloc.FreeAllBlocks();
 }
 
 void FFunctionBuildList::Discard()

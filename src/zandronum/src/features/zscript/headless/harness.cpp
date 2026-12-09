@@ -45,6 +45,23 @@ namespace
 		FString FullName(int lump) const override { return FString(lumps[lump].name.c_str()); }
 		FString ContainerName(int container) const override { return FString(containers[container].c_str()); }
 
+		// [rc4l] A load's containers: the library's and those Reload names, not every test's.
+		std::vector<int> loading;
+		std::vector<int> ScriptRoots() const override
+		{
+			std::vector<int> roots;
+			for (int i = 0; i < int(lumps.size()); i++)
+			{
+				const int c = lumps[i].container;
+				if ((c == 0 || std::find(loading.begin(), loading.end(), c) != loading.end()) && IsRoot(lumps[i].name)) roots.push_back(i);
+			}
+			return roots;
+		}
+		static bool IsRoot(const std::string &name)
+		{
+			return name.find('/') == std::string::npos && strnicmp(name.c_str(), "zscript", 7) == 0 && (name.size() == 7 || name[7] == '.');
+		}
+
 		int Add(const std::string &containerName, const zs_harness::Files &files)
 		{
 			const int container = int(containers.size());
@@ -124,16 +141,26 @@ bool zs_harness::Start()
 
 	RegisterClasses();
 	zs::SetLumpSource(&Lumps());
-	zs::InitScriptSystem();
 
 	Files library;
 	for (const auto &f : ReadDirectory(ZS_LIBRARY_DIR))
 	{
 		if (f.first == "zscript.txt" || f.first.rfind("zscript/", 0) == 0) library.push_back(f);
 	}
-	const int container = Lumps().Add("fua_core", library);
-	started = CompileRoots(container, { "zscript.txt" });
+	Lumps().Add("fua_core", library);
+	started = zs::LoadScripts() ? 0 : 1;
 	return started == 0;
+}
+
+bool zs_harness::Reload(const std::vector<std::pair<std::string, Files>> &mods)
+{
+	if (!Start()) return false;
+	Lumps().loading.clear();
+	for (const auto &mod : mods) Lumps().loading.push_back(Lumps().Add(mod.first, mod.second));
+	GC::FullGC();
+	zs::UnloadScripts();
+	PClass::ClearRuntimeData();
+	return zs::LoadScripts();
 }
 
 int zs_harness::Compile(const Files &files, const std::vector<std::string> &roots)

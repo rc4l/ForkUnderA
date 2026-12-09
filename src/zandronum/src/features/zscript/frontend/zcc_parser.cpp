@@ -425,6 +425,10 @@ PNamespace *ParseOneScript(const int baselump, ZCCParseState &state)
 	}
 
 	parser = ZCCParseAlloc(malloc);
+	// [rc4l] A mod's syntax error throws, which FUA catches to skip the mod, so the parser is freed however this returns and a thrown parse's includes are dropped.
+	struct ParserGuard { void *p; ~ParserGuard() { if (p != nullptr) ZCCParseFree(p, free); } } guard{ parser };
+	Includes.Clear();
+	IncludeLocs.Clear();
 
 #ifndef NDEBUG
 	FILE *f = nullptr;
@@ -498,6 +502,8 @@ PNamespace *ParseOneScript(const int baselump, ZCCParseState &state)
 					fileSystem.GetResourceFileFullName(fileSystem.GetFileContainer(lumpnum)), Includes[i].GetChars());
 			}
 
+			// [rc4l] A mod's includes join the lumps sv_pure authenticates.
+			fileSystem.NoteInclude(lumpnum);
 			ParseSingleFile(nullptr, nullptr, lumpnum, parser, state);
 		}
 	}
@@ -509,6 +515,7 @@ PNamespace *ParseOneScript(const int baselump, ZCCParseState &state)
 	value.Int = -1;
 	value.SourceLoc = sc.GetMessageLine();
 	ZCCParse(parser, 0, value, &state);
+	guard.p = nullptr;
 	ZCCParseFree(parser, free);
 
 	// If the parser fails, there is no point starting the compiler, because it'd only flood the output with endless errors.

@@ -1,7 +1,15 @@
 version "5.0.0"
 
-// [rc4l] FUA's script library: UZDoom's engine part as far as FUA binds it.
+// [rc4l] FUA's script library: UZDoom's engine part, its natives bound to FUA's C++, stubbed or refused.
 #include "zscript/engine/base.zs"
 #include "zscript/engine/dynarrays.zs"
 #include "zscript/engine/maps.zs"
 #include "zscript/engine/dictionary.zs"
+#include "zscript/engine/inputevents.zs"
+#include "zscript/engine/service.zs"
+#include "zscript/engine/ppshader.zs"
+#include "zscript/engine/screenjob.zs"
+#include "zscript/engine/ui/menu/menu.zs"
+#include "zscript/engine/ui/menu/optionmenu.zs"
+#include "zscript/engine/ui/menu/loadsavemenu.zs"
+#include "zscript/ui/intermission.zs"

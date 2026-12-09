@@ -310,5 +310,7 @@ struct AFuncDesc;
 struct FieldDesc;
 AFuncDesc *FindFunction(PContainerType *cls, const char * string);
 FieldDesc *FindField(PContainerType *cls, const char * string);
+// [rc4l] Whether FUA exports any field of the type.
+bool HasExportedFields(PContainerType *cls);
 
 } // namespace zs

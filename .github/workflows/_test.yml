@@ -188,6 +188,10 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: python3 tests/run_all.py build-tests
 
+      # [rc4l] Each ZScript tracker status FUA's code decides, from the headless binary the tests just built and FUA's C++.
+      - name: ZScript tracker against the binding registry
+        run: python3 commit-tracker/tracker.py zscript registry
+
   # [rc4l] Enforce 100% line coverage on every tested unit, in a job of its own beside the sanitized run rather than after it; --auto derives the list from each *_test.cpp's sibling.
   coverage:
     runs-on: ubuntu-latest

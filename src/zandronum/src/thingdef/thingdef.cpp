@@ -67,6 +67,7 @@
 #include "features/decorate-uzdoom/clientside.h"
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/zscript/engine/library.h"   // [rc4l] mods' ZSCRIPT, compiled before DECORATE
 
 #include <string>
 
@@ -376,6 +377,8 @@ void LoadActors ()
 	FScriptPosition::ResetErrorCounter();
 	InitThingdef();
 	zx::decorateuzdoom::VanillaTransReset();
+	// [rc4l] features/zscript: mods' ZSCRIPT compiles before DECORATE, as UZDoom's ParseScripts runs before its DECORATE.
+	zs::LoadModScripts();
 	lastlump = 0;
 	while ((lump = Wads.FindLump ("DECORATE", &lastlump)) != -1)
 	{

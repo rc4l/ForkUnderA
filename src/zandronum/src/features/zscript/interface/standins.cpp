@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 rc4l
+
+#include "features/zscript/interface/standins.h"
+
+#include <new>
+
+#include "features/zscript/backend/codegen.h"
+#include "features/zscript/compat/filesystem.h"
+#include "features/zscript/compat/printf.h"
+#include "features/zscript/core/types.h"
+#include "features/zscript/interface/loadreport.h"
+#include "features/zscript/vm/vmintern.h"
+
+namespace zs {
+
+namespace {
+
+struct StubInfo
+{
+	WarnKind Kind;
+	bool Warned;
+};
+
+struct ShadowGlobal
+{
+	PField *Field;
+	PType *Type;
+	void *Storage;
+	TArray<FTypeAndOffset> Specials;	// the strings, arrays and maps inside it, constructed and so destroyed
+};
+
+TMap<const VMFunction *, StubInfo> Stubs;
+TMap<const PContainerType *, bool> StandIns;
+TMap<const PField *, FString> ShadowFields;
+TArray<ShadowGlobal> ShadowGlobals;
+
+// [rc4l] A body of one no-op, so whatever looks at a stub's code finds a function that is neither empty nor a constant return.
+VMOP StubCode = {};
+
+// [rc4l] An empty value of the type the caller expects back.
+void ClearReturn(const VMReturn &r)
+{
+	switch (r.RegType & REGT_TYPE)
+	{
+	case REGT_INT:
+		*static_cast<int *>(r.Location) = 0;
+		break;
+	case REGT_FLOAT:
+	{
+		const int count = (r.RegType & REGT_MULTIREG4) ? 4 : (r.RegType & REGT_MULTIREG3) ? 3 : (r.RegType & REGT_MULTIREG2) ? 2 : 1;
+		for (int i = 0; i < count; i++) static_cast<double *>(r.Location)[i] = 0;
+		break;
+	}
+	case REGT_STRING:
+		*static_cast<FString *>(r.Location) = "";
+		break;
+	default:
+		*static_cast<void **>(r.Location) = nullptr;
+		break;
+	}
+}
+
+// [rc4l] Every stub's call: a warning the first time, coloured by how much skipping it can change, then empty results.
+int StubCall(VMFunction *func, VMValue *, int, VMReturn *ret, int numret)
+{
+	StubInfo *info = Stubs.CheckKey(func);
+	if (info != nullptr && !info->Warned)
+	{
+		info->Warned = true;
+		const char *colour = info->Kind == WarnKind::StubCosmetic ? "" : info->Kind == WarnKind::Refused ? TEXTCOLOR_ORANGE : TEXTCOLOR_RED;
+		Printf("%s%s\n", colour, ComputeStubMessage(info->Kind, func->PrintableName).c_str());
+	}
+	for (int i = 0; i < numret; i++) ClearReturn(ret[i]);
+	return numret;
+}
+
+void BecomeStub(VMScriptFunction *func, WarnKind kind)
+{
+	func->Code = &StubCode;
+	func->CodeSize = 1;
+	func->ScriptCall = &StubCall;
+	Stubs[func] = { kind, false };
+}
+
+// [rc4l] The mod's container a compile context's code comes from, or -1 for code outside any lump.
+int ContainerOf(const FCompileContext &ctx)
+{
+	return ctx.Lump < 0 ? -1 : fileSystem.GetFileContainer(ctx.Lump);
+}
+
+FString Place(const FScriptPosition &where)
+{
+	return ComputeWarningPlace(where.FileName.GetChars(), where.ScriptLine).c_str();
+}
+
+} // namespace
+
+VMFunction *MakeNativeStub(PContainerType *owner, const char *name, NativeStatus status)
+{
+	auto func = new VMScriptFunction(name);
+	func->QualifiedName = func->PrintableName = ClassDataAllocator.Strdup(FStringf("%s.%s", owner->TypeName.GetChars(), name).GetChars());
+	BecomeStub(func, status == NativeStatus::Refused ? WarnKind::Refused : status == NativeStatus::StubCosmetic ? WarnKind::StubCosmetic : WarnKind::StubGameplay);
+	return func;
+}
+
+void MakeBodyStub(VMScriptFunction *func, int container, const FScriptPosition &where)
+{
+	BecomeStub(func, WarnKind::Body);
+	AddLoadWarning(container, WarnKind::Body, func->PrintableName, Place(where));
+}
+
+bool IsStub(const VMFunction *func, WarnKind *kind)
+{
+	const StubInfo *info = Stubs.CheckKey(func);
+	if (info != nullptr && kind != nullptr) *kind = info->Kind;
+	return info != nullptr;
+}
+
+void NoteStubCall(const VMFunction *callee, FCompileContext &ctx, const FScriptPosition &where)
+{
+	WarnKind kind;
+	if (!IsStub(callee, &kind) || kind == WarnKind::Body) return;
+	AddLoadWarning(ContainerOf(ctx), kind, callee->QualifiedName, Place(where));
+}
+
+int StubSafeFlags(const VMFunction *impl, int flags)
+{
+	return IsStub(impl) ? flags & ~VARF_Native : flags;
+}
+
+void MarkStandIn(PContainerType *type)
+{
+	StandIns[type] = true;
+}
+
+bool IsStandIn(PContainerType *type)
+{
+	if (StandIns.CheckKey(type) != nullptr) return true;
+	return type->isStruct() && static_cast<PStruct *>(type)->isNative && !HasExportedFields(type);
+}
+
+void MakeShadowGlobal(PField *field)
+{
+	ShadowGlobal &g = ShadowGlobals[ShadowGlobals.Reserve(1)];
+	g.Field = field;
+	g.Type = field->Type;
+	g.Storage = nullptr;
+	MarkShadowField(field, nullptr);
+}
+
+void PlaceShadowGlobals()
+{
+	for (auto &g : ShadowGlobals)
+	{
+		if (g.Storage != nullptr) continue;
+		g.Storage = ::operator new(g.Type->Size > 0 ? g.Type->Size : 1, std::align_val_t(g.Type->Align > 0 ? g.Type->Align : 1));
+		memset(g.Storage, 0, g.Type->Size);
+		g.Type->SetDefaultValue(g.Storage, 0, &g.Specials);
+		g.Field->Offset = size_t(g.Storage);
+	}
+}
+
+void MarkShadowField(PField *field, PContainerType *owner)
+{
+	ShadowFields[field] = owner == nullptr ? FString(field->SymbolName.GetChars()) : FStringf("%s.%s", owner->TypeName.GetChars(), field->SymbolName.GetChars());
+}
+
+void NoteShadowAccess(const PField *field, FCompileContext &ctx, const FScriptPosition &where)
+{
+	const FString *name = ShadowFields.CheckKey(field);
+	if (name != nullptr) AddLoadWarning(ContainerOf(ctx), WarnKind::Shadow, *name, Place(where));
+}
+
+void NoteStandInParent(PClass *cls, int container, const FString &file, int line)
+{
+	for (PClass *p = cls->ParentClass; p != nullptr; p = p->ParentClass)
+	{
+		if (p->VMType != nullptr && IsStandIn(p->VMType))
+		{
+			AddLoadWarning(container, WarnKind::StandIn, FStringf("%s extends %s", cls->TypeName.GetChars(), p->TypeName.GetChars()), ComputeWarningPlace(file.GetChars(), line).c_str());
+			return;
+		}
+	}
+}
+
+void ClearStandIns()
+{
+	for (const auto &g : ShadowGlobals)
+	{
+		if (g.Storage == nullptr) continue;
+		for (const auto &s : g.Specials) s.first->DestroyValue(static_cast<uint8_t *>(g.Storage) + s.second);
+		::operator delete(g.Storage, std::align_val_t(g.Type->Align > 0 ? g.Type->Align : 1));
+	}
+	ShadowGlobals.Clear();
+	Stubs.Clear();
+	StandIns.Clear();
+	ShadowFields.Clear();
+}
+
+} // namespace zs

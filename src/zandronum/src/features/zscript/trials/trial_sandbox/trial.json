@@ -1,0 +1,17 @@
+{
+  "what": "each surface NetsafeZScript never binds refuses with a warning, and a mod that calls one still loads",
+  "checks": [],
+  "warnings": [
+    "refused CVar.SaveConfig (zscript.zs:8)",
+    "refused KeyBindings.SetBind (zscript.zs:13)",
+    "shadow Bindings (zscript.zs:13)",
+    "refused KeyBindings.UnbindACommand (zscript.zs:14)",
+    "refused JoystickConfig.SetSensitivity (zscript.zs:19)",
+    "refused JoystickConfig.SetAxisScale (zscript.zs:20)",
+    "refused JoystickConfig.Reset (zscript.zs:21)",
+    "refused SavegameManager.GetManager (zscript.zs:26)",
+    "refused SavegameManager.DoSave (zscript.zs:27)",
+    "refused MoviePlayer.Create (zscript.zs:33)",
+    "refused MoviePlayer.Start (zscript.zs:34)"
+  ]
+}

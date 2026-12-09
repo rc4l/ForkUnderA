@@ -208,6 +208,31 @@ void PClass::DestroyMeta(void *addr)
 	}
 }
 
+void PClass::DestroyScriptValues()
+{
+	if (VMType == nullptr) return;
+	if (Defaults != nullptr) DestroySpecials(Defaults);
+	if (ScriptMeta != nullptr) DestroyMeta(ScriptMeta);
+}
+
+void PClass::ForgetScriptData()
+{
+	if (VMType == nullptr) return;
+	M_Free(ScriptMeta);
+	ScriptMeta = nullptr;
+	MetaSize = 0;
+	SourceLumpName = NAME_None;
+	bDecorateClass = bAbstract = bSealed = bFinal = bOptional = false;
+	Virtuals.Clear();
+	MetaInits.Clear();
+	SpecialInits.Clear();
+	Fields.Clear();
+	VMType = nullptr;
+	SealedRestriction.Clear();
+	ArrayPointers = MapPointers = ScriptPointers = nullptr;
+	ArrayPointersSize = MapPointersSize = ScriptPointersSize = 0;
+}
+
 PClass *PClass::CreateDerivedClass(FName name, unsigned int size, bool *newlycreated, int fileno)
 {
 	if (newlycreated) *newlycreated = false;

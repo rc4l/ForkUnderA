@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include "zstring.h"
 
 namespace zs {
@@ -19,6 +20,10 @@ struct LumpSource
 	virtual void Read(int lump, void *dest) const = 0;
 	virtual FString FullName(int lump) const = 0;
 	virtual FString ContainerName(int container) const = 0;
+	// [rc4l] The root ZSCRIPT lumps a load compiles, in load order: the library's in container 0, then each mod's.
+	virtual std::vector<int> ScriptRoots() const = 0;
+	// [rc4l] Told of each lump a script includes, which the engine authenticates for sv_pure as it does DECORATE's includes.
+	virtual void Included(int lump) const {}
 };
 
 // [rc4l] The source the compiler reads from; null reads as an empty file system.
@@ -36,6 +41,8 @@ public:
 	FString GetFileFullName(int lump, bool returnshort = true) const;
 	// [rc4l] The container's name in a buffer that holds until the next call, for a printf argument.
 	const char *GetResourceFileFullName(int container) const;
+	// [rc4l] Passes an included lump on to the lump source.
+	void NoteInclude(int lump) const;
 };
 
 extern FileSystem fileSystem;

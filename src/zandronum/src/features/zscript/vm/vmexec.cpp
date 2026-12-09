@@ -185,6 +185,13 @@ void VMSelectEngine(EVMEngine engine)
 }
 
 #ifndef NDEBUG
+// [rc4l] FUA's DObject carries no magic number, so an object passes when its class is one the registry holds.
+static bool IsRegisteredObject(DObject *obj)
+{
+	const PClass *cls = obj->GetClass();
+	return cls != nullptr && cls->ClassIndex < PClass::m_Types.Size() && PClass::m_Types[cls->ClassIndex] == cls;
+}
+
 bool AssertObject(void * ob)
 {
 	auto obj = (DObject*)ob;
@@ -192,7 +199,7 @@ bool AssertObject(void * ob)
 #ifdef _MSC_VER
 	__try
 	{
-		return obj->MagicID == DObject::MAGIC_ID;
+		return IsRegisteredObject(obj);
 	}
 	__except (1)
 	{
@@ -200,7 +207,7 @@ bool AssertObject(void * ob)
 	}
 #else
 	// No SEH on non-Microsoft compilers. :(
-	return obj->MagicID == DObject::MAGIC_ID;
+	return IsRegisteredObject(obj);
 #endif
 }
 #endif

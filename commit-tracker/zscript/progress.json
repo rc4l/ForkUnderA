@@ -2,8 +2,13 @@
  "pin": "da81b347eaa009b5a88a1aaf1d4b9406ffacc05f",
  "rows": 9014,
  "status": {
-  "pending": 8864,
-  "lacking": 150
+  "pending": 8023,
+  "bound": 490,
+  "script": 82,
+  "stub-cosmetic": 106,
+  "stub-gameplay": 148,
+  "refused": 33,
+  "lacking": 132
  },
  "stale": 0,
  "kinds": {
@@ -38,15 +43,23 @@
   "field": {
    "rows": 1867,
    "status": {
-    "pending": 1840,
+    "pending": 1790,
+    "bound": 9,
+    "stub-cosmetic": 5,
+    "stub-gameplay": 36,
     "lacking": 27
    }
   },
   "fn": {
    "rows": 3914,
    "status": {
-    "pending": 3813,
-    "lacking": 101
+    "pending": 3022,
+    "bound": 481,
+    "script": 82,
+    "stub-cosmetic": 101,
+    "stub-gameplay": 112,
+    "refused": 33,
+    "lacking": 83
    }
   },
   "prop": {
@@ -101,8 +114,13 @@
   "engine": {
    "rows": 1960,
    "status": {
-    "pending": 1938,
-    "lacking": 22
+    "pending": 1102,
+    "bound": 490,
+    "script": 81,
+    "stub-cosmetic": 102,
+    "stub-gameplay": 148,
+    "refused": 33,
+    "lacking": 4
    }
   },
   "scriptutil": {
@@ -114,7 +132,9 @@
   "ui": {
    "rows": 706,
    "status": {
-    "pending": 706
+    "pending": 701,
+    "script": 1,
+    "stub-cosmetic": 4
    }
   }
  }

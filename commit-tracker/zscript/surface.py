@@ -278,7 +278,7 @@ def actor_classes(syms):
 
 
 FIELD = re.compile(r"\bDEFINE_(FIELD|FIELD_X|FIELD_UNSIZED|FIELD_NAMED|FIELD_NAMED_X|FIELD_X_BIT|FIELD_BIT|"
-                   r"FIELD_NAMED_UNSIZED|GLOBAL|GLOBAL_NAMED|GLOBAL_UNSIZED)\s*\(([^)]*)\)")
+                   r"FIELD_NAMED_UNSIZED|FIELD_FIXED|FIELD_BAM|GLOBAL|GLOBAL_NAMED|GLOBAL_UNSIZED)\s*\(([^)]*)\)")
 
 
 def field_key(macro, args):
@@ -292,7 +292,7 @@ def field_key(macro, args):
         return a[0], a[2], a[1], a[2]
     if macro == "FIELD_NAMED_X":
         return a[0], a[3], a[1], a[2]
-    if macro in ("FIELD_NAMED", "FIELD_NAMED_UNSIZED", "FIELD_BIT"):
+    if macro in ("FIELD_NAMED", "FIELD_NAMED_UNSIZED", "FIELD_BIT", "FIELD_FIXED", "FIELD_BAM"):
         return strip_prefix(a[0]), a[2], a[0], a[1]
     return strip_prefix(a[0]), a[1], a[0], a[1]
 
@@ -304,6 +304,14 @@ def scan_fields(path, text):
         cls, name, icls, member = field_key(m.group(1), m.group(2))
         out[(cls.lower(), name.lower())] = (icls, member, "%s:%d" % (path, line_of(text, m.start())))
     return out
+
+
+def binds_zscript(path, text):
+    """Whether a file of FUA's C++ binds natives to script: ZScript's own code, or a file that includes its VM, since
+    DECORATE's action functions use a macro of the same name and never include it. Tests' fixtures bind nothing."""
+    if not path.endswith(".cpp") or path.endswith(("_test.cpp", "_zstest.cpp")):
+        return False
+    return "/features/zscript/" in path or '#include "features/zscript/vm/vm.h"' in text
 
 
 IMPLEMENT = re.compile(r"\bIMPLEMENT_(?:POINTY_|ABSTRACT_|ABSTRACT_POINTY_)?CLASS\s*\(\s*(\w+)")

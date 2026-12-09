@@ -10,6 +10,7 @@ npx fuactl tracker zscript list 'fn:Actor.*' --status pending
 npx fuactl tracker zscript mark 'fn:VisualThinker.*' lacking --note "FUA has no VisualThinker"
 npx fuactl tracker zscript pull             # move to UZDoom's newest commit and report what changed
 npx fuactl tracker zscript check            # what CI runs
+npx fuactl tracker zscript registry         # the statuses FUA's code decides, against the rows; --apply writes them
 ```
 
 The viewer is `index.html` here, a ZScript view beside the commit tracker's ledgers on its site.
@@ -92,14 +93,26 @@ binary that holds the ported compiler (`zandrox_tests_zscript`, from a build of 
 `$ZS_SYMBOLS_EXE`): its `SymbolDump` test parses the revision's script library and writes one line per declaration,
 and the tracker reads each signature and the spelling of each name from the file at the line the dump gives.
 
+## Statuses from the code
+
+`registry` reads what FUA's code decides about each piece its script library declares, and fails where a row says
+otherwise; `registry --apply` gives those rows the code's status.
+
+- A native function or field of FUA's library takes the status the binding registry's rules give it
+  (`features/zscript/computation/nativestatus_compute.cpp`): `refused` where NetsafeZScript refuses it, else `bound`
+  where FUA's C++ binds it, else a stub, cosmetic in ui scope or by rule.
+- It is bound where the headless test binary's export tables hold it, or where a file of FUA's C++ that binds script
+  defines it: a file of `features/zscript`, or one that includes `features/zscript/vm/vm.h`.
+- A script function of FUA's library whose hash is UZDoom's is `script`.
+- A function or field the code decides nothing about can be `pending`, `refused` or `lacking`, never `bound`,
+  `script` or a stub.
+
+The binary's `Registry.WritesTheLibrarysNatives` test compiles FUA's library and writes each native with the status
+the rules give it bound and unbound; `SymbolDump` dumps the library for the script hashes.
+
 ## What CI checks
 
 `tools/commit-tracker-check.sh` runs `zscript check`: every row has the columns, a known kind and status, a 10-hex
 hash; a pending row's `seen` is `/` and a verdict's is a hash; the header's pin is `config.json`'s;
 `progress.json` matches the rows; and every engine field has exactly one row in `netfields.tsv`, with a known carrier
-and audience.
-
-## Later
-
-Phase 2 adds FUA's binding registry, and statuses come from it: a row CI finds bound in the registry but not here,
-or here but not there, fails.
+and audience. After the tests build the headless binary, CI runs `zscript registry`.

@@ -3,7 +3,8 @@
 # Copyright (C) 2026 rc4l
 #
 # [rc4l] Tests for the ZScript functionality tracker (commit-tracker/zscript): reading the ported compiler's symbol
-# dump, the scans of UZDoom's C++ and of FUA's tree, the hints, and the rows' merge, diff, progress, check and marking.
+# dump, the scans of UZDoom's C++ and of FUA's tree, the hints, the binding registry, and the rows' merge, diff,
+# progress, check and marking.
 #
 # Stdlib only, no clone, no network:  python3 tools/zscript_tracker_test.py
 import os
@@ -186,7 +187,8 @@ class Dump(unittest.TestCase):
         if exe is None:
             self.skipTest("no headless test binary built")
         files = {"wadsrc/static/zscript.txt": 'version "4.15.1"\n#include "zscript/actors/doom/base.zs"\n', LIB_PATH: LIB}
-        self.assertEqual(Z.dump_symbols(files, exe), DUMP)
+        # [rc4l] Case aside, since a name keeps the case FUA's library first gave it and spell() reads the file's.
+        self.assertEqual(Z.dump_symbols(files, exe).lower(), DUMP.lower())
 
     def test_include_list(self):
         self.assertEqual(S.include_list('version "4.15.1"\n#include "zscript/a.zs"\n // #x\n#include "zscript/b.zs"'),
@@ -658,6 +660,31 @@ class Commands(unittest.TestCase):
         finally:
             self.patches[3].start()
 
+    def test_registry_checks_and_applies_what_the_code_decides(self):
+        from unittest import mock
+        self.run_main("regen")
+        with mock.patch.object(Z, "code_statuses", lambda rows: {"fn:thing.keep": "bound"}):
+            self.assertEqual(self.run_main("registry"), (1, "zscript tracker: fn:Thing.Keep is pending, but FUA's code "
+                                                            "makes it bound\nzscript tracker: 1 statuses come from "
+                                                            "FUA's code, FAIL (registry --apply)\n"))
+            self.assertEqual(self.run_main("registry", "--apply"), (0, "zscript tracker: 1 row took the status FUA's code gives\n"))
+            self.assertEqual(self.run_main("registry"), (0, "zscript tracker: 1 statuses come from FUA's code, ok\n"))
+            self.assertEqual(self.run_main("list", "fn:Thing.Keep")[1], "fn:Thing.Keep\tbound\n")
+            self.assertEqual(self.run_main("check")[0], 0)
+
+    def test_code_statuses_read_the_binary_the_cpp_and_the_library(self):
+        from unittest import mock
+        with mock.patch.object(Z, "registry_dump", lambda: {"fn:a.x": ("bound", "stub-gameplay", False)}), \
+                mock.patch.object(Z, "fua_files", lambda: {"src/features/zscript/a.cpp": "DEFINE_ACTION_FUNCTION(DA, x)"}), \
+                mock.patch.object(Z, "fua_library", lambda: {}), mock.patch.object(Z, "dump_symbols", lambda files: ""):
+            self.assertEqual(Z.code_statuses([]), {"fn:a.x": "bound"})
+
+    def test_fua_library_is_its_script_files_named_as_uzdooms(self):
+        base = os.path.join(self.tmp.name, "fua")
+        for rel in ("zscript.txt", "zscript/a/b.zs", "zscript/c.txt", "actors/d.txt"):
+            write(base, "src/zandronum/wadsrc/static/" + rel, "x")
+        self.assertEqual(sorted(Z.fua_library(base)), ["wadsrc/static/zscript.txt", "wadsrc/static/zscript/a/b.zs"])
+
     def test_fua_files_reads_only_sources_and_actors(self):
         base = os.path.join(self.tmp.name, "fua")
         write(base, "src/zandronum/src/a.cpp", "x")
@@ -717,6 +744,66 @@ class NetFields(unittest.TestCase):
         with mock.patch.object(Z, "commit_history", return_value=[]), contextlib.redirect_stdout(out):
             Z.show(field("field:Actor.Health"), [net("field:Actor.Health", "snapshot", "all", "health")])
         self.assertIn("network    snapshot to all (health)", out.getvalue())
+
+
+class Registry(unittest.TestCase):
+    """The binding registry: what FUA's C++ binds, the headless binary's registry, and the statuses they give the rows."""
+
+    def test_only_zscripts_code_binds(self):
+        self.assertTrue(S.binds_zscript("src/zandronum/src/features/zscript/core/maps.cpp", ""))
+        self.assertTrue(S.binds_zscript("src/zandronum/src/g_game.cpp", '#include "features/zscript/vm/vm.h"\n'))
+        self.assertFalse(S.binds_zscript("src/zandronum/src/p_enemy.cpp", "DEFINE_ACTION_FUNCTION(AActor, A_Chase)"))
+        self.assertFalse(S.binds_zscript("src/zandronum/src/features/zscript/headless/x_zstest.cpp", ""))
+        self.assertFalse(S.binds_zscript("src/zandronum/src/features/zscript/a_test.cpp", ""))
+        self.assertFalse(S.binds_zscript("src/zandronum/src/features/zscript/a.h", ""))
+
+    def test_exports_are_what_zscripts_macros_bind(self):
+        files = {
+            "src/features/zscript/a.cpp": "DEFINE_ACTION_FUNCTION_NATIVE(FStringStruct, Mid, StringMid)\n"
+                                          "// DEFINE_ACTION_FUNCTION(DObject, Gone)\n"
+                                          "#define M(name) DEFINE_ACTION_FUNCTION_NATIVE(name, Copy, C) \\\n\n"
+                                          "DEFINE_FIELD_BAM(FProbe, ang, Angle)\nDEFINE_FIELD_FIXED(FProbe, x, X)\n"
+                                          "DEFINE_GLOBAL_NAMED(gameact, gameaction)\n",
+            "src/p_enemy.cpp": "DEFINE_ACTION_FUNCTION(AActor, A_Chase)\n",
+        }
+        self.assertEqual(Z.fua_exports(files), {"fn:stringstruct.mid", "field:probe.angle", "field:probe.x", "field:_.gameaction"})
+
+    def test_the_binary_writes_the_registry(self):
+        def run(argv, env=None, **_kw):
+            self.assertEqual(argv, ["t.exe", "--gtest_filter=" + Z.REGISTRY_TEST])
+            with open(env["ZS_REGISTRY_OUT"], "w", encoding="utf-8") as fh:
+                fh.write("fn:cvar.saveconfig\trefused\trefused\t0\nfield:_.gameaction\tbound\tstub-gameplay\t1\nnot a row\n")
+            return mock_proc(0)
+
+        self.assertEqual(Z.registry_dump("t.exe", run), {"fn:cvar.saveconfig": ("refused", "refused", False),
+                                                         "field:_.gameaction": ("bound", "stub-gameplay", True)})
+        with self.assertRaises(SystemExit):
+            Z.registry_dump("t.exe", lambda argv, **kw: mock_proc(1, "error: no"))
+
+    def test_the_code_decides_natives_by_the_rules_and_script_bodies_by_their_hash(self):
+        registry = {"fn:a.bound": ("bound", "stub-gameplay", True), "fn:a.glue": ("bound", "stub-gameplay", False),
+                    "fn:a.stub": ("bound", "stub-cosmetic", False), "fn:a.no": ("refused", "refused", True)}
+        library = [dict(kind="fn", owner="A", name="Same", flags=set(), hash="1"),
+                   dict(kind="fn", owner="A", name="Changed", flags=set(), hash="2"),
+                   dict(kind="fn", owner="A", name="Bound", flags={"native"}, hash="3"),
+                   dict(kind="class", owner="", name="A", flags=set(), hash="4")]
+        rows = [row("fn:A.Same", h="1"), row("fn:A.Changed", h="9"), row("class:A", h="4")]
+        self.assertEqual(Z.derive(registry, {"fn:a.glue"}, library, rows),
+                         {"fn:a.bound": "bound", "fn:a.glue": "bound", "fn:a.stub": "stub-cosmetic", "fn:a.no": "refused",
+                          "fn:a.same": "script"})
+
+    def test_a_row_must_agree_with_the_code_and_apply_makes_it(self):
+        h = "aaaaaaaaaa"
+        rows = [row("fn:A.Bound"), row("fn:A.Stale", "stub-gameplay", seen="bbbbbbbbbb"), row("fn:A.Right", "bound", seen=h),
+                row("fn:A.Gone", "bound", seen=h), row("field:A.Gone", "stub-cosmetic", seen=h),
+                row("fn:A.Refused", "refused", seen=h), row("class:A", "bound", seen=h), row("fn:A.Lacking", "lacking", seen=h)]
+        derived = {"fn:a.bound": "bound", "fn:a.stale": "stub-gameplay", "fn:a.right": "bound"}
+        self.assertEqual(Z.check_registry(rows, derived), ["fn:A.Bound is pending, but FUA's code makes it bound",
+                                                           "fn:A.Gone is bound, but FUA's library does not declare it so",
+                                                           "field:A.Gone is stub-cosmetic, but FUA's library does not declare it so"])
+        self.assertEqual([r["id"] for r in Z.apply_registry(rows, derived)], ["fn:A.Bound", "fn:A.Stale"])
+        self.assertEqual([(r["status"], r["seen"]) for r in rows[:2]], [("bound", h), ("stub-gameplay", h)])
+        self.assertEqual(len(Z.check_registry(rows, derived)), 2)
 
 
 class Repo(unittest.TestCase):

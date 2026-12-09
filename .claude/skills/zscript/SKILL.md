@@ -31,6 +31,11 @@ function, property, flag, hook point and keyword of UZDoom's ZScript at the pin,
 `show` to see a row with its upstream file and history, and `mark` to record a verdict. `pull` moves the pin, and
 every trial's reference run moves with it. `check` runs in CI.
 
+The status of each native FUA's library declares, and of each script function it takes unchanged, comes from the
+code, never from `mark`: `registry` fails where a row disagrees, `registry --apply` writes the code's status, and CI
+runs `registry` once the tests have built the headless binary. Run `registry --apply` after binding, stubbing or
+refusing a native, and commit the rows with the code.
+
 ## Rules every phase keeps
 
 - **Bindings come in three layers**, the pattern `features/decorate-uzdoom` set: a pure `Compute` helper, one typed
@@ -42,14 +47,17 @@ every trial's reference run moves with it. `check` runs in CI.
 - **The base game stays C++.** A hook costs nothing unless a class overrides it, and a game with no ZSCRIPT lump
   runs exactly as fast as a build without ZScript.
 - **NetsafeZScript never binds** console commands from script (`OptionMenuItemCommand.DoCommand`), `CVar.SaveConfig`,
-  the `SavegameManager` natives, `Level.MakeAutoSave` and `MakeScreenShot`, `KeyBindings.SetBind`, `MoviePlayer`, or the
-  script debugger. Cvar reads are the mod's own and an engine allow-list, never sensitive or password cvars; cvar
+  the `SavegameManager` natives, `Level.MakeAutoSave` and `MakeScreenShot`, `KeyBindings.SetBind` and
+  `UnbindACommand`, the `JoystickConfig` setters and `Reset`, `MoviePlayer`, or the script debugger. The rules table in
+  `features/zscript/computation/nativestatus_compute.cpp` lists them, and `trial_sandbox` calls each one the library
+  declares. Cvar reads are the mod's own and an engine allow-list, never sensitive or password cvars; cvar
   writes are the mod's own CVARINFO cvars only; `Menu.SetMenu` opens the mod's own menus; `MSTime` in play code reads
   the game clock; ACS `ScriptCall` reaches `play` static functions only. A refused call warns and does nothing.
 - **No runtime limits UZDoom lacks**: no instruction budget, recursion limit or memory cap. A script abort ends the
   game as it does on UZDoom.
 - **Warn and skip.** A function FUA lacks is a stub that warns once and returns an empty value; a field it lacks is
-  shadow storage. Cosmetic stubs skip quietly after one warning; gameplay stubs warn loudly.
+  shadow storage. Cosmetic stubs skip quietly after one warning; gameplay stubs warn loudly. Each use also gives a
+  load warning, and a trial that uses one lists its warnings in `trial.json`'s `warnings`.
 - **Networking.** Play code runs on the server only; clients see mirrors. One schema gives every field a script can
   write a carrier (snapshots, a change set, an existing send, or none) and an audience (`server`, `owner` plus any
   client watching through their eyes, `team`, `all`). Engine fields keep today's audiences in the MVP; each one's

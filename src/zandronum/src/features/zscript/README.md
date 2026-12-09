@@ -25,31 +25,63 @@ build-up plan.
 The ported files keep UZDoom's names and layout under namespace `zs`; FUA's `PClass` and `DObject` are the script
 classes and objects. FUA's script library is `zscript.txt` and `zscript/` in `wadsrc/static`.
 
+## Loading
+
+`LoadActors` compiles every mod's ZSCRIPT lumps in load order, before DECORATE, against FUA's script library; a game
+with no ZSCRIPT lump compiles nothing. A lump that does not parse or declare is left out with every class its mod
+made, and the mods after it still load. A function body that does not compile becomes a stub. A restart or
+`wad_reload` frees every script class, function and type before the next load.
+
+FUA's library declares UZDoom's API. Each native is bound to FUA's C++, stubbed or refused by NetsafeZScript, by the
+rules in `computation/nativestatus_compute.cpp`, and the functionality tracker takes its statuses from the same rules.
+A mod that uses what FUA stubs, refuses or lacks still loads, with one warning per use: the console prints each mod's
+counts, the log every warning, and `fua_zs_warnings` lists them again.
+
+| warning         | given for                                                                |
+|-----------------|--------------------------------------------------------------------------|
+| `refused`       | a call to a native NetsafeZScript never binds                            |
+| `stub-gameplay` | a call to a native FUA lacks that can change the game                    |
+| `stub-cosmetic` | a call to a native FUA lacks that changes only what is drawn or heard    |
+| `shadow`        | a use of a native field FUA lacks, kept for the script, unseen by the engine |
+| `standin`       | a class that extends an engine class FUA lacks, whose hooks never run    |
+| `body`          | a function whose body did not compile                                    |
+| `skipped`       | a lump that did not parse or declare                                     |
+
+ZSCRIPT lumps and every file they include join the lumps a server authenticates under `sv_pure`.
+
 ## Trials
 
 A trial is a real ZScript mod built to prove one thing, so UZDoom runs it too and its result there is the
 reference. Each folder holds the mod's files and a `trial.json`:
 
 ```json
-{ "what": "what the trial proves, in a sentence", "checks": ["each check that must pass"], "map": "MAP01", "settleTics": 70 }
+{ "what": "what the trial proves, in a sentence", "checks": ["each check that must pass"], "map": "MAP01", "settleTics": 70,
+  "warnings": ["each load warning, without the mod's name"], "uzdoom": "error" }
 ```
 
 The trial's script prints `zstrial <check> pass` or `zstrial <check> fail` for each check, and `zstrial done` when it
 has finished. A check that fails, an expected check that logs nothing, or a trial with checks that never logs its end
-fails the run; on UZDoom so does any script error.
+fails the run; on UZDoom so does any script error. With `warnings`, ours must give exactly those load warnings, order
+and case aside. With `"uzdoom": "error"`, UZDoom must refuse the mod with a script error.
 
 ```sh
 node tools/fuactl/scenarios/zscripttrial.mjs trial_empty            # on ours (the staged binary, or FUACTL_ENGINE)
 node tools/fuactl/scenarios/zscripttrial.mjs trial_empty --uzdoom   # on a UZDoom build (FUACTL_UZDOOM)
 ```
 
-Trials that play the game run locally, never in CI. `trial_lang` also runs headless in the `zandrox_tests_zscript`
-unit tests, which compile FUA's script library and the trial with no engine.
+Trials that play the game run locally, never in CI. `trial_lang`, `trial_load`, `trial_sandbox` and
+`trial_badsyntax` also run headless in the `zandrox_tests_zscript` unit tests, which compile FUA's script library and
+the trial with no engine.
 
-| trial         | proves                                                      | phase |
-|---------------|-------------------------------------------------------------|-------|
-| `trial_empty` | a ZSCRIPT lump with only its version line loads             | 0     |
-| `trial_lang`  | the language core gives UZDoom's results                    | 1     |
+| trial             | proves                                                                    | phase |
+|-------------------|---------------------------------------------------------------------------|-------|
+| `trial_empty`     | a ZSCRIPT lump with only its version line loads                           | 0     |
+| `trial_lang`      | the language core gives UZDoom's results                                  | 1     |
+| `trial_load`      | a lump with includes and a version line loads with exactly its warnings   | 2     |
+| `trial_sandbox`   | each surface NetsafeZScript never binds refuses with a warning, and the mod loads | 2 |
+| `trial_badsyntax` | a lump that does not parse is skipped with a warning, and the game starts | 2     |
+
+`trial_lang` runs its checks from an event handler, so on ours it runs in the engine once event handlers do.
 
 ## Benchmarks
 
@@ -97,7 +129,8 @@ A crash leaves its input in `ZS_FUZZ_LAST`; its fix comes with a test in `headle
 declaration: kind, owner, name, file, line, flags, scope, version, deprecation, parent, what it replaces, its parts
 (an enum's values, a property's fields) and a hash of its syntax tree. The ZScript functionality tracker
 (`commit-tracker/zscript`) reads UZDoom's surface from it, with `ZS_SYMBOLS_ROOT` naming the tree and `ZS_SYMBOLS_OUT`
-the file.
+the file. `Registry` compiles FUA's library and, with `ZS_REGISTRY_OUT` naming the file, writes each native with the
+status the rules give it bound and unbound, which the tracker's `registry` command reads.
 
 ## Dev tools
 
@@ -120,3 +153,7 @@ fua_zs_eval "int a = 2; for (int i = 0; i < 5; i++) a *= 2; Console.Printf(\"%d\
 | `c_cvars.h` `ValueAddress`    | where a cvar's value lives, which compiled script reads directly                        |
 | `textures.h` `CountAddress`   | the live texture count, which compiled texture-index bounds checks read                 |
 | `CMakeLists.txt`              | `zscript.cmake`'s sources before `zzautozend.cpp`, and `engine/`'s files                |
+| `thingdef.cpp` `LoadActors`   | compiles the mods' ZSCRIPT lumps before DECORATE (`zs::LoadModScripts`)                 |
+| `d_main.cpp` restart          | frees the scripts before `PClass::ClearRuntimeData` (`zs::UnloadScripts`)               |
+| `dobjtype.cpp` `StaticRemoveSince` | takes back the classes a mod that failed to load made                              |
+| `network.cpp` `NETWORK_Construct` | ZSCRIPT lumps under `sv_pure`; their includes join as the parser reads them         |

@@ -113,17 +113,22 @@ void PClass::ClearRuntimeData ()
 	}
 }
 
-void PClass::StaticShutdown ()
+// [rc4l] Frees the classes from first on, and each flat pointer list they hold that no class before first shares.
+static void FreeClassesFrom (unsigned int first)
 {
-	ClassMemoForget();
 	TArray<size_t *> uniqueFPs(64);
+	TArray<const size_t *> keptFPs;
 	unsigned int i, j;
 
-	for (i = 0; i < PClass::m_Types.Size(); ++i)
+	for (i = 0; i < first; ++i)
+	{
+		keptFPs.Push(PClass::m_Types[i]->FlatPointers);
+	}
+	for (i = first; i < PClass::m_Types.Size(); ++i)
 	{
 		PClass *type = PClass::m_Types[i];
 		PClass::m_Types[i] = NULL;
-		if (type->FlatPointers != &TheEnd && type->FlatPointers != type->Pointers)
+		if (type->FlatPointers != &TheEnd && type->FlatPointers != type->Pointers && keptFPs.Find(type->FlatPointers) == keptFPs.Size())
 		{
 			// FlatPointers are shared by many classes, so we must check for
 			// duplicates and only delete those that are unique.
@@ -148,7 +153,29 @@ void PClass::StaticShutdown ()
 	{
 		delete[] uniqueFPs[i];
 	}
+}
+
+void PClass::StaticShutdown ()
+{
+	ClassMemoForget();
+	FreeClassesFrom(0);
 	bShutdown = true;
+}
+
+void PClass::StaticRemoveSince (unsigned int mark)
+{
+	ClassMemoForget();
+	for (unsigned int i = m_RuntimeActors.Size(); i-- > 0; )
+	{
+		if (m_RuntimeActors[i]->ClassIndex >= mark) m_RuntimeActors.Delete(i);
+	}
+	FreeClassesFrom(mark);
+	m_Types.Resize(mark);
+	memset(TypeHash, 0, sizeof(TypeHash));
+	for (unsigned int i = 0; i < m_Types.Size(); ++i)
+	{
+		m_Types[i]->InsertIntoHash();
+	}
 }
 
 void PClass::StaticFreeData (PClass *type)

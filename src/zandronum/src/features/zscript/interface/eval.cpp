@@ -40,6 +40,11 @@ FString EvalLumpSource::FullName(int lump) const
 	return lump == EvalLump ? name : base->FullName(lump);
 }
 
+std::vector<int> EvalLumpSource::ScriptRoots() const
+{
+	return base->ScriptRoots();
+}
+
 FString EvalLumpSource::ContainerName(int container) const
 {
 	return container == EvalLump ? FString("fua_zs_eval") : base->ContainerName(container);

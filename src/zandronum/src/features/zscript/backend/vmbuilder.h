@@ -176,6 +176,8 @@ void DumpFunction(FILE *dump, VMScriptFunction *sfunc, const char *label, int la
 //==========================================================================
 class FxExpression;
 
+class VMDisassemblyDumper;
+
 class FFunctionBuildList
 {
 	struct Item
@@ -198,8 +200,11 @@ class FFunctionBuildList
 	void DumpJit(bool include_gzdoom_pk3);
 
 public:
+	// [rc4l] One item's code generation, whose errors go to the error counter.
+	void BuildItem(Item &item, VMDisassemblyDumper &disasmdump);
 	VMFunction *AddFunction(PNamespace *curglobals, const VersionInfo &ver, PFunction *func, FxExpression *code, const FString &name, bool fromdecorate, int currentstate, int statecnt, int lumpnum);
-	void Build();
+	// [rc4l] With stubModBodies, a mod function whose body does not compile becomes a stub that warns when called, and its errors do not count.
+	void Build(bool stubModBodies = false);
 	// [rc4l] Drops the functions a failed compile left without building them, so the next build starts clean.
 	void Discard();
 };

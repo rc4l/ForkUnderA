@@ -199,6 +199,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/join-screen/joinscreen.h" // [Doruk-Aksoy] JoinScreen_Draw
 #include "features/stock-extras/computation/stockextras_compute.h" // [Doruk-Aksoy] lights.pk3 and brightmaps.pk3
+#include "features/zscript/interface/loader.h"   // [rc4l] UnloadScripts before the classes go
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
@@ -3991,6 +3992,7 @@ void D_DoomMain (void)
 
 			GC::FullGC();					// perform one final garbage collection before deleting the class data
 			DEH_ClearDsdTables();			// [Doruk-Aksoy] DSDHacked's classes and frames, which the next line frees
+			zs::UnloadScripts();			// [rc4l] ZScript's types, functions and class data, while the classes it extended are still registered
 			PClass::ClearRuntimeData();		// clear all runtime generated class data
 			restart++;
 		}

@@ -73,4 +73,9 @@ const char *FileSystem::GetResourceFileFullName(int container) const
 	return name.GetChars();
 }
 
+void FileSystem::NoteInclude(int lump) const
+{
+	if (Source != nullptr) Source->Included(lump);
+}
+
 } // namespace zs

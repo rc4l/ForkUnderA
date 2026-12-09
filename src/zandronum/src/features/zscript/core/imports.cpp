@@ -126,6 +126,16 @@ FieldDesc *FindField(PContainerType *cls, const char * string)
 }
 
 
+// [rc4l] Whether FUA exports any field of the type, which tells a native struct FUA has from one it lacks.
+bool HasExportedFields(PContainerType *cls)
+{
+	for (const auto &fd : FieldTable)
+	{
+		if (CompareClassNames(cls->TypeName.GetChars(), fd) == 0) return true;
+	}
+	return false;
+}
+
 //==========================================================================
 //
 // Find an action function in AActor's table
@@ -182,6 +192,13 @@ static int fieldcmp(const void * a, const void * b)
 // Initialization
 //
 //==========================================================================
+
+void ClearImports()
+{
+	AutoSegs::ActionFunctons.ForEach([](AFuncDesc *afunc) { *(afunc->VMPointer) = nullptr; });
+	AFTable.Clear();
+	FieldTable.Clear();
+}
 
 void InitImports()
 {

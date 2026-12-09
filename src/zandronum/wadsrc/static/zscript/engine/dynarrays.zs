@@ -190,3 +190,4 @@ struct DynArray_String native unsafe(internal)
 	native int Max() const;
 	native void Clear ();
 }
+
